@@ -343,3 +343,89 @@ test-first rule; filing at once, so a session's memory is never the record.
   before the lens passed it, and it is recorded now.
 - `AGENTS.md`'s "Stay in scope" and the sprint workflow's §3 say this in
   their own words, with this amendment as their source.
+
+## Amendment: a fix lane, smaller sprints, the gates once per push (2026-11-30, owner decision on the PR that carries this amendment)
+
+**Why.**
+
+- **A correction had no path of its own.** Every change, a one-rule CSS
+  repair included, owed a plan, a board, the nine story steps and a
+  close-out. The owner, 2026-11-30: a fix that could be explained to a free
+  session in a sentence took two days and a sprint. Small PRs happened
+  anyway (the T-11 hotfix of October, the review batch of 2026-11-24)
+  under no written rule.
+- **The size of a sprint made its rework.** Sprint 31's closing act took 58
+  commits against about 35 planned and pushed the sprint past GitHub's
+  limit; Sprint 32's second PR took 27 fix commits for 15 build commits.
+  Both retrospectives count the regressions the sprint introduced itself
+  by the dozen. The closing act found them, which is its job; a smaller
+  diff introduces fewer.
+- **The owner's read came last.** The widget dashboards (ADR-0062) were
+  boarded, built and reviewed, and the owner first saw them running after
+  Sprint 31's merge; ADR-0062's amendment of 2026-11-25 and most of Sprint
+  32 answer that read. A board shows a picture and no behaviour.
+- **A rule nobody keeps protects nothing.** "Every commit passes the local
+  gates" asks for a run of most of half an hour per commit; Sprint 30's
+  retrospective records that only the tip was proven, and that proving a
+  rebuilt history was tried and abandoned.
+- **The records outgrew their readers.** The retrospective went from 1,572
+  words (Sprint 26) to 5,097 (Sprint 32); `sprint-status.yaml` reached
+  about 69,500 words, 2,900 of them data, and every planning session reads
+  it. Across Sprints 26 to 32 the process text written was about four
+  fifths of the product code written, counted in words.
+
+**What changes.**
+
+1. **The fix lane.** A defect, or a surface that behaves differently from
+   what was decided or from before, is corrected by a free session in one
+   small PR: the failing test first, the Required Local Checks once before
+   the push, before/after screenshots of the running app, squash-merged by
+   the owner. No planning PR, board, closing-act lenses, retrospective or
+   registry entry. It may not carry a new feature, a migration, risk-tier
+   work or a change to a recorded decision, and it stops at one theme and
+   about 15 commits.
+2. **A sprint has one theme and about 40 commits**, the closing act
+   included. A plan that expects more cuts the work into two sprints. The
+   commit budget of 90 (amendment of 2026-10-08, item 2) becomes the bound
+   of a single PR in the exceptional stack, which the plan argues. This
+   withdraws the owner's word of 2026-11-12 against a lower cap, with the
+   two sprints above as the reason.
+3. **The gate list runs once before each push.** Between pushes a commit
+   runs the tests its change touches, and a story its invariants and
+   sweeps. CI runs every gate on every push, unchanged. A history cleanup
+   is proven by an empty diff against its backup ref and by the gates on
+   the tip.
+4. **User-visible work is shown running after its first slice**, as
+   screenshots on the PR and a line under "What you need to do". A board
+   is for a new surface, a new layout or a genuine choice; a correction
+   shows before and after as screenshots.
+5. **The records are bounded.** A retrospective is one page with at most
+   three process findings; a close-out entry at most twenty lines;
+   `sprint-status.yaml` keeps its newest entries and its history moves to
+   `sprint-status-archive.yaml`; `epics.md` is reconciled only when
+   coverage changed; the version report is a paragraph of the
+   retrospective unless it needs more.
+6. **A re-check verifies S1 and S2 fixes.** An S3 fix stands on its own
+   test.
+
+**What does not change:** test first; every gate in CI and none weakened;
+the decision gate; the closing act, its lenses and its UAT persona for a
+sprint; the risk tier's verification pass (ADR-0036); filing at once by
+severity; the promotion conditions; the owner's merge; agents never merge.
+
+**Consequences.**
+
+- **More, smaller merges.** A fix-lane PR is a merge of its own, so the
+  owner's touchpoints rise with the number of corrections. That is the
+  accepted cost: each is small, squashed and readable from its
+  screenshots.
+- **A fix can reach `main` on the day it is named**, and a release follows
+  it, since every push that touches shipped code makes one.
+- **A bug between two pushes is found at the push**, not at its commit.
+  `git bisect` still lands on a per-issue commit; a commit that was red on
+  a gate nobody ran for it is possible, and the tip is not.
+- **A theme larger than forty commits takes two sprints**, so two planning
+  PRs. The second plan is written knowing how the first half landed.
+- `AGENTS.md` ("How Work Is Done", "Required Local Checks") and the sprint
+  workflow say this in their own words, with this amendment as their
+  source.

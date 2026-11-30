@@ -25,8 +25,8 @@ not its to edit (Sprint 13 retrospective; the rule review of 2026-11-12).
 into every session, long instruction files are followed less well, and Codex
 reads only the first 32 KiB, which once cut off the security and authorship
 sections. Procedures: [sprint workflow](docs/development/sprint-workflow.md)
-(planning, the sprint PR, closing act, close-out, owning a PR, UI boards, risk
-tier, issues) and [story workflow](docs/development/story-workflow.md) (the
+(planning, the sprint PR, closing act, close-out, owning a PR, UI boards, the
+fix lane, risk tier, issues) and [story workflow](docs/development/story-workflow.md) (the
 nine test-first steps); also the [development
 guide](docs/development/guide.md), [CONTRIBUTING.md](CONTRIBUTING.md) and
 [SECURITY.md](SECURITY.md).
@@ -68,8 +68,8 @@ verification, not code, is the bottleneck (ADR-0026).
   workflow](docs/development/story-workflow.md) orders it. *Why:* the owner
   does not read code, so a test that failed first stands in for that read (PRD
   §1 "Stakes and quality bar"; ADR-0036).
-- **Stay in scope.** Work only on the requested story or sprint and add no
-  adjacent feature. Record a defect found on the way at once, by its
+- **Stay in scope.** Work only on the requested story, sprint or fix and add
+  no adjacent feature. Record a defect found on the way at once, by its
   severity: an S1 (money, ledger, security, a gate that checks nothing) or
   an S2 in code the diff reaches as a new issue, anything else as a line on
   its screen's polish list; a new idea goes into the idea list. None of
@@ -277,21 +277,33 @@ contradicted an environment the owner runs (owner, 2026-11-07).
 - **A sprint is two sessions: a planning PR and a sprint PR.** A planning
   session writes the planning PR, and the owner's merge is the signature; a
   fresh implementation session builds the whole sprint as one sprint PR, with
-  the lanes as commit groups and the retrospective as its last commits. A
-  sprint that would pass 100 commits is stacked at a lane-group boundary into
-  two or three PRs, merged in order in one sitting; never one PR per lane by
-  default. *Why:* two owner touchpoints per sprint instead of five, and a
-  fresh session tests whether the plan is complete (ADR-0026, amendment of
-  2026-10-08; [sprint workflow](docs/development/sprint-workflow.md)); GitHub
-  offers "Rebase and merge" up to 100 commits, and a self-imposed lower cap
-  pushed planned work out of sprints (owner, 2026-11-12).
+  the lanes as commit groups and a one-page retrospective as its last
+  commits. A sprint has one theme and about 40 commits; a plan that expects
+  more cuts it into two sprints, and a stack of PRs is the exception the
+  plan argues. *Why:* two owner touchpoints per sprint instead of five, and
+  a fresh session tests whether the plan is complete (ADR-0026, amendment of
+  2026-10-08; [sprint workflow](docs/development/sprint-workflow.md)); the
+  size made the rework: Sprint 31's closing act took 58 commits against
+  about 35 planned (ADR-0026, amendment of 2026-11-30, which withdraws the
+  owner's word of 2026-11-12 against a lower cap).
+- **A correction goes on the fix lane, not into a sprint**: a defect or a
+  surface that behaves wrongly, named to a free session, becomes one small
+  PR with the failing test first, the checks below once before the push and
+  before/after screenshots; no plan, board, retrospective or registry
+  entry. Never a new feature, a migration or risk-tier work; see the sprint
+  workflow's "The fix lane". *Why:* no path existed for a correction, so a
+  one-rule repair owed a sprint's whole procedure and waited for one; the
+  lane keeps the test and the gates, which stand in for the human read
+  (owner, 2026-11-30; ADR-0026, amendment of 2026-11-30).
 - **An idea is recorded, not built**: it goes into the idea list with a
   status, an agent triages it, and it is built only once worked out; see the
   sprint workflow's "Ideas". *Why:* ideas built as first read were built
   worse than after one conversation (ADR-0042, amendment of 2026-10-27).
-- **A UI change is mocked on a board before it is built**, risk-tier work gets
-  its own commit group and verification pass, and issues are thin pointers: see
-  the sprint workflow for each rule and its reason.
+- **A new surface or layout is mocked on a board before it is built and
+  shown running after its first slice; a correction shows before and after
+  as screenshots.** Risk-tier work gets its own commit group and
+  verification pass, and issues are thin pointers: see the sprint workflow
+  for each rule and its reason.
 - **A PR you open is yours until it is merged or closed**: subscribe to its
   events as soon as it exists (never offer to and wait for a yes), drive CI to
   green, keep it current with `main`. Never weaken a quality gate (a time
@@ -330,10 +342,13 @@ contradicted an environment the owner runs (owner, 2026-11-07).
 
 ## Required Local Checks
 
-Run these before opening a PR and before every push. The list is CI's
+Run these before opening a PR and before every push; between pushes, a
+commit runs the tests its change touches. The list is CI's
 `pre-commit`, `test`, `quality`, `advisories` and `browser` jobs, so a branch
 that passes here passes there. *Why:* a shorter list omitted eight of CI's checks, and a
-batch that skipped two of them cost a round (Sprint 13 retrospective).
+batch that skipped two of them cost a round (Sprint 13 retrospective); one
+run takes most of half an hour, so a run per commit was a rule no sprint
+kept (ADR-0026, amendment of 2026-11-30).
 
 ```bash
 mix format

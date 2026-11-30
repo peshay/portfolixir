@@ -20,6 +20,9 @@ one sprint PR, and the owner merges that. *Why:* two owner touchpoints per
 sprint instead of five, and a fresh session tests whether the plan is
 complete ([ADR-0026, amendment of 2026-10-08](../decisions/0026-epic-batch-workflow.html)).
 
+**A sprint is for new work. A correction goes on [the fix lane](#the-fix-lane)**,
+which has no plan and no close-out.
+
 ## 1. Planning: the planning session and the planning PR
 
 - **A decision gate comes before the build.** An ADR or spec with
@@ -47,17 +50,20 @@ complete ([ADR-0026, amendment of 2026-10-08](../decisions/0026-epic-batch-workf
   a question costs a read even when silence adopts it
   ([ADR-0038](../decisions/0038-continuous-feedback-and-design-authority.html);
   ADR-0026, amendment of 2026-10-08).
-- **The plan estimates the sprint's commit count**, the closing act's fixes
-  counted by its lenses. When the estimate passes about 90, the plan stacks
-  the sprint at a lane-group boundary into two or three PRs, each under 100
-  commits, merged in order in one sitting, and says where it cuts; never one
-  PR per lane by default. The implementation session pushes the later PRs'
-  branches as `<its branch>-<lane group>` (`AGENTS.md`, Branches).
-  *Why:* GitHub offers "Rebase and merge" up to 100 commits, and `main`
-  requires a linear history (ADR-0026, amendment of 2026-10-08); a lower cap
-  of our own pushed planned work out of sprints, and a PR per lane would
-  multiply the owner's merges (owner, 2026-11-12; Sprint 28 retrospective,
-  carry-forward 4).
+- **A sprint has one theme and about 40 commits**, the closing act's fixes
+  counted in. The plan estimates the count; a plan that expects more cuts
+  the work into two sprints and says where. A stack of PRs (each under 100
+  commits, merged in order in one sitting, branches named
+  `<its branch>-<lane group>`; `AGENTS.md`, Branches) is the exception, for
+  a theme that cannot be cut, and the plan argues it.
+  *Why:* the size made the rework. Sprint 31's closing act took 58 commits
+  against about 35 planned, which pushed the sprint past 100, and Sprint
+  32's second PR took 27 fix commits for 15 build commits; each recorded
+  its own regressions by the dozen (their retrospectives, "The
+  regressions, counted apart"). GitHub's
+  limit of 100 commits for "Rebase and merge" still bounds a single PR
+  ([ADR-0026, amendment of 2026-11-30](../decisions/0026-epic-batch-workflow.html),
+  which withdraws the owner's word of 2026-11-12 against a lower cap).
 - **A surface a decision places is mocked on the planning PR** (see
   [UI changes are mocked first](#ui-changes-are-mocked-first)).
 - **After the merge, the planning session does the plan's registry
@@ -76,12 +82,30 @@ complete ([ADR-0026, amendment of 2026-10-08](../decisions/0026-epic-batch-workf
 - **One branch per PR.** `agent/<provider>/sprint-<N>` (or the branch the
   environment assigns, and for a stack `<it>-<lane group>`), each opened as
   a draft with its first commit. The plan's lanes are commit groups in the plan's
-  order; one commit or a small commit group per issue; every commit passes
-  the local gates.
+  order; one commit or a small commit group per issue.
   *Why:* a branch without a PR is invisible to the owner and CI does not run
   on it; per-issue commits keep `git bisect` and `git revert` at the issue
   ([ADR-0026](../decisions/0026-epic-batch-workflow.html) step 2 and the
   merge-method amendment).
+- **The whole gate list runs once before each push; a commit runs the tests
+  its change touches**, and a story adds `test/invariants` and the sweeps
+  (Story Workflow). CI runs every gate on every push.
+  *Why:* one run of the list takes most of half an hour (the suite about
+  ten minutes, the browser job about fifteen), so "every commit passes the
+  local gates" was a rule no sprint of ninety commits kept: Sprint 30's
+  retrospective records that only the tip was proven. A rule that is not
+  kept protects nothing, and the push is where CI checks the same list
+  (ADR-0026, amendment of 2026-11-30).
+- **User-visible work is shown running after its first slice.** When the
+  first surface of a new screen or layout works end to end, the session
+  posts screenshots of the running app on the PR (desktop and 390 px, DE
+  locale), names it under "What you need to do", and builds on only what
+  does not depend on the answer.
+  *Why:* a board shows a picture, not behaviour. The widget dashboards were
+  boarded, built and reviewed by four lenses, and the owner's first look at
+  the running result came after Sprint 31; Sprint 32 was largely its answer
+  (ADR-0062, amendment of 2026-11-25). Whether a screen is what the owner
+  wanted is a thing only the owner knows.
 - **The session orchestrates.** Each story goes to a subagent with a fresh
   context and a brief that names its base commit; the session reviews and
   commits the result. Its state lives in the plan and the PR's checklist.
@@ -109,7 +133,8 @@ complete ([ADR-0026, amendment of 2026-10-08](../decisions/0026-epic-batch-workf
   [ADR-0038](../decisions/0038-continuous-feedback-and-design-authority.html)).
 - **A closing act reviews its diff and what the diff changes.** Each lens
   reports at most five findings, ranked by severity (below); a re-check
-  verifies the fixes and files nothing new unless it finds an S1. An audit
+  verifies the S1 and S2 fixes and files nothing new unless it finds an S1,
+  and an S3 fix stands on its own test. An audit
   of older code is a lane a plan schedules, with its scope and budget.
   *Why:* the lenses read everything around the diff, so every sprint
   audited the code it passed, with no budget and no end; of Sprint 21's 86
@@ -186,11 +211,13 @@ complete ([ADR-0026, amendment of 2026-10-08](../decisions/0026-epic-batch-workf
   may fold into that story's commit, since the briefing lists the finding;
   a fix across stories stays a commit of its own; the final tree is
   byte-identical to a backup ref; force-push only with
-  `--force-with-lease`. A history rebuild proves every commit's invariants,
-  not only the tip's.
+  `--force-with-lease`. The gates prove the tip.
   *Why:* `main` gets meaningful per-issue commits with unchanged content
   ([ADR-0026, merge-method amendment](../decisions/0026-epic-batch-workflow.html);
-  Sprint 18 retrospective).
+  Sprint 18 retrospective). Proving every rebuilt commit was tried in
+  Sprint 30 and abandoned; an empty diff against the backup ref is the
+  cheap proof that the rebuild changed nothing (ADR-0026, amendment of
+  2026-11-30).
 - **The owner merges** — a sprint PR by rebase-merge, a small single-concern
   PR by squash. **Agents never merge.**
   *Why:* the merge is the owner's acceptance (ADR-0026 step 4); squashing a
@@ -206,11 +233,22 @@ status file went stale, retrospectives were skipped (E17–E19 retrospective
 §3); the session that built the sprint remembers what went wrong (ADR-0026,
 amendment of 2026-10-08).
 
-- **Records:** `sprint-status.yaml` (the close-out entry and the
-  retrospective), `epics.md`'s FR Coverage Map, Tracker Index and a dated
-  reconciliation (never a story row), and any readiness summary the plan
-  asks for. *Why:* the registry and the work ledger stopped competing under
-  [ADR-0042](../decisions/0042-one-planning-structure.html).
+- **Records:** `sprint-status.yaml` (the close-out entry), the
+  retrospective, `epics.md`'s FR Coverage Map and Tracker Index where the
+  sprint changed them (never a story row), and any readiness summary the
+  plan asks for. *Why:* the registry and the work ledger stopped competing
+  under [ADR-0042](../decisions/0042-one-planning-structure.html).
+- **The records are short.** The retrospective is at most one page: what
+  shipped, what is open, the regressions counted, and at most three process
+  findings, each with the change it asks for. The close-out entry is at
+  most twenty lines (the PRs, their merge, what is carried forward); when
+  `sprint-status.yaml` passes 600 lines, its oldest entries move to
+  `sprint-status-archive.yaml` beside it. `epics.md` gets a dated
+  reconciliation only when the sprint changed a requirement's coverage.
+  *Why:* every planning session reads these files. The retrospective grew
+  from 1,572 words (Sprint 26) to 5,097 (Sprint 32), and the status file
+  to 69,500 words of which 2,900 were data; a finding nobody can find in
+  five pages changes no rule (ADR-0026, amendment of 2026-11-30).
 - **Issues:** the ones the merge's keywords will close are named in the PR
   body; the ones a keyword cannot reach (invalidated work, trackers) are
   closed by hand with their reason.
@@ -227,7 +265,9 @@ amendment of 2026-10-08).
 - **Maintenance lane.** Every sprint reviews available updates for Hex, npm,
   Elixir/OTP, PostgreSQL, BMAD and the external BMAD modules, applies what
   passes the gates as commits of their own, and reports what it deliberately
-  did not update, with the reason (a `version-report-*` file). It also
+  did not update, with the reason, in the retrospective (a
+  `version-report-*` file only when the list is longer than the page
+  allows). It also
   corrects a rule's facts the sprint found wrong — a count, a source, a
   path — each with its evidence (`AGENTS.md`, preamble). *Why:* BMAD
   went two months without an update because nobody owned the question, and a
@@ -296,16 +336,20 @@ A PR you open is yours until it is merged or closed.
 
 ## UI changes are mocked first
 
-Any story whose diff changes rendered output — a new surface, a layout, a
-control, a state, a colour, a label's placement — gets a **mockup board
-before the code**, including a one-rule CSS repair. *Why:* `DESIGN.md`
-described the `.num` defect in words for two sprints and it shipped twice
-anyway, because words about alignment do not show a reader two columns of
-proportional digits (Sprint 14 plan D-10, D-11).
+A story that adds a surface, changes a layout or puts a genuine choice of
+design before the owner gets a **mockup board before the code**. A
+correction to a surface that exists (a fix-lane PR, a polish line, a
+conformance repair) shows **before and after as screenshots of the running
+app** on its PR instead. *Why:* `DESIGN.md` described the `.num` defect in
+words for two sprints and it shipped twice anyway, because words about
+alignment do not show a reader two columns of proportional digits (Sprint
+14 plan D-10, D-11); a picture is still required for every rendered
+change. A drawn board for a repair cost more than the repair, and seven
+sprints wrote about 124,000 lines of board HTML (ADR-0026, amendment of
+2026-11-30).
 
-1. **Options, or a before/after.** A genuine choice shows at least two
-   argued variants with one recommended; a conformance repair shows before
-   and after.
+1. **Options.** A genuine choice shows at least two argued variants with
+   one recommended.
 2. **Before the code**: a surface a decision record places goes on the
    planning PR; one discovered mid-sprint is boarded before its story.
 3. **The recommendation is the default**; a comment naming another option
@@ -316,12 +360,49 @@ proportional digits (Sprint 14 plan D-10, D-11).
    links the real `priv/static/app.css`, rendered to PNG, with synthetic data
    only. *Why:* it shows the shipped tokens, not an approximation; PNG is what
    a PR comment renders (inferred).
-5. **The exception:** a change with no rendered difference — an ARIA
-   attribute that was absent and is now correct, a test-only change. "Too
-   small to draw" is not the exception; "identical picture" is.
+5. **Neither board nor screenshots:** a change with no rendered
+   difference — an ARIA attribute that was absent and is now correct, a
+   test-only change. "Too small to show" is not the exception; "identical
+   picture" is.
 
-The design critic reviews the built surface against its board; a UI change
-that landed without one is a close-out finding.
+The design critic reviews the built surface against its board; a rendered
+change that landed with neither a board nor its screenshots is a close-out
+finding.
+
+## The fix lane
+
+A defect, or a surface that behaves differently from what was decided or
+from how it behaved before, is corrected outside a sprint: the owner (or an
+issue, or a polish list) names it to a free session, and the session
+answers with one small PR.
+
+- **What it keeps:** the failing test first, seen failing for the defect's
+  reason (Story Workflow steps 1 to 4); the whole list of Required Local
+  Checks once before the push, and CI green; API, MCP and user docs
+  reviewed when the visible behaviour changes; every Hard Rule of
+  `AGENTS.md`; the owner's merge, by squash.
+- **What it leaves out:** the planning PR, the board (before/after
+  screenshots of the running app instead), the closing act's lenses, the
+  retrospective and every registry entry. The PR body is the record: what
+  was wrong, the test that pins it, the screenshots, the issues it closes.
+- **What it may not carry:** a new feature or capability; a database
+  migration; risk-tier work (ledger and money math, import idempotency,
+  projection semantics, security, dependency updates); a change of a
+  decision an ADR records. Any of these is a sprint's, or the plan cuts it
+  into an early PR as ADR-0026 already allows.
+- **Its size:** one theme (one screen, or one defect across screens) and
+  about 15 commits. A fix that grows past that stops and says so; the rest
+  is planned.
+- **Several fixes on one screen are one PR**, and the session reads the
+  screen's polish list first and takes the lines its change touches.
+
+*Why:* no path existed for a correction. A one-rule repair owed the plan,
+the board, the nine steps and the close-out of a sprint, so corrections
+waited for the next sprint or rode one, and a fix the owner could describe
+in a sentence took two days. The gates and the failing test are what stand
+in for the human read (ADR-0026, "Compensating controls"), and the lane
+keeps both; what it drops is the paperwork that sizes a sprint
+([ADR-0026, amendment of 2026-11-30](../decisions/0026-epic-batch-workflow.html)).
 
 ## Risk-tier attention
 

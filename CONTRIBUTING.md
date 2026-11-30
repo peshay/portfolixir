@@ -201,12 +201,12 @@ The detailed story workflow lives in
 
 ## UI Changes Are Mocked First
 
-If a story changes rendered output — a new surface, a changed layout, a
-control, a state, a colour, a label's placement — a **mockup board comes before
-the code**, and it carries **comparison options**: at least two argued variants
-where there is a choice, one of them marked recommended, or a **before/after**
-where the design-language spec already fixes the answer. A conformance repair
-is still a UI change.
+If a story adds a surface, changes a layout or puts a genuine choice of design
+before the owner, a **mockup board comes before the code**, and it carries
+**comparison options**: at least two argued variants, one of them marked
+recommended. A correction to a surface that exists — a fix, a polish line, a
+conformance repair — shows **before and after as screenshots of the running
+app** on its PR instead.
 
 Boards are HTML artboards under
 `_bmad-output/planning-artifacts/design-language/mockups/`, they link the real
@@ -215,7 +215,7 @@ approximation, they are rendered to PNG, and they use **synthetic data only**.
 The recommendation is the default pick; a comment naming another option changes
 it; the story writes the picked anatomy into `design-language/DESIGN.md`.
 
-A change with no rendered difference needs no board. "Too small to draw" is not
+A change with no rendered difference needs neither. "Too small to show" is not
 that case; "the picture is identical" is. `docs/development/sprint-workflow.md`
 → "UI changes are mocked first" carries the full rule and its reason.
 
@@ -300,8 +300,9 @@ chore/pre-commit
 - [ ] The new or changed test failed for the expected reason before implementation.
 - [ ] API coverage was reviewed and updated, or marked not applicable.
 - [ ] MCP coverage was reviewed and updated, or marked not applicable.
-- [ ] A mockup board was made before the code when rendered output changed, or
-      the change has no rendered difference.
+- [ ] A mockup board was made before the code for a new surface or layout, a
+      correction shows before/after screenshots, or the change has no rendered
+      difference.
 - [ ] User documentation was reviewed for consistency.
 - [ ] User documentation was updated, or the PR explains why no user docs changed.
 - [ ] Security audit was performed.

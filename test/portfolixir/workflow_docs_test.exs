@@ -290,6 +290,52 @@ defmodule Portfolixir.WorkflowDocsTest do
     assert agents =~ "ADR-0026, amendment of 2026-11-01"
   end
 
+  # User story (owner, 2026-11-30):
+  # As the owner, I want a small correction to reach me as one small PR from
+  # a free session, and a sprint to stay small enough to review itself,
+  # so that a repair no longer costs a sprint's procedure and no quality
+  # gate is given up for it.
+  #
+  # Acceptance criteria (ADR-0026, amendment of 2026-11-30):
+  # - ADR-0026 carries the dated amendment, and the decision index names it;
+  # - the sprint workflow has a section for the fix lane, and that section
+  #   names what the lane keeps (the failing test, the gates) and what it
+  #   may not carry (a migration, risk-tier work);
+  # - AGENTS.md points a fix at the lane and cites the amendment;
+  # - the close-out log is a short file again: its history lives in the
+  #   archive beside it.
+  #
+  # Structure only, no sentence pinned: the amendment's wording may be
+  # improved without touching this test.
+  test "a fix has a lane of its own, and the sprint rules cite its amendment" do
+    adr = File.read!("docs/decisions/0026-epic-batch-workflow.md")
+    assert adr =~ "## Amendment: a fix lane, smaller sprints, the gates once per push (2026-11-30"
+    assert File.read!("docs/decisions/index.md") =~ "fix-lane amendment 2026-11-30"
+
+    workflow = File.read!("docs/development/sprint-workflow.md")
+    assert [_, fix_lane] = String.split(workflow, "\n## The fix lane\n", parts: 2)
+    [fix_lane | _] = String.split(fix_lane, "\n## ", parts: 2)
+    fix_lane = String.replace(fix_lane, ~r/\s+/, " ")
+
+    for kept_or_refused <- ["failing", "Required Local Checks", "migration", "risk-tier"] do
+      assert fix_lane =~ kept_or_refused,
+             "the fix lane's section does not mention: #{kept_or_refused}"
+    end
+
+    agents = "AGENTS.md" |> File.read!() |> String.replace(~r/\s+/, " ")
+    assert agents =~ "fix lane"
+    assert agents =~ "ADR-0026, amendment of 2026-11-30"
+
+    artifacts = "_bmad-output/implementation-artifacts"
+    assert File.exists?(Path.join(artifacts, "sprint-status-archive.yaml"))
+
+    status_lines =
+      artifacts |> Path.join("sprint-status.yaml") |> File.read!() |> String.split("\n")
+
+    assert length(status_lines) < 600,
+           "sprint-status.yaml is #{length(status_lines)} lines; move older entries to the archive"
+  end
+
   # Acceptance criteria (ADR-0042, amendment of 2026-10-27):
   # - the idea list exists as a planning artifact, before the registry;
   # - its statuses are the amendment's closed list;
