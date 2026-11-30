@@ -99,8 +99,9 @@ mix test test/browser --only browser
 - [ ] MCP coverage was reviewed and updated, or marked not applicable.
 - [ ] Security audit was run before finalizing changes.
 - [ ] Required gates were run and passed.
-- [ ] UI change mocked first: a board with options (or a before/after) exists
-      and is linked, or the change has no rendered difference.
+- [ ] UI change shown: a board with options for a new surface or layout,
+      before/after screenshots for a correction, or the change has no rendered
+      difference.
 - [ ] User documentation reviewed for consistency.
 - [ ] User documentation was updated, or this PR explains why no user docs changed.
 - [ ] No real financial data was added.
