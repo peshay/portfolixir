@@ -36,7 +36,9 @@ defmodule PortfolixirWeb.ApiV1PeriodKeysTest do
   end
 
   # Two years of a fund, priced at every month's end, so every key's span
-  # holds walked days.
+  # holds walked days. Today's close is its own row: on a month's last day
+  # the walk would otherwise price today twice, and the fixture refuses a
+  # date given more than once (seen on 2026-11-30).
   defp world do
     today = Clock.today()
     first = Date.new!(today.year - 2, 1, 2)
@@ -49,7 +51,7 @@ defmodule PortfolixirWeb.ApiV1PeriodKeysTest do
     closes =
       first
       |> Stream.iterate(&(&1 |> Date.shift(month: 1) |> Date.end_of_month()))
-      |> Enum.take_while(&(Date.compare(&1, today) != :gt))
+      |> Enum.take_while(&(Date.compare(&1, today) == :lt))
       |> Enum.with_index()
       |> Enum.map(fn {date, n} -> {date, Integer.to_string(100 + rem(n * 7, 23))} end)
 
