@@ -347,7 +347,11 @@ function measure(page) {
             ".widget__wide tr, .widget__wide li, .widget__wide .widget-row, .widget__wide .attention-item, .widget__foot > *"
           );
           for (const row of rows) {
-            if (!shown(row)) continue;
+            // A row inside a closed „+n weitere“ is not drawn, though this
+            // Chromium gives it a box (`content-visibility` of a closed
+            // details): it is not cut. Days with two or more dates behind
+            // „Fällig“ S's disclosure named it (2026-12-02).
+            if (!shown(row) || !row.checkVisibility()) continue;
             const r = rect(row);
             if (r.height < 2) continue;
             let edge = null;
@@ -559,7 +563,8 @@ function breakEach(page, viewport) {
     second.style.border = "1px solid red";
     if (wide) {
       document.querySelector("#dashboard-grid").style.gap = "12px";
-      // A fourth widget's title cut, a list's wide form cut mid-row.
+      // A fourth widget's title too long for its tile (it wraps), a
+      // list's wide form cut mid-row.
       const cutTitle = widgets[3].querySelector(".widget__head h2");
       cutTitle.textContent = "Ein Titel, der in keine Kachel passt, auch nicht in die breiteste";
       const listed = widgets.find((w) => w.querySelector(".widget__wide li"));

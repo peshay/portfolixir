@@ -141,7 +141,11 @@ const meets = (a, b) => a && b && a.left < b.right - 0.5 && b.left < a.right - 0
 // words. Then „Gesamtwert“ is sized to M and its figure is in view.
 // The tiles before and after the edit mode opens, compared; answers the
 // breaks, each a sentence.
-async function tileBreaks(page) {
+// `grows`: the narrower grid, whose rows grow with their content
+// (2026-12-02), so a control that takes a line can make a tile shorter or
+// taller: there the footer stays at the frame's foot, as deep from the
+// bottom as before, rather than as deep from the top.
+async function tileBreaks(page, grows = false) {
   await open(page, board + (board.includes("?") ? "&" : "?") + "locale=de");
   const before = await tiles(page);
   await startEditing(page);
@@ -157,8 +161,9 @@ async function tileBreaks(page) {
     if (a.title && b.title && a.title.top - b.title.top > 1.5) {
       broken.push(a.kind + ": the title moved down by " + Math.round(a.title.top - b.title.top) + " px");
     }
-    if (a.foot && b.foot && Math.abs(a.foot.bottom - b.foot.bottom) > 1.5) {
-      broken.push(a.kind + ": the footer moved by " + Math.round(a.foot.bottom - b.foot.bottom) + " px");
+    const depth = (t) => (grows ? t.height - t.foot.bottom : t.foot.bottom);
+    if (a.foot && b.foot && Math.abs(depth(a) - depth(b)) > 1.5) {
+      broken.push(a.kind + ": the footer moved by " + Math.round(depth(a) - depth(b)) + " px");
     }
     if (a.sizes && (a.sizes.left < -0.5 || a.sizes.top < -0.5 || a.sizes.right > a.width + 0.5 || a.sizes.bottom > a.height + 0.5)) {
       broken.push(a.kind + ": the size switch overhangs the tile " + JSON.stringify(a.sizes));
@@ -182,7 +187,7 @@ async function tileWalk(browser) {
   const touch = await browser.newContext({ viewport: UNFOLDED, hasTouch: true });
   const finger = await touch.newPage();
   finger.on("pageerror", (error) => errors.push(String(error && error.message)));
-  const fingerBroken = await tileBreaks(finger);
+  const fingerBroken = await tileBreaks(finger, true);
   if (shots) {
     await finger.screenshot({ path: path.join(shots, "edit-tiles-820.png") });
   }

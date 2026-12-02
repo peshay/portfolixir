@@ -102,7 +102,9 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   Zeitraum“ on the grid (DS3); each footer at its frame's foot (DS1),
   #   and since Sprint 32 E4 the grid's rows a fixed 112 px (7rem) and
   #   each widget, none excepted, exactly its tile's height (its rows and
-  #   the gaps between them) on the review seed; no figure of „Crashes im
+  #   the gaps between them) on the review seed — on the narrower grid of
+  #   the unfolded phone the rows grow from 112 px with their content and
+  #   each widget is its tile's height at least (2026-12-02); no figure of „Crashes im
   #   Vergleich“ broken over two lines (DS5).
   # - The edit mode at 1200 px (the template copied, „Bearbeiten“): the
   #   grid as wide as outside the edit, no content past a frame, the
