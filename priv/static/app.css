@@ -18619,4 +18619,24 @@ a.widget-row:hover .widget-row__label {
     justify-items: start;
     text-align: left;
   }
+
+  /* The edit mode: where the rows grow, the size switch takes a line of
+     its own over the footer, at its right, instead of lying over the
+     tile; by touch, at a finger's 44 px, it covered „Details“ and a basis
+     line in an S (the unfolded phone, 2026-12-02). The footer keeps its
+     words beside nothing. */
+  .dashboard-widget.is-editing > .widget__sizes {
+    position: static;
+    order: 2;
+    align-self: flex-end;
+  }
+
+  .dashboard-widget.is-editing > .widget__foot {
+    order: 3;
+    padding-right: 0;
+  }
+
+  .dashboard-widget.widget--s.is-editing > .widget__foot > span {
+    display: block;
+  }
 }
