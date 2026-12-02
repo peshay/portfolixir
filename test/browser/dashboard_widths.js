@@ -13,13 +13,15 @@
 //   dashboard's grid, its bar and the tab bar drawn at 12 px or more (the
 //   compact type floor, §6: "nothing under 12 pt"). An SVG text counts at
 //   the size it is drawn, its computed font-size times the SVG's scale.
-// - medium (760 x 580, the folded-out phone board 06 assumes, and 834 px,
-//   an upright tablet): two columns of compact forms, the reading order
-//   filled column by column (§6).
-// - wide (1200 px): the 12-column grid, every widget at its col and row
-//   with its size's span (§4): one row's widgets share a top, a later col
-//   stands to the right, the width is the span's on the grid's columns, and
-//   no two widgets overlap.
+// - medium (640 px, and 960 px beside the sidebar: a dashboard under
+//   720 px wide): two columns of compact forms, the reading order filled
+//   column by column (§6).
+// - wide (1200 px, and the unfolded phone at 760 x 580 and 834 x 1112: a
+//   dashboard 720 px wide or more, the owner's word of 2026-12-02): the
+//   12-column grid, every widget at its col and row with its size's span
+//   (§4): one row's widgets share a top, a later col stands to the right,
+//   the width is the span's on the grid's columns, and no two widgets
+//   overlap.
 // - the short-wide window (844 x 390, a phone turned sideways): the rail at
 //   the side, no bar at the foot; the compact forms keep their type floor.
 //
@@ -52,7 +54,17 @@ const COMPACT = [
   { width: 393, height: 852 },
   { width: 440, height: 956 }
 ];
+// The class follows the dashboard's own width, not the window's (the
+// owner's word of 2026-12-02): under 720 px two columns, from 720 px the
+// grid. 640 px has no sidebar; 960 px has it, so its dashboard is under
+// 720 px although the window is wider than the unfolded phone's.
 const MEDIUM = [
+  { width: 640, height: 900 },
+  { width: 960, height: 900 }
+];
+// The unfolded phone (board 06's 760 x 580) and an upright tablet: the
+// dashboard is wider there than at a 1000 px window beside the sidebar.
+const UNFOLDED = [
   { width: 760, height: 580 },
   { width: 834, height: 1112 }
 ];
@@ -186,7 +198,6 @@ function measure(page, roots, targets = TAP_TARGETS) {
                 id: el.id,
                 kind: el.dataset.widgetKind,
                 size: el.dataset.size,
-                lone: el.classList.contains("widget--lone"),
                 col: Number(el.dataset.col),
                 row: Number(el.dataset.row),
                 w: Number(style.getPropertyValue("--widget-w")),
@@ -241,7 +252,27 @@ function measure(page, roots, targets = TAP_TARGETS) {
                     tag: b(tag),
                     tagText: tag ? tag.textContent.trim() : null,
                     // How far the title's text reaches past its own box.
-                    clip: h2 ? h2.scrollWidth - h2.clientWidth : 0
+                    clip: h2 ? h2.scrollWidth - h2.clientWidth : 0,
+                    // The title's words broken across two lines
+                    // („Gesamt|wert“ in an S on an unfolded phone,
+                    // 2026-12-02): a word whose text stands on two lines.
+                    brokenWords: (() => {
+                      if (!h2) return [];
+                      const broken = [];
+                      const walker = document.createTreeWalker(h2, NodeFilter.SHOW_TEXT);
+                      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+                        const re = /\S+/g;
+                        let match;
+                        while ((match = re.exec(node.data))) {
+                          const range = document.createRange();
+                          range.setStart(node, match.index);
+                          range.setEnd(node, match.index + match[0].length);
+                          const tops = new Set([...range.getClientRects()].filter((r) => r.width > 0.5).map((r) => Math.round(r.top)));
+                          if (tops.size > 1) broken.push(match[0]);
+                        }
+                      }
+                      return broken;
+                    })()
                   };
                 })(),
                 // The innermost element that reaches past the frame, named.
@@ -370,41 +401,24 @@ function inReadingOrder(widgets) {
   return true;
 }
 
-// Sprint 32 E4 (board ux-design-2026-11-25-sprint32/09): the compact
-// class sets the families as a phone's home screen does — two S side by
-// side, every other size the full width — in reading order: a widget
-// stands under the one before it, or, an S after an S that stands alone on
-// the left, beside it on the right. An S that reading order cannot pair
-// (`widget--lone`, the S32 closing act's UAT, finding 11) takes the full
-// width too.
+// The compact class: one column, every widget the full width, each under
+// the one before it, in reading order (§6). Sprint 32 E4 set two S side by
+// side as a phone's home screen does; on a folded phone the owner found
+// them squeezed, and every widget takes the full width again (the owner's
+// word of 2026-12-02).
 function compactRules(m, at) {
   const errors = pageRules(m, at);
   if (!inReadingOrder(m.widgets)) errors.push(at + ": the page draws the widgets out of reading order");
   const full = m.grid ? m.grid.inner.width : 0;
-  const gap = m.grid ? m.grid.gap : 0;
-  const half = (full - gap) / 2;
   const left = m.grid ? m.grid.inner.left : 0;
-  let beside = false;
   for (let i = 0; i < m.widgets.length; i++) {
     const w = m.widgets[i];
-    const small = w.size === "S" && !w.lone;
-    const width = small ? half : full;
-    if (Math.abs(w.width - width) > SLACK) {
-      errors.push(at + ": #" + w.id + " (" + w.size + ") is " + Math.round(w.width) + " px wide, not " + Math.round(width));
+    if (Math.abs(w.width - full) > SLACK) {
+      errors.push(at + ": #" + w.id + " (" + w.size + ") is " + Math.round(w.width) + " px wide, not " + Math.round(full));
     }
     const prev = i > 0 ? m.widgets[i - 1] : null;
-    const right = small && prev && prev.size === "S" && !beside && Math.abs(prev.left - left) <= SLACK;
-    if (right) {
-      if (Math.abs(w.top - prev.top) > SLACK || Math.abs(w.left - (left + half + gap)) > SLACK) {
-        errors.push(at + ": #" + w.id + " does not stand beside #" + prev.id);
-      }
-    } else {
-      if (Math.abs(w.left - left) > SLACK) errors.push(at + ": #" + w.id + " does not start its row (left " + Math.round(w.left) + ")");
-      if (prev && w.top < Math.max(prev.bottom, i > 1 ? m.widgets[i - 2].bottom : 0) - SLACK) {
-        errors.push(at + ": #" + w.id + " does not stand under #" + prev.id);
-      }
-    }
-    beside = right;
+    if (Math.abs(w.left - left) > SLACK) errors.push(at + ": #" + w.id + " does not start its row (left " + Math.round(w.left) + ")");
+    if (prev && w.top < prev.bottom - SLACK) errors.push(at + ": #" + w.id + " does not stand under #" + prev.id);
     if (w.compact === false) errors.push(at + ": #" + w.id + " does not show its compact form");
     if (w.wide === true) errors.push(at + ": #" + w.id + " shows its wide form");
   }
@@ -472,6 +486,7 @@ function headRules(m, at) {
   for (const w of m.widgets) {
     const h = w.head;
     if (h.clip > 1) errors.push(at + ": " + name(w) + "'s title is cut by " + h.clip + " px");
+    for (const word of h.brokenWords || []) errors.push(at + ": " + name(w) + "'s title breaks the word " + JSON.stringify(word));
     if (h.title && h.info) {
       const a = h.title;
       const b = h.info;
@@ -519,10 +534,15 @@ function wideRules(m, at) {
       const follows = h.info.top >= h.title.bottom - SLACK && h.info.top <= h.title.bottom + 24 && Math.abs(h.info.left - h.title.left) <= 24;
       if (!onLine && !follows) errors.push(at + ": " + name(w) + "'s ⓘ is neither on its title's line nor right under it");
     }
+    // The mark follows the title on its line, or, where the tile is too
+    // narrow for both (an S on the unfolded phone; 2026-12-02), on the
+    // next line with the ⓘ, never inside the title.
     if (h.title && h.tag) {
       const mid = (h.tag.top + h.tag.bottom) / 2;
-      if (mid < h.title.top - SLACK || mid > h.title.bottom + SLACK) errors.push(at + ": " + name(w) + "'s period mark is not on its title's line");
-      if (h.tag.left < h.title.right - SLACK) errors.push(at + ": " + name(w) + "'s period mark does not follow its title");
+      const onLine = !(mid < h.title.top - SLACK || mid > h.title.bottom + SLACK);
+      const below = h.tag.top >= h.title.bottom - SLACK && h.tag.top <= h.title.bottom + 24;
+      if (!onLine && !below) errors.push(at + ": " + name(w) + "'s period mark is not on its title's line nor right under it");
+      if (onLine && h.tag.left < h.title.right - SLACK) errors.push(at + ": " + name(w) + "'s period mark does not follow its title");
     }
     if (h.tagText === "ohne Zeitraum") errors.push(at + ": " + name(w) + " says „ohne Zeitraum“ on the grid");
     // DS1: the footer at the frame's foot, inside the tile.
@@ -647,6 +667,11 @@ async function walk(browser) {
   r = await walkClass(wide, [WIDE], wideRules, []);
   errors.push(...r.errors);
   measured.wide = r.measured;
+
+  // The unfolded phone: the grid, as wide as the desktop's (2026-12-02).
+  r = await walkClass(wide, UNFOLDED, wideRules, []);
+  errors.push(...r.errors);
+  measured.unfolded = r.measured;
   // The titles in English too (finding 9 measured both languages).
   await visit(wide, base + "/?locale=en");
   await settle(wide);
@@ -803,15 +828,15 @@ async function attack(browser) {
   caught.sideways = { errors: compactRules(m, at).filter((e) => e.includes("wider than its frame")) };
   await page.evaluate(() => document.getElementById("walk-attack-wide").remove());
 
-  // Sprint 32 E4: an S drawn the full width, where two S stand side by
-  // side.
-  const widened = await page.evaluate(() => {
+  // An S squeezed into half the width, as Sprint 32 E4 drew it (the
+  // owner's word of 2026-12-02: every widget the full width).
+  const narrowed = await page.evaluate(() => {
     const el = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget.widget--s");
-    el.style.setProperty("grid-column", "span 2");
+    el.style.setProperty("width", "50%");
     return el.id;
   });
   m = await measure(page, COMPACT_ROOTS);
-  caught.full_s = { widened, errors: compactRules(m, at).filter((e) => e.includes("(S) is")) };
+  caught.half_s = { narrowed, errors: compactRules(m, at).filter((e) => e.includes("(S) is")) };
   await leave(phone);
 
   // The wide grid: the second widget of the first row moved onto the

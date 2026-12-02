@@ -5,17 +5,19 @@
 // review seed and stores one dashboard holding every kind in every grid
 // size it takes, and passes its base URL and the dashboard's id.
 //
-// At 1200 px (the wide grid), 834 px (the medium class, two columns) and
-// 393 px (a phone held upright, the compact forms), in the page's own
+// At 1200 px (the wide grid), 834 px (an upright tablet or an unfolded
+// phone: the grid too since 2026-12-02, its dashboard wider than 720 px)
+// and 393 px (a phone held upright, the compact forms), in the page's own
 // Inter and in DejaVu Sans (fonts.js), every widget is measured for the
 // anatomy's three rules (board 07 ②, 1, 2 and 6):
 //
-// - its head: in the wide grid one line — the title, its ⓘ, the period
-//   mark, the widget's switch and ⋯ share the title's line, the title one
-//   line (cut with an ellipsis where its tile is too narrow, as board 07 ②
-//   draws it); in the compact forms (834 and 393 px) the title never cut,
-//   the rest following under it where the line does not hold it, as board
-//   07's phone draws it;
+// - its head: in the wide grid at the desk's width (a grid 900 px wide or
+//   more) one line — the title, its ⓘ, the period mark, the widget's
+//   switch and ⋯ share the title's line, the title one line; on a
+//   narrower grid (834 px) and in the compact forms (393 px) the title
+//   never cut, the rest following under it where the line does not hold
+//   it, as board 07's phone draws it; in every class no word of a title
+//   broken across two lines („Gesamt|wert“, 2026-12-02);
 // - no figure clipped: a headline figure or a list row's figure is never
 //   cut sideways — it is as wide as its text, and inside the widget's
 //   frame and every box between them;
@@ -96,10 +98,29 @@ function measure(page) {
           : [];
         const t = title && rect(title);
         const lineHeight = title ? parseFloat(getComputedStyle(title).lineHeight) || 0 : 0;
-        // The wide grid holds the head on one line; the compact forms
-        // keep the title whole and let the rest follow under it.
-        const wideGrid = window.innerWidth >= 1000;
-        const offLine = t && wideGrid
+        // The wide grid at the desk's width holds the head on one line; a
+        // narrower grid and the compact forms keep the title whole and let
+        // the rest follow under it. The grid is the dashboard's 12 columns
+        // (its own width decides, 2026-12-02), not the window's width.
+        const wideGrid = getComputedStyle(grid).gridTemplateColumns.split(" ").length === 12;
+        const roomy = wideGrid && grid.getBoundingClientRect().width >= 900;
+        // A title's word on two lines (2026-12-02: „Gesamt|wert“).
+        const brokenWords = [];
+        if (title) {
+          const walker = document.createTreeWalker(title, NodeFilter.SHOW_TEXT);
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            const re = /\S+/g;
+            let match;
+            while ((match = re.exec(node.data))) {
+              const range = document.createRange();
+              range.setStart(node, match.index);
+              range.setEnd(node, match.index + match[0].length);
+              const tops = new Set([...range.getClientRects()].filter((r) => r.width > 0.5).map((r) => Math.round(r.top)));
+              if (tops.size > 1) brokenWords.push(match[0]);
+            }
+          }
+        }
+        const offLine = t && roomy
           ? parts
               .filter((p) => {
                 const r = rect(p);
@@ -356,6 +377,8 @@ function measure(page) {
           titleCut: title ? title.scrollWidth - title.clientWidth : 0,
           rowsCut,
           wideGrid,
+          roomy,
+          brokenWords,
           offLine,
           cut,
           boxes,
@@ -389,7 +412,8 @@ function check(tag, viewport, m, errors) {
   if (m.grid.border !== "1px solid") errors.push(tag + ": the surface's frame is " + m.grid.border + ", not 1px solid");
 
   for (const w of m.widgets) {
-    if (w.wideGrid && w.titleLines !== 1) errors.push(tag + ": " + w.name + "'s title wraps over " + w.titleLines + " lines");
+    if (w.roomy && w.titleLines !== 1) errors.push(tag + ": " + w.name + "'s title wraps over " + w.titleLines + " lines");
+    for (const word of w.brokenWords) errors.push(tag + ": " + w.name + "'s title breaks the word " + word);
     if (w.titleCut > 1) errors.push(tag + ": " + w.name + "'s title is cut by " + w.titleCut + " px");
     for (const row of w.rowsCut) errors.push(tag + ": " + w.name + "'s tile cuts a row: " + row);
     if (w.offLine.length > 0) errors.push(tag + ": " + w.name + "'s head wraps: " + w.offLine.join(", ") + " off the title's line");
@@ -416,16 +440,11 @@ function check(tag, viewport, m, errors) {
     }
   }
 
-  // A lone S in the compact class (the S32 closing act's UAT, finding
-  // 11): an S with no widget beside it spans the grid's width, never half
-  // of it with the other half empty.
+  // The compact class: every widget the grid's full width, an S too (the
+  // owner's word of 2026-12-02; two S side by side were squeezed).
   if (viewport.width < 600) {
     for (const a of m.widgets) {
-      if (a.size !== "S" || a.frame.width > m.grid.width * 0.6) continue;
-      const beside = m.widgets.some(
-        (b) => b !== a && Math.min(a.frame.bottom, b.frame.bottom) - Math.max(a.frame.top, b.frame.top) > 2
-      );
-      if (!beside) errors.push(tag + ": " + a.name + " stands alone at half the width");
+      if (a.frame.width < m.grid.width - 4) errors.push(tag + ": " + a.name + " is not the full width (" + Math.round(a.frame.width) + " of " + Math.round(m.grid.width) + " px)");
     }
   }
 
@@ -508,9 +527,9 @@ function breakEach(page, viewport) {
     // viewBox drawn 480 px wide, its text 18 units.
     const chart = document.createElement("div");
     chart.dataset.role = "cycle-widget-chart";
-    // The compact classes (the S32 closing act's UAT, findings 3, 4, 6,
-    // 11): a warning wrapped in a 60 px column, an 11 px line, a table
-    // wider than the widget, and an S set at half the width alone.
+    // The compact classes (the S32 closing act's UAT, findings 3, 4, 6):
+    // a warning wrapped in a 60 px column, an 11 px line, a table wider
+    // than the widget; and an S at half the width (2026-12-02).
     if (!wide) {
       const warning = document.createElement("p");
       warning.className = "widget-warning";
@@ -531,13 +550,8 @@ function breakEach(page, viewport) {
       fit.innerHTML =
         "<table class='risk-fit-table' style='display: table; width: 600px'><tbody><tr><td>Passt nicht</td></tr></tbody></table>";
       second.appendChild(fit);
-      const lone = widgets.filter((x) => x.dataset.size === "S").pop();
-      if (lone) {
-        const others = widgets.filter((x) => x !== lone);
-        lone.style.gridColumn = "span 1";
-        lone.style.gridRow = "999";
-        others.forEach((x) => x.style.gridRow === "999" && (x.style.gridRow = ""));
-      }
+      const small = widgets.filter((x) => x.dataset.size === "S").pop();
+      if (small) small.style.width = "50%";
     }
     chart.innerHTML =
       "<svg viewBox='0 0 960 320' style='display: block; width: 480px; height: 160px'><text x='10' y='40' style='font-size: 18px'>Top-Band 4.500 USD</text></svg>";
@@ -580,8 +594,11 @@ async function walk(browser, viewport, errors, attack) {
     await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
   }
 
-  // The edit mode at the wide grid: the controls inside each cell.
-  if (viewport.width >= 1000) {
+  // The edit mode on the grid: the controls inside each cell.
+  const drawsGrid = await page.evaluate(
+    () => getComputedStyle(document.querySelector("#dashboard-grid")).gridTemplateColumns.split(" ").length === 12
+  );
+  if (drawsGrid) {
     await page.click("[data-role='edit-start']");
     await page.waitForSelector("[data-role='dashboard-grid'][data-editing='true'] [data-role='edit-handle']", {
       state: "attached",

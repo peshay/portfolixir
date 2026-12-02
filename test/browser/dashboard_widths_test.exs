@@ -69,30 +69,36 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   # As the operator who opens the dashboard on a phone, a folded-out phone,
   # a tablet or the desk,
   # I want one column of compact forms at phone type on the phone, two
-  # columns between, and the 12-column grid on the desk,
+  # columns where the dashboard is narrow, and the 12-column grid wherever
+  # the dashboard has the room (the unfolded phone too, 2026-12-02),
   # so that every widget reads at its window's size and none is a desk
   # widget squeezed.
   #
   # Acceptance criteria:
-  # - At 375, 393 and 440 px wide: the widgets in reading order, two S side
-  #   by side and every other size the full width (Sprint 32 E4, board
-  #   ux-design-2026-11-25-sprint32/09), each in its compact form, no sideways page scroll, every widget's
+  # - At 375, 393 and 440 px wide: the widgets in reading order, every
+  #   size the full width, each under the one before (the owner's word of
+  #   2026-12-02: two S side by side were squeezed), each in its compact
+  #   form, no sideways page scroll, every widget's
   #   frame inside the window and nothing in a frame wider than it (every
   #   class holds these two), and every visible text of the grid, the
   #   dashboard's bar and the tab bar at 12 px or more; every target a
   #   thumb presses there — the scope, the period chips, „Anpassen“, each
   #   widget's ⓘ and ⋯, the footer links, and „hinzufügen ›“ on „Alle
   #   Widgets“ — at least 44 px each way (Sprint 31 closing act, Y5).
-  # - At 760 × 580 and 834 px: two columns of compact forms, the reading
-  #   order filled column by column.
-  # - At 1200 px: the 12-column grid, each widget at its col and row with
+  # - At 640 px and at 960 px beside the sidebar (a dashboard under 720 px):
+  #   two columns of compact forms, the reading order filled column by
+  #   column.
+  # - At 1200 px, and on the unfolded phone at 760 × 580 and 834 × 1112 (a
+  #   dashboard 720 px wide or more; 2026-12-02): the 12-column grid, each widget at its col and row with
   #   its size's span (one row's widgets share a top, a later col stands to
   #   the right, the width is the span's), no two overlapping; no blank
   #   band between the bar and the grid, 20 px at most (Sprint 31 closing
   #   act, DS2); each widget's title at 15 px (14 px at S since Sprint 32
   #   L2) with its ⓘ on the title's
   #   line, its period mark on the title's line after it (Sprint 32 L1,
-  #   board ux-design-2026-11-25-sprint32/07 ②, 1), and no „ohne
+  #   board ux-design-2026-11-25-sprint32/07 ②, 1) or both on the line
+  #   right under it where the tile is too narrow, no title cut and no
+  #   word of a title broken across two lines (2026-12-02), and no „ohne
   #   Zeitraum“ on the grid (DS3); each footer at its frame's foot (DS1),
   #   and since Sprint 32 E4 the grid's rows a fixed 112 px (7rem) and
   #   each widget, none excepted, exactly its tile's height (its rows and
@@ -174,13 +180,13 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     assert Enum.any?(caught["one_column"]["errors"], &(&1 =~ "1 columns of widgets, not 2")),
            inspect(caught["one_column"])
 
-    # Sprint 32 E4: the fixed tile and the two S side by side, each seen
-    # caught.
+    # Sprint 32 E4: the fixed tile, seen caught; and an S squeezed into
+    # half a phone's width (the owner's word of 2026-12-02).
     assert Enum.any?(caught["taller"]["errors"], &(&1 =~ "not its tile's")),
            inspect(caught["taller"])
 
-    assert Enum.any?(caught["full_s"]["errors"], &(&1 =~ caught["full_s"]["widened"])),
-           inspect(caught["full_s"])
+    assert Enum.any?(caught["half_s"]["errors"], &(&1 =~ caught["half_s"]["narrowed"])),
+           inspect(caught["half_s"])
   end
 
   defp run!(base_url, mode) do
