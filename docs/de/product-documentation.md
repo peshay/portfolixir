@@ -2473,8 +2473,11 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   daneben, das genau diesen Schritt zurücknimmt, wie **Strg+Z** (⌘Z).
   Abgelehnt werden nur ein Schritt aus dem Raster, das 41. Widget und ein
   Widget ohne Platz bis Zeile 200, angesagt am Widget (ein Hinzufügen am
-  Katalog). Unter 600 px bietet der Modus nur **nach oben**, **nach unten**, die
-  Größen und **×**: Eine Umstellung tauscht den Platz des Widgets mit dem
+  Katalog). Wo das Dashboard kein Raster zeichnet (ein Telefon, ein
+  Fenster, dessen Dashboard schmaler als 720 px ist), bietet der Modus nur
+  **nach oben**, **nach unten** und **×**, weil ein Griff oder eine Größe
+  dort nichts sichtbar ändern würde; die Größen werden gesetzt, wo das
+  Raster sie zeigt: Eine Umstellung tauscht den Platz des Widgets mit dem
   seines Nachbarn oder ordnet das Raster in der neuen Reihenfolge neu, wo
   ihre Größen verschieden sind. **Zurücksetzen** verwirft die ungespeicherte
   Bearbeitung; **Fertig** speichert sie als einen Schreibvorgang, einen
@@ -2483,13 +2486,15 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   schreibt **Fertig** nichts und zeigt das gespeicherte Layout mit
   **Gespeicherte Fassung laden** und **Weiter bearbeiten** (das nächste
   **Fertig** ersetzt dann die gespeicherte Fassung).
-- **Die Breite entscheidet das Layout, nie das Gerät.** Ab 1000 px stehen
-  die Widgets in einem Raster aus 12 Spalten an den Plätzen und in den
-  Größen, die das Layout ihnen gibt; ab 600 px in zwei Spalten, in der
-  Lesereihenfolge des Layouts (Zeile, dann Spalte); unter 600 px in einer.
-  Unter 1000 px zeigt jedes Widget seine **kompakte Form**: Telefonschrift,
-  ein Name und eine Zahl je Zeile, Zeilen mindestens 44 px hoch zum
-  Antippen.
+- **Die Breite entscheidet das Layout, nie das Gerät.** Sobald das
+  Dashboard selbst 720 px breit ist (ein aufgeklapptes Telefon oder ein
+  Tablet, und ab etwa 1000 px neben der Seitenleiste), stehen die Widgets
+  in einem Raster aus 12 Spalten an den Plätzen und in den Größen, die das
+  Layout ihnen gibt; schmaler, ab 600 px Fensterbreite, in zwei Spalten,
+  in der Lesereihenfolge des Layouts (Zeile, dann Spalte); unter 600 px in
+  einer, jedes in voller Breite. Außerhalb des Rasters zeigt jedes Widget
+  seine **kompakte Form**: Telefonschrift, ein Name und eine Zahl je
+  Zeile, Zeilen mindestens 44 px hoch zum Antippen.
 - **Die Widgets der Vorlage**, in ihrer Lesereihenfolge: **Gesamtwert**,
   **Datenqualität**, **Fällig**, **Abseits des Ziels**,
   **Wertentwicklung**, **Allokation und Drift**, **Tops und Flops**,
@@ -2607,18 +2612,18 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
 - **Die Größen sind Apples Widget-Familien** (Sprint 32; Ergänzung von
   ADR-0062 vom 25.11.2026, Punkt 3): **S** (3 Spalten mal 2 Zeilen),
   **M** (6 × 2), **L** (6 × 4) und **XL** (12 × 4, die volle Breite), jede
-  ein Vielfaches von S. Ab 1000 px ist jede Zeile fest 7rem hoch: Keine
+  ein Vielfaches von S. Im Raster ist jede Zeile fest 7rem hoch: Keine
   Zeile wächst mit ihrem Inhalt, ein Widget zeigt also, was in seine Kachel
-  passt, und das Raster liest sich in ruhigen Reihen. Unter 600 px stehen
-  zwei S nebeneinander und jede andere Größe nimmt die volle Breite, wie
-  auf dem Home-Bildschirm eines Telefons. Ein Dashboard, das vor Sprint 32
+  passt, und das Raster liest sich in ruhigen Reihen. Unter 600 px nimmt
+  jede Größe die volle Breite (zwei S nebeneinander waren auf einem
+  zugeklappten Telefon zu schmal; 02.12.2026). Ein Dashboard, das vor Sprint 32
   gespeichert wurde, wird auf den Familien gelesen (S bleibt S, W wird M,
   M und T werden L, L wird XL, die Zeilen verdoppelt), geordnet wie im
   Bearbeitungsmodus und beim nächsten Speichern so gespeichert.
 - **„Zeile“** (Sprint 32) ist eine weitere Größe, für einen Abschnitt
   einer Seite als Widget: die volle Breite und so hoch wie sein Inhalt,
   jedes Widget danach beginnt darunter; im schmalen Fenster zeichnet es
-  seine kompakte Form, zwischen 600 und 1000 px über beide Spalten.
+  seine kompakte Form, über beide Spalten, wo das Dashboard zwei hat.
   **Verkaufsrückblick** nimmt sie als Erstes; die Abschnitte von Vermögen
   folgen.
 - **Jede Größe zeigt mehr vom Gleichen, nie etwas anderes.** S eine Zahl,
