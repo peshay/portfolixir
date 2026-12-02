@@ -104,7 +104,10 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   each widget, none excepted, exactly its tile's height (its rows and
   #   the gaps between them) on the review seed — on the narrower grid of
   #   the unfolded phone the rows grow from 112 px with their content and
-  #   each widget is its tile's height at least (2026-12-02); no figure of „Crashes im
+  #   each widget is its tile's height at least (2026-12-02), and each S
+  #   there draws its short form, one figure and a line, and cuts no text
+  #   with an ellipsis or a clamp (the owner's word of 2026-12-02: a
+  #   smaller widget shows less); no figure of „Crashes im
   #   Vergleich“ broken over two lines (DS5).
   # - The edit mode at 1200 px (the template copied, „Bearbeiten“): the
   #   grid as wide as outside the edit, no content past a frame, the

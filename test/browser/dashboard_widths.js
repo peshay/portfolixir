@@ -207,6 +207,18 @@ function measure(page, roots, targets = TAP_TARGETS) {
                 // no form to show or hide (null).
                 compact: compact && compact.children.length > 0 ? shown(compact) : null,
                 wide: wide && wide.children.length > 0 ? shown(wide) : null,
+                // The texts it cuts: a line ended with an ellipsis, or lines
+                // a clamp leaves out (2026-12-02: a smaller tile shows less,
+                // it does not cut what it shows).
+                cut: [...el.querySelectorAll("*")]
+                  .filter((e) => e.checkVisibility() && e.textContent.trim() !== "")
+                  .filter((e) => {
+                    const cs = getComputedStyle(e);
+                    const ellipsis = cs.textOverflow === "ellipsis" && e.scrollWidth > e.clientWidth + 1;
+                    const clamp = cs.webkitLineClamp && cs.webkitLineClamp !== "none" && e.scrollHeight > e.clientHeight + 1;
+                    return ellipsis || clamp;
+                  })
+                  .map((e) => e.textContent.replace(/\s+/g, " ").trim().slice(0, 40)),
                 // What the frame holds past its own width (the page clips
                 // sideways overflow, so a line too wide shows nowhere else).
                 overflow: el.scrollWidth - el.clientWidth,
@@ -522,8 +534,19 @@ function wideRules(m, at, grows = false) {
     if (Math.abs(w.width - width) > SLACK) {
       errors.push(at + ": " + name(w) + " is " + Math.round(w.width) + " px wide, its span of " + w.w + " columns " + Math.round(width));
     }
-    if (w.wide === false) errors.push(at + ": #" + w.id + " does not show its wide form");
-    if (w.compact === true) errors.push(at + ": #" + w.id + " shows its compact form");
+    // On the narrower grid an S is about as narrow as an S was beside
+    // another on a phone, so it draws that short form: one figure and a
+    // line (ADR-0062, amendment of 2026-12-02, point 5; the owner: „wenn
+    // man widgets kleiner macht, dann muss man den inhalt auch
+    // verringern“). Everywhere else on the grid the wide form.
+    const short = grows && w.size === "S" && w.compact !== null;
+    if (short && w.compact === false) errors.push(at + ": #" + w.id + " does not show its short form");
+    if (short && w.wide === true) errors.push(at + ": #" + w.id + " shows its wide form");
+    if (!short && w.wide === false) errors.push(at + ": #" + w.id + " does not show its wide form");
+    if (!short && w.compact === true) errors.push(at + ": #" + w.id + " shows its compact form");
+    if (grows && w.size === "S") {
+      for (const text of w.cut) errors.push(at + ": " + name(w) + " cuts " + JSON.stringify(text));
+    }
     // The head (DS3): the title at 15 px, its ⓘ on the title's line; since
     // Sprint 32 L1 (board ux-design-2026-11-25-sprint32/07 ②, 1) the
     // period mark on the title's line too, after it; no „ohne Zeitraum“.
