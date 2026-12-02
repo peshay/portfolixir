@@ -2614,7 +2614,11 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   **M** (6 × 2), **L** (6 × 4) und **XL** (12 × 4, die volle Breite), jede
   ein Vielfaches von S. Im Raster ist jede Zeile fest 7rem hoch: Keine
   Zeile wächst mit ihrem Inhalt, ein Widget zeigt also, was in seine Kachel
-  passt, und das Raster liest sich in ruhigen Reihen. Unter 600 px nimmt
+  passt, und das Raster liest sich in ruhigen Reihen. Wo das Dashboard
+  schmaler als 900 px ist (ein aufgeklapptes Telefon, ein Tablet, ein
+  kleineres Fenster neben der Seitenleiste), wachsen die Zeilen stattdessen
+  ab 7rem mit ihrem Inhalt, sodass in einer schmaleren Kachel nichts
+  abgeschnitten wird. Unter 600 px nimmt
   jede Größe die volle Breite (zwei S nebeneinander waren auf einem
   zugeklappten Telefon zu schmal; 02.12.2026). Ein Dashboard, das vor Sprint 32
   gespeichert wurde, wird auf den Familien gelesen (S bleibt S, W wird M,

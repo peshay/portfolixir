@@ -2363,7 +2363,9 @@ loss, a warning as one line rather than a box, and a footer of one line.
   (6 × 2), **L** (6 × 4) and **XL** (12 × 4, the full width), each a
   multiple of S. On the grid every row is a fixed 7rem: no row grows with
   its content, so a widget shows what fits its tile and the grid reads as
-  calm rows. Under 600 px every size takes the full width (two S side by
+  calm rows. Where the dashboard is under 900 px wide (an unfolded phone,
+  a tablet, a smaller window beside the sidebar) the rows grow with their
+  content from 7rem instead, so nothing in a narrower tile is cut. Under 600 px every size takes the full width (two S side by
   side were too narrow on a folded phone; 2026-12-02). A dashboard stored
   before Sprint 32 is read on the families (S stays S, W becomes M, M and
   T become L, L becomes XL, the rows doubled) and arranged as the edit mode
