@@ -502,6 +502,21 @@ offered both there.
    table. Both were cut at a 1000 px window already, unmeasured; the width
    walk now measures the grid at 760 and 834 px too.
 
+5. **On the narrower grid an S draws its short form**, the one its
+   compact class draws (one figure and a line, the rest behind its
+   link), and cuts nothing with an ellipsis: what does not fit is left
+   out. The owner, the same day, of the four S at the top unfolded:
+   „zu schmal, für die information die sie darstellen sollen … wenn man
+   widgets kleiner macht, dann muss man den inhalt auch verringern“. An
+   S there is about 194 px wide, as narrow as an S beside another on a
+   phone was, and it cut eight texts to „Ansic…“, „Nicht in …“ or a
+   name's first word. „Gesamtwert“'s note says „Nicht alles in der
+   Summe“ there, its sentence kept for a screen reader and the tooltip;
+   „Abseits des Ziels“ keeps the count and its threshold, the plan and
+   the tree behind ⓘ and its link. *Why:* §3's rule of the amendment of
+   2026-11-25, „S one figure“, held at the desk's 240 px only by cutting;
+   the short form already says what an S says at that width.
+
 **Choices and how to flip them** (added):
 
 | Choice | Flip phrase |
@@ -510,6 +525,7 @@ offered both there.
 | Rows that grow under 900 px of dashboard (1) | „feste Zeilen überall“ |
 | One column under 600 px (2) | „zwei S nebeneinander“ |
 | No handle and no sizes off the grid (3) | „Größen auch am Telefon“ |
+| The short form for an S on the narrower grid (5) | „S wie am Schreibtisch“ |
 
 Not in this amendment: the navigation's three forms (the bar at the foot
 under 600 px, the burger up to 900 px, the sidebar beyond, the rail on a

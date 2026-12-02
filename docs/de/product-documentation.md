@@ -2494,7 +2494,10 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   in der Lesereihenfolge des Layouts (Zeile, dann Spalte); unter 600 px in
   einer, jedes in voller Breite. Außerhalb des Rasters zeigt jedes Widget
   seine **kompakte Form**: Telefonschrift, ein Name und eine Zahl je
-  Zeile, Zeilen mindestens 44 px hoch zum Antippen.
+  Zeile, Zeilen mindestens 44 px hoch zum Antippen. Auf einem Raster unter
+  900 px Dashboard-Breite zeigt auch ein **S**-Widget seine Kurzform, eine
+  Zahl und eine Zeile, den Rest hinter seinem Link: ein kleineres Widget
+  zeigt weniger, statt abzuschneiden, was es zeigt.
 - **Die Widgets der Vorlage**, in ihrer Lesereihenfolge: **Gesamtwert**,
   **Datenqualität**, **Fällig**, **Abseits des Ziels**,
   **Wertentwicklung**, **Allokation und Drift**, **Tops und Flops**,
