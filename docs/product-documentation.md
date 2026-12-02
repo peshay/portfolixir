@@ -2236,8 +2236,11 @@ loss, a warning as one line rather than a box, and a footer of one line.
   row 1 · 7 widgets made room") and **Undo** beside it, which takes back
   that one step, as **Ctrl+Z** (⌘Z) does. Only a step off the grid, the
   41st widget and a widget with no place up to row 200 are refused, said
-  at the widget (an add at the catalogue). Under 600 px the edit mode offers **up**,
-  **down**, the sizes and **×** only: a reorder swaps the widget's place
+  at the widget (an add at the catalogue). Where the dashboard draws no
+  grid (a phone, a window whose dashboard is under 720 px wide) the edit
+  mode offers **up**, **down** and **×** only, since a handle or a size
+  would change nothing there; the sizes are set where the grid shows
+  them: a reorder swaps the widget's place
   with its neighbour's, or lays the grid out again in the new order where
   their sizes differ. **Reset** discards the unsaved edit; **Done** stores
   it as one write, one journal entry, whatever the number of steps. Where
@@ -2245,12 +2248,14 @@ loss, a warning as one line rather than a box, and a footer of one line.
   `PUT`), **Done** writes nothing and shows the stored layout with **Load
   the stored version** and **Keep editing** (the next **Done** then
   replaces the stored version).
-- **The width decides the layout, never the device.** From 1000 px the
-  widgets stand on a 12-column grid at the places and sizes the layout
-  gives them; from 600 px they stand in two columns, in the layout's
-  reading order (row, then column); under 600 px in one column. Below
-  1000 px each widget shows its **compact form**: phone type, one name and
-  one figure per row, rows at least 44 px tall to tap.
+- **The width decides the layout, never the device.** Once the dashboard
+  itself is 720 px wide (an unfolded phone or a tablet, and from about
+  1000 px beside the sidebar) the widgets stand on a 12-column grid at the
+  places and sizes the layout gives them; narrower, from a 600 px window,
+  they stand in two columns, in the layout's reading order (row, then
+  column); under 600 px in one column, each the full width. Off the grid
+  each widget shows its **compact form**: phone type, one name and one
+  figure per row, rows at least 44 px tall to tap.
 - **The template's widgets**, in its reading order: **Total value**,
   **Data quality**, **Due**, **Off target**, **Performance**, **Allocation
   and drift**, **Tops and flops**, **Crashes compared**, **Bitcoin cycle**,
@@ -2356,17 +2361,17 @@ loss, a warning as one line rather than a box, and a footer of one line.
 - **The sizes are Apple's widget families** (Sprint 32; ADR-0062's
   amendment of 2026-11-25, point 3): **S** (3 columns by 2 rows), **M**
   (6 × 2), **L** (6 × 4) and **XL** (12 × 4, the full width), each a
-  multiple of S. From 1000 px every row is a fixed 7rem: no row grows with
+  multiple of S. On the grid every row is a fixed 7rem: no row grows with
   its content, so a widget shows what fits its tile and the grid reads as
-  calm rows. Under 600 px two S stand side by side and every other size
-  takes the full width, as on a phone's home screen. A dashboard stored
+  calm rows. Under 600 px every size takes the full width (two S side by
+  side were too narrow on a folded phone; 2026-12-02). A dashboard stored
   before Sprint 32 is read on the families (S stays S, W becomes M, M and
   T become L, L becomes XL, the rows doubled) and arranged as the edit mode
   arranges, and stored so on its next save.
 - **"Row"** (Sprint 32) is one more size, for a section of a screen
   placed as a widget: the full width and as tall as its content, every
   widget after it starting below it; on a narrow window it draws its
-  compact form, across both columns between 600 and 1000 px. **Sale
+  compact form, across both columns where the dashboard has two. **Sale
   review** takes it first; the sections of Wealth follow.
 - **Each size shows more of the same, never something else.** S one
   figure, M the figure with two or three companions, L the figure with its

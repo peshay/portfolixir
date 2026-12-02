@@ -10,7 +10,9 @@ description: "Decision for idea I56 (FR-60). Every user-visible function becomes
   (ADR-0026 step 1, as amended on 2026-10-08: the merge is the signature).
   Amended on 2026-11-25 by the Sprint 32 planning PR (resize makes room,
   the tabs ship as starter dashboards, the periods; see the amendment at
-  the end).
+  the end). Amended on 2026-12-02 by the owner's word (the grid follows
+  the dashboard's width; one column on a phone; no control without an
+  effect; see the last amendment).
   To be built from Sprint 31, Lane D, the Overview first (the Sprint 31
   plan, D-4); the other screens follow screen by screen.
 - **Date:** 2026-11-21
@@ -458,3 +460,54 @@ periods too few and too fixed. The boards are
 | Apple's families with fixed heights (3) | „Größen wie bisher“ |
 | The active period per browser (6) | „aktiver Zeitraum auf dem Server“ |
 | „Rücksetzer“ (8) | „Buy The Dip heißt Buy The Dip“ |
+
+## Amendment: the grid follows the dashboard's width, a phone shows one column, every edit control has an effect (2026-12-02, the owner's word)
+
+The owner, from a folding phone, on 2026-12-02: folded, „zwei widgets
+nebeneinander gequetscht“; unfolded, the dashboard drew two columns of
+compact forms, the edit mode showed a handle that dragged nothing and a
+size switch whose note said the others made room while nothing on the
+page changed („Das widget ist nicht größer oder kleiner und bewegt hat
+sich irgendwie auch nichts“). Measured on the review seed: unfolded with
+the burger (820 px) the dashboard is 781 px wide, more than at a 1000 px
+window beside the sidebar (732 px), where the grid has been drawn since
+Sprint 31. The medium class of §6 drew no place and no size, and §7 still
+offered both there.
+
+1. **§6, the classes.** The grid is drawn once **the dashboard itself is
+   720 px wide** (a CSS container query on the dashboard, never the
+   window's width and never the device): an unfolded phone, an upright
+   tablet, and from about 1000 px beside the sidebar. Narrower, from a
+   600 px window, the two columns of compact forms stay; under 600 px the
+   one column. *Why:* the grid needs the dashboard's room, not the
+   window's; the window's width ignored the sidebar on one side and the
+   burger on the other.
+2. **Point 3 of the amendment of 2026-11-25, the compact class.** Under
+   600 px **every size takes the full width**; two S no longer stand side
+   by side. *Why:* half a phone's width squeezed an S (the owner's word
+   above). The lone-S rule of the S32 closing act goes with it.
+3. **§7, the edit mode.** Where the dashboard draws no grid (the compact
+   and medium classes) it offers **up, down and ×**; no handle and no size
+   switch, since neither changes anything those classes draw. On the grid
+   it offers the handle (a pointer or a finger drags it), the sizes and ×,
+   as before. *Why:* a control without a visible effect is what the owner
+   found broken.
+4. **On the grid a title wraps where its tile is too narrow** instead of
+   being cut with an ellipsis, and „Crashes im Vergleich“ narrows its
+   window column, so „Benchmark“ and „Erholt“ stay whole in a 324 px
+   table. Both were cut at a 1000 px window already, unmeasured; the width
+   walk now measures the grid at 760 and 834 px too.
+
+**Choices and how to flip them** (added):
+
+| Choice | Flip phrase |
+|---|---|
+| The grid from 720 px of dashboard (1) | the number, named |
+| One column under 600 px (2) | „zwei S nebeneinander“ |
+| No handle and no sizes off the grid (3) | „Größen auch am Telefon“ |
+
+Not in this amendment: the navigation's three forms (the bar at the foot
+under 600 px, the burger up to 900 px, the sidebar beyond, the rail on a
+short-wide window), which the owner asked about the same day, and the
+look of the dashboard before the widgets, which the owner prefers; each
+is answered in its own conversation before anything is built.
