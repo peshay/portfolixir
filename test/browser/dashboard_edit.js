@@ -125,7 +125,34 @@ function tiles(page) {
           : [],
         handle: rel(w.querySelector("[data-role='edit-handle']"), f),
         remove: rel(w.querySelector("[data-role='edit-remove']"), f),
-        sizes: rel(w.querySelector(".widget__sizes"), f)
+        sizes: rel(w.querySelector(".widget__sizes"), f),
+        // The tile's other parts, each with its class: where the rows grow
+        // the switch has a line of its own and meets none of them.
+        parts: [...w.children]
+          .filter((c) => !c.matches(".widget__edit, .widget__sizes, .widget__note") && c.getBoundingClientRect().height > 0)
+          .map((c) => ({ name: c.className.split(" ")[0] || c.tagName, box: rel(c, f) })),
+        // The drawn words the size switch lies over, anywhere in the tile
+        // (2026-12-02: by touch it covered „Details“ and a basis line in
+        // an S, above the footer the walk read).
+        under: (() => {
+          const sw = w.querySelector(".widget__sizes");
+          if (!sw || sw.getBoundingClientRect().height === 0) return [];
+          const r = sw.getBoundingClientRect();
+          const found = [];
+          const walker = document.createTreeWalker(w, NodeFilter.SHOW_TEXT);
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            const host = node.parentElement;
+            if (!node.data.trim() || !host || host.closest(".widget__sizes, .widget__edit, .widget__note, .visually-hidden")) continue;
+            if (!host.checkVisibility({ visibilityProperty: true })) continue;
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            const hit = [...range.getClientRects()].some(
+              (t) => t.width > 0.5 && t.left < r.right - 0.5 && r.left < t.right - 0.5 && t.top < r.bottom - 0.5 && r.top < t.bottom - 0.5
+            );
+            if (hit) found.push(node.data.trim().slice(0, 30));
+          }
+          return found;
+        })()
       };
     });
   });
@@ -172,6 +199,12 @@ async function tileBreaks(page, grows = false) {
       if (meets(a.sizes, part)) broken.push(a.kind + ": the size switch lies over the footer's words");
     }
     for (const cut of a.footCut) broken.push(a.kind + ": the footer cuts „" + cut + "“ beside the size switch");
+    for (const word of a.under) broken.push(a.kind + ": the size switch lies over „" + word + "“");
+    if (grows) {
+      for (const part of a.parts) {
+        if (meets(a.sizes, part.box)) broken.push(a.kind + ": the size switch lies over its " + part.name + ", not on a line of its own");
+      }
+    }
     for (const control of [a.handle, a.remove]) {
       if (meets(control, a.title) || meets(control, a.info)) broken.push(a.kind + ": an edit control lies over the title");
     }
