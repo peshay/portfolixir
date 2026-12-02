@@ -2255,7 +2255,10 @@ loss, a warning as one line rather than a box, and a footer of one line.
   they stand in two columns, in the layout's reading order (row, then
   column); under 600 px in one column, each the full width. Off the grid
   each widget shows its **compact form**: phone type, one name and one
-  figure per row, rows at least 44 px tall to tap.
+  figure per row, rows at least 44 px tall to tap. On a grid under 900 px
+  of dashboard an **S** widget shows its short form too, one figure and
+  one line, the rest behind its link: a smaller widget shows less instead
+  of cutting what it shows.
 - **The template's widgets**, in its reading order: **Total value**,
   **Data quality**, **Due**, **Off target**, **Performance**, **Allocation
   and drift**, **Tops and flops**, **Crashes compared**, **Bitcoin cycle**,
