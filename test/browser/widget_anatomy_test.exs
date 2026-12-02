@@ -72,28 +72,30 @@ defmodule PortfolixirWeb.Browser.WidgetAnatomyTest do
   # - At 1200, 834 and 393 px, in Inter and in DejaVu Sans, every kind in
   #   every grid size it takes: at 1200 px the title one line and its ⓘ,
   #   the period mark, the widget's switch and ⋯ on the title's line; at
-  #   834 and 393 px (the compact forms) the title never cut; no
+  #   834 px (the grid since 2026-12-02, narrower than the desk's) and 393
+  #   px (the compact forms) the title never cut, and nowhere a word of a
+  #   title broken across two lines; no
   #   headline or row figure cut sideways; no boxed data note in a widget.
   # - The S32 closing act (PR 2's design critic): no figure cell of a
   #   table (`td.num`, a figure in a cell) cut sideways either; no card
   #   inside a widget (a shadow, a colour strip, a frame filled or
   #   rounded), and a `.stat` figure the tabs share set in the anatomy's
-  #   sizes; at 834 and 393 px the footer whole or wrapped, never cut;
+  #   sizes; at 393 px the footer whole or wrapped, never cut;
   #   the cycle chart of „Bitcoin-Zyklus“ XL draws no text under 12 CSS
   #   px; no table's head cell cut (the coverage pass: „BENCH…“).
-  # - The S32 closing act's UAT, at 834 and 393 px: a warning line's
+  # - The S32 closing act's UAT, at 393 px: a warning line's
   #   sentence at the line's whole width, not wrapped beside its link
   #   (finding 3); no text under 12 px in a widget, a chart's text drawn
   #   to its CSS pixels (finding 4); no table running past its widget
-  #   unless a box scrolls it (finding 6); at 393 px no S alone at half
-  #   the width (finding 11).
-  # - Sprint 32 L2 and L3: at 1200 px no title cut either (each kind's
+  #   unless a box scrolls it (finding 6); at 393 px every widget the
+  #   full width, an S too (the owner's word of 2026-12-02).
+  # - Sprint 32 L2 and L3: at 1200 and 834 px no title cut either (each kind's
   #   title fits its smallest tile), and no tile cuts a row of its body
   #   or its footer: a fixed tile shows what fits.
   # - The grid one frame of 1 px with a 16 px corner; no widget with a card
   #   border, a corner of its own or a shadow; at 1200 px neighbours 1 px
   #   apart.
-  # - In the edit mode at 1200 px every widget's outline dashed and its
+  # - In the edit mode at 1200 and 834 px every widget's outline dashed and its
   #   handle, × and size switch inside its cell.
   test "every widget in every size keeps the anatomy on one surface", %{
     base_url: base_url,
@@ -137,8 +139,8 @@ defmodule PortfolixirWeb.Browser.WidgetAnatomyTest do
   #   widget's chart label drawn at 9 CSS px: named; a table's head cell
   #   cut with an ellipsis: named.
   # - At 393 px a warning wrapped in a 60 px column, an 11 px line, a
-  #   table wider than its widget, a fit table that scrolls and an S alone
-  #   at half the width: each
+  #   table wider than its widget, a fit table that scrolls and an S at
+  #   half the width: each
   #   named (the S32 closing act's UAT).
   # - A 12 px gap in the wide grid: named as not the hairline.
   # - The handle drawn above its cell in the edit mode: named.
@@ -182,7 +184,7 @@ defmodule PortfolixirWeb.Browser.WidgetAnatomyTest do
           "draws text under 12 px: Elf Pixel at 11.0 px",
           "table runs past the widget: Breite Tabelle",
           "table runs past the widget: risk-fit-table scrolls by",
-          "stands alone at half the width"
+          "is not the full width"
         ] do
       assert Enum.any?(narrow, &(&1 =~ caught)), caught <> ": " <> inspect(narrow)
     end

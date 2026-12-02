@@ -99,7 +99,8 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
   # so that I see what I move, also in the small tiles.
   #
   # Acceptance criteria:
-  # - At 1200 px, in the edit mode, every widget's title stands no lower
+  # - At 1200 px, and at 820 px by touch (the unfolded phone, 2026-12-02),
+  #   in the edit mode, every widget's title stands no lower
   #   and its footer as deep in its tile as outside the mode; the size switch
   #   lies inside the tile, clear of the footer's words; the handle and ×
   #   lie clear of the title and its ⓘ.
@@ -133,9 +134,14 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
   #   widget, scrolled to the page's foot, is answered under the widget,
   #   inside the window, with „Undo“; Ctrl+Z takes the step back.
   # - „Done“ stores the layout drawn, as one journal entry after the create.
-  # - At 393 px the edit mode offers reorder, size and remove (44 px
-  #   targets), no handle and no catalogue, and the page never scrolls
+  # - At 393 px the edit mode offers reorder and remove (44 px targets), no
+  #   handle, no size switch and no catalogue, and the page never scrolls
   #   sideways; a reorder is said with its position.
+  # - At 640 px (two columns, no grid) it offers reorder and remove, no
+  #   handle and no size switch, which would change nothing drawn there
+  #   (the owner's report of 2026-12-02).
+  # - At 820 px (the unfolded phone): the 12-column grid with its handles;
+  #   a size makes the tile narrower, and a drag places the widget.
   test "the edit mode moves by keyboard and by drag, says each step, and saves once", %{
     base_url: base_url,
     dashboard: dashboard

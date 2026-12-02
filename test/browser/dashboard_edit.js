@@ -9,7 +9,8 @@
 // the live regions' sentences — each step's at the widget it acted on
 // (Sprint 32 E2), the bar's for its own buttons —, the note of a click at
 // the page's foot inside the window (board ux-design-2026-11-25-sprint32/01
-// ①, ③), Ctrl+Z, „Fertig“, and the compact class's reorder. The Elixir
+// ①, ③), Ctrl+Z, „Fertig“, the compact and medium classes' reorder, and
+// the grid on the unfolded phone (2026-12-02). The Elixir
 // test then reads the stored layout the save wrote.
 //
 // With DASHBOARD_EDIT_SHOTS naming a directory, it also saves the edit
@@ -32,6 +33,12 @@ const mode = args.mode || "walk";
 const shots = process.env.DASHBOARD_EDIT_SHOTS;
 const DESKTOP = { width: 1200, height: 900 };
 const PHONE = { width: 393, height: 852 };
+// The unfolded phone: the dashboard is as wide as the desktop's at a 1000 px
+// window, so it draws the grid and its edit mode places and sizes (the
+// owner's word of 2026-12-02).
+const UNFOLDED = { width: 820, height: 1000 };
+// A window whose dashboard is under 720 px: two columns, no grid.
+const NARROW = { width: 640, height: 900 };
 
 function check(condition, message) {
   if (!condition) throw new Error(message);
@@ -132,11 +139,9 @@ const meets = (a, b) => a && b && a.left < b.right - 0.5 && b.left < a.right - 0
 // its content where it stood: the title no lower, the footer at the same
 // depth, the switch inside the frame and clear of the footer's
 // words. Then „Gesamtwert“ is sized to M and its figure is in view.
-async function tileWalk(browser) {
-  const ctx = await browser.newContext({ viewport: DESKTOP });
-  const page = await ctx.newPage();
-  const errors = [];
-  page.on("pageerror", (error) => errors.push(String(error && error.message)));
+// The tiles before and after the edit mode opens, compared; answers the
+// breaks, each a sentence.
+async function tileBreaks(page) {
   await open(page, board + (board.includes("?") ? "&" : "?") + "locale=de");
   const before = await tiles(page);
   await startEditing(page);
@@ -166,6 +171,28 @@ async function tileWalk(browser) {
       if (meets(control, a.title) || meets(control, a.info)) broken.push(a.kind + ": an edit control lies over the title");
     }
   }
+  return broken;
+}
+
+async function tileWalk(browser) {
+  const errors = [];
+  // The unfolded phone, by touch: the grid with a finger's 44 px targets
+  // (the owner's report of 2026-12-02: the switch lay over an S tile's
+  // footer, and a two-line title slid under the handle).
+  const touch = await browser.newContext({ viewport: UNFOLDED, hasTouch: true });
+  const finger = await touch.newPage();
+  finger.on("pageerror", (error) => errors.push(String(error && error.message)));
+  const fingerBroken = await tileBreaks(finger);
+  if (shots) {
+    await finger.screenshot({ path: path.join(shots, "edit-tiles-820.png") });
+  }
+  await leave(touch);
+  check(fingerBroken.length === 0, "820 px by touch: the edit controls take the tiles' room: " + fingerBroken.join("; "));
+
+  const ctx = await browser.newContext({ viewport: DESKTOP });
+  const page = await ctx.newPage();
+  page.on("pageerror", (error) => errors.push(String(error && error.message)));
+  const broken = await tileBreaks(page);
   check(broken.length === 0, "the edit controls take the tiles' room: " + broken.join("; "));
 
   await page.click("[data-widget-kind='total_value'] [data-role='edit-size'][data-size='M']");
@@ -378,6 +405,7 @@ async function tileWalk(browser) {
       const remove = document.querySelector("[data-widget-kind='crashes'] [data-role='edit-remove']");
       return {
         handle: shown(document.querySelector("[data-role='edit-handle']")),
+        sizes: shown(document.querySelector("[data-role='edit-size']")),
         catalogue: shown(document.querySelector("[data-role='edit-catalogue']")),
         up: shown(up),
         upHeight: up.getBoundingClientRect().height,
@@ -387,6 +415,9 @@ async function tileWalk(browser) {
     });
     console.error("compact edit: " + JSON.stringify(compact));
     check(!compact.handle, "the compact class shows the grid handle");
+    // Every widget takes the full width there, so a size changes nothing
+    // the phone shows: no switch that does nothing (2026-12-02).
+    check(!compact.sizes, "the compact class shows a size switch, which changes nothing it draws");
     check(!compact.catalogue, "the compact class shows the catalogue");
     check(compact.up, "the compact class shows no reorder");
     check(compact.upHeight >= 44 && compact.removeHeight >= 44, "a compact edit control is under 44 px: " + JSON.stringify(compact));
@@ -401,6 +432,81 @@ async function tileWalk(browser) {
     await page2.click("[data-role='edit-reset']");
     await said(page2, "Unsaved changes discarded.", "bar");
     await leave(phone);
+
+    // Under 720 px of dashboard (two columns, no grid): reorder and remove,
+    // no handle that drags nothing and no size switch that changes nothing
+    // (the owner's report of 2026-12-02 on the unfolded phone).
+    const narrow = await browser.newContext({ viewport: NARROW, hasTouch: true });
+    const page3 = await narrow.newPage();
+    page3.on("pageerror", (error) => errors.push(String(error && error.message)));
+    await open(page3, board);
+    await startEditing(page3);
+    const medium = await page3.evaluate(() => {
+      const shown = (el) => el !== null && getComputedStyle(el).display !== "none" && el.getBoundingClientRect().height > 0;
+      return {
+        handle: shown(document.querySelector("[data-role='edit-handle']")),
+        sizes: shown(document.querySelector("[data-role='edit-size']")),
+        up: shown(document.querySelector("[data-widget-kind='crashes'] [data-role='edit-up']"))
+      };
+    });
+    console.error("medium edit: " + JSON.stringify(medium));
+    check(!medium.handle, "two columns show the grid handle, which drags nothing there");
+    check(!medium.sizes, "two columns show a size switch, which changes nothing there");
+    check(medium.up, "two columns show no reorder");
+    await page3.click("[data-widget-kind='crashes'] [data-role='edit-up']");
+    await said(page3, "Crashes compared moved up, position 1 of 3", "crashes");
+    await leave(narrow);
+
+    // The unfolded phone: the grid, a size that changes the tile's width,
+    // a drag that places, by touch as by mouse.
+    const unfolded = await browser.newContext({ viewport: UNFOLDED, hasTouch: true });
+    const page4 = await unfolded.newPage();
+    page4.on("pageerror", (error) => errors.push(String(error && error.message)));
+    await open(page4, board);
+    await startEditing(page4);
+    const grid = await page4.evaluate(() => {
+      const g = document.querySelector("[data-role='dashboard-grid']");
+      const shown = (el) => el !== null && getComputedStyle(el).display !== "none" && el.getBoundingClientRect().height > 0;
+      return {
+        columns: getComputedStyle(g).gridTemplateColumns.split(" ").length,
+        handle: shown(document.querySelector("[data-role='edit-handle']")),
+        up: shown(document.querySelector("[data-role='edit-up']"))
+      };
+    });
+    console.error("unfolded edit: " + JSON.stringify(grid));
+    check(grid.columns === 12, "the unfolded phone draws " + grid.columns + " columns, not the grid's 12");
+    check(grid.handle, "the unfolded phone shows no handle");
+    check(!grid.up, "the unfolded phone shows the two columns' reorder beside the grid's handle");
+    const widthOf = (kind) => page4.evaluate((kind) => document.querySelector("[data-widget-kind='" + kind + "']").getBoundingClientRect().width, kind);
+    const before = await widthOf("movers");
+    await page4.click("[data-widget-kind='movers'] [data-role='edit-size'][data-size='S']");
+    await page4.waitForFunction(() => document.querySelector("[data-widget-kind='movers']").dataset.size === "S", null, { timeout: 10000 });
+    const after = await widthOf("movers");
+    check(after < before - 50, "„S“ left Tops and flops " + Math.round(after) + " px wide (was " + Math.round(before) + ")");
+    // Half the grid across, to the half Crashes compared does not stand in.
+    await page4.locator("[data-widget-kind='crashes'] [data-role='edit-handle']").scrollIntoViewIfNeeded();
+    const handle = await page4.evaluate(() => {
+      const w = document.querySelector("[data-widget-kind='crashes']");
+      const h = w.querySelector("[data-role='edit-handle']").getBoundingClientRect();
+      const g = document.querySelector("[data-role='dashboard-grid']").getBoundingClientRect();
+      const right = Number(w.dataset.col) < 7;
+      return { x: h.left + h.width / 2, y: h.top + h.height / 2, dx: (right ? 1 : -1) * g.width / 2, col: right ? "7" : "1" };
+    });
+    await page4.mouse.move(handle.x, handle.y);
+    await page4.mouse.down();
+    await page4.mouse.move(handle.x + handle.dx / 2, handle.y, { steps: 5 });
+    await page4.mouse.move(handle.x + handle.dx, handle.y, { steps: 5 });
+    await page4.mouse.up();
+    await page4.waitForFunction((col) => document.querySelector("[data-widget-kind='crashes']").dataset.col === col, handle.col, { timeout: 10000 })
+      .catch(async () => {
+        throw new Error("the drag on the unfolded phone left Crashes compared at " + JSON.stringify(await place(page4, "crashes")));
+      });
+    if (shots) {
+      await page4.screenshot({ path: path.join(shots, "edit-mode-820.png"), fullPage: true });
+    }
+    await page4.click("[data-role='edit-reset']");
+    await said(page4, "Unsaved changes discarded.", "bar");
+    await leave(unfolded);
 
     check(errors.length === 0, "the page raised a script error: " + errors.join(" | "));
     process.stdout.write(JSON.stringify({ ok: true }) + "\n");
