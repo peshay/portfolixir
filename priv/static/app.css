@@ -16934,6 +16934,12 @@ a.widget-row:hover .widget-row__label {
   flex: none;
 }
 
+/* Its brief words stand in for the sentence only in an S on the narrower
+   grid (ADR-0062, amendment of 2026-12-02, point 5). */
+.widget-warning__brief {
+  display: none;
+}
+
 .widget-warning a {
   color: var(--color-accent);
   font-weight: 600;
@@ -18638,5 +18644,65 @@ a.widget-row:hover .widget-row__label {
 
   .dashboard-widget.widget--s.is-editing > .widget__foot > span {
     display: block;
+  }
+
+  /* An S here is as narrow as an S beside another on a phone was, so it
+     draws that short form: one figure and a line, the rest behind its
+     link (ADR-0062, amendment of 2026-12-02, point 5; the owner: „wenn
+     man widgets kleiner macht, dann muss man den inhalt auch
+     verringern“). Nothing in it is cut with an ellipsis: what does not
+     fit is left out. */
+  .dashboard-grid > .widget--s:has(> .widget__compact) > .widget__wide {
+    display: none;
+  }
+
+  .dashboard-grid > .widget--s > .widget__compact {
+    display: grid;
+  }
+
+  /* The footer: the link alone where there is one, the scope cut to
+     „Ansic…“ beside it said nothing (the short form names the view where
+     it counts one); a scope alone wraps. */
+  .dashboard-grid > .widget--s > .widget__foot:has(> a) > [data-role="widget-scope"] {
+    display: none;
+  }
+
+  .dashboard-grid > .widget--s > .widget__foot > span {
+    overflow: visible;
+    white-space: normal;
+  }
+
+  /* „Gesamtwert“'s note: its brief words in place of the cut sentence,
+     which stays for a screen reader and in the tooltip; its „Details“
+     gives way to the footer's link, which opens the same page. */
+  .dashboard-grid > .widget--s .widget-warning--line {
+    align-items: baseline;
+    white-space: normal;
+  }
+
+  .dashboard-grid > .widget--s .widget-warning--line > a {
+    display: none;
+  }
+
+  .dashboard-grid > .widget--s .widget-warning--line .widget-warning__text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    text-overflow: clip;
+    white-space: nowrap;
+  }
+
+  .dashboard-grid > .widget--s .widget-warning__brief {
+    display: block;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  /* „Abseits des Ziels“: the count and its threshold; the plan and the
+     tree behind ⓘ and its link. */
+  .dashboard-grid > .widget--s [data-role="attention-basis"] {
+    display: none;
   }
 }

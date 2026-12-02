@@ -3237,10 +3237,10 @@ defmodule PortfolixirWeb.DashboardLive do
             :if={@item.size == "S" && @report && @report.alerts != []}
             class="attention-beyond"
             data-role="off-target-beyond"
-          ><%= gettext("beyond ±%{pp} pp", pp: threshold_pp()) %><%= if @report.basis, do: " · " %></span><span
+          ><%= gettext("beyond ±%{pp} pp", pp: threshold_pp()) %></span><span
             :if={@report && @report.basis}
             data-role="attention-basis"
-          ><%= basis_phrase(@report.basis) %></span>
+          ><%= if @item.size == "S" && @report.alerts != [], do: " · " %><%= basis_phrase(@report.basis) %></span>
         </p>
         <%!-- #723: the drift report is a sub-second figure — the block
              skeleton (UX-DR20) carries the wait without the cue, which at
@@ -4356,6 +4356,10 @@ defmodule PortfolixirWeb.DashboardLive do
     >
       <AppShell.icon name={:alert_triangle} size={12} />
       <span class="widget-warning__text"><%= @sentence %></span>
+      <%!-- On the narrower grid an S says less, not the sentence cut
+           (ADR-0062, amendment of 2026-12-02, point 5): these words in its
+           place, the sentence kept for a screen reader and the tooltip. --%>
+      <span class="widget-warning__brief" aria-hidden="true" data-role="wealth-card-excluded-brief"><%= gettext("Not all in the total") %></span>
       <a href={@wealth_href} aria-label={gettext("Details in Wealth →")}><%= gettext("Details →") %></a>
     </p>
     """
