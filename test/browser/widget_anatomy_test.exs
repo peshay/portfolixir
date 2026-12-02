@@ -126,7 +126,8 @@ defmodule PortfolixirWeb.Browser.WidgetAnatomyTest do
   # - At 1200 px a title drawn over several lines: named as wrapping; a
   #   period mark set on a line of its own: the head named as wrapping.
   # - At 393 px a title cut: named as cut; at 1200 px a title too long
-  #   for its tile: named as cut (Sprint 32 L2).
+  #   for its tile: named as wrapping (it wraps between its words since
+  #   2026-12-02, never cut).
   # - At 1200 px a list's body cut through a row: the tile named as
   #   cutting a row (Sprint 32 L3).
   # - A row's figure drawn wider than its box: named as clipped.
@@ -190,7 +191,16 @@ defmodule PortfolixirWeb.Browser.WidgetAnatomyTest do
     end
 
     assert Enum.any?(wide, &(&1 =~ "not the hairline")), inspect(wide)
-    assert Enum.any?(wide, &(&1 =~ "title is cut")), inspect(wide)
+    # A title too long for its tile wraps between its words since
+    # 2026-12-02 (never cut, never inside a word): at 1200 px it is named
+    # as wrapping, beside the first widget's.
+    wrapped =
+      for line <- wide,
+          [_, name] <- [Regex.run(~r/: (.+)'s title wraps/, line)],
+          uniq: true,
+          do: name
+
+    assert length(wrapped) >= 2, inspect(wide)
     assert Enum.any?(wide, &(&1 =~ "tile cuts a row")), inspect(wide)
     assert Enum.any?(wide, &(&1 =~ "handle stands outside its cell")), inspect(wide)
   end

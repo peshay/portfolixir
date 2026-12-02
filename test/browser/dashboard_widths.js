@@ -498,12 +498,16 @@ function headRules(m, at) {
   return errors;
 }
 
-function wideRules(m, at) {
+// `grows`: the narrower grid (a dashboard 720 to 900 px wide, 2026-12-02),
+// whose rows grow with their content from 7rem, so a tile is its rows'
+// height at least, never cut; at the desk's width every row is fixed.
+function wideRules(m, at, grows = false) {
   const errors = pageRules(m, at).concat(headRules(m, at));
   if (m.band !== null && m.band > BAND) errors.push(at + ": " + m.band + " px between the bar and the grid, more than " + BAND);
   for (const f of m.broken) errors.push(at + ": the figure " + JSON.stringify(f.text) + " breaks over " + f.lines + " lines");
   if (!m.grid || m.grid.display !== "grid") return errors.concat([at + ": the dashboard is no grid"]);
-  if (m.grid.autoRows !== ROW + "px") errors.push(at + ": the grid's rows are " + m.grid.autoRows + ", not a fixed " + ROW + " px");
+  const rows = grows ? "minmax(" + ROW + "px, auto)" : ROW + "px";
+  if (m.grid.autoRows !== rows) errors.push(at + ": the grid's rows are " + m.grid.autoRows + ", not " + rows);
   const tracks = m.grid.columns.split(/\s+/).map(parseFloat);
   if (tracks.length !== COLUMNS) errors.push(at + ": the grid has " + tracks.length + " columns, not " + COLUMNS);
   const col = tracks[0];
@@ -549,7 +553,7 @@ function wideRules(m, at) {
     if (w.footGap !== null && Math.abs(w.footGap) > SLACK) errors.push(at + ": " + name(w) + "'s footer stands " + w.footGap + " px above the frame's foot");
     // E4: the widget is its tile, never a row taller.
     const tile = w.h * ROW + (w.h - 1) * m.grid.rowGap;
-    if (Math.abs(w.height - tile) > SLACK) {
+    if (grows ? w.height < tile - SLACK : Math.abs(w.height - tile) > SLACK) {
       errors.push(at + ": " + name(w) + " is " + Math.round(w.height) + " px tall, not its tile's " + tile + " px (" + w.h + " rows)");
     }
   }
@@ -669,7 +673,7 @@ async function walk(browser) {
   measured.wide = r.measured;
 
   // The unfolded phone: the grid, as wide as the desktop's (2026-12-02).
-  r = await walkClass(wide, UNFOLDED, wideRules, []);
+  r = await walkClass(wide, UNFOLDED, (mm, at) => wideRules(mm, at, true), []);
   errors.push(...r.errors);
   measured.unfolded = r.measured;
   // The titles in English too (finding 9 measured both languages).
