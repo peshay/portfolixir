@@ -479,9 +479,13 @@ offered both there.
    window's width and never the device): an unfolded phone, an upright
    tablet, and from about 1000 px beside the sidebar. Narrower, from a
    600 px window, the two columns of compact forms stay; under 600 px the
-   one column. *Why:* the grid needs the dashboard's room, not the
-   window's; the window's width ignored the sidebar on one side and the
-   burger on the other.
+   one column. On the **narrower grid** (a dashboard 720 to 900 px wide)
+   the rows grow with their content from 7rem; from 900 px every row
+   stays the fixed 7rem of the amendment of 2026-11-25, point 3. *Why:*
+   the grid needs the dashboard's room, not the window's; the window's
+   width ignored the sidebar on one side and the burger on the other. A
+   tile up to a fifth narrower than at the desk wraps its names, and a
+   fixed row cut its last line (measured at 834 px).
 2. **Point 3 of the amendment of 2026-11-25, the compact class.** Under
    600 px **every size takes the full width**; two S no longer stand side
    by side. *Why:* half a phone's width squeezed an S (the owner's word
@@ -503,6 +507,7 @@ offered both there.
 | Choice | Flip phrase |
 |---|---|
 | The grid from 720 px of dashboard (1) | the number, named |
+| Rows that grow under 900 px of dashboard (1) | „feste Zeilen überall“ |
 | One column under 600 px (2) | „zwei S nebeneinander“ |
 | No handle and no sizes off the grid (3) | „Größen auch am Telefon“ |
 
