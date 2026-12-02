@@ -15238,11 +15238,10 @@ a.widget-row:hover .widget-row__label {
     margin-bottom: 0;
   }
 
-  /* The head and the footer keep their height in the fixed tile; the body
-     gives way. A head that shrank centred a two-line title up under the
-     edit mode's handle (an S on the unfolded phone, 2026-12-02). */
-  .dashboard-grid > .dashboard-widget > .widget__head,
-  .dashboard-grid > .dashboard-widget > .widget__foot {
+  /* The head keeps its height in the fixed tile; the body gives way. A
+     head that shrank centred a two-line title up under the edit mode's
+     handle (an S on the unfolded phone, 2026-12-02). */
+  .dashboard-grid > .dashboard-widget > .widget__head {
     flex-shrink: 0;
   }
 
@@ -18575,3 +18574,49 @@ a.widget-row:hover .widget-row__label {
 }
 
 /* --- S32 closing act, PR 2 (the design critic) end --- */
+
+/* The narrower grid (the owner's word of 2026-12-02; ADR-0062's amendment
+   of that day): a dashboard 720 to 900 px wide — an unfolded phone, an
+   upright tablet, a window up to about 1150 px beside the sidebar — draws
+   the grid at the places, widths and order the layout gives, but a tile
+   there is up to a fifth narrower than at the desk, its names wrap, and a
+   fixed row cut its last line („Fällig“ S, „Tops und Flops“ S at 834 px).
+   Its rows grow with their content from 7rem, so nothing is cut; a „Zeile“
+   row is one of them. At the desk's width (900 px and more) every row
+   stays a fixed 7rem. */
+@container dashboard (720px <= width < 900px) {
+  .dashboard-grid {
+    grid-template-rows: none;
+    grid-auto-rows: minmax(7rem, auto);
+  }
+
+  /* „Allokation und Drift“ at L: the decorative drift bar gives way (its
+     sign and figure stay, as at S) and the cells pad 4 px a side, so the
+     five columns fit a 357 px body. */
+  .dashboard-widget .widget-drift-table__drift .drift-bar {
+    display: none;
+  }
+
+  .dashboard-widget .widget-drift-table th,
+  .dashboard-widget .widget-drift-table td {
+    padding-right: 4px;
+    padding-left: 4px;
+  }
+
+  /* An S tile is about 158 px inside here: its headline figure takes the
+     anatomy's secondary size, so a date or a total stays whole in every
+     font („03.09.2026“ in „Snapshots“ S passed its edge in DejaVu Sans);
+     an S row's name and figure stand one under the other. */
+  .dashboard-grid > .widget--s {
+    --widget-figure-s: var(--widget-figure-secondary);
+  }
+
+  .dashboard-grid > .widget--s .widget-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dashboard-grid > .widget--s .widget-row__figure {
+    justify-items: start;
+    text-align: left;
+  }
+}
