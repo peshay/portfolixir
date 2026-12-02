@@ -14477,7 +14477,7 @@ dialog.merge-dialog {
   display: none;
 }
 
-@media (width >= 1000px) {
+@container dashboard (width >= 720px) {
   .dashboard-widget .movers-switch {
     display: inline-flex;
   }
@@ -14657,14 +14657,20 @@ dialog.merge-dialog {
   color: var(--color-text);
 }
 
-/* The widgets. The class is the window's, chosen here by its width (§6),
-   never by the device: under 600 px one column of compact forms in
-   reading order; from 600 px two columns of compact forms, filled column
-   by column; from 1000 px the 12-column grid, each widget at its col and
-   row with its size's span. The page draws the widgets in reading order
-   (row, then col), so the columns and a screen reader read the order the
-   grid shows. */
+/* The widgets. The class is chosen by the width the dashboard has (§6),
+   never by the device: under 600 px of window one column of compact
+   forms in reading order, every widget the full width; from 600 px two
+   columns of compact forms, filled column by column; once the dashboard
+   itself is 720 px wide, the 12-column grid, each widget at its col and
+   row with its size's span. The grid follows the dashboard's own width,
+   not the window's (the owner's word of 2026-12-02): an unfolded phone
+   with the burger gives the dashboard 781 px, more than a 1000 px window
+   beside the sidebar (732 px), and drew two columns that ignored every
+   place and size its edit mode set. The page draws the widgets in reading
+   order (row, then col), so the columns and a screen reader read the
+   order the grid shows. */
 .dashboard {
+  container: dashboard / inline-size;
   display: grid;
   gap: var(--space-4);
   padding: var(--space-4) clamp(16px, 2.4vw, 28px) var(--space-6);
@@ -14764,40 +14770,22 @@ dialog.merge-dialog {
   order: 1;
 }
 
-/* An S in the compact class is half a phone's width: the title takes the
-   head's first line whole, the ⓘ, the mark and ⋯ the line under it. */
-@media (width < 600px) {
-  .dashboard-grid > .widget--s > .widget__head > .section-title {
-    display: contents;
-  }
-
-  .dashboard-grid > .widget--s > .widget__head h2 {
-    flex: 1 0 100%;
-  }
-
-  .dashboard-grid > .widget--s > .widget__head > .widget__menu {
-    margin-left: auto;
-  }
-}
-
-/* The wide grid: the head on one line, as board 07 ② draws it. The title
-   gives way first, cut with an ellipsis (its tooltip holds it whole, and
-   so does the board's head); the ⓘ, the mark, the switch and ⋯ keep their
-   width. */
-@media (width >= 1000px) {
+/* The wide grid: the head on one line, as board 07 ② draws it; the
+   switch and ⋯ keep their width. Where an S tile is too narrow for the
+   title beside its ⓘ and mark (an unfolded phone, a 1000 px window beside
+   the sidebar), the ⓘ and the mark follow the title onto the next line,
+   and a title longer than its line wraps between its words: never cut
+   („Abseits des Zi…“) and never inside a word („Gesamt|wert“; the owner's
+   report of 2026-12-02). */
+@container dashboard (width >= 720px) {
   .dashboard-widget > .widget__head {
     flex-wrap: nowrap;
     column-gap: var(--space-1);
   }
 
-  .dashboard-widget > .widget__head > .section-title {
-    flex-wrap: nowrap;
-  }
-
   .dashboard-widget > .widget__head h2 {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: normal;
+    white-space: normal;
   }
 
   .widget__switch {
@@ -14852,7 +14840,7 @@ dialog.merge-dialog {
 
 /* In the wide grid the link stays whole on the footer's line; half a
    phone's width may wrap it. */
-@media (width >= 1000px) {
+@container dashboard (width >= 720px) {
   .widget__foot > a {
     flex: none;
     white-space: nowrap;
@@ -15146,7 +15134,7 @@ a.widget-row:hover .widget-row__label {
   display: none;
 }
 
-@media (width >= 1000px) {
+@container dashboard (width >= 720px) {
   .widget--s .attention-beyond {
     display: inline;
   }
@@ -15226,47 +15214,13 @@ a.widget-row:hover .widget-row__label {
   }
 }
 
-/* Sprint 32 E4 (ADR-0062's amendment of 2026-11-25, point 3; board
-   ux-design-2026-11-25-sprint32/09): the compact class sets Apple's
-   families as a phone's home screen does: two S side by side, M, L and XL
-   the full width, in the reading order. */
-@media (width < 600px) {
-  .dashboard-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+/* The compact class is one column, every widget the full width, in the
+   reading order. Sprint 32 E4 set two S side by side, as a phone's home
+   screen does; on a folded phone the owner found them squeezed, and every
+   size takes the full width again (the owner's word of 2026-12-02;
+   ADR-0062's amendment of that day). */
 
-  .dashboard-grid > .dashboard-widget {
-    grid-column: span 2;
-  }
-
-  .dashboard-grid > .dashboard-widget.widget--s {
-    grid-column: span 1;
-  }
-
-  /* Half the width: a row's name and figure stand one under the other,
-     so a figure is never cut (Sprint 32 E4). */
-  .dashboard-grid > .widget--s .widget-row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .dashboard-grid > .widget--s .widget-row__figure {
-    justify-items: start;
-    text-align: left;
-  }
-
-  /* The total in half the width: a smaller figure, its currency free to
-     go under it; its digits never break. */
-  .dashboard-grid > .widget--s .widget-total__figure {
-    font-size: 20px;
-    white-space: normal;
-  }
-
-  .dashboard-grid > .widget--s .widget-total__figure .value-suffix {
-    display: inline-block;
-  }
-}
-
-@media (width >= 1000px) {
+@container dashboard (width >= 720px) {
   /* Every row is a fixed 7rem: no row grows with its content, so a size
      is one height wherever it stands; the widget shows what fits its tile
      and its body gives way, cut at the tile's edge (Sprint 32 E4). */
@@ -15282,6 +15236,14 @@ a.widget-row:hover .widget-row__label {
     grid-row: var(--widget-row) / span var(--widget-h);
     min-height: 0;
     margin-bottom: 0;
+  }
+
+  /* The head and the footer keep their height in the fixed tile; the body
+     gives way. A head that shrank centred a two-line title up under the
+     edit mode's handle (an S on the unfolded phone, 2026-12-02). */
+  .dashboard-grid > .dashboard-widget > .widget__head,
+  .dashboard-grid > .dashboard-widget > .widget__foot {
+    flex-shrink: 0;
   }
 
   /* Out of the edit mode the tile cuts what does not fit; in it, the
@@ -15761,7 +15723,7 @@ a.widget-row:hover .widget-row__label {
 /* The wide form's head (Sprint 31 closing act, DS3): the title at 15 px.
    Since Sprint 32 L1 (board ux-design-2026-11-25-sprint32/07 ②, 1) the
    period mark stands on the title's line, not under it. */
-@media (width >= 1000px) {
+@container dashboard (width >= 720px) {
   .dashboard-widget > .widget__head h2 {
     font-size: 15px;
   }
@@ -16126,9 +16088,10 @@ a.widget-row:hover .widget-row__label {
    foot's right end, the footer keeping room for it by the count of sizes
    the frame names (`--edit-sizes`). A tile of fixed height lost its
    figure to a handle row and a switch row, and an S tile's switch hung
-   over the next tile. The compact class keeps them in the flow, where
-   its ↑ and ↓ stand and no tile has a fixed height. */
-@media (width >= 600px) {
+   over the next tile. Where the dashboard draws no grid (the compact and
+   medium classes), they stay in the flow, where its ↑ and ↓ stand and no
+   tile has a fixed height. */
+@container dashboard (width >= 720px) {
   .dashboard-widget.is-editing > .widget__edit {
     position: absolute;
     inset: 0 0 auto;
@@ -16206,38 +16169,65 @@ a.widget-row:hover .widget-row__label {
 /* In the wide grid × takes ⋯'s place at ⋯'s size (Sprint 32 L1: 24 px,
    in the head's corner), so the head keeps the title's room as it is out
    of the edit mode. */
-@media (width >= 1000px) and (pointer: fine) {
-  .dashboard-widget.is-editing .widget__remove {
-    right: calc(var(--widget-pad-x) - 3px);
-    width: 24px;
-    height: 24px;
-    min-height: 24px;
+@container dashboard (width >= 720px) {
+  @media (pointer: fine) {
+    .dashboard-widget.is-editing .widget__remove {
+      right: calc(var(--widget-pad-x) - 3px);
+      width: 24px;
+      height: 24px;
+      min-height: 24px;
+    }
+
+    .dashboard-widget.is-editing > .widget__head {
+      min-height: 24px;
+      padding-right: 25px;
+    }
   }
 
-  .dashboard-widget.is-editing > .widget__head {
-    min-height: 24px;
-    padding-right: 25px;
-  }
-}
+  @media (pointer: coarse) {
+    /* A finger's handle is 24 px tall: the tile's top padding is as tall,
+       in and out of the edit mode, so the handle stands in it and the
+       title, one line or two, stands where it stood (the unfolded phone,
+       2026-12-02). */
+    .dashboard-grid > .dashboard-widget {
+      padding-top: 24px;
+    }
 
-@media (width >= 600px) and (pointer: coarse) {
-  .dashboard-widget.is-editing .widget__handle {
-    height: 24px;
-    min-height: 24px;
-  }
+    .dashboard-widget.is-editing .widget__handle {
+      height: 24px;
+      min-height: 24px;
+    }
 
-  .dashboard-widget.is-editing > .widget__head {
-    min-height: 44px;
-    padding-right: 48px;
-  }
+    .dashboard-widget.is-editing .widget__remove {
+      top: 24px;
+    }
 
-  .dashboard-widget.is-editing > .widget__sizes .widget__size {
-    min-width: 44px;
-    min-height: 44px;
-  }
+    .dashboard-widget.is-editing > .widget__head {
+      min-height: 44px;
+      padding-right: 48px;
+    }
 
-  .dashboard-widget.is-editing > .widget__foot {
-    padding-right: calc(var(--edit-sizes, 0) * 46px + var(--space-3));
+    .dashboard-widget.is-editing > .widget__sizes .widget__size {
+      min-width: 44px;
+      min-height: 44px;
+    }
+
+    .dashboard-widget.is-editing > .widget__foot {
+      padding-right: calc(var(--edit-sizes, 0) * 46px + var(--space-3));
+    }
+
+    /* A finger's switch is three times as wide as a pointer's: beside it
+       the scope wraps, never cut; in an S it leaves no room, and the
+       scope, like the link, gives way while the edit is open (the
+       unfolded phone, 2026-12-02). */
+    .dashboard-widget.is-editing > .widget__foot > span {
+      overflow: visible;
+      white-space: normal;
+    }
+
+    .dashboard-widget.widget--s.is-editing > .widget__foot > span {
+      display: none;
+    }
   }
 }
 
@@ -16473,10 +16463,21 @@ a.widget-row:hover .widget-row__label {
   }
 }
 
-/* The compact class: reorder, size and remove only (ADR-0062 §7). */
+/* The compact class: no catalogue beside the grid (ADR-0062 §7). */
 @media (width < 600px) {
-  .widget__handle,
   .dashboard-catalogue {
+    display: none;
+  }
+}
+
+/* Where the dashboard draws no grid (the compact and medium classes):
+   reorder and remove only. A handle there dragged nothing and a size
+   switch changed nothing the page drew, while its note said the others
+   made room (the owner's report of 2026-12-02 from an unfolded phone):
+   every control the edit mode shows has an effect the page shows. */
+@container dashboard (width < 720px) {
+  .widget__handle,
+  .dashboard-widget > .widget__sizes {
     display: none;
   }
 
@@ -16484,8 +16485,7 @@ a.widget-row:hover .widget-row__label {
     display: inline-flex;
   }
 
-  .widget__edit-button,
-  .widget__size {
+  .widget__edit-button {
     min-width: 44px;
     min-height: 44px;
   }
@@ -16601,7 +16601,7 @@ a.widget-row:hover .widget-row__label {
   }
 }
 
-@media (width >= 1000px) {
+@container dashboard (width >= 720px) {
   .dashboard-grid[data-editing="true"] {
     background-image: linear-gradient(
       to right,
@@ -17857,7 +17857,7 @@ a.widget-row:hover .widget-row__label {
   display: none;
 }
 
-@media (width >= 1000px) {
+@container dashboard (width >= 720px) {
   .widget__switch:has(> .movers-switch) {
     display: block;
   }
@@ -17895,17 +17895,26 @@ a.widget-row:hover .widget-row__label {
 
 /* The window's column gives way to the benchmark's, whose head
    „Benchmark“ stands whole (the S32 closing act's coverage pass; board
-   09); the window's name and dates wrap. */
+   09); the window's name and dates wrap. At L on the narrower grid (an
+   unfolded phone, a 1000 px window beside the sidebar: a 324 px table)
+   „Benchmark“ and „Erholt“ need their columns at 30 % and 20 % with 6 px
+   a side, as „Größte Einzelpositionen“ pads its cells there (2026-12-02). */
+.dashboard-widget .widget-crash-table th,
+.dashboard-widget .widget-crash-table td {
+  padding-right: 6px;
+  padding-left: 6px;
+}
+
 .dashboard-widget .widget-crash-table th:nth-child(1) {
-  width: 34%;
+  width: 26%;
 }
 
 .dashboard-widget .widget-crash-table th:nth-child(2) {
-  width: 24%;
+  width: 30%;
 }
 
 .dashboard-widget .widget-crash-table th:nth-child(4) {
-  width: 16%;
+  width: 20%;
 }
 
 /* A head is never cut (board 09 draws it whole): it wraps between its
@@ -17932,7 +17941,7 @@ a.widget-row:hover .widget-row__label {
   min-width: 0;
 }
 
-@media (width >= 1000px) {
+@container dashboard (width >= 720px) {
   .widget-cycle--chart > .widget-cycle__chart {
     display: block;
   }
@@ -17942,7 +17951,7 @@ a.widget-row:hover .widget-row__label {
   }
 }
 
-@media (width >= 1000px) {
+@container dashboard (width >= 720px) {
   /* „Wertentwicklung“ at XL: the stack's legend beside the chart, as
      board 09 ② draws its rows, within the tile. */
   .dashboard-widget.widget--xl .stack-figure__body {
@@ -17977,7 +17986,7 @@ a.widget-row:hover .widget-row__label {
     gap: var(--space-5);
   }
 }
-@media (width >= 1000px) {
+@container dashboard (width >= 720px) {
   .widget__period-via {
     position: absolute;
     width: 1px;
@@ -18406,7 +18415,7 @@ a.widget-row:hover .widget-row__label {
 /* The footer whole or wrapped in the compact forms, never cut (the
    critic's „Ans…“ and „Nicht i…“ at 393 px): the scope and a warning
    line wrap where the tile is narrow; the wide grid keeps its one line. */
-@media (width < 1000px) {
+@container dashboard (width < 720px) {
   .widget__foot > span {
     flex: 1 1 auto;
     overflow: visible;
@@ -18478,7 +18487,7 @@ a.widget-row:hover .widget-row__label {
 
 /* The S32 closing act's UAT persona (findings 3, 6, 11), in the compact
    and medium classes. */
-@media (width < 1000px) {
+@container dashboard (width < 720px) {
   /* A warning line's sentence takes the line's whole width beside its
      glyph and wraps between its words; its link goes under it
      (finding 3: „Verrech|nungsko|nten“ in a 100 px column). */
@@ -18524,7 +18533,7 @@ a.widget-row:hover .widget-row__label {
    sections' table heads, badges, toggles and axes, which the tabs set at
    11 and 9 px, read at 12 here; a chart's text through --chart-upx, the
    CSS pixels its hook measures. The tabs keep their own type. */
-@media (width < 1000px) {
+@container dashboard (width < 720px) {
   .dashboard-widget table thead th,
   .dashboard-widget table th,
   .dashboard-widget .badge,
@@ -18541,14 +18550,6 @@ a.widget-row:hover .widget-row__label {
   .dashboard-widget .chart-frame .security-chart .chart-axis-labels text,
   .dashboard-widget .chart-frame[data-axis-inside] .security-chart text {
     font-size: calc(12px * var(--chart-upx, 1));
-  }
-}
-
-/* A lone S, with no S beside it in reading order, spans both columns of
-   the compact class (finding 11; `Widget.items/3` marks it). */
-@media (width < 600px) {
-  .dashboard-grid > .dashboard-widget.widget--s.widget--lone {
-    grid-column: span 2;
   }
 }
 

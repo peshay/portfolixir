@@ -2173,8 +2173,8 @@ defmodule PortfolixirWeb.LayoutView do
             // Sprint 31 D6 (ADR-0062 §7; idea board I56 03): the dashboard's
             // edit mode in the browser. The layout being edited lives in the
             // LiveView, which validates every step; this hook only turns a
-            // pointer's drag of a widget's handle on the wide grid (from
-            // 1000 px) into the grid cell under the widget's top-left corner
+            // pointer's drag of a widget's handle on the wide grid (once the
+            // dashboard is 720 px wide) into the grid cell under the widget's top-left corner
             // (`edit_place`), keeps the arrow keys and Delete on a handle from
             // scrolling or navigating (the handle's own `phx-keydown` sends
             // them), and puts the focus where the page says after a step
@@ -2274,7 +2274,9 @@ defmodule PortfolixirWeb.LayoutView do
                 this._onPointerDown = function (event) {
                   var handle = handleOf(event.target);
                   if (!handle || el.dataset.editing !== "true" || event.button !== 0) return;
-                  if (!window.matchMedia("(width >= 1000px)").matches) return;
+                  // Only where the dashboard draws the grid (its own width,
+                  // not the window's; the owner's word of 2026-12-02).
+                  if (tracks(getComputedStyle(el).gridTemplateColumns, 0).length !== 12) return;
                   var widget = handle.closest("[data-widget-kind]");
                   var rect = widget.getBoundingClientRect();
                   drag = {
