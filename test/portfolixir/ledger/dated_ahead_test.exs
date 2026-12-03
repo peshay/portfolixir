@@ -315,4 +315,30 @@ defmodule Portfolixir.Ledger.DatedAheadTest do
     assert Decimal.equal?(end_value(world), Decimal.new("2000.00"))
     assert Decimal.equal?(total_with_cash(world), Decimal.new("2000.00"))
   end
+
+  # User story (Sprint 33 closing act, lane D, finding 2, the walk's side):
+  # As the agent reading the performance walk and the figures built on it,
+  # I want a provider-adjusted close read in its as-traded basis without a
+  # split dated after today,
+  # so that the walk does not value the pre-split quantity at twice the
+  # close.
+  #
+  # Acceptance criteria:
+  # - A deposit of 2,000.00, a buy of 10 at 100, a provider close of 100
+  #   yesterday and a 2:1 split dated tomorrow: the walk's end_value and
+  #   the valuation's total_with_cash are both 2,000.00.
+  test "a split dated ahead does not double a provider-adjusted close in the walk" do
+    world = base_world(name: "SP World", cash_name: "SP Cash", depot_name: "SP Depot")
+    security = create_security!(name: "SP Co", ticker: "SPC")
+    deposit!(world, "2000.00", ahead(-10))
+    buy!(world, security, quantity: "10", price: "100", date: ahead(-3))
+
+    {:ok, _} =
+      Quotes.upsert_many(security.id, [%{date: ahead(-1), close: "100", source: "auto"}])
+
+    split_dated_ahead!(security)
+
+    assert Decimal.equal?(end_value(world), Decimal.new("2000.00"))
+    assert Decimal.equal?(total_with_cash(world), Decimal.new("2000.00"))
+  end
 end
