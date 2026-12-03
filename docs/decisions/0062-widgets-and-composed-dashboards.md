@@ -12,7 +12,10 @@ description: "Decision for idea I56 (FR-60). Every user-visible function becomes
   the tabs ship as starter dashboards, the periods; see the amendment at
   the end). Amended on 2026-12-02 by the owner's word (the grid follows
   the dashboard's width; one column on a phone; no control without an
-  effect; see the last amendment).
+  effect; see that amendment). Amended on 2026-12-03 by the Sprint 34
+  planning PR (one content per size at every width, a row's tiles share
+  their lines, left out and never cut, a dashboard renamed and deleted on
+  the screen; see the last amendment).
   To be built from Sprint 31, Lane D, the Overview first (the Sprint 31
   plan, D-4); the other screens follow screen by screen.
 - **Date:** 2026-11-21
@@ -532,3 +535,124 @@ under 600 px, the burger up to 900 px, the sidebar beyond, the rail on a
 short-wide window), which the owner asked about the same day, and the
 look of the dashboard before the widgets, which the owner prefers; each
 is answered in its own conversation before anything is built.
+
+## Amendment: one content per size, a row's lines shared, left out and never cut, a dashboard managed on the screen (2026-12-03, Sprint 34 planning; idea I63, #1567)
+
+Adopted by the merge of the Sprint 34 planning PR. It writes down the
+owner's pick on the I63 boards of the Sprint 33 planning PR
+(`design-language/mockups/ux-design-2026-12-03-sprint33-i63/`, boards 01
+to 05; no comment on #1574 before its merge, so the recommendations
+stand, as that plan's D-9 said) and answers #1567 with board 01 A of
+`design-language/mockups/ux-design-2026-12-03-sprint34/`. The owner, on
+2026-12-03: „der viel geilere look kam daher, dass der content einfach
+besser alligned war auf den cards. Jetzt auf den widgets ist alles
+zusammen gebröselt“; „Das sollte mit im design bedacht werden welcher
+content bei einem widget in size S oder size M oder size L drauf kommt“.
+
+1. **§1, a size is one content at every width** (board 02). Point 3 of the
+   amendment of 2026-11-25 („each size shows more of the same“) becomes a
+   table per kind: which slots each size fills, written into `DESIGN.md`
+   from the board's README, which is its source until then. The slots are
+   ① the title line, ② the figure, ③ its line, ④ the companions or the
+   course in miniature, ⑤ the course or a list, ⑥ the footer.
+   - **S is the short form at every width**: a figure, its line, the
+     miniature course or one companion, and one link. This generalises
+     point 5 of the amendment of 2026-12-02 from the narrower grid to every
+     width, so the width no longer decides what an S shows.
+   - **Four kinds gain an M**: „Datenqualität“, „Fällig“, „Abseits des
+     Ziels“ and „Tops und Flops“. Each takes the list that today's desk S
+     crams in. „Snapshots“ M gains three companions, because today it only
+     adds a name, and a size that adds nothing is not offered. No size is
+     removed, so no stored item changes size.
+   - **„Kennzahlen“** (`wealth_key_figures`) overlaps „Gesamtwert“ at S
+     and M. This is recorded, not changed.
+   - *Why:* the old Overview's strip was aligned because every cell filled
+     the same three parts on three shared lines (board 01). The widgets
+     drew whatever their width allowed, so the same S showed a list at the
+     desk and a figure on the narrower grid.
+2. **§4, the grid: a row's tiles share their lines** (board 03, variant
+   A). Each 7rem unit row carries five named tracks: title, figure, line,
+   companions, and a flexible rest. A grid tile is a CSS subgrid over the
+   tracks of the rows it spans, so:
+   - tiles that start on the same row share their title, figure and line;
+   - tiles that end on the same row share their footer;
+   - this holds when a title wraps, in Inter or DejaVu Sans, and with a
+     warning line in a footer.
+
+   A body that spans tracks does not size them (`contain: size`). On the
+   narrower grid (a dashboard 720 to 900 px wide) a row still grows with
+   its head, as the amendment of 2026-12-02 point 1 says. „Zeile“ is no
+   subgrid and keeps its content's height. Under 720 px there is no grid,
+   and each tile places its own slots in the same order. *Why not fixed
+   offsets per tile (variant B):* they hold only while every slot keeps
+   its planned height, and at 760 px one wrapped title breaks the row
+   (board 03 ③).
+3. **Left out, never cut** (board 05). Parts of a line and companions that
+   do not fit wrap away whole. Whole slots and a table's columns drop by
+   container query, in the order the content table names. Only a name (a
+   security's, a view's, a dashboard's) may end in „…“; a figure, a title,
+   a link or a footer never does. The browser walk measures it at 1200,
+   834, 760 and 393 px, in Inter and in DejaVu Sans:
+   - equal lines (±1 px) across a row;
+   - no cut end;
+   - every slot whole or gone.
+
+   *Why:* „Nicht in der Summe: 3 V…“ and „5 bei ±5 pp od…“ stood half
+   there on the shipped Overview (board 01).
+4. **§3, the template „Überblick“** (board 04): „Gesamtwert“ becomes M,
+   with „Datenqualität“ S and „Abseits des Ziels“ S beside it in the first
+   row; „Fällig“ and „Snapshots“ become M, so no cell stays empty.
+   - **A stored copy is not migrated.** The starter the boot stored is
+     the operator's dashboard (the amendment of 2026-11-25, point 5); the
+     gallery gives a new one in the new layout.
+   - „Rücksetzer“ keeps its layout.
+5. **§7, the edit mode renames and deletes** (#1567; board 01 A of
+   `ux-design-2026-12-03-sprint34/`).
+   - **Renaming:** on a stored dashboard the edit bar carries a „Name“
+     field, prefilled with the stored name. „Fertig“ stores the name and
+     the layout in one write, with the lock_version the edit read
+     (`Dashboards.replace_dashboard/3`). „Zurücksetzen“ discards both. The
+     name's rules are the API's (1 to 60 characters, trimmed, no control
+     characters), and a refused name is said at the field while nothing is
+     stored.
+   - **Deleting:** „Dashboard löschen …“ is the bar's last button, in the
+     danger style. It opens the app's delete dialog
+     (`PortfolixirWeb.DeletePreviewDialog`), which reads the dry run
+     `DELETE …?dry_run=true` answers with and deletes held to that answer.
+     The dialog says that nothing else is removed and what stays. For a
+     starter it also says that a deleted starter does not come back on its
+     own and that „Neues Dashboard“ makes a new one from the gallery.
+   - **After the delete** the page opens the menu's first dashboard, or
+     the template „Überblick“ when none is left, as `/` already does.
+   - A template has neither control.
+   - *Why:* since Sprint 32 the boot stores four starters beside
+     „Überblick“, and an operator who does not want one could remove it
+     only over the API (Sprint 32 UAT, finding 1). One place with one
+     „Fertig“ and one „Zurücksetzen“ keeps every change to a dashboard
+     together; the switcher at the top stays a list of links (board 01 B).
+6. **The API and MCP.** The catalogue (`GET /api/v1/widgets`, the
+   companion's dashboards tool) lists the four kinds' new M. That is a
+   contract entry. Nothing else in the API changes: rename and delete
+   already exist there (§8). The content table is the screen's; an agent
+   reads the same figures from the reads each widget names.
+7. **The asks** (ADR-0043):
+
+   | Ask | Answer |
+   |---|---|
+   | Which content each kind shows at S, M, L and XL | **Answered**: the content table (1), board 02 |
+   | How a row's tiles line up | **Answered**: a subgrid over named tracks (2), board 03 A |
+   | What happens to what does not fit | **Answered**: left out, never cut (3), board 05 |
+   | Whether the operator's stored „Überblick“ is migrated | **Answered**: no (4) |
+   | Where rename and delete stand on the screen (#1567) | **Answered**: in the edit bar (5), board 01 A |
+   | „Kennzahlen“ S and M overlapping „Gesamtwert“ | **Deferred** to the next widget pass: removing a size from a kind needs a migration of stored items, which this amendment avoids |
+   | The XL content of the L and XL kinds beyond the slots (Gesamtwert L's axis, Wertentwicklung L's companions, Tops und Flops L's switch, Beitrag je Position XL's two columns, the longer lists of Abstand zum Hoch and Erholer nach Crashes at XL, Bitcoin-Zyklus XL's chart in the tile's size) | **Deferred** to the next widget pass (the Sprint 34 plan, D-2): those tiles take the shared lines of (2) and the rule of (3) now, and their fuller L and XL contents come with that pass |
+
+**Choices and how to flip them** (added):
+
+| Choice | Flip phrase |
+|---|---|
+| A subgrid over named tracks (2) | „feste Abstände“ (board 03 B) |
+| The miniature course in an S (1) | „kein Verlauf in S“ |
+| The stored „Überblick“ not migrated (4) | „Überblick-Kopie umstellen“ |
+| The template „Überblick“'s new layout (4) | „Überblick-Raster wie bisher“ |
+| Rename and delete in the edit bar (5) | „Umbenennen im Menü oben“ (board 01 B) |
