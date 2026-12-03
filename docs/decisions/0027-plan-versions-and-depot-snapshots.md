@@ -260,3 +260,14 @@ comparison stated no cost at all.
    `performance_view_contribution`), so no stored figure computed by the old
    rule is served again, and the release note names the move. Unscoped
    comparisons do not change.
+
+*Note on the record (2026-12-03, Sprint 33's build of point 4).* The fix
+moved six computation versions, not the two point 4 names, because three
+reads bound to a view are stored under the portfolio analytics with the
+view in their key: `performance_analysis` and `performance_view_analysis`
+5 to 6 (the snapshot comparison bound to a view reads the portfolio's walk
+narrowed by it), `performance_contribution` and
+`performance_view_contribution` 7 to 8 (a portfolio's contribution
+narrowed by a view), and `performance_bands` and `performance_view_bands` 3
+to 4 (a band reads its contribution's daily flows). Unscoped figures do not
+move.

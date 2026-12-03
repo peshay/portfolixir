@@ -354,3 +354,43 @@ securities at the latest own trade price" was true of neither in full.
 *Note on the record.* `Ledger.latest_trade_prices/1`, whose doc says both
 engines fall back to it and which neither calls, is removed with the fix
 (R-138).
+
+*Note on the record (2026-12-03, Sprint 33's build and closing act).*
+Three facts the build met, recorded as built; none changes the decision.
+(1) Point 1's "the newest by date wins" is built with the priced delivery
+as the weaker observation of the amendment of 2026-09-15: a delivery's price
+prices a security that nothing priced before it, or a retired one whose
+close has no later close, and leaves an already priced security's price as
+it is. Point 2 (the walk's history does not move) and the walk's pinned
+tests require that reading; taken literally, point 1 would let every priced
+delivery re-price a quoted position. (2) A split counts from its date in
+the current display basis as well (ADR-0004's amendment of the same day):
+a split dated after today divides no close today, so the price and the
+quantity it multiplies stay in one basis. (3) The valuation converts today's
+figure at the newest exchange rate dated on or before today, as the walk
+converts each walked day, so a rate stored for tomorrow moves neither engine
+before its day.
+
+## Amendment (2026-12-03, Sprint 33's closing act): an acquisition at 0 is no price (#1576)
+
+Decided by the owner on 2026-12-03, answering the Sprint 33 build's question;
+found by the sprint's closing act. Under point 1 of the amendment above, a
+buy or a delivery booked at a price of 0 was an observation like any
+other, so a free allotment booked as a buy at 0 after the last close
+valued the whole held position at 0, and a spin-off delivered in at 0 with
+no close was valued at 0 instead of being named unvalued. The walk had
+done so before; point 1 made the valuation do it too.
+
+1. **A buy or an inbound delivery priced at 0 or below is no price**, as a
+   close of 0 or below is not (ADR-0051's amendment of 2026-11-21): it
+   says what the units cost, not what they are worth. The valuation and the
+   walk read the same function, so they still agree.
+2. **A sell or an outbound delivery priced at 0 stays an observation.** A
+   write-off at 0 says the security is worth nothing; the partial write-off
+   in the residuals above (−28.6 % against −50 %) is unchanged.
+3. The flow at a booked price is unchanged (the amendment of 2026-09-15):
+   a delivery at 0 still enters `F_d` at 0.
+4. The walk's history moves only for a position still held after such a
+   booking, which it valued at 0 from that day; point 2 of the amendment
+   above ("the walk's history does not move") does not hold for those
+   positions. The contract entry and the release note name the move.
