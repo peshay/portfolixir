@@ -100,7 +100,8 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   right under it where the tile is too narrow, no title cut and no
   #   word of a title broken across two lines (2026-12-02), and no „ohne
   #   Zeitraum“ on the grid (DS3); each footer at its frame's foot (DS1),
-  #   and since Sprint 32 E4 the grid's rows a fixed 112 px (7rem) and
+  #   and since Sprint 32 E4 each row 7rem (since Sprint 34 G1 a unit of
+  #   the shared lines' tracks, `[unit]` in the grid's row template) and
   #   each widget, none excepted, exactly its tile's height (its rows and
   #   the gaps between them) on the review seed — on the narrower grid of
   #   the unfolded phone the rows grow from 112 px with their content and

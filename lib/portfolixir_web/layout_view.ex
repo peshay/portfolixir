@@ -2219,6 +2219,27 @@ defmodule PortfolixirWeb.LayoutView do
                   });
                   return starts;
                 }
+                // The grid's rows (Sprint 34 G1): each row a tile covers is a
+                // unit of six tracks after a line named `unit`, a „Zeile“
+                // row one track (`Widget.grid_rows/1`); the resolved
+                // template names the lines, so a row is what lies between
+                // two of them.
+                function units(value) {
+                  var starts = [];
+                  var at = 0;
+                  var parts = String(value || "").split("[unit]");
+                  if (parts.length < 2) return null;
+                  parts.slice(1).forEach(function (part) {
+                    var size = 0;
+                    var any = false;
+                    part.trim().split(/\s+/).forEach(function (track) {
+                      var px = parseFloat(track);
+                      if (!isNaN(px)) { size += px; any = true; }
+                    });
+                    if (any) { starts.push({ start: at, size: size }); at += size; }
+                  });
+                  return starts;
+                }
                 // The 1-based track whose start is nearest `offset`; past the
                 // last track, the rows go on at the last track's size.
                 function nearest(list, offset, gap) {
@@ -2312,7 +2333,10 @@ defmodule PortfolixirWeb.LayoutView do
                   var rowGap = parseFloat(style.rowGap) || 0;
                   var width = parseInt(getComputedStyle(d.widget).getPropertyValue("--widget-w"), 10) || 1;
                   var col = nearest(tracks(style.gridTemplateColumns, colGap), event.clientX - d.dx - grid.left, colGap);
-                  var row = nearest(tracks(style.gridTemplateRows, rowGap), event.clientY - d.dy - grid.top, rowGap);
+                  var rows = units(style.gridTemplateRows) || tracks(style.gridTemplateRows, rowGap);
+                  // Past the last row the rows go on at 7rem each.
+                  if (rows.length) rows[rows.length - 1].size = Math.max(rows[rows.length - 1].size, 7 * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16));
+                  var row = nearest(rows, event.clientY - d.dy - grid.top, rowGap);
                   col = Math.max(1, Math.min(col, 13 - width));
                   self.pushEvent("edit_place", {
                     item: d.handle.dataset.item,

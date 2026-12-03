@@ -474,7 +474,10 @@ async function barBreaks(browser, attack) {
       const g = grid.getBoundingClientRect();
       const w = widget.getBoundingClientRect();
       const h = handle.getBoundingClientRect();
-      const rows = getComputedStyle(grid).gridTemplateRows.split(" ").filter((v) => v.endsWith("px")).length;
+      // The grid's unit rows: each opens with the line name `[unit]`, and
+      // the template closes with one more (Sprint 34 G1: a unit row is six
+      // tracks, no longer one).
+      const rows = getComputedStyle(grid).gridTemplateRows.split("[unit]").length - 2;
       return {
         x: h.left + h.width / 2,
         y: h.top + h.height / 2,

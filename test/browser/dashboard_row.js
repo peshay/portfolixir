@@ -12,10 +12,11 @@
 // blank band in it (its height is its visible parts' heights, the gaps
 // between them, its padding and its border, within a pixel) — and that the
 // widget after it starts below it. At 1200 px it also checks the S above
-// it keeps its fixed tile (two 7rem rows and the gap between them).
+// it keeps its fixed tile (two 7rem rows; since Sprint 34 G1 the grid's
+// row gap is 0).
 //
-// Mode "attack" checks the check: at 1200 px the grid's row template set
-// to fixed rows only (the „Zeile“ then cut to one 7rem row), and at 393 px
+// Mode "attack" checks the check: at 1200 px the „Zeile“'s row in the
+// grid's row template set to a fixed 7rem (the „Zeile“ then cut to it), and at 393 px
 // the widget drawn 400 px tall (a blank band); each must be named.
 //
 // Prints one JSON object on stdout: {"ok": true, ...} or {"ok": false,
@@ -101,7 +102,13 @@ async function walk(browser, viewport, errors, attack) {
 
   if (attack) {
     await page.evaluate(([row, wide]) => {
-      if (wide) document.querySelector("#dashboard-grid").style.setProperty("--dashboard-rows", "7rem 7rem 7rem 7rem 7rem");
+      // The „Zeile“'s unit fixed at 7rem, the other units as they are
+      // (Sprint 34 G1: a unit row is the named tracks of `--grid-unit`).
+      if (wide) {
+        document
+          .querySelector("#dashboard-grid")
+          .style.setProperty("--dashboard-rows", "repeat(2, var(--grid-unit)) [unit] 7rem repeat(2, var(--grid-unit)) [unit]");
+      }
       else document.querySelector(row).style.height = "400px";
     }, [ROW, viewport.width >= 1000]);
   }

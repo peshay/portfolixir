@@ -154,6 +154,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
       full_href="/risk"
       full_label={gettext("All windows →")}
       full_role="crash-chart-all-windows"
+      wide_slot="body"
     >
       <:info>
         <%= gettext("The crash benchmark's stored closes over the period, split-adjusted, in its own currency. Red: a crash window as the rule detects it on every read — it opens when the close falls 10% or more below its last high and closes when it is back at that high; the running one stronger. A manual window is shaded from its start to its low.") %>
@@ -162,7 +163,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
         <%!-- Sprint 32 L2 (board 07 ① 1): the head holds the kind's title
              alone, so a long fund name never cuts it; the benchmark is the
              line under it. --%>
-        <p :if={match?(%{state: :ok}, @card)} class="widget-subline" data-role="crash-chart-benchmark">
+        <p :if={match?(%{state: :ok}, @card)} class="widget-subline" data-role="crash-chart-benchmark" data-slot="line">
           <%= @card.benchmark.name %>
         </p>
         <p :if={is_nil(@card)} class="section-skeleton" aria-busy="true" data-role="crash-chart-skeleton"></p>

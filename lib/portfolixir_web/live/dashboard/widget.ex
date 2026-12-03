@@ -51,6 +51,15 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   `saved:<id>`, a deleted one said in the footer), and „Anpassen“ on a
   template, which is read-only.
 
+  **The shared lines** (ADR-0062's amendment of 2026-12-03, point 2;
+  board `ux-design-2026-12-03-sprint33-i63/03` A; Sprint 34 G1): each unit
+  row of the grid carries the tracks title, figure, line, companions, rest
+  and foot (`grid_rows/1`), and a tile is a subgrid over the tracks of the
+  rows it spans. Its parts say their track with `data-slot`: the head is
+  the title, the footer the footer, and the wide form either a slot of its
+  own (`:wide_slot`) or a subgrid whose children carry `figure`, `line`,
+  `companions` or `body`. A part with no slot is body.
+
   The frame draws no figure of its own: every figure is in the kind's body,
   from the kind's source read.
   """
@@ -131,29 +140,45 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   defp scope_of(_item, scope_id, _view_ids), do: %{scope: scope_id, dangling: false}
 
   @doc """
-  The grid's row template where a „Zeile“ item stands on it (ADR-0062's
-  amendment of 2026-11-25, point 3; Sprint 32 S2): `--dashboard-rows`,
-  every row of the layout 7rem and the row of each `row` item `auto`, so
-  that item is as tall as its content and every row after it starts below
-  it (the wide class reads it, `app.css`); `nil` for a layout without one,
-  whose rows are the grid's fixed 7rem.
+  The grid's row template (ADR-0062's amendment of 2026-12-03, point 2;
+  board 03 A of the I63 set; Sprint 34 G1): `--dashboard-rows`, one entry
+  per row of the layout, the wide grid reads it (`app.css`). A row a tile
+  covers is a 7rem unit of six tracks after a line named `unit` — title,
+  figure, line, companions, the flexible rest and the foot (`--grid-unit`)
+  —, so every tile, a subgrid over the tracks of its rows, shares those
+  lines with the tiles beside it; the row a „Zeile“ item stands on is one
+  `auto` track, as tall as its content (`--grid-zeile`; the amendment of
+  2026-11-25, point 3); a row no tile covers stays an empty 7rem
+  (`--grid-empty`). A tile names its rows by the `unit` lines (`grid-row:
+  unit <row> / unit <row + h>`). `nil` for an empty layout.
   """
   @spec grid_rows([map()]) :: String.t() | nil
+  def grid_rows([]), do: nil
+
   def grid_rows(items) do
-    case for(%{size: "row", row: row} <- items, do: row) do
-      [] ->
-        nil
+    last = items |> Enum.map(&(&1.row + &1.h - 1)) |> Enum.max()
+    zeile = MapSet.new(for %{size: "row", row: row} <- items, do: row)
 
-      content_rows ->
-        last = items |> Enum.map(&(&1.row + &1.h - 1)) |> Enum.max()
+    covered =
+      MapSet.new(
+        for %{size: size, row: row, h: h} <- items, size != "row", r <- row..(row + h - 1), do: r
+      )
 
-        tracks =
-          Enum.map_join(1..last, " ", fn row ->
-            if row in content_rows, do: "auto", else: "7rem"
-          end)
+    tracks =
+      1..last
+      |> Enum.map(fn row ->
+        cond do
+          MapSet.member?(zeile, row) -> "zeile"
+          MapSet.member?(covered, row) -> "unit"
+          true -> "empty"
+        end
+      end)
+      |> Enum.chunk_by(& &1)
+      |> Enum.map_join(" ", fn [kind | _] = run ->
+        "repeat(#{length(run)}, var(--grid-#{kind}))"
+      end)
 
-        "--dashboard-rows: #{tracks};"
-    end
+    "--dashboard-rows: #{tracks} [unit];"
   end
 
   @doc """
@@ -362,6 +387,13 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   attr(:full_role, :string, default: nil)
   attr(:info_label, :string, default: nil)
   attr(:class, :string, default: nil)
+
+  attr(:wide_slot, :string,
+    default: nil,
+    doc:
+      "the slot the wide form fills as a whole on the grid (`figure`, `body`, …), where the kind draws a part of its own in another slot beside it; nil, its parts carry their own slots or it is the body"
+  )
+
   attr(:rest, :global)
 
   slot(:info, doc: "the ⓘ's lines: the source's computation basis")
@@ -426,7 +458,7 @@ defmodule PortfolixirWeb.Dashboard.Widget do
            ux-design-2026-11-25-sprint32/07 ②, 1): the title, cut with an
            ellipsis where its tile is too narrow and whole in its tooltip;
            its ⓘ; the period as a small mark; the widget's own switch; ⋯. --%>
-      <div class="section-head widget__head">
+      <div class="section-head widget__head" data-slot="title">
         <div class="section-title">
           <h2 id={@title_id} title={@title}><%= @title %></h2>
           <AppShell.section_info :if={@info != []} label={@info_label}>
@@ -455,7 +487,7 @@ defmodule PortfolixirWeb.Dashboard.Widget do
       </div>
       <%= render_slot(@controls) %>
       <%= render_slot(@shared) %>
-      <div class="widget__wide" data-form="wide">
+      <div class="widget__wide" data-form="wide" data-slot={@wide_slot}>
         <%= render_slot(@inner_block) %>
       </div>
       <div :if={@compact != []} class="widget__compact" data-form="compact">
@@ -468,6 +500,7 @@ defmodule PortfolixirWeb.Dashboard.Widget do
         :if={@scope_label || @full_href || Map.get(@item, :pin_note) || @warning != [] || @foot != [] || @scope != []}
         class="widget__foot"
         data-role="widget-foot"
+        data-slot="footer"
       >
         <div :if={@foot != []} class="widget__foot-line"><%= render_slot(@foot) %></div>
         <.warning :for={line <- @warning} href={line[:href]} link={line[:link]} role={line[:role]}><%= render_slot(line) %></.warning>
