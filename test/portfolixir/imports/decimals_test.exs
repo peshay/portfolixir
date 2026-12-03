@@ -35,6 +35,77 @@ defmodule Portfolixir.Imports.DecimalsTest do
     end
   end
 
+  # User story (Sprint 33 L2, #1491, finding N-03; D-3 of the security
+  # triage of 2026-11-11):
+  # As an operator importing a CSV,
+  # I want a number that is not written in German notation refused,
+  # so that "1,234.56" is never booked as 1.23456 and "12.34" never as 1234.
+  #
+  # Acceptance criteria:
+  # - A cell is read only when, trimmed, it matches
+  #   `-?(\d{1,3}(\.\d{3})+|\d+)(,\d+)?`: digits, optionally grouped by a
+  #   dot every three, then optionally a comma and decimals.
+  # - Anything else is {:error, {:invalid_decimal, cell}}, the cell as the file
+  #   wrote it: "1,234.56", "1.5" and "12.34" (the verification run), a dot
+  #   decimal, a group of two or four digits, a leading `+`, a bare comma.
+  # - A cell valid in both notations ("1.500") stays as D-3 names it, 1500.
+  # - An empty or blank cell is still no value; a padded cell is trimmed.
+  describe "parse_de/1 refuses a number that is not German notation" do
+    test "the three cells of the verification run are refused, not guessed" do
+      for cell <- ["1,234.56", "1.5", "12.34"] do
+        assert {:error, {:invalid_decimal, ^cell}} = Decimals.parse_de(cell)
+      end
+    end
+
+    test "other notations are refused with the cell as written" do
+      for cell <- [
+            "1234.5",
+            "1.23",
+            "12.3456",
+            "1.2345,00",
+            "12.34,5",
+            "1,234,567",
+            ",5",
+            "5,",
+            "+5,00",
+            "1 234,56",
+            "1'234,56",
+            "--1",
+            "1e3",
+            "Infinity"
+          ] do
+        assert {:error, {:invalid_decimal, ^cell}} = Decimals.parse_de(cell), cell
+      end
+    end
+
+    test "German notation still reads, grouped or not, signed, padded" do
+      for {cell, expected} <- [
+            {"1.234,56", "1234.56"},
+            {"1.234.567,891", "1234567.891"},
+            {"1234,56", "1234.56"},
+            {"-0,40", "-0.40"},
+            {"-1.000,00", "-1000.00"},
+            {"0,000000000001", "0.000000000001"},
+            {"20", "20"},
+            {"  9,13 ", "9.13"}
+          ] do
+        assert {:ok, value} = Decimals.parse_de(cell)
+        assert Decimal.equal?(value, Decimal.new(expected)), cell
+      end
+    end
+
+    test "the cell valid in both notations reads as German, as D-3 names it" do
+      assert {:ok, value} = Decimals.parse_de("1.500")
+      assert Decimal.equal?(value, Decimal.new("1500"))
+    end
+
+    test "an empty or blank cell is still no value" do
+      assert {:ok, nil} = Decimals.parse_de("")
+      assert {:ok, nil} = Decimals.parse_de("   ")
+      assert {:ok, nil} = Decimals.parse_de(nil)
+    end
+  end
+
   # User story (closing act of Sprint 19 PR α, UAT):
   # As an operator reading a CSV row error that names the Gesamtpreis the
   # other cells give,

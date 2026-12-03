@@ -307,7 +307,15 @@ describe("the companion's prompts", () => {
 
     assert.match(text, /`;` between fields/);
     assert.match(text, /YYYY-MM-DD HH:MM:SS/);
-    assert.match(text, /A dot is ALWAYS read as a thousands separator/);
+    // #1491 (N-03, D-3 of the security triage of 2026-11-11): the CSV reader
+    // refuses a number that is not German notation, so the prompt says such
+    // a number is refused, no longer that a dot is read as a thousands
+    // separator whatever stands around it.
+    assert.doesNotMatch(text, /ALWAYS read as/);
+    assert.match(
+      text,
+      /A dot is only ever a thousands separator, before a group of exactly three digits\. A number in any other notation, such as 1\.5, 12\.34 or 1,234\.56, is refused: the preview lists its row as one it cannot book\. Never write a decimal point\./
+    );
     assert.match(text, /INCLUDING Gebühren and Steuern/);
     assert.match(text, /AFTER Gebühren and Steuern/);
     assert.match(text, /NET amount credited/);
