@@ -3176,7 +3176,7 @@
             {
               "name": "portfolixir.transactions.dated_ahead",
               "title": "Bookings dated ahead (data quality)",
-              "description": "Bookings dated after today (the server's day, time_zone; UTC when TZ is empty): each counts from its date, in no balance, holding or total before. id, type, date, days_ahead, amounts, security, accounts; as_of, note, remedy. Not refused; fix a mistyped date via transactions.update.",
+              "description": "Bookings dated after today (the server's day, time_zone; UTC if TZ empty): each counts from its date, in no balance or total before. id, type, date, days_ahead, amounts, security, accounts; as_of, note, remedy. Fix a date via transactions.update, a split's via splits.delete+create.",
               "inputSchema": {
                 "type": "object",
                 "additionalProperties": false,

@@ -20548,3 +20548,8 @@ msgid "— it counts from its date"
 msgid_plural "— they count from their dates"
 msgstr[0] ""
 msgstr[1] ""
+
+#: lib/portfolixir_web/live/transactions/ledger_checks.ex:305
+#, elixir-autogen, elixir-format
+msgid "A split refuses the edit: delete it whole (Delete split) and record it again with its date (Record split)."
+msgstr ""

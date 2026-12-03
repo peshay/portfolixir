@@ -4581,7 +4581,7 @@ const declaredTools: DeclaredTool[] = [
   tool("portfolixir.transactions.cross_currency_transfer", "Transfers across two currencies (data quality)", "Cash transfers stored between accounts of two currencies (a new one is refused): id, date, currency_code, gross_amount, settlement_fx_rate, both accounts with name and currency; as_of, note, remedy. Fix is the operator's: transactions.delete, then book what happened.", emptyObjectSchema, emptyObjectZ),
   // --- S33 L1 end ---
   // --- S33 D4 begin ---
-  tool("portfolixir.transactions.dated_ahead", "Bookings dated ahead (data quality)", "Bookings dated after today (the server's day, time_zone; UTC when TZ is empty): each counts from its date, in no balance, holding or total before. id, type, date, days_ahead, amounts, security, accounts; as_of, note, remedy. Not refused; fix a mistyped date via transactions.update.", emptyObjectSchema, emptyObjectZ),
+  tool("portfolixir.transactions.dated_ahead", "Bookings dated ahead (data quality)", "Bookings dated after today (the server's day, time_zone; UTC if TZ empty): each counts from its date, in no balance or total before. id, type, date, days_ahead, amounts, security, accounts; as_of, note, remedy. Fix a date via transactions.update, a split's via splits.delete+create.", emptyObjectSchema, emptyObjectZ),
   // --- S33 D4 end ---
   tool(
     "portfolixir.splits.preview",

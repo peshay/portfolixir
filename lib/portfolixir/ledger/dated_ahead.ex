@@ -43,7 +43,8 @@ defmodule Portfolixir.Ledger.DatedAhead do
   date, `days_ahead` (days after `as_of`), currency, `gross_amount`,
   `quantity` and `price` (each `nil` where the kind stores none), its
   security's id and name, and its cash and securities accounts; ordered by
-  date, then id.
+  date, then id. Where a split row is listed, the remedy adds the split's
+  own correction: deleted whole and booked again, as its date is fixed.
   """
   @spec report() :: %{
           as_of: Date.t(),
@@ -87,12 +88,27 @@ defmodule Portfolixir.Ledger.DatedAhead do
           "is empty). Each counts from its date: until then it is in no cash balance, " <>
           "position, holding or total, as the performance walk applies it on its day. A " <>
           "value-dated booking is correct as it stands; nothing is refused.",
-      remedy:
-        "Correct a mistyped date yourself (PATCH /api/v1/transactions/:id, or Edit on the " <>
-          "Transactions page). A booking typed with the local date just after local " <>
-          "midnight is listed until the server's day turns; setting TZ to your time zone " <>
-          "removes that case. Nothing is changed automatically.",
+      remedy: remedy(rows),
       rows: rows
     }
+  end
+
+  # A split row's date is fixed (the split is deleted whole and booked
+  # again, U1 #912), so a listed split row adds its own correction to the
+  # remedy; without one the remedy stays as it is.
+  defp remedy(rows) do
+    base =
+      "Correct a mistyped date yourself (PATCH /api/v1/transactions/:id, or Edit on the " <>
+        "Transactions page). A booking typed with the local date just after local " <>
+        "midnight is listed until the server's day turns; setting TZ to your time zone " <>
+        "removes that case. Nothing is changed automatically."
+
+    if Enum.any?(rows, &(&1.type == "split")),
+      do:
+        base <>
+          " A split refuses that edit: it is deleted whole (DELETE " <>
+          "/api/v1/splits/:transaction_id, from any of its rows) and booked again with " <>
+          "its date (POST /api/v1/splits).",
+      else: base
   end
 end

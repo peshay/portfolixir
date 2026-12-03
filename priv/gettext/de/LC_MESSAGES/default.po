@@ -4315,13 +4315,13 @@ msgstr "Anlegen des Wertpapiers fehlgeschlagen: %{errors}"
 msgid "Row %{row}: %{message}"
 msgstr "Zeile %{row}: %{message}"
 
-#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:691
+#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:693
 #: lib/portfolixir/imports/portfolio_performance/json_parser.ex:402
 #, elixir-autogen, elixir-format
 msgid "implausible date %{date} (before 1900) — fix the booking in the source and re-import"
 msgstr "Unplausibles Datum %{date} (vor 1900) — die Buchung in der Quelle korrigieren und erneut importieren"
 
-#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:710
+#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:712
 #: lib/portfolixir/imports/portfolio_performance/json_parser.ex:414
 #, elixir-autogen, elixir-format
 msgid "implausible date %{date} (after %{latest}) — fix the booking in the source and re-import"
@@ -4392,7 +4392,7 @@ msgstr "%{field} ist kein gültiger UTF-8-Text"
 msgid "missing transaction type"
 msgstr "Fehlender Transaktionstyp"
 
-#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:280
+#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:282
 #, elixir-autogen, elixir-format
 msgid "unknown PP CSV type %{type}"
 msgstr "Unbekannter PP-CSV-Typ %{type}"
@@ -10489,7 +10489,7 @@ msgid_plural "The merge the link names is not among the newest %{count} listed h
 msgstr[0] "Die Zusammenführung, die der Link nennt, steht nicht unter den neuesten %{count}."
 msgstr[1] "Die Zusammenführung, die der Link nennt, steht nicht unter den neuesten %{count}."
 
-#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:319
+#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:321
 #, elixir-autogen, elixir-format
 msgid "receiving side of the transfer in row %{row} — booked once, from that row"
 msgstr "Eingangsseite der Umbuchung in Zeile %{row} — einmal gebucht, aus jener Zeile"
@@ -11512,22 +11512,22 @@ msgstr "ohne Anlageklasse"
 msgid "%{name} (price %{price} %{currency})"
 msgstr "%{name} (Kurs %{price} %{currency})"
 
-#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:570
+#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:572
 #, elixir-autogen, elixir-format
 msgid "Gesamtpreis %{total} does not match Betrag %{amount} (expected %{expected}) — row not imported"
 msgstr "Gesamtpreis %{total} passt nicht zu Betrag %{amount} (erwartet %{expected}) — Zeile nicht übernommen"
 
-#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:578
+#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:580
 #, elixir-autogen, elixir-format
 msgid "Gesamtpreis %{total} does not match Betrag %{amount} and Gebühren %{fees} (expected %{expected}) — row not imported"
 msgstr "Gesamtpreis %{total} passt nicht zu Betrag %{amount} und Gebühren %{fees} (erwartet %{expected}) — Zeile nicht übernommen"
 
-#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:587
+#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:589
 #, elixir-autogen, elixir-format
 msgid "Gesamtpreis %{total} does not match Betrag %{amount} and Steuern %{taxes} (expected %{expected}) — row not imported"
 msgstr "Gesamtpreis %{total} passt nicht zu Betrag %{amount} und Steuern %{taxes} (erwartet %{expected}) — Zeile nicht übernommen"
 
-#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:596
+#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:598
 #, elixir-autogen, elixir-format
 msgid "Gesamtpreis %{total} does not match Betrag %{amount}, Gebühren %{fees} and Steuern %{taxes} (expected %{expected}) — row not imported"
 msgstr "Gesamtpreis %{total} passt nicht zu Betrag %{amount}, Gebühren %{fees} und Steuern %{taxes} (erwartet %{expected}) — Zeile nicht übernommen"
@@ -11625,7 +11625,7 @@ msgstr "Neue ISIN"
 msgid "Settlement amount"
 msgstr "Abrechnungsbetrag"
 
-#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:510
+#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:512
 #, elixir-autogen, elixir-format
 msgid "buy without a counter account — row not imported"
 msgstr "Kauf ohne Gegenkonto — Zeile nicht übernommen"
@@ -11640,19 +11640,19 @@ msgstr "Währung „%{currency}“ wird nicht unterstützt — Zeile nicht über
 msgid "security currency “%{currency}” is not supported — row not imported"
 msgstr "Wertpapierwährung „%{currency}“ wird nicht unterstützt — Zeile nicht übernommen"
 
-#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:513
+#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:515
 #, elixir-autogen, elixir-format
 msgid "sell without a counter account — row not imported"
 msgstr "Verkauf ohne Gegenkonto — Zeile nicht übernommen"
 
-#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:504
+#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:506
 #: lib/portfolixir/imports/portfolio_performance/json_parser.ex:855
 #: lib/portfolixir/imports/portfolio_performance/json_parser.ex:858
 #, elixir-autogen, elixir-format
 msgid "transfer without a counter account — row not imported"
 msgstr "Umbuchung ohne Gegenkonto — Zeile nicht übernommen"
 
-#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:507
+#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:509
 #, elixir-autogen, elixir-format
 msgid "transfer without an account — row not imported"
 msgstr "Umbuchung ohne Konto — Zeile nicht übernommen"
@@ -20560,3 +20560,8 @@ msgid "— it counts from its date"
 msgid_plural "— they count from their dates"
 msgstr[0] "— sie zählt ab ihrem Datum"
 msgstr[1] "— sie zählen ab ihrem Datum"
+
+#: lib/portfolixir_web/live/transactions/ledger_checks.ex:305
+#, elixir-autogen, elixir-format
+msgid "A split refuses the edit: delete it whole (Delete split) and record it again with its date (Record split)."
+msgstr "Ein Split lehnt die Bearbeitung ab: ihn ganz löschen (Split löschen) und mit seinem Datum neu erfassen (Split erfassen)."
