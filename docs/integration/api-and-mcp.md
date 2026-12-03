@@ -2057,8 +2057,9 @@ security and on listings and write responses:
   approximation** (coupon + (100 − price) ÷ remaining years) ÷ price,
   without compounding; each a ratio rounded half up at scale 6 (`0.025707`
   is 2.5707 %), sent without trailing zeros like every decimal (`"0.03685"`,
-  `"0"`), with the `price` it used (`value`, `date`, `source`: `quote` for the latest
-  stored quote, `trade` for the last own trade price while there is none);
+  `"0"`), with the `price` it used (`value`, `date`, `source`: the valuation's
+  price on today, ADR-0010 — `quote` for the latest stored quote, `trade` for
+  an own booked price newer than it or where there is none);
 - `two_scales` — `null`, or the finding that the bond is **priced on two
   scales**: its `direction`, its `latest_quote`, the count of
   `unit_scale_bookings` and the `last_unit_scale_booking`, and the `rule`.
@@ -3199,13 +3200,15 @@ Example account payloads:
   `security_name` and `currency_code`. Those figures are in the security's
   **own** currency — enforced by the cost pair the ledger fold carries
   (ADR-0033), no longer an assumption. Since issues #1316 and #1332 a row is
-  priced by the rule the valuation's total uses (ADR-0010): the latest quote
-  close, else the last own trade price (a buy or sell, across all
-  portfolios; a trade booked in another currency is converted into the
-  security's at the latest stored rate), so the rows add up to that total.
+  priced by the rule the valuation's total uses (ADR-0010): since #1508 the
+  price on today, the newest of the latest quote close and the own booked
+  prices of any portfolio (a buy or sell; a priced delivery where nothing
+  priced the security before it; a trade booked in another currency is
+  converted into the security's at the latest stored rate), so the rows add
+  up to that total.
   Each row names it in `price_source` (`"quote"` or `"trade"`) and
   `price_date`, and `computation_basis.latest_price` states the rule. Only
-  a holding with neither a quote nor an own trade returns `null` price,
+  a holding with neither a quote nor an own booked price returns `null` price,
   market value and P&L, with `price_source` `null`: it is in no total.
   Each row additionally carries
   the ADR-0033 base-currency P&L decomposition: `base_cost` (the
@@ -3692,14 +3695,26 @@ Example account payloads:
   both at once is a `422`), default the whole instance; an unknown portfolio
   or view is a `404`.
 - `GET /api/v1/portfolios/:portfolio_id/valuation` returns a live valuation of a
-  portfolio: each held position priced from its latest quote close, a
+  portfolio: each held position priced at its **price on today**, a
   `total_value`, and each valued position's `weight` (its share of the total).
   Each position's market value is converted into the portfolio
   `base_currency` (top-level field) from stored exchange rates; per-position
-  `security_currency` shows the native currency. A security without any quote
-  is priced at the latest own trade price (`price_source: "trade"`, counted in
-  the top-level `trade_priced_count`); a quoted position carries
-  `price_source: "quote"`. Every position carries `price_date`, the date its
+  `security_currency` shows the native currency. The price on today is
+  ADR-0010's one rule (its amendment of 2026-12-03, #1508), the rule the
+  performance walk reads for each day: the newest observation dated up to
+  today wins — a stored close above 0, a priced buy or sell of **any**
+  portfolio (#406), or a priced delivery where nothing priced the security
+  before it (or a retired security's close has no later close) — and on one
+  day a close wins over a booking's price. A position priced by a booking
+  carries `price_source: "trade"` (counted in the top-level
+  `trade_priced_count`): a security without any quote, one bought or sold
+  after its last close (until the next close), or one delivered at a price
+  with no close; a position priced by a close carries
+  `price_source: "quote"`. A close dated after today is no price today.
+  `valuation_note` states the rule in one sentence. Until #1508 a stored
+  close of any age won over a newer trade and a priced delivery gave no
+  price, so `total_with_cash` and the performance read's `end_value` could
+  differ for the same bookings; they now agree. Every position carries `price_date`, the date its
   price is from, and the top-level `stale_priced_count` counts the quoted
   positions whose quote is older than the data-quality staleness threshold
   (the same `?dq=stale_quote` day count) — the remedy is the security's
@@ -3789,8 +3804,10 @@ Example account payloads:
   converge) or when an amount lies outside the range the solver's one float
   step carries, which only implausible stored data reaches; the read never
   fails on such an amount, and `computation_basis.gaps` names these cases
-  (E25 S4). Securities without quotes are priced at the latest own trade
-  price (see the valuation endpoint). Unknown portfolios return
+  (E25 S4). A security's price on each day is ADR-0010's one rule, the one
+  the valuation reads for today (see the valuation endpoint), from the
+  walked portfolio's own bookings; `computation_basis.gaps` states it.
+  Unknown portfolios return
   `404 Not Found`. Since the daily walk may be served from a durable derived
   value (ADR-0039), the response is **never silent about freshness**: `as_of`
   (ISO-8601 datetime) is the instant the walk was computed — possibly older
@@ -4411,12 +4428,13 @@ church tax withheld at a zero church-tax rate.
   `portfolixir.portfolios.category_results`.
 
   **A member is priced as the valuation prices it** (ADR-0010, #1368): its
-  latest quote, without one its last own trade price, so a category's
+  price on today, the newer of its latest quote and its last own booked
+  price (#1508), so a category's
   `current_value`, `invested` and `result_abs` add up to what
   `GET /api/v1/portfolios/:portfolio_id/valuation` and the holdings read give
   for the same positions. Each `positions` row names it in `price_source`
   (`"quote"` or `"trade"`) and `price_date`, and `basis_note` states the rule.
-  Only a member with neither a quote nor an own trade price is excluded as
+  Only a member with neither a quote nor an own booked price is excluded as
   `no_usable_price`.
 
   **The view scope (#901)** comes in the performance family's two forms
@@ -4704,9 +4722,10 @@ church tax withheld at a zero church-tax rate.
   hub, since FIFO lots are matched per security across portfolios). A lot
   with no derivable native leg reports `null` P&L instead of a blind
   cross-currency figure. Since issue #1369 an open lot is priced by the
-  holdings read's rule (ADR-0010): its `latest_price` is the latest quote
-  close, else the last own trade price across all portfolios, in the
-  security's own currency, and the lot names it in `price_source` (`quote`
+  holdings read's rule (ADR-0010): its `latest_price` is the price on
+  today, the newest of the latest quote close and the own booked prices of
+  any portfolio (#1508), in the security's own currency, and the lot names
+  it in `price_source` (`quote`
   | `trade`) and `price_date`, `null` with no price;
   `computation_basis.latest_price` states the rule. A security without a
   quote, bought 15 at 18.00 and 5 at 19.20, reads `latest_price` 19.20 with

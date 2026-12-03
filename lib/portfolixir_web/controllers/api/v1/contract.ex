@@ -121,8 +121,26 @@ defmodule PortfolixirWeb.Api.V1.Contract do
               "or rewritten. The tax staleness count stops at today, as its basis says " <>
               "(R-093). The new read-only GET /api/v1/transactions/dated_ahead " <>
               "(portfolixir.transactions.dated_ahead) names every booking dated after today. " <>
-              "Computation version: policy_findings 3 to 4. The walk does not move."
+              "Computation version: policy_findings 3 to 4. The walk does not move.",
             # --- S33 D4 end ---
+            # --- S33 D5 begin ---
+            "Sprint 33, D5 (#1508, R-001 with R-138; ADR-0010's amendment of 2026-12-03): " <>
+              "a security's price on a day is one rule, read by the valuation for today and " <>
+              "by the performance walk for each day: the newest observation dated up to it " <>
+              "wins (a close above 0, a priced buy or sell, or a priced delivery where " <>
+              "nothing priced the security before it), and on one day a close wins over a " <>
+              "booking's price; the valuation reads the bookings of every portfolio, the walk " <>
+              "the walked portfolio's own. A position bought or sold after its last close is " <>
+              "now valued at that trade's price, and one that came in by a priced delivery " <>
+              "with no close at its booked price, where the valuation took the latest close " <>
+              "or valued it at nothing, so the valuation's total_with_cash equals the " <>
+              "performance's end_value for the same bookings. The latest price, " <>
+              "price_source and price_date of a holding, an open lot, a category member and " <>
+              "a bond's current yield move with it, and so do the totals, the allocation and " <>
+              "the policy findings built on them. The walk's figures do not move; the basis " <>
+              "sentences of the walk's reads now state the rule. Computation version: " <>
+              "policy_findings 4 to 5. No endpoint or tool is added."
+            # --- S33 D5 end ---
           ],
           " "
         ),
@@ -239,8 +257,36 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "is correct as it stands; nothing is refused or rewritten. The tool's arrival " <>
           "raises each profile's schema budget by its own 573 bytes; " <>
           "transactions.rate_only's description reads \"with a settlement_fx_rate, no " <>
-          "gross_amount\" (#1509)"
+          "gross_amount\" (#1509)",
         # --- S33 D4 end ---
+        # --- S33 D5 begin ---
+        "GET /api/v1/portfolios/:portfolio_id/valuation, GET /api/v1/views/:view_id/" <>
+          "valuation and GET /api/v1/valuation (portfolixir.portfolios.valuation, " <>
+          "portfolixir.views.valuation), changed: a position's latest_price, " <>
+          "price_source and price_date are its price on today, the newest of its latest " <>
+          "close and the priced buys, sells and seeding deliveries of any portfolio, a " <>
+          "close first on one day, where the latest close always won and a priced " <>
+          "delivery with no close priced nothing; total_value and total_with_cash move " <>
+          "with them; valuation_note and price_flags_note state the rule in \"Price: the " <>
+          "newest close or booked price of any portfolio (ADR-0010).\" (#1508)",
+        "GET /api/v1/portfolios/:portfolio_id/holdings (portfolixir.holdings.list), GET " <>
+          "/api/v1/securities/:security_id/trades (portfolixir.trades.list), GET " <>
+          "/api/v1/portfolios/:portfolio_id/category-results, GET " <>
+          "/api/v1/views/:view_id/category-results and GET /api/v1/category-results " <>
+          "(portfolixir.portfolios.category_results) and a bond's reading on GET " <>
+          "/api/v1/securities/:id, changed: a row's latest_price, price_source and " <>
+          "price_date, and what is built on them, follow the same price on today; the " <>
+          "holdings' price basis, the category results' price rule and the bond's " <>
+          "current_yield basis state it; the three tools' descriptions name it, where they " <>
+          "said quote, else last own trade price (#1508)",
+        "GET /api/v1/portfolios/:portfolio_id/performance, its /contribution and /bands, " <>
+          "GET /api/v1/views/:view_id/performance/contribution and /bands, GET " <>
+          "/api/v1/performance/contribution and /bands, and the movers reads (their " <>
+          "portfolixir.* tools), changed: computation_basis.gaps states the price on a " <>
+          "day the walk reads (\"a security's price on a day is its newest observation " <>
+          "dated on or before it ...\"), where it named the trade-price seed; no walked " <>
+          "figure moves (#1508)"
+        # --- S33 D5 end ---
       ],
       removed_endpoints: [],
       removed_tools: [],

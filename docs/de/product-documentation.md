@@ -769,9 +769,9 @@ die Stückelung daneben), darunter, was daraus folgt —
 - **Rendite bis Fälligkeit**, linear angenähert: (Kupon + (100 − Kurs) ÷
   Restlaufzeit in Jahren) ÷ Kurs, ohne Zinseszins.
 
-Der Kurs ist der, mit dem die Bewertung rechnet: der letzte gespeicherte
-Kurs oder, solange es keinen gibt, der letzte eigene Handelspreis, und die
-Zahl sagt, welcher. Stückzinsen, Gebühren und Steuern sind nicht enthalten;
+Der Kurs ist der, mit dem die Bewertung rechnet, ihr Preis von heute: der
+letzte gespeicherte Kurs oder ein eigener Buchungspreis, der neuer ist oder
+wo es keinen Kurs gibt, und die Zahl sagt, welcher. Stückzinsen, Gebühren und Steuern sind nicht enthalten;
 die Zahlen werden **berichtet, nicht bewertet**. Eine Zahl, der ein Eingang
 fehlt, liest sich *nicht erfasst* oder *nicht berechenbar* mit dem Grund,
 nie als Zahl. Ganz ohne Stammdaten sagt ein Satz, was fehlt, und
@@ -1933,11 +1933,11 @@ ohne Gebühren und Steuern der Käufe gekostet haben, das Ergebnis also vor
 ihnen; der Einstand eines abgeschlossenen Trades im Reiter Trades eines
 Wertpapiers enthält sie (Issue #1212). Das ⓘ der Basiszeile sagt es.
 
-Eine Position wird so bewertet, wie **Vermögen** sie bewertet: zum neuesten
-Kurs, ohne Kurs zum letzten eigenen Handelspreis (Issue #1368). Eine
-Wertpapierzeile, die zum Handelspreis bewertet ist, sagt „zum Handelspreis“
-neben ihrem Wert, und die Basiszeile endet auf der Regel („Kurse: der neueste,
-ohne Kurs der letzte eigene Handelspreis“). So ergeben Einstand, Wert und
+Eine Position wird so bewertet, wie **Vermögen** sie bewertet: zum neueren
+aus ihrem neuesten Kurs und ihrem letzten eigenen Buchungspreis (Issue #1368;
+#1508). Eine Wertpapierzeile, die zum Handelspreis bewertet ist, sagt „zum
+Handelspreis“ neben ihrem Wert, und die Basiszeile endet auf der Regel
+(„Kurse: der neuere aus letztem Kurs und letztem eigenen Buchungspreis“). So ergeben Einstand, Wert und
 Ergebnis einer Kategorie, was Vermögen für dieselben Positionen zeigt. Keinen
 brauchbaren Kurs hat nur eine Position ohne Kurs und ohne eigenen Handel. Eine
 solche Position bleibt aus dem **Wert** der Kategorie heraus und zählt nicht
@@ -2284,17 +2284,26 @@ also leitet ein Nachladen von Hand oder
 `mix portfolixir.backfill_settlement_legs` den Rest ab. Ein solcher Trade
 gilt dann als nicht verfügbar, nie als falsch.
 
-Ein Wertpapier ohne jeden Kurs wird mit dem **zuletzt eigenen Handelspreis
-über alle Portfolios** bepreist — ein Kauf oder Verkauf ist eine
-Preisbeobachtung, genau so, wie Portfolio Performance Preise aus Buchungen
-ableitet — sodass ein frisch importiertes Portfolio nicht mit null bewertet
-wird, während Kurse noch geholt werden. Der Fallback ist bewusst global: die
-Portfoliosummen und die Wertpapier-Detailansicht lösen Preise mit derselben
-Logik auf, sodass die beiden Ansichten nie uneinig sein können, ob ein Preis
-existiert. Solche Positionen tragen `price_source: "trade"` in der API und
-werden in `trade_priced_count` gezählt; die Vermögensseite markiert sie als
-Datenqualitäts-Hinweis und die Detailansicht nennt den Handelspreis, mit dem
-bewertet wird.
+Jede gehaltene Position wird zu ihrem **Preis von heute** bewertet, der einen
+Regel, die auch die Performance-Kurve für jeden Tag liest (ADR-0010,
+Ergänzung vom 2026-12-03; Issue #1508): die **neueste Beobachtung** bis heute
+gewinnt — ein gespeicherter Schlusskurs, ein eigener Kauf oder Verkauf zu
+seinem Preis **in irgendeinem Portfolio** oder eine zu einem Preis gebuchte
+Einlieferung, wo nichts das Wertpapier vorher bepreist hat — und an einem Tag
+gewinnt ein Schlusskurs vor dem Preis einer Buchung. Ein Kauf oder Verkauf
+ist eine Preisbeobachtung, genau so, wie Portfolio Performance Preise aus
+Buchungen ableitet, sodass ein frisch importiertes Portfolio nicht mit null
+bewertet wird, während Kurse noch geholt werden, und eine Position, die nach
+ihrem letzten Schlusskurs gekauft oder verkauft wurde, bis zum nächsten
+Schlusskurs zum Preis dieses Handels bewertet wird. Die Buchungen sind bewusst
+die aller Portfolios: die Portfoliosummen und die Wertpapier-Detailansicht
+lösen Preise mit derselben Logik auf, sodass die beiden Ansichten nie uneinig
+sein können, ob ein Preis existiert. Weil die Bewertung und die
+Performance-Kurve dieselbe Regel lesen, stimmen die Summe auf Vermögen und
+der Wert der Kurve für heute überein. Positionen, die eine Buchung bepreist,
+tragen `price_source: "trade"` in der API und werden in `trade_priced_count`
+gezählt; die Vermögensseite markiert sie als Datenqualitäts-Hinweis und die
+Detailansicht nennt den Preis, mit dem bewertet wird.
 
 Eine bepreiste Position, deren Kursquelle versiegt ist, ist der leisere
 Fall: ihr letzter Schlusskurs bewertet sie weiter, als wäre er von heute.
@@ -2949,8 +2958,8 @@ annualisierten, die ein kurzes Fenster aufblähen würde (ADR-0034).
 
 **Positionen** (Issue #814) listet die Bestandsprojektion, die diese Instanz
 über die API ausliefert — eine Zeile je Depot und Wertpapier, bewertet zum
-zuletzt gespeicherten Kurs oder, ohne Kurs, zum letzten eigenen
-Handelspreis, wie die Zeile unter der Überschrift sagt (Issue #1332) — mit
+neueren aus zuletzt gespeichertem Kurs und letztem eigenen Buchungspreis, wie
+die Zeile unter der Überschrift sagt (Issue #1332; #1508) — mit
 einer **Spalten**-Auswahl über die Felder
 genau dieser Projektion: neben den Vorgaben Depot, Wertpapier und Stückzahl
 ISIN, WKN, Währung, durchschnittlicher Einstand, letzter Preis, Marktwert und
