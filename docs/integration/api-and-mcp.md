@@ -3088,6 +3088,23 @@ Example account payloads:
   `cash_account_id` or `securities_account_id`, or, on a booking without a
   `gross_amount`, its `quantity` or `price` — a `PATCH` of the notes or the
   date of an older booking is never refused by it.
+  **A cash transfer takes no such settlement** (#1490): it carries one
+  amount, which the ledger moves out of `cash_account_id` and into
+  `counter_cash_account_id`, each in that account's own currency, and never
+  converts. So a `cash_transfer` whose two accounts hold different
+  currencies answers 422 on `errors.cash_account_id` naming both ("holds
+  USD and the receiving account EUR: a cash transfer moves one amount
+  between two accounts of one currency"), a `settlement_fx_rate` or not, and
+  either account in another currency than `currency_code` answers 422 on
+  its own field ("must match the transaction currency (EUR)"). The check
+  runs on create and on a `PATCH` that changes `type`, `currency_code`,
+  `gross_amount`, `cash_account_id` or `counter_cash_account_id`, so a
+  transfer stored across two currencies before the refusal still takes a
+  notes-only `PATCH`; `GET /api/v1/transactions/cross_currency_transfer`
+  lists such rows. A Portfolio Performance import refuses the row the same
+  way. Money exchanged between two currencies can be booked as a `removal`
+  and a `deposit`, each in its account's currency; both count as external
+  flows.
 - `GET /api/v1/transactions/:id` returns one transaction.
 - `PATCH /api/v1/transactions/:id` updates a transaction (e.g. to fix a
   mis-imported booking); the per-kind validation still applies. An imported
@@ -3586,15 +3603,34 @@ Example account payloads:
   `PATCH /api/v1/transactions/:id`, the amount settled or the one the
   figures give; a row stated within its tolerance leaves the list. Read-only and
   uncapped; nothing is rewritten.
+- `GET /api/v1/transactions/cross_currency_transfer` returns the **cash
+  transfers across two currencies** (#1490): every stored `cash_transfer`
+  whose sending account (`cash_account_id`) and receiving account
+  (`counter_cash_account_id`) hold different currencies — the shape a new
+  write is refused for. The ledger moves such a transfer's one amount out
+  in the sending account's currency and in in the receiving one's, and
+  never applies a rate, so the total changes with no external flow. Each
+  row carries `id`, `portfolio_id`, `date`, `currency_code`, as Decimal
+  strings `gross_amount` and `settlement_fx_rate` (stored, never applied;
+  `null` where none is stored), and `cash_account_id`, `cash_account_name`,
+  `cash_account_currency_code`, `counter_cash_account_id`,
+  `counter_cash_account_name` and `counter_cash_account_currency_code`;
+  ordered by date, then id. Self-describing with `as_of`, a `note` and a
+  `remedy`: the correction is the operator's — delete the transfer
+  (`DELETE /api/v1/transactions/:id`) and book what happened, for example a
+  `removal` from the sending account and a `deposit` into the receiving
+  one, each in its account's currency. Read-only and uncapped; nothing is
+  rewritten.
 
-  These three checks have one human view (Sprint 23): the Overview's
-  data-quality line names each above zero, its count the read's row count,
-  and links to the transaction history filtered to exactly the read's rows —
-  `/transactions?dq=cash_mismatch`, `?dq=rate_only`, `?dq=incomplete_split`
-  (a split event's `transaction_ids`) — so an agent can hand the operator
-  that link. `dq=` is the page's parameter, not the API's:
-  `GET /api/v1/transactions` takes no such filter, because these three reads
-  are its twins and carry the figures the page shows.
+  These four checks have one human view (Sprint 23; the fourth since
+  #1490): the Overview's data-quality line names each above zero, its count
+  the read's row count, and links to the transaction history filtered to
+  exactly the read's rows — `/transactions?dq=cash_mismatch`,
+  `?dq=rate_only`, `?dq=incomplete_split` (a split event's
+  `transaction_ids`), `?dq=cross_currency_transfer` — so an agent can hand
+  the operator that link. `dq=` is the page's parameter, not the API's:
+  `GET /api/v1/transactions` takes no such filter, because these reads are
+  its twins and carry the figures the page shows.
 - `POST /api/v1/holdings/reconcile` compares a **user-supplied external
   position list** (a broker statement or depot overview, parsed client-side
   into rows) against the ledger-derived holdings — **strictly read-only**:
@@ -6362,6 +6398,9 @@ API may have committed it, and its answer cannot be read.
   (#1290), read-only, with its remedy
 - `portfolixir.transactions.cash_mismatch` — the stored trades whose cash
   misses their figures (#1371), read-only, with its remedy
+- `portfolixir.transactions.cross_currency_transfer` — the stored cash
+  transfers between accounts of two currencies (#1490), read-only, with its
+  remedy
 - `portfolixir.holdings.reconcile` — read-only compare of a pasted external
   position list against the ledger; its description steers the agent toward
   booking the missing transaction of the correct kind instead of balance

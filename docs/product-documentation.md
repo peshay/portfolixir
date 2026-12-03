@@ -1230,6 +1230,18 @@ the same currency, or add one. No exchange-rate conversion of stored amounts
 happens here — exchange rates are only applied when valuing a portfolio in its
 base currency.
 
+A **cash transfer** moves one amount between two accounts of **one**
+currency (#1490). One between a USD and a EUR account is refused, through
+the API, by your agent and in a Portfolio Performance import alike, even
+when it carries an exchange rate: the ledger would move the one amount out
+in dollars and in in euros, and the total would change with nothing paid
+in or out. Money you exchanged can be recorded as a removal from the one
+account and a deposit into the other, each in its account's currency (both
+count as money paid in or out). A transfer of this kind stored before the
+refusal is listed by the data-quality check *transfers across two
+currencies* (below, under the history's `?dq=`) and stays as it is until
+you correct it; editing its note still works.
+
 **Recording a booking** (issue #803; the 2026-09-12 review's C6, variant C):
 the page opens on the history, and **Record transaction** in the history's
 head opens a side drawer in the securities detail pane's shape — the type,
@@ -1458,11 +1470,13 @@ by this filter, like by every other: it is always computed over the account's
 whole history.
 
 The history's second URL filter is **`?dq=`**, which the Overview's
-data-quality line links to (Sprint 23): `?dq=cash_mismatch`, `?dq=rate_only`
-and `?dq=incomplete_split` show exactly the rows of the API's three ledger
-checks — `GET /api/v1/transactions/cash_mismatch`,
-`GET /api/v1/transactions/rate_only` and `GET /api/v1/splits/incomplete`
-(for a split, the event's booked rows) — read by the same functions, so the
+data-quality line links to (Sprint 23): `?dq=cash_mismatch`, `?dq=rate_only`,
+`?dq=incomplete_split` and, since #1490, `?dq=cross_currency_transfer` show
+exactly the rows of the API's four ledger checks —
+`GET /api/v1/transactions/cash_mismatch`,
+`GET /api/v1/transactions/rate_only`, `GET /api/v1/splits/incomplete`
+(for a split, the event's booked rows) and
+`GET /api/v1/transactions/cross_currency_transfer` — read by the same functions, so the
 count on the Overview, the rows here and the agent's read are one set; any
 other value is ignored. Above the rows a **problem** note says what the check
 finds, what it does to the figures and the remedy, in a few lines that open
@@ -1479,7 +1493,9 @@ settlement amount the booking's own rate gives in the account's currency,
 before fees and taxes, beside the unconverted amount the ledger books). That
 figure goes into the booking form's **Settlement amount** field, which opens
 with the stored rate; the form adds the fees and taxes on a buy (deducts them
-on a sale) and books the cash. Once a booking is corrected it leaves the list; a check with
+on a sale) and books the cash. A transfer across two currencies reads *leaves
+in USD, arrives in EUR*; its note says to delete it and record what happened,
+for example a removal and a deposit, each in its account's currency. Once a booking is corrected it leaves the list; a check with
 no rows left says so in a plain note. A **Changed since** chip keeps the
 `dq` filter, and **Reset** clears it.
 
@@ -2515,23 +2531,25 @@ the catalogue still holds sold or never-held ones; those stay on
 *Missing FX*, *Currency mismatch*, *Unclassified*) and `?dq=missing_logo`,
 `?dq=two_scales` or `?dq=implausible_quote`, and for your agent over
 `GET /api/v1/securities?data_quality=…` (`holding_status=held` gives the
-Overview's count). Three findings from the ledger close the line
+Overview's count). Four findings from the ledger close the line
 (Sprint 23), each only when its count is above zero and each linking to the
 transaction history filtered to exactly its rows (`?dq=`, described under
 the history): "one booking whose cash misses its quantity × price, fees and
 taxes — so the cash balance and the cost read different amounts", "one
 cross-currency buy or sell with a rate and no cash amount — it books
-quantity × price to the account unconverted" and "one split missing a
+quantity × price to the account unconverted", "one split missing a
 portfolio that held the security — there the lots are split and the holding
-is not". Each count is the number of rows the matching API read returns
+is not" and, since #1490, "one cash transfer between accounts of two
+currencies — it moves one amount in two currencies". Each count is the
+number of rows the matching API read returns
 (`GET /api/v1/transactions/cash_mismatch`, `…/rate_only`,
-`GET /api/v1/splits/incomplete`); they count bookings, not securities, and
+`GET /api/v1/splits/incomplete`, `…/cross_currency_transfer`); they count bookings, not securities, and
 are not narrowed to the held ones. Whichever finding
 opens the line carries the noun ("4 held securities without an asset
 class").
 The note takes the highest severity present: a problem while a bond is
 priced on two scales, a held security's quotes do not match its
-bookings, a provider reports another currency or any of the three ledger
+bookings, a provider reports another currency or any of the four ledger
 findings stands, attention while a
 quote is stale, otherwise a note, each following the held counts. The line
 renders only when at least one count is non-zero; clean holdings and a clean

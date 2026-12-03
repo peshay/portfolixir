@@ -1362,6 +1362,19 @@ oder lege eines an. Hier findet keine Wechselkursumrechnung gespeicherter Beträ
 statt — Wechselkurse werden nur angewendet, wenn ein Portfolio in seiner
 Basiswährung bewertet wird.
 
+Eine **Umbuchung** bewegt einen Betrag zwischen zwei Konten **einer**
+Währung (#1490). Eine zwischen einem USD- und einem EUR-Konto wird
+abgelehnt, über die API, durch Ihren Agenten und im Import aus Portfolio
+Performance gleichermaßen, auch wenn sie einen Wechselkurs trägt: Das
+Hauptbuch würde den einen Betrag in Dollar ab- und in Euro gutbuchen, und
+der Gesamtwert änderte sich, ohne dass etwas ein- oder ausgezahlt wurde.
+Getauschtes Geld lässt sich als Entnahme vom einen und Einlage aufs andere
+Konto erfassen, jede in der Währung ihres Kontos (beide zählen als ein- oder
+ausgezahltes Geld). Eine solche Umbuchung, die vor der Ablehnung gespeichert
+wurde, listet die Datenqualitätsprüfung *Umbuchungen über zwei Währungen*
+(unten, beim `?dq=` der Historie), und sie bleibt, wie sie ist, bis Sie sie
+korrigieren; ihre Notiz lässt sich weiter bearbeiten.
+
 **Eine Buchung erfassen** (Issue #803; C6 des Reviews vom 2026-09-12,
 Variante C): die Seite öffnet auf der Historie, und **Transaktion erfassen**
 im Kopf der Historie öffnet eine seitliche Schublade in der Form des
@@ -1619,10 +1632,12 @@ die gesamte Historie des Kontos gebildet.
 
 Der zweite URL-Filter der Historie ist **`?dq=`**, auf den die
 Datenqualitätszeile der Übersicht verlinkt (Sprint 23): `?dq=cash_mismatch`,
-`?dq=rate_only` und `?dq=incomplete_split` zeigen genau die Zeilen der drei
+`?dq=rate_only`, `?dq=incomplete_split` und, seit #1490,
+`?dq=cross_currency_transfer` zeigen genau die Zeilen der vier
 Hauptbuch-Prüfungen der API — `GET /api/v1/transactions/cash_mismatch`,
-`GET /api/v1/transactions/rate_only` und `GET /api/v1/splits/incomplete`
-(bei einem Split die gebuchten Zeilen des Ereignisses) —, gelesen von
+`GET /api/v1/transactions/rate_only`, `GET /api/v1/splits/incomplete`
+(bei einem Split die gebuchten Zeilen des Ereignisses) und
+`GET /api/v1/transactions/cross_currency_transfer` —, gelesen von
 denselben Funktionen, sodass der Zähler der Übersicht, die Zeilen hier und
 der Read des Agenten eine Menge sind; jeder andere Wert wird ignoriert. Über
 den Zeilen sagt ein **Problem**-Hinweis, was die Prüfung findet, was es mit
@@ -1641,7 +1656,10 @@ Kurs der Buchung in der Währung des Kontos ergibt, vor Gebühren und Steuern,
 neben dem unumgerechneten Betrag, den das Hauptbuch bucht). Diese Zahl gehört
 in das Feld **Abrechnungsbetrag** des Buchungsformulars, das mit dem
 gespeicherten Kurs öffnet; das Formular rechnet bei einem Kauf Gebühren und
-Steuern hinzu (zieht sie bei einem Verkauf ab) und bucht das Bargeld. Eine korrigierte Buchung verlässt die Liste; eine Prüfung
+Steuern hinzu (zieht sie bei einem Verkauf ab) und bucht das Bargeld. Eine
+Umbuchung über zwei Währungen liest *abgebucht in USD, gutgeschrieben in
+EUR*; ihr Hinweis sagt, sie zu löschen und zu erfassen, was geschah, etwa
+eine Entnahme und eine Einlage, jede in der Währung ihres Kontos. Eine korrigierte Buchung verlässt die Liste; eine Prüfung
 ohne verbleibende Zeilen sagt das in einem schlichten Hinweis. Ein
 **Geändert-seit**-Chip behält den `dq`-Filter, **Zurücksetzen** hebt ihn auf.
 
@@ -2786,24 +2804,26 @@ unter **Wertpapiere** über die Chips der Datenqualität (*Kurs veraltet*,
 Anlageklasse*) und `?dq=missing_logo`, `?dq=two_scales` oder
 `?dq=implausible_quote` erreichbar, und für Ihren Agenten über
 `GET /api/v1/securities?data_quality=…` (`holding_status=held` liefert die
-Zahl der Übersicht). Drei Befunde aus dem Hauptbuch
+Zahl der Übersicht). Vier Befunde aus dem Hauptbuch
 schließen die Zeile (Sprint 23), jeder nur, wenn sein Zähler größer als null
 ist, und jeder verlinkt auf die Transaktionshistorie, gefiltert auf genau
 seine Zeilen (`?dq=`, beschrieben bei der Historie): „eine Buchung, deren
 Betrag nicht zu Menge × Preis, Gebühren und Steuern passt — Kontostand und
 Einstand lesen daher verschiedene Beträge", „ein Kauf oder Verkauf in
 Fremdwährung mit Wechselkurs, aber ohne Betrag — er bucht Menge × Preis
-ohne Umrechnung aufs Konto" und „ein Split, dem ein Portfolio fehlt, das
-das Wertpapier hielt — dort sind die Lots geteilt, der Bestand nicht". Jeder
+ohne Umrechnung aufs Konto", „ein Split, dem ein Portfolio fehlt, das
+das Wertpapier hielt — dort sind die Lots geteilt, der Bestand nicht" und,
+seit #1490, „eine Umbuchung zwischen Konten zweier Währungen — sie bewegt
+einen Betrag in zwei Währungen". Jeder
 Zähler ist die Zahl der Zeilen, die der passende API-Read liefert
 (`GET /api/v1/transactions/cash_mismatch`, `…/rate_only`,
-`GET /api/v1/splits/incomplete`); sie zählen Buchungen, nicht Wertpapiere,
+`GET /api/v1/splits/incomplete`, `…/cross_currency_transfer`); sie zählen Buchungen, nicht Wertpapiere,
 und werden nicht auf die gehaltenen eingeschränkt. Der Befund,
 der die Zeile eröffnet, trägt das Substantiv („4 gehaltene Wertpapiere ohne
 Anlageklasse"). Der Hinweis nimmt die höchste vorhandene Stufe an: Problem,
 solange eine Anleihe auf zwei Skalen bepreist ist, die Kurse eines
 gehaltenen Wertpapiers nicht zu seinen Buchungen passen, ein Anbieter eine
-andere Währung meldet oder einer der drei Hauptbuch-Befunde steht, Achtung, solange ein Kurs veraltet ist, sonst
+andere Währung meldet oder einer der vier Hauptbuch-Befunde steht, Achtung, solange ein Kurs veraltet ist, sonst
 Hinweis, jeweils nach den gehaltenen Zahlen.
 Die Zeile erscheint nur, wenn mindestens ein Zähler größer als null ist;
 saubere Bestände und ein sauberes Hauptbuch zeigen nichts (kein grünes
