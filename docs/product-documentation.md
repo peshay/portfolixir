@@ -3751,7 +3751,10 @@ missing rather than approximated from a neighbouring year. The personal
 situation is an **effective-dated profile** per taxpayer: church-tax liability (defaulting
 to *not liable*) and single or joint assessment. A snapshot freezes the
 church-tax rate in force at its statement date, so editing the profile later
-changes future entries and never rewrites a recorded one.
+changes future entries and never rewrites a recorded one. A rate recorded over
+the API or MCP is kept as sent, a rate of 0 included, so a statement that
+prints no church tax is not given the profile's rate, and church tax withheld
+beside a rate of 0 is refused.
 
 Everything on this page is available over the
 [API and MCP](integration/api-and-mcp.html).

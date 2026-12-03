@@ -91,8 +91,18 @@ defmodule PortfolixirWeb.Api.V1.Contract do
               "that imported before may now show row errors. A cell valid in both notations " <>
               "(1.500) still reads as German. The import_converter prompt says such a " <>
               "number is refused, where it said a dot is always read as a thousands " <>
-              "separator. No endpoint or tool is added; no served figure moves."
+              "separator. No endpoint or tool is added; no served figure moves.",
             # --- S33 L2 end ---
+            # --- S33 L3 begin ---
+            "Sprint 33, L3 (#1492, N-04): on a new tax statement snapshot (POST " <>
+              "/api/v1/tax/statement_snapshots, portfolixir.tax_snapshots.create), a " <>
+              "church_tax_rate the caller sends is stored as sent, 0 included, where an " <>
+              "explicit 0 was replaced by the holder's profile rate in force at as_of and " <>
+              "stored and journaled as that rate; a church_tax_withheld above 0 beside an " <>
+              "explicit rate of 0 is now refused (422 errors.church_tax_withheld), where it " <>
+              "was accepted against a liable profile. An absent, null or empty rate still " <>
+              "takes the profile's. No endpoint or tool is added; no served figure moves."
+            # --- S33 L3 end ---
           ],
           " "
         ),
@@ -159,8 +169,20 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "before a group of exactly three digits, and a number in any other notation, such " <>
           "as 1.5, 12.34 or 1,234.56, is refused, the preview listing its row as one it " <>
           "cannot book, where it said a dot is always read as a thousands separator, so 1.5 " <>
-          "means fifteen. Its name and argument are unchanged (#1491)"
+          "means fifteen. Its name and argument are unchanged (#1491)",
         # --- S33 L2 end ---
+        # --- S33 L3 begin ---
+        "POST /api/v1/tax/statement_snapshots (portfolixir.tax_snapshots.create), changed: " <>
+          "statement_snapshot.church_tax_rate counts as supplied when the key is sent with a " <>
+          "value, so 0 or 0.00 as a decimal string is stored as 0 against a liable profile, " <>
+          "where the profile's rate (for example 0.0900) was stored; with " <>
+          "church_tax_withheld above 0 it answers 422 errors.church_tax_withheld [\"must be " <>
+          "0 when the church-tax rate is 0\"], where it answered 201. Omitted, null or an " <>
+          "empty string still takes the holder's profile in force at as_of; PATCH " <>
+          "/api/v1/tax/statement_snapshots/:id " <>
+          "(portfolixir.tax_snapshots.update) is unchanged and stores a sent 0 as before. " <>
+          "No tool's schema or description changes (#1492)"
+        # --- S33 L3 end ---
       ],
       removed_endpoints: [],
       removed_tools: [],
