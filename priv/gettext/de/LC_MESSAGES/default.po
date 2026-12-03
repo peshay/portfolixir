@@ -52,8 +52,8 @@ msgstr "Verrechnungskonten"
 #: lib/portfolixir_web/live/securities/split_wizard_dialog.ex:61
 #: lib/portfolixir_web/live/securities_live.ex:680
 #: lib/portfolixir_web/live/transaction_management_live.ex:280
-#: lib/portfolixir_web/live/transaction_management_live.ex:2511
-#: lib/portfolixir_web/live/transaction_management_live.ex:2909
+#: lib/portfolixir_web/live/transaction_management_live.ex:2516
+#: lib/portfolixir_web/live/transaction_management_live.ex:2914
 #: lib/portfolixir_web/live/transactions/booking_delete_dialog.ex:190
 #: lib/portfolixir_web/live/widgets_live.ex:267
 #, elixir-autogen
@@ -81,7 +81,7 @@ msgstr "Wertpapiere anlegen"
 #: lib/portfolixir_web/live/securities/security_form_dialog.ex:442
 #: lib/portfolixir_web/live/securities_live.ex:5098
 #: lib/portfolixir_web/live/securities_live.ex:5128
-#: lib/portfolixir_web/live/transaction_management_live.ex:2098
+#: lib/portfolixir_web/live/transaction_management_live.ex:2103
 #, elixir-autogen
 msgid "Currency"
 msgstr "Währung"
@@ -108,10 +108,10 @@ msgstr "Dunkel"
 #: lib/portfolixir_web/live/securities/split_wizard_dialog.ex:276
 #: lib/portfolixir_web/live/securities_live.ex:2363
 #: lib/portfolixir_web/live/securities_live.ex:3975
-#: lib/portfolixir_web/live/transaction_management_live.ex:2090
-#: lib/portfolixir_web/live/transaction_management_live.ex:2656
-#: lib/portfolixir_web/live/transaction_management_live.ex:2949
-#: lib/portfolixir_web/live/transaction_management_live.ex:3376
+#: lib/portfolixir_web/live/transaction_management_live.ex:2095
+#: lib/portfolixir_web/live/transaction_management_live.ex:2661
+#: lib/portfolixir_web/live/transaction_management_live.ex:2954
+#: lib/portfolixir_web/live/transaction_management_live.ex:3381
 #, elixir-autogen
 msgid "Date"
 msgstr "Datum"
@@ -123,7 +123,7 @@ msgstr "Datum"
 #: lib/portfolixir_web/live/portfolio_accounts_live.ex:1325
 #: lib/portfolixir_web/live/securities_live.ex:2370
 #: lib/portfolixir_web/live/securities_live.ex:3189
-#: lib/portfolixir_web/live/transaction_management_live.ex:2697
+#: lib/portfolixir_web/live/transaction_management_live.ex:2702
 #, elixir-autogen
 msgid "Depot"
 msgstr "Depot"
@@ -167,8 +167,8 @@ msgstr "Börse"
 #: lib/portfolixir_web/field_label.ex:32
 #: lib/portfolixir_web/live/income_live.ex:1011
 #: lib/portfolixir_web/live/securities_live.ex:2367
-#: lib/portfolixir_web/live/transaction_management_live.ex:2100
-#: lib/portfolixir_web/live/transaction_management_live.ex:3163
+#: lib/portfolixir_web/live/transaction_management_live.ex:2105
+#: lib/portfolixir_web/live/transaction_management_live.ex:3168
 #, elixir-autogen
 msgid "Fees"
 msgstr "Gebühren"
@@ -268,10 +268,10 @@ msgstr "Noch keine Transaktionen"
 
 #: lib/portfolixir_web/field_label.ex:42
 #: lib/portfolixir_web/live/securities_live.ex:2371
-#: lib/portfolixir_web/live/transaction_management_live.ex:2102
-#: lib/portfolixir_web/live/transaction_management_live.ex:2567
-#: lib/portfolixir_web/live/transaction_management_live.ex:3188
-#: lib/portfolixir_web/live/transaction_management_live.ex:3490
+#: lib/portfolixir_web/live/transaction_management_live.ex:2107
+#: lib/portfolixir_web/live/transaction_management_live.ex:2572
+#: lib/portfolixir_web/live/transaction_management_live.ex:3193
+#: lib/portfolixir_web/live/transaction_management_live.ex:3495
 #, elixir-autogen
 msgid "Notes"
 msgstr "Notizen"
@@ -283,9 +283,9 @@ msgstr "Navigation öffnen"
 
 #: lib/portfolixir_web/field_label.ex:31
 #: lib/portfolixir_web/live/securities_live.ex:2366
-#: lib/portfolixir_web/live/transaction_management_live.ex:2097
-#: lib/portfolixir_web/live/transaction_management_live.ex:2699
-#: lib/portfolixir_web/live/transaction_management_live.ex:3038
+#: lib/portfolixir_web/live/transaction_management_live.ex:2102
+#: lib/portfolixir_web/live/transaction_management_live.ex:2704
+#: lib/portfolixir_web/live/transaction_management_live.ex:3043
 #, elixir-autogen
 msgid "Price"
 msgstr "Preis"
@@ -304,9 +304,9 @@ msgstr "Hauptnavigation"
 #: lib/portfolixir_web/live/securities_live.ex:2477
 #: lib/portfolixir_web/live/securities_live.ex:2743
 #: lib/portfolixir_web/live/securities_live.ex:3190
-#: lib/portfolixir_web/live/transaction_management_live.ex:2096
-#: lib/portfolixir_web/live/transaction_management_live.ex:2797
-#: lib/portfolixir_web/live/transaction_management_live.ex:3016
+#: lib/portfolixir_web/live/transaction_management_live.ex:2101
+#: lib/portfolixir_web/live/transaction_management_live.ex:2802
+#: lib/portfolixir_web/live/transaction_management_live.ex:3021
 #, elixir-autogen
 msgid "Quantity"
 msgstr "Stückzahl"
@@ -317,9 +317,9 @@ msgid "Record manual buy and sell transactions"
 msgstr "Manuelle Kauf- und Verkaufstransaktionen erfassen"
 
 #: lib/portfolixir_web/live/transaction_management_live.ex:211
-#: lib/portfolixir_web/live/transaction_management_live.ex:2887
-#: lib/portfolixir_web/live/transaction_management_live.ex:3195
-#: lib/portfolixir_web/live/transaction_management_live.ex:3500
+#: lib/portfolixir_web/live/transaction_management_live.ex:2892
+#: lib/portfolixir_web/live/transaction_management_live.ex:3200
+#: lib/portfolixir_web/live/transaction_management_live.ex:3505
 #, elixir-autogen
 msgid "Record transaction"
 msgstr "Transaktion erfassen"
@@ -371,23 +371,23 @@ msgstr "Wertpapiere"
 #: lib/portfolixir_web/live/risk/crash_section.ex:826
 #: lib/portfolixir_web/live/sale_hindsight_section.ex:437
 #: lib/portfolixir_web/live/sale_hindsight_section.ex:959
-#: lib/portfolixir_web/live/transaction_management_live.ex:1876
-#: lib/portfolixir_web/live/transaction_management_live.ex:2092
-#: lib/portfolixir_web/live/transaction_management_live.ex:2668
-#: lib/portfolixir_web/live/transaction_management_live.ex:2988
-#: lib/portfolixir_web/live/transaction_management_live.ex:3412
+#: lib/portfolixir_web/live/transaction_management_live.ex:1881
+#: lib/portfolixir_web/live/transaction_management_live.ex:2097
+#: lib/portfolixir_web/live/transaction_management_live.ex:2673
+#: lib/portfolixir_web/live/transaction_management_live.ex:2993
+#: lib/portfolixir_web/live/transaction_management_live.ex:3417
 #: lib/portfolixir_web/policy_rule_label.ex:27
 #, elixir-autogen
 msgid "Security"
 msgstr "Wertpapier"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:2975
+#: lib/portfolixir_web/live/transaction_management_live.ex:2980
 #, elixir-autogen
 msgid "Select depot"
 msgstr "Depot auswählen"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:3000
-#: lib/portfolixir_web/live/transaction_management_live.ex:3421
+#: lib/portfolixir_web/live/transaction_management_live.ex:3005
+#: lib/portfolixir_web/live/transaction_management_live.ex:3426
 #, elixir-autogen
 msgid "Select security"
 msgstr "Wertpapier auswählen"
@@ -401,9 +401,9 @@ msgstr "System"
 #: lib/portfolixir_web/field_label.ex:33
 #: lib/portfolixir_web/live/income_live.ex:1018
 #: lib/portfolixir_web/live/securities_live.ex:2368
-#: lib/portfolixir_web/live/transaction_management_live.ex:2101
-#: lib/portfolixir_web/live/transaction_management_live.ex:3175
-#: lib/portfolixir_web/live/transaction_management_live.ex:3457
+#: lib/portfolixir_web/live/transaction_management_live.ex:2106
+#: lib/portfolixir_web/live/transaction_management_live.ex:3180
+#: lib/portfolixir_web/live/transaction_management_live.ex:3462
 #, elixir-autogen
 msgid "Taxes"
 msgstr "Steuern"
@@ -426,7 +426,7 @@ msgstr "Navigation umschalten"
 msgid "Transaction history"
 msgstr "Transaktionshistorie"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:1454
+#: lib/portfolixir_web/live/transaction_management_live.ex:1459
 #, elixir-autogen
 msgid "Transaction recorded"
 msgstr "Transaktion erfasst"
@@ -445,12 +445,12 @@ msgstr "Transaktionen"
 #: lib/portfolixir_web/field_label.ex:28
 #: lib/portfolixir_web/live/income_live.ex:1399
 #: lib/portfolixir_web/live/securities_live.ex:2364
-#: lib/portfolixir_web/live/transaction_management_live.ex:1765
-#: lib/portfolixir_web/live/transaction_management_live.ex:1792
-#: lib/portfolixir_web/live/transaction_management_live.ex:2091
-#: lib/portfolixir_web/live/transaction_management_live.ex:2645
-#: lib/portfolixir_web/live/transaction_management_live.ex:2939
-#: lib/portfolixir_web/live/transaction_management_live.ex:3368
+#: lib/portfolixir_web/live/transaction_management_live.ex:1770
+#: lib/portfolixir_web/live/transaction_management_live.ex:1797
+#: lib/portfolixir_web/live/transaction_management_live.ex:2096
+#: lib/portfolixir_web/live/transaction_management_live.ex:2650
+#: lib/portfolixir_web/live/transaction_management_live.ex:2944
+#: lib/portfolixir_web/live/transaction_management_live.ex:3373
 #, elixir-autogen
 msgid "Type"
 msgstr "Typ"
@@ -647,7 +647,7 @@ msgstr "Operator"
 
 #: lib/portfolixir/catalog/asset_classes.ex:43
 #: lib/portfolixir_web/live/securities_live.ex:4668
-#: lib/portfolixir_web/live/transaction_management_live.ex:2078
+#: lib/portfolixir_web/live/transaction_management_live.ex:2083
 #, elixir-autogen, elixir-format
 msgid "Other"
 msgstr "Sonstiges"
@@ -1083,9 +1083,9 @@ msgstr "Kurse"
 #: lib/portfolixir_web/live/securities_live.ex:2150
 #: lib/portfolixir_web/live/securities_live.ex:3460
 #: lib/portfolixir_web/live/tax_live.ex:888
-#: lib/portfolixir_web/live/transaction_management_live.ex:2578
-#: lib/portfolixir_web/live/transaction_management_live.ex:3198
-#: lib/portfolixir_web/live/transaction_management_live.ex:3503
+#: lib/portfolixir_web/live/transaction_management_live.ex:2583
+#: lib/portfolixir_web/live/transaction_management_live.ex:3203
+#: lib/portfolixir_web/live/transaction_management_live.ex:3508
 #: lib/portfolixir_web/live/transactions/booking_delete_dialog.ex:241
 #, elixir-autogen, elixir-format
 msgid "Cancel"
@@ -1145,7 +1145,7 @@ msgstr "%{name} gelöscht"
 #: lib/portfolixir_web/live/securities/row_context_menu.ex:44
 #: lib/portfolixir_web/live/securities_live.ex:1160
 #: lib/portfolixir_web/live/securities_live.ex:2124
-#: lib/portfolixir_web/live/transaction_management_live.ex:585
+#: lib/portfolixir_web/live/transaction_management_live.ex:590
 #, elixir-autogen, elixir-format
 msgid "Edit"
 msgstr "Bearbeiten"
@@ -1202,8 +1202,8 @@ msgid "Row actions"
 msgstr "Zeilenaktionen"
 
 #: lib/portfolixir_web/live/securities/security_form_dialog.ex:535
-#: lib/portfolixir_web/live/transaction_management_live.ex:3195
-#: lib/portfolixir_web/live/transaction_management_live.ex:3500
+#: lib/portfolixir_web/live/transaction_management_live.ex:3200
+#: lib/portfolixir_web/live/transaction_management_live.ex:3505
 #, elixir-autogen, elixir-format
 msgid "Save changes"
 msgstr "Änderungen speichern"
@@ -1363,7 +1363,7 @@ msgstr "SVG exportieren"
 #: lib/portfolixir_web/live/risk/policy_rule_dialog.ex:317
 #: lib/portfolixir_web/live/securities/quote_release_dialog.ex:151
 #: lib/portfolixir_web/live/securities_live.ex:1327
-#: lib/portfolixir_web/live/transaction_management_live.ex:1885
+#: lib/portfolixir_web/live/transaction_management_live.ex:1890
 #, elixir-autogen, elixir-format
 msgid "From"
 msgstr "Von"
@@ -1415,7 +1415,7 @@ msgid "Notes saved."
 msgstr "Notizen gespeichert."
 
 #: lib/portfolixir_web/live/securities_live.ex:2476
-#: lib/portfolixir_web/live/transaction_management_live.ex:3247
+#: lib/portfolixir_web/live/transaction_management_live.ex:3252
 #, elixir-autogen, elixir-format
 msgid "Open date"
 msgstr "Eröffnungsdatum"
@@ -1491,7 +1491,7 @@ msgstr "Diese Ansicht ist noch nicht verfügbar."
 #: lib/portfolixir_web/live/risk/policy_rule_dialog.ex:332
 #: lib/portfolixir_web/live/securities/quote_release_dialog.ex:166
 #: lib/portfolixir_web/live/securities_live.ex:1342
-#: lib/portfolixir_web/live/transaction_management_live.ex:1889
+#: lib/portfolixir_web/live/transaction_management_live.ex:1894
 #, elixir-autogen, elixir-format
 msgid "To"
 msgstr "Bis"
@@ -1505,7 +1505,7 @@ msgstr "Bis"
 #: lib/portfolixir_web/live/portfolio/stacked_chart.ex:205
 #: lib/portfolixir_web/live/portfolio/stacked_chart.ex:887
 #: lib/portfolixir_web/live/securities_live.ex:3283
-#: lib/portfolixir_web/live/transaction_management_live.ex:3295
+#: lib/portfolixir_web/live/transaction_management_live.ex:3300
 #, elixir-autogen, elixir-format
 msgid "Total"
 msgstr "Gesamt"
@@ -2025,9 +2025,9 @@ msgstr "Nicht zugeordnet"
 
 #: lib/portfolixir_web/live/dashboard/widgets/cash_accounts.ex:81
 #: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:244
-#: lib/portfolixir_web/live/transaction_management_live.ex:1754
-#: lib/portfolixir_web/live/transaction_management_live.ex:1782
-#: lib/portfolixir_web/live/transaction_management_live.ex:2095
+#: lib/portfolixir_web/live/transaction_management_live.ex:1759
+#: lib/portfolixir_web/live/transaction_management_live.ex:1787
+#: lib/portfolixir_web/live/transaction_management_live.ex:2100
 #, elixir-autogen
 msgid "Account"
 msgstr "Konto"
@@ -2037,7 +2037,7 @@ msgstr "Konto"
 #: lib/portfolixir_web/live/portfolio_accounts_live.ex:439
 #: lib/portfolixir_web/live/portfolio_accounts_live.ex:992
 #: lib/portfolixir_web/live/transaction_management_live.ex:395
-#: lib/portfolixir_web/live/transaction_management_live.ex:540
+#: lib/portfolixir_web/live/transaction_management_live.ex:535
 #, elixir-autogen
 msgid "Balance"
 msgstr "Saldo"
@@ -3006,22 +3006,22 @@ msgstr "Depot und Verrechnungskonto: %{name}"
 msgid "target depot: %{name}"
 msgstr "Ziel-Depot: %{name}"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:3111
+#: lib/portfolixir_web/live/transaction_management_live.ex:3116
 #, elixir-autogen, elixir-format
 msgid "Currency is set by the selected depot."
 msgstr "Die Währung wird durch das gewählte Depot bestimmt."
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:3113
+#: lib/portfolixir_web/live/transaction_management_live.ex:3118
 #, elixir-autogen, elixir-format
 msgid "Currency: %{currency}"
 msgstr "Währung: %{currency}"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:2996
+#: lib/portfolixir_web/live/transaction_management_live.ex:3001
 #, elixir-autogen, elixir-format
 msgid "Create a security first"
 msgstr "Zuerst ein Wertpapier anlegen"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:2995
+#: lib/portfolixir_web/live/transaction_management_live.ex:3000
 #, elixir-autogen, elixir-format
 msgid "No securities yet."
 msgstr "Noch keine Wertpapiere."
@@ -3041,7 +3041,7 @@ msgstr "Diagrammreihe"
 msgid "Value (%{currency})"
 msgstr "Wert (%{currency})"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:1878
+#: lib/portfolixir_web/live/transaction_management_live.ex:1883
 #, elixir-autogen, elixir-format
 msgid "All securities"
 msgstr "Alle Wertpapiere"
@@ -3051,12 +3051,12 @@ msgstr "Alle Wertpapiere"
 msgid "No transactions match the current filter."
 msgstr "Keine Transaktionen passen zum aktuellen Filter."
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:1893
+#: lib/portfolixir_web/live/transaction_management_live.ex:1898
 #, elixir-autogen, elixir-format
 msgid "Search"
 msgstr "Suche"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:1899
+#: lib/portfolixir_web/live/transaction_management_live.ex:1904
 #, elixir-autogen, elixir-format
 msgid "Security, type, notes…"
 msgstr "Wertpapier, Typ, Notizen…"
@@ -3201,7 +3201,7 @@ msgid "Mar"
 msgstr "Mär"
 
 #: lib/portfolixir_web/live/income_live.ex:1770
-#: lib/portfolixir_web/live/transaction_management_live.ex:1991
+#: lib/portfolixir_web/live/transaction_management_live.ex:1996
 #, elixir-autogen, elixir-format
 msgid "May"
 msgstr "Mai"
@@ -3450,9 +3450,9 @@ msgstr "Depot & Konto anlegen"
 #: lib/portfolixir_web/live/portfolio_accounts/merge_records.ex:390
 #: lib/portfolixir_web/live/portfolio_accounts_live.ex:267
 #: lib/portfolixir_web/live/portfolio_accounts_live.ex:1326
-#: lib/portfolixir_web/live/transaction_management_live.ex:2689
-#: lib/portfolixir_web/live/transaction_management_live.ex:2730
-#: lib/portfolixir_web/live/transaction_management_live.ex:3391
+#: lib/portfolixir_web/live/transaction_management_live.ex:2694
+#: lib/portfolixir_web/live/transaction_management_live.ex:2735
+#: lib/portfolixir_web/live/transaction_management_live.ex:3396
 #, elixir-autogen, elixir-format
 msgid "Cash account"
 msgstr "Verrechnungskonto"
@@ -3609,18 +3609,18 @@ msgstr "Eine Position kann höchstens einen Scope-Bucket tragen — einen wähle
 #: lib/portfolixir_web/live/imports_live.ex:2565
 #: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:491
 #: lib/portfolixir_web/live/securities/merge_preview.ex:714
-#: lib/portfolixir_web/live/transaction_management_live.ex:2099
-#: lib/portfolixir_web/live/transaction_management_live.ex:3440
+#: lib/portfolixir_web/live/transaction_management_live.ex:2104
+#: lib/portfolixir_web/live/transaction_management_live.ex:3445
 #, elixir-autogen, elixir-format
 msgid "Amount"
 msgstr "Betrag"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:1990
+#: lib/portfolixir_web/live/transaction_management_live.ex:1995
 #, elixir-autogen, elixir-format
 msgid "April"
 msgstr "April"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:1994
+#: lib/portfolixir_web/live/transaction_management_live.ex:1999
 #, elixir-autogen, elixir-format
 msgid "August"
 msgstr "August"
@@ -3630,47 +3630,47 @@ msgstr "August"
 msgid "Bucket tag: %{errors}"
 msgstr "Bucket-Tag: %{errors}"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:1998
+#: lib/portfolixir_web/live/transaction_management_live.ex:2003
 #, elixir-autogen, elixir-format
 msgid "December"
 msgstr "Dezember"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:1988
+#: lib/portfolixir_web/live/transaction_management_live.ex:1993
 #, elixir-autogen, elixir-format
 msgid "February"
 msgstr "Februar"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:1987
+#: lib/portfolixir_web/live/transaction_management_live.ex:1992
 #, elixir-autogen, elixir-format
 msgid "January"
 msgstr "Januar"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:1993
+#: lib/portfolixir_web/live/transaction_management_live.ex:1998
 #, elixir-autogen, elixir-format
 msgid "July"
 msgstr "Juli"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:1992
+#: lib/portfolixir_web/live/transaction_management_live.ex:1997
 #, elixir-autogen, elixir-format
 msgid "June"
 msgstr "Juni"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:1989
+#: lib/portfolixir_web/live/transaction_management_live.ex:1994
 #, elixir-autogen, elixir-format
 msgid "March"
 msgstr "März"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:1997
+#: lib/portfolixir_web/live/transaction_management_live.ex:2002
 #, elixir-autogen, elixir-format
 msgid "November"
 msgstr "November"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:1996
+#: lib/portfolixir_web/live/transaction_management_live.ex:2001
 #, elixir-autogen, elixir-format
 msgid "October"
 msgstr "Oktober"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:1995
+#: lib/portfolixir_web/live/transaction_management_live.ex:2000
 #, elixir-autogen, elixir-format
 msgid "September"
 msgstr "September"
@@ -4017,7 +4017,7 @@ msgid "Effect of the %{ratio} split per portfolio:"
 msgstr "Wirkung des %{ratio}-Splits je Portfolio:"
 
 #: lib/portfolixir_web/live/securities/split_wizard_dialog.ex:110
-#: lib/portfolixir_web/live/transaction_management_live.ex:2655
+#: lib/portfolixir_web/live/transaction_management_live.ex:2660
 #, elixir-autogen, elixir-format
 msgid "Effective date"
 msgstr "Stichtag"
@@ -4713,7 +4713,7 @@ msgstr "gesamt über alle Depots"
 msgid "Not counted in the portfolio totals — latest price %{price} %{currency} is known, but no exchange rate to %{bases} is stored. Sync exchange rates to include it."
 msgstr "Nicht in den Summen berücksichtigt — der letzte Preis %{price} %{currency} ist bekannt, aber es ist kein Wechselkurs zu %{bases} gespeichert. Die Wechselkurse synchronisieren, um die Position einzubeziehen."
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:3313
+#: lib/portfolixir_web/live/transaction_management_live.ex:3318
 #, elixir-autogen, elixir-format
 msgid "%{quantity} of the entered quantity is not covered by open lots."
 msgstr "%{quantity} der eingegebenen Menge ist nicht durch offene Lots gedeckt."
@@ -4724,47 +4724,47 @@ msgstr "%{quantity} der eingegebenen Menge ist nicht durch offene Lots gedeckt."
 msgid "About price and currency return"
 msgstr "Über Kurs- und Währungsbeitrag"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:3215
+#: lib/portfolixir_web/live/transaction_management_live.ex:3220
 #, elixir-autogen, elixir-format
 msgid "About the gross gain"
 msgstr "Über den Bruttogewinn"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:3249
+#: lib/portfolixir_web/live/transaction_management_live.ex:3254
 #, elixir-autogen, elixir-format
 msgid "Buy price"
 msgstr "Kaufpreis"
 
 #: lib/portfolixir_web/live/securities_live.ex:2483
 #: lib/portfolixir_web/live/securities_live.ex:3196
-#: lib/portfolixir_web/live/transaction_management_live.ex:3253
+#: lib/portfolixir_web/live/transaction_management_live.ex:3258
 #, elixir-autogen, elixir-format
 msgid "Currency return"
 msgstr "Währungsbeitrag"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:3215
-#: lib/portfolixir_web/live/transaction_management_live.ex:3250
+#: lib/portfolixir_web/live/transaction_management_live.ex:3220
+#: lib/portfolixir_web/live/transaction_management_live.ex:3255
 #, elixir-autogen, elixir-format
 msgid "Gross gain"
 msgstr "Bruttogewinn"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:3217
+#: lib/portfolixir_web/live/transaction_management_live.ex:3222
 #, elixir-autogen, elixir-format
 msgid "Gross gain if the sale executes at the given price: sale proceeds minus the FIFO purchase cost of the consumed lots, before fees. Lots are matched first-in, first-out across all depots. Indicative only — not a net figure; the stored cost basis does not change."
 msgstr "Bruttogewinn, falls der Verkauf zum angegebenen Preis ausgeführt wird: Verkaufserlös minus FIFO-Anschaffungskosten der verbrauchten Lots, vor Gebühren. Lots werden first-in, first-out über alle Depots gematcht. Nur indikativ — keine Netto-Größe; der gespeicherte Einstand ändert sich nicht."
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:3213
+#: lib/portfolixir_web/live/transaction_management_live.ex:3218
 #, elixir-autogen, elixir-format
 msgid "Lots consumed by this sale (FIFO)"
 msgstr "Von diesem Verkauf verbrauchte Lots (FIFO)"
 
 #: lib/portfolixir_web/live/securities_live.ex:4110
-#: lib/portfolixir_web/live/transaction_management_live.ex:2236
+#: lib/portfolixir_web/live/transaction_management_live.ex:2241
 #, elixir-autogen, elixir-format
 msgid "No price is available for this security."
 msgstr "Für dieses Wertpapier ist kein Preis verfügbar."
 
 #: lib/portfolixir_web/live/securities_live.ex:4099
-#: lib/portfolixir_web/live/transaction_management_live.ex:2231
+#: lib/portfolixir_web/live/transaction_management_live.ex:2236
 #, elixir-autogen, elixir-format
 msgid "No security-currency cost is derivable from the recorded booking (no settlement legs, no stored rate at the booking date)."
 msgstr "Aus der erfassten Buchung ist kein Einstand in Wertpapierwährung ableitbar (keine Abrechnungsbeine, kein gespeicherter Wechselkurs am Buchungstag)."
@@ -4782,7 +4782,7 @@ msgstr "Kurs- & Währungsbeitrag"
 
 #: lib/portfolixir_web/live/securities_live.ex:2482
 #: lib/portfolixir_web/live/securities_live.ex:3195
-#: lib/portfolixir_web/live/transaction_management_live.ex:3252
+#: lib/portfolixir_web/live/transaction_management_live.ex:3257
 #, elixir-autogen, elixir-format
 msgid "Price return"
 msgstr "Kursbeitrag"
@@ -4797,12 +4797,12 @@ msgstr "Kursbeitrag — die Veränderung des eigenen Kurses des Wertpapiers, zum
 msgid "Price return — the change of the security's own price, converted at today's rate. Currency return — the effect of the exchange rate on the amount originally invested. Together they equal the position's total gain or loss in EUR. A dash marks a position whose decomposition cannot be derived from the recorded data."
 msgstr "Kursbeitrag — die Veränderung des eigenen Kurses des Wertpapiers, zum heutigen Wechselkurs umgerechnet. Währungsbeitrag — die Wirkung des Wechselkurses auf den ursprünglich investierten Betrag. Zusammen ergeben sie den gesamten Gewinn oder Verlust der Position in EUR. Ein Strich markiert eine Position, deren Zerlegung sich nicht aus den erfassten Daten ableiten lässt."
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:3227
+#: lib/portfolixir_web/live/transaction_management_live.ex:3232
 #, elixir-autogen, elixir-format
 msgid "Priced at the latest stored price: %{price}."
 msgstr "Bepreist zum zuletzt gespeicherten Preis: %{price}."
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:3248
+#: lib/portfolixir_web/live/transaction_management_live.ex:3253
 #, elixir-autogen, elixir-format
 msgid "Quantity used"
 msgstr "Verwendete Menge"
@@ -4814,7 +4814,7 @@ msgstr "Das erfasste Abrechnungs-Bein ist nicht in der Basiswährung."
 
 #: lib/portfolixir_web/live/securities_live.ex:2484
 #: lib/portfolixir_web/live/securities_live.ex:3197
-#: lib/portfolixir_web/live/transaction_management_live.ex:3254
+#: lib/portfolixir_web/live/transaction_management_live.ex:3259
 #, elixir-autogen, elixir-format
 msgid "Total (base)"
 msgstr "Gesamt (Basis)"
@@ -5276,15 +5276,15 @@ msgstr "Aktueller Wert minus Kosten über die heute hier eingeordneten Positione
 msgid "What the positions filed here cost, in EUR"
 msgstr "Was die hier eingeordneten Positionen gekostet haben, in EUR"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:1752
-#: lib/portfolixir_web/live/transaction_management_live.ex:1779
+#: lib/portfolixir_web/live/transaction_management_live.ex:1757
+#: lib/portfolixir_web/live/transaction_management_live.ex:1784
 #, elixir-autogen, elixir-format
 msgid "Filter the history"
 msgstr "Historie filtern"
 
 #: lib/portfolixir_web/live/securities_live.ex:5139
 #: lib/portfolixir_web/live/securities_live.ex:5274
-#: lib/portfolixir_web/live/transaction_management_live.ex:1866
+#: lib/portfolixir_web/live/transaction_management_live.ex:1871
 #, elixir-autogen, elixir-format
 msgid "More filters"
 msgstr "Weitere Filter"
@@ -5387,7 +5387,7 @@ msgstr "7 Tage"
 #: lib/portfolixir_web/components/changed_since.ex:107
 #: lib/portfolixir_web/components/changed_since.ex:108
 #: lib/portfolixir_web/live/securities_live.ex:5108
-#: lib/portfolixir_web/live/transaction_management_live.ex:1770
+#: lib/portfolixir_web/live/transaction_management_live.ex:1775
 #, elixir-autogen, elixir-format
 msgid "Changed since"
 msgstr "Geändert seit"
@@ -6086,7 +6086,7 @@ msgid_plural "%{count} securities are in no category yet and do not count toward
 msgstr[0] "%{count} Wertpapier ist noch keiner Kategorie zugeordnet und fließt nicht in die SOLL-IST-Allokation ein."
 msgstr[1] "%{count} Wertpapiere sind noch keiner Kategorie zugeordnet und fließen nicht in die SOLL-IST-Allokation ein."
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:929
+#: lib/portfolixir_web/live/transaction_management_live.ex:934
 #, elixir-autogen, elixir-format
 msgid "A booking needs a depot with a cash account."
 msgstr "Eine Buchung braucht ein Depot mit Verrechnungskonto."
@@ -6666,12 +6666,12 @@ msgstr "Zurücksetzen"
 msgid "no price"
 msgstr "kein Kurs"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:2966
+#: lib/portfolixir_web/live/transaction_management_live.ex:2971
 #, elixir-autogen, elixir-format
 msgid "Books to depot"
 msgstr "Bucht auf Depot"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:3159
+#: lib/portfolixir_web/live/transaction_management_live.ex:3164
 #, elixir-autogen, elixir-format
 msgid "Costs and note"
 msgstr "Kosten und Notiz"
@@ -6852,35 +6852,35 @@ msgstr "Hauptversammlung"
 msgid "Within a period"
 msgstr "Innerhalb eines Zeitraums"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:2503
-#: lib/portfolixir_web/live/transaction_management_live.ex:2886
+#: lib/portfolixir_web/live/transaction_management_live.ex:2508
+#: lib/portfolixir_web/live/transaction_management_live.ex:2891
 #, elixir-autogen, elixir-format
 msgid "Edit transaction"
 msgstr "Transaktion bearbeiten"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:2672
+#: lib/portfolixir_web/live/transaction_management_live.ex:2677
 #, elixir-autogen, elixir-format
 msgid "Ratio (new:old shares)"
 msgstr "Verhältnis (neue:alte Aktien)"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:2576
+#: lib/portfolixir_web/live/transaction_management_live.ex:2581
 #, elixir-autogen, elixir-format
 msgid "Save note"
 msgstr "Notiz speichern"
 
 #: lib/portfolixir_web/live/securities_live.ex:5726
 #: lib/portfolixir_web/live/securities_live.ex:6794
-#: lib/portfolixir_web/live/transaction_management_live.ex:1016
+#: lib/portfolixir_web/live/transaction_management_live.ex:1021
 #, elixir-autogen, elixir-format
 msgid "That transaction no longer exists."
 msgstr "Diese Transaktion existiert nicht mehr."
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:572
+#: lib/portfolixir_web/live/transaction_management_live.ex:577
 #, elixir-autogen, elixir-format
 msgid "Transaction actions"
 msgstr "Transaktionsaktionen"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:1455
+#: lib/portfolixir_web/live/transaction_management_live.ex:1460
 #, elixir-autogen, elixir-format
 msgid "Transaction updated"
 msgstr "Transaktion aktualisiert"
@@ -7741,14 +7741,14 @@ msgstr "Pp"
 msgid "Line %{line}"
 msgstr "Grenze %{line}"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:2077
+#: lib/portfolixir_web/live/transaction_management_live.ex:2082
 #, elixir-autogen, elixir-format
 msgid "Amounts"
 msgstr "Beträge"
 
 #: lib/portfolixir_web/live/imports_live.ex:495
 #: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:694
-#: lib/portfolixir_web/live/transaction_management_live.ex:2076
+#: lib/portfolixir_web/live/transaction_management_live.ex:2081
 #, elixir-autogen, elixir-format
 msgid "Booking"
 msgstr "Buchung"
@@ -7773,13 +7773,13 @@ msgstr "Bewertung"
 msgid "No stored exchange rate on or before %{date} — enter the settlement amount from the broker statement."
 msgstr "Kein gespeicherter Wechselkurs am oder vor dem %{date} — Abrechnungsbetrag aus der Abrechnung des Brokers eintragen."
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:3032
-#: lib/portfolixir_web/live/transaction_management_live.ex:3035
+#: lib/portfolixir_web/live/transaction_management_live.ex:3037
+#: lib/portfolixir_web/live/transaction_management_live.ex:3040
 #, elixir-autogen, elixir-format
 msgid "Price (%{currency})"
 msgstr "Preis (%{currency})"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:3106
+#: lib/portfolixir_web/live/transaction_management_live.ex:3111
 #, elixir-autogen, elixir-format
 msgid "Price in %{security} · cash in %{account}"
 msgstr "Preis in %{security} · Geld in %{account}"
@@ -7809,7 +7809,7 @@ msgstr "Abrechnung in %{account}"
 msgid "The cash amount is the settlement amount plus fees and taxes on a buy, less them on a sale; fees and taxes are in %{account}."
 msgstr "Der Geldbetrag ist beim Kauf der Abrechnungsbetrag plus Gebühren und Steuern, beim Verkauf abzüglich dieser; Gebühren und Steuern sind in %{account}."
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:966
+#: lib/portfolixir_web/live/transaction_management_live.ex:971
 #, elixir-autogen, elixir-format
 msgid "The settlement amount is missing."
 msgstr "Der Abrechnungsbetrag fehlt."
@@ -7824,7 +7824,7 @@ msgstr "ist erforderlich, wenn Wertpapier und Geldkonto verschiedene Währungen 
 msgid "security in %{security}, account in %{account}"
 msgstr "Wertpapier in %{security}, Konto in %{account}"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:2898
+#: lib/portfolixir_web/live/transaction_management_live.ex:2903
 #, elixir-autogen, elixir-format
 msgid "Books against the chosen depot; the cash moves in its cash account's currency."
 msgstr "Bucht gegen das gewählte Depot; das Geld bewegt sich in der Währung seines Geldkontos."
@@ -7999,8 +7999,8 @@ msgstr "ISIN %{isin} ist keine gültige ISIN (Form oder Prüfziffer) — Zeile n
 msgid "Two securities of this file cannot be told apart, so the import is refused. Correct them in Portfolio Performance and export again."
 msgstr "Zwei Wertpapiere dieser Datei lassen sich nicht unterscheiden, daher wird der Import abgelehnt. In Portfolio Performance korrigieren und erneut exportieren."
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:963
-#: lib/portfolixir_web/live/transaction_management_live.ex:1111
+#: lib/portfolixir_web/live/transaction_management_live.ex:968
+#: lib/portfolixir_web/live/transaction_management_live.ex:1116
 #, elixir-autogen, elixir-format
 msgid "A figure cannot be read; its field says why."
 msgstr "Eine Zahl ist nicht lesbar; ihr Feld sagt, warum."
@@ -9767,9 +9767,9 @@ msgstr "Er wird über die API oder MCP korrigiert."
 #: lib/portfolixir_web/live/risk/policy_rule_dialog.ex:215
 #: lib/portfolixir_web/live/risk/policy_rule_dialog.ex:218
 #: lib/portfolixir_web/live/securities_live.ex:1205
-#: lib/portfolixir_web/live/transaction_management_live.ex:2564
-#: lib/portfolixir_web/live/transaction_management_live.ex:3142
-#: lib/portfolixir_web/live/transaction_management_live.ex:3487
+#: lib/portfolixir_web/live/transaction_management_live.ex:2569
+#: lib/portfolixir_web/live/transaction_management_live.ex:3147
+#: lib/portfolixir_web/live/transaction_management_live.ex:3492
 #, elixir-autogen, elixir-format
 msgid "Typed in anew, it is clean."
 msgstr "Neu eingegeben ist er sauber."
@@ -10888,15 +10888,15 @@ msgstr "Danach hat %{account} %{amount} mehr"
 msgid "Afterwards the holdings of %{security} count without the split from %{date} on, and the chart computes its price series without it; stored quotes stay as they are."
 msgstr "Danach zählen die Bestände von %{security} ab dem %{date} wieder ohne den Split, und das Diagramm rechnet seine Kursreihe ohne ihn; gespeicherte Kurse bleiben, wie sie sind."
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:2683
-#: lib/portfolixir_web/live/transaction_management_live.ex:2731
-#: lib/portfolixir_web/live/transaction_management_live.ex:3057
-#: lib/portfolixir_web/live/transaction_management_live.ex:3439
+#: lib/portfolixir_web/live/transaction_management_live.ex:2688
+#: lib/portfolixir_web/live/transaction_management_live.ex:2736
+#: lib/portfolixir_web/live/transaction_management_live.ex:3062
+#: lib/portfolixir_web/live/transaction_management_live.ex:3444
 #, elixir-autogen, elixir-format
 msgid "Amount (%{currency})"
 msgstr "Betrag (%{currency})"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:2690
+#: lib/portfolixir_web/live/transaction_management_live.ex:2695
 #, elixir-autogen, elixir-format
 msgid "Balance (%{currency})"
 msgstr "Saldo (%{currency})"
@@ -10914,7 +10914,7 @@ msgid_plural "Delete split (%{count} rows)"
 msgstr[0] "Split löschen (%{count} Zeile)"
 msgstr[1] "Split löschen (%{count} Zeilen)"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:2556
+#: lib/portfolixir_web/live/transaction_management_live.ex:2561
 #, elixir-autogen, elixir-format
 msgid "Delete split…"
 msgstr "Split löschen…"
@@ -10930,19 +10930,19 @@ msgstr "Gebuchten Split löschen…"
 msgid "Delete transaction"
 msgstr "Transaktion löschen"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:596
-#: lib/portfolixir_web/live/transaction_management_live.ex:2556
-#: lib/portfolixir_web/live/transaction_management_live.ex:3483
+#: lib/portfolixir_web/live/transaction_management_live.ex:601
+#: lib/portfolixir_web/live/transaction_management_live.ex:2561
+#: lib/portfolixir_web/live/transaction_management_live.ex:3488
 #, elixir-autogen, elixir-format
 msgid "Delete…"
 msgstr "Löschen…"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:2676
+#: lib/portfolixir_web/live/transaction_management_live.ex:2681
 #, elixir-autogen, elixir-format
 msgid "From account"
 msgstr "Von Konto"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:2705
+#: lib/portfolixir_web/live/transaction_management_live.ex:2710
 #, elixir-autogen, elixir-format
 msgid "From depot"
 msgstr "Von Depot"
@@ -10959,12 +10959,12 @@ msgid_plural "Split deleted: %{security} · %{ratio} · %{date}, %{count} rows."
 msgstr[0] "Split gelöscht: %{security} · %{ratio} · %{date}, %{count} Zeile."
 msgstr[1] "Split gelöscht: %{security} · %{ratio} · %{date}, %{count} Zeilen."
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:2616
+#: lib/portfolixir_web/live/transaction_management_live.ex:2621
 #, elixir-autogen, elixir-format
 msgid "The date, balance and account of a set balance are fixed here. It is corrected over the API or MCP, or it is deleted and set again under Accounts & depots."
 msgstr "Datum, Saldo und Konto eines gesetzten Saldos stehen hier fest. Korrigiert wird er über API oder MCP, oder er wird gelöscht und unter Konten & Depots neu gesetzt."
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:2610
+#: lib/portfolixir_web/live/transaction_management_live.ex:2615
 #, elixir-autogen, elixir-format
 msgid "The effective date, ratio and security of a booked split are fixed. A wrong split is deleted and then recorded again on the security with “Record split”."
 msgstr "Stichtag, Verhältnis und Wertpapier eines gebuchten Splits stehen fest. Ein falscher Split wird gelöscht und danach am Wertpapier mit „Split erfassen“ neu erfasst."
@@ -10981,18 +10981,18 @@ msgstr[1] "Der Split ist in %{count} Portfolios gebucht, %{names}; alle %{count}
 msgid "The split is booked in 2 portfolios, %{names}; both rows are deleted in one step."
 msgstr "Der Split ist in 2 Portfolios gebucht, %{names}; beide Zeilen werden in einem Schritt gelöscht."
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:2678
+#: lib/portfolixir_web/live/transaction_management_live.ex:2683
 #, elixir-autogen, elixir-format
 msgid "To account"
 msgstr "An Konto"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:2711
+#: lib/portfolixir_web/live/transaction_management_live.ex:2716
 #, elixir-autogen, elixir-format
 msgid "To depot"
 msgstr "An Depot"
 
 #: lib/portfolixir_web/live/journal/row.ex:82
-#: lib/portfolixir_web/live/transaction_management_live.ex:574
+#: lib/portfolixir_web/live/transaction_management_live.ex:579
 #, elixir-autogen, elixir-format
 msgid "Transaction"
 msgstr "Transaktion"
@@ -11263,17 +11263,17 @@ msgstr "und der Stand von %{account} bleibt, wie er am %{date} gesetzt wurde"
 msgid "The split changed while this dialog was open. Nothing was deleted; the dialog now shows the new state."
 msgstr "Der Split hat sich geändert, während dieser Dialog offen war. Nichts wurde gelöscht; der Dialog zeigt jetzt den neuen Stand."
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:2597
+#: lib/portfolixir_web/live/transaction_management_live.ex:2602
 #, elixir-autogen, elixir-format
 msgid "A balance is set under Accounts & depots; only the note changes here, and the journal records the change."
 msgstr "Ein Saldo wird unter Konten & Depots gesetzt; hier ändert sich nur die Notiz, und das Journal hält die Änderung fest."
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:2591
+#: lib/portfolixir_web/live/transaction_management_live.ex:2596
 #, elixir-autogen, elixir-format
 msgid "A split is a fact about the security; only the note changes here, and the journal records the change."
 msgstr "Ein Split ist eine Tatsache am Wertpapier; hier ändert sich nur die Notiz, und das Journal hält die Änderung fest."
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:2603
+#: lib/portfolixir_web/live/transaction_management_live.ex:2608
 #, elixir-autogen, elixir-format
 msgid "The screen does not book the kind “%{kind}”; only the note changes here, and the journal records the change."
 msgstr "Die Art „%{kind}“ bucht die Oberfläche nicht; hier ändert sich nur die Notiz, und das Journal hält die Änderung fest."
@@ -11282,7 +11282,7 @@ msgstr "Die Art „%{kind}“ bucht die Oberfläche nicht; hier ändert sich nur
 #: lib/portfolixir_web/live/income_live.ex:1788
 #: lib/portfolixir_web/live/securities_live.ex:2956
 #: lib/portfolixir_web/live/securities_live.ex:4082
-#: lib/portfolixir_web/live/transaction_management_live.ex:2306
+#: lib/portfolixir_web/live/transaction_management_live.ex:2311
 #, elixir-autogen, elixir-format
 msgid "%{quantity} unit"
 msgid_plural "%{quantity} units"
@@ -11697,7 +11697,7 @@ msgstr "Cash-Ziel: höchstens vier Nachkommastellen in Prozent"
 msgid "Cash target: must lie between 0 and 100 %"
 msgstr "Cash-Ziel: muss zwischen 0 und 100 % liegen"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:2892
+#: lib/portfolixir_web/live/transaction_management_live.ex:2897
 #, elixir-autogen, elixir-format
 msgid "Corrects the booking in place; the derived holdings follow, and the journal records the change."
 msgstr "Korrigiert die Buchung an Ort und Stelle; die abgeleiteten Bestände folgen, und das Journal hält die Änderung fest."
@@ -11830,7 +11830,7 @@ msgstr "für Ansicht %{name}"
 msgid "not in the view"
 msgstr "nicht in der Ansicht"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:976
+#: lib/portfolixir_web/live/transaction_management_live.ex:981
 #, elixir-autogen, elixir-format
 msgid "Booking note saved"
 msgstr "Notiz gespeichert"
@@ -12255,7 +12255,7 @@ msgstr "Nicht angelegt: Unter „%{parent}“ läge die neue Kategorie auf Ebene
 msgid "Parent category"
 msgstr "Übergeordnete Kategorie"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:1020
+#: lib/portfolixir_web/live/transaction_management_live.ex:1025
 #, elixir-autogen, elixir-format
 msgid "That transaction changed while it was being saved, so nothing was saved. Try again."
 msgstr "Diese Transaktion hat sich beim Speichern geändert, daher wurde nichts gespeichert. Bitte erneut versuchen."
@@ -12616,58 +12616,58 @@ msgstr "Verkauf mit einer negativen Gebühr (%{fee}): Eine Gebührenerstattung b
 msgid "Cost and result cover the positions filed here today, in %{currency} — a statement about the current composition, not a period return. Cost is what the shares cost without the buys' fees and taxes, so the result is before them; a closed trade's cost includes them. A position whose cost was not paid in %{currency} is left out of both and named above; “Value” still counts it when it has a value."
 msgstr "Einstand und Ergebnis umfassen die heute hier eingeordneten Positionen, in %{currency} — eine Aussage über die aktuelle Zusammensetzung, keine Periodenrendite. Der Einstand ist, was die Anteile ohne Gebühren und Steuern der Käufe gekostet haben, das Ergebnis also vor ihnen; der Einstand eines abgeschlossenen Trades enthält sie. Eine Position, deren Einstand nicht in %{currency} bezahlt wurde, bleibt aus beiden heraus und wird oben genannt; der „Wert“ zählt sie weiter, wenn sie einen Wert hat."
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:2734
-#: lib/portfolixir_web/live/transaction_management_live.ex:3456
+#: lib/portfolixir_web/live/transaction_management_live.ex:2739
+#: lib/portfolixir_web/live/transaction_management_live.ex:3461
 #, elixir-autogen, elixir-format
 msgid "Taxes (%{currency})"
 msgstr "Steuern (%{currency})"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:2896
+#: lib/portfolixir_web/live/transaction_management_live.ex:2901
 #, elixir-autogen, elixir-format
 msgid "Books to the chosen cash account, in its currency."
 msgstr "Bucht auf das gewählte Verrechnungskonto, in dessen Währung."
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:3514
+#: lib/portfolixir_web/live/transaction_management_live.ex:3519
 #, elixir-autogen, elixir-format
 msgid "Credited to %{account}."
 msgstr "Wird %{account} gutgeschrieben."
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:3511
+#: lib/portfolixir_web/live/transaction_management_live.ex:3516
 #, elixir-autogen, elixir-format
 msgid "Currency is set by the selected cash account."
 msgstr "Die Währung wird durch das gewählte Verrechnungskonto bestimmt."
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:3517
+#: lib/portfolixir_web/live/transaction_management_live.ex:3522
 #, elixir-autogen, elixir-format
 msgid "Debited from %{account}."
 msgstr "Wird von %{account} abgebucht."
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:3422
+#: lib/portfolixir_web/live/transaction_management_live.ex:3427
 #, elixir-autogen, elixir-format
 msgid "No security"
 msgstr "Kein Wertpapier"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:3399
+#: lib/portfolixir_web/live/transaction_management_live.ex:3404
 #, elixir-autogen, elixir-format
 msgid "Select cash account"
 msgstr "Verrechnungskonto auswählen"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:2631
+#: lib/portfolixir_web/live/transaction_management_live.ex:2636
 #, elixir-autogen, elixir-format
 msgid "The date, amounts and accounts of this booking are fixed here; the screen books buys, sells and cash bookings, not this kind. The booking is corrected over the API or MCP, or it is deleted and booked again there."
 msgstr "Datum, Beträge und Konten dieser Buchung stehen hier fest; die Oberfläche bucht Käufe, Verkäufe und Kontobuchungen, diese Art nicht. Korrigiert wird die Buchung über API oder MCP, oder sie wird gelöscht und dort neu gebucht."
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:2625
+#: lib/portfolixir_web/live/transaction_management_live.ex:2630
 #, elixir-autogen, elixir-format
 msgid "The date, amounts and accounts of this booking are fixed here; the screen books buys, sells and cash bookings, not this kind. The booking is corrected over the API or MCP, or it is deleted and imported again."
 msgstr "Datum, Beträge und Konten dieser Buchung stehen hier fest; die Oberfläche bucht Käufe, Verkäufe und Kontobuchungen, diese Art nicht. Korrigiert wird die Buchung über API oder MCP, oder sie wird gelöscht und neu importiert."
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:3474
+#: lib/portfolixir_web/live/transaction_management_live.ex:3479
 #, elixir-autogen, elixir-format
 msgid "The kind and the cash account of a booked transaction are fixed; a booking of the wrong kind or on the wrong account is deleted and recorded again."
 msgstr "Art und Verrechnungskonto einer gebuchten Transaktion stehen fest; eine Buchung der falschen Art oder auf dem falschen Konto wird gelöscht und neu erfasst."
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:3362
+#: lib/portfolixir_web/live/transaction_management_live.ex:3367
 #, elixir-autogen, elixir-format
 msgid "This booking came from an import. Corrected here, it stays so: a re-import of the same file does not book it again, and once its amount or taxes are changed, the import's correction names it as edited by hand."
 msgstr "Diese Buchung stammt aus einem Import. Hier korrigiert, bleibt sie so: Ein erneuter Import derselben Datei bucht sie nicht noch einmal, und sind Betrag oder Steuern geändert, nennt die Import-Korrektur sie als von Hand bearbeitet."
@@ -13820,12 +13820,12 @@ msgid_plural "%{count} payments not convertible — in no total"
 msgstr[0] "%{count} Zahlung ohne Umrechnung — in keiner Summe"
 msgstr[1] "%{count} Zahlungen ohne Umrechnung — in keiner Summe"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:3126
+#: lib/portfolixir_web/live/transaction_management_live.ex:3131
 #, elixir-autogen, elixir-format
 msgid "Booked in %{booking} — the security trades in %{security}, and this booking has no figure in %{security} yet. Saving keeps it in %{booking}."
 msgstr "In %{booking} gebucht — das Wertpapier notiert in %{security}, und diese Buchung hat noch keinen Gegenwert in %{security}. Speichern lässt sie in %{booking}."
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:3133
+#: lib/portfolixir_web/live/transaction_management_live.ex:3138
 #, elixir-autogen, elixir-format
 msgid "“Backfill historical rates” under Cash flow → “Trades” derives the figure."
 msgstr "Den Gegenwert leitet „Historische Wechselkurse nachladen“ unter Cashflow → „Trades“ ab."
@@ -14051,12 +14051,12 @@ msgstr "ohne Wechselkurs · nicht in der Summe"
 msgid "unreadable time “%{time}”: use HH:MM:SS — row not imported"
 msgstr "Uhrzeit „%{time}“ nicht lesbar: HH:MM:SS angeben — Zeile nicht übernommen"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:1439
+#: lib/portfolixir_web/live/transaction_management_live.ex:1444
 #, elixir-autogen, elixir-format
 msgid "The cash the account moves. Stored: %{amount} (as imported)."
 msgstr "Das Geld, das das Konto bewegt. Gespeichert: %{amount} (wie importiert)."
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:1444
+#: lib/portfolixir_web/live/transaction_management_live.ex:1449
 #, elixir-autogen, elixir-format
 msgid "The cash the account moves. Stored: %{amount}."
 msgstr "Das Geld, das das Konto bewegt. Gespeichert: %{amount}."
@@ -14066,17 +14066,17 @@ msgstr "Das Geld, das das Konto bewegt. Gespeichert: %{amount}."
 msgid "prices: the newer of the latest quote and the last own booked price"
 msgstr "Kurse: der neuere aus letztem Kurs und letztem eigenen Buchungspreis"
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:3238
+#: lib/portfolixir_web/live/transaction_management_live.ex:3243
 #, elixir-autogen, elixir-format
 msgid "Priced at the last own trade price: %{price} (%{date})."
 msgstr "Bepreist zum letzten eigenen Handelspreis: %{price} (%{date})."
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:1421
+#: lib/portfolixir_web/live/transaction_management_live.ex:1426
 #, elixir-autogen, elixir-format
 msgid "Quantity, price, fees, taxes or buy/sell changed: the amount does not follow by itself. Suggested: %{derived} = %{quantity} × %{price} + %{fees} + %{taxes}. Saving takes what the field states — enter the amount settled if it differs."
 msgstr "Menge, Preis, Gebühren, Steuern oder Kauf/Verkauf geändert: Der Betrag folgt nicht von selbst. Vorgeschlagen sind %{derived} = %{quantity} × %{price} + %{fees} + %{taxes}. Speichern übernimmt, was im Feld steht — den abgerechneten Betrag eintragen, wenn er abweicht."
 
-#: lib/portfolixir_web/live/transaction_management_live.ex:1414
+#: lib/portfolixir_web/live/transaction_management_live.ex:1419
 #, elixir-autogen, elixir-format
 msgid "Quantity, price, fees, taxes or buy/sell changed: the amount does not follow by itself. Suggested: %{derived} = %{quantity} × %{price} − %{fees} − %{taxes}. Saving takes what the field states — enter the amount settled if it differs."
 msgstr "Menge, Preis, Gebühren, Steuern oder Kauf/Verkauf geändert: Der Betrag folgt nicht von selbst. Vorgeschlagen sind %{derived} = %{quantity} × %{price} − %{fees} − %{taxes}. Speichern übernimmt, was im Feld steht — den abgerechneten Betrag eintragen, wenn er abweicht."

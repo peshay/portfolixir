@@ -524,11 +524,6 @@ defmodule PortfolixirWeb.TransactionManagementLive do
                     </span>
                     <span class="phone-row__figures">
                       <span class="phone-row__figure" data-role="phone-amount"><%= PrivacyMode.html(phone_amount(transaction, @filters["account_ids"])) %></span>
-                      <span
-                        :if={dq_figure(@dq_filter, transaction)}
-                        class="phone-row__figure2"
-                        data-role="dq-figure"
-                      ><%= PrivacyMode.html(LedgerChecks.figure_text(dq_figure(@dq_filter, transaction))) %></span>
                       <span :if={phone_size(transaction)} class="phone-row__figure2" data-role="phone-size">
                         <%= PrivacyMode.html(phone_size(transaction)) %>
                       </span>
@@ -540,6 +535,16 @@ defmodule PortfolixirWeb.TransactionManagementLive do
                         <%= gettext("Balance") %> <%= running_balance(@running_balances, transaction) %><small class="value-suffix"><%= @balance_account.currency_code %></small>
                       </span>
                     </span>
+                    <%!-- A ledger check's line (Sprint 23 V1) is the row's own
+                          note on its second grid line, under the body and the
+                          figures: as a figure it did not wrap and widened the
+                          figures until the first column broke the date and the
+                          kind mid-word (S33 closing act, 393 px). --%>
+                    <span
+                      :if={dq_figure(@dq_filter, transaction)}
+                      class="phone-row__note"
+                      data-role="dq-figure"
+                    ><%= PrivacyMode.html(LedgerChecks.figure_text(dq_figure(@dq_filter, transaction))) %></span>
                     <.row_kebab
                       id={"tx-phone-kebab-#{transaction.id}"}
                       transaction={transaction}
