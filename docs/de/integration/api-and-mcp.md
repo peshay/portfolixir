@@ -2245,8 +2245,9 @@ andere Wertpapier und in Listen und Schreibantworten ist es `null`:
   Nachkommastellen gerundet (`0.025707` ist 2,5707 %) und wie jedes Decimal
   ohne nachgestellte Nullen gesendet (`"0.03685"`, `"0"`), mit dem
   verwendeten `price` (`value`, `date`,
-  `source`: `quote` für den letzten gespeicherten Kurs, `trade` für den
-  letzten eigenen Handelspreis, solange es keinen gibt);
+  `source`: der Preis von heute der Bewertung, ADR-0010 — `quote` für den
+  letzten gespeicherten Kurs, `trade` für einen eigenen Buchungspreis, der
+  neuer ist oder wo es keinen gibt);
 - `two_scales` — `null` oder der Befund, dass die Anleihe **auf zwei Skalen
   bepreist** ist: ihre `direction`, ihr `latest_quote`, die Zahl der
   `unit_scale_bookings` und die `last_unit_scale_booking` sowie die `rule`.
@@ -3510,14 +3511,15 @@ Beispiel-Payloads für Konten:
   sind in der **eigenen** Währung des Wertpapiers — durch das Kostenpaar der
   Ledger-Faltung erzwungen (ADR-0033), nicht länger eine Annahme. Seit den
   Issues #1316 und #1332 wird eine Zeile nach der Regel bepreist, die die
-  Summe der Bewertung verwendet (ADR-0010): der letzte Schlusskurs, sonst
-  der letzte eigene Handelspreis (ein Kauf oder Verkauf, über alle
-  Portfolios; ein in einer anderen Währung gebuchter Handel wird zum
-  zuletzt gespeicherten Kurs in die des Wertpapiers umgerechnet), sodass
-  die Zeilen diese Summe ergeben. Jede Zeile nennt sie in `price_source`
+  Summe der Bewertung verwendet (ADR-0010): seit #1508 der Preis von heute,
+  der neueste aus letztem Schlusskurs und den eigenen Buchungspreisen
+  aller Portfolios (ein Kauf oder Verkauf; eine bepreiste Einlieferung, wo
+  nichts das Wertpapier vorher bepreist hat; ein in einer anderen Währung
+  gebuchter Handel wird zum zuletzt gespeicherten Kurs in die des
+  Wertpapiers umgerechnet), sodass die Zeilen diese Summe ergeben. Jede Zeile nennt sie in `price_source`
   (`"quote"` oder `"trade"`) und `price_date`, und
   `computation_basis.latest_price` nennt die Regel. Nur ein Bestand ohne
-  Kurs und ohne eigenen Handel liefert `null` für Preis, Marktwert und
+  Kurs und ohne eigenen Buchungspreis liefert `null` für Preis, Marktwert und
   G/V, mit `price_source` `null`: er steht in keiner Summe. Jede Zeile
   trägt zusätzlich die
   ADR-0033-Zerlegung des G/V in Basiswährung: `base_cost` (der
@@ -4049,14 +4051,30 @@ Beispiel-Payloads für Konten:
   `422`), Standard ist die gesamte Instanz; ein unbekanntes Portfolio oder
   eine unbekannte View ist ein `404`.
 - `GET /api/v1/portfolios/:portfolio_id/valuation` liefert eine Live-Bewertung
-  eines Portfolios: jede gehaltene Position bepreist aus ihrem letzten
-  Kurs-Schlusswert, ein `total_value` und das `weight` jeder bewerteten Position
+  eines Portfolios: jede gehaltene Position bepreist zu ihrem **Preis von
+  heute**, ein `total_value` und das `weight` jeder bewerteten Position
   (ihr Anteil am Gesamtwert). Der Marktwert jeder Position wird aus gespeicherten
   Wechselkursen in die `base_currency` des Portfolios (Top-Level-Feld) umgerechnet;
-  je Position zeigt `security_currency` die native Währung. Ein Wertpapier ohne
-  jeden Kurs wird mit dem zuletzt eigenen Handelspreis bepreist (`price_source:
-  "trade"`, gezählt im Top-Level `trade_priced_count`); eine bepreiste Position
-  trägt `price_source: "quote"`. Jede Position trägt `price_date`, das Datum,
+  je Position zeigt `security_currency` die native Währung. Der Preis von
+  heute ist die eine Regel von ADR-0010 (Ergänzung vom 2026-12-03, #1508),
+  die der Performance-Lauf für jeden Tag liest: die neueste Beobachtung bis
+  heute gewinnt — ein gespeicherter Schlusskurs über 0, ein bepreister Kauf
+  oder Verkauf **irgendeines** Portfolios (#406) oder eine bepreiste
+  Einlieferung, wo nichts das Wertpapier vorher bepreist hat (oder auf den
+  Schlusskurs eines eingestellten Wertpapiers kein späterer folgt) — und an
+  einem Tag gewinnt ein Schlusskurs vor dem Preis einer Buchung. Eine
+  Position, die eine Buchung bepreist, trägt `price_source: "trade"`
+  (gezählt im Top-Level `trade_priced_count`): ein Wertpapier ohne jeden
+  Kurs, eines, das nach seinem letzten Schlusskurs gekauft oder verkauft
+  wurde (bis zum nächsten Schlusskurs), oder eines, das zu einem Preis
+  eingeliefert wurde und keinen Schlusskurs hat; eine Position, die ein
+  Schlusskurs bepreist, trägt `price_source: "quote"`. Ein Schlusskurs mit
+  einem Datum nach heute ist heute kein Preis. `valuation_note` nennt die
+  Regel in einem Satz. Bis #1508 gewann ein gespeicherter Schlusskurs
+  jeden Alters vor einem neueren Handel, und eine bepreiste Einlieferung
+  gab keinen Preis, sodass `total_with_cash` und `end_value` der
+  Performance-Abfrage für dieselben Buchungen abweichen konnten; jetzt
+  stimmen sie überein. Jede Position trägt `price_date`, das Datum,
   von dem ihr Preis stammt, und das Top-Level `stale_priced_count` zählt die
   Positionen, deren Kurs älter ist als die Datenqualitäts-Schwelle (dieselbe
   Tageszahl wie `?dq=stale_quote`) — das Mittel ist das `is_retired`-Kennzeichen
@@ -4149,8 +4167,11 @@ Beispiel-Payloads für Konten:
   der Solver konvergiert nicht) oder ein Betrag außerhalb des Bereichs liegt, den
   der eine Gleitkommaschritt des Solvers trägt, was nur unplausible gespeicherte
   Daten erreichen; die Abfrage scheitert an einem solchen Betrag nie, und
-  `computation_basis.gaps` nennt diese Fälle (E25 S4). Wertpapiere ohne Kurse werden mit dem zuletzt
-  eigenen Handelspreis bepreist (siehe den Bewertungs-Endpunkt). Unbekannte
+  `computation_basis.gaps` nennt diese Fälle (E25 S4). Der Preis eines
+  Wertpapiers an jedem Tag ist die eine Regel von ADR-0010, die die
+  Bewertung für heute liest (siehe den Bewertungs-Endpunkt), aus den
+  eigenen Buchungen des gelaufenen Portfolios; `computation_basis.gaps`
+  nennt sie. Unbekannte
   Portfolios liefern `404 Not Found`. Da der tägliche Walk aus einem dauerhaft
   materialisierten abgeleiteten Wert bedient werden kann (ADR-0039), schweigt
   die Antwort **nie über ihre Frische**: `as_of` (ISO-8601-Zeitstempel) ist
@@ -4638,13 +4659,13 @@ Beispiel-Payloads für Konten:
   `portfolixir.portfolios.category_results`.
 
   **Ein Mitglied wird bewertet, wie die Bewertung es bewertet** (ADR-0010,
-  #1368): zu seinem neuesten Kurs, ohne Kurs zu seinem letzten eigenen
-  Handelspreis. So ergeben `current_value`, `invested` und `result_abs` einer
+  #1368): zu seinem Preis von heute, dem neueren aus seinem neuesten Kurs
+  und seinem letzten eigenen Buchungspreis (#1508). So ergeben `current_value`, `invested` und `result_abs` einer
   Kategorie, was `GET /api/v1/portfolios/:portfolio_id/valuation` und die
   Bestandsabfrage für dieselben Positionen liefern. Jede `positions`-Zeile
   nennt die Quelle in `price_source` (`"quote"` oder `"trade"`) und
   `price_date`, und `basis_note` nennt die Regel. Nur ein Mitglied ohne Kurs
-  und ohne eigenen Handelspreis fehlt als `no_usable_price`.
+  und ohne eigenen Buchungspreis fehlt als `no_usable_price`.
 
   **Der View-Bereich (#901)** kommt in den zwei Formen der Performance-Familie
   (ADR-0051 §6). `?view=<id>` grenzt die Portfolio-Abfrage auf die zur View
@@ -4951,9 +4972,9 @@ Beispiel-Payloads für Konten:
   werden). Ein Lot ohne ableitbares Wertpapierwährungs-Leg meldet `null`-G/V
   statt eines blinden währungsübergreifenden Vergleichs. Seit Issue #1369
   wird ein offenes Lot nach der Regel des Bestandslesens bepreist
-  (ADR-0010): sein `latest_price` ist der letzte Schlusskurs, sonst der
-  letzte eigene Handelspreis über alle Portfolios, in der eigenen Währung
-  des Wertpapiers, und das Lot nennt ihn in `price_source` (`quote` |
+  (ADR-0010): sein `latest_price` ist der Preis von heute, der neueste aus
+  letztem Schlusskurs und den eigenen Buchungspreisen aller Portfolios
+  (#1508), in der eigenen Währung des Wertpapiers, und das Lot nennt ihn in `price_source` (`quote` |
   `trade`) und `price_date`, `null` ohne Preis;
   `computation_basis.latest_price` nennt die Regel. Ein Wertpapier ohne
   Kurs, gekauft 15 zu 18,00 und 5 zu 19,20, liest `latest_price` 19,20 mit

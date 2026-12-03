@@ -165,6 +165,29 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
 
     # --- S33 D4 end ---
 
+    # --- S33 D5 begin ---
+    # D5 (#1508, R-001 with R-138): one price on a day for the valuation
+    # and the walk; figures move, no endpoint or tool is added.
+    assert newest["summary"] =~
+             "Sprint 33, D5 (#1508, R-001 with R-138; ADR-0010's amendment of 2026-12-03): " <>
+               "a security's price on a day is one rule"
+
+    assert newest["summary"] =~ "policy_findings 4 to 5"
+
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(&1, "GET /api/v1/portfolios/:portfolio_id/valuation") and
+                 &1 =~ "price_source" and &1 =~ "(#1508)")
+           )
+
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(&1, "GET /api/v1/portfolios/:portfolio_id/performance") and
+                 &1 =~ "computation_basis.gaps" and &1 =~ "(#1508)")
+           )
+
+    # --- S33 D5 end ---
+
     # Sprint 32's sprint PR (version 33), found by version from Sprint 33
     # on. Dated strictly after entry 32, so since=2026-11-24 still returns
     # it. Each story appends its own items between its own markers.

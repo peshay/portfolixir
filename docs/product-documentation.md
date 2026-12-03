@@ -696,8 +696,9 @@ then what follows from them —
 - **yield to maturity**, linearly approximated: (coupon + (100 − price) ÷
   remaining term in years) ÷ price, without compounding.
 
-The price is the one the valuation uses: the latest stored quote, or the
-last own trade price while there is none, and the figure says which. Accrued
+The price is the one the valuation uses, its price on today: the latest
+stored quote, or an own booked price newer than it or where there is none,
+and the figure says which. Accrued
 interest, fees and taxes are not included; the figures are **reported, not
 evaluated**. A figure whose input is missing reads *not entered* or *not
 computable* with the reason, never a number. With no master data at all,
@@ -1743,11 +1744,11 @@ cost without the buys' fees and taxes, so the result is before them; a closed
 trade's cost on a security's Trades tab includes them (issue #1212). The
 basis line's ⓘ says so.
 
-A position is valued the way **Wealth** values it: at its latest quote, and
-without one at its last own trade price (issue #1368). A security row valued
-at its trade price says "at trade price" beside its value, and the basis line
-ends on the rule ("prices: the latest quote, without one the last own trade
-price"), so a category's cost, value and result add up to what Wealth shows
+A position is valued the way **Wealth** values it: at the newer of its
+latest quote and its last own booked price (issue #1368; #1508). A security
+row valued at its trade price says "at trade price" beside its value, and the
+basis line ends on the rule ("prices: the newer of the latest quote and the
+last own booked price"), so a category's cost, value and result add up to what Wealth shows
 for the same positions. Only a position with neither a quote nor a trade of
 its own has no usable price. Such a position is left out of the category's
 **Value**, not counted as zero: the value is the sum of the priced positions,
@@ -2064,15 +2065,23 @@ fetched), so the rest is derived by a backfill by hand or by
 `mix portfolixir.backfill_settlement_legs`. Such a trade then reads
 unavailable, never wrong.
 
-A security without any quote yet is priced at the **latest own trade price
-across all portfolios** — a buy or sell is a price observation, exactly how
-Portfolio Performance seeds prices from bookings — so a freshly imported
-portfolio is not valued at zero while quotes are still being fetched. The
-fallback is deliberately global: the portfolio totals and the security detail
-resolve prices with the same semantics, so the two screens can never disagree
-about whether a price exists. Such positions carry `price_source: "trade"` in
-the API and are counted in `trade_priced_count`; the Wealth page flags them
-as a data-quality hint and the security detail states the trade price it is
+Every held position is valued at its **price on today**, the one rule the
+performance chart also reads for each day (ADR-0010, amendment of
+2026-12-03; issue #1508): the **newest observation** dated up to today wins
+— a stored close, an own buy or sell at its price **in any portfolio**, or a
+delivery booked at a price where nothing priced the security before it —
+and on one day a close wins over a booking's price. A buy or sell is a price
+observation, exactly how Portfolio Performance seeds prices from bookings,
+so a freshly imported portfolio is not valued at zero while quotes are still
+being fetched, and a position bought or sold after its last close is valued
+at that trade's price until the next close. The bookings are deliberately
+those of every portfolio: the portfolio totals and the security detail
+resolve prices with the same semantics, so the two screens can never
+disagree about whether a price exists. Because the valuation and the
+performance chart read the same rule, Wealth's total and the chart's value
+for today agree. Positions priced by a booking carry `price_source: "trade"`
+in the API and are counted in `trade_priced_count`; the Wealth page flags
+them as a data-quality hint and the security detail states the price it is
 valued at.
 
 A quoted position whose feed has stopped is the quieter case: its last close
@@ -2665,9 +2674,9 @@ is labeled **MWR** and shows the period figure instead of an annualized
 one, which would explode a short window (ADR-0034).
 
 **Positions** (issue #814) lists the holdings projection this instance
-serves over the API — one row per depot and security, valued at the latest
-stored price or, without a quote, at the last own trade price, as the line
-under the heading says (issue #1332) — with a **Columns**
+serves over the API — one row per depot and security, valued at the newer
+of the latest stored close and the last own booked price, as the line under
+the heading says (issue #1332; #1508) — with a **Columns**
 picker over that projection's own fields: beyond the default depot,
 security and quantity it offers ISIN, WKN,
 currency, average cost, latest price, market value and the unrealised result
