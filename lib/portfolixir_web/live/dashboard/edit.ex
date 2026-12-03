@@ -52,6 +52,12 @@ defmodule PortfolixirWeb.Dashboard.Edit do
       row, column by column), which keeps the new order as the reading
       order.
 
+  An edit also holds the **name** in the bar's „Name“ field (Sprint 34 E1,
+  #1567; ADR-0062's amendment of 2026-12-03, point 5), read as the screens
+  show it (`Portfolixir.Dashboards.display_name/1`). „Fertig“ stores it
+  with the layout in one replace; an unchanged name sends the stored one,
+  so an unrenamed starter stays unrenamed. „Zurücksetzen“ restores it.
+
   An edit begins from the stored layout with the items of kinds the
   registry no longer holds left out (the page draws none of them) and a
   view id that went stale dropped, as the next save would drop it (§2).
@@ -67,7 +73,18 @@ defmodule PortfolixirWeb.Dashboard.Edit do
 
   alias Portfolixir.Dashboards.Arrange
 
-  defstruct [:dashboard, :read, :layout, :keys, :next_key, stale: nil, previous: nil, moved: []]
+  defstruct [
+    :dashboard,
+    :read,
+    :layout,
+    :keys,
+    :next_key,
+    :name,
+    :read_name,
+    stale: nil,
+    previous: nil,
+    moved: []
+  ]
 
   @type t :: %__MODULE__{
           dashboard: Dashboard.t(),
@@ -75,6 +92,8 @@ defmodule PortfolixirWeb.Dashboard.Edit do
           layout: [map()],
           keys: [pos_integer()],
           next_key: pos_integer(),
+          name: String.t(),
+          read_name: String.t(),
           stale: Dashboard.t() | nil,
           previous:
             %{
@@ -113,9 +132,12 @@ defmodule PortfolixirWeb.Dashboard.Edit do
     layout = read_layout(dashboard)
 
     keys = Enum.to_list(1..length(layout)//1)
+    name = Dashboards.display_name(dashboard)
 
     %__MODULE__{
       dashboard: dashboard,
+      name: name,
+      read_name: name,
       read: layout,
       layout: layout,
       keys: keys,
@@ -134,12 +156,13 @@ defmodule PortfolixirWeb.Dashboard.Edit do
     end
   end
 
-  @doc "The edited layout discarded: the layout as read, the edit still open."
+  @doc "The edited layout and name discarded: both as read, the edit still open."
   @spec reset(t()) :: t()
   def reset(%__MODULE__{} = edit) do
     %{
       edit
       | layout: edit.read,
+        name: edit.read_name,
         keys: Enum.to_list(1..length(edit.read)//1),
         stale: nil,
         previous: nil,
@@ -177,9 +200,26 @@ defmodule PortfolixirWeb.Dashboard.Edit do
   @spec undoable?(t()) :: boolean()
   def undoable?(%__MODULE__{previous: previous}), do: not is_nil(previous)
 
-  @doc "Whether the edited layout differs from the layout as read."
+  @doc "Whether the edited layout or name differs from the one read."
   @spec changed?(t()) :: boolean()
-  def changed?(%__MODULE__{layout: layout, read: read}), do: layout != read
+  def changed?(%__MODULE__{layout: layout, read: read} = edit),
+    do: layout != read or edit.name != edit.read_name
+
+  @doc "The name typed into the bar's „Name“ field (any text; the save checks it)."
+  @spec rename(t(), term()) :: t()
+  def rename(%__MODULE__{} = edit, name) when is_binary(name), do: %{edit | name: name}
+  def rename(%__MODULE__{} = edit, _name), do: edit
+
+  @doc """
+  The name „Fertig“ sends: the typed one, or, while it is the name as read,
+  the stored one (`display_name/1` may show a starter's template title in
+  the page's language, which is not what is stored).
+  """
+  @spec stored_name(t()) :: String.t()
+  def stored_name(%__MODULE__{name: name, read_name: name, dashboard: dashboard}),
+    do: dashboard.name
+
+  def stored_name(%__MODULE__{name: name}), do: name
 
   @doc """
   The save was refused as stale: `stored` is the dashboard as stored now,
@@ -190,15 +230,28 @@ defmodule PortfolixirWeb.Dashboard.Edit do
 
   @doc """
   „Weiter bearbeiten“ after a stale save: the edit continues on the stored
-  dashboard (its name and lock_version), so the next „Fertig“ replaces the
+  dashboard (its lock_version; its name unless one was typed), so the next „Fertig“ replaces the
   stored version, which the operator has seen. Its layout becomes the
   layout as read, normalised as `start/1` reads one, so „Zurücksetzen“
   goes back to the stored version and „Fertig“ compares with it (Sprint
   31 closing act, order lens O1).
   """
   @spec rebase(t()) :: t()
-  def rebase(%__MODULE__{stale: %Dashboard{} = stored} = edit),
-    do: %{edit | dashboard: stored, read: read_layout(stored), stale: nil}
+  def rebase(%__MODULE__{stale: %Dashboard{} = stored} = edit) do
+    read_name = Dashboards.display_name(stored)
+    # A name typed before the stale save is kept; an untouched one follows
+    # the stored version's.
+    name = if edit.name == edit.read_name, do: read_name, else: edit.name
+
+    %{
+      edit
+      | dashboard: stored,
+        read: read_layout(stored),
+        name: name,
+        read_name: read_name,
+        stale: nil
+    }
+  end
 
   def rebase(%__MODULE__{} = edit), do: edit
 

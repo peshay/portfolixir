@@ -174,6 +174,7 @@ defmodule PortfolixirWeb.DashboardLive do
         edit: nil,
         edit_say: nil,
         edit_note: nil,
+        edit_name_error: nil,
         catalogue_open: false
       )
       |> assign_widget_reads()
@@ -1811,13 +1812,28 @@ defmodule PortfolixirWeb.DashboardLive do
     end
   end
 
+  # --- S34 E1 begin ---
+  # The bar's „Name“ field (#1567; ADR-0062's amendment of 2026-12-03,
+  # point 5): each change keeps the typed name in the edit and clears a
+  # refusal said before; Enter in the field saves as „Fertig“ does.
+  def handle_event("edit_name", %{"name" => name}, %{assigns: %{edit: %Edit{} = edit}} = socket),
+    do: {:noreply, assign(socket, edit: Edit.rename(edit, name), edit_name_error: nil)}
+
+  def handle_event("edit_name_submit", params, %{assigns: %{edit: %Edit{} = edit}} = socket) do
+    edit = Edit.rename(edit, params["name"])
+    handle_event("edit_done", %{}, assign(socket, :edit, edit))
+  end
+
+  # --- S34 E1 end ---
+
   def handle_event("edit_reset", _params, %{assigns: %{edit: %Edit{} = edit}} = socket) do
     {:noreply,
      socket
      |> assign(
        edit: Edit.reset(edit),
        edit_say: gettext("Unsaved changes discarded."),
-       edit_note: nil
+       edit_note: nil,
+       edit_name_error: nil
      )
      |> assign_items()
      |> start_added_reads()}
@@ -1825,9 +1841,14 @@ defmodule PortfolixirWeb.DashboardLive do
 
   def handle_event("edit_done", _params, %{assigns: %{edit: %Edit{} = edit}} = socket) do
     if Edit.changed?(edit) do
-      case replace_layout(edit.dashboard, edit.layout) do
+      case save_edit(edit) do
         {:ok, dashboard} ->
           {:noreply, saved(socket, dashboard, gettext("Dashboard saved."))}
+
+        # S34 E1: a name the rules refuse is said at the field, which takes
+        # the focus; nothing was stored and the edit stays open.
+        {:error, %Ecto.Changeset{} = changeset} ->
+          {:noreply, refused_save(socket, changeset)}
 
         {:error, :stale, stored} ->
           {:noreply,
@@ -2221,11 +2242,44 @@ defmodule PortfolixirWeb.DashboardLive do
   # stored, with its ⋯ menus, the reads it holds kept.
   # The focus goes back to „Bearbeiten“ (Y3).
   defp saved(socket, dashboard, say) do
+    PortfolixirWeb.LiveMenu.put(Dashboards.entries())
+
     socket
-    |> assign(edit: nil, edit_say: say, edit_note: nil)
+    |> assign(edit: nil, edit_say: say, edit_note: nil, edit_name_error: nil)
     |> then(&pinned_board({:ok, dashboard}, &1))
     |> push_event("dashboard-edit-focus", %{ids: ["dashboard-edit-start"]})
   end
+
+  # --- S34 E1 begin ---
+  # „Fertig“'s one write: the name and the layout, with the lock_version
+  # the edit read (`Dashboards.replace_dashboard/3`, journaled once).
+  defp save_edit(%Edit{} = edit) do
+    Dashboards.replace_dashboard(Actor.owner_ui(), edit.dashboard.id, %{
+      "name" => Edit.stored_name(edit),
+      "layout" => edit.layout,
+      "lock_version" => edit.dashboard.lock_version
+    })
+  end
+
+  # A refused save: the name's refusal at the field, in the page's
+  # language, the focus on it; any other refusal said in the bar.
+  defp refused_save(socket, %Ecto.Changeset{} = changeset) do
+    case Keyword.get_values(changeset.errors, :name) do
+      [] ->
+        assign(socket, :edit_say, gettext("Couldn't save the dashboard."))
+
+      errors ->
+        socket
+        |> assign(
+          edit_name_error:
+            Enum.map_join(errors, ", ", &PortfolixirWeb.FieldLabel.translate_error/1),
+          edit_say: nil
+        )
+        |> push_event("dashboard-edit-focus", %{ids: ["dashboard-edit-name"]})
+    end
+  end
+
+  # --- S34 E1 end ---
 
   defp stale_sentence,
     do:
@@ -2332,6 +2386,7 @@ defmodule PortfolixirWeb.DashboardLive do
           period_say={@period_say}
           edit={@edit}
           edit_say={@edit_say}
+          edit_name_error={@edit_name_error}
           catalogue_open={@catalogue_open}
         />
         <PeriodMenu.dialog :if={@period_dialog} dialog={@period_dialog} />
@@ -2388,6 +2443,7 @@ defmodule PortfolixirWeb.DashboardLive do
   attr(:period_say, :string, default: nil)
   attr(:edit, :any, default: nil)
   attr(:edit_say, :string, default: nil)
+  attr(:edit_name_error, :string, default: nil)
   attr(:catalogue_open, :boolean, default: false)
 
   # The bar above the widgets (planning board 01 ①): the dashboard's scope
@@ -2477,9 +2533,38 @@ defmodule PortfolixirWeb.DashboardLive do
         </div>
         <%!-- Sprint 31 D6 (ADR-0062 §7; board 03): „Bearbeiten“ on a stored
              dashboard; in the edit mode „Zurücksetzen“ and „Fertig“. --%>
-        <div :if={@board.dashboard} class="dashboard-edit-actions">
+        <div
+          :if={@board.dashboard}
+          class={["dashboard-edit-actions", @edit && "dashboard-edit-actions--editing"]}
+        >
           <%= if @edit do %>
             <span class="dashboard-edit-actions__label"><%= pgettext("dashboard edit bar", "Editing") %></span>
+            <%!-- Sprint 34 E1 (#1567; board ux-design-2026-12-03-sprint34/01
+                 A ①): the name, stored with the layout by „Fertig“. --%>
+            <form
+              id="dashboard-edit-name-form"
+              class="dashboard-edit-name"
+              phx-change="edit_name"
+              phx-submit="edit_name_submit"
+            >
+              <label for="dashboard-edit-name"><%= gettext("Name") %></label>
+              <input
+                type="text"
+                id="dashboard-edit-name"
+                name="name"
+                value={@edit.name}
+                autocomplete="off"
+                data-role="edit-name"
+                aria-invalid={@edit_name_error && "true"}
+                aria-describedby={@edit_name_error && "dashboard-edit-name-error"}
+              />
+              <p
+                :if={@edit_name_error}
+                id="dashboard-edit-name-error"
+                class="field-error"
+                role="alert"
+              ><%= @edit_name_error %></p>
+            </form>
             <button
               type="button"
               id="dashboard-catalogue-toggle"

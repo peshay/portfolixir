@@ -16627,6 +16627,78 @@ a.widget-row:hover .widget-row__label {
 }
 /* --- S31 D6 end --- */
 
+/* --- S34 E begin --- */
+/* ===== Rename and delete in the edit bar (Sprint 34 E1, E2; issue 1567;
+   ADR-0062's amendment of 2026-12-03, point 5; board
+   ux-design-2026-12-03-sprint34/01 A, its „Proposal rules“) =====
+   In the edit mode the bar's actions take a line of their own: „Name“
+   and its field ①, the buttons, and „Dashboard löschen …“ ② last, at the
+   line's end. A refused name is said under the field. */
+.dashboard-edit-actions--editing {
+  flex: 1 1 100%;
+}
+
+.dashboard-edit-name {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.dashboard-edit-name label {
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+
+.dashboard-edit-name input {
+  width: 16rem;
+  max-width: 100%;
+  font: inherit;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 0.5rem;
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.dashboard-edit-name input[aria-invalid="true"] {
+  border-color: var(--color-danger);
+}
+
+.dashboard-edit-name .field-error {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.dashboard-edit-actions__delete {
+  margin-left: auto;
+}
+
+/* 390 px (board 01 A, its phone frame): the field takes the line, the
+   buttons wrap under it, the delete stands after „Fertig“; every target
+   is 44 px high, as the compact class's others. */
+@media (width < 600px) {
+  .dashboard-edit-name {
+    width: 100%;
+  }
+
+  .dashboard-edit-name input {
+    flex: 1;
+    width: auto;
+    min-height: 44px;
+  }
+
+  .dashboard-edit-actions__delete {
+    margin-left: 0;
+  }
+
+  .dashboard-edit-actions .button-danger {
+    min-height: 44px;
+  }
+}
+/* --- S34 E end --- */
+
 /* --- S31 D4 begin --- */
 /* The four widgets the owner named (ADR-0062 §12; planning board
    ux-design-2026-11-21-sprint31/01 ①; idea boards 01, 03, 06). A figure
