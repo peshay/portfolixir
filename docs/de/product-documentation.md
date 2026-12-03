@@ -4006,7 +4006,16 @@ Sie werden immer zusammen gezeigt und nie die Vor-Kosten-Zahl allein — für
 sich genommen ist sie eine Zahl, die schmeichelt. **Transaktionskosten** sind
 die *auf einem Handelsgeschäft* gebuchten Gebühren und Steuern; bei einem
 währungsübergreifenden Handel zählen sie in der Währung seines
-Verrechnungskontos, in der der Broker sie berechnet. Eigenständige
+Verrechnungskontos, in der der Broker sie berechnet. Für einen an eine Sicht
+gebundenen Snapshot zählen die Gebühren und Steuern eines Handels, wenn die
+gekauften oder verkauften Anteile in der Sicht liegen, gleich wo das
+zahlende Verrechnungskonto liegt: Genau dann haben sie die Rendite der Sicht
+gemindert. Ein Zukauf einer Position der Sicht von einem Konto außerhalb
+kostet die Sicht die Gebühr; ein Kauf vom Konto der Sicht in ein Depot
+außerhalb nicht, denn die Gebühr hat die Sicht mit dem Geld verlassen. Die
+Zeile „Im Zeitraum gezahlt“ des Benchmark-Vergleichs folgt dagegen dem
+Verrechnungskonto, bei einem solchen Handel können die beiden also
+verschieden sein. Eigenständige
 Gebühren- und Steuerbuchungen bleiben auf beiden Seiten in der Rendite, denn
 eine Depotgebühr wird nicht von einem Handel verursacht und der eingefrorene
 Halter hätte sie ebenso gezahlt; die Quellensteuer auf Dividenden bleibt

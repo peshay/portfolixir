@@ -62,8 +62,24 @@ defmodule PortfolixirWeb.Api.V1.Contract do
               "before are listed by the new read-only GET " <>
               "/api/v1/transactions/cross_currency_transfer " <>
               "(portfolixir.transactions.cross_currency_transfer), never rewritten. No " <>
-              "served figure moves."
+              "served figure moves.",
             # --- S33 L1 end ---
+            # --- S33 D3 begin ---
+            "Sprint 33, D3 (#1510; ADR-0027's amendment of 2026-12-03): in a view, a " <>
+              "trade's fees and taxes are a transaction cost when its shares are in the " <>
+              "view, wherever its cash account is, which is exactly when they lowered the " <>
+              "view's return. For a snapshot bound to a view, the comparison's " <>
+              "transaction_costs, real_ttwror_before_costs and cost_recovery move where a " <>
+              "trade straddles the view; the contribution read with view= and a view's " <>
+              "contribution move a position's costs and net_flows for a trade whose shares " <>
+              "are in the view and whose cash account is not, its contribution unchanged. " <>
+              "Unscoped figures and the benchmark comparison's costs_paid (ADR-0046) do not " <>
+              "move. Computation versions: performance_analysis and " <>
+              "performance_view_analysis 5 to 6, performance_contribution and " <>
+              "performance_view_contribution 7 to 8, performance_bands and " <>
+              "performance_view_bands 3 to 4; a value stored under the old version is not " <>
+              "served. No endpoint or tool is added."
+            # --- S33 D3 end ---
           ],
           " "
         ),
@@ -102,8 +118,28 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "delete the transfer (DELETE /api/v1/transactions/:id) and book what happened, " <>
           "for example a removal and a deposit, each in its account's currency; nothing is " <>
           "rewritten. The tool's arrival raises each profile's schema budget by its own " <>
-          "581 bytes; transactions.rate_only's description drops two parentheses (#1490)"
+          "581 bytes; transactions.rate_only's description drops two parentheses (#1490)",
         # --- S33 L1 end ---
+        # --- S33 D3 begin ---
+        "GET /api/v1/portfolios/:portfolio_id/snapshots/:id/comparison " <>
+          "(portfolixir.snapshots.comparison), added: basis.costs_scope, the rule whose " <>
+          "trades' fees and taxes left the return; changed for a snapshot bound to a view: " <>
+          "transaction_costs, real_ttwror_before_costs and cost_recovery count a trade's " <>
+          "fees and taxes when its shares are in the view, where they counted them when its " <>
+          "cash account was",
+        "GET /api/v1/portfolios/:portfolio_id/performance/contribution with view=, " <>
+          "GET /api/v1/views/:view_id/performance/contribution " <>
+          "(portfolixir.portfolios.contribution, portfolixir.views.contribution): changed: " <>
+          "a trade whose shares are in the view and whose cash account is not carries its " <>
+          "fees and taxes as its position's costs, and its net_flows are the boundary flow " <>
+          "less them, so the positions' costs sum to the walk's trade costs; contribution " <>
+          "does not move; computation_basis.assumptions says so",
+        "GET /api/v1/portfolios/:portfolio_id/performance/bands with view=, " <>
+          "GET /api/v1/views/:view_id/performance/bands " <>
+          "(portfolixir.portfolios.bands, portfolixir.views.bands): changed: such a trade's " <>
+          "fees and taxes leave its security's band and fall on the cash band, as for a " <>
+          "trade wholly inside the view"
+        # --- S33 D3 end ---
       ],
       removed_endpoints: [],
       removed_tools: [],

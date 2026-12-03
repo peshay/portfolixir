@@ -3891,7 +3891,13 @@ Example account payloads:
   (`no_price`, `no_rate` or `null`). `costs` are the fees and taxes of the
   position's own trades, converted from each trade's cash account currency,
   the currency they are recorded in (#1051); a trade with no rate for its
-  price currency flows in at its cash leg less those costs. A position bought
+  price currency flows in at its cash leg less those costs. Under a view, a
+  trade's costs count when its shares are in the view, wherever its cash
+  account is: a buy into an in-view depot paid from an account outside the
+  view flows in at its cash leg less its fees and taxes, and those are its
+  costs, so the positions' costs sum to the walk's trade costs; a trade whose
+  shares are outside the view keeps nothing (#1510, ADR-0027's amendment of
+  2026-12-03; computation version 8). A position bought
   and sold inside the window is listed although it is held at neither end. A
   day on which a held
   position has no price or no rate path counts zero, as in the walk, and the
@@ -4316,7 +4322,8 @@ church tax withheld at a zero church-tax rate.
   `gaps.unvalued_securities` list of securities excluded for missing quotes or
   FX at the as-of date, and a self-describing `basis` (gross, price-return only
   in v1; it carries the `window`, the `base_currency`, `costs_removed` /
-  `costs_kept` naming which cost kinds left the return, and `gaps`: closes
+  `costs_kept` naming which cost kinds left the return, `costs_scope` naming
+  whose trades they are, and `gaps`: closes
   carry forward, a stored close of 0 or below is not a price, and a security
   without a usable close or rate at the as-of date is a gap, never a 0). All
   financial values are Decimal strings.
@@ -4334,6 +4341,15 @@ church tax withheld at a zero church-tax rate.
   before costs, so the costs are not the reason) or `not_comparable` (the
   frozen side has no value at the as-of date — an all-cash snapshot, for
   example — so there is nothing to be ahead of; the costs still report).
+  For a snapshot bound to a view, a trade's fees and taxes are a transaction
+  cost of the view when its shares are in the view, wherever its cash
+  account is, which is exactly when they lowered the view's return: a buy
+  paid from the view's account into a depot outside it took its fee out
+  inside the boundary outflow, so it is no cost of the view, and a top-up of
+  an in-view position paid from an account outside the view is one (#1510,
+  ADR-0027's amendment of 2026-12-03). The benchmark comparison's
+  `costs_paid` keeps its own rule, the cash account's (ADR-0046), so for a
+  trade that straddles a view the two can name different costs.
   Read the three together: `real_ttwror_before_costs` alone flatters.
 - `GET /api/v1/portfolios/:portfolio_id/category-results?classification_id=<id>` —
   per-category **result** (ADR-0041 slice one, #712): `invested` (the sum of the

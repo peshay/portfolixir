@@ -80,6 +80,35 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
 
     # --- S33 L1 end ---
 
+    # --- S33 D3 begin ---
+    # D3 (#1510): a view's trade costs follow its shares; figures move, no
+    # endpoint or tool is added.
+    assert newest["summary"] =~
+             "Sprint 33, D3 (#1510; ADR-0027's amendment of 2026-12-03): in a view, a " <>
+               "trade's fees and taxes are a transaction cost when its shares are in the view"
+
+    assert newest["summary"] =~ "performance_view_analysis"
+    assert newest["summary"] =~ "performance_view_contribution"
+
+    assert Enum.any?(
+             newest["parameters"],
+             &String.starts_with?(
+               &1,
+               "GET /api/v1/portfolios/:portfolio_id/snapshots/:id/comparison " <>
+                 "(portfolixir.snapshots.comparison), added: basis.costs_scope"
+             )
+           )
+
+    assert Enum.any?(
+             newest["parameters"],
+             &String.starts_with?(
+               &1,
+               "GET /api/v1/portfolios/:portfolio_id/performance/contribution"
+             )
+           )
+
+    # --- S33 D3 end ---
+
     # Sprint 32's sprint PR (version 33), found by version from Sprint 33
     # on. Dated strictly after entry 32, so since=2026-11-24 still returns
     # it. Each story appends its own items between its own markers.
