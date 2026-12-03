@@ -191,7 +191,14 @@ defmodule Portfolixir.Derived.Registry do
     # v3 (Sprint 31 Z1, #1473): the volatility and drawdown measures are read
     # off the portfolio metrics, which read the walk; a v2 finding evaluated
     # them over a walk that valued a close of 0 or below.
-    policy_findings: %{computation_version: 3, default_lifetime: :request}
+    # --- S33 D4 begin ---
+    # v4 (Sprint 33 D4, #1509, ADR-0004's amendment of 2026-12-03): a
+    # booking counts from its date, so the valuation, the holdings and the
+    # cash balances the measures read leave out a booking dated after
+    # today; a v3 finding evaluated a concentration, a cash share or a
+    # drift that counted it.
+    # --- S33 D4 end ---
+    policy_findings: %{computation_version: 4, default_lifetime: :request}
   }
 
   @doc "All registered analytic ids."
