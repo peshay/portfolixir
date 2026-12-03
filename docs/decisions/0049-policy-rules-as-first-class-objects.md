@@ -425,3 +425,22 @@ with their name; one with neither names none.
 - Gate **B3.6 is closed by this record and by nothing else.** A later decision
   that wants flow rules, rules over events or evaluation over history cites
   this record and argues its own extension.
+
+## Amendment: the findings are kept under every basis the valuation reads (2026-12-03, Sprint 33 planning; the audit of 2026-11, R-007)
+
+Adopted by the merge of the Sprint 33 planning PR (the architecture review
+triage of 2026-11-24, step 1, adopted by the merge of #1487).
+
+§5 keys the memoised findings under `DataVersion.portfolio_basis/1` and the
+rules counter. The valuation they are read off prices a security without a
+close at the newest trade on the whole instance (#406;
+[ADR-0010](0010-ttwror-performance-series.html), amendment of 2026-12-03,
+point 3), so a trade in another portfolio, or a rate write in that trade's
+currency, moved a finding's measure without moving its key, and the read
+served a finding its rebuild contradicted.
+
+**The findings are keyed under a basis that moves whenever an input the
+valuation reads moves**: the global basis (as the cross-portfolio reads and
+the benchmark comparison are), together with the rules counter. A test with
+two portfolios and a test with a rate write pin it. The rule itself and the
+findings' states do not change, so the computation version does not move.

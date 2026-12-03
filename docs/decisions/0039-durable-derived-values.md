@@ -429,3 +429,24 @@ of the memo's 128, the two entries about 0.7 MiB.
 
 **To flip** (plan D-12): every period warmed, bounded by the same budget and
 measured before it lands.
+
+## Amendment: an exchange-rate write reaches every portfolio whose walk converts (2026-12-03, Sprint 33 planning; the audit of 2026-11, R-008)
+
+Adopted by the merge of the Sprint 33 planning PR (the architecture review
+triage of 2026-11-24, step 1, adopted by the merge of #1487).
+
+ADR-0032 §3.2's row for an exchange-rate upsert, carried here, names every
+portfolio whose base currency differs from the currency of any account or
+ever-held security. The walk converts in a third currency too: a booking's
+own `currency_code`, which a delivery booked over the API may set apart
+from its security's. For a portfolio whose only foreign-currency touch is
+such a booking, a rate write moved nothing, and the stored walk was served
+unchanged and marked fresh, from the memo and from the durable row. That
+broke I1 (`derived == rebuild_from_scratch(transactions)`).
+
+**The row widens: an exchange-rate write reaches every portfolio with a
+cash account, an ever-held security or a booking whose currency differs from
+its base currency**, the three currency sets the walk reads. The gate that
+pins the widening rule reads this resolver too, and a radius test covers
+the booking case. The findings' basis of ADR-0049's amendment of the same
+day closes the same kind of gap for the policy findings.
