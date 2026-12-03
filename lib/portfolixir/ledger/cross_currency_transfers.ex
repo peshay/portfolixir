@@ -34,9 +34,11 @@ defmodule Portfolixir.Ledger.CrossCurrencyTransfers do
   different currencies, read-only.
 
   Returns `%{as_of, note, remedy, rows}`. Each row carries the transfer's
-  id, portfolio, date, booking currency, amount (`gross_amount`) and stored
+  id, portfolio, date, booking currency, amount (`gross_amount`), stored
   `settlement_fx_rate` (which the ledger never applies to a transfer, `nil`
-  where none is stored), and both accounts with their names and
+  where none is stored) and stored `settlement_amount` (the cash the
+  operator most likely meant to move, `nil` where none is stored), and both
+  accounts with their names and
   currencies; ordered by date, then id.
   """
   @spec report() :: %{
@@ -61,6 +63,7 @@ defmodule Portfolixir.Ledger.CrossCurrencyTransfers do
           currency_code: t.currency_code,
           gross_amount: t.gross_amount,
           settlement_fx_rate: t.settlement_fx_rate,
+          settlement_amount: t.settlement_amount,
           cash_account_id: c.id,
           cash_account_name: c.name,
           cash_account_currency_code: c.currency_code,

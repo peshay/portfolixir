@@ -964,6 +964,7 @@ defmodule PortfolixirWeb.Api.V1.JSON do
             currency_code: row.currency_code,
             gross_amount: decimal(row.gross_amount),
             settlement_fx_rate: decimal(row.settlement_fx_rate),
+            settlement_amount: decimal(row.settlement_amount),
             cash_account_id: row.cash_account_id,
             cash_account_name: row.cash_account_name,
             cash_account_currency_code: row.cash_account_currency_code,

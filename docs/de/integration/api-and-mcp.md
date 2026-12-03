@@ -3965,8 +3965,11 @@ Beispiel-Payloads für Konten:
   des sendenden Kontos ab und in der des empfangenden gut und wendet nie
   einen Kurs an, sodass sich der Gesamtwert ohne externen Fluss ändert.
   Jede Zeile trägt `id`, `portfolio_id`, `date`, `currency_code`, als
-  Decimal-Strings `gross_amount` und `settlement_fx_rate` (gespeichert, nie
-  angewandt; `null`, wo keiner gespeichert ist), sowie `cash_account_id`,
+  Decimal-Strings `gross_amount`, `settlement_fx_rate` (gespeichert, nie
+  angewandt; `null`, wo keiner gespeichert ist) und `settlement_amount`
+  (der gespeicherte Betrag, wahrscheinlich das Geld, das der Betreiber
+  bewegen wollte, der Betrag für die Entnahme oder Einlage der Abhilfe;
+  `null`, wo keiner gespeichert ist), sowie `cash_account_id`,
   `cash_account_name`, `cash_account_currency_code`,
   `counter_cash_account_id`, `counter_cash_account_name` und
   `counter_cash_account_currency_code`; sortiert nach Datum, dann ID.

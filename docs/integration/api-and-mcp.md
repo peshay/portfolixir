@@ -3614,8 +3614,11 @@ Example account payloads:
   in the sending account's currency and in in the receiving one's, and
   never applies a rate, so the total changes with no external flow. Each
   row carries `id`, `portfolio_id`, `date`, `currency_code`, as Decimal
-  strings `gross_amount` and `settlement_fx_rate` (stored, never applied;
-  `null` where none is stored), and `cash_account_id`, `cash_account_name`,
+  strings `gross_amount`, `settlement_fx_rate` (stored, never applied;
+  `null` where none is stored) and `settlement_amount` (the stored cash,
+  most likely what the operator meant to move, the figure for the
+  remedy's removal or deposit; `null` where none is stored), and
+  `cash_account_id`, `cash_account_name`,
   `cash_account_currency_code`, `counter_cash_account_id`,
   `counter_cash_account_name` and `counter_cash_account_currency_code`;
   ordered by date, then id. Self-describing with `as_of`, a `note` and a
