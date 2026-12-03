@@ -1,0 +1,259 @@
+defmodule Portfolixir.Ledger.PriceOnDayTest do
+  # Risk-tier (ADR-0036, money): the architecture review of 2026-11-24,
+  # R-001 (D2-01) with R-138 (O8-06), #1508, built against ADR-0010's
+  # amendment of 2026-12-03 ("one price on a day"). One function answers
+  # "the price of security S on day D": the newest observation dated on or
+  # before D wins, a close over a booking's price on one day, and a priced
+  # delivery prices a security nothing priced before it (the amendment of
+  # 2026-09-15). The valuation reads it for today, the walk for each walked
+  # day, so the Wealth total and the walk's end value state one amount for
+  # the same bookings. Every figure is synthetic and exact.
+  use Portfolixir.DataCase, async: true
+
+  import Portfolixir.WorldFixtures
+
+  alias Portfolixir.Actor
+  alias Portfolixir.Catalog
+  alias Portfolixir.Clock
+  alias Portfolixir.Ledger
+  alias Portfolixir.Ledger.PriceOnDay
+  alias Portfolixir.Portfolios.Performance
+  alias Portfolixir.Portfolios.Valuation
+
+  defp ahead(days), do: Date.add(Clock.today(), days)
+
+  defp end_value(world) do
+    {:ok, result} = Performance.for_portfolio(world.portfolio.id)
+    result.end_value
+  end
+
+  defp valuation(world), do: Valuation.for_portfolio(world.portfolio.id)
+
+  defp delivery!(world, security, quantity, price, date) do
+    {:ok, tx} =
+      Ledger.create_transaction(Actor.owner_ui(), %{
+        portfolio_id: world.portfolio.id,
+        securities_account_id: world.depot.id,
+        security_id: security.id,
+        type: "inbound_delivery",
+        date: date,
+        quantity: quantity,
+        price: price,
+        currency_code: "EUR"
+      })
+
+    tx
+  end
+
+  defp assert_one_amount(world, expected) do
+    expected = Decimal.new(expected)
+    total = valuation(world).total_with_cash
+    view_total = Valuation.for_view(nil).total_with_cash
+
+    assert Decimal.equal?(end_value(world), expected),
+           "walk end_value #{end_value(world)}, expected #{expected}"
+
+    assert Decimal.equal?(total, expected),
+           "valuation total_with_cash #{total}, expected #{expected}"
+
+    assert Decimal.equal?(view_total, expected),
+           "view-less valuation total_with_cash #{view_total}, expected #{expected}"
+  end
+
+  # User story (#1508, R-001, shape (a)):
+  # As the operator reading the Wealth page (and the agent reading the
+  # valuation and the performance over the API and MCP),
+  # I want a position traded after its last stored close valued at the
+  # trade's price until the next close,
+  # so that the Wealth total and the walk's end value state one amount for
+  # today.
+  #
+  # Acceptance criteria:
+  # - A deposit of 10,000.00, a close of 100 and a buy of 20 at 100 ten days
+  #   ago, and a buy of 10 at 120 three days ago, no later close: the
+  #   valuation's total_with_cash, the view-less total and the walk's
+  #   end_value are all 10,400.00 (30 x 120 + 6,800.00 cash).
+  # - The position, its holdings row and its security status carry the
+  #   price 120 from the trade (price_source trade, price_date three days
+  #   ago).
+  # - A close of 110 yesterday wins again: all three are 10,100.00.
+  test "a position bought after its last close is valued at the trade's price until the next close" do
+    world = base_world(name: "After Close", cash_name: "AC Cash", depot_name: "AC Depot")
+    security = create_security!(name: "Traded Later Equity", ticker: "TLE")
+    deposit!(world, "10000.00", ahead(-20))
+    put_quote!(security, ahead(-10), "100")
+    buy!(world, security, quantity: "20", price: "100", date: ahead(-10))
+    buy!(world, security, quantity: "10", price: "120", date: ahead(-3))
+
+    assert_one_amount(world, "10400.00")
+
+    assert [position] = valuation(world).positions
+    assert Decimal.equal?(position.latest_price, Decimal.new("120"))
+    assert position.price_source == :trade
+    assert position.price_date == ahead(-3)
+
+    assert [holding] = Ledger.holdings_for_portfolio(world.portfolio.id)
+    assert Decimal.equal?(holding.latest_price, Decimal.new("120"))
+    assert holding.price_source == :trade
+
+    status = Valuation.security_status(security.id)
+    assert Decimal.equal?(status.latest_price, Decimal.new("120"))
+    assert status.price_date == ahead(-3)
+
+    put_quote!(security, ahead(-1), "110")
+    assert_one_amount(world, "10100.00")
+    assert [%{price_source: :quote}] = valuation(world).positions
+  end
+
+  # User story (#1508, R-001, shape (b)):
+  # As the operator (and the agent),
+  # I want a position that came in by a priced delivery and has no close
+  # valued at the delivery's booked price,
+  # so that it is in the Wealth total, as the walk counts it.
+  #
+  # Acceptance criteria:
+  # - A deposit of 1,000.00 ten days ago and an inbound delivery of 5 at 80
+  #   five days ago, no close and no trade: the position is valued (80,
+  #   price_source trade, price_date five days ago), and the valuation's
+  #   total_with_cash, the view-less total and the walk's end_value are all
+  #   1,400.00.
+  test "a priced delivery with no close is valued at its booked price" do
+    world = base_world(name: "Delivered", cash_name: "DL Cash", depot_name: "DL Depot")
+    security = create_security!(name: "Delivered Equity", ticker: "DLV")
+    deposit!(world, "1000.00", ahead(-10))
+    delivery!(world, security, "5", "80", ahead(-5))
+
+    assert_one_amount(world, "1400.00")
+
+    assert [position] = valuation(world).positions
+    assert position.valued
+    assert Decimal.equal?(position.latest_price, Decimal.new("80"))
+    assert position.price_source == :trade
+    assert position.price_date == ahead(-5)
+  end
+
+  # User story (#1508; ADR-0010's amendment of 2026-09-15, kept by the
+  # amendment of 2026-12-03):
+  # As the operator (and the agent),
+  # I want a priced delivery to price only a security nothing priced
+  # before, or a retired one whose close has no successor,
+  # so that the valuation and the walk agree on it as they agree on a
+  # trade.
+  #
+  # Acceptance criteria:
+  # - A close of 100 and a buy of 5 at 100 ten days ago, a delivery of 5 at
+  #   80 three days ago: the close keeps pricing the 10, 1,500.00 in both.
+  # - The same bookings for a retired security: the delivery's 80 prices
+  #   the 10, 1,300.00 in both.
+  test "a priced delivery after a close moves the price of a retired security only" do
+    world = base_world(name: "Delivered Late", cash_name: "DT Cash", depot_name: "DT Depot")
+    security = create_security!(name: "Quoted Equity", ticker: "QTE")
+    deposit!(world, "1000.00", ahead(-20))
+    put_quote!(security, ahead(-10), "100")
+    buy!(world, security, quantity: "5", price: "100", date: ahead(-10))
+    delivery!(world, security, "5", "80", ahead(-3))
+
+    assert_one_amount(world, "1500.00")
+
+    retired_world = base_world(name: "Retired", cash_name: "RT Cash", depot_name: "RT Depot")
+    retired = create_security!(name: "Delisted Equity", ticker: "DLE")
+    deposit!(retired_world, "1000.00", ahead(-20))
+    put_quote!(retired, ahead(-10), "100")
+    buy!(retired_world, retired, quantity: "5", price: "100", date: ahead(-10))
+    {:ok, _} = Catalog.update_security(Actor.owner_ui(), retired, %{is_retired: true})
+    delivery!(retired_world, retired, "5", "80", ahead(-3))
+
+    assert Decimal.equal?(end_value(retired_world), Decimal.new("1300.00"))
+    assert Decimal.equal?(valuation(retired_world).total_with_cash, Decimal.new("1300.00"))
+  end
+
+  # User story (#1508; ADR-0010's amendment of 2026-12-03, point 1: each
+  # observation dated on or before D):
+  # As the operator (and the agent),
+  # I want a close dated tomorrow, which the market-data bounds still
+  # store, to be no price today,
+  # so that the valuation reads the same closes the walk reads.
+  #
+  # Acceptance criteria:
+  # - A close of 100 and a buy of 5 at 100 ten days ago, and a close of 130
+  #   dated tomorrow: 1,000.00 in both, priced at 100.
+  test "a close dated after today is no price today" do
+    world = base_world(name: "Close Ahead", cash_name: "CA Cash", depot_name: "CA Depot")
+    security = create_security!(name: "Early Close Equity", ticker: "ECE")
+    deposit!(world, "1000.00", ahead(-20))
+    put_quote!(security, ahead(-10), "100")
+    buy!(world, security, quantity: "5", price: "100", date: ahead(-10))
+    put_quote!(security, ahead(1), "130")
+
+    assert_one_amount(world, "1000.00")
+    assert [%{price_date: price_date}] = valuation(world).positions
+    assert price_date == ahead(-10)
+  end
+
+  defp obs(source, date, close, id \\ 0),
+    do: %{date: date, close: Decimal.new(close), currency: "EUR", price_source: source, id: id}
+
+  describe "price/3, the one rule" do
+    test "the newest observation dated on or before the day wins" do
+      observations = [
+        obs(:quote, ~D[2026-01-01], "100"),
+        obs(:trade, ~D[2026-01-05], "120", 7),
+        obs(:trade, ~D[2026-01-09], "150", 8)
+      ]
+
+      assert %{close: close, price_source: :trade, date: ~D[2026-01-05]} =
+               PriceOnDay.price(observations, ~D[2026-01-08])
+
+      assert Decimal.equal?(close, Decimal.new("120"))
+      assert %{price_source: :quote} = PriceOnDay.price(observations, ~D[2026-01-04])
+      assert PriceOnDay.price(observations, ~D[2025-12-31]) == nil
+    end
+
+    test "on one day a close wins over a booking's price, bookings in replay order" do
+      observations = [
+        obs(:quote, ~D[2026-01-05], "110"),
+        obs(:trade, ~D[2026-01-05], "120", 9),
+        obs(:trade, ~D[2026-01-06], "130", 12),
+        obs(:trade, ~D[2026-01-06], "125", 11)
+      ]
+
+      assert %{close: close, price_source: :quote} =
+               PriceOnDay.price(observations, ~D[2026-01-05])
+
+      assert Decimal.equal?(close, Decimal.new("110"))
+
+      assert %{close: later} = PriceOnDay.price(observations, ~D[2026-01-06])
+      assert Decimal.equal?(later, Decimal.new("130"))
+    end
+
+    test "a close of 0 or below is no price" do
+      observations = [obs(:trade, ~D[2026-01-01], "50", 1), obs(:quote, ~D[2026-01-02], "0")]
+      assert %{close: close} = PriceOnDay.price(observations, ~D[2026-01-03])
+      assert Decimal.equal?(close, Decimal.new("50"))
+    end
+
+    test "a priced delivery prices a security nothing priced before it" do
+      first = obs(:delivery, ~D[2026-01-02], "80", 3)
+      second = obs(:delivery, ~D[2026-01-04], "90", 4)
+
+      assert %{close: seeded, price_source: :trade} =
+               PriceOnDay.price([first, second], ~D[2026-01-05])
+
+      assert Decimal.equal?(seeded, Decimal.new("80"))
+
+      quoted = [obs(:quote, ~D[2026-01-01], "100"), first]
+      assert %{price_source: :quote} = PriceOnDay.price(quoted, ~D[2026-01-05])
+
+      assert %{close: retired} = PriceOnDay.price(quoted, ~D[2026-01-05], retired: true)
+      assert Decimal.equal?(retired, Decimal.new("80"))
+
+      assert %{price_source: :quote} =
+               PriceOnDay.price(quoted, ~D[2026-01-05], retired: true, close_ahead: true)
+
+      later_close = quoted ++ [obs(:quote, ~D[2026-01-09], "95")]
+
+      assert %{price_source: :quote, date: ~D[2026-01-01]} =
+               PriceOnDay.price(later_close, ~D[2026-01-05], retired: true)
+    end
+  end
+end
