@@ -43,7 +43,7 @@ defmodule Portfolixir.Imports.DecimalsTest do
   #
   # Acceptance criteria:
   # - A cell is read only when, trimmed, it matches
-  #   `-?(\d{1,3}(\.\d{3})+|\d+)(,\d+)?`: digits, optionally grouped by a
+  #   `-?([1-9]\d{0,2}(\.\d{3})+|\d+)(,\d+)?`: digits, optionally grouped by a
   #   dot every three, then optionally a comma and decimals.
   # - Anything else is {:error, {:invalid_decimal, cell}}, the cell as the file
   #   wrote it: "1,234.56", "1.5" and "12.34" (the verification run), a dot
@@ -103,6 +103,37 @@ defmodule Portfolixir.Imports.DecimalsTest do
       assert {:ok, nil} = Decimals.parse_de("")
       assert {:ok, nil} = Decimals.parse_de("   ")
       assert {:ok, nil} = Decimals.parse_de(nil)
+    end
+
+    # User story (S33 closing act, #1491): As an operator whose CSV writes a
+    # small number the English way, I want "0.125" refused, so that it is
+    # never booked as 125.
+    # Acceptance criteria:
+    # - A grouped number whose first group starts with 0 ("0.125", "0.500",
+    #   "-0.250", "00.125", "000.001", "0.125,5", "00.123,45") is English
+    #   notation, which German never writes, and is
+    #   {:error, {:invalid_decimal, cell}}, the cell as written.
+    # - An ungrouped number with leading zeros, a zero before the decimal
+    #   comma and a grouped number starting 1-9 still read: "0", "007",
+    #   "0,5", "0,125", "1.500", "999.999", "1.000,00", "100.000,50".
+    test "a leading zero group before a thousands dot is refused, not read as thousands" do
+      for cell <- ["0.125", "0.500", "-0.250", "00.125", "000.001", "0.125,5", "00.123,45"] do
+        assert {:error, {:invalid_decimal, ^cell}} = Decimals.parse_de(cell), cell
+      end
+
+      for {cell, expected} <- [
+            {"0", "0"},
+            {"007", "7"},
+            {"0,5", "0.5"},
+            {"0,125", "0.125"},
+            {"1.500", "1500"},
+            {"999.999", "999999"},
+            {"1.000,00", "1000.00"},
+            {"100.000,50", "100000.50"}
+          ] do
+        assert {:ok, value} = Decimals.parse_de(cell)
+        assert Decimal.equal?(value, Decimal.new(expected)), cell
+      end
     end
   end
 
