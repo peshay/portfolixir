@@ -198,7 +198,16 @@ defmodule Portfolixir.Derived.Registry do
     # today; a v3 finding evaluated a concentration, a cash share or a
     # drift that counted it.
     # --- S33 D4 end ---
-    policy_findings: %{computation_version: 4, default_lifetime: :request}
+    # --- S33 D5 begin ---
+    # v5 (Sprint 33 D5, #1508, ADR-0010's amendment of 2026-12-03): the
+    # valuation prices a held security at its price on today, the newest
+    # close or priced booking, so a position traded after its last close
+    # and a priced delivery with no close move the concentration, the cash
+    # share and the drift the measures read; a v4 finding evaluated the
+    # older close, or left the delivered position unvalued. The walk's
+    # analytics do not move: it already read this rule (point 2).
+    # --- S33 D5 end ---
+    policy_findings: %{computation_version: 5, default_lifetime: :request}
   }
 
   @doc "All registered analytic ids."
