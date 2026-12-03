@@ -14,7 +14,9 @@ defmodule Portfolixir.Ledger.DatedAheadTest do
   alias Portfolixir.Actor
   alias Portfolixir.Clock
   alias Portfolixir.Ledger
+  alias Portfolixir.Ledger.DatedAhead
   alias Portfolixir.Ledger.HeldSecurities
+  alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Portfolios.Valuation
   alias Portfolixir.Tax
@@ -175,5 +177,64 @@ defmodule Portfolixir.Ledger.DatedAheadTest do
     assert staleness.activity_warning == false
 
     assert Tax.staleness(ahead(-10), ahead(30)).activity_since_count == 1
+  end
+
+  # User story (#1509, R-002; ADR-0004's amendment of 2026-12-03, point 2):
+  # As the operator (and the agent),
+  # I want every booking dated after today named by one read-only check,
+  # so that a value-dated booking is seen to count from its date and a
+  # mistyped year is visible instead of silent; nothing is refused or
+  # rewritten.
+  #
+  # Acceptance criteria:
+  # - `DatedAhead.report/0` lists a deposit dated five days ahead and a buy
+  #   dated twelve days ahead, ordered by date, each with its id,
+  #   portfolio, kind, date, days ahead, currency, amount, quantity, price
+  #   and security; a booking dated today and one dated before are not
+  #   listed.
+  # - The report states its day (`as_of`, today), the server's time zone,
+  #   a note saying the rows count from their dates and a remedy naming the
+  #   correction of a mistyped date and `TZ`.
+  # - The read writes nothing.
+  test "the check lists every booking dated after today, read-only" do
+    world = base_world(name: "Ahead Check", cash_name: "AK Cash", depot_name: "AK Depot")
+    security = create_security!(name: "Later Equity", ticker: "LTR")
+    deposit!(world, "1000.00", ahead(-10))
+    deposit!(world, "40.00", Clock.today())
+    deposit_ahead = deposit!(world, "500.00", ahead(5))
+    buy_ahead = buy!(world, security, quantity: "2", price: "75.5", date: ahead(12))
+
+    before = Repo.aggregate(Transaction, :count)
+    report = DatedAhead.report()
+    assert Repo.aggregate(Transaction, :count) == before
+
+    assert report.as_of == Clock.today()
+    assert report.time_zone == Clock.zone()
+    assert report.note =~ "counts from its date"
+    assert report.remedy =~ "PATCH /api/v1/transactions/:id"
+    assert report.remedy =~ "TZ"
+
+    assert [deposit_row, buy_row] = report.rows
+
+    assert %{
+             id: deposit_id,
+             portfolio_id: portfolio_id,
+             type: "deposit",
+             days_ahead: 5,
+             currency_code: "EUR",
+             security_id: nil,
+             security_name: nil
+           } = deposit_row
+
+    assert deposit_id == deposit_ahead.id
+    assert portfolio_id == world.portfolio.id
+    assert deposit_row.date == ahead(5)
+    assert Decimal.equal?(deposit_row.gross_amount, Decimal.new("500.00"))
+
+    assert %{id: buy_id, type: "buy", days_ahead: 12, security_name: "Later Equity"} = buy_row
+    assert buy_id == buy_ahead.id
+    assert buy_row.security_id == security.id
+    assert Decimal.equal?(buy_row.quantity, Decimal.new("2"))
+    assert Decimal.equal?(buy_row.price, Decimal.new("75.5"))
   end
 end

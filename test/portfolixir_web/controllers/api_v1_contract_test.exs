@@ -127,6 +127,34 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
 
     # --- S33 L3 end ---
 
+    # --- S33 D4 begin ---
+    # D4 (#1509, R-002 with R-093): a booking counts from its date; the
+    # read-only check of the bookings dated after today.
+    assert newest["summary"] =~
+             "Sprint 33, D4 (#1509, R-002 with R-093; ADR-0004's amendment of 2026-12-03): " <>
+               "a booking counts from its date"
+
+    assert newest["summary"] =~ "policy_findings"
+    assert newest["summary"] =~ "TZ"
+    assert "GET /api/v1/transactions/dated_ahead" in newest["endpoints"]
+    assert "portfolixir.transactions.dated_ahead" in newest["tools"]
+
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(
+                 &1,
+                 "GET /api/v1/transactions/dated_ahead (portfolixir.transactions.dated_ahead)"
+               ) and &1 =~ "(#1509)")
+           )
+
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(&1, "GET /api/v1/portfolios/:portfolio_id/valuation") and
+                 &1 =~ "dated after today" and &1 =~ "(#1509)")
+           )
+
+    # --- S33 D4 end ---
+
     # Sprint 32's sprint PR (version 33), found by version from Sprint 33
     # on. Dated strictly after entry 32, so since=2026-11-24 still returns
     # it. Each story appends its own items between its own markers.
