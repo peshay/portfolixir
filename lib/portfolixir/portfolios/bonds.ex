@@ -103,7 +103,9 @@ defmodule Portfolixir.Portfolios.Bonds do
 
     status = Keyword.get_lazy(opts, :status, fn -> Valuation.security_status(security.id) end)
 
-    quantity = held_quantity(transactions)
+    # A booking counts from its date (ADR-0004, amendment of 2026-12-03):
+    # the nominal held is the position as of the reading's day.
+    quantity = transactions |> Ledger.counts_as_of(as_of) |> held_quantity()
     price = %{value: status.latest_price, date: status.price_date, source: status.price_source}
     terms = %{coupon_rate: security.coupon_rate, maturity_date: security.maturity_date}
     metrics = BondMetrics.compute(terms, price, quantity, as_of)

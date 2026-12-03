@@ -29,6 +29,12 @@ defmodule Portfolixir.Ledger.HeldSecurities do
   which is what keeps the two in agreement. `held_ids_query/0` therefore reads
   the split securities' bookings when it is BUILT, and composes their answer
   in as a parameter.
+
+  **A booking counts from its date** (ADR-0004, amendment of 2026-12-03;
+  R-002, #1509): every answer here reads the bookings dated up to today —
+  the sum in its `WHERE`, the fold over its rows — through the Ledger's one
+  cut, `Portfolixir.Ledger.counts_as_of/2`, so a buy dated ahead makes a
+  security held on its day, as the holdings and the valuation read it.
   """
 
   import Ecto.Query
@@ -42,8 +48,8 @@ defmodule Portfolixir.Ledger.HeldSecurities do
   alias Portfolixir.Repo
 
   @doc """
-  `%{security_id, quantity}` per security with any quantity-moving booking:
-  the net quantity across all depots.
+  `%{security_id, quantity}` per security with any quantity-moving booking
+  dated up to today: the net quantity across all depots.
   """
   @spec totals_query() :: Ecto.Query.t()
   def totals_query do
@@ -64,6 +70,7 @@ defmodule Portfolixir.Ledger.HeldSecurities do
           )
       }
     )
+    |> Ledger.counts_as_of()
   end
 
   @doc """
@@ -88,13 +95,13 @@ defmodule Portfolixir.Ledger.HeldSecurities do
   end
 
   defp split_security_ids do
-    Repo.all(
-      from(t in Transaction,
-        where: t.type == "split" and not is_nil(t.security_id),
-        distinct: true,
-        select: t.security_id
-      )
+    from(t in Transaction,
+      where: t.type == "split" and not is_nil(t.security_id),
+      distinct: true,
+      select: t.security_id
     )
+    |> Ledger.counts_as_of()
+    |> Repo.all()
   end
 
   # The canonical fold over every booking of the securities that split, in
@@ -104,6 +111,7 @@ defmodule Portfolixir.Ledger.HeldSecurities do
 
   defp held_by_fold(security_ids) do
     from(t in Transaction, where: t.security_id in ^security_ids)
+    |> Ledger.counts_as_of()
     |> Repo.all()
     |> Positions.calculate()
     |> Enum.reduce(%{}, fn {{_account, security_id}, quantity}, acc ->
@@ -118,7 +126,8 @@ defmodule Portfolixir.Ledger.HeldSecurities do
   def held_ids, do: Repo.all(held_ids_query())
 
   @doc """
-  The ids of the securities the view `view_id` holds today, ascending: a
+  The ids of the securities the view `view_id` holds today (the bookings
+  dated up to today, `Portfolixir.Ledger.counts_as_of/2`), ascending: a
   position of any portfolio in a depot the view covers
   (`Portfolixir.Buckets.load_global_scope/1`, its overrides included) whose
   quantity summed over those positions is not zero. The one rule for "what a

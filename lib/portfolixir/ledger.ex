@@ -145,10 +145,15 @@ defmodule Portfolixir.Ledger do
   account be kept current by stating its balance now and then, without mirroring
   every booking. An anchored account always appears in the result (even with no
   later bookings).
+
+  A booking counts from its date (ADR-0004, amendment of 2026-12-03): the
+  balance folds the bookings dated up to today, or up to `:as_of` (a
+  `%Date{}`) when passed (`counts_as_of/2`).
   """
   def cash_balances(opts \\ []) when is_list(opts) do
     Transaction
     |> scope_portfolio(opts[:portfolio_id])
+    |> counts_as_of(opts[:as_of])
     |> Repo.all()
     |> Projection.cash_balances()
   end
@@ -162,11 +167,13 @@ defmodule Portfolixir.Ledger do
   The as-of date per cash account: the date of the newest booking whose cash
   legs touch the account (#670). Reuses the same projection effects as
   `cash_balances/1`, so the date always describes the booking set the balance
-  was derived from. Accounts with no cash-affecting booking are absent.
+  was derived from: the bookings dated up to today, or `:as_of`
+  (`counts_as_of/2`). Accounts with no cash-affecting booking are absent.
   """
   def cash_activity_dates(opts \\ []) when is_list(opts) do
     Transaction
     |> scope_portfolio(opts[:portfolio_id])
+    |> counts_as_of(opts[:as_of])
     |> Repo.all()
     |> Enum.reduce(%{}, fn transaction, dates ->
       Enum.reduce(Projection.effects(transaction).cash, dates, fn
@@ -219,6 +226,10 @@ defmodule Portfolixir.Ledger do
   tests (read as a quote). Pass `:fx_rates`
   (`%{currency => Decimal}`, EUR per 1 unit) to inject the current hub rate
   for tests; otherwise it resolves from the stored rates.
+
+  The matcher reads the bookings dated up to today, or `:as_of`
+  (`counts_as_of/2`; ADR-0004, amendment of 2026-12-03): a buy dated ahead
+  opens its lot on its day.
   """
   def list_trades_for_security(security_id, opts \\ []) when is_integer(security_id) do
     point = security_price_point(security_id, opts)
@@ -229,6 +240,7 @@ defmodule Portfolixir.Ledger do
     transactions =
       security_id
       |> list_transactions_for_security()
+      |> counts_as_of(Keyword.get(opts, :as_of))
       |> Enum.map(&transaction_for_matcher(&1, security_currency))
 
     result = TradeMatcher.match(transactions)
@@ -282,7 +294,8 @@ defmodule Portfolixir.Ledger do
   of securities, and leaves out everything that read adds: no latest close,
   no open-lot decoration, no orphan sells and no `annualized_return` — the
   caller annualizes the trades it shows through the same
-  `TradeReturn.annualized/2`.
+  `TradeReturn.annualized/2`. Both read the bookings dated up to today
+  (`counts_as_of/2`).
   """
   @spec closed_trades_of_sold_securities() :: [{Security.t(), [map()]}]
   def closed_trades_of_sold_securities do
@@ -291,6 +304,7 @@ defmodule Portfolixir.Ledger do
         where: transaction.type == "sell" and not is_nil(transaction.security_id),
         select: transaction.security_id
       )
+      |> counts_as_of()
       |> Repo.all()
       |> Enum.uniq()
 
@@ -307,6 +321,7 @@ defmodule Portfolixir.Ledger do
         order_by: [asc: transaction.date, asc: transaction.id],
         preload: [:cash_account]
       )
+      |> counts_as_of()
       |> Repo.all()
       |> Enum.group_by(& &1.security_id)
 
@@ -366,12 +381,21 @@ defmodule Portfolixir.Ledger do
   (`%{currency => Decimal}`, base units per 1 security-currency unit) to
   inject the current hub rate for tests; otherwise rates resolve from the
   stored EUR-hub rates exactly like the valuation.
+
+  The holdings, their cost lots and their prices fold the bookings dated up
+  to today, or `:as_of` (`counts_as_of/2`; ADR-0004, amendment of
+  2026-12-03): a buy dated ahead is held, and costs, from its day.
   """
   def holdings_for_portfolio(portfolio_id, opts \\ []) when is_integer(portfolio_id) do
     prices = Keyword.get(opts, :prices, %{})
     fx_rates = Keyword.get(opts, :fx_rates, %{})
     base_currency = portfolio_base_currency(portfolio_id)
-    transactions = portfolio_transactions_with_security(portfolio_id)
+
+    transactions =
+      portfolio_id
+      |> portfolio_transactions_with_security()
+      |> counts_as_of(Keyword.get(opts, :as_of))
+
     lots = cost_lots(transactions)
     securities = securities_by_id(transactions)
     positions = Positions.calculate(transactions)
@@ -608,14 +632,20 @@ defmodule Portfolixir.Ledger do
   price, ADR-0010), each naming its `price_source` and `price_date`. Pass
   `:latest_price` to inject the comparison price for tests (read as a
   quote). Pass `:fx_rates` to inject current hub rates for tests (see
-  `holdings_for_portfolio/2`).
+  `holdings_for_portfolio/2`). Like it, the rows fold the bookings dated up
+  to today, or `:as_of` (`counts_as_of/2`).
   """
   def holdings_for_security(security_id, opts \\ []) when is_integer(security_id) do
     point = security_price_point(security_id, opts)
     fx_rates = Keyword.get(opts, :fx_rates, %{})
     security = Repo.get(Security, security_id)
     security_currency = security && security.currency_code
-    transactions = list_transactions_for_security(security_id)
+
+    transactions =
+      security_id
+      |> list_transactions_for_security()
+      |> counts_as_of(Keyword.get(opts, :as_of))
+
     lots = cost_lots(transactions)
     depots = depots_by_id(transactions)
 
@@ -1476,6 +1506,7 @@ defmodule Portfolixir.Ledger do
     open_lots =
       security_id
       |> list_transactions_for_security()
+      |> counts_as_of()
       |> Enum.map(&transaction_for_matcher(&1, security_currency))
       |> TradeMatcher.match()
       |> Map.fetch!(:open_lots)
@@ -1582,12 +1613,13 @@ defmodule Portfolixir.Ledger do
   end
 
   @doc """
-  Counts transactions of the given kinds dated strictly after `date` — the
-  activity half of the tax-statement staleness assessment (issue #667).
+  Counts transactions of the given kinds dated strictly after `date` and
+  up to `as_of` (default today, `counts_as_of/2`) — the activity half of
+  the tax-statement staleness assessment (issue #667; R-093, #1509).
   """
-  def count_transactions_since(%Date{} = date, kinds) when is_list(kinds) do
+  def count_transactions_since(%Date{} = date, kinds, as_of \\ nil) when is_list(kinds) do
     Repo.aggregate(
-      from(t in Transaction, where: t.date > ^date and t.type in ^kinds),
+      from(t in Transaction, where: t.date > ^date and t.type in ^kinds) |> counts_as_of(as_of),
       :count,
       :id
     )
@@ -2059,31 +2091,69 @@ defmodule Portfolixir.Ledger do
   Held quantities per `{securities_account, security}` of one portfolio,
   derived from the ledger (ADR-0004). Pass `as_of:` (a `%Date{}`) to project
   only transactions up to that date — the historical position set a depot
-  snapshot marks (ADR-0027); omit it for the current holdings.
+  snapshot marks (ADR-0027); omit it for the current holdings, the bookings
+  dated up to today (`counts_as_of/2`).
   """
   def positions_for_portfolio(portfolio_id, opts \\ []) when is_integer(portfolio_id) do
     portfolio_id
     |> list_transactions_for_portfolio()
-    |> filter_up_to(Keyword.get(opts, :as_of))
+    |> counts_as_of(Keyword.get(opts, :as_of))
     |> Positions.calculate()
   end
 
-  defp filter_up_to(transactions, nil), do: transactions
+  @doc """
+  The "counts as of" cut (ADR-0004, amendment of 2026-12-03; R-002, #1509):
+  a booking counts from its date. Keeps the bookings dated on or before
+  `as_of`, by default today (`Portfolixir.Clock.today/0`, the server's day
+  in its configured time zone, UTC with `TZ` empty).
 
-  defp filter_up_to(transactions, %Date{} = as_of),
-    do: Enum.filter(transactions, &(Date.compare(&1.date, as_of) != :gt))
+  Every current read of the ledger calls it — the cash balances, the
+  positions, the holdings, the held set, the FIFO match, the cost lots, the
+  trade-price fallback and the tax staleness count — and so does every read
+  built on them (the valuation, the allocation, the risk lens, the policy
+  findings). The performance walk applies a booking on its day and walks to
+  today, so the total and the walk's end value agree by construction. A
+  read that needs another day passes it.
+
+  Takes a list of rows with a `date`, or a query over `Transaction` (its
+  first binding), and returns the same kind: a filtered list, or the query
+  with the bound in its `WHERE`, so a SQL read (the held set) takes the cut
+  in the database.
+  """
+  @spec counts_as_of([%{date: Date.t()}] | Ecto.Queryable.t(), Date.t() | nil) ::
+          [map()] | Ecto.Query.t()
+  def counts_as_of(rows_or_query, as_of \\ nil)
+
+  def counts_as_of(rows, as_of) when is_list(rows) do
+    day = counting_day(as_of)
+    Enum.filter(rows, &(Date.compare(&1.date, day) != :gt))
+  end
+
+  def counts_as_of(query, as_of) do
+    day = counting_day(as_of)
+    where(query, [t], t.date <= ^day)
+  end
+
+  @doc """
+  The day `counts_as_of/2` cuts at: `as_of` when given, else today.
+  """
+  @spec counting_day(Date.t() | nil) :: Date.t()
+  def counting_day(nil), do: Clock.today()
+  def counting_day(%Date{} = as_of), do: as_of
 
   @doc """
   Currently held quantity per security, summed across every securities account
   of every portfolio.
 
-  Derived on read from all transactions (ADR-0004) in one pass, so callers that
+  Derived on read from the transactions dated up to today (ADR-0004 and its
+  amendment of 2026-12-03, `counts_as_of/2`) in one pass, so callers that
   need a global per-security view (e.g. the classification tree) avoid an
   N+1 query per node. Returns `%{security_id => Decimal}`; securities that net
   to zero are omitted by `Positions.calculate/1`.
   """
   def positions_by_security do
     list_transactions()
+    |> counts_as_of()
     |> Positions.calculate()
     |> Enum.reduce(%{}, fn {{_account_id, security_id}, quantity}, acc ->
       Map.update(acc, security_id, quantity, &Decimal.add(&1, quantity))
@@ -2111,6 +2181,7 @@ defmodule Portfolixir.Ledger do
   def negative_holdings_report do
     rows =
       list_transactions()
+      |> counts_as_of()
       |> Positions.calculate()
       |> Enum.group_by(
         fn {{_account_id, security_id}, _quantity} -> security_id end,
@@ -2208,16 +2279,17 @@ defmodule Portfolixir.Ledger do
   positions held in any portfolio, so the price fallback must not be scoped to
   one portfolio. Returns
   `%{security_id => %{price: Decimal, currency: String.t(), date: Date.t()}}`.
+  A trade dated after today is no observation yet (`counts_as_of/2`).
   """
   def latest_trade_prices do
-    Repo.all(
-      from(t in Transaction,
-        where: t.type in ["buy", "sell"] and not is_nil(t.price),
-        order_by: [asc: t.security_id, desc: t.date, desc: t.id],
-        distinct: t.security_id,
-        select: {t.security_id, %{price: t.price, currency: t.currency_code, date: t.date}}
-      )
+    from(t in Transaction,
+      where: t.type in ["buy", "sell"] and not is_nil(t.price),
+      order_by: [asc: t.security_id, desc: t.date, desc: t.id],
+      distinct: t.security_id,
+      select: {t.security_id, %{price: t.price, currency: t.currency_code, date: t.date}}
     )
+    |> counts_as_of()
+    |> Repo.all()
     |> adjust_trade_prices()
   end
 
@@ -2228,17 +2300,18 @@ defmodule Portfolixir.Ledger do
   walk fall back to it when a security has no quote yet (Portfolio
   Performance seeds prices from bookings the same way). Returns
   `%{security_id => %{price: Decimal, currency: String.t(), date: Date.t()}}`.
+  A trade dated after today is no observation yet (`counts_as_of/2`).
   """
   def latest_trade_prices(portfolio_id) when is_integer(portfolio_id) do
-    Repo.all(
-      from(t in Transaction,
-        where:
-          t.portfolio_id == ^portfolio_id and t.type in ["buy", "sell"] and not is_nil(t.price),
-        order_by: [asc: t.security_id, desc: t.date, desc: t.id],
-        distinct: t.security_id,
-        select: {t.security_id, %{price: t.price, currency: t.currency_code, date: t.date}}
-      )
+    from(t in Transaction,
+      where:
+        t.portfolio_id == ^portfolio_id and t.type in ["buy", "sell"] and not is_nil(t.price),
+      order_by: [asc: t.security_id, desc: t.date, desc: t.id],
+      distinct: t.security_id,
+      select: {t.security_id, %{price: t.price, currency: t.currency_code, date: t.date}}
     )
+    |> counts_as_of()
+    |> Repo.all()
     |> adjust_trade_prices()
   end
 
