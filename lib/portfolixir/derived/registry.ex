@@ -54,9 +54,17 @@ defmodule Portfolixir.Derived.Registry do
   # position with none counts zero. `value`, `flow` and `basis` move on
   # every day such a close was valued, so a row stored at v4 must not be
   # served.
+  # v6 (Sprint 33 D3, #1510, ADR-0027's amendment of 2026-12-03): in a walk
+  # scoped to a view, a trade's fees and taxes are `trade_costs` when its
+  # shares are in the view, no longer when its cash account is. The figure
+  # moves on the day of every trade that straddles the view's boundary; the
+  # view-bound snapshot comparison reads it, from `performance_analysis`
+  # under the view's key for a portfolio narrowed by a view and from
+  # `performance_view_analysis` across portfolios. An unscoped walk does not
+  # move, but its rows share the analytic's version.
   @analytics %{
-    performance_analysis: %{computation_version: 5, default_lifetime: :request},
-    performance_view_analysis: %{computation_version: 5, default_lifetime: :request},
+    performance_analysis: %{computation_version: 6, default_lifetime: :request},
+    performance_view_analysis: %{computation_version: 6, default_lifetime: :request},
     # The contribution analysis (FR-41, ADR-0051 §12, Sprint 18 PR β): the
     # walk keeping each position apart inside a period's window. Its own
     # analytic per scope and period, keyed like the two walk analytics plus
@@ -92,8 +100,13 @@ defmodule Portfolixir.Derived.Registry do
     # itself reads a close of 0 or below as no price, so a v6 row of a
     # position with such a close valued the units at it (its whole value a
     # contribution, marked); the count's own case for it is gone.
-    performance_contribution: %{computation_version: 7, default_lifetime: :request},
-    performance_view_contribution: %{computation_version: 7, default_lifetime: :request},
+    # v8 (Sprint 33 D3, #1510, ADR-0051 §1's sentence of 2026-12-03): in a
+    # view, a trade whose shares are in the view and whose cash account is
+    # not carries its fees and taxes as its position's `costs`, and its
+    # `net_flows` are the boundary flow less them; a v7 row kept the whole
+    # boundary flow and no cost. A position's contribution does not move.
+    performance_contribution: %{computation_version: 8, default_lifetime: :request},
+    performance_view_contribution: %{computation_version: 8, default_lifetime: :request},
     # The stacked value chart's bands (FR-53, I34 step 1, Sprint 29 P1): the
     # contribution walk keeping each window day's terms apart, grouped into
     # bands. Its own analytic per scope, period and request, keyed as the
@@ -110,8 +123,13 @@ defmodule Portfolixir.Derived.Registry do
     # v3 (N-10, ADR-0054 §4): the basis names a category and a classification
     # by kind and id; a v2 payload's sentences carry their stored names. No
     # figure moves.
-    performance_bands: %{computation_version: 3, default_lifetime: :request},
-    performance_view_bands: %{computation_version: 3, default_lifetime: :request},
+    # v4 (Sprint 33 D3, #1510): in a view, a trade whose shares are in the
+    # view and whose cash account is not flows into its security's band at
+    # its boundary flow less its fees and taxes, which the cash band now
+    # carries, as for a trade wholly inside the view; a v3 band kept the
+    # fee in the security's change.
+    performance_bands: %{computation_version: 4, default_lifetime: :request},
+    performance_view_bands: %{computation_version: 4, default_lifetime: :request},
     # The benchmark comparison (ADR-0046 §5, Sprint 11 Lane B): a read model
     # over a walk and a benchmark's price series, keyed under the global
     # basis because a benchmark the portfolio never held is outside the

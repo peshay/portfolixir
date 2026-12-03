@@ -385,9 +385,10 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
     # and the accounts' names beside it), so both computation versions moved
     # with them; no figure did. #1051 rode the same versions: of the walk's
     # figures, only a cross-currency trade's trade costs moved. #1473 moved
-    # both to 5: a close of 0 or below is no price for the walk.
-    assert Registry.computation_version!(:performance_analysis) == 5
-    assert Registry.computation_version!(:performance_view_analysis) == 5
+    # both to 5: a close of 0 or below is no price for the walk. #1510 moved
+    # both to 6: in a view, a trade's costs follow its shares.
+    assert Registry.computation_version!(:performance_analysis) == 6
+    assert Registry.computation_version!(:performance_view_analysis) == 6
   end
 
   # I9 for one scope and period: the walk that keeps the figures apart

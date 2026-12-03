@@ -95,7 +95,7 @@ defmodule Portfolixir.Portfolios.Performance.Contribution do
   the table is a derived value of its own (ADR-0039): the
   `:performance_contribution` analytic under the portfolio's basis, and
   `:performance_view_contribution` under the global basis for a view across
-  portfolios, computation version 6, lifetime `:request` by default, keyed
+  portfolios, computation version 8, lifetime `:request` by default, keyed
   by scope, walk end date and period. The stored walk analytics never carry
   the per-position figures.
   """
