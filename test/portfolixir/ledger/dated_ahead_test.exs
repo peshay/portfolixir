@@ -12,11 +12,13 @@ defmodule Portfolixir.Ledger.DatedAheadTest do
   import Portfolixir.WorldFixtures
 
   alias Portfolixir.Actor
+  alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Clock
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.DatedAhead
   alias Portfolixir.Ledger.HeldSecurities
   alias Portfolixir.Ledger.PriceOnDay
+  alias Portfolixir.Ledger.Splits
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Portfolios.Valuation
@@ -239,5 +241,78 @@ defmodule Portfolixir.Ledger.DatedAheadTest do
     assert buy_row.security_id == security.id
     assert Decimal.equal?(buy_row.quantity, Decimal.new("2"))
     assert Decimal.equal?(buy_row.price, Decimal.new("75.5"))
+  end
+
+  # A split booked today whose rows are then dated tomorrow, as an
+  # upgraded instance under another time zone can hold them (the split
+  # writer books only on a day it can check).
+  defp split_dated_ahead!(security) do
+    {:ok, rows} =
+      Splits.book_split(Actor.owner_ui(), %{
+        security_id: security.id,
+        date: Clock.today(),
+        ratio_numerator: 2,
+        ratio_denominator: 1
+      })
+
+    ids = Enum.map(rows, & &1.id)
+
+    {:ok, {count, _}} =
+      Repo.transaction(fn ->
+        {type, _label} = Actor.to_columns(Actor.owner_ui())
+        Repo.query!("SELECT set_config('portfolixir.journal_actor', $1, true)", [type])
+
+        Transaction
+        |> where([t], t.id in ^ids)
+        |> Repo.update_all(set: [date: ahead(1)])
+      end)
+
+    assert count == length(ids)
+  end
+
+  # User story (Sprint 33 closing act, lane D, finding 2; ADR-0004's
+  # amendment of 2026-12-03 with ADR-0028 §2):
+  # As the operator reading the Wealth page (and the agent reading the
+  # valuation, the holdings and the performance over the API and MCP),
+  # I want a split dated after today to count from its date for the price
+  # as it already does for the quantity,
+  # so that today's price is not halved while the quantity is still the
+  # pre-split one.
+  #
+  # Acceptance criteria:
+  # - A deposit of 2,000.00, a buy of 10 at 100 and a 2:1 split dated
+  #   tomorrow: the walk's end_value and the valuation's total_with_cash
+  #   are both 2,000.00; the holding is 10 at a latest_price of 100.
+  # - With a close of 100 stored yesterday, the newest adjusted close is
+  #   100 (the display basis takes no split dated ahead), and the total
+  #   stays 2,000.00.
+  test "a split dated ahead neither scales today's position nor today's price" do
+    world = base_world(name: "SA World", cash_name: "SA Cash", depot_name: "SA Depot")
+    security = create_security!(name: "SA Co", ticker: "SAC")
+    deposit!(world, "2000.00", ahead(-10))
+    buy!(world, security, quantity: "10", price: "100", date: ahead(-3))
+    split_dated_ahead!(security)
+
+    assert Decimal.equal?(end_value(world), Decimal.new("2000.00"))
+    assert Decimal.equal?(total_with_cash(world), Decimal.new("2000.00"))
+
+    assert [holding] = Ledger.holdings_for_portfolio(world.portfolio.id)
+    assert Decimal.equal?(holding.quantity, Decimal.new("10"))
+    assert Decimal.equal?(holding.latest_price, Decimal.new("100"))
+
+    put_quote!(security, ahead(-1), "100")
+
+    assert %{close: close} = Quotes.adjusted_latest(security.id)
+    assert Decimal.equal?(close, Decimal.new("100"))
+
+    assert %{close: through_today} =
+             Map.fetch!(
+               Quotes.adjusted_latest_by_security_ids([security.id], through: Clock.today()),
+               security.id
+             )
+
+    assert Decimal.equal?(through_today, Decimal.new("100"))
+    assert Decimal.equal?(end_value(world), Decimal.new("2000.00"))
+    assert Decimal.equal?(total_with_cash(world), Decimal.new("2000.00"))
   end
 end
