@@ -8,30 +8,45 @@ defmodule Portfolixir.Imports.Decimals do
   a string, which preserves the literal digits from the export.
   """
 
-  @doc """
+  # #1491 (N-03, D-3 of the security triage of 2026-11-11): German notation
+  # only. Digits, grouped by a dot every three or not grouped at all, then
+  # optionally a comma and the decimals; a leading minus. Anything else is
+  # refused rather than guessed: "1,234.56" was read as 1.23456, "1.5" as 15
+  # and "12.34" as 1234. A cell valid in both notations ("1.500") is read as
+  # German, as D-3 names it.
+  @german_notation ~r/\A-?(\d{1,3}(\.\d{3})+|\d+)(,\d+)?\z/
+
+  @doc ~S"""
   Parse a German-formatted decimal string (e.g. `"23.685,40"` →
   `#Decimal<23685.40>`).
 
   Returns `{:ok, %Decimal{}}` or `{:error, reason}`. Empty strings and
   `nil` return `{:ok, nil}` so cash-only PP rows with blank price/qty
   cells stay normalised.
+
+  Only German notation is read (#1491): the trimmed cell matches
+  `-?(\d{1,3}(\.\d{3})+|\d+)(,\d+)?`, a dot only between groups of
+  three digits and a comma before the decimals. Any other cell is
+  `{:error, {:invalid_decimal, value}}`, the cell as written, never a guess.
   """
   def parse_de(nil), do: {:ok, nil}
   def parse_de(""), do: {:ok, nil}
 
   def parse_de(value) when is_binary(value) do
-    cleaned =
-      value
-      |> String.trim()
-      |> String.replace(".", "")
-      |> String.replace(",", ".")
+    trimmed = String.trim(value)
 
-    case cleaned do
-      "" ->
+    cond do
+      trimmed == "" ->
         {:ok, nil}
 
-      other ->
-        finite(other, value)
+      Regex.match?(@german_notation, trimmed) ->
+        trimmed
+        |> String.replace(".", "")
+        |> String.replace(",", ".")
+        |> finite(value)
+
+      true ->
+        {:error, {:invalid_decimal, value}}
     end
   end
 

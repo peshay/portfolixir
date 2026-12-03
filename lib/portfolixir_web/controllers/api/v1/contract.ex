@@ -78,8 +78,21 @@ defmodule PortfolixirWeb.Api.V1.Contract do
               "performance_view_analysis 5 to 6, performance_contribution and " <>
               "performance_view_contribution 7 to 8, performance_bands and " <>
               "performance_view_bands 3 to 4; a value stored under the old version is not " <>
-              "served. No endpoint or tool is added."
+              "served. No endpoint or tool is added.",
             # --- S33 D3 end ---
+            # --- S33 L2 begin ---
+            "Sprint 33, L2 (#1491, N-03): the Portfolio Performance CSV import reads a " <>
+              "number only in German notation (-?(\\d{1,3}(\\.\\d{3})+|\\d+)(,\\d+)?, " <>
+              "a dot only between groups of three digits, a comma before the decimals); a " <>
+              "Stück, Kurs, Betrag, Gebühren, Steuern or Gesamtpreis cell in any other " <>
+              "notation is the row error \"number <cell> cannot be read or is out of " <>
+              "range\", naming the cell as written, where it was booked at a guess " <>
+              "(1,234.56 as 1.23456, 1.5 as 15, 12.34 as 1234), so a file " <>
+              "that imported before may now show row errors. A cell valid in both notations " <>
+              "(1.500) still reads as German. The import_converter prompt says such a " <>
+              "number is refused, where it said a dot is always read as a thousands " <>
+              "separator. No endpoint or tool is added; no served figure moves."
+            # --- S33 L2 end ---
           ],
           " "
         ),
@@ -138,8 +151,16 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "GET /api/v1/views/:view_id/performance/bands " <>
           "(portfolixir.portfolios.bands, portfolixir.views.bands): changed: such a trade's " <>
           "fees and taxes leave its security's band and fall on the cash band, as for a " <>
-          "trade wholly inside the view"
+          "trade wholly inside the view",
         # --- S33 D3 end ---
+        # --- S33 L2 begin ---
+        "The MCP prompt import_converter (prompts/get; MCP only, no route serves a prompt), " <>
+          "no tool changed: its number rule says a dot is only ever a thousands separator, " <>
+          "before a group of exactly three digits, and a number in any other notation, such " <>
+          "as 1.5, 12.34 or 1,234.56, is refused, the preview listing its row as one it " <>
+          "cannot book, where it said a dot is always read as a thousands separator, so 1.5 " <>
+          "means fifteen. Its name and argument are unchanged (#1491)"
+        # --- S33 L2 end ---
       ],
       removed_endpoints: [],
       removed_tools: [],
