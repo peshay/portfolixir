@@ -190,6 +190,51 @@ defmodule Portfolixir.Ledger.PriceOnDayTest do
     assert price_date == ahead(-10)
   end
 
+  # User story (#1508; AGENTS.md, "Every metric ... must state its
+  # computation basis"; ADR-0010's amendment of 2026-12-03):
+  # As the agent checking a figure,
+  # I want every read the price rule feeds to state that rule, the newest
+  # observation winning and whose bookings,
+  # so that "a security with no quote yet is priced by its own latest
+  # trade", which was true of neither engine in full, is gone.
+  #
+  # Acceptance criteria:
+  # - The gaps of the performance read, the contribution table, the band
+  #   read and the movers' money side state the walk's sentence (the walked
+  #   portfolio's bookings); none says "no quote yet".
+  # - The holdings read's price basis states the valuation's (any
+  #   portfolio's bookings).
+  test "every basis read from the price rule states it, with whose bookings" do
+    world = base_world(name: "Rule Basis", cash_name: "RB Cash", depot_name: "RB Depot")
+    security = create_security!(name: "Basis Equity", ticker: "BEQ")
+    deposit!(world, "1000.00", ahead(-10))
+    buy!(world, security, quantity: "1", price: "100", date: ahead(-5))
+    pid = world.portfolio.id
+    opts = [period: "max"]
+
+    {:ok, performance} = Performance.for_portfolio(pid, opts)
+    {:ok, contribution} = Performance.Contribution.for_portfolio(pid, opts)
+    {:ok, bands} = Performance.Bands.for_portfolio(pid, [level: :security] ++ opts)
+
+    {:ok, view} =
+      Portfolixir.Buckets.create_view(Actor.owner_ui(), %{name: "Rule", include_all: true})
+
+    {:ok, movers} = Performance.Movers.read(view.id, "day")
+
+    for {name, basis} <- [
+          performance: performance.computation_basis,
+          contribution: contribution.computation_basis,
+          bands: bands.computation_basis,
+          movers: movers.contribution.computation_basis
+        ] do
+      assert basis.gaps =~ "a security's price on a day is its newest observation", "#{name}"
+      assert basis.gaps =~ "a priced buy or sell of the walked portfolio", "#{name}"
+      refute basis.gaps =~ "no quote yet", "#{name}"
+    end
+
+    assert Ledger.holding_price_basis() =~ "the newest close or booked price of any portfolio"
+  end
+
   defp obs(source, date, close, seq \\ 0),
     do: %{date: date, close: Decimal.new(close), currency: "EUR", price_source: source, seq: seq}
 

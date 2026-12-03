@@ -29,6 +29,7 @@ defmodule Portfolixir.Ledger do
   alias Portfolixir.Journal
   alias Portfolixir.Ledger.PnlDecomposition
   alias Portfolixir.Ledger.Positions
+  alias Portfolixir.Ledger.PriceOnDay
   alias Portfolixir.Ledger.Projection
   alias Portfolixir.Ledger.StatedCash
   alias Portfolixir.Ledger.TradeMatcher
@@ -1302,14 +1303,14 @@ defmodule Portfolixir.Ledger do
 
   @doc """
   The holdings read's price rule, stated in its `computation_basis`
-  (#1316, #1332; ADR-0010's amendment of 2026-06-10): the rule the
-  valuation's total uses, so the rows add up to it.
+  (#1316, #1332; ADR-0010's amendments of 2026-06-10 and 2026-12-03): the
+  rule the valuation's total uses, so the rows add up to it.
   """
   @spec holding_price_basis() :: String.t()
   def holding_price_basis do
-    "the latest quote close, else the last own trade price (ADR-0010), as the " <>
-      "valuation total prices it; price_source: quote | trade, price_date its date; " <>
-      "null with no price, then in no total"
+    PriceOnDay.basis(:instance) <>
+      ", a close first on one day; price_source quote | trade, price_date its " <>
+      "date; null: no price, in no total"
   end
 
   @doc """

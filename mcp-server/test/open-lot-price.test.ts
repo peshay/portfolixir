@@ -12,7 +12,8 @@ import { listTools } from "../src/tools.js";
 //
 // Acceptance criteria:
 // - trades.list says an open lot's latest_price follows holdings.list's
-//   rule (a quote, else the last own trade price) and names price_source
+//   rule (the price on today since ADR-0010's amendment of 2026-12-03,
+//   #1508) and names price_source
 //   and price_date.
 describe("an open lot's price and its source (#1369)", () => {
   const description = (name: string) =>
@@ -20,6 +21,6 @@ describe("an open lot's price and its source (#1369)", () => {
 
   it("trades.list names the open lots' price rule and source", () => {
     const text = description("portfolixir.trades.list");
-    assert.match(text, /latest_price \(quote, else last own trade price\), price_source, price_date/);
+    assert.match(text, /latest_price \(price on today, ADR-0010\), price_source, price_date/);
   });
 });

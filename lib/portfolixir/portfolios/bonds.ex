@@ -26,8 +26,9 @@ defmodule Portfolixir.Portfolios.Bonds do
   data it carries: the shown class is the statement the operator reads and
   edits, and ADR-0052 §1 keeps the values unread under it.
 
-  The price is `Portfolixir.Portfolios.Valuation.security_status/3`'s: the
-  latest stored quote, or the last own trade price while there is none — so
+  The price is `Portfolixir.Portfolios.Valuation.security_status/3`'s, the
+  price on today (ADR-0010): the newest of the latest stored quote and the
+  last own booked price — so
   the yields and the value beside them on the Overview use one price.
 
   `two_scales_findings/1` is the guard over a set of securities, for the
@@ -277,8 +278,8 @@ defmodule Portfolixir.Portfolios.Bonds do
     %{
       input_series:
         "the coupon_rate (percent of face per year) and the price the valuation uses: the " <>
-          "latest stored quote, or the last own trade price while there is none " <>
-          "(price.source says which, price.date when)",
+          "newest of the latest stored quote and the last own booked price (ADR-0010; " <>
+          "price.source says which, price.date when)",
       window: "the price on price.date; the coupon as stored",
       reference: "percent of face: #{@hundredth}",
       gaps:
@@ -296,7 +297,7 @@ defmodule Portfolixir.Portfolios.Bonds do
     ceiling = BondMetrics.unit_scale_price_ceiling()
     {low, _high} = BondMetrics.two_scales_band()
 
-    "while the price is the last own trade price (price.source trade) at most " <>
+    "while the price is an own booked price (price.source trade) at most " <>
       "#{ceiling} — the two-scales band's mirror, 100 ÷ #{low}, the price per unit of a " <>
       "booking that recorded the nominal as the quantity — it is null with " <>
       "price_on_unit_scale true and neither insufficient_data nor matured: such a price " <>

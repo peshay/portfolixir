@@ -53,5 +53,12 @@ defmodule PortfolixirWeb.ApiV1PriceOnDayTest do
     assert Decimal.equal?(Decimal.new(position["latest_price"]), Decimal.new("120"))
     assert position["price_source"] == "trade"
     assert position["price_date"] == Date.to_iso8601(ahead(-3))
+
+    # The valuation's note states the rule the performance read's basis
+    # points to (#1508).
+    assert valuation["valuation_note"] =~
+             "Price: the newest close or booked price of any portfolio (ADR-0010)"
+
+    assert performance["computation_basis"]["gaps"] =~ "its newest observation"
   end
 end
