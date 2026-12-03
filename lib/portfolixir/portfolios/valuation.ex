@@ -2,7 +2,7 @@ defmodule Portfolixir.Portfolios.Valuation do
   @moduledoc """
   Read-time market valuation of a portfolio.
 
-  Prices each currently held position from its latest quote close, converts it
+  Prices each currently held position at its price on today, converts it
   into the portfolio's `base_currency_code` (see `Portfolixir.Fx`), sums the
   valued positions into a total, and reports each valued position's share
   (weight) of that total.
@@ -11,17 +11,23 @@ defmodule Portfolixir.Portfolios.Valuation do
   from transactions, quote history, and exchange rates on read (see ADR-0004,
   ADR-0007).
 
-  A security without any quote is priced at the **latest own trade price
-  across all portfolios** (a buy or sell is a price observation — Portfolio
-  Performance seeds prices from bookings the same way); such positions carry
-  `price_source: :trade` and are counted in `trade_priced_count` so the UI
-  can flag the value as stale. The fallback is deliberately global (#406):
-  the portfolio totals and the security detail resolve prices with the same
-  semantics, so the two surfaces can never disagree about whether a price
-  exists.
+  The price on today is ADR-0010's one rule (the amendment of 2026-12-03,
+  `Portfolixir.Ledger.PriceOnDay`), the rule the performance walk reads for
+  each walked day: the newest observation dated up to today wins — a stored
+  close above 0, a priced buy or sell, or a priced delivery where nothing
+  priced the security before it (or a retired one's close has no later
+  close) — and on one day a close wins over a booking's price. A buy, a
+  sell or a delivery is a price observation (Portfolio Performance seeds
+  prices from bookings the same way); a position priced by one carries
+  `price_source: :trade` and is counted in `trade_priced_count` so the UI
+  can flag the value. The bookings are deliberately the whole instance's
+  (#406): the portfolio totals and the security detail resolve prices with
+  the same semantics, so the two surfaces can never disagree about whether
+  a price exists. The walk reads the walked portfolio's own (the
+  amendment's point 3).
 
-  A held position is reported as unvalued only when it has neither a quote
-  nor a trade price **or** no exchange-rate path to the base currency, so a
+  A held position is reported as unvalued only when nothing prices it
+  **or** no exchange-rate path to the base currency exists, so a
   missing price or rate never silently distorts the total or the weights.
   Each position says which of the two it is (#406, owner decision
   2026-07-31): `unvalued_reason` is `:no_price` when no price resolves at
@@ -32,8 +38,8 @@ defmodule Portfolixir.Portfolios.Valuation do
   ## One pricing pass per read (ADR-0035)
 
   Every read here takes an optional `:pricing_context`
-  (`Portfolixir.Portfolios.PricingContext`): the securities, latest adjusted
-  quotes, own trade prices, EUR-hub rates, positions and cash balances the read
+  (`Portfolixir.Portfolios.PricingContext`): the securities, newest adjusted
+  closes, prices on today, EUR-hub rates, positions and cash balances the read
   needs, loaded once in a handful of batched queries. A caller that computes a
   total and its allocation — the dashboard's async block, the Wealth page —
   supplies one context for both instead of paying for the same lookups twice.
@@ -51,6 +57,7 @@ defmodule Portfolixir.Portfolios.Valuation do
   alias Portfolixir.Catalog.Security
   alias Portfolixir.Clock
   alias Portfolixir.Ledger
+  alias Portfolixir.Ledger.PriceOnDay
   alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.PricingContext
 
@@ -171,9 +178,9 @@ defmodule Portfolixir.Portfolios.Valuation do
 
   @doc """
   The price every held position of `security_ids` is valued at, by the rule
-  the totals use (#1316, #1332; ADR-0010's amendment of 2026-06-10): the
-  latest quote close, else the latest own trade price across all
-  portfolios, else none.
+  the totals use (#1316, #1332; ADR-0010's amendments of 2026-06-10 and
+  2026-12-03): the price on today (`Portfolixir.Ledger.PriceOnDay`), from
+  the whole instance's bookings, else none.
 
   Returns `%{security_id => %{price: Decimal | nil, price_source: :quote |
   :trade | nil, price_date: Date.t() | nil}}`, with `price` in the
@@ -231,7 +238,7 @@ defmodule Portfolixir.Portfolios.Valuation do
   The global valuation status of one security (#406).
 
   Resolves the price with exactly the semantics the portfolio totals use
-  (latest quote, then the global latest own trade price) and reports whether
+  (the price on today, from the whole instance's bookings) and reports whether
   a stored FX path reaches every given base currency — pass the base
   currencies of the portfolios actually holding the security (review fix: a
   USD-base portfolio counts a USD position without any stored rate, so
@@ -288,21 +295,25 @@ defmodule Portfolixir.Portfolios.Valuation do
     }
   end
 
-  defp price_date(security_id, :quote, context) do
+  # The date of the observation the price came from. A `:prices` override
+  # (tests) stands for a quote and carries the newest close's date.
+  defp price_date(_security_id, nil, _context), do: nil
+
+  defp price_date(security_id, source, context) do
+    case price_on_today(context, security_id) do
+      %{price_source: ^source, date: %Date{} = date} -> date
+      _other -> quote_date(security_id, source, context)
+    end
+  end
+
+  defp quote_date(security_id, :quote, context) do
     case quote_row(context, security_id) do
       %{date: %Date{} = date} -> date
       _ -> nil
     end
   end
 
-  defp price_date(security_id, :trade, context) do
-    case Map.get(PricingContext.trade_prices(context), security_id) do
-      %{date: %Date{} = date} -> date
-      _ -> nil
-    end
-  end
-
-  defp price_date(_security_id, _source, _context), do: nil
+  defp quote_date(_security_id, _source, _context), do: nil
 
   defp report_note do
     "Each held security's global quantity and market value converted to the " <>
@@ -362,9 +373,10 @@ defmodule Portfolixir.Portfolios.Valuation do
     base_currency =
       Keyword.get_lazy(opts, :base_currency, fn -> base_currency_for(portfolio_id) end)
 
-    # One pricing pass (ADR-0035): the securities, quotes, global trade prices
-    # (#406 — a holding whose only priced trade lives in another portfolio is
-    # valued here too) and hub rates this read needs, loaded once. A caller
+    # One pricing pass (ADR-0035): the securities, closes, prices on today
+    # from the whole instance's bookings (#406 — a holding whose only priced
+    # trade lives in another portfolio is valued here too) and hub rates this
+    # read needs, loaded once. A caller
     # that also computes this portfolio's allocation supplies the same context.
     context =
       PricingContext.fetch(opts, fn ->
@@ -425,10 +437,10 @@ defmodule Portfolixir.Portfolios.Valuation do
   single-count position universe under one instance-wide scope
   (`Portfolixir.Buckets.load_global_scope/1`) values the deduplicated union of
   the view's accounts — an account tagged into several included buckets counts
-  once, by construction. Pricing fallbacks (quote, then the **global** latest
-  own trade price, #406) and the EUR-hub FX path are exactly
-  `for_portfolio/2`'s, so a quote-less security is valued — or reported
-  unvalued — exactly as in the portfolio's own valuation.
+  once, by construction. The price on today (from the **whole instance's**
+  bookings, #406) and the EUR-hub FX path are exactly `for_portfolio/2`'s, so
+  a quote-less security is valued — or reported unvalued — exactly as in the
+  portfolio's own valuation.
 
   With `view_id == nil` the result is the "everything" scope: the unscoped
   union over all portfolios, Decimal-equal to summing the unscoped
@@ -459,8 +471,8 @@ defmodule Portfolixir.Portfolios.Valuation do
     prices = Keyword.get(opts, :prices, %{})
     base_currency = Keyword.get(opts, :base_currency, @hub)
 
-    # One pricing pass across the whole portfolio loop (ADR-0035). The global
-    # trade-price fallback (#406) it carries keeps `for_view(nil)` Decimal-equal
+    # One pricing pass across the whole portfolio loop (ADR-0035). The
+    # instance-wide bookings (#406) its prices read keep `for_view(nil)` Decimal-equal
     # to the sum of the unscoped `for_portfolio/2` totals even for quote-less
     # securities held in one portfolio but traded only in another.
     context =
@@ -705,12 +717,12 @@ defmodule Portfolixir.Portfolios.Valuation do
   defp market_value(_quantity, nil, _from, _base, _context), do: {nil, false, :no_price}
   defp market_value(_quantity, _price, _from, _base, _context), do: {nil, false, :missing_fx}
 
-  # Price resolution order: explicit test override, latest quote, latest own
-  # trade (each with the currency the price is denominated in).
+  # Price resolution: an explicit test override, else the price on today
+  # (ADR-0010's amendment of 2026-12-03, `Portfolixir.Ledger.PriceOnDay`),
+  # each with the currency the price is denominated in.
   defp price_for(security_id, prices, context, security_currency) do
     override_price(security_id, prices, security_currency) ||
-      quote_price(security_id, context, security_currency) ||
-      trade_price(security_id, PricingContext.trade_prices(context)) ||
+      observed_price(security_id, context) ||
       {nil, security_currency, nil}
   end
 
@@ -721,15 +733,27 @@ defmodule Portfolixir.Portfolios.Valuation do
     end
   end
 
-  # The latest close in the current display basis (ADR-0028 §2): a stale raw
-  # close from before a split's effective date is divided by the cumulative
-  # later ratio, so it never prices the post-split quantity at the unsplit
-  # value. The trade fallback below is already basis-adjusted by
-  # `Ledger.latest_trade_prices`.
-  defp quote_price(security_id, context, security_currency) do
-    case quote_row(context, security_id) do
-      %{close: %Decimal{} = close} -> {close, security_currency, :quote}
-      _ -> nil
+  # The newest observation dated up to today, from the whole instance's
+  # bookings (#406), in the current display basis (ADR-0028 §2): a raw
+  # close or booked price from before a split's effective date is divided
+  # by the cumulative later ratio, so it never prices the post-split
+  # quantity at the unsplit value.
+  defp observed_price(security_id, context) do
+    case price_on_today(context, security_id) do
+      %{close: %Decimal{} = close, currency: currency, price_source: source} ->
+        {close, currency, source}
+
+      nil ->
+        nil
+    end
+  end
+
+  # Preloaded like the quotes (ADR-0035): outside the context's coverage the
+  # price on today is read for that security alone.
+  defp price_on_today(context, security_id) do
+    case PricingContext.price(context, security_id) do
+      {:ok, price} -> price
+      :miss -> Map.get(PriceOnDay.on_day([security_id], Clock.today(), :instance), security_id)
     end
   end
 
@@ -783,13 +807,6 @@ defmodule Portfolixir.Portfolios.Valuation do
     case PricingContext.cash_balances(context, portfolio_id) do
       {:ok, balances} -> balances
       :miss -> Ledger.cash_balances(portfolio_id: portfolio_id)
-    end
-  end
-
-  defp trade_price(security_id, trade_prices) do
-    case Map.get(trade_prices, security_id) do
-      %{price: %Decimal{} = price, currency: currency} -> {price, currency, :trade}
-      _ -> nil
     end
   end
 
