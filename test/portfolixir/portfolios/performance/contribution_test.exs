@@ -1080,14 +1080,17 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
 
     # The view sees Depot A and Cash EUR. 40 Euro Fund leave at 60 on the
     # transfer; the sale from Depot B only brings cash in; the US Tech bought
-    # with USD arrives at the cash it cost (221 USD x 0.625, the fee
-    # included); the USD account and its interest stay outside.
+    # with USD arrives at the cash it cost, 221 USD x 0.625, of which the fee
+    # of 1 USD x 0.625 is its cost, because its shares are in the view
+    # (#1510, ADR-0027's amendment of 2026-12-03), so 220 USD x 0.625 is its
+    # flow; the USD account and its interest stay outside.
     {:ok, core} =
       Contribution.for_portfolio(pid, view: world.view.id, period: "max", today: @today)
 
     assert equal?(row(core, s.euro).net_flows, "2600")
     assert equal?(row(core, s.euro).contribution, "1635")
-    assert equal?(row(core, s.us_tech).net_flows, "938.125")
+    assert equal?(row(core, s.us_tech).net_flows, "937.5")
+    assert equal?(row(core, s.us_tech).costs, "0.625")
     assert equal?(row(core, s.us_tech).contribution, "186.875")
     assert row(core, s.us_corp) == nil
     assert_lines(core, "12", "-1", "-20")
@@ -1239,8 +1242,8 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
   # - A cross-currency trade's fees and taxes are its position's costs,
   #   converted from its cash account's currency, exact in Decimal.
   # - The walk's trade costs on the trade's day are the same figure, in a
-  #   portfolio and in a view whose scope holds the trade's cash account; a
-  #   trade whose cash account is out of view is still not counted.
+  #   portfolio and in a view whose scope holds the trade's depot; a trade
+  #   whose depot is out of view is not counted (#1510: its shares decide).
   # - The settlement difference left on cash_currency_effect is the hub value
   #   against the settled amount alone.
   # - The positions plus the remainder lines sum to the money result for

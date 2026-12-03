@@ -499,6 +499,15 @@ defmodule Portfolixir.Portfolios.SnapshotComparison do
         # side of the line a cost fell on (§1's two boundaries).
         costs_removed: ["trade_fees", "trade_taxes"],
         costs_kept: ["standalone_fees", "standalone_taxes", "dividend_withholding"],
+        # Whose trades those are (ADR-0027's amendment of 2026-12-03, #1510):
+        # the one rule a view could otherwise read two ways.
+        costs_scope:
+          "the fees and taxes on the buys and sells booked inside the window; in a " <>
+            "view, a trade's count when its shares are in the view, wherever its cash " <>
+            "account is, which is exactly when they lowered the view's return: a fee " <>
+            "whose shares are outside the view left inside the boundary outflow. " <>
+            "Without a view every trade's count. The benchmark comparison's costs_paid " <>
+            "follows the cash account instead (ADR-0046)",
         # AGENTS.md: the treatment of gaps is part of every basis
         # (review-blocking), the #1473 rule among it.
         gaps:
