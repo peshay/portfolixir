@@ -235,6 +235,77 @@ defmodule Portfolixir.Ledger.PriceOnDayTest do
     assert Ledger.holding_price_basis() =~ "the newest close or booked price of any portfolio"
   end
 
+  # User story (Sprint 33 closing act, lane D, finding 1; the owner's
+  # decision of 2026-12-03: only an acquisition at 0 is no price):
+  # As the operator reading the Wealth page (and the agent reading the
+  # valuation and the performance over the API and MCP),
+  # I want a buy or an inbound delivery booked at 0 — a free allotment, a
+  # spin-off — to be no price, as a close of 0 is none,
+  # so that one such booking neither values the rest of a held position at
+  # 0 nor values a position with no close at 0.
+  #
+  # Acceptance criteria:
+  # - A deposit of 1,000.00, a buy of 10 at 100, a close of 120 and then a
+  #   buy of 1 at 0 dated after it: the 11 units are valued at the close
+  #   of 120, 1,320.00 with 0.00 cash, in the valuation's total_with_cash,
+  #   the view-less total and the walk's end_value.
+  # - An inbound delivery of 5 at 0 with no close and no other booking:
+  #   the position is unvalued for :no_price, not valued at 0.
+  test "a free allotment at price 0 after the last close does not value the position at 0" do
+    world = base_world(name: "ZP World", cash_name: "ZP Cash", depot_name: "ZP Depot")
+    security = create_security!(name: "ZP Co", ticker: "ZPC")
+    deposit!(world, "1000.00", ahead(-10))
+    buy!(world, security, quantity: "10", price: "100", date: ahead(-5))
+    put_quote!(security, ahead(-2), "120")
+    buy!(world, security, quantity: "1", price: "0", date: ahead(-1))
+
+    # 11 shares at the close of 120 = 1,320.00, plus 1,000.00 - 1,000.00 -
+    # 0.00 = 0.00 cash.
+    assert_one_amount(world, "1320.00")
+
+    assert [position] = valuation(world).positions
+    assert position.price_source == :quote
+    assert Decimal.equal?(position.latest_price, Decimal.new("120"))
+  end
+
+  test "a delivery at price 0 with no close leaves the position unvalued, not valued at 0" do
+    world = base_world(name: "ZD World", cash_name: "ZD Cash", depot_name: "ZD Depot")
+    security = create_security!(name: "ZD Spin", ticker: "ZDS")
+    delivery!(world, security, "5", "0", ahead(-1))
+
+    assert [position] = valuation(world).positions
+    assert {position.market_value, position.unvalued_reason} == {nil, :no_price}
+  end
+
+  # User story (finding 1, the boundary the owner kept; ADR-0010's
+  # residuals, "a partial write-off and a full one do not report the same
+  # percentage"):
+  # As the operator writing part of an unquoted holding off by a sale at 0,
+  # I want that sale to stay a price observation, as before,
+  # so that the rest is valued at it in both engines and the walk's
+  # history of a write-off does not move.
+  #
+  # Acceptance criteria:
+  # - A deposit of 1,000.00, a buy of 10 at 100 and a sale of 4 at 0, no
+  #   close: the 6 units left are priced at the sale's 0 (price_source
+  #   trade, price_date the sale's day), and the valuation's
+  #   total_with_cash, the view-less total and the walk's end_value are
+  #   all 0.00.
+  test "a partial sale at 0 still prices the rest at 0, in both engines" do
+    world = base_world(name: "WO World", cash_name: "WO Cash", depot_name: "WO Depot")
+    security = create_security!(name: "WO Co", ticker: "WOC")
+    deposit!(world, "1000.00", ahead(-10))
+    buy!(world, security, quantity: "10", price: "100", date: ahead(-5))
+    sell!(world, security, quantity: "4", price: "0", date: ahead(-1))
+
+    assert_one_amount(world, "0.00")
+
+    assert [position] = valuation(world).positions
+    assert Decimal.equal?(position.latest_price, Decimal.new("0"))
+    assert position.price_source == :trade
+    assert position.price_date == ahead(-1)
+  end
+
   defp obs(source, date, close, seq \\ 0),
     do: %{date: date, close: Decimal.new(close), currency: "EUR", price_source: source, seq: seq}
 
@@ -275,6 +346,44 @@ defmodule Portfolixir.Ledger.PriceOnDayTest do
       observations = [obs(:trade, ~D[2026-01-01], "50", 1), obs(:quote, ~D[2026-01-02], "0")]
       assert %{close: close} = PriceOnDay.price(observations, ~D[2026-01-03])
       assert Decimal.equal?(close, Decimal.new("50"))
+    end
+
+    test "a buy or an inbound delivery at 0 or below is no price; a sale at 0 stays one" do
+      observations = [
+        obs(:quote, ~D[2026-01-01], "100"),
+        Map.put(obs(:trade, ~D[2026-01-03], "0", 4), :type, "buy"),
+        obs(:trade, ~D[2026-01-05], "120", 5)
+      ]
+
+      assert %{close: carried, price_source: :quote, date: ~D[2026-01-01]} =
+               PriceOnDay.price(observations, ~D[2026-01-04])
+
+      assert Decimal.equal?(carried, Decimal.new("100"))
+
+      assert %{close: later, date: ~D[2026-01-05]} =
+               PriceOnDay.price(observations, ~D[2026-01-05])
+
+      assert Decimal.equal?(later, Decimal.new("120"))
+
+      spin_off = Map.put(obs(:delivery, ~D[2026-01-02], "0", 1), :type, "inbound_delivery")
+      assert PriceOnDay.price([spin_off], ~D[2026-01-03]) == nil
+
+      negative = Map.put(obs(:trade, ~D[2026-01-02], "-1", 1), :type, "buy")
+      assert PriceOnDay.price([negative], ~D[2026-01-03]) == nil
+
+      write_off = Map.put(obs(:trade, ~D[2026-01-03], "0", 4), :type, "sell")
+
+      assert %{close: zero, date: ~D[2026-01-03]} =
+               PriceOnDay.price([obs(:quote, ~D[2026-01-01], "100"), write_off], ~D[2026-01-04])
+
+      assert Decimal.equal?(zero, Decimal.new("0"))
+
+      zero = Decimal.new("0")
+      assert PriceOnDay.source(%{type: "buy", price: zero}) == nil
+      assert PriceOnDay.source(%{type: "inbound_delivery", price: zero}) == nil
+      assert PriceOnDay.source(%{type: "sell", price: zero}) == :trade
+      assert PriceOnDay.source(%{type: "outbound_delivery", price: zero}) == :delivery
+      assert PriceOnDay.source(%{type: "buy", price: Decimal.new("0.01")}) == :trade
     end
 
     test "a priced delivery prices a security nothing priced before it" do
