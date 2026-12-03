@@ -356,7 +356,9 @@ defmodule Portfolixir.Portfolios.Performance.NonPositiveCloseTest do
              performance_view_bands: 4,
              benchmark_comparison: 5,
              portfolio_metrics: 3,
-             policy_findings: 3,
+             # 3 by this move; 4 since a booking counts from its date
+             # (#1509).
+             policy_findings: 4,
              security_metrics: 1,
              security_cycles: 1
            }
