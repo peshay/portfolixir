@@ -16,6 +16,7 @@ defmodule Portfolixir.Ledger.DatedAheadTest do
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.DatedAhead
   alias Portfolixir.Ledger.HeldSecurities
+  alias Portfolixir.Ledger.PriceOnDay
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Portfolios.Valuation
@@ -137,7 +138,9 @@ defmodule Portfolixir.Ledger.DatedAheadTest do
     assert holding.price_source == :trade
     assert holding.price_date == ahead(-3)
 
-    assert %{price: price, date: date} = Map.fetch!(Ledger.latest_trade_prices(), security.id)
+    assert %{close: price, date: date, price_source: :trade} =
+             Map.fetch!(PriceOnDay.on_day([security.id], Clock.today(), :instance), security.id)
+
     assert Decimal.equal?(price, Decimal.new("100"))
     assert date == ahead(-3)
 

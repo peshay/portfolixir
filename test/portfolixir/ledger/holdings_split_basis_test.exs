@@ -6,6 +6,7 @@ defmodule Portfolixir.Ledger.HoldingsSplitBasisTest do
   alias Portfolixir.Actor
   alias Portfolixir.Catalog.Quote, as: SecurityQuote
   alias Portfolixir.Ledger
+  alias Portfolixir.Ledger.PriceOnDay
   alias Portfolixir.Ledger.Splits
 
   defp insert_quote!(security, date, close, source) do
@@ -65,27 +66,28 @@ defmodule Portfolixir.Ledger.HoldingsSplitBasisTest do
     assert Decimal.equal?(lot.unrealized_pnl_abs, Decimal.new("100"))
   end
 
-  # User story (ADR-0028 §2 trade-price-fallback era, issue #590):
-  # As a consumer of the latest-own-trade-price fallback,
-  # I want each fallback price divided by the cumulative ratio of splits
+  # User story (ADR-0028 §2 trade-price-fallback era, issue #590; the price
+  # on a day since ADR-0010's amendment of 2026-12-03, #1508):
+  # As a consumer of the price a booking gives a security,
+  # I want each booked price divided by the cumulative ratio of splits
   # effective after its trade date,
   # so that every valuation surface prices post-split quantities in the
   # current basis even without any stored quote.
-  test "latest_trade_prices serves pre-split trade prices in the current basis" do
+  test "the price on a day serves a pre-split trade price in the current basis" do
     world = base_world(name: "TP World", cash_name: "TP Cash", depot_name: "TP Depot")
     security = create_security!(name: "TP Co", ticker: "TPP")
     buy!(world, security, quantity: "10", price: "100", date: ~D[2026-01-05])
     book_split!(security, ~D[2026-02-01], {10, 1})
 
-    global = Ledger.latest_trade_prices()
-    scoped = Ledger.latest_trade_prices(world.portfolio.id)
+    price = fn day ->
+      Map.fetch!(PriceOnDay.on_day([security.id], day, :instance), security.id)
+    end
 
-    assert Decimal.equal?(global[security.id].price, Decimal.new("10"))
-    assert Decimal.equal?(scoped[security.id].price, Decimal.new("10"))
-    assert global[security.id].date == ~D[2026-01-05]
+    assert %{close: close, date: ~D[2026-01-05], price_source: :trade} = price.(~D[2026-03-01])
+    assert Decimal.equal?(close, Decimal.new("10"))
 
-    # A post-split trade replaces the fallback and stays as booked.
+    # A post-split trade replaces it and stays as booked.
     buy!(world, security, quantity: "1", price: "12", date: ~D[2026-02-10])
-    assert Decimal.equal?(Ledger.latest_trade_prices()[security.id].price, Decimal.new("12"))
+    assert Decimal.equal?(price.(~D[2026-03-01]).close, Decimal.new("12"))
   end
 end

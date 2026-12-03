@@ -72,6 +72,10 @@ defmodule Portfolixir.Catalog.Quotes do
   One `DISTINCT ON` query regardless of list size (#481 slice 2a fix round):
   the allocation breakdown prices its unheld SOLL rows from this instead of a
   per-security `latest/1` loop.
+
+  `through: date` serves the newest close dated on or before `date`: the
+  price on a day takes no close dated after it (ADR-0010's amendment of
+  2026-12-03), and the bounds store one dated tomorrow (F26).
   """
   def latest_by_security_ids(security_ids, opts \\ [])
 
@@ -81,6 +85,7 @@ defmodule Portfolixir.Catalog.Quotes do
     SecurityQuote
     |> where([q], q.security_id in ^security_ids)
     |> plausibly_dated()
+    |> dated_through(Keyword.get(opts, :through))
     |> positive_only(latest_opts(opts))
     |> distinct([q], q.security_id)
     |> order_by([q], asc: q.security_id, desc: q.date)
@@ -97,6 +102,9 @@ defmodule Portfolixir.Catalog.Quotes do
     |> limit(2)
     |> Repo.all()
   end
+
+  defp dated_through(query, nil), do: query
+  defp dated_through(query, %Date{} = through), do: where(query, [q], q.date <= ^through)
 
   # The latest reads take only positive closes unless told otherwise (#1473).
   defp latest_opts(opts), do: Keyword.put_new(opts, :positive, true)
@@ -129,6 +137,24 @@ defmodule Portfolixir.Catalog.Quotes do
     if Keyword.get(opts, :positive, false),
       do: where(query, [q], q.close > 0),
       else: query
+  end
+
+  @doc """
+  The securities among `security_ids` with a positive close stored after
+  `date`, as a `MapSet`: a retired security's newest close up to `date` is
+  then no stopped feed (ADR-0010's amendments of 2026-09-15 and
+  2026-12-03, `Portfolixir.Ledger.PriceOnDay`).
+  """
+  @spec positive_close_after([integer()], Date.t()) :: MapSet.t(integer())
+  def positive_close_after([], _date), do: MapSet.new()
+
+  def positive_close_after(security_ids, %Date{} = date) when is_list(security_ids) do
+    SecurityQuote
+    |> where([q], q.security_id in ^security_ids and q.date > ^date and q.close > 0)
+    |> distinct(true)
+    |> select([q], q.security_id)
+    |> Repo.all()
+    |> MapSet.new()
   end
 
   @doc """
@@ -260,11 +286,14 @@ defmodule Portfolixir.Catalog.Quotes do
   @doc """
   `latest_by_security_ids/2` in the current display basis (ADR-0028 §2):
   `%{security_id => %{date, close, stored_close, source, basis, adjusted?}}`,
-  each the most recent positive close.
+  each the most recent positive close (dated on or before `through:` when
+  given).
   """
-  def adjusted_latest_by_security_ids([]), do: %{}
+  def adjusted_latest_by_security_ids(security_ids, opts \\ [])
 
-  def adjusted_latest_by_security_ids(security_ids) when is_list(security_ids) do
+  def adjusted_latest_by_security_ids([], _opts), do: %{}
+
+  def adjusted_latest_by_security_ids(security_ids, opts) when is_list(security_ids) do
     events_by_security = split_events_by_security(security_ids)
 
     securities =
@@ -274,7 +303,7 @@ defmodule Portfolixir.Catalog.Quotes do
       |> Map.new(&{&1.id, &1})
 
     security_ids
-    |> latest_by_security_ids()
+    |> latest_by_security_ids(Keyword.take(opts, [:through]))
     |> Map.new(fn {security_id, quote_row} ->
       [row] =
         QuoteAdjustment.adjust_series(

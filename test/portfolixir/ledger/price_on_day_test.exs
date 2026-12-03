@@ -190,8 +190,8 @@ defmodule Portfolixir.Ledger.PriceOnDayTest do
     assert price_date == ahead(-10)
   end
 
-  defp obs(source, date, close, id \\ 0),
-    do: %{date: date, close: Decimal.new(close), currency: "EUR", price_source: source, id: id}
+  defp obs(source, date, close, seq \\ 0),
+    do: %{date: date, close: Decimal.new(close), currency: "EUR", price_source: source, seq: seq}
 
   describe "price/3, the one rule" do
     test "the newest observation dated on or before the day wins" do

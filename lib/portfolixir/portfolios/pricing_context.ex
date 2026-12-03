@@ -26,10 +26,11 @@ defmodule Portfolixir.Portfolios.PricingContext do
       entry inside this set means "no stored rate path", exactly as
       `Portfolixir.Fx.rate/3` reports it.
 
-  `trade_prices` needs no coverage set: the underlying read
-  (`Portfolixir.Ledger.latest_trade_prices/0`) is global and complete by
-  construction, which is also what makes the #406 fallback consistent across
-  surfaces.
+  `prices` is the price on today of every covered security
+  (`Portfolixir.Ledger.PriceOnDay.on_day/3`, ADR-0010's amendment of
+  2026-12-03): the newest of its close and the whole instance's priced
+  bookings (#406), which `quotes` (the newest close dated up to today) feeds.
+  It shares `security_ids` as its coverage set.
 
   `positions`, `cash_accounts` and `cash_balances` are optional: they are
   carried when several consumers of one read need them (the view valuation and
@@ -39,8 +40,10 @@ defmodule Portfolixir.Portfolios.PricingContext do
 
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.Quotes
+  alias Portfolixir.Clock
   alias Portfolixir.Fx
   alias Portfolixir.Ledger
+  alias Portfolixir.Ledger.PriceOnDay
   alias Portfolixir.Portfolios
 
   @hub "EUR"
@@ -48,7 +51,7 @@ defmodule Portfolixir.Portfolios.PricingContext do
   defstruct securities: %{},
             security_ids: MapSet.new(),
             quotes: %{},
-            trade_prices: %{},
+            prices: %{},
             hub_rates: %{},
             currencies: MapSet.new(),
             positions: nil,
@@ -133,20 +136,25 @@ defmodule Portfolixir.Portfolios.PricingContext do
     )
   end
 
-  # The market-data half every builder shares: securities and their latest
-  # adjusted quotes in two batched queries, the global trade-price fallback in
-  # one, and one hub-rate query for every currency that can appear in this read.
+  # The market-data half every builder shares: securities and their newest
+  # adjusted closes up to today in two batched queries, the price on today
+  # (ADR-0010's amendment of 2026-12-03) from those and the instance's priced
+  # bookings in three more, and one hub-rate query for every currency that
+  # can appear in this read.
   defp build_pricing(security_ids, extra_currencies) do
+    today = Clock.today()
     security_ids = security_ids |> Enum.uniq() |> Enum.sort()
     securities = Catalog.get_securities_by_ids(security_ids)
-    quotes = Quotes.adjusted_latest_by_security_ids(security_ids)
-    trade_prices = Ledger.latest_trade_prices()
+    quotes = Quotes.adjusted_latest_by_security_ids(security_ids, through: today)
+
+    prices =
+      PriceOnDay.on_day(security_ids, today, :instance, securities: securities, closes: quotes)
 
     currencies =
       [@hub]
       |> Kernel.++(List.wrap(extra_currencies))
       |> Kernel.++(Enum.map(Map.values(securities), & &1.currency_code))
-      |> Kernel.++(Enum.map(Map.values(trade_prices), & &1.currency))
+      |> Kernel.++(for %{currency: currency} <- Map.values(prices), do: currency)
       |> Enum.filter(&is_binary/1)
       |> Enum.uniq()
 
@@ -154,7 +162,7 @@ defmodule Portfolixir.Portfolios.PricingContext do
       securities: securities,
       security_ids: MapSet.new(security_ids),
       quotes: quotes,
-      trade_prices: trade_prices,
+      prices: prices,
       hub_rates: Fx.hub_rates(currencies),
       currencies: MapSet.new(currencies)
     }
@@ -198,8 +206,18 @@ defmodule Portfolixir.Portfolios.PricingContext do
     end
   end
 
-  @doc "The global latest own trade price per security (always complete)."
-  def trade_prices(%__MODULE__{} = context), do: context.trade_prices
+  @doc """
+  The price on today of `security_id` (`Portfolixir.Ledger.PriceOnDay`), or
+  `:miss` when this context did not load it. `{:ok, nil}` means "covered,
+  and nothing prices it".
+  """
+  def price(%__MODULE__{} = context, security_id) do
+    if MapSet.member?(context.security_ids, security_id) do
+      {:ok, Map.get(context.prices, security_id)}
+    else
+      :miss
+    end
+  end
 
   @doc """
   `Fx.convert/3` for this read: resolved from the preloaded hub rates when both

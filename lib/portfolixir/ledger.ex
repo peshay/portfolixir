@@ -22,8 +22,6 @@ defmodule Portfolixir.Ledger do
 
   alias Ecto.Multi
   alias Portfolixir.Actor
-  alias Portfolixir.Catalog.QuoteAdjustment
-  alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Catalog.Security
   alias Portfolixir.Clock
   alias Portfolixir.DeltaCursor
@@ -215,10 +213,10 @@ defmodule Portfolixir.Ledger do
   compared blindly across currencies.
 
   Open lots are priced by the rule the holdings and the valuation's total
-  use (`Valuation.price_points/2`, ADR-0010's amendment of 2026-06-10;
-  #1369): the latest quote close in the split-adjusted display basis
-  (ADR-0028 §2), else the last own trade price across all portfolios, in
-  the security's own currency, else none. Each lot names it in
+  use (`Valuation.price_points/2`, ADR-0010's amendments of 2026-06-10 and
+  2026-12-03; #1369): the price on today (`Portfolixir.Ledger.PriceOnDay`)
+  in the split-adjusted display basis (ADR-0028 §2), in the security's own
+  currency, else none. Each lot names it in
   `price_source` (`:quote | :trade | nil`) and `price_date`, so a lot and
   the holding it is part of are priced by one function.
 
@@ -370,9 +368,10 @@ defmodule Portfolixir.Ledger do
   `cost_basis`/`avg_cost`/unrealized P&L are nil too.
 
   Each row is priced by the rule the valuation's total uses
-  (`Valuation.price_points/2`, ADR-0010's amendment of 2026-06-10): the
-  latest quote close in the split-adjusted display basis (ADR-0028 §2), else
-  the last own trade price across all portfolios, else none. The row names
+  (`Valuation.price_points/2`, ADR-0010's amendments of 2026-06-10 and
+  2026-12-03): the price on today (`Portfolixir.Ledger.PriceOnDay`), the
+  newest close or priced booking of any portfolio in the split-adjusted
+  display basis (ADR-0028 §2), else none. The row names
   it in `price_source` (`:quote | :trade | nil`) and `price_date` (#1316,
   #1332); the per-category result (`Portfolixir.Portfolios.CategoryResult`)
   rolls these rows up as they are (#1368). Pass `:prices`
@@ -401,8 +400,8 @@ defmodule Portfolixir.Ledger do
     positions = Positions.calculate(transactions)
 
     # #1316, #1332 (ADR-0010; plan D-6): every row is priced by the rule the
-    # valuation's total uses — quote, else the last own trade price — so a
-    # row and the total it adds into cannot disagree.
+    # valuation's total uses — the price on today — so a row and the total
+    # it adds into cannot disagree.
     points =
       positions
       |> Enum.map(fn {{_account_id, security_id}, _quantity} -> security_id end)
@@ -2109,7 +2108,8 @@ defmodule Portfolixir.Ledger do
 
   Every current read of the ledger calls it — the cash balances, the
   positions, the holdings, the held set, the FIFO match, the cost lots, the
-  trade-price fallback and the tax staleness count — and so does every read
+  booked prices of the price on a day (`Portfolixir.Ledger.PriceOnDay`) and
+  the tax staleness count — and so does every read
   built on them (the valuation, the allocation, the risk lens, the policy
   findings). The performance walk applies a booking on its day and walks to
   today, so the total and the walk's end value agree by construction. A
@@ -2270,67 +2270,6 @@ defmodule Portfolixir.Ledger do
   defp securities_accounts_by_id(ids) do
     Repo.all(from(a in SecuritiesAccount, where: a.id in ^Enum.uniq(ids)))
     |> Map.new(&{&1.id, &1})
-  end
-
-  @doc """
-  The most recent own trade price per security across all portfolios.
-
-  Like `latest_trade_prices/1` but global: the classification view values
-  positions held in any portfolio, so the price fallback must not be scoped to
-  one portfolio. Returns
-  `%{security_id => %{price: Decimal, currency: String.t(), date: Date.t()}}`.
-  A trade dated after today is no observation yet (`counts_as_of/2`).
-  """
-  def latest_trade_prices do
-    from(t in Transaction,
-      where: t.type in ["buy", "sell"] and not is_nil(t.price),
-      order_by: [asc: t.security_id, desc: t.date, desc: t.id],
-      distinct: t.security_id,
-      select: {t.security_id, %{price: t.price, currency: t.currency_code, date: t.date}}
-    )
-    |> counts_as_of()
-    |> Repo.all()
-    |> adjust_trade_prices()
-  end
-
-  @doc """
-  The most recent own trade price per security in one portfolio.
-
-  A buy or sell is a price observation; the valuation and the performance
-  walk fall back to it when a security has no quote yet (Portfolio
-  Performance seeds prices from bookings the same way). Returns
-  `%{security_id => %{price: Decimal, currency: String.t(), date: Date.t()}}`.
-  A trade dated after today is no observation yet (`counts_as_of/2`).
-  """
-  def latest_trade_prices(portfolio_id) when is_integer(portfolio_id) do
-    from(t in Transaction,
-      where:
-        t.portfolio_id == ^portfolio_id and t.type in ["buy", "sell"] and not is_nil(t.price),
-      order_by: [asc: t.security_id, desc: t.date, desc: t.id],
-      distinct: t.security_id,
-      select: {t.security_id, %{price: t.price, currency: t.currency_code, date: t.date}}
-    )
-    |> counts_as_of()
-    |> Repo.all()
-    |> adjust_trade_prices()
-  end
-
-  # A fallback trade price is always raw basis (ADR-0028 §2): divide it by
-  # the cumulative ratio of splits effective after the trade's date so it
-  # prices post-split quantities in the current basis.
-  defp adjust_trade_prices(rows) do
-    events_by_security = rows |> Enum.map(&elem(&1, 0)) |> Quotes.split_events_by_security()
-
-    Map.new(rows, fn {security_id, entry} ->
-      case Map.get(events_by_security, security_id) do
-        nil ->
-          {security_id, entry}
-
-        events ->
-          price = QuoteAdjustment.display_trade_price(entry.price, entry.date, events)
-          {security_id, %{entry | price: price}}
-      end
-    end)
   end
 
   defp ordered_transactions do
