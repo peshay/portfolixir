@@ -6,12 +6,13 @@ defmodule Portfolixir.Portfolios.PolicyFindingsMemoTest do
   use Portfolixir.DataCase, async: false
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, buy!: 3, create_security!: 1, deposit!: 3, put_quote!: 3]
+    only: [base_world: 1, buy!: 3, create_security!: 1, deposit!: 3, deposit!: 4, put_quote!: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Derived.Memo
   alias Portfolixir.DerivedConfig
+  alias Portfolixir.Fx
   alias Portfolixir.Portfolios.PolicyFindings
   alias Portfolixir.Portfolios.PolicyRules
 
@@ -102,5 +103,123 @@ defmodule Portfolixir.Portfolios.PolicyFindingsMemoTest do
 
     widened = PolicyFindings.for_portfolio(world.portfolio.id, view: view.id)
     assert %{state: :ok} = Enum.find(widened.findings, &(&1.rule_id == context_rule.id))
+  end
+
+  # A holder portfolio: Gamma, never quoted, bought once at 100, beside Delta,
+  # quoted, at 400. The valuation prices Gamma at the newest trade on the
+  # whole instance (#406), so Gamma is 20 % of the holder's valued positions
+  # until a trade elsewhere moves its price.
+  defp holder_with_gamma_cap(threshold) do
+    holder = base_world(name: "Holder")
+    gamma = create_security!(name: "Gamma Rail NV", ticker: "GAM")
+    delta = create_security!(name: "Delta Grid SA", ticker: "DLT")
+    start = Date.add(today(), -5)
+
+    deposit!(holder, "1000", start)
+    buy!(holder, gamma, quantity: "1", price: "100", date: start)
+    buy!(holder, delta, quantity: "4", price: "100", date: start)
+    put_quote!(delta, start, "100")
+
+    {:ok, rule} =
+      PolicyRules.create_rule(Actor.owner_ui(), %{
+        portfolio_id: holder.portfolio.id,
+        name: "Gamma at most #{threshold} %",
+        version: %{
+          subject_type: "security",
+          security_id: gamma.id,
+          measure: "weight",
+          kind: "cap",
+          threshold: threshold,
+          severity: "hard"
+        }
+      })
+
+    %{holder: holder, gamma: gamma, rule: rule, start: start}
+  end
+
+  defp finding(portfolio_id, rule) do
+    portfolio_id
+    |> PolicyFindings.for_portfolio()
+    |> Map.fetch!(:findings)
+    |> Enum.find(&(&1.rule_id == rule.id))
+  end
+
+  defp rebuilt(portfolio_id, rule),
+    do: DerivedConfig.with_layer_off(fn -> finding(portfolio_id, rule) end)
+
+  # User story (ADR-0049, amendment of 2026-12-03; ADR-0039 I1; R-007, #1513):
+  # As the operator's agent reading the alarm list on a schedule,
+  # I want a trade in another portfolio that reprices a security my portfolio
+  # holds to reach the findings read at once,
+  # so that the list never says "ok" for a cap the holding now breaches.
+  #
+  # Acceptance criteria:
+  # - With the derived layer on, a buy of the same unquoted security in a
+  #   second portfolio, dated after the holder's own trade, moves the
+  #   holder's served finding: Gamma's weight 20 % (ok under a 30 % cap)
+  #   becomes 50 % (breached), exactly the finding its rebuild with the layer
+  #   off answers.
+  test "a trade in a second portfolio leaves the served finding equal to its rebuild" do
+    %{holder: holder, gamma: gamma, rule: rule, start: start} = holder_with_gamma_cap("30")
+
+    before = finding(holder.portfolio.id, rule)
+    assert %{state: :ok} = before
+    assert Decimal.equal?(before.value, Decimal.new("20"))
+
+    other = base_world(name: "Other")
+    deposit!(other, "1000", start)
+    buy!(other, gamma, quantity: "1", price: "400", date: Date.add(start, 1))
+
+    served = finding(holder.portfolio.id, rule)
+
+    assert served == rebuilt(holder.portfolio.id, rule)
+    assert %{state: :breached} = served
+    assert Decimal.equal?(served.value, Decimal.new("50"))
+  end
+
+  # User story (ADR-0049, amendment of 2026-12-03; ADR-0039 I1; R-007, #1513):
+  # As the operator's agent reading the alarm list on a schedule,
+  # I want a rate write in the currency of the trade that prices my holding
+  # to reach the findings read at once,
+  # so that a finding never outlives the rate it was converted at.
+  #
+  # Acceptance criteria:
+  # - The holder is EUR-only, so a rate write does not reach its own basis;
+  #   Gamma is priced at a second portfolio's trade of 500 USD.
+  # - At 1 EUR = 1.25 USD Gamma is 400 EUR, 50 % (ok under a 60 % cap); a
+  #   rate write of 0.3125 makes it 1600 EUR, 80 % (breached), exactly the
+  #   finding its rebuild with the layer off answers.
+  test "a rate write in the pricing trade's currency leaves the served finding equal to its rebuild" do
+    %{holder: holder, gamma: gamma, rule: rule, start: start} = holder_with_gamma_cap("60")
+
+    rate! = fn rate ->
+      {:ok, _} =
+        Fx.upsert_many([
+          %{
+            base_currency: "EUR",
+            quote_currency: "USD",
+            date: start,
+            rate: rate,
+            source: "manual"
+          }
+        ])
+    end
+
+    rate!.("1.25")
+    other = base_world(name: "Other", cash_currency: "USD")
+    deposit!(other, "1000", start, currency: "USD")
+    buy!(other, gamma, quantity: "1", price: "500", date: Date.add(start, 1), currency: "USD")
+
+    before = finding(holder.portfolio.id, rule)
+    assert %{state: :ok} = before
+    assert Decimal.equal?(before.value, Decimal.new("50"))
+
+    rate!.("0.3125")
+
+    served = finding(holder.portfolio.id, rule)
+
+    assert served == rebuilt(holder.portfolio.id, rule)
+    assert %{state: :breached} = served
+    assert Decimal.equal?(served.value, Decimal.new("80"))
   end
 end
