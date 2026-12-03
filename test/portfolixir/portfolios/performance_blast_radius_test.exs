@@ -165,6 +165,42 @@ defmodule Portfolixir.Portfolios.PerformanceBlastRadiusTest do
     assert foreign_security.portfolio.id in affected
   end
 
+  # User story (ADR-0039, amendment of 2026-12-03; R-008, #1514):
+  # As the operator's agent reading a portfolio's performance,
+  # I want a rate write to reach a portfolio whose walk converts in a
+  # booking's own currency,
+  # so that its stored walk is never served at a rate that was replaced.
+  #
+  # Acceptance criteria:
+  # - An EUR portfolio with an EUR account and an EUR security, whose only
+  #   foreign-currency touch is a delivery booked at a USD price, is in the
+  #   exchange-rate radius (the third currency set the walk reads).
+  # - A portfolio whose delivery is priced in its base currency stays out.
+  test "an exchange rate invalidates a portfolio whose only foreign touch is a booking's currency" do
+    booked_foreign = world("Booked Foreign", "EUR")
+    booked_domestic = world("Booked Domestic", "EUR")
+    eur_security = security!(%{isin: "DE000BLAST06"})
+
+    for {w, currency} <- [{booked_foreign, "USD"}, {booked_domestic, "EUR"}] do
+      {:ok, _delivery} =
+        Ledger.create_transaction(Actor.owner_ui(), %{
+          portfolio_id: w.portfolio.id,
+          securities_account_id: w.depot.id,
+          security_id: eur_security.id,
+          type: "inbound_delivery",
+          date: ~D[2024-01-10],
+          quantity: Decimal.new("10"),
+          price: Decimal.new("100"),
+          currency_code: currency
+        })
+    end
+
+    affected = BlastRadius.for_exchange_rate()
+
+    assert booked_foreign.portfolio.id in affected
+    refute booked_domestic.portfolio.id in affected
+  end
+
   test "accounts and depots invalidate their owning portfolio" do
     a = world("Account A")
 
