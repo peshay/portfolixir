@@ -854,6 +854,27 @@ defmodule PortfolixirWeb.Dashboard.Widget do
 
   defp bar_width(_value, _largest), do: nil
 
+  attr(:role, :string, default: nil, doc: "the S's `data-role`, on its figure's slot")
+  slot(:figure, required: true, doc: "the figure, a `figure/1` without its sub line")
+  slot(:line, doc: "the figure's line")
+  slot(:companion, doc: "the course in miniature, or one companion")
+
+  @doc """
+  An S's slots (ADR-0062's amendment of 2026-12-03, point 1; the content
+  table's column S; Sprint 34 C2): the figure, its line and the course in
+  miniature or one companion, each in its slot, so on the grid they stand
+  on the row's shared lines (G1). An S draws them at every width, in the
+  kind's `:shared` so they are drawn once, never a list; the footer holds
+  its one link.
+  """
+  def short(assigns) do
+    ~H"""
+    <div class="widget-short__figure" data-slot="figure" data-role={@role}><%= render_slot(@figure) %></div>
+    <div :if={@line != []} class="widget-short__line" data-slot="line"><%= render_slot(@line) %></div>
+    <div :if={@companion != []} class="widget-short__companion" data-slot="companions"><%= render_slot(@companion) %></div>
+    """
+  end
+
   attr(:label, :string, default: nil)
   attr(:size, :atom, values: [:s, :m, :secondary], default: :s)
   attr(:sign, :any, default: nil, doc: "a Decimal, :positive or :negative: the figure's sign")

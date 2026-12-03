@@ -13,6 +13,7 @@ defmodule PortfolixirWeb.DashboardDriftBasisTest do
   alias Portfolixir.Actor
   alias Portfolixir.Classifications
   alias Portfolixir.Clock
+  alias Portfolixir.Dashboards
   alias Portfolixir.Portfolios.Targets
 
   defp text(nodes),
@@ -118,6 +119,28 @@ defmodule PortfolixirWeb.DashboardDriftBasisTest do
   defp off_target(doc),
     do: Floki.find(doc, "#dashboard-attention [data-form='wide'] [data-role='drift-alert']")
 
+  # „Abseits des Ziels“ at S (the template's) draws the count alone since
+  # Sprint 34 C2: its figure.
+  defp off_target_count(doc) do
+    [count] = Floki.find(doc, "#dashboard-attention [data-slot='figure'] .widget-figure__value")
+    count |> text() |> String.split() |> hd() |> String.to_integer()
+  end
+
+  # Both drift widgets at L, where „Abseits des Ziels“ lists its rows: a
+  # stored dashboard, which „/“ then opens.
+  defp loaded_large(conn) do
+    {:ok, _} =
+      Dashboards.create_dashboard(Actor.owner_ui(), %{
+        "name" => "Drift",
+        "layout" => [
+          %{"kind" => "off_target", "size" => "L", "col" => 1, "row" => 1},
+          %{"kind" => "allocation_drift", "size" => "L", "col" => 7, "row" => 1}
+        ]
+      })
+
+    loaded(conn)
+  end
+
   defp arithmetic(doc),
     do: Floki.find(doc, "#dashboard-allocation-drift [data-role='drift-arithmetic']")
 
@@ -135,6 +158,8 @@ defmodule PortfolixirWeb.DashboardDriftBasisTest do
   #   a subcategory beyond its target is counted by both, and a drift of
   #   exactly 5.0 pp too (Python decimal: 1000 / 2000 − 0.45 = 0.05).
   # - Both say the rule: „±5 pp or more“, every level of the tree.
+  # - At S (the template's) „Abseits des Ziels“ counts them; at L it names
+  #   the same rows (until Sprint 34 C2 the S's wide form named them).
   test "both drift widgets count the same rows: every level, inclusive at 5 pp",
        %{conn: conn} do
     world = two_thirds_invested()
@@ -169,12 +194,15 @@ defmodule PortfolixirWeb.DashboardDriftBasisTest do
     doc = loaded(conn)
     names = fn nodes -> nodes |> Enum.map(&text/1) |> Enum.map(&hd(String.split(&1))) end
 
-    assert Enum.sort(names.(off_target(doc))) == Enum.sort(names.(arithmetic(doc)))
+    assert off_target_count(doc) == 3
     assert length(arithmetic(doc)) == 3
     assert foot(doc) =~ "3 at ±5 pp or more"
 
     assert text(Floki.find(doc, "#dashboard-attention [data-role='attention-explainer']")) =~
              "±5 pp or more off their target weight, at every tree level"
+
+    large = loaded_large(conn)
+    assert Enum.sort(names.(off_target(large))) == Enum.sort(names.(arithmetic(large)))
   end
 
   test "a drift of exactly 5 pp is off target in both widgets, as min_drift=0.05 reads it",
@@ -215,8 +243,11 @@ defmodule PortfolixirWeb.DashboardDriftBasisTest do
     assert Enum.map(api["categories"], & &1["name"]) == ["Core"]
 
     doc = loaded(conn)
-    assert length(off_target(doc)) == 2
+    assert off_target_count(doc) == 2
     assert length(arithmetic(doc)) == 2
+
+    # At L the rows themselves (until Sprint 34 C2 the S's wide form).
+    assert length(off_target(loaded_large(conn))) == 2
   end
 
   # User story:

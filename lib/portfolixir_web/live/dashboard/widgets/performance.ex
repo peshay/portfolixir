@@ -155,6 +155,21 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
         <p :if={@card == :error} class="hint" data-role="performance-failed">
           <%= gettext("Computation failed. Reload retries.") %>
         </p>
+        <%!-- Sprint 34 C2 (ADR-0062's amendment of 2026-12-03, point 1; the
+             content table's S): at every width the period's TTWROR, its
+             basis (the TTWROR's period and the view) and the course in
+             miniature. --%>
+        <Widget.short :if={@item.size == "S" && @result} role="performance-figure">
+          <:figure>
+            <Widget.figure size={:s}>
+              <span class={sign_class(@result.ttwror)} data-role="performance-ttwror"><%= percent(@result.ttwror) %></span>
+            </Widget.figure>
+          </:figure>
+          <:line><%= gettext("TTWROR · %{period}", period: @label) %><%= if @scope_label, do: " · " <> @scope_label %></:line>
+          <:companion>
+            <Line.sparkline values={Enum.map(@result.series, & &1.value)} role="performance-spark" />
+          </:companion>
+        </Widget.short>
       </:shared>
       <%= if @item.size == "XL" do %>
         <p :if={@result} class="hint" data-role="performance-stack-line">
@@ -165,12 +180,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
         <.one_day :if={one_day?(@bands)} />
         <.stack :if={not one_day?(@bands)} bands={@bands} uid={@uid} />
       <% else %>
-        <.headline :if={@result} result={@result} label={@label} end_value={@item.size == "L"} size={if @item.size == "L", do: :m, else: :s} />
-        <Line.sparkline
-          :if={@result && @item.size == "S"}
-          values={Enum.map(@result.series, & &1.value)}
-          role="performance-spark"
-        />
+        <.headline :if={@result && @item.size == "L"} result={@result} label={@label} end_value={true} size={:m} />
         <Line.chart
           :if={@result && @item.size == "L" && not one_day?(@result)}
           id={"performance-line" <> @uid}
@@ -179,7 +189,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
         />
         <.one_day :if={@result && @item.size == "L" && one_day?(@result)} />
       <% end %>
-      <:compact>
+      <:compact :if={@item.size != "S"}>
         <div :if={@result} class="widget-figure" data-compact-role="performance">
           <strong class={["widget-figure__value num", sign_class(@result.ttwror)]}><%= percent(@result.ttwror) %></strong>
           <small class="widget-figure__sub"><%= gettext("TTWROR · %{period}", period: @label) %></small>

@@ -67,6 +67,8 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
   end
 
   defp compact(doc, widget), do: Floki.find(doc, "##{widget} [data-form='compact']")
+  # An S's slot (Sprint 34 C2): what it draws at every width.
+  defp slot(doc, widget, name), do: Floki.find(doc, "##{widget} [data-slot='#{name}']")
   defp wide(doc, widget), do: Floki.find(doc, "##{widget} [data-form='wide']")
 
   defp money(value), do: Format.money(Decimal.new(value))
@@ -95,12 +97,12 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
   # so that the widget and the API never disagree.
   #
   # Acceptance criteria:
-  # - Wide at S (the template's, Sprint 31 D4): the total and its currency
-  #   equal GET /api/v1/valuation; its change is the dashboard period's
-  #   (1J) TTWROR of GET /api/v1/performance?period=1y.
-  # - Compact: the total and its change over the item's period (1J), the
-  #   1Y TTWROR of ?period=1y; since the S32 closing act no strip of four
-  #   rows under them (the compact forms at S, below).
+  # - At S (the template's), at every width since Sprint 34 C2 (ADR-0062's
+  #   amendment of 2026-12-03, point 1): the figure is the total and its
+  #   currency of GET /api/v1/valuation, its line the dashboard period's
+  #   (1J) TTWROR of GET /api/v1/performance?period=1y, its companion the
+  #   course in miniature; one markup, no compact form beside it (until
+  #   Sprint 34 the compact form drew the total and its change again).
   # - The strip at M: dashboard_d4_widgets_test.exs.
   test "„Gesamtwert“ draws GET /api/v1/valuation and the performance read", %{conn: conn} do
     seed()
@@ -109,45 +111,44 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
     one_year = api("/api/v1/performance?period=1y")
 
     total = money(valuation["total_with_cash"])
-    wide = wide(doc, "dashboard-wealth")
-    assert text(Floki.find(wide, "[data-count-digits]")) == total
-    assert text(Floki.find(wide, ".value-suffix")) == valuation["base_currency"]
+    figure = slot(doc, "dashboard-wealth", "figure")
+    assert text(Floki.find(figure, "[data-count-digits]")) == total
+    assert text(Floki.find(figure, ".value-suffix")) == valuation["base_currency"]
 
-    assert text(Floki.find(wide, "[data-role='card-period-change']")) ==
+    assert text(slot(doc, "dashboard-wealth", "line")) ==
              percent(one_year["ttwror"]) <> " TTWROR · 1Y"
 
-    assert Floki.find(wide, "svg[data-role='total-spark']") != []
-    assert Floki.find(wide, "#dashboard-kpi-strip") == []
+    assert Floki.find(slot(doc, "dashboard-wealth", "companions"), "svg[data-role='total-spark']") !=
+             []
 
-    compact = compact(doc, "dashboard-wealth")
-    assert text(Floki.find(compact, ".widget-total__figure")) =~ total
-
-    assert text(Floki.find(compact, ".widget-total__sub")) ==
-             percent(one_year["ttwror"]) <> " TTWROR · 1Y"
-
-    assert Floki.find(compact, ".widget-row") == []
+    assert Floki.find(doc, "#dashboard-kpi-strip") == []
+    assert compact(doc, "dashboard-wealth") == []
   end
 
   # User story (the S32 closing act, PR 2's design critic; board 06, board
-  # 07 ② 2 and 7; crop u393):
-  # As the operator reading „Überblick“ on a phone, where two S stand side
-  # by side,
-  # I want each S in its compact form as the anatomy draws it — its
-  # figure and one line under it —,
-  # so that the two tiles are not 700 px tall and nothing in them is cut.
+  # 07 ② 2 and 7; crop u393; since Sprint 34 C2 at every width, ADR-0062's
+  # amendment of 2026-12-03, point 1):
+  # As the operator reading „Überblick“, on a phone as at the desk,
+  # I want each S as the anatomy draws it — its figure and one line under
+  # it —, the same at every width,
+  # so that the tiles are not 700 px tall, nothing in them is cut, and an
+  # S says the same wherever I read it.
   #
   # Acceptance criteria:
   # - „Gesamtwert“: the total of GET /api/v1/valuation and one line, the
   #   item's period's TTWROR (1J) of GET /api/v1/performance?period=1y;
   #   Sprint 31's strip of four rows (TTWROR, Cashquote, Letzte Buchung,
   #   Kurse) is gone, as Sprint 32 E4 removed it from the wide form.
-  # - „Datenqualität“ at S: how many findings there are as the figure,
-  #   the most severe one's short line under it (its link the list's).
-  # - „Fällig“ (S only): the next date of GET /api/v1/events/upcoming as
-  #   the figure, its security and kind as the line, the rest behind
-  #   „+n more“.
-  # - No list row (`.widget-row`) in any of the three.
-  test "the compact forms at S are a figure and one line", %{conn: conn} do
+  # - „Datenqualität“ at S: how many findings there are as the figure (as
+  #   many as L lists), the most severe one's short line under it (its
+  #   link the list's; until Sprint 34 the S listed three findings and
+  #   „+n more“).
+  # - „Fällig“ at S: the next date of GET /api/v1/events/upcoming as the
+  #   figure, its security as the line, how many more in the footer (until
+  #   Sprint 34 the rest unfolded behind „+n more“ in the compact form).
+  # - No compact form and no list row (`.widget-row`, `ul`) in any of the
+  #   three.
+  test "an S is a figure and one line at every width", %{conn: conn} do
     world = seed()
 
     for {security, days} <- [{world.fresh, 3}, {world.stale, 12}, {world.fresh, 20}] do
@@ -166,48 +167,40 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
     one_year = api("/api/v1/performance?period=1y")
     [next | rest] = api("/api/v1/events/upcoming?days=30")["events"]
 
-    total = compact(doc, "dashboard-wealth")
-    assert text(Floki.find(total, ".widget-total__figure")) =~ money(valuation["total_with_cash"])
+    assert text(slot(doc, "dashboard-wealth", "figure")) =~ money(valuation["total_with_cash"])
 
-    assert text(Floki.find(total, ".widget-total__sub")) ==
+    assert text(slot(doc, "dashboard-wealth", "line")) ==
              percent(one_year["ttwror"]) <> " TTWROR · 1Y"
 
     for role <- ~w(kpi-ttwror kpi-cash-quote kpi-last-booking kpi-freshness) do
-      assert Floki.find(total, "[data-compact-role='#{role}']") == []
+      assert Floki.find(doc, "#dashboard-wealth [data-compact-role='#{role}']") == []
     end
 
-    quality = compact(doc, "dashboard-data-quality")
-    shown = doc |> wide("dashboard-data-quality") |> Floki.find(".widget-findings__item")
-    more = doc |> wide("dashboard-data-quality") |> Floki.find("[data-role='data-quality-more']")
+    count =
+      conn
+      |> loaded_at([{"data_quality", "L"}])
+      |> compact("dashboard-data-quality")
+      |> Floki.find("[data-compact-role^='dq-']")
+      |> length()
 
-    more =
-      if more == [],
-        do: 0,
-        else: more |> text() |> String.replace(~r/\D/, "") |> String.to_integer()
+    assert text(slot(doc, "dashboard-data-quality", "figure")) == ngettext_open_points(count)
+    # The world's one stale quote is its most severe finding (an
+    # attention; the rest are notes).
+    [first] = Floki.find(slot(doc, "dashboard-data-quality", "line"), "a")
+    assert hd(Floki.attribute(first, "class")) =~ "is-attention"
+    assert Floki.attribute(first, "data-role") == ["dq-quotes"]
 
-    count = length(shown) + more
-
-    assert quality
-           |> Floki.find("[data-compact-role='data-quality-count'] .widget-figure__value")
-           |> text() ==
-             ngettext_open_points(count)
-
-    assert text(Floki.find(quality, "[data-compact-role='data-quality-first']")) ==
-             text(hd(shown))
-
-    due = compact(doc, "dashboard-upcoming")
-
-    assert text(Floki.find(due, "[data-compact-role='upcoming-next'] .widget-figure__value")) ==
+    assert text(slot(doc, "dashboard-upcoming", "figure")) ==
              Format.date(Date.from_iso8601!(next["date"]))
 
-    assert text(Floki.find(due, "[data-compact-role='upcoming-next'] .widget-figure__sub")) =~
-             "Fresh Co"
+    assert text(slot(doc, "dashboard-upcoming", "line")) =~ "Fresh Co"
 
-    assert text(Floki.find(due, "[data-compact-role='upcoming-more'] summary")) ==
+    assert text(Floki.find(doc, "#dashboard-upcoming [data-role='upcoming-more']")) ==
              "+#{length(rest)} more"
 
     for widget <- ~w(dashboard-wealth dashboard-data-quality dashboard-upcoming) do
-      assert Floki.find(compact(doc, widget), ".widget-row") == [], widget
+      assert compact(doc, widget) == [], widget
+      assert Floki.find(doc, "##{widget} .widget-row, ##{widget} ul") == [], widget
     end
   end
 
@@ -221,10 +214,11 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
   # so that a count never promises a list of another size.
   #
   # Acceptance criteria:
-  # - Wide at S (the template's, Sprint 31 D4: one short counted line per
-  #   finding) and compact at L (a row per finding; the S's compact form
-  #   is its figure and one line since the S32 closing act): the
-  #   stale-quote and the missing-logo counts equal the lengths of GET
+  # - At S (the template's): the line is the most severe finding's short
+  #   counted line, here the stale quotes (until Sprint 34 C2 the S's wide
+  #   form drew one short line per finding, the missing logos' included).
+  # - Wide and compact at L (a row per finding): the stale-quote and the
+  #   missing-logo counts equal the lengths of GET
   #   /api/v1/securities?data_quality=<set> over the held securities.
   test "„Datenqualität“ counts what GET /api/v1/securities lists", %{conn: conn} do
     seed()
@@ -235,15 +229,17 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
     assert stale == 1
     assert logo == 2
 
-    wide = wide(doc, "dashboard-data-quality")
-    compact = conn |> loaded_at([{"data_quality", "L"}]) |> compact("dashboard-data-quality")
+    line = slot(doc, "dashboard-data-quality", "line")
+    assert text(Floki.find(line, "[data-role='dq-quotes']")) == "#{stale} quote older than 7 days"
 
-    assert text(Floki.find(wide, "[data-role='dq-quotes']")) == "#{stale} quote older than 7 days"
+    large = loaded_at(conn, [{"data_quality", "L"}])
+    wide = wide(large, "dashboard-data-quality")
+    compact = compact(large, "dashboard-data-quality")
 
     assert text(Floki.find(compact, "[data-compact-role='dq-quotes']")) ==
              "one held security without a quote in 7 days"
 
-    assert text(Floki.find(wide, "[data-role='dq-logo']")) == "#{logo} securities without a logo"
+    assert text(Floki.find(wide, "[data-role='dq-logo']")) =~ "#{logo} without a logo"
     assert text(Floki.find(compact, "[data-compact-role='dq-logo']")) =~ "#{logo} without a logo"
   end
 
@@ -254,10 +250,12 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
   # so that the widget and the agent list the same dates.
   #
   # Acceptance criteria:
-  # - Wide and compact: the rows are the route's events, in its order, each
-  #   with its date and its security; the compact form (an S, since the
-  #   S32 closing act) the next one as its figure, the rest behind „+n
-  #   more“.
+  # - At M (Sprint 34 C1), the wide form: the rows are the route's events,
+  #   in its order, each with its date and its security.
+  # - At S (the template's): the figure is the route's first event's date,
+  #   linked to its security's events; the footer says how many more
+  #   (until Sprint 34 C2 the S's wide form drew two dated lines and its
+  #   compact form the rest behind „+n more“).
   test "„Fällig“ lists GET /api/v1/events/upcoming", %{conn: conn} do
     world = seed()
 
@@ -282,69 +280,59 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
          Format.date(Date.from_iso8601!(event["date"]))}
       end)
 
+    [next_link] = Floki.find(slot(doc, "dashboard-upcoming", "figure"), "a")
+    assert {hd(Floki.attribute(next_link, "href")), text(next_link)} == hd(expected)
+
+    assert text(Floki.find(doc, "#dashboard-upcoming [data-role='upcoming-more']")) ==
+             "+1 more"
+
     wide =
-      doc
+      conn
+      |> loaded_at([{"due", "M"}])
       |> wide("dashboard-upcoming")
       |> Floki.find("[data-role='upcoming-event']")
       |> Enum.map(&{hd(Floki.attribute(&1, "href")), text(Floki.find(&1, ".num"))})
 
-    compact =
-      doc
-      |> compact("dashboard-upcoming")
-      |> Floki.find("[data-role='upcoming-next-link'], [data-role='upcoming-event']")
-      |> Enum.map(fn link ->
-        date =
-          if Floki.find(link, ".num") == [], do: text(link), else: text(Floki.find(link, ".num"))
-
-        {hd(Floki.attribute(link, "href")), date}
-      end)
-
     assert wide == expected
-    assert compact == expected
+  end
 
-    # At S (the template's) the wide form draws two dated lines and the
-    # rest behind „+n more“, in the same order, and a short basis line
-    # (Sprint 31 closing act, DS1's follow-up; board 02 ⑨).
-    shown =
-      doc
-      |> wide("dashboard-upcoming")
-      |> Floki.find(".widget-due--next > li [data-role='upcoming-event']")
+  # User story (Sprint 34 C2; ADR-0062's amendment of 2026-12-03, point
+  # 1; until then Sprint 31's closing act drew two dates on a line each and
+  # the rest behind „+n more“, a disclosure in the widget):
+  # As the operator reading „Fällig“ at S,
+  # I want the next date and its security, and the basis where nothing
+  # more is due,
+  # so that the small widget says the same at every width and nothing due
+  # is hidden in a list it cannot hold.
+  #
+  # Acceptance criteria:
+  # - One upcoming date: the figure is its date, the line its security; the
+  #   footer the short basis, no „+n more“; no list, no disclosure.
+  test "„Fällig“ at S shows the next date, and the basis when no more is due", %{conn: conn} do
+    world = seed()
 
-    assert length(shown) == min(length(expected), 2)
+    {:ok, _event} =
+      Events.create_event(Actor.owner_ui(), %{
+        security_id: world.fresh.id,
+        kind: "earnings",
+        timing: "exact",
+        source_quality: "primary",
+        date: Date.add(world.today, 3)
+      })
+
+    doc = loaded(conn)
+
+    assert text(slot(doc, "dashboard-upcoming", "figure")) ==
+             Format.date(Date.add(world.today, 3))
+
+    assert text(slot(doc, "dashboard-upcoming", "line")) =~ "Fresh Co"
+    assert Floki.find(doc, "#dashboard-upcoming [data-role='upcoming-more']") == []
 
     assert text(Floki.find(doc, "#dashboard-upcoming [data-role='upcoming-basis-short']")) ==
              "Whole catalogue · next 30 days"
-  end
 
-  # User story (Sprint 31 closing act, DS1's follow-up; board 02 ⑨):
-  # As the operator reading „Fällig“ at S,
-  # I want the next two dates on a line each and the rest one tap away,
-  # so that the small widget fits its row and nothing due is lost.
-  #
-  # Acceptance criteria:
-  # - Three upcoming dates: two on a line each (the date, the name), the
-  #   third behind „+1 more“, a disclosure in the widget (no screen lists
-  #   the upcoming dates as a page); each line the security's events.
-  test "„Fällig“ at S shows two dates and the rest behind „+n more“", %{conn: conn} do
-    world = seed()
-
-    for {security, days} <- [{world.fresh, 3}, {world.stale, 12}, {world.fresh, 20}] do
-      {:ok, _event} =
-        Events.create_event(Actor.owner_ui(), %{
-          security_id: security.id,
-          kind: "earnings",
-          timing: "exact",
-          source_quality: "primary",
-          date: Date.add(world.today, days)
-        })
-    end
-
-    doc = loaded(conn)
-    wide = wide(doc, "dashboard-upcoming")
-    assert length(Floki.find(wide, ".widget-due--next > li [data-role='upcoming-event']")) == 2
-    [more] = Floki.find(wide, "details[data-role='upcoming-more']")
-    assert text(Floki.find(more, "summary")) == "+1 more"
-    assert length(Floki.find(more, "[data-role='upcoming-event']")) == 1
+    assert Floki.find(doc, "#dashboard-upcoming ul, #dashboard-upcoming .widget__wide details") ==
+             []
   end
 
   # User story:
@@ -353,11 +341,12 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
   # so that the widget shows the figure the agent reads.
   #
   # Acceptance criteria:
-  # - Wide and compact at L (the S's compact form is its count since the
-  #   S32 closing act): each listed category is one the allocation route
-  #   answers beyond ±5 pp, its drift in points and in money equal to the
-  #   route's drift_weight and drift_value.
-  # - At S the wide form leads with how many categories that is.
+  # - Wide and compact at L: each listed category is one the allocation
+  #   route answers beyond ±5 pp, its drift in points and in money equal
+  #   to the route's drift_weight and drift_value (until Sprint 34 C2 the
+  #   S's wide form listed them too).
+  # - At S the figure is how many categories that is, the line the rule;
+  #   one markup (until Sprint 34 C2 a compact form drew the count again).
   test "„Abseits des Ziels“ draws the allocation read's drift", %{conn: conn} do
     world = seed()
 
@@ -380,6 +369,7 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
     {:ok, _} = Portfolios.set_cash_target(Actor.owner_ui(), world.portfolio, Decimal.new("0.7"))
 
     doc = loaded(conn)
+    large = loaded_at(conn, [{"off_target", "L"}])
 
     answer =
       api("/api/v1/portfolios/#{world.portfolio.id}/allocation?classification_id=#{tree.id}")
@@ -389,7 +379,7 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
     assert Decimal.compare(Decimal.abs(drift), Decimal.new("0.05")) == :gt
 
     [row] =
-      doc
+      large
       |> wide("dashboard-attention")
       |> Floki.find("[data-role='drift-alert']")
       |> Enum.filter(&(text(Floki.find(&1, ".attention-name")) == "Core"))
@@ -398,8 +388,7 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
     assert text(Floki.find(row, ".num")) =~ money(category["drift_value"])
 
     [compact] =
-      conn
-      |> loaded_at([{"off_target", "L"}])
+      large
       |> compact("dashboard-attention")
       |> Floki.find("[data-compact-role='drift-alert']")
       |> Enum.filter(&(text(Floki.find(&1, ".widget-row__name")) =~ "Core"))
@@ -411,9 +400,9 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
 
     assert text(Floki.find(compact, ".widget-row__sub")) =~ money(category["drift_value"])
 
-    # At S (the template's) the wide form leads with the count of the
-    # categories the route answers beyond the rule (Sprint 31 closing act,
-    # DS1; board ux-design-2026-11-21-sprint31/02 ①); at M only the list.
+    # At S (the template's) the figure is the count of the categories the
+    # route answers beyond the rule (Sprint 31 closing act, DS1; board
+    # ux-design-2026-11-21-sprint31/02 ①; since Sprint 34 C2 its slot).
     # The categories and the cash row, as the rule counts them.
     beyond =
       Enum.count(
@@ -423,20 +412,12 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
               :lt)
       )
 
-    count = doc |> wide("dashboard-attention") |> Floki.find("[data-role='off-target-count']")
+    count = slot(doc, "dashboard-attention", "figure")
+    assert Floki.attribute(count, "data-role") == ["off-target-count"]
     assert count |> Floki.find(".widget-figure__value") |> text() =~ ~r/^#{beyond} categor/
+    assert compact(doc, "dashboard-attention") == []
 
-    # And the compact form at S: the same count as its figure.
-    compact_count =
-      doc
-      |> compact("dashboard-attention")
-      |> Floki.find("[data-compact-role='off-target-count']")
-
-    assert compact_count |> Floki.find(".widget-figure__value") |> text() =~
-             ~r/^#{beyond} categor/
-
-    assert text(Floki.find(doc, "#dashboard-attention [data-role='off-target-beyond']")) =~
-             "beyond ±5 pp"
+    assert text(slot(doc, "dashboard-attention", "line")) =~ "beyond ±5 pp"
   end
 
   # User story:

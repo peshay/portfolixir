@@ -5,6 +5,7 @@ defmodule PortfolixirWeb.DashboardUpcomingTest do
   import Portfolixir.WorldFixtures, only: [base_world: 1, buy!: 3, create_security!: 1]
 
   alias Portfolixir.Actor
+  alias Portfolixir.Dashboards
   alias Portfolixir.Knowledge.Events
 
   # User story (#828, ADR-0048 §2; design pick D3-A of 2026-09-19):
@@ -20,6 +21,9 @@ defmodule PortfolixirWeb.DashboardUpcomingTest do
   #   is the difference between this card and a holdings-derived calendar.
   # - A date given as a range or a month is due when any day it could fall on
   #   is inside the horizon.
+  # - Since Sprint 34 the template's „Fällig“, an S, names the next date
+  #   alone (C2) and the list is its M's (C1); until then the S listed
+  #   them, so the list is read on a stored dashboard with „Fällig“ at M.
 
   setup do
     world = base_world(name: "Due World", cash_name: "DW Cash", depot_name: "DW Depot")
@@ -53,6 +57,12 @@ defmodule PortfolixirWeb.DashboardUpcomingTest do
     today = Portfolixir.Clock.today()
     event!(held, date: Date.add(today, 3))
     event!(candidate, date: Date.add(today, 5))
+
+    {:ok, _} =
+      Dashboards.create_dashboard(Actor.owner_ui(), %{
+        "name" => "Due",
+        "layout" => [%{"kind" => "due", "size" => "M", "col" => 1, "row" => 1}]
+      })
 
     {:ok, view, _html} = live(conn, "/")
 

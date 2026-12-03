@@ -157,6 +157,17 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
             </p>
           <% true -> %>
         <% end %>
+        <%!-- Sprint 34 C2 (ADR-0062's amendment of 2026-12-03, point 1; the
+             content table's S): at every width the highest price return, its
+             name under it, and the lowest as one row; the rankings are M's
+             and L's. --%>
+        <.short
+          :if={@f && not @f.empty? && @item.size == "S"}
+          highest={List.first(half_rows(@f.price_halves, :highest))}
+          lowest={List.first(half_rows(@f.price_halves, :lowest))}
+          f={@f}
+          privacy_mode={@privacy_mode}
+        />
       </:shared>
       <%!-- Sprint 31 closing act, DS1 (board
            ux-design-2026-11-21-sprint31/02 ②): one ranking at a time, a
@@ -164,7 +175,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
            halves; both rankings stay whole in the markup, and the drawing
            shows four rows a half, the rest behind „In Vermögen →“. Since
            Sprint 32 L2 (board 07 ① 9; ③) the switch is the head's, as
-           every widget's own switch is. S draws one list and no switch. --%>
+           every widget's own switch is. S draws no switch. --%>
       <:switch :if={@f && not @f.empty? && @item.size != "S"}>
         <div
           class="movers-switch segmented-control"
@@ -178,18 +189,6 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
           </label>
         </div>
       </:switch>
-      <%!-- Sprint 32 L3 (board 07 ① 6; ③ „Tops und Flops S: eine Liste mit
-           Balken, ohne Erklärtext“): at S the two highest and the two
-           lowest price returns, each with its bar. --%>
-      <ul :if={@f && not @f.empty? && @item.size == "S"} class="attention-list movers__short" data-role="movers-return">
-        <li :for={entry <- short_list(@f.price_halves)}>
-          <a href={"/securities/#{entry.security.id}"} class="attention-item movers__row" data-role="movers-row">
-            <.name entry={entry} side={:price} f={@f} />
-            <.figure entry={entry} side={:price} largest={@f.price_largest} privacy_mode={@privacy_mode} />
-            <Widget.bar value={entry.return} largest={@f.price_largest} places={3} class="movers__bar" />
-          </a>
-        </li>
-      </ul>
       <div :if={@f && not @f.empty? && @item.size != "S"} class="movers__grid">
         <div class="movers__col" data-role="movers-return">
           <h3><%= pgettext("movers", "Price return") %></h3>
@@ -231,7 +230,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
           </p>
         </div>
       </div>
-      <:compact>
+      <:compact :if={@item.size != "S"}>
         <.compact :if={@f && not @f.empty?} f={@f} uid={@uid} privacy_mode={@privacy_mode} />
       </:compact>
     </Widget.frame>
@@ -293,8 +292,37 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
 
   # The S list (Sprint 32 L3): the two highest and the two lowest price
   # returns, as the ranking orders them.
-  defp short_list(halves),
-    do: Enum.take(half_rows(halves, :highest), 2) ++ Enum.take(half_rows(halves, :lowest), 2)
+  attr(:highest, :map, default: nil)
+  attr(:lowest, :map, default: nil)
+  attr(:f, :map, required: true)
+  attr(:privacy_mode, :boolean, required: true)
+
+  # The S (the content table's): the highest price return as the figure,
+  # its name as the line, the lowest as one row of name and figure. With
+  # no price return in the window, the line says so.
+  defp short(assigns) do
+    ~H"""
+    <Widget.short :if={@highest} role="movers-return">
+      <:figure>
+        <Widget.figure size={:s}>
+          <.figure entry={@highest} side={:price} largest={@f.price_largest} privacy_mode={@privacy_mode} />
+        </Widget.figure>
+      </:figure>
+      <:line>
+        <a href={"/securities/#{@highest.security.id}"} class="widget-short__name" data-role="movers-row"><%= security_name(@highest.security) %></a>
+      </:line>
+      <:companion :if={@lowest}>
+        <a href={"/securities/#{@lowest.security.id}"} class="movers__low" data-role="movers-row">
+          <span class="widget-short__name"><%= security_name(@lowest.security) %></span>
+          <.figure entry={@lowest} side={:price} largest={@f.price_largest} privacy_mode={@privacy_mode} />
+        </a>
+      </:companion>
+    </Widget.short>
+    <p :if={is_nil(@highest)} class="hint" data-role="movers-none">
+      <%= gettext("No figure in this period.") %>
+    </p>
+    """
+  end
 
   defp half_rows(halves, half) do
     case List.keyfind(halves, half, 0) do

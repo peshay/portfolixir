@@ -82,6 +82,8 @@ defmodule PortfolixirWeb.Browser.DashboardLinesTest do
   #   tiles that end on a row share the top of their footer within 1 px, a
   #   warning line in a footer included. „Zeile“ is left out.
   # - At 1200 px every S is 2 x 7rem (224 px) tall, within 1 px.
+  # - Every S, at every width, the desk's included, draws its short form:
+  #   a figure and no list (Sprint 34 C2; the amendment's point 1).
   test "the tiles of a row share their title, figure, line and footer lines", %{
     base_url: base_url,
     dashboards: dashboards
@@ -104,17 +106,22 @@ defmodule PortfolixirWeb.Browser.DashboardLinesTest do
   # Acceptance criteria:
   # - One tile's footer drawn 6 px lower: the footers of its row named.
   # - One tile's title drawn 6 px lower: the titles of its row named.
-  test "the walk fails a footer and a title off their row's line", %{
+  # - A list put into an S: the S named as drawing a list.
+  test "the walk fails a footer and a title off their row's line, and a list in an S", %{
     base_url: base_url,
     dashboards: dashboards
   } do
     result = run!(base_url, dashboards, "attack")
     assert result["ok"] == true, inspect(result)
 
-    for {key, slot} <- [{"footer", "footers"}, {"title", "titles"}] do
+    for {key, words} <- [
+          {"footer", "the footers of the tiles"},
+          {"title", "the titles of the tiles"},
+          {"list", "draws a list"}
+        ] do
       caught = result["caught"][key]
       assert caught["errors"] != [], "#{key}: #{inspect(caught)}"
-      assert Enum.any?(caught["errors"], &(&1 =~ "the #{slot} of the tiles")), inspect(caught)
+      assert Enum.any?(caught["errors"], &(&1 =~ words)), inspect(caught)
     end
   end
 

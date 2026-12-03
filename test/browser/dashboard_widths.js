@@ -811,7 +811,11 @@ async function attack(browser) {
     ["tab_label", "#app-tabbar .app-tab"]
   ]) {
     const marked = await page.evaluate((selector) => {
-      const el = [...document.querySelectorAll(selector)].find((e) => e.getClientRects().length > 0 && e.textContent.trim());
+      // A text the page draws: not one kept for a screen reader alone
+      // (`.visually-hidden`, a 1 px box), which no rule measures.
+      const el = [...document.querySelectorAll(selector)].find(
+        (e) => e.getClientRects().length > 0 && e.getBoundingClientRect().width > 1 && e.textContent.trim()
+      );
       if (!el) return null;
       el.setAttribute("data-walk-attack", "");
       const style = document.createElement("style");

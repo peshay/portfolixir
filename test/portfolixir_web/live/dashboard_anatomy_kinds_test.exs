@@ -80,8 +80,11 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
   # - S, M and L: no `.stat` card inside the widget; the excluded note
   #   (L) or line (S, M), with its status region, stands in the footer; one
   #   footer.
-  # - S and L: the total is the anatomy's headline figure, 28 px at S, the
-  #   34 px hero at L.
+  # - S and L: the total is the anatomy's figure, at S the secondary 24 px
+  #   since Sprint 34 C2 (until then the 28 px headline size: with the S's
+  #   line on its own track, a total and its currency that wrap in
+  #   DejaVu Sans no longer fit the 2 x 7rem tile, as „Kennzahlen“' S
+  #   found), the 34 px hero at L.
   test "„Gesamtwert“: no card in the card, its warning a line in its one footer", %{conn: conn} do
     {_view, doc} = board(conn, [{"total_value", "S"}, {"total_value", "M"}, {"total_value", "L"}])
 
@@ -100,7 +103,7 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
     assert [_] =
              Floki.find(
                widget(doc, "total_value", "S"),
-               "#dashboard-wealth-card .widget-figure--s"
+               "#dashboard-wealth-card .widget-figure--secondary"
              )
 
     assert [_] =
@@ -302,23 +305,28 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
     end
   end
 
-  # User story (board 07 ① 6; board 09; L3: „Tops und Flops S a list of
-  # four that fits its tile“):
+  # User story (Sprint 34 C2, the content table's S; ADR-0062's
+  # amendment of 2026-12-03, point 1; until then board 07 ① 6 and L3 drew
+  # a list of four, the two highest and the two lowest, each with its
+  # bar):
   # As the operator who put „Tops und Flops“ at S,
-  # I want a list of four — the two highest and the two lowest price
-  # returns — each with its bar, and no explanation or switch,
-  # so that the small tile shows the ranking, not a cut paragraph.
+  # I want the highest price return with its name and the lowest as one
+  # row, and no explanation or switch,
+  # so that the small tile names the extremes at every width and leaves
+  # the ranking to M and L.
   #
   # Acceptance criteria:
-  # - At S the wide form draws four rows, each with its bar; no switch and
-  #   no basis line in the widget's body or head.
-  test "„Tops und Flops“ at S: a list of four with bars", %{conn: conn} do
+  # - At S the figure is the highest price return, the line its name, the
+  #   companion the lowest with its figure; no list, no bar, no compact
+  #   form, no switch and no basis line in the widget's body or head.
+  test "„Tops und Flops“ at S: the highest, its name and the lowest", %{conn: conn} do
     {_view, doc} = board(conn, [{"movers", "S"}])
     w = widget(doc, "movers", "S")
 
-    rows = Floki.find(w, "[data-form='wide'] [data-role='movers-row']")
-    assert length(rows) == 4
-    for row <- rows, do: assert([_] = Floki.find(row, "[data-anatomy='bar']"))
+    assert text(Floki.find(w, "[data-slot='figure']")) =~ ~r/%$/
+    assert [_] = Floki.find(w, "[data-slot='line'] [data-role='movers-row']")
+    assert text(Floki.find(w, "[data-slot='companions'] [data-role='movers-row']")) =~ ~r/%$/
+    assert Floki.find(w, "[data-anatomy='bar'], ul, .widget-row, [data-form='compact']") == []
     assert Floki.find(w, "[data-role='movers-switch']") == []
     assert Floki.find(body(w), "[data-role='movers-basis']") == []
   end
@@ -355,8 +363,9 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
   # Acceptance criteria:
   # - „Wertentwicklung“ at S is titled „Rendite“, the figure it draws
   #   (the TTWROR); L and XL keep their titles.
-  # - „Fällig“ at S says its scope in the footer, so its two dated rows
-  #   fit the tile.
+  # - „Fällig“ at S says in the footer how many more are due, or, with
+  #   none, its scope (Sprint 34 C2; until then always its scope, beside
+  #   two dated rows).
   test "the S widgets keep their titles whole and their rows inside the tile", %{conn: conn} do
     {_view, doc} = board(conn, [{"performance", "S"}, {"performance", "L"}, {"due", "S"}])
 
@@ -367,7 +376,7 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
 
     due = widget(doc, "due", "S")
     assert Floki.find(body(due), "[data-role='upcoming-basis-short']") == []
-    assert text(Floki.find(due, ".widget__foot [data-role='upcoming-basis-short']")) =~ "30 Tage"
+    assert text(Floki.find(due, ".widget__foot")) =~ ~r/30 Tage|\+\d+ weitere/
   end
 
   # User story (board 07 ① 7: „Neun verschiedene Linktexte“):
