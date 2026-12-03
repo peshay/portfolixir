@@ -265,6 +265,22 @@ defmodule Portfolixir.Invariants.ScopeB4NonGoalNamesTest do
           "news archive the non-goal names"
     },
     # --- S28 N7 end ---
+    # --- S33 L1 begin ---
+    # #1490 (N-02): the read-only check of the ledger's cash_transfer kind
+    # stored between two currencies: its route, its tool and its domain
+    # module. Exactly `cross currency transfer(s)`; a route, tool or module
+    # for money transfers is still caught.
+    %{
+      phrases: [~w(cross currency transfer), ~w(cross currency transfers)],
+      kinds: [:route, :tool, :module],
+      class: :permanent,
+      reason:
+        "the ledger's cash_transfer kind, a recorded booking between two of the " <>
+          "operator's own cash accounts, read-only: the check lists the stored ones whose " <>
+          "accounts hold two currencies and moves no money, so not the automated payment " <>
+          "the non-goal names"
+    },
+    # --- S33 L1 end ---
     %{
       phrases: [~w(sync now)],
       kinds: [:event],

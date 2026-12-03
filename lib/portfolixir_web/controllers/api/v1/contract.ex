@@ -45,6 +45,72 @@ defmodule PortfolixirWeb.Api.V1.Contract do
   # Newest first.
   @entries [
     %{
+      version: 34,
+      # Sprint 33's sprint PR. Dated after entry 33, because since=
+      # compares strictly after a date. Each story of the sprint appends its
+      # own summary sentence and items between its own markers.
+      date: ~D[2026-12-03],
+      summary:
+        Enum.join(
+          [
+            # --- S33 L1 begin ---
+            "Sprint 33, L1 (#1490, N-02): a cash transfer between two cash accounts of " <>
+              "different currencies is refused on every write path (POST and PATCH " <>
+              "/api/v1/transactions, portfolixir.transactions.create and .update, and the " <>
+              "Portfolio Performance import), a settlement_fx_rate or not, where it was " <>
+              "accepted with a rate; trades keep ADR-0015's settlement. The transfers stored " <>
+              "before are listed by the new read-only GET " <>
+              "/api/v1/transactions/cross_currency_transfer " <>
+              "(portfolixir.transactions.cross_currency_transfer), never rewritten. No " <>
+              "served figure moves."
+            # --- S33 L1 end ---
+          ],
+          " "
+        ),
+      endpoints: [
+        # --- S33 L1 begin ---
+        "GET /api/v1/transactions/cross_currency_transfer"
+        # --- S33 L1 end ---
+      ],
+      tools: [
+        # --- S33 L1 begin ---
+        "portfolixir.transactions.cross_currency_transfer"
+        # --- S33 L1 end ---
+      ],
+      parameters: [
+        # --- S33 L1 begin ---
+        "POST /api/v1/transactions and PATCH /api/v1/transactions/:id " <>
+          "(portfolixir.transactions.create, portfolixir.transactions.update), changed: a " <>
+          "cash_transfer whose cash_account_id and counter_cash_account_id hold different " <>
+          "currencies answers 422 errors.cash_account_id [\"holds USD and the receiving " <>
+          "account EUR: a cash transfer moves one amount between two accounts of one " <>
+          "currency\"], a settlement_fx_rate or not (it was accepted with one); a " <>
+          "cash_transfer whose sending account is in another currency than currency_code " <>
+          "answers errors.cash_account_id [\"must match the transaction currency (EUR)\"] " <>
+          "where it answered errors.settlement_fx_rate; a PATCH runs the check when it " <>
+          "changes type, currency_code, gross_amount or either account, so a stored such " <>
+          "transfer still takes a notes-only edit; the same refusal ends a Portfolio " <>
+          "Performance import's apply on the row (#1490)",
+        "GET /api/v1/transactions/cross_currency_transfer " <>
+          "(portfolixir.transactions.cross_currency_transfer), new, no parameter: {as_of, " <>
+          "note, remedy, rows}, every stored cash_transfer whose two accounts hold different " <>
+          "currencies. Each row: id, portfolio_id, date, currency_code, gross_amount and " <>
+          "settlement_fx_rate (Decimal strings; the rate is never applied to a transfer, " <>
+          "null where none is stored), cash_account_id, cash_account_name, " <>
+          "cash_account_currency_code, counter_cash_account_id, counter_cash_account_name " <>
+          "and counter_cash_account_currency_code; ordered by date, then id. remedy: " <>
+          "delete the transfer (DELETE /api/v1/transactions/:id) and book what happened, " <>
+          "for example a removal and a deposit, each in its account's currency; nothing is " <>
+          "rewritten. The tool's arrival raises each profile's schema budget by its own " <>
+          "581 bytes; transactions.rate_only's description drops two parentheses (#1490)"
+        # --- S33 L1 end ---
+      ],
+      removed_endpoints: [],
+      removed_tools: [],
+      prompts: [],
+      removed_prompts: []
+    },
+    %{
       version: 33,
       # Sprint 32's sprint PR. Dated after entry 32, because since=
       # compares strictly after a date. Each story of the sprint appends its

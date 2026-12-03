@@ -12,12 +12,16 @@ defmodule PortfolixirWeb.Api.V1.LedgerDataQualityController do
     * `GET /api/v1/transactions/cash_mismatch` — buys and sells whose stored
       cash misses quantity × price ± fees and taxes by more than a cent
       (#1371; ADR-0053, amendment of 2026-11-02, point 4).
+    * `GET /api/v1/transactions/cross_currency_transfer` — cash transfers
+      stored between accounts of two currencies, which a write refuses since
+      #1490 (N-02).
 
   Financial decimals serialize as strings.
   """
 
   use PortfolixirWeb, :controller
 
+  alias Portfolixir.Ledger.CrossCurrencyTransfers
   alias Portfolixir.Ledger.SettlementGuard
   alias Portfolixir.Ledger.Splits
   alias Portfolixir.Ledger.StatedCash
@@ -34,4 +38,11 @@ defmodule PortfolixirWeb.Api.V1.LedgerDataQualityController do
   def cash_mismatch_trades(conn, _params) do
     json(conn, %{data: JSON.cash_mismatch_trades(StatedCash.report())})
   end
+
+  # --- S33 L1 begin ---
+  def cross_currency_transfers(conn, _params) do
+    json(conn, %{data: JSON.cross_currency_transfers(CrossCurrencyTransfers.report())})
+  end
+
+  # --- S33 L1 end ---
 end

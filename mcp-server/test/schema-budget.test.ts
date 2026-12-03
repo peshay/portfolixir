@@ -865,8 +865,28 @@ const PINNED_HISTORY: readonly CeilingRow[] = [
     read: 124_375,
     book: 205_385,
     full: 243_513
-  }
+  },
   // --- S32 S1 end ---
+  // --- S33 L1 begin ---
+  {
+    since: "2026-12-03",
+    why:
+      "Sprint 33, L1 (#1490, N-02): transactions.cross_currency_transfer, the read-only " +
+      "check of cash transfers stored between accounts of two currencies, raises each " +
+      "profile by its own 581 bytes and no more; the list's separator is paid for by " +
+      "dropping the parentheses around rate_only's \"at its rate\", and each ceiling is " +
+      "lowered to the figure measured: read 124,954, book 205,965 and full 244,093",
+    read: 124_954,
+    book: 205_965,
+    full: 244_093,
+    raisedBy: {
+      tools: ["portfolixir.transactions.cross_currency_transfer"],
+      read: 581,
+      book: 581,
+      full: 581
+    }
+  }
+  // --- S33 L1 end ---
 ];
 
 describe("the schema budget", () => {
@@ -1105,6 +1125,9 @@ describe("the schema budget", () => {
       assert.equal(debuts.get(name), "2026-11-06", name);
     }
     assert.equal(debuts.get("portfolixir.transactions.cash_mismatch"), "2026-11-04");
+    // --- S33 L1 begin ---
+    assert.equal(debuts.get("portfolixir.transactions.cross_currency_transfer"), "2026-12-03");
+    // --- S33 L1 end ---
     // --- Sprint 27 S2 begin ---
     for (const name of ["portfolixir.portfolios.bands", "portfolixir.views.bands"]) {
       assert.equal(debuts.get(name), "2026-11-08", name);

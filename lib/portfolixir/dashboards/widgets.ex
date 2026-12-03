@@ -193,13 +193,16 @@ defmodule Portfolixir.Dashboards.Widgets do
           "GET /api/v1/securities",
           "GET /api/v1/transactions/cash_mismatch",
           "GET /api/v1/transactions/rate_only",
-          "GET /api/v1/splits/incomplete"
+          "GET /api/v1/splits/incomplete",
+          # --- S33 L1 begin ---
+          "GET /api/v1/transactions/cross_currency_transfer"
+          # --- S33 L1 end ---
         ],
         function: {Portfolixir.Catalog.DataQuality, :count, 2},
         note:
           "The counts have no route of their own: each is the length of the list " <>
             "GET /api/v1/securities?data_quality=<finding> answers (the held " <>
-            "securities), and of the three ledger checks' lists."
+            "securities), and of the ledger checks' lists."
       },
       period: :none,
       scope: :none,
