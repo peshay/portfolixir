@@ -3640,7 +3640,10 @@ Example account payloads:
   answer carries `as_of` (that day), `time_zone` (the zone the server's
   clock runs in, `null` when none is named), a `note` and a `remedy`
   (correct a mistyped date with `PATCH /api/v1/transactions/:id`; a
-  value-dated booking is correct as it stands), and `rows`, each with
+  value-dated booking is correct as it stands; where a split row is
+  listed, the remedy adds that a split refuses that edit and is deleted
+  whole with `DELETE /api/v1/splits/:transaction_id` and booked again with
+  its date with `POST /api/v1/splits`), and `rows`, each with
   `id`, `portfolio_id`, `type`, `date`, `days_ahead`, `currency_code`, as
   Decimal strings `gross_amount`, `quantity` and `price` (`null` where the
   kind stores none), `security_id`, `security_name`, `cash_account_id` and

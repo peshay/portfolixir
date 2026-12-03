@@ -122,6 +122,10 @@ defmodule PortfolixirWeb.Api.V1.Contract do
               "(R-093). The new read-only GET /api/v1/transactions/dated_ahead " <>
               "(portfolixir.transactions.dated_ahead) names every booking dated after today. " <>
               "Computation version: policy_findings 3 to 4. The walk does not move.",
+            "Sprint 33 closing act, lane D: where a split row is dated after today, the " <>
+              "dated_ahead read's remedy and the history note add that a split refuses the " <>
+              "date edit and is deleted whole (DELETE /api/v1/splits/:transaction_id) and " <>
+              "booked again (POST /api/v1/splits).",
             # --- S33 D4 end ---
             # --- S33 D5 begin ---
             "Sprint 33, D5 (#1508, R-001 with R-138; ADR-0010's amendment of 2026-12-03): " <>
@@ -139,7 +143,16 @@ defmodule PortfolixirWeb.Api.V1.Contract do
               "a bond's current yield move with it, and so do the totals, the allocation and " <>
               "the policy findings built on them. The walk's figures do not move; the basis " <>
               "sentences of the walk's reads now state the rule. Computation version: " <>
-              "policy_findings 4 to 5. No endpoint or tool is added."
+              "policy_findings 4 to 5. No endpoint or tool is added.",
+            "Sprint 33 closing act, lane D: a split counts from its date in the display " <>
+              "basis too, so a split dated after today no longer divides today's price " <>
+              "(a holding's latest_price, the valuation's totals, a security's latest close) " <>
+              "while the quantity is still the pre-split one, and the walk no longer " <>
+              "multiplies a provider-adjusted close back up by it; computation versions " <>
+              "benchmark_comparison 5 to 6 and portfolio_metrics 3 to 4. The valuation " <>
+              "converts today's figure at the newest rate dated on or before today, as the " <>
+              "walk does, so a rate stored for tomorrow moves neither a foreign position, a " <>
+              "foreign cash balance nor total_with_cash before its day."
             # --- S33 D5 end ---
           ],
           " "
@@ -258,6 +271,12 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "raises each profile's schema budget by its own 573 bytes; " <>
           "transactions.rate_only's description reads \"with a settlement_fx_rate, no " <>
           "gross_amount\" (#1509)",
+        "GET /api/v1/transactions/dated_ahead (portfolixir.transactions.dated_ahead), " <>
+          "changed in the closing act: where a split row is listed, remedy adds \"A split " <>
+          "refuses that edit: it is deleted whole (DELETE /api/v1/splits/:transaction_id, " <>
+          "from any of its rows) and booked again with its date (POST /api/v1/splits).\"; " <>
+          "without one it is unchanged. The tool's description names splits.delete and " <>
+          "splits.create for a split, at its 573 bytes",
         # --- S33 D4 end ---
         # --- S33 D5 begin ---
         "GET /api/v1/portfolios/:portfolio_id/valuation, GET /api/v1/views/:view_id/" <>
@@ -285,7 +304,22 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "portfolixir.* tools), changed: computation_basis.gaps states the price on a " <>
           "day the walk reads (\"a security's price on a day is its newest observation " <>
           "dated on or before it ...\"), where it named the trade-price seed; no walked " <>
-          "figure moves (#1508)"
+          "figure moves (#1508)",
+        "The valuation reads, the holdings, GET /api/v1/securities/:security_id/quotes " <>
+          "(adjusted) and the reads built on a security's display-basis closes (their " <>
+          "portfolixir.* tools), changed in the closing act: a split dated after today " <>
+          "takes no part in the display basis until its day, where it divided today's " <>
+          "closes and booked prices while the quantity was still the pre-split one; the " <>
+          "performance reads, the benchmark comparison and the risk metrics move for a " <>
+          "provider-adjusted close of such a security, which the walk no longer multiplies " <>
+          "back up by that split",
+        "GET /api/v1/portfolios/:portfolio_id/valuation, GET /api/v1/views/:view_id/" <>
+          "valuation, GET /api/v1/valuation and the reads built on them (their " <>
+          "portfolixir.* tools), changed in the closing act: a position's market_value " <>
+          "in the base currency, a cash balance's value in it and total_with_cash convert " <>
+          "at the newest rate dated on or before today, where a rate dated tomorrow (which " <>
+          "the market-data bounds store) was taken; the performance's end_value already " <>
+          "did, so the two agree"
         # --- S33 D5 end ---
       ],
       removed_endpoints: [],

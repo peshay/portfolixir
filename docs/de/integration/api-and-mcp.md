@@ -3994,7 +3994,10 @@ Beispiel-Payloads für Konten:
   (die Zone, in der die Uhr des Servers läuft, `null`, wo keine benannt
   ist), `note` und `remedy` (ein vertipptes Datum mit
   `PATCH /api/v1/transactions/:id` korrigieren; eine valutierte Buchung ist
-  so richtig) sowie `rows`, jede mit `id`, `portfolio_id`, `type`, `date`,
+  so richtig; steht eine Split-Zeile in der Liste, ergänzt `remedy`, dass
+  ein Split diese Bearbeitung ablehnt und ganz mit
+  `DELETE /api/v1/splits/:transaction_id` gelöscht und mit seinem Datum
+  über `POST /api/v1/splits` neu gebucht wird) sowie `rows`, jede mit `id`, `portfolio_id`, `type`, `date`,
   `days_ahead`, `currency_code`, als Decimal-Strings `gross_amount`,
   `quantity` und `price` (`null`, wo die Art keinen speichert),
   `security_id`, `security_name`, `cash_account_id` und
