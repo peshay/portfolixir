@@ -82,12 +82,13 @@ defmodule PortfolixirWeb.Api.V1.Contract do
             # --- S33 D3 end ---
             # --- S33 L2 begin ---
             "Sprint 33, L2 (#1491, N-03): the Portfolio Performance CSV import reads a " <>
-              "number only in German notation (-?(\\d{1,3}(\\.\\d{3})+|\\d+)(,\\d+)?, " <>
-              "a dot only between groups of three digits, a comma before the decimals); a " <>
+              "number only in German notation (-?([1-9]\\d{0,2}(\\.\\d{3})+|\\d+)(,\\d+)?, " <>
+              "a dot only between groups of three digits, the first not starting with 0, a " <>
+              "comma before the decimals); a " <>
               "Stück, Kurs, Betrag, Gebühren, Steuern or Gesamtpreis cell in any other " <>
               "notation is the row error \"number <cell> cannot be read or is out of " <>
               "range\", naming the cell as written, where it was booked at a guess " <>
-              "(1,234.56 as 1.23456, 1.5 as 15, 12.34 as 1234), so a file " <>
+              "(1,234.56 as 1.23456, 1.5 as 15, 12.34 as 1234, 0.125 as 125), so a file " <>
               "that imported before may now show row errors. A cell valid in both notations " <>
               "(1.500) still reads as German. The import_converter prompt says such a " <>
               "number is refused, where it said a dot is always read as a thousands " <>

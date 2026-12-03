@@ -4683,12 +4683,15 @@ kann:
   gelesen, wenn sie aus Ziffern mit einem Punkt zwischen je drei Ziffern
   (`1.234.567`) oder ganz ohne Punkt (`1234567`) besteht, danach wahlweise ein
   Komma und die Nachkommastellen (`1.234,56`, `0,40`), mit einem wahlweisen
-  Minus davor. Jede andere Zelle wird abgelehnt, nie geraten: `1,234.56`, `1.5`
-  und `12.34` machen ihre Zeile jeweils zu einem Zeilenfehler, *Zahl 1,234.56
+  Minus davor; eine mit Punkten gruppierte Zahl beginnt nie mit einer
+  Nullgruppe, denn die deutsche Schreibweise schreibt keine. Jede andere Zelle
+  wird abgelehnt, nie geraten: `1,234.56`, `1.5`, `12.34` und `0.125` machen
+  ihre Zeile jeweils zu einem Zeilenfehler, *Zahl 1,234.56
   ist nicht lesbar oder außerhalb des Bereichs*, der die Zelle so nennt, wie die
   Datei sie schreibt, und der Rest der Datei erscheint in der Vorschau. Bis
   Sprint 33 löschte der Import jeden Punkt und las jedes Komma als
-  Dezimalzeichen, sodass diese drei als 1,23456, 15 und 1234 gebucht wurden;
+  Dezimalzeichen, sodass diese drei als 1,23456, 15 und 1234 gebucht wurden
+  (und `0.125` als 125);
   eine Datei, die vorher importiert wurde, kann deshalb jetzt Zeilenfehler
   zeigen, und genau das ist gewollt: die Datei in deutscher Schreibweise
   schreiben und erneut ablegen. Eine Zelle, die in beiden Schreibweisen gültig
