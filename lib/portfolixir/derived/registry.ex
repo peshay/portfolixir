@@ -158,10 +158,16 @@ defmodule Portfolixir.Derived.Registry do
     portfolio_metrics: %{computation_version: 3, default_lifetime: :request},
     # The policy findings (ADR-0049 §5, Sprint 15 Lane A2): the operator's
     # rules evaluated over the reads above. `:request`, keyed under the
-    # portfolio basis AND the portfolio's rules counter (carried in the entry
-    # key): a write that moves a measure bumps the first, a rule write the
-    # second, and a finding that outlived an edited cap would be a stale
-    # answer to the only question the read exists for.
+    # global basis AND the portfolio's rules counter (carried in the entry
+    # key with the portfolio): a write that moves a measure bumps the first,
+    # a rule write the second, and a finding that outlived an edited cap
+    # would be a stale answer to the only question the read exists for.
+    # The global basis, not the portfolio's (ADR-0049, amendment of
+    # 2026-12-03; R-007, #1513): the valuation prices a security without a
+    # close at the newest trade on the whole instance, so a trade in another
+    # portfolio or a rate write in its currency moves a measure outside the
+    # portfolio's own radius. No version move: the rule and the findings'
+    # states are unchanged, and a fresh rebuild computes the same figure.
     # v2 (E25 S7, G30): a finding carries the author of its version; a v1
     # payload lacks it.
     # v3 (Sprint 31 Z1, #1473): the volatility and drawdown measures are read

@@ -112,7 +112,7 @@ defmodule Portfolixir.Derived.Invalidation do
   A rule write rides the journal seam like every write, and `BlastRadius`
   answers it with no portfolio: a standard over figures moves no figure. The
   one derived value that reads rules — the findings read — keys on this
-  counter beside the portfolio basis, and this is where it is bumped.
+  counter beside the global basis, and this is where it is bumped.
   """
   @spec after_rule_write(integer(), Ecto.Repo.t()) :: :ok
   def after_rule_write(portfolio_id, repo \\ Repo) when is_integer(portfolio_id),
