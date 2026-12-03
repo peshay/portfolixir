@@ -75,7 +75,7 @@ defmodule Portfolixir.Derived.DataVersion do
   The **rules counter** of one portfolio (ADR-0049 §5): bumped by every
   policy-rule write in that portfolio, inside the writing transaction.
 
-  The findings read keys on it **beside** the portfolio basis, because a rule
+  The findings read keys on it **beside** the global basis, because a rule
   write changes no ledger data — it must not recompute the portfolio's walk —
   yet a finding that outlived an edited cap would be a stale answer to the only
   question that read exists for.

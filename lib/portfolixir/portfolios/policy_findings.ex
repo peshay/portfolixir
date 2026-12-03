@@ -39,11 +39,18 @@ defmodule Portfolixir.Portfolios.PolicyFindings do
 
   `policy_findings` registers with ADR-0039 (its computation version is
   `Derived.Registry`'s, 3 since #1473 moved the walk its volatility and
-  drawdown read) and lifetime `:request`, keyed under `Derived.portfolio_basis/1` — every write
-  that moves a measure bumps it — **and** the portfolio's rules counter
-  (`Derived.rules_basis/1`), carried in the entry key, which every rule write
-  bumps. Evaluation is **today only** (§5): a historical finding would need
-  the valuation walk at that date and is FR-48's input, deferred.
+  drawdown read) and lifetime `:request`, keyed under the **global** basis
+  (`Derived.global_basis/0`) — **and** the portfolio's rules counter
+  (`Derived.rules_basis/1`), carried in the entry key with the portfolio,
+  which every rule write bumps. The global basis, not the portfolio's own
+  (ADR-0049, amendment of 2026-12-03; R-007, #1513): the valuation the
+  measures are read off prices a security without a close at the newest
+  trade on the whole instance, so a trade in another portfolio, or a rate
+  write in that trade's currency, moves a measure without touching this
+  portfolio's basis; every ledger, quote and rate write bumps the global
+  one, as the benchmark comparison is keyed. Evaluation is **today only**
+  (§5): a historical finding would need the valuation walk at that date and
+  is FR-48's input, deferred.
   """
 
   alias Portfolixir.Buckets
@@ -90,7 +97,7 @@ defmodule Portfolixir.Portfolios.PolicyFindings do
       {:fresh, findings} =
         Derived.fetch(
           :policy_findings,
-          Derived.portfolio_basis(portfolio_id),
+          Derived.global_basis(),
           entry_key(portfolio_id, view_id, today),
           fn -> evaluate(portfolio_id, view_id, today) end
         )
@@ -113,7 +120,9 @@ defmodule Portfolixir.Portfolios.PolicyFindings do
 
   defp entry_key(portfolio_id, view_id, today) do
     rules_version = Derived.current_version(Derived.rules_basis(portfolio_id))
-    "view=#{view_id || "unscoped"}|as_of=#{today}|rules=#{rules_version}"
+
+    "portfolio=#{portfolio_id}|view=#{view_id || "unscoped"}|as_of=#{today}" <>
+      "|rules=#{rules_version}"
   end
 
   defp summary(findings) do
