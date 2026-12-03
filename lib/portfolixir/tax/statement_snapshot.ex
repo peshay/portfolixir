@@ -197,16 +197,30 @@ defmodule Portfolixir.Tax.StatementSnapshot do
     end)
   end
 
+  @doc """
+  Whether the caller supplied a church-tax rate (S33 L3, #1492, N-04),
+  decided from the caller's attributes, never from the changeset's changes:
+  a sent `0` equals the column's default, so it is no change, yet it is the
+  rate the statement prints. The key is read from the cast's params, which
+  hold atom- and string-keyed attributes alike under string keys. An absent
+  key, `nil` or an empty string (cast's empty values) is not supplied, and
+  the profile in force prefills the rate as before.
+  """
+  @spec church_tax_rate_supplied?(Ecto.Changeset.t()) :: boolean()
+  def church_tax_rate_supplied?(%Ecto.Changeset{params: %{"church_tax_rate" => rate}}),
+    do: not is_nil(rate) and rate not in empty_values()
+
+  def church_tax_rate_supplied?(%Ecto.Changeset{}), do: false
+
   # The profile-resolved rate is applied before validation, so the hard C2 rule
   # sees the rate the row will actually carry. A rate the caller supplied always
-  # wins: the statement's printed rate beats the profile's.
+  # wins, a sent 0 included: the statement's printed rate beats the profile's.
   defp apply_default_church_tax_rate(changeset, nil), do: changeset
 
   defp apply_default_church_tax_rate(changeset, rate) do
-    case get_change(changeset, :church_tax_rate) do
-      nil -> put_change(changeset, :church_tax_rate, rate)
-      _supplied -> changeset
-    end
+    if church_tax_rate_supplied?(changeset),
+      do: changeset,
+      else: put_change(changeset, :church_tax_rate, rate)
   end
 
   # C1 (ADR-0031 §4, hard): within one institution, more allowance cannot be
