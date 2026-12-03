@@ -1632,12 +1632,14 @@ die gesamte Historie des Kontos gebildet.
 
 Der zweite URL-Filter der Historie ist **`?dq=`**, auf den die
 Datenqualitätszeile der Übersicht verlinkt (Sprint 23): `?dq=cash_mismatch`,
-`?dq=rate_only`, `?dq=incomplete_split` und, seit #1490,
-`?dq=cross_currency_transfer` zeigen genau die Zeilen der vier
-Hauptbuch-Prüfungen der API — `GET /api/v1/transactions/cash_mismatch`,
+`?dq=rate_only`, `?dq=incomplete_split`, seit #1490
+`?dq=cross_currency_transfer` und, seit #1509, `?dq=dated_ahead` zeigen
+genau die Zeilen der fünf Hauptbuch-Prüfungen der API —
+`GET /api/v1/transactions/cash_mismatch`,
 `GET /api/v1/transactions/rate_only`, `GET /api/v1/splits/incomplete`
-(bei einem Split die gebuchten Zeilen des Ereignisses) und
-`GET /api/v1/transactions/cross_currency_transfer` —, gelesen von
+(bei einem Split die gebuchten Zeilen des Ereignisses),
+`GET /api/v1/transactions/cross_currency_transfer` und
+`GET /api/v1/transactions/dated_ahead` —, gelesen von
 denselben Funktionen, sodass der Zähler der Übersicht, die Zeilen hier und
 der Read des Agenten eine Menge sind; jeder andere Wert wird ignoriert. Über
 den Zeilen sagt ein **Problem**-Hinweis, was die Prüfung findet, was es mit
@@ -1659,7 +1661,11 @@ gespeicherten Kurs öffnet; das Formular rechnet bei einem Kauf Gebühren und
 Steuern hinzu (zieht sie bei einem Verkauf ab) und bucht das Bargeld. Eine
 Umbuchung über zwei Währungen liest *abgebucht in USD, gutgeschrieben in
 EUR*; ihr Hinweis sagt, sie zu löschen und zu erfassen, was geschah, etwa
-eine Entnahme und eine Einlage, jede in der Währung ihres Kontos. Eine korrigierte Buchung verlässt die Liste; eine Prüfung
+eine Entnahme und eine Einlage, jede in der Währung ihres Kontos. Eine
+Buchung mit Datum nach heute liest *zählt ab 08.12.2026*; ihr Hinweis, in
+der Stufe **Achtung** statt Problem, sagt, dass sie ab ihrem Datum zählt,
+dass eine valutierte Buchung so richtig ist und dass ein vertipptes Datum
+im Buchungsformular (Bearbeiten) korrigiert wird. Eine korrigierte Buchung verlässt die Liste; eine Prüfung
 ohne verbleibende Zeilen sagt das in einem schlichten Hinweis. Ein
 **Geändert-seit**-Chip behält den `dq`-Filter, **Zurücksetzen** hebt ihn auf.
 
@@ -1726,6 +1732,20 @@ Auslieferungen entnehmen ihn zum laufenden Durchschnitt, und eine
 Wertpapierübertragung nimmt den Einstand der bewegten Anteile mit ins Zieldepot.
 Eine ohne Preis erfasste Lieferung bewegt die Menge zum Einstand null, da für
 sie kein eigener Anschaffungswert bekannt ist.
+
+**Eine Buchung zählt ab ihrem Datum** (#1509; ADR-0004, Ergänzung vom
+2026-12-03). Eine Buchung mit Datum nach heute — eine valutierte Einlage,
+ein Kauf, der nächste Woche abgerechnet wird, oder ein vertipptes Jahr —
+wird wie bisher gespeichert und importiert, aber kein Saldo, kein Bestand,
+kein Einstand und keine Summe zeigt sie vor ihrem Tag, genau wie die
+Performance-Grafik sie erst an ihrem Tag anwendet. So nennen der Gesamtwert
+mit Cash auf der Vermögensseite und der letzte Wert der Grafik einen Betrag
+für heute. „Heute“ ist der Tag des Servers in seiner Zeitzone (`TZ`); mit
+leerem `TZ` ist das UTC, östlich von UTC zählt eine kurz nach lokaler
+Mitternacht mit dem lokalen Datum erfasste Buchung also erst ab Mitternacht
+UTC. Ein auf Ihre Zeitzone gesetztes `TZ` beseitigt diesen Fall. Die
+Datenqualitätsprüfung *Buchungen mit Datum nach heute* (unten, beim `?dq=`
+der Historie) nennt jede solche Buchung.
 
 Für ein Wertpapier, das in einer anderen Währung notiert als das Geld, das es
 bezahlt hat, zerlegt jeder Bestand seinen Gewinn oder Verlust in Basiswährung
@@ -2804,7 +2824,7 @@ unter **Wertpapiere** über die Chips der Datenqualität (*Kurs veraltet*,
 Anlageklasse*) und `?dq=missing_logo`, `?dq=two_scales` oder
 `?dq=implausible_quote` erreichbar, und für Ihren Agenten über
 `GET /api/v1/securities?data_quality=…` (`holding_status=held` liefert die
-Zahl der Übersicht). Vier Befunde aus dem Hauptbuch
+Zahl der Übersicht). Fünf Befunde aus dem Hauptbuch
 schließen die Zeile (Sprint 23), jeder nur, wenn sein Zähler größer als null
 ist, und jeder verlinkt auf die Transaktionshistorie, gefiltert auf genau
 seine Zeilen (`?dq=`, beschrieben bei der Historie): „eine Buchung, deren
@@ -2812,18 +2832,22 @@ Betrag nicht zu Menge × Preis, Gebühren und Steuern passt — Kontostand und
 Einstand lesen daher verschiedene Beträge", „ein Kauf oder Verkauf in
 Fremdwährung mit Wechselkurs, aber ohne Betrag — er bucht Menge × Preis
 ohne Umrechnung aufs Konto", „ein Split, dem ein Portfolio fehlt, das
-das Wertpapier hielt — dort sind die Lots geteilt, der Bestand nicht" und,
-seit #1490, „eine Umbuchung zwischen Konten zweier Währungen — sie bewegt
-einen Betrag in zwei Währungen". Jeder
+das Wertpapier hielt — dort sind die Lots geteilt, der Bestand nicht",
+seit #1490 „eine Umbuchung zwischen Konten zweier Währungen — sie bewegt
+einen Betrag in zwei Währungen" und, seit #1509, „eine Buchung mit Datum
+nach heute — sie zählt ab ihrem Datum". Jeder
 Zähler ist die Zahl der Zeilen, die der passende API-Read liefert
 (`GET /api/v1/transactions/cash_mismatch`, `…/rate_only`,
-`GET /api/v1/splits/incomplete`, `…/cross_currency_transfer`); sie zählen Buchungen, nicht Wertpapiere,
+`GET /api/v1/splits/incomplete`, `…/cross_currency_transfer`,
+`…/dated_ahead`); sie zählen Buchungen, nicht Wertpapiere,
 und werden nicht auf die gehaltenen eingeschränkt. Der Befund,
 der die Zeile eröffnet, trägt das Substantiv („4 gehaltene Wertpapiere ohne
 Anlageklasse"). Der Hinweis nimmt die höchste vorhandene Stufe an: Problem,
 solange eine Anleihe auf zwei Skalen bepreist ist, die Kurse eines
 gehaltenen Wertpapiers nicht zu seinen Buchungen passen, ein Anbieter eine
-andere Währung meldet oder einer der vier Hauptbuch-Befunde steht, Achtung, solange ein Kurs veraltet ist, sonst
+andere Währung meldet oder einer der vier Hauptbuch-Befunde außer einer
+Buchung mit Datum nach heute steht, Achtung, solange ein Kurs veraltet ist
+oder eine Buchung nach heute datiert ist, sonst
 Hinweis, jeweils nach den gehaltenen Zahlen.
 Die Zeile erscheint nur, wenn mindestens ein Zähler größer als null ist;
 saubere Bestände und ein sauberes Hauptbuch zeigen nichts (kein grünes
