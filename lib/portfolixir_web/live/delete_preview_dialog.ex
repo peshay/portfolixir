@@ -4,7 +4,14 @@ defmodule PortfolixirWeb.DeletePreviewDialog do
   category, a view — confirmed in the app's own delete dialog, which says
   what the delete removes (Sprint 26 V4, F21, #894; board
   `ux-design-2026-11-06-sprint26-f21`, pick A "counts only"; DESIGN.md,
-  "The cascading deletes say what they remove").
+  "The cascading deletes say what they remove"). Since Sprint 34 E2 also a
+  dashboard (#1567; ADR-0062's amendment of 2026-12-03, point 5; board
+  `ux-design-2026-12-03-sprint34/01` A ③), whose delete removes nothing
+  else: its subject is the dashboard's name, its count of widgets and the
+  template it was copied from (`dashboard_subject/1`), and its delete is
+  held to the dry run's answer and to the lock_version the dialog read
+  (`Portfolixir.Dashboards.delete_dashboard/3`), so a rename or a save
+  since refuses it and the dialog shows the dashboard as stored.
 
   The dialog is the booking delete's (`PortfolixirWeb.Transactions.
   BookingDeleteDialog`): a native dialog element (`.modal
@@ -33,13 +40,16 @@ defmodule PortfolixirWeb.DeletePreviewDialog do
   alias Portfolixir.Classifications
   alias Portfolixir.Classifications.Category
   alias Portfolixir.Classifications.Classification
+  alias Portfolixir.Dashboards
+  alias Portfolixir.Dashboards.Dashboard
+  alias Portfolixir.Dashboards.Templates
   alias PortfolixirWeb.AppShell
   alias PortfolixirWeb.LiveParam
   alias PortfolixirWeb.PolicyRuleReferences
   alias PortfolixirWeb.StoredText
 
   @typedoc "What is deleted."
-  @type kind :: :classification | :category | :view
+  @type kind :: :classification | :category | :view | :dashboard
 
   @typedoc """
   The subject box: the name, the line under it, and one or two figures on
@@ -58,22 +68,25 @@ defmodule PortfolixirWeb.DeletePreviewDialog do
   listed), `:refused` (the policy rules that read the subject, `rules`) or
   `:concurrent` (the dry run met a concurrent change and answered nothing).
   `changed?` says that a confirm found the answer changed and deleted
-  nothing.
+  nothing. A dashboard's dialog also holds the `lock_version` it read and
+  the `template_key` its copy recorded.
   """
   @type t :: %{
-          kind: kind(),
-          id: integer(),
-          name: String.t(),
-          subject: subject(),
-          state: :removes | :refused | :concurrent,
-          removed: map() | nil,
-          rules: [PolicyRuleReferences.rule_reference()],
-          changed?: boolean()
+          required(:kind) => kind(),
+          required(:id) => integer(),
+          required(:name) => String.t(),
+          required(:subject) => subject(),
+          required(:state) => :removes | :refused | :concurrent,
+          required(:removed) => map() | nil,
+          required(:rules) => [PolicyRuleReferences.rule_reference()],
+          required(:changed?) => boolean(),
+          optional(:lock_version) => pos_integer(),
+          optional(:template_key) => String.t() | nil
         }
 
   @doc """
-  Opens the dialog for deleting `record` (a `Classification`, a `Category`
-  or a `View`): runs the delete's dry run as `actor` and nothing else.
+  Opens the dialog for deleting `record` (a `Classification`, a `Category`,
+  a `View` or a `Dashboard`): runs the delete's dry run as `actor` and nothing else.
   Answers `{:ok, dialog}`, or `{:error, reason}` for a refusal the dialog
   does not show (a built-in tree, a subject that is gone).
   """
@@ -89,6 +102,7 @@ defmodule PortfolixirWeb.DeletePreviewDialog do
   def recheck(%Actor{} = actor, %{kind: kind, id: id, subject: subject}) do
     case fetch(kind, id) do
       nil -> {:error, :not_found}
+      %Dashboard{} = dashboard -> open(actor, kind, dashboard, dashboard_subject(dashboard))
       record -> open(actor, kind, record, subject)
     end
   end
@@ -118,9 +132,21 @@ defmodule PortfolixirWeb.DeletePreviewDialog do
   def confirm(%Actor{} = actor, %{state: :removes, kind: kind, id: id} = dialog) do
     case fetch(kind, id) do
       nil -> :gone
-      record -> answer_confirm(held_delete(actor, kind, record, dialog.removed), record, dialog)
+      record -> confirmed(held_delete(actor, kind, record, dialog), actor, record, dialog)
     end
   end
+
+  # A dashboard written since the dialog read it: nothing deleted, the
+  # dialog opened again on the dashboard as stored, its subject with it.
+  defp confirmed({:error, :stale, %Dashboard{} = stored}, actor, _record, dialog) do
+    changed(
+      dry_run(actor, :dashboard, stored),
+      stored,
+      %{dialog | subject: dashboard_subject(stored)}
+    )
+  end
+
+  defp confirmed(answer, _actor, record, dialog), do: answer_confirm(answer, record, dialog)
 
   defp answer_confirm({:ok, _removed}, _record, _dialog), do: :deleted
   defp answer_confirm({:error, :not_found}, _record, _dialog), do: :gone
@@ -150,24 +176,36 @@ defmodule PortfolixirWeb.DeletePreviewDialog do
 
   defp dry_run(actor, :view, %View{} = view), do: Buckets.dry_run_delete_view(actor, view)
 
-  defp held_delete(actor, :classification, classification, removed),
-    do: Classifications.delete_classification(actor, classification, held_to: removed)
+  defp dry_run(actor, :dashboard, %Dashboard{} = dashboard),
+    do: Dashboards.dry_run_delete_dashboard(actor, dashboard.id)
 
-  defp held_delete(actor, :category, category, removed),
-    do: Classifications.delete_category(actor, category, held_to: removed)
+  defp held_delete(actor, :classification, classification, dialog),
+    do: Classifications.delete_classification(actor, classification, held_to: dialog.removed)
 
-  defp held_delete(actor, :view, view, removed),
-    do: Buckets.delete_view(actor, view, held_to: removed)
+  defp held_delete(actor, :category, category, dialog),
+    do: Classifications.delete_category(actor, category, held_to: dialog.removed)
+
+  defp held_delete(actor, :view, view, dialog),
+    do: Buckets.delete_view(actor, view, held_to: dialog.removed)
+
+  defp held_delete(actor, :dashboard, dashboard, dialog) do
+    Dashboards.delete_dashboard(actor, dashboard.id,
+      held_to: dialog.removed,
+      lock_version: dialog.lock_version
+    )
+  end
 
   defp fetch(:classification, id), do: Classifications.get_classification(id)
   defp fetch(:category, id), do: Classifications.get_category(id)
   defp fetch(:view, id), do: Buckets.get_view(id)
+  defp fetch(:dashboard, id), do: Dashboards.get_dashboard(id)
 
   # The subject's own row among what the delete removes: none means the
   # subject was gone before the delete ran.
   defp subject_count(:classification, removed), do: count(removed, :classifications)
   defp subject_count(:category, removed), do: count(removed, :categories)
   defp subject_count(:view, removed), do: count(removed, :views)
+  defp subject_count(:dashboard, removed), do: count(removed, :dashboards)
 
   defp count(removed, kind) do
     case Map.get(removed, kind) do
@@ -194,6 +232,16 @@ defmodule PortfolixirWeb.DeletePreviewDialog do
 
   defp dialog_for({:error, reason}, _kind, _record, _subject, _changed?), do: {:error, reason}
 
+  defp base(:dashboard, %Dashboard{} = dashboard, subject, state, changed?) do
+    :view
+    |> base(dashboard, subject, state, changed?)
+    |> Map.merge(%{
+      kind: :dashboard,
+      lock_version: dashboard.lock_version,
+      template_key: dashboard.template_key
+    })
+  end
+
   defp base(kind, record, subject, state, changed?) do
     %{
       kind: kind,
@@ -205,6 +253,33 @@ defmodule PortfolixirWeb.DeletePreviewDialog do
       rules: [],
       changed?: changed?
     }
+  end
+
+  @doc """
+  A dashboard's subject box (board `ux-design-2026-12-03-sprint34/01` A
+  ③): the name the screens show, and under it its count of widgets and,
+  where one is recorded, the template it was copied from — a starter's
+  as „Start-Dashboard „…““.
+  """
+  @spec dashboard_subject(Dashboard.t()) :: subject()
+  def dashboard_subject(%Dashboard{} = dashboard) do
+    widgets = ngettext("%{count} widget", "%{count} widgets", length(dashboard.layout))
+
+    ids =
+      case Templates.fetch(dashboard.template_key) do
+        {:ok, %{starter: true} = template} ->
+          widgets <>
+            " · " <>
+            gettext("Starter dashboard “%{name}”", name: Templates.title(template.key))
+
+        {:ok, template} ->
+          widgets <> " · " <> gettext("Template “%{name}”", name: Templates.title(template.key))
+
+        :error ->
+          widgets
+      end
+
+    %{name: Dashboards.display_name(dashboard), ids: ids}
   end
 
   # -- the lines -----------------------------------------------------------------
@@ -249,6 +324,7 @@ defmodule PortfolixirWeb.DeletePreviewDialog do
   end
 
   defp first_line(:view, _removed, _name), do: nil
+  defp first_line(:dashboard, _removed, _name), do: nil
 
   defp common_lines(removed) do
     [
@@ -278,6 +354,27 @@ defmodule PortfolixirWeb.DeletePreviewDialog do
   defp act(:classification), do: gettext("Delete classification")
   defp act(:category), do: gettext("Delete category")
   defp act(:view), do: gettext("Delete view")
+  defp act(:dashboard), do: gettext("Delete dashboard")
+
+  # A starter's dialog also says it does not come back (board 01 A ③).
+  defp kept(%{kind: :dashboard, template_key: key}) do
+    stays =
+      gettext("The widgets only read: bookings, quotes, views, snapshots and saved periods stay.")
+
+    case Templates.fetch(key) do
+      {:ok, %{starter: true}} ->
+        stays <>
+          " " <>
+          gettext(
+            "A deleted starter dashboard does not come back on its own; “New dashboard” makes a new one from the gallery."
+          )
+
+      _other ->
+        stays
+    end
+  end
+
+  defp kept(%{kind: kind}), do: kept(kind)
 
   defp kept(:classification),
     do: gettext("The securities themselves, their bookings and quotes stay.")
@@ -398,7 +495,7 @@ defmodule PortfolixirWeb.DeletePreviewDialog do
             >
               <%= gettext("Nothing else is removed with it.") %>
             </p>
-            <p class="hint" data-role="delete-preview-kept"><%= kept(@dialog.kind) %></p>
+            <p class="hint" data-role="delete-preview-kept"><%= kept(@dialog) %></p>
             <p class="hint" data-role="delete-preview-journal">
               <%= gettext(
                 "The audit journal records each deletion with every value; none of it can be restored."

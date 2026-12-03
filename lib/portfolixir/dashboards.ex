@@ -567,6 +567,55 @@ defmodule Portfolixir.Dashboards do
     end
   end
 
+  # --- S34 E2 begin ---
+  @doc """
+  `delete_dashboard/2` held to what the screen's delete dialog showed
+  (Sprint 34 E2, #1567; ADR-0062's amendment of 2026-12-03, point 5):
+  `held_to:`, the answer of `dry_run_delete_dashboard/2`
+  (`Portfolixir.DryRun.held_to/3`: it commits only when it removes exactly
+  those ids), and `lock_version:`, the one the dialog read, checked under
+  the row's lock as `replace_dashboard/3` checks it. A dashboard written
+  since (a rename, a save) answers `{:error, :stale, stored}`, the
+  dashboard as stored, and nothing is deleted; a delete that removes other
+  rows answers `{:error, {:changed, removed}}`.
+  """
+  @spec delete_dashboard(Actor.t(), term(), keyword()) ::
+          {:ok, DryRun.removed()}
+          | {:error, :stale, Dashboard.t()}
+          | {:error, {:changed, DryRun.removed()} | :not_found | :concurrent_change}
+  def delete_dashboard(%Actor{} = actor, id, held_to: expected, lock_version: read_version)
+      when is_map(expected) and is_integer(read_version) do
+    [dashboards: Dashboard]
+    |> DryRun.held_to(expected, fn -> delete_read(actor, id, read_version) end)
+    |> case do
+      {:error, {:stale, %Dashboard{} = stored}} -> {:error, :stale, stored}
+      answer -> answer
+    end
+  end
+
+  # The delete, under the row's lock, of the version the caller read.
+  defp delete_read(actor, id, read_version) do
+    with {:ok, prior} <- fetch(id) do
+      Multi.new()
+      |> Multi.run(:current, fn _repo, changes ->
+        current = Journal.locked_row(changes)
+
+        if current.lock_version == read_version,
+          do: {:ok, current},
+          else: {:error, current}
+      end)
+      |> Multi.delete(:dashboard, fn %{current: current} -> current end)
+      |> journal(actor, :delete, prior)
+      |> Repo.transaction()
+      |> case do
+        {:error, :current, %Dashboard{} = stored, _changes} -> {:error, {:stale, as_read(stored)}}
+        result -> written(result)
+      end
+    end
+  end
+
+  # --- S34 E2 end ---
+
   @doc """
   The dry run of `delete_dashboard/2` (`Portfolixir.DryRun`): the real
   delete in a transaction that always rolls back, answering per kind of

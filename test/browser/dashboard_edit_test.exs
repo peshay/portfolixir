@@ -117,6 +117,50 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
     run(base_url, %{path: "/dashboards/#{overview.id}", mode: "tiles"})
   end
 
+  # User story (Sprint 34 E1, E2; #1567; board
+  # ux-design-2026-12-03-sprint34/01 A ①, ②, ③):
+  # As the operator renaming or deleting a dashboard on a phone or at the
+  # desk,
+  # I want the name field and „Dashboard löschen …“ where the board draws
+  # them, and the focus back where I was after the dialog,
+  # so that both are in reach of a thumb and of a keyboard.
+  #
+  # Acceptance criteria:
+  # - At 393 px the name field takes the bar's line; every control of the
+  #   bar is 44 px high or more and inside the window; „Dashboard löschen
+  #   …“ is the bar's last button; the page does not scroll sideways.
+  # - At 1200 px the field stands on the line of „Fertig“, and the delete
+  #   ends the line.
+  # - At both, the delete opens the dialog with the focus on „Abbrechen“;
+  #   Esc closes it, the focus back on „Dashboard löschen …“; nothing is
+  #   deleted.
+  # - The walk's attack: a narrowed field and a flattened delete are both
+  #   caught.
+  test "the edit bar's name field and delete, and the dialog's focus", %{
+    base_url: base_url,
+    dashboard: dashboard
+  } do
+    path = "/dashboards/#{dashboard.id}"
+    assert %{"ok" => true} = run_json(base_url, %{path: path, mode: "bar"})
+
+    assert %{"ok" => false, "broken" => broken} =
+             run_json(base_url, %{path: path, mode: "bar-attack"})
+
+    assert Enum.any?(broken, &(&1 =~ "393 px: the name field is"))
+    assert Enum.any?(broken, &(&1 =~ "393 px: dashboard-delete is"))
+    assert Dashboards.get_dashboard(dashboard.id)
+  end
+
+  defp run_json(base_url, args) do
+    {output, status} =
+      System.cmd("node", [@script, Jason.encode!(Map.put(args, :base_url, base_url))],
+        stderr_to_stdout: true
+      )
+
+    assert status == 0, "the browser run failed:\n" <> output
+    output |> String.split("\n", trim: true) |> List.last() |> Jason.decode!()
+  end
+
   # User story (ADR-0062 §7, board 03):
   # As the operator rearranging a dashboard by keyboard or by pointer,
   # I want each step said aloud and the save to store what I see,
