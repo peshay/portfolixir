@@ -1628,7 +1628,8 @@ defmodule Portfolixir.Portfolios.Performance do
   defp security_struct(_tx), do: nil
 
   # A priced buy or sell is a price observation (`PriceOnDay.source/1`,
-  # consumed like a quote but never a measurement). A priced delivery (#779)
+  # consumed like a quote but never a measurement; a buy or an inbound
+  # delivery at 0 or below is none, its flow at 0 stays). A priced delivery (#779)
   # is a weaker one: its point seeds a security that has no price yet — or a
   # retired one whose carried quote is no measurement (#610) — and is dropped
   # otherwise (`PriceOnDay.takes?/3`), so an already priced position keeps
@@ -2370,8 +2371,9 @@ defmodule Portfolixir.Portfolios.Performance do
   # all, or no rate path from the price's currency to the base. The walk
   # reads no close of 0 or below as a price (`held_quotes/3`, #1473), so no
   # close reaches the case below; a price of 0 or below now comes only from
-  # a booking (a buy, a sell or a delivery booked at 0, ADR-0010), which the
-  # walk values at it, and which stays no price for the count, as before:
+  # a sale or an outbound delivery booked at 0 (a write-off, ADR-0010; an
+  # acquisition at 0 is no price, `PriceOnDay.source/1`), which the walk
+  # values at it, and which stays no price for the count, as before:
   # the units counted zero there, so their whole value would otherwise read
   # as an unmarked contribution when the first close arrives (#1472's
   # failure). ADR-0051's amendment of 2026-11-21 concerns closes only.
