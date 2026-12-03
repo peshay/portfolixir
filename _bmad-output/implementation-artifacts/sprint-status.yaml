@@ -1,5 +1,5 @@
 # generated: 2026-07-25
-# last_updated: 2026-11-26 (Sprint 32 closed out; the note this line carried is in sprint-status-archive.yaml)
+# last_updated: 2026-12-03 (Sprint 33 closed out; Sprint 32's note is in sprint-status-archive.yaml)
 # project: portfolixir
 # project_key: NOKEY
 # tracking_system: file-system
@@ -42,7 +42,7 @@
 # requests, not assumed -- an issue's state lags the PR that fixes it.
 
 generated: 2026-07-25
-last_updated: 2026-11-26
+last_updated: 2026-12-03
 project: portfolixir
 project_key: NOKEY
 tracking_system: file-system
@@ -53,6 +53,26 @@ story_location: _bmad-output/implementation-artifacts
 # workflow §5). Entries up to Sprint 32 are in sprint-status-archive.yaml;
 # when this file passes 600 lines, its oldest entries move there too.
 # ---------------------------------------------------------------------------
+#
+# CLOSED OUT (2026-12-03, Sprint 33) -- one sprint PR, #1575, branch
+# claude/jolly-newton-rozoo6; 65 commits with this close-out against D-4's
+# about 45 (37 build, 25 closing act, one flaky test, two records); the
+# shrink order was not applied: the overrun is the closing act's fixes,
+# and D5 was built and reviewed. OPEN, not merged at this record; closes
+# #1490 #1491 #1492 #1508 #1509 #1510 #1513 #1514 #1576.
+# D-1: criteria 1 to 5 PASS (the UAT persona: the Demo Depot's Wealth total
+# and walk 310.00 apart on main, equal to the cent after, on screen, API
+# and MCP); 6 PASS: every gate by registration, CI green, no S1 open.
+# Regressions the sprint introduced, counted apart: 7 (two S1, two S2,
+# three S3), all fixed on the branch; six S3 recorded on the polish lists.
+# Older findings: an S1 (a correction with an empty church-tax rate reset
+# the frozen rate) and two S2 (a rate dated tomorrow moved the valuation; a
+# flaky edit-mode test) fixed on the branch; #1577 (S2) filed; seven S3
+# recorded. ADR-0010 amended by the owner's decision (#1576: an acquisition
+# at 0 is no price), with a note on the record; ADR-0027 a note (six
+# versions moved, not two). Dependabot #1477, #1568, #1569, #1570 closed by
+# hand as superseded. Retrospective: sprint-33-retro-2026-12-03.md; UAT:
+# uat-sprint33-2026-12-03/. epics.md unchanged: no coverage moved.
 
 development_status:
   # E1 -- open: #314 (coverage ratchet + Credo thresholds).
