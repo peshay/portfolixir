@@ -631,7 +631,11 @@ defmodule Portfolixir.Tax do
 
   def staleness(%Date{} = as_of, %Date{} = today) do
     age_days = Date.diff(today, as_of)
-    activity_count = Portfolixir.Ledger.count_transactions_since(as_of, @tax_relevant_kinds)
+    # R-093 (#1509): up to `today`, as the basis states, through the
+    # Ledger's one cut (ADR-0004, amendment of 2026-12-03).
+    activity_count =
+      Portfolixir.Ledger.count_transactions_since(as_of, @tax_relevant_kinds, today)
+
     age_warning = age_days > @staleness_age_threshold_days
     activity_warning = activity_count > 0
 
