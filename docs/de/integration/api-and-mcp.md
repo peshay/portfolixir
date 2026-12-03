@@ -3382,6 +3382,25 @@ Beispiel-Payloads für Konten:
   Buchung ohne `gross_amount` ihre `quantity` oder ihren `price` — ein `PATCH`
   der Notiz oder des Datums einer älteren Buchung wird deswegen nie
   abgelehnt.
+  **Eine Umbuchung kennt keine solche Abrechnung** (#1490): Sie trägt einen
+  Betrag, den das Hauptbuch von `cash_account_id` ab- und
+  `counter_cash_account_id` gutbucht, jeweils in der eigenen Währung des
+  Kontos, und nie umrechnet. Ein `cash_transfer`, dessen zwei Konten
+  verschiedene Währungen führen, antwortet daher mit 422 auf
+  `errors.cash_account_id` und nennt beide („holds USD and the receiving
+  account EUR: a cash transfer moves one amount between two accounts of one
+  currency“), mit `settlement_fx_rate` oder ohne, und ein Konto in einer
+  anderen Währung als `currency_code` antwortet mit 422 auf seinem eigenen
+  Feld („must match the transaction currency (EUR)“). Die Prüfung läuft beim
+  Anlegen und bei einem `PATCH`, das `type`, `currency_code`,
+  `gross_amount`, `cash_account_id` oder `counter_cash_account_id` ändert;
+  eine vor der Ablehnung über zwei Währungen gespeicherte Umbuchung nimmt
+  also weiter ein `PATCH` nur der Notiz an, und
+  `GET /api/v1/transactions/cross_currency_transfer` listet solche Zeilen.
+  Ein Import aus Portfolio Performance lehnt die Zeile ebenso ab. Geld, das
+  zwischen zwei Währungen getauscht wurde, lässt sich als `removal` und
+  `deposit` buchen, jede in der Währung ihres Kontos; beide zählen als
+  externe Flüsse.
 - `GET /api/v1/transactions/:id` liefert eine Transaktion.
 - `PATCH /api/v1/transactions/:id` aktualisiert eine Transaktion (z. B. um eine
   falsch importierte Buchung zu korrigieren); die Validierung je Art gilt weiter.
@@ -3935,16 +3954,37 @@ Beispiel-Payloads für Konten:
   `PATCH /api/v1/transactions/:id` angeben, den abgerechneten oder den, den
   die Zahlen ergeben; eine innerhalb ihrer Toleranz angegebene Zeile
   verlässt die Liste. Rein lesend und ohne Obergrenze; nichts wird umgeschrieben.
+- `GET /api/v1/transactions/cross_currency_transfer` liefert die
+  **Umbuchungen über zwei Währungen** (#1490): jeden gespeicherten
+  `cash_transfer`, dessen sendendes Konto (`cash_account_id`) und
+  empfangendes Konto (`counter_cash_account_id`) verschiedene Währungen
+  führen — die Form, die ein neuer Schreibzugriff abgelehnt bekommt. Das
+  Hauptbuch bucht den einen Betrag einer solchen Umbuchung in der Währung
+  des sendenden Kontos ab und in der des empfangenden gut und wendet nie
+  einen Kurs an, sodass sich der Gesamtwert ohne externen Fluss ändert.
+  Jede Zeile trägt `id`, `portfolio_id`, `date`, `currency_code`, als
+  Decimal-Strings `gross_amount` und `settlement_fx_rate` (gespeichert, nie
+  angewandt; `null`, wo keiner gespeichert ist), sowie `cash_account_id`,
+  `cash_account_name`, `cash_account_currency_code`,
+  `counter_cash_account_id`, `counter_cash_account_name` und
+  `counter_cash_account_currency_code`; sortiert nach Datum, dann ID.
+  Selbstbeschreibend mit `as_of`, `note` und `remedy`: Die Korrektur ist
+  Sache des Betreibers — die Umbuchung löschen
+  (`DELETE /api/v1/transactions/:id`) und buchen, was geschah, etwa eine
+  `removal` vom sendenden und ein `deposit` aufs empfangende Konto, jede in
+  der Währung ihres Kontos. Rein lesend und ohne Obergrenze; nichts wird
+  umgeschrieben.
 
-  Diese drei Prüfungen haben eine Ansicht für Menschen (Sprint 23): Die
-  Datenqualitätszeile der Übersicht nennt jede oberhalb von null, ihr Zähler
-  ist die Zeilenzahl des Reads, und verlinkt auf die Transaktionshistorie,
-  gefiltert auf genau die Zeilen des Reads — `/transactions?dq=cash_mismatch`,
-  `?dq=rate_only`, `?dq=incomplete_split` (die `transaction_ids` eines
-  Split-Ereignisses) —, sodass ein Agent dem Betreiber diesen Link geben kann.
-  `dq=` ist der Parameter der Seite, nicht der API: `GET /api/v1/transactions`
-  kennt keinen solchen Filter, denn diese drei Reads sind seine Zwillinge und
-  tragen die Zahlen, die die Seite zeigt.
+  Diese vier Prüfungen haben eine Ansicht für Menschen (Sprint 23; die
+  vierte seit #1490): Die Datenqualitätszeile der Übersicht nennt jede
+  oberhalb von null, ihr Zähler ist die Zeilenzahl des Reads, und verlinkt
+  auf die Transaktionshistorie, gefiltert auf genau die Zeilen des Reads —
+  `/transactions?dq=cash_mismatch`, `?dq=rate_only`, `?dq=incomplete_split`
+  (die `transaction_ids` eines Split-Ereignisses),
+  `?dq=cross_currency_transfer` —, sodass ein Agent dem Betreiber diesen
+  Link geben kann. `dq=` ist der Parameter der Seite, nicht der API:
+  `GET /api/v1/transactions` kennt keinen solchen Filter, denn diese Reads
+  sind seine Zwillinge und tragen die Zahlen, die die Seite zeigt.
 - `POST /api/v1/holdings/reconcile` vergleicht eine **vom Nutzer gelieferte
   externe Positionsliste** (Brokerauszug oder Depotübersicht, clientseitig in
   Zeilen geparst) mit den aus dem Ledger abgeleiteten Beständen — **strikt
@@ -6967,6 +7007,9 @@ lässt sich nicht lesen.
   Kurs (#1290), rein lesend, mit ihrer Abhilfe
 - `portfolixir.transactions.cash_mismatch` — die gespeicherten Trades, deren
   Betrag nicht zu ihren Zahlen passt (#1371), rein lesend, mit ihrer Abhilfe
+- `portfolixir.transactions.cross_currency_transfer` — die gespeicherten
+  Umbuchungen zwischen Konten zweier Währungen (#1490), rein lesend, mit
+  ihrer Abhilfe
 - `portfolixir.holdings.reconcile` — rein lesender Vergleich einer
   eingefügten externen Positionsliste mit dem Ledger; die Tool-Beschreibung
   lenkt den Agenten darauf, die fehlende Transaktion der richtigen Art zu

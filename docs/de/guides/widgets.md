@@ -84,6 +84,7 @@ Kopf. Jede Zahl ist die Länge der Liste, die ihr Link öffnet.
 - `GET /api/v1/transactions/cash_mismatch`
 - `GET /api/v1/transactions/rate_only`
 - `GET /api/v1/splits/incomplete`
+- `GET /api/v1/transactions/cross_currency_transfer`
 
 <figure class="widget-gallery">
 <picture>
