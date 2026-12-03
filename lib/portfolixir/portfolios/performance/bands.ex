@@ -108,7 +108,7 @@ defmodule Portfolixir.Portfolios.Performance.Bands do
   day (ADR-0051, note of 2026-10-28). The answer is a derived value of its
   own (ADR-0039, I34 step 1): the `:performance_bands` analytic under the
   portfolio's basis, and `:performance_view_bands` under the global basis
-  for a view across portfolios, computation version 3, lifetime `:request`
+  for a view across portfolios, computation version 4, lifetime `:request`
   by default, keyed as the contribution table is (scope, walk end date,
   period, and the base currency across portfolios) plus the request's level,
   sort, scale, category filter and classification. Only the fixed periods

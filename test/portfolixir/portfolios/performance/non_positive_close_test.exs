@@ -343,14 +343,17 @@ defmodule Portfolixir.Portfolios.Performance.NonPositiveCloseTest do
              ],
              &{&1, Registry.computation_version!(&1)}
            ) == %{
-             performance_analysis: 5,
-             performance_view_analysis: 5,
-             performance_contribution: 7,
-             performance_view_contribution: 7,
+             # 5 and 7 by this move; 6 and 8 since a view's trade costs
+             # follow its shares (#1510).
+             performance_analysis: 6,
+             performance_view_analysis: 6,
+             performance_contribution: 8,
+             performance_view_contribution: 8,
              # 2 by this move; 3 since the basis names a category and a
-             # classification by kind and id (N-10).
-             performance_bands: 3,
-             performance_view_bands: 3,
+             # classification by kind and id (N-10); 4 since a view's trade
+             # costs follow its shares (#1510).
+             performance_bands: 4,
+             performance_view_bands: 4,
              benchmark_comparison: 5,
              portfolio_metrics: 3,
              policy_findings: 3,
