@@ -207,4 +207,56 @@ defmodule PortfolixirWeb.CrossCurrencyTransferCheckLiveTest do
     assert text(history, ~s(tr[data-transaction="#{second.id}"] [data-role="dq-figure"])) ==
              "leaves in USD, arrives in EUR"
   end
+
+  # User story (Sprint 33 closing act, the UAT persona at 393 px):
+  # As the operator reading the filtered history on a phone,
+  # I want the two-currency line under the amount to wrap on its own line,
+  # so that it does not widen the figures and break the date and the kind
+  # („Umbuchun / g“) in the row's first column.
+  #
+  # Acceptance criteria:
+  # - On a phone row the check's line („abgebucht in USD, gutgeschrieben
+  #   in EUR“) is the row's own note (`.phone-row__note`, a child of the
+  #   row), not a figure in `.phone-row__figures`, whose width is the
+  #   amount's alone.
+  # - The stylesheet sets the note on the row's second grid line under the
+  #   body and the figures (grid-row 2, grid-column 1 / -2), right-aligned
+  #   and wrapping (white-space normal), so the first column keeps its
+  #   width. Checked in a browser at 393 px (Chrome headless, the rendered
+  #   page with app.css): the kind reads „Umbuchung“ on one line.
+  test "on a phone the two-currency line wraps under the amount and leaves the kind whole",
+       %{conn: conn} do
+    world = base_world(name: "Narrow World", cash_name: "Narrow Euro", depot_name: "NW Depot")
+
+    {:ok, dollars} =
+      Portfolios.create_cash_account(Actor.owner_ui(), %{
+        portfolio_id: world.portfolio.id,
+        name: "Narrow Dollar",
+        currency_code: "USD"
+      })
+
+    row = insert_cross_currency_transfer!(world, dollars, world.cash, ~D[2026-03-02])
+
+    {:ok, history, _html} = live(german(conn), "/transactions?dq=cross_currency_transfer")
+
+    phone_row = ~s(li.phone-row[data-transaction="#{row.id}"])
+
+    refute has_element?(history, phone_row <> ~s( .phone-row__figures [data-role="dq-figure"]))
+
+    assert text(history, phone_row <> ~s( > .phone-row__note[data-role="dq-figure"])) ==
+             "abgebucht in USD, gutgeschrieben in EUR"
+
+    css = File.read!("priv/static/app.css")
+
+    rule =
+      case Regex.run(~r/#transaction-phone-rows \.phone-row__note \{([^}]*)\}/, css) do
+        [_, rule] -> rule
+        nil -> flunk("no rule for the history's phone-row note")
+      end
+
+    assert rule =~ ~r/grid-row:\s*2;/
+    assert rule =~ ~r/grid-column:\s*1 \/ -2;/
+    assert rule =~ ~r/white-space:\s*normal;/
+    assert rule =~ ~r/text-align:\s*right;/
+  end
 end
