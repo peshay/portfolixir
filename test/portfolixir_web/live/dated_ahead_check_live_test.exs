@@ -15,11 +15,16 @@ defmodule PortfolixirWeb.DatedAheadCheckLiveTest do
   # (as `ledger_checks_live_test.exs` opens it).
   setup {Portfolixir.DashboardFixtures, :overview_at_m}
 
+  import Ecto.Query, only: [where: 3]
   import Phoenix.LiveViewTest
 
   import Portfolixir.WorldFixtures
 
+  alias Portfolixir.Actor
   alias Portfolixir.Clock
+  alias Portfolixir.Ledger.Splits
+  alias Portfolixir.Ledger.Transaction
+  alias Portfolixir.Repo
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.Transactions.LedgerChecks
 
@@ -157,5 +162,62 @@ defmodule PortfolixirWeb.DatedAheadCheckLiveTest do
 
     assert text(history, ~s(tr[data-transaction="#{second.id}"] [data-role="dq-figure"])) ==
              "counts from #{Format.date(ahead(9), "en")}"
+  end
+
+  # A split booked today whose rows are then dated tomorrow, as an
+  # upgraded instance under another time zone can hold them.
+  defp split_dated_ahead!(security) do
+    {:ok, rows} =
+      Splits.book_split(Actor.owner_ui(), %{
+        security_id: security.id,
+        date: Clock.today(),
+        ratio_numerator: 2,
+        ratio_denominator: 1
+      })
+
+    ids = Enum.map(rows, & &1.id)
+
+    {:ok, _updated} =
+      Repo.transaction(fn ->
+        {type, _label} = Actor.to_columns(Actor.owner_ui())
+        Repo.query!("SELECT set_config('portfolixir.journal_actor', $1, true)", [type])
+
+        Transaction
+        |> where([t], t.id in ^ids)
+        |> Repo.update_all(set: [date: ahead(1)])
+      end)
+
+    ids
+  end
+
+  # User story (Sprint 33 closing act, lane D, finding 4):
+  # As the operator reading the filtered history,
+  # I want the note to say how a split dated ahead is corrected,
+  # so that I do not try „Bearbeiten“ on a row that refuses it.
+  #
+  # Acceptance criteria:
+  # - With a split row among the listed bookings the note adds, in German,
+  #   „Ein Split lehnt die Bearbeitung ab: ihn ganz löschen (Split
+  #   löschen) und mit seinem Datum neu erfassen (Split erfassen).“, and
+  #   the same sentence in English; without one the note stays as it is
+  #   (the test above).
+  test "a split dated ahead adds the split's correction to the note", %{conn: conn} do
+    world = base_world(name: "Ahead Split", cash_name: "AS Cash", depot_name: "AS Depot")
+    security = create_security!(name: "Ahead Split Equity", ticker: "ASE")
+    deposit!(world, "1000.00", ahead(-10))
+    buy!(world, security, quantity: "10", price: "100", date: ahead(-3))
+    split_dated_ahead!(security)
+
+    {:ok, history, _html} = live(german(conn), "/transactions?dq=dated_ahead")
+
+    assert text(history, "#transaction-dq-note-text") =~
+             "Nichts wird automatisch geändert. Ein Split lehnt die Bearbeitung ab: ihn ganz " <>
+               "löschen (Split löschen) und mit seinem Datum neu erfassen (Split erfassen)."
+
+    {:ok, history, _html} = live(conn, "/transactions?dq=dated_ahead")
+
+    assert text(history, "#transaction-dq-note-text") =~
+             "Nothing is changed automatically. A split refuses the edit: delete it whole " <>
+               "(Delete split) and record it again with its date (Record split)."
   end
 end
