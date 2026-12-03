@@ -143,7 +143,13 @@ defmodule Portfolixir.Derived.Registry do
     # payload lacks it.
     # v5 (Sprint 31 Z1, #1473): built from the walk, which reads a close of 0
     # or below as no price; a v4 comparison read the walk that valued it.
-    benchmark_comparison: %{computation_version: 5, default_lifetime: :request},
+    # --- S33 D5 begin ---
+    # v6 (Sprint 33 closing act, lane D, finding 2; ADR-0004's amendment of
+    # 2026-12-03): a split counts from its date in the display basis too,
+    # so the walk no longer multiplies a provider-adjusted close back up by
+    # a split dated after today; a v5 comparison read the walk that did.
+    # --- S33 D5 end ---
+    benchmark_comparison: %{computation_version: 6, default_lifetime: :request},
     # The per-security derived metrics (ADR-0047 §8, Sprint 13 Lane A1).
     # `:none` is the DEFAULT WITH A REASON, not a placeholder. The portfolio
     # radius of a quote write is empty for a security no portfolio has ever
@@ -173,7 +179,12 @@ defmodule Portfolixir.Derived.Registry do
     # v3 (Sprint 31 Z1, #1473): the walk-derived figures read the walk's
     # daily series, which no longer values a close of 0 or below; a v2
     # volatility or drawdown read the old one.
-    portfolio_metrics: %{computation_version: 3, default_lifetime: :request},
+    # --- S33 D5 begin ---
+    # v4 (Sprint 33 closing act, lane D, finding 2): the walk's daily series
+    # takes no split dated after today in a provider-adjusted close's
+    # as-traded basis; a v3 volatility or drawdown read the series that did.
+    # --- S33 D5 end ---
+    portfolio_metrics: %{computation_version: 4, default_lifetime: :request},
     # The policy findings (ADR-0049 §5, Sprint 15 Lane A2): the operator's
     # rules evaluated over the reads above. `:request`, keyed under the
     # global basis AND the portfolio's rules counter (carried in the entry

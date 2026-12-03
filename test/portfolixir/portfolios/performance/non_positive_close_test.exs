@@ -354,8 +354,10 @@ defmodule Portfolixir.Portfolios.Performance.NonPositiveCloseTest do
              # costs follow its shares (#1510).
              performance_bands: 4,
              performance_view_bands: 4,
-             benchmark_comparison: 5,
-             portfolio_metrics: 3,
+             # 5 and 3 by this move; 6 and 4 since a split counts from its
+             # date in the display basis (Sprint 33 closing act).
+             benchmark_comparison: 6,
+             portfolio_metrics: 4,
              # 3 by this move; 4 since a booking counts from its date
              # (#1509); 5 since a position is valued at its price on
              # today (#1508).

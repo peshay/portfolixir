@@ -38,6 +38,7 @@ defmodule Portfolixir.Catalog.Quotes do
   alias Portfolixir.Clock
   alias Portfolixir.Derived.Invalidation
   alias Portfolixir.Journal
+  alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Repo
 
@@ -197,7 +198,8 @@ defmodule Portfolixir.Catalog.Quotes do
   The security-level split events (ADR-0028), ascending by effective date:
   `[%{date: Date.t(), ratio: {p, q}}]`. The per-portfolio fan-out rows of one
   booking share `(security_id, date, normalized ratio)`, so they deduplicate
-  into one event here.
+  into one event here. Only the splits dated on or before today count
+  (`split_events_by_security/1`).
   """
   def split_events(security_id) when is_integer(security_id) do
     security_id
@@ -209,10 +211,18 @@ defmodule Portfolixir.Catalog.Quotes do
   Security-level split events for many securities in one query:
   `%{security_id => [event]}`; securities without splits are absent. Pass
   `:all` for every security with a booked split.
+
+  A split counts from its date, as every booking does (ADR-0004's
+  amendment of 2026-12-03, `Portfolixir.Ledger.counts_as_of/2`, the cut the
+  quantities take): the events are those dated on or before today, so the
+  current display basis (ADR-0028 §2) takes no split dated ahead while the
+  quantity it prices is still the pre-split one. A walk over past days
+  reads these events and crosses each on its own day.
   """
   def split_events_by_security(security_ids) do
     Transaction
     |> where([t], t.type == "split")
+    |> Ledger.counts_as_of()
     |> scope_split_securities(security_ids)
     |> distinct(true)
     |> select([t], {t.security_id, t.date, t.split_ratio_numerator, t.split_ratio_denominator})
