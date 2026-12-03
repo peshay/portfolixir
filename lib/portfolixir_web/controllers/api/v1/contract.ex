@@ -101,8 +101,11 @@ defmodule PortfolixirWeb.Api.V1.Contract do
               "explicit 0 was replaced by the holder's profile rate in force at as_of and " <>
               "stored and journaled as that rate; a church_tax_withheld above 0 beside an " <>
               "explicit rate of 0 is now refused (422 errors.church_tax_withheld), where it " <>
-              "was accepted against a liable profile. An absent, null or empty rate still " <>
-              "takes the profile's. No endpoint or tool is added; no served figure moves.",
+              "was accepted against a liable profile. An absent, null, empty or blank rate " <>
+              "still takes the profile's (a blank one took 0). On a correction (PATCH " <>
+              "/api/v1/tax/statement_snapshots/:id, portfolixir.tax_snapshots.update) a " <>
+              "null, empty or blank rate keeps the frozen rate, where an empty or blank " <>
+              "one stored 0. No endpoint or tool is added; no served figure moves.",
             # --- S33 L3 end ---
             # --- S33 D4 begin ---
             "Sprint 33, D4 (#1509, R-002 with R-093; ADR-0004's amendment of 2026-12-03): " <>
@@ -200,10 +203,14 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "value, so 0 or 0.00 as a decimal string is stored as 0 against a liable profile, " <>
           "where the profile's rate (for example 0.0900) was stored; with " <>
           "church_tax_withheld above 0 it answers 422 errors.church_tax_withheld [\"must be " <>
-          "0 when the church-tax rate is 0\"], where it answered 201. Omitted, null or an " <>
-          "empty string still takes the holder's profile in force at as_of; PATCH " <>
-          "/api/v1/tax/statement_snapshots/:id " <>
-          "(portfolixir.tax_snapshots.update) is unchanged and stores a sent 0 as before. " <>
+          "0 when the church-tax rate is 0\"], where it answered 201. Omitted, null, an " <>
+          "empty string or a blank one (spaces, a tab) still takes the holder's profile in " <>
+          "force at as_of, where a blank one stored 0 and could answer 422 " <>
+          "errors.church_tax_withheld; PATCH /api/v1/tax/statement_snapshots/:id " <>
+          "(portfolixir.tax_snapshots.update), changed: a null, empty or blank " <>
+          "church_tax_rate keeps the frozen rate, where an empty or blank one stored 0 " <>
+          "(and with church_tax_withheld above 0 answered 422) and null answered 422 " <>
+          "errors.church_tax_rate; a sent 0 is stored as before. " <>
           "No tool's schema or description changes (#1492)",
         # --- S33 L3 end ---
         # --- S33 D4 begin ---

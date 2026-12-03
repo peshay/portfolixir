@@ -5143,13 +5143,14 @@ beschrieben.)
 - `POST /api/v1/tax/statement_snapshots` erfasst eine Bescheinigung
   (`{"statement_snapshot": {"institution": "...", "holder": "...",
   "tax_year": 2025, "as_of": "2025-12-31", ...}}`). `as_of` darf nicht in der
-  Zukunft liegen. Ohne `church_tax_rate` (oder mit `null` oder `""`) gilt der
-  Satz des zum `as_of` geltenden Profils der Person; der aufgelöste Satz wird
-  dann auf der Zeile eingefroren, sodass eine spätere Profiländerung nie eine
-  erfasste Übertragung umschreibt. Ein gesendeter Satz wird so gespeichert, wie
-  er kommt, `"0"` eingeschlossen: Eine Bescheinigung ohne Kirchensteuer behält
-  ihre `0` auch bei einem pflichtigen Profil, und daneben einbehaltene
-  Kirchensteuer wird abgelehnt (Sprint 33, #1492). Dasselbe `(institution, holder, tax_year, as_of)`
+  Zukunft liegen. Ohne `church_tax_rate` (oder mit `null`, `""` oder nur
+  Leerzeichen) gilt der Satz des zum `as_of` geltenden Profils der Person;
+  der aufgelöste Satz wird dann auf der Zeile eingefroren, sodass eine
+  spätere Profiländerung nie eine erfasste Übertragung umschreibt. Ein
+  gesendeter Satz wird so gespeichert, wie er kommt, `"0"` eingeschlossen:
+  Eine Bescheinigung ohne Kirchensteuer behält ihre `0` auch bei einem
+  pflichtigen Profil, und daneben einbehaltene Kirchensteuer wird abgelehnt
+  (Sprint 33, #1492). Dasselbe `(institution, holder, tax_year, as_of)`
   erneut zu erfassen ist ein `422`, kein stilles Duplikat. Die Quelle einer
   erfassten Steuerbescheinigung setzt das System (`manual`); eine `source` im
   Body einer Anlage oder einer Korrektur wird ignoriert. Wer sie geschrieben
@@ -5180,7 +5181,10 @@ beschrieben.)
   Bescheinigung.
 - `PATCH /api/v1/tax/statement_snapshots/:id` korrigiert eine erfasste
   Bescheinigung an Ort und Stelle — der Fall der neu ausgestellten
-  Bescheinigung.
+  Bescheinigung. Ein `church_tax_rate` als `null`, `""` oder nur aus
+  Leerzeichen behält den eingefrorenen Satz, wo `null` als leer abgelehnt
+  wurde und `""` und Leerzeichen `0` speicherten; ein gesendeter Satz, `"0"`
+  eingeschlossen, wird gespeichert (Sprint 33, #1492).
 - `DELETE /api/v1/tax/statement_snapshots/:id` löscht eine erfasste
   Bescheinigung.
 
