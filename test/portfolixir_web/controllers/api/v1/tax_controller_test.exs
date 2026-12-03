@@ -230,6 +230,52 @@ defmodule PortfolixirWeb.Api.V1.TaxControllerTest do
     assert message =~ "magnitude"
   end
 
+  # User story (S33 L3, #1492, N-04): As the agent recording a statement
+  # that prints a church-tax rate of 0, I want the 0 I send stored, and a
+  # withheld church tax beside it refused, whatever the holder's profile.
+  # Acceptance criteria:
+  # - Against a liable profile at 0.09, POST with church_tax_rate "0" answers
+  #   201 with the rate 0, not 0.09.
+  # - The same with church_tax_withheld "72.00" answers 422 on
+  #   church_tax_withheld and stores nothing.
+  test "an explicit church-tax rate of 0 is kept, and church tax withheld beside it is refused",
+       %{conn: conn} do
+    {:ok, _profile} =
+      Tax.create_profile(Actor.owner_ui(), %{
+        holder: "Owner",
+        valid_from: ~D[2024-01-01],
+        church_tax_liable: true,
+        church_tax_rate: Decimal.new("0.09")
+      })
+
+    created =
+      conn
+      |> post_json("/api/v1/tax/statement_snapshots", %{
+        "statement_snapshot" => snapshot_params(%{"church_tax_rate" => "0"})
+      })
+      |> json_response(201)
+
+    assert Decimal.equal?(Decimal.new(created["data"]["church_tax_rate"]), Decimal.new("0"))
+
+    refused =
+      conn
+      |> post_json("/api/v1/tax/statement_snapshots", %{
+        "statement_snapshot" =>
+          snapshot_params(%{
+            "institution" => "Second Bank",
+            "church_tax_rate" => "0",
+            "church_tax_withheld" => "72.00"
+          })
+      })
+      |> json_response(422)
+
+    assert refused["errors"] == %{
+             "church_tax_withheld" => ["must be 0 when the church-tax rate is 0"]
+           }
+
+    assert Enum.map(Tax.list_snapshots(), & &1.institution) == ["Example Bank"]
+  end
+
   test "the trim budget rolls up per holder and states its coverage", %{conn: conn} do
     {:ok, _} =
       Tax.create_snapshot(
