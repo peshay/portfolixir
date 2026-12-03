@@ -4,8 +4,8 @@ defmodule Portfolixir.Portfolios.Performance do
   time-weighted rate of return (TTWROR), the Portfolio Performance way.
 
   The portfolio is valued **every day** from the first plausible transaction
-  onward (positions priced from the most recent quote close on or before the
-  day, converted to the base currency, plus cash). Each day's return
+  onward (positions priced at their price on the day, converted to the base
+  currency, plus cash). Each day's return
   neutralises **external cash flows** — deposits, removals, security
   deliveries in/out, and the residual jump of a balance snapshot — so the
   result measures the investments themselves, independent of when money was
@@ -21,10 +21,15 @@ defmodule Portfolixir.Portfolios.Performance do
   (ADR-0011). Nothing is stored — like holdings and the valuation, the series
   is derived on read (ADR-0004, ADR-0010).
 
-  Pricing falls back to the **latest own trade price** when a security has no
-  quote yet (a buy or sell is a price observation, exactly how Portfolio
-  Performance seeds prices from bookings), so freshly imported portfolios are
-  not valued at zero. Quotes win over trades on the same day.
+  The price on a day is ADR-0010's one rule (the amendment of 2026-12-03,
+  `Portfolixir.Ledger.PriceOnDay`), the rule the valuation reads for today:
+  the newest observation dated on or before the day wins — a stored close
+  above 0, a priced buy or sell of the walked portfolio, or a priced
+  delivery where nothing priced the security before it (a buy or sell is a
+  price observation, exactly how Portfolio Performance seeds prices from
+  bookings), so freshly imported portfolios are not valued at zero. A close
+  wins over a booking on the same day. The walk reads the walked
+  portfolio's own bookings, the valuation the whole instance's (point 3).
 
   Real-world guards (ADR-0010 amendments):
 
@@ -84,6 +89,7 @@ defmodule Portfolixir.Portfolios.Performance do
   alias Portfolixir.Derived
   alias Portfolixir.Fx
   alias Portfolixir.Ledger
+  alias Portfolixir.Ledger.PriceOnDay
   alias Portfolixir.Ledger.Projection
   alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.Performance.IRR
@@ -919,7 +925,7 @@ defmodule Portfolixir.Portfolios.Performance do
   # Walks every day from the first plausible transaction to `today`,
   # maintaining held quantities and per-account cash, and records each day's
   # portfolio value (base currency) and net external flow. All pricing data
-  # (quotes, own trade prices, FX rates) is preloaded; the walk is pure.
+  # (quotes, own booked prices, FX rates) is preloaded; the walk is pure.
   #
   # Its memory follows held security-days (K08): each security's closes are
   # loaded only from its own first booking through the day its position
@@ -1449,9 +1455,13 @@ defmodule Portfolixir.Portfolios.Performance do
 
   # Per security: the price carried in from before the walk and the remaining
   # price points to consume as days advance (one DB read per security). Price
-  # points merge the quote series with the portfolio's own trade prices; a
-  # quote wins over a trade on the same day (rank 1 is consumed after rank 0,
-  # and the last consumed point sticks).
+  # points merge the quote series with the walked portfolio's own priced
+  # bookings, and the price on a day is ADR-0010's one rule
+  # (`Portfolixir.Ledger.PriceOnDay`, the amendment of 2026-12-03), read one
+  # walked day after the other: the points sort by its `order_key/1` (a
+  # quote is consumed after a booking of its day, and the last consumed
+  # point sticks) and each replaces the carried price where its `takes?/3`
+  # says so. Whose bookings: the walked portfolio's own (point 3).
   #
   # Split basis (ADR-0028 §2): every point is converted to its own date's
   # **as-traded (raw) basis** — provider-mirror closes multiply back up by
@@ -1505,19 +1515,18 @@ defmodule Portfolixir.Portfolios.Performance do
           date: &1.date,
           close: raw_basis_close(&1, security, events),
           currency: currency,
-          price_source: :quote,
-          rank: 1
+          price_source: :quote
         }
       )
 
     rescale_points =
       for %{date: eff, ratio: ratio} <- events,
           Date.compare(eff, walk_start) != :lt,
-          do: %{date: eff, rescale: ratio, rank: -1}
+          do: %{date: eff, rescale: ratio}
 
     points =
       (trade_points(txs, walk_start) ++ quote_points ++ rescale_points)
-      |> Enum.sort_by(&{Date.to_erl(&1.date), &1.rank})
+      |> Enum.sort_by(&point_key/1)
 
     carried = carried_seed(security_id, walk_start, currency, security, events)
     # `measured?` records whether a **quote** has ever landed on an earlier
@@ -1618,29 +1627,41 @@ defmodule Portfolixir.Portfolios.Performance do
   defp security_struct(%{security: %Portfolixir.Catalog.Security{} = security}), do: security
   defp security_struct(_tx), do: nil
 
-  # A buy or a sell is a price observation (rank 0, consumed like a quote
-  # but never a measurement). A priced delivery (#779) is a weaker one: its
-  # point seeds a security that has no price yet — or a retired one whose
-  # carried quote is no measurement (#610) — and is dropped otherwise, so an
-  # already priced position keeps the day's price (closing-act finding: F_d
-  # carried the delivered units at the booked price while V_d valued them
-  # at 0, a loss that never recovered).
+  # A priced buy or sell is a price observation (`PriceOnDay.source/1`,
+  # consumed like a quote but never a measurement). A priced delivery (#779)
+  # is a weaker one: its point seeds a security that has no price yet — or a
+  # retired one whose carried quote is no measurement (#610) — and is dropped
+  # otherwise (`PriceOnDay.takes?/3`), so an already priced position keeps
+  # the day's price (closing-act finding: F_d carried the delivered units at
+  # the booked price while V_d valued them at 0, a loss that never
+  # recovered). `seq` is the booking's place in the replay order, which
+  # orders the bookings of one day.
   defp trade_points(transactions, walk_start) do
     transactions
-    |> Enum.filter(
-      &(&1.type in ["buy", "sell", "inbound_delivery", "outbound_delivery"] and
-          match?(%Decimal{}, &1.price))
-    )
-    |> Enum.map(
-      &%{
-        date: effective_date(&1, walk_start),
-        close: &1.price,
-        currency: &1.currency_code,
-        price_source: if(&1.type in ["buy", "sell"], do: :trade, else: :delivery),
-        rank: 0
-      }
-    )
+    |> Enum.with_index()
+    |> Enum.flat_map(fn {tx, seq} ->
+      case PriceOnDay.source(tx) do
+        nil ->
+          []
+
+        source ->
+          [
+            %{
+              date: effective_date(tx, walk_start),
+              close: tx.price,
+              currency: tx.currency_code,
+              price_source: source,
+              seq: seq
+            }
+          ]
+      end
+    end)
   end
+
+  # A rescale point sorts first on its day (ADR-0028 §2, below); every price
+  # point by the one rule's order.
+  defp point_key(%{rescale: _ratio, date: date}), do: {Date.to_erl(date), -1, 0}
+  defp point_key(point), do: PriceOnDay.order_key(point)
 
   defp security_currency(%{security: %{currency_code: ccy}}) when is_binary(ccy), do: ccy
   defp security_currency(tx), do: tx.currency_code
@@ -1705,7 +1726,7 @@ defmodule Portfolixir.Portfolios.Performance do
 
   # A rescale point (ADR-0028 §2) moves the *carried* price across a split's
   # effective date (divide by the ratio) instead of setting an absolute close.
-  # It sorts at rank -1, so a same-day trade or quote point — already in the
+  # It sorts first on its day, so a same-day trade or quote point — already in the
   # post-split basis — consumes afterwards and wins as usual. That ordering is
   # what makes `opening` (captured at the day's first price point) share the
   # day's post-split basis with the price replacing it.
@@ -1718,10 +1739,12 @@ defmodule Portfolixir.Portfolios.Performance do
     end
   end
 
-  # A delivery point seeds only an unpriced security, or a retired one whose
-  # stale quote is no measurement; otherwise it is consumed without effect.
+  # A price point dated up to `day` replaces the carried price where the one
+  # rule takes it (`PriceOnDay.takes?/3`): a quote and a trade always, a
+  # delivery only an unpriced security or a retired one whose stale quote is
+  # no measurement; a point it does not take is consumed without effect.
   defp consume_points(
-         %{upcoming: [%{date: date, price_source: :delivery} = point | rest]} = entry,
+         %{upcoming: [%{date: date, price_source: source} = point | rest]} = entry,
          day,
          open
        ) do
@@ -1729,26 +1752,22 @@ defmodule Portfolixir.Portfolios.Performance do
       Date.compare(date, day) == :gt ->
         {entry, open}
 
-      is_nil(entry.price) or stale_retired?(entry) ->
+      PriceOnDay.takes?(entry.price, source, fn -> stale_retired?(entry) end) ->
+        # Captured before the point overwrites it: `open` is the price the day's
+        # *first* price point replaced, in the day's post-split basis.
         open = opening(open, entry.price)
-        price = %{close: point.close, currency: point.currency, price_source: :trade}
-        consume_points(%{entry | price: price, upcoming: rest}, day, open)
+
+        price = %{
+          close: point.close,
+          currency: point.currency,
+          price_source: PriceOnDay.served_source(source)
+        }
+
+        entry = %{entry | price: price, upcoming: rest, measured?: measured?(entry, point)}
+        consume_points(entry, day, open)
 
       true ->
         consume_points(%{entry | upcoming: rest}, day, open)
-    end
-  end
-
-  defp consume_points(%{upcoming: [%{date: date} = point | rest]} = entry, day, open) do
-    if Date.compare(date, day) in [:lt, :eq] do
-      # Captured before the point overwrites it: `open` is the price the day's
-      # *first* price point replaced, in the day's post-split basis.
-      open = opening(open, entry.price)
-      price = %{close: point.close, currency: point.currency, price_source: point.price_source}
-      entry = %{entry | price: price, upcoming: rest, measured?: measured?(entry, point)}
-      consume_points(entry, day, open)
-    else
-      {entry, open}
     end
   end
 
