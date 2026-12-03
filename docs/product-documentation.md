@@ -4197,8 +4197,8 @@ finds the same one; that record stays even when the import fails.
 
 ### What a Portfolio Performance CSV requires
 
-The CSV path reads Portfolio Performance's German export. It has one
-requirement, and two assumptions that stand for what the CSV cannot say:
+The CSV path reads Portfolio Performance's German export. It has two
+requirements, and two assumptions that stand for what the CSV cannot say:
 
 - **German column names and type labels only.** The header names the columns
   in German (`Datum`, `Typ`, `Wertpapier`, `Stück`, `Kurs`, `Betrag`,
@@ -4208,6 +4208,19 @@ requirement, and two assumptions that stand for what the CSV cannot say:
   English names its columns in English and is refused as a whole, with the
   columns it lacks named (*CSV missing columns: Datum, Typ, …*): switch
   Portfolio Performance to German and export again.
+- **Numbers in German notation only** (issue #1491). A number cell (`Stück`,
+  `Kurs`, `Betrag`, `Gebühren`, `Steuern`, `Gesamtpreis`) is read when it is
+  digits with a dot between each group of three (`1.234.567`) or no dot at
+  all (`1234567`), then optionally a comma and the decimals (`1.234,56`,
+  `0,40`), with an optional leading minus. Any other cell is refused, never
+  guessed: `1,234.56`, `1.5` and `12.34` each make their row a row error,
+  *number 1,234.56 cannot be read or is out of range*, naming the cell as the
+  file wrote it, and the rest of the file previews. Until Sprint 33 the import
+  deleted every dot and read every comma as the decimal sign, so those three
+  were booked as 1.23456, 15 and 1234; a file that imported before may
+  therefore now show row errors, which is the point: write the file in German
+  notation and drop it again. A cell that is valid in both notations, such as
+  `1.500`, is read the German way, as one thousand five hundred.
 - **Every row in EUR.** The CSV has no currency column: every amount is read
   as euros, and the cash accounts and securities the import creates from it
   are EUR.

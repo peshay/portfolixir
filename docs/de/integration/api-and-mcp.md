@@ -6630,6 +6630,9 @@ Trade.
   einem synthetischen Beispiel, das ein Test durch die echte Import-Seite
   führt. Er nennt die Zeilen, die die Vorschau ablehnt: eine Umbuchung ohne
   beide Seiten, einen Kauf oder Verkauf ohne sein Verrechnungskonto, eine
+  CSV-Zahl in einer anderen als der deutschen Schreibweise (ein Punkt nur
+  zwischen Gruppen von drei Ziffern, ein Komma vor den Nachkommastellen:
+  `1.5`, `12.34` und `1,234.56` werden abgelehnt, #1491), eine
   ISIN ohne gültige Prüfziffer und, in JSON
   v1, eine Währung außer denen, die der Wertpapier-Dialog anbietet. Er bindet
   den Agenten: kein Broker-Sync, kein Netzwerk- und kein Modellaufruf, nur
