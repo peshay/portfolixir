@@ -276,6 +276,54 @@ defmodule PortfolixirWeb.Api.V1.TaxControllerTest do
     assert Enum.map(Tax.list_snapshots(), & &1.institution) == ["Example Bank"]
   end
 
+  # User story (S33 closing act, #1492): As the agent correcting a
+  # statement over the API, I want a PATCH whose church_tax_rate is empty or
+  # blank to keep the frozen rate, so that a blank field never zeroes it.
+  # Acceptance criteria:
+  # - Over a snapshot frozen at 0.09, PATCH with church_tax_rate "" or " "
+  #   answers 200 with the rate 0.09; PATCH with "0" (and no church tax
+  #   withheld) answers 200 with 0.
+  test "a PATCH with an empty or blank church-tax rate keeps the frozen rate", %{conn: conn} do
+    {:ok, _profile} =
+      Tax.create_profile(Actor.owner_ui(), %{
+        holder: "Owner",
+        valid_from: ~D[2024-01-01],
+        church_tax_liable: true,
+        church_tax_rate: Decimal.new("0.09")
+      })
+
+    created =
+      conn
+      |> post_json("/api/v1/tax/statement_snapshots", %{
+        "statement_snapshot" => snapshot_params(%{"church_tax_withheld" => "72.00"})
+      })
+      |> json_response(201)
+
+    id = created["data"]["id"]
+    assert Decimal.equal?(Decimal.new(created["data"]["church_tax_rate"]), Decimal.new("0.09"))
+
+    for rate <- ["", " "] do
+      kept =
+        conn
+        |> patch_json("/api/v1/tax/statement_snapshots/#{id}", %{
+          "statement_snapshot" => %{"church_tax_rate" => rate}
+        })
+        |> json_response(200)
+
+      assert Decimal.equal?(Decimal.new(kept["data"]["church_tax_rate"]), Decimal.new("0.09")),
+             inspect(rate)
+    end
+
+    zeroed =
+      conn
+      |> patch_json("/api/v1/tax/statement_snapshots/#{id}", %{
+        "statement_snapshot" => %{"church_tax_rate" => "0", "church_tax_withheld" => "0"}
+      })
+      |> json_response(200)
+
+    assert Decimal.equal?(Decimal.new(zeroed["data"]["church_tax_rate"]), Decimal.new("0"))
+  end
+
   test "the trim budget rolls up per holder and states its coverage", %{conn: conn} do
     {:ok, _} =
       Tax.create_snapshot(

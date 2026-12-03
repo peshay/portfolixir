@@ -364,6 +364,47 @@ defmodule Portfolixir.Tax.StatementSnapshotsTest do
     assert Decimal.equal?(zeroed.church_tax_rate, Decimal.new("0"))
   end
 
+  # User story (S33 closing act, #1492): As the operator or the agent
+  # correcting a statement, I want an update that sends an empty or blank
+  # rate to keep the frozen rate, so that a blank cell never zeroes it.
+  # Acceptance criteria:
+  # - Over a row frozen at 0.09, an update with church_tax_rate "", " " or
+  #   nil keeps 0.09, and so does the stored row, where "" and " " stored 0;
+  #   the create path is unchanged (the profile fill still applies).
+  # - An update that sends "0" still stores 0.
+  test "an update with an empty or blank church-tax rate keeps the frozen rate" do
+    liable_profile("0.09")
+
+    {:ok, snapshot} =
+      Tax.create_snapshot(Actor.owner_ui(), statement_attrs(), today: ~D[2026-01-15])
+
+    assert Decimal.equal?(snapshot.church_tax_rate, Decimal.new("0.09"))
+
+    for rate <- ["", " ", nil] do
+      {:ok, kept} =
+        Tax.update_snapshot(
+          Actor.owner_ui(),
+          snapshot,
+          %{"church_tax_rate" => rate, "note" => "page #{inspect(rate)}"},
+          today: ~D[2026-01-15]
+        )
+
+      assert Decimal.equal?(kept.church_tax_rate, Decimal.new("0.09")), inspect(rate)
+      {:ok, stored} = Tax.fetch_snapshot(snapshot.id)
+      assert Decimal.equal?(stored.church_tax_rate, Decimal.new("0.09")), inspect(rate)
+    end
+
+    {:ok, zeroed} =
+      Tax.update_snapshot(
+        Actor.owner_ui(),
+        snapshot,
+        %{"church_tax_rate" => "0"},
+        today: ~D[2026-01-15]
+      )
+
+    assert Decimal.equal?(zeroed.church_tax_rate, Decimal.new("0"))
+  end
+
   test "updates and deletes are journaled, and an unknown id is not found" do
     {:ok, snapshot} =
       Tax.create_snapshot(Actor.owner_ui(), statement_attrs(), today: ~D[2026-01-15])
