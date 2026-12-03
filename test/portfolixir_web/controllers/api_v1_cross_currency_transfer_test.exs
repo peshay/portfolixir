@@ -6,6 +6,7 @@ defmodule PortfolixirWeb.ApiV1CrossCurrencyTransferTest do
   import Portfolixir.WorldFixtures, only: [base_world: 1]
 
   alias Portfolixir.Actor
+  alias Portfolixir.Ledger.CrossCurrencyTransfers
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Portfolios
   alias Portfolixir.Repo
@@ -107,6 +108,7 @@ defmodule PortfolixirWeb.ApiV1CrossCurrencyTransferTest do
                "currency_code" => "EUR",
                "gross_amount" => "100",
                "settlement_fx_rate" => "1.1",
+               "settlement_amount" => nil,
                "cash_account_id" => dollars.id,
                "cash_account_name" => "Dollar Cash",
                "cash_account_currency_code" => "USD",
@@ -119,9 +121,43 @@ defmodule PortfolixirWeb.ApiV1CrossCurrencyTransferTest do
     assert Repo.aggregate(Transaction, :count) == before
   end
 
+  # User story (Sprint 33 closing act, the UAT persona; #1490):
+  # As the operator's agent correcting a stored transfer across two
+  # currencies,
+  # I want the row to carry the stored settlement_amount beside the rate,
+  # so that the remedy's removal and deposit can name the cash the
+  # operator most likely meant to move.
+  #
+  # Acceptance criteria:
+  # - A transfer stored with gross_amount 100.00 EUR, a settlement_fx_rate
+  #   of 1.1 and a settlement_amount of 110.00: the row's settlement_amount
+  #   is the Decimal string "110"; the domain row carries
+  #   Decimal 110.00.
+  # - A transfer stored without one answers null (the test above).
+  test "a stored transfer's settlement_amount is in its row",
+       %{conn: conn, world: world, dollars: dollars} do
+    stored = insert_cross_currency_transfer!(world, dollars, world.cash, Decimal.new("110.00"))
+
+    assert [%{id: id, settlement_amount: amount}] =
+             CrossCurrencyTransfers.report().rows
+
+    assert id == stored.id
+    assert Decimal.equal?(amount, Decimal.new("110.00"))
+
+    %{"data" => %{"rows" => [row]}} =
+      conn
+      |> api_conn()
+      |> get("/api/v1/transactions/cross_currency_transfer")
+      |> json_response(200)
+
+    assert row["id"] == stored.id
+    assert row["settlement_amount"] == "110"
+    assert row["settlement_fx_rate"] == "1.1"
+  end
+
   # A transfer stored before the refusal, inserted below the ledger the way
   # the other checks' tests store a pre-guard row.
-  defp insert_cross_currency_transfer!(world, from, to) do
+  defp insert_cross_currency_transfer!(world, from, to, settlement_amount \\ nil) do
     {:ok, row} =
       Repo.transaction(fn ->
         {type, _label} = Actor.to_columns(Actor.owner_ui())
@@ -135,7 +171,8 @@ defmodule PortfolixirWeb.ApiV1CrossCurrencyTransferTest do
           counter_cash_account_id: to.id,
           gross_amount: Decimal.new("100.00"),
           currency_code: "EUR",
-          settlement_fx_rate: Decimal.new("1.1")
+          settlement_fx_rate: Decimal.new("1.1"),
+          settlement_amount: settlement_amount
         })
       end)
 
