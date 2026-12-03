@@ -10391,6 +10391,21 @@ a.sidebar-version__text:hover {
   grid-template-columns: minmax(0, 1fr) auto auto;
 }
 
+/* A ledger check's line (Sprint 23 V1, `?dq=`) is the row's own note on its
+   second grid line, under the body and the figures and ending under the
+   amount (the kebab's track left out): it wraps there, where as a figure it
+   did not wrap and widened the figures until the first column broke the
+   date and the kind mid-word (S33 closing act, „Umbuchun / g“ at 393 px). */
+#transaction-phone-rows .phone-row__note {
+  grid-row: 2;
+  grid-column: 1 / -2;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  text-align: right;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* The securities rows carry the page gutter on both sides (issue 1139,
    board ux-design-2026-10-09/02-securities, rule ④): the panel has no
    inline padding, so the monogram and the kebab touched the viewport's
