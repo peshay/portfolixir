@@ -79,6 +79,26 @@ defmodule Portfolixir.Imports.CsvNumberNotationTest do
     end
   end
 
+  # User story (S33 closing act, #1491): As an operator whose CSV writes a
+  # quantity of 0.125 the English way, I want that row refused, so that it is
+  # never booked as 125 shares.
+  # Acceptance criteria:
+  # - A Stück cell "0.125" is the row error "number 0.125 cannot be read or
+  #   is out of range", and nothing previews.
+  describe "a CSV number cell with a leading zero group" do
+    test "0.125 is a row error, not 125" do
+      body =
+        @header <>
+          "2024-01-15 10:00:00;Kauf;Synthetic AG;0.125;80,00;10,00;;;;Depot;Cash;;\n"
+
+      assert {:ok,
+              %Preview{
+                entries: [],
+                errors: [%{row: 2, message: "number 0.125 cannot be read or is out of range"}]
+              }} = CsvParser.parse(body)
+    end
+  end
+
   # User story (Sprint 33 L2, #1491; D-3: "Every CSV fixture in the
   # repository already fits the strict pattern"):
   # As an operator whose Portfolio Performance export imported before,
