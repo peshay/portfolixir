@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="de" data-theme="light" data-accent="violet">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup — #1567 — ein Dashboard am Bildschirm umbenennen und löschen (Sprint 34)</title>
+<link rel="stylesheet" href="../../../../../priv/static/app.css">
+<!-- Hand-drawn board for the Sprint 34 planning PR. Every element inside a
+     .mock-frame uses the app's own classes from priv/static/app.css (the
+     dashboard bar, its edit actions, the delete dialog of
+     PortfolixirWeb.DeletePreviewDialog); the block below is artboard chrome
+     and the few proposal rules, marked. Synthetic names only: the starter
+     dashboards' own names, no figure. No script runs on this page. -->
+<style id="board">
+/* Artboard chrome. */
+body { margin: 0; padding: 24px; background: var(--color-bg); color: var(--color-text); font-family: var(--font-sans); }
+.mock-board { max-width: 1180px; margin: 0 auto 36px; }
+.mock-head h1 { margin: 0 0 6px; font-size: 20px; }
+.mock-head h1 small, .mock-board > h2 small { font-weight: 500; color: var(--color-text-muted); margin-left: 6px; font-size: 12.5px; }
+.mock-board > h2 { margin: 18px 0 4px; font-size: 16px; font-weight: 760; }
+.mock-rec { font-size: 11px; font-weight: 700; color: var(--color-accent); background: var(--color-accent-soft); padding: 2px 8px; border-radius: 999px; margin-left: 6px; vertical-align: 2px; }
+.mock-note { font-size: 12.5px; color: var(--color-text-muted); line-height: 1.5; margin: 0 0 12px; max-width: 115ch; }
+.mock-note b { color: var(--color-text); }
+.mock-pickbar { margin: 0 0 16px; padding: 10px 14px; border: 1px solid var(--color-accent); border-left-width: 4px; border-radius: var(--radius-md); background: var(--color-accent-soft); font-size: 12.5px; line-height: 1.5; }
+.mock-pickbar p { margin: 0 0 6px; } .mock-pickbar p:last-child { margin: 0; }
+.mock-row { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+.mock-tag { display: inline-block; margin: 0 0 6px; padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.mock-tag--before { color: var(--color-danger); background: var(--color-danger-soft); }
+.mock-tag--after { color: var(--color-positive); background: var(--color-bg-muted); }
+.mock-tag--alt { color: var(--color-text-muted); background: var(--color-bg-muted); }
+.mock-frame { border: 1px solid var(--color-border-strong); border-radius: 10px; background: var(--color-bg); overflow: hidden; box-shadow: var(--shadow-panel); }
+.mock-frame--desk { width: 860px; }
+.mock-frame--phone { width: 390px; }
+.mock-pin { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #c026d3; color: #fff; font: 700 11px/1 var(--font-sans); vertical-align: 1px; margin-right: 4px; }
+.mock-why { margin: 12px 0 0; padding: 8px 12px; border-left: 3px solid var(--color-accent); background: var(--color-bg-elevated); font-size: 12.5px; line-height: 1.5; color: var(--color-text-muted); }
+.mock-why p { margin: 0 0 6px; } .mock-why p:last-child { margin: 0; }
+.mock-why ul { margin: 0; padding-left: 18px; } .mock-why li { margin: 0 0 4px; }
+/* A stand-in for the shell's top bar: the shell is drawn by AppShell and is
+   not changed by this board; only its title and the switcher are shown. */
+.mock-topbar { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--color-border); background: var(--color-bg-elevated); font-weight: 650; }
+.mock-topbar .mock-caret { color: var(--color-text-muted); font-weight: 500; }
+.mock-page { padding: 0 16px 16px; }
+.mock-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 14px; }
+.mock-frame--phone .mock-grid { grid-template-columns: 1fr; }
+.mock-tile { height: 92px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-bg-elevated); padding: 10px 12px; font-size: 13px; font-weight: 650; color: var(--color-text-muted); }
+.mock-tile--wide { grid-column: span 2; }
+.mock-frame--phone .mock-tile--wide { grid-column: auto; }
+.mock-dim { opacity: .45; }
+.mock-dialog-host { position: relative; padding: 22px 16px; background: color-mix(in srgb, var(--color-text) 28%, transparent); }
+.mock-dialog-host .modal { position: static; display: block; margin: 0 auto; max-width: 460px; }
+/* Proposal rules (what story #1567 adds to app.css). */
+.dashboard-edit-name { display: inline-flex; align-items: center; gap: var(--space-2); }
+.dashboard-edit-name label { color: var(--color-text-muted); font-size: 13px; }
+.dashboard-edit-name input { width: 16rem; max-width: 100%; font: inherit; padding: .35rem .6rem; border: 1px solid var(--color-border-strong); border-radius: .5rem; background: var(--color-bg); color: var(--color-text); }
+.dashboard-edit-actions__delete { margin-left: auto; }
+.mock-frame--phone .dashboard-edit-actions { width: 100%; }
+.mock-frame--phone .dashboard-edit-name { width: 100%; }
+.mock-frame--phone .dashboard-edit-name input { flex: 1; width: auto; }
+.mock-frame--phone .dashboard-edit-actions__delete { margin-left: 0; }
+.mock-marker { outline: 2px dashed #c026d3; outline-offset: 3px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<div class="mock-board mock-head">
+  <h1>#1567 — ein Dashboard am Bildschirm umbenennen und löschen <small>Sprint 34 · ADR-0062 §7 · Polish #1358</small></h1>
+  <div class="mock-pickbar">
+    <p><b>Was du wählst:</b> wo Umbenennen und Löschen stehen. <b>Empfohlen: A</b>, beide in der Bearbeiten-Leiste, der Name als Feld, das mit „Fertig“ gespeichert und mit „Zurücksetzen“ verworfen wird; Löschen im Löschdialog der App, der sagt, was mitgeht. <b>B</b> legt beide in ein Menü am Dashboard-Umschalter oben.</p>
+    <p>Schweigen übernimmt A. Umzuschalten mit „Umbenennen im Menü oben“ (B).</p>
+  </div>
+  <p class="mock-note"><b>Heute</b> (Sprint 31 bis 33): ein Dashboard wird nur über die API oder MCP umbenannt oder gelöscht (<code>PUT</code>/<code>DELETE /api/v1/dashboards/:id</code>). Seit Sprint 32 legt der Start vier Start-Dashboards neben „Überblick“ an; wer eines nicht will, kann es am Bildschirm nicht entfernen (Sprint-32-UAT, Befund 1).</p>
+</div>
+
+<div class="mock-board">
+  <h2>A · in der Bearbeiten-Leiste <span class="mock-rec">empfohlen</span></h2>
+  <div class="mock-row">
+    <div>
+      <span class="mock-tag mock-tag--before">Heute · Bearbeiten</span>
+      <div class="mock-frame mock-frame--desk">
+        <div class="mock-topbar">Snapshots <span class="mock-caret">▾</span></div>
+        <div class="mock-page">
+          <section class="workspace-section workspace-section--controls dashboard-bar">
+            <div class="dashboard-bar__row">
+              <span class="dashboard-scope"><span>Gesamt</span> <span aria-hidden="true">▾</span></span>
+              <span class="mock-dim">1W · MTD · YTD · 1J · Max</span>
+              <div class="dashboard-edit-actions">
+                <span class="dashboard-edit-actions__label">Bearbeiten</span>
+                <button type="button" class="button-secondary">Widget hinzufügen</button>
+                <button type="button" class="button-secondary">Zurücksetzen</button>
+                <button type="button" class="button-primary">Fertig</button>
+              </div>
+            </div>
+          </section>
+          <div class="mock-grid"><div class="mock-tile mock-tile--wide">Snapshots · Zeile</div><div class="mock-tile mock-tile--wide">Vergleich · Zeile</div></div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <span class="mock-tag mock-tag--after">Vorschlag · Bearbeiten</span>
+      <div class="mock-frame mock-frame--desk">
+        <div class="mock-topbar">Snapshots <span class="mock-caret">▾</span></div>
+        <div class="mock-page">
+          <section class="workspace-section workspace-section--controls dashboard-bar">
+            <div class="dashboard-bar__row">
+              <span class="dashboard-scope"><span>Gesamt</span> <span aria-hidden="true">▾</span></span>
+              <span class="mock-dim">1W · MTD · YTD · 1J · Max</span>
+            </div>
+            <div class="dashboard-bar__row">
+              <div class="dashboard-edit-actions" style="flex:1">
+                <span class="dashboard-edit-actions__label">Bearbeiten</span>
+                <span class="dashboard-edit-name mock-marker"><span class="mock-pin">1</span><label for="m-name">Name</label><input id="m-name" value="Meine Snapshots"></span>
+                <button type="button" class="button-secondary">Widget hinzufügen</button>
+                <button type="button" class="button-secondary">Zurücksetzen</button>
+                <button type="button" class="button-primary">Fertig</button>
+                <button type="button" class="button-danger dashboard-edit-actions__delete mock-marker"><span class="mock-pin">2</span>Dashboard löschen …</button>
+              </div>
+            </div>
+          </section>
+          <div class="mock-grid"><div class="mock-tile mock-tile--wide">Snapshots · Zeile</div><div class="mock-tile mock-tile--wide">Vergleich · Zeile</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="mock-row" style="margin-top:18px">
+    <div>
+      <span class="mock-tag mock-tag--after">Vorschlag · der Löschdialog <span class="mock-pin">3</span></span>
+      <div class="mock-frame mock-frame--desk">
+        <div class="mock-dialog-host">
+          <div class="modal booking-delete-dialog" role="dialog" aria-labelledby="m-del-title">
+            <header class="modal-head"><h2 id="m-del-title">Dashboard löschen</h2><button type="button" class="icon-button" aria-label="Schließen">×</button></header>
+            <div class="modal-body">
+              <p class="booking-delete__subject"><span class="phone-row__body"><span class="phone-row__name"><bdi>Meine Snapshots</bdi></span><span class="phone-row__ids"><span>2 Widgets · Start-Dashboard „Snapshots“</span></span></span></p>
+              <p class="hint delete-preview__nothing">Sonst wird nichts mit gelöscht.</p>
+              <p class="hint">Die Widgets lesen nur: Buchungen, Kurse, Ansichten, Snapshots und gespeicherte Zeiträume bleiben. Ein gelöschtes Start-Dashboard kommt nicht von selbst wieder; „Neues Dashboard“ legt es aus der Galerie neu an.</p>
+              <p class="hint">Das Audit-Journal hält jede Löschung mit allen Werten fest; nichts davon lässt sich wiederherstellen.</p>
+            </div>
+            <div class="modal-footer modal-footer--band"><button type="button" class="button-ghost">Abbrechen</button><span class="modal-footer__spacer"></span><button type="button" class="button-danger">Dashboard löschen</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <span class="mock-tag mock-tag--after">Vorschlag · 390 px, Bearbeiten</span>
+      <div class="mock-frame mock-frame--phone">
+        <div class="mock-topbar">Snapshots <span class="mock-caret">▾</span></div>
+        <div class="mock-page">
+          <section class="workspace-section workspace-section--controls dashboard-bar">
+            <div class="dashboard-bar__row">
+              <span class="dashboard-scope"><span>Gesamt</span> <span aria-hidden="true">▾</span></span>
+              <span class="mock-dim">1W · MTD · YTD …</span>
+            </div>
+            <div class="dashboard-bar__row">
+              <div class="dashboard-edit-actions">
+                <span class="dashboard-edit-name"><label for="m-name-p">Name</label><input id="m-name-p" value="Meine Snapshots"></span>
+                <button type="button" class="button-secondary">Widget hinzufügen</button>
+                <button type="button" class="button-secondary">Zurücksetzen</button>
+                <button type="button" class="button-primary">Fertig</button>
+                <button type="button" class="button-danger dashboard-edit-actions__delete">Dashboard löschen …</button>
+              </div>
+            </div>
+          </section>
+          <div class="mock-grid"><div class="mock-tile">Snapshots · Zeile</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="mock-why">
+    <p><span class="mock-pin">1</span> <b>Der Name ist Teil der Bearbeitung.</b> Das Feld steht nur im Bearbeiten-Modus, vorbelegt mit dem gespeicherten Namen; „Fertig“ speichert Name und Anordnung in <i>einem</i> Schreibvorgang (<code>replace_dashboard/3</code> nimmt <code>name</code> und <code>layout</code> schon) mit der <code>lock_version</code>, die der Modus gelesen hat, „Zurücksetzen“ verwirft beides. Die Regeln der API gelten unverändert (1 bis 60 Zeichen, getrimmt, keine Steuerzeichen; <code>Dashboard.changeset/2</code>); ein abgelehnter Name steht als Feldfehler am Feld, und nichts wird gespeichert. Der Titel oben und das Menü zeigen den neuen Namen nach „Fertig“.</p>
+    <p><span class="mock-pin">2</span> <b>Löschen ist der letzte Knopf der Leiste</b>, als Gefahr-Knopf abgesetzt, mit „…“, weil er erst fragt. Er steht nur bei einem gespeicherten Dashboard, nie bei einer Vorlage.</p>
+    <p><span class="mock-pin">3</span> <b>Der Dialog ist der Löschdialog der App</b> (<code>PortfolixirWeb.DeletePreviewDialog</code>, Sprint 26): er öffnet den Probelauf (<code>Dashboards.dry_run_delete_dashboard/2</code>, dieselbe Antwort wie <code>DELETE …?dry_run=true</code>), zeigt den Gegenstand mit seiner Anzahl Widgets und, wo er aus einer Vorlage stammt, ihren Namen, sagt „Sonst wird nichts mit gelöscht.“, und löscht beim Bestätigen gehalten an diese Antwort. Abbrechen hat den Fokus. Danach öffnet die Seite das erste Dashboard des Menüs; ist keines mehr da, die Vorlage „Überblick“, wie <code>/</code> es heute schon tut.</p>
+    <p><b>Was nicht kommt:</b> ein Rückgängig für das Löschen (das Journal hält es fest, die Galerie legt neu an); eine Änderung an der Reihenfolge im Menü (eigene Frage, nicht gestellt).</p>
+  </div>
+</div>
+
+<div class="mock-board">
+  <h2>B · im Menü am Dashboard-Umschalter <small>Alternative</small></h2>
+  <div class="mock-row">
+    <div>
+      <span class="mock-tag mock-tag--alt">B · Menü oben offen</span>
+      <div class="mock-frame mock-frame--desk">
+        <div class="mock-topbar">Snapshots <span class="mock-caret">▾</span></div>
+        <div class="mock-page" style="position:relative">
+          <div style="position:absolute; left:16px; top:6px; width:260px; border:1px solid var(--color-border-strong); border-radius:var(--radius-md); background:var(--color-bg-elevated); box-shadow:var(--shadow-panel); padding:6px 0; font-size:14px; z-index:2">
+            <div style="padding:6px 14px">Überblick</div>
+            <div style="padding:6px 14px">Bestände</div>
+            <div style="padding:6px 14px; font-weight:650">Snapshots ✓</div>
+            <div style="padding:6px 14px">Risiko</div>
+            <div style="border-top:1px solid var(--color-border); margin:6px 0"></div>
+            <div style="padding:6px 14px">Umbenennen …</div>
+            <div style="padding:6px 14px; color:var(--color-danger)">Dashboard löschen …</div>
+            <div style="padding:6px 14px">Neues Dashboard</div>
+          </div>
+          <section class="workspace-section workspace-section--controls dashboard-bar mock-dim">
+            <div class="dashboard-bar__row">
+              <span class="dashboard-scope"><span>Gesamt</span> <span aria-hidden="true">▾</span></span>
+              <span>1W · MTD · YTD · 1J · Max</span>
+              <div class="dashboard-edit-actions"><button type="button" class="button-secondary">Bearbeiten</button></div>
+            </div>
+          </section>
+          <div class="mock-grid mock-dim" style="margin-top:150px"><div class="mock-tile mock-tile--wide">Snapshots · Zeile</div><div class="mock-tile mock-tile--wide">Vergleich · Zeile</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="mock-why">
+    <p><b>Warum nicht B:</b> der Umschalter ist heute eine Navigation (ein Link je Dashboard); zwei Taten darin machen aus einer Liste ein gemischtes Menü, und Umbenennen bräuchte einen zweiten Dialog neben dem der Bearbeitung. B wäre schneller, wo man ein Dashboard umbenennt, ohne es zu bearbeiten; das kommt selten vor. A hält jede Änderung am Dashboard an einem Ort, mit einem „Fertig“ und einem „Zurücksetzen“.</p>
+  </div>
+</div>
+</body>
+</html>
