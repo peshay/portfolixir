@@ -261,14 +261,21 @@ defmodule Portfolixir.Derived.BlastRadius do
 
   @doc """
   The portfolios an exchange-rate write can affect: those with any
-  foreign-currency touch — an account, or a security ever transacted, whose
-  currency differs from the portfolio's base currency.
+  foreign-currency touch — a cash account, a security ever transacted, or a
+  booking whose own currency differs from the portfolio's base currency.
 
-  A single-currency portfolio is never converted, so a rate cannot move it.
+  These are the three currency sets the walk converts in (its preloaded rate
+  series, `Performance.init_fx/4`): a delivery booked over the API may carry
+  a price currency apart from its security's, and the walk converts its lot
+  price and its flow in that currency (ADR-0039, amendment of 2026-12-03).
+  A portfolio that touches no currency but its base is never converted, so a
+  rate cannot move it. `test/invariants/blast_radius_widening_test.exs`
+  reads this resolver and requires all three sets.
   """
   @spec for_exchange_rate() :: radius()
   def for_exchange_rate do
-    (foreign_account_portfolios() ++ foreign_security_portfolios())
+    (foreign_account_portfolios() ++
+       foreign_security_portfolios() ++ foreign_booking_portfolios())
     |> Enum.uniq()
     |> Enum.sort()
   end
@@ -319,6 +326,17 @@ defmodule Portfolixir.Derived.BlastRadius do
     |> join(:inner, [t], p in Portfolio, on: p.id == t.portfolio_id)
     |> join(:inner, [t, _p], s in Security, on: s.id == t.security_id)
     |> where([_t, p, s], s.currency_code != p.base_currency_code)
+    |> select([t], t.portfolio_id)
+    |> distinct(true)
+    |> Repo.all()
+  end
+
+  # A booking's own currency: the walk converts a trade's or a delivery's
+  # price, and a delivery's flow, in it.
+  defp foreign_booking_portfolios do
+    Transaction
+    |> join(:inner, [t], p in Portfolio, on: p.id == t.portfolio_id)
+    |> where([t, p], t.currency_code != p.base_currency_code)
     |> select([t], t.portfolio_id)
     |> distinct(true)
     |> Repo.all()
