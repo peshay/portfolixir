@@ -4146,7 +4146,10 @@ eigene Situation ist ein **zeitlich gültiges Profil** je Person:
 Kirchensteuerpflicht (Voreinstellung: nicht pflichtig) sowie Einzel- oder
 Zusammenveranlagung. Eine erfasste Abrechnung friert den zum Stichtag geltenden
 Kirchensteuersatz ein, ein späteres Ändern des Profils wirkt also nur nach vorn
-und schreibt nie eine erfasste Abrechnung um.
+und schreibt nie eine erfasste Abrechnung um. Ein über API oder MCP erfasster
+Satz bleibt, wie er gesendet wurde, auch ein Satz von 0: Eine Abrechnung ohne
+Kirchensteuer bekommt also nicht den Satz des Profils, und daneben einbehaltene
+Kirchensteuer wird abgelehnt.
 
 Alles auf dieser Seite ist auch über
 [API und MCP](integration/api-and-mcp.html) verfügbar.

@@ -5113,10 +5113,13 @@ beschrieben.)
 - `POST /api/v1/tax/statement_snapshots` erfasst eine Bescheinigung
   (`{"statement_snapshot": {"institution": "...", "holder": "...",
   "tax_year": 2025, "as_of": "2025-12-31", ...}}`). `as_of` darf nicht in der
-  Zukunft liegen. Ohne `church_tax_rate` gilt der Satz des zum `as_of`
-  geltenden Profils der Person; der aufgelöste Satz wird dann auf der Zeile
-  eingefroren, sodass eine spätere Profiländerung nie eine erfasste
-  Übertragung umschreibt. Dasselbe `(institution, holder, tax_year, as_of)`
+  Zukunft liegen. Ohne `church_tax_rate` (oder mit `null` oder `""`) gilt der
+  Satz des zum `as_of` geltenden Profils der Person; der aufgelöste Satz wird
+  dann auf der Zeile eingefroren, sodass eine spätere Profiländerung nie eine
+  erfasste Übertragung umschreibt. Ein gesendeter Satz wird so gespeichert, wie
+  er kommt, `"0"` eingeschlossen: Eine Bescheinigung ohne Kirchensteuer behält
+  ihre `0` auch bei einem pflichtigen Profil, und daneben einbehaltene
+  Kirchensteuer wird abgelehnt (Sprint 33, #1492). Dasselbe `(institution, holder, tax_year, as_of)`
   erneut zu erfassen ist ein `422`, kein stilles Duplikat. Die Quelle einer
   erfassten Steuerbescheinigung setzt das System (`manual`); eine `source` im
   Body einer Anlage oder einer Korrektur wird ignoriert. Wer sie geschrieben

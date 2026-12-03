@@ -109,6 +109,24 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
 
     # --- S33 D3 end ---
 
+    # --- S33 L3 begin ---
+    # L3 (#1492, N-04): an explicit church-tax rate of 0 is kept, and the
+    # write it now refuses; no endpoint or tool is added.
+    assert newest["summary"] =~
+             "Sprint 33, L3 (#1492, N-04): on a new tax statement snapshot (POST " <>
+               "/api/v1/tax/statement_snapshots, portfolixir.tax_snapshots.create), a " <>
+               "church_tax_rate the caller sends is stored as sent, 0 included"
+
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(
+                 &1,
+                 "POST /api/v1/tax/statement_snapshots (portfolixir.tax_snapshots.create), changed: "
+               ) and &1 =~ "errors.church_tax_withheld" and &1 =~ "(#1492)")
+           )
+
+    # --- S33 L3 end ---
+
     # Sprint 32's sprint PR (version 33), found by version from Sprint 33
     # on. Dated strictly after entry 32, so since=2026-11-24 still returns
     # it. Each story appends its own items between its own markers.
