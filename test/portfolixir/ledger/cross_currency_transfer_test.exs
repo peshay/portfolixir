@@ -12,7 +12,9 @@ defmodule Portfolixir.Ledger.CrossCurrencyTransferTest do
   import Portfolixir.WorldFixtures, only: [base_world: 1, create_security!: 1, deposit!: 4]
 
   alias Portfolixir.Actor
+  alias Portfolixir.Clock
   alias Portfolixir.Ledger
+  alias Portfolixir.Ledger.CrossCurrencyTransfers
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Portfolios
   alias Portfolixir.Repo
@@ -171,6 +173,72 @@ defmodule Portfolixir.Ledger.CrossCurrencyTransferTest do
              Ledger.update_transaction(Actor.owner_ui(), noted, %{gross_amount: "90.00"})
 
     assert errors_on(changeset)[:cash_account_id] == [@refusal]
+  end
+
+  # User story (#1490, N-02; D-2 of the triage: "a read-only listing of
+  # stored transfers whose two accounts differ in currency"):
+  # As the operator whose ledger may hold a transfer between two currencies
+  # stored before the refusal,
+  # I want a read that lists every such transfer with both accounts and
+  # their currencies,
+  # so that I find it and correct it myself; nothing rewrites it.
+  #
+  # Acceptance criteria:
+  # - A stored transfer from the USD account to the EUR account is listed
+  #   with its id, portfolio, date, currency, amount (exact), its stored
+  #   settlement rate and both accounts with their names and currencies.
+  # - A transfer between two EUR accounts is not listed.
+  # - The report carries as_of, a note naming the two currencies and a
+  #   remedy; reading it writes nothing, and the stored row is unchanged.
+  # - Deleting the transfer, one remedy, takes it off the list.
+  describe "the read-only check of transfers across two currencies" do
+    test "lists a stored transfer with both accounts and their currencies, and rewrites nothing",
+         %{world: world, dollars: dollars, savings: savings} do
+      stored = insert_cross_currency_transfer!(world, dollars, world.cash)
+
+      {:ok, _same} =
+        Ledger.create_transaction(Actor.owner_ui(), transfer_attrs(world, world.cash, savings))
+
+      before = transaction_count()
+
+      report = CrossCurrencyTransfers.report()
+
+      assert report.as_of == Clock.today()
+      assert report.note =~ "two currencies"
+      assert report.remedy =~ "Nothing is changed automatically."
+
+      assert [row] = report.rows
+      assert row.id == stored.id
+      assert row.portfolio_id == world.portfolio.id
+      assert row.date == ~D[2026-03-02]
+      assert row.currency_code == "EUR"
+      assert Decimal.equal?(row.gross_amount, Decimal.new("100.00"))
+      assert Decimal.equal?(row.settlement_fx_rate, Decimal.new("1.1"))
+      assert row.cash_account_id == dollars.id
+      assert row.cash_account_name == "Dollar Cash"
+      assert row.cash_account_currency_code == "USD"
+      assert row.counter_cash_account_id == world.cash.id
+      assert row.counter_cash_account_name == "Euro Cash"
+      assert row.counter_cash_account_currency_code == "EUR"
+
+      assert transaction_count() == before
+      reread = Repo.get!(Transaction, stored.id)
+      assert reread.updated_at == stored.updated_at
+
+      assert {reread.cash_account_id, reread.counter_cash_account_id} ==
+               {dollars.id, world.cash.id}
+
+      assert Decimal.equal?(reread.gross_amount, Decimal.new("100.00"))
+    end
+
+    test "deleting the transfer takes it off the list", %{world: world, dollars: dollars} do
+      stored = insert_cross_currency_transfer!(world, dollars, world.cash)
+      assert [%{id: id}] = CrossCurrencyTransfers.report().rows
+      assert id == stored.id
+
+      assert {:ok, _} = Ledger.delete_transaction(Actor.owner_ui(), stored)
+      assert CrossCurrencyTransfers.report().rows == []
+    end
   end
 
   # A transfer stored before the refusal, inserted below the ledger the way
