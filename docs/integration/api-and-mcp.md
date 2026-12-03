@@ -3708,7 +3708,10 @@ Example account payloads:
   today wins — a stored close above 0, a priced buy or sell of **any**
   portfolio (#406), or a priced delivery where nothing priced the security
   before it (or a retired security's close has no later close) — and on one
-  day a close wins over a booking's price. A position priced by a booking
+  day a close wins over a booking's price. A buy or an inbound delivery
+  priced at 0 or below (a free allotment, a spin-off) is no price, as a
+  close of 0 is none; a sell or an outbound delivery at 0 (a write-off)
+  still is. A position priced by a booking
   carries `price_source: "trade"` (counted in the top-level
   `trade_priced_count`): a security without any quote, one bought or sold
   after its last close (until the next close), or one delivered at a price

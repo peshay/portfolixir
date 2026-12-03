@@ -2074,7 +2074,11 @@ performance chart also reads for each day (ADR-0010, amendment of
 2026-12-03; issue #1508): the **newest observation** dated up to today wins
 — a stored close, an own buy or sell at its price **in any portfolio**, or a
 delivery booked at a price where nothing priced the security before it —
-and on one day a close wins over a booking's price. A buy or sell is a price
+and on one day a close wins over a booking's price. A buy or an inbound
+delivery booked at 0 — a free allotment, a spin-off — is no price, as a close
+of 0 is none: the position keeps its close, or stays unvalued without one. A
+sale or an outbound delivery at 0, a write-off, still prices what is left. A
+buy or sell is a price
 observation, exactly how Portfolio Performance seeds prices from bookings,
 so a freshly imported portfolio is not valued at zero while quotes are still
 being fetched, and a position bought or sold after its last close is valued

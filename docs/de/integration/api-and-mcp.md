@@ -4065,8 +4065,11 @@ Beispiel-Payloads für Konten:
   oder Verkauf **irgendeines** Portfolios (#406) oder eine bepreiste
   Einlieferung, wo nichts das Wertpapier vorher bepreist hat (oder auf den
   Schlusskurs eines eingestellten Wertpapiers kein späterer folgt) — und an
-  einem Tag gewinnt ein Schlusskurs vor dem Preis einer Buchung. Eine
-  Position, die eine Buchung bepreist, trägt `price_source: "trade"`
+  einem Tag gewinnt ein Schlusskurs vor dem Preis einer Buchung. Ein Kauf
+  oder eine Einlieferung zum Preis 0 oder darunter (eine Gratisaktie, eine
+  Abspaltung) ist kein Preis, wie ein Schlusskurs von 0 keiner ist; ein
+  Verkauf oder eine Auslieferung zu 0 (eine Ausbuchung) ist weiterhin einer.
+  Eine Position, die eine Buchung bepreist, trägt `price_source: "trade"`
   (gezählt im Top-Level `trade_priced_count`): ein Wertpapier ohne jeden
   Kurs, eines, das nach seinem letzten Schlusskurs gekauft oder verkauft
   wurde (bis zum nächsten Schlusskurs), oder eines, das zu einem Preis
