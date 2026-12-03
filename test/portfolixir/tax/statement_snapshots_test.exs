@@ -310,6 +310,34 @@ defmodule Portfolixir.Tax.StatementSnapshotsTest do
     end
   end
 
+  # User story (S33 closing act, #1492): As the operator or the agent
+  # recording a statement whose rate cell is blank, I want a rate of spaces
+  # or a tab read as no rate, as an empty one is, so that my profile's rate
+  # is stored and the church tax withheld beside it is not refused.
+  # Acceptance criteria:
+  # - A rate of " ", "  ", "\t" or "\n" (blank to the cast, which trims
+  #   first) takes the liable profile's 0.09, exactly as "" does, and with
+  #   72.00 church tax withheld the write succeeds.
+  test "a blank church-tax rate takes the profile's rate, as an empty one does" do
+    liable_profile("0.09")
+
+    for {rate, index} <- Enum.with_index([" ", "  ", "\t", "\n"]) do
+      {:ok, snapshot} =
+        Tax.create_snapshot(
+          Actor.owner_ui(),
+          statement_attrs(%{
+            institution: "Blank Bank #{index}",
+            church_tax_rate: rate,
+            church_tax_withheld: Decimal.new("72.00")
+          }),
+          today: ~D[2026-01-15]
+        )
+
+      assert Decimal.equal?(snapshot.church_tax_rate, Decimal.new("0.09")), inspect(rate)
+      assert Decimal.equal?(snapshot.church_tax_withheld, Decimal.new("72.00")), inspect(rate)
+    end
+  end
+
   # User story (S33 L3, #1492): As the operator correcting a statement, I
   # want an update's rate of 0 stored, as it was before.
   # Acceptance criteria:
