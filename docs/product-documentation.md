@@ -1575,7 +1575,9 @@ Wealth page's total with cash and the chart's last value state one amount
 for today. "Today" is the server's day in its time zone (`TZ`); with `TZ`
 left empty that is UTC, so east of UTC a booking typed with the local date
 just after local midnight counts only from midnight UTC. Setting `TZ` to
-your time zone removes that case. The data-quality check *bookings dated
+your time zone removes that case. A split dated after today changes
+neither the quantity nor the price before its day, and an exchange rate
+stored for tomorrow converts no figure of today. The data-quality check *bookings dated
 after today* (below, under the history's `?dq=`) names every such booking.
 
 For a security quoted in another currency than the money that paid for it,

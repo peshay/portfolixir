@@ -1745,7 +1745,10 @@ mit Cash auf der Vermögensseite und der letzte Wert der Grafik einen Betrag
 für heute. „Heute“ ist der Tag des Servers in seiner Zeitzone (`TZ`); mit
 leerem `TZ` ist das UTC, östlich von UTC zählt eine kurz nach lokaler
 Mitternacht mit dem lokalen Datum erfasste Buchung also erst ab Mitternacht
-UTC. Ein auf Ihre Zeitzone gesetztes `TZ` beseitigt diesen Fall. Die
+UTC. Ein auf Ihre Zeitzone gesetztes `TZ` beseitigt diesen Fall. Ein Split
+mit Datum nach heute ändert vor seinem Tag weder die Stückzahl noch den
+Preis, und ein für morgen gespeicherter Wechselkurs rechnet keinen Wert von
+heute um. Die
 Datenqualitätsprüfung *Buchungen mit Datum nach heute* (unten, beim `?dq=`
 der Historie) nennt jede solche Buchung.
 
