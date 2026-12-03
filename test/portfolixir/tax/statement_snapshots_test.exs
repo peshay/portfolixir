@@ -214,6 +214,128 @@ defmodule Portfolixir.Tax.StatementSnapshotsTest do
     assert Decimal.equal?(snapshot.church_tax_rate, Decimal.new("0.08"))
   end
 
+  # S33 L3 (#1492, N-04): "supplied" is read from the caller's attributes,
+  # not from the changeset's changes, where a sent 0 equals the column's
+  # default and vanished.
+  defp liable_profile(rate) do
+    {:ok, _profile} =
+      Tax.create_profile(Actor.owner_ui(), %{
+        holder: "Owner",
+        valid_from: ~D[2024-01-01],
+        church_tax_liable: true,
+        church_tax_rate: Decimal.new(rate)
+      })
+  end
+
+  # User story (S33 L3, #1492): As the operator or the agent recording a
+  # statement that prints a church-tax rate of 0, I want that 0 stored, so
+  # that the row says what the statement says and not my profile's rate.
+  # Acceptance criteria:
+  # - An explicit rate of 0, in atom or string keys and as 0 or "0.00",
+  #   is stored as 0 and journaled as 0, against a liable profile at 0.09.
+  test "an explicit church-tax rate of 0 is kept against a liable profile, and journaled as sent" do
+    liable_profile("0.09")
+
+    {:ok, snapshot} =
+      Tax.create_snapshot(
+        Actor.owner_ui(),
+        statement_attrs(%{church_tax_rate: Decimal.new("0")}),
+        today: ~D[2026-01-15]
+      )
+
+    assert Decimal.equal?(snapshot.church_tax_rate, Decimal.new("0"))
+    {:ok, stored} = Tax.fetch_snapshot(snapshot.id)
+    assert Decimal.equal?(stored.church_tax_rate, Decimal.new("0"))
+
+    [entry] =
+      Journal.list_entries(resource_type: "tax_statement_snapshot", operation: :create)
+
+    assert Decimal.equal?(Decimal.new(entry.after["church_tax_rate"]), Decimal.new("0"))
+
+    string_keyed =
+      statement_attrs(%{institution: "Second Bank"})
+      |> Map.new(fn {key, value} -> {Atom.to_string(key), value} end)
+      |> Map.put("church_tax_rate", "0.00")
+
+    {:ok, second} = Tax.create_snapshot(Actor.owner_ui(), string_keyed, today: ~D[2026-01-15])
+    assert Decimal.equal?(second.church_tax_rate, Decimal.new("0"))
+  end
+
+  # User story (S33 L3, #1492): As the operator, I want church tax withheld
+  # at a rate of 0 refused even when my profile is liable, so that a
+  # contradiction between the row's own two fields never lands.
+  # Acceptance criteria:
+  # - An explicit rate of 0 with 72 church tax withheld is refused on
+  #   church_tax_withheld (ADR-0031 §4, C2), and nothing is stored.
+  test "church tax withheld at an explicit rate of 0 is refused against a liable profile" do
+    liable_profile("0.09")
+
+    assert {:error, changeset} =
+             Tax.create_snapshot(
+               Actor.owner_ui(),
+               statement_attrs(%{
+                 church_tax_rate: Decimal.new("0"),
+                 church_tax_withheld: Decimal.new("72.00")
+               }),
+               today: ~D[2026-01-15]
+             )
+
+    assert errors_on(changeset) == %{
+             church_tax_withheld: ["must be 0 when the church-tax rate is 0"]
+           }
+
+    assert Tax.list_snapshots() == []
+  end
+
+  # User story (S33 L3, #1492): As the operator, I want a statement that
+  # names no rate to keep taking my profile's rate.
+  # Acceptance criteria:
+  # - An absent key, nil and an empty string each take the profile's 0.09.
+  test "an absent, nil or empty church-tax rate still takes the profile's rate" do
+    liable_profile("0.09")
+
+    for {institution, rate_attrs} <- [
+          {"Bank A", %{}},
+          {"Bank B", %{church_tax_rate: nil}},
+          {"Bank C", %{church_tax_rate: ""}}
+        ] do
+      {:ok, snapshot} =
+        Tax.create_snapshot(
+          Actor.owner_ui(),
+          statement_attrs(Map.put(rate_attrs, :institution, institution)),
+          today: ~D[2026-01-15]
+        )
+
+      assert Decimal.equal?(snapshot.church_tax_rate, Decimal.new("0.09")), institution
+    end
+  end
+
+  # User story (S33 L3, #1492): As the operator correcting a statement, I
+  # want an update's rate of 0 stored, as it was before.
+  # Acceptance criteria:
+  # - An update that sends 0 over a row frozen at 0.09 stores 0; an update
+  #   that sends no rate keeps the frozen 0.09.
+  test "an update stores an explicit 0 and keeps the frozen rate when none is sent" do
+    liable_profile("0.09")
+
+    {:ok, snapshot} =
+      Tax.create_snapshot(Actor.owner_ui(), statement_attrs(), today: ~D[2026-01-15])
+
+    assert Decimal.equal?(snapshot.church_tax_rate, Decimal.new("0.09"))
+
+    {:ok, noted} =
+      Tax.update_snapshot(Actor.owner_ui(), snapshot, %{note: "page 4"}, today: ~D[2026-01-15])
+
+    assert Decimal.equal?(noted.church_tax_rate, Decimal.new("0.09"))
+
+    {:ok, zeroed} =
+      Tax.update_snapshot(Actor.owner_ui(), noted, %{"church_tax_rate" => "0"},
+        today: ~D[2026-01-15]
+      )
+
+    assert Decimal.equal?(zeroed.church_tax_rate, Decimal.new("0"))
+  end
+
   test "updates and deletes are journaled, and an unknown id is not found" do
     {:ok, snapshot} =
       Tax.create_snapshot(Actor.owner_ui(), statement_attrs(), today: ~D[2026-01-15])
