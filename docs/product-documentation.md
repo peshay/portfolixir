@@ -1471,12 +1471,13 @@ whole history.
 
 The history's second URL filter is **`?dq=`**, which the Overview's
 data-quality line links to (Sprint 23): `?dq=cash_mismatch`, `?dq=rate_only`,
-`?dq=incomplete_split` and, since #1490, `?dq=cross_currency_transfer` show
-exactly the rows of the API's four ledger checks —
-`GET /api/v1/transactions/cash_mismatch`,
+`?dq=incomplete_split`, since #1490 `?dq=cross_currency_transfer` and, since
+#1509, `?dq=dated_ahead` show exactly the rows of the API's five ledger
+checks — `GET /api/v1/transactions/cash_mismatch`,
 `GET /api/v1/transactions/rate_only`, `GET /api/v1/splits/incomplete`
-(for a split, the event's booked rows) and
-`GET /api/v1/transactions/cross_currency_transfer` — read by the same functions, so the
+(for a split, the event's booked rows),
+`GET /api/v1/transactions/cross_currency_transfer` and
+`GET /api/v1/transactions/dated_ahead` — read by the same functions, so the
 count on the Overview, the rows here and the agent's read are one set; any
 other value is ignored. Above the rows a **problem** note says what the check
 finds, what it does to the figures and the remedy, in a few lines that open
@@ -1495,7 +1496,11 @@ figure goes into the booking form's **Settlement amount** field, which opens
 with the stored rate; the form adds the fees and taxes on a buy (deducts them
 on a sale) and books the cash. A transfer across two currencies reads *leaves
 in USD, arrives in EUR*; its note says to delete it and record what happened,
-for example a removal and a deposit, each in its account's currency. Once a booking is corrected it leaves the list; a check with
+for example a removal and a deposit, each in its account's currency. A
+booking dated after today reads *counts from 2026-12-08*; its note, at
+**attention** rather than problem severity, says that it counts from its
+date, that a value-dated booking is correct as it stands and that a
+mistyped date is corrected in the booking form (Edit). Once a booking is corrected it leaves the list; a check with
 no rows left says so in a plain note. A **Changed since** chip keeps the
 `dq` filter, and **Reset** clears it.
 
@@ -1557,6 +1562,18 @@ deliveries recorded with a price) add cost, sells and outbound deliveries take
 it out at the running average, and a security transfer carries the cost of the
 moved shares into the receiving depot. A delivery recorded without a price
 moves quantity at zero cost, since no own purchase cost is known for it.
+
+**A booking counts from its date** (#1509; ADR-0004, amendment of
+2026-12-03). A booking dated after today — a value-dated deposit, a buy
+that settles next week, or a mistyped year — is stored and imported as
+before, but no balance, holding, cost basis or total shows it until its
+day, exactly as the performance chart applies it only on its day. So the
+Wealth page's total with cash and the chart's last value state one amount
+for today. "Today" is the server's day in its time zone (`TZ`); with `TZ`
+left empty that is UTC, so east of UTC a booking typed with the local date
+just after local midnight counts only from midnight UTC. Setting `TZ` to
+your time zone removes that case. The data-quality check *bookings dated
+after today* (below, under the history's `?dq=`) names every such booking.
 
 For a security quoted in another currency than the money that paid for it,
 each holding additionally splits its base-currency gain or loss into two
@@ -2531,7 +2548,7 @@ the catalogue still holds sold or never-held ones; those stay on
 *Missing FX*, *Currency mismatch*, *Unclassified*) and `?dq=missing_logo`,
 `?dq=two_scales` or `?dq=implausible_quote`, and for your agent over
 `GET /api/v1/securities?data_quality=…` (`holding_status=held` gives the
-Overview's count). Four findings from the ledger close the line
+Overview's count). Five findings from the ledger close the line
 (Sprint 23), each only when its count is above zero and each linking to the
 transaction history filtered to exactly its rows (`?dq=`, described under
 the history): "one booking whose cash misses its quantity × price, fees and
@@ -2539,19 +2556,21 @@ taxes — so the cash balance and the cost read different amounts", "one
 cross-currency buy or sell with a rate and no cash amount — it books
 quantity × price to the account unconverted", "one split missing a
 portfolio that held the security — there the lots are split and the holding
-is not" and, since #1490, "one cash transfer between accounts of two
-currencies — it moves one amount in two currencies". Each count is the
+is not", since #1490 "one cash transfer between accounts of two
+currencies — it moves one amount in two currencies" and, since #1509, "one
+booking dated after today — it counts from its date". Each count is the
 number of rows the matching API read returns
 (`GET /api/v1/transactions/cash_mismatch`, `…/rate_only`,
-`GET /api/v1/splits/incomplete`, `…/cross_currency_transfer`); they count bookings, not securities, and
+`GET /api/v1/splits/incomplete`, `…/cross_currency_transfer`,
+`…/dated_ahead`); they count bookings, not securities, and
 are not narrowed to the held ones. Whichever finding
 opens the line carries the noun ("4 held securities without an asset
 class").
 The note takes the highest severity present: a problem while a bond is
 priced on two scales, a held security's quotes do not match its
 bookings, a provider reports another currency or any of the four ledger
-findings stands, attention while a
-quote is stale, otherwise a note, each following the held counts. The line
+findings other than a booking dated ahead stands, attention while a
+quote is stale or a booking is dated ahead, otherwise a note, each following the held counts. The line
 renders only when at least one count is non-zero; clean holdings and a clean
 ledger show nothing (no all-clear badge). The **Due**
 card's dates follow the interface language (15.10.2026 in German). There is
