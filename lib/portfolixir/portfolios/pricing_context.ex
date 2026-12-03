@@ -140,7 +140,9 @@ defmodule Portfolixir.Portfolios.PricingContext do
   # adjusted closes up to today in two batched queries, the price on today
   # (ADR-0010's amendment of 2026-12-03) from those and the instance's priced
   # bookings in three more, and one hub-rate query for every currency that
-  # can appear in this read.
+  # can appear in this read, at the rates dated on or before today, as the
+  # walk converts today (a rate dated tomorrow, which the market-data
+  # bounds store, counts from its day; the Sprint 33 closing act).
   defp build_pricing(security_ids, extra_currencies) do
     today = Clock.today()
     security_ids = security_ids |> Enum.uniq() |> Enum.sort()
@@ -163,7 +165,7 @@ defmodule Portfolixir.Portfolios.PricingContext do
       security_ids: MapSet.new(security_ids),
       quotes: quotes,
       prices: prices,
-      hub_rates: Fx.hub_rates(currencies),
+      hub_rates: Fx.hub_rates(currencies, through: today),
       currencies: MapSet.new(currencies)
     }
   end
