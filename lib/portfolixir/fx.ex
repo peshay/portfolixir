@@ -141,16 +141,22 @@ defmodule Portfolixir.Fx do
   `{:error, :no_rate}` for the callers below and nothing else. The hub itself
   resolves to `1` and `GBX` (pence) to `GBP × 100`, so the map answers the same
   questions `eur_rate/2` answers with `date: nil`.
+
+  Options: `through:` — only rates dated on or before this day count (the
+  valuation's today, as the walk converts each day at the rates dated on
+  or before it; the Sprint 33 closing act). Without it the bound is
+  `MarketDataBounds.latest_date/0`, today + 1.
   """
-  def hub_rates(currencies) when is_list(currencies) do
+  def hub_rates(currencies, opts \\ []) when is_list(currencies) do
     requested = currencies |> Enum.filter(&is_binary/1) |> Enum.uniq()
+    through = Keyword.get(opts, :through, MarketDataBounds.latest_date())
 
     stored =
       requested
       |> Enum.map(&hub_source_currency/1)
       |> Enum.reject(&(&1 == @hub))
       |> Enum.uniq()
-      |> latest_hub_rates()
+      |> latest_hub_rates(through)
 
     Enum.reduce(requested, %{}, fn currency, acc ->
       case hub_rate_from(currency, stored) do
@@ -219,18 +225,17 @@ defmodule Portfolixir.Fx do
   end
 
   # One `DISTINCT ON` per quote currency, ordered like `latest/2`: the row with
-  # the greatest date wins, and `(base, quote, date)` is unique, so the pick is
-  # the same row `latest/2` returns.
-  defp latest_hub_rates([]), do: %{}
+  # the greatest date on or before `through` wins, and `(base, quote, date)` is
+  # unique, so without a `through:` the pick is the same row `latest/2`
+  # returns.
+  defp latest_hub_rates([], _through), do: %{}
 
-  defp latest_hub_rates(currencies) do
-    latest_date = MarketDataBounds.latest_date()
-
+  defp latest_hub_rates(currencies, %Date{} = through) do
     Repo.all(
       from(r in ExchangeRate,
         where:
           r.base_currency == ^@hub and r.quote_currency in ^currencies and
-            r.date <= ^latest_date and r.rate > 0,
+            r.date <= ^through and r.rate > 0,
         order_by: [asc: r.quote_currency, desc: r.date],
         distinct: r.quote_currency,
         select: {r.quote_currency, r.rate}
