@@ -152,7 +152,15 @@ defmodule PortfolixirWeb.Api.V1.Contract do
               "benchmark_comparison 5 to 6 and portfolio_metrics 3 to 4. The valuation " <>
               "converts today's figure at the newest rate dated on or before today, as the " <>
               "walk does, so a rate stored for tomorrow moves neither a foreign position, a " <>
-              "foreign cash balance nor total_with_cash before its day."
+              "foreign cash balance nor total_with_cash before its day. A buy or an " <>
+              "inbound delivery priced at 0 or below (a free allotment, a spin-off) is no " <>
+              "price observation in either engine, as a close of 0 is none, where it priced " <>
+              "the whole position at 0; a sell or an outbound delivery at 0 (a write-off) " <>
+              "still is. The valuation and the walk move for a position held after such a " <>
+              "booking (it keeps its close, or is unvalued with no price where nothing else " <>
+              "priced it); its flow at the booked price does not move. No computation " <>
+              "version moves again: every analytic reading these figures has moved this " <>
+              "sprint."
             # --- S33 D5 end ---
           ],
           " "
@@ -319,7 +327,16 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "in the base currency, a cash balance's value in it and total_with_cash convert " <>
           "at the newest rate dated on or before today, where a rate dated tomorrow (which " <>
           "the market-data bounds store) was taken; the performance's end_value already " <>
-          "did, so the two agree"
+          "did, so the two agree",
+        "The valuation reads, the holdings, the trades, category-results and bond reads, " <>
+          "and GET /api/v1/portfolios/:portfolio_id/performance with its /contribution and " <>
+          "/bands and the view and movers reads (their portfolixir.* tools), changed in the " <>
+          "closing act: a buy or an inbound delivery priced at 0 or below no longer sets " <>
+          "latest_price, price_source and price_date or the walk's price of the day; a " <>
+          "position held after one keeps its earlier price, or is unvalued " <>
+          "(unvalued_reason no_price) where nothing else priced it, where it was valued " <>
+          "at 0. A sell or an outbound delivery at 0 still prices the rest; the flow at " <>
+          "the booked price and computation_basis.gaps do not change"
         # --- S33 D5 end ---
       ],
       removed_endpoints: [],

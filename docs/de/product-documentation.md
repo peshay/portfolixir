@@ -2295,8 +2295,12 @@ Ergänzung vom 2026-12-03; Issue #1508): die **neueste Beobachtung** bis heute
 gewinnt — ein gespeicherter Schlusskurs, ein eigener Kauf oder Verkauf zu
 seinem Preis **in irgendeinem Portfolio** oder eine zu einem Preis gebuchte
 Einlieferung, wo nichts das Wertpapier vorher bepreist hat — und an einem Tag
-gewinnt ein Schlusskurs vor dem Preis einer Buchung. Ein Kauf oder Verkauf
-ist eine Preisbeobachtung, genau so, wie Portfolio Performance Preise aus
+gewinnt ein Schlusskurs vor dem Preis einer Buchung. Ein Kauf oder eine
+Einlieferung zum Preis 0 — eine Gratisaktie, eine Abspaltung — ist kein
+Preis, wie ein Schlusskurs von 0 keiner ist: die Position behält ihren
+Schlusskurs oder bleibt ohne einen unbewertet. Ein Verkauf oder eine
+Auslieferung zu 0, eine Ausbuchung, bepreist den Rest weiterhin. Ein Kauf
+oder Verkauf ist eine Preisbeobachtung, genau so, wie Portfolio Performance Preise aus
 Buchungen ableitet, sodass ein frisch importiertes Portfolio nicht mit null
 bewertet wird, während Kurse noch geholt werden, und eine Position, die nach
 ihrem letzten Schlusskurs gekauft oder verkauft wurde, bis zum nächsten
