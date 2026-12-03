@@ -203,12 +203,17 @@ defmodule Portfolixir.Tax.StatementSnapshot do
   a sent `0` equals the column's default, so it is no change, yet it is the
   rate the statement prints. The key is read from the cast's params, which
   hold atom- and string-keyed attributes alike under string keys. An absent
-  key, `nil` or an empty string (cast's empty values) is not supplied, and
-  the profile in force prefills the rate as before.
+  key, `nil`, an empty string or a blank one (`" "`, a tab: cast's empty
+  values after the trim cast itself applies, `Ecto.Type.trim/2`) is not
+  supplied, and the profile in force prefills the rate as before.
   """
   @spec church_tax_rate_supplied?(Ecto.Changeset.t()) :: boolean()
-  def church_tax_rate_supplied?(%Ecto.Changeset{params: %{"church_tax_rate" => rate}}),
-    do: not is_nil(rate) and rate not in empty_values()
+  def church_tax_rate_supplied?(
+        %Ecto.Changeset{params: %{"church_tax_rate" => rate}} = changeset
+      ),
+      do:
+        not is_nil(rate) and
+          Ecto.Type.trim(:decimal, rate) not in changeset.empty_values
 
   def church_tax_rate_supplied?(%Ecto.Changeset{}), do: false
 
