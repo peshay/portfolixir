@@ -137,6 +137,7 @@ Brücke“).
 
 | Story | Source | What it does | Commits |
 |---|---|---|---|
+| M0 | the advisories gate, red since 2026-12-03 | **first commit of the sprint:** `cross-spawn` above 7.0.6 in `mcp-server`'s lockfile (GHSA-ghv9-86vm-4v8m, critical), which turned `npm audit --audit-level=high --prefix mcp-server` red on every branch with nobody pushing (seen on this planning PR's CI); the gate's exit read directly before and after | 1 |
 | M1 | standing rule; #1477, #1568, #1569, #1570 | the version check: Hex (`phoenix_live_view` 1.2.15, `lazy_html` 0.1.15), npm (Playwright 1.65.1 in `test/browser`), the PostgreSQL image digest, Elixir/OTP, BMAD core and the external modules; each bump its own commit, what is declined with its reason in the retrospective; the Dependabot PRs closed by hand as superseded where the bump landed here | 1–3 |
 
 **Lane L, money rules at the write** (the security triage of 2026-11-11,
