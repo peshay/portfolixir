@@ -146,6 +146,7 @@ defmodule Portfolixir.Tax.StatementSnapshot do
     # future PDF intake (ADR-0021) sets `pdf_import` on its own path.
     |> cast(attrs, [:institution, :holder, :tax_year, :as_of, :church_tax_rate, :note])
     |> cast(attrs, @money_fields)
+    |> keep_unsupplied_church_tax_rate()
     |> apply_default_church_tax_rate(Keyword.get(opts, :default_church_tax_rate))
     |> bound_to_columns()
     |> update_change(:institution, &Identity.normalize/1)
@@ -216,6 +217,17 @@ defmodule Portfolixir.Tax.StatementSnapshot do
           Ecto.Type.trim(:decimal, rate) not in changeset.empty_values
 
   def church_tax_rate_supplied?(%Ecto.Changeset{}), do: false
+
+  # A rate key sent without a rate (nil, empty or blank) is not supplied, on an
+  # update as on a create (S33 closing act, #1492): cast puts the field's
+  # default 0 in its place, which over a frozen 0.09 is a change, so it is
+  # dropped and the stored rate kept. On a create there is no such change, and
+  # the profile's rate is prefilled below.
+  defp keep_unsupplied_church_tax_rate(%Ecto.Changeset{params: %{"church_tax_rate" => _}} = cs) do
+    if church_tax_rate_supplied?(cs), do: cs, else: delete_change(cs, :church_tax_rate)
+  end
+
+  defp keep_unsupplied_church_tax_rate(changeset), do: changeset
 
   # The profile-resolved rate is applied before validation, so the hard C2 rule
   # sees the rate the row will actually carry. A rate the caller supplied always
