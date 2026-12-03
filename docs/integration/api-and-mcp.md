@@ -6087,8 +6087,8 @@ executes them, and nothing places, proposes or sizes a trade.
   takes through the real Imports page. It names the rows the preview refuses:
   a transfer without both sides, a trade without its cash account, a CSV
   number in any notation but the German one (a dot only between groups of
-  three digits, a comma before the decimals: `1.5`, `12.34` and `1,234.56`
-  are refused, #1491), an ISIN without a valid check digit, and, in JSON
+  three digits, the first not starting with 0, a comma before the decimals:
+  `1.5`, `12.34`, `1,234.56` and `0.125` are refused, #1491), an ISIN without a valid check digit, and, in JSON
   v1, a currency other than those the security dialog offers. It binds the
   agent: no broker sync, no network call and no model call, synthetic examples
   only, and booking the converted rows one by one through

@@ -12,9 +12,12 @@ defmodule Portfolixir.Imports.Decimals do
   # only. Digits, grouped by a dot every three or not grouped at all, then
   # optionally a comma and the decimals; a leading minus. Anything else is
   # refused rather than guessed: "1,234.56" was read as 1.23456, "1.5" as 15
-  # and "12.34" as 1234. A cell valid in both notations ("1.500") is read as
-  # German, as D-3 names it.
-  @german_notation ~r/\A-?(\d{1,3}(\.\d{3})+|\d+)(,\d+)?\z/
+  # and "12.34" as 1234. A grouped number's first group starts with 1-9:
+  # German never writes a zero group before a thousands dot, so "0.125" is
+  # English notation and refused, where it was read as 125 (S33 closing act).
+  # A cell valid in both notations ("1.500") is read as German, as D-3 names
+  # it.
+  @german_notation ~r/\A-?([1-9]\d{0,2}(\.\d{3})+|\d+)(,\d+)?\z/
 
   @doc ~S"""
   Parse a German-formatted decimal string (e.g. `"23.685,40"` →
@@ -25,8 +28,9 @@ defmodule Portfolixir.Imports.Decimals do
   cells stay normalised.
 
   Only German notation is read (#1491): the trimmed cell matches
-  `-?(\d{1,3}(\.\d{3})+|\d+)(,\d+)?`, a dot only between groups of
-  three digits and a comma before the decimals. Any other cell is
+  `-?([1-9]\d{0,2}(\.\d{3})+|\d+)(,\d+)?`, a dot only between groups of
+  three digits, the first group not starting with 0 (`"0.125"` is refused,
+  never read as 125), and a comma before the decimals. Any other cell is
   `{:error, {:invalid_decimal, value}}`, the cell as written, never a guess.
   """
   def parse_de(nil), do: {:ok, nil}
