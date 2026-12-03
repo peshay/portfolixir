@@ -133,6 +133,9 @@ The terms of A are defined as follows:
   are #708's trade costs
   ([ADR-0027](0027-plan-versions-and-depot-snapshots.html) amendment
   2026-08-15 §1), kept per security instead of per day.
+  *In a view, a trade's costs count when its shares are in the view
+  (ADR-0027's amendment of 2026-12-03), also for a trade that straddles
+  the view's boundary.*
 
 ### 2. No share of the total; the size is a bar (Q2)
 

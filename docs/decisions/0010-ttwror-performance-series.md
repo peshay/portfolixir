@@ -304,3 +304,53 @@ stale-quote return from the next walk on; nothing is reclassified silently.
 Derived performance rows computed before this amendment are superseded by
 the computation-version bump of ADR-0039's registry (v3): `flow` and `basis`
 moved on stored points, so no v2 row is served again.
+
+## Amendment (2026-12-03): one price on a day, read by the valuation and the walk (Sprint 33 planning; the audit of 2026-11, R-001)
+
+Adopted by the merge of the Sprint 33 planning PR. The decision is the
+owner's: AD-2, option (a), of the architecture review triage of 2026-11-24,
+adopted with the triage by the merge of #1487.
+
+**What was wrong.** Two engines answered "the price of this security today"
+by two rules. The live valuation took any stored close, of any age, before a
+trade price, and its trade fallback counted buys and sells only; the walk let
+the newest observation win (a close, a priced trade or a priced delivery) and
+a close win only on the same day. A position traded after its last close was
+valued at the old close in the Wealth total and at the trade price in the
+walk; a position that came in by a priced delivery and has no close was
+unvalued in one and valued in the other. The sentence of the amendment of
+2026-07-24 that says "the engine (and the live valuation) now price quoteless
+securities at the latest own trade price" was true of neither in full.
+
+1. **One function answers "the price of security S on day D".** The
+   observations that count are the stored closes (a close of 0 or below is
+   no price, ADR-0051's amendment of 2026-11-21), the priced buys and sells
+   and the priced deliveries, each dated on or before D by
+   [ADR-0004](0004-holdings-derived-from-transactions.html)'s cut. **The
+   newest by date wins; on one day a close wins over a booking's price.**
+   The valuation reads it with D = today, the walk for each walked day, so
+   the Wealth total and the walk's end value agree for the same bookings.
+2. **The walk's history does not move.** The walk already follows this
+   order; it reads the shared function instead of its own copy, and its
+   tests that pin the present rule stay green unchanged. The valuation
+   moves: a position traded after its last close is valued at the trade
+   price until the next close, and a priced delivery with no close is
+   valued. The served valuation figures, and every read built on them, move
+   for those positions, with a contract entry and a release note.
+3. **Whose bookings give a price stays open.** The valuation takes the
+   newest trade on the whole instance (#406, on purpose); the walk takes the
+   walked portfolio's own. The function takes the set as an argument, each
+   engine keeps its own, and the difference is recorded here: it shows only
+   when a security is held in one portfolio and traded only in another, and
+   with one portfolio on the instance (ADR-0024 made the portfolio a
+   compatibility entity no screen creates) the two give the same figure. The
+   owner decides between "the whole instance in both" and "the portfolio's
+   own in both" the day a second portfolio matters.
+4. **A stale close is still flagged.** The valuation keeps naming each
+   position's `price_date` and counting the positions whose price is older
+   than the staleness threshold; the rule above decides which observation is
+   newest, not whether an old one is good enough.
+
+*Note on the record.* `Ledger.latest_trade_prices/1`, whose doc says both
+engines fall back to it and which neither calls, is removed with the fix
+(R-138).

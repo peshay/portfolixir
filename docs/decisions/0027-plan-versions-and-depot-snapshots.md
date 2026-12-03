@@ -225,3 +225,38 @@ The buy-and-hold shape of the counterfactual, the ledger-marker snapshot, the
 dividend follow-up, and the out-of-scope status of rebalancing simulation
 (FR-27, #332) are all unchanged. This amendment adds a decomposition of the real
 side; it does not touch the frozen one.
+
+## Amendment: in a view, a trade's fee is a transaction cost when its shares are in the view (2026-12-03, Sprint 33 planning; the audit of 2026-11, R-004)
+
+Adopted by the merge of the Sprint 33 planning PR; decided in the
+architecture review triage of 2026-11-24 as AD-6, adopted with the triage by
+the merge of #1487.
+
+The amendment of 2026-08-15 §1 defines the transaction costs as the fees and
+taxes on the window's buys and sells, and §2 takes them out of the "real
+return before transaction costs" as external flows. For a comparison bound
+to a view (ADR-0019), the walk counted a trade's fee as a cost of the view
+when **the cash account that paid it** was in the view. That is the wrong
+test: when only the cash account is in the view, the fee leaves the view
+inside the boundary outflow and lowers no return, and the comparison took it
+out a second time; when only the shares are in the view, the units arrive at
+the cash they cost, fee included, the fee lowers the view's return, and the
+comparison stated no cost at all.
+
+1. **A trade's fees and taxes are a transaction cost of a view when the
+   shares it bought or sold are in the view**, which is exactly when they
+   lowered the view's return. A trade wholly outside the view has none;
+   without a view every trade's costs count, as before.
+2. The contribution's "costs" ([ADR-0051](0051-contribution-analysis.html)
+   §1) are the same figure and follow the same rule, so the positions' costs
+   again sum to the walk's trade costs.
+3. **The benchmark's `costs_paid` keeps its own rule** (ADR-0046's amendment
+   of 2026-11-04: a fee counts where its cash account counts). For a trade
+   that straddles a view, the Snapshots comparison and the benchmark card can
+   therefore name different costs; one rule for both would amend ADR-0046
+   too and is the owner's to ask for.
+4. The fix moves the computation versions of the view-bound comparison and
+   the view contribution (`performance_view_analysis`,
+   `performance_view_contribution`), so no stored figure computed by the old
+   rule is served again, and the release note names the move. Unscoped
+   comparisons do not change.
