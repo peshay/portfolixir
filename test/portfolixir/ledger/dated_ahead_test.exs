@@ -341,4 +341,40 @@ defmodule Portfolixir.Ledger.DatedAheadTest do
     assert Decimal.equal?(end_value(world), Decimal.new("2000.00"))
     assert Decimal.equal?(total_with_cash(world), Decimal.new("2000.00"))
   end
+
+  # User story (Sprint 33 closing act, lane D, finding 4; ADR-0004's
+  # amendment of 2026-12-03, point 2, with the split's own refusal, U1
+  # #912):
+  # As the operator's agent correcting a booking the check lists,
+  # I want the remedy to say how a split row dated ahead is corrected,
+  # so that it does not send me to an edit the split row refuses.
+  #
+  # Acceptance criteria:
+  # - With only an ordinary booking dated ahead the remedy is the one it
+  #   was: correct the date with PATCH /api/v1/transactions/:id, and no
+  #   word of a split.
+  # - With a split row dated ahead the remedy also says that a split
+  #   refuses that edit and is deleted whole (DELETE
+  #   /api/v1/splits/:transaction_id) and booked again (POST
+  #   /api/v1/splits).
+  test "the remedy names the split's own correction where a split row is dated ahead" do
+    world = base_world(name: "Ahead Remedy", cash_name: "AY Cash", depot_name: "AY Depot")
+    security = create_security!(name: "Remedy Equity", ticker: "RMY")
+    deposit!(world, "1000.00", ahead(-10))
+    buy!(world, security, quantity: "10", price: "100", date: ahead(-3))
+    deposit!(world, "50.00", ahead(4))
+
+    ordinary = DatedAhead.report()
+    assert ordinary.remedy =~ "PATCH /api/v1/transactions/:id"
+    refute ordinary.remedy =~ "split"
+
+    split_dated_ahead!(security)
+
+    report = DatedAhead.report()
+    assert Enum.any?(report.rows, &(&1.type == "split"))
+    assert report.remedy =~ "PATCH /api/v1/transactions/:id"
+    assert report.remedy =~ "A split refuses that edit"
+    assert report.remedy =~ "DELETE /api/v1/splits/:transaction_id"
+    assert report.remedy =~ "POST /api/v1/splits"
+  end
 end
