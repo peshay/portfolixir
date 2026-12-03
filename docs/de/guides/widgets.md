@@ -19,6 +19,13 @@ Zeitraum. Wie ein Dashboard angeordnet wird und wie Zeitraum und Ansicht
 ein Widget erreichen, steht im
 [Handbuch](/de/product-documentation.html).
 
+Ein Widget schneidet keinen Text ab. Was nicht in seine Kachel passt, fällt
+ganz weg: zuerst der Umfang im Fuß, die letzte Spalte einer Tabelle, die
+letzten Zeilen einer Liste, nie eine halbe. Ein Hinweis bricht zwischen
+seinen Wörtern um. Nur ein Name (eines Wertpapiers, einer
+Kategorie, eines Crash-Fensters) darf auf „…“ enden, und sein Tooltip oder
+sein Link hält ihn ganz.
+
 Die Bilder zeigen die englische Oberfläche in doppelter Pixeldichte, jedes
 auf seine Kachel zugeschnitten. Ändert sich ein Widget, entstehen sie neu
 (Sprint 32, Plan D-13) mit
@@ -35,7 +42,8 @@ Die Summe der Ansicht des Widgets mit ihrer Währung. **S** die Summe, die
 TTWROR des Zeitraums darunter und den Verlauf des Werts im Kleinen; **M**
 die Summe mit der TTWROR des Zeitraums und seinem Ergebnis nebeneinander;
 **L** die Summe, ihre Veränderung und den Verlauf des Werts im Zeitraum. Was
-die Summe auslässt, steht als eine Zeile im Fuß.
+die Summe auslässt, steht im Fuß: bei S und M in kurzen Worten, der ganze
+Satz in ihrem Tooltip; bei L der ganze Hinweis mit den Namen.
 
 **Quelle:**
 

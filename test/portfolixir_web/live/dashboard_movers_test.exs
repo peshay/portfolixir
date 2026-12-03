@@ -115,9 +115,11 @@ defmodule PortfolixirWeb.DashboardMoversTest do
   defp attribute(node, name), do: node |> Floki.attribute(name) |> List.first()
 
   # The name slot's own text, before its badge, its marker and its sub-line.
+  # The name stands in its own name slot, its marks and dates beside it
+  # (Sprint 34 G2).
   defp row_name(row) do
-    [{_tag, _attrs, [name | _rest]}] = Floki.find(row, ".attention-name")
-    String.trim(name)
+    [name] = Floki.find(row, ".attention-name > [data-name-slot]")
+    name |> Floki.text() |> String.trim()
   end
 
   defp loaded(view, window) do

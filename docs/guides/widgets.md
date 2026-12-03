@@ -18,6 +18,12 @@ for the same view and period. How a dashboard is arranged, and how the
 period and the view reach a widget, is in the
 [handbook](/product-documentation.html#overview-page).
 
+A widget never cuts a text. What does not fit its tile is left out whole:
+the scope in the footer first, a table's last column, a list's last rows,
+never half of one. A note wraps between its words. Only a
+name (a security's, a category's, a crash window's) may end in "…", and
+its tooltip or its link holds the whole.
+
 The pictures show the English interface at twice the screen's pixels,
 each cut to its tile. After a change to a widget they are regenerated
 (Sprint 32, plan D-13) with
@@ -34,8 +40,9 @@ The total of the widget's view with its currency. **S** the total, the
 period's TTWROR under it and the value's course in miniature; **M** the
 total with the period's TTWROR and its result side by side; **L** the total,
 its change and the value's course over the period. What the total leaves out
-stands as one line in the footer. On a phone each size shows the total and
-its change.
+stands in the footer: at S and M in brief words, the whole sentence in their
+tooltip; at L the whole note with the names. On a phone each size shows the
+total and its change.
 
 **Source:**
 

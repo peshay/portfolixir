@@ -391,7 +391,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
     assigns = assign(assigns, :dates, price_dates(assigns.entry, assigns.f))
 
     ~H"""
-    <span class="attention-name"><%= security_name(@entry.security) %><small
+    <span class="attention-name"><bdi class="attention-name__text" data-name-slot><%= security_name(@entry.security) %></bdi><small
         :if={@dates}
         class="attention-item__sub"
         data-role="movers-dates"
@@ -401,7 +401,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
 
   defp name(assigns) do
     ~H"""
-    <span class="attention-name"><%= security_name(@entry.security) %>
+    <span class="attention-name"><bdi class="attention-name__text" data-name-slot><%= security_name(@entry.security) %></bdi>
       <span :if={@entry.held_at_end == false} class="badge badge--neutral" data-role="movers-sold"><%= pgettext("movers", "sold") %></span><span
         :if={@entry.unvalued_days > 0}
         class="contribution-unvalued-mark"

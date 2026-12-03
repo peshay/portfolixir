@@ -472,6 +472,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
                   :if={key == "depot"}
                   class="cell-depot"
                   title={holdings_cell(row, key)}
+                  data-name-slot
                 ><%= holdings_cell(row, key) %></span><%= if key != "depot",
                   do: holdings_cell(row, key) %><SecurityNames.twin_id
                   :if={key == "security"}

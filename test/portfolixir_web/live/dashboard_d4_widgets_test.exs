@@ -775,8 +775,11 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
   #   no link of its own (since Sprint 34 C2 the S keeps one link, the
   #   footer's to Wealth; until then the line ended in „Details in Wealth
   #   →“), no full note naming the accounts.
-  # - L: the full note, as the Overview drew it (Sprint 31's M, read as L;
-  #   M, the three figures, keeps the short line).
+  # - M (the content table: S, and its companions; Sprint 34 G2) says the
+  #   S's brief words, the sentence for a screen reader and the tooltip,
+  #   no link of its own: the sentence cut at the desk („Nicht in der
+  #   Summe: 3 V…“) and wrapped it pushed the companions out of the tile.
+  # - L: the full note, as the Overview drew it (Sprint 31's M, read as L).
   test "„Gesamtwert“ says what the total leaves out in one line at S", %{conn: conn} do
     world = seed()
 
@@ -810,8 +813,18 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
     assert Floki.find(doc, "#dashboard-wealth [data-role='wealth-card-excluded']") == []
     refute text(Floki.find(doc, "#dashboard-wealth")) =~ "USD Settlement"
 
-    store!([{"total_value", "L", 1, 1}])
-    doc = loaded(conn)
+    medium = store!([{"total_value", "M", 1, 1}])
+    doc = loaded(conn, "/dashboards/#{medium.id}")
+    short = Floki.find(doc, "#dashboard-wealth [data-role='wealth-card-excluded-short']")
+    assert text(short) =~ "Not in the total: 1 cash account."
+
+    assert text(Floki.find(short, "[data-role='wealth-card-excluded-brief']")) ==
+             "Not all in the total"
+
+    assert Floki.find(short, "a") == []
+
+    large = store!([{"total_value", "L", 1, 1}])
+    doc = loaded(conn, "/dashboards/#{large.id}")
 
     assert text(Floki.find(doc, "#dashboard-wealth [data-role='wealth-card-excluded']")) =~
              "USD Settlement"

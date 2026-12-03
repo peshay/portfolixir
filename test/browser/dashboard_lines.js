@@ -3,8 +3,9 @@
 // `design-language/mockups/ux-design-2026-12-03-sprint33-i63/`; Sprint 34
 // G1), driven in a real Chromium by test/browser/dashboard_lines_test.exs,
 // which boots the endpoint on the review seed, stores a fresh copy of the
-// template „Überblick“ and of the theme „Rücksetzer“, and passes the base
-// URL, the mode and the two dashboards' ids as JSON in the only argument.
+// template „Überblick“ and of the theme „Rücksetzer“ (and, since G2, a
+// third with „Gesamtwert“ at M and L), and passes the base URL, the mode
+// and the dashboards' ids as JSON in the only argument.
 //
 // On the grid (a dashboard 720 px wide or more) each 7rem unit row carries
 // the tracks title, figure, line, companions, rest and foot, and a tile is
@@ -22,7 +23,11 @@
 // - at 1200 px every S is its two units, 2 x 7rem (224 px), within 1 px;
 // - every S draws its short form at every width (Sprint 34 C2; the
 //   amendment's point 1): a figure, and no list (`ul`, `ol`,
-//   `.widget-row`, `.attention-list`) outside its head and footer.
+//   `.widget-row`, `.attention-list`) outside its head and footer;
+// - left out, never cut (Sprint 34 G2; the amendment's point 3): at the
+//   three widths and on a phone's 393 x 852, no text inside a tile is cut
+//   at its box's edge, by an ellipsis or by a line clamp, or ends in „…“,
+//   unless it stands in a name slot (`cuts`, below).
 //
 // „Zeile“ items (`data-size='row'`) are no subgrid and are left out.
 // Widgets below the fold load their bodies when they scroll into view, so
@@ -30,8 +35,9 @@
 //
 // mode "walk" measures and fails naming every row that breaks a rule;
 // mode "attack" is the walk's own check: it shifts one tile's footer down
-// by 6 px and one tile's title by 6 px, puts a list into an S, and answers
-// what the rules named.
+// by 6 px and one tile's title by 6 px, puts a list into an S, cuts an
+// S's line at its edge and with an ellipsis, cuts a name slot with an
+// ellipsis, and answers what the rules named.
 //
 // Prints one JSON object on stdout: {"ok": true, "measured": {...}} or
 // {"ok": false, "error": "..."}; the exit status is 0 either way unless the
@@ -48,11 +54,14 @@ const mode = args.mode || "walk";
 const dashboards = args.dashboards;
 
 // The wide grid's windows: the desk, and the narrower grid of an upright
-// tablet and an unfolded phone (dashboard_widths.js's WIDE and UNFOLDED).
+// tablet and an unfolded phone (dashboard_widths.js's WIDE and UNFOLDED);
+// then a phone's (Sprint 34 G2), where no grid is drawn and only the cut
+// ends are measured.
 const SIZES = [
-  { width: 1200, height: 900 },
-  { width: 834, height: 1112 },
-  { width: 760, height: 580 }
+  { width: 1200, height: 900, grid: true },
+  { width: 834, height: 1112, grid: true },
+  { width: 760, height: 580, grid: true },
+  { width: 393, height: 852, grid: false }
 ];
 // What a shared line may be off by.
 const SLACK = 1;
@@ -133,6 +142,117 @@ function measure(page) {
 
 const name = (t) => t.kind + " (" + t.size + ", " + t.id + ")";
 
+// Left out, never cut (ADR-0062's amendment of 2026-12-03, point 3; board
+// 05 of the I63 set; Sprint 34 G2): inside a dashboard tile, „Zeile“
+// included, every drawn text stands whole or is gone. A text is cut where
+// one of its lines stands partly inside and partly outside the box its
+// clipping ancestors leave (the tile's own edge among them), or where some
+// of its lines are shown and others hidden; where it is cut with an active
+// `text-overflow: ellipsis` or held to fewer lines by a line clamp; or
+// where it ends in „…“ or "...". A part that wrapped whole into a hidden
+// line (wrap-and-clip, board 05 (a)) is gone, not cut. Exempt is a name
+// slot (`[data-name-slot]`: a security's, a category's, a crash window's, a
+// view's or a dashboard's name, the one text that may end in „…“). Text a
+// screen reader alone reads (a 1 px box, `clip-path`, `.visually-hidden`)
+// and a chart's SVG are not drawn text.
+function cuts(page) {
+  return page.evaluate(() => {
+    const grid = document.querySelector("[data-role='dashboard-grid']");
+    if (!grid) return [{ tile: "the page", what: "no dashboard grid" }];
+    const drawn = (el) => el.getClientRects().length > 0 && el.checkVisibility({ visibilityProperty: true });
+    const unseen = (el, tile) => {
+      for (let n = el; n && n !== tile.parentElement; n = n.parentElement) {
+        if (n.matches(".visually-hidden, .sr-only, svg, [hidden]")) return true;
+        const r = n.getBoundingClientRect();
+        if (r.width <= 1 || r.height <= 1) return true;
+        const clip = getComputedStyle(n).clipPath;
+        if (clip && clip !== "none") return true;
+      }
+      return false;
+    };
+    // The box the element's clipping ancestors, up to the tile, leave.
+    const clipBox = (el, tile) => {
+      const box = { l: -Infinity, t: -Infinity, r: Infinity, b: Infinity };
+      for (let n = el; n && n !== tile.parentElement; n = n.parentElement) {
+        const style = getComputedStyle(n);
+        const x = style.overflowX !== "visible";
+        const y = style.overflowY !== "visible";
+        if (!x && !y) continue;
+        const r = n.getBoundingClientRect();
+        const left = r.left + n.clientLeft;
+        const top = r.top + n.clientTop;
+        if (x) {
+          box.l = Math.max(box.l, left);
+          box.r = Math.min(box.r, left + n.clientWidth);
+        }
+        if (y) {
+          box.t = Math.max(box.t, top);
+          box.b = Math.min(box.b, top + n.clientHeight);
+        }
+      }
+      return box;
+    };
+    // A line's box is its font's content area, taller than its glyphs:
+    // the top and bottom 15 % of an em hold no digit or letter's body, so
+    // a clip there cuts nothing a reader sees (a 34 px figure's box stands
+    // 2 px over its body's edge, its digits whole).
+    const where = (r, box, em) => {
+      const v = Math.max(1, 0.15 * em);
+      if (r.left >= box.l - 1 && r.right <= box.r + 1 && r.top >= box.t - v && r.bottom <= box.b + v) return "in";
+      if (r.right <= box.l + 1 || r.left >= box.r - 1 || r.bottom <= box.t + v || r.top >= box.b - v) return "out";
+      return "part";
+    };
+    const say = (el) => {
+      const cls = [...el.classList].slice(0, 2).join(".");
+      return el.tagName.toLowerCase() + (cls ? "." + cls : "") + (el.dataset.slot ? "[data-slot=" + el.dataset.slot + "]" : "");
+    };
+    const quote = (text) => "„" + (text.length > 48 ? text.slice(0, 48) + "⁝" : text) + "“";
+    const found = [];
+    for (const tile of grid.querySelectorAll(".dashboard-widget")) {
+      const named = tile.dataset.widgetKind + " (" + tile.dataset.size + ", " + tile.id + ")";
+      const seen = new Set();
+      const add = (el, why) => {
+        if (seen.has(el)) return;
+        seen.add(el);
+        found.push({ tile: named, what: say(el) + " " + quote(el.textContent.replace(/\s+/g, " ").trim()) + " " + why });
+      };
+      const walker = document.createTreeWalker(tile, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const el = node.parentElement;
+        const text = node.textContent.replace(/\s+/g, " ").trim();
+        if (text === "" || el.closest("[data-name-slot]") || !drawn(el) || unseen(el, tile)) continue;
+        const style = getComputedStyle(el);
+        // The element that clips the text with an ellipsis or a clamp may
+        // be the text's own or an ancestor's below the tile.
+        let marked = null;
+        for (let n = el; n && n !== tile.parentElement && !marked; n = n.parentElement) {
+          const s = getComputedStyle(n);
+          if (s.textOverflow === "ellipsis" && s.overflowX !== "visible" && n.scrollWidth > n.clientWidth + 1) marked = [n, "cut with an ellipsis"];
+          else if (s.webkitLineClamp && s.webkitLineClamp !== "none" && n.scrollHeight > n.clientHeight + 1) marked = [n, "held to " + s.webkitLineClamp + " line(s) by a line clamp"];
+        }
+        if (marked) {
+          add(marked[0], marked[1]);
+          continue;
+        }
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const box = clipBox(el, tile);
+        const places = [...range.getClientRects()].filter((r) => r.width > 0.5 && r.height > 0.5).map((r) => where(r, box, parseFloat(style.fontSize)));
+        if (places.includes("part") || (places.includes("in") && places.includes("out"))) {
+          add(el, "cut at its box's edge");
+        } else if (places.includes("in") && /(…|\.\.\.)$/.test(text) && style.display !== "none") {
+          add(el, "ends in „…“");
+        }
+      }
+    }
+    return found;
+  });
+}
+
+function cutRules(found, at) {
+  return found.map((f) => at + ": in " + f.tile + ", " + f.what);
+}
+
 // The rules: per row, the slots of the tiles that start on it and the
 // footers of the tiles that end on it.
 function rules(m, at, desk) {
@@ -187,8 +307,10 @@ async function walk(browser) {
       await resize(page, size);
       const results = await eachFont(page, async (font) => {
         const m = await measure(page);
+        const cut = await cuts(page);
         const at = key + " at " + size.width + " x " + size.height + " (" + font.name + ")";
-        return { at, m, errors: rules(m, at, size.width === SIZES[0].width) };
+        const lines = size.grid ? rules(m, at, size.width === SIZES[0].width) : [];
+        return { at, m, errors: [...lines, ...cutRules(cut, at)] };
       });
       for (const r of results) {
         errors.push(...r.errors);
@@ -256,6 +378,41 @@ async function attack(browser) {
       document.getElementById("walk-attack").remove();
     });
   }
+  // Sprint 34 G2: a text cut outside a name slot, at its edge and with an
+  // ellipsis, each seen named; a name slot cut with an ellipsis, seen left
+  // alone.
+  const CUT = "white-space: nowrap !important; overflow: hidden !important; width: 3rem !important; display: block !important;";
+  for (const [key, ellipsis] of [
+    ["cut", false],
+    ["ellipsis", true]
+  ]) {
+    const shifted = await page.evaluate(
+      ([css, ellipsis]) => {
+        const tile = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget[data-size='S']");
+        const line = tile.querySelector("[data-slot='line']");
+        line.setAttribute("data-walk-attack", "");
+        line.style.cssText += css + (ellipsis ? "text-overflow: ellipsis !important;" : "");
+        return tile.id;
+      },
+      [CUT, ellipsis]
+    );
+    const found = cutRules(await cuts(page), at);
+    caught[key] = { shifted, errors: found.filter((e) => e.includes(shifted)) };
+    await page.evaluate(() => {
+      const el = document.querySelector("[data-walk-attack]");
+      el.removeAttribute("data-walk-attack");
+      el.removeAttribute("style");
+    });
+  }
+  const named = await page.evaluate((css) => {
+    const el = [...document.querySelectorAll("[data-role='dashboard-grid'] [data-name-slot]")].find((n) => n.getClientRects().length > 0 && n.checkVisibility());
+    if (!el) return null;
+    el.setAttribute("data-walk-attack", "");
+    el.style.cssText += css + "text-overflow: ellipsis !important;";
+    return { tile: el.closest(".dashboard-widget").id, text: el.textContent.trim(), cut: el.scrollWidth > el.clientWidth + 1 };
+  }, CUT);
+  const found = named ? cutRules(await cuts(page), at) : [];
+  caught.name = { named, errors: named ? found.filter((e) => e.includes(named.tile)) : [] };
   await leave(context);
   return caught;
 }

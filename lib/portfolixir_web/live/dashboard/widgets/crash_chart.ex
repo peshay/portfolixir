@@ -163,7 +163,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
         <%!-- Sprint 32 L2 (board 07 ① 1): the head holds the kind's title
              alone, so a long fund name never cuts it; the benchmark is the
              line under it. --%>
-        <p :if={match?(%{state: :ok}, @card)} class="widget-subline" data-role="crash-chart-benchmark" data-slot="line">
+        <p :if={match?(%{state: :ok}, @card)} class="widget-subline" data-role="crash-chart-benchmark" data-slot="line" data-name-slot>
           <%= @card.benchmark.name %>
         </p>
         <p :if={is_nil(@card)} class="section-skeleton" aria-busy="true" data-role="crash-chart-skeleton"></p>
@@ -191,6 +191,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
             title={label.text}
             data-role="crash-chart-label"
             data-key={label.key}
+            data-name-slot
           ><%= label.text %></span>
         </div>
         <svg

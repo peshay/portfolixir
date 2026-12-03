@@ -3123,7 +3123,7 @@ defmodule PortfolixirWeb.DashboardLive do
             :if={@card && @item.size in ["S", "M"]}
             valuation={@card.valuation}
             wealth_href={@wealth_href}
-            brief={@item.size == "S"}
+            brief={@item.size in ["S", "M"]}
           /></div>
       </:foot>
       <%!-- Sprint 34 C2 (ADR-0062's amendment of 2026-12-03, point 1): at S,
@@ -3884,7 +3884,7 @@ defmodule PortfolixirWeb.DashboardLive do
       aria-label={Format.date(@row.event.date) <> " · " <> @about}
     >
       <span class="num"><%= Format.date(@row.event.date) %></span>
-      <span class="widget-due__name"><%= @row.security_name %></span>
+      <span class="widget-due__name" data-name-slot><%= @row.security_name %></span>
       <span
         :if={not @row.held}
         class="widget-due__unheld"
@@ -4527,7 +4527,7 @@ defmodule PortfolixirWeb.DashboardLive do
 
   attr(:brief, :boolean,
     default: false,
-    doc: "at S: the brief words, the sentence for a screen reader and the tooltip, no link"
+    doc: "at S and M: the brief words, the sentence for a screen reader and the tooltip, no link"
   )
 
   # Sprint 31 D4 (the orchestrator's follow-up 1; board ①): at S what the
@@ -4558,7 +4558,8 @@ defmodule PortfolixirWeb.DashboardLive do
            2026-12-02, point 5, at every width since the amendment of
            2026-12-03, point 1): these words in its place, the sentence kept
            for a screen reader and the tooltip; the footer's link opens the
-           same page, so the S keeps one link. --%>
+           same page, so the S keeps one link. An M's footer is the S's (the
+           content table: S, and its companions; Sprint 34 G2). --%>
       <span :if={@brief} aria-hidden="true" data-role="wealth-card-excluded-brief"><%= gettext("Not all in the total") %></span>
       <a :if={not @brief} href={@wealth_href} aria-label={gettext("Details in Wealth →")}><%= gettext("Details →") %></a>
     </p>

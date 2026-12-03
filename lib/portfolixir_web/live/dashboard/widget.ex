@@ -504,7 +504,11 @@ defmodule PortfolixirWeb.Dashboard.Widget do
       >
         <div :if={@foot != []} class="widget__foot-line"><%= render_slot(@foot) %></div>
         <.warning :for={line <- @warning} href={line[:href]} link={line[:link]} role={line[:role]}><%= render_slot(line) %></.warning>
-        <span data-role="widget-scope"><%= if @scope != [], do: render_slot(@scope), else: @scope_label %></span>
+        <%!-- Sprint 34 G2 (ADR-0062's amendment of 2026-12-03, point 3):
+             the scope stands whole on the footer's line or is left out
+             whole, first of all a tile holds; a label stays whole in the
+             tooltip. --%>
+        <span data-role="widget-scope" title={@scope == [] && @scope_label}><%= if @scope != [], do: render_slot(@scope), else: @scope_label %></span>
         <%!-- Sprint 32 T5: a pin that dangles says why the widget follows. --%>
         <span :if={Map.get(@item, :pin_note)} data-role="widget-pin-dangling"><%= @item.pin_note %></span>
         <a :if={@full_href} href={@full_href} data-role={@full_role}><%= @full_label %></a>
