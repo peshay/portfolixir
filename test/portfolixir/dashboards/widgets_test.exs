@@ -16,12 +16,13 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
   # families since Sprint 32 E4 (families_test.exs holds why each).
   @slice %{
     "total_value" => {~w(S M L), "overview", "Gesamtwert"},
-    "data_quality" => {~w(S L), "overview", "Datenqualität"},
-    "due" => {~w(S), "overview", "Fällig"},
+    # Sprint 34 C1: these four take M as well (families_test.exs).
+    "data_quality" => {~w(S M L), "overview", "Datenqualität"},
+    "due" => {~w(S M), "overview", "Fällig"},
     # The list since the closing act (DS1), S the count.
-    "off_target" => {~w(S L), "overview", "Abseits des Ziels"},
+    "off_target" => {~w(S M L), "overview", "Abseits des Ziels"},
     "performance" => {~w(S L XL row full), "performance", "Wertentwicklung"},
-    "movers" => {~w(S L), "performance", "Tops und Flops"},
+    "movers" => {~w(S M L), "performance", "Tops und Flops"},
     "snapshots" => {~w(S M), "performance", "Snapshots"},
     "allocation_drift" => {~w(L), "allocation", "Allokation und Drift"},
     "crashes" => {~w(L), "risk", "Crashes im Vergleich"},

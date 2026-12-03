@@ -5895,7 +5895,8 @@ zusammenstellen lässt, ohne den Code zu lesen: `{"data": {"widgets",
   `cash_accounts`), `title`
   (englisch) und `title_key` (`{context, msgid}`, die Meldung, die der
   Bildschirm übersetzt), `group`, `sizes` (eine Teilmenge von `S`, `M`, `L`,
-  `XL`, `row` und `full`, die kleinste zuerst), `source` (`routes`, die `GET /api/v1/...`-Routen,
+  `XL`, `row` und `full`, die kleinste zuerst; seit Sprint 34 nehmen
+  `data_quality`, `due`, `off_target` und `movers` `M`), `source` (`routes`, die `GET /api/v1/...`-Routen,
   die es zeichnet; `function`, die Kontextfunktion dahinter; `note`, wo die
   Zahlen keine eigene Route haben), `period` (`"none"` oder `{periods, param,
   values, ranges, years, keyed, translated}`: die Dashboard-Zeiträume, die

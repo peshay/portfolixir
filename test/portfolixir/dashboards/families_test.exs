@@ -95,11 +95,13 @@ defmodule Portfolixir.Dashboards.FamiliesTest do
 
     assert %{
              "total_value" => ~w(S M L),
-             "data_quality" => ~w(S L),
-             "due" => ~w(S),
-             "off_target" => ~w(S L),
+             # Sprint 34 C1: these four take M as well (ADR-0062's
+             # amendment of 2026-12-03, point 1).
+             "data_quality" => ~w(S M L),
+             "due" => ~w(S M),
+             "off_target" => ~w(S M L),
              "performance" => ~w(S L XL row full),
-             "movers" => ~w(S L),
+             "movers" => ~w(S M L),
              "snapshots" => ~w(S M),
              "allocation_drift" => ~w(L),
              "crashes" => ~w(L),

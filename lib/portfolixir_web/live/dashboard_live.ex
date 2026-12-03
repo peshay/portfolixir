@@ -3280,6 +3280,7 @@ defmodule PortfolixirWeb.DashboardLive do
       id={"dashboard-upcoming" <> @item.uid}
       item={@item}
       title={Widgets.title("due")}
+      wide_slot="body"
     >
       <%!-- Sprint 32 L2 (board 07 ② 7; L3): at S the short basis is the
            footer's scope, so the two dated rows fit the tile. --%>
@@ -3293,7 +3294,9 @@ defmodule PortfolixirWeb.DashboardLive do
         ) %>
       </:info>
       <:shared>
-        <p class="hint" data-role="upcoming-basis">
+        <%!-- Sprint 34 C1: the basis is the tile's line (its track of the
+             row's shared lines), so at M it stands above the list. --%>
+        <p class="hint" data-role="upcoming-basis" data-slot="line">
           <%= gettext(
             "Dated facts about any security in the catalog — held or not — falling in the next %{days} days.",
             days: upcoming_days()

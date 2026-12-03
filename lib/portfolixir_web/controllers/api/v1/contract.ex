@@ -45,6 +45,38 @@ defmodule PortfolixirWeb.Api.V1.Contract do
   # Newest first.
   @entries [
     %{
+      version: 35,
+      # Sprint 34's sprint PR. Dated as entry 34 is: a date is never in the
+      # future, and since= before it returns both. Each story of the sprint
+      # appends its own summary sentence and items between its own markers.
+      date: ~D[2026-12-03],
+      summary:
+        Enum.join(
+          [
+            # --- S34 C1 begin ---
+            "Sprint 34, C1 (ADR-0062's amendment of 2026-12-03): the widget catalogue " <>
+              "offers the size M for four more kinds, data_quality, due, off_target and " <>
+              "movers, so a layout may place them at M; no endpoint or tool is added and no " <>
+              "served figure moves."
+            # --- S34 C1 end ---
+          ],
+          " "
+        ),
+      endpoints: [],
+      tools: [],
+      parameters: [
+        # --- S34 C1 begin ---
+        "GET /api/v1/widgets (portfolixir.dashboards.list), changed: widgets[].sizes of " <>
+          "data_quality, due, off_target and movers name M, so POST /api/v1/dashboards " <>
+          "and PUT /api/v1/dashboards/:id (portfolixir.dashboards.put) take it for them"
+        # --- S34 C1 end ---
+      ],
+      removed_endpoints: [],
+      removed_tools: [],
+      prompts: [],
+      removed_prompts: []
+    },
+    %{
       version: 34,
       # Sprint 33's sprint PR. Dated after entry 33, because since=
       # compares strictly after a date. Each story of the sprint appends its

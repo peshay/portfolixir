@@ -186,8 +186,9 @@ defmodule Portfolixir.Dashboards.Widgets do
       key: "data_quality",
       title: "Data quality",
       group: "overview",
-      # S the counts, L the list (Sprint 31's M, read as L).
-      sizes: ~w(S L),
+      # S the count, L the list (Sprint 31's M, read as L); M, since the
+      # amendment of 2026-12-03 (Sprint 34 C1), the list today's desk S drew.
+      sizes: ~w(S M L),
       source: %{
         routes: [
           "GET /api/v1/securities",
@@ -215,7 +216,8 @@ defmodule Portfolixir.Dashboards.Widgets do
       key: "due",
       title: "Due",
       group: "overview",
-      sizes: ~w(S),
+      # M since the amendment of 2026-12-03 (Sprint 34 C1): the next dates.
+      sizes: ~w(S M),
       source: %{
         routes: ["GET /api/v1/events/upcoming"],
         function: {Portfolixir.Knowledge.Events, :upcoming, 1},
@@ -229,8 +231,10 @@ defmodule Portfolixir.Dashboards.Widgets do
       key: "off_target",
       title: "Off target",
       group: "overview",
-      # S the count, L the list (Sprint 31 closing act, DS1; its M read as L).
-      sizes: ~w(S L),
+      # S the count, L the list (Sprint 31 closing act, DS1; its M read as
+      # L); M, since the amendment of 2026-12-03 (Sprint 34 C1), the largest
+      # drifts.
+      sizes: ~w(S M L),
       source: %{
         routes: ["GET /api/v1/portfolios/:portfolio_id/allocation"],
         function: {Portfolixir.Portfolios.Allocation, :for_portfolio, 3},
@@ -271,7 +275,8 @@ defmodule Portfolixir.Dashboards.Widgets do
       key: "movers",
       title: "Tops and flops",
       group: "performance",
-      sizes: ~w(S L),
+      # M since the amendment of 2026-12-03 (Sprint 34 C1): three and three.
+      sizes: ~w(S M L),
       source: %{
         routes: ["GET /api/v1/movers", "GET /api/v1/views/:view_id/movers"],
         function: {Portfolixir.Portfolios.Performance.Movers, :read, 3},
