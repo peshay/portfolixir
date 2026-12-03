@@ -51,6 +51,7 @@
         "portfolixir.transactions.rate_only",
         "portfolixir.transactions.cash_mismatch",
         "portfolixir.transactions.cross_currency_transfer",
+        "portfolixir.transactions.dated_ahead",
         "portfolixir.splits.preview",
         "portfolixir.splits.incomplete",
         "portfolixir.holdings.list",
@@ -204,6 +205,7 @@
         "portfolixir.transactions.rate_only",
         "portfolixir.transactions.cash_mismatch",
         "portfolixir.transactions.cross_currency_transfer",
+        "portfolixir.transactions.dated_ahead",
         "portfolixir.splits.preview",
         "portfolixir.splits.create",
         "portfolixir.splits.incomplete",
@@ -411,6 +413,7 @@
         "portfolixir.transactions.rate_only",
         "portfolixir.transactions.cash_mismatch",
         "portfolixir.transactions.cross_currency_transfer",
+        "portfolixir.transactions.dated_ahead",
         "portfolixir.splits.preview",
         "portfolixir.splits.create",
         "portfolixir.splits.delete",
@@ -3125,7 +3128,7 @@
             {
               "name": "portfolixir.transactions.rate_only",
               "title": "Rate-only trades (data quality)",
-              "description": "Cross-currency trades with a settlement_fx_rate and no gross_amount or settlement_amount, any gap: figures, booked_cash, expected_cash at its rate, difference; as_of, note, remedy. Fix: the broker's cash as gross_amount via transactions.update.",
+              "description": "Cross-currency trades with a settlement_fx_rate, no gross_amount or settlement_amount, any gap: figures, booked_cash, expected_cash at its rate, difference; as_of, note, remedy. Fix: the broker's cash as gross_amount via transactions.update.",
               "inputSchema": {
                 "type": "object",
                 "additionalProperties": false,
@@ -3158,6 +3161,22 @@
               "name": "portfolixir.transactions.cross_currency_transfer",
               "title": "Transfers across two currencies (data quality)",
               "description": "Cash transfers stored between accounts of two currencies (a new one is refused): id, date, currency_code, gross_amount, settlement_fx_rate, both accounts with name and currency; as_of, note, remedy. Fix is the operator's: transactions.delete, then book what happened.",
+              "inputSchema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {}
+              },
+              "annotations": {
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+              }
+            },
+            {
+              "name": "portfolixir.transactions.dated_ahead",
+              "title": "Bookings dated ahead (data quality)",
+              "description": "Bookings dated after today (the server's day, time_zone; UTC when TZ is empty): each counts from its date, in no balance, holding or total before. id, type, date, days_ahead, amounts, security, accounts; as_of, note, remedy. Not refused; fix a mistyped date via transactions.update.",
               "inputSchema": {
                 "type": "object",
                 "additionalProperties": false,

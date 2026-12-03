@@ -976,6 +976,42 @@ defmodule PortfolixirWeb.Api.V1.JSON do
 
   # --- S33 L1 end ---
 
+  # --- S33 D4 begin ---
+  @doc """
+  Serializes `Portfolixir.Ledger.DatedAhead.report/0` (#1509, R-002;
+  ADR-0004's amendment of 2026-12-03, point 2): the stored bookings dated
+  after today, each counting from its date, every financial figure a
+  Decimal string.
+  """
+  def dated_ahead(report) do
+    %{
+      as_of: date(report.as_of),
+      time_zone: report.time_zone,
+      note: report.note,
+      remedy: report.remedy,
+      rows:
+        Enum.map(report.rows, fn row ->
+          %{
+            id: row.id,
+            portfolio_id: row.portfolio_id,
+            type: row.type,
+            date: date(row.date),
+            days_ahead: row.days_ahead,
+            currency_code: row.currency_code,
+            gross_amount: decimal(row.gross_amount),
+            quantity: decimal(row.quantity),
+            price: decimal(row.price),
+            security_id: row.security_id,
+            security_name: row.security_name,
+            cash_account_id: row.cash_account_id,
+            securities_account_id: row.securities_account_id
+          }
+        end)
+    }
+  end
+
+  # --- S33 D4 end ---
+
   @doc """
   Serializes `Portfolixir.Ledger.StatedCash.report/0` (#1371; ADR-0053,
   amendment of 2026-11-02, point 4): the stored buys and sells whose cash

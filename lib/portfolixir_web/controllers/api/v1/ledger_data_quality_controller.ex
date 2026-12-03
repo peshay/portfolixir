@@ -15,6 +15,9 @@ defmodule PortfolixirWeb.Api.V1.LedgerDataQualityController do
     * `GET /api/v1/transactions/cross_currency_transfer` — cash transfers
       stored between accounts of two currencies, which a write refuses since
       #1490 (N-02).
+    * `GET /api/v1/transactions/dated_ahead` — the bookings dated after
+      today, each counting from its date (#1509, R-002; ADR-0004's
+      amendment of 2026-12-03).
 
   Financial decimals serialize as strings.
   """
@@ -22,6 +25,7 @@ defmodule PortfolixirWeb.Api.V1.LedgerDataQualityController do
   use PortfolixirWeb, :controller
 
   alias Portfolixir.Ledger.CrossCurrencyTransfers
+  alias Portfolixir.Ledger.DatedAhead
   alias Portfolixir.Ledger.SettlementGuard
   alias Portfolixir.Ledger.Splits
   alias Portfolixir.Ledger.StatedCash
@@ -45,4 +49,11 @@ defmodule PortfolixirWeb.Api.V1.LedgerDataQualityController do
   end
 
   # --- S33 L1 end ---
+
+  # --- S33 D4 begin ---
+  def dated_ahead(conn, _params) do
+    json(conn, %{data: JSON.dated_ahead(DatedAhead.report())})
+  end
+
+  # --- S33 D4 end ---
 end

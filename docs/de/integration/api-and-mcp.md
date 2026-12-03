@@ -3974,14 +3974,39 @@ Beispiel-Payloads für Konten:
   `removal` vom sendenden und ein `deposit` aufs empfangende Konto, jede in
   der Währung ihres Kontos. Rein lesend und ohne Obergrenze; nichts wird
   umgeschrieben.
+- `GET /api/v1/transactions/dated_ahead` liefert die **Buchungen mit Datum
+  nach heute** (#1509; ADR-0004, Ergänzung vom 2026-12-03). Eine Buchung
+  zählt ab ihrem Datum: Jeder aktuelle Read — die Geldkontensalden, die
+  Positionen, die Bestände und ihr Einstand, die Menge der gehaltenen
+  Wertpapiere, die FIFO-Lots, der Rückgriff auf den Handelspreis und die
+  darauf gebauten Reads von Bewertung, Allokation, Risiko und Regeln —
+  faltet die Buchungen mit Datum bis heute, so wie die Performance eine
+  Buchung an ihrem Tag anwendet; `total_with_cash` und das `end_value` der
+  Performance nennen also einen Betrag für heute. Eine Buchung mit Datum
+  voraus wird wie bisher gespeichert und importiert, nie abgelehnt, und
+  zählt ab ihrem Tag; dieser Read nennt jede solche Buchung. „Heute“ ist der
+  Tag des Servers in seiner Zeitzone: Mit leerem `TZ` ist das UTC, östlich
+  von UTC steht eine kurz nach lokaler Mitternacht mit dem lokalen Datum
+  erfasste Buchung also bis Mitternacht UTC hier (ein gesetztes `TZ`
+  beseitigt den Fall). Die Antwort trägt `as_of` (diesen Tag), `time_zone`
+  (die Zone, in der die Uhr des Servers läuft, `null`, wo keine benannt
+  ist), `note` und `remedy` (ein vertipptes Datum mit
+  `PATCH /api/v1/transactions/:id` korrigieren; eine valutierte Buchung ist
+  so richtig) sowie `rows`, jede mit `id`, `portfolio_id`, `type`, `date`,
+  `days_ahead`, `currency_code`, als Decimal-Strings `gross_amount`,
+  `quantity` und `price` (`null`, wo die Art keinen speichert),
+  `security_id`, `security_name`, `cash_account_id` und
+  `securities_account_id`; sortiert nach Datum, dann ID. Rein lesend und
+  ohne Obergrenze; nichts wird umgeschrieben.
 
-  Diese vier Prüfungen haben eine Ansicht für Menschen (Sprint 23; die
-  vierte seit #1490): Die Datenqualitätszeile der Übersicht nennt jede
-  oberhalb von null, ihr Zähler ist die Zeilenzahl des Reads, und verlinkt
-  auf die Transaktionshistorie, gefiltert auf genau die Zeilen des Reads —
-  `/transactions?dq=cash_mismatch`, `?dq=rate_only`, `?dq=incomplete_split`
-  (die `transaction_ids` eines Split-Ereignisses),
-  `?dq=cross_currency_transfer` —, sodass ein Agent dem Betreiber diesen
+  Diese fünf Prüfungen haben eine Ansicht für Menschen (Sprint 23; die
+  vierte seit #1490, die fünfte seit #1509): Die Datenqualitätszeile der
+  Übersicht nennt jede oberhalb von null, ihr Zähler ist die Zeilenzahl des
+  Reads, und verlinkt auf die Transaktionshistorie, gefiltert auf genau die
+  Zeilen des Reads — `/transactions?dq=cash_mismatch`, `?dq=rate_only`,
+  `?dq=incomplete_split` (die `transaction_ids` eines Split-Ereignisses),
+  `?dq=cross_currency_transfer`, `?dq=dated_ahead` (in der Stufe Achtung,
+  da eine valutierte Buchung richtig ist) —, sodass ein Agent dem Betreiber diesen
   Link geben kann. `dq=` ist der Parameter der Seite, nicht der API:
   `GET /api/v1/transactions` kennt keinen solchen Filter, denn diese Reads
   sind seine Zwillinge und tragen die Zahlen, die die Seite zeigt.
@@ -4054,7 +4079,11 @@ Beispiel-Payloads für Konten:
   `liquidity_role` und ein `deployable`-Flag), `total_cash` ist die
   Basiswährungssumme der bewerteten Geldkonten (sodass der negative Saldo einer
   gezogenen Kreditlinie ihn weiterhin mindert), und `total_with_cash` ist
-  `total_value + total_cash`. `cash_quote` ist der Anteil des verfügbaren Cash am
+  `total_value + total_cash`. Positionen und Salden falten die Buchungen mit
+  Datum bis heute (#1509): Eine Buchung mit Datum nach heute zählt ab ihrem
+  Datum, wie in der Performance, sodass `total_with_cash` für dieselben
+  Buchungen dem `end_value` der Performance gleicht
+  (`GET /api/v1/transactions/dated_ahead` nennt solche Buchungen). `cash_quote` ist der Anteil des verfügbaren Cash am
   Portfolio: verfügbares Cash ist die Summe der `free_cash`-Konten mit
   nicht-negativem Saldo (`deployable: true`), und die Quote wird berechnet, als
   gäbe es die anderen Konten nicht (`counting_cash / (total_value +
@@ -5104,7 +5133,8 @@ beschrieben.)
   nur des Kalenders. Sie nennt ihre eigene Berechnungsbasis — `age_days`
   gegen `age_threshold_days` (90), `activity_since_count` (die
   Ledger-Transaktionen der `activity_kinds` — `sell`, `dividend`, `interest`,
-  `tax`, `tax_refund` — mit Datum strikt nach `as_of`), die beiden
+  `tax`, `tax_refund` — mit Datum strikt nach `as_of` und bis heute; eine
+  Buchung mit Datum nach heute zählt nicht, #1509), die beiden
   Teilwarnungen und die kombinierte `warning`, dazu einen `basis`-Hinweis,
   der festhält, dass Buchungen keinem Institut und keinem Steuerjahr
   zugeordnet werden. `warning` ist das Signal zum Handeln; das bloße
@@ -7034,6 +7064,8 @@ lässt sich nicht lesen.
 - `portfolixir.transactions.cross_currency_transfer` — die gespeicherten
   Umbuchungen zwischen Konten zweier Währungen (#1490), rein lesend, mit
   ihrer Abhilfe
+- `portfolixir.transactions.dated_ahead` — die Buchungen mit Datum nach
+  heute, jede ab ihrem Datum gezählt (#1509), rein lesend, mit ihrer Abhilfe
 - `portfolixir.holdings.reconcile` — rein lesender Vergleich einer
   eingefügten externen Positionsliste mit dem Ledger; die Tool-Beschreibung
   lenkt den Agenten darauf, die fehlende Transaktion der richtigen Art zu

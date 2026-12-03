@@ -101,20 +101,42 @@ defmodule PortfolixirWeb.Api.V1.Contract do
               "stored and journaled as that rate; a church_tax_withheld above 0 beside an " <>
               "explicit rate of 0 is now refused (422 errors.church_tax_withheld), where it " <>
               "was accepted against a liable profile. An absent, null or empty rate still " <>
-              "takes the profile's. No endpoint or tool is added; no served figure moves."
+              "takes the profile's. No endpoint or tool is added; no served figure moves.",
             # --- S33 L3 end ---
+            # --- S33 D4 begin ---
+            "Sprint 33, D4 (#1509, R-002 with R-093; ADR-0004's amendment of 2026-12-03): " <>
+              "a booking counts from its date. Every current read folds the bookings dated " <>
+              "up to today, the server's day in its time zone (UTC when TZ is empty): the " <>
+              "cash balances, the positions, the holdings and their cost basis, the held " <>
+              "set, the FIFO lots and closed trades, the trade-price fallback, and what is " <>
+              "built on them (the valuation's total_value, total_cash and total_with_cash, " <>
+              "the allocation, the risk lens, the policy findings, the reconcile, the " <>
+              "negative-holdings check, a bond's nominal held), so the valuation's " <>
+              "total_with_cash equals the performance's end_value for the same bookings. A " <>
+              "booking dated ahead moves these figures only on its day; nothing is refused " <>
+              "or rewritten. The tax staleness count stops at today, as its basis says " <>
+              "(R-093). The new read-only GET /api/v1/transactions/dated_ahead " <>
+              "(portfolixir.transactions.dated_ahead) names every booking dated after today. " <>
+              "Computation version: policy_findings 3 to 4. The walk does not move."
+            # --- S33 D4 end ---
           ],
           " "
         ),
       endpoints: [
         # --- S33 L1 begin ---
-        "GET /api/v1/transactions/cross_currency_transfer"
+        "GET /api/v1/transactions/cross_currency_transfer",
         # --- S33 L1 end ---
+        # --- S33 D4 begin ---
+        "GET /api/v1/transactions/dated_ahead"
+        # --- S33 D4 end ---
       ],
       tools: [
         # --- S33 L1 begin ---
-        "portfolixir.transactions.cross_currency_transfer"
+        "portfolixir.transactions.cross_currency_transfer",
         # --- S33 L1 end ---
+        # --- S33 D4 begin ---
+        "portfolixir.transactions.dated_ahead"
+        # --- S33 D4 end ---
       ],
       parameters: [
         # --- S33 L1 begin ---
@@ -181,8 +203,36 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "empty string still takes the holder's profile in force at as_of; PATCH " <>
           "/api/v1/tax/statement_snapshots/:id " <>
           "(portfolixir.tax_snapshots.update) is unchanged and stores a sent 0 as before. " <>
-          "No tool's schema or description changes (#1492)"
+          "No tool's schema or description changes (#1492)",
         # --- S33 L3 end ---
+        # --- S33 D4 begin ---
+        "GET /api/v1/portfolios/:portfolio_id/valuation, GET /api/v1/views/:view_id/" <>
+          "valuation, GET /api/v1/valuation, GET /api/v1/portfolios/:portfolio_id/holdings, " <>
+          "GET /api/v1/cash_accounts (balance), GET /api/v1/securities/:security_id/trades, " <>
+          "the allocation, risk and policy_findings reads, POST /api/v1/holdings/reconcile, " <>
+          "GET /api/v1/holdings/negative and GET /api/v1/securities?holding_status=held (their " <>
+          "portfolixir.* tools), changed: a booking dated after today counts from its date, " <>
+          "where it counted at once, so a deposit, a buy or any booking dated after today " <>
+          "is in no balance, position, holding, lot, trade price or total until its day " <>
+          "(#1509)",
+        "GET /api/v1/tax/statement_snapshots/:id, GET /api/v1/tax/trim_budget and GET " <>
+          "/api/v1/portfolios/:portfolio_id/allocation?tax_context=true (their tools), " <>
+          "changed: staleness.activity_since_count and activity_warning count the bookings " <>
+          "dated after the statement's as_of up to today, where a booking dated after today " <>
+          "counted (R-093, #1509)",
+        "GET /api/v1/transactions/dated_ahead (portfolixir.transactions.dated_ahead), new, " <>
+          "no parameter: {as_of, time_zone, note, remedy, rows}, every stored booking dated " <>
+          "after as_of (today, the server's day; time_zone the zone its clock runs in, null " <>
+          "when none is named, UTC when TZ is empty). Each row: id, portfolio_id, type, " <>
+          "date, days_ahead, currency_code, gross_amount, quantity and price (Decimal " <>
+          "strings, null where the kind stores none), security_id, security_name, " <>
+          "cash_account_id and securities_account_id; ordered by date, then id. remedy: " <>
+          "correct a mistyped date (PATCH /api/v1/transactions/:id); a value-dated booking " <>
+          "is correct as it stands; nothing is refused or rewritten. The tool's arrival " <>
+          "raises each profile's schema budget by its own 573 bytes; " <>
+          "transactions.rate_only's description reads \"with a settlement_fx_rate, no " <>
+          "gross_amount\" (#1509)"
+        # --- S33 D4 end ---
       ],
       removed_endpoints: [],
       removed_tools: [],
