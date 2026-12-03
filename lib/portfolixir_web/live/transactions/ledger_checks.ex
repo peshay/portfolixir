@@ -17,7 +17,11 @@ defmodule PortfolixirWeb.Transactions.LedgerChecks do
       events missing a portfolio that held the security
       (`Portfolixir.Ledger.Splits.incomplete_events_report/0`, #1292). Its
       rows are events; the history shows each event's booked rows
-      (`transaction_ids`), and the note names what each one misses.
+      (`transaction_ids`), and the note names what each one misses;
+    * `cross_currency_transfer` — `GET
+      /api/v1/transactions/cross_currency_transfer`, the cash transfers
+      stored between accounts of two currencies
+      (`Portfolixir.Ledger.CrossCurrencyTransfers.report/0`, #1490).
 
   The count, the rows and the figures come from the read's own domain
   function, never from a second query, so the Overview's count, the
@@ -27,6 +31,7 @@ defmodule PortfolixirWeb.Transactions.LedgerChecks do
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext
 
+  alias Portfolixir.Ledger.CrossCurrencyTransfers
   alias Portfolixir.Ledger.SettlementGuard
   alias Portfolixir.Ledger.Splits
   alias Portfolixir.Ledger.StatedCash
@@ -34,6 +39,9 @@ defmodule PortfolixirWeb.Transactions.LedgerChecks do
   alias PortfolixirWeb.Format
 
   @checks ["cash_mismatch", "rate_only", "incomplete_split"]
+  # --- S33 L1 begin ---
+  @checks @checks ++ ["cross_currency_transfer"]
+  # --- S33 L1 end ---
 
   @doc """
   The `dq` URL value, when it names a check; anything else (absent, unknown,
@@ -48,6 +56,9 @@ defmodule PortfolixirWeb.Transactions.LedgerChecks do
   def report("cash_mismatch"), do: StatedCash.report()
   def report("rate_only"), do: SettlementGuard.rate_only_report()
   def report("incomplete_split"), do: Splits.incomplete_events_report()
+  # --- S33 L1 begin ---
+  def report("cross_currency_transfer"), do: CrossCurrencyTransfers.report()
+  # --- S33 L1 end ---
 
   @doc """
   The count the Overview names: the length of the read's `rows`, the number
@@ -97,6 +108,17 @@ defmodule PortfolixirWeb.Transactions.LedgerChecks do
   # A split row carries no amount; the note names what its event misses.
   defp figure("incomplete_split", _event), do: []
 
+  # --- S33 L1 begin ---
+  # The two currencies the one amount moved in: the row's history line
+  # names both accounts already, so the second line names what differs.
+  defp figure("cross_currency_transfer", %{id: id} = row),
+    do: [
+      {id,
+       {:two_currencies, row.cash_account_currency_code, row.counter_cash_account_currency_code}}
+    ]
+
+  # --- S33 L1 end ---
+
   @doc "The text of a row's second line."
   @spec figure_text(tuple()) :: String.t()
   def figure_text({:derived, amount}),
@@ -108,6 +130,16 @@ defmodule PortfolixirWeb.Transactions.LedgerChecks do
         rate: Format.plain_exact(rate),
         amount: "#{Format.money(amount)} #{currency}"
       )
+
+  # --- S33 L1 begin ---
+  def figure_text({:two_currencies, from_currency, to_currency}),
+    do:
+      gettext("leaves in %{from_currency}, arrives in %{to_currency}",
+        from_currency: from_currency,
+        to_currency: to_currency
+      )
+
+  # --- S33 L1 end ---
 
   @doc """
   Whether `transaction` stands in the filter (every transaction without
@@ -208,6 +240,21 @@ defmodule PortfolixirWeb.Transactions.LedgerChecks do
         "the ledger books quantity × price with fees and taxes, in the security's currency, as the account's cash, and never applies the rate. Enter the settlement amount in the booking form (Edit): the amount before fees and taxes, from which the form books the cash; backfilling rates does not change these bookings. Nothing is changed automatically."
       )
   end
+
+  # --- S33 L1 begin ---
+  defp note_text(%{check: "cross_currency_transfer", count: count}) do
+    ngettext(
+      "Filtered: %{count} cash transfer between accounts of two currencies",
+      "Filtered: %{count} cash transfers between accounts of two currencies",
+      count
+    ) <>
+      " — " <>
+      gettext(
+        "the ledger moves the one amount out of the sending account and into the receiving one, each in that account's currency, and never applies a rate, so the total changes with no deposit or removal. Correct each one yourself: delete the transfer and record what happened, for example a removal and a deposit, each in its account's currency. Nothing is changed automatically."
+      )
+  end
+
+  # --- S33 L1 end ---
 
   # "Record split" lives on the security; it is offered when the events
   # name one security, so the link says where it goes.

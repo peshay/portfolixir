@@ -4650,7 +4650,10 @@ defmodule PortfolixirWeb.DashboardLive do
       dq.currency_mismatch > 0 && {:currency_mismatch, dq.currency_mismatch},
       dq.cash_mismatch > 0 && {:cash_mismatch, dq.cash_mismatch},
       dq.rate_only > 0 && {:rate_only, dq.rate_only},
-      dq.incomplete_split > 0 && {:incomplete_split, dq.incomplete_split}
+      dq.incomplete_split > 0 && {:incomplete_split, dq.incomplete_split},
+      # --- S33 L1 begin ---
+      dq.cross_currency_transfer > 0 && {:cross_currency_transfer, dq.cross_currency_transfer}
+      # --- S33 L1 end ---
     ]
     |> Enum.filter(& &1)
     |> Enum.with_index()
@@ -4711,6 +4714,17 @@ defmodule PortfolixirWeb.DashboardLive do
 
   defp dq_short(:incomplete_split, n),
     do: ngettext("%{count} incomplete split", "%{count} incomplete splits", n)
+
+  # --- S33 L1 begin ---
+  defp dq_short(:cross_currency_transfer, n),
+    do:
+      ngettext(
+        "%{count} transfer across two currencies",
+        "%{count} transfers across two currencies",
+        n
+      )
+
+  # --- S33 L1 end ---
 
   # A short line's mark: the full line's severity for that finding alone.
   defp dq_rank(:problem), do: 0
@@ -4918,6 +4932,30 @@ defmodule PortfolixirWeb.DashboardLive do
     }
   end
 
+  # --- S33 L1 begin ---
+  # #1490 (N-02): the cash transfers stored between accounts of two
+  # currencies, which a write refuses since; the operator corrects them.
+  defp dq_finding(:cross_currency_transfer, count, _first?) do
+    %{
+      role: "dq-cross-currency-transfer",
+      href: "/transactions?dq=cross_currency_transfer",
+      text:
+        ngettext(
+          "one cash transfer between accounts of two currencies",
+          "%{count} cash transfers between accounts of two currencies",
+          count
+        ),
+      effect:
+        ngettext(
+          "— it moves one amount in two currencies",
+          "— they move one amount in two currencies",
+          count
+        )
+    }
+  end
+
+  # --- S33 L1 end ---
+
   # Securities needing attention (#337 data-quality card): no recent quote
   # (none at all, or older than 7 days), no persisted asset class, no logo,
   # since #1068 a bond priced on two scales, since #1101 a security whose
@@ -4962,7 +5000,10 @@ defmodule PortfolixirWeb.DashboardLive do
         end,
       cash_mismatch: LedgerChecks.count("cash_mismatch"),
       rate_only: LedgerChecks.count("rate_only"),
-      incomplete_split: LedgerChecks.count("incomplete_split")
+      incomplete_split: LedgerChecks.count("incomplete_split"),
+      # --- S33 L1 begin ---
+      cross_currency_transfer: LedgerChecks.count("cross_currency_transfer")
+      # --- S33 L1 end ---
     }
   end
 

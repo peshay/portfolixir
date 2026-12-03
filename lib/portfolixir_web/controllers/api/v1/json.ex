@@ -942,6 +942,40 @@ defmodule PortfolixirWeb.Api.V1.JSON do
     }
   end
 
+  # --- S33 L1 begin ---
+  @doc """
+  Serializes `Portfolixir.Ledger.CrossCurrencyTransfers.report/0` (#1490,
+  N-02): the stored cash transfers between accounts of two currencies, each
+  with both accounts and their currencies, every financial figure a Decimal
+  string.
+  """
+  def cross_currency_transfers(report) do
+    %{
+      as_of: date(report.as_of),
+      note: report.note,
+      remedy: report.remedy,
+      rows:
+        Enum.map(report.rows, fn row ->
+          %{
+            id: row.id,
+            portfolio_id: row.portfolio_id,
+            date: date(row.date),
+            currency_code: row.currency_code,
+            gross_amount: decimal(row.gross_amount),
+            settlement_fx_rate: decimal(row.settlement_fx_rate),
+            cash_account_id: row.cash_account_id,
+            cash_account_name: row.cash_account_name,
+            cash_account_currency_code: row.cash_account_currency_code,
+            counter_cash_account_id: row.counter_cash_account_id,
+            counter_cash_account_name: row.counter_cash_account_name,
+            counter_cash_account_currency_code: row.counter_cash_account_currency_code
+          }
+        end)
+    }
+  end
+
+  # --- S33 L1 end ---
+
   @doc """
   Serializes `Portfolixir.Ledger.StatedCash.report/0` (#1371; ADR-0053,
   amendment of 2026-11-02, point 4): the stored buys and sells whose cash
