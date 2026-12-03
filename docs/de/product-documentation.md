@@ -1665,7 +1665,9 @@ eine Entnahme und eine Einlage, jede in der Währung ihres Kontos. Eine
 Buchung mit Datum nach heute liest *zählt ab 08.12.2026*; ihr Hinweis, in
 der Stufe **Achtung** statt Problem, sagt, dass sie ab ihrem Datum zählt,
 dass eine valutierte Buchung so richtig ist und dass ein vertipptes Datum
-im Buchungsformular (Bearbeiten) korrigiert wird. Eine korrigierte Buchung verlässt die Liste; eine Prüfung
+im Buchungsformular (Bearbeiten) korrigiert wird; steht ein Split in der
+Liste, ergänzt er, dass ein Split die Bearbeitung ablehnt und ganz gelöscht
+(Split löschen) und mit seinem Datum neu erfasst wird (Split erfassen). Eine korrigierte Buchung verlässt die Liste; eine Prüfung
 ohne verbleibende Zeilen sagt das in einem schlichten Hinweis. Ein
 **Geändert-seit**-Chip behält den `dq`-Filter, **Zurücksetzen** hebt ihn auf.
 

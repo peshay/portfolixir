@@ -1501,7 +1501,9 @@ for example a removal and a deposit, each in its account's currency. A
 booking dated after today reads *counts from 2026-12-08*; its note, at
 **attention** rather than problem severity, says that it counts from its
 date, that a value-dated booking is correct as it stands and that a
-mistyped date is corrected in the booking form (Edit). Once a booking is corrected it leaves the list; a check with
+mistyped date is corrected in the booking form (Edit); where a split is
+listed, it adds that a split refuses the edit and is deleted whole (Delete
+split) and recorded again with its date (Record split). Once a booking is corrected it leaves the list; a check with
 no rows left says so in a plain note. A **Changed since** chip keeps the
 `dq` filter, and **Reset** clears it.
 
