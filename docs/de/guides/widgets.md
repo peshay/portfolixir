@@ -31,8 +31,8 @@ mix test test/browser/widget_gallery_test.exs --only gallery
 
 `total_value` · Größen S, M, L
 
-Die Summe der Ansicht des Widgets mit ihrer Währung. **S** die Summe, ihre
-Veränderung im Zeitraum (die TTWROR des Zeitraums) und eine Wertlinie; **M**
+Die Summe der Ansicht des Widgets mit ihrer Währung. **S** die Summe, die
+TTWROR des Zeitraums darunter und den Verlauf des Werts im Kleinen; **M**
 die Summe mit der TTWROR des Zeitraums und seinem Ergebnis nebeneinander;
 **L** die Summe, ihre Veränderung und den Verlauf des Werts im Zeitraum. Was
 die Summe auslässt, steht als eine Zeile im Fuß.
@@ -73,8 +73,8 @@ die Summe auslässt, steht als eine Zeile im Fuß.
 `data_quality` · Größen S, M, L
 
 Die Datenbefunde über die gehaltenen Wertpapiere und die Prüfungen des
-Hauptbuchs. **S** die drei schwersten als kurze gezählte Zeilen und wie
-viele weitere; **L** jeder Befund als Zeile mit seinem ganzen Satz,
+Hauptbuchs. **S** wie viele Befunde es gibt und die kurze Zeile des
+schwersten; **L** jeder Befund als Zeile mit seinem ganzen Satz,
 darunter, was er an der Summe ändert, und die Schweregrade in Worten im
 Kopf. Jede Zahl ist die Länge der Liste, die ihr Link öffnet.
 **M** die Befunde als Zeilen, zwei S breit.
@@ -117,9 +117,8 @@ Kopf. Jede Zahl ist die Länge der Liste, die ihr Link öffnet.
 `due` · Größen S, M
 
 Die datierten Fakten zu jedem Wertpapier im Katalog, gehalten oder nicht, in
-den nächsten 30 Tagen: die nächsten zwei auf je einer Zeile, der Rest hinter
-„+n weitere“.
-**M** die Grundlage, dann die datierten Termine der 30 Tage als Zeilen, so viele, wie die Kachel fasst.
+den nächsten 30 Tagen. **S** der nächste Termin und sein Wertpapier, wie
+viele weitere im Fuß; **M** die Grundlage, dann die datierten Termine der 30 Tage als Zeilen, so viele, wie die Kachel fasst.
 
 **Quelle:**
 
@@ -146,7 +145,8 @@ den nächsten 30 Tagen: die nächsten zwei auf je einer Zeile, der Rest hinter
 `off_target` · Größen S, M, L
 
 Die Kategorien, die ±5 pp oder mehr von ihrem Sollgewicht abweichen, auf
-jeder Ebene des Steuerungsbaums. **S** ihre Anzahl; **L** die Liste, jede
+jeder Ebene des Steuerungsbaums. **S** ihre Anzahl und die Schwelle; **L**
+die Liste, jede
 mit ihrer Drift als Balken und in Geld.
 **M** die Liste, jede mit ihrer Abweichung.
 
@@ -183,7 +183,7 @@ mit ihrer Drift als Balken und in Geld.
 `performance` · Größen S, L, XL, Zeile
 
 Die zeitgewichtete Rendite der Ansicht im Zeitraum. **S** („Rendite“) die
-TTWROR und eine Linie des Tageswerts; **L** die TTWROR und den Verlauf des
+TTWROR, ihre Grundlage und den Tageswert im Kleinen; **L** die TTWROR und den Verlauf des
 Werts mit niedrigstem und höchstem Wert; **XL** das gestapelte Chart von
 Vermögen nach Kategorien mit seiner Legende; **Zeile** der Abschnitt von
 Vermögen (Sprint 32 W1): die Reihe % oder Wert, die Ebene (Gesamt,
@@ -235,7 +235,7 @@ werden nie gespeichert; die Benchmarks sind die auf Vermögen gewählten.
 `movers` · Größen S, M, L
 
 Welche Namen die Ansicht im Fenster des Zeitraums bewegt haben. **S** die
-zwei höchsten und die zwei niedrigsten Kursrenditen, jede mit ihrem Balken;
+höchste Kursrendite, ihren Namen und die niedrigste als eine Zeile;
 **L** die höchsten und niedrigsten der Kursrendite oder des Beitrags (der
 Schalter im Kopf), jede Zeile mit ihrem Balken.
 **M** die höchsten und niedrigsten, zwei S breit.
@@ -274,7 +274,8 @@ Schalter im Kopf), jede Zeile mit ihrem Balken.
 `snapshots` · Größen S, M
 
 Das Datum des letzten Snapshots, wie viele es gibt und die echte TTWROR
-seitdem, mit ihrer Tageslinie; **M** nennt auch den Snapshot.
+seitdem, mit ihrer Tageslinie: **S** beginnt mit der TTWROR seitdem; **M**
+mit dem Datum und nennt auch den Snapshot.
 
 **Quelle:**
 
@@ -708,7 +709,7 @@ unter der er liegt — allgemeine Schwellen, nicht Ihre eigenen Regeln.
 
 Der Herfindahl-Index der Gewichte der Einzelwerte, 0 bis 10.000, mit
 seinem Band (tief, mäßig, konzentriert) auf seiner Skala. **S** die
-Zahl und die Skala; **Zeile** mit der Skalen-Zeile.
+Zahl, ihr Band und die Skala; **Zeile** mit der Skalen-Zeile.
 
 **Quelle:**
 
@@ -899,8 +900,8 @@ Jedes Verrechnungskonto der Ansicht mit seinem Saldo in seiner eigenen
 Währung; eine Reserve oder ein Kreditrahmen gedämpft, außerhalb der
 Cashquote. Salden setzen bleibt bei Konten & Depots, verlinkt. **S**
 (Überschrift „Cash“) zeichnet das Cash der Bewertung, jedes bewertete
-Konto samt Reserven und Kreditrahmen (die Cashquote zählt nur den
-verfügbaren Teil), und wie viele bewertete Konten es summiert; **Zeile**
+Konto samt Reserven und Kreditrahmen, wie viele bewertete Konten es
+summiert und die Cashquote (die nur den verfügbaren Teil zählt); **Zeile**
 die Tabelle.
 
 **Quelle:**

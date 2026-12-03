@@ -100,10 +100,12 @@ defmodule PortfolixirWeb.OverviewExplanationsLiveTest do
   #   line keeps "The 2 most recently closed · result in EUR · FIFO across
   #   every depot, whatever the view" ("Die 2 zuletzt abgeschlossenen ·
   #   Ergebnis in EUR · FIFO über alle Depots, unabhängig von der Ansicht").
-  # - "Due": the ⓘ holds "A date given as a range or a month counts as due
-  #   when any day it could fall on is inside the horizon."; the basis line
-  #   keeps "Dated facts about any security in the catalog — held or not —
-  #   falling in the next 30 days."
+  # - "Due" (the template's S): the ⓘ holds "A date given as a range or a
+  #   month counts as due when any day it could fall on is inside the
+  #   horizon." and the basis, "Dated facts about any security in the
+  #   catalog — held or not — falling in the next 30 days.", which the S
+  #   draws as no line of its own since Sprint 34 C2 (until then a basis
+  #   line the S kept in its markup).
   # - The value card's note names the money the total leaves out: it clamps
   #   and never folds, the count first ("Not in the total: …"), "Details in
   #   Wealth →" in its actions, visible under the clamp.
@@ -130,11 +132,11 @@ defmodule PortfolixirWeb.OverviewExplanationsLiveTest do
     assert text(view, "#dashboard-upcoming .section-title > h2") == "Due"
 
     assert tip_lines(view, "#dashboard-upcoming") == [
-             "A date given as a range or a month counts as due when any day it could fall on is inside the horizon."
+             "A date given as a range or a month counts as due when any day it could fall on is inside the horizon.",
+             "Dated facts about any security in the catalog — held or not — falling in the next 30 days."
            ]
 
-    assert text(view, "#dashboard-upcoming [data-role='upcoming-basis']") ==
-             "Dated facts about any security in the catalog — held or not — falling in the next 30 days."
+    refute has_element?(view, "#dashboard-upcoming [data-role='upcoming-basis']")
 
     note = "#dashboard-wealth .data-note--clamped[data-role='wealth-card-excluded'][id]"
     assert text(view, note <> " .data-note__text") =~ ~r/^Not in the total: /
@@ -159,7 +161,8 @@ defmodule PortfolixirWeb.OverviewExplanationsLiveTest do
              "Die 2 zuletzt abgeschlossenen · Ergebnis in EUR · FIFO über alle Depots, unabhängig von der Ansicht"
 
     assert tip_lines(de_view, "#dashboard-upcoming") == [
-             "Ein als Zeitraum oder Monat angegebener Termin gilt als fällig, sobald irgendein Tag, auf den er fallen kann, im Horizont liegt."
+             "Ein als Zeitraum oder Monat angegebener Termin gilt als fällig, sobald irgendein Tag, auf den er fallen kann, im Horizont liegt.",
+             "Datierte Fakten zu jedem Wertpapier im Katalog — gehalten oder nicht —, die in den nächsten 30 Tagen anstehen."
            ]
   end
 end

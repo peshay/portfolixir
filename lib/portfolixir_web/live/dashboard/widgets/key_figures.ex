@@ -218,15 +218,26 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
         <p :if={@card == :error} class="hint" data-role="key-figures-failed">
           <%= gettext("Couldn't load the key figures.") %>
         </p>
+        <%!-- Sprint 34 C2 (ADR-0062's amendment of 2026-12-03, point 1; the
+             content table's S): at every width the total incl. cash, at the
+             secondary size so it fits the 3-column tile in every font (the
+             anatomy walk), and its split into securities and cash. --%>
+        <Widget.short :if={@item.size == "S" && @valuation} role="kf-total">
+          <:figure>
+            <Widget.figure size={:secondary}>
+              <%= Format.money(@valuation.total_with_cash) %>
+              <:unit><%= @valuation.base_currency %></:unit>
+            </Widget.figure>
+          </:figure>
+          <:line><.split valuation={@valuation} /></:line>
+        </Widget.short>
       </:shared>
-      <div :if={@valuation} class={["key-figures", "key-figures--" <> String.downcase(@item.size)]}>
+      <div :if={@valuation && @item.size != "S"} class={["key-figures", "key-figures--" <> String.downcase(@item.size)]}>
         <div class="key-figures__total">
-          <%!-- At S the secondary size: the total and its currency fit
-               the 3-column tile in every font (the anatomy walk). --%>
-          <.total valuation={@valuation} size={if @item.size == "S", do: :secondary, else: :m} />
+          <.total valuation={@valuation} size={:m} />
           <.split :if={@item.size != "M"} valuation={@valuation} />
         </div>
-        <div :if={@item.size != "S"} class="key-figures__returns">
+        <div class="key-figures__returns">
           <.returns performance={@performance} label={@label} />
         </div>
       </div>
@@ -238,10 +249,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
         end_date={@performance.end_date}
         multiple={@performance.wealth_multiple}
       />
-      <:compact>
+      <:compact :if={@item.size != "S"}>
         <%= if @valuation do %>
-          <%!-- A row, whose figure is never cut: in the compact class two S
-               stand side by side. --%>
+          <%!-- A row, whose figure is never cut. --%>
           <Widget.row title={pgettext("key figures", "Total value")} data-compact-role="key-figures-total">
             <:name><%= pgettext("key figures", "Total value") %></:name>
             <:figure><%= Format.money(@valuation.total_with_cash) %> <%= @valuation.base_currency %></:figure>

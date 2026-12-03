@@ -48,6 +48,8 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
 
   defp compact(doc, widget), do: Floki.find(doc, "##{widget} [data-form='compact']")
   defp wide(doc, widget), do: Floki.find(doc, "##{widget} [data-form='wide']")
+  # An S's slot (Sprint 34 C2): what it draws at every width, in one markup.
+  defp slot(doc, widget, name), do: Floki.find(doc, "##{widget} [data-slot='#{name}']")
 
   defp money(value), do: Format.money(Decimal.new(value))
   defp percent(value), do: Format.signed_percent(Decimal.new(value)) <> "%"
@@ -183,8 +185,10 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
   # so that each size shows the agent's figures.
   #
   # Acceptance criteria:
-  # - S: the TTWROR equals GET /api/v1/performance?period=1y, with a
-  #   sparkline of the period's value.
+  # - S: the figure's TTWROR equals GET /api/v1/performance?period=1y, its
+  #   companion a sparkline of the period's value; one markup, no compact
+  #   form (until Sprint 34 C2 the S's wide form drew them and its compact
+  #   form the TTWROR again).
   # - L: the TTWROR and the end value equal the same answer; the line's
   #   first and last date are its start_date and end_date, its lowest and
   #   highest label the series' lowest and highest value.
@@ -196,9 +200,15 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
     perf = api("/api/v1/performance?period=1y&series=true")
     values = Enum.map(perf["series"], &Decimal.new(&1["value"]))
 
-    small = wide(doc, "dashboard-performance")
+    small = slot(doc, "dashboard-performance", "figure")
     assert text(Floki.find(small, "[data-role='performance-ttwror']")) == percent(perf["ttwror"])
-    assert Floki.find(small, "svg[data-role='performance-spark']") != []
+
+    assert Floki.find(
+             slot(doc, "dashboard-performance", "companions"),
+             "svg[data-role='performance-spark']"
+           ) != []
+
+    assert compact(doc, "dashboard-performance") == []
 
     medium = wide(doc, "dashboard-performance-2")
     assert text(Floki.find(medium, "[data-role='performance-ttwror']")) == percent(perf["ttwror"])
@@ -218,10 +228,8 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
     assert text(Floki.find(medium, "[data-role='line-low']")) ==
              Format.money(Enum.min(values, Decimal))
 
-    for widget <- ["dashboard-performance", "dashboard-performance-2"] do
-      assert text(Floki.find(compact(doc, widget), ".widget-figure__value")) ==
-               percent(perf["ttwror"])
-    end
+    assert text(Floki.find(compact(doc, "dashboard-performance-2"), ".widget-figure__value")) ==
+             percent(perf["ttwror"])
   end
 
   # User story:
@@ -289,7 +297,9 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
     store!([{"total_value", "S", 1, 1}, {"performance", "S", 4, 1}])
     doc = loaded(conn, "/?period=1d")
 
-    assert text(Floki.find(wide(doc, "dashboard-wealth"), "[data-role='card-period-change']")) ==
+    assert text(
+             Floki.find(slot(doc, "dashboard-wealth", "line"), "[data-role='card-period-change']")
+           ) ==
              percent("0.1") <> " TTWROR · 1D"
 
     day = "/portfolio?from=#{Date.to_iso8601(today)}&to=#{Date.to_iso8601(today)}"
@@ -426,8 +436,10 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
   # Acceptance criteria:
   # - S (the template's) and M (Sprint 31's W): the latest as-of date and the count equal
   #   GET /api/v1/snapshots; „seitdem“ equals real_ttwror of
-  #   GET /api/v1/portfolios/:id/snapshots/:id/comparison.
-  # - Compact: the count and the date, the change beside the date.
+  #   GET /api/v1/portfolios/:id/snapshots/:id/comparison. At S, since
+  #   Sprint 34 C2, the return since is the figure, the date and the count
+  #   its line, in one markup (until then a wide and a compact form).
+  # - M's compact form: the count and the date, the change beside the date.
   # - „Vergleichen →“ opens the latest snapshot's comparison.
   test "„Snapshots“ draws the snapshots' list and the latest comparison", %{conn: conn} do
     world = seed()
@@ -451,16 +463,29 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
 
     date = Format.date(Date.from_iso8601!(latest["as_of"]))
 
-    for widget <- ["dashboard-snapshots", "dashboard-snapshots-2"] do
-      wide = wide(doc, widget)
-      assert text(Floki.find(wide, "[data-role='snapshots-latest']")) == date
+    assert text(slot(doc, "dashboard-snapshots", "figure")) == percent(comparison["real_ttwror"])
+    assert compact(doc, "dashboard-snapshots") == []
 
-      assert text(Floki.find(wide, "[data-role='snapshots-count']")) ==
+    for {widget, form} <- [
+          {"dashboard-snapshots", &slot(&1, "dashboard-snapshots", "line")},
+          {"dashboard-snapshots-2", &wide(&1, "dashboard-snapshots-2")}
+        ] do
+      drawn = form.(doc)
+      assert text(Floki.find(drawn, "[data-role='snapshots-latest']")) == date
+
+      assert text(Floki.find(drawn, "[data-role='snapshots-count']")) ==
                "latest of #{length(list)}"
 
-      assert text(Floki.find(wide, "[data-role='snapshots-since']")) ==
-               percent(comparison["real_ttwror"])
+      assert ["/snapshots?snapshot=#{latest["id"]}"] ==
+               doc
+               |> Floki.find("##{widget} [data-role='snapshots-compare']")
+               |> Floki.attribute("href")
+    end
 
+    assert text(Floki.find(wide(doc, "dashboard-snapshots-2"), "[data-role='snapshots-since']")) ==
+             percent(comparison["real_ttwror"])
+
+    for widget <- ["dashboard-snapshots-2"] do
       compact = compact(doc, widget)
 
       assert text(
@@ -475,11 +500,6 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
                Floki.find(compact, "[data-compact-role='snapshots-latest'] .widget-row__figure")
              ) =~
                percent(comparison["real_ttwror"])
-
-      assert ["/snapshots?snapshot=#{latest["id"]}"] ==
-               doc
-               |> Floki.find("##{widget} [data-role='snapshots-compare']")
-               |> Floki.attribute("href")
     end
 
     assert text(Floki.find(wide(doc, "dashboard-snapshots-2"), "[data-role='snapshots-name']")) =~
@@ -576,17 +596,20 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
   # - S: one link per finding, its count and a short noun, the same list
   #   behind it as at L; the footer „Check →“.
   # - M: the line's full sentences, as the Overview drew them.
-  # User story (Sprint 31 closing act, DS1's follow-up; board
-  # ux-design-2026-11-21-sprint31/02 ⑨):
+  # User story (Sprint 34 C2; ADR-0062's amendment of 2026-12-03, point
+  # 1; until then Sprint 31's closing act drew the three most severe as
+  # counted lines and „+n more“ as the list's last line):
   # As the operator reading „Datenqualität“ at S,
-  # I want the most severe points first, three at most, and how many more,
-  # so that the small widget fits its row and still says what is open.
+  # I want how many points are open and the most severe one,
+  # so that the small widget says whether to look, and where, at every
+  # width, with no list it cannot hold.
   #
   # Acceptance criteria:
-  # - At S at most three counted lines, problems before attention before
-  #   notes; the footer says „+n more“ beside „Check →“.
-  # - At M every finding, in the full sentences, no count of more.
-  test "„Datenqualität“ at S shows the three most severe and how many more", %{conn: conn} do
+  # - At S the figure counts every finding L lists; the line is the most
+  #   severe one's short counted line (a problem before an attention
+  #   before a note); no „+n more“, no list; the footer „Check →“.
+  # - At L every finding, in the full sentences, no count of more.
+  test "„Datenqualität“ at S shows the count and the most severe", %{conn: conn} do
     world = seed()
 
     # A held bond on two price scales (a problem) whose last quote is ten
@@ -614,28 +637,21 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
     store!([{"data_quality", "S", 1, 1}, {"data_quality", "L", 4, 1}])
     doc = loaded(conn)
 
-    small = wide(doc, "dashboard-data-quality")
-    lines = Floki.find(small, ".widget-findings__item")
-    assert length(lines) <= 3
-
-    severities =
-      Enum.map(lines, fn line ->
-        line |> Floki.attribute("class") |> hd() |> String.split() |> List.last()
-      end)
-
-    rank = %{"is-problem" => 0, "is-attention" => 1, "is-note" => 2}
-    assert severities == Enum.sort_by(severities, &rank[&1])
-
-    # Every finding is a row of the L's compact form (the S's is its
-    # figure and one line since the S32 closing act).
+    # Every finding is a row of the L's compact form.
     all = doc |> compact("dashboard-data-quality-2") |> Floki.find("[data-compact-role^='dq-']")
-    more = length(all) - length(lines)
-    assert more > 0
+    assert length(all) >= 4
+    assert text(slot(doc, "dashboard-data-quality", "figure")) == "#{length(all)} open points"
 
-    # Sprint 32 L2: the count of the rest is the list's last line, not
-    # the footer's scope.
-    assert text(Floki.find(doc, "#dashboard-data-quality [data-role='data-quality-more']")) ==
-             "+#{more} more"
+    # The bond on two scales, the one problem, is the most severe.
+    [line] = Floki.find(slot(doc, "dashboard-data-quality", "line"), "a")
+
+    assert line |> Floki.attribute("class") |> hd() |> String.split() |> List.last() ==
+             "is-problem"
+
+    assert Floki.find(doc, "#dashboard-data-quality [data-role='data-quality-more']") == []
+
+    assert Floki.find(doc, "#dashboard-data-quality ul, #dashboard-data-quality .widget-row") ==
+             []
 
     assert text(Floki.find(doc, "#dashboard-data-quality [data-role='widget-scope']")) == ""
 
@@ -645,22 +661,27 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
     assert text(Floki.find(doc, "#dashboard-data-quality-2 [data-role='widget-scope']")) == ""
   end
 
+  # Since Sprint 34 C2 the S's short line is the most severe finding's
+  # alone (until then one short line per finding, in the S's wide form);
+  # L keeps every finding's full sentence.
   test "„Datenqualität“ is short at S and in full sentences at L", %{conn: conn} do
     world = seed()
     put_quote!(world.beta, Date.add(world.today, -20), "51")
     store!([{"data_quality", "S", 1, 1}, {"data_quality", "L", 4, 1}])
     doc = loaded(conn)
 
-    small = wide(doc, "dashboard-data-quality")
+    small = slot(doc, "dashboard-data-quality", "line")
     medium = wide(doc, "dashboard-data-quality-2")
 
+    # Every finding here is a note, so the first, the missing logos, is
+    # the S's line.
     assert text(Floki.find(small, "[data-role='dq-logo']")) == "2 securities without a logo"
     assert text(Floki.find(medium, "[data-role='dq-logo']")) =~ "2 held securities without a logo"
 
     assert Floki.attribute(Floki.find(small, "[data-role='dq-logo']"), "href") ==
              Floki.attribute(Floki.find(medium, "[data-role='dq-logo']"), "href")
 
-    assert Floki.find(small, "[data-role='data-quality-line']") == []
+    assert Floki.find(doc, "#dashboard-data-quality [data-role='data-quality-line']") == []
 
     assert text(Floki.find(doc, "#dashboard-data-quality .widget__foot a")) ==
              "Check securities →"
@@ -749,8 +770,11 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
   # so that the small widget warns without the full note.
   #
   # Acceptance criteria:
-  # - S (the template's): one line with the left-out groups' counts and
-  #   „Details in Wealth →“, no full note naming the accounts.
+  # - S (the template's): one line, its brief words „Not all in the total“
+  #   with the left-out groups' counts for a screen reader and the tooltip,
+  #   no link of its own (since Sprint 34 C2 the S keeps one link, the
+  #   footer's to Wealth; until then the line ended in „Details in Wealth
+  #   →“), no full note naming the accounts.
   # - L: the full note, as the Overview drew it (Sprint 31's M, read as L;
   #   M, the three figures, keeps the short line).
   test "„Gesamtwert“ says what the total leaves out in one line at S", %{conn: conn} do
@@ -773,9 +797,16 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
     doc = loaded(conn)
     short = Floki.find(doc, "#dashboard-wealth [data-role='wealth-card-excluded-short']")
     assert text(short) =~ "Not in the total: 1 cash account."
+
+    assert text(Floki.find(short, "[data-role='wealth-card-excluded-brief']")) ==
+             "Not all in the total"
+
+    assert Floki.find(short, "a") == []
     # Wealth on the item's period, 1J here, the dashboard's default
     # (Sprint 31 closing act, C2/MO1).
-    assert ["/portfolio"] == short |> Floki.find("a") |> Floki.attribute("href")
+    assert ["/portfolio"] ==
+             doc |> Floki.find("#dashboard-wealth .widget__foot a") |> Floki.attribute("href")
+
     assert Floki.find(doc, "#dashboard-wealth [data-role='wealth-card-excluded']") == []
     refute text(Floki.find(doc, "#dashboard-wealth")) =~ "USD Settlement"
 
@@ -795,22 +826,30 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
   # so that a small widget is not a card inside a card.
   #
   # Acceptance criteria:
-  # - At S the wide form draws no `.stat` card: the total with its
-  #   currency, the change over the item's period and the sparkline, the
-  #   figure a link to Wealth named with the widget's scope.
+  # - At S no `.stat` card: the figure is the total with its currency, a
+  #   link to Wealth named with the widget's scope; the line the change
+  #   over the item's period; the companion the sparkline (since Sprint 34
+  #   C2 each in its slot, in one markup; until then the wide form, the
+  #   change inside the figure's link).
   # - The short note on what the total leaves out stands after them.
   test "„Gesamtwert“ at S draws its figure without a card", %{conn: conn} do
     seed()
     doc = loaded(conn)
-    wide = wide(doc, "dashboard-wealth")
 
-    assert Floki.find(wide, ".stat") == []
-    [figure] = Floki.find(wide, "a#dashboard-wealth-card.widget-total")
+    assert Floki.find(doc, "#dashboard-wealth .stat") == []
+
+    [figure] =
+      Floki.find(slot(doc, "dashboard-wealth", "figure"), "a#dashboard-wealth-card.widget-total")
+
     assert Floki.attribute([figure], "href") == ["/portfolio"]
     assert text(Floki.find([figure], ".visually-hidden")) == "Everything"
     assert text(Floki.find([figure], ".widget-total__figure")) =~ "EUR"
-    assert Floki.find([figure], "[data-role='card-period-change']") != []
-    assert Floki.find(wide, "[data-role='total-spark']") != []
+
+    assert Floki.find(slot(doc, "dashboard-wealth", "line"), "[data-role='card-period-change']") !=
+             []
+
+    assert Floki.find(slot(doc, "dashboard-wealth", "companions"), "[data-role='total-spark']") !=
+             []
   end
 
   # User story (Sprint 31 D4 on D5's period, ADR-0062 §5):
@@ -821,7 +860,8 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
   #
   # Acceptance criteria:
   # - After a switch to 3M the following widget's TTWROR equals
-  #   GET /api/v1/performance for the trailing three months, at S and at
+  #   GET /api/v1/performance for the trailing three months, at S (its one
+  #   markup since Sprint 34 C2; until then also its compact form) and at
   #   M, and „Gesamtwert“ at S reads the same change.
   # - A widget pinned to Max keeps GET /api/v1/performance?period=max.
   # - A pin set from the ⋯ menu after the switch re-reads that widget for
@@ -870,17 +910,17 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
 
     doc = view |> render() |> Floki.parse_document!()
 
+    # At S the figure's slot, at L the wide form (Sprint 34 C2).
     ttwror = fn doc, widget ->
-      text(Floki.find(wide(doc, widget), "[data-role='performance-ttwror']"))
+      text(Floki.find(doc, "##{widget} [data-role='performance-ttwror']"))
     end
 
     assert ttwror.(doc, "dashboard-performance") == percent(quarter["ttwror"])
     assert ttwror.(doc, "dashboard-performance-2") == percent(max["ttwror"])
 
-    assert text(Floki.find(compact(doc, "dashboard-performance"), ".widget-figure__value")) ==
-             percent(quarter["ttwror"])
-
-    assert text(Floki.find(wide(doc, "dashboard-wealth"), "[data-role='card-period-change']")) ==
+    assert text(
+             Floki.find(slot(doc, "dashboard-wealth", "line"), "[data-role='card-period-change']")
+           ) ==
              percent(quarter["ttwror"]) <> " TTWROR · 3M"
 
     # The third item, the second S one (row 3), pinned from its menu.

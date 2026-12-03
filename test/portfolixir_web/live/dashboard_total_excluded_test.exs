@@ -680,7 +680,9 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
   # so that the card reads like the rest of the page.
   #
   # Acceptance criteria:
-  # - An upcoming event's date renders through Format.date: DD.MM.YYYY in DE.
+  # - An upcoming event's date renders through Format.date: DD.MM.YYYY in DE,
+  #   at S (the template's) the next date, the S's figure since Sprint 34
+  #   C2 (until then a dated row, `upcoming-event`).
   test "the Due dates read in the house format", %{conn: conn} do
     world()
     candidate = create_security!(name: "Nordwind Industrie", ticker: "NWI")
@@ -699,10 +701,10 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
 
     assert has_element?(
              view,
-             "#dashboard-upcoming [data-role='upcoming-event'] .num",
+             "#dashboard-upcoming [data-slot='figure'] [data-role='upcoming-next-link']",
              Calendar.strftime(date, "%d.%m.%Y")
            )
 
-    refute has_element?(view, "#dashboard-upcoming .num", Date.to_iso8601(date))
+    refute has_element?(view, "#dashboard-upcoming", Date.to_iso8601(date))
   end
 end

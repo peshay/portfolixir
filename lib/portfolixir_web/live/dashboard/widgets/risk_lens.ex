@@ -411,7 +411,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
   attr(:card, :any, required: true)
   attr(:scope_label, :string, default: nil)
 
-  @doc "The widget „Klumpenrisiko“: the HHI, at S without its scale line."
+  @doc """
+  The widget „Klumpenrisiko“: the HHI. At S, at every width (Sprint 34 C2;
+  the content table's S), the index as the figure, its band as the line and
+  the band's track as the companion, without the scale's words.
+  """
   def concentration_widget(assigns) do
     ~H"""
     <.frame
@@ -426,7 +430,18 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
       ]}
     >
       <:body :let={%{risk: risk, defaults: defaults}}>
-        <.hhi risk={risk} defaults={defaults} scale={@item.size != "S"} />
+        <Widget.short :if={@item.size == "S"} role="risk-hhi">
+          <:figure>
+            <Widget.figure size={:s}><span data-band={risk.hhi.band}><%= Format.plain_decimal(risk.hhi.value, 0) %></span></Widget.figure>
+          </:figure>
+          <:line><%= band_label(risk.hhi.band) %></:line>
+          <:companion>
+            <div class="risk-hhi__track" aria-hidden="true">
+              <span class="risk-hhi__marker" style={"left: #{hhi_position(risk.hhi.value)}%"}></span>
+            </div>
+          </:companion>
+        </Widget.short>
+        <.hhi :if={@item.size != "S"} risk={risk} defaults={defaults} scale={true} />
       </:body>
     </.frame>
     """

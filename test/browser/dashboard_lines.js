@@ -19,7 +19,10 @@
 // - the tiles that END on a row share the top of their footer (the box of
 //   `.widget__foot`, whose top border is the footer's hairline), within
 //   1 px, a warning line in a footer included;
-// - at 1200 px every S is its two units, 2 x 7rem (224 px), within 1 px.
+// - at 1200 px every S is its two units, 2 x 7rem (224 px), within 1 px;
+// - every S draws its short form at every width (Sprint 34 C2; the
+//   amendment's point 1): a figure, and no list (`ul`, `ol`,
+//   `.widget-row`, `.attention-list`) outside its head and footer.
 //
 // „Zeile“ items (`data-size='row'`) are no subgrid and are left out.
 // Widgets below the fold load their bodies when they scroll into view, so
@@ -27,7 +30,8 @@
 //
 // mode "walk" measures and fails naming every row that breaks a rule;
 // mode "attack" is the walk's own check: it shifts one tile's footer down
-// by 6 px and one tile's title by 6 px and answers what the rules named.
+// by 6 px and one tile's title by 6 px, puts a list into an S, and answers
+// what the rules named.
 //
 // Prints one JSON object on stdout: {"ok": true, "measured": {...}} or
 // {"ok": false, "error": "..."}; the exit status is 0 either way unless the
@@ -116,7 +120,11 @@ function measure(page) {
           title: top(el.querySelector(":scope > .widget__head h2")),
           figure: top(first(el, "[data-slot='figure']")),
           line: top(first(el, "[data-slot='line']")),
-          footer: top(el.querySelector(":scope > .widget__foot"))
+          footer: top(el.querySelector(":scope > .widget__foot")),
+          // The lists its body draws (Sprint 34 C2: none in an S).
+          lists: [...el.querySelectorAll("ul, ol, .widget-row, .attention-list")].filter(
+            (n) => !n.closest(".widget__head, .widget__foot") && n.getClientRects().length > 0 && n.checkVisibility()
+          ).length
         };
       });
     return { display, tiles };
@@ -151,6 +159,12 @@ function rules(m, at, desk) {
     for (const slot of ["title", "figure", "line"]) compare(tiles, slot, row, "start on");
   }
   for (const [row, tiles] of groups("end")) compare(tiles, "footer", row, "end on");
+  // Sprint 34 C2 (the amendment's point 1): an S draws its short form at
+  // every width, the desk's included: a figure and no list.
+  for (const t of m.tiles.filter((t) => t.size === "S")) {
+    if (t.figure === null) errors.push(at + ": the S " + name(t) + " draws no figure");
+    if (t.lists > 0) errors.push(at + ": the S " + name(t) + " draws a list");
+  }
   if (desk) {
     for (const t of m.tiles.filter((t) => t.size === "S")) {
       const unit = 2 * UNIT;
@@ -204,8 +218,24 @@ async function attack(browser) {
   const at = "attack at 1200 x 900";
   for (const [key, selector] of [
     ["footer", ":scope > .widget__foot"],
-    ["title", ":scope > .widget__head h2"]
+    ["title", ":scope > .widget__head h2"],
+    ["list", null]
   ]) {
+    if (selector === null) {
+      // A list put into an S's body.
+      const shifted = await page.evaluate(() => {
+        const tile = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget[data-size='S']");
+        const list = document.createElement("ul");
+        list.id = "walk-attack-list";
+        list.innerHTML = "<li>one</li><li>two</li>";
+        tile.querySelector("[data-slot='figure']").after(list);
+        return tile.id;
+      });
+      const m = await measure(page);
+      caught[key] = { shifted, errors: rules(m, at, true).filter((e) => e.includes(shifted)) };
+      await page.evaluate(() => document.getElementById("walk-attack-list").remove());
+      continue;
+    }
     const shifted = await page.evaluate((selector) => {
       const tiles = [...document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget:not([data-size='row'])")];
       // A tile that shares its row with another, so there is a line to

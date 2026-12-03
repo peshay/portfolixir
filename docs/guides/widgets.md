@@ -30,8 +30,8 @@ mix test test/browser/widget_gallery_test.exs --only gallery
 
 `total_value` · sizes S, M, L
 
-The total of the widget's view with its currency. **S** the total, its
-change over the period (the period's TTWROR) and a value line; **M** the
+The total of the widget's view with its currency. **S** the total, the
+period's TTWROR under it and the value's course in miniature; **M** the
 total with the period's TTWROR and its result side by side; **L** the total,
 its change and the value's course over the period. What the total leaves out
 stands as one line in the footer. On a phone each size shows the total and
@@ -73,11 +73,10 @@ its change.
 `data_quality` · sizes S, M, L
 
 The data findings over the held securities and the ledger's checks. **S**
-the three most severe as short counted lines and how many more; **L** every
-finding as a row with its full sentence, what it does to the total under it,
-and the severities in words in the head. Each count is the length of the
-list its link opens. On a phone, S shows how many findings there are and
-the most severe one's line.
+how many findings there are and the most severe one's short line; **L**
+every finding as a row with its full sentence, what it does to the total
+under it, and the severities in words in the head. Each count is the length
+of the list its link opens.
 **M** the findings as rows, two S wide.
 
 **Source:**
@@ -118,9 +117,8 @@ the most severe one's line.
 `due` · sizes S, M
 
 The dated facts about any security in the catalogue, held or not, falling in
-the next 30 days: the next two on a line each, the rest behind „+n more“.
-On a phone the next date and its security, the rest behind „+n more“.
-**M** the basis, then the dated facts of the 30 days as rows, as many as the tile holds.
+the next 30 days. **S** the next date and its security, and how many more
+in the footer; **M** the basis, then the dated facts of the 30 days as rows, as many as the tile holds.
 
 **Source:**
 
@@ -147,8 +145,8 @@ On a phone the next date and its security, the rest behind „+n more“.
 `off_target` · sizes S, M, L
 
 The categories ±5 pp or more off their target weight, at every level of the
-steering tree. **S** their count, on a phone too; **L** the list, each with
-its drift as a bar and in money.
+steering tree. **S** their count and the threshold; **L** the list, each
+with its drift as a bar and in money.
 **M** the list, each with its drift.
 
 **Source:**
@@ -183,8 +181,8 @@ its drift as a bar and in money.
 
 `performance` · sizes S, L, XL, Row
 
-The view's time-weighted return over the period. **S** („Return“) the TTWROR
-and a line of the daily value; **L** the TTWROR and the value's course with
+The view's time-weighted return over the period. **S** („Return“) the TTWROR,
+its basis and the daily value in miniature; **L** the TTWROR and the value's course with
 its lowest and highest value; **XL** Wealth's stacked chart by category with
 its legend; **Row** Wealth's section (Sprint 32 W1): the % or value series,
 the level (total, categories, securities), the benchmark picker, the
@@ -234,8 +232,8 @@ are the page's, never stored; the benchmarks are the ones picked on Wealth.
 
 `movers` · sizes S, M, L
 
-Which names moved the view in the period's window. **S** the two highest and
-the two lowest price returns, each with its bar; **L** the highest and
+Which names moved the view in the period's window. **S** the highest price
+return, its name, and the lowest as one row; **L** the highest and
 lowest of the price return or the contribution (the switch in the head),
 every row with its bar.
 **M** the highest and lowest, two S wide.
@@ -274,7 +272,8 @@ every row with its bar.
 `snapshots` · sizes S, M
 
 The latest snapshot's date, how many there are and the real TTWROR since
-then, with its daily line; **M** names the snapshot too.
+then, with its daily line: **S** leads with the TTWROR since; **M** with the
+date, and names the snapshot too.
 
 **Source:**
 
@@ -701,8 +700,8 @@ below — generic thresholds, not your own rules.
 `concentration` · sizes S, Row
 
 The Herfindahl index of the single names' weights, 0 to 10,000, with its
-band (low, moderate, concentrated) on its track. **S** the figure and the
-track; **Row** with the scale line.
+band (low, moderate, concentrated) on its track. **S** the figure, its band
+and the track; **Row** with the scale line.
 
 **Source:**
 
@@ -888,8 +887,8 @@ Each cash account of the view with its balance in its own currency; a
 reserve or a credit line muted, outside the cash quote. Setting a balance
 stays on Accounts & depots, linked. **S** (headed "Cash") draws the
 valuation's cash, every valued account with reserves and credit lines
-included (the cash quote counts only the deployable share), and how many
-valued accounts it sums; **Row** the table.
+included, how many valued accounts it sums and the cash quote (which counts
+only the deployable share); **Row** the table.
 
 **Source:**
 

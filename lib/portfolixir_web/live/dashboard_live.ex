@@ -126,10 +126,6 @@ defmodule PortfolixirWeb.DashboardLive do
   # steering basis, every level of the tree (ADR-0022 dashboard; drift per
   # ADR-0023: actual − target; Sprint 31 closing act, money lens MO4).
   @max_alerts 5
-  # Sprint 31 closing act (board 02 ⑨): „Datenqualität“ at S names three
-  # findings, „Fällig“ at S two dates.
-  @dq_shown_at_s 3
-  @due_shown_at_s 2
   # #984 (pick G1-A): the Overview's closed-trades card lists the newest five.
   @closed_trades_shown 5
 
@@ -3127,10 +3123,50 @@ defmodule PortfolixirWeb.DashboardLive do
             :if={@card && @item.size in ["S", "M"]}
             valuation={@card.valuation}
             wealth_href={@wealth_href}
+            brief={@item.size == "S"}
           /></div>
       </:foot>
+      <%!-- Sprint 34 C2 (ADR-0062's amendment of 2026-12-03, point 1): at S,
+           at every width, the total and its currency, the period's TTWROR
+           under it and the value's course in miniature, drawn once. --%>
+      <:shared :if={@item.size == "S"}>
+        <Widget.short :if={@card} role="total-short">
+          <:figure>
+            <a id={"dashboard-wealth-card" <> @uid} href={@wealth_href} class="widget-total">
+              <span class="visually-hidden"><%= @card.name || gettext("Everything") %></span>
+              <%!-- At the secondary size, as „Kennzahlen“' S: the total and
+                   its currency stay one line in the 3-column tile in every
+                   font (the lines walk, DejaVu Sans). --%>
+              <Widget.figure size={:secondary} value_class="widget-total__figure">
+                <span
+                  id={"count-wealth-card" <> @uid}
+                  class="count-up"
+                  phx-hook="CountUp"
+                  data-count-to={Format.amount_attribute(@card.valuation.total_with_cash)}
+                  data-decimals="2"
+                ><span data-count-digits><%= Format.money(@card.valuation.total_with_cash) %></span></span>
+                <:unit><span class="value-suffix"><%= @card.valuation.base_currency %></span></:unit>
+              </Widget.figure>
+            </a>
+          </:figure>
+          <:line><.period_change change={{@change, @item.period}} /></:line>
+          <:companion :if={is_map(@change)}>
+            <Line.sparkline values={Enum.map(@change.result.series, & &1.value)} role="total-spark" />
+          </:companion>
+        </Widget.short>
+        <.wealth_value
+          :if={is_nil(@card)}
+          card={@card}
+          stale={@stale}
+          error={@error}
+          uid={@uid}
+          change={{@change, @item.period}}
+          wealth_href={@wealth_href}
+          size={@item.size}
+        />
+      </:shared>
       <.wealth_value
-        :if={@item.size != "M"}
+        :if={@item.size == "L"}
         card={@card}
         stale={@stale}
         error={@error}
@@ -3138,11 +3174,6 @@ defmodule PortfolixirWeb.DashboardLive do
         change={{@change, @item.period}}
         wealth_href={@wealth_href}
         size={@item.size}
-      />
-      <Line.sparkline
-        :if={@item.size == "S" && is_map(@change)}
-        values={Enum.map(@change.result.series, & &1.value)}
-        role="total-spark"
       />
       <.total_value_figures
         :if={@item.size == "M"}
@@ -3157,7 +3188,7 @@ defmodule PortfolixirWeb.DashboardLive do
         points={@change.result.series}
         currency={@change.result.base_currency}
       />
-      <:compact>
+      <:compact :if={@item.size != "S"}>
         <.total_value_compact
           card={@card}
           wealth_href={@wealth_href}
@@ -3169,32 +3200,17 @@ defmodule PortfolixirWeb.DashboardLive do
   end
 
   # Sprint 31 D4: always drawn (a widget leaves no gap in the grid): busy
-  # while the read runs, one quiet line when nothing is found; at S each
-  # finding as a short counted line (board ①), at M the full sentences.
+  # while the read runs, one quiet line when nothing is found. Since Sprint
+  # 34 C2 (ADR-0062's amendment of 2026-12-03, point 1) an S, at every
+  # width, says how many findings there are and the most severe one's short
+  # line; the larger sizes keep every finding in its sentences.
   defp widget(%{item: %{kind: "data_quality"}} = assigns) do
     findings = dq_findings(assigns.data_quality)
-
-    # Sprint 31 closing act, DS1's follow-up (board 02 ⑨): at S the three
-    # most severe findings, problems first, and how many more; M keeps every
-    # finding in its sentences.
-    {shown, more} =
-      if assigns.item.size == "S" do
-        findings
-        |> Enum.sort_by(&dq_rank(dq_severity_of(&1)))
-        |> Enum.split(@dq_shown_at_s)
-      else
-        {findings, []}
-      end
 
     assigns =
       assign(assigns,
         findings: findings,
-        shown: shown,
-        more:
-          if(more == [],
-            do: nil,
-            else: pngettext("dashboard widget", "+%{count} more", "+%{count} more", length(more))
-          )
+        first: findings |> Enum.sort_by(&dq_rank(dq_severity_of(&1))) |> List.first()
       )
 
     ~H"""
@@ -3219,56 +3235,45 @@ defmodule PortfolixirWeb.DashboardLive do
         <p :if={@data_quality && @findings == []} class="hint" data-role="data-quality-empty">
           <%= gettext("No open points.") %>
         </p>
+        <%!-- Sprint 34 C2 (the content table's S): the count, and the most
+             severe finding's short line, its link the list's; no list. --%>
+        <Widget.short :if={@item.size == "S" && @first} role="data-quality-count">
+          <:figure>
+            <Widget.figure size={:s}>
+              <%= length(@findings) %>
+              <:unit><%= ngettext("open point", "open points", length(@findings)) %></:unit>
+            </Widget.figure>
+          </:figure>
+          <:line>
+            <a
+              href={@first.href}
+              class={"widget-findings__item is-" <> Atom.to_string(dq_severity_of(@first))}
+              data-role={@first.role}
+            ><%= @first.short %></a>
+          </:line>
+        </Widget.short>
       </:shared>
-      <%= if @findings != [] do %>
-        <%= if @item.size == "S" do %>
-          <ul class="widget-findings" data-role="data-quality-short">
-            <li :for={finding <- @shown} class={"widget-findings__item is-" <> Atom.to_string(dq_severity_of(finding))}>
-              <a href={finding.href} data-role={finding.role}><%= finding.short %></a>
-            </li>
-          </ul>
-          <%!-- Sprint 32 L2: how many more is the list's last line, not the
-               footer's scope, where the link's name would cut it. --%>
-          <p :if={@more} class="widget-findings__more" data-role="data-quality-more"><%= @more %></p>
-        <% else %>
-          <.data_quality_line data_quality={@data_quality} uid={@item.uid} />
-        <% end %>
-      <% end %>
-      <:compact>
-        <%!-- The S32 closing act (PR 2's design critic; board 07 ② 2): at
-             S, where two stand side by side on a phone, the figure and one
-             line — how many findings, and the most severe one's short
-             line, its link the list's; L keeps every finding as a row. --%>
-        <%= if @item.size == "S" do %>
-          <Widget.figure :if={@findings != []} size={:s} data-compact-role="data-quality-count">
-            <%= length(@findings) %>
-            <:unit><%= ngettext("open point", "open points", length(@findings)) %></:unit>
-            <:sub>
-              <a
-                href={hd(@shown).href}
-                class={"widget-findings__item is-" <> Atom.to_string(dq_severity_of(hd(@shown)))}
-                data-compact-role="data-quality-first"
-              ><%= hd(@shown).short %></a>
-            </:sub>
-          </Widget.figure>
-        <% else %>
-          <Widget.row
-            :for={finding <- @findings}
-            href={finding.href}
-            data-compact-role={finding.role}
-          >
-            <:name><%= finding.text %></:name>
-            <:sub :if={finding[:effect]}><%= finding.effect %></:sub>
-          </Widget.row>
-        <% end %>
+      <.data_quality_line :if={@item.size != "S" && @findings != []} data_quality={@data_quality} uid={@item.uid} />
+      <:compact :if={@item.size != "S"}>
+        <Widget.row
+          :for={finding <- @findings}
+          href={finding.href}
+          data-compact-role={finding.role}
+        >
+          <:name><%= finding.text %></:name>
+          <:sub :if={finding[:effect]}><%= finding.effect %></:sub>
+        </Widget.row>
       </:compact>
     </Widget.frame>
     """
   end
 
   defp widget(%{item: %{kind: "due"}} = assigns) do
-    {shown, rest} = Enum.split(assigns.upcoming_events, @due_shown_at_s)
-    assigns = assign(assigns, shown: shown, rest: rest)
+    assigns =
+      assign(assigns,
+        next: List.first(assigns.upcoming_events),
+        rest: Enum.drop(assigns.upcoming_events, 1)
+      )
 
     ~H"""
     <%!-- #828 (ADR-0048, design pick D3-A): what is due. THE DEFAULT SCOPE
@@ -3282,9 +3287,10 @@ defmodule PortfolixirWeb.DashboardLive do
       title={Widgets.title("due")}
       wide_slot="body"
     >
-      <%!-- Sprint 32 L2 (board 07 ② 7; L3): at S the short basis is the
-           footer's scope, so the two dated rows fit the tile. --%>
-      <:scope :if={@item.size == "S"}><span data-role="upcoming-basis-short"><%= gettext("Whole catalogue · next %{days} days", days: upcoming_days()) %></span></:scope>
+      <%!-- Sprint 34 C2 (the content table's S): at S the footer says how
+           many more are due after the next, or, with none, the short basis
+           (Sprint 32 L2); no list unfolds in an S. --%>
+      <:scope :if={@item.size == "S"}><%= if @rest != [] do %><span data-role="upcoming-more"><%= pngettext("dashboard widget", "+%{count} more", "+%{count} more", length(@rest)) %></span><% else %><span data-role="upcoming-basis-short"><%= gettext("Whole catalogue · next %{days} days", days: upcoming_days()) %></span><% end %></:scope>
       <%!-- I1 (#1351, board ux-design-2026-11-01-sprint22/01-i1 ① ②):
            the set and the window stay as the basis line; the rule for a
            range or a month moves into the heading's ⓘ. --%>
@@ -3293,10 +3299,16 @@ defmodule PortfolixirWeb.DashboardLive do
           "A date given as a range or a month counts as due when any day it could fall on is inside the horizon."
         ) %>
       </:info>
+      <:info :if={@item.size == "S"}>
+        <%= gettext(
+          "Dated facts about any security in the catalog — held or not — falling in the next %{days} days.",
+          days: upcoming_days()
+        ) %>
+      </:info>
       <:shared>
         <%!-- Sprint 34 C1: the basis is the tile's line (its track of the
              row's shared lines), so at M it stands above the list. --%>
-        <p class="hint" data-role="upcoming-basis" data-slot="line">
+        <p :if={@item.size != "S"} class="hint" data-role="upcoming-basis" data-slot="line">
           <%= gettext(
             "Dated facts about any security in the catalog — held or not — falling in the next %{days} days.",
             days: upcoming_days()
@@ -3307,20 +3319,24 @@ defmodule PortfolixirWeb.DashboardLive do
         <p :if={@upcoming_events == []} class="hint" data-role="upcoming-empty">
           <%= gettext("Nothing due in the next %{days} days.", days: upcoming_days()) %>
         </p>
+        <%!-- Sprint 34 C2 (ADR-0062's amendment of 2026-12-03, point 1; the
+             content table's S): at every width the next date and its
+             security, a security without a position marked (§2); how many
+             more is the footer's. --%>
+        <Widget.short :if={@item.size == "S" && @next} role="upcoming-next">
+          <:figure>
+            <Widget.figure size={:secondary}>
+              <a href={"/securities/#{@next.event.security_id}?tab=events"} data-role="upcoming-next-link"><%= Format.date(@next.event.date) %></a>
+            </Widget.figure>
+          </:figure>
+          <:line>
+            <span class="widget-short__name"><%= @next.security_name %></span><span
+              :if={not @next.held}
+              data-role="upcoming-unheld"
+            > · <%= gettext("no position") %></span>
+          </:line>
+        </Widget.short>
       </:shared>
-      <%!-- Sprint 31 closing act, DS1's follow-up (board 02 ⑨): at S a
-           short basis, the next two dates on a line each (the date, the
-           name cut), the rest behind „+n more“, which unfolds in the
-           widget: no screen lists the upcoming dates as a page. --%>
-      <ul :if={@item.size == "S" && @shown != []} class="widget-due widget-due--next">
-        <li :for={row <- @shown}><.due_line row={row} /></li>
-      </ul>
-      <details :if={@item.size == "S" && @rest != []} class="widget-due__more" data-role="upcoming-more">
-        <summary><%= pngettext("dashboard widget", "+%{count} more", "+%{count} more", length(@rest)) %></summary>
-        <ul class="widget-due">
-          <li :for={row <- @rest}><.due_line row={row} /></li>
-        </ul>
-      </details>
       <ul :if={@item.size != "S" && @upcoming_events != []} class="attention-list">
         <li :for={row <- @upcoming_events}>
           <a
@@ -3351,11 +3367,10 @@ defmodule PortfolixirWeb.DashboardLive do
           </a>
         </li>
       </ul>
-      <%!-- The S32 closing act (PR 2's design critic; board 07 ② 2): „Fällig“
-           is an S, two side by side on a phone, so its compact form is the
-           figure and one line — the next date, its security and kind —,
-           the rest behind „+n more“, as the wide S keeps it. --%>
-      <:compact>
+      <%!-- The compact form of the larger sizes (the S32 closing act's,
+           board 07 ② 2): the next date, its security and kind, the rest
+           behind „+n more“. --%>
+      <:compact :if={@item.size != "S"}>
         <%= if next = List.first(@upcoming_events) do %>
           <Widget.figure size={:secondary} data-compact-role="upcoming-next">
             <a href={"/securities/#{next.event.security_id}?tab=events"} data-role="upcoming-next-link"><%= Format.date(next.event.date) %></a>
@@ -3396,7 +3411,7 @@ defmodule PortfolixirWeb.DashboardLive do
       scope_label={scope_label(@item, @views)}
       full_href="/portfolio?tab=allocation"
       full_label={gettext("In Wealth →")}
-      wide_slot={if @item.size == "S", do: "figure", else: "body"}
+      wide_slot="body"
     >
       <:info>
         <%= gettext("Drift is the actual weight minus the target weight of the active plan, per category of the steering tree; a category without a target is not listed.") %>
@@ -3422,23 +3437,25 @@ defmodule PortfolixirWeb.DashboardLive do
       </:info>
       <:shared>
         <%!-- Names come raw from the async read; gettext runs here, at
-             render time, where the user's locale is set. At S in the wide
-             form the line leads with the threshold the count is over. --%>
+             render time, where the user's locale is set. --%>
         <p
-          :if={@report && (@report.basis || @report.alerts != [])}
+          :if={@item.size != "S" && @report && (@report.basis || @report.alerts != [])}
           class="hint"
           data-role="attention-basis-line"
           data-slot="line"
         >
-          <span
-            :if={@item.size == "S" && @report && @report.alerts != []}
-            class="attention-beyond"
-            data-role="off-target-beyond"
-          ><%= gettext("beyond ±%{pp} pp", pp: threshold_pp()) %></span><span
-            :if={@report && @report.basis}
-            data-role="attention-basis"
-          ><%= if @item.size == "S" && @report.alerts != [], do: " · " %><%= basis_phrase(@report.basis) %></span>
+          <span :if={@report && @report.basis} data-role="attention-basis"><%= basis_phrase(@report.basis) %></span>
         </p>
+        <%!-- Sprint 34 C2 (ADR-0062's amendment of 2026-12-03, point 1; the
+             content table's S): at every width the count of the categories
+             off target and the threshold it is over; the plan and the tree
+             behind ⓘ and the link, the list M's (C1). --%>
+        <Widget.short :if={@item.size == "S" && @report} role="off-target-count">
+          <:figure>
+            <Widget.figure size={:s}><%= @report.count %><:unit><%= ngettext("category", "categories", @report.count) %></:unit></Widget.figure>
+          </:figure>
+          <:line><span data-role="off-target-beyond"><%= gettext("beyond ±%{pp} pp", pp: threshold_pp()) %></span></:line>
+        </Widget.short>
         <%!-- #723: the drift report is a sub-second figure — the block
              skeleton (UX-DR20) carries the wait without the cue, which at
              that latency only registers as flicker. --%>
@@ -3449,24 +3466,11 @@ defmodule PortfolixirWeb.DashboardLive do
           data-role="attention-skeleton"
         >
         </p>
-        <p :if={@report && @report.alerts == []} class="hint" data-role="all-clear">
+        <p :if={@item.size != "S" && @report && @report.alerts == []} class="hint" data-role="all-clear">
           <%= gettext("All targets within ±5 pp — nothing needs rebalancing.") %>
         </p>
       </:shared>
-      <%!-- Sprint 31 closing act, DS1 (board 02 ①): at S the count of the
-           categories off target and the rule, within the S row's height;
-           the list is the M size's (drawn from M; at S it stays in the
-           markup only, out of the drawing, and the footer leads to
-           Wealth's allocation). --%>
-      <Widget.figure
-        :if={@item.size == "S" && @report && @report.alerts != []}
-        size={:s}
-        role="off-target-count"
-      ><%= @report.count %><:unit><%= ngettext("category", "categories", @report.count) %></:unit></Widget.figure>
-      <ul
-        :if={@report && @report.alerts != []}
-        class={["attention-list", @item.size == "S" && "widget-offtarget__list"]}
-      >
+      <ul :if={@item.size != "S" && @report && @report.alerts != []} class="attention-list">
         <li :for={alert <- @report.alerts}>
           <a href="/portfolio?tab=allocation" data-role="drift-alert" class="attention-item">
             <span class="attention-name">
@@ -3489,18 +3493,10 @@ defmodule PortfolixirWeb.DashboardLive do
           </a>
         </li>
       </ul>
-      <%!-- The S32 closing act (PR 2's design critic; board 07 ② 2): at S
-           the compact form is the wide S's figure, the count beyond the
-           rule, under the basis line both forms share; L keeps a row per
-           category. --%>
-      <:compact>
-        <Widget.figure
-          :if={@item.size == "S" && @report && @report.alerts != []}
-          size={:s}
-          data-compact-role="off-target-count"
-        ><%= @report.count %><:unit><%= ngettext("category", "categories", @report.count) %></:unit></Widget.figure>
+      <%!-- The compact form of the larger sizes: a row per category. --%>
+      <:compact :if={@item.size != "S"}>
         <Widget.row
-          :for={alert <- if(@item.size == "S", do: [], else: (@report && @report.alerts) || [])}
+          :for={alert <- (@report && @report.alerts) || []}
           href="/portfolio?tab=allocation"
           data-compact-role="drift-alert"
         >
@@ -4529,6 +4525,11 @@ defmodule PortfolixirWeb.DashboardLive do
   attr(:valuation, :map, required: true)
   attr(:wealth_href, :string, required: true)
 
+  attr(:brief, :boolean,
+    default: false,
+    doc: "at S: the brief words, the sentence for a screen reader and the tooltip, no link"
+  )
+
   # Sprint 31 D4 (the orchestrator's follow-up 1; board ①): at S what the
   # total leaves out in one line, each group's count and the link to
   # Wealth's notes; the names stay in the full note at M and on Wealth.
@@ -4552,12 +4553,14 @@ defmodule PortfolixirWeb.DashboardLive do
       title={@sentence}
     >
       <AppShell.icon name={:alert_triangle} size={12} />
-      <span class="widget-warning__text"><%= @sentence %></span>
-      <%!-- On the narrower grid an S says less, not the sentence cut
-           (ADR-0062, amendment of 2026-12-02, point 5): these words in its
-           place, the sentence kept for a screen reader and the tooltip. --%>
-      <span class="widget-warning__brief" aria-hidden="true" data-role="wealth-card-excluded-brief"><%= gettext("Not all in the total") %></span>
-      <a href={@wealth_href} aria-label={gettext("Details in Wealth →")}><%= gettext("Details →") %></a>
+      <span class={if @brief, do: "visually-hidden", else: "widget-warning__text"}><%= @sentence %></span>
+      <%!-- An S says less, not the sentence cut (ADR-0062, amendment of
+           2026-12-02, point 5, at every width since the amendment of
+           2026-12-03, point 1): these words in its place, the sentence kept
+           for a screen reader and the tooltip; the footer's link opens the
+           same page, so the S keeps one link. --%>
+      <span :if={@brief} aria-hidden="true" data-role="wealth-card-excluded-brief"><%= gettext("Not all in the total") %></span>
+      <a :if={not @brief} href={@wealth_href} aria-label={gettext("Details in Wealth →")}><%= gettext("Details →") %></a>
     </p>
     """
   end

@@ -8,6 +8,7 @@ defmodule PortfolixirWeb.DashboardTest do
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Classifications
+  alias Portfolixir.Dashboards
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.Targets
@@ -279,6 +280,10 @@ defmodule PortfolixirWeb.DashboardTest do
   #   is not an alert).
   # - Without any drift beyond the threshold (or without a plan), the section
   #   shows the all-clear note instead.
+  # - Since Sprint 34 C2 the template's „Abseits des Ziels“, an S, draws
+  #   the count alone at every width; the rows, the basis and the all-clear
+  #   note are its larger sizes', so these tests read it at L on a stored
+  #   dashboard (until then the S drew the rows).
   test "the dashboard flags categories drifting beyond the threshold", %{conn: conn} do
     %{portfolio: portfolio, security: security} = seed_holding()
 
@@ -316,6 +321,7 @@ defmodule PortfolixirWeb.DashboardTest do
 
     {:ok, _} = Portfolios.set_cash_target(Actor.owner_ui(), portfolio, Decimal.new("0.4"))
 
+    off_target_at_l!()
     {:ok, view, _html} = live(conn, "/")
     render_async(view)
 
@@ -369,12 +375,22 @@ defmodule PortfolixirWeb.DashboardTest do
 
   test "the dashboard shows the all-clear note when nothing drifts", %{conn: conn} do
     seed_holding()
+    off_target_at_l!()
 
     {:ok, view, _html} = live(conn, "/")
     render_async(view)
 
     assert has_element?(view, "#dashboard-attention [data-role='all-clear']")
     refute has_element?(view, "#dashboard-attention [data-role='drift-alert']")
+  end
+
+  # „Abseits des Ziels“ at L on a stored dashboard, which „/“ then opens.
+  defp off_target_at_l! do
+    {:ok, _} =
+      Dashboards.create_dashboard(Actor.owner_ui(), %{
+        "name" => "Drift",
+        "layout" => [%{"kind" => "off_target", "size" => "L", "col" => 1, "row" => 1}]
+      })
   end
 
   # The dashboard must alert against the same default tree the Wealth page
@@ -409,6 +425,7 @@ defmodule PortfolixirWeb.DashboardTest do
 
     {:ok, _} = Portfolios.set_cash_target(Actor.owner_ui(), portfolio, Decimal.new("0.4"))
 
+    off_target_at_l!()
     {:ok, view, _html} = live(conn, "/")
     render_async(view)
 

@@ -151,7 +151,9 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     # Acceptance criteria:
     # - The figure is GET /api/v1/valuation's total_cash, 6,000.00: every
     #   valued account, the reserve included, the dollar account without a
-    #   rate left out; its line counts the two accounts it sums, not three.
+    #   rate left out; its line counts the two accounts it sums, not three
+    #   (since Sprint 34 C2 the figure and the line are the S's slots; until
+    #   then both were one `cash-total` block).
     # - Its ⓘ says so: all valued cash accounts, reserves and credit lines
     #   included, and that the cash quote counts only the deployable share;
     #   it never calls the figure deployable cash.
@@ -166,9 +168,9 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
       assert summed == 2 and length(valuation["cash_balances"]) == 3
 
       widget = Floki.find(rendered(conn, "/"), "#dashboard-cash-accounts")
-      small = text(Floki.find(widget, "[data-role='cash-total']"))
+      small = text(Floki.find(widget, "[data-slot='figure'][data-role='cash-total']"))
       assert small =~ money(valuation["total_cash"])
-      assert small =~ "2 accounts"
+      assert text(Floki.find(widget, "[data-slot='line']")) =~ "2 accounts"
 
       info = text(Floki.find(widget, "[data-role='section-info']"))
       assert info =~ "reserves and credit lines included"
@@ -353,7 +355,8 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     # Acceptance criteria:
     # - The legend's cash reads „Cash <total_cash> · Cash quote <cash_quote>
     #   %“, both GET /api/v1/valuation's: the amount every valued account
-    #   sums, the quote the deployable share (1,000 of 5,000).
+    #   sums, the quote the deployable share (1,000 of 5,000). At S the
+    #   split is the line (Sprint 34 C2; until then in the wide form).
     test "the split names its percentage the cash quote, apart from the cash it sums",
          %{conn: conn} do
       reserve_seed()
@@ -364,7 +367,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
       cash =
         conn
         |> rendered("/")
-        |> Floki.find("#dashboard-wealth-key-figures [data-form='wide'] [data-role='kf-cash']")
+        |> Floki.find("#dashboard-wealth-key-figures [data-slot='line'] [data-role='kf-cash']")
         |> text()
 
       assert cash ==

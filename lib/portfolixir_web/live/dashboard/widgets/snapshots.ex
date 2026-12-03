@@ -17,9 +17,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Snapshots do
       answers: the scope's real TTWROR since the as-of date („seitdem“)
       and its daily chain, the sparkline.
 
-  S and W draw the same figures, W with the snapshot's name beside them;
-  the compact form (board 06) is the count and the latest date, one row
-  each. „Vergleichen →“ opens the comparison on the Snapshots page. With no
+  S, at every width (Sprint 34 C2), leads with the real TTWROR since the
+  latest snapshot, its date and how many under it, the sparkline beside;
+  M draws the date with the same figures and the snapshot's name, and its
+  compact form (board 06) is the count and the latest date, one row each.
+  „Vergleichen →“ opens the comparison on the Snapshots page. With no
   snapshot the widget says so in one quiet line.
   """
   use Phoenix.Component
@@ -93,11 +95,35 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Snapshots do
         <p :if={match?(%{count: 0}, @card)} class="hint" data-role="snapshots-empty">
           <%= gettext("No snapshot yet.") %>
         </p>
+        <%!-- Sprint 34 C2 (ADR-0062's amendment of 2026-12-03, point 1; the
+             content table's S): at every width the real TTWROR since the
+             latest snapshot, its date and how many there are, and the
+             course in miniature; with no return since, the date leads. --%>
+        <Widget.short :if={@item.size == "S" && @latest} role="snapshots-figure">
+          <:figure>
+            <Widget.figure size={:s}>
+              <%= if @comparison && @comparison.real_ttwror do %>
+                <span class={sign_class(@comparison.real_ttwror)} data-role="snapshots-since"><%= percent(@comparison.real_ttwror) %></span>
+              <% else %>
+                <span data-role="snapshots-latest"><%= Format.date(@latest.as_of) %></span>
+              <% end %>
+            </Widget.figure>
+          </:figure>
+          <:line>
+            <%= if @comparison && @comparison.real_ttwror do %>
+              <%= gettext("since then") %> · <span data-role="snapshots-latest"><%= Format.date(@latest.as_of) %></span> ·
+            <% end %>
+            <span data-role="snapshots-count"><%= ngettext("the only one", "latest of %{count}", @card.count) %></span>
+          </:line>
+          <:companion :if={@comparison}>
+            <Line.sparkline values={real_chain(@comparison)} role="snapshots-spark" />
+          </:companion>
+        </Widget.short>
       </:shared>
-      <%!-- Sprint 32 L2 (board 07 ① 5): the anatomy's figure, 28 px at
-           S, the 34 px hero at M. --%>
-      <div :if={@latest} class="widget-snapshots" data-role="snapshots-figure">
-        <Widget.figure size={if @item.size == "M", do: :m, else: :s}>
+      <%!-- Sprint 32 L2 (board 07 ① 5): the anatomy's figure, the 34 px
+           hero at M. --%>
+      <div :if={@latest && @item.size != "S"} class="widget-snapshots" data-role="snapshots-figure">
+        <Widget.figure size={:m}>
           <span data-role="snapshots-latest"><%= Format.date(@latest.as_of) %></span>
           <:sub>
             <span data-role="snapshots-count"><%= ngettext("the only one", "latest of %{count}", @card.count) %></span>
@@ -114,7 +140,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Snapshots do
           role="snapshots-spark"
         />
       </div>
-      <:compact>
+      <:compact :if={@item.size != "S"}>
         <Widget.row :if={@latest} href="/snapshots" data-compact-role="snapshots-count">
           <:name><%= gettext("Snapshots") %></:name>
           <:figure><%= @card.count %></:figure>

@@ -158,23 +158,25 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CashAccounts do
         <p :if={@card == :error} class="hint" data-role="cash-failed">
           <%= gettext("Couldn't load the cash accounts.") %>
         </p>
+        <%!-- At S the head says „Cash“: the kind's title does not fit the
+             3-column tile beside its ⓘ and ⋯ (the anatomy walk). Since
+             Sprint 34 C2 (ADR-0062's amendment of 2026-12-03, point 1; the
+             content table's S), at every width: the view's cash, and how
+             many accounts and the cash quote under it. --%>
+        <Widget.short :if={@item.size == "S" && @valuation} role="cash-total">
+          <:figure>
+            <Widget.figure size={:secondary}>
+              <%= Format.money(@valuation.total_cash) %>
+              <:unit><%= @valuation.base_currency %></:unit>
+            </Widget.figure>
+          </:figure>
+          <:line>
+            <%= ngettext("%{count} account", "%{count} accounts", summed_count(@valuation.cash_balances)) %><span :if={@valuation.cash_quote}> · <%= gettext("Cash quote") %> <%= Format.percent(@valuation.cash_quote) %> %</span>
+          </:line>
+        </Widget.short>
       </:shared>
-      <%= if @valuation do %>
-        <%= if @item.size == "S" do %>
-          <%!-- At S the head says „Cash“: the kind's title does not fit
-               the 3-column tile beside its ⓘ and ⋯ (the anatomy walk). --%>
-          <Widget.figure size={:secondary} role="cash-total">
-            <%= Format.money(@valuation.total_cash) %>
-            <:unit><%= @valuation.base_currency %></:unit>
-            <:sub>
-              <%= ngettext("%{count} account", "%{count} accounts", summed_count(@valuation.cash_balances)) %>
-            </:sub>
-          </Widget.figure>
-        <% else %>
-          <.table valuation={@valuation} tags={@card.tags} />
-        <% end %>
-      <% end %>
-      <:compact>
+      <.table :if={@valuation && @item.size != "S"} valuation={@valuation} tags={@card.tags} />
+      <:compact :if={@item.size != "S"}>
         <%= if @valuation do %>
           <Widget.row
             :for={cash <- @valuation.cash_balances}
