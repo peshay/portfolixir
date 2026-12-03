@@ -125,6 +125,16 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
                ) and &1 =~ "errors.church_tax_withheld" and &1 =~ "(#1492)")
            )
 
+    # The closing act (#1492): a blank rate is not supplied, and a correction
+    # with a null, empty or blank rate keeps the frozen one.
+    assert newest["summary"] =~ "An absent, null, empty or blank rate still takes the profile's"
+
+    assert Enum.any?(
+             newest["parameters"],
+             &(&1 =~ "(portfolixir.tax_snapshots.update), changed: a null, empty or blank " and
+                 &1 =~ "church_tax_rate keeps the frozen rate")
+           )
+
     # --- S33 L3 end ---
 
     # --- S33 D4 begin ---

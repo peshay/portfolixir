@@ -4304,9 +4304,10 @@ under "Transactions and Holdings" above.)
 - `POST /api/v1/tax/statement_snapshots` records a statement
   (`{"statement_snapshot": {"institution": "...", "holder": "...",
   "tax_year": 2025, "as_of": "2025-12-31", ...}}`). `as_of` must not lie in the
-  future. Omit `church_tax_rate` (or send it as `null` or `""`) to take the
-  holder's profile in force at `as_of`; the resolved rate is then frozen on the
-  row, so a later profile edit never rewrites a recorded transcription. A rate
+  future. Omit `church_tax_rate` (or send it as `null`, `""` or blank) to
+  take the holder's profile in force at `as_of`; the resolved rate is then
+  frozen on the row, so a later profile edit never rewrites a recorded
+  transcription. A rate
   you send is stored as sent, `"0"` included: a statement that prints no church
   tax keeps its `0` against a liable profile, and church tax withheld beside it
   is refused (Sprint 33, #1492). Re-recording the same
@@ -4336,7 +4337,10 @@ under "Transactions and Holdings" above.)
   computed against the roll-up's (oldest) `as_of`.
 - `GET /api/v1/tax/statement_snapshots/:id` reads one recorded statement.
 - `PATCH /api/v1/tax/statement_snapshots/:id` corrects one recorded statement
-  in place — the re-issued-statement case.
+  in place — the re-issued-statement case. A `church_tax_rate` sent as `null`,
+  `""` or blank keeps the frozen rate, where `null` was refused as blank and
+  `""` and blank stored `0`; a rate you send, `"0"` included, is stored
+  (Sprint 33, #1492).
 - `DELETE /api/v1/tax/statement_snapshots/:id` deletes one recorded statement.
 
 Consistency findings are advisory and computed at read time. A finding names
