@@ -28,7 +28,8 @@ const args = JSON.parse(process.argv[2]);
 const base = args.base_url;
 const board = args.path;
 // "walk" (the default) or "tiles": the S32 closing act's check that the
-// edit controls lie over a tile, never in its flow (board 01 ③).
+// edit controls lie over a tile, never in its flow (board 01 ③); "bar"
+// and "bar-attack": the edit bar's name field and delete (Sprint 34 E).
 const mode = args.mode || "walk";
 const shots = process.env.DASHBOARD_EDIT_SHOTS;
 const DESKTOP = { width: 1200, height: 900 };
@@ -309,8 +310,108 @@ async function tileWalk(browser) {
   await leave(ctx);
 }
 
+// Sprint 34 E1, E2 (#1567; board ux-design-2026-12-03-sprint34/01 A):
+// the edit bar's „Name“ field and „Dashboard löschen …“, and the delete
+// dialog's focus. At 393 px the field takes the bar's line and every
+// control of the bar is 44 px high or more, inside the window; at 1200 px
+// the field stands on the line of „Fertig“ and the delete at the line's
+// end. „Dashboard löschen …“ opens the dialog with the focus on
+// „Abbrechen“, and Esc closes it with the focus back on the button. In
+// the "bar-attack" mode the walk draws two breaks first — the field
+// narrowed, the delete flattened under 44 px — and answers what it caught.
+const BAR_ATTACK = `
+  .dashboard-edit-name { width: 8rem !important; }
+  .dashboard-edit-actions .button-danger { min-height: 0 !important; padding-block: 0 !important; }
+`;
+
+function bar(page) {
+  return page.evaluate(() => {
+    const box = (el) => (el ? el.getBoundingClientRect().toJSON() : null);
+    const actions = document.querySelector(".dashboard-edit-actions--editing");
+    const controls = [...actions.querySelectorAll("button, input")]
+      .filter((el) => el.getBoundingClientRect().height > 0)
+      .map((el) => ({ name: el.id || el.dataset.role || el.textContent.trim(), box: box(el) }));
+    return {
+      actions: box(actions),
+      form: box(document.getElementById("dashboard-edit-name-form")),
+      input: box(document.getElementById("dashboard-edit-name")),
+      done: box(document.getElementById("dashboard-edit-done")),
+      remove: box(document.getElementById("dashboard-delete")),
+      last: [...actions.querySelectorAll("button")].pop().id,
+      controls: controls,
+      width: window.innerWidth,
+      page: document.documentElement.scrollWidth - document.documentElement.clientWidth
+    };
+  });
+}
+
+async function dialogFocus(page, broken, at) {
+  await page.click("#dashboard-delete");
+  await page.waitForSelector("#delete-preview-dialog[open]", { timeout: 10000 });
+  await page.waitForFunction(() => document.activeElement && document.activeElement.dataset.role === "delete-preview-cancel", null, { timeout: 5000 })
+    .catch(() => broken.push(at + ": the dialog opened without the focus on „Abbrechen“"));
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("#delete-preview-dialog", { state: "detached", timeout: 10000 });
+  await page.waitForFunction(() => document.activeElement && document.activeElement.id === "dashboard-delete", null, { timeout: 5000 })
+    .catch(async () => {
+      const on = await page.evaluate(() => document.activeElement && (document.activeElement.id || document.activeElement.tagName));
+      broken.push(at + ": Esc left the focus on " + on + ", not on „Dashboard löschen …“");
+    });
+}
+
+async function barBreaks(browser, attack) {
+  const broken = [];
+  const phone = await browser.newContext({ viewport: PHONE, hasTouch: true });
+  const page = await phone.newPage();
+  await open(page, board + (board.includes("?") ? "&" : "?") + "locale=de");
+  await startEditing(page);
+  if (attack) await page.addStyleTag({ content: BAR_ATTACK });
+  const small = await bar(page);
+  console.error("the bar at 393 px: " + JSON.stringify(small));
+  if (small.form.width < small.actions.width - 1) {
+    broken.push("393 px: the name field is " + Math.round(small.form.width) + " px of the bar's " + Math.round(small.actions.width));
+  }
+  for (const c of small.controls) {
+    if (c.box.height < 44) broken.push("393 px: " + c.name + " is " + Math.round(c.box.height) + " px high");
+    if (c.box.right > small.width + 0.5 || c.box.left < -0.5) broken.push("393 px: " + c.name + " stands outside the window");
+  }
+  if (small.page > 0) broken.push("393 px: the page scrolls sideways by " + small.page + " px");
+  if (small.last !== "dashboard-delete") broken.push("393 px: the bar's last button is " + small.last);
+  await dialogFocus(page, broken, "393 px");
+  await leave(phone);
+
+  const desk = await browser.newContext({ viewport: DESKTOP });
+  const page2 = await desk.newPage();
+  await open(page2, board + (board.includes("?") ? "&" : "?") + "locale=de");
+  await startEditing(page2);
+  const wide = await bar(page2);
+  console.error("the bar at 1200 px: " + JSON.stringify(wide));
+  const middle = (b) => b.top + b.height / 2;
+  if (Math.abs(middle(wide.input) - middle(wide.done)) > 2) {
+    broken.push("1200 px: the name field does not stand on the line of „Fertig“");
+  }
+  if (Math.abs(wide.remove.right - wide.actions.right) > 1) {
+    broken.push("1200 px: „Dashboard löschen …“ does not end the bar's line");
+  }
+  if (wide.last !== "dashboard-delete") broken.push("1200 px: the bar's last button is " + wide.last);
+  await dialogFocus(page2, broken, "1200 px");
+  await leave(desk);
+  return broken;
+}
+
 (async () => {
   const browser = await launchChromium();
+  if (mode === "bar" || mode === "bar-attack") {
+    try {
+      const broken = await barBreaks(browser, mode === "bar-attack");
+      process.stdout.write(JSON.stringify({ ok: broken.length === 0, broken: broken }) + "\n");
+    } catch (error) {
+      process.stdout.write(JSON.stringify({ ok: false, error: String(error && error.message) }) + "\n");
+    } finally {
+      await leave(browser);
+    }
+    return;
+  }
   if (mode === "tiles") {
     try {
       await tileWalk(browser);

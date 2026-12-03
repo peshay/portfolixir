@@ -108,6 +108,7 @@ defmodule PortfolixirWeb.DashboardLive do
   alias PortfolixirWeb.Dashboard.Widgets.Snapshots, as: SnapshotsWidget
   alias PortfolixirWeb.Dashboard.Widgets.SummaryLine, as: SummaryLineWidget
   alias PortfolixirWeb.DateInput
+  alias PortfolixirWeb.DeletePreviewDialog
   alias PortfolixirWeb.ExcludedSales
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.LiveParam
@@ -175,6 +176,7 @@ defmodule PortfolixirWeb.DashboardLive do
         edit_say: nil,
         edit_note: nil,
         edit_name_error: nil,
+        delete_preview: nil,
         catalogue_open: false
       )
       |> assign_widget_reads()
@@ -1826,6 +1828,58 @@ defmodule PortfolixirWeb.DashboardLive do
 
   # --- S34 E1 end ---
 
+  # --- S34 E2 begin ---
+  # „Dashboard löschen …“ (#1567; ADR-0062's amendment of 2026-12-03,
+  # point 5; board 01 A ②, ③): the app's delete dialog on the dashboard
+  # as stored now, which runs the delete's dry run and nothing else; its
+  # confirm deletes held to that answer and to the lock_version it read
+  # (`DeletePreviewDialog`, kind `:dashboard`). Afterwards the page opens
+  # the menu's first dashboard, or `/`.
+  def handle_event(
+        "ask_delete_dashboard",
+        _params,
+        %{assigns: %{edit: %Edit{dashboard: %{id: id}}}} = socket
+      ) do
+    with %Dashboards.Dashboard{} = dashboard <- Dashboards.get_dashboard(id),
+         {:ok, dialog} <-
+           DeletePreviewDialog.open(
+             Actor.owner_ui(),
+             :dashboard,
+             dashboard,
+             DeletePreviewDialog.dashboard_subject(dashboard)
+           ) do
+      {:noreply, assign(socket, :delete_preview, dialog)}
+    else
+      _gone -> {:noreply, after_delete(socket)}
+    end
+  end
+
+  def handle_event("cancel_delete_preview", _params, socket),
+    do: {:noreply, assign(socket, :delete_preview, nil)}
+
+  # The one confirmation: the delete the open dialog shows, and only when
+  # the event names that dialog's dashboard.
+  def handle_event("confirm_delete_preview", %{"kind" => kind, "id" => id}, socket) do
+    dialog = socket.assigns.delete_preview
+
+    if DeletePreviewDialog.confirms?(dialog, kind, id),
+      do: {:noreply, confirm_delete(socket, dialog)},
+      else: {:noreply, socket}
+  end
+
+  def handle_event("recheck_delete_preview", _params, socket) do
+    with %{state: :concurrent} = dialog <- socket.assigns.delete_preview,
+         {:ok, fresh} <- DeletePreviewDialog.recheck(Actor.owner_ui(), dialog) do
+      {:noreply, assign(socket, :delete_preview, fresh)}
+    else
+      nil -> {:noreply, socket}
+      %{} -> {:noreply, socket}
+      {:error, _reason} -> {:noreply, after_delete(socket)}
+    end
+  end
+
+  # --- S34 E2 end ---
+
   def handle_event("edit_reset", _params, %{assigns: %{edit: %Edit{} = edit}} = socket) do
     {:noreply,
      socket
@@ -2281,6 +2335,39 @@ defmodule PortfolixirWeb.DashboardLive do
 
   # --- S34 E1 end ---
 
+  # --- S34 E2 begin ---
+  defp confirm_delete(socket, dialog) do
+    case DeletePreviewDialog.confirm(Actor.owner_ui(), dialog) do
+      {:changed, fresh} ->
+        assign(socket, :delete_preview, fresh)
+
+      {:error, _reason} ->
+        assign(socket,
+          delete_preview: nil,
+          edit_say: gettext("Couldn't delete the dashboard.")
+        )
+
+      # Deleted, or gone before the delete ran: either way it is no more.
+      _deleted_or_gone ->
+        after_delete(socket)
+    end
+  end
+
+  # The menu's first dashboard, or `/`, which opens the template
+  # „Überblick“ when none is stored (ADR-0062's amendment of 2026-12-03,
+  # point 5).
+  defp after_delete(socket) do
+    to =
+      case Dashboards.list_dashboards() do
+        [first | _rest] -> "/dashboards/#{first.id}"
+        [] -> "/"
+      end
+
+    push_navigate(socket, to: to)
+  end
+
+  # --- S34 E2 end ---
+
   defp stale_sentence,
     do:
       gettext(
@@ -2390,6 +2477,11 @@ defmodule PortfolixirWeb.DashboardLive do
           catalogue_open={@catalogue_open}
         />
         <PeriodMenu.dialog :if={@period_dialog} dialog={@period_dialog} />
+        <DeletePreviewDialog.dialog
+          :if={@delete_preview}
+          dialog={@delete_preview}
+          focus_fallback="#dashboard-delete"
+        />
         <%!-- Sprint 31 D7 („Neues Dashboard“ → „Leer beginnen“): a stored
              dashboard with no widget says so and where widgets come from,
              until the edit mode opens the catalogue itself. --%>
@@ -2593,6 +2685,17 @@ defmodule PortfolixirWeb.DashboardLive do
               data-role="edit-done"
             >
               <%= gettext("Done") %>
+            </button>
+            <%!-- Sprint 34 E2 (#1567; board 01 A ②): the bar's last
+                 button, in the danger style; it opens the delete dialog. --%>
+            <button
+              type="button"
+              id="dashboard-delete"
+              class="button-danger dashboard-edit-actions__delete"
+              phx-click="ask_delete_dashboard"
+              data-role="edit-delete"
+            >
+              <%= gettext("Delete dashboard …") %>
             </button>
           <% else %>
             <button
