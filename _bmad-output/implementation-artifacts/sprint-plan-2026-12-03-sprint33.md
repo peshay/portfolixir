@@ -281,7 +281,49 @@ end value, the API and MCP figures side by side.
 
 ### D-9: I63, the content per size and a row's lines (your pick on boards 01 to 04; recommended)
 
-_Filled from the boards' findings; see the board README._
+Drawn on 2026-12-03 from the running app on the synthetic review seed
+(`c9161b7`) and against the old Overview of the Sprint 30 UAT; the
+README beside the boards has the full table.
+
+- **What drawing it found** (board 01): the old strip was aligned because
+  every cell filled the same three parts (label, figure, line) on three
+  shared lines. Today only the title shares a line: two S tiles show a
+  figure, two a list; the footers stand at three heights; under an L the
+  body ends wherever its content ends (176 px empty under „Allokation und
+  Drift“); and what a tile draws depends on the width, not its size.
+- **Recommended, A: one content table per size** (board 02). Every kind
+  fills named slots: the title line, the figure, its line, the companions
+  (at S the course in miniature), the course or list, the footer. S is a
+  figure, one line, the miniature course or one companion and one link,
+  **at every width**; M adds the companions or a list of three; L adds the
+  course or a list; XL a larger one. Four kinds gain an M (Datenqualität,
+  Fällig, Abseits des Ziels, Tops und Flops), Snapshots M gains three
+  companions, no size is removed. The template „Überblick“ starts with
+  Gesamtwert M beside Datenqualität S and Abseits des Ziels S, with no
+  empty cell; your stored copy is not migrated (the gallery gives a new
+  one).
+- **Recommended, A: a row's tiles share their lines** (board 03): each 7rem
+  grid row carries the tracks title, figure, line and companions, and a
+  tile is a CSS subgrid over the rows it spans, so tiles that start on one
+  row share their title, figure and line, and tiles that end on one row
+  share their footer, also when a title wraps on the narrower grid. *Why
+  not B (fixed offsets per tile):* it holds only while every slot keeps its
+  planned height; at 760 px one wrapped title breaks the row (board 03 ③).
+  „Zeile“ stays as it is; on a phone each tile places its own slots in the
+  same order.
+- **Left out, never cut** (board 05): a part or a companion that does not
+  fit drops whole, a table drops a column; a name may end in „…“, a figure,
+  a title or a link never. The browser walk measures it at 1200, 834, 760
+  and 393 px, in Inter and DejaVu Sans: equal lines (±1 px) across a row,
+  no cut end, every slot whole or gone.
+- **Board 04** shows „Überblick“ and „Rücksetzer“ today and as
+  recommended, at the desk and at 390 px.
+
+Sprint 34's planning PR writes ADR-0062's amendment from your pick (it
+generalises the amendment of 2026-12-02, point 5, to every width) and
+estimates about 8 to 10 test-first stories with #1567. **To flip:**
+„feste Abstände“ (B), „kein Verlauf in S“, „Überblick-Kopie umstellen“
+(migrate your stored copy), or a comment on any row of the content table.
 
 ### D-10: Sprint 32's carry-forwards
 
