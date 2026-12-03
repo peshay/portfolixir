@@ -6,7 +6,8 @@ defmodule PortfolixirWeb.Browser.DashboardLinesTest do
   # test boots the endpoint on a free loopback port, seeds the review seed
   # (priv/demo/finding_surfaces_seed.exs), stores a fresh copy of the
   # template „Überblick“ and of the theme „Rücksetzer“ as the gallery does
-  # (`Portfolixir.Dashboards.copy_template/4`), and drives Chromium through
+  # (`Portfolixir.Dashboards.copy_template/4`) and a third holding
+  # „Gesamtwert“ at M and L (Sprint 34 G2), and drives Chromium through
   # `dashboard_lines.js` with Playwright.
   #
   # Excluded from the test job (test/test_helper.exs): it needs Node, the
@@ -60,11 +61,22 @@ defmodule PortfolixirWeb.Browser.DashboardLinesTest do
     {:ok, overview} = Dashboards.copy_template(Actor.owner_ui(), "overview", %{})
     {:ok, pullbacks} = Dashboards.copy_template(Actor.owner_ui(), "pullbacks", %{})
 
+    # Neither stored dashboard draws „Gesamtwert“ at M or L, whose footer
+    # note #1358 found clamped at 393 px: a third, for the walk alone.
+    {:ok, total} =
+      Dashboards.create_dashboard(Actor.owner_ui(), %{
+        "name" => "Gesamtwert M und L",
+        "layout" => [
+          %{"kind" => "total_value", "size" => "M", "col" => 1, "row" => 1, "settings" => %{}},
+          %{"kind" => "total_value", "size" => "L", "col" => 7, "row" => 1, "settings" => %{}}
+        ]
+      })
+
     # "localhost", the endpoint's configured host, so the LiveView socket's
     # origin check passes.
     %{
       base_url: "http://localhost:#{port}",
-      dashboards: %{overview: overview.id, pullbacks: pullbacks.id}
+      dashboards: %{overview: overview.id, pullbacks: pullbacks.id, total: total.id}
     }
   end
 
@@ -84,16 +96,31 @@ defmodule PortfolixirWeb.Browser.DashboardLinesTest do
   # - At 1200 px every S is 2 x 7rem (224 px) tall, within 1 px.
   # - Every S, at every width, the desk's included, draws its short form:
   #   a figure and no list (Sprint 34 C2; the amendment's point 1).
-  test "the tiles of a row share their title, figure, line and footer lines", %{
-    base_url: base_url,
-    dashboards: dashboards
-  } do
+  #
+  # User story (ADR-0062's amendment of 2026-12-03, point 3; board 05 of
+  # the I63 set; Sprint 34 G2):
+  # As the operator who reads a widget at any width,
+  # I want what does not fit left out whole, never cut,
+  # so that no figure, title, line, link or footer stands half there.
+  #
+  # Acceptance criteria:
+  # - On the three dashboards (a third holds „Gesamtwert“ at M and L, whose
+  #   footer note #1358 found clamped at 393 px), at the three widths and at
+  #   393 x 852, in Inter and in DejaVu Sans: no drawn element inside a
+  #   tile, „Zeile“ included, is wider than its box where its overflow is
+  #   not visible, held to fewer lines by a line clamp, or ends in „…“ —
+  #   unless it stands in a name slot (`[data-name-slot]`).
+  test "the tiles of a row share their title, figure, line and footer lines, and nothing is cut",
+       %{
+         base_url: base_url,
+         dashboards: dashboards
+       } do
     result = run!(base_url, dashboards, "walk")
     assert result["ok"] == true, result["error"] || inspect(result)
 
-    for key <- ~w(overview pullbacks) do
+    for key <- ~w(overview pullbacks total) do
       measured = result["measured"][key]
-      assert length(measured) == 6
+      assert length(measured) == 8
       assert Enum.all?(measured, &(&1["tiles"] > 0 and &1["footers"] > 0))
     end
   end
@@ -107,22 +134,34 @@ defmodule PortfolixirWeb.Browser.DashboardLinesTest do
   # - One tile's footer drawn 6 px lower: the footers of its row named.
   # - One tile's title drawn 6 px lower: the titles of its row named.
   # - A list put into an S: the S named as drawing a list.
-  test "the walk fails a footer and a title off their row's line, and a list in an S", %{
-    base_url: base_url,
-    dashboards: dashboards
-  } do
+  # - An S's line held to 3rem on one line (Sprint 34 G2): named as cut at
+  #   its box's edge; with `text-overflow: ellipsis`, named as cut with an
+  #   ellipsis.
+  # - A name slot held to 3rem with an ellipsis: not named, its tile's
+  #   other texts as whole as before.
+  test "the walk fails a footer and a title off their row's line, a list in an S and a cut text",
+       %{
+         base_url: base_url,
+         dashboards: dashboards
+       } do
     result = run!(base_url, dashboards, "attack")
     assert result["ok"] == true, inspect(result)
 
     for {key, words} <- [
           {"footer", "the footers of the tiles"},
           {"title", "the titles of the tiles"},
-          {"list", "draws a list"}
+          {"list", "draws a list"},
+          {"cut", "cut at its box's edge"},
+          {"ellipsis", "cut with an ellipsis"}
         ] do
       caught = result["caught"][key]
       assert caught["errors"] != [], "#{key}: #{inspect(caught)}"
       assert Enum.any?(caught["errors"], &(&1 =~ words)), inspect(caught)
     end
+
+    name = result["caught"]["name"]
+    assert name["named"]["cut"] == true, "the name slot was not cut: #{inspect(name)}"
+    assert name["errors"] == [], inspect(name)
   end
 
   defp run!(base_url, dashboards, mode) do

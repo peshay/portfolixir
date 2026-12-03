@@ -14547,12 +14547,35 @@ dialog.merge-dialog {
     font-weight: 600;
   }
 
-  /* One line a name, cut with an ellipsis; the link names the whole. */
+  /* One line a name, cut with an ellipsis, the one text that may be
+     (Sprint 34 G2); the link names the whole. Its marks stay whole after
+     it, or on the next line; its dates under it. */
   .dashboard-widget.movers .attention-name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 6px;
+    min-width: 0;
+  }
+
+  .dashboard-widget.movers .attention-name__text {
+    flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .dashboard-widget.movers .attention-name > :not(.attention-name__text) {
+    flex: none;
+  }
+
+  .dashboard-widget.movers .attention-name > .attention-item__sub {
+    flex: 1 0 100%;
+  }
+
+  .dashboard-widget.movers .attention-name .badge {
+    margin-left: 0;
   }
 
   .dashboard-widget.movers .attention-item {
@@ -14826,7 +14849,7 @@ dialog.merge-dialog {
 }
 
 /* The footer on one line (Sprint 32 L1; board 07 ②, 7): the scope at the
-   left, cut with an ellipsis where it must; one link at the right, whole;
+   left, whole or left out (Sprint 34 G2); one link at the right, whole;
    a warning line (②, 6) on its own line above them. */
 .widget__foot {
   display: flex;
@@ -14844,9 +14867,27 @@ dialog.merge-dialog {
 .widget__foot > span {
   flex: 1 1 0;
   min-width: 0;
+}
+
+/* Left out, never cut (ADR-0062's amendment of 2026-12-03, point 3; board
+   05 (a) of the I63 set; Sprint 34 G2): the scope's parts stand on one
+   line that wraps into a second, hidden one, so a part that does not fit
+   beside the link is gone whole, never cut; the scope is the first thing
+   a footer leaves out. The empty first part lets the first real one wrap
+   away too; the gap stands for the spaces a flex line drops. */
+.widget__foot > [data-role="widget-scope"] {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.3em;
+  height: 1lh;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.widget__foot > [data-role="widget-scope"]::before {
+  content: "";
+  height: 1lh;
+  margin-right: -0.3em;
 }
 
 .widget__foot > span:empty {
@@ -14998,8 +15039,9 @@ a.widget-row:hover .widget-row__label {
   background: var(--color-danger);
 }
 
-/* The warning line (L1; board 07 ②, 6): one line, the glyph and the
-   words in the warning colour, the link after them; never a box. */
+/* The warning line (L1; board 07 ②, 6): the glyph and the words in the
+   warning colour, the link after them; never a box. The words wrap
+   between them where the line has no room, never cut (Sprint 34 G2). */
 .widget-warning {
   display: flex;
   align-items: baseline;
@@ -15009,7 +15051,6 @@ a.widget-row:hover .widget-row__label {
   color: var(--color-warning);
   font-size: 13px;
   font-weight: 600;
-  white-space: nowrap;
 }
 
 .widget-warning__glyph {
@@ -15017,9 +15058,8 @@ a.widget-row:hover .widget-row__label {
 }
 
 .widget-warning__text {
+  flex: 1 1 0;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .widget-warning > a {
@@ -17208,24 +17248,22 @@ a.widget-row:hover .widget-row__label {
   font-size: 13px;
 }
 
-/* „Gesamtwert“ at S: the note on one line, cut with an ellipsis (Sprint 31
-   closing act; board 02 ⑨). */
+/* „Gesamtwert“'s note as a line (Sprint 31 closing act; board 02 ⑨): the
+   glyph, the sentence and its link; the sentence wraps between its words
+   beside the glyph, never cut (Sprint 34 G2; issue 1358). */
 .widget-warning--line {
   flex-wrap: nowrap;
-  align-items: center;
+  align-items: baseline;
   min-width: 0;
-  white-space: nowrap;
 }
 
 /* The text takes the room left and gives none of its length to the
-   frame's intrinsic width (a nowrap line would widen the medium class's
+   frame's intrinsic width (a long line would widen the medium class's
    columns past the window). */
 .widget-warning--line .widget-warning__text {
   flex: 1 1 0;
   width: 0;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .widget-warning--line a {
@@ -18020,10 +18058,15 @@ a.widget-row:hover .widget-row__label {
   min-width: 0;
 }
 
-.widget__foot .data-note--clamped:not([data-expanded]) .data-note__text {
+/* In a widget a note is whole, its words wrapping, never clamped (Sprint
+   34 G2; issue 1358: „Gesamtwert“ L at 393 px clamped its note behind „mehr“);
+   with nothing cut the NoteClamp hook draws no „mehr“. */
+.dashboard-widget .data-note--clamped:not([data-expanded]) .data-note__text {
+  display: block;
   flex: 1 1 auto;
   min-width: 0;
-  -webkit-line-clamp: 1;
+  overflow: visible;
+  -webkit-line-clamp: none;
 }
 
 .widget__foot .data-note__actions {
@@ -18681,6 +18724,42 @@ a.widget-row:hover .widget-row__label {
   min-width: 24px;
 }
 
+/* Left out, never cut (Sprint 34 G2; board 05 (b)): a body too narrow
+   for the five columns leaves out the last, „≈ zum Soll“, whole; its
+   amounts stay on the allocation tab the footer's link opens. */
+.dashboard-widget[data-widget-kind="allocation_drift"] > .widget__wide {
+  container: drift-body / inline-size;
+}
+
+@container drift-body (width < 340px) {
+  .widget-drift-table :is(th, td):nth-child(5) {
+    display: none;
+  }
+}
+
+/* „Verkaufsrückblick“ on the grid: its footer's note is whole, so the
+   list gives way, a trade at a time, never half a row: the list fills the
+   body (a one-track grid), and a trade it has no room for wraps into a
+   second column past the tile's edge, gone whole; „Alle Trades“ lists
+   them all (Sprint 34 G2). */
+@container dashboard (width >= 720px) {
+  .dashboard-grid > .dashboard-widget[data-widget-kind="sale_review"] > .widget__wide {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .dashboard-grid > .dashboard-widget[data-widget-kind="sale_review"] > .widget__wide > .attention-list {
+    flex-wrap: wrap;
+    align-content: flex-start;
+    min-height: 0;
+    column-gap: var(--space-4);
+  }
+
+  .dashboard-grid > .dashboard-widget[data-widget-kind="sale_review"] > .widget__wide > .attention-list > li {
+    width: 100%;
+  }
+}
+
 /* The footer whole or wrapped in the compact forms, never cut (the
    critic's „Ans…“ and „Nicht i…“ at 393 px): the scope and a warning
    line wrap where the tile is narrow; the wide grid keeps its one line. */
@@ -18690,6 +18769,18 @@ a.widget-row:hover .widget-row__label {
     overflow: visible;
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+
+  /* A tile as wide as the phone has the room to say its scope whole. */
+  .widget__foot > [data-role="widget-scope"] {
+    display: block;
+    height: auto;
+    overflow: visible;
+    white-space: normal;
+  }
+
+  .widget__foot > [data-role="widget-scope"]::before {
+    content: none;
   }
 
   .widget-warning--line {

@@ -195,7 +195,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Rebounders do
           </p>
           <ol class="widget-rebounders__rows">
             <li :for={entry <- list.entries} data-role="rebounder" data-security-id={entry.security_id}>
-              <bdi class="widget-rebounders__name"><%= entry.name %></bdi>
+              <bdi class="widget-rebounders__name" data-name-slot><%= entry.name %></bdi>
               <span :if={MapSet.member?(@repeated, entry.name)} class="widget-rebounders__repeated" data-role="rebounder-repeated"><%= gettext("several") %></span>
               <span class={["num", sign_class(entry.return)]} data-role="rebounder-return"><%= percent(entry.return) %></span>
               <%!-- Sprint 32 L2 (board 07 ② 4): a list of one kind of
