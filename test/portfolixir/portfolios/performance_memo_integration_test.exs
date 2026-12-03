@@ -222,6 +222,90 @@ defmodule Portfolixir.Portfolios.PerformanceMemoIntegrationTest do
     assert version(foreign.portfolio.id) > foreign_version
   end
 
+  # User story (ADR-0039, amendment of 2026-12-03; ADR-0039 I1; R-008, #1514):
+  # As the operator's agent reading a portfolio's performance,
+  # I want a rate write in a booking's own currency to reach the stored walk,
+  # so that the walk served after the write equals its rebuild, from the memo
+  # and from the durable row alike.
+  #
+  # Acceptance criteria:
+  # - An EUR portfolio with an EUR account and an EUR security takes a
+  #   delivery of 10 at 100 USD; at 1 EUR = 1.25 USD its flow and value on
+  #   the delivery day are 800.00 EUR.
+  # - A rate write of 2.00 for the same day makes them 500.00 EUR on the next
+  #   read, with `stale: false`, exactly the walk rebuilt with the layer off,
+  #   and the same again once the memo is emptied (the durable row).
+  test "a rate write in a delivery's own currency leaves the served walk equal to its rebuild" do
+    # As config.exs activates it, so the stored row is read once the memo is
+    # emptied.
+    DerivedConfig.enable!(lifetimes: [performance_analysis: :durable])
+
+    w = world("Rate Booking")
+    security = security!(%{isin: "DE000MEMO009"})
+
+    rate! = fn rate ->
+      {:ok, _count} =
+        Fx.upsert_many([
+          %{
+            base_currency: "EUR",
+            quote_currency: "USD",
+            date: ~D[2024-01-08],
+            rate: Decimal.new(rate),
+            source: "manual"
+          }
+        ])
+    end
+
+    rate!.("1.25")
+
+    {:ok, _delivery} =
+      Ledger.create_transaction(Actor.owner_ui(), %{
+        portfolio_id: w.portfolio.id,
+        securities_account_id: w.depot.id,
+        security_id: security.id,
+        type: "inbound_delivery",
+        date: ~D[2024-01-10],
+        quantity: Decimal.new("10"),
+        price: Decimal.new("100"),
+        currency_code: "USD"
+      })
+
+    day = fn analysis -> Enum.find(analysis.daily, &(&1.date == ~D[2024-01-10])) end
+    read = fn -> Performance.analysis(w.portfolio.id, opts(w)) end
+
+    before = read.()
+    assert before.stale == false
+    assert Decimal.equal?(day.(before).flow, Decimal.new("800.00"))
+    assert Decimal.equal?(day.(before).value, Decimal.new("800.00"))
+
+    rate!.("2.00")
+
+    rebuilt = DerivedConfig.with_layer_off(read)
+    assert Decimal.equal?(day.(rebuilt).flow, Decimal.new("500.00"))
+    assert Decimal.equal?(day.(rebuilt).value, Decimal.new("500.00"))
+
+    served = read.()
+    assert served.stale == false
+    assert Decimal.equal?(day.(served).flow, day.(rebuilt).flow)
+    assert_same_walk(served.daily, rebuilt.daily)
+
+    Memo.reset()
+    from_row = read.()
+    assert from_row.stale == false
+    assert Decimal.equal?(day.(from_row).flow, day.(rebuilt).flow)
+    assert_same_walk(from_row.daily, rebuilt.daily)
+  end
+
+  defp assert_same_walk(served, rebuilt) do
+    assert length(served) == length(rebuilt)
+
+    for {s, r} <- Enum.zip(served, rebuilt) do
+      assert s.date == r.date
+      assert Decimal.equal?(s.value, r.value)
+      assert Decimal.equal?(s.flow, r.flow)
+    end
+  end
+
   test "an account write invalidates its portfolio" do
     a = world("Account Write")
     security = security!(%{isin: "DE000MEMO006"})
