@@ -13532,7 +13532,7 @@ msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/positions.ex:423
 #, elixir-autogen, elixir-format
-msgid "One row per depot and security, valued at the latest stored price or, without a quote, at the last own trade price."
+msgid "One row per depot and security, valued at the newer of the latest stored close and the last own booked price."
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/positions.ex:340
@@ -14053,7 +14053,7 @@ msgstr ""
 
 #: lib/portfolixir_web/live/classifications_live.ex:506
 #, elixir-autogen, elixir-format
-msgid "prices: the latest quote, without one the last own trade price"
+msgid "prices: the newer of the latest quote and the last own booked price"
 msgstr ""
 
 #: lib/portfolixir_web/live/transaction_management_live.ex:3238
