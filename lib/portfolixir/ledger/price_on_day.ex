@@ -9,7 +9,11 @@ defmodule Portfolixir.Ledger.PriceOnDay do
   or below is no price, ADR-0051's amendment of 2026-11-21), the priced buys
   and sells (`:trade`) and the priced inbound and outbound deliveries
   (`:delivery`), each dated on or before D (ADR-0004's cut,
-  `Portfolixir.Ledger.counts_as_of/2`).
+  `Portfolixir.Ledger.counts_as_of/2`). An acquisition at 0 or below — a
+  buy or an inbound delivery, a free allotment or a spin-off — is no price,
+  as a close of 0 is none; a sale or an outbound delivery at 0, a
+  write-off, stays one (the owner's decision of 2026-12-03 in the Sprint 33
+  closing act; ADR-0010's residuals).
 
   **The order.** The newest by date wins; on one day a close wins over a
   booking's price, and the bookings of one day follow the ledger's replay
@@ -42,6 +46,7 @@ defmodule Portfolixir.Ledger.PriceOnDay do
 
   @trade_types ["buy", "sell"]
   @delivery_types ["inbound_delivery", "outbound_delivery"]
+  @acquisition_types ["buy", "inbound_delivery"]
   @zero Decimal.new("0")
 
   @type source :: :quote | :trade | :delivery
@@ -50,7 +55,8 @@ defmodule Portfolixir.Ledger.PriceOnDay do
           required(:close) => Decimal.t(),
           required(:currency) => String.t() | nil,
           required(:price_source) => source(),
-          optional(:seq) => integer()
+          optional(:seq) => integer(),
+          optional(:type) => String.t()
         }
   @type price :: %{
           close: Decimal.t(),
@@ -61,12 +67,32 @@ defmodule Portfolixir.Ledger.PriceOnDay do
 
   @doc """
   The kind of observation a booking is: `:trade` for a priced buy or sell,
-  `:delivery` for a priced delivery, `nil` for every other booking.
+  `:delivery` for a priced delivery, `nil` for every other booking and for
+  an acquisition (a buy or an inbound delivery) priced at 0 or below, which
+  is no price (`acquisition_at_zero?/2`). A sale or an outbound delivery at
+  0 stays an observation. The walk's flow at the booked price is not this
+  function's: it reads the row's price, whatever it is.
   """
   @spec source(map()) :: :trade | :delivery | nil
-  def source(%{type: type, price: %Decimal{}}) when type in @trade_types, do: :trade
-  def source(%{type: type, price: %Decimal{}}) when type in @delivery_types, do: :delivery
+  def source(%{type: type, price: %Decimal{} = price})
+      when type in @trade_types or type in @delivery_types do
+    cond do
+      acquisition_at_zero?(type, price) -> nil
+      type in @trade_types -> :trade
+      true -> :delivery
+    end
+  end
+
   def source(_booking), do: nil
+
+  @doc """
+  Whether a booking of `type` at `price` is an acquisition at 0 or below (a
+  buy or an inbound delivery: a free allotment, a spin-off), which is no
+  price observation, as a close of 0 or below is none.
+  """
+  @spec acquisition_at_zero?(String.t() | nil, Decimal.t()) :: boolean()
+  def acquisition_at_zero?(type, %Decimal{} = price),
+    do: type in @acquisition_types and Decimal.compare(price, @zero) != :gt
 
   @doc """
   The sort key of an observation: its date, then a booking's price before
@@ -142,6 +168,11 @@ defmodule Portfolixir.Ledger.PriceOnDay do
   defp no_price?(%{price_source: :quote, close: %Decimal{} = close}),
     do: Decimal.compare(close, @zero) != :gt
 
+  # A booking observation names its kind where the caller has it (`:type`):
+  # an acquisition at 0 or below is no price.
+  defp no_price?(%{type: type, close: %Decimal{} = close}),
+    do: acquisition_at_zero?(type, close)
+
   defp no_price?(%{close: %Decimal{}}), do: false
   defp no_price?(_observation), do: true
 
@@ -192,7 +223,7 @@ defmodule Portfolixir.Ledger.PriceOnDay do
 
   Reads the newest close above 0 dated on or before `day`, the newest
   priced buy or sell and the first and the newest priced delivery dated on
-  or before it — the observations `price/3` can let win, as the full list
+  or before it, an acquisition at 0 or below left out — the observations `price/3` can let win, as the full list
   would — and, for a retired security, whether a close above 0 is stored
   after `day`.
 
@@ -250,7 +281,8 @@ defmodule Portfolixir.Ledger.PriceOnDay do
   defp close_observation(_none, _security), do: []
 
   # The bookings that can win (`price/3`): the newest priced trade, and the
-  # first and the newest priced delivery, each dated on or before `day`
+  # first and the newest priced delivery, each dated on or before `day` and
+  # none an acquisition at 0 or below (no price, `source/1`)
   # (`Ledger.counts_as_of/2`), in the display basis. A later trade
   # replaces every earlier observation, a delivery only an unpriced or a
   # stale retired security, which the first and the newest decide.
@@ -265,6 +297,7 @@ defmodule Portfolixir.Ledger.PriceOnDay do
     |> Enum.group_by(& &1.security_id, fn row ->
       %{
         seq: row.id,
+        type: row.type,
         date: row.date,
         currency: row.currency,
         price_source: source(row),
@@ -276,6 +309,7 @@ defmodule Portfolixir.Ledger.PriceOnDay do
   defp distinct_booking(ids, day, types, direction) do
     from(t in Transaction,
       where: t.security_id in ^ids and t.type in ^types and not is_nil(t.price),
+      where: t.price > 0 or t.type not in ^@acquisition_types,
       order_by: [{:asc, t.security_id}, {^direction, t.date}, {^direction, t.id}],
       distinct: t.security_id,
       select: %{
