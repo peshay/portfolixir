@@ -36,8 +36,10 @@ defmodule PortfolixirWeb.DashboardRowSizeTest do
   # Acceptance criteria:
   # - The item is drawn with `widget--row` and `data-size="row"`, spanning
   #   the 12 columns.
-  # - The grid names its row template: every row of the layout 7rem, the
-  #   row a „Zeile“ item stands on `auto`; a layout without one names none.
+  # - The grid names its row template: every row of the layout a unit of
+  #   the shared lines (`--grid-unit`, Sprint 34 G1), the row a „Zeile“
+  #   item stands on `auto` (`--grid-zeile`); a layout without one names
+  #   its units alone.
   # - In the edit mode its size switch offers L and „Zeile“ (German), the
   #   one active pressed.
   test "a „Zeile“ item is drawn across the grid on a row as tall as its content",
@@ -64,7 +66,10 @@ defmodule PortfolixirWeb.DashboardRowSizeTest do
     assert hd(Floki.attribute(section, "style")) =~ "--widget-w: 12; --widget-h: 1;"
 
     [grid] = Floki.attribute(doc, "#dashboard-grid", "style")
-    assert grid =~ "--dashboard-rows: 7rem 7rem auto 7rem 7rem;"
+
+    assert grid =~
+             "--dashboard-rows: repeat(2, var(--grid-unit)) repeat(1, var(--grid-zeile)) " <>
+               "repeat(2, var(--grid-unit)) [unit];"
 
     view |> element("[data-role='edit-start']") |> render_click()
 
@@ -84,6 +89,11 @@ defmodule PortfolixirWeb.DashboardRowSizeTest do
       })
 
     {:ok, view, _html} = live(conn, "/dashboards/#{plain.id}")
-    refute view |> render() |> Floki.parse_document!() |> Floki.raw_html() =~ "--dashboard-rows"
+
+    [grid] =
+      view |> render() |> Floki.parse_document!() |> Floki.attribute("#dashboard-grid", "style")
+
+    assert grid =~ "--dashboard-rows: repeat(2, var(--grid-unit)) [unit];"
+    refute grid =~ "--grid-zeile"
   end
 end

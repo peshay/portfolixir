@@ -362,7 +362,7 @@ function measure(page, roots, targets = TAP_TARGETS) {
               columns: gs.gridTemplateColumns,
               gap: parseFloat(gs.columnGap) || 0,
               rowGap: parseFloat(gs.rowGap) || 0,
-              autoRows: gs.gridAutoRows,
+              templateRows: gs.gridTemplateRows,
               display: gs.display
             }
           : null,
@@ -518,8 +518,11 @@ function wideRules(m, at, grows = false) {
   if (m.band !== null && m.band > BAND) errors.push(at + ": " + m.band + " px between the bar and the grid, more than " + BAND);
   for (const f of m.broken) errors.push(at + ": the figure " + JSON.stringify(f.text) + " breaks over " + f.lines + " lines");
   if (!m.grid || m.grid.display !== "grid") return errors.concat([at + ": the dashboard is no grid"]);
-  const rows = grows ? "minmax(" + ROW + "px, auto)" : ROW + "px";
-  if (m.grid.autoRows !== rows) errors.push(at + ": the grid's rows are " + m.grid.autoRows + ", not " + rows);
+  // Sprint 34 G1 (ADR-0062's amendment of 2026-12-03, point 2): the rows
+  // are 7rem units of named tracks the tiles share (`[unit]` lines), no
+  // longer plain 112 px rows (nor `minmax(112px, auto)` on the narrower
+  // grid); the heights below hold the 7rem.
+  if (!/\[unit\]/.test(m.grid.templateRows)) errors.push(at + ": the grid's rows are not the units of the shared lines: " + m.grid.templateRows);
   const tracks = m.grid.columns.split(/\s+/).map(parseFloat);
   if (tracks.length !== COLUMNS) errors.push(at + ": the grid has " + tracks.length + " columns, not " + COLUMNS);
   const col = tracks[0];

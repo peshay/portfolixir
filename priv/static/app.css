@@ -14381,7 +14381,11 @@ dialog.merge-dialog {
    sidebar leaves the card that little) it stacks the two rankings, the
    price return first (A1); the bar leaves under 560 px, as the drift bar
    does everywhere. --- */
-.movers {
+/* The container is the card's wide and compact forms, not the card: on
+   the grid the card is a subgrid (Sprint 34 G1), which no containment may
+   break. The head's switch, drawn on the grid only, keeps its width. */
+.movers > .widget__wide,
+.movers > .widget__compact {
   container: movers / inline-size;
 }
 
@@ -15389,6 +15393,199 @@ a.widget-row:hover .widget-row__label {
 }
 /* --- S31 D3 end --- */
 
+/* --- S34 G1 begin --- */
+/* A row's tiles share their lines (ADR-0062's amendment of 2026-12-03,
+   point 2; board 03 A of the I63 set; Sprint 34 G1). On the grid each
+   row a tile covers is a 7rem unit of six tracks after a line named
+   `unit`: the title, the figure, its line, the companions, the flexible
+   rest and the foot (`--grid-unit`; the page writes the template,
+   `Widget.grid_rows/1`). A tile is a subgrid over the tracks of its
+   rows, and its parts carry `data-slot`: the title in its first track,
+   the figure, the line and the companions in the next three, the body
+   from the rest to the foot, the footer in its last unit's foot. Tiles
+   that start on one row so share the tops of their title, figure and
+   line, and tiles that end on one row the top of their footer, whatever
+   a title wraps to, in any font, a warning line in a footer included.
+
+   The title, figure, line, companion and foot tracks are as tall as what
+   stands in them and never grow further (their maximum is 0, floored by
+   their content); the rest takes what a tile's units need to reach
+   7rem each: an invisible spacer in every tile, as tall as its units
+   (`::before`), spans its tracks, and the space it asks for beyond their
+   content can only go to the rest. A body never sizes a track
+   (`contain: size`): from a 900 px dashboard every tile is its units'
+   7rem, and on the narrower grid a row grows with its head alone (the
+   amendment of 2026-12-02, point 1). „Zeile“ is no subgrid: its row is
+   one `auto` track, as tall as its content. A part without a slot is the
+   body; a kind that draws a part of its own beside its wide form names
+   the slot the wide form fills (`wide_slot`). Under 720 px there is no
+   grid: the parts stand one under the other in the order of the slots. */
+.dashboard-grid {
+  --grid-unit: [unit] minmax(min-content, 0px) minmax(min-content, 0px) minmax(min-content, 0px)
+    minmax(min-content, 0px) auto minmax(min-content, 0px);
+  --grid-zeile: [unit] auto;
+  --grid-empty: [unit] 0px 0px 0px 0px 7rem 0px;
+}
+
+@container dashboard (width >= 720px) {
+  /* The hairlines are the tiles' shadows: no row gap, so the subgrids'
+     tracks are the grid's own. */
+  .dashboard-grid {
+    row-gap: 0;
+  }
+
+  .dashboard-grid > .dashboard-widget {
+    grid-row: unit var(--widget-row) / unit calc(var(--widget-row) + var(--widget-h));
+  }
+
+  .dashboard-grid > .dashboard-widget:not(.widget--row) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: subgrid;
+    row-gap: 0;
+  }
+
+  /* The spacers: invisible, each as tall as two units, the first over
+     the tile's first two units and, in an L or XL, the second over its
+     last two, their padding taken back, so they ask their tracks for
+     exactly the units' 7rem. Two units each, not one per tile: a spacer
+     over four units spread what it asked for over all four rests, also
+     those an S beside it had already filled. */
+  .dashboard-grid > .dashboard-widget:not(.widget--row)::before,
+  .dashboard-grid > .dashboard-widget:is(.widget--l, .widget--xl)::after {
+    content: "";
+    grid-column: 1;
+    width: 0;
+    height: 14rem;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .dashboard-grid > .dashboard-widget:not(.widget--row)::before {
+    grid-row: 1 / span 12;
+    margin-top: calc(-1 * var(--tile-pad-top, var(--widget-pad-y)));
+    margin-bottom: calc(-1 * var(--widget-pad-y));
+  }
+
+  .dashboard-grid > .dashboard-widget:is(.widget--l, .widget--xl)::before {
+    margin-bottom: 0;
+  }
+
+  .dashboard-grid > .dashboard-widget:is(.widget--l, .widget--xl)::after {
+    grid-row: 13 / -1;
+    margin-bottom: calc(-1 * var(--widget-pad-y));
+  }
+
+  /* A part without a slot is the body: from the figure's track to the
+     foot, sizing none (the edit mode's controls stand over the tile).
+     Every part names the one column, so parts that share tracks stand
+     over each other instead of in columns of their own. */
+  .dashboard-grid
+    > .dashboard-widget:not(.widget--row)
+    > :where(:not(.widget__edit, .widget__sizes, .widget__note)) {
+    grid-column: 1;
+    grid-row: 2 / -2;
+    min-height: 0;
+    overflow: hidden;
+    contain: var(--grid-body-contain, size);
+  }
+
+  .dashboard-grid > .dashboard-widget:not(.widget--row) > [data-slot] {
+    overflow: visible;
+    contain: none;
+  }
+
+  .dashboard-grid > .dashboard-widget:not(.widget--row) > [data-slot="title"] {
+    grid-row: 1;
+    align-items: flex-start;
+    margin-bottom: var(--space-2);
+  }
+
+  .dashboard-grid > .dashboard-widget:not(.widget--row) > [data-slot="figure"] {
+    grid-row: 2;
+  }
+
+  .dashboard-grid > .dashboard-widget:not(.widget--row) > [data-slot="line"] {
+    grid-row: 3;
+    margin-top: 2px;
+  }
+
+  .dashboard-grid > .dashboard-widget:not(.widget--row) > [data-slot="companions"] {
+    grid-row: 4;
+    margin-top: var(--space-2);
+  }
+
+  .dashboard-grid > .dashboard-widget:not(.widget--row) > [data-slot="body"] {
+    grid-row: 5 / -2;
+    margin-top: var(--space-2);
+    overflow: hidden;
+    contain: var(--grid-body-contain, size);
+  }
+
+  /* The footer fills its unit's foot, its hairline at the foot's top and
+     its words at its bottom, so a warning line in one footer moves no
+     line of its neighbours'. */
+  .dashboard-grid > .dashboard-widget:not(.widget--row) > [data-slot="footer"] {
+    grid-row: -2 / -1;
+    align-self: stretch;
+    align-content: flex-end;
+    margin-top: var(--space-2);
+  }
+
+  /* The wide form whose parts carry their slots is a subgrid over the
+     same tracks, from the figure's to the foot. */
+  .dashboard-grid > .dashboard-widget:not(.widget--row) > .widget__wide:has(> [data-slot]) {
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-row: 2 / -2;
+    gap: 0;
+    overflow: visible;
+    contain: none;
+  }
+
+  .dashboard-grid > .dashboard-widget:not(.widget--row) > .widget__wide:has(> [data-slot]) > * {
+    grid-column: 1;
+    grid-row: 4 / -1;
+    min-height: 0;
+    overflow: hidden;
+    contain: var(--grid-body-contain, size);
+  }
+
+  .dashboard-grid > .dashboard-widget:not(.widget--row) > .widget__wide > [data-slot] {
+    overflow: visible;
+    contain: none;
+  }
+
+  .dashboard-grid > .dashboard-widget:not(.widget--row) > .widget__wide > [data-slot="figure"] {
+    grid-row: 1;
+  }
+
+  .dashboard-grid > .dashboard-widget:not(.widget--row) > .widget__wide > [data-slot="line"] {
+    grid-row: 2;
+    margin-top: 2px;
+  }
+
+  .dashboard-grid > .dashboard-widget:not(.widget--row) > .widget__wide > [data-slot="companions"] {
+    grid-row: 3;
+    margin-top: var(--space-2);
+  }
+
+  .dashboard-grid > .dashboard-widget:not(.widget--row) > .widget__wide > [data-slot="body"] {
+    grid-row: 4 / -1;
+    margin-top: var(--space-2);
+    overflow: hidden;
+    contain: var(--grid-body-contain, size);
+  }
+
+  /* The title's line is 24 px, as tall as its ⓘ and ⋯, and the title
+     stands at its top whatever the head holds beside it (a switch, a
+     second line of the title), so the titles of a row share their top. */
+  .dashboard-grid > .dashboard-widget > .widget__head > .section-title > h2 {
+    padding-block: calc((24px - 1.2em) / 2);
+  }
+}
+/* --- S34 G1 end --- */
+
 /* --- S31 D5 begin --- */
 /* ===== One period above every dashboard (ADR-0062 §5, §6; idea board
    ux-design-2026-11-21-idea-i56 05, A; planning board 01 ①; Sprint 31
@@ -16204,6 +16401,7 @@ a.widget-row:hover .widget-row__label {
        title, one line or two, stands where it stood (the unfolded phone,
        2026-12-02). */
     .dashboard-grid > .dashboard-widget {
+      --tile-pad-top: 24px;
       padding-top: 24px;
     }
 
@@ -16224,6 +16422,12 @@ a.widget-row:hover .widget-row__label {
     .dashboard-widget.is-editing > .widget__sizes .widget__size {
       min-width: 44px;
       min-height: 44px;
+    }
+
+    /* The switch's height, which the narrower grid's footer stands
+       below (Sprint 34 G1). */
+    .dashboard-widget.is-editing {
+      --edit-switch-height: 48px;
     }
 
     .dashboard-widget.is-editing > .widget__foot {
@@ -18674,13 +18878,12 @@ a.widget-row:hover .widget-row__label {
    the grid at the places, widths and order the layout gives, but a tile
    there is up to a fifth narrower than at the desk, its names wrap, and a
    fixed row cut its last line („Fällig“ S, „Tops und Flops“ S at 834 px).
-   Its rows grow with their content from 7rem, so nothing is cut; a „Zeile“
-   row is one of them. At the desk's width (900 px and more) every row
-   stays a fixed 7rem. */
+   Its rows grow with their content from 7rem: since Sprint 34 G1 the
+   rows are the units of the shared lines (`--grid-unit`), and here a
+   body, uncontained, grows its units' rest tracks, never a line's. */
 @container dashboard (720px <= width < 900px) {
   .dashboard-grid {
-    grid-template-rows: none;
-    grid-auto-rows: minmax(7rem, auto);
+    --grid-body-contain: none;
   }
 
   /* „Allokation und Drift“ at L: the decorative drift bar gives way (its
@@ -18717,16 +18920,32 @@ a.widget-row:hover .widget-row__label {
      its own over the footer, at its right, instead of lying over the
      tile; by touch, at a finger's 44 px, it covered „Details“ and a basis
      line in an S (the unfolded phone, 2026-12-02). The footer keeps its
-     words beside nothing. */
-  .dashboard-widget.is-editing > .widget__sizes {
+     words beside nothing. Since Sprint 34 G1 the tile is a subgrid: the
+     switch stands at the top of the foot track and the footer below it,
+     so the track, shared by the row, grows by the switch's line. */
+  .dashboard-grid > .dashboard-widget.is-editing:not(.widget--row) > .widget__sizes {
     position: static;
-    order: 2;
-    align-self: flex-end;
+    grid-column: 1;
+    grid-row: -2 / -1;
+    align-self: start;
+    justify-self: end;
+    margin-top: var(--space-2);
   }
 
-  .dashboard-widget.is-editing > .widget__foot {
-    order: 3;
+  .dashboard-grid > .dashboard-widget.is-editing:not(.widget--row) {
+    --edit-switch-line: calc(2 * var(--space-2) + var(--edit-switch-height, 26px));
+  }
+
+  .dashboard-grid > .dashboard-widget.is-editing:not(.widget--row) > .widget__foot {
+    margin-top: var(--edit-switch-line);
     padding-right: 0;
+  }
+
+  /* The row grows by the switch's line, so the body keeps its room: the
+     spacer over the tile's last units is that much taller. */
+  .dashboard-grid > .dashboard-widget.is-editing:not(.widget--row, .widget--l, .widget--xl)::before,
+  .dashboard-grid > .dashboard-widget.is-editing:is(.widget--l, .widget--xl)::after {
+    height: calc(14rem + var(--edit-switch-line));
   }
 
   .dashboard-widget.widget--s.is-editing > .widget__foot > span {

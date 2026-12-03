@@ -3393,6 +3393,7 @@ defmodule PortfolixirWeb.DashboardLive do
       scope_label={scope_label(@item, @views)}
       full_href="/portfolio?tab=allocation"
       full_label={gettext("In Wealth →")}
+      wide_slot={if @item.size == "S", do: "figure", else: "body"}
     >
       <:info>
         <%= gettext("Drift is the actual weight minus the target weight of the active plan, per category of the steering tree; a category without a target is not listed.") %>
@@ -3420,7 +3421,12 @@ defmodule PortfolixirWeb.DashboardLive do
         <%!-- Names come raw from the async read; gettext runs here, at
              render time, where the user's locale is set. At S in the wide
              form the line leads with the threshold the count is over. --%>
-        <p :if={@report && (@report.basis || @report.alerts != [])} class="hint" data-role="attention-basis-line">
+        <p
+          :if={@report && (@report.basis || @report.alerts != [])}
+          class="hint"
+          data-role="attention-basis-line"
+          data-slot="line"
+        >
           <span
             :if={@item.size == "S" && @report && @report.alerts != []}
             class="attention-beyond"
