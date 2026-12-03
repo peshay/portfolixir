@@ -74,6 +74,9 @@ describe("Portfolixir MCP tools", () => {
       // --- S33 L1 begin ---
       "portfolixir.transactions.cross_currency_transfer",
       // --- S33 L1 end ---
+      // --- S33 D4 begin ---
+      "portfolixir.transactions.dated_ahead",
+      // --- S33 D4 end ---
       "portfolixir.splits.preview",
       "portfolixir.splits.create",
       "portfolixir.splits.delete",
@@ -1327,6 +1330,41 @@ describe("Portfolixir MCP tools", () => {
     assert.equal(definition?.annotations?.readOnlyHint, true);
   });
   // --- S33 L1 end ---
+
+  // --- S33 D4 begin ---
+  // User story (#1509, R-002; ADR-0004's amendment of 2026-12-03, point 2):
+  // As the operating LLM agent,
+  // I want every booking dated after today as a read-only tool,
+  // so that I know why a balance or a holding does not show a booking yet,
+  // and can tell a value-dated booking from a mistyped date.
+  //
+  // Acceptance criteria:
+  // - portfolixir.transactions.dated_ahead is a read-only GET of
+  //   /api/v1/transactions/dated_ahead, takes no argument, and passes the
+  //   rows, Decimal strings included, through unchanged.
+  it("issues a GET to /transactions/dated_ahead for portfolixir.transactions.dated_ahead", async () => {
+    const { client, requests } = createRecordingClient({
+      data: {
+        as_of: "2026-12-03",
+        time_zone: "UTC",
+        note: "Each counts from its date",
+        remedy: "Correct a mistyped date",
+        rows: [{ id: 51, type: "deposit", date: "2026-12-08", days_ahead: 5, gross_amount: "500" }]
+      }
+    });
+
+    const result = await callTool(client, "portfolixir.transactions.dated_ahead", {});
+
+    assert.equal(requests[0].method, "GET");
+    assert.equal(requests[0].path, "/api/v1/transactions/dated_ahead");
+    assert.match(result.content[0].text, /"gross_amount":\s*"500"/);
+
+    const definition = listTools().find(
+      (tool) => tool.name === "portfolixir.transactions.dated_ahead"
+    );
+    assert.equal(definition?.annotations?.readOnlyHint, true);
+  });
+  // --- S33 D4 end ---
 
   // User story (#1371; ADR-0053, amendment of 2026-11-02):
   // As the operating LLM agent,
