@@ -193,6 +193,10 @@ the owner's instance only the owner can see, and correcting them is the
 owner's act. A booking that states both amounts of a real exchange would be a
 new transaction shape and goes to the idea list, not into this batch.
 
+**Adopted as recommended with this triage by the merge of #1487 on
+2026-11-24** (the tracker #1534 records it; this line was added by
+the Sprint 33 planning PR, which builds on it).
+
 ### D-3 — The CSV reader refuses a number that is not German notation. **Recommend: yes, with a release note.**
 
 Today it guesses (N-03). The form reader refuses an ambiguous figure and the
@@ -204,6 +208,10 @@ by notation (a cell that is valid in both notations with different values);
 the second line of defence in this batch is to show amounts on the preview. A
 warning when quantity times price is far from the amount goes to the idea
 list.
+
+**Adopted as recommended with this triage by the merge of #1487 on
+2026-11-24** (the tracker #1534 records it; this line was added by
+the Sprint 33 planning PR, which builds on it).
 
 ### D-4 — An argument a route or a tool does not take is refused. **Recommend: yes; it is the Sprint 25 rule applied everywhere.**
 

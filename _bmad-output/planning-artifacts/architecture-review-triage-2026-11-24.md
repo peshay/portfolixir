@@ -811,6 +811,10 @@ decides it, and either choice moves a figure you steer by.**
   midnight is "ahead" until midnight UTC and would not show until then. The
   data-quality row names it, and setting `TZ` removes the case.
 
+**Adopted as recommended with this triage by the merge of #1487 on
+2026-11-24** (the tracker #1537 records it; this line was added by
+the Sprint 33 planning PR, which builds on it).
+
 **AD-2. Which price is today's price (R-001 (D2-01)). Put to you: two recorded rules
 disagree, and either choice moves a served money figure.**
 
@@ -852,6 +856,10 @@ walked portfolio's own (ADR-0010). One recorded rule has to yield.
   engines differ here, and the one price function takes "whose bookings" as
   an argument. Decide between (i) and (ii) the day a second portfolio
   matters.
+
+**Adopted as recommended with this triage by the merge of #1487 on
+2026-11-24** (the tracker #1537 records it; this line was added by
+the Sprint 33 planning PR, which builds on it).
 
 **AD-3. What a plan sums to when a parent category is blank (R-003 (O4-01)). Put to
 you: it moves the base every drift figure is measured against.** A plan with a
