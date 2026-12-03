@@ -66,8 +66,8 @@ defmodule PortfolixirWeb.CopyDialogStatesLiveTest do
     #
     # Acceptance criteria:
     # - The basis line reads "One row per depot and security, valued at the
-    #   latest stored price or, without a quote, at the last own trade price."
-    #   (#1332), then the market value's currency (D-9), and names neither
+    #   newer of the latest stored close and the last own booked price."
+    #   (#1332; #1508), then the market value's currency (D-9), and names neither
     #   the API nor a projection.
     test "the Positions basis line is about the rows", %{conn: conn} do
       Classifications.ensure_builtins()
@@ -80,8 +80,8 @@ defmodule PortfolixirWeb.CopyDialogStatesLiveTest do
       # #1435 (4), L5 (board ux-design-2026-11-12-sprint29/06 ⑤): one
       # sentence on the line, what the total sums behind its ⓘ.
       assert basis =~
-               "One row per depot and security, valued at the latest stored price or, " <>
-                 "without a quote, at the last own trade price."
+               "One row per depot and security, valued at the newer of the latest " <>
+                 "stored close and the last own booked price."
 
       tip =
         view

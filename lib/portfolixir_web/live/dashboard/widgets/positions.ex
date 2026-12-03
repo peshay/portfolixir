@@ -421,7 +421,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
          <details> is not phrasing content. --%>
     <div class="summary-basis" data-role="positions-basis">
       <%= gettext(
-        "One row per depot and security, valued at the latest stored price or, without a quote, at the last own trade price."
+        "One row per depot and security, valued at the newer of the latest stored close and the last own booked price."
       ) %>
       <AppShell.section_info>
         <:line>

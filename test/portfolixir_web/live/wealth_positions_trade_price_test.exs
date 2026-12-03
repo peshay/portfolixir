@@ -153,7 +153,7 @@ defmodule PortfolixirWeb.WealthPositionsTradePriceTest do
     assert Decimal.equal?(rows_sum, valuation.total_value)
 
     basis = view |> element(~s([data-role="positions-basis"])) |> render()
-    assert basis =~ "without a quote, at the last own trade price"
+    assert basis =~ "the newer of the latest stored close and the last own booked price"
     assert basis =~ "Market value in EUR"
   end
 
@@ -173,7 +173,7 @@ defmodule PortfolixirWeb.WealthPositionsTradePriceTest do
     assert row_cells(view, ctx.dark)["latest_price"] == "— kein Preis · nicht in der Summe"
 
     basis = view |> element(~s([data-role="positions-basis"])) |> render()
-    assert basis =~ "oder, ohne Kurs, zum letzten eigenen Handelspreis"
+    assert basis =~ "zum neueren aus zuletzt gespeichertem Kurs und letztem eigenen Buchungspreis"
   end
 
   # User story (Sprint 22 closing act, S3 on the R8 surface):

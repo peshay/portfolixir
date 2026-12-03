@@ -503,7 +503,7 @@ defmodule PortfolixirWeb.ClassificationsLive do
         <div :if={@results} class="summary-basis tree-basis" data-role="category-result-basis">
           <span><%= StoredText.isolate(gettext("View %{name}", name: StoredText.slot(:name)),
               name: view_name(@active_view)
-            ) %>&nbsp;· <%= gettext("in %{currency}", currency: @results.base_currency) %>&nbsp;· <%= gettext("Result: today's composition, not a period return") %>&nbsp;· <%= gettext("prices: the latest quote, without one the last own trade price") %></span>
+            ) %>&nbsp;· <%= gettext("in %{currency}", currency: @results.base_currency) %>&nbsp;· <%= gettext("Result: today's composition, not a period return") %>&nbsp;· <%= gettext("prices: the newer of the latest quote and the last own booked price") %></span>
           <details class="metric-tooltip metric-tooltip--inline" data-role="category-result-info">
             <summary aria-label={gettext("About the result")}>ⓘ</summary>
             <p role="tooltip">

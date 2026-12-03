@@ -242,8 +242,8 @@ defmodule PortfolixirWeb.ClassificationTreeRowsTest do
   #   price"; a quoted member's does not.
   # - The category's cost and result count it; the excluded note keeps only
   #   the member no rule can value.
-  # - The basis line names the price rule: "prices: the latest quote,
-  #   without one the last own trade price".
+  # - The basis line names the price rule: "prices: the newer of the latest
+  #   quote and the last own booked price" (#1508).
   test "a trade-priced member names its price source and counts in cost and result",
        %{conn: conn} do
     world = base_world()
@@ -298,7 +298,7 @@ defmodule PortfolixirWeb.ClassificationTreeRowsTest do
     refute excluded =~ "Traded AG"
 
     assert text(Floki.find(doc, ~s([data-role="category-result-basis"]))) =~
-             " · prices: the latest quote, without one the last own trade price"
+             " · prices: the newer of the latest quote and the last own booked price"
 
     {:ok, de, _html} = live(conn, "/classifications/#{classification.id}?locale=de")
     render_async(de)
@@ -307,6 +307,6 @@ defmodule PortfolixirWeb.ClassificationTreeRowsTest do
     assert text(value_of.(de_doc, "Traded AG")) == "zum Handelspreis 1.000,00"
 
     assert text(Floki.find(de_doc, ~s([data-role="category-result-basis"]))) =~
-             "Kurse: der neueste, ohne Kurs der letzte eigene Handelspreis"
+             "Kurse: der neuere aus letztem Kurs und letztem eigenen Buchungspreis"
   end
 end
