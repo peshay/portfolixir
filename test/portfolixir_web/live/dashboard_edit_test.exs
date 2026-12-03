@@ -201,6 +201,11 @@ defmodule PortfolixirWeb.DashboardEditTest do
            |> text() =~ ~r/Wertentwicklung\s+S L XL/
 
     assert journal_count() == 1
+
+    # The three pages' widget reads run as async tasks under this test's
+    # sandbox connection; they finish here, never after the test, where a
+    # read loses its connection and logs (the log-noise gate, #927).
+    for page <- [template, view, english], do: render_async(page)
   end
 
   # User story:
