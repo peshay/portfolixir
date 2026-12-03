@@ -283,7 +283,7 @@ defmodule PortfolixirWeb.Transactions.LedgerChecks do
   # --- S33 L1 end ---
 
   # --- S33 D4 begin ---
-  defp note_text(%{check: "dated_ahead", count: count}) do
+  defp note_text(%{check: "dated_ahead", count: count, rows: rows}) do
     ngettext(
       "Filtered: %{count} booking dated after today",
       "Filtered: %{count} bookings dated after today",
@@ -292,7 +292,20 @@ defmodule PortfolixirWeb.Transactions.LedgerChecks do
       " — " <>
       gettext(
         "each counts from its date: until then it is in no balance, holding or total, as the performance applies it only on its day. A value-dated booking is correct as it stands; correct a mistyped date yourself (Edit). Today is the server's day in its time zone, the day in UTC with TZ empty. Nothing is changed automatically."
-      )
+      ) <> split_correction(rows)
+  end
+
+  # A split row refuses the edit (its date is fixed, U1 #912): where one
+  # is listed, the note says how a split is corrected, as the read's
+  # remedy does.
+  defp split_correction(rows) do
+    if Enum.any?(rows, &(&1.type == "split")),
+      do:
+        " " <>
+          gettext(
+            "A split refuses the edit: delete it whole (Delete split) and record it again with its date (Record split)."
+          ),
+      else: ""
   end
 
   # A booking dated ahead may be right (value-dated), so its note is at
