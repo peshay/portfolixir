@@ -49,9 +49,30 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
     assert newest["endpoints"] != [] or newest["tools"] != [] or
              newest["parameters"] != []
 
-    # Sprint 33's sprint PR (version 34). Dated strictly after entry 33, so
-    # since=2026-11-25 still returns it. Each story appends its own items
-    # between its own markers.
+    # Sprint 34's sprint PR (version 35). Dated 2026-12-03 as entry 34 is
+    # (a date is never in the future), so since=2026-12-02 returns both.
+    # Each story appends its own items between its own markers.
+    assert newest["version"] == 35
+    assert newest["date"] == "2026-12-03"
+
+    # --- S34 C1 begin ---
+    # C1 (ADR-0062's amendment of 2026-12-03, points 1 and 6): four kinds
+    # take M in the catalogue.
+    assert newest["summary"] =~ "Sprint 34, C1 (ADR-0062's amendment of 2026-12-03): "
+
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(&1, "GET /api/v1/widgets (portfolixir.dashboards.list)") and
+                 &1 =~ "data_quality" and &1 =~ "due" and &1 =~ "off_target" and
+                 &1 =~ "movers")
+           )
+
+    # --- S34 C1 end ---
+
+    # Sprint 33's sprint PR (version 34), found by version from Sprint 34
+    # on. Dated strictly after entry 33, so since=2026-11-25 still returns
+    # it. Each story appends its own items between its own markers.
+    newest = Enum.find(data["entries"], &(&1["version"] == 34))
     assert newest["version"] == 34
     assert newest["date"] == "2026-12-03"
 

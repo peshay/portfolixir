@@ -91,7 +91,8 @@ defmodule Portfolixir.Dashboards.LayoutTest do
     assert refusal([Map.delete(item("movers", "L", 1, 1), "size")]) ==
              %{index: 0, field: "size", reason: :missing}
 
-    assert refusal([item("movers", "M", 1, 1)]) ==
+    # „Fällig“ takes S and M (Sprint 34 C1), so L is a size it lacks.
+    assert refusal([item("due", "L", 1, 1)]) ==
              %{index: 0, field: "size", reason: :unsupported_size}
 
     assert refusal([item("performance", "full", 1, 1)]) ==

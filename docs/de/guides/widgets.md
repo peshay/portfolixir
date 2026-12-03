@@ -70,13 +70,14 @@ die Summe auslässt, steht als eine Zeile im Fuß.
 
 ## Datenqualität
 
-`data_quality` · Größen S, L
+`data_quality` · Größen S, M, L
 
 Die Datenbefunde über die gehaltenen Wertpapiere und die Prüfungen des
 Hauptbuchs. **S** die drei schwersten als kurze gezählte Zeilen und wie
 viele weitere; **L** jeder Befund als Zeile mit seinem ganzen Satz,
 darunter, was er an der Summe ändert, und die Schweregrade in Worten im
 Kopf. Jede Zahl ist die Länge der Liste, die ihr Link öffnet.
+**M** die Befunde als Zeilen, zwei S breit.
 
 **Quelle:**
 
@@ -97,6 +98,14 @@ Kopf. Jede Zahl ist die Länge der Liste, die ihr Link öffnet.
 
 <figure class="widget-gallery">
 <picture>
+<source srcset="/assets/widgets/data_quality-m-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/data_quality-m-light.png 2x" src="/assets/widgets/data_quality-m-light.png" alt="Datenqualität in M" loading="lazy">
+</picture>
+<figcaption>M</figcaption>
+</figure>
+
+<figure class="widget-gallery">
+<picture>
 <source srcset="/assets/widgets/data_quality-l-dark.png 2x" media="(prefers-color-scheme: dark)">
 <img srcset="/assets/widgets/data_quality-l-light.png 2x" src="/assets/widgets/data_quality-l-light.png" alt="Datenqualität in L" loading="lazy">
 </picture>
@@ -105,11 +114,12 @@ Kopf. Jede Zahl ist die Länge der Liste, die ihr Link öffnet.
 
 ## Fällig
 
-`due` · Größen S
+`due` · Größen S, M
 
 Die datierten Fakten zu jedem Wertpapier im Katalog, gehalten oder nicht, in
 den nächsten 30 Tagen: die nächsten zwei auf je einer Zeile, der Rest hinter
 „+n weitere“.
+**M** die Grundlage, dann die datierten Termine der 30 Tage als Zeilen, so viele, wie die Kachel fasst.
 
 **Quelle:**
 
@@ -123,13 +133,22 @@ den nächsten 30 Tagen: die nächsten zwei auf je einer Zeile, der Rest hinter
 <figcaption>S</figcaption>
 </figure>
 
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/due-m-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/due-m-light.png 2x" src="/assets/widgets/due-m-light.png" alt="Fällig in M" loading="lazy">
+</picture>
+<figcaption>M</figcaption>
+</figure>
+
 ## Abseits des Ziels
 
-`off_target` · Größen S, L
+`off_target` · Größen S, M, L
 
 Die Kategorien, die ±5 pp oder mehr von ihrem Sollgewicht abweichen, auf
 jeder Ebene des Steuerungsbaums. **S** ihre Anzahl; **L** die Liste, jede
 mit ihrer Drift als Balken und in Geld.
+**M** die Liste, jede mit ihrer Abweichung.
 
 **Quelle:**
 
@@ -141,6 +160,14 @@ mit ihrer Drift als Balken und in Geld.
 <img srcset="/assets/widgets/off_target-s-light.png 2x" src="/assets/widgets/off_target-s-light.png" alt="Abseits des Ziels in S" loading="lazy">
 </picture>
 <figcaption>S</figcaption>
+</figure>
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/off_target-m-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/off_target-m-light.png 2x" src="/assets/widgets/off_target-m-light.png" alt="Abseits des Ziels in M" loading="lazy">
+</picture>
+<figcaption>M</figcaption>
 </figure>
 
 <figure class="widget-gallery">
@@ -205,12 +232,13 @@ werden nie gespeichert; die Benchmarks sind die auf Vermögen gewählten.
 
 ## Tops und Flops
 
-`movers` · Größen S, L
+`movers` · Größen S, M, L
 
 Welche Namen die Ansicht im Fenster des Zeitraums bewegt haben. **S** die
 zwei höchsten und die zwei niedrigsten Kursrenditen, jede mit ihrem Balken;
 **L** die höchsten und niedrigsten der Kursrendite oder des Beitrags (der
 Schalter im Kopf), jede Zeile mit ihrem Balken.
+**M** die höchsten und niedrigsten, zwei S breit.
 
 **Quelle:**
 
@@ -223,6 +251,14 @@ Schalter im Kopf), jede Zeile mit ihrem Balken.
 <img srcset="/assets/widgets/movers-s-light.png 2x" src="/assets/widgets/movers-s-light.png" alt="Tops und Flops in S" loading="lazy">
 </picture>
 <figcaption>S</figcaption>
+</figure>
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/movers-m-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/movers-m-light.png 2x" src="/assets/widgets/movers-m-light.png" alt="Tops und Flops in M" loading="lazy">
+</picture>
+<figcaption>M</figcaption>
 </figure>
 
 <figure class="widget-gallery">

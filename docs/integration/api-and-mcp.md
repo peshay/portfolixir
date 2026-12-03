@@ -5401,7 +5401,8 @@ without reading the code: `{"data": {"widgets", "groups", "grid",
   `cash_accounts`), `title`
   (English) and `title_key` (`{context, msgid}`, the message the screen
   translates), `group`, `sizes` (a subset of `S`, `M`, `L`, `XL`, `row`
-  and `full`, smallest first), `source` (`routes`, the `GET /api/v1/...` routes it draws;
+  and `full`, smallest first; since Sprint 34 `data_quality`, `due`,
+  `off_target` and `movers` take `M`), `source` (`routes`, the `GET /api/v1/...` routes it draws;
   `function`, the context function behind them; `note`, where the figures
   have no route of their own), `period` (`"none"`, or `{periods, param,
   values, ranges, years, keyed, translated}`: the dashboard periods it

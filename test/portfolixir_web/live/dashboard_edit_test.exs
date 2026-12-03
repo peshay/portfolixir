@@ -183,7 +183,8 @@ defmodule PortfolixirWeb.DashboardEditTest do
              {"Zeile", ["false"]}
            ]
 
-    assert sizes.("movers") == [{"S", ["false"]}, {"L", ["true"]}]
+    # Since Sprint 34 C1 „Tops und Flops“ takes M.
+    assert sizes.("movers") == [{"S", ["false"]}, {"M", ["false"]}, {"L", ["true"]}]
     # One size, no switch (Crashes im Vergleich takes L only, Sprint 32 E4).
     assert sizes.("crashes") == []
 

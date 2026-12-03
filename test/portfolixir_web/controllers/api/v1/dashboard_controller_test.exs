@@ -48,7 +48,9 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
   #   msgid and its context), its group, its sizes, its source (routes, the
   #   context function, the note), its period rule ("none", or the periods
   #   it answers, the source's parameter, its values, the trailing ranges
-  #   and the translated ones), its scope and its compact flag.
+  #   and the translated ones), its scope and its compact flag; since
+  #   Sprint 34 C1 „Datenqualität“, „Fällig“, „Abseits des Ziels“ and
+  #   „Tops und Flops“ take M.
   # - It answers the groups with their titles, the grid (12 columns, the
   #   highest row, the item cap and each grid size's columns and rows; full
   #   is a page, never placed), the dashboard periods and their default, and
@@ -68,7 +70,7 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
              "title" => "Tops and flops",
              "title_key" => %{"context" => "widget kind", "msgid" => "Tops and flops"},
              "group" => "performance",
-             "sizes" => ["S", "L"],
+             "sizes" => ["S", "M", "L"],
              "source" => %{
                "routes" => ["GET /api/v1/movers", "GET /api/v1/views/:view_id/movers"],
                "function" => "Portfolixir.Portfolios.Performance.Movers.read/3",
@@ -115,6 +117,14 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
              "scope" => "view",
              "compact" => true
            }
+
+    # ADR-0062's amendment of 2026-12-03, points 1 and 6 (Sprint 34 C1):
+    # four kinds gain an M, which takes the list their desk S drew.
+    sizes = Map.new(data["widgets"], &{&1["key"], &1["sizes"]})
+    assert sizes["data_quality"] == ["S", "M", "L"]
+    assert sizes["due"] == ["S", "M"]
+    assert sizes["off_target"] == ["S", "M", "L"]
+    assert sizes["movers"] == ["S", "M", "L"]
 
     crashes = Enum.find(data["widgets"], &(&1["key"] == "crashes"))
     assert crashes["period"] == "none"
@@ -452,7 +462,7 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
     refusals = [
       {[Map.put(movers, "kind", "ticker_tape")],
        %{"index" => 0, "field" => "kind", "reason" => "unknown_kind"}},
-      {[Map.put(movers, "size", "M")],
+      {[Map.put(movers, "size", "XL")],
        %{"index" => 0, "field" => "size", "reason" => "unsupported_size"}},
       {[Map.put(movers, "col", 8)], %{"index" => 0, "field" => "col", "reason" => "off_grid"}},
       {[movers, Map.put(movers, "col", 4)],

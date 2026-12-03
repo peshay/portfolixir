@@ -70,7 +70,7 @@ its change.
 
 ## Data quality
 
-`data_quality` · sizes S, L
+`data_quality` · sizes S, M, L
 
 The data findings over the held securities and the ledger's checks. **S**
 the three most severe as short counted lines and how many more; **L** every
@@ -78,6 +78,7 @@ finding as a row with its full sentence, what it does to the total under it,
 and the severities in words in the head. Each count is the length of the
 list its link opens. On a phone, S shows how many findings there are and
 the most severe one's line.
+**M** the findings as rows, two S wide.
 
 **Source:**
 
@@ -98,6 +99,14 @@ the most severe one's line.
 
 <figure class="widget-gallery">
 <picture>
+<source srcset="/assets/widgets/data_quality-m-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/data_quality-m-light.png 2x" src="/assets/widgets/data_quality-m-light.png" alt="Data quality at M" loading="lazy">
+</picture>
+<figcaption>M</figcaption>
+</figure>
+
+<figure class="widget-gallery">
+<picture>
 <source srcset="/assets/widgets/data_quality-l-dark.png 2x" media="(prefers-color-scheme: dark)">
 <img srcset="/assets/widgets/data_quality-l-light.png 2x" src="/assets/widgets/data_quality-l-light.png" alt="Data quality at L" loading="lazy">
 </picture>
@@ -106,11 +115,12 @@ the most severe one's line.
 
 ## Due
 
-`due` · sizes S
+`due` · sizes S, M
 
 The dated facts about any security in the catalogue, held or not, falling in
 the next 30 days: the next two on a line each, the rest behind „+n more“.
 On a phone the next date and its security, the rest behind „+n more“.
+**M** the basis, then the dated facts of the 30 days as rows, as many as the tile holds.
 
 **Source:**
 
@@ -124,13 +134,22 @@ On a phone the next date and its security, the rest behind „+n more“.
 <figcaption>S</figcaption>
 </figure>
 
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/due-m-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/due-m-light.png 2x" src="/assets/widgets/due-m-light.png" alt="Due at M" loading="lazy">
+</picture>
+<figcaption>M</figcaption>
+</figure>
+
 ## Off target
 
-`off_target` · sizes S, L
+`off_target` · sizes S, M, L
 
 The categories ±5 pp or more off their target weight, at every level of the
 steering tree. **S** their count, on a phone too; **L** the list, each with
 its drift as a bar and in money.
+**M** the list, each with its drift.
 
 **Source:**
 
@@ -142,6 +161,14 @@ its drift as a bar and in money.
 <img srcset="/assets/widgets/off_target-s-light.png 2x" src="/assets/widgets/off_target-s-light.png" alt="Off target at S" loading="lazy">
 </picture>
 <figcaption>S</figcaption>
+</figure>
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/off_target-m-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/off_target-m-light.png 2x" src="/assets/widgets/off_target-m-light.png" alt="Off target at M" loading="lazy">
+</picture>
+<figcaption>M</figcaption>
 </figure>
 
 <figure class="widget-gallery">
@@ -205,12 +232,13 @@ are the page's, never stored; the benchmarks are the ones picked on Wealth.
 
 ## Tops and flops
 
-`movers` · sizes S, L
+`movers` · sizes S, M, L
 
 Which names moved the view in the period's window. **S** the two highest and
 the two lowest price returns, each with its bar; **L** the highest and
 lowest of the price return or the contribution (the switch in the head),
 every row with its bar.
+**M** the highest and lowest, two S wide.
 
 **Source:**
 
@@ -223,6 +251,14 @@ every row with its bar.
 <img srcset="/assets/widgets/movers-s-light.png 2x" src="/assets/widgets/movers-s-light.png" alt="Tops and flops at S" loading="lazy">
 </picture>
 <figcaption>S</figcaption>
+</figure>
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/movers-m-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/movers-m-light.png 2x" src="/assets/widgets/movers-m-light.png" alt="Tops and flops at M" loading="lazy">
+</picture>
+<figcaption>M</figcaption>
 </figure>
 
 <figure class="widget-gallery">
