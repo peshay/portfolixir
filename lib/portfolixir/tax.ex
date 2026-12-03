@@ -419,9 +419,10 @@ defmodule Portfolixir.Tax do
 
   `opts[:today]` injects the clock (AR-2) and defaults to `Portfolixir.Clock.today/0`;
   an `as_of` after it is rejected. When the caller supplies no
-  `church_tax_rate`, the holder's profile in force at `as_of` supplies it and
-  the resolved value is then **frozen on the row** — a later profile edit
-  changes future prefills, never a recorded transcription.
+  `church_tax_rate` (the key absent, `nil` or empty), the holder's profile in
+  force at `as_of` supplies it and the resolved value is then **frozen on the
+  row** — a later profile edit changes future prefills, never a recorded
+  transcription. A rate the caller sends is kept, `0` included (#1492).
   """
   @spec create_snapshot(Actor.t(), map(), keyword()) ::
           {:ok, StatementSnapshot.t()} | {:error, Ecto.Changeset.t()}
@@ -665,13 +666,14 @@ defmodule Portfolixir.Tax do
   # as_of back out of the cast, the second is built with the profile-resolved
   # rate injected, so the hard C2 rule validates against the rate the row will
   # actually carry. Re-casting rather than `put_change` keeps atom- and
-  # string-keyed attrs both working.
+  # string-keyed attrs both working. "Supplied" is read from the caller's
+  # attributes, so a sent 0 is kept (S33 L3, #1492, N-04).
   defp snapshot_changeset(attrs, today) do
     probe = StatementSnapshot.changeset(%StatementSnapshot{}, attrs, today)
     holder = Ecto.Changeset.get_field(probe, :holder)
     as_of = Ecto.Changeset.get_field(probe, :as_of)
 
-    with nil <- Ecto.Changeset.get_change(probe, :church_tax_rate),
+    with false <- StatementSnapshot.church_tax_rate_supplied?(probe),
          # A date outside the shared bound is the probe's field error, never
          # a lookup (E25 S4, F70).
          true <- is_binary(holder) and BoundedDate.within?(as_of),
