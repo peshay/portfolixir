@@ -207,6 +207,12 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "for example a removal and a deposit, each in its account's currency; nothing is " <>
           "rewritten. The tool's arrival raises each profile's schema budget by its own " <>
           "581 bytes; transactions.rate_only's description drops two parentheses (#1490)",
+        "GET /api/v1/transactions/cross_currency_transfer " <>
+          "(portfolixir.transactions.cross_currency_transfer), added in the closing act: " <>
+          "each row's settlement_amount, the stored cash as a Decimal string (null where " <>
+          "none is stored), beside settlement_fx_rate: the cash the operator most likely " <>
+          "meant to move, for the remedy's removal and deposit. The tool's description " <>
+          "names it at its 581 bytes",
         # --- S33 L1 end ---
         # --- S33 D3 begin ---
         "GET /api/v1/portfolios/:portfolio_id/snapshots/:id/comparison " <>
