@@ -1101,8 +1101,14 @@ defmodule Portfolixir.Portfolios.Performance do
   #     asymmetry ADR-0027 §2 already records as its own follow-up, and taking
   #     it out here would half-fix the wrong gap.
   #
-  # Scope-aware for the same reason the flow is: in a scoped walk only a trade
-  # whose CASH leg is in view moved money the view can see.
+  # Scope-aware by the trade's SHARES (ADR-0027's amendment of 2026-12-03,
+  # #1510): in a scoped walk a trade's fees and taxes are a cost of the view
+  # when its quantity leg is in the view, which is exactly when they lowered
+  # the view's return. Units kept in view arrive (or leave) at the cash they
+  # cost, fees included, so the fee is in the day's factor; units outside the
+  # view take the fee with them inside the boundary outflow of the kept cash
+  # leg, and the factor is untouched. Where the trade's cash account sits
+  # decides nothing here (it does for the benchmark's `costs_paid`, ADR-0046).
   defp trade_costs(day_txs, context) do
     Enum.reduce(day_txs, @zero, fn tx, acc ->
       case trade_cost(tx, context) do
@@ -1136,7 +1142,10 @@ defmodule Portfolixir.Portfolios.Performance do
         true
 
       scope ->
-        not is_nil(tx.cash_account_id) and Buckets.cash_in_scope?(scope, tx.cash_account_id)
+        tx
+        |> Projection.effects()
+        |> Map.fetch!(:quantities)
+        |> Enum.any?(&qty_leg_in_scope?(&1, scope))
     end
   end
 
@@ -2429,8 +2438,28 @@ defmodule Portfolixir.Portfolios.Performance do
   # is a flow out at the moved value, so the position is not charged with the
   # move (ADR-0051 §6). A straddle's kept cash leg is flow and balance at
   # once: it nets out of the result, and nothing is kept for it.
-  defp keep_legs(kept, tx, %{straddle?: true} = legs, context),
-    do: add_flows(kept, booked_leg_values(legs.effect, legs.quantities, tx, context))
+  #
+  # A trade whose units are kept while its cash is not carries its fees and
+  # taxes as the position's costs, as the walk counts them (ADR-0051 §1's
+  # sentence of 2026-12-03, #1510): the boundary flow is the cash leg, so
+  # the position's flow is that less the costs, and flow plus costs is still
+  # exactly what the walk books, which keeps I1. A trade whose units are
+  # outside the view keeps nothing, its fee included.
+  defp keep_legs(kept, tx, %{straddle?: true} = legs, context) do
+    flows = booked_leg_values(legs.effect, legs.quantities, tx, context)
+
+    case trade_cost(tx, context) do
+      nil ->
+        add_flows(kept, flows)
+
+      cost ->
+        kept
+        |> add_flows(
+          Enum.map(flows, fn {security_id, value} -> {security_id, Decimal.sub(value, cost)} end)
+        )
+        |> add_to_position(tx.security_id, :costs, cost)
+    end
+  end
 
   defp keep_legs(kept, tx, legs, context), do: keep_internal(kept, tx.type, tx, legs, context)
 

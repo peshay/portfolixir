@@ -55,7 +55,8 @@ defmodule Portfolixir.Portfolios.ViewTradeCostsTest do
       })
 
   # A buy's gross_amount includes its fees and taxes (`Projection.buy_cost/1`),
-  # a sell's is the proceeds before them (`Projection.sell_proceeds/1`).
+  # a sell's is the proceeds credited after them (`Projection.sell_proceeds/1`):
+  # each is the cash the trade moved.
   defp trade!(world, type, depot, security, date, qty, price, opts \\ []) do
     fees = Decimal.new(Keyword.get(opts, :fees, "0"))
     taxes = Decimal.new(Keyword.get(opts, :taxes, "0"))
@@ -64,7 +65,7 @@ defmodule Portfolixir.Portfolios.ViewTradeCostsTest do
     gross =
       case type do
         "buy" -> value |> Decimal.add(fees) |> Decimal.add(taxes)
-        "sell" -> value
+        "sell" -> value |> Decimal.sub(fees) |> Decimal.sub(taxes)
       end
 
     book!(world, %{
@@ -289,6 +290,8 @@ defmodule Portfolixir.Portfolios.ViewTradeCostsTest do
   # Acceptance criteria (run C):
   # - Net 1,200 / 1,205 − 1, before costs 0, costs 5, frozen 0.
   # - The state is partly_recovered, outstanding 1 − 1,200 / 1,205.
+  # - The basis states the rule: in a view a trade's fees and taxes count
+  #   when its shares are in the view, wherever its cash account is.
   test "run C: a fee whose units are in the view is a cost of the view" do
     %{world: w, snapshot: snapshot, today: today} = run_c()
 
@@ -305,6 +308,9 @@ defmodule Portfolixir.Portfolios.ViewTradeCostsTest do
       "0.0041493775933609958506224066390041",
       "C gap"
     )
+
+    assert result.basis.costs_scope =~ "shares are in the view"
+    assert result.basis.costs_scope =~ "wherever its cash account is"
   end
 
   # User story (#1510, ADR-0051 §1's sentence of 2026-12-03, I1):

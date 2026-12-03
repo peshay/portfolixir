@@ -35,8 +35,10 @@ defmodule Portfolixir.Portfolios.Performance.Contribution do
       booking day's rate (ADR-0051's amendment of 2026-10-09, #928);
     * **costs** — the fees and taxes carried by the position's own trades
       (#708's trade costs, kept per security), read in the currency of the
-      trade's cash account (#1051), counted when the whole trade is inside
-      the scope; they count zero while that currency has no rate path to the
+      trade's cash account (#1051), counted in a view when the trade's
+      shares are in it, also when its cash account is not (ADR-0027's
+      amendment of 2026-12-03, #1510), so they sum to the walk's trade
+      costs; they count zero while that currency has no rate path to the
       base, as the account itself does (ADR-0010). The account is named under
       `unvalued_cash_accounts` for each day it closed holding money; cash paid
       in and spent on one day closes at zero and is not (#1117).
@@ -64,10 +66,12 @@ defmodule Portfolixir.Portfolios.Performance.Contribution do
   (ADR-0019): a dividend or a coupon credited to an in-view account is its
   security's income even when the position sits outside the view (the view
   received it), and one credited to an account outside the view is kept
-  nowhere; a trade whose cash leg is outside the view brings its units in at the
-  cash they cost, fees included, as a boundary flow, so it carries no cost
-  line of its own; a trade whose units leave the view only moves cash across
-  the edge and is kept nowhere.
+  nowhere; a trade whose cash leg is outside the view brings its units in (or
+  takes them out) at the cash they moved, fees included, as a boundary flow,
+  and that flow is kept as the position's net flow less the trade's fees and
+  taxes, which are its costs, as the walk counts them (#1510); a trade whose
+  units are outside the view only moves cash across the edge and is kept
+  nowhere, its fees and taxes included.
 
   **Exactness.** Every term is computed by the walk's own arithmetic, in
   `Decimal`. With conversion rates whose quotients terminate the identity is
@@ -437,11 +441,14 @@ defmodule Portfolixir.Portfolios.Performance.Contribution do
           "path that day: its cash leg less its fees and taxes, which are its costs), a " <>
           "delivery ± the value the walk's external flow gives it, a split and a transfer " <>
           "inside the scope 0, and a leg crossing a view's edge as its boundary flow " <>
-          "(ADR-0019); income is the dividends and the interest bookings that name the " <>
+          "(ADR-0019), a trade's units less the trade's fees and taxes, which are then " <>
+          "its costs; income is the dividends and the interest bookings that name the " <>
           "position's security (a bond's coupon), each as credited, also when credited to " <>
           "an in-scope account while the position sits outside the scope (ADR-0051, " <>
           "amendment of 2026-10-09); costs are the fees and taxes " <>
-          "on the position's own trades, read in the currency of the trade's cash account " <>
+          "on the position's own trades, in a view those whose shares are in the view, " <>
+          "wherever the cash account is, so they sum to the walk's trade costs (ADR-0027, " <>
+          "amendment of 2026-12-03), read in the currency of the trade's cash account " <>
           "(#708, #1051), and count zero while that currency has no rate path to the base, " <>
           "as the account does (ADR-0010; the account is named under " <>
           "unvalued_cash_accounts for each day it closed holding money, so cash paid in " <>
