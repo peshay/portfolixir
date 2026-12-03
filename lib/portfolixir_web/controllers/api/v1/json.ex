@@ -18,6 +18,7 @@ defmodule PortfolixirWeb.Api.V1.JSON do
   alias Portfolixir.Knowledge.SecurityNote
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.PnlDecomposition
+  alias Portfolixir.Ledger.PriceOnDay
   alias Portfolixir.Ledger.TradeReturn
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Portfolios.Allocation
@@ -787,8 +788,8 @@ defmodule PortfolixirWeb.Api.V1.JSON do
       avg_cost: decimal(holding.avg_cost),
       cost_basis: decimal(holding.cost_basis),
       latest_price: decimal(holding.latest_price),
-      # #1316, #1332 (ADR-0010): where the price comes from — the latest
-      # quote, or the last own trade price when the security has none.
+      # #1316, #1332 (ADR-0010): where the price comes from — the newest of
+      # the latest quote and the last own booked price (the price on today).
       price_source: reason(holding.price_source),
       price_date: date(holding.price_date),
       market_value: decimal(holding.market_value),
@@ -1189,7 +1190,9 @@ defmodule PortfolixirWeb.Api.V1.JSON do
 
   defp valuation_note(base_currency) do
     "Totals are in #{base_currency} (base_currency), converted via the EUR " <>
-      "hub at each position's stored rate; `price_source`, `price_date` and " <>
+      "hub at each position's stored rate. " <>
+      price_rule_note() <>
+      " `price_source`, `price_date` and " <>
       "`valued` indicate per-position price staleness (stale_priced_count " <>
       "counts quoted positions whose quote is older than the data-quality " <>
       "threshold; newest_quote_date is the newest stored quote date across " <>
@@ -1277,8 +1280,16 @@ defmodule PortfolixirWeb.Api.V1.JSON do
       "accounts). " <> price_flags_note()
   end
 
+  # #1508 (ADR-0010's amendment of 2026-12-03): every valuation form states
+  # the price rule, the one the performance walk reads for each day; the
+  # API reference sends a reader of the performance read here for it.
+  defp price_rule_note do
+    "Price: " <> PriceOnDay.basis(:instance) <> "."
+  end
+
   defp price_flags_note do
-    "`price_source`, `price_date` and `valued` indicate " <>
+    price_rule_note() <>
+      " `price_source`, `price_date` and `valued` indicate " <>
       "per-position price staleness (stale_priced_count counts quoted " <>
       "positions whose quote is older than the data-quality threshold; " <>
       "newest_quote_date is the newest stored quote date across the quoted, " <>
@@ -1563,7 +1574,8 @@ defmodule PortfolixirWeb.Api.V1.JSON do
   # #1368 (ADR-0010; plan D-4): the price rule is part of the computation
   # basis (AGENTS.md: every metric states it in its payload).
   @category_price_rule "Each member is priced by the valuation's rule: its latest quote, " <>
-                         "without one its last own trade price, each position naming it in " <>
+                         "or its last own booked price where that is newer or no quote " <>
+                         "exists (ADR-0010), each position naming it in " <>
                          "price_source (quote | trade) and price_date, so a category adds up " <>
                          "to what GET /api/v1/portfolios/:portfolio_id/valuation and the " <>
                          "holdings read give for the same positions; a member with neither is " <>
@@ -1680,7 +1692,7 @@ defmodule PortfolixirWeb.Api.V1.JSON do
             security_name: position.security_name,
             quantity: decimal(position.quantity),
             # #1368 (ADR-0010): where the member's price comes from -- the
-            # latest quote, or the last own trade price without one.
+            # newest of the latest quote and the last own booked price.
             price_source: reason(position.price_source),
             price_date: date(position.price_date),
             invested: decimal(position.invested),

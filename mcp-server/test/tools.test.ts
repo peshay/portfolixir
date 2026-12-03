@@ -5566,7 +5566,9 @@ describe("Portfolixir MCP tools", () => {
   // so that I neither take a trade-priced member for a gap nor expect the
   // roll-up to disagree with the valuation's total.
   //
-  // Acceptance criteria: the description names the price rule, price_source
+  // Acceptance criteria: the description names the price rule (since
+  // ADR-0010's amendment of 2026-12-03, #1508, the newer of the latest
+  // quote and the last own booked price), price_source
   // on each position, and that only a member with neither price is
   // no_usable_price.
   it("category_results names the price rule its members are valued by (#1368)", () => {
@@ -5575,7 +5577,7 @@ describe("Portfolixir MCP tools", () => {
     );
     const text = tool?.description ?? "";
 
-    assert.match(text, /latest quote, without one its last own trade price/);
+    assert.match(text, /newer of latest quote and last own booked price/);
     assert.match(text, /price_source \(quote \| trade\)/);
     assert.match(text, /neither quote nor trade price/);
   });

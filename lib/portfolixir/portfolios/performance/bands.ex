@@ -119,6 +119,7 @@ defmodule Portfolixir.Portfolios.Performance.Bands do
   alias Portfolixir.Classifications
   alias Portfolixir.Clock
   alias Portfolixir.Derived
+  alias Portfolixir.Ledger.PriceOnDay
   alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Portfolios.Performance.Contribution
@@ -1133,8 +1134,9 @@ defmodule Portfolixir.Portfolios.Performance.Bands do
         "a day on which a held security has no price, or no rate path to the base " <>
           "currency, counts zero in its band, as it counts zero in the series; prices and " <>
           "rates carry the most recent stored point on or before each day forward (a stored " <>
-          "close of 0 or below is not a price), and a security with no quote yet is " <>
-          "priced by its own latest trade (ADR-0010); the " <>
+          "close of 0 or below is not a price), and " <>
+          PriceOnDay.basis(:portfolio) <>
+          "; the " <>
           "contribution read of the same window names the affected positions and their " <>
           "days. A foreign-currency cash balance counts zero in the cash band on a day its " <>
           "currency has no rate path. A window holding no walked day is empty: start_date " <>

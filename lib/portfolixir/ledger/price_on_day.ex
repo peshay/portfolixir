@@ -165,6 +165,27 @@ defmodule Portfolixir.Ledger.PriceOnDay do
   end
 
   @doc """
+  The rule as the computation basis states it in a payload (AGENTS.md:
+  every metric states its basis in its payload): `:portfolio` for the
+  walk's reads, which price by the walked portfolio's own bookings,
+  `:instance` for the valuation's, which price by the whole instance's, in
+  the few words the valuation note and a holdings row's basis carry (the
+  slim reads' budget, `include_positions=false` and `fields=`).
+  """
+  @spec basis(:portfolio | :instance) :: String.t()
+  def basis(:portfolio) do
+    "a security's price on a day is its newest observation dated on or before " <>
+      "it — a close above 0, a priced buy or sell of the walked portfolio, or a " <>
+      "priced delivery where nothing priced the security before it or a retired " <>
+      "security's close has no later close — and on one day a close wins over a " <>
+      "booking's price (ADR-0010)"
+  end
+
+  def basis(:instance) do
+    "the newest close or booked price of any portfolio (ADR-0010)"
+  end
+
+  @doc """
   The price on `day` of every security in `security_ids`, from the whole
   instance's bookings (`:instance`, the valuation's argument, #406), in the
   current display basis (ADR-0028 §2): `%{security_id => price | nil}`.

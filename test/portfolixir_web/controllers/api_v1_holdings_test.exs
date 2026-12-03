@@ -517,7 +517,8 @@ defmodule PortfolixirWeb.ApiV1HoldingsTest do
     assert none["price_source"] == nil
     assert none["price_date"] == nil
 
-    assert response["computation_basis"]["latest_price"] =~ "last own trade price"
+    assert response["computation_basis"]["latest_price"] =~
+             "the newest close or booked price of any portfolio"
 
     rows_sum =
       response["data"]

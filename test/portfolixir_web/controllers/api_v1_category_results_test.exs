@@ -707,7 +707,7 @@ defmodule PortfolixirWeb.ApiV1CategoryResultsTest do
 
       assert data["basis_note"] =~
                "Each member is priced by the valuation's rule: its latest quote, " <>
-                 "without one its last own trade price"
+                 "or its last own booked price where that is newer or no quote exists"
     end
   end
 end
