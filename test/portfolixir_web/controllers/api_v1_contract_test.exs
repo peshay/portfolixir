@@ -49,9 +49,41 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
     assert newest["endpoints"] != [] or newest["tools"] != [] or
              newest["parameters"] != []
 
-    # Sprint 32's sprint PR (version 33). Dated strictly after entry 32, so
-    # since=2026-11-24 still returns it. Each story appends its own items
+    # Sprint 33's sprint PR (version 34). Dated strictly after entry 33, so
+    # since=2026-11-25 still returns it. Each story appends its own items
     # between its own markers.
+    assert newest["version"] == 34
+    assert newest["date"] == "2026-12-03"
+
+    # --- S33 L1 begin ---
+    # L1 (#1490, N-02): the write refused and the read-only check.
+    assert newest["summary"] =~ "Sprint 33, L1 (#1490, N-02): "
+    assert "GET /api/v1/transactions/cross_currency_transfer" in newest["endpoints"]
+    assert "portfolixir.transactions.cross_currency_transfer" in newest["tools"]
+
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(
+                 &1,
+                 "POST /api/v1/transactions and PATCH /api/v1/transactions/:id"
+               ) and
+                 &1 =~ "errors.cash_account_id" and &1 =~ "settlement_fx_rate")
+           )
+
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(
+                 &1,
+                 "GET /api/v1/transactions/cross_currency_transfer (portfolixir.transactions.cross_currency_transfer)"
+               ) and &1 =~ "(#1490)")
+           )
+
+    # --- S33 L1 end ---
+
+    # Sprint 32's sprint PR (version 33), found by version from Sprint 33
+    # on. Dated strictly after entry 32, so since=2026-11-24 still returns
+    # it. Each story appends its own items between its own markers.
+    newest = Enum.find(data["entries"], &(&1["version"] == 33))
     assert newest["version"] == 33
     assert newest["date"] == "2026-11-25"
 

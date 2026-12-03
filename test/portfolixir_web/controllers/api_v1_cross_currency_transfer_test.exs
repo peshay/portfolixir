@@ -69,4 +69,76 @@ defmodule PortfolixirWeb.ApiV1CrossCurrencyTransferTest do
 
     assert Repo.aggregate(Transaction, :count) == before
   end
+
+  # User story (#1490, N-02):
+  # As an API client (and the LLM I connect over MCP),
+  # I want the stored cash transfers between two currencies over the API,
+  # so that a transfer booked before the refusal is visible without a
+  # console, with both accounts and the remedy, and is corrected by the
+  # operator, never rewritten.
+  #
+  # Acceptance criteria:
+  # - GET /api/v1/transactions/cross_currency_transfer lists the stored
+  #   transfer from the USD account to the EUR account with its figures as
+  #   Decimal strings and both accounts with their names and currencies;
+  #   the response is self-describing (as_of, note, remedy) and the read
+  #   writes nothing.
+  # - A transfer between two accounts of one currency is not listed.
+  test "GET /api/v1/transactions/cross_currency_transfer lists the stored transfer",
+       %{conn: conn, world: world, dollars: dollars} do
+    stored = insert_cross_currency_transfer!(world, dollars, world.cash)
+    before = Repo.aggregate(Transaction, :count)
+
+    %{"data" => data} =
+      conn
+      |> api_conn()
+      |> get("/api/v1/transactions/cross_currency_transfer")
+      |> json_response(200)
+
+    assert data["as_of"] == Date.to_iso8601(Portfolixir.Clock.today())
+    assert data["note"] =~ "two currencies"
+    assert data["remedy"] =~ "DELETE /api/v1/transactions/:id"
+
+    assert data["rows"] == [
+             %{
+               "id" => stored.id,
+               "portfolio_id" => world.portfolio.id,
+               "date" => "2026-03-02",
+               "currency_code" => "EUR",
+               "gross_amount" => "100",
+               "settlement_fx_rate" => "1.1",
+               "cash_account_id" => dollars.id,
+               "cash_account_name" => "Dollar Cash",
+               "cash_account_currency_code" => "USD",
+               "counter_cash_account_id" => world.cash.id,
+               "counter_cash_account_name" => "Euro Cash",
+               "counter_cash_account_currency_code" => "EUR"
+             }
+           ]
+
+    assert Repo.aggregate(Transaction, :count) == before
+  end
+
+  # A transfer stored before the refusal, inserted below the ledger the way
+  # the other checks' tests store a pre-guard row.
+  defp insert_cross_currency_transfer!(world, from, to) do
+    {:ok, row} =
+      Repo.transaction(fn ->
+        {type, _label} = Actor.to_columns(Actor.owner_ui())
+        Repo.query!("SELECT set_config('portfolixir.journal_actor', $1, true)", [type])
+
+        Repo.insert!(%Transaction{
+          portfolio_id: world.portfolio.id,
+          type: "cash_transfer",
+          date: ~D[2026-03-02],
+          cash_account_id: from.id,
+          counter_cash_account_id: to.id,
+          gross_amount: Decimal.new("100.00"),
+          currency_code: "EUR",
+          settlement_fx_rate: Decimal.new("1.1")
+        })
+      end)
+
+    row
+  end
 end

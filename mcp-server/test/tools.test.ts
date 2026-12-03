@@ -71,6 +71,9 @@ describe("Portfolixir MCP tools", () => {
       "portfolixir.transactions.delete",
       "portfolixir.transactions.rate_only",
       "portfolixir.transactions.cash_mismatch",
+      // --- S33 L1 begin ---
+      "portfolixir.transactions.cross_currency_transfer",
+      // --- S33 L1 end ---
       "portfolixir.splits.preview",
       "portfolixir.splits.create",
       "portfolixir.splits.delete",
@@ -1282,6 +1285,48 @@ describe("Portfolixir MCP tools", () => {
     const definition = listTools().find((tool) => tool.name === "portfolixir.transactions.rate_only");
     assert.equal(definition?.annotations?.readOnlyHint, true);
   });
+
+  // --- S33 L1 begin ---
+  // User story (#1490, N-02):
+  // As the operating LLM agent,
+  // I want the stored cash transfers between accounts of two currencies as a
+  // read-only tool,
+  // so that a transfer that moved one amount in two currencies reaches me
+  // with the remedy the API states, and the operator corrects it.
+  //
+  // Acceptance criteria:
+  // - portfolixir.transactions.cross_currency_transfer is a read-only GET of
+  //   /api/v1/transactions/cross_currency_transfer, takes no argument, and
+  //   passes the rows, Decimal strings included, through unchanged.
+  it("issues a GET to /transactions/cross_currency_transfer for portfolixir.transactions.cross_currency_transfer", async () => {
+    const { client, requests } = createRecordingClient({
+      data: {
+        as_of: "2026-12-03",
+        note: "cash transfers between accounts of two currencies",
+        remedy: "Delete the transfer and record what happened",
+        rows: [
+          {
+            id: 43,
+            gross_amount: "100",
+            cash_account_currency_code: "USD",
+            counter_cash_account_currency_code: "EUR"
+          }
+        ]
+      }
+    });
+
+    const result = await callTool(client, "portfolixir.transactions.cross_currency_transfer", {});
+
+    assert.equal(requests[0].method, "GET");
+    assert.equal(requests[0].path, "/api/v1/transactions/cross_currency_transfer");
+    assert.match(result.content[0].text, /"gross_amount":\s*"100"/);
+
+    const definition = listTools().find(
+      (tool) => tool.name === "portfolixir.transactions.cross_currency_transfer"
+    );
+    assert.equal(definition?.annotations?.readOnlyHint, true);
+  });
+  // --- S33 L1 end ---
 
   // User story (#1371; ADR-0053, amendment of 2026-11-02):
   // As the operating LLM agent,
