@@ -619,6 +619,10 @@ defmodule PortfolixirWeb.Router do
     )
 
     # --- S33 L1 end ---
+    # --- S33 D4 begin ---
+    # #1509 (R-002): the bookings dated after today (read only).
+    get("/transactions/dated_ahead", LedgerDataQualityController, :dated_ahead)
+    # --- S33 D4 end ---
     post("/transactions", TransactionController, :create)
     get("/transactions/:id", TransactionController, :show)
     patch("/transactions/:id", TransactionController, :update)

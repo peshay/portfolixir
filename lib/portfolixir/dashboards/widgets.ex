@@ -195,8 +195,11 @@ defmodule Portfolixir.Dashboards.Widgets do
           "GET /api/v1/transactions/rate_only",
           "GET /api/v1/splits/incomplete",
           # --- S33 L1 begin ---
-          "GET /api/v1/transactions/cross_currency_transfer"
+          "GET /api/v1/transactions/cross_currency_transfer",
           # --- S33 L1 end ---
+          # --- S33 D4 begin ---
+          "GET /api/v1/transactions/dated_ahead"
+          # --- S33 D4 end ---
         ],
         function: {Portfolixir.Catalog.DataQuality, :count, 2},
         note:

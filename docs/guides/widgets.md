@@ -86,6 +86,7 @@ the most severe one's line.
 - `GET /api/v1/transactions/rate_only`
 - `GET /api/v1/splits/incomplete`
 - `GET /api/v1/transactions/cross_currency_transfer`
+- `GET /api/v1/transactions/dated_ahead`
 
 <figure class="widget-gallery">
 <picture>

@@ -3621,14 +3621,37 @@ Example account payloads:
   `removal` from the sending account and a `deposit` into the receiving
   one, each in its account's currency. Read-only and uncapped; nothing is
   rewritten.
+- `GET /api/v1/transactions/dated_ahead` returns the **bookings dated
+  after today** (#1509; ADR-0004, amendment of 2026-12-03). A booking
+  counts from its date: every current read — the cash balances, the
+  positions, the holdings and their cost basis, the held set, the FIFO
+  lots, the trade-price fallback, and the valuation, allocation, risk and
+  policy reads built on them — folds the bookings dated up to today, as
+  the performance walk applies a booking on its day, so `total_with_cash`
+  and the performance's `end_value` state one amount for today. A booking
+  dated ahead is stored and imported as before, never refused, and counts
+  from its day on; this read names every such booking. "Today" is the
+  server's day in its time zone: with `TZ` empty that is UTC, so east of
+  UTC a booking typed with the local date just after local midnight is
+  listed here until midnight UTC (setting `TZ` removes the case). The
+  answer carries `as_of` (that day), `time_zone` (the zone the server's
+  clock runs in, `null` when none is named), a `note` and a `remedy`
+  (correct a mistyped date with `PATCH /api/v1/transactions/:id`; a
+  value-dated booking is correct as it stands), and `rows`, each with
+  `id`, `portfolio_id`, `type`, `date`, `days_ahead`, `currency_code`, as
+  Decimal strings `gross_amount`, `quantity` and `price` (`null` where the
+  kind stores none), `security_id`, `security_name`, `cash_account_id` and
+  `securities_account_id`; ordered by date, then id. Read-only and
+  uncapped; nothing is rewritten.
 
-  These four checks have one human view (Sprint 23; the fourth since
-  #1490): the Overview's data-quality line names each above zero, its count
-  the read's row count, and links to the transaction history filtered to
-  exactly the read's rows — `/transactions?dq=cash_mismatch`,
-  `?dq=rate_only`, `?dq=incomplete_split` (a split event's
-  `transaction_ids`), `?dq=cross_currency_transfer` — so an agent can hand
-  the operator that link. `dq=` is the page's parameter, not the API's:
+  These five checks have one human view (Sprint 23; the fourth since
+  #1490, the fifth since #1509): the Overview's data-quality line names
+  each above zero, its count the read's row count, and links to the
+  transaction history filtered to exactly the read's rows —
+  `/transactions?dq=cash_mismatch`, `?dq=rate_only`, `?dq=incomplete_split`
+  (a split event's `transaction_ids`), `?dq=cross_currency_transfer`,
+  `?dq=dated_ahead` (at attention severity, as a value-dated booking is
+  correct) — so an agent can hand the operator that link. `dq=` is the page's parameter, not the API's:
   `GET /api/v1/transactions` takes no such filter, because these reads are
   its twins and carry the figures the page shows.
 - `POST /api/v1/holdings/reconcile` compares a **user-supplied external
@@ -3698,7 +3721,11 @@ Example account payloads:
   the base currency, its `liquidity_role`, and a `deployable` flag), `total_cash`
   is the base-currency sum of the valued cash accounts (so a drawn credit line's
   negative balance still reduces it), and `total_with_cash` is
-  `total_value + total_cash`. `cash_quote` is the deployable-cash share of the
+  `total_value + total_cash`. Positions and balances fold the bookings
+  dated up to today (#1509): a booking dated after today counts from its
+  date, as on the performance walk, so `total_with_cash` equals the
+  walk's `end_value` for the same bookings
+  (`GET /api/v1/transactions/dated_ahead` names such bookings). `cash_quote` is the deployable-cash share of the
   portfolio: deployable cash is the sum of `free_cash` accounts with a
   non-negative balance (`deployable: true`), and the quote is computed as if the
   other accounts did not exist (`counting_cash / (total_value + counting_cash)`,
@@ -4268,7 +4295,8 @@ under "Transactions and Holdings" above.)
   activity, not only of the calendar. It states its own computation basis —
   `age_days` against `age_threshold_days` (90), `activity_since_count` (the
   ledger transactions of `activity_kinds` — `sell`, `dividend`, `interest`,
-  `tax`, `tax_refund` — dated strictly after `as_of`), the two component
+  `tax`, `tax_refund` — dated strictly after `as_of` and up to today; one
+  dated after today is not counted, #1509), the two component
   warnings and the combined `warning`, plus a `basis` note recording that
   bookings are not attributed to an institution or tax year. `warning` is the
   signal to act on; the bare `stale` flag flips the day after any `as_of` and
@@ -6422,6 +6450,8 @@ API may have committed it, and its answer cannot be read.
 - `portfolixir.transactions.cross_currency_transfer` — the stored cash
   transfers between accounts of two currencies (#1490), read-only, with its
   remedy
+- `portfolixir.transactions.dated_ahead` — the bookings dated after today,
+  each counting from its date (#1509), read-only, with its remedy
 - `portfolixir.holdings.reconcile` — read-only compare of a pasted external
   position list against the ledger; its description steers the agent toward
   booking the missing transaction of the correct kind instead of balance

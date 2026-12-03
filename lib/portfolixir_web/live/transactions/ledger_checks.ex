@@ -21,7 +21,12 @@ defmodule PortfolixirWeb.Transactions.LedgerChecks do
     * `cross_currency_transfer` — `GET
       /api/v1/transactions/cross_currency_transfer`, the cash transfers
       stored between accounts of two currencies
-      (`Portfolixir.Ledger.CrossCurrencyTransfers.report/0`, #1490).
+      (`Portfolixir.Ledger.CrossCurrencyTransfers.report/0`, #1490);
+    * `dated_ahead` — `GET /api/v1/transactions/dated_ahead`, the bookings
+      dated after today, each counting from its date
+      (`Portfolixir.Ledger.DatedAhead.report/0`, #1509). A value-dated
+      booking is correct as it stands, so its note is at attention
+      severity, the others' at problem.
 
   The count, the rows and the figures come from the read's own domain
   function, never from a second query, so the Overview's count, the
@@ -32,6 +37,7 @@ defmodule PortfolixirWeb.Transactions.LedgerChecks do
   use Gettext, backend: PortfolixirWeb.Gettext
 
   alias Portfolixir.Ledger.CrossCurrencyTransfers
+  alias Portfolixir.Ledger.DatedAhead
   alias Portfolixir.Ledger.SettlementGuard
   alias Portfolixir.Ledger.Splits
   alias Portfolixir.Ledger.StatedCash
@@ -42,6 +48,9 @@ defmodule PortfolixirWeb.Transactions.LedgerChecks do
   # --- S33 L1 begin ---
   @checks @checks ++ ["cross_currency_transfer"]
   # --- S33 L1 end ---
+  # --- S33 D4 begin ---
+  @checks @checks ++ ["dated_ahead"]
+  # --- S33 D4 end ---
 
   @doc """
   The `dq` URL value, when it names a check; anything else (absent, unknown,
@@ -59,6 +68,9 @@ defmodule PortfolixirWeb.Transactions.LedgerChecks do
   # --- S33 L1 begin ---
   def report("cross_currency_transfer"), do: CrossCurrencyTransfers.report()
   # --- S33 L1 end ---
+  # --- S33 D4 begin ---
+  def report("dated_ahead"), do: DatedAhead.report()
+  # --- S33 D4 end ---
 
   @doc """
   The count the Overview names: the length of the read's `rows`, the number
@@ -119,6 +131,13 @@ defmodule PortfolixirWeb.Transactions.LedgerChecks do
 
   # --- S33 L1 end ---
 
+  # --- S33 D4 begin ---
+  # The day the booking starts to count: the row's history line names its
+  # date already as booked, so the second line says what follows from it.
+  defp figure("dated_ahead", %{id: id, date: date}), do: [{id, {:counts_from, date}}]
+
+  # --- S33 D4 end ---
+
   @doc "The text of a row's second line."
   @spec figure_text(tuple()) :: String.t()
   def figure_text({:derived, amount}),
@@ -141,6 +160,12 @@ defmodule PortfolixirWeb.Transactions.LedgerChecks do
 
   # --- S33 L1 end ---
 
+  # --- S33 D4 begin ---
+  def figure_text({:counts_from, date}),
+    do: gettext("counts from %{date}", date: Format.date(date))
+
+  # --- S33 D4 end ---
+
   @doc """
   Whether `transaction` stands in the filter (every transaction without
   one).
@@ -154,7 +179,8 @@ defmodule PortfolixirWeb.Transactions.LedgerChecks do
   @doc """
   The clamped note above the filtered rows: the read's note and remedy in
   the operator's words, its count first (UX-DR25), and „Alle Buchungen
-  zeigen“ in its actions. At problem severity while the check lists a row;
+  zeigen“ in its actions. At problem severity while the check lists a row
+  (attention for `dated_ahead`, whose rows may be correct as they stand);
   a check that lists none (repaired since the link was followed) says so
   in a note.
   """
@@ -172,7 +198,7 @@ defmodule PortfolixirWeb.Transactions.LedgerChecks do
   def filter_note(assigns) do
     ~H"""
     <AppShell.data_note
-      severity={:problem}
+      severity={note_severity(@filter)}
       id="transaction-dq-note"
       data-role="dq-filter-note"
       clamp
@@ -255,6 +281,25 @@ defmodule PortfolixirWeb.Transactions.LedgerChecks do
   end
 
   # --- S33 L1 end ---
+
+  # --- S33 D4 begin ---
+  defp note_text(%{check: "dated_ahead", count: count}) do
+    ngettext(
+      "Filtered: %{count} booking dated after today",
+      "Filtered: %{count} bookings dated after today",
+      count
+    ) <>
+      " — " <>
+      gettext(
+        "each counts from its date: until then it is in no balance, holding or total, as the performance applies it only on its day. A value-dated booking is correct as it stands; correct a mistyped date yourself (Edit). Today is the server's day in its time zone, the day in UTC with TZ empty. Nothing is changed automatically."
+      )
+  end
+
+  # A booking dated ahead may be right (value-dated), so its note is at
+  # attention severity; every other check lists rows that are wrong.
+  defp note_severity(%{check: "dated_ahead"}), do: :attention
+  # --- S33 D4 end ---
+  defp note_severity(_filter), do: :problem
 
   # "Record split" lives on the security; it is offered when the events
   # name one security, so the link says where it goes.

@@ -4652,8 +4652,11 @@ defmodule PortfolixirWeb.DashboardLive do
       dq.rate_only > 0 && {:rate_only, dq.rate_only},
       dq.incomplete_split > 0 && {:incomplete_split, dq.incomplete_split},
       # --- S33 L1 begin ---
-      dq.cross_currency_transfer > 0 && {:cross_currency_transfer, dq.cross_currency_transfer}
+      dq.cross_currency_transfer > 0 && {:cross_currency_transfer, dq.cross_currency_transfer},
       # --- S33 L1 end ---
+      # --- S33 D4 begin ---
+      dq.dated_ahead > 0 && {:dated_ahead, dq.dated_ahead}
+      # --- S33 D4 end ---
     ]
     |> Enum.filter(& &1)
     |> Enum.with_index()
@@ -4726,6 +4729,17 @@ defmodule PortfolixirWeb.DashboardLive do
 
   # --- S33 L1 end ---
 
+  # --- S33 D4 begin ---
+  defp dq_short(:dated_ahead, n),
+    do:
+      ngettext(
+        "%{count} booking dated ahead",
+        "%{count} bookings dated ahead",
+        n
+      )
+
+  # --- S33 D4 end ---
+
   # A short line's mark: the full line's severity for that finding alone.
   defp dq_rank(:problem), do: 0
   defp dq_rank(:attention), do: 1
@@ -4758,6 +4772,10 @@ defmodule PortfolixirWeb.DashboardLive do
   defp dq_severity_word(:note), do: pgettext("data quality", "Note")
 
   defp dq_severity_of(%{finding: :quotes}), do: :attention
+  # --- S33 D4 begin ---
+  # #1509: a booking dated ahead may be value-dated and right as it stands.
+  defp dq_severity_of(%{finding: :dated_ahead}), do: :attention
+  # --- S33 D4 end ---
   defp dq_severity_of(%{finding: finding}) when finding in [:class, :logo], do: :note
   defp dq_severity_of(_finding), do: :problem
 
@@ -4956,6 +4974,30 @@ defmodule PortfolixirWeb.DashboardLive do
 
   # --- S33 L1 end ---
 
+  # --- S33 D4 begin ---
+  # #1509 (R-002; ADR-0004's amendment of 2026-12-03): the bookings dated
+  # after today, which count from their dates; named, never refused.
+  defp dq_finding(:dated_ahead, count, _first?) do
+    %{
+      role: "dq-dated-ahead",
+      href: "/transactions?dq=dated_ahead",
+      text:
+        ngettext(
+          "one booking dated after today",
+          "%{count} bookings dated after today",
+          count
+        ),
+      effect:
+        ngettext(
+          "— it counts from its date",
+          "— they count from their dates",
+          count
+        )
+    }
+  end
+
+  # --- S33 D4 end ---
+
   # Securities needing attention (#337 data-quality card): no recent quote
   # (none at all, or older than 7 days), no persisted asset class, no logo,
   # since #1068 a bond priced on two scales, since #1101 a security whose
@@ -5002,8 +5044,11 @@ defmodule PortfolixirWeb.DashboardLive do
       rate_only: LedgerChecks.count("rate_only"),
       incomplete_split: LedgerChecks.count("incomplete_split"),
       # --- S33 L1 begin ---
-      cross_currency_transfer: LedgerChecks.count("cross_currency_transfer")
+      cross_currency_transfer: LedgerChecks.count("cross_currency_transfer"),
       # --- S33 L1 end ---
+      # --- S33 D4 begin ---
+      dated_ahead: LedgerChecks.count("dated_ahead")
+      # --- S33 D4 end ---
     }
   end
 

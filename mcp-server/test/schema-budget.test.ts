@@ -885,8 +885,28 @@ const PINNED_HISTORY: readonly CeilingRow[] = [
       book: 581,
       full: 581
     }
-  }
+  },
   // --- S33 L1 end ---
+  // --- S33 D4 begin ---
+  {
+    since: "2026-12-03",
+    why:
+      "Sprint 33, D4 (#1509, R-002): transactions.dated_ahead, the read-only check of " +
+      "bookings dated after today, raises each profile by its own 573 bytes and no more; " +
+      "the list's separator is paid for by rate_only's \"with a settlement_fx_rate, no " +
+      "gross_amount\" in place of \"and no\", and each ceiling is lowered to the figure " +
+      "measured: read 125,525, book 206,536 and full 244,664",
+    read: 125_525,
+    book: 206_536,
+    full: 244_664,
+    raisedBy: {
+      tools: ["portfolixir.transactions.dated_ahead"],
+      read: 573,
+      book: 573,
+      full: 573
+    }
+  }
+  // --- S33 D4 end ---
 ];
 
 describe("the schema budget", () => {
@@ -1128,6 +1148,9 @@ describe("the schema budget", () => {
     // --- S33 L1 begin ---
     assert.equal(debuts.get("portfolixir.transactions.cross_currency_transfer"), "2026-12-03");
     // --- S33 L1 end ---
+    // --- S33 D4 begin ---
+    assert.equal(debuts.get("portfolixir.transactions.dated_ahead"), "2026-12-03");
+    // --- S33 D4 end ---
     // --- Sprint 27 S2 begin ---
     for (const name of ["portfolixir.portfolios.bands", "portfolixir.views.bands"]) {
       assert.equal(debuts.get(name), "2026-11-08", name);
