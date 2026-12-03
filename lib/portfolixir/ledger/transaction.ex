@@ -109,9 +109,14 @@ defmodule Portfolixir.Ledger.Transaction do
   currency while the cash leg settles in the account currency. The rate is
   part of the transaction data — never looked up inside the pure reducer.
 
-  For a `cash_transfer` the counter cash account's currency must still match —
-  a transfer carries a single amount in one currency and only ever moves money
-  between same-currency accounts here.
+  A `cash_transfer` takes no such escape (#1490; the security review of
+  2026-11-11, N-02, and its D-2): it carries a single amount in one
+  currency and only ever moves money between accounts of that currency. Two
+  accounts of different currencies are an error on `cash_account_id` naming
+  both, a settlement rate or not; either account in another currency than
+  the booking's is an error on its own field. The check runs on insert and
+  on an update that changes the type, the currency, the amount or either
+  account, so a transfer stored before the refusal still takes a note.
 
   `cash_currencies` is a `%{cash_account_id => currency_code}` map supplied
   by the caller (the context loads it from the database); accounts missing
@@ -135,11 +140,85 @@ defmodule Portfolixir.Ledger.Transaction do
       when is_map(cash_currencies) do
     currency_code = get_field(changeset, :currency_code)
 
-    changeset
-    |> check_trade_currency(currency_code, security_currency, cash_currencies)
-    |> check_account_currency(:cash_account_id, currency_code, cash_currencies)
-    |> check_counter_account_currency(currency_code, cash_currencies)
+    if get_field(changeset, :type) == "cash_transfer" do
+      check_transfer_currency(changeset, currency_code, cash_currencies)
+    else
+      changeset
+      |> check_trade_currency(currency_code, security_currency, cash_currencies)
+      |> check_account_currency(:cash_account_id, currency_code, cash_currencies)
+      |> check_counter_account_currency(currency_code, cash_currencies)
+    end
   end
+
+  # #1490 (the security review of 2026-11-11, N-02, and its D-2): a cash
+  # transfer carries one amount, which the projection moves out of the
+  # sending account and into the receiving one, each in its own currency,
+  # and never converts. So its two accounts and its currency are one
+  # currency, and the settlement rate ADR-0015 accepts for a trade is no
+  # escape here: two accounts of different currencies are an error on the
+  # sending account naming both, and either account in another currency
+  # than the booking's is an error on its own field, as the receiving one
+  # always was.
+  #
+  # The check runs on insert and on an update that changes the type, the
+  # currency, the amount or either account, as `SettlementGuard`'s checks
+  # do: a transfer stored across two currencies before the refusal still
+  # takes a notes-only edit and keeps its figures, and the read-only check
+  # (`Ledger.CrossCurrencyTransfers.report/0`) lists it for the operator to
+  # correct. Nothing is rewritten.
+  @transfer_trigger_fields [
+    :type,
+    :currency_code,
+    :gross_amount,
+    :cash_account_id,
+    :counter_cash_account_id
+  ]
+
+  defp check_transfer_currency(changeset, currency_code, cash_currencies) do
+    sending = Map.get(cash_currencies, get_field(changeset, :cash_account_id))
+    receiving = Map.get(cash_currencies, get_field(changeset, :counter_cash_account_id))
+
+    cond do
+      not transfer_check_runs?(changeset) ->
+        changeset
+
+      is_binary(sending) and is_binary(receiving) and sending != receiving ->
+        # The codes are bindings, so a page translates the rule and the API
+        # and MCP read the English with both currencies named. A receiving
+        # account in another currency than the booking's keeps its own error
+        # beside it, as before.
+        changeset
+        |> add_error(
+          :cash_account_id,
+          "holds %{currency} and the receiving account %{counter_currency}: a cash " <>
+            "transfer moves one amount between two accounts of one currency",
+          currency: sending,
+          counter_currency: receiving,
+          validation: :transfer_currency
+        )
+        |> check_counter_account_currency(currency_code, cash_currencies)
+
+      true ->
+        changeset
+        |> refuse_other_currency(:cash_account_id, sending, currency_code)
+        |> check_counter_account_currency(currency_code, cash_currencies)
+    end
+  end
+
+  defp transfer_check_runs?(%Ecto.Changeset{data: %{__meta__: %{state: :built}}}), do: true
+
+  defp transfer_check_runs?(changeset),
+    do: Enum.any?(@transfer_trigger_fields, &changed?(changeset, &1))
+
+  defp refuse_other_currency(changeset, field, account_currency, currency_code)
+       when is_binary(account_currency) and account_currency != currency_code do
+    add_error(changeset, field, "must match the transaction currency (%{currency})",
+      currency: currency_code
+    )
+  end
+
+  defp refuse_other_currency(changeset, _field, _account_currency, _currency_code),
+    do: changeset
 
   # #1199 (the ADR-0015 amendment of 2026-10-09, point 1): a buy or sell is
   # priced in its security's currency (the booking form, ADR-0015) or in its
