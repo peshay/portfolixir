@@ -8,6 +8,7 @@ defmodule PortfolixirWeb.ApiV1TargetWeightScaleTest do
 
   alias Portfolixir.Actor
   alias Portfolixir.Classifications
+  alias Portfolixir.Ledger
   alias Portfolixir.Portfolios.Target
   alias Portfolixir.Repo
 
@@ -222,8 +223,9 @@ defmodule PortfolixirWeb.ApiV1TargetWeightScaleTest do
     assign!(worthless, classification, growth)
     assign!(other, classification, value)
     buy!(world, held, quantity: "10", price: "10")
-    # A free allotment booked at price 0 and never quoted: valued at 0.
-    buy!(world, worthless, quantity: "10", price: "0")
+    # Never quoted; half of it sold off at 0, so the rest is valued at 0
+    # (a free allotment booked at 0 is no price since #1576).
+    written_off!(world, worthless)
     buy!(world, other, quantity: "10", price: "30")
 
     assert conn
@@ -256,5 +258,29 @@ defmodule PortfolixirWeb.ApiV1TargetWeightScaleTest do
 
     assert allocation["computation_basis"]["drift_value"] =~ "market value"
     assert Enum.any?(allocation["computation_basis"]["gaps"], &(&1 =~ "valued at 0"))
+  end
+
+  # A position valued at 0: delivered in at 10, then half of it sold off at
+  # 0, a write-off. A sale's price is an observation (ADR-0010's amendment
+  # of 2026-12-03, #1576: only an acquisition at 0 is no price), so the 10
+  # still held are valued at 0; the sale credits 0, so no cash moves.
+  defp written_off!(world, security) do
+    for {type, quantity, price} <- [
+          {"inbound_delivery", "20", "10"},
+          {"sell", "10", "0"}
+        ] do
+      {:ok, _} =
+        Ledger.create_transaction(Actor.owner_ui(), %{
+          portfolio_id: world.portfolio.id,
+          securities_account_id: world.depot.id,
+          cash_account_id: if(type == "sell", do: world.cash.id),
+          security_id: security.id,
+          type: type,
+          date: ~D[2026-01-02],
+          quantity: quantity,
+          price: price,
+          currency_code: "EUR"
+        })
+    end
   end
 end
