@@ -4638,8 +4638,8 @@ bestehen, wenn der Import fehlschlägt.
 
 ### Was eine Portfolio-Performance-CSV voraussetzt
 
-Der CSV-Weg liest den deutschen Export von Portfolio Performance. Er hat eine
-Voraussetzung und zwei Annahmen, die für das stehen, was die CSV nicht sagen
+Der CSV-Weg liest den deutschen Export von Portfolio Performance. Er hat zwei
+Voraussetzungen und zwei Annahmen, die für das stehen, was die CSV nicht sagen
 kann:
 
 - **Nur deutsche Spaltennamen und Typ-Bezeichnungen.** Die Kopfzeile nennt die
@@ -4651,6 +4651,21 @@ kann:
   als Ganzes abgelehnt, mit den fehlenden Spalten benannt (*CSV-Spalten fehlen:
   Datum, Typ, …*): Portfolio Performance auf Deutsch umstellen und erneut
   exportieren.
+- **Zahlen nur in deutscher Schreibweise** (Issue #1491). Eine Zahlenzelle
+  (`Stück`, `Kurs`, `Betrag`, `Gebühren`, `Steuern`, `Gesamtpreis`) wird
+  gelesen, wenn sie aus Ziffern mit einem Punkt zwischen je drei Ziffern
+  (`1.234.567`) oder ganz ohne Punkt (`1234567`) besteht, danach wahlweise ein
+  Komma und die Nachkommastellen (`1.234,56`, `0,40`), mit einem wahlweisen
+  Minus davor. Jede andere Zelle wird abgelehnt, nie geraten: `1,234.56`, `1.5`
+  und `12.34` machen ihre Zeile jeweils zu einem Zeilenfehler, *Zahl 1,234.56
+  ist nicht lesbar oder außerhalb des Bereichs*, der die Zelle so nennt, wie die
+  Datei sie schreibt, und der Rest der Datei erscheint in der Vorschau. Bis
+  Sprint 33 löschte der Import jeden Punkt und las jedes Komma als
+  Dezimalzeichen, sodass diese drei als 1,23456, 15 und 1234 gebucht wurden;
+  eine Datei, die vorher importiert wurde, kann deshalb jetzt Zeilenfehler
+  zeigen, und genau das ist gewollt: die Datei in deutscher Schreibweise
+  schreiben und erneut ablegen. Eine Zelle, die in beiden Schreibweisen gültig
+  ist, etwa `1.500`, wird deutsch gelesen, als eintausendfünfhundert.
 - **Jede Zeile in EUR.** Die CSV hat keine Währungsspalte: Jeder Betrag wird
   als Euro gelesen, und die Geldkonten und Wertpapiere, die der Import aus ihr
   anlegt, sind EUR.

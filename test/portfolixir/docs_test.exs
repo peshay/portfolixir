@@ -2012,6 +2012,9 @@ defmodule Portfolixir.DocsTest do
   #   other currencies and for ISINs.
   # - The import_converter prompt states the same two assumptions, so the
   #   handbook and the agent's instructions do not drift apart.
+  # - Both languages state that a number is read in German notation only and
+  #   any other is a row error, so a file that imported before may now show
+  #   row errors (#1491, N-03); the prompt says such a number is refused.
   test "the handbook states what the CSV path requires and assumes, in English and German" do
     for {path, fragments} <- [
           {"docs/product-documentation.md",
@@ -2021,7 +2024,10 @@ defmodule Portfolixir.DocsTest do
              "*CSV missing columns: Datum, Typ, …*",
              "**Every row in EUR.** The CSV has no currency column",
              "**Securities by name only.** The CSV carries no ISIN",
-             "For other currencies and for matching by ISIN, export **JSON v1**"
+             "For other currencies and for matching by ISIN, export **JSON v1**",
+             # #1491 (N-03): a number in another notation is refused.
+             "**Numbers in German notation only** (issue #1491).",
+             "a file that imported before may therefore now show row errors, which is the point"
            ]},
           {"docs/de/product-documentation.md",
            [
@@ -2030,12 +2036,15 @@ defmodule Portfolixir.DocsTest do
              "*CSV-Spalten fehlen: Datum, Typ, …*",
              "**Jede Zeile in EUR.** Die CSV hat keine Währungsspalte",
              "**Wertpapiere nur über den Namen.** Die CSV enthält keine ISIN",
-             "Für andere Währungen und die Zuordnung über die ISIN exportiere **JSON v1**"
+             "Für andere Währungen und die Zuordnung über die ISIN exportiere **JSON v1**",
+             "**Zahlen nur in deutscher Schreibweise** (Issue #1491).",
+             "eine Datei, die vorher importiert wurde, kann deshalb jetzt Zeilenfehler zeigen"
            ]},
           {"mcp-server/src/prompts.ts",
            [
              "The CSV books every row in EUR: it has no currency column.",
-             "The CSV carries no ISIN, so the importer matches a security by its name"
+             "The CSV carries no ISIN, so the importer matches a security by its name",
+             "A number in any other notation, such as 1.5, 12.34 or 1,234.56, is refused"
            ]}
         ] do
       doc = path |> File.read!() |> String.replace(~r/\s+/, " ")
