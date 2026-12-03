@@ -16,7 +16,9 @@ defmodule Portfolixir.Imports.PortfolioPerformance.CsvParser do
     every row carrying a security.
   - Numbers use German formatting (`23.685,40`). Parsing goes through
     `Portfolixir.Imports.Decimals.parse_de/1` to keep the digits
-    exact — no float round-trip.
+    exact — no float round-trip. A number cell in any other notation
+    (`1,234.56`, `1.5`, `12.34`) is the row's error naming the cell, never
+    a guess (#1491, D-3 of the security triage of 2026-11-11).
   - **Betrag is PP's gross value, Gesamtpreis the cash** (ADR-0053).
     Portfolio Performance writes Kurs as the gross price per share, Betrag
     as the gross value before fees and taxes, Gebühren and Steuern as the
