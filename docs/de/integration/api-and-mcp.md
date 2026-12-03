@@ -4263,7 +4263,14 @@ Beispiel-Payloads für Konten:
   der eigenen Käufe und Verkäufe der Position, umgerechnet aus der Währung des
   Verrechnungskontos des jeweiligen Handels, in der sie erfasst sind (#1051);
   ein Handel ohne Kurs für seine Preiswährung fließt mit seinem Geldbetrag
-  abzüglich dieser Kosten zu. Eine im Fenster gekaufte und wieder
+  abzüglich dieser Kosten zu. Unter einer View zählen die Kosten eines
+  Handels, wenn seine Anteile in der View liegen, gleich wo sein
+  Verrechnungskonto liegt: Ein Kauf in ein Depot der View, bezahlt von einem
+  Konto außerhalb, fließt mit seinem Geldbetrag abzüglich seiner Gebühren und
+  Steuern zu, und diese sind seine Kosten, sodass die Kosten der Positionen
+  die Handelskosten des Walks ergeben; ein Handel, dessen Anteile außerhalb
+  der View liegen, hinterlässt nichts (#1510, Ergänzung zu ADR-0027 vom
+  2026-12-03; Berechnungsversion 8). Eine im Fenster gekaufte und wieder
   verkaufte Position steht in der Tabelle, obwohl sie an keinem Ende gehalten
   wird. Ein Tag, an dem eine gehaltene Position keinen Preis oder keinen
   Kurspfad hat, zählt null, wie im Walk; die Position bleibt in der Summe und
@@ -4991,7 +4998,8 @@ Beispiel-Payloads für Konten:
   ausgeschlossen sind, und eine selbstbeschreibende `basis` (brutto, in v1 nur
   Kursentwicklung; sie trägt das `window`, die `base_currency`,
   `costs_removed` / `costs_kept`, die nennen, welche Kostenarten aus der
-  Rendite genommen wurden, und `gaps`: Schlusskurse werden fortgeschrieben,
+  Rendite genommen wurden, `costs_scope`, das nennt, wessen Handelsgeschäfte
+  es sind, und `gaps`: Schlusskurse werden fortgeschrieben,
   ein gespeicherter Schlusskurs von 0 oder darunter ist kein Preis, und ein
   Wertpapier ohne verwendbaren Kurs oder Wechselkurs zum Stichtag ist eine
   Lücke, nie eine 0). Alle Finanzwerte sind Decimal-Strings.
@@ -5011,8 +5019,18 @@ Beispiel-Payloads für Konten:
   also nicht der Grund) oder `not_comparable` (die eingefrorene Seite hat zum
   Stichtag keinen Wert — etwa ein Snapshot nur aus Cash —, es gibt also
   nichts, vor dem die echte Seite liegen könnte; die Kosten werden trotzdem
-  gemeldet). Lesen Sie die drei zusammen: `real_ttwror_before_costs` allein
-  schmeichelt.
+  gemeldet). Für einen an eine View gebundenen Snapshot sind die Gebühren und
+  Steuern eines Handels Transaktionskosten der View, wenn seine Anteile in
+  der View liegen, gleich wo sein Verrechnungskonto liegt — genau dann haben
+  sie die Rendite der View gemindert: Ein Kauf vom Konto der View in ein
+  Depot außerhalb hat seine Gebühr mit dem Abfluss über die Grenze der View
+  hinausgetragen und ist keine Kostenposition der View, ein Zukauf einer
+  Position der View von einem Konto außerhalb dagegen schon (#1510,
+  Ergänzung zu ADR-0027 vom 2026-12-03). `costs_paid` des
+  Benchmark-Vergleichs behält seine eigene Regel, die des
+  Verrechnungskontos (ADR-0046); bei einem Handel über die Grenze einer View
+  können die beiden also verschiedene Kosten nennen. Lesen Sie die drei
+  zusammen: `real_ttwror_before_costs` allein schmeichelt.
 
 ### Erfasste Steuerbescheinigungen (ADR-0031)
 

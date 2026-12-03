@@ -3624,7 +3624,14 @@ So when trades actually cost something, three more figures appear together:
 They are always shown together and never the pre-cost figure alone — on its own
 it is a number that flatters. **Transaction costs** means the fees and taxes
 booked *on a trade*; a cross-currency trade's count in its cash account's
-currency, the currency the broker charges them in. Standalone fee and tax
+currency, the currency the broker charges them in. For a snapshot bound to a
+view, a trade's fees and taxes count when the shares it bought or sold are in
+the view, wherever the cash account that paid is: that is exactly when they
+lowered the view's return. Topping up a position of the view from an account
+outside it costs the view the fee; buying into a depot outside the view from
+the view's account does not, because the fee left the view with the money.
+The benchmark comparison's "Paid in the period" line follows the cash account
+instead, so for such a trade the two can differ. Standalone fee and tax
 bookings stay inside the return on
 both sides, because a custody charge is not caused by a trade and the frozen
 holder would have paid it too; dividend withholding stays in as well, since it
