@@ -1,5 +1,5 @@
 # generated: 2026-07-25
-# last_updated: 2026-12-04 (Sprint 34 closed out; Sprint 32's note is in sprint-status-archive.yaml)
+# last_updated: 2026-12-04 (Sprint 35 closed out; Sprint 32's note is in sprint-status-archive.yaml)
 # project: portfolixir
 # project_key: NOKEY
 # tracking_system: file-system
@@ -53,6 +53,26 @@ story_location: _bmad-output/implementation-artifacts
 # workflow §5). Entries up to Sprint 32 are in sprint-status-archive.yaml;
 # when this file passes 600 lines, its oldest entries move there too.
 # ---------------------------------------------------------------------------
+#
+# CLOSED OUT (2026-12-04, Sprint 35) -- one sprint PR, #1586, branch
+# claude/blissful-meitner-jwstp5; 47 commits with this close-out
+# against D-3's about 45 (26 build, 19 closing act, two records); no shrink.
+# OPEN, not merged at this record; closes #1511 #1512 #1515 #1516 #1522
+# #1493 #1494 #1495 #1577 #1584 #1585.
+# D-1: 1 PASS (UAT: depot merge after a third depot's transfer, cash merge
+# after a 2:1 split, -6 and both boundary flows; previews equal the holdings
+# read after the apply; on main cost 0 and -3); 2 PASS (the cost line ends
+# at the holdings read's 75,00, steps and stays on the chart; Wealth's first
+# row starts at the card's 0,00); 3 PASS (the table names the misread
+# deposit; the account line is today's balance read's move, pinned to the
+# ledger); 4 PASS (stated cash on create, update and the cross-to-one
+# currency update; group nodes refused; Discard waits); 5 PASS; 6 PASS (F3's
+# pins seen red against mutations); 7 PASS: every gate, CI green, no S1.
+# Regressions the sprint introduced, counted apart: 13 (one S1, one S2,
+# eleven S3), 11 fixed on the branch, 2 S3 recorded (#1362, #1355). Older,
+# fixed: S1 #1584, #1585 and the cross-to-one currency update, three S2.
+# M declined decimal 3.2 (#1583). Retrospective: sprint-35-retro-2026-12-04.md;
+# UAT: uat-sprint35-2026-12-04/. epics.md unchanged (no FR coverage moved).
 #
 # CLOSED OUT (2026-12-04, Sprint 34) -- one sprint PR, #1580, branch
 # claude/optimistic-clarke-eoo73r; 34 commits with this close-out against
