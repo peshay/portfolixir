@@ -107,7 +107,8 @@ defmodule PortfolixirWeb.DashboardDeleteTest do
     assert has_element?(view, "#delete-preview-dialog", "Dashboard löschen")
     assert Dashboards.get_dashboard(snapshots.id)
 
-    assert {:error, {:live_redirect, %{to: to}}} = confirm(view)
+    confirm(view)
+    to = assert_patch(view)
     assert to == "/dashboards/#{first.id}"
 
     assert Dashboards.get_dashboard(snapshots.id) == nil
@@ -127,6 +128,52 @@ defmodule PortfolixirWeb.DashboardDeleteTest do
 
     {:ok, _report} = Starters.seed()
     refute Enum.any?(Dashboards.list_dashboards(), &(&1.template_key == "snapshots"))
+  end
+
+  # User story (Sprint 34 closing act, accessibility lens, finding 6;
+  # ADR-0062 §7: every edit action is announced):
+  # As the operator who deletes a dashboard with the keyboard,
+  # I want the page the delete opens to say what was deleted and to put
+  # the focus at the top bar's dashboard name,
+  # so that the delete is heard and the keyboard is not left on the page's
+  # body.
+  #
+  # Acceptance criteria:
+  # - After „Dashboard löschen“ the page it opens says „Dashboard
+  #   „Eigenes“ gelöscht.“ in its status region `#dashboard-edit-status`
+  #   (until the closing act the region was empty and focus fell to
+  #   `<body>`).
+  # - It asks the focus for the top bar's switcher (`#app-topbar-switcher`,
+  #   the button the compact window shows), else the top bar's title
+  #   (`#app-topbar-title`, focusable by script), whichever is drawn.
+  test "the page a delete opens says what was deleted and takes the focus", %{conn: conn} do
+    seed()
+    _kept = dashboard!("Bleibt")
+    own = dashboard!("Eigenes")
+    view = open_editing(conn, own)
+    ask_delete(view)
+
+    confirm(view)
+    assert_patch(view, "/dashboards/#{hd(Dashboards.list_dashboards()).id}")
+    next = view
+
+    assert text(Floki.find(document(next), "#dashboard-edit-status")) ==
+             "Dashboard „Eigenes“ gelöscht."
+
+    assert_push_event(next, "dashboard-edit-focus", %{
+      ids: ["app-topbar-switcher", "app-topbar-title"]
+    })
+
+    assert [_button] = Floki.find(document(next), "button#app-topbar-switcher")
+    assert ["-1"] = Floki.attribute(Floki.find(document(next), "#app-topbar-title"), "tabindex")
+
+    # The page shows the dashboard it opened, out of the edit mode, and
+    # its menu no longer offers the deleted one.
+    assert text(Floki.find(document(next), "#app-topbar-title .topbar-title-text")) == "Bleibt"
+    refute has_element?(next, "#dashboard-edit-name")
+    menu = next |> document() |> Floki.find("#dashboard-switcher a") |> Enum.map(&text/1)
+    assert "Bleibt" in menu
+    refute "Eigenes" in menu
   end
 
   # User story:
@@ -232,7 +279,8 @@ defmodule PortfolixirWeb.DashboardDeleteTest do
              &(&1.operation == :delete)
            )
 
-    assert {:error, {:live_redirect, %{to: "/"}}} = confirm(view)
+    confirm(view)
+    assert_patch(view, "/")
     assert Dashboards.get_dashboard(own.id) == nil
   end
 

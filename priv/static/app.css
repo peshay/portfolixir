@@ -17082,16 +17082,31 @@ a.widget-row:hover .widget-row__label {
    ux-design-2026-12-03-sprint34/01 A, its „Proposal rules“) =====
    In the edit mode the bar's actions take a line of their own: „Name“
    and its field ①, the buttons, and „Dashboard löschen …“ ② last, at the
-   line's end. A refused name is said under the field. */
+   line's end. A refused name is said under the field (the S34 closing
+   act, design critic): the form is a grid, label and field on its first
+   line, the error under the field in the field's column, and its text
+   takes no width of its own (`contain: inline-size`), so the form keeps
+   its width and the buttons their places; the bar sets its buttons at
+   the line's top and the label and the form on one baseline, so a taller
+   form moves none of them down (centred, a 40 px error row threw the
+   buttons 20 px down; all on one baseline, a button's other font left
+   the bar a fraction of a pixel taller). */
 .dashboard-edit-actions--editing {
   flex: 1 1 100%;
+  align-items: flex-start;
+}
+
+.dashboard-edit-actions--editing > .dashboard-edit-actions__label,
+.dashboard-edit-actions--editing > .dashboard-edit-name {
+  align-self: baseline;
 }
 
 .dashboard-edit-name {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
+  display: inline-grid;
+  grid-template-columns: auto auto;
+  align-items: baseline;
+  column-gap: var(--space-2);
+  row-gap: var(--space-1);
   margin: 0;
 }
 
@@ -17116,7 +17131,8 @@ a.widget-row:hover .widget-row__label {
 }
 
 .dashboard-edit-name .field-error {
-  flex-basis: 100%;
+  grid-column: 2;
+  contain: inline-size;
   margin: 0;
 }
 
@@ -17130,6 +17146,7 @@ a.widget-row:hover .widget-row__label {
 @media (width < 600px) {
   .dashboard-edit-name {
     width: 100%;
+    grid-template-columns: auto minmax(0, 1fr);
   }
 
   .dashboard-edit-name input {
