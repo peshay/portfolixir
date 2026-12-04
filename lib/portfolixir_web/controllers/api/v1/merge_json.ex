@@ -649,13 +649,14 @@ defmodule PortfolixirWeb.Api.V1.MergeJSON do
     }
   end
 
-  # §16 invariant 9: each flow a collapse removes or moves, and the cash
-  # account whose leg it is.
+  # §16 invariant 9: each flow a collapse removes or moves, the cash account
+  # whose leg it is, and the view whose boundary it crosses (R-016).
   defp flow_changes(changes) do
     Enum.map(changes, fn change ->
       %{
         kind: Atom.to_string(change.kind),
         cash_account_id: change.cash_account_id,
+        view_id: change.view_id,
         transaction_id: change.transaction_id,
         date: JSON.date(change.date),
         change: JSON.decimal(change.change),

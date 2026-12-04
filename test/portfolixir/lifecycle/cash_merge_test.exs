@@ -478,6 +478,107 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
 
       assert fingerprint() == before
     end
+
+    # User story (R-016, #1522):
+    # As the operator collapsing a buy both cash accounts paid for, where a
+    # view holds the depot and neither cash account,
+    # I want the preview to list the flow across that view's boundary the
+    # collapse removes, at the buy's booked value, as the depot and the
+    # security merge list it,
+    # so that a view's time-weighted return never moves without my seeing it
+    # (ADR-0050 §16 invariant 9, its note of 2026-12-04).
+    #
+    # Acceptance criteria:
+    # - The view's flow on the day is 880 before the merge. The collapse
+    #   outcome lists kind boundary_removed for that view, the source's cash
+    #   account, the depot, the security, the date and a change of -440 in
+    #   EUR (valued_at booked_value).
+    # - After the apply, the view's flow on that day is 440: exactly that
+    #   change.
+    test "a collapsed buy straddling a view is a listed boundary flow", ctx do
+      depot = depot!(ctx, ctx.target, "Depot 1")
+      view = view_of_depot!(depot)
+      security = WorldFixtures.create_security!(name: "Synthetic View ETF", ticker: "SVEW")
+
+      s_buy =
+        imported_trade!(ctx, "buy", {depot, ctx.source}, security, {"5", "88.00"}, ~D[2025-07-01])
+
+      imported_trade!(ctx, "buy", {depot, ctx.target}, security, {"5", "88.00"}, ~D[2025-07-01])
+
+      before = view_flow(view, ~D[2025-07-01])
+      {:ok, preview} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
+
+      assert [
+               %{
+                 kind: :boundary_removed,
+                 view_id: view_id,
+                 cash_account_id: cash_id,
+                 securities_account_id: depot_id,
+                 security_id: security_id,
+                 date: ~D[2025-07-01],
+                 change: change,
+                 currency_code: "EUR",
+                 valued_at: :booked_value,
+                 collapsed_transaction_id: collapsed
+               }
+             ] = boundary_changes(preview, view)
+
+      assert {view_id, cash_id, depot_id, security_id, collapsed} ==
+               {view.id, ctx.source.id, depot.id, security.id, s_buy.id}
+
+      assert n(change) == dec("-440")
+
+      merge!(ctx, true, preview)
+
+      assert before == dec("880")
+      assert view_flow(view, ~D[2025-07-01]) == dec("440")
+    end
+
+    # User story (R-016, #1522):
+    # As the operator collapsing a transfer both cash accounts made to a
+    # third account, where a view holds the third account and neither of the
+    # two,
+    # I want the preview to list the flow across that view's boundary the
+    # collapse removes,
+    # so that a view's time-weighted return never moves without my seeing it.
+    #
+    # Acceptance criteria:
+    # - The view's flow on the day is 200 before the merge. The collapse
+    #   outcome lists kind boundary_removed for that view, the third account
+    #   (the in-view leg), the date and a change of -100 in EUR (valued_at
+    #   booked_value).
+    # - After the apply, the view's flow on that day is 100: exactly that
+    #   change.
+    test "a collapsed transfer straddling a view is a listed boundary flow", ctx do
+      reserve = cash!(ctx.portfolio, "Reserve")
+      view = view_of_cash!(reserve)
+      s_transfer = transfer!(ctx, ctx.source, reserve, "100.00", ~D[2025-07-01], nil)
+      transfer!(ctx, ctx.target, reserve, "100.00", ~D[2025-07-01], nil)
+
+      before = view_flow(view, ~D[2025-07-01])
+      {:ok, preview} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
+
+      assert [
+               %{
+                 kind: :boundary_removed,
+                 view_id: view_id,
+                 cash_account_id: cash_id,
+                 date: ~D[2025-07-01],
+                 change: change,
+                 currency_code: "EUR",
+                 valued_at: :booked_value,
+                 collapsed_transaction_id: collapsed
+               }
+             ] = boundary_changes(preview, view)
+
+      assert {view_id, cash_id, collapsed} == {view.id, reserve.id, s_transfer.id}
+      assert n(change) == dec("-100")
+
+      merge!(ctx, true, preview)
+
+      assert before == dec("200")
+      assert view_flow(view, ~D[2025-07-01]) == dec("100")
+    end
   end
 
   describe "journal, depots, buckets and names (§7 steps 5 and 7, §13, §16 invariant 11)" do
@@ -1387,6 +1488,56 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     |> Ledger.positions_for_portfolio()
     |> Map.get({depot.id, security.id}, dec("0"))
     |> n()
+  end
+
+  # A view of one bucket that holds the depot (its default bucket) and no
+  # cash account.
+  defp view_of_depot!(depot) do
+    bucket = bucket!("Core")
+    :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [bucket.id])
+    view_of!(bucket)
+  end
+
+  # A view of one bucket that holds the cash account and nothing else.
+  defp view_of_cash!(account) do
+    bucket = bucket!("Reserve")
+    :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), account, [bucket.id])
+    view_of!(bucket)
+  end
+
+  defp bucket!(name) do
+    {:ok, bucket} =
+      Buckets.create_bucket(Actor.owner_ui(), %{
+        name: "#{name} #{System.unique_integer([:positive])}"
+      })
+
+    bucket
+  end
+
+  defp view_of!(bucket) do
+    {:ok, view} =
+      Buckets.create_view(Actor.owner_ui(), %{
+        name: "View #{System.unique_integer([:positive])}"
+      })
+
+    :ok = Buckets.set_view_buckets(Actor.owner_ui(), view, [bucket.id], [], include_all: false)
+    view
+  end
+
+  defp view_flow(view, date) do
+    view.id
+    |> Performance.view_analysis()
+    |> Map.fetch!(:daily)
+    |> Enum.find(&(&1.date == date))
+    |> Map.fetch!(:flow)
+    |> Decimal.normalize()
+  end
+
+  defp boundary_changes(preview, view) do
+    for %{kind: :boundary_removed, view_id: view_id} = change <-
+          preview.outcomes[true].flow_changes,
+        view_id == view.id,
+        do: change
   end
 
   defp dec(value), do: value |> Decimal.new() |> Decimal.normalize()

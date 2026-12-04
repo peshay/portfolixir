@@ -27,9 +27,10 @@ defmodule Portfolixir.Lifecycle.CashMerge do
   (§10) — the outcome of **both** values of `collapse_key_equal`: the
   target's balance and booking count after, every row moved or deleted,
   every surviving balance anchor as "stated + other account = after", the
-  external flows a collapse removes or moves, the third accounts and the
-  positions a collapsed row changes (each as the holdings read moves it,
-  through the portfolio's splits and cut at today:
+  external flows a collapse removes or moves (a view's boundary included,
+  by the rule of the other two merges: `MergeFigures.collapse_flow_effects/1`),
+  the third accounts and the positions a collapsed row changes (each as the
+  holdings read moves it, through the portfolio's splits and cut at today:
   `MergeFigures.collapsed_positions/3`). Its `plan_digest`
   (`Portfolixir.Lifecycle.PlanDigest`) covers all of it, and every row the
   position fold reads.
@@ -567,7 +568,6 @@ defmodule Portfolixir.Lifecycle.CashMerge do
       s_anchors: anchors(s_rows, s),
       t_anchors: anchors(t_rows, t),
       third_rows: third_rows,
-      third_anchors: Map.new(third, &{&1, anchors(third_rows, &1)}),
       positions: Enum.map(positions.positions, &position_change/1),
       figure_rows: positions.rows,
       eod_t: eod(t_all, t),
@@ -680,7 +680,7 @@ defmodule Portfolixir.Lifecycle.CashMerge do
       deleted: Enum.sort_by(deleted, & &1.row.id),
       balance: Map.get(Projection.cash_balances(after_rows), t, @zero),
       transaction_count: length(after_rows),
-      flow_changes: flow_changes(base, pairs, folded, s),
+      flow_changes: flow_changes(pairs, folded),
       other_accounts: other_accounts(base, pairs),
       positions: if(pairs == [], do: [], else: base.positions)
     }
@@ -738,50 +738,23 @@ defmodule Portfolixir.Lifecycle.CashMerge do
     end)
   end
 
-  # §16 invariant 9: the external flows a collapse removes (a collapsed
-  # external row's own flow, on its day) or moves (a collapsed row before a
-  # later anchor of the account it books on — the source's, or a third
-  # account's for a collapsed transfer: that anchor's residual, an external
-  # flow, grows by the row's leg on that account, on the anchor's day). Each
-  # change names the account whose leg it is.
-  defp flow_changes(base, pairs, folded, s) do
-    Enum.flat_map(pairs, fn {row, _target_row} ->
-      effect = Projection.effects(row)
-      delta = MergeFigures.cash_delta(row, s)
+  # §16 invariant 9: the external flows a collapse removes or moves, by the
+  # rule the depot and the security merge list them (ADR-0050's note of
+  # 2026-12-04; R-016): a collapsed deposit's or removal's own flow, a flow
+  # across a view's boundary (a collapsed trade or transfer with one leg in
+  # a view), and a collapsed row's leg a later anchor of the account it
+  # books on absorbs — the source's, or a third account's for a collapsed
+  # transfer. An absorbing anchor of the source that a fold day deletes
+  # names the target's anchor that absorbs it.
+  defp flow_changes(pairs, folded) do
+    pairs
+    |> MergeFigures.collapse_flow_effects()
+    |> Enum.map(fn
+      %{kind: :absorbed, transaction_id: id} = change ->
+        %{change | transaction_id: Map.get(folded, id, id)}
 
-      removed =
-        if effect.external and not Decimal.equal?(delta, @zero),
-          do: [
-            %{
-              kind: :removed,
-              cash_account_id: s,
-              transaction_id: row.id,
-              date: row.date,
-              change: Decimal.negate(delta),
-              collapsed_transaction_id: row.id
-            }
-          ],
-          else: []
-
-      source_absorbed =
-        for change <- MergeFigures.absorbed(row, s, delta, base.s_anchors),
-            do: %{
-              change
-              | transaction_id: Map.get(folded, change.transaction_id, change.transaction_id)
-            }
-
-      third_absorbed =
-        for account_id <- third_accounts([{row, nil}], s, base.target.id),
-            change <-
-              MergeFigures.absorbed(
-                row,
-                account_id,
-                MergeFigures.cash_delta(row, account_id),
-                Map.get(base.third_anchors, account_id, [])
-              ),
-            do: change
-
-      removed ++ source_absorbed ++ third_absorbed
+      change ->
+        change
     end)
   end
 
@@ -795,8 +768,7 @@ defmodule Portfolixir.Lifecycle.CashMerge do
   end
 
   # Every row of the third accounts a key-equal pair books on: a collapse of
-  # a transfer with one of them changes its balance, and moves a flow into
-  # its next anchor.
+  # a transfer with one of them changes its balance (`other_accounts/2`).
   defp third_rows([]), do: []
 
   defp third_rows(third) do

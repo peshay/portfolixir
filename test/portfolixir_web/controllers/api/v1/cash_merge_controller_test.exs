@@ -11,6 +11,7 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
   import Ecto.Query, only: [from: 2]
 
   alias Portfolixir.Actor
+  alias Portfolixir.Buckets
   alias Portfolixir.Catalog
   alias Portfolixir.Journal
   alias Portfolixir.Ledger
@@ -468,6 +469,50 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
 
     assert held_before == dec("8")
     assert held!(ctx, depot, security) == dec("14")
+  end
+
+  # User story (R-016, #1522):
+  # As the agent previewing a cash merge on an instance with a view that
+  # holds the depot and neither cash account,
+  # I want the collapse's flow changes to name the view whose flow a
+  # collapsed buy crosses, as the depot merge preview names it,
+  # so that I can tell the operator which view's return moves.
+  #
+  # Acceptance criteria:
+  # - The "true" outcome's flow_changes list kind "boundary_removed" with
+  #   view_id, the source's cash_account_id, the date and change "-440", a
+  #   string; the "false" outcome lists none.
+  test "a collapsed buy straddling a view names the view in flow_changes", ctx do
+    depot = depot!(ctx, "Depot 1")
+    security = security!("Synthetic View ETF")
+    {:ok, bucket} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Core #{ctx.source.id}"})
+    :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [bucket.id])
+    {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: "Core view #{ctx.source.id}"})
+    :ok = Buckets.set_view_buckets(Actor.owner_ui(), view, [bucket.id], [], include_all: false)
+
+    s_buy =
+      imported_trade!(ctx, "buy", {depot, ctx.source}, security, {"5", "88.00"}, ~D[2025-07-01])
+
+    imported_trade!(ctx, "buy", {depot, ctx.target}, security, {"5", "88.00"}, ~D[2025-07-01])
+
+    %{"false" => keep, "true" => collapse} = preview!(ctx)["outcome_by_collapse_key_equal"]
+
+    assert keep["flow_changes"] == []
+
+    assert [
+             %{
+               "kind" => "boundary_removed",
+               "view_id" => view_id,
+               "cash_account_id" => cash_id,
+               "transaction_id" => transaction_id,
+               "date" => "2025-07-01",
+               "change" => "-440",
+               "collapsed_transaction_id" => collapsed
+             }
+           ] = Enum.filter(collapse["flow_changes"], &(&1["view_id"] == view.id))
+
+    assert {view_id, cash_id, transaction_id, collapsed} ==
+             {view.id, ctx.source.id, s_buy.id, s_buy.id}
   end
 
   # --- world ------------------------------------------------------------------
