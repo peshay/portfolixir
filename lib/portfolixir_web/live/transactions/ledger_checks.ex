@@ -186,7 +186,13 @@ defmodule PortfolixirWeb.Transactions.LedgerChecks do
   """
   def filter_note(%{filter: %{count: 0}} = assigns) do
     ~H"""
-    <AppShell.data_note severity={:note} id="transaction-dq-note" data-role="dq-filter-note" clamp>
+    <AppShell.data_note
+      severity={:note}
+      id="transaction-dq-note"
+      data-role="dq-filter-note"
+      tabindex="-1"
+      clamp
+    >
       <%= gettext("Filtered by a data-quality check that lists no booking now.") %>
       <:actions>
         <.link patch="/transactions"><%= gettext("Show all bookings") %></.link>
@@ -201,6 +207,7 @@ defmodule PortfolixirWeb.Transactions.LedgerChecks do
       severity={note_severity(@filter)}
       id="transaction-dq-note"
       data-role="dq-filter-note"
+      tabindex="-1"
       clamp
     >
       <%= note_text(@filter) %>
