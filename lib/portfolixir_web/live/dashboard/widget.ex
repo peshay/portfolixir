@@ -880,6 +880,30 @@ defmodule PortfolixirWeb.Dashboard.Widget do
     """
   end
 
+  slot(:cell, required: true, doc: "one companion: its figure, the label over it") do
+    attr(:label, :string, required: true)
+    attr(:role, :string)
+  end
+
+  @doc """
+  An M's companions (ADR-0062's amendment of 2026-12-03, point 1; the
+  content table's column M, as the old Overview's strip drew its cells;
+  Sprint 34 C4): side by side in the companions' slot, each a small label
+  over its figure, the figure on one line and never cut; a companion with
+  no room beside the others wraps under them whole. Each figure is the
+  kind's read's: a companion adds none.
+  """
+  def companions(assigns) do
+    ~H"""
+    <dl class="widget-companions" data-anatomy="companions">
+      <div :for={cell <- @cell} class="widget-companions__cell" data-role={cell[:role]}>
+        <dt><%= cell.label %></dt>
+        <dd class="num"><%= render_slot(cell) %></dd>
+      </div>
+    </dl>
+    """
+  end
+
   attr(:label, :string, default: nil)
   attr(:size, :atom, values: [:s, :m, :secondary], default: :s)
   attr(:sign, :any, default: nil, doc: "a Decimal, :positive or :negative: the figure's sign")

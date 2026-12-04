@@ -38,7 +38,9 @@ mix test test/browser/widget_gallery_test.exs --only gallery
 
 The total of the widget's view with its currency. **S** the total, the
 period's TTWROR under it and the value's course in miniature; **M** the
-total with the period's TTWROR and its result side by side; **L** the total,
+total and the period's TTWROR, and beside each other under them the
+period's result, its IRR (under a year the period's MWR) and the cash
+quote; **L** the total,
 its change and the value's course over the period. What the total leaves out
 stands in the footer: at S and M in brief words, the whole sentence in their
 tooltip; at L the whole note with the names. On a phone each size shows the
@@ -285,8 +287,11 @@ each with its bar.
 `snapshots` · sizes S, M
 
 The latest snapshot's date, how many there are and the real TTWROR since
-then, with its daily line: **S** leads with the TTWROR since; **M** with the
-date, and names the snapshot too.
+then: **S** leads with the TTWROR since, the date and the count under it,
+and its daily line; **M** leads the same way, names the snapshot beside
+the date, and under them sets what the frozen holdings returned, the
+trading costs booked since and how many securities the comparison could
+not value and left out.
 
 **Source:**
 
@@ -770,7 +775,8 @@ ended, the bridge ends on its last day, "on <date>", and is not set
 against today's total). The bridge is the performance read's own figures
 at the cent; where the rounded cents do not
 add up, the gap is shown, never moved into a figure. **S** draws the total
-and its split, **M** the total and the three returns, **Row** all of it.
+and its split, **M** the total, its split and beside each other under them
+the three returns, **Row** all of it.
 
 **Source:**
 

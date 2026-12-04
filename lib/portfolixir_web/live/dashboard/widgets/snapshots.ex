@@ -18,9 +18,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Snapshots do
       and its daily chain, the sparkline.
 
   S, at every width (Sprint 34 C2), leads with the real TTWROR since the
-  latest snapshot, its date and how many under it, the sparkline beside;
-  M draws the date with the same figures and the snapshot's name, and its
-  compact form (board 06) is the count and the latest date, one row each.
+  latest snapshot, its date and how many under it, the sparkline beside.
+  M (Sprint 34 C4; the content table's M) leads the same way, its line the
+  date and the snapshot's name, and its companions are the same
+  comparison's: what the frozen holdings returned (`snapshot_return`), the
+  trading costs since (`transaction_costs`) and how many securities it
+  could not value and left out (`gaps.unvalued_securities`). One markup at
+  every width, no compact form.
   „Vergleichen →“ opens the comparison on the Snapshots page. With no
   snapshot the widget says so in one quiet line.
   """
@@ -99,9 +103,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Snapshots do
              content table's S): at every width the real TTWROR since the
              latest snapshot, its date and how many there are, and the
              course in miniature; with no return since, the date leads. --%>
-        <Widget.short :if={@item.size == "S" && @latest} role="snapshots-figure">
+        <Widget.short :if={@latest} role="snapshots-figure">
+          <%!-- The 34 px hero at M (Sprint 32 L2, board 07 ① 5). --%>
           <:figure>
-            <Widget.figure size={:s}>
+            <Widget.figure size={if @item.size == "M", do: :m, else: :s}>
               <%= if @comparison && @comparison.real_ttwror do %>
                 <span class={sign_class(@comparison.real_ttwror)} data-role="snapshots-since"><%= percent(@comparison.real_ttwror) %></span>
               <% else %>
@@ -113,48 +118,42 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Snapshots do
             <%= if @comparison && @comparison.real_ttwror do %>
               <%= gettext("since then") %> · <span data-role="snapshots-latest"><%= Format.date(@latest.as_of) %></span> ·
             <% end %>
-            <span data-role="snapshots-count"><%= ngettext("the only one", "latest of %{count}", @card.count) %></span>
+            <span :if={@item.size == "S"} data-role="snapshots-count"><%= ngettext("the only one", "latest of %{count}", @card.count) %></span>
+            <bdi :if={@item.size == "M"} class="widget-short__name" data-role="snapshots-name" data-name-slot><%= @latest.name %></bdi>
           </:line>
-          <:companion :if={@comparison}>
+          <:companion :if={@item.size == "S" && @comparison}>
             <Line.sparkline values={real_chain(@comparison)} role="snapshots-spark" />
+          </:companion>
+          <:companion :if={@item.size == "M" && @comparison}>
+            <.companions comparison={@comparison} />
           </:companion>
         </Widget.short>
       </:shared>
-      <%!-- Sprint 32 L2 (board 07 ① 5): the anatomy's figure, the 34 px
-           hero at M. --%>
-      <div :if={@latest && @item.size != "S"} class="widget-snapshots" data-role="snapshots-figure">
-        <Widget.figure size={:m}>
-          <span data-role="snapshots-latest"><%= Format.date(@latest.as_of) %></span>
-          <:sub>
-            <span data-role="snapshots-count"><%= ngettext("the only one", "latest of %{count}", @card.count) %></span>
-            <span :if={@comparison && @comparison.real_ttwror}>
-              · <%= gettext("since then") %>
-              <span class={sign_class(@comparison.real_ttwror)} data-role="snapshots-since"><%= percent(@comparison.real_ttwror) %></span>
-            </span>
-            <span :if={@item.size == "M"} data-role="snapshots-name">· <bdi><%= @latest.name %></bdi></span>
-          </:sub>
-        </Widget.figure>
-        <Line.sparkline
-          :if={@comparison}
-          values={real_chain(@comparison)}
-          role="snapshots-spark"
-        />
-      </div>
-      <:compact :if={@item.size != "S"}>
-        <Widget.row :if={@latest} href="/snapshots" data-compact-role="snapshots-count">
-          <:name><%= gettext("Snapshots") %></:name>
-          <:figure><%= @card.count %></:figure>
-        </Widget.row>
-        <Widget.row :if={@latest} href={compare_href(@latest)} data-compact-role="snapshots-latest">
-          <:name><%= Format.date(@latest.as_of) %></:name>
-          <:sub><%= gettext("latest snapshot") %></:sub>
-          <:figure :if={@comparison && @comparison.real_ttwror}>
-            <span class={sign_class(@comparison.real_ttwror)}><%= percent(@comparison.real_ttwror) %></span>
-          </:figure>
-          <:figure_sub :if={@comparison && @comparison.real_ttwror}><%= gettext("since then") %></:figure_sub>
-        </Widget.row>
-      </:compact>
     </Widget.frame>
+    """
+  end
+
+  attr(:comparison, :map, required: true)
+
+  # The M's companions, the comparison's own figures: the frozen holdings'
+  # return since the as-of date, the trading costs booked since, in the
+  # portfolio's base currency, and how many held securities it could not
+  # value and so left out of both sides.
+  defp companions(assigns) do
+    assigns = assign(assigns, :left_out, length(assigns.comparison.gaps.unvalued_securities))
+
+    ~H"""
+    <Widget.companions>
+      <:cell label={gettext("Frozen")} role="snapshots-frozen">
+        <span class={sign_class(@comparison.snapshot_return)}><%= percent(@comparison.snapshot_return) %></span>
+      </:cell>
+      <:cell label={gettext("Costs since")} role="snapshots-costs">
+        <%= Format.money(@comparison.transaction_costs) %> <small class="value-suffix"><%= @comparison.base_currency %></small>
+      </:cell>
+      <:cell label={gettext("Left out")} role="snapshots-left-out">
+        <%= ngettext("%{count} security", "%{count} securities", @left_out) %>
+      </:cell>
+    </Widget.companions>
     """
   end
 
@@ -170,6 +169,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Snapshots do
   defp compare_href(_none), do: "/snapshots"
 
   defp percent(%Decimal{} = value), do: Format.signed_percent(value) <> "%"
+  defp percent(_none), do: "—"
 
   defp sign_class(value) do
     case Format.displayed_percent_sign(value) do

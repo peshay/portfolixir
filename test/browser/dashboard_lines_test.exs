@@ -91,6 +91,26 @@ defmodule PortfolixirWeb.Browser.DashboardLinesTest do
           end)
       })
 
+    # The M's with companions (Sprint 34 C4): „Gesamtwert“, „Kennzahlen“
+    # (#1358: its TTWROR and IRR cut at the tile's bottom) and „Snapshots“,
+    # each beside another M.
+    {:ok, companions} =
+      Dashboards.create_dashboard(Actor.owner_ui(), %{
+        "name" => "Begleiter",
+        "layout" =>
+          ~w(total_value wealth_key_figures snapshots off_target)
+          |> Enum.with_index()
+          |> Enum.map(fn {kind, i} ->
+            %{
+              "kind" => kind,
+              "size" => "M",
+              "col" => 1 + rem(i, 2) * 6,
+              "row" => 1 + div(i, 2) * 2,
+              "settings" => %{}
+            }
+          end)
+      })
+
     # "localhost", the endpoint's configured host, so the LiveView socket's
     # origin check passes.
     %{
@@ -99,7 +119,8 @@ defmodule PortfolixirWeb.Browser.DashboardLinesTest do
         overview: overview.id,
         pullbacks: pullbacks.id,
         total: total.id,
-        medium: medium.id
+        medium: medium.id,
+        companions: companions.id
       }
     }
   end
@@ -130,10 +151,11 @@ defmodule PortfolixirWeb.Browser.DashboardLinesTest do
   # so that no figure, title, line, link or footer stands half there.
   #
   # Acceptance criteria:
-  # - On the four dashboards (a third holds „Gesamtwert“ at M and L, whose
+  # - On the five dashboards (a third holds „Gesamtwert“ at M and L, whose
   #   footer note #1358 found clamped at 393 px, a fourth the new M's of
   #   „Datenqualität“, „Fällig“, „Abseits des Ziels“ and „Tops und Flops“,
-  #   Sprint 34 C3), at the three widths and at
+  #   Sprint 34 C3, a fifth the M's with companions, „Gesamtwert“,
+  #   „Kennzahlen“ and „Snapshots“, C4), at the three widths and at
   #   393 x 852, in Inter and in DejaVu Sans: no drawn element inside a
   #   tile, „Zeile“ included, is wider than its box where its overflow is
   #   not visible, held to fewer lines by a line clamp, or ends in „…“ —
@@ -149,7 +171,7 @@ defmodule PortfolixirWeb.Browser.DashboardLinesTest do
     result = run!(base_url, dashboards, "walk")
     assert result["ok"] == true, result["error"] || inspect(result)
 
-    for key <- ~w(overview pullbacks total medium) do
+    for key <- ~w(overview pullbacks total medium companions) do
       measured = result["measured"][key]
       assert length(measured) == 8
       assert Enum.all?(measured, &(&1["tiles"] > 0 and &1["footers"] > 0))
@@ -169,6 +191,8 @@ defmodule PortfolixirWeb.Browser.DashboardLinesTest do
   #   body can give: the M named as taller than its two units.
   # - An empty box laid over an M (Sprint 34 C3), as the empty wide form
   #   was: its links named as covered.
+  # - „Kennzahlen“ M's last companion moved across the tile's bottom edge
+  #   (Sprint 34 C4; #1358's cut IRR): named as cut at its box's edge.
   # - An S's line held to 3rem on one line (Sprint 34 G2): named as cut at
   #   its box's edge; with `text-overflow: ellipsis`, named as cut with an
   #   ellipsis.
@@ -188,6 +212,7 @@ defmodule PortfolixirWeb.Browser.DashboardLinesTest do
           {"list", "draws a list"},
           {"tall", "not its two units' 224"},
           {"covered", "is covered by div"},
+          {"bottom", "cut at its box's edge"},
           {"cut", "cut at its box's edge"},
           {"ellipsis", "cut with an ellipsis"}
         ] do
