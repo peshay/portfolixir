@@ -1,0 +1,351 @@
+defmodule PortfolixirWeb.ImportsPreviewAmountsLiveTest do
+  # Sprint 35 P3 (the security triage of 2026-11-11, N-03's second half and
+  # its D-3; #1491, #1534; board `ux-design-2026-12-04-sprint35/01`, variant
+  # A; risk tier, import idempotency): the import preview shows what the
+  # confirm books. „Anzahl nach Art“ became the table „Was die Bestätigung
+  # bucht“ — per kind and currency the count, the sum and the largest single
+  # amount — and each cash account's mapping row says by how much its
+  # balance moves. The figures are the dry run's; the context pins their
+  # equality with the ledger in `Portfolixir.Imports.PreviewAmountsTest`.
+  # Every name, amount and identifier is synthetic.
+  use PortfolixirWeb.ConnCase
+
+  import Ecto.Query
+  import Phoenix.LiveViewTest
+  import PortfolixirWeb.PreferenceCookieHelpers
+
+  alias Portfolixir.Actor
+  alias Portfolixir.Imports
+  alias Portfolixir.Imports.Mapping
+  alias Portfolixir.Ledger
+  alias Portfolixir.Portfolios
+  alias Portfolixir.Portfolios.CashAccount
+  alias Portfolixir.Repo
+
+  @header "Datum;Typ;Wertpapier;Stück;Kurs;Betrag;Gebühren;Steuern;Gesamtpreis;Konto;Gegenkonto;Notiz;Quelle\n"
+
+  # The board's example: a deposit „1.500.000,00“ where 1.500,00 was meant.
+  @misread @header <>
+             """
+             2025-01-02 00:00:00;Einlage;;;;1.500.000,00;;;1.500.000,00;Girokonto Beispielbank;;;
+             2025-01-05 00:00:00;Einlage;;;;2.000,00;;;2.000,00;Girokonto Beispielbank;;;
+             2025-01-14 10:00:00;Kauf;Nordwind Industrie AG;20;75,00;1.500,00;2,50;;1.502,50;Depot Beispiel;Girokonto Beispielbank;;
+             2025-02-14 10:00:00;Kauf;Nordwind Industrie AG;10;80,00;800,00;2,50;;802,50;Depot Beispiel;Girokonto Beispielbank;;
+             2025-03-01 00:00:00;Entnahme;;;;500,00;;;500,00;Girokonto Beispielbank;;;
+             """
+
+  # User story (N-03, D-3 of the security triage of 2026-11-11; board 01 A):
+  # As the operator about to confirm a file whose deposit was misread
+  # („1.500.000,00“ where 1.500,00 was meant),
+  # I want the preview to show, per kind and currency, the count, the sum
+  # and the largest single amount the confirm books, and under each cash
+  # account by how much its balance moves,
+  # so that the misread figure stands out before anything is booked.
+  #
+  # Acceptance criteria:
+  # - The chips „Anzahl nach Art“ are gone; the table „Was die Bestätigung
+  #   bucht“ reads, in German: Kauf 2 −2.305,00 EUR −1.502,50 EUR; Einlage 2
+  #   +1.502.000,00 EUR +1.500.000,00 EUR; Entnahme 1 −500,00 EUR
+  #   −500,00 EUR, with the columns Art, Anzahl, Summe, Größter Betrag.
+  # - Under the table the basis: only the new bookings, under the mapping.
+  # - The cash account's mapping row reads „Saldo bewegt sich um
+  #   +1.499.195,00 EUR“; the depot's row names no amount.
+  # - After the confirm the ledger's balance of the account is that amount.
+  test "the preview's table and account line state what the confirm books", %{conn: conn} do
+    {:ok, view, _html} = live(german(conn), "/imports")
+    upload(view, "misread.csv", @misread, "text/csv")
+
+    refute has_element?(view, ".kind-chips")
+    assert text(view, "#import-books-title") == "Was die Bestätigung bucht"
+    assert head(view) == ["Art", "Anzahl", "Summe", "Größter Betrag"]
+
+    assert rows(view) == [
+             ["Kauf", "2", "-2.305,00 EUR", "-1.502,50 EUR"],
+             ["Einlage", "2", "+1.502.000,00 EUR", "+1.500.000,00 EUR"],
+             ["Entnahme", "1", "-500,00 EUR", "-500,00 EUR"]
+           ]
+
+    assert text(view, "[data-role='import-books-basis']") ==
+             "Nur die neuen Buchungen, unter der aktuellen Zuordnung. Bereits importierte, " <>
+               "zurückgehaltene und interne Umbuchungen sind nicht dabei. Beträge so, " <>
+               "wie sie das Konto bewegen."
+
+    assert text(view, row("cash", "Girokonto Beispielbank") <> " [data-role='mapping-cash']") ==
+             "Saldo bewegt sich um +1.499.195,00 EUR"
+
+    refute has_element?(view, row("depot", "Depot Beispiel") <> " [data-role='mapping-cash']")
+
+    view |> element("form#pp-import-apply") |> render_submit()
+    render_async(view, 2_000)
+
+    account = Repo.one!(from(c in CashAccount, where: c.name == "Girokonto Beispielbank"))
+    assert Ledger.cash_balances()[account.id] |> Decimal.equal?(Decimal.new("1499195.00"))
+  end
+
+  # User story (N-03; board 01 A, the accessibility pass of plan D-5):
+  # As the operator whose file books one kind in two currencies, reading the
+  # preview with a screen reader,
+  # I want one row per kind and currency, the kind written once on screen
+  # but read on every row,
+  # so that no sum adds two currencies and no row loses its kind.
+  #
+  # Acceptance criteria:
+  # - Zinsen books +12,40 EUR on one row and +20,40 USD (largest +12,40
+  #   USD) on the next; the USD row's kind cell shows nothing and carries
+  #   „Zinsen“ for a screen reader, as the row's header (`th scope="row"`).
+  # - Each account says its own currency: „Saldo bewegt sich um +12,40
+  #   EUR“ and „… +20,40 USD“.
+  test "a kind in two currencies is two rows, the second naming its kind to a screen reader",
+       %{conn: conn} do
+    {:ok, view, _html} = live(german(conn), "/imports")
+
+    upload(
+      view,
+      "currencies.json",
+      json([
+        interest("Tagesgeld", "EUR", "12.40", "2025-02-10"),
+        interest("US-Konto", "USD", "12.40", "2025-02-10"),
+        interest("US-Konto", "USD", "8.00", "2025-03-10")
+      ]),
+      "application/json"
+    )
+
+    assert rows(view) == [
+             ["Zinsen", "1", "+12,40 EUR", "+12,40 EUR"],
+             ["Zinsen", "2", "+20,40 USD", "+12,40 USD"]
+           ]
+
+    [first, repeat] =
+      view |> render() |> Floki.parse_document!() |> Floki.find("#import-books tbody tr")
+
+    assert Floki.attribute(Floki.find(first, "th"), "scope") == ["row"]
+    assert Floki.attribute(Floki.find(repeat, "th"), "scope") == ["row"]
+    assert Floki.attribute(repeat, "class") == ["import-books__currency"]
+    assert repeat |> Floki.find("th .visually-hidden") |> Floki.text() == "Zinsen"
+
+    assert text(view, row("cash", "Tagesgeld") <> " [data-role='mapping-cash']") ==
+             "Saldo bewegt sich um +12,40 EUR"
+
+    assert text(view, row("cash", "US-Konto") <> " [data-role='mapping-cash']") ==
+             "Saldo bewegt sich um +20,40 USD"
+  end
+
+  # User story (N-03; the privacy mode, Sprint 26 I22): As the operator who
+  # imports while sharing my screen with the privacy mode on,
+  # I want the table's and the account line's amounts hidden as every
+  # figure is, the counts left,
+  # so that the preview shows what it books without printing my figures.
+  #
+  # Acceptance criteria:
+  # - Every sum and largest amount and the account line's amount is the bar;
+  #   no digit of an amount is in the table's or the line's markup.
+  # - The kinds and the counts stay.
+  test "the privacy mode hides the amounts and keeps the counts", %{conn: conn} do
+    {:ok, view, _html} = live(masked(conn), "/imports")
+    upload(view, "misread.csv", @misread, "text/csv")
+
+    assert rows(view) == [
+             ["Kauf", "2", "EUR", "EUR"],
+             ["Einlage", "2", "EUR", "EUR"],
+             ["Entnahme", "1", "EUR", "EUR"]
+           ]
+
+    table = view |> element("#import-books") |> render()
+    assert length(Regex.scan(~r/class="?pf-mask/, table)) == 6
+    refute table =~ ~r/\d[.,]\d{2}/
+
+    line =
+      view
+      |> element(row("cash", "Girokonto Beispielbank") <> " [data-role='mapping-cash']")
+      |> render()
+
+    assert line =~ "pf-mask"
+    refute line =~ ~r/\d/
+  end
+
+  # User story (N-03; board 01 A, „die Beträge dimmen wie die Anzahlen“):
+  # As the operator who changes a mapping in the preview,
+  # I want the table and the account line to dim while the dry run counts
+  # again, and to show the new amounts when it answers,
+  # so that I never read the amounts made before my choice as the ones the
+  # confirm books.
+  #
+  # Acceptance criteria:
+  # - While the recount runs, the table and every account line are
+  #   `aria-busy` and their figures dim (`.stale-value`).
+  # - Mapped onto the stored Test-Cash, the file's deposit already booked
+  #   there counts nowhere: the table answers with the one new booking,
+  #   and nothing is busy any more.
+  test "the amounts dim with the recount and follow the operator's choice", %{conn: conn} do
+    {:ok, portfolio} =
+      Portfolios.create_portfolio(Actor.owner_ui(), %{
+        name: "PP Import Target",
+        base_currency_code: "EUR"
+      })
+
+    stored = [deposit("Test-Cash", "2000.00", "2025-01-02")]
+    {:ok, preview} = Imports.parse_portfolio_performance(json(stored), filename: "stored.json")
+    {:ok, _result} = Imports.apply(preview, %{portfolio_id: portfolio.id})
+    test_cash = Repo.one!(from(c in CashAccount, where: c.name == "Test-Cash"))
+
+    {:ok, view, _html} = live(german(conn), "/imports")
+
+    upload(
+      view,
+      "renamed.json",
+      json([
+        deposit("Girokonto Neu", "2000.00", "2025-01-02"),
+        deposit("Girokonto Neu", "150.00", "2025-02-02")
+      ]),
+      "application/json"
+    )
+
+    assert rows(view) == [["Einlage", "2", "+2.150,00 EUR", "+2.000,00 EUR"]]
+
+    hold_refine!()
+
+    view
+    |> element("form#pp-import-apply")
+    |> render_change(%{
+      "cash" => %{Mapping.row_key("cash", "Girokonto Neu") => "existing:#{test_cash.id}"}
+    })
+
+    assert has_element?(view, "[data-role='import-books'][aria-busy='true'] .stale-value")
+
+    assert has_element?(
+             view,
+             row("cash", "Girokonto Neu") <>
+               " [data-role='mapping-cash'][aria-busy='true'] .stale-value"
+           )
+
+    release_refine!()
+    render_async(view)
+
+    refute has_element?(view, "[data-role='import-books'][aria-busy]")
+    refute has_element?(view, "[data-role='mapping-cash'][aria-busy]")
+    assert rows(view) == [["Einlage", "1", "+150,00 EUR", "+150,00 EUR"]]
+
+    assert text(view, row("cash", "Girokonto Neu") <> " [data-role='mapping-cash']") ==
+             "Saldo bewegt sich um +150,00 EUR"
+  end
+
+  # User story (N-03; board 01 A): As the operator who has just dropped a
+  # file, I want the preview to state no amount until the dry run has
+  # judged the rows, so that every figure I read is what the confirm books.
+  #
+  # Acceptance criteria:
+  # - Before the dry run answers, the table's place holds only the cue
+  #   „Beträge werden gezählt · wird neu berechnet“, `aria-busy`, and no
+  #   account line names an amount.
+  # - Once it answers, the table stands and nothing is busy.
+  test "before the dry run answers, no amount is stated", %{conn: conn} do
+    hold_refine!()
+    {:ok, view, _html} = live(german(conn), "/imports")
+
+    view
+    |> file_input("#pp-import-form", :pp_file, [
+      %{
+        name: "misread.csv",
+        content: @misread,
+        type: "text/csv",
+        last_modified: 1_700_000_000_000
+      }
+    ])
+    |> render_upload("misread.csv")
+
+    assert text(view, "[data-role='import-books-pending'][aria-busy='true']") ==
+             "Beträge werden gezählt · wird neu berechnet"
+
+    refute has_element?(view, "#import-books")
+    refute has_element?(view, "[data-role='mapping-cash']")
+
+    release_refine!()
+    render_async(view)
+
+    refute has_element?(view, "[data-role='import-books-pending']")
+    assert length(rows(view)) == 3
+  end
+
+  # --- the page ---------------------------------------------------------------
+
+  defp german(conn), do: put_req_header(conn, "accept-language", "de-DE,de;q=0.9")
+
+  defp masked(conn) do
+    conn
+    |> put_preference_cookie("portfolixir_privacy", "on")
+    |> put_preference_cookie("portfolixir_locale", "de")
+  end
+
+  defp upload(view, name, content, type) do
+    view
+    |> file_input("#pp-import-form", :pp_file, [
+      %{name: name, content: content, type: type, last_modified: 1_700_000_000_000}
+    ])
+    |> render_upload(name)
+
+    render_async(view)
+  end
+
+  defp hold_refine! do
+    Application.put_env(:portfolixir, :imports_refine_gate, self())
+    on_exit(fn -> Application.delete_env(:portfolixir, :imports_refine_gate) end)
+  end
+
+  defp release_refine! do
+    assert_receive {:imports_refine_gate, task}, 5_000
+    Application.delete_env(:portfolixir, :imports_refine_gate)
+    send(task, {:imports_refine_gate, :release})
+  end
+
+  defp row(kind, name), do: "#mapping-#{kind}-#{Mapping.row_key(kind, name)}"
+
+  defp head(view) do
+    view
+    |> render()
+    |> Floki.parse_document!()
+    |> Floki.find("#import-books thead th")
+    |> Enum.map(&clean(Floki.text(&1)))
+  end
+
+  # Each body row's cells as their text; a currency-repeat row's kind is
+  # read from its screen-reader text, as a screen reader reads it.
+  defp rows(view) do
+    view
+    |> render()
+    |> Floki.parse_document!()
+    |> Floki.find("#import-books tbody tr")
+    |> Enum.map(fn tr ->
+      tr |> Floki.find("th, td") |> Enum.map(&clean(Floki.text(&1)))
+    end)
+  end
+
+  defp text(view, selector), do: view |> element(selector) |> render() |> html_text()
+
+  defp html_text(html), do: html |> Floki.parse_fragment!() |> Floki.text() |> clean()
+
+  defp clean(text), do: text |> String.replace(~r/\s+/u, " ") |> String.trim()
+
+  # --- the files ----------------------------------------------------------------
+
+  defp json(rows), do: Jason.encode!(%{"version" => 1, "transactions" => rows})
+
+  defp deposit(account, amount, date) do
+    %{
+      "type" => "DEPOSIT",
+      "account" => account,
+      "date" => date,
+      "currency" => "EUR",
+      "amount" => Jason.Fragment.new(amount)
+    }
+  end
+
+  defp interest(account, currency, amount, date) do
+    %{
+      "type" => "INTEREST",
+      "account" => account,
+      "date" => date,
+      "currency" => currency,
+      "amount" => Jason.Fragment.new(amount)
+    }
+  end
+end

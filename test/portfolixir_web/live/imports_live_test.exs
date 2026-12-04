@@ -87,16 +87,17 @@ defmodule PortfolixirWeb.ImportsLiveTest do
   # so that the preview reads like the source export instead of raw database keys.
   #
   # Acceptance criteria:
-  # - All kind chips render translated labels.
+  # - Every kind in the table „Was die Bestätigung bucht“ (Sprint 35 P3,
+  #   which replaced the kind chips) renders its translated label.
   # - German labels use PP-like names for the 13 supported kinds.
-  # - Raw kind keys are not visible in chip text.
+  # - Raw kind keys are not visible in the table's text.
   test "german preview renders translated transaction kind labels", %{conn: conn} do
     conn = put_req_header(conn, "accept-language", "de-DE,de;q=0.9,en;q=0.8")
 
     {:ok, view, _html} = live(conn, "/imports")
     upload_sample(view)
 
-    chips = element(view, ".kind-chips") |> render()
+    table = element(view, "#import-books tbody") |> render()
 
     for label <- [
           "Kauf",
@@ -113,7 +114,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
           "Auslieferung",
           "Wertpapierumbuchung"
         ] do
-      assert chips =~ label
+      assert table =~ label
     end
 
     for raw <- [
@@ -125,7 +126,7 @@ defmodule PortfolixirWeb.ImportsLiveTest do
           "outbound_delivery",
           "security_transfer"
         ] do
-      refute chips =~ ~s|<span class="name">#{raw}</span>|
+      refute table =~ ~r/>\s*#{raw}\s*</
     end
   end
 
@@ -249,23 +250,6 @@ defmodule PortfolixirWeb.ImportsLiveTest do
 
     assert rows_rule =~ ~r/font: 12px\/[0-9.]+ var\(--font-mono\);/
     refute rows_rule =~ "rem/"
-  end
-
-  # User story:
-  # As a local portfolio maintainer using accent colors,
-  # I want import kind chips to use the selected accent tokens,
-  # so that the preview stays consistent with the app theme.
-  #
-  # Acceptance criteria:
-  # - Kind chips use `--color-accent` and `--color-accent-soft`.
-  # - The old per-kind hard-coded palette selectors are gone.
-  test "kind chips use accent tokens instead of per-family palette rules" do
-    app_css = File.read!("priv/static/app.css")
-    chip_rule = css_rule(app_css, ".kind-chip")
-
-    assert chip_rule =~ "background: var(--color-accent-soft);"
-    assert chip_rule =~ "color: var(--color-accent);"
-    refute app_css =~ ".kind-chip[data-family="
   end
 
   # User story:

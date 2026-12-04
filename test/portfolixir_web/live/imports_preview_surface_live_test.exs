@@ -340,6 +340,9 @@ defmodule PortfolixirWeb.ImportsPreviewSurfaceLiveTest do
     # Acceptance criteria:
     # - The refund split off a row counts under its own kind: "Einträge 3"
     #   over "Einlage 1", "Dividende 1" and "Steuererstattung 1".
+    # - Since Sprint 35 P3 the counts by kind are the table „Was die
+    #   Bestätigung bucht“, which counts what the confirm books: for a file
+    #   none of whose rows is imported yet, every entry.
     test "a refund split off a row counts under its own kind", %{conn: conn} do
       {:ok, view, _html} = live(german(conn), "/imports")
 
@@ -357,19 +360,22 @@ defmodule PortfolixirWeb.ImportsPreviewSurfaceLiveTest do
       assert text(view, ".import-stats .import-stat-card:first-child .label") == "Einträge"
       assert text(view, ".import-stats .import-stat-card:first-child .value") == "3"
 
-      chips =
+      kinds =
         view
-        |> element(".kind-chips")
+        |> element("#import-books tbody")
         |> render()
         |> Floki.parse_fragment!()
-        |> Floki.find(".kind-chip")
-        |> Enum.map(fn chip ->
-          {Floki.find(chip, ".name") |> Floki.text(),
-           Floki.find(chip, ".count") |> Floki.text() |> String.to_integer()}
+        |> Floki.find("tr")
+        |> Enum.map(fn row ->
+          {Floki.find(row, "th") |> Floki.text() |> String.trim(),
+           Floki.find(row, "td:first-of-type")
+           |> Floki.text()
+           |> String.trim()
+           |> String.to_integer()}
         end)
         |> Map.new()
 
-      assert chips == %{"Einlage" => 1, "Dividende" => 1, "Steuererstattung" => 1}
+      assert kinds == %{"Einlage" => 1, "Dividende" => 1, "Steuererstattung" => 1}
     end
   end
 
