@@ -4780,6 +4780,15 @@ input[pattern]:invalid:not(:placeholder-shown) {
   color: var(--color-text-muted);
 }
 
+/* Why the account's figure differs from the cash its new bookings move (a
+   set balance absorbs some, or some are dated after today; the closing act
+   of Sprint 35): a sentence under the figure, in the line's muted text. */
+.mapping-count__why {
+  display: block;
+  margin-top: 2px;
+  font-weight: 400;
+}
+
 /* The securities with strategy configuration a file does not touch
    (`#import-unmatched-config`; issue 1130, board
    ux-design-2026-10-09/07-imports ⑤): ONE attention data note (UX-DR17),

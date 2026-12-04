@@ -188,6 +188,57 @@ defmodule Portfolixir.Ledger do
   defp later_date(a, b), do: if(Date.compare(a, b) == :lt, do: b, else: a)
 
   @doc """
+  How `cash_balances/1`'s balance of one cash account moves when `rows`
+  (bookings not stored, e.g. an import's dry run) join the account's stored
+  bookings: the balance folded over both less the balance folded over the
+  stored ones alone, both cut at today, or at `:as_of` (`counts_as_of/2`).
+  It is `Projection.cash_balances/1` twice, never a second arithmetic, so a
+  set balance (ADR-0009) absorbs a row dated on or before it, and a row
+  dated after the cut moves nothing yet. An account id that is no stored
+  account (a dry run's placeholder) has no stored bookings.
+
+  Returns `%{moves: Decimal.t(), anchored_on: Date.t() | nil}`: `anchored_on`
+  is the date of the account's latest set balance counted, nil without one
+  (Sprint 35's closing act, the import preview's account line).
+  """
+  @spec cash_balance_move(term(), [map()], keyword()) :: %{
+          moves: Decimal.t(),
+          anchored_on: Date.t() | nil
+        }
+  def cash_balance_move(cash_account_id, rows, opts \\ []) when is_list(rows) do
+    stored = stored_cash_rows(cash_account_id, opts[:as_of])
+    counted = counts_as_of(rows, opts[:as_of])
+    before = Map.get(Projection.cash_balances(stored), cash_account_id, Decimal.new(0))
+    after_rows = Map.get(Projection.cash_balances(stored ++ counted), cash_account_id, before)
+
+    anchored_on =
+      stored
+      |> Enum.filter(fn transaction ->
+        Enum.any?(
+          Projection.effects(transaction).cash,
+          &match?({^cash_account_id, {:set, _}}, &1)
+        )
+      end)
+      |> Enum.map(& &1.date)
+      |> Enum.max(Date, fn -> nil end)
+
+    %{moves: Decimal.sub(after_rows, before), anchored_on: anchored_on}
+  end
+
+  defp stored_cash_rows(cash_account_id, as_of)
+       when is_integer(cash_account_id) and cash_account_id > 0 do
+    Transaction
+    |> where(
+      [t],
+      t.cash_account_id == ^cash_account_id or t.counter_cash_account_id == ^cash_account_id
+    )
+    |> counts_as_of(as_of)
+    |> Repo.all()
+  end
+
+  defp stored_cash_rows(_placeholder, _as_of), do: []
+
+  @doc """
   Lists FIFO-matched trades for a security: closed round-trips, open
   remaining lots (with unrealised P&L vs. the price the holdings read),
   and any orphan sells.

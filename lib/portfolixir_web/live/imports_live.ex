@@ -2875,28 +2875,87 @@ defmodule PortfolixirWeb.ImportsLive do
   attr(:nets, :list, required: true)
   attr(:pending, :boolean, default: false)
 
-  # Board 01 A ①: under a cash account's count, by how much its balance
-  # moves with the bookings the confirm writes on it, one figure per
-  # currency; nothing for an account the confirm books nothing on. It dims
-  # with the table while a recount runs: another row's choice (a transfer's
-  # other leg) moves it too.
+  # Board 01 A ①: under a cash account's count, by how much today's balance
+  # read of the account moves with the bookings the confirm writes on it —
+  # the figure the operator holds against the bank statement — one figure
+  # per currency; nothing for an account the confirm books nothing on.
+  # Where the bookings' own cash differs (a set balance absorbs some, or
+  # some are dated after today), a sentence under it says why (the closing
+  # act of Sprint 35). It dims with the table while a recount runs: another
+  # row's choice (a transfer's other leg) moves it too.
   defp mapping_cash(assigns) do
+    assigns = assign(assigns, :why, Enum.flat_map(assigns.nets, &why_sentences/1))
+
     ~H"""
     <span
       :if={@nets != []}
       class="mapping-count__cash"
       data-role="mapping-cash"
       aria-busy={@pending && "true"}
-    ><span class={@pending && "stale-value"}><%= gettext("Balance moves by") %> <%= for {{currency, net}, index} <- Enum.with_index(@nets) do %><%= if index > 0, do: " · " %><b><%= PrivacyMode.html(signed_amount(net, currency)) %></b><% end %></span></span>
+    ><span class={@pending && "stale-value"}><%= gettext("Balance moves by") %> <%= for {{currency, net, _cause}, index} <- Enum.with_index(@nets) do %><%= if index > 0, do: " · " %><b><%= PrivacyMode.html(signed_amount(net, currency)) %></b><% end %></span>
+      <span
+        :if={@why != []}
+        class={["mapping-count__why", @pending && "stale-value"]}
+        data-role="mapping-cash-why"
+      ><%= for {sentence, index} <- Enum.with_index(@why) do %><%= if index > 0, do: " " %><%= PrivacyMode.html(sentence) %><% end %></span></span>
     """
   end
 
+  # Why the account's figure differs from the cash its new bookings move:
+  # one sentence for the bookings' cash, then one per cause. Nothing when
+  # the two agree.
+  defp why_sentences({_currency, _net, nil}), do: []
+
+  defp why_sentences({currency, net, cause}) do
+    if Decimal.equal?(cause.booked, net) do
+      []
+    else
+      [
+        gettext("The new bookings move %{amount}.",
+          amount: signed_amount(cause.booked, currency)
+        )
+      ] ++ absorbed_why(cause, currency) ++ ahead_why(cause, currency)
+    end
+  end
+
+  defp absorbed_why(%{absorbed: absorbed, anchored_on: %Date{} = date}, currency) do
+    if Decimal.equal?(absorbed, 0),
+      do: [],
+      else: [
+        gettext("Of that, the set balance of %{date} absorbs %{amount}.",
+          date: Format.date(date),
+          amount: signed_amount(absorbed, currency)
+        )
+      ]
+  end
+
+  defp absorbed_why(_cause, _currency), do: []
+
+  defp ahead_why(%{ahead: ahead}, currency) do
+    if Decimal.equal?(ahead, 0),
+      do: [],
+      else: [
+        gettext("Of that, %{amount} is dated after today and counts only from its date.",
+          amount: signed_amount(ahead, currency)
+        )
+      ]
+  end
+
   # The amounts a file cash-account name moves, per currency, from the
-  # counts' `amounts`; none before the dry run answers, or when it stopped.
+  # counts' `amounts`, each with why it differs from the bookings' cash;
+  # none before the dry run answers, or when it stopped.
   defp account_nets(%{counts: counts}, pp_name) do
     case Map.get(counts, "amounts", :error) do
-      {:ok, %{cash_accounts: accounts}} -> accounts |> Map.get(pp_name, %{}) |> Enum.sort()
-      :error -> []
+      {:ok, %{cash_accounts: accounts} = amounts} ->
+        causes = amounts |> Map.get(:balance_causes, %{}) |> Map.get(pp_name, %{})
+
+        accounts
+        |> Map.get(pp_name, %{})
+        |> Enum.sort()
+        |> Enum.map(fn {currency, net} -> {currency, net, Map.get(causes, currency)} end)
+
+      :error ->
+        []
     end
   end
 

@@ -229,6 +229,104 @@ defmodule PortfolixirWeb.ImportsPreviewAmountsLiveTest do
              "Saldo bewegt sich um +150,00 EUR"
   end
 
+  # User story (the closing act of Sprint 35, finding on P3's account line;
+  # board 01's purpose): As the operator who stated Test-Cash's balance on
+  # 01.06.2025 (ADR-0009) and now imports a file with an older deposit,
+  # I want the account line to say how today's balance of the account moves
+  # and, where the new bookings' own cash differs, one sentence saying why,
+  # so that the figure I hold against the bank statement is the one the
+  # confirm leaves.
+  #
+  # Acceptance criteria:
+  # - The line's figure reads „0,00 EUR“: the set balance absorbs the
+  #   deposit, so the balance read does not move.
+  # - Under it: „Die neuen Buchungen bewegen +100,00 EUR. Davon nimmt der
+  #   gesetzte Saldo vom 01.06.2025 +100,00 EUR auf.“
+  # - The kinds table still reads the deposit's own +100,00 EUR.
+  # - In the privacy mode the sentence's amounts are the bar, its date stays.
+  test "a set balance that absorbs the new bookings is named under the account line",
+       %{conn: conn} do
+    test_cash = stored_test_cash!()
+
+    {:ok, _anchor} =
+      Ledger.set_cash_balance(Actor.owner_ui(), test_cash, %{
+        date: ~D[2025-06-01],
+        amount: Decimal.new("1500.00")
+      })
+
+    file =
+      json([
+        deposit("Test-Cash", "2000.00", "2025-01-02"),
+        deposit("Test-Cash", "100.00", "2025-02-01")
+      ])
+
+    {:ok, view, _html} = live(german(conn), "/imports")
+    upload(view, "older.json", file, "application/json")
+
+    assert rows(view) == [["Einlage", "1", "+100,00 EUR", "+100,00 EUR"]]
+
+    line = row("cash", "Test-Cash") <> " [data-role='mapping-cash']"
+    assert text(view, line <> " b") == "0,00 EUR"
+
+    assert text(view, line <> " [data-role='mapping-cash-why']") ==
+             "Die neuen Buchungen bewegen +100,00 EUR. " <>
+               "Davon nimmt der gesetzte Saldo vom 01.06.2025 +100,00 EUR auf."
+
+    {:ok, masked_view, _html} = live(masked(conn), "/imports")
+    upload(masked_view, "older.json", file, "application/json")
+
+    why =
+      masked_view
+      |> element(line <> " [data-role='mapping-cash-why']")
+      |> render()
+
+    assert why =~ "pf-mask"
+    assert why =~ "01.06.2025"
+    refute why =~ "100,00"
+  end
+
+  # User story (the closing act of Sprint 35, finding on P3's account line):
+  # As the operator whose file holds a deposit dated tomorrow,
+  # I want the account line to say that today's balance does not move yet,
+  # and why,
+  # so that the line agrees with the balance the ledger reads today
+  # (ADR-0004, amendment of 2026-12-03).
+  #
+  # Acceptance criteria:
+  # - The line's figure reads „0,00 EUR“.
+  # - Under it: „Die neuen Buchungen bewegen +250,00 EUR. Davon sind
+  #   +250,00 EUR nach heute datiert und zählen erst ab ihrem Datum.“
+  # - An account whose bookings and balance agree has no such sentence.
+  test "a booking dated after today is named under the account line", %{conn: conn} do
+    _test_cash = stored_test_cash!()
+    tomorrow = Date.to_iso8601(Date.add(Portfolixir.Clock.today(), 1))
+
+    {:ok, view, _html} = live(german(conn), "/imports")
+
+    upload(
+      view,
+      "ahead.json",
+      json([
+        deposit("Test-Cash", "2000.00", "2025-01-02"),
+        deposit("Test-Cash", "250.00", tomorrow),
+        deposit("Tagesgeld", "40.00", "2025-02-01")
+      ]),
+      "application/json"
+    )
+
+    line = row("cash", "Test-Cash") <> " [data-role='mapping-cash']"
+    assert text(view, line <> " b") == "0,00 EUR"
+
+    assert text(view, line <> " [data-role='mapping-cash-why']") ==
+             "Die neuen Buchungen bewegen +250,00 EUR. " <>
+               "Davon sind +250,00 EUR nach heute datiert und zählen erst ab ihrem Datum."
+
+    assert text(view, row("cash", "Tagesgeld") <> " [data-role='mapping-cash']") ==
+             "Saldo bewegt sich um +40,00 EUR"
+
+    refute has_element?(view, row("cash", "Tagesgeld") <> " [data-role='mapping-cash-why']")
+  end
+
   # User story (N-03; board 01 A): As the operator who has just dropped a
   # file, I want the preview to state no amount until the dry run has
   # judged the rows, so that every figure I read is what the confirm books.
@@ -274,6 +372,21 @@ defmodule PortfolixirWeb.ImportsPreviewAmountsLiveTest do
     conn
     |> put_preference_cookie("portfolixir_privacy", "on")
     |> put_preference_cookie("portfolixir_locale", "de")
+  end
+
+  # A portfolio whose history holds Test-Cash's deposit of 2000.00 on
+  # 2025-01-02; the stored account.
+  defp stored_test_cash! do
+    {:ok, portfolio} =
+      Portfolios.create_portfolio(Actor.owner_ui(), %{
+        name: "PP Import Target",
+        base_currency_code: "EUR"
+      })
+
+    stored = [deposit("Test-Cash", "2000.00", "2025-01-02")]
+    {:ok, preview} = Imports.parse_portfolio_performance(json(stored), filename: "stored.json")
+    {:ok, _result} = Imports.apply(preview, %{portfolio_id: portfolio.id})
+    Repo.one!(from(c in CashAccount, where: c.name == "Test-Cash"))
   end
 
   defp upload(view, name, content, type) do

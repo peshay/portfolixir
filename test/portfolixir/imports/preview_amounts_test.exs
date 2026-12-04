@@ -60,10 +60,12 @@ defmodule Portfolixir.Imports.PreviewAmountsTest do
              {"cash_transfer", "EUR", 1, "-300.00", "-300.00"}
            ]
 
-    assert Map.new(accounts, fn {name, nets} -> {name, strings(nets)} end) == %{
-             "Test-Cash" => %{"EUR" => "1498697.50"},
-             "Tagesgeld" => %{"EUR" => "-400.00"},
-             "US-Konto" => %{"USD" => "20.40"}
+    # An account's figure is the difference of two balance reads, so it
+    # carries the stored bookings' scale: compared as the exact value.
+    assert Map.new(accounts, fn {name, nets} -> {name, exact(nets)} end) == %{
+             "Test-Cash" => %{"EUR" => "1498697.5"},
+             "Tagesgeld" => %{"EUR" => "-400"},
+             "US-Konto" => %{"USD" => "20.4"}
            }
 
     before_ids = MapSet.new(Repo.all(from(t in Transaction, select: t.id)))
@@ -126,6 +128,84 @@ defmodule Portfolixir.Imports.PreviewAmountsTest do
              end)
   end
 
+  # User story (the closing act of Sprint 35, finding on P3's account line):
+  # As the operator who stated a cash account's balance after its last
+  # booking (ADR-0009) and then imports a file with an older deposit on it,
+  # I want the preview's account figure to say how today's balance of the
+  # account moves — here not at all, because the stated balance absorbs the
+  # deposit — and why it differs from the deposit's own cash,
+  # so that the figure I hold against the bank statement is the one the
+  # confirm leaves.
+  #
+  # Acceptance criteria:
+  # - The kinds table still reads the deposit's own cash, +100.00.
+  # - The account figure (`cash_accounts`, Test-Cash, EUR) reads 0: exactly
+  #   the change of `Ledger.cash_balances/1` (cut at today) across the
+  #   confirm.
+  # - `balance_causes` names why it differs: the bookings' cash +100.00,
+  #   absorbed +100.00 by the set balance of 2025-06-01, nothing dated
+  #   ahead.
+  test "a set balance after the new rows absorbs them: the account figure is the balance read's move" do
+    portfolio = portfolio!()
+    {:ok, _result} = Imports.apply(parse!(history()), %{portfolio_id: portfolio.id})
+    test_cash = Repo.one!(from(c in CashAccount, where: c.name == "Test-Cash"))
+
+    {:ok, _anchor} =
+      Ledger.set_cash_balance(Actor.owner_ui(), test_cash, %{
+        date: ~D[2025-06-01],
+        amount: Decimal.new("1500.00")
+      })
+
+    preview = parse!(history() ++ [deposit("Test-Cash", "100.00", "2025-02-01")])
+    counts = Imports.reimport_counts(preview, portfolio_id: portfolio.id)
+
+    assert {:ok, %{kinds: kinds, cash_accounts: accounts} = amounts} = counts.amounts
+    assert Enum.map(kinds, &shown/1) == [{"deposit", "EUR", 1, "100.00", "100.00"}]
+
+    assert_moved_as_read(portfolio, preview, "Test-Cash", accounts["Test-Cash"]["EUR"])
+    assert Decimal.equal?(accounts["Test-Cash"]["EUR"], 0)
+
+    %{"EUR" => causes} = amounts.balance_causes["Test-Cash"]
+    assert Decimal.equal?(causes.booked, Decimal.new("100.00"))
+    assert Decimal.equal?(causes.absorbed, Decimal.new("100.00"))
+    assert causes.anchored_on == ~D[2025-06-01]
+    assert Decimal.equal?(causes.ahead, 0)
+  end
+
+  # User story (the closing act of Sprint 35, finding on P3's account line):
+  # As the operator whose file holds a deposit dated tomorrow,
+  # I want the preview's account figure to say that today's balance does not
+  # move yet, and that the deposit counts from its date,
+  # so that the figure matches the balance the ledger reads today (ADR-0004,
+  # amendment of 2026-12-03).
+  #
+  # Acceptance criteria:
+  # - The kinds table reads the deposit's own cash, +250.00.
+  # - The account figure (`cash_accounts`, Test-Cash, EUR) reads 0, the
+  #   change of `Ledger.cash_balances/1` across the confirm.
+  # - `balance_causes`: the bookings' cash +250.00, all of it dated ahead,
+  #   nothing absorbed, no set balance.
+  test "a row dated after today moves the bookings' cash but not today's balance read" do
+    portfolio = portfolio!()
+    {:ok, _result} = Imports.apply(parse!(history()), %{portfolio_id: portfolio.id})
+    tomorrow = Date.to_iso8601(Date.add(Portfolixir.Clock.today(), 1))
+
+    preview = parse!(history() ++ [deposit("Test-Cash", "250.00", tomorrow)])
+    counts = Imports.reimport_counts(preview, portfolio_id: portfolio.id)
+
+    assert {:ok, %{kinds: kinds, cash_accounts: accounts} = amounts} = counts.amounts
+    assert Enum.map(kinds, &shown/1) == [{"deposit", "EUR", 1, "250.00", "250.00"}]
+
+    assert_moved_as_read(portfolio, preview, "Test-Cash", accounts["Test-Cash"]["EUR"])
+    assert Decimal.equal?(accounts["Test-Cash"]["EUR"], 0)
+
+    %{"EUR" => causes} = amounts.balance_causes["Test-Cash"]
+    assert Decimal.equal?(causes.booked, Decimal.new("250.00"))
+    assert Decimal.equal?(causes.absorbed, 0)
+    assert causes.anchored_on == nil
+    assert Decimal.equal?(causes.ahead, Decimal.new("250.00"))
+  end
+
   # User story (N-03): As the operator looking at a preview before its dry
   # run has answered, I want no amount stated from the hash layers alone,
   # so that a figure on the page is always the confirm's.
@@ -143,9 +223,6 @@ defmodule Portfolixir.Imports.PreviewAmountsTest do
   defp shown(%{kind: kind, currency: currency, count: count, sum: sum, largest: largest}),
     do: {kind, currency, count, Decimal.to_string(sum), Decimal.to_string(largest)}
 
-  defp strings(nets),
-    do: Map.new(nets, fn {currency, net} -> {currency, Decimal.to_string(net)} end)
-
   # A figure compared across stores of different scales: the exact value,
   # its trailing zeros dropped.
   defp exact(%Decimal{} = value), do: value |> Decimal.normalize() |> Decimal.to_string(:normal)
@@ -159,6 +236,25 @@ defmodule Portfolixir.Imports.PreviewAmountsTest do
     [portfolio_id: portfolio.id]
     |> Ledger.cash_balances()
     |> Map.new(fn {id, balance} -> {Map.fetch!(names, id), balance} end)
+  end
+
+  # The preview's figure for `name` is the change of the ledger's balance
+  # read across the confirm, exactly.
+  defp assert_moved_as_read(portfolio, preview, name, shown) do
+    before = Map.get(balances(portfolio), name, Decimal.new(0))
+    {:ok, _result} = Imports.apply(preview, %{portfolio_id: portfolio.id})
+    moved = Decimal.sub(Map.fetch!(balances(portfolio), name), before)
+    assert Decimal.equal?(moved, shown), "#{name}: #{moved} moved, #{shown} shown"
+  end
+
+  defp deposit(account, amount, date) do
+    %{
+      "type" => "DEPOSIT",
+      "account" => account,
+      "date" => date,
+      "currency" => "EUR",
+      "amount" => num(amount)
+    }
   end
 
   defp history do
