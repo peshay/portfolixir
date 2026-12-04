@@ -132,6 +132,16 @@ defmodule PortfolixirWeb.Api.V1.SecurityController do
     })
   end
 
+  # --- S35 L2 begin ---
+  # #1494 (N-06): the rows carry their stored asset_class already; the
+  # envelope says what the set lists and what the operator does, as a
+  # ledger check's read does. Nothing is rewritten.
+  defp put_findings(envelope, "asset_class_outside_set" = id, _securities) do
+    Map.merge(envelope, %{note: DataQuality.note(id), remedy: DataQuality.remedy(id)})
+  end
+
+  # --- S35 L2 end ---
+
   defp put_findings(envelope, _data_quality, _securities), do: envelope
 
   # String-keyed and whitelisted: a query param never mints an atom.

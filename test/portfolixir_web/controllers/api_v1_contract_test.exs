@@ -130,6 +130,22 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
 
     # --- S35 P2 end ---
 
+    # --- S35 L2 begin ---
+    # L2 (#1494, N-06): a move onto a group node is refused; the securities
+    # read takes data_quality=asset_class_outside_set with note and remedy.
+    assert newest["summary"] =~ "Sprint 35, L2 (#1494, N-06): "
+
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(
+                 &1,
+                 "GET /api/v1/securities (portfolixir.securities.list), changed: data_quality " <>
+                   "takes asset_class_outside_set"
+               ) and &1 =~ "note and remedy" and &1 =~ "(#1494)")
+           )
+
+    # --- S35 L2 end ---
+
     # Sprint 34's sprint PR (version 35), found by version from Sprint 35
     # on. Dated 2026-12-03 as entry 34 is (a date is never in the future),
     # so since=2026-12-02 returns both. Each story appends its own items

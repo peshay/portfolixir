@@ -78,8 +78,16 @@ defmodule PortfolixirWeb.Api.V1.Contract do
               "portfolio's splits and cut at today, and lists a flow across a view's " <>
               "boundary by the rule of the depot and the security merge; its flow_changes " <>
               "entries gain view_id. The depot merge preview's other_depots and the " <>
-              "security merge preview's positions count a booking from its date (#1584)."
+              "security merge preview's positions count a booking from its date (#1584).",
             # --- S35 P2 end ---
+            # --- S35 L2 begin ---
+            "Sprint 35, L2 (#1494, N-06): a move onto a group node of the built-in " <>
+              "asset-class tree is refused, so no security stores a group's key as its " <>
+              "asset_class; GET /api/v1/securities (portfolixir.securities.list) takes " <>
+              "data_quality=asset_class_outside_set, the securities stored with an " <>
+              "asset_class none of the classes, listed with a note and a remedy, never " <>
+              "rewritten."
+            # --- S35 L2 end ---
           ],
           " "
         ),
@@ -141,8 +149,20 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "changed: in both outcomes, positions[].source, .target and .after (quantity, " <>
           "cost_basis, avg_cost, realized_result) count a booking from its date, as GET " <>
           "/api/v1/portfolios/:id/holdings does, so one dated after today is no longer in " <>
-          "the figure; positions_basis says so (#1584)"
+          "the figure; positions_basis says so (#1584)",
         # --- S35 P2 end ---
+        # --- S35 L2 begin ---
+        "GET /api/v1/securities (portfolixir.securities.list), changed: data_quality " <>
+          "takes asset_class_outside_set, every security, benchmarks and retired ones " <>
+          "included, whose stored asset_class is none of the asset classes (a group " <>
+          "node's key such as leverage_products, which a move stored before #1494 " <>
+          "refused it, or any other code a write refuses); the rows carry the stored " <>
+          "asset_class, and the envelope adds note and remedy (set each one's class with " <>
+          "PATCH /api/v1/securities/:id, portfolixir.securities.update; nothing is " <>
+          "changed automatically); holding_status=held gives the Overview's count. An " <>
+          "unknown data_quality value still answers 422. The tool's description names the " <>
+          "set in fewer bytes elsewhere (#1494)"
+        # --- S35 L2 end ---
       ],
       removed_endpoints: [],
       removed_tools: [],

@@ -4068,7 +4068,7 @@ const declaredTools: DeclaredTool[] = [
     versionZ
   ),
   // --- Sprint 28 V1 end ---
-  tool("portfolixir.securities.list", "List securities", "List local securities. Rows are slim by default (id, name, ticker_symbol, isin, wkn, currency_code, asset_class); projection=full adds the rest of the fields enum; fields (a sparse fieldset of it) supersedes projection. Page with limit/offset; limit and truncated are echoed. since (ISO8601 UTC) is a delta read: rows changed strictly after it, oldest change first, with as_of (this read's next since; on has_more=true a cursor at the page's last row, or, with no ~id, poll later: a write is in flight) and a delta_note; with since, page by as_of, never offset. A later read may re-deliver a row, never skip one. Deletions are NOT listed; a full read shows them. data_quality narrows to a set: stale_quote (no quote newer than 7 days, INCLUDING never-priced), missing_quote (never priced), missing_logo (none and unlocked, or file gone) — none of these three holds a benchmark or a retired security — missing_fx (priced, no stored rate to the EUR hub), two_scales (see bond.two_scales), implausible_quote (held or not: see findings' held; a booking's quote that week under 1/2 or over 2x its price) and currency_mismatch (the provider's stated currency differs), both no benchmark, retired if held, adding findings and computation_basis to the envelope. is_benchmark=true lists only benchmarks (ADR-0046), false leaves them out; is_retired=true lists only the retired securities, false leaves them out.", {
+  tool("portfolixir.securities.list", "List securities", "Rows are slim by default (id, name, ticker_symbol, isin, wkn, currency_code, asset_class); projection=full adds the rest of the fields enum; fields (a subset) supersedes projection. Page with limit/offset; limit and truncated echoed. since (ISO8601 UTC) is a delta read: rows changed strictly after it, oldest change first, with as_of (this read's next since; on has_more=true a cursor at the page's last row, or, with no ~id, poll later) and a delta_note; with since, page by as_of, never offset. A later read may re-deliver a row, never skip one. Deletions: full read only. data_quality narrows to a set: stale_quote (no quote newer than 7 days, INCLUDING never-priced), missing_quote (never priced), missing_logo (none and unlocked, or file gone) — none of these three holds a benchmark or a retired security — missing_fx (priced, no stored rate to the EUR hub), two_scales (see bond.two_scales), implausible_quote (held or not: see findings' held; a booking's quote that week under 1/2 or over 2x its price) and currency_mismatch (the provider's stated currency differs), both no benchmark, retired if held, adding findings and computation_basis to the envelope; asset_class_outside_set (stored asset_class not a class) adds note, remedy. is_benchmark=true lists only benchmarks (ADR-0046), false leaves them out; is_retired=true lists only the retired securities, false leaves them out.", {
     type: "object",
     additionalProperties: false,
     properties: {
@@ -4078,7 +4078,7 @@ const declaredTools: DeclaredTool[] = [
       holding_status: { type: "string", enum: ["held", "not_held", "all"] },
       is_benchmark: { type: "boolean" },
       is_retired: { type: "boolean" },
-      data_quality: { type: "string", enum: ["stale_quote", "missing_quote", "missing_logo", "missing_fx", "two_scales", "implausible_quote", "currency_mismatch"] },
+      data_quality: { type: "string", enum: ["stale_quote", "missing_quote", "missing_logo", "missing_fx", "two_scales", "implausible_quote", "currency_mismatch", "asset_class_outside_set"] },
       projection: { type: "string", enum: ["slim", "full"] },
       fields: { type: "array", items: { type: "string", enum: [...securityFieldNames] } },
       limit: { type: "integer", minimum: 1 },
@@ -4092,7 +4092,7 @@ const declaredTools: DeclaredTool[] = [
     holding_status: z.enum(["held", "not_held", "all"]).optional(),
     is_benchmark: z.boolean().optional(),
     is_retired: z.boolean().optional(),
-    data_quality: z.enum(["stale_quote", "missing_quote", "missing_logo", "missing_fx", "two_scales", "implausible_quote", "currency_mismatch"]).optional(),
+    data_quality: z.enum(["stale_quote", "missing_quote", "missing_logo", "missing_fx", "two_scales", "implausible_quote", "currency_mismatch", "asset_class_outside_set"]).optional(),
     projection: z.enum(["slim", "full"]).optional(),
     fields: z.array(z.enum(securityFieldNames)).optional(),
     limit: z.number().int().min(1).optional(),
