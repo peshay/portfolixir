@@ -1,5 +1,5 @@
 # generated: 2026-07-25
-# last_updated: 2026-12-03 (Sprint 33 closed out; Sprint 32's note is in sprint-status-archive.yaml)
+# last_updated: 2026-12-04 (Sprint 34 closed out; Sprint 32's note is in sprint-status-archive.yaml)
 # project: portfolixir
 # project_key: NOKEY
 # tracking_system: file-system
@@ -42,7 +42,7 @@
 # requests, not assumed -- an issue's state lags the PR that fixes it.
 
 generated: 2026-07-25
-last_updated: 2026-12-03
+last_updated: 2026-12-04
 project: portfolixir
 project_key: NOKEY
 tracking_system: file-system
@@ -53,6 +53,26 @@ story_location: _bmad-output/implementation-artifacts
 # workflow §5). Entries up to Sprint 32 are in sprint-status-archive.yaml;
 # when this file passes 600 lines, its oldest entries move there too.
 # ---------------------------------------------------------------------------
+#
+# CLOSED OUT (2026-12-04, Sprint 34) -- one sprint PR, #1580, branch
+# claude/optimistic-clarke-eoo73r; 34 commits with this close-out against
+# D-3's about 45 (18 build, 14 closing act, two records); no shrink. OPEN,
+# not merged at this record; closes #1567.
+# D-1: 1 PASS (the UAT persona: every row of „Überblick“ and „Rücksetzer“
+# at 1200, 834 and 760 px, titles, figures, lines and footers at 0 px; on
+# main the first row's footers 22 to 41 px apart; the lines walk in Inter
+# and DejaVu Sans); 2 PASS (left out whole, only names end in „…“, at the
+# four widths); 3 PASS (every S one content at every width, the four M's
+# and the M companions from existing reads); 4 PASS (rename and delete on
+# the screen, a deleted starter stays deleted after a restart, both
+# journaled as owner_ui); 5 PASS (no figure, version or migration; contract
+# entry 35 only); 6 PASS: every gate by registration, CI green, no S1.
+# Regressions the sprint introduced, counted apart: 9 (one S2, eight S3),
+# all fixed on the branch; six S3 recorded on #1358. Older: an S2 fixed
+# („Fällig“'s „+n“), five S3 on #1358, „Kennzahlen des Portfolios“ M's
+# slots wait for a content decision (D-2's overlap). M1 declined decimal
+# 3.2 and BMAD 7.1. Retrospective: sprint-34-retro-2026-12-04.md; UAT:
+# uat-sprint34-2026-12-03/. epics.md: FR-60's row and a dated reconciliation.
 #
 # CLOSED OUT (2026-12-03, Sprint 33) -- one sprint PR, #1575, branch
 # claude/jolly-newton-rozoo6; 65 commits with this close-out against D-4's
