@@ -12,7 +12,10 @@ defmodule Portfolixir.Ledger.LedgerPropertyTest do
     * the real `Transaction` changeset rejects negative magnitudes for the
       quantity/price/fee/tax fields it constrains as positive, for every kind,
       while a `balance_adjustment` snapshot still accepts a negative
-      `gross_amount` (an overdraft balance, ADR-0009).
+      `gross_amount` (an overdraft balance, ADR-0009);
+    * the Ledger's twin rules agree (S35 F3, R-035): the cash a trade books
+      as `SettlementGuard.booked_cash/2` states it and as the projection
+      books it.
 
   Generators are small and bounded (a handful of bookings, 2-decimal amounts)
   so the suite stays fast, and every assertion is exact — `Decimal.equal?` or
@@ -23,6 +26,7 @@ defmodule Portfolixir.Ledger.LedgerPropertyTest do
 
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Projection
+  alias Portfolixir.Ledger.SettlementGuard
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Portfolios
 
@@ -330,6 +334,70 @@ defmodule Portfolixir.Ledger.LedgerPropertyTest do
 
       assert [{7, {:set, anchored}}] = effect.cash
       assert Decimal.equal?(anchored, negative)
+    end
+  end
+
+  # --- S35 F3 (R-035): the Ledger's twin rules held together -------------
+
+  # A fee or a tax as a row may carry it: absent, zero or an amount.
+  defp maybe_money do
+    one_of([constant(nil), constant(Decimal.new("0")), money()])
+  end
+
+  # A quantity with up to six places, as an import may book one.
+  defp trade_quantity do
+    gen all(units <- integer(1..50_000_000)) do
+      units |> Decimal.new() |> Decimal.div(1_000_000)
+    end
+  end
+
+  defp trade_row do
+    gen all(
+          type <- member_of(SettlementGuard.guarded_types()),
+          quantity <- trade_quantity(),
+          price <- money(),
+          fees <- maybe_money(),
+          taxes <- maybe_money(),
+          gross_amount <- one_of([constant(nil), money()]),
+          settlement_amount <- one_of([constant(nil), money()])
+        ) do
+      %{
+        type: type,
+        quantity: quantity,
+        price: price,
+        fees: fees,
+        taxes: taxes,
+        gross_amount: gross_amount,
+        settlement_amount: settlement_amount,
+        cash_account_id: :cash,
+        securities_account_id: :depot,
+        security_id: :security
+      }
+    end
+  end
+
+  # User story (S35 F3, R-035 (a)):
+  # As a maintainer of the stated-cash rule (F71) and the projection,
+  # I want the cash the guard says a trade books to be the cash the
+  # projection books for it,
+  # so that the two written copies of the rule cannot part silently.
+  #
+  # Acceptance criteria:
+  # - For every buy and sell, with or without a recorded cash amount, fees,
+  #   taxes and a settlement amount: a buy's cash leg is the negated
+  #   `booked_cash/2`, a sell's is `booked_cash/2`, exactly.
+  # - Every other kind has no booked cash under the guard.
+  property "the guard's booked cash is the cash the projection books for a trade" do
+    check all(row <- trade_row(), max_runs: 200) do
+      booked = SettlementGuard.booked_cash(row.type, row)
+      moved = Projection.cash_amount(row)
+
+      expected = if row.type == "buy", do: Decimal.negate(booked), else: booked
+      assert Decimal.equal?(moved, expected)
+    end
+
+    for kind <- Transaction.kinds() -- SettlementGuard.guarded_types() do
+      assert SettlementGuard.booked_cash(kind, %{quantity: Decimal.new("1"), price: @zero}) == nil
     end
   end
 end
