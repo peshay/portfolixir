@@ -209,6 +209,49 @@ defmodule PortfolixirWeb.DashboardRenameTest do
     assert Dashboards.get_dashboard(dashboard.id).name == sixty
   end
 
+  # User story (Sprint 34 closing act, design critic, finding 8; DESIGN.md:
+  # an error is a sentence):
+  # As the operator whose name was refused,
+  # I want the error said as a sentence under the field and the bar's
+  # status line kept,
+  # so that I read what is wrong and still know that nothing is stored
+  # until „Fertig“.
+  #
+  # Acceptance criteria:
+  # - A 61-character name: „Der Name darf höchstens 60 Zeichen lang
+  #   sein.“; a blank one: „Der Name darf nicht leer sein.“ (until the
+  #   closing act the fragment „darf nicht leer sein“).
+  # - The status line still says „Bearbeiten: Gespeichert wird erst mit
+  #   „Fertig“.“ (until the closing act it emptied).
+  # - The field stays marked invalid and described by the error, which is
+  #   an alert.
+  test "a refused name is said as a sentence and the status line stays", %{conn: conn} do
+    seed()
+    dashboard = dashboard!()
+    view = open_editing(conn, dashboard)
+    status = fn -> view |> document() |> Floki.find("#dashboard-edit-status") |> text() end
+    error = fn -> view |> document() |> Floki.find("#dashboard-edit-name-error") |> text() end
+    started = status.()
+    assert started =~ "Fertig"
+
+    type_name(view, String.duplicate("x", 61))
+    view |> element("[data-role='edit-done']") |> render_click()
+    assert error.() == "Der Name darf höchstens 60 Zeichen lang sein."
+    assert status.() == started
+
+    assert has_element?(
+             view,
+             "#dashboard-edit-name[aria-invalid='true'][aria-describedby='dashboard-edit-name-error']"
+           )
+
+    assert has_element?(view, "#dashboard-edit-name-error[role='alert']")
+
+    type_name(view, "  ")
+    view |> element("[data-role='edit-done']") |> render_click()
+    assert error.() == "Der Name darf nicht leer sein."
+    assert status.() == started
+  end
+
   # User story:
   # As the operator renaming while my agent changed the same dashboard,
   # I want the name I typed kept through the stale save,

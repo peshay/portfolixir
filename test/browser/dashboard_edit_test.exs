@@ -134,8 +134,13 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
   # - At both, the delete opens the dialog with the focus on „Abbrechen“;
   #   Esc closes it, the focus back on „Dashboard löschen …“; nothing is
   #   deleted.
+  # - The S34 closing act (design critic, finding 8): at 1200 and 834 px a
+  #   refused name (61 characters, Enter) is said under the field; no
+  #   control of the bar moves (±1 px), the form keeps its width, and the
+  #   status line still speaks.
   # - The walk's attack: a narrowed field and a flattened delete are both
-  #   caught.
+  #   caught, and so is the shipped error rule (a full-width flex line of
+  #   the form), which widened the form and moved „Fertig“.
   test "the edit bar's name field and delete, and the dialog's focus", %{
     base_url: base_url,
     dashboard: dashboard
@@ -148,7 +153,59 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
 
     assert Enum.any?(broken, &(&1 =~ "393 px: the name field is"))
     assert Enum.any?(broken, &(&1 =~ "393 px: dashboard-delete is"))
+    assert Enum.any?(broken, &(&1 =~ "1200 px: a refused name widened the form"))
+    assert Enum.any?(broken, &(&1 =~ "834 px: a refused name moved dashboard-edit-done"))
     assert Dashboards.get_dashboard(dashboard.id)
+  end
+
+  # User story (the S34 closing act, accessibility lens, finding 6;
+  # ADR-0062 §7: every edit action is announced):
+  # As the operator who deletes a dashboard with the keyboard,
+  # I want the page the delete opens to say so and to keep my focus at the
+  # top bar's dashboard name,
+  # so that I hear what happened and go on from the top of the page.
+  #
+  # Acceptance criteria:
+  # - At 393 px (German), „Dashboard löschen …“ and the dialog's confirm
+  #   by Enter: the status region says „Dashboard „Zweites“ gelöscht.“,
+  #   the focus is on the top bar's switcher, the page shows another
+  #   dashboard (until the closing act: an empty region, the focus on
+  #   `<body>`).
+  # - At 1200 px, where no switcher is drawn, the focus is on the top
+  #   bar's title.
+  # - The walk's attack, the title and its switcher hidden, is caught: the
+  #   focus is on neither.
+  test "the page a keyboard delete opens says so and holds the focus", %{base_url: base_url} do
+    [second, third, fourth] =
+      for name <- ~w(Zweites Drittes Viertes) do
+        {:ok, dashboard} =
+          Dashboards.create_dashboard(Actor.owner_ui(), %{
+            "name" => name,
+            "layout" => [%{"kind" => "performance", "size" => "L", "col" => 1, "row" => 1}]
+          })
+
+        dashboard
+      end
+
+    assert %{"ok" => true} =
+             run_json(base_url, %{
+               mode: "delete",
+               deletes: [
+                 ["/dashboards/#{second.id}", "Zweites", 393],
+                 ["/dashboards/#{third.id}", "Drittes", 1200]
+               ]
+             })
+
+    assert Dashboards.get_dashboard(second.id) == nil
+    assert Dashboards.get_dashboard(third.id) == nil
+
+    assert %{"ok" => false, "broken" => broken} =
+             run_json(base_url, %{
+               mode: "delete-attack",
+               deletes: [["/dashboards/#{fourth.id}", "Viertes", 393]]
+             })
+
+    assert Enum.any?(broken, &(&1 =~ "393 px: the focus is on BODY"))
   end
 
   defp run_json(base_url, args) do

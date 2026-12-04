@@ -106,10 +106,14 @@ defmodule PortfolixirWeb.AppShell do
 
             <div class="topbar-page" aria-live="polite">
               <%= if @page_title do %>
-                <h1 id="app-topbar-title" class={@switcher && "has-switcher"}>
+                <%!-- Focusable by script (tabindex -1): the page a dashboard's
+                     delete opens puts the focus here where the switcher is
+                     not drawn (the S34 closing act). --%>
+                <h1 id="app-topbar-title" class={@switcher && "has-switcher"} tabindex="-1">
                   <span class="topbar-title-text"><%= @page_title %></span>
                   <button
                     :if={@switcher}
+                    id="app-topbar-switcher"
                     type="button"
                     class="topbar-switcher"
                     popovertarget="dashboard-switcher"

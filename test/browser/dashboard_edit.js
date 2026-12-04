@@ -14,7 +14,8 @@
 // test then reads the stored layout the save wrote.
 //
 // With DASHBOARD_EDIT_SHOTS naming a directory, it also saves the edit
-// mode at 1200 and 393 px there.
+// mode at 1200 and 393 px there, and the bar with a refused name at 1200
+// and 834 px.
 //
 // Prints one JSON object on stdout: {"ok": true} or {"ok": false, "error":
 // "..."}; the exit status is 0 either way unless the browser itself fails.
@@ -29,7 +30,9 @@ const base = args.base_url;
 const board = args.path;
 // "walk" (the default) or "tiles": the S32 closing act's check that the
 // edit controls lie over a tile, never in its flow (board 01 ③); "bar"
-// and "bar-attack": the edit bar's name field and delete (Sprint 34 E).
+// and "bar-attack": the edit bar's name field and delete (Sprint 34 E);
+// "delete" and "delete-attack": what the page a delete opens says and
+// where its focus stands (the S34 closing act).
 const mode = args.mode || "walk";
 const shots = process.env.DASHBOARD_EDIT_SHOTS;
 const DESKTOP = { width: 1200, height: 900 };
@@ -368,6 +371,106 @@ async function dialogFocus(page, broken, at) {
     });
 }
 
+// The S34 closing act (design critic, finding 8): a refused name is said
+// under the field and moves nothing else in the bar. At 1200 and 834 px a
+// 61-character name and Enter: every control on the field's line keeps its
+// box (±1 px), one on a later line its column, moved down by the error's
+// room at most; the form keeps its width, the error stands under the
+// field inside the form, and the bar's status line still speaks. The attack restores the
+// shipped rule, the error a full-width flex line of the inline-flex form,
+// which widened the form 300 → 413 px and threw the buttons right and down.
+const REFUSED_ATTACK = `
+  .dashboard-edit-name { display: inline-flex !important; flex-wrap: wrap !important; }
+  .dashboard-edit-name .field-error { flex-basis: 100% !important; contain: none !important; }
+`;
+
+async function refusedBreaks(browser, attack, viewport, broken) {
+  const at = viewport.width + " px";
+  const ctx = await browser.newContext({ viewport: viewport });
+  const page = await ctx.newPage();
+  await open(page, board + (board.includes("?") ? "&" : "?") + "locale=de");
+  await startEditing(page);
+  if (attack) await page.addStyleTag({ content: REFUSED_ATTACK });
+  const before = await bar(page);
+  await page.fill("#dashboard-edit-name", "x".repeat(61));
+  await page.press("#dashboard-edit-name", "Enter");
+  await page.waitForSelector("#dashboard-edit-name-error", { timeout: 10000 });
+  await settle(page);
+  const after = await bar(page);
+  const said = await page.evaluate(() => {
+    const box = (el) => (el ? el.getBoundingClientRect().toJSON() : null);
+    return {
+      error: box(document.getElementById("dashboard-edit-name-error")),
+      status: document.getElementById("dashboard-edit-status").textContent.trim()
+    };
+  });
+  console.error("a refused name at " + at + ": " + JSON.stringify({ before: before, after: after, said: said }));
+  if (shots && !attack) await page.screenshot({ path: path.join(shots, "edit-refused-name-" + viewport.width + ".png") });
+  // A control on the field's line keeps its box; one on a later line of
+  // the bar keeps its column and moves down by no more than the error's
+  // own room under the field.
+  const room = said.error ? said.error.height + 8 : 0;
+  for (const c of after.controls) {
+    const was = before.controls.find((b) => b.name === c.name);
+    if (!was) continue;
+    const later = was.box.top >= before.input.bottom - 0.5;
+    const dy = c.box.top - was.box.top;
+    const fell = later ? dy < -1 || dy > room + 1 : Math.abs(dy) > 1;
+    if (Math.abs(c.box.left - was.box.left) > 1 || fell) {
+      broken.push(at + ": a refused name moved " + c.name + " by " + Math.round(c.box.left - was.box.left) + ", " + Math.round(c.box.top - was.box.top) + " px");
+    }
+  }
+  if (Math.abs(after.form.width - before.form.width) > 1) {
+    broken.push(at + ": a refused name widened the form " + Math.round(before.form.width) + " → " + Math.round(after.form.width) + " px");
+  }
+  if (said.error.top < after.input.bottom - 0.5 || Math.abs(said.error.left - after.input.left) > 1 || said.error.right > after.form.right + 0.5) {
+    broken.push(at + ": the error does not stand under the field, inside the form");
+  }
+  if (said.status === "") broken.push(at + ": a refused name emptied the status line");
+  await leave(ctx);
+}
+
+// The S34 closing act (accessibility lens, finding 6): a dashboard deleted
+// by keyboard. „Dashboard löschen …“ by Enter, the dialog's confirm by
+// Enter; the page it opens says „Dashboard „‹name›“ gelöscht.“ in its
+// status region and the focus stands on the top bar's dashboard name: the
+// switcher at 393 px, the title at 1200 px, where no switcher is drawn.
+// Each entry of `deletes` is [path, name, viewport width]. The attack
+// hides the top bar's title and its switcher before the confirm, so the
+// focus has nowhere to go and falls to the body.
+async function deleteBreaks(browser, attack, deletes) {
+  const broken = [];
+  for (const [at, name, width] of deletes) {
+    const viewport = width === PHONE.width ? PHONE : DESKTOP;
+    const ctx = await browser.newContext({ viewport: viewport, hasTouch: width === PHONE.width });
+    const page = await ctx.newPage();
+    await open(page, at + "?locale=de");
+    await startEditing(page);
+    await page.focus("#dashboard-delete");
+    await page.keyboard.press("Enter");
+    await page.waitForSelector("#delete-preview-dialog[open]", { timeout: 10000 });
+    if (attack) await page.addStyleTag({ content: "#app-topbar-title { display: none !important; }" });
+    await page.focus("#delete-preview-confirm");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => document.getElementById("dashboard-edit-status").textContent.trim() !== "", null, { timeout: 10000 })
+      .catch(() => {});
+    await settle(page);
+    const after = await page.evaluate(() => ({
+      status: document.getElementById("dashboard-edit-status").textContent.trim(),
+      focus: document.activeElement ? document.activeElement.id || document.activeElement.tagName : null,
+      address: location.pathname
+    }));
+    console.error("after the delete at " + width + " px: " + JSON.stringify(after));
+    const expected = "Dashboard „" + name + "“ gelöscht.";
+    if (after.status !== expected) broken.push(width + " px: the status says " + JSON.stringify(after.status) + ", not " + expected);
+    const target = width === PHONE.width ? "app-topbar-switcher" : "app-topbar-title";
+    if (after.focus !== target) broken.push(width + " px: the focus is on " + after.focus + ", not on " + target);
+    if (after.address === at) broken.push(width + " px: the page still shows the deleted dashboard");
+    await leave(ctx);
+  }
+  return broken;
+}
+
 async function barBreaks(browser, attack) {
   const broken = [];
   const phone = await browser.newContext({ viewport: PHONE, hasTouch: true });
@@ -405,11 +508,24 @@ async function barBreaks(browser, attack) {
   if (wide.last !== "dashboard-delete") broken.push("1200 px: the bar's last button is " + wide.last);
   await dialogFocus(page2, broken, "1200 px");
   await leave(desk);
+  await refusedBreaks(browser, attack, DESKTOP, broken);
+  await refusedBreaks(browser, attack, { width: 834, height: 1000 }, broken);
   return broken;
 }
 
 (async () => {
   const browser = await launchChromium();
+  if (mode === "delete" || mode === "delete-attack") {
+    try {
+      const broken = await deleteBreaks(browser, mode === "delete-attack", args.deletes);
+      process.stdout.write(JSON.stringify({ ok: broken.length === 0, broken: broken }) + "\n");
+    } catch (error) {
+      process.stdout.write(JSON.stringify({ ok: false, error: String(error && error.message) }) + "\n");
+    } finally {
+      await leave(browser);
+    }
+    return;
+  }
   if (mode === "bar" || mode === "bar-attack") {
     try {
       const broken = await barBreaks(browser, mode === "bar-attack");

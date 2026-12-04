@@ -477,11 +477,7 @@ defmodule PortfolixirWeb.DashboardLive do
         socket
 
       Dashboards.get_dashboard(id) == nil ->
-        assign(
-          socket,
-          :edit_say,
-          gettext("The dashboard being edited was deleted elsewhere; the edit ended unsaved.")
-        )
+        assign(socket, :edit_say, deleted_elsewhere())
 
       true ->
         assign(socket, :edit_say, nil)
@@ -1846,7 +1842,7 @@ defmodule PortfolixirWeb.DashboardLive do
            ) do
       {:noreply, assign(socket, :delete_preview, dialog)}
     else
-      _gone -> {:noreply, after_delete(socket)}
+      _gone -> {:noreply, after_delete(socket, deleted_elsewhere())}
     end
   end
 
@@ -1870,7 +1866,7 @@ defmodule PortfolixirWeb.DashboardLive do
     else
       nil -> {:noreply, socket}
       %{} -> {:noreply, socket}
-      {:error, _reason} -> {:noreply, after_delete(socket)}
+      {:error, _reason} -> {:noreply, after_delete(socket, deleted_elsewhere())}
     end
   end
 
@@ -2318,12 +2314,16 @@ defmodule PortfolixirWeb.DashboardLive do
       [] ->
         assign(socket, :edit_say, gettext("Couldn't save the dashboard."))
 
+      # The S34 closing act (design critic): the error as a sentence
+      # („Der Name darf nicht leer sein.“), and the status line kept, which
+      # still says that nothing is stored until „Fertig“.
       errors ->
         socket
         |> assign(
           edit_name_error:
-            Enum.map_join(errors, ", ", &PortfolixirWeb.FieldLabel.translate_error/1),
-          edit_say: nil
+            gettext("The name %{error}.",
+              error: Enum.map_join(errors, ", ", &PortfolixirWeb.FieldLabel.translate_error/1)
+            )
         )
         |> push_event("dashboard-edit-focus", %{ids: ["dashboard-edit-name"]})
     end
@@ -2343,24 +2343,50 @@ defmodule PortfolixirWeb.DashboardLive do
           edit_say: gettext("Couldn't delete the dashboard.")
         )
 
-      # Deleted, or gone before the delete ran: either way it is no more.
-      _deleted_or_gone ->
-        after_delete(socket)
+      :deleted ->
+        after_delete(
+          socket,
+          gettext("Dashboard “%{name}” deleted.", name: dialog.subject.name)
+        )
+
+      # Gone before the delete ran: deleted elsewhere.
+      :gone ->
+        after_delete(socket, deleted_elsewhere())
     end
   end
 
   # The menu's first dashboard, or `/`, which opens the template
   # „Überblick“ when none is stored (ADR-0062's amendment of 2026-12-03,
-  # point 5).
-  defp after_delete(socket) do
+  # point 5). The S34 closing act (accessibility lens): the page stays this
+  # LiveView and patches to it, so its status region says `say` and the
+  # focus goes to the top bar's dashboard name, the switcher where the
+  # window draws it, else the title; a navigation mounted a new page whose
+  # region stood empty, the focus fallen to the body. The menu is read
+  # again, as a save reads it.
+  defp after_delete(socket, say) do
     to =
       case Dashboards.list_dashboards() do
         [first | _rest] -> "/dashboards/#{first.id}"
         [] -> "/"
       end
 
-    push_navigate(socket, to: to)
+    PortfolixirWeb.LiveMenu.put(Dashboards.entries())
+
+    socket
+    |> assign(
+      edit: nil,
+      delete_preview: nil,
+      edit_note: nil,
+      edit_name_error: nil,
+      catalogue_open: false
+    )
+    |> push_patch(to: to)
+    |> assign(:edit_say, say)
+    |> push_event("dashboard-edit-focus", %{ids: ["app-topbar-switcher", "app-topbar-title"]})
   end
+
+  defp deleted_elsewhere,
+    do: gettext("The dashboard being edited was deleted elsewhere; the edit ended unsaved.")
 
   # --- S34 E2 end ---
 
