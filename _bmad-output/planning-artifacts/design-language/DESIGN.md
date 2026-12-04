@@ -12089,13 +12089,40 @@ and never broken. An account in two currencies lists both, separated by
 no amount**: a quantity per security would be a second table, and a buy
 at a misread price already shows in its amount.
 
+**The figure is how today's balance read of the account moves** — the
+balance the operator holds against the bank statement, which is the
+board's purpose — not the sum of the new bookings' cash *(the closing act
+of Sprint 35, the orchestrator's decision on the S1 finding against P3)*.
+It is the account's balance (`Ledger.cash_balances/1`'s fold,
+`Projection.cash_balances/1`) over its stored bookings and the ones the
+confirm books on it, less the balance over the stored bookings alone,
+both cut at today (`Ledger.cash_balance_move/3`). The two differ in two
+cases: a set balance (ADR-0009) dated on or after a new booking absorbs
+it, and a booking dated after today counts only from its date (ADR-0004,
+amendment of 2026-12-03). **Where they differ**, a second block line
+under the figure (`.mapping-count__why`, `data-role="mapping-cash-why"`,
+12 px, weight 400, muted, dimming with the figure) says why: first the
+bookings' cash, then one sentence per cause —
+„Die neuen Buchungen bewegen +100,00 EUR. Davon nimmt der gesetzte Saldo
+vom 01.06.2025 +100,00 EUR auf.“ and „… Davon sind +250,00 EUR nach heute
+datiert und zählen erst ab ihrem Datum.“ (English: „The new bookings move
+… Of that, the set balance of … absorbs … Of that, … is dated after today
+and counts only from its date.“). „Gesetzter Saldo“ is the term the
+Accounts page and the import correction already use. The date is in the
+page's locale; the privacy mode draws the amounts as the bar and keeps
+the date. Where the two agree — every first import whose rows lie up to
+today — nothing extra is shown. The table above is unchanged: its sums
+are the bookings' own cash.
+
 ### Where the figures come from, and their states
 
 - **The dry run.** The figures are the dry run's own bookings (`Applier`,
   `simulated_row`; `Imports.reimport_counts/2`'s `amounts`), under the
-  operator's current mapping. They are what the confirm writes, and their
-  sums equal the ledger's cash moved by the confirm, per account and per
-  kind and currency (`Portfolixir.Imports.PreviewAmountsTest`). A preview
+  operator's current mapping. They are what the confirm writes: the
+  table's sums are the cash of the bookings the confirm stores, per kind
+  and currency, and each account line is the change of the ledger's
+  balance read across the confirm, a set balance and a booking dated
+  ahead included (`Portfolixir.Imports.PreviewAmountsTest`). A preview
   before the first import counts against an empty portfolio, the one the
   confirm books into.
 - **Before the dry run answers** the table's place holds only the
