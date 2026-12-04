@@ -398,6 +398,142 @@ defmodule PortfolixirWeb.SecuritiesCostBasisOverlayTest do
     assert line == ["#{x_of(first_quote)},#{y_of(sale_day)}", sale_day]
   end
 
+  # User story (S35 closing act, on F1's surface):
+  # As the operator reading the 1Y chart of a security I held once long
+  # ago, sold out before the range, and bought again inside it,
+  # I want only the stretch held inside the range drawn,
+  # so that a line from a closed position never reaches into a range in
+  # which it was not held.
+  #
+  # Acceptance criteria:
+  # - Bought at 65 five hundred days ago, sold four hundred days ago,
+  #   bought again at 70 a hundred days ago; quotes inside the year at 60,
+  #   65 and 70: one line, from the day of the second buy to the last quote,
+  #   at the height of the quote that closed at 70.
+  test "the cost-basis line leaves out a stretch that closed before the range",
+       %{conn: conn} do
+    world = base_world(name: "F1 Gone", cash_name: "F1 Gone Cash", depot_name: "F1 Gone Depot")
+    security = create_security!(name: "F1 Gone Co", ticker: "FGO", asset_class: "equity")
+    today = Date.utc_today()
+
+    buy!(world, security, quantity: "10", price: "65", date: Date.add(today, -500))
+    sell!(world, security, quantity: "10", price: "65", date: Date.add(today, -400))
+    buy!(world, security, quantity: "10", price: "70", date: Date.add(today, -100))
+    put_quote!(security, Date.add(today, -500), "50")
+    put_quote!(security, Date.add(today, -200), "60")
+    put_quote!(security, Date.add(today, -100), "65")
+    put_quote!(security, Date.add(today, -5), "70")
+
+    html = chart_with_cost_line(conn, security)
+
+    [[_first_quote, rebuy_day, last_quote]] = polyline_points(html, "quote-line")
+
+    assert polyline_points(html, "chart-cost-basis") == [
+             ["#{x_of(rebuy_day)},#{y_of(last_quote)}", last_quote]
+           ]
+  end
+
+  # User story (S35 closing act, on F1's surface):
+  # As the operator who bought again on the day the 1Y range's first quote
+  # closed, having held the security since before the range,
+  # I want the line to start at that day's average cost, not at the one
+  # in effect before it,
+  # so that the line's first point is the cost of what was held that day.
+  #
+  # Acceptance criteria:
+  # - Bought 10 at 65 five hundred days ago and 10 more at 85 on the day of
+  #   the range's first quote (60): the line starts at that quote's day at
+  #   75.00, the average after the second buy, and ends at the last quote
+  #   (75) at the same height.
+  test "the cost-basis line starts at a booking on the range's first quote day",
+       %{conn: conn} do
+    world = base_world(name: "F1 Edge", cash_name: "F1 Edge Cash", depot_name: "F1 Edge Depot")
+    security = create_security!(name: "F1 Edge Co", ticker: "FEG", asset_class: "equity")
+    today = Date.utc_today()
+
+    buy!(world, security, quantity: "10", price: "65", date: Date.add(today, -500))
+    buy!(world, security, quantity: "10", price: "85", date: Date.add(today, -200))
+    put_quote!(security, Date.add(today, -500), "50")
+    put_quote!(security, Date.add(today, -200), "60")
+    put_quote!(security, Date.add(today, -100), "65")
+    put_quote!(security, Date.add(today, -5), "75")
+
+    html = chart_with_cost_line(conn, security)
+
+    [[first_quote, _at_65, last_quote]] = polyline_points(html, "quote-line")
+
+    assert polyline_points(html, "chart-cost-basis") == [
+             ["#{x_of(first_quote)},#{y_of(last_quote)}", last_quote]
+           ]
+  end
+
+  # User story (S35 F1):
+  # As the operator who sold a position out and was then paid a dividend on
+  # it, before buying again,
+  # I want the line to stay apart from the sale to the next buy, the
+  # dividend day included,
+  # so that a day on which nothing was held draws no average cost.
+  #
+  # Acceptance criteria:
+  # - Buy 10 at 100, sell them, a dividend of 5.00, buy 10 at 70: two
+  #   lines, the first from the buy to the sale at one height, the second
+  #   from the second buy to the last quote (70).
+  test "the cost-basis line stays apart over a dividend paid while nothing is held",
+       %{conn: conn} do
+    world = base_world(name: "F1 Div", cash_name: "F1 Div Cash", depot_name: "F1 Div Depot")
+    security = create_security!(name: "F1 Div Co", ticker: "FDV", asset_class: "equity")
+    today = Date.utc_today()
+
+    buy!(world, security, quantity: "10", price: "100", date: Date.add(today, -40))
+    sell!(world, security, quantity: "10", price: "90", date: Date.add(today, -30))
+
+    {:ok, _dividend} =
+      Ledger.create_transaction(Actor.owner_ui(), %{
+        portfolio_id: world.portfolio.id,
+        securities_account_id: world.depot.id,
+        cash_account_id: world.cash.id,
+        security_id: security.id,
+        type: "dividend",
+        date: Date.add(today, -25),
+        gross_amount: "5.00",
+        currency_code: "EUR"
+      })
+
+    buy!(world, security, quantity: "10", price: "70", date: Date.add(today, -20))
+    put_quote!(security, Date.add(today, -45), "110")
+    put_quote!(security, Date.add(today, -5), "70")
+
+    html = chart_with_cost_line(conn, security)
+
+    assert [[buy, sale], [rebuy, last]] = polyline_points(html, "chart-cost-basis")
+    assert y_of(buy) == y_of(sale)
+    assert y_of(rebuy) == y_of(last)
+    assert last == last_point(html, "quote-line")
+  end
+
+  # User story (S35 F1):
+  # As the operator opening the chart of a security I hold but for which no
+  # price has been recorded yet,
+  # I want the chart to say there is no price history and draw no cost
+  # line, with "Cost basis" switched on,
+  # so that the page opens rather than failing on a line it has no prices
+  # to place against.
+  #
+  # Acceptance criteria:
+  # - Bought 10 at 100, no quote: the chart reads "No price history yet."
+  #   and no cost-basis line is drawn.
+  test "the cost-basis line is not drawn without a quote", %{conn: conn} do
+    world = base_world(name: "F1 Bare", cash_name: "F1 Bare Cash", depot_name: "F1 Bare Depot")
+    security = create_security!(name: "F1 Bare Co", ticker: "FBR", asset_class: "equity")
+
+    buy!(world, security, quantity: "10", price: "100", date: Date.add(Date.utc_today(), -40))
+
+    html = chart_with_cost_line(conn, security)
+
+    assert html =~ "No price history yet."
+    assert polyline_points(html, "chart-cost-basis") == []
+  end
+
   # User story (E17 closing-act review, finding 7):
   # As a maintainer reading a security's transaction list,
   # I want a split row to show its ratio instead of dashes with a stray

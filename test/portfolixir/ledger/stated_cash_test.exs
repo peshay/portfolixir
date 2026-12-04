@@ -62,6 +62,39 @@ defmodule Portfolixir.Ledger.StatedCashTest do
     |> Map.get(field, [])
   end
 
+  # User story (#1493, N-05):
+  # As the operator whose trade carries a settlement amount,
+  # I want the stated-cash rule to call a trade "booked in one currency"
+  # only when its currency, its cash account's and its security's are all
+  # known and the same,
+  # so that a trade the rule cannot place (an update that clears its cash
+  # account or its security, a currency not given) keeps the exemption its
+  # settlement amount gave it before #1493, and is left to the required
+  # fields' own refusal.
+  #
+  # Acceptance criteria:
+  # - With the EUR buy's account and security, `one_currency?/3` is true
+  #   for EUR and false for USD.
+  # - It is false without a currency, a cash account or a security.
+  # - A buy with a settlement amount and no cash account or no security
+  #   does not fall under the rule (`applies?/1` false); the same buy with
+  #   both does.
+  test "a trade the rule cannot place keeps the settlement amount's exemption",
+       %{world: world, security: security, buy: buy} do
+    assert StatedCash.one_currency?("EUR", world.cash.id, security.id)
+    refute StatedCash.one_currency?("USD", world.cash.id, security.id)
+
+    refute StatedCash.one_currency?(nil, world.cash.id, security.id)
+    refute StatedCash.one_currency?("EUR", nil, security.id)
+    refute StatedCash.one_currency?("EUR", world.cash.id, nil)
+
+    settled = %{buy | settlement_amount: Decimal.new("800.00")}
+
+    assert StatedCash.applies?(settled)
+    refute StatedCash.applies?(%{settled | cash_account_id: nil})
+    refute StatedCash.applies?(%{settled | security_id: nil})
+  end
+
   # User story (#1371):
   # As the operator correcting an imported buy whose cash is the broker's
   # figure,

@@ -302,6 +302,49 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
       assert held(ctx.target, ctx.heron) == dec("4")
     end
 
+    # User story (ADR-0050 §7, §16 invariant 12; the Sprint 35 closing act):
+    # As the operator merging a depot whose security a third depot also
+    # holds at a cost the ledger cannot state (a USD fund delivered in EUR,
+    # with no security-currency leg),
+    # I want that third depot's position left off the preview, since the
+    # merge leaves it as it stands,
+    # so that the preview lists only the positions it restates.
+    #
+    # Acceptance criteria:
+    # - The third depot holds 5 with no cost basis and no average cost
+    #   before and after the merge; neither outcome lists it.
+    # - After the apply, the third depot still holds 5 and the target the
+    #   source's 3.
+    test "a third depot at an unknown cost the merge leaves as it stands is not listed", ctx do
+      {:ok, fund} =
+        Catalog.create_security(Actor.owner_ui(), %{
+          name: "Plover Dollar Fund",
+          ticker_symbol: "PLVR",
+          currency_code: "USD",
+          asset_class: "etf"
+        })
+
+      third = depot!(ctx.portfolio, ctx.cash_t, "Depot 3")
+      delivery!(ctx, third, fund, {"5", "40.00"}, ~D[2025-01-05])
+      delivery!(ctx, ctx.source, fund, {"3", "40.00"}, ~D[2025-01-06])
+
+      assert %{cost_basis: nil, avg_cost: nil} =
+               third.portfolio_id
+               |> Ledger.position_figures([fund.id])
+               |> Map.fetch!(:figures)
+               |> Map.fetch!({third.id, fund.id})
+
+      {:ok, preview} = Lifecycle.preview_depot_merge(ctx.source.id, ctx.target.id)
+
+      assert preview.outcomes[false].other_depots == []
+      assert preview.outcomes[true].other_depots == []
+
+      merge!(ctx, false, preview)
+
+      assert held(third, fund) == dec("5")
+      assert held(ctx.target, fund) == dec("3")
+    end
+
     # User story (R-005, #1511):
     # As the operator whose merged-away depot received shares by a transfer
     # from a third depot,

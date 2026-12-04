@@ -445,6 +445,41 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       assert held(ctx, depot, security) == dec("6")
     end
 
+    # User story (R-006, #1512; ADR-0050 §16 invariant 12):
+    # As the operator collapsing a buy both cash accounts paid for, dated
+    # after today (a standing order booked ahead),
+    # I want the preview to list no position change, because the holdings
+    # read counts the buy only from its date and so does not move today,
+    # so that the preview never states a change the holdings do not show.
+    #
+    # Acceptance criteria:
+    # - Two buys of 3 dated tomorrow, one settled on each account, are one
+    #   key-equal pair; the collapse outcome lists no position.
+    # - After the apply with collapse, the depot holds 0 today and one of
+    #   the two buys is left.
+    test "a collapsed buy dated after today changes no position today", ctx do
+      depot = depot!(ctx, ctx.target, "Depot 1")
+      security = WorldFixtures.create_security!(name: "Synthetic Ahead ETF", ticker: "SAHD")
+      tomorrow = Date.add(Portfolixir.Clock.today(), 1)
+
+      for cash <- [ctx.source, ctx.target],
+          do: imported_buy!(ctx, {depot, cash}, security, tomorrow)
+
+      {:ok, preview} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
+
+      assert [_pair] = preview.key_equal_pairs
+      assert preview.outcomes[true].positions == []
+
+      merge!(ctx, true, preview)
+
+      assert held(ctx, depot, security) == dec("0")
+
+      assert Repo.aggregate(
+               from(t in Transaction, where: t.security_id == ^security.id and t.type == "buy"),
+               :count
+             ) == 1
+    end
+
     # User story (R-006, #1512; ADR-0050 §10, its note of 2026-12-04):
     # As the operator who approved a cash merge preview while a booking of
     # the collapsed security in another account was still being corrected,
