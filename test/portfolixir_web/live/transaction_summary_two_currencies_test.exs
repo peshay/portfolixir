@@ -133,4 +133,90 @@ defmodule PortfolixirWeb.TransactionSummaryTwoCurrenciesTest do
   end
 
   # --- S35 L4 end ---
+
+  # --- S35 closing act begin ---
+  # A stored transfer across two currencies, last changed at `changed_at`.
+  defp insert_cross_currency_transfer!(world, from, to, amount, changed_at) do
+    {:ok, row} =
+      Repo.transaction(fn ->
+        {type, _label} = Actor.to_columns(Actor.owner_ui())
+        Repo.query!("SELECT set_config('portfolixir.journal_actor', $1, true)", [type])
+
+        Repo.insert!(%Transaction{
+          portfolio_id: world.portfolio.id,
+          type: "cash_transfer",
+          date: ~D[2026-03-04],
+          cash_account_id: from.id,
+          counter_cash_account_id: to.id,
+          gross_amount: Decimal.new(amount),
+          currency_code: "CHF",
+          inserted_at: changed_at,
+          updated_at: changed_at
+        })
+      end)
+
+    row
+  end
+
+  # User story (the L-lane lens of Sprint 35's closing act; Sprint 34's
+  # process finding 2):
+  # As the operator reading the history changed since a day,
+  # I want the "not summed" line's link to keep that cut, and the focus to
+  # land on the note that says what the list now shows,
+  # so that the count I followed and the bookings it lists agree, and a
+  # keyboard or screen-reader user hears where the link took them.
+  #
+  # Acceptance criteria:
+  # - Two stored EUR→CHF transfers, last changed on 2026-01-01 and
+  #   2026-12-04; on /transactions?since=2026-06-01 the line says
+  #   „1 Umbuchung über zwei Währungen nicht summiert“ and links to
+  #   /transactions?since=2026-06-01&dq=cross_currency_transfer.
+  # - Followed, it lists the one transfer changed since, not the older one.
+  # - The page moves the focus onto the filter's note,
+  #   #transaction-dq-note, which takes it (tabindex -1).
+  test "the not-summed link keeps the since cut and puts the focus on the filter's note",
+       %{conn: conn} do
+    world = base_world(name: "Since World", cash_name: "Euro Giro", depot_name: "SiW Depot")
+
+    {:ok, francs} =
+      Portfolios.create_cash_account(Actor.owner_ui(), %{
+        portfolio_id: world.portfolio.id,
+        name: "Franken Konto",
+        currency_code: "CHF"
+      })
+
+    old =
+      insert_cross_currency_transfer!(
+        world,
+        world.cash,
+        francs,
+        "475.00",
+        ~N[2026-01-01 00:00:00]
+      )
+
+    new =
+      insert_cross_currency_transfer!(
+        world,
+        world.cash,
+        francs,
+        "300.00",
+        ~N[2026-12-04 00:00:00]
+      )
+
+    {:ok, view, _html} = live(german(conn), "/transactions?since=2026-06-01")
+
+    assert text(view, ~s(#transaction-summary [data-role="summary-left-out"])) ==
+             "1 Umbuchung über zwei Währungen nicht summiert"
+
+    view |> element(~s(#transaction-summary a[data-role="summary-left-out"])) |> render_click()
+    assert_patch(view, "/transactions?since=2026-06-01&dq=cross_currency_transfer")
+
+    assert has_element?(view, ~s(tr[data-transaction="#{new.id}"]))
+    refute has_element?(view, ~s(tr[data-transaction="#{old.id}"]))
+
+    assert_push_event(view, "focus-into-view", %{id: "transaction-dq-note"})
+    assert has_element?(view, ~s(#transaction-dq-note[tabindex="-1"]))
+  end
+
+  # --- S35 closing act end ---
 end

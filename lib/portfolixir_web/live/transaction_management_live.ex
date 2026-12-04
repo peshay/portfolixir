@@ -119,12 +119,32 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   # they have no agent-side counterpart to mirror.
   @impl true
   def handle_params(params, _uri, socket) do
+    dq_filter = params["dq"] |> LedgerChecks.parse() |> LedgerChecks.filter()
+
     {:noreply,
      socket
+     |> focus_patched_dq(dq_filter)
      |> assign(:since, ChangedSince.parse(params))
-     |> assign(:dq_filter, params["dq"] |> LedgerChecks.parse() |> LedgerChecks.filter())
+     |> assign(:dq_filter, dq_filter)
+     |> assign(:params_handled?, true)
      |> apply_current_filters()}
   end
+
+  # --- S35 closing act begin ---
+  # A patch that opens a check's rows on this page (the summary's "not
+  # summed" link) puts the focus on the filter's note, which says what the
+  # list now shows (Sprint 34's process finding 2); the link that held it
+  # may be gone with the summary's new figures. A page opened at such a URL
+  # keeps the browser's own focus.
+  defp focus_patched_dq(%{assigns: %{params_handled?: true}} = socket, %{check: check}) do
+    if match?(%{check: ^check}, socket.assigns.dq_filter),
+      do: socket,
+      else: push_event(socket, "focus-into-view", %{id: "transaction-dq-note"})
+  end
+
+  defp focus_patched_dq(socket, _dq_filter), do: socket
+
+  # --- S35 closing act end ---
 
   @impl true
   def render(assigns) do
@@ -337,9 +357,11 @@ defmodule PortfolixirWeb.TransactionManagementLive do
               <%!-- S35 L4 (#1577): the transfers across two currencies no sum
                    adds, counted, and where each is corrected (listed, never
                    rewritten). --%>
+              <%!-- The closing act: the link keeps the changed-since cut, so
+                   the count and the list it opens agree. --%>
               <.link
                 :if={@summary.left_out > 0}
-                patch="/transactions?dq=cross_currency_transfer"
+                patch={history_path(@since && @since.raw, %{check: "cross_currency_transfer"})}
                 class="summary-left-out"
                 data-role="summary-left-out"
               >
