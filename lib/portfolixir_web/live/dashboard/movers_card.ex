@@ -310,11 +310,11 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
         </Widget.figure>
       </:figure>
       <:line>
-        <a href={"/securities/#{@highest.security.id}"} class="widget-short__name" data-role="movers-row"><%= security_name(@highest.security) %></a>
+        <a href={"/securities/#{@highest.security.id}"} class="widget-short__name" data-role="movers-row" data-name-slot><%= security_name(@highest.security) %></a>
       </:line>
       <:companion :if={@lowest}>
         <a href={"/securities/#{@lowest.security.id}"} class="movers__low" data-role="movers-row">
-          <span class="widget-short__name"><%= security_name(@lowest.security) %></span>
+          <span class="widget-short__name" data-name-slot><%= security_name(@lowest.security) %></span>
           <.figure entry={@lowest} side={:price} largest={@f.price_largest} privacy_mode={@privacy_mode} />
         </a>
       </:companion>

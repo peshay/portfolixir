@@ -37,6 +37,11 @@
 // Widgets below the fold load their bodies when they scroll into view, so
 // the page is walked down before it is measured.
 //
+// - since the S34 closing act: a name in an S's or an M's line or
+//   companions stands on one line (`nameLines`); the texts on one line of
+//   a footer share their baseline within 1 px (`footBaselines`, at every
+//   width); „Fällig“ M leaves none of its dates out (`dueRows`).
+//
 // mode "walk" measures and fails naming every row that breaks a rule;
 // mode "attack" is the walk's own check: it shifts one tile's footer down
 // by 6 px and one tile's title by 6 px, puts a list into an S, draws an
@@ -304,6 +309,102 @@ function covered(page) {
   });
 }
 
+// The S34 closing act (correctness lens, finding 2): a name in an S's or
+// an M's line or companion is a one-line name slot, so a long name never
+// raises the row's shared line track. Each drawn `[data-name-slot]` in a
+// tile's line or companions' slot is measured: its text's lines (the
+// distinct tops of its client rects) must be one.
+function nameLines(page) {
+  return page.evaluate(() => {
+    const grid = document.querySelector("[data-role='dashboard-grid']");
+    if (!grid) return [];
+    const found = [];
+    for (const tile of grid.querySelectorAll(".dashboard-widget:is([data-size='S'], [data-size='M'])")) {
+      const named = tile.dataset.widgetKind + " (" + tile.dataset.size + ", " + tile.id + ")";
+      for (const el of tile.querySelectorAll("[data-slot='line'] [data-name-slot], [data-slot='companions'] [data-name-slot]")) {
+        if (el.getClientRects().length === 0 || !el.checkVisibility()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const tops = new Set([...range.getClientRects()].filter((r) => r.width > 0.5).map((r) => Math.round(r.top)));
+        if (tops.size > 1) found.push({ tile: named, what: "a name slot „" + el.textContent.trim().slice(0, 40) + "“ wraps over " + tops.size + " lines" });
+      }
+    }
+    return found;
+  });
+}
+
+// The S34 closing act (design critic, finding 7): the texts that stand on
+// one line of a footer (the scope, the brief words, the link) share their
+// baseline, within 1 px: the bottoms of their first drawn lines, the
+// footer's one font size. An empty first part of the scope gave its flex
+// box a baseline at its bottom edge, 4 to 5 px under its text's.
+function footBaselines(page) {
+  return page.evaluate(() => {
+    const grid = document.querySelector("[data-role='dashboard-grid']");
+    if (!grid) return [];
+    const found = [];
+    for (const foot of grid.querySelectorAll(".dashboard-widget > .widget__foot")) {
+      const tile = foot.parentElement;
+      const named = tile.dataset.widgetKind + " (" + tile.dataset.size + ", " + tile.id + ")";
+      const parts = [];
+      for (const item of foot.children) {
+        if (item.getClientRects().length === 0 || !item.checkVisibility()) continue;
+        const box = item.getBoundingClientRect();
+        const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+        let line = null;
+        for (let n = walker.nextNode(); n && !line; n = walker.nextNode()) {
+          if (n.textContent.trim() === "" || n.parentElement.closest("[aria-hidden='true'], .visually-hidden")) continue;
+          const range = document.createRange();
+          range.selectNodeContents(n);
+          line = [...range.getClientRects()].find((r) => r.width > 0.5 && r.top >= box.top - 1 && r.bottom <= box.bottom + 1) || null;
+        }
+        if (line) parts.push({ name: item.dataset.role || item.className || item.tagName.toLowerCase(), top: line.top, bottom: line.bottom });
+      }
+      for (let i = 0; i < parts.length; i++) {
+        for (let j = i + 1; j < parts.length; j++) {
+          const a = parts[i];
+          const b = parts[j];
+          const overlap = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+          if (overlap < 0.5 * Math.min(a.bottom - a.top, b.bottom - b.top)) continue;
+          if (Math.abs(a.bottom - b.bottom) > 1) {
+            found.push({ tile: named, what: "the footer's " + a.name + " and " + b.name + " stand " + Math.round(Math.abs(a.bottom - b.bottom) * 10) / 10 + " px apart on one line" });
+          }
+        }
+      }
+    }
+    return found;
+  });
+}
+
+// The S34 closing act (correctness lens, finding 2): „Fällig“ M's
+// „+n weitere“ counts the dates after the ones it names, so it names
+// every date its list holds: no row of its list is left out (wrapped past
+// the list's edge, out of its box).
+function dueRows(page) {
+  return page.evaluate(() => {
+    const grid = document.querySelector("[data-role='dashboard-grid']");
+    if (!grid) return [];
+    const found = [];
+    for (const tile of grid.querySelectorAll(".dashboard-widget[data-widget-kind='due'][data-size='M']")) {
+      const list = tile.querySelector("ul.widget-due");
+      if (!list) continue;
+      const box = list.getBoundingClientRect();
+      const out = [...list.children].filter((li) => {
+        const r = li.getBoundingClientRect();
+        return r.left >= box.right - 1 || r.top >= box.bottom - 1 || r.bottom > box.bottom + 1;
+      }).length;
+      if (out > 0) {
+        const more = tile.querySelector("[data-role='upcoming-more']");
+        found.push({
+          tile: "due (M, " + tile.id + ")",
+          what: "leaves out " + out + " of its " + list.children.length + " dates while its footer says „" + (more ? more.textContent.trim() : "") + "“"
+        });
+      }
+    }
+    return found;
+  });
+}
+
 function cutRules(found, at) {
   return found.map((f) => at + ": in " + f.tile + ", " + f.what);
 }
@@ -366,7 +467,10 @@ async function walk(browser) {
         const cover = await covered(page);
         const at = key + " at " + size.width + " x " + size.height + " (" + font.name + ")";
         const lines = size.grid ? rules(m, at, size.width === SIZES[0].width) : [];
-        return { at, m, errors: [...lines, ...cutRules(cut, at), ...cutRules(cover, at)] };
+        const names = size.grid ? cutRules(await nameLines(page), at) : [];
+        const feet = cutRules(await footBaselines(page), at);
+        const due = size.grid ? cutRules(await dueRows(page), at) : [];
+        return { at, m, errors: [...lines, ...cutRules(cut, at), ...cutRules(cover, at), ...names, ...feet, ...due] };
       });
       for (const r of results) {
         errors.push(...r.errors);
@@ -513,6 +617,43 @@ async function attack(browser) {
     });
     const found = cutRules(await cuts(page), at);
     caught.bottom = { shifted, errors: found.filter((e) => e.includes(shifted)) };
+  }
+  // The S34 closing act: a name slot in „Fällig“ M's line let wrap
+  // (named as wrapping), the scope's first part emptied again (its
+  // footer's texts named as apart), and „Fällig“ M's rows made too tall
+  // for its list (named as leaving dates out).
+  await open(page, "/dashboards/" + dashboards.medium);
+  await walkDown(page);
+  {
+    const shifted = await page.evaluate(() => {
+      const tile = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget[data-widget-kind='due'][data-size='M']");
+      const el = tile.querySelector("[data-slot='line'] [data-name-slot]");
+      el.style.cssText += "display: inline !important; white-space: normal !important; overflow: visible !important;";
+      el.textContent = "A very long security name that cannot stand on the line of its tile at all";
+      return tile.id;
+    });
+    caught.wrap = { shifted, errors: cutRules(await nameLines(page), at).filter((e) => e.includes(shifted)) };
+  }
+  await open(page, "/dashboards/" + dashboards.medium);
+  await walkDown(page);
+  {
+    const shifted = await page.evaluate(() => {
+      const style = document.createElement("style");
+      style.textContent = ".widget-due > li { padding-block: 40px !important; }";
+      document.head.appendChild(style);
+      return document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget[data-widget-kind='due'][data-size='M']").id;
+    });
+    caught.leftout = { shifted, errors: cutRules(await dueRows(page), at).filter((e) => e.includes(shifted)) };
+  }
+  await open(page, "/dashboards/" + dashboards.total);
+  await walkDown(page);
+  {
+    await page.evaluate(() => {
+      const style = document.createElement("style");
+      style.textContent = '.widget__foot > [data-role="widget-scope"]::before { content: "" !important; }';
+      document.head.appendChild(style);
+    });
+    caught.baseline = { errors: cutRules(await footBaselines(page), at) };
   }
   await open(page, "/dashboards/" + dashboards.overview);
   await walkDown(page);

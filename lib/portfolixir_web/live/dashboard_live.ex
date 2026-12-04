@@ -3273,10 +3273,10 @@ defmodule PortfolixirWeb.DashboardLive do
              severe finding's short line, its link the list's; no list. --%>
         <Widget.short :if={@item.size in ["S", "M"] && @first} role="data-quality-count">
           <:figure>
-            <Widget.figure size={:s}>
-              <%= length(@findings) %>
-              <:unit><%= ngettext("open point", "open points", length(@findings)) %></:unit>
-            </Widget.figure>
+            <%!-- The unit right after the count, no space between (the S34
+                 closing act, design critic: a space at the figure's size
+                 widened the gap to about 11 px), as „Abseits des Ziels“. --%>
+            <Widget.figure size={:s}><%= length(@findings) %><:unit><%= ngettext("open point", "open points", length(@findings)) %></:unit></Widget.figure>
           </:figure>
           <:line :if={@item.size == "S"}>
             <a
