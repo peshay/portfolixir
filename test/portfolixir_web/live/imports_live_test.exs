@@ -325,6 +325,10 @@ defmodule PortfolixirWeb.ImportsLiveTest do
   # - A "reset" sent while it applies changes nothing: the preview and its
   #   form stay, the confirm stays disabled, the preview stays stored.
   # - Released, the apply lands and the done page shows its counts.
+  # - The focus, which the disabled buttons could not keep, lands on the
+  #   done page's heading „Import complete“ (#import-done-heading, which
+  #   takes it), as the page's other results take it (focus-into-view;
+  #   Sprint 34's process finding 2, the closing act).
   test "discard waits for a running import and the done page shows its counts (#1495)",
        %{conn: conn} do
     Application.put_env(:portfolixir, :imports_apply_gate, self())
@@ -370,6 +374,11 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     assert done_html =~ "Import complete"
     assert done_html =~ "Created transactions: 13"
     assert done_html =~ "Skipped duplicates: 0"
+
+    # --- S35 closing act begin ---
+    assert_push_event(view, "focus-into-view", %{id: "import-done-heading"})
+    assert has_element?(view, ~s(h2#import-done-heading[tabindex="-1"]), "Import complete")
+    # --- S35 closing act end ---
   end
 
   # --- S35 L3 end ---
