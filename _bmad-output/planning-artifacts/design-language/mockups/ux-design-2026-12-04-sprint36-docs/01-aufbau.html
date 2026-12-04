@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup — die Doku für Menschen, 01: der Aufbau der Seite (Sprint 36)</title>
+<link rel="stylesheet" href="../../../../../docs/styles.css">
+<link rel="stylesheet" href="board.css">
+<!-- Hand-drawn board for the Sprint 36 planning (on the Sprint 35 planning
+     PR). The site map today, measured on the built site of 2026-12-04, and
+     two proposals. No figure, no portfolio data. No script runs here. -->
+<style>
+.map { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.map--a { grid-template-columns: repeat(4, 1fr); }
+.map-col { border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-panel); padding: 12px 14px; }
+.map-col h3 { margin: 0 0 2px; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--color-subtle); }
+.map-col .who { margin: 0 0 8px; font-size: 12px; color: var(--color-muted); }
+.map-col ul { margin: 0; padding-left: 16px; font-size: 13px; }
+.map-col li + li { margin-top: 3px; }
+.map-col li small { color: var(--color-muted); font-weight: 500; }
+.map-col .new { color: var(--color-accent-teal); font-weight: 700; }
+.map-col .anchor { color: var(--color-accent-coral); font-weight: 600; }
+.bar-wrap { display: flex; gap: 18px; align-items: flex-end; margin: 10px 0 4px; }
+.bar { width: 46px; border-radius: 4px; background: var(--color-accent-coral-soft); border: 1px solid var(--color-accent-coral); }
+.bar--ok { background: var(--color-accent-teal-soft); border-color: var(--color-accent-teal); }
+.bar-cap { font-size: 12px; color: var(--color-muted); max-width: 170px; }
+.bar-cap b { color: var(--color-text); }
+.voice { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 10px; }
+.voice blockquote { margin: 0; padding: 10px 14px; border-radius: var(--radius-md); background: var(--color-panel); border: 1px solid var(--color-border); font-size: 13px; line-height: 1.55; }
+.voice blockquote b { display: block; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; margin-bottom: 4px; }
+.voice .is-before b { color: var(--color-accent-coral); }
+.voice .is-after b { color: var(--color-accent-teal); }
+</style>
+</head>
+<body>
+<div class="mock-board mock-head">
+  <h1>Die Doku für Menschen · 01 · der Aufbau der Seite <small>Sprint 36 · I36, I37 · Owner-Intake 2026-11-18, O4–O7, O14</small></h1>
+  <div class="mock-pickbar">
+    <p><b>Was du wählst:</b> wie die Doku-Seite gegliedert ist. <b>Empfohlen: A, drei Wege nach dem, was der Leser will.</b> <i>Entdecken</i>: was Portfolixir kann, mit Bildern. <i>Loslegen und Anleitungen</i>: eine Aufgabe je Seite, Schritt für Schritt. <i>Nachschlagen</i>: das heutige Handbuch, eine Seite je Bildschirm. Was für Agenten und Entwickler ist, steht in einem eigenen Bereich. <b>B:</b> nur das Handbuch in Seiten schneiden und Bilder dazu, ohne Anleitungen.</p>
+    <p>Schweigen übernimmt A. Umzuschalten mit „Doku nur zerschneiden“ (B).</p>
+  </div>
+  <p class="mock-note"><b>Gemessen am 2026-12-04</b> auf der lokal gebauten Seite: Das Handbuch ist <b>eine</b> Seite mit 61.000 Wörtern (deutsch 58.000), 23 Kapiteln und 79 Zeilen mit einem ADR-Verweis. Sie ist am Schreibtisch 120.000 px hoch, auf dem Handy 230.000 px. Elf der fünfzehn Einträge unter „App Handbook“ springen nur an einen Anker dieser Seite. Die deutsche Seite hat englische Menüpunkte, weil es nur eine Navigation gibt. Der Text ist eine Spezifikation: Funktionsnamen, Issue-Nummern, vollständige Regellisten.</p>
+</div>
+
+<div class="mock-board">
+  <h2>Heute</h2>
+  <span class="mock-tag mock-tag--before">Heute · die Navigation, wie sie ist</span>
+  <div class="map">
+    <div class="map-col">
+      <h3>Home · App Handbook</h3>
+      <p class="who">ein Menü für alle Leser</p>
+      <ul>
+        <li>Home, Features <small>(kein Bild)</small></li>
+        <li>Overview <span class="anchor">→ #</span></li>
+        <li>Securities <span class="anchor">→ #</span> <small>9.230 Wörter</small></li>
+        <li>Accounts and Depots <span class="anchor">→ #</span></li>
+        <li>Buckets &amp; Views Guide, Own Rules Guide</li>
+        <li>Dashboards and Starters <span class="anchor">→ #</span> <small>6.084</small></li>
+        <li>Widget Catalogue</li>
+        <li>Transactions and Holdings <span class="anchor">→ #</span> <small>4.796</small></li>
+        <li>Classifications … <span class="anchor">→ #</span> <small>4.005</small></li>
+        <li>Exchange Rates, Wealth, Performance <span class="anchor">→ #</span></li>
+        <li>Imports <span class="anchor">→ #</span> <small>8.368</small></li>
+        <li>Quotes and Charts, Audit Journal <span class="anchor">→ #</span></li>
+        <li><small>nicht im Menü: Cash flow, Tax, Risk, Predictions, News, Snapshots, Interface behavior</small></li>
+      </ul>
+    </div>
+    <div class="map-col">
+      <h3>Operations · Integration</h3>
+      <p class="who">Betrieb und Agent</p>
+      <ul>
+        <li>Home Deployment <small>10.000 Wörter</small></li>
+        <li>API and MCP</li>
+        <li>Connect an Agent</li>
+      </ul>
+      <div class="bar-wrap">
+        <div class="bar" style="height:150px"></div>
+        <div class="bar-cap"><b>120.000 px</b> eine Handbuch-Seite am Schreibtisch, das sind rund 135 Bildschirme</div>
+      </div>
+    </div>
+    <div class="map-col">
+      <h3>Architecture · Development</h3>
+      <p class="who">Mitwirkende</p>
+      <ul>
+        <li>Overview, Decisions (ADRs)</li>
+        <li>Story Workflow, Development Guide, …</li>
+      </ul>
+      <p class="mock-note" style="margin-top:10px">Das Handbuch beginnt mit „Product Modules“: <code>Portfolixir.Catalog</code>, <code>Portfolixir.Portfolios</code>. Für Entwickler, nicht für den Menschen, der sein Depot ansehen will.</p>
+    </div>
+  </div>
+</div>
+
+<div class="mock-board">
+  <h2>A · drei Wege, nach dem, was der Leser will <span class="mock-rec">empfohlen</span></h2>
+  <span class="mock-tag mock-tag--after">A · die neue Navigation (deutsche Seite, deutsche Menüpunkte)</span>
+  <div class="map map--a mock-marker">
+    <div class="map-col">
+      <h3><span class="mock-pin">1</span>Entdecken</h3>
+      <p class="who">„Was kann das?“</p>
+      <ul>
+        <li class="new">Start: ein Satz, ein großes Bild, zwei Knöpfe (Board 02)</li>
+        <li class="new">Funktionen, in sechs Gruppen, jede mit Bild und zwei Zeilen:
+          <ul>
+            <li>Buchungen und Import</li>
+            <li>Wert und Rendite</li>
+            <li>Aufteilung und Ziele</li>
+            <li>Dashboards</li>
+            <li>Recherche und dein Agent</li>
+            <li>Datenqualität und Journal</li>
+          </ul></li>
+        <li>Was Portfolixir nicht ist</li>
+      </ul>
+    </div>
+    <div class="map-col">
+      <h3><span class="mock-pin">2</span>Loslegen · Anleitungen</h3>
+      <p class="who">„Wie mache ich …?“ · eine Aufgabe je Seite</p>
+      <ul>
+        <li class="new">Installieren und das erste Mal öffnen</li>
+        <li class="new">Den ersten Portfolio-Performance-Export importieren</li>
+        <li>Den eigenen Agenten verbinden <small>(überarbeitet)</small></li>
+        <li class="new">Ziele setzen und die Abweichung lesen</li>
+        <li>Ein Dashboard zusammenstellen <small>(aus dem Widget-Katalog)</small></li>
+        <li>Töpfe und Sichten <small>(besteht)</small></li>
+        <li>Eigene Regeln <small>(besteht)</small></li>
+      </ul>
+    </div>
+    <div class="map-col">
+      <h3><span class="mock-pin">3</span>Nachschlagen</h3>
+      <p class="who">„Was zeigt dieser Bildschirm, wie wird gerechnet?“ · eine Seite je Bildschirm</p>
+      <ul>
+        <li>Übersicht und Dashboards</li>
+        <li>Vermögen: Bestand, Rendite, Cashflow, Snapshots</li>
+        <li>Wertpapiere und Kurse</li>
+        <li>Transaktionen</li>
+        <li>Konten und Depots</li>
+        <li>Klassifizierungen und Ziele</li>
+        <li>Steuern · Risiko · Prognosen · Nachrichten</li>
+        <li>Importe</li>
+        <li>Wechselkurse und Bewertung</li>
+        <li>Bedienung · Journal · Widget-Katalog</li>
+      </ul>
+    </div>
+    <div class="map-col">
+      <h3><span class="mock-pin">4</span>Betrieb · Agent und API · Mitwirken</h3>
+      <p class="who">Betreiber, Agenten, Entwickler</p>
+      <ul>
+        <li>Heiminstallation, Sicherung, Upgrade</li>
+        <li>API und MCP (Referenz)</li>
+        <li>Architektur, Entscheidungen (ADRs)</li>
+        <li>Entwicklung, Story-Workflow</li>
+      </ul>
+      <div class="bar-wrap">
+        <div class="bar bar--ok" style="height:16px"></div>
+        <div class="bar-cap"><b>höchstens etwa 4.000 Wörter</b> je Seite; eine Anleitung 800 bis 1.500</div>
+      </div>
+    </div>
+  </div>
+  <div class="voice">
+    <blockquote class="is-before"><b>Heute, Handbuch „Securities“</b>Every security has an asset class. A class stored on the security always wins: <code>Security.effective_asset_class/1</code> returns it as it is. Only a security with no stored class gets one inferred … (#408) …</blockquote>
+    <blockquote class="is-after"><b>A, Nachschlagen „Wertpapiere“</b>Jedes Wertpapier hat eine Anlageklasse. Hast du sie selbst gesetzt, gilt sie. Sonst schließt Portfolixir sie aus dem Namen; „iShares Core MSCI World UCITS ETF“ wird so zum ETF. <i>Die vollständigen Regeln stehen unter „So wird gerechnet“ am Ende der Seite.</i></blockquote>
+  </div>
+  <div class="mock-why">
+    <p><b>Warum A:</b> Heute beantwortet eine Seite drei Fragen auf einmal: was das Produkt kann, wie man etwas tut und wie genau gerechnet wird. Sie beantwortet sie in der Sprache der dritten. A trennt sie, so wie gute Produktdokus es tun: Entdecken, Anleitungen, Nachschlagen.</p>
+    <ul>
+      <li><b>Nichts geht verloren.</b> Jede Regel des Handbuchs bleibt auf ihrer Nachschlage-Seite, unter „So wird gerechnet“. Agenten und die Doku-Tests lesen sie dort weiter. Issue-Nummern und Funktionsnamen wandern in eine Fußnote je Abschnitt oder fallen weg, wo das ADR sie schon trägt.</li>
+      <li><b>Die deutsche Seite spricht deutsch</b>, auch im Menü (eine Navigation je Sprache).</li>
+      <li><b>Die Anleitungen sind neu geschrieben</b>, nicht aus dem Handbuch kopiert: Schritte mit Bildern aus der Demo-Instanz, in beiden Sprachen.</li>
+      <li><b>Ein alter Link geht nicht ins Leere.</b> Jeder Anker der großen Seite leitet auf die neue Seite weiter (eine kleine Weiterleitung auf der alten Seite).</li>
+    </ul>
+    <p><b>Warum nicht B:</b> B ist billiger und macht die Seiten kürzer, aber der Ton bleibt eine Spezifikation, und für „wie fange ich an“ gäbe es weiter keine Seite.</p>
+  </div>
+</div>
+</body>
+</html>

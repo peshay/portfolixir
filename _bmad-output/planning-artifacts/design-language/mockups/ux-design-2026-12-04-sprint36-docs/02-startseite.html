@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup — die Doku für Menschen, 02: die Startseite (Sprint 36)</title>
+<link rel="stylesheet" href="../../../../../docs/styles.css">
+<link rel="stylesheet" href="board.css">
+<!-- Hand-drawn board for the Sprint 36 planning. The screenshots are the
+     committed docs/screenshots/*.png, made from the synthetic demo seed by
+     priv/demo/screenshots.mjs. No script runs here. -->
+<style>
+/* Proposal rules (what the start-page story adds to docs/styles.css). */
+.home-top { display: flex; align-items: center; gap: 18px; padding: 14px 28px; border-bottom: 1px solid var(--color-border); background: var(--color-panel); }
+.home-top .docs-logo { width: 150px; }
+.home-top nav { display: flex; gap: 18px; margin-left: 12px; font-size: 14px; }
+.home-top nav a { color: var(--color-muted); font-weight: 700; }
+.home-top .home-search { margin-left: auto; width: 240px; padding: 7px 12px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); color: var(--color-subtle); font-size: 13px; background: var(--color-bg); }
+.home-hero { display: grid; grid-template-columns: 1fr 1.25fr; gap: 36px; align-items: center; padding: 48px 28px 36px; }
+.home-hero h1 { margin: 0 0 14px; font-size: 40px; line-height: 1.12; letter-spacing: -.02em; }
+.home-hero p { margin: 0 0 22px; font-size: 17px; color: var(--color-muted); }
+.home-cta { display: flex; gap: 10px; flex-wrap: wrap; }
+.home-cta a { padding: 10px 18px; border-radius: var(--radius-sm); font-size: 15px; }
+.home-cta .is-primary { background: var(--color-accent-violet); color: #fff; }
+.home-cta .is-secondary { border: 1px solid var(--color-border-strong); color: var(--color-text); }
+.home-shot { border-radius: 10px; border: 1px solid var(--color-border); box-shadow: var(--shadow-panel); overflow: hidden; background: var(--color-panel); }
+.home-shot img { display: block; width: 100%; height: 330px; object-fit: cover; object-position: top left; }
+.home-groups { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; padding: 8px 28px 28px; }
+.home-group { border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-panel); overflow: hidden; }
+.home-group img { display: block; width: 100%; height: 150px; object-fit: cover; object-position: top left; border-bottom: 1px solid var(--color-border); }
+.home-group div { padding: 12px 14px 14px; }
+.home-group h3 { margin: 0 0 4px; font-size: 16px; }
+.home-group p { margin: 0 0 8px; font-size: 13.5px; color: var(--color-muted); line-height: 1.5; }
+.home-group a { font-size: 13.5px; }
+.home-section-title { padding: 6px 28px 0; margin: 0 0 10px; font-size: 22px; }
+.home-not { margin: 0 28px 28px; padding: 14px 18px; border-radius: 10px; background: var(--color-panel-muted); font-size: 14px; color: var(--color-muted); }
+.home-not b { color: var(--color-text); }
+.mock-frame--phone .home-top nav, .mock-frame--phone .home-top .home-search { display: none; }
+.mock-frame--phone .home-top { justify-content: space-between; padding: 12px 16px; }
+.mock-frame--phone .home-burger { font-size: 20px; color: var(--color-muted); }
+.mock-frame--phone .home-hero { grid-template-columns: 1fr; padding: 24px 16px; gap: 20px; }
+.mock-frame--phone .home-hero h1 { font-size: 28px; }
+.mock-frame--phone .home-hero p { font-size: 15px; }
+.mock-frame--phone .home-shot img { height: 220px; }
+.mock-frame--phone .home-groups { grid-template-columns: 1fr; padding: 4px 16px 16px; }
+.mock-frame--phone .home-section-title { padding: 4px 16px 0; }
+</style>
+</head>
+<body>
+<div class="mock-board mock-head">
+  <h1>Die Doku für Menschen · 02 · die Startseite <small>Sprint 36 · I36 · Owner-Intake 2026-11-18, O7, O14</small></h1>
+  <div class="mock-pickbar">
+    <p><b>Was du wählst:</b> wie die Startseite aussieht. <b>Empfohlen: A.</b> Die Startseite ist breit und hat keine Seitenleiste. Oben stehen ein Satz, zwei Knöpfe und ein großes Bild ①, darunter die sechs Funktionsgruppen, jede mit Bild, zwei Zeilen und einem Link ②, am Ende in drei Sätzen, was Portfolixir nicht ist ③. Die Suche steht oben ④. Alle anderen Seiten behalten die Seitenleiste (Board 03).</p>
+    <p>Schweigen übernimmt A. Umschalten: „Startseite mit Seitenleiste“ behält die heutige Hülle und setzt nur Bild und Gruppen hinein; „ohne Suche“ lässt ④ weg.</p>
+  </div>
+  <p class="mock-note"><b>Heute:</b> Die Startseite ist Text ohne Bild. Sie beginnt mit „a Phoenix portfolio tracker“, einer Umgebungsvariable und „ADR-0045“. Das Tour-GIF gibt es nur in der README; das Handbuch zeigt 10 Bilder auf 61.000 Wörtern.</p>
+</div>
+
+<div class="mock-board">
+  <h2>A · ein Bild, sechs Gruppen <span class="mock-rec">empfohlen</span></h2>
+  <div class="mock-row">
+    <div>
+      <span class="mock-tag mock-tag--after">A · Schreibtisch, 1200 px</span>
+      <div class="mock-frame mock-frame--desk">
+        <header class="home-top">
+          <picture><source srcset="../../../../../docs/assets/logo-dark.svg" media="(prefers-color-scheme: dark)"><img src="../../../../../docs/assets/logo-light.svg" alt="Portfolixir" class="docs-logo"></picture>
+          <nav><a href="#">Funktionen</a><a href="#">Loslegen</a><a href="#">Anleitungen</a><a href="#">Nachschlagen</a><a href="#">Agent und API</a></nav>
+          <span class="home-search mock-marker"><span class="mock-pin">4</span>Doku durchsuchen …</span>
+          <span class="docs-lang-switch"><a class="docs-lang-link" href="#">EN</a><a class="docs-lang-link is-active" href="#">DE</a></span>
+        </header>
+        <section class="home-hero">
+          <div>
+            <h1><span class="mock-pin">1</span>Dein Depot, nachvollziehbar. Für dich und deinen Agenten.</h1>
+            <p>Portfolixir rechnet jeden Wert aus deinen Buchungen nach: Bestand, Rendite, Aufteilung und Ziele. Du siehst es am Bildschirm, dein KI-Agent liest dieselben Zahlen über eine Schnittstelle. Deine Daten bleiben auf deinem Rechner.</p>
+            <div class="home-cta"><a class="is-primary" href="#">In 10 Minuten loslegen</a><a class="is-secondary" href="#">Funktionen ansehen</a></div>
+          </div>
+          <figure class="home-shot" style="margin:0"><img src="../../../../../docs/screenshots/dashboard.png" alt="Die Übersicht mit ihren Widgets"></figure>
+        </section>
+        <h2 class="home-section-title"><span class="mock-pin">2</span>Was Portfolixir kann</h2>
+        <div class="home-groups">
+          <article class="home-group"><img src="../../../../../docs/screenshots/imports.png" alt=""><div><h3>Buchungen und Import</h3><p>Bring deine Historie aus Portfolio Performance mit. Die Vorschau zeigt, was gebucht wird, bevor etwas gebucht wird.</p><a href="#">Zum Import →</a></div></article>
+          <article class="home-group"><img src="../../../../../docs/screenshots/portfolio.png" alt=""><div><h3>Wert und Rendite</h3><p>Zeitgewichtete Rendite, IRR, Beitrag je Position und Cashflow, jede Zahl mit ihrer Rechengrundlage.</p><a href="#">Zum Vermögen →</a></div></article>
+          <article class="home-group"><img src="../../../../../docs/screenshots/classifications.png" alt=""><div><h3>Aufteilung und Ziele</h3><p>Ordne Wertpapiere in eigene Bäume, setze Zielgewichte und lies die Abweichung, ohne dass Portfolixir dir rät.</p><a href="#">Zu den Zielen →</a></div></article>
+          <article class="home-group"><img src="../../../../../docs/screenshots/widgets.png" alt=""><div><h3>Dashboards</h3><p>Stell dir eigene Übersichten aus Widgets zusammen, oder nimm eine der Vorlagen.</p><a href="#">Zu den Dashboards →</a></div></article>
+          <article class="home-group"><img src="../../../../../docs/screenshots/securities.png" alt=""><div><h3>Recherche und dein Agent</h3><p>Ein Recherche-Log je Wertpapier, das nichts überschreibt, und eine MCP-Anbindung für deinen eigenen Agenten.</p><a href="#">Agent verbinden →</a></div></article>
+          <article class="home-group"><img src="../../../../../docs/screenshots/transactions.png" alt=""><div><h3>Datenqualität und Journal</h3><p>Was nicht stimmt, steht da, mit dem Weg zur Korrektur. Jede Änderung steht im Journal.</p><a href="#">Zur Datenqualität →</a></div></article>
+        </div>
+        <p class="home-not"><span class="mock-pin">3</span><b>Was Portfolixir nicht ist:</b> kein Broker, kein Handel, keine Anlageberatung, und kein Sprachmodell in der App. Es bereitet Entscheidungen vor, treffen tust du sie. <a href="#">Mehr dazu →</a></p>
+      </div>
+    </div>
+  </div>
+  <div class="mock-row" style="margin-top:20px">
+    <div>
+      <span class="mock-tag mock-tag--after">A · 390 px</span>
+      <div class="mock-frame mock-frame--phone">
+        <header class="home-top">
+          <picture><source srcset="../../../../../docs/assets/logo-dark.svg" media="(prefers-color-scheme: dark)"><img src="../../../../../docs/assets/logo-light.svg" alt="Portfolixir" class="docs-logo"></picture>
+          <span class="home-burger" aria-hidden="true">☰</span>
+        </header>
+        <section class="home-hero">
+          <div>
+            <h1>Dein Depot, nachvollziehbar. Für dich und deinen Agenten.</h1>
+            <p>Portfolixir rechnet jeden Wert aus deinen Buchungen nach. Deine Daten bleiben auf deinem Rechner.</p>
+            <div class="home-cta"><a class="is-primary" href="#">In 10 Minuten loslegen</a><a class="is-secondary" href="#">Funktionen ansehen</a></div>
+          </div>
+          <figure class="home-shot" style="margin:0"><img src="../../../../../docs/screenshots/phone-tabbar.png" alt="" style="object-position: top center"></figure>
+        </section>
+        <h2 class="home-section-title">Was Portfolixir kann</h2>
+        <div class="home-groups">
+          <article class="home-group"><img src="../../../../../docs/screenshots/imports.png" alt=""><div><h3>Buchungen und Import</h3><p>Bring deine Historie aus Portfolio Performance mit.</p><a href="#">Zum Import →</a></div></article>
+          <article class="home-group"><img src="../../../../../docs/screenshots/portfolio.png" alt=""><div><h3>Wert und Rendite</h3><p>Jede Zahl mit ihrer Rechengrundlage.</p><a href="#">Zum Vermögen →</a></div></article>
+        </div>
+      </div>
+    </div>
+    <div class="mock-why" style="flex:1; min-width:420px; margin-top:22px">
+      <p><b>Was A tut:</b></p>
+      <ul>
+        <li><b>Ein Satz, der sagt, was es ist</b>, für Menschen geschrieben: keine Technik, kein ADR, keine Variable. „Phoenix“, die Bindung an localhost und das Passwort stehen auf „Installieren“ und in der Heiminstallation, wo man sie braucht.</li>
+        <li><b>Das Bild ist im Theme des Lesers</b> (I37): ein dunkler Bildschirm zeigt den dunklen Screenshot (<code>&lt;picture&gt;</code> mit <code>prefers-color-scheme</code>, wie heute schon das Logo). Die deutsche Seite zeigt die deutsche Oberfläche.</li>
+        <li><b>Die sechs Gruppen</b> sind die Funktionsseite in kurz. Die Seite „Funktionen“ führt jede Gruppe mit zwei, drei Bildern oder einem kurzen, ruhigen GIF aus (O14) und verlinkt ins Nachschlagen.</li>
+        <li><b>Die Suche</b> ist ein Index, den der Jekyll-Build schreibt, und ein kleines Skript auf der Seite. Kein Dienst von außen, keine Anfrage nach draußen.</li>
+        <li><b>Die README</b> bekommt dieselbe Ordnung: Badges ganz oben, ein Intro statt zwei, die sechs Gruppen statt „What works today“ (O4, O5).</li>
+      </ul>
+      <p><b>Die Texte auf diesem Board sind Entwürfe.</b> Die Formulierung entsteht in der Story und wird gegen die App geprüft.</p>
+    </div>
+  </div>
+</div>
+</body>
+</html>
