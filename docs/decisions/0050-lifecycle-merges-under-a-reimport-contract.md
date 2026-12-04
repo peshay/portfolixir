@@ -1215,6 +1215,31 @@ page is a larger change (ADR-0024) and stays out.
 **What would reopen it:** an operator who keeps one history in two
 portfolios on purpose and finds the hold-back in the way.
 
+## Note (2026-12-04): what invariants 9 and 12 ask of the account merges' previews
+
+Written on the Sprint 35 planning PR for the architecture review's R-005,
+R-006 and R-016 (`architecture-review-triage-2026-11-24.md`, step 3). No
+decision changes. The note says what two invariants already ask, because
+the code answered them more narrowly.
+
+- **Invariant 12, "the API reads right after the apply".** The holdings
+  read folds every booking of a security in the portfolio, in every depot,
+  through the portfolio's splits, and counts a booking from its date
+  (ADR-0004's amendment of 2026-12-03). A preview's before- and
+  after-figures are folded by the same Ledger function over the same rows.
+  - Shares that reached a depot by a transfer from a third depot carry the
+    cost they carried there (R-005).
+  - A collapsed trade's position change in the cash merge is stated through
+    the portfolio's splits (R-006).
+  - A booking dated after today is not in today's figure.
+  - No caller hands a Ledger fold a row set it chose. §10's plan digest
+    covers every row that fold reads, the third depots' included.
+- **Invariant 9, "the preview lists every flow a collapse removes or
+  moves".** For the cash merge this includes a flow across a view's
+  boundary, as #957 gave the depot and the security merge
+  (`MergeFigures.collapse_flow_effects`). All three merges list it by that
+  one rule (R-016).
+
 ## References
 
 - #328, #608, and the 2026-09-23 backlog triage (Part 1, Sprint 16 row).
