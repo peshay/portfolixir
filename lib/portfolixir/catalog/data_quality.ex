@@ -22,6 +22,7 @@ defmodule Portfolixir.Catalog.DataQuality do
   | `two_scales` | a bond priced on two scales, in either direction: its latest stored quote is #{20} to #{500} times a booked price per unit, or 1/#{500} to 1/#{20} of one (`Portfolixir.Portfolios.Bonds`) |
   | `implausible_quote` | held or not (#1414), a booking's quote — on its date, or the latest within #{7} days before — is below half or above twice its price per unit, unless `two_scales` names it (`Portfolixir.Portfolios.QuotePlausibility`) |
   | `currency_mismatch` | the currency the quote provider stated at the last sync that read one (`provider_currency`) is present and differs from `currency_code`, as written (#1415) |
+  | `asset_class_outside_set` | a stored `asset_class` that is none of the classes (`AssetClasses.codes/0`): a group node's key a move stored before #1494, or any other code (#1494) |
 
   `missing_quote` is a subset of `stale_quote`, and that is deliberate rather
   than an oversight: the dashboard's finding has always read "without a quote
@@ -82,6 +83,15 @@ defmodule Portfolixir.Catalog.DataQuality do
   the ticker, sync again, release or correct the stored rows) stays the
   operator's; nothing is converted or changed.
 
+  `asset_class_outside_set` (#1494, N-06 of the security review of
+  2026-11-11) is the read-only check of the rows a move onto a group node
+  of the built-in asset-class tree stored before Sprint 35 refused it: the
+  group's key (`leverage_products`, `investment_products`) written through
+  the bulk setter, which skipped the per-row inclusion check. Every security
+  is in its reach, benchmarks and retired ones included: the stored value is
+  wrong whatever the flags. It is listed, never rewritten; the operator sets
+  each one's class (`note/1`, `remedy/1`).
+
   ## Two halves, and why a caller must apply both
 
   A predicate narrows in the query where it can (`missing_logo` is a JSONB
@@ -96,6 +106,7 @@ defmodule Portfolixir.Catalog.DataQuality do
   """
 
   alias Portfolixir.Catalog
+  alias Portfolixir.Catalog.AssetClasses
   alias Portfolixir.Catalog.Security
   alias Portfolixir.Catalog.SecurityWithMetrics
   alias Portfolixir.Clock
@@ -107,6 +118,9 @@ defmodule Portfolixir.Catalog.DataQuality do
   @stale_days 7
   @ids ~w(stale_quote missing_quote missing_logo missing_fx two_scales implausible_quote
            currency_mismatch)
+  # --- S35 L2 begin ---
+  @ids @ids ++ ["asset_class_outside_set"]
+  # --- S35 L2 end ---
 
   @doc "Every predicate id."
   @spec ids() :: [String.t()]
@@ -174,6 +188,11 @@ defmodule Portfolixir.Catalog.DataQuality do
   # Closing act, QA4: a retired security stays in currency_mismatch while it
   # is held, as in implausible_quote; `refine/3` leaves the others out.
   def list_opts("currency_mismatch"), do: [is_benchmark: false]
+  # --- S35 L2 begin ---
+  # #1494: every security; a stored value outside the set is wrong whatever
+  # its flags.
+  def list_opts("asset_class_outside_set"), do: []
+  # --- S35 L2 end ---
   def list_opts(id) when id in @ids, do: [is_benchmark: false, is_retired: false]
 
   @doc """
@@ -288,7 +307,43 @@ defmodule Portfolixir.Catalog.DataQuality do
     end
   end
 
+  # --- S35 L2 begin ---
+  # #1494: the rule reads one column and no metric, so its count is the
+  # query half's rows under the same rule, as currency_mismatch's.
+  def count("asset_class_outside_set", opts) do
+    opts
+    |> Catalog.list_securities()
+    |> Enum.count(&asset_class_outside_set?/1)
+  end
+
+  # --- S35 L2 end ---
+
   def count(id, opts) when is_binary(id), do: length(list(id, opts))
+
+  # --- S35 L2 begin ---
+  @doc """
+  What `asset_class_outside_set` lists, and what the operator does about
+  it (#1494): the API's envelope serves both beside the rows, the L1
+  pattern of the ledger checks (`as_of`, `note`, `remedy`). Nothing is
+  rewritten.
+  """
+  @spec note(String.t()) :: String.t()
+  def note("asset_class_outside_set") do
+    "Securities whose stored asset_class is none of the asset classes: a group node's " <>
+      "key of the built-in asset-class tree (leverage_products, investment_products), " <>
+      "which a move stored before it was refused, or any other code a write now refuses. " <>
+      "The asset-class allocation files such a security under no class."
+  end
+
+  @spec remedy(String.t()) :: String.t()
+  def remedy("asset_class_outside_set") do
+    "Set each one's class yourself: PATCH /api/v1/securities/:id with an asset_class of " <>
+      "the set (portfolixir.securities.update), Edit on the security, or a move in the " <>
+      "asset-class tree on the Classifications page; null makes it automatic again. " <>
+      "Nothing is changed automatically."
+  end
+
+  # --- S35 L2 end ---
 
   @doc """
   The `currency_mismatch` finding of each of `securities` that the set's rule
@@ -486,6 +541,18 @@ defmodule Portfolixir.Catalog.DataQuality do
     |> held_unless_retired(& &1.security)
   end
 
+  # --- S35 L2 begin ---
+  # #1494: the stored column, benchmark and retired rows included; a row
+  # without a security is no finding.
+  def refine(rows, "asset_class_outside_set", _today) do
+    Enum.filter(rows, fn
+      %{security: %Security{} = security} -> asset_class_outside_set?(security)
+      _row -> false
+    end)
+  end
+
+  # --- S35 L2 end ---
+
   def refine(rows, id, today) when id in @ids do
     today = today || Clock.today()
     Enum.filter(rows, &(not retired?(&1) and matches?(&1, id, today)))
@@ -506,6 +573,14 @@ defmodule Portfolixir.Catalog.DataQuality do
        do: stated != own
 
   defp currency_mismatch?(%Security{}), do: false
+
+  # --- S35 L2 begin ---
+  # #1494: stored and none of the classes; nil is automatic, never a finding.
+  defp asset_class_outside_set?(%Security{asset_class: code}) when is_binary(code),
+    do: code not in AssetClasses.codes()
+
+  defp asset_class_outside_set?(%Security{}), do: false
+  # --- S35 L2 end ---
 
   # A retired security only while it is held (closing act, QA4): its value
   # still enters the total the Overview's clause is about. The held set is

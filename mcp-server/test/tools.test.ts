@@ -451,8 +451,22 @@ describe("Portfolixir MCP tools", () => {
       "missing_fx",
       "two_scales",
       "implausible_quote",
-      "currency_mismatch"
+      "currency_mismatch",
+      "asset_class_outside_set"
     ]);
+
+    // --- S35 L2 begin ---
+    // #1494 (N-06): the securities whose stored asset class is none of the
+    // classes, a group's key a move stored before the refusal; the API's
+    // envelope says what it lists and what to do (note, remedy).
+    assert.match(
+      securitiesList?.description ?? "",
+      /asset_class_outside_set \(stored asset_class not a class\) adds note, remedy/
+    );
+    const outside = createRecordingClient({ data: [] });
+    await callTool(outside.client, "portfolixir.securities.list", { data_quality: "asset_class_outside_set" });
+    assert.equal(outside.requests[0].path, "/api/v1/securities?data_quality=asset_class_outside_set");
+    // --- S35 L2 end ---
 
     // --- Sprint 28 Q3 begin ---
     // #1415: the set of securities whose provider stated another currency.

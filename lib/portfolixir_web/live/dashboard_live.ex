@@ -4941,24 +4941,30 @@ defmodule PortfolixirWeb.DashboardLive do
   defp dq_findings(nil), do: []
 
   defp dq_findings(dq) do
+    # Each finding with its count, in the line's order; a count of zero adds
+    # no clause (S35 L2: a keyword list, so a new finding adds a row, not a
+    # branch).
     [
-      dq.without_quote > 0 && {:quotes, dq.without_quote},
-      dq.without_class > 0 && {:class, dq.without_class},
-      dq.without_logo > 0 && {:logo, dq.without_logo},
-      dq.two_scales > 0 && {:two_scales, dq.two_scales},
-      dq.implausible_quote > 0 && {:implausible_quote, dq.implausible_quote},
-      dq.currency_mismatch > 0 && {:currency_mismatch, dq.currency_mismatch},
-      dq.cash_mismatch > 0 && {:cash_mismatch, dq.cash_mismatch},
-      dq.rate_only > 0 && {:rate_only, dq.rate_only},
-      dq.incomplete_split > 0 && {:incomplete_split, dq.incomplete_split},
+      quotes: dq.without_quote,
+      class: dq.without_class,
+      logo: dq.without_logo,
+      two_scales: dq.two_scales,
+      implausible_quote: dq.implausible_quote,
+      currency_mismatch: dq.currency_mismatch,
+      # --- S35 L2 begin ---
+      asset_class_outside_set: dq.asset_class_outside_set,
+      # --- S35 L2 end ---
+      cash_mismatch: dq.cash_mismatch,
+      rate_only: dq.rate_only,
+      incomplete_split: dq.incomplete_split,
       # --- S33 L1 begin ---
-      dq.cross_currency_transfer > 0 && {:cross_currency_transfer, dq.cross_currency_transfer},
+      cross_currency_transfer: dq.cross_currency_transfer,
       # --- S33 L1 end ---
       # --- S33 D4 begin ---
-      dq.dated_ahead > 0 && {:dated_ahead, dq.dated_ahead}
+      dated_ahead: dq.dated_ahead
       # --- S33 D4 end ---
     ]
-    |> Enum.filter(& &1)
+    |> Enum.filter(fn {_finding, count} -> count > 0 end)
     |> Enum.with_index()
     |> Enum.map(fn {{finding, count}, index} ->
       finding
@@ -4998,6 +5004,17 @@ defmodule PortfolixirWeb.DashboardLive do
 
   defp dq_short(:currency_mismatch, n),
     do: ngettext("%{count} quote currency in doubt", "%{count} quote currencies in doubt", n)
+
+  # --- S35 L2 begin ---
+  defp dq_short(:asset_class_outside_set, n),
+    do:
+      ngettext(
+        "%{count} security with an asset class outside the set",
+        "%{count} securities with an asset class outside the set",
+        n
+      )
+
+  # --- S35 L2 end ---
 
   defp dq_short(:cash_mismatch, n),
     do:
@@ -5080,6 +5097,11 @@ defmodule PortfolixirWeb.DashboardLive do
   # #1509: a booking dated ahead may be value-dated and right as it stands.
   defp dq_severity_of(%{finding: :dated_ahead}), do: :attention
   # --- S33 D4 end ---
+  # --- S35 L2 begin ---
+  # #1494: a class outside the set misfiles the allocation by class; no
+  # value or cost is wrong.
+  defp dq_severity_of(%{finding: :asset_class_outside_set}), do: :attention
+  # --- S35 L2 end ---
   defp dq_severity_of(%{finding: finding}) when finding in [:class, :logo], do: :note
   defp dq_severity_of(_finding), do: :problem
 
@@ -5202,6 +5224,31 @@ defmodule PortfolixirWeb.DashboardLive do
         )
     }
   end
+
+  # --- S35 L2 begin ---
+  # #1494 (N-06): the securities whose stored asset class is none of the
+  # classes, a group's key a move stored before it was refused; listed,
+  # never rewritten (`DataQuality`'s asset_class_outside_set).
+  defp dq_finding(:asset_class_outside_set, count, _first?) do
+    %{
+      role: "dq-asset-class-outside-set",
+      href: "/securities?dq=asset_class_outside_set&holding=held",
+      text:
+        ngettext(
+          "one held security whose stored asset class is none of the classes",
+          "%{count} held securities whose stored asset class is none of the classes",
+          count
+        ),
+      effect:
+        ngettext(
+          "— the allocation by asset class files it under no class",
+          "— the allocation by asset class files them under no class",
+          count
+        )
+    }
+  end
+
+  # --- S35 L2 end ---
 
   # Sprint 23 V1 (board ux-design-2026-11-02-sprint23/01 ①a, pick Q1 A):
   # the ledger's read-only checks, each the agent's read over the API and
@@ -5327,7 +5374,10 @@ defmodule PortfolixirWeb.DashboardLive do
       logo: &DataQuality.count("missing_logo", &1),
       two_scales: &DataQuality.count("two_scales", &1),
       implausible_quote: &DataQuality.count("implausible_quote", &1),
-      currency_mismatch: &DataQuality.count("currency_mismatch", &1)
+      currency_mismatch: &DataQuality.count("currency_mismatch", &1),
+      # --- S35 L2 begin ---
+      asset_class_outside_set: &DataQuality.count("asset_class_outside_set", &1)
+      # --- S35 L2 end ---
     }
 
     counts = Map.new(sets, fn {set, count} -> {set, count.(held)} end)
@@ -5339,6 +5389,9 @@ defmodule PortfolixirWeb.DashboardLive do
       two_scales: counts.two_scales,
       implausible_quote: counts.implausible_quote,
       currency_mismatch: counts.currency_mismatch,
+      # --- S35 L2 begin ---
+      asset_class_outside_set: counts.asset_class_outside_set,
+      # --- S35 L2 end ---
       # The catalogue is read only for a set the line shows.
       catalog:
         for {set, count} <- sets, counts[set] > 0, into: %{} do
@@ -5373,6 +5426,9 @@ defmodule PortfolixirWeb.DashboardLive do
   defp catalog_href(:two_scales), do: "/securities?dq=two_scales"
   defp catalog_href(:implausible_quote), do: "/securities?dq=implausible_quote"
   defp catalog_href(:currency_mismatch), do: "/securities?dq=currency_mismatch"
+  # --- S35 L2 begin ---
+  defp catalog_href(:asset_class_outside_set), do: "/securities?dq=asset_class_outside_set"
+  # --- S35 L2 end ---
 
   defp count_cards(assigns) do
     ~H"""

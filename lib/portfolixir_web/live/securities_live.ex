@@ -767,6 +767,17 @@ defmodule PortfolixirWeb.SecuritiesLive do
         <% end %>
 
         <.two_scales_notes findings={@dq_two_scales} />
+        <%!-- S35 L2 (#1494): what the set lists, and that the operator sets
+             each one's class; nothing is rewritten. --%>
+        <AppShell.data_note
+          :if={@dq == "asset_class_outside_set"}
+          severity={:attention}
+          data-role="securities-dq-asset-class"
+        >
+          <%= gettext(
+            "Filtered: securities whose stored asset class is none of the classes, such as a group's key that a move stored before it was refused. Set each one's class yourself: under “Edit” or by a move in the “Asset class” tree. Nothing is changed automatically."
+          ) %>
+        </AppShell.data_note>
 
         <%!-- Bulk logo retry (#561): only on the missing-logo filtered list,
              with its result inline beside the trigger — the status region
@@ -8195,6 +8206,11 @@ defmodule PortfolixirWeb.SecuritiesLive do
   # #1101 (D-7; board 02, L2 A), #1414: the securities, held or not, whose
   # quotes contradict their bookings. A removable chip; no one-tap chip.
   defp dq_label("implausible_quote"), do: gettext("Quote does not match bookings")
+  # --- S35 L2 begin ---
+  # #1494 (N-06): the securities whose stored asset class is none of the
+  # classes. A removable chip; no one-tap chip.
+  defp dq_label("asset_class_outside_set"), do: gettext("Asset class outside the set")
+  # --- S35 L2 end ---
 
   # -- #717 chip helpers ------------------------------------------------------
 
