@@ -311,6 +311,69 @@ defmodule PortfolixirWeb.ImportsLiveTest do
     assert done_html =~ "Skipped duplicates: 0"
   end
 
+  # --- S35 L3 begin ---
+  # User story (#1495, N-22 of the security review of 2026-11-11):
+  # As a local portfolio maintainer whose import is running,
+  # I want „Discard“ to wait for it: disabled while the import applies, and
+  # a discard sent anyway (a stale tab, a double click) ignored,
+  # so that the page's double-submit guard stays up until the import has
+  # landed, and the done page shows what it booked.
+  #
+  # Acceptance criteria:
+  # - While the apply is held, #pp-import-discard is disabled beside the
+  #   disabled „Importing…“ confirm.
+  # - A "reset" sent while it applies changes nothing: the preview and its
+  #   form stay, the confirm stays disabled, the preview stays stored.
+  # - Released, the apply lands and the done page shows its counts.
+  test "discard waits for a running import and the done page shows its counts (#1495)",
+       %{conn: conn} do
+    Application.put_env(:portfolixir, :imports_apply_gate, self())
+    on_exit(fn -> Application.delete_env(:portfolixir, :imports_apply_gate) end)
+
+    session_token = "L3L3L3L3L3L3L3L3L3L3L3L3"
+    conn = init_test_session(conn, %{"_csrf_token" => session_token})
+
+    {:ok, view, _html} = live(conn, "/imports")
+    upload_sample(view)
+
+    submit_params = %{
+      "cash" => %{
+        "Test-Cash" => "create:Test-Cash",
+        "Test-Cash-2" => "create:Test-Cash-2"
+      },
+      "depot" => %{
+        "Test-Depot" => %{"target" => "create:Test-Depot", "cash" => "pp:Test-Cash"},
+        "Test-Depot-2" => %{"target" => "create:Test-Depot-2", "cash" => "pp:Test-Cash"}
+      }
+    }
+
+    view |> element("form#pp-import-apply") |> render_change(keyed(submit_params))
+    refute has_element?(view, "#pp-import-discard[disabled]")
+
+    view |> element("form#pp-import-apply") |> render_submit(keyed(submit_params))
+    assert_receive {:imports_apply_gate, task}, 5_000
+
+    assert has_element?(view, "#pp-import-discard[disabled]", "Discard")
+    assert has_element?(view, "#pp-import-confirm[disabled]", "Importing…")
+
+    render_hook(view, "reset", %{})
+
+    assert has_element?(view, "form#pp-import-apply")
+    assert has_element?(view, "#pp-import-confirm[disabled]", "Importing…")
+    assert has_element?(view, "#pp-import-discard[disabled]")
+    refute has_element?(view, "form#pp-import-form.import-drop-zone")
+    assert {_preview, _mapping} = PreviewStore.get(PreviewStore.key_for(session_token))
+
+    send(task, {:imports_apply_gate, :release})
+    done_html = render_async(view, 5_000)
+
+    assert done_html =~ "Import complete"
+    assert done_html =~ "Created transactions: 13"
+    assert done_html =~ "Skipped duplicates: 0"
+  end
+
+  # --- S35 L3 end ---
+
   # User story (#475):
   # As a maintainer mapping a PP import, I want to know exactly which mapping is
   # still missing while Confirm is disabled, so I do not have to hunt for the

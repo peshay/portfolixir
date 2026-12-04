@@ -1000,7 +1000,11 @@ defmodule PortfolixirWeb.ImportsLive do
               <%= gettext("Confirm import") %>
             <% end %>
           </button>
-          <button type="button" phx-click="reset"><%= gettext("Discard") %></button>
+          <%!-- S35 L3 (#1495, N-22): a discard waits for a running import;
+               the handler ignores one sent anyway. --%>
+          <button type="button" id="pp-import-discard" phx-click="reset" disabled={@applying}>
+            <%= gettext("Discard") %>
+          </button>
         </div>
       </form>
       <%!-- H45, Q1 B: each open picker's search field belongs to a form of
@@ -1400,6 +1404,7 @@ defmodule PortfolixirWeb.ImportsLive do
          |> assign(:applying, true)
          |> assign(:error, nil)
          |> CappedAsync.start_async(:apply_import, fn ->
+           await_apply_gate()
            Imports.apply(preview, applier_params)
          end)}
 
@@ -1407,6 +1412,16 @@ defmodule PortfolixirWeb.ImportsLive do
         {:noreply, assign(socket, :error, message)}
     end
   end
+
+  # --- S35 L3 begin ---
+  # #1495 (N-22): a discard while an import applies neither stops it nor
+  # may lift the double-submit guard under it; it waits, and the button is
+  # disabled meanwhile.
+  def handle_event("reset", _params, socket) when socket.assigns.applying do
+    {:noreply, socket}
+  end
+
+  # --- S35 L3 end ---
 
   def handle_event("reset", _params, socket) do
     PreviewStore.delete(socket.assigns.session_token)
@@ -2016,6 +2031,28 @@ defmodule PortfolixirWeb.ImportsLive do
         :none
     end
   end
+
+  # --- S35 L3 begin ---
+  # The test seam #1495 needs, the refine gate's twin (`await_refine_gate/0`):
+  # a test that names itself under `:imports_apply_gate` holds an apply its
+  # page started (the test is among the task's callers) until it releases
+  # it; every other apply runs at once.
+  defp await_apply_gate do
+    gate = Application.get_env(:portfolixir, :imports_apply_gate)
+
+    if is_pid(gate) and gate in Process.get(:"$callers", []) do
+      send(gate, {:imports_apply_gate, self()})
+
+      # No timeout: the task ends with the page that started it.
+      receive do
+        {:imports_apply_gate, :release} -> :ok
+      end
+    end
+
+    :ok
+  end
+
+  # --- S35 L3 end ---
 
   # The test seam P10 needs (ADR-0050 as amended on 2026-10-09): a test that
   # names itself under `:imports_refine_gate` reads the page before the dry
