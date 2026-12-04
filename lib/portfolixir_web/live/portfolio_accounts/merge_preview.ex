@@ -141,6 +141,7 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreview do
         collapsed: collapsed,
         outcome: outcome,
         pairs: preview.key_equal_pairs,
+        security_names: security_names(preview),
         restated: Enum.filter(outcome.restated_anchors, &restated?/1),
         folded: Enum.count(outcome.deleted, &(&1.reason == :folded_anchor)),
         names: %{source: preview.source.name, target: preview.target.name}
@@ -296,6 +297,13 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreview do
       collapsed={@collapsed}
       extra={collapse_effects(@collapsed, @names.source)}
       myself={@myself}
+    />
+    <%!-- The external flows removing the duplicates drops or moves, a
+         view's boundary included (R-016), as the depot and the security
+         preview show theirs. --%>
+    <.flow_changes
+      changes={@collapsed.flow_changes}
+      bookings={flow_bookings(@pairs, &Map.get(@security_names, &1.security_id))}
     />
     <.merge_notes kind="cash" preview={@preview} names={@names} />
     """
@@ -691,7 +699,7 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreview do
   moves (ADR-0050 §16 invariant 9, issue 957; board
   `ux-design-2026-11-02-sprint23/01` ①b), read from the "remove as
   duplicates" outcome's `flow_changes` — the list the API serves, never
-  computed again. The depot preview and the security preview show it the
+  computed again. The cash, the depot and the security preview show it the
   same way.
 
   With entries, a section "External flows — with “remove as duplicates”":
@@ -850,7 +858,7 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreview do
           else: %{}
         ),
       cash:
-        if(Enum.any?(changes, &(&1.kind == :absorbed)),
+        if(Enum.any?(changes, &(&1.kind == :absorbed or cash_removal?(&1))),
           do: Map.new(Portfolios.list_cash_accounts(), &{&1.id, &1.name}),
           else: %{}
         ),
@@ -862,6 +870,10 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreview do
     }
   end
 
+  # A collapsed deposit or removal of the cash merge: its cash account.
+  defp flow_where(%{kind: :removed, securities_account_id: nil, cash_account_id: id}, names),
+    do: Map.get(names.cash, id, "##{id}")
+
   defp flow_where(%{kind: :removed, securities_account_id: id}, names),
     do: Map.get(names.depots, id, "##{id}")
 
@@ -870,6 +882,9 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreview do
 
   defp flow_where(%{kind: :absorbed, cash_account_id: id}, names),
     do: Map.get(names.cash, id, "##{id}")
+
+  defp cash_removal?(change),
+    do: change.kind == :removed and Map.get(change, :securities_account_id) == nil
 
   defp flow_effect(:removed), do: gettext("removed")
   defp flow_effect(:boundary_removed), do: gettext("removed at the view boundary")
