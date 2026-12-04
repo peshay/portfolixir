@@ -435,4 +435,90 @@ defmodule PortfolixirWeb.BookingDrawerStatedCashTest do
     assert form_inputs(view)["transaction[gross_amount]"] == "358,50"
     assert text(view, ~s([data-role="cash-restate"])) =~ "358,50 = 4 × 91,00 − 3,00 − 2,50"
   end
+
+  # --- S35 closing act begin ---
+  # User story (the L-lane lens of Sprint 35's closing act):
+  # As the operator moving an imported cross-currency buy onto the security
+  # it really was, in the account's currency, in the drawer,
+  # I want the drawer to show the cash it stores once the booking is one in
+  # one currency, and to refuse a cash the new figures do not give,
+  # so that the drawer never stores a one-currency buy whose cash and lot
+  # read two costs, and the refusal names a field I can correct.
+  #
+  # Acceptance criteria:
+  # - The buy of 10 at 80,00, fees 5,00, taxes 1,00, cash 806,00 and
+  #   settlement 800,00, booked in EUR from the EUR account in a USD
+  #   security, opens in the importer's account mode with no cash field.
+  # - The EUR security chosen, the drawer shows "Betrag (EUR)" holding the
+  #   stored 806.
+  # - Saved with the price 90,00 and that cash, it is refused with the
+  #   field's own error naming 906,00, the field marked invalid and its
+  #   error described as the drawer's other cash refusals are (the focus
+  #   stays where the operator pressed Save), and nothing is stored.
+  # - The price 90 typed prefills 906,00; saved, the buy stores the EUR
+  #   security, price 90 and cash 906.00, and its legs, which convert
+  #   nothing in one currency, go.
+  test "a cross-currency buy moved onto a security in its account's currency states its cash",
+       %{conn: conn, world: w, security: eur} do
+    usd = create_security!(name: "Drawer Cash Inc.", ticker: "DCU", currency: "USD")
+
+    {:ok, cross} =
+      Ledger.create_transaction(Actor.owner_ui(), %{
+        portfolio_id: w.portfolio.id,
+        securities_account_id: w.depot.id,
+        cash_account_id: w.cash.id,
+        security_id: usd.id,
+        type: "buy",
+        date: ~D[2026-04-15],
+        quantity: "10",
+        price: "80.00",
+        fees: "5.00",
+        taxes: "1.00",
+        currency_code: "EUR",
+        gross_amount: "806.00",
+        settlement_amount: "800.00",
+        security_amount: "880.00"
+      })
+
+    view = open_edit(conn, cross.id)
+
+    assert form_inputs(view)["transaction[settlement_mode]"] == "account"
+    refute Map.has_key?(form_inputs(view), "transaction[gross_amount]")
+
+    change(view, w, eur, "security_id", to_string(eur.id))
+
+    assert has_element?(view, "#transaction-form label span", "Betrag (EUR)")
+    assert form_inputs(view)["transaction[gross_amount]"] == "806"
+
+    submit(view, w, eur, %{"price" => "90,00"})
+
+    assert text(view, "#tx-error-gross_amount") ==
+             "passt nicht zu Menge × Preis, Gebühren und Steuern — erwartet 906,00"
+
+    assert has_element?(
+             view,
+             ~s(input[name="transaction[gross_amount]"][aria-invalid="true"]) <>
+               ~s([aria-describedby="tx-error-gross_amount stored-cash-help"])
+           )
+
+    unchanged = stored(cross.id)
+    assert unchanged.security_id == usd.id
+    assert Decimal.equal?(unchanged.price, Decimal.new("80.00"))
+    assert Decimal.equal?(unchanged.gross_amount, Decimal.new("806.00"))
+    assert Decimal.equal?(unchanged.settlement_amount, Decimal.new("800.00"))
+
+    change(view, w, eur, "price", "90")
+    assert form_inputs(view)["transaction[gross_amount]"] == "906,00"
+
+    submit(view, w, eur)
+
+    saved = stored(cross.id)
+    assert saved.security_id == eur.id
+    assert saved.currency_code == "EUR"
+    assert Decimal.equal?(saved.price, Decimal.new("90"))
+    assert Decimal.equal?(saved.gross_amount, Decimal.new("906.00"))
+    assert {saved.settlement_amount, saved.security_amount} == {nil, nil}
+  end
+
+  # --- S35 closing act end ---
 end
