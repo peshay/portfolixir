@@ -66,8 +66,22 @@ defmodule PortfolixirWeb.PerformanceTableSummaryTest do
     end)
   end
 
+  # The "Opening value" card's figure, as the Decimal it prints: the whole
+  # text must be one amount and its currency, so "10,000.00 EUR" can never
+  # pass for "0.00".
   defp opening_value(view) do
-    view |> element("#kpi-invested strong") |> render() |> Floki.parse_fragment!() |> Floki.text()
+    text =
+      view
+      |> element("#kpi-invested strong")
+      |> render()
+      |> Floki.parse_fragment!()
+      |> Floki.text()
+      |> String.trim()
+
+    assert [_, figure] = Regex.run(~r/\A(-?[\d,]+\.\d{2})\s*EUR\z/u, text),
+           "opening value card reads #{inspect(text)}"
+
+    figure |> String.replace(",", "") |> Decimal.new()
   end
 
   # User story (S35 F2, #1516, R-010):
@@ -95,14 +109,14 @@ defmodule PortfolixirWeb.PerformanceTableSummaryTest do
     render_async(view)
 
     table = view |> element(~s([data-role="perf-summary-table"])) |> render()
-    assert opening_value(view) =~ "0.00"
+    assert Decimal.equal?(opening_value(view), Decimal.new("0.00"))
     assert [["2026-01", "0.00", "10,000.00", _ttwror, "10,000.00"] | _rest] = summary_rows(table)
 
     {:ok, view, _html} = live(conn, "/portfolio?from=2026-02-02&to=2026-03-10")
     render_async(view)
 
     table = view |> element(~s([data-role="perf-summary-table"])) |> render()
-    assert opening_value(view) =~ "10,000.00"
+    assert Decimal.equal?(opening_value(view), Decimal.new("10000.00"))
 
     assert [["2026-02", "10,000.00", "15,000.00", _ttwror, "5,000.00"] | _rest] =
              summary_rows(table)
