@@ -5368,7 +5368,9 @@ The detail pane shows a server-rendered SVG price chart with:
   held there is no average cost, so the line stops on the day a position
   closes and starts again at the next buy. The line covers the range
   shown: a position bought before the range starts at the range's first
-  day with the average cost in effect then.
+  day with the average cost in effect then. It steps on the day a booking
+  changes the average cost, and the price axis widens so that a cost
+  below or above every quote stays on the chart.
 - A *Sync prices for this security* button.
 
 **Stock splits and the price basis (ADR-0028).** After a split is booked, the
