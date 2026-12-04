@@ -92,7 +92,8 @@ defmodule PortfolixirWeb.Api.V1.Contract do
             "Sprint 35, closing act (merges; ADR-0050 §7, §16 invariant 12): the depot " <>
               "merge preview's other_depots lists every other depot's position whose " <>
               "figures the merge restates, without a collapse too, with its four figures " <>
-              "before and after."
+              "before and after. The cash merge preview no longer lists a position a " <>
+              "collapse leaves where it is (a quantity_change of 0)."
             # --- S35 closing act (merges) end ---
           ],
           " "
@@ -180,7 +181,13 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "cost_basis, avg_cost, realized_result, as positions[] states them), equal to " <>
           "GET /api/v1/portfolios/:id/holdings before the apply and right after it; " <>
           "quantity_before and quantity_after stay; a position the merge leaves as it is " <>
-          "is not listed; positions_basis says so (S35 closing act)"
+          "is not listed; positions_basis says so (S35 closing act)",
+        "GET /api/v1/cash_accounts/:id/merge_preview " <>
+          "(portfolixir.cash_accounts.merge_preview), changed: " <>
+          "outcome_by_collapse_key_equal.true.positions[] leaves out a position whose " <>
+          "quantity_change is 0 — a collapsed trade dated after today, which the holdings " <>
+          "read does not count yet — where it listed it with \"0\", as the depot merge " <>
+          "preview lists only the positions it restates (S35 closing act)"
         # --- S35 closing act (merges) end ---
       ],
       removed_endpoints: [],

@@ -568,7 +568,7 @@ defmodule Portfolixir.Lifecycle.CashMerge do
       s_anchors: anchors(s_rows, s),
       t_anchors: anchors(t_rows, t),
       third_rows: third_rows,
-      positions: Enum.map(positions.positions, &position_change/1),
+      positions: positions.positions |> Enum.map(&position_change/1) |> Enum.reject(&unmoved?/1),
       figure_rows: positions.rows,
       eod_t: eod(t_all, t),
       appended_names: appended,
@@ -826,6 +826,11 @@ defmodule Portfolixir.Lifecycle.CashMerge do
   defp position_change(line) do
     Map.put(line, :quantity_change, Decimal.sub(line.quantity_after, line.quantity_before))
   end
+
+  # A position the holdings read does not move (a collapsed trade dated
+  # after today) is not listed, as the depot merge preview lists only the
+  # positions it restates.
+  defp unmoved?(line), do: Decimal.equal?(line.quantity_change, @zero)
 
   # --- the Ledger projection, per day -------------------------------------------------
 

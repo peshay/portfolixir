@@ -161,6 +161,17 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
                ) and &1 =~ "before and after" and &1 =~ "(S35 closing act)")
            )
 
+    # A cash merge position the collapse does not move is not listed.
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(
+                 &1,
+                 "GET /api/v1/cash_accounts/:id/merge_preview " <>
+                   "(portfolixir.cash_accounts.merge_preview), changed: " <>
+                   "outcome_by_collapse_key_equal.true.positions[] leaves out"
+               ) and &1 =~ "quantity_change is 0" and &1 =~ "(S35 closing act)")
+           )
+
     # --- S35 closing act (merges) end ---
 
     # Sprint 34's sprint PR (version 35), found by version from Sprint 35
