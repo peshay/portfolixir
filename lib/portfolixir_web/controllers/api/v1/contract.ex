@@ -86,8 +86,14 @@ defmodule PortfolixirWeb.Api.V1.Contract do
               "asset_class; GET /api/v1/securities (portfolixir.securities.list) takes " <>
               "data_quality=asset_class_outside_set, the securities stored with an " <>
               "asset_class none of the classes, listed with a note and a remedy, never " <>
-              "rewritten."
+              "rewritten.",
             # --- S35 L2 end ---
+            # --- S35 closing act (merges) begin ---
+            "Sprint 35, closing act (merges; ADR-0050 §7, §16 invariant 12): the depot " <>
+              "merge preview's other_depots lists every other depot's position whose " <>
+              "figures the merge restates, without a collapse too, with its four figures " <>
+              "before and after."
+            # --- S35 closing act (merges) end ---
           ],
           " "
         ),
@@ -161,8 +167,21 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "PATCH /api/v1/securities/:id, portfolixir.securities.update; nothing is " <>
           "changed automatically); holding_status=held gives the Overview's count. An " <>
           "unknown data_quality value still answers 422. The tool's description names the " <>
-          "set in fewer bytes elsewhere (#1494)"
+          "set in fewer bytes elsewhere (#1494)",
         # --- S35 L2 end ---
+        # --- S35 closing act (merges) begin ---
+        "GET /api/v1/securities_accounts/:id/merge_preview " <>
+          "(portfolixir.securities_accounts.merge_preview), changed: in both outcomes, " <>
+          "other_depots[] lists every position (securities_account_id, security_id) of a " <>
+          "depot other than the two whose figures the merge restates — a transfer between " <>
+          "it and the source then carries the target's running average, a collapsed " <>
+          "transfer removes its leg — where it listed only a third depot a collapsed " <>
+          "transfer names; each entry adds currency_code, before and after (quantity, " <>
+          "cost_basis, avg_cost, realized_result, as positions[] states them), equal to " <>
+          "GET /api/v1/portfolios/:id/holdings before the apply and right after it; " <>
+          "quantity_before and quantity_after stay; a position the merge leaves as it is " <>
+          "is not listed; positions_basis says so (S35 closing act)"
+        # --- S35 closing act (merges) end ---
       ],
       removed_endpoints: [],
       removed_tools: [],

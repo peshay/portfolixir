@@ -376,6 +376,27 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreview do
                 <b><%= money(position.after, :realized_result) %></b>
               </td>
             </tr>
+            <%!-- Another depot whose position the merge restates (ADR-0050
+                 §7; the API's other_depots): before → after. --%>
+            <tr
+              :for={line <- @outcome.other_depots}
+              data-role="merge-other-depot"
+              data-id={"#{line.securities_account_id}-#{line.security_id}"}
+            >
+              <td><%= other_depot_label(line) %></td>
+              <td class="num">
+                <small><%= quantity(line.before) %> →</small>
+                <b><%= quantity(line.after) %></b>
+              </td>
+              <td class="num">
+                <small><%= money(line.before, :avg_cost) %> →</small>
+                <b><%= money(line.after, :avg_cost) %></b>
+              </td>
+              <td class="num">
+                <small><%= money(line.before, :realized_result) %> →</small>
+                <b><%= money(line.after, :realized_result) %></b>
+              </td>
+            </tr>
           </tbody>
         </table>
       </div>
@@ -396,12 +417,35 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreview do
             </small>
           </span>
         </li>
+        <li
+          :for={line <- @outcome.other_depots}
+          data-role="merge-other-depot-line"
+          data-id={"#{line.securities_account_id}-#{line.security_id}"}
+        >
+          <span class="merge-lines__head"><%= other_depot_label(line) %></span>
+          <span class="merge-lines__figure num">
+            <%= quantity(line.before) %> →
+            <b><%= quantity(line.after) %></b>
+            <small>
+              <%= gettext("Avg. cost") %>: <%= money(line.before, :avg_cost) %> → <%= money(line.after, :avg_cost) %>
+            </small>
+            <small>
+              <%= gettext("Realized (moving avg.)") %>: <%= money(line.before, :realized_result) %> → <%= money(line.after, :realized_result) %>
+            </small>
+          </span>
+        </li>
       </ul>
       <p class="merge-basis">
         <%= gettext(
           "In each cell before above (%{source} + %{target}, or %{source} · %{target}), after below. Avg. cost and “Realized (moving avg.)”: the depot's result by moving average over both depots' buys, in the security's currency, fees and taxes not included. Quantity per security = the sum of both depots, checked on every day; the market value of both depots together stays the same. Realized gains by FIFO (Cash flow → Trades, a security's Trades tab) do not change unless equal bookings are removed as duplicates, which takes them out of the queue: the FIFO queue belongs to the security, not the depot.",
           source: @names.source,
           target: @names.target
+        ) %>
+      </p>
+      <p :if={@outcome.other_depots != []} class="merge-basis">
+        <%= gettext(
+          "A row “in” another depot is a position the merge restates there: a transfer between %{source} and that depot then carries the cost of the merged position. Before above, after below.",
+          source: @names.source
         ) %>
       </p>
       <ul :if={@outcome.rounding_differences != []} class="merge-rounding merge-basis" data-role="merge-rounding">
@@ -437,6 +481,13 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreview do
     <.merge_notes kind="depot" preview={@preview} names={@names} />
     """
   end
+
+  defp other_depot_label(line),
+    do:
+      gettext("%{security} in %{depot}",
+        security: line.security_name,
+        depot: line.securities_account_name
+      )
 
   defp quantity(nil), do: "0"
   defp quantity(figures), do: Format.exact(figures.quantity)
@@ -600,9 +651,13 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreview do
         "#{account.name} #{Format.money(account.balance_before)} → #{Format.money(account.balance_after)}"
       end)
 
-    # A third depot a collapsed transfer names (board 13's position line).
+    # A third depot a collapsed transfer names (board 13's position line):
+    # the other depots whose quantity the collapse moves; a cost the merge
+    # restates either way is in the positions table.
     depots =
-      Enum.map(outcome.other_depots, fn position ->
+      outcome.other_depots
+      |> Enum.reject(&Decimal.equal?(&1.quantity_before, &1.quantity_after))
+      |> Enum.map(fn position ->
         gettext("%{security} in %{depot} %{change} shares",
           security: position.security_name,
           depot: position.securities_account_name,

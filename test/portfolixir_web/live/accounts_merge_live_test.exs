@@ -757,6 +757,67 @@ defmodule PortfolixirWeb.AccountsMergeLiveTest do
       assert has_element?(view, "#account-kebab-#{ctx.target.id}")
     end
 
+    # User story (S35 closing act; ADR-0050 §7):
+    # As the operator merging two depots where the source sent shares to a
+    # third depot,
+    # I want the preview to list that depot's position with its quantity,
+    # average cost and realized result before and after,
+    # so that I see every position whose cost the merge restates before I
+    # confirm, as the API lists it.
+    #
+    # Acceptance criteria:
+    # - Depot 3 bought 10 at 100.00, the target 7 at 110.00, the source 3 at
+    #   130.00, and the source transferred 2 to Depot 3: step 2 lists Heron
+    #   in Depot 3 at 12 → 12, average 105.00 → 102.67, in the table and in
+    #   the narrow lines.
+    # - The basis names such a row; German reads "in Depot 3" and the
+    #   sentence in German.
+    test "step 2 lists a third depot whose cost the merge restates", ctx do
+      third = depot!(ctx.portfolio, ctx.cash_t, "Depot 3")
+      buy!(ctx, third, ctx.cash_t, ctx.heron, "10", "100.00", ~D[2025-01-05])
+      buy!(ctx, ctx.target, ctx.cash_t, ctx.heron, "7", "110.00", ~D[2025-01-06])
+      buy!(ctx, ctx.source, ctx.cash_s, ctx.heron, "3", "130.00", ~D[2025-01-07])
+      depot_transfer!(ctx, ctx.source, third, ctx.heron, "2", ~D[2025-02-01])
+
+      {:ok, view, _html} = live(ctx.conn, "/portfolios")
+      to_preview(view, ctx.source, ctx.target)
+
+      row =
+        view
+        |> element("[data-role='merge-other-depot'][data-id='#{third.id}-#{ctx.heron.id}']")
+        |> render()
+        |> Floki.parse_fragment!()
+        |> Floki.text(sep: " ")
+        |> String.replace(~r/\s+/u, " ")
+
+      assert row =~ "Heron Solar AG in Depot 3"
+      assert row =~ "12 → 12"
+      assert row =~ "105.00 → 102.67"
+
+      line =
+        view
+        |> element(
+          ".merge-lines.merge-narrow [data-role='merge-other-depot-line'][data-id='#{third.id}-#{ctx.heron.id}']"
+        )
+        |> render()
+
+      assert line =~ "12 →"
+      assert line =~ "105.00 → 102.67"
+
+      assert has_element?(
+               view,
+               "#merge-dialog .merge-basis",
+               "A row “in” another depot is a position the merge restates there"
+             )
+
+      text = german_dialog_text(ctx, ctx.source, ctx.target)
+      assert text =~ "Heron Solar AG in Depot 3"
+      assert text =~ "105,00 → 102,67"
+
+      assert text =~
+               "Eine Zeile „in“ einem anderen Depot ist eine Position, die die Zusammenführung dort neu bewertet"
+    end
+
     # User story:
     # As the operator whose depots hold a position in different buckets,
     # I want the preview to refuse, naming the position and both bucket
@@ -1205,6 +1266,33 @@ defmodule PortfolixirWeb.AccountsMergeLiveTest do
 
         module
     end
+  end
+
+  # A security transfer between two depots, written as the importer writes
+  # one.
+  defp depot_transfer!(ctx, from, to, security, quantity, date) do
+    attrs = %{
+      portfolio_id: ctx.portfolio.id,
+      securities_account_id: from.id,
+      counter_securities_account_id: to.id,
+      security_id: security.id,
+      type: "security_transfer",
+      date: date,
+      quantity: quantity,
+      currency_code: "EUR"
+    }
+
+    {:ok, %{transaction: tx}} =
+      Ecto.Multi.new()
+      |> Ecto.Multi.insert(:transaction, Transaction.import_changeset(%Transaction{}, attrs))
+      |> Journal.record(Actor.import_session(),
+        resource_type: "transaction",
+        operation: :create,
+        source: :transaction
+      )
+      |> Repo.transaction()
+
+    tx
   end
 
   # Written the way the Portfolio Performance importer writes a delivery.

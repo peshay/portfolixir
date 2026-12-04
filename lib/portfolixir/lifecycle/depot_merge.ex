@@ -53,8 +53,10 @@ defmodule Portfolixir.Lifecycle.DepotMerge do
   difference each split leaves between the combined position rounded once and
   the two positions rounded apart, the cash accounts whose balance a
   collapsed booking changes, the flows it moves into a later balance anchor of
-  such an account, and the third depots a collapsed transfer names, with their
-  quantity before and after. Its `plan_digest` covers all of it.
+  such an account, and every other depot's position whose figures the merge
+  restates (a transfer with the source carries the target's average, a
+  collapsed transfer removes its leg), with the same four figures before and
+  after. Its `plan_digest` covers all of it.
 
   ## The apply (`apply/4`)
 
@@ -653,6 +655,7 @@ defmodule Portfolixir.Lifecycle.DepotMerge do
         end)
 
     after_rows = base.t_rows ++ Enum.map(moved, &repointed(&1, s, t))
+    after_costs = after_figures(base, collapsed)
     kept = Enum.reject(base.rows, &MapSet.member?(collapsed, &1.id))
     combined = MergeFigures.eod_positions(after_rows ++ base.splits)
     separate = MergeFigures.eod_positions(kept ++ base.splits)
@@ -665,11 +668,11 @@ defmodule Portfolixir.Lifecycle.DepotMerge do
       combined: combined,
       separate: separate,
       separate_exact: separate_exact,
-      positions: positions(base, after_figures(base, collapsed)),
+      positions: positions(base, after_costs),
       rounding_differences: rounding_differences(base, combined, separate),
       cash_accounts: MergeFigures.collapsed_cash_accounts(pairs),
       flow_changes: MergeFigures.collapse_flow_effects(pairs),
-      other_depots: other_depots(base, pairs)
+      other_depots: other_depots(base, after_costs)
     }
   end
 
@@ -683,54 +686,62 @@ defmodule Portfolixir.Lifecycle.DepotMerge do
     ).figures
   end
 
-  # A collapsed transfer between the source and a third depot removes that
-  # depot's leg too (§7 "affected positions", the depot analogue of the cash
-  # merge's third accounts): per third depot and security, its quantity
-  # before and after the collapse, as the holdings read states it
-  # (`MergeFigures.collapsed_positions/3`, which the cash merge's positions
-  # share: every booking of the security in the portfolio, through its
-  # splits, cut at today).
-  defp other_depots(_base, []), do: []
-
-  defp other_depots(base, pairs) do
+  # Every other depot's position whose figures the merge restates (§7 "the
+  # preview shows each affected position's quantity, moving-average cost
+  # and realized result before and after"; §16 invariant 12): a transfer
+  # between the source and a third depot carries the target's running
+  # average once both are one depot, and a collapsed transfer removes the
+  # third depot's leg. Per `{depot, security}` other than S and T, its
+  # figures before and after from the fold `positions/2` reads (every
+  # booking of the source's securities in the portfolio, cut at today); a
+  # position the merge leaves as it stands is not listed.
+  defp other_depots(base, after_costs) do
     s = base.source.id
     t = base.target.id
 
-    third =
-      for {row, _target_row} <- pairs,
-          {depot_id, security_id, _delta} <- additive_legs(row),
+    changed =
+      for {depot_id, _security_id} = key <-
+            Enum.uniq(Map.keys(base.before_costs) ++ Map.keys(after_costs)),
           depot_id not in [nil, s, t],
-          uniq: true,
-          do: {depot_id, security_id}
+          stated = figures(base.before_costs, key, true),
+          restated = figures(after_costs, key, true),
+          not same_figures?(stated, restated),
+          do: {key, stated, restated}
 
-    case third do
-      [] -> []
-      third -> third_depot_lines(base, pairs, third)
-    end
+    other_depot_lines(base, Enum.sort(changed))
   end
 
-  defp additive_legs(row) do
-    for {_depot, _security, _delta} = leg <- Projection.effects(row).quantities, do: leg
-  end
+  defp other_depot_lines(_base, []), do: []
 
-  defp third_depot_lines(base, pairs, third) do
-    depot_ids = third |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
-    security_ids = third |> Enum.map(&elem(&1, 1)) |> Enum.uniq()
+  defp other_depot_lines(base, changed) do
+    depot_ids = changed |> Enum.map(fn {{depot_id, _}, _, _} -> depot_id end) |> Enum.uniq()
 
     names =
       Map.new(
         Repo.all(from(d in SecuritiesAccount, where: d.id in ^depot_ids, select: {d.id, d.name}))
       )
 
-    security_names = security_names(security_ids)
-
-    for line <- MergeFigures.collapsed_positions(base.target.portfolio_id, third, pairs).positions do
-      Map.merge(line, %{
-        securities_account_name: Map.get(names, line.securities_account_id),
-        security_name: Map.get(security_names, line.security_id)
-      })
+    for {{depot_id, security_id}, stated, restated} <- changed do
+      %{
+        securities_account_id: depot_id,
+        securities_account_name: Map.get(names, depot_id),
+        security_id: security_id,
+        security_name: Map.get(base.names, security_id),
+        currency_code: Map.get(base.currencies, security_id),
+        quantity_before: stated.quantity,
+        quantity_after: restated.quantity,
+        before: stated,
+        after: restated
+      }
     end
   end
+
+  defp same_figures?(stated, restated) do
+    Enum.all?(Map.keys(@empty_figures), &same_value?(Map.get(stated, &1), Map.get(restated, &1)))
+  end
+
+  defp same_value?(%Decimal{} = a, %Decimal{} = b), do: Decimal.equal?(a, b)
+  defp same_value?(a, b), do: a == b
 
   # Every security S holds rows of: its figures on S and on T before, and on
   # T after, from the ledger's own moving-average fold.

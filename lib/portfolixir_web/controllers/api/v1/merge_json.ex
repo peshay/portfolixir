@@ -70,7 +70,12 @@ defmodule PortfolixirWeb.Api.V1.MergeJSON do
                      "holds no booking of the security), after is the target afterwards. " <>
                      "rounding_differences: each split of an affected security where the " <>
                      "combined position rounded once differs, at the end of the split's day, " <>
-                     "from the two positions rounded apart — expected, never a refusal."
+                     "from the two positions rounded apart — expected, never a refusal. " <>
+                     "other_depots: every position of another depot in those securities " <>
+                     "whose figures the merge restates — a transfer between it and the source " <>
+                     "then carries the target's running average, a collapsed transfer removes " <>
+                     "its leg — with the same four figures before (now) and after (right " <>
+                     "after the merge); a position the merge leaves as it is is not listed."
 
   @depot_reimport_note "After the merge the source depot's name and former names are former " <>
                          "names of the target: a Portfolio Performance import naming them books " <>
@@ -645,8 +650,11 @@ defmodule PortfolixirWeb.Api.V1.MergeJSON do
             securities_account_name: depot.securities_account_name,
             security_id: depot.security_id,
             security_name: depot.security_name,
+            currency_code: depot.currency_code,
             quantity_before: JSON.decimal(depot.quantity_before),
-            quantity_after: JSON.decimal(depot.quantity_after)
+            quantity_after: JSON.decimal(depot.quantity_after),
+            before: figures(depot.before),
+            after: figures(depot.after)
           }
         end)
     }
