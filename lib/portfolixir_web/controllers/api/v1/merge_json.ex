@@ -135,7 +135,10 @@ defmodule PortfolixirWeb.Api.V1.MergeJSON do
     }
   end
 
-  @security_positions_basis "quantity: the position fold of each depot's bookings of the " <>
+  @security_positions_basis "Every figure counts a booking from its date, as GET " <>
+                              "/api/v1/portfolios/:id/holdings does, so one dated after today " <>
+                              "is not in the figure. " <>
+                              "quantity: the position fold of each depot's bookings of the " <>
                               "security and its portfolio's splits, each split scaling the " <>
                               "position once, rounded at volume scale 6 (ADR-0028 §3). " <>
                               "cost_basis and avg_cost: the moving-average cost GET " <>

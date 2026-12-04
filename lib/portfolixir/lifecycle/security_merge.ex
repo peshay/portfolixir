@@ -149,7 +149,8 @@ defmodule Portfolixir.Lifecycle.SecurityMerge do
   are not inputs (§10) — the outcome of **both** values of
   `collapse_key_equal`: every position of S (per depot) with its quantity,
   moving-average cost and realized result for S and for T before and for T
-  after (`Portfolixir.Ledger.position_costs/1`; the cost basis is
+  after (`Portfolixir.Ledger.position_costs/1` over the bookings dated up
+  to today, as the holdings read counts them; the cost basis is
   legitimately restated, because lots combine); the FIFO realized gains per
   close year and the open lots' cost of S and of T before and of T after
   (`Portfolixir.Lifecycle.MergeFifo`: the merge pools the two FIFO queues,
@@ -1025,7 +1026,7 @@ defmodule Portfolixir.Lifecycle.SecurityMerge do
       transaction_count: length(after_rows),
       folds: folds,
       linearity: linearity(base, folds),
-      positions: positions(base, Ledger.position_costs(after_rows)),
+      positions: positions(base, Ledger.position_costs(Ledger.counts_as_of(after_rows))),
       # K11: the FIFO realized gains the merge restates, by pooling the two
       # queues, and the open lots' cost — the figures the app's realized
       # gains read, where `positions` states the moving average.
@@ -1043,11 +1044,14 @@ defmodule Portfolixir.Lifecycle.SecurityMerge do
   defp relabel(row, %Security{id: id} = target), do: %{row | security_id: id, security: target}
 
   # Every depot S holds bookings in: its figures for S and for T before, and
-  # for T after, from the ledger's own moving-average fold.
+  # for T after, from the ledger's own moving-average fold, cut at today as
+  # the holdings read is (`Ledger.counts_as_of/2`; ADR-0004's amendment of
+  # 2026-12-03, ADR-0050 §16 invariant 12; #1584): a booking counts from its
+  # date.
   defp positions(base, after_costs) do
     s = base.source.id
     t = base.target.id
-    before_costs = Ledger.position_costs(base.data.rows)
+    before_costs = Ledger.position_costs(Ledger.counts_as_of(base.data.rows))
 
     for depot_id <- base.source_depots do
       %{
