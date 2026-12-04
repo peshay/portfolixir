@@ -2320,7 +2320,9 @@ defmodule PortfolixirWeb.PortfolioLive do
             <% else %>
               <PerformanceSection.chart
                 series={PerformanceSection.downsample(@performance.series)}
-                summary={PerformanceSection.table_summary(@performance.series)}
+                summary={
+                  PerformanceSection.table_summary(@performance.series, @performance.start_value)
+                }
                 mode={@chart_mode}
                 currency={@performance.base_currency}
                 overlays={PerformanceSection.benchmark_overlays(@chart_mode, @comparisons, @performance.series)}

@@ -685,62 +685,20 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   # Long histories produce thousands of daily points; the polyline never needs
   # more than the chart can show, so sample evenly and always keep the last.
   # Insight-level table rows for the chart's data-as-table disclosure (#564):
-  # the FULL daily series (never the downsampled one) grouped into calendar
-  # slices — years when the series spans more than a year, months otherwise.
-  # Each row: start value (the value at the slice boundary, i.e. the previous
-  # slice's last point), end value, the slice's own TTWROR chained out of the
-  # cumulative series ((1+cum_end)/(1+cum_start) - 1), and the summed net
-  # external flows. All Decimal; display-only derivation of stored values.
+  # the slices of the FULL daily series (never the downsampled one), as
+  # `Performance.table_slices/2` cuts them — the rule is the context's (S35
+  # F2, #1516, R-010): the first slice opens at the period's `start_value`,
+  # the "Opening value" card's figure, every later one at the previous
+  # slice's last close. The page adds the slice's label only.
   @doc false
-  def table_summary([]), do: %{unit: :month, rows: []}
-
-  def table_summary(series) do
-    first = List.first(series)
-    last = List.last(series)
-    unit = if Date.diff(last.date, first.date) > 366, do: :year, else: :month
-
-    {rows, _prev} =
-      series
-      |> Enum.chunk_by(&slice_key(&1.date, unit))
-      |> Enum.map_reduce(nil, fn chunk, prev ->
-        chunk_first = List.first(chunk)
-        chunk_last = List.last(chunk)
-        start_value = if prev, do: prev.value, else: chunk_first.value
-        start_cum = if prev, do: prev.cumulative_ttwror, else: Decimal.new(0)
-
-        row = %{
-          label: slice_label(chunk_first.date, unit),
-          end_date: chunk_last.date,
-          start_value: start_value,
-          end_value: chunk_last.value,
-          ttwror: slice_ttwror(start_cum, chunk_last.cumulative_ttwror),
-          net_flows: Enum.reduce(chunk, Decimal.new(0), &Decimal.add(&1.flow, &2))
-        }
-
-        {row, chunk_last}
-      end)
-
-    %{unit: unit, rows: rows}
+  def table_summary(series, start_value) do
+    %{unit: unit, slices: slices} = Performance.table_slices(series, start_value)
+    %{unit: unit, rows: Enum.map(slices, &Map.put(&1, :label, slice_label(&1.first_date, unit)))}
   end
-
-  defp slice_key(date, :year), do: date.year
-  defp slice_key(date, :month), do: {date.year, date.month}
 
   defp slice_label(date, :year), do: Integer.to_string(date.year)
 
   defp slice_label(date, :month), do: Format.month(date)
-
-  # The slice return chained out of the cumulative series; nil (rendered as a
-  # quiet dash) when the growth base is zero and no ratio exists.
-  defp slice_ttwror(start_cum, end_cum) do
-    base = Decimal.add(1, start_cum)
-
-    if Decimal.compare(base, 0) == :eq do
-      nil
-    else
-      Decimal.add(1, end_cum) |> Decimal.div(base) |> Decimal.sub(1)
-    end
-  end
 
   @doc false
   def downsample(series) when length(series) <= @chart_max_points, do: series
@@ -831,7 +789,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
             <.chart
               id={"dashboard-performance-figure" <> @uid}
               series={downsample(@performance.series)}
-              summary={table_summary(@performance.series)}
+              summary={table_summary(@performance.series, @performance.start_value)}
               mode={@state.mode}
               currency={@performance.base_currency}
               overlays={benchmark_overlays(@state.mode, @comparisons, @performance.series)}
@@ -863,7 +821,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
           <.chart
             id={"dashboard-performance-figure-compact" <> @uid}
             series={downsample(@performance.series)}
-            summary={table_summary(@performance.series)}
+            summary={table_summary(@performance.series, @performance.start_value)}
             mode={@state.mode}
             currency={@performance.base_currency}
             overlays={[]}
