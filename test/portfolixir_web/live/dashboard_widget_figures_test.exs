@@ -309,6 +309,42 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
     assert rows == tl(expected)
   end
 
+  # User story (Sprint 34 closing act, correctness lens, finding 1):
+  # As the operator reading „Fällig“'s footer,
+  # I want „+n more“ to count every date due in the 30 days after the
+  # ones the tile names, as GET /api/v1/events/upcoming lists them,
+  # so that a busy month is not told as a quiet one.
+  #
+  # Acceptance criteria:
+  # - With 20 dates due, S says „+19 more“ and M „+16 more“ (until the
+  #   closing act the read stopped at eight dates: „+7“ and „+4“).
+  test "„Fällig“'s „+n more“ counts the whole 30 days", %{conn: conn} do
+    world = seed()
+    Portfolixir.DashboardFixtures.overview_until_sprint33!()
+
+    for day <- 1..20 do
+      {:ok, _event} =
+        Events.create_event(Actor.owner_ui(), %{
+          security_id: Enum.at([world.fresh, world.stale], rem(day, 2)).id,
+          kind: "earnings",
+          timing: "exact",
+          source_quality: "primary",
+          date: Date.add(world.today, day)
+        })
+    end
+
+    total = length(api("/api/v1/events/upcoming?days=30")["events"])
+    assert total == 20
+
+    assert text(Floki.find(loaded(conn), "#dashboard-upcoming [data-role='upcoming-more']")) ==
+             "+#{total - 1} more"
+
+    medium = loaded_at(conn, [{"due", "M"}])
+
+    assert text(Floki.find(medium, "#dashboard-upcoming [data-role='upcoming-more']")) ==
+             "+#{total - 4} more"
+  end
+
   # User story (Sprint 34 C2; ADR-0062's amendment of 2026-12-03, point
   # 1; until then Sprint 31's closing act drew two dates on a line each and
   # the rest behind „+n more“, a disclosure in the widget):
