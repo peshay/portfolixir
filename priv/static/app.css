@@ -15842,6 +15842,19 @@ a.widget-row:hover .widget-row__label {
   }
 }
 /* --- S34 C4 end --- */
+/* --- S34 G2 sale review brief begin --- */
+/* „Verkaufsrückblick“ L says what it leaves out in brief, as „Gesamtwert“
+   M does (G2's consequence, on the fresh „Überblick“ of C5): on the grid
+   the brief words share the footer's one line with the link, the scope
+   between them whole or, first, left out. The footer is a track the row's
+   tiles share; the whole note's eight lines raised every tile that ends on
+   its row. */
+@container dashboard (width >= 720px) {
+  .dashboard-grid > .dashboard-widget[data-widget-kind="sale_review"].widget--l > .widget__foot > .widget__foot-line {
+    flex: 0 1 auto;
+  }
+}
+/* --- S34 G2 sale review brief end --- */
 
 /* --- S31 D5 begin --- */
 /* ===== One period above every dashboard (ADR-0062 §5, §6; idea board

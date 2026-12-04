@@ -45,6 +45,23 @@ defmodule PortfolixirWeb.ExcludedSales do
   end
 
   @doc """
+  Each reason of `by_reason` with a count above zero, as its count, joined
+  by "; ", however many reasons there are (`nil` with none): the brief
+  warning's tooltip, where no sentence leads with a count (Sprint 34).
+  """
+  @spec summary(map()) :: String.t() | nil
+  def summary(by_reason) do
+    case for(
+           reason <- @reasons,
+           %{count: count} when count > 0 <- [Map.get(by_reason, reason)],
+           do: label(reason, count)
+         ) do
+      [] -> nil
+      labels -> Enum.join(labels, "; ")
+    end
+  end
+
+  @doc """
   Whether `by_reason` holds a reason the rate backfill can fix: a sale with
   no stored rate at its close date, or a buy with no figure in the sale's
   currency (board `ux-design-2026-11-03-sprint23-i1`, Income; #1359). The

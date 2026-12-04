@@ -390,8 +390,11 @@ with its bands. Not a forecast.
 `sale_review` · sizes L, Row
 
 The five most recently closed trades with their results, FIFO across every
-depot, in EUR; what the list leaves out stands as one line in the footer.
-**Row** draws the same list across the full width.
+depot, in EUR; what the list leaves out stands as one line in the footer:
+at **L** in brief words beside the link, each reason's count in their
+tooltip and the whole note for a screen reader, "All trades →" opening the
+page that names the sales. **Row** draws the same list across the full
+width, the whole note in its footer.
 
 **Source:**
 
