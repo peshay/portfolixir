@@ -4850,8 +4850,11 @@ defmodule PortfolixirWeb.DashboardLive do
 
   defp upcoming_days, do: @upcoming_days
 
+  # The whole 30 days, unlimited: „Fällig“'s footer counts the dates after
+  # the ones it names from this same read (the S34 closing act; a limit of
+  # eight made 20 dates read „+7 more“).
   defp upcoming_events do
-    events = Events.upcoming(days: @upcoming_days, limit: 8)
+    events = Events.upcoming(days: @upcoming_days)
     securities = Map.new(Catalog.list_securities(), &{&1.id, &1})
     held = MapSet.new(Events.held_security_ids())
 
