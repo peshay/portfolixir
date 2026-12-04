@@ -2298,17 +2298,38 @@ loss, a warning as one line rather than a box, and a footer of one line.
   `PUT`), **Done** writes nothing and shows the stored layout with **Load
   the stored version** and **Keep editing** (the next **Done** then
   replaces the stored version).
+- **Rename and delete** (Sprint 34). In the edit mode of a dashboard of
+  your own the bar carries the field **Name**, filled with the dashboard's
+  name: type another and **Done** stores it with the layout, as one write
+  and one journal entry; **Reset** brings back the stored name with the
+  layout. A name has 1 to 60 characters, without control characters; a
+  name that is refused is said under the field, and nothing is stored.
+  The top bar and the menu then show the new name. **Delete dashboard …**,
+  the bar's last button, opens the delete dialog the app uses for a view
+  or a classification. It names the dashboard, its number of widgets and,
+  for a copy, the template or starter it came from; it says that nothing
+  else is deleted (bookings, quotes, views, snapshots and saved periods
+  stay) and that the audit journal records the deletion. **Delete
+  dashboard** in it deletes exactly what it showed: where the dashboard
+  was changed meanwhile (another tab, your agent), nothing is deleted and
+  the dialog shows it as stored. Afterwards the page opens the first
+  dashboard in the menu, or the template **Overview** when none is left;
+  a starter you delete does not come back on its own, and **New
+  dashboard** makes a new one from the gallery. The template has neither
+  control. Your agent renames and deletes over `PUT` or `PATCH` and
+  `DELETE /api/v1/dashboards/<id>` (`?dry_run=true` first) and the
+  companion's `portfolixir.dashboards.put` and
+  `portfolixir.dashboards.delete`.
 - **The width decides the layout, never the device.** Once the dashboard
   itself is 720 px wide (an unfolded phone or a tablet, and from about
   1000 px beside the sidebar) the widgets stand on a 12-column grid at the
   places and sizes the layout gives them; narrower, from a 600 px window,
   they stand in two columns, in the layout's reading order (row, then
-  column); under 600 px in one column, each the full width. Off the grid
-  each widget shows its **compact form**: phone type, one name and one
-  figure per row, rows at least 44 px tall to tap. On a grid under 900 px
-  of dashboard an **S** widget shows its short form too, one figure and
-  one line, the rest behind its link: a smaller widget shows less instead
-  of cutting what it shows.
+  column); under 600 px in one column, each the full width. Off the grid an
+  **S** and an **M** show what they show on the grid, their parts one
+  under the other; an **L**, an **XL** and a "Row" show their **compact
+  form**: phone type, one name and one figure per row, rows at least
+  44 px tall to tap.
 - **The template's widgets**, in its reading order: **Total value**,
   **Data quality**, **Off target**, **Performance**, **Allocation and
   drift**, **Tops and flops**, **Crashes compared**, **Bitcoin cycle**,
@@ -2433,20 +2454,28 @@ loss, a warning as one line rather than a box, and a footer of one line.
   widget after it starting below it; on a narrow window it draws its
   compact form, across both columns where the dashboard has two. **Sale
   review** takes it first; the sections of Wealth follow.
-- **Each size shows more of the same, never something else.** S one
-  figure, M the figure with two or three companions, L the figure with its
-  course, XL the figure, its course and a breakdown; a size that adds
-  nothing is not offered. **Total value** at S shows the
-  total, its change over the dashboard's period (the period's TTWROR, as
-  `GET /api/v1/performance` answers it) and the period's value line; at M
-  (the template's) the total with the period's TTWROR and its result (the end value less
-  the start value and the net external flows, the performance read's own
-  figures) side by side; at L the total, its change and the value's course
-  over the period; what the total leaves out stands as one line in the
-  widget's footer at every size. **Data quality** at S shows each finding
-  as one short counted line ("1 quote older than 7 days"); at L each
-  finding is a row with its full sentence and, under it, what it does to
-  the total; "Check securities →" at both sizes.
+- **One content per size** (Sprint 34; ADR-0062's amendment of
+  2026-12-03). A size shows the same at every width: the width no longer
+  decides what a widget shows. Every widget fills the same parts in the
+  same order — its title line, its figure, the figure's line, its
+  companions (the course in miniature, or figures side by side), its body
+  (a course or a list) and its footer — and on the grid the widgets that
+  start on one row set their title, figure and line on the same lines,
+  as the widgets that end on one row set their footers. **S** is the
+  short form: a figure, its line, the course in miniature or one
+  companion, and one link, never a list. **M** adds its companions or a
+  short list: **Total value** the period's result, IRR and cash quote;
+  **Data quality**, **Due**, **Off target** and **Tops and flops**, each
+  with an M since Sprint 34, the three most severe findings, the next
+  three dates, the three largest drifts, and the three highest and three
+  lowest price returns; **Snapshots** the frozen holdings' return, the
+  trading costs since and what it left out; **Key figures** the period's
+  result, TTWROR and IRR. **L** and **XL** draw the course, the table or
+  the longer list. What does not fit a tile is left out whole — the
+  footer's scope first, then a companion, a list's last rows, a table's
+  last column —, a note wraps between its words, and only a name may end
+  in "…". What each widget shows at each size, with its pictures, is in
+  the [Widget Catalogue](/guides/widgets.html).
 - **The four widgets from Wealth's sections.** **Performance** at S shows
   the period's TTWROR and a line of the period's daily value, at L the
   value line with its lowest and highest value and its dates, at XL (the

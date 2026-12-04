@@ -19,12 +19,44 @@ Zeitraum. Wie ein Dashboard angeordnet wird und wie Zeitraum und Ansicht
 ein Widget erreichen, steht im
 [Handbuch](/de/product-documentation.html).
 
+## Was jede Größe zeigt
+
+Eine Größe zeigt in jeder Breite dasselbe (Sprint 34; Ergänzung von
+ADR-0062 vom 03.12.2026). Jedes Widget füllt dieselben Teile, in dieser
+Reihenfolge: seine Titelzeile, seine Zahl, die Zeile der Zahl, seine
+Begleiter (den Verlauf im Kleinen oder zwei, drei Zahlen nebeneinander),
+seinen Inhalt (einen Verlauf oder eine Liste) und seinen Fuß mit einem
+Link. Im Raster setzen die Widgets, die in einer Reihe beginnen, ihren
+Titel, ihre Zahl und deren Zeile auf dieselben Linien, und die Widgets,
+die in einer Reihe enden, ihren Fuß auf eine Linie.
+
+- **S** ist die Kurzform: eine Zahl, ihre Zeile, der Verlauf im Kleinen
+  oder ein Begleiter und der Link im Fuß. Ein S zeichnet nie eine Liste.
+- **M** ist das S mit seinen Begleitern oder mit einer kurzen Liste
+  darunter: die drei schwersten Befunde, die nächsten drei Termine, die
+  drei größten Abweichungen, die drei höchsten und niedrigsten Renditen.
+- **L** und **XL** zeichnen den Verlauf, die Tabelle oder die längere
+  Liste; ein XL in voller Breite.
+- **„Zeile“** zeichnet den Abschnitt, wie seine Seite ihn zeichnet, so hoch
+  wie er ist.
+
+Außerhalb des Rasters, auf einem Telefon oder wo das Dashboard schmaler
+als 720 px ist, zeigen ein S und ein M dieselben Teile untereinander; ein
+L, ein XL und eine „Zeile“ zeigen ihre kompakte Form, einen Namen und eine
+Zahl je Zeile.
+
 Ein Widget schneidet keinen Text ab. Was nicht in seine Kachel passt, fällt
-ganz weg: zuerst der Umfang im Fuß, die letzte Spalte einer Tabelle, die
-letzten Zeilen einer Liste, nie eine halbe. Ein Hinweis bricht zwischen
-seinen Wörtern um. Nur ein Name (eines Wertpapiers, einer
+ganz weg: zuerst der Umfang im Fuß, dann ein Begleiter, die letzten Zeilen
+einer Liste, die letzte Spalte einer Tabelle, nie eine halbe. Ein Hinweis
+bricht zwischen seinen Wörtern um. Nur ein Name (eines Wertpapiers, einer
 Kategorie, eines Crash-Fensters) darf auf „…“ enden, und sein Tooltip oder
 sein Link hält ihn ganz.
+
+Manche Widgets in L und XL zeichnen noch nicht alles, was ihre Größe
+zeigen soll (eine Zahl und ihre Begleiter über einer Tabelle oder Liste);
+das folgt im nächsten Durchgang der Widgets.
+
+## Die Bilder
 
 Die Bilder zeigen die englische Oberfläche in doppelter Pixeldichte, jedes
 auf seine Kachel zugeschnitten. Ändert sich ein Widget, entstehen sie neu
@@ -44,7 +76,8 @@ die Summe und die TTWROR des Zeitraums, darunter nebeneinander das
 Ergebnis des Zeitraums, seinen IRR (unter einem Jahr den MWR des
 Zeitraums) und die Cashquote; **L** die Summe, ihre Veränderung und den Verlauf des Werts im Zeitraum. Was
 die Summe auslässt, steht im Fuß: bei S und M in kurzen Worten, der ganze
-Satz in ihrem Tooltip; bei L der ganze Hinweis mit den Namen.
+Satz in ihrem Tooltip; bei L der ganze Hinweis mit den Namen. Auf einem
+Telefon zeigen S und M dasselbe; L die Summe und ihre Veränderung.
 
 **Quelle:**
 
@@ -83,12 +116,12 @@ Satz in ihrem Tooltip; bei L der ganze Hinweis mit den Namen.
 
 Die Datenbefunde über die gehaltenen Wertpapiere und die Prüfungen des
 Hauptbuchs. **S** wie viele Befunde es gibt und die kurze Zeile des
-schwersten; **L** jeder Befund als Zeile mit seinem ganzen Satz,
-darunter, was er an der Summe ändert, und die Schweregrade in Worten im
-Kopf. Jede Zahl ist die Länge der Liste, die ihr Link öffnet.
-**M** die Anzahl, die Anzahlen je Schwere und die drei schwersten als
-gezählte Zeilen, jede mit dem Link auf die Liste, die sie öffnet;
-„Wertpapiere prüfen“ im Fuß.
+schwersten; **M** die Anzahl, die Anzahlen je Schwere und die drei
+schwersten als gezählte Zeilen, jede mit dem Link auf die Liste, die sie
+öffnet; **L** jeder Befund als Zeile mit seinem ganzen Satz, darunter,
+was er an der Summe ändert, und die Schweregrade in Worten im Kopf. Jede
+Zahl ist die Länge der Liste, die ihr Link öffnet; „Wertpapiere prüfen →“
+im Fuß.
 
 **Quelle:**
 
@@ -158,11 +191,10 @@ und wie viele weitere im Fuß.
 `off_target` · Größen S, M, L
 
 Die Kategorien, die ±5 pp oder mehr von ihrem Sollgewicht abweichen, auf
-jeder Ebene des Steuerungsbaums. **S** ihre Anzahl und die Schwelle; **L**
-die Liste, jede
-mit ihrer Drift als Balken und in Geld.
-**M** ihre Anzahl, die Schwelle und der Plan sowie die drei größten
-Abweichungen in Prozentpunkten.
+jeder Ebene des Steuerungsbaums. **S** ihre Anzahl und die Schwelle; **M**
+ihre Anzahl, die Schwelle und der Plan sowie die drei größten Abweichungen
+in Prozentpunkten; **L** die Liste, jede mit ihrer Drift als Balken und in
+Geld.
 
 **Quelle:**
 
@@ -250,10 +282,10 @@ werden nie gespeichert; die Benchmarks sind die auf Vermögen gewählten.
 
 Welche Namen die Ansicht im Fenster des Zeitraums bewegt haben. **S** die
 höchste Kursrendite, ihren Namen und die niedrigste als eine Zeile;
-**L** die höchsten und niedrigsten der Kursrendite oder des Beitrags (der
-Schalter im Kopf), jede Zeile mit ihrem Balken.
 **M** keine Zahl: die drei höchsten und die drei niedrigsten
-Kursrenditen, jede mit ihrem Balken.
+Kursrenditen, jede mit ihrem Balken; **L** die höchsten und niedrigsten
+der Kursrendite oder des Beitrags (der Schalter im Kopf), jede Zeile mit
+ihrem Balken.
 
 **Quelle:**
 

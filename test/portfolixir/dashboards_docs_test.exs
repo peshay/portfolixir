@@ -24,6 +24,9 @@ defmodule Portfolixir.DashboardsDocsTest do
   #   every profile, book, admin) and a worked example: a put for short-term
   #   movements with a pinned period, and the 409's body.
 
+  @design "_bmad-output/planning-artifacts/design-language/DESIGN.md"
+  @i63_readme "_bmad-output/planning-artifacts/design-language/mockups/ux-design-2026-12-03-sprint33-i63/README.md"
+
   defp normalized(path), do: path |> File.read!() |> String.replace(~r/\s+/, " ")
 
   defp section(path, from, to) do
@@ -263,6 +266,130 @@ defmodule Portfolixir.DashboardsDocsTest do
     [first | _] = Widgets.kinds()
     attack = String.replace(page, "`#{first.key}`", "`gone`")
     assert {first.key, :key} in catalogue_gaps(attack)
+  end
+
+  # User story (Sprint 34 D1; ADR-0062's amendment of 2026-12-03, points
+  # 1, 2, 3 and 5; the Sprint 34 plan's row D1):
+  # As the designer or the agent who builds the next widget pass,
+  # I want DESIGN.md to carry the content table, the slots, the shared
+  # lines, „left out, never cut“ and the edit bar's name field and delete,
+  # with the sentences the amendment made wrong marked as replaced,
+  # so that one spec, not a planning board's README, says what each size
+  # of each kind shows.
+  #
+  # Acceptance criteria:
+  # - DESIGN.md's amendment of 2026-12-03 has a row for every kind the
+  #   registry holds, naming its key and exactly the sizes it offers
+  #   (`full` left out, `row` written „Zeile“).
+  # - It names the six slots by their `data-slot`, the shared lines, the
+  #   rule „left out, never cut“ with `data-name-slot`, the name field's
+  #   1 to 60 characters and „Dashboard löschen …“ with the delete dialog.
+  # - The 2026-11-25 rule „Each size shows more of the same“ is marked as
+  #   replaced by it.
+  # - The check's own attack: a row that names one size too few is named.
+  test "DESIGN.md carries the content table for every kind, the slots and rename and delete" do
+    design = content_amendment()
+
+    assert content_table_gaps(design) == [], inspect(content_table_gaps(design))
+
+    for expected <- [
+          "`title`",
+          "`figure`",
+          "`line`",
+          "`companions`",
+          "`body`",
+          "`footer`",
+          "subgrid",
+          "Left out, never cut",
+          "`data-name-slot`",
+          "1 to 60 characters",
+          "„Dashboard löschen …“",
+          "`PortfolixirWeb.DeletePreviewDialog`",
+          "„Zeile“ keeps its content's height"
+        ] do
+      assert design =~ expected, "DESIGN.md's amendment of 2026-12-03 lacks #{expected}"
+    end
+
+    assert normalized(@design) =~
+             "### Each size shows more of the same, never something else *(replaced by the amendment of 2026-12-03"
+
+    attack = String.replace(design, "(`due`) | S · M |", "(`due`) | S |")
+    assert {"due", "S · M"} in content_table_gaps(attack)
+  end
+
+  # Acceptance criteria:
+  # - The I63 boards' README keeps its file list and, in place of its
+  #   content table, points at DESIGN.md's amendment of 2026-12-03.
+  test "the I63 boards' README points at DESIGN.md's content table" do
+    readme = File.read!(@i63_readme)
+
+    for file <- ["`02-inhalt-je-groesse.html`", "`kinds.js`", "`build.js`", "`render.js`"],
+        do: assert(readme =~ file, file)
+
+    assert readme =~ "../../DESIGN.md"
+    assert readme =~ "One content per size, a row's shared lines"
+    refute readme =~ "| Gesamtwert (`total_value`) |"
+    refute readme =~ "| Datenqualität | ● | **+** | ● |"
+  end
+
+  # Acceptance criteria:
+  # - The handbook, in English and German, says how a dashboard is renamed
+  #   (the field „Name“ in the edit mode, stored with „Fertig“) and deleted
+  #   („Dashboard löschen …“, the dialog, a starter not coming back, „Neues
+  #   Dashboard“), and no longer says „each size shows more of the same“ or
+  #   that an S draws its short form only on the narrower grid.
+  # - The widget guide, in English and German, says what each size shows.
+  test "the handbook and the widget guide say what each size shows and how a dashboard is renamed and deleted" do
+    en = normalized("docs/product-documentation.md")
+    de = normalized("docs/de/product-documentation.md")
+
+    for expected <- [
+          "**Rename and delete** (Sprint 34)",
+          "**Name**",
+          "1 to 60 characters",
+          "**Delete dashboard …**",
+          "a starter you delete does not come back",
+          "**One content per size** (Sprint 34;"
+        ],
+        do: assert(en =~ expected, "en: #{expected}")
+
+    for expected <- [
+          "**Umbenennen und löschen** (Sprint 34)",
+          "**Name**",
+          "1 bis 60 Zeichen",
+          "**Dashboard löschen …**",
+          "ein gelöschtes Start-Dashboard kommt nicht wieder",
+          "**Ein Inhalt je Größe** (Sprint 34;"
+        ],
+        do: assert(de =~ expected, "de: #{expected}")
+
+    refute en =~ "Each size shows more of the same"
+    refute en =~ "shows its short form too"
+    refute de =~ "Jede Größe zeigt mehr vom Gleichen"
+    refute de =~ "seine Kurzform, eine Zahl und eine Zeile"
+
+    assert normalized("docs/guides/widgets.md") =~ "## What each size shows"
+    assert normalized("docs/de/guides/widgets.md") =~ "## Was jede Größe zeigt"
+  end
+
+  defp content_amendment do
+    text = normalized(@design)
+    from = "## Amendment 2026-12-03 — One content per size"
+    assert text =~ from, "DESIGN.md has no #{from}"
+    [_, rest] = String.split(text, from, parts: 2)
+    rest
+  end
+
+  # What the content table leaves out of the registry: a kind's row with
+  # its key and exactly the sizes it offers, `full` left out.
+  defp content_table_gaps(text) do
+    for kind <- Widgets.kinds(),
+        sizes =
+          kind.sizes
+          |> Enum.reject(&(&1 == "full"))
+          |> Enum.map_join(" · ", &if(&1 == "row", do: "Zeile", else: &1)),
+        not String.contains?(text, "(`#{kind.key}`) | #{sizes} |"),
+        do: {kind.key, sizes}
   end
 
   # What a page leaves out of the registry: a kind's key, a route, a

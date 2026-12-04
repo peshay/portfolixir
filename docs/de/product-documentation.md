@@ -2542,18 +2542,41 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   schreibt **Fertig** nichts und zeigt das gespeicherte Layout mit
   **Gespeicherte Fassung laden** und **Weiter bearbeiten** (das nächste
   **Fertig** ersetzt dann die gespeicherte Fassung).
+- **Umbenennen und löschen** (Sprint 34). Im Bearbeitungsmodus eines
+  eigenen Dashboards trägt die Leiste das Feld **Name**, gefüllt mit dem
+  Namen des Dashboards: Tippen Sie einen anderen, speichert **Fertig** ihn
+  mit dem Layout, als einen Schreibvorgang und einen Journaleintrag;
+  **Zurücksetzen** holt den gespeicherten Namen mit dem Layout zurück. Ein
+  Name hat 1 bis 60 Zeichen, ohne Steuerzeichen; ein abgelehnter Name wird
+  unter dem Feld gesagt, und nichts wird gespeichert. Die obere Leiste und
+  das Menü zeigen danach den neuen Namen. **Dashboard löschen …**, der
+  letzte Knopf der Leiste, öffnet den Löschdialog, den die App für eine
+  Ansicht oder eine Klassifizierung nutzt. Er nennt das Dashboard, die
+  Zahl seiner Widgets und, bei einer Kopie, die Vorlage oder das
+  Start-Dashboard, aus dem es stammt; er sagt, dass sonst nichts gelöscht
+  wird (Buchungen, Kurse, Ansichten, Snapshots und gespeicherte Zeiträume
+  bleiben) und dass das Audit-Journal die Löschung festhält. **Dashboard
+  löschen** darin löscht genau, was er zeigte: Wurde das Dashboard
+  inzwischen geändert (ein anderer Tab, Ihr Agent), wird nichts gelöscht,
+  und der Dialog zeigt es, wie es gespeichert ist. Danach öffnet die Seite
+  das erste Dashboard im Menü oder die Vorlage **Überblick**, wenn keines
+  mehr da ist; ein gelöschtes Start-Dashboard kommt nicht wieder von
+  selbst, und **Neues Dashboard** legt aus der Galerie ein neues an. Die
+  Vorlage hat keines von beiden. Ihr Agent benennt um und löscht über
+  `PUT` oder `PATCH` und `DELETE /api/v1/dashboards/<id>` (zuerst
+  `?dry_run=true`) und die Werkzeuge `portfolixir.dashboards.put` und
+  `portfolixir.dashboards.delete` des Begleiters.
 - **Die Breite entscheidet das Layout, nie das Gerät.** Sobald das
   Dashboard selbst 720 px breit ist (ein aufgeklapptes Telefon oder ein
   Tablet, und ab etwa 1000 px neben der Seitenleiste), stehen die Widgets
   in einem Raster aus 12 Spalten an den Plätzen und in den Größen, die das
   Layout ihnen gibt; schmaler, ab 600 px Fensterbreite, in zwei Spalten,
   in der Lesereihenfolge des Layouts (Zeile, dann Spalte); unter 600 px in
-  einer, jedes in voller Breite. Außerhalb des Rasters zeigt jedes Widget
-  seine **kompakte Form**: Telefonschrift, ein Name und eine Zahl je
-  Zeile, Zeilen mindestens 44 px hoch zum Antippen. Auf einem Raster unter
-  900 px Dashboard-Breite zeigt auch ein **S**-Widget seine Kurzform, eine
-  Zahl und eine Zeile, den Rest hinter seinem Link: ein kleineres Widget
-  zeigt weniger, statt abzuschneiden, was es zeigt.
+  einer, jedes in voller Breite. Außerhalb des Rasters zeigen ein **S**
+  und ein **M**, was sie im Raster zeigen, ihre Teile untereinander; ein
+  **L**, ein **XL** und eine „Zeile“ zeigen ihre **kompakte Form**:
+  Telefonschrift, ein Name und eine Zahl je Zeile, Zeilen mindestens 44 px
+  hoch zum Antippen.
 - **Die Widgets der Vorlage**, in ihrer Lesereihenfolge: **Gesamtwert**,
   **Datenqualität**, **Abseits des Ziels**, **Wertentwicklung**,
   **Allokation und Drift**, **Tops und Flops**, **Crashes im Vergleich**,
@@ -2694,21 +2717,31 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   seine kompakte Form, über beide Spalten, wo das Dashboard zwei hat.
   **Verkaufsrückblick** nimmt sie als Erstes; die Abschnitte von Vermögen
   folgen.
-- **Jede Größe zeigt mehr vom Gleichen, nie etwas anderes.** S eine Zahl,
-  M die Zahl mit zwei, drei Begleitern, L die Zahl mit ihrem Verlauf, XL
-  die Zahl, ihren Verlauf und eine Aufteilung; eine Größe, die nichts
-  hinzufügt, wird nicht angeboten. **Gesamtwert** in S zeigt die Summe,
-  ihre Veränderung im Zeitraum des Dashboards (die TTWROR des Zeitraums,
-  wie `GET /api/v1/performance` sie antwortet) und die Wertlinie des
-  Zeitraums; in M (so in der Vorlage) die Summe mit der TTWROR des
-  Zeitraums und seinem Ergebnis (Endwert weniger Anfangswert und
-  Nettozuflüsse von außen, die Zahlen der Performance-Lesung selbst)
-  nebeneinander; in L die Summe, ihre Veränderung und den Verlauf des
-  Werts im Zeitraum; was die Summe auslässt, steht in jeder Größe als eine
-  Zeile im Fuß des Widgets. **Datenqualität** in S zeigt jeden Befund als
-  eine kurze gezählte Zeile („1 Kurs älter als 7 Tage“); in L ist jeder
-  Befund eine Zeile mit seinem ganzen Satz und darunter, was er an der
-  Summe ändert; „Wertpapiere prüfen →“ in beiden Größen.
+- **Ein Inhalt je Größe** (Sprint 34; Ergänzung von ADR-0062 vom
+  03.12.2026). Eine Größe zeigt in jeder Breite dasselbe: Die Breite
+  entscheidet nicht mehr, was ein Widget zeigt. Jedes Widget füllt
+  dieselben Teile in derselben Reihenfolge — seine Titelzeile, seine Zahl,
+  die Zeile der Zahl, seine Begleiter (den Verlauf im Kleinen oder Zahlen
+  nebeneinander), seinen Inhalt (einen Verlauf oder eine Liste) und seinen
+  Fuß —, und im Raster setzen die Widgets, die in einer Reihe beginnen,
+  ihren Titel, ihre Zahl und deren Zeile auf dieselben Linien, so wie die
+  Widgets, die in einer Reihe enden, ihren Fuß. **S** ist die Kurzform:
+  eine Zahl, ihre Zeile, der Verlauf im Kleinen oder ein Begleiter und ein
+  Link, nie eine Liste. **M** fügt seine Begleiter oder eine kurze Liste
+  hinzu: **Gesamtwert** das Ergebnis des Zeitraums, den IRR und die
+  Cashquote; **Datenqualität**, **Fällig**, **Abseits des Ziels** und
+  **Tops und Flops**, jedes seit Sprint 34 mit einem M, die drei
+  schwersten Befunde, die nächsten drei Termine, die drei größten
+  Abweichungen und die drei höchsten und drei niedrigsten Kursrenditen;
+  **Snapshots** die Rendite des eingefrorenen Bestands, die Handelskosten
+  seitdem und was es ausließ; **Kennzahlen** das Ergebnis des Zeitraums,
+  TTWROR und IRR. **L** und **XL** zeichnen den Verlauf, die Tabelle oder
+  die längere Liste. Was nicht in eine Kachel passt, fällt ganz weg —
+  zuerst der Umfang im Fuß, dann ein Begleiter, die letzten Zeilen einer
+  Liste, die letzte Spalte einer Tabelle —, ein Hinweis bricht zwischen
+  seinen Wörtern um, und nur ein Name darf auf „…“ enden. Was jedes Widget
+  in jeder Größe zeigt, mit seinen Bildern, steht im
+  [Widget-Katalog](/de/guides/widgets.html).
 - **Die vier Widgets aus den Abschnitten von Vermögen.**
   **Wertentwicklung** zeigt in S die TTWROR des Zeitraums und eine Linie
   seines Tageswerts, in L die Wertlinie mit ihrem niedrigsten und höchsten

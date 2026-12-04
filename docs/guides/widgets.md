@@ -18,11 +18,40 @@ for the same view and period. How a dashboard is arranged, and how the
 period and the view reach a widget, is in the
 [handbook](/product-documentation.html#overview-page).
 
+## What each size shows
+
+A size shows the same at every width (Sprint 34; ADR-0062's amendment of
+2026-12-03). Every widget fills the same parts, in this order: its title
+line, its figure, the figure's line, its companions (the course in
+miniature, or two or three figures side by side), its body (a course or a
+list) and its footer, with one link. On the grid the widgets that start
+on one row set their title, figure and line on the same lines, and the
+widgets that end on one row set their footers on one line.
+
+- **S** is the short form: a figure, its line, the course in miniature or
+  one companion, and the footer's link. An S never draws a list.
+- **M** is the S with its companions, or with a short list under it: the
+  three most severe findings, the next three dates, the three largest
+  drifts, the three highest and lowest returns.
+- **L** and **XL** draw the course, the table or the longer list; an XL
+  the full width.
+- **Row** draws the section as its screen draws it, as tall as it is.
+
+Off the grid, on a phone or where the dashboard is under 720 px wide, an
+S and an M show the same parts one under the other; an L, an XL and a Row
+show their compact form, a name and a figure per row.
+
 A widget never cuts a text. What does not fit its tile is left out whole:
-the scope in the footer first, a table's last column, a list's last rows,
-never half of one. A note wraps between its words. Only a
-name (a security's, a category's, a crash window's) may end in "…", and
-its tooltip or its link holds the whole.
+the scope in the footer first, then a companion, a list's last rows, a
+table's last column, never half of one. A note wraps between its words.
+Only a name (a security's, a category's, a crash window's) may end in
+"…", and its tooltip or its link holds the whole.
+
+Some L and XL widgets do not draw everything their size is planned to
+show yet (a figure and its companions above a table or a list); they
+follow in the next widget pass.
+
+## The pictures
 
 The pictures show the English interface at twice the screen's pixels,
 each cut to its tile. After a change to a widget they are regenerated
@@ -43,8 +72,8 @@ period's result, its IRR (under a year the period's MWR) and the cash
 quote; **L** the total,
 its change and the value's course over the period. What the total leaves out
 stands in the footer: at S and M in brief words, the whole sentence in their
-tooltip; at L the whole note with the names. On a phone each size shows the
-total and its change.
+tooltip; at L the whole note with the names. On a phone S and M show the
+same; L the total and its change.
 
 **Source:**
 
@@ -82,13 +111,12 @@ total and its change.
 `data_quality` · sizes S, M, L
 
 The data findings over the held securities and the ledger's checks. **S**
-how many findings there are and the most severe one's short line; **L**
-every finding as a row with its full sentence, what it does to the total
-under it, and the severities in words in the head. Each count is the length
-of the list its link opens.
-**M** the count, the counts by severity and the three most severe as
-counted lines, each linked to the list it opens; „Check securities“ in the
-footer.
+how many findings there are and the most severe one's short line; **M**
+the count, the counts by severity and the three most severe as counted
+lines, each linked to the list it opens; **L** every finding as a row with
+its full sentence, what it does to the total under it, and the severities
+in words in the head. Each count is the length of the list its link
+opens; "Check securities →" in the footer.
 
 **Source:**
 
@@ -158,10 +186,9 @@ the footer.
 `off_target` · sizes S, M, L
 
 The categories ±5 pp or more off their target weight, at every level of the
-steering tree. **S** their count and the threshold; **L** the list, each
-with its drift as a bar and in money.
-**M** their count, the threshold and the plan, and the three largest
-drifts in percentage points.
+steering tree. **S** their count and the threshold; **M** their count,
+the threshold and the plan, and the three largest drifts in percentage
+points; **L** the list, each with its drift as a bar and in money.
 
 **Source:**
 
@@ -247,11 +274,10 @@ are the page's, never stored; the benchmarks are the ones picked on Wealth.
 `movers` · sizes S, M, L
 
 Which names moved the view in the period's window. **S** the highest price
-return, its name, and the lowest as one row; **L** the highest and
-lowest of the price return or the contribution (the switch in the head),
-every row with its bar.
-**M** no figure: the three highest and the three lowest price returns,
-each with its bar.
+return, its name, and the lowest as one row; **M** no figure: the three
+highest and the three lowest price returns, each with its bar; **L** the
+highest and lowest of the price return or the contribution (the switch in
+the head), every row with its bar.
 
 **Source:**
 
