@@ -262,7 +262,6 @@ defmodule PortfolixirWeb.ImportsLive do
 
     assigns =
       assign(assigns,
-        kind_counts: Enum.sort(Preview.counts_by_kind(assigns.preview)),
         # The securities the mapping step lists (E25 S5, F33): one per
         # unique reference of the resolution plan, whatever it carries.
         unique_securities_count: length(resolutions),
@@ -384,15 +383,16 @@ defmodule PortfolixirWeb.ImportsLive do
         <% end %>
       </div>
 
-      <h3><%= gettext("Counts by kind") %></h3>
-      <ul class="kind-chips">
-        <%= for {kind, count} <- @kind_counts do %>
-          <li class="kind-chip">
-            <span class="name"><%= kind_label(kind) %></span>
-            <span class="count"><%= count %></span>
-          </li>
-        <% end %>
-      </ul>
+      <%!-- Sprint 35 P3 (the security triage of 2026-11-11, N-03's
+           second half and its D-3; board ux-design-2026-12-04-sprint35/01,
+           variant A): the chips „Anzahl nach Art“ counted every entry of
+           the file, the already-imported ones included; the table says
+           what the confirm books, from the dry run's own bookings. --%>
+      <.import_books
+        amounts={@account_states.counts["amounts"]}
+        pending={@account_states.pending}
+        cue={@recount_cue != nil and @recount_cue == @counts_token}
+      />
 
       <%!-- The rows the file holds but the import leaves out, as ONE
            `attention` data note (UX-DR17; board
@@ -663,6 +663,10 @@ defmodule PortfolixirWeb.ImportsLive do
                       provisional={provisional?(@account_states, "cash", pp_name)}
                       recount={recount_state(assigns, "cash", pp_name)}
                       held_back_name={held_back_name(@account_states)}
+                    />
+                    <.mapping_cash
+                      nets={account_nets(@account_states, pp_name)}
+                      pending={@account_states.pending}
                     />
                   </div>
                   <div :if={nothing_to_map?(assigns, "cash", pp_name)} class="mapping-target">
@@ -1832,6 +1836,7 @@ defmodule PortfolixirWeb.ImportsLive do
         "depot" => %{},
         "security" => %{},
         "held_back" => [],
+        "amounts" => :error,
         total: @empty_counts
       },
       unseen: %{"cash" => MapSet.new(), "depot" => MapSet.new()},
@@ -1871,6 +1876,7 @@ defmodule PortfolixirWeb.ImportsLive do
       "depot" => counts.depots,
       "security" => counts.securities,
       "held_back" => Map.get(counts, :held_back, []),
+      "amounts" => Map.get(counts, :amounts, :error),
       total: counts.total
     }
   end
@@ -2733,6 +2739,129 @@ defmodule PortfolixirWeb.ImportsLive do
 
   defp mapping_row(mapping, "cash", pp_name), do: Map.get(mapping.cash, pp_name)
   defp mapping_row(mapping, "depot", pp_name), do: Map.get(mapping.depot, pp_name)
+
+  attr(:amounts, :any, required: true)
+  attr(:pending, :boolean, default: false)
+  attr(:cue, :boolean, default: false)
+
+  # Sprint 35 P3 (N-03, D-3 of the security triage of 2026-11-11; board
+  # ux-design-2026-12-04-sprint35/01, variant A; DESIGN.md → "The import
+  # preview: what the confirm books"): what the confirm books, per kind and
+  # currency, from the dry run's own bookings (`Imports.reimport_counts/2`'s
+  # `amounts`). One row per kind and currency, never added across
+  # currencies; a currency-repeat row leaves its kind cell empty on screen
+  # and names the kind to a screen reader, the cell being the row's header.
+  # While a recount runs the figures dim (`aria-busy`, `.stale-value`) and,
+  # after half a second, the cue says they were counted before the choice;
+  # before the first dry run has answered, the cue alone stands; a dry run
+  # that stopped states no amount. Every amount goes through `Format`, so
+  # the privacy mode hides it; the counts stay.
+  defp import_books(assigns) do
+    ~H"""
+    <h3 id="import-books-title"><%= gettext("What the confirm books") %></h3>
+    <%= case @amounts do %>
+      <% {:ok, %{kinds: []}} -> %>
+        <p class="import-books__basis" data-role="import-books-empty">
+          <%= gettext("Nothing: the confirm books no new booking.") %>
+        </p>
+      <% {:ok, %{kinds: kinds}} -> %>
+        <div
+          class="data-table-wrapper import-books"
+          data-role="import-books"
+          role="region"
+          aria-labelledby="import-books-title"
+          aria-busy={@pending && "true"}
+          tabindex="0"
+        >
+          <table id="import-books" class="data-table">
+            <thead>
+              <tr>
+                <th scope="col"><%= gettext("Kind") %></th>
+                <th class="num" scope="col"><%= gettext("Count") %></th>
+                <th class="num" scope="col"><%= gettext("Sum") %></th>
+                <th class="num" scope="col"><%= gettext("Largest amount") %></th>
+              </tr>
+            </thead>
+            <tbody class={@pending && "stale-value"}>
+              <tr
+                :for={{row, repeat?} <- book_rows(kinds)}
+                class={repeat? && "import-books__currency"}
+              >
+                <th scope="row">
+                  <span :if={repeat?} class="visually-hidden"><%= kind_label(row.kind) %></span>
+                  <%= if not repeat?, do: kind_label(row.kind) %>
+                </th>
+                <td class="num"><%= row.count %></td>
+                <td class="num"><%= book_amount(row.sum, row.currency) %></td>
+                <td class="num"><%= book_amount(row.largest, row.currency) %></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p :if={@pending and @cue} class="recomputing-cue import-books__cue">
+          <span class="spinner"></span><%= gettext("counted before the choice · recomputing") %>
+        </p>
+        <p class="import-books__basis" data-role="import-books-basis">
+          <%= gettext(
+            "Only the new bookings, under the current mapping. Already imported, held-back and internal transfers are not in it. Amounts as they move the account."
+          ) %>
+        </p>
+      <% :error when @pending -> %>
+        <p class="import-books__basis" data-role="import-books-pending" aria-busy="true">
+          <span class="recomputing-cue">
+            <span class="spinner"></span><%= gettext("counting the amounts · recomputing") %>
+          </span>
+        </p>
+      <% :error -> %>
+        <p class="import-books__basis" data-role="import-books-stopped">
+          <%= gettext(
+            "No amounts: the dry run stopped before the end of the file (an account still to decide, or another change in progress), so the preview cannot say what the confirm books."
+          ) %>
+        </p>
+    <% end %>
+    """
+  end
+
+  # Each row with whether it repeats the kind of the row before it (a second
+  # currency of one kind).
+  defp book_rows(kinds) do
+    kinds
+    |> Enum.map_reduce(nil, fn row, previous -> {{row, row.kind == previous}, row.kind} end)
+    |> elem(0)
+  end
+
+  # An amount as the booking moves its account, signed, with its currency;
+  # a kind that moves no cash has none.
+  defp book_amount(nil, _currency), do: "—"
+  defp book_amount(amount, currency), do: PrivacyMode.html(signed_amount(amount, currency))
+
+  attr(:nets, :list, required: true)
+  attr(:pending, :boolean, default: false)
+
+  # Board 01 A ①: under a cash account's count, by how much its balance
+  # moves with the bookings the confirm writes on it, one figure per
+  # currency; nothing for an account the confirm books nothing on. It dims
+  # with the table while a recount runs: another row's choice (a transfer's
+  # other leg) moves it too.
+  defp mapping_cash(assigns) do
+    ~H"""
+    <span
+      :if={@nets != []}
+      class="mapping-count__cash"
+      data-role="mapping-cash"
+      aria-busy={@pending && "true"}
+    ><span class={@pending && "stale-value"}><%= gettext("Balance moves by") %> <%= for {{currency, net}, index} <- Enum.with_index(@nets) do %><%= if index > 0, do: " · " %><b><%= PrivacyMode.html(signed_amount(net, currency)) %></b><% end %></span></span>
+    """
+  end
+
+  # The amounts a file cash-account name moves, per currency, from the
+  # counts' `amounts`; none before the dry run answers, or when it stopped.
+  defp account_nets(%{counts: counts}, pp_name) do
+    case Map.get(counts, "amounts", :error) do
+      {:ok, %{cash_accounts: accounts}} -> accounts |> Map.get(pp_name, %{}) |> Enum.sort()
+      :error -> []
+    end
+  end
 
   attr(:counts, :map, required: true)
   attr(:held_back_name, :string, default: nil)

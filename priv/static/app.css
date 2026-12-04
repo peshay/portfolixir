@@ -4671,32 +4671,113 @@ input[pattern]:invalid:not(:placeholder-shown) {
   color: var(--color-danger);
 }
 
-/* === Imports: kind-count chips === */
+/* === Imports: what the confirm books (Sprint 35 P3) === */
 
-.kind-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  margin: 0.5rem 0 0.75rem;
-  padding: 0;
-  list-style: none;
+/* The security triage of 2026-11-11, N-03 and its D-3; board
+   ux-design-2026-12-04-sprint35/01, variant A (DESIGN.md → "The import
+   preview: what the confirm books"). The table replaced the kind chips: one
+   row per kind and currency, the count, the sum and the largest single
+   amount, from the dry run's own bookings. Figures right-aligned in tabular
+   figures and never wrapped; no sign colour, since a buy's minus is cash
+   leaving the account, not a loss. */
+.import-books {
+  margin: 0.5rem 0 0;
 }
 
-.kind-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.25rem 0.65rem;
-  border-radius: 999px;
-  background: var(--color-accent-soft);
-  color: var(--color-accent);
-  font-size: 0.85rem;
-  font-weight: 500;
-}
-
-.kind-chip .count {
+.import-books th.num,
+.import-books td.num {
+  text-align: right;
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* The row header is the kind, in the body's voice, not the head's: the
+   cell of `.data-table tbody td`, which no `th` takes. */
+.import-books tbody th[scope="row"] {
+  padding: 7px 9px;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text);
+  font-size: 12px;
+  font-weight: 400;
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.import-books tbody tr:last-child th[scope="row"] {
+  border-bottom: 0;
+}
+
+/* The kind column stays while the figures scroll beneath it (board 01 A at
+   390 px): sticky inside the wrapper, its own scroller; opaque, with the
+   seam as an inset shadow, as `.col-subject` pins on the other edge
+   (issue 1009, ①b to ①d). Inert while the table fits. */
+.import-books thead th:first-child,
+.import-books tbody th[scope="row"] {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--color-bg-elevated);
+  box-shadow: inset -1px 0 0 var(--color-border);
+}
+
+.import-books thead th:first-child {
+  z-index: 2;
+  background: color-mix(in srgb, var(--color-bg-muted) 84%, var(--color-bg-elevated));
+}
+
+.import-books tbody tr:nth-child(even) th[scope="row"] {
+  background: color-mix(in srgb, var(--color-bg-muted) 24%, var(--color-bg-elevated));
+}
+
+.import-books tbody tr:hover th[scope="row"] {
+  background: var(--color-hover);
+}
+
+/* A currency-repeat row continues the kind above it: no seam between the
+   two (its kind is in the row header for a screen reader only). The cells
+   draw their seam at their foot, so the row above drops it. */
+.import-books tbody tr:has(+ tr.import-books__currency) > * {
+  border-bottom: 0;
+}
+
+/* While a recount runs, the figures dim (the pending treatment,
+   .stale-value): the cells set their own colour, so the dim names them. */
+.import-books tbody.stale-value th,
+.import-books tbody.stale-value td {
+  color: var(--color-text-muted);
+}
+
+.import-books__basis {
+  margin: 0.35rem 0 0.75rem;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.import-books__cue {
+  margin: 0.35rem 0 0;
+}
+
+/* Board 01 A ①: under a cash account's count, by how much its balance
+   moves; the figure in the text colour, as the count's own. */
+.mapping-row .source .mapping-count__cash {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.mapping-count__cash b {
+  font-weight: 650;
+  color: var(--color-text);
+  white-space: nowrap;
+}
+
+.mapping-count__cash .stale-value b {
+  color: var(--color-text-muted);
 }
 
 /* The securities with strategy configuration a file does not touch

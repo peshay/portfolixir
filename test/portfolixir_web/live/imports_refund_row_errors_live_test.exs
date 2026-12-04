@@ -147,15 +147,16 @@ defmodule PortfolixirWeb.ImportsRefundRowErrorsLiveTest do
     |> String.trim()
   end
 
-  # The "Counts by kind" chips, as {label, count}.
+  # The kinds the confirm books (the table „Was die Bestätigung bucht“,
+  # Sprint 35 P3, which replaced the kind chips), as {label, count}.
   defp kinds(view) do
     view
     |> render()
     |> Floki.parse_document!()
-    |> Floki.find(".kind-chip")
-    |> Enum.map(fn chip ->
-      {chip |> Floki.find(".name") |> Floki.text() |> String.trim(),
-       chip |> Floki.find(".count") |> Floki.text() |> String.trim()}
+    |> Floki.find("#import-books tbody tr")
+    |> Enum.map(fn row ->
+      {row |> Floki.find("th") |> Floki.text() |> String.trim(),
+       row |> Floki.find("td:first-of-type") |> Floki.text() |> String.trim()}
     end)
   end
 end

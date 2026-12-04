@@ -299,17 +299,20 @@ defmodule PortfolixirWeb.ImportsFileErrorsTest do
 
   defp select_name(select), do: select |> Floki.attribute("name") |> hd()
 
-  # The file's name, without the row's caption and its already-imported
-  # count (board 04), which share the source cell.
+  # The file's name, without the row's caption, its already-imported
+  # count (board 04) and the amount its balance moves by (Sprint 35 P3,
+  # board 01 A), which share the source cell.
   defp source_name(row) do
     [source] = Floki.find(row, ".source")
     label = source |> Floki.find("small") |> Floki.text()
     count = source |> Floki.find(".mapping-count") |> Floki.text()
+    cash = source |> Floki.find("[data-role='mapping-cash']") |> Floki.text()
 
     source
     |> Floki.text()
     |> String.replace(label, "")
     |> String.replace(count, "")
+    |> String.replace(cash, "")
     |> String.trim()
   end
 
