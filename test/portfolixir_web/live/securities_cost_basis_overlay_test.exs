@@ -4,9 +4,10 @@ defmodule PortfolixirWeb.SecuritiesCostBasisOverlayTest do
   import Phoenix.LiveViewTest
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, buy!: 3, create_security!: 1, put_quote!: 3]
+    only: [add_depot: 2, base_world: 1, buy!: 3, create_security!: 1, put_quote!: 3, sell!: 3]
 
   alias Portfolixir.Actor
+  alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Splits
 
   @plot_top 16.0
@@ -118,6 +119,148 @@ defmodule PortfolixirWeb.SecuritiesCostBasisOverlayTest do
       assert abs(y - reference) < 0.5,
              "cost overlay is not flat: y=#{y} vs #{reference} — split applied per fan-out row"
     end
+  end
+
+  # The last `x,y` pair of the polyline whose class is `class`.
+  defp last_point(html, class) do
+    assert [_, points] = Regex.run(~r/class="#{class}"[^>]*points="([^"]*)"/s, html),
+           "#{class} polyline not rendered"
+
+    points |> String.split(" ", trim: true) |> List.last()
+  end
+
+  defp chart_with_cost_line(conn, security) do
+    {:ok, view, _html} = live(conn, "/securities/#{security.id}?tab=chart")
+
+    view
+    |> element("button[phx-click='toggle_detail_cost_basis']")
+    |> render_click()
+  end
+
+  # The Avg cost cell of each row of the security page's Holdings tab, as
+  # the Decimal it prints.
+  defp holdings_tab_avg_costs(conn, security) do
+    {:ok, _view, html} = live(conn, "/securities/#{security.id}?tab=holdings")
+
+    html
+    |> Floki.parse_document!()
+    |> Floki.find("#detail-tab-panel-holdings tbody tr:not(.bucket-override-row)")
+    |> Enum.map(fn row ->
+      [_depot, _quantity, avg_cost | _rest] =
+        row |> Floki.find("td") |> Enum.map(&Floki.text/1)
+
+      [figure | _currency] = String.split(avg_cost, ~r/\s+/, trim: true)
+      figure |> String.replace(",", "") |> Decimal.new()
+    end)
+  end
+
+  defp api_avg_costs(conn, portfolio, security) do
+    conn
+    |> put_req_header("accept", "application/json")
+    |> put_req_header("authorization", "Bearer test-api-token")
+    |> get("/api/v1/portfolios/#{portfolio.id}/holdings?security_id=#{security.id}")
+    |> json_response(200)
+    |> Map.fetch!("data")
+    |> Enum.map(&(&1 |> Map.fetch!("avg_cost") |> Decimal.new() |> Decimal.round(2)))
+  end
+
+  # User story (S35 F1, #1515, R-009):
+  # As the operator reading a security's chart with "Cost basis" switched
+  # on,
+  # I want the line to end at the average cost the Holdings tab of the same
+  # page prints,
+  # so that the chart and the table answer the same question with the same
+  # figure, whichever way the shares came in and wherever they are held.
+  #
+  # Acceptance criteria:
+  # - A priced inbound delivery moves the line as it moves the Holdings
+  #   tab's average cost: buy 10 at 100, deliver 10 in at 50, the line ends
+  #   at 75.00, the Holdings tab's and the API's figure.
+  # - A security held in two depots: the line is the average of what is
+  #   held. Depot A buys 10 at 100, depot B 10 at 70, depot A sells its 10:
+  #   the line ends at 70.00, the only row left, not at a pooled 85.
+  # - "To the cent": the last quote closes at exactly that figure, and the
+  #   line's last point is drawn at the quote line's last point (the chart's
+  #   coordinates carry two decimals, about a fifth of a cent here).
+  test "the cost-basis line ends at the Holdings tab's average cost after a priced delivery",
+       %{conn: conn} do
+    world = base_world(name: "F1 World", cash_name: "F1 Cash", depot_name: "F1 Depot")
+    security = create_security!(name: "F1 Delivery Co", ticker: "FDC", asset_class: "equity")
+    today = Date.utc_today()
+
+    buy!(world, security, quantity: "10", price: "100", date: Date.add(today, -40))
+
+    {:ok, _delivery} =
+      Ledger.create_transaction(Actor.owner_ui(), %{
+        portfolio_id: world.portfolio.id,
+        securities_account_id: world.depot.id,
+        security_id: security.id,
+        type: "inbound_delivery",
+        date: Date.add(today, -30),
+        quantity: "10",
+        price: "50",
+        currency_code: "EUR"
+      })
+
+    put_quote!(security, Date.add(today, -45), "110")
+    put_quote!(security, Date.add(today, -5), "75")
+
+    assert holdings_tab_avg_costs(conn, security) == [Decimal.new("75.00")]
+    assert api_avg_costs(conn, world.portfolio, security) == [Decimal.new("75.00")]
+
+    html = chart_with_cost_line(conn, security)
+    assert last_point(html, "chart-cost-basis") == last_point(html, "quote-line")
+  end
+
+  test "the cost-basis line ends at the Holdings tab's average cost of a security in two depots",
+       %{conn: conn} do
+    world = base_world(name: "F1 Two", cash_name: "F1 Two Cash", depot_name: "F1 Depot A")
+    depot_b = add_depot(world.portfolio, cash_name: "F1 Cash B", depot_name: "F1 Depot B")
+    world_b = %{world | cash: depot_b.cash, depot: depot_b.depot}
+    security = create_security!(name: "F1 Two Depots Co", ticker: "FTD", asset_class: "equity")
+    today = Date.utc_today()
+
+    buy!(world, security, quantity: "10", price: "100", date: Date.add(today, -40))
+    buy!(world_b, security, quantity: "10", price: "70", date: Date.add(today, -35))
+    sell!(world, security, quantity: "10", price: "90", date: Date.add(today, -20))
+
+    put_quote!(security, Date.add(today, -45), "110")
+    put_quote!(security, Date.add(today, -5), "70")
+
+    assert holdings_tab_avg_costs(conn, security) == [Decimal.new("70.00")]
+    assert api_avg_costs(conn, world.portfolio, security) == [Decimal.new("70.00")]
+
+    html = chart_with_cost_line(conn, security)
+    assert last_point(html, "chart-cost-basis") == last_point(html, "quote-line")
+  end
+
+  # Acceptance criteria (S35 F1): a position sold out has no average cost,
+  # so the line stops on the day it closed and starts again at the next
+  # buy, where the old fold drew one line through the gap.
+  test "the cost-basis line stops while nothing is held", %{conn: conn} do
+    world = base_world(name: "F1 Gap", cash_name: "F1 Gap Cash", depot_name: "F1 Gap Depot")
+    security = create_security!(name: "F1 Gap Co", ticker: "FGC", asset_class: "equity")
+    today = Date.utc_today()
+
+    buy!(world, security, quantity: "10", price: "100", date: Date.add(today, -40))
+    sell!(world, security, quantity: "10", price: "90", date: Date.add(today, -30))
+    buy!(world, security, quantity: "10", price: "70", date: Date.add(today, -20))
+
+    put_quote!(security, Date.add(today, -45), "110")
+    put_quote!(security, Date.add(today, -5), "70")
+
+    html = chart_with_cost_line(conn, security)
+
+    assert [first, second] =
+             Regex.scan(~r/class="chart-cost-basis"[^>]*points="([^"]*)"/s, html,
+               capture: :all_but_first
+             )
+             |> Enum.map(fn [points] -> String.split(points, " ", trim: true) end)
+
+    [_buy_x, buy_y] = first |> List.first() |> String.split(",")
+    [_sale_x, sale_y] = first |> List.last() |> String.split(",")
+    assert length(first) == 2 and buy_y == sale_y
+    assert List.last(second) == last_point(html, "quote-line")
   end
 
   # User story (E17 closing-act review, finding 7):
