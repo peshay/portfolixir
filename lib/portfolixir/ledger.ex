@@ -688,13 +688,18 @@ defmodule Portfolixir.Ledger do
       they are not in the cost basis. `nil` when a sale's security-currency
       price or the cost it removed is not derivable.
 
-  A position's figures depend only on its own bookings and its portfolio's
-  split rows of the security, so a caller passes those — every booking of
-  the positions it wants and the splits — each with its `:security` and
-  `:cash_account` preloaded, as the holdings' own read loads them. The
-  lifecycle depot merge states these before and after (ADR-0050 §7), from
-  this one fold, so the figures a merge promises are the holdings read
-  afterwards.
+  A position's figures depend on its own bookings, its portfolio's split
+  rows of the security and, for every `security_transfer` into it, the
+  sending depot's bookings of the security before the transfer: a transfer
+  carries the cost the shares had in the sending depot, so a fold that
+  lacks the sender's buys moves them at zero cost (R-005, #1511). A caller
+  therefore passes every booking of the security in the portfolio, every
+  depot, and the splits, each with its `:security` and `:cash_account`
+  preloaded, as the holdings' own read loads them; it does not cut at a
+  day, so a caller that compares with the holdings read cuts first
+  (`counts_as_of/2`). `position_figures/3` reads that row set itself, and
+  the depot merge states its before- and after-figures through it
+  (ADR-0050 §7, §16 invariant 12).
   """
   @spec position_costs([%Transaction{}]) :: %{{term(), term()} => map()}
   def position_costs(transactions) when is_list(transactions) do
@@ -749,6 +754,87 @@ defmodule Portfolixir.Ledger do
   defp add_realized(:unknown, _result), do: :unknown
   defp add_realized(_sum, :unknown), do: :unknown
   defp add_realized(sum, result), do: Decimal.add(sum, result)
+
+  @doc """
+  The figures of `position_costs/1` for every `{securities_account,
+  security}` position of `security_ids` in the portfolio `portfolio_id`,
+  over the row set the holdings read folds for them (ADR-0050 §16
+  invariant 12, its note of 2026-12-04; R-005, #1511): every booking of
+  those securities in the portfolio, in every depot, and the portfolio's
+  split rows of them, cut at today (`counts_as_of/2`). A transfer from a
+  third depot therefore carries the cost the shares had there, and a
+  booking dated ahead is not in the figure. The caller names the
+  positions, never the rows.
+
+  A merge preview states a position after a merge that has not happened
+  yet. Two options describe that merge, and the fold applies them to the
+  rows it read, never to rows a caller chose:
+
+    * `:without` — the ids of the bookings the merge deletes (the collapsed
+      key-equal rows);
+    * `:repoint` — `{from_depot_id, to_depot_id}`: every depot leg naming
+      `from` names `to`. A `security_transfer` whose two legs then name one
+      depot is void and left out, as the merge deletes it (ADR-0050 §5).
+
+  `:as_of` sets the day of the cut (default today). The read takes no
+  lock: a caller that applies under a digest of these rows locks them
+  first, in its own fixed order (the lock-order table,
+  `test/support/lock_table.ex`).
+
+  Answers `%{figures: %{{depot_id, security_id} => figures}, rows: rows}`,
+  `rows` being the bookings read, before `:without` and `:repoint`, so a
+  caller's plan digest covers every row behind the figures (ADR-0050 §10).
+  """
+  @spec position_figures(integer(), [integer()], keyword()) :: %{
+          figures: %{{integer(), integer()} => map()},
+          rows: [%Transaction{}]
+        }
+  def position_figures(portfolio_id, security_ids, opts \\ [])
+      when is_integer(portfolio_id) and is_list(security_ids) and is_list(opts) do
+    rows = position_figure_rows(portfolio_id, Enum.uniq(security_ids), opts)
+    without = MapSet.new(Keyword.get(opts, :without, []))
+
+    figures =
+      rows
+      |> Enum.reject(&MapSet.member?(without, &1.id))
+      |> repoint_depot(Keyword.get(opts, :repoint))
+      |> position_costs()
+
+    %{figures: figures, rows: rows}
+  end
+
+  defp position_figure_rows(_portfolio_id, [], _opts), do: []
+
+  defp position_figure_rows(portfolio_id, security_ids, opts) do
+    from(t in Transaction,
+      where: t.portfolio_id == ^portfolio_id and t.security_id in ^security_ids,
+      order_by: t.id
+    )
+    |> counts_as_of(Keyword.get(opts, :as_of))
+    |> Repo.all()
+    |> Repo.preload([:security, :cash_account])
+  end
+
+  defp repoint_depot(rows, nil), do: rows
+
+  defp repoint_depot(rows, {from_id, to_id}) do
+    rows
+    |> Enum.map(fn row ->
+      %{
+        row
+        | securities_account_id: repoint_leg(row.securities_account_id, from_id, to_id),
+          counter_securities_account_id:
+            repoint_leg(row.counter_securities_account_id, from_id, to_id)
+      }
+    end)
+    |> Enum.reject(
+      &(&1.type == "security_transfer" and
+          &1.securities_account_id == &1.counter_securities_account_id)
+    )
+  end
+
+  defp repoint_leg(from_id, from_id, to_id), do: to_id
+  defp repoint_leg(other, _from_id, _to_id), do: other
 
   # Depot (and owning portfolio) structs per securities-account id, taken from
   # the preloaded transactions. The counter account of a `security_transfer`
