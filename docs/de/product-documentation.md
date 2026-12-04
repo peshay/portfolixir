@@ -1235,7 +1235,13 @@ einem Dialog:
    Sprint 35, Issue #1511): Anteile, die aus einem dritten Depot umgebucht
    wurden, tragen den Einstand, den sie dort hatten, wo sie früher mit einem
    Einstand von 0 standen, und eine Buchung mit Datum nach heute steht erst
-   ab ihrem Datum in der Zahl. Ändert sich eine Buchung eines solchen
+   ab ihrem Datum in der Zahl. Jedes andere Depot, dessen Position die
+   Zusammenführung ändert, steht ebenfalls da, *Wertpapier in Depot* mit
+   Stückzahl und Durchschnittskosten vorher und nachher: Anteile, die ein
+   drittes Depot per Umbuchung aus einem der beiden erhielt, tragen dessen
+   Durchschnittskosten, die die Zusammenführung neu rechnet, und das
+   Entfernen einer doppelten Umbuchung ändert den Bestand des dritten
+   Depots. Ändert sich eine Buchung eines solchen
    Wertpapiers in irgendeinem Depot, während die Vorschau offen ist, hält
    das die Zusammenführung an, wie eine Änderung an den beiden Konten
    (unten). Die realisierten Gewinne nach FIFO (Cashflow →
@@ -1250,11 +1256,13 @@ einem Dialog:
    oder die Stückzahl einer Position. Die Änderung einer Position ist die,
    die die Bestände zeigen werden (seit Sprint 35, Issue #1512), durch die
    Splits des Portfolios: Das Entfernen eines Kaufs von 3 Stück, gebucht vor
-   einem Split 2:1, ändert die Position um -6 Stück, nicht um -3, und das
-   Entfernen eines Kaufs mit Datum nach heute ändert sie gar nicht. Keine
+   einem Split 2:1, ändert die Position um -6 Stück, nicht um -3, und ein
+   Kauf mit Datum nach heute ändert heute nichts und steht darum nicht da.
+   Keine
    ist vorausgewählt, und der Knopf
    **In … zusammenführen** bleibt deaktiviert, mit dem Grund daneben, bis
-   Sie wählen. Bei Depots (und bei Wertpapieren) folgt auf die Wahl der
+   Sie wählen. Bei jeder Zusammenführung — Depots, Geldkonten und
+   Wertpapiere — folgt auf die Wahl der
    Abschnitt **Externe Zu- und Abflüsse — bei „als Duplikate entfernen“**:
    je Zeile ein externer Fluss der zeitgewichteten Rendite, der beim
    Entfernen der Duplikate entfällt oder wandert, mit Datum, Wirkung,
@@ -1270,11 +1278,11 @@ einem Dialog:
    Zeile. Ändert sich nichts, sagt das eine Zeile: *Externe Zu- und
    Abflüsse: Keiner entfällt oder wandert; die Rendite liest dieselben
    Flüsse.* Die API liefert dieselbe Liste als `flow_changes` mit ihrem
-   `flow_basis`. Bei Geldkonten nennt der Dialog die gesetzten Salden, die
-   den Geldbetrag einer entfernten Buchung aufnehmen; die Geldkonto-Vorschau
-   der API nennt nach derselben Regel (seit Sprint 35, Issue #1522) auch
-   einen entfernten Kauf, Verkauf oder eine entfernte Umbuchung mit genau
-   einem Bein in einer Ansicht als an der Grenze dieser Ansicht entfallen.
+   `flow_basis`. Bei Geldkonten *entfällt* eine entfernte Einlage oder
+   Entnahme, genannt mit ihrem Geldkonto, und nach derselben Regel wie bei
+   den anderen Zusammenführungen (seit Sprint 35, Issue #1522) ein
+   entfernter Kauf, Verkauf oder eine entfernte Umbuchung mit genau einem
+   Bein in einer Ansicht *an der Ansichtsgrenze* dieser Ansicht.
 
 Die Bestätigung wendet genau den Plan an, den die Vorschau zeigte: Die
 Buchungen, die verknüpften Depots und die angepassten gesetzten Salden ziehen
@@ -1696,7 +1704,11 @@ und Steuern passt. Seit Sprint 35 (Issue #1493) nimmt ein Abrechnungsbetrag
 einen solchen Trade in einer Währung weder von der Liste noch an der Regel
 vorbei, wenn er korrigiert wird: Er nimmt nur einen Trade über Währungen
 hinweg aus, den *Geldbetrag und Abrechnung stimmen überein* (unten) prüft.
-Der Betrag jeder Zeile bekommt eine zweite Zeile mit der Zahl,
+Wird ein Trade über Währungen hinweg so bearbeitet, dass er in einer
+Währung gebucht ist — ein anderes Wertpapier oder Verrechnungskonto —,
+zeigt das Formular das Betragsfeld mit seinem gespeicherten Betrag; das
+Speichern prüft ihn gegen die Zahlen und lässt die Abrechnungszahlen des
+Trades fallen. Der Betrag jeder Zeile bekommt eine zweite Zeile mit der Zahl,
 die die Prüfung vergleicht: *aus den Zahlen: 816,00* (Menge × Preis mit
 Gebühren und Steuern, neben gespeicherten 806,00) oder *Abrechnungsbetrag
 zum eigenen Kurs 0,93: 1.860,00 EUR* (der Abrechnungsbetrag, den der eigene
@@ -5361,14 +5373,18 @@ es kam, lautet etwa *12 Buchungen bereits importiert · 1 neu*. Während diese
 Zählung läuft, wird die Zahl der Zeile blass, und nach einer halben Sekunde
 lautet sie *vor der Wahl gezählt · wird neu berechnet*. Unter seiner
 Zählung sagt jedes Verrechnungskonto, auf dem die Bestätigung bucht, um wie
-viel sich sein Saldo bewegt, eine Zahl je Währung (seit Sprint 35, Issue
-#1491): *Saldo bewegt sich um +1.499.195,00 EUR*. Das ist das Geld, das die
-neuen Buchungen auf diesem Konto bewegen, eine Umbuchung auf ihren beiden
-Konten gezählt, und es wird mit der Tabelle blass, solange neu gezählt
-wird; ein Depot zeigt keinen Betrag. Eine Buchung mit Datum nach heute, oder
-mit einem Datum vor einem gesetzten Saldo, den das Konto schon nach ihr
-hält, bewegt den heutigen Saldo nicht, der sich dann um weniger als diese
-Zahl bewegt. Eine Zeile, die Sie
+viel sich sein heutiger Saldo mit der Bestätigung bewegt, eine Zahl je
+Währung (seit Sprint 35, Issue #1491): *Saldo bewegt sich um +1.499.195,00
+EUR*. Das ist der Saldo, den die Seite Konten heute nach der Bestätigung
+liest, weniger dem davor, eine Umbuchung auf ihren beiden Konten gezählt;
+die Zahl wird mit der Tabelle blass, solange neu gezählt wird, und ein
+Depot zeigt keinen Betrag. Weicht sie vom Geld ab, das die neuen Buchungen
+bewegen, sagt eine zweite Zeile warum: *Die neuen Buchungen bewegen
++100,00 EUR. Davon nimmt der gesetzte Saldo vom <Datum> +100,00 EUR auf.*
+— ein gesetzter Saldo am oder nach dem Datum einer Buchung nimmt sie auf —
+oder *Davon sind +250,00 EUR nach heute datiert und zählen erst ab ihrem
+Datum.* Die Tabelle darüber summiert weiter das Geld der Buchungen selbst.
+Eine Zeile, die Sie
 geändert haben, behält ihre Wahl auch dann, wenn auf ihr nichts neu ist. Eine
 Vorbelegung über einen früheren Namen sagt das unter der Auswahl. Eine Zeile,
 von deren Buchungen keine neu ist, zeigt gar keine Auswahl: Sie sagt *Keine
@@ -5932,6 +5948,9 @@ Der Detailbereich zeigt einen serverseitig gerenderten SVG-Preischart mit:
   Kurs auf dem Betrag, den der Reiter Bestände zeigt. Solange nichts
   gehalten wird, gibt es keine Durchschnittskosten, darum endet die Linie
   am Tag, an dem eine Position schließt, und beginnt beim nächsten Kauf neu.
+  Die Linie deckt den gezeigten Zeitraum: Eine Position, die vor ihm
+  gekauft wurde, beginnt am ersten Tag des Zeitraums mit den
+  Durchschnittskosten, die an dem Tag gelten.
 - Einem Button *Sync prices for this security*.
 
 **Aktiensplits und die Kursbasis (ADR-0028).** Nach dem Buchen eines Splits

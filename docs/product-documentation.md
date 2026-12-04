@@ -1115,7 +1115,12 @@ everything. It takes two steps in one dialog:
    portfolio, as Wealth's holdings do (since Sprint 35, issue #1511): shares
    transferred in from a third depot carry the cost they had there, where
    they used to stand at a cost of 0, and a booking dated after today is not
-   in the figure until its date. A booking of such a security changed in
+   in the figure until its date. Every other depot whose position the
+   merge changes is listed as well, *security in depot* with its quantity
+   and average cost before and after: shares a third depot received by a
+   transfer from either depot carry that depot's average cost, which the
+   merge restates, and removing a duplicate transfer changes the third
+   depot's holding. A booking of such a security changed in
    any depot while the preview is open stops the merge, as a change to the
    two accounts does (below). The
    realized gains by FIFO (Cash flow → Trades, a security's Trades tab) do not
@@ -1128,10 +1133,11 @@ everything. It takes two steps in one dialog:
    account's balance or a position's quantity. A position's change is the
    one the holdings will show (since Sprint 35, issue #1512), through the
    portfolio's splits: removing a buy of 3 shares booked before a 2:1 split
-   changes the position by -6 shares, not -3, and removing one dated after
-   today changes it by nothing. Neither is preselected, and
+   changes the position by -6 shares, not -3, and one dated after today
+   changes nothing today, so it is not listed. Neither is preselected, and
    the **Merge into …** button stays disabled, with the reason beside it,
-   until you choose. For depots (and for securities) the section
+   until you choose. For every merge — depots, cash accounts and
+   securities — the section
    **External flows — with “remove as duplicates”** follows the choice: one
    row per external flow of the time-weighted return that removing the
    duplicates drops or moves, with its date, its effect, the booking, where
@@ -1145,11 +1151,11 @@ everything. It takes two steps in one dialog:
    recomputed return; on a phone each flow is a two-line row. When nothing
    moves, one line says so: *External flows: none is removed or moved; the
    return reads the same flows.* The API serves the same list as
-   `flow_changes` with its `flow_basis`. For cash accounts the dialog names
-   the set balances that take in a removed booking's cash; the API's cash
-   preview also lists, by the same rule (since Sprint 35, issue #1522), a
-   removed buy, sell or cash transfer with exactly one leg in a view as
-   removed at that view's boundary.
+   `flow_changes` with its `flow_basis`. For cash accounts a removed
+   deposit or removal *is removed*, named with its cash account, and, by
+   the same rule as the other merges (since Sprint 35, issue #1522), a
+   removed buy, sell or cash transfer with exactly one leg in a view *is
+   removed at the view boundary* of that view.
 
 Confirming applies exactly the plan the preview showed: the bookings, the
 linked depots and the adjusted set balances move to the target, the source's
@@ -1527,7 +1533,10 @@ cash account's and its security's — whose cash misses quantity × price with
 its fees and taxes. Since Sprint 35 (issue #1493) a settlement amount takes
 such a one-currency trade neither off the list nor past the rule when it is
 corrected: it exempts only a trade across currencies, which *The cash and
-the settlement agree* (below) checks. Each row's
+the settlement agree* (below) checks. Editing a trade across currencies so
+that it is booked in one currency — another security or cash account —
+shows the amount field with its stored cash; the save checks it against
+the figures and drops the trade's settlement figures. Each row's
 amount gets a second line with the figure the check compares: *from its
 figures: 816.00* (quantity × price with fees and taxes, beside a stored cash
 of 806.00) or *settlement amount at its own rate 0.93: 1,860.00 EUR* (the
@@ -4843,13 +4852,16 @@ account mapped onto the account it came from reads, for example, *12 bookings
 already imported · 1 new*. While that count runs, the row's figure dims, and
 after half a second it reads *counted before the choice · recomputing*.
 Under its count, each cash account the confirm books on says by how much
-its balance moves, one figure per currency (since Sprint 35, issue #1491):
-*Balance moves by +1,499,195.00 EUR*. It is the cash the new bookings move
-on that account, a transfer counted on both of its accounts, and it dims
-with the table while a recount runs; a depot shows no amount. A booking
-dated after today, or dated before a set balance the account already holds
-after it, does not move today's balance, which then moves by less than
-this figure. A
+today's balance of that account moves once you confirm, one figure per
+currency (since Sprint 35, issue #1491): *Balance moves by +1,499,195.00
+EUR*. It is the balance the Accounts page reads today after the confirm,
+less the one it reads before, a transfer counted on both of its accounts;
+it dims with the table while a recount runs, and a depot shows no amount.
+Where it differs from the cash the new bookings move, a second line says
+why: *The new bookings move +100.00 EUR. Of that, the set balance of
+<date> absorbs +100.00 EUR.* — a set balance dated on or after a booking
+takes it in — or *Of that, +250.00 EUR is dated after today and counts
+only from its date.* The table above still sums the bookings' own cash. A
 row you changed keeps its choice even when nothing on it is new. A prefill found
 through a former name says so under the select. A row none of whose bookings
 is new shows no choice at all: it says *No mapping needed: the import books
@@ -5354,7 +5366,9 @@ The detail pane shows a server-rendered SVG price chart with:
   booking dated after today is left out until its date, and the line ends
   at the last quote at the figure the Holdings tab shows. While nothing is
   held there is no average cost, so the line stops on the day a position
-  closes and starts again at the next buy.
+  closes and starts again at the next buy. The line covers the range
+  shown: a position bought before the range starts at the range's first
+  day with the average cost in effect then.
 - A *Sync prices for this security* button.
 
 **Stock splits and the price basis (ADR-0028).** After a split is booked, the
