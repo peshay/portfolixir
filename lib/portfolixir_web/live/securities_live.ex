@@ -33,7 +33,6 @@ defmodule PortfolixirWeb.SecuritiesLive do
   alias Portfolixir.Knowledge.SecurityNote
   alias Portfolixir.Knowledge.ThesisState
   alias Portfolixir.Ledger
-  alias Portfolixir.Ledger.Projection
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Lifecycle
   alias Portfolixir.Lifecycle.Delete
@@ -191,6 +190,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
      |> assign(:detail_split_events, [])
      |> assign(:detail_transactions, [])
      |> assign(:detail_transaction_rows, [])
+     |> assign(:detail_cost_series, [])
      |> assign(:detail_trades, %{open_lots: [], closed_trades: [], orphan_sells: []})
      |> assign(:detail_holdings, [])
      |> assign(:buckets, [])
@@ -1506,11 +1506,10 @@ defmodule PortfolixirWeb.SecuritiesLive do
           <% chart_overlays =
             build_chart_overlays(
               @detail_quotes,
-              @detail_transaction_rows,
+              @detail_cost_series,
               @detail_ma,
               @detail_cost_basis?,
-              @detail_split_events,
-              @selected_security.currency_code
+              @detail_split_events
             ) %>
           <%!-- S29 H7: „Ausgerichtet“ replaces the price chart while it is
                chosen (ADR-0060 §11). --%>
@@ -4179,14 +4178,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
   # columns instead of an empty cell (E17 UX review, finding 8).
   defp depot_name(_), do: "—"
 
-  defp build_chart_overlays(
-         quotes,
-         transactions,
-         ma_toggles,
-         cost_basis?,
-         split_events,
-         security_currency
-       ) do
+  defp build_chart_overlays(quotes, cost_series, ma_toggles, cost_basis?, split_events) do
     ma_overlays =
       for {window, true} <- ma_toggles do
         %{
@@ -4196,20 +4188,18 @@ defmodule PortfolixirWeb.SecuritiesLive do
         }
       end
 
-    cost_basis_overlay =
+    # One line per stretch the security was held (S35 F1): a closed
+    # position has no average cost, so the line stops and starts again.
+    cost_basis_overlays =
       if cost_basis? do
-        [
-          %{
-            class: "chart-cost-basis",
-            label: gettext("Cost basis"),
-            points: cost_basis_series(quotes, transactions, split_events, security_currency)
-          }
-        ]
+        for points <- cost_basis_stretches(quotes, cost_series, split_events) do
+          %{class: "chart-cost-basis", label: gettext("Cost basis"), points: points}
+        end
       else
         []
       end
 
-    Enum.reject(ma_overlays ++ cost_basis_overlay, &(&1.points == []))
+    Enum.reject(ma_overlays ++ cost_basis_overlays, &(&1.points == []))
   end
 
   defp moving_average(quotes, window) when window > 0 do
@@ -4229,144 +4219,64 @@ defmodule PortfolixirWeb.SecuritiesLive do
     |> Enum.reverse()
   end
 
-  defp cost_basis_series(quotes, transactions, split_events, security_currency)
-       when transactions != [] do
-    # ADR-0033: the overlay folds SECURITY-currency prices onto a chart whose
-    # quote series is in the security currency — a cross-currency buy without
-    # a derivable native leg would poison the running average, so the overlay
-    # is then honestly unavailable rather than wrong.
-    case native_priced_for_overlay(transactions, security_currency) do
-      :unavailable ->
-        []
+  # S35 F1 (#1515, R-009; ADR-0028 §3, its note of 2026-12-04): the line is
+  # the Ledger's average-cost series (`Ledger.average_cost_series/2`), the
+  # fold the Holdings tab states, over every depot and every kind, cut at
+  # today. Read only while the line is switched on (it is off on load).
+  defp assign_cost_series(
+         %{assigns: %{detail_cost_basis?: true, selected_security: %{id: id}}} = socket
+       ),
+       do: assign(socket, :detail_cost_series, Ledger.average_cost_series(id))
 
-      native_transactions ->
-        # Replay order (ADR-0028 §3): a same-day split applies before the day's
-        # trades, exactly like every ledger quantity fold. The fan-out rows of
-        # one booking dedupe into one security-level event first — the fold must
-        # apply each ratio once per EVENT, not once per portfolio row (E17
-        # review, finding 1a).
-        series =
-          native_transactions
-          |> dedupe_split_rows()
-          |> Projection.replay_sort()
-          |> Enum.reduce({Decimal.new(0), Decimal.new(0), []}, &apply_cost_basis_point/2)
-          |> elem(2)
-          |> Enum.reverse()
-          |> Enum.map(&display_basis_point(&1, split_events))
+  defp assign_cost_series(socket), do: assign(socket, :detail_cost_series, [])
 
-        # Extend the last value to the last visible quote date so the line is
-        # visible across the chart.
-        case {series, List.last(quotes)} do
-          {[], _} ->
-            []
-
-          {_, nil} ->
-            Enum.map(series, fn {d, v} -> %{date: d, value: v} end)
-
-          {points, last_quote} ->
-            {_d, last_v} = List.last(points)
-            ext = points ++ [{last_quote.date, last_v}]
-            Enum.map(ext, fn {d, v} -> %{date: d, value: v} end)
-        end
+  # The page keeps the display only: each point rebased onto the chart's
+  # split basis, the stretches the security was held cut apart, a stretch
+  # that closed drawn to the day it closed and the last one to the last
+  # quote. ADR-0033: a held cost with no derivable security-currency leg
+  # makes the whole line unavailable rather than wrong.
+  defp cost_basis_stretches(quotes, series, split_events) do
+    if Enum.any?(series, &(Decimal.compare(&1.quantity, 0) == :gt and is_nil(&1.cost_basis))) do
+      []
+    else
+      series
+      |> Enum.map(&display_basis_point(&1, split_events))
+      |> Enum.reduce({[], []}, &add_to_stretch/2)
+      |> close_last_stretch(List.last(quotes))
     end
   end
 
-  defp cost_basis_series(_quotes, _empty, _events, _security_currency), do: []
+  # `{closed_stretches, open_stretch}`, both newest first.
+  defp add_to_stretch(%{value: nil, date: date}, {closed, [%{value: value} | _] = open}),
+    do: {[Enum.reverse([%{date: date, value: value} | open]) | closed], []}
 
-  # Rewrites each buy's price to its security-currency per-unit value: the
-  # price itself for a same-currency booking, else the ADR-0015
-  # `security_amount` divided by the quantity. A buy with no derivable
-  # native leg makes the whole overlay unavailable (never a mixed fold).
-  defp native_priced_for_overlay(transactions, security_currency) do
-    transactions
-    |> Enum.reduce_while([], fn tx, acc ->
-      case tx.type do
-        "buy" ->
-          case overlay_native_price(tx, security_currency) do
-            nil -> {:halt, :unavailable}
-            price -> {:cont, [%{tx | price: price} | acc]}
-          end
+  defp add_to_stretch(%{value: nil}, {closed, []}), do: {closed, []}
+  defp add_to_stretch(point, {closed, open}), do: {closed, [point | open]}
 
-        _other ->
-          {:cont, [tx | acc]}
-      end
-    end)
-    |> case do
-      :unavailable -> :unavailable
-      reversed -> Enum.reverse(reversed)
-    end
-  end
+  defp close_last_stretch({closed, []}, _last_quote), do: Enum.reverse(closed)
 
-  defp overlay_native_price(tx, security_currency) do
-    cond do
-      is_nil(security_currency) or tx.currency_code == security_currency ->
-        tx.price
+  defp close_last_stretch({closed, open}, nil),
+    do: Enum.reverse([Enum.reverse(open) | closed])
 
-      match?(%Decimal{}, tx.security_amount) and match?(%Decimal{}, tx.quantity) and
-          not Decimal.equal?(tx.quantity, 0) ->
-        Decimal.div(tx.security_amount, tx.quantity)
+  defp close_last_stretch({closed, [%{value: value} | _] = open}, last_quote),
+    do: Enum.reverse([Enum.reverse([%{date: last_quote.date, value: value} | open]) | closed])
 
-      true ->
-        nil
-    end
-  end
-
-  # One row per (date, normalized ratio) — the identity quote consumers use
-  # for security-level split events; non-split rows pass through untouched.
-  defp dedupe_split_rows(transactions) do
-    Enum.uniq_by(transactions, fn
-      %{type: "split"} = tx ->
-        {:split, tx.date, tx.split_ratio_numerator, tx.split_ratio_denominator}
-
-      tx ->
-        {:tx, tx.id}
-    end)
-  end
-
-  # Each fold point carries the raw (as-traded) basis of its own era, but
-  # the chart's price series is display basis — rebase by the cumulative
-  # ratio of all strictly-later split events, exactly like a raw close (E17
+  # Each point carries the raw (as-traded) basis of its own day, but the
+  # chart's price series is display basis — rebase by the cumulative ratio
+  # of all strictly-later split events, exactly like a raw close (E17
   # review, finding 1b). Float conversion happens only here, at the chart
   # boundary.
-  defp display_basis_point({date, %Decimal{} = value}, split_events) do
-    {date,
-     value
-     |> QuoteAdjustment.display_close(date, :raw, split_events)
-     |> Decimal.to_float()}
+  defp display_basis_point(%{date: date, avg_cost: %Decimal{} = value}, split_events) do
+    %{
+      date: date,
+      value:
+        value
+        |> QuoteAdjustment.display_close(date, :raw, split_events)
+        |> Decimal.to_float()
+    }
   end
 
-  defp apply_cost_basis_point(%{type: "buy"} = tx, {qty_held, avg_cost, points}) do
-    new_qty = Decimal.add(qty_held, tx.quantity)
-
-    new_avg =
-      if Decimal.equal?(new_qty, 0) do
-        Decimal.new(0)
-      else
-        numerator =
-          Decimal.add(Decimal.mult(qty_held, avg_cost), Decimal.mult(tx.quantity, tx.price))
-
-        Decimal.div(numerator, new_qty)
-      end
-
-    {new_qty, new_avg, [{tx.date, new_avg} | points]}
-  end
-
-  defp apply_cost_basis_point(%{type: "sell"} = tx, {qty_held, avg_cost, points}) do
-    {Decimal.sub(qty_held, tx.quantity), avg_cost, [{tx.date, avg_cost} | points]}
-  end
-
-  # ADR-0028 §3 for the overlay: quantity scales by the ratio, total cost is
-  # invariant, so the per-share average divides — the running average moves
-  # into the post-split era, and `display_basis_point/2` rebases every
-  # emitted point onto the display scale afterwards.
-  defp apply_cost_basis_point(%{type: "split"} = tx, {qty_held, avg_cost, points}) do
-    {p, q} = {tx.split_ratio_numerator, tx.split_ratio_denominator}
-    new_avg = avg_cost |> Decimal.mult(q) |> Decimal.div(p)
-    new_qty = qty_held |> Decimal.mult(p) |> Decimal.div(q)
-    {new_qty, new_avg, [{tx.date, new_avg} | points]}
-  end
-
-  defp apply_cost_basis_point(_tx, acc), do: acc
+  defp display_basis_point(%{date: date}, _split_events), do: %{date: date, value: nil}
 
   # #824 (ADR-0047, design pick D1-A): the metric grid under the chart.
   #
@@ -6177,7 +6087,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
   end
 
   def handle_event("toggle_detail_cost_basis", _params, socket) do
-    {:noreply, update(socket, :detail_cost_basis?, &(!&1))}
+    {:noreply, socket |> update(:detail_cost_basis?, &(!&1)) |> assign_cost_series()}
   end
 
   def handle_event("toggle_detail_log", _params, socket) do
@@ -7020,6 +6930,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
     |> assign(:detail_split_events, [])
     |> assign(:detail_transactions, [])
     |> assign(:detail_transaction_rows, [])
+    |> assign(:detail_cost_series, [])
     |> assign(:detail_trades, %{open_lots: [], closed_trades: [], orphan_sells: []})
     |> assign(:detail_holdings, [])
     |> assign(:detail_latest, nil)
@@ -7119,6 +7030,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
     |> assign(:detail_trades, Ledger.list_trades_for_security(id))
     |> assign(:detail_holdings, holdings)
     |> assign(:buckets, Buckets.list_buckets())
+    |> assign_cost_series()
     # Display basis (ADR-0028 §2): a stale raw close from before a split's
     # effective date is shown divided by the cumulative later ratio.
     |> assign(:detail_latest, Quotes.adjusted_latest(id))
