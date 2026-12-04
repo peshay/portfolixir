@@ -4512,8 +4512,8 @@ const declaredTools: DeclaredTool[] = [
       "position and split date, the combined position rounded once less the two rounded apart — expected, " +
       "never a refusal, no bound per split), the cash accounts a collapsed booking changes, flow_changes " +
       "(each external flow it removes or moves: removed, a delivery; boundary_removed, a transfer or trade straddling " +
-      "view_id; absorbed, a cash leg a later anchor takes), other_depots: a third depot a " +
-      "collapsed transfer names, with quantity before and after. " +
+      "view_id; absorbed, a cash leg a later anchor takes), other_depots: another depot's position the " +
+      "merge restates, 4 figures before/after. " +
       "positions_basis and flow_basis state how. Show both outcomes; the choice is " +
       "theirs. Quantities and decimals: strings. A pair that may not merge answers 409 with errors.code " +
       "(same_account, not_live, portfolio_mismatch, buckets_mismatch or position_buckets_mismatch naming each " +

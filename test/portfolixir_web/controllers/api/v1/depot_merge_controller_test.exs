@@ -340,6 +340,90 @@ defmodule PortfolixirWeb.Api.V1.DepotMergeControllerTest do
     assert_same_figures(position["after"], holding!(ctx, t, heron))
   end
 
+  # User story (S35 closing act; ADR-0050 §7, §16 invariant 12):
+  # As the agent previewing a depot merge where a third depot traded shares
+  # with the two,
+  # I want the preview to list every other depot's position whose figures
+  # the merge restates, with its quantity, cost, average and realized result
+  # before and after,
+  # so that the operator sees a third depot's cost move before confirming.
+  #
+  # Acceptance criteria:
+  # - Depot 3 bought 10 at 100.00, the target 10 at 200.00, the source 10 at
+  #   50.00; Depot 3 transferred 4 to the source, the source 5 to Depot 4,
+  #   the target 2 to Depot 3, Depot 4 1 back to the source; the source sold
+  #   3. Merged without collapse, the source's transfers carry the target's
+  #   average: Depot 3's cost goes 1000 → 841.67, Depot 4's 257.14 → 483.33.
+  # - The "false" outcome's other_depots lists exactly those two positions,
+  #   each with before and after (quantity, cost_basis, avg_cost,
+  #   realized_result), equal to GET /api/v1/portfolios/:id/holdings before
+  #   the apply and right after it.
+  test "invariant 12 holds for the third depots whose cost the merge restates", ctx do
+    %{cash_t: ct, cash_s: cs, source: s, target: t} = ctx
+    third = depot!(ctx.portfolio, ct, "Depot 3")
+    fourth = depot!(ctx.portfolio, ct, "Depot 4")
+    heron = security!("Heron Bond Fund", "HRNB")
+    row!(ctx, "buy", {third, ct}, heron, {"10", "100.00"}, ~D[2025-01-05])
+    row!(ctx, "buy", {t, ct}, heron, {"10", "200.00"}, ~D[2025-01-06])
+    row!(ctx, "buy", {s, cs}, heron, {"10", "50.00"}, ~D[2025-01-07])
+    transfer_row!(ctx, third, s, heron, "4", ~D[2025-02-01])
+    transfer_row!(ctx, s, fourth, heron, "5", ~D[2025-02-10])
+    transfer_row!(ctx, t, third, heron, "2", ~D[2025-02-11])
+    transfer_row!(ctx, fourth, s, heron, "1", ~D[2025-02-12])
+    row!(ctx, "sell", {s, cs}, heron, {"3", "150.00"}, ~D[2025-03-01])
+
+    lines = other_depots!(ctx)
+
+    assert Enum.map(lines, &{&1["securities_account_id"], &1["security_id"]}) ==
+             [{third.id, heron.id}, {fourth.id, heron.id}]
+
+    assert Enum.map(lines, &rounded_costs/1) == [{"1000.00", "841.67"}, {"257.14", "483.33"}]
+    assert_other_depots_hold(ctx, lines, [third, fourth], heron)
+  end
+
+  # User story (S35 closing act; ADR-0050 §7, §16 invariant 12):
+  # As the agent previewing a depot merge after a split,
+  # I want a third depot that received shares from the source listed with
+  # its restated cost on the split basis,
+  # so that the figures I show are the ones the holdings read states after.
+  #
+  # Acceptance criteria:
+  # - Depot 3 bought 10 at 100.00, the target 7 at 110.00, the source 3 at
+  #   130.00; the source transferred 2 to Depot 3; a 3:1 split followed.
+  # - other_depots lists Depot 3 at 36 for 1260 (average 35) before and 36
+  #   for 1232 (average 34.2222…) after, equal to the holdings read before
+  #   the apply and right after it.
+  test "invariant 12 holds for a third depot's cost restated across a split", ctx do
+    %{cash_t: ct, cash_s: cs, source: s, target: t} = ctx
+    third = depot!(ctx.portfolio, ct, "Depot 3")
+    heron = security!("Heron Bond Fund", "HRNB")
+    row!(ctx, "buy", {third, ct}, heron, {"10", "100.00"}, ~D[2025-01-05])
+    row!(ctx, "buy", {t, ct}, heron, {"7", "110.00"}, ~D[2025-01-06])
+    row!(ctx, "buy", {s, cs}, heron, {"3", "130.00"}, ~D[2025-01-07])
+    transfer_row!(ctx, s, third, heron, "2", ~D[2025-02-01])
+
+    {:ok, _split} =
+      Ledger.Splits.book_split(Actor.owner_ui(), %{
+        security_id: heron.id,
+        date: ~D[2025-03-01],
+        ratio_numerator: 3,
+        ratio_denominator: 1
+      })
+
+    assert [line] = other_depots!(ctx)
+    assert {line["securities_account_id"], line["security_id"]} == {third.id, heron.id}
+    assert {line["quantity_before"], line["quantity_after"]} == {"36", "36"}
+    assert figures_of(line["before"]) == {"36", "1260", "35"}
+
+    assert {plain(line["after"]["quantity"]), plain(line["after"]["cost_basis"])} ==
+             {"36", "1232"}
+
+    assert line["after"]["avg_cost"] |> Decimal.new() |> Decimal.round(4) ==
+             Decimal.new("34.2222")
+
+    assert_other_depots_hold(ctx, [line], [third], heron)
+  end
+
   # User story:
   # As the agent whose depot merge was refused,
   # I want the answer to name its code and what to do,
@@ -481,7 +565,8 @@ defmodule PortfolixirWeb.Api.V1.DepotMergeControllerTest do
   #
   # Acceptance criteria:
   # - Collapsing the transfer a third depot made to both lists that depot,
-  #   the security and its quantity before and after, as strings.
+  #   the security and its quantity before and after, and its four figures
+  #   before and after, as strings.
   # - A 1:3 split of one share in each depot lists the split's rounding
   #   difference (0.666667 combined, 0.666666 apart), as strings.
   test "the third depots and the rounding differences answer as strings", ctx do
@@ -522,8 +607,21 @@ defmodule PortfolixirWeb.Api.V1.DepotMergeControllerTest do
                "securities_account_name" => "Depot 3",
                "security_id" => ctx.kestrel.id,
                "security_name" => "Kestrel Industrial Group NV",
+               "currency_code" => "EUR",
                "quantity_before" => "2",
-               "quantity_after" => "6"
+               "quantity_after" => "6",
+               "before" => %{
+                 "quantity" => "2",
+                 "cost_basis" => "200",
+                 "avg_cost" => "100",
+                 "realized_result" => "0"
+               },
+               "after" => %{
+                 "quantity" => "6",
+                 "cost_basis" => "600",
+                 "avg_cost" => "100",
+                 "realized_result" => "0"
+               }
              }
            ]
 
@@ -624,6 +722,45 @@ defmodule PortfolixirWeb.Api.V1.DepotMergeControllerTest do
 
   defp assert_same_figures(preview_figures, holding) do
     assert figures_of(preview_figures) == figures_of(holding)
+  end
+
+  # The "false" outcome's other depots (the worlds hold no key-equal pair).
+  defp other_depots!(ctx) do
+    preview = preview!(ctx)
+    refute preview["choice_required"]
+    preview["outcome_by_collapse_key_equal"]["false"]["other_depots"]
+  end
+
+  defp rounded_costs(line) do
+    {round2(line["before"]["cost_basis"]), round2(line["after"]["cost_basis"])}
+  end
+
+  defp round2(value), do: value |> Decimal.new() |> Decimal.round(2) |> Decimal.to_string()
+
+  # §16 invariant 12 for the other depots: each listed line's before is the
+  # holdings read now, its after the holdings read right after the apply
+  # (quantity, cost_basis, avg_cost; the holdings read states no realized
+  # result), and every other depot's position the apply moves is listed.
+  defp assert_other_depots_hold(ctx, lines, depots, security) do
+    before = Map.new(depots, &{&1.id, holding!(ctx, &1, security)})
+
+    for line <- lines do
+      assert_same_figures(line["before"], Map.fetch!(before, line["securities_account_id"]))
+    end
+
+    apply_merge!(ctx)
+
+    for line <- lines do
+      depot = Enum.find(depots, &(&1.id == line["securities_account_id"]))
+      assert_same_figures(line["after"], holding!(ctx, depot, security))
+    end
+
+    moved =
+      for depot <- depots,
+          figures_of(Map.fetch!(before, depot.id)) != figures_of(holding!(ctx, depot, security)),
+          do: depot.id
+
+    assert Enum.map(lines, & &1["securities_account_id"]) == moved
   end
 
   defp transfer_row!(ctx, from, to, security, quantity, date) do

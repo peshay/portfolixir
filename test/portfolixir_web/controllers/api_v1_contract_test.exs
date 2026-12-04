@@ -146,6 +146,23 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
 
     # --- S35 L2 end ---
 
+    # --- S35 closing act (merges) begin ---
+    # The closing act's merge fixes: the depot merge preview lists every
+    # other depot's restated position with its figures before and after.
+    assert newest["summary"] =~ "Sprint 35, closing act (merges; "
+
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(
+                 &1,
+                 "GET /api/v1/securities_accounts/:id/merge_preview " <>
+                   "(portfolixir.securities_accounts.merge_preview), changed: in both outcomes, " <>
+                   "other_depots[]"
+               ) and &1 =~ "before and after" and &1 =~ "(S35 closing act)")
+           )
+
+    # --- S35 closing act (merges) end ---
+
     # Sprint 34's sprint PR (version 35), found by version from Sprint 35
     # on. Dated 2026-12-03 as entry 34 is (a date is never in the future),
     # so since=2026-12-02 returns both. Each story appends its own items
