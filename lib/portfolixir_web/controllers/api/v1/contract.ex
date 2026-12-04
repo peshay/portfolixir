@@ -45,6 +45,54 @@ defmodule PortfolixirWeb.Api.V1.Contract do
   # Newest first.
   @entries [
     %{
+      version: 36,
+      # Sprint 35's sprint PR. Each story of the sprint appends its own
+      # summary sentence and items between its own markers.
+      date: ~D[2026-12-04],
+      summary:
+        Enum.join(
+          [
+            # --- S35 L1 begin ---
+            "Sprint 35, L1 (#1493, N-05): an update of a buy or sell that stores its cash " <>
+              "and is booked in its cash account's and its security's currency is refused " <>
+              "on gross_amount when the cash misses quantity × price ± fees and taxes, a " <>
+              "settlement_amount sent beside it or not (PATCH /api/v1/transactions/:id and " <>
+              "portfolixir.transactions.update), where a settlement_amount let it pass; a " <>
+              "cross-currency trade keeps ADR-0015's settlement guard. GET " <>
+              "/api/v1/transactions/cash_mismatch (portfolixir.transactions.cash_mismatch) " <>
+              "now lists such a trade stored with a settlement_amount before the fix, never " <>
+              "rewritten."
+            # --- S35 L1 end ---
+          ],
+          " "
+        ),
+      endpoints: [],
+      tools: [],
+      parameters: [
+        # --- S35 L1 begin ---
+        "PATCH /api/v1/transactions/:id (portfolixir.transactions.update), changed: on a " <>
+          "buy or sell storing gross_amount whose currency_code is its cash account's and " <>
+          "its security's, a settlement_amount no longer exempts the patch from the " <>
+          "stated-cash rule (ADR-0053, amendment of 2026-11-02): a patch of quantity, " <>
+          "price, fees, taxes or buy/sell must state gross_amount, and a stated " <>
+          "gross_amount must agree with quantity × price ± fees and taxes, else 422 on " <>
+          "errors.gross_amount (\"does not match quantity × price, fees and taxes — " <>
+          "expected …\" or \"is required when …\"); a cross-currency trade with its " <>
+          "settlement_amount is the settlement guard's, unchanged (#1493)",
+        "GET /api/v1/transactions/cash_mismatch (portfolixir.transactions.cash_mismatch), " <>
+          "changed: rows are every buy or sell with a gross_amount and either no " <>
+          "settlement_amount or a currency_code equal to its cash account's and its " <>
+          "security's, so a one-currency trade stored with a settlement_amount whose cash " <>
+          "misses its figures is listed; the row shape is unchanged and note says the " <>
+          "scope (#1493)"
+        # --- S35 L1 end ---
+      ],
+      removed_endpoints: [],
+      removed_tools: [],
+      prompts: [],
+      removed_prompts: []
+    },
+    %{
       version: 35,
       # Sprint 34's sprint PR. Dated as entry 34 is: a date is never in the
       # future, and since= before it returns both. Each story of the sprint
