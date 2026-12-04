@@ -126,6 +126,11 @@ defmodule Portfolixir.Imports do
   A, #1180) the dry run binds each name the mapping names as the apply under
   that mapping binds it, and resolves the rest as the prefill does: a row's
   count after the operator's choice is what the confirm skips and books.
+
+  `amounts` says what the confirm books, per kind and currency and per file
+  cash-account name, from the dry run's own bookings (Sprint 35 P3, N-03);
+  `:error` without a dry run that ran to its end. See
+  `Applier.reimport_counts/3`.
   """
   @spec reimport_counts(Preview.t(), keyword()) :: %{
           optional(:economic_keys) => {:ok, map()} | :error,
@@ -134,7 +139,8 @@ defmodule Portfolixir.Imports do
           depots: %{String.t() => Applier.layer_counts()},
           securities: %{String.t() => Applier.layer_counts()},
           unseen_names: Applier.unseen_names(),
-          held_back: [Applier.held_back_group()]
+          held_back: [Applier.held_back_group()],
+          amounts: {:ok, Applier.book_amounts()} | :error
         }
   def reimport_counts(%Preview{} = preview, opts \\ []) when is_list(opts) do
     Applier.reimport_counts(preview, import_portfolio_id(opts),
