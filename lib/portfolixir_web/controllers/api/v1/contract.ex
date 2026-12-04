@@ -57,8 +57,13 @@ defmodule PortfolixirWeb.Api.V1.Contract do
             "Sprint 34, C1 (ADR-0062's amendment of 2026-12-03): the widget catalogue " <>
               "offers the size M for four more kinds, data_quality, due, off_target and " <>
               "movers, so a layout may place them at M; no endpoint or tool is added and no " <>
-              "served figure moves."
+              "served figure moves.",
             # --- S34 C1 end ---
+            # --- S34 closing act begin ---
+            "The catalogue's grid.size_rule now says that a size of a kind is one content " <>
+              "at every width (ADR-0062's amendment of 2026-12-03, point 1), replacing " <>
+              "\"each size of a kind shows more of the same\"."
+            # --- S34 closing act end ---
           ],
           " "
         ),
@@ -68,8 +73,12 @@ defmodule PortfolixirWeb.Api.V1.Contract do
         # --- S34 C1 begin ---
         "GET /api/v1/widgets (portfolixir.dashboards.list), changed: widgets[].sizes of " <>
           "data_quality, due, off_target and movers name M, so POST /api/v1/dashboards " <>
-          "and PUT /api/v1/dashboards/:id (portfolixir.dashboards.put) take it for them"
+          "and PUT /api/v1/dashboards/:id (portfolixir.dashboards.put) take it for them",
         # --- S34 C1 end ---
+        # --- S34 closing act begin ---
+        "GET /api/v1/widgets (portfolixir.dashboards.list), changed: grid.size_rule's text " <>
+          "says one content per size at every width"
+        # --- S34 closing act end ---
       ],
       removed_endpoints: [],
       removed_tools: [],

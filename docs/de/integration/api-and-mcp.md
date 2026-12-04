@@ -5918,11 +5918,14 @@ zusammenstellen lässt, ohne den Code zu lesen: `{"data": {"widgets",
   Element und so hoch gezeichnet wie sein Inhalt, jede Zeile danach
   beginnt darunter; `sale_review` nimmt sie), `row_height` (`7rem`: jede Zeile hat im
   breiten Raster eine feste Höhe, und keine Zeile wächst mit ihrem Inhalt,
-  ein Widget zeigt also, was in seine Kachel passt), `size_rule` (jede
-  Größe einer Art zeigt mehr vom Gleichen: S eine Zahl, M die Zahl mit
-  zwei, drei Begleitern, L die Zahl mit ihrem Verlauf, XL die Zahl, ihren
-  Verlauf und eine Aufteilung; eine Größe, die nichts hinzufügt, wird
-  nicht angeboten) und `full`, das sagt, dass `full` eine eigene Seite ist
+  ein Widget zeigt also, was in seine Kachel passt), `size_rule` (seit
+  Sprint 34, Ergänzung von ADR-0062 vom 03.12.2026, Punkt 1: eine Größe
+  einer Art ist auf jeder Breite ein Inhalt; S die Kurzform, eine Zahl,
+  ihre Zeile, der Verlauf im Kleinen oder ein Begleiter und ein Link, nie
+  eine Liste; M das S mit seinen Begleitern oder einer kurzen Liste; L die
+  Zahl mit ihrem Verlauf oder ihrer Liste; XL der Verlauf und eine
+  Aufteilung; was nicht passt, wird ganz weggelassen, nie abgeschnitten;
+  eine Größe, die nichts hinzufügt, wird nicht angeboten) und `full`, das sagt, dass `full` eine eigene Seite ist
   und nie im Raster steht. Seit Sprint 32 (Ergänzung von ADR-0062 vom
   25.11.2026, Punkt 3) sind die Größen `W` und `T` aus Sprint 31 keine
   Größe mehr, und ein Schreibzugriff, der eine nennt, wird mit den

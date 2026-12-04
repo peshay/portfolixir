@@ -166,7 +166,11 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
            }
 
     assert data["grid"]["row_height"] == "7rem"
-    assert data["grid"]["size_rule"] =~ "each size of a kind shows more of the same"
+    # ADR-0062's amendment of 2026-12-03, point 1 (Sprint 34 closing act):
+    # a size is one content at every width, no longer "more of the same".
+    assert data["grid"]["size_rule"] =~ "one content at every width"
+    assert data["grid"]["size_rule"] =~ "S the short form"
+    refute data["grid"]["size_rule"] =~ "more of the same"
 
     assert data["grid"]["full"] =~ "never placed"
 

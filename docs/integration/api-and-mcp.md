@@ -5424,10 +5424,13 @@ without reading the code: `{"data": {"widgets", "groups", "grid",
   item and drawn as tall as its content, every row after it starting
   below it; `sale_review` takes it), `row_height` (`7rem`: every row has a
   fixed height at the wide class, and no row grows with its content, so a
-  widget shows what fits its tile), `size_rule` (each size of a kind shows
-  more of the same: S one figure, M the figure with two or three
-  companions, L the figure with its course, XL the figure, its course and
-  a breakdown; a size that adds nothing is not offered) and `full`, which
+  widget shows what fits its tile), `size_rule` (since Sprint 34, ADR-0062's
+  amendment of 2026-12-03, point 1: a size of a kind is one content at
+  every width; S the short form, a figure, its line, the course in
+  miniature or one companion and one link, never a list; M the S with its
+  companions or a short list; L the figure with its course or list; XL the
+  course and a breakdown; what does not fit is left out whole, never cut;
+  a size that adds nothing is not offered) and `full`, which
   says that `full` is a page of its own, never placed on the grid. Since
   Sprint 32 (ADR-0062's amendment of 2026-11-25, point 3) Sprint 31's
   sizes `W` and `T` are no size, and a write naming one is refused naming
