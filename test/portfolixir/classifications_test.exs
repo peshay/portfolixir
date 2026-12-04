@@ -412,6 +412,47 @@ defmodule Portfolixir.ClassificationsTest do
              )
   end
 
+  # --- S35 L2 begin ---
+  # User story (#1494, N-06 of the security review of 2026-11-11):
+  # As the operator sorting securities in the built-in asset-class tree,
+  # I want a move onto a group node ("Leverage products", "Investment
+  # products") refused,
+  # so that no security stores a group's key as its asset class, a value the
+  # per-row writer refuses.
+  #
+  # Acceptance criteria:
+  # - A move onto a group node answers {:error, :not_an_asset_class} and
+  #   changes no security's stored class.
+  # - A move onto one of the group's classes still lands.
+  test "a move onto a group node of the asset-class tree is refused and stores nothing" do
+    Classifications.ensure_builtins()
+
+    security = security!(%{name: "Kestrel Turbo", asset_class: "equity"})
+    asset = Classifications.list_trees() |> tree("asset_class")
+
+    for group <- ["leverage_products", "investment_products"] do
+      assert {:error, :not_an_asset_class} =
+               Classifications.reclassify_securities(
+                 Portfolixir.Actor.owner_ui(),
+                 [security.id],
+                 category(asset, group).id
+               )
+
+      assert Catalog.get_security(security.id).asset_class == "equity"
+    end
+
+    assert {:ok, 1} =
+             Classifications.reclassify_securities(
+               Portfolixir.Actor.owner_ui(),
+               [security.id],
+               category(asset, "knock_out").id
+             )
+
+    assert Catalog.get_security(security.id).asset_class == "knock_out"
+  end
+
+  # --- S35 L2 end ---
+
   test "seeds the certificate/leverage groups as a hierarchy" do
     Classifications.ensure_builtins()
 

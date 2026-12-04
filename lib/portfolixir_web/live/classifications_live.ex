@@ -2129,8 +2129,24 @@ defmodule PortfolixirWeb.ClassificationsLive do
   # trees write the stored assignment.
   defp do_assign(%{assigns: %{tree: %{reclassify: true}}} = socket, ids, _cid, category_id) do
     case Classifications.reclassify_securities(Actor.owner_ui(), ids, category_id) do
-      {:ok, count} -> {:noreply, socket |> success(moved_message(count)) |> reload_composition()}
-      {:error, reason} -> {:noreply, failure(socket, error_message(reason))}
+      {:ok, count} ->
+        {:noreply, socket |> success(moved_message(count)) |> reload_composition()}
+
+      # --- S35 L2 begin ---
+      # #1494 (N-06): a group node is none of the classes; the refusal names
+      # it and its classes in the page's result slot, far above the
+      # toolbar's move, so it is brought into view and focused, as a
+      # category move's refusal is (#1211).
+      {:error, :not_an_asset_class} ->
+        {:noreply,
+         socket
+         |> failure(group_refusal(socket.assigns.tree, category_id))
+         |> focus_into_view("classifications-result")}
+
+      # --- S35 L2 end ---
+
+      {:error, reason} ->
+        {:noreply, failure(socket, error_message(reason))}
     end
   end
 
@@ -2140,6 +2156,31 @@ defmodule PortfolixirWeb.ClassificationsLive do
       {:error, reason} -> {:noreply, failure(socket, error_message(reason))}
     end
   end
+
+  # --- S35 L2 begin ---
+  # The group and its classes by the page's own names (a built-in tree's
+  # category reads through the catalog's labels); a group no longer on the
+  # page (another tab) is said without its classes.
+  defp group_refusal(%{flat: flat, classification: classification}, category_id) do
+    categories = Enum.map(flat, fn {category, _depth} -> category end)
+
+    case Enum.find(categories, &(&1.id == category_id)) do
+      nil ->
+        gettext("Not moved: a group is none of the asset classes. Pick one of its classes.")
+
+      group ->
+        gettext(
+          "Not moved: “%{group}” groups asset classes and is none itself. Pick one of its classes: %{classes}.",
+          group: ClassificationName.category(classification, group),
+          classes:
+            categories
+            |> Enum.filter(&(&1.parent_id == group.id))
+            |> Enum.map_join(", ", &ClassificationName.category(classification, &1))
+        )
+    end
+  end
+
+  # --- S35 L2 end ---
 
   # Asset-class tree: "unassign" resets each security's asset_class to automatic.
   defp do_unassign(%{assigns: %{tree: %{reclassify: true}}} = socket, ids, _classification_id) do

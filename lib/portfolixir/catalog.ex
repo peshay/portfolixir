@@ -871,6 +871,12 @@ defmodule Portfolixir.Catalog do
   built-in category key), or `nil` to clear it back to "automatic" (inferred on
   read). Returns the count of rows updated.
 
+  Any other code is `{:error, :invalid_asset_class}`, checked before the
+  `update_all`, which skips the per-row changeset's inclusion check: a group
+  node's key of the built-in tree (`leverage_products`) or an unknown code
+  would otherwise be stored (#1494, N-06 of the security review of
+  2026-11-11). Nothing is written or journaled then.
+
   This bulk reclassification is journaled as a single aggregate `update` entry
   on `resource_type: "security"` (resource_id `nil`) carrying the affected ids —
   the guard-armed `securities` table still requires the actor on every row, so
@@ -879,9 +885,25 @@ defmodule Portfolixir.Catalog do
   read under the rows' lock in the same transaction (E25 S6, F43), so a
   mistaken bulk move can be read back.
   """
-  def set_asset_class(%Actor{} = _actor, [], _code), do: 0
+  # --- S35 L2 begin ---
+  def set_asset_class(%Actor{} = _actor, _security_ids, code)
+      when not is_nil(code) and not is_binary(code),
+      do: {:error, :invalid_asset_class}
 
-  def set_asset_class(%Actor{} = actor, security_ids, code) when is_list(security_ids) do
+  def set_asset_class(%Actor{} = actor, security_ids, code) when is_binary(code) do
+    if code in AssetClasses.codes(),
+      do: write_asset_class(actor, security_ids, code),
+      else: {:error, :invalid_asset_class}
+  end
+
+  def set_asset_class(%Actor{} = actor, security_ids, nil),
+    do: write_asset_class(actor, security_ids, nil)
+
+  # --- S35 L2 end ---
+
+  defp write_asset_class(%Actor{} = _actor, [], _code), do: 0
+
+  defp write_asset_class(%Actor{} = actor, security_ids, code) when is_list(security_ids) do
     now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
 
     multi =

@@ -114,6 +114,36 @@ defmodule Portfolixir.JournalTest do
     assert Journal.list_entries(resource_type: "security") == before
   end
 
+  # --- S35 L2 begin ---
+  # User story (#1494, N-06):
+  # As the operator whose securities carry an asset class,
+  # I want the bulk asset-class setter to check the code before it writes,
+  # so that no caller stores a value the per-row writer refuses: a group's
+  # key or any other code outside the set.
+  #
+  # Acceptance criteria:
+  # - A group key or an unknown code answers {:error, :invalid_asset_class},
+  #   for an empty id list too, and changes no row and journals nothing.
+  # - A code of the set and nil (back to automatic) still write.
+  test "set_asset_class/3 refuses a code outside the set before its update_all" do
+    actor = Actor.owner_ui()
+    {:ok, a} = Catalog.create_security(actor, valid_attrs(%{name: "A", asset_class: "equity"}))
+    before = Journal.list_entries()
+
+    for code <- ["leverage_products", "investment_products", "not_a_real_class"],
+        ids <- [[a.id], []] do
+      assert Catalog.set_asset_class(actor, ids, code) == {:error, :invalid_asset_class}
+    end
+
+    assert Catalog.get_security(a.id).asset_class == "equity"
+    assert Journal.list_entries() == before
+
+    assert Catalog.set_asset_class(actor, [a.id], "warrant") == 1
+    assert Catalog.set_asset_class(actor, [a.id], nil) == 1
+  end
+
+  # --- S35 L2 end ---
+
   test "set_asset_class/3 on an empty id list is a no-op (returns 0, journals nothing)" do
     actor = Actor.owner_ui()
     before = Journal.list_entries()
