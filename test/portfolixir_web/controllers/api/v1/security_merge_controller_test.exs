@@ -17,6 +17,7 @@ defmodule PortfolixirWeb.Api.V1.SecurityMergeControllerTest do
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Classifications
+  alias Portfolixir.Clock
   alias Portfolixir.Input.BoundedDate
   alias Portfolixir.Journal
   alias Portfolixir.Knowledge.Events
@@ -623,6 +624,46 @@ defmodule PortfolixirWeb.Api.V1.SecurityMergeControllerTest do
     assert {portfolio_id, depot_id, split_id} == {ctx.portfolio.id, ctx.depot.id, t_split.id}
   end
 
+  # User story (#1584; ADR-0004's amendment of 2026-12-03):
+  # As the agent previewing a security merge where the duplicate holds a buy
+  # dated after today,
+  # I want the preview to count a booking from its date, as the holdings
+  # read does,
+  # so that the figures promised today are the ones the app reads before
+  # the apply and right after it (ADR-0050 §16 invariant 12, its note of
+  # 2026-12-04).
+  #
+  # Acceptance criteria:
+  # - The target bought 10 at 50.00; the source bought 3 at 50.00 and has a
+  #   buy of 2 at 60.00 dated 30 days ahead.
+  # - GET merge_preview states the source at 3 for 150 and the target after
+  #   at 13 for 650, each equal to GET /api/v1/portfolios/:id/holdings
+  #   before the apply and right after it.
+  test "invariant 12 holds when a booking is dated after today", ctx do
+    buy!(ctx, ctx.target, "10", "50.00", ~D[2025-01-10])
+    buy!(ctx, ctx.source, "3", "50.00", ~D[2025-01-20])
+    buy!(ctx, ctx.source, "2", "60.00", Date.add(Clock.today(), 30))
+
+    preview = preview!(ctx)
+
+    assert [position] = preview["outcome_by_collapse_key_equal"]["false"]["positions"]
+    assert figures_of(position["source"]) == {"3", "150", "50"}
+    assert figures_of(position["after"]) == {"13", "650", "50"}
+    assert figures_of(position["source"]) == figures_of(holding!(ctx, ctx.source))
+    assert figures_of(position["target"]) == figures_of(holding!(ctx, ctx.target))
+
+    ctx.conn
+    |> post("/api/v1/securities/#{ctx.source.id}/merge", %{
+      target_id: ctx.target.id,
+      plan_digest: preview["plan_digest"],
+      identity_choice: "keep_target_isin",
+      isin_changed_on: "2025-05-01"
+    })
+    |> json_response(201)
+
+    assert figures_of(position["after"]) == figures_of(holding!(ctx, ctx.target))
+  end
+
   # The target holds 12 (bought 10 and 2); the source holds 5 (a buy of 3
   # and the same buy of 2 on the same day as the target's, the key-equal
   # pair). Each has a quote on 2025-03-03 (the source's typed by hand); the
@@ -674,6 +715,23 @@ defmodule PortfolixirWeb.Api.V1.SecurityMergeControllerTest do
 
     Map.put(ctx, :buy, buy)
   end
+
+  defp holding!(ctx, security) do
+    ctx.conn
+    |> get("/api/v1/portfolios/#{ctx.portfolio.id}/holdings")
+    |> json_response(200)
+    |> Map.fetch!("data")
+    |> Enum.find(
+      &(&1["securities_account_id"] == ctx.depot.id and &1["security_id"] == security.id)
+    )
+  end
+
+  defp figures_of(figures) do
+    {plain(figures["quantity"]), plain(figures["cost_basis"]), plain(figures["avg_cost"])}
+  end
+
+  defp plain(value),
+    do: value |> Decimal.new() |> Decimal.normalize() |> Decimal.to_string(:normal)
 
   defp preview!(ctx) do
     ctx.conn
