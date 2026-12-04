@@ -434,12 +434,12 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
   # so that the widget shows what the Snapshots page compares.
   #
   # Acceptance criteria:
-  # - S (the template's until Sprint 33) and M (Sprint 31's W): the latest as-of date and the count equal
-  #   GET /api/v1/snapshots; „seitdem“ equals real_ttwror of
-  #   GET /api/v1/portfolios/:id/snapshots/:id/comparison. At S, since
-  #   Sprint 34 C2, the return since is the figure, the date and the count
-  #   its line, in one markup (until then a wide and a compact form).
-  # - M's compact form: the count and the date, the change beside the date.
+  # - S (the template's until Sprint 33) and M (Sprint 31's W): the latest
+  #   as-of date equals GET /api/v1/snapshots; „seitdem“ equals real_ttwror
+  #   of GET /api/v1/portfolios/:id/snapshots/:id/comparison. Since Sprint
+  #   34 C2 (S) and C4 (M) the return since is the figure and the date its
+  #   line, in one markup (until then a wide and a compact form); S's line
+  #   ends in the count, M's in the snapshot's name.
   # - „Vergleichen →“ opens the latest snapshot's comparison.
   test "„Snapshots“ draws the snapshots' list and the latest comparison", %{conn: conn} do
     world = seed()
@@ -463,18 +463,11 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
 
     date = Format.date(Date.from_iso8601!(latest["as_of"]))
 
-    assert text(slot(doc, "dashboard-snapshots", "figure")) == percent(comparison["real_ttwror"])
-    assert compact(doc, "dashboard-snapshots") == []
-
-    for {widget, form} <- [
-          {"dashboard-snapshots", &slot(&1, "dashboard-snapshots", "line")},
-          {"dashboard-snapshots-2", &wide(&1, "dashboard-snapshots-2")}
-        ] do
-      drawn = form.(doc)
-      assert text(Floki.find(drawn, "[data-role='snapshots-latest']")) == date
-
-      assert text(Floki.find(drawn, "[data-role='snapshots-count']")) ==
-               "latest of #{length(list)}"
+    for widget <- ["dashboard-snapshots", "dashboard-snapshots-2"] do
+      assert text(slot(doc, widget, "figure")) == percent(comparison["real_ttwror"])
+      assert compact(doc, widget) == []
+      line = slot(doc, widget, "line")
+      assert text(Floki.find(line, "[data-role='snapshots-latest']")) == date
 
       assert ["/snapshots?snapshot=#{latest["id"]}"] ==
                doc
@@ -482,28 +475,16 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
                |> Floki.attribute("href")
     end
 
-    assert text(Floki.find(wide(doc, "dashboard-snapshots-2"), "[data-role='snapshots-since']")) ==
-             percent(comparison["real_ttwror"])
+    assert text(
+             Floki.find(slot(doc, "dashboard-snapshots", "line"), "[data-role='snapshots-count']")
+           ) == "latest of #{length(list)}"
 
-    for widget <- ["dashboard-snapshots-2"] do
-      compact = compact(doc, widget)
-
-      assert text(
-               Floki.find(compact, "[data-compact-role='snapshots-count'] .widget-row__figure")
-             ) ==
-               "#{length(list)}"
-
-      assert text(Floki.find(compact, "[data-compact-role='snapshots-latest'] .widget-row__name")) =~
-               date
-
-      assert text(
-               Floki.find(compact, "[data-compact-role='snapshots-latest'] .widget-row__figure")
-             ) =~
-               percent(comparison["real_ttwror"])
-    end
-
-    assert text(Floki.find(wide(doc, "dashboard-snapshots-2"), "[data-role='snapshots-name']")) =~
-             latest["name"]
+    assert text(
+             Floki.find(
+               slot(doc, "dashboard-snapshots-2", "line"),
+               "[data-role='snapshots-name']"
+             )
+           ) == latest["name"]
   end
 
   # User story (Sprint 32 E4; board ux-design-2026-11-25-sprint32/01 ④;
@@ -514,11 +495,13 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
   # so that the larger tile is read as quickly as the small one.
   #
   # Acceptance criteria:
-  # - M: the total with two companions side by side, each the API's for
-  #   the item's period — the value (GET /api/v1/valuation), the period's
-  #   TTWROR and its result, end value less start value less net external
-  #   flows of GET /api/v1/performance for the same period — 1J by
-  #   default, 3M on ?period=3m; no chart, no strip.
+  # - M: since Sprint 34 C4 its S (the total, GET /api/v1/valuation, and
+  #   the period's TTWROR) and three companions, each the API's for the
+  #   item's period: its result, end value less start value less net
+  #   external flows of GET /api/v1/performance for the same period, its
+  #   IRR (under a year the period's MWR) and the cash quote — 1J by
+  #   default, 3M on ?period=3m; no chart, no strip, no compact form.
+  #   The companions' own test: dashboard_m_companions_test.exs.
   # - L: the total, its change over the period (the same TTWROR) and the
   #   value's course over the period as a line; no strip.
   # - Sprint 31's strip of four answers is drawn at no size.
@@ -540,17 +523,21 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
       |> Format.signed_decimal(2)
     end
 
-    m = wide(doc, "dashboard-wealth")
+    m = Floki.find(doc, "#dashboard-wealth")
 
-    assert text(Floki.find(m, "[data-role='total-figure-value']")) ==
-             money(valuation["total_with_cash"]) <> " " <> valuation["base_currency"]
+    assert text(Floki.find(m, "[data-slot='figure'] [data-count-digits]")) ==
+             money(valuation["total_with_cash"])
 
-    assert text(Floki.find(m, "[data-role='total-figure-ttwror']")) == percent(one_year["ttwror"])
+    assert text(slot(doc, "dashboard-wealth", "line")) ==
+             percent(one_year["ttwror"]) <> " TTWROR · 1Y"
 
-    assert text(Floki.find(m, "[data-role='total-figure-result']")) ==
+    assert text(Floki.find(m, "[data-role='total-result'] dd")) ==
              result.(one_year) <> " " <> one_year["base_currency"]
 
-    assert text(Floki.find(m, "dt")) == "Value TTWROR · 1Y Result · 1Y"
+    assert text(Floki.find(m, "[data-slot='companions'] dt")) ==
+             "Result · 1Y IRR · 1Y Cash quote"
+
+    assert compact(doc, "dashboard-wealth") == []
     assert Floki.find(m, "svg") == []
     assert Floki.find(doc, "#dashboard-kpi-strip, [data-role^='kpi-']") == []
 
@@ -566,19 +553,24 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
     from = today |> Date.shift(month: -3) |> Date.add(1) |> Date.to_iso8601()
     quarter = api("/api/v1/performance?from=#{from}&to=#{Date.to_iso8601(today)}")
     doc = loaded(conn, "/?period=3m")
-    m = wide(doc, "dashboard-wealth")
+    m = Floki.find(doc, "#dashboard-wealth")
 
-    assert text(Floki.find(m, "[data-role='total-figure-ttwror']")) == percent(quarter["ttwror"])
+    assert text(slot(doc, "dashboard-wealth", "line")) ==
+             percent(quarter["ttwror"]) <> " TTWROR · 3M"
 
-    assert text(Floki.find(m, "[data-role='total-figure-result']")) ==
+    assert text(Floki.find(m, "[data-role='total-result'] dd")) ==
              result.(quarter) <> " " <> quarter["base_currency"]
+
+    # Under a year the money-weighted figure is the period's MWR.
+    assert text(Floki.find(m, "[data-role='total-irr'] dd")) == percent(quarter["mwr"])
+    assert text(Floki.find(m, "[data-role='total-irr'] dt")) == "MWR · 3M"
 
     assert text(Floki.find(wide(doc, "dashboard-wealth-2"), "[data-role='card-period-change']")) ==
              percent(quarter["ttwror"]) <> " TTWROR · 3M"
 
     assert text(
              Floki.find(
-               compact(doc, "dashboard-wealth"),
+               compact(doc, "dashboard-wealth-2"),
                "[data-compact-role='total'] .widget-total__sub"
              )
            ) ==

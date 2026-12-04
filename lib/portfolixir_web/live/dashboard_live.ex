@@ -3072,12 +3072,11 @@ defmodule PortfolixirWeb.DashboardLive do
       |> assign(:uid, assigns.item.uid)
       # Sprint 32 E4 (board ux-design-2026-11-25-sprint32/01 ④; each size
       # more of the same): at S the total, its change over the item's
-      # period and the period's value line; at M the total with two
-      # companions, the period's TTWROR and its result; at L the total,
-      # the same change and the value's course over the period. Sprint
-      # 31's strip of four answers (TTWROR with IRR, cash quote, last
-      # booking, newest quote) is gone: it was a second widget in this
-      # one's frame.
+      # period and the period's value line; at L the total, the same
+      # change and the value's course over the period. Since Sprint 34 C4
+      # (ADR-0062's amendment of 2026-12-03, point 1; the content table's
+      # M) an M is its S and three companions, the old Overview strip's
+      # cells: the period's result, its IRR and the cash quote.
       |> assign(
         :change,
         Map.get(assigns.performance, {assigns.item.scope, assigns.item.period})
@@ -3129,7 +3128,7 @@ defmodule PortfolixirWeb.DashboardLive do
       <%!-- Sprint 34 C2 (ADR-0062's amendment of 2026-12-03, point 1): at S,
            at every width, the total and its currency, the period's TTWROR
            under it and the value's course in miniature, drawn once. --%>
-      <:shared :if={@item.size == "S"}>
+      <:shared :if={@item.size in ["S", "M"]}>
         <Widget.short :if={@card} role="total-short">
           <:figure>
             <a id={"dashboard-wealth-card" <> @uid} href={@wealth_href} class="widget-total">
@@ -3150,8 +3149,11 @@ defmodule PortfolixirWeb.DashboardLive do
             </a>
           </:figure>
           <:line><.period_change change={{@change, @item.period}} /></:line>
-          <:companion :if={is_map(@change)}>
+          <:companion :if={@item.size == "S" && is_map(@change)}>
             <Line.sparkline values={Enum.map(@change.result.series, & &1.value)} role="total-spark" />
+          </:companion>
+          <:companion :if={@item.size == "M"}>
+            <.total_value_companions card={@card} change={{@change, @item.period}} />
           </:companion>
         </Widget.short>
         <.wealth_value
@@ -3175,20 +3177,13 @@ defmodule PortfolixirWeb.DashboardLive do
         wealth_href={@wealth_href}
         size={@item.size}
       />
-      <.total_value_figures
-        :if={@item.size == "M"}
-        card={@card}
-        uid={@uid}
-        change={{@change, @item.period}}
-        wealth_href={@wealth_href}
-      />
       <Line.chart
         :if={@item.size == "L" && is_map(@change) && length(@change.result.series) > 1}
         id={"dashboard-wealth-line" <> @uid}
         points={@change.result.series}
         currency={@change.result.base_currency}
       />
-      <:compact :if={@item.size != "S"}>
+      <:compact :if={@item.size == "L"}>
         <.total_value_compact
           card={@card}
           wealth_href={@wealth_href}
@@ -4013,46 +4008,65 @@ defmodule PortfolixirWeb.DashboardLive do
     """
   end
 
-  attr(:card, :any, required: true)
-  attr(:uid, :string, required: true)
-  attr(:change, :any, required: true)
-  attr(:wealth_href, :string, required: true)
+  attr(:card, :map, required: true)
 
-  # Sprint 32 E4 (board ux-design-2026-11-25-sprint32/01 ④, its W, our
-  # M): the total with two companions, side by side, no chart — the value
-  # (the valuation read's), the period's TTWROR and the period's result,
-  # the performance read's end value less its start value and its net
-  # external flows (`GET /api/v1/performance` for the item's period: the
-  # same three figures, so the result reproduces from the read). Each slot
+  attr(:change, :any,
+    required: true,
+    doc: "`{read, period}`, the item's period's performance read"
+  )
+
+  # „Gesamtwert“ M's companions (Sprint 34 C4; the content table's M, the
+  # old Overview strip's cells): the period's result, the performance
+  # read's end value less its start value and its net external flows; its
+  # money-weighted return, the IRR or under a year the period's MWR, by
+  # the function „Kennzahlen“ and Wealth's band use; both as `GET
+  # /api/v1/performance` answers them for the item's period. Then the cash
+  # quote, the valuation read's (`GET /api/v1/valuation`). Each cell
   # holds its place while its read runs.
-  defp total_value_figures(%{change: {read, period}} = assigns) do
+  defp total_value_companions(%{change: {read, period}} = assigns) do
     assigns = assign(assigns, read: read, label: Widget.period_label(period))
 
     ~H"""
-    <dl class="widget-total-figures" data-role="total-figures">
-      <div>
-        <dt><%= gettext("Value") %></dt>
-        <dd>
-          <a :if={@card} href={@wealth_href} class="num" data-role="total-figure-value"><%= Format.money(@card.valuation.total_with_cash) %> <small class="value-suffix"><%= @card.valuation.base_currency %></small></a>
-          <span :if={is_nil(@card)} class="value-skeleton" aria-hidden="true"></span>
-        </dd>
-      </div>
-      <div>
-        <dt><%= gettext("TTWROR · %{period}", period: @label) %></dt>
-        <dd class="num" data-role="total-figure-ttwror"><.change_figure read={@read} /></dd>
-      </div>
-      <div>
-        <dt><%= gettext("Result · %{period}", period: @label) %></dt>
-        <dd class="num" data-role="total-figure-result">
-          <%= if is_map(@read) do %>
-            <span class={money_sign_class(period_result(@read.result))}><%= Format.signed_decimal(period_result(@read.result), 2) %></span> <small class="value-suffix"><%= @read.result.base_currency %></small>
-          <% else %>
-            <span :if={is_nil(@read)} class="value-skeleton" aria-hidden="true"></span>
-            <span :if={@read == :error}>—</span>
-          <% end %>
-        </dd>
-      </div>
-    </dl>
+    <Widget.companions>
+      <:cell label={gettext("Result · %{period}", period: @label)} role="total-result">
+        <%= if is_map(@read) do %>
+          <span class={money_sign_class(period_result(@read.result))}><%= Format.signed_decimal(period_result(@read.result), 2) %></span> <small class="value-suffix"><%= @read.result.base_currency %></small>
+        <% else %>
+          <.pending_figure read={@read} />
+        <% end %>
+      </:cell>
+      <:cell
+        label={money_weighted_label(@read) <> " · " <> @label}
+        role="total-irr"
+      >
+        <%= if is_map(@read) do %>
+          <span class={sign_class(KeyFiguresWidget.money_weighted_value(@read.result))}><%= percent_or_dash(KeyFiguresWidget.money_weighted_value(@read.result)) %></span>
+        <% else %>
+          <.pending_figure read={@read} />
+        <% end %>
+      </:cell>
+      <:cell label={gettext("Cash quote")} role="total-cash-quote">
+        <%= Format.percent(@card.valuation.cash_quote) %> %
+      </:cell>
+    </Widget.companions>
+    """
+  end
+
+  defp money_weighted_label(read) when is_map(read),
+    do: KeyFiguresWidget.money_weighted_label(read.result)
+
+  defp money_weighted_label(_read), do: KeyFiguresWidget.money_weighted_label(nil)
+
+  defp percent_or_dash(%Decimal{} = value), do: signed_percent(value) <> "%"
+  defp percent_or_dash(_none), do: "—"
+
+  attr(:read, :any, required: true)
+
+  # A figure's slot while its read runs, a dash when it failed.
+  defp pending_figure(assigns) do
+    ~H"""
+    <span :if={is_nil(@read)} class="value-skeleton" aria-hidden="true"></span>
+    <span :if={@read == :error}>—</span>
     """
   end
 

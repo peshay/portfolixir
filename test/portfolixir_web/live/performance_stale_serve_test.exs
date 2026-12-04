@@ -210,6 +210,32 @@ defmodule PortfolixirWeb.PerformanceStaleServeTest do
     assert html =~ "dashboard-wealth-card"
   end
 
+  # Sprint 34 C4 (the orchestrator's finding on C5's „Überblick“, which
+  # places „Gesamtwert“ at M on `/`): the M serves the last known figure as
+  # S and L do (#1090, UX-DR20), never a bare skeleton.
+  test "„Gesamtwert“ at M serves the last known YTD figure labelled, then swaps", %{conn: conn} do
+    world = seeded_world!()
+    buy!(world, Date.add(Date.utc_today(), -30), "100")
+    supersede!(world)
+
+    {:ok, dashboard} =
+      Portfolixir.Dashboards.create_dashboard(Actor.owner_ui(), %{
+        "name" => "Mittel",
+        "layout" => [%{"kind" => "total_value", "size" => "M", "col" => 1, "row" => 1}]
+      })
+
+    {:ok, view, html} = live(conn, "/dashboards/#{dashboard.id}")
+    tile = html |> Floki.parse_document!() |> Floki.find("#dashboard-wealth")
+
+    assert [_] = Floki.find(tile, "[data-role='overview-stale']")
+    assert Floki.text(tile) =~ "Last known:"
+    assert Floki.text(tile) =~ "Recomputing"
+
+    tile = view |> render_async() |> Floki.parse_document!() |> Floki.find("#dashboard-wealth")
+    assert Floki.find(tile, "[data-role='overview-stale']") == []
+    assert [_] = Floki.find(tile, "[data-slot='figure'] #dashboard-wealth-card")
+  end
+
   test "without a superseded generation the dashboard shows the plain skeleton", %{conn: conn} do
     world = seeded_world!()
     buy!(world, Date.add(Date.utc_today(), -30), "100")

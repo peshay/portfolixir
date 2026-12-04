@@ -4,8 +4,9 @@
 // G1), driven in a real Chromium by test/browser/dashboard_lines_test.exs,
 // which boots the endpoint on the review seed, stores a fresh copy of the
 // template „Überblick“ and of the theme „Rücksetzer“ (and, since G2, a
-// third with „Gesamtwert“ at M and L), and passes the base URL, the mode
-// and the dashboards' ids as JSON in the only argument.
+// third with „Gesamtwert“ at M and L; since C3 a fourth with the new M's;
+// since C4 a fifth with the M's that draw companions), and passes the base
+// URL, the mode and the dashboards' ids as JSON in the only argument.
 //
 // On the grid (a dashboard 720 px wide or more) each 7rem unit row carries
 // the tracks title, figure, line, companions, rest and foot, and a tile is
@@ -40,7 +41,8 @@
 // mode "attack" is the walk's own check: it shifts one tile's footer down
 // by 6 px and one tile's title by 6 px, puts a list into an S, draws an
 // M's figure 200 px taller and lays an empty box over an M (on the
-// dashboard of M's), cuts an
+// dashboard of M's), moves „Kennzahlen“ M's last companion across the
+// tile's bottom edge, cuts an
 // S's line at its edge and with an ellipsis, cuts a name slot with an
 // ellipsis, and answers what the rules named.
 //
@@ -491,6 +493,26 @@ async function attack(browser) {
     await page.evaluate(() => {
       document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget[data-size='M'] [data-slot='figure']").style.paddingBottom = "";
     });
+  }
+  // Sprint 34 C4 (#1358: „Kennzahlen“ M cut its TTWROR and IRR at the
+  // tile's bottom): its last companion's figure moved so it stands across
+  // the tile's bottom edge, its layout unchanged: named as cut.
+  await open(page, "/dashboards/" + dashboards.companions);
+  await walkDown(page);
+  {
+    const shifted = await page.evaluate(() => {
+      const tile = document.querySelector(
+        "[data-role='dashboard-grid'] > .dashboard-widget[data-widget-kind='wealth_key_figures'][data-size='M']"
+      );
+      const dd = [...tile.querySelectorAll("[data-slot='companions'] dd")].pop();
+      const t = tile.getBoundingClientRect();
+      const r = dd.getBoundingClientRect();
+      dd.style.position = "relative";
+      dd.style.top = t.bottom - r.top - r.height / 2 + "px";
+      return tile.id;
+    });
+    const found = cutRules(await cuts(page), at);
+    caught.bottom = { shifted, errors: found.filter((e) => e.includes(shifted)) };
   }
   await open(page, "/dashboards/" + dashboards.overview);
   await walkDown(page);

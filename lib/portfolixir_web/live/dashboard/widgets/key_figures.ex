@@ -34,7 +34,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
 
     * **Zeile** — board 06's variant A;
     * **S** — the total and its split;
-    * **M** — the total and the three returns;
+    * **M** — its S, and the period's result, TTWROR and IRR as its
+      companions, each in its slot (Sprint 34 C4; #1358: the returns in
+      the body were cut at the tile's bottom);
     * **compact** — the total, then the three returns and the bridge as
       rows.
   """
@@ -222,20 +224,33 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
              content table's S): at every width the total incl. cash, at the
              secondary size so it fits the 3-column tile in every font (the
              anatomy walk), and its split into securities and cash. --%>
-        <Widget.short :if={@item.size == "S" && @valuation} role="kf-total">
+        <%!-- Sprint 34 C4 (the content table's M; #1358): an M is its S, and
+             the period's result, TTWROR and IRR in the companions' slot,
+             where the body cut them at the tile's bottom. --%>
+        <Widget.short :if={@item.size in ["S", "M"] && @valuation} role="kf-total">
           <:figure>
             <Widget.figure size={:secondary}>
               <%= Format.money(@valuation.total_with_cash) %>
               <:unit><%= @valuation.base_currency %></:unit>
             </Widget.figure>
           </:figure>
-          <:line><.split valuation={@valuation} /></:line>
+          <:line :if={@item.size == "S"}><.split valuation={@valuation} /></:line>
+          <%!-- At M the split in words, as the board's M draws it: the bar
+               and the cash quote gave the line a second and a third line
+               in DejaVu Sans, and the tile grew past its two units. --%>
+          <:line :if={@item.size == "M"}>
+            <span data-role="kf-securities"><%= gettext("Securities") %> <b class="num"><%= Format.money(@valuation.total_value) %></b></span>
+            · <span data-role="kf-cash"><%= gettext("Cash") %> <b class="num"><%= Format.money(@valuation.total_cash) %></b></span>
+          </:line>
+          <:companion :if={@item.size == "M"}>
+            <.companions performance={@performance} label={@label} />
+          </:companion>
         </Widget.short>
       </:shared>
-      <div :if={@valuation && @item.size != "S"} class={["key-figures", "key-figures--" <> String.downcase(@item.size)]}>
+      <div :if={@valuation && @item.size == "row"} class={["key-figures", "key-figures--" <> String.downcase(@item.size)]}>
         <div class="key-figures__total">
           <.total valuation={@valuation} size={:m} />
-          <.split :if={@item.size != "M"} valuation={@valuation} />
+          <.split valuation={@valuation} />
         </div>
         <div class="key-figures__returns">
           <.returns performance={@performance} label={@label} />
@@ -249,7 +264,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
         end_date={@performance.end_date}
         multiple={@performance.wealth_multiple}
       />
-      <:compact :if={@item.size != "S"}>
+      <:compact :if={@item.size == "row"}>
         <%= if @valuation do %>
           <%!-- A row, whose figure is never cut. --%>
           <Widget.row title={pgettext("key figures", "Total value")} data-compact-role="key-figures-total">
@@ -388,6 +403,31 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
     """
   end
 
+  attr(:performance, :map, default: nil)
+  attr(:label, :string, required: true)
+
+  # The M's companions: the same three figures as `returns/1`, each a
+  # label over its figure; a dash where the performance read refused.
+  defp companions(assigns) do
+    ~H"""
+    <Widget.companions>
+      <:cell label={gettext("Result") <> " · " <> @label} role="kf-result">
+        <%= if @performance do %>
+          <span class={sign_class(result(@performance))}><%= Format.signed_decimal(result(@performance), 2) %></span> <small class="value-suffix"><%= @performance.base_currency %></small>
+        <% else %>
+          —
+        <% end %>
+      </:cell>
+      <:cell label={gettext("TTWROR") <> " · " <> @label} role="kf-ttwror">
+        <span class={@performance && sign_class(@performance.ttwror)}><%= if @performance, do: percent(@performance.ttwror), else: "—" %></span>
+      </:cell>
+      <:cell label={money_weighted_label(@performance) <> " · " <> @label} role="kf-irr">
+        <span class={@performance && sign_class(money_weighted_value(@performance))}><%= if @performance, do: percent(money_weighted_value(@performance)), else: "—" %></span>
+      </:cell>
+    </Widget.companions>
+    """
+  end
+
   attr(:bridge, :map, required: true)
   attr(:currency, :string, required: true)
   attr(:start_date, :any, required: true)
@@ -454,11 +494,16 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
 
   defp apart(_performance, _valuation, _today), do: nil
 
-  defp money_weighted_label(%{} = performance) do
+  @doc """
+  The money-weighted figure's name: „IRR“, or „MWR“ under a year, as
+  `money_weighted_value/1` reads it; „IRR“ while there is no read.
+  """
+  @spec money_weighted_label(map() | nil) :: String.t()
+  def money_weighted_label(%{} = performance) do
     if short_window?(performance), do: gettext("MWR"), else: gettext("IRR")
   end
 
-  defp money_weighted_label(_none), do: gettext("IRR")
+  def money_weighted_label(_none), do: gettext("IRR")
 
   defp money_weighted_sub(%{} = performance) do
     if short_window?(performance),

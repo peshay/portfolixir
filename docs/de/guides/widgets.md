@@ -40,8 +40,9 @@ mix test test/browser/widget_gallery_test.exs --only gallery
 
 Die Summe der Ansicht des Widgets mit ihrer Währung. **S** die Summe, die
 TTWROR des Zeitraums darunter und den Verlauf des Werts im Kleinen; **M**
-die Summe mit der TTWROR des Zeitraums und seinem Ergebnis nebeneinander;
-**L** die Summe, ihre Veränderung und den Verlauf des Werts im Zeitraum. Was
+die Summe und die TTWROR des Zeitraums, darunter nebeneinander das
+Ergebnis des Zeitraums, seinen IRR (unter einem Jahr den MWR des
+Zeitraums) und die Cashquote; **L** die Summe, ihre Veränderung und den Verlauf des Werts im Zeitraum. Was
 die Summe auslässt, steht im Fuß: bei S und M in kurzen Worten, der ganze
 Satz in ihrem Tooltip; bei L der ganze Hinweis mit den Namen.
 
@@ -288,8 +289,11 @@ Kursrenditen, jede mit ihrem Balken.
 `snapshots` · Größen S, M
 
 Das Datum des letzten Snapshots, wie viele es gibt und die echte TTWROR
-seitdem, mit ihrer Tageslinie: **S** beginnt mit der TTWROR seitdem; **M**
-mit dem Datum und nennt auch den Snapshot.
+seitdem: **S** beginnt mit der TTWROR seitdem, darunter Datum und Anzahl,
+daneben ihre Tageslinie; **M** beginnt ebenso, nennt den Snapshot neben
+dem Datum und setzt darunter, was der eingefrorene Bestand erzielt hat,
+die seitdem gebuchten Handelskosten und wie viele Wertpapiere der
+Vergleich nicht bewerten konnte und auslässt.
 
 **Quelle:**
 
@@ -781,8 +785,8 @@ dessen letztem Tag, „am <Datum>“, und wird nicht mit dem heutigen
 Gesamtwert verglichen). Die Brücke zeigt die Zahlen der Wertentwicklung
 selbst auf den Cent; wo die gerundeten Cents nicht aufgehen, steht die
 Differenz daneben, nie in eine Zahl verschoben. **S** zeichnet den
-Gesamtwert und seine Aufteilung, **M** den Gesamtwert und die drei
-Renditen, **Zeile** alles.
+Gesamtwert und seine Aufteilung, **M** den Gesamtwert, seine Aufteilung
+und darunter nebeneinander die drei Renditen, **Zeile** alles.
 
 **Quelle:**
 
