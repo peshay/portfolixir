@@ -149,15 +149,16 @@ defmodule Portfolixir.Invariants.CssSharedComponentsTest do
   # - One top-level rule names `.link-button:focus-visible`,
   #   `.data-note a:focus-visible` and `.search-field:focus-within` (the
   #   stacked chart's drill links and breadcrumb between them since the
-  #   Sprint 27 closing act, D5, and the version link since Sprint 28's,
-  #   D4) and draws the 2 px accent outline at a 2 px
+  #   Sprint 27 closing act, D5, the version link since Sprint 28's, D4,
+  #   and the Transactions summary's not-summed link since Sprint 35's,
+  #   A1) and draws the 2 px accent outline at a 2 px
   #   offset.
   # - The search field's input keeps `outline: none`: the field, which holds
   #   the glyph and the input, draws the ring around both.
   test "link-buttons, links in a note and the search fields draw the house ring" do
     [_, body] =
       Regex.run(
-        ~r/\n\.link-button:focus-visible,\n\.data-note a:focus-visible,\n(?:(?:\.stack-|a\.sidebar-version__)[^{}\n]+,\n)*\.search-field:focus-within \{([^}]*)\}/,
+        ~r/\n\.link-button:focus-visible,\n\.data-note a:focus-visible,\n(?:(?:\.stack-|a\.sidebar-version__|\.summary-left-out)[^{}\n]+,\n)*\.search-field:focus-within \{([^}]*)\}/,
         @css
       ) || flunk("no shared focus rule for link-buttons, note links and search fields")
 
