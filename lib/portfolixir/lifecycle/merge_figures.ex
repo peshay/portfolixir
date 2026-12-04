@@ -6,8 +6,8 @@ defmodule Portfolixir.Lifecycle.MergeFigures do
   merge (`Portfolixir.Lifecycle.DepotMerge`) and the security merge
   (`Portfolixir.Lifecycle.SecurityMerge`); the cash merge
   (`Portfolixir.Lifecycle.CashMerge`) states a collapse's positions
-  through the same function (`collapsed_positions/3`; ADR-0050's note of
-  2026-12-04, R-006).
+  (`collapsed_positions/3`) and flows (`collapse_flow_effects/1`) through
+  the same functions (ADR-0050's note of 2026-12-04; R-006, R-016).
 
   Two folds over the same legs of `Portfolixir.Ledger.Projection.effects/1`,
   replayed in the shared order (`Projection.replay_sort/1`):
@@ -265,27 +265,35 @@ defmodule Portfolixir.Lifecycle.MergeFigures do
   invariant 9, issue 957), in the order of the pairs, then the flows it moves
   into a later balance anchor (`collapse_flow_changes/1`, kind `:absorbed`,
   `currency_code` its cash account's currency). `[]` without pairs. Every change carries every key, `nil` where it does
-  not apply.
+  not apply. All three merges list a collapse's flows through this one rule
+  (ADR-0050's note of 2026-12-04; R-016).
 
     * `:removed` — a collapsed delivery: its units entered or left the
       portfolio, an external flow on its date in its depot. `quantity` is the
       change in the units that day's flow carries (the leg negated), `change`
       their value at the delivery's booked price in `currency_code`
       (`valued_at: :booked_price`), or `nil` where the walk values them at
-      the day's price (`valued_at: :market`), as `Performance` does (#779);
-    * `:boundary_removed` — a collapsed security transfer, buy or sell with
-      exactly one leg in view `view_id`: a flow across that view's boundary,
-      never one of the portfolio's own walk. One change per view it
-      straddles. A transfer names the in-view leg's depot and is valued at
-      the day's price; a trade names its cash account and depot, and
-      `change` is its booked value across the boundary in the cash
-      account's currency (`valued_at: :booked_value`): the kept cash leg, or
-      the cash it moved negated where the position is the kept leg.
+      the day's price (`valued_at: :market`), as `Performance` does (#779).
+      A collapsed deposit or removal: its cash entered or left the
+      portfolio, an external flow on its date on its cash account; `change`
+      is its cash leg negated, in the account's currency
+      (`valued_at: :booked_value`);
+    * `:boundary_removed` — a collapsed security transfer, buy, sell or
+      cash transfer with exactly one leg in view `view_id`: a flow across
+      that view's boundary, never one of the portfolio's own walk. One
+      change per view it straddles. A security transfer names the in-view
+      leg's depot and is valued at the day's price; a trade names its cash
+      account and depot, and `change` is its booked value across the
+      boundary in the cash account's currency (`valued_at: :booked_value`):
+      the kept cash leg, or the cash it moved negated where the position is
+      the kept leg; a cash transfer names the in-view leg's cash account,
+      and `change` is that leg negated, in its currency
+      (`valued_at: :booked_value`).
 
   The membership is read as it stands: the merge guards keep every
   position's effective view membership unchanged (§7, §9).
   """
-  @straddling ["security_transfer", "buy", "sell"]
+  @straddling ["security_transfer", "buy", "sell", "cash_transfer"]
 
   @spec collapse_flow_effects([{map(), map()}]) :: [map()]
   def collapse_flow_effects([]), do: []
@@ -307,6 +315,26 @@ defmodule Portfolixir.Lifecycle.MergeFigures do
         |> Map.put(:currency_code, Map.get(context.currencies, change.cash_account_id))
         |> flow_change()
       end)
+  end
+
+  # A collapsed deposit or removal: the cash it moved was a flow of the
+  # portfolio on its date (the cash merge's case; a depot or a security
+  # merge never pairs a booking without a depot or a security).
+  defp removed_flows(row, %{external: true, quantities: [], cash: legs}, context) do
+    for {account_id, {:add, delta}} <- legs,
+        account_id != nil,
+        not Decimal.equal?(delta, @zero) do
+      flow_change(%{
+        kind: :removed,
+        cash_account_id: account_id,
+        transaction_id: row.id,
+        date: row.date,
+        change: Decimal.negate(delta),
+        currency_code: Map.get(context.currencies, account_id, row.currency_code),
+        valued_at: :booked_value,
+        collapsed_transaction_id: row.id
+      })
+    end
   end
 
   defp removed_flows(row, %{external: true, quantities: legs}, _context) do
@@ -384,12 +412,42 @@ defmodule Portfolixir.Lifecycle.MergeFigures do
     end
   end
 
+  # A cash transfer straddles a view when exactly one of its two legs is in
+  # it; the view's flow is then that leg, which the collapse removes.
+  defp removed_flows(%{type: "cash_transfer"} = row, effect, context) do
+    for {view_id, scope} <- context.scopes,
+        [{cash_id, delta}] <- [in_view_cash_legs(effect.cash, scope)] do
+      flow_change(%{
+        kind: :boundary_removed,
+        view_id: view_id,
+        cash_account_id: cash_id,
+        transaction_id: row.id,
+        date: row.date,
+        change: Decimal.negate(delta),
+        currency_code: Map.get(context.currencies, cash_id, row.currency_code),
+        valued_at: :booked_value,
+        collapsed_transaction_id: row.id
+      })
+    end
+  end
+
   defp removed_flows(_row, _effect, _context), do: []
 
+  defp in_view_cash_legs(legs, scope) do
+    for {cash_id, {:add, delta}} <- legs,
+        cash_id != nil,
+        Buckets.cash_in_scope?(scope, cash_id),
+        do: {cash_id, delta}
+  end
+
+  # The currency of every cash account a listed change names: a trade's, a
+  # collapsed deposit's or removal's, both legs of a cash transfer, and an
+  # absorbing anchor's.
   defp cash_currencies(rows, absorbed) do
     trade_ids =
-      for %{type: type, cash_account_id: id} <- rows,
-          type in ["buy", "sell"],
+      for %{type: type} = row <- rows,
+          type in ["buy", "sell", "deposit", "removal", "cash_transfer"],
+          id <- [row.cash_account_id, Map.get(row, :counter_cash_account_id)],
           id != nil,
           do: id
 
