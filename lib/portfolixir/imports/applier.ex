@@ -165,6 +165,11 @@ defmodule Portfolixir.Imports.Applier do
   @spec transaction_timeout() :: pos_integer()
   def transaction_timeout, do: @transaction_timeout
 
+  # The portfolio id no portfolio has (ids start at 1): the dry run of a
+  # preview before the first import runs against it, an empty portfolio,
+  # for the amounts the first confirm books (Sprint 35 P3).
+  @no_portfolio 0
+
   # Security review 2026-10-12, H53: the dry run never waits for a lock. A
   # lock its reads would have to wait for (a table rebuilt by a migration,
   # say) stops it after this long, and the counts stay on the hash layers.
@@ -457,14 +462,17 @@ defmodule Portfolixir.Imports.Applier do
     fn ->
       with :ok <- open_dry_run(portfolio_id),
            {:ok, final_state} <- run_dry(flat_entries, portfolio_id, mapping, include) do
-        Repo.rollback({:dry_run, Enum.reverse(final_state.outcomes), final_state.economic_keys})
+        Repo.rollback(
+          {:dry_run, Enum.reverse(final_state.outcomes), final_state.economic_keys,
+           Enum.reverse(final_state.booked)}
+        )
       else
         _stopped -> Repo.rollback(:stopped)
       end
     end
     |> Repo.transaction(timeout: @transaction_timeout)
     |> case do
-      {:error, {:dry_run, outcomes, keys}} -> {:ok, outcomes, keys}
+      {:error, {:dry_run, outcomes, keys, booked}} -> {:ok, outcomes, keys, booked}
       _stopped -> :error
     end
   rescue
@@ -552,7 +560,7 @@ defmodule Portfolixir.Imports.Applier do
   def economic_keys(%Preview{entries: entries}, portfolio_id) when is_integer(portfolio_id) do
     # The same read-only, lock-free simulation as `reimport_counts/3`'s (H53).
     case entries |> Entry.flatten() |> simulate(portfolio_id) do
-      {:ok, _outcomes, keys} -> {:ok, keys}
+      {:ok, _outcomes, keys, _booked} -> {:ok, keys}
       :error -> :error
     end
   end
@@ -663,6 +671,17 @@ defmodule Portfolixir.Imports.Applier do
   under that mapping binds them (board 07 ②, pick N20 A, #1180): the
   preview's count after the operator's choice is what the confirm skips and
   books. Every name it leaves open resolves as the prefill does.
+
+  `amounts` says what the confirm books (Sprint 35 P3; the security triage
+  of 2026-11-11, N-03 and its D-3): `{:ok, book_amounts()}` from the dry
+  run's own bookings, the rows it would write under the same mapping, so
+  never one already imported, held back, collapsed or an internal
+  transfer; `:error` with `dry_run: false` or a dry run that stopped,
+  because the hash layers alone would count rows the confirm skips. Before
+  the first import (no portfolio) the amounts come from the same run
+  against an empty portfolio. Its sums are the ledger's cash moved by the
+  confirm, per cash account and per kind and currency
+  (`Portfolixir.Imports.PreviewAmountsTest`).
   """
   @spec reimport_counts(Preview.t(), integer() | nil, keyword()) :: %{
           optional(:economic_keys) => {:ok, map()} | :error,
@@ -671,7 +690,8 @@ defmodule Portfolixir.Imports.Applier do
           depots: %{String.t() => layer_counts()},
           securities: %{String.t() => layer_counts()},
           unseen_names: unseen_names(),
-          held_back: [held_back_group()]
+          held_back: [held_back_group()],
+          amounts: {:ok, book_amounts()} | :error
         }
   def reimport_counts(%Preview{entries: entries}, portfolio_id, opts \\ []) do
     flat_entries = Entry.flatten(entries)
@@ -682,15 +702,21 @@ defmodule Portfolixir.Imports.Applier do
     # `dry_run: false` counts on the hash layers alone: one read, where the
     # dry run costs what the apply costs (the Imports view shows these first
     # and refines them in the background, the closing act, EH-1).
+    dry_run? = Keyword.get(opts, :dry_run, true)
+    mapping = Keyword.get(opts, :mapping)
+
     simulation =
-      if Keyword.get(opts, :dry_run, true),
-        do: simulate(flat_entries, portfolio_id, Keyword.get(opts, :mapping), include),
+      if dry_run?,
+        do: simulate(flat_entries, portfolio_id, mapping, include),
         else: :error
 
     outcomes =
       case simulation do
-        {:ok, outcomes, _keys} when length(outcomes) == length(flat_entries) -> {:ok, outcomes}
-        _stopped -> :error
+        {:ok, outcomes, _keys, _booked} when length(outcomes) == length(flat_entries) ->
+          {:ok, outcomes}
+
+        _stopped ->
+          :error
       end
 
     layers =
@@ -750,15 +776,121 @@ defmodule Portfolixir.Imports.Applier do
     |> Map.put(:securities, securities)
     |> Map.put(:unseen_names, unseen)
     |> Map.put(:held_back, held_back_groups(judged, hits, include))
+    |> Map.put(
+      :amounts,
+      amounts(simulation, dry_run?, portfolio_id, fn ->
+        simulate(flat_entries, @no_portfolio, mapping, include)
+      end)
+    )
     |> put_economic_keys(simulation, Keyword.get(opts, :economic_keys, false))
   end
+
+  # Sprint 35 P3 (N-03's second half, D-3 of the security triage of
+  # 2026-11-11; board ux-design-2026-12-04-sprint35/01, variant A): what the
+  # confirm books, from the dry run's own bookings — the rows it would
+  # write, so never one already imported, held back, collapsed or an
+  # internal transfer. Without a dry run (`dry_run: false`, or one that
+  # stopped) no amount is stated: a figure from the hash layers alone would
+  # count rows the confirm skips. Before the first import there is no
+  # portfolio, and the dry run of the counts does not run (they stay on the
+  # hash layers, as documented above); the amounts come from the same run
+  # against an empty portfolio, which is what the confirm books into.
+  defp amounts({:ok, _outcomes, _keys, booked}, _dry_run?, _portfolio_id, _run),
+    do: {:ok, book_amounts(booked)}
+
+  defp amounts(:error, true, nil, run) do
+    case run.() do
+      {:ok, _outcomes, _keys, booked} -> {:ok, book_amounts(booked)}
+      :error -> :error
+    end
+  end
+
+  defp amounts(_stopped, _dry_run?, _portfolio_id, _run), do: :error
+
+  # The table's order of the kinds: the trades, the income, the flows, then
+  # the bookings that move only shares (board 01 A).
+  @amount_kinds ~w(buy sell dividend deposit removal interest fee tax tax_refund
+                   cash_transfer inbound_delivery outbound_delivery security_transfer)
+
+  @typedoc """
+  What the confirm books, as `reimport_counts/3`'s `amounts` states it:
+  per kind and currency (`kinds`) the count of bookings, the sum of the cash
+  they move and the largest single amount (largest by its absolute value,
+  signed as the booking moves its account, the first in file order on a
+  tie), and per file cash-account name (`cash_accounts`, keyed as the
+  counts are) the cash its bookings move, per currency. Every amount is
+  `Ledger.Projection`'s: a row's is `cash_amount/1` (the history's Betrag),
+  an account's the sum of the cash legs `effects/1` puts on it, so a
+  transfer moves both its names. A kind that moves no cash (a delivery, a
+  security transfer) has a row with `currency`, `sum` and `largest` nil.
+  Amounts are never added across currencies.
+  """
+  @type book_amounts :: %{
+          kinds: [
+            %{
+              kind: String.t(),
+              currency: String.t() | nil,
+              count: pos_integer(),
+              sum: Decimal.t() | nil,
+              largest: Decimal.t() | nil
+            }
+          ],
+          cash_accounts: %{String.t() => %{String.t() => Decimal.t()}}
+        }
+
+  defp book_amounts(booked) do
+    kinds =
+      booked
+      |> Enum.reduce(%{}, fn {_entry, transaction}, acc ->
+        amount = Projection.cash_amount(transaction)
+        currency = if amount, do: transaction.currency_code
+        first = %{count: 1, sum: amount, largest: amount}
+        Map.update(acc, {transaction.type, currency}, first, &add_amount(&1, amount))
+      end)
+      |> Enum.map(fn {{kind, currency}, row} ->
+        Map.merge(row, %{kind: kind, currency: currency})
+      end)
+      |> Enum.sort_by(&{kind_rank(&1.kind), &1.currency || ""})
+
+    cash =
+      for {entry, transaction} <- booked,
+          names = %{
+            transaction.cash_account_id => entry.pp_account_name,
+            transaction.counter_cash_account_id => entry.pp_counter_account_name
+          },
+          {account_id, {:add, delta}} <- Projection.effects(transaction).cash,
+          name = account_id && Map.get(names, account_id),
+          name != nil,
+          reduce: %{} do
+        acc ->
+          Map.update(acc, name, %{transaction.currency_code => delta}, fn nets ->
+            Map.update(nets, transaction.currency_code, delta, &Decimal.add(&1, delta))
+          end)
+      end
+
+    %{kinds: kinds, cash_accounts: cash}
+  end
+
+  defp add_amount(row, nil), do: %{row | count: row.count + 1}
+
+  defp add_amount(row, amount) do
+    largest =
+      if Decimal.compare(Decimal.abs(amount), Decimal.abs(row.largest)) == :gt,
+        do: amount,
+        else: row.largest
+
+    %{row | count: row.count + 1, sum: Decimal.add(row.sum, amount), largest: largest}
+  end
+
+  defp kind_rank(kind),
+    do: Enum.find_index(@amount_kinds, &(&1 == kind)) || length(@amount_kinds)
 
   # ADR-0053 A12 (#1205): the economic keys of the same run, for the import
   # correction, so a page that refines its counts and lists the correction
   # simulates the file once.
   defp put_economic_keys(counts, _simulation, false), do: counts
 
-  defp put_economic_keys(counts, {:ok, _outcomes, keys}, true),
+  defp put_economic_keys(counts, {:ok, _outcomes, keys, _booked}, true),
     do: Map.put(counts, :economic_keys, {:ok, keys})
 
   defp put_economic_keys(counts, :error, true), do: Map.put(counts, :economic_keys, :error)
@@ -1697,7 +1829,13 @@ defmodule Portfolixir.Imports.Applier do
   # Each row's outcome is kept, newest first, for the preview's dry run.
   defp reduce_entries(entries, initial_state) do
     initial_state =
-      Map.merge(initial_state, %{parent: nil, outcome: nil, outcomes: [], economic_keys: %{}})
+      Map.merge(initial_state, %{
+        parent: nil,
+        outcome: nil,
+        outcomes: [],
+        economic_keys: %{},
+        booked: []
+      })
 
     hits = Map.get(initial_state, :held_back_hits) || Enum.map(entries, fn _entry -> nil end)
 
@@ -3033,13 +3171,16 @@ defmodule Portfolixir.Imports.Applier do
       )
 
     if changeset.valid? do
+      transaction = Ecto.Changeset.apply_changes(changeset)
+
       state =
         state
         |> bump_result(:created_transactions)
         |> Map.put(:outcome, :inserted)
         |> Map.update!(:seen_run_keys, &MapSet.put(&1, run_key))
         |> Map.update!(:run_hashes, &MapSet.put(&1, attrs[:import_hash]))
-        |> record_behind_restated_anchor(entry, Ecto.Changeset.apply_changes(changeset))
+        |> Map.update!(:booked, &[{entry, transaction} | &1])
+        |> record_behind_restated_anchor(entry, transaction)
 
       {:ok, state}
     else
