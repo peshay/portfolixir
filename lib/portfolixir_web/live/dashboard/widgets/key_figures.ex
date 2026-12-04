@@ -419,10 +419,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
         <% end %>
       </:cell>
       <:cell label={gettext("TTWROR") <> " · " <> @label} role="kf-ttwror">
-        <span class={@performance && sign_class(@performance.ttwror)}><%= if @performance, do: percent(@performance.ttwror), else: "—" %></span>
+        <span class={@performance && percent_sign_class(@performance.ttwror)}><%= if @performance, do: percent(@performance.ttwror), else: "—" %></span>
       </:cell>
       <:cell label={money_weighted_label(@performance) <> " · " <> @label} role="kf-irr">
-        <span class={@performance && sign_class(money_weighted_value(@performance))}><%= if @performance, do: percent(money_weighted_value(@performance)), else: "—" %></span>
+        <span class={@performance && percent_sign_class(money_weighted_value(@performance))}><%= if @performance, do: percent(money_weighted_value(@performance)), else: "—" %></span>
       </:cell>
     </Widget.companions>
     """
@@ -516,8 +516,15 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
   defp percent(%Decimal{} = value), do: Format.signed_percent(value) <> "%"
   defp percent(_none), do: "—"
 
-  defp sign_class(value) do
-    case Format.displayed_sign(value, 2) do
+  # A percent companion's colour, by the percent as displayed at its one
+  # decimal (#1149's rule, as „Gesamtwert“ colours the same figure; the S34
+  # closing act: a fraction at two places left „+0,4 %“ uncoloured).
+  defp percent_sign_class(value), do: value |> Format.displayed_percent_sign() |> sign_word()
+
+  defp sign_class(value), do: value |> Format.displayed_sign(2) |> sign_word()
+
+  defp sign_word(sign) do
+    case sign do
       :positive -> "is-positive"
       :negative -> "is-negative"
       _zero -> nil
