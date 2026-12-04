@@ -257,8 +257,9 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
   # so that the widget and the agent list the same dates.
   #
   # Acceptance criteria:
-  # - At M (Sprint 34 C1), the wide form: the rows are the route's events,
-  #   in its order, each with its date and its security.
+  # - At M (Sprint 34 C3; until then C1's wide form listed every event):
+  #   the figure is the route's first event, the body's rows the events
+  #   after it, in its order, each with its date and its security.
   # - At S (the template's until Sprint 33, read from a copy stored then):
   #   the figure is the route's first event's date,
   #   linked to its security's events; the footer says how many more
@@ -295,14 +296,17 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
     assert text(Floki.find(doc, "#dashboard-upcoming [data-role='upcoming-more']")) ==
              "+1 more"
 
-    wide =
-      conn
-      |> loaded_at([{"due", "M"}])
-      |> wide("dashboard-upcoming")
+    medium = loaded_at(conn, [{"due", "M"}])
+    [m_next] = Floki.find(slot(medium, "dashboard-upcoming", "figure"), "a")
+    assert {hd(Floki.attribute(m_next, "href")), text(m_next)} == hd(expected)
+
+    rows =
+      medium
+      |> slot("dashboard-upcoming", "body")
       |> Floki.find("[data-role='upcoming-event']")
       |> Enum.map(&{hd(Floki.attribute(&1, "href")), text(Floki.find(&1, ".num"))})
 
-    assert wide == expected
+    assert rows == tl(expected)
   end
 
   # User story (Sprint 34 C2; ADR-0062's amendment of 2026-12-03, point

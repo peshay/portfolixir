@@ -3203,14 +3203,19 @@ defmodule PortfolixirWeb.DashboardLive do
   # while the read runs, one quiet line when nothing is found. Since Sprint
   # 34 C2 (ADR-0062's amendment of 2026-12-03, point 1) an S, at every
   # width, says how many findings there are and the most severe one's short
-  # line; the larger sizes keep every finding in its sentences.
+  # line; since C3 an M says the count, the counts by severity and the three
+  # most severe as counted lines, each linked to its list (#1358's „Hidden
+  # finding“: no finding the tile names is plain text); L keeps every
+  # finding in its sentences.
   defp widget(%{item: %{kind: "data_quality"}} = assigns) do
     findings = dq_findings(assigns.data_quality)
+    ranked = Enum.sort_by(findings, &dq_rank(dq_severity_of(&1)))
 
     assigns =
       assign(assigns,
         findings: findings,
-        first: findings |> Enum.sort_by(&dq_rank(dq_severity_of(&1))) |> List.first()
+        first: List.first(ranked),
+        top: Enum.take(ranked, 3)
       )
 
     ~H"""
@@ -3227,7 +3232,7 @@ defmodule PortfolixirWeb.DashboardLive do
       <%!-- Sprint 32 L2 (board 07 ③): at L the findings' severities in
            words at the head's end, the most severe first — the word the
            rows' coloured dots stand for (UX-DR7: never colour alone). --%>
-      <:switch :if={@item.size != "S" && Enum.any?(@findings, &(dq_severity_of(&1) != :note))}>
+      <:switch :if={@item.size == "L" && Enum.any?(@findings, &(dq_severity_of(&1) != :note))}>
         <span class="widget-severity" data-role="data-quality-severity"><%= dq_severity_words(@findings) %></span>
       </:switch>
       <:shared>
@@ -3237,24 +3242,46 @@ defmodule PortfolixirWeb.DashboardLive do
         </p>
         <%!-- Sprint 34 C2 (the content table's S): the count, and the most
              severe finding's short line, its link the list's; no list. --%>
-        <Widget.short :if={@item.size == "S" && @first} role="data-quality-count">
+        <Widget.short :if={@item.size in ["S", "M"] && @first} role="data-quality-count">
           <:figure>
             <Widget.figure size={:s}>
               <%= length(@findings) %>
               <:unit><%= ngettext("open point", "open points", length(@findings)) %></:unit>
             </Widget.figure>
           </:figure>
-          <:line>
+          <:line :if={@item.size == "S"}>
             <a
               href={@first.href}
               class={"widget-findings__item is-" <> Atom.to_string(dq_severity_of(@first))}
               data-role={@first.role}
             ><%= @first.short %></a>
           </:line>
+          <%!-- Sprint 34 C3 (the content table's M): the counts by
+               severity, the most severe first, the notes too. --%>
+          <:line :if={@item.size == "M"}>
+            <span data-role="data-quality-severities"><%= dq_severity_words(@findings, [:problem, :attention, :note]) %></span>
+          </:line>
         </Widget.short>
+        <%!-- Sprint 34 C3: the three most severe as counted lines, each
+             linked to the list it opens, its severity in words for a
+             screen reader; a line with no room is left out whole. --%>
+        <ul
+          :if={@item.size == "M" && @top != []}
+          class="widget-mlist widget-findings"
+          data-slot="body"
+          data-role="data-quality-top"
+        >
+          <li :for={finding <- @top}>
+            <a
+              href={finding.href}
+              class={"widget-findings__item is-" <> Atom.to_string(dq_severity_of(finding))}
+              data-role={finding.role}
+            ><span class="visually-hidden"><%= dq_severity_word(dq_severity_of(finding)) %>: </span><%= finding.short %></a>
+          </li>
+        </ul>
       </:shared>
-      <.data_quality_line :if={@item.size != "S" && @findings != []} data_quality={@data_quality} uid={@item.uid} />
-      <:compact :if={@item.size != "S"}>
+      <.data_quality_line :if={@item.size == "L" && @findings != []} data_quality={@data_quality} uid={@item.uid} />
+      <:compact :if={@item.size == "L"}>
         <Widget.row
           :for={finding <- @findings}
           href={finding.href}
@@ -3269,10 +3296,15 @@ defmodule PortfolixirWeb.DashboardLive do
   end
 
   defp widget(%{item: %{kind: "due"}} = assigns) do
+    # The dates an S or an M names (its figure, and at M the three after
+    # it), and how many more are due after them, which the footer says.
+    shown = if assigns.item.size == "M", do: 4, else: 1
+
     assigns =
       assign(assigns,
         next: List.first(assigns.upcoming_events),
-        rest: Enum.drop(assigns.upcoming_events, 1)
+        after_next: assigns.upcoming_events |> Enum.drop(1) |> Enum.take(shown - 1),
+        more: max(length(assigns.upcoming_events) - shown, 0)
       )
 
     ~H"""
@@ -3285,12 +3317,12 @@ defmodule PortfolixirWeb.DashboardLive do
       id={"dashboard-upcoming" <> @item.uid}
       item={@item}
       title={Widgets.title("due")}
-      wide_slot="body"
     >
-      <%!-- Sprint 34 C2 (the content table's S): at S the footer says how
-           many more are due after the next, or, with none, the short basis
-           (Sprint 32 L2); no list unfolds in an S. --%>
-      <:scope :if={@item.size == "S"}><%= if @rest != [] do %><span data-role="upcoming-more"><%= pngettext("dashboard widget", "+%{count} more", "+%{count} more", length(@rest)) %></span><% else %><span data-role="upcoming-basis-short"><%= gettext("Whole catalogue · next %{days} days", days: upcoming_days()) %></span><% end %></:scope>
+      <%!-- Sprint 34 C2 and C3 (the content table's S and M): the footer
+           says how many more are due after the dates the tile names, or,
+           with none, the short basis (Sprint 32 L2); no screen lists the
+           dates, so it links nowhere. --%>
+      <:scope><%= if @more > 0 do %><span data-role="upcoming-more"><%= pngettext("dashboard widget", "+%{count} more", "+%{count} more", @more) %></span><% else %><span data-role="upcoming-basis-short"><%= gettext("Whole catalogue · next %{days} days", days: upcoming_days()) %></span><% end %></:scope>
       <%!-- I1 (#1351, board ux-design-2026-11-01-sprint22/01-i1 ① ②):
            the set and the window stay as the basis line; the rule for a
            range or a month moves into the heading's ⓘ. --%>
@@ -3299,94 +3331,45 @@ defmodule PortfolixirWeb.DashboardLive do
           "A date given as a range or a month counts as due when any day it could fall on is inside the horizon."
         ) %>
       </:info>
-      <:info :if={@item.size == "S"}>
+      <:info>
         <%= gettext(
           "Dated facts about any security in the catalog — held or not — falling in the next %{days} days.",
           days: upcoming_days()
         ) %>
       </:info>
       <:shared>
-        <%!-- Sprint 34 C1: the basis is the tile's line (its track of the
-             row's shared lines), so at M it stands above the list. --%>
-        <p :if={@item.size != "S"} class="hint" data-role="upcoming-basis" data-slot="line">
-          <%= gettext(
-            "Dated facts about any security in the catalog — held or not — falling in the next %{days} days.",
-            days: upcoming_days()
-          ) %>
-        </p>
         <%!-- Sprint 31 D4: drawn when nothing is due, its quiet line in
              place of the list (a widget leaves no gap in the grid). --%>
         <p :if={@upcoming_events == []} class="hint" data-role="upcoming-empty">
           <%= gettext("Nothing due in the next %{days} days.", days: upcoming_days()) %>
         </p>
-        <%!-- Sprint 34 C2 (ADR-0062's amendment of 2026-12-03, point 1; the
-             content table's S): at every width the next date and its
-             security, a security without a position marked (§2); how many
-             more is the footer's. --%>
-        <Widget.short :if={@item.size == "S" && @next} role="upcoming-next">
+        <%!-- Sprint 34 C2 and C3 (ADR-0062's amendment of 2026-12-03, point
+             1; the content table's S and M): at every width the next date
+             and its security, a security without a position marked (§2),
+             at M its kind of event too; how many more is the footer's. --%>
+        <Widget.short :if={@next} role="upcoming-next">
           <:figure>
             <Widget.figure size={:secondary}>
               <a href={"/securities/#{@next.event.security_id}?tab=events"} data-role="upcoming-next-link"><%= Format.date(@next.event.date) %></a>
             </Widget.figure>
           </:figure>
           <:line>
-            <span class="widget-short__name"><%= @next.security_name %></span><span
+            <span class="widget-short__name" data-name-slot><%= @next.security_name %></span><span
               :if={not @next.held}
               data-role="upcoming-unheld"
-            > · <%= gettext("no position") %></span>
+            > · <%= gettext("no position") %></span><span
+              :if={@item.size == "M"}
+              data-role="upcoming-kind"
+            > · <%= SecurityEventLabel.kind(@next.event.kind) %></span>
           </:line>
         </Widget.short>
+        <%!-- Sprint 34 C3 (the content table's M): the next three dates
+             after it, each with its security; a date with no room is left
+             out whole. --%>
+        <ul :if={@after_next != []} class="widget-mlist widget-due" data-slot="body">
+          <li :for={row <- @after_next}><.due_line row={row} /></li>
+        </ul>
       </:shared>
-      <ul :if={@item.size != "S" && @upcoming_events != []} class="attention-list">
-        <li :for={row <- @upcoming_events}>
-          <a
-            href={"/securities/#{row.event.security_id}?tab=events"}
-            data-role="upcoming-event"
-            class="attention-item"
-          >
-            <%!-- One name and one right-aligned figure, the anatomy
-                 `.attention-item` is built for: a second `.attention-name`
-                 span floated the kind into the middle of the row and made
-                 hover underline two things as if the row were two links.
-                 The kind and the timing qualifier are the name's sub-line;
-                 the date is the figure, which keeps the nowrap slot short
-                 enough for 390 px. --%>
-            <span class="attention-name">
-              <%= row.security_name %>
-              <span :if={not row.held} class="badge badge--neutral" data-role="upcoming-unheld">
-                <%= gettext("no position") %>
-              </span>
-              <small class="attention-item__sub">
-                <%= SecurityEventLabel.kind(row.event.kind) %>
-                · <%= SecurityEventLabel.timing(row.event.timing) %>
-              </small>
-            </span>
-            <span class="num">
-              <%= Format.date(row.event.date) %>
-            </span>
-          </a>
-        </li>
-      </ul>
-      <%!-- The compact form of the larger sizes (the S32 closing act's,
-           board 07 ② 2): the next date, its security and kind, the rest
-           behind „+n more“. --%>
-      <:compact :if={@item.size != "S"}>
-        <%= if next = List.first(@upcoming_events) do %>
-          <Widget.figure size={:secondary} data-compact-role="upcoming-next">
-            <a href={"/securities/#{next.event.security_id}?tab=events"} data-role="upcoming-next-link"><%= Format.date(next.event.date) %></a>
-            <:sub>
-              <%= next.security_name %> · <%= SecurityEventLabel.kind(next.event.kind) %><%= unless next.held,
-                do: " · " <> gettext("no position") %>
-            </:sub>
-          </Widget.figure>
-          <details :if={tl(@upcoming_events) != []} class="widget-due__more" data-compact-role="upcoming-more">
-            <summary><%= pngettext("dashboard widget", "+%{count} more", "+%{count} more", length(tl(@upcoming_events))) %></summary>
-            <ul class="widget-due">
-              <li :for={row <- tl(@upcoming_events)}><.due_line row={row} /></li>
-            </ul>
-          </details>
-        <% end %>
-      </:compact>
     </Widget.frame>
     """
   end
@@ -3422,6 +3405,11 @@ defmodule PortfolixirWeb.DashboardLive do
            ⓘ; the body keeps the one short line of WHAT the drift is
            computed against (#673, {components.needs-attention-card}.basis-
            line): the view, the plan and the tree. --%>
+      <%!-- Sprint 34 C3: at M the view, the plan and the tree behind ⓘ
+           (its line names the plan); L draws them as its basis line. --%>
+      <:info :if={@item.size == "M" && @report && @report.basis}>
+        <span data-role="attention-basis"><%= basis_phrase(@report.basis) %></span>
+      </:info>
       <:info>
         <span class="attention-rule" data-role="attention-explainer"><%= if @report && @report.basis && @report.basis.several_portfolios,
             do:
@@ -3439,7 +3427,7 @@ defmodule PortfolixirWeb.DashboardLive do
         <%!-- Names come raw from the async read; gettext runs here, at
              render time, where the user's locale is set. --%>
         <p
-          :if={@item.size != "S" && @report && (@report.basis || @report.alerts != [])}
+          :if={@item.size == "L" && @report && (@report.basis || @report.alerts != [])}
           class="hint"
           data-role="attention-basis-line"
           data-slot="line"
@@ -3450,12 +3438,31 @@ defmodule PortfolixirWeb.DashboardLive do
              content table's S): at every width the count of the categories
              off target and the threshold it is over; the plan and the tree
              behind ⓘ and the link, the list M's (C1). --%>
-        <Widget.short :if={@item.size == "S" && @report} role="off-target-count">
+        <Widget.short :if={@item.size in ["S", "M"] && @report} role="off-target-count">
           <:figure>
             <Widget.figure size={:s}><%= @report.count %><:unit><%= ngettext("category", "categories", @report.count) %></:unit></Widget.figure>
           </:figure>
-          <:line><span data-role="off-target-beyond"><%= gettext("beyond ±%{pp} pp", pp: threshold_pp()) %></span></:line>
+          <:line><span data-role="off-target-beyond"><%= gettext("beyond ±%{pp} pp", pp: threshold_pp()) %></span><span
+              :if={@item.size == "M" && @report.basis}
+              data-role="off-target-plan"
+            > · <%= plan_phrase(@report.basis) %></span></:line>
         </Widget.short>
+        <%!-- Sprint 34 C3 (the content table's M): the drift report's
+             three worst, each its name and its drift in pp; a row with no
+             room is left out whole. --%>
+        <ul
+          :if={@item.size == "M" && @report && @report.alerts != []}
+          class="widget-mlist"
+          data-slot="body"
+          data-role="off-target-top"
+        >
+          <li :for={alert <- Enum.take(@report.alerts, 3)}>
+            <a href="/portfolio?tab=allocation" data-role="drift-alert" class="widget-mlist__row">
+              <span class="widget-mlist__name" data-name-slot><%= alert.name %></span>
+              <span class={["num", drift_sign_class(alert.drift_weight)]}><%= drift_points(alert.drift_weight) %></span>
+            </a>
+          </li>
+        </ul>
         <%!-- #723: the drift report is a sub-second figure — the block
              skeleton (UX-DR20) carries the wait without the cue, which at
              that latency only registers as flicker. --%>
@@ -3466,11 +3473,11 @@ defmodule PortfolixirWeb.DashboardLive do
           data-role="attention-skeleton"
         >
         </p>
-        <p :if={@item.size != "S" && @report && @report.alerts == []} class="hint" data-role="all-clear">
+        <p :if={@item.size == "L" && @report && @report.alerts == []} class="hint" data-role="all-clear">
           <%= gettext("All targets within ±5 pp — nothing needs rebalancing.") %>
         </p>
       </:shared>
-      <ul :if={@item.size != "S" && @report && @report.alerts != []} class="attention-list">
+      <ul :if={@item.size == "L" && @report && @report.alerts != []} class="attention-list">
         <li :for={alert <- @report.alerts}>
           <a href="/portfolio?tab=allocation" data-role="drift-alert" class="attention-item">
             <span class="attention-name">
@@ -3494,7 +3501,7 @@ defmodule PortfolixirWeb.DashboardLive do
         </li>
       </ul>
       <%!-- The compact form of the larger sizes: a row per category. --%>
-      <:compact :if={@item.size != "S"}>
+      <:compact :if={@item.size == "L"}>
         <Widget.row
           :for={alert <- (@report && @report.alerts) || []}
           href="/portfolio?tab=allocation"
@@ -4722,6 +4729,13 @@ defmodule PortfolixirWeb.DashboardLive do
     )
   end
 
+  # The plan alone, for „Abseits des Ziels“ M's line (Sprint 34 C3; the
+  # content table: „außerhalb ±5 pp · Plan „Plan““); the view is the
+  # footer's, the tree the ⓘ's.
+  defp plan_phrase(%{plan_names: []}), do: gettext("no active plan")
+  defp plan_phrase(%{plan_names: [name]}), do: gettext("plan “%{plan}”", plan: name)
+  defp plan_phrase(_basis), do: gettext("several active plans")
+
   defp basis_view(%{view_name: nil}), do: gettext("Everything")
   defp basis_view(%{view_name: name}), do: name
 
@@ -4947,12 +4961,13 @@ defmodule PortfolixirWeb.DashboardLive do
   defp dq_rank(_note), do: 2
 
   # The findings' severities in words, the most severe first, each with
-  # its count of findings: „3 Probleme · 1 Achtung“ (board 07 ③); a note,
-  # the mildest, is said by its row alone.
-  defp dq_severity_words(findings) do
+  # its count of findings: „3 Probleme · 1 Achtung“ (board 07 ③); at L a
+  # note, the mildest, is said by its row alone, at M (Sprint 34 C3) by its
+  # count too, since M lists only the three most severe.
+  defp dq_severity_words(findings, severities \\ [:problem, :attention]) do
     counts = Enum.frequencies_by(findings, &dq_severity_of/1)
 
-    [:problem, :attention]
+    severities
     |> Enum.flat_map(fn severity ->
       case Map.get(counts, severity, 0) do
         0 -> []
@@ -4967,6 +4982,9 @@ defmodule PortfolixirWeb.DashboardLive do
 
   defp dq_severity_count(:attention, n),
     do: pngettext("data quality", "%{count} attention", "%{count} attention", n)
+
+  defp dq_severity_count(:note, n),
+    do: pngettext("data quality", "%{count} note", "%{count} notes", n)
 
   defp dq_severity_word(:problem), do: pgettext("data quality", "Problem")
   defp dq_severity_word(:attention), do: pgettext("data quality", "Attention")

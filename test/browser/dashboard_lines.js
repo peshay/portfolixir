@@ -20,10 +20,13 @@
 // - the tiles that END on a row share the top of their footer (the box of
 //   `.widget__foot`, whose top border is the footer's hairline), within
 //   1 px, a warning line in a footer included;
-// - at 1200 px every S is its two units, 2 x 7rem (224 px), within 1 px;
+// - at 1200 px every S and every M is its two units, 2 x 7rem (224 px),
+//   within 1 px (the M since Sprint 34 C3: what it draws fits its tile);
 // - every S draws its short form at every width (Sprint 34 C2; the
 //   amendment's point 1): a figure, and no list (`ul`, `ol`,
 //   `.widget-row`, `.attention-list`) outside its head and footer;
+// - every link a tile draws takes its own clicks (Sprint 34 C3): at its
+//   centre the browser hits the link, not a box over it (`covered`);
 // - left out, never cut (Sprint 34 G2; the amendment's point 3): at the
 //   three widths and on a phone's 393 x 852, no text inside a tile is cut
 //   at its box's edge, by an ellipsis or by a line clamp, or ends in „…“,
@@ -35,7 +38,9 @@
 //
 // mode "walk" measures and fails naming every row that breaks a rule;
 // mode "attack" is the walk's own check: it shifts one tile's footer down
-// by 6 px and one tile's title by 6 px, puts a list into an S, cuts an
+// by 6 px and one tile's title by 6 px, puts a list into an S, draws an
+// M's figure 200 px taller and lays an empty box over an M (on the
+// dashboard of M's), cuts an
 // S's line at its edge and with an ellipsis, cuts a name slot with an
 // ellipsis, and answers what the rules named.
 //
@@ -249,6 +254,54 @@ function cuts(page) {
   });
 }
 
+// Every link a tile draws takes its own clicks (Sprint 34 C3): at the
+// centre of each drawn link inside the window, the element the browser
+// hits is the link or a part of it, never a box of the tile's drawn over
+// it (an empty wide form spanned an S's and an M's parts and took their
+// clicks).
+function covered(page) {
+  return page.evaluate(() => {
+    const grid = document.querySelector("[data-role='dashboard-grid']");
+    if (!grid) return [];
+    const found = [];
+    for (const tile of grid.querySelectorAll(".dashboard-widget")) {
+      const named = tile.dataset.widgetKind + " (" + tile.dataset.size + ", " + tile.id + ")";
+      for (const a of tile.querySelectorAll("a[href]")) {
+        if (a.getClientRects().length === 0 || !a.checkVisibility({ visibilityProperty: true })) continue;
+        if (a.closest(".visually-hidden, details:not([open]) > :not(summary)")) continue;
+        // A link that wraps over two lines is measured on its first line's
+        // box: its bounding box's centre may fall between its lines.
+        const r = [...a.getClientRects()].find((b) => b.width >= 2 && b.height >= 2);
+        if (!r) continue;
+        const x = r.left + r.width / 2;
+        const y = r.top + r.height / 2;
+        if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) continue;
+        // A link the tile clips away (left out whole) is not drawn.
+        let clipped = false;
+        for (let n = a.parentElement; n && n !== grid; n = n.parentElement) {
+          const st = getComputedStyle(n);
+          if (st.overflowX === "visible" && st.overflowY === "visible") continue;
+          const b = n.getBoundingClientRect();
+          if (x < b.left || x > b.right || y < b.top || y > b.bottom) clipped = true;
+        }
+        if (clipped) continue;
+        const hit = document.elementFromPoint(x, y);
+        if (hit && (hit === a || a.contains(hit))) continue;
+        // The page's own fixed bars (the phone's tab bar at the window's
+        // foot) stand over every tile they pass; only a box of the tile's
+        // own is named.
+        if (!hit || hit.closest(".dashboard-widget") !== tile) continue;
+        found.push({
+          tile: named,
+          what: "a link „" + a.textContent.replace(/\s+/g, " ").trim().slice(0, 40) + "“ is covered by " +
+            (hit ? hit.tagName.toLowerCase() + (hit.className && typeof hit.className === "string" ? "." + hit.className.split(" ")[0] : "") : "nothing")
+        });
+      }
+    }
+    return found;
+  });
+}
+
 function cutRules(found, at) {
   return found.map((f) => at + ": in " + f.tile + ", " + f.what);
 }
@@ -286,7 +339,7 @@ function rules(m, at, desk) {
     if (t.lists > 0) errors.push(at + ": the S " + name(t) + " draws a list");
   }
   if (desk) {
-    for (const t of m.tiles.filter((t) => t.size === "S")) {
+    for (const t of m.tiles.filter((t) => t.size === "S" || t.size === "M")) {
       const unit = 2 * UNIT;
       if (Math.abs(t.height - unit) > SLACK) errors.push(at + ": " + name(t) + " is " + Math.round(t.height * 10) / 10 + " px tall, not its two units' " + unit);
     }
@@ -308,9 +361,10 @@ async function walk(browser) {
       const results = await eachFont(page, async (font) => {
         const m = await measure(page);
         const cut = await cuts(page);
+        const cover = await covered(page);
         const at = key + " at " + size.width + " x " + size.height + " (" + font.name + ")";
         const lines = size.grid ? rules(m, at, size.width === SIZES[0].width) : [];
-        return { at, m, errors: [...lines, ...cutRules(cut, at)] };
+        return { at, m, errors: [...lines, ...cutRules(cut, at), ...cutRules(cover, at)] };
       });
       for (const r of results) {
         errors.push(...r.errors);
@@ -404,6 +458,42 @@ async function attack(browser) {
       el.removeAttribute("style");
     });
   }
+  // Sprint 34 C3: an empty box drawn over an M's body, as the empty wide
+  // form was: the links under it are named as covered.
+  await open(page, "/dashboards/" + dashboards.medium);
+  await walkDown(page);
+  {
+    const shifted = await page.evaluate(() => {
+      const tile = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget[data-size='M']");
+      const lid = document.createElement("div");
+      lid.id = "walk-attack-lid";
+      lid.style.cssText = "position: absolute; inset: 0; z-index: 5;";
+      tile.style.position = "relative";
+      tile.appendChild(lid);
+      return tile.id;
+    });
+    const found = cutRules(await covered(page), at);
+    caught.covered = { shifted, errors: found.filter((e) => e.includes(shifted)) };
+    await page.evaluate(() => document.getElementById("walk-attack-lid").remove());
+  }
+  // Sprint 34 C3: an M's figure drawn 200 px taller, so its row grows: the
+  // M is named as taller than its two units.
+  await open(page, "/dashboards/" + dashboards.medium);
+  await walkDown(page);
+  {
+    const shifted = await page.evaluate(() => {
+      const tile = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget[data-size='M']");
+      tile.querySelector("[data-slot='figure']").style.paddingBottom = "200px";
+      return tile.id;
+    });
+    const m = await measure(page);
+    caught.tall = { shifted, errors: rules(m, at, true).filter((e) => e.includes(shifted)) };
+    await page.evaluate(() => {
+      document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget[data-size='M'] [data-slot='figure']").style.paddingBottom = "";
+    });
+  }
+  await open(page, "/dashboards/" + dashboards.overview);
+  await walkDown(page);
   const named = await page.evaluate((css) => {
     const el = [...document.querySelectorAll("[data-role='dashboard-grid'] [data-name-slot]")].find((n) => n.getClientRects().length > 0 && n.checkVisibility());
     if (!el) return null;

@@ -869,7 +869,8 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   miniature or one companion, each in its slot, so on the grid they stand
   on the row's shared lines (G1). An S draws them at every width, in the
   kind's `:shared` so they are drawn once, never a list; the footer holds
-  its one link.
+  its one link. An M draws the same slots (Sprint 34 C3), and under them
+  in its body a short list (`.widget-mlist`).
   """
   def short(assigns) do
     ~H"""

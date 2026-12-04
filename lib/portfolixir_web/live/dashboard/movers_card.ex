@@ -168,6 +168,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
           f={@f}
           privacy_mode={@privacy_mode}
         />
+        <.medium :if={@f && not @f.empty? && @item.size == "M"} f={@f} />
       </:shared>
       <%!-- Sprint 31 closing act, DS1 (board
            ux-design-2026-11-21-sprint31/02 ②): one ranking at a time, a
@@ -176,7 +177,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
            shows four rows a half, the rest behind „In Vermögen →“. Since
            Sprint 32 L2 (board 07 ① 9; ③) the switch is the head's, as
            every widget's own switch is. S draws no switch. --%>
-      <:switch :if={@f && not @f.empty? && @item.size != "S"}>
+      <:switch :if={@f && not @f.empty? && @item.size == "L"}>
         <div
           class="movers-switch segmented-control"
           role="radiogroup"
@@ -189,7 +190,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
           </label>
         </div>
       </:switch>
-      <div :if={@f && not @f.empty? && @item.size != "S"} class="movers__grid">
+      <div :if={@f && not @f.empty? && @item.size == "L"} class="movers__grid">
         <div class="movers__col" data-role="movers-return">
           <h3><%= pgettext("movers", "Price return") %></h3>
           <.half
@@ -230,7 +231,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
           </p>
         </div>
       </div>
-      <:compact :if={@item.size != "S"}>
+      <:compact :if={@item.size == "L"}>
         <.compact :if={@f && not @f.empty?} f={@f} uid={@uid} privacy_mode={@privacy_mode} />
       </:compact>
     </Widget.frame>
@@ -321,6 +322,37 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
     <p :if={is_nil(@highest)} class="hint" data-role="movers-none">
       <%= gettext("No figure in this period.") %>
     </p>
+    """
+  end
+
+  attr(:f, :map, required: true)
+
+  # The M (Sprint 34 C3; the content table's: no figure, from the figure's
+  # line the three highest and the three lowest price returns with their
+  # bars): two columns, „Höchste“ and „Niedrigste“, each row its name, its
+  # return and its bar, at every width; the contribution and the switch are
+  # L's. A row with no room is left out whole. Every figure is the price
+  # return's ranking of the movers read.
+  defp medium(assigns) do
+    ~H"""
+    <div class="movers-m" data-role="movers-m">
+      <%= if @f.price_answered == 0 do %>
+        <p class="hint" data-role="movers-none"><%= gettext("No figure in this period.") %></p>
+      <% else %>
+        <div :for={{half, rows} <- @f.price_halves} class="movers-m__half" data-half={half}>
+          <h4 class="movers-m__head"><%= half_label(half) %></h4>
+          <ul class="widget-mlist">
+            <li :for={entry <- Enum.take(rows, 3)}>
+              <a href={"/securities/#{entry.security.id}"} class="widget-mlist__row movers-m__row" data-role="movers-row">
+                <bdi class="widget-mlist__name" data-name-slot><%= security_name(entry.security) %></bdi>
+                <.figure entry={entry} side={:price} largest={@f.price_largest} privacy_mode={false} />
+                <Widget.bar value={entry.return} largest={@f.price_largest} places={3} class="movers-m__bar" />
+              </a>
+            </li>
+          </ul>
+        </div>
+      <% end %>
+    </div>
     """
   end
 
