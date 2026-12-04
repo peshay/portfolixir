@@ -32,7 +32,7 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/period_menu.ex:365
 #: lib/portfolixir_web/live/delete_preview_dialog.ex:427
 #: lib/portfolixir_web/live/delete_preview_dialog.ex:516
-#: lib/portfolixir_web/live/imports_live.ex:4069
+#: lib/portfolixir_web/live/imports_live.ex:4128
 #: lib/portfolixir_web/live/income_live.ex:1306
 #: lib/portfolixir_web/live/new_dashboard_live.ex:286
 #: lib/portfolixir_web/live/portfolio_accounts/account_form_dialog.ex:66
@@ -774,7 +774,7 @@ msgstr ""
 #: lib/portfolixir/catalog/security_fields.ex:64
 #: lib/portfolixir_web/field_label.ex:57
 #: lib/portfolixir_web/live/dashboard/widgets/positions.ex:237
-#: lib/portfolixir_web/live/imports_live.ex:4290
+#: lib/portfolixir_web/live/imports_live.ex:4349
 #: lib/portfolixir_web/live/securities/merge_preview.ex:1065
 #: lib/portfolixir_web/live/securities/security_form_dialog.ex:436
 #: lib/portfolixir_web/security_names.ex:265
@@ -1064,7 +1064,7 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/period_menu.ex:447
 #: lib/portfolixir_web/live/delete_preview_dialog.ex:526
 #: lib/portfolixir_web/live/delete_preview_dialog.ex:545
-#: lib/portfolixir_web/live/imports_live.ex:4117
+#: lib/portfolixir_web/live/imports_live.ex:4176
 #: lib/portfolixir_web/live/new_dashboard_live.ex:330
 #: lib/portfolixir_web/live/portfolio_accounts/merge_dialog.ex:217
 #: lib/portfolixir_web/live/portfolio_accounts/rename_dialog.ex:158
@@ -1552,8 +1552,8 @@ msgid "(import) %{name}"
 msgstr ""
 
 #: lib/portfolixir_web/live/imports_live.ex:2461
-#: lib/portfolixir_web/live/imports_live.ex:3018
-#: lib/portfolixir_web/live/imports_live.ex:3188
+#: lib/portfolixir_web/live/imports_live.ex:3077
+#: lib/portfolixir_web/live/imports_live.ex:3247
 #, elixir-autogen, elixir-format
 msgid "+ Create new: %{name}"
 msgstr ""
@@ -1563,7 +1563,7 @@ msgstr ""
 msgid "Bulk-import Portfolio Performance CSV or JSON exports."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5150
+#: lib/portfolixir_web/live/imports_live.ex:5209
 #, elixir-autogen, elixir-format
 msgid "CSV missing columns: %{cols}"
 msgstr ""
@@ -1603,13 +1603,13 @@ msgstr ""
 msgid "Drop a Portfolio Performance export here"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5112
+#: lib/portfolixir_web/live/imports_live.ex:5171
 #: lib/portfolixir_web/live/securities/logo_override_dialog.ex:194
 #, elixir-autogen, elixir-format
 msgid "File too large."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5113
+#: lib/portfolixir_web/live/imports_live.ex:5172
 #: lib/portfolixir_web/live/securities/logo_override_dialog.ex:195
 #, elixir-autogen, elixir-format
 msgid "File type not accepted."
@@ -1641,22 +1641,22 @@ msgstr ""
 msgid "Imports"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5147
+#: lib/portfolixir_web/live/imports_live.ex:5206
 #, elixir-autogen, elixir-format
 msgid "Invalid CSV: %{message}"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5136
+#: lib/portfolixir_web/live/imports_live.ex:5195
 #, elixir-autogen, elixir-format
 msgid "The file is not valid JSON (at character %{position}). Remedy: export it again from Portfolio Performance."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5040
+#: lib/portfolixir_web/live/imports_live.ex:5099
 #, elixir-autogen, elixir-format
 msgid "Invalid cash account id."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5114
+#: lib/portfolixir_web/live/imports_live.ex:5173
 #: lib/portfolixir_web/live/securities/logo_override_dialog.ex:196
 #, elixir-autogen, elixir-format
 msgid "Only one file at a time."
@@ -1682,12 +1682,12 @@ msgstr ""
 msgid "Pick a cash account…"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5064
+#: lib/portfolixir_web/live/imports_live.ex:5123
 #, elixir-autogen, elixir-format
 msgid "Pick a target and cash account for depot %{n}."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5047
+#: lib/portfolixir_web/live/imports_live.ex:5106
 #, elixir-autogen, elixir-format
 msgid "Pick a target for cash account %{n}."
 msgstr ""
@@ -1707,12 +1707,12 @@ msgstr ""
 msgid "Source format: %{format}"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5118
+#: lib/portfolixir_web/live/imports_live.ex:5177
 #, elixir-autogen, elixir-format
 msgid "Unknown file format — expected Portfolio Performance JSON or CSV."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5125
+#: lib/portfolixir_web/live/imports_live.ex:5184
 #, elixir-autogen, elixir-format
 msgid "Unsupported PP JSON version: %{v}"
 msgstr ""
@@ -1739,7 +1739,7 @@ msgstr ""
 msgid "Warnings"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5152
+#: lib/portfolixir_web/live/imports_live.ex:5211
 #, elixir-autogen, elixir-format
 msgid "The CSV file is empty."
 msgstr ""
@@ -2537,7 +2537,7 @@ msgstr ""
 msgid "is unclassified"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5204
+#: lib/portfolixir_web/live/imports_live.ex:5263
 #, elixir-autogen, elixir-format
 msgid "Row %{row}: %{errors}"
 msgstr ""
@@ -2948,7 +2948,7 @@ msgstr ""
 msgid "No target plan for this view — showing actual allocation only."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5488
+#: lib/portfolixir_web/live/imports_live.ex:5547
 #, elixir-autogen, elixir-format
 msgid "Row %{row}: %{reason}"
 msgstr ""
@@ -2983,22 +2983,22 @@ msgstr ""
 msgid "Still to map before import:"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4828
+#: lib/portfolixir_web/live/imports_live.ex:4887
 #, elixir-autogen, elixir-format
 msgid "cash account for depot: %{name}"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4817
+#: lib/portfolixir_web/live/imports_live.ex:4876
 #, elixir-autogen, elixir-format
 msgid "cash account: %{name}"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4826
+#: lib/portfolixir_web/live/imports_live.ex:4885
 #, elixir-autogen, elixir-format
 msgid "depot and its cash account: %{name}"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4827
+#: lib/portfolixir_web/live/imports_live.ex:4886
 #, elixir-autogen, elixir-format
 msgid "target depot: %{name}"
 msgstr ""
@@ -3105,8 +3105,8 @@ msgstr ""
 
 #: lib/portfolixir_web/components/app_shell.ex:675
 #: lib/portfolixir_web/live/buckets_live.ex:314
-#: lib/portfolixir_web/live/imports_live.ex:3068
-#: lib/portfolixir_web/live/imports_live.ex:3094
+#: lib/portfolixir_web/live/imports_live.ex:3127
+#: lib/portfolixir_web/live/imports_live.ex:3153
 #: lib/portfolixir_web/live/portfolio_accounts_live.ex:85
 #, elixir-autogen, elixir-format
 msgid "Accounts & depots"
@@ -3623,7 +3623,7 @@ msgstr ""
 msgid "August"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5217
+#: lib/portfolixir_web/live/imports_live.ex:5276
 #, elixir-autogen, elixir-format
 msgid "Bucket tag: %{errors}"
 msgstr ""
@@ -3679,12 +3679,12 @@ msgstr ""
 msgid "That name belongs to a scope bucket — pick a different tag name."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5001
+#: lib/portfolixir_web/live/imports_live.ex:5060
 #, elixir-autogen, elixir-format
 msgid "The bucket tag is too long — bucket names carry at most 100 characters."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5011
+#: lib/portfolixir_web/live/imports_live.ex:5070
 #, elixir-autogen, elixir-format
 msgid "The bucket tag names an existing scope bucket. Scope buckets are exclusive and cannot be used as import tags — pick a different tag name."
 msgstr ""
@@ -4179,12 +4179,12 @@ msgstr ""
 msgid "no position at date"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4653
+#: lib/portfolixir_web/live/imports_live.ex:4712
 #, elixir-autogen, elixir-format
 msgid "A likely match differs on a stronger identifier — possibly an ISIN change that has not been recorded yet. Map it explicitly (optionally recording the ISIN change) or create a new security."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5222
+#: lib/portfolixir_web/live/imports_live.ex:5281
 #, elixir-autogen, elixir-format
 msgid "A selected security no longer exists — review the security mapping and confirm again."
 msgstr ""
@@ -4194,34 +4194,34 @@ msgstr ""
 msgid "Configured securities this import does not touch"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4972
+#: lib/portfolixir_web/live/imports_live.ex:5031
 #, elixir-autogen, elixir-format
 msgid "Confirm the flagged creation of security %{name}."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4640
+#: lib/portfolixir_web/live/imports_live.ex:4699
 #, elixir-autogen, elixir-format
 msgid "Creating this security would leave strategy configuration (category assignments or position targets) stranded on: %{names}. Map it to the existing security, or explicitly confirm the creation."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4976
+#: lib/portfolixir_web/live/imports_live.ex:5035
 #, elixir-autogen, elixir-format
 msgid "Decide how to import security %{name}."
 msgstr ""
 
 #: lib/portfolixir_web/live/imports_live.ex:682
 #: lib/portfolixir_web/live/imports_live.ex:735
-#: lib/portfolixir_web/live/imports_live.ex:3193
+#: lib/portfolixir_web/live/imports_live.ex:3252
 #, elixir-autogen, elixir-format
 msgid "Decide…"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4666
+#: lib/portfolixir_web/live/imports_live.ex:4725
 #, elixir-autogen, elixir-format
 msgid "Different identifiers point at different existing securities. Decide which one this entry belongs to."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4959
+#: lib/portfolixir_web/live/imports_live.ex:5018
 #, elixir-autogen, elixir-format
 msgid "Invalid security id."
 msgstr ""
@@ -4233,12 +4233,12 @@ msgstr ""
 msgid "PP security"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4621
+#: lib/portfolixir_web/live/imports_live.ex:4680
 #, elixir-autogen, elixir-format
 msgid "Record %{isin} as an ISIN change (the current ISIN %{current} becomes a former-ISIN alias)"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5228
+#: lib/portfolixir_web/live/imports_live.ex:5287
 #, elixir-autogen, elixir-format
 msgid "Recording the ISIN change failed: %{errors}"
 msgstr ""
@@ -4248,7 +4248,7 @@ msgstr ""
 msgid "Securities from the export"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4647
+#: lib/portfolixir_web/live/imports_live.ex:4706
 #, elixir-autogen, elixir-format
 msgid "Several existing securities share this identifier — pick the right one or create a new security."
 msgstr ""
@@ -4258,32 +4258,32 @@ msgstr ""
 msgid "This import references no securities."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4631
+#: lib/portfolixir_web/live/imports_live.ex:4690
 #, elixir-autogen, elixir-format
 msgid "matched via ISIN"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4633
+#: lib/portfolixir_web/live/imports_live.ex:4692
 #, elixir-autogen, elixir-format
 msgid "matched via WKN"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4632
+#: lib/portfolixir_web/live/imports_live.ex:4691
 #, elixir-autogen, elixir-format
 msgid "matched via former ISIN"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4635
+#: lib/portfolixir_web/live/imports_live.ex:4694
 #, elixir-autogen, elixir-format
 msgid "matched via name"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4634
+#: lib/portfolixir_web/live/imports_live.ex:4693
 #, elixir-autogen, elixir-format
 msgid "matched via ticker"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4811
+#: lib/portfolixir_web/live/imports_live.ex:4870
 #, elixir-autogen, elixir-format
 msgid "security: %{name}"
 msgstr ""
@@ -4302,12 +4302,12 @@ msgid_plural "%{count} securities match existing records"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5237
+#: lib/portfolixir_web/live/imports_live.ex:5296
 #, elixir-autogen, elixir-format
 msgid "Creating the security failed: %{errors}"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5480
+#: lib/portfolixir_web/live/imports_live.ex:5539
 #, elixir-autogen, elixir-format
 msgid "Row %{row}: %{message}"
 msgstr ""
@@ -5596,7 +5596,7 @@ msgstr ""
 msgid "Derived from"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5462
+#: lib/portfolixir_web/live/imports_live.ex:5521
 #: lib/portfolixir_web/live/journal_live.ex:364
 #: lib/portfolixir_web/live/securities/stories_tab.ex:292
 #: lib/portfolixir_web/live/securities_live.ex:3687
@@ -5850,27 +5850,27 @@ msgstr ""
 msgid "Fetching the historical series…"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5242
+#: lib/portfolixir_web/live/imports_live.ex:5301
 #, elixir-autogen, elixir-format
 msgid "Creating the account %{name} failed: %{errors}"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5249
+#: lib/portfolixir_web/live/imports_live.ex:5308
 #, elixir-autogen, elixir-format
 msgid "Creating the portfolio failed: %{errors}"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5267
+#: lib/portfolixir_web/live/imports_live.ex:5326
 #, elixir-autogen, elixir-format
 msgid "Import failed. Nothing was written."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5162
+#: lib/portfolixir_web/live/imports_live.ex:5221
 #, elixir-autogen, elixir-format
 msgid "The file could not be read as a Portfolio Performance export."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5174
+#: lib/portfolixir_web/live/imports_live.ex:5233
 #, elixir-autogen, elixir-format
 msgid "The file has %{n} rows; the import is sized for at most %{max}."
 msgstr ""
@@ -5948,12 +5948,12 @@ msgid_plural "Too many attempts. Wait %{count} seconds."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5107
+#: lib/portfolixir_web/live/imports_live.ex:5166
 #, elixir-autogen, elixir-format
 msgid "an existing booking has the same date, security, quantity and amount"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5099
+#: lib/portfolixir_web/live/imports_live.ex:5158
 #, elixir-autogen, elixir-format
 msgid "an identical row was imported before (stored content hash)"
 msgstr ""
@@ -7900,12 +7900,12 @@ msgid_plural "Skipped %{count} internal transfers: both sides lead to the same a
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5514
+#: lib/portfolixir_web/live/imports_live.ex:5573
 #, elixir-autogen, elixir-format
 msgid "Row %{row}: %{kind} %{date} · %{from} → %{to}"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5104
+#: lib/portfolixir_web/live/imports_live.ex:5163
 #, elixir-autogen, elixir-format
 msgid "a row with this content was removed by a merge (retired content hash)"
 msgstr ""
@@ -7915,7 +7915,7 @@ msgstr ""
 msgid "An account mapped in this preview was merged or deleted since it was opened. The account mapping was refreshed from the current accounts; review it before confirming again. Nothing was written."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5254
+#: lib/portfolixir_web/live/imports_live.ex:5313
 #, elixir-autogen, elixir-format
 msgid "Several accounts are named %{name}. Pick the one this export's %{name} books to, then confirm again. Nothing was written."
 msgstr ""
@@ -7925,7 +7925,7 @@ msgstr ""
 msgid "The new name applies to the rule with all its versions."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5157
+#: lib/portfolixir_web/live/imports_live.ex:5216
 #, elixir-autogen, elixir-format
 msgid "The file is not UTF-8 encoded. Remedy: export it again from Portfolio Performance and drop the file without saving it in a spreadsheet first."
 msgstr ""
@@ -7935,12 +7935,12 @@ msgstr ""
 msgid "security without a name and without an ISIN — row not imported"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5168
+#: lib/portfolixir_web/live/imports_live.ex:5227
 #, elixir-autogen, elixir-format
 msgid "The file names too many different accounts, depots or securities for one preview. Remedy: create smaller exports in Portfolio Performance, for example one per account or depot, and import them one after another."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5182
+#: lib/portfolixir_web/live/imports_live.ex:5241
 #, elixir-autogen, elixir-format
 msgid "The file expands to %{n} entries (its rows and the tax refunds they split off); the import is sized for at most %{max}."
 msgstr ""
@@ -7995,8 +7995,8 @@ msgstr ""
 msgid "ISIN %{isin} is not a valid ISIN (shape or check digit) — row not imported"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4660
-#: lib/portfolixir_web/live/imports_live.ex:5261
+#: lib/portfolixir_web/live/imports_live.ex:4719
+#: lib/portfolixir_web/live/imports_live.ex:5320
 #, elixir-autogen, elixir-format
 msgid "Two securities of this file cannot be told apart, so the import is refused. Correct them in Portfolio Performance and export again."
 msgstr ""
@@ -8405,8 +8405,8 @@ msgstr ""
 msgid "Equal means: same day, same kind, same amounts."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4323
-#: lib/portfolixir_web/live/imports_live.ex:5342
+#: lib/portfolixir_web/live/imports_live.ex:4382
+#: lib/portfolixir_web/live/imports_live.ex:5401
 #: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:562
 #: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:770
 #: lib/portfolixir_web/live/securities/merge_preview.ex:658
@@ -8539,7 +8539,7 @@ msgid "bookings of %{name} %{before} → %{after}"
 msgstr ""
 
 #: lib/portfolixir_web/live/imports_live.ex:2488
-#: lib/portfolixir_web/live/imports_live.ex:3733
+#: lib/portfolixir_web/live/imports_live.ex:3792
 #: lib/portfolixir_web/live/portfolio_accounts/merge_dialog.ex:510
 #: lib/portfolixir_web/live/portfolio_accounts_live.ex:1367
 #: lib/portfolixir_web/live/securities/merge_dialog.ex:658
@@ -8694,40 +8694,40 @@ msgstr ""
 msgid "The benchmark named a security that was merged into “%{name}” on %{date}; the comparison now uses it."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:2917
+#: lib/portfolixir_web/live/imports_live.ex:2976
 #, elixir-autogen, elixir-format
 msgid "%{count} booking already imported"
 msgid_plural "%{count} bookings already imported"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:2928
+#: lib/portfolixir_web/live/imports_live.ex:2987
 #, elixir-autogen, elixir-format
 msgid "%{count} booking new"
 msgid_plural "%{count} bookings new"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3258
+#: lib/portfolixir_web/live/imports_live.ex:3317
 #, elixir-autogen, elixir-format
 msgid "%{count} entry is already imported; the others cannot be imported."
 msgid_plural "%{count} entries are already imported; the others cannot be imported."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:2927
+#: lib/portfolixir_web/live/imports_live.ex:2986
 #, elixir-autogen, elixir-format
 msgid "%{count} new"
 msgid_plural "%{count} new"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3014
+#: lib/portfolixir_web/live/imports_live.ex:3073
 #, elixir-autogen, elixir-format
 msgid "+ Create new: %{name} — not possible: %{reason}"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3157
+#: lib/portfolixir_web/live/imports_live.ex:3216
 #, elixir-autogen, elixir-format
 msgid "Holds for this import only. A future import suggests “%{prefill}” again."
 msgstr ""
@@ -8739,7 +8739,7 @@ msgid_plural "%{count} bookings lie on or before a set balance a merge adjusted;
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3084
+#: lib/portfolixir_web/live/imports_live.ex:3143
 #, elixir-autogen, elixir-format
 msgid "Remember this mapping"
 msgstr ""
@@ -8749,29 +8749,29 @@ msgstr ""
 msgid "Remembered for future imports:"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5495
+#: lib/portfolixir_web/live/imports_live.ex:5554
 #, elixir-autogen, elixir-format
 msgid "Row %{row}: %{description}"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5507
+#: lib/portfolixir_web/live/imports_live.ex:5566
 #, elixir-autogen, elixir-format
 msgid "Row %{row}: %{description} — set balance of %{account} on %{date}"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3065
+#: lib/portfolixir_web/live/imports_live.ex:3124
 #, elixir-autogen, elixir-format
 msgid "The choice holds for this import's new bookings and cannot be remembered while more than one account carries the name. Once only one does, the import maps the name to it: renaming or merging under"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3276
+#: lib/portfolixir_web/live/imports_live.ex:3335
 #, elixir-autogen, elixir-format
 msgid "The entry is already imported."
 msgid_plural "All %{count} entries are already imported."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3298
+#: lib/portfolixir_web/live/imports_live.ex:3357
 #, elixir-autogen, elixir-format
 msgid "The import creates nothing: no booking, no account, no depot, no security."
 msgstr ""
@@ -8781,7 +8781,7 @@ msgstr ""
 msgid "a former name of %{account}"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4304
+#: lib/portfolixir_web/live/imports_live.ex:4363
 #, elixir-autogen, elixir-format
 msgid "a row of the file"
 msgstr ""
@@ -8804,12 +8804,12 @@ msgstr ""
 msgid "created %{date}"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3053
+#: lib/portfolixir_web/live/imports_live.ex:3112
 #, elixir-autogen, elixir-format
 msgid "matched by a former name — %{account}, formerly “%{name}”"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3060
+#: lib/portfolixir_web/live/imports_live.ex:3119
 #, elixir-autogen, elixir-format
 msgid "no account under this name; it is created only with its first new booking"
 msgstr ""
@@ -8826,7 +8826,7 @@ msgstr ""
 msgid "no. %{id}"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:2926
+#: lib/portfolixir_web/live/imports_live.ex:2985
 #, elixir-autogen, elixir-format
 msgid "nothing to create"
 msgstr ""
@@ -8836,53 +8836,53 @@ msgstr ""
 msgid "with %{cash}"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3163
+#: lib/portfolixir_web/live/imports_live.ex:3222
 #, elixir-autogen, elixir-format
 msgid "“%{name}” becomes a former name of %{account} and is then no longer a former name of %{from}."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3090
+#: lib/portfolixir_web/live/imports_live.ex:3149
 #, elixir-autogen, elixir-format
 msgid "“%{name}” is already the name of another account; the choice holds for this import only. Merging or renaming that account changes this:"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4154
+#: lib/portfolixir_web/live/imports_live.ex:4213
 #, elixir-autogen, elixir-format
 msgid "“%{name}” is now a former name of %{account} and no longer of %{from}."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4147
+#: lib/portfolixir_web/live/imports_live.ex:4206
 #, elixir-autogen, elixir-format
 msgid "“%{name}” is now a former name of %{account}."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4162
+#: lib/portfolixir_web/live/imports_live.ex:4221
 #, elixir-autogen, elixir-format
 msgid "“%{name}” was not remembered: it is the name of %{holder}."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3217
+#: lib/portfolixir_web/live/imports_live.ex:3276
 #, elixir-autogen, elixir-format
 msgid "%{count} cash account carries “%{name}” as a former name (%{labels}), so there is no prefill."
 msgid_plural "%{count} cash accounts carry “%{name}” as a former name (%{labels}), so there is no prefill."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3208
+#: lib/portfolixir_web/live/imports_live.ex:3267
 #, elixir-autogen, elixir-format
 msgid "%{count} cash account is named “%{name}” (%{labels}), so there is no prefill."
 msgid_plural "%{count} cash accounts are named “%{name}” (%{labels}), so there is no prefill."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3235
+#: lib/portfolixir_web/live/imports_live.ex:3294
 #, elixir-autogen, elixir-format
 msgid "%{count} depot carries “%{name}” as a former name (%{labels}), so there is no prefill."
 msgid_plural "%{count} depots carry “%{name}” as a former name (%{labels}), so there is no prefill."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3226
+#: lib/portfolixir_web/live/imports_live.ex:3285
 #, elixir-autogen, elixir-format
 msgid "%{count} depot is named “%{name}” (%{labels}), so there is no prefill."
 msgid_plural "%{count} depots are named “%{name}” (%{labels}), so there is no prefill."
@@ -9622,21 +9622,21 @@ msgctxt "merge side"
 msgid "Target"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3267
+#: lib/portfolixir_web/live/imports_live.ex:3326
 #, elixir-autogen, elixir-format
 msgid "%{count} entry is already imported."
 msgid_plural "%{count} entries are already imported."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:2921
+#: lib/portfolixir_web/live/imports_live.ex:2980
 #, elixir-autogen, elixir-format
 msgid "%{count} internal transfer dropped"
 msgid_plural "%{count} internal transfers dropped"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3287
+#: lib/portfolixir_web/live/imports_live.ex:3346
 #, elixir-autogen, elixir-format
 msgid "%{count} internal transfer is dropped: both of its accounts are one account now."
 msgid_plural "%{count} internal transfers are dropped: both accounts of each are one account now."
@@ -9827,8 +9827,8 @@ msgctxt "security state"
 msgid "retired"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3310
-#: lib/portfolixir_web/live/imports_live.ex:4294
+#: lib/portfolixir_web/live/imports_live.ex:3369
+#: lib/portfolixir_web/live/imports_live.ex:4353
 #: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:886
 #: lib/portfolixir_web/live/securities/merge_preview.ex:846
 #: lib/portfolixir_web/live/securities/merge_preview.ex:1352
@@ -9841,7 +9841,7 @@ msgstr ""
 msgid "Remedy: book the split of %{date} (%{ratio}) on %{security} too, or delete the wrong split, then check again."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5142
+#: lib/portfolixir_web/live/imports_live.ex:5201
 #, elixir-autogen, elixir-format
 msgid "The file is not valid JSON. Remedy: export it again from Portfolio Performance."
 msgstr ""
@@ -11833,28 +11833,28 @@ msgstr ""
 msgid "last booking %{date}"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3823
+#: lib/portfolixir_web/live/imports_live.ex:3882
 #, elixir-autogen, elixir-format
 msgid "%{account} has %{amount} less"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3828
+#: lib/portfolixir_web/live/imports_live.ex:3887
 #, elixir-autogen, elixir-format
 msgid "%{account} has %{amount} more"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3780
+#: lib/portfolixir_web/live/imports_live.ex:3839
 #, elixir-autogen, elixir-format
 msgid "Afterwards %{changes}."
 msgstr ""
 
 #: lib/portfolixir_web/live/imports_live.ex:454
-#: lib/portfolixir_web/live/imports_live.ex:3310
+#: lib/portfolixir_web/live/imports_live.ex:3369
 #, elixir-autogen, elixir-format
 msgid "Already imported, with a different amount"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3789
+#: lib/portfolixir_web/live/imports_live.ex:3848
 #, elixir-autogen, elixir-format
 msgid "Balances, valuation, return and income are recalculated."
 msgstr ""
@@ -11869,12 +11869,12 @@ msgstr ""
 msgid "Bookings with a different amount"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4065
+#: lib/portfolixir_web/live/imports_live.ex:4124
 #, elixir-autogen, elixir-format
 msgid "Correct booked amounts"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4127
+#: lib/portfolixir_web/live/imports_live.ex:4186
 #, elixir-autogen, elixir-format
 msgid "Correct one booking"
 msgid_plural "Correct %{count} bookings"
@@ -11889,43 +11889,43 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: lib/portfolixir_web/live/imports_live.ex:1503
-#: lib/portfolixir_web/live/imports_live.ex:4125
+#: lib/portfolixir_web/live/imports_live.ex:4184
 #, elixir-autogen, elixir-format
 msgid "Correcting…"
 msgstr ""
 
 #: lib/portfolixir_web/live/imports_live.ex:502
-#: lib/portfolixir_web/live/imports_live.ex:4089
+#: lib/portfolixir_web/live/imports_live.ex:4148
 #, elixir-autogen, elixir-format
 msgid "Difference"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4104
+#: lib/portfolixir_web/live/imports_live.ex:4163
 #, elixir-autogen, elixir-format
 msgid "Each change is kept in the journal with the previous amount; the import hashes stay as they are, so importing the same file again books nothing."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3913
+#: lib/portfolixir_web/live/imports_live.ex:3972
 #, elixir-autogen, elixir-format
 msgid "No booking was corrected: each already agrees with this file."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3888
+#: lib/portfolixir_web/live/imports_live.ex:3947
 #, elixir-autogen, elixir-format
 msgid "On the purchase of %{security} on %{date}, the price changes with it: %{price}."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3874
+#: lib/portfolixir_web/live/imports_live.ex:3933
 #, elixir-autogen, elixir-format
 msgid "On the purchase of %{security} on %{date}, the settlement changes with it: %{cash} = %{native}."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3895
+#: lib/portfolixir_web/live/imports_live.ex:3954
 #, elixir-autogen, elixir-format
 msgid "On the sale of %{security} on %{date}, the price changes with it: %{price}."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3881
+#: lib/portfolixir_web/live/imports_live.ex:3940
 #, elixir-autogen, elixir-format
 msgid "On the sale of %{security} on %{date}, the settlement changes with it: %{cash} = %{native}."
 msgstr ""
@@ -11937,56 +11937,56 @@ msgid_plural "%{count} bookings already imported with a different amount from th
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3962
+#: lib/portfolixir_web/live/imports_live.ex:4021
 #, elixir-autogen, elixir-format
 msgid "One booking corrected: %{totals}. The journal keeps the previous amount."
 msgid_plural "%{count} bookings corrected: %{totals}. The journal keeps the previous amounts."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3528
+#: lib/portfolixir_web/live/imports_live.ex:3587
 #, elixir-autogen, elixir-format
 msgid "Per account: %{accounts}."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3439
+#: lib/portfolixir_web/live/imports_live.ex:3498
 #, elixir-autogen, elixir-format
 msgid "Price booked: %{price}"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3440
+#: lib/portfolixir_web/live/imports_live.ex:3499
 #, elixir-autogen, elixir-format
 msgid "Price per the file: %{price}"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5462
+#: lib/portfolixir_web/live/imports_live.ex:5521
 #, elixir-autogen, elixir-format
 msgid "Row"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3737
+#: lib/portfolixir_web/live/imports_live.ex:3796
 #, elixir-autogen, elixir-format
 msgid "Row %{rows}"
 msgid_plural "Rows %{rows}"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5468
+#: lib/portfolixir_web/live/imports_live.ex:5527
 #, elixir-autogen, elixir-format
 msgid "Row %{row}"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5526
+#: lib/portfolixir_web/live/imports_live.ex:5585
 #, elixir-autogen, elixir-format
 msgid "Row %{row}: the correction was refused: %{reason}. Nothing was corrected."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3426
+#: lib/portfolixir_web/live/imports_live.ex:3485
 #, elixir-autogen, elixir-format
 msgid "Settlement booked: %{cash} = %{native}"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3430
+#: lib/portfolixir_web/live/imports_live.ex:3489
 #, elixir-autogen, elixir-format
 msgid "Settlement per the file: %{cash} = %{native}"
 msgstr ""
@@ -11996,7 +11996,7 @@ msgstr ""
 msgid "The correction failed unexpectedly. Nothing was corrected."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3536
+#: lib/portfolixir_web/live/imports_live.ex:3595
 #, elixir-autogen, elixir-format
 msgid "Together %{total}: %{accounts}."
 msgstr ""
@@ -12006,27 +12006,27 @@ msgstr ""
 msgid "a step of its own, apart from “Confirm import”"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4010
+#: lib/portfolixir_web/live/imports_live.ex:4069
 #, elixir-autogen, elixir-format
 msgid "the booking no longer exists"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4012
+#: lib/portfolixir_web/live/imports_live.ex:4071
 #, elixir-autogen, elixir-format
 msgid "the ledger refused the change"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3104
+#: lib/portfolixir_web/live/imports_live.ex:3163
 #, elixir-autogen, elixir-format
 msgid "No booking under this name has been imported yet, though the file's other names have. If the account was renamed in Portfolio Performance, choose the existing account here; otherwise “+ Create new”."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3110
+#: lib/portfolixir_web/live/imports_live.ex:3169
 #, elixir-autogen, elixir-format
 msgid "No booking under this name has been imported yet, though the file's other names have. If the depot was renamed in Portfolio Performance, choose the existing depot here; otherwise “+ Create new”."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:2999
+#: lib/portfolixir_web/live/imports_live.ex:3058
 #, elixir-autogen, elixir-format
 msgid "No mapping needed: the import books nothing under this name."
 msgstr ""
@@ -12041,17 +12041,17 @@ msgstr ""
 msgid "No portfolio record yet: the import creates “%{name}” (%{currency}) and books into it."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4241
+#: lib/portfolixir_web/live/imports_live.ex:4300
 #, elixir-autogen, elixir-format
 msgid "%{kind} is never imported"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4244
+#: lib/portfolixir_web/live/imports_live.ex:4303
 #, elixir-autogen, elixir-format
 msgid "%{kind} without an amount — nothing to book"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4225
+#: lib/portfolixir_web/live/imports_live.ex:4284
 #, elixir-autogen, elixir-format
 msgid "%{row} (%{kind})"
 msgstr ""
@@ -12063,49 +12063,49 @@ msgid_plural "Skipped %{count} unimportable records:"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4247
+#: lib/portfolixir_web/live/imports_live.ex:4306
 #, elixir-autogen, elixir-format
 msgid "the row itself was not imported"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3556
+#: lib/portfolixir_web/live/imports_live.ex:3615
 #, elixir-autogen, elixir-format
 msgid "One booking already imported differs from this file: it was booked as an earlier version of the import read its row — a CSV row's gross value, or a cash amount that also held the tax refund booked beside it. The Portfolio Performance file states what the account moved; the difference is the row's fees and taxes, or that refund."
 msgid_plural "%{count} bookings already imported differ from this file: they were booked as an earlier version of the import read their rows — a CSV row's gross value, or a cash amount that also held the tax refund booked beside it. The Portfolio Performance file states what the account moved; the difference is the row's fees and taxes, or that refund."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3172
+#: lib/portfolixir_web/live/imports_live.ex:3231
 #, elixir-autogen, elixir-format
 msgid "“%{name}” becomes a former name of %{account}; once a booking under the name has been imported, a future import maps the name by itself."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4271
+#: lib/portfolixir_web/live/imports_live.ex:4330
 #, elixir-autogen, elixir-format
 msgid "a likely match, %{name}, differs on a stronger identifier — possibly an ISIN change not recorded yet"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4284
+#: lib/portfolixir_web/live/imports_live.ex:4343
 #, elixir-autogen, elixir-format
 msgid "creating it would leave strategy configuration (category assignments or position targets) stranded on: %{names}"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4278
+#: lib/portfolixir_web/live/imports_live.ex:4337
 #, elixir-autogen, elixir-format
 msgid "different identifiers point at different existing securities: %{names}"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4292
+#: lib/portfolixir_web/live/imports_live.ex:4351
 #, elixir-autogen, elixir-format
 msgid "name and currency"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4291
+#: lib/portfolixir_web/live/imports_live.ex:4350
 #, elixir-autogen, elixir-format
 msgid "ticker and currency"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4262
+#: lib/portfolixir_web/live/imports_live.ex:4321
 #, elixir-autogen, elixir-format
 msgid "one existing security shares this identifier: %{identifier}"
 msgid_plural "%{count} existing securities share this identifier: %{identifier}"
@@ -12466,7 +12466,7 @@ msgstr ""
 msgid "%{kind} of the target:"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5007
+#: lib/portfolixir_web/live/imports_live.ex:5066
 #: lib/portfolixir_web/live/portfolio_accounts/account_form_dialog.ex:483
 #, elixir-autogen, elixir-format
 msgid "New tag %{message}."
@@ -12665,104 +12665,104 @@ msgstr ""
 msgid "This booking came from an import. Corrected here, it stays so: a re-import of the same file does not book it again, and once its amount or taxes are changed, the import's correction names it as edited by hand."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3640
+#: lib/portfolixir_web/live/imports_live.ex:3699
 #, elixir-autogen, elixir-format
 msgid "%{row} claims the same booking"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3627
+#: lib/portfolixir_web/live/imports_live.ex:3686
 #, elixir-autogen, elixir-format
 msgid "Changed by hand since its import"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3611
+#: lib/portfolixir_web/live/imports_live.ex:3670
 #, elixir-autogen, elixir-format
 msgid "Found by its date and figures: Portfolio Performance has written this entry differently since the import."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3607
+#: lib/portfolixir_web/live/imports_live.ex:3666
 #, elixir-autogen, elixir-format
 msgid "Found by its date and figures: Portfolio Performance has written this row differently since the import."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3583
+#: lib/portfolixir_web/live/imports_live.ex:3642
 #, elixir-autogen, elixir-format
 msgid "It was booked as an earlier version of the import read its row — a CSV row's gross value, or a cash amount that also held the tax refund booked beside it. The Portfolio Performance file states what the account moved; the difference is the row's fees and taxes, or that refund."
 msgid_plural "They were booked as an earlier version of the import read their rows — a CSV row's gross value, or a cash amount that also held the tax refund booked beside it. The Portfolio Performance file states what the account moved; the difference is the row's fees and taxes, or that refund."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3644
+#: lib/portfolixir_web/live/imports_live.ex:3703
 #, elixir-autogen, elixir-format
 msgid "Not corrected automatically"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3805
+#: lib/portfolixir_web/live/imports_live.ex:3864
 #, elixir-autogen, elixir-format
 msgid "On %{account}, the set balance of %{date} absorbs %{absorbed} of the %{amount}: its balance changes by %{change}."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3798
+#: lib/portfolixir_web/live/imports_live.ex:3857
 #, elixir-autogen, elixir-format
 msgid "On %{account}, the set balance of %{date} absorbs the %{amount}: its balance stays as it is."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3564
+#: lib/portfolixir_web/live/imports_live.ex:3623
 #, elixir-autogen, elixir-format
 msgid "One booking already imported differs from this file and stays as it is; its line says why."
 msgid_plural "%{count} bookings already imported differ from this file and stay as they are; each line says why."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3573
+#: lib/portfolixir_web/live/imports_live.ex:3632
 #, elixir-autogen, elixir-format
 msgid "One booking already imported differs from this file."
 msgid_plural "%{count} bookings already imported differ from this file."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3588
+#: lib/portfolixir_web/live/imports_live.ex:3647
 #, elixir-autogen, elixir-format
 msgid "One stays as it is; its line says why."
 msgid_plural "%{count} stay as they are; each line says why."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3632
-#: lib/portfolixir_web/live/imports_live.ex:5326
+#: lib/portfolixir_web/live/imports_live.ex:3691
+#: lib/portfolixir_web/live/imports_live.ex:5385
 #, elixir-autogen, elixir-format
 msgid "One stored booking matches"
 msgid_plural "%{count} stored bookings match"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3543
+#: lib/portfolixir_web/live/imports_live.ex:3602
 #, elixir-autogen, elixir-format
 msgid "The one booking the step corrects, together %{total}: %{accounts}."
 msgid_plural "The %{count} bookings the step corrects, together %{total}: %{accounts}."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:4097
+#: lib/portfolixir_web/live/imports_live.ex:4156
 #, elixir-autogen, elixir-format
 msgid "The other line of the list stays as it is."
 msgid_plural "The other %{count} lines of the list stay as they are."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3578
+#: lib/portfolixir_web/live/imports_live.ex:3637
 #, elixir-autogen, elixir-format
 msgid "The step below corrects one of them:"
 msgid_plural "The step below corrects %{count} of them:"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3723
+#: lib/portfolixir_web/live/imports_live.ex:3782
 #, elixir-autogen, elixir-format
 msgid "history"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3633
+#: lib/portfolixir_web/live/imports_live.ex:3692
 #, elixir-autogen, elixir-format
 msgid "its date and figures — stays as it is. Correct the right one by hand in the %{history}."
 msgstr ""
@@ -12775,47 +12775,47 @@ msgstr ""
 msgid "kept"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3641
+#: lib/portfolixir_web/live/imports_live.ex:3700
 #, elixir-autogen, elixir-format
 msgid "stays as it is."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3623
+#: lib/portfolixir_web/live/imports_live.ex:3682
 #, elixir-autogen, elixir-format
 msgid "stays as it is. Per the file: %{stated}."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3621
+#: lib/portfolixir_web/live/imports_live.ex:3680
 #, elixir-autogen, elixir-format
 msgid "stays as it is. The amount agrees with the file; the price does not."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3690
+#: lib/portfolixir_web/live/imports_live.ex:3749
 #, elixir-autogen, elixir-format
 msgid "stays as it is: a delivery moves no cash to carry the tax refund of %{refund} beside it. Put it right by hand in the %{history}: delete the tax refund beside it unless money moved."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3681
+#: lib/portfolixir_web/live/imports_live.ex:3740
 #, elixir-autogen, elixir-format
 msgid "stays as it is: a tax refund of %{refund} beside a transfer books on one of its accounts only. Put it right by hand in the %{history}: set the transfer to %{gross}, and delete the tax refund beside it unless money moved."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3698
+#: lib/portfolixir_web/live/imports_live.ex:3757
 #, elixir-autogen, elixir-format
 msgid "stays as it is: once the tax refund of %{refund} is split off, %{rest} would remain for the booking per the file, and a booking books more than zero. Put it right by hand in the %{history}: delete the booking and the tax refund beside it, then book what Portfolio Performance shows."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3670
+#: lib/portfolixir_web/live/imports_live.ex:3729
 #, elixir-autogen, elixir-format
 msgid "stays as it is: once the tax refund of %{refund} is split off, %{rest} would remain for the sale per the file, and a sale books more than zero. Put it right by hand in the %{history}: change the sale to %{gross} without fees, enter the fees of %{fees} as a booking of their own; the tax refund is already booked."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3981
+#: lib/portfolixir_web/live/imports_live.ex:4040
 #, elixir-autogen, elixir-format
 msgid "— the set balance of %{date} holds %{absorbed} of %{account}'s change"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3976
+#: lib/portfolixir_web/live/imports_live.ex:4035
 #, elixir-autogen, elixir-format
 msgid "— the set balance of %{date} holds %{account}'s balance"
 msgstr ""
@@ -12887,12 +12887,12 @@ msgid_plural "Afterwards %{count} sales are not convertible — a buy each close
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3661
+#: lib/portfolixir_web/live/imports_live.ex:3720
 #, elixir-autogen, elixir-format
 msgid "stays as it is: the import does not book a fee refund yet, so the booking's fees stay as stored, %{fees}. Put it right by hand in the %{history}: change the booking to %{cash}; the tax refund is already booked."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3652
+#: lib/portfolixir_web/live/imports_live.ex:3711
 #, elixir-autogen, elixir-format
 msgid "stays as it is: the import does not book a fee refund yet, so the sale's fees stay as stored, %{fees}. Put it right by hand in the %{history}: change the sale to %{cash}; the tax refund is already booked."
 msgstr ""
@@ -12957,19 +12957,19 @@ msgstr ""
 msgid "found by import hash · comparing by date and figures"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3916
+#: lib/portfolixir_web/live/imports_live.ex:3975
 #, elixir-autogen, elixir-format
 msgid "No booking was corrected."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3934
+#: lib/portfolixir_web/live/imports_live.ex:3993
 #, elixir-autogen, elixir-format
 msgid "One more booking with a different amount from the file was found since the list was shown and is not corrected. Drop the same file again to correct it."
 msgid_plural "%{count} more bookings with a different amount from the file were found since the list was shown and are not corrected. Drop the same file again to correct them."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3953
+#: lib/portfolixir_web/live/imports_live.ex:4012
 #, elixir-autogen, elixir-format
 msgid "One booking corrected: the price, the cash kept. The journal keeps the previous price."
 msgid_plural "%{count} bookings corrected: the prices, the cash kept. The journal keeps the previous prices."
@@ -12981,7 +12981,7 @@ msgstr[1] ""
 msgid "%{amount} stored"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5110
+#: lib/portfolixir_web/live/imports_live.ex:5169
 #, elixir-autogen, elixir-format
 msgid "already imported, with a different amount — not corrected by this import"
 msgstr ""
@@ -13218,85 +13218,85 @@ msgstr ""
 msgid "counted before the choice · recomputing"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3736
+#: lib/portfolixir_web/live/imports_live.ex:3795
 #, elixir-autogen, elixir-format
 msgid "Entry %{rows}"
 msgid_plural "Entries %{rows}"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5467
+#: lib/portfolixir_web/live/imports_live.ex:5526
 #, elixir-autogen, elixir-format
 msgid "Entry %{row}"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5494
+#: lib/portfolixir_web/live/imports_live.ex:5553
 #, elixir-autogen, elixir-format
 msgid "Entry %{row}: %{description}"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5502
+#: lib/portfolixir_web/live/imports_live.ex:5561
 #, elixir-autogen, elixir-format
 msgid "Entry %{row}: %{description} — set balance of %{account} on %{date}"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5203
+#: lib/portfolixir_web/live/imports_live.ex:5262
 #, elixir-autogen, elixir-format
 msgid "Entry %{row}: %{errors}"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5513
+#: lib/portfolixir_web/live/imports_live.ex:5572
 #, elixir-autogen, elixir-format
 msgid "Entry %{row}: %{kind} %{date} · %{from} → %{to}"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5478
+#: lib/portfolixir_web/live/imports_live.ex:5537
 #, elixir-autogen, elixir-format
 msgid "Entry %{row}: %{message}"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5487
+#: lib/portfolixir_web/live/imports_live.ex:5546
 #, elixir-autogen, elixir-format
 msgid "Entry %{row}: %{reason}"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5521
+#: lib/portfolixir_web/live/imports_live.ex:5580
 #, elixir-autogen, elixir-format
 msgid "Entry %{row}: the correction was refused: %{reason}. Nothing was corrected."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5476
+#: lib/portfolixir_web/live/imports_live.ex:5535
 #, elixir-autogen, elixir-format
 msgid "— entry not imported"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5476
+#: lib/portfolixir_web/live/imports_live.ex:5535
 #, elixir-autogen, elixir-format
 msgid "— row not imported"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3316
+#: lib/portfolixir_web/live/imports_live.ex:3375
 #, elixir-autogen, elixir-format
 msgid "One booking already imported differs from the file, though: correct it under %{section} below."
 msgid_plural "%{count} bookings already imported differ from the file, though: correct them under %{section} below."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:3323
+#: lib/portfolixir_web/live/imports_live.ex:3382
 #, elixir-autogen, elixir-format
 msgid "One booking already imported differs from the file, though: see why under %{section} below."
 msgid_plural "%{count} bookings already imported differ from the file, though: see why under %{section} below."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5439
+#: lib/portfolixir_web/live/imports_live.ex:5498
 #, elixir-autogen, elixir-format
 msgid "One entry the preview refused was not imported:"
 msgid_plural "%{count} entries the preview refused were not imported:"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5445
+#: lib/portfolixir_web/live/imports_live.ex:5504
 #, elixir-autogen, elixir-format
 msgid "One row the preview refused was not imported:"
 msgid_plural "%{count} rows the preview refused were not imported:"
@@ -13315,7 +13315,7 @@ msgid_plural "%{count} bookings booked through a former name:"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5408
+#: lib/portfolixir_web/live/imports_live.ex:5467
 #, elixir-autogen, elixir-format
 msgid "One entry collapsed onto the same resolved booking within this file."
 msgid_plural "%{count} entries collapsed onto the same resolved booking within this file."
@@ -13329,14 +13329,14 @@ msgid_plural "%{count} records matched via a former ISIN."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5414
+#: lib/portfolixir_web/live/imports_live.ex:5473
 #, elixir-autogen, elixir-format
 msgid "One row collapsed onto the same resolved booking within this file."
 msgid_plural "%{count} rows collapsed onto the same resolved booking within this file."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5391
+#: lib/portfolixir_web/live/imports_live.ex:5450
 #, elixir-autogen, elixir-format
 msgid "“%{name}”, now %{account} · %{count} booking"
 msgid_plural "“%{name}”, now %{account} · %{count} bookings"
@@ -13561,14 +13561,14 @@ msgstr ""
 msgid "no price · not in the total"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:2936
+#: lib/portfolixir_web/live/imports_live.ex:2995
 #, elixir-autogen, elixir-format
 msgid "%{count} booking imported into another portfolio"
 msgid_plural "%{count} bookings imported into another portfolio"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/imports_live.ex:2944
+#: lib/portfolixir_web/live/imports_live.ex:3003
 #, elixir-autogen, elixir-format
 msgid "%{count} booking imported into “%{portfolio}”"
 msgid_plural "%{count} bookings imported into “%{portfolio}”"
@@ -13684,27 +13684,27 @@ msgstr ""
 msgid "transfer with a negative amount (%{amount}): give the magnitude; the kind carries the sign — row not imported"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5352
+#: lib/portfolixir_web/live/imports_live.ex:5411
 #, elixir-autogen, elixir-format
 msgid "%{amount} %{currency} from %{from} to %{to}"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5368
+#: lib/portfolixir_web/live/imports_live.ex:5427
 #, elixir-autogen, elixir-format
 msgid "%{amount} %{currency} on %{account}"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5323
+#: lib/portfolixir_web/live/imports_live.ex:5382
 #, elixir-autogen, elixir-format
 msgid "%{head} — %{matches}: %{bookings}. %{again}"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5315
+#: lib/portfolixir_web/live/imports_live.ex:5374
 #, elixir-autogen, elixir-format
 msgid "%{head} — already booked: %{booking}. %{again}"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5337
+#: lib/portfolixir_web/live/imports_live.ex:5396
 #, elixir-autogen, elixir-format
 msgid "%{kind} of %{date}"
 msgstr ""
@@ -13744,22 +13744,22 @@ msgstr ""
 msgid "booking with a negative fee (%{fee}): the import does not book a fee refund yet"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5344
+#: lib/portfolixir_web/live/imports_live.ex:5403
 #, elixir-autogen, elixir-format
 msgid "entered by hand"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5361
+#: lib/portfolixir_web/live/imports_live.ex:5420
 #, elixir-autogen, elixir-format
 msgid "from %{from} to %{to}"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5344
+#: lib/portfolixir_web/live/imports_live.ex:5403
 #, elixir-autogen, elixir-format
 msgid "imported"
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:5375
+#: lib/portfolixir_web/live/imports_live.ex:5434
 #, elixir-autogen, elixir-format
 msgid "in %{depot}"
 msgstr ""
@@ -20646,7 +20646,7 @@ msgstr ""
 msgid "The name %{error}."
 msgstr ""
 
-#: lib/portfolixir_web/live/imports_live.ex:2890
+#: lib/portfolixir_web/live/imports_live.ex:2895
 #, elixir-autogen, elixir-format
 msgid "Balance moves by"
 msgstr ""
@@ -20739,3 +20739,18 @@ msgid "%{count} transfer across two currencies not summed"
 msgid_plural "%{count} transfers across two currencies not summed"
 msgstr[0] ""
 msgstr[1] ""
+
+#: lib/portfolixir_web/live/imports_live.ex:2938
+#, elixir-autogen, elixir-format
+msgid "Of that, %{amount} is dated after today and counts only from its date."
+msgstr ""
+
+#: lib/portfolixir_web/live/imports_live.ex:2925
+#, elixir-autogen, elixir-format
+msgid "Of that, the set balance of %{date} absorbs %{amount}."
+msgstr ""
+
+#: lib/portfolixir_web/live/imports_live.ex:2914
+#, elixir-autogen, elixir-format
+msgid "The new bookings move %{amount}."
+msgstr ""

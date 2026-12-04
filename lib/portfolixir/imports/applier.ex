@@ -818,12 +818,21 @@ defmodule Portfolixir.Imports.Applier do
   they move and the largest single amount (largest by its absolute value,
   signed as the booking moves its account, the first in file order on a
   tie), and per file cash-account name (`cash_accounts`, keyed as the
-  counts are) the cash its bookings move, per currency. Every amount is
-  `Ledger.Projection`'s: a row's is `cash_amount/1` (the history's Betrag),
-  an account's the sum of the cash legs `effects/1` puts on it, so a
-  transfer moves both its names. A kind that moves no cash (a delivery, a
-  security transfer) has a row with `currency`, `sum` and `largest` nil.
-  Amounts are never added across currencies.
+  counts are) how today's balance read of the account it resolves to
+  moves, per currency: `Ledger.cash_balance_move/3` over the account's
+  stored bookings and the ones the confirm books on it under that name,
+  both cut at today — the figure the operator holds against the bank
+  statement. Where it differs from the cash the bookings themselves move,
+  `balance_causes` (same keys) says why: `booked` the sum of the cash legs
+  `effects/1` puts on the account, `absorbed` the part a set balance
+  (ADR-0009) dated on or after the rows absorbs, `anchored_on` the date of
+  the account's latest set balance (nil without one), and `ahead` the part
+  dated after today, which counts from its date (ADR-0004, amendment of
+  2026-12-03); `booked` is always `absorbed + ahead + ` the account figure.
+  Every amount is `Ledger.Projection`'s: a row's is `cash_amount/1` (the
+  history's Betrag), a transfer moves both its names. A kind that moves no
+  cash (a delivery, a security transfer) has a row with `currency`, `sum`
+  and `largest` nil. Amounts are never added across currencies.
   """
   @type book_amounts :: %{
           kinds: [
@@ -835,7 +844,17 @@ defmodule Portfolixir.Imports.Applier do
               largest: Decimal.t() | nil
             }
           ],
-          cash_accounts: %{String.t() => %{String.t() => Decimal.t()}}
+          cash_accounts: %{String.t() => %{String.t() => Decimal.t()}},
+          balance_causes: %{
+            String.t() => %{
+              String.t() => %{
+                booked: Decimal.t(),
+                absorbed: Decimal.t(),
+                anchored_on: Date.t() | nil,
+                ahead: Decimal.t()
+              }
+            }
+          }
         }
 
   defp book_amounts(booked) do
@@ -852,7 +871,9 @@ defmodule Portfolixir.Imports.Applier do
       end)
       |> Enum.sort_by(&{kind_rank(&1.kind), &1.currency || ""})
 
-    cash =
+    # Per file name, currency and the account the name resolves to: the
+    # rows the confirm books there, and the cash their legs put on it.
+    legs =
       for {entry, transaction} <- booked,
           names = %{
             transaction.cash_account_id => entry.pp_account_name,
@@ -863,13 +884,87 @@ defmodule Portfolixir.Imports.Applier do
           name != nil,
           reduce: %{} do
         acc ->
-          Map.update(acc, name, %{transaction.currency_code => delta}, fn nets ->
-            Map.update(nets, transaction.currency_code, delta, &Decimal.add(&1, delta))
-          end)
+          Map.update(
+            acc,
+            {name, transaction.currency_code, account_id},
+            [{transaction, delta}],
+            &[{transaction, delta} | &1]
+          )
       end
 
-    %{kinds: kinds, cash_accounts: cash}
+    today = Ledger.counting_day(nil)
+
+    causes =
+      Enum.reduce(legs, %{}, fn {{name, currency, account_id}, rows}, acc ->
+        cause = balance_cause(account_id, Enum.reverse(rows), today)
+
+        Map.update(acc, name, %{currency => cause}, fn per_currency ->
+          Map.update(per_currency, currency, cause, &add_cause(&1, cause))
+        end)
+      end)
+
+    cash =
+      Map.new(causes, fn {name, per_currency} ->
+        {name, Map.new(per_currency, fn {currency, cause} -> {currency, cause.moves} end)}
+      end)
+
+    balance_causes =
+      Map.new(causes, fn {name, per_currency} ->
+        {name, Map.new(per_currency, fn {currency, cause} -> {currency, explained(cause)} end)}
+      end)
+
+    %{kinds: kinds, cash_accounts: cash, balance_causes: balance_causes}
   end
+
+  # How today's balance read of the account moves with the rows (the
+  # Ledger's own fold, `Ledger.cash_balance_move/3`), against the cash the
+  # rows' legs put on it: the part dated after today counts from its date;
+  # the rest of the difference is what the account's latest set balance
+  # absorbs (ADR-0009: a row dated on or before it changes no later balance).
+  defp balance_cause(account_id, rows, today) do
+    %{moves: moves, anchored_on: anchored_on} =
+      Ledger.cash_balance_move(account_id, Enum.map(rows, &elem(&1, 0)))
+
+    booked = sum_deltas(rows)
+
+    ahead =
+      rows
+      |> Enum.filter(fn {transaction, _delta} -> Date.compare(transaction.date, today) == :gt end)
+      |> sum_deltas()
+
+    %{
+      moves: moves,
+      booked: booked,
+      ahead: ahead,
+      absorbed: booked |> Decimal.sub(ahead) |> Decimal.sub(moves),
+      anchored_on: anchored_on
+    }
+  end
+
+  defp sum_deltas(rows),
+    do:
+      Enum.reduce(rows, Decimal.new(0), fn {_transaction, delta}, sum ->
+        Decimal.add(sum, delta)
+      end)
+
+  # A file name that resolves to two accounts in one currency (a mapping
+  # that splits it): each account's figures add; the later set balance
+  # names the date.
+  defp add_cause(a, b) do
+    %{
+      moves: Decimal.add(a.moves, b.moves),
+      booked: Decimal.add(a.booked, b.booked),
+      ahead: Decimal.add(a.ahead, b.ahead),
+      absorbed: Decimal.add(a.absorbed, b.absorbed),
+      anchored_on: later_anchor(a.anchored_on, b.anchored_on)
+    }
+  end
+
+  defp later_anchor(nil, date), do: date
+  defp later_anchor(date, nil), do: date
+  defp later_anchor(a, b), do: Enum.max([a, b], Date)
+
+  defp explained(cause), do: Map.delete(cause, :moves)
 
   defp add_amount(row, nil), do: %{row | count: row.count + 1}
 
