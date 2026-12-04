@@ -28,8 +28,11 @@ defmodule Portfolixir.Lifecycle.CashMerge do
   target's balance and booking count after, every row moved or deleted,
   every surviving balance anchor as "stated + other account = after", the
   external flows a collapse removes or moves, the third accounts and the
-  positions a collapsed row changes. Its `plan_digest`
-  (`Portfolixir.Lifecycle.PlanDigest`) covers all of it.
+  positions a collapsed row changes (each as the holdings read moves it,
+  through the portfolio's splits and cut at today:
+  `MergeFigures.collapsed_positions/3`). Its `plan_digest`
+  (`Portfolixir.Lifecycle.PlanDigest`) covers all of it, and every row the
+  position fold reads.
 
   ## The apply (`apply/4`)
 
@@ -37,9 +40,12 @@ defmodule Portfolixir.Lifecycle.CashMerge do
   required when pairs exist), answers a completed merge of the same pair
   with its record, then, in one transaction: the account-identity advisory
   lock of the portfolio (`AccountNames.lock_identity/2`), `FOR UPDATE` on S
-  and T in id order, then on every row either references and S's linked
-  depots; recomputes the plan and answers `plan_changed` with the fresh
-  preview on a digest mismatch; then §7's steps 2–7 through
+  and T in id order, then, in one pass in id order, on every row either
+  references and every booking in the portfolio of a security those rows
+  name (the rows the collapse's position fold reads,
+  `Portfolixir.Lifecycle.MergeFigures.collapsed_positions/3`), then on S's
+  linked depots; recomputes the plan and answers `plan_changed` with the
+  fresh preview on a digest mismatch; then §7's steps 2–7 through
   `Portfolixir.Lifecycle.MergeWriter`, one journal entry per row:
 
     1. delete the S↔T transfers, retiring their hashes;
@@ -471,16 +477,19 @@ defmodule Portfolixir.Lifecycle.CashMerge do
   # Every transaction either account references through either leg, and the
   # depots linked to the source; under the apply's locks, FOR UPDATE, so no
   # booking of either side changes between the digest check and the writes.
+  # The apply also locks the rows the collapse's position fold reads
+  # (`MergeFigures.collapsed_positions/3`), in the same pass.
   defp load(source, target, lock?) do
     ids = [source.id, target.id]
+    if lock?, do: lock_bookings(source, target)
 
     rows =
-      from(t in Transaction,
-        where: t.cash_account_id in ^ids or t.counter_cash_account_id in ^ids,
-        order_by: t.id
+      Repo.all(
+        from(t in Transaction,
+          where: t.cash_account_id in ^ids or t.counter_cash_account_id in ^ids,
+          order_by: t.id
+        )
       )
-      |> maybe_lock(lock?)
-      |> Repo.all()
 
     depots =
       from(d in SecuritiesAccount, where: d.cash_account_id == ^source.id, order_by: d.id)
@@ -498,6 +507,35 @@ defmodule Portfolixir.Lifecycle.CashMerge do
   defp maybe_lock(query, true), do: lock(query, "FOR UPDATE")
   defp maybe_lock(query, false), do: query
 
+  # The apply's booking locks, in one pass in id order (the lock-order
+  # table's rule for several rows of one table): every booking either
+  # account names, and every booking in the portfolio of a security those
+  # bookings name — the rows the collapse's position fold reads for a
+  # collapsed trade (`Ledger.position_figures/3`: every depot, the
+  # portfolio's splits, one dated ahead included; S35 P2, R-006).
+  defp lock_bookings(source, target) do
+    ids = [source.id, target.id]
+
+    named =
+      from(t in Transaction,
+        where:
+          (t.cash_account_id in ^ids or t.counter_cash_account_id in ^ids) and
+            not is_nil(t.security_id),
+        select: t.security_id
+      )
+
+    Repo.all(
+      from(t in Transaction,
+        where:
+          t.cash_account_id in ^ids or t.counter_cash_account_id in ^ids or
+            (t.portfolio_id == ^target.portfolio_id and t.security_id in subquery(named)),
+        order_by: t.id,
+        lock: "FOR UPDATE",
+        select: t.id
+      )
+    )
+  end
+
   # --- the plan ----------------------------------------------------------------------
 
   defp plan(source, target, data) do
@@ -510,6 +548,7 @@ defmodule Portfolixir.Lifecycle.CashMerge do
     pairs = pairs(s_rows, t_rows, s, t)
     third = third_accounts(pairs, s, t)
     third_rows = third_rows(third)
+    positions = MergeFigures.collapsed_positions(target.portfolio_id, position_keys(pairs), pairs)
     {appended, not_kept} = AccountNames.merge_names(source, target)
 
     base = %{
@@ -529,6 +568,8 @@ defmodule Portfolixir.Lifecycle.CashMerge do
       t_anchors: anchors(t_rows, t),
       third_rows: third_rows,
       third_anchors: Map.new(third, &{&1, anchors(third_rows, &1)}),
+      positions: Enum.map(positions.positions, &position_change/1),
+      figure_rows: positions.rows,
       eod_t: eod(t_all, t),
       appended_names: appended,
       names_not_kept: not_kept,
@@ -641,7 +682,7 @@ defmodule Portfolixir.Lifecycle.CashMerge do
       transaction_count: length(after_rows),
       flow_changes: flow_changes(base, pairs, folded, s),
       other_accounts: other_accounts(base, pairs),
-      positions: positions(pairs)
+      positions: if(pairs == [], do: [], else: base.positions)
     }
   end
 
@@ -799,22 +840,19 @@ defmodule Portfolixir.Lifecycle.CashMerge do
     end
   end
 
-  # A collapsed trade removes its quantity from its depot's position.
-  defp positions(pairs) do
-    pairs
-    |> Enum.flat_map(fn {row, _target_row} ->
-      for {depot, security, delta} <- Projection.effects(row).quantities,
-          do: {{depot, security}, Decimal.negate(delta)}
-    end)
-    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
-    |> Enum.map(fn {{depot, security}, changes} ->
-      %{
-        securities_account_id: depot,
-        security_id: security,
-        quantity_change: Enum.reduce(changes, @zero, &Decimal.add/2)
-      }
-    end)
-    |> Enum.sort_by(&{&1.securities_account_id, &1.security_id})
+  # The positions a collapsed trade names, by depot and security.
+  defp position_keys(pairs) do
+    for {row, _target_row} <- pairs,
+        {depot, security, _delta} <- Projection.effects(row).quantities,
+        uniq: true,
+        do: {depot, security}
+  end
+
+  # A collapsed trade changes its depot's position by what the holdings
+  # read moves by, through the portfolio's splits and cut at today
+  # (`MergeFigures.collapsed_positions/3`; R-006, ADR-0050 §16 invariant 12).
+  defp position_change(line) do
+    Map.put(line, :quantity_change, Decimal.sub(line.quantity_after, line.quantity_before))
   end
 
   # --- the Ledger projection, per day -------------------------------------------------
@@ -944,14 +982,17 @@ defmodule Portfolixir.Lifecycle.CashMerge do
   end
 
   # §10: both ids and their updated_at, every row either account references
-  # with its updated_at and economic fields, the linked depots, every figure
-  # the preview shows and the guard results.
+  # with its updated_at and economic fields, every row the collapse's
+  # position fold reads (every booking in the portfolio of a security a
+  # collapsed trade names: R-006, ADR-0050's note of 2026-12-04), the linked
+  # depots, every figure the preview shows and the guard results.
   defp digest(plan, preview) do
     PlanDigest.compute(%{
       preview: preview,
       source: [plan.source.id, plan.source.updated_at],
       target: [plan.target.id, plan.target.updated_at],
       rows: Enum.map(plan.rows, &row_fingerprint/1),
+      figure_rows: Enum.map(plan.figure_rows, &PlanDigest.transaction_fingerprint/1),
       depots: Enum.map(plan.depots, &[&1.id, &1.updated_at, &1.cash_account_id])
     })
   end

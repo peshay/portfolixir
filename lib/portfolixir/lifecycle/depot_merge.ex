@@ -685,9 +685,11 @@ defmodule Portfolixir.Lifecycle.DepotMerge do
 
   # A collapsed transfer between the source and a third depot removes that
   # depot's leg too (§7 "affected positions", the depot analogue of the cash
-  # merge's third accounts): per third depot and security, its quantity at
-  # the end, before and after the collapse, from the ledger's own fold over
-  # the depot's rows and the portfolio's splits of the security.
+  # merge's third accounts): per third depot and security, its quantity
+  # before and after the collapse, as the holdings read states it
+  # (`MergeFigures.collapsed_positions/3`, which the cash merge's positions
+  # share: every booking of the security in the portfolio, through its
+  # splits, cut at today).
   defp other_depots(_base, []), do: []
 
   defp other_depots(base, pairs) do
@@ -714,33 +716,6 @@ defmodule Portfolixir.Lifecycle.DepotMerge do
   defp third_depot_lines(base, pairs, third) do
     depot_ids = third |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
     security_ids = third |> Enum.map(&elem(&1, 1)) |> Enum.uniq()
-    collapsed = MapSet.new(pairs, fn {row, _target_row} -> row.id end)
-
-    rows =
-      Repo.all(
-        from(tx in Transaction,
-          where:
-            tx.securities_account_id in ^depot_ids or
-              tx.counter_securities_account_id in ^depot_ids
-        )
-      )
-
-    splits =
-      Repo.all(
-        from(tx in Transaction,
-          where:
-            tx.type == "split" and tx.portfolio_id == ^base.target.portfolio_id and
-              tx.security_id in ^security_ids
-        )
-      )
-
-    before = Ledger.Positions.calculate(rows ++ splits)
-
-    after_collapse =
-      rows
-      |> Enum.reject(&MapSet.member?(collapsed, &1.id))
-      |> Kernel.++(splits)
-      |> Ledger.Positions.calculate()
 
     names =
       Map.new(
@@ -749,15 +724,11 @@ defmodule Portfolixir.Lifecycle.DepotMerge do
 
     security_names = security_names(security_ids)
 
-    for {depot_id, security_id} = key <- Enum.sort(third) do
-      %{
-        securities_account_id: depot_id,
-        securities_account_name: Map.get(names, depot_id),
-        security_id: security_id,
-        security_name: Map.get(security_names, security_id),
-        quantity_before: Map.get(before, key, @zero),
-        quantity_after: Map.get(after_collapse, key, @zero)
-      }
+    for line <- MergeFigures.collapsed_positions(base.target.portfolio_id, third, pairs).positions do
+      Map.merge(line, %{
+        securities_account_name: Map.get(names, line.securities_account_id),
+        security_name: Map.get(security_names, line.security_id)
+      })
     end
   end
 

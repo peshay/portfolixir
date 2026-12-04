@@ -57,7 +57,7 @@ defmodule Portfolixir.LockTable do
 
   | # | Writer | Its locks, in order |
   |---|---|---|
-  | 1 | **Cash merge** (`Lifecycle.CashMerge.apply/4`, under `Lifecycle.MergeFlow.transaction/2`) | `adv(account identity, portfolio)` → both cash `U`, id order → every booking of either `U`, id order → the depots linked to the source `U` → its writes on rows it holds: rows deleted with their hashes retired (each retirement `adv(import hash)` `X`, the trigger on `retired_import_hashes`, held to commit), anchors restated, rows and depots re-pointed (`FK` on the target, held), the source deleted through `Lifecycle.Delete.remove/2` (bucket links: cash `NKU`, held; buckets `S`), the target's former names. A 40P01 or a lock timeout answers `:raced`, then a fresh preview. |
+  | 1 | **Cash merge** (`Lifecycle.CashMerge.apply/4`, under `Lifecycle.MergeFlow.transaction/2`) | `adv(account identity, portfolio)` → both cash `U`, id order → in one pass, id order: every booking either names and every booking in the portfolio of a security those bookings name (the rows `MergeFigures.collapsed_positions/3` folds through `Ledger.position_figures/3` for a collapsed trade: every depot, the portfolio's split rows; S35 P2, R-006), each `U` → the depots linked to the source `U` → its writes on rows it holds: rows deleted with their hashes retired (each retirement `adv(import hash)` `X`, the trigger on `retired_import_hashes`, held to commit), anchors restated, rows and depots re-pointed (`FK` on the target, held), the source deleted through `Lifecycle.Delete.remove/2` (bucket links: cash `NKU`, held; buckets `S`), the target's former names. A 40P01 or a lock timeout answers `:raced`, then a fresh preview. |
   | 2 | **Booking create** (`Ledger.create_transaction/3`: API, MCP, the drawer, `Ledger.set_cash_balance/3`) | cash it names `KS`, id order (`Ledger.locked_cash_account_currencies/1`) → INSERT (`FK` on portfolio, depots, security; the cash `KS` already held). Locks no other booking. |
   | 3 | **Booking update** (`Ledger.update_transaction/3`: API, MCP, the drawer, the import correction, the settlement backfill) | cash it moves the booking onto `KS`, id order, read off the caller's copy of the row (#1214) → booking `NKU` (the journal's lock step) → cash the stored row newly points to `KS` again (held; one a stale copy missed is taken here) → UPDATE (`FK` on each changed reference). Cash its stored row already references takes no lock: that row, held, freezes it (ADR-0050 §11). A 40P01 or a lock timeout answers `:raced`, or is raised on inside a caller's transaction. |
   | 4 | **Booking delete** (`Ledger.delete_transaction/2`: API, MCP, the drawer's delete dialog, the merges' row deletes) | booking `U` (the journal's lock step) → DELETE. Locks no parent. |
@@ -160,7 +160,16 @@ defmodule Portfolixir.LockTable do
       `Lifecycle.MergeFlow.transaction/2`, so the side PostgreSQL aborts
       answers a fresh preview and writes nothing.
     * Rows 12 and 13 lock no cash: they meet row 1 only through bookings,
-      which all three take `U` in id order.
+      which all three take `U` in id order. Rows 1 and 12 each also take
+      every booking of their securities in the portfolio (a third depot's,
+      a split row), in the same one pass in id order, after the
+      account-identity lock of the portfolio both take first.
+    * Rows 14 and 15 against row 1: the cash merge takes the portfolio's
+      split rows of a security its accounts' bookings name `U` in its one
+      pass, after both cash rows, and never the security; a split booking
+      holds the security `KS` and inserts, and a split delete holds the
+      event's rows `U` in id order across portfolios and asks nothing of
+      row 1's after them, so no cycle closes.
     * Rows 14 and 15 meet row 13 at the security, which the split holds in
       `KS` before it reads its fan-out and the merge holds `U` before it
       reads the bookings (H60): either the split reads the merged bookings
