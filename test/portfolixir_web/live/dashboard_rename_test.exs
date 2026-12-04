@@ -247,4 +247,50 @@ defmodule PortfolixirWeb.DashboardRenameTest do
     assert stored.name == "Beta"
     assert stored.lock_version == agents.lock_version + 1
   end
+
+  # User story (Sprint 34 closing act, accessibility lens, finding 5):
+  # As the operator whose save was refused because the dashboard was
+  # renamed elsewhere,
+  # I want the stored version to show the name stored now,
+  # so that „Weiter bearbeiten“ and „Fertig“ never overwrite a rename I
+  # did not see.
+  #
+  # Acceptance criteria:
+  # - Renamed elsewhere to „Woanders“ while „Getippt“ is typed: the stale
+  #   panel's stored version says „Name: Woanders“ as its first line
+  #   (until the closing act it listed the widgets only, and the name
+  #   stood nowhere on the page).
+  # - Changed elsewhere without a rename: no name line.
+  test "the stale panel names the name stored elsewhere", %{conn: conn} do
+    seed()
+    dashboard = dashboard!()
+    view = open_editing(conn, dashboard)
+    type_name(view, "Getippt")
+
+    {:ok, _renamed} =
+      Dashboards.rename_dashboard(Actor.api_token_rw("test-agent"), dashboard.id, "Woanders")
+
+    view |> element("#dashboard-edit-name-form") |> render_submit(%{"name" => "Getippt"})
+
+    stale = view |> document() |> Floki.find("[data-role='edit-stale']")
+    assert text(stale) =~ "Woanders"
+    # The stored version's first line, before its widgets.
+    assert text(Floki.find(stale, "[data-role='stored-name']")) == "Name: Woanders"
+    assert [_grid] = Floki.find(stale, "[data-role='stored-name'] + ol")
+
+    other = dashboard!("Gamma")
+    view = open_editing(conn, other)
+
+    {:ok, _moved} =
+      Dashboards.replace_dashboard(Actor.api_token_rw("test-agent"), other.id, %{
+        "name" => "Gamma",
+        "layout" => Enum.reverse(@layout),
+        "lock_version" => other.lock_version
+      })
+
+    type_name(view, "Delta")
+    view |> element("[data-role='edit-done']") |> render_click()
+    assert has_element?(view, "[data-role='edit-stale']")
+    refute has_element?(view, "[data-role='stored-name']")
+  end
 end
