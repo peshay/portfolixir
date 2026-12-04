@@ -1026,18 +1026,36 @@ defmodule Portfolixir.Classifications do
   security field, so a "move" here edits the security (see ADR-0006). Only the
   `asset_class` built-in tree is reclassifiable; the currency tree is intrinsic.
   Journaled under `actor` (FR-28).
+
+  A group node of the tree ("Leverage products", "Investment products") only
+  groups its classes and is none itself, so a move onto it is
+  `{:error, :not_an_asset_class}` and writes nothing (#1494, N-06 of the
+  security review of 2026-11-11): its key was stored as the securities'
+  asset class through the bulk write, which skips the per-row check.
   """
   def reclassify_securities(%Actor{} = actor, security_ids, category_id)
       when is_list(security_ids) do
     with %Category{} = category <- Repo.get(Category, category_id),
          {:ok, classification} <- fetch_classification_by_id(category.classification_id),
-         :ok <- ensure_asset_class(classification) do
-      {:ok, Catalog.set_asset_class(actor, security_ids, category.key)}
+         :ok <- ensure_asset_class(classification),
+         :ok <- ensure_class_node(category),
+         count when is_integer(count) <-
+           Catalog.set_asset_class(actor, security_ids, category.key) do
+      {:ok, count}
     else
       nil -> {:error, :category_not_found}
       {:error, reason} -> {:error, reason}
     end
   end
+
+  # --- S35 L2 begin ---
+  # The tree's classes are the codes a security may hold; a group node's
+  # key is not among them (`@asset_class_tree`).
+  defp ensure_class_node(%Category{key: key}) do
+    if key in AssetClasses.codes(), do: :ok, else: {:error, :not_an_asset_class}
+  end
+
+  # --- S35 L2 end ---
 
   @doc """
   Resets the given securities' `asset_class` to automatic (inferred on read),

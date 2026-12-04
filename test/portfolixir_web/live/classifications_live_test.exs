@@ -2384,4 +2384,63 @@ defmodule PortfolixirWeb.ClassificationsLiveTest do
                "Einstand nicht nur in EUR bezahlt wurde: Harborline Freight Inc (Plattformen), " <>
                "Einstand 1.000,00 EUR + 1.500,00 USD. Im „Wert“ ist sie enthalten."
   end
+
+  # --- S35 L2 begin ---
+  # User story (#1494, N-06 of the security review of 2026-11-11):
+  # As the operator moving securities in the built-in asset-class tree,
+  # I want a move onto a group node refused with a sentence that names the
+  # group and its classes, and the focus brought to it,
+  # so that I see why nothing moved and which class to pick instead.
+  #
+  # Acceptance criteria:
+  # - Moving onto „Hebelprodukte“ stores nothing: the security keeps its class.
+  # - The page's result slot says, in German, that the group is none of the
+  #   classes and names its three classes.
+  # - The page moves the focus to the result slot (Sprint 34's process
+  #   finding 2: an action's test asserts its sentence and its focus).
+  test "a move onto a group node of the asset-class tree is refused with its sentence and focus (#1494)",
+       %{conn: conn} do
+    security = security!(%{name: "Kestrel Turbo", asset_class: "equity"})
+    Classifications.ensure_builtins()
+    asset = Classifications.get_classification_by_key("asset_class")
+
+    leverage =
+      asset.id
+      |> Classifications.list_categories()
+      |> Enum.find(&(&1.key == "leverage_products"))
+
+    conn =
+      PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
+        conn,
+        "portfolixir_locale",
+        "de"
+      )
+
+    {:ok, view, _html} = live_drained(conn, "/classifications/#{asset.id}")
+
+    render_hook(view, "assign_securities", %{
+      "security_ids" => [security.id],
+      "classification_id" => asset.id,
+      "category_id" => leverage.id
+    })
+
+    assert Catalog.get_security(security.id).asset_class == "equity"
+
+    alert =
+      view
+      |> element("#classifications-result-alert")
+      |> render()
+      |> Floki.parse_fragment!()
+      |> Floki.text()
+      |> String.replace(~r/\s+/, " ")
+
+    assert alert =~
+             "Nicht verschoben: „Hebelprodukte“ fasst Anlageklassen zusammen und ist selbst " <>
+               "keine. Eine ihrer Klassen wählen: Optionsschein, Knock-out-Produkt, " <>
+               "Faktor-Zertifikat."
+
+    assert_push_event(view, "focus-into-view", %{id: "classifications-result"})
+  end
+
+  # --- S35 L2 end ---
 end
