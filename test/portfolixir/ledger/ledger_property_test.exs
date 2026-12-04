@@ -15,7 +15,8 @@ defmodule Portfolixir.Ledger.LedgerPropertyTest do
       `gross_amount` (an overdraft balance, ADR-0009);
     * the Ledger's twin rules agree (S35 F3, R-035): the cash a trade books
       as `SettlementGuard.booked_cash/2` states it and as the projection
-      books it.
+      books it, and the FIFO tranches `Ledger.sell_consumption_preview/3`
+      names and the lots `TradeMatcher` closes once the sale is booked.
 
   Generators are small and bounded (a handful of bookings, 2-decimal amounts)
   so the suite stays fast, and every assertion is exact — `Decimal.equal?` or
@@ -24,9 +25,13 @@ defmodule Portfolixir.Ledger.LedgerPropertyTest do
   use Portfolixir.DataCase, async: false
   use ExUnitProperties
 
+  import Portfolixir.WorldFixtures, only: [base_world: 1, buy!: 3, create_security!: 1, sell!: 3]
+
+  alias Portfolixir.Actor
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Projection
   alias Portfolixir.Ledger.SettlementGuard
+  alias Portfolixir.Ledger.Splits
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Portfolios
 
@@ -398,6 +403,156 @@ defmodule Portfolixir.Ledger.LedgerPropertyTest do
 
     for kind <- Transaction.kinds() -- SettlementGuard.guarded_types() do
       assert SettlementGuard.booked_cash(kind, %{quantity: Decimal.new("1"), price: @zero}) == nil
+    end
+  end
+
+  # Split ratios whose per-share price and quantity terminate, so the two
+  # walks compare exactly (`Decimal.equal?`).
+  @split_ratios [{2, 1}, {4, 1}, {5, 1}, {1, 2}, {5, 2}, {4, 5}]
+
+  defp sale_history do
+    gen all(
+          buys <-
+            list_of(tuple({integer(1..20), money(), maybe_money()}), min_length: 1, max_length: 4),
+          split <- one_of([constant(nil), member_of(@split_ratios)]),
+          later_buy <- one_of([constant(nil), tuple({integer(1..20), money()})]),
+          earlier_sell <- integer(0..15),
+          sale_extra <- integer(-15..10),
+          sale_price <- money(),
+          sale_fees <- maybe_money(),
+          sale_taxes <- maybe_money()
+        ) do
+      %{
+        buys: buys,
+        split: split,
+        later_buy: later_buy,
+        earlier_sell: earlier_sell,
+        sale_extra: sale_extra,
+        sale_price: sale_price,
+        sale_fees: sale_fees,
+        sale_taxes: sale_taxes
+      }
+    end
+  end
+
+  defp book_history!(world, security, history, today) do
+    history.buys
+    |> Enum.with_index()
+    |> Enum.each(fn {{quantity, price, fees}, index} ->
+      buy!(world, security,
+        quantity: Integer.to_string(quantity),
+        price: price,
+        fees: fees || "0",
+        date: Date.add(today, -300 + index * 10)
+      )
+    end)
+
+    with {numerator, denominator} <- history.split do
+      {:ok, _} =
+        Splits.book_split(Actor.owner_ui(), %{
+          security_id: security.id,
+          date: Date.add(today, -150),
+          ratio_numerator: numerator,
+          ratio_denominator: denominator
+        })
+    end
+
+    with {quantity, price} <- history.later_buy do
+      buy!(world, security,
+        quantity: Integer.to_string(quantity),
+        price: price,
+        date: Date.add(today, -100)
+      )
+    end
+
+    held = held_quantity(security)
+    earlier = Decimal.min(Decimal.new(history.earlier_sell), held)
+
+    if Decimal.compare(earlier, @zero) == :gt do
+      sell!(world, security, quantity: earlier, price: "1", date: Date.add(today, -50))
+    end
+
+    held_quantity(security)
+  end
+
+  defp held_quantity(security) do
+    security.id
+    |> Ledger.holdings_for_security(latest_price: Decimal.new("1"))
+    |> Enum.reduce(@zero, &Decimal.add(&1.quantity, &2))
+  end
+
+  defp trade_of(security, date) do
+    trades = Ledger.list_trades_for_security(security.id, latest_price: Decimal.new("1"))
+
+    {Enum.find(trades.closed_trades, &(&1.close_date == date)),
+     trades.orphan_sells |> Enum.filter(&(&1.date == date)) |> Enum.map(& &1.quantity)}
+  end
+
+  defp tranches(lots), do: Enum.map(lots, &{&1.open_date, Decimal.normalize(&1.quantity)})
+
+  # User story (S35 F3, R-035 (b)):
+  # As the operator who previews a sale before booking it,
+  # I want the preview to name the lots the booked sale then closes,
+  # so that the FIFO walk written twice (the preview and the matcher) never
+  # tells two stories about one sale.
+  #
+  # Acceptance criteria:
+  # - After buys with fees, an optional split and an optional earlier sale,
+  #   the preview's tranches (open date, quantity) are the closed trade's
+  #   lots once the sale is booked at the preview's price.
+  # - On an over-sell the preview's shortfall is the matcher's orphan
+  #   quantity; a sale of nothing held closes no trade.
+  # - Where the closed lots carry no buy fee, the booked trade's realized
+  #   result is the preview's gross gain less the sale's fees and taxes,
+  #   which the preview leaves out by design (ADR-0031 correction 1).
+  property "the sale preview names the lots the booked sale closes" do
+    check all(history <- sale_history(), max_runs: @runs) do
+      Repo.transaction(fn ->
+        today = Date.utc_today()
+        world = base_world(name: "F3 World", cash_name: "F3 Cash", depot_name: "F3 Depot")
+        security = create_security!(name: "F3 Co", ticker: "FTC", asset_class: "equity")
+        held = book_history!(world, security, history, today)
+
+        quantity =
+          held |> Decimal.add(history.sale_extra) |> Decimal.round(0, :ceiling) |> Decimal.max(1)
+
+        preview =
+          Ledger.sell_consumption_preview(security.id, quantity, price: history.sale_price)
+
+        sell!(world, security,
+          quantity: quantity,
+          price: history.sale_price,
+          fees: history.sale_fees || "0",
+          taxes: history.sale_taxes || "0",
+          date: today
+        )
+
+        {trade, orphans} = trade_of(security, today)
+
+        assert tranches(preview.lots) == tranches((trade && trade.lots) || [])
+
+        assert Decimal.equal?(
+                 preview.shortfall,
+                 Enum.reduce(orphans, @zero, &Decimal.add/2)
+               )
+
+        # A lot's buy fees are prorated by `consumed / original`, which need
+        # not terminate, so with them the two sums may part in the last of
+        # Decimal's 28 digits (TradeMatcher's `consumed_lot/1` note); the
+        # result is compared exactly where no buy fee is prorated.
+        if trade && Decimal.equal?(trade.buy_fees, 0) do
+          fees_and_taxes =
+            [trade.sell_fees, trade.sell_taxes, trade.buy_taxes]
+            |> Enum.reduce(@zero, &Decimal.add/2)
+
+          assert Decimal.equal?(
+                   trade.realized_pnl_abs,
+                   Decimal.sub(preview.total_gross_gain, fees_and_taxes)
+                 )
+        end
+
+        Repo.rollback(:done)
+      end)
     end
   end
 end
