@@ -61,8 +61,16 @@ defmodule PortfolixirWeb.Api.V1.Contract do
               "cross-currency trade keeps ADR-0015's settlement guard. GET " <>
               "/api/v1/transactions/cash_mismatch (portfolixir.transactions.cash_mismatch) " <>
               "now lists such a trade stored with a settlement_amount before the fix, never " <>
-              "rewritten."
+              "rewritten.",
             # --- S35 L1 end ---
+            # --- S35 P1 begin ---
+            "Sprint 35, P1 (R-005, #1511; ADR-0050 §16 invariant 12, its note of " <>
+              "2026-12-04): the depot merge preview folds each position's figures over " <>
+              "what the holdings read folds, every booking of the security in the " <>
+              "portfolio in every depot and cut at today, so shares transferred in from a " <>
+              "third depot carry their cost and a booking dated ahead is not counted; its " <>
+              "plan_digest covers those rows too. No field is added or removed."
+            # --- S35 P1 end ---
           ],
           " "
         ),
@@ -84,8 +92,22 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "settlement_amount or a currency_code equal to its cash account's and its " <>
           "security's, so a one-currency trade stored with a settlement_amount whose cash " <>
           "misses its figures is listed; the row shape is unchanged and note says the " <>
-          "scope (#1493)"
+          "scope (#1493)",
         # --- S35 L1 end ---
+        # --- S35 P1 begin ---
+        "GET /api/v1/securities_accounts/:id/merge_preview " <>
+          "(portfolixir.securities_accounts.merge_preview), changed: in both outcomes, " <>
+          "positions[].source, .target and .after (quantity, cost_basis, avg_cost, " <>
+          "realized_result) fold every booking of the security in the portfolio, a third " <>
+          "depot's included, through the portfolio's splits and counted from each " <>
+          "booking's date, and equal GET /api/v1/portfolios/:id/holdings before the apply " <>
+          "and right after it: shares that came by a transfer from a third depot carry the " <>
+          "cost they had there instead of 0, and a booking dated after today is no longer " <>
+          "in the figure; positions_basis says so. plan_digest also covers those rows, so " <>
+          "an edit to a third depot's booking of an affected security makes POST " <>
+          "/api/v1/securities_accounts/:id/merge (portfolixir.securities_accounts.merge) " <>
+          "answer 409 plan_changed"
+        # --- S35 P1 end ---
       ],
       removed_endpoints: [],
       removed_tools: [],

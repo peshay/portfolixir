@@ -46,8 +46,10 @@ defmodule Portfolixir.Lifecycle.DepotMerge do
   because the choice is not an input (§10) — the outcome of **both** values of
   `collapse_key_equal`: every affected position (every security S holds rows
   of) with its quantity, moving-average cost and realized result for S and T
-  before and for T after (`Portfolixir.Ledger.position_costs/1`; the cost
-  basis is legitimately restated, because lots combine), the rounding
+  before and for T after (`Portfolixir.Ledger.position_figures/3`: every
+  booking of the security in the portfolio, a third depot's included, cut
+  at today as the holdings read is; the cost basis is legitimately restated,
+  because lots combine), the rounding
   difference each split leaves between the combined position rounded once and
   the two positions rounded apart, the cash accounts whose balance a
   collapsed booking changes, the flows it moves into a later balance anchor of
@@ -58,9 +60,11 @@ defmodule Portfolixir.Lifecycle.DepotMerge do
 
   The consent (`Portfolixir.Lifecycle.MergeFlow`), then in one transaction:
   the account-identity advisory lock of the portfolio, `FOR UPDATE` on S and T
-  in id order, on every booking either depot names and on the portfolio's
-  split rows of their securities; the plan recomputed and its digest
-  compared (`plan_changed` with the fresh preview on a mismatch); then,
+  in id order, then, in one pass in id order, on every booking either depot
+  names, on the portfolio's split rows of their securities and on every
+  booking of the source's securities in the portfolio (the rows the
+  position figures fold, a third depot's included); the plan recomputed and
+  its digest compared (`plan_changed` with the fresh preview on a mismatch); then,
   through `Portfolixir.Lifecycle.MergeWriter`, one journal entry per row:
 
     1. delete the S↔T transfers and the collapsed source rows, retiring their
@@ -398,38 +402,47 @@ defmodule Portfolixir.Lifecycle.DepotMerge do
 
   # --- loading ---------------------------------------------------------------------
 
-  # Every booking either depot names through either leg, and the portfolio's
-  # split rows of their securities; under the apply's locks, FOR UPDATE, so no
-  # booking of either side changes between the digest check and the writes.
-  # The bucket state is read under the depots' locks, which every bucket and
-  # override writer of a depot takes first.
+  # Every booking either depot names through either leg, the portfolio's
+  # split rows of their securities, and the rows the position figures fold
+  # (`Ledger.position_figures/3`: every booking of the source's securities in
+  # the portfolio, a third depot's included). The apply locks them first,
+  # FOR UPDATE, so no booking behind the plan changes between the digest
+  # check and the writes. The bucket state is read under the depots' locks,
+  # which every bucket and override writer of a depot takes first.
   defp load(source, target, lock?) do
     ids = [source.id, target.id]
+    if lock?, do: lock_bookings(source, target)
 
     rows =
       from(t in Transaction,
         where: t.securities_account_id in ^ids or t.counter_securities_account_id in ^ids,
         order_by: t.id
       )
-      |> maybe_lock(lock?)
       |> Repo.all()
       |> Repo.preload([:security, :cash_account])
 
     securities = rows |> Enum.map(& &1.security_id) |> Enum.reject(&is_nil/1) |> Enum.uniq()
+    source_securities = rows |> Enum.filter(&touches?(&1, source.id)) |> security_ids()
 
     splits =
-      from(t in Transaction,
-        where:
-          t.type == "split" and t.portfolio_id == ^target.portfolio_id and
-            t.security_id in ^securities,
-        order_by: t.id
+      Repo.all(
+        from(t in Transaction,
+          where:
+            t.type == "split" and t.portfolio_id == ^target.portfolio_id and
+              t.security_id in ^securities,
+          order_by: t.id
+        )
       )
-      |> maybe_lock(lock?)
-      |> Repo.all()
+
+    # The before-figures, over the row set the holdings read folds for the
+    # source's securities: every depot of the portfolio, cut at today (R-005).
+    before = Ledger.position_figures(target.portfolio_id, source_securities)
 
     %{
       rows: rows,
       splits: splits,
+      before_figures: before.figures,
+      figure_rows: before.rows,
       source_buckets: Buckets.depot_default_bucket_ids(source.id),
       target_buckets: Buckets.depot_default_bucket_ids(target.id),
       source_override_securities:
@@ -443,8 +456,40 @@ defmodule Portfolixir.Lifecycle.DepotMerge do
     }
   end
 
-  defp maybe_lock(query, true), do: lock(query, "FOR UPDATE")
-  defp maybe_lock(query, false), do: query
+  # The apply's booking locks, in one pass in id order (the lock-order
+  # table's rule for several rows of one table): every booking either depot
+  # names, the portfolio's split rows of their securities, and every booking
+  # of the source's securities in the portfolio, which the position figures
+  # fold — a third depot's and one dated ahead included.
+  defp lock_bookings(source, target) do
+    ids = [source.id, target.id]
+
+    named =
+      from(t in Transaction,
+        where: t.securities_account_id in ^ids or t.counter_securities_account_id in ^ids,
+        select: t.security_id
+      )
+
+    held_by_source =
+      from(t in Transaction,
+        where:
+          t.securities_account_id == ^source.id or t.counter_securities_account_id == ^source.id,
+        select: t.security_id
+      )
+
+    Repo.all(
+      from(t in Transaction,
+        where:
+          t.securities_account_id in ^ids or t.counter_securities_account_id in ^ids or
+            (t.portfolio_id == ^target.portfolio_id and
+               ((t.type == "split" and t.security_id in subquery(named)) or
+                  t.security_id in subquery(held_by_source))),
+        order_by: t.id,
+        lock: "FOR UPDATE",
+        select: t.id
+      )
+    )
+  end
 
   # --- the plan ----------------------------------------------------------------------
 
@@ -467,6 +512,7 @@ defmodule Portfolixir.Lifecycle.DepotMerge do
       target: target,
       rows: data.rows,
       splits: data.splits,
+      figure_rows: data.figure_rows,
       source_buckets: data.source_buckets,
       target_buckets: data.target_buckets,
       transfers: transfers,
@@ -480,7 +526,7 @@ defmodule Portfolixir.Lifecycle.DepotMerge do
       names: names,
       currencies: security_currencies(data.rows),
       pairs: pairs(s_rows, t_rows, s, t),
-      before_costs: Ledger.position_costs(data.rows ++ data.splits),
+      before_costs: data.before_figures,
       appended_names: appended,
       names_not_kept: not_kept,
       check_dates:
@@ -619,12 +665,22 @@ defmodule Portfolixir.Lifecycle.DepotMerge do
       combined: combined,
       separate: separate,
       separate_exact: separate_exact,
-      positions: positions(base, Ledger.position_costs(after_rows ++ base.splits)),
+      positions: positions(base, after_figures(base, collapsed)),
       rounding_differences: rounding_differences(base, combined, separate),
       cash_accounts: MergeFigures.collapsed_cash_accounts(pairs),
       flow_changes: MergeFigures.collapse_flow_effects(pairs),
       other_depots: other_depots(base, pairs)
     }
+  end
+
+  # The after-figures of the source's securities: the holdings read's row
+  # set as the merge leaves it — the collapsed rows deleted, every source leg
+  # on the target, the transfers between the two void (R-005).
+  defp after_figures(base, collapsed) do
+    Ledger.position_figures(base.target.portfolio_id, base.source_securities,
+      without: MapSet.to_list(collapsed),
+      repoint: {base.source.id, base.target.id}
+    ).figures
   end
 
   # A collapsed transfer between the source and a third depot removes that
@@ -873,14 +929,17 @@ defmodule Portfolixir.Lifecycle.DepotMerge do
 
   # §10: both ids and their updated_at, every row either depot references and
   # every split row of their securities with its updated_at and economic
-  # fields, every figure the preview shows (the bucket plan among them) and
-  # the guard results.
+  # fields, every row the position figures fold (every depot's bookings of
+  # the source's securities, a third depot's included: R-005, ADR-0050's note
+  # of 2026-12-04), every figure the preview shows (the bucket plan among
+  # them) and the guard results.
   defp digest(plan, preview) do
     PlanDigest.compute(%{
       preview: preview,
       source: [plan.source.id, plan.source.updated_at, plan.source.cash_account_id],
       target: [plan.target.id, plan.target.updated_at, plan.target.cash_account_id],
-      rows: Enum.map(plan.rows ++ plan.splits, &PlanDigest.transaction_fingerprint/1)
+      rows: Enum.map(plan.rows ++ plan.splits, &PlanDigest.transaction_fingerprint/1),
+      figure_rows: Enum.map(plan.figure_rows, &PlanDigest.transaction_fingerprint/1)
     })
   end
 

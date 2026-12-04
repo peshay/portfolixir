@@ -14,6 +14,7 @@ defmodule PortfolixirWeb.Api.V1.DepotMergeControllerTest do
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Catalog
+  alias Portfolixir.Clock
   alias Portfolixir.Journal
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Transaction
@@ -268,6 +269,77 @@ defmodule PortfolixirWeb.Api.V1.DepotMergeControllerTest do
     assert journal_mark() == mark
   end
 
+  # User story (R-005, #1511):
+  # As the agent previewing a depot merge for the operator, where the
+  # merged-away depot received shares from a third depot and sold one,
+  # I want the preview's figures before and after to be the ones the
+  # holdings read states before and right after the apply,
+  # so that the operator confirms the figures the app reads afterwards
+  # (ADR-0050 §16 invariant 12, its note of 2026-12-04).
+  #
+  # Acceptance criteria:
+  # - A third depot bought 10 at 100.00 and transferred 4 to the source;
+  #   the target bought 6 at 110.00; the source sold 1 at 150.00.
+  # - GET merge_preview states the source at 3 for 300 (average 100), the
+  #   target at 6 for 660 (average 110), and the target after at 9 for 954
+  #   (average 106), each equal to GET /api/v1/portfolios/:id/holdings
+  #   before the apply and right after it; positions_basis says the fold
+  #   reads every depot.
+  test "invariant 12 holds for shares that came from a third depot", ctx do
+    %{cash_t: cash_t, cash_s: cash_s, source: s, target: t} = ctx
+    third = depot!(ctx.portfolio, cash_t, "Depot 3")
+    heron = security!("Heron Bond Fund", "HRNB")
+    row!(ctx, "buy", {third, cash_t}, heron, {"10", "100.00"}, ~D[2025-01-05])
+    row!(ctx, "buy", {t, cash_t}, heron, {"6", "110.00"}, ~D[2025-01-10])
+    transfer_row!(ctx, third, s, heron, "4", ~D[2025-02-01])
+    row!(ctx, "sell", {s, cash_s}, heron, {"1", "150.00"}, ~D[2025-03-01])
+
+    position = preview_position!(ctx, heron)
+    assert figures_of(position["source"]) == {"3", "300", "100"}
+    assert figures_of(position["target"]) == {"6", "660", "110"}
+    assert figures_of(position["after"]) == {"9", "954", "106"}
+    assert preview!(ctx)["positions_basis"] =~ "in every depot"
+    assert_same_figures(position["source"], holding!(ctx, s, heron))
+    assert_same_figures(position["target"], holding!(ctx, t, heron))
+
+    apply_merge!(ctx)
+
+    assert_same_figures(position["after"], holding!(ctx, t, heron))
+  end
+
+  # User story (R-005, #1511; ADR-0004's amendment of 2026-12-03):
+  # As the agent previewing a depot merge where the merged-away depot holds
+  # a buy dated after today,
+  # I want the preview to count a booking from its date, as the holdings
+  # read does,
+  # so that the figures promised today are today's figures.
+  #
+  # Acceptance criteria:
+  # - The source bought 4 at 100.00 and has a buy of 2 at 130.00 dated 30
+  #   days ahead; the target bought 6 at 110.00.
+  # - GET merge_preview states the source at 4 for 400 and the target after
+  #   at 10 for 1060, each equal to the holdings read before the apply and
+  #   right after it; positions_basis says a booking dated after today is
+  #   not in the figure.
+  test "invariant 12 holds when a booking is dated after today", ctx do
+    %{cash_t: cash_t, cash_s: cash_s, source: s, target: t} = ctx
+    heron = security!("Heron Bond Fund", "HRNB")
+    row!(ctx, "buy", {s, cash_s}, heron, {"4", "100.00"}, ~D[2025-01-05])
+    row!(ctx, "buy", {s, cash_s}, heron, {"2", "130.00"}, Date.add(Clock.today(), 30))
+    row!(ctx, "buy", {t, cash_t}, heron, {"6", "110.00"}, ~D[2025-01-10])
+
+    position = preview_position!(ctx, heron)
+    assert figures_of(position["source"]) == {"4", "400", "100"}
+    assert figures_of(position["after"]) == {"10", "1060", "106"}
+    assert preview!(ctx)["positions_basis"] =~ "dated after today is not in the figure"
+    assert_same_figures(position["source"], holding!(ctx, s, heron))
+    assert_same_figures(position["target"], holding!(ctx, t, heron))
+
+    apply_merge!(ctx)
+
+    assert_same_figures(position["after"], holding!(ctx, t, heron))
+  end
+
   # User story:
   # As the agent whose depot merge was refused,
   # I want the answer to name its code and what to do,
@@ -510,6 +582,61 @@ defmodule PortfolixirWeb.Api.V1.DepotMergeControllerTest do
     )
     |> json_response(200)
     |> Map.fetch!("data")
+  end
+
+  # One security's position in the preview's outcome without collapse (the
+  # worlds of invariant 12's tests hold no key-equal pair).
+  defp preview_position!(ctx, security) do
+    preview = preview!(ctx)
+    refute preview["choice_required"]
+
+    Enum.find(
+      preview["outcome_by_collapse_key_equal"]["false"]["positions"],
+      &(&1["security_id"] == security.id)
+    )
+  end
+
+  defp apply_merge!(ctx) do
+    preview = preview!(ctx)
+
+    ctx.conn
+    |> post("/api/v1/securities_accounts/#{ctx.source.id}/merge", %{
+      target_id: ctx.target.id,
+      plan_digest: preview["plan_digest"]
+    })
+    |> json_response(201)
+  end
+
+  defp holding!(ctx, depot, security) do
+    ctx.conn
+    |> get("/api/v1/portfolios/#{ctx.portfolio.id}/holdings")
+    |> json_response(200)
+    |> Map.fetch!("data")
+    |> Enum.find(&(&1["securities_account_id"] == depot.id and &1["security_id"] == security.id))
+  end
+
+  defp figures_of(figures) do
+    {plain(figures["quantity"]), plain(figures["cost_basis"]), plain(figures["avg_cost"])}
+  end
+
+  defp plain(value),
+    do: value |> Decimal.new() |> Decimal.normalize() |> Decimal.to_string(:normal)
+
+  defp assert_same_figures(preview_figures, holding) do
+    assert figures_of(preview_figures) == figures_of(holding)
+  end
+
+  defp transfer_row!(ctx, from, to, security, quantity, date) do
+    insert!(%{
+      portfolio_id: ctx.portfolio.id,
+      securities_account_id: from.id,
+      counter_securities_account_id: to.id,
+      security_id: security.id,
+      type: "security_transfer",
+      date: date,
+      quantity: quantity,
+      currency_code: "EUR"
+    })
   end
 
   defp cash!(portfolio, name) do

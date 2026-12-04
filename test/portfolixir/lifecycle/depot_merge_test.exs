@@ -302,6 +302,70 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
       assert held(ctx.target, ctx.heron) == dec("4")
     end
 
+    # User story (R-005, #1511):
+    # As the operator whose merged-away depot received shares by a transfer
+    # from a third depot,
+    # I want the preview to state those shares at the cost they carried
+    # there, as the holdings read states them,
+    # so that I never confirm a merge against a cost the app will not read
+    # afterwards (ADR-0050 §16 invariant 12, its note of 2026-12-04).
+    #
+    # Acceptance criteria:
+    # - The third depot bought 10 at 100.00 and transferred 4 to the source:
+    #   the preview states the source at 4 for 400.00 (average 100.00), the
+    #   holdings read's figures, not 0.
+    # - The after-figure on the target is 4 for 400.00, and the holdings
+    #   read states that after the apply.
+    test "shares from a third depot carry their cost into the preview", ctx do
+      third = depot!(ctx.portfolio, ctx.cash_t, "Depot 3")
+      buy!(ctx, third, ctx.cash_t, ctx.heron, "10", "100.00", ~D[2025-01-05])
+      transfer!(ctx, third, ctx.source, ctx.heron, "4", ~D[2025-02-01], nil)
+
+      {:ok, preview} = Lifecycle.preview_depot_merge(ctx.source.id, ctx.target.id)
+      keep = preview.outcomes[false]
+
+      assert stored_figures(ctx.source.id, ctx.heron.id) == {dec("4"), dec("400")}
+      assert figures(keep, ctx.heron, :source) == {dec("4"), dec("400"), dec("0")}
+      assert n(position(keep, ctx.heron).source.avg_cost) == dec("100")
+      assert figures(keep, ctx.heron, :after) == {dec("4"), dec("400"), dec("0")}
+
+      merge!(ctx, false, preview)
+
+      assert stored_figures(ctx.target.id, ctx.heron.id) == {dec("4"), dec("400")}
+    end
+
+    # User story (R-005, #1511):
+    # As the operator who approved a merge preview while a third depot's
+    # booking was still being corrected,
+    # I want the merge refused when a row the preview's cost fold read
+    # changed since, the third depot's included,
+    # so that my consent covers every row behind the figures I saw
+    # (ADR-0050 §10, its note of 2026-12-04).
+    #
+    # Acceptance criteria:
+    # - After the preview, the third depot's buy is corrected from 100.00
+    #   to 90.00: the apply answers plan_changed, writes nothing, and the
+    #   fresh preview states the source at 4 for 360.00.
+    test "an edit to a third depot's row the cost fold reads answers plan_changed", ctx do
+      third = depot!(ctx.portfolio, ctx.cash_t, "Depot 3")
+      third_buy = buy!(ctx, third, ctx.cash_t, ctx.heron, "10", "100.00", ~D[2025-01-05])
+      transfer!(ctx, third, ctx.source, ctx.heron, "4", ~D[2025-02-01], nil)
+      {:ok, preview} = Lifecycle.preview_depot_merge(ctx.source.id, ctx.target.id)
+
+      {:ok, _} = Ledger.update_transaction(agent(), third_buy, %{price: "90.00"})
+      before = fingerprint()
+
+      assert {:error, {:plan_changed, fresh}} =
+               Lifecycle.merge_depot(agent(), ctx.source.id, ctx.target.id, %{
+                 plan_digest: preview.plan_digest
+               })
+
+      assert fingerprint() == before
+
+      assert figures(fresh.outcomes[false], ctx.heron, :source) ==
+               {dec("4"), dec("360"), dec("0")}
+    end
+
     # User story:
     # As the operator whose two depots both held a security through a
     # reverse split,
