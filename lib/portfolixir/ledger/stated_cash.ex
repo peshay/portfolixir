@@ -50,9 +50,15 @@ defmodule Portfolixir.Ledger.StatedCash do
   as stored, since a price the operator types carries no rounding of its
   own (100,000 shares re-priced to 0.10 would otherwise allow 500.01).
 
-  A row with a settlement amount is ADR-0015's: the settlement guard already
-  relates its legs and its cash, so it is left to it, and so is an update
-  that gives a row its legs. A cross-currency row stored without its legs
+  **The rule's scope is the three currencies** (#1493; the security review
+  of 2026-11-11, N-05). A cross-currency row with a settlement amount is
+  ADR-0015's: the settlement guard already relates its legs and its cash,
+  so it is left to it, and so is an update that gives such a row its legs.
+  A row whose booking, cash account and security share one currency
+  follows this rule whether or not it carries a settlement amount: there
+  the amount converts nothing, and a caller who sends one beside the cash
+  (an update over the API or the companion, which the drawer never offers)
+  must not pass the rule. A cross-currency row stored without its legs
   (ADR-0015, amendment of 2026-11-01) follows this rule in the currency it
   is stored in; no exchange rate enters the relation.
 
@@ -63,10 +69,12 @@ defmodule Portfolixir.Ledger.StatedCash do
   import Ecto.Changeset, only: [get_field: 2, add_error: 4, changed?: 2]
   import Ecto.Query, only: [from: 2]
 
+  alias Portfolixir.Catalog.Security
   alias Portfolixir.Clock
   alias Portfolixir.Journal
   alias Portfolixir.Ledger.SettlementGuard
   alias Portfolixir.Ledger.Transaction
+  alias Portfolixir.Portfolios.CashAccount
   alias Portfolixir.Repo
 
   @trade_types ["buy", "sell"]
@@ -82,14 +90,44 @@ defmodule Portfolixir.Ledger.StatedCash do
 
   @doc """
   Whether a stored booking falls under the rule: a buy or a sell that stores
-  its cash and no settlement amount.
+  its cash, and either carries no settlement amount or is booked in one
+  currency, its cash account's and its security's (`one_currency?/3`;
+  #1493, N-05). A settlement amount exempts a cross-currency trade only.
   """
   @spec applies?(Transaction.t() | map()) :: boolean()
-  def applies?(%{type: type, gross_amount: %Decimal{}, settlement_amount: nil})
-      when type in @trade_types,
-      do: true
+  def applies?(%{type: type, gross_amount: %Decimal{}, settlement_amount: settlement} = row)
+      when type in @trade_types do
+    is_nil(settlement) or
+      one_currency?(
+        Map.get(row, :currency_code),
+        Map.get(row, :cash_account_id),
+        Map.get(row, :security_id)
+      )
+  end
 
   def applies?(_row), do: false
+
+  @doc """
+  Whether a trade booked in `currency_code` from the cash account
+  `cash_account_id` in the security `security_id` is booked in one
+  currency: the account and the security as stored are in the booking's
+  currency. `false` where either is missing, so a trade the rule cannot
+  place keeps the exemption a settlement amount gave it before #1493.
+  """
+  @spec one_currency?(String.t() | nil, integer() | nil, integer() | nil) :: boolean()
+  def one_currency?(currency_code, cash_account_id, security_id)
+      when is_binary(currency_code) and is_integer(cash_account_id) and is_integer(security_id) do
+    from(c in CashAccount,
+      join: s in Security,
+      on: s.id == ^security_id,
+      where:
+        c.id == ^cash_account_id and c.currency_code == ^currency_code and
+          s.currency_code == ^currency_code
+    )
+    |> Repo.exists?()
+  end
+
+  def one_currency?(_currency_code, _cash_account_id, _security_id), do: false
 
   @doc """
   Whether a stored booking's cash is the one its import stored: it carries
@@ -185,13 +223,15 @@ defmodule Portfolixir.Ledger.StatedCash do
   new figures do not agree with (`agrees?/4`, the cent alone when the edit
   sets the price), a cash stated alone the stored figures do not agree
   with, and a cash stated null or blank alone ("can't be blank"); leaves
-  every other write alone.
+  every other write alone. The row the update stores is covered as the
+  stored one is (`applies?/1`): a settlement amount the update sends is no
+  exemption for a trade booked in one currency (#1493, N-05).
   """
   @spec validate(Ecto.Changeset.t(), map()) :: Ecto.Changeset.t()
   def validate(%Ecto.Changeset{data: %Transaction{} = stored} = changeset, attrs)
       when is_map(attrs) do
     cond do
-      not (applies?(stored) and is_nil(get_field(changeset, :settlement_amount))) ->
+      not (applies?(stored) and covered?(changeset)) ->
         changeset
 
       triggered?(changeset) ->
@@ -203,6 +243,17 @@ defmodule Portfolixir.Ledger.StatedCash do
       true ->
         changeset
     end
+  end
+
+  # The row as the update stores it: no settlement amount, or one currency
+  # (#1493, N-05: a caller's settlement amount is no way past the rule).
+  defp covered?(changeset) do
+    is_nil(get_field(changeset, :settlement_amount)) or
+      one_currency?(
+        get_field(changeset, :currency_code),
+        get_field(changeset, :cash_account_id),
+        get_field(changeset, :security_id)
+      )
   end
 
   # A cash stated null or blank, no figure changed, on a row that stays a
@@ -265,7 +316,9 @@ defmodule Portfolixir.Ledger.StatedCash do
   @doc """
   The stored buys and sells whose cash misses their figures (#1371;
   ADR-0053, amendment of 2026-11-02, point 4), read-only: every row the
-  rule covers (a stored cash, no settlement amount) whose `gross_amount`
+  rule covers (a stored cash, and no settlement amount or one currency:
+  `applies?/1`, so a row an update stored past the rule before #1493 is
+  listed too) whose `gross_amount`
   does not agree (`agrees?/4`) with `quantity × price` plus fees and taxes
   on a buy, less them on a sale. A row edited before the rule keeps its
   figures here until the operator states the cash; an imported row that
@@ -289,9 +342,12 @@ defmodule Portfolixir.Ledger.StatedCash do
     rows =
       from(t in Transaction,
         left_join: s in assoc(t, :security),
+        left_join: c in CashAccount,
+        on: c.id == t.cash_account_id,
         where:
           t.type in ^@trade_types and not is_nil(t.gross_amount) and
-            is_nil(t.settlement_amount),
+            (is_nil(t.settlement_amount) or
+               (t.currency_code == c.currency_code and t.currency_code == s.currency_code)),
         order_by: [t.date, t.id],
         select: %{
           id: t.id,
@@ -318,8 +374,10 @@ defmodule Portfolixir.Ledger.StatedCash do
         "Stored buys and sells whose cash amount (gross_amount) misses quantity × price " <>
           "plus fees and taxes on a buy, less them on a sale, by more than its tolerance: " <>
           "the cash balance reads the stored cash, the FIFO lots, realized gains and the " <>
-          "holding's cost read the figures, so they read different amounts. Trades with a " <>
-          "settlement amount are the settlement check's.",
+          "holding's cost read the figures, so they read different amounts. A trade " <>
+          "booked in its cash account's and its security's currency is listed with or " <>
+          "without a settlement amount; a cross-currency trade with one is the settlement " <>
+          "check's.",
       remedy:
         "State the cash in the booking form (Edit) or as gross_amount with PATCH " <>
           "/api/v1/transactions/:id: the amount settled, or the one the figures give. " <>

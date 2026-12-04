@@ -959,8 +959,9 @@ defmodule PortfolixirWeb.TransactionManagementLive do
     # #395: a cross-currency trade is booked in the security's currency with
     # its settlement; a missing settlement amount is named on its field.
     with {:figures, {:ok, figures}} <- {:figures, DecimalInput.cast(params, @decimal_fields)},
-         {:ok, prepared} <-
-           SettlementForm.prepare(figures, settlement_pair(params, socket.assigns)) do
+         pair = settlement_pair(params, socket.assigns),
+         {:ok, prepared} <- SettlementForm.prepare(figures, pair) do
+      prepared = keep_stated_cash(prepared, figures, pair, socket.assigns.editing_stored_cash)
       save_booking(socket, params, book_trade(socket.assigns.editing_id, prepared))
     else
       {:figures, {:error, errors}} ->
@@ -1327,6 +1328,19 @@ defmodule PortfolixirWeb.TransactionManagementLive do
       }
     end
   end
+
+  # #1493 (N-05): a booking under the stated-cash rule saves the cash its
+  # field states. A trade booked in one currency and stored with a
+  # settlement amount (an update before the rule's scope was the three
+  # currencies) opens in the form's "security" mode, whose save drops the
+  # legs and the cash with them; the legs convert nothing in one currency
+  # and go, the stated cash stays. A form that names a cross-currency pair
+  # (the security changed to another currency) books by its settlement.
+  defp keep_stated_cash(prepared, figures, nil = _pair, %{})
+       when is_map_key(figures, "gross_amount"),
+       do: Map.put(prepared, "gross_amount", figures["gross_amount"])
+
+  defp keep_stated_cash(prepared, _figures, _pair, _stored_cash), do: prepared
 
   # The four figures and the type: a buy turned into a sell, or back, flips
   # the relation's sign (ADR-0053's amendment, point 1).

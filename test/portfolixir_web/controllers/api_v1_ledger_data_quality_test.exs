@@ -174,8 +174,9 @@ defmodule PortfolixirWeb.ApiV1LedgerDataQualityTest do
   #   figures, stored_cash, derived_cash and difference, every financial
   #   figure a Decimal string, and the row's tolerance (0.01 plus 10 ×
   #   0.005, the price's own rounding).
-  # - A row within a cent, a row without a stored cash and a row with a
-  #   settlement amount are not listed.
+  # - A row within a cent, a row without a stored cash and a cross-currency
+  #   row with its settlement amount (the settlement check's) are not
+  #   listed.
   # - The response is self-describing (as_of, note, remedy) and the read
   #   writes nothing.
   test "GET /api/v1/transactions/cash_mismatch lists the stored cash that misses its figures",
@@ -189,9 +190,12 @@ defmodule PortfolixirWeb.ApiV1LedgerDataQualityTest do
     _within = insert_trade!(world, security, ~D[2026-04-16], %{gross_amount: "816.01"})
     # No stored cash: the ledger books the figures.
     _derived = insert_trade!(world, security, ~D[2026-04-17], %{gross_amount: nil})
-    # A settlement amount: the settlement check's row.
+    # A cross-currency row with its settlement amount: the settlement
+    # check's row (a USD security, booked in EUR from the EUR account).
+    usd = create_security!(name: "Cash Mismatch Inc.", ticker: "CMI", currency: "USD")
+
     _legs =
-      insert_trade!(world, security, ~D[2026-04-18], %{
+      insert_trade!(world, usd, ~D[2026-04-18], %{
         gross_amount: "806.00",
         settlement_amount: "800.00"
       })
@@ -236,6 +240,47 @@ defmodule PortfolixirWeb.ApiV1LedgerDataQualityTest do
            ]
 
     assert transaction_count() == before
+  end
+
+  # User story (#1493; the security review of 2026-11-11, N-05):
+  # As an API client (and the LLM I connect over MCP),
+  # I want the cash-mismatch check to list a trade booked in one currency
+  # whose cash misses its figures even when it carries a settlement amount,
+  # so that a row an update stored past the stated-cash rule before Sprint
+  # 35 is visible and the operator can state its cash.
+  #
+  # Acceptance criteria (Sprint 35 L1):
+  # - A buy whose security, cash account and booking are all EUR, stored
+  #   with gross_amount 806.00 and settlement_amount 800.00 against 10 ×
+  #   81.00 + 5.00 + 1.00, is listed with stored_cash 806, derived_cash 816
+  #   and difference -10.
+  # - The read writes nothing: the row keeps its settlement amount.
+  test "GET /api/v1/transactions/cash_mismatch lists a one-currency trade past the rule",
+       %{conn: conn} do
+    world = base_world(name: "Past Rule", cash_name: "PR Cash", depot_name: "PR Depot")
+    security = create_security!(name: "Past Rule Co", ticker: "PRC", currency: "EUR")
+
+    stored =
+      insert_trade!(world, security, ~D[2026-04-15], %{
+        gross_amount: "806.00",
+        settlement_amount: "800.00"
+      })
+
+    data =
+      conn
+      |> api_conn()
+      |> get("/api/v1/transactions/cash_mismatch")
+      |> json_response(200)
+      |> Map.fetch!("data")
+
+    assert [listed] = data["rows"]
+    assert listed["id"] == stored.id
+    assert listed["currency_code"] == "EUR"
+
+    assert {listed["stored_cash"], listed["derived_cash"], listed["difference"]} ==
+             {"806", "816", "-10"}
+
+    assert Decimal.equal?(Repo.get!(Transaction, stored.id).settlement_amount, Decimal.new("800"))
   end
 
   # A buy stored before ADR-0053's amendment of 2026-11-02 (an old edit),
