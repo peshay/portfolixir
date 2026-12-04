@@ -120,4 +120,41 @@ defmodule PortfolixirWeb.DashboardStarterNameTest do
 
     assert api_name(overview.id) == "Mein Blick"
   end
+
+  # User story (Sprint 34 closing act, correctness lens, finding 4):
+  # As the operator who edits the starter on a German page,
+  # I want „Fertig“ to compare what I typed, trimmed, with the name as it
+  # is shown,
+  # so that a stray space does not rename the starter and a name I typed
+  # is never answered „gespeichert“ while nothing was stored.
+  #
+  # Acceptance criteria:
+  # - „Überblick “ (a trailing space) is no rename: the stored name stays
+  #   „Overview“ with its template key, so the starter keeps following the
+  #   page's language, and with the layout untouched the bar says
+  #   „Keine Änderungen zu speichern.“ (until the closing act it stored
+  #   „Überblick“, a German name for good).
+  # - „Mein Blick“ typed is stored as typed and the bar says „Dashboard
+  #   gespeichert.“.
+  test "the typed name, trimmed, is compared with the name as shown", %{conn: conn} do
+    overview = seeded!()
+
+    edit = fn name ->
+      {:ok, view, _html} = conn |> german() |> live("/dashboards/#{overview.id}")
+      view |> element("[data-role='edit-start']") |> render_click()
+      view |> element("#dashboard-edit-name-form") |> render_change(%{"name" => name})
+      view |> element("[data-role='edit-done']") |> render_click()
+      view
+    end
+
+    view = edit.("Überblick ")
+    stored = Dashboards.get_dashboard(overview.id)
+    assert {stored.name, stored.lock_version} == {"Overview", overview.lock_version}
+    assert text(find(view, "#dashboard-edit-status")) == "Keine Änderungen zu speichern."
+    assert text(find(view, "#app-topbar-title .topbar-title-text")) == "Überblick"
+
+    view = edit.("Mein Blick")
+    assert Dashboards.get_dashboard(overview.id).name == "Mein Blick"
+    assert text(find(view, "#dashboard-edit-status")) == "Dashboard gespeichert."
+  end
 end
