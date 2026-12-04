@@ -334,6 +334,21 @@ defmodule PortfolixirWeb.TransactionManagementLive do
                   · <.currency_totals totals={row.totals} />
                 </span>
               <% end %>
+              <%!-- S35 L4 (#1577): the transfers across two currencies no sum
+                   adds, counted, and where each is corrected (listed, never
+                   rewritten). --%>
+              <.link
+                :if={@summary.left_out > 0}
+                patch="/transactions?dq=cross_currency_transfer"
+                class="summary-left-out"
+                data-role="summary-left-out"
+              >
+                <%= ngettext(
+                  "%{count} transfer across two currencies not summed",
+                  "%{count} transfers across two currencies not summed",
+                  @summary.left_out
+                ) %>
+              </.link>
               <%!-- #1435 (4), L5 (board ux-design-2026-11-12-sprint29/06 ⑨):
                    the set and the currency on the line, how each kind is
                    summed behind its ⓘ (I1). --%>
@@ -1535,6 +1550,16 @@ defmodule PortfolixirWeb.TransactionManagementLive do
         ),
       securities: securities,
       transactions: transactions,
+      # --- S35 L4 begin ---
+      # #1577: the stored transfers across two currencies, by the check's own
+      # read (`?dq=cross_currency_transfer`), which the summary's sums leave
+      # out.
+      cross_currency_ids:
+        "cross_currency_transfer"
+        |> LedgerChecks.report()
+        |> Map.fetch!(:rows)
+        |> MapSet.new(& &1.id),
+      # --- S35 L4 end ---
       twin_tags: twin_tags(transactions),
       twin_ids: twin_ids(transactions)
     )
@@ -1584,7 +1609,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
     assign(socket,
       filters: filters,
       filtered_transactions: filtered,
-      summary: summarise(filtered),
+      summary: summarise(filtered, socket.assigns[:cross_currency_ids] || MapSet.new()),
       more_filters_count: more_filters_count(filters)
     )
     |> assign_running_balances(filters)
@@ -1955,6 +1980,9 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   # One figure per currency, so a total always names the money it is in.
   attr(:totals, :list, required: true)
 
+  # A kind whose every booking is left out of the sums (#1577) has none.
+  defp currency_totals(%{totals: []} = assigns), do: ~H"—"
+
   defp currency_totals(assigns) do
     ~H"""
     <span :for={{entry, index} <- Enum.with_index(@totals)} class="currency-total">
@@ -2016,16 +2044,30 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   defp month_name(11), do: gettext("November")
   defp month_name(12), do: gettext("December")
 
-  defp summarise(transactions) do
+  # #1577 (S35 L4): a stored transfer across two currencies moved one amount
+  # in two currencies (#1490), so it has no one currency to be summed in: its
+  # kind counts it, no sum adds it, and `left_out` says how many the filter
+  # holds, for the line that leads to where each is corrected.
+  defp summarise(transactions, left_out_ids) do
+    summed? = &(not MapSet.member?(left_out_ids, &1.id))
+
     by_type =
       transactions
       |> Enum.group_by(& &1.type)
       |> Enum.map(fn {type, list} ->
-        %{type: type, count: length(list), totals: totals_by_currency(list)}
+        %{
+          type: type,
+          count: length(list),
+          totals: list |> Enum.filter(summed?) |> totals_by_currency()
+        }
       end)
       |> Enum.sort_by(& &1.type)
 
-    %{total: length(transactions), by_type: by_type}
+    %{
+      total: length(transactions),
+      by_type: by_type,
+      left_out: Enum.count(transactions, &(not summed?.(&1)))
+    }
   end
 
   # Booked amounts are summed **per currency** and never across them. A single
