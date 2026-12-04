@@ -17177,6 +17177,26 @@ a.widget-row:hover .widget-row__label {
   grid-column: 2;
   contain: inline-size;
   margin: 0;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+/* The error's line is kept under the field while it is silent (the S34
+   closing act, the UAT persona's finding 1): a zero-width space at the
+   error's size, so a refusal fills the line instead of opening one, and
+   „Dashboard löschen …“ on the bar's next line, or every button under the
+   field at 390 px, stays where it stood. The sentence keeps one line and
+   runs on under the buttons, which stand at the line's top; the line is a
+   whole 18 px, so nothing under the bar lands between two pixels. */
+.dashboard-edit-name::after {
+  content: "\200b";
+  grid-column: 2;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.dashboard-edit-name:has(> .field-error)::after {
+  display: none;
 }
 
 .dashboard-edit-actions__delete {

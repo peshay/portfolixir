@@ -134,13 +134,14 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
   # - At both, the delete opens the dialog with the focus on „Abbrechen“;
   #   Esc closes it, the focus back on „Dashboard löschen …“; nothing is
   #   deleted.
-  # - The S34 closing act (design critic, finding 8): at 1200 and 834 px a
-  #   refused name (61 characters, Enter) is said under the field; no
-  #   control of the bar moves (±1 px), the form keeps its width, and the
-  #   status line still speaks.
+  # - The S34 closing act (design critic, finding 8; the UAT persona's
+  #   finding 1): at 1200, 834, 760 and 393 px a refused name (empty, and
+  #   61 characters; Enter) is said under the field on one line; no
+  #   control of the bar moves (±1 px), on any of its lines, the bar keeps
+  #   its height, the form its width, and the status line still speaks.
   # - The walk's attack: a narrowed field and a flattened delete are both
-  #   caught, and so is the shipped error rule (a full-width flex line of
-  #   the form), which widened the form and moved „Fertig“.
+  #   caught, and so is the first fix's rule (the error's line drawn only
+  #   when it speaks), which moved „Dashboard löschen …“ down.
   test "the edit bar's name field and delete, and the dialog's focus", %{
     base_url: base_url,
     dashboard: dashboard
@@ -153,8 +154,17 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
 
     assert Enum.any?(broken, &(&1 =~ "393 px: the name field is"))
     assert Enum.any?(broken, &(&1 =~ "393 px: dashboard-delete is"))
-    assert Enum.any?(broken, &(&1 =~ "1200 px: a refused name widened the form"))
-    assert Enum.any?(broken, &(&1 =~ "834 px: a refused name moved dashboard-edit-done"))
+
+    assert Enum.any?(
+             broken,
+             &(&1 =~ "1200 px, an empty name: a refused name moved dashboard-delete")
+           )
+
+    assert Enum.any?(
+             broken,
+             &(&1 =~ "393 px, an empty name: a refused name moved dashboard-edit-done")
+           )
+
     assert Dashboards.get_dashboard(dashboard.id)
   end
 

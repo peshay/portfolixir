@@ -371,63 +371,68 @@ async function dialogFocus(page, broken, at) {
     });
 }
 
-// The S34 closing act (design critic, finding 8): a refused name is said
-// under the field and moves nothing else in the bar. At 1200 and 834 px a
-// 61-character name and Enter: every control on the field's line keeps its
-// box (±1 px), one on a later line its column, moved down by the error's
-// room at most; the form keeps its width, the error stands under the
-// field inside the form, and the bar's status line still speaks. The attack restores the
-// shipped rule, the error a full-width flex line of the inline-flex form,
-// which widened the form 300 → 413 px and threw the buttons right and down.
+// The S34 closing act (design critic, finding 8; the UAT persona's
+// finding 1): a refused name is said under the field and moves nothing
+// else in the bar. At 1200, 834, 760 and 393 px an empty name and a
+// 61-character one with Enter: every control of the bar keeps its box
+// (±1 px), on the field's line and on a later one — the error's line is
+// kept under the field whether it speaks or not; the form keeps its
+// width, the error starts under the field and stays inside the bar, on
+// one line, and the bar's status line still speaks. The attack restores the
+// first fix's rule, the error's line drawn only when it speaks, which
+// moved „Dashboard löschen …“ 21 px down (38 px for a two-line sentence).
 const REFUSED_ATTACK = `
-  .dashboard-edit-name { display: inline-flex !important; flex-wrap: wrap !important; }
-  .dashboard-edit-name .field-error { flex-basis: 100% !important; contain: none !important; }
+  .dashboard-edit-name::after { display: none !important; }
+  .dashboard-edit-name .field-error { white-space: normal !important; }
 `;
 
 async function refusedBreaks(browser, attack, viewport, broken) {
-  const at = viewport.width + " px";
-  const ctx = await browser.newContext({ viewport: viewport });
-  const page = await ctx.newPage();
-  await open(page, board + (board.includes("?") ? "&" : "?") + "locale=de");
-  await startEditing(page);
-  if (attack) await page.addStyleTag({ content: REFUSED_ATTACK });
-  const before = await bar(page);
-  await page.fill("#dashboard-edit-name", "x".repeat(61));
-  await page.press("#dashboard-edit-name", "Enter");
-  await page.waitForSelector("#dashboard-edit-name-error", { timeout: 10000 });
-  await settle(page);
-  const after = await bar(page);
-  const said = await page.evaluate(() => {
-    const box = (el) => (el ? el.getBoundingClientRect().toJSON() : null);
-    return {
-      error: box(document.getElementById("dashboard-edit-name-error")),
-      status: document.getElementById("dashboard-edit-status").textContent.trim()
-    };
-  });
-  console.error("a refused name at " + at + ": " + JSON.stringify({ before: before, after: after, said: said }));
-  if (shots && !attack) await page.screenshot({ path: path.join(shots, "edit-refused-name-" + viewport.width + ".png") });
-  // A control on the field's line keeps its box; one on a later line of
-  // the bar keeps its column and moves down by no more than the error's
-  // own room under the field.
-  const room = said.error ? said.error.height + 8 : 0;
-  for (const c of after.controls) {
-    const was = before.controls.find((b) => b.name === c.name);
-    if (!was) continue;
-    const later = was.box.top >= before.input.bottom - 0.5;
-    const dy = c.box.top - was.box.top;
-    const fell = later ? dy < -1 || dy > room + 1 : Math.abs(dy) > 1;
-    if (Math.abs(c.box.left - was.box.left) > 1 || fell) {
-      broken.push(at + ": a refused name moved " + c.name + " by " + Math.round(c.box.left - was.box.left) + ", " + Math.round(c.box.top - was.box.top) + " px");
+  for (const [what, name] of [["an empty name", ""], ["a 61-character name", "x".repeat(61)]]) {
+    const at = viewport.width + " px, " + what;
+    const ctx = await browser.newContext({ viewport: viewport });
+    const page = await ctx.newPage();
+    await open(page, board + (board.includes("?") ? "&" : "?") + "locale=de");
+    await startEditing(page);
+    if (attack) await page.addStyleTag({ content: REFUSED_ATTACK });
+    const before = await bar(page);
+    await page.fill("#dashboard-edit-name", name);
+    await page.press("#dashboard-edit-name", "Enter");
+    await page.waitForSelector("#dashboard-edit-name-error", { timeout: 10000 });
+    await settle(page);
+    const after = await bar(page);
+    const said = await page.evaluate(() => {
+      const el = document.getElementById("dashboard-edit-name-error");
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return {
+        error: el.getBoundingClientRect().toJSON(),
+        lines: range.getClientRects().length,
+        status: document.getElementById("dashboard-edit-status").textContent.trim()
+      };
+    });
+    console.error("refused at " + at + ": " + JSON.stringify({ before: before, after: after, said: said }));
+    if (shots && !attack) await page.screenshot({ path: path.join(shots, "edit-refused-name-" + viewport.width + (name === "" ? "-empty" : "") + ".png") });
+    for (const c of after.controls) {
+      const was = before.controls.find((b) => b.name === c.name);
+      if (!was) continue;
+      if (Math.abs(c.box.left - was.box.left) > 1 || Math.abs(c.box.top - was.box.top) > 1) {
+        broken.push(at + ": a refused name moved " + c.name + " by " + Math.round(c.box.left - was.box.left) + ", " + Math.round(c.box.top - was.box.top) + " px");
+      }
     }
+    if (Math.abs(after.actions.height - before.actions.height) > 1) {
+      broken.push(at + ": a refused name grew the bar " + Math.round(before.actions.height) + " → " + Math.round(after.actions.height) + " px");
+    }
+    if (Math.abs(after.form.width - before.form.width) > 1) {
+      broken.push(at + ": a refused name widened the form " + Math.round(before.form.width) + " → " + Math.round(after.form.width) + " px");
+    }
+    if (said.error.top < after.input.bottom - 0.5 || Math.abs(said.error.left - after.input.left) > 1 || said.error.right > after.actions.right + 0.5) {
+      broken.push(at + ": the error does not stand under the field, inside the bar");
+    }
+    if (said.lines !== 1) broken.push(at + ": the error takes " + said.lines + " lines");
+    if (after.page > 0) broken.push(at + ": the page scrolls sideways by " + after.page + " px");
+    if (said.status === "") broken.push(at + ": a refused name emptied the status line");
+    await leave(ctx);
   }
-  if (Math.abs(after.form.width - before.form.width) > 1) {
-    broken.push(at + ": a refused name widened the form " + Math.round(before.form.width) + " → " + Math.round(after.form.width) + " px");
-  }
-  if (said.error.top < after.input.bottom - 0.5 || Math.abs(said.error.left - after.input.left) > 1 || said.error.right > after.form.right + 0.5) {
-    broken.push(at + ": the error does not stand under the field, inside the form");
-  }
-  if (said.status === "") broken.push(at + ": a refused name emptied the status line");
-  await leave(ctx);
 }
 
 // The S34 closing act (accessibility lens, finding 6): a dashboard deleted
@@ -510,6 +515,8 @@ async function barBreaks(browser, attack) {
   await leave(desk);
   await refusedBreaks(browser, attack, DESKTOP, broken);
   await refusedBreaks(browser, attack, { width: 834, height: 1000 }, broken);
+  await refusedBreaks(browser, attack, { width: 760, height: 580 }, broken);
+  await refusedBreaks(browser, attack, PHONE, broken);
   return broken;
 }
 
