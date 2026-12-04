@@ -11571,7 +11571,7 @@ amendment of 2026-11-21; the rest of that amendment stands.
   save stores it so. The template „Überblick“ is that reading of
   Sprint 31's, board 09's arrangement.
 
-### Each size shows more of the same, never something else
+### Each size shows more of the same, never something else *(replaced by the amendment of 2026-12-03: one content per size, its table at the end of this file)*
 
 S one figure, M the figure with two or three companions, L the figure
 with its course, XL the figure, its course and a breakdown. **A size that
@@ -11791,3 +11791,239 @@ section reads, by the code the screen draws it with.
   anatomy walk (test/browser/widget_anatomy_test.exs, split across
   dashboards at the layout's 40 items); each starter against its tab by
   its own walk (`holdings_starter_test.exs` and the others).
+
+## Amendment 2026-12-03 — One content per size, a row's shared lines, left out and never cut, a dashboard renamed and deleted *(Sprint 34 G1, G2, C1 to C5, E1, E2 and D1, FR-60, idea I63, #1567; ADR-0062's amendment of 2026-12-03, points 1 to 5; boards 02, 03 A, 04 and 05 of `mockups/ux-design-2026-12-03-sprint33-i63/` and board 01 A of `mockups/ux-design-2026-12-03-sprint34/`; plan D-1, D-6)*
+
+The I63 boards' README carried the content table until the sprint built
+it; this amendment takes it over, with what the build draws where the two
+differ. **It replaces**, in the amendments above:
+
+- of 2026-11-25, „Each size shows more of the same, never something else“
+  (point 3 of ADR-0062's amendment of 2026-11-25), and the sentence that
+  a fixed tile's body „gives way and is cut at the tile's edge“: a size
+  is now one content, its table below, and what does not fit is left out
+  whole;
+- of 2026-11-26, the anatomy's title „cut with an ellipsis where its tile
+  is too narrow“ (since ADR-0062's amendment of 2026-12-02, point 4, a
+  title wraps), the footer's scope „cut with an ellipsis where it must“,
+  the `:foot` line „cut with an ellipsis and „mehr“ unfolding it“, and in
+  „Kind by kind“ the S's of „Datenqualität“ („+2 weitere“ as a list's last
+  line), „Fällig“ (two dated rows) and „Tops und Flops“ (a list of four),
+  and „Gesamtwert“ L's note cut to one line;
+- of 2026-11-21, „The widgets the closing act reshaped for their row“,
+  whose S's are the table's S now.
+
+Point 5 of ADR-0062's amendment of 2026-12-02 (an S draws its short form
+on the narrower grid, a dashboard 720 to 900 px wide) was never written
+here; its rule is generalised below from the narrower grid to every
+width. That amendment's width classes stand: the grid is drawn once the
+dashboard itself is 720 px wide, its rows grow with their head up to a
+900 px dashboard and are a fixed 7rem from there, and narrower the
+widgets stand in two columns from a 600 px window and in one column
+under it.
+
+### The slots *(`PortfolixirWeb.Dashboard.Widget`: `frame/1`, `short/1`, `companions/1`; `data-slot`)*
+
+Every tile fills the same six slots, in this order, each part marked
+with its `data-slot`:
+
+| Slot | `data-slot` | What it holds |
+|---|---|---|
+| ① the title line | `title` | the head: the title (it wraps, never cut), its ⓘ, the period mark, the widget's own switch, ⋯ |
+| ② the figure | `figure` | the headline figure (`Widget.figure/1`), with its unit |
+| ③ its line | `line` | one muted line under the figure: its basis, its name, its date |
+| ④ the companions | `companions` | the course in miniature, one companion, or at M two or three companions side by side (`Widget.companions/1`: a 13 px label over each figure) |
+| ⑤ the body | `body` | the course or a list; a part with no slot counts as body |
+| ⑥ the footer | `footer` | a warning line, the scope at the left, one link at the right |
+
+A size fills the slots its row in the table names and leaves the others
+empty; an empty slot takes no room. An S draws ② to ④ in the frame's
+shared part (`Widget.short/1`), once, at every width; an M draws the same
+slots and, under them in ⑤, a short list (`.widget-mlist`). An S draws
+no list.
+
+### A row's tiles share their lines *(board 03 A; Sprint 34 G1; `Widget.grid_rows/1`)*
+
+- **Each 7rem unit row carries six named tracks**: `[unit]` title,
+  figure, line, companions, rest, foot. The head and the foot are
+  `minmax(min-content, 0px)`, the rest takes what is left. A tile that is
+  no „Zeile“ is a CSS **subgrid** over the tracks of the rows it spans,
+  and each part stands in its track by its `data-slot`; a wide form whose
+  parts carry slots is a subgrid over the same tracks.
+- So **the tiles that start on one row share their title, figure and
+  line**, and **the tiles that end on one row share their footer**, also
+  where a title wraps, in Inter and in DejaVu Sans, and with a warning
+  line in a footer: the footer fills its unit's foot, its hairline at the
+  foot's top and its words at its bottom.
+- **A body does not size the tracks** (`contain: size`). On the narrower
+  grid (a dashboard 720 to 900 px wide) the bodies are uncontained
+  (`--grid-body-contain: none`) and a row grows with its head.
+- **„Zeile“ keeps its content's height**: it is no subgrid, and its row
+  is the grid's `auto` track. **Under 720 px of dashboard there is no
+  grid**: each tile places its own slots in the same order, one under
+  the other, an S and an M as on the grid, an L and an XL in the kind's
+  compact form where it has one.
+- **Measured** by `test/browser/dashboard_lines.js` on the review seed's
+  fresh „Überblick“, „Rücksetzer“ and its stored test dashboards, at
+  1200, 834 and 760 px, in Inter and DejaVu Sans: the title, figure and
+  line tops of the tiles that start on a row, and the footer tops of the
+  tiles that end on one, within 1 px; every S and every M 224 px tall at
+  1200 px. Its attack mode moves a footer and a title by 6 px and sees
+  each named.
+
+### Left out, never cut *(board 05; Sprint 34 G2)*
+
+- **Only a name may end in „…“**: a security's, a crash window's, a
+  benchmark's, a depot's, a snapshot's, a category's. Such a part is
+  marked `data-name-slot`, and its tooltip or its link holds it whole.
+  A figure, a title, a link, a footer or a warning never ends in „…“, is
+  never clamped and never cut at its box's edge.
+- **What does not fit is left out whole**, in this order:
+  1. the footer's scope: it stands on one line beside the link that
+     wraps into a hidden second line, so it is whole or gone (its label
+     whole in the tooltip); on a phone it wraps;
+  2. a companion with no room beside the others wraps under them whole,
+     or is gone with its line;
+  3. a list's last rows: a list in an M's body wraps into a hidden
+     column, a row at a time, and the tile never grows; the sale review
+     gives way a trade at a time;
+  4. a table's last column, by container query: „Allokation und Drift“
+     leaves out „≈ zum Soll“ under a 340 px body, its amounts behind
+     „Ziele bearbeiten →“.
+- **A warning or a note wraps between its words** beside its glyph; in a
+  widget the NoteClamp hook draws no „mehr“. Where a footer has room for
+  one line only, the warning says itself in brief (the glyph and a few
+  words, `aria-hidden`), each reason's count in the line's tooltip and
+  the whole note in a `.visually-hidden` block for a screen reader:
+  „Gesamtwert“ at S and M („Nicht alles enthalten“) and
+  „Verkaufsrückblick“ at L („⚠ 2 Verkäufe fehlen bei den Trades“). „Gesamtwert“
+  at L and „Verkaufsrückblick“ as „Zeile“ draw the whole note.
+- **Measured** by the same walk, at 1200, 834, 760 and 393 px, in Inter
+  and DejaVu Sans, „Zeile“ included: a text outside a name slot that is
+  cut at its box's edge, held by an active ellipsis or a line clamp, or
+  ends in „…“ fails it. Its attack holds an S's line to 3rem and sees it
+  named, and cuts a name slot and sees it pass.
+
+### The content table *(board 02; ADR-0062's amendment of 2026-12-03, point 1; `Portfolixir.Dashboards.Widgets`)*
+
+The sizes are the registry's; `full` (a page of its own) is left out.
+The cells say what the build draws; every figure is the kind's own read
+(ADR-0062, Ladder). h the title line, f the figure, l its line, c the
+companions or the course in miniature, b the course or a list, ft the
+footer. **S is the short form at every width**: a figure, its line, the
+miniature course or one companion, and one link; no list. **„Zeile“** is
+the section as its screen draws it, its own narrow layout on a phone.
+
+| Kind (`key`) | Sizes | S | M | L | XL |
+|---|---|---|---|---|---|
+| Gesamtwert (`total_value`) | S · M · L | f the total and its currency (24 px) · l the period's TTWROR · c the value's course in miniature · ft what the total leaves out in brief, „In Vermögen →“ | f, l as S · c the period's result, its IRR (under a year the period's MWR), the cash quote · ft as S | the total, its change and the value's course over the period · ft the whole note with its names, „In Vermögen →“ | — |
+| Datenqualität (`data_quality`) | S · M · L | f the count of open points · l the most severe finding's short line, linked to its list · ft „Wertpapiere prüfen →“ | f as S · l the counts by severity („2 Probleme · 1 Achtung · 2 Hinweise“) · b the three most severe as counted lines, each linked · ft as S | h the severities in words · b every finding with its sentence, what it does to the total under it · ft as S | — |
+| Fällig (`due`) | S · M | f the next date · l its security (a name slot) · ft „+n weitere“, or the short basis | f as S · l its security and kind of event · b the next three dates with their securities · ft as S | — | — |
+| Abseits des Ziels (`off_target`) | S · M · L | f the count of categories · l „außerhalb ±5 pp“ · ft „In Vermögen →“ | f as S · l the threshold and the plan · b the three largest drifts in pp, worst by money first · ft as S | l the view, the plan and the tree · b every category with its drift as a bar and in money · ft as S | — |
+| Wertentwicklung (`performance`) | S · L · XL · Zeile | headed „Rendite“ · f the period's TTWROR · l its basis · c the course in miniature · ft „Ganze Ansicht →“ | — | f the TTWROR and the end value · b the value's course with its lowest and highest value | headed „Wertentwicklung nach Kategorien“ · b the course stacked by category with its legend |
+| Tops und Flops (`movers`) | S · M · L | f the highest price return · l its name · c the lowest as one row · ft „In Vermögen →“ | no figure: b from the figure's track, the three highest and the three lowest price returns with their bars | h the switch „Kursrendite · Beitrag“ · b the highest and the lowest, four a half with their bars, „+n weitere“ | — |
+| Snapshots (`snapshots`) | S · M | f the real TTWROR since the latest snapshot · l its date and how many · c the course in miniature · ft „Vergleichen →“ | f the same, 34 px · l „seitdem“, the date and the snapshot's name · c the frozen holdings' return, the trading costs since, the securities left out | — | — |
+| Allokation und Drift (`allocation_drift`) | L | — | — | no figure: b the top level's table, Ist, Soll, Drift with its bar, „≈ zum Soll“ · ft the plan, „Ziele bearbeiten →“ | — |
+| Crashes im Vergleich (`crashes`) | L | — | — | h the switch „Im Depot · Katalog“ · b the windows' table: name and dates, the benchmark's fall, the lowest return with its name, „Erholt“ · ft the benchmark, „Alle Fenster →“ | — |
+| Bitcoin-Zyklus (`bitcoin_cycle`) | L · XL | — | — | b the card „‹Name›-Zyklus“ per security with the cycle view · ft „Ganze Ansicht →“ | L, and the first security's chart on the range „Zyklus“ with its bands |
+| Verkaufsrückblick (`sale_review`) | L · Zeile | — | — | no figure: b the five newest closed trades · ft the warning in brief, „Alle Trades →“ | — |
+| Abstand zum Hoch (`distance_to_high`) | L · XL | — | — | no figure: b five held securities by their distance to the 52-week high, with the largest drawdown · ft „Wertpapiere →“ | eight rows |
+| Crash-Chart (`crash_chart`) | L · XL | — | — | l the benchmark and its date · b the closes with the windows shaded and named, the first, lowest, highest and last close under them · ft „Alle Fenster →“ | as L, the full width |
+| Erholer nach Crashes (`rebounders`) | L · XL | — | — | h the switch „Im Depot · Katalog“ · b the last three ended windows side by side, three rebounders each with their bars · ft „Alle Fenster →“ | five each |
+| Kennzahlen des Portfolios (`key_figures`) | M · Zeile | — | the volatility, the maximum drawdown and the risk-adjusted return side by side · ft „Ganze Ansicht →“ | — | — |
+| Klumpenrisiko (`concentration`) | S · Zeile | f the HHI · l its band · c the band's track · ft „Ganze Ansicht →“ | — | — | — |
+| Kennzahlen (`wealth_key_figures`) | S · M · Zeile | f the total incl. cash · l its split into securities and cash · ft „Ganze Ansicht →“ | f as S · l the split in words · c the period's result, TTWROR and IRR | — | — |
+| Beitrag je Position (`contribution`) | L · XL · Zeile | — | — | no figure: b the five largest contributions with their bars · ft „Ganze Ansicht →“ | the eight largest in two columns of four, each with its start and end value |
+| Verrechnungskonten (`cash_accounts`) | S · Zeile | headed „Cash“ · f the view's cash · l how many accounts and the cash quote · ft „Ganze Ansicht →“ | — | — | — |
+
+The kinds drawn only at „Zeile“, each the section of its screen:
+
+| Kind (`key`) | Sizes |
+|---|---|
+| Kennzahlen-Zeile (`summary_line`) | Zeile |
+| Allokation (`allocation`) | Zeile |
+| Vergleich gegen einen Snapshot (`snapshot_comparison`) | Zeile |
+| Snapshot-Liste (`snapshot_list`) | Zeile |
+| Eigene Regeln (`own_rules`) | Zeile |
+| Crashes (`crash_section`) | Zeile |
+| Größte Einzelpositionen (`top_holdings`) | Zeile |
+| Anlageklassen-Obergrenzen (`asset_class_limits`) | Zeile |
+| Datenhinweise (`data_notes`) | Zeile |
+| Positionen (`positions`) | Zeile |
+
+**Where the build differs from board 02**, each the next widget pass's
+(the Sprint 34 plan, D-2 and „Why this cut“; ADR-0062's amendment of
+2026-12-03, point 7):
+
+- **Not built yet:** Gesamtwert L's companions (the M's three) and its
+  course's axis; Wertentwicklung L's companions (lowest, highest, IRR);
+  Tops und Flops L's five and five with a line for what is left out (it
+  draws four a half and „+n weitere“); Crashes im Vergleich L's figure,
+  line and companions over its table; Bitcoin-Zyklus L's figure, line and
+  companions over its card; Beitrag je Position L's figure and line (the
+  period's result and its basis) over its list; Crash-Chart's first,
+  lowest and highest close as companions; Kennzahlen des Portfolios M's
+  volatility as the figure with its basis on the line (it draws the
+  three figures side by side in its body).
+- **„Kennzahlen“ overlaps „Gesamtwert“** at S and M; recorded, not
+  changed (removing a size needs a migration of stored items).
+
+### The template „Überblick“ *(board 04; Sprint 34 C5)*
+
+The first row is „Gesamtwert“ M (column 1) with „Datenqualität“ S
+(column 7) and „Abseits des Ziels“ S (column 10); then „Wertentwicklung“
+XL, „Allokation und Drift“ L beside „Tops und Flops“ L, „Crashes im
+Vergleich“ L beside „Bitcoin-Zyklus“ L, and „Verkaufsrückblick“ L
+(row 15) beside „Fällig“ M over „Snapshots“ M, so no cell stays empty. A
+copy stored before is not migrated; the gallery, „Anpassen“ and the
+API's `template:overview` give this layout. „Rücksetzer“ keeps its
+layout.
+
+### The edit bar: the name field and „Dashboard löschen …“ *(board 01 A of `mockups/ux-design-2026-12-03-sprint34/`; Sprint 34 E1, E2; `app.css` between `S34 E begin` and `S34 E end`)*
+
+In the edit mode of a stored dashboard the bar's actions take a line of
+their own, in this order: „Bearbeitungsmodus“ (the mode's label), the field
+„Name“, „Widget hinzufügen“, „Zurücksetzen“, „Fertig“ and, last, at the
+line's end, „Dashboard löschen …“. A template has no edit mode, so
+neither control.
+
+- **„Name“ ①** (`form#dashboard-edit-name-form.dashboard-edit-name`): a
+  13 px muted label tied to its input, the input 16 rem wide at most,
+  1 px {colors.border-strong}, 0.5 rem corner, prefilled with the name
+  the screens show (`Dashboards.display_name/1`). „Fertig“, or Enter in
+  the field, stores the name and the layout in one write
+  (`Dashboards.replace_dashboard/3`, the lock_version the edit read), one
+  journal entry; an untouched name sends the stored one, so an unrenamed
+  starter stays unrenamed. „Zurücksetzen“ restores the name with the
+  layout. The name's rules are the API's: **1 to 60 characters**,
+  trimmed, no control characters. A refused name is said **at the
+  field**: the input `aria-invalid` with a {colors.danger} border, the
+  sentence under it (`p.field-error`, `role="alert"`, tied by
+  `aria-describedby`), the focus on the field; nothing is stored. Where
+  the dashboard was changed elsewhere, the stale path stays as it was and
+  a typed name survives it. After the save the top bar's title and the
+  dashboard menu show the new name.
+- **„Dashboard löschen …“ ②**: the bar's last button, `.button-danger`,
+  pushed to the line's end. It opens the app's delete dialog
+  (`PortfolixirWeb.DeletePreviewDialog`, the kind `:dashboard`), the
+  dialog a view's, a classification's and a category's delete use: its
+  subject box names the dashboard, its count of widgets and, where the
+  copy recorded one, its template („Start-Dashboard „Snapshots““,
+  „Vorlage „…““). It reads the dry run (`DELETE
+  /api/v1/dashboards/:id?dry_run=true`) and says „Sonst wird nichts mit
+  gelöscht.“, what stays („Die Widgets lesen nur: Buchungen, Kurse,
+  Ansichten, Snapshots und gespeicherte Zeiträume bleiben.“), for a
+  starter „Ein gelöschtes Start-Dashboard kommt nicht von selbst wieder;
+  „Neues Dashboard“ legt es aus der Galerie neu an.“, and the journal's
+  line („Das Audit-Journal hält jede Löschung mit allen Werten fest; …“).
+  „Abbrechen“ has the focus; Esc and „Abbrechen“ return it to the
+  button. The delete is held to the dry run's answer and to the
+  lock_version the dialog read: a rename or a save since deletes
+  nothing, and the dialog shows the dashboard as stored with the
+  note that the delete's answer changed. Afterwards the page opens the menu's first dashboard,
+  or `/` (the template „Überblick“) when none is left. A deleted starter
+  stays deleted: its seed record keeps the boot from storing it again.
+- **At 390 px** (under 600 px) the field takes the bar's line, the
+  buttons wrap under it, the delete after „Fertig“, every target 44 px
+  high. Measured by `test/browser/dashboard_edit.js` in its „bar“ mode at
+  393 and 1200 px, with its „bar-attack“ mode.

@@ -26,7 +26,7 @@ is English.
 | `vorher-uebersicht-2026-11-19.png` | The old Overview, cut from the Sprint 30 UAT photograph `../../../../implementation-artifacts/uat-sprint30-2026-11-19/01-light-overview-own-inter-no-inter-installed.png` and halved. |
 | `real-app/today.js`, `real-app/today.json` | Photographs the dashboards (walking the page down first, so every widget below the fold has drawn its body) and records the measured boxes of each tile's title, figure, line and footer, which board 01's findings quote. |
 | `kinds.js` | The 19 kinds: their German titles, today's and the recommended sizes, the slots each size fills (the drawing and the English sentence of the content table), and the synthetic series. |
-| `build.js` | Writes the five boards; `node build.js --table` prints the content table below. |
+| `build.js` | Writes the five boards; `node build.js --table` prints the content table as drawn. |
 | `render.js` | Renders the boards to PNG at 1x, light and dark, reduced to 256 colours. |
 | `board.css` | The shared `mock-*` rules, then the slot colours and markings, the two surfaces (A and B), the wrap-and-clip rules and the photograph frames. |
 
@@ -63,60 +63,14 @@ is English.
 
 ## The content table
 
-Compact: which sizes each kind offers (● kept, **+** added; no size is
-removed).
-
-| Kind | S | M | L | XL | Zeile |
-|---|:-:|:-:|:-:|:-:|:-:|
-| Gesamtwert | ● | ● | ● |  |  |
-| Datenqualität | ● | **+** | ● |  |  |
-| Fällig | ● | **+** |  |  |  |
-| Abseits des Ziels | ● | **+** | ● |  |  |
-| Wertentwicklung | ● |  | ● | ● | ● |
-| Tops und Flops | ● | **+** | ● |  |  |
-| Snapshots | ● | ● |  |  |  |
-| Allokation und Drift |  |  | ● |  |  |
-| Crashes im Vergleich |  |  | ● |  |  |
-| Bitcoin-Zyklus |  |  | ● | ● |  |
-| Verkaufsrückblick |  |  | ● |  | ● |
-| Abstand zum Hoch |  |  | ● | ● |  |
-| Crash-Chart |  |  | ● | ● |  |
-| Erholer nach Crashes |  |  | ● | ● |  |
-| Kennzahlen des Portfolios |  | ● |  |  | ● |
-| Klumpenrisiko | ● |  |  |  | ● |
-| Kennzahlen | ● | ● |  |  | ● |
-| Beitrag je Position |  |  | ● | ● | ● |
-| Verrechnungskonten | ● |  |  |  | ● |
-
-Drawn only at „Zeile“, unchanged: summary_line, allocation,
-snapshot_comparison, snapshot_list, own_rules, crash_section,
-top_holdings, asset_class_limits, data_notes, positions.
-
-The slots per size (h title line, f figure, l its line, c companions or
-the course in miniature, b course or list, ft footer; every size also has
-h):
-
-| Kind (`key`) | Today | Recommended | S | M | L | XL |
-|---|---|---|---|---|---|---|
-| Gesamtwert (`total_value`) | S M L | S M L | f the total and its currency · l the period's TTWROR · c the value's course in miniature (no axis) · ft the warning line, „In Vermögen“ | S, and c three companions: the period's result, IRR, cash quote (the old strip's cells) | M, and b the value's course over the period with its axis | — |
-| Datenqualität (`data_quality`) | S L | S M L | f the count of findings · l the most severe finding, short · ft „Prüfen“ | S with l the counts by severity, and c the three most severe as counted lines (today's desk S) **(new)** | M, and b every finding with its sentence, what it does to the total under it | — |
-| Fällig (`due`) | S | S M | f the next date · l its security (a name, the one text that may end in „…“) · ft „+n weitere“ | S with l its kind of event, and c the next three dates, each with its security **(new)** | — | — |
-| Abseits des Ziels (`off_target`) | S L | S M L | f the count of categories · l the threshold · ft „In Vermögen“ | S with the plan in l, and c the three largest drifts in pp **(new)** | M, and b every category with its drift as a bar and in money | — |
-| Wertentwicklung (`performance`) | S L XL (+ Zeile) | S L XL (+ Zeile) | f the period's TTWROR · l its basis (TTWROR, the view) · c the course in miniature · ft „Ganze Ansicht“ | — | S, and c lowest value, highest value, IRR · b the value's course with its axis | L, and b the course stacked by category with its legend table (Wert, Anteil, Veränd.) |
-| Tops und Flops (`movers`) | S L | S M L | f the highest price return · l its name · c the lowest as one row · ft „In Vermögen“ | no figure: b from the figure's line, the three highest and the three lowest price returns with their bars **(new)** | M with the switch Kursrendite / Beitrag in h, five and five, and what is left out as a line | — |
-| Snapshots (`snapshots`) | S M | S M | f the real TTWROR since the latest snapshot · l its date and how many · c the course in miniature · ft „Vergleichen“ | S with the snapshot's name in l, and c the frozen holdings' return, the costs since, what is left out (today M only adds the name: a size that adds nothing) | — | — |
-| Allokation und Drift (`allocation_drift`) | L | L | — | — | no figure: b from the figure's line, the top level's table (Ist, Soll, Drift, ≈ zum Soll) · ft the plan, „Ziele bearbeiten“ | — |
-| Crashes im Vergleich (`crashes`) | L | L | — | — | f the newest window's fall · l its name, start and state · c the lowest held return over it, recovered · b the windows' table · ft the benchmark, „Alle Fenster“ | — |
-| Bitcoin-Zyklus (`bitcoin_cycle`) | L XL | L XL | — | — | f the next low's window, both ends · l its price range, n and state · c the next top's window and range · ft „Ganze Ansicht“ | L, and b the cycle chart with the halvings and both bands |
-| Verkaufsrückblick (`sale_review`) | L (+ Zeile) | L (+ Zeile) | — | — | no figure: b from the figure's line, the five newest closed trades · ft the warning line, „Alle Trades“ | — |
-| Abstand zum Hoch (`distance_to_high`) | L XL | L XL | — | — | no figure: b the held securities by their distance to the 52-week high, with the largest drawdown | L with more rows and the names whole |
-| Crash-Chart (`crash_chart`) | L XL | L XL | — | — | f the last close · l the benchmark and its date · c the first, lowest and highest close · b the closes with the windows shaded | L, and b each window named on the chart |
-| Erholer nach Crashes (`rebounders`) | L XL | L XL | — | — | no figure: b the last three ended windows side by side, three rebounders each with their bars | L with five each |
-| Kennzahlen des Portfolios (`key_figures`) | M (+ Zeile) | M (+ Zeile) | — | f the volatility · l its basis · c the maximum drawdown and the risk-adjusted return · ft „Risiko“ | — | — |
-| Klumpenrisiko (`concentration`) | S (+ Zeile) | S (+ Zeile) | f the HHI · l its band · c the band's track · ft „Risiko“ | — | — | — |
-| Kennzahlen (`wealth_key_figures`) | S M (+ Zeile) | S M (+ Zeile) | f the total incl. cash · l its split into securities and cash · ft „Vermögen“ | S, and c the period's result, TTWROR and IRR | — | — |
-| Beitrag je Position (`contribution`) | L XL (+ Zeile) | L XL (+ Zeile) | — | — | f the period's result (the table's sum row) · l its basis · b the five largest contributions with their bars | L with eight in two columns, each with its start and end value |
-| Verrechnungskonten (`cash_accounts`) | S (+ Zeile) | S (+ Zeile) | h headed „Cash“ (as today) · f the view's cash · l how many accounts and the cash quote · ft „Konten“ | — | — | — |
+Moved to `DESIGN.md` once Sprint 34 built it: its amendment of
+2026-12-03, „One content per size, a row's shared lines, left out and
+never cut, a dashboard renamed and deleted“
+([`../../DESIGN.md`](../../DESIGN.md)), carries the table for every kind
+the registry offers, the slots, the shared lines and the rule „left out,
+never cut“, and lists where the build still differs from board 02. The
+boards stay the record of the decision; `node build.js --table` still
+prints the table as it was drawn, from `kinds.js`.
 
 ## The recommendation
 
