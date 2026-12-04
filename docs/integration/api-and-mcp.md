@@ -769,7 +769,10 @@ confirms with the same `plan_digest`, so both see the same plan.
     true when no realized amount and no open cost moves — which lot a sale
     closes, and with it holding periods and annualized returns, may still
     change. Amounts are in each trade's currency, never
-    converted; `fifo_basis` states the rule. `realized_result` in
+    converted; each side's trades count up to today, as
+    `GET /api/v1/realized_gains` reads them, so a trade dated after today
+    moves no figure (since Sprint 35, #1585); `fifo_basis` states the
+    rule. `realized_result` in
     `positions` is the depot's moving-average result, not this figure.
 
   Every quantity, close, weight and decimal is a string. The digest covers
@@ -2765,7 +2768,8 @@ Example quote sync response:
     across the apply, the fold of every booking of the security in the
     portfolio through its splits, counted from each booking's date — since
     Sprint 35, #1512, a collapsed buy of 3 before a 2:1 split says `"-6"`,
-    not `"-3"`, and one dated after today `"0"`);
+    not `"-3"`, and a position the collapse leaves as it is today, such
+    as one whose collapsed buy is dated after today, is not listed);
   - `balance_basis`, the computation basis of the balances and the restated
     anchors: a balance is the fold of every booking of the account, as
     `GET /api/v1/cash_accounts` reports it; a restated anchor is its stated
@@ -2913,11 +2917,18 @@ Example quote sync response:
     of its cash account now absorbs, with the anchor's `transaction_id`,
     `date` and `change`, in the cash account's `currency_code`, as in a
     cash merge's preview) and
-    `other_depots` (each third depot a collapsed transfer names, per
-    security, with `securities_account_name`, `security_name`,
-    `quantity_before` and `quantity_after`, the holdings read's quantity, a
-    booking dated after today not counted: removing a transfer from it
-    changes its holding too);
+    `other_depots` (in both outcomes, each position of a depot other than
+    the two whose figures the merge restates — a transfer between it and
+    the source then carries the target's average cost, a collapsed transfer
+    removes its leg — with `securities_account_id`,
+    `securities_account_name`, `security_id`, `security_name`,
+    `currency_code`, `quantity_before`, `quantity_after`, and `before` and
+    `after`, each with `quantity`, `cost_basis`, `avg_cost` and
+    `realized_result` as `positions` states them, equal to
+    `GET /api/v1/portfolios/:id/holdings` before the apply and right after
+    it; a position the merge leaves as it is is not listed — since
+    Sprint 35, where it listed only a third depot a collapsed transfer
+    names, by quantity);
   - `positions_basis`, the computation basis of those figures: every figure
     folds what `GET /api/v1/portfolios/:id/holdings` folds, every booking of
     the security in the portfolio, in every depot, and the portfolio's
@@ -3166,7 +3177,11 @@ Example account payloads:
   (ADR-0053, amendment of 2026-11-02, #1371). Since Sprint 35 (#1493) a
   `settlement_amount` exempts only a cross-currency trade, which ADR-0015's
   settlement guard checks; on a one-currency trade it was a way past the
-  rule. An update that changes its `quantity`, `price`, `fees` or
+  rule. An update that books a stored cross-currency trade in one
+  currency — a new `security_id` or `currency_code` that makes its
+  currency its cash account's and its security's — falls under the rule
+  too: the cash it keeps or states must agree with its figures, even when
+  no figure changes (Sprint 35's closing act). An update that changes its `quantity`, `price`, `fees` or
   `taxes`, or its `type` between buy and sell, must state `gross_amount` too, or it answers 422 on `errors.gross_amount`
   ("is required when quantity, price, fees, taxes or buy/sell change on a
   booking that stores its cash"); the stated cash must agree with quantity × price

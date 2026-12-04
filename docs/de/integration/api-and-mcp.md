@@ -863,7 +863,10 @@ demselben `plan_digest`, sodass beide denselben Plan sehen.
     `unchanged` ist wahr, wenn sich kein realisierter Betrag und kein
     offener Einstand ändert — welchen Posten ein Verkauf schließt, und mit
     ihm Haltedauern und annualisierte Renditen, kann sich dennoch ändern. Beträge stehen in der
-    Währung jedes Trades, nie umgerechnet; `fifo_basis` nennt die Regel.
+    Währung jedes Trades, nie umgerechnet; die Trades jeder Seite zählen
+    bis heute, wie `GET /api/v1/realized_gains` sie liest, sodass ein
+    Trade mit Datum nach heute keine Zahl bewegt (seit Sprint 35, #1585);
+    `fifo_basis` nennt die Regel.
     `realized_result` in `positions` ist das Ergebnis des Depots nach
     gleitendem Durchschnitt, nicht diese Zahl.
 
@@ -3026,7 +3029,9 @@ Beispiel-Antwort für Kurssynchronisierung:
     bewegt, über die Anwendung hinweg, die Faltung jeder Buchung des
     Wertpapiers im Portfolio durch seine Splits, jede ab ihrem Datum gezählt
     — seit Sprint 35, #1512, nennt ein entfernter Kauf von 3 vor einem Split
-    2:1 `"-6"`, nicht `"-3"`, und einer mit Datum nach heute `"0"`);
+    2:1 `"-6"`, nicht `"-3"`, und eine Position, die das Entfernen heute
+    nicht ändert, etwa weil der entfernte Kauf nach heute datiert ist,
+    steht nicht da);
   - `balance_basis`, die Rechengrundlage der Salden und der angepassten
     gesetzten Salden: Ein Saldo ist die Faltung jeder Buchung des Kontos,
     wie `GET /api/v1/cash_accounts` ihn meldet; ein angepasster gesetzter
@@ -3188,12 +3193,19 @@ Beispiel-Antwort für Kurssynchronisierung:
     Verrechnungskontos nun aufnimmt, mit der `transaction_id` des Saldos,
     `date` und `change` in der `currency_code` des Verrechnungskontos,
     wie in der Vorschau einer
-    Geldkonto-Zusammenführung) und `other_depots` (jedes dritte Depot, das
-    eine entfernte Umbuchung nennt, je Wertpapier mit
-    `securities_account_name`, `security_name`, `quantity_before` und
-    `quantity_after`, der Stückzahl des Bestands-Reads, eine Buchung mit
-    Datum nach heute nicht gezählt: Das Entfernen einer Umbuchung ändert
-    auch seinen Bestand);
+    Geldkonto-Zusammenführung) und `other_depots` (in beiden Ausgängen
+    jede Position eines anderen Depots als der beiden, deren Zahlen die
+    Zusammenführung neu rechnet — eine Umbuchung zwischen ihm und der
+    Quelle trägt dann die Durchschnittskosten des Ziels, eine entfernte
+    Umbuchung nimmt ihr Bein weg — mit `securities_account_id`,
+    `securities_account_name`, `security_id`, `security_name`,
+    `currency_code`, `quantity_before`, `quantity_after` sowie `before` und
+    `after`, je mit `quantity`, `cost_basis`, `avg_cost` und
+    `realized_result`, wie `positions` sie nennt, gleich
+    `GET /api/v1/portfolios/:id/holdings` vor der Anwendung und direkt
+    danach; eine Position, die die Zusammenführung lässt, wie sie ist,
+    steht nicht da — seit Sprint 35, wo es nur ein drittes Depot nannte,
+    das eine entfernte Umbuchung nennt, nach Stückzahl);
   - `positions_basis`, die Rechengrundlage dieser Zahlen: Jede Zahl faltet,
     was `GET /api/v1/portfolios/:id/holdings` faltet, jede Buchung des
     Wertpapiers im Portfolio, in jedem Depot, und die Splits des Portfolios,
@@ -3470,7 +3482,13 @@ Beispiel-Payloads für Konten:
   (ADR-0053, Ergänzung vom 2026-11-02, #1371). Seit Sprint 35 (#1493)
   nimmt ein `settlement_amount` nur einen Trade über Währungen hinweg aus,
   den die Abrechnungsprüfung von ADR-0015 prüft; bei einem Trade in einer
-  Währung war er ein Weg an der Regel vorbei. Eine Änderung von
+  Währung war er ein Weg an der Regel vorbei. Eine Änderung, die einen
+  gespeicherten Trade über Währungen hinweg in einer Währung bucht — eine
+  neue `security_id` oder ein neuer `currency_code`, durch die seine
+  Währung die seines Verrechnungskontos und seines Wertpapiers ist —,
+  fällt ebenfalls unter die Regel: Der Betrag, den sie behält oder angibt,
+  muss zu seinen Zahlen passen, auch wenn sich keine Zahl ändert (der
+  Abschluss von Sprint 35). Eine Änderung von
   `quantity`, `price`, `fees` oder `taxes` oder des `type` zwischen Kauf
   und Verkauf muss auch `gross_amount` angeben,
   sonst antwortet die API mit 422 auf `errors.gross_amount` ("is required
