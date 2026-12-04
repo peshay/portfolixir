@@ -20459,7 +20459,7 @@ msgstr ""
 msgid "The total incl. cash, the securities, the cash and the cash quote: the view valuation, GET /api/v1/valuation and GET /api/v1/views/:id/valuation. The cash is every valued cash account's, reserves and credit lines included (total_cash); the cash quote is deployable cash ÷ (securities + deployable cash), a reserve or a credit line left out of it."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:3278
+#: lib/portfolixir_web/live/dashboard_live.ex:3279
 #, elixir-autogen, elixir-format
 msgid "open point"
 msgid_plural "open points"

@@ -14885,7 +14885,11 @@ dialog.merge-dialog {
 }
 
 .widget__foot > [data-role="widget-scope"]::before {
-  content: "";
+  /* A zero-width space, not nothing: the empty part gave the scope's flex
+     box its baseline at its bottom edge, 4 to 5 px under the link's (the
+     S34 closing act, design critic); a part with text gives it the
+     text's. */
+  content: "\200b";
   height: 1lh;
   margin-right: -0.3em;
 }
@@ -15588,6 +15592,45 @@ a.widget-row:hover .widget-row__label {
 
 .widget-short__companion .widget-spark {
   height: 24px;
+}
+
+/* A name in the line is a one-line name slot (the S34 closing act,
+   correctness lens): the line holding one sets its parts on one line, the
+   name giving way with an ellipsis (the one text that may, Sprint 34 G2),
+   every other part whole; a long name wrapped and raised the row's shared
+   line track, and „Fällig“ M left dates out that its „+n“ did not count.
+   The gap stands for the spaces a flex line drops. */
+.widget-short__line:has(> [data-name-slot]) {
+  display: flex;
+  align-items: baseline;
+  column-gap: 0.25em;
+  white-space: nowrap;
+}
+
+.widget-short__line:has(> [data-name-slot]) > * {
+  flex: none;
+}
+
+.widget-short__line > [data-name-slot],
+.movers__low > [data-name-slot] {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* „Tops und Flops“ S's companion, the lowest: its name and its figure on
+   one line, the name giving way. */
+.movers__low {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.movers__low > :not([data-name-slot]) {
+  flex: none;
 }
 
 /* The line's own words at the line's size (a `<small>` in it, the

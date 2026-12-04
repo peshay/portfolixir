@@ -128,6 +128,28 @@ defmodule PortfolixirWeb.DashboardSSlotsTest do
     assert text(s.links) =~ "prüfen"
   end
 
+  # User story (Sprint 34 closing act, design critic, finding 9):
+  # As the operator reading the first row's counts,
+  # I want „Datenqualität“'s count and its unit as close as „Abseits des
+  # Ziels“' are,
+  # so that the two figures beside each other read alike.
+  #
+  # Acceptance criteria:
+  # - In both, the figure's value holds the count and then its unit, with
+  #   no text between them (until the closing act „Datenqualität“ drew a
+  #   space at the figure's size before the unit's own 4 px margin, about
+  #   11 px, and at 760 px in DejaVu Sans the wrapped unit began with it).
+  test "„Datenqualität“ and „Abseits des Ziels“ set their unit right after the count",
+       %{doc: doc} do
+    for kind <- ~w(data_quality off_target) do
+      [value] =
+        Floki.find(s(doc, kind).section, "[data-slot='figure'] .widget-figure__value")
+
+      [count, {"small", _attrs, _unit}] = Floki.children(value)
+      assert count =~ ~r/\A\d+\z/, "#{kind}: #{inspect(count)} before its unit"
+    end
+  end
+
   # User story (table row „Fällig“):
   # As the operator who reads „Fällig“ at S,
   # I want the next date and its security, and how many more,

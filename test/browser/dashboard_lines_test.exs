@@ -28,7 +28,10 @@ defmodule PortfolixirWeb.Browser.DashboardLinesTest do
 
   alias Ecto.Adapters.SQL.Sandbox
   alias Portfolixir.Actor
+  alias Portfolixir.Catalog
+  alias Portfolixir.Clock
   alias Portfolixir.Dashboards
+  alias Portfolixir.Knowledge.Events
   alias Portfolixir.Repo
 
   @moduletag :browser
@@ -57,6 +60,7 @@ defmodule PortfolixirWeb.Browser.DashboardLinesTest do
 
     {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
     seed!()
+    long_named_events!()
 
     {:ok, overview} = Dashboards.copy_template(Actor.owner_ui(), "overview", %{})
     {:ok, pullbacks} = Dashboards.copy_template(Actor.owner_ui(), "pullbacks", %{})
@@ -163,6 +167,26 @@ defmodule PortfolixirWeb.Browser.DashboardLinesTest do
   # - Every link a tile draws in the window takes its own clicks: the
   #   element at its centre is the link (Sprint 34 C3: the empty wide form
   #   of an S and an M lay over their links on the grid).
+  #
+  # User story (the S34 closing act: correctness lens, finding 2; design
+  # critic, finding 7):
+  # As the operator whose catalogue holds a security with a long name, due
+  # soon,
+  # I want its name on one line, „Fällig“ M to name every date its list
+  # holds, and a footer's texts on one baseline,
+  # so that one name does not raise a row, „+n weitere“ counts what is not
+  # shown, and a footer reads as one line.
+  #
+  # Acceptance criteria:
+  # - The walk's seed adds a security with a 61-character name, due five
+  #   times in the next days, first of all.
+  # - On the grid, a name in an S's or an M's line or companions' slot
+  #   stands on one line (until the closing act it wrapped at 834 and
+  #   760 px, and at 1200 px „Fällig“ M left out one of its three dates).
+  # - „Fällig“ M leaves none of its list's dates out.
+  # - The texts on one line of a footer share their bottom within 1 px, at
+  #   every width (until the closing act the scope stood 4.2 px above the
+  #   link in Inter, 5.2 px in DejaVu Sans).
   test "the tiles of a row share their title, figure, line and footer lines, and nothing is cut",
        %{
          base_url: base_url,
@@ -198,6 +222,9 @@ defmodule PortfolixirWeb.Browser.DashboardLinesTest do
   #   ellipsis.
   # - A name slot held to 3rem with an ellipsis: not named, its tile's
   #   other texts as whole as before.
+  # - The S34 closing act: „Fällig“ M's name let wrap, named as wrapping;
+  #   its rows made too tall for its list, named as leaving dates out; the
+  #   scope's first part emptied again, its footers named as apart.
   test "the walk fails a footer and a title off their row's line, a list in an S and a cut text",
        %{
          base_url: base_url,
@@ -214,7 +241,10 @@ defmodule PortfolixirWeb.Browser.DashboardLinesTest do
           {"covered", "is covered by div"},
           {"bottom", "cut at its box's edge"},
           {"cut", "cut at its box's edge"},
-          {"ellipsis", "cut with an ellipsis"}
+          {"ellipsis", "cut with an ellipsis"},
+          {"wrap", "wraps over"},
+          {"leftout", "leaves out"},
+          {"baseline", "apart on one line"}
         ] do
       caught = result["caught"][key]
       assert caught["errors"] != [], "#{key}: #{inspect(caught)}"
@@ -240,6 +270,30 @@ defmodule PortfolixirWeb.Browser.DashboardLinesTest do
     |> String.split("\n", trim: true)
     |> List.last()
     |> Jason.decode!()
+  end
+
+  # The S34 closing act (correctness lens, finding 2): a security whose
+  # name is 61 characters, due five times in the next days, first of all,
+  # so „Fällig“ names it in its S's and its M's line and its M's list.
+  defp long_named_events! do
+    {:ok, security} =
+      Catalog.create_security(Actor.owner_ui(), %{
+        name: "Synthetic Global Developed Markets Sustainable Equity ETF Acc",
+        currency_code: "EUR"
+      })
+
+    today = Clock.today()
+
+    for day <- [1, 2, 3, 4, 6] do
+      {:ok, _event} =
+        Events.create_event(Actor.owner_ui(), %{
+          security_id: security.id,
+          kind: "earnings",
+          timing: "exact",
+          source_quality: "primary",
+          date: Date.add(today, day)
+        })
+    end
   end
 
   defp seed! do
