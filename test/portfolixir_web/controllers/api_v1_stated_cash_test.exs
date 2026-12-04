@@ -404,4 +404,102 @@ defmodule PortfolixirWeb.ApiV1StatedCashTest do
 
     assert cash_balance(conn, world.cash.id) == "-816"
   end
+
+  # --- S35 closing act begin ---
+  # The cross-currency row with its legs, booked in EUR from a EUR account
+  # in a USD security (synthetic figures: 10 at `price`, fees 5.00, taxes
+  # 1.00, cash 806.00, settlement 800.00).
+  defp cross_buy!(world, security, currency, price, security_amount) do
+    {:ok, buy} =
+      Ledger.create_transaction(Actor.owner_ui(), %{
+        portfolio_id: world.portfolio.id,
+        securities_account_id: world.depot.id,
+        cash_account_id: world.cash.id,
+        security_id: security.id,
+        type: "buy",
+        date: ~D[2026-04-15],
+        quantity: "10",
+        price: price,
+        fees: "5.00",
+        taxes: "1.00",
+        currency_code: currency,
+        gross_amount: "806.00",
+        settlement_amount: "800.00",
+        security_amount: security_amount
+      })
+
+    buy
+  end
+
+  # User story (the L-lane lens of Sprint 35's closing act):
+  # As the operator whose agent corrects a cross-currency buy over the API
+  # (and over MCP, whose portfolixir.transactions.update sends this PATCH),
+  # I want an update that turns the row into one booked in one currency to
+  # fall under the stated-cash rule in the same request,
+  # so that no PATCH stores a one-currency trade whose cash misses its
+  # figures by moving it out of the settlement guard's scope and past the
+  # rule at once.
+  #
+  # Acceptance criteria:
+  # - The buy of 10 at 80.00, cash 806.00 and settlement 800.00, booked in EUR
+  #   from a EUR account in a USD security: a PATCH of the EUR security with
+  #   price 90.00 answers 422 on gross_amount naming 906.00, the rule's own
+  #   message, and nothing moves; with gross_amount 906.00 (and the
+  #   settlement 900.00 the settlement guard relates to it) it is stored.
+  # - The security-mode row booked in USD from the EUR account, 10 at 90.00
+  #   USD: a PATCH of the EUR security and currency EUR alone, no figure
+  #   changed, answers 422 on gross_amount naming 906.00 against the kept
+  #   cash 806.00, and nothing moves.
+  # - A cross-currency row that stays cross-currency keeps the settlement
+  #   guard's rule: a PATCH of the price alone is stored.
+  test "an update that brings a cross-currency trade into one currency states its cash",
+       %{conn: conn} do
+    world = base_world(name: "Into One", cash_name: "IO Cash", depot_name: "IO Depot")
+    usd = create_security!(name: "Into One Inc.", ticker: "IOU", currency: "USD")
+    eur = create_security!(name: "Into One AG", ticker: "IOE", currency: "EUR")
+    gbp = create_security!(name: "Into One plc", ticker: "IOG", currency: "GBP")
+
+    buy = cross_buy!(world, usd, "EUR", "80.00", "880.00")
+    stored = figures(buy.id)
+
+    assert %{"errors" => %{"gross_amount" => [priced]}} =
+             conn
+             |> patch_tx(buy.id, %{"security_id" => eur.id, "price" => "90.00"})
+             |> json_response(422)
+
+    assert priced == "does not match quantity × price, fees and taxes — expected 906.00"
+    assert figures(buy.id) == stored
+    assert Repo.get!(Transaction, buy.id).security_id == usd.id
+
+    security_mode = cross_buy!(world, usd, "USD", "90.00", "900.00")
+    stored = figures(security_mode.id)
+
+    assert %{"errors" => %{"gross_amount" => [kept]}} =
+             conn
+             |> patch_tx(security_mode.id, %{"security_id" => eur.id, "currency_code" => "EUR"})
+             |> json_response(422)
+
+    assert kept == "does not match quantity × price, fees and taxes — expected 906.00"
+    assert figures(security_mode.id) == stored
+    assert Repo.get!(Transaction, security_mode.id).security_id == usd.id
+
+    assert %{"data" => %{"price" => "90", "gross_amount" => "906"}} =
+             conn
+             |> patch_tx(buy.id, %{
+               "security_id" => eur.id,
+               "price" => "90.00",
+               "gross_amount" => "906.00",
+               "settlement_amount" => "900.00"
+             })
+             |> json_response(200)
+
+    still_cross = cross_buy!(world, usd, "EUR", "80.00", "880.00")
+
+    assert %{"data" => %{"price" => "82", "gross_amount" => "806"}} =
+             conn
+             |> patch_tx(still_cross.id, %{"security_id" => gbp.id, "price" => "82.00"})
+             |> json_response(200)
+  end
+
+  # --- S35 closing act end ---
 end

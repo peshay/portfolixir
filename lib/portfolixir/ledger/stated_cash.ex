@@ -53,7 +53,11 @@ defmodule Portfolixir.Ledger.StatedCash do
   **The rule's scope is the three currencies** (#1493; the security review
   of 2026-11-11, N-05). A cross-currency row with a settlement amount is
   ADR-0015's: the settlement guard already relates its legs and its cash,
-  so it is left to it, and so is an update that gives such a row its legs.
+  so it is left to it, and so is an update that gives such a row its legs
+  or keeps it cross-currency. An update that books such a row in one
+  currency (a new security, a new booking currency) brings it under this
+  rule in the same write: its cash, kept or stated, must agree with the new
+  figures even when no figure changed (Sprint 35's closing act).
   A row whose booking, cash account and security share one currency
   follows this rule whether or not it carries a settlement amount: there
   the amount converts nothing, and a caller who sends one beside the cash
@@ -225,12 +229,18 @@ defmodule Portfolixir.Ledger.StatedCash do
   with, and a cash stated null or blank alone ("can't be blank"); leaves
   every other write alone. The row the update stores is covered as the
   stored one is (`applies?/1`): a settlement amount the update sends is no
-  exemption for a trade booked in one currency (#1493, N-05).
+  exemption for a trade booked in one currency (#1493, N-05). An update
+  that turns a cross-currency trade with its legs into one booked in one
+  currency is checked in the same write: its kept or stated cash against
+  the new figures, a figure changed or not (Sprint 35's closing act).
   """
   @spec validate(Ecto.Changeset.t(), map()) :: Ecto.Changeset.t()
   def validate(%Ecto.Changeset{data: %Transaction{} = stored} = changeset, attrs)
       when is_map(attrs) do
     cond do
+      entered?(stored, changeset) ->
+        check_kept(changeset)
+
       not (applies?(stored) and covered?(changeset)) ->
         changeset
 
@@ -255,6 +265,42 @@ defmodule Portfolixir.Ledger.StatedCash do
         get_field(changeset, :security_id)
       )
   end
+
+  # --- S35 closing act begin ---
+  # An update that brings a stored-cash trade into the rule's scope: the
+  # stored row a cross-currency trade with its legs (the settlement guard's),
+  # the row the update stores a buy or a sell booked in one currency with a
+  # cash. Its legs convert nothing there, so the kept or stated cash must
+  # agree with the new figures, a figure changed or not (the L-lane lens of
+  # the closing act: a new security and price, or a new security and
+  # currency alone, stored 806.00 against 906.00). An update that keeps the
+  # row cross-currency is left to the guard, as before.
+  defp entered?(stored, changeset) do
+    stored_cash_trade?(stored) and not applies?(stored) and
+      get_field(changeset, :type) in @trade_types and
+      not is_nil(get_field(changeset, :gross_amount)) and
+      one_currency?(
+        get_field(changeset, :currency_code),
+        get_field(changeset, :cash_account_id),
+        get_field(changeset, :security_id)
+      )
+  end
+
+  defp stored_cash_trade?(%Transaction{type: type, gross_amount: %Decimal{}})
+       when type in @trade_types,
+       do: true
+
+  defp stored_cash_trade?(_stored), do: false
+
+  # The kept or the stated cash against the new figures, the rule's own
+  # message; an error the cast already put on the cash stands alone.
+  defp check_kept(changeset) do
+    if changeset.errors[:gross_amount],
+      do: changeset,
+      else: check_agreement(changeset, get_field(changeset, :gross_amount))
+  end
+
+  # --- S35 closing act end ---
 
   # A cash stated null or blank, no figure changed, on a row that stays a
   # buy or a sell: the stored cash is the broker's, so clearing it would let
