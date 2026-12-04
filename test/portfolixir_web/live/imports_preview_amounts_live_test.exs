@@ -130,6 +130,92 @@ defmodule PortfolixirWeb.ImportsPreviewAmountsLiveTest do
              "Saldo bewegt sich um +20,40 USD"
   end
 
+  # User story (the closing act of Sprint 35, design and accessibility lens,
+  # findings D2 and A4):
+  # As the operator reading the table „Was die Bestätigung bucht“, and as
+  # one who reads it with a screen reader,
+  # I want a kind's currency rows banded together, and the table named,
+  # so that two currencies of one kind read as one kind and table
+  # navigation says which table it is in.
+  #
+  # Acceptance criteria:
+  # - Every row of the second kind carries `import-books__band`, its
+  #   currency-repeat row too; the first kind's rows carry none. The
+  #   table's plain zebra stripe is off, the band draws instead.
+  # - The `<table>` is labelled by the heading `#import-books-title`.
+  test "a kind's currency rows share one band, and the table is named by its heading",
+       %{conn: conn} do
+    {:ok, view, _html} = live(german(conn), "/imports")
+
+    upload(
+      view,
+      "bands.json",
+      json([
+        deposit("Tagesgeld", "100.00", "2025-02-01"),
+        interest("Tagesgeld", "EUR", "12.40", "2025-02-10"),
+        interest("US-Konto", "USD", "8.00", "2025-03-10")
+      ]),
+      "application/json"
+    )
+
+    doc = view |> render() |> Floki.parse_document!()
+
+    classes =
+      doc
+      |> Floki.find("#import-books tbody tr")
+      |> Enum.map(&(&1 |> Floki.attribute("class") |> Enum.join()))
+
+    assert classes == ["", "import-books__band", "import-books__currency import-books__band"]
+
+    assert doc |> Floki.find("table#import-books") |> Floki.attribute("aria-labelledby") ==
+             ["import-books-title"]
+
+    css = File.read!("priv/static/app.css")
+
+    assert css =~
+             ~r/\.import-books \.data-table tbody tr:nth-child\(even\):not\(:hover\) > \* \{\s*background: var\(--color-bg-elevated\);/
+
+    assert css =~
+             ~r/\.import-books \.data-table tbody tr\.import-books__band:not\(:hover\) > \* \{\s*background:/
+  end
+
+  # User story (the closing act of Sprint 35, accessibility lens, A5):
+  # As the operator who hears the account line read aloud,
+  # I want the figure to end its sentence before the „why“ sentence starts,
+  # so that a screen reader does not run the figure into the next sentence.
+  #
+  # Acceptance criteria:
+  # - The line's text reads „Saldo bewegt sich um 0,00 EUR. Die neuen
+  #   Buchungen …“, the stop visually hidden.
+  test "the account line's figure ends its sentence before the why sentence", %{conn: conn} do
+    test_cash = stored_test_cash!()
+
+    {:ok, _anchor} =
+      Ledger.set_cash_balance(Actor.owner_ui(), test_cash, %{
+        date: ~D[2025-06-01],
+        amount: Decimal.new("1500.00")
+      })
+
+    file =
+      json([
+        deposit("Test-Cash", "2000.00", "2025-01-02"),
+        deposit("Test-Cash", "100.00", "2025-02-01")
+      ])
+
+    {:ok, view, _html} = live(german(conn), "/imports")
+    upload(view, "older.json", file, "application/json")
+
+    line = row("cash", "Test-Cash") <> " [data-role='mapping-cash']"
+
+    assert text(view, line) =~ ~r/^Saldo bewegt sich um 0,00 EUR\. Die neuen Buchungen bewegen/
+
+    assert view
+           |> element(line <> " .visually-hidden")
+           |> render()
+           |> Floki.parse_fragment!()
+           |> Floki.text() == ". "
+  end
+
   # User story (N-03; the privacy mode, Sprint 26 I22): As the operator who
   # imports while sharing my screen with the privacy mode on,
   # I want the table's and the account line's amounts hidden as every

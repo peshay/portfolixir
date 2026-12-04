@@ -12065,7 +12065,14 @@ cards, the preview says what the confirm books.
   row's kind cell is the row header (`th scope="row"`), and a repeat
   row's holds the kind as visually hidden text (`.visually-hidden`). A
   screen reader therefore names the kind on every row and announces each
-  figure under its row and column.
+  figure under its row and column. The `<table>` is labelled by the
+  heading (`aria-labelledby="import-books-title"`), so table navigation
+  names it.
+- **Banded per kind, not per row** *(Sprint 35's closing act, design lens
+  D2)*: every second kind's rows carry `import-books__band` and take the
+  stripe together, its currency-repeat rows included; the plain zebra is
+  off in this table, since it split a kind's two currency rows into two
+  bands and flipped from one kind to the next.
 - **The kind column stays.** Its cells (the row headers and the head's
   first cell) are sticky at the wrapper's left edge. They are opaque on
   striped and hovered rows, and the seam is an inset shadow, as

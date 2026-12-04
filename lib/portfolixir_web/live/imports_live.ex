@@ -2810,7 +2810,7 @@ defmodule PortfolixirWeb.ImportsLive do
           aria-busy={@pending && "true"}
           tabindex="0"
         >
-          <table id="import-books" class="data-table">
+          <table id="import-books" class="data-table" aria-labelledby="import-books-title">
             <thead>
               <tr>
                 <th scope="col"><%= gettext("Kind") %></th>
@@ -2821,8 +2821,8 @@ defmodule PortfolixirWeb.ImportsLive do
             </thead>
             <tbody class={@pending && "stale-value"}>
               <tr
-                :for={{row, repeat?} <- book_rows(kinds)}
-                class={repeat? && "import-books__currency"}
+                :for={{row, repeat?, band?} <- book_rows(kinds)}
+                class={[repeat? && "import-books__currency", band? && "import-books__band"]}
               >
                 <th scope="row">
                   <span :if={repeat?} class="visually-hidden"><%= kind_label(row.kind) %></span>
@@ -2861,9 +2861,17 @@ defmodule PortfolixirWeb.ImportsLive do
 
   # Each row with whether it repeats the kind of the row before it (a second
   # currency of one kind).
+  # Each row with whether it repeats the kind above (another currency) and
+  # whether its kind is banded: every second kind, all of its currency rows
+  # together, so a kind's rows read as one (the closing act's design lens,
+  # D2; a plain zebra split them).
   defp book_rows(kinds) do
     kinds
-    |> Enum.map_reduce(nil, fn row, previous -> {{row, row.kind == previous}, row.kind} end)
+    |> Enum.map_reduce({nil, -1}, fn row, {previous, index} ->
+      repeat? = row.kind == previous
+      index = if repeat?, do: index, else: index + 1
+      {{row, repeat?, rem(index, 2) == 1}, {row.kind, index}}
+    end)
     |> elem(0)
   end
 
@@ -2892,7 +2900,7 @@ defmodule PortfolixirWeb.ImportsLive do
       class="mapping-count__cash"
       data-role="mapping-cash"
       aria-busy={@pending && "true"}
-    ><span class={@pending && "stale-value"}><%= gettext("Balance moves by") %> <%= for {{currency, net, _cause}, index} <- Enum.with_index(@nets) do %><%= if index > 0, do: " · " %><b><%= PrivacyMode.html(signed_amount(net, currency)) %></b><% end %></span>
+    ><span class={@pending && "stale-value"}><%= gettext("Balance moves by") %> <%= for {{currency, net, _cause}, index} <- Enum.with_index(@nets) do %><%= if index > 0, do: " · " %><b><%= PrivacyMode.html(signed_amount(net, currency)) %></b><% end %><span :if={@why != []} class="visually-hidden">. </span></span>
       <span
         :if={@why != []}
         class={["mapping-count__why", @pending && "stale-value"]}
