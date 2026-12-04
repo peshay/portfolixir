@@ -84,7 +84,9 @@ how many findings there are and the most severe one's short line; **L**
 every finding as a row with its full sentence, what it does to the total
 under it, and the severities in words in the head. Each count is the length
 of the list its link opens.
-**M** the findings as rows, two S wide.
+**M** the count, the counts by severity and the three most severe as
+counted lines, each linked to the list it opens; „Check securities“ in the
+footer.
 
 **Source:**
 
@@ -125,7 +127,9 @@ of the list its link opens.
 
 The dated facts about any security in the catalogue, held or not, falling in
 the next 30 days. **S** the next date and its security, and how many more
-in the footer; **M** the basis, then the dated facts of the 30 days as rows, as many as the tile holds.
+in the footer; **M** the next date, its security and its kind of event,
+the next three dates after it with their securities, and how many more in
+the footer.
 
 **Source:**
 
@@ -154,7 +158,8 @@ in the footer; **M** the basis, then the dated facts of the 30 days as rows, as 
 The categories ±5 pp or more off their target weight, at every level of the
 steering tree. **S** their count and the threshold; **L** the list, each
 with its drift as a bar and in money.
-**M** the list, each with its drift.
+**M** their count, the threshold and the plan, and the three largest
+drifts in percentage points.
 
 **Source:**
 
@@ -243,7 +248,8 @@ Which names moved the view in the period's window. **S** the highest price
 return, its name, and the lowest as one row; **L** the highest and
 lowest of the price return or the contribution (the switch in the head),
 every row with its bar.
-**M** the highest and lowest, two S wide.
+**M** no figure: the three highest and the three lowest price returns,
+each with its bar.
 
 **Source:**
 

@@ -85,7 +85,9 @@ Hauptbuchs. **S** wie viele Befunde es gibt und die kurze Zeile des
 schwersten; **L** jeder Befund als Zeile mit seinem ganzen Satz,
 darunter, was er an der Summe ändert, und die Schweregrade in Worten im
 Kopf. Jede Zahl ist die Länge der Liste, die ihr Link öffnet.
-**M** die Befunde als Zeilen, zwei S breit.
+**M** die Anzahl, die Anzahlen je Schwere und die drei schwersten als
+gezählte Zeilen, jede mit dem Link auf die Liste, die sie öffnet;
+„Wertpapiere prüfen“ im Fuß.
 
 **Quelle:**
 
@@ -126,7 +128,9 @@ Kopf. Jede Zahl ist die Länge der Liste, die ihr Link öffnet.
 
 Die datierten Fakten zu jedem Wertpapier im Katalog, gehalten oder nicht, in
 den nächsten 30 Tagen. **S** der nächste Termin und sein Wertpapier, wie
-viele weitere im Fuß; **M** die Grundlage, dann die datierten Termine der 30 Tage als Zeilen, so viele, wie die Kachel fasst.
+viele weitere im Fuß; **M** der nächste Termin, sein Wertpapier und die
+Art des Termins, die nächsten drei Termine danach mit ihren Wertpapieren
+und wie viele weitere im Fuß.
 
 **Quelle:**
 
@@ -156,7 +160,8 @@ Die Kategorien, die ±5 pp oder mehr von ihrem Sollgewicht abweichen, auf
 jeder Ebene des Steuerungsbaums. **S** ihre Anzahl und die Schwelle; **L**
 die Liste, jede
 mit ihrer Drift als Balken und in Geld.
-**M** die Liste, jede mit ihrer Abweichung.
+**M** ihre Anzahl, die Schwelle und der Plan sowie die drei größten
+Abweichungen in Prozentpunkten.
 
 **Quelle:**
 
@@ -246,7 +251,8 @@ Welche Namen die Ansicht im Fenster des Zeitraums bewegt haben. **S** die
 höchste Kursrendite, ihren Namen und die niedrigste als eine Zeile;
 **L** die höchsten und niedrigsten der Kursrendite oder des Beitrags (der
 Schalter im Kopf), jede Zeile mit ihrem Balken.
-**M** die höchsten und niedrigsten, zwei S breit.
+**M** keine Zahl: die drei höchsten und die drei niedrigsten
+Kursrenditen, jede mit ihrem Balken.
 
 **Quelle:**
 

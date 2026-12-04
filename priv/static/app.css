@@ -15632,6 +15632,158 @@ a.widget-row:hover .widget-row__label {
   white-space: normal;
 }
 /* --- S34 C2 end --- */
+/* --- S34 C3 begin --- */
+/* The new M's (ADR-0062's amendment of 2026-12-03, point 1; the content
+   table's column M; Sprint 34 C3). „Datenqualität“, „Fällig“ and „Abseits
+   des Ziels“ draw the S's figure and line and, under them in the body, a
+   short list of three (`.widget-mlist`); „Tops und Flops“ draws no figure,
+   its two short rankings from the figure's line down. A row is one line:
+   a name gives way with an ellipsis (the one text that may, Sprint 34
+   G2), its figure never; a row the tile has no room for wraps into a
+   second column past the tile's edge, gone whole, never cut. */
+.widget-mlist {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.widget-mlist > li {
+  min-width: 0;
+  margin: 0;
+}
+
+/* „Fällig“'s line at the list's height (its S drew it with room). */
+.widget-mlist .widget-due__line {
+  padding: 0;
+}
+
+.widget-mlist__row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.widget-mlist__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.widget-mlist__row > .num {
+  flex: none;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.widget-mlist__row:hover .widget-mlist__name,
+.widget-mlist__row:focus-visible .widget-mlist__name {
+  text-decoration: underline;
+}
+
+/* „Datenqualität“ M's counted lines, at the list's size; „Fällig“ M's
+   dates at their own. */
+.widget-mlist.widget-findings,
+.widget-mlist.widget-due {
+  gap: 2px;
+  font-size: 13px;
+}
+
+/* „Tops und Flops“ M: „Höchste“ and „Niedrigste“ side by side, each its
+   head over three rows; a row is its name and its return on one line, its
+   bar under them. */
+.movers-m {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto minmax(0, 1fr);
+  column-gap: var(--space-4);
+  min-width: 0;
+  min-height: 0;
+}
+
+.movers-m__half {
+  display: contents;
+}
+
+.movers-m__half > * {
+  grid-column: 1;
+}
+
+.movers-m__half + .movers-m__half > * {
+  grid-column: 2;
+}
+
+.movers-m__head {
+  grid-row: 1;
+  margin: 0 0 var(--space-1);
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.movers-m__half > .widget-mlist {
+  grid-row: 2;
+  gap: var(--space-1);
+}
+
+.movers-m__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--space-2);
+  row-gap: 2px;
+}
+
+.movers-m__bar {
+  grid-column: 1 / -1;
+}
+
+@container dashboard (width >= 720px) {
+  /* A wide form with nothing in it (an S's or an M's, whose parts stand
+     in `:shared`) is not drawn: on the grid it spanned the tile's body
+     over those parts and took their clicks (the links of an M's list, the
+     S's line). */
+  .dashboard-grid > .dashboard-widget > .widget__wide:not(:has(> *)) {
+    display: none;
+  }
+
+  /* The list fills the body from the companions' line to the foot, and
+     sizes none of them (`contain: size`, from G1's body rule). */
+  .dashboard-grid > .dashboard-widget:not(.widget--row) > [data-slot="body"].widget-mlist {
+    grid-row: 4 / -2;
+  }
+
+  /* Left out whole: the rows stand in a column that wraps into a second
+     one past the tile's edge where a row has no room (as „Verkaufsrück-
+     blick“'s list, Sprint 34 G2). */
+  .dashboard-grid > .dashboard-widget > .widget-mlist,
+  .dashboard-grid > .dashboard-widget .movers-m__half > .widget-mlist {
+    display: flex;
+    flex-direction: column;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    column-gap: var(--space-4);
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .dashboard-grid > .dashboard-widget > .widget-mlist > li,
+  .dashboard-grid > .dashboard-widget .movers-m__half > .widget-mlist > li {
+    width: 100%;
+  }
+}
+/* --- S34 C3 end --- */
 
 /* --- S31 D5 begin --- */
 /* ===== One period above every dashboard (ADR-0062 §5, §6; idea board

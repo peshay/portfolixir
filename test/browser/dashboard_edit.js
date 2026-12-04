@@ -239,12 +239,15 @@ async function tileWalk(browser) {
   await page.click("[data-widget-kind='total_value'] [data-role='edit-size'][data-size='S']");
   await page.waitForSelector("[data-widget-kind='total_value'][data-size='S']");
   await page.click("[data-widget-kind='total_value'] [data-role='edit-size'][data-size='M']");
-  await page.waitForSelector("[data-widget-kind='total_value'][data-size='M'] .widget-total-figures");
+  // Since Sprint 34 C4 the M's figures stand in its slots, the
+  // companions under the total: the last companion's figure stays inside
+  // the tile.
+  await page.waitForSelector("[data-widget-kind='total_value'][data-size='M'] [data-slot='companions'] dd");
   const figure = await page.evaluate(() => {
     const w = document.querySelector("[data-widget-kind='total_value']");
-    const wide = w.querySelector(".widget__wide").getBoundingClientRect();
-    const dd = w.querySelector(".widget-total-figures dd").getBoundingClientRect();
-    return { wideTop: wide.top, wideBottom: wide.bottom, top: dd.top, bottom: dd.bottom, height: dd.height };
+    const tile = w.getBoundingClientRect();
+    const dd = [...w.querySelectorAll("[data-slot='companions'] dd")].pop().getBoundingClientRect();
+    return { wideTop: tile.top, wideBottom: tile.bottom, top: dd.top, bottom: dd.bottom, height: dd.height };
   });
   console.error("total value at M: " + JSON.stringify(figure));
   if (shots) {
@@ -280,7 +283,9 @@ async function tileWalk(browser) {
   const added = await page.evaluate(() => {
     const rect = (el) => (el ? el.getBoundingClientRect().toJSON() : null);
     const w = document.querySelector("[data-widget-kind='wealth_key_figures']");
-    const body = w.querySelector(".widget__wide");
+    // The tile: since Sprint 34 C2 an S's parts stand in its slots, and
+    // since C3 its empty wide form is not drawn on the grid.
+    const body = w;
     const quote = w.querySelector(".key-figures__quote");
     const undo = w.querySelector("[data-role='edit-undo']");
     const drawer = document.querySelector(".dashboard-catalogue.is-open");
