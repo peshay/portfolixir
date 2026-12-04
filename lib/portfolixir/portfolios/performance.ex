@@ -2072,6 +2072,68 @@ defmodule Portfolixir.Portfolios.Performance do
   defp end_value(series, _start_value), do: List.last(series).value
 
   @doc """
+  The calendar slices of a period's series, the rows of the chart's data
+  table (#564; S35 F2, #1516, R-010): years when the series spans more than
+  a year, months otherwise.
+
+  `series` is a `summarise/2` result's `series` (every walked day of the
+  window, never a downsampled one) and `start_value` that result's
+  `start_value`, the close of the day before the window (ADR-0051's
+  baseline). Each slice opens at the close before it: the first at
+  `start_value`, every later one at the previous slice's last close. So the
+  first slice measures from where the period starts, as its TTWROR and its
+  flows already do, and a flow on the window's first day is in its net
+  flows only.
+
+  Answers `%{unit: :year | :month, slices: [slice]}`, each slice
+  `%{first_date:, end_date:, start_value:, end_value:, ttwror:, net_flows:}`:
+  `ttwror` is the slice's own return chained out of the cumulative series,
+  `(1 + cum_end) / (1 + cum_start) − 1`, `nil` when the growth base is zero;
+  `net_flows` sums the slice's external flows. All `Decimal`; nothing is
+  stored and no payload carries the slices.
+  """
+  @spec table_slices([map()], Decimal.t()) :: %{unit: :year | :month, slices: [map()]}
+  def table_slices([], _start_value), do: %{unit: :month, slices: []}
+
+  def table_slices(series, %Decimal{} = start_value) do
+    first = List.first(series)
+    last = List.last(series)
+    unit = if Date.diff(last.date, first.date) > 366, do: :year, else: :month
+    opening = %{value: start_value, cumulative_ttwror: @zero}
+
+    {slices, _prev} =
+      series
+      |> Enum.chunk_by(&slice_key(&1.date, unit))
+      |> Enum.map_reduce(opening, fn chunk, prev ->
+        chunk_last = List.last(chunk)
+
+        slice = %{
+          first_date: List.first(chunk).date,
+          end_date: chunk_last.date,
+          start_value: prev.value,
+          end_value: chunk_last.value,
+          ttwror: slice_ttwror(prev.cumulative_ttwror, chunk_last.cumulative_ttwror),
+          net_flows: Enum.reduce(chunk, @zero, &Decimal.add(&1.flow, &2))
+        }
+
+        {slice, chunk_last}
+      end)
+
+    %{unit: unit, slices: slices}
+  end
+
+  defp slice_key(date, :year), do: date.year
+  defp slice_key(date, :month), do: {date.year, date.month}
+
+  defp slice_ttwror(start_cum, end_cum) do
+    base = Decimal.add(@one, start_cum)
+
+    if Decimal.compare(base, @zero) == :eq,
+      do: nil,
+      else: @one |> Decimal.add(end_cum) |> Decimal.div(base) |> Decimal.sub(@one)
+  end
+
+  @doc """
   One day's return factor `1 + r_d` against the previous day's value.
 
   `r_d = V_d / (V_{d−1} + F_d + B_d) − 1`, with the day's external flow `F_d`
