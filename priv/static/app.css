@@ -16394,6 +16394,14 @@ a.widget-row:hover .widget-row__label {
   background: var(--color-bg-elevated);
 }
 
+/* A name stored elsewhere, the stored version's first line (the S34
+   closing act); the dashboard's name, so it may wrap, never cut. */
+.dashboard-edit-stale__name {
+  margin: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
 /* The stored version on a small 12-column grid, in reading order. */
 .dashboard-edit-stale__grid {
   display: grid;

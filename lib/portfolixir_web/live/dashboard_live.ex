@@ -2718,7 +2718,7 @@ defmodule PortfolixirWeb.DashboardLive do
       <p :if={@edit} id="dashboard-edit-hint" class="visually-hidden">
         <%= gettext("The arrow keys move the widget one grid step; Delete removes it.") %>
       </p>
-      <.stale_edit :if={@edit && @edit.stale} stored={@edit.stale} />
+      <.stale_edit :if={@edit && @edit.stale} stored={@edit.stale} read_name={@edit.read_name} />
       <div :if={@board.template} class="dashboard-banner" data-role="template-banner">
         <span>
           <strong><%= gettext("Template") %></strong> · <%= gettext("shipped, read-only") %>
@@ -2745,19 +2745,24 @@ defmodule PortfolixirWeb.DashboardLive do
   end
 
   attr(:stored, :map, required: true)
+  attr(:read_name, :string, required: true, doc: "the name as the edit read it")
 
   # A stale save (ADR-0062 §2, §7): the dashboard as stored now, in its
   # reading order, each widget with its size and place on a small grid,
-  # beside the edit, and the two ways on; nothing is lost unseen.
+  # beside the edit, and the two ways on; nothing is lost unseen. A name
+  # stored elsewhere is its first line (the S34 closing act, accessibility
+  # lens: a rename the operator never saw was overwritten by „Fertig“).
   defp stale_edit(assigns) do
+    stored_name = Dashboards.display_name(assigns.stored)
+
     assigns =
-      assign(
-        assigns,
-        :items,
-        Enum.map(
-          Widget.items(assigns.stored.layout, nil, []),
-          &Map.put(&1, :title, Widgets.title(&1.kind))
-        )
+      assign(assigns,
+        items:
+          Enum.map(
+            Widget.items(assigns.stored.layout, nil, []),
+            &Map.put(&1, :title, Widgets.title(&1.kind))
+          ),
+        stored_name: if(stored_name != assigns.read_name, do: stored_name)
       )
 
     ~H"""
@@ -2765,6 +2770,9 @@ defmodule PortfolixirWeb.DashboardLive do
       <AppShell.data_note severity={:problem}>
         <%= stale_sentence() %>
       </AppShell.data_note>
+      <p :if={@stored_name} class="dashboard-edit-stale__name" data-role="stored-name">
+        <%= gettext("Name: %{name}", name: @stored_name) %>
+      </p>
       <ol class="dashboard-edit-stale__grid" aria-label={gettext("Stored version")}>
         <li
           :for={item <- @items}
