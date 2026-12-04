@@ -13,6 +13,7 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Catalog
+  alias Portfolixir.Clock
   alias Portfolixir.Journal
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Splits
@@ -469,6 +470,37 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
 
     assert held_before == dec("8")
     assert held!(ctx, depot, security) == dec("14")
+  end
+
+  # User story (S35 closing act; ADR-0050 §16 invariant 12):
+  # As the agent previewing a cash merge that collapses a buy dated after
+  # today,
+  # I want the preview to list only the positions the holdings read moves,
+  # as the depot merge preview lists only the positions it restates,
+  # so that the operator is not shown a position change of 0.
+  #
+  # Acceptance criteria:
+  # - The depot bought 10 on the target's cash; both accounts paid for a buy
+  #   of 3 dated tomorrow (a key-equal pair).
+  # - The "true" outcome's positions are empty; the holdings read states 10
+  #   before the apply and right after it.
+  test "a collapsed trade dated after today lists no position", ctx do
+    depot = depot!(ctx, "Depot 1")
+    security = security!("Synthetic Ahead ETF")
+    imported_trade!(ctx, "buy", {depot, ctx.target}, security, {"10", "40.00"}, ~D[2025-01-10])
+    tomorrow = Date.add(Clock.today(), 1)
+
+    for cash <- [ctx.source, ctx.target],
+        do: imported_trade!(ctx, "buy", {depot, cash}, security, {"3", "50.00"}, tomorrow)
+
+    preview = preview!(ctx)
+    assert preview["choice_required"]
+    assert preview["outcome_by_collapse_key_equal"]["true"]["positions"] == []
+    assert held!(ctx, depot, security) == dec("10")
+
+    apply_merge!(ctx, preview, true)
+
+    assert held!(ctx, depot, security) == dec("10")
   end
 
   # User story (R-016, #1522):
