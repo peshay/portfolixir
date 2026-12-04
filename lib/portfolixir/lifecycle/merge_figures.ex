@@ -1,10 +1,13 @@
 defmodule Portfolixir.Lifecycle.MergeFigures do
   @moduledoc """
   The per-day position folds a merge's preview states and its linearity
-  check reads (ADR-0050 §7's depot check, §9's security check), and the cash
-  accounts a collapse changes. Shared by the depot merge
-  (`Portfolixir.Lifecycle.DepotMerge`) and the security merge
-  (`Portfolixir.Lifecycle.SecurityMerge`).
+  check reads (ADR-0050 §7's depot check, §9's security check), the cash
+  accounts, positions and flows a collapse changes. Shared by the depot
+  merge (`Portfolixir.Lifecycle.DepotMerge`) and the security merge
+  (`Portfolixir.Lifecycle.SecurityMerge`); the cash merge
+  (`Portfolixir.Lifecycle.CashMerge`) states a collapse's positions
+  through the same function (`collapsed_positions/3`; ADR-0050's note of
+  2026-12-04, R-006).
 
   Two folds over the same legs of `Portfolixir.Ledger.Projection.effects/1`,
   replayed in the shared order (`Projection.replay_sort/1`):
@@ -29,6 +32,7 @@ defmodule Portfolixir.Lifecycle.MergeFigures do
   import Ecto.Query
 
   alias Portfolixir.Buckets
+  alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Positions
   alias Portfolixir.Ledger.Projection
   alias Portfolixir.Ledger.Transaction
@@ -426,6 +430,56 @@ defmodule Portfolixir.Lifecycle.MergeFigures do
       },
       change
     )
+  end
+
+  @doc """
+  The positions a collapse changes, as the holdings read states them
+  (ADR-0050 §16 invariant 12, its note of 2026-12-04; R-006): for each
+  `{securities_account_id, security_id}` of `keys`, its quantity before and
+  after the collapse of `pairs` (`{source_row, target_row}`, the source row
+  collapsed), each from `Portfolixir.Ledger.position_figures/3` — every
+  booking of the security in the portfolio `portfolio_id`, through the
+  portfolio's splits, cut at today — the second without the collapsed rows.
+  The depot merge states a third depot a collapsed transfer names through
+  it, the cash merge every position a collapsed trade names.
+
+  Answers `%{positions: [%{securities_account_id, security_id,
+  quantity_before, quantity_after}], rows: rows}`, the positions sorted by
+  key, `rows` the bookings the fold read, for the caller's plan digest
+  (ADR-0050 §10). The read takes no lock; a caller that applies under the
+  digest locks those rows first.
+  """
+  @spec collapsed_positions(integer(), [{integer(), integer()}], [{map(), map()}]) :: %{
+          positions: [map()],
+          rows: [Transaction.t()]
+        }
+  def collapsed_positions(_portfolio_id, [], _pairs), do: %{positions: [], rows: []}
+
+  def collapsed_positions(portfolio_id, keys, pairs) do
+    security_ids = keys |> Enum.map(&elem(&1, 1)) |> Enum.uniq()
+    collapsed = Enum.map(pairs, fn {row, _target_row} -> row.id end)
+
+    before = Ledger.position_figures(portfolio_id, security_ids)
+    after_collapse = Ledger.position_figures(portfolio_id, security_ids, without: collapsed)
+
+    positions =
+      for {depot_id, security_id} = key <- keys |> Enum.uniq() |> Enum.sort() do
+        %{
+          securities_account_id: depot_id,
+          security_id: security_id,
+          quantity_before: held(before.figures, key),
+          quantity_after: held(after_collapse.figures, key)
+        }
+      end
+
+    %{positions: positions, rows: before.rows}
+  end
+
+  defp held(figures, key) do
+    case Map.get(figures, key) do
+      %{quantity: quantity} -> quantity
+      nil -> @zero
+    end
   end
 
   @doc """

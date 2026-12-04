@@ -19,6 +19,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
   alias Portfolixir.Journal
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Projection
+  alias Portfolixir.Ledger.Splits
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Lifecycle
   alias Portfolixir.Lifecycle.MergeRecord
@@ -392,6 +393,90 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
              |> n() == dec("6")
 
       assert balance(ctx.target) == dec("1260")
+    end
+
+    # User story (R-006, #1512):
+    # As the operator collapsing a buy both cash accounts paid for, before a
+    # split of the security,
+    # I want the preview's position change to be what the holding moves by,
+    # through the portfolio's splits, as the holdings read states it,
+    # so that I never confirm a merge against a figure the app will not read
+    # afterwards (ADR-0050 §16 invariant 12, its note of 2026-12-04).
+    #
+    # Acceptance criteria:
+    # - Two buys of 3 in one depot, one settled on each account, then a 2:1
+    #   split: the depot holds 12. The collapse outcome states the depot and
+    #   the security with a quantity change of -6, not the booking's -3.
+    # - After the apply with collapse, the depot holds 6: exactly that much
+    #   less.
+    test "a collapsed buy before a split changes the position through the split", ctx do
+      depot = depot!(ctx, ctx.target, "Depot 1")
+      security = WorldFixtures.create_security!(name: "Synthetic Split ETF", ticker: "SSPL")
+
+      for cash <- [ctx.source, ctx.target],
+          do: imported_buy!(ctx, {depot, cash}, security, ~D[2025-02-03])
+
+      {:ok, _split} =
+        Splits.book_split(Actor.owner_ui(), %{
+          security_id: security.id,
+          date: ~D[2025-03-01],
+          ratio_numerator: 2,
+          ratio_denominator: 1
+        })
+
+      assert held(ctx, depot, security) == dec("12")
+
+      {:ok, preview} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
+
+      assert [
+               %{
+                 securities_account_id: depot_id,
+                 security_id: security_id,
+                 quantity_change: change
+               }
+             ] =
+               preview.outcomes[true].positions
+
+      assert {depot_id, security_id} == {depot.id, security.id}
+      assert n(change) == dec("-6")
+
+      merge!(ctx, true, preview)
+
+      assert held(ctx, depot, security) == dec("6")
+    end
+
+    # User story (R-006, #1512; ADR-0050 §10, its note of 2026-12-04):
+    # As the operator who approved a cash merge preview while a booking of
+    # the collapsed security in another account was still being corrected,
+    # I want the merge refused when a row the position fold read changed
+    # since,
+    # so that my consent covers every row behind the figures I saw.
+    #
+    # Acceptance criteria:
+    # - The depot also holds a buy of the security settled on a third
+    #   account. After the preview its price is corrected: the apply answers
+    #   plan_changed and writes nothing.
+    test "an edit to a row the position fold reads answers plan_changed", ctx do
+      depot = depot!(ctx, ctx.target, "Depot 1")
+      side = cash!(ctx.portfolio, "Side pocket")
+      security = WorldFixtures.create_security!(name: "Synthetic Split ETF", ticker: "SSPL")
+
+      for cash <- [ctx.source, ctx.target],
+          do: imported_buy!(ctx, {depot, cash}, security, ~D[2025-02-03])
+
+      side_buy = imported_buy!(ctx, {depot, side}, security, ~D[2025-02-20])
+      {:ok, preview} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
+
+      {:ok, _} = Ledger.update_transaction(agent(), side_buy, %{price: "41.00"})
+      before = fingerprint()
+
+      assert {:error, {:plan_changed, _fresh}} =
+               Lifecycle.merge_cash_account(agent(), ctx.source.id, ctx.target.id, %{
+                 plan_digest: preview.plan_digest,
+                 collapse_key_equal: true
+               })
+
+      assert fingerprint() == before
     end
   end
 
@@ -1120,17 +1205,20 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
   # Written the way the Portfolio Performance importer writes a trade
   # (`Imports.Applier`): the file names the cash account it settled on, which
   # need not be the depot's linked one.
-  defp imported_buy!(ctx, {depot, cash}, security, date) do
+  defp imported_buy!(ctx, {depot, cash}, security, date),
+    do: imported_trade!(ctx, "buy", {depot, cash}, security, {"3", "40.00"}, date)
+
+  defp imported_trade!(ctx, type, {depot, cash}, security, {quantity, price}, date) do
     changeset =
       Transaction.import_changeset(%Transaction{}, %{
         portfolio_id: ctx.portfolio.id,
         securities_account_id: depot.id,
         cash_account_id: cash.id,
         security_id: security.id,
-        type: "buy",
+        type: type,
         date: date,
-        quantity: "3",
-        price: "40.00",
+        quantity: quantity,
+        price: price,
         currency_code: "EUR"
       })
 
@@ -1292,6 +1380,13 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
 
       {table, digest}
     end)
+  end
+
+  defp held(ctx, depot, security) do
+    ctx.portfolio.id
+    |> Ledger.positions_for_portfolio()
+    |> Map.get({depot.id, security.id}, dec("0"))
+    |> n()
   end
 
   defp dec(value), do: value |> Decimal.new() |> Decimal.normalize()

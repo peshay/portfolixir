@@ -14,6 +14,7 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
   alias Portfolixir.Catalog
   alias Portfolixir.Journal
   alias Portfolixir.Ledger
+  alias Portfolixir.Ledger.Splits
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Portfolios
 
@@ -422,6 +423,53 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
            ]
   end
 
+  # User story (R-006, #1512):
+  # As the agent previewing a cash merge that collapses a sale both cash
+  # accounts were paid for, before a split of the security,
+  # I want the position change the preview states to be what the holdings
+  # read moves by across the apply,
+  # so that the operator confirms the figure the app reads afterwards
+  # (ADR-0050 §16 invariant 12, its note of 2026-12-04).
+  #
+  # Acceptance criteria:
+  # - The depot bought 10, sold 3 once on each account, then a 2:1 split:
+  #   GET /api/v1/portfolios/:id/holdings states 8.
+  # - The "true" outcome's positions state the depot and the security with
+  #   quantity_change "6", as a string; the holdings read right after the
+  #   apply states 14, exactly that much more.
+  test "invariant 12 holds for a collapsed sale before a split", ctx do
+    depot = depot!(ctx, "Depot 1")
+    security = security!("Synthetic Split ETF")
+    imported_trade!(ctx, "buy", {depot, ctx.target}, security, {"10", "40.00"}, ~D[2025-01-10])
+
+    for cash <- [ctx.source, ctx.target],
+        do: imported_trade!(ctx, "sell", {depot, cash}, security, {"3", "50.00"}, ~D[2025-02-03])
+
+    {:ok, _split} =
+      Splits.book_split(Actor.owner_ui(), %{
+        security_id: security.id,
+        date: ~D[2025-03-01],
+        ratio_numerator: 2,
+        ratio_denominator: 1
+      })
+
+    held_before = held!(ctx, depot, security)
+    preview = preview!(ctx)
+
+    assert preview["outcome_by_collapse_key_equal"]["true"]["positions"] == [
+             %{
+               "securities_account_id" => depot.id,
+               "security_id" => security.id,
+               "quantity_change" => "6"
+             }
+           ]
+
+    apply_merge!(ctx, preview, true)
+
+    assert held_before == dec("8")
+    assert held!(ctx, depot, security) == dec("14")
+  end
+
   # --- world ------------------------------------------------------------------
 
   # The worked example of the context test: source 902.50 and target 807.50,
@@ -506,17 +554,45 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
   # Written the way the Portfolio Performance importer writes a trade: the
   # file names the cash account it settled on, which need not be the
   # depot's linked one.
-  defp imported_buy!(ctx, depot, cash, security) do
+  defp imported_buy!(ctx, depot, cash, security),
+    do: imported_trade!(ctx, "buy", {depot, cash}, security, {"3", "40.00"}, ~D[2025-04-01])
+
+  defp anchor!(account, amount, date) do
+    {:ok, tx} = Ledger.set_cash_balance(Actor.owner_ui(), account, %{date: date, amount: amount})
+    tx
+  end
+
+  defp depot!(ctx, name) do
+    {:ok, depot} =
+      Portfolios.create_securities_account(Actor.owner_ui(), %{
+        portfolio_id: ctx.portfolio.id,
+        cash_account_id: ctx.target.id,
+        name: name
+      })
+
+    depot
+  end
+
+  defp security!(name) do
+    {:ok, security} =
+      Catalog.create_security(Actor.owner_ui(), %{name: name, currency_code: "EUR"})
+
+    security
+  end
+
+  # Written the way the Portfolio Performance importer writes a trade, as
+  # imported_buy!/4.
+  defp imported_trade!(ctx, type, {depot, cash}, security, {quantity, price}, date) do
     changeset =
       Transaction.import_changeset(%Transaction{}, %{
         portfolio_id: ctx.portfolio.id,
         securities_account_id: depot.id,
         cash_account_id: cash.id,
         security_id: security.id,
-        type: "buy",
-        date: ~D[2025-04-01],
-        quantity: "3",
-        price: "40.00",
+        type: type,
+        date: date,
+        quantity: quantity,
+        price: price,
         currency_code: "EUR"
       })
 
@@ -533,10 +609,28 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
     tx
   end
 
-  defp anchor!(account, amount, date) do
-    {:ok, tx} = Ledger.set_cash_balance(Actor.owner_ui(), account, %{date: date, amount: amount})
-    tx
+  defp apply_merge!(ctx, preview, collapse?) do
+    ctx.conn
+    |> post("/api/v1/cash_accounts/#{ctx.source.id}/merge", %{
+      target_id: ctx.target.id,
+      plan_digest: preview["plan_digest"],
+      collapse_key_equal: collapse?
+    })
+    |> json_response(201)
   end
+
+  # The depot's quantity of the security on GET /api/v1/portfolios/:id/holdings.
+  defp held!(ctx, depot, security) do
+    ctx.conn
+    |> get("/api/v1/portfolios/#{ctx.portfolio.id}/holdings")
+    |> json_response(200)
+    |> Map.fetch!("data")
+    |> Enum.find(&(&1["securities_account_id"] == depot.id and &1["security_id"] == security.id))
+    |> Map.fetch!("quantity")
+    |> dec()
+  end
+
+  defp dec(value), do: value |> Decimal.new() |> Decimal.normalize()
 
   defp journal_mark do
     Portfolixir.Repo.one(from(e in Journal.Entry, select: max(e.id))) || 0
