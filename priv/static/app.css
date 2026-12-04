@@ -18717,11 +18717,6 @@ a.widget-row:hover .widget-row__label {
   align-items: start;
 }
 
-.key-figures--s {
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
-}
-
 .key-figures__total {
   display: grid;
   gap: var(--space-2);

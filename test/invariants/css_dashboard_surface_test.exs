@@ -96,6 +96,22 @@ defmodule Portfolixir.Invariants.CssDashboardSurfaceTest do
     assert drawn == []
   end
 
+  # User story (the S34 closing act, recorded in the sprint: „Kennzahlen“
+  # S draws its slots since C2, not the band's columns):
+  # As the maintainer reading the stylesheet,
+  # I want no rule for a size of the band no page draws,
+  # so that a reader is not sent looking for an S band.
+  #
+  # Acceptance criteria:
+  # - No `.key-figures--s` selector is left in app.css; the template draws
+  #   the band (`key-figures--` and its size) at „Zeile“ only.
+  test "the band's S rule, unused since C2, is gone" do
+    refute @css =~ ".key-figures--s", "app.css still styles the band at S"
+
+    assert File.read!("lib/portfolixir_web/live/dashboard/widgets/key_figures.ex") =~
+             ~s(:if={@valuation && @item.size == "row"} class={["key-figures", "key-figures--")
+  end
+
   defp block(selector) do
     pattern = ~r/(?:^|\n)#{Regex.escape(selector)} \{([^}]*)\}/
 
