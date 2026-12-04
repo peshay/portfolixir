@@ -93,7 +93,9 @@ defmodule PortfolixirWeb.Api.V1.Contract do
               "merge preview's other_depots lists every other depot's position whose " <>
               "figures the merge restates, without a collapse too, with its four figures " <>
               "before and after. The cash merge preview no longer lists a position a " <>
-              "collapse leaves where it is (a quantity_change of 0)."
+              "collapse leaves where it is (a quantity_change of 0). The security merge " <>
+              "preview's FIFO restatement counts a booking from its date, as the " <>
+              "realized-gains read does (#1585)."
             # --- S35 closing act (merges) end ---
           ],
           " "
@@ -187,7 +189,13 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "outcome_by_collapse_key_equal.true.positions[] leaves out a position whose " <>
           "quantity_change is 0 — a collapsed trade dated after today, which the holdings " <>
           "read does not count yet — where it listed it with \"0\", as the depot merge " <>
-          "preview lists only the positions it restates (S35 closing act)"
+          "preview lists only the positions it restates (S35 closing act)",
+        "GET /api/v1/securities/:id/merge_preview (portfolixir.securities.merge_preview), " <>
+          "changed: in both outcomes, fifo_realized (years, open_lots, unmatched_sells, " <>
+          "unavailable_trades, unchanged) matches each side's trades dated up to today, as " <>
+          "GET /api/v1/realized_gains and GET /api/v1/securities/:id/trades do, so a buy or " <>
+          "sale dated after today no longer moves it and its after-figures equal the " <>
+          "realized-gains read right after the apply; fifo_basis says so (#1585)"
         # --- S35 closing act (merges) end ---
       ],
       removed_endpoints: [],

@@ -12,8 +12,9 @@ defmodule Portfolixir.Lifecycle.MergeFifo do
   A depot merge moves no booking between securities, so it changes neither.
 
   `restatement/4` runs the matcher (`Portfolixir.Ledger.match_trades/2`, fed
-  as the trades read feeds it) over each security's rows before and over the
-  rows the merge leaves on the target after, and states per close year and
+  as the trades read feeds it: the rows dated up to today,
+  `Portfolixir.Ledger.counts_as_of/2`) over each security's rows before and
+  over the rows the merge leaves on the target after, and states per close year and
   currency the realized result of the source, of the target and of the
   merged security, and likewise the open lots' cost. Every amount is in the
   currency of the trade or lot it sums — the security's currency, unless a
@@ -118,8 +119,10 @@ defmodule Portfolixir.Lifecycle.MergeFifo do
     }
   end
 
+  # The rows cut at today as the trades read cuts them
+  # (`Ledger.counts_as_of/2`): a booking dated ahead is in no figure (#1585).
   defp side(rows, currency) do
-    matched = Ledger.match_trades(rows, currency)
+    matched = rows |> Ledger.counts_as_of() |> Ledger.match_trades(currency)
 
     {available, unavailable} =
       Enum.split_with(matched.closed_trades, &is_nil(&1.unavailable_reason))

@@ -172,6 +172,19 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
                ) and &1 =~ "quantity_change is 0" and &1 =~ "(S35 closing act)")
            )
 
+    # The security merge preview's FIFO restatement cuts at today (#1585).
+    assert newest["summary"] =~ "FIFO restatement counts a booking from its date"
+
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(
+                 &1,
+                 "GET /api/v1/securities/:id/merge_preview " <>
+                   "(portfolixir.securities.merge_preview), changed: in both outcomes, " <>
+                   "fifo_realized"
+               ) and &1 =~ "dated after today" and &1 =~ "(#1585)")
+           )
+
     # --- S35 closing act (merges) end ---
 
     # Sprint 34's sprint PR (version 35), found by version from Sprint 35
