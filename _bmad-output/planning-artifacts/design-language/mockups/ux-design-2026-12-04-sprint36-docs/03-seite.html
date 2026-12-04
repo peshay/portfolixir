@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup — die Doku für Menschen, 03: eine Seite (Sprint 36)</title>
+<link rel="stylesheet" href="../../../../../docs/styles.css">
+<link rel="stylesheet" href="board.css">
+<!-- Hand-drawn board for the Sprint 36 planning. Inside the frames: the
+     site's own shell (.docs-layout, .docs-sidebar, .docs-nav-*) and the
+     proposal rules below. Screenshots from docs/screenshots (synthetic demo
+     seed). No script runs here. -->
+<style>
+/* Proposal rules (what the page-template story adds to docs/styles.css). */
+.doc-search { display: block; padding: 7px 12px; border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); color: var(--color-subtle); font-size: 13px; background: var(--color-bg); }
+.doc-page { display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 36px; padding: 30px 36px 36px; }
+.doc-crumbs { font-size: 12.5px; color: var(--color-subtle); margin: 0 0 6px; }
+.doc-page h1 { font-size: 32px; margin: 0 0 8px; }
+.doc-meta { display: flex; gap: 8px; margin: 0 0 14px; }
+.doc-meta span { font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: var(--color-panel-muted); color: var(--color-muted); }
+.doc-meta .is-kind { background: var(--color-accent-teal-soft); color: var(--color-accent-teal); }
+.doc-lead { font-size: 17px; color: var(--color-muted); margin: 0 0 18px; }
+.doc-page h2 { font-size: 21px; margin: 26px 0 8px; padding-top: 0; border: 0; }
+.doc-steps { counter-reset: step; list-style: none; padding: 0; margin: 0; }
+.doc-steps > li { counter-increment: step; position: relative; padding-left: 40px; margin: 0 0 16px; }
+.doc-steps > li::before { content: counter(step); position: absolute; left: 0; top: 0; width: 26px; height: 26px; border-radius: 50%; background: var(--color-accent-violet); color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 13px; }
+.doc-steps b { color: var(--color-text); }
+.doc-figure { margin: 10px 0 4px; border: 1px solid var(--color-border); border-radius: 10px; overflow: hidden; box-shadow: var(--shadow-panel); }
+.doc-figure img { display: block; width: 100%; height: 260px; object-fit: cover; object-position: top left; }
+.doc-figure figcaption { padding: 7px 12px; font-size: 12.5px; color: var(--color-muted); background: var(--color-panel); border-top: 1px solid var(--color-border); }
+.doc-callout { margin: 14px 0; padding: 10px 14px; border-radius: var(--radius-md); background: var(--color-accent-violet-soft); font-size: 14px; }
+.doc-callout b { display: block; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--color-accent-violet); margin-bottom: 2px; }
+.doc-toc { position: relative; font-size: 13px; }
+.doc-toc h3 { font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--color-subtle); margin: 0 0 8px; }
+.doc-toc ul { list-style: none; padding: 0 0 0 10px; margin: 0; border-left: 2px solid var(--color-border); }
+.doc-toc li { margin: 0 0 6px; }
+.doc-toc a { color: var(--color-muted); font-weight: 600; }
+.doc-toc a.is-active { color: var(--color-accent-violet); }
+.doc-pager { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 26px; }
+.doc-pager a { display: block; padding: 10px 14px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-panel); }
+.doc-pager small { display: block; color: var(--color-subtle); font-weight: 600; font-size: 12px; }
+.doc-pager a + a { text-align: right; }
+.doc-details { margin: 12px 0; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-panel); }
+.doc-details > div { padding: 10px 14px; font-weight: 700; }
+.doc-details > div::before { content: "▸ "; color: var(--color-subtle); }
+.doc-ref { padding: 22px 28px; }
+.doc-ref h1 { font-size: 26px; margin: 0 0 6px; }
+.doc-ref h2 { font-size: 18px; margin: 18px 0 6px; padding: 0; border: 0; }
+.doc-ref .doc-figure img { height: 170px; }
+.mock-frame--desk.mock-frame--mid { width: 760px; }
+.mock-frame--phone .doc-page { grid-template-columns: 1fr; padding: 16px; gap: 0; }
+.mock-frame--phone .doc-page h1 { font-size: 25px; }
+.mock-frame--phone .doc-figure img { height: 180px; }
+.mock-phone-top { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--color-border); background: var(--color-panel); }
+.mock-phone-top .docs-logo { width: 120px; }
+.mock-phone-toc { margin: 0 0 14px; padding: 8px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-panel); font-size: 13px; font-weight: 700; color: var(--color-muted); }
+</style>
+</head>
+<body>
+<div class="mock-board mock-head">
+  <h1>Die Doku für Menschen · 03 · eine Seite <small>Sprint 36 · I36, I37</small></h1>
+  <div class="mock-pickbar">
+    <p><b>Was du wählst:</b> wie eine einzelne Seite aussieht. <b>Empfohlen: A, eine Vorlage für jede Seite.</b> Die Seitenleiste ist deutsch, gruppiert und hat eine Suche ①. Über dem Titel steht der Pfad, darunter die Art der Seite und die Lesezeit ②. Eine Anleitung zeigt nummerierte Schritte mit Bild ③. Rechts steht „Auf dieser Seite“ ④, unten „Zurück“ und „Weiter“ ⑤. Eine Nachschlage-Seite folgt immer derselben Ordnung: <i>Was du hier siehst</i>, <i>Was du tun kannst</i>, <i>So wird gerechnet</i>, die letzte zugeklappt ⑥.</p>
+    <p>Schweigen übernimmt A. Umzuschalten mit „Regeln offen lassen“ (⑥ ist aufgeklappt).</p>
+  </div>
+</div>
+
+<div class="mock-board">
+  <h2>A · eine Anleitung, am Schreibtisch <span class="mock-rec">empfohlen</span></h2>
+  <span class="mock-tag mock-tag--after">A · Anleitung „Den ersten Export importieren“, 1200 px</span>
+  <div class="mock-frame mock-frame--desk">
+    <div class="docs-shell docs-layout">
+      <aside class="docs-sidebar">
+        <span class="docs-brand"><picture><source srcset="../../../../../docs/assets/logo-dark.svg" media="(prefers-color-scheme: dark)"><img src="../../../../../docs/assets/logo-light.svg" alt="Portfolixir" class="docs-logo"></picture></span>
+        <span class="doc-search mock-marker"><span class="mock-pin">1</span>Doku durchsuchen …</span>
+        <nav class="docs-nav">
+          <section class="docs-nav-group"><h2 class="docs-nav-heading">Entdecken</h2><ul class="docs-nav-list"><li><a class="docs-nav-link" href="#">Start</a></li><li><a class="docs-nav-link" href="#">Funktionen</a></li></ul></section>
+          <section class="docs-nav-group"><h2 class="docs-nav-heading">Loslegen</h2><ul class="docs-nav-list"><li><a class="docs-nav-link" href="#">Installieren</a></li><li><a class="docs-nav-link is-active" href="#">Den ersten Export importieren</a></li><li><a class="docs-nav-link" href="#">Den Agenten verbinden</a></li></ul></section>
+          <section class="docs-nav-group"><h2 class="docs-nav-heading">Anleitungen</h2><ul class="docs-nav-list"><li><a class="docs-nav-link" href="#">Ziele setzen</a></li><li><a class="docs-nav-link" href="#">Ein Dashboard zusammenstellen</a></li><li><a class="docs-nav-link" href="#">Töpfe und Sichten</a></li><li><a class="docs-nav-link" href="#">Eigene Regeln</a></li></ul></section>
+          <section class="docs-nav-group"><h2 class="docs-nav-heading">Nachschlagen</h2><ul class="docs-nav-list"><li><a class="docs-nav-link" href="#">Übersicht und Dashboards</a></li><li><a class="docs-nav-link" href="#">Vermögen</a></li><li><a class="docs-nav-link" href="#">Wertpapiere</a></li><li><a class="docs-nav-link" href="#">Importe</a></li><li><a class="docs-nav-link" href="#">… 10 weitere</a></li></ul></section>
+        </nav>
+      </aside>
+      <div class="docs-main">
+        <div class="doc-page">
+          <article>
+            <p class="doc-crumbs mock-marker"><span class="mock-pin">2</span>Loslegen › Den ersten Export importieren</p>
+            <h1>Den ersten Export importieren</h1>
+            <p class="doc-meta"><span class="is-kind">Anleitung</span><span>etwa 10 Minuten</span></p>
+            <p class="doc-lead">Du hast deine Buchungen in Portfolio Performance? Dann bringst du sie in einem Schritt mit. Portfolixir zeigt dir vorher, was es bucht, und bucht nichts doppelt, auch wenn du dieselbe Datei später noch einmal importierst.</p>
+            <h2>Was du brauchst</h2>
+            <p>Einen Export aus Portfolio Performance als CSV oder JSON. Wie du ihn erzeugst, steht in Schritt 1.</p>
+            <h2>So geht's</h2>
+            <ol class="doc-steps mock-marker">
+              <li><b>Exportiere in Portfolio Performance</b> deine Buchungen: <i>Datei › Exportieren › CSV</i>, alle Konten und Depots.</li>
+              <li><b>Öffne „Importe“ in Portfolixir</b> und zieh die Datei in das Feld.
+                <figure class="doc-figure"><img src="../../../../../docs/screenshots/imports.png" alt="Die Import-Seite mit der Vorschau"><figcaption>Die Vorschau zählt, was neu ist, und zeigt die Beträge, die gebucht werden.</figcaption></figure>
+              </li>
+              <li><b>Ordne die Konten zu</b>: ein neues Konto anlegen oder ein vorhandenes wählen.</li>
+            </ol>
+            <div class="doc-callout"><b>Gut zu wissen</b>Eine Zahl in englischer Schreibweise („1,234.56“) lehnt der Import als Zeilenfehler ab, statt sie falsch zu lesen.</div>
+            <div class="doc-pager mock-marker"><a href="#"><small>‹ Zurück</small>Installieren</a><a href="#"><small><span class="mock-pin">5</span>Weiter ›</small>Den Agenten verbinden</a></div>
+          </article>
+          <aside class="doc-toc mock-marker">
+            <h3><span class="mock-pin">4</span>Auf dieser Seite</h3>
+            <ul><li><a href="#">Was du brauchst</a></li><li><a class="is-active" href="#">So geht's</a></li><li><a href="#">Wenn etwas nicht passt</a></li><li><a href="#">Was danach kommt</a></li></ul>
+          </aside>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="mock-note" style="margin-top:8px"><span class="mock-pin">3</span>Die Schritte sind nummeriert, und jedes Bild hat eine Bildunterschrift, die sagt, worauf man achten soll.</p>
+</div>
+
+<div class="mock-board">
+  <h2>A · eine Nachschlage-Seite, und die Anleitung auf dem Handy</h2>
+  <div class="mock-row">
+    <div>
+      <span class="mock-tag mock-tag--after">A · Nachschlagen „Wertpapiere“, Inhalt allein</span>
+      <div class="mock-frame mock-frame--desk mock-frame--mid">
+        <div class="doc-ref">
+          <p class="doc-crumbs">Nachschlagen › Wertpapiere</p>
+          <h1>Wertpapiere</h1>
+          <p class="doc-meta"><span>Nachschlagen</span><span>etwa 12 Minuten</span></p>
+          <h2>Was du hier siehst</h2>
+          <figure class="doc-figure"><img src="../../../../../docs/screenshots/securities.png" alt="Die Wertpapier-Seite"><figcaption>Die Liste links, das gewählte Wertpapier rechts mit Chart, Beständen und Recherche-Log.</figcaption></figure>
+          <h2>Was du tun kannst</h2>
+          <ul><li>Ein Wertpapier suchen und anlegen</li><li>Kurse laden und den Chart lesen</li><li>Die Anlageklasse setzen</li><li>Eine Notiz ins Recherche-Log schreiben</li></ul>
+          <h2>So wird gerechnet</h2>
+          <div class="doc-details mock-marker"><div><span class="mock-pin">6</span>Wie die Anlageklasse erkannt wird (12 Regeln)</div></div>
+          <div class="doc-details"><div>Wie die Einstandslinie im Chart entsteht</div></div>
+          <div class="doc-details"><div>Für Agenten: die API- und MCP-Aufrufe dieser Seite</div></div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <span class="mock-tag mock-tag--after">A · Anleitung, 390 px</span>
+      <div class="mock-frame mock-frame--phone">
+        <div class="mock-phone-top"><picture><source srcset="../../../../../docs/assets/logo-dark.svg" media="(prefers-color-scheme: dark)"><img src="../../../../../docs/assets/logo-light.svg" alt="Portfolixir" class="docs-logo"></picture><span style="color:var(--color-muted)">🔍 ☰</span></div>
+        <div class="doc-page">
+          <article>
+            <p class="doc-crumbs">Loslegen › Den ersten Export importieren</p>
+            <h1>Den ersten Export importieren</h1>
+            <p class="doc-meta"><span class="is-kind">Anleitung</span><span>etwa 10 Minuten</span></p>
+            <div class="mock-phone-toc">Auf dieser Seite ▾</div>
+            <ol class="doc-steps">
+              <li><b>Exportiere in Portfolio Performance</b> deine Buchungen als CSV.</li>
+              <li><b>Öffne „Importe“</b> und zieh die Datei in das Feld.
+                <figure class="doc-figure"><img src="../../../../../docs/screenshots/imports.png" alt=""><figcaption>Die Vorschau zeigt, was gebucht wird.</figcaption></figure>
+              </li>
+            </ol>
+          </article>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="mock-why">
+    <p><b>Was A tut:</b></p>
+    <ul>
+      <li><b>Jede Seite sagt oben, was sie ist</b>: Anleitung oder Nachschlagen, und wie lange man liest.</li>
+      <li><b>Nachschlagen hat immer dieselben drei Teile.</b> Wer die Rechnung prüfen will, klappt „So wird gerechnet“ auf. Dort stehen die vollständigen Regeln von heute, ungekürzt, sodass Agenten und die Doku-Tests sie weiter finden. Wer nur verstehen will, liest bis dahin.</li>
+      <li><b>Bilder im Theme und in der Sprache des Lesers</b> (I37), aus der Demo-Instanz, mit Bildunterschrift.</li>
+      <li><b>Auf dem Handy</b> klappt „Auf dieser Seite“ über dem Text auf, und die Seitenleiste wird ein Menü.</li>
+      <li><b>Die bestehende Hülle bleibt</b> (Farben, Schrift, Logo aus <code>docs/styles.css</code>). Neu sind die Suche, der Pfad, „Auf dieser Seite“, „Zurück“ und „Weiter“, die Schritte und der Hinweiskasten.</li>
+    </ul>
+  </div>
+</div>
+</body>
+</html>

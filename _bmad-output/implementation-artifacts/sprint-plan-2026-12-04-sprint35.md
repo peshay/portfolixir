@@ -206,9 +206,13 @@ Lane L's S2; #1577 from Sprint 33's UAT; risk tier for L1 and L2).
 
 ### D-2: after this sprint (recommended)
 
-- **Sprint 36:** the documentation for humans, unchanged from Sprint 33's
-  D-3. That means I36, I37, the product documentation cut into pages, and
-  perhaps I52. Its planning PR works it out with a board.
+- **Sprint 36:** the documentation for humans, as Sprint 33's D-3 placed
+  it. It is planned in `sprint-plan-2026-12-04-sprint36.md`, which this
+  PR carries with its boards (`ux-design-2026-12-04-sprint36-docs/`), on
+  the owner's word of 2026-12-04 („Sollen wir uns auch mal der Doku
+  widmen … Weil das ist menschen unbenutzbar“). Its session starts after
+  this sprint's PR has merged, because this sprint's D1 writes into the
+  handbook that Sprint 36 cuts into pages.
 - **Sprint 37:** the plan family (step 2) if AD-3 is answered by then
   (item 3). Otherwise the second half of step 3 (the page S2 with their
   three boards, R-048's parity pin, R-017).
