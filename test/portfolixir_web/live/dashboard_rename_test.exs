@@ -133,6 +133,16 @@ defmodule PortfolixirWeb.DashboardRenameTest do
     assert Dashboards.get_dashboard(dashboard.id).name == "Beta"
     refute has_element?(view, "#dashboard-edit-name")
     assert journal_count() == 3
+
+    # The S34 closing act (item 11, Codecov's uncovered line in edit.ex):
+    # a submit that carries no name (a client's, not the form's) keeps the
+    # name typed before and saves it, as „Fertig“ does.
+    view |> element("[data-role='edit-start']") |> render_click()
+    type_name(view, "Gamma")
+    render_hook(view, "edit_name_submit", %{})
+
+    assert Dashboards.get_dashboard(dashboard.id).name == "Gamma"
+    refute has_element?(view, "#dashboard-edit-name")
   end
 
   # User story:

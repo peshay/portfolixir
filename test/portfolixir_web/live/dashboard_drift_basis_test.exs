@@ -277,4 +277,54 @@ defmodule PortfolixirWeb.DashboardDriftBasisTest do
     assert text(Floki.find(doc, "#dashboard-attention [data-role='attention-explainer']")) =~
              "in every portfolio"
   end
+
+  # User story (Sprint 34 C3's „Abseits des Ziels“ M, covered in the
+  # closing act, item 11):
+  # As the operator reading „Abseits des Ziels“ at M,
+  # I want its line to say which plan the drift is measured against, also
+  # where there is none or there are several,
+  # so that the count is never read against a plan that is not there.
+  #
+  # Acceptance criteria:
+  # - A steering tree and no plan: the line says „beyond ±5 pp · no active
+  #   plan“.
+  # - Two portfolios, each with its own active plan on the tree: „beyond
+  #   ±5 pp · several active plans“.
+  test "„Abseits des Ziels“ M names no plan, or several, in its line", %{conn: conn} do
+    first = base_world(name: "First Synthetic")
+    deposit!(first, "1000", Date.add(Clock.today(), -40))
+    {:ok, tree} = Classifications.create_classification(Actor.owner_ui(), %{name: "Steering"})
+
+    {:ok, dashboard} =
+      Dashboards.create_dashboard(Actor.owner_ui(), %{
+        "name" => "Drift M",
+        "layout" => [%{"kind" => "off_target", "size" => "M", "col" => 1, "row" => 1}]
+      })
+
+    line = fn ->
+      conn
+      |> loaded("/dashboards/#{dashboard.id}")
+      |> Floki.find("#dashboard-attention [data-slot='line']")
+      |> text()
+    end
+
+    assert line.() == "beyond ±5 pp · no active plan"
+
+    second =
+      base_world(name: "Second Synthetic", cash_name: "Second Cash", depot_name: "Second Depot")
+
+    core = category!(tree, "Core")
+
+    for {world, name} <- [{first, "Plan One"}, {second, "Plan Two"}] do
+      {:ok, _} =
+        Targets.set_targets(Actor.owner_ui(), world.portfolio.id, tree.id, [
+          %{"category_id" => core.id, "target_weight" => "1"}
+        ])
+
+      [plan] = Targets.list_plans(world.portfolio.id, classification_id: tree.id)
+      {:ok, _} = Targets.rename_plan(Actor.owner_ui(), plan, name)
+    end
+
+    assert line.() == "beyond ±5 pp · several active plans"
+  end
 end
