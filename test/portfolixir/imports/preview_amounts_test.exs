@@ -218,6 +218,75 @@ defmodule Portfolixir.Imports.PreviewAmountsTest do
     assert counts.amounts == :error
   end
 
+  # User story (N-03): As the operator whose first file the confirm would
+  # refuse (a USD deposit onto the EUR account the same file opens, with no
+  # rate stored),
+  # I want the preview to state no amount before the first import either,
+  # so that a figure on the page is never one of a run the confirm stops.
+  #
+  # Acceptance criteria:
+  # - With no portfolio yet, the dry run against the empty portfolio stops
+  #   on the USD deposit, and `amounts` is `:error`.
+  # - The confirm refuses the same row: row 2, nothing booked.
+  test "before the first import, a dry run that stops states no amount" do
+    preview =
+      parse!([
+        deposit("Neu-Konto", "50.00", "2025-01-02"),
+        Map.put(deposit("Neu-Konto", "20.00", "2025-01-03"), "currency", "USD")
+      ])
+
+    assert Imports.reimport_counts(preview).amounts == :error
+
+    portfolio = portfolio!()
+
+    assert {:error, %{row: 2}} = Imports.apply(preview, %{portfolio_id: portfolio.id})
+    assert Repo.aggregate(Transaction, :count) == 0
+  end
+
+  # User story (N-03): As the operator importing a file that delivers the
+  # same fund into the depot twice,
+  # I want the preview's table to count both deliveries in one row of
+  # their kind, with no amount, since a delivery moves shares and no cash,
+  # so that the table says what the confirm books without inventing a sum.
+  #
+  # Acceptance criteria:
+  # - One `inbound_delivery` row: count 2, currency, sum and largest nil.
+  # - No account line: no cash account moves.
+  # - The confirm books exactly the two deliveries.
+  test "two deliveries are one row of their kind, with no amount" do
+    portfolio = portfolio!()
+    {:ok, _result} = Imports.apply(parse!(history() ++ drop()), %{portfolio_id: portfolio.id})
+
+    preview =
+      parse!(
+        history() ++
+          drop() ++
+          [delivery("6", "300.00", "2025-04-01"), delivery("4", "200.00", "2025-04-02")]
+      )
+
+    counts = Imports.reimport_counts(preview, portfolio_id: portfolio.id)
+
+    assert {:ok, %{kinds: kinds, cash_accounts: accounts, balance_causes: causes}} =
+             counts.amounts
+
+    assert kinds == [
+             %{kind: "inbound_delivery", currency: nil, count: 2, sum: nil, largest: nil}
+           ]
+
+    assert accounts == %{}
+    assert causes == %{}
+
+    {:ok, result} = Imports.apply(preview, %{portfolio_id: portfolio.id})
+    assert result.created_transactions == 2
+
+    assert Repo.aggregate(
+             from(t in Transaction,
+               where: t.portfolio_id == ^portfolio.id and t.type == "inbound_delivery"
+             ),
+             :count
+           ) == 2
+  end
+
   # --- the world ---------------------------------------------------------------
 
   defp shown(%{kind: kind, currency: currency, count: count, sum: sum, largest: largest}),
@@ -254,6 +323,18 @@ defmodule Portfolixir.Imports.PreviewAmountsTest do
       "date" => date,
       "currency" => "EUR",
       "amount" => num(amount)
+    }
+  end
+
+  defp delivery(shares, amount, date) do
+    %{
+      "type" => "INBOUND_DELIVERY",
+      "portfolio" => "Depot Muster",
+      "date" => date,
+      "currency" => "EUR",
+      "amount" => num(amount),
+      "shares" => num(shares),
+      "security" => @fund
     }
   end
 

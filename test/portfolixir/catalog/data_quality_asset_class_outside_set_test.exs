@@ -83,5 +83,23 @@ defmodule Portfolixir.Catalog.DataQualityAssetClassOutsideSetTest do
     assert reread.updated_at == lever.updated_at
   end
 
+  # User story (#1494):
+  # As the agent refining a list of rows by the check, some of them rows
+  # that name no security,
+  # I want a row without a security to be no finding,
+  # so that the check names only securities whose stored class is wrong,
+  # as currency_mismatch and two_scales do.
+  #
+  # Acceptance criteria:
+  # - A row with no security is not in the set; one with a security stored
+  #   outside the set beside it still is.
+  test "asset_class_outside_set finds nothing in a row without a security" do
+    store_class!(security!("Kestrel Turbo"), "leverage_products")
+    [row] = Catalog.list_securities_with_metrics()
+
+    assert DataQuality.refine([%{}], "asset_class_outside_set") == []
+    assert DataQuality.refine([%{}, row], "asset_class_outside_set") == [row]
+  end
+
   # --- S35 L2 end ---
 end
