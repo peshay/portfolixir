@@ -4240,7 +4240,7 @@ defmodule PortfolixirWeb.DashboardLive do
            the footer's first line, drawn as a line, never a box above the
            list. --%>
       <:foot :if={@ready}>
-        <.trades_excluded card={@card} uid={@item.uid} />
+        <.trades_excluded card={@card} uid={@item.uid} brief={@item.size == "L"} />
       </:foot>
       <:shared>
         <p
@@ -4350,7 +4350,41 @@ defmodule PortfolixirWeb.DashboardLive do
   attr(:card, :map, required: true)
   attr(:uid, :string, required: true)
 
-  # The sales the rates cannot convert, named (UX-DR25).
+  attr(:brief, :boolean,
+    default: false,
+    doc: "at L: the brief words, the full note for a screen reader, the reasons in the tooltip"
+  )
+
+  # The sales the rates cannot convert, named (UX-DR25). At L (Sprint 34,
+  # G2's consequence; the content table's „ft the warning line“) the
+  # footer says it in brief, as „Gesamtwert“'s S and M do
+  # (`wealth_card_excluded_short/1`): the glyph and the brief words, each
+  # reason's count in the tooltip, the full note kept for a screen reader,
+  # and the footer's „Alle Trades →“ opens the page that names the sales
+  # and offers the backfill. G2 drew the note whole: in the footer, a
+  # track the row's tiles share, its eight lines raised every tile that
+  # ends on its row (the fresh „Überblick“, C5). „Zeile“ keeps the note.
+  defp trades_excluded(%{brief: true} = assigns) do
+    assigns = assign(assigns, :summary, ExcludedSales.summary(assigns.card.excluded.by_reason))
+
+    ~H"""
+    <div
+      :if={@card.excluded.count > 0}
+      class="widget-warning widget-warning--line"
+      data-role="trades-card-excluded-brief"
+      title={gettext("Left out of the trades: %{counts}.", counts: @summary)}
+    >
+      <AppShell.icon name={:alert_triangle} size={12} />
+      <div class="visually-hidden"><.trades_excluded card={@card} uid={@uid} /></div>
+      <span aria-hidden="true"><%= ngettext(
+        "%{count} sale left out of the trades",
+        "%{count} sales left out of the trades",
+        @card.excluded.count
+      ) %></span>
+    </div>
+    """
+  end
+
   defp trades_excluded(assigns) do
     ~H"""
       <AppShell.data_note

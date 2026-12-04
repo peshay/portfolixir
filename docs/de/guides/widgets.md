@@ -394,8 +394,11 @@ Prognose.
 `sale_review` · Größen L, Zeile
 
 Die fünf zuletzt abgeschlossenen Trades mit ihrem Ergebnis, FIFO über alle
-Depots, in EUR; was die Liste auslässt, steht als eine Zeile im Fuß.
-**Zeile** zeichnet dieselbe Liste über die ganze Breite.
+Depots, in EUR; was die Liste auslässt, steht als eine Zeile im Fuß: bei
+**L** in kurzen Worten neben dem Link, die Anzahl je Grund in ihrem Tooltip
+und der ganze Hinweis für einen Screenreader; „Alle Trades →“ öffnet die
+Seite, die die Verkäufe nennt. **Zeile** zeichnet dieselbe Liste über die
+ganze Breite, mit dem ganzen Hinweis im Fuß.
 
 **Quelle:**
 

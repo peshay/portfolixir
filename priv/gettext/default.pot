@@ -19,7 +19,7 @@ msgstr ""
 msgid "Cash account created"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5317
+#: lib/portfolixir_web/live/dashboard_live.ex:5351
 #: lib/portfolixir_web/live/journal/row.ex:188
 #: lib/portfolixir_web/live/portfolio_accounts_live.ex:343
 #: lib/portfolixir_web/live/portfolio_live.ex:2446
@@ -128,7 +128,7 @@ msgstr ""
 msgid "Depot"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5321
+#: lib/portfolixir_web/live/dashboard_live.ex:5355
 #: lib/portfolixir_web/live/imports_live.ex:376
 #: lib/portfolixir_web/live/imports_live.ex:1291
 #: lib/portfolixir_web/live/journal/row.ex:189
@@ -338,7 +338,7 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:358
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:879
 #: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:166
-#: lib/portfolixir_web/live/dashboard_live.ex:5313
+#: lib/portfolixir_web/live/dashboard_live.ex:5347
 #: lib/portfolixir_web/live/imports_live.ex:366
 #: lib/portfolixir_web/live/imports_live.ex:1283
 #: lib/portfolixir_web/live/journal/row.ex:190
@@ -434,7 +434,7 @@ msgid "Transaction recorded"
 msgstr ""
 
 #: lib/portfolixir_web/components/app_shell.ex:664
-#: lib/portfolixir_web/live/dashboard_live.ex:5325
+#: lib/portfolixir_web/live/dashboard_live.ex:5359
 #: lib/portfolixir_web/live/securities/bond_strip.ex:332
 #: lib/portfolixir_web/live/securities_live.ex:1881
 #: lib/portfolixir_web/live/securities_live.ex:4562
@@ -1928,7 +1928,7 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/widgets/cash_accounts.ex:144
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:243
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:359
-#: lib/portfolixir_web/live/dashboard_live.ex:4767
+#: lib/portfolixir_web/live/dashboard_live.ex:4801
 #: lib/portfolixir_web/live/portfolio/stacked_chart.ex:884
 #: lib/portfolixir_web/live/portfolio_live.ex:1737
 #: lib/portfolixir_web/policy_rule_label.ex:30
@@ -3251,12 +3251,12 @@ msgstr ""
 msgid "Tree"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4794
+#: lib/portfolixir_web/live/dashboard_live.ex:4828
 #, elixir-autogen, elixir-format
 msgid "%{pp} pp above target"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4792
+#: lib/portfolixir_web/live/dashboard_live.ex:4826
 #, elixir-autogen, elixir-format
 msgid "%{pp} pp below target"
 msgstr ""
@@ -3306,9 +3306,9 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard_live.ex:3925
 #: lib/portfolixir_web/live/dashboard_live.ex:3980
 #: lib/portfolixir_web/live/dashboard_live.ex:4134
-#: lib/portfolixir_web/live/dashboard_live.ex:4597
-#: lib/portfolixir_web/live/dashboard_live.ex:4598
-#: lib/portfolixir_web/live/dashboard_live.ex:4753
+#: lib/portfolixir_web/live/dashboard_live.ex:4631
+#: lib/portfolixir_web/live/dashboard_live.ex:4632
+#: lib/portfolixir_web/live/dashboard_live.ex:4787
 #: lib/portfolixir_web/live/portfolio_live.ex:2754
 #: lib/portfolixir_web/live/risk_live.ex:308
 #: lib/portfolixir_web/live/snapshots_live.ex:343
@@ -3395,7 +3395,7 @@ msgstr ""
 msgid "Seeded"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5311
+#: lib/portfolixir_web/live/dashboard_live.ex:5345
 #, elixir-autogen, elixir-format
 msgid "Setup counts"
 msgstr ""
@@ -5036,14 +5036,14 @@ msgstr ""
 msgid "Retry logo lookup for all"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5066
+#: lib/portfolixir_web/live/dashboard_live.ex:5100
 #, elixir-autogen, elixir-format
 msgid "one without a logo"
 msgid_plural "%{count} without a logo"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5049
+#: lib/portfolixir_web/live/dashboard_live.ex:5083
 #, elixir-autogen, elixir-format
 msgid "one without an asset class"
 msgid_plural "%{count} without an asset class"
@@ -5089,17 +5089,17 @@ msgstr ""
 msgid "Set balances on Accounts & depots"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4732
+#: lib/portfolixir_web/live/dashboard_live.ex:4766
 #, elixir-autogen, elixir-format
 msgid "View %{view} · plan “%{plan}” on %{tree}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4740
+#: lib/portfolixir_web/live/dashboard_live.ex:4774
 #, elixir-autogen, elixir-format
 msgid "View %{view} · several active plans on %{tree}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4725
+#: lib/portfolixir_web/live/dashboard_live.ex:4759
 #, elixir-autogen, elixir-format
 msgid "View %{view} — no active plan on %{tree}"
 msgstr ""
@@ -7430,7 +7430,7 @@ msgstr ""
 msgid "met"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4749
+#: lib/portfolixir_web/live/dashboard_live.ex:4783
 #: lib/portfolixir_web/policy_rule_label.ex:61
 #, elixir-autogen, elixir-format
 msgid "no active plan"
@@ -9864,7 +9864,7 @@ msgid_plural "The %{count} sales"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4440
+#: lib/portfolixir_web/live/dashboard_live.ex:4474
 #, elixir-autogen, elixir-format
 msgid "%{count} sale with no stored rate on its close date is left out of the trades: %{securities}. The rate backfill is under “All trades”."
 msgid_plural "%{count} sales with no stored rate on their close dates are left out of the trades: %{securities}. The rate backfill is under “All trades”."
@@ -11472,18 +11472,18 @@ msgid_plural "%{count} held positions with no price — %{names}"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4531
-#: lib/portfolixir_web/live/dashboard_live.ex:4585
+#: lib/portfolixir_web/live/dashboard_live.ex:4565
+#: lib/portfolixir_web/live/dashboard_live.ex:4619
 #, elixir-autogen, elixir-format
 msgid "Details in Wealth →"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4612
+#: lib/portfolixir_web/live/dashboard_live.ex:4646
 #, elixir-autogen, elixir-format
 msgid "Not in the total: %{groups}."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4613
+#: lib/portfolixir_web/live/dashboard_live.ex:4647
 #, elixir-autogen, elixir-format
 msgid "Not in the total: %{groups}"
 msgstr ""
@@ -12220,7 +12220,7 @@ msgid_plural "%{count} held positions are valued at quotes that do not match the
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5097
+#: lib/portfolixir_web/live/dashboard_live.ex:5131
 #, elixir-autogen, elixir-format
 msgid "one held security whose quotes do not match its bookings"
 msgid_plural "%{count} held securities whose quotes do not match their bookings"
@@ -12831,7 +12831,7 @@ msgid_plural "%{count} sales are not convertible — a buy each closes has no fi
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4458
+#: lib/portfolixir_web/live/dashboard_live.ex:4492
 #, elixir-autogen, elixir-format
 msgid "%{count} sale not convertible — a buy it closes has no figure in the sale's currency — is left out of the trades: %{securities}."
 msgid_plural "%{count} sales not convertible — a buy each closes has no figure in its sale's currency — are left out of the trades: %{securities}."
@@ -12843,7 +12843,7 @@ msgstr[1] ""
 msgid "Not convertible: a buy in %{lot_currency} has no figure in %{currency}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4471
+#: lib/portfolixir_web/live/dashboard_live.ex:4505
 #, elixir-autogen, elixir-format
 msgid "The rate backfill is under “All trades”."
 msgstr ""
@@ -13061,14 +13061,14 @@ msgstr[1] ""
 msgid "The daily rate sync cannot fill a past date. The backfill fetches the historical ECB series once, stores every published day and derives from it the settlement legs imported buys and sells lack; a day the ECB did not publish stays excluded."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5103
+#: lib/portfolixir_web/live/dashboard_live.ex:5137
 #, elixir-autogen, elixir-format
 msgid "— so its value in the total above, or its cost, is wrong"
 msgid_plural "— so their value in the total above, or their cost, is wrong"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4593
+#: lib/portfolixir_web/live/dashboard_live.ex:4627
 #, elixir-autogen, elixir-format
 msgid "Wealth is currently scoped to the view “%{active}”; this total counts “%{card}”."
 msgstr ""
@@ -13087,14 +13087,14 @@ msgid_plural "%{count} sales are not convertible — a buy each closes has no fi
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4464
+#: lib/portfolixir_web/live/dashboard_live.ex:4498
 #, elixir-autogen, elixir-format
 msgid "%{count} sale not convertible — a buy it closes has no figure in the sale's currency — is left out of the trades: %{securities}"
 msgid_plural "%{count} sales not convertible — a buy each closes has no figure in its sale's currency — are left out of the trades: %{securities}"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4446
+#: lib/portfolixir_web/live/dashboard_live.ex:4480
 #, elixir-autogen, elixir-format
 msgid "%{count} sale with no stored rate on its close date is left out of the trades: %{securities} The rate backfill is under “All trades”."
 msgid_plural "%{count} sales with no stored rate on their close dates are left out of the trades: %{securities} The rate backfill is under “All trades”."
@@ -13416,14 +13416,14 @@ msgid_plural "%{count} sales are not convertible — each or a buy it closes is 
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4387
+#: lib/portfolixir_web/live/dashboard_live.ex:4421
 #, elixir-autogen, elixir-format
 msgid "%{count} sale not convertible — it or a buy it closes is priced in a currency that is neither the security's nor its account's — is left out of the trades: %{securities}"
 msgid_plural "%{count} sales not convertible — each or a buy it closes is priced in a currency that is neither the security's nor its account's — are left out of the trades: %{securities}"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4381
+#: lib/portfolixir_web/live/dashboard_live.ex:4415
 #, elixir-autogen, elixir-format
 msgid "%{count} sale not convertible — it or a buy it closes is priced in a currency that is neither the security's nor its account's — is left out of the trades: %{securities}."
 msgid_plural "%{count} sales not convertible — each or a buy it closes is priced in a currency that is neither the security's nor its account's — are left out of the trades: %{securities}."
@@ -13492,28 +13492,28 @@ msgid_plural "%{count} sales are not convertible — a buy each closes was paid 
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4425
+#: lib/portfolixir_web/live/dashboard_live.ex:4459
 #, elixir-autogen, elixir-format
 msgid "%{count} sale not convertible — a buy it closes has an amount of zero, which the rate backfill does not complete — is left out of the trades: %{securities}"
 msgid_plural "%{count} sales not convertible — a buy each closes has an amount of zero, which the rate backfill does not complete — are left out of the trades: %{securities}"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4419
+#: lib/portfolixir_web/live/dashboard_live.ex:4453
 #, elixir-autogen, elixir-format
 msgid "%{count} sale not convertible — a buy it closes has an amount of zero, which the rate backfill does not complete — is left out of the trades: %{securities}."
 msgid_plural "%{count} sales not convertible — a buy each closes has an amount of zero, which the rate backfill does not complete — are left out of the trades: %{securities}."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4406
+#: lib/portfolixir_web/live/dashboard_live.ex:4440
 #, elixir-autogen, elixir-format
 msgid "%{count} sale not convertible — a buy it closes was paid in another currency than the sale's, which no stored figure bridges — is left out of the trades: %{securities}"
 msgid_plural "%{count} sales not convertible — a buy each closes was paid in another currency than its sale's, which no stored figure bridges — are left out of the trades: %{securities}"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4400
+#: lib/portfolixir_web/live/dashboard_live.ex:4434
 #, elixir-autogen, elixir-format
 msgid "%{count} sale not convertible — a buy it closes was paid in another currency than the sale's, which no stored figure bridges — is left out of the trades: %{securities}."
 msgid_plural "%{count} sales not convertible — a buy each closes was paid in another currency than its sale's, which no stored figure bridges — are left out of the trades: %{securities}."
@@ -13982,35 +13982,35 @@ msgid_plural "%{count} positions with no price"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/excluded_sales.ex:122
+#: lib/portfolixir_web/excluded_sales.ex:139
 #, elixir-autogen, elixir-format
 msgid "%{count} sale priced in a third currency"
 msgid_plural "%{count} sales priced in a third currency"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/excluded_sales.ex:138
+#: lib/portfolixir_web/excluded_sales.ex:155
 #, elixir-autogen, elixir-format
 msgid "%{count} sale whose buy has an amount of zero"
 msgid_plural "%{count} sales whose buys have an amount of zero"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/excluded_sales.ex:114
+#: lib/portfolixir_web/excluded_sales.ex:131
 #, elixir-autogen, elixir-format
 msgid "%{count} sale whose buy has no figure in its currency"
 msgid_plural "%{count} sales whose buys have no figure in their currency"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/excluded_sales.ex:130
+#: lib/portfolixir_web/excluded_sales.ex:147
 #, elixir-autogen, elixir-format
 msgid "%{count} sale whose buy was paid in another currency"
 msgid_plural "%{count} sales whose buys were paid in another currency"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/excluded_sales.ex:110
+#: lib/portfolixir_web/excluded_sales.ex:127
 #, elixir-autogen, elixir-format
 msgid "%{count} sale with no stored rate"
 msgid_plural "%{count} sales with no stored rate"
@@ -14022,13 +14022,14 @@ msgstr[1] ""
 msgid "Excluded from every total: %{counts}."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4369
+#: lib/portfolixir_web/live/dashboard_live.ex:4375
+#: lib/portfolixir_web/live/dashboard_live.ex:4403
 #, elixir-autogen, elixir-format
 msgid "Left out of the trades: %{counts}."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4523
-#: lib/portfolixir_web/live/dashboard_live.ex:4563
+#: lib/portfolixir_web/live/dashboard_live.ex:4557
+#: lib/portfolixir_web/live/dashboard_live.ex:4597
 #, elixir-autogen, elixir-format
 msgid "Not in the total: %{counts}."
 msgstr ""
@@ -14101,7 +14102,7 @@ msgstr ""
 msgid "from its figures: %{amount}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5144
+#: lib/portfolixir_web/live/dashboard_live.ex:5178
 #, elixir-autogen, elixir-format
 msgid "one booking whose cash misses its quantity × price, fees and taxes"
 msgid_plural "%{count} bookings whose cash misses their quantity × price, fees and taxes"
@@ -14113,7 +14114,7 @@ msgstr[1] ""
 msgid "so the cash balance and the cost read different amounts. State the cash in the booking form (Edit): the amount settled, or the one the figures give. Nothing is changed automatically."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5149
+#: lib/portfolixir_web/live/dashboard_live.ex:5183
 #, elixir-autogen, elixir-format
 msgid "— so the cash balance and the cost read different amounts"
 msgstr ""
@@ -14130,7 +14131,7 @@ msgstr[1] ""
 msgid "settlement amount at its own rate %{rate}: %{amount}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5158
+#: lib/portfolixir_web/live/dashboard_live.ex:5192
 #, elixir-autogen, elixir-format
 msgid "one cross-currency buy or sell with a rate and no cash amount"
 msgid_plural "%{count} cross-currency buys or sells with a rate and no cash amount"
@@ -14142,7 +14143,7 @@ msgstr[1] ""
 msgid "the ledger books quantity × price with fees and taxes, in the security's currency, as the account's cash, and never applies the rate. Enter the settlement amount in the booking form (Edit): the amount before fees and taxes, from which the form books the cash; backfilling rates does not change these bookings. Nothing is changed automatically."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5164
+#: lib/portfolixir_web/live/dashboard_live.ex:5198
 #, elixir-autogen, elixir-format
 msgid "— it books quantity × price to the account unconverted"
 msgid_plural "— they book quantity × price to the account unconverted"
@@ -14166,14 +14167,14 @@ msgstr[1] ""
 msgid "There the FIFO lots are split and the holding is not. Record the split again with the same date and ratio (“Record split” on the security): it adds only the missing rows. If the split is wrong, delete the whole split. Nothing is changed automatically."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5177
+#: lib/portfolixir_web/live/dashboard_live.ex:5211
 #, elixir-autogen, elixir-format
 msgid "one split missing a portfolio that held the security"
 msgid_plural "%{count} splits each missing a portfolio that held the security"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5182
+#: lib/portfolixir_web/live/dashboard_live.ex:5216
 #, elixir-autogen, elixir-format
 msgid "— there the lots are split and the holding is not"
 msgstr ""
@@ -14568,57 +14569,57 @@ msgstr ""
 msgid "Trim the plan on the Classifications page"
 msgstr ""
 
-#: lib/portfolixir_web/excluded_sales.ex:76
+#: lib/portfolixir_web/excluded_sales.ex:93
 #, elixir-autogen, elixir-format
 msgid "%{reason}: %{securities}"
 msgstr ""
 
-#: lib/portfolixir_web/excluded_sales.ex:75
+#: lib/portfolixir_web/excluded_sales.ex:92
 #, elixir-autogen, elixir-format
 msgid "%{reason}: %{securities}."
 msgstr ""
 
-#: lib/portfolixir_web/excluded_sales.ex:84
+#: lib/portfolixir_web/excluded_sales.ex:101
 #, elixir-autogen, elixir-format
 msgid "Buy of amount zero"
 msgstr ""
 
-#: lib/portfolixir_web/excluded_sales.ex:103
+#: lib/portfolixir_web/excluded_sales.ex:120
 #, elixir-autogen, elixir-format
 msgid "Buy of amount zero: a buy the sale closes has an amount of zero, which the rate backfill does not complete."
 msgstr ""
 
-#: lib/portfolixir_web/excluded_sales.ex:83
+#: lib/portfolixir_web/excluded_sales.ex:100
 #, elixir-autogen, elixir-format
 msgid "Buy paid in another currency"
 msgstr ""
 
-#: lib/portfolixir_web/excluded_sales.ex:100
+#: lib/portfolixir_web/excluded_sales.ex:117
 #, elixir-autogen, elixir-format
 msgid "Buy paid in another currency: a buy the sale closes was paid in another currency than the sale's, which no stored figure bridges; no rate fixes it."
 msgstr ""
 
-#: lib/portfolixir_web/excluded_sales.ex:81
+#: lib/portfolixir_web/excluded_sales.ex:98
 #, elixir-autogen, elixir-format
 msgid "Buy without a figure in the sale's currency"
 msgstr ""
 
-#: lib/portfolixir_web/excluded_sales.ex:94
+#: lib/portfolixir_web/excluded_sales.ex:111
 #, elixir-autogen, elixir-format
 msgid "Buy without a figure in the sale's currency: a buy the sale closes has no figure in the sale's currency."
 msgstr ""
 
-#: lib/portfolixir_web/excluded_sales.ex:80
+#: lib/portfolixir_web/excluded_sales.ex:97
 #, elixir-autogen, elixir-format
 msgid "No stored rate"
 msgstr ""
 
-#: lib/portfolixir_web/excluded_sales.ex:82
+#: lib/portfolixir_web/excluded_sales.ex:99
 #, elixir-autogen, elixir-format
 msgid "Third currency"
 msgstr ""
 
-#: lib/portfolixir_web/excluded_sales.ex:97
+#: lib/portfolixir_web/excluded_sales.ex:114
 #, elixir-autogen, elixir-format
 msgid "Third currency: the sale or a buy it closes is priced in a currency that is neither the security's nor its account's; no rate fixes it."
 msgstr ""
@@ -17349,49 +17350,49 @@ msgid_plural "%{count} in the catalog"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5078
+#: lib/portfolixir_web/live/dashboard_live.ex:5112
 #, elixir-autogen, elixir-format
 msgid "one held bond priced on two scales"
 msgid_plural "%{count} held bonds priced on two scales"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5121
+#: lib/portfolixir_web/live/dashboard_live.ex:5155
 #, elixir-autogen, elixir-format
 msgid "one held security whose provider reports another currency than its own"
 msgid_plural "%{count} held securities whose provider reports another currency than their own"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5061
+#: lib/portfolixir_web/live/dashboard_live.ex:5095
 #, elixir-autogen, elixir-format
 msgid "one held security without a logo"
 msgid_plural "%{count} held securities without a logo"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5029
+#: lib/portfolixir_web/live/dashboard_live.ex:5063
 #, elixir-autogen, elixir-format
 msgid "one held security without a quote in 7 days"
 msgid_plural "%{count} held securities without a quote in 7 days"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5044
+#: lib/portfolixir_web/live/dashboard_live.ex:5078
 #, elixir-autogen, elixir-format
 msgid "one held security without an asset class"
 msgid_plural "%{count} held securities without an asset class"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5084
+#: lib/portfolixir_web/live/dashboard_live.ex:5118
 #, elixir-autogen, elixir-format
 msgid "— it counts a hundredfold too high or too low in the total above"
 msgid_plural "— each counts a hundredfold too high or too low in the total above"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5127
+#: lib/portfolixir_web/live/dashboard_live.ex:5161
 #, elixir-autogen, elixir-format
 msgid "— its quotes may be stored in the wrong currency, so its value in the total above is wrong"
 msgid_plural "— their quotes may be stored in the wrong currency, so their value in the total above is wrong"
@@ -18577,7 +18578,7 @@ msgid "Dashboard"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:395
-#: lib/portfolixir_web/live/dashboard_live.ex:4808
+#: lib/portfolixir_web/live/dashboard_live.ex:4842
 #, elixir-autogen, elixir-format
 msgid "%{pp} pp"
 msgstr ""
@@ -18703,63 +18704,63 @@ msgstr ""
 msgid "This dashboard was changed elsewhere and is shown as stored; the period was not set."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4918
+#: lib/portfolixir_web/live/dashboard_live.ex:4952
 #, elixir-autogen, elixir-format
 msgid "%{count} bond on two price scales"
 msgid_plural "%{count} bonds on two price scales"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4941
+#: lib/portfolixir_web/live/dashboard_live.ex:4975
 #, elixir-autogen, elixir-format
 msgid "%{count} booking with a rate and no cash"
 msgid_plural "%{count} bookings with a rate and no cash"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4933
+#: lib/portfolixir_web/live/dashboard_live.ex:4967
 #, elixir-autogen, elixir-format
 msgid "%{count} booking with mismatched cash"
 msgid_plural "%{count} bookings with mismatched cash"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4948
+#: lib/portfolixir_web/live/dashboard_live.ex:4982
 #, elixir-autogen, elixir-format
 msgid "%{count} incomplete split"
 msgid_plural "%{count} incomplete splits"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4929
+#: lib/portfolixir_web/live/dashboard_live.ex:4963
 #, elixir-autogen, elixir-format
 msgid "%{count} quote currency in doubt"
 msgid_plural "%{count} quote currencies in doubt"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4904
+#: lib/portfolixir_web/live/dashboard_live.ex:4938
 #, elixir-autogen, elixir-format
 msgid "%{count} quote older than 7 days"
 msgid_plural "%{count} quotes older than 7 days"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4922
+#: lib/portfolixir_web/live/dashboard_live.ex:4956
 #, elixir-autogen, elixir-format
 msgid "%{count} quote series against its bookings"
 msgid_plural "%{count} quote series against their bookings"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4915
+#: lib/portfolixir_web/live/dashboard_live.ex:4949
 #, elixir-autogen, elixir-format
 msgid "%{count} security without a logo"
 msgid_plural "%{count} securities without a logo"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4908
+#: lib/portfolixir_web/live/dashboard_live.ex:4942
 #, elixir-autogen, elixir-format
 msgid "%{count} security without an asset class"
 msgid_plural "%{count} securities without an asset class"
@@ -19506,7 +19507,7 @@ msgstr[1] ""
 msgid "Close the catalogue"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4585
+#: lib/portfolixir_web/live/dashboard_live.ex:4619
 #, elixir-autogen, elixir-format
 msgid "Details →"
 msgstr ""
@@ -20120,7 +20121,7 @@ msgstr ""
 msgid "Check securities →"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4998
+#: lib/portfolixir_web/live/dashboard_live.ex:5032
 #, elixir-autogen, elixir-format
 msgctxt "data quality"
 msgid "%{count} attention"
@@ -20128,7 +20129,7 @@ msgid_plural "%{count} attention"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4995
+#: lib/portfolixir_web/live/dashboard_live.ex:5029
 #, elixir-autogen, elixir-format
 msgctxt "data quality"
 msgid "%{count} problem"
@@ -20136,19 +20137,19 @@ msgid_plural "%{count} problems"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5004
+#: lib/portfolixir_web/live/dashboard_live.ex:5038
 #, elixir-autogen, elixir-format
 msgctxt "data quality"
 msgid "Attention"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5005
+#: lib/portfolixir_web/live/dashboard_live.ex:5039
 #, elixir-autogen, elixir-format
 msgctxt "data quality"
 msgid "Note"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5003
+#: lib/portfolixir_web/live/dashboard_live.ex:5037
 #, elixir-autogen, elixir-format
 msgctxt "data quality"
 msgid "Problem"
@@ -20470,12 +20471,12 @@ msgstr[1] ""
 msgid "Edit windows →"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4584
+#: lib/portfolixir_web/live/dashboard_live.ex:4618
 #, elixir-autogen, elixir-format
 msgid "Not all in the total"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4953
+#: lib/portfolixir_web/live/dashboard_live.ex:4987
 #, elixir-autogen, elixir-format
 msgid "%{count} transfer across two currencies"
 msgid_plural "%{count} transfers across two currencies"
@@ -20494,7 +20495,7 @@ msgstr[1] ""
 msgid "leaves in %{from_currency}, arrives in %{to_currency}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5194
+#: lib/portfolixir_web/live/dashboard_live.ex:5228
 #, elixir-autogen, elixir-format
 msgid "one cash transfer between accounts of two currencies"
 msgid_plural "%{count} cash transfers between accounts of two currencies"
@@ -20506,14 +20507,14 @@ msgstr[1] ""
 msgid "the ledger moves the one amount out of the sending account and into the receiving one, each in that account's currency, and never applies a rate, so the total changes with no deposit or removal. Correct each one yourself: delete the transfer and record what happened, for example a removal and a deposit, each in its account's currency. Nothing is changed automatically."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5200
+#: lib/portfolixir_web/live/dashboard_live.ex:5234
 #, elixir-autogen, elixir-format
 msgid "— it moves one amount in two currencies"
 msgid_plural "— they move one amount in two currencies"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4964
+#: lib/portfolixir_web/live/dashboard_live.ex:4998
 #, elixir-autogen, elixir-format
 msgid "%{count} booking dated ahead"
 msgid_plural "%{count} bookings dated ahead"
@@ -20537,14 +20538,14 @@ msgstr ""
 msgid "each counts from its date: until then it is in no balance, holding or total, as the performance applies it only on its day. A value-dated booking is correct as it stands; correct a mistyped date yourself (Edit). Today is the server's day in its time zone, the day in UTC with TZ empty. Nothing is changed automatically."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5218
+#: lib/portfolixir_web/live/dashboard_live.ex:5252
 #, elixir-autogen, elixir-format
 msgid "one booking dated after today"
 msgid_plural "%{count} bookings dated after today"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5224
+#: lib/portfolixir_web/live/dashboard_live.ex:5258
 #, elixir-autogen, elixir-format
 msgid "— it counts from its date"
 msgid_plural "— they count from their dates"
@@ -20591,17 +20592,17 @@ msgstr ""
 msgid "The widgets only read: bookings, quotes, views, snapshots and saved periods stay."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4750
+#: lib/portfolixir_web/live/dashboard_live.ex:4784
 #, elixir-autogen, elixir-format
 msgid "plan “%{plan}”"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:4751
+#: lib/portfolixir_web/live/dashboard_live.ex:4785
 #, elixir-autogen, elixir-format
 msgid "several active plans"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard_live.ex:5001
+#: lib/portfolixir_web/live/dashboard_live.ex:5035
 #, elixir-autogen, elixir-format
 msgctxt "data quality"
 msgid "%{count} note"
@@ -20625,3 +20626,10 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "Left out"
 msgstr ""
+
+#: lib/portfolixir_web/live/dashboard_live.ex:4379
+#, elixir-autogen, elixir-format
+msgid "%{count} sale left out of the trades"
+msgid_plural "%{count} sales left out of the trades"
+msgstr[0] ""
+msgstr[1] ""

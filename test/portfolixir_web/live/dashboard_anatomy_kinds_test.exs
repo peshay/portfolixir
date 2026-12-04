@@ -207,6 +207,49 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
     end
   end
 
+  # User story (Sprint 34 G2's consequence; the content table of board 02
+  # of the I63 set, „Verkaufsrückblick“ L: „ft the warning line“, „⚠ 1
+  # Verkauf ohne Wechselkurs“; the orchestrator's finding on C5's
+  # „Überblick“):
+  # As the operator reading the sales review at L,
+  # I want what it leaves out said in brief on the footer's line, as
+  # „Gesamtwert“ M says it, the full note behind it,
+  # so that the footer stays a line the row's tiles can share, and nothing
+  # the note says is lost.
+  #
+  # Acceptance criteria:
+  # - At L the footer draws one warning line: its glyph and the brief
+  #   words „2 Verkäufe fehlen bei den Trades“ (the seed leaves two out);
+  #   its tooltip says each reason's count.
+  # - The full note stays in the footer for a screen reader (visually
+  #   hidden), its reasons and names as before; the footer's link „Alle
+  #   Trades →“ opens the page that names them, by keyboard and touch.
+  # - „Zeile“ keeps the full note, drawn.
+  test "„Verkaufsrückblick“ L: its warning in brief on the footer's line, the note behind it",
+       %{conn: conn} do
+    {_view, doc} = board(conn, [{"sale_review", "L"}, {"sale_review", "row"}])
+    foot = Floki.find(widget(doc, "sale_review", "L"), ".widget__foot")
+
+    assert [brief] = Floki.find(foot, "[data-role='trades-card-excluded-brief']")
+    assert text(Floki.find(brief, "[aria-hidden='true']")) == "2 Verkäufe fehlen bei den Trades"
+
+    assert Floki.attribute(brief, "title") == [
+             "Fehlt bei den Trades: 1 Verkauf ohne gespeicherten Wechselkurs; " <>
+               "1 Verkauf, dessen Kauf keinen Gegenwert in seiner Währung hat."
+           ]
+
+    assert [note] = Floki.find(foot, ".visually-hidden [data-role='trades-card-excluded']")
+    assert text(note) =~ "Harborline Freight Inc."
+    assert text(note) =~ "Arbolia Inc."
+    assert [link] = Floki.find(foot, "a[href='/cashflow?tab=realized']")
+    assert text(link) == "Alle Trades →"
+
+    row = Floki.find(widget(doc, "sale_review", "row"), ".widget__foot")
+    assert Floki.find(row, "[data-role='trades-card-excluded-brief']") == []
+    assert Floki.find(row, ".visually-hidden [data-role='trades-card-excluded']") == []
+    assert [_] = Floki.find(row, "[data-role='trades-card-excluded']")
+  end
+
   # User story (board 07 ① 5):
   # As the operator comparing headline figures across widgets,
   # I want each in the one form, at the size its family gives,
