@@ -201,6 +201,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
   end
 
   describe "Kennzahlen (wealth_key_figures)" do
+    alias PortfolixirWeb.Dashboard.Widget
     alias PortfolixirWeb.Dashboard.Widgets.KeyFigures
 
     defp money(value), do: Format.money(Decimal.new(value))
@@ -507,6 +508,67 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
 
       assert text(Floki.find(Floki.parse_fragment!(html), "[data-role='bridge-gap']")) =~
                Format.signed_decimal(Decimal.new("-0.01"), 2)
+    end
+
+    # User story (Sprint 34 closing act, correctness lens, finding 3; #1149's
+    # rule):
+    # As the operator who reads „Kennzahlen“ at M,
+    # I want TTWROR and IRR coloured by the percent as it is displayed,
+    # so that a „+0,4 %“ is a gain in colour too, as „Gesamtwert“ draws it.
+    #
+    # Acceptance criteria:
+    # - A TTWROR of 0.004 („+0.4%“) is `is-positive`, an IRR of −0.003
+    #   („−0.3%“) `is-negative` (until the closing act both were coloured
+    #   by the fraction at two places, 0.00, and left uncoloured).
+    # - A TTWROR of 0.0004 („0.0%“) stays uncoloured.
+    test "„Kennzahlen“ M colours TTWROR and IRR by the percent as displayed" do
+      [item] =
+        [%{"kind" => "wealth_key_figures", "size" => "M", "col" => 1, "row" => 1}]
+        |> Widget.items(nil, [])
+
+      valuation = %{
+        total_with_cash: Decimal.new("1000"),
+        total_value: Decimal.new("900"),
+        total_cash: Decimal.new("100"),
+        cash_quote: Decimal.new("0.1"),
+        base_currency: "EUR"
+      }
+
+      performance = %{
+        start_value: Decimal.new("990"),
+        end_value: Decimal.new("1000"),
+        net_external_flows: Decimal.new("0"),
+        ttwror: Decimal.new("0.004"),
+        irr: Decimal.new("-0.003"),
+        mwr: Decimal.new("-0.003"),
+        start_date: Date.add(Clock.today(), -400),
+        end_date: Clock.today(),
+        base_currency: "EUR",
+        wealth_multiple: nil
+      }
+
+      draw = fn performance ->
+        render_component(&KeyFigures.widget/1,
+          item: item,
+          period: "1y",
+          card: %{valuation: valuation, performance: performance}
+        )
+        |> Floki.parse_document!()
+      end
+
+      class = fn doc, role ->
+        doc
+        |> Floki.find("[data-role='#{role}'] dd span")
+        |> Floki.attribute("class")
+        |> Enum.flat_map(&String.split/1)
+      end
+
+      doc = draw.(performance)
+      assert class.(doc, "kf-ttwror") == ["is-positive"]
+      assert class.(doc, "kf-irr") == ["is-negative"]
+
+      flat = draw.(%{performance | ttwror: Decimal.new("0.0004")})
+      assert class.(flat, "kf-ttwror") == []
     end
   end
 
