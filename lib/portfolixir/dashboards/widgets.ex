@@ -15,8 +15,9 @@ defmodule Portfolixir.Dashboards.Widgets do
       families small, medium, large and extra large (`family/1`; ADR-0062's
       amendment of 2026-11-25, point 3; Sprint 32 E4): one square unit of 3
       columns by 2 rows, every size a multiple of it, every size of a fixed
-      height. Each size of a kind shows more of the same, never something
-      else, and a size that adds nothing is not offered. **„Zeile“**
+      height. A size of a kind is one content at every width (ADR-0062's
+      amendment of 2026-12-03, point 1; the content table in `DESIGN.md`),
+      and a size that adds nothing is not offered. **„Zeile“**
       (`row`; the amendment's point 3, Sprint 32 S2) is the size of a
       section widget: the full width, 12 columns by 1 row in the stored
       grid, so validation and the arrangement treat it as any item, and

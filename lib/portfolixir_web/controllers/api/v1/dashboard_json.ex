@@ -22,12 +22,16 @@ defmodule PortfolixirWeb.Api.V1.DashboardJSON do
   @full_size "full is a page of its own, reached through the widget's full view, never placed " <>
                "on the grid"
 
-  # ADR-0062's amendment of 2026-11-25, point 3 (Sprint 32 E4).
+  # ADR-0062's amendment of 2026-11-25, point 3 (Sprint 32 E4), and its
+  # amendment of 2026-12-03, point 1 (Sprint 34): a size is one content at
+  # every width, the content table in DESIGN.md.
   @size_rule "Apple's widget families: every size a multiple of S and of a fixed height " <>
-               "(rows of 7rem at the wide class, none growing with its content); each size " <>
-               "of a kind shows more of the same: S one figure, M the figure with two or " <>
-               "three companions, L the figure with its course, XL the figure, its course " <>
-               "and a breakdown; a size that adds nothing is not offered. row („Zeile“) is " <>
+               "(rows of 7rem at the wide class, none growing with its content); a size " <>
+               "of a kind is one content at every width: S the short form (a figure, its " <>
+               "line, the course in miniature or one companion, and one link, never a " <>
+               "list), M the S with its companions or a short list, L the figure with its " <>
+               "course or list, XL the course and a breakdown; what does not fit is left " <>
+               "out whole, never cut; a size that adds nothing is not offered. row („Zeile“) is " <>
                "the size of a section widget: the full width, 12 x 1 in the grid, drawn at " <>
                "its content's height, every row after it starting below it"
 
