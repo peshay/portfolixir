@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="de" data-theme="light" data-accent="violet">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup — N-03 — die Import-Vorschau zeigt, was sie bucht (Sprint 35)</title>
+<link rel="stylesheet" href="../../../../../priv/static/app.css">
+<!-- Hand-drawn board for the Sprint 35 planning PR. Every element inside a
+     .mock-frame uses the app's own classes from priv/static/app.css (the
+     preview's stat cards, the kind chips, the mapping rows, the data
+     table); the block below is artboard chrome and the proposal rules,
+     marked. Synthetic figures only: invented names and amounts, no
+     portfolio data. No script runs on this page. -->
+<style id="board">
+/* Artboard chrome. */
+body { margin: 0; padding: 24px; background: var(--color-bg); color: var(--color-text); font-family: var(--font-sans); }
+.mock-board { max-width: 1180px; margin: 0 auto 36px; }
+.mock-head h1 { margin: 0 0 6px; font-size: 20px; }
+.mock-head h1 small, .mock-board > h2 small { font-weight: 500; color: var(--color-text-muted); margin-left: 6px; font-size: 12.5px; }
+.mock-board > h2 { margin: 18px 0 4px; font-size: 16px; font-weight: 760; }
+.mock-rec { font-size: 11px; font-weight: 700; color: var(--color-accent); background: var(--color-accent-soft); padding: 2px 8px; border-radius: 999px; margin-left: 6px; vertical-align: 2px; }
+.mock-note { font-size: 12.5px; color: var(--color-text-muted); line-height: 1.5; margin: 0 0 12px; max-width: 115ch; }
+.mock-note b { color: var(--color-text); }
+.mock-pickbar { margin: 0 0 16px; padding: 10px 14px; border: 1px solid var(--color-accent); border-left-width: 4px; border-radius: var(--radius-md); background: var(--color-accent-soft); font-size: 12.5px; line-height: 1.5; }
+.mock-pickbar p { margin: 0 0 6px; } .mock-pickbar p:last-child { margin: 0; }
+.mock-row { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+.mock-tag { display: inline-block; margin: 0 0 6px; padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.mock-tag--before { color: var(--color-danger); background: var(--color-danger-soft); }
+.mock-tag--after { color: var(--color-positive); background: var(--color-bg-muted); }
+.mock-tag--alt { color: var(--color-text-muted); background: var(--color-bg-muted); }
+.mock-frame { border: 1px solid var(--color-border-strong); border-radius: 10px; background: var(--color-bg); overflow: hidden; box-shadow: var(--shadow-panel); }
+.mock-frame--desk { width: 760px; }
+.mock-frame--phone { width: 390px; }
+.mock-frame .workspace-section { margin: 0; padding: 14px 16px; }
+.mock-pin { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #c026d3; color: #fff; font: 700 11px/1 var(--font-sans); vertical-align: 1px; margin-right: 4px; }
+.mock-why { margin: 12px 0 0; padding: 8px 12px; border-left: 3px solid var(--color-accent); background: var(--color-bg-elevated); font-size: 12.5px; line-height: 1.5; color: var(--color-text-muted); max-width: 115ch; }
+.mock-why p { margin: 0 0 6px; } .mock-why p:last-child { margin: 0; }
+.mock-why ul { margin: 0; padding-left: 18px; } .mock-why li { margin: 0 0 4px; }
+.mock-marker { outline: 2px dashed #c026d3; outline-offset: 3px; border-radius: 6px; }
+.mock-frame--phone .mapping-row { grid-template-columns: 1fr; }
+.mock-frame--phone .import-stats { grid-template-columns: repeat(2, 1fr); }
+.mock-select { display: block; width: 100%; padding: .35rem .6rem; border: 1px solid var(--color-border-strong); border-radius: .5rem; background: var(--color-bg); font-size: 13px; }
+/* Proposal rules (what the N-03 story adds to app.css). */
+.import-books { margin: .5rem 0 1rem; }
+.import-books td.num, .import-books th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.import-books tbody tr.import-books__currency td { border-top: 0; }
+.import-books tbody tr.import-books__currency td:first-child { color: transparent; }
+.import-books__basis { font-size: 12px; color: var(--color-text-muted); margin: .35rem 0 0; }
+.mapping-count__cash { display: block; margin-top: 6px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--color-text-muted); }
+.mapping-count__cash b { color: var(--color-text); font-weight: 650; }
+.kind-chip .sum { font-variant-numeric: tabular-nums; color: var(--color-text); font-weight: 500; }
+</style>
+</head>
+<body>
+<div class="mock-board mock-head">
+  <h1>N-03 — die Import-Vorschau zeigt die Beträge, die sie bucht <small>Sprint 35 · Security-Triage 2026-11-11, D-3 · #1534</small></h1>
+  <div class="mock-pickbar">
+    <p><b>Was du wählst:</b> wie die Vorschau sagt, welche Beträge die Bestätigung bucht. <b>Empfohlen: A.</b> „Anzahl nach Art“ wird zur Tabelle „Was die Bestätigung bucht“ mit Anzahl, Summe und größtem Einzelbetrag je Art und Währung ②. Jede Konto-Zeile der Zuordnung sagt zusätzlich, um wie viel ihr Saldo sich bewegt ①. <b>B:</b> Die Chips bekommen nur ihre Summe.</p>
+    <p>Schweigen übernimmt A. Umzuschalten mit „Beträge nur an den Chips“ (B).</p>
+  </div>
+  <p class="mock-note"><b>Heute</b> (seit Sprint 33, L2): Eine Zelle, die keine deutsche Schreibweise ist, wird als Zeilenfehler abgelehnt. Eine Zelle, die in beiden Schreibweisen gültig ist, bleibt: „1.500“ wird als 1.500 gelesen, im Englischen wäre sie 1,5. Die Vorschau zeigt nur Anzahlen, also sieht niemand, wenn eine Summe um das Tausendfache zu groß ist. D-3 der Triage nennt die Beträge in der Vorschau als zweite Verteidigungslinie.</p>
+</div>
+
+<div class="mock-board">
+  <h2>Heute</h2>
+  <div class="mock-row">
+    <div>
+      <span class="mock-tag mock-tag--before">Heute · Vorschau</span>
+      <div class="mock-frame mock-frame--desk">
+        <section class="workspace-section">
+          <div class="import-stats">
+            <div class="import-stat-card"><span class="label">Einträge</span><span class="value">58</span></div>
+            <div class="import-stat-card"><span class="label">Wertpapiere</span><span class="value">9</span></div>
+            <div class="import-stat-card"><span class="label">Verrechnungs&shy;konten</span><span class="value">2</span></div>
+            <div class="import-stat-card"><span class="label">Depots</span><span class="value">1</span></div>
+          </div>
+          <h3>Anzahl nach Art</h3>
+          <ul class="kind-chips">
+            <li class="kind-chip"><span class="name">Kauf</span><span class="count">24</span></li>
+            <li class="kind-chip"><span class="name">Verkauf</span><span class="count">6</span></li>
+            <li class="kind-chip"><span class="name">Dividende</span><span class="count">18</span></li>
+            <li class="kind-chip"><span class="name">Einlage</span><span class="count">5</span></li>
+            <li class="kind-chip"><span class="name">Entnahme</span><span class="count">2</span></li>
+            <li class="kind-chip"><span class="name">Zinsen</span><span class="count">3</span></li>
+          </ul>
+          <div class="mapping-grid">
+            <div class="mapping-row">
+              <div class="source"><small>PP-Konto</small>Girokonto Beispielbank<span class="mapping-count"><b>31 Buchungen neu</b></span></div>
+              <div class="mapping-target"><span class="mock-select">Neu anlegen: „Girokonto Beispielbank“</span></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="mock-board">
+  <h2>A · eine Tabelle der Beträge, und der Saldo je Konto <span class="mock-rec">empfohlen</span></h2>
+  <div class="mock-row">
+    <div>
+      <span class="mock-tag mock-tag--after">A · Schreibtisch</span>
+      <div class="mock-frame mock-frame--desk">
+        <section class="workspace-section">
+          <div class="import-stats">
+            <div class="import-stat-card"><span class="label">Einträge</span><span class="value">58</span></div>
+            <div class="import-stat-card"><span class="label">Wertpapiere</span><span class="value">9</span></div>
+            <div class="import-stat-card"><span class="label">Verrechnungs&shy;konten</span><span class="value">2</span></div>
+            <div class="import-stat-card"><span class="label">Depots</span><span class="value">1</span></div>
+          </div>
+          <h3><span class="mock-pin">2</span>Was die Bestätigung bucht</h3>
+          <div class="data-table-wrapper import-books mock-marker">
+            <table class="data-table">
+              <thead><tr><th scope="col">Art</th><th class="num" scope="col">Anzahl</th><th class="num" scope="col">Summe</th><th class="num" scope="col">Größter Betrag</th></tr></thead>
+              <tbody>
+                <tr><td>Kauf</td><td class="num">24</td><td class="num">−18.240,35 EUR</td><td class="num">−2.050,00 EUR</td></tr>
+                <tr><td>Verkauf</td><td class="num">6</td><td class="num">+4.512,80 EUR</td><td class="num">+1.498,20 EUR</td></tr>
+                <tr><td>Dividende</td><td class="num">16</td><td class="num">+386,42 EUR</td><td class="num">+61,10 EUR</td></tr>
+                <tr class="import-books__currency"><td>Dividende</td><td class="num">2</td><td class="num">+24,80 USD</td><td class="num">+12,40 USD</td></tr>
+                <tr><td>Einlage</td><td class="num">5</td><td class="num">+1.513.500,00 EUR</td><td class="num">+1.500.000,00 EUR</td></tr>
+                <tr><td>Entnahme</td><td class="num">2</td><td class="num">−700,00 EUR</td><td class="num">−500,00 EUR</td></tr>
+                <tr><td>Zinsen</td><td class="num">3</td><td class="num">+8,13 EUR</td><td class="num">+4,02 EUR</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="import-books__basis">Nur die neuen Buchungen, unter deiner Zuordnung. Bereits importierte, zurückgehaltene und interne Umbuchungen sind nicht dabei. Beträge so, wie sie das Konto bewegen.</p>
+          <div class="mapping-grid" style="margin-top:14px">
+            <div class="mapping-row">
+              <div class="source"><small>PP-Konto</small>Girokonto Beispielbank<span class="mapping-count"><b>31 Buchungen neu</b><span class="mapping-count__cash mock-marker"><span class="mock-pin">1</span>Saldo bewegt sich um <b>+1.499.467,00 EUR</b></span></span></div>
+              <div class="mapping-target"><span class="mock-select">Neu anlegen: „Girokonto Beispielbank“</span></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+    <div>
+      <span class="mock-tag mock-tag--after">A · 390 px</span>
+      <div class="mock-frame mock-frame--phone">
+        <section class="workspace-section">
+          <h3>Was die Bestätigung bucht</h3>
+          <div class="data-table-wrapper import-books">
+            <table class="data-table">
+              <thead><tr><th scope="col">Art</th><th class="num" scope="col">Anzahl</th><th class="num" scope="col">Summe</th><th class="num" scope="col">Größter Betrag</th></tr></thead>
+              <tbody>
+                <tr><td>Kauf</td><td class="num">24</td><td class="num">−18.240,35 EUR</td><td class="num">−2.050,00 EUR</td></tr>
+                <tr><td>Verkauf</td><td class="num">6</td><td class="num">+4.512,80 EUR</td><td class="num">+1.498,20 EUR</td></tr>
+                <tr><td>Einlage</td><td class="num">5</td><td class="num">+1.513.500,00 EUR</td><td class="num">+1.500.000,00 EUR</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="import-books__basis">Die Tabelle scrollt seitlich, die Art bleibt stehen.</p>
+          <div class="mapping-grid">
+            <div class="mapping-row">
+              <div class="source"><small>PP-Konto</small>Girokonto Beispielbank<span class="mapping-count"><b>31 Buchungen neu</b><span class="mapping-count__cash">Saldo bewegt sich um <b>+1.499.467,00 EUR</b></span></span></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+  <div class="mock-why">
+    <p><b>Was A zeigt:</b> Im Beispiel steht eine Einlage „1.500.000,00“ in der Datei, gemeint waren 1.500,00. Die Summe der Einlagen zeigt das nur dem, der weiß, was zu erwarten war. Der größte Einzelbetrag ② zeigt es sofort, und der Saldo des Kontos ① lässt sich gegen den Kontoauszug halten.</p>
+    <ul>
+      <li><b>Die Zahlen kommen aus dem Trockenlauf</b>, der die Zeilen schon so baut, wie die Bestätigung sie schreibt (<code>Applier</code>, <code>simulated_row</code>). Was die Seite zeigt, ist also, was gebucht wird. Ändert sich die Zuordnung, wird neu gezählt, und die Beträge dimmen wie die Anzahlen.</li>
+      <li><b>Je Währung eine Zeile</b>, nie über Währungen addiert. Im Privatmodus sind die Beträge verdeckt wie überall (<code>Format.figures_in</code>).</li>
+      <li><b>Depots bekommen keinen Betrag.</b> Eine Stückzahl je Wertpapier wäre eine zweite Tabelle. Ein Kauf zu einem falschen Kurs zeigt sich schon an seinem Betrag.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="mock-board">
+  <h2>B · die Chips bekommen ihre Summe</h2>
+  <div class="mock-row">
+    <div>
+      <span class="mock-tag mock-tag--alt">B · Schreibtisch</span>
+      <div class="mock-frame mock-frame--desk">
+        <section class="workspace-section">
+          <h3>Anzahl nach Art</h3>
+          <ul class="kind-chips">
+            <li class="kind-chip"><span class="name">Kauf</span><span class="count">24</span><span class="sum">−18.240,35 EUR</span></li>
+            <li class="kind-chip"><span class="name">Verkauf</span><span class="count">6</span><span class="sum">+4.512,80 EUR</span></li>
+            <li class="kind-chip"><span class="name">Dividende</span><span class="count">18</span><span class="sum">+386,42 EUR · +24,80 USD</span></li>
+            <li class="kind-chip"><span class="name">Einlage</span><span class="count">5</span><span class="sum">+1.513.500,00 EUR</span></li>
+            <li class="kind-chip"><span class="name">Entnahme</span><span class="count">2</span><span class="sum">−700,00 EUR</span></li>
+            <li class="kind-chip"><span class="name">Zinsen</span><span class="count">3</span><span class="sum">+8,13 EUR</span></li>
+          </ul>
+        </section>
+      </div>
+    </div>
+  </div>
+  <div class="mock-why">
+    <p><b>Warum nicht B:</b> B ist kleiner, zeigt aber nur Summen. Bei vielen Buchungen fällt ein einzelner Fehler in der Summe kaum auf, und kein Konto sagt, um wie viel sich sein Saldo bewegt. Die Chips zählen außerdem alle Einträge der Datei, auch die bereits importierten. Ein Betrag daneben würde also mehr nennen, als die Bestätigung bucht.</p>
+  </div>
+</div>
+</body>
+</html>

@@ -326,6 +326,19 @@ by `{date, id}` alone (verified). Acceptance criterion: a same-day buy plus
 split yields identical results across positions, holdings, FIFO, and the
 performance walk.
 
+*Note (2026-12-04, R-009; the Sprint 35 planning PR):* the moving-average
+cost fold no longer ends in a catch-all. Every clause of `Ledger`'s
+`apply_cost_effect` names its kinds, and
+`test/invariants/cost_fold_kind_coverage_test.exs` fails on a clause that
+does not. The parenthesis above describes the fold as it was when this
+record was signed. A second moving-average fold has existed since then:
+the security chart's cost-basis line (`cost_basis_series` in the
+securities page). It has a catch-all of its own, pools every depot and
+ignores deliveries, and no gate reads it. Sprint 35 replaces it with a
+series the Ledger answers from this fold, cut at today
+(ADR-0004's amendment of 2026-12-03), so the chart stops being a change
+site of its own. No decision changes.
+
 ### 4. Scope: splits only in this slice
 
 This ADR decides **splits (and reverse splits) only**. Named follow-on
