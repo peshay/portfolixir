@@ -2967,7 +2967,7 @@ defmodule Portfolixir.DocsTest do
     for {path, fragments} <- [
           {"docs/product-documentation.md",
            [
-             "|implausible_quote|currency_mismatch`",
+             "|implausible_quote|currency_mismatch|asset_class_outside_set`",
              "A quote feed of *Manual* or *None* stops the sync",
              "An answer in another currency is refused",
              "(`GBp`) is refused for a security in pounds (`GBP`)",
@@ -2977,7 +2977,7 @@ defmodule Portfolixir.DocsTest do
            ]},
           {"docs/de/product-documentation.md",
            [
-             "|implausible_quote|currency_mismatch`",
+             "|implausible_quote|currency_mismatch|asset_class_outside_set`",
              "Eine Kursquelle *Manuell* oder *Keine* hält die Synchronisierung an",
              "Eine Antwort in einer anderen Währung wird abgelehnt",
              "Kein Wechselkurs · Währung abweichend",
@@ -4322,4 +4322,104 @@ defmodule Portfolixir.DocsTest do
              "#{path}: each of the three delete tools names dry_run"
     end
   end
+
+  # --- Sprint 35 D1 begin ---
+  # User story (Sprint 35 D1; plan row D1, D-6):
+  # As the operator reading the handbook, and the agent reading the API
+  # reference,
+  # I want what the sprint's previews, the import table and the new write
+  # rules show described where they are, in English and German,
+  # so that the docs say what the screens and the payloads say.
+  #
+  # Acceptance criteria:
+  # - The handbooks say that the merge previews read every depot of the
+  #   portfolio and count a booking from its date, what the import
+  #   preview's table and account line show (its states included), that
+  #   Discard waits for a running import, that the history's summary leaves
+  #   a transfer across two currencies out of its sums, what the chart's
+  #   cost-basis line draws, where Wealth's table starts, the refused move
+  #   onto a group node and the set asset_class_outside_set.
+  # - The API references name the depot and cash merge previews' changed
+  #   figures and fields, the stated-cash rule's scope on PATCH and on the
+  #   cash_mismatch check, and the data_quality value
+  #   asset_class_outside_set with its note and remedy.
+  test "the handbook and the API reference say what Sprint 35 changed, in English and German (S35 D1)" do
+    for {path, fragments} <- [
+          {"docs/product-documentation.md",
+           [
+             "*Asset class outside the set* (issue #1494)",
+             "Not moved: “Leverage products” groups asset classes and is none itself. " <>
+               "Pick one of its classes: Warrant, Knock-out product, Factor certificate.",
+             "one held security whose stored asset class is none of the classes — the " <>
+               "allocation by asset class files it under no class",
+             "shares transferred in from a third depot carry the cost they had there",
+             "a booking dated after today is not in the figure until its date",
+             "changes the position by -6 shares, not -3",
+             "**What the confirm books**",
+             "one row per kind and currency",
+             "never added across currencies",
+             "*Balance moves by +1,499,195.00 EUR*",
+             "the privacy mode hides every amount",
+             "**Discard** is disabled while a confirmed import runs",
+             "*1 transfer across two currencies not summed*",
+             "the average cost the security's **Holdings** tab states",
+             "starts at the *Opening value* card's figure",
+             "booked in one currency — the trade's, its cash account's and its security's"
+           ]},
+          {"docs/de/product-documentation.md",
+           [
+             "*Anlageklasse außerhalb der Liste* (Issue #1494)",
+             "Nicht verschoben: „Hebelprodukte“ fasst Anlageklassen zusammen und ist selbst " <>
+               "keine. Eine ihrer Klassen wählen: Optionsschein, Knock-out-Produkt, " <>
+               "Faktor-Zertifikat.",
+             "ein gehaltenes Wertpapier, dessen gespeicherte Anlageklasse keine der Klassen " <>
+               "ist — die Aufteilung nach Anlageklasse ordnet es keiner Klasse zu",
+             "Anteile, die aus einem dritten Depot umgebucht wurden, tragen den Einstand, " <>
+               "den sie dort hatten",
+             "eine Buchung mit Datum nach heute steht erst ab ihrem Datum in der Zahl",
+             "ändert die Position um -6 Stück, nicht um -3",
+             "**Was die Bestätigung bucht**",
+             "eine Zeile je Art und Währung",
+             "nie über Währungen hinweg addiert",
+             "*Saldo bewegt sich um +1.499.195,00 EUR*",
+             "verbirgt der Privatsphäre-Modus jeden Betrag",
+             "**Verwerfen** ist deaktiviert, solange ein bestätigter Import läuft",
+             "*1 Umbuchung über zwei Währungen nicht summiert*",
+             "die Durchschnittskosten, die der Reiter **Bestände** des Wertpapiers nennt",
+             "die erste Zeile beginnt also beim Betrag der Karte *Anfangswert*",
+             "in einer Währung gebucht ist — der des Trades, seines Verrechnungskontos und " <>
+               "seines Wertpapiers"
+           ]},
+          {"docs/integration/api-and-mcp.md",
+           [
+             "`asset_class_outside_set` — issue #1494",
+             "the envelope adds `note` and `remedy`",
+             "every booking of the security in the portfolio, in every depot",
+             "a third depot's booking of an affected security",
+             "`quantity_change` is what `GET /api/v1/portfolios/:id/holdings` moves by",
+             "`boundary_removed` — a collapsed buy, sell or cash transfer with exactly one " <>
+               "leg in the view `view_id`",
+             "every `removed` and `boundary_removed` entry first, then every `absorbed` one",
+             "a `settlement_amount` exempts only a cross-currency trade"
+           ]},
+          {"docs/de/integration/api-and-mcp.md",
+           [
+             "`asset_class_outside_set` — Issue #1494",
+             "ergänzt der Umschlag `note` und `remedy`",
+             "jede Buchung des Wertpapiers im Portfolio, in jedem Depot",
+             "eine Buchung eines dritten Depots an einem betroffenen Wertpapier",
+             "`quantity_change`, um wie viel sich `GET /api/v1/portfolios/:id/holdings` " <>
+               "bewegt",
+             "`boundary_removed` — ein entfernter Kauf, Verkauf oder eine entfernte " <>
+               "Umbuchung mit genau einem Bein in der Sicht `view_id`",
+             "jeder Eintrag `removed` und `boundary_removed` zuerst, dann jeder `absorbed`",
+             "nimmt ein `settlement_amount` nur einen Trade über Währungen hinweg aus"
+           ]}
+        ],
+        fragment <- fragments do
+      assert normalized_text(path) =~ fragment, "#{path}: #{fragment}"
+    end
+  end
+
+  # --- Sprint 35 D1 end ---
 end

@@ -218,7 +218,7 @@ be bookmarked or linked to:
 - `?since=<ISO8601>` — the **Changed since** cut (see below); the *Today /
   7 days / 30 days* chips write a concrete ISO date here, so the link keeps
   meaning what it meant when it was shared.
-- `?dq=stale_quote|missing_quote|missing_logo|missing_fx|two_scales|implausible_quote|currency_mismatch`
+- `?dq=stale_quote|missing_quote|missing_logo|missing_fx|two_scales|implausible_quote|currency_mismatch|asset_class_outside_set`
   — the data-quality shortcut filters: no quote in the last 7 days
   (including none at all); no quote at all; no stored logo; *Missing FX*
   (issue #717): priced, but with no stored rate from its currency to the
@@ -239,7 +239,16 @@ be bookmarked or linked to:
   Overview's catalogue counts drop with it; reactivated, it is back in those it
   matches. *Currency mismatch* keeps a retired security you still hold, as
   *Quote does not match bookings* does: its value in the total is as wrong
-  as before. The same
+  as before. *Asset class outside the set* (issue #1494) lists the
+  securities whose stored asset class is none of the classes: the key of a
+  group of the asset-class tree (*Leverage products*, *Investment
+  products*) that a move stored before such a move was refused (see
+  *Classifications* below), or any other code. The asset-class allocation
+  files such a security under no class. The list says so above its rows,
+  with the remedy: set each one's class yourself, under **Edit** or by a
+  move in the *Asset class* tree; nothing is changed automatically. It
+  keeps a benchmark and a retired security, and the Overview's count of the
+  held ones opens it. The same
   conditions can be picked in the filter control under **Data quality** —
   the dashboard link is a shortcut to them, not the only way in. The
   Overview's counts open each list with `holding=held` (the *Held* chip),
@@ -362,7 +371,9 @@ Your agent has the same merge
 tools), and both read the same preview.
 
 The preview shows everything the merge does before anything is written: each
-depot's position of both securities before and after, the realized gains
+depot's position of both securities before and after, counted as Wealth's
+holdings count it (since Sprint 35, issue #1584: a booking dated after today
+is not in the figure until its date), the realized gains
 (FIFO) per close year and the cost still open, before and after, the
 bookings that appear on both (you decide whether they are duplicates —
 nothing is preselected), the splits that coincide, the quotes, the
@@ -1099,7 +1110,14 @@ everything. It takes two steps in one dialog:
    each with its date and its value afterwards — or dropped. For depots it
    shows each affected position's quantity, average cost and *Realized
    (moving avg.)* — the depot's result by moving average — before and after,
-   and a split whose rounding differs once both histories are combined. The
+   and a split whose rounding differs once both histories are combined.
+   These figures fold every booking of the security in every depot of the
+   portfolio, as Wealth's holdings do (since Sprint 35, issue #1511): shares
+   transferred in from a third depot carry the cost they had there, where
+   they used to stand at a cost of 0, and a booking dated after today is not
+   in the figure until its date. A booking of such a security changed in
+   any depot while the preview is open stops the merge, as a change to the
+   two accounts does (below). The
    realized gains by FIFO (Cash flow → Trades, a security's Trades tab) do not
    change unless equal bookings are removed as duplicates, which takes them out
    of the queue: their queue belongs to the security, not the depot. **Bookings that are equal in both accounts** —
@@ -1107,7 +1125,11 @@ everything. It takes two steps in one dialog:
    — are listed with two choices, *remove as duplicates* or *keep both*,
    each with the balance it leads to (for cash accounts); *remove as
    duplicates* also names what it changes outside the two, such as another
-   account's balance or a position's quantity. Neither is preselected, and
+   account's balance or a position's quantity. A position's change is the
+   one the holdings will show (since Sprint 35, issue #1512), through the
+   portfolio's splits: removing a buy of 3 shares booked before a 2:1 split
+   changes the position by -6 shares, not -3, and removing one dated after
+   today changes it by nothing. Neither is preselected, and
    the **Merge into …** button stays disabled, with the reason beside it,
    until you choose. For depots (and for securities) the section
    **External flows — with “remove as duplicates”** follows the choice: one
@@ -1123,7 +1145,11 @@ everything. It takes two steps in one dialog:
    recomputed return; on a phone each flow is a two-line row. When nothing
    moves, one line says so: *External flows: none is removed or moved; the
    return reads the same flows.* The API serves the same list as
-   `flow_changes` with its `flow_basis`.
+   `flow_changes` with its `flow_basis`. For cash accounts the dialog names
+   the set balances that take in a removed booking's cash; the API's cash
+   preview also lists, by the same rule (since Sprint 35, issue #1522), a
+   removed buy, sell or cash transfer with exactly one leg in a view as
+   removed at that view's boundary.
 
 Confirming applies exactly the plan the preview showed: the bookings, the
 linked depots and the adjusted set balances move to the target, the source's
@@ -1456,7 +1482,14 @@ different figure needing its own rate basis. The rows are sectioned by month,
 and each month head carries the month and its **count** alone — *September
 2026*, *6 transactions* (issue #1083): a sum across buys, deposits, sales and
 a set balance would be neither a cash flow nor a turnover, so the sums stay in
-the summary, where its basis line says what they add.
+the summary, where its basis line says what they add. A cash transfer
+between accounts of two currencies, stored before such a transfer was
+refused (#1490), moved one amount in two currencies, so no currency's sum
+can hold it (since Sprint 35, issue #1577): the summary counts it under its
+kind, leaves it out of every sum, and says how many it left out for the
+current filter, "*1 transfer across two currencies not summed*", linking to
+`?dq=cross_currency_transfer`, where each is listed with its remedy. A kind
+whose every booking is left out shows "—" for its sums.
 
 Beside the account and type chips sit the **Changed since** chips (*Today /
 7 days / 30 days*, issue #731): they narrow the history to transactions
@@ -1487,7 +1520,14 @@ fees and taxes — so the cash balance and the cost read different amounts.
 State the cash in the booking form (Edit): …. Nothing is changed
 automatically."); its actions hold **Show all bookings** and, for splits of
 one security, **Record split** on that security. The split note names each
-portfolio the split misses and the shares it held before the date. Each row's
+portfolio the split misses and the shares it held before the date.
+`?dq=cash_mismatch` lists every buy or sell that stores its cash and either
+carries no settlement amount or is booked in one currency — the trade's, its
+cash account's and its security's — whose cash misses quantity × price with
+its fees and taxes. Since Sprint 35 (issue #1493) a settlement amount takes
+such a one-currency trade neither off the list nor past the rule when it is
+corrected: it exempts only a trade across currencies, which *The cash and
+the settlement agree* (below) checks. Each row's
 amount gets a second line with the figure the check compares: *from its
 figures: 816.00* (quantity × price with fees and taxes, beside a stored cash
 of 806.00) or *settlement amount at its own rate 0.93: 1,860.00 EUR* (the
@@ -1697,7 +1737,16 @@ tree names display through the locale (issue #729 — DE *Anlageklasse* /
 *Währung*), keyed on the tree's stable key; your own trees keep the name you
 gave them in every language. The asset-class
 tree is an editable taxonomy: a security's class is seeded from an inferred
-default and corrected by dragging it between categories.
+default and corrected by dragging it between categories. A security moves
+only onto a class, never onto a group of classes (issue #1494): *Leverage
+products* and *Investment products* group classes and are none themselves,
+so a move onto one is refused, nothing is stored, and the page says why in
+its result line, which takes the focus: "Not moved: “Leverage products”
+groups asset classes and is none itself. Pick one of its classes: Warrant,
+Knock-out product, Factor certificate." A security a move stored with a
+group's key before this refusal is listed, never rewritten, by the
+data-quality set *Asset class outside the set* (see *Deep-linkable
+filters*).
 
 A tree has at most 32 levels. **Add** under a category on level 32 is
 refused at the top of the page, naming the parent you picked, the level the
@@ -2592,12 +2641,18 @@ own — their quotes may be stored in the wrong currency, so their value in
 the total above is wrong"), linking to `?dq=currency_mismatch&holding=held`;
 the set leaves out benchmarks and retired securities, except a retired one
 still held, and a security no sync has read a currency for is not yet
-known, never counted. A clause appears only while its held count is above
+known, never counted. Since Sprint 35 (issue #1494) it then counts the held
+securities stored with an asset class outside the set ("one held security
+whose stored asset class is none of the classes — the allocation by asset
+class files it under no class"), linking to
+`?dq=asset_class_outside_set&holding=held`, with the catalogue's count
+beside it. A clause appears only while its held count is above
 zero: with every held count at 0 the line names no security, even when
 the catalogue still holds sold or never-held ones; those stay on
 **Securities** behind the data-quality chips (*Stale quote*, *No price*,
 *Missing FX*, *Currency mismatch*, *Unclassified*) and `?dq=missing_logo`,
-`?dq=two_scales` or `?dq=implausible_quote`, and for your agent over
+`?dq=two_scales`, `?dq=implausible_quote` or `?dq=asset_class_outside_set`,
+and for your agent over
 `GET /api/v1/securities?data_quality=…` (`holding_status=held` gives the
 Overview's count). Five findings from the ledger close the line
 (Sprint 23), each only when its count is above zero and each linking to the
@@ -2621,7 +2676,8 @@ The note takes the highest severity present: a problem while a bond is
 priced on two scales, a held security's quotes do not match its
 bookings, a provider reports another currency or any of the four ledger
 findings other than a booking dated ahead stands, attention while a
-quote is stale or a booking is dated ahead, otherwise a note, each following the held counts. The line
+quote is stale, a held security's asset class is outside the set or a
+booking is dated ahead, otherwise a note, each following the held counts. The line
 renders only when at least one count is non-zero; clean holdings and a clean
 ledger show nothing (no all-clear badge). The **Due**
 card's dates follow the interface language (15.10.2026 in German). There is
@@ -2964,7 +3020,11 @@ downsampled to a bounded number of points, so a decade of daily history stays
 light in the browser. The chart's **Data as table** disclosure holds
 insight-level summary rows — one per year, or per month for periods up to a
 year — with the start and end value, the slice's own TTWROR and its net
-external flows, instead of a daily dump. Money and percentages follow the chosen language
+external flows, instead of a daily dump. Each row starts at the close of the
+day before it, so the first row starts at the *Opening value* card's figure
+(since Sprint 35, issue #1516): a deposit on the period's first day appears
+once, under the first row's net flows, and not in its start value as
+well. Money and percentages follow the chosen language
 (German `1.234.567,89`, English `1,234,567.89`; money always with two
 decimals).
 
@@ -4250,11 +4310,39 @@ records (compatibility)** on Accounts & depots, and the result after the
 import names it once more: *The import created the portfolio record “Default”
 (EUR) and booked into it.*
 
+**What the confirm books** (since Sprint 35, issue #1491): under the counts
+of entries, securities, cash accounts and depots, the preview states what
+**Confirm import** will book, so a misread figure is seen before it lands:
+a deposit the file states as 1,500,000.00 where 1,500.00 was meant stands
+in its row's sum and largest amount. The table has one row per kind and
+currency, with the columns *Kind*, *Count*, *Sum* and *Largest amount*.
+Each amount is signed
+as the booking moves its account — a deposit or a sale brings cash in, a
+buy or a removal takes it out — and a transfer is shown as its sending
+leg. A kind that moves no cash, such as a delivery or a security transfer,
+has its count and "—" for its amounts. Amounts are never added across
+currencies: a kind booked in two currencies has two rows, the second with
+its kind cell empty on screen (a screen reader still names the kind). The
+line under the table says what is counted: *Only the new bookings, under
+the current mapping. Already imported, held-back and internal transfers are
+not in it. Amounts as they move the account.* The figures come from the
+same dry run that counts the mapping rows, so they follow the mapping: a
+changed choice counts them again, the table and every account line dim
+while that runs, and after half a second the table reads *counted before
+the choice · recomputing*. Before the first count has answered only
+*counting the amounts · recomputing* stands; a dry run that stopped (an
+account still to decide, or another change in progress) shows no amount
+and says so; a file with nothing new reads *Nothing: the confirm books no
+new booking.* As everywhere, the privacy mode hides every amount; the kinds
+and the counts stay. On a phone the table scrolls inside its own
+frame, its kind column staying at the left edge.
+
 The parsed preview and account mapping are preserved in memory across language
 switches. Switching the UI language while reviewing an import returns to the
 confirmation step with the mapping intact — no re-upload required.
 
-Parser warnings appear in one **Attention** note under the counts by kind,
+Parser warnings appear in one **Attention** note under the table *What the
+confirm books*,
 with a scrollable list of the rows and a copy button. The copied text uses
 stable `Row N: message` lines so the diagnostics can be kept with the source
 export. In a CSV file, *Row N* is the row a spreadsheet shows, the header
@@ -4267,6 +4355,10 @@ duplicates on re-run. One record is the exception: on a fresh instance the
 first import creates the internal Default portfolio and commits it before it
 books the file, so that every other write resolving the default meanwhile
 finds the same one; that record stays even when the import fails.
+**Discard** leaves the preview without importing. **Discard** is disabled
+while a confirmed import runs (since Sprint 35, issue #1495): it can neither
+stop the import nor hide it, so the page waits and then shows the import's
+result.
 
 ### What a Portfolio Performance CSV requires
 
@@ -4749,7 +4841,15 @@ depot's cash account, a security), the preview counts again under your
 choices, so the row says what the import will then skip and book: a renamed
 account mapped onto the account it came from reads, for example, *12 bookings
 already imported · 1 new*. While that count runs, the row's figure dims, and
-after half a second it reads *counted before the choice · recomputing*. A
+after half a second it reads *counted before the choice · recomputing*.
+Under its count, each cash account the confirm books on says by how much
+its balance moves, one figure per currency (since Sprint 35, issue #1491):
+*Balance moves by +1,499,195.00 EUR*. It is the cash the new bookings move
+on that account, a transfer counted on both of its accounts, and it dims
+with the table while a recount runs; a depot shows no amount. A booking
+dated after today, or dated before a set balance the account already holds
+after it, does not move today's balance, which then moves by less than
+this figure. A
 row you changed keeps its choice even when nothing on it is new. A prefill found
 through a former name says so under the select. A row none of whose bookings
 is new shows no choice at all: it says *No mapping needed: the import books
@@ -5247,6 +5347,14 @@ The detail pane shows a server-rendered SVG price chart with:
   readable without colour.
 - A *Show notes* toggle that draws the research-log entries with a headline
   as pins at the chart's top edge (see [Notes on the chart](#notes-on-the-chart)).
+- A **Cost basis** toggle that draws the average cost the security's
+  **Holdings** tab states, day by day (since Sprint 35, issue #1515): the
+  moving-average cost across every depot, which deliveries and transfers
+  move as they move the holding, on the chart's split basis. A
+  booking dated after today is left out until its date, and the line ends
+  at the last quote at the figure the Holdings tab shows. While nothing is
+  held there is no average cost, so the line stops on the day a position
+  closes and starts again at the next buy.
 - A *Sync prices for this security* button.
 
 **Stock splits and the price basis (ADR-0028).** After a split is booked, the
