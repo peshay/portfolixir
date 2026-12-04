@@ -733,6 +733,79 @@ defmodule Portfolixir.Ledger do
     end)
   end
 
+  @doc """
+  The dated series of a security's average cost: after each day with a
+  booking of the security, the average cost of what is held of it across
+  every depot of every portfolio (R-009, #1515).
+
+  The figures are those of the moving-average fold the holdings read
+  states (`cost_lots/1`, ADR-0028 §3): buys and priced inbound deliveries
+  add their cost, sales and outbound deliveries remove it at the running
+  average, a `security_transfer` carries it to the receiving depot and a
+  split scales its own portfolio's lots. The fold reads the rows
+  `holdings_for_security/2` reads, every booking of the security cut at
+  today (`counts_as_of/2`), so the last point is the average of the
+  holdings read's rows: their summed cost over their summed quantity. One
+  depot's point is its row's `avg_cost`.
+
+  Each point is `%{date:, quantity:, cost_basis:, avg_cost:}`, in the
+  security's own currency and on the day's own (as-traded) split basis:
+
+    * `quantity` — the summed quantity of the lots held above zero (an
+      over-sold lot carries no cost, so it holds nothing here);
+    * `cost_basis` — their summed cost, `nil` when a held lot's cost has no
+      derivable security-currency leg (ADR-0033), never a guess;
+    * `avg_cost` — `cost_basis / quantity`, `nil` when nothing is held or
+      the cost is not derivable.
+
+  Pass `:as_of` to cut at another day.
+  """
+  @spec average_cost_series(integer(), keyword()) :: [
+          %{
+            date: Date.t(),
+            quantity: Decimal.t(),
+            cost_basis: Decimal.t() | nil,
+            avg_cost: Decimal.t() | nil
+          }
+        ]
+  def average_cost_series(security_id, opts \\ []) when is_integer(security_id) do
+    ordered =
+      security_id
+      |> list_transactions_for_security()
+      |> counts_as_of(Keyword.get(opts, :as_of))
+      |> Projection.replay_sort()
+
+    accounts = Projection.account_portfolios(ordered)
+
+    ordered
+    |> Enum.reduce({%{}, []}, fn tx, {lots, points} ->
+      lots = apply_cost_effect(tx, lots, accounts)
+      {lots, put_day_point(points, held_average(tx.date, lots))}
+    end)
+    |> elem(1)
+    |> Enum.reverse()
+  end
+
+  # One point per day: a later booking of the same day replaces the day's
+  # point, so the point is the day's close of the fold.
+  defp put_day_point([%{date: date} | rest], %{date: date} = point), do: [point | rest]
+  defp put_day_point(points, point), do: [point | points]
+
+  defp held_average(date, lots) do
+    held = lots |> Map.values() |> Enum.filter(&(Decimal.compare(&1.quantity, @zero) == :gt))
+    quantity = Enum.reduce(held, @zero, &Decimal.add(&1.quantity, &2))
+
+    cost_basis =
+      if Enum.all?(held, & &1.cost_known),
+        do: Enum.reduce(held, @zero, &Decimal.add(&1.cost, &2))
+
+    avg_cost =
+      if cost_basis && Decimal.compare(quantity, @zero) == :gt,
+        do: Decimal.div(cost_basis, quantity)
+
+    %{date: date, quantity: quantity, cost_basis: cost_basis, avg_cost: avg_cost}
+  end
+
   # A sale's realized result under the moving average: its quantity times its
   # security-currency price, less the cost `remove_cost/3` takes out of the
   # lot as it stands before the sale — the same removal the cost fold makes.
