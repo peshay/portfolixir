@@ -130,6 +130,23 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
 
     # --- S35 P2 end ---
 
+    # --- S35 closing act begin ---
+    # The L-lane lens: a PATCH that books a cross-currency trade in one
+    # currency states its cash.
+    assert newest["summary"] =~ "Sprint 35's closing act (#1493): "
+
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(
+                 &1,
+                 "PATCH /api/v1/transactions/:id (portfolixir.transactions.update), changed: a " <>
+                   "patch of a buy or sell storing gross_amount and a cross-currency"
+               ) and &1 =~ "errors.gross_amount" and &1 =~ "even when no figure changed" and
+                 &1 =~ "(S35 closing act)")
+           )
+
+    # --- S35 closing act end ---
+
     # --- S35 L2 begin ---
     # L2 (#1494, N-06): a move onto a group node is refused; the securities
     # read takes data_quality=asset_class_outside_set with note and remedy.
