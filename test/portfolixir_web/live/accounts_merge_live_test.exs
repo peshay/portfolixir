@@ -616,6 +616,75 @@ defmodule PortfolixirWeb.AccountsMergeLiveTest do
       refute text =~ ~r/\b\d{4}-\d{2}-\d{2}\b/
     end
 
+    # User story (S35 closing act; ADR-0050 §16 invariant 9, R-016):
+    # As the operator merging two cash accounts that both recorded a deposit
+    # and a buy of a depot in a view,
+    # I want the preview to list the external flows removing the duplicates
+    # drops, a view's boundary included, as the depot and the security
+    # merge show theirs,
+    # so that I see which view's return moves before I choose.
+    #
+    # Acceptance criteria:
+    # - The flow section lists the API's "true" flow_changes in order: the
+    #   collapsed deposit "removed" in Tagesgeld (alt), -100.00 EUR at the
+    #   booked value; the collapsed buy "removed at the view boundary" in
+    #   View “Core view”, -440.00 EUR at the booked value.
+    # - German reads "entfällt an der Ansichtsgrenze", "Ansicht „Core view“"
+    #   and "-440,00 EUR zum gebuchten Wert".
+    test "step 2 lists the external flows a collapse removes, a view's boundary included",
+         ctx do
+      depot = depot!(ctx.portfolio, ctx.target, "Depot 1")
+      security = security!("Synthetic View ETF", "SVIEW")
+      {:ok, core} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Core"})
+      :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [core.id])
+      {:ok, core_view} = Buckets.create_view(Actor.owner_ui(), %{name: "Core view"})
+
+      :ok =
+        Buckets.set_view_buckets(Actor.owner_ui(), core_view, [core.id], [], include_all: false)
+
+      s_deposit = book!(ctx, ctx.source, "deposit", "100.00", ~D[2025-01-02])
+      book!(ctx, ctx.target, "deposit", "100.00", ~D[2025-01-02])
+      s_buy = buy!(ctx, depot, ctx.source, security, "5", "88.00", ~D[2025-07-01])
+      buy!(ctx, depot, ctx.target, security, "5", "88.00", ~D[2025-07-01])
+
+      api =
+        MergeFlows.api_flow_changes(
+          "/api/v1/cash_accounts/#{ctx.source.id}/merge_preview?target_id=#{ctx.target.id}"
+        )
+
+      assert Enum.map(api, &{&1["kind"], &1["collapsed_transaction_id"]}) == [
+               {"removed", s_deposit.id},
+               {"boundary_removed", s_buy.id}
+             ]
+
+      {:ok, view, _html} = live(ctx.conn, "/portfolios")
+      to_preview(view, ctx.source, ctx.target)
+
+      MergeFlows.assert_parity(view, "#merge-dialog", api)
+
+      assert MergeFlows.cells(view, "#merge-dialog") == [
+               [
+                 "2025-01-02",
+                 "removed",
+                 "Deposit Tagesgeld (alt)",
+                 "—",
+                 "-100.00 EUR at the booked value"
+               ],
+               [
+                 "2025-07-01",
+                 "removed at the view boundary",
+                 "Buy · Synthetic View ETF View “Core view”",
+                 "—",
+                 "-440.00 EUR at the booked value"
+               ]
+             ]
+
+      text = german_dialog_text(ctx, ctx.source, ctx.target)
+      assert text =~ "entfällt an der Ansichtsgrenze"
+      assert text =~ "Ansicht „Core view“"
+      assert text =~ "-440,00 EUR zum gebuchten Wert"
+    end
+
     # The preview's cash half, worked: deposits on both, one transfer between
     # them, two equal interest bookings, an anchor on each side and a fee.
     defp example!(ctx) do

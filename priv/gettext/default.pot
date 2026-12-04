@@ -97,9 +97,9 @@ msgstr ""
 #: lib/portfolixir_web/live/imports_live.ex:494
 #: lib/portfolixir_web/live/imports_live.ex:2605
 #: lib/portfolixir_web/live/income_live.ex:1398
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:243
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:539
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:747
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:244
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:547
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:755
 #: lib/portfolixir_web/live/portfolio_accounts/merge_records.ex:267
 #: lib/portfolixir_web/live/portfolio_accounts_live.ex:425
 #: lib/portfolixir_web/live/securities/merge_preview.ex:711
@@ -299,7 +299,7 @@ msgstr ""
 #: lib/portfolixir_web/field_label.ex:30
 #: lib/portfolixir_web/live/dashboard/widgets/positions.ex:235
 #: lib/portfolixir_web/live/income_live.ex:623
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:356
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:364
 #: lib/portfolixir_web/live/securities/merge_preview.ex:713
 #: lib/portfolixir_web/live/securities_live.ex:2375
 #: lib/portfolixir_web/live/securities_live.ex:2487
@@ -367,8 +367,8 @@ msgstr ""
 #: lib/portfolixir_web/live/news_live.ex:492
 #: lib/portfolixir_web/live/portfolio/contribution_table.ex:211
 #: lib/portfolixir_web/live/portfolio/stacked_chart.ex:872
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:355
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:541
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:363
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:549
 #: lib/portfolixir_web/live/portfolio_accounts/merge_records.ex:392
 #: lib/portfolixir_web/live/risk/crash_section.ex:826
 #: lib/portfolixir_web/live/sale_hindsight_section.ex:437
@@ -2022,7 +2022,7 @@ msgid "Unassigned"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/cash_accounts.ex:81
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:244
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:245
 #: lib/portfolixir_web/live/transaction_management_live.ex:1798
 #: lib/portfolixir_web/live/transaction_management_live.ex:1826
 #: lib/portfolixir_web/live/transaction_management_live.ex:2156
@@ -2171,19 +2171,19 @@ msgstr ""
 msgid "Liquidity role"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1110
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1125
 #: lib/portfolixir_web/live/portfolio_accounts_live.ex:769
 #, elixir-autogen, elixir-format
 msgid "Free cash"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1111
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1126
 #: lib/portfolixir_web/live/portfolio_accounts_live.ex:772
 #, elixir-autogen, elixir-format
 msgid "Credit line"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1112
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1127
 #: lib/portfolixir_web/live/portfolio_accounts_live.ex:775
 #, elixir-autogen, elixir-format
 msgid "Reserve"
@@ -3605,7 +3605,7 @@ msgstr ""
 
 #: lib/portfolixir_web/field_label.ex:34
 #: lib/portfolixir_web/live/imports_live.ex:2608
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:542
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:550
 #: lib/portfolixir_web/live/securities/merge_preview.ex:714
 #: lib/portfolixir_web/live/transaction_management_live.ex:2160
 #: lib/portfolixir_web/live/transaction_management_live.ex:3501
@@ -5659,7 +5659,7 @@ msgstr ""
 #: lib/portfolixir_web/live/securities/stories_tab.ex:242
 #: lib/portfolixir_web/live/securities_live.ex:3609
 #: lib/portfolixir_web/live/securities_live.ex:7514
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:540
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:548
 #, elixir-autogen, elixir-format
 msgid "Kind"
 msgstr ""
@@ -7706,7 +7706,7 @@ msgstr ""
 msgid "Versions"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:869
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:881
 #: lib/portfolixir_web/live/risk/policy_rule_format.ex:132
 #, elixir-autogen, elixir-format
 msgid "View “%{name}”"
@@ -7749,7 +7749,7 @@ msgid "Amounts"
 msgstr ""
 
 #: lib/portfolixir_web/live/imports_live.ex:495
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:749
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:757
 #: lib/portfolixir_web/live/transaction_management_live.ex:2137
 #, elixir-autogen, elixir-format
 msgid "Booking"
@@ -8242,13 +8242,13 @@ msgstr ""
 msgid "different buckets"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1040
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1055
 #, elixir-autogen, elixir-format
 msgid "Buckets: %{names}"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1037
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1042
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1052
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1057
 #: lib/portfolixir_web/live/securities/merge_preview.ex:941
 #: lib/portfolixir_web/live/securities/merge_preview.ex:1620
 #, elixir-autogen, elixir-format
@@ -8279,129 +8279,129 @@ msgstr ""
 msgid "Merge into %{name}"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:165
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:166
 #, elixir-autogen, elixir-format
 msgid "%{name} after"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:190
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:191
 #, elixir-autogen, elixir-format
 msgid "Balances as of %{date}, computed from the bookings. The sum holds on every day either account has a booking and is checked before anything is saved."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:208
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:209
 #, elixir-autogen, elixir-format
 msgid "— they cancel out in the balance"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:216
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:217
 #: lib/portfolixir_web/live/securities/merge_preview.ex:587
 #, elixir-autogen, elixir-format
 msgid "— table"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:223
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:224
 #: lib/portfolixir_web/live/securities/merge_preview.ex:540
 #, elixir-autogen, elixir-format
 msgid "— choice below"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:236
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:237
 #: lib/portfolixir_web/live/portfolio_accounts/merge_records.ex:126
 #, elixir-autogen, elixir-format
 msgid "Set balances"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:237
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:238
 #, elixir-autogen, elixir-format
 msgid "adjusted so the merged history holds"
 msgstr ""
 
 #: lib/portfolixir_web/live/news_live.ex:750
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:245
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:246
 #, elixir-autogen, elixir-format
 msgid "Set"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:246
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:247
 #, elixir-autogen, elixir-format
 msgid "+ other account"
 msgstr ""
 
 #: lib/portfolixir_web/live/journal_live.ex:463
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:247
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:248
 #, elixir-autogen, elixir-format
 msgid "After"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:256
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:277
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:257
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:278
 #, elixir-autogen, elixir-format
 msgid "the one of %{name} on this day is dropped"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:283
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:284
 #, elixir-autogen, elixir-format
 msgid "“+ other account”: the other account's balance at the end of that day, from its bookings before the merge. On a day with two set balances, the target's carries the sum."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:350
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:358
 #, elixir-autogen, elixir-format
 msgid "Affected positions"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:357
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:413
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:430
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:365
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:421
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:438
 #, elixir-autogen, elixir-format
 msgid "Avg. cost"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:453
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:461
 #, elixir-autogen, elixir-format
 msgid "Rounding at a split: %{security} on %{date} (%{ratio}) — combined %{combined}, rounded apart %{separate} (%{difference}). Expected, not a refusal."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:543
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:551
 #, elixir-autogen, elixir-format
 msgid "Stands in"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:552
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:560
 #, elixir-autogen, elixir-format
 msgid "%{source} and %{target}"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:572
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:580
 #: lib/portfolixir_web/live/securities/merge_preview.ex:651
 #, elixir-autogen, elixir-format
 msgid "remove as duplicates"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:581
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:596
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:589
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:604
 #, elixir-autogen, elixir-format
 msgid "Balance after"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:585
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:593
 #: lib/portfolixir_web/live/securities/merge_preview.ex:661
 #, elixir-autogen, elixir-format
 msgid "Also changes: %{changes}"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:592
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:600
 #: lib/portfolixir_web/live/securities/merge_preview.ex:668
 #, elixir-autogen, elixir-format
 msgid "keep both"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:594
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:602
 #, elixir-autogen, elixir-format
 msgid "Every booking stands in %{target} afterwards."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:601
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:609
 #, elixir-autogen, elixir-format
 msgid "Equal means: same day, same kind, same amounts."
 msgstr ""
@@ -8411,130 +8411,130 @@ msgstr ""
 #: lib/portfolixir_web/live/securities/merge_preview.ex:658
 #: lib/portfolixir_web/live/securities/merge_preview.ex:675
 #: lib/portfolixir_web/live/securities/merge_preview.ex:738
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:613
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:825
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:621
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:833
 #, elixir-autogen, elixir-format
 msgid "%{quantity} shares"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:631
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:661
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:639
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:669
 #, elixir-autogen, elixir-format
 msgid "%{security} in %{depot} %{change} shares"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:679
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:687
 #, elixir-autogen, elixir-format
 msgid "a set balance of %{name} on %{date} absorbs %{amount}"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:907
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:922
 #, elixir-autogen, elixir-format
 msgid "“%{name}” is not kept: an import that names it already books to another account."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:912
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:927
 #, elixir-autogen, elixir-format
 msgid "%{target} keeps its cash account; the cash account of %{source} stays an account of its own."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:931
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:946
 #, elixir-autogen, elixir-format
 msgid "“%{name}” becomes a former name of %{target}. An import that names this account books to %{target} afterwards."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:939
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:954
 #, elixir-autogen, elixir-format
 msgid "%{names} become former names of %{target}. An import that names them books to %{target} afterwards."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:962
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:977
 #: lib/portfolixir_web/live/securities/merge_preview.ex:1151
 #, elixir-autogen, elixir-format
 msgid "Merging is not possible: %{reason}"
 msgstr ""
 
 #: lib/portfolixir_web/live/delete_preview_dialog.ex:535
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:972
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:987
 #: lib/portfolixir_web/live/securities/merge_preview.ex:1178
 #, elixir-autogen, elixir-format
 msgid "Check again"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1056
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1071
 #, elixir-autogen, elixir-format
 msgid "an account cannot be merged into itself."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1059
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1074
 #, elixir-autogen, elixir-format
 msgid "a depot cannot be merged into itself."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1061
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1076
 #: lib/portfolixir_web/live/securities/merge_preview.ex:1437
 #, elixir-autogen, elixir-format
 msgid "the target no longer exists."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1064
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1079
 #, elixir-autogen, elixir-format
 msgid "the two belong to different portfolio records."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1067
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1082
 #, elixir-autogen, elixir-format
 msgid "the accounts hold different currencies, and a merge never converts an amount."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1070
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1085
 #, elixir-autogen, elixir-format
 msgid "the accounts have different liquidity roles."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1073
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1088
 #, elixir-autogen, elixir-format
 msgid "the two sit in different buckets, so the views would change retroactively."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1083
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1098
 #, elixir-autogen, elixir-format
 msgid "a set balance still carries an import hash from before the import-hash check and cannot be adjusted."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1087
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1102
 #: lib/portfolixir_web/live/securities/merge_preview.ex:1440
 #, elixir-autogen, elixir-format
 msgid "a check of the merge did not hold."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1090
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1105
 #, elixir-autogen, elixir-format
 msgid "Remedy: give the position the same buckets in both depots, then check again."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1094
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1109
 #, elixir-autogen, elixir-format
 msgid "Remedy: change that booking's kind back to the one it was imported as, or delete it, then check again."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1101
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1116
 #: lib/portfolixir_web/live/securities/merge_preview.ex:1667
 #, elixir-autogen, elixir-format
 msgid "Remedy: go back and choose another target."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1104
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1119
 #, elixir-autogen, elixir-format
 msgid "Remedy: align the two, or go back and choose another target, then check again."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1133
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1148
 #, elixir-autogen, elixir-format
 msgid "balance of %{name} %{before} → %{after} %{currency}"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1152
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1167
 #, elixir-autogen, elixir-format
 msgid "bookings of %{name} %{before} → %{after}"
 msgstr ""
@@ -8594,85 +8594,85 @@ msgid_plural "Choice for %{count} equal bookings missing"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:169
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:170
 #, elixir-autogen, elixir-format
 msgid "%{amount} %{currency} if the equal booking is removed (%{difference})"
 msgid_plural "%{amount} %{currency} if the %{count} equal bookings are removed (%{difference})"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:198
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:334
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:199
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:342
 #, elixir-autogen, elixir-format
 msgid "booking moves to %{name}"
 msgid_plural "bookings move to %{name}"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:203
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:204
 #, elixir-autogen, elixir-format
 msgid "transfer between the two accounts is dropped"
 msgid_plural "transfers between the two accounts are dropped"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:214
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:215
 #, elixir-autogen, elixir-format
 msgid "set balance is adjusted"
 msgid_plural "set balances are adjusted"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:215
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:216
 #, elixir-autogen, elixir-format
 msgid ", %{count} is dropped"
 msgid_plural ", %{count} are dropped"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:222
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:223
 #, elixir-autogen, elixir-format
 msgid "booking is equal in both accounts"
 msgid_plural "bookings are equal in both accounts"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:229
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:230
 #, elixir-autogen, elixir-format
 msgid "linked depot moves to %{name}"
 msgid_plural "linked depots move to %{name}"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:339
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:347
 #, elixir-autogen, elixir-format
 msgid "security transfer between the two depots is dropped"
 msgid_plural "security transfers between the two depots are dropped"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:347
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:355
 #, elixir-autogen, elixir-format
 msgid "equal booking"
 msgid_plural "equal bookings"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:529
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:537
 #, elixir-autogen, elixir-format
 msgid "%{count} equal booking in both accounts"
 msgid_plural "%{count} equal bookings in both accounts"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:574
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:582
 #, elixir-autogen, elixir-format
 msgid "The booking from %{source} is deleted."
 msgid_plural "The %{count} bookings from %{source} are deleted."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1048
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1063
 #: lib/portfolixir_web/live/securities/merge_preview.ex:1358
 #, elixir-autogen, elixir-format
 msgid "for %{count} position the buckets differ, so the views would change retroactively."
@@ -8680,7 +8680,7 @@ msgid_plural "for %{count} positions the buckets differ, so the views would chan
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:565
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:573
 #, elixir-autogen, elixir-format
 msgid "in %{source} and %{target}"
 msgstr ""
@@ -9644,7 +9644,7 @@ msgid_plural "%{count} internal transfers are dropped: both accounts of each are
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1014
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1029
 #, elixir-autogen, elixir-format
 msgid "Buy without an amount in %{account} on %{date} · no. %{id}"
 msgstr ""
@@ -9659,17 +9659,17 @@ msgstr ""
 msgid "Remedy: delete the split with the wrong ratio in the Transactions tab, then check again."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1099
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1114
 #, elixir-autogen, elixir-format
 msgid "Remedy: record that booking's amount in the Transactions tab, then check again."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1006
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1021
 #, elixir-autogen, elixir-format
 msgid "Sell without an amount in %{account} on %{date} · no. %{id}"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:987
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1002
 #, elixir-autogen, elixir-format
 msgid "Set balance of %{account} on %{date} · no. %{id}"
 msgstr ""
@@ -9679,7 +9679,7 @@ msgstr ""
 msgid "Split on %{date} · no. %{id}"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1077
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1092
 #, elixir-autogen, elixir-format
 msgid "a set balance would need more decimal places than an amount can hold, because a trade was booked without its amount."
 msgstr ""
@@ -9796,7 +9796,7 @@ msgstr ""
 msgid "Nothing was merged: the merge did not finish, and it was rolled back. Check again."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:179
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:180
 #, elixir-autogen, elixir-format
 msgid "%{amount} %{currency} if the equal booking is kept (%{difference})"
 msgid_plural "%{amount} %{currency} if the %{count} equal bookings are kept (%{difference})"
@@ -9832,7 +9832,7 @@ msgstr ""
 #: lib/portfolixir_web/live/imports_live.ex:4353
 #: lib/portfolixir_web/live/securities/merge_preview.ex:846
 #: lib/portfolixir_web/live/securities/merge_preview.ex:1352
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:941
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:956
 #, elixir-autogen, elixir-format
 msgid "“%{name}”"
 msgstr ""
@@ -11658,7 +11658,7 @@ msgstr ""
 msgid "Every booking across accounts and depots"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:920
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:935
 #, elixir-autogen, elixir-format
 msgid "%{source} is deleted afterwards. This cannot be undone; the journal records every changed booking."
 msgstr ""
@@ -12306,9 +12306,9 @@ msgstr ""
 msgid "Realized %{year}"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:360
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:416
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:433
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:368
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:424
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:441
 #, elixir-autogen, elixir-format
 msgid "Realized (moving avg.)"
 msgstr ""
@@ -12531,7 +12531,7 @@ msgctxt "identifier kind"
 msgid "WKN"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:439
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:447
 #, elixir-autogen, elixir-format
 msgid "In each cell before above (%{source} + %{target}, or %{source} · %{target}), after below. Avg. cost and “Realized (moving avg.)”: the depot's result by moving average over both depots' buys, in the security's currency, fees and taxes not included. Quantity per security = the sum of both depots, checked on every day; the market value of both depots together stays the same. Realized gains by FIFO (Cash flow → Trades, a security's Trades tab) do not change unless equal bookings are removed as duplicates, which takes them out of the queue: the FIFO queue belongs to the security, not the depot."
 msgstr ""
@@ -14178,97 +14178,97 @@ msgstr[1] ""
 msgid "— there the lots are split and the holding is not"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:737
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:745
 #, elixir-autogen, elixir-format
 msgid "Each listed day's flow changes by these entries alone; the return from that day on also reads the removed units no longer held. The preview therefore lists the flows, not a recomputed return."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:748
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:756
 #, elixir-autogen, elixir-format
 msgid "Effect"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:724
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:732
 #, elixir-autogen, elixir-format
 msgid "External flows"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:711
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:719
 #, elixir-autogen, elixir-format
 msgid "External flows: none is removed or moved; the return reads the same flows."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:751
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:759
 #, elixir-autogen, elixir-format
 msgid "Flow"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:790
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:798
 #, elixir-autogen, elixir-format
 msgid "One entry per flow of the time-weighted return that removing the duplicates drops or moves · amounts in the account's currency"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:728
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:736
 #, elixir-autogen, elixir-format
 msgid "Removed: a collapsed inbound or outbound delivery, an external flow of its portfolio on its date. Quantity: the change in the units of that flow; the amount at the booked price, without a price at the day's price."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:734
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:742
 #, elixir-autogen, elixir-format
 msgid "Set balance: the cash of a removed booking that its account's next set balance absorbs as its residual."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:750
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:758
 #, elixir-autogen, elixir-format
 msgid "Shares"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:731
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:739
 #, elixir-autogen, elixir-format
 msgid "View boundary: a transfer, buy or sell with exactly one leg in the view, a flow across its boundary and none of the portfolio's; one entry per view."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:740
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:748
 #, elixir-autogen, elixir-format
 msgid "View membership is read as it stands; the merge does not change it."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:876
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:891
 #, elixir-autogen, elixir-format
 msgid "absorbed by the set balance"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:886
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:901
 #, elixir-autogen, elixir-format
 msgid "at the booked price"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:888
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:903
 #, elixir-autogen, elixir-format
 msgid "at the booked value"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:887
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:902
 #, elixir-autogen, elixir-format
 msgid "at the day's price"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:874
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:889
 #, elixir-autogen, elixir-format
 msgid "removed"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:875
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:890
 #, elixir-autogen, elixir-format
 msgid "removed at the view boundary"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:749
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:757
 #, elixir-autogen, elixir-format
 msgid "where"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:725
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:733
 #, elixir-autogen, elixir-format
 msgid "with “remove as duplicates”"
 msgstr ""
@@ -20757,12 +20757,12 @@ msgstr ""
 msgid "The new bookings move %{amount}."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:487
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:495
 #, elixir-autogen, elixir-format
 msgid "%{security} in %{depot}"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:446
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:454
 #, elixir-autogen, elixir-format
 msgid "A row “in” another depot is a position the merge restates there: a transfer between %{source} and that depot then carries the cost of the merged position. Before above, after below."
 msgstr ""

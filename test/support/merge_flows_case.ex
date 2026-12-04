@@ -4,8 +4,8 @@ defmodule PortfolixirWeb.MergeFlowsCase do
   `ux-design-2026-11-02-sprint23/01` ①b), read the way the operator reads
   it, and its parity with the API's `flow_changes` for the same pair: one
   row per entry, in the API's order, with its kind, date, collapsed booking,
-  quantity and amount. Used by the depot and the security merge LiveView
-  tests; every figure in them is synthetic.
+  quantity and amount. Used by the cash, the depot and the security merge
+  LiveView tests; every figure in them is synthetic.
   """
   import ExUnit.Assertions
   import Phoenix.ConnTest
@@ -122,6 +122,11 @@ defmodule PortfolixirWeb.MergeFlowsCase do
 
   defp amount_text(%{"change" => change, "currency_code" => currency}),
     do: "#{PortfolixirWeb.Format.money(Decimal.new(change), "en")} #{currency}"
+
+  # The cash merge preview's entries carry no currency_code (the account's
+  # currency is the preview's): the figure the row starts with.
+  defp amount_text(%{"change" => change}),
+    do: PortfolixirWeb.Format.money(Decimal.new(change), "en")
 
   defp find(view, scope, selector) do
     view
