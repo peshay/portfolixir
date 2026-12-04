@@ -12027,3 +12027,92 @@ neither control.
   buttons wrap under it, the delete after „Fertig“, every target 44 px
   high. Measured by `test/browser/dashboard_edit.js` in its „bar“ mode at
   393 and 1200 px, with its „bar-attack“ mode.
+
+## Amendment 2026-12-04 — The import preview: what the confirm books *(Sprint 35 P3; the security triage of 2026-11-11, N-03's second half and its D-3, #1491, #1534; board `mockups/ux-design-2026-12-04-sprint35/01`, variant A, adopted by the owner's silence; `app.css` under „Imports: what the confirm books“)*
+
+The chips „Anzahl nach Art“ are gone. They counted every entry of the
+file, the already-imported ones included, so a sum beside them would have
+stated more than the confirm books. In their place, under the summary
+cards, the preview says what the confirm books.
+
+### The table „Was die Bestätigung bucht“ ②
+
+- **Placement:** an `h3` „Was die Bestätigung bucht“, then a
+  `.data-table` in its own `.data-table-wrapper.import-books`, then the
+  basis line. The wrapper is a labelled region (`role="region"`,
+  `aria-labelledby` the heading, `tabindex="0"`, so a keyboard reaches
+  its scroller).
+- **Columns:** Art · Anzahl · Summe · Größter Betrag. The three figure
+  columns are `.num`: right-aligned, tabular figures, never wrapped.
+- **One row per kind and currency.** Amounts are never added across
+  currencies. The kinds come in a fixed order: Kauf, Verkauf, Dividende,
+  Einlage, Entnahme, Zinsen, Gebühren, Steuern, Steuererstattung,
+  Umbuchung, then the share-only kinds. Within a kind the currencies are
+  in alphabetical order.
+- **The figures:** Summe is the sum of the cash the bookings move.
+  Größter Betrag is the single booking with the largest absolute amount.
+  Both are signed as the booking moves its account, with `+` or `-` and
+  the currency code (`Format.signed_decimal`, two places). A transfer
+  reads as its sending leg. A kind that moves no cash (a delivery, a
+  security transfer) has its count and a dash in both figure columns.
+- **No sign colour.** A buy's minus is cash leaving the account, not a
+  loss, so the figures stay in the text colour. This is an exception to
+  "Sign colour holds in every data table" for a table of cash
+  movements.
+- **The currency-repeat row** (`tr.import-books__currency`) continues the
+  kind above it. Its kind cell shows nothing, and the row above drops its
+  foot seam, so the two read as one kind. **For a screen reader** each
+  row's kind cell is the row header (`th scope="row"`), and a repeat
+  row's holds the kind as visually hidden text (`.visually-hidden`). A
+  screen reader therefore names the kind on every row and announces each
+  figure under its row and column.
+- **The kind column stays.** Its cells (the row headers and the head's
+  first cell) are sticky at the wrapper's left edge. They are opaque on
+  striped and hovered rows, and the seam is an inset shadow, as
+  `.col-subject` pins the other edge. The rule is inert while the table
+  fits. At 390 px the table scrolls sideways inside its frame, and the
+  page does not.
+- **The basis line** (`.import-books__basis`, 12 px, muted): „Nur die
+  neuen Buchungen, unter der aktuellen Zuordnung. Bereits importierte,
+  zurückgehaltene und interne Umbuchungen sind nicht dabei. Beträge so,
+  wie sie das Konto bewegen.“ The board's „deiner Zuordnung“ addressed
+  the reader, which the microcopy voice rule refuses
+  (`test/invariants/microcopy_voice_test.exs`).
+
+### The account line ①
+
+Under each cash account's count line in the mapping, a block line
+(`.mapping-count__cash`, 12 px, weight 500, muted) reads „Saldo bewegt
+sich um **+1.499.467,00 EUR**“. The figure is bold, in the text colour,
+and never broken. An account in two currencies lists both, separated by
+„ · “. An account the confirm books nothing on has no line. **Depots get
+no amount**: a quantity per security would be a second table, and a buy
+at a misread price already shows in its amount.
+
+### Where the figures come from, and their states
+
+- **The dry run.** The figures are the dry run's own bookings (`Applier`,
+  `simulated_row`; `Imports.reimport_counts/2`'s `amounts`), under the
+  operator's current mapping. They are what the confirm writes, and their
+  sums equal the ledger's cash moved by the confirm, per account and per
+  kind and currency (`Portfolixir.Imports.PreviewAmountsTest`). A preview
+  before the first import counts against an empty portfolio, the one the
+  confirm books into.
+- **Before the dry run answers** the table's place holds only the
+  recomputing cue „Beträge werden gezählt · wird neu berechnet“
+  (`aria-busy`). The hash layers alone state no amount.
+- **While a recount runs** (the operator changed a choice), the table and
+  every account line dim at once (`aria-busy`, the `.stale-value`
+  treatment). After half a second the cue „vor der Wahl gezählt · wird
+  neu berechnet“ stands under the table. Every account line dims, not
+  only the changed row's, because another row's choice (a transfer's
+  other leg) moves an account too.
+- **A dry run that stopped** (an account still to decide, another change
+  in flight) states no amount and says so in one muted sentence.
+- **The privacy mode** hides every figure of the table and of the account
+  lines as the bar. The kinds and the counts stay.
+- **The done page is unchanged.**
+
+Measured by `test/browser/import_preview_amounts.js` at 1200 and 390 px,
+in Inter and in DejaVu Sans, with a 13-digit deposit, a kind in two
+currencies and a long account name.
