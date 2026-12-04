@@ -187,6 +187,9 @@ defmodule PortfolixirWeb.ImportsPreviewAmountsLiveTest do
   # Acceptance criteria:
   # - The line's text reads „Saldo bewegt sich um 0,00 EUR. Die neuen
   #   Buchungen …“, the stop visually hidden.
+  # - Each amount of the why sentence keeps its figure and its currency on
+  #   one line: they are joined by a no-break space (the UAT persona's
+  #   finding 4, „+1.502.000,00“ | „EUR auf.“ at 1200 px).
   test "the account line's figure ends its sentence before the why sentence", %{conn: conn} do
     test_cash = stored_test_cash!()
 
@@ -208,6 +211,16 @@ defmodule PortfolixirWeb.ImportsPreviewAmountsLiveTest do
     line = row("cash", "Test-Cash") <> " [data-role='mapping-cash']"
 
     assert text(view, line) =~ ~r/^Saldo bewegt sich um 0,00 EUR\. Die neuen Buchungen bewegen/
+
+    why_text =
+      view
+      |> element(line <> " [data-role='mapping-cash-why']")
+      |> render()
+      |> Floki.parse_fragment!()
+      |> Floki.text()
+
+    assert why_text =~ "+100,00\u00A0EUR. Davon"
+    assert why_text =~ "+100,00\u00A0EUR auf."
 
     assert view
            |> element(line <> " .visually-hidden")

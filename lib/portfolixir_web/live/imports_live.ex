@@ -2935,7 +2935,7 @@ defmodule PortfolixirWeb.ImportsLive do
     else
       [
         gettext("The new bookings move %{amount}.",
-          amount: signed_amount(cause.booked, currency)
+          amount: why_amount(cause.booked, currency)
         )
       ] ++ absorbed_why(cause, currency) ++ ahead_why(cause, currency)
     end
@@ -2947,19 +2947,24 @@ defmodule PortfolixirWeb.ImportsLive do
       else: [
         gettext("Of that, the set balance of %{date} absorbs %{amount}.",
           date: Format.date(date),
-          amount: signed_amount(absorbed, currency)
+          amount: why_amount(absorbed, currency)
         )
       ]
   end
 
   defp absorbed_why(_cause, _currency), do: []
 
+  # An amount inside a sentence keeps its figure and its currency on one
+  # line: a no-break space joins them (the closing act's UAT, finding 4).
+  defp why_amount(value, currency),
+    do: "#{Format.signed_decimal(value, 2)}\u00A0#{currency}"
+
   defp ahead_why(%{ahead: ahead}, currency) do
     if Decimal.equal?(ahead, 0),
       do: [],
       else: [
         gettext("Of that, %{amount} is dated after today and counts only from its date.",
-          amount: signed_amount(ahead, currency)
+          amount: why_amount(ahead, currency)
         )
       ]
   end
