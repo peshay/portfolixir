@@ -248,7 +248,7 @@ Ansicht lässt sich als Lesezeichen speichern oder verlinken:
 - `?since=<ISO8601>` — der **Geändert-seit**-Schnitt (siehe unten); die Chips
   *Heute / 7 Tage / 30 Tage* schreiben hier ein konkretes ISO-Datum, sodass
   der Link bedeutet, was er beim Teilen bedeutete.
-- `?dq=stale_quote|missing_quote|missing_logo|missing_fx|two_scales|implausible_quote|currency_mismatch`
+- `?dq=stale_quote|missing_quote|missing_logo|missing_fx|two_scales|implausible_quote|currency_mismatch|asset_class_outside_set`
   — die Datenqualitäts-Schnellfilter: kein Kurs in den letzten 7 Tagen
   (inklusive „gar kein Kurs"); gar kein Kurs; kein hinterlegtes Logo; *Kein
   Wechselkurs* (Issue #717): bepreist, aber ohne gespeicherten Kurs von
@@ -271,7 +271,17 @@ Ansicht lässt sich als Lesezeichen speichern oder verlinken:
   Übersicht sinken mit ihm; reaktiviert, steht es wieder in denen, auf die es passt.
   *Währung abweichend* behält ein stillgelegtes Wertpapier, das Sie noch
   halten, wie *Kurs passt nicht zu Buchungen*: Sein Wert in der Summe ist so
-  falsch wie zuvor.
+  falsch wie zuvor. *Anlageklasse außerhalb der Liste* (Issue #1494) nennt
+  die Wertpapiere, deren gespeicherte Anlageklasse keine der Klassen ist:
+  den Schlüssel einer Gruppe des Anlageklassen-Baums (*Hebelprodukte*,
+  *Anlageprodukte*), den eine Verschiebung speicherte, bevor eine solche
+  Verschiebung abgelehnt wurde (siehe *Klassifizierungen* unten), oder
+  einen anderen Code. Die Aufteilung nach Anlageklasse ordnet ein solches
+  Wertpapier keiner Klasse zu. Die Liste sagt das über ihren Zeilen, mit der
+  Abhilfe: Die Klasse jedes Wertpapiers selbst setzen, unter
+  **Bearbeiten** oder per Verschieben im Baum *Anlageklasse*; nichts wird
+  automatisch geändert. Sie behält eine Benchmark und ein stillgelegtes
+  Wertpapier, und der Zähler der Übersicht für die gehaltenen öffnet sie.
   Dieselben Bedingungen sind im Filter-Bedienelement unter **Datenqualität**
   direkt wählbar — der Link von der Übersicht ist eine Abkürzung dorthin,
   nicht der einzige Weg. Die Zahlen der Übersicht öffnen jede Liste mit
@@ -400,7 +410,9 @@ und beide lesen dieselbe Vorschau.
 
 Die Vorschau zeigt alles, was die Zusammenführung tut, bevor etwas
 geschrieben wird: die Position beider Wertpapiere in jedem Depot vorher und
-nachher, die realisierten Gewinne (FIFO) je Abschlussjahr und den noch
+nachher, gezählt, wie die Bestände des Vermögens sie zählen (seit Sprint 35,
+Issue #1584: eine Buchung mit Datum nach heute steht erst ab ihrem Datum in
+der Zahl), die realisierten Gewinne (FIFO) je Abschlussjahr und den noch
 offenen Einstand vorher und nachher, die Buchungen, die bei beiden stehen (Sie entscheiden, ob es
 Duplikate sind — nichts ist vorausgewählt), die Splits, die zusammenfallen,
 die Kurse, die Klassifizierungs- und Planzeilen, die Termine und die
@@ -1218,7 +1230,15 @@ einem Dialog:
    Position Stückzahl, Durchschnittskosten und *Realisiert (gleit. Ø)* — das
    Ergebnis des Depots nach gleitendem Durchschnitt — vorher und nachher
    sowie einen Split, dessen Rundung sich unterscheidet, sobald beide
-   Historien vereint sind. Die realisierten Gewinne nach FIFO (Cashflow →
+   Historien vereint sind. Diese Zahlen falten jede Buchung des Wertpapiers
+   in jedem Depot des Portfolios, wie die Bestände des Vermögens (seit
+   Sprint 35, Issue #1511): Anteile, die aus einem dritten Depot umgebucht
+   wurden, tragen den Einstand, den sie dort hatten, wo sie früher mit einem
+   Einstand von 0 standen, und eine Buchung mit Datum nach heute steht erst
+   ab ihrem Datum in der Zahl. Ändert sich eine Buchung eines solchen
+   Wertpapiers in irgendeinem Depot, während die Vorschau offen ist, hält
+   das die Zusammenführung an, wie eine Änderung an den beiden Konten
+   (unten). Die realisierten Gewinne nach FIFO (Cashflow →
    Trades, der Trades-Tab eines Wertpapiers) ändern sich nicht, außer gleiche
    Buchungen werden als Duplikate entfernt, was sie aus der Reihe nimmt: Ihre
    Reihe gehört dem Wertpapier, nicht dem Depot. **Buchungen, die in beiden Konten
@@ -1227,7 +1247,12 @@ einem Dialog:
    *als Duplikate entfernen* oder *beide behalten*, jede mit dem Saldo, zu
    dem sie führt (bei Geldkonten); *als Duplikate entfernen* nennt außerdem,
    was es außerhalb der beiden ändert, etwa den Saldo eines anderen Kontos
-   oder die Stückzahl einer Position. Keine ist vorausgewählt, und der Knopf
+   oder die Stückzahl einer Position. Die Änderung einer Position ist die,
+   die die Bestände zeigen werden (seit Sprint 35, Issue #1512), durch die
+   Splits des Portfolios: Das Entfernen eines Kaufs von 3 Stück, gebucht vor
+   einem Split 2:1, ändert die Position um -6 Stück, nicht um -3, und das
+   Entfernen eines Kaufs mit Datum nach heute ändert sie gar nicht. Keine
+   ist vorausgewählt, und der Knopf
    **In … zusammenführen** bleibt deaktiviert, mit dem Grund daneben, bis
    Sie wählen. Bei Depots (und bei Wertpapieren) folgt auf die Wahl der
    Abschnitt **Externe Zu- und Abflüsse — bei „als Duplikate entfernen“**:
@@ -1245,7 +1270,11 @@ einem Dialog:
    Zeile. Ändert sich nichts, sagt das eine Zeile: *Externe Zu- und
    Abflüsse: Keiner entfällt oder wandert; die Rendite liest dieselben
    Flüsse.* Die API liefert dieselbe Liste als `flow_changes` mit ihrem
-   `flow_basis`.
+   `flow_basis`. Bei Geldkonten nennt der Dialog die gesetzten Salden, die
+   den Geldbetrag einer entfernten Buchung aufnehmen; die Geldkonto-Vorschau
+   der API nennt nach derselben Regel (seit Sprint 35, Issue #1522) auch
+   einen entfernten Kauf, Verkauf oder eine entfernte Umbuchung mit genau
+   einem Bein in einer Ansicht als an der Grenze dieser Ansicht entfallen.
 
 Die Bestätigung wendet genau den Plan an, den die Vorschau zeigte: Die
 Buchungen, die verknüpften Depots und die angepassten gesetzten Salden ziehen
@@ -1615,7 +1644,16 @@ Zeilen sind nach Monaten gegliedert, und jeder Monatskopf trägt den Monat und
 allein seine **Anzahl** — *September 2026*, *6 Transaktionen* (Issue #1083):
 Eine Summe über Käufe, Einlagen, Verkäufe und einen gesetzten Saldo wäre
 weder ein Geldfluss noch ein Umsatz, also bleiben die Summen in der
-Zusammenfassung, deren Grundlagenzeile sagt, was sie addieren.
+Zusammenfassung, deren Grundlagenzeile sagt, was sie addieren. Eine
+Umbuchung zwischen Konten zweier Währungen, gespeichert, bevor eine solche
+Umbuchung abgelehnt wurde (#1490), hat einen Betrag in zwei Währungen
+bewegt, darum kann keine Summe einer Währung sie fassen (seit Sprint 35,
+Issue #1577): Die Zusammenfassung zählt sie bei ihrer Art, lässt sie aus
+jeder Summe heraus und sagt, wie viele sie für den aktuellen Filter
+herausgelassen hat, „*1 Umbuchung über zwei Währungen nicht summiert*“, mit
+Link auf `?dq=cross_currency_transfer`, wo jede mit ihrer Abhilfe steht.
+Eine Art, deren Buchungen alle herausgelassen sind, zeigt „—“ für ihre
+Summen.
 
 Neben den Konto- und Art-Chips sitzen die **Geändert-seit**-Chips (*Heute /
 7 Tage / 30 Tage*, Issue #731): sie verengen die Historie auf Transaktionen,
@@ -1650,7 +1688,15 @@ im Buchungsformular angeben (Bearbeiten): …. Nichts wird automatisch
 geändert."); in seinen Aktionen stehen **Alle Buchungen zeigen** und, bei
 Splits eines Wertpapiers, **Split erfassen** bei diesem Wertpapier. Der
 Split-Hinweis nennt jedes fehlende Portfolio und die Stücke, die es vor dem
-Datum hielt. Der Betrag jeder Zeile bekommt eine zweite Zeile mit der Zahl,
+Datum hielt. `?dq=cash_mismatch` nennt jeden Kauf oder Verkauf, der seinen
+Betrag speichert und entweder keinen Abrechnungsbetrag trägt oder in einer
+Währung gebucht ist — der des Trades, seines Verrechnungskontos und seines
+Wertpapiers —, und dessen Betrag nicht zu Menge × Preis mit seinen Gebühren
+und Steuern passt. Seit Sprint 35 (Issue #1493) nimmt ein Abrechnungsbetrag
+einen solchen Trade in einer Währung weder von der Liste noch an der Regel
+vorbei, wenn er korrigiert wird: Er nimmt nur einen Trade über Währungen
+hinweg aus, den *Geldbetrag und Abrechnung stimmen überein* (unten) prüft.
+Der Betrag jeder Zeile bekommt eine zweite Zeile mit der Zahl,
 die die Prüfung vergleicht: *aus den Zahlen: 816,00* (Menge × Preis mit
 Gebühren und Steuern, neben gespeicherten 806,00) oder *Abrechnungsbetrag
 zum eigenen Kurs 0,93: 1.860,00 EUR* (der Abrechnungsbetrag, den der eigene
@@ -1880,7 +1926,17 @@ Baums; eigene Bäume behalten in jeder Sprache den Namen, den du ihnen gegeben
 hast.
 Der Anlageklassen-Baum ist eine editierbare Taxonomie: die Klasse eines
 Wertpapiers wird aus einem inferierten Standard vorbelegt und durch Ziehen
-zwischen Kategorien korrigiert.
+zwischen Kategorien korrigiert. Ein Wertpapier wandert nur auf eine Klasse,
+nie auf eine Gruppe von Klassen (Issue #1494): *Hebelprodukte* und
+*Anlageprodukte* fassen Klassen zusammen und sind selbst keine, darum wird
+eine Verschiebung auf eine von ihnen abgelehnt, nichts wird gespeichert,
+und die Seite sagt den Grund in ihrer Ergebniszeile, die den Fokus erhält:
+*Nicht verschoben: „Hebelprodukte“ fasst Anlageklassen zusammen und ist
+selbst keine. Eine ihrer Klassen wählen: Optionsschein, Knock-out-Produkt,
+Faktor-Zertifikat.* Ein Wertpapier, das eine Verschiebung vor dieser
+Ablehnung mit dem Schlüssel einer Gruppe gespeichert hat, nennt die
+Datenqualitäts-Menge *Anlageklasse außerhalb der Liste* (siehe *Verlinkbare
+Filter*), ohne es umzuschreiben.
 
 Ein Baum hat höchstens 32 Ebenen. **Hinzufügen** unter einer Kategorie auf
 Ebene 32 wird oben auf der Seite abgelehnt, mit der gewählten Oberkategorie,
@@ -2872,13 +2928,20 @@ ist daher falsch"), mit Link auf `?dq=currency_mismatch&holding=held`; die
 Menge lässt Benchmarks und stillgelegte Wertpapiere aus, außer einem noch
 gehaltenen stillgelegten, und ein Wertpapier, für das noch keine
 Synchronisierung eine Währung gelesen hat, ist noch unbekannt und wird nie
-gezählt. Ein Befund erscheint nur, solange seine gehaltene Zahl größer als
+gezählt. Seit Sprint 35 (Issue #1494) zählt sie danach die gehaltenen
+Wertpapiere, die mit einer Anlageklasse außerhalb der Liste gespeichert
+sind („ein gehaltenes Wertpapier, dessen gespeicherte Anlageklasse keine
+der Klassen ist — die Aufteilung nach Anlageklasse ordnet es keiner Klasse
+zu“), mit Link auf `?dq=asset_class_outside_set&holding=held` und der Zahl
+des Katalogs daneben. Ein Befund erscheint nur, solange seine gehaltene
+Zahl größer als
 null ist: Ist jede gehaltene Zahl 0, nennt die Zeile kein Wertpapier, auch
 wenn der Katalog noch verkaufte oder nie gehaltene enthält; diese bleiben
 unter **Wertpapiere** über die Chips der Datenqualität (*Kurs veraltet*,
 *Kein Kurs*, *Kein Wechselkurs*, *Währung abweichend*, *Ohne
-Anlageklasse*) und `?dq=missing_logo`, `?dq=two_scales` oder
-`?dq=implausible_quote` erreichbar, und für Ihren Agenten über
+Anlageklasse*) und `?dq=missing_logo`, `?dq=two_scales`,
+`?dq=implausible_quote` oder `?dq=asset_class_outside_set` erreichbar, und
+für Ihren Agenten über
 `GET /api/v1/securities?data_quality=…` (`holding_status=held` liefert die
 Zahl der Übersicht). Fünf Befunde aus dem Hauptbuch
 schließen die Zeile (Sprint 23), jeder nur, wenn sein Zähler größer als null
@@ -2902,7 +2965,8 @@ Anlageklasse"). Der Hinweis nimmt die höchste vorhandene Stufe an: Problem,
 solange eine Anleihe auf zwei Skalen bepreist ist, die Kurse eines
 gehaltenen Wertpapiers nicht zu seinen Buchungen passen, ein Anbieter eine
 andere Währung meldet oder einer der vier Hauptbuch-Befunde außer einer
-Buchung mit Datum nach heute steht, Achtung, solange ein Kurs veraltet ist
+Buchung mit Datum nach heute steht, Achtung, solange ein Kurs veraltet ist,
+die Anlageklasse eines gehaltenen Wertpapiers außerhalb der Liste liegt
 oder eine Buchung nach heute datiert ist, sonst
 Hinweis, jeweils nach den gehaltenen Zahlen.
 Die Zeile erscheint nur, wenn mindestens ein Zähler größer als null ist;
@@ -3280,7 +3344,12 @@ heruntergerechnet, sodass ein Jahrzehnt täglicher Historie im Browser leicht
 bleibt. Die Aufklappung **Daten als Tabelle** unter dem Chart enthält
 zusammenfassende Zeilen — eine je Jahr, bei Zeiträumen bis zu einem Jahr je
 Monat — mit Start- und Endwert, der TTWROR des Abschnitts und seinen
-externen Nettoflüssen, statt eines täglichen Dumps. Geld und Prozente folgen der gewählten Sprache (Deutsch `1.234.567,89`,
+externen Nettoflüssen, statt eines täglichen Dumps. Jede Zeile beginnt beim
+Schlusswert des Tages vor ihr, die erste Zeile beginnt also beim Betrag der
+Karte *Anfangswert* (seit Sprint 35, Issue #1516): Eine Einzahlung am
+ersten Tag des Zeitraums erscheint einmal, unter den Nettoflüssen der
+ersten Zeile, und nicht zusätzlich in ihrem Startwert. Geld und Prozente
+folgen der gewählten Sprache (Deutsch `1.234.567,89`,
 Englisch `1,234,567.89`; Geld immer mit zwei Nachkommastellen).
 
 Ein **Datenqualitäts-Panel** erscheint über dem Chart, wenn etwas die Zahlen
@@ -4701,8 +4770,38 @@ auf Konten & Depots, und das Ergebnis nach dem Import nennt ihn noch einmal:
 *Der Import hat den Portfoliodatensatz „Default“ (EUR) angelegt und darin
 gebucht.*
 
-Parser-Warnungen erscheinen in einer Notiz **Achtung** unter den Anzahlen je
-Art, mit einer scrollbaren Liste der Zeilen und einem Kopier-Button. Der
+**Was die Bestätigung bucht** (seit Sprint 35, Issue #1491): Unter den
+Zahlen der Einträge, Wertpapiere, Konten und Depots nennt die Vorschau, was
+**Import bestätigen** buchen wird, sodass eine falsch gelesene Zahl zu
+sehen ist, bevor sie ankommt: Eine Einzahlung, die die Datei mit
+1.500.000,00 angibt, wo 1.500,00 gemeint war, steht in Summe und größtem
+Betrag ihrer Zeile. Die Tabelle hat eine Zeile je Art und Währung, mit den
+Spalten *Art*, *Anzahl*, *Summe* und *Größter Betrag*. Jeder Betrag trägt
+das Vorzeichen, mit dem die Buchung ihr Konto bewegt — eine Einzahlung oder
+ein Verkauf bringt Geld herein, ein Kauf oder eine Entnahme nimmt es
+heraus —, und eine Umbuchung steht mit ihrem sendenden Bein. Eine Art, die
+kein Geld bewegt, etwa eine Einlieferung oder eine Wertpapierumbuchung, hat ihre
+Anzahl und „—“ für ihre Beträge. Beträge werden nie über Währungen hinweg
+addiert: Eine Art in zwei Währungen hat zwei Zeilen, die zweite mit leerer
+Art-Zelle auf dem Bildschirm (ein Screenreader nennt die Art trotzdem). Die
+Zeile unter der Tabelle sagt, was gezählt ist: *Nur die neuen Buchungen,
+unter der aktuellen Zuordnung. Bereits importierte, zurückgehaltene und
+interne Umbuchungen sind nicht dabei. Beträge so, wie sie das Konto
+bewegen.* Die Zahlen kommen aus demselben Probelauf, der die
+Zuordnungszeilen zählt, und folgen also der Zuordnung: Eine geänderte Wahl
+zählt sie neu, die Tabelle und jede Kontozeile werden dabei blass, und nach
+einer halben Sekunde trägt die Tabelle *vor der Wahl gezählt · wird neu
+berechnet*. Bevor die erste Zählung geantwortet hat, steht nur *Beträge
+werden gezählt · wird neu berechnet*; ein angehaltener Probelauf (ein
+Konto ist noch zu entscheiden, oder eine andere Änderung läuft) zeigt keinen
+Betrag und sagt das; eine Datei ohne Neues lautet *Nichts: Die Bestätigung
+bucht keine neue Buchung.* Wie überall verbirgt der Privatsphäre-Modus jeden
+Betrag; die Arten und die Anzahlen bleiben. Auf dem Telefon rollt die
+Tabelle in ihrem eigenen Rahmen, und ihre Art-Spalte bleibt am linken Rand.
+
+Parser-Warnungen erscheinen in einer Notiz **Achtung** unter der Tabelle
+*Was die Bestätigung bucht*, mit einer scrollbaren Liste der Zeilen und
+einem Kopier-Button. Der
 kopierte Text nutzt stabile `Zeile N: Meldung`-Zeilen, sodass die Diagnose
 beim Quell-Export verbleiben kann. In einer CSV-Datei ist *Zeile N* die Zeile,
 die eine Tabellenkalkulation zeigt, die Kopfzeile als Zeile 1, die erste
@@ -4717,7 +4816,11 @@ Datensatz ist die Ausnahme: Auf einer frischen Instanz legt der erste Import
 das interne Default-Portfolio an und schreibt es fest, bevor er die Datei
 bucht, damit jeder andere Schreibvorgang, der das Default-Portfolio
 inzwischen auflöst, dasselbe findet; dieser Datensatz bleibt auch dann
-bestehen, wenn der Import fehlschlägt.
+bestehen, wenn der Import fehlschlägt. **Verwerfen** verlässt die Vorschau,
+ohne zu importieren. **Verwerfen** ist deaktiviert, solange ein bestätigter
+Import läuft (seit Sprint 35, Issue #1495): Es kann den Import weder
+anhalten noch verbergen, darum wartet die Seite und zeigt dann das Ergebnis
+des Imports.
 
 ### Was eine Portfolio-Performance-CSV voraussetzt
 
@@ -5256,7 +5359,16 @@ Vorschau unter Ihrer Wahl neu, sodass die Zeile sagt, was der Import dann
 überspringt und bucht: Ein umbenanntes Konto, dem Konto zugeordnet, aus dem
 es kam, lautet etwa *12 Buchungen bereits importiert · 1 neu*. Während diese
 Zählung läuft, wird die Zahl der Zeile blass, und nach einer halben Sekunde
-lautet sie *vor der Wahl gezählt · wird neu berechnet*. Eine Zeile, die Sie
+lautet sie *vor der Wahl gezählt · wird neu berechnet*. Unter seiner
+Zählung sagt jedes Verrechnungskonto, auf dem die Bestätigung bucht, um wie
+viel sich sein Saldo bewegt, eine Zahl je Währung (seit Sprint 35, Issue
+#1491): *Saldo bewegt sich um +1.499.195,00 EUR*. Das ist das Geld, das die
+neuen Buchungen auf diesem Konto bewegen, eine Umbuchung auf ihren beiden
+Konten gezählt, und es wird mit der Tabelle blass, solange neu gezählt
+wird; ein Depot zeigt keinen Betrag. Eine Buchung mit Datum nach heute, oder
+mit einem Datum vor einem gesetzten Saldo, den das Konto schon nach ihr
+hält, bewegt den heutigen Saldo nicht, der sich dann um weniger als diese
+Zahl bewegt. Eine Zeile, die Sie
 geändert haben, behält ihre Wahl auch dann, wenn auf ihr nichts neu ist. Eine
 Vorbelegung über einen früheren Namen sagt das unter der Auswahl. Eine Zeile,
 von deren Buchungen keine neu ist, zeigt gar keine Auswahl: Sie sagt *Keine
@@ -5810,6 +5922,16 @@ Der Detailbereich zeigt einen serverseitig gerenderten SVG-Preischart mit:
 - Einem Schalter „Notizen anzeigen“, der die Research-Log-Einträge mit
   Überschrift als Pins am oberen Rand des Diagramms zeichnet (siehe
   [Notizen im Diagramm](#notizen-im-diagramm)).
+- Einem Schalter **Einstandspreis**, der die Durchschnittskosten, die der
+  Reiter **Bestände** des Wertpapiers nennt, Tag für Tag zeichnet (seit
+  Sprint 35, Issue #1515): den gleitenden Durchschnitt der Kosten über
+  alle Depots,
+  den Ein- und Auslieferungen und Umbuchungen bewegen, wie sie den Bestand
+  bewegen, auf der Split-Basis des Diagramms. Eine Buchung mit Datum nach
+  heute bleibt bis zu ihrem Datum draußen, und die Linie endet beim letzten
+  Kurs auf dem Betrag, den der Reiter Bestände zeigt. Solange nichts
+  gehalten wird, gibt es keine Durchschnittskosten, darum endet die Linie
+  am Tag, an dem eine Position schließt, und beginnt beim nächsten Kauf neu.
 - Einem Button *Sync prices for this security*.
 
 **Aktiensplits und die Kursbasis (ADR-0028).** Nach dem Buchen eines Splits

@@ -512,7 +512,21 @@ verengen, was der Betreiber sieht.
   Wertpapier eines — `security_id`, `currency_code`, `provider_currency` und
   `provider_currency_at` (ISO 8601, UTC) — und `computation_basis` mit
   denselben sechs Schlüsseln. Nichts wird umgerechnet: Die Abhilfe (der
-  Ticker, eine Synchronisierung, die gespeicherten Kurse) liegt bei Ihnen),
+  Ticker, eine Synchronisierung, die gespeicherten Kurse) liegt bei Ihnen;
+  `asset_class_outside_set` — Issue #1494 (Sprint 35): jedes Wertpapier,
+  Benchmarks und stillgelegte eingeschlossen, dessen gespeicherte
+  `asset_class` keine der Anlageklassen ist — der Schlüssel eines
+  Gruppenknotens des integrierten Anlageklassen-Baums (`leverage_products`,
+  `investment_products`), den eine Verschiebung speicherte, bevor eine
+  solche Verschiebung abgelehnt wurde, oder ein anderer Code, den ein
+  Schreibvorgang jetzt ablehnt. Die Zeilen tragen die gespeicherte
+  `asset_class`, und darunter ergänzt der Umschlag `note` und `remedy`: die
+  Klasse jedes Wertpapiers mit `PATCH /api/v1/securities/:id`
+  (`portfolixir.securities.update`) setzen, mit Bearbeiten am Wertpapier
+  oder per Verschieben im Anlageklassen-Baum, `null` macht sie wieder
+  automatisch; nichts wird automatisch geändert. Die Aufteilung nach
+  Anlageklasse ordnet ein solches Wertpapier keiner Klasse zu, und
+  `holding_status=held` liefert die Zahl der Übersicht),
   `projection`
   (`slim`/`full`) und `limit`/`offset` zur
   Paginierung (`limit` eine positive Ganzzahl, Standard 5000, max. 20000, seit
@@ -825,7 +839,10 @@ demselben `plan_digest`, sodass beide denselben Plan sehen.
     `transaction_count` des Ziels danach, `moved_transaction_ids`,
     `deleted` (`collapsed_duplicate` oder `collapsed_split`), `positions`
     (je Depot, in dem die Quelle hält: `source`, `target` und `after`,
-    jeweils `quantity`, `cost_basis`, `avg_cost` und `realized_result`),
+    jeweils `quantity`, `cost_basis`, `avg_cost` und `realized_result`,
+    jede Buchung ab ihrem Datum gezählt, wie
+    `GET /api/v1/portfolios/:id/holdings` sie zählt, eine Buchung mit Datum
+    nach heute steht also nicht in der Zahl; seit Sprint 35, #1584),
     `fifo_realized`, `rounding_differences`, `cash_accounts` und
     `flow_changes`, mit `positions_basis` und `flow_basis` wie bei einer
     Depot-Zusammenführung (ein Eintrag `removed` oder `boundary_removed`
@@ -2986,14 +3003,30 @@ Beispiel-Antwort für Kurssynchronisierung:
     des anderen Kontos am Ende dieses Tages, aus seinen Buchungen vor der
     Zusammenführung; an einem Tag mit gesetzten Salden auf beiden Konten
     trägt der letzte des Ziels beide, die übrigen entfallen), `flow_changes`
-    (die externen Flüsse, die das Entfernen der Duplikate streicht — `kind`
-    `removed` — oder in einen späteren gesetzten Saldo des Kontos verschiebt,
-    auf dem die Buchung stand — `kind` `absorbed`, der Quelle selbst oder bei
-    einer entfernten Umbuchung des dritten Kontos —, je mit
-    `cash_account_id`, der `transaction_id` des Saldos oder der Buchung,
-    `date`, `change` und `collapsed_transaction_id`), `other_accounts` und
-    `positions` (was eine entfernte Umbuchung oder ein entfernter Kauf
-    anderswo ändert);
+    (die externen Flüsse, die das Entfernen der Duplikate streicht oder
+    verschiebt, je mit `kind`, `cash_account_id`, `view_id` (`null` außer
+    bei `boundary_removed`), der `transaction_id` des Saldos oder der
+    Buchung, `date`, `change` und `collapsed_transaction_id`: `removed` —
+    eine entfernte Einzahlung oder Entnahme, `change` ihr Geld-Anteil mit
+    umgekehrtem Vorzeichen; `boundary_removed` — ein entfernter Kauf,
+    Verkauf oder eine entfernte Umbuchung mit genau einem Bein in der Sicht
+    `view_id`, ein Fluss über die Grenze dieser Sicht und keiner des
+    Portfolios selbst, ein Eintrag je Sicht, deren Grenze sie kreuzt,
+    `cash_account_id` das Verrechnungskonto des Trades oder das Konto der
+    Umbuchung in der Sicht und `change` der gebuchte Wert, den der Fluss der
+    Sicht nicht mehr trägt (seit Sprint 35, #1522: die Regel der Depot- und
+    der Wertpapier-Zusammenführung, ADR-0050 §16 Invariante 9); `absorbed` —
+    der Geld-Anteil einer entfernten Buchung, den ein späterer gesetzter
+    Saldo des Kontos, auf dem sie stand, nun aufnimmt, der Quelle selbst
+    oder bei einer entfernten Umbuchung des dritten Kontos; jeder Eintrag
+    `removed` und `boundary_removed` zuerst, dann jeder `absorbed`),
+    `other_accounts` und `positions` (was eine entfernte Umbuchung oder ein
+    entfernter Kauf anderswo ändert: je Depot und Wertpapier ist
+    `quantity_change`, um wie viel sich `GET /api/v1/portfolios/:id/holdings`
+    bewegt, über die Anwendung hinweg, die Faltung jeder Buchung des
+    Wertpapiers im Portfolio durch seine Splits, jede ab ihrem Datum gezählt
+    — seit Sprint 35, #1512, nennt ein entfernter Kauf von 3 vor einem Split
+    2:1 `"-6"`, nicht `"-3"`, und einer mit Datum nach heute `"0"`);
   - `balance_basis`, die Rechengrundlage der Salden und der angepassten
     gesetzten Salden: Ein Saldo ist die Faltung jeder Buchung des Kontos,
     wie `GET /api/v1/cash_accounts` ihn meldet; ein angepasster gesetzter
@@ -3006,7 +3039,10 @@ Beispiel-Antwort für Kurssynchronisierung:
 
   Jeder Dezimalwert ist ein String. Der Digest umfasst beide Konten, jede
   Buchung, auf die eines verweist, mit ihrem `updated_at`, jede Zahl und die
-  Prüfungen; die Wahl gehört nicht dazu, ein Paar hat also einen Digest.
+  Prüfungen und, wo ein Paar einen Trade entfernt, jede Buchung des
+  Wertpapiers dieses Trades im Portfolio (seit Sprint 35), sodass eine
+  Änderung an einer davon `409` `plan_changed` antwortet; die Wahl gehört
+  nicht dazu, ein Paar hat also einen Digest.
 - `POST /api/v1/cash_accounts/:id/merge` mit `{"target_id": …,
   "plan_digest": …, "collapse_key_equal": …}` führt unter dem Token zusammen
   (`portfolixir.cash_accounts.merge`). `collapse_key_equal` ist Pflicht,
@@ -3155,10 +3191,19 @@ Beispiel-Antwort für Kurssynchronisierung:
     Geldkonto-Zusammenführung) und `other_depots` (jedes dritte Depot, das
     eine entfernte Umbuchung nennt, je Wertpapier mit
     `securities_account_name`, `security_name`, `quantity_before` und
-    `quantity_after`: Das Entfernen einer Umbuchung ändert auch seinen
-    Bestand);
-  - `positions_basis`, die Rechengrundlage dieser Zahlen: Die Stückzahl ist
-    die Positionsfaltung, in der jeder Split die Position einmal skaliert,
+    `quantity_after`, der Stückzahl des Bestands-Reads, eine Buchung mit
+    Datum nach heute nicht gezählt: Das Entfernen einer Umbuchung ändert
+    auch seinen Bestand);
+  - `positions_basis`, die Rechengrundlage dieser Zahlen: Jede Zahl faltet,
+    was `GET /api/v1/portfolios/:id/holdings` faltet, jede Buchung des
+    Wertpapiers im Portfolio, in jedem Depot, und die Splits des Portfolios,
+    sodass Anteile, die aus einem dritten Depot umgebucht wurden, den
+    Einstand tragen, den sie dort hatten (vor Sprint 35, #1511, standen sie
+    mit einem Einstand von 0); eine Buchung zählt ab ihrem Datum, eine mit
+    Datum nach heute steht also nicht in der Zahl; `source`, `target` und
+    `after` gleichen diesem Read vor der Anwendung und gleich danach. Die
+    Stückzahl ist die Positionsfaltung, in der jeder Split die Position
+    einmal skaliert,
     gerundet auf die Stückzahl-Genauigkeit 6 (ADR-0028 §3); `cost_basis` und
     `avg_cost` sind der gleitende Durchschnitt der Kosten, den
     `GET /api/v1/portfolios/:id/holdings` nennt, in der Währung des
@@ -3195,10 +3240,14 @@ Beispiel-Antwort für Kurssynchronisierung:
     Portfolio-Performance-Import bedeutet, wie bei einem Geldkonto.
 
   Jede Stückzahl und jede Dezimalzahl ist ein String. Der Digest deckt beide
-  Depots ab, jede Buchung, die eines von beiden nennt, und die Splits des
-  Portfolios für deren Wertpapiere mit ihrem `updated_at`, jede Zahl (den
-  Bucket-Plan eingeschlossen) und die Prüfungen; die Wahl gehört nicht dazu,
-  ein Paar hat also einen Digest.
+  Depots ab, jede Buchung, die eines von beiden nennt, jede Buchung der
+  Wertpapiere der Quelle im Portfolio (die eines dritten Depots
+  eingeschlossen, seit Sprint 35) und die Splits des Portfolios für deren
+  Wertpapiere mit ihrem `updated_at`, jede Zahl (den Bucket-Plan
+  eingeschlossen) und die Prüfungen, sodass eine Buchung eines dritten
+  Depots an einem betroffenen Wertpapier, die sich ändert, `409`
+  `plan_changed` antwortet; die Wahl gehört nicht dazu, ein Paar hat also
+  einen Digest.
 - `POST /api/v1/securities_accounts/:id/merge` mit `{"target_id": …,
   "plan_digest": …, "collapse_key_equal": …}` führt unter dem Token zusammen
   (`portfolixir.securities_accounts.merge`). `collapse_key_equal` ist
@@ -3414,9 +3463,14 @@ Beispiel-Payloads für Konten:
   Feld, denn ein Split wird über `POST /api/v1/splits` gebucht, dessen
   Prüfungen eine allgemeine Änderung umgehen würde. Ein falscher Split wird
   als Ganzes gelöscht (`DELETE /api/v1/splits/:transaction_id`, unten) und
-  neu gebucht. Ein Kauf oder Verkauf, der seinen Betrag (`gross_amount`) und
-  keinen `settlement_amount` speichert, hält seinen Betrag mit seinen Zahlen
-  zusammen (ADR-0053, Ergänzung vom 2026-11-02, #1371): Eine Änderung von
+  neu gebucht. Ein Kauf oder Verkauf, der seinen Betrag (`gross_amount`)
+  speichert und entweder keinen `settlement_amount` trägt oder in einer
+  Währung gebucht ist — sein `currency_code` der seines Verrechnungskontos
+  und seines Wertpapiers —, hält seinen Betrag mit seinen Zahlen zusammen
+  (ADR-0053, Ergänzung vom 2026-11-02, #1371). Seit Sprint 35 (#1493)
+  nimmt ein `settlement_amount` nur einen Trade über Währungen hinweg aus,
+  den die Abrechnungsprüfung von ADR-0015 prüft; bei einem Trade in einer
+  Währung war er ein Weg an der Regel vorbei. Eine Änderung von
   `quantity`, `price`, `fees` oder `taxes` oder des `type` zwischen Kauf
   und Verkauf muss auch `gross_amount` angeben,
   sonst antwortet die API mit 422 auf `errors.gross_amount` ("is required
@@ -3942,7 +3996,11 @@ Beispiel-Payloads für Konten:
 - `GET /api/v1/transactions/cash_mismatch` liefert die **Trades, deren
   Betrag nicht zu ihren Zahlen passt** (#1371; ADR-0053, Ergänzung vom
   2026-11-02): jeden gespeicherten Kauf oder Verkauf mit `gross_amount` und
-  ohne `settlement_amount`, dessen Betrag nicht zu Menge × Kurs plus
+  entweder ohne `settlement_amount` oder mit einem `currency_code`, der der
+  seines Verrechnungskontos und seines Wertpapiers ist (seit Sprint 35,
+  #1493, steht ein solcher Trade in einer Währung mit gespeichertem
+  `settlement_amount` auch darin, und `note` nennt den Umfang), dessen
+  Betrag nicht zu Menge × Kurs plus
   Gebühren und Steuern (Kauf) bzw. abzüglich (Verkauf) passt, wie der PATCH
   oben Passen liest (`tolerance_rule` sagt wie) — eine Zeile, die vor der Regel bearbeitet wurde und deren
   Kontostand den gespeicherten Betrag liest, während ihre FIFO-Lots und
