@@ -5950,7 +5950,10 @@ Der Detailbereich zeigt einen serverseitig gerenderten SVG-Preischart mit:
   am Tag, an dem eine Position schließt, und beginnt beim nächsten Kauf neu.
   Die Linie deckt den gezeigten Zeitraum: Eine Position, die vor ihm
   gekauft wurde, beginnt am ersten Tag des Zeitraums mit den
-  Durchschnittskosten, die an dem Tag gelten.
+  Durchschnittskosten, die an dem Tag gelten. Sie springt an dem Tag, an
+  dem eine Buchung die Durchschnittskosten ändert, und die Kursachse wird
+  so weit, dass ein Einstand unter oder über jedem Kurs im Diagramm
+  bleibt.
 - Einem Button *Sync prices for this security*.
 
 **Aktiensplits und die Kursbasis (ADR-0028).** Nach dem Buchen eines Splits

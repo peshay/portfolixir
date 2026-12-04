@@ -263,6 +263,77 @@ defmodule PortfolixirWeb.SecuritiesCostBasisOverlayTest do
     assert List.last(second) == last_point(html, "quote-line")
   end
 
+  # User story (S35 closing act, the UAT persona's findings 1 and 2, on
+  # F1's surface):
+  # As the operator reading the cost-basis line of a security whose average
+  # cost lies below every quote of the range,
+  # I want the line inside the chart, and drawn as steps,
+  # so that I can see where it ends and read the cost that held between two
+  # bookings, which a slope between booking days misstates.
+  #
+  # Acceptance criteria:
+  # - Buy 10 at 40 with quotes from 60 to 70: every point of the line lies
+  #   inside the plot area (the axis reaches down to the cost line).
+  # - Buy 10 at 100, deliver 10 in at 50 thirty days later: the line holds
+  #   100 up to the delivery's day and drops there to 75 — a vertical step
+  #   at the delivery's x, not a slope from the buy's day.
+  test "the cost-basis line stays inside the chart when the cost lies below every quote",
+       %{conn: conn} do
+    world = base_world(name: "F1 Low", cash_name: "F1 Low Cash", depot_name: "F1 Low Depot")
+    security = create_security!(name: "F1 Low Co", ticker: "FLC", asset_class: "equity")
+    today = Date.utc_today()
+
+    buy!(world, security, quantity: "10", price: "40", date: Date.add(today, -40))
+    put_quote!(security, Date.add(today, -45), "60")
+    put_quote!(security, Date.add(today, -20), "65")
+    put_quote!(security, Date.add(today, -5), "70")
+
+    html = chart_with_cost_line(conn, security)
+    assert [line] = polyline_points(html, "chart-cost-basis")
+
+    for point <- line do
+      y = point |> y_of() |> String.to_float()
+      assert y >= @plot_top and y <= @plot_bottom, "#{point} lies outside the plot area"
+    end
+  end
+
+  test "the cost-basis line steps on the day the average cost changes", %{conn: conn} do
+    world = base_world(name: "F1 Step", cash_name: "F1 Step Cash", depot_name: "F1 Step Depot")
+    security = create_security!(name: "F1 Step Co", ticker: "FSP", asset_class: "equity")
+    today = Date.utc_today()
+
+    buy!(world, security, quantity: "10", price: "100", date: Date.add(today, -40))
+
+    {:ok, _delivery} =
+      Ledger.create_transaction(Actor.owner_ui(), %{
+        portfolio_id: world.portfolio.id,
+        securities_account_id: world.depot.id,
+        security_id: security.id,
+        type: "inbound_delivery",
+        date: Date.add(today, -10),
+        quantity: "10",
+        price: "50",
+        currency_code: "EUR"
+      })
+
+    put_quote!(security, Date.add(today, -45), "110")
+    put_quote!(security, Date.add(today, -40), "100")
+    put_quote!(security, Date.add(today, -10), "90")
+    put_quote!(security, Date.add(today, -5), "75")
+
+    html = chart_with_cost_line(conn, security)
+    [[_first, at_buy, at_delivery, last_quote]] = polyline_points(html, "quote-line")
+
+    assert [[buy_point, step_top, step_foot, end_point]] =
+             polyline_points(html, "chart-cost-basis")
+
+    assert buy_point == at_buy
+    assert step_top == "#{x_of(at_delivery)},#{y_of(at_buy)}"
+    assert x_of(step_foot) == x_of(at_delivery)
+    assert end_point == last_quote
+    assert y_of(step_foot) == y_of(last_quote)
+  end
+
   defp polyline_points(html, class) do
     Regex.scan(~r/class="#{class}"[^>]*points="([^"]*)"/s, html, capture: :all_but_first)
     |> Enum.map(fn [points] -> String.split(points, " ", trim: true) end)

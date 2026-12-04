@@ -1514,6 +1514,10 @@ defmodule PortfolixirWeb.SecuritiesLive do
           <%!-- S29 H7: „Ausgerichtet“ replaces the price chart while it is
                chosen (ADR-0060 §11). --%>
           <CycleChart.aligned :if={cycles? and @detail_cycles_mode == "aligned"} payload={@detail_cycles} />
+          <%!-- The overlays widen the axis (the closing act's UAT, finding
+               1): a cost line below or above every quote stays on the
+               plot. A moving average lies within its quotes' range, so
+               it widens nothing. --%>
           <SecurityChart.chart
             :if={not (cycles? and @detail_cycles_mode == "aligned")}
             quotes={@detail_quotes}
@@ -1525,6 +1529,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
             notes={chart_notes(@detail_notes)}
             show_notes?={@detail_show_notes?}
             cycles={cycles? && %{payload: @detail_cycles, lines: @detail_cycle_lines}}
+            overlays_extend_range?={true}
             axis_from={@detail_axis && elem(@detail_axis, 0)}
             axis_to={@detail_axis && elem(@detail_axis, 1)}
             currency_code={@selected_security.currency_code}
@@ -4245,7 +4250,23 @@ defmodule PortfolixirWeb.SecuritiesLive do
       |> close_last_stretch(List.last(quotes))
       |> Enum.map(&clip_stretch(&1, List.first(quotes)))
       |> Enum.reject(&(&1 == []))
+      |> Enum.map(&steps/1)
     end
+  end
+
+  # The average cost holds from one booking day to the next and changes on
+  # the day itself, so the line steps there: it runs level to the new
+  # booking's day and drops or rises on it, where a slope between the two
+  # days would draw a cost no day had (the closing act's UAT, finding 2).
+  defp steps([first | rest]) do
+    rest
+    |> Enum.reduce({[first], first}, fn point, {acc, previous} ->
+      if point.value == previous.value,
+        do: {[point | acc], point},
+        else: {[point, %{date: point.date, value: previous.value} | acc], point}
+    end)
+    |> elem(0)
+    |> Enum.reverse()
   end
 
   # The chart draws only the points inside its range, and the points sit on
