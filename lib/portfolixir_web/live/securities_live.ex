@@ -4243,6 +4243,26 @@ defmodule PortfolixirWeb.SecuritiesLive do
       |> Enum.map(&display_basis_point(&1, split_events))
       |> Enum.reduce({[], []}, &add_to_stretch/2)
       |> close_last_stretch(List.last(quotes))
+      |> Enum.map(&clip_stretch(&1, List.first(quotes)))
+      |> Enum.reject(&(&1 == []))
+    end
+  end
+
+  # The chart draws only the points inside its range, and the points sit on
+  # booking days: a stretch held since before the range's first quote
+  # starts there, at the average cost in effect that day, rather than at
+  # its first booking inside the range (or, with none, not at all). A
+  # stretch that ended before the range is not drawn.
+  defp clip_stretch(points, nil), do: points
+
+  defp clip_stretch(points, %{date: from}) do
+    {before, inside} = Enum.split_with(points, &(Date.compare(&1.date, from) == :lt))
+
+    case {before, inside} do
+      {_before, []} -> []
+      {[], inside} -> inside
+      {_before, [%{date: ^from} | _] = inside} -> inside
+      {before, inside} -> [%{date: from, value: List.last(before).value} | inside]
     end
   end
 

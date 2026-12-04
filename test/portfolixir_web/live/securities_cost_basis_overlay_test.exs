@@ -263,6 +263,70 @@ defmodule PortfolixirWeb.SecuritiesCostBasisOverlayTest do
     assert List.last(second) == last_point(html, "quote-line")
   end
 
+  defp polyline_points(html, class) do
+    Regex.scan(~r/class="#{class}"[^>]*points="([^"]*)"/s, html, capture: :all_but_first)
+    |> Enum.map(fn [points] -> String.split(points, " ", trim: true) end)
+  end
+
+  defp x_of(point), do: point |> String.split(",") |> List.first()
+  defp y_of(point), do: point |> String.split(",") |> List.last()
+
+  # User story (S35 closing act, on F1's surface):
+  # As the operator reading the chart of a security I bought long ago, on
+  # the default 1Y range, with "Cost basis" switched on,
+  # I want the line drawn across the whole visible range at the average
+  # cost in effect on each day,
+  # so that the legend's "Cost basis" names a line I can see, and not one
+  # whose only point inside the range draws nothing.
+  #
+  # Acceptance criteria:
+  # - Bought 10 at 65 five hundred days ago, nothing booked since, quotes
+  #   inside the year at 60, 65 and 70: the line has at least two points,
+  #   starts at the range's first quote and ends at its last, every point
+  #   at the height of the quote that closed at 65.
+  # - Bought then, sold out a hundred days ago (inside the range): the line
+  #   runs from the range's first quote to the day of the sale, at 65.
+  test "the cost-basis line spans the 1Y range when the buy lies before it", %{conn: conn} do
+    world = base_world(name: "F1 Old", cash_name: "F1 Old Cash", depot_name: "F1 Old Depot")
+    security = create_security!(name: "F1 Old Co", ticker: "FOC", asset_class: "equity")
+    today = Date.utc_today()
+
+    buy!(world, security, quantity: "10", price: "65", date: Date.add(today, -500))
+    put_quote!(security, Date.add(today, -500), "50")
+    put_quote!(security, Date.add(today, -200), "60")
+    put_quote!(security, Date.add(today, -100), "65")
+    put_quote!(security, Date.add(today, -5), "70")
+
+    html = chart_with_cost_line(conn, security)
+
+    [[first_quote, at_65, last_quote]] = polyline_points(html, "quote-line")
+    assert [line] = polyline_points(html, "chart-cost-basis")
+    assert length(line) >= 2
+    assert x_of(List.first(line)) == x_of(first_quote)
+    assert x_of(List.last(line)) == x_of(last_quote)
+    assert Enum.all?(line, &(y_of(&1) == y_of(at_65)))
+  end
+
+  test "the cost-basis line keeps the in-range part of a stretch that closed inside the range",
+       %{conn: conn} do
+    world = base_world(name: "F1 Shut", cash_name: "F1 Shut Cash", depot_name: "F1 Shut Depot")
+    security = create_security!(name: "F1 Shut Co", ticker: "FSC", asset_class: "equity")
+    today = Date.utc_today()
+
+    buy!(world, security, quantity: "10", price: "65", date: Date.add(today, -500))
+    sell!(world, security, quantity: "10", price: "65", date: Date.add(today, -100))
+    put_quote!(security, Date.add(today, -500), "50")
+    put_quote!(security, Date.add(today, -200), "60")
+    put_quote!(security, Date.add(today, -100), "65")
+    put_quote!(security, Date.add(today, -5), "70")
+
+    html = chart_with_cost_line(conn, security)
+
+    [[first_quote, sale_day, _last_quote]] = polyline_points(html, "quote-line")
+    assert [line] = polyline_points(html, "chart-cost-basis")
+    assert line == ["#{x_of(first_quote)},#{y_of(sale_day)}", sale_day]
+  end
+
   # User story (E17 closing-act review, finding 7):
   # As a maintainer reading a security's transaction list,
   # I want a split row to show its ratio instead of dashes with a stray
