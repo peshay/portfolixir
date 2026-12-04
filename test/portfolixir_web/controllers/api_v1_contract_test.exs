@@ -49,9 +49,39 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
     assert newest["endpoints"] != [] or newest["tools"] != [] or
              newest["parameters"] != []
 
-    # Sprint 34's sprint PR (version 35). Dated 2026-12-03 as entry 34 is
-    # (a date is never in the future), so since=2026-12-02 returns both.
-    # Each story appends its own items between its own markers.
+    # Sprint 35's sprint PR (version 36). Each story appends its own items
+    # between its own markers.
+    assert newest["version"] == 36
+    assert newest["date"] == "2026-12-04"
+
+    # --- S35 L1 begin ---
+    # L1 (#1493, N-05): the stated-cash rule scoped by the three
+    # currencies; the cash-mismatch check lists the rows stored before.
+    assert newest["summary"] =~ "Sprint 35, L1 (#1493, N-05): "
+
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(
+                 &1,
+                 "PATCH /api/v1/transactions/:id (portfolixir.transactions.update)"
+               ) and &1 =~ "errors.gross_amount" and &1 =~ "(#1493)")
+           )
+
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(
+                 &1,
+                 "GET /api/v1/transactions/cash_mismatch (portfolixir.transactions.cash_mismatch)"
+               ) and &1 =~ "(#1493)")
+           )
+
+    # --- S35 L1 end ---
+
+    # Sprint 34's sprint PR (version 35), found by version from Sprint 35
+    # on. Dated 2026-12-03 as entry 34 is (a date is never in the future),
+    # so since=2026-12-02 returns both. Each story appends its own items
+    # between its own markers.
+    newest = Enum.find(data["entries"], &(&1["version"] == 35))
     assert newest["version"] == 35
     assert newest["date"] == "2026-12-03"
 

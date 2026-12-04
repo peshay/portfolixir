@@ -1406,6 +1406,8 @@ describe("Portfolixir MCP tools", () => {
   it("says on portfolixir.transactions.update that a figure edit states the cash", () => {
     const update = listTools().find((tool) => tool.name === "portfolixir.transactions.update");
     assert.match(update?.description ?? "", /must state gross_amount, agreeing with quantity × price ± fees\/taxes within 0\.01 \+ an unchanged price's rounding/);
+    // #1493 (N-05): a settlement amount exempts a cross-currency trade only.
+    assert.match(update?.description ?? "", /On a trade with gross_amount, no cross-currency settlement_amount, a patch/);
   });
 
   // User story:
