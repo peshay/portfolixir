@@ -125,6 +125,46 @@ defmodule PortfolixirWeb.Api.V1.MergeFifoRestatementTest do
     assert Decimal.equal?(dec(year_total), dec(year["after"]))
   end
 
+  # User story (#1585; ADR-0050 §16 invariant 12, ADR-0004's amendment of
+  # 2026-12-03):
+  # As the agent previewing a security merge where the target holds a sale
+  # dated after today,
+  # I want the preview's FIFO restatement to count a booking from its date,
+  # as the realized-gains read does,
+  # so that the realized gains promised today are the ones read right after
+  # the apply.
+  #
+  # Acceptance criteria:
+  # - The source bought 10 at 100 in January, the target 10 at 200 in
+  #   February and has a sale of 10 at 150 dated tomorrow.
+  # - fifo_realized lists no close year and is unchanged, and fifo_basis
+  #   says a booking dated after today is in no figure; GET
+  #   /api/v1/realized_gains reads 0 before the apply and right after it,
+  #   the sum of the preview's after-figures.
+  test "security merge: a sale dated after today is in no FIFO figure, as in the read", ctx do
+    depot = depot!(ctx, "Depot 1")
+    target = security!("Harbour Fund")
+    source = security!("Harbour Fund")
+    trade!(ctx, depot, source, "buy", "10", "100", ~D[2025-01-02])
+    trade!(ctx, depot, target, "buy", "10", "200", ~D[2025-02-03])
+    trade!(ctx, depot, target, "sell", "10", "150", Date.add(Portfolixir.Clock.today(), 1))
+
+    assert Decimal.equal?(dec(realized!(ctx)["summary"]["realized_total"]), dec("0"))
+    preview = security_preview!(ctx, source, target)
+    fifo = preview["outcome_by_collapse_key_equal"]["false"]["fifo_realized"]
+
+    assert fifo["years"] == []
+    assert fifo["unchanged"] == true
+    assert preview["fifo_basis"] =~ "one dated after today is in no figure"
+
+    apply_security_merge!(ctx, source, target, preview)
+    read = dec(realized!(ctx)["summary"]["realized_total"])
+
+    assert Decimal.equal?(sum_after(fifo), read),
+           "preview promised FIFO realized after = #{sum_after(fifo)}; " <>
+             "GET /api/v1/realized_gains after the apply = #{read}"
+  end
+
   # User story (security review 2026-10-12, K11):
   # As the operator reading the merge preview,
   # I want the change it states to be the change the app's realized gains

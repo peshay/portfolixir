@@ -165,7 +165,9 @@ defmodule PortfolixirWeb.Api.V1.MergeJSON do
   @fifo_basis "fifo_realized: the realized gains the app reads (GET /api/v1/realized_gains, " <>
                 "GET /api/v1/securities/:id/trades) are FIFO over one queue per security across " <>
                 "every depot; the merge pools the two queues, so a sale can close the other " <>
-                "security's older lot. years: per close year and currency, realized_pnl_abs " <>
+                "security's older lot. A booking counts from its date, as in those reads, so " <>
+                "one dated after today is in no figure. " <>
+                "years: per close year and currency, realized_pnl_abs " <>
                 "summed over the closed trades of the source and of the target, each over its own " <>
                 "queue before the merge (null where it closes no trade that year), and of the " <>
                 "target over the merged rows after; change is after less both. open_lots: the " <>
