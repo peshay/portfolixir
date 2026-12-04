@@ -95,8 +95,15 @@ defmodule PortfolixirWeb.Api.V1.Contract do
               "before and after. The cash merge preview no longer lists a position a " <>
               "collapse leaves where it is (a quantity_change of 0). The security merge " <>
               "preview's FIFO restatement counts a booking from its date, as the " <>
-              "realized-gains read does (#1585)."
+              "realized-gains read does (#1585).",
             # --- S35 closing act (merges) end ---
+            # --- S35 closing act begin ---
+            "Sprint 35's closing act (#1493): a PATCH that books a cross-currency buy or sell " <>
+              "with its settlement_amount and a gross_amount in one currency (its security_id " <>
+              "or currency_code moved to its cash account's) is refused on gross_amount when " <>
+              "the kept or stated cash misses quantity × price ± fees and taxes, a figure " <>
+              "changed or not."
+            # --- S35 closing act end ---
           ],
           " "
         ),
@@ -195,8 +202,21 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "unavailable_trades, unchanged) matches each side's trades dated up to today, as " <>
           "GET /api/v1/realized_gains and GET /api/v1/securities/:id/trades do, so a buy or " <>
           "sale dated after today no longer moves it and its after-figures equal the " <>
-          "realized-gains read right after the apply; fifo_basis says so (#1585)"
+          "realized-gains read right after the apply; fifo_basis says so (#1585)",
         # --- S35 closing act (merges) end ---
+        # --- S35 closing act begin ---
+        "PATCH /api/v1/transactions/:id (portfolixir.transactions.update), changed: a " <>
+          "patch of a buy or sell storing gross_amount and a cross-currency " <>
+          "settlement_amount that leaves it booked in one currency, its currency_code its " <>
+          "cash account's and its security's (a new security_id, a new currency_code), " <>
+          "answers 422 on errors.gross_amount (\"does not match quantity × price, fees and " <>
+          "taxes — expected …\") when the gross_amount it keeps or states misses the new " <>
+          "quantity × price ± fees and taxes, even when no figure changed, where it " <>
+          "answered 200 and stored the mismatch; state the cash the figures give (and a " <>
+          "settlement_amount the settlement guard relates to it). A patch that keeps the " <>
+          "trade cross-currency is the settlement guard's, unchanged (S35 " <>
+          "closing act)"
+        # --- S35 closing act end ---
       ],
       removed_endpoints: [],
       removed_tools: [],
