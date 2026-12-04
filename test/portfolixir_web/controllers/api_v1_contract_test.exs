@@ -77,6 +77,23 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
 
     # --- S35 L1 end ---
 
+    # --- S35 P1 begin ---
+    # P1 (R-005, #1511): the depot merge preview's position figures fold
+    # what the holdings read folds; figures move, no field is added.
+    assert newest["summary"] =~ "Sprint 35, P1 (R-005, #1511; "
+
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(
+                 &1,
+                 "GET /api/v1/securities_accounts/:id/merge_preview " <>
+                   "(portfolixir.securities_accounts.merge_preview), changed:"
+               ) and &1 =~ "third depot" and &1 =~ "dated after today" and
+                 &1 =~ "plan_changed")
+           )
+
+    # --- S35 P1 end ---
+
     # Sprint 34's sprint PR (version 35), found by version from Sprint 35
     # on. Dated 2026-12-03 as entry 34 is (a date is never in the future),
     # so since=2026-12-02 returns both. Each story appends its own items

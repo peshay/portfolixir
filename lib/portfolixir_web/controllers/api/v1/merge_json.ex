@@ -49,12 +49,16 @@ defmodule PortfolixirWeb.Api.V1.MergeJSON do
     }
   end
 
-  @positions_basis "quantity: the position fold of the depot's bookings and its " <>
-                     "portfolio's splits, each split scaling the position once, rounded at " <>
-                     "volume scale 6 (ADR-0028 §3). cost_basis and avg_cost: the moving-average " <>
-                     "cost GET /api/v1/portfolios/:id/holdings states, in the security's " <>
-                     "currency, fees and taxes not included; after the merge both depots' lots " <>
-                     "combine, so the cost is restated. realized_result: the depot's " <>
+  @positions_basis "Every figure folds what GET /api/v1/portfolios/:id/holdings folds: every " <>
+                     "booking of the security in the portfolio, in every depot, so shares " <>
+                     "transferred in from another depot carry the cost they had there, and " <>
+                     "the portfolio's splits; a booking counts from its date, so one dated " <>
+                     "after today is not in the figure. quantity: the position fold, each " <>
+                     "split scaling the position once, rounded at volume scale 6 (ADR-0028 " <>
+                     "§3). cost_basis and avg_cost: the moving-average cost that read " <>
+                     "states, in the security's currency, fees and taxes not included; after " <>
+                     "the merge both depots' lots combine, so the cost is restated. " <>
+                     "realized_result: the depot's " <>
                      "moving-average result, not the app's realized gains — over the " <>
                      "position's sales, each sale's quantity times its price in the security's " <>
                      "currency less the cost it removed at the running average, fees and taxes " <>
