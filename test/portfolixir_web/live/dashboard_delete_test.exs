@@ -240,6 +240,46 @@ defmodule PortfolixirWeb.DashboardDeleteTest do
     assert dialog_text(view, "[data-role='delete-preview-kept']") ==
              "Die Widgets lesen nur: Buchungen, Kurse, Ansichten, Snapshots und gespeicherte " <>
                "Zeiträume bleiben."
+
+    # A copy of a theme template (no starter) names its template, and no
+    # starter line (the S34 closing act, item 11: no test drew it).
+    {:ok, pullbacks} = Dashboards.copy_template(Actor.owner_ui(), "pullbacks", %{})
+    view = open_editing(conn, pullbacks)
+    ask_delete(view)
+
+    assert dialog_text(view, "[data-role='delete-preview-subject'] .phone-row__ids") ==
+             "#{length(pullbacks.layout)} Widgets · Vorlage „Rücksetzer“"
+
+    refute dialog_text(view, "[data-role='delete-preview-kept']") =~ "Start-Dashboard"
+  end
+
+  # User story (the S34 closing act, item 11: the branch no test reached):
+  # As the operator whose dashboard was deleted elsewhere while its delete
+  # dialog stood open,
+  # I want „Dashboard löschen“ to say so and open another dashboard,
+  # so that I am not left in an edit of a dashboard that is gone.
+  #
+  # Acceptance criteria:
+  # - The agent deletes it over the API's context after the dialog opened;
+  #   „Dashboard löschen“ then deletes nothing more, the page opens the
+  #   menu's first dashboard and says „Das bearbeitete Dashboard wurde
+  #   anderswo gelöscht; die Bearbeitung endet ungespeichert.“
+  test "a dashboard deleted elsewhere while its dialog is open is said so", %{conn: conn} do
+    seed()
+    kept = dashboard!("Bleibt")
+    own = dashboard!("Eigenes")
+    view = open_editing(conn, own)
+    ask_delete(view)
+
+    {:ok, _removed} = Dashboards.delete_dashboard(Actor.api_token_rw("test-agent"), own.id)
+
+    confirm(view)
+    assert_patch(view, "/dashboards/#{kept.id}")
+
+    assert text(Floki.find(document(view), "#dashboard-edit-status")) ==
+             "Das bearbeitete Dashboard wurde anderswo gelöscht; die Bearbeitung endet ungespeichert."
+
+    refute has_element?(view, "#delete-preview-dialog")
   end
 
   # User story:

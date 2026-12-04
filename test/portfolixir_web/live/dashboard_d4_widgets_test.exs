@@ -487,6 +487,36 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
            ) == latest["name"]
   end
 
+  # The S34 closing act (item 11, Codecov's uncovered lines): a snapshot
+  # dated before the portfolio's walk starts has no return since
+  # (real_ttwror null, the API's); its date leads as the figure and the
+  # line says no „seitdem“, at S and at M.
+  test "„Snapshots“ without a return since leads with the snapshot's date", %{conn: conn} do
+    world = seed()
+
+    {:ok, _} =
+      Snapshots.create_snapshot(Actor.owner_ui(), %{
+        name: "Before the first deposit",
+        as_of: Date.add(world.today, -600)
+      })
+
+    store!([{"snapshots", "S", 1, 1}, {"snapshots", "M", 4, 1}])
+    doc = loaded(conn)
+
+    [latest] = api("/api/v1/snapshots")["snapshots"]
+
+    comparison =
+      api("/api/v1/portfolios/#{world.portfolio.id}/snapshots/#{latest["id"]}/comparison")
+
+    assert comparison["real_ttwror"] == nil
+    date = Format.date(Date.from_iso8601!(latest["as_of"]))
+
+    for widget <- ["dashboard-snapshots", "dashboard-snapshots-2"] do
+      assert text(slot(doc, widget, "figure")) == date
+      refute text(slot(doc, widget, "line")) =~ "since then"
+    end
+  end
+
   # User story (Sprint 32 E4; board ux-design-2026-11-25-sprint32/01 ④;
   # the owner, 2026-11-25: „Gesamtwert auf M ist total unübersichtlich“):
   # As the operator who places „Gesamtwert“ larger than S,
