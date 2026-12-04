@@ -256,6 +256,96 @@ defmodule PortfolixirWeb.ApiV1StatedCashTest do
     assert cash_balance(conn, world.cash.id) == "-447.5"
   end
 
+  # User story (#1493; the security review of 2026-11-11, N-05):
+  # As the operator whose agent corrects an imported buy over the API (and
+  # over MCP, whose portfolixir.transactions.update sends this same PATCH),
+  # I want a settlement amount sent beside the cash of a trade booked in one
+  # currency to be no way past the stated-cash rule,
+  # so that the cash balance and the lot read one cost whichever path wrote
+  # the edit, as the booking drawer already holds them.
+  #
+  # Acceptance criteria (Sprint 35 L1):
+  # - On the imported buy (10 at 80.00 EUR, fees 5.00, taxes 1.00, cash
+  #   806.00; security, cash account and booking in EUR), a PATCH of price
+  #   81.00 with gross_amount "806.00" and settlement_amount "800.00" is
+  #   refused with 422 on gross_amount naming 816.00, the drawer's error,
+  #   and nothing moves.
+  # - A cash-only PATCH of gross_amount "706.00" with settlement_amount
+  #   "700.00" is refused naming 806.00, and nothing moves.
+  # - The stated cash the figures give, with or without a settlement amount
+  #   that agrees with it, is stored.
+  test "a settlement amount is no way past the rule on a trade booked in one currency",
+       %{conn: conn} do
+    world = base_world(name: "One Currency", cash_name: "OC Cash", depot_name: "OC Depot")
+    security = create_security!(name: "One Currency Co", ticker: "OCC", currency: "EUR")
+    buy = imported_buy!(world, security, "EUR")
+    stored = figures(buy.id)
+
+    assert %{"errors" => %{"gross_amount" => [priced]}} =
+             conn
+             |> patch_tx(buy.id, %{
+               "price" => "81.00",
+               "gross_amount" => "806.00",
+               "settlement_amount" => "800.00"
+             })
+             |> json_response(422)
+
+    assert priced == "does not match quantity × price, fees and taxes — expected 816.00"
+    assert figures(buy.id) == stored
+
+    assert %{"errors" => %{"gross_amount" => [cash_only]}} =
+             conn
+             |> patch_tx(buy.id, %{"gross_amount" => "706.00", "settlement_amount" => "700.00"})
+             |> json_response(422)
+
+    assert cash_only == "does not match quantity × price, fees and taxes — expected 806.00"
+    assert figures(buy.id) == stored
+    assert cash_balance(conn, world.cash.id) == "-806"
+
+    assert %{"data" => %{"gross_amount" => "816", "settlement_amount" => "810"}} =
+             conn
+             |> patch_tx(buy.id, %{
+               "price" => "81.00",
+               "gross_amount" => "816.00",
+               "settlement_amount" => "810.00"
+             })
+             |> json_response(200)
+
+    assert cash_balance(conn, world.cash.id) == "-816"
+  end
+
+  # Acceptance criteria (what the scope leaves to ADR-0015's settlement
+  # guard, Sprint 35 L1):
+  # - A cross-currency buy with its legs (a USD security, booked in EUR from
+  #   a EUR account, settlement 800.00 EUR, cash 806.00) takes a PATCH of
+  #   its price alone: its cash is related to its settlement, not to
+  #   quantity × price.
+  test "a cross-currency trade with its legs stays the settlement guard's", %{conn: conn} do
+    world = base_world(name: "Legs Kept", cash_name: "LK Cash", depot_name: "LK Depot")
+    usd = create_security!(name: "Legs Kept Inc.", ticker: "LKI", currency: "USD")
+
+    {:ok, buy} =
+      Ledger.create_transaction(Actor.owner_ui(), %{
+        portfolio_id: world.portfolio.id,
+        securities_account_id: world.depot.id,
+        cash_account_id: world.cash.id,
+        security_id: usd.id,
+        type: "buy",
+        date: ~D[2026-04-15],
+        quantity: "10",
+        price: "80.00",
+        fees: "5.00",
+        taxes: "1.00",
+        currency_code: "EUR",
+        gross_amount: "806.00",
+        settlement_amount: "800.00",
+        security_amount: "880.00"
+      })
+
+    assert %{"data" => %{"price" => "82", "gross_amount" => "806"}} =
+             conn |> patch_tx(buy.id, %{"price" => "82.00"}) |> json_response(200)
+  end
+
   # Acceptance criteria (the plan's carry-forward, D-7: a money identity is
   # checked at a moving rate too; ADR-0015, amendment of 2026-11-01, point 2):
   # - A legless cross-currency buy (an NZD security, stored in EUR from a EUR

@@ -256,6 +256,73 @@ defmodule PortfolixirWeb.BookingDrawerStatedCashTest do
     assert is_nil(stored(plain.id).gross_amount)
   end
 
+  # A buy booked in one currency and stored with a settlement amount past
+  # the stated-cash rule before #1493 (N-05): 10 at 81.00 EUR, fees 5.00,
+  # taxes 1.00, cash 806.00 and settlement 800.00, inserted below the ledger
+  # as the ledger checks' own tests store such a row.
+  defp one_currency_row_past_the_rule!(world, security) do
+    {:ok, row} =
+      Repo.transaction(fn ->
+        {type, _label} = Actor.to_columns(Actor.owner_ui())
+        Repo.query!("SELECT set_config('portfolixir.journal_actor', $1, true)", [type])
+
+        Repo.insert!(%Transaction{
+          portfolio_id: world.portfolio.id,
+          securities_account_id: world.depot.id,
+          cash_account_id: world.cash.id,
+          security_id: security.id,
+          type: "buy",
+          date: ~D[2026-04-16],
+          quantity: Decimal.new("10"),
+          price: Decimal.new("81.00"),
+          fees: Decimal.new("5.00"),
+          taxes: Decimal.new("1.00"),
+          currency_code: "EUR",
+          gross_amount: Decimal.new("806.00"),
+          settlement_amount: Decimal.new("800.00")
+        })
+      end)
+
+    row
+  end
+
+  # User story (#1493; the security review of 2026-11-11, N-05):
+  # As the operator correcting a booking the cash-mismatch check lists,
+  # I want the drawer to show its stored cash and save the cash I state,
+  # so that the check's remedy, "State the cash in the booking form (Edit)",
+  # works for a trade an update stored with a settlement amount in one
+  # currency.
+  #
+  # Acceptance criteria (Sprint 35 L1):
+  # - The drawer shows "Betrag (EUR)" holding the stored 806.
+  # - Stating 816,00, the cash the figures give, stores it; the settlement
+  #   amount, which converts nothing in one currency, goes with the save.
+  # - A cash its figures do not give is refused with the field's own error
+  #   naming 816,00, and nothing moves.
+  test "a one-currency trade stored with a settlement amount saves the cash its field states",
+       %{conn: conn, world: w, security: s} do
+    row = one_currency_row_past_the_rule!(w, s)
+    view = open_edit(conn, row.id)
+
+    assert has_element?(view, "#transaction-form label span", "Betrag (EUR)")
+    assert form_inputs(view)["transaction[gross_amount]"] == "806"
+
+    submit(view, w, s, %{"date" => "2026-04-16", "gross_amount" => "5000,00"})
+
+    assert text(view, "#tx-error-gross_amount") ==
+             "passt nicht zu Menge × Preis, Gebühren und Steuern — erwartet 816,00"
+
+    assert Decimal.equal?(stored(row.id).gross_amount, Decimal.new("806.00"))
+    assert Decimal.equal?(stored(row.id).settlement_amount, Decimal.new("800.00"))
+
+    submit(view, w, s, %{"date" => "2026-04-16", "gross_amount" => "816,00"})
+
+    saved = stored(row.id)
+    assert Decimal.equal?(saved.gross_amount, Decimal.new("816.00"))
+    assert Decimal.equal?(saved.price, Decimal.new("81.00"))
+    assert is_nil(saved.settlement_amount)
+  end
+
   # Acceptance criteria (ADR-0053's amendment, point 1, "on every write"):
   # - Turning the buy into a sell prefills the cash the sale's figures give,
   #   10 × 80,00 − 5,00 − 1,00 = 794,00, shows the attention note with the
