@@ -362,7 +362,9 @@ defmodule PortfolixirWeb.WidgetCatalogueTest do
     assert [created] = Dashboards.list_dashboards()
     {:ok, template} = Templates.fetch("overview")
     assert created.name == "Überblick"
-    assert created.layout == template.layout ++ [item("movers", "S", 10, 15)]
+    # Every row of the template is full down to row 18 (Sprint 34 C5), so
+    # the first free place is below it.
+    assert created.layout == template.layout ++ [item("movers", "S", 1, 19)]
     assert [%{operation: :create}] = journal()
     assert_redirect(view, "/dashboards/#{created.id}")
   end

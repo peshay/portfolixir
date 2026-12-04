@@ -2310,9 +2310,14 @@ loss, a warning as one line rather than a box, and a footer of one line.
   one line, the rest behind its link: a smaller widget shows less instead
   of cutting what it shows.
 - **The template's widgets**, in its reading order: **Total value**,
-  **Data quality**, **Due**, **Off target**, **Performance**, **Allocation
-  and drift**, **Tops and flops**, **Crashes compared**, **Bitcoin cycle**,
-  **Sale review** and **Snapshots**. A widget with nothing to say — no
+  **Data quality**, **Off target**, **Performance**, **Allocation and
+  drift**, **Tops and flops**, **Crashes compared**, **Bitcoin cycle**,
+  **Sale review**, **Due** and **Snapshots**. The first row is **Total
+  value** at M beside **Data quality** and **Off target** at S; **Due**
+  and **Snapshots** stand at M, one over the other, beside **Sale
+  review**, so no cell stays empty (Sprint 34). An Overview stored before
+  keeps the layout it was stored with; **New dashboard** gives this one.
+  A widget with nothing to say — no
   finding, no due date, no closed trade, no security with the cycle view,
   no snapshot — keeps its place with one quiet line ("No open points.",
   "Nothing due in the next 30 days.", "No closed sales booked yet.").
@@ -2431,10 +2436,10 @@ loss, a warning as one line rather than a box, and a footer of one line.
 - **Each size shows more of the same, never something else.** S one
   figure, M the figure with two or three companions, L the figure with its
   course, XL the figure, its course and a breakdown; a size that adds
-  nothing is not offered. **Total value** at S (the template's) shows the
+  nothing is not offered. **Total value** at S shows the
   total, its change over the dashboard's period (the period's TTWROR, as
   `GET /api/v1/performance` answers it) and the period's value line; at M
-  the total with the period's TTWROR and its result (the end value less
+  (the template's) the total with the period's TTWROR and its result (the end value less
   the start value and the net external flows, the performance read's own
   figures) side by side; at L the total, its change and the value's course
   over the period; what the total leaves out stands as one line in the

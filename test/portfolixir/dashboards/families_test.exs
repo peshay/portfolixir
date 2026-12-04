@@ -19,7 +19,6 @@ defmodule Portfolixir.Dashboards.FamiliesTest do
   alias Portfolixir.Dashboards.Dashboard
   alias Portfolixir.Dashboards.Grid
   alias Portfolixir.Dashboards.Layout
-  alias Portfolixir.Dashboards.Templates
   alias Portfolixir.Dashboards.Widgets
   alias Portfolixir.Repo
 
@@ -155,8 +154,10 @@ defmodule Portfolixir.Dashboards.FamiliesTest do
   # - Sprint 31's „Überblick“, read from the old grid: every item kept, in
   #   its order, each in the family its old size maps to (S → S, W → M,
   #   M → L, T → L, L → XL), the rows doubled and the layout arranged (no
-  #   overlap, no gap a widget could float into): it is the new template,
-  #   board 09's „Überblick“ on Apple's tiles.
+  #   overlap, no gap a widget could float into): board 09's „Überblick“
+  #   on Apple's tiles, the template from Sprint 32 E4 to Sprint 33 (Sprint
+  #   34 C5 gave the template board 04's layout of the I63 set; a stored
+  #   copy keeps its own, starters_test.exs).
   # - A size a kind no longer takes is read as the one of its sizes
   #   nearest to it: Crashes' old L as L.
   # - A layout on the current grid is read as stored.
@@ -179,9 +180,6 @@ defmodule Portfolixir.Dashboards.FamiliesTest do
              {"sale_review", "L", 1, 15},
              {"snapshots", "S", 7, 15}
            ]
-
-    {:ok, overview} = Templates.fetch("overview")
-    assert places(overview.layout) == places(read)
 
     assert places(Grid.read(1, [%{"kind" => "crashes", "size" => "L", "col" => 1, "row" => 1}])) ==
              [{"crashes", "L", 1, 1}]

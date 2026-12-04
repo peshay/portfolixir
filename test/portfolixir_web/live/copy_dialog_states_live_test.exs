@@ -454,6 +454,10 @@ defmodule PortfolixirWeb.CopyDialogStatesLiveTest do
 
     Performance.view_analysis(nil, base_currency: "EUR")
     buy!(world, security, quantity: "10", price: "110", date: ~D[2024-04-02])
+    # „Gesamtwert“ at S, which draws the last known figure while it
+    # recomputes, as a copy stored up to Sprint 33 holds it (Sprint 34 C5
+    # made the template's M).
+    Portfolixir.DashboardFixtures.overview_until_sprint33!()
 
     {:ok, _view, html} = live(conn, "/")
     doc = Floki.parse_document!(html)

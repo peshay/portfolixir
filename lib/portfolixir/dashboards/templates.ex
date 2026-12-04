@@ -19,10 +19,14 @@ defmodule Portfolixir.Dashboards.Templates do
 
   alias Portfolixir.Dashboards.Widgets
 
-  # Board 09's „Überblick“ on Apple's tiles (Sprint 32 E4): Sprint 31's
-  # layout read on the families (S → S, M → L, T → L, L → XL, the rows
-  # doubled) and arranged, as `Portfolixir.Dashboards.Grid` reads every
-  # copy Sprint 31 stored.
+  # „Überblick“ as board 04 of the I63 set draws it (ADR-0062's amendment
+  # of 2026-12-03, point 4; Sprint 34 C5): the same eleven widgets as
+  # Sprint 32 E4's board 09, three of them a size larger so no cell stays
+  # empty: „Gesamtwert“ M with „Datenqualität“ S and „Abseits des Ziels“ S
+  # in the first row, as the old Overview's total card beside its strip;
+  # „Fällig“ M over „Snapshots“ M beside the sale review. A copy stored
+  # earlier keeps the layout it was stored with (no migration; the
+  # amendment's point 4); the gallery copies this one.
   @overview %{
     key: "overview",
     title: "Overview",
@@ -31,9 +35,8 @@ defmodule Portfolixir.Dashboards.Templates do
     starter: true,
     asks_scope: false,
     layout: [
-      %{"kind" => "total_value", "size" => "S", "col" => 1, "row" => 1, "settings" => %{}},
-      %{"kind" => "data_quality", "size" => "S", "col" => 4, "row" => 1, "settings" => %{}},
-      %{"kind" => "due", "size" => "S", "col" => 7, "row" => 1, "settings" => %{}},
+      %{"kind" => "total_value", "size" => "M", "col" => 1, "row" => 1, "settings" => %{}},
+      %{"kind" => "data_quality", "size" => "S", "col" => 7, "row" => 1, "settings" => %{}},
       %{"kind" => "off_target", "size" => "S", "col" => 10, "row" => 1, "settings" => %{}},
       %{"kind" => "performance", "size" => "XL", "col" => 1, "row" => 3, "settings" => %{}},
       %{"kind" => "allocation_drift", "size" => "L", "col" => 1, "row" => 7, "settings" => %{}},
@@ -41,7 +44,8 @@ defmodule Portfolixir.Dashboards.Templates do
       %{"kind" => "crashes", "size" => "L", "col" => 1, "row" => 11, "settings" => %{}},
       %{"kind" => "bitcoin_cycle", "size" => "L", "col" => 7, "row" => 11, "settings" => %{}},
       %{"kind" => "sale_review", "size" => "L", "col" => 1, "row" => 15, "settings" => %{}},
-      %{"kind" => "snapshots", "size" => "S", "col" => 7, "row" => 15, "settings" => %{}}
+      %{"kind" => "due", "size" => "M", "col" => 7, "row" => 15, "settings" => %{}},
+      %{"kind" => "snapshots", "size" => "M", "col" => 7, "row" => 17, "settings" => %{}}
     ]
   }
 

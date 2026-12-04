@@ -434,7 +434,7 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
   # so that the widget shows what the Snapshots page compares.
   #
   # Acceptance criteria:
-  # - S (the template's) and M (Sprint 31's W): the latest as-of date and the count equal
+  # - S (the template's until Sprint 33) and M (Sprint 31's W): the latest as-of date and the count equal
   #   GET /api/v1/snapshots; „seitdem“ equals real_ttwror of
   #   GET /api/v1/portfolios/:id/snapshots/:id/comparison. At S, since
   #   Sprint 34 C2, the return since is the figure, the date and the count
@@ -522,7 +522,7 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
   # - L: the total, its change over the period (the same TTWROR) and the
   #   value's course over the period as a line; no strip.
   # - Sprint 31's strip of four answers is drawn at no size.
-  # - S (the template's): dashboard_widget_figures_test.exs.
+  # - S (the template's until Sprint 33): dashboard_widget_figures_test.exs.
   test "„Gesamtwert“ at M draws three figures and at L the figure with its course",
        %{conn: conn} do
     seed()
@@ -770,7 +770,7 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
   # so that the small widget warns without the full note.
   #
   # Acceptance criteria:
-  # - S (the template's): one line, its brief words „Not all in the total“
+  # - S (the template's until Sprint 33): one line, its brief words „Not all in the total“
   #   with the left-out groups' counts for a screen reader and the tooltip,
   #   no link of its own (since Sprint 34 C2 the S keeps one link, the
   #   footer's to Wealth; until then the line ended in „Details in Wealth
@@ -797,7 +797,8 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
         amount: "1850"
       })
 
-    doc = loaded(conn)
+    small = store!([{"total_value", "S", 1, 1}])
+    doc = loaded(conn, "/dashboards/#{small.id}")
     short = Floki.find(doc, "#dashboard-wealth [data-role='wealth-card-excluded-short']")
     assert text(short) =~ "Not in the total: 1 cash account."
 
@@ -847,6 +848,7 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
   # - The short note on what the total leaves out stands after them.
   test "„Gesamtwert“ at S draws its figure without a card", %{conn: conn} do
     seed()
+    Portfolixir.DashboardFixtures.overview_until_sprint33!()
     doc = loaded(conn)
 
     assert Floki.find(doc, "#dashboard-wealth .stat") == []

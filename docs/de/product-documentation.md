@@ -2555,10 +2555,15 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   Zahl und eine Zeile, den Rest hinter seinem Link: ein kleineres Widget
   zeigt weniger, statt abzuschneiden, was es zeigt.
 - **Die Widgets der Vorlage**, in ihrer Lesereihenfolge: **Gesamtwert**,
-  **Datenqualität**, **Fällig**, **Abseits des Ziels**,
-  **Wertentwicklung**, **Allokation und Drift**, **Tops und Flops**,
-  **Crashes im Vergleich**, **Bitcoin-Zyklus**, **Verkaufsrückblick** und
-  **Snapshots**. Ein Widget, das nichts zu sagen hat — kein Befund, kein
+  **Datenqualität**, **Abseits des Ziels**, **Wertentwicklung**,
+  **Allokation und Drift**, **Tops und Flops**, **Crashes im Vergleich**,
+  **Bitcoin-Zyklus**, **Verkaufsrückblick**, **Fällig** und
+  **Snapshots**. Die erste Reihe ist **Gesamtwert** in M neben
+  **Datenqualität** und **Abseits des Ziels** in S; **Fällig** und
+  **Snapshots** stehen in M übereinander neben dem
+  **Verkaufsrückblick**, sodass keine Zelle leer bleibt (Sprint 34). Ein
+  vorher gespeicherter **Überblick** behält die Anordnung, mit der er
+  gespeichert wurde; **Neues Dashboard** gibt diese. Ein Widget, das nichts zu sagen hat — kein Befund, kein
   fälliger Termin, kein abgeschlossener Trade, kein Wertpapier mit der
   Zyklus-Ansicht, kein Snapshot —, behält seinen Platz mit einer ruhigen
   Zeile („Keine offenen Punkte.“, „Nichts fällig in den nächsten 30
@@ -2692,10 +2697,10 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
 - **Jede Größe zeigt mehr vom Gleichen, nie etwas anderes.** S eine Zahl,
   M die Zahl mit zwei, drei Begleitern, L die Zahl mit ihrem Verlauf, XL
   die Zahl, ihren Verlauf und eine Aufteilung; eine Größe, die nichts
-  hinzufügt, wird nicht angeboten. **Gesamtwert** in S (so in der
-  Vorlage) zeigt die Summe, ihre Veränderung im Zeitraum des Dashboards
-  (die TTWROR des Zeitraums, wie `GET /api/v1/performance` sie antwortet)
-  und die Wertlinie des Zeitraums; in M die Summe mit der TTWROR des
+  hinzufügt, wird nicht angeboten. **Gesamtwert** in S zeigt die Summe,
+  ihre Veränderung im Zeitraum des Dashboards (die TTWROR des Zeitraums,
+  wie `GET /api/v1/performance` sie antwortet) und die Wertlinie des
+  Zeitraums; in M (so in der Vorlage) die Summe mit der TTWROR des
   Zeitraums und seinem Ergebnis (Endwert weniger Anfangswert und
   Nettozuflüsse von außen, die Zahlen der Performance-Lesung selbst)
   nebeneinander; in L die Summe, ihre Veränderung und den Verlauf des

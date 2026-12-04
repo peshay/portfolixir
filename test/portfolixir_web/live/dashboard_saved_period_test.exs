@@ -80,6 +80,11 @@ defmodule PortfolixirWeb.DashboardSavedPeriodTest do
         "from" => Date.new!(Clock.today().year - 1, 3, 1)
       })
 
+    # „Gesamtwert“ at S, whose line is the period's change, as a copy
+    # stored up to Sprint 33 holds it (Sprint 34 C5 made the template's M);
+    # made after the period, as the module's group says.
+    Portfolixir.DashboardFixtures.overview_until_sprint33!()
+
     key = "saved:#{period.id}"
     {:ok, view, _html} = conn |> german() |> live("/?period=" <> key)
     render_async(view)

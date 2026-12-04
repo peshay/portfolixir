@@ -192,6 +192,10 @@ defmodule PortfolixirWeb.PerformanceStaleServeTest do
     # A booking this year so the YTD summary carries a TTWROR.
     buy!(world, Date.add(Date.utc_today(), -30), "100")
     supersede!(world)
+    # „Gesamtwert“ at S, which draws the last known figure while it
+    # recomputes, as a copy stored up to Sprint 33 holds it (Sprint 34 C5
+    # made the template's M).
+    Portfolixir.DashboardFixtures.overview_until_sprint33!()
 
     {:ok, view, html} = live(conn, "/")
 

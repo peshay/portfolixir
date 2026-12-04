@@ -24,9 +24,10 @@ defmodule Portfolixir.Dashboards.FirstFreeTest do
   #   goes to column 10; a widget too wide for the gap goes below the S
   #   (two rows each since Sprint 32 E4), to row 3.
   # - A tall widget's rows count as taken: on the template (Apple's
-  #   families), whose rows are full down to row 14 and whose Verkaufs-
-  #   rückblick (L) holds rows 15 to 18 on the left, an S goes beside
-  #   Snapshots in row 15.
+  #   families), whose Verkaufsrückblick (L) holds rows 15 to 18 on the
+  #   left beside Fällig (M) and Snapshots (M), every row is full down to
+  #   row 18 (Sprint 34 C5: no cell stays empty), so an S goes below them,
+  #   to column 1 of row 19.
   # - The place found for every grid size validates with the layout.
   test "the first free place, row by row, left to right" do
     assert Layout.first_free([], "M") == {:ok, %{"col" => 1, "row" => 1}}
@@ -58,7 +59,7 @@ defmodule Portfolixir.Dashboards.FirstFreeTest do
       assert {:ok, _} = Layout.validate(placed), "#{size} at #{inspect(place)} does not validate"
     end
 
-    assert Layout.first_free(overview.layout, "S") == {:ok, %{"col" => 10, "row" => 15}}
+    assert Layout.first_free(overview.layout, "S") == {:ok, %{"col" => 1, "row" => 19}}
   end
 
   # User story:

@@ -248,6 +248,9 @@ defmodule PortfolixirWeb.DashboardPageTest do
   # - `?scope=total` reads Everything.
   test "the scope above the widgets is read from the address, never stored", %{conn: conn} do
     seed()
+    # „Gesamtwert“ at S, whose figure names the scope, as a copy stored up
+    # to Sprint 33 holds it (Sprint 34 C5 made the template's M).
+    Portfolixir.DashboardFixtures.overview_until_sprint33!()
     {:ok, mine} = Buckets.create_view(Actor.owner_ui(), %{name: "Mine", include_all: true})
 
     {:ok, view, _html} = live(conn, "/?scope=#{mine.id}")
@@ -261,7 +264,8 @@ defmodule PortfolixirWeb.DashboardPageTest do
     render_async(view)
     assert has_element?(view, "[data-role='dashboard-scope-name']", "Everything")
     assert has_element?(view, "#dashboard-wealth-card", "Everything")
-    assert stored_count() == 0
+    # The read stored nothing beyond the copy the test stored.
+    assert stored_count() == 1
   end
 
   # User story (the Overview's polish list #1358: the privacy walk's log
