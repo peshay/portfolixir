@@ -5962,7 +5962,12 @@ im Journal unter dem Systemakteur `dashboard_starters`
 gelöschtes Start-Dashboard nie wieder gespeichert wird); jede Kopie
 liefert ihren `template_key`. Eine Instanz, die schon ein Dashboard
 speichert, zählt `overview` als gespeichert und speichert die übrigen
-Start-Vorlagen.
+Start-Vorlagen. Das Layout einer Vorlage ist das ihres Releases, und eine
+gespeicherte Kopie behält das Layout, mit dem sie gespeichert wurde: seit
+Sprint 34 hält `overview` `total_value` in M neben `data_quality` und
+`off_target` in S, und `due` und `snapshots` in M neben `sale_review`;
+eine Kopie, die ein früheres Release gespeichert hat, wird nicht
+umgeschrieben.
 
 **`GET /api/v1/dashboards/:id`** liefert ein gespeichertes Dashboard; eine
 Vorlage liest **`GET /api/v1/dashboards/template:<key>`**

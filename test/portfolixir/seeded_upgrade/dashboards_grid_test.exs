@@ -10,7 +10,6 @@ defmodule Portfolixir.SeededUpgrade.DashboardsGridTest do
 
   alias Portfolixir.Dashboards
   alias Portfolixir.Dashboards.Layout
-  alias Portfolixir.Dashboards.Templates
   alias Portfolixir.ScratchDatabase
   alias Portfolixir.SeededUpgrade
 
@@ -36,6 +35,10 @@ defmodule Portfolixir.SeededUpgrade.DashboardsGridTest do
     %{"kind" => "snapshots", "size" => "S", "col" => 1, "row" => 9, "settings" => %{}}
   ]
 
+  # The copy as the families read it: board 09's „Überblick“ on Apple's
+  # tiles, the template from Sprint 32 E4 to Sprint 33.
+  @board09_overview Portfolixir.DashboardFixtures.overview_until_sprint33_layout()
+
   # User story (ADR-0062's amendment of 2026-11-25, point 3):
   # As the operator upgrading an instance that stores Sprint 31's
   # „Überblick“,
@@ -46,9 +49,11 @@ defmodule Portfolixir.SeededUpgrade.DashboardsGridTest do
   # - Seeded with a copy of Sprint 31's „Überblick“ and an empty dashboard,
   #   the database migrates through the grid's column; both read grid 1,
   #   their layouts as stored, nothing rewritten.
-  # - Read through the context after the upgrade, the copy is the new
-  #   template on Apple's families: all eleven widgets, in their order, no
-  #   two overlapping.
+  # - Read through the context after the upgrade, the copy is board 09's
+  #   „Überblick“ on Apple's families, the template from Sprint 32 E4 to
+  #   Sprint 33 (Sprint 34 C5 gave the template board 04's layout of the
+  #   I63 set; a stored copy keeps its own): all eleven widgets, in their
+  #   order, no two overlapping.
   # - A dashboard stored after the upgrade without naming its grid reads
   #   2; a grid other than 1 or 2 is refused by the database's check.
   @tag seeded_upgrade: 20_261_125_120_000
@@ -70,8 +75,7 @@ defmodule Portfolixir.SeededUpgrade.DashboardsGridTest do
     ScratchDatabase.migrate!(upgrade, SeededUpgrade.head(), upgrade.migrations)
 
     read = ScratchDatabase.run(upgrade, fn -> Dashboards.get_dashboard(copy) end)
-    {:ok, template} = Templates.fetch("overview")
-    assert read.layout == template.layout
+    assert read.layout == @board09_overview
     assert {:ok, _} = Layout.validate(read.layout)
     assert ScratchDatabase.run(upgrade, fn -> Dashboards.get_dashboard(empty) end).layout == []
 

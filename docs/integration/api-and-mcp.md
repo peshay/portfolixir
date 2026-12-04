@@ -5464,7 +5464,11 @@ under the system actor `dashboard_starters` (`resource_type`
 `dashboard_seed` records the key, so a starter deleted is never stored
 again); each copy answers its `template_key`. An instance that
 already stores a dashboard counts `overview` as seeded and stores the
-other starters.
+other starters. A template's layout is its release's, and a stored copy
+keeps the layout it was stored with: since Sprint 34 `overview` holds
+`total_value` at M beside `data_quality` and `off_target` at S, and `due`
+and `snapshots` at M beside `sale_review`, while a copy an earlier
+release stored is not rewritten.
 
 **`GET /api/v1/dashboards/:id`** answers one stored dashboard; a template
 is read as **`GET /api/v1/dashboards/template:<key>`**

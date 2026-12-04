@@ -303,10 +303,14 @@ defmodule Portfolixir.Dashboards.LayoutTest do
   #
   # Acceptance criteria:
   # - The template's layout passes the validation unchanged.
-  # - It is board ux-design-2026-11-25-sprint32/09's arrangement on Apple's
-  #   families (Sprint 32 E4): four S widgets in rows 1 and 2, then
-  #   Wertentwicklung XL, Allokation und Drift L and Tops und Flops L,
-  #   Crashes L and Bitcoin-Zyklus L, Verkaufsrückblick L and Snapshots S.
+  # - It is board 04 of the I63 set
+  #   (ux-design-2026-12-03-sprint33-i63/04, ADR-0062's amendment of
+  #   2026-12-03, point 4; Sprint 34 C5): Gesamtwert M, Datenqualität S
+  #   and Abseits des Ziels S in rows 1 and 2, then Wertentwicklung XL,
+  #   Allokation und Drift L and Tops und Flops L, Crashes L and
+  #   Bitcoin-Zyklus L, Verkaufsrückblick L with Fällig M over Snapshots M
+  #   beside it, so no cell stays empty. The same eleven widgets as
+  #   before, Fällig moved from the first row to beside the sale review.
   # - „Überblick“ is the first template offered and the first starter
   #   (ADR-0062 §3: a template whose kinds are not all built is not; the
   #   themes of Sprint 32 S5, themes_test.exs; the starters of Sprint 32
@@ -322,9 +326,8 @@ defmodule Portfolixir.Dashboards.LayoutTest do
     assert normalized == overview.layout
 
     assert Enum.map(overview.layout, &{&1["kind"], &1["size"], &1["col"], &1["row"]}) == [
-             {"total_value", "S", 1, 1},
-             {"data_quality", "S", 4, 1},
-             {"due", "S", 7, 1},
+             {"total_value", "M", 1, 1},
+             {"data_quality", "S", 7, 1},
              {"off_target", "S", 10, 1},
              {"performance", "XL", 1, 3},
              {"allocation_drift", "L", 1, 7},
@@ -332,7 +335,8 @@ defmodule Portfolixir.Dashboards.LayoutTest do
              {"crashes", "L", 1, 11},
              {"bitcoin_cycle", "L", 7, 11},
              {"sale_review", "L", 1, 15},
-             {"snapshots", "S", 7, 15}
+             {"due", "M", 7, 15},
+             {"snapshots", "M", 7, 17}
            ]
 
     assert Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn -> Templates.title("overview") end) ==

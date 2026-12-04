@@ -100,6 +100,9 @@ defmodule PortfolixirWeb.DashboardTest do
   # computed in an async task whose process has no user locale.)
   test "the wealth card's Everything label is localized", %{conn: conn} do
     seed_holding()
+    # „Gesamtwert“ at S, whose figure names the scope, as a copy stored up
+    # to Sprint 33 holds it (Sprint 34 C5 made the template's M).
+    Portfolixir.DashboardFixtures.overview_until_sprint33!()
 
     {:ok, view, _html} = live(conn, "/?locale=de")
     html = render_async(view)
@@ -241,6 +244,9 @@ defmodule PortfolixirWeb.DashboardTest do
   #   account is out of the view's scope).
   test "the dashboard value card scopes to the default view", %{conn: conn} do
     seed_holding()
+    # „Gesamtwert“ at S, whose figure names the scope, as a copy stored up
+    # to Sprint 33 holds it (Sprint 34 C5 made the template's M).
+    Portfolixir.DashboardFixtures.overview_until_sprint33!()
 
     depot = Portfolios.list_securities_accounts() |> hd()
     {:ok, bucket} = Portfolixir.Buckets.create_bucket(Actor.owner_ui(), %{name: "mine"})

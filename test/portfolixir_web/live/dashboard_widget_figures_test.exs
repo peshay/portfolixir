@@ -41,14 +41,15 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
   defp text(nodes),
     do: nodes |> Floki.text(sep: " ") |> String.replace(~r/\s+/, " ") |> String.trim()
 
-  defp loaded(conn) do
-    {:ok, view, _html} = live(conn, "/")
+  defp loaded(conn, path \\ "/") do
+    {:ok, view, _html} = live(conn, path)
     render_async(view)
     view |> render() |> Floki.parse_document!()
   end
 
-  # A stored dashboard of `items` ({kind, size}), one under the other, which
-  # „/“ then opens: the compact forms of the larger sizes, whose rows the
+  # A stored dashboard of `items` ({kind, size}), one under the other,
+  # opened at its address (a stored „Überblick“ may come first in the menu,
+  # Sprint 34 C5): the compact forms of the larger sizes, whose rows the
   # S's figure and line do not draw (the S32 closing act).
   defp loaded_at(conn, items) do
     {layout, _row} =
@@ -57,13 +58,13 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
         {%{"kind" => kind, "size" => size, "col" => 1, "row" => row}, row + h}
       end)
 
-    {:ok, _dashboard} =
+    {:ok, dashboard} =
       Dashboards.create_dashboard(Actor.owner_ui(), %{
         "name" => "Größer",
         "layout" => layout
       })
 
-    loaded(conn)
+    loaded(conn, "/dashboards/#{dashboard.id}")
   end
 
   defp compact(doc, widget), do: Floki.find(doc, "##{widget} [data-form='compact']")
@@ -97,7 +98,9 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
   # so that the widget and the API never disagree.
   #
   # Acceptance criteria:
-  # - At S (the template's), at every width since Sprint 34 C2 (ADR-0062's
+  # - At S (the template's until Sprint 33, read from a copy stored then;
+  #   Sprint 34 C5 made the template's M), at every width since Sprint 34
+  #   C2 (ADR-0062's
   #   amendment of 2026-12-03, point 1): the figure is the total and its
   #   currency of GET /api/v1/valuation, its line the dashboard period's
   #   (1J) TTWROR of GET /api/v1/performance?period=1y, its companion the
@@ -106,6 +109,7 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
   # - The strip at M: dashboard_d4_widgets_test.exs.
   test "„Gesamtwert“ draws GET /api/v1/valuation and the performance read", %{conn: conn} do
     seed()
+    Portfolixir.DashboardFixtures.overview_until_sprint33!()
     doc = loaded(conn)
     valuation = api("/api/v1/valuation?include_positions=false")
     one_year = api("/api/v1/performance?period=1y")
@@ -150,6 +154,9 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
   #   three.
   test "an S is a figure and one line at every width", %{conn: conn} do
     world = seed()
+    # „Gesamtwert“ and „Fällig“ at S, as a copy stored up to Sprint 33 holds
+    # them (Sprint 34 C5 made the template's M).
+    Portfolixir.DashboardFixtures.overview_until_sprint33!()
 
     for {security, days} <- [{world.fresh, 3}, {world.stale, 12}, {world.fresh, 20}] do
       {:ok, _event} =
@@ -252,12 +259,14 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
   # Acceptance criteria:
   # - At M (Sprint 34 C1), the wide form: the rows are the route's events,
   #   in its order, each with its date and its security.
-  # - At S (the template's): the figure is the route's first event's date,
+  # - At S (the template's until Sprint 33, read from a copy stored then):
+  #   the figure is the route's first event's date,
   #   linked to its security's events; the footer says how many more
   #   (until Sprint 34 C2 the S's wide form drew two dated lines and its
   #   compact form the rest behind „+n more“).
   test "„Fällig“ lists GET /api/v1/events/upcoming", %{conn: conn} do
     world = seed()
+    Portfolixir.DashboardFixtures.overview_until_sprint33!()
 
     for {security, days} <- [{world.fresh, 3}, {world.stale, 12}] do
       {:ok, _event} =
@@ -310,6 +319,7 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
   #   footer the short basis, no „+n more“; no list, no disclosure.
   test "„Fällig“ at S shows the next date, and the basis when no more is due", %{conn: conn} do
     world = seed()
+    Portfolixir.DashboardFixtures.overview_until_sprint33!()
 
     {:ok, _event} =
       Events.create_event(Actor.owner_ui(), %{

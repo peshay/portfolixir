@@ -234,6 +234,10 @@ async function tileWalk(browser) {
   const broken = await tileBreaks(page);
   check(broken.length === 0, "the edit controls take the tiles' room: " + broken.join("; "));
 
+  // The template holds „Gesamtwert“ at M since Sprint 34 C5: sized to S
+  // first, so the walk still resizes it to M.
+  await page.click("[data-widget-kind='total_value'] [data-role='edit-size'][data-size='S']");
+  await page.waitForSelector("[data-widget-kind='total_value'][data-size='S']");
   await page.click("[data-widget-kind='total_value'] [data-role='edit-size'][data-size='M']");
   await page.waitForSelector("[data-widget-kind='total_value'][data-size='M'] .widget-total-figures");
   const figure = await page.evaluate(() => {

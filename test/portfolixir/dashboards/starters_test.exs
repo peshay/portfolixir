@@ -178,6 +178,62 @@ defmodule Portfolixir.Dashboards.StartersTest do
     assert source =~ "Starters.seed_on_boot()"
   end
 
+  # „Überblick“ as the releases up to Sprint 33 stored it: four S in the
+  # first row, Snapshots S beside the sale review.
+  @overview_until_sprint33 Portfolixir.DashboardFixtures.overview_until_sprint33_layout()
+
+  # User story (ADR-0062's amendment of 2026-12-03, point 4; Sprint 34 C5):
+  # As the operator whose instance stored „Überblick“ before this release,
+  # I want my copy to keep its widgets after the update, while a new one
+  # from the gallery takes the template's new layout,
+  # so that the update never rearranges a dashboard that is mine.
+  #
+  # Acceptance criteria:
+  # - The template's layout is no longer the one the releases up to
+  #   Sprint 33 stored.
+  # - A copy of „Überblick“ stored in that layout, recorded as seeded, is
+  #   read after the release's boot step with its items unchanged, item by
+  #   item; the step stores no second „Überblick“ and journals no update of
+  #   the copy.
+  # - A copy made now („Neues Dashboard“ from the gallery,
+  #   `Dashboards.copy_template/3`) takes the template's new layout.
+  test "a stored „Überblick“ keeps its items after the release's boot; a new copy takes the new layout" do
+    original = Application.get_env(:portfolixir, :seed_starters_on_boot)
+    on_exit(fn -> Application.put_env(:portfolixir, :seed_starters_on_boot, original) end)
+    Application.put_env(:portfolixir, :seed_starters_on_boot, true)
+
+    {:ok, template} = Templates.fetch("overview")
+    refute template.layout == @overview_until_sprint33
+
+    # The earlier release's boot: the copy stored and recorded.
+    {:ok, stored} =
+      Dashboards.copy_template(Actor.system_job("dashboard_starters"), "overview", %{})
+
+    Repo.transaction(fn ->
+      Repo.query!("SELECT set_config('portfolixir.journal_actor', 'system_job:test', true)")
+
+      Repo.query!("UPDATE dashboards SET layout = $1 WHERE id = $2", [
+        @overview_until_sprint33,
+        stored.id
+      ])
+    end)
+
+    {:ok, _seed} = Repo.insert(Seed.changeset("overview", DateTime.utc_now()))
+    updates_before = Enum.count(journaled("dashboard"), &(&1.operation == :update))
+
+    assert Starters.seed_on_boot() == :ok
+
+    read = Dashboards.get_dashboard(stored.id)
+    assert read.layout == @overview_until_sprint33
+    assert read.template_key == "overview"
+
+    assert Enum.count(Dashboards.list_dashboards(), &(&1.template_key == "overview")) == 1
+    assert Enum.count(journaled("dashboard"), &(&1.operation == :update)) == updates_before
+
+    {:ok, fresh} = Dashboards.copy_template(Actor.owner_ui(), "overview", %{})
+    assert fresh.layout == template.layout
+  end
+
   # User story:
   # As the operator reading the instance's log after an update,
   # I want the start to say which starters it stored or counted, and to
