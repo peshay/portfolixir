@@ -200,10 +200,19 @@ defmodule PortfolixirWeb.Dashboard.Edit do
   @spec undoable?(t()) :: boolean()
   def undoable?(%__MODULE__{previous: previous}), do: not is_nil(previous)
 
-  @doc "Whether the edited layout or name differs from the one read."
+  @doc """
+  Whether the edited layout or name differs from the one read: the name
+  typed, trimmed as the save trims it, against the name as shown.
+  """
   @spec changed?(t()) :: boolean()
   def changed?(%__MODULE__{layout: layout, read: read} = edit),
-    do: layout != read or edit.name != edit.read_name
+    do: layout != read or renamed?(edit)
+
+  # The S34 closing act (correctness lens, finding 4): „Überblick “ with a
+  # space is the name as shown, no rename; the raw comparison stored it and
+  # the starter stopped following the page's language.
+  defp renamed?(%__MODULE__{name: name, read_name: read_name}),
+    do: String.trim(name) != read_name
 
   @doc "The name typed into the bar's „Name“ field (any text; the save checks it)."
   @spec rename(t(), term()) :: t()
@@ -211,15 +220,13 @@ defmodule PortfolixirWeb.Dashboard.Edit do
   def rename(%__MODULE__{} = edit, _name), do: edit
 
   @doc """
-  The name „Fertig“ sends: the typed one, or, while it is the name as read,
-  the stored one (`display_name/1` may show a starter's template title in
-  the page's language, which is not what is stored).
+  The name „Fertig“ sends: the typed one, or, while it is, trimmed, the
+  name as read, the stored one (`display_name/1` may show a starter's
+  template title in the page's language, which is not what is stored).
   """
   @spec stored_name(t()) :: String.t()
-  def stored_name(%__MODULE__{name: name, read_name: name, dashboard: dashboard}),
-    do: dashboard.name
-
-  def stored_name(%__MODULE__{name: name}), do: name
+  def stored_name(%__MODULE__{name: name, dashboard: dashboard} = edit),
+    do: if(renamed?(edit), do: name, else: dashboard.name)
 
   @doc """
   The save was refused as stale: `stored` is the dashboard as stored now,
@@ -241,7 +248,7 @@ defmodule PortfolixirWeb.Dashboard.Edit do
     read_name = Dashboards.display_name(stored)
     # A name typed before the stale save is kept; an untouched one follows
     # the stored version's.
-    name = if edit.name == edit.read_name, do: read_name, else: edit.name
+    name = if renamed?(edit), do: edit.name, else: read_name
 
     %{
       edit
