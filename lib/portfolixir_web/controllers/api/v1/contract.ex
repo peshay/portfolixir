@@ -69,8 +69,17 @@ defmodule PortfolixirWeb.Api.V1.Contract do
               "what the holdings read folds, every booking of the security in the " <>
               "portfolio in every depot and cut at today, so shares transferred in from a " <>
               "third depot carry their cost and a booking dated ahead is not counted; its " <>
-              "plan_digest covers those rows too. No field is added or removed."
+              "plan_digest covers those rows too. No field is added or removed.",
             # --- S35 P1 end ---
+            # --- S35 P2 begin ---
+            "Sprint 35, P2 (R-006, #1512; R-016, #1522; ADR-0050 §16 invariants 9 and " <>
+              "12, its note of 2026-12-04): the cash merge preview states a collapsed " <>
+              "trade's position change as the holdings read moves it, through the " <>
+              "portfolio's splits and cut at today, and lists a flow across a view's " <>
+              "boundary by the rule of the depot and the security merge; its flow_changes " <>
+              "entries gain view_id. The depot merge preview's other_depots and the " <>
+              "security merge preview's positions count a booking from its date (#1584)."
+            # --- S35 P2 end ---
           ],
           " "
         ),
@@ -106,8 +115,34 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "in the figure; positions_basis says so. plan_digest also covers those rows, so " <>
           "an edit to a third depot's booking of an affected security makes POST " <>
           "/api/v1/securities_accounts/:id/merge (portfolixir.securities_accounts.merge) " <>
-          "answer 409 plan_changed"
+          "answer 409 plan_changed",
         # --- S35 P1 end ---
+        # --- S35 P2 begin ---
+        "GET /api/v1/cash_accounts/:id/merge_preview " <>
+          "(portfolixir.cash_accounts.merge_preview), changed: in " <>
+          "outcome_by_collapse_key_equal.true, positions[].quantity_change is what GET " <>
+          "/api/v1/portfolios/:id/holdings moves by across the apply, the fold of every " <>
+          "booking of the security in the portfolio through its splits and counted from " <>
+          "each booking's date, where it was the collapsed booking's own units (a buy of 3 " <>
+          "before a 2:1 split now says -6, not -3; one dated after today says 0) (R-006, " <>
+          "#1512). flow_changes[] gains view_id (null but for boundary_removed) and lists " <>
+          "kind boundary_removed for a collapsed buy, sell or cash transfer with exactly " <>
+          "one leg in view view_id: cash_account_id the trade's cash account or the " <>
+          "transfer's in-view account, change the booked value that view's flow no longer " <>
+          "carries (R-016, #1522); removed and absorbed are unchanged. plan_digest also " <>
+          "covers every booking in the portfolio of a security a collapsed trade names, so " <>
+          "an edit to one makes POST /api/v1/cash_accounts/:id/merge " <>
+          "(portfolixir.cash_accounts.merge) answer 409 plan_changed",
+        "GET /api/v1/securities_accounts/:id/merge_preview " <>
+          "(portfolixir.securities_accounts.merge_preview), changed: other_depots[] " <>
+          "quantity_before and quantity_after are the holdings read's quantity, a booking " <>
+          "dated after today no longer counted (S35 P2)",
+        "GET /api/v1/securities/:id/merge_preview (portfolixir.securities.merge_preview), " <>
+          "changed: in both outcomes, positions[].source, .target and .after (quantity, " <>
+          "cost_basis, avg_cost, realized_result) count a booking from its date, as GET " <>
+          "/api/v1/portfolios/:id/holdings does, so one dated after today is no longer in " <>
+          "the figure; positions_basis says so (#1584)"
+        # --- S35 P2 end ---
       ],
       removed_endpoints: [],
       removed_tools: [],

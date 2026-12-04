@@ -94,6 +94,42 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
 
     # --- S35 P1 end ---
 
+    # --- S35 P2 begin ---
+    # P2 (R-006, #1512; R-016, #1522): the cash merge preview's position
+    # change through the splits and the cut; its flow list gains view_id and
+    # the boundary rule of the other two merges.
+    assert newest["summary"] =~ "Sprint 35, P2 (R-006, #1512; R-016, #1522; "
+
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(
+                 &1,
+                 "GET /api/v1/cash_accounts/:id/merge_preview " <>
+                   "(portfolixir.cash_accounts.merge_preview), changed:"
+               ) and &1 =~ "quantity_change" and &1 =~ "-6, not -3" and
+                 &1 =~ "view_id" and &1 =~ "boundary_removed" and &1 =~ "plan_changed")
+           )
+
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(
+                 &1,
+                 "GET /api/v1/securities_accounts/:id/merge_preview " <>
+                   "(portfolixir.securities_accounts.merge_preview), changed: other_depots[]"
+               ) and &1 =~ "dated after today")
+           )
+
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(
+                 &1,
+                 "GET /api/v1/securities/:id/merge_preview " <>
+                   "(portfolixir.securities.merge_preview), changed:"
+               ) and &1 =~ "dated after today" and &1 =~ "(#1584)")
+           )
+
+    # --- S35 P2 end ---
+
     # Sprint 34's sprint PR (version 35), found by version from Sprint 35
     # on. Dated 2026-12-03 as entry 34 is (a date is never in the future),
     # so since=2026-12-02 returns both. Each story appends its own items
