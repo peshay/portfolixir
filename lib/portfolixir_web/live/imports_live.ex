@@ -1037,7 +1037,12 @@ defmodule PortfolixirWeb.ImportsLive do
            stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="M5 12l5 5L20 7" />
       </svg>
-      <h2><%= gettext("Import complete") %></h2>
+      <%!-- The closing act: where the focus lands once the import has
+           landed; the confirm and „Verwerfen“, disabled while it applied,
+           are gone with the form. --%>
+      <h2 id="import-done-heading" class="result-focus-fallback" tabindex="-1">
+        <%= gettext("Import complete") %>
+      </h2>
       <p class="muted">
         <%= gettext("Created transactions: %{n}", n: @result.created_transactions) %>
         ·
@@ -1578,7 +1583,8 @@ defmodule PortfolixirWeb.ImportsLive do
      |> assign(:error, nil)
      |> reload_lookups()
      |> assign_corrections(socket.assigns.preview)
-     |> refine_if_pending(socket.assigns.preview)}
+     |> refine_if_pending(socket.assigns.preview)
+     |> focus_done_heading()}
   end
 
   # ADR-0050 §10: an account the mapping names has been merged away (or
@@ -1678,6 +1684,15 @@ defmodule PortfolixirWeb.ImportsLive do
      |> refine_if_pending(socket.assigns.preview)
      |> repark()}
   end
+
+  # --- S35 closing act begin ---
+  # The buttons that held the focus while the import applied, disabled then
+  # (#1495), went with the form; the done page's heading takes it (Sprint
+  # 34's process finding 2), never <body>.
+  defp focus_done_heading(socket),
+    do: push_event(socket, "focus-into-view", %{id: "import-done-heading"})
+
+  # --- S35 closing act end ---
 
   # The accounts, their resolutions and the counts read again, and the
   # account mapping rebuilt from the current accounts, keeping the bucket tag
