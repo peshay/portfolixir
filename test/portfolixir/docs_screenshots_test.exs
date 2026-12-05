@@ -19,8 +19,11 @@ defmodule Portfolixir.DocsScreenshotsTest do
   #   page's language, and the size the page states is the picture's.
   # - A German page shows the German pictures, an English page the English
   #   ones.
-  # - No docs page links a single-variant screenshot; the tour GIF is the one
-  #   file that stays single.
+  # - No docs page and not the README links a single-variant screenshot,
+  #   and none is left in `docs/screenshots/`; the tour GIF is the one file
+  #   that stays single.
+  # - The README (GitHub renders no Liquid) shows each picture as a
+  #   `<picture>` with the English pair: a dark `<source>` and a light `<img>`.
   use ExUnit.Case, async: true
 
   @docs "docs"
@@ -117,7 +120,8 @@ defmodule Portfolixir.DocsScreenshotsTest do
 
     for use <- uses do
       assert use.name =~ ~r/\A[a-z0-9-]+\z/, "#{use.page}: a picture needs its name"
-      assert use.alt not in [nil, ""], "#{use.page}: #{use.name} needs its alt text"
+      # An empty alt marks a decorative picture, one the text beside it says.
+      assert use.alt != nil, "#{use.page}: #{use.name} needs its alt text, or alt=\"\""
 
       sizes =
         for theme <- @themes do
@@ -141,9 +145,9 @@ defmodule Portfolixir.DocsScreenshotsTest do
     end
   end
 
-  test "no docs page links a single-variant screenshot; the tour GIF stays one file" do
+  test "no docs page and not the README links a single-variant screenshot; the tour GIF stays one file" do
     linked =
-      for file <- pages(),
+      for file <- ["README.md" | pages()],
           [_, shot] <-
             Regex.scan(
               ~r{screenshots/([A-Za-z0-9._-]+\.(?:png|gif|jpe?g|webp))},
@@ -154,6 +158,34 @@ defmodule Portfolixir.DocsScreenshotsTest do
 
     for {file, shot} <- linked do
       assert shot in @singles or shot =~ @variant, "#{file} links the single picture #{shot}"
+    end
+
+    assert Enum.reject(File.ls!(@shots), &(&1 =~ @variant)) == @singles
+  end
+
+  test "the README shows each picture as a picture with its dark source, in English" do
+    readme = File.read!("README.md")
+    # The screenshots' pictures; the logo's picture above the badges is the
+    # README's own.
+    pictures =
+      ~r{<picture>.*?</picture>}s
+      |> Regex.scan(readme)
+      |> List.flatten()
+      |> Enum.filter(&(&1 =~ "docs/screenshots/"))
+
+    assert length(pictures) >= 5
+
+    for picture <- pictures do
+      assert [_, name] =
+               Regex.run(
+                 ~r{<img src="docs/screenshots/([a-z0-9-]+)\.en\.light\.png" alt="[^"]+">},
+                 picture
+               )
+
+      assert picture =~
+               ~s{<source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/#{name}.en.dark.png">}
+
+      for theme <- @themes, do: assert(File.exists?(Path.join(@shots, "#{name}.en.#{theme}.png")))
     end
   end
 end
