@@ -366,6 +366,9 @@ async function readFold(page, id) {
       if (node.matches("details.doc-fold")) around.push(node.open);
     }
     const box = el && el.getBoundingClientRect();
+    // What the reader sees at the heading's first line: the heading, not a
+    // bar that stays on top of the page.
+    const seen = box && document.elementFromPoint(box.left + 4, box.top + Math.min(box.height, 20) / 2);
     return {
       found: Boolean(el),
       folds: folds.length,
@@ -374,6 +377,7 @@ async function readFold(page, id) {
       around,
       // A heading scrolled to the top can sit a fraction of a pixel above it.
       inView: Boolean(box && box.top > -1 && box.top < window.innerHeight),
+      covered: Boolean(seen && !el.contains(seen)),
     };
   }, id);
 }
@@ -386,6 +390,7 @@ function checkFold(shown, fail) {
   if (shown.around.length < 2) fail(`the heading sits in ${shown.around.length} fold(s), not a fold inside a fold`);
   if (!shown.around.every(Boolean)) fail("a fold around the heading stays closed");
   if (!shown.inView) fail("the heading is not in view");
+  else if (shown.covered) fail("the heading is covered by what stays on top of the page");
 }
 
 // The index the build writes: every page of the navigation of both

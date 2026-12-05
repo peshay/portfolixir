@@ -1268,7 +1268,19 @@ pre code {
   }
 }
 
+/* A link to a heading leaves it below the top bar, which stays on top
+   below 900 px and takes two rows on the phone. */
+@media (max-width: 900px) {
+  .docs-content [id] {
+    scroll-margin-top: 88px;
+  }
+}
+
 @media (max-width: 560px) {
+  .docs-content [id] {
+    scroll-margin-top: 136px;
+  }
+
   .home-groups {
     grid-template-columns: 1fr;
   }
