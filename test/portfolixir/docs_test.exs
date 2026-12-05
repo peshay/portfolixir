@@ -3213,53 +3213,82 @@ defmodule Portfolixir.DocsTest do
   @features_en "docs/features.md"
   @features_de "docs/de/features.md"
 
-  # The four claims the 2026-09-30 research names as open ground (its
-  # executive summary and cross-dimension insights 1 and 4), then the
-  # calculation breakdown (FR-41), then what Portfolixir is not -- in this
-  # order, per language.
-  @features_sections %{
+  # Board 02 A's six groups (Sprint 36 F2), each with the claims of the
+  # former page that belong to it (the 2026-09-30 research's four
+  # open-ground claims, the calculation breakdown of FR-41 and the value
+  # chart by category), then what Portfolixir is not -- in this order, per
+  # language. What the handbook's single page opened with, its overview and
+  # core workflow, went back to the handbook's index (the closing act's
+  # design critic, finding D4).
+  @features_groups %{
     @features_en => [
-      "## The app never calls a language model; your agent does",
-      "## A research log your agent reads and writes, on the record",
-      "## Prompts that carry the no-advice stance",
-      "## Figures that say how they were computed",
-      "## The calculation breakdown: which position made how much",
-      "## What Portfolixir is not"
+      {"## Bookings and import", []},
+      {"## Value and performance",
+       [
+         "### The calculation breakdown: which position made how much",
+         "### The value chart by category"
+       ]},
+      {"## Allocation and targets", []},
+      {"## Dashboards", []},
+      {"## Research and your agent",
+       [
+         "### The app never calls a language model; your agent does",
+         "### A research log your agent reads and writes, on the record",
+         "### Prompts that carry the no-advice stance"
+       ]},
+      {"## Data quality and journal", ["### Figures that say how they were computed"]},
+      {"## What Portfolixir is not", ["### Non-goals today"]}
     ],
     @features_de => [
-      "## Die App ruft nie ein Sprachmodell auf; Ihr Agent tut es",
-      "## Ein Research-Log, das Ihr Agent liest und schreibt, nachvollziehbar",
-      "## Prompts, die die Haltung ohne Beratung mittragen",
-      "## Zahlen, die sagen, wie sie berechnet wurden",
-      "## Die Aufschlüsselung: welche Position wie viel beigetragen hat",
-      "## Was Portfolixir nicht ist"
+      {"## Buchungen und Import", []},
+      {"## Wert und Rendite",
+       [
+         "### Die Aufschlüsselung: welche Position wie viel beigetragen hat",
+         "### Das Wertdiagramm nach Kategorien"
+       ]},
+      {"## Aufteilung und Ziele", []},
+      {"## Dashboards", []},
+      {"## Recherche und dein Agent",
+       [
+         "### Die App ruft nie ein Sprachmodell auf; dein Agent tut es",
+         "### Ein Research-Log, das dein Agent liest und schreibt, nachvollziehbar",
+         "### Prompts, die die Haltung ohne Beratung mittragen"
+       ]},
+      {"## Datenqualität und Journal", ["### Zahlen, die sagen, wie sie berechnet wurden"]},
+      {"## Was Portfolixir nicht ist", ["### Heutige Nicht-Ziele"]}
     ]
   }
 
-  # User story (Sprint 18 plan, PR δ, D1 "what is better here"):
+  # User story (Sprint 18 plan, PR δ, D1 "what is better here"; regrouped
+  # by Sprint 36 F2, board 02 A):
   # As a stranger deciding whether Portfolixir fits -- or the agent reading
   # the documentation for them --
-  # I want one page, in English and German, that says first what Portfolixir
-  # does that I should know, each claim with the page that shows it, and
-  # then what Portfolixir is not,
-  # so that I can check every claim instead of believing it.
+  # I want one page, in English and German, that shows what Portfolixir does
+  # in the six groups the start page names, each with pictures of its
+  # screens and each claim with the page that shows it, and then what
+  # Portfolixir is not,
+  # so that I see what it does and can check every claim instead of
+  # believing it.
   #
   # Acceptance criteria:
   # - docs/features.md and docs/de/features.md exist with the docs layout and
   #   the language-switcher front matter, and the navigation lists the page
-  #   under Discover (Home before Sprint 36 S2).
-  # - Each page leads with the four open-ground claims (no in-app model call,
-  #   the research log, the prompts' no-advice stance, figures that state their
-  #   computation basis), then the calculation breakdown (FR-41), then "What
-  #   Portfolixir is not", in that order; every claim section links at least
-  #   one page that shows it.
+  #   under Discover.
+  # - Each page's h2s are board 02's six groups, in the start page's order,
+  #   then "What Portfolixir is not"; each group opens with two or three
+  #   pictures of the app and a link to at least one look-up page.
+  # - Every claim of the page before F2 stays, an h3 under its group, in its
+  #   former order within it, and every section links a page that shows it.
+  #   (Before F2 the page led with the four open-ground claims as h2s, then
+  #   the calculation breakdown, then what it is not, and the README's first
+  #   screen was held to carry no picture but the logo; F3 gives the README
+  #   its pictures and its own test.)
   # - Every link is a page of the docs site that exists in docs/ (or the
   #   repository), and every #anchor is a heading id Jekyll gives its target.
   # - The "not" section names the non-goals llms.txt and AGENTS.md name and
   #   claims no production readiness; no other product is named.
-  # - The docs home and the README link the page; the README's first screen
-  #   still carries no picture but the logo.
-  test "a features page leads with the open ground, links what it shows, and says what it is not" do
+  # - The start pages and the README link the page.
+  test "a features page shows the six groups with pictures, links what it shows, and says what it is not" do
     navigation = DocsHandbook.read!("docs/_data/navigation.yml")
     assert navigation =~ "title: Features"
     assert navigation =~ "url: /features.html"
@@ -3272,11 +3301,26 @@ defmodule Portfolixir.DocsTest do
       assert page =~ "lang_en: /features.html", path
       assert page =~ "lang_de: /de/features.html", path
 
-      headings = Map.fetch!(@features_sections, path)
+      groups = Map.fetch!(@features_groups, path)
+
+      assert Regex.scan(~r/^## .+$/m, page) |> List.flatten() == Enum.map(groups, &elem(&1, 0)),
+             "#{path}: the h2s are not the six groups and what it is not"
+
+      headings = Enum.flat_map(groups, fn {group, claims} -> [group | claims] end)
       positions = Enum.map(headings, &position_of(page, &1, path))
       assert positions == Enum.sort(positions), "#{path}: the sections are out of order"
 
-      for section <- page |> String.split("\n## ") |> Enum.drop(1) do
+      [_lead | sections] = String.split(page, "\n## ")
+
+      for group <- Enum.take(sections, 6) do
+        [title | _] = String.split(group, "\n")
+        [opening | _claims] = String.split(group, "\n### ")
+        pictures = length(Regex.scan(~r/\{% include screenshot\.html /, opening))
+        assert pictures in 2..3, "#{path}: #{title} shows #{pictures} pictures"
+        assert opening =~ ~r{\]\((/de)?/handbook/}, "#{path}: #{title} links no look-up page"
+      end
+
+      for section <- page |> String.split(~r/\n##+ /) |> Enum.drop(1) do
         assert section =~ "](",
                "#{path}: section without a link: #{hd(String.split(section, "\n"))}"
       end

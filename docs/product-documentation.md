@@ -28,6 +28,38 @@ A link to a section of the former single page lands on its new page.
 - [Using the interface](/handbook/interface.html)
 - [Audit journal](/handbook/audit-journal.html)
 
+## Overview
+
+Portfolixir is a self-hosted, local-first Phoenix application for managing a
+single portfolio workflow. It is intentionally narrow:
+
+- Manual creation of securities, portfolio, accounts, and transactions.
+- Bulk import of Portfolio Performance CSV/JSON v1 transaction exports through
+  a preview-and-apply workflow.
+- Holdings are derived from transaction history, with cost basis and unrealized
+  profit/loss.
+- Classification trees organise securities; per-category target weights drive a
+  target/actual allocation breakdown with drift.
+- Multi-currency portfolios are valued through stored exchange rates.
+- Security prices are stored as quote history and shown in a security detail chart.
+- Supported functions are available through the UI, JSON API, and MCP companion.
+- No broker sync, bank sync, trading engine, payment flow, order flow, rebalancing,
+  document ingestion, or AI-assisted behavior.
+
+## Core Workflow
+
+1. Create one or more securities with basic identifying data.
+2. Create one cash account and one depot, and link them (no portfolio
+   decision anywhere — see below).
+3. Record manual buy and sell transactions with Decimal-based quantity and price values.
+4. Optionally import a Portfolio Performance transaction export through
+   Imports, review the preview, map missing accounts, then apply atomically
+   (the internal Default portfolio a first import creates stays even when the
+   import fails).
+5. Open the holdings view to verify current position per security.
+6. Record security quotes over time and keep history for reproducible charts.
+7. Review current holdings and quote chart behavior directly in the app.
+
 <script>
   // A section of the former single page has moved to its own page
   // (Sprint 36): an old link's #anchor goes on to where its text stands.
@@ -45,7 +77,6 @@ A link to a section of the former single page lands on its new page.
   "classification-columns": "/handbook/securities.html#classification-columns",
   "classifications-targets-and-allocation": "/handbook/classifications-and-targets.html#classifications-targets-and-allocation",
   "contribution-by-position": "/handbook/wealth.html#contribution-by-position",
-  "core-workflow": "/features.html#core-workflow",
   "crashes": "/handbook/risk.html#crashes",
   "dates-tab-the-securitys-calendar-adr-0048": "/handbook/securities.html#dates-tab-the-securitys-calendar-adr-0048",
   "deep-linkable-filters": "/handbook/securities.html#deep-linkable-filters",
@@ -68,7 +99,6 @@ A link to a section of the former single page lands on its new page.
   "news": "/handbook/news.html#news",
   "non-goals-today": "/features.html#non-goals-today",
   "notes-on-the-chart": "/handbook/news.html#notes-on-the-chart",
-  "overview": "/features.html#overview",
   "overview-page": "/handbook/overview-and-dashboards.html#overview-page",
   "performance-ttwror": "/handbook/wealth.html#performance-ttwror",
   "plan-versions-duplicate-draft-activate": "/handbook/classifications-and-targets.html#plan-versions-duplicate-draft-activate",
