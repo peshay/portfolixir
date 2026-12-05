@@ -446,59 +446,277 @@ defmodule Portfolixir.Portfolios.Targets do
     end
   end
 
-  @doc """
-  One save of the plan editor (#481, closing-act fix round): deletes the
-  position rows named in `clear_positions: [{category_id, security_id}]` and
-  the category rows named in `clear_categories: [category_id]`, then writes
-  `entries` as `set_targets/5` does — all in **one** transaction, so a
-  rejected entry also rolls the deletes back and a refused save changes
-  nothing. `plan:` / `view:` address the plan as for `set_targets/5`; with
-  `cash: weight` (a fraction or `nil`) the view's cash target is written in
-  the same transaction. Returns `set_targets/5`'s results.
+  @typedoc """
+  What the plan editor's form carried and what it sent back (ADR-0030,
+  amendment of 2026-12-05): one key per field the form carried, a category's
+  under `:categories` and a position's under `:positions`, each with the
+  weight it sent back as a fraction of the whole, `nil` for a blank field.
+  A field the form did not carry has no key.
   """
-  def edit_plan(%Actor{} = actor, portfolio_id, classification_id, entries, opts \\ [])
-      when is_integer(portfolio_id) and is_integer(classification_id) and is_list(entries) do
-    {edit, scope} = Keyword.split(opts, [:clear_positions, :clear_categories, :cash])
+  @type plan_form :: %{
+          optional(:categories) => %{optional(integer()) => Decimal.t() | nil},
+          optional(:positions) => %{optional({integer(), integer()}) => Decimal.t() | nil}
+        }
 
-    Repo.transaction(fn ->
-      with {:ok, _} <- clear_positions(actor, portfolio_id, edit[:clear_positions], scope),
-           {:ok, _} <- clear_categories(actor, portfolio_id, edit[:clear_categories], scope),
-           {:ok, targets} <- set_targets(actor, portfolio_id, classification_id, entries, scope),
-           :ok <- edit_cash(actor, portfolio_id, edit, scope) do
-        targets
-      else
-        {:error, reason} -> Repo.rollback(reason)
-      end
-    end)
-  end
+  @doc """
+  One save of the plan editor: decides from `form` (`t:plan_form/0`) and the
+  plan's stored rows what is written and what is cleared, and does both in
+  **one** transaction, so a refused write also rolls the clears back and a
+  refused save changes nothing. Every rule of a plan edit is here (ADR-0030,
+  amendment of 2026-12-05, point 2); the caller holds the form and no rule:
 
-  defp clear_positions(actor, portfolio_id, pairs, scope) do
-    Enum.reduce_while(pairs || [], {:ok, 0}, fn {category_id, security_id}, {:ok, count} ->
-      case delete_position_target(actor, portfolio_id, category_id, security_id, scope) do
-        {:ok, deleted} -> {:cont, {:ok, count + deleted}}
-        error -> {:halt, error}
-      end
-    end)
-  end
+  - a **position** field sent back blank clears its stored row; one sent
+    back with the stored weight is left as it is, a stale row included (its
+    security was re-filed since, and writing it again would be refused); any
+    other weight is written as `set_targets/5` writes it;
+  - a **category that has position rows** after the save takes no weight
+    from the form. When the save wrote or cleared one of its position rows,
+    its row follows the positions' sum; otherwise it is left as it is, so a
+    row another writer stored beside the positions stays (§2);
+  - a category whose **last position row** the save clears loses its row
+    too, unless the form sent a weight for it;
+  - a **category** field sent back blank clears its stored row, and writes
+    nothing where none is stored; one sent back with the stored weight is
+    left as it is; a field the form did not carry is left alone;
+  - a save that changes nothing writes nothing, journals nothing and creates
+    no plan.
 
-  defp clear_categories(actor, portfolio_id, category_ids, scope) do
-    Enum.reduce_while(category_ids || [], {:ok, 0}, fn category_id, {:ok, count} ->
-      case delete_target(actor, portfolio_id, category_id, scope) do
-        {:ok, deleted} -> {:cont, {:ok, count + deleted}}
-        error -> {:halt, error}
-      end
-    end)
-  end
+  Options: `plan:` / `view:` address the plan as for `set_targets/5`. With
+  `replace: true` the save is a copy over the plan (point 3): every stored
+  row whose field the form did not carry is cleared as well, so the plan
+  afterwards holds what the form sent and nothing else. With `cash: weight`
+  (a fraction or `nil`) the view's cash target is written in the same
+  transaction when it differs from the stored one.
 
-  # The cash target is the active steering's (ADR-0020): it is addressed by
-  # view, never by the edited version.
-  defp edit_cash(actor, portfolio_id, edit, scope) do
-    if Keyword.has_key?(edit, :cash) do
-      set_cash_target(actor, portfolio_id, edit[:cash], Keyword.take(scope, [:view]))
-    else
-      :ok
+  Returns `{:ok, %{written: [%Target{}], cleared: count, changed?: boolean}}`
+  (`changed?` is false when the save wrote nothing at all, the cash target
+  included), `{:error, :invalid_weight}` for a form weight that is neither a
+  `Decimal` nor `nil`, or `set_targets/5`'s errors. `preview_edit/4` answers
+  what a save would do without doing it.
+  """
+  @spec edit_plan(Actor.t(), integer(), integer(), plan_form(), keyword()) ::
+          {:ok, %{written: [Target.t()], cleared: non_neg_integer(), changed?: boolean()}}
+          | {:error, term()}
+  def edit_plan(%Actor{} = actor, portfolio_id, classification_id, form, opts \\ [])
+      when is_integer(portfolio_id) and is_integer(classification_id) and is_map(form) do
+    {edit, scope} = Keyword.split(opts, [:replace, :cash])
+
+    with :ok <- ensure_form_weights(form) do
+      Repo.transaction(fn ->
+        with {:ok, plan} <- resolve_edit_plan(portfolio_id, classification_id, scope),
+             decision = decide_edit(plan_rows(plan), form, edit[:replace] == true),
+             {:ok, cleared} <- delete_targets(decision.clear, actor),
+             {:ok, written} <-
+               write_entries(actor, portfolio_id, classification_id, decision.write, scope),
+             {:ok, cash_written?} <- edit_cash(actor, portfolio_id, edit, scope) do
+          %{
+            written: written,
+            cleared: cleared,
+            changed?: written != [] or cleared > 0 or cash_written?
+          }
+        else
+          {:error, reason} -> Repo.rollback(reason)
+        end
+      end)
     end
   end
+
+  @doc """
+  What `edit_plan/5` would do with `form` and the same `plan:` / `view:` /
+  `replace:` options, without writing: `%{written: count, cleared: count}`,
+  the rows it would write and the stored rows it would clear. The plan
+  editor shows the second figure before a copy over a plan is saved; the
+  decision is the save's own, so the figure is what the save then does. A
+  form or a plan the save would refuse answers zeros.
+  """
+  @spec preview_edit(integer(), integer(), plan_form(), keyword()) ::
+          %{written: non_neg_integer(), cleared: non_neg_integer()}
+  def preview_edit(portfolio_id, classification_id, form, opts \\ [])
+      when is_integer(portfolio_id) and is_integer(classification_id) and is_map(form) do
+    with :ok <- ensure_form_weights(form),
+         plan = resolve_read_plan(portfolio_id, [classification_id: classification_id] ++ opts),
+         true <- plan == nil or plan.classification_id == classification_id do
+      decision = decide_edit(plan_rows(plan), form, opts[:replace] == true)
+      %{written: length(decision.write), cleared: length(decision.clear)}
+    else
+      _refused -> %{written: 0, cleared: 0}
+    end
+  end
+
+  defp ensure_form_weights(form) do
+    weights =
+      Map.values(Map.get(form, :categories, %{})) ++ Map.values(Map.get(form, :positions, %{}))
+
+    if Enum.all?(weights, &(is_nil(&1) or match?(%Decimal{}, &1))),
+      do: :ok,
+      else: {:error, :invalid_weight}
+  end
+
+  # The plan a save reads its stored rows from, and nil where the view has
+  # none yet: a save that writes nothing must not create one. A `plan:` meets
+  # the checks of a write (`resolve_write_plan/4`), so an archived or a
+  # foreign version is refused even when the form would change nothing.
+  defp resolve_edit_plan(portfolio_id, classification_id, scope) do
+    case plan_ref(scope) do
+      nil ->
+        {:ok, get_active_plan(portfolio_id, classification_id, view_id(scope[:view]))}
+
+      plan_id ->
+        with {:ok, plan} <- fetch_plan_for_write(plan_id) do
+          if plan.portfolio_id == portfolio_id and plan.classification_id == classification_id do
+            with :ok <- writable_plan(plan), do: {:ok, plan}
+          else
+            {:error, :plan_mismatch}
+          end
+        end
+    end
+  end
+
+  defp plan_rows(nil), do: []
+  defp plan_rows(%TargetPlan{id: plan_id}), do: targets_of_plan(plan_id)
+
+  # The rules of one save (ADR-0030, amendment of 2026-12-05, point 2), on
+  # the plan's stored rows and the form: the entries to write, positions
+  # first, and the stored rows to clear. Pure; `edit_plan/5` applies it and
+  # `preview_edit/4` counts it.
+  defp decide_edit(stored, form, replace?) do
+    {stored_categories, stored_positions} =
+      Enum.reduce(stored, {%{}, %{}}, fn
+        %Target{security_id: nil} = row, {categories, positions} ->
+          {Map.put(categories, row.category_id, row), positions}
+
+        %Target{} = row, {categories, positions} ->
+          {categories, Map.put(positions, {row.category_id, row.security_id}, row)}
+      end)
+
+    sent_categories = Map.get(form, :categories, %{})
+    sent_positions = Map.get(form, :positions, %{})
+
+    position_writes =
+      for {{category_id, security_id} = key, %Decimal{} = weight} <- sent_positions,
+          not stored_weight?(stored_positions[key], weight) do
+        %{category_id: category_id, security_id: security_id, target_weight: weight}
+      end
+
+    position_clears =
+      for {key, row} <- stored_positions, cleared_field?(sent_positions, key, replace?), do: row
+
+    # The categories whose position rows this save writes or clears, and each
+    # category's position sum as it stands after the save.
+    changed =
+      MapSet.new(position_writes ++ position_clears, & &1.category_id)
+
+    sums = position_sums_after(stored_positions, position_clears, sent_positions)
+
+    category_ids =
+      [Map.keys(stored_categories), Map.keys(sent_categories), Map.keys(sums)]
+      |> Enum.concat()
+      |> Enum.uniq()
+
+    {category_writes, category_clears} =
+      Enum.reduce(category_ids, {[], []}, fn category_id, {writes, clears} ->
+        row = stored_categories[category_id]
+
+        case category_edit(
+               row,
+               Map.fetch(sums, category_id),
+               Map.fetch(sent_categories, category_id),
+               MapSet.member?(changed, category_id),
+               replace?
+             ) do
+          {:write, weight} ->
+            {[%{category_id: category_id, target_weight: weight} | writes], clears}
+
+          :clear ->
+            {writes, [row | clears]}
+
+          :leave ->
+            {writes, clears}
+        end
+      end)
+
+    %{
+      write: position_writes ++ Enum.reverse(category_writes),
+      clear: position_clears ++ Enum.reverse(category_clears)
+    }
+  end
+
+  # One category's row: `sum` is its position rows' sum after the save
+  # (`:error` without a position row), `sent` the weight the form sent back
+  # for it (`:error` for a field the form did not carry), and
+  # `positions_changed?` whether the save wrote or cleared one of its
+  # position rows.
+  defp category_edit(row, {:ok, sum}, _sent, true, _replace?),
+    do: if(stored_weight?(row, sum), do: :leave, else: {:write, sum})
+
+  defp category_edit(_row, {:ok, _sum}, _sent, false, _replace?), do: :leave
+
+  defp category_edit(row, :error, {:ok, %Decimal{} = weight}, _positions_changed?, _replace?),
+    do: if(stored_weight?(row, weight), do: :leave, else: {:write, weight})
+
+  defp category_edit(nil, :error, _sent, _positions_changed?, _replace?), do: :leave
+  defp category_edit(_row, :error, {:ok, nil}, _positions_changed?, _replace?), do: :clear
+
+  # Not carried: the row goes with its category's last position row, or
+  # with a copy that replaces the plan.
+  defp category_edit(_row, :error, :error, positions_changed?, replace?),
+    do: if(positions_changed? or replace?, do: :clear, else: :leave)
+
+  defp position_sums_after(stored_positions, position_clears, sent_positions) do
+    cleared = MapSet.new(position_clears, &{&1.category_id, &1.security_id})
+
+    kept =
+      for {key, row} <- stored_positions,
+          not MapSet.member?(cleared, key),
+          into: %{},
+          do: {key, row.target_weight}
+
+    sent = for {key, %Decimal{} = weight} <- sent_positions, into: %{}, do: {key, weight}
+
+    kept
+    |> Map.merge(sent)
+    |> Enum.reduce(%{}, fn {{category_id, _security_id}, weight}, sums ->
+      Map.update(sums, category_id, weight, &Decimal.add(&1, weight))
+    end)
+  end
+
+  defp stored_weight?(nil, _weight), do: false
+  defp stored_weight?(%Target{target_weight: stored}, weight), do: Decimal.equal?(stored, weight)
+
+  defp cleared_field?(sent, key, replace?) do
+    case Map.fetch(sent, key) do
+      {:ok, nil} -> true
+      {:ok, _weight} -> false
+      :error -> replace?
+    end
+  end
+
+  # No entry, no write: `set_targets/5` would create the view's plan.
+  defp write_entries(_actor, _portfolio_id, _classification_id, [], _scope), do: {:ok, []}
+
+  defp write_entries(actor, portfolio_id, classification_id, entries, scope),
+    do: set_targets(actor, portfolio_id, classification_id, entries, scope)
+
+  # The cash target rides the plan editor's save until it leaves the plan
+  # form (Sprint 37, story L1): this step and `edit_plan/5`'s `cash:` option
+  # then go, and nothing else of the save reads it. It is the active
+  # steering's (ADR-0020), addressed by view, never by the edited version,
+  # and written only when it differs from the stored one.
+  defp edit_cash(actor, portfolio_id, edit, scope) do
+    with {:ok, weight} <- Keyword.fetch(edit, :cash),
+         view = Keyword.take(scope, [:view]),
+         false <- same_cash?(get_cash_target(portfolio_id, view), weight),
+         :ok <- set_cash_target(actor, portfolio_id, weight, view) do
+      {:ok, true}
+    else
+      {:error, reason} -> {:error, reason}
+      _not_sent_or_unchanged -> {:ok, false}
+    end
+  end
+
+  defp same_cash?(nil, nil), do: true
+  defp same_cash?(%Decimal{} = stored, %Decimal{} = weight), do: Decimal.equal?(stored, weight)
+  defp same_cash?(_stored, _weight), do: false
 
   # Plan resolution runs INSIDE the batch transaction (review finding): a
   # rejected entry must also roll back a plan row created for this batch —

@@ -2034,21 +2034,17 @@ defmodule PortfolixirWeb.ClassificationsLive do
   defp save_soll_plan(socket, params) do
     with %{id: portfolio_id} <- socket.assigns.portfolio,
          classification_id when is_integer(classification_id) <- socket.assigns.selected_id,
-         {:ok, entries} <- parse_weight_entries(params["weights"]),
-         {:ok, position_entries} <- parse_position_entries(params["positions"]),
+         {:ok, form} <- parse_plan_form(params),
          {:ok, cash_opts} <- soll_cash_opts(socket, params),
-         {:ok, _} <-
+         {:ok, saved} <-
            Targets.edit_plan(
              Actor.owner_ui(),
              portfolio_id,
              classification_id,
-             changed_positions(socket.assigns.soll, position_entries) ++
-               follow_positions(entries, position_entries),
-             soll_scope(socket) ++
-               soll_clears(socket.assigns.soll, params["positions"], entries, position_entries) ++
-               cash_opts
+             form,
+             soll_scope(socket.assigns) ++ cash_opts
            ) do
-      {:noreply, socket |> success(gettext("Plan saved")) |> load_soll()}
+      {:noreply, socket |> success(saved_message(saved)) |> load_soll()}
     else
       # #1187: archived meanwhile (another tab activated a successor); the
       # context refuses, and the editor reloads on that version, read-only.
@@ -2099,13 +2095,18 @@ defmodule PortfolixirWeb.ClassificationsLive do
     end
   end
 
+  # The save's answer says what it did (ADR-0030, amendment of 2026-12-05):
+  # a save that changed nothing wrote nothing, and does not read "saved".
+  defp saved_message(%{changed?: true}), do: gettext("Plan saved")
+  defp saved_message(%{changed?: false}), do: gettext("No changes to save.")
+
   # Writes into the picked plan version when one is loaded; with no plan yet
   # (e.g. saving a copy-prefilled empty scope) the view-addressed write creates
   # the scope's active plan on first save, as before ADR-0027.
-  defp soll_scope(socket) do
-    case socket.assigns.soll do
-      %{plan: %{id: plan_id}} -> [plan: plan_id, view: socket.assigns.active_view_id]
-      _ -> [view: socket.assigns.active_view_id]
+  defp soll_scope(%{soll: soll, active_view_id: view_id}) do
+    case soll do
+      %{plan: %{id: plan_id}} -> [plan: plan_id, view: view_id]
+      _ -> [view: view_id]
     end
   end
 
@@ -2396,14 +2397,6 @@ defmodule PortfolixirWeb.ClassificationsLive do
       weights: weights,
       members: position_members(classification_id, stored_positions),
       position_weights: position_weights,
-      stored_positions: MapSet.new(stored_positions, &{&1.category_id, &1.security_id}),
-      stale_positions:
-        for(
-          row <- stored_positions,
-          row.stale,
-          into: %{},
-          do: {{row.category_id, row.security_id}, row.target_weight}
-        ),
       expanded: position_weights |> Map.keys() |> MapSet.new(),
       cash_target: cash_target,
       categories: plan_categories(assigns.tree.flat),
@@ -3026,141 +3019,48 @@ defmodule PortfolixirWeb.ClassificationsLive do
 
   # -- SOLL parsing / conversion ---------------------------------------------
 
-  # Parse the weights map into context entries `%{category_id, target_weight}`,
-  # converting each percentage to a fraction in [0, 1]. Blank inputs are skipped.
+  # The submitted plan form as `Targets.edit_plan/5` takes it: one key per
+  # field the browser sent, with its percentage as a fraction in [0, 1] and
+  # nil for a blank field. What is written and cleared from it is the
+  # context's rule (ADR-0030, amendment of 2026-12-05); the page only decodes.
   # An unparseable value fails the whole save.
-  defp parse_weight_entries(nil), do: {:ok, []}
+  defp parse_plan_form(params) do
+    with {:ok, categories} <- parse_form_weights(params["weights"]),
+         {:ok, positions} <- parse_form_positions(params["positions"]) do
+      {:ok, %{categories: categories, positions: positions}}
+    end
+  end
 
-  defp parse_weight_entries(weights) when is_map(weights) do
-    Enum.reduce_while(weights, {:ok, []}, fn {key, value}, {:ok, acc} ->
-      with {:ok, category_id} <- LiveParam.fetch_id(key),
+  defp parse_form_weights(weights) when is_map(weights) do
+    Enum.reduce_while(weights, {:ok, %{}}, fn {key, value}, {:ok, acc} ->
+      with {:ok, id} <- LiveParam.fetch_id(key),
            {:ok, fraction} <- parse_percent_fraction(value) do
-        case fraction do
-          nil -> {:cont, {:ok, acc}}
-          _ -> {:cont, {:ok, [%{category_id: category_id, target_weight: fraction} | acc]}}
-        end
+        {:cont, {:ok, Map.put(acc, id, fraction)}}
       else
         _ -> {:halt, {:error, :invalid_weight}}
       end
     end)
   end
 
-  defp parse_weight_entries(_weights), do: {:ok, []}
+  defp parse_form_weights(_weights), do: {:ok, %{}}
 
-  # `positions[category_id][security_id]` → position entries (ADR-0030); a blank
-  # input is no position target and yields no entry.
-  defp parse_position_entries(positions) when is_map(positions) do
-    Enum.reduce_while(positions, {:ok, []}, fn {category_key, by_security}, {:ok, acc} ->
-      case position_entries_for(category_key, by_security) do
-        {:ok, entries} -> {:cont, {:ok, entries ++ acc}}
-        error -> {:halt, error}
+  # `positions[category_id][security_id]` → `{category_id, security_id}` keys.
+  defp parse_form_positions(positions) when is_map(positions) do
+    Enum.reduce_while(positions, {:ok, %{}}, fn {category_key, by_security}, {:ok, acc} ->
+      with {:ok, category_id} <- LiveParam.fetch_id(category_key),
+           true <- is_map(by_security),
+           {:ok, weights} <- parse_form_weights(by_security) do
+        keyed =
+          Map.new(weights, fn {security_id, weight} -> {{category_id, security_id}, weight} end)
+
+        {:cont, {:ok, Map.merge(acc, keyed)}}
+      else
+        _ -> {:halt, {:error, :invalid_weight}}
       end
     end)
   end
 
-  defp parse_position_entries(_positions), do: {:ok, []}
-
-  defp position_entries_for(category_key, by_security) when is_map(by_security) do
-    with {:ok, category_id} <- LiveParam.fetch_id(category_key) do
-      Enum.reduce_while(by_security, {:ok, []}, fn {security_key, value}, {:ok, acc} ->
-        with {:ok, security_id} <- LiveParam.fetch_id(security_key),
-             {:ok, fraction} <- parse_percent_fraction(value) do
-          entry = %{category_id: category_id, security_id: security_id, target_weight: fraction}
-          {:cont, {:ok, if(fraction, do: [entry | acc], else: acc)}}
-        else
-          _ -> {:halt, {:error, :invalid_weight}}
-        end
-      end)
-    else
-      _ -> {:error, :invalid_weight}
-    end
-  end
-
-  defp position_entries_for(_category_key, _by_security), do: {:error, :invalid_weight}
-
-  # "The category follows it" (board 02, ADR-0030 §2): a category whose
-  # positions carry targets gets its own row set to their sum, so the stored
-  # category weight never disagrees with what steers — the conflict the Wealth
-  # page reports is resolved by saving here, not by a second field to keep in
-  # step. Any submitted weight for such a category is superseded.
-  defp follow_positions(entries, []), do: entries
-
-  defp follow_positions(entries, position_entries) do
-    sums =
-      Enum.reduce(position_entries, %{}, fn entry, acc ->
-        Map.update(
-          acc,
-          entry.category_id,
-          entry.target_weight,
-          &Decimal.add(&1, entry.target_weight)
-        )
-      end)
-
-    entries
-    |> Enum.reject(&Map.has_key?(sums, &1.category_id))
-    |> Kernel.++(Enum.map(sums, fn {id, sum} -> %{category_id: id, target_weight: sum} end))
-  end
-
-  # The stored position rows whose input came back empty are deleted — an empty
-  # field means "no position target", never zero (#481). Only a row the form
-  # actually carried is touched: a submit without the position inputs clears
-  # nothing. A category whose stored positions this save clears completely,
-  # with no weight typed for it and no new position, loses the row that only
-  # followed their sum (closing-act fix round): the steering goes back to the
-  # category, which then has no target, as the editor shows.
-  defp soll_clears(soll, positions, entries, position_entries) when is_map(positions) do
-    case soll do
-      %{plan: %{id: _}, stored_positions: stored} ->
-        cleared = Enum.filter(stored, fn {c, s} -> blank_position?(positions, c, s) end)
-        kept = MapSet.difference(stored, MapSet.new(cleared))
-
-        typed =
-          MapSet.new(entries ++ position_entries, & &1.category_id)
-          |> MapSet.union(MapSet.new(kept, &elem(&1, 0)))
-
-        categories =
-          cleared |> Enum.map(&elem(&1, 0)) |> Enum.uniq() |> Enum.reject(&(&1 in typed))
-
-        [clear_positions: cleared, clear_categories: categories]
-
-      _no_plan ->
-        []
-    end
-  end
-
-  defp soll_clears(_soll, _positions, _entries, _position_entries), do: []
-
-  # A stale position row (its security re-filed outside the category since)
-  # keeps counting where it was filed (ADR-0030), so the editor still shows it
-  # — but the write path refuses to file a security under a category it no
-  # longer sits in. Sent back unchanged, the row is left as it is instead of
-  # blocking every save; a changed value still goes to the write and is
-  # refused with the reason.
-  defp changed_positions(soll, position_entries) do
-    stale = Map.get(soll, :stale_positions, %{})
-
-    Enum.reject(position_entries, fn entry ->
-      case Map.get(stale, {entry.category_id, entry.security_id}) do
-        nil -> false
-        stored -> Decimal.equal?(stored, entry.target_weight)
-      end
-    end)
-  end
-
-  defp blank_position?(positions, category_id, security_id) do
-    case positions |> Map.get(to_string(category_id)) do
-      %{} = by_security ->
-        by_security
-        |> Map.fetch(to_string(security_id))
-        |> case do
-          {:ok, value} when is_binary(value) -> String.trim(value) == ""
-          _absent -> false
-        end
-
-      _absent ->
-        false
-    end
-  end
+  defp parse_form_positions(_positions), do: {:ok, %{}}
 
   # A percentage string ("60", "12.5", "" ) → a `Decimal` fraction in [0, 1], or
   # `nil` for blank. Returns `{:error, :invalid_weight}` for non-numbers.

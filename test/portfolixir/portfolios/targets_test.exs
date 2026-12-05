@@ -654,54 +654,328 @@ defmodule Portfolixir.Portfolios.TargetsTest do
     assert b.stale
   end
 
-  # User story (#481, closing-act fix round):
-  # As the maintainer saving the plan editor,
-  # I want the clears and the writes of one save to land together or not at all,
-  # so that a refused save never leaves half a plan behind.
+  # -- one save of the plan editor (ADR-0030, amendment of 2026-12-05) ---------
+
+  defp d(value), do: Decimal.new(value)
+
+  # The plan's stored rows as `{category_id, security_id | nil} => weight`.
+  defp stored_rows(portfolio_id, opts \\ []) do
+    categories = Targets.list_targets(portfolio_id, opts)
+    positions = Targets.list_position_targets(portfolio_id, opts)
+
+    Map.new(categories ++ positions, fn row ->
+      {{row.category_id, row.security_id},
+       Decimal.to_string(Decimal.normalize(row.target_weight))}
+    end)
+  end
+
+  defp journal_count, do: length(Journal.list_entries())
+
+  defp save(world, form, opts \\ []) do
+    Targets.edit_plan(Actor.owner_ui(), world.portfolio.id, world.classification.id, form, opts)
+  end
+
+  defp position_world do
+    world = setup_world()
+    alpha = create_assigned_security(world.classification, world.core, "Alpha")
+    beta = create_assigned_security(world.classification, world.core, "Beta")
+    Map.merge(world, %{alpha: alpha, beta: beta})
+  end
+
+  defp store!(world, entries, opts \\ []) do
+    {:ok, _} =
+      Targets.set_targets(
+        Actor.owner_ui(),
+        world.portfolio.id,
+        world.classification.id,
+        entries,
+        opts
+      )
+
+    :ok
+  end
+
+  # User story (S37 W1; R-057 and R-014 of the architecture review of
+  # 2026-11-24; ADR-0030, amendment of 2026-12-05, points 1, 2 and 4):
+  # As the operator saving the plan editor (and the agent that writes the
+  # same plan over the API),
+  # I want the context to decide what one save writes and clears from what
+  # the form carried and what it sent back,
+  # so that the page holds the form and no rule, and a save never rewrites
+  # a row whose field I did not change.
   #
   # Acceptance criteria:
-  # - `edit_plan/5` deletes the named position and category rows and writes the
-  #   entries in one transaction.
-  # - A rejected entry rolls the deletes back as well.
-  test "edit_plan/5 clears and writes as one transaction" do
-    %{portfolio: portfolio, classification: classification, core: core, satellite: satellite} =
-      setup_world()
+  # - `edit_plan/5` takes the form: per carried category field and per
+  #   carried position field the weight sent back, `nil` for a blank one.
+  # - A save that changes nothing writes nothing and journals nothing, the
+  #   cash target included, and creates no plan.
+  test "edit_plan/5: a save that changes nothing writes and journals nothing" do
+    world = position_world()
+    %{core: core, satellite: satellite, alpha: alpha} = world
 
-    alpha = create_assigned_security(classification, core, "Alpha")
-    beta = create_assigned_security(classification, core, "Beta")
+    # Two explicit writes that disagree (ADR-0030 §2): both stay stored.
+    store!(world, [%{category_id: core.id, target_weight: "0.5"}])
+    store!(world, [%{category_id: core.id, security_id: alpha.id, target_weight: "0.3"}])
+    store!(world, [%{category_id: satellite.id, target_weight: "0.4"}])
+    :ok = Targets.set_cash_target(Actor.owner_ui(), world.portfolio.id, d("0.1"))
+
+    before = journal_count()
+
+    # What the editor carries for this plan: Core as "Σ positions" (no
+    # field), its position, Satellite's field, and the cash field.
+    form = %{
+      categories: %{satellite.id => d("0.40")},
+      positions: %{{core.id, alpha.id} => d("0.3"), {core.id, world.beta.id} => nil}
+    }
+
+    assert {:ok, %{changed?: false, written: [], cleared: 0}} = save(world, form, cash: d("0.1"))
+
+    assert journal_count() == before
+
+    assert stored_rows(world.portfolio.id) == %{
+             {core.id, nil} => "0.5",
+             {core.id, alpha.id} => "0.3",
+             {satellite.id, nil} => "0.4"
+           }
+
+    # A blank form over no plan writes nothing either, and creates no plan.
+    {:ok, named} = Portfolixir.Buckets.create_view(Actor.owner_ui(), %{name: "Stocks"})
+
+    assert {:ok, %{changed?: false}} =
+             save(world, %{categories: %{core.id => nil}}, view: named.id, cash: nil)
+
+    assert journal_count() == before
+    assert Targets.list_plans(world.portfolio.id, view: named.id) == []
+  end
+
+  # Acceptance criteria (point 2, first rule):
+  # - A category that has position rows after the save gets no explicit
+  #   weight written: a weight the form sent for it is not stored.
+  # - When the save changes one of its position rows, its row follows the
+  #   positions' sum, as the editor's save did before the rule moved; an
+  #   untouched category's row is left as it is.
+  test "edit_plan/5: a category with position rows takes no weight from the form" do
+    world = position_world()
+    %{core: core, alpha: alpha, beta: beta} = world
+
+    store!(world, [%{category_id: core.id, target_weight: "0.5"}])
+
+    assert {:ok, %{changed?: true}} =
+             save(world, %{
+               categories: %{core.id => d("0.9")},
+               positions: %{{core.id, alpha.id} => d("0.08"), {core.id, beta.id} => d("0.52")}
+             })
+
+    assert stored_rows(world.portfolio.id) == %{
+             {core.id, nil} => "0.6",
+             {core.id, alpha.id} => "0.08",
+             {core.id, beta.id} => "0.52"
+           }
+
+    # No position row changed: the weight sent for the category is ignored.
+    before = journal_count()
+
+    assert {:ok, %{changed?: false}} =
+             save(world, %{
+               categories: %{core.id => d("0.9")},
+               positions: %{{core.id, alpha.id} => d("0.08"), {core.id, beta.id} => d("0.52")}
+             })
+
+    assert journal_count() == before
+    assert stored_rows(world.portfolio.id)[{core.id, nil}] == "0.6"
+  end
+
+  # Acceptance criteria (point 2, second rule):
+  # - A category whose last position row the save clears loses its row too.
+  # - Unless the same save carries an explicit weight for it.
+  test "edit_plan/5: clearing the last position row clears the category's row" do
+    world = position_world()
+    %{core: core, alpha: alpha, beta: beta} = world
+
+    rows = [
+      %{category_id: core.id, target_weight: "0.3"},
+      %{category_id: core.id, security_id: alpha.id, target_weight: "0.1"},
+      %{category_id: core.id, security_id: beta.id, target_weight: "0.2"}
+    ]
+
+    store!(world, rows)
+
+    # One of two cleared: the category keeps a position, its row follows.
+    assert {:ok, %{cleared: 1}} = save(world, %{positions: %{{core.id, alpha.id} => nil}})
+
+    assert stored_rows(world.portfolio.id) == %{
+             {core.id, nil} => "0.2",
+             {core.id, beta.id} => "0.2"
+           }
+
+    # The last one cleared: the row goes with it.
+    assert {:ok, %{cleared: 2, written: []}} =
+             save(world, %{positions: %{{core.id, beta.id} => nil}})
+
+    assert stored_rows(world.portfolio.id) == %{}
+
+    # With an explicit weight in the same save, the category keeps a row.
+    store!(world, rows)
+
+    assert {:ok, %{cleared: 2}} =
+             save(world, %{
+               categories: %{core.id => d("0.35")},
+               positions: %{{core.id, alpha.id} => nil, {core.id, beta.id} => nil}
+             })
+
+    assert stored_rows(world.portfolio.id) == %{{core.id, nil} => "0.35"}
+  end
+
+  # Acceptance criteria (point 2, third rule, the new one; R-014):
+  # - A blank category field that the form carried clears the stored row.
+  # - A field the form did not carry is left alone.
+  # - A blank field without a stored row writes nothing.
+  test "edit_plan/5: a blank category field the form carried clears its row" do
+    world = setup_world()
+    %{core: core, satellite: satellite} = world
+
+    store!(world, [
+      %{category_id: core.id, target_weight: "0.6"},
+      %{category_id: satellite.id, target_weight: "0.4"}
+    ])
+
+    assert {:ok, %{changed?: true, cleared: 1, written: []}} =
+             save(world, %{categories: %{satellite.id => nil}})
+
+    assert stored_rows(world.portfolio.id) == %{{core.id, nil} => "0.6"}
+
+    [entry | _] = Journal.list_entries(resource_type: "target")
+    assert entry.operation == :delete
+
+    before = journal_count()
+    assert {:ok, %{changed?: false}} = save(world, %{categories: %{satellite.id => nil}})
+    assert journal_count() == before
+    assert stored_rows(world.portfolio.id) == %{{core.id, nil} => "0.6"}
+  end
+
+  # Acceptance criteria (point 2, fourth rule; ADR-0030 §2):
+  # - A stale position row the save did not change is left as it is, and
+  #   does not block the save.
+  # - A changed stale row goes to the write, which refuses it with the
+  #   reason; the refused save changes nothing, a clear of the same save
+  #   included.
+  test "edit_plan/5: an unchanged stale position row is left as it is" do
+    world = position_world()
+    %{core: core, satellite: satellite, alpha: alpha, beta: beta} = world
+
+    store!(world, [
+      %{category_id: core.id, security_id: alpha.id, target_weight: "0.08"},
+      %{category_id: core.id, security_id: beta.id, target_weight: "0.2"}
+    ])
 
     {:ok, _} =
-      Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id, [
-        %{category_id: core.id, target_weight: "0.3"},
-        %{category_id: core.id, security_id: alpha.id, target_weight: "0.1"},
-        %{category_id: core.id, security_id: beta.id, target_weight: "0.2"}
-      ])
+      Classifications.assign_security(
+        Actor.owner_ui(),
+        alpha.id,
+        world.classification.id,
+        satellite.id
+      )
+
+    assert {:ok, %{changed?: true}} =
+             save(world, %{
+               positions: %{{core.id, alpha.id} => d("0.08"), {core.id, beta.id} => d("0.25")}
+             })
 
     assert {:error, {:security_category_mismatch, _, _}} =
-             Targets.edit_plan(
-               Actor.owner_ui(),
-               portfolio.id,
-               classification.id,
-               [%{category_id: satellite.id, security_id: alpha.id, target_weight: "0.1"}],
-               clear_positions: [{core.id, beta.id}],
-               clear_categories: [core.id]
-             )
+             save(world, %{
+               positions: %{{core.id, alpha.id} => d("0.09"), {core.id, beta.id} => nil}
+             })
 
-    assert length(Targets.list_position_targets(portfolio.id)) == 2
-    assert Targets.get_target(portfolio.id, core.id)
+    assert stored_rows(world.portfolio.id) == %{
+             {core.id, nil} => "0.33",
+             {core.id, alpha.id} => "0.08",
+             {core.id, beta.id} => "0.25"
+           }
+  end
 
-    assert {:ok, _} =
-             Targets.edit_plan(
-               Actor.owner_ui(),
-               portfolio.id,
-               classification.id,
-               [%{category_id: satellite.id, target_weight: "0.5"}],
-               clear_positions: [{core.id, alpha.id}, {core.id, beta.id}],
-               clear_categories: [core.id]
-             )
+  # User story (S37 W1; R-014, run 3; the amendment's point 3):
+  # As the operator copying another view's plan over this view's plan,
+  # I want the save to replace the plan,
+  # so that the stored plan is the copy and not the union of both.
+  #
+  # Acceptance criteria:
+  # - With `replace: true` the save also clears every stored row whose
+  #   field the form did not carry, in the save's one transaction: a refused
+  #   write leaves every row.
+  # - `preview_edit/4` answers how many rows the save would write and clear
+  #   without writing, and the save then does exactly that.
+  test "edit_plan/5 with replace: true clears the rows the form does not carry" do
+    world = position_world()
+    %{core: core, satellite: satellite, alpha: alpha, beta: beta} = world
 
-    assert Targets.list_position_targets(portfolio.id) == []
-    assert Targets.get_target(portfolio.id, core.id) == nil
-    assert Decimal.equal?(Targets.get_target(portfolio.id, satellite.id).target_weight, "0.5")
+    {:ok, extra} =
+      Classifications.create_category(Actor.owner_ui(), %{
+        classification_id: world.classification.id,
+        name: "Extra"
+      })
+
+    stored = [
+      %{category_id: satellite.id, target_weight: "0.4"},
+      %{category_id: extra.id, target_weight: "0.1"},
+      %{category_id: core.id, target_weight: "0.2"},
+      %{category_id: core.id, security_id: beta.id, target_weight: "0.2"}
+    ]
+
+    store!(world, stored)
+
+    form = %{
+      categories: %{satellite.id => nil},
+      positions: %{{core.id, alpha.id} => d("0.7")}
+    }
+
+    assert Targets.preview_edit(world.portfolio.id, world.classification.id, form, replace: true) ==
+             %{written: 2, cleared: 3}
+
+    assert Targets.preview_edit(world.portfolio.id, world.classification.id, form) ==
+             %{written: 2, cleared: 1}
+
+    # Refused whole: a weight above 100 % rolls the clears back.
+    assert {:error, %Ecto.Changeset{}} =
+             save(world, put_in(form, [:positions, {core.id, alpha.id}], d("1.7")), replace: true)
+
+    assert map_size(stored_rows(world.portfolio.id)) == 4
+
+    assert {:ok, %{cleared: 3, written: written}} = save(world, form, replace: true)
+    assert length(written) == 2
+
+    assert stored_rows(world.portfolio.id) == %{
+             {core.id, nil} => "0.7",
+             {core.id, alpha.id} => "0.7"
+           }
+  end
+
+  # Acceptance criteria (the cash target rides the save until story L1 moves
+  # it out of the plan form):
+  # - `cash:` writes the view's cash target in the save's transaction, and
+  #   only when it differs from the stored one; without the option the cash
+  #   target is not touched.
+  test "edit_plan/5 writes a changed cash target with the save" do
+    world = setup_world()
+
+    assert {:ok, %{changed?: true, written: [], cleared: 0}} = save(world, %{}, cash: d("0.05"))
+    assert Decimal.equal?(Targets.get_cash_target(world.portfolio.id), d("0.05"))
+
+    before = journal_count()
+    assert {:ok, %{changed?: false}} = save(world, %{}, cash: d("0.050"))
+    assert {:ok, %{changed?: false}} = save(world, %{})
+    assert journal_count() == before
+    assert Decimal.equal?(Targets.get_cash_target(world.portfolio.id), d("0.05"))
+
+    assert {:ok, %{changed?: true}} = save(world, %{}, cash: nil)
+    assert Targets.get_cash_target(world.portfolio.id) == nil
+  end
+
+  # A form value that is no Decimal is refused before anything is read.
+  test "edit_plan/5 refuses a form weight that is no Decimal" do
+    world = setup_world()
+
+    assert save(world, %{categories: %{world.core.id => "0.5"}}) == {:error, :invalid_weight}
+    assert save(world, %{positions: %{{world.core.id, 1} => 0.5}}) == {:error, :invalid_weight}
+    assert stored_rows(world.portfolio.id) == %{}
   end
 end
