@@ -256,7 +256,7 @@ newest first. The list starts collapsed under a line that counts it
 - **by**: *Operator* for a merge made on these pages, *Agent* for one an API
   or MCP token made.
 
-[![The Merges list opened: six merges of depots, cash accounts and a security, a target deleted since and a target now in a later merge's survivor, and a security merge's result opened into its bookings, ISIN, choice and check](/screenshots/merges.png)](/screenshots/merges.png)
+{% include screenshot.html name="merges" alt="The Merges list opened: six merges of depots, cash accounts and a security, a target deleted since and a target now in a later merge's survivor, and a security merge's result opened into its bookings, ISIN, choice and check" width="1220" height="569" %}
 
 *Merges on the synthetic demo dataset, in the German interface.*
 

@@ -11,11 +11,73 @@ defmodule Portfolixir.DocsScreenshotsTest do
   # - Every variant is a palette PNG (colour type 3, 256 colours at most),
   #   read from its IHDR chunk, so the four variants cost about what one
   #   full-colour picture did.
+  # - `docs/_includes/screenshot.html` writes a `<figure class="doc-figure">`
+  #   with a `<picture>`: a `<source>` of the dark variant for
+  #   `prefers-color-scheme: dark` and an `<img>` of the light one, lazy, with
+  #   its size and its alt text; the language defaults to the page's.
+  # - Every picture a docs page shows through it exists in both themes in the
+  #   page's language, and the size the page states is the picture's.
+  # - A German page shows the German pictures, an English page the English
+  #   ones.
+  # - No docs page links a single-variant screenshot; the tour GIF is the one
+  #   file that stays single.
   use ExUnit.Case, async: true
 
+  @docs "docs"
   @shots "docs/screenshots"
+  @include "docs/_includes/screenshot.html"
   @themes ~w(light dark)
   @variant ~r/\A[a-z0-9-]+\.(de|en)\.(light|dark)\.png\z/
+  @singles ~w(tour.gif)
+
+  # Every docs page a reader opens: Markdown and HTML, the built site and the
+  # pictures left out, and the include itself (its paths are Liquid).
+  defp pages do
+    Path.join(@docs, "**/*.{md,html}")
+    |> Path.wildcard()
+    |> Enum.reject(&String.starts_with?(&1, ["docs/_site/", "docs/screenshots/"]))
+    |> Enum.reject(&(&1 == @include))
+  end
+
+  defp lang(text) do
+    with [_, front] <- Regex.run(~r/\A---\r?\n(.*?)\r?\n---/s, text),
+         [_, lang] <- Regex.run(~r/^lang:[ \t]*"?([a-z]{2})"?[ \t]*$/m, front) do
+      lang
+    else
+      _ -> "en"
+    end
+  end
+
+  defp param(call, key) do
+    case Regex.run(~r/\b#{key}="([^"]*)"/, call) do
+      [_, value] -> value
+      nil -> nil
+    end
+  end
+
+  # Every `{% include screenshot.html … %}` of every page, with the language
+  # it shows.
+  defp uses do
+    for page <- pages(),
+        text = File.read!(page),
+        [call] <- Regex.scan(~r/\{%-?\s*include\s+screenshot\.html\b.*?-?%\}/s, text) do
+      %{
+        page: page,
+        name: param(call, "name"),
+        lang: param(call, "lang") || lang(text),
+        width: param(call, "width"),
+        height: param(call, "height"),
+        alt: param(call, "alt")
+      }
+    end
+  end
+
+  defp ihdr(path) do
+    <<137, "PNG", 13, 10, 26, 10, _length::32, "IHDR", width::32, height::32, _depth, type,
+      _rest::binary>> = File.read!(path)
+
+    %{width: width, height: height, type: type}
+  end
 
   test "every screenshot variant is a palette PNG, and each comes in its four variants" do
     files = File.ls!(@shots)
@@ -23,9 +85,7 @@ defmodule Portfolixir.DocsScreenshotsTest do
     assert pngs != [], "no screenshot is named <name>.<lang>.<theme>.png"
 
     for png <- pngs do
-      <<137, "PNG", 13, 10, 26, 10, _length::32, "IHDR", _width::32, _height::32, _depth, type,
-        _rest::binary>> = File.read!(Path.join(@shots, png))
-
+      type = ihdr(Path.join(@shots, png)).type
       assert type == 3, "#{png} is colour type #{type}, not a palette (3)"
     end
 
@@ -33,6 +93,67 @@ defmodule Portfolixir.DocsScreenshotsTest do
 
     for name <- names, lang <- ~w(de en), theme <- @themes do
       assert "#{name}.#{lang}.#{theme}.png" in files, "#{name} lacks its #{lang} #{theme} variant"
+    end
+  end
+
+  test "the include writes a picture with a dark source, a light img, its size and the page's language" do
+    include = File.read!(@include)
+
+    assert include =~ ~s(<figure class="doc-figure">)
+    assert include =~ "<picture>"
+    assert include =~ ~s{media="(prefers-color-scheme: dark)"}
+    assert include =~ ~r/<source[^>]*srcset="[^"]*\.dark\.png/s
+    assert include =~ ~r/<img[^>]*src="[^"]*\.light\.png/s
+    assert include =~ ~s(loading="lazy")
+    assert include =~ ~s(alt="{{ include.alt | escape }}")
+    assert include =~ ~s(width="{{ shot_width }}" height="{{ shot_height }}")
+    assert include =~ "<figcaption>{{ include.caption }}</figcaption>"
+    assert include =~ "page.lang | default: 'en'"
+  end
+
+  test "every picture a docs page shows exists in both themes in the page's language, at the size it states" do
+    uses = uses()
+    assert length(uses) >= 20, "the docs pages show their pictures through the include"
+
+    for use <- uses do
+      assert use.name =~ ~r/\A[a-z0-9-]+\z/, "#{use.page}: a picture needs its name"
+      assert use.alt not in [nil, ""], "#{use.page}: #{use.name} needs its alt text"
+
+      sizes =
+        for theme <- @themes do
+          file = Path.join(@shots, "#{use.name}.#{use.lang}.#{theme}.png")
+          assert File.exists?(file), "#{use.page} shows #{file}, which does not exist"
+          %{width: width, height: height} = ihdr(file)
+          {width, height}
+        end
+
+      stated = {String.to_integer(use.width || "1440"), String.to_integer(use.height || "900")}
+
+      assert Enum.uniq(sizes) == [stated],
+             "#{use.page}: #{use.name}.#{use.lang} is #{inspect(sizes)}, the page states #{inspect(stated)}"
+    end
+  end
+
+  test "a German page shows the German pictures, an English page the English ones" do
+    for use <- uses() do
+      expected = if String.starts_with?(use.page, "docs/de/"), do: "de", else: "en"
+      assert use.lang == expected, "#{use.page} shows #{use.name} in #{use.lang}"
+    end
+  end
+
+  test "no docs page links a single-variant screenshot; the tour GIF stays one file" do
+    linked =
+      for file <- pages(),
+          [_, shot] <-
+            Regex.scan(
+              ~r{screenshots/([A-Za-z0-9._-]+\.(?:png|gif|jpe?g|webp))},
+              File.read!(file)
+            ) do
+        {file, shot}
+      end
+
+    for {file, shot} <- linked do
+      assert shot in @singles or shot =~ @variant, "#{file} links the single picture #{shot}"
     end
   end
 end

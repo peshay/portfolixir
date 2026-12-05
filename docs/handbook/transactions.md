@@ -157,7 +157,7 @@ heading (#1166). Nothing is checked beyond that, as over the API: deleting a
 buy whose shares a later sale consumed leaves that sale without its
 purchase.
 
-[![The delete confirmation for a buy over the transaction history: the booking's date, kind, security, depot and signed amount, the sentence saying the depot holds 10 fewer units and the cash account has 240.00 EUR more, the journal sentence, Cancel and Delete transaction](/screenshots/booking-delete.png)](/screenshots/booking-delete.png)
+{% include screenshot.html name="booking-delete" alt="The delete confirmation for a buy over the transaction history: the booking's date, kind, security, depot and signed amount, the sentence saying the depot holds 10 fewer units and the cash account has 240.00 EUR more, the journal sentence, Cancel and Delete transaction" %}
 
 *Deleting a booking on the synthetic demo dataset, in the German interface.*
 

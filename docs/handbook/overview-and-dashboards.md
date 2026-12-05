@@ -257,7 +257,7 @@ loss, a warning as one line rather than a box, and a footer of one line.
   Discover as the full view, which each section widget's "Full view →"
   opens.
 
-  [![The starter Holdings beside the menu: Overview, Holdings, Allocation & targets, Snapshots and Risk under Dashboards; the key figures with the value bridge and the data notes](/screenshots/starters.png)](/screenshots/starters.png)
+  {% include screenshot.html name="starters" alt="The starter Holdings beside the menu: Overview, Holdings, Allocation & targets, Snapshots and Risk under Dashboards; the key figures with the value bridge and the data notes" %}
 - **The sections of Wealth's tab Holdings as widgets** (Sprint 32 W1):
   each draws its section with the code Wealth draws it with, from the same
   read, in the size "Row" (the full width, as tall as its content).
@@ -529,7 +529,7 @@ rankings over
 `portfolixir.views.movers`); the card's figures are theirs for the same
 window. A ranking orders figures; it does not say what to buy or sell.
 
-[![The Overview: the total value card, the key-figure strip, the Closed trades card with four round-trips, the Off target list, the due dates and the data-quality line](/screenshots/dashboard.png)](/screenshots/dashboard.png)
+{% include screenshot.html name="dashboard" alt="The Overview: the total value card, the key-figure strip, the Closed trades card with four round-trips, the Off target list, the due dates and the data-quality line" width="1440" height="2160" %}
 
 *The Overview on the synthetic demo dataset, in the German interface. Every
 screenshot in this handbook comes from that dataset (`priv/demo`), never from

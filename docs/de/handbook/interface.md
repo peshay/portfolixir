@@ -133,15 +133,15 @@ order: 21
   nie vom Gerät. Jeder Tab und jede Zeile eines Blatts ist mindestens 44 px
   hoch.
 
-[![Das Menü auf einem breiten Fenster: Dashboards mit der Vorlage Überblick, Entdecken mit Vermögen, Wertpapiere, Nachrichten und Alle Widgets, Pflege am Fuß, neben dem Dashboard Überblick](/screenshots/dashboard.png)](/screenshots/dashboard.png)
+{% include screenshot.html name="dashboard" alt="Das Menü auf einem breiten Fenster: Dashboards mit der Vorlage Überblick, Entdecken mit Vermögen, Wertpapiere, Nachrichten und Alle Widgets, Pflege am Fuß, neben dem Dashboard Überblick" width="1440" height="2160" %}
 
-[![Alle Widgets: die Widgets nach Thema mit ihren Größen-Chips und hinzufügen, die späteren gestrichelt](/screenshots/widgets.png)](/screenshots/widgets.png)
+{% include screenshot.html name="widgets" alt="Alle Widgets: die Widgets nach Thema mit ihren Größen-Chips und hinzufügen, die späteren gestrichelt" width="1440" height="1808" %}
 
-[![Neues Dashboard: der Name, Leer beginnen oder Aus Vorlage, und Anlegen](/screenshots/new-dashboard.png)](/screenshots/new-dashboard.png)
+{% include screenshot.html name="new-dashboard" alt="Neues Dashboard: der Name, Leer beginnen oder Aus Vorlage, und Anlegen" %}
 
 | Ein Telefon hochkant: die Tab-Leiste | Mehr geöffnet | Ein Telefon quer: die Seitenleiste |
 |---|---|---|
-| [![Der Überblick bei 393 px mit der Tab-Leiste Dashboards, Wertpapiere, Nachrichten, Mehr am Fuß](/screenshots/phone-tabbar.png)](/screenshots/phone-tabbar.png) | [![Das Blatt Mehr über der Tab-Leiste: Vermögen und Alle Widgets unter Entdecken, die fünf Seiten der Pflege](/screenshots/phone-more.png)](/screenshots/phone-more.png) | [![Der Überblick bei 844 × 390 mit den vier Einträgen als Leiste am Rand](/screenshots/phone-rail.png)](/screenshots/phone-rail.png) |
+| {% include screenshot.html name="phone-tabbar" alt="Der Überblick bei 393 px mit der Tab-Leiste Dashboards, Wertpapiere, Nachrichten, Mehr am Fuß" width="393" height="852" %} | {% include screenshot.html name="phone-more" alt="Das Blatt Mehr über der Tab-Leiste: Vermögen und Alle Widgets unter Entdecken, die fünf Seiten der Pflege" width="393" height="852" %} | {% include screenshot.html name="phone-rail" alt="Der Überblick bei 844 × 390 mit den vier Einträgen als Leiste am Rand" width="844" height="390" %} |
 
 *Die Screens auf dem synthetischen Demo-Datensatz (`priv/demo`), in der
 deutschen Oberfläche.*
