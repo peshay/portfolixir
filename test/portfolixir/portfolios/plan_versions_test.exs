@@ -459,13 +459,22 @@ defmodule Portfolixir.Portfolios.PlanVersionsContractTest do
     pid = portfolio.id
     cid = classification.id
     entry = [%{category_id: satellite.id, target_weight: Decimal.new("0.1")}]
+    form = %{categories: %{satellite.id => Decimal.new("0.1")}}
 
-    assert Targets.edit_plan(Actor.owner_ui(), pid, cid, entry, plan: archived.id) ==
+    assert Targets.edit_plan(Actor.owner_ui(), pid, cid, form, plan: archived.id) ==
              {:error, :plan_archived}
 
-    assert Targets.edit_plan(Actor.owner_ui(), pid, cid, [],
-             plan: archived.id,
-             clear_categories: [core.id]
+    assert Targets.edit_plan(Actor.owner_ui(), pid, cid, %{categories: %{core.id => nil}},
+             plan: archived.id
+           ) == {:error, :plan_archived}
+
+    # Refused too when the form would change nothing.
+    assert Targets.edit_plan(
+             Actor.owner_ui(),
+             pid,
+             cid,
+             %{categories: %{core.id => Decimal.new("0.8")}},
+             plan: archived.id
            ) == {:error, :plan_archived}
 
     assert Targets.set_targets(Actor.owner_ui(), pid, cid, entry, plan: archived.id) ==
@@ -485,7 +494,8 @@ defmodule Portfolixir.Portfolios.PlanVersionsContractTest do
     assert weights == [{core.id, "0.8"}]
 
     # The successor, now active, still takes the same write.
-    assert {:ok, [_]} = Targets.edit_plan(Actor.owner_ui(), pid, cid, entry, plan: draft.id)
+    assert {:ok, %{written: [_]}} =
+             Targets.edit_plan(Actor.owner_ui(), pid, cid, form, plan: draft.id)
   end
 
   # The queries `fun` sends on this process, in order (telemetry), each with
