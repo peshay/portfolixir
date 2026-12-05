@@ -513,7 +513,9 @@ defmodule Portfolixir.Portfolios.Targets do
   Options: `plan:` / `view:` address the plan as for `set_targets/5`. With
   `replace: true` the save is a copy over the plan (point 3): every stored
   row whose field the form did not carry is cleared as well, so the plan
-  afterwards holds what the form sent and nothing else. Any other option
+  afterwards holds what the form sent and nothing else. A stored category
+  row beside position rows then follows their sum, also where the save
+  changes none of them. Any other option
   raises: a save takes no `cash:` since Sprint 37 (story L1), because the
   cash target is the view's and is saved on its own (`set_cash_target/4`).
 
@@ -672,6 +674,12 @@ defmodule Portfolixir.Portfolios.Targets do
   # `positions_changed?` whether the save wrote or cleared one of its
   # position rows.
   defp category_edit(row, {:ok, sum}, _sent, true, _replace?),
+    do: if(stored_weight?(row, sum), do: :leave, else: {:write, sum})
+
+  # A copy that replaces the plan (point 3) leaves no explicit weight of the
+  # old plan beside position rows that are already the source's: the stored
+  # row follows their sum. A category without a row gets none from it.
+  defp category_edit(%Target{} = row, {:ok, sum}, _sent, false, true),
     do: if(stored_weight?(row, sum), do: :leave, else: {:write, sum})
 
   defp category_edit(_row, {:ok, _sum}, _sent, false, _replace?), do: :leave
