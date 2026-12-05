@@ -525,7 +525,10 @@ defmodule Portfolixir.Portfolios.PolicyFindings do
   # ADR-0040, amendment of 2026-12-05, point 5), and a reader who assumed
   # plain actual − target would misread the figure (AGENTS.md: the
   # computation basis travels in the payload). The figure itself is the
-  # allocation read's `drift_weight`; this function only says how it was made.
+  # allocation read's `drift_weight`; this function only says how it was made,
+  # with the two shapes the formula does not hold for as written: the
+  # currency tree, whose cash target is no part of the sum, and a position
+  # target on an unassigned security, which is never scaled.
   defp drift_basis(loaded, classification_id, sources, figure) do
     base = allocation_basis(sources, figure)
 
@@ -539,7 +542,10 @@ defmodule Portfolixir.Portfolios.PolicyFindings do
                 "target is renormalised over the allocated portion, the part beside the cash " <>
                 "target: target × (1 − cash target) / (Σ targets − cash target), which is " <>
                 "target / Σ targets without a cash target, and the drift is actual − that " <>
-                "renormalised target (the allocation read's drift_target_weight)"
+                "renormalised target (the allocation read's drift_target_weight); the cash " <>
+                "target counts as 0 where cash is distributed into the categories, as on " <>
+                "the currency tree, and a position target on an unassigned security is " <>
+                "compared as stored"
         }
         |> Map.put(:drift_basis, "allocated_portion")
 
