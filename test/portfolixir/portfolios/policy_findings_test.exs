@@ -451,6 +451,64 @@ defmodule Portfolixir.Portfolios.PolicyFindingsTest do
     assert basis.source =~ "drift_target_weight"
   end
 
+  # Closing act, A (F3): the stated formula has two exceptions, and a basis
+  # that leaves them out does not reproduce the drift it stands beside.
+  #
+  # Acceptance criteria:
+  # - On the currency tree, where cash is distributed into the categories,
+  #   the cash target is no part of the sum: a drift there is measured
+  #   against target / sum, and the basis says the cash target counts as 0.
+  # - The basis also says a position target on an unassigned security is
+  #   compared as stored.
+  test "a drift's basis names the two shapes the formula does not hold for as written",
+       %{world: world} do
+    Classifications.ensure_builtins()
+    currency = Classifications.get_classification_by_key("currency")
+    eur = Enum.find(Classifications.list_categories(currency.id), &(&1.key == "EUR"))
+
+    {:ok, _} =
+      Targets.set_targets(Actor.owner_ui(), world.portfolio.id, currency.id, [
+        %{"category_id" => eur.id, "target_weight" => "0.6"}
+      ])
+
+    :ok = Targets.set_cash_target(Actor.owner_ui(), world.portfolio.id, d("0.05"))
+
+    drift =
+      rule!(world, "EUR in band", %{
+        subject_type: "category",
+        classification_id: currency.id,
+        category_id: eur.id,
+        measure: "drift",
+        kind: "band",
+        lower: "-3",
+        upper: "3",
+        severity: "warn"
+      })
+
+    {:ok, allocation} = Allocation.for_portfolio(world.portfolio.id, currency.id)
+    row = Enum.find(allocation.categories, &(&1.category_id == eur.id))
+
+    # Everything is EUR, cash included: the sum is 0.6 without the cash
+    # target, so 0.6 counts as 0.6 / 0.6 = 1 and the drift is 0. The formula
+    # with the cash target, 0.6 × 0.95 / 0.55, would give −3.6 pp.
+    assert allocation.cash.distributed
+    assert Decimal.equal?(allocation.top_level_target_sum, d("0.6"))
+    assert Decimal.equal?(row.drift_target_weight, d("1"))
+
+    assert %{state: :ok, value: value, computation_basis: basis} =
+             world.portfolio.id |> PolicyFindings.for_portfolio() |> finding(drift)
+
+    assert Decimal.equal?(value, d("0"))
+    assert basis.drift_basis == "allocated_portion"
+    assert basis.source =~ "(1 − cash target)"
+
+    assert basis.source =~
+             "the cash target counts as 0 where cash is distributed into the categories, " <>
+               "as on the currency tree"
+
+    assert basis.source =~ "a position target on an unassigned security is compared as stored"
+  end
+
   # Acceptance criteria (ADR-0049 §1, §2 — the bucket scope):
   # - A view subject's weight is its steerable basis over the context's.
   # - A rule in a view context is evaluated only in that context.

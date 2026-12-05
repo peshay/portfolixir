@@ -406,6 +406,17 @@ describe("Portfolixir MCP tools", () => {
     assert.match(allocation?.description ?? "", /drift_target_weight is the target a drift was measured against \(null: none\)/);
     assert.match(allocation?.description ?? "", /target \* \(1 - cash target\) \/ \(sum - cash target\)/);
     assert.match(allocation?.description ?? "", /the cash target is never scaled/);
+    // Sprint 37 closing act, A: the formula's two exceptions, as contract
+    // entry 37 states them, so the stated arithmetic reproduces every
+    // drift_target_weight.
+    assert.match(
+      allocation?.description ?? "",
+      /\(cash target 0 on the currency tree, whose cash is distributed; an unassigned security's position target is compared as stored\)/
+    );
+    assert.match(
+      allocation?.description ?? "",
+      /top_level_target_sum is the roots' targets plus the cash target \(not on the currency tree\)/
+    );
     // Sprint 37 A3 (ADR-0023, amendment of 2026-12-05): the read says
     // whether a row has a target; without one it has no drift and no hint,
     // and a stored 0 is a target.
