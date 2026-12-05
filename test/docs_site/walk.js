@@ -16,6 +16,13 @@
 //   width and as a fold-out above the text on the phone; back and next are
 //   the page's neighbours in the navigation; the guide shows its numbered
 //   steps and its note box;
+// - the search (S4) finds a page by a word of its text: „Zielgewicht“ typed
+//   into the German site's field, in the sidebar at desk width and behind
+//   the top bar's search button on the phone, lists the look-up page
+//   „Klassifizierungen und Ziele“ as a link in a list with an accessible
+//   name; the arrow key reaches the result and Escape clears the field and
+//   the list; the index the build writes (/search.json) holds every page of
+//   both languages as HTML text, no Markdown;
 // - no page is wider than the phone's screen;
 // - the scheme the browser asks for is the scheme the page draws.
 //
@@ -52,6 +59,14 @@ const TEMPLATE_PAGES = [
   { url: "/de/handbook/imports.html", kind: "Nachschlagen", time: /^etwa \d+ Minuten?$/ },
   { url: "/handbook/imports.html", kind: "Look up", time: /^about \d+ minutes?$/ },
 ];
+
+// The search walk (S4): the query, where it is typed, and the page it must
+// list.
+const SEARCH = {
+  url: "/de/handbook/imports.html",
+  query: "Zielgewicht",
+  expect: { path: "/de/handbook/classifications-and-targets.html", title: "Klassifizierungen und Ziele" },
+};
 
 // A file of the built site for a request path, or null; never a file
 // outside the site.
@@ -198,6 +213,71 @@ function checkTemplate(spec, shown, width, fail) {
   }
 }
 
+// Types the query into the page's search field (the sidebar's at desk
+// width; on the phone the one behind the top bar's search button) and reads
+// what it lists, then what the arrow key and Escape do.
+async function checkSearch(page, width, fail) {
+  let field;
+  if (width >= 1200) {
+    field = page.locator(".docs-sidebar .doc-search-input");
+  } else {
+    const toggle = page.locator(".docs-topbar .docs-search-toggle > summary");
+    if ((await toggle.count()) !== 1 || !(await toggle.isVisible())) return fail("no search button in the top bar");
+    await toggle.click();
+    field = page.locator(".docs-topbar .doc-search-input");
+  }
+  if ((await field.count()) !== 1 || !(await field.isVisible())) return fail("no search field to type into");
+  const label = await field.evaluate((input) => (input.labels[0] ? input.labels[0].textContent.trim() : input.getAttribute("aria-label")));
+  if (!label) fail("the search field has no label");
+
+  await field.fill(SEARCH.query);
+  const list = page.locator(`#${await field.getAttribute("aria-controls")}`);
+  const hit = list.locator(`a[href^="${SEARCH.expect.path}"]`);
+  try {
+    await hit.first().waitFor({ state: "visible", timeout: 5000 });
+  } catch (_error) {
+    return fail(`„${SEARCH.query}“ lists no link to ${SEARCH.expect.path}`);
+  }
+  const listName = await list.getAttribute("aria-label");
+  if (!listName) fail("the result list has no accessible name");
+  const hitText = (await hit.first().textContent()).replace(/\s+/g, " ");
+  if (!hitText.includes(SEARCH.expect.title)) fail(`the result reads ${JSON.stringify(hitText)}, not ${SEARCH.expect.title}`);
+
+  await field.press("ArrowDown");
+  const focusedResult = await page.evaluate(() => !!document.activeElement.closest(".doc-search-results a"));
+  if (!focusedResult) fail("the arrow key does not reach the results");
+
+  await page.keyboard.press("Escape");
+  const after = await field.evaluate((input) => ({
+    value: input.value,
+    listed: document.getElementById(input.getAttribute("aria-controls")).querySelectorAll("a").length,
+    shown: !document.getElementById(input.getAttribute("aria-controls")).hidden,
+    focused: document.activeElement === input,
+  }));
+  if (after.value !== "" || after.listed !== 0 || after.shown) fail(`Escape leaves ${JSON.stringify(after)}`);
+  if (!after.focused) fail("Escape does not return to the search field");
+}
+
+// The index the build writes: every page of the navigation of both
+// languages, as text.
+async function checkIndex(base, findings) {
+  let index;
+  try {
+    index = await (await fetch(base + "/search.json")).json();
+  } catch (error) {
+    return findings.push(`/search.json is no JSON: ${error.message}`);
+  }
+  for (const lang of ["en", "de"]) {
+    const pages = index.filter((entry) => entry.lang === lang);
+    if (pages.length < 25) findings.push(`/search.json holds ${pages.length} ${lang} pages`);
+  }
+  for (const entry of index) {
+    const text = JSON.stringify(entry);
+    if (!entry.title || !entry.url) findings.push(`/search.json: an entry without title or url: ${text.slice(0, 80)}`);
+    if (/(^|\s)##\s|\]\(|\{%|\{\{/.test(text)) findings.push(`/search.json: Markdown or Liquid in ${entry.url}`);
+  }
+}
+
 async function main() {
   if (!fs.existsSync(path.join(SITE, "index.html"))) {
     console.error(`walk.js: no built site at ${SITE} (run jekyll build -s docs -d ${SITE} first)`);
@@ -207,6 +287,7 @@ async function main() {
   const browser = await launchChromium();
   const findings = [];
   let checks = 0;
+  await checkIndex(base, findings);
 
   try {
     for (const scheme of SCHEMES) {
@@ -247,6 +328,13 @@ async function main() {
           }
           checkFrame(await readFrame(page), scheme, fail);
           checkTemplate(spec, await readTemplate(page), width, fail);
+        }
+
+        {
+          const fail = (message) => findings.push(`${scheme} ${width}px search on ${SEARCH.url}: ${message}`);
+          await page.goto(base + SEARCH.url, { waitUntil: "load" });
+          checks++;
+          await checkSearch(page, width, fail);
         }
 
         for (const url of outside) findings.push(`${scheme} ${width}px: a request leaves the site: ${url}`);

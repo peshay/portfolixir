@@ -1,0 +1,28 @@
+{% comment %}
+  The search field (Sprint 36 S4): a field that filters the index the build
+  writes (/search.json) on the page, with docs/assets/docs-search.js, and
+  lists the pages it finds as links. No request leaves the site. `id`
+  names the field; a page may hold several (the sidebar's, the top bar's).
+
+    {% include search.html id="doc-search-side" %}
+{% endcomment %}
+{% assign search_ui = site.data.ui[page.lang] | default: site.data.ui.en %}
+<div class="doc-search" role="search">
+  <label class="doc-search-label" for="{{ include.id }}">{{ search_ui.search_label }}</label>
+  <input
+    class="doc-search-input"
+    id="{{ include.id }}"
+    type="search"
+    autocomplete="off"
+    spellcheck="false"
+    placeholder="{{ search_ui.search_placeholder }}"
+    aria-controls="{{ include.id }}-results"
+    aria-describedby="{{ include.id }}-status"
+    data-index="{{ '/search.json' | relative_url }}"
+    data-lang="{{ page.lang | default: 'en' }}"
+    data-none="{{ search_ui.search_none }}"
+    data-count="{{ search_ui.search_count }}"
+  >
+  <p class="doc-search-status" id="{{ include.id }}-status" aria-live="polite"></p>
+  <ul class="doc-search-results" id="{{ include.id }}-results" aria-label="{{ search_ui.search_results }}" hidden></ul>
+</div>

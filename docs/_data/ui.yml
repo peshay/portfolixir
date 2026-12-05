@@ -19,6 +19,11 @@ en:
   prev: Back
   next: Next
   good_to_know: Good to know
+  search_label: Search the documentation
+  search_placeholder: Search the docs …
+  search_results: Search results
+  search_none: Nothing found
+  search_count: "%n found"
 de:
   sidebar_label: Navigation der Dokumentation
   nav_label: Dokumentation
@@ -36,3 +41,8 @@ de:
   prev: Zurück
   next: Weiter
   good_to_know: Gut zu wissen
+  search_label: Doku durchsuchen
+  search_placeholder: Doku durchsuchen …
+  search_results: Suchergebnisse
+  search_none: Nichts gefunden
+  search_count: "%n Treffer"
