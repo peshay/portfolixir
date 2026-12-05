@@ -569,6 +569,9 @@ defmodule Portfolixir.Portfolios.Allocation do
       # built-in tree's English seed name (#729); the API keeps serialising
       # the stored name, which is what an agent addresses it by.
       classification_key: classification.key,
+      # A built-in tree has no plan editor on any screen (pick J10 A), so
+      # the no-plan hint names the API instead of linking there (#1532).
+      classification_built_in: classification.built_in,
       base_currency: valuation.base_currency,
       total_value: total,
       unvalued_count: valuation.unvalued_count,

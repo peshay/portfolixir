@@ -3174,6 +3174,12 @@ describe("Portfolixir MCP tools", () => {
     const describe = (name: string) => listTools().find((tool) => tool.name === name)?.description ?? "";
     assert.match(describe("portfolixir.targets.set"), /plan_id writes that plan version/);
     assert.match(describe("portfolixir.targets.set"), /archived/);
+    // Sprint 37 L3 (#1532, R-028): a built-in tree has no plan editor on
+    // any screen, so the tool that writes its plan says so.
+    assert.match(
+      describe("portfolixir.targets.set"),
+      /A built-in tree \(asset class, currency\) takes its plan here; no screen edits one\./
+    );
     assert.match(describe("portfolixir.targets.delete"), /plan_id/);
     assert.match(describe("portfolixir.targets.delete_position"), /plan_id/);
   });

@@ -19,6 +19,18 @@ defmodule PortfolixirWeb.ClassificationName do
   def display(%{name: name}), do: name
 
   @doc """
+  Where a target plan on a built-in tree is written (#1532, R-028): such a
+  tree has no plan editor on any screen (pick J10 A), while the API and the
+  MCP companion write a plan on it (ADR-0008). One sentence, so Wealth's
+  and a dashboard's no-plan hint and the tree's own page say the same.
+  """
+  def builtin_plan_note,
+    do:
+      gettext(
+        "A target plan on a built-in tree is written over the API or by the agent (portfolixir.targets.set)."
+      )
+
+  @doc """
   A category's display name, by the same rule: a built-in tree's category is
   system data keyed on its code, so it reads through the catalog's labels —
   `AssetClasses.label/1`, `Currencies.name/1` — while a user's category keeps
