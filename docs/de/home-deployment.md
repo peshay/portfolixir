@@ -1082,14 +1082,18 @@ Regel gelesen (ADR-0040, Ergänzung vom 2026-12-05). Ausgelieferte Zahlen
 ändern sich für drei Formen von Plänen, auf Vermögen, der Übersicht und den
 Dashboards, über die API und in den MCP-Werkzeugen:
 
-- **Eine leere Oberkategorie über Kategorien mit Ziel.** Eine Kategorie der
-  obersten Ebene ohne eigenes Gewicht zählt mit der Summe der Ziele ihrer
-  Unterkategorien, wo sie als 0 zählte. Die Summe des Plans
-  (`top_level_target_sum`), sein Rest (`unallocated_remainder`), jede
-  Abweichung und jeder Rebalancing-Hinweis unter einem solchen Plan ändern
-  sich. „Core 60 %, Satellite leer über 25 % und 15 %“, genau so gehalten,
-  zeigt eine Summe von 100 % und keine Abweichung, wo es 60 % mit
-  Abweichungen von −40,0, −16,7 und −10,0 pp zeigte.
+- **Eine leere Oberkategorie über Kategorien mit Ziel.** Eine Kategorie auf
+  jeder Ebene ohne eigenes Gewicht zählt mit der Summe der Ziele ihrer
+  Unterkategorien, wo sie als 0 zählte. Auf der obersten Ebene ändern sich
+  die Summe des Plans (`top_level_target_sum`), sein Rest
+  (`unallocated_remainder`), jede Abweichung und jeder Rebalancing-Hinweis
+  unter einem solchen Plan. „Core 60 %, Satellite leer über 25 % und 15 %“,
+  genau so gehalten, zeigt eine Summe von 100 % und keine Abweichung, wo es
+  60 % mit Abweichungen von −40,0, −16,7 und −10,0 pp zeigte. Unterhalb der
+  obersten Ebene bleibt die Summe des Plans, wie sie war, und die Kategorie
+  selbst erhält ein Ziel, eine Abweichung und Rebalancing-Hinweise: Sie kann
+  in „Abseits des Ziels“ der Übersicht erscheinen, und eine Drift-Regel auf
+  ihr wird ausgewertet, wo sie kein Ziel zum Messen hatte.
 - **Ein Plan unter 100 % mit Cash-Ziel.** Das Cash-Ziel wird nicht mehr
   hochgerechnet: Die Cash-Zeile weicht vom Ziel ab, wie es eingegeben ist,
   und jedes Kategorie- und Positionsziel wird als Ziel × (1 − Cash-Ziel) /
@@ -1098,10 +1102,13 @@ Dashboards, über die API und in den MCP-Werkzeugen:
   keine Abweichung, wo es +3,3 pp bei Core und −3,3 pp bei Cash zeigte.
 - **Ein Cash-Ziel allein.** Die Cash-Zeile weicht vom Ziel ab, wie es
   eingegeben ist: 8 % gehalten gegen 5 % zeigt +3,0 pp, wo es −92,0 pp
-  zeigte.
+  zeigte. In der Allokation gilt: `drift_basis` zeigt für einen solchen Plan
+  `full_plan`, wo es `allocated_portion` zeigte, denn kein Kategorie- oder
+  Positionsziel wird hochgerechnet.
 
-Ein Plan, der 100 % ergibt, und einer unter 100 % ohne Cash-Ziel lesen sich
-wie zuvor. Für einen Agenten erhält die Allokation
+Ein Plan, in dem keine Kategorie ohne eigenes Gewicht eine Unterkategorie
+mit Ziel hat, liest sich wie zuvor, wo er 100 % ergibt und wo er unter 100 %
+ohne Cash-Ziel liegt. Für einen Agenten erhält die Allokation
 (`GET /api/v1/portfolios/:portfolio_id/allocation`,
 `portfolixir.portfolios.allocation`) zwei Felder: `target_source` auf jeder
 Kategoriezeile, das sagt, woher ihr Ziel kommt (`positions`, `own`,

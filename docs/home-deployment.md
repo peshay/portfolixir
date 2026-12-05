@@ -1014,13 +1014,16 @@ and there is no migration: a plan's rows are read by another rule (ADR-0040,
 amendment of 2026-12-05). Served figures move for three shapes of plan, on
 Wealth, the Overview and the dashboards, over the API and in the MCP tools:
 
-- **A blank parent over targeted children.** A top-level category without a
-  weight of its own counts with the sum of its children's targets, where it
-  counted as 0. The plan's sum (`top_level_target_sum`), its remainder
-  (`unallocated_remainder`), every drift and every rebalancing hint under
-  such a plan move. "Core 60 %, Satellite blank over 25 % and 15 %", held
-  exactly so, reads a sum of 100 % and no drift, where it read 60 % with
-  drifts of −40.0, −16.7 and −10.0 pp.
+- **A blank parent over targeted children.** A category at any level without
+  a weight of its own counts with the sum of its children's targets, where it
+  counted as 0. At the top level the plan's sum (`top_level_target_sum`), its
+  remainder (`unallocated_remainder`), every drift and every rebalancing hint
+  under such a plan move. "Core 60 %, Satellite blank over 25 % and 15 %",
+  held exactly so, reads a sum of 100 % and no drift, where it read 60 % with
+  drifts of −40.0, −16.7 and −10.0 pp. Below the top level the plan's sum
+  stays as it was, and the category itself gains a target, a drift and
+  rebalancing hints: it can appear in the Overview's "Off target", and a
+  drift rule on it is evaluated where it had no target to measure.
 - **A plan short of 100 % with a cash target.** The cash target is not
   scaled any more: the cash row drifts against the target as entered, and
   each category and position target is compared as target × (1 − cash
@@ -1028,10 +1031,13 @@ Wealth, the Overview and the dashboards, over the API and in the MCP tools:
   cash target leaves. "Core 55 %, cash 5 %", held 95 / 5, reads no drift,
   where it read +3.3 pp on Core and −3.3 pp on cash.
 - **A cash target alone.** The cash row drifts against the target as
-  entered: 8 % held against 5 % reads +3.0 pp, where it read −92.0 pp.
+  entered: 8 % held against 5 % reads +3.0 pp, where it read −92.0 pp. The
+  allocation read's `drift_basis` reads `full_plan` for such a plan, where it
+  read `allocated_portion`: no category or position target is scaled.
 
-A plan that sums to 100 %, and one short of 100 % without a cash target,
-read as before. For an agent, the allocation read
+A plan in which no category without a weight of its own has a targeted child
+reads as before where it sums to 100 %, and where it is short of 100 %
+without a cash target. For an agent, the allocation read
 (`GET /api/v1/portfolios/:portfolio_id/allocation`,
 `portfolixir.portfolios.allocation`) gains two fields: `target_source` on
 every category row, which says where its target comes from (`positions`,
