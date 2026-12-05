@@ -38,8 +38,8 @@ defmodule Portfolixir.Portfolios.PolicyFindings do
   ## Registry
 
   `policy_findings` registers with ADR-0039 (its computation version is
-  `Derived.Registry`'s, 3 since #1473 moved the walk its volatility and
-  drawdown read) and lifetime `:request`, keyed under the **global** basis
+  `Derived.Registry`'s, 6 since ADR-0040's amendment of 2026-12-05 moved
+  the drift a rule reads) and lifetime `:request`, keyed under the **global** basis
   (`Derived.global_basis/0`) — **and** the portfolio's rules counter
   (`Derived.rules_basis/1`), carried in the entry key with the portfolio,
   which every rule write bumps. The global basis, not the portfolio's own
@@ -355,8 +355,11 @@ defmodule Portfolixir.Portfolios.PolicyFindings do
         with {:ok, allocation} <- allocation(loaded, classification_id),
              :ok <- non_empty(allocation.total_value),
              :ok <- has_plan(allocation) do
+          # The row says whether it drifts (ADR-0023, amendment of
+          # 2026-12-05): nil without a target, its actual weight against a
+          # stored 0 %.
           case find_row(allocation, category_id) do
-            %{has_target: true, drift_weight: drift} -> {:ok, percent(drift)}
+            %{drift_weight: %Decimal{} = drift} -> {:ok, percent(drift)}
             _untargeted -> {:undetermined, :no_target}
           end
         end

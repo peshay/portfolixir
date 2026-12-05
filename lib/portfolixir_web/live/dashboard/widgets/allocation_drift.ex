@@ -25,7 +25,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
     * „Rechnerisch zum Soll“ — the display-only arithmetic of ADR-0023 for
       the rows off target (`off_target/1`, the one rule „Abseits des
       Ziels“ applies too: every level of the tree and cash, a drift of
-      ±5 pp or more by `Allocation.drift_at_least?/2`, inclusive as the
+      ±5 pp or more by `Allocation.off_target?/1`, inclusive as the
       API's `min_drift=`; Sprint 31 closing act, money lens MO4): the
       amount that would close each gap, the row's `drift_value` with its
       sign turned, in the base currency, stated as arithmetic, never as
@@ -38,6 +38,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   basis line names the one it reads, the first, as Wealth opens on it.
   Without a tree, a portfolio or an active plan the widget says so in
   one quiet line.
+
+  Whether a row has a target, and a drift, is the read's answer
+  (`has_target`, a nil `drift_weight`; ADR-0023, amendment of 2026-12-05):
+  a stored 0 % is listed and counted with its drift, a row the plan does
+  not name prints a dash for each. The threshold is
+  `Allocation.off_target_threshold/0`; the widget keeps neither rule.
   """
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext
@@ -52,9 +58,15 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Format
 
-  @threshold Decimal.new("0.05")
   # What a table row takes off a row of the read.
-  @row_figures [:actual_weight, :target_weight, :drift_target_weight, :drift_weight, :drift_value]
+  @row_figures [
+    :actual_weight,
+    :target_weight,
+    :has_target,
+    :drift_target_weight,
+    :drift_weight,
+    :drift_value
+  ]
   @bar_reach 45
 
   # -- the read -----------------------------------------------------------------
@@ -146,32 +158,27 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   both of the dashboard's drift widgets apply, „Abseits des Ziels“ per
   portfolio and „Allokation und Drift“ for its own (Sprint 31 closing act,
   money lens MO4): every category at every level of the tree, in the
-  read's order, then cash unless the tree distributes it; each with a
-  target, its drift meeting `threshold/0` by
-  `Portfolixir.Portfolios.Allocation.drift_at_least?/2`, inclusive, as the
-  API's `min_drift=` selects. Cash carries the name `:cash`.
+  read's order, then cash unless the tree distributes it; each asked
+  `Portfolixir.Portfolios.Allocation.off_target?/1`, which a row without a
+  target never passes and a row with a stored 0 % passes by its actual
+  weight (ADR-0023, amendment of 2026-12-05), inclusive, as the API's
+  `min_drift=` selects. Cash carries the name `:cash`.
   """
   @spec off_target(map()) :: [map()]
   def off_target(%{categories: categories, cash: cash}) do
     cash_rows = if Map.get(cash, :distributed, false), do: [], else: [Map.put(cash, :name, :cash)]
 
-    Enum.filter(
-      categories ++ cash_rows,
-      &(targeted?(&1) and Allocation.drift_at_least?(&1, @threshold))
-    )
+    Enum.filter(categories ++ cash_rows, &Allocation.off_target?/1)
   end
-
-  @doc "The drift that counts as off target: 5 pp, as a weight."
-  @spec threshold() :: Decimal.t()
-  def threshold, do: @threshold
 
   @doc "The threshold in percentage points, as the screens say it: `\"5\"`."
   @spec threshold_pp() :: String.t()
   def threshold_pp,
-    do: @threshold |> Decimal.mult(100) |> Decimal.normalize() |> Decimal.to_string(:normal)
-
-  defp targeted?(%{target_weight: %Decimal{} = target}), do: Decimal.compare(target, 0) == :gt
-  defp targeted?(_row), do: false
+    do:
+      Allocation.off_target_threshold()
+      |> Decimal.mult(100)
+      |> Decimal.normalize()
+      |> Decimal.to_string(:normal)
 
   # -- the widget ---------------------------------------------------------------
 
@@ -220,7 +227,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
            against is the footer's scope, before the count and the view. --%>
       <:scope :if={@ready}><span data-role="allocation-drift-basis"><%= basis_line(@card, @plan?) %></span><%= if label = foot_label(@ready, @plan?, @beyond, @scope_label), do: " · " <> label %></:scope>
       <:info>
-        <%= gettext("Drift is the actual weight minus the target weight of the active plan, per category of the steering tree; a category without a target is not listed.") %>
+        <%= gettext("Drift is the actual weight minus the target weight of the active plan, per category of the steering tree; a category without a target has no drift, and a target of 0% is a target.") %>
       </:info>
       <:info>
         <%= gettext("Where the plan's top-level targets sum to less than 100%, the drift is measured against the allocated portion: each category target is scaled to fill what the cash target leaves (without a cash target it is divided by that sum), and the target column shows the scaled target. The cash target is compared as entered.") %>
@@ -257,16 +264,16 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
           <tr :for={row <- @rows} data-role="allocation-drift-row" data-name={row_name(row)}>
             <th scope="row"><%= row_name(row) %></th>
             <td class="num" data-role="drift-actual"><%= weight(row.actual_weight) %></td>
-            <td class="num" data-role="drift-target"><%= if targeted?(row), do: weight(drift_target(row)), else: "—" %></td>
+            <td class="num" data-role="drift-target"><%= if row.has_target do %><%= weight(drift_target(row)) %><% else %><span aria-hidden="true">—</span><span class="visually-hidden"><%= gettext("No target") %></span><% end %></td>
             <td class="num widget-drift-table__drift">
-              <span :if={targeted?(row)} class="drift-bar" aria-hidden="true">
+              <span :if={row.drift_weight} class="drift-bar" aria-hidden="true">
                 <span
                   class={["drift-bar__fill", side(row.drift_weight)]}
                   style={"width: #{bar_width(row.drift_weight, @rows)}%"}
                 >
                 </span>
               </span>
-              <span class={sign_class(row.drift_weight)} data-role="drift-points"><%= if targeted?(row), do: points(row.drift_weight), else: "—" %></span>
+              <span class={sign_class(row.drift_weight)} data-role="drift-points"><%= if row.drift_weight do %><%= points(row.drift_weight) %><% else %><span aria-hidden="true">—</span><span class="visually-hidden"><%= gettext("No drift: the plan sets no target") %></span><% end %></span>
             </td>
             <td class="num widget-drift-table__to-target" data-role="allocation-drift-arithmetic">
               <.arithmetic :if={off = @arithmetic[row_name(row)]} row={off} currency={@card.allocation.base_currency} />
@@ -394,10 +401,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
 
   defp cash_beside?(_allocation), do: false
 
-  # Board 06: the targeted rows, the largest drift first.
+  # Board 06: the rows with a drift, the largest first. A row without a
+  # target has none.
   defp compact_rows(rows) do
     rows
-    |> Enum.filter(&targeted?/1)
+    |> Enum.filter(& &1.drift_weight)
     |> Enum.sort_by(&Decimal.abs(&1.drift_weight), {:desc, Decimal})
   end
 
@@ -435,7 +443,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   defp bar_width(drift_weight, rows) do
     worst =
       rows
-      |> Enum.filter(&targeted?/1)
+      |> Enum.filter(& &1.drift_weight)
       |> Enum.map(&Decimal.abs(&1.drift_weight))
       |> Enum.max(Decimal, fn -> Decimal.new(0) end)
 

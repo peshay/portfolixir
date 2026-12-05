@@ -2280,7 +2280,9 @@ defmodule Portfolixir.Portfolios.AllocationTest do
         assert Decimal.equal?(row.drift_value, Decimal.new("0")), "#{row.name} drifts"
       end
 
-      assert Decimal.equal?(allocation.cash.drift_weight, Decimal.new("0"))
+      # No cash target is stored: the cash row has no drift (S37 A3).
+      refute allocation.cash.has_target
+      assert allocation.cash.drift_weight == nil
     end
 
     test "#1484: a blank parent over Core 50 % and Satellite 10 % with cash 40 %, held on plan, sums to 1 and drifts by 0" do
@@ -2482,7 +2484,8 @@ defmodule Portfolixir.Portfolios.AllocationTest do
         assert_exact(row.drift_value, "0", "#{row.name} drift value")
       end
 
-      assert_exact(allocation.cash.drift_weight, "0", "cash drift")
+      # No cash target is stored: the cash row has no drift (S37 A3).
+      assert allocation.cash.drift_weight == nil
 
       # Point 6: at a sum of 100 % the target a drift is measured against is
       # the target itself, the blank parent's being its children's sum.
@@ -2572,6 +2575,10 @@ defmodule Portfolixir.Portfolios.AllocationTest do
       refute core.has_target
       assert core.drift_target_weight == nil
       assert_exact(core.actual_weight, "0.92", "Core weight")
+      # No target, no drift and no hint (S37 A3).
+      assert core.drift_weight == nil
+      assert core.drift_value == nil
+      assert [%{drift_value: nil, rebalance_quantity: nil}] = core.positions
     end
 
     test "example 4: Core 55 and cash 5 (remainder 40), held Core 95 and cash 5: every drift 0" do
@@ -2636,7 +2643,8 @@ defmodule Portfolixir.Portfolios.AllocationTest do
         assert_exact(row.drift_target_weight, "0.5", "#{name} drift target")
       end
 
-      assert_exact(allocation.cash.drift_weight, "0", "cash drift")
+      # No cash target is stored: the cash row has no drift (S37 A3).
+      assert allocation.cash.drift_weight == nil
       assert allocation.cash.drift_target_weight == nil
     end
 
@@ -2782,8 +2790,11 @@ defmodule Portfolixir.Portfolios.AllocationTest do
                "#{name} drift value"
       end
 
-      # No cash target: the cash row is compared with 0, as before.
-      assert allocation.cash.drift_weight == allocation.cash.actual_weight
+      # No cash target: the cash row has no drift, and neither has Idle,
+      # which the plan does not name (S37 A3; ADR-0023, amendment of
+      # 2026-12-05). Before, each was compared with 0.
+      assert allocation.cash.drift_weight == nil
+      assert fetch_category(allocation, c["Idle"].id).drift_weight == nil
     end
 
     test "a plan that sums to 100 % with a cash target keeps actual minus target, digit for digit" do
@@ -2846,6 +2857,176 @@ defmodule Portfolixir.Portfolios.AllocationTest do
       assert_exact(row.actual_weight, "1", "EUR weight")
       assert_exact(row.drift_target_weight, "1", "EUR drift target")
       assert_exact(row.drift_weight, "0", "EUR drift")
+    end
+  end
+
+  # User story (Sprint 37 A3; #1518 and #1519, findings R-012 and R-013;
+  # ADR-0023, amendment of 2026-12-05):
+  # As the operator and the agent reading an allocation,
+  # I want the read itself to say whether a row has a target and to give a
+  # row without one no drift and no hint,
+  # so that no screen and no agent decides it again from a weight of 0.
+  #
+  # Acceptance criteria:
+  # - Point 1: a held category the plan does not name carries `has_target`
+  #   false and nil for `drift_weight` and `drift_value`; its position
+  #   carries no share of a drift and no `rebalance_quantity`; no threshold
+  #   selects the row.
+  # - Point 2: a stored 0 % is a target: `has_target` true, the drift is the
+  #   actual weight, the position carries the hint, the threshold selects
+  #   the row.
+  # - Point 3: the cash row carries `has_target`, true for a stored cash
+  #   target, a stored 0 included, and no drift without one.
+  # - Without a plan no row has a drift.
+  describe "no target, no drift; a stored 0 % is a target (S37 A3, #1518, #1519)" do
+    # Core 50 % and Satellite 50 %, each held at 46 %; Legacy held at 8 %.
+    defp legacy_world(legacy_target) do
+      world = base_world()
+      {classification, c} = tree!([{"Core", nil}, {"Satellite", nil}, {"Legacy", nil}])
+
+      deposit!(world, "1000", ~D[2026-01-01])
+
+      prices =
+        Map.new([
+          hold!(world, classification, c["Core"], "Core fund", "46"),
+          hold!(world, classification, c["Satellite"], "Satellite fund", "46"),
+          hold!(world, classification, c["Legacy"], "Legacy fund", "8")
+        ])
+
+      category_targets!(
+        world,
+        classification,
+        [{c["Core"], "0.5"}, {c["Satellite"], "0.5"}] ++
+          if(legacy_target, do: [{c["Legacy"], legacy_target}], else: [])
+      )
+
+      {world, classification, c, prices}
+    end
+
+    test "a held category the plan does not name has no drift and its position no hint" do
+      {world, classification, c, prices} = legacy_world(nil)
+
+      {:ok, allocation} =
+        Allocation.for_portfolio(world.portfolio.id, classification.id, prices: prices)
+
+      assert allocation.has_plan
+      legacy = fetch_category(allocation, c["Legacy"].id)
+
+      refute legacy.has_target
+      assert legacy.target_source == nil
+      assert_exact(legacy.actual_weight, "0.08", "Legacy weight")
+      assert_exact(legacy.target_weight, "0", "Legacy target")
+      assert legacy.drift_target_weight == nil
+      assert legacy.drift_weight == nil
+      assert legacy.drift_value == nil
+
+      assert [position] = legacy.positions
+      assert_exact(position.market_value, "80", "Legacy fund value")
+      assert position.drift_weight == nil
+      assert position.drift_value == nil
+      assert position.rebalance_quantity == nil
+
+      # The predicate's nil clause is reached by a row the read builds.
+      refute Allocation.drift_at_least?(legacy, d("0"))
+      refute Allocation.off_target?(legacy)
+      assert Allocation.drift_at_least?(legacy, nil)
+
+      # A row with a target keeps its drift and its position's hint.
+      core = fetch_category(allocation, c["Core"].id)
+      assert core.has_target
+      assert_exact(core.drift_weight, "-0.04", "Core drift")
+      assert_exact(core.drift_value, "-40", "Core drift value")
+      assert [%{rebalance_quantity: %Decimal{} = quantity}] = core.positions
+      # −40 at 46 a unit.
+      assert Decimal.equal?(Decimal.mult(quantity, d("46")), d("-40"))
+    end
+
+    test "a stored 0 % is a target: the row drifts by its actual weight and its position carries the hint" do
+      {world, classification, c, prices} = legacy_world("0")
+
+      {:ok, allocation} =
+        Allocation.for_portfolio(world.portfolio.id, classification.id, prices: prices)
+
+      legacy = fetch_category(allocation, c["Legacy"].id)
+
+      assert legacy.has_target
+      assert legacy.target_source == :own
+      assert_exact(legacy.target_weight, "0", "Legacy target")
+      assert_exact(legacy.drift_target_weight, "0", "Legacy drift target")
+      assert_exact(legacy.drift_weight, "0.08", "Legacy drift")
+      assert_exact(legacy.drift_value, "80", "Legacy drift value")
+
+      # The whole holding: 80 at 8 a unit is the 10 units held.
+      assert [position] = legacy.positions
+      assert_exact(position.drift_value, "80", "Legacy fund drift value")
+      assert_exact(position.rebalance_quantity, "10", "Legacy fund hint")
+
+      assert Allocation.off_target?(legacy)
+      refute Allocation.off_target?(fetch_category(allocation, c["Core"].id))
+    end
+
+    test "the cash row has a target where one is stored, a stored 0 included, and no drift without one" do
+      world = base_world()
+      {classification, c} = tree!([{"Core", nil}])
+
+      # 920 bought of 1000 deposited: 80 stays as cash, 8 % of the basis.
+      deposit!(world, "1000", ~D[2026-01-01])
+      prices = Map.new([hold!(world, classification, c["Core"], "Core fund", "92")])
+      category_targets!(world, classification, [{c["Core"], "1"}])
+
+      read = fn ->
+        {:ok, allocation} =
+          Allocation.for_portfolio(world.portfolio.id, classification.id, prices: prices)
+
+        allocation.cash
+      end
+
+      cash = read.()
+      refute cash.has_target
+      assert_exact(cash.actual_weight, "0.08", "cash weight")
+      assert_exact(cash.target_weight, "0", "cash target")
+      assert cash.drift_target_weight == nil
+      assert cash.drift_weight == nil
+      assert cash.drift_value == nil
+      refute Allocation.off_target?(cash)
+
+      cash_target!(world, "0")
+      cash = read.()
+      assert cash.has_target
+      assert_exact(cash.target_weight, "0", "cash target")
+      assert_exact(cash.drift_target_weight, "0", "cash drift target")
+      assert_exact(cash.drift_weight, "0.08", "cash drift")
+      assert_exact(cash.drift_value, "80", "cash drift value")
+      assert Allocation.off_target?(cash)
+
+      cash_target!(world, "0.05")
+      cash = read.()
+      assert cash.has_target
+      assert_exact(cash.drift_weight, "0.03", "cash drift")
+      refute Allocation.off_target?(cash)
+    end
+
+    test "without a plan no row has a target or a drift" do
+      world = base_world()
+      {classification, c} = tree!([{"Core", nil}])
+
+      deposit!(world, "1000", ~D[2026-01-01])
+      prices = Map.new([hold!(world, classification, c["Core"], "Core fund", "92")])
+
+      {:ok, allocation} =
+        Allocation.for_portfolio(world.portfolio.id, classification.id, prices: prices)
+
+      refute allocation.has_plan
+
+      core = fetch_category(allocation, c["Core"].id)
+      refute core.has_target
+      assert core.drift_weight == nil
+      assert core.drift_value == nil
+      assert [%{drift_value: nil, rebalance_quantity: nil}] = core.positions
+
+      refute allocation.cash.has_target
+      assert allocation.cash.drift_weight == nil
+      assert allocation.cash.drift_value == nil
     end
   end
 end

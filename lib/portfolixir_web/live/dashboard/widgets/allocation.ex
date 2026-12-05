@@ -357,6 +357,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
   runs the skeleton.
   """
   def body(assigns) do
+    # A threshold selects by drift, and a read without a plan has none
+    # (ADR-0023, amendment of 2026-12-05): a threshold kept from another
+    # tree filters nothing there, where the chips to lift it are not drawn.
+    assigns =
+      update(assigns, :min_drift_pp, fn pp ->
+        if assigns.allocation && assigns.allocation.has_plan, do: pp
+      end)
+
     ~H"""
     <%= if @allocation do %>
       <%!-- The SOLL side follows the active view's plan (ADR-0020). With a
@@ -646,7 +654,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
                   @expanded,
                   @parent_map
                 ) do %>
-              <tr class={row.depth > 0 && "is-child"}>
+              <tr class={row.depth > 0 && "is-child"} data-role="allocation-category" data-name={row.name}>
                 <%!-- The whole name cell toggles the subtree (UAT fix
                      round): the chevron alone is too small a target. --%>
                 <td
@@ -705,11 +713,15 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
                 <td class="num"><%= Format.money(row.market_value) %></td>
                 <td class="num"><%= Format.percent(row.actual_weight) %>%</td>
                 <%= if @allocation.has_plan do %>
+                  <%!-- The row says whether it has a target and a
+                       drift (ADR-0023, amendment of 2026-12-05): a
+                       stored 0 % prints as a target with its drift, a
+                       row the plan does not name a dash for each. --%>
                   <td class="num">
-                    <%= if Decimal.equal?(row.target_weight, 0) do %>
-                      —
-                    <% else %>
+                    <%= if row.has_target do %>
                       <%= Format.percent(row.target_weight) %>%
+                    <% else %>
+                      <.no_target />
                     <% end %>
                   </td>
                   <td class={[
@@ -717,11 +729,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
                     "col-subject",
                     drift_negative_class(row.drift_value)
                   ]}>
-                    <%= if Decimal.equal?(row.target_weight, 0) do %>
-                      —
-                    <% else %>
+                    <%= if row.drift_value do %>
                       <%= Format.money(row.drift_value) %>
                       <%= @currency %>
+                    <% else %>
+                      <.no_drift />
                     <% end %>
                   </td>
                 <% end %>
@@ -758,7 +770,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
                         "col-subject",
                         drift_negative_class(position.drift_value)
                       ]}>
-                        <%= if position_drift_shown?(position, row) do %>
+                        <%= if position.drift_value do %>
                           <%= Format.money(position.drift_value) %>
                           <%= @currency %>
                           <.rebalance_hint
@@ -792,10 +804,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
                 <td class="num"><%= Format.percent(@allocation.cash.actual_weight) %>%</td>
                 <%= if @allocation.has_plan do %>
                   <td class="num">
-                    <%= if Decimal.equal?(@allocation.cash.target_weight, 0) do %>
-                      —
-                    <% else %>
+                    <%= if @allocation.cash.has_target do %>
                       <%= Format.percent(@allocation.cash.target_weight) %>%
+                    <% else %>
+                      <.no_target />
                     <% end %>
                   </td>
                   <td class={[
@@ -803,11 +815,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
                     "col-subject",
                     drift_negative_class(@allocation.cash.drift_value)
                   ]}>
-                    <%= if Decimal.equal?(@allocation.cash.target_weight, 0) do %>
-                      —
-                    <% else %>
+                    <%= if @allocation.cash.drift_value do %>
                       <%= Format.money(@allocation.cash.drift_value) %>
                       <%= @currency %>
+                    <% else %>
+                      <.no_drift />
                     <% end %>
                   </td>
                 <% end %>
@@ -1364,28 +1376,17 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
   # The flat worklist rows: every category's positions (each security is
   # directly assigned to exactly one category per tree, so each appears once),
   # unassigned positions without drift, and the cash row unless cash is
-  # distributed into currency buckets. Positions in untargeted categories
-  # carry no drift/hint, mirroring the tree's dashes.
+  # distributed into currency buckets. A position in a category without a
+  # target carries no drift and no hint off the read itself (ADR-0023,
+  # amendment of 2026-12-05), and one with a target of its own keeps both
+  # (ADR-0030 slice 2a): the list blanks nothing.
   defp flat_positions(allocation, sort) do
     from_categories =
       Enum.flat_map(allocation.categories, fn row ->
-        untargeted? = Decimal.equal?(row.target_weight, 0)
-
-        Enum.map(row.positions, fn position ->
-          # A position with its own SOLL (ADR-0030 slice 2a) keeps its own
-          # drift/hint even in an untargeted category; only the SOLL-less
-          # category-share figures are blanked as before.
-          own_soll? = not is_nil(position.target_weight)
-
-          Map.merge(position, %{
-            category_name: row.name,
-            category_color: row.color,
-            cash?: false,
-            drift_value: if(untargeted? and not own_soll?, do: nil, else: position.drift_value),
-            rebalance_quantity:
-              if(untargeted? and not own_soll?, do: nil, else: position.rebalance_quantity)
-          })
-        end)
+        Enum.map(
+          row.positions,
+          &Map.merge(&1, %{category_name: row.name, category_color: row.color, cash?: false})
+        )
       end)
 
     unassigned =
@@ -1414,9 +1415,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
 
   defp flat_cash_entry(%{cash: %{distributed: true}}), do: []
 
-  defp flat_cash_entry(%{cash: cash} = allocation) do
-    steered? = allocation.has_plan and not Decimal.equal?(cash.target_weight, 0)
-
+  # The cash row's drift is the read's: nil without a stored cash target,
+  # the actual weight minus it otherwise, a stored 0 included.
+  defp flat_cash_entry(%{cash: cash}) do
     [
       %{
         security_id: :cash,
@@ -1424,7 +1425,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
         quantity: nil,
         market_value: cash.market_value,
         weight: cash.actual_weight,
-        drift_value: if(steered?, do: cash.drift_value),
+        drift_value: cash.drift_value,
         rebalance_quantity: nil,
         category_name: nil,
         category_color: nil,
@@ -1473,9 +1474,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
 
     example =
       Enum.find(allocation.categories, fn row ->
-        row.depth == 0 and Map.get(row, :has_target, false) and
-          Decimal.gt?(row.target_weight, 0) and
-          match?(%Decimal{}, Map.get(row, :drift_target_weight))
+        row.depth == 0 and scaled_target?(row)
       end)
 
     case {example, scaled_beside_cash(allocation)} do
@@ -1503,6 +1502,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
         )
     end
   end
+
+  # A row whose target was scaled for the comparison, as the read says it:
+  # it names a `drift_target_weight` other than its `target_weight`. A row
+  # without a target names none, and a stored 0 % scales to itself.
+  defp scaled_target?(%{drift_target_weight: %Decimal{} = scaled, target_weight: target}),
+    do: not Decimal.equal?(scaled, target)
+
+  defp scaled_target?(_row), do: false
 
   # The cash target the category targets are scaled beside: stored, above
   # 0, and a row of its own (on the currency tree cash sits inside the
@@ -1605,27 +1612,32 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
   # A parent whose target is its children's sum (`target_source: :children`,
   # ADR-0040's amendment of 2026-12-05) has no weight of its own to compare
   # that sum with, and neither has a parent without a target: the hint states
-  # the children's Σ alone.
+  # the children's Σ alone. A parent with a stored 0 % has a weight of its
+  # own, and the hint compares with it.
   defp no_own_weight?(row),
-    do: Map.get(row, :target_source) == :children or Decimal.equal?(row.target_weight, 0)
+    do: Map.get(row, :target_source) == :children or not row.has_target
 
   # The subcategory-Σ hint only flags a mismatch when the parent actually
   # carries an own weight to compare against (fix round): with no own
   # weight the hint states the children's Σ, and there is nothing to miss.
   defp subcategory_mismatch?(row) do
-    not Decimal.equal?(row.target_weight, 0) and
-      target_mismatch?(row.child_target_sum, row.target_weight)
+    row.has_target and target_mismatch?(row.child_target_sum, row.target_weight)
   end
 
-  # A position's drift cell renders when the position carries its OWN SOLL
-  # (ADR-0030 slice 2a — its drift is actual weight − its target, meaningful
-  # even in an otherwise untargeted category), or — for SOLL-less entries —
-  # when the category is targeted and a category-share drift exists (the
-  # pre-slice behaviour, unchanged).
-  defp position_drift_shown?(%{target_weight: %Decimal{}}, _row), do: true
+  # A missing figure prints as a dash a screen reader does not read, with
+  # the reason beside it for the reader who cannot see the column
+  # (ADR-0023, amendment of 2026-12-05, "Consequences": a dash where the row
+  # has no drift).
+  defp no_target(assigns) do
+    ~H"""
+    <span aria-hidden="true">—</span><span class="visually-hidden"><%= gettext("No target") %></span>
+    """
+  end
 
-  defp position_drift_shown?(position, row) do
-    not Decimal.equal?(row.target_weight, 0) and not is_nil(position.drift_value)
+  defp no_drift(assigns) do
+    ~H"""
+    <span aria-hidden="true">—</span><span class="visually-hidden"><%= gettext("No drift: the plan sets no target") %></span>
+    """
   end
 
   # The compact text label of the category's position-target badge (UX-DR7:

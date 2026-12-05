@@ -32,7 +32,11 @@ defmodule Portfolixir.Portfolios.Allocation do
   `actual_weight - target_weight` per category (positive = overweight,
   negative = underweight; ADR-0023); `drift_value` restates that drift as an
   amount in the base currency, i.e. how much to sell (positive) or buy
-  (negative) to reach the target. Because parents aggregate their children,
+  (negative) to reach the target. A category row or the cash row **without a
+  target** has no drift: `has_target` is false, `drift_weight` and
+  `drift_value` are `nil`, and its positions carry no category-share hint. A
+  stored 0 % is a target, and its row drifts by its actual weight (ADR-0023,
+  amendment of 2026-12-05). Because parents aggregate their children,
   the displayed IST percentages intentionally do not sum to 100% across levels
   — only the leaves (plus unassigned) do.
 
@@ -107,7 +111,8 @@ defmodule Portfolixir.Portfolios.Allocation do
     `target_weight` (its position SOLL, `nil` when none), `held`, and — when it
     has its own SOLL — its own `drift_weight` (actual weight − target weight,
     ADR-0023) with `drift_value` and the indicative `rebalance_quantity`.
-    Entries without their own SOLL keep the category-share hints unchanged.
+    Entries without their own SOLL keep the category-share hints, where the
+    category has a target to drift from.
   - The owner's display rule (binding, #481): a position row is **shown** when
     it has holdings in scope OR a position SOLL target > 0 in the active plan;
     a SOLL-only row shows with IST 0 (quantity, value, weight all zero) and the
@@ -170,18 +175,25 @@ defmodule Portfolixir.Portfolios.Allocation do
   @zero Decimal.new("0")
   @one Decimal.new("1")
 
+  # The drift that counts as off target: 5 pp, as a weight.
+  @off_target_threshold Decimal.new("0.05")
+
   @doc """
   Whether a category row's drift meets an absolute threshold on `drift_weight`.
 
-  One predicate, two surfaces: the JSON API's `min_drift=` filter and the
-  allocation page's drift-threshold chips both call it, so "the categories
-  drifting more than 5 pp" selects one set of rows rather than two that
-  quietly disagree. `nil` means no threshold and keeps every row.
+  One predicate for every surface: the JSON API's `min_drift=` filter, the
+  allocation page's drift-threshold chips and, through `off_target?/1`, the
+  Overview's drift widgets all call it, so "the categories drifting more
+  than 5 pp" selects one set of rows rather than several that quietly
+  disagree. `nil` means no threshold and keeps every row.
 
-  A category without a target carries `drift_weight: nil` — it has nothing to
-  deviate from, so a threshold never selects it. The comparison is on the
-  absolute drift (an underweight category is as interesting as an overweight
-  one) and inclusive at the boundary.
+  A row without a target carries `drift_weight: nil` (ADR-0023, amendment of
+  2026-12-05, point 1): it has nothing to deviate from, so a threshold never
+  selects it. A stored 0 % is a target, and its row drifts by its actual
+  weight (point 2). The position-targets read reaches the nil clause too,
+  for a targeted security without an allocation row. The comparison is on
+  the absolute drift (an underweight category is as interesting as an
+  overweight one) and inclusive at the boundary.
   """
   @spec drift_at_least?(map(), Decimal.t() | nil) :: boolean()
   def drift_at_least?(_category, nil), do: true
@@ -189,6 +201,23 @@ defmodule Portfolixir.Portfolios.Allocation do
 
   def drift_at_least?(%{drift_weight: %Decimal{} = drift}, %Decimal{} = threshold),
     do: Decimal.compare(Decimal.abs(drift), threshold) != :lt
+
+  @doc """
+  The drift that counts as off target, as a weight: `0.05`, 5 percentage
+  points. It stands beside `drift_at_least?/2` (ADR-0023, amendment of
+  2026-12-05, point 4), so no screen keeps a threshold of its own.
+  """
+  @spec off_target_threshold() :: Decimal.t()
+  def off_target_threshold, do: @off_target_threshold
+
+  @doc """
+  Whether a category row or the cash row counts as off target: its drift
+  meets `off_target_threshold/0` by `drift_at_least?/2`, inclusive. A row
+  without a target has no drift and never counts; a row with a stored 0 %
+  counts by its actual weight.
+  """
+  @spec off_target?(map()) :: boolean()
+  def off_target?(row), do: drift_at_least?(row, @off_target_threshold)
 
   @doc """
   The computation basis of the position rows' drift share (AGENTS.md: every
@@ -207,6 +236,9 @@ defmodule Portfolixir.Portfolios.Allocation do
           "(market_value / quantity)",
       gaps: [
         "without a plan no drift figure is computed",
+        "a category or cash row without a target (has_target false) carries no drift_weight " <>
+          "and no drift_value (null), and a position in it without its own target no drift " <>
+          "share and no rebalance_quantity; a stored target of 0 is a target",
         "an unassigned position without its own target carries no drift share",
         "a position valued at 0 carries no drift share and no rebalance_quantity (null): it " <>
           "holds no share of its category's value and has no implied unit price"
@@ -602,18 +634,23 @@ defmodule Portfolixir.Portfolios.Allocation do
   # weight minus the stored target in every plan, short of 100 % or not,
   # distributed or not. `drift_target_weight` names that target (point 6) and
   # is nil where no cash target is stored.
+  #
+  # The row follows the categories' rule (ADR-0023, amendment of 2026-12-05,
+  # point 3): `has_target` is true where a cash target is stored, a stored 0
+  # included, and without one the row has no drift. `target_weight` stays 0
+  # without a target, for readers of the old shape.
   defp cash_row(counting_cash, cash_target, total, distributed?) do
     actual = weight(counting_cash, total)
-    target_weight = cash_target || @zero
-    drift_weight = Decimal.sub(actual, target_weight)
+    drift_weight = cash_target && Decimal.sub(actual, cash_target)
 
     %{
       market_value: counting_cash,
       actual_weight: actual,
-      target_weight: target_weight,
+      target_weight: cash_target || @zero,
+      has_target: not is_nil(cash_target),
       drift_target_weight: cash_target,
       drift_weight: drift_weight,
-      drift_value: Decimal.mult(drift_weight, total),
+      drift_value: drift_weight && Decimal.mult(drift_weight, total),
       distributed: distributed?
     }
   end
@@ -974,8 +1011,13 @@ defmodule Portfolixir.Portfolios.Allocation do
     target_weight = values.target || @zero
     # The target the drift is measured against (point 6): the scaled target
     # where the plan is short, the target itself otherwise, nil without one.
+    #
+    # No target, no drift (ADR-0023, amendment of 2026-12-05, point 1): a row
+    # the plan gives no target has nothing to deviate from, so its drift is
+    # nil, never its whole weight against a target of 0. A stored 0 % is a
+    # target (point 2), and its row drifts by its actual weight.
     drift_target = values.target && drift_target(values.target, drift_base)
-    drift_weight = Decimal.sub(actual, drift_target || @zero)
+    drift_weight = drift_target && Decimal.sub(actual, drift_target)
 
     %{
       category_id: category.id,
@@ -995,12 +1037,13 @@ defmodule Portfolixir.Portfolios.Allocation do
       target_source: values.target_source,
       # Whether the active plan steers this category at all — the one fact
       # `target_weight` (0 when absent) cannot tell apart from a target of 0.
-      # The policy-rules read (ADR-0049 §3) needs it: a drift against no
-      # target is undetermined, not a drift against zero.
+      # Decided here once and served (ADR-0023, amendment of 2026-12-05,
+      # point 4): the screens, the Overview's widgets and the policy-rules
+      # read (ADR-0049 §3) ask the row and keep no rule of their own.
       has_target: not is_nil(values.target),
       drift_target_weight: drift_target,
       drift_weight: drift_weight,
-      drift_value: Decimal.mult(drift_weight, total),
+      drift_value: drift_weight && Decimal.mult(drift_weight, total),
       child_target_sum: values.child_target_sum,
       conflict: (flags && flags.conflict) || false,
       has_stale: (flags && flags.has_stale) || false,
@@ -1016,7 +1059,13 @@ defmodule Portfolixir.Portfolios.Allocation do
   # only; nothing here is persisted, and there is no fee/tax modelling. Both
   # multiplications happen before the division so exact fixtures stay exact
   # (ADR-0016: full precision in compute, round at display).
+  #
+  # A row without a target has no drift to share (ADR-0023, amendment of
+  # 2026-12-05, point 1): its positions keep what they carry, nil for one
+  # without a target of its own and its own drift and hint for one with
+  # (ADR-0030 §4).
   defp with_rebalance_hints(row, false), do: row
+  defp with_rebalance_hints(%{drift_value: nil} = row, true), do: row
 
   defp with_rebalance_hints(row, true) do
     if Decimal.equal?(row.market_value, @zero) do
