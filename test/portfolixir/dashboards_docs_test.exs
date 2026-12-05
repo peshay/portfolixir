@@ -2,6 +2,7 @@ defmodule Portfolixir.DashboardsDocsTest do
   use ExUnit.Case, async: true
 
   alias Portfolixir.Dashboards.Widgets
+  alias Portfolixir.DocsHandbook
 
   # User story (Sprint 31 D2; FR-60, ADR-0062 §8; the coverage rule):
   # As the agent that reads the API reference, or the operator who reads it
@@ -27,7 +28,7 @@ defmodule Portfolixir.DashboardsDocsTest do
   @design "_bmad-output/planning-artifacts/design-language/DESIGN.md"
   @i63_readme "_bmad-output/planning-artifacts/design-language/mockups/ux-design-2026-12-03-sprint33-i63/README.md"
 
-  defp normalized(path), do: path |> File.read!() |> String.replace(~r/\s+/, " ")
+  defp normalized(path), do: path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
 
   defp section(path, from, to) do
     text = normalized(path)
@@ -219,7 +220,7 @@ defmodule Portfolixir.DashboardsDocsTest do
       [body] =
         Regex.run(
           ~r/POST \/api\/v1\/dashboards\n[^{]*(\{"dashboard".*?\]\}\})\n```/s,
-          File.read!(path),
+          DocsHandbook.read!(path),
           capture: :all_but_first
         )
 
@@ -246,11 +247,11 @@ defmodule Portfolixir.DashboardsDocsTest do
   # - The check's own attack: a page with one kind's section left out is
   #   named.
   test "the widget catalogue names every registered kind with its sizes, pictures and routes" do
-    navigation = File.read!("docs/_data/navigation.yml")
+    navigation = DocsHandbook.read!("docs/_data/navigation.yml")
     assert navigation =~ "url: /guides/widgets.html"
 
     for {path, lang} <- [{"docs/guides/widgets.md", "en"}, {"docs/de/guides/widgets.md", "de"}] do
-      page = File.read!(path)
+      page = DocsHandbook.read!(path)
       assert page =~ ~r/\A---\nlayout: docs\n/
       assert page =~ "lang: #{lang}"
       assert page =~ "lang_en: /guides/widgets.html"
@@ -262,7 +263,7 @@ defmodule Portfolixir.DashboardsDocsTest do
       end
     end
 
-    page = File.read!("docs/guides/widgets.md")
+    page = DocsHandbook.read!("docs/guides/widgets.md")
     [first | _] = Widgets.kinds()
     attack = String.replace(page, "`#{first.key}`", "`gone`")
     assert {first.key, :key} in catalogue_gaps(attack)
@@ -321,7 +322,7 @@ defmodule Portfolixir.DashboardsDocsTest do
   # - The I63 boards' README keeps its file list and, in place of its
   #   content table, points at DESIGN.md's amendment of 2026-12-03.
   test "the I63 boards' README points at DESIGN.md's content table" do
-    readme = File.read!(@i63_readme)
+    readme = DocsHandbook.read!(@i63_readme)
 
     for file <- ["`02-inhalt-je-groesse.html`", "`kinds.js`", "`build.js`", "`render.js`"],
         do: assert(readme =~ file, file)

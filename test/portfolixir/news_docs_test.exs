@@ -1,6 +1,8 @@
 defmodule Portfolixir.NewsDocsTest do
   use ExUnit.Case, async: true
 
+  alias Portfolixir.DocsHandbook
+
   # User story (Sprint 28 N10, #1420; ADR-0056 §7, §10, A2; plan D-3):
   # As the operator who reads the handbook, or the agent that reads the API
   # reference, after the news layer's second sprint,
@@ -26,7 +28,7 @@ defmodule Portfolixir.NewsDocsTest do
   # - The API references (EN, DE) describe news.registry among the MCP
   #   tools and the label profile beside the three agent profiles.
 
-  defp normalized(path), do: path |> File.read!() |> String.replace(~r/\s+/, " ")
+  defp normalized(path), do: path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
 
   defp section(path, from, to) do
     text = normalized(path)

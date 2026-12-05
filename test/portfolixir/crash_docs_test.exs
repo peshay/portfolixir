@@ -1,6 +1,8 @@
 defmodule Portfolixir.CrashDocsTest do
   use ExUnit.Case, async: true
 
+  alias Portfolixir.DocsHandbook
+
   # User story (Sprint 29 C7, #1421; FR-54, ADR-0058 §9 and its amendment's
   # F2 to F4; the coverage rule):
   # As the operator who reads the handbook, or the agent that reads the API
@@ -30,7 +32,7 @@ defmodule Portfolixir.CrashDocsTest do
   #   missing (F4), the privacy mode, each label as the screen spells it in
   #   that language, and link the API section.
 
-  defp normalized(path), do: path |> File.read!() |> String.replace(~r/\s+/, " ")
+  defp normalized(path), do: path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
 
   defp section(path, from, to) do
     text = normalized(path)
