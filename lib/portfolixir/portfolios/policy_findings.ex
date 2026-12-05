@@ -517,9 +517,12 @@ defmodule Portfolixir.Portfolios.PolicyFindings do
   end
 
   # A drift names the base it moves against: the allocation renormalises a plan
-  # that covers less than 100 % over its allocated portion (target / Σ
-  # targets), and a reader who assumed plain actual − target would misread the
-  # figure (AGENTS.md: the computation basis travels in the payload).
+  # that covers less than 100 % over its allocated portion, the part beside
+  # the cash target (target × (1 − cash target) / (Σ targets − cash target);
+  # ADR-0040, amendment of 2026-12-05, point 5), and a reader who assumed
+  # plain actual − target would misread the figure (AGENTS.md: the
+  # computation basis travels in the payload). The figure itself is the
+  # allocation read's `drift_weight`; this function only says how it was made.
   defp drift_basis(loaded, classification_id, sources, figure) do
     base = allocation_basis(sources, figure)
 
@@ -529,9 +532,11 @@ defmodule Portfolixir.Portfolios.PolicyFindings do
           base
           | source:
               base.source <>
-                "; the plan's targets sum to less than 100 %, so each target is renormalised " <>
-                "over the allocated portion (target / Σ targets) and the drift is actual − that " <>
-                "renormalised target"
+                "; the plan's targets sum to less than 100 %, so each category and position " <>
+                "target is renormalised over the allocated portion, the part beside the cash " <>
+                "target: target × (1 − cash target) / (Σ targets − cash target), which is " <>
+                "target / Σ targets without a cash target, and the drift is actual − that " <>
+                "renormalised target (the allocation read's drift_target_weight)"
         }
         |> Map.put(:drift_basis, "allocated_portion")
 

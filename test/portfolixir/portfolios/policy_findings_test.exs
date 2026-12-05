@@ -403,6 +403,54 @@ defmodule Portfolixir.Portfolios.PolicyFindingsTest do
     assert Decimal.equal?(position_value, Decimal.mult(entry.drift_weight, 100))
   end
 
+  # User story (S37 A2, #1484; ADR-0040, amendment of 2026-12-05, point 5):
+  # As the operator's agent reading a drift rule under a plan that is short
+  # of 100 % and carries a cash target,
+  # I want the finding measured as the allocation read measures the row,
+  # and its basis to say how,
+  # so that the rule and the allocation never name two drifts for one row.
+  #
+  # Acceptance criteria:
+  # - The category's target fills what the cash target leaves: target ×
+  #   (1 − cash target) / (sum − cash target), exact.
+  # - The finding's computation basis names the cash target's part and the
+  #   allocation read's drift_target_weight.
+  test "a drift under a short plan with a cash target is measured beside the cash target",
+       %{world: world, tree: tree, growth: growth} do
+    {:ok, _} =
+      Targets.set_targets(Actor.owner_ui(), world.portfolio.id, tree.id, [
+        %{"category_id" => growth.id, "target_weight" => "0.25"}
+      ])
+
+    :ok = Targets.set_cash_target(Actor.owner_ui(), world.portfolio.id, d("0.5"))
+
+    drift =
+      rule!(world, "Growth in band", %{
+        subject_type: "category",
+        classification_id: tree.id,
+        category_id: growth.id,
+        measure: "drift",
+        kind: "band",
+        lower: "-3",
+        upper: "3",
+        severity: "warn"
+      })
+
+    assert %{state: :breached, value: value, computation_basis: basis} =
+             world.portfolio.id |> PolicyFindings.for_portfolio() |> finding(drift)
+
+    # Growth holds 10 % of the basis. The plan sums to 0.75, so its 0.25
+    # counts as 0.25 × (1 − 0.5) / 0.25 = 0.5, and the drift is −40 pp. It
+    # read 0.1 − 0.25 / 0.75, −23.3 pp, while the cash target was part of
+    # the division.
+    assert Decimal.equal?(value, d("-40"))
+
+    assert basis.drift_basis == "allocated_portion"
+    assert basis.source =~ "renormalised"
+    assert basis.source =~ "(1 − cash target)"
+    assert basis.source =~ "drift_target_weight"
+  end
+
   # Acceptance criteria (ADR-0049 §1, §2 — the bucket scope):
   # - A view subject's weight is its steerable basis over the context's.
   # - A rule in a view context is evaluated only in that context.
