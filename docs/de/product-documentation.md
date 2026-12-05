@@ -94,7 +94,7 @@ Verwaltung eines einzelnen Portfolio-Workflows. Sie ist bewusst eng gefasst:
   "halving-zyklen-im-chart-adr-0059-adr-0060": "/de/handbook/securities.html#halving-zyklen-im-chart-adr-0059-adr-0060",
   "heutige-nicht-ziele": "/de/features.html#heutige-nicht-ziele",
   "identitätsfelder-die-einfrieren-adr-0050-11": "/de/handbook/securities.html#identitätsfelder-die-einfrieren-adr-0050-11",
-  "imports": "/de/handbook/imports.html#imports",
+  "imports": "/de/handbook/imports.html#importe",
   "income-dividenden-und-zinsen": "/de/handbook/wealth.html#income-dividenden-und-zinsen",
   "inferenz-der-anlageklasse": "/de/handbook/securities.html#inferenz-der-anlageklasse",
   "isin-wechsel-früher-isin-aliasse": "/de/handbook/securities.html#isin-wechsel-früher-isin-aliasse",

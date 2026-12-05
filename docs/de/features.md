@@ -301,7 +301,7 @@ Agenten zuerst lesen:
   sie, und nichts bewegt Geld.
 - **Kein Synchronisierungsdienst.** Es gibt keine Bank- oder
   Broker-Synchronisierung, mit Absicht. Deine Historie kommt aus Exportdateien,
-  die du auf der Seite [Importe](/de/handbook/imports.html#imports)
+  die du auf der Seite [Importe](/de/handbook/imports.html#importe)
   ablegst, oder wird von Hand oder von deinem Agenten gebucht.
 - **Kein Berater.** Es gibt keine Beratung: Nichts sagt dir, was du kaufen,
   verkaufen oder gewichten sollst. Das System bereitet Entscheidungen vor, und

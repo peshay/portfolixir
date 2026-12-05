@@ -28,7 +28,7 @@ Unter Importe, dem Reiter „Import“ der Transaktionen, holst du deine Buchung
 
 Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer sie lesen. Öffne einen Abschnitt, um ihn zu lesen.
 
-### Imports
+### Importe
 
 Die Imports-Seite akzeptiert Portfolio-Performance-Transaktionsexporte im Format
 CSV oder JSON v1. Dateien werden in eine Vorschau geparst, bevor Datensätze
