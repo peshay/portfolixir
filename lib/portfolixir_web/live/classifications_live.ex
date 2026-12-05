@@ -9,6 +9,7 @@ defmodule PortfolixirWeb.ClassificationsLive do
   alias Portfolixir.Input.Text
   alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.CategoryResult
+  alias Portfolixir.Portfolios.PlanSum
   alias Portfolixir.Portfolios.Target
   alias Portfolixir.Portfolios.Targets
   alias Portfolixir.Portfolios.Valuation
@@ -27,6 +28,7 @@ defmodule PortfolixirWeb.ClassificationsLive do
 
   @zero Decimal.new("0")
   @hundred Decimal.new("100")
+  @hundredth Decimal.new("0.01")
 
   @impl true
   def mount(_params, _session, socket) do
@@ -2404,48 +2406,28 @@ defmodule PortfolixirWeb.ClassificationsLive do
         ),
       expanded: position_weights |> Map.keys() |> MapSet.new(),
       cash_target: cash_target,
-      top_level_ids: top_level_ids(assigns.tree.flat),
-      children_by_parent: children_by_parent(assigns.tree.flat),
+      categories: plan_categories(assigns.tree.flat),
       copy_sources: copy_sources(view_id, assigns.views, plan_views)
     }
 
-    soll
-    |> put_child_sums()
-    |> put_sum()
+    put_plan_sum(soll)
   end
 
-  # The integer ids of the top-level categories (those without a parent). The
-  # running Σ counts only these, mirroring the allocation engine's
-  # `top_level_target_sum`, so a hierarchical plan is not double-counted when a
-  # parent's weight already covers its children (#467).
-  defp top_level_ids(flat) do
-    for {category, _depth} <- flat, is_nil(category.parent_id), into: MapSet.new() do
-      category.id
-    end
+  # The tree as the plan's sum reads it (`PlanSum.compute/5`): each category's
+  # id and its parent's, nil for a root.
+  defp plan_categories(flat) do
+    for {category, _depth} <- flat, do: %{id: category.id, parent_id: category.parent_id}
   end
 
-  # The parent→children id structure (`%{parent_id => [child_id, ...]}`, integers)
-  # used to roll a blank parent's Σ up from its children's effective weights.
-  # Only real parents (non-nil parent_id rows grouped by their parent) appear.
-  defp children_by_parent(flat) do
-    flat
-    |> Enum.reject(fn {category, _depth} -> is_nil(category.parent_id) end)
-    |> Enum.group_by(
-      fn {category, _depth} -> category.parent_id end,
-      fn {category, _depth} -> category.id end
-    )
-  end
-
-  # Live Σ from the in-flight form values: recompute the running total and the
-  # per-parent children sums without touching the database (#874: the same
+  # Live Σ from the in-flight form values: the plan's sum and the per-parent
+  # children sums again, without touching the database (#874: the same
   # computation as on load, so the hints never vanish until the save).
   defp recompute_soll_sum(soll, params) do
     soll
     |> Map.put(:weights, parse_percent_map(params["weights"]))
     |> Map.put(:position_weights, parse_position_map(params["positions"]))
     |> Map.put(:cash_target, parse_percent_string(params["cash_target"]))
-    |> put_child_sums()
-    |> put_sum()
+    |> put_plan_sum()
   end
 
   # Prefill from a source view's plan (for the same classification) without
@@ -2490,8 +2472,7 @@ defmodule PortfolixirWeb.ClassificationsLive do
     |> Map.put(:members, position_members(classification_id, positions))
     |> Map.put(:expanded, position_weights |> Map.keys() |> MapSet.new())
     |> Map.put(:cash_target, cash)
-    |> put_child_sums()
-    |> put_sum()
+    |> put_plan_sum()
   end
 
   # Other views (Everything + named) that carry an active plan for this
@@ -2508,63 +2489,56 @@ defmodule PortfolixirWeb.ClassificationsLive do
     |> Enum.map(fn {label, id} -> {label, view_param(id)} end)
   end
 
-  # Running total: the TOP-LEVEL categories' EFFECTIVE weights plus the cash
-  # percentage. A category's effective weight is its own explicit weight when set
-  # (children are not added on top — that stays the per-parent hint only), else
-  # the rolled-up sum of its children's effective weights so sub-category-only
-  # plans still count (#467). Decimal math throughout so the 100% comparison is
-  # exact. `top_level_ids`/`children_by_parent` are always populated by
-  # `build_soll/4`; the fallback keeps a malformed map from crashing.
-  defp put_sum(soll) do
-    top_level_ids = Map.get(soll, :top_level_ids)
-    children_by_parent = Map.get(soll, :children_by_parent)
-
-    sum =
-      soll
-      |> Map.put(:weights, steering_weights(soll))
-      |> effective_top_level_sum(top_level_ids, children_by_parent)
-      |> Decimal.add(to_decimal(soll.cash_target))
+  # The running Σ, the "Not allocated" row and the per-parent "children Σ"
+  # hints are read off `PlanSum.compute/5`, the function the allocation read
+  # sums the stored plan with (ADR-0040, amendment of 2026-12-05, point 2):
+  # the editor has no arithmetic of its own, so what it shows while a plan is
+  # typed is what Wealth, the Overview and the API answer once it is saved.
+  # It runs on load, on every input and after a copy.
+  #
+  # The form holds percentages and the function fractions of the whole, so
+  # the inputs go in divided by 100 and the answers come back multiplied;
+  # both steps are exact in Decimal. An editable tree is never the currency
+  # tree (built-in trees carry no editor), so the cash target is always added.
+  defp put_plan_sum(soll) do
+    plan_sum =
+      PlanSum.compute(
+        soll.categories,
+        Map.new(soll.weights, fn {id, percent} -> {id, to_fraction(percent)} end),
+        position_sums(soll),
+        soll.cash_target && to_fraction(soll.cash_target)
+      )
 
     soll
-    |> Map.put(:sum, format_sum(sum))
-    |> Map.put(:complete?, Decimal.equal?(sum, @hundred))
-    |> Map.put(:mismatch?, Decimal.gt?(sum, @hundred))
-    |> Map.put(:remainder, remainder(sum))
+    |> Map.put(:plan_sum, plan_sum)
+    |> Map.put(:sum, format_sum(to_percent(plan_sum.sum)))
+    |> Map.put(:complete?, Decimal.equal?(plan_sum.sum, 1))
+    |> Map.put(:mismatch?, Decimal.gt?(plan_sum.sum, 1))
+    |> Map.put(:remainder, remainder(plan_sum.remainder))
+    |> Map.put(
+      :child_sums,
+      Map.new(plan_sum.child_sums, fn {id, sum} -> {id, to_percent(sum)} end)
+    )
   end
 
-  # ADR-0040 §1, §3: what a plan under 100 % leaves unallocated, 100 − Σ
-  # with the cash target counted like `Allocation`'s top-level sum; nothing
-  # at or above 100 %, so no row reads "0 %" (#969, pick H8.4 = A).
-  defp remainder(sum) do
-    if Decimal.lt?(sum, @hundred), do: format_sum(Decimal.sub(@hundred, sum))
+  # ADR-0040 §1, §3: what a plan under 100 % leaves unallocated; nothing at
+  # or above 100 %, so no row reads "0 %" (#969, pick H8.4 = A).
+  defp remainder(remainder) do
+    if Decimal.gt?(remainder, @zero), do: format_sum(to_percent(remainder))
   end
 
-  defp effective_top_level_sum(soll, %MapSet{} = top_level_ids, children_by_parent)
-       when is_map(children_by_parent) do
-    Enum.reduce(top_level_ids, @zero, fn id, acc ->
-      Decimal.add(acc, effective_weight(id, soll.weights, children_by_parent))
-    end)
-  end
-
-  # Fallback when the tree shape is absent (malformed soll): sum every weight, as
-  # the pre-#467 editor did, so the badge degrades gracefully instead of crashing.
-  defp effective_top_level_sum(soll, _ids, _children) do
-    Enum.reduce(soll.weights, @zero, fn {_id, value}, acc ->
-      Decimal.add(acc, to_decimal(value))
-    end)
-  end
+  defp to_fraction(percent), do: percent |> to_decimal() |> Decimal.mult(@hundredth)
+  defp to_percent(%Decimal{} = fraction), do: Decimal.mult(fraction, @hundred)
 
   # ADR-0030 §2: a category with any position target steers by the sum of its
-  # positions, whatever its own row says; the rest steer by their own weight.
-  defp steering_weights(soll) do
-    soll
-    |> Map.get(:position_weights, %{})
-    |> Enum.reduce(soll.weights, fn {category_id, _positions}, acc ->
-      case position_sum(soll, category_id) do
-        nil -> acc
-        sum -> Map.put(acc, category_id, sum)
-      end
-    end)
+  # positions, whatever its own row says. One entry per such category, as a
+  # fraction, for `PlanSum.compute/5`.
+  defp position_sums(soll) do
+    for {category_id, _positions} <- Map.get(soll, :position_weights, %{}),
+        sum = position_sum(soll, category_id),
+        into: %{} do
+      {category_id, to_fraction(sum)}
+    end
   end
 
   # The sum of a category's position targets (percent), or nil when none of
@@ -2606,53 +2580,6 @@ defmodule PortfolixirWeb.ClassificationsLive do
 
   defp put_in_nested(map, outer, inner, value),
     do: Map.update(map, outer, %{inner => value}, &Map.put(&1, inner, value))
-
-  # A category's effective weight: its explicit weight when set, else the summed
-  # effective weights of its children (recursive roll-up), else zero.
-  defp effective_weight(id, weights, children_by_parent) do
-    case Map.get(weights, id) do
-      nil ->
-        children_by_parent
-        |> Map.get(id, [])
-        |> Enum.reduce(@zero, fn child_id, acc ->
-          Decimal.add(acc, effective_weight(child_id, weights, children_by_parent))
-        end)
-
-      value ->
-        to_decimal(value)
-    end
-  end
-
-  # The per-parent "children Σ" hint (#467), keyed by parent id: the sum of
-  # each parent's direct children, only where at least one child carries a
-  # weight (advisory, display-only). A child counts with the weight it steers
-  # by — a child that follows its position targets with their sum (ADR-0030
-  # §2), as the Σ row counts it. One computation on load and on every change
-  # (#874); the tree shape travels in `children_by_parent`.
-  defp put_child_sums(soll) do
-    weights = steering_weights(soll)
-
-    sums =
-      soll
-      |> Map.get(:children_by_parent, %{})
-      |> Enum.reduce(%{}, fn {parent_id, child_ids}, acc ->
-        case sum_child_weights(child_ids, weights) do
-          nil -> acc
-          sum -> Map.put(acc, parent_id, sum)
-        end
-      end)
-
-    Map.put(soll, :child_sums, sums)
-  end
-
-  defp sum_child_weights(child_ids, weights) do
-    Enum.reduce(child_ids, nil, fn id, acc ->
-      case Map.get(weights, id) do
-        nil -> acc
-        value -> Decimal.add(acc || @zero, to_decimal(value))
-      end
-    end)
-  end
 
   defp load_show(socket, classification_id) do
     tree = Enum.find(Classifications.list_trees(), &(&1.classification.id == classification_id))
@@ -3087,11 +3014,13 @@ defmodule PortfolixirWeb.ClassificationsLive do
   # percentage (advisory; never blocks saving). Reuses the portfolio page's
   # `is-target-mismatch` styling.
   defp child_mismatch_class(soll, category_id) do
-    own = soll |> steering_weights() |> Map.get(category_id)
-    sum = Map.get(soll.child_sums, category_id)
-
-    if not is_nil(own) and not is_nil(sum) and not Decimal.equal?(to_decimal(own), sum) do
+    with %{weight: own, source: source} when source != :children <-
+           Map.get(soll.plan_sum.targets, category_id),
+         %Decimal{} = sum <- Map.get(soll.plan_sum.child_sums, category_id),
+         false <- Decimal.equal?(own, sum) do
       "is-target-mismatch"
+    else
+      _ -> nil
     end
   end
 
