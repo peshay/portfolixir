@@ -13,7 +13,7 @@ order: 19
 
 Imports, the Import tab of Transactions, brings your bookings over from Portfolio Performance. You drop an export, CSV or JSON v1, on "Drop a Portfolio Performance export here" or pick it with "Choose file", and nothing is saved yet: the page first shows a preview. It counts the entries, securities, cash accounts and depots, and the table "What the confirm books" gives the count and the amounts per kind and currency, so a misread figure is seen before it lands. Below, each cash account, depot and security from the export is mapped to one you already have or created new; what the import cannot decide alone waits for your choice. Confirm import books the file, Discard leaves it. Dropping the same export again books nothing twice.
 
-{% include screenshot.html name="lookup-imports" alt="The preview of a Portfolio Performance export, with its counts and the table of what the confirm books." caption="The table shows the amounts the confirm will book, per kind and currency, before anything is saved." %}
+{% include screenshot.html name="guide-import-preview" alt="The preview of a Portfolio Performance export, with its counts and the table of what the confirm books." caption="The table shows the amounts the confirm will book, per kind and currency, before anything is saved." %}
 
 ## What you can do
 

@@ -13,7 +13,7 @@ order: 19
 
 Unter Importe, dem Reiter „Import“ der Transaktionen, holst du deine Buchungen aus Portfolio Performance herüber. Du legst einen Export, CSV oder JSON v1, auf „Portfolio-Performance-Export hier ablegen“ oder wählst ihn mit „Datei auswählen“, und noch wird nichts gespeichert: Die Seite zeigt zuerst eine Vorschau. Sie zählt Einträge, Wertpapiere, Verrechnungskonten und Depots, und die Tabelle „Was die Bestätigung bucht“ nennt Anzahl und Beträge je Art und Währung, sodass du eine falsch gelesene Zahl siehst, bevor sie gebucht ist. Darunter wird jedes Konto, jedes Depot und jedes Wertpapier aus dem Export einem vorhandenen zugeordnet oder neu angelegt; was der Import nicht allein entscheiden kann, wartet auf deine Wahl. „Import bestätigen“ bucht die Datei, „Verwerfen“ lässt sie liegen. Legst du denselben Export noch einmal ab, wird nichts doppelt gebucht.
 
-{% include screenshot.html name="lookup-imports" alt="Die Vorschau eines Portfolio-Performance-Exports mit ihren Zählern und der Tabelle, was die Bestätigung bucht." caption="Die Tabelle zeigt die Beträge, die die Bestätigung bucht, je Art und Währung, bevor etwas gespeichert ist." %}
+{% include screenshot.html name="guide-import-preview" alt="Die Vorschau eines Portfolio-Performance-Exports mit ihren Zählern und der Tabelle, was die Bestätigung bucht." caption="Die Tabelle zeigt die Beträge, die die Bestätigung bucht, je Art und Währung, bevor etwas gespeichert ist." %}
 
 ## Was du tun kannst
 

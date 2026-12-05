@@ -188,4 +188,36 @@ defmodule Portfolixir.DocsScreenshotsTest do
       for theme <- @themes, do: assert(File.exists?(Path.join(@shots, "#{name}.en.#{theme}.png")))
     end
   end
+
+  # The closing act of Sprint 36 (the design critic's finding D1): the
+  # Imports look-up page, the features and the start pages showed the demo
+  # export dropped a second time, "nothing to book", under captions about
+  # the amounts the confirm books; and F3's README no longer showed the
+  # Wealth picture its gallery had.
+  #
+  # Acceptance criteria:
+  # - Every screenshot in `docs/screenshots/` is shown by a docs page or the
+  #   README; a picture nothing shows is not kept (or taken again).
+  # - The Imports look-up page shows the preview the first-import guide
+  #   shows: a first import, with the amounts its caption names.
+  test "every screenshot is shown somewhere, and the Imports page shows a first import" do
+    readme = File.read!("README.md")
+    shown = MapSet.new(uses(), & &1.name)
+
+    for file <- File.ls!(@shots), Regex.match?(@variant, file) do
+      [name | _] = String.split(file, ".")
+
+      assert MapSet.member?(shown, name) or readme =~ "docs/screenshots/#{name}.",
+             "#{file} is shown by no docs page and not by the README"
+    end
+
+    guide = uses() |> Enum.filter(&(&1.page == "docs/guides/first-import.md"))
+    preview = Enum.find(guide, &(&1.name =~ "preview"))
+    assert preview, "the first-import guide shows no preview"
+
+    for page <- ["docs/handbook/imports.md", "docs/de/handbook/imports.md"] do
+      [first | _] = Enum.filter(uses(), &(&1.page == page))
+      assert first.name == preview.name, "#{page} shows #{first.name}, not the first import"
+    end
+  end
 end

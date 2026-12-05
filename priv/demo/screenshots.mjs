@@ -154,18 +154,10 @@ async function windowShotAt(page, file, selector) {
 }
 
 // The window as tall as the page, so the fixed sidebar runs its full height
-// (a full-page screenshot of a 900 px window cuts it off at 900 px). `until`
-// stops the window above that element instead.
-async function pageShot(page, file, { until } = {}) {
+// (a full-page screenshot of a 900 px window cuts it off at 900 px).
+async function pageShot(page, file) {
   await page.evaluate(() => window.scrollTo(0, 0));
-  const height = await page.evaluate((selector) => {
-    if (selector) {
-      const element = document.querySelector(selector);
-      if (!element) throw new Error(`no ${selector} on ${location.pathname}`);
-      return Math.ceil(element.getBoundingClientRect().top + window.scrollY - 8);
-    }
-    return document.documentElement.scrollHeight;
-  }, until ?? null);
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
   await page.setViewportSize({ width: WIDTH, height: Math.max(height, HEIGHT) });
   await page.waitForTimeout(300);
   await save(page, file);
@@ -301,13 +293,12 @@ async function capture(lang, theme) {
   await visit(page, `/dashboards/${holdings}`);
   await windowShot(page, name("starters"));
 
-  // Wealth -> Holdings: the window; down to the performance chart; then the
-  // contribution table under it (FR-41), once its asynchronous computation
-  // has landed; and the data-quality notes on missing exchange rates.
+  // Wealth -> Holdings: the window; then the contribution table under the
+  // performance chart (FR-41), once its asynchronous computation has
+  // landed; and the data-quality notes on missing exchange rates.
   await visit(page, "/portfolio");
   await page.waitForSelector("#contribution-table", { timeout: 30_000 });
   await windowShot(page, name("lookup-wealth"));
-  await pageShot(page, name("portfolio"), { until: "#performance-contribution" });
   await sectionShot(page, name("contribution"), { from: "#performance-contribution" });
   await visit(page, "/portfolio");
   await windowShotAt(page, name("lookup-exchange-rates"), "#portfolio-data-quality");
@@ -354,10 +345,6 @@ async function capture(lang, theme) {
     from: "#merge-records-title",
     to: "#merge-records-disclosure",
   });
-
-  // Imports: the demo export dropped again on the seeded instance, whose
-  // preview says it is already imported.
-  await importPreview(page, BASE, name("lookup-imports"));
 
   // Classifications: the index; the Strategies tree with its target plan,
   // and its categories; then its allocation on Wealth, as the positions
