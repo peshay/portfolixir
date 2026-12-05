@@ -30,7 +30,8 @@ and fix agents in worktrees.
   rules pinned to each other (F3).
 - **Lane D:** the handbook and the API page, in English and German.
 - **The first slice** (D-4) was shown on the PR before the closing act;
-  the owner's answer is still open, and nothing waited for it.
+  the owner kept it as built („passt“, 2026-12-05), after the promotion
+  had waited for the answer (process finding 1).
 - **Closing act:** a correctness and edge-case hunter per lane, the
   invariant passes of D-5, a design critic and an accessibility pass on the
   import preview, and the UAT persona before and after
@@ -77,20 +78,27 @@ older findings are on the polish lists above.
 
 ## Process findings
 
-1. **A preview's test compared the preview with the rows it books, not
+1. **The owner had to confirm something mid-sprint, and judged it poor
+   planning** (the owner, 2026-12-05). D-4 planned the first slice as a
+   look that holds nothing up. The session put it as a question with a
+   flip, the account line the closing act had changed. An unanswered
+   question blocks promotion (§4), so the finished PR waited on the owner.
+   *Change:* the planning settles everything a first slice could still
+   ask. The session shows the slice without a question, and decides a
+   closing-act correction with its reason in the PR body. The next
+   planning proposes the sprint workflow's wording for it.
+2. **A preview's test compared the preview with the rows it books, not
    with the read the operator holds it against.** P3's sums equalled the
    confirm's bookings, so its test passed while the account line misread
    today's balance; the lens compared with the balance read and found the
    S1. *Change:* a figure that says what an action does is pinned to the
    read after the action, the one the screen names, not to the action's
    own rows.
-2. **A rule that closes one way into a class of rows left another open.**
-   L1 held the stated-cash rule on a create and on a one-currency update,
-   and an update that moved a cross-currency trade into one currency still
-   passed. *Change:* a write rule's story lists every path into the class
-   it guards — create, update into the class, import — and tests each.
-3. **The same missing cut sat in every sibling of the function a story
-   fixed.** P1 found it in the security merge (#1584), P2 in its FIFO
-   restatement (#1585), each after the story before. *Change:* when a
-   story adopts a cut or a fold, it lists every caller of the old fold in
-   its commit body and fixes or files each in the same lane.
+3. **A fix closed one way and left its siblings open.** L1 held the
+   stated-cash rule on a create and a one-currency update, while an update
+   that moved a cross-currency trade into one currency still passed; P1
+   and P2 adopted the cut at today, and the security merge's position fold
+   (#1584) and its FIFO restatement (#1585) each turned up after the story
+   before. *Change:* a story that adopts a rule, a cut or a fold lists
+   every path into the class and every caller of the old fold in its
+   commit body, and fixes or files each in the same lane.
