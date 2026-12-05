@@ -16,6 +16,7 @@ defmodule PortfolixirWeb.ClassificationsLive do
   alias PortfolixirWeb.AppShell
   alias PortfolixirWeb.CappedAsync
   alias PortfolixirWeb.ClassificationName
+  alias PortfolixirWeb.ControlBar
   alias PortfolixirWeb.DeletePreviewDialog
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.LiveParam
@@ -1338,33 +1339,39 @@ defmodule PortfolixirWeb.ClassificationsLive do
            or not a plan exists. Its own form: "Save cash target" writes the
            cash target and nothing else, "Save plan" does not write it, and a
            blank field clears it. Never disabled: it is no part of a version,
-           so an archived version does not lock it. --%>
+           so an archived version does not lock it. The label and its field
+           are a group of the shared bar of labelled controls (S37 closing
+           act): the field with its unit and its save is the group's one
+           control, and at the bar's floor the label stands above it. --%>
       <form
         id="soll-view-cash-form"
         class="soll-view-cash"
         phx-change="view_cash_input"
         phx-submit="save_view_cash"
       >
-        <label class="soll-view-cash__label" for="soll-cash-target">
-          <%= gettext("Cash target of the view") %>
-        </label>
-        <span class="soll-view-cash__field">
-          <input
-            type="number"
-            id="soll-cash-target"
-            name="cash_target"
-            value={@cash_typed || @soll.cash_target || ""}
-            step="any"
-            inputmode="decimal"
-            aria-invalid={@refused == "soll-cash-target" && "true"}
-            aria-describedby={cash_describedby(@refused)}
-          />
-          <span class="soll-view-cash__unit" aria-hidden="true">%</span>
-        </span>
-        <button type="submit" class="button"><%= gettext("Save cash target") %></button>
+        <ControlBar.bar floor={560} class="soll-view-cash__bar" data-role="soll-view-cash-bar">
+          <:group label={gettext("Cash target of the view")} for="soll-cash-target">
+            <span class="soll-view-cash__control">
+              <span class="soll-view-cash__field">
+                <input
+                  type="number"
+                  id="soll-cash-target"
+                  name="cash_target"
+                  value={@cash_typed || @soll.cash_target || ""}
+                  step="any"
+                  inputmode="decimal"
+                  aria-invalid={@refused == "soll-cash-target" && "true"}
+                  aria-describedby={cash_describedby(@refused)}
+                />
+                <span class="soll-view-cash__unit" aria-hidden="true">%</span>
+              </span>
+              <button type="submit" class="button"><%= gettext("Save cash target") %></button>
+            </span>
+          </:group>
+        </ControlBar.bar>
         <p class="soll-view-cash__note" id="soll-view-cash-note">
           <%= gettext(
-            "Applies to every tree and every plan version of this view. Measured against the whole portfolio."
+            "Applies to every tree and every plan version of this view, measured against the whole portfolio."
           ) %>
         </p>
       </form>
