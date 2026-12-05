@@ -264,9 +264,12 @@
               <h1 class="docs-page-title">{{ page.title }}</h1>
               {% comment %}
                 The kind of page, and its reading time from its word count at
-                200 words a minute, at least one.
+                200 words a minute, at least one. A look-up page counts its
+                open part: its folded rules are read one at a time, when
+                wanted.
               {% endcomment %}
-              {% assign minutes = content | strip_html | number_of_words | divided_by: 200 %}
+              {% assign open_part = content | split: '<h2 id="how-it-is-calculated"' | first | split: '<h2 id="so-wird-gerechnet"' | first %}
+              {% assign minutes = open_part | strip_html | number_of_words | divided_by: 200 %}
               {% if minutes < 1 %}
                 {% assign minutes = 1 %}
               {% endif %}
