@@ -16,7 +16,7 @@ system's colour scheme). Each widget draws exactly the read its source
 route answers, so your agent reads the same figures over the API and MCP
 for the same view and period. How a dashboard is arranged, and how the
 period and the view reach a widget, is in the
-[handbook](/product-documentation.html#overview-page).
+[handbook](/handbook/overview-and-dashboards.html#overview-page).
 
 ## What each size shows
 

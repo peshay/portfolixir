@@ -128,6 +128,7 @@
         </header>
 
         <main class="docs-content" id="content">
+          {% if page.kind %}<h1 class="docs-page-title">{{ page.title }}</h1>{% endif %}
           {{ content }}
         </main>
 

@@ -36,7 +36,7 @@ Top quality goals, in priority order:
 
 Explicit non-goals: it is not a broker, bank, trading, payment, order, or
 rebalance platform. See "Non-goals today" in the
-[Product Documentation](product-documentation.html#non-goals-today).
+[Product Documentation](/features.html#non-goals-today).
 
 ## 2. Constraints
 
@@ -122,6 +122,33 @@ The OTP application supervises (`lib/portfolixir/application.ex`):
 Domain contexts stay separate from LiveViews, controllers, and MCP wrapper
 code. The dependency direction is one-way: web and MCP depend on contexts;
 contexts do not depend on the web layer.
+
+### Product Modules
+
+The codebase is split into local domain modules plus the web layer:
+
+- `Portfolixir.Catalog`
+  - Securities and quote entities
+  - Security metadata and quote records
+- `Portfolixir.Portfolios`
+  - Portfolios
+  - Cash accounts
+  - Depots
+  - Target weights and target/actual allocation
+- `Portfolixir.Ledger`
+  - Manual buy/sell transactions
+  - Holdings calculation from immutable history
+- `Portfolixir.Classifications`
+  - Custom and built-in classification trees and assignments
+- `Portfolixir.Fx`
+  - Exchange rates and multi-currency conversion
+- `PortfolixirWeb`
+  - Routes, pages, LiveViews, and JSON API
+- `mcp-server/`
+  - TypeScript MCP companion that wraps the JSON API
+
+Integration details for `/api/v1` and `mcp-server/` are documented separately in
+[API and MCP](/integration/api-and-mcp.html).
 
 ## 8. Crosscutting Concepts
 

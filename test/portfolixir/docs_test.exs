@@ -251,7 +251,7 @@ defmodule Portfolixir.DocsTest do
     for expected <- [
           "url: /index.html",
           "url: /product-documentation.html",
-          "url: /product-documentation.html#securities",
+          "url: /handbook/securities.html#securities",
           "url: /home-deployment.html",
           "url: /integration/api-and-mcp.html",
           "url: /development/sprint-workflow.html",
@@ -317,7 +317,7 @@ defmodule Portfolixir.DocsTest do
     assert navigation =~ "title: API and MCP"
     assert navigation =~ "url: /integration/api-and-mcp.html"
 
-    assert product_docs =~ "[API and MCP](integration/api-and-mcp.html)"
+    assert product_docs =~ "[API and MCP](/integration/api-and-mcp.html)"
     refute product_docs =~ "## API and MCP"
 
     for expected <- [
@@ -685,7 +685,7 @@ defmodule Portfolixir.DocsTest do
     end
 
     # German prose is actually present (not an English copy).
-    assert de_product =~ "Produktdokumentation"
+    assert de_product =~ "Wertpapiere und Kurse"
     assert de_product =~ "Bestände"
     assert de_api =~ "Authentifizierung"
     assert de_api =~ "Wertpapiere"
@@ -823,8 +823,8 @@ defmodule Portfolixir.DocsTest do
     # The handbook and the guide cross-link in both languages.
     assert en_product =~ "guides/buckets-and-views.html"
     assert de_product =~ "guides/buckets-and-views.html"
-    assert en =~ "/product-documentation.html"
-    assert de =~ "/de/product-documentation.html"
+    assert en =~ "/handbook/accounts-and-depots.html"
+    assert de =~ "/de/handbook/accounts-and-depots.html"
 
     # #1174: an import tags nothing by itself any more, so the handbook's
     # example of a long chip is no date-stamped import tag (the α closing
@@ -3374,9 +3374,9 @@ defmodule Portfolixir.DocsTest do
     end
 
     assert navigation =~
-             "title: Accounts and Depots\n      url: /product-documentation.html#accounts-and-depots"
+             "title: Accounts and Depots\n      url: /handbook/accounts-and-depots.html#accounts-and-depots"
 
-    assert navigation =~ "title: Wealth Page\n      url: /product-documentation.html#wealth-page"
+    assert navigation =~ "title: Wealth Page\n      url: /handbook/wealth.html#wealth-page"
   end
 
   # User story (Sprint 18 PR δ closing act):
@@ -3838,8 +3838,8 @@ defmodule Portfolixir.DocsTest do
 
     assert en_product =~ "guides/own-rules.html"
     assert de_product =~ "guides/own-rules.html"
-    assert en =~ "/product-documentation.html#risk-concentration-and-movement"
-    assert de =~ "/de/product-documentation.html#risiko-konzentration-und-schwankung"
+    assert en =~ "/handbook/risk.html#risk-concentration-and-movement"
+    assert de =~ "/de/handbook/risk.html#risiko-konzentration-und-schwankung"
   end
 
   # User story (the ADR-0015 amendment of 2026-10-07, #1108, #1107):
@@ -4461,8 +4461,8 @@ defmodule Portfolixir.DocsTest do
   end
 
   @docs_html_elements ~w(a br code details div em figcaption figure img kbd li ol p
-                         picture source span strong sub summary sup table tbody td th
-                         thead tr ul)
+                         picture script source span strong sub summary sup table tbody
+                         td th thead tr ul)
 
   defp bare_placeholders(markdown) do
     prose =

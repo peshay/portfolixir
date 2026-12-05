@@ -10,33 +10,33 @@
     - title: Overview
       url: /product-documentation.html
     - title: Securities
-      url: /product-documentation.html#securities
+      url: /handbook/securities.html#securities
     - title: Accounts and Depots
-      url: /product-documentation.html#accounts-and-depots
+      url: /handbook/accounts-and-depots.html#accounts-and-depots
     - title: Buckets & Views Guide
       url: /guides/buckets-and-views.html
     - title: Own Rules Guide
       url: /guides/own-rules.html
     - title: Dashboards and Starters
-      url: /product-documentation.html#overview-page
+      url: /handbook/overview-and-dashboards.html#overview-page
     - title: Widget Catalogue
       url: /guides/widgets.html
     - title: Transactions and Holdings
-      url: /product-documentation.html#transactions-and-holdings
+      url: /handbook/transactions.html#transactions-and-holdings
     - title: Classifications, Targets, and Allocation
-      url: /product-documentation.html#classifications-targets-and-allocation
+      url: /handbook/classifications-and-targets.html#classifications-targets-and-allocation
     - title: Exchange Rates and Valuation
-      url: /product-documentation.html#exchange-rates-and-valuation
+      url: /handbook/exchange-rates.html#exchange-rates-and-valuation
     - title: Wealth Page
-      url: /product-documentation.html#wealth-page
+      url: /handbook/wealth.html#wealth-page
     - title: Performance and Income
-      url: /product-documentation.html#performance-ttwror
+      url: /handbook/wealth.html#performance-ttwror
     - title: Imports
-      url: /product-documentation.html#imports
+      url: /handbook/imports.html#imports
     - title: Quotes and Charts
-      url: /product-documentation.html#quotes-and-charts
+      url: /handbook/securities.html#quotes-and-charts
     - title: Audit Journal
-      url: /product-documentation.html#audit-journal
+      url: /handbook/audit-journal.html#audit-journal
 
 - title: Operations
   items:

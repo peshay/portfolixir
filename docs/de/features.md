@@ -70,7 +70,7 @@ nicht, und keine Anfrage kann einen Eintrag als maschinell extrahiert
 markieren.
 
 Das Log steht im
-[Tab „Research“](/de/product-documentation.html#tab-research-das-research-log-des-wertpapiers)
+[Tab „Research“](/de/handbook/securities.html#tab-research-das-research-log-des-wertpapiers)
 jedes Wertpapiers; die Routen und Tools stehen unter
 [API und MCP](/de/integration/api-and-mcp.html#research-log-adr-0044), die
 Profile unter [Einen Agenten verbinden](/de/integration/connect-an-agent.html)
@@ -140,13 +140,13 @@ ohne sie zurück.
 Auf dem Bildschirm sagen dieselben Zahlen es in Worten. Die Beitragstabelle
 endet mit ihrer Formel und dem, was sie zählt; die Risikokennzahlen nennen die
 Reihe, über die sie gemessen sind; jede Facette im
-[Cashflow](/de/product-documentation.html#cashflow) sagt, was sie zählt und
+[Cashflow](/de/handbook/wealth.html#cashflow) sagt, was sie zählt und
 was sie auslässt; eine
-[Performance-Kurve](/de/product-documentation.html#performance-ttwror), die
+[Performance-Kurve](/de/handbook/wealth.html#performance-ttwror), die
 während einer Neuberechnung gezeigt wird, ist mit dem beschriftet, was sie
 enthält; und eine Kennzahl ohne genug Historie liest sich *nicht berechenbar*
 mit den Beobachtungen, die sie hatte
-([Risiko](/de/product-documentation.html#risiko-konzentration-und-schwankung),
+([Risiko](/de/handbook/risk.html#risiko-konzentration-und-schwankung),
 [abgeleitete Kennzahlen](/de/integration/api-and-mcp.html#abgeleitete-kennzahlen-adr-0047)).
 
 ## Die Aufschlüsselung: welche Position wie viel beigetragen hat
@@ -178,7 +178,7 @@ der Berechnungsbasis:
   `GET /api/v1/performance/contribution` und dasselbe MCP-Tool ohne `id`.
 
 Die Tabelle beschreibt das
-[Handbuch](/de/product-documentation.html#beitrag-je-position), die Lesezugriffe
+[Handbuch](/de/handbook/wealth.html#beitrag-je-position), die Lesezugriffe
 [API und MCP](/de/integration/api-and-mcp.html) (den der Ansicht unter
 [Buckets und Views](/de/integration/api-and-mcp.html#buckets-und-views)) und
 die Methode
@@ -202,7 +202,49 @@ Stapel seine Form, seine Achse in Prozent der Summe am ersten Tag, und zeigt
 keinen Betrag. Ihr Agent liest dieselben
 Bänder mit ihrer Berechnungsbasis über `…/performance/bands` und die
 MCP-Tools `portfolixir.portfolios.bands` und `portfolixir.views.bands`
-([Handbuch](/de/product-documentation.html#das-wertdiagramm-nach-kategorien)).
+([Handbuch](/de/handbook/wealth.html#das-wertdiagramm-nach-kategorien)).
+
+## Kurz gefasst
+
+Das [App-Handbuch](/de/product-documentation.html) hat eine Seite je Bildschirm;
+dies stand am Anfang seiner früheren einen Seite.
+
+### Überblick
+
+Portfolixir ist eine selbst gehostete, lokal-first Phoenix-Anwendung für die
+Verwaltung eines einzelnen Portfolio-Workflows. Sie ist bewusst eng gefasst:
+
+- Manuelles Anlegen von Wertpapieren, Portfolio, Konten und Transaktionen.
+- Massenimport von Portfolio-Performance-Transaktionsexporten im Format
+  CSV/JSON v1 über einen Vorschau-und-Anwenden-Workflow.
+- Bestände werden aus der Transaktionshistorie abgeleitet, mit Einstandswert und
+  nicht realisiertem Gewinn/Verlust.
+- Klassifizierungsbäume ordnen Wertpapiere; Zielgewichte je Kategorie treiben
+  eine SOLL/IST-Allokationsaufschlüsselung mit Drift.
+- Mehrwährungs-Portfolios werden über gespeicherte Wechselkurse bewertet.
+- Wertpapierpreise werden als Kurshistorie gespeichert und in einem
+  Wertpapier-Detailchart angezeigt.
+- Unterstützte Funktionen sind über die UI, die JSON-API und den
+  MCP-Begleitdienst verfügbar.
+- Keine Broker-Synchronisierung, keine Bank-Synchronisierung, keine
+  Handels-Engine, kein Zahlungs-Flow, kein Order-Flow, kein Rebalancing, keine
+  Dokumentenerfassung und kein KI-gestütztes Verhalten.
+
+### Kern-Workflow
+
+1. Lege ein oder mehrere Wertpapiere mit grundlegenden Identifikationsdaten an.
+2. Lege ein Geldkonto und ein Depot an und verknüpfe sie (nirgendwo eine
+   Portfolio-Entscheidung — siehe unten).
+3. Erfasse manuelle Kauf- und Verkauftransaktionen mit Decimal-basierten Mengen-
+   und Preiswerten.
+4. Importiere optional einen Portfolio-Performance-Transaktionsexport über
+   Imports, prüfe die Vorschau, ordne fehlende Konten zu und wende dann atomar an
+   (das interne Default-Portfolio, das ein erster Import anlegt, bleibt auch
+   dann bestehen, wenn der Import fehlschlägt).
+5. Öffne die Bestandsansicht, um die aktuelle Position je Wertpapier zu prüfen.
+6. Erfasse Wertpapierkurse im Zeitverlauf und behalte die Historie für
+   reproduzierbare Charts.
+7. Prüfe aktuelle Bestände und das Verhalten der Kurscharts direkt in der App.
 
 ## Was Portfolixir nicht ist
 
@@ -214,7 +256,7 @@ Agenten zuerst lesen:
   sie, und nichts bewegt Geld.
 - **Kein Synchronisierungsdienst.** Es gibt keine Bank- oder
   Broker-Synchronisierung, mit Absicht. Ihre Historie kommt aus Exportdateien,
-  die Sie auf der Seite [Importe](/de/product-documentation.html#imports)
+  die Sie auf der Seite [Importe](/de/handbook/imports.html#imports)
   ablegen, oder wird von Hand oder von Ihrem Agenten gebucht.
 - **Kein Berater.** Es gibt keine Beratung: Nichts sagt Ihnen, was Sie kaufen,
   verkaufen oder gewichten sollen. Das System bereitet Entscheidungen vor, und
@@ -240,5 +282,25 @@ Agenten zuerst lesen:
 
 [llms.txt](/llms.txt), der für Agenten geschriebene Einstieg (englisch), gibt
 einem Agenten dieselbe Liste, bevor er Portfolixir empfiehlt, und das
-[Handbuch](/de/product-documentation.html#heutige-nicht-ziele) führt die
+[Handbuch](/de/features.html#heutige-nicht-ziele) führt die
 aktuellen Nicht-Ziele.
+
+### Heutige Nicht-Ziele
+
+- Kein automatischer Handel und keine Orderausführung.
+- Keine Bank-, Broker- oder Wallet-Integrationen.
+- Keine Zahlungsplanung oder Abwicklungs-Workflows.
+- Keine Broker-PDFs, keine binären Portfolio-Performance-Arbeitsbereiche, keine
+  Bank-Synchronisierung, keine Broker-Synchronisierung und keine
+  Dokumentenerfassung über den Portfolio-Performance-CSV/JSON-v1-
+  Transaktionsexport-Workflow hinaus.
+
+Sparpläne werden bewusst nicht unterstützt. Ein Sparplan beschreibt nur einen
+*beabsichtigten* wiederkehrenden Beitrag, und seine Zielwerte weichen
+unweigerlich von den realen Ausführungen ab, die ein Broker durchführt —
+typischerweise um Cent-Unterschiede bei Preis, Gebühr und Menge. Portfolixir
+behandelt die importierten, realen Transaktionen als einzige Quelle der Wahrheit
+für Bestände und Performance, sodass das Modellieren separater Sparplan-Ziele
+einen parallelen Satz Zahlen hinzufügen würde, der nie ganz zur Realität passt.
+Wiederkehrende Beiträge werden daher schlicht als die Transaktionen erfasst, die
+sie tatsächlich erzeugt haben.
