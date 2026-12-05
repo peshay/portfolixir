@@ -1,0 +1,271 @@
+// The browser walk of the built documentation site (Sprint 36 S3, S4, S5,
+// S6). CI's `docs-site` job builds the site with Jekyll into `_site` and
+// runs `node test/docs_site/walk.js _site`; locally the same after a
+// `jekyll build -s docs -d _site`.
+//
+// The walk serves the built site itself (a small static server on
+// 127.0.0.1, on DOCS_SITE_PORT or a free port), launches the Chromium every
+// browser walk runs in (test/browser/launch.js, the pinned Playwright's
+// chromium-headless-shell), and reads each page at 1200 and 390 px wide, in
+// the light and the dark scheme. It fails, naming every finding, unless:
+//
+// - the page template (board 03) is there on a guide and on a look-up page,
+//   in English and German: the breadcrumb is the page's area and its title
+//   in the navigation; the kind and the reading time stand under the title;
+//   „Auf dieser Seite“ lists the page's h2s, as a right column at desk
+//   width and as a fold-out above the text on the phone; back and next are
+//   the page's neighbours in the navigation; the guide shows its numbered
+//   steps and its note box;
+// - no page is wider than the phone's screen;
+// - the scheme the browser asks for is the scheme the page draws.
+//
+// It reads only the built files: no page calls outside the site.
+"use strict";
+
+const fs = require("fs");
+const http = require("http");
+const path = require("path");
+const { launchChromium } = require("../browser/launch");
+
+const SITE = path.resolve(process.argv[2] || "_site");
+const PORT = Number(process.env.DOCS_SITE_PORT || 0);
+const WIDTHS = [1200, 390];
+const SCHEMES = ["light", "dark"];
+
+const TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".txt": "text/plain; charset=utf-8",
+  ".woff2": "font/woff2",
+};
+
+// The pages the template is walked on, with what each must show.
+const TEMPLATE_PAGES = [
+  { url: "/de/guides/first-import.html", kind: "Anleitung", time: /^etwa \d+ Minuten?$/, steps: "Gut zu wissen" },
+  { url: "/guides/first-import.html", kind: "Guide", time: /^about \d+ minutes?$/, steps: "Good to know" },
+  { url: "/de/handbook/imports.html", kind: "Nachschlagen", time: /^etwa \d+ Minuten?$/ },
+  { url: "/handbook/imports.html", kind: "Look up", time: /^about \d+ minutes?$/ },
+];
+
+// A file of the built site for a request path, or null; never a file
+// outside the site.
+function fileFor(root, pathname) {
+  let rel = decodeURIComponent(pathname);
+  if (rel.endsWith("/")) rel += "index.html";
+  const file = path.resolve(root, "." + rel);
+  if (file !== root && !file.startsWith(root + path.sep)) return null;
+  try {
+    return fs.statSync(file).isFile() ? file : null;
+  } catch (_error) {
+    return null;
+  }
+}
+
+function serve(root) {
+  const server = http.createServer((request, response) => {
+    const file = fileFor(root, new URL(request.url, "http://site").pathname);
+    if (!file) {
+      response.writeHead(404, { "content-type": "text/plain" });
+      response.end("not found");
+      return;
+    }
+    response.writeHead(200, { "content-type": TYPES[path.extname(file)] || "application/octet-stream" });
+    fs.createReadStream(file).pipe(response);
+  });
+  return new Promise((resolve) => {
+    server.listen(PORT, "127.0.0.1", () => resolve({ server, base: `http://127.0.0.1:${server.address().port}` }));
+  });
+}
+
+// What the page shows of the template, read in the page.
+function readTemplate(page) {
+  return page.evaluate(() => {
+    const shown = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
+    const text = (el) => (el ? el.textContent.replace(/\s+/g, " ").trim() : null);
+    const here = location.pathname;
+
+    // The navigation as the page has it (the sidebar's, drawn or not).
+    const navLinks = [...document.querySelectorAll(".docs-nav .docs-nav-link")].map((a) => ({
+      path: new URL(a.href).pathname,
+      title: text(a),
+      group: text(a.closest(".docs-nav-group").querySelector(".docs-nav-heading")),
+    }));
+    const at = navLinks.findIndex((link) => link.path === here);
+
+    const article = document.querySelector(".doc-article");
+    const h2s = article
+      ? [...article.querySelectorAll("h2[id]")].filter((h) => !h.closest(".doc-toc-fold, .doc-pager"))
+      : [];
+    const aside = document.querySelector("aside.doc-toc");
+    const fold = document.querySelector("details.doc-toc-fold");
+    const tocOf = (el) => (el ? [...el.querySelectorAll("a")].map((a) => a.getAttribute("href")) : []);
+    const pagerLink = (rel) => {
+      const a = document.querySelector(`.doc-pager a[rel="${rel}"]`);
+      return a ? { path: new URL(a.href).pathname, title: text(a.querySelector(".doc-pager-title")) } : null;
+    };
+    const steps = [...document.querySelectorAll("ol.doc-steps > li")];
+    const callout = document.querySelector(".doc-callout");
+
+    return {
+      expected: {
+        crumbs: at >= 0 ? [navLinks[at].group, navLinks[at].title] : null,
+        prev: at > 0 ? navLinks[at - 1] : null,
+        next: at >= 0 && at < navLinks.length - 1 ? navLinks[at + 1] : null,
+      },
+      crumbs: [...document.querySelectorAll(".doc-crumbs li")].map(text),
+      titleAfterCrumbs: !!document.querySelector(".doc-crumbs + h1"),
+      kind: text(document.querySelector(".doc-meta .is-kind")),
+      time: text(document.querySelector(".doc-meta .doc-reading")),
+      h2s: h2s.map((h) => "#" + h.id),
+      firstH2Top: h2s.length ? h2s[0].getBoundingClientRect().top : null,
+      aside: { shown: shown(aside), heading: text(aside && aside.querySelector(".doc-toc-title")), links: tocOf(aside) },
+      fold: {
+        shown: shown(fold),
+        summary: text(fold && fold.querySelector("summary")),
+        links: tocOf(fold),
+        top: fold ? fold.getBoundingClientRect().top : null,
+      },
+      prev: pagerLink("prev"),
+      next: pagerLink("next"),
+      steps: steps.length,
+      stepNumbers: steps.map((li) => getComputedStyle(li, "::before").content),
+      callout: text(callout && callout.querySelector(".doc-callout-title")),
+    };
+  });
+}
+
+// The page's width against its screen, and the scheme it draws.
+function readFrame(page) {
+  return page.evaluate(() => {
+    const [r, g, b] = getComputedStyle(document.body).backgroundColor.match(/\d+/g).map(Number);
+    return {
+      overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      dark: matchMedia("(prefers-color-scheme: dark)").matches,
+      backgroundLight: r + g + b > 382,
+    };
+  });
+}
+
+function checkFrame(frame, scheme, fail) {
+  if (frame.overflow > 0) fail(`the page is ${frame.overflow} px wider than its screen`);
+  if (frame.dark !== (scheme === "dark")) fail(`the browser does not ask for the ${scheme} scheme`);
+  if (frame.backgroundLight === (scheme === "dark")) fail(`the page does not draw the ${scheme} scheme`);
+}
+
+function checkTemplate(spec, shown, width, fail) {
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+  if (!shown.expected.crumbs) fail("the page is in no navigation");
+  else if (!same(shown.crumbs, shown.expected.crumbs))
+    fail(`breadcrumb ${JSON.stringify(shown.crumbs)}, not ${JSON.stringify(shown.expected.crumbs)}`);
+  if (!shown.titleAfterCrumbs) fail("the title does not follow the breadcrumb");
+
+  if (shown.kind !== spec.kind) fail(`kind ${JSON.stringify(shown.kind)}, not ${spec.kind}`);
+  if (!spec.time.test(shown.time || "")) fail(`reading time ${JSON.stringify(shown.time)}`);
+
+  if (shown.h2s.length === 0) fail("the page has no h2 for „Auf dieser Seite“");
+  if (width >= 1200) {
+    if (!shown.aside.shown) fail("„Auf dieser Seite“ is not shown beside the text");
+    if (shown.fold.shown) fail("the fold-out shows at desk width");
+    if (!same(shown.aside.links, shown.h2s)) fail(`the contents list ${shown.aside.links}, not the h2s ${shown.h2s}`);
+    if (!shown.aside.heading) fail("„Auf dieser Seite“ has no heading");
+  } else {
+    if (shown.aside.shown) fail("the right column shows on the phone");
+    if (!shown.fold.shown) fail("the fold-out does not show on the phone");
+    if (!same(shown.fold.links, shown.h2s)) fail(`the fold-out lists ${shown.fold.links}, not the h2s ${shown.h2s}`);
+    if (!(shown.fold.top < shown.firstH2Top)) fail("the fold-out is not above the text");
+    if (!shown.fold.summary) fail("the fold-out has no label");
+  }
+
+  for (const rel of ["prev", "next"]) {
+    const want = shown.expected[rel];
+    const got = shown[rel];
+    if (!same(got && { path: got.path, title: got.title }, want && { path: want.path, title: want.title }))
+      fail(`${rel} is ${JSON.stringify(got)}, not ${JSON.stringify(want && { path: want.path, title: want.title })}`);
+  }
+
+  if (spec.steps) {
+    if (shown.steps < 2) fail(`${shown.steps} numbered steps`);
+    if (shown.stepNumbers.some((content) => content === "none" || content === "normal"))
+      fail("a step shows no number");
+    if (shown.callout !== spec.steps) fail(`the note box is titled ${JSON.stringify(shown.callout)}`);
+  }
+}
+
+async function main() {
+  if (!fs.existsSync(path.join(SITE, "index.html"))) {
+    console.error(`walk.js: no built site at ${SITE} (run jekyll build -s docs -d ${SITE} first)`);
+    process.exit(2);
+  }
+  const { server, base } = await serve(SITE);
+  const browser = await launchChromium();
+  const findings = [];
+  let checks = 0;
+
+  try {
+    for (const scheme of SCHEMES) {
+      for (const width of WIDTHS) {
+        const context = await browser.newContext({
+          viewport: { width, height: 900 },
+          deviceScaleFactor: 1,
+          colorScheme: scheme,
+        });
+        // The site sends a reader to the language they chose or their
+        // browser speaks; the walk reads each page in its own.
+        await context.addInitScript(() => {
+          try {
+            const lang = location.pathname.startsWith("/de/") ? "de" : "en";
+            window.localStorage.setItem("portfolixir-docs-lang", lang);
+          } catch (_error) {
+            /* no storage: the page stays where it is for an English browser */
+          }
+        });
+        const page = await context.newPage();
+        const outside = [];
+        page.on("request", (request) => {
+          if (!request.url().startsWith(base) && !request.url().startsWith("data:")) outside.push(request.url());
+        });
+
+        for (const spec of TEMPLATE_PAGES) {
+          const label = `${scheme} ${width}px ${spec.url}`;
+          const fail = (message) => findings.push(`${label}: ${message}`);
+          const response = await page.goto(base + spec.url, { waitUntil: "load" });
+          checks++;
+          if (!response || response.status() !== 200) {
+            fail(`answers ${response && response.status()}`);
+            continue;
+          }
+          if (new URL(page.url()).pathname !== spec.url) {
+            fail(`the page sent the reader on to ${page.url()}`);
+            continue;
+          }
+          checkFrame(await readFrame(page), scheme, fail);
+          checkTemplate(spec, await readTemplate(page), width, fail);
+        }
+
+        for (const url of outside) findings.push(`${scheme} ${width}px: a request leaves the site: ${url}`);
+        await context.close();
+      }
+    }
+  } finally {
+    await browser.close();
+    server.close();
+  }
+
+  if (findings.length) {
+    console.error(`walk.js: ${findings.length} finding(s) on ${checks} page reads:\n  ` + findings.join("\n  "));
+    process.exit(1);
+  }
+  console.log(`walk.js: ${checks} page reads, the template, the widths and the schemes hold`);
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

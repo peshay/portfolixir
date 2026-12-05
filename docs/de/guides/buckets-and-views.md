@@ -5,9 +5,8 @@ description: Durchgearbeitete Anwendungsfälle für die Gruppierung des Vermöge
 lang: de
 lang_en: /guides/buckets-and-views.html
 lang_de: /de/guides/buckets-and-views.html
+kind: guide
 ---
-
-# Buckets & Ansichten – Leitfaden
 
 Portfolixir gruppiert das Vermögen mit zwei Werkzeugen statt mit Portfolios:
 ein **Bucket** ist ein Etikett an Depots und Verrechnungskonten, eine

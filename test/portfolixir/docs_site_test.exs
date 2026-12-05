@@ -163,11 +163,19 @@ defmodule Portfolixir.DocsSiteTest do
   # - The layout picks the navigation by `page.lang`, for the sidebar and
   #   the phone's menu alike.
   # - Every word of the chrome comes from docs/_data/ui.yml, which has the
-  #   same keys in English and German, each German text its own.
+  #   same keys in English and German, each German text its own, and the
+  #   layout or one of its includes uses every key.
   # - The layout carries no English chrome text of its own.
   test "the layout draws the navigation and its chrome in the page's language" do
     layout = File.read!("docs/_layouts/docs.html")
     ui = YamlElixir.read_from_file!("docs/_data/ui.yml")
+
+    chrome =
+      Enum.map_join(
+        ["docs/_layouts/docs.html" | Path.wildcard("docs/_includes/*.html")],
+        "\n",
+        &File.read!/1
+      )
 
     assert layout =~ "site.data.navigation_de"
     assert layout =~ "site.data.navigation"
@@ -180,7 +188,7 @@ defmodule Portfolixir.DocsSiteTest do
       refute ui["en"][key] == ui["de"][key] and ui["en"][key] not in @same_words,
              "ui.yml: #{key} is the same in both languages"
 
-      assert layout =~ "ui.#{key}", "the layout does not use ui.#{key}"
+      assert chrome =~ ~r/ui\.#{key}\b/, "neither the layout nor an include uses ui.#{key}"
     end
 
     for english <- [

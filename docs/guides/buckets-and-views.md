@@ -5,9 +5,8 @@ description: Worked use cases for grouping wealth with buckets and views.
 lang: en
 lang_en: /guides/buckets-and-views.html
 lang_de: /de/guides/buckets-and-views.html
+kind: guide
 ---
-
-# Buckets & Views Guide
 
 Portfolixir groups wealth with two tools instead of portfolios: a
 **bucket** is a label on depots and cash accounts, a **view** is a saved

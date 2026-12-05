@@ -5,9 +5,8 @@ description: Jedes Dashboard-Widget in jeder Größe, hell und dunkel, mit dem, 
 lang: de
 lang_en: /guides/widgets.html
 lang_de: /de/guides/widgets.html
+kind: guide
 ---
-
-# Widget-Katalog
 
 Jedes Widget, das ein Dashboard halten kann, in jeder Größe, die es im
 Raster annimmt — Apples Familien S, M, L und XL und „Zeile“ —, so wie die
