@@ -12170,21 +12170,43 @@ version. **A built-in tree has no plan section and so no row**; the
 figure is the same in every tree of the view, and one custom tree is
 enough to reach it.
 
-**Anatomy.** One line: the label „Cash-Ziel der Ansicht“
-(`.soll-view-cash__label`, weight 650, the field's `<label>`), the
-number field with its unit „%“ behind it (`.soll-view-cash__field`; the
-field 6rem wide, right-aligned, tabular figures; the unit muted and
-`aria-hidden`), and the row's own save „Cash-Ziel speichern“ (`.button`,
-never the primary colour: the section's one primary action stays „Plan
-speichern“). Under the line, across the row, the note „Gilt für jeden
-Baum und jede Plan-Version dieser Ansicht. Gemessen am ganzen
-Portfolio.“ (`.soll-view-cash__note`, 0.8rem, muted). The row is a quiet
+**Anatomy.** One line: the label „Cash-Ziel der Ansicht“ (weight 650,
+the field's `<label>`), the number field with its unit „%“ behind it
+(`.soll-view-cash__field`; the field 6rem wide, right-aligned, tabular
+figures; the unit muted and `aria-hidden`), and the row's own save
+„Cash-Ziel speichern“ (`.button`, never the primary colour: the
+section's one primary action stays „Plan speichern“). Under the line,
+across the row, the note „Gilt für jeden Baum und jede Plan-Version
+dieser Ansicht, gemessen am ganzen Portfolio.“ (`.soll-view-cash__note`,
+0.8rem, muted; English "Applies to every tree and every plan version of
+this view, measured against the whole portfolio."). The row is a quiet
 elevated panel (`--color-bg-elevated`, the border colour, `--radius-md`),
 because it is a second form beside the plan's; both themes take it from
 the tokens.
 
-**At 720 px and below** the label takes a line of its own, and the field
-and its save share the next; the note stays under them.
+**The line is a bar of labelled controls** *(closing act, 2026-12-05)*:
+the label and its control are one group of
+`PortfolixirWeb.ControlBar.bar/1` (`.soll-view-cash__bar`, floor 560;
+"Labelled controls start on one edge", amendment of 2026-11-08), and the
+field with its unit and its save are the group's one control
+(`.soll-view-cash__control`). The first build drew the row as a grid of
+its own, which the layout walk reads as a labelled control outside every
+bar. The bar keeps the panel's type (the label at 0.9em in the body
+colour), not the 12.5 px muted line of a bar over a chart.
+
+**The note is one sentence** *(closing act, 2026-12-05)*: the board's
+string was two („… dieser Ansicht. Gemessen am ganzen Portfolio.“), and
+a free paragraph runs to one sentence of at most 25 words (open prose,
+amendment 2026-11-02, I1); both facts stay, joined by a comma.
+
+**Once the bar is at most 560 px wide** (its floor; a window of about
+618 px and below, the phone's 390 px among them) the label takes a line
+of its own, and the field and its save share the next; the note stays
+under them. The line needs 416 px in Inter and 437 px in DejaVu Sans in
+German, its widest. The first build switched at a window of 720 px; the
+bar's own width decides now, as for every bar, so between 619 and 720 px
+the label stays beside its field, where it fits. Under about 350 px of
+window the save takes a line under the field, at the field's edge.
 
 **Behaviour.** The save writes the cash target and nothing else
 (`Targets.set_cash_target/4`); a blank field clears it. Enter in the

@@ -139,9 +139,32 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
     assert has_element?(view, "label[for='soll-cash-target']", "Cash target of the view")
     assert has_element?(view, "#soll-view-cash-form button[type='submit']", "Save cash target")
 
+    # The row is a bar of labelled controls (the component, so the layout
+    # walk measures it), its label the bar's and the field's, and the field
+    # with its unit and its save one control (S37 closing act).
+    assert has_element?(
+             view,
+             "#soll-view-cash-form .control-bar label.control-bar__label[for='soll-cash-target']",
+             "Cash target of the view"
+           )
+
+    assert has_element?(
+             view,
+             "#soll-view-cash-form .control-bar__group .soll-view-cash__control #soll-cash-target"
+           )
+
+    assert has_element?(
+             view,
+             "#soll-view-cash-form .control-bar__group .soll-view-cash__control button[type='submit']"
+           )
+
+    # One sentence (open prose: a free paragraph is one sentence of at most
+    # 25 words), outside the bar and inside the form.
+    assert has_element?(view, "#soll-view-cash-form > #soll-view-cash-note")
+
     assert squish(text(view, "#soll-view-cash-note")) ==
-             "Applies to every tree and every plan version of this view. " <>
-               "Measured against the whole portfolio."
+             "Applies to every tree and every plan version of this view, " <>
+               "measured against the whole portfolio."
 
     # The empty state says what still steers.
     assert squish(text(view, "[data-role='soll-empty-steers']")) ==

@@ -8847,12 +8847,16 @@ button.income-bar-label.is-active {
    head, above the plan's versions: label, field with its unit, its own save,
    and under them the note that says whose figure it is. A quiet elevated
    panel, because it is a form of its own beside the plan's. The label is the
-   field's <label>, so a click on it lands in the field. */
+   field's <label>, so a click on it lands in the field.
+
+   The label and its control are a group of the shared bar of labelled
+   controls (`PortfolixirWeb.ControlBar.bar/1`, floor 560; S37 closing act):
+   one line while the bar is wider than its floor, the label above the field
+   and its save at or under it (the phone). The line needs 416 px in Inter
+   and 437 px in DejaVu Sans in German, its widest. The bar keeps the panel's
+   type, not the 12.5 px muted line of a bar over a chart: the row is a
+   form's. */
 .soll-view-cash {
-  display: grid;
-  grid-template-columns: auto auto auto 1fr;
-  gap: var(--space-2) var(--space-3);
-  align-items: center;
   margin: var(--space-2) 0 var(--space-3);
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-border);
@@ -8860,9 +8864,25 @@ button.income-bar-label.is-active {
   background: var(--color-bg-elevated);
 }
 
-.soll-view-cash__label {
+.soll-view-cash__bar {
+  font-size: inherit;
+  color: inherit;
+}
+
+.soll-view-cash__bar .control-bar__label {
   font-weight: 650;
   font-size: 0.9em;
+}
+
+/* The group's one control: the field with its unit, then its save. Under
+   the width both need, the save takes the next line, at the field's edge. */
+.soll-view-cash .soll-view-cash__control {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+  max-width: 100%;
+  margin-bottom: 0;
 }
 
 .soll-view-cash__field {
@@ -8882,28 +8902,11 @@ button.income-bar-label.is-active {
   color: var(--color-text-muted);
 }
 
-.soll-view-cash .button {
-  justify-self: start;
-}
-
 .soll-view-cash__note {
-  grid-column: 1 / -1;
-  margin: 0;
+  margin: var(--space-2) 0 0;
   font-size: 0.8rem;
   line-height: 1.45;
   color: var(--color-text-muted);
-}
-
-/* At the editor's narrow breakpoint the label takes a line of its own and
-   the field and its save share the next, as the board's 390 px frame draws. */
-@media (max-width: 720px) {
-  .soll-view-cash {
-    grid-template-columns: auto 1fr;
-  }
-
-  .soll-view-cash__label {
-    grid-column: 1 / -1;
-  }
 }
 
 /* The same figure inside the plan's table: a row without a field, muted
