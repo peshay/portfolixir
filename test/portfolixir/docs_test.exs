@@ -4594,6 +4594,62 @@ defmodule Portfolixir.DocsTest do
            "these pages call their English pictures German: #{inspect(offenders)}"
   end
 
+  # User story (Sprint 36 W1):
+  # As the next agent or contributor who documents a change,
+  # I want one page that says who reads which part of the documentation,
+  # what a page looks like, how pictures are made and where a new rule goes,
+  # and the story workflow to send me there,
+  # so that the site keeps the shape this sprint gave it.
+  #
+  # Acceptance criteria:
+  # - docs/development/writing-docs.md exists with the docs layout and both
+  #   navigations list it under the contributors' area.
+  # - It names the readers of each part (a person: the start page, the
+  #   features, the guides and a look-up page's first two parts; the agent
+  #   and the reviewer: "How it is calculated" and the API reference), the
+  #   two kinds of page and the look-up page's three parts, the guide's steps
+  #   and labels, the picture rule (synthetic demo data, four variants, 256
+  #   colours, the include), and that a story writes a new rule under "How
+  #   it is calculated" of its screen's page.
+  # - The story workflow's documentation step links it.
+  test "a page says how the documentation is written, and the story workflow points to it" do
+    page = DocsHandbook.read!("docs/development/writing-docs.md")
+    assert page =~ ~r/\A---\nlayout: docs\n/
+
+    for nav <- ["docs/_data/navigation.yml", "docs/_data/navigation_de.yml"] do
+      assert DocsHandbook.read!(nav) =~ "url: /development/writing-docs.html", nav
+    end
+
+    flat = String.replace(page, ~r/\s+/, " ")
+
+    for fragment <- [
+          "## Who reads which part",
+          "What you see here",
+          "What you can do",
+          "How it is calculated",
+          "So wird gerechnet",
+          "the agent and a reviewer",
+          "`kind: guide`",
+          "`kind: lookup`",
+          "`{: .doc-steps}`",
+          "docs_guides_test.exs",
+          "docs_lookup_pages_test.exs",
+          "synthetic demo dataset",
+          "`<name>.<lang>.<theme>.png`",
+          "256 colours",
+          "include screenshot.html",
+          "## Where a story writes what it changes",
+          "writes the new rule under \"How it is calculated\" of that screen's look-up page"
+        ] do
+      assert flat =~ fragment, fragment
+    end
+
+    workflow = DocsHandbook.read!("docs/development/story-workflow.md")
+
+    assert workflow =~
+             ~r/7\. User documentation reviewed and updated when visible behavior changed[^\n]*\n?[^\n]*\(writing-docs\.html\)/
+  end
+
   # The start pages (Sprint 36 S5) are written in HTML: their hero is a
   # section, each feature group an article with an h3.
   @docs_html_elements ~w(a article br code details div em figcaption figure h1 h2 h3 img
