@@ -298,6 +298,53 @@ defmodule PortfolixirWeb.ClassificationsPlanSaveTest do
     refute has_element?(view, "[data-role='soll-copy-preview']")
   end
 
+  # User story (S37 closing act, W; the amendment's point 3):
+  # As the operator copying another view's plan over this view's plan,
+  # I want a category's stored weight to follow the copy also where its
+  # position rows are already the source's,
+  # so that no explicit weight of the old plan stays beside the copy.
+  #
+  # Acceptance criteria:
+  # - The destination holds the source's position row and an explicit 50 %
+  #   on its category that the source does not have (the source's row is
+  #   the position's 30 %). After the copy and the save the destination's
+  #   stored rows are the source's.
+  # - The row is rewritten, not removed: the note counts no removed row,
+  #   and the save answers "Plan saved".
+  test "a copy over a plan rewrites a category row beside unchanged position rows",
+       %{conn: conn} = ctx do
+    timber = create_security!(name: "Nordic Timber Test AB", ticker: "NTT")
+
+    {:ok, _} =
+      Classifications.assign_security(Actor.owner_ui(), timber.id, ctx.tree.id, ctx.equity.id)
+
+    {:ok, named} = Buckets.create_view(Actor.owner_ui(), %{name: "Stocks"})
+    position = %{category_id: ctx.equity.id, security_id: timber.id, target_weight: "0.3"}
+
+    # The source as the editor saves it: the position, and Equity follows.
+    store!(ctx, [position, %{category_id: ctx.equity.id, target_weight: "0.3"}])
+
+    # The destination: the same position, and an explicit 50 % beside it.
+    store!(ctx, [position], view: named.id)
+    store!(ctx, [%{category_id: ctx.equity.id, target_weight: "0.5"}], view: named.id)
+
+    view = open(conn, ctx.tree, "?view=#{named.id}")
+    view |> element("#soll-copy-form") |> render_change(%{"copy_from" => "total"})
+
+    assert view |> element("[data-role='soll-copy-preview']") |> render() |> text() ==
+             "Saving replaces this plan with the copy: 0 stored rows are removed."
+
+    view |> form("#soll-plan-form") |> render_submit()
+    assert result(view) =~ "Plan saved"
+
+    assert stored_rows(ctx, view: named.id) == stored_rows(ctx)
+
+    assert stored_rows(ctx, view: named.id) == %{
+             {ctx.equity.id, nil} => "0.3",
+             {ctx.equity.id, timber.id} => "0.3"
+           }
+  end
+
   test "the copy's note follows what is typed before the save", %{conn: conn} = ctx do
     {:ok, named} = Buckets.create_view(Actor.owner_ui(), %{name: "Stocks"})
 

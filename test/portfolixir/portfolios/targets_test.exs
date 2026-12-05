@@ -950,6 +950,40 @@ defmodule Portfolixir.Portfolios.TargetsTest do
            }
   end
 
+  # Acceptance criteria (S37 closing act, W; the amendment's point 3):
+  # - With `replace: true` a stored category row beside position rows the
+  #   save does not change follows their sum, and `preview_edit/4` counts it
+  #   as written; without `replace:` it is left, as a row the form did not
+  #   carry.
+  # - A category without a stored row gets none from an unchanged copy.
+  test "edit_plan/5 with replace: true rewrites a category row beside unchanged positions" do
+    world = position_world()
+    %{core: core, alpha: alpha} = world
+
+    store!(world, [%{category_id: core.id, security_id: alpha.id, target_weight: "0.3"}])
+    form = %{categories: %{}, positions: %{{core.id, alpha.id} => d("0.3")}}
+
+    assert Targets.preview_edit(world.portfolio.id, world.classification.id, form, replace: true) ==
+             %{written: 0, cleared: 0}
+
+    store!(world, [%{category_id: core.id, target_weight: "0.5"}])
+
+    assert {:ok, %{changed?: false}} = save(world, form)
+
+    assert Targets.preview_edit(world.portfolio.id, world.classification.id, form, replace: true) ==
+             %{written: 1, cleared: 0}
+
+    assert {:ok, %{cleared: 0, written: [_row], changed?: true}} =
+             save(world, form, replace: true)
+
+    assert stored_rows(world.portfolio.id) == %{
+             {core.id, nil} => "0.3",
+             {core.id, alpha.id} => "0.3"
+           }
+
+    assert {:ok, %{changed?: false}} = save(world, form, replace: true)
+  end
+
   # Acceptance criteria (Sprint 37 L1, #1531; ADR-0027, note of 2026-12-05):
   # - A plan save never writes the view's cash target: `edit_plan/5` takes
   #   no `cash:` option any more and refuses one, and a save beside a stored
