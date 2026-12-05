@@ -15,6 +15,12 @@ defmodule Portfolixir.Invariants.HasTargetDecidedOnceTest do
   #   `target_weight` and compares a Decimal with zero on it, in either
   #   argument order, by `Decimal.equal?/eq?/compare/gt?/lt?/positive?/
   #   negative?` or by an operator.
+  # - Nor does one decide it by the truthiness of a row's `target_weight`
+  #   (`row.target_weight && …`, `if row.target_weight do`): the weight is 0
+  #   and never nil on a row without a target, so the sunburst printed
+  #   "target 0.0 %" for a category the plan does not name (Sprint 37
+  #   closing act, A). A position entry's `target_weight` is nil without a
+  #   position target, and its truthiness passes.
   # - A comment or a `<%!-- --%>` line is not code and is not counted.
   # - The scan sees the files it polices, and each form the screens used
   #   before this story is refused when fed to it (the attack cases).
@@ -32,6 +38,11 @@ defmodule Portfolixir.Invariants.HasTargetDecidedOnceTest do
   @zero ~S/(?:0(?:\.0+)?|@zero|"0(?:\.0+)?"|Decimal\.new\(\s*"?0(?:\.0+)?"?\s*\))/
   @comparison ~S/Decimal\.(?:equal\?|eq\?|compare|cmp|gt\?|lt\?)/
 
+  # A row's `target_weight`: not a position entry's, which is nil without a
+  # position target (ADR-0030), and not `drift_target_weight`, which is nil
+  # on a row without a target.
+  @row_weight ~S/(?<!\bposition\.)(?<!\w)target_weight\b/
+
   @patterns [
     # Decimal.equal?(x, 0), Decimal.compare(x, @zero), Decimal.gt?(x, Decimal.new("0"))
     Regex.compile!(@comparison <> ~S/\([^()]*(?:\([^()]*\)[^()]*)*,\s*/ <> @zero <> ~S/\s*\)/),
@@ -39,10 +50,19 @@ defmodule Portfolixir.Invariants.HasTargetDecidedOnceTest do
     Regex.compile!(@comparison <> ~S/\(\s*/ <> @zero <> ~S/\s*,/),
     ~r/Decimal\.(?:positive\?|negative\?)\(/,
     # target_weight == 0, target_weight > 0
-    ~r/target_weight\b[^,\n]*?(?:==|!=|>=|<=|>|<)\s*0(?:\.0+)?\b(?!\.\d)/
+    ~r/target_weight\b[^,\n]*?(?:==|!=|>=|<=|>|<)\s*0(?:\.0+)?\b(?!\.\d)/,
+    # row.target_weight && …, row.target_weight || …: the truthiness of a
+    # row's target weight, which is 0 and never nil without a target.
+    Regex.compile!(@row_weight <> ~S/\s*(?:&&|\|\|)/),
+    # if row.target_weight do, :if={row.target_weight}, if(row.target_weight, do: …),
+    # unless …, not is_nil(row.target_weight), !row.target_weight
+    Regex.compile!(
+      ~S/(?:\b(?:if|unless)\b|:(?:if|unless)=\{|\bis_nil\(|!)\s*\(?\s*[@\w.]*?/ <>
+        @row_weight <> ~S/\s*(?:\bdo\b|,|\}|\)|%>)/
+    )
   ]
 
-  test "no module under lib/portfolixir_web compares a target weight with 0" do
+  test "no module under lib/portfolixir_web compares a target weight with 0 or reads its truthiness" do
     offenders =
       for path <- @web_sources,
           {line, number} <- offending_lines(File.read!(path)) do
@@ -89,7 +109,16 @@ defmodule Portfolixir.Invariants.HasTargetDecidedOnceTest do
             ~S|Decimal.positive?(row.target_weight)|,
             ~S|if row.target_weight == 0, do: "—"|,
             ~S|Decimal.to_float(row.target_weight) > 0|,
-            ~S|<td :if={Decimal.equal?(row.target_weight, 0)}># not a comment</td>|
+            ~S|<td :if={Decimal.equal?(row.target_weight, 0)}># not a comment</td>|,
+            # The closing act's finding: a target weight is 0 and never nil
+            # on a row without a target, so its truthiness says nothing.
+            ~S|target: row.target_weight && Format.percent(row.target_weight),|,
+            ~S/label = row.target_weight || :none/,
+            ~S|<%= if row.target_weight do %>|,
+            ~S|<td :if={@allocation.cash.target_weight}>|,
+            ~S|if row.target_weight, do: Format.percent(row.target_weight)|,
+            ~S|unless category.target_weight do|,
+            ~S|not is_nil(row.target_weight) and|
           ] do
         assert offending_lines(line) == [{line, 1}], line
       end
@@ -105,7 +134,13 @@ defmodule Portfolixir.Invariants.HasTargetDecidedOnceTest do
             ~S|stored -> Decimal.equal?(stored, entry.target_weight)|,
             ~S|not Decimal.equal?(row.child_target_sum, row.target_weight)|,
             ~S|row.depth == 0 and scaled_target?(row)|,
-            ~S|target: row.target_weight && Format.percent(row.target_weight),|,
+            ~S|target: if(row.has_target, do: Format.percent(row.target_weight)),|,
+            # A position entry's target weight is nil without a position
+            # target (ADR-0030): its truthiness is the entry's own answer.
+            ~S|<%= if position.target_weight do %>|,
+            ~S|target: position.target_weight && Format.percent(position.target_weight),|,
+            # The scaled target is nil on a row without a target.
+            ~S|row.drift_target_weight && Format.percent(row.drift_target_weight)|,
             ~S|Decimal.compare(row.target_weight, Decimal.new("0.05")) == :gt|,
             ~S|if Decimal.compare(worst, 0) == :gt do|
           ] do
@@ -125,7 +160,8 @@ defmodule Portfolixir.Invariants.HasTargetDecidedOnceTest do
     end
   end
 
-  # The lines of `source` that name a target weight and compare with zero.
+  # The lines of `source` that name a target weight and compare it with
+  # zero or read its truthiness.
   defp offending_lines(source) do
     source
     |> String.split("\n")

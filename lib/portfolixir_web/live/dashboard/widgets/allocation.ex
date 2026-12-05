@@ -1795,7 +1795,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
           color: row.color || @fallback_color,
           percent: Format.percent(row.actual_weight),
           value: Format.money(row.market_value),
-          target: row.target_weight && Format.percent(row.target_weight),
+          # No target, no figure: a row's target weight is 0 and never
+          # nil without one, so the row's own answer decides (ADR-0023,
+          # amendment of 2026-12-05, point 4). A nil renders no attribute.
+          target: if(row.has_target, do: Format.percent(row.target_weight)),
           depth: depth,
           opacity: "1.0",
           category_id: row.category_id,

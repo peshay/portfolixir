@@ -410,4 +410,123 @@ defmodule PortfolixirWeb.AllocationPositionsModeTest do
     assert app_css =~
              ~r/@media \(max-width: 560px\) \{\s*(?:[^{\n]+,\s*)*\.drift-table\[data-role="flat-positions"\] td:first-child(?:,\s*[^{\n]+)* \{[^}]*width: 9rem;[^}]*white-space: normal;/s
   end
+
+  # User story (Sprint 37 closing act, A; ADR-0023, amendment of
+  # 2026-12-05, point 4; #1518):
+  # As the operator hovering or tapping the allocation sunburst,
+  # I want a segment whose category the plan does not name to carry no
+  # target, as its table row prints a dash,
+  # so that the centre does not read "target 0.0 %" for a category I never
+  # gave a target, while a target I typed as 0 % still reads as one.
+  #
+  # Acceptance criteria:
+  # - A category segment carries `data-target` and `phx-value-target` where
+  #   its row has a target (`has_target`), a stored 0 % included, and
+  #   neither attribute where it has none; without a plan no segment
+  #   carries one.
+  # - The tapped segment's centre names a target only where one is stored.
+  describe "the sunburst names a target only where the plan stores one (S37 closing act, A)" do
+    # Core 100 %, held at 92 %; Legacy held at 8 %.
+    defp legacy_world(plan) do
+      world = base_world(name: "Sunburst")
+      deposit!(world, "1000", ~D[2026-01-01])
+
+      core = create_security!(name: "Core Test Fund", ticker: "CTF")
+      legacy = create_security!(name: "Legacy Test Fund", ticker: "LGF")
+      buy!(world, core, quantity: "10", price: "92", date: ~D[2026-01-02])
+      buy!(world, legacy, quantity: "10", price: "8", date: ~D[2026-01-02])
+      put_quote!(core, Date.utc_today(), "92")
+      put_quote!(legacy, Date.utc_today(), "8")
+
+      owner = Actor.owner_ui()
+      {:ok, tree} = Classifications.create_classification(owner, %{name: "Steering"})
+
+      {:ok, core_category} =
+        Classifications.create_category(owner, %{classification_id: tree.id, name: "Core"})
+
+      {:ok, legacy_category} =
+        Classifications.create_category(owner, %{classification_id: tree.id, name: "Legacy"})
+
+      {:ok, _} = Classifications.assign_security(owner, core.id, tree.id, core_category.id)
+      {:ok, _} = Classifications.assign_security(owner, legacy.id, tree.id, legacy_category.id)
+
+      rows =
+        case plan do
+          :none ->
+            []
+
+          :core_only ->
+            [%{category_id: core_category.id, target_weight: "1"}]
+
+          :legacy_zero ->
+            [
+              %{category_id: core_category.id, target_weight: "1"},
+              %{category_id: legacy_category.id, target_weight: "0"}
+            ]
+        end
+
+      if rows != [],
+        do: {:ok, _} = Targets.set_targets(owner, world.portfolio.id, tree.id, rows)
+
+      Map.put(world, :tree, tree)
+    end
+
+    defp segment(view, name) do
+      [segment] =
+        view
+        |> element("#portfolio-allocation")
+        |> render()
+        |> Floki.parse_document!()
+        |> Floki.find(~s(path.sunburst-seg[data-label="#{name}"]))
+
+      segment
+    end
+
+    defp centre_sub(view) do
+      view
+      |> element(~s([data-role="sunburst-centre"] .sunburst-centre__sub))
+      |> render()
+      |> Floki.parse_fragment!()
+      |> Floki.text()
+      |> String.trim()
+    end
+
+    test "a held category the plan does not name carries no target on its segment", %{conn: conn} do
+      view = open(conn, legacy_world(:core_only))
+
+      legacy = segment(view, "Legacy")
+      assert Floki.attribute(legacy, "data-percent") == ["8.0"]
+      assert Floki.attribute(legacy, "data-target") == []
+      assert Floki.attribute(legacy, "phx-value-target") == []
+
+      core = segment(view, "Core")
+      assert Floki.attribute(core, "data-target") == ["100.0"]
+      assert Floki.attribute(core, "phx-value-target") == ["100.0"]
+
+      view |> element(~s(path.sunburst-seg[data-label="Legacy"])) |> render_click()
+      assert centre_sub(view) == "8.0 %"
+
+      view |> element(~s(path.sunburst-seg[data-label="Core"])) |> render_click()
+      assert centre_sub(view) == "92.0 % · target 100.0 %"
+    end
+
+    test "a stored 0 % is a target on its segment", %{conn: conn} do
+      view = open(conn, legacy_world(:legacy_zero))
+
+      legacy = segment(view, "Legacy")
+      assert Floki.attribute(legacy, "data-target") == ["0.0"]
+      assert Floki.attribute(legacy, "phx-value-target") == ["0.0"]
+
+      view |> element(~s(path.sunburst-seg[data-label="Legacy"])) |> render_click()
+      assert centre_sub(view) == "8.0 % · target 0.0 %"
+    end
+
+    test "without a plan no segment carries a target", %{conn: conn} do
+      view = open(conn, legacy_world(:none))
+
+      for name <- ["Core", "Legacy"] do
+        assert Floki.attribute(segment(view, name), "data-target") == [], name
+      end
+    end
+  end
 end

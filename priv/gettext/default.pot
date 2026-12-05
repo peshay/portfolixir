@@ -1918,7 +1918,7 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:801
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1424
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1730
-#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1954
+#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1957
 #: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:412
 #: lib/portfolixir_web/live/dashboard/widgets/cash_accounts.ex:144
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:243
@@ -2014,7 +2014,7 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:853
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1007
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1775
-#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1932
+#: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1935
 #: lib/portfolixir_web/live/portfolio/stacked_chart.ex:885
 #: lib/portfolixir_web/live/portfolio_live.ex:720
 #, elixir-autogen
