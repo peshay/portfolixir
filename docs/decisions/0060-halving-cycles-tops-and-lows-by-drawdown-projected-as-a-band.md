@@ -18,7 +18,7 @@ description: "Decision for idea I12 (FR-58) and the scope ladder's analog-band e
   (`_bmad-output/planning-artifacts/ideas.md`) as the owner worked it out on
   2026-11-10 over six rounds. The owner adopted every recommendation of the
   three idea boards in
-  [`ux-design-2026-11-10-idea-i12`](../../_bmad-output/planning-artifacts/design-language/mockups/ux-design-2026-11-10-idea-i12/README.md):
+  [`ux-design-2026-11-10-idea-i12`](https://github.com/peshay/portfolixir/blob/main/_bmad-output/planning-artifacts/design-language/mockups/ux-design-2026-11-10-idea-i12/README.md):
   the "Zyklen" toggle with its dashboard card (board 01), the analog band,
   the lines between tops and lows (board 02), the lines continuing as cones,
   the "Zyklus" range, the corrected band rule (board 03), and one combined
