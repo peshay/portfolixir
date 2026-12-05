@@ -8,7 +8,27 @@ lang_de: /de/handbook/interface.html
 kind: lookup
 order: 21
 ---
-## Interface behavior
+
+## What you see here
+
+This page is about the frame every screen shares. On a wide window the menu at the side has three groups: Dashboards, with your dashboards and New dashboard; Discover, with Wealth, Securities, News and All widgets; and the quieter Maintenance at the foot. On a phone held upright it becomes a tab bar with Dashboards, Securities, News and More. The top bar holds the page's title, the eye that hides every amount, the menus for theme and accent colour, and EN and DE for the language. The result of an action appears in the page beside its control and stays until you move on. Notes are cut to two lines, with more to read the rest, and the ⓘ beside a heading says how its figures are computed.
+
+{% include screenshot.html name="dashboard" width="1440" height="2160" alt="A dashboard with the menu at the side and the top bar above it." caption="The menu's three groups on the left; the eye, theme, accent colour and language at the top right." %}
+
+## What you can do
+
+- [Find your way through the menu, on a wide window and on a phone](#interface-behavior)
+- [Choose the theme, the accent colour and the language](#interface-behavior)
+- [Hide every amount on the screen](#privacy-mode)
+- [Read how a figure is computed behind its ⓘ](#interface-behavior)
+- [Enter dates and numbers the way your language writes them](#interface-behavior)
+- [Add a widget to a dashboard or start a new one](/guides/widgets.html)
+
+## How it is calculated
+
+The full rules of this screen, as your agent and a reviewer read them. Open a section to read it.
+
+### Interface behavior
 
 - The active page title and short context line live in the top bar. Page content
   starts directly with a full-width workspace, so every active menu route uses
@@ -227,7 +247,7 @@ interface.*
 - The import's security picker announces how many securities a search
   found, or that none did, to a screen reader (#1342).
 
-### Privacy mode
+#### Privacy mode
 
 The eye in the top bar, beside the appearance menu, hides every amount
 ("Hide amounts"). While it is pressed, every figure in a currency and every

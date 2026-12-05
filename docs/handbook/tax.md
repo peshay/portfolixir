@@ -8,7 +8,37 @@ lang_de: /de/handbook/tax.html
 kind: lookup
 order: 15
 ---
-## Tax (recorded broker statements)
+
+## What you see here
+
+The **Tax** tab of Wealth holds the tax section of your bank's annual
+statement — the loss pots and the allowance order — and reads off it the
+**tax-free trim budget**: how much realised equity gain is still free of
+capital-gains tax at that bank. The figures are copied from the statement,
+never worked out from your transactions; the statement stays the authority,
+and none of this is tax advice.
+
+At the top you choose the taxpayer and the tax year. The budget is a meter
+with the remaining amount, its as-of date and the banks it covers, and its
+composition beside it; a note says when it is stale or incomplete. Below it
+are the recorded statements, each check finding on its row, and the forms to
+record a statement or an allowance order.
+
+{% include screenshot.html name="lookup-tax" alt="The Tax tab with the trim-budget meter for one taxpayer and year above the list of recorded statements." caption="The remaining amount is the meter's value; its as-of date and the banks it covers are on its basis line." %}
+
+## What you can do
+
+- [Record the tax section of a broker statement](#tax-recorded-broker-statements)
+- [Record an allowance order for a bank](#tax-recorded-broker-statements)
+- [Read the trim budget of one taxpayer and year](#tax-recorded-broker-statements)
+- [Check a statement's figures against its own arithmetic](#tax-recorded-broker-statements)
+- [Correct or delete a recorded statement](#tax-recorded-broker-statements)
+
+## How it is calculated
+
+The full rules of this screen, as your agent and a reviewer read them. Open a section to read it.
+
+### Tax (recorded broker statements)
 
 The **Tax** tab of the Wealth area records the tax block of a broker statement
 — the `Verlustverrechnungstöpfe` / `Freistellungsauftrag` section of an annual

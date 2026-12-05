@@ -477,6 +477,73 @@ pre code {
   text-transform: uppercase;
 }
 
+/* The folded rules of a look-up page (Sprint 36 R2, board 03 A): under
+   "How it is calculated" each section is a fold whose summary is its
+   heading (docs/assets/docs-fold.js). */
+.doc-fold {
+  max-width: 760px;
+  margin: 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.doc-fold:first-of-type {
+  border-top: 1px solid var(--color-border);
+}
+
+.doc-fold > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 10px 2px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.doc-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.doc-fold > summary::before {
+  content: "+";
+  flex: none;
+  width: 14px;
+  color: var(--color-accent-violet);
+  font-weight: 800;
+}
+
+.doc-fold[open] > summary::before {
+  content: "\2212";
+}
+
+.doc-fold > summary > h3,
+.doc-fold > summary > h4 {
+  display: inline;
+  margin: 0;
+  font-size: 16px;
+}
+
+.doc-fold > summary:focus-visible {
+  outline: 2px solid var(--color-accent-violet);
+  outline-offset: 2px;
+}
+
+.doc-fold[open] {
+  padding-bottom: 12px;
+}
+
+.doc-fold--sub {
+  margin-left: 24px;
+  border-bottom: 0;
+}
+
+.doc-fold--sub:first-of-type {
+  border-top: 0;
+}
+
+.doc-fold--sub > summary > h4 {
+  font-size: 15px;
+}
+
 .doc-toc {
   position: sticky;
   top: 28px;

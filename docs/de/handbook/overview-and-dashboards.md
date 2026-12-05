@@ -8,7 +8,43 @@ lang_de: /de/handbook/overview-and-dashboards.html
 kind: lookup
 order: 10
 ---
-## Übersichts-Seite
+
+## Was du hier siehst
+
+Die Startseite ist ein Dashboard: eine Fläche aus Widgets, jedes eine
+kleine Karte mit einer Auswertung deiner Daten — mit Titel, einem ⓘ, das
+sagt, wie seine Zahlen entstehen, einer Marke für den gezeigten Zeitraum,
+den Zahlen und einer Fußzeile, die die gelesene Ansicht nennt und zum
+ganzen Screen führt. Die mitgelieferte Vorlage „Überblick“ enthält
+Gesamtwert, Datenqualität, Abseits des Ziels, Wertentwicklung, Allokation
+und Drift, Tops und Flops, Crashes im Vergleich, Bitcoin-Zyklus,
+Verkaufsrückblick, Fällig und Snapshots. Über den Widgets nennt das Menü
+„Alles ▾“ die Ansicht, die das Dashboard liest, und die Zeitraum-Leiste,
+deine Schnellwahl neben „Zeitraum ▾“, legt den Zeitraum fest, dem jedes
+Widget folgt.
+
+Die Menügruppe „Dashboards“ führt zuerst den Überblick und die
+Start-Dashboards aus den Tabs von Vermögen — Bestände, Allokation & Ziele,
+Snapshots und Risiko —, danach deine eigenen Dashboards. Ein Widget, das
+nichts zu melden hat, behält seinen Platz mit einer ruhigen Zeile.
+
+{% include screenshot.html name="lookup-overview-and-dashboards" alt="Das Dashboard „Überblick“: die Leiste mit Ansicht und Zeitraum über einem Raster von Widgets, oben Gesamtwert und Datenqualität, weiter unten Fällig und Snapshots" caption="Die Leiste oben legt die Ansicht und den Zeitraum fest, die jedes Widget liest." %}
+
+## Was du tun kannst
+
+- [Die Ansicht und den Zeitraum eines Dashboards wählen](#übersichts-seite)
+- [Die mitgelieferte Vorlage in ein eigenes Dashboard kopieren](#übersichts-seite)
+- [Widgets hinzufügen, verschieben, in der Größe ändern und entfernen](/de/guides/widgets.html)
+- [Einen Zeitraum für ein einzelnes Widget festpinnen oder einen eigenen Zeitraum anlegen](#übersichts-seite)
+- [Ein Dashboard umbenennen oder löschen](#übersichts-seite)
+- [Einer Zahl der Datenqualität zu den Wertpapieren oder Buchungen folgen, die sie meint](#übersichts-seite)
+- [Deinen Agenten nach denselben Zahlen fragen](/de/integration/connect-an-agent.html)
+
+## So wird gerechnet
+
+Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer sie lesen. Öffne einen Abschnitt, um ihn zu lesen.
+
+### Übersichts-Seite
 
 Der erste Eintrag der Menügruppe **Dashboards** (die Startseite, `/`) ist
 ein **Dashboard** (ADR-0062, Sprint 31): Seine Karten sind **Widgets**, jedes ein vorhandener

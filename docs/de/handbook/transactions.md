@@ -8,9 +8,43 @@ lang_de: /de/handbook/transactions.html
 kind: lookup
 order: 6
 ---
-## Transaktionen und Bestände
 
-### Manuelle Transaktionen
+## Was du hier siehst
+
+„Transaktionen“, in der Menügruppe „Pflege“, enthält jede Buchung über
+deine Verrechnungskonten und Depots, jeder Art, nach Monaten gegliedert
+mit der Anzahl je Monat. Chips über der Tabelle grenzen sie auf ein Konto
+oder eine Buchungsart ein; „Weitere Filter“ ergänzt Wertpapier, Zeitraum
+und Freitextsuche, und die Chips „Geändert seit“ zeigen, was zuletzt
+erfasst oder geändert wurde. Auf genau ein Konto eingegrenzt, bekommt die
+Tabelle eine Spalte „Saldo“. Der „Betrag“ einer Zeile ist das Geld, das
+die Buchung bewegt hat, mit dem Vorzeichen seiner Richtung, und die
+Zusammenfassung über der Tabelle summiert es je Art, mit einer Summe je
+Währung.
+
+Bestände tippst du nie ein: Sie ergeben sich aus diesen Buchungen.
+„Transaktion erfassen“ öffnet eine Schublade für eine neue Buchung, das
+Menü jeder Zeile bietet „Bearbeiten“ und „Löschen…“, und der Tab „Import“
+holt einen Export aus Portfolio Performance herein.
+
+{% include screenshot.html name="lookup-transactions" alt="Die Transaktionshistorie: die Chips für Konten und Arten über einer nach Monaten gegliederten Tabelle, in ihrem Kopf „Transaktion erfassen“" caption="Die Chips grenzen die Historie ein; die Zusammenfassung über der Tabelle summiert das Geld je Art und Währung." %}
+
+## Was du tun kannst
+
+- [Einen Kauf, einen Verkauf oder eine Geldbuchung erfassen](#manuelle-transaktionen)
+- [Eine Buchung korrigieren oder löschen](#manuelle-transaktionen)
+- [Sehen, welche Kauf-Lots ein Verkauf verbrauchen würde](#manuelle-transaktionen)
+- [Die Historie filtern und den Saldo eines Kontos verfolgen](#die-historie-lesen)
+- [Einen Export aus Portfolio Performance importieren](/de/guides/first-import.html)
+- [Sehen, wie sich deine Bestände aus den Buchungen ergeben](#bestandsberechnung)
+
+## So wird gerechnet
+
+Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer sie lesen. Öffne einen Abschnitt, um ihn zu lesen.
+
+### Transaktionen und Bestände
+
+#### Manuelle Transaktionen
 
 Transaktionen sind explizit und nachvollziehbar. Eine Transaktion definiert:
 
@@ -227,7 +261,7 @@ dieselbe Kurs-/Währungszerlegung wie die Bestände — oder einen ehrlichen
 Strich, wenn sie nicht ableitbar ist. Eine eingegebene Menge über den
 offenen Lots wird mit dem ungedeckten Fehlbetrag markiert.
 
-### Die Historie lesen
+#### Die Historie lesen
 
 Die Historie enthält alle Buchungen über alle Konten und Depots, jeder Art,
 wie der Untertitel der Seite sagt. Sie wird über **Chips** oberhalb der Tabelle gefiltert:
@@ -406,7 +440,7 @@ solange die Chips auf ein Konto eingrenzen — sodass nichts seitwärts scrollt
 und ein langer Name ohne Leerzeichen in seiner Zeile umbricht (Issue #1073);
 die Spaltenauswahl behält oberhalb von 560 px ihre Bedeutung.
 
-### Bestandsberechnung
+#### Bestandsberechnung
 
 Aktuelle Bestände werden nicht manuell erfasst. Sie werden aus allen
 Transaktionen im Zeitverlauf abgeleitet, sodass der Zustand reproduzierbar und

@@ -8,7 +8,41 @@ lang_de: /de/handbook/news.html
 kind: lookup
 order: 18
 ---
-## Nachrichten
+
+## Was du hier siehst
+
+**Nachrichten**, in der Hauptnavigation nach Wertpapiere, zeigt, was die
+News-Feeds gebracht haben, die du oder dein Agent registriert habt — als
+kurze Einträge, nie als Artikel. Der Reiter **Meldungen** listet unter
+**Zuzuordnen** die Such-Einträge, die noch einem Wertpapier zuzuordnen
+sind, und unter **Neu je Wertpapier**, was in den letzten 24 Stunden kam.
+**Feeds** zeigt Zustand und Ertrag jedes Feeds, **Quellen** jede bewertete
+Domain mit ihrer Stufe; eine Zeile oben auf jedem Reiter fasst den Zustand
+der Feeds zusammen. Feeds und Quellen bearbeitet die Seite nicht: Die
+registriert dein Agent, oder du über die API.
+
+Jedes Wertpapier hat außerdem einen Reiter **Nachrichten**, nach Research,
+mit seinen Meldungen, die neueste zuerst. Eine Meldung, die du dort
+übernimmst, wird ein Eintrag im Research-Log und erscheint als Pin im
+Diagramm des Wertpapiers.
+
+{% include screenshot.html name="lookup-news" alt="Die Seite Nachrichten im Reiter Meldungen, mit den zuzuordnenden Einträgen über den neuen Meldungen je Wertpapier." caption="Die Zeile oben fasst auf jedem Reiter den Zustand der Feeds zusammen." %}
+
+## Was du tun kannst
+
+- [Einen nicht zugeordneten oder mehrdeutigen Eintrag seinem Wertpapier zuordnen](#die-seite-nachrichten)
+- [Sehen, was es je Wertpapier in den letzten 24 Stunden Neues gibt](#die-seite-nachrichten)
+- [Zustand und Ertrag jedes Feeds und die Stufe jeder Quelle prüfen](#die-seite-nachrichten)
+- [Eine Meldung ins Research-Log eines Wertpapiers übernehmen](#der-reiter-nachrichten-des-wertpapiers)
+- [Die Notizen im Diagramm aus- und einblenden](#notizen-im-diagramm)
+- [Einen eigenen Labeller betreiben, der die Meldungen einordnet](#einen-labeller-betreiben)
+- [Den Agenten verbinden, der Feeds und Quellen registriert](/de/integration/connect-an-agent.html)
+
+## So wird gerechnet
+
+Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer sie lesen. Öffne einen Abschnitt, um ihn zu lesen.
+
+### Nachrichten
 
 Portfolixir ruft News-Feeds ab, die Sie oder Ihr Agent registrieren, und
 behält, was sie bringen, als kurze Einträge, nie als Artikel (ADR-0056). Der
@@ -67,7 +101,7 @@ Bis dahin stellt ein solcher Feed keine Anfrage und zeigt
 Subdomains; jeder andere Feed-Host erhält den eigenen User-Agent der
 Anwendung.
 
-### Die Seite Nachrichten
+#### Die Seite Nachrichten
 
 **Nachrichten**, in der Hauptnavigation nach Wertpapiere, beantwortet zwei
 Fragen auf einmal: Was ist neu, und lebt der Abruf? Sie hat keine eigene
@@ -118,7 +152,7 @@ ohne sie zeigt **ohne Einordnung**. Auf dem Telefon wird jede Tabelle zu
 zweizeiligen Zeilen. Der Privatsphäre-Modus ändert hier nichts: Die Seite
 zeigt keinen Betrag.
 
-### Der Reiter Nachrichten des Wertpapiers
+#### Der Reiter Nachrichten des Wertpapiers
 
 Der Reiter **Nachrichten** eines Wertpapiers, nach Research, listet die
 Meldungen, die die Nachrichtenschicht zu diesem Wertpapier hält, neueste
@@ -148,7 +182,7 @@ Sie schreiben eine eigene. Dieselbe Meldung ein zweites Mal zu
 übernehmen, bleibt der API vorbehalten. Die Zeiten des Reiters sind in
 UTC.
 
-### Notizen im Diagramm
+#### Notizen im Diagramm
 
 Ein Research-Log-Eintrag mit Überschrift — aus einer Meldung übernommen
 oder vom Agenten mit Überschrift geschrieben — erscheint im Diagramm des
@@ -165,7 +199,7 @@ sobald es eine Notiz zu zeichnen gibt. Der Privatsphäre-Modus behält die
 Pins: Sie nennen keinen Betrag. Der Tab Research zeigt jeden Eintrag mit
 denselben zwei Zeilen, seine Überschrift über Ereignisart und Tonalität.
 
-### Einen Labeller betreiben
+#### Einen Labeller betreiben
 
 Ein Labeller ist ein kleines eigenes Skript, das die Meldungen ohne
 Einordnung einem Modell gibt und zurückschreibt, was das Modell liefert,

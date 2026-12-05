@@ -8,9 +8,41 @@ lang_de: /de/handbook/transactions.html
 kind: lookup
 order: 6
 ---
-## Transactions and Holdings
 
-### Manual Transactions
+## What you see here
+
+Transactions, in the menu's Maintenance group, holds every booking across
+your cash accounts and depots, of every kind, in sections by month with
+each month's count. Chips above the table narrow it to a cash account or a
+kind of booking; More filters adds a security, a date range and a free-text
+search, and the Changed since chips show what was entered or changed
+lately. Narrowed to one account, the table gains a Balance column. Each
+row's Amount is the cash the booking moved, signed by its direction, and
+the summary above the table adds up the cash per kind, with one total per
+currency.
+
+Holdings are never typed in: they follow from these bookings. Record
+transaction opens a drawer for a new booking, each row's menu offers Edit
+and Delete…, and the Import tab brings in a Portfolio Performance export.
+
+{% include screenshot.html name="lookup-transactions" alt="The transaction history: the account and kind chips above a table sectioned by month, with Record transaction in its head" caption="The chips narrow the history; the summary above the table adds up the cash per kind and currency." %}
+
+## What you can do
+
+- [Record a buy, a sell or a cash booking](#manual-transactions)
+- [Correct or delete a booking](#manual-transactions)
+- [See which purchase lots a sale would use](#manual-transactions)
+- [Filter the history and follow an account's balance](#reading-the-history)
+- [Import a Portfolio Performance export](/guides/first-import.html)
+- [See how your holdings follow from the bookings](#holdings-calculation)
+
+## How it is calculated
+
+The full rules of this screen, as your agent and a reviewer read them. Open a section to read it.
+
+### Transactions and Holdings
+
+#### Manual Transactions
 
 Transactions are explicit and auditable. A transaction defines:
 
@@ -206,7 +238,7 @@ decomposition as the holdings — or an honest dash when it cannot be derived.
 An entered quantity larger than the open lots is flagged with the uncovered
 shortfall.
 
-### Reading the History
+#### Reading the History
 
 The history holds every booking across accounts and depots, of every kind,
 as the page's subtitle says. It is filtered with **chips** above the table: one per
@@ -366,7 +398,7 @@ account — so nothing scrolls sideways, and a long name with no space wraps
 inside its row (issue #1073); the column picker keeps its meaning above
 560 px.
 
-### Holdings Calculation
+#### Holdings Calculation
 
 Current holdings are not entered manually. They are derived from all
 transactions over time, so the state is reproducible and traceable. Held

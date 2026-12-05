@@ -29,6 +29,11 @@
 //   the install guide and the features, one large picture that loads; the
 //   six feature groups, each with its picture and its link; and what
 //   Portfolixir is not, with its link; its search finds „Zielgewicht“ too;
+// - a look-up page (R2, board 03 A) folds the rules under „So wird
+//   gerechnet“ / "How it is calculated", one fold per section, closed; an
+//   old link of the single-page handbook (its #anchor, umlauts kept) lands
+//   on the look-up page with the folds around its heading open and the
+//   heading in view;
 // - no page is wider than the phone's screen;
 // - the scheme the browser asks for is the scheme the page draws.
 //
@@ -73,6 +78,21 @@ const SEARCH = {
   query: "Zielgewicht",
   expect: { path: "/de/handbook/classifications-and-targets.html", title: "Klassifizierungen und Ziele" },
 };
+
+// Old links of the single-page handbook whose heading now sits in a fold
+// inside a fold, and the look-up page each lands on.
+const FOLDS = [
+  {
+    url: "/de/product-documentation.html#isin-wechsel-früher-isin-aliasse",
+    path: "/de/handbook/securities.html",
+    id: "isin-wechsel-früher-isin-aliasse",
+  },
+  {
+    url: "/product-documentation.html#asset-class-inference",
+    path: "/handbook/securities.html",
+    id: "asset-class-inference",
+  },
+];
 
 // The start page in each language, and where its links lead.
 const START_PAGES = [
@@ -329,6 +349,43 @@ function checkStart(spec, shown, width, fail) {
   if (shown.not !== spec.not) fail(`„not“ links to ${shown.not}, not ${spec.not}`);
 }
 
+// Where an old link landed: the folds of the page, and the ones around the
+// heading the link names.
+async function readFold(page, id) {
+  await page.waitForFunction((target) => {
+    const el = document.getElementById(target);
+    return el && el.closest("details.doc-fold");
+  }, id, { timeout: 10000 }).catch(() => {});
+  return page.evaluate((target) => {
+    const el = document.getElementById(target);
+    const folds = Array.from(document.querySelectorAll("main details.doc-fold"));
+    const around = [];
+    for (let node = el && el.parentElement; node; node = node.parentElement) {
+      if (node.matches("details.doc-fold")) around.push(node.open);
+    }
+    const box = el && el.getBoundingClientRect();
+    return {
+      found: Boolean(el),
+      folds: folds.length,
+      closed: folds.filter((fold) => !fold.open).length,
+      inSummary: Boolean(el && el.parentElement && el.parentElement.tagName === "SUMMARY"),
+      around,
+      // A heading scrolled to the top can sit a fraction of a pixel above it.
+      inView: Boolean(box && box.top > -1 && box.top < window.innerHeight),
+    };
+  }, id);
+}
+
+function checkFold(shown, fail) {
+  if (!shown.found) return fail("the heading the link names is not on the page");
+  if (shown.folds < 3) fail(`${shown.folds} folds under the rules`);
+  if (shown.closed === 0) fail("no fold is closed");
+  if (!shown.inSummary) fail("the heading is not the summary of its fold");
+  if (shown.around.length < 2) fail(`the heading sits in ${shown.around.length} fold(s), not a fold inside a fold`);
+  if (!shown.around.every(Boolean)) fail("a fold around the heading stays closed");
+  if (!shown.inView) fail("the heading is not in view");
+}
+
 // The index the build writes: every page of the navigation of both
 // languages, as text.
 async function checkIndex(base, findings) {
@@ -419,6 +476,18 @@ async function main() {
             .catch(() => {});
           checkStart(spec, await readStart(page), width, fail);
           if (spec.search && width >= 1200) await checkSearch(page, width, fail, ".home-top .home-search");
+        }
+
+        for (const spec of FOLDS) {
+          const fail = (message) => findings.push(`${scheme} ${width}px ${spec.url}: ${message}`);
+          await page.goto(base + encodeURI(spec.url), { waitUntil: "load" });
+          checks++;
+          await page.waitForURL((url) => url.pathname === spec.path, { timeout: 10000 }).catch(() => {});
+          if (new URL(page.url()).pathname !== spec.path) {
+            fail(`lands on ${page.url()}, not ${spec.path}`);
+            continue;
+          }
+          checkFold(await readFold(page, spec.id), fail);
         }
 
         {

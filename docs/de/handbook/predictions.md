@@ -8,7 +8,39 @@ lang_de: /de/handbook/predictions.html
 kind: lookup
 order: 17
 ---
-## Prognosen (wie die festgehaltenen Aussagen getroffen haben)
+
+## Was du hier siehst
+
+Der Reiter **Prognosen** unter Vermögen zeigt, wie gut die festgehaltenen
+Prognosen — die deines Agenten und deine eigenen — getroffen haben, über
+alle Wertpapiere und unabhängig von der aktiven Ansicht. Er misst, wie viel
+Gewicht eine Aussage verdient; er empfiehlt nichts. Festgehalten werden
+Prognosen über die API oder MCP, nicht auf dieser Seite.
+
+Chips oben schränken die ganze Seite nach Urheber und Modell ein.
+**Kalibrierung** nennt den Brier-Score neben der Referenz 0,25, die Schärfe
+und die Trefferquote neben der mittleren angegebenen Wahrscheinlichkeit.
+**Nach Wahrscheinlichkeit** teilt die Aussagen in fünf Bänder, **Nach
+Urheber und Modell** stellt Operator, Agent und jedes Modell nebeneinander,
+und **Alle Prognosen** listet jede Aussage, die neueste zuerst, mit Chips
+für ihren Stand.
+
+{% include screenshot.html name="lookup-predictions" alt="Der Reiter Prognosen mit den Chips für Urheber und Modell über den Zahlen der Kalibrierung und der Liste aller Prognosen." caption="Der Brier-Score steht neben der Referenz 0,25; niedriger ist besser." %}
+
+## Was du tun kannst
+
+- [Den Bericht auf einen Urheber oder ein Modell einschränken](#prognosen-wie-die-festgehaltenen-aussagen-getroffen-haben)
+- [Ablesen, wie gut die Aussagen kalibriert sind](#prognosen-wie-die-festgehaltenen-aussagen-getroffen-haben)
+- [Die Aussagen Band für Band nach angegebener Wahrscheinlichkeit vergleichen](#prognosen-wie-die-festgehaltenen-aussagen-getroffen-haben)
+- [Operator, Agent und jedes Modell vergleichen](#prognosen-wie-die-festgehaltenen-aussagen-getroffen-haben)
+- [Die offenen Prognosen finden, deren Auflösungstag gekommen ist](#prognosen-wie-die-festgehaltenen-aussagen-getroffen-haben)
+- [Das Wertpapier einer Prognose in seinem Reiter Prognosen öffnen](#prognosen-wie-die-festgehaltenen-aussagen-getroffen-haben)
+
+## So wird gerechnet
+
+Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer sie lesen. Öffne einen Abschnitt, um ihn zu lesen.
+
+### Prognosen (wie die festgehaltenen Aussagen getroffen haben)
 
 Der Tab **Prognosen** im Vermögens-Bereich (`/predictions`) ist der
 Kalibrierungsbericht aus ADR-0055: wie gut die festgehaltenen Prognosen —

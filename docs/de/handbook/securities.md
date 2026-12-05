@@ -8,13 +8,48 @@ lang_de: /de/handbook/securities.html
 kind: lookup
 order: 4
 ---
-## Wertpapiere
+
+## Was du hier siehst
+
+„Wertpapiere“, im Menü unter „Entdecken“, ist der Katalog aller
+Wertpapiere, die du verfolgst. Die Liste zeigt jedes mit seinen Kennungen,
+seiner Anlageklasse und seinem letzten Kurs. Die Chips darüber grenzen sie
+ein — „Im Bestand“, „Ohne Bestand“, „Ohne Anlageklasse“, „Kurs veraltet“,
+„Kein Kurs“, „Kein Wechselkurs“ und „Währung abweichend“, dann je ein Chip
+für jede verwendete Währung und Anlageklasse —, und „Weitere Filter“ hält
+den Rest bereit. Der Knopf + legt ein neues Wertpapier an, „Kurse
+aktualisieren“ holt die neuesten Kurse.
+
+Ein Klick auf eine Zeile öffnet das Wertpapier unter der Liste, zuerst auf
+„Übersicht“: letzter Kurs, Tagesänderung, Kursrendite über ein Jahr, die
+Stückzahl in deinem Bestand, der Wert der Position und ihr unrealisiertes
+Ergebnis. Die weiteren Tabs heißen Diagramm, Transaktionen, Trades, Kurse,
+Bestände, Klassifizierungen, Research, Nachrichten, Prognosen und Termine.
+
+{% include screenshot.html name="lookup-securities" alt="Die Wertpapierliste mit ihren Filter-Chips, darunter ein Wertpapier, geöffnet auf dem Tab „Übersicht“ mit seinen sechs Zahlen und einem kleinen Kursdiagramm" caption="Die Chips über der Liste grenzen sie ein; eine Zeile öffnet ihr Wertpapier darunter." %}
+
+## Was du tun kannst
+
+- [Ein Wertpapier suchen und anlegen](#kurshistorie)
+- [Deine Wertpapiere aus Portfolio Performance importieren](/de/guides/first-import.html)
+- [Die Liste nach Bestand, Währung, Anlageklasse oder Datenqualität filtern](#verlinkbare-filter)
+- [Wertpapiere ohne Anlageklasse finden und ihnen eine geben](#nicht-klassifizierte-wertpapiere-finden-und-korrigieren)
+- [Das Kursdiagramm mit deinen Käufen, Verkäufen und dem Einstandspreis lesen](#wertpapier-detailchart)
+- [Einen Aktiensplit erfassen](#wertpapier-detailchart)
+- [Ein doppelt angelegtes Wertpapier zusammenführen](#ein-doppeltes-wertpapier-zusammenführen-adr-0050-9)
+- [Ein Research-Log zu einem Wertpapier führen](#tab-research-das-research-log-des-wertpapiers)
+
+## So wird gerechnet
+
+Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer sie lesen. Öffne einen Abschnitt, um ihn zu lesen.
+
+### Wertpapiere
 
 Jedes Wertpapier ist ein erstklassiges Objekt mit stabilen Identitätsfeldern und
 Markt-Metadaten. Sie bilden die Basis für alle Transaktions- und
 Bestandsberechnungen.
 
-### Inferenz der Anlageklasse
+#### Inferenz der Anlageklasse
 
 Jedes Wertpapier hat eine **Anlageklasse** (asset class). Eine am Wertpapier
 gespeicherte Klasse gewinnt immer: `Security.effective_asset_class/1` gibt sie
@@ -131,7 +166,7 @@ und die, die mit **Zuordnung entfernen** im eingebauten Anlageklassen-Baum
 (Klassifizierungen) auf automatisch zurückgesetzt wurden — das leert die
 gespeicherte Klasse, ohne eine abzuleiten.
 
-#### Nicht klassifizierte Wertpapiere finden und korrigieren
+##### Nicht klassifizierte Wertpapiere finden und korrigieren
 
 Eine Suche oder Filterkombination ohne Treffer zeigt einen
 *Keine-Treffer*-Zustand, der die Suche bzw. die aktiven Filter benennt — die
@@ -154,7 +189,7 @@ sie von `effective_asset_class` zurückgegeben, unabhängig davon, was die
 Heuristiken erzeugen würden, sodass die Schnellzuweisung künftige
 Heuristik-Änderungen überlebt.
 
-#### Buchstaben-getrennte Namen aus Portfolio Performance
+##### Buchstaben-getrennte Namen aus Portfolio Performance
 
 Portfolio Performance exportiert Namen manchmal mit einem Leerzeichen zwischen
 jedem Zeichen — z. B. `I b e r d r o l a S . A . A c c i o n e s`. Der
@@ -163,7 +198,7 @@ Tokens sind einzelne Zeichen, mindestens vier Tokens) und führt die Tokens
 zusammen, bevor die Heuristiken laufen, sodass Rechtsform-Suffixe auch aus
 solchen Exporten zuverlässig erkannt werden.
 
-### Verlinkbare Filter
+#### Verlinkbare Filter
 
 Der Filterzustand der Wertpapierliste liegt in der URL; jede gefilterte
 Ansicht lässt sich als Lesezeichen speichern oder verlinken:
@@ -287,7 +322,7 @@ genauso (Issue #1072): Wurde das Wertpapier, das seine Suche gefunden hat
 wurde, schließt sich der Dialog, die Liste lädt neu, und derselbe Hinweis
 nennt den Treffer.
 
-### Klassifikations-Spalten
+#### Klassifikations-Spalten
 
 Neben den Attribut- und Kursspalten bietet die Spaltenauswahl der
 Wertpapierliste einen Eintrag pro Klassifikationsbaum **und Ebene** — für
@@ -301,7 +336,7 @@ Spalte — nicht einsortierte Wertpapiere stets zuletzt — und werden zusammen
 mit der übrigen Spaltenauswahl im Browser gespeichert. Es sind reine
 Anzeige-Spalten; Filter bleiben auf den Attributspalten.
 
-### ISIN-Wechsel (Früher-ISIN-Aliasse)
+#### ISIN-Wechsel (Früher-ISIN-Aliasse)
 
 Wenn eine Kapitalmaßnahme einem Wertpapier eine neue ISIN gibt (eine
 Fusions-Umbenennung, ein Sitzwechsel), den Wechsel aufzeichnen, statt die ISIN
@@ -323,7 +358,7 @@ geändert werden: Ein Doppelgänger ersetzt nie das Kennzeichen, das die
 Exporte tragen. Der Name eines Wertpapiers wird ohne unsichtbare
 Formatzeichen gespeichert.
 
-### Ein doppeltes Wertpapier zusammenführen (ADR-0050 §9)
+#### Ein doppeltes Wertpapier zusammenführen (ADR-0050 §9)
 
 Wenn ein Instrument zweimal existiert — ein Export mit neuerer ISIN wurde
 importiert, bevor der ISIN-Wechsel erfasst war, und legte eine zweite Kopie
@@ -448,7 +483,7 @@ Vergleich der Vermögens-Seite auf dieses Wertpapier um, mit demselben Hinweis
 unter der Performance-Überschrift. Ein Rückgängigmachen gibt es nicht; das
 Protokoll der Zusammenführung und das Audit-Journal zeigen, was sie getan hat.
 
-### Identitätsfelder, die einfrieren (ADR-0050 §11)
+#### Identitätsfelder, die einfrieren (ADR-0050 §11)
 
 Die **Währung eines Wertpapiers friert ein, sobald es eine Transaktion oder
 einen Kurs hat**: Buchungen und Kurshistorie sind in dieser Währung
@@ -464,7 +499,7 @@ Korrektur), sowie `PATCH /api/v1/securities/:id` mit dem MCP-Tool darüber
 Buchungen und Kurse wechselt die Währung weiterhin. Dieselbe Regel gilt für
 Konten, siehe *Konten und Depots* unten.
 
-### Abgeleitete Kennzahlen im Chart-Tab (ADR-0047)
+#### Abgeleitete Kennzahlen im Chart-Tab (ADR-0047)
 
 Der **Chart**-Tab des Detailbereichs trägt die abgeleiteten Kennzahlen des
 Wertpapiers unter der Kurshistorie, die sie beschreiben: **SMA-50** und
@@ -484,7 +519,7 @@ Die Zahlen stehen über den **eigenen** splitbereinigten Schlusskursen in der
 erzeugt keine Renditebeobachtung. **Der Block berichtet, er bewertet nicht** —
 es gibt kein Signal, kein Rating und keine Empfehlung darin.
 
-### Halving-Zyklen im Chart (ADR-0059, ADR-0060)
+#### Halving-Zyklen im Chart (ADR-0059, ADR-0060)
 
 Eine Münze, deren Blockbelohnung sich bei festen Blockhöhen halbiert —
 Bitcoin, Bitcoin Cash, Litecoin —, hat einen Zyklus von einem Halving zum
@@ -675,7 +710,7 @@ Dieselben Zyklen erreichen einen Agenten über API und MCP
 `GET /api/v1/securities/:security_id/cycles` und
 `portfolixir.securities.cycles`, mit jeder Regel im Payload.
 
-### Anleihen: Stammdaten und Kennzahlen (ADR-0052)
+#### Anleihen: Stammdaten und Kennzahlen (ADR-0052)
 
 Ein Wertpapier der Anlageklasse **Anleihe** oder **Staatsanleihe** — gesetzt
 oder aus dem Namen abgeleitet — trägt seine Stammdaten im Wertpapierdialog
@@ -805,7 +840,7 @@ die Hinweise, dass die Anleihe falsch zählt, *wo immer sie bewertet wird* —
 in der Summe einer gehaltenen, den früheren Werten einer verkauften, dem
 Vergleich einer Benchmark —, und sie nennen genau die Zeilen darunter.
 
-### Tab „Termine" (der Kalender des Wertpapiers, ADR-0048)
+#### Tab „Termine" (der Kalender des Wertpapiers, ADR-0048)
 
 Der Tab **Termine** listet die datierten Kalenderfakten des Wertpapiers —
 Geschäftszahlen, Ex-Dividenden- und Zahltag, Ende einer Haltefrist,
@@ -832,7 +867,7 @@ gleichermaßen — erscheint als Karte **Fällig** auf der Übersicht, neben
 *Abweichung vom Ziel* und der Datenqualität. Ein Wertpapier ohne Position
 wird mit *ohne Bestand* markiert statt herausgefiltert.
 
-### Tab „Research“ (das Research-Log des Wertpapiers)
+#### Tab „Research“ (das Research-Log des Wertpapiers)
 
 Der Tab **Research** im Detailbereich ist die menschliche Sicht auf das
 Research-Log des Wertpapiers (ADR-0044): was Betreiber oder Agent über ein
@@ -961,7 +996,7 @@ melden — das kann frühere TTWROR-Werte ändern (#610). **Reaktivieren** im
 selben Menü hebt es auf. Ihr Agent legt ein Wertpapier mit
 `portfolixir.securities.update` und `is_retired` still.
 
-### Tab „Prognosen“ (die festgehaltenen Aussagen zum Wertpapier, ADR-0055)
+#### Tab „Prognosen“ (die festgehaltenen Aussagen zum Wertpapier, ADR-0055)
 
 Der Tab **Prognosen**, nach Research, listet die zum Wertpapier
 festgehaltenen Prognosen — die Aussage, dass es eine Benchmark bis zu
@@ -1002,10 +1037,9 @@ antwortet. Ein Wertpapier mit Prognosen lässt sich nicht löschen, und die
 Lösch-Bestätigung nennt sie unter dem, was blockiert. Wie alle Aussagen
 zusammen getroffen haben, zeigt **Vermögen → Prognosen**.
 
+### Kurse und Charts
 
-## Kurse und Charts
-
-### Kurshistorie
+#### Kurshistorie
 
 Jeder Kurseintrag erfasst ein Datum und einen Decimal-Schlusskurs. Die
 Preishistorie wird persistiert, sodass Wertpapier-Detailcharts aus lokalen
@@ -1113,7 +1147,7 @@ hat, und protokolliert eine Warnung, wenn diese Zahl größer als null ist.
 Wer einen Kurs von Hand bearbeitet, überschreibt weiterhin den gespeicherten
 Wert — auch zuvor synchronisierte.
 
-#### Ein Kurs, der nicht zu den Buchungen passt (Issue #1101)
+##### Ein Kurs, der nicht zu den Buchungen passt (Issue #1101)
 
 Ein Ticker oder eine Online-ID, die auf eine andere Notierung zeigt, speichert
 frische Kurse des falschen Instruments. Der Bestand wird mit ihnen bewertet,
@@ -1180,7 +1214,7 @@ handelt, behält den alten Kurs, und ein manueller Kurs wird nicht
 überschrieben, bis er freigegeben (siehe *Manuelle Kurse freigeben* unten)
 oder von Hand korrigiert wird.
 
-#### Manuelle Kurse freigeben (T-9)
+##### Manuelle Kurse freigeben (T-9)
 
 Jeder Kurs, den die API oder Ihr Agent schreibt, wird als **manuell**
 gespeichert, und ein manueller Kurs gewinnt gegen den des Anbieters. Um Tage
@@ -1242,7 +1276,7 @@ Ihr Agent liest dieselbe Zusammenfassung mit
 `GET /api/v1/securities/:security_id/quotes/manual` (MCP
 `portfolixir.quotes.manual`) und gibt mit `portfolixir.quotes.release` frei.
 
-### Wertpapier-Detailchart
+#### Wertpapier-Detailchart
 
 Ohne ausgewähltes Wertpapier füllt die Wertpapierliste den Arbeitsbereich der
 Seite. Ein Klick auf eine Zeile öffnet `/securities/:id` in einem vertikal

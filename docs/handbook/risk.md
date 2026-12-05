@@ -8,7 +8,40 @@ lang_de: /de/handbook/risk.html
 kind: lookup
 order: 16
 ---
-## Risk (concentration and movement)
+
+## What you see here
+
+The **Risk** tab of Wealth answers one question: how concentrated is the
+portfolio, and how much does it move? It measures the active view, which
+the header names, and it reports without recommending.
+
+At the top are your **Own rules** — the caps, floors and bands you set —
+with what they find, breached and undetermined ones first. Below come the
+**Portfolio metrics** over one year (volatility, maximum drawdown,
+risk-adjusted return, the highest correlation), then **Crashes**: for one
+market crash, the securities that fell furthest, rose or recovered best,
+beside a crash benchmark of your choice. Then follow the **Largest single
+names** with their thresholds, the **Concentration (HHI)** with its band,
+any **Asset-class caps**, and, behind a disclosure, the **Correlations** of
+the largest positions.
+
+{% include screenshot.html name="lookup-risk" alt="The Risk tab with the own rules and their findings above the portfolio metrics and the Crashes section." caption="Breached and undetermined rules come first; a rule's name opens its dialog." %}
+
+## What you can do
+
+- [Write a cap, floor or band of your own](/guides/own-rules.html#writing-a-rule)
+- [See which rules are breached or undetermined](/guides/own-rules.html#reading-the-findings)
+- [Change, rename or retire a rule](/guides/own-rules.html#changing-a-rule-a-new-version-from-a-date)
+- [Read how much the portfolio moves and how concentrated it is](#risk-concentration-and-movement)
+- [Pick a market crash and see which securities fell, rose or recovered best](#crashes)
+- [Choose the crash benchmark, name a window or draw one by hand](#crashes)
+- [Open a crash window in Holdings](#crashes)
+
+## How it is calculated
+
+The full rules of this screen, as your agent and a reviewer read them. Open a section to read it.
+
+### Risk (concentration and movement)
 
 The **Risk** tab of the Wealth area shows two things that answer one question
 — how concentrated is the portfolio, and how much does it move — over the
@@ -67,7 +100,7 @@ The page reports; it does not recommend. The same figures are on
 `GET /api/v1/portfolios/:portfolio_id/risk` and the MCP tool
 `portfolixir.portfolios.risk`, with all three windows.
 
-### Crashes
+#### Crashes
 
 The **Crashes** section answers, for one market crash, which securities fell
 furthest, which rose, and which recovered best afterwards, each beside the

@@ -8,7 +8,38 @@ lang_de: /de/handbook/predictions.html
 kind: lookup
 order: 17
 ---
-## Predictions (how the recorded calls have scored)
+
+## What you see here
+
+The **Predictions** tab of Wealth shows how well the recorded predictions —
+your agent's and your own — have scored, across all securities and
+regardless of the active view. It measures how much weight a call deserves;
+it recommends nothing. Predictions are recorded over the API or MCP, not on
+this page.
+
+Chips at the top narrow the whole page by author and model.
+**Calibration** gives the Brier score beside the reference of 0.25, the
+sharpness, and the hit rate beside the mean stated probability. **By
+probability** splits the calls into five bands, **By author and model** sets
+the operator, the agent and each model side by side, and **All predictions**
+lists every call, newest first, with chips for its status.
+
+{% include screenshot.html name="lookup-predictions" alt="The Predictions tab with the author and model chips above the calibration figures and the list of all predictions." caption="The Brier score stands beside the reference 0.25; lower is better." %}
+
+## What you can do
+
+- [Narrow the report to one author or one model](#predictions-how-the-recorded-calls-have-scored)
+- [Read how well the calls are calibrated](#predictions-how-the-recorded-calls-have-scored)
+- [Compare the calls band by band of stated probability](#predictions-how-the-recorded-calls-have-scored)
+- [Compare the operator, the agent and each model](#predictions-how-the-recorded-calls-have-scored)
+- [Find the open calls whose resolution day has come](#predictions-how-the-recorded-calls-have-scored)
+- [Open a call's security on its Predictions tab](#predictions-how-the-recorded-calls-have-scored)
+
+## How it is calculated
+
+The full rules of this screen, as your agent and a reviewer read them. Open a section to read it.
+
+### Predictions (how the recorded calls have scored)
 
 The **Predictions** tab of the Wealth area (`/predictions`) is the
 calibration report of ADR-0055: how well the recorded predictions — the

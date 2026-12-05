@@ -8,7 +8,26 @@ lang_de: /de/handbook/audit-journal.html
 kind: lookup
 order: 22
 ---
-## Audit-Journal
+
+## Was du hier siehst
+
+Das Audit-Journal listet jede Änderung an deinen Finanzdaten, die neueste zuerst. Jede Zeile sagt, wann sie geschah, in UTC auf die Sekunde; wer sie machte, Operator, Agent mit dem Namen des Tokens darunter, Import oder System; den Vorgang, Angelegt, Geändert, Gelöscht oder Angelegt oder ersetzt; und den Eintrag, den sie betraf, verlinkt auf seine Seite, wo es eine gibt. Die Spalte „Änderung“ nennt je Feld in einer Zeile, was vorher stand und was jetzt steht; die gespeicherten Werte sind darunter eingeklappt. Chips für Akteur und Vorgang, eine Auswahl für die Art, ein Datum „Seit“ und ein Kästchen für Was-wäre-wenn-Szenarien grenzen die Liste ein, und ein Link, den dir dein Agent gibt, öffnet genau die Zeilen, die er gelesen hat. Die Seite liest nur: Nichts auf ihr ändert das Journal.
+
+{% include screenshot.html name="lookup-audit-journal" alt="Das Audit-Journal mit seinen Filtern über der Liste der Einträge, die neuesten zuerst." caption="Jede Zeile sagt, wann, wer, welcher Vorgang und welcher Eintrag; die Spalte „Änderung“ sagt, was sich geändert hat." %}
+
+## Was du tun kannst
+
+- [Sehen, wer was wann geändert hat](#audit-journal)
+- [Die Liste nach Akteur, Vorgang, Art oder Datum eingrenzen](#audit-journal)
+- [Die ganze Geschichte eines Eintrags verfolgen](#audit-journal)
+- [Die Zeilen öffnen, die dein Agent gelesen hat, über den Link, den er dir gibt](#audit-journal)
+- [Ältere Einträge nachladen, eine Seite nach der anderen](#audit-journal)
+
+## So wird gerechnet
+
+Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer sie lesen. Öffne einen Abschnitt, um ihn zu lesen.
+
+### Audit-Journal
 
 Jede Änderung an Finanzdaten wird in einem append-only Audit-Journal in derselben
 Datenbanktransaktion wie die Änderung selbst festgehalten, sodass jedes Anlegen,
