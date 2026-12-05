@@ -1471,4 +1471,146 @@ defmodule PortfolixirWeb.ApiV1TargetsTest do
 
     assert category_id == core.id
   end
+
+  # User story (Sprint 37 A1; #1484, finding R-003; ADR-0040, amendment of
+  # 2026-12-05, points 1 to 3):
+  # As the agent reading a plan whose parent category is left blank over
+  # targeted children,
+  # I want the allocation read to answer the sum the plan editor shows and to
+  # say where each category's target comes from,
+  # so that a portfolio held exactly on plan reads no drift and I never
+  # re-derive a target from the tree.
+  #
+  # Acceptance criteria:
+  # - Core 60 %, Satellite blank over 25 % and 15 %, held 600 / 250 / 150:
+  #   `top_level_target_sum` "1", `unallocated_remainder` "0", `drift_basis`
+  #   "full_plan", and every row's `drift_weight` and `drift_value` are zero.
+  # - Satellite's `target_weight` is "0.40" with `target_source` "children";
+  #   a row with a stored weight says "own".
+  # - `deep_target_sum` stays in the payload and equals the sum minus the
+  #   cash target.
+  # - A category the plan does not name carries `target_source` null, and one
+  #   steered by position rows says "positions".
+  test "a blank parent counts with its children: sum 1, no drift, and each row names its target's source",
+       %{conn: conn} do
+    %{portfolio: portfolio} = world = base_world()
+
+    {:ok, classification} =
+      Classifications.create_classification(Actor.owner_ui(), %{name: "Strategy"})
+
+    category = fn name, parent ->
+      {:ok, category} =
+        Classifications.create_category(Actor.owner_ui(), %{
+          classification_id: classification.id,
+          name: name,
+          parent_id: parent && parent.id
+        })
+
+      category
+    end
+
+    core = category.("Core", nil)
+    satellite = category.("Satellite", nil)
+    sat_one = category.("Sat one", satellite)
+    sat_two = category.("Sat two", satellite)
+
+    deposit!(world, "1000", ~D[2026-01-01])
+
+    held =
+      for {name, ticker, filed_under, price} <- [
+            {"Core fund", "COREF", core, "60"},
+            {"One fund", "ONEF", sat_one, "25"},
+            {"Two fund", "TWOF", sat_two, "15"}
+          ] do
+        security = create_security!(name: name, ticker: ticker, asset_class: "equity")
+
+        {:ok, _} =
+          Classifications.assign_security(
+            Actor.owner_ui(),
+            security.id,
+            classification.id,
+            filed_under.id
+          )
+
+        buy!(world, security, quantity: "10", price: price)
+        put_quote!(security, ~D[2026-06-01], price)
+        security
+      end
+
+    put_json(conn, "/api/v1/portfolios/#{portfolio.id}/targets", %{
+      "classification_id" => classification.id,
+      "targets" => [
+        %{"category_id" => core.id, "target_weight" => "0.6"},
+        %{"category_id" => sat_one.id, "target_weight" => "0.25"},
+        %{"category_id" => sat_two.id, "target_weight" => "0.15"}
+      ]
+    })
+    |> json_response(200)
+
+    path = "/api/v1/portfolios/#{portfolio.id}/allocation?classification_id=#{classification.id}"
+    %{"data" => data} = conn |> get_json(path) |> json_response(200)
+
+    assert data["total_value"] == "1000"
+    assert data["top_level_target_sum"] == "1"
+    assert data["unallocated_remainder"] == "0"
+    assert data["deep_target_sum"] == "1"
+    assert data["drift_basis"] == "full_plan"
+
+    rows = Map.new(data["categories"], &{&1["category_id"], &1})
+    assert map_size(rows) == 4
+
+    assert rows[satellite.id]["target_weight"] == "0.4"
+    assert rows[satellite.id]["target_source"] == "children"
+    assert rows[satellite.id]["child_target_sum"] == "0.4"
+    assert rows[core.id]["target_source"] == "own"
+    assert rows[sat_one.id]["target_source"] == "own"
+    assert rows[sat_two.id]["target_source"] == "own"
+
+    for {_id, row} <- rows do
+      assert row["drift_weight"] == "0", row["name"]
+      assert row["drift_value"] == "0", row["name"]
+    end
+
+    # Position rows steer Sat one from now on, at the same 25 %.
+    [_core_fund, one_fund, _two_fund] = held
+
+    put_json(conn, "/api/v1/portfolios/#{portfolio.id}/targets", %{
+      "classification_id" => classification.id,
+      "targets" => [
+        %{"category_id" => sat_one.id, "security_id" => one_fund.id, "target_weight" => "0.25"}
+      ]
+    })
+    |> json_response(200)
+
+    %{"data" => data} = conn |> get_json(path) |> json_response(200)
+    rows = Map.new(data["categories"], &{&1["category_id"], &1})
+
+    assert rows[sat_one.id]["target_source"] == "positions"
+    assert rows[satellite.id]["target_source"] == "children"
+    assert rows[satellite.id]["target_weight"] == "0.4"
+    assert data["top_level_target_sum"] == "1"
+
+    # The cash target is added to the sum and left out of deep_target_sum.
+    put_json(conn, "/api/v1/portfolios/#{portfolio.id}/cash_target", %{
+      "cash_target_weight" => "0.05"
+    })
+    |> json_response(200)
+
+    %{"data" => data} = conn |> get_json(path) |> json_response(200)
+    assert data["top_level_target_sum"] == "1.05"
+    assert data["deep_target_sum"] == "1"
+
+    # Core is held and no longer named by the plan: no target, from no source.
+    conn
+    |> delete_json("/api/v1/portfolios/#{portfolio.id}/targets/#{core.id}")
+    |> json_response(200)
+
+    %{"data" => data} = conn |> get_json(path) |> json_response(200)
+    core_row = Enum.find(data["categories"], &(&1["category_id"] == core.id))
+
+    assert Map.has_key?(core_row, "target_source")
+    assert core_row["target_source"] == nil
+    assert data["top_level_target_sum"] == "0.45"
+    assert data["deep_target_sum"] == "0.4"
+  end
 end

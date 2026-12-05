@@ -1555,8 +1555,9 @@ defmodule PortfolixirWeb.Api.V1.JSON do
       # the allocated share before the comparison.
       unallocated_remainder: decimal(Map.get(allocation, :unallocated_remainder)),
       drift_basis: Map.get(allocation, :drift_basis),
-      # The per-subtree topmost targeted level, summed (#481 slice 2a fix
-      # round): explains a 0% top-level Σ over a plan steered deeper down.
+      # The plan's sum without the cash target. Since ADR-0040's amendment of
+      # 2026-12-05 it is no figure of its own (`top_level_target_sum` rolls a
+      # blank parent up itself); it stays for readers of the old shape.
       deep_target_sum: decimal(Map.get(allocation, :deep_target_sum)),
       unassigned: allocation_unassigned(allocation.unassigned, include_positions?)
     }
@@ -1719,10 +1720,20 @@ defmodule PortfolixirWeb.Api.V1.JSON do
     }
   end
 
-  # `target_weight` is the category's EFFECTIVE target (ADR-0030 slice 2a):
-  # the sum of its position rows when any exist, else the explicit category
-  # weight. `conflict` flags a diverging explicit weight, `has_stale` a stale
-  # position row filed under the category.
+  # `target_weight` is the category's EFFECTIVE target (ADR-0030 slice 2a;
+  # ADR-0040, amendment of 2026-12-05): the sum of its position rows when any
+  # exist, else the explicit category weight, else the sum of its children's
+  # effective targets. `target_source` says which: "positions", "own",
+  # "children", or null for a category without a target. `conflict` flags a
+  # diverging explicit weight, `has_stale` a stale position row filed under
+  # the category.
+  # The three sources as the strings the contract names; never an atom made
+  # from input, and null where the category has no target.
+  defp target_source(:positions), do: "positions"
+  defp target_source(:own), do: "own"
+  defp target_source(:children), do: "children"
+  defp target_source(nil), do: nil
+
   defp allocation_category(category, include_positions?) do
     base = %{
       category_id: category.category_id,
@@ -1734,6 +1745,7 @@ defmodule PortfolixirWeb.Api.V1.JSON do
       market_value: decimal(category.market_value),
       actual_weight: decimal(category.actual_weight),
       target_weight: decimal(category.target_weight),
+      target_source: target_source(Map.get(category, :target_source)),
       drift_weight: decimal(category.drift_weight),
       drift_value: decimal(category.drift_value),
       child_target_sum: decimal(category.child_target_sum),

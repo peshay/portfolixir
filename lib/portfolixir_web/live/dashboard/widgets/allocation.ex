@@ -382,10 +382,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
           >
             <%= gettext("Σ target top level:") %>
             <%= Format.percent(@allocation.top_level_target_sum) %>%
-            <%= if deep_targets_below?(@allocation) do %>
-              — <%= gettext("targets deeper in the tree:") %>
-              <%= Format.percent(@allocation.deep_target_sum) %>%
-            <% end %>
             <span
               :if={Map.get(@allocation, :drift_basis) == "allocated_portion"}
               data-role="drift-basis"
@@ -692,7 +688,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
                     class={["hint", "target-consistency", subcategory_mismatch?(row) && "is-target-mismatch"]}
                     data-role="target-consistency-hint"
                   >
-                    <%= if Decimal.equal?(row.target_weight, 0) do %>
+                    <%= if no_own_weight?(row) do %>
                       <%= gettext("subcategories Σ") %>
                       <%= Format.percent(row.child_target_sum) %>%
                       <%= gettext("(no own weight)") %>
@@ -1581,15 +1577,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
       is_nil(Map.get(position, :quote_date))
   end
 
-  # The Σ header explains a 0% top level that hides a deeper plan (fix round
-  # F5): only when no top-level category carries an effective target while
-  # deeper categories do.
-  defp deep_targets_below?(allocation) do
-    deep = Map.get(allocation, :deep_target_sum)
-
-    Decimal.equal?(allocation.top_level_target_sum, 0) and
-      not is_nil(deep) and Decimal.compare(deep, 0) == :gt
-  end
+  # A parent whose target is its children's sum (`target_source: :children`,
+  # ADR-0040's amendment of 2026-12-05) has no weight of its own to compare
+  # that sum with, and neither has a parent without a target: the hint states
+  # the children's Σ alone.
+  defp no_own_weight?(row),
+    do: Map.get(row, :target_source) == :children or Decimal.equal?(row.target_weight, 0)
 
   # The subcategory-Σ hint only flags a mismatch when the parent actually
   # carries an own weight to compare against (fix round): with no own

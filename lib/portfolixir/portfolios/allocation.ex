@@ -57,14 +57,23 @@ defmodule Portfolixir.Portfolios.Allocation do
   breakdown carries two derived, display-only figures:
 
   - Each row exposes `child_target_sum`: the sum of the **direct** children's
-    target weights, or `nil` when no direct child carries a target. The UI
+    effective targets, or `nil` when no direct child has one. The UI
     compares it against the row's own `target_weight`.
-  - The breakdown exposes `top_level_target_sum`: the sum of the **root**
-    categories' target weights **plus the cash target**, compared by the UI
+  - The breakdown exposes `top_level_target_sum`: the plan's sum, the **root**
+    categories' effective targets **plus the cash target**, compared by the UI
     against `100%` (`1`) — so the Σ check reflects categories + cash vs 100%.
 
   Both are pure read-time hints; nothing here blocks saving targets, and the
   comparison the UI draws uses exact `Decimal.equal?/2`.
+
+  A category's effective target and the plan's sum come from
+  `Portfolixir.Portfolios.PlanSum`, the function the plan editor calls too
+  (ADR-0040, amendment of 2026-12-05): the position sum where the category
+  has position rows, else its own weight, else the sum of its children's
+  effective targets. Each row names the source it read in `target_source`
+  (`:positions`, `:own`, `:children`, or `nil` without a target), so a blank
+  parent over targeted children carries their sum as its target and counts
+  into the plan's sum with it.
 
   ## View-bound SOLL plans (ADR-0020)
 
@@ -86,8 +95,9 @@ defmodule Portfolixir.Portfolios.Allocation do
 
   - A category's `target_weight` is the **effective** target (ADR-0030): the sum
     of its position rows when any exist (positions are the source of truth),
-    else the explicit category-row weight. `conflict` flags a category whose
-    explicit weight and position sum disagree, `has_stale` one whose position
+    else the explicit category-row weight, else its children's sum. `conflict`
+    flags a category whose explicit weight and position sum disagree,
+    `has_stale` one whose position
     rows include a stale row (its security no longer sits under the filed
     category); both are display-only, nothing is resolved or dropped. The
     Σ figures (`child_target_sum`, `top_level_target_sum`) consume the same
@@ -123,15 +133,17 @@ defmodule Portfolixir.Portfolios.Allocation do
     held-but-unassigned security whose (stale) SOLL row still steers a
     category's Σ shows that SOLL — target, own drift, hint — on its unassigned
     row instead of hiding it.
-  - `deep_target_sum` (fix round) is the per-subtree topmost targeted level,
-    summed across the tree: when no top-level category carries an effective
-    target but deeper categories do, the header can explain the 0% top-level Σ
-    instead of contradicting the visible plan.
+  - `deep_target_sum` is the plan's sum without the cash target. It was a
+    figure of its own (fix round) while the top-level Σ counted only the roots
+    that carry a weight themselves; since ADR-0040's amendment of 2026-12-05
+    the rolled-up sum is the plan's sum, and the field stays for readers of
+    the old shape.
   """
 
   alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Classifications
   alias Portfolixir.Fx
+  alias Portfolixir.Portfolios.PlanSum
   alias Portfolixir.Portfolios.Targets
   alias Portfolixir.Portfolios.Valuation
 
@@ -428,34 +440,41 @@ defmodule Portfolixir.Portfolios.Allocation do
       end)
       |> merge_currency_cash(classification, categories, valuation.cash_balances)
 
-    # ADR-0030 slice 2a: the SOLL side resolves to the EFFECTIVE targets —
-    # a category with position rows is steered by their sum (positions are the
-    # source of truth), everything else by its explicit weight. `kept`,
-    # `child_target_sums` and `top_level_target_sum` all consume the same
-    # effective map, so the Σ family never disagrees with the rows.
+    # The SOLL side resolves to the EFFECTIVE targets, and one function says
+    # what they are and what they sum to (`PlanSum`; ADR-0040, amendment of
+    # 2026-12-05): a category with position rows is steered by their sum
+    # (ADR-0030: positions are the source of truth), else by its own weight,
+    # else by its children's sum. The rows, `kept`, `child_target_sum`,
+    # `top_level_target_sum` and the remainder all read that one answer, and
+    # the plan editor calls the same function, so no surface names another
+    # sum for the plan.
     position_rows_by_category = Enum.group_by(soll.position_targets, & &1.category_id)
     position_sums = position_sums(position_rows_by_category)
-    targets = Map.merge(soll.explicit, position_sums)
     category_flags = category_flags(position_rows_by_category, position_sums, soll.explicit)
+
+    # When cash is distributed into currency buckets (issue #407), the cash
+    # target is not added to the sum: cash is already inside the categories.
+    distribute_cash? = classification.key == "currency"
+
+    plan_sum =
+      PlanSum.compute(categories, soll.explicit, position_sums, cash_target,
+        cash_distributed: distribute_cash?
+      )
+
     # Held is holdings presence (fix round), so the "unheld" SOLL-only rows
     # are exactly the targets on securities with no in-scope holding at all.
     position_soll = position_soll(soll, held_security_ids(valuation))
 
     children_by_parent = Enum.group_by(categories, & &1.parent_id)
     rolled = rolled_values(categories, children_by_parent, own_value_by_category)
-    kept = kept_categories(categories, rolled, targets)
-    child_target_sums = child_target_sums(children_by_parent, targets)
+    kept = kept_categories(categories, rolled, plan_sum)
 
     # ADR-0040: a plan may deliberately allocate less than 100%. The gap is the
     # unallocated remainder, and drift is measured against the portion actually
     # steered so the gap is not distributed across the targeted categories as
     # phantom overweight. `drift_base` is nil for a full plan, which is what
     # keeps a Σ = 1 plan byte-identical to before.
-    distribute_cash? = classification.key == "currency"
-
-    top_level_sum =
-      top_level_target_sum_for(children_by_parent, targets, cash_target, distribute_cash?)
-
+    top_level_sum = plan_sum.sum
     drift_base = drift_base(top_level_sum)
 
     rows =
@@ -469,8 +488,9 @@ defmodule Portfolixir.Portfolios.Allocation do
           %{
             own_value: Map.get(own_value_by_category, category.id, @zero),
             rolled_value: Map.get(rolled, category.id, @zero),
-            target: Map.get(targets, category.id),
-            child_target_sum: Map.get(child_target_sums, category.id),
+            target: PlanSum.target(plan_sum, category.id),
+            target_source: PlanSum.source(plan_sum, category.id),
+            child_target_sum: Map.get(plan_sum.child_sums, category.id),
             flags: Map.get(category_flags, category.id),
             positions:
               category_position_entries(
@@ -504,24 +524,16 @@ defmodule Portfolixir.Portfolios.Allocation do
       top_level_target_sum: top_level_sum,
       # ADR-0040 §1: computed, never stored -- a stored remainder is a second
       # number that can disagree with the weights it derives from.
-      unallocated_remainder: unallocated_remainder(top_level_sum),
+      unallocated_remainder: plan_sum.remainder,
       # AGENTS.md requires a metric to state its computation basis in the
       # payload, and this is the one figure whose base moved.
       drift_basis: if(drift_base, do: "allocated_portion", else: "full_plan"),
-      deep_target_sum: deep_target_sum(children_by_parent, targets),
+      # The sum without the cash target: no longer a figure of its own
+      # (ADR-0030, amendment of 2026-12-05), kept for readers of the old
+      # shape.
+      deep_target_sum: plan_sum.category_sum,
       unassigned: unassigned(unassigned_positions, total, position_soll)
     }
-  end
-
-  # When cash is distributed into currency buckets (issue #407), the cash target
-  # is not added to the top-level sum — cash is already inside the categories.
-  # For all other classifications, the cash target is added as before (#335).
-  defp top_level_target_sum_for(children_by_parent, targets, _cash_target, true) do
-    top_level_target_sum(children_by_parent, targets)
-  end
-
-  defp top_level_target_sum_for(children_by_parent, targets, cash_target, false) do
-    Decimal.add(top_level_target_sum(children_by_parent, targets), cash_target || @zero)
   end
 
   # For the built-in currency classification, cash accounts' deployable balances
@@ -577,71 +589,6 @@ defmodule Portfolixir.Portfolios.Allocation do
       drift_value: Decimal.mult(drift_weight, total),
       distributed: distributed?
     }
-  end
-
-  # Sum of the direct children's target weights per parent, or absent when no
-  # direct child carries a target — so the UI only hints where a comparison is
-  # meaningful. Advisory only; never used to validate or block saving targets.
-  defp child_target_sums(children_by_parent, targets) do
-    children_by_parent
-    |> Map.delete(nil)
-    |> Enum.reduce(%{}, fn {parent_id, children}, acc ->
-      case sum_targets(children, targets) do
-        nil -> acc
-        sum -> Map.put(acc, parent_id, sum)
-      end
-    end)
-  end
-
-  # Sum of the root categories' target weights, used for the "Σ top level"
-  # header hint compared against 100% (the caller adds the cash target on top).
-  # Returns zero when no root has a target.
-  defp top_level_target_sum(children_by_parent, targets) do
-    roots = Map.get(children_by_parent, nil, [])
-    sum_targets(roots, targets) || @zero
-  end
-
-  # The per-subtree topmost targeted level, summed across the tree (fix round
-  # F5): a root contributes its own effective target when it carries one, else
-  # the sum of its subtree's topmost targeted descendants — never both, so
-  # nested targets are not double-counted. The UI uses it to explain a 0%
-  # top-level Σ that hides a plan steered deeper in the tree. Cycles/orphans
-  # are unreachable from the roots and thus simply not counted, like the
-  # top-level sum itself.
-  defp deep_target_sum(children_by_parent, targets) do
-    roots = Map.get(children_by_parent, nil, [])
-    subtree_target_sum(roots, children_by_parent, targets) || @zero
-  end
-
-  defp subtree_target_sum(categories, children_by_parent, targets) do
-    Enum.reduce(categories, nil, fn category, acc ->
-      subtree =
-        case Map.get(targets, category.id) do
-          nil ->
-            children_by_parent
-            |> Map.get(category.id, [])
-            |> subtree_target_sum(children_by_parent, targets)
-
-          weight ->
-            weight
-        end
-
-      case subtree do
-        nil -> acc
-        value -> Decimal.add(acc || @zero, value)
-      end
-    end)
-  end
-
-  # Adds the target weights of the categories that actually carry one. Returns
-  # nil when none of them do, so callers can tell "no targets" from "sum is 0".
-  defp sum_targets(categories, targets) do
-    Enum.reduce(categories, nil, fn category, acc ->
-      case Map.get(targets, category.id) do
-        nil -> acc
-        weight -> Decimal.add(acc || @zero, weight)
-      end
-    end)
   end
 
   # Groups each valued position under the category it is directly assigned to,
@@ -895,12 +842,13 @@ defmodule Portfolixir.Portfolios.Allocation do
 
   # A row survives when its subtree holds value or it carries a target; ancestors
   # of any survivor are kept too, so the tree never shows an orphaned child.
-  defp kept_categories(categories, rolled, targets) do
+  defp kept_categories(categories, rolled, plan_sum) do
     parent_by_id = Map.new(categories, &{&1.id, &1.parent_id})
 
     directly_kept =
       for category <- categories,
-          positive?(Map.get(rolled, category.id, @zero)) or Map.has_key?(targets, category.id),
+          positive?(Map.get(rolled, category.id, @zero)) or
+            PlanSum.has_target?(plan_sum, category.id),
           into: MapSet.new(),
           do: category.id
 
@@ -942,11 +890,6 @@ defmodule Portfolixir.Portfolios.Allocation do
       do: top_level_sum
   end
 
-  defp unallocated_remainder(top_level_sum) do
-    remainder = Decimal.sub(@one, top_level_sum)
-    if Decimal.gt?(remainder, @zero), do: remainder, else: @zero
-  end
-
   # One division per target rather than a shared scale factor multiplied in:
   # ADR-0016 keeps exact fixtures exact by avoiding a compounded intermediate.
   defp drift_target(target_weight, nil), do: target_weight
@@ -978,10 +921,13 @@ defmodule Portfolixir.Portfolios.Allocation do
       own_market_value: values.own_value,
       market_value: values.rolled_value,
       actual_weight: actual,
-      # The EFFECTIVE target (ADR-0030): the position sum when position rows
-      # exist, else the explicit category weight; `conflict`/`has_stale`
-      # surface a divergent explicit weight or a stale position row.
+      # The EFFECTIVE target (`PlanSum`): the position sum when position rows
+      # exist, else the explicit category weight, else the children's sum;
+      # `target_source` says which (`:positions`, `:own`, `:children`, nil
+      # without a target), and `conflict`/`has_stale` surface a divergent
+      # explicit weight or a stale position row.
       target_weight: target_weight,
+      target_source: values.target_source,
       # Whether the active plan steers this category at all — the one fact
       # `target_weight` (0 when absent) cannot tell apart from a target of 0.
       # The policy-rules read (ADR-0049 §3) needs it: a drift against no

@@ -393,6 +393,13 @@ describe("Portfolixir MCP tools", () => {
     assert.match(allocation?.description ?? "", /effective/i);
     assert.match(allocation?.description ?? "", /conflict/);
     assert.match(allocation?.description ?? "", /has_stale/);
+    // Sprint 37 A1 (ADR-0040, amendment of 2026-12-05): a category's target
+    // has three sources and the row names the one it read; the top-level sum
+    // rolls a blank parent up, so no sentence explains a 0% top level.
+    assert.match(allocation?.description ?? "", /target_source says which \(positions, own, children; null: no target\)/);
+    assert.match(allocation?.description ?? "", /else its own weight, else its children's sum/);
+    assert.match(allocation?.description ?? "", /top_level_target_sum is the roots' targets plus the cash target/);
+    assert.doesNotMatch(allocation?.description ?? "", /untargeted top level/);
     assert.match(allocation?.description ?? "", /not yet held/i);
     assert.doesNotMatch(allocation?.description ?? "", /explicit category rows/);
 
