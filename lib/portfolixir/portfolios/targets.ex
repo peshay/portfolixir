@@ -337,6 +337,20 @@ defmodule Portfolixir.Portfolios.Targets do
     end
   end
 
+  # A plan **version** by id, for the doors that act on one (delete,
+  # duplicate, activate, rename). The row without a classification is where
+  # a view's cash target is stored and no version of a tree (ADR-0027, note
+  # of 2026-12-05), so those doors do not find it: deleting it would take the
+  # view's cash target, and a copy of it activated would archive it.
+  # `set_cash_target/4` writes and clears that row, and a view's delete
+  # removes it with the view.
+  defp fetch_version(plan_or_id) do
+    case fetch_plan(plan_or_id) do
+      {:ok, %TargetPlan{classification_id: nil}} -> {:error, :not_found}
+      found_or_not -> found_or_not
+    end
+  end
+
   @doc """
   Whether a write may go into this plan version (#1187; ADR-0027 §3 and its
   note of 2026-10-08): `:ok` for an active or a draft version,
@@ -943,6 +957,10 @@ defmodule Portfolixir.Portfolios.Targets do
   while the version still has that status, in the same transaction;
   otherwise nothing is deleted.
 
+  The row a view's cash target is stored on (no classification) is no
+  version: this, `duplicate_plan/3`, `activate_plan/2` and `rename_plan/3`
+  answer `{:error, :not_found}` for its id.
+
   Returns `{:ok, %TargetPlan{}}`, `{:error, :not_found}`, `{:error,
   :plan_archived}` (the version named as active or draft was archived in the
   meantime, the refusal the plan-addressed writes give) or `{:error,
@@ -950,7 +968,7 @@ defmodule Portfolixir.Portfolios.Targets do
   named, and is not archived).
   """
   def delete_plan_version(%Actor{} = actor, plan_or_id, opts \\ []) do
-    with {:ok, plan} <- fetch_plan(plan_or_id) do
+    with {:ok, plan} <- fetch_version(plan_or_id) do
       delete_plan_rows(actor, plan, Keyword.get(opts, :expect_status))
     end
   end
@@ -1065,7 +1083,7 @@ defmodule Portfolixir.Portfolios.Targets do
   `{:error, %Ecto.Changeset{}}`.
   """
   def duplicate_plan(%Actor{} = actor, plan_or_id, attrs \\ %{}) do
-    with {:ok, source} <- fetch_plan(plan_or_id) do
+    with {:ok, source} <- fetch_version(plan_or_id) do
       copy_attrs = %{
         portfolio_id: source.portfolio_id,
         view_id: attr(attrs, :view_id, source.view_id),
@@ -1128,7 +1146,7 @@ defmodule Portfolixir.Portfolios.Targets do
   `{:error, :not_found}`, or `{:error, %Ecto.Changeset{}}`.
   """
   def activate_plan(%Actor{} = actor, plan_or_id) do
-    with {:ok, plan} <- fetch_plan(plan_or_id) do
+    with {:ok, plan} <- fetch_version(plan_or_id) do
       if plan.status == "active" do
         {:ok, plan}
       else
@@ -1172,7 +1190,7 @@ defmodule Portfolixir.Portfolios.Targets do
         {:error, :invalid_name}
 
       trimmed ->
-        with {:ok, plan} <- fetch_plan(plan_or_id) do
+        with {:ok, plan} <- fetch_version(plan_or_id) do
           journaled_update(actor, plan, %{name: trimmed}, "target_plan")
         end
     end

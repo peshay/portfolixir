@@ -4747,7 +4747,12 @@ Beispiel-Payloads für Konten:
   Die Zeile, deren `classification_id` `null` ist, ist der Speicherort des
   Cash-Ziels einer Ansicht, keine Version eines Baums; sie wird gelistet,
   weil der Lesezugriff jede Planzeile des Portfolios listet, und ein mit
-  `classification_id` eingegrenzter lässt sie weg. Optionales
+  `classification_id` eingegrenzter lässt sie weg. Die vier
+  Versions-Endpunkte unten (Duplizieren, Aktivieren, Umbenennen, Löschen)
+  antworten für ihre id mit `404` und schreiben nichts: Das Cash-Ziel wird
+  allein über `PUT /api/v1/portfolios/:portfolio_id/cash_target` geschrieben
+  und gelöscht, und die Zeile geht mit ihrer Ansicht, wenn die Ansicht
+  gelöscht wird. Optionales
   `classification_id`
   schränkt auf einen Baum ein; ein Wert, der keine id ist, wird ignoriert,
   und alle Pläne werden gelistet. Nur der **aktive** Plan eines Geltungsbereichs

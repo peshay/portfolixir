@@ -1162,7 +1162,12 @@ der Antworten auf Duplizieren, Aktivieren, Umbenennen und Löschen tragen kein
 `cash_target_weight` mehr; es war auf jeder Version null. Das Cash-Ziel liest
 `GET /api/v1/portfolios/:portfolio_id/cash_target`
 (`portfolixir.portfolios.cash_target`), ein `PUT` mit `null` löscht es. Eine
-Kopie eines Plans trägt kein Cash-Ziel.
+Kopie eines Plans trägt kein Cash-Ziel. Die Zeile des Plan-Lesezugriffs, deren
+`classification_id` `null` ist, ist der Speicherort des Cash-Ziels einer
+Ansicht und keine Version: Die Endpunkte zum Duplizieren, Aktivieren,
+Umbenennen und Löschen und ihre Werkzeuge antworten für ihre id jetzt mit
+`404`, wo sie mit 200 oder 201 antworteten und ein Löschen oder eine
+aktivierte Kopie das Cash-Ziel der Ansicht mitnahm.
 
 **Das Speichern im Plan-Editor folgt festen Regeln**
 (Issues #1520, #1521, #1533 und #1532; ADR-0030, Ergänzung vom 2026-12-05;

@@ -5095,21 +5095,21 @@ const declaredTools: DeclaredTool[] = [
   tool(
     "portfolixir.plans.list",
     "List plan versions",
-    "List a portfolio's SOLL plan versions (ADR-0027): active first, then drafts and archived plans, each with name, status and scope (view_id, classification_id). A version carries no cash target: it is the view's (portfolixir.portfolios.cash_target). Optional classification_id scopes to one tree.",
+    "List a portfolio's SOLL plan versions (ADR-0027): active first, then drafts, archived, with name, status and scope (view_id, classification_id). A version carries no cash target: it is the view's (portfolixir.portfolios.cash_target), and its row (null classification_id) is no version. classification_id scopes to one tree.",
     plansListSchema,
     plansListZ
   ),
   tool(
     "portfolixir.plans.duplicate",
     "Duplicate a plan into a draft",
-    "Copy a plan version (its category and position targets, not the view's cash target) into a DRAFT of the same scope. Optional name (default: '<source> (copy)'). The active plan keeps steering the allocation until the draft is activated; edit the draft through the target writes' plan_id.",
+    "Copy a plan version (its category and position targets, not the view's cash target) into a DRAFT of the same scope. Optional name (default: '<source> (copy)'). The active plan keeps steering until the draft is activated; edit it through the target writes' plan_id.",
     planDuplicateSchema,
     planDuplicateZ
   ),
   tool(
     "portfolixir.plans.activate",
     "Activate a plan version",
-    "Make a draft or archived plan version the ACTIVE plan of its scope; the previously active plan is archived in the same transaction. Activating the already-active plan is a no-op.",
+    "Make a draft or archived plan version the ACTIVE plan of its scope; the previously active one is archived in the same transaction. Activating the active plan is a no-op.",
     planIdSchema,
     planIdZ
   ),

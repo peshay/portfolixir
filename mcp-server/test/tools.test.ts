@@ -642,6 +642,24 @@ describe("Portfolixir MCP tools", () => {
     assert.doesNotMatch(describe("portfolixir.plans.delete"), /actual-only/);
   });
 
+  // User story (Sprint 37 closing act, L; ADR-0027, note of 2026-12-05):
+  // As an agent that takes a plan id from portfolixir.plans.list,
+  // I want the list to say that the row a view's cash target is stored on
+  // is no version,
+  // so that I do not hand its id to the delete, the copy, the activation
+  // or the rename, which answer 404 for it.
+  //
+  // Acceptance criteria:
+  // - portfolixir.plans.list names that row by its null classification_id
+  //   and says it is no version.
+  // - portfolixir.plans.delete still deletes "one plan version".
+  it("says the cash target's row is no version on the plans list (S37 closing act)", () => {
+    const describe = (name: string) => listTools().find((tool) => tool.name === name)?.description ?? "";
+
+    assert.match(describe("portfolixir.plans.list"), /its row \(null classification_id\) is no version/);
+    assert.match(describe("portfolixir.plans.delete"), /^Delete one plan version /);
+  });
+
   it("routes snapshot tools to the snapshots API with decimal-string output", async () => {
     const { client, requests } = createRecordingClient({
       data: { id: 3, name: "Before restructuring", as_of: "2026-02-15", view_id: null }

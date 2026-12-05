@@ -6080,7 +6080,7 @@
             {
               "name": "portfolixir.plans.list",
               "title": "List plan versions",
-              "description": "List a portfolio's SOLL plan versions (ADR-0027): active first, then drafts and archived plans, each with name, status and scope (view_id, classification_id). A version carries no cash target: it is the view's (portfolixir.portfolios.cash_target). Optional classification_id scopes to one tree.",
+              "description": "List a portfolio's SOLL plan versions (ADR-0027): active first, then drafts, archived, with name, status and scope (view_id, classification_id). A version carries no cash target: it is the view's (portfolixir.portfolios.cash_target), and its row (null classification_id) is no version. classification_id scopes to one tree.",
               "inputSchema": {
                 "type": "object",
                 "additionalProperties": false,
@@ -6108,7 +6108,7 @@
             {
               "name": "portfolixir.plans.duplicate",
               "title": "Duplicate a plan into a draft",
-              "description": "Copy a plan version (its category and position targets, not the view's cash target) into a DRAFT of the same scope. Optional name (default: '<source> (copy)'). The active plan keeps steering the allocation until the draft is activated; edit the draft through the target writes' plan_id. A timeout or lost connection answers outcome unknown (ApiOutcomeUnknownError): it may have committed, so re-read before retrying; a retry can duplicate it.",
+              "description": "Copy a plan version (its category and position targets, not the view's cash target) into a DRAFT of the same scope. Optional name (default: '<source> (copy)'). The active plan keeps steering until the draft is activated; edit it through the target writes' plan_id. A timeout or lost connection answers outcome unknown (ApiOutcomeUnknownError): it may have committed, so re-read before retrying; a retry can duplicate it.",
               "inputSchema": {
                 "type": "object",
                 "additionalProperties": false,
@@ -6137,7 +6137,7 @@
             {
               "name": "portfolixir.plans.activate",
               "title": "Activate a plan version",
-              "description": "Make a draft or archived plan version the ACTIVE plan of its scope; the previously active plan is archived in the same transaction. Activating the already-active plan is a no-op.",
+              "description": "Make a draft or archived plan version the ACTIVE plan of its scope; the previously active one is archived in the same transaction. Activating the active plan is a no-op.",
               "inputSchema": {
                 "type": "object",
                 "additionalProperties": false,
