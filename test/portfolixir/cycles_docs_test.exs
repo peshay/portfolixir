@@ -1,6 +1,8 @@
 defmodule Portfolixir.CyclesDocsTest do
   use ExUnit.Case, async: true
 
+  alias Portfolixir.DocsHandbook
+
   # User story (Sprint 29 H9, #1450; FR-58, ADR-0059 §11, ADR-0060 §8 and
   # §11; the coverage rule):
   # As the operator who reads the handbook, or the agent that reads the API
@@ -32,7 +34,7 @@ defmodule Portfolixir.CyclesDocsTest do
   # - The development guide says what PORTFOLIXIR_BACKGROUND_FETCH=off
   #   leaves off: logo discovery, quotes, FX, news and the chain read.
 
-  defp normalized(path), do: path |> File.read!() |> String.replace(~r/\s+/, " ")
+  defp normalized(path), do: path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
 
   defp section(path, from, to) do
     text = normalized(path)
