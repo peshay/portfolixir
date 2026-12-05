@@ -935,39 +935,28 @@ defmodule Portfolixir.Portfolios.Targets do
   end
 
   @doc """
-  Removes the addressed **active** plan for `(portfolio, view, classification)`
-  (default `view: nil` = Gesamt), on behalf of `actor`: every target hanging
-  off it, one journaled delete per row, then the plan row and with it the
-  plan's cash target (E25 S6, F43: the `plan_id` foreign key's cascade stays
-  as a backstop that finds nothing left). Draft/archived versions of the scope
-  are untouched. After this `plan_exists?/3` is `false`, so the portfolio page
-  falls back to IST-only for that `(view, classification)`. Returns
-  `{:ok, count}` with the number of plan rows removed (0 when there was none).
+  Deletes one plan **version** by id (any status), on behalf of `actor`: the
+  one way a plan is deleted (ADR-0027, note of 2026-12-05: a delete removes
+  the version its caller names, never another one that became active in the
+  meantime). Its targets are deleted first, one journaled delete per row
+  (F43), then the plan row. Deleting the active version leaves the scope
+  without a plan of this classification (`plan_exists?/3` is `false`);
+  draft and archived versions of the scope are untouched.
+
+  A caller that showed the version to somebody passes `expect_status:`, the
+  status it showed. The plan row is locked, and the delete happens only
+  while the version still has that status, in the same transaction;
+  otherwise nothing is deleted.
+
+  Returns `{:ok, %TargetPlan{}}`, `{:error, :not_found}`, `{:error,
+  :plan_archived}` (the version named as active or draft was archived in the
+  meantime, the refusal the plan-addressed writes give) or `{:error,
+  {:plan_status_changed, status}}` (it has another status than the one
+  named, and is not archived).
   """
-  def delete_plan(%Actor{} = actor, portfolio_id, classification_id, opts \\ [])
-      when is_integer(portfolio_id) and is_integer(classification_id) do
-    view_id = view_id(Keyword.get(opts, :view))
-
-    case get_active_plan(portfolio_id, classification_id, view_id) do
-      nil ->
-        {:ok, 0}
-
-      %TargetPlan{} = plan ->
-        with {:ok, _} <- delete_plan_rows(actor, plan) do
-          {:ok, 1}
-        end
-    end
-  end
-
-  @doc """
-  Deletes one plan **version** by id (any status), on behalf of `actor` — the
-  cleanup path for drafts and archived plans. Its targets are deleted first,
-  one journaled delete per row (F43). Returns `{:ok, %TargetPlan{}}` or
-  `{:error, :not_found}`.
-  """
-  def delete_plan_version(%Actor{} = actor, plan_or_id) do
+  def delete_plan_version(%Actor{} = actor, plan_or_id, opts \\ []) do
     with {:ok, plan} <- fetch_plan(plan_or_id) do
-      delete_plan_rows(actor, plan)
+      delete_plan_rows(actor, plan, Keyword.get(opts, :expect_status))
     end
   end
 
@@ -1029,9 +1018,10 @@ defmodule Portfolixir.Portfolios.Targets do
 
   # One plan: locked first, so no target lands on it after its targets were
   # read; its targets per row, journaled; then the plan row, journaled.
-  defp delete_plan_rows(actor, %TargetPlan{id: plan_id}) do
+  defp delete_plan_rows(actor, %TargetPlan{id: plan_id}, expected_status \\ nil) do
     Repo.transaction(fn ->
       with {:ok, plan} <- lock_plan(plan_id),
+           :ok <- expected_status(plan, expected_status),
            {:ok, _} <- plan_id |> targets_of_plan() |> delete_targets(actor),
            {:ok, deleted} <- journaled_delete(actor, plan, "target_plan") do
         deleted
@@ -1040,6 +1030,15 @@ defmodule Portfolixir.Portfolios.Targets do
       end
     end)
   end
+
+  # Read under the plan row's lock, so no activation can land between the
+  # check and the delete.
+  defp expected_status(_plan, nil), do: :ok
+  defp expected_status(%TargetPlan{status: status}, status), do: :ok
+  defp expected_status(%TargetPlan{status: "archived"}, _expected), do: {:error, :plan_archived}
+
+  defp expected_status(%TargetPlan{status: status}, _expected),
+    do: {:error, {:plan_status_changed, status}}
 
   defp lock_plan(plan_id) do
     case Repo.one(from(p in TargetPlan, where: p.id == ^plan_id, lock: "FOR UPDATE")) do

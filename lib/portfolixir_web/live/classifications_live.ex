@@ -2085,32 +2085,46 @@ defmodule PortfolixirWeb.ClassificationsLive do
     end
   end
 
+  # "Delete plan" deletes the version on the screen, by its id, and only
+  # while it still has the status the editor loaded (S37 L2, #1533, R-029;
+  # ADR-0027, note of 2026-12-05). The context checks that under the plan
+  # row's lock, in the delete's transaction. Another writer who activated a
+  # successor, or this very draft, meanwhile changed what the click would
+  # do, so it is refused as the save is (#1187) and the editor reloads on
+  # that version as it is now.
   defp delete_soll_plan(socket) do
-    with %{id: portfolio_id} <- socket.assigns.portfolio,
-         classification_id when is_integer(classification_id) <- socket.assigns.selected_id do
-      # A non-active version deletes just that version (ADR-0027); the active
-      # plan keeps the ADR-0020 scope semantics (Wealth page → actual-only).
-      case socket.assigns.soll do
-        %{editing_version?: true, plan: %{id: plan_id}} ->
-          # Already deleted elsewhere (other tab, API, MCP) is not an error —
+    case socket.assigns.soll do
+      %{plan: %{id: plan_id, status: status} = plan} ->
+        case Targets.delete_plan_version(Actor.owner_ui(), plan_id, expect_status: status) do
+          {:ok, _} ->
+            {:noreply, plan_deleted(socket)}
+
+          # Already deleted elsewhere (other tab, API, MCP) is not an error:
           # the version is gone either way (review finding).
-          case Targets.delete_plan_version(Actor.owner_ui(), plan_id) do
-            {:ok, _} -> :ok
-            {:error, :not_found} -> :ok
-          end
+          {:error, :not_found} ->
+            {:noreply, plan_deleted(socket)}
 
-        _ ->
-          Targets.delete_plan(Actor.owner_ui(), portfolio_id, classification_id,
-            view: socket.assigns.active_view_id
-          )
-      end
+          {:error, reason} ->
+            {:noreply,
+             socket
+             |> failure(plan_not_deleted_error(plan, reason))
+             |> assign(soll_plan_id: plan_id, soll_refused: nil)
+             |> load_soll()}
+        end
 
-      {:noreply,
-       socket |> assign(:soll_plan_id, nil) |> success(gettext("Plan deleted")) |> load_soll()}
-    else
-      _ -> {:noreply, socket}
+      # A form prefilled by a copy over a scope without a plan: nothing is
+      # stored, so nothing is deleted and nothing is claimed; the prefill
+      # goes and the editor shows what is there.
+      %{} ->
+        {:noreply, socket |> assign(:soll_plan_id, nil) |> load_soll()}
+
+      nil ->
+        {:noreply, socket}
     end
   end
+
+  defp plan_deleted(socket),
+    do: socket |> assign(:soll_plan_id, nil) |> success(gettext("Plan deleted")) |> load_soll()
 
   # The save's answer says what it did (ADR-0030, amendment of 2026-12-05):
   # a save that changed nothing wrote nothing, and does not read "saved".
@@ -3612,6 +3626,28 @@ defmodule PortfolixirWeb.ClassificationsLive do
       true ->
         gettext("A target must lie between 0 and 100 %")
     end
+  end
+
+  # The only status a version can take besides "archived" after the editor
+  # loaded it is "active" (a draft or an archived version activated).
+  defp plan_not_deleted_error(plan, :plan_archived) do
+    StoredText.isolate(
+      gettext(
+        "Not deleted: “%{name}” was archived in the meantime and steers nothing. It is shown as it is now; delete it again if it should go.",
+        name: StoredText.slot(:name)
+      ),
+      name: plan.name
+    )
+  end
+
+  defp plan_not_deleted_error(plan, {:plan_status_changed, _status}) do
+    StoredText.isolate(
+      gettext(
+        "Not deleted: “%{name}” was activated in the meantime and steers this view. It is shown as it is now; delete it again if it should go.",
+        name: StoredText.slot(:name)
+      ),
+      name: plan.name
+    )
   end
 
   defp plan_archived_error(plan) do

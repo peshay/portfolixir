@@ -376,4 +376,200 @@ defmodule PortfolixirWeb.ClassificationsPlanVersionsTest do
     assert has_element?(view, "[data-role=soll-archived-note]")
     refute has_element?(view, "#soll-plan-form button[type=submit]")
   end
+
+  # User story (S37 L2, #1533; R-029 of the architecture review of
+  # 2026-11-24, its run with the assertions turned round; ADR-0027, note of
+  # 2026-12-05):
+  # As the operator clicking "Delete plan" on a version that another writer
+  # (a second tab, the agent) gave another status after I loaded it,
+  # I want the click to name the version on my screen and to be refused
+  # when that version is no longer what the screen showed,
+  # so that a plan I never saw is never deleted, and "Plan deleted" is said
+  # only of the plan I was looking at.
+  #
+  # Acceptance criteria:
+  # - The editor shows the active plan; another writer activates a
+  #   successor. The click deletes nothing: the successor keeps steering
+  #   with its targets, the version on screen is kept, now archived.
+  # - The page answers in its alert region, as the save does: "Not deleted:
+  #   “Plan” was archived in the meantime…", the name in <bdi>, brought into
+  #   view and focused, and the editor reloads on that version, read-only.
+  # - A second click, on the version as it now shows, deletes that version
+  #   and no other, and answers "Plan deleted".
+  # - A draft that was activated in the meantime is not deleted either: the
+  #   answer says it steers the view now, and the editor shows it as active.
+  # - A version that is simply gone still answers "Plan deleted".
+  # - The refusal reads in German on a German page.
+  test "Delete plan refuses when a successor was activated meanwhile", %{conn: conn} do
+    %{portfolio: portfolio, classification: classification, equity: equity} = plan_world()
+    owner = Actor.owner_ui()
+
+    [original] = Targets.list_plans(portfolio.id, classification_id: classification.id)
+    {:ok, view, _html} = live_drained(conn, "/classifications/#{classification.id}")
+    assert has_element?(view, "input[name='weights[#{equity.id}]'][value='80']")
+
+    # Another writer duplicates the plan, edits the copy and activates it.
+    {:ok, successor} = Targets.duplicate_plan(owner, original.id, %{name: "Successor"})
+
+    {:ok, _} =
+      Targets.set_targets(
+        owner,
+        portfolio.id,
+        classification.id,
+        [%{category_id: equity.id, target_weight: Decimal.new("0.7")}],
+        plan: successor.id
+      )
+
+    {:ok, _} = Targets.activate_plan(owner, successor.id)
+
+    view |> element("button[phx-click='delete_soll_plan']") |> render_click()
+
+    # Nothing is deleted: the plan that steers was never on the screen.
+    assert [
+             %{id: successor_id, status: "active"},
+             %{id: original_id, status: "archived"}
+           ] =
+             portfolio.id
+             |> Targets.list_plans(classification_id: classification.id)
+             |> Enum.sort_by(& &1.status)
+
+    assert {successor_id, original_id} == {successor.id, original.id}
+
+    [steering] = Targets.list_targets(portfolio.id, plan: successor.id)
+    assert Decimal.equal?(steering.target_weight, Decimal.new("0.7"))
+    [kept] = Targets.list_targets(portfolio.id, plan: original.id)
+    assert Decimal.equal?(kept.target_weight, Decimal.new("0.8"))
+
+    assert has_element?(
+             view,
+             "#classifications-result-alert",
+             "Not deleted: “Plan” was archived in the meantime and steers nothing. " <>
+               "It is shown as it is now; delete it again if it should go."
+           )
+
+    assert view |> element("#classifications-result-alert") |> render() =~ "<bdi>Plan</bdi>"
+    refute render(view) =~ "Plan deleted"
+    assert_push_event(view, "focus-into-view", %{id: "classifications-result"})
+
+    # The editor reloads on the version it showed, as it is now.
+    assert has_element?(view, "[data-role=soll-archived-note]")
+    assert has_element?(view, "input[name='weights[#{equity.id}]'][value='80']")
+
+    # The second click names the same version, now with the status shown.
+    html = view |> element("button[phx-click='delete_soll_plan']") |> render_click()
+    assert html =~ "Plan deleted"
+
+    assert [%{id: ^successor_id, status: "active"}] =
+             Targets.list_plans(portfolio.id, classification_id: classification.id)
+
+    [steering] = Targets.list_targets(portfolio.id, plan: successor.id)
+    assert Decimal.equal?(steering.target_weight, Decimal.new("0.7"))
+    assert has_element?(view, "input[name='weights[#{equity.id}]'][value='70']")
+  end
+
+  test "Delete plan refuses a draft that was activated meanwhile", %{conn: conn} do
+    %{portfolio: portfolio, classification: classification} = plan_world()
+    owner = Actor.owner_ui()
+
+    [original] = Targets.list_plans(portfolio.id, classification_id: classification.id)
+    {:ok, draft} = Targets.duplicate_plan(owner, original.id, %{name: "Next"})
+
+    {:ok, view, _html} = live_drained(conn, "/classifications/#{classification.id}")
+    view |> element("form.soll-plan-picker") |> render_change(%{"soll_plan" => "#{draft.id}"})
+    assert has_element?(view, ".soll-plan-versions button[phx-click=activate_soll_plan]")
+
+    {:ok, _} = Targets.activate_plan(owner, draft.id)
+
+    view |> element("button[phx-click='delete_soll_plan']") |> render_click()
+
+    assert %{status: "active"} =
+             portfolio.id
+             |> Targets.list_plans(classification_id: classification.id)
+             |> Enum.find(&(&1.id == draft.id))
+
+    assert [_target] = Targets.list_targets(portfolio.id, plan: draft.id)
+
+    assert has_element?(
+             view,
+             "#classifications-result-alert",
+             "Not deleted: “Next” was activated in the meantime and steers this view. " <>
+               "It is shown as it is now; delete it again if it should go."
+           )
+
+    assert_push_event(view, "focus-into-view", %{id: "classifications-result"})
+
+    # Shown as it is now: the active plan has no "Activate this plan".
+    refute has_element?(view, ".soll-plan-versions button[phx-click=activate_soll_plan]")
+    refute has_element?(view, "[data-role=soll-archived-note]")
+  end
+
+  test "Delete plan on an active plan that is gone answers as before", %{conn: conn} do
+    %{portfolio: portfolio, classification: classification} = plan_world()
+
+    [original] = Targets.list_plans(portfolio.id, classification_id: classification.id)
+    {:ok, view, _html} = live_drained(conn, "/classifications/#{classification.id}")
+
+    {:ok, _} = Targets.delete_plan_version(Actor.owner_ui(), original.id)
+
+    html = view |> element("button[phx-click='delete_soll_plan']") |> render_click()
+    assert html =~ "Plan deleted"
+    assert html =~ "Create plan"
+  end
+
+  # A copy prefilled over a view without a plan stores nothing, so the
+  # click has no version to name: it deletes nothing and claims nothing.
+  test "Delete plan on an unsaved copy drops the copy and claims nothing", %{conn: conn} do
+    %{portfolio: portfolio, classification: classification, equity: equity} = plan_world()
+    {:ok, named} = Portfolixir.Buckets.create_view(Actor.owner_ui(), %{name: "Stocks"})
+
+    {:ok, view, _html} =
+      live_drained(conn, "/classifications/#{classification.id}?view=#{named.id}")
+
+    view |> element("#soll-copy-form-empty") |> render_change(%{"copy_from" => "total"})
+    assert has_element?(view, "input[name='weights[#{equity.id}]'][value='80']")
+
+    html = view |> element("button[phx-click='delete_soll_plan']") |> render_click()
+
+    refute html =~ "Plan deleted"
+    assert html =~ "Create plan"
+    assert [_everything] = Targets.list_plans(portfolio.id, classification_id: classification.id)
+  end
+
+  test "the delete's refusal reads in German", %{conn: conn} do
+    %{portfolio: portfolio, classification: classification} = plan_world()
+    owner = Actor.owner_ui()
+
+    [original] = Targets.list_plans(portfolio.id, classification_id: classification.id)
+
+    {:ok, view, _html} =
+      conn
+      |> PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie("portfolixir_locale", "de")
+      |> live_drained("/classifications/#{classification.id}")
+
+    {:ok, successor} = Targets.duplicate_plan(owner, original.id, %{name: "Successor"})
+    {:ok, _} = Targets.activate_plan(owner, successor.id)
+
+    view |> element("button[phx-click='delete_soll_plan']") |> render_click()
+
+    assert has_element?(
+             view,
+             "#classifications-result-alert",
+             "Nicht gelöscht: „Plan“ wurde inzwischen archiviert und steuert nichts. " <>
+               "Der Plan wird im jetzigen Stand gezeigt; erneut löschen, wenn er weg soll."
+           )
+
+    # The other refusal, on a draft activated meanwhile.
+    {:ok, draft} = Targets.duplicate_plan(owner, successor.id, %{name: "Next"})
+    view |> element("form.soll-plan-picker") |> render_change(%{"soll_plan" => "#{draft.id}"})
+    {:ok, _} = Targets.activate_plan(owner, draft.id)
+
+    view |> element("button[phx-click='delete_soll_plan']") |> render_click()
+
+    assert has_element?(
+             view,
+             "#classifications-result-alert",
+             "Nicht gelöscht: „Next“ wurde inzwischen aktiviert und steuert diese Ansicht. " <>
+               "Der Plan wird im jetzigen Stand gezeigt; erneut löschen, wenn er weg soll."
+           )
+  end
 end
