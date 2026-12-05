@@ -23,6 +23,12 @@
 //   name; the arrow key reaches the result and Escape clears the field and
 //   the list; the index the build writes (/search.json) holds every page of
 //   both languages as HTML text, no Markdown;
+// - the start page (S5, board 02 A), in English and German, is wide and
+//   has no sidebar: a top bar with the logo, the main entries, the search
+//   (behind the menu on the phone) and EN/DE; the headline, two buttons to
+//   the install guide and the features, one large picture that loads; the
+//   six feature groups, each with its picture and its link; and what
+//   Portfolixir is not, with its link; its search finds „Zielgewicht“ too;
 // - no page is wider than the phone's screen;
 // - the scheme the browser asks for is the scheme the page draws.
 //
@@ -67,6 +73,23 @@ const SEARCH = {
   query: "Zielgewicht",
   expect: { path: "/de/handbook/classifications-and-targets.html", title: "Klassifizierungen und Ziele" },
 };
+
+// The start page in each language, and where its links lead.
+const START_PAGES = [
+  {
+    url: "/de/index.html",
+    install: "/de/guides/install.html",
+    features: "/de/features.html",
+    not: "/de/features.html#was-portfolixir-nicht-ist",
+    search: true,
+  },
+  {
+    url: "/index.html",
+    install: "/guides/install.html",
+    features: "/features.html",
+    not: "/features.html#what-portfolixir-is-not",
+  },
+];
 
 // A file of the built site for a request path, or null; never a file
 // outside the site.
@@ -216,10 +239,10 @@ function checkTemplate(spec, shown, width, fail) {
 // Types the query into the page's search field (the sidebar's at desk
 // width; on the phone the one behind the top bar's search button) and reads
 // what it lists, then what the arrow key and Escape do.
-async function checkSearch(page, width, fail) {
+async function checkSearch(page, width, fail, where = ".docs-sidebar") {
   let field;
   if (width >= 1200) {
-    field = page.locator(".docs-sidebar .doc-search-input");
+    field = page.locator(`${where} .doc-search-input`);
   } else {
     const toggle = page.locator(".docs-topbar .docs-search-toggle > summary");
     if ((await toggle.count()) !== 1 || !(await toggle.isVisible())) return fail("no search button in the top bar");
@@ -256,6 +279,54 @@ async function checkSearch(page, width, fail) {
   }));
   if (after.value !== "" || after.listed !== 0 || after.shown) fail(`Escape leaves ${JSON.stringify(after)}`);
   if (!after.focused) fail("Escape does not return to the search field");
+}
+
+// What the start page shows (board 02 A).
+function readStart(page) {
+  return page.evaluate(() => {
+    const shown = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
+    const href = (a) => (a ? new URL(a.href).pathname + new URL(a.href).hash : null);
+    const top = document.querySelector(".home-top");
+    const hero = document.querySelector(".home-hero img");
+    return {
+      sidebar: !!document.querySelector(".docs-sidebar"),
+      top: shown(top),
+      logo: shown(top && top.querySelector(".docs-logo")),
+      entries: top ? [...top.querySelectorAll(".home-nav a")].filter(shown).length : 0,
+      search: shown(top && top.querySelector(".home-search .doc-search-input")),
+      menu: shown(top && top.querySelector(".home-menu > summary")),
+      lang: shown(top && top.querySelector(".docs-lang-switch")),
+      h1: !!document.querySelector(".home-hero h1"),
+      buttons: [...document.querySelectorAll(".home-cta a")].map(href),
+      hero: !!hero && hero.complete && hero.naturalWidth > 0,
+      groups: [...document.querySelectorAll(".home-group")].map((group) => ({
+        picture: !!group.querySelector("img"),
+        title: !!group.querySelector("h3"),
+        link: !!group.querySelector("a[href]"),
+      })),
+      not: href(document.querySelector(".home-not a")),
+    };
+  });
+}
+
+function checkStart(spec, shown, width, fail) {
+  if (shown.sidebar) fail("the start page has a sidebar");
+  if (!shown.top || !shown.logo || !shown.lang) fail("the top bar lacks the logo or EN/DE");
+  if (width >= 1200) {
+    if (shown.entries < 5) fail(`the top bar shows ${shown.entries} main entries`);
+    if (!shown.search) fail("the top bar shows no search field");
+  } else if (!shown.menu) {
+    fail("the phone's top bar has no menu");
+  }
+  if (!shown.h1) fail("no headline");
+  if (JSON.stringify(shown.buttons) !== JSON.stringify([spec.install, spec.features]))
+    fail(`the buttons lead to ${JSON.stringify(shown.buttons)}`);
+  if (!shown.hero) fail("the large picture does not load");
+  if (shown.groups.length !== 6) fail(`${shown.groups.length} feature groups, not six`);
+  shown.groups.forEach((group, at) => {
+    if (!group.picture || !group.title || !group.link) fail(`feature group ${at + 1} lacks its picture, title or link`);
+  });
+  if (shown.not !== spec.not) fail(`„not“ links to ${shown.not}, not ${spec.not}`);
 }
 
 // The index the build writes: every page of the navigation of both
@@ -328,6 +399,26 @@ async function main() {
           }
           checkFrame(await readFrame(page), scheme, fail);
           checkTemplate(spec, await readTemplate(page), width, fail);
+        }
+
+        for (const spec of START_PAGES) {
+          const fail = (message) => findings.push(`${scheme} ${width}px ${spec.url}: ${message}`);
+          const response = await page.goto(base + spec.url, { waitUntil: "load" });
+          checks++;
+          if (!response || response.status() !== 200) {
+            fail(`answers ${response && response.status()}`);
+            continue;
+          }
+          checkFrame(await readFrame(page), scheme, fail);
+          // The large picture is in view, so it loads even as a lazy one.
+          await page
+            .waitForFunction(() => {
+              const img = document.querySelector(".home-hero img");
+              return !img || (img.complete && img.naturalWidth > 0);
+            }, null, { timeout: 10000 })
+            .catch(() => {});
+          checkStart(spec, await readStart(page), width, fail);
+          if (spec.search && width >= 1200) await checkSearch(page, width, fail, ".home-top .home-search");
         }
 
         {

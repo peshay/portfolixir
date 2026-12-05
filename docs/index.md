@@ -1,84 +1,78 @@
 ---
 layout: docs
-title: Local portfolio tracking
-description: Portfolixir public documentation for local portfolio tracking.
+shell: home
+title: Your portfolio, reproducible
+description: Portfolixir recomputes every figure of your portfolio from your own bookings, on a screen for you and through an interface for your AI agent.
+lang: en
+lang_en: /index.html
+lang_de: /de/index.html
 ---
 
-# Local portfolio tracking
+<section class="home-hero">
+  <div>
+    <h1>Your portfolio, reproducible. For you and your agent.</h1>
+    <p>Portfolixir recomputes every figure from your bookings: holdings, returns, allocation and targets. You see it on a screen, and your AI agent reads the same figures through an interface. You run it yourself, and your data stays with you.</p>
+    <div class="home-cta">
+      <a class="is-primary" href="{{ '/guides/install.html' | relative_url }}">Get started in 10 minutes</a>
+      <a class="is-secondary" href="{{ '/features.html' | relative_url }}">See the features</a>
+    </div>
+  </div>
+  <div class="home-shot">
+    {% include screenshot.html name="dashboard" alt="The overview with its widgets" width="1440" height="2160" %}
+  </div>
+</section>
 
-Portfolixir is a Phoenix portfolio tracker, self-hosted today, with two
-first-class users: the person who owns the portfolio, and the LLM agent they
-run. What it knows is reachable through a local JSON API and an MCP companion,
-and it is also visible on a screen — the same values, not a second pipeline.
-One dataset, one instance, one operator — no cloud, no tenancy, no broker.
-Records are auditable manual transactions, derived holdings, and stored quote
-history.
+<h2 class="home-section-title">What Portfolixir can do</h2>
 
-The web UI is open by default and locked by one variable
-(`PORTFOLIXIR_UI_PASSWORD`, ADR-0045); the instance binds loopback unless told
-otherwise and refuses requests under a foreign `Host`. Run it behind your own
-reverse proxy. There is no upgrade guarantee and no claim of production
-readiness.
+<div class="home-groups">
+  <article class="home-group">
+    {% include screenshot.html name="lookup-imports" alt="" %}
+    <div class="home-group-body">
+      <h3>Bookings and import</h3>
+      <p>Bring your history from Portfolio Performance. The preview shows what will be booked before anything is booked.</p>
+      <a href="{{ '/handbook/imports.html' | relative_url }}">To imports →</a>
+    </div>
+  </article>
+  <article class="home-group">
+    {% include screenshot.html name="lookup-wealth" alt="" %}
+    <div class="home-group-body">
+      <h3>Value and performance</h3>
+      <p>Time-weighted return, internal rate of return, contribution per position and cash flow, every figure with the basis it was computed on.</p>
+      <a href="{{ '/handbook/wealth.html' | relative_url }}">To wealth →</a>
+    </div>
+  </article>
+  <article class="home-group">
+    {% include screenshot.html name="lookup-classifications-and-targets" alt="" %}
+    <div class="home-group-body">
+      <h3>Allocation and targets</h3>
+      <p>Sort your securities into your own trees, set target weights and read the drift, without Portfolixir telling you what to do.</p>
+      <a href="{{ '/handbook/classifications-and-targets.html' | relative_url }}">To targets →</a>
+    </div>
+  </article>
+  <article class="home-group">
+    {% include screenshot.html name="widgets" alt="" width="1440" height="1771" %}
+    <div class="home-group-body">
+      <h3>Dashboards</h3>
+      <p>Put together your own overviews from widgets, or take one of the starters.</p>
+      <a href="{{ '/handbook/overview-and-dashboards.html' | relative_url }}">To dashboards →</a>
+    </div>
+  </article>
+  <article class="home-group">
+    {% include screenshot.html name="lookup-securities" alt="" %}
+    <div class="home-group-body">
+      <h3>Research and your agent</h3>
+      <p>A research log per security that never overwrites, and a connection for your own AI agent.</p>
+      <a href="{{ '/integration/connect-an-agent.html' | relative_url }}">Connect your agent →</a>
+    </div>
+  </article>
+  <article class="home-group">
+    {% include screenshot.html name="lookup-audit-journal" alt="" %}
+    <div class="home-group-body">
+      <h3>Data quality and journal</h3>
+      <p>What does not add up is shown, with the way to correct it. Every change to your bookings stands in the journal.</p>
+      <a href="{{ '/handbook/audit-journal.html' | relative_url }}">To the journal →</a>
+    </div>
+  </article>
+</div>
 
-## Current Scope
-
-The application is intentionally scoped to local portfolio records. It stays
-small, deterministic, and available through the web UI, JSON API, and MCP
-companion.
-
-- Create securities, portfolios, cash accounts, and depots.
-- Record manual transactions across the Portfolio Performance kinds (buy, sell,
-  dividend, interest, deposit, removal, fee, tax, tax refund, cash transfer,
-  and the delivery/transfer kinds) and derive holdings with cost basis and
-  unrealized profit/loss.
-- Bulk-import Portfolio Performance CSV/JSON v1 exports through a
-  preview-and-apply Imports view with content-hash idempotency.
-- Organise securities into classification trees (custom plus built-in
-  asset-class and currency trees), set per-category target weights, and read a
-  target/actual allocation breakdown with per-category drift.
-- Value multi-currency holdings and cash through stored exchange rates (EUR hub).
-- Scope wealth into buckets and views (ADR-0018) to report on subsets.
-- Store and display quote history with a security detail chart, and review
-  performance (TTWROR) and income (dividends/interest) reports.
-- Audit every financial write through an append-only journal.
-
-Read [Features](features.html) first for what Portfolixir does that a newcomer
-should know, each claim with the page that shows it, and what it is not. Open
-the [App Handbook](product-documentation.html) for the product walkthrough,
-[Home Deployment](home-deployment.html) for a local Docker Compose setup, or
-[API and MCP](integration/api-and-mcp.html) for integration details.
-
-## Product Workflow
-
-1. Create securities, a portfolio, and depots linked to cash accounts — or
-   bulk-import a Portfolio Performance export to seed all of them at once.
-2. Record manual transactions, or apply the imported ones after previewing.
-3. Review holdings, cost basis, and unrealized profit/loss derived from history.
-4. Organise securities into classification trees and set per-category targets.
-5. Read the target/actual allocation breakdown with drift to plan rebalancing.
-6. Store quote history, inspect charts, and review performance and income.
-
-## Theme, Accent, and Language
-
-The UI supports System, Light, and Dark themes, Violet, Teal, and Coral accent
-choices, and English and German language switching. The initial state follows
-the browser language and system theme. Language, theme, and accent are runtime
-preferences and do not affect persisted financial values.
-
-## API and MCP
-
-Supported local actions are available through `/api/v1`. The MCP companion
-lives in `mcp-server/` and wraps that API so MCP clients use the same local
-application contract as other integrations. The supported routes and tools are
-documented in [API and MCP](integration/api-and-mcp.html).
-
-## Architecture
-
-For a high-level view of how Portfolixir is built, see the
-[Architecture Overview](architecture.html) and the
-[Architecture Decisions](decisions/index.html) log.
-
-## Development
-
-Start with the [Story Workflow](development/story-workflow.html) and
-[Development Guide](development/guide.html) before changing behavior.
+<p class="home-not"><strong>What Portfolixir is not:</strong> no broker and no trading; it places no order and moves no money. It gives no investment advice and runs no language model of its own. It prepares decisions, and you make them. <a href="{{ '/features.html#what-portfolixir-is-not' | relative_url }}">More about it →</a></p>

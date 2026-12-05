@@ -201,6 +201,83 @@ defmodule Portfolixir.DocsSiteTest do
     end
   end
 
+  # User story (Sprint 36 S5):
+  # As a person who opens portfolixir.app for the first time, in English or
+  # in German,
+  # I want a start page that says in one sentence what Portfolixir is, shows
+  # it, and leads me to install it or to see what it can do, in my words,
+  # so that I am not met by a decision record, a variable or a module name
+  # before I know what the product is for.
+  #
+  # Acceptance criteria:
+  # - docs/index.md and docs/de/index.md are the start page in English and
+  #   German, drawn wide without the sidebar (`shell: home`), each with the
+  #   language-switcher front matter.
+  # - Neither names an ADR, an environment variable, a module or Phoenix.
+  # - Each leads to the install guide and to the features page by its two
+  #   buttons, shows the six feature groups of board 02, each with a picture
+  #   and a link, and says what Portfolixir is not, with a link to the
+  #   features page's section on it.
+  # - The technical facts the start page held before Sprint 36 stand in the
+  #   home deployment guide in both languages: the UI password variable, the
+  #   loopback bind, the refusal of a foreign Host, ADR-0045.
+  test "the start page is written for people, in both languages" do
+    pages = [
+      {"docs/index.md", "en", "/guides/install.html", "/features.html",
+       "/features.html#what-portfolixir-is-not"},
+      {"docs/de/index.md", "de", "/de/guides/install.html", "/de/features.html",
+       "/de/features.html#was-portfolixir-nicht-ist"}
+    ]
+
+    for {path, lang, install, features, not_section} <- pages do
+      assert File.exists?(path), "#{path} does not exist"
+      page = File.read!(path)
+
+      for {word, pattern} <- [
+            {"an ADR", ~r/ADR-?\d/},
+            {"an environment variable", ~r/PORTFOLIXIR_\w+|PHX_\w+/},
+            {"a module", ~r/Portfolixir\.[A-Z]\w+/},
+            {"Phoenix", ~r/Phoenix/}
+          ] do
+        refute page =~ pattern, "#{path} names #{word}: #{inspect(Regex.run(pattern, page))}"
+      end
+
+      assert page =~ ~r/\A---\nlayout: docs\n/
+      assert page =~ ~r/^shell: home$/m, "#{path} is not drawn as the start page"
+      assert page =~ ~r/^lang: #{lang}$/m
+      assert page =~ ~r{^lang_en: /index.html$}m
+      assert page =~ ~r{^lang_de: /de/index.html$}m
+
+      assert page =~ ~s(class="home-cta")
+      assert page =~ ~s(href="{{ '#{install}' | relative_url }}")
+      assert page =~ ~s(href="{{ '#{features}' | relative_url }}")
+      assert page =~ ~s(href="{{ '#{not_section}' | relative_url }}")
+
+      groups = Regex.scan(~r/<article class="home-group">.*?<\/article>/s, page)
+      assert length(groups) == 6, "#{path} shows #{length(groups)} feature groups, not six"
+
+      for [group] <- groups do
+        assert group =~ "include screenshot.html", "#{path}: a group without its picture"
+        assert group =~ "href=", "#{path}: a group without its link"
+      end
+    end
+
+    for {path, facts} <- [
+          {"docs/home-deployment.md",
+           ["`PORTFOLIXIR_UI_PASSWORD`", "loopback", "refuses foreign `Host` names", "ADR-0045"]},
+          {"docs/de/home-deployment.md",
+           [
+             "`PORTFOLIXIR_UI_PASSWORD`",
+             "Loopback",
+             "weist es fremde `Host`-Namen ab",
+             "ADR-0045"
+           ]}
+        ],
+        fact <- facts do
+      assert path |> File.read!() |> String.replace(~r/\s+/, " ") =~ fact, "#{path} lacks #{fact}"
+    end
+  end
+
   # --- helpers ---------------------------------------------------------------
 
   defp navigation(path), do: YamlElixir.read_from_file!(path)
