@@ -14,7 +14,9 @@
 // and save stand on one line with the note under them, and at 390 px the
 // label stands above the field and its save, which share a line; the
 // plan's table fits its frame (the band around 901 px is the polish list's
-// issue 1329, where a draft's cash hint pushed the weights out of view);
+// issue 1329, where a draft's cash hint pushed the weights out of view)
+// and its rows reach the frame's right edge (at 390 px they ended short of
+// it while the phone's rule drew the table as a block);
 // on the archived version the plan's fields are disabled and the row's are
 // not. Last, at 1200 px, it types a figure into the field and presses
 // Enter, as the operator does: the answer names the figure, the table's
@@ -72,6 +74,15 @@ function measure(page) {
       buttonDisabled: button.disabled,
       planSaveText: planSave ? planSave.textContent.trim() : null,
       table: wrapper && { width: wrapper.scrollWidth, client: wrapper.clientWidth, box: box(wrapper) },
+      // How far the shortest row of the plan's table ends before the
+      // frame's inner right edge.
+      rowsShort:
+        wrapper && table
+          ? round(
+              wrapper.getBoundingClientRect().left + wrapper.clientLeft + wrapper.clientWidth -
+                Math.min(...Array.from(table.querySelectorAll("tr")).map((row) => row.getBoundingClientRect().right))
+            )
+          : null,
       cells: table
         ? Array.from(table.querySelectorAll("th, td"))
             .filter((cell) => cell.scrollWidth > cell.clientWidth + 1)
@@ -132,6 +143,7 @@ function check(seen, state, width, font) {
   if (seen.table.width > seen.table.client + 1)
     fail("the plan's table scrolls inside its frame: " + seen.table.width + " > " + seen.table.client);
   if (seen.cells.length > 0) fail("cells overflow: " + seen.cells.join(" | "));
+  if (seen.rowsShort > 1) fail("the plan's rows end " + seen.rowsShort + " px short of the frame's right edge");
   if (!seen.read || seen.read.inputs !== 0) fail("no row without a field for the cash target", seen.read);
   else if (seen.read.text !== "Cash-Ziel der Ansicht oben geändert, zählt hier mit 5 %")
     fail("the cash row reads „" + seen.read.text + "“");
