@@ -29,6 +29,43 @@ neuen Seite.
 - [Bedienung](/de/handbook/interface.html)
 - [Audit-Journal](/de/handbook/audit-journal.html)
 
+## Überblick
+
+Portfolixir ist eine selbst gehostete, lokal-first Phoenix-Anwendung für die
+Verwaltung eines einzelnen Portfolio-Workflows. Sie ist bewusst eng gefasst:
+
+- Manuelles Anlegen von Wertpapieren, Portfolio, Konten und Transaktionen.
+- Massenimport von Portfolio-Performance-Transaktionsexporten im Format
+  CSV/JSON v1 über einen Vorschau-und-Anwenden-Workflow.
+- Bestände werden aus der Transaktionshistorie abgeleitet, mit Einstandswert und
+  nicht realisiertem Gewinn/Verlust.
+- Klassifizierungsbäume ordnen Wertpapiere; Zielgewichte je Kategorie treiben
+  eine SOLL/IST-Allokationsaufschlüsselung mit Drift.
+- Mehrwährungs-Portfolios werden über gespeicherte Wechselkurse bewertet.
+- Wertpapierpreise werden als Kurshistorie gespeichert und in einem
+  Wertpapier-Detailchart angezeigt.
+- Unterstützte Funktionen sind über die UI, die JSON-API und den
+  MCP-Begleitdienst verfügbar.
+- Keine Broker-Synchronisierung, keine Bank-Synchronisierung, keine
+  Handels-Engine, kein Zahlungs-Flow, kein Order-Flow, kein Rebalancing, keine
+  Dokumentenerfassung und kein KI-gestütztes Verhalten.
+
+## Kern-Workflow
+
+1. Lege ein oder mehrere Wertpapiere mit grundlegenden Identifikationsdaten an.
+2. Lege ein Geldkonto und ein Depot an und verknüpfe sie (nirgendwo eine
+   Portfolio-Entscheidung — siehe unten).
+3. Erfasse manuelle Kauf- und Verkauftransaktionen mit Decimal-basierten Mengen-
+   und Preiswerten.
+4. Importiere optional einen Portfolio-Performance-Transaktionsexport über
+   Imports, prüfe die Vorschau, ordne fehlende Konten zu und wende dann atomar an
+   (das interne Default-Portfolio, das ein erster Import anlegt, bleibt auch
+   dann bestehen, wenn der Import fehlschlägt).
+5. Öffne die Bestandsansicht, um die aktuelle Position je Wertpapier zu prüfen.
+6. Erfasse Wertpapierkurse im Zeitverlauf und behalte die Historie für
+   reproduzierbare Charts.
+7. Prüfe aktuelle Bestände und das Verhalten der Kurscharts direkt in der App.
+
 <script>
   // A section of the former single page has moved to its own page
   // (Sprint 36): an old link's #anchor goes on to where its text stands.
@@ -61,7 +98,6 @@ neuen Seite.
   "income-dividenden-und-zinsen": "/de/handbook/wealth.html#income-dividenden-und-zinsen",
   "inferenz-der-anlageklasse": "/de/handbook/securities.html#inferenz-der-anlageklasse",
   "isin-wechsel-früher-isin-aliasse": "/de/handbook/securities.html#isin-wechsel-früher-isin-aliasse",
-  "kern-workflow": "/de/features.html#kern-workflow",
   "klassifikations-spalten": "/de/handbook/securities.html#klassifikations-spalten",
   "klassifizierungen-ziele-und-allokation": "/de/handbook/classifications-and-targets.html#klassifizierungen-ziele-und-allokation",
   "konten-und-depots": "/de/handbook/accounts-and-depots.html#konten-und-depots",
@@ -99,7 +135,6 @@ neuen Seite.
   "wertpapiere": "/de/handbook/securities.html#wertpapiere",
   "während-eine-kurve-neu-berechnet-wird": "/de/handbook/wealth.html#während-eine-kurve-neu-berechnet-wird",
   "zusammenführungen-adr-0050-12": "/de/handbook/accounts-and-depots.html#zusammenführungen-adr-0050-12",
-  "überblick": "/de/features.html#überblick",
   "übersichts-seite": "/de/handbook/overview-and-dashboards.html#übersichts-seite"
 };
     var anchor = decodeURIComponent(window.location.hash.slice(1));
