@@ -892,6 +892,11 @@ divide every target by that 60 %.
   not mention the cash target and no test pins the case. The question is
   whether a cash target alone opens target mode, and what its drift is
   measured against.
+- **Decided by the owner on 2026-12-05** (the Sprint 37 planning
+  session): (a), and a cash target is measured against the whole
+  portfolio and never scaled; a cash target alone keeps target mode. The
+  record is ADR-0040's amendment of 2026-12-05; the plan is
+  `sprint-plan-2026-12-05-sprint37.md`.
 
 **AD-4. Coverage both ways (R-099 (M1-06), R-100 (M2-02) to R-104 (M2-06), R-059 (O4-08)). Yours: three scope
 questions; the rest is decided.** AGENTS.md lets a capability ship over API
