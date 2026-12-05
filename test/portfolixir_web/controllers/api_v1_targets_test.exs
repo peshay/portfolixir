@@ -238,9 +238,119 @@ defmodule PortfolixirWeb.ApiV1TargetsTest do
     assert data["cash"]["target_weight"] == "0.05"
     assert data["top_level_target_sum"] == "0.05"
 
+    # ADR-0040, amendment of 2026-12-05, point 4 (S37 A2, R-027): the cash
+    # target is a share of the whole and is never scaled, so the cash row
+    # drifts by its actual weight minus the stored 0.05, and names that
+    # target. Before, 0.05 was divided by the sum it alone made.
+    assert data["cash"]["drift_target_weight"] == "0.05"
+
+    assert Decimal.equal?(
+             Decimal.new(data["cash"]["drift_weight"]),
+             Decimal.sub(
+               Decimal.div(Decimal.new("120"), Decimal.new("1320")),
+               Decimal.new("0.05")
+             )
+           )
+
     [category] = data["categories"]
     # Shrunk from 1 (securities-only) to 1200/1320 once cash joins the basis.
     refute category["actual_weight"] == "1"
+    # No category target: no target the drift was measured against.
+    assert category["drift_target_weight"] == nil
+  end
+
+  # User story:
+  # As an API client (and the LLM I connect over MCP) steering by a cash
+  # target, alone or beside category targets,
+  # I want each drift served with the target it was measured against,
+  # so that I read "3 pp over" for 8 % of cash held against 5 % and never
+  # divide to check a drift.
+  #
+  # Acceptance criteria (ADR-0040, amendment of 2026-12-05, points 4 to 6):
+  # - A cash target alone: the cash row's drift_weight is actual − target.
+  # - Short of 100 % with a cash target: a category's drift is measured
+  #   against target × (1 − cash target) / (sum − cash target), served as
+  #   drift_target_weight, a Decimal string; the cash row's against its own.
+  test "the cash row drifts against its stored target, and a row names its drift target",
+       %{conn: conn} do
+    world = base_world()
+    %{portfolio: portfolio} = world
+
+    {:ok, classification} =
+      Classifications.create_classification(Actor.owner_ui(), %{name: "Strategy"})
+
+    {:ok, core} =
+      Classifications.create_category(Actor.owner_ui(), %{
+        classification_id: classification.id,
+        name: "Core"
+      })
+
+    security = create_security!(name: "Core Equity", ticker: "CORE", asset_class: "equity")
+
+    {:ok, _} =
+      Classifications.assign_security(Actor.owner_ui(), security.id, classification.id, core.id)
+
+    # 920 bought of 1000 deposited: 80 stays as cash, 8 % of the basis.
+    deposit!(world, "1000", ~D[2026-01-01])
+    buy!(world, security, quantity: "10", price: "92")
+    put_quote!(security, ~D[2026-06-01], "92")
+
+    patched =
+      patch_json(conn, "/api/v1/portfolios/#{portfolio.id}", %{
+        "portfolio" => %{"cash_target_weight" => "0.05"}
+      })
+
+    assert json_response(patched, 200)
+
+    read = fn ->
+      get_json(
+        conn,
+        "/api/v1/portfolios/#{portfolio.id}/allocation?classification_id=#{classification.id}"
+      )
+      |> json_response(200)
+      |> Map.fetch!("data")
+    end
+
+    # A cash target alone (R-027: this read "92 pp below target").
+    cash_only = read.()
+    assert cash_only["total_value"] == "1000"
+    assert cash_only["top_level_target_sum"] == "0.05"
+    assert cash_only["cash"]["actual_weight"] == "0.08"
+    assert cash_only["cash"]["target_weight"] == "0.05"
+    assert cash_only["cash"]["drift_weight"] == "0.03"
+    assert cash_only["cash"]["drift_target_weight"] == "0.05"
+    assert cash_only["cash"]["drift_value"] == "30"
+    # Nothing is scaled: the categories carry none of the sum.
+    assert cash_only["drift_basis"] == "full_plan"
+    assert [%{"drift_target_weight" => nil}] = cash_only["categories"]
+
+    # Core 0.55 beside it: the sum is 0.6, and Core fills what the cash
+    # target leaves, 0.55 × 0.95 / 0.55 = 0.95.
+    set =
+      put_json(conn, "/api/v1/portfolios/#{portfolio.id}/targets", %{
+        "classification_id" => classification.id,
+        "targets" => [%{"category_id" => core.id, "target_weight" => "0.55"}]
+      })
+
+    assert json_response(set, 200)
+
+    short = read.()
+    assert short["top_level_target_sum"] == "0.6"
+    assert short["unallocated_remainder"] == "0.4"
+    assert short["drift_basis"] == "allocated_portion"
+
+    assert [row] = short["categories"]
+    assert row["target_weight"] == "0.55"
+    assert row["actual_weight"] == "0.92"
+    assert row["drift_target_weight"] == "0.95"
+    assert row["drift_weight"] == "-0.03"
+    assert row["drift_value"] == "-30"
+
+    assert short["cash"]["drift_target_weight"] == "0.05"
+    assert short["cash"]["drift_weight"] == "0.03"
+
+    # A position without a target of its own names none.
+    assert [%{"target_weight" => nil, "drift_target_weight" => nil}] = row["positions"]
   end
 
   test "requires classification_id for the allocation endpoint", %{conn: conn} do
@@ -1309,9 +1419,15 @@ defmodule PortfolixirWeb.ApiV1TargetsTest do
 
     view_draft_drift = read_positions.("?min_drift=0&plan_id=#{view_draft.id}")
 
+    # The draft sums to 0.5 with the view's cash target of 0.1, so its
+    # position target fills what that cash target leaves (ADR-0040,
+    # amendment of 2026-12-05, point 5; S37 A2): 0.4 × 0.9 / 0.4 = 0.9, and
+    # the security, all of the basis, drifts by 1 − 0.9. It was 1 − 0.4 / 0.5
+    # = 0.2 while the cash target was divided too. Against Gesamt's cash
+    # target of 0.4 it would be 1 − 0.4 × 0.6 / 0.4 = 0.4.
     assert Decimal.equal?(
              Decimal.new(elem(hd(drifts.(view_draft_drift)), 1)),
-             Decimal.new("0.2")
+             Decimal.new("0.1")
            )
 
     # The writes' refusals, on both reads.

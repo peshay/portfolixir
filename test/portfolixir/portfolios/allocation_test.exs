@@ -2394,4 +2394,458 @@ defmodule Portfolixir.Portfolios.AllocationTest do
       assert Decimal.equal?(allocation.unallocated_remainder, Decimal.new("0.2"))
     end
   end
+
+  # User story:
+  # As a portfolio maintainer (and the agent I connect over the API and MCP)
+  # who steers a cash quote beside my categories,
+  # I want the cash target read as a share of the whole portfolio and the
+  # category targets as filling what it leaves,
+  # so that a portfolio held exactly on a plan that is short of 100 % reads
+  # a drift of 0 on every row, the cash row included.
+  #
+  # Acceptance criteria (ADR-0040, amendment of 2026-12-05, points 4 to 6):
+  # - The cash row's drift is its actual weight minus its stored target, in
+  #   every plan; the cash target is never scaled.
+  # - Where the plan's sum S is above 0 and below 1 and the categories carry
+  #   S − c (c the cash target), a category's or a position's target t is
+  #   compared as t × (1 − c) / (S − c). Without a cash target that is t / S,
+  #   at a sum of 1 it is t, above 1 nothing is scaled.
+  # - Every row and position entry with a target carries
+  #   `drift_target_weight`, the target its drift was measured against;
+  #   a row or an entry without a target carries nil.
+  # - The amendment's five worked examples hold as exact Decimals.
+  describe "the cash target is a share of the whole (S37 A2, #1484, R-027)" do
+    defp d(string), do: Decimal.new(string)
+
+    defp assert_exact(%Decimal{} = actual, expected, label) do
+      assert Decimal.equal?(actual, d(expected)),
+             "#{label}: expected #{expected}, got #{Decimal.to_string(actual)}"
+    end
+
+    defp assert_exact(other, expected, label),
+      do: flunk("#{label}: expected #{expected}, got #{inspect(other)}")
+
+    defp category_targets!(world, classification, entries) do
+      {:ok, _} =
+        Targets.set_targets(
+          Actor.owner_ui(),
+          world.portfolio.id,
+          classification.id,
+          Enum.map(entries, fn {category, weight} ->
+            %{"category_id" => category.id, "target_weight" => weight}
+          end)
+        )
+
+      :ok
+    end
+
+    defp cash_target!(world, weight) do
+      {:ok, _} = Portfolios.set_cash_target(Actor.owner_ui(), world.portfolio, d(weight))
+      :ok
+    end
+
+    test "example 1: Core 60, Satellite blank over 25 and 15, held on plan: every drift 0" do
+      world = base_world()
+
+      {classification, c} =
+        tree!([
+          {"Core", nil},
+          {"Satellite", nil},
+          {"Sat one", "Satellite"},
+          {"Sat two", "Satellite"}
+        ])
+
+      deposit!(world, "1000", ~D[2026-01-01])
+
+      prices =
+        Map.new([
+          hold!(world, classification, c["Core"], "Core fund", "60"),
+          hold!(world, classification, c["Sat one"], "One fund", "25"),
+          hold!(world, classification, c["Sat two"], "Two fund", "15")
+        ])
+
+      category_targets!(world, classification, [
+        {c["Core"], "0.6"},
+        {c["Sat one"], "0.25"},
+        {c["Sat two"], "0.15"}
+      ])
+
+      {:ok, allocation} =
+        Allocation.for_portfolio(world.portfolio.id, classification.id, prices: prices)
+
+      assert_exact(allocation.top_level_target_sum, "1", "sum")
+      assert_exact(allocation.unallocated_remainder, "0", "remainder")
+      assert allocation.drift_basis == "full_plan"
+
+      for row <- allocation.categories do
+        assert_exact(row.drift_weight, "0", "#{row.name} drift")
+        assert_exact(row.drift_value, "0", "#{row.name} drift value")
+      end
+
+      assert_exact(allocation.cash.drift_weight, "0", "cash drift")
+
+      # Point 6: at a sum of 100 % the target a drift is measured against is
+      # the target itself, the blank parent's being its children's sum.
+      for {name, target} <- [
+            {"Core", "0.6"},
+            {"Satellite", "0.4"},
+            {"Sat one", "0.25"},
+            {"Sat two", "0.15"}
+          ] do
+        row = fetch_category(allocation, c[name].id)
+        assert_exact(row.drift_target_weight, target, "#{name} drift target")
+      end
+
+      # No cash target is stored: the cash row names none.
+      assert allocation.cash.drift_target_weight == nil
+    end
+
+    test "example 2: a blank parent over Core 50 and Satellite 10, cash 40, held on plan: every drift 0" do
+      world = base_world()
+
+      {classification, c} =
+        tree!([{"Invested", nil}, {"Core", "Invested"}, {"Satellite", "Invested"}])
+
+      # 500 + 100 bought of 1000 deposited: 400 stays as cash.
+      deposit!(world, "1000", ~D[2026-01-01])
+
+      prices =
+        Map.new([
+          hold!(world, classification, c["Core"], "Core fund", "50"),
+          hold!(world, classification, c["Satellite"], "Sat fund", "10")
+        ])
+
+      category_targets!(world, classification, [{c["Core"], "0.5"}, {c["Satellite"], "0.1"}])
+      cash_target!(world, "0.4")
+
+      {:ok, allocation} =
+        Allocation.for_portfolio(world.portfolio.id, classification.id, prices: prices)
+
+      assert_exact(allocation.top_level_target_sum, "1", "sum")
+      assert allocation.drift_basis == "full_plan"
+
+      for row <- allocation.categories do
+        assert_exact(row.drift_weight, "0", "#{row.name} drift")
+      end
+
+      assert_exact(allocation.cash.drift_weight, "0", "cash drift")
+      assert_exact(allocation.cash.drift_value, "0", "cash drift value")
+
+      for {name, target} <- [{"Invested", "0.6"}, {"Core", "0.5"}, {"Satellite", "0.1"}] do
+        row = fetch_category(allocation, c[name].id)
+        assert_exact(row.drift_target_weight, target, "#{name} drift target")
+      end
+
+      assert_exact(allocation.cash.drift_target_weight, "0.4", "cash drift target")
+    end
+
+    test "example 3: cash 5 and no category target, one category 92 and cash 8: cash +3.0 pp" do
+      world = base_world()
+      {classification, c} = tree!([{"Core", nil}])
+
+      # 920 bought of 1000 deposited: 80 stays as cash.
+      deposit!(world, "1000", ~D[2026-01-01])
+      prices = Map.new([hold!(world, classification, c["Core"], "Core fund", "92")])
+
+      cash_target!(world, "0.05")
+
+      {:ok, allocation} =
+        Allocation.for_portfolio(world.portfolio.id, classification.id, prices: prices)
+
+      assert allocation.has_plan
+      assert_exact(allocation.total_value, "1000", "basis")
+      assert_exact(allocation.top_level_target_sum, "0.05", "sum")
+      assert_exact(allocation.unallocated_remainder, "0.95", "remainder")
+
+      # R-027: 8 % held against 5 % is 3 pp over, where 5 % divided by the
+      # sum it alone made read "92 pp below target".
+      assert_exact(allocation.cash.actual_weight, "0.08", "cash weight")
+      assert_exact(allocation.cash.drift_weight, "0.03", "cash drift")
+      assert_exact(allocation.cash.drift_value, "30", "cash drift value")
+      assert_exact(allocation.cash.drift_target_weight, "0.05", "cash drift target")
+
+      # The categories carry S − c = 0: nothing of theirs is scaled, there
+      # is no division by zero, and the read names no scaling.
+      assert allocation.drift_basis == "full_plan"
+
+      core = fetch_category(allocation, c["Core"].id)
+      refute core.has_target
+      assert core.drift_target_weight == nil
+      assert_exact(core.actual_weight, "0.92", "Core weight")
+    end
+
+    test "example 4: Core 55 and cash 5 (remainder 40), held Core 95 and cash 5: every drift 0" do
+      world = base_world()
+      {classification, c} = tree!([{"Core", nil}])
+
+      # 950 bought of 1000 deposited: 50 stays as cash.
+      deposit!(world, "1000", ~D[2026-01-01])
+      prices = Map.new([hold!(world, classification, c["Core"], "Core fund", "95")])
+
+      category_targets!(world, classification, [{c["Core"], "0.55"}])
+      cash_target!(world, "0.05")
+
+      {:ok, allocation} =
+        Allocation.for_portfolio(world.portfolio.id, classification.id, prices: prices)
+
+      assert_exact(allocation.top_level_target_sum, "0.6", "sum")
+      assert_exact(allocation.unallocated_remainder, "0.4", "remainder")
+      assert allocation.drift_basis == "allocated_portion"
+
+      # Core fills what the cash target leaves: 0.55 × 0.95 / 0.55 = 0.95.
+      # Before: 0.95 − 0.55 / 0.6 = +3.3 pp, and cash 0.05 − 0.05 / 0.6 =
+      # −3.3 pp.
+      core = fetch_category(allocation, c["Core"].id)
+      assert_exact(core.target_weight, "0.55", "Core target")
+      assert_exact(core.actual_weight, "0.95", "Core weight")
+      assert_exact(core.drift_weight, "0", "Core drift")
+      assert_exact(core.drift_value, "0", "Core drift value")
+      assert_exact(core.drift_target_weight, "0.95", "Core drift target")
+
+      assert_exact(allocation.cash.target_weight, "0.05", "cash target")
+      assert_exact(allocation.cash.drift_weight, "0", "cash drift")
+      assert_exact(allocation.cash.drift_value, "0", "cash drift value")
+      assert_exact(allocation.cash.drift_target_weight, "0.05", "cash drift target")
+    end
+
+    test "example 5: A 30 and B 30 (remainder 40), no cash target, held 50 / 50: unchanged, 0 and 0" do
+      world = base_world()
+      {classification, c} = tree!([{"A", nil}, {"B", nil}])
+
+      deposit!(world, "1000", ~D[2026-01-01])
+
+      prices =
+        Map.new([
+          hold!(world, classification, c["A"], "Alpha fund", "50"),
+          hold!(world, classification, c["B"], "Beta fund", "50")
+        ])
+
+      category_targets!(world, classification, [{c["A"], "0.3"}, {c["B"], "0.3"}])
+
+      {:ok, allocation} =
+        Allocation.for_portfolio(world.portfolio.id, classification.id, prices: prices)
+
+      assert_exact(allocation.top_level_target_sum, "0.6", "sum")
+      assert_exact(allocation.unallocated_remainder, "0.4", "remainder")
+      assert allocation.drift_basis == "allocated_portion"
+
+      for name <- ["A", "B"] do
+        row = fetch_category(allocation, c[name].id)
+        assert_exact(row.drift_weight, "0", "#{name} drift")
+        # 0.3 / 0.6, the division §2 takes without a cash target.
+        assert_exact(row.drift_target_weight, "0.5", "#{name} drift target")
+      end
+
+      assert_exact(allocation.cash.drift_weight, "0", "cash drift")
+      assert allocation.cash.drift_target_weight == nil
+    end
+
+    test "a position's target is scaled as its category's, held and not held alike" do
+      world = base_world()
+      {classification, c} = tree!([{"Core", nil}])
+
+      # 480 + 160 bought of 1000 deposited: 360 stays as cash.
+      deposit!(world, "1000", ~D[2026-01-01])
+      {first_id, first_price} = hold!(world, classification, c["Core"], "First fund", "48")
+      {second_id, second_price} = hold!(world, classification, c["Core"], "Second fund", "16")
+
+      unheld = equity!("Third fund", "THRD")
+
+      {:ok, _} =
+        Classifications.assign_security(
+          Actor.owner_ui(),
+          unheld.id,
+          classification.id,
+          c["Core"].id
+        )
+
+      # Position targets 0.3 + 0.1 + 0.1 = 0.5 and cash 0.2: S = 0.7, and
+      # each target counts × (1 − 0.2) / 0.5.
+      {:ok, _} =
+        Targets.set_targets(
+          Actor.owner_ui(),
+          world.portfolio.id,
+          classification.id,
+          for {security_id, weight} <- [{first_id, "0.3"}, {second_id, "0.1"}, {unheld.id, "0.1"}] do
+            %{
+              "category_id" => c["Core"].id,
+              "security_id" => security_id,
+              "target_weight" => weight
+            }
+          end
+        )
+
+      cash_target!(world, "0.2")
+
+      {:ok, allocation} =
+        Allocation.for_portfolio(world.portfolio.id, classification.id,
+          prices: %{first_id => first_price, second_id => second_price}
+        )
+
+      assert_exact(allocation.top_level_target_sum, "0.7", "sum")
+      assert allocation.drift_basis == "allocated_portion"
+
+      core = fetch_category(allocation, c["Core"].id)
+      assert core.target_source == :positions
+      assert_exact(core.drift_weight, "-0.16", "Core drift")
+      assert_exact(core.drift_target_weight, "0.8", "Core drift target")
+
+      by_security = Map.new(core.positions, &{&1.security_id, &1})
+
+      first = Map.fetch!(by_security, first_id)
+      assert_exact(first.target_weight, "0.3", "first target")
+      assert_exact(first.drift_target_weight, "0.48", "first drift target")
+      assert_exact(first.drift_weight, "0", "first drift")
+
+      second = Map.fetch!(by_security, second_id)
+      assert_exact(second.drift_target_weight, "0.16", "second drift target")
+      assert_exact(second.drift_weight, "0", "second drift")
+
+      third = Map.fetch!(by_security, unheld.id)
+      refute third.held
+      assert_exact(third.drift_target_weight, "0.16", "third drift target")
+      assert_exact(third.drift_weight, "-0.16", "third drift")
+      assert_exact(third.drift_value, "-160", "third drift value")
+
+      # The cash target is not scaled: 0.36 held against 0.2.
+      assert_exact(allocation.cash.drift_weight, "0.16", "cash drift")
+      assert_exact(allocation.cash.drift_target_weight, "0.2", "cash drift target")
+
+      # The scaled position targets sum to their category's, and with the
+      # cash target to the whole.
+      assert_exact(
+        Enum.reduce(core.positions, Decimal.new(0), &Decimal.add(&2, &1.drift_target_weight)),
+        "0.8",
+        "Σ position drift targets"
+      )
+    end
+
+    test "above 100 % nothing is scaled, with a cash target too" do
+      world = base_world()
+      {classification, c} = tree!([{"Core", nil}])
+
+      deposit!(world, "1000", ~D[2026-01-01])
+      prices = Map.new([hold!(world, classification, c["Core"], "Core fund", "90")])
+
+      category_targets!(world, classification, [{c["Core"], "0.9"}])
+      cash_target!(world, "0.2")
+
+      {:ok, allocation} =
+        Allocation.for_portfolio(world.portfolio.id, classification.id, prices: prices)
+
+      assert_exact(allocation.top_level_target_sum, "1.1", "sum")
+      assert allocation.drift_basis == "full_plan"
+
+      core = fetch_category(allocation, c["Core"].id)
+      assert_exact(core.drift_target_weight, "0.9", "Core drift target")
+      assert_exact(core.drift_weight, "0", "Core drift")
+      assert_exact(allocation.cash.drift_target_weight, "0.2", "cash drift target")
+      assert_exact(allocation.cash.drift_weight, "-0.1", "cash drift")
+    end
+
+    # ADR-0040's amendment, "Consequences": for every plan that is not one
+    # of the three moved shapes each figure is the one served before. The
+    # expectation is the arithmetic the engine took before this story,
+    # computed here and compared as the same Decimal, digit for digit.
+    test "a plan short of 100 % without a cash target keeps target / sum, digit for digit" do
+      world = base_world()
+      {classification, c} = tree!([{"A", nil}, {"B", nil}, {"Idle", nil}])
+
+      # 300 + 400 + 200 bought of 1000 deposited: 100 stays as cash.
+      deposit!(world, "1000", ~D[2026-01-01])
+
+      prices =
+        Map.new([
+          hold!(world, classification, c["A"], "Alpha fund", "30"),
+          hold!(world, classification, c["B"], "Beta fund", "40"),
+          hold!(world, classification, c["Idle"], "Idle fund", "20")
+        ])
+
+      # Σ = 0.7, and 0.3 / 0.7 does not terminate.
+      category_targets!(world, classification, [{c["A"], "0.3"}, {c["B"], "0.4"}])
+
+      {:ok, allocation} =
+        Allocation.for_portfolio(world.portfolio.id, classification.id, prices: prices)
+
+      sum = allocation.top_level_target_sum
+      assert_exact(sum, "0.7", "sum")
+      assert allocation.drift_basis == "allocated_portion"
+
+      for {name, target} <- [{"A", "0.3"}, {"B", "0.4"}] do
+        row = fetch_category(allocation, c[name].id)
+        before = Decimal.div(d(target), sum)
+
+        assert row.drift_target_weight == before, "#{name} drift target"
+        assert row.drift_weight == Decimal.sub(row.actual_weight, before), "#{name} drift"
+
+        assert row.drift_value == Decimal.mult(row.drift_weight, allocation.total_value),
+               "#{name} drift value"
+      end
+
+      # No cash target: the cash row is compared with 0, as before.
+      assert allocation.cash.drift_weight == allocation.cash.actual_weight
+    end
+
+    test "a plan that sums to 100 % with a cash target keeps actual minus target, digit for digit" do
+      world = base_world()
+      {classification, c} = tree!([{"A", nil}, {"B", nil}])
+
+      # 310 + 590 bought of 1000 deposited: 100 stays as cash.
+      deposit!(world, "1000", ~D[2026-01-01])
+
+      prices =
+        Map.new([
+          hold!(world, classification, c["A"], "Alpha fund", "31"),
+          hold!(world, classification, c["B"], "Beta fund", "59")
+        ])
+
+      category_targets!(world, classification, [{c["A"], "0.35"}, {c["B"], "0.6"}])
+      cash_target!(world, "0.05")
+
+      {:ok, allocation} =
+        Allocation.for_portfolio(world.portfolio.id, classification.id, prices: prices)
+
+      assert_exact(allocation.top_level_target_sum, "1", "sum")
+      assert allocation.drift_basis == "full_plan"
+
+      for row <- allocation.categories do
+        assert row.drift_target_weight == row.target_weight, "#{row.name} drift target"
+
+        assert row.drift_weight == Decimal.sub(row.actual_weight, row.target_weight),
+               "#{row.name} drift"
+      end
+
+      assert_exact(fetch_category(allocation, c["A"].id).drift_weight, "-0.04", "A drift")
+      assert_exact(fetch_category(allocation, c["B"].id).drift_weight, "-0.01", "B drift")
+
+      cash = allocation.cash
+      assert cash.drift_weight == Decimal.sub(cash.actual_weight, cash.target_weight)
+      assert_exact(cash.drift_weight, "0.05", "cash drift")
+    end
+
+    test "the currency tree, where cash sits inside its categories, keeps target / sum" do
+      world = base_world()
+      Classifications.ensure_builtins()
+      classification = Classifications.get_classification_by_key("currency")
+      eur = Enum.find(Classifications.list_categories(classification.id), &(&1.key == "EUR"))
+
+      deposit!(world, "1000", ~D[2026-01-01])
+
+      category_targets!(world, classification, [{eur, "0.5"}])
+      cash_target!(world, "0.2")
+
+      {:ok, allocation} =
+        Allocation.for_portfolio(world.portfolio.id, classification.id, prices: %{})
+
+      # The cash target is not added to the sum (#407), so c counts as 0.
+      assert allocation.cash.distributed
+      assert_exact(allocation.top_level_target_sum, "0.5", "sum")
+      assert allocation.drift_basis == "allocated_portion"
+
+      row = fetch_category(allocation, eur.id)
+      assert_exact(row.actual_weight, "1", "EUR weight")
+      assert_exact(row.drift_target_weight, "1", "EUR drift target")
+      assert_exact(row.drift_weight, "0", "EUR drift")
+    end
+  end
 end

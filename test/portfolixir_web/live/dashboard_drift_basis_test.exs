@@ -116,6 +116,99 @@ defmodule PortfolixirWeb.DashboardDriftBasisTest do
              "divided by that sum"
   end
 
+  # User story (S37 A2, #1484; ADR-0040, amendment of 2026-12-05, points 4
+  # to 6):
+  # As the operator whose plan is short of 100 % and carries a cash target,
+  # I want „Allokation und Drift“ to show the cash row against the target I
+  # entered and each category against what the cash target leaves,
+  # so that every row's Ist − Soll is the drift it shows.
+  #
+  # Acceptance criteria:
+  # - Core 20 %, Satellite 10 %, cash 20 % (Σ 50 %), a third held in each:
+  #   Core's Soll is 0.2 × 0.8 / 0.3 = 53.3 %, Satellite's 0.1 × 0.8 / 0.3
+  #   = 26.7 %, the cash row's 20.0 % as entered, drift +13.3 pp. Until
+  #   Sprint 37 every target was divided by 0.5: 40.0 %, 20.0 % and, for
+  #   cash, 40.0 % with −6.7 pp.
+  # - Each Soll the widget draws is the allocation read's
+  #   drift_target_weight for the same portfolio, tree and view.
+  # - The basis line says that the category targets are measured against
+  #   the allocated portion and the cash target as entered.
+  test "a short plan with a cash target shows the cash row against its entered target",
+       %{conn: conn} do
+    world = two_thirds_invested()
+    core = category!(world.tree, "Core")
+    satellite = category!(world.tree, "Satellite")
+
+    {:ok, _} =
+      Classifications.assign_security(Actor.owner_ui(), world.alpha.id, world.tree.id, core.id)
+
+    {:ok, _} =
+      Classifications.assign_security(
+        Actor.owner_ui(),
+        world.beta.id,
+        world.tree.id,
+        satellite.id
+      )
+
+    {:ok, _} =
+      Targets.set_targets(Actor.owner_ui(), world.portfolio.id, world.tree.id, [
+        %{"category_id" => core.id, "target_weight" => "0.2"},
+        %{"category_id" => satellite.id, "target_weight" => "0.1"}
+      ])
+
+    {:ok, _} =
+      Portfolixir.Portfolios.set_cash_target(
+        Actor.owner_ui(),
+        world.portfolio,
+        Decimal.new("0.2")
+      )
+
+    doc = loaded(conn)
+    widget = "#dashboard-allocation-drift"
+    row = fn name -> Floki.find(doc, "#{widget} [data-form='wide'] [data-name='#{name}']") end
+    cell = fn name, role -> text(Floki.find(row.(name), "[data-role='#{role}']")) end
+
+    assert cell.("Core", "drift-target") == "53.3%"
+    assert cell.("Core", "drift-points") == "−20.0 pp"
+    assert cell.("Satellite", "drift-target") == "26.7%"
+    assert cell.("Satellite", "drift-points") == "+6.7 pp"
+    assert cell.("Cash", "drift-actual") == "33.3%"
+    assert cell.("Cash", "drift-target") == "20.0%"
+    assert cell.("Cash", "drift-points") == "+13.3 pp"
+
+    # The same figures off the read the widget names.
+    api =
+      build_conn()
+      |> put_req_header("accept", "application/json")
+      |> put_req_header("authorization", "Bearer test-api-token")
+      |> get(
+        "/api/v1/portfolios/#{world.portfolio.id}/allocation" <>
+          "?classification_id=#{world.tree.id}"
+      )
+      |> json_response(200)
+      |> Map.fetch!("data")
+
+    percent = fn string ->
+      PortfolixirWeb.Format.percent(Decimal.new(string)) <> "%"
+    end
+
+    for api_row <- api["categories"] do
+      assert cell.(api_row["name"], "drift-target") == percent.(api_row["drift_target_weight"])
+    end
+
+    assert api["cash"]["drift_target_weight"] == "0.2"
+    assert cell.("Cash", "drift-target") == percent.(api["cash"]["drift_target_weight"])
+
+    basis = text(Floki.find(doc, "#{widget} [data-role='allocation-drift-basis']"))
+    assert basis =~ "Σ target top level 50.0%"
+
+    assert basis =~
+             "category targets and their drift against the allocated portion, the cash target as entered"
+
+    assert text(Floki.find(doc, "#{widget} [data-role='section-info']")) =~
+             "The cash target is compared as entered."
+  end
+
   defp off_target(doc),
     do: Floki.find(doc, "#dashboard-attention [data-form='wide'] [data-role='drift-alert']")
 
