@@ -50,6 +50,11 @@ defmodule PortfolixirWeb.ClassificationsPlanSumPropertyTest do
       {:ok, view, _html} = live(conn, "/classifications/#{tree.id}")
       render_async(view)
 
+      # The cash target is the view's and has its own save (S37 L1): the
+      # Σ counts the stored one, so it is saved in its row before the plan
+      # is typed. The plan's own rows are still unsaved.
+      view |> form("#soll-view-cash-form", %{"cash_target" => plan.cash || ""}) |> render_submit()
+
       typed =
         view
         |> element("#soll-plan-form")
@@ -170,8 +175,8 @@ defmodule PortfolixirWeb.ClassificationsPlanSumPropertyTest do
     %{id: tree.id, categories: categories, securities: securities}
   end
 
-  # What the operator types: every category's own weight (blank where the
-  # plan has none), each position target and the cash target.
+  # What the operator types into the plan form: every category's own weight
+  # (blank where the plan has none) and each position target.
   defp form_params(plan, tree) do
     weights =
       for {category, weight} <- Enum.zip(tree.categories, plan.weights), into: %{} do
@@ -186,7 +191,7 @@ defmodule PortfolixirWeb.ClassificationsPlanSumPropertyTest do
         {Integer.to_string(category.id), %{Integer.to_string(security.id) => weight}}
       end
 
-    %{"weights" => weights, "positions" => positions, "cash_target" => plan.cash || ""}
+    %{"weights" => weights, "positions" => positions}
   end
 
   # The same plan stored through the context, as the API's write stores it.

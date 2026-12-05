@@ -425,7 +425,7 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
     assert has_element?(lv, "#soll-copy-form option[value='total']", "Everything")
 
     lv
-    |> form("#soll-plan-form", %{"weights" => %{"#{world.core.id}" => "45"}, "cash_target" => ""})
+    |> form("#soll-plan-form", %{"weights" => %{"#{world.core.id}" => "45"}})
     |> render_submit()
 
     weight = fn view_id ->
@@ -915,7 +915,7 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
 
     {lv, html} = live_drained(conn, path(world, "view=#{world.view.id}"))
     refute has_element?(lv, "#soll-plan-form")
-    assert text(find(html, ~s([data-role="soll-empty"] p))) == "No plan for this view."
+    assert text(find(html, ~s([data-role="soll-empty"] p.hint))) == "No plan for this view."
   end
 
   # Acceptance criteria (#1091, review round):
@@ -955,10 +955,7 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
 
     html =
       lv
-      |> form("#soll-plan-form", %{
-        "weights" => %{"#{world.core.id}" => "45"},
-        "cash_target" => ""
-      })
+      |> form("#soll-plan-form", %{"weights" => %{"#{world.core.id}" => "45"}})
       |> render_submit()
 
     assert text(find(html, ~s([data-role="view-gone-notice"]))) ==

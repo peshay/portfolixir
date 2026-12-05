@@ -39,13 +39,14 @@ defmodule PortfolixirWeb.ClassificationsPlanRemainderTest do
     Map.merge(world, %{classification: classification, equity: equity, bonds: bonds})
   end
 
+  # The cash target is saved in its own row (S37 L1) and counted in the Σ;
+  # the two weights are typed into the plan form.
   defp type(view, equity, bonds, {e, b, cash}) do
+    view |> form("#soll-view-cash-form", %{"cash_target" => cash}) |> render_submit()
+
     view
     |> element("#soll-plan-form")
-    |> render_change(%{
-      "weights" => %{"#{equity.id}" => e, "#{bonds.id}" => b},
-      "cash_target" => cash
-    })
+    |> render_change(%{"weights" => %{"#{equity.id}" => e, "#{bonds.id}" => b}})
 
     view
   end

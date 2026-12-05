@@ -115,22 +115,18 @@ defmodule PortfolixirWeb.AllocationZeroValueDriftLiveTest do
       view
       |> form("#soll-plan-form")
       |> render_submit(%{
-        "weights" => %{"#{ctx.growth.id}" => "12.34567", "#{ctx.income.id}" => "50"},
-        "cash_target" => ""
+        "weights" => %{"#{ctx.growth.id}" => "12.34567", "#{ctx.income.id}" => "50"}
       })
 
     assert html =~ "Target of “<bdi>Wachstum</bdi>”: at most four decimal places in percent"
     refute html =~ "must lie between 0 and 100 %"
 
+    # The cash target is saved in its own row (S37 L1) and refused there.
     html =
-      view
-      |> form("#soll-plan-form")
-      |> render_submit(%{
-        "weights" => %{"#{ctx.growth.id}" => "40", "#{ctx.income.id}" => "50"},
-        "cash_target" => "10.00001"
-      })
+      view |> form("#soll-view-cash-form", %{"cash_target" => "10.00001"}) |> render_submit()
 
     assert html =~ "Cash target: at most four decimal places in percent"
+    assert Targets.get_cash_target(ctx.portfolio.id) == nil
 
     [growth_target] =
       ctx.portfolio.id

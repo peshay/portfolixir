@@ -722,13 +722,14 @@ defmodule Portfolixir.Portfolios.TargetsTest do
     before = journal_count()
 
     # What the editor carries for this plan: Core as "Σ positions" (no
-    # field), its position, Satellite's field, and the cash field.
+    # field), its position and Satellite's field. The cash target is no
+    # field of the plan form (S37 L1) and stays as stored.
     form = %{
       categories: %{satellite.id => d("0.40")},
       positions: %{{core.id, alpha.id} => d("0.3"), {core.id, world.beta.id} => nil}
     }
 
-    assert {:ok, %{changed?: false, written: [], cleared: 0}} = save(world, form, cash: d("0.1"))
+    assert {:ok, %{changed?: false, written: [], cleared: 0}} = save(world, form)
 
     assert journal_count() == before
 
@@ -742,7 +743,7 @@ defmodule Portfolixir.Portfolios.TargetsTest do
     {:ok, named} = Portfolixir.Buckets.create_view(Actor.owner_ui(), %{name: "Stocks"})
 
     assert {:ok, %{changed?: false}} =
-             save(world, %{categories: %{core.id => nil}}, view: named.id, cash: nil)
+             save(world, %{categories: %{core.id => nil}}, view: named.id)
 
     assert journal_count() == before
     assert Targets.list_plans(world.portfolio.id, view: named.id) == []
@@ -949,25 +950,24 @@ defmodule Portfolixir.Portfolios.TargetsTest do
            }
   end
 
-  # Acceptance criteria (the cash target rides the save until story L1 moves
-  # it out of the plan form):
-  # - `cash:` writes the view's cash target in the save's transaction, and
-  #   only when it differs from the stored one; without the option the cash
-  #   target is not touched.
-  test "edit_plan/5 writes a changed cash target with the save" do
-    world = setup_world()
+  # Acceptance criteria (Sprint 37 L1, #1531; ADR-0027, note of 2026-12-05):
+  # - A plan save never writes the view's cash target: `edit_plan/5` takes
+  #   no `cash:` option any more and refuses one, and a save beside a stored
+  #   cash target leaves it and journals no plan row for it.
+  test "edit_plan/5 takes no cash target: it is the view's, saved on its own" do
+    %{core: core} = world = setup_world()
+    :ok = Targets.set_cash_target(Actor.owner_ui(), world.portfolio.id, d("0.05"))
 
-    assert {:ok, %{changed?: true, written: [], cleared: 0}} = save(world, %{}, cash: d("0.05"))
+    assert_raise ArgumentError, fn -> save(world, %{}, cash: d("0.4")) end
+    assert_raise ArgumentError, fn -> save(world, %{}, cash: nil) end
+
+    plan_rows = fn -> length(Journal.list_entries(resource_type: "target_plan")) end
+    assert {:ok, %{changed?: true}} = save(world, %{categories: %{core.id => d("0.6")}})
+    cash_row_writes = plan_rows.()
+
+    assert {:ok, %{changed?: true}} = save(world, %{categories: %{core.id => d("0.7")}})
+    assert plan_rows.() == cash_row_writes
     assert Decimal.equal?(Targets.get_cash_target(world.portfolio.id), d("0.05"))
-
-    before = journal_count()
-    assert {:ok, %{changed?: false}} = save(world, %{}, cash: d("0.050"))
-    assert {:ok, %{changed?: false}} = save(world, %{})
-    assert journal_count() == before
-    assert Decimal.equal?(Targets.get_cash_target(world.portfolio.id), d("0.05"))
-
-    assert {:ok, %{changed?: true}} = save(world, %{}, cash: nil)
-    assert Targets.get_cash_target(world.portfolio.id) == nil
   end
 
   # A form value that is no Decimal is refused before anything is read.
