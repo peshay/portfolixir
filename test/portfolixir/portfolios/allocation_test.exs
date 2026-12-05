@@ -2395,6 +2395,51 @@ defmodule Portfolixir.Portfolios.AllocationTest do
       assert Decimal.equal?(allocation.top_level_target_sum, Decimal.new("0.8"))
       assert Decimal.equal?(allocation.unallocated_remainder, Decimal.new("0.2"))
     end
+
+    # Closing act, A (F1): the roll-up is not a rule of the top level. A
+    # plan whose every root stores a weight still reads differently where a
+    # category below the root is blank over targeted children (amendment
+    # point 1), which the contract entry and the upgrade notes had denied.
+    test "a blank parent below the top level gains its children's sum, a drift, and its root a child_target_sum" do
+      world = base_world()
+
+      {classification, c} =
+        tree!([{"Root", nil}, {"Mid", "Root"}, {"Leaf one", "Mid"}, {"Leaf two", "Mid"}])
+
+      deposit!(world, "1000", ~D[2026-01-01])
+
+      prices =
+        Map.new([
+          hold!(world, classification, c["Leaf one"], "One fund", "70"),
+          hold!(world, classification, c["Leaf two"], "Two fund", "30")
+        ])
+
+      {:ok, _} =
+        Targets.set_targets(Actor.owner_ui(), world.portfolio.id, classification.id, [
+          %{"category_id" => c["Root"].id, "target_weight" => "1"},
+          %{"category_id" => c["Leaf one"].id, "target_weight" => "0.6"},
+          %{"category_id" => c["Leaf two"].id, "target_weight" => "0.3"}
+        ])
+
+      {:ok, allocation} =
+        Allocation.for_portfolio(world.portfolio.id, classification.id, prices: prices)
+
+      # Every root stores a weight: the plan's sum is what it was.
+      assert Decimal.equal?(allocation.top_level_target_sum, Decimal.new("1"))
+      assert allocation.drift_basis == "full_plan"
+
+      mid = fetch_category(allocation, c["Mid"].id)
+      assert mid.has_target
+      assert mid.target_source == :children
+      assert Decimal.equal?(mid.target_weight, Decimal.new("0.9"))
+      assert Decimal.equal?(mid.drift_target_weight, Decimal.new("0.9"))
+      assert Decimal.equal?(mid.drift_weight, Decimal.new("0.1"))
+      assert Decimal.equal?(mid.drift_value, Decimal.new("100"))
+
+      root = fetch_category(allocation, c["Root"].id)
+      assert root.target_source == :own
+      assert Decimal.equal?(root.child_target_sum, Decimal.new("0.9"))
+    end
   end
 
   # User story:

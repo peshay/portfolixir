@@ -3090,6 +3090,12 @@ defmodule Portfolixir.DocsTest do
              "where it read +3.3 pp on Core and −3.3 pp on cash",
              "**A cash target alone.**",
              "8 % held against 5 % reads +3.0 pp, where it read −92.0 pp",
+             # Closing act, A: the roll-up holds at every level, and a
+             # cash target alone flips drift_basis.
+             "A category at any level without a weight of its own counts with the sum of its children's targets",
+             "Below the top level the plan's sum stays as it was, and the category itself gains a target, a drift and rebalancing hints",
+             "`drift_basis` reads `full_plan` for such a plan, where it read `allocated_portion`",
+             "A plan in which no category without a weight of its own has a targeted child reads as before where it sums to 100 %, and where it is short of 100 % without a cash target",
              "`target_source`",
              "`drift_target_weight`",
              "computed again under version 6 (`policy_findings`)"
@@ -3106,6 +3112,10 @@ defmodule Portfolixir.DocsTest do
              "wo es +3,3 pp bei Core und −3,3 pp bei Cash zeigte",
              "**Ein Cash-Ziel allein.**",
              "8 % gehalten gegen 5 % zeigt +3,0 pp, wo es −92,0 pp zeigte",
+             "Eine Kategorie auf jeder Ebene ohne eigenes Gewicht zählt mit der Summe der Ziele ihrer Unterkategorien",
+             "Unterhalb der obersten Ebene bleibt die Summe des Plans, wie sie war, und die Kategorie selbst erhält ein Ziel, eine Abweichung und Rebalancing-Hinweise",
+             "`drift_basis` zeigt für einen solchen Plan `full_plan`, wo es `allocated_portion` zeigte",
+             "Ein Plan, in dem keine Kategorie ohne eigenes Gewicht eine Unterkategorie mit Ziel hat, liest sich wie zuvor, wo er 100 % ergibt und wo er unter 100 % ohne Cash-Ziel liegt",
              "`target_source`",
              "`drift_target_weight`",
              "werden unter Version 6 neu berechnet (`policy_findings`)"
@@ -3116,6 +3126,11 @@ defmodule Portfolixir.DocsTest do
       for fragment <- fragments do
         assert doc =~ fragment, "#{path}: #{fragment}"
       end
+
+      # The old sentences said "top level" and "sums to 100 %" without the
+      # condition (closing act, A).
+      refute doc =~ "A top-level category without a weight of its own counts"
+      refute doc =~ "Eine Kategorie der obersten Ebene ohne eigenes Gewicht zählt"
     end
   end
 

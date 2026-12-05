@@ -118,8 +118,13 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "0.15, held 60 / 25 / 15: top_level_target_sum 1 (was 0.6), " <>
           "unallocated_remainder 0 (was 0.4), Satellite's target_weight 0.4 with " <>
           "target_source children, and every drift_weight 0 (were -0.4, -0.1667 and -0.1 " <>
-          "on the three targeted rows). A plan whose every root stores a weight or " <>
-          "position targets reads as before. GET " <>
+          "on the three targeted rows). A blank category below the top level over " <>
+          "targeted children gains them too: for Root 1 over a blank Mid over 0.6 and " <>
+          "0.3, held 70 / 30, Mid's target_weight is 0.9 with target_source children " <>
+          "and its drift_weight 0.1 (were 0 and 1), its positions' rebalance_quantity " <>
+          "follows, Root's child_target_sum is 0.9 (was 0), and the plan's sum stays 1. " <>
+          "A plan in which no category without a weight or position targets of its own " <>
+          "has a targeted child reads as before. GET " <>
           "/api/v1/portfolios/:portfolio_id/policy_findings " <>
           "(portfolixir.portfolios.policy_findings) reads a category's or a security's " <>
           "drift off this read, so a drift rule under such a plan is measured against " <>

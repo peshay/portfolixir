@@ -74,6 +74,24 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
                  &1 =~ "child_target_sum" and &1 =~ "drift_weight" and &1 =~ "(#1484)")
            )
 
+    # Closing act, A: the roll-up holds at every level, so "reads as
+    # before" is said of the plans without a blank parent over a targeted
+    # child, not of the plans whose roots all store a weight.
+    refute Enum.any?(
+             newest["parameters"],
+             &(&1 =~ "A plan whose every root stores a weight or position targets reads as before")
+           )
+
+    assert Enum.any?(
+             newest["parameters"],
+             &(&1 =~
+                 "A blank category below the top level over targeted children gains them " <>
+                   "too" and
+                 &1 =~
+                   "A plan in which no category without a weight or position targets of " <>
+                     "its own has a targeted child reads as before")
+           )
+
     # --- S37 A1 end ---
 
     # --- S37 A2 begin ---
