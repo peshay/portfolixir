@@ -1,0 +1,14 @@
+# The gems CI's docs-site job builds the documentation site with (Sprint 36
+# S6): the `github-pages` gem at the version GitHub Pages builds docs/ with,
+# which pins Jekyll, kramdown and every plugin Pages runs. In the
+# :jekyll_plugins group, so that a build loads it and applies its GitHub
+# Pages defaults, as Pages does. The job reads this file through
+# BUNDLE_GEMFILE and installs Gemfile.lock frozen.
+#
+# A local build: BUNDLE_GEMFILE=.github/docs-site/Gemfile bundle exec
+# jekyll build -s docs -d _site
+source "https://rubygems.org"
+
+group :jekyll_plugins do
+  gem "github-pages", "= 233"
+end

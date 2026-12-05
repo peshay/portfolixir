@@ -19,6 +19,12 @@ erl_crash.dump
 /test/browser/node_modules/
 /mcp-server/dist/
 
+# The documentation site's build and the gems it is built with (CI's
+# docs-site job; Sprint 36 S6)
+/_site/
+/.github/docs-site/vendor/
+/.github/docs-site/.bundle/
+
 # Environment / secrets
 .env
 .env.*

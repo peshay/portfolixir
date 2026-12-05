@@ -393,6 +393,66 @@ jobs:
       - name: Run the browser tests
         run: mix test test/browser --only browser
 
+  # The documentation site (Sprint 36 S6). GitHub Pages builds docs/ on main
+  # with its own build; this job builds it the same way on every push and
+  # checks what Pages would publish: every internal link, image and #anchor
+  # of the build resolves (scripts/check_docs_links.py), and the page
+  # template, the search and the start page hold at 1200 and 390 px, light
+  # and dark (test/docs_site/walk.js, in the Chromium of test/browser's
+  # pinned Playwright).
+  #
+  # Jekyll runs on the runner's own Ruby with the gems
+  # .github/docs-site/Gemfile.lock pins: the github-pages gem at the
+  # version Pages builds with, in the :jekyll_plugins group so its Pages
+  # defaults apply. Frozen, so a build cannot resolve a gem the lockfile
+  # does not name; installed into the job's own directory, not the
+  # system's.
+  docs-site:
+    runs-on: ubuntu-latest
+    needs: pre-commit
+    timeout-minutes: 20
+    env:
+      BUNDLE_GEMFILE: .github/docs-site/Gemfile
+      BUNDLE_FROZEN: "true"
+      BUNDLE_PATH: vendor/bundle
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26"
+
+      - name: Install the pinned Playwright
+        run: npm ci --ignore-scripts --prefix test/browser
+
+      - name: Install its Chromium
+        run: npx --prefix test/browser playwright install --with-deps chromium
+
+      # The gems build native extensions against the runner's Ruby; the
+      # step before refreshed the package lists.
+      - name: Install the Ruby headers the gems build against
+        run: sudo apt-get install -y --no-install-recommends ruby-dev
+
+      - name: Install the Bundler the lockfile names
+        run: sudo gem install bundler --version 4.0.18 --no-document
+
+      - name: Install the GitHub Pages gems
+        run: bundle install
+
+      - name: Build the site as GitHub Pages does
+        run: bundle exec jekyll build -s docs -d _site
+
+      - name: Check every internal link of the built site
+        run: python3 scripts/check_docs_links.py _site
+
+      - name: Walk the built site in a browser
+        run: node test/docs_site/walk.js _site
+
   migration-immutability:
     runs-on: ubuntu-latest
     # Only meaningful on pull requests: it compares the branch against the

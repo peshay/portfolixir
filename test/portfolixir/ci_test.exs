@@ -40,7 +40,10 @@ defmodule Portfolixir.CITest do
     {"migration-roundtrip",
      "MIX_ENV=test mix ecto.migrate\nMIX_ENV=test mix ecto.rollback\nMIX_ENV=test mix ecto.migrate",
      nil},
-    {"migration-roundtrip", "MIX_ENV=test mix test --only seeded_upgrade", nil}
+    {"migration-roundtrip", "MIX_ENV=test mix test --only seeded_upgrade", nil},
+    {"docs-site", "bundle exec jekyll build -s docs -d _site", nil},
+    {"docs-site", "python3 scripts/check_docs_links.py _site", nil},
+    {"docs-site", "node test/docs_site/walk.js _site", nil}
   ]
 
   # A run script that discards a command's exit status: `|| true`, `|| :`,
@@ -2898,6 +2901,66 @@ defmodule Portfolixir.CITest do
     end
 
     assert File.read!("test/browser/launch.js") =~ "PLAYWRIGHT_CHROMIUM_EXECUTABLE"
+  end
+
+  # User story (Sprint 36 S6):
+  # As the owner whose merge rests on green gates instead of a read of the
+  # documentation site,
+  # I want CI to build the site as GitHub Pages does, check every internal
+  # link of the build and walk its pages in a browser on every push,
+  # so that a broken link, a lost anchor or a page template that no longer
+  # draws turns a check red before the site is published.
+  #
+  # Acceptance criteria:
+  # - .github/docs-site/Gemfile pins the `github-pages` gem at 233 in the
+  #   `:jekyll_plugins` group, so its GitHub Pages defaults apply as on
+  #   Pages, and its lockfile pins that version and Jekyll 3.10.0.
+  # - A `docs-site` job, after pre-commit, reads that Gemfile through the
+  #   job's BUNDLE_GEMFILE and installs it frozen to the lockfile; it sets
+  #   up the pinned Node and installs test/browser's pinned Playwright and
+  #   its Chromium.
+  # - It builds the site from docs/ into _site, checks the build's links
+  #   (scripts/check_docs_links.py, whose own tests the pre-commit job's
+  #   `scripts-self-tests` hook runs) and walks it
+  #   (test/docs_site/walk.js, which launches Chromium through
+  #   test/browser/launch.js), in that order; each is a gate of the list
+  #   above.
+  test "the docs-site job builds the site as GitHub Pages does, checks its links and walks it" do
+    gemfile = File.read!(".github/docs-site/Gemfile")
+    lock = File.read!(".github/docs-site/Gemfile.lock")
+
+    assert gemfile =~ ~r/group :jekyll_plugins do\n\s+gem "github-pages", "= 233"\n\s*end/
+    assert lock =~ "    github-pages (233)\n"
+    assert lock =~ "    jekyll (3.10.0)\n"
+
+    job = Map.fetch!(ci_jobs(), "docs-site")
+    assert job["needs"] == "pre-commit"
+    assert job["env"]["BUNDLE_GEMFILE"] == ".github/docs-site/Gemfile"
+    assert job["env"]["BUNDLE_FROZEN"] == "true"
+
+    steps = job["steps"]
+    setup_node = Enum.find(steps, &String.starts_with?(&1["uses"] || "", "actions/setup-node@"))
+    assert get_in(setup_node, ["with", "node-version"]) == "26"
+
+    order =
+      for command <- [
+            "npm ci --ignore-scripts --prefix test/browser",
+            "npx --prefix test/browser playwright install --with-deps chromium",
+            "bundle install",
+            "bundle exec jekyll build -s docs -d _site",
+            "python3 scripts/check_docs_links.py _site",
+            "node test/docs_site/walk.js _site"
+          ] do
+        index = Enum.find_index(steps, &(String.trim(&1["run"] || "") == command))
+        assert index, "the docs-site job lacks a step that runs `#{command}`"
+        index
+      end
+
+    assert order == Enum.sort(order), "the docs-site job's steps run out of order"
+
+    assert File.exists?("scripts/test_check_docs_links.py")
+    assert File.read!("test/docs_site/walk.js") =~ ~s{require("../browser/launch")}
+    refute File.read!("test/docs_site/walk.js") =~ "chromium.launch("
   end
 
   defp git!(dir, args) do
