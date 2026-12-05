@@ -78,8 +78,18 @@ defmodule PortfolixirWeb.Api.V1.Contract do
               "against in drift_target_weight. Figures move for a plan short of 100 % that " <>
               "carries a cash target and for a cash target alone; a plan that sums to 100 " <>
               "%, and one short of it without a cash target, read as before. Computation " <>
-              "version: policy_findings 5 to 6. No endpoint or tool is added."
+              "version: policy_findings 5 to 6. No endpoint or tool is added.",
             # --- S37 A2 end ---
+            # --- S37 A3 begin ---
+            "Sprint 37, A3 (#1518, R-012; #1519, R-013; ADR-0023, amendment of 2026-12-05): " <>
+              "a row without a target has no drift and no hint, and an explicit 0 % is a " <>
+              "target. GET /api/v1/portfolios/:portfolio_id/allocation " <>
+              "(portfolixir.portfolios.allocation) serves has_target on every category row " <>
+              "and on the cash row, and null for drift_weight and drift_value where it is " <>
+              "false, where a row without a target carried its whole actual weight as " <>
+              "drift and its positions a quantity that sells all of it. The same unreleased " <>
+              "computation version 6 of policy_findings covers it; no finding moves."
+            # --- S37 A3 end ---
           ],
           " "
         ),
@@ -140,16 +150,43 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "cash target of 0.05, held 95 / 5, Core's drift_target_weight is 0.95 and its " <>
           "drift_weight 0 (was 0.0333), and the cash row's drift_weight 0 (was -0.0333); " <>
           "for a cash target of 0.05 alone with 8 % of cash held, the cash row's " <>
-          "drift_weight is 0.03 (was -0.92). A row without a target keeps its drift_weight " <>
-          "for now. GET /api/v1/portfolios/:portfolio_id/position_targets with min_drift " <>
+          "drift_weight is 0.03 (was -0.92). A row without a target has no drift_weight " <>
+          "(A3, below). GET /api/v1/portfolios/:portfolio_id/position_targets with min_drift " <>
           "(portfolixir.targets.list_positions) and GET " <>
           "/api/v1/portfolios/:portfolio_id/policy_findings " <>
           "(portfolixir.portfolios.policy_findings) read these drifts, so a position's " <>
           "drift_weight there and a drift rule's value move with them under a plan short " <>
           "of 100 % that carries a cash target; a drift finding's " <>
           "computation_basis.source states the arithmetic, and policy_findings is " <>
-          "computed again under computation version 6 (#1484)"
+          "computed again under computation version 6 (#1484)",
         # --- S37 A2 end ---
+        # --- S37 A3 begin ---
+        "GET /api/v1/portfolios/:portfolio_id/allocation " <>
+          "(portfolixir.portfolios.allocation), changed: every categories[] row and the " <>
+          "cash row gain has_target, a boolean: true where the plan gives the row a " <>
+          "target, a stored 0 included (a category whose target_source is positions, own " <>
+          "or children; the cash row where a cash target is stored), false otherwise and " <>
+          "for every row without a plan. drift_weight and drift_value become nullable on " <>
+          "both: null where has_target is false, where they were the row's actual_weight " <>
+          "and market_value, a drift against a target of 0. target_weight stays 0 there. " <>
+          "A position entry without a position target in such a category carries null " <>
+          "for drift_value and rebalance_quantity, where it carried its whole " <>
+          "market_value and quantity; one with a position target keeps its own " <>
+          "drift_weight, drift_value and rebalance_quantity. A row with a stored target " <>
+          "of 0 keeps has_target true, its actual_weight as drift_weight, and its " <>
+          "positions' hints. min_drift never returns a row whose has_target is false, " <>
+          "where it returned one held above the threshold; categories_total still counts " <>
+          "it. computation_basis.gaps names the case. An agent that summed drift_weight " <>
+          "or drift_value over all rows reads null where it read the row's weight or " <>
+          "value: skip a row whose has_target is false. For Core 1 and a held Loose the " <>
+          "plan does not name, 500 each: Loose's drift_weight null (was 0.5), drift_value " <>
+          "null (was 500), its position's rebalance_quantity null (was 10, all of it); " <>
+          "the cash row without a stored cash target reads null for both (was its " <>
+          "actual_weight). GET /api/v1/portfolios/:portfolio_id/policy_findings " <>
+          "(portfolixir.portfolios.policy_findings) answers as before: a drift rule on a " <>
+          "category without a target stays undetermined with no_target, and one on a " <>
+          "stored 0 is evaluated (#1518, #1519)"
+        # --- S37 A3 end ---
       ],
       removed_endpoints: [],
       removed_tools: [],
