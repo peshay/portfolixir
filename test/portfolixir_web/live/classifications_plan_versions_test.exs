@@ -575,4 +575,120 @@ defmodule PortfolixirWeb.ClassificationsPlanVersionsTest do
                "Der Plan wird im jetzigen Stand gezeigt; erneut löschen, wenn er weg soll."
            )
   end
+
+  # User story (S37 closing act, L; ADR-0027, note of 2026-12-05: "Delete
+  # plan" removes the version the screen names):
+  # As the operator deleting a draft or an archived version,
+  # I want the confirm to name that version and say what keeps steering,
+  # so that I am not told the view's plan goes and Wealth falls back to
+  # actual-only when the active plan stays.
+  #
+  # Acceptance criteria:
+  # - On a draft and on an archived version beside an active plan the
+  #   confirm names the version by status and name and says the active
+  #   plan keeps steering; it does not speak of "this view's plan".
+  # - Without an active plan for the view it says that the version steers
+  #   nothing and the view has no active plan.
+  # - On the active version it reads as before (L1's two sentences).
+  # - The sentences read in German on a German page.
+  describe "the confirm of Delete plan on a version that does not steer (S37 closing act)" do
+    defp delete_confirm(view) do
+      [confirm] =
+        view
+        |> element("button[phx-click='delete_soll_plan']")
+        |> render()
+        |> Floki.parse_fragment!()
+        |> Floki.attribute("data-confirm")
+
+      confirm
+    end
+
+    defp pick(view, plan),
+      do:
+        view |> element("form.soll-plan-picker") |> render_change(%{"soll_plan" => "#{plan.id}"})
+
+    test "a draft and an archived version beside the active plan", %{conn: conn} do
+      %{portfolio: portfolio, classification: classification} = plan_world()
+      owner = Actor.owner_ui()
+
+      [first] = Targets.list_plans(portfolio.id, classification_id: classification.id)
+      {:ok, second} = Targets.duplicate_plan(owner, first.id, %{name: "Plan 2027"})
+      {:ok, _} = Targets.activate_plan(owner, second.id)
+      {:ok, draft} = Targets.duplicate_plan(owner, second.id, %{name: "Idea"})
+
+      {:ok, view, _html} = live_drained(conn, "/classifications/#{classification.id}")
+
+      assert delete_confirm(view) ==
+               "Delete this view's plan? The Wealth page falls back to actual-only for it."
+
+      pick(view, draft)
+      assert delete_confirm(view) == "Delete the draft “Idea”? The active plan keeps steering."
+
+      pick(view, first)
+
+      assert delete_confirm(view) ==
+               "Delete the archived version “Plan”? The active plan keeps steering."
+    end
+
+    test "a draft and an archived version of a view without an active plan", %{conn: conn} do
+      %{portfolio: portfolio, classification: classification} = plan_world()
+      owner = Actor.owner_ui()
+
+      [first] = Targets.list_plans(portfolio.id, classification_id: classification.id)
+      {:ok, second} = Targets.duplicate_plan(owner, first.id, %{name: "Plan 2027"})
+      {:ok, _} = Targets.activate_plan(owner, second.id)
+      {:ok, draft} = Targets.duplicate_plan(owner, second.id, %{name: "Idea"})
+      {:ok, _} = Targets.delete_plan_version(owner, second.id)
+
+      {:ok, view, _html} = live_drained(conn, "/classifications/#{classification.id}")
+
+      pick(view, draft)
+
+      assert delete_confirm(view) ==
+               "Delete the draft “Idea”? It steers nothing; this view has no active plan."
+
+      pick(view, first)
+
+      assert delete_confirm(view) ==
+               "Delete the archived version “Plan”? It steers nothing; this view has no active plan."
+    end
+
+    test "the sentences read in German", %{conn: conn} do
+      %{portfolio: portfolio, classification: classification} = plan_world()
+      owner = Actor.owner_ui()
+
+      [first] = Targets.list_plans(portfolio.id, classification_id: classification.id)
+      {:ok, second} = Targets.duplicate_plan(owner, first.id, %{name: "Plan 2027"})
+      {:ok, _} = Targets.activate_plan(owner, second.id)
+      {:ok, draft} = Targets.duplicate_plan(owner, second.id, %{name: "Idea"})
+
+      {:ok, view, _html} =
+        conn
+        |> PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
+          "portfolixir_locale",
+          "de"
+        )
+        |> live_drained("/classifications/#{classification.id}")
+
+      pick(view, draft)
+      assert delete_confirm(view) == "Entwurf „Idea“ löschen? Der aktive Plan steuert weiter."
+
+      pick(view, first)
+
+      assert delete_confirm(view) ==
+               "Archivierte Version „Plan“ löschen? Der aktive Plan steuert weiter."
+
+      {:ok, _} = Targets.delete_plan_version(owner, second.id)
+      pick(view, draft)
+
+      assert delete_confirm(view) ==
+               "Entwurf „Idea“ löschen? Er steuert nichts; diese Ansicht hat keinen aktiven Plan."
+
+      pick(view, first)
+
+      assert delete_confirm(view) ==
+               "Archivierte Version „Plan“ löschen? Sie steuert nichts; " <>
+                 "diese Ansicht hat keinen aktiven Plan."
+    end
+  end
 end

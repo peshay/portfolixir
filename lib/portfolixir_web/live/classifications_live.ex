@@ -3880,6 +3880,17 @@ defmodule PortfolixirWeb.ClassificationsLive do
   # The confirm of "Delete plan" names what stays (S37 L1, board 01 A ②;
   # #1531, R-027): with a cash target stored the view stays in target mode
   # on it, so "actual-only" is said only where it is true.
+  #
+  # Those two sentences are the active version's. On a draft or an archived
+  # version only that version goes (ADR-0027, note of 2026-12-05), so the
+  # confirm names it and says what keeps steering: the active plan, or
+  # nothing where the view has none. An attribute cannot hold `<bdi>`
+  # (`StoredText`), so the name stands in the sentence's own quotes.
+  defp delete_plan_confirm(%{plan: %{status: status, name: name}, plans: plans})
+       when status in ["draft", "archived"] do
+    version_delete_confirm(status, Enum.any?(plans, &(&1.status == "active")), name)
+  end
+
   defp delete_plan_confirm(%{cash_target: nil}),
     do: gettext("Delete this view's plan? The Wealth page falls back to actual-only for it.")
 
@@ -3887,6 +3898,26 @@ defmodule PortfolixirWeb.ClassificationsLive do
     gettext(
       "Delete this view's plan? The view's cash target (%{percent}) stays and keeps steering.",
       percent: percent_text(cash_target)
+    )
+  end
+
+  defp version_delete_confirm("draft", true, name),
+    do: gettext("Delete the draft “%{name}”? The active plan keeps steering.", name: name)
+
+  defp version_delete_confirm("archived", true, name) do
+    gettext("Delete the archived version “%{name}”? The active plan keeps steering.", name: name)
+  end
+
+  defp version_delete_confirm("draft", false, name) do
+    gettext("Delete the draft “%{name}”? It steers nothing; this view has no active plan.",
+      name: name
+    )
+  end
+
+  defp version_delete_confirm("archived", false, name) do
+    gettext(
+      "Delete the archived version “%{name}”? It steers nothing; this view has no active plan.",
+      name: name
     )
   end
 
