@@ -1072,7 +1072,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
     >
       <:info>
         <%= gettext(
-          "The allocation read of the first portfolio in the tree picked, GET /api/v1/portfolios/:id/allocation with classification_id and view: each category's value and actual weight, its target and the drift against it (actual − target; for a plan below 100 % against the allocated portion). The hints beside a drift are arithmetic at the valuation's price, never an order."
+          "The allocation read of the first portfolio in the tree picked, GET /api/v1/portfolios/:id/allocation with classification_id and view: each category's value and actual weight, its target and the drift against it (actual − target; for a plan below 100 % the category targets fill what the cash target leaves, and drift_target_weight names the target compared). The hints beside a drift are arithmetic at the valuation's price, never an order."
         ) %>
       </:info>
       <:switch :if={match?(%{state: :ok, classification_id: id} when not is_nil(id), @card)}>
@@ -1132,7 +1132,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
   #
   # Which drift: `drift_weight`, the one the Drift column and the dashboard's
   # attention list use. Under ADR-0040 that is measured against the plan
-  # renormalised to the allocated portion, so on a plan summing to 83 % the pp
+  # renormalised to the allocated portion (the part beside the cash target,
+  # amendment of 2026-12-05), so on a plan summing to 83 % the pp
   # a chip filters by is NOT what subtracting the table's raw Target column
   # from its Actual column gives. Deliberate: one number across chips, column,
   # dashboard and API beats a chip that agrees with the columns and with
@@ -1461,32 +1462,56 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
 
   # #911 (c): the ⓘ sentence for a plan that allocates less than 100 %
   # (ADR-0040 §2). The worked figure is the first top-level category the plan
-  # steers, its target divided by the allocated sum — the division the drift
-  # takes (`Allocation.drift_target/2`); without such a category the sentence
-  # names the portion alone.
+  # steers and the target its drift was measured against, the read's own
+  # `drift_target_weight` (ADR-0040, amendment of 2026-12-05, point 6): the
+  # screen takes no division of its own. Where the plan carries a cash
+  # target the sentence says that the categories fill what it leaves and
+  # that the cash target is compared as entered (points 4 and 5); without a
+  # steered category it names the portion alone.
   defp drift_basis_tip(allocation) do
     sum = allocation.top_level_target_sum
 
     example =
       Enum.find(allocation.categories, fn row ->
         row.depth == 0 and Map.get(row, :has_target, false) and
-          Decimal.gt?(row.target_weight, 0)
+          Decimal.gt?(row.target_weight, 0) and
+          match?(%Decimal{}, Map.get(row, :drift_target_weight))
       end)
 
-    if example do
-      gettext(
-        "The plan allocates %{sum}%: each target is scaled up to that portion before the comparison, so %{target}% counts as %{scaled}%. The unallocated rest does not show as drift.",
-        sum: Format.percent(sum),
-        target: Format.percent(example.target_weight),
-        scaled: Format.percent(Decimal.div(example.target_weight, sum))
-      )
-    else
-      gettext(
-        "The plan allocates %{sum}%: each target is scaled up to that portion before the comparison. The unallocated rest does not show as drift.",
-        sum: Format.percent(sum)
-      )
+    case {example, scaled_beside_cash(allocation)} do
+      {%{} = example, %Decimal{} = cash} ->
+        gettext(
+          "The plan allocates %{sum}%, %{cash}% of it as the cash target: each category and position target is scaled up to fill what the cash target leaves before the comparison, so %{target}% counts as %{scaled}%. The cash target is compared as entered. The unallocated rest does not show as drift.",
+          sum: Format.percent(sum),
+          cash: Format.percent(cash),
+          target: Format.percent(example.target_weight),
+          scaled: Format.percent(example.drift_target_weight)
+        )
+
+      {%{} = example, nil} ->
+        gettext(
+          "The plan allocates %{sum}%: each target is scaled up to that portion before the comparison, so %{target}% counts as %{scaled}%. The unallocated rest does not show as drift.",
+          sum: Format.percent(sum),
+          target: Format.percent(example.target_weight),
+          scaled: Format.percent(example.drift_target_weight)
+        )
+
+      {nil, _cash} ->
+        gettext(
+          "The plan allocates %{sum}%: each target is scaled up to that portion before the comparison. The unallocated rest does not show as drift.",
+          sum: Format.percent(sum)
+        )
     end
   end
+
+  # The cash target the category targets are scaled beside: stored, above
+  # 0, and a row of its own (on the currency tree cash sits inside the
+  # categories and its target is no part of the sum, #407).
+  defp scaled_beside_cash(%{cash: %{drift_target_weight: %Decimal{} = cash} = row}) do
+    if not Map.get(row, :distributed, false) and Decimal.gt?(cash, 0), do: cash
+  end
+
+  defp scaled_beside_cash(_allocation), do: nil
 
   # Display-only rebalancing hint (ADR-0023), rendered in aligned parts —
   # verb | ≈ | right-aligned quantity | unit — so the columns line up

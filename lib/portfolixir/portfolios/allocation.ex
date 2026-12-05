@@ -138,6 +138,26 @@ defmodule Portfolixir.Portfolios.Allocation do
     that carry a weight themselves; since ADR-0040's amendment of 2026-12-05
     the rolled-up sum is the plan's sum, and the field stays for readers of
     the old shape.
+
+  ## What a drift is measured against (ADR-0040 §2, amendment of 2026-12-05)
+
+  Every drift is `actual − target` (ADR-0023), and every row and position
+  entry **with a target** names the target it was compared with in
+  `drift_target_weight` (nil without one):
+
+  - **The cash row** is compared with its stored target in every plan: the
+    cash target is a share of the whole portfolio and is never scaled.
+  - **A category or a position** is compared with its target `t` where the
+    plan sums to 100 % or more. Where the plan's sum `S` is above 0 and below
+    100 % and the categories carry `S − c` of it (`c` the cash target; 0
+    where none is stored or cash is distributed into the categories, as on
+    the currency tree), it is compared with `t × (1 − c) / (S − c)`: the
+    targeted categories fill what the cash target leaves. Without a cash
+    target that is `t / S`. `drift_basis` is then `"allocated_portion"`.
+  - **A cash target alone** (`S − c = 0`) scales nothing: the cash row drifts
+    against its target, no category has one, and `drift_basis` is
+    `"full_plan"`, as for every plan in which no target is scaled.
+  - A position target on an unassigned security is compared as stored.
   """
 
   alias Portfolixir.Catalog.Quotes
@@ -473,9 +493,11 @@ defmodule Portfolixir.Portfolios.Allocation do
     # unallocated remainder, and drift is measured against the portion actually
     # steered so the gap is not distributed across the targeted categories as
     # phantom overweight. `drift_base` is nil for a full plan, which is what
-    # keeps a Σ = 1 plan byte-identical to before.
+    # keeps a Σ = 1 plan byte-identical to before. The cash target is a share
+    # of the whole and stays out of the scaling (amendment of 2026-12-05,
+    # points 4 and 5): the categories fill what it leaves.
     top_level_sum = plan_sum.sum
-    drift_base = drift_base(top_level_sum)
+    drift_base = drift_base(plan_sum, cash_target, distribute_cash?)
 
     rows =
       children_by_parent
@@ -520,13 +542,15 @@ defmodule Portfolixir.Portfolios.Allocation do
       unvalued_count: valuation.unvalued_count,
       has_plan: has_plan,
       categories: rows,
-      cash: cash_row(counting_cash, cash_target, total, distribute_cash?, drift_base),
+      cash: cash_row(counting_cash, cash_target, total, distribute_cash?),
       top_level_target_sum: top_level_sum,
       # ADR-0040 §1: computed, never stored -- a stored remainder is a second
       # number that can disagree with the weights it derives from.
       unallocated_remainder: plan_sum.remainder,
       # AGENTS.md requires a metric to state its computation basis in the
-      # payload, and this is the one figure whose base moved.
+      # payload, and this is the one figure whose base moved. It says whether
+      # a category or position target was scaled; each row names the target
+      # it was compared with in `drift_target_weight`.
       drift_basis: if(drift_base, do: "allocated_portion", else: "full_plan"),
       # The sum without the cash target: no longer a figure of its own
       # (ADR-0030, amendment of 2026-12-05), kept for readers of the old
@@ -572,19 +596,22 @@ defmodule Portfolixir.Portfolios.Allocation do
   # For the built-in currency classification (issue #407), `distributed: true`
   # is added to signal to the UI that cash has been attributed to currency
   # buckets and no separate Cash row should be rendered.
-  # When cash is distributed into currency buckets its target is NOT part of the
-  # top-level sum (issue #407), so it is not part of the allocated portion and
-  # must not be renormalised against it -- hence the nil base in that branch.
-  defp cash_row(counting_cash, cash_target, total, distributed?, drift_base) do
+  #
+  # The cash target is a share of the whole portfolio and is never scaled
+  # (ADR-0040, amendment of 2026-12-05, point 4): the drift is the actual
+  # weight minus the stored target in every plan, short of 100 % or not,
+  # distributed or not. `drift_target_weight` names that target (point 6) and
+  # is nil where no cash target is stored.
+  defp cash_row(counting_cash, cash_target, total, distributed?) do
     actual = weight(counting_cash, total)
     target_weight = cash_target || @zero
-    base = unless distributed?, do: drift_base
-    drift_weight = Decimal.sub(actual, drift_target(target_weight, base))
+    drift_weight = Decimal.sub(actual, target_weight)
 
     %{
       market_value: counting_cash,
       actual_weight: actual,
       target_weight: target_weight,
+      drift_target_weight: cash_target,
       drift_weight: drift_weight,
       drift_value: Decimal.mult(drift_weight, total),
       distributed: distributed?
@@ -637,6 +664,7 @@ defmodule Portfolixir.Portfolios.Allocation do
         market_value: value,
         weight: weight(value, total),
         target_weight: nil,
+        drift_target_weight: nil,
         drift_weight: nil,
         drift_value: nil,
         rebalance_quantity: nil,
@@ -736,12 +764,14 @@ defmodule Portfolixir.Portfolios.Allocation do
         # a category's effective target IS the sum of its position targets
         # (ADR-0030), so scaling one without the other would make the Σ family
         # disagree with its own rows.
-        drift_weight = Decimal.sub(entry.weight, drift_target(target.target_weight, drift_base))
+        drift_target = drift_target(target.target_weight, drift_base)
+        drift_weight = Decimal.sub(entry.weight, drift_target)
         drift_value = Decimal.mult(drift_weight, total)
 
         %{
           entry
           | target_weight: target.target_weight,
+            drift_target_weight: drift_target,
             drift_weight: drift_weight,
             drift_value: drift_value,
             rebalance_quantity: implied_price_quantity(entry, drift_value),
@@ -767,7 +797,8 @@ defmodule Portfolixir.Portfolios.Allocation do
   # (fix round). Without a price the quantity stays nil; a price is never
   # invented.
   defp unheld_entry(target, unheld_prices, total, drift_base) do
-    drift_weight = Decimal.sub(@zero, drift_target(target.target_weight, drift_base))
+    drift_target = drift_target(target.target_weight, drift_base)
+    drift_weight = Decimal.sub(@zero, drift_target)
     drift_value = Decimal.mult(drift_weight, total)
 
     %{price: price, quote_date: quote_date} =
@@ -787,6 +818,7 @@ defmodule Portfolixir.Portfolios.Allocation do
       market_value: @zero,
       weight: @zero,
       target_weight: target.target_weight,
+      drift_target_weight: drift_target,
       drift_weight: drift_weight,
       drift_value: drift_value,
       rebalance_quantity: rebalance_quantity,
@@ -885,15 +917,45 @@ defmodule Portfolixir.Portfolios.Allocation do
   # A sum ABOVE 100% is an error (ADR-0040 §3), not a base: renormalising it
   # would make an unsatisfiable plan look satisfiable, so it is left alone and
   # the mismatch cue keeps reporting it.
-  defp drift_base(top_level_sum) do
-    if Decimal.gt?(top_level_sum, @zero) and Decimal.lt?(top_level_sum, @one),
-      do: top_level_sum
+  #
+  # The allocated portion is the part BESIDE the cash target (amendment of
+  # 2026-12-05, point 5; #1484, R-027). The cash target `c` is a share of the
+  # whole portfolio, so the categories, which carry `S − c` of the sum `S`,
+  # fill the `1 − c` it leaves: a target `t` is compared as
+  # `t × (1 − c) / (S − c)`. The base is that pair, `{1 − c, S − c}`:
+  #
+  #   - without a cash target, or where cash is distributed into the
+  #     categories (the currency tree, #407), `c` counts as 0 and the pair is
+  #     `{1, S}`, §2's `t / S`, digit for digit as before;
+  #   - where the categories carry nothing (`S − c = 0`, a cash target alone)
+  #     there is no category target to scale and nothing to divide by: nil.
+  defp drift_base(plan_sum, cash_target, cash_distributed?) do
+    sum = plan_sum.sum
+    cash = if cash_distributed?, do: @zero, else: cash_target || @zero
+
+    cond do
+      not (Decimal.gt?(sum, @zero) and Decimal.lt?(sum, @one)) ->
+        nil
+
+      Decimal.equal?(cash, @zero) ->
+        {@one, sum}
+
+      Decimal.gt?(plan_sum.category_sum, @zero) ->
+        {Decimal.sub(@one, cash), plan_sum.category_sum}
+
+      true ->
+        nil
+    end
   end
 
-  # One division per target rather than a shared scale factor multiplied in:
-  # ADR-0016 keeps exact fixtures exact by avoiding a compounded intermediate.
+  # One multiplication and one division per target rather than a shared scale
+  # factor multiplied in: ADR-0016 keeps exact fixtures exact by avoiding a
+  # compounded intermediate (0.55 × 0.95 / 0.55 is 0.95; 0.55 × (0.95 / 0.55)
+  # is not).
   defp drift_target(target_weight, nil), do: target_weight
-  defp drift_target(target_weight, base), do: Decimal.div(target_weight, base)
+
+  defp drift_target(target_weight, {share, portion}),
+    do: target_weight |> Decimal.mult(share) |> Decimal.div(portion)
 
   # Depth-first preorder (parent before children), each level kept in the
   # categories' own position order, tagging every node with its depth.
@@ -910,7 +972,10 @@ defmodule Portfolixir.Portfolios.Allocation do
   defp row(category, depth, %{flags: flags} = values, total, drift_base) do
     actual = weight(values.rolled_value, total)
     target_weight = values.target || @zero
-    drift_weight = Decimal.sub(actual, drift_target(target_weight, drift_base))
+    # The target the drift is measured against (point 6): the scaled target
+    # where the plan is short, the target itself otherwise, nil without one.
+    drift_target = values.target && drift_target(values.target, drift_base)
+    drift_weight = Decimal.sub(actual, drift_target || @zero)
 
     %{
       category_id: category.id,
@@ -933,6 +998,7 @@ defmodule Portfolixir.Portfolios.Allocation do
       # The policy-rules read (ADR-0049 §3) needs it: a drift against no
       # target is undetermined, not a drift against zero.
       has_target: not is_nil(values.target),
+      drift_target_weight: drift_target,
       drift_weight: drift_weight,
       drift_value: Decimal.mult(drift_weight, total),
       child_target_sum: values.child_target_sum,

@@ -1551,8 +1551,10 @@ defmodule PortfolixirWeb.Api.V1.JSON do
       # ADR-0040 §4: the remainder travels with the weights, so an agent never
       # has to subtract to discover that a plan is short on purpose; and the
       # drift base is named, so drift is never read without knowing what it is
-      # drift against. `allocated_portion` means each target was renormalised to
-      # the allocated share before the comparison.
+      # drift against. `allocated_portion` means each category and position
+      # target was scaled to fill what the cash target leaves before the
+      # comparison (amendment of 2026-12-05, point 5); each row names the
+      # scaled target in `drift_target_weight`.
       unallocated_remainder: decimal(Map.get(allocation, :unallocated_remainder)),
       drift_basis: Map.get(allocation, :drift_basis),
       # The plan's sum without the cash target. Since ADR-0040's amendment of
@@ -1711,6 +1713,9 @@ defmodule PortfolixirWeb.Api.V1.JSON do
       market_value: decimal(cash.market_value),
       actual_weight: decimal(cash.actual_weight),
       target_weight: decimal(cash.target_weight),
+      # The stored cash target, never scaled (ADR-0040, amendment of
+      # 2026-12-05, points 4 and 6); null where none is stored.
+      drift_target_weight: decimal(Map.get(cash, :drift_target_weight)),
       drift_weight: decimal(cash.drift_weight),
       drift_value: decimal(cash.drift_value),
       # true when cash is distributed into currency buckets (issue #407):
@@ -1746,6 +1751,11 @@ defmodule PortfolixirWeb.Api.V1.JSON do
       actual_weight: decimal(category.actual_weight),
       target_weight: decimal(category.target_weight),
       target_source: target_source(Map.get(category, :target_source)),
+      # The target the drift was measured against (ADR-0040, amendment of
+      # 2026-12-05, point 6): target_weight × (1 − cash target) / (sum − cash
+      # target) where the plan is short of 100 %, target_weight otherwise,
+      # null for a row without a target. An agent does not divide to check.
+      drift_target_weight: decimal(Map.get(category, :drift_target_weight)),
       drift_weight: decimal(category.drift_weight),
       drift_value: decimal(category.drift_value),
       child_target_sum: decimal(category.child_target_sum),
@@ -1781,6 +1791,9 @@ defmodule PortfolixirWeb.Api.V1.JSON do
       market_value: decimal(position.market_value),
       weight: decimal(position.weight),
       target_weight: decimal(position.target_weight),
+      # Its position target as its drift counts it, scaled as its category's
+      # (ADR-0040, amendment of 2026-12-05, point 6); null without one.
+      drift_target_weight: decimal(Map.get(position, :drift_target_weight)),
       drift_weight: decimal(position.drift_weight),
       drift_value: decimal(position.drift_value),
       rebalance_quantity: decimal(position.rebalance_quantity),

@@ -266,19 +266,20 @@ defmodule PortfolixirWeb.AllocationPositionsModeTest do
            )
   end
 
-  # User story (#911 (c), ADR-0040 §2):
+  # User story (#911 (c); ADR-0040, amendment of 2026-12-05, point 4; S37 A2):
   # As the operator whose plan for a tree steers only the cash share,
-  # I want the drift ⓘ to name the allocated portion without a worked
-  # figure,
-  # so that it never scales a category target the plan does not have.
+  # I want the screen to scale nothing and to say nothing about scaling,
+  # so that it never names a portion no category target is measured
+  # against.
   #
   # Acceptance criteria:
-  # - A tree without category targets under a 10 % cash target measures
-  #   against the allocated portion, and the ⓘ says "The plan allocates
-  #   10.0%: each target is scaled up to that portion before the
-  #   comparison. The unallocated rest does not show as drift." — no
-  #   "counts as".
-  test "a plan steering only cash names its portion without a worked figure",
+  # - A tree without category targets under a 10 % cash target compares
+  #   the cash row with the stored 10 %; no target is scaled, so the read's
+  #   drift_basis is full_plan, the Σ carries no "drift against the
+  #   allocated portion" and the ⓘ no portion sentence. (Until Sprint 37
+  #   the ⓘ said "The plan allocates 10.0%: each target is scaled up to
+  #   that portion", while the cash target was divided by itself.)
+  test "a plan steering only cash scales nothing and names no portion",
        %{conn: conn} do
     w = world()
     owner = Actor.owner_ui()
@@ -290,16 +291,68 @@ defmodule PortfolixirWeb.AllocationPositionsModeTest do
     {:ok, _} = Classifications.assign_security(owner, w.gold.id, region.id, europe.id)
     :ok = Targets.set_cash_target(owner, w.portfolio.id, "0.1")
 
+    {:ok, allocation} = Allocation.for_portfolio(w.portfolio.id, region.id)
+    assert allocation.drift_basis == "full_plan"
+
+    assert Decimal.equal?(
+             allocation.cash.drift_weight,
+             Decimal.sub(allocation.cash.actual_weight, Decimal.new("0.1"))
+           )
+
     {:ok, view, _html} = live(conn, "/portfolio?tab=allocation&classification=#{region.id}")
     render_async(view)
+
+    assert has_element?(view, ~s([data-role="target-sum-top-level"]), "10.0%")
+    assert has_element?(view, "#tip-soll-ist")
+    refute has_element?(view, ~s([data-role="drift-basis"]))
+    refute has_element?(view, ~s([data-role="drift-basis-tip"]))
+  end
+
+  # User story (S37 A2, #1484; ADR-0040, amendment of 2026-12-05, points 4
+  # to 6):
+  # As the operator whose plan is short of 100 % and carries a cash target,
+  # I want the drift ⓘ to say that the category targets fill what the cash
+  # target leaves and that the cash target is compared as entered, with the
+  # worked figure the read itself serves,
+  # so that the target, the actual weight and the drift reconcile.
+  #
+  # Acceptance criteria:
+  # - 40 % on each of two categories and a 10 % cash target (Σ 90 %): the
+  #   ⓘ names 90.0 % and the 10.0 % of it that is the cash target, and
+  #   works 40.0 % as 45.0 % (0.4 × 0.9 / 0.8), the first steered row's
+  #   drift_target_weight of the allocation read.
+  # - The same sentence in German on a German page.
+  test "the ⓘ of a short plan with a cash target says what the categories fill",
+       %{conn: conn} do
+    w = world()
+    :ok = Targets.set_cash_target(Actor.owner_ui(), w.portfolio.id, "0.1")
+
+    {:ok, allocation} = Allocation.for_portfolio(w.portfolio.id, w.tree.id)
+    assert allocation.drift_basis == "allocated_portion"
+    [first | _] = allocation.categories
+    assert Decimal.equal?(first.drift_target_weight, Decimal.new("0.45"))
+    assert Decimal.equal?(allocation.cash.drift_target_weight, Decimal.new("0.1"))
+
+    view = open(conn, w)
 
     assert has_element?(
              view,
              ~s(#tip-soll-ist [data-role="drift-basis-tip"]),
-             "The plan allocates 10.0%: each target is scaled up to that portion before the comparison. The unallocated rest does not show as drift."
+             "The plan allocates 90.0%, 10.0% of it as the cash target: each category and position target is scaled up to fill what the cash target leaves before the comparison, so 40.0% counts as 45.0%. The cash target is compared as entered. The unallocated rest does not show as drift."
            )
 
-    refute view |> element(~s([data-role="drift-basis-tip"])) |> render() =~ "counts as"
+    conn =
+      PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
+        conn,
+        "portfolixir_locale",
+        "de"
+      )
+
+    assert has_element?(
+             open(conn, w),
+             ~s([data-role="drift-basis-tip"]),
+             "Der Plan verteilt 90,0%, davon 10,0% als Cash-Ziel: Jedes Kategorie- und Positions-Soll wird vor dem Vergleich auf das hochgerechnet, was das Cash-Ziel übrig lässt, 40,0% zählen als 45,0%. Das Cash-Ziel wird wie eingegeben verglichen. Der unverteilte Rest erscheint nicht als Abweichung."
+           )
   end
 
   # User story (#875, Lane C review round DC-C2; board 09 ④, DESIGN.md →

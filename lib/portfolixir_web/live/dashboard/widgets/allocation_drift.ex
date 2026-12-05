@@ -14,11 +14,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
       and cash, its actual weight („Ist“), the target its drift is
       measured against („Soll“) and its drift (ADR-0023: actual − target,
       positive overweight) with a bar around zero, scaled to the largest
-      drift listed. For a plan whose top level allocates less than 100 %
-      that target is the entered one divided by the top-level sum
-      (ADR-0040 §2, the read's `drift_basis` `allocated_portion`), and the
-      basis line says so, so a row's Ist − Soll is its drift (Sprint 31
-      closing act, money lens MO2);
+      drift listed. That target is the read's `drift_target_weight`
+      (ADR-0040, amendment of 2026-12-05, point 6): for a plan whose top
+      level allocates less than 100 % a category's entered target scaled
+      to fill what the cash target leaves, the entered one divided by the
+      top-level sum where there is no cash target (§2, the read's
+      `drift_basis` `allocated_portion`), and the cash row's is its
+      entered target in every plan. The basis line says so, so a row's
+      Ist − Soll is its drift (Sprint 31 closing act, money lens MO2);
     * „Rechnerisch zum Soll“ — the display-only arithmetic of ADR-0023 for
       the rows off target (`off_target/1`, the one rule „Abseits des
       Ziels“ applies too: every level of the tree and cash, a drift of
@@ -50,6 +53,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   alias PortfolixirWeb.Format
 
   @threshold Decimal.new("0.05")
+  # What a table row takes off a row of the read.
+  @row_figures [:actual_weight, :target_weight, :drift_target_weight, :drift_weight, :drift_value]
   @bar_reach 45
 
   # -- the read -----------------------------------------------------------------
@@ -109,16 +114,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
     top =
       categories
       |> Enum.filter(&(&1.depth == 0))
-      |> Enum.map(
-        &Map.take(&1, [:name, :actual_weight, :target_weight, :drift_weight, :drift_value])
-      )
+      |> Enum.map(&Map.take(&1, [:name | @row_figures]))
 
     if Map.get(cash, :distributed, false) do
       top
     else
       cash_row =
         cash
-        |> Map.take([:actual_weight, :target_weight, :drift_weight, :drift_value])
+        |> Map.take(@row_figures)
         |> Map.put(:name, :cash)
 
       top ++ [cash_row]
@@ -126,14 +129,16 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   end
 
   @doc """
-  The target a row's drift is measured against: its actual weight minus
-  its drift, which is the entered target for a full plan and the target
-  divided by the top-level sum for one that allocates less (ADR-0040 §2).
+  The target a row's drift is measured against, as the read names it in
+  `drift_target_weight` (ADR-0040, amendment of 2026-12-05, point 6): the
+  entered target for a full plan, a category's target scaled to fill what
+  the cash target leaves for a plan that allocates less (§2), the cash
+  row's entered target in every plan. The widget takes no arithmetic of
+  its own; a row the read gives no such target falls back to the entered
+  one.
   """
   @spec drift_target(map()) :: Decimal.t() | nil
-  def drift_target(%{actual_weight: %Decimal{} = actual, drift_weight: %Decimal{} = drift}),
-    do: Decimal.sub(actual, drift)
-
+  def drift_target(%{drift_target_weight: %Decimal{} = target}), do: target
   def drift_target(row), do: Map.get(row, :target_weight)
 
   @doc """
@@ -218,7 +223,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
         <%= gettext("Drift is the actual weight minus the target weight of the active plan, per category of the steering tree; a category without a target is not listed.") %>
       </:info>
       <:info>
-        <%= gettext("Where the plan's top-level targets sum to less than 100%, the drift is measured against the allocated portion: each target is divided by that sum, and the target column shows the divided target.") %>
+        <%= gettext("Where the plan's top-level targets sum to less than 100%, the drift is measured against the allocated portion: each category target is scaled to fill what the cash target leaves (without a cash target it is divided by that sum), and the target column shows the scaled target. The cash target is compared as entered.") %>
       </:info>
       <:info>
         <%= gettext("Actual: the category's value ÷ the value of the portfolio's holdings and cash in the view, each priced by its latest quote, as Wealth's allocation reads it.") %>
@@ -359,15 +364,35 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   # ADR-0040 §2, as Wealth's basis line says it: a plan whose top level
   # allocates less than 100 % measures target and drift against that
   # portion (MO2).
-  defp portion(%{drift_basis: "allocated_portion", top_level_target_sum: %Decimal{} = sum}),
-    do:
-      " · " <>
+  # Beside a cash target (amendment of 2026-12-05, points 4 and 5) only the
+  # category targets are scaled: the cash row's is the entered one.
+  defp portion(
+         %{drift_basis: "allocated_portion", top_level_target_sum: %Decimal{} = sum} = allocation
+       ) do
+    line =
+      if cash_beside?(allocation) do
+        gettext(
+          "Σ target top level %{sum}: category targets and their drift against the allocated portion, the cash target as entered",
+          sum: weight(sum)
+        )
+      else
         gettext(
           "Σ target top level %{sum}: target and drift against the allocated portion",
           sum: weight(sum)
         )
+      end
+
+    " · " <> line
+  end
 
   defp portion(_allocation), do: ""
+
+  # A stored cash target above 0 with a row of its own (on the currency
+  # tree cash sits inside the categories, #407).
+  defp cash_beside?(%{cash: %{drift_target_weight: %Decimal{} = cash} = row}),
+    do: not Map.get(row, :distributed, false) and Decimal.gt?(cash, 0)
+
+  defp cash_beside?(_allocation), do: false
 
   # Board 06: the targeted rows, the largest drift first.
   defp compact_rows(rows) do
