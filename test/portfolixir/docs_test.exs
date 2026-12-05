@@ -60,6 +60,8 @@ defmodule Portfolixir.DocsTest do
   # Acceptance criteria:
   # - The README shows the logo and CI, Elixir/Phoenix, license, and maintenance support badges.
   # - The README explains what Portfolixir is without stale process language.
+  # - It shows what Portfolixir does in the six groups, not in the flat list
+  #   "What works today" it had before Sprint 36 F3.
   # - The README documents how to start the app from source.
   # - The README links to CONTRIBUTING.md, AGENTS.md, docs, support, and LICENSE.
   test "readme is a concise project entry page without stale process context" do
@@ -86,15 +88,8 @@ defmodule Portfolixir.DocsTest do
       assert readme =~ expected
     end
 
-    for expected <- [
-          "Create securities, one portfolio, and linked cash/depot accounts.",
-          "Record manual buy and sell transactions.",
-          "Review derived holdings, cash balances, and stored quote history.",
-          "Open a security detail chart from local quote history.",
-          "Use `/api/v1` and the MCP companion"
-        ] do
-      assert readme =~ expected
-    end
+    refute readme =~ "## What works today",
+           "the flat list of what works gave way to the six groups (Sprint 36 F3)"
 
     for rejected <- [
           "re" <> "boot",
@@ -110,30 +105,64 @@ defmodule Portfolixir.DocsTest do
     end
   end
 
-  # User story (Sprint 17 A6, #981):
+  # User story (Sprint 17 A6, #981; reordered by Sprint 36 F3, the owner's
+  # intake of 2026-11-18, O4 and O5):
   # As a newcomer landing on the repository, or the agent reading it for them,
-  # I want the first screen to say what Portfolixir is and how my existing
-  # data gets in, before badges, pictures and philosophy,
-  # so that I can tell in one screen whether it fits.
+  # I want the badges where a repository has them, then one intro that says
+  # what Portfolixir is and how my existing data gets in, before philosophy,
+  # and then what it does in the six groups of the docs site, each with a
+  # picture,
+  # so that I can tell in one screen whether it fits, and see it.
   #
   # Acceptance criteria:
-  # - Above the badges the README states what it is (self-hosted, for the
-  #   operator and their agent, no broker connection, no advice) and how data
-  #   gets in: a Portfolio Performance CSV or JSON export on the Imports page,
-  #   the import_converter prompt, booking by hand; that there is no bank or
-  #   broker sync; and that broker-PDF intake is decided but not built.
-  # - No picture but the logo sits above the badges, and it points an agent to
-  #   llms.txt.
+  # - The badges stand right under the logo, before any section.
+  # - Then one intro: "What is Portfolixir" states what it is (self-hosted,
+  #   for the operator and their agent, no broker connection, no advice), and
+  #   "How your data gets in" follows it: a Portfolio Performance CSV or JSON
+  #   export on the Imports page, the import_converter prompt, booking by
+  #   hand; that there is no bank or broker sync; and that broker-PDF intake
+  #   is decided but not built. Neither shows a picture, and they point an
+  #   agent to llms.txt.
+  # - "Why it exists" comes after them, and "What Portfolixir can do" after
+  #   that: the six groups of the start page, each with one picture in the
+  #   reader's theme and a link to its group on the features page.
   # - One line says how the project is built: with LLM coding agents, every
   #   commit owned by an accountable human.
-  test "the README's first screen says what it is and how data gets in" do
+  #
+  # (Before F3 the intro and "How your data gets in" stood above the badges
+  # and a second intro followed them; "What works today" listed some forty
+  # lines in place of the six groups.)
+  test "the README opens with its badges, one intro and how data gets in, then the six groups" do
     readme = DocsHandbook.read!("README.md")
-    [first_screen, _rest] = String.split(readme, "[![CI]", parts: 2)
+
+    order =
+      Enum.map(
+        [
+          "priv/static/images/logo-wordmark.svg",
+          "[![CI]",
+          "## What is Portfolixir",
+          "## How your data gets in",
+          "## Why it exists",
+          "## What Portfolixir can do",
+          "## Quick start"
+        ],
+        fn marker ->
+          assert {at, _} = :binary.match(readme, marker), marker
+          at
+        end
+      )
+
+    assert order == Enum.sort(order), "the README's opening is out of order"
+
+    [_before, first_screen] = String.split(readme, "## What is Portfolixir", parts: 2)
+    [first_screen, _rest] = String.split(first_screen, "## Why it exists", parts: 2)
     flat = String.replace(first_screen, ~r/\s+/, " ")
 
     for fragment <- [
           "self-hosted",
           "the LLM agent you run",
+          "no broker connection",
+          "no advice",
           "## How your data gets in",
           "Portfolio Performance",
           "CSV or JSON v1",
@@ -148,8 +177,25 @@ defmodule Portfolixir.DocsTest do
       assert flat =~ fragment, fragment
     end
 
-    refute first_screen =~ "![", "a picture above the badges"
-    assert readme =~ "## What is Portfolixir"
+    refute first_screen =~ "<picture>", "a picture in the intro"
+    refute first_screen =~ "![", "a picture in the intro"
+
+    [_before, groups] = String.split(readme, "## What Portfolixir can do", parts: 2)
+    [groups, _rest] = String.split(groups, "\n## ", parts: 2)
+
+    for {title, anchor} <- [
+          {"Bookings and import", "bookings-and-import"},
+          {"Value and performance", "value-and-performance"},
+          {"Allocation and targets", "allocation-and-targets"},
+          {"Dashboards", "dashboards"},
+          {"Research and your agent", "research-and-your-agent"},
+          {"Data quality and journal", "data-quality-and-journal"}
+        ] do
+      assert [_, group] = String.split(groups, "\n### #{title}\n", parts: 2), title
+      [group | _] = String.split(group, "\n### ")
+      assert group =~ "https://portfolixir.app/features.html##{anchor})", title
+      assert length(Regex.scan(~r/<picture>/, group)) == 1, "#{title} shows not one picture"
+    end
 
     assert String.replace(readme, ~r/\s+/, " ") =~
              "written with LLM coding agents, and every commit is owned by an accountable human"
@@ -3385,11 +3431,7 @@ defmodule Portfolixir.DocsTest do
              "#{start} does not link the features page"
     end
 
-    readme = DocsHandbook.read!("README.md")
-    [first_screen, _rest] = String.split(readme, "[![CI]", parts: 2)
-    assert first_screen =~ "(https://portfolixir.app/features.html)"
-    refute first_screen =~ "![", "a picture above the badges"
-    assert readme =~ "[Features](docs/features.md)"
+    assert DocsHandbook.read!("README.md") =~ "(https://portfolixir.app/features.html)"
   end
 
   defp normalized_text(path), do: path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
