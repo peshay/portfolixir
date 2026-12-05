@@ -19,7 +19,11 @@ description: Feature trees are worked agentically on a single epic branch and ac
   commit groups; the close-out rides the sprint PR; the owner is asked only
   what only the owner knows) **and by the severity amendment below**
   (2026-11-01 — a closing act reviews its diff, every finding carries a
-  severity, and an S3 or an older S2 goes to its screen's polish list).
+  severity, and an S3 or an older S2 goes to its screen's polish list)
+  **and by the fix-lane amendment below** (2026-11-30 — a correction is one
+  small PR outside a sprint, a sprint has one theme and about 40 commits,
+  the gate list runs once per push) **and by the first-slice amendment
+  below** (2026-12-05 — a first slice is shown as a look and asks nothing).
   Everything else here stands.
 - **Date:** 2026-07-12
 
@@ -429,3 +433,57 @@ severity; the promotion conditions; the owner's merge; agents never merge.
 - `AGENTS.md` ("How Work Is Done", "Required Local Checks") and the sprint
   workflow say this in their own words, with this amendment as their
   source.
+
+## Amendment: the first slice is a look, not a question (2026-12-05, the Sprint 37 planning PR)
+
+**Why.**
+
+- **A finished sprint PR waited on the owner.** Sprint 35's plan (D-4)
+  planned the first slice as a look that holds nothing up. The session
+  posted it as a question with a flip, about an account line its closing
+  act had changed. A question put to the owner blocks promotion (sprint
+  workflow, section 4), so the PR stood finished and unpromoted until the
+  owner answered. The owner judged that as poor planning (2026-12-05;
+  Sprint 35 retrospective, process finding 1).
+- **The rule invited it.** Point 4 of the amendment of 2026-11-30 put the
+  slice under "What you need to do", and the sprint workflow told the
+  session to build on "only what does not depend on the answer". Both
+  read as a question with an answer to wait for.
+- **What the owner alone knows is known at planning time.** Whether a
+  screen is what the owner wanted is asked on the board, before the code.
+  A choice that first appears in the build is a design or engineering
+  choice, which the session decides with its reason (ADR-0038).
+
+**What changes.**
+
+1. **The planning settles what a first slice could ask.** Every choice a
+   surface holds is on the plan's board or in its decisions, with the
+   phrase that flips it. A fact only the owner knows is asked on the
+   planning PR, or in the planning session before the plan is written.
+2. **The first slice is shown and asks nothing.** The session posts the
+   screenshots of the running app on the PR and names them under "What
+   you need to do" as a look. It goes on with all of the work. A comment
+   changes the surface; silence adopts it; promotion does not wait for it.
+3. **Where the build departs from the board, the session decides.** A
+   correction from the closing act, or a case the board did not draw, is
+   decided with its reason in the PR body, beside a before and after, and
+   flips by a comment.
+4. **A question stays possible, and stays rare.** A fact about the owner's
+   own instance, a change to how stored money data is booked or corrected,
+   scope and non-goals (`AGENTS.md`, "Ask the owner only what only the
+   owner knows") are still asked when they come up, and still block
+   promotion. The retrospective then names the question as one the
+   planning missed.
+
+**What does not change:** the board before the code; the screenshots after
+the first slice; the four promotion conditions; the owner's merge.
+
+**Consequences.**
+
+- **A planning PR carries more.** A plan asks its owner questions before
+  it is written and draws the states a slice would otherwise ask about.
+- **The owner's look can come after the build went on.** A comment on the
+  slice then costs a fix commit, where a held build would have cost a
+  wait. That is the accepted cost: Sprint 35's wait bought no change.
+- The sprint workflow (section 2) says this in its own words, with this
+  amendment as its source.
