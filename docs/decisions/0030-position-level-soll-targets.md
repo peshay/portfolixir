@@ -7,7 +7,9 @@ description: Decision to extend portfolio_targets with a nullable security_id so
 # ADR-0030: position-level SOLL targets — positions as the source of truth, categories as a derived roll-up
 
 - **Status:** Accepted (owner-directed 2026-07-20; design per owner-authored
-  [#481](https://github.com/peshay/portfolixir/issues/481))
+  [#481](https://github.com/peshay/portfolixir/issues/481)); **amended on
+  2026-12-05** (the Sprint 37 planning PR: what a plan save writes is the
+  context's rule, for the editor and the API alike)
 - **Date:** 2026-07-20
 
 ## Context
@@ -207,3 +209,62 @@ and the **100%-per-level firmness UX**.
 - [ADR-0023](0023-drift-sign-and-display-only-rebalancing-hints.html) — the display-only rebalancing-hint boundary
 - [ADR-0026](0026-epic-batch-workflow.html) — risk-tier dedicated-PR delivery
 - Issue #481 — owner-authored product direction (position-first SOLL, categories as a derived pivot); #335 — cash in the 100% basis
+
+## Amendment: what a plan save writes is the context's rule (2026-12-05, the Sprint 37 planning PR)
+
+**Why.** §3 lists the classifications editor as deferred. It was built
+since, and the rules of its save were written into the page: which rows a
+save writes, which it clears and which it leaves. `Targets.edit_plan/5`
+has that page as its only caller. The API writes the same plan without
+those rules, so two writers of one plan disagree: after two API writes a
+category held an explicit 50 % beside a position sum of 30 % with
+`conflict: true`, and the operator's save with no field changed rewrote
+the explicit weight to 30 % and journaled two more entries. A stored
+category weight blanked in the editor was not deleted, and "Copy from
+another view" over an existing plan stored the union of both plans,
+140 % in the run (the architecture review of 2026-11-24, R-057 and
+R-014; R-014 run again on `main` at `094735a` on 2026-12-05).
+
+**What changes.**
+
+1. **`Portfolixir.Portfolios.Targets` holds every rule of a plan
+   edit.** `Targets.edit_plan/5` takes what the form carried and what it
+   sent back, and decides what is written and cleared. The page keeps
+   the form and no rule. The API's `PUT …/targets` keeps writing the
+   entries it is given, as §2 says, and the reference states how the two
+   doors differ.
+2. **Its rules, which are the editor's rules of today with one added:**
+   - a category that has position rows gets no explicit weight written
+     by a save; its target is its positions' sum (§2);
+   - a category whose last position row is cleared loses its row too,
+     unless the same save carries an explicit weight for it;
+   - **a blank category field that the form carried clears the stored
+     row** (new: today the row stays). A field the form did not carry is
+     left alone, and a blank field without a stored row writes nothing,
+     so a blank parent stays blank;
+   - a stale position row that the save did not change is left as it is
+     (§2, unchanged);
+   - a save that changes nothing writes nothing and journals nothing.
+3. **A copy replaces.** "Copy from another view" over an existing plan
+   stores the source's rows and clears the rows the source does not
+   have, in one transaction; the preview before the copy says how many
+   rows go.
+4. **§2 stands, with its reach stated.** Two explicit writes are both
+   stored and the mismatch is surfaced. What a save may overwrite is a
+   row the same save's form carried.
+
+**What does not change:** what a single `PUT …/targets` entry stores; the
+`plan_id` rules of [ADR-0027](0027-plan-versions-and-depot-snapshots.html)'s
+notes; the journal's write path
+([ADR-0017](0017-append-only-audit-journal.html)).
+
+**Consequences.**
+
+- The API reference names the save's rules and says that an entry
+  write does not apply them: an agent that wants a category to follow
+  its positions deletes the category's row, as the reference describes.
+- The editor no longer rewrites what the API stored: a save with no
+  field changed is no write.
+- §4's `deep_target_sum` is no longer a figure of its own:
+  [ADR-0040](0040-unallocated-remainder-in-target-plans.html)'s amendment
+  of 2026-12-05 makes the rolled-up sum the plan's sum.

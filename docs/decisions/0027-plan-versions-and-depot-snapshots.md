@@ -103,6 +103,24 @@ allocation would measure it with the draft active, in the draft's view, and
 the drift basis says so. The allocation read and the screens still steer by
 the active plan only.
 
+*Note (2026-12-05, the Sprint 37 planning PR; the architecture review of
+2026-11-24, R-136, R-027 and R-029):* **the cash target is the view's, not
+a version's.** It is stored once per `(portfolio, view)`
+([ADR-0020](0020-view-bound-soll-plans.html)), every computing reader and
+every door reads it there, and it applies to every tree and every plan
+version of the view. "Duplicate-to-edit" above therefore copies the
+target weights only: a version carries no cash target, the plans read
+serves none on a version, and activating a version leaves the view's
+cash target as it is. This is the rule as built and documented since
+#1185; the sentence above and the API reference still spoke of a cash
+target per version. Two consequences for "Delete plan": it removes the
+version the screen or the caller names, by its id, and never another one
+that became active in the meantime; and it leaves the view's cash
+target, which keeps steering and is cleared in its own field
+([ADR-0040](0040-unallocated-remainder-in-target-plans.html), amendment
+of 2026-12-05, point 4). The confirm text, the handbook and the tool
+description say what stays.
+
 ### 4. Sequencing: journal-arming rides along
 
 Plan writes are not yet journaled (open slice of the leaf-first

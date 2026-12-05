@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="de" data-theme="light" data-accent="violet">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup — R-027 — das Cash-Ziel der Ansicht (Sprint 37)</title>
+<link rel="stylesheet" href="../../../../../priv/static/app.css">
+<!-- Hand-drawn board for the Sprint 37 planning PR. Every element inside a
+     .mock-frame uses the app's own classes from priv/static/app.css (the
+     plan editor's head, its version row, its table, its actions, its empty
+     state, the data note); the block below is artboard chrome and the
+     proposal rules, marked. Synthetic figures only: an invented view, tree
+     and weights, no portfolio data. No script runs on this page. -->
+<style id="board">
+/* Artboard chrome. */
+body { margin: 0; padding: 24px; background: var(--color-bg); color: var(--color-text); font-family: var(--font-sans); }
+.mock-board { max-width: 1180px; margin: 0 auto 36px; }
+.mock-head h1 { margin: 0 0 6px; font-size: 20px; }
+.mock-head h1 small, .mock-board > h2 small { font-weight: 500; color: var(--color-text-muted); margin-left: 6px; font-size: 12.5px; }
+.mock-board > h2 { margin: 18px 0 4px; font-size: 16px; font-weight: 760; }
+.mock-rec { font-size: 11px; font-weight: 700; color: var(--color-accent); background: var(--color-accent-soft); padding: 2px 8px; border-radius: 999px; margin-left: 6px; vertical-align: 2px; }
+.mock-note { font-size: 12.5px; color: var(--color-text-muted); line-height: 1.5; margin: 0 0 12px; max-width: 115ch; }
+.mock-note b { color: var(--color-text); }
+.mock-pickbar { margin: 0 0 16px; padding: 10px 14px; border: 1px solid var(--color-accent); border-left-width: 4px; border-radius: var(--radius-md); background: var(--color-accent-soft); font-size: 12.5px; line-height: 1.5; }
+.mock-pickbar p { margin: 0 0 6px; } .mock-pickbar p:last-child { margin: 0; }
+.mock-row { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+.mock-tag { display: inline-block; margin: 0 0 6px; padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.mock-tag--before { color: var(--color-danger); background: var(--color-danger-soft); }
+.mock-tag--after { color: var(--color-positive); background: var(--color-bg-muted); }
+.mock-tag--alt { color: var(--color-text-muted); background: var(--color-bg-muted); }
+.mock-frame { border: 1px solid var(--color-border-strong); border-radius: 10px; background: var(--color-bg); overflow: hidden; box-shadow: var(--shadow-panel); }
+.mock-frame--desk { width: 560px; }
+.mock-frame--phone { width: 390px; }
+.mock-frame .workspace-section { margin: 0; padding: 14px 16px; }
+.mock-pin { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #c026d3; color: #fff; font: 700 11px/1 var(--font-sans); vertical-align: 1px; margin-right: 4px; }
+.mock-why { margin: 12px 0 0; padding: 8px 12px; border-left: 3px solid var(--color-accent); background: var(--color-bg-elevated); font-size: 12.5px; line-height: 1.5; color: var(--color-text-muted); max-width: 115ch; }
+.mock-why p { margin: 0 0 6px; } .mock-why p:last-child { margin: 0; }
+.mock-why ul { margin: 0; padding-left: 18px; } .mock-why li { margin: 0 0 4px; }
+.mock-marker { outline: 2px dashed #c026d3; outline-offset: 3px; border-radius: 6px; }
+.mock-confirm { max-width: 560px; box-sizing: border-box; margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--color-border-strong); border-radius: 8px; background: var(--color-bg-elevated); font-size: 13px; line-height: 1.45; }
+.mock-confirm small { display: block; margin-bottom: 4px; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--color-text-muted); }
+.mock-field { display: inline-block; min-width: 4.5rem; padding: .3rem .55rem; border: 1px solid var(--color-border-strong); border-radius: .5rem; background: var(--color-bg); font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
+.mock-field--blank { color: var(--color-text-muted); }
+.mock-field--off { background: var(--color-bg-muted); color: var(--color-text-muted); }
+.mock-frame .soll-table { width: 100%; }
+/* Proposal rules (what the R-027 story adds to app.css). */
+.soll-view-cash { display: grid; grid-template-columns: auto auto auto 1fr; gap: .5rem .75rem; align-items: center; margin: .5rem 0 .9rem; padding: .6rem .75rem; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-bg-elevated); }
+.soll-view-cash__label { font-weight: 650; font-size: 13.5px; }
+.soll-view-cash__unit { margin-left: .25rem; color: var(--color-text-muted); }
+.soll-view-cash__note { grid-column: 1 / -1; margin: 0; font-size: 12px; color: var(--color-text-muted); line-height: 1.45; }
+.soll-row--cash-read td { color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+.soll-row--cash-read th small { display: block; font-weight: 400; font-size: 12px; color: var(--color-text-muted); }
+.soll-empty__steers { margin: .25rem 0 .6rem; font-size: 13px; line-height: 1.45; }
+.mock-frame--phone .soll-view-cash { grid-template-columns: auto 1fr; }
+.mock-frame--phone .soll-view-cash__label { grid-column: 1 / -1; }
+.mock-frame--phone .soll-view-cash .button { justify-self: start; }
+</style>
+</head>
+<body>
+<div class="mock-board mock-head">
+  <h1>R-027 — das Cash-Ziel gehört der Ansicht, nicht dem Plan <small>Sprint 37 · Architektur-Triage 2026-11-24, Schritt 2 · #1531, mit R-136</small></h1>
+  <div class="mock-pickbar">
+    <p><b>Was du wählst:</b> wo das Cash-Ziel einer Ansicht steht. <b>Empfohlen: A.</b> Es verlässt das Planformular und bekommt im Kopf des Abschnitts eine eigene Zeile „Cash-Ziel der Ansicht“ mit eigenem Speichern ①. Die Zeile steht mit Plan, ohne Plan und auf einer archivierten Version. Die Rückfrage von „Plan löschen“ sagt, was bleibt ②. <b>B:</b> Das Feld bleibt im Planformular, und der leere Zustand bekommt dasselbe Feld.</p>
+    <p>Schweigen übernimmt A. Umzuschalten mit „Cash-Feld im Planformular lassen“ (B).</p>
+  </div>
+  <p class="mock-note"><b>Heute:</b> Das Cash-Ziel wird je Ansicht gespeichert (ADR-0020) und gilt für jeden Baum und jede Plan-Version. Sein einziges Feld steht aber im Planformular. „Plan löschen“ verspricht „nur noch IST“ und lässt das Cash-Ziel stehen. Danach steuert es weiter, und kein Bildschirm zeigt es oder lässt es ändern. Beispiel überall: Ansicht „Langfristig“, Baum „Strategie“, Core 60 %, Satellite leer mit Sat eins 20 % und Sat zwei 15 %, Cash 5 %.</p>
+</div>
+
+<div class="mock-board">
+  <h2>Heute</h2>
+  <div class="mock-row">
+    <div>
+      <span class="mock-tag mock-tag--before">Heute · mit Plan</span>
+      <div class="mock-frame mock-frame--desk">
+        <section class="workspace-section soll-editor">
+          <header class="soll-editor__head"><h2>Soll-Plan</h2><span class="soll-editor__scope">für Ansicht Langfristig</span></header><div class="soll-plan-versions"><span class="muted">Plan 2026 · aktiv</span><button type="button" class="button">Plan duplizieren</button></div><div class="data-table-wrapper"><table class="soll-table">
+              <thead><tr><th scope="col">Kategorie</th><th scope="col" class="num">Soll %</th></tr></thead>
+              <tbody>
+                <tr class="soll-row"><th scope="row" class="soll-row__name">Core</th><td class="num"><span class="mock-field ">60</span></td></tr>
+                <tr class="soll-row"><th scope="row" class="soll-row__name">Satellite</th><td class="num"><span class="mock-field mock-field--blank">&nbsp;</span></td></tr>
+                <tr class="soll-row"><th scope="row" class="soll-row__name" style="padding-left:1.6rem">Sat eins</th><td class="num"><span class="mock-field ">20</span></td></tr>
+                <tr class="soll-row"><th scope="row" class="soll-row__name" style="padding-left:1.6rem">Sat zwei</th><td class="num"><span class="mock-field ">15</span></td></tr>
+                <tr class="soll-row soll-row--cash"><th scope="row" class="soll-row__name">Cash</th><td class="num"><span class="mock-field ">5</span></td></tr>
+              </tbody>
+              <tfoot><tr class="soll-row soll-row--sum"><th scope="row">Σ</th><td class="num">100% <span class="soll-ok">✓</span></td></tr></tfoot>
+            </table></div><div class="soll-editor__actions"><button type="button" class="button-primary">Plan speichern</button><button type="button" class="button-danger">Plan löschen</button></div>
+        </section>
+      </div>
+      <div class="mock-confirm"><small>Rückfrage bei „Plan löschen“</small>„Plan dieser Ansicht löschen? Die Vermögensseite zeigt dann nur noch IST.“</div>
+    </div>
+    <div>
+      <span class="mock-tag mock-tag--before">Heute · nach dem Löschen</span>
+      <div class="mock-frame mock-frame--desk">
+        <section class="workspace-section soll-editor">
+          <header class="soll-editor__head"><h2>Soll-Plan</h2><span class="soll-editor__scope">für Ansicht Langfristig</span></header><div class="soll-empty"><p class="hint">Kein Plan für diese Ansicht.</p><div class="soll-editor__actions"><button type="button" class="button-primary">Plan anlegen</button></div></div>
+        </section>
+      </div>
+      <p class="mock-note" style="max-width:560px;margin-top:10px">Die gespeicherten 5 % stehen nirgends, steuern aber weiter: Vermögen und Übersicht bleiben im Zielmodus.</p>
+    </div>
+  </div>
+</div>
+
+<div class="mock-board">
+  <h2>A · eine eigene Zeile im Kopf des Abschnitts <span class="mock-rec">empfohlen</span></h2>
+  <div class="mock-row">
+    <div>
+      <span class="mock-tag mock-tag--after">A · mit Plan</span>
+      <div class="mock-frame mock-frame--desk">
+        <section class="workspace-section soll-editor">
+          <header class="soll-editor__head"><h2>Soll-Plan</h2><span class="soll-editor__scope">für Ansicht Langfristig</span></header><div class="soll-view-cash mock-marker">
+            <span class="soll-view-cash__label"><span class="mock-pin">1</span>Cash-Ziel der Ansicht</span>
+            <span><span class="mock-field ">5</span><span class="soll-view-cash__unit">%</span></span>
+            <button type="button" class="button">Cash-Ziel speichern</button>
+            <p class="soll-view-cash__note">Gilt für jeden Baum und jede Plan-Version dieser Ansicht. Gemessen am ganzen Portfolio.</p>
+          </div><div class="soll-plan-versions"><span class="muted">Plan 2026 · aktiv</span><button type="button" class="button">Plan duplizieren</button></div><div class="data-table-wrapper"><table class="soll-table">
+              <thead><tr><th scope="col">Kategorie</th><th scope="col" class="num">Soll %</th></tr></thead>
+              <tbody>
+                <tr class="soll-row"><th scope="row" class="soll-row__name">Core</th><td class="num"><span class="mock-field ">60</span></td></tr>
+                <tr class="soll-row"><th scope="row" class="soll-row__name">Satellite</th><td class="num"><span class="mock-field mock-field--blank">&nbsp;</span></td></tr>
+                <tr class="soll-row"><th scope="row" class="soll-row__name" style="padding-left:1.6rem">Sat eins</th><td class="num"><span class="mock-field ">20</span></td></tr>
+                <tr class="soll-row"><th scope="row" class="soll-row__name" style="padding-left:1.6rem">Sat zwei</th><td class="num"><span class="mock-field ">15</span></td></tr>
+                <tr class="soll-row soll-row--cash soll-row--cash-read"><th scope="row" class="soll-row__name">Cash-Ziel der Ansicht<small>oben geändert, zählt hier mit</small></th><td class="num">5 %</td></tr>
+              </tbody>
+              <tfoot><tr class="soll-row soll-row--sum"><th scope="row">Σ Kategorien 95 % + Cash-Ziel 5 %</th><td class="num">100 % <span class="soll-ok">✓</span></td></tr></tfoot>
+            </table></div><div class="soll-editor__actions"><button type="button" class="button-primary">Plan speichern</button><button type="button" class="button-danger">Plan löschen</button></div>
+        </section>
+      </div>
+      <div class="mock-confirm"><small>Rückfrage bei „Plan löschen“</small><span class="mock-pin">2</span>„Plan dieser Ansicht löschen? Das Cash-Ziel der Ansicht (5 %) bleibt und steuert weiter.“</div><div class="mock-confirm"><small>Dieselbe Rückfrage, wenn kein Cash-Ziel gespeichert ist</small>„Plan dieser Ansicht löschen? Die Vermögensseite zeigt dann nur noch IST.“</div>
+    </div>
+    <div>
+      <span class="mock-tag mock-tag--after">A · ohne Plan</span>
+      <div class="mock-frame mock-frame--desk">
+        <section class="workspace-section soll-editor">
+          <header class="soll-editor__head"><h2>Soll-Plan</h2><span class="soll-editor__scope">für Ansicht Langfristig</span></header><div class="soll-view-cash">
+            <span class="soll-view-cash__label">Cash-Ziel der Ansicht</span>
+            <span><span class="mock-field ">5</span><span class="soll-view-cash__unit">%</span></span>
+            <button type="button" class="button">Cash-Ziel speichern</button>
+            <p class="soll-view-cash__note">Gilt für jeden Baum und jede Plan-Version dieser Ansicht. Gemessen am ganzen Portfolio.</p>
+          </div><div class="soll-empty"><p class="hint">Kein Plan für diese Ansicht.</p>
+            <p class="soll-empty__steers"><span class="mock-pin">3</span>Die Kategorien haben kein Ziel. Cash wird am Cash-Ziel der Ansicht gemessen: 5 %.</p>
+            <div class="soll-editor__actions"><button type="button" class="button-primary">Plan anlegen</button></div></div>
+        </section>
+      </div>
+
+    </div>
+  </div>
+  <div class="mock-row" style="margin-top:20px">
+    <div>
+      <span class="mock-tag mock-tag--after">A · archivierte Version</span>
+      <div class="mock-frame mock-frame--desk">
+        <section class="workspace-section soll-editor">
+          <header class="soll-editor__head"><h2>Soll-Plan</h2><span class="soll-editor__scope">für Ansicht Langfristig</span></header><div class="soll-view-cash">
+            <span class="soll-view-cash__label">Cash-Ziel der Ansicht</span>
+            <span><span class="mock-field ">5</span><span class="soll-view-cash__unit">%</span></span>
+            <button type="button" class="button">Cash-Ziel speichern</button>
+            <p class="soll-view-cash__note">Gilt für jeden Baum und jede Plan-Version dieser Ansicht. Gemessen am ganzen Portfolio.</p>
+          </div><div class="soll-plan-versions"><span class="muted">Plan 2025 · archiviert</span></div><div class="data-note data-note--note" role="status"><div class="data-note__body">Archiviert — diese Version steuert nichts und ist nur lesbar; die Vermögensseite folgt dem aktiven Plan. Zum Ändern aktivieren oder als Entwurf duplizieren. <button type="button" class="link-button">Aktivieren</button> · <button type="button" class="link-button">Als Entwurf duplizieren</button></div></div><div class="data-table-wrapper"><table class="soll-table">
+              <thead><tr><th scope="col">Kategorie</th><th scope="col" class="num">Soll %</th></tr></thead>
+              <tbody>
+                <tr class="soll-row"><th scope="row" class="soll-row__name">Core</th><td class="num"><span class="mock-field mock-field--off">60</span></td></tr>
+                <tr class="soll-row"><th scope="row" class="soll-row__name">Satellite</th><td class="num"><span class="mock-field mock-field--off">&nbsp;</span></td></tr>
+                <tr class="soll-row"><th scope="row" class="soll-row__name" style="padding-left:1.6rem">Sat eins</th><td class="num"><span class="mock-field mock-field--off">20</span></td></tr>
+                <tr class="soll-row"><th scope="row" class="soll-row__name" style="padding-left:1.6rem">Sat zwei</th><td class="num"><span class="mock-field mock-field--off">15</span></td></tr>
+                <tr class="soll-row soll-row--cash soll-row--cash-read"><th scope="row" class="soll-row__name">Cash-Ziel der Ansicht<small>oben geändert, zählt hier mit</small></th><td class="num">5 %</td></tr>
+              </tbody>
+              <tfoot><tr class="soll-row soll-row--sum"><th scope="row">Σ Kategorien 95 % + Cash-Ziel 5 %</th><td class="num">100 % <span class="soll-ok">✓</span></td></tr></tfoot>
+            </table></div><div class="soll-editor__actions"><button type="button" class="button-danger">Plan löschen</button></div>
+        </section>
+      </div>
+
+    </div>
+    <div>
+      <span class="mock-tag mock-tag--after">A · 390 px</span>
+      <div class="mock-frame mock-frame--phone">
+        <section class="workspace-section soll-editor">
+          <header class="soll-editor__head"><h2>Soll-Plan</h2><span class="soll-editor__scope">für Ansicht Langfristig</span></header><div class="soll-view-cash">
+            <span class="soll-view-cash__label">Cash-Ziel der Ansicht</span>
+            <span><span class="mock-field ">5</span><span class="soll-view-cash__unit">%</span></span>
+            <button type="button" class="button">Cash-Ziel speichern</button>
+            <p class="soll-view-cash__note">Gilt für jeden Baum und jede Plan-Version dieser Ansicht. Gemessen am ganzen Portfolio.</p>
+          </div><div class="soll-plan-versions"><span class="muted">Plan 2026 · aktiv</span><button type="button" class="button">Plan duplizieren</button></div><div class="data-table-wrapper"><table class="soll-table">
+              <thead><tr><th scope="col">Kategorie</th><th scope="col" class="num">Soll %</th></tr></thead>
+              <tbody>
+                <tr class="soll-row"><th scope="row" class="soll-row__name">Core</th><td class="num"><span class="mock-field ">60</span></td></tr>
+                <tr class="soll-row"><th scope="row" class="soll-row__name">Satellite</th><td class="num"><span class="mock-field mock-field--blank">&nbsp;</span></td></tr>
+                <tr class="soll-row"><th scope="row" class="soll-row__name" style="padding-left:1.6rem">Sat eins</th><td class="num"><span class="mock-field ">20</span></td></tr>
+                <tr class="soll-row"><th scope="row" class="soll-row__name" style="padding-left:1.6rem">Sat zwei</th><td class="num"><span class="mock-field ">15</span></td></tr>
+                <tr class="soll-row soll-row--cash soll-row--cash-read"><th scope="row" class="soll-row__name">Cash-Ziel der Ansicht<small>oben geändert, zählt hier mit</small></th><td class="num">5 %</td></tr>
+              </tbody>
+              <tfoot><tr class="soll-row soll-row--sum"><th scope="row">Σ Kategorien 95 % + Cash-Ziel 5 %</th><td class="num">100 % <span class="soll-ok">✓</span></td></tr></tfoot>
+            </table></div><div class="soll-editor__actions"><button type="button" class="button-primary">Plan speichern</button><button type="button" class="button-danger">Plan löschen</button></div>
+        </section>
+      </div>
+
+    </div>
+  </div>
+  <div class="mock-why">
+    <p><b>Was A zeigt:</b> Die Zahl hat einen Ort, ob es einen Plan gibt oder nicht.</p>
+    <ul>
+      <li><b>① Eigene Zeile, eigenes Speichern.</b> „Cash-Ziel speichern“ schreibt nur das Cash-Ziel. „Plan speichern“ schreibt es nicht mehr. Ein leeres Feld löscht das Cash-Ziel.</li>
+      <li><b>Im Plan steht es als Zeile ohne Feld</b> und zählt in der Summe mit: „Σ Kategorien 95 % + Cash-Ziel 5 %“. Satellite ist leer und zählt mit der Summe seiner Kinder (AD-3 a).</li>
+      <li><b>② Die Rückfrage nennt, was bleibt.</b> Ist kein Cash-Ziel gespeichert, bleibt der heutige Satz, und er stimmt dann.</li>
+      <li><b>③ Ohne Plan</b> sagt der leere Zustand, was noch steuert. Cash wird am ganzen Portfolio gemessen: 8 % gegen 5 % sind 3 pp über Ziel.</li>
+      <li><b>Archivierte Version:</b> Die Felder des Plans sind gesperrt, die Zeile der Ansicht nicht. Der Hinweis „Folgt dem aktiven Plan, bis diese Version aktiviert wird“ am Cash-Feld eines Entwurfs entfällt.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="mock-board">
+  <h2>B · das Feld bleibt im Planformular, der leere Zustand bekommt es dazu</h2>
+  <div class="mock-row">
+    <div>
+      <span class="mock-tag mock-tag--alt">B · mit Plan</span>
+      <div class="mock-frame mock-frame--desk">
+        <section class="workspace-section soll-editor">
+          <header class="soll-editor__head"><h2>Soll-Plan</h2><span class="soll-editor__scope">für Ansicht Langfristig</span></header><div class="soll-plan-versions"><span class="muted">Plan 2026 · aktiv</span><button type="button" class="button">Plan duplizieren</button></div><div class="data-table-wrapper"><table class="soll-table">
+              <thead><tr><th scope="col">Kategorie</th><th scope="col" class="num">Soll %</th></tr></thead>
+              <tbody>
+                <tr class="soll-row"><th scope="row" class="soll-row__name">Core</th><td class="num"><span class="mock-field ">60</span></td></tr>
+                <tr class="soll-row"><th scope="row" class="soll-row__name">Satellite</th><td class="num"><span class="mock-field mock-field--blank">&nbsp;</span></td></tr>
+                <tr class="soll-row"><th scope="row" class="soll-row__name" style="padding-left:1.6rem">Sat eins</th><td class="num"><span class="mock-field ">20</span></td></tr>
+                <tr class="soll-row"><th scope="row" class="soll-row__name" style="padding-left:1.6rem">Sat zwei</th><td class="num"><span class="mock-field ">15</span></td></tr>
+                <tr class="soll-row soll-row--cash"><th scope="row" class="soll-row__name">Cash</th><td class="num"><span class="mock-field ">5</span></td></tr>
+              </tbody>
+              <tfoot><tr class="soll-row soll-row--sum"><th scope="row">Σ</th><td class="num">100% <span class="soll-ok">✓</span></td></tr></tfoot>
+            </table></div><div class="soll-editor__actions"><button type="button" class="button-primary">Plan speichern</button><button type="button" class="button-danger">Plan löschen</button></div>
+        </section>
+      </div>
+      <div class="mock-confirm"><small>Rückfrage bei „Plan löschen“</small>„Plan dieser Ansicht löschen? Das Cash-Ziel der Ansicht (5 %) bleibt und steuert weiter.“</div>
+    </div>
+    <div>
+      <span class="mock-tag mock-tag--alt">B · ohne Plan</span>
+      <div class="mock-frame mock-frame--desk">
+        <section class="workspace-section soll-editor">
+          <header class="soll-editor__head"><h2>Soll-Plan</h2><span class="soll-editor__scope">für Ansicht Langfristig</span></header><div class="soll-empty"><p class="hint">Kein Plan für diese Ansicht.</p>
+            <p class="soll-empty__steers">Die Kategorien haben kein Ziel. Cash wird am Cash-Ziel der Ansicht gemessen: 5 %.</p>
+            <div class="soll-view-cash" style="grid-template-columns:auto auto 1fr"><span class="soll-view-cash__label">Cash-Ziel</span><span><span class="mock-field ">5</span><span class="soll-view-cash__unit">%</span></span><button type="button" class="button" style="justify-self:start">Cash-Ziel speichern</button></div>
+            <div class="soll-editor__actions"><button type="button" class="button-primary">Plan anlegen</button></div></div>
+        </section>
+      </div>
+
+    </div>
+  </div>
+  <div class="mock-why">
+    <p><b>Warum nicht B:</b> B ändert weniger, hat aber zwei Orte für eine Zahl. Ein Feld im Formular einer Version liest sich als das Ziel dieser Version, und genau das ist die Verwechslung, die R-136 beschreibt. Auf einem Entwurf und einer archivierten Version bleibt das Feld gesperrt. A hat einen Ort, mit und ohne Plan.</p>
+  </div>
+</div>
+</body>
+</html>
