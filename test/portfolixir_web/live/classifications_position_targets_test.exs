@@ -81,6 +81,9 @@ defmodule PortfolixirWeb.ClassificationsPositionTargetsTest do
         %{category_id: ctx.equity.id, target_weight: "0.5"}
       ])
 
+    # The view's cash target, saved in its own row (S37 L1), counts in the Σ.
+    :ok = Targets.set_cash_target(Actor.owner_ui(), ctx.portfolio.id, "0.1")
+
     view = open(conn, ctx.tree)
 
     assert has_element?(view, "#soll-positions-toggle-#{ctx.equity.id}", "Positions (2)")
@@ -96,8 +99,7 @@ defmodule PortfolixirWeb.ClassificationsPositionTargetsTest do
         "positions" => %{
           "#{ctx.equity.id}" => %{"#{ctx.timber.id}" => "8", "#{ctx.solar.id}" => "52"},
           "#{ctx.bonds.id}" => %{"#{ctx.bond.id}" => ""}
-        },
-        "cash_target" => "10"
+        }
       })
 
     # The category is the sum of its positions now, shown and not editable.
@@ -112,8 +114,7 @@ defmodule PortfolixirWeb.ClassificationsPositionTargetsTest do
       "positions" => %{
         "#{ctx.equity.id}" => %{"#{ctx.timber.id}" => "8", "#{ctx.solar.id}" => "52"},
         "#{ctx.bonds.id}" => %{"#{ctx.bond.id}" => ""}
-      },
-      "cash_target" => "10"
+      }
     })
 
     assert position_rows(ctx.portfolio.id, ctx.tree.id) == %{
@@ -156,8 +157,7 @@ defmodule PortfolixirWeb.ClassificationsPositionTargetsTest do
     |> render_submit(%{
       "positions" => %{
         "#{ctx.equity.id}" => %{"#{ctx.timber.id}" => "", "#{ctx.solar.id}" => "0"}
-      },
-      "cash_target" => ""
+      }
     })
 
     assert position_rows(ctx.portfolio.id, ctx.tree.id) == %{ctx.solar.id => Decimal.new("0")}
@@ -165,8 +165,7 @@ defmodule PortfolixirWeb.ClassificationsPositionTargetsTest do
     view
     |> form("#soll-plan-form")
     |> render_submit(%{
-      "positions" => %{"#{ctx.equity.id}" => %{"#{ctx.timber.id}" => "", "#{ctx.solar.id}" => ""}},
-      "cash_target" => ""
+      "positions" => %{"#{ctx.equity.id}" => %{"#{ctx.timber.id}" => "", "#{ctx.solar.id}" => ""}}
     })
 
     assert position_rows(ctx.portfolio.id, ctx.tree.id) == %{}
@@ -216,12 +215,13 @@ defmodule PortfolixirWeb.ClassificationsPositionTargetsTest do
       |> render_submit(%{
         "positions" => %{
           "#{ctx.equity.id}" => %{"#{ctx.timber.id}" => "8", "#{ctx.solar.id}" => "20"}
-        },
-        "cash_target" => "10"
+        }
       })
 
-    assert html =~ "Plan saved"
-    assert Decimal.equal?(Targets.get_cash_target(ctx.portfolio.id), Decimal.new("0.1"))
+    # Not refused: the stale row sent back unchanged is left as it is, and
+    # with nothing else changed the save says so. (Before S37 L1 the same
+    # submit also carried a cash target, which made it a change.)
+    assert html =~ "No changes to save."
 
     html =
       view
@@ -229,8 +229,7 @@ defmodule PortfolixirWeb.ClassificationsPositionTargetsTest do
       |> render_submit(%{
         "positions" => %{
           "#{ctx.equity.id}" => %{"#{ctx.timber.id}" => "9", "#{ctx.solar.id}" => ""}
-        },
-        "cash_target" => "10"
+        }
       })
 
     assert html =~ "no longer sits under"
@@ -256,13 +255,13 @@ defmodule PortfolixirWeb.ClassificationsPositionTargetsTest do
 
     view
     |> form("#soll-plan-form")
-    |> render_submit(%{"positions" => positions.("8", "52"), "cash_target" => ""})
+    |> render_submit(%{"positions" => positions.("8", "52")})
 
     assert category_row(ctx) == Decimal.new("0.6")
 
     view
     |> form("#soll-plan-form")
-    |> render_submit(%{"positions" => positions.("", ""), "cash_target" => ""})
+    |> render_submit(%{"positions" => positions.("", "")})
 
     assert position_rows(ctx.portfolio.id, ctx.tree.id) == %{}
     assert category_row(ctx) == nil
@@ -271,14 +270,13 @@ defmodule PortfolixirWeb.ClassificationsPositionTargetsTest do
     # Typed in the same save, the category weight stays.
     view
     |> form("#soll-plan-form")
-    |> render_submit(%{"positions" => positions.("8", ""), "cash_target" => ""})
+    |> render_submit(%{"positions" => positions.("8", "")})
 
     view
     |> form("#soll-plan-form")
     |> render_submit(%{
       "positions" => positions.("", ""),
-      "weights" => %{"#{ctx.equity.id}" => "35"},
-      "cash_target" => ""
+      "weights" => %{"#{ctx.equity.id}" => "35"}
     })
 
     assert category_row(ctx) == Decimal.new("0.35")
@@ -295,8 +293,7 @@ defmodule PortfolixirWeb.ClassificationsPositionTargetsTest do
     |> render_submit(%{
       "positions" => %{
         "#{ctx.equity.id}" => %{"#{ctx.timber.id}" => "8", "#{ctx.solar.id}" => "20"}
-      },
-      "cash_target" => ""
+      }
     })
 
     html =
@@ -305,8 +302,7 @@ defmodule PortfolixirWeb.ClassificationsPositionTargetsTest do
       |> render_submit(%{
         "positions" => %{
           "#{ctx.equity.id}" => %{"#{ctx.timber.id}" => "", "#{ctx.solar.id}" => "120"}
-        },
-        "cash_target" => ""
+        }
       })
 
     assert html =~ "between 0 and 100"
@@ -343,7 +339,7 @@ defmodule PortfolixirWeb.ClassificationsPositionTargetsTest do
     assert has_element?(view, timber_input)
     refute has_element?(view, ~s(tr.soll-row--position[data-category="#{ctx.equity.id}"][hidden]))
 
-    view |> form("#soll-plan-form") |> render_submit(%{"cash_target" => ""})
+    view |> form("#soll-plan-form") |> render_submit(%{})
 
     copied =
       ctx.portfolio.id
@@ -383,8 +379,7 @@ defmodule PortfolixirWeb.ClassificationsPositionTargetsTest do
         "positions" => %{
           "#{ctx.equity.id}" => %{"#{ctx.timber.id}" => "8", "#{ctx.solar.id}" => ""},
           "#{nordic.id}" => %{"#{ctx.timber.id}" => "5"}
-        },
-        "cash_target" => ""
+        }
       })
 
     assert html =~
@@ -489,8 +484,7 @@ defmodule PortfolixirWeb.ClassificationsPositionTargetsTest do
         "positions" => %{
           "#{core.id}" =>
             Map.merge(%{"#{meridian.id}" => "15", "#{kestrel.id}" => "10"}, positions)
-        },
-        "cash_target" => ""
+        }
       })
     end
 

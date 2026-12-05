@@ -8815,8 +8815,9 @@ button.income-bar-label.is-active {
 }
 
 /* ===== SOLL plan editor on the classifications page (issue 467, ADR-0020) ===== */
-/* The per-view target-plan editor: a per-category weight table with a cash
-   target and a live Σ footer, plus an empty/copy state. Reuses the drift
+/* The per-view target-plan editor: the view's cash target in a row of its
+   own, a per-category weight table with a live Σ footer, plus an empty/copy
+   state. Reuses the drift
    table's numeric alignment and the shared .is-target-mismatch cue. */
 .soll-editor__head {
   display: flex;
@@ -8839,6 +8840,93 @@ button.income-bar-label.is-active {
 .soll-view-picker__label {
   font-size: 0.9em;
   color: var(--color-text-muted);
+}
+
+/* The view's cash target (Sprint 37 L1, issue 1531; board
+   ux-design-2026-12-05-sprint37, 01 variant A ①). One row in the section's
+   head, above the plan's versions: label, field with its unit, its own save,
+   and under them the note that says whose figure it is. A quiet elevated
+   panel, because it is a form of its own beside the plan's. The label is the
+   field's <label>, so a click on it lands in the field. */
+.soll-view-cash {
+  display: grid;
+  grid-template-columns: auto auto auto 1fr;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+  margin: var(--space-2) 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-elevated);
+}
+
+.soll-view-cash__label {
+  font-weight: 650;
+  font-size: 0.9em;
+}
+
+.soll-view-cash__field {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.soll-view-cash input[type="number"] {
+  width: 6rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.soll-view-cash__unit {
+  margin-left: var(--space-1);
+  color: var(--color-text-muted);
+}
+
+.soll-view-cash .button {
+  justify-self: start;
+}
+
+.soll-view-cash__note {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--color-text-muted);
+}
+
+/* At the editor's narrow breakpoint the label takes a line of its own and
+   the field and its save share the next, as the board's 390 px frame draws. */
+@media (max-width: 720px) {
+  .soll-view-cash {
+    grid-template-columns: auto 1fr;
+  }
+
+  .soll-view-cash__label {
+    grid-column: 1 / -1;
+  }
+}
+
+/* The same figure inside the plan's table: a row without a field, muted
+   because it is changed in the row above and only counted here. */
+.soll-row--cash-read td {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.soll-row--cash-read th small {
+  display: block;
+  font-weight: 400;
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+}
+
+/* The empty state's second sentence (board 01 A ③): what still steers
+   without a plan. Body text, not a hint: it states a figure in force. */
+.soll-empty__steers {
+  margin: var(--space-1) 0 var(--space-2);
+  font-size: 0.9em;
+  line-height: 1.45;
 }
 
 .soll-table {

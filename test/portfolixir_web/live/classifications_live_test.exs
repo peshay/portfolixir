@@ -572,8 +572,9 @@ defmodule PortfolixirWeb.ClassificationsLiveTest do
   # - The SOLL area's head names the scope it edits ("für Ansicht Alles");
   #   the view switcher above it picks the scope (#1091, pick J10 A).
   # - With no plan yet, the editor shows the empty state ("Plan anlegen").
-  # - Saving per-category weights plus a cash target writes the (Gesamt,
-  #   classification) plan; the values round-trip into the Targets context.
+  # - Saving per-category weights writes the (Gesamt, classification) plan,
+  #   and the view's cash target is saved in its own row (S37 L1); the
+  #   values round-trip into the Targets context.
   test "creates a Gesamt SOLL plan with category weights and a cash target", %{conn: conn} do
     %{portfolio: portfolio, classification: classification, equity: equity, bonds: bonds} =
       soll_world()
@@ -586,7 +587,8 @@ defmodule PortfolixirWeb.ClassificationsLiveTest do
     refute has_element?(view, "select[name='soll_view']")
     assert html =~ "Create plan"
 
-    # Materialise the empty plan, then save weights and a cash target.
+    # Materialise the empty plan, then save weights, and the cash target in
+    # its own row.
     view |> element("button[phx-click='create_soll_plan']") |> render_click()
 
     view
@@ -594,10 +596,11 @@ defmodule PortfolixirWeb.ClassificationsLiveTest do
       "weights" => %{
         "#{equity.id}" => "60",
         "#{bonds.id}" => "30"
-      },
-      "cash_target" => "10"
+      }
     })
     |> render_submit()
+
+    view |> form("#soll-view-cash-form", %{"cash_target" => "10"}) |> render_submit()
 
     targets =
       portfolio.id
@@ -748,8 +751,7 @@ defmodule PortfolixirWeb.ClassificationsLiveTest do
     # Saving writes the named view's plan from those values.
     view
     |> form("#soll-plan-form", %{
-      "weights" => %{"#{equity.id}" => "70", "#{bonds.id}" => "30"},
-      "cash_target" => "0"
+      "weights" => %{"#{equity.id}" => "70", "#{bonds.id}" => "30"}
     })
     |> render_submit()
 
@@ -769,7 +771,8 @@ defmodule PortfolixirWeb.ClassificationsLiveTest do
 
   # User story:
   # As a maintainer typing target weights,
-  # I want a live Σ badge that sums the category weights and the cash target,
+  # I want a live Σ badge that sums the category weights and the view's stored
+  # cash target (saved in its own row, S37 L1),
   # so I immediately see whether the plan adds up to 100%.
   #
   # Acceptance criteria:
@@ -782,26 +785,22 @@ defmodule PortfolixirWeb.ClassificationsLiveTest do
     view |> element("button[phx-click='create_soll_plan']") |> render_click()
 
     # 60 + 30 + 10 = 100 → OK.
+    view |> form("#soll-view-cash-form", %{"cash_target" => "10"}) |> render_submit()
+
     balanced =
       view
       |> element("#soll-plan-form")
       |> render_change(%{
-        "weights" => %{"#{equity.id}" => "60", "#{bonds.id}" => "30"},
-        "cash_target" => "10"
+        "weights" => %{"#{equity.id}" => "60", "#{bonds.id}" => "30"}
       })
 
     assert balanced =~ "100"
     assert balanced =~ ~s(data-role="soll-sum")
     refute balanced =~ "is-target-mismatch"
 
-    # 60 + 30 + 20 = 110 → mismatch.
-    off =
-      view
-      |> element("#soll-plan-form")
-      |> render_change(%{
-        "weights" => %{"#{equity.id}" => "60", "#{bonds.id}" => "30"},
-        "cash_target" => "20"
-      })
+    # 60 + 30 + 20 = 110 → mismatch. The typed weights stay across the
+    # cash row's save.
+    off = view |> form("#soll-view-cash-form", %{"cash_target" => "20"}) |> render_submit()
 
     assert off =~ "110"
     assert off =~ "is-target-mismatch"
@@ -823,11 +822,10 @@ defmodule PortfolixirWeb.ClassificationsLiveTest do
 
     # A crafted submit with a non-finite value: the process must survive.
     view
-    |> form("#soll-plan-form", %{
-      "weights" => %{"#{equity.id}" => "NaN"},
-      "cash_target" => "Infinity"
-    })
+    |> form("#soll-plan-form", %{"weights" => %{"#{equity.id}" => "NaN"}})
     |> render_submit()
+
+    view |> form("#soll-view-cash-form", %{"cash_target" => "Infinity"}) |> render_submit()
 
     assert Process.alive?(view.pid)
     # Nothing crept into the plan from the bad payload.

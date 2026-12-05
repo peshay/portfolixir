@@ -499,13 +499,13 @@ defmodule Portfolixir.Portfolios.Targets do
   Options: `plan:` / `view:` address the plan as for `set_targets/5`. With
   `replace: true` the save is a copy over the plan (point 3): every stored
   row whose field the form did not carry is cleared as well, so the plan
-  afterwards holds what the form sent and nothing else. With `cash: weight`
-  (a fraction or `nil`) the view's cash target is written in the same
-  transaction when it differs from the stored one.
+  afterwards holds what the form sent and nothing else. Any other option
+  raises: a save takes no `cash:` since Sprint 37 (story L1), because the
+  cash target is the view's and is saved on its own (`set_cash_target/4`).
 
   Returns `{:ok, %{written: [%Target{}], cleared: count, changed?: boolean}}`
-  (`changed?` is false when the save wrote nothing at all, the cash target
-  included), `{:error, :invalid_weight}` for a form weight that is neither a
+  (`changed?` is false when the save wrote nothing at all),
+  `{:error, :invalid_weight}` for a form weight that is neither a
   `Decimal` nor `nil`, or `set_targets/5`'s errors. `preview_edit/4` answers
   what a save would do without doing it.
   """
@@ -514,7 +514,8 @@ defmodule Portfolixir.Portfolios.Targets do
           | {:error, term()}
   def edit_plan(%Actor{} = actor, portfolio_id, classification_id, form, opts \\ [])
       when is_integer(portfolio_id) and is_integer(classification_id) and is_map(form) do
-    {edit, scope} = Keyword.split(opts, [:replace, :cash])
+    {edit, scope} =
+      opts |> Keyword.validate!([:replace, :plan, :view]) |> Keyword.split([:replace])
 
     with :ok <- ensure_form_weights(form) do
       Repo.transaction(fn ->
@@ -522,13 +523,8 @@ defmodule Portfolixir.Portfolios.Targets do
              decision = decide_edit(plan_rows(plan), form, edit[:replace] == true),
              {:ok, cleared} <- delete_targets(decision.clear, actor),
              {:ok, written} <-
-               write_entries(actor, portfolio_id, classification_id, decision.write, scope),
-             {:ok, cash_written?} <- edit_cash(actor, portfolio_id, edit, scope) do
-          %{
-            written: written,
-            cleared: cleared,
-            changed?: written != [] or cleared > 0 or cash_written?
-          }
+               write_entries(actor, portfolio_id, classification_id, decision.write, scope) do
+          %{written: written, cleared: cleared, changed?: written != [] or cleared > 0}
         else
           {:error, reason} -> Repo.rollback(reason)
         end
@@ -711,27 +707,6 @@ defmodule Portfolixir.Portfolios.Targets do
 
   defp write_entries(actor, portfolio_id, classification_id, entries, scope),
     do: set_targets(actor, portfolio_id, classification_id, entries, scope)
-
-  # The cash target rides the plan editor's save until it leaves the plan
-  # form (Sprint 37, story L1): this step and `edit_plan/5`'s `cash:` option
-  # then go, and nothing else of the save reads it. It is the active
-  # steering's (ADR-0020), addressed by view, never by the edited version,
-  # and written only when it differs from the stored one.
-  defp edit_cash(actor, portfolio_id, edit, scope) do
-    with {:ok, weight} <- Keyword.fetch(edit, :cash),
-         view = Keyword.take(scope, [:view]),
-         false <- same_cash?(get_cash_target(portfolio_id, view), weight),
-         :ok <- set_cash_target(actor, portfolio_id, weight, view) do
-      {:ok, true}
-    else
-      {:error, reason} -> {:error, reason}
-      _not_sent_or_unchanged -> {:ok, false}
-    end
-  end
-
-  defp same_cash?(nil, nil), do: true
-  defp same_cash?(%Decimal{} = stored, %Decimal{} = weight), do: Decimal.equal?(stored, weight)
-  defp same_cash?(_stored, _weight), do: false
 
   # Plan resolution runs INSIDE the batch transaction (review finding): a
   # rejected entry must also roll back a plan row created for this batch —

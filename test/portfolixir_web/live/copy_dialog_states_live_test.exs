@@ -998,6 +998,14 @@ defmodule PortfolixirWeb.CopyDialogStatesLiveTest do
       view |> form("#soll-plan-form") |> render_submit(params) |> text()
     end
 
+    # The cash target has its own row and its own save (S37 L1).
+    defp submit_cash(view, percent) do
+      view
+      |> form("#soll-view-cash-form", %{"cash_target" => percent})
+      |> render_submit()
+      |> text()
+    end
+
     # User story (#945, board 08.5):
     # As the operator saving a plan with several categories and open position
     # rows,
@@ -1022,15 +1030,14 @@ defmodule PortfolixirWeb.CopyDialogStatesLiveTest do
       w = "#{ctx.world_cat.id}"
       e = "#{ctx.europe.id}"
 
-      assert submit_plan(view, %{"weights" => %{w => "12.34567"}, "cash_target" => ""}) =~
+      assert submit_plan(view, %{"weights" => %{w => "12.34567"}}) =~
                "Target of “Aktien Welt”: at most four decimal places in percent"
 
       assert submit_plan(view, %{
                "weights" => %{w => "45"},
                "positions" => %{
                  e => %{"#{ctx.nordwind.id}" => "12.33333", "#{ctx.wrenfield.id}" => "8"}
-               },
-               "cash_target" => ""
+               }
              }) =~
                "Position target of “Nordwind Industrie AG” under “Aktien Europa”: at most four decimal places in percent"
 
@@ -1038,26 +1045,24 @@ defmodule PortfolixirWeb.CopyDialogStatesLiveTest do
       assert Portfolixir.Portfolios.first_portfolio().id
              |> Targets.list_position_targets(classification_id: ctx.tree.id) == []
 
-      assert submit_plan(view, %{"weights" => %{w => "45"}, "cash_target" => "10.00001"}) =~
+      assert submit_cash(view, "10.00001") =~
                "Cash target: at most four decimal places in percent"
 
-      assert submit_plan(view, %{"weights" => %{w => "150"}, "cash_target" => ""}) =~
+      assert submit_plan(view, %{"weights" => %{w => "150"}}) =~
                "Target of “Aktien Welt”: must lie between 0 and 100 %"
 
       assert submit_plan(view, %{
                "weights" => %{w => "45"},
-               "positions" => %{e => %{"#{ctx.nordwind.id}" => "150"}},
-               "cash_target" => ""
+               "positions" => %{e => %{"#{ctx.nordwind.id}" => "150"}}
              }) =~
                "Position target of “Nordwind Industrie AG” under “Aktien Europa”: must lie between 0 and 100 %"
 
-      assert submit_plan(view, %{"weights" => %{w => "45"}, "cash_target" => "150"}) =~
-               "Cash target: must lie between 0 and 100 %"
+      assert submit_cash(view, "150") =~ "Cash target: must lie between 0 and 100 %"
 
       html =
         view
         |> form("#soll-plan-form")
-        |> render_submit(%{"weights" => %{w => "12.34567"}, "cash_target" => ""})
+        |> render_submit(%{"weights" => %{w => "12.34567"}})
 
       assert html =~ "<bdi>Aktien Welt</bdi>"
 
@@ -1073,8 +1078,7 @@ defmodule PortfolixirWeb.CopyDialogStatesLiveTest do
 
       assert submit_plan(german, %{
                "weights" => %{w => "45"},
-               "positions" => %{e => %{"#{ctx.nordwind.id}" => "12.33333"}},
-               "cash_target" => ""
+               "positions" => %{e => %{"#{ctx.nordwind.id}" => "12.33333"}}
              }) =~
                "Positionsziel von „Nordwind Industrie AG“ unter „Aktien Europa“: höchstens vier Nachkommastellen in Prozent"
     end
@@ -1111,8 +1115,7 @@ defmodule PortfolixirWeb.CopyDialogStatesLiveTest do
       refute has_element?(view, "#soll-plan-form input[step='0.1']")
 
       assert submit_plan(view, %{
-               "weights" => %{"#{ctx.world_cat.id}" => "-5"},
-               "cash_target" => ""
+               "weights" => %{"#{ctx.world_cat.id}" => "-5"}
              }) =~
                "Target of “Aktien Welt”: must lie between 0 and 100 %"
     end
@@ -1145,9 +1148,9 @@ defmodule PortfolixirWeb.CopyDialogStatesLiveTest do
 
       w = "#{ctx.world_cat.id}"
       e = "#{ctx.europe.id}"
-      invalid = "#soll-plan-form [aria-invalid='true']"
+      invalid = "#soll-editor [aria-invalid='true']"
 
-      submit_plan(view, %{"weights" => %{w => "12.34567"}, "cash_target" => ""})
+      submit_plan(view, %{"weights" => %{w => "12.34567"}})
       assert_push_event(view, "focus-into-view", %{id: "classifications-result"})
       assert has_element?(view, "#classifications-result .data-note--problem")
 
@@ -1161,25 +1164,41 @@ defmodule PortfolixirWeb.CopyDialogStatesLiveTest do
 
       submit_plan(view, %{
         "weights" => %{w => "45"},
-        "positions" => %{e => %{"#{ctx.nordwind.id}" => "12.33333"}},
-        "cash_target" => ""
+        "positions" => %{e => %{"#{ctx.nordwind.id}" => "12.33333"}}
       })
 
       assert_push_event(view, "focus-into-view", %{id: "classifications-result"})
       assert has_element?(view, "#soll-position-#{e}-#{ctx.nordwind.id}[aria-invalid='true']")
       refute has_element?(view, "#soll-weight-#{w}[aria-invalid]")
 
-      submit_plan(view, %{"weights" => %{w => "45"}, "cash_target" => "150"})
+      # The cash row's refusal (its own save since S37 L1) is brought into
+      # view the same way; the field keeps its note as description.
+      submit_cash(view, "150")
       assert_push_event(view, "focus-into-view", %{id: "classifications-result"})
 
       assert has_element?(
                view,
-               "#soll-cash-target[aria-invalid='true'][aria-describedby='classifications-result-alert']"
+               "#soll-cash-target[aria-invalid='true']" <>
+                 "[aria-describedby='soll-view-cash-note classifications-result-alert']"
              )
 
+      assert length(Floki.find(Floki.parse_fragment!(render(view)), invalid)) == 1
+
       # The save that passes answers in place, clears the mark, and leaves
-      # the page and the focus where they are.
-      submit_plan(view, %{"weights" => %{w => "45"}, "cash_target" => "5"})
+      # the page and the focus where they are: the cash row's, then the
+      # plan's.
+      submit_cash(view, "5")
+      refute_push_event(view, "focus-into-view", %{id: "classifications-result"})
+
+      assert has_element?(
+               view,
+               "#classifications-result .data-note--note",
+               "Cash target of the view saved: 5 %."
+             )
+
+      refute has_element?(view, invalid)
+
+      submit_plan(view, %{"weights" => %{w => "46"}})
       refute_push_event(view, "focus-into-view", %{id: "classifications-result"})
       assert has_element?(view, "#classifications-result .data-note--note", "Plan saved")
       refute has_element?(view, invalid)
@@ -1219,7 +1238,7 @@ defmodule PortfolixirWeb.CopyDialogStatesLiveTest do
       {:ok, view, _html} = live(conn, "/classifications/#{ctx.tree.id}")
       render_async(view)
       w = "#{ctx.world_cat.id}"
-      invalid = "#soll-plan-form [aria-invalid='true']"
+      invalid = "#soll-editor [aria-invalid='true']"
 
       view |> element("button[phx-click='duplicate_soll_plan']") |> render_click()
 
@@ -1231,7 +1250,7 @@ defmodule PortfolixirWeb.CopyDialogStatesLiveTest do
         |> Enum.filter(&(Floki.text(&1) =~ "active"))
         |> Enum.map(&(&1 |> Floki.attribute("value") |> hd()))
 
-      submit_plan(view, %{"weights" => %{w => "150"}, "cash_target" => ""})
+      submit_plan(view, %{"weights" => %{w => "150"}})
       assert has_element?(view, "#soll-weight-#{w}[aria-invalid='true']")
 
       view |> element("#soll-plan-picker-form") |> render_change(%{"soll_plan" => active})
@@ -1252,7 +1271,7 @@ defmodule PortfolixirWeb.CopyDialogStatesLiveTest do
       {:ok, view, _html} = live(conn, "/classifications/#{ctx.tree.id}")
       render_async(view)
 
-      submit_plan(view, %{"weights" => %{w => "150"}, "cash_target" => ""})
+      submit_plan(view, %{"weights" => %{w => "150"}})
       assert has_element?(view, "#soll-weight-#{w}[aria-invalid='true']")
 
       view
@@ -1287,13 +1306,13 @@ defmodule PortfolixirWeb.CopyDialogStatesLiveTest do
 
       assert has_element?(view, "#soll-editor-heading[tabindex='-1']")
 
-      submit_plan(view, %{"weights" => %{w => "150"}, "cash_target" => ""})
+      submit_plan(view, %{"weights" => %{w => "150"}})
       assert has_element?(view, "#classifications-result[data-focus-return='#soll-weight-#{w}']")
       view |> element("#classifications-result .inline-result__dismiss") |> render_click()
       refute has_element?(view, "#soll-plan-form [aria-invalid='true']")
       refute has_element?(view, "#classifications-result[data-focus-return]")
 
-      submit_plan(view, %{"weights" => %{w => "45"}, "cash_target" => ""})
+      submit_plan(view, %{"weights" => %{w => "45"}})
       view |> element("#classifications-result .inline-result__dismiss") |> render_click()
       refute_push_event(view, "focus-into-view", %{id: "soll-editor-heading"})
 

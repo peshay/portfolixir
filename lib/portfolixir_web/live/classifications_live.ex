@@ -57,6 +57,7 @@ defmodule PortfolixirWeb.ClassificationsLive do
      |> assign(:view_gone_notice, false)
      |> assign(:view_matches_nothing, false)
      |> assign(:soll_refused, nil)
+     |> assign(:view_cash_typed, nil)
      |> assign(:delete_preview, nil)}
   end
 
@@ -381,6 +382,7 @@ defmodule PortfolixirWeb.ClassificationsLive do
             flat={@tree.flat}
             assigned={@tree.assigned_counts}
             refused={@soll_refused}
+            cash_typed={view_cash_typed(@view_cash_typed, @active_view_id)}
           />
         <% end %>
 
@@ -1295,10 +1297,17 @@ defmodule PortfolixirWeb.ClassificationsLive do
   # The view-bound SOLL plan editor (ADR-0020, issue #467). It edits the plan
   # of the view the screen reads -- the view switcher's (#1091, pick J10 A;
   # its own select is gone) -- and defines, edits, copies or clears that
-  # `(view, classification)` plan's per-category target weights plus its
-  # cash target, with a live Σ badge and per-parent consistency hints. Its
-  # head states the scope it edits as text. Weights are entered and shown as
-  # percentages; the context stores fractions in [0, 1].
+  # `(view, classification)` plan's per-category target weights, with a live
+  # Σ badge and per-parent consistency hints. Its head states the scope it
+  # edits as text. Weights are entered and shown as percentages; the context
+  # stores fractions in [0, 1].
+  #
+  # The cash target is the view's, not the plan's (S37 L1, #1531; board
+  # ux-design-2026-12-05-sprint37, 01 A; ADR-0027, note of 2026-12-05): the
+  # row "Cash target of the view" stands in the section's head with its own
+  # form and save, with a plan, without one and on an archived version. The
+  # plan's table shows the stored figure as a row without a field and counts
+  # it in the Σ.
   attr(:soll, :map, required: true)
   attr(:scope_name, :string, required: true)
   attr(:flat, :list, required: true)
@@ -1308,6 +1317,10 @@ defmodule PortfolixirWeb.ClassificationsLive do
   # of PR γ), or nil: that input is marked invalid and described by the
   # page's problem note.
   attr(:refused, :string, default: nil)
+
+  # What the operator typed into the cash row and has not saved, or nil: the
+  # field then shows the stored cash target.
+  attr(:cash_typed, :string, default: nil)
 
   defp soll_editor(assigns) do
     ~H"""
@@ -1320,6 +1333,41 @@ defmodule PortfolixirWeb.ClassificationsLive do
           ) %>
         </span>
       </header>
+
+      <%!-- S37 L1 (board 01 A ①): the view's cash target, one place whether
+           or not a plan exists. Its own form: "Save cash target" writes the
+           cash target and nothing else, "Save plan" does not write it, and a
+           blank field clears it. Never disabled: it is no part of a version,
+           so an archived version does not lock it. --%>
+      <form
+        id="soll-view-cash-form"
+        class="soll-view-cash"
+        phx-change="view_cash_input"
+        phx-submit="save_view_cash"
+      >
+        <label class="soll-view-cash__label" for="soll-cash-target">
+          <%= gettext("Cash target of the view") %>
+        </label>
+        <span class="soll-view-cash__field">
+          <input
+            type="number"
+            id="soll-cash-target"
+            name="cash_target"
+            value={@cash_typed || @soll.cash_target || ""}
+            step="any"
+            inputmode="decimal"
+            aria-invalid={@refused == "soll-cash-target" && "true"}
+            aria-describedby={cash_describedby(@refused)}
+          />
+          <span class="soll-view-cash__unit" aria-hidden="true">%</span>
+        </span>
+        <button type="submit" class="button"><%= gettext("Save cash target") %></button>
+        <p class="soll-view-cash__note" id="soll-view-cash-note">
+          <%= gettext(
+            "Applies to every tree and every plan version of this view. Measured against the whole portfolio."
+          ) %>
+        </p>
+      </form>
 
       <%!-- Plan versions (ADR-0027): pick the version to edit, duplicate the
            current one into a draft, activate a draft. Only the active plan
@@ -1523,30 +1571,19 @@ defmodule PortfolixirWeb.ClassificationsLive do
                     </td>
                   </tr>
                 <% end %>
-                <tr class="soll-row soll-row--cash">
-                  <th scope="row" class="soll-row__name"><%= gettext("Cash") %></th>
-                  <td class="num">
-                    <label class="sr-only" for="soll-cash-target"><%= gettext("Cash target") %></label>
-                    <input
-                      type="number"
-                      id="soll-cash-target"
-                      name="cash_target"
-                      value={@soll.cash_target || ""}
-                      step="any"
-                      inputmode="decimal"
-                      disabled={@soll.editing_version?}
-                      aria-invalid={@refused == "soll-cash-target" && "true"}
-                      aria-describedby={cash_describedby(@soll, @refused)}
-                    />
-                    <span
-                      :if={@soll.editing_version?}
-                      class="hint"
-                      id="soll-cash-lock-hint"
-                      data-role="soll-cash-lock-hint"
-                    >
-                      <%= gettext("Follows the active plan until this version is activated") %>
-                    </span>
-                  </td>
+                <%!-- S37 L1: the view's cash target as a row without a field.
+                     It is changed in the row above the plan and counted in
+                     the Σ; without one stored there is nothing to count. --%>
+                <tr
+                  :if={@soll.cash_target}
+                  class="soll-row soll-row--cash soll-row--cash-read"
+                  data-role="soll-cash-read"
+                >
+                  <th scope="row" class="soll-row__name">
+                    <%= gettext("Cash target of the view") %>
+                    <small><%= gettext("changed above, counts here") %></small>
+                  </th>
+                  <td class="num"><%= percent_text(@soll.cash_target) %></td>
                 </tr>
               </tbody>
               <%!-- #969, pick H8.4 = A (board 08-dialogs-copy; ADR-0040 §3,
@@ -1555,7 +1592,7 @@ defmodule PortfolixirWeb.ClassificationsLive do
                    the gap is the last row, muted, arithmetic, not an input. --%>
               <tfoot>
                 <tr class={["soll-row", "soll-row--sum", @soll.mismatch? && "is-target-mismatch"]}>
-                  <th scope="row"><%= gettext("Σ") %></th>
+                  <th scope="row" data-role="soll-sum-parts"><%= sum_parts(@soll) %></th>
                   <td class="num" data-role="soll-sum">
                     <%= @soll.sum %>%
                     <span :if={@soll.complete?} class="soll-ok" aria-hidden="true">✓</span>
@@ -1578,7 +1615,7 @@ defmodule PortfolixirWeb.ClassificationsLive do
               type="button"
               class="button-danger"
               phx-click="delete_soll_plan"
-              data-confirm={gettext("Delete this view's plan? The Wealth page falls back to actual-only for it.")}
+              data-confirm={delete_plan_confirm(@soll)}
             >
               <%= gettext("Delete plan") %>
             </button>
@@ -1618,6 +1655,13 @@ defmodule PortfolixirWeb.ClassificationsLive do
         <div class="soll-empty" data-role="soll-empty">
           <p class="hint">
             <%= gettext("No plan for this view.") %>
+          </p>
+          <%!-- S37 L1 (board 01 A ③): what still steers without a plan. --%>
+          <p :if={@soll.cash_target} class="soll-empty__steers" data-role="soll-empty-steers">
+            <%= gettext(
+              "The categories have no target. Cash is measured against the view's cash target: %{percent}.",
+              percent: percent_text(@soll.cash_target)
+            ) %>
           </p>
           <div class="soll-editor__actions">
             <button type="button" class="button-primary" phx-click="create_soll_plan">
@@ -1874,8 +1918,23 @@ defmodule PortfolixirWeb.ClassificationsLive do
       |> unless_view_gone(:create, fn -> create_soll_plan(socket) end)
       |> answer_plan_write()
 
-  # Live Σ: recompute the running total (categories + cash) from the form as the
-  # maintainer types, without persisting anything.
+  # The cash row (S37 L1). What is typed into it is kept beside the editor
+  # until it is saved, so a reload of the plan below (an input there, an
+  # edit of the tree) does not put the stored figure back into the field.
+  # It counts into nothing until saved: the Σ reads the stored cash target.
+  def handle_event("view_cash_input", %{"cash_target" => value}, socket) when is_binary(value) do
+    {:noreply, assign(socket, :view_cash_typed, {socket.assigns.active_view_id, value})}
+  end
+
+  def handle_event("save_view_cash", %{"cash_target" => value}, socket) when is_binary(value),
+    do:
+      socket
+      |> unless_view_gone(:save, fn -> save_view_cash(socket, value) end)
+      |> answer_plan_write()
+
+  # Live Σ: recompute the running total (the form's categories plus the
+  # view's stored cash target) as the maintainer types, without persisting
+  # anything.
   def handle_event("soll_sum", params, %{assigns: %{soll: %{} = soll}} = socket) do
     soll = soll |> recompute_soll_sum(params) |> put_copy_preview(socket.assigns)
     {:noreply, assign(socket, :soll, soll)}
@@ -2059,14 +2118,13 @@ defmodule PortfolixirWeb.ClassificationsLive do
     with %{id: portfolio_id} <- socket.assigns.portfolio,
          classification_id when is_integer(classification_id) <- socket.assigns.selected_id,
          {:ok, form} <- parse_plan_form(params),
-         {:ok, cash_opts} <- soll_cash_opts(socket, params),
          {:ok, saved} <-
            Targets.edit_plan(
              Actor.owner_ui(),
              portfolio_id,
              classification_id,
              form,
-             soll_scope(socket.assigns) ++ soll_replace(socket.assigns.soll) ++ cash_opts
+             soll_scope(socket.assigns) ++ soll_replace(socket.assigns.soll)
            ) do
       {:noreply, socket |> success(saved_message(saved)) |> load_soll()}
     else
@@ -2153,21 +2211,64 @@ defmodule PortfolixirWeb.ClassificationsLive do
   defp soll_replace(%{copy_preview: count}) when is_integer(count), do: [replace: true]
   defp soll_replace(_soll), do: []
 
-  # The cash target belongs to the ACTIVE steering (the portfolio-wide cash
-  # plan of the view scope, ADR-0020) — editing a draft version leaves it
-  # untouched; the input is disabled there (ADR-0027 v1). It is written in the
-  # same transaction as the plan (`Targets.edit_plan/5`).
-  defp soll_cash_opts(socket, params) do
-    case socket.assigns.soll do
-      %{editing_version?: true} ->
-        {:ok, []}
+  # "Save cash target" writes the view's cash target (ADR-0020; ADR-0027,
+  # note of 2026-12-05) and nothing of a plan; a blank field clears it. The
+  # answer names what was saved or cleared, and one that changes nothing
+  # writes nothing. The editor below is read again with what was typed into
+  # it kept (`reload_soll/1`), because its Σ counts the figure just saved.
+  # Without a plan section on the page (no portfolio, no tree open, a
+  # built-in tree) there is no row, and an event for it changes nothing.
+  defp save_view_cash(
+         %{assigns: %{portfolio: %{id: portfolio_id}, soll: %{} = soll}} = socket,
+         value
+       ) do
+    view_id = socket.assigns.active_view_id
 
-      _ ->
-        with {:ok, cash_weight} <- parse_percent_fraction(params["cash_target"]) do
-          {:ok, [cash: cash_weight]}
-        end
+    with {:ok, weight} <- parse_percent_fraction(value),
+         stored = Targets.get_cash_target(portfolio_id, view: view_id),
+         {:changed, true} <- {:changed, not same_weight?(stored, weight)},
+         :ok <- Targets.set_cash_target(Actor.owner_ui(), portfolio_id, weight, view: view_id) do
+      {:noreply,
+       socket
+       |> assign(:view_cash_typed, nil)
+       |> success(view_cash_saved(weight))
+       |> reload_soll()}
+    else
+      {:changed, false} ->
+        {:noreply,
+         socket |> assign(:view_cash_typed, nil) |> success(gettext("No changes to save."))}
+
+      {:error, :invalid_weight} ->
+        {:noreply,
+         socket
+         |> failure(cash_target_error(:range))
+         |> assign(:soll_refused, "soll-cash-target")}
+
+      {:error, reason} ->
+        {:noreply,
+         socket
+         |> failure(soll_error(%{soll: soll}, reason))
+         |> assign(:soll_refused, refused_input(reason))}
     end
   end
+
+  defp save_view_cash(socket, _value), do: {:noreply, socket}
+
+  defp same_weight?(nil, nil), do: true
+  defp same_weight?(%Decimal{} = stored, %Decimal{} = weight), do: Decimal.equal?(stored, weight)
+  defp same_weight?(_stored, _weight), do: false
+
+  defp view_cash_saved(nil), do: gettext("Cash target of the view cleared.")
+
+  defp view_cash_saved(%Decimal{} = weight) do
+    gettext("Cash target of the view saved: %{percent}.",
+      percent: percent_text(fraction_to_percent(weight))
+    )
+  end
+
+  # The typed figure belongs to the view it was typed under.
+  defp view_cash_typed({view_id, value}, view_id), do: value
+  defp view_cash_typed(_typed, _view_id), do: nil
 
   # -- move / reclassify dispatch -------------------------------------------
 
@@ -2357,8 +2458,11 @@ defmodule PortfolixirWeb.ClassificationsLive do
   #   security) goes with it;
   # - a field the form did not carry (a category just created, one that
   #   takes a weight again because its last position row went, a security
-  #   just assigned, the cash field of a draft) shows what is stored, and
-  #   nothing while a copy is pending, because that save replaces the plan.
+  #   just assigned) shows what is stored, and nothing while a copy is
+  #   pending, because that save replaces the plan.
+  #
+  # The cash target is no field of this form (S37 L1): `fresh` carries the
+  # view's stored one, and the Σ counts that.
   defp keep_unsaved(
          %{view_id: view_id} = fresh,
          %{unsaved?: true, view_id: view_id} = typed,
@@ -2377,8 +2481,7 @@ defmodule PortfolixirWeb.ClassificationsLive do
           copy_preview: typed.copy_preview,
           expanded: typed.expanded,
           weights: kept_weights(stored, typed),
-          position_weights: kept_position_weights(stored, typed),
-          cash_target: if(typed.editing_version?, do: fresh.cash_target, else: typed.cash_target)
+          position_weights: kept_position_weights(stored, typed)
       }
       |> put_plan_sum()
       |> put_copy_preview(assigns)
@@ -2489,11 +2592,10 @@ defmodule PortfolixirWeb.ClassificationsLive do
         %{}
       end
 
-    # The cash target shown (and counted into Σ) is ALWAYS the view scope's
-    # active steering value — matching the hint that cash stays with the
-    # active plan while a version is edited. A draft's own copied cash column
-    # stays inert in v1 (Steve UAT finding: Σ must not call a complete plan
-    # broken just because a version is selected).
+    # The cash target shown in the view's row and counted into Σ is the
+    # view's stored one, whichever version is selected: it applies to every
+    # tree and every plan version of the view (ADR-0027, note of 2026-12-05).
+    # No form value ever replaces it in `soll`; it changes with its own save.
     cash_target =
       portfolio_id
       |> Targets.get_cash_target(view: view_id)
@@ -2559,13 +2661,14 @@ defmodule PortfolixirWeb.ClassificationsLive do
     soll
     |> Map.put(:weights, parse_percent_map(params["weights"]))
     |> Map.put(:position_weights, parse_position_map(params["positions"]))
-    |> Map.put(:cash_target, parse_percent_string(params["cash_target"]))
     |> Map.put(:unsaved?, true)
     |> put_plan_sum()
   end
 
   # Prefill from a source view's plan (for the same classification) without
-  # persisting; the editor shows the source values for the target view.
+  # persisting; the editor shows the source values for the target view. The
+  # source view's cash target does not come along (S37 L1): the cash target
+  # is each view's own and no part of a plan, so the target view's stays.
   defp copy_soll_from(assigns, source_view_id) do
     %{portfolio: portfolio, selected_id: classification_id} = assigns
 
@@ -2573,11 +2676,6 @@ defmodule PortfolixirWeb.ClassificationsLive do
       portfolio.id
       |> Targets.list_targets(classification_id: classification_id, view: source_view_id)
       |> Map.new(&{&1.category_id, fraction_to_percent(&1.target_weight)})
-
-    cash =
-      portfolio.id
-      |> Targets.get_cash_target(view: source_view_id)
-      |> fraction_to_percent_or_nil()
 
     # The source's position targets come along (closing act): a plan that
     # steers by positions is not copied by its category rows alone.
@@ -2605,7 +2703,6 @@ defmodule PortfolixirWeb.ClassificationsLive do
     |> Map.put(:position_weights, position_weights)
     |> Map.put(:members, position_members(classification_id, positions))
     |> Map.put(:expanded, position_weights |> Map.keys() |> MapSet.new())
-    |> Map.put(:cash_target, cash)
     |> Map.put(:unsaved?, true)
     |> put_plan_sum()
     |> Map.put(:copy_preview, 0)
@@ -3745,12 +3842,46 @@ defmodule PortfolixirWeb.ClassificationsLive do
 
   defp refused_attrs(_refused, _id), do: %{}
 
-  # The cash input is described by its lock hint while a draft is edited (a
-  # draft's save sends no cash target, so it is never the refused one), else
-  # by a refusal that names it.
-  defp cash_describedby(%{editing_version?: true}, _refused), do: "soll-cash-lock-hint"
-  defp cash_describedby(_soll, "soll-cash-target"), do: "classifications-result-alert"
-  defp cash_describedby(_soll, _refused), do: nil
+  # The cash input is described by its row's note, and by the refusal that
+  # names it.
+  defp cash_describedby("soll-cash-target"),
+    do: "soll-view-cash-note classifications-result-alert"
+
+  defp cash_describedby(_refused), do: "soll-view-cash-note"
+
+  # A percentage the editor holds (a plain string or a Decimal), as the page
+  # prints one beside its sign: "5 %", on a German page "2,5 %".
+  defp percent_text(percent),
+    do: gettext("%{number} %", number: format_sum(to_decimal(percent)))
+
+  # The Σ row names its parts (S37 L1, board 01 A): the categories' sum and,
+  # where the view stores one, its cash target. Both are read off
+  # `soll.plan_sum`, the one sum (`put_plan_sum/1`).
+  defp sum_parts(%{plan_sum: plan_sum, cash_target: cash_target}) do
+    categories = percent_text(to_percent(plan_sum.category_sum))
+
+    if cash_target do
+      gettext("Σ Categories %{categories} + cash target %{cash}",
+        categories: categories,
+        cash: percent_text(cash_target)
+      )
+    else
+      gettext("Σ Categories %{categories}", categories: categories)
+    end
+  end
+
+  # The confirm of "Delete plan" names what stays (S37 L1, board 01 A ②;
+  # #1531, R-027): with a cash target stored the view stays in target mode
+  # on it, so "actual-only" is said only where it is true.
+  defp delete_plan_confirm(%{cash_target: nil}),
+    do: gettext("Delete this view's plan? The Wealth page falls back to actual-only for it.")
+
+  defp delete_plan_confirm(%{cash_target: cash_target}) do
+    gettext(
+      "Delete this view's plan? The view's cash target (%{percent}) stays and keeps steering.",
+      percent: percent_text(cash_target)
+    )
+  end
 
   defp soll_member_name(assigns, security_id) do
     assigns.soll.members

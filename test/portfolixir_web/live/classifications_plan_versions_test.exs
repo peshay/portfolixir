@@ -142,9 +142,11 @@ defmodule PortfolixirWeb.ClassificationsPlanVersionsTest do
   end
 
   # Steve UAT finding: the Σ check must not call a complete plan broken while
-  # a draft is selected — the cash row shows (and Σ counts) the view scope's
-  # ACTIVE steering cash, with a visible lock hint instead of a title tooltip.
-  test "a draft shows and counts the active steering cash target", %{conn: conn} do
+  # a draft is selected — the Σ counts the view's cash target. Since S37 L1
+  # the cash target has its own row in the section's head, the view's: it is
+  # no field of a version, so a draft neither locks it nor needs the hint
+  # "Follows the active plan until this version is activated".
+  test "a draft shows and counts the view's cash target", %{conn: conn} do
     %{portfolio: portfolio, classification: classification} = plan_world()
 
     :ok = Targets.set_cash_target(Actor.owner_ui(), portfolio.id, Decimal.new("0.2"))
@@ -161,8 +163,9 @@ defmodule PortfolixirWeb.ClassificationsPlanVersionsTest do
     html = render(view)
     assert html =~ ~s(id="soll-cash-target")
     assert html =~ ~s(value="20")
-    assert has_element?(view, "#soll-cash-target[disabled]")
-    assert has_element?(view, "[data-role=soll-cash-lock-hint]")
+    refute has_element?(view, "#soll-cash-target[disabled]")
+    refute has_element?(view, "[data-role=soll-cash-lock-hint]")
+    assert has_element?(view, "[data-role=soll-cash-read]", "20 %")
     # Σ counts weights (80) + active cash (20) = 100.
     assert view |> element("[data-role=soll-sum]") |> render() =~ "100"
   end
