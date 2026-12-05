@@ -18,7 +18,8 @@ For every user-visible story, use this order:
 4. Smallest implementation code written.
 5. API coverage reviewed and updated, or explicitly marked not applicable.
 6. MCP coverage reviewed and updated, or explicitly marked not applicable.
-7. User documentation reviewed and updated when visible behavior changed.
+7. User documentation reviewed and updated when visible behavior changed
+   ([writing the documentation](writing-docs.html) says where each part goes).
 8. Security audit performed.
 9. Required gates run.
 
