@@ -1507,8 +1507,9 @@ defmodule PortfolixirWeb.Api.V1.JSON do
   # FR-37 (#665) read ergonomics: `include_positions: false` omits the
   # per-category (and unassigned) position rows for a roll-up-only read, and
   # `min_drift` (a non-negative Decimal) keeps only the category rows whose
-  # absolute drift_weight meets the threshold — targetless categories carry
-  # no drift and are filtered out with it. The response states its own basis:
+  # absolute drift_weight meets the threshold — a category without a target
+  # carries a null drift (ADR-0023, amendment of 2026-12-05) and is filtered
+  # out with it; one with a stored 0 % drifts by its actual weight. The response states its own basis:
   # `positions_included`, the applied `min_drift` and `categories_total` (the
   # pre-filter row count), so a filtered read is never mistaken for the whole
   # tree. Filtered rows are returned flat — a kept child's ancestor may be
@@ -1713,6 +1714,10 @@ defmodule PortfolixirWeb.Api.V1.JSON do
       market_value: decimal(cash.market_value),
       actual_weight: decimal(cash.actual_weight),
       target_weight: decimal(cash.target_weight),
+      # true where a cash target is stored, a stored 0 included; without one
+      # the two drift fields are null (ADR-0023, amendment of 2026-12-05,
+      # point 3).
+      has_target: Map.get(cash, :has_target, false),
       # The stored cash target, never scaled (ADR-0040, amendment of
       # 2026-12-05, points 4 and 6); null where none is stored.
       drift_target_weight: decimal(Map.get(cash, :drift_target_weight)),
@@ -1751,11 +1756,16 @@ defmodule PortfolixirWeb.Api.V1.JSON do
       actual_weight: decimal(category.actual_weight),
       target_weight: decimal(category.target_weight),
       target_source: target_source(Map.get(category, :target_source)),
+      # Whether the plan gives this category a target at all, a stored 0 %
+      # included (ADR-0023, amendment of 2026-12-05, points 2 and 4): the one
+      # fact `target_weight`, 0 without a target, cannot tell.
+      has_target: category.has_target,
       # The target the drift was measured against (ADR-0040, amendment of
       # 2026-12-05, point 6): target_weight × (1 − cash target) / (sum − cash
       # target) where the plan is short of 100 %, target_weight otherwise,
       # null for a row without a target. An agent does not divide to check.
       drift_target_weight: decimal(Map.get(category, :drift_target_weight)),
+      # Both null for a row without a target: no target, no drift.
       drift_weight: decimal(category.drift_weight),
       drift_value: decimal(category.drift_value),
       child_target_sum: decimal(category.child_target_sum),
@@ -1773,8 +1783,9 @@ defmodule PortfolixirWeb.Api.V1.JSON do
   # Without a position SOLL, `drift_value` is the position's share of its
   # category's drift and `rebalance_quantity` the indicative quantity to sell
   # (positive) or buy (negative) at the implied unit price — display-only
-  # hints (ADR-0023), nil without a plan and for SOLL-less `unassigned`
-  # positions. With a position SOLL (ADR-0030 slice 2a) the row carries
+  # hints (ADR-0023), nil without a plan, in a category without a target
+  # (amendment of 2026-12-05) and for SOLL-less `unassigned` positions.
+  # With a position SOLL (ADR-0030 slice 2a) the row carries
   # `target_weight` and its own `drift_weight` (actual − target), and both
   # hints derive from that own drift; `held` is false for a SOLL-only row
   # (IST 0 — a position planned but not yet bought), whose hint prices at the

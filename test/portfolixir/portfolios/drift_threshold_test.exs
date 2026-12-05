@@ -47,4 +47,21 @@ defmodule Portfolixir.Portfolios.DriftThresholdTest do
   test "a targetless category is never selected by a threshold" do
     refute Allocation.drift_at_least?(row(nil), Decimal.new("0"))
   end
+
+  # Sprint 37 A3 (ADR-0023, amendment of 2026-12-05, point 4): the drift that
+  # counts as off target stands beside the predicate, so the Overview's
+  # widgets keep no threshold and no rule of their own.
+  #
+  # Acceptance criteria:
+  # - The threshold is 5 pp, as a weight.
+  # - `off_target?/1` is the predicate at that threshold: inclusive, on the
+  #   absolute drift, and never true for a row without a drift.
+  test "off target is the predicate at 5 pp, inclusive, and never a row without a drift" do
+    assert Allocation.off_target_threshold() == Decimal.new("0.05")
+
+    assert Allocation.off_target?(row(Decimal.new("0.05")))
+    assert Allocation.off_target?(row(Decimal.new("-0.08")))
+    refute Allocation.off_target?(row(Decimal.new("0.0499")))
+    refute Allocation.off_target?(row(nil))
+  end
 end

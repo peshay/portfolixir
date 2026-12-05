@@ -1729,4 +1729,145 @@ defmodule PortfolixirWeb.ApiV1TargetsTest do
     assert data["top_level_target_sum"] == "0.45"
     assert data["deep_target_sum"] == "0.4"
   end
+
+  # User story (Sprint 37 A3; #1518 and #1519, findings R-012 and R-013;
+  # ADR-0023, amendment of 2026-12-05):
+  # As the agent reading the allocation of a plan that does not name every
+  # held category,
+  # I want a row without a target to carry no drift and no hint, and the row
+  # to say whether it has a target,
+  # so that I never read "sell all of it" for a holding the plan leaves
+  # alone, and can tell a target of 0 % from no target.
+  #
+  # Acceptance criteria:
+  # - Core 100 %, Loose held and not named, 500 each: Loose serves
+  #   `has_target` false and null for `drift_weight` and `drift_value`, its
+  #   position null for `drift_value` and `rebalance_quantity`; Core keeps
+  #   its drift and its position's hint.
+  # - `min_drift=` never selects the row without a target.
+  # - The cash row serves `has_target` false and null for both drift fields
+  #   while no cash target is stored.
+  # - A stored 0 % is a target: Loose at 0 % serves `has_target` true and
+  #   its actual weight as drift, and its position the hint; a stored cash
+  #   target of 0 does the same on the cash row.
+  test "a row without a target has no drift and no hint, and a stored 0 % is a target",
+       %{conn: conn} do
+    %{portfolio: portfolio} = world = base_world()
+
+    {:ok, classification} =
+      Classifications.create_classification(Actor.owner_ui(), %{name: "Strategy"})
+
+    category = fn name ->
+      {:ok, category} =
+        Classifications.create_category(Actor.owner_ui(), %{
+          classification_id: classification.id,
+          name: name
+        })
+
+      category
+    end
+
+    core = category.("Core")
+    loose = category.("Loose")
+
+    # 1000 deposited, 500 into each fund: no cash is left.
+    deposit!(world, "1000", ~D[2026-01-01])
+
+    for {name, ticker, filed_under} <- [
+          {"Core fund", "COREF", core},
+          {"Loose fund", "LOOSF", loose}
+        ] do
+      security = create_security!(name: name, ticker: ticker, asset_class: "equity")
+
+      {:ok, _} =
+        Classifications.assign_security(
+          Actor.owner_ui(),
+          security.id,
+          classification.id,
+          filed_under.id
+        )
+
+      buy!(world, security, quantity: "10", price: "50")
+      put_quote!(security, ~D[2026-06-01], "50")
+    end
+
+    put_json(conn, "/api/v1/portfolios/#{portfolio.id}/targets", %{
+      "classification_id" => classification.id,
+      "targets" => [%{"category_id" => core.id, "target_weight" => "1"}]
+    })
+    |> json_response(200)
+
+    path = "/api/v1/portfolios/#{portfolio.id}/allocation?classification_id=#{classification.id}"
+
+    read = fn path ->
+      %{"data" => data} = conn |> get_json(path) |> json_response(200)
+      {data, Map.new(data["categories"], &{&1["category_id"], &1})}
+    end
+
+    {data, rows} = read.(path)
+    assert data["total_value"] == "1000"
+
+    assert rows[loose.id]["actual_weight"] == "0.5"
+    assert rows[loose.id]["target_weight"] == "0"
+    assert Map.has_key?(rows[loose.id], "drift_weight")
+    assert rows[loose.id]["drift_weight"] == nil
+    assert rows[loose.id]["drift_value"] == nil
+    assert rows[loose.id]["drift_target_weight"] == nil
+    assert rows[loose.id]["has_target"] == false
+
+    assert [%{"security_name" => "Loose fund"} = loose_fund] = rows[loose.id]["positions"]
+    assert Map.has_key?(loose_fund, "rebalance_quantity")
+    assert loose_fund["rebalance_quantity"] == nil
+    assert loose_fund["drift_value"] == nil
+    assert loose_fund["drift_weight"] == nil
+
+    assert rows[core.id]["has_target"] == true
+    assert rows[core.id]["drift_weight"] == "-0.5"
+    assert rows[core.id]["drift_value"] == "-500"
+
+    assert [%{"drift_value" => "-500", "rebalance_quantity" => "-10"}] =
+             rows[core.id]["positions"]
+
+    # No cash target is stored: the cash row has none, and no drift.
+    assert data["cash"]["has_target"] == false
+    assert data["cash"]["target_weight"] == "0"
+    assert Map.has_key?(data["cash"], "drift_weight")
+    assert data["cash"]["drift_weight"] == nil
+    assert data["cash"]["drift_value"] == nil
+
+    # The threshold never selects a row without a target.
+    {filtered, filtered_rows} = read.(path <> "&min_drift=0.05")
+    assert filtered["categories_total"] == 2
+    assert Map.keys(filtered_rows) == [core.id]
+
+    # A stored 0 % is a target, on the category and on the cash row.
+    put_json(conn, "/api/v1/portfolios/#{portfolio.id}/targets", %{
+      "classification_id" => classification.id,
+      "targets" => [%{"category_id" => loose.id, "target_weight" => "0"}]
+    })
+    |> json_response(200)
+
+    put_json(conn, "/api/v1/portfolios/#{portfolio.id}/cash_target", %{
+      "cash_target_weight" => "0"
+    })
+    |> json_response(200)
+
+    {data, rows} = read.(path)
+
+    assert rows[loose.id]["has_target"] == true
+    assert rows[loose.id]["target_weight"] == "0"
+    assert rows[loose.id]["drift_target_weight"] == "0"
+    assert rows[loose.id]["drift_weight"] == "0.5"
+    assert rows[loose.id]["drift_value"] == "500"
+    assert [%{"drift_value" => "500", "rebalance_quantity" => "10"}] = rows[loose.id]["positions"]
+
+    assert data["cash"]["has_target"] == true
+    assert data["cash"]["target_weight"] == "0"
+    assert data["cash"]["drift_target_weight"] == "0"
+    assert data["cash"]["drift_weight"] == "0"
+    assert data["cash"]["drift_value"] == "0"
+
+    {_filtered, filtered_rows} = read.(path <> "&min_drift=0.05")
+    assert Enum.sort(Map.keys(filtered_rows)) == Enum.sort([core.id, loose.id])
+  end
 end
