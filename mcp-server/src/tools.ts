@@ -5095,14 +5095,14 @@ const declaredTools: DeclaredTool[] = [
   tool(
     "portfolixir.plans.list",
     "List plan versions",
-    "List a portfolio's SOLL plan versions (ADR-0027): active first, then drafts and archived plans, each with name, status, scope (view_id, classification_id) and the cash target weight as a string fraction. Optional classification_id scopes to one tree. Use this before duplicating or activating a plan.",
+    "List a portfolio's SOLL plan versions (ADR-0027): active first, then drafts and archived plans, each with name, status and scope (view_id, classification_id). A version carries no cash target: it is the view's (portfolixir.portfolios.cash_target). Optional classification_id scopes to one tree.",
     plansListSchema,
     plansListZ
   ),
   tool(
     "portfolixir.plans.duplicate",
     "Duplicate a plan into a draft",
-    "Copy a plan version (its category and position targets and cash target) into a new DRAFT of the same scope. Optional name (default: '<source> (copy)'). The active plan keeps steering the allocation until the draft is activated; edit the draft through the target writes' plan_id.",
+    "Copy a plan version (its category and position targets, not the view's cash target) into a DRAFT of the same scope. Optional name (default: '<source> (copy)'). The active plan keeps steering the allocation until the draft is activated; edit the draft through the target writes' plan_id.",
     planDuplicateSchema,
     planDuplicateZ
   ),
@@ -5123,7 +5123,7 @@ const declaredTools: DeclaredTool[] = [
   tool(
     "portfolixir.plans.delete",
     "Delete a plan version",
-    "Delete one plan version by id (any status) including its category and position targets - the cleanup path for drafts and archived plans. Each target is journaled as its own delete before the plan's. Deleting the active plan leaves its scope without a plan (the allocation falls back to actual-only).",
+    "Delete one plan version by id (any status) with its category and position targets, each journaled as its own delete before the plan's. Deleting the active plan leaves its scope without one; the view's cash target stays and keeps steering (clear: portfolixir.portfolios.set_cash_target, null).",
     planIdSchema,
     planIdZ
   ),

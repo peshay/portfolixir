@@ -8,10 +8,19 @@ defmodule Portfolixir.Portfolios.Targets do
   `Portfolixir.Portfolios.Allocation` can compute drift from a single call.
 
   Since ADR-0020 a SOLL plan **belongs to a view**. Targets are keyed by their
-  `(portfolio, view, classification)` **plan** (`Portfolixir.Portfolios.TargetPlan`);
-  the plan also owns the cash target. The `view` option (a `%View{}`, a view id,
-  or `nil`) selects the plan; **`view: nil` is the Gesamt/Total plan** — today's
-  portfolio-wide behaviour and the default for every function here.
+  `(portfolio, view, classification)` **plan** (`Portfolixir.Portfolios.TargetPlan`).
+  The `view` option (a `%View{}`, a view id, or `nil`) selects the plan;
+  **`view: nil` is the Gesamt/Total plan** — today's portfolio-wide behaviour
+  and the default for every function here.
+
+  **The cash target is the view's, not a plan version's** (ADR-0027, note of
+  2026-12-05; R-136): it is stored once per `(portfolio, view)`, on that
+  view's row without a classification, and applies to every tree and every
+  plan version of the view. `get_cash_target/2` and `set_cash_target/4` take
+  a view and nothing else; no version carries one, a copy copies none, and
+  deleting a version leaves it. The column `cash_target_weight` on a tree's
+  plan rows is dead storage since Sprint 37: nothing reads or writes it
+  there, and a planned migration may drop it from those rows.
 
   Since ADR-0027 a plan is a **named version** with a status (`active` /
   `draft` / `archived`). View-addressed reads and writes resolve the **active**
@@ -376,19 +385,25 @@ defmodule Portfolixir.Portfolios.Targets do
   end
 
   @doc """
-  The cash target weight for the addressed plan, or `nil` when none is steered.
+  The view's cash target weight, or `nil` when none is steered.
 
-  With no `classification_id:` it reads the portfolio-wide cash plan
-  (`classification_id NULL`) — the home of the legacy global cash target — for
-  the addressed view (default `view: nil` = Gesamt). Pass `classification_id:`
-  to read a per-classification plan's cash target, or `plan:` to read a
-  specific plan version.
+  It is the view's (default `view: nil` = Gesamt), stored on that view's row
+  without a classification, and applies to every tree and every plan
+  version of the view (ADR-0027, note of 2026-12-05). `view:` is the only
+  option: a plan version carries no cash target, so `plan:` and
+  `classification_id:` raise.
   """
   def get_cash_target(portfolio_id, opts \\ []) when is_integer(portfolio_id) do
-    case resolve_read_plan(portfolio_id, opts) do
+    case view_cash_plan(portfolio_id, opts) do
       %TargetPlan{cash_target_weight: weight} -> weight
       nil -> nil
     end
+  end
+
+  # The view's row without a classification, the cash target's one home.
+  defp view_cash_plan(portfolio_id, opts) do
+    [view: view] = Keyword.validate!(opts, view: nil)
+    get_active_plan(portfolio_id, nil, view_id(view))
   end
 
   # -- writes (actor-first, journaled — ADR-0017/ADR-0027) ---------------------
@@ -943,6 +958,11 @@ defmodule Portfolixir.Portfolios.Targets do
   without a plan of this classification (`plan_exists?/3` is `false`);
   draft and archived versions of the scope are untouched.
 
+  **The view's cash target stays and keeps steering** (ADR-0027, note of
+  2026-12-05; #1531, R-027): it is no part of a version, so a view with one
+  stored stays in target mode on it for every tree, and its cash row keeps
+  drifting against it. `set_cash_target/4` with `nil` clears it.
+
   A caller that showed the version to somebody passes `expect_status:`, the
   status it showed. The plan row is locked, and the delete happens only
   while the version still has that status, in the same transaction;
@@ -1061,7 +1081,8 @@ defmodule Portfolixir.Portfolios.Targets do
 
   @doc """
   Duplicates a plan version into a **draft** (ADR-0027): copies the plan row
-  (cash target included) and all its category targets, on behalf of `actor`.
+  and all its category and position targets, on behalf of `actor`. The copy
+  carries no cash target: that is the view's (note of 2026-12-05).
 
   `attrs` may carry `:name` (default: `"<source name> (copy)"`) and `:view_id`
   to retarget the copy to another view scope (e.g. copy the Gesamt plan into a
@@ -1074,7 +1095,6 @@ defmodule Portfolixir.Portfolios.Targets do
         portfolio_id: source.portfolio_id,
         view_id: attr(attrs, :view_id, source.view_id),
         classification_id: source.classification_id,
-        cash_target_weight: plan_weight(source.cash_target_weight),
         # The default copy name is clamped to the 120-char limit so a
         # maximum-length source name still duplicates (review finding),
         # counted in code points as the name bound counts it (E25 S4, R2).
@@ -1184,66 +1204,29 @@ defmodule Portfolixir.Portfolios.Targets do
   end
 
   @doc """
-  Sets (or clears with `nil`) the cash target weight for a plan, on behalf of
-  `actor`. With no `classification_id:` it steers the portfolio-wide cash plan
-  (`classification_id NULL`) for the addressed view (default `view: nil` =
-  Gesamt), preserving the legacy global cash-target behaviour. Pass
-  `classification_id:` to steer a per-classification plan's cash target, or
-  `plan:` to steer a specific version.
+  Sets (or clears with `nil`) the view's cash target weight, on behalf of
+  `actor`. `view:` names the view (default `nil` = Gesamt) and is the only
+  option: the cash target is the view's and applies to every tree and every
+  plan version of it (ADR-0027, note of 2026-12-05), so `plan:` and
+  `classification_id:` raise.
 
-  Returns `:ok`, `{:error, :not_found}` / `{:error, :plan_mismatch}` (bad
-  `plan:`), `{:error, :plan_archived}` (a `plan:` naming an archived version,
-  `writable_plan/1`), or `{:error, %Ecto.Changeset{}}` (a weight out of
-  range).
+  Returns `:ok` or `{:error, %Ecto.Changeset{}}` (a weight out of range).
   """
   def set_cash_target(%Actor{} = actor, portfolio_id, weight, opts \\ [])
       when is_integer(portfolio_id) do
-    case {weight, resolve_read_plan(portfolio_id, opts), plan_ref(opts)} do
-      # Clearing a cash target on a plan that does not exist is a no-op: don't
-      # materialise an empty plan just to store "no cash target".
-      {nil, nil, nil} ->
+    case {weight, view_cash_plan(portfolio_id, opts)} do
+      # Clearing a cash target where none is stored is a no-op: don't
+      # materialise an empty row just to store "no cash target".
+      {nil, nil} ->
         :ok
 
-      {_weight, nil, nil} ->
-        classification_id = Keyword.get(opts, :classification_id)
+      {_weight, nil} ->
         view_id = view_id(Keyword.get(opts, :view))
-
-        write = fn ->
-          run_cash_target_create(actor, portfolio_id, classification_id, view_id, weight)
-        end
-
+        write = fn -> run_cash_target_create(actor, portfolio_id, nil, view_id, weight) end
         retry_once_on_plan_race(write.(), write)
 
-      {_weight, nil, _plan_ref} ->
-        {:error, :not_found}
-
-      {_weight, %TargetPlan{} = plan, nil} ->
+      {_weight, %TargetPlan{} = plan} ->
         write_cash_target(actor, plan, weight)
-
-      {_weight, %TargetPlan{} = plan, _plan_ref} ->
-        write_version_cash_target(actor, plan, weight)
-    end
-  end
-
-  # A cash write that names its version meets the target writes' rule
-  # (#1187, the review of γ6): the version row is locked in the mode the
-  # update takes anyway (an activation's archive takes it too), its status
-  # read under that lock, and the write refused for an archived version.
-  defp write_version_cash_target(actor, %TargetPlan{id: plan_id}, weight) do
-    Repo.transaction(fn ->
-      locked = Repo.one(from(p in TargetPlan, where: p.id == ^plan_id, lock: "FOR NO KEY UPDATE"))
-
-      with %TargetPlan{} <- locked || {:error, :not_found},
-           :ok <- writable_plan(locked),
-           :ok <- write_cash_target(actor, locked, weight) do
-        :ok
-      else
-        {:error, reason} -> Repo.rollback(reason)
-      end
-    end)
-    |> case do
-      {:ok, :ok} -> :ok
-      {:error, reason} -> {:error, reason}
     end
   end
 

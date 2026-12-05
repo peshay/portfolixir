@@ -237,29 +237,16 @@ defmodule Portfolixir.Portfolios.TargetPlansTest do
   # Acceptance criteria:
   # - The legacy portfolio-wide cash target is reachable via the portfolio's
   #   Gesamt plan (the migration carries it over).
-  # - A view's plan can carry its own cash target, independent of Gesamt.
-  test "cash target lives on the plan, per view" do
-    %{portfolio: p, classification: c, view: view} = setup_world()
+  # - A view can carry its own cash target, independent of Gesamt.
+  # (The per-classification branch went with Sprint 37 L1, R-136: the cash
+  # target is the view's and no tree's plan carries one.)
+  test "cash target lives on the view" do
+    %{portfolio: p, view: view} = setup_world()
 
     :ok = Targets.set_cash_target(Actor.owner_ui(), p.id, Decimal.new("0.05"))
     :ok = Targets.set_cash_target(Actor.owner_ui(), p.id, Decimal.new("0.10"), view: view)
 
     assert Decimal.equal?(Targets.get_cash_target(p.id), Decimal.new("0.05"))
     assert Decimal.equal?(Targets.get_cash_target(p.id, view: view), Decimal.new("0.10"))
-
-    # Per-classification override on the Gesamt plan is independent of the
-    # portfolio-wide cash target.
-    :ok =
-      Targets.set_cash_target(Actor.owner_ui(), p.id, Decimal.new("0.07"),
-        classification_id: c.id
-      )
-
-    assert Decimal.equal?(
-             Targets.get_cash_target(p.id, classification_id: c.id),
-             Decimal.new("0.07")
-           )
-
-    # The portfolio-wide Gesamt cash target is unchanged.
-    assert Decimal.equal?(Targets.get_cash_target(p.id), Decimal.new("0.05"))
   end
 end

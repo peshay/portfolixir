@@ -88,8 +88,19 @@ defmodule PortfolixirWeb.Api.V1.Contract do
               "and on the cash row, and null for drift_weight and drift_value where it is " <>
               "false, where a row without a target carried its whole actual weight as " <>
               "drift and its positions a quantity that sells all of it. The same unreleased " <>
-              "computation version 6 of policy_findings covers it; no finding moves."
+              "computation version 6 of policy_findings covers it; no finding moves.",
             # --- S37 A3 end ---
+            # --- S37 L1 begin ---
+            "Sprint 37, L1 (#1531, R-027; R-136; ADR-0027, note of 2026-12-05): the cash " <>
+              "target is the view's, not a plan version's. It is stored once per view, " <>
+              "applies to every tree and every plan version of it, and is read and written " <>
+              "with the cash_target endpoint alone. GET /api/v1/portfolios/:portfolio_id/plans " <>
+              "(portfolixir.plans.list) and every answer that carries a plan object serve " <>
+              "no cash_target_weight, a copy carries none, and deleting a plan leaves the " <>
+              "view's cash target, which keeps steering. The plan editor's cash field " <>
+              "moved into a row of its own, the view's, with its own save. No endpoint or " <>
+              "tool is added or removed, nothing stored changes and there is no migration."
+            # --- S37 L1 end ---
           ],
           " "
         ),
@@ -200,8 +211,32 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "actual_weight). GET /api/v1/portfolios/:portfolio_id/policy_findings " <>
           "(portfolixir.portfolios.policy_findings) answers as before: a drift rule on a " <>
           "category without a target stays undetermined with no_target, and one on a " <>
-          "stored 0 is evaluated (#1518, #1519)"
+          "stored 0 is evaluated (#1518, #1519)",
         # --- S37 A3 end ---
+        # --- S37 L1 begin ---
+        "GET /api/v1/portfolios/:portfolio_id/plans (portfolixir.plans.list), removed: " <>
+          "cash_target_weight on every plan object, and so on the answers of POST " <>
+          "/api/v1/plans/:id/duplicate (portfolixir.plans.duplicate), POST " <>
+          "/api/v1/plans/:id/activate (portfolixir.plans.activate), PATCH /api/v1/plans/:id " <>
+          "(portfolixir.plans.rename) and DELETE /api/v1/plans/:id (portfolixir.plans.delete). " <>
+          "It was null on every version a door wrote, because no route, screen or tool " <>
+          "stored a cash target on a version, and carried the figure only on the row " <>
+          "whose classification_id is null, the row a view's cash target is stored on. " <>
+          "The cash target is the view's: read it with GET " <>
+          "/api/v1/portfolios/:portfolio_id/cash_target (portfolixir.portfolios.cash_target) " <>
+          "and write it with the PUT (portfolixir.portfolios.set_cash_target), each with " <>
+          "the optional view; both answer as before. The duplicate copies no cash target " <>
+          "(it copied the version's unused column), and a plan object keeps id, " <>
+          "portfolio_id, view_id, classification_id, name and status. The delete leaves " <>
+          "the view's cash target: where one is stored, GET " <>
+          "/api/v1/portfolios/:portfolio_id/allocation (portfolixir.portfolios.allocation) " <>
+          "keeps has_plan true for every tree of the view after it, and its cash row " <>
+          "keeps has_target true and its drift against that target; a PUT of null to " <>
+          "cash_target clears it. This is as the delete behaved before; its description " <>
+          "promised actual-only and now says what stays. An agent that read " <>
+          "cash_target_weight off a plan object reads it off the cash_target endpoint " <>
+          "of the plan's view_id (#1531)"
+        # --- S37 L1 end ---
       ],
       removed_endpoints: [],
       removed_tools: [],
