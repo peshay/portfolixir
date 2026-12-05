@@ -8,7 +8,40 @@ lang_de: /de/handbook/overview-and-dashboards.html
 kind: lookup
 order: 10
 ---
-## Overview Page
+
+## What you see here
+
+The start page is a dashboard: one surface of widgets, each a small card
+with one reading of your data — its title, an ⓘ that says how its figures
+are computed, a mark for the period it shows, the figures, and a footer
+that names the view it reads and leads to the full screen. The shipped
+template Overview holds Total value, Data quality, Off target, Performance,
+Allocation and drift, Tops and flops, Crashes compared, Bitcoin cycle, Sale
+review, Due and Snapshots. Above the widgets, the scope menu (Everything ▾)
+names the view the dashboard reads, and the period bar, your quick choice
+beside Period ▾, sets the period every widget follows.
+
+The menu's Dashboards group lists Overview and the starters Holdings,
+Allocation & targets, Snapshots and Risk, then the dashboards you made. A
+widget with nothing to report keeps its place with one quiet line.
+
+{% include screenshot.html name="lookup-overview-and-dashboards" alt="The Overview dashboard: the scope and period bar above a grid of widgets, from Total value and Data quality at the top to Due and Snapshots further down" caption="The bar at the top sets the view and the period that every widget reads." %}
+
+## What you can do
+
+- [Choose the view and the period a dashboard reads](#overview-page)
+- [Copy the shipped template into a dashboard of your own](#overview-page)
+- [Add, move, resize and remove widgets](/guides/widgets.html)
+- [Pin a period on a single widget, or create an own period](#overview-page)
+- [Rename or delete a dashboard](#overview-page)
+- [Follow a data-quality count to the securities or bookings it names](#overview-page)
+- [Ask your agent for the same figures](/integration/connect-an-agent.html)
+
+## How it is calculated
+
+The full rules of this screen, as your agent and a reviewer read them. Open a section to read it.
+
+### Overview Page
 
 The first entry of the menu's **Dashboards** group (the start page, `/`) is
 a **dashboard** (ADR-0062, Sprint 31): its cards are **widgets**, each one

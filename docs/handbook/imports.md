@@ -8,7 +8,27 @@ lang_de: /de/handbook/imports.html
 kind: lookup
 order: 19
 ---
-## Imports
+
+## What you see here
+
+Imports, the Import tab of Transactions, brings your bookings over from Portfolio Performance. You drop an export, CSV or JSON v1, on "Drop a Portfolio Performance export here" or pick it with "Choose file", and nothing is saved yet: the page first shows a preview. It counts the entries, securities, cash accounts and depots, and the table "What the confirm books" gives the count and the amounts per kind and currency, so a misread figure is seen before it lands. Below, each cash account, depot and security from the export is mapped to one you already have or created new; what the import cannot decide alone waits for your choice. Confirm import books the file, Discard leaves it. Dropping the same export again books nothing twice.
+
+{% include screenshot.html name="lookup-imports" alt="The preview of a Portfolio Performance export, with its counts and the table of what the confirm books." caption="The table shows the amounts the confirm will book, per kind and currency, before anything is saved." %}
+
+## What you can do
+
+- [Import a Portfolio Performance export](/guides/first-import.html)
+- [Map the export's accounts, depots and securities to yours](#security-matching-and-the-mapping-step)
+- [Find out why a file or a row was refused](#files-and-rows-the-preview-refuses)
+- [Import the same export again without booking twice](#what-a-re-import-preserves)
+- [Correct bookings imported with a different amount](#bookings-already-imported-with-a-different-amount)
+- [Check what a Portfolio Performance CSV must look like](#what-a-portfolio-performance-csv-requires)
+
+## How it is calculated
+
+The full rules of this screen, as your agent and a reviewer read them. Open a section to read it.
+
+### Imports
 
 The Imports page accepts Portfolio Performance transaction exports in CSV or
 JSON v1 format. Files are parsed into a preview before any records are saved.
@@ -81,7 +101,7 @@ while a confirmed import runs (since Sprint 35, issue #1495): it can neither
 stop the import nor hide it, so the page waits and then shows the import's
 result.
 
-### What a Portfolio Performance CSV requires
+#### What a Portfolio Performance CSV requires
 
 The CSV path reads Portfolio Performance's German export. It has two
 requirements, and two assumptions that stand for what the CSV cannot say:
@@ -152,7 +172,7 @@ below).
 For other currencies and for matching by ISIN, export **JSON v1** instead: it
 carries a currency per row and each security's ISIN, WKN and ticker.
 
-### A negative tax inside a row
+#### A negative tax inside a row
 
 Portfolio Performance can record a refund of tax inside a booking, as a
 negative tax: a sale whose loss refunds tax, or a dividend whose withheld tax
@@ -258,7 +278,7 @@ section its preview shows (see
 [Bookings already imported, with a different amount](#bookings-already-imported-with-a-different-amount)
 below).
 
-### Files and rows the preview refuses
+#### Files and rows the preview refuses
 
 A file the preview cannot hold safely is refused as a whole, before anything
 is kept for the next visit. The reason appears with its remedy in the error
@@ -385,7 +405,7 @@ A kept preview comes back as it was computed when the file was dropped, with
 the corrections made since; confirming checks it against the current data
 again.
 
-### Transfers in a Portfolio Performance CSV
+#### Transfers in a Portfolio Performance CSV
 
 Portfolio Performance names a transfer by its side: *Umbuchung (Ausgang)* is
 the side the money or the shares leave, *Umbuchung (Eingang)* the side they
@@ -437,7 +457,7 @@ both sides as cash transfers of the kind case 1 describes: delete both, then
 apply the file, which books one security transfer. Nothing in Portfolixir tells whether an instance has such
 bookings; the check above is the operator's.
 
-### What a re-import preserves
+#### What a re-import preserves
 
 Re-applying the **same** Portfolio Performance export is a **content-hash
 no-op**: every transaction row that already exists is skipped as a duplicate,
@@ -464,7 +484,7 @@ correct the old booking by hand. The same statement lives in the
 [API and MCP](/integration/api-and-mcp.html) reference so an agent reads it
 where it reads the endpoints.
 
-### What a re-import checks first (ADR-0050)
+#### What a re-import checks first (ADR-0050)
 
 Each row's content hash is checked **before anything is resolved or
 created**. A row the database already holds is listed among the records
@@ -633,7 +653,7 @@ import. A refund whose row is not imported is skipped with it. Within one file,
 a row that repeats an earlier row exactly books once, and the repeat is listed
 as already booked.
 
-### Bookings already imported, with a different amount
+#### Bookings already imported, with a different amount
 
 A booking keeps the content hash it was imported with, so dropping the same
 export again books nothing, and the hash also finds that booking again. Two
@@ -733,7 +753,7 @@ figures after the comparison stopped, or a twin whose other twin was
 deleted meanwhile) is not written, and the result names it; drop the same
 file again to correct it.
 
-### Security matching and the mapping step
+#### Security matching and the mapping step
 
 Securities in the file resolve against existing records through a
 deterministic **stable-identity ladder** (ADR-0029): ISIN first — current

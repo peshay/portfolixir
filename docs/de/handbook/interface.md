@@ -8,7 +8,27 @@ lang_de: /de/handbook/interface.html
 kind: lookup
 order: 21
 ---
-## Verhalten der Oberfläche
+
+## Was du hier siehst
+
+Hier geht es um den Rahmen, den jede Seite teilt. Auf einem breiten Fenster hat das Menü an der Seite drei Gruppen: Dashboards, mit deinen Dashboards und „Neues Dashboard“; Entdecken, mit Vermögen, Wertpapiere, Nachrichten und „Alle Widgets“; und am Fuß, leiser, die Pflege. Auf einem hochkant gehaltenen Telefon wird es zur Tab-Leiste mit Dashboards, Wertpapiere, Nachrichten und Mehr. Die Kopfleiste trägt den Titel der Seite, das Auge, das alle Beträge verbirgt, die Menüs für Erscheinungsbild und Akzentfarbe sowie EN und DE für die Sprache. Das Ergebnis einer Aktion erscheint in der Seite neben ihrem Bedienelement und bleibt stehen, bis du weitergehst. Hinweise sind auf zwei Zeilen gekürzt, mit „mehr“ für den Rest, und das ⓘ neben einer Überschrift sagt, wie ihre Zahlen berechnet werden.
+
+{% include screenshot.html name="dashboard" width="1440" height="2160" alt="Ein Dashboard mit dem Menü an der Seite und der Kopfleiste darüber." caption="Links die drei Gruppen des Menüs; oben rechts das Auge, Erscheinungsbild, Akzentfarbe und Sprache." %}
+
+## Was du tun kannst
+
+- [Sich im Menü zurechtfinden, auf einem breiten Fenster und auf dem Telefon](#verhalten-der-oberfläche)
+- [Erscheinungsbild, Akzentfarbe und Sprache wählen](#verhalten-der-oberfläche)
+- [Alle Beträge auf dem Bildschirm verbergen](#privatsphäre-modus)
+- [Hinter dem ⓘ nachlesen, wie eine Zahl berechnet wird](#verhalten-der-oberfläche)
+- [Daten und Zahlen so eingeben, wie deine Sprache sie schreibt](#verhalten-der-oberfläche)
+- [Ein Widget auf ein Dashboard legen oder ein neues anlegen](/de/guides/widgets.html)
+
+## So wird gerechnet
+
+Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer sie lesen. Öffne einen Abschnitt, um ihn zu lesen.
+
+### Verhalten der Oberfläche
 
 - Der aktive Seitentitel und eine kurze Kontextzeile leben in der oberen Leiste.
   Der Seiteninhalt beginnt direkt mit einem Arbeitsbereich über die volle Breite,
@@ -248,7 +268,7 @@ deutschen Oberfläche.*
 - Die Wertpapierauswahl des Imports sagt einem Screenreader, wie viele
   Wertpapiere eine Suche gefunden hat oder dass keines passt (#1342).
 
-### Privatsphäre-Modus
+#### Privatsphäre-Modus
 
 Das Auge in der Kopfleiste, neben dem Darstellungsmenü, verbirgt alle
 Beträge („Beträge verbergen“). Solange es gedrückt ist, erscheint jede Zahl

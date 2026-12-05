@@ -3411,8 +3411,8 @@ defmodule Portfolixir.DocsTest do
     en = DocsHandbook.read!("docs/product-documentation.md")
     de = DocsHandbook.read!("docs/de/product-documentation.md")
 
-    [_, en_section] = String.split(en, "\n### Contribution by position\n", parts: 2)
-    [en_section, _] = String.split(en_section, "\n## ", parts: 2)
+    [_, en_section] = String.split(en, "\n#### Contribution by position\n", parts: 2)
+    [en_section, _] = String.split(en_section, ~r/\n\#{2,3} /, parts: 2)
     en_section = String.replace(en_section, ~r/\s+/, " ")
 
     for marker <- ["not held at the start", "no longer held at the end", "held at neither end"] do
@@ -3421,8 +3421,8 @@ defmodule Portfolixir.DocsTest do
 
     assert en_section =~ "bought and sold inside the period"
 
-    [_, de_section] = String.split(de, "\n### Beitrag je Position\n", parts: 2)
-    [de_section, _] = String.split(de_section, "\n## ", parts: 2)
+    [_, de_section] = String.split(de, "\n#### Beitrag je Position\n", parts: 2)
+    [de_section, _] = String.split(de_section, ~r/\n\#{2,3} /, parts: 2)
     de_section = String.replace(de_section, ~r/\s+/, " ")
 
     for marker <- [

@@ -8,7 +8,26 @@ lang_de: /de/handbook/audit-journal.html
 kind: lookup
 order: 22
 ---
-## Audit Journal
+
+## What you see here
+
+The Audit journal lists every change made to your financial data, newest first. Each row says when it happened, in UTC to the second; who made it, Operator, Agent with the token's name beneath, Import or System; the operation, Created, Changed, Deleted or Created or replaced; and the entry it touched, linked to its page where it has one. The Change column says in one line per field what stood before and what stands now, with the stored values folded beneath. Chips for actor and operation, a select for the kind, a "Since" date and a box for what-if scenarios narrow the list, and a link your agent hands you opens exactly the rows it read. The page only reads: nothing on it changes the journal.
+
+{% include screenshot.html name="lookup-audit-journal" alt="The Audit journal with its filters above a list of entries, the newest first." caption="Each row says when, who, what was done and to which entry; the Change column says what changed." %}
+
+## What you can do
+
+- [See who changed what, and when](#audit-journal)
+- [Narrow the list by actor, operation, kind or date](#audit-journal)
+- [Follow the whole history of one entry](#audit-journal)
+- [Open the rows your agent read from the link it hands you](#audit-journal)
+- [Load older entries, a page at a time](#audit-journal)
+
+## How it is calculated
+
+The full rules of this screen, as your agent and a reviewer read them. Open a section to read it.
+
+### Audit Journal
 
 Every change to financial data is recorded in an append-only audit journal in the
 same database transaction as the change itself, so any create, edit, or deletion

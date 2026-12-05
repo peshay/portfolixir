@@ -8,7 +8,40 @@ lang_de: /de/handbook/accounts-and-depots.html
 kind: lookup
 order: 5
 ---
-## Konten und Depots
+
+## Was du hier siehst
+
+„Konten & Depots“, in der Menügruppe „Pflege“, ist der Ort deiner
+Verrechnungskonten und Depots. Eine Tabelle zeigt je Zeile eines davon:
+jedes Depot mit seinem verknüpften Verrechnungskonto eingerückt darunter,
+der Währung des Kontos, seinem Saldo mit dem Datum der letzten Buchung und
+seiner Liquiditätsrolle — „Verfügbares Cash“, „Kreditlinie“ oder
+„Reserve“. Ein Verrechnungskonto, mit dem kein Depot verknüpft ist, hat
+eine eigene Zeile. Die Spalte „Buckets“ zeigt die Buckets jeder Zeile als
+Chips: die Markierungen, mit denen eine Ansicht jede Zahl auf ihre Konten
+eingrenzt.
+
+„Depot & Konto anlegen“ legt ein Depot und sein Verrechnungskonto in einem
+Schritt an, und das Menü ⋮ jeder Zeile bietet „Umbenennen“,
+„Zusammenführen in…“ und „Löschen“. Unter der Tabelle listet
+„Zusammenführungen“ jede bisherige Zusammenführung. Auf schmalem
+Bildschirm stapeln sich Depot und Verrechnungskonto zu einer Karte.
+
+{% include screenshot.html name="lookup-accounts-and-depots" alt="Die Tabelle „Konten & Depots“: Depots mit ihren Verrechnungskonten eingerückt darunter, jedes mit Währung, Saldo, Liquiditätsrolle und Bucket-Chips" caption="Ein Verrechnungskonto steht eingerückt unter dem Depot, mit dem es verknüpft ist." %}
+
+## Was du tun kannst
+
+- [Ein Depot mit seinem Verrechnungskonto anlegen](#konten-und-depots)
+- [Ein Depot oder ein Verrechnungskonto mit Buckets markieren](/de/guides/buckets-and-views.html)
+- [Den Saldo eines Verrechnungskontos auf den Stand der Bank setzen](/de/handbook/wealth.html#vermögens-seite)
+- [Ein Konto umbenennen und seinen früheren Namen behalten](#umbenennen-zusammenführen-und-löschen-adr-0050-4-7-8-10)
+- [Zwei Konten zusammenführen, die eigentlich eines sind, oder ein ungenutztes löschen](#umbenennen-zusammenführen-und-löschen-adr-0050-4-7-8-10)
+
+## So wird gerechnet
+
+Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer sie lesen. Öffne einen Abschnitt, um ihn zu lesen.
+
+### Konten und Depots
 
 Die Buchhaltungs-Entitäten sind Geldkonten und Depots:
 
@@ -118,7 +151,7 @@ eigenen SOLL-Plänen, Übersetzen von Portfolio-Performance-Gewohnheiten und
 das Ausschließen einer Position aus der Steuerung — stehen im Leitfaden
 [Buckets & Ansichten](/de/guides/buckets-and-views.html).
 
-### Umbenennen, zusammenführen und löschen (ADR-0050 §4, §7, §8, §10)
+#### Umbenennen, zusammenführen und löschen (ADR-0050 §4, §7, §8, §10)
 
 Jede Zeile — ein Depot, das Verrechnungskonto darunter, ein Geldkonto für
 sich — hat ihr eigenes **⋮**-Menü, benannt nach ihrer Zeile (*Aktionen für
@@ -255,7 +288,7 @@ nach, mit dem Namen des Kontos. Ein Konto mit Buchungen wird nicht gelöscht:
 Löschen, das auf eine gleichzeitige Änderung trifft, löscht nichts und sagt
 es; dann erneut versuchen.
 
-### Zusammenführungen (ADR-0050 §12)
+#### Zusammenführungen (ADR-0050 §12)
 
 Nach der Tabelle der Depots und Verrechnungskonten listet
 **Zusammenführungen** jede Zusammenführung, die diese Instanz festgehalten
@@ -305,7 +338,7 @@ Ergebnis darunter.
 Ihr Agent liest dieselben Protokolle mit `GET /api/v1/merges` (MCP
 `portfolixir.merges.list`), auch die entfernten Buchungen je Grund.
 
-### Portfoliodatensätze (Kompatibilität)
+#### Portfoliodatensätze (Kompatibilität)
 
 Portfolios bleiben als **interne Kompatibilitätsdatensätze** im Schema, in der
 JSON-API und im Importpfad erhalten. Die Seite **Konten & Depots** in der

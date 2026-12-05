@@ -317,6 +317,9 @@
     {% if page.kind %}
       <script src="{{ '/assets/docs-toc.js' | relative_url }}" defer></script>
     {% endif %}
+    {% if page.kind == "lookup" %}
+      <script src="{{ '/assets/docs-fold.js' | relative_url }}" defer></script>
+    {% endif %}
     <script src="{{ '/assets/docs-search.js' | relative_url }}" defer></script>
     <script>
       (function () {

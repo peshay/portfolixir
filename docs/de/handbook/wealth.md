@@ -8,7 +8,43 @@ lang_de: /de/handbook/wealth.html
 kind: lookup
 order: 11
 ---
-## Vermögens-Seite
+
+## Was du hier siehst
+
+„Vermögen“, im Menü unter „Entdecken“, ist die ganze Sicht auf das, was du
+besitzt. Seine Tabs heißen Bestände, Allokation & Ziele, Cashflow,
+Snapshots, Steuern, Risiko und Prognosen. „Bestände“ beginnt mit den
+Kennzahlen — dem Gesamtwert mit Cash, der zeitgewichteten Rendite (TTWROR)
+mit dem Ergebnis des Zeitraums und dem geldgewichteten IRR —, darunter
+folgen das Performance-Diagramm, die Tabelle „Beitrag je Position“, die
+Positionen und die Verrechnungskonten. Über dem Diagramm erscheint ein
+Hinweis zur Datenqualität, sobald etwas die Zahlen sonst verzerren würde,
+etwa eine Position ohne Kurs.
+
+Jede Zahl folgt der Ansicht, die du oben in der Ansichtsauswahl wählst
+(von Haus aus „Alles“), und dem Zeitraum: YTD, 1J, 3J, 5J, Max oder ein
+Jahr oder eine Spanne unter „Benutzerdefinierter Zeitraum …“. „Allokation
+& Ziele“ stellt die tatsächlichen Gewichte deinem Soll-Plan gegenüber, als
+Sunburst und als Drift-Tabelle; „Cashflow“ zeigt die Dividenden, die Zinsen
+und die abgeschlossenen Trades.
+
+{% include screenshot.html name="lookup-wealth" alt="Der Tab „Bestände“ von Vermögen: die Kennzahlen über dem Performance-Diagramm, darüber die Ansichtsauswahl und die Zeitraumwahl" caption="Die drei großen Zahlen oben sind Gesamtwert, TTWROR und IRR für den gewählten Zeitraum." %}
+
+## Was du tun kannst
+
+- [Gesamtwert, Rendite und IRR für einen Zeitraum ablesen](#vermögens-seite)
+- [Jede Zahl auf eine Ansicht eingrenzen](/de/guides/buckets-and-views.html)
+- [Die Wertentwicklung mit einer Benchmark vergleichen](#performance-ttwror)
+- [Sehen, welche Position wie viel zum Ergebnis beigetragen hat](#beitrag-je-position)
+- [Die Allokation und ihre Abweichung vom Ziel lesen](/de/guides/targets.html)
+- [Dividenden, Zinsen und abgeschlossene Trades ansehen](#cashflow)
+- [Einen Snapshot festhalten und später dagegen vergleichen](#snapshots-was-wäre-wenn-ich-es-behalten-hätte)
+
+## So wird gerechnet
+
+Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer sie lesen. Öffne einen Abschnitt, um ihn zu lesen.
+
+### Vermögens-Seite
 
 Der Eintrag **Vermögen** in der Navigation öffnet die Vermögensübersicht,
 organisiert in Tabs (ADR-0022): **Bestände** (Wert, Performance, Positionen,
@@ -362,8 +398,7 @@ negativer Menge sind zusätzlich überall dort mit einem Chip „negative
 Menge" markiert, wo sie auftauchen: in der Allokationstabelle, im
 Klassifikationsbaum und im Bestände-Tab des Wertpapiers.
 
-
-## Performance (TTWROR)
+### Performance (TTWROR)
 
 Portfolixir meldet die **echte zeitgewichtete Rendite** so, wie es Portfolio
 Performance tut: das Portfolio wird ab der ersten Transaktion jeden Tag bewertet,
@@ -431,7 +466,7 @@ MCP-Tool `portfolixir.portfolios.performance`, optional mit der vollständigen
 täglichen Bewertungsreihe zum Charting. Die Methode und ihre Abwägungen sind in
 [ADR-0010](/decisions/0010-ttwror-performance-series.html) festgehalten.
 
-### Während eine Kurve neu berechnet wird
+#### Während eine Kurve neu berechnet wird
 
 Die tägliche Performance-Kurve wird zwischen Seitenaufrufen gemerkt und bei
 Datenänderungen (Buchung, Kurs, Wechselkurs) neu berechnet. Während die
@@ -489,7 +524,7 @@ Zeitraum und je View, und stehen über die API (`…/performance/benchmark`)
 und die MCP-Tools `portfolixir.portfolios.benchmark` und
 `portfolixir.views.benchmark` bereit.
 
-### Das Wertdiagramm nach Kategorien
+#### Das Wertdiagramm nach Kategorien
 
 In der Ansicht **Wert** des Performance-Diagramms unter **Vermögen →
 Bestände** stapelt eine Leiste über dem Diagramm den Wert nach dem, woraus
@@ -606,7 +641,7 @@ eine Linie oder eine Legendenzeile filtert wie in der Ansicht Wert. Auch die
 Ansicht steht in der Adresse (`scale=ttwror`), und Ihr Agent liest dieselben
 Linien mit `scale=ttwror` über den Bänder-Abruf und die Tools.
 
-### Beitrag je Position
+#### Beitrag je Position
 
 Direkt unter dem Performance-Diagramm unter **Vermögen → Bestände**
 beantwortet eine Tabelle, welche Position wie viel zum Ergebnis des Zeitraums
@@ -695,8 +730,7 @@ Hintergrund-Downloads abgeschaltet).
 
 *Beitrag je Position auf dem synthetischen Demo-Datensatz.*
 
-
-## Cashflow
+### Cashflow
 
 Der Bereich **Cashflow** (`/cashflow`) ist der Ort, an dem Geldbewegungen
 rückblickend gelesen werden. Er ist ein Bereich und keine einzelne
@@ -1005,7 +1039,7 @@ Auszahlungen sowie Kosten **ausschließt**. Das ist keine Dekoration — genau
 diese Auslassungen sind der Grund, warum es die anderen Bereiche gibt, und wer
 sie nicht kennt, liest die Seite als „alles Geld, das hereinkam".
 
-### Income (Dividenden und Zinsen)
+#### Income (Dividenden und Zinsen)
 
 Der **Income**-Bereich ist der retrospektive Ertragsbericht: die bereits im
 Ledger gebuchten Dividenden und Zinsen, ohne externe Daten oder Prognose. Sie
@@ -1070,8 +1104,7 @@ werden konnten, statt „noch nichts gebucht“; der Hinweis nennt eine Zinszahl
 Der Bericht ist auch über die API (`GET /api/v1/portfolios/:id/income`) und das
 MCP-Tool `portfolixir.portfolios.income` verfügbar.
 
-
-## Snapshots (was wäre, wenn ich es behalten hätte?)
+### Snapshots (was wäre, wenn ich es behalten hätte?)
 
 Der Reiter **Snapshots** im Vermögensbereich friert „die Bestände, die ich
 gerade habe" als benannten Marker ein und beantwortet später: **wäre ich besser

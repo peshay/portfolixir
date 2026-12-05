@@ -8,7 +8,27 @@ lang_de: /de/handbook/imports.html
 kind: lookup
 order: 19
 ---
-## Imports
+
+## Was du hier siehst
+
+Unter Importe, dem Reiter „Import“ der Transaktionen, holst du deine Buchungen aus Portfolio Performance herüber. Du legst einen Export, CSV oder JSON v1, auf „Portfolio-Performance-Export hier ablegen“ oder wählst ihn mit „Datei auswählen“, und noch wird nichts gespeichert: Die Seite zeigt zuerst eine Vorschau. Sie zählt Einträge, Wertpapiere, Verrechnungskonten und Depots, und die Tabelle „Was die Bestätigung bucht“ nennt Anzahl und Beträge je Art und Währung, sodass du eine falsch gelesene Zahl siehst, bevor sie gebucht ist. Darunter wird jedes Konto, jedes Depot und jedes Wertpapier aus dem Export einem vorhandenen zugeordnet oder neu angelegt; was der Import nicht allein entscheiden kann, wartet auf deine Wahl. „Import bestätigen“ bucht die Datei, „Verwerfen“ lässt sie liegen. Legst du denselben Export noch einmal ab, wird nichts doppelt gebucht.
+
+{% include screenshot.html name="lookup-imports" alt="Die Vorschau eines Portfolio-Performance-Exports mit ihren Zählern und der Tabelle, was die Bestätigung bucht." caption="Die Tabelle zeigt die Beträge, die die Bestätigung bucht, je Art und Währung, bevor etwas gespeichert ist." %}
+
+## Was du tun kannst
+
+- [Einen Portfolio-Performance-Export importieren](/de/guides/first-import.html)
+- [Die Konten, Depots und Wertpapiere des Exports deinen zuordnen](#wertpapier-matching-und-der-zuordnungsschritt)
+- [Herausfinden, warum eine Datei oder eine Zeile abgelehnt wurde](#dateien-und-zeilen-die-die-vorschau-ablehnt)
+- [Denselben Export erneut importieren, ohne doppelt zu buchen](#was-ein-erneuter-import-bewahrt)
+- [Buchungen korrigieren, die mit anderem Betrag importiert wurden](#bereits-importiert-mit-anderem-betrag)
+- [Nachlesen, wie eine Portfolio-Performance-CSV aussehen muss](#was-eine-portfolio-performance-csv-voraussetzt)
+
+## So wird gerechnet
+
+Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer sie lesen. Öffne einen Abschnitt, um ihn zu lesen.
+
+### Imports
 
 Die Imports-Seite akzeptiert Portfolio-Performance-Transaktionsexporte im Format
 CSV oder JSON v1. Dateien werden in eine Vorschau geparst, bevor Datensätze
@@ -85,7 +105,7 @@ Import läuft (seit Sprint 35, Issue #1495): Es kann den Import weder
 anhalten noch verbergen, darum wartet die Seite und zeigt dann das Ergebnis
 des Imports.
 
-### Was eine Portfolio-Performance-CSV voraussetzt
+#### Was eine Portfolio-Performance-CSV voraussetzt
 
 Der CSV-Weg liest den deutschen Export von Portfolio Performance. Er hat zwei
 Voraussetzungen und zwei Annahmen, die für das stehen, was die CSV nicht sagen
@@ -163,7 +183,7 @@ unten).
 Für andere Währungen und die Zuordnung über die ISIN exportiere **JSON v1**:
 Es trägt eine Währung je Zeile und je Wertpapier ISIN, WKN und Tickersymbol.
 
-### Eine negative Steuer in einer Zeile
+#### Eine negative Steuer in einer Zeile
 
 Portfolio Performance kann eine Steuererstattung innerhalb einer Buchung
 festhalten, als negative Steuer: ein Verkauf, dessen Verlust Steuer erstattet,
@@ -281,7 +301,7 @@ Korrekturabschnitt, den seine Vorschau zeigt (siehe
 [Bereits importiert, mit anderem Betrag](#bereits-importiert-mit-anderem-betrag)
 unten).
 
-### Dateien und Zeilen, die die Vorschau ablehnt
+#### Dateien und Zeilen, die die Vorschau ablehnt
 
 Eine Datei, die die Vorschau nicht sicher halten kann, wird als Ganzes
 abgelehnt, bevor etwas für den nächsten Besuch aufbewahrt wird. Der Grund steht
@@ -424,7 +444,7 @@ kehrt so zurück, wie sie beim Ablegen der Datei berechnet wurde, mit den
 seither vorgenommenen Korrekturen; das Bestätigen prüft sie erneut gegen den
 aktuellen Datenbestand.
 
-### Umbuchungen in einer Portfolio-Performance-CSV
+#### Umbuchungen in einer Portfolio-Performance-CSV
 
 Portfolio Performance benennt eine Umbuchung nach ihrer Seite: *Umbuchung
 (Ausgang)* ist die Seite, die das Geld oder die Stücke verlassen, *Umbuchung
@@ -483,7 +503,7 @@ Wertpapierumbuchung bucht. Ob eine Instanz solche
 Buchungen hat, sagt Portfolixir nicht von selbst; die Prüfung oben ist Sache
 des Betreibers.
 
-### Was ein erneuter Import bewahrt
+#### Was ein erneuter Import bewahrt
 
 Das erneute Anwenden **desselben** Portfolio-Performance-Exports ist ein
 **No-op per Inhalts-Hash**: Jede bereits vorhandene Transaktionszeile wird
@@ -513,7 +533,7 @@ die alte Buchung von Hand entfernen oder korrigieren. Dieselbe Aussage steht
 in der [API- und MCP-Referenz](/de/integration/api-and-mcp.html), damit ein Agent
 sie dort liest, wo er die Endpunkte liest.
 
-### Was ein erneuter Import zuerst prüft (ADR-0050)
+#### Was ein erneuter Import zuerst prüft (ADR-0050)
 
 Der Inhalts-Hash jeder Zeile wird geprüft, **bevor irgendetwas aufgelöst oder
 angelegt wird**. Eine Zeile, die die Datenbank schon hält, steht bei den bereits
@@ -705,7 +725,7 @@ Erstattung, deren Zeile nicht importiert wird, wird mit ihr übersprungen.
 Innerhalb einer Datei wird eine Zeile, die eine frühere genau wiederholt,
 einmal gebucht, und die Wiederholung steht bei den bereits gebuchten.
 
-### Bereits importiert, mit anderem Betrag
+#### Bereits importiert, mit anderem Betrag
 
 Eine Buchung behält den Inhalts-Hash, mit dem sie importiert wurde: Denselben
 Export erneut abzulegen, bucht nichts, und der Hash findet diese Buchung auch
@@ -822,7 +842,7 @@ nachdem der Abgleich angehalten hat, oder einen Zwilling, dessen anderer
 Zwilling inzwischen gelöscht wurde), schreibt sie nicht, und das Ergebnis
 nennt ihn; dieselbe Datei erneut ablegen, um ihn zu korrigieren.
 
-### Wertpapier-Matching und der Zuordnungsschritt
+#### Wertpapier-Matching und der Zuordnungsschritt
 
 Wertpapiere in der Datei werden über eine deterministische **Leiter stabiler
 Identitäten** (ADR-0029) gegen die bestehenden Einträge aufgelöst: zuerst

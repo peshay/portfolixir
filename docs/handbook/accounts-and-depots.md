@@ -8,7 +8,37 @@ lang_de: /de/handbook/accounts-and-depots.html
 kind: lookup
 order: 5
 ---
-## Accounts and Depots
+
+## What you see here
+
+Accounts & depots, in the menu's Maintenance group, is where your cash
+accounts and depots live. One table shows one of them per row: each depot
+with its linked cash account indented beneath it, the account's currency,
+its balance with the date of its last booking, and its liquidity role —
+Free cash, Credit line or Reserve. A cash account that no depot links to
+has a row of its own. The Buckets column shows each row's buckets as
+chips: the tags a view picks to narrow every figure to its accounts.
+
+Add depot & account creates a depot and its cash account in one go, and
+each row's ⋮ menu offers Rename, Merge into… and Delete. After the table,
+Merges lists every merge made so far. On a narrow screen each depot and its
+cash account stack into a card.
+
+{% include screenshot.html name="lookup-accounts-and-depots" alt="The Accounts & depots table: depots with their cash accounts indented beneath them, each with its currency, balance, liquidity role and bucket chips" caption="A cash account sits indented under the depot it is linked to." %}
+
+## What you can do
+
+- [Add a depot and its cash account](#accounts-and-depots)
+- [Tag a depot or a cash account with buckets](/guides/buckets-and-views.html)
+- [Set a cash account's balance to what the bank shows](/handbook/wealth.html#wealth-page)
+- [Rename an account and keep its former name](#rename-merge-and-delete-adr-0050-4-7-8-10)
+- [Merge two accounts that are really one, or delete an unused one](#rename-merge-and-delete-adr-0050-4-7-8-10)
+
+## How it is calculated
+
+The full rules of this screen, as your agent and a reviewer read them. Open a section to read it.
+
+### Accounts and Depots
 
 The bookkeeping entities are cash accounts and depots:
 
@@ -106,7 +136,7 @@ For worked examples — a household split, strategy views with their own target
 plans, translating Portfolio Performance habits, and excluding a position from
 steering — see the [Buckets & Views Guide](/guides/buckets-and-views.html).
 
-### Rename, merge and delete (ADR-0050 §4, §7, §8, §10)
+#### Rename, merge and delete (ADR-0050 §4, §7, §8, §10)
 
 Every row — a depot, the cash account under it, a cash account on its own —
 has its own **⋮** menu, named for its row (*Actions for Savings*): **Rename**,
@@ -226,7 +256,7 @@ has and offers **Merge into…** instead, which is how an account with history
 goes away. A delete that meets a change made at the same moment deletes
 nothing and says so; try again.
 
-### Merges (ADR-0050 §12)
+#### Merges (ADR-0050 §12)
 
 After the table of depots and cash accounts, **Merges** lists every merge
 this instance recorded — of cash accounts, of depots and of securities —
@@ -271,7 +301,7 @@ every account, depot and security. On a phone each merge is two lines,
 Your agent reads the same records with `GET /api/v1/merges` (MCP
 `portfolixir.merges.list`), including the removed bookings per reason.
 
-### Portfolio records (compatibility)
+#### Portfolio records (compatibility)
 
 Portfolios remain in the schema, the JSON API, and the import path as
 **internal compatibility records** only. The **Accounts & depots** page in the

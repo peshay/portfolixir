@@ -8,7 +8,41 @@ lang_de: /de/handbook/risk.html
 kind: lookup
 order: 16
 ---
-## Risiko (Konzentration und Schwankung)
+
+## Was du hier siehst
+
+Der Reiter **Risiko** unter Vermögen beantwortet eine Frage: Wie
+konzentriert ist das Portfolio, und wie stark schwankt es? Er misst die
+aktive Ansicht, die im Kopf steht, und berichtet, ohne zu empfehlen.
+
+Ganz oben steht **Eigene Regeln**: die Ober- und Untergrenzen und Bänder,
+die du selbst setzt, mit ihren Befunden, verletzte und nicht bestimmbare
+zuerst. Darunter folgen die **Kennzahlen des Portfolios** über ein Jahr
+(Volatilität, maximaler Rückgang, risikoadjustierte Rendite, höchste
+Korrelation), dann **Crashes**: für einen Marktcrash die Wertpapiere, die am
+tiefsten fielen, stiegen oder sich am besten erholten, neben einem
+Crash-Benchmark deiner Wahl. Danach kommen **Größte Einzelpositionen** mit
+ihren Schwellen, **Klumpenrisiko (HHI)** mit seinem Band,
+**Anlageklassen-Obergrenzen**, sofern gesetzt, und hinter einer
+Aufklappfläche die **Korrelationen** der größten Positionen.
+
+{% include screenshot.html name="lookup-risk" alt="Der Reiter Risiko mit den eigenen Regeln und ihren Befunden über den Kennzahlen des Portfolios und dem Abschnitt Crashes." caption="Verletzte und nicht bestimmbare Regeln stehen zuerst; der Name einer Regel öffnet ihren Dialog." %}
+
+## Was du tun kannst
+
+- [Eine eigene Ober- oder Untergrenze oder ein Band anlegen](/de/guides/own-rules.html#eine-regel-anlegen)
+- [Sehen, welche Regeln verletzt oder nicht bestimmbar sind](/de/guides/own-rules.html#die-befunde-lesen)
+- [Eine Regel ändern, umbenennen oder beenden](/de/guides/own-rules.html#eine-regel-ändern-eine-neue-version-ab-einem-datum)
+- [Ablesen, wie stark das Portfolio schwankt und wie konzentriert es ist](#risiko-konzentration-und-schwankung)
+- [Einen Marktcrash wählen und sehen, welche Wertpapiere fielen, stiegen oder sich am besten erholten](#crashes)
+- [Den Crash-Benchmark wählen, ein Fenster benennen oder eines von Hand anlegen](#crashes)
+- [Ein Crash-Fenster in den Beständen öffnen](#crashes)
+
+## So wird gerechnet
+
+Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer sie lesen. Öffne einen Abschnitt, um ihn zu lesen.
+
+### Risiko (Konzentration und Schwankung)
 
 Der Reiter **Risiko** im Bereich Vermögen zeigt zwei Dinge, die eine Frage
 beantworten — wie konzentriert ist das Portfolio, und wie stark schwankt es —
@@ -70,7 +104,7 @@ Die Seite berichtet, sie empfiehlt nicht. Dieselben Zahlen liefert
 `GET /api/v1/portfolios/:portfolio_id/risk` und das MCP-Werkzeug
 `portfolixir.portfolios.risk`, mit allen drei Fenstern.
 
-### Crashes
+#### Crashes
 
 Der Abschnitt **Crashes** beantwortet für einen Marktcrash, welche
 Wertpapiere am tiefsten fielen, welche stiegen und welche sich danach am

@@ -8,7 +8,27 @@ lang_de: /de/handbook/classifications-and-targets.html
 kind: lookup
 order: 7
 ---
-## Classifications, Targets, and Allocation
+
+## What you see here
+
+Classifications sorts your securities into trees of categories: the built-in trees Asset class and Currency, which every security fills by itself, and any tree of your own, with names and colours you choose. The index has one row per tree with its categories and levels, how many securities are assigned and how many are not, and the target plan it carries; + creates a new tree. An open tree shows each category with its Positions, Value, Cost and Result, in euro, for the positions filed there today. The view switcher under the tree's name, Everything or one of your views, decides which positions every figure counts. Under a tree of your own, the Target plan section holds that view's target weight per category and its cash target. The drift against the plan is read on Wealth.
+
+{% include screenshot.html name="lookup-classifications-and-targets" alt="A classification tree with its categories and their figures, and the target plan below it." caption="Each category row shows Positions, Value, Cost and Result for what is filed in it today." %}
+
+## What you can do
+
+- [Create a tree and add, move or delete its categories](#classifications-targets-and-allocation)
+- [File a security under another category](#classifications-targets-and-allocation)
+- [Set target weights and a cash target, and read the drift](/guides/targets.html)
+- [Give a single position its own target](#editing-a-target-plan-on-the-classifications-page)
+- [Duplicate a plan, edit the draft and activate it](#plan-versions-duplicate-draft-activate)
+- [Keep a position out of the steered mix with a view](/guides/buckets-and-views.html)
+
+## How it is calculated
+
+The full rules of this screen, as your agent and a reviewer read them. Open a section to read it.
+
+### Classifications, Targets, and Allocation
 
 The **Classifications index** (`/classifications`, issue #808) is one row
 per tree, and each row says what that tree holds: how many categories and how
@@ -201,7 +221,7 @@ answer at the top of the page names the view and says that nothing was saved
 > targets in the plan editor" below); an even-split auto-distribution is not
 > planned.
 
-### Editing a target plan on the Classifications page
+#### Editing a target plan on the Classifications page
 
 Target weights are not global: a **target plan belongs to a view** (see ADR-0020).
 A plan is edited on the **Classifications page**, in the **Target plan**
@@ -278,7 +298,7 @@ unchanged it is left as it is, and changing it is refused with the reason —
 clear it there instead. **Copying a plan from another view** copies its position
 targets as well.
 
-### Plan versions: duplicate, draft, activate
+#### Plan versions: duplicate, draft, activate
 
 Since ADR-0027 a plan is a **named version** with a status — *active*, *draft*
 or *archived* — and a scope carries at most one active plan. This is how a

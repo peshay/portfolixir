@@ -8,7 +8,40 @@ lang_de: /de/handbook/tax.html
 kind: lookup
 order: 15
 ---
-## Steuern (erfasste Bankabrechnungen)
+
+## Was du hier siehst
+
+Der Reiter **Steuern** unter Vermögen hält den Steuerteil der
+Jahresabrechnung deiner Bank fest — die Verlustverrechnungstöpfe und den
+Freistellungsauftrag — und liest daraus den **steuerfreien
+Verkaufsspielraum** ab: wie viel realisierter Aktiengewinn bei dieser Bank
+noch frei von Kapitalertragsteuer ist. Die Zahlen werden aus der Abrechnung
+übernommen und nie aus deinen Buchungen berechnet; maßgeblich bleibt die
+Abrechnung, und nichts davon ist Steuerberatung.
+
+Oben wählst du die steuerpflichtige Person und das Steuerjahr. Der
+Spielraum erscheint als Füllstandsanzeige mit dem verbleibenden Betrag,
+seinem Stichtag und den erfassten Instituten, daneben seine
+Zusammensetzung; ein Hinweis sagt dir, wenn er veraltet oder unvollständig
+ist. Darunter stehen die erfassten Abrechnungen, jeder Prüfbefund an seiner
+Zeile, und die Formulare, mit denen du eine Abrechnung erfasst oder einen
+Freistellungsauftrag hinterlegst.
+
+{% include screenshot.html name="lookup-tax" alt="Der Reiter Steuern mit der Anzeige des Verkaufsspielraums für eine Person und ein Jahr über der Liste der erfassten Abrechnungen." caption="Der verbleibende Betrag ist der Wert der Anzeige; Stichtag und Institute stehen auf ihrer Basiszeile." %}
+
+## Was du tun kannst
+
+- [Den Steuerteil einer Bankabrechnung erfassen](#steuern-erfasste-bankabrechnungen)
+- [Einen Freistellungsauftrag für eine Bank hinterlegen](#steuern-erfasste-bankabrechnungen)
+- [Den Verkaufsspielraum einer Person und eines Jahres ablesen](#steuern-erfasste-bankabrechnungen)
+- [Die Zahlen einer Abrechnung gegen ihre eigene Rechnung prüfen](#steuern-erfasste-bankabrechnungen)
+- [Eine erfasste Abrechnung korrigieren oder löschen](#steuern-erfasste-bankabrechnungen)
+
+## So wird gerechnet
+
+Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer sie lesen. Öffne einen Abschnitt, um ihn zu lesen.
+
+### Steuern (erfasste Bankabrechnungen)
 
 Der Reiter **Steuern** im Vermögens-Bereich erfasst den Steuerblock einer
 Bankabrechnung — den Abschnitt `Verlustverrechnungstöpfe` /

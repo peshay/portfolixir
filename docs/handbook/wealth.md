@@ -8,7 +8,41 @@ lang_de: /de/handbook/wealth.html
 kind: lookup
 order: 11
 ---
-## Wealth Page
+
+## What you see here
+
+Wealth, under Discover in the menu, is the full view of what you own. Its
+tabs are Holdings, Allocation & targets, Cash flow, Snapshots, Tax, Risk
+and Predictions. Holdings opens with the key figures — the total value
+including cash, the time-weighted return (TTWROR) with the period's result,
+and the money-weighted IRR — over the performance chart, the table
+Contribution by position, the Positions table and the cash accounts. A
+data-quality panel appears above the chart when something would
+skew the figures, such as a position with no price.
+
+Every figure follows the view in the view switcher at the top
+(Everything by default) and the period: YTD, 1Y, 3Y, 5Y, Max, or a year or
+a range under Custom range…. Allocation & targets compares the actual
+weights with your target plan in a sunburst and a drift table; Cash flow
+shows the dividends, interest and closed trades.
+
+{% include screenshot.html name="lookup-wealth" alt="The Holdings tab of Wealth: the key figures over the performance chart, with the view switcher and the period control above them" caption="The three large figures at the top are the total, the TTWROR and the IRR for the chosen period." %}
+
+## What you can do
+
+- [Read the total, the return and the IRR for a period](#wealth-page)
+- [Narrow every figure to a view](/guides/buckets-and-views.html)
+- [Compare the performance with a benchmark](#performance-ttwror)
+- [See which position made how much of the result](#contribution-by-position)
+- [Read the allocation and its drift against your targets](/guides/targets.html)
+- [Read the dividends, the interest and the closed trades](#cash-flow)
+- [Freeze a snapshot and compare against it later](#snapshots-what-if-i-had-kept-it)
+
+## How it is calculated
+
+The full rules of this screen, as your agent and a reviewer read them. Open a section to read it.
+
+### Wealth Page
 
 The **Wealth** entry in the navigation opens the wealth overview, organised
 into tabs (ADR-0022): **Holdings** (value, performance, positions, data
@@ -330,8 +364,7 @@ marked *no exchange rate* in the cash table. Negative-quantity positions are als
 with a "negative quantity" chip wherever they appear: in the allocation
 table, in the classification tree and on the security's holdings tab.
 
-
-## Performance (TTWROR)
+### Performance (TTWROR)
 
 Portfolixir reports the **true time-weighted rate of return** the way Portfolio
 Performance does: the portfolio is valued every day from the first transaction
@@ -395,7 +428,7 @@ over the API
 valuation series for charting. The method and its trade-offs are recorded in
 [ADR-0010](/decisions/0010-ttwror-performance-series.html).
 
-### While a series recomputes
+#### While a series recomputes
 
 The daily performance series is remembered between page loads and recomputed
 when data changes (a booking, a quote, an exchange rate). While that
@@ -447,7 +480,7 @@ period and per view, and available over the API
 (`…/performance/benchmark`) and the MCP tools
 `portfolixir.portfolios.benchmark` and `portfolixir.views.benchmark`.
 
-### The value chart by category
+#### The value chart by category
 
 In the **Value** series of the performance chart on **Wealth → Holdings**, a
 bar above the chart stacks the value by what it is made of (I23, FR-53):
@@ -551,7 +584,7 @@ the Value series. The series is on the address too (`scale=ttwror`), and
 your agent reads the same lines with `scale=ttwror` on the bands read and
 tools.
 
-### Contribution by position
+#### Contribution by position
 
 Directly under the performance chart on **Wealth → Holdings**, a table
 answers which position made how much of the period's result
@@ -632,8 +665,7 @@ them yet (no network, background fetches off).
 *Contribution by position on the synthetic demo dataset, in the German
 interface.*
 
-
-## Cash flow
+### Cash flow
 
 The **Cash flow** area (`/cashflow`) is where money movements are read
 retrospectively. It exists as an area rather than a single "income" page
@@ -912,7 +944,7 @@ deposits and withdrawals, and costs. That is not decoration — those omissions
 are the reason the other facets exist, and a reader who does not know them
 reads the page as "all the money that came in".
 
-### Income (dividends and interest)
+#### Income (dividends and interest)
 
 The **Income** facet is the retrospective income report: the dividends and
 interest already booked in the ledger, with no external data or forecast. It
@@ -971,8 +1003,7 @@ as "Interest". The report is also
 available over the API (`GET /api/v1/portfolios/:id/income`) and the
 `portfolixir.portfolios.income` MCP tool.
 
-
-## Snapshots (what if I had kept it?)
+### Snapshots (what if I had kept it?)
 
 The **Snapshots** tab of the Wealth area freezes "the holdings I have right
 now" as a named marker and later answers: **would I have done better keeping

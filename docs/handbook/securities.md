@@ -8,12 +8,46 @@ lang_de: /de/handbook/securities.html
 kind: lookup
 order: 4
 ---
-## Securities
+
+## What you see here
+
+Securities, under Discover in the menu, is the catalogue of every security
+you track. The list shows each one with its identifiers, its asset class
+and its latest price. The chips above it narrow the list — Held, Not held,
+Unclassified, Stale quote, No price, Missing FX and Currency mismatch, then
+one chip per currency and per asset class in use — and More filters holds
+the rest. The + button adds a new security, and Sync prices fetches the
+latest quotes.
+
+A click on a row opens the security below the list. It opens on Overview:
+the latest price, the day change, the one-year price return, the quantity
+you hold, the position's value and its unrealised result. Its other tabs
+are Chart, Transactions, Trades, Quotes, Holdings, Classifications,
+Research, News, Predictions and Dates.
+
+{% include screenshot.html name="lookup-securities" alt="The securities list with its filter chips, and below it one security open on its Overview tab with its six figures and a small price chart" caption="The chips above the list narrow it; a row opens its security underneath." %}
+
+## What you can do
+
+- [Search for a security and add it](#quote-history)
+- [Import your securities from Portfolio Performance](/guides/first-import.html)
+- [Filter the list by holding, currency, asset class or data quality](#deep-linkable-filters)
+- [Find securities without an asset class and set one](#finding-and-fixing-unclassified-securities)
+- [Read the price chart with your buys, sells and cost basis](#security-detail-chart)
+- [Record a stock split](#security-detail-chart)
+- [Merge a security that was created twice](#merging-a-duplicate-security-adr-0050-9)
+- [Keep a research log for a security](#research-tab-the-security-research-log)
+
+## How it is calculated
+
+The full rules of this screen, as your agent and a reviewer read them. Open a section to read it.
+
+### Securities
 
 Each security is a first-class object with stable identity fields and market metadata.
 They are the basis for all transaction and holdings calculations.
 
-### Asset class inference
+#### Asset class inference
 
 Every security has an **asset class**. A class stored on the security always
 wins: `Security.effective_asset_class/1` returns it as it is. Only a security
@@ -119,7 +153,7 @@ still resolve them when they are read), and those reset to automatic with
 **Unassign** on the built-in asset-class tree (Classifications), which clears
 the stored class without inferring one.
 
-#### Finding and fixing unclassified securities
+##### Finding and fixing unclassified securities
 
 A search or filter combination that matches nothing shows a *no matches*
 state naming the query or the active filters, with the controls still
@@ -139,7 +173,7 @@ A stored class is a permanent override: once set it is returned by
 `effective_asset_class` regardless of what the heuristics would produce, so the
 quick-assign choice survives any future heuristic changes.
 
-### Deep-linkable filters
+#### Deep-linkable filters
 
 The securities list's filter state lives in the URL, so any filtered view can
 be bookmarked or linked to:
@@ -251,7 +285,7 @@ or merged away before **Merge online fields** or **Update existing** was
 pressed, the dialog closes, the list reloads, and the same note names the
 match.
 
-### Classification columns
+#### Classification columns
 
 Next to the attribute and price columns, the securities list's column picker
 offers one entry per classification tree **and level** — custom trees and the
@@ -264,7 +298,7 @@ column, with unassigned securities always last, and persist in the browser
 together with the rest of the column choice. They are display columns only —
 filters stay on the attribute columns.
 
-#### Letter-spaced names from Portfolio Performance
+##### Letter-spaced names from Portfolio Performance
 
 Portfolio Performance sometimes exports names with a space between every
 character — e.g. `I b e r d r o l a S . A . A c c i o n e s`. The JSON
@@ -273,7 +307,7 @@ single characters, minimum four tokens) and collapses the tokens before
 heuristics run, so legal-form suffixes are reliably detected even from such
 exports.
 
-### ISIN changes (former-ISIN aliases)
+#### ISIN changes (former-ISIN aliases)
 
 When a corporate action gives a security a new ISIN (a merger rename, a
 re-domiciliation), record the change instead of editing the ISIN in place:
@@ -292,7 +326,7 @@ a WKN (six letters or digits) or a ticker (printable ASCII) edited on an
 existing security: a lookalike never replaces the identifier your exports
 carry. A security's name is stored without invisible format characters.
 
-### Merging a duplicate security (ADR-0050 §9)
+#### Merging a duplicate security (ADR-0050 §9)
 
 When one instrument exists twice — an export carrying a newer ISIN was
 imported before the ISIN change was recorded and created a second copy with
@@ -402,7 +436,7 @@ Wealth page's comparison to that security, with the same note under the
 performance heading. There is no unmerge; the merge record and the audit
 journal show what it did.
 
-### Identity fields that freeze (ADR-0050 §11)
+#### Identity fields that freeze (ADR-0050 §11)
 
 A security's **currency freezes once it has a transaction or a quote**: its
 bookings and its price history are stated in that currency, so changing it
@@ -417,7 +451,7 @@ fields stay editable, and a security with neither bookings nor quotes still
 changes currency. The same rule holds for accounts, see *Accounts and
 Depots* below.
 
-### Derived metrics on the chart tab (issue #814's sibling, ADR-0047)
+#### Derived metrics on the chart tab (issue #814's sibling, ADR-0047)
 
 The detail pane's **Chart** tab carries the security's derived metrics under
 the price history they describe: **SMA-50** and **SMA-200** with the latest
@@ -439,7 +473,7 @@ instrument. A day without a stored close produces no return observation, so
 nothing is carried forward and then differenced. **The block reports; it does
 not evaluate** — there is no signal, rating or recommendation anywhere in it.
 
-### Halving cycles on the chart (ADR-0059, ADR-0060)
+#### Halving cycles on the chart (ADR-0059, ADR-0060)
 
 A coin whose block reward halves at fixed block heights — Bitcoin, Bitcoin
 Cash, Litecoin — has a cycle from one halving to the next. Once a security
@@ -609,7 +643,7 @@ The same cycles reach an agent over the API and MCP
 `GET /api/v1/securities/:security_id/cycles` and
 `portfolixir.securities.cycles`, with every rule in the payload.
 
-### Bonds: master data and key metrics (ADR-0052)
+#### Bonds: master data and key metrics (ADR-0052)
 
 A security whose asset class is **Bond** or **Government bond** — set, or
 inferred from its name — carries its master data in the security dialog
@@ -728,7 +762,7 @@ name. Because the list is catalog-wide, the notes say the bond counts
 wrongly *wherever it is valued* — a held bond's total, a sold bond's past
 values, a benchmark's comparison — and they name exactly the rows below.
 
-### Dates tab (the security's calendar, ADR-0048)
+#### Dates tab (the security's calendar, ADR-0048)
 
 The **Dates** tab (German: *Termine*) lists the dated calendar facts recorded
 for the security
@@ -758,7 +792,7 @@ list cannot hold a date for something not yet owned, which is exactly the
 date worth not missing. A date given as a range or a month counts as due when
 any day it could fall on is inside the horizon.
 
-### Research tab (the security research log)
+#### Research tab (the security research log)
 
 The detail pane's **Research** tab is the human view of the security
 research log (ADR-0044): what the operator or the agent knows about a
@@ -869,7 +903,7 @@ instead of reporting the gap as return, which can change past TTWROR figures
 (#610). **Reactivate** in the same menu undoes it. Your agent retires a
 security with `portfolixir.securities.update` and `is_retired`.
 
-### Predictions tab (the security's recorded calls, ADR-0055)
+#### Predictions tab (the security's recorded calls, ADR-0055)
 
 The **Predictions** tab, after Research, lists the predictions recorded on
 the security — a call that it outperforms or underperforms a benchmark by
@@ -905,10 +939,9 @@ with predictions cannot be deleted, and the delete confirmation names
 them among what blocks. How all calls score together is on
 **Wealth → Predictions**.
 
+### Quotes and Charts
 
-## Quotes and Charts
-
-### Quote History
+#### Quote History
 
 Each quote entry captures a date and a Decimal close. Price history is
 persisted so security detail charts are built from local records.
@@ -1013,7 +1046,7 @@ date. Each sync reports how many manual rows it left untouched and logs a
 warning when that count is above zero. Editing a quote by hand still
 overwrites whatever is stored, including previously synced values.
 
-#### A quote that does not match the bookings (issue #1101)
+##### A quote that does not match the bookings (issue #1101)
 
 A ticker or online id that points at another listing stores fresh quotes
 from the wrong instrument. The holding is valued at them, and because the
@@ -1071,7 +1104,7 @@ booking dates. A day the new listing does not trade keeps the old quote,
 and a manual quote is not overwritten until it is released (see *Releasing
 manual quotes* below) or corrected by hand.
 
-#### Releasing manual quotes (T-9)
+##### Releasing manual quotes (T-9)
 
 Every quote written over the API or by your agent is stored as **manual**, and
 a manual quote wins over the provider's. To hand days back to the provider,
@@ -1129,7 +1162,7 @@ Your agent reads the same summary with
 `portfolixir.quotes.manual`) and releases with
 `portfolixir.quotes.release`.
 
-### Security Detail Chart
+#### Security Detail Chart
 
 With no selected security, the securities list fills the page workspace.
 Clicking a row opens `/securities/:id` in a vertical split workspace: the list

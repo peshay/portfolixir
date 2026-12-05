@@ -8,7 +8,27 @@ lang_de: /de/handbook/classifications-and-targets.html
 kind: lookup
 order: 7
 ---
-## Klassifizierungen, Ziele und Allokation
+
+## Was du hier siehst
+
+Unter Klassifizierungen ordnest du deine Wertpapiere in Bäume aus Kategorien: die eingebauten Bäume Anlageklasse und Währung, die jedes Wertpapier von selbst füllt, und eigene Bäume mit Namen und Farben, die du wählst. Die Übersicht hat eine Zeile je Baum mit seinen Kategorien und Ebenen, wie viele Wertpapiere zugeordnet sind und wie viele nicht, und dem Soll-Plan, den er trägt; + legt einen neuen Baum an. Ein geöffneter Baum zeigt jede Kategorie mit „Positionen“, „Wert“, „Einstand“ und „Ergebnis“, in Euro, für die Positionen, die heute in ihr stehen. Die Ansichtswahl unter dem Namen des Baums, „Alles“ oder eine deiner Ansichten, legt fest, welche Positionen jede Zahl zählt. Unter einem eigenen Baum hält der Bereich „Soll-Plan“ das Zielgewicht je Kategorie und das Cash-Ziel dieser Ansicht. Die Abweichung vom Plan liest du auf der Seite Vermögen.
+
+{% include screenshot.html name="lookup-classifications-and-targets" alt="Ein Klassifizierungsbaum mit seinen Kategorien und ihren Zahlen, darunter der Soll-Plan." caption="Jede Kategoriezeile zeigt „Positionen“, „Wert“, „Einstand“ und „Ergebnis“ für das, was heute in ihr steht." %}
+
+## Was du tun kannst
+
+- [Einen Baum anlegen und seine Kategorien hinzufügen, verschieben oder löschen](#klassifizierungen-ziele-und-allokation)
+- [Ein Wertpapier einer anderen Kategorie zuordnen](#klassifizierungen-ziele-und-allokation)
+- [Zielgewichte und ein Cash-Ziel setzen und die Abweichung lesen](/de/guides/targets.html)
+- [Einer einzelnen Position ein eigenes Ziel geben](#einen-soll-plan-auf-der-klassifizierungsseite-bearbeiten)
+- [Einen Plan duplizieren, den Entwurf bearbeiten und aktivieren](#plan-versionen-duplizieren-entwurf-aktivieren)
+- [Eine Position mit einer Ansicht aus der Steuerung nehmen](/de/guides/buckets-and-views.html)
+
+## So wird gerechnet
+
+Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer sie lesen. Öffne einen Abschnitt, um ihn zu lesen.
+
+### Klassifizierungen, Ziele und Allokation
 
 Die **Klassifizierungs-Übersicht** (`/classifications`, Issue #808) ist eine
 Zeile je Baum, und jede Zeile sagt, was dieser Baum enthält: wie viele
@@ -225,7 +245,7 @@ gespeichert (angelegt, gelöscht) wurde.
 > auch Positionsziele entgegen (siehe „Positionsziele im Plan-Editor“ unten);
 > eine gleichmäßige Auto-Verteilung ist nicht geplant.
 
-### Einen SOLL-Plan auf der Klassifizierungsseite bearbeiten
+#### Einen SOLL-Plan auf der Klassifizierungsseite bearbeiten
 
 Zielgewichte sind nicht global: ein **SOLL-Plan gehört zu einer Ansicht**
 (siehe ADR-0020). Ein Plan wird auf der **Klassifizierungsseite** bearbeitet, im
@@ -308,7 +328,7 @@ zurückgeschickt bleibt sie, wie sie ist, eine Änderung wird mit dem Grund
 abgelehnt — leere sie stattdessen dort. **Das Übernehmen eines Plans aus einer
 anderen Ansicht** übernimmt auch dessen Positionsziele.
 
-### Plan-Versionen: duplizieren, Entwurf, aktivieren
+#### Plan-Versionen: duplizieren, Entwurf, aktivieren
 
 Seit ADR-0027 ist ein Plan eine **benannte Version** mit Status — *aktiv*,
 *Entwurf* oder *archiviert* — und je Geltungsbereich gibt es höchstens einen

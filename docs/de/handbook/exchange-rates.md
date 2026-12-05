@@ -8,7 +8,26 @@ lang_de: /de/handbook/exchange-rates.html
 kind: lookup
 order: 8
 ---
-## Wechselkurse und Bewertung
+
+## Was du hier siehst
+
+Wechselkurse und Bewertung hat keine eigene Seite in der App: Hier steht, wie die Werte auf Vermögen, Wertpapiere und Konten & Depots zustande kommen. Jede Position wird zu ihrem neuesten Preis bewertet, einem gespeicherten Schlusskurs oder deinem letzten eigenen Kauf oder Verkauf, und zu Kursen, die gegen den Euro gespeichert sind, in die Basiswährung des Portfolios umgerechnet; die Kurse für eine importierte Historie kommen von selbst im Hintergrund. Ein Kurs, der älter ist als die Datenqualitäts-Schwelle, steht als „veraltet“ mit seinem Datum da. Eine Position ohne Preis oder ohne Wechselkurs wird als nicht bewertet genannt, statt als null zu zählen. Cash gehört zum Portfolio: das gesamte Cash, der Gesamtwert inklusive Cash und die Cash-Quote, Cash als Anteil am Ganzen. Den Saldo eines externen Kontos setzt du direkt mit „Saldo setzen“, und seine Liquiditätsrolle entscheidet, ob es als verfügbares Cash zählt.
+
+{% include screenshot.html name="lookup-exchange-rates" alt="Die Vermögensseite mit ihrem Gesamtwert, ihrem Cash und den Positionen, bewertet in der Basiswährung." caption="Jeder Wert hier steht in der Basiswährung, umgerechnet zu einem gespeicherten Wechselkurs." %}
+
+## Was du tun kannst
+
+- [Eine Position ohne Wechselkurs in die Summen holen](#wechselkurse-und-bewertung)
+- [Die historischen Kurse für eine importierte Historie nachladen](#wechselkurse-und-bewertung)
+- [Die Positionen finden, deren Kurs veraltet ist](#wechselkurse-und-bewertung)
+- [Den Saldo eines externen Kontos aus der Banking-App übernehmen](#cash-und-cash-quote)
+- [Festlegen, ob ein Konto als freies Cash, Kreditlinie oder Reserve zählt](#cash-und-cash-quote)
+
+## So wird gerechnet
+
+Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer sie lesen. Öffne einen Abschnitt, um ihn zu lesen.
+
+### Wechselkurse und Bewertung
 
 Portfolios können Wertpapiere und Cash in mehreren Währungen halten. Wechselkurse
 werden gegen einen EUR-Hub gespeichert (mit Synchronisierung der Europäischen
@@ -127,8 +146,7 @@ Detailansicht zeigt die passende Statuszeile ("Nicht in den Summen
 berücksichtigt — …"), sodass beide Ansichten einen fehlenden Wert gleich
 erklären.
 
-
-## Cash und Cash-Quote
+### Cash und Cash-Quote
 
 Cash ist Teil des Portfolios, kein Nachgedanke. Jedes Portfolio hat ein oder
 mehrere Geldkonten, und die Live-Bewertung meldet das **gesamte Cash**, den

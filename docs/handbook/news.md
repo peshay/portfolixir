@@ -8,7 +8,39 @@ lang_de: /de/handbook/news.html
 kind: lookup
 order: 18
 ---
-## News
+
+## What you see here
+
+**News**, in the main navigation after Securities, shows what the news
+feeds that you or your agent registered have brought in, kept as short
+records, never as articles. Its **Reports** tab lists the search items still
+**To assign** to a security and, under **New per security**, what came in
+over the last 24 hours. **Feeds** shows each feed's health and yield,
+**Sources** each rated domain with its tier; a line on top of every tab sums
+up the feeds' health. The page edits no feed and no source: your agent
+registers them, or you do over the API.
+
+Each security also has a **News** tab, after Research, with its stories,
+newest first. A story you keep there becomes a research-log entry, drawn as
+a pin on the security's chart.
+
+{% include screenshot.html name="lookup-news" alt="The News page on its Reports tab, with the items to assign above the new stories per security." caption="The line on top sums up the feeds' health on every tab." %}
+
+## What you can do
+
+- [Assign an unassigned or ambiguous item to its security](#the-news-page)
+- [See what is new per security in the last 24 hours](#the-news-page)
+- [Check each feed's health and each source's tier](#the-news-page)
+- [Keep a story in a security's research log](#the-securitys-news-tab)
+- [Switch the notes on the chart off and on](#notes-on-the-chart)
+- [Run a labeller of your own that labels the stories](#running-a-labeller)
+- [Connect the agent that registers feeds and sources](/integration/connect-an-agent.html)
+
+## How it is calculated
+
+The full rules of this screen, as your agent and a reviewer read them. Open a section to read it.
+
+### News
 
 Portfolixir fetches news feeds that you or your agent register, and keeps
 what they bring as short records, never as articles (ADR-0056). The agent
@@ -60,7 +92,7 @@ it is set, such a feed makes no request and reads `user_agent_missing`. It is
 sent to `sec.gov` and its subdomains only; every other feed's host receives
 the application's own user agent.
 
-### The News page
+#### The News page
 
 **News**, in the main navigation after Securities, answers two questions
 at once: what is new, and is the collector alive. It has no logic of its
@@ -104,7 +136,7 @@ label carries the chip **machine-made**; a story without one reads **no
 label**. On a phone every table becomes two-line rows. The privacy mode
 changes nothing here: the page shows no amount.
 
-### The security's News tab
+#### The security's News tab
 
 The security's **News** tab, after Research, lists the stories the news
 layer keeps for that security, newest first, as the agent's `news.list`
@@ -130,7 +162,7 @@ shows the character spelled, such as `[U+202E]`, says so, and you type
 your own. Keeping the same story a second time is the API's. The tab's
 times are in UTC.
 
-### Notes on the chart
+#### Notes on the chart
 
 A research-log entry with a headline — one kept from a story, or one the
 agent wrote with a headline — is drawn on the security's chart as a pin at
@@ -146,7 +178,7 @@ to draw. The privacy mode keeps the pins: they name no amount. The Research
 tab shows each entry with the same two lines, its headline over its event
 type and tone.
 
-### Running a labeller
+#### Running a labeller
 
 A labeller is a small script of your own that hands the unlabelled stories
 to a model and writes back what the model returns, on your machine. It

@@ -8,7 +8,26 @@ lang_de: /de/handbook/exchange-rates.html
 kind: lookup
 order: 8
 ---
-## Exchange Rates and Valuation
+
+## What you see here
+
+Exchange rates and valuation has no screen of its own: it explains how the values on Wealth, Securities and Accounts & depots come about. Each position is valued at its newest price, a stored close or your own last buy or sell, and converted into the portfolio's base currency at rates stored against the euro; the rates for an imported history arrive by themselves in the background. A price older than the data-quality threshold reads "stale" with its date. A position with no price, or with no exchange rate, is named as not valued instead of counting as zero. Cash is part of the portfolio: the total cash, the total including cash and the cash quote, cash as a share of the whole. An outside account's balance is set directly with Set balance, and its liquidity role decides whether it counts as deployable cash.
+
+{% include screenshot.html name="lookup-exchange-rates" alt="The Wealth page with its total, its cash and the positions valued in the base currency." caption="Every value here is in the base currency, converted at a stored exchange rate." %}
+
+## What you can do
+
+- [Bring a position without an exchange rate into the totals](#exchange-rates-and-valuation)
+- [Load the historical rates for an imported history](#exchange-rates-and-valuation)
+- [Find the positions whose price is stale](#exchange-rates-and-valuation)
+- [Set an outside account's balance from your banking app](#cash-and-cash-quote)
+- [Choose whether an account counts as free cash, credit line or reserve](#cash-and-cash-quote)
+
+## How it is calculated
+
+The full rules of this screen, as your agent and a reviewer read them. Open a section to read it.
+
+### Exchange Rates and Valuation
 
 Portfolios can hold securities and cash in several currencies. Exchange rates are
 stored against a EUR hub (with European Central Bank sync), and other pairs are
@@ -113,8 +132,7 @@ totals. The security detail shows the matching status line ("Not counted in
 the portfolio totals — …"), so both surfaces explain a missing value the
 same way.
 
-
-## Cash and cash quote
+### Cash and cash quote
 
 Cash is part of the portfolio, not an afterthought. Each portfolio has one or
 more cash accounts, and the live valuation reports the **total cash**, the
