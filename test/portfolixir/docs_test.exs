@@ -508,22 +508,23 @@ defmodule Portfolixir.DocsTest do
   # - The docs landing page links a readable stylesheet.
   # - The docs stylesheet defines the same violet, teal, and coral accent tokens as the app stylesheet.
   # - The docs stylesheet includes light and dark theme rules.
-  # - The docs landing page keeps the visible scope focused on local portfolio tracking.
+  # - The docs landing page keeps the visible scope focused on portfolio
+  #   tracking; since Sprint 36 S5 it is a start page for people, and the
+  #   theme, accent and language facts it carried are the interface
+  #   look-up page's.
   test "public docs landing page uses the shared light and dark design palette" do
     docs_index = DocsHandbook.read!("docs/index.md")
     docs_layout = DocsHandbook.read!("docs/_layouts/docs.html")
     docs_css = DocsHandbook.read!("docs/styles.css")
     app_css = DocsHandbook.read!("priv/static/app.css")
+    interface = normalized_text("docs/handbook/interface.md")
 
     assert docs_layout =~ "styles.css"
     assert docs_index =~ "Portfolixir"
-    assert docs_index =~ "Local portfolio tracking"
-    assert docs_index =~ "Theme, Accent, and Language"
-    assert docs_index =~ "system theme"
-    assert docs_index =~ "browser language"
-    assert docs_index =~ "System, Light, and Dark"
-    assert docs_index =~ "Violet, Teal, and Coral"
-    assert docs_index =~ "English and German"
+    assert docs_index =~ "Your portfolio, reproducible"
+    assert interface =~ "Theme: system, light, and dark modes are supported"
+    assert interface =~ "Accent: violet, teal, and coral logo accent choices are supported"
+    assert interface =~ "first load follows the browser language when it is English or German"
 
     for token <- [
           "--color-accent-violet: #7c3aed",
@@ -3332,7 +3333,13 @@ defmodule Portfolixir.DocsTest do
       assert de =~ fragment, "#{@features_de}: #{fragment}"
     end
 
-    assert DocsHandbook.read!("docs/index.md") =~ "](features.html)"
+    for {start, features} <- [
+          {"docs/index.md", "/features.html"},
+          {"docs/de/index.md", "/de/features.html"}
+        ] do
+      assert DocsHandbook.read!(start) =~ ~s(href="{{ '#{features}' | relative_url }}"),
+             "#{start} does not link the features page"
+    end
 
     readme = DocsHandbook.read!("README.md")
     [first_screen, _rest] = String.split(readme, "[![CI]", parts: 2)
@@ -4469,9 +4476,11 @@ defmodule Portfolixir.DocsTest do
              []
   end
 
-  @docs_html_elements ~w(a br code details div em figcaption figure img kbd li ol p
-                         picture script source span strong sub summary sup table tbody
-                         td th thead tr ul)
+  # The start pages (Sprint 36 S5) are written in HTML: their hero is a
+  # section, each feature group an article with an h3.
+  @docs_html_elements ~w(a article br code details div em figcaption figure h1 h2 h3 img
+                         kbd li ol p picture script section source span strong sub summary
+                         sup table tbody td th thead tr ul)
 
   defp bare_placeholders(markdown) do
     prose =

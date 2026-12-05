@@ -24,6 +24,18 @@ en:
   search_results: Search results
   search_none: Nothing found
   search_count: "%n found"
+  home_nav_label: Main sections
+  home_nav:
+    - title: Features
+      url: /features.html
+    - title: Get started
+      url: /guides/install.html
+    - title: Guides
+      url: /guides/targets.html
+    - title: Look up
+      url: /product-documentation.html
+    - title: Agent and API
+      url: /integration/api-and-mcp.html
 de:
   sidebar_label: Navigation der Dokumentation
   nav_label: Dokumentation
@@ -46,3 +58,15 @@ de:
   search_results: Suchergebnisse
   search_none: Nichts gefunden
   search_count: "%n Treffer"
+  home_nav_label: Hauptbereiche
+  home_nav:
+    - title: Funktionen
+      url: /de/features.html
+    - title: Loslegen
+      url: /de/guides/install.html
+    - title: Anleitungen
+      url: /de/guides/targets.html
+    - title: Nachschlagen
+      url: /de/product-documentation.html
+    - title: Agent und API
+      url: /de/integration/api-and-mcp.html
