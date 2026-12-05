@@ -1083,6 +1083,40 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
              row(html, euro_name)
   end
 
+  # User story (Sprint 37 L3, #1532, R-028):
+  # As the operator who opens a built-in tree to plan on it,
+  # I want the page to say, where the plan editor would stand, that such a
+  # plan is written over the API or by the agent,
+  # so that the missing editor is explained and I know the way.
+  #
+  # Acceptance criteria:
+  # - A built-in tree's page carries the sentence naming the API and
+  #   `portfolixir.targets.set` in the editor's place, with no editor.
+  # - A custom tree's page carries the editor and not the sentence.
+  test "a built-in tree's page says where its plan is written, in the editor's place",
+       %{conn: conn} do
+    world = scope_world()
+    :ok = Classifications.ensure_builtins()
+
+    asset_class =
+      Enum.find(
+        Classifications.list_classifications(),
+        &(&1.built_in and &1.key == "asset_class")
+      )
+
+    {lv, html} = live_drained(conn, "/classifications/#{asset_class.id}?view=total")
+
+    assert text(find(html, ~s([data-role="builtin-plan-note"]))) ==
+             "A target plan on a built-in tree is written over the API or by the agent " <>
+               "(portfolixir.targets.set)."
+
+    refute has_element?(lv, "#soll-editor")
+
+    {lv, html} = live_drained(conn, path(world, "view=total"))
+    assert has_element?(lv, "#soll-editor")
+    assert find(html, ~s([data-role="builtin-plan-note"])) == []
+  end
+
   # Acceptance criteria (#1091; G3 of the review round): an old
   # `?soll_view=` link opens the screen on the active view and is otherwise
   # ignored.

@@ -384,6 +384,13 @@ defmodule PortfolixirWeb.ClassificationsLive do
           />
         <% end %>
 
+        <%!-- #1532 (R-028): a built-in tree has no plan editor (pick
+             J10 A); where it would stand, the page says which door
+             writes such a plan. --%>
+        <p :if={not @tree.editable} class="hint" data-role="builtin-plan-note">
+          <%= ClassificationName.builtin_plan_note() %>
+        </p>
+
         <%= if @tree.assignable and @tree.flat != [] and @tree.unsorted != [] do %>
           <%!-- A finding is a data note, not an accent banner (UX-DR17); the
                remedy — the Unsorted list below — is the link inside it. It

@@ -414,13 +414,20 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
           <% else %>
             <%= gettext("No target plan yet — showing actual allocation only.") %>
           <% end %>
-          <.link navigate={plan_editor_path(@classification_id, @view_id)}>
-            <%= if @view_id do %>
-              <%= gettext("Create a plan for this view") %>
-            <% else %>
-              <%= gettext("Create a plan") %>
-            <% end %>
-          </.link>
+          <%!-- #1532 (R-028): a built-in tree's page has no plan editor
+               (pick J10 A), so the hint names the door that writes such a
+               plan instead of linking to a page without one. --%>
+          <%= if Map.get(@allocation, :classification_built_in, false) do %>
+            <span data-role="no-plan-builtin"><%= ClassificationName.builtin_plan_note() %></span>
+          <% else %>
+            <.link navigate={plan_editor_path(@classification_id, @view_id)}>
+              <%= if @view_id do %>
+                <%= gettext("Create a plan for this view") %>
+              <% else %>
+                <%= gettext("Create a plan") %>
+              <% end %>
+            </.link>
+          <% end %>
         </p>
       <% end %>
       <%= if @mode == :tree do %>

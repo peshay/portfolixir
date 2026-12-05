@@ -586,6 +586,77 @@ defmodule PortfolixirWeb.DashboardAllocationWidgetsTest do
 
       assert [_] = Floki.find(widget, "a[href='/classifications']")
     end
+
+    # User story (Sprint 37 L3, #1532, R-028):
+    # As the operator reading the allocation on a built-in tree without a
+    # plan,
+    # I want the hint to say where such a plan is written instead of
+    # linking to a page that has no editor,
+    # so that I am not sent to a dead end.
+    #
+    # Acceptance criteria:
+    # - On a built-in tree without a plan the no-plan hint carries no
+    #   link and the sentence naming the API and `portfolixir.targets.set`,
+    #   on Wealth and on a dashboard's widget, in German too.
+    # - On a custom tree without a plan the link into the tree's page
+    #   stays as it is.
+    test "the no-plan hint on a built-in tree names the API and the agent, without a link",
+         %{conn: conn} do
+      w = world()
+      :ok = Classifications.ensure_builtins()
+
+      asset_class =
+        Enum.find(Classifications.list_classifications(), &(&1.key == "asset_class"))
+
+      assert asset_class.built_in
+      dashboard!([{"allocation", "row"}])
+
+      sentence =
+        "A target plan on a built-in tree is written over the API or by the agent " <>
+          "(portfolixir.targets.set)."
+
+      for {path, root, form} <- [
+            {"/portfolio?tab=allocation", "#portfolio-allocation",
+             "#allocation-classification-form"},
+            {"/", "#dashboard-allocation", "#dashboard-allocation-allocation-classification-form"}
+          ] do
+        view = open(conn, path)
+
+        pick = fn tree ->
+          view |> form(form, %{"classification_id" => tree.id}) |> render_change()
+          render_async(view)
+          view |> doc() |> Floki.find("#{root} [data-role='no-plan-hint']")
+        end
+
+        hint = pick.(asset_class)
+
+        assert text(hint) == "No target plan yet — showing actual allocation only. " <> sentence
+        assert Floki.find(hint, "a") == []
+
+        custom = pick.(w.other)
+
+        assert text(custom) ==
+                 "No target plan yet — showing actual allocation only. Create a plan"
+
+        assert [_] = Floki.find(custom, "a[href='/classifications/#{w.other.id}?view=total']")
+      end
+
+      view = open(conn, "/portfolio?tab=allocation&locale=de")
+
+      view
+      |> form("#allocation-classification-form", %{"classification_id" => asset_class.id})
+      |> render_change()
+
+      render_async(view)
+      hint = view |> doc() |> Floki.find("[data-role='no-plan-hint']")
+
+      assert text(hint) ==
+               "Noch kein Soll-Plan — es wird nur die Ist-Aufteilung gezeigt. Ein Soll-Plan " <>
+                 "auf einem vordefinierten Baum wird über die API oder vom Agenten " <>
+                 "geschrieben (portfolixir.targets.set)."
+
+      assert Floki.find(hint, "a") == []
+    end
   end
 
   describe "the starter „Allokation & Ziele“" do
