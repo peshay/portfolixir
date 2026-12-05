@@ -115,8 +115,9 @@ zustandslos: Er vergibt keine `Mcp-Session-Id`, baut für jede Anfrage einen
 frischen Server und sendet zwischen Anfragen keine Benachrichtigung. Ein
 MCP-Client erledigt das alles, sobald URL und Header gesetzt sind.
 
-Jede Anfrage trägt den Header `Authorization: Bearer
-<PORTFOLIXIR_MCP_TOKEN>`. Ein falsches Token ergibt `401`, und wiederholt
+Jede Anfrage trägt den Header
+`Authorization: Bearer <PORTFOLIXIR_MCP_TOKEN>`. Ein falsches Token ergibt
+`401`, und wiederholt
 falsche Tokens von einer Adresse sperren diese Adresse für eine wachsende
 Zeit, beantwortet mit `429`; die Sperre trifft nur falsche Tokens: Ein
 richtiges Token kommt durch, solange sie gilt (#974). Hinter dem

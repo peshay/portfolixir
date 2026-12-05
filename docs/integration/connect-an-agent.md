@@ -108,8 +108,9 @@ issues no `Mcp-Session-Id`, builds a fresh server for every request, and sends
 no notification between requests. An MCP client handles all of this once the
 URL and the header are set.
 
-Every request carries the header `Authorization: Bearer
-<PORTFOLIXIR_MCP_TOKEN>`. A wrong token answers `401`, and repeated wrong
+Every request carries the header
+`Authorization: Bearer <PORTFOLIXIR_MCP_TOKEN>`. A wrong token answers `401`,
+and repeated wrong
 tokens from one address lock that address for a growing time, answered `429`;
 the lock answers only wrong tokens: a correct token passes while it lasts
 (#974). Behind the published port every client on the host is that one
