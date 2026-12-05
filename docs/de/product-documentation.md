@@ -5380,7 +5380,7 @@ liest, weniger dem davor, eine Umbuchung auf ihren beiden Konten gezählt;
 die Zahl wird mit der Tabelle blass, solange neu gezählt wird, und ein
 Depot zeigt keinen Betrag. Weicht sie vom Geld ab, das die neuen Buchungen
 bewegen, sagt eine zweite Zeile warum: *Die neuen Buchungen bewegen
-+100,00 EUR. Davon nimmt der gesetzte Saldo vom <Datum> +100,00 EUR auf.*
++100,00 EUR. Davon nimmt der gesetzte Saldo vom \<Datum> +100,00 EUR auf.*
 — ein gesetzter Saldo am oder nach dem Datum einer Buchung nimmt sie auf —
 oder *Davon sind +250,00 EUR nach heute datiert und zählen erst ab ihrem
 Datum.* Die Tabelle darüber summiert weiter das Geld der Buchungen selbst.
@@ -5595,11 +5595,11 @@ Das Vorschau-Panel **Wertpapiere aus dem Export** zeigt das Ergebnis:
   zugeordnet* nach einem erfassten ISIN-Wechsel).
 - **Einfache neue Wertpapiere** bleiben als Zusammenfassung eingeklappt;
   die Liste aufklappen, um einzelne stattdessen auf ein bestehendes
-  Wertpapier umzumappen. Jede Zeile lautet *Wird neu angelegt: <Name>*;
+  Wertpapier umzumappen. Jede Zeile lautet *Wird neu angelegt: \<Name>*;
   **Anders zuordnen…** öffnet in der Zeile eine Suche (Name, ISIN, WKN oder
   Ticker; vor einer Suche wird nichts vorgeschlagen), und die Treffer sind
   Karten mit Währung, ISIN, Anlagedatum und Buchungen des Wertpapiers. Eine
-  Wahl lautet *Zugeordnet: <Name>* mit **Ändern…**, und die Zusammenfassung
+  Wahl lautet *Zugeordnet: \<Name>* mit **Ändern…**, und die Zusammenfassung
   zählt nur die Wertpapiere, die noch angelegt werden.
 - **Entscheidungen** werden prominent angezeigt und blockieren den Import,
   bis sie aufgelöst sind: ein mehrdeutiger Identifikator (zwei Wertpapiere
@@ -6377,7 +6377,7 @@ Bucket-Verknüpfungen, Positions-Overrides und Kategorie-Zuordnungen vorher
 entfernt, jeweils über ihren eigenen journalisierten Schreibpfad, sodass das
 Journal jede Mitgliedschaft zeigt, die das Löschen beendet hat. Ein Löschen,
 das auf eine gleichzeitige Änderung durch einen anderen Schreibvorgang trifft,
-behält die Zeile und sagt es auf der Seite — „<Name> wurde während des
+behält die Zeile und sagt es auf der Seite — „\<Name> wurde während des
 Löschens geändert; nichts wurde gelöscht. Bitte erneut versuchen.“ —, ein
 erneuter Versuch entscheidet; über die API ist es ein `409`, und nichts wird
 gelöscht.

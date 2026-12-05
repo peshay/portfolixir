@@ -321,7 +321,7 @@ batch and squash for a small single-concern PR; agents never merge.
      code the lens merely passed: one line on its screen's polish list.
    - **S3** off the PR's surface: one line on its screen's polish list.
 4. **A polish list is one `tracking` issue per screen** ("Polish:
-   <screen>"), a checklist of one line per finding. It is in the work
+   \<screen>"), a checklist of one line per finding. It is in the work
    ledger, not the idea list (ADR-0042). A story that touches the screen
    fixes the list's lines on its branch. A planned polish pass takes one
    screen at a time, under one test-first story: one functional test per

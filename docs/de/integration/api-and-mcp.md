@@ -2943,7 +2943,7 @@ Beispiel-Antwort für Kurssynchronisierung:
   früheren Namen trägt, antwortet `422` mit `errors.name`.
 - `DELETE /api/v1/cash_accounts/:id/former_names?name=` entfernt einen
   früheren Namen, journalisiert, und antwortet mit dem Konto
-  (`portfolixir.cash_accounts.remove_former_name`). Ein Import, der '<name>'
+  (`portfolixir.cash_accounts.remove_former_name`). Ein Import, der '\<name>'
   noch nennt, legt dann ein neues Konto an. Ein Name, den das Konto nicht
   trägt, antwortet `404`, ein fehlender `name` `422`. Ein Name, der vor der
   Ablehnung unsichtbarer Zeichen gespeichert wurde, darf in der Schreibweise
@@ -3108,7 +3108,7 @@ Beispiel-Antwort für Kurssynchronisierung:
 - `DELETE /api/v1/securities_accounts/:id/former_names?name=` entfernt einen
   früheren Namen eines Depots, journalisiert, und antwortet mit dem Depot
   (`portfolixir.securities_accounts.remove_former_name`). Ein Import, der
-  '<name>' noch nennt, legt dann ein neues Depot an. Der Name wird wie beim
+  '\<name>' noch nennt, legt dann ein neues Depot an. Der Name wird wie beim
   Geldkonto getroffen, die Schreibweise `[U+XXXX]` eingeschlossen.
 - `DELETE /api/v1/securities_accounts/:id` löscht ein Wertpapierkonto, auf das
   keine Transaktion über eines ihrer beiden Konten verweist. Sonst liefert es
@@ -3496,7 +3496,7 @@ Beispiel-Payloads für Konten:
   stores its cash"); der angegebene Betrag muss zu Menge × Kurs plus Gebühren und
   Steuern bei einem Kauf, abzüglich bei einem Verkauf, passen, sonst
   antwortet sie mit 422 "does not match quantity × price, fees and taxes —
-  expected <Betrag>". Passen heißt: beide Seiten auf zwei Stellen gerundet,
+  expected \<Betrag>". Passen heißt: beide Seiten auf zwei Stellen gerundet,
   wie ADR-0053 §2 eine importierte Zeile vergleicht, höchstens 0,01 plus
   |Menge| × eine halbe Einheit der letzten Stelle des Kurses (gelesen auf
   zwei bis sechs Stellen) auseinander, die Rundung eines importierten
