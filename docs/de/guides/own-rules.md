@@ -20,7 +20,7 @@ Befund liest, sie ändert und beendet, mit den Bezeichnungen des Bildschirms.
 Die Entscheidung hinter dem Modell steht in
 [ADR-0049](/decisions/0049-policy-rules-as-first-class-objects.html)
 (englisch); die Referenzbeschreibung der Risiko-Seite liefert die
-[Produktdokumentation](/de/product-documentation.html#risiko-konzentration-und-schwankung),
+[Produktdokumentation](/de/handbook/risk.html#risiko-konzentration-und-schwankung),
 und dieselben Regeln, wie dein Agent sie liest und schreibt, beschreibt
 [API und MCP](/de/integration/api-and-mcp.html#eigene-regeln-adr-0049).
 

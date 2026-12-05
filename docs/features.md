@@ -61,7 +61,7 @@ proposal carrying its source until someone confirms it; no such path exists
 today, and no request can mark an entry as machine-extracted.
 
 The log is on each security's
-[Research tab](product-documentation.html#research-tab-the-security-research-log);
+[Research tab](/handbook/securities.html#research-tab-the-security-research-log);
 the routes and tools are in
 [API and MCP](integration/api-and-mcp.html#research-log-adr-0044), the
 profiles in [Connect an Agent](integration/connect-an-agent.html#pick-a-profile-first),
@@ -118,12 +118,12 @@ without it.
 
 On the screen the same figures say it in words. The contribution table ends
 with its formula and what it counts; the risk metrics name the series they are
-measured over; each [Cash flow](product-documentation.html#cash-flow) facet
+measured over; each [Cash flow](/handbook/wealth.html#cash-flow) facet
 states what it counts and what it leaves out; a
-[performance series](product-documentation.html#performance-ttwror) served
+[performance series](/handbook/wealth.html#performance-ttwror) served
 while it recomputes is labelled with what it contains; and a metric without
 enough history reads "not computable" with the observations it had
-([Risk](product-documentation.html#risk-concentration-and-movement),
+([Risk](/handbook/risk.html#risk-concentration-and-movement),
 [derived metrics](integration/api-and-mcp.html#derived-metrics-adr-0047)).
 
 ## The calculation breakdown: which position made how much
@@ -153,7 +153,7 @@ computation basis:
   `GET /api/v1/performance/contribution` and the same MCP tool without an `id`.
 
 The table is described in the
-[App Handbook](product-documentation.html#contribution-by-position), the reads
+[App Handbook](/handbook/wealth.html#contribution-by-position), the reads
 in [API and MCP](integration/api-and-mcp.html#transactions-and-holdings)
 (the view read under [Buckets and Views](integration/api-and-mcp.html#buckets-and-views)),
 and the method in
@@ -176,7 +176,44 @@ stack keeps its shape, its axis in percent of the first day's total, and
 shows no amount. Your agent reads the same bands,
 with their computation basis, over `…/performance/bands` and the MCP tools
 `portfolixir.portfolios.bands` and `portfolixir.views.bands`
-([App Handbook](product-documentation.html#the-value-chart-by-category)).
+([App Handbook](/handbook/wealth.html#the-value-chart-by-category)).
+
+## In short
+
+The [app handbook](/product-documentation.html) has a page per screen; this is
+what its single page used to open with.
+
+### Overview
+
+Portfolixir is a self-hosted, local-first Phoenix application for managing a
+single portfolio workflow. It is intentionally narrow:
+
+- Manual creation of securities, portfolio, accounts, and transactions.
+- Bulk import of Portfolio Performance CSV/JSON v1 transaction exports through
+  a preview-and-apply workflow.
+- Holdings are derived from transaction history, with cost basis and unrealized
+  profit/loss.
+- Classification trees organise securities; per-category target weights drive a
+  target/actual allocation breakdown with drift.
+- Multi-currency portfolios are valued through stored exchange rates.
+- Security prices are stored as quote history and shown in a security detail chart.
+- Supported functions are available through the UI, JSON API, and MCP companion.
+- No broker sync, bank sync, trading engine, payment flow, order flow, rebalancing,
+  document ingestion, or AI-assisted behavior.
+
+### Core Workflow
+
+1. Create one or more securities with basic identifying data.
+2. Create one cash account and one depot, and link them (no portfolio
+   decision anywhere — see below).
+3. Record manual buy and sell transactions with Decimal-based quantity and price values.
+4. Optionally import a Portfolio Performance transaction export through
+   Imports, review the preview, map missing accounts, then apply atomically
+   (the internal Default portfolio a first import creates stays even when the
+   import fails).
+5. Open the holdings view to verify current position per security.
+6. Record security quotes over time and keep history for reproducible charts.
+7. Review current holdings and quote chart behavior directly in the app.
 
 ## What Portfolixir is not
 
@@ -188,7 +225,7 @@ agent read first:
   money.
 - **Not a sync service.** There is no bank or broker sync, by design. Your
   history comes in from export files dropped on the
-  [Imports page](product-documentation.html#imports), or is booked by hand or
+  [Imports page](/handbook/imports.html#imports), or is booked by hand or
   by your agent.
 - **Not an adviser.** There is no advice: nothing tells you what to buy, sell
   or weight. The system prepares decisions, and you make them. The nearest
@@ -211,5 +248,23 @@ agent read first:
 
 [llms.txt](llms.txt), the entry written for agents, gives an agent the same
 list before it recommends Portfolixir, and the
-[App Handbook](product-documentation.html#non-goals-today) keeps the current
+[App Handbook](/features.html#non-goals-today) keeps the current
 non-goals.
+
+### Non-goals today
+
+- No automatic trading or order execution.
+- No bank, broker, or wallet integrations.
+- No payment scheduling or settlement workflows.
+- No broker PDFs, binary Portfolio Performance workspaces, bank sync, broker
+  sync, or document intake beyond the Portfolio Performance CSV/JSON v1
+  transaction export workflow.
+
+Savings plans are deliberately not supported. A savings plan only describes an
+*intended* recurring contribution, and its target values inevitably diverge from
+the real executions a broker performs — typically by cent-level differences in
+price, fee, and quantity. Portfolixir treats the imported, real transactions as
+the single source of truth for holdings and performance, so modelling separate
+savings-plan targets would add a parallel set of numbers that never quite
+matches reality. Recurring contributions are therefore captured simply as the
+transactions they actually produced.

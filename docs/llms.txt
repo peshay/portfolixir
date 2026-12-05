@@ -211,7 +211,7 @@ depending on the profile).
   client configurations for stdio and HTTP
 - [API and MCP](https://portfolixir.app/integration/api-and-mcp.html): every
   route and tool, the profiles, the prompts and the hints
-- [Imports](https://portfolixir.app/product-documentation.html#imports): what
+- [Imports](https://portfolixir.app/handbook/imports.html#imports): what
   the Imports page does with a file
 - [Home deployment](https://portfolixir.app/home-deployment.html): install,
   secrets, reverse proxy, backup

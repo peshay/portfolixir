@@ -17,7 +17,7 @@ clicks, so an existing setup maps onto the model instead of being
 reverse-engineered. The reasoning behind the model is recorded in
 [ADR-0024](/decisions/0024-buckets-and-views-replace-portfolios-in-the-ui.html);
 the reference description lives in the
-[product documentation](/product-documentation.html#accounts-and-depots).
+[product documentation](/handbook/accounts-and-depots.html#accounts-and-depots).
 
 ## Which do I need — a bucket or a view?
 

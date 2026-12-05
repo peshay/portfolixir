@@ -19,7 +19,7 @@ writing a rule, reading its finding, changing it and ending it, with the
 labels the screen uses. The decision behind the model is recorded in
 [ADR-0049](/decisions/0049-policy-rules-as-first-class-objects.html); the
 reference description of the Risk page is in the
-[product documentation](/product-documentation.html#risk-concentration-and-movement),
+[product documentation](/handbook/risk.html#risk-concentration-and-movement),
 and the same rules as your agent reads and writes them are described in
 [API and MCP](/integration/api-and-mcp.html#policy-rules-adr-0049).
 

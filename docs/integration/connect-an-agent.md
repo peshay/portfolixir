@@ -40,7 +40,7 @@ quote there; only the admin tools `remove_former_name` and
 that only reports. `label` lists only `portfolixir.news.unlabeled` and
 `portfolixir.news.label_put`, which the other three do not list: it is for a
 labeller's script that runs its own companion with its own named token
-(ADR-0056 §7; [Running a labeller](../product-documentation.html#running-a-labeller)),
+(ADR-0056 §7; [Running a labeller](/handbook/news.html#running-a-labeller)),
 so the Compose stack's companion stays on the agent's profile. A profile
 narrows the companion, not the API token: an agent
 with a shell and the token can still call every route of the API. The admin

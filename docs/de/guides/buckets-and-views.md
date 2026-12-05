@@ -18,7 +18,7 @@ damit sich ein bestehendes Setup auf das Modell abbilden lässt, statt es
 zurückzuentwickeln. Die Begründung des Modells steht in
 [ADR-0024](/decisions/0024-buckets-and-views-replace-portfolios-in-the-ui.html)
 (englisch); die Referenzbeschreibung liefert die
-[Produktdokumentation](/de/product-documentation.html#konten-und-depots).
+[Produktdokumentation](/de/handbook/accounts-and-depots.html#konten-und-depots).
 
 ## Brauche ich einen Bucket oder eine Ansicht?
 

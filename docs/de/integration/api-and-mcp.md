@@ -2201,7 +2201,7 @@ außerhalb und speichert Halvings, also ist es in den Profilen `book` und
 Die menschliche Ansicht ist der Chart des Wertpapiers (**Zyklen**), der
 Bearbeiten-Dialog des Wertpapiers (**Halving-Kette**, **Jetzt lesen**) und
 die Zyklus-Karte der Übersicht; siehe
-[Halving-Zyklen im Chart](../product-documentation.html#halving-zyklen-im-chart-adr-0059-adr-0060).
+[Halving-Zyklen im Chart](/de/handbook/securities.html#halving-zyklen-im-chart-adr-0059-adr-0060).
 
 ### Anleihen: Stammdaten und Anleihe-Lesung (ADR-0052)
 
@@ -2316,7 +2316,7 @@ Schritt von der Story zum Wissen, nämlich `notes.append` mit einer
 [Wertpapier-Termin](#wertpapier-termine-adr-0048) und den News-Block des
 [Dossiers](#das-positionsdossier-fr-49). Die menschliche Sicht ist die Seite
 Nachrichten und der Reiter Nachrichten jedes Wertpapiers
-([Produktdokumentation](../product-documentation.html#nachrichten)): Jeder
+([Produktdokumentation](/de/handbook/news.html#nachrichten)): Jeder
 Bereich liest, was der Lesezugriff derselben Anfrage antwortet; der einzige
 Schreibzugriff der Seite ist die Zuordnung unten, der des Reiters ein
 Research-Eintrag aus einer Story; Feeds und Quellen werden nur hier
