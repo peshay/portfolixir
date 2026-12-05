@@ -51,14 +51,14 @@ already in force in the codebase.
 | [0020](0020-view-bound-soll-plans.html) | target plans belong to a view | Accepted |
 | [0021](0021-pdf-transaction-intake.html) | In-app broker-PDF transaction intake (sandboxed, text-only) | Accepted |
 | [0022](0022-task-oriented-information-architecture.html) | Task-oriented UI information architecture | Accepted |
-| [0023](0023-drift-sign-and-display-only-rebalancing-hints.html) | Drift sign convention and display-only rebalancing hints | Accepted |
+| [0023](0023-drift-sign-and-display-only-rebalancing-hints.html) | Drift sign convention and display-only rebalancing hints | Accepted (amended 2026-12-05: a category without a target has no drift and no hint) |
 | [0024](0024-buckets-and-views-replace-portfolios-in-the-ui.html) | Buckets and views replace portfolios as the user-facing grouping | Accepted |
 | [0025](0025-automation-recipes-boundary.html) | Automation recipes — docs in the repo, broker scripts outside | Accepted |
-| [0026](0026-epic-batch-workflow.html) | Epic-batch workflow — humans review decisions and behavior | Accepted (risk-tier clause amended by 0036; merge-is-signature and owner-tag amendments 2026-09-07; two-PR amendment 2026-10-08: a sprint is a planning PR and one sprint PR; severity amendment 2026-11-01: a closing act reviews its diff, every finding carries a severity; fix-lane amendment 2026-11-30: a correction is one small PR outside a sprint, a sprint has one theme and about 40 commits, the gate list runs once per push) |
+| [0026](0026-epic-batch-workflow.html) | Epic-batch workflow — humans review decisions and behavior | Accepted (risk-tier clause amended by 0036; merge-is-signature and owner-tag amendments 2026-09-07; two-PR amendment 2026-10-08: a sprint is a planning PR and one sprint PR; severity amendment 2026-11-01: a closing act reviews its diff, every finding carries a severity; fix-lane amendment 2026-11-30: a correction is one small PR outside a sprint, a sprint has one theme and about 40 commits, the gate list runs once per push; first-slice amendment 2026-12-05: a first slice is shown as a look and asks nothing) |
 | [0027](0027-plan-versions-and-depot-snapshots.html) | Named plan versions and ledger-marker depot snapshots | Accepted (transaction-cost amendment 2026-08-15) |
 | [0028](0028-corporate-actions-as-ledger-events.html) | Corporate actions as ledger events — splits as a first-class kind | Accepted |
 | [0029](0029-stable-identities-and-reimport-survival.html) | Stable identities and re-import survival — identity ladder with ISIN-change aliases | Accepted (amended by 0050: the Context sentence on account renames, hash-first ordering with retired hashes, the scoped in-run key, the former-name tier, §3's repair via the security merge; noted by 0053: a CSV row's hash reads the file's Betrag) |
-| [0030](0030-position-level-soll-targets.html) | Position-level SOLL targets — positions as source of truth, categories as derived roll-up | Accepted |
+| [0030](0030-position-level-soll-targets.html) | Position-level SOLL targets — positions as source of truth, categories as derived roll-up | Accepted (amended 2026-12-05: what a plan save writes is the context's rule) |
 | [0031](0031-recorded-tax-statement-snapshots.html) | Recorded tax-statement snapshots — capture the broker's tax pots, never derive them | Accepted |
 | [0032](0032-derived-series-memoization.html) | Memoized derived series — cache the daily TTWROR walk in volatile memory | Superseded by 0039 |
 | [0033](0033-per-position-pnl-fx-decomposition.html) | Per-position P&L decomposed — price return and currency return over a security-currency cost basis | Accepted |
@@ -68,7 +68,7 @@ already in force in the codebase.
 | [0037](0037-phoenix-18-liveview-1x.html) | Phoenix 1.8 and LiveView 1.x — taken as a security upgrade, verified in a real browser | Accepted |
 | [0038](0038-continuous-feedback-and-design-authority.html) | Continuous owner feedback loop and a standing design authority | Accepted (amends 0026) |
 | [0039](0039-durable-derived-values.html) | Durable derived values — one memoization mechanism with a lifetime per analytic | Accepted (gate B3.2; supersedes 0032) |
-| [0040](0040-unallocated-remainder-in-target-plans.html) | A target plan states its unallocated remainder | Accepted |
+| [0040](0040-unallocated-remainder-in-target-plans.html) | A target plan states its unallocated remainder | Accepted (amended 2026-12-05: a blank parent counts with its children, the cash target is a share of the whole) |
 | [0041](0041-per-category-performance.html) | Category result — the positions in a category, rolled up and decomposable | Accepted |
 | [0042](0042-one-planning-structure.html) | One planning structure — the requirement registry and the work breakdown stop competing | Accepted (amended 2026-10-27: the idea list is the stage before the registry and the fifth owner-facing artifact) |
 | [0043](0043-a-gate-closing-adr-names-its-asks.html) | A gate-closing ADR names the asks it answers — and the ones it does not | Accepted (amends 0026) |

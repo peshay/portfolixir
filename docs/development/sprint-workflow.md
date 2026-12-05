@@ -96,16 +96,27 @@ which has no plan and no close-out.
   retrospective records that only the tip was proven. A rule that is not
   kept protects nothing, and the push is where CI checks the same list
   (ADR-0026, amendment of 2026-11-30).
-- **User-visible work is shown running after its first slice.** When the
-  first surface of a new screen or layout works end to end, the session
-  posts screenshots of the running app on the PR (desktop and 390 px, DE
-  locale), names it under "What you need to do", and builds on only what
-  does not depend on the answer.
+- **User-visible work is shown running after its first slice, and the
+  look asks nothing.** When the first surface of a new screen or layout
+  works end to end, the session posts screenshots of the running app on
+  the PR (desktop and 390 px, DE locale), names them under "What you need
+  to do" as a look, and goes on with all of the work. A comment changes
+  the surface, silence adopts it, and promotion does not wait for it.
+  Where the build departs from the board (a closing-act correction, a case
+  the board did not draw), the session decides with its reason in the PR
+  body, beside a before and after. The planning settles what a slice
+  could ask: a choice is on the board with its flip phrase, and a fact
+  only the owner knows is asked before the plan is written. A question
+  that still comes up mid-sprint is one of those `AGENTS.md` reserves for
+  the owner; it blocks promotion, and the retrospective names it as one
+  the planning missed.
   *Why:* a board shows a picture, not behaviour. The widget dashboards were
   boarded, built and reviewed by four lenses, and the owner's first look at
   the running result came after Sprint 31; Sprint 32 was largely its answer
-  (ADR-0062, amendment of 2026-11-25). Whether a screen is what the owner
-  wanted is a thing only the owner knows.
+  (ADR-0062, amendment of 2026-11-25). Sprint 35 then put its slice as a
+  question, and the finished PR waited for the answer, which the owner
+  judged poor planning (Sprint 35 retrospective, process finding 1;
+  [ADR-0026, amendment of 2026-12-05](../decisions/0026-epic-batch-workflow.html)).
 - **The session orchestrates.** Each story goes to a subagent with a fresh
   context and a brief that names its base commit; the session reviews and
   commits the result. Its state lives in the plan and the PR's checklist.

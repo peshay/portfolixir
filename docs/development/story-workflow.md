@@ -53,12 +53,13 @@ same story, or document why that surface is not applicable.
 
 ## What a story's own tests do not cover
 
-Five rules for the story's own run, before the orchestrating session
+Seven rules for the story's own run, before the orchestrating session
 integrates it. The first four come from a defect that reached integration
 or the closing act in Sprint 24 although every story test was green
 (Sprint 24 retrospective, carry-forwards 1 to 4); the first was widened and
 the fifth added after Sprint 29 (Sprint 29 retrospective, carry-forwards 1
-and 2; Sprint 30 plan D-9).
+and 2; Sprint 30 plan D-9); the last two were added after Sprint 35
+(Sprint 37 plan D-8).
 
 - **Run `test/invariants` and the project-wide sweeps beside the story's
   own tests**: `mix test test/invariants` and `mix test --only sweep`, the
@@ -92,6 +93,21 @@ and 2; Sprint 30 plan D-9).
   Sprint 24 measured only the last row and never asked whether a named tool
   was new; it checked less than it said until the closing act gave it an
   attack case (D1).
+- **A figure that says what an action will do is pinned to the read after
+  the action**, the one the screen names beside it (the balance, the
+  holding, the plan's sum), not to the rows the action writes. *Why:* an
+  import preview's account line equalled the sum of the bookings the
+  confirm wrote, so its test passed, while a set balance after one of the
+  rows left today's balance unmoved; only the lens that compared it with
+  the balance read found the S1 (Sprint 35 retrospective, process finding
+  2).
+- **A story that adopts a rule, a cut or a fold lists every path into the
+  class and every caller of the old one in its commit body**, and fixes or
+  files each in the same lane. *Why:* the stated-cash rule held on a
+  create and on a one-currency update while an update that moved a
+  cross-currency trade into one currency still passed, and two more folds
+  of one merge each turned up a story later (Sprint 35 retrospective,
+  process finding 3).
 
 Run the required gates before review: the full list in `AGENTS.md` at the
 repository root ("Required Local Checks"). It is CI's `pre-commit`, `test`,

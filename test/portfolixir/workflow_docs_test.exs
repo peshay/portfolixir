@@ -336,6 +336,46 @@ defmodule Portfolixir.WorkflowDocsTest do
            "sprint-status.yaml is #{length(status_lines)} lines; move older entries to the archive"
   end
 
+  # User story (owner, 2026-12-05):
+  # As the owner, I want a sprint's first slice shown to me as a look that
+  # asks nothing,
+  # so that a finished sprint PR never waits on an answer the planning
+  # could have settled.
+  #
+  # Acceptance criteria (ADR-0026, amendment of 2026-12-05):
+  # - ADR-0026 carries the dated amendment, and the decision index names it;
+  # - the sprint workflow's implementation section cites the amendment
+  #   where it speaks of the first slice, and says the slice is no question;
+  # - the story workflow carries the two rules Sprint 35's retrospective
+  #   asks for, with that retrospective as their source.
+  #
+  # Structure only, no sentence pinned: the amendment's wording may be
+  # improved without touching this test.
+  test "a first slice is a look that asks nothing, and the rules cite the amendment" do
+    adr = File.read!("docs/decisions/0026-epic-batch-workflow.md")
+    assert adr =~ "## Amendment: the first slice is a look, not a question (2026-12-05"
+    assert File.read!("docs/decisions/index.md") =~ "first-slice amendment 2026-12-05"
+
+    workflow = File.read!("docs/development/sprint-workflow.md")
+
+    assert [_, implementation] =
+             String.split(workflow, "\n## 2. Implementation: one fresh session, one sprint PR\n",
+               parts: 2
+             )
+
+    [implementation | _] = String.split(implementation, "\n## ", parts: 2)
+    implementation = String.replace(implementation, ~r/\s+/, " ")
+
+    for named <- ["first slice", "question", "ADR-0026, amendment of 2026-12-05"] do
+      assert implementation =~ named,
+             "the implementation section does not mention: #{named}"
+    end
+
+    story = "docs/development/story-workflow.md" |> File.read!() |> String.replace(~r/\s+/, " ")
+    assert story =~ "Sprint 35 retrospective, process finding 2"
+    assert story =~ "Sprint 35 retrospective, process finding 3"
+  end
+
   # Acceptance criteria (ADR-0042, amendment of 2026-10-27):
   # - the idea list exists as a planning artifact, before the registry;
   # - its statuses are the amendment's closed list;
