@@ -4453,11 +4453,17 @@ defmodule Portfolixir.DocsTest do
   #   HTML elements the pages use: kramdown reads it as an element, drops it
   #   from the sentence, and one at the start of a line opens an HTML block
   #   that swallows the rest of the page. A placeholder is written \<date>.
-  # - The rule refuses the case that broke the handbook (an attack case).
+  # - That holds inside a code span too when the span wraps and its next
+  #   line starts with the placeholder: the line opens an HTML block before
+  #   the span is read (the reference page for connecting an agent lost its
+  #   last two sections to `Bearer\n<PORTFOLIXIR_MCP_TOKEN>`).
+  # - The rule refuses the cases that broke the handbook and that page (attack
+  #   cases).
   test "no docs page writes a placeholder kramdown reads as an HTML element" do
     offenders =
       for path <- Path.wildcard("docs/**/*.md"),
-          placeholder <- bare_placeholders(File.read!(path)) do
+          text = File.read!(path),
+          placeholder <- bare_placeholders(text) ++ line_start_placeholders(text) do
         "#{path}: #{placeholder}"
       end
 
@@ -4474,6 +4480,11 @@ defmodule Portfolixir.DocsTest do
 
     assert bare_placeholders("a `GET /dashboards/<id>` and \\<date> and <details markdown=\"1\">") ==
              []
+
+    assert line_start_placeholders("the header `Authorization: Bearer\n<TOKEN>`, then") ==
+             ["<TOKEN>"]
+
+    assert line_start_placeholders("```\n<id>\n```\n<details markdown=\"1\">") == []
   end
 
   # User story (Sprint 36 F1, found while folding the look-up pages):
@@ -4502,6 +4513,15 @@ defmodule Portfolixir.DocsTest do
   @docs_html_elements ~w(a article br code details div em figcaption figure h1 h2 h3 img
                          kbd li ol p picture script section source span strong sub summary
                          sup table tbody td th thead tr ul)
+
+  # A line outside fenced code that starts with a tag of no element the pages
+  # use, wherever it stands: kramdown opens an HTML block there.
+  defp line_start_placeholders(markdown) do
+    ~r/^ {0,3}(<\/?([[:alpha:]][\w-]*)[^>\n]*>)/mu
+    |> Regex.scan(String.replace(markdown, ~r/```.*?```/s, ""))
+    |> Enum.reject(fn [_line, _tag, name] -> String.downcase(name) in @docs_html_elements end)
+    |> Enum.map(fn [_line, tag, _name] -> tag end)
+  end
 
   defp bare_placeholders(markdown) do
     prose =
