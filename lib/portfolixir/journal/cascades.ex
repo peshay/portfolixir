@@ -136,7 +136,7 @@ defmodule Portfolixir.Journal.Cascades do
       columns: ["plan_id"],
       references: "portfolio_target_plans",
       removed_by: @plan_delete,
-      basis: "each target of the plan, journaled, before the plan (delete_plan/4 alike)"
+      basis: "each target of the plan, journaled, before the plan"
     },
     # --- a category ---------------------------------------------------------
     %{

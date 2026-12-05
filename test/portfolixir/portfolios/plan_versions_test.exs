@@ -322,10 +322,8 @@ defmodule Portfolixir.Portfolios.PlanVersionsContractTest do
     assert Targets.get_cash_target(other_portfolio.id, plan: plan.id) == nil
   end
 
-  test "ensure_plan materialises an empty active plan; delete_plan on none is a no-op" do
+  test "ensure_plan materialises an empty active plan" do
     %{portfolio: portfolio, classification: classification} = world()
-
-    assert {:ok, 0} = Targets.delete_plan(Actor.owner_ui(), portfolio.id, classification.id)
 
     {:ok, %TargetPlan{status: "active"} = plan} =
       Targets.ensure_plan(Actor.owner_ui(), portfolio.id, classification.id)
@@ -335,8 +333,77 @@ defmodule Portfolixir.Portfolios.PlanVersionsContractTest do
     {:ok, same} = Targets.ensure_plan(Actor.owner_ui(), portfolio.id, classification.id)
     assert same.id == plan.id
 
-    assert {:ok, 1} = Targets.delete_plan(Actor.owner_ui(), portfolio.id, classification.id)
+    assert {:ok, %TargetPlan{}} = Targets.delete_plan_version(Actor.owner_ui(), plan.id)
     refute Targets.plan_exists?(portfolio.id, classification.id)
+  end
+
+  # S37 L2 (#1533, R-029; ADR-0027, note of 2026-12-05): a delete names its
+  # version by id, and a caller that showed the version to somebody names
+  # the status it showed. The check and the delete are one transaction,
+  # under the plan row's lock.
+  describe "delete_plan_version/3 with expect_status" do
+    setup do
+      %{portfolio: portfolio, classification: classification, category: category} = world()
+      owner = Actor.owner_ui()
+
+      {:ok, _} =
+        Targets.set_targets(owner, portfolio.id, classification.id, [
+          %{category_id: category.id, target_weight: Decimal.new("0.5")}
+        ])
+
+      [plan] = Targets.list_plans(portfolio.id, classification_id: classification.id)
+      %{portfolio: portfolio, classification: classification, owner: owner, plan: plan}
+    end
+
+    test "deletes the version while it has the status named", ctx do
+      assert {:ok, %TargetPlan{}} =
+               Targets.delete_plan_version(ctx.owner, ctx.plan.id, expect_status: "active")
+
+      assert Targets.list_plans(ctx.portfolio.id, classification_id: ctx.classification.id) == []
+      assert Targets.list_targets(ctx.portfolio.id, plan: ctx.plan.id) == []
+    end
+
+    test "refuses a version archived meanwhile and deletes nothing", ctx do
+      {:ok, successor} = Targets.duplicate_plan(ctx.owner, ctx.plan.id, %{name: "Successor"})
+      {:ok, _} = Targets.activate_plan(ctx.owner, successor.id)
+      journal_before = Portfolixir.Repo.aggregate(Portfolixir.Journal.Entry, :count)
+
+      assert {:error, :plan_archived} =
+               Targets.delete_plan_version(ctx.owner, ctx.plan.id, expect_status: "active")
+
+      assert [_, _] =
+               Targets.list_plans(ctx.portfolio.id, classification_id: ctx.classification.id)
+
+      assert [_kept] = Targets.list_targets(ctx.portfolio.id, plan: ctx.plan.id)
+      assert [_steering] = Targets.list_targets(ctx.portfolio.id, plan: successor.id)
+      assert Portfolixir.Repo.aggregate(Portfolixir.Journal.Entry, :count) == journal_before
+
+      # Named as it is now, it goes; the successor stays.
+      assert {:ok, %TargetPlan{}} =
+               Targets.delete_plan_version(ctx.owner, ctx.plan.id, expect_status: "archived")
+
+      assert [%{id: id, status: "active"}] =
+               Targets.list_plans(ctx.portfolio.id, classification_id: ctx.classification.id)
+
+      assert id == successor.id
+    end
+
+    test "refuses a draft activated meanwhile and names its status", ctx do
+      {:ok, draft} = Targets.duplicate_plan(ctx.owner, ctx.plan.id, %{name: "Next"})
+      {:ok, _} = Targets.activate_plan(ctx.owner, draft.id)
+
+      assert {:error, {:plan_status_changed, "active"}} =
+               Targets.delete_plan_version(ctx.owner, draft.id, expect_status: "draft")
+
+      assert [_kept] = Targets.list_targets(ctx.portfolio.id, plan: draft.id)
+    end
+
+    test "a version that is gone is not found, whatever status is named", ctx do
+      {:ok, _} = Targets.delete_plan_version(ctx.owner, ctx.plan.id)
+
+      assert {:error, :not_found} =
+               Targets.delete_plan_version(ctx.owner, ctx.plan.id, expect_status: "active")
+    end
   end
 
   test "plan-addressed reads and deletes hit exactly the addressed version" do
