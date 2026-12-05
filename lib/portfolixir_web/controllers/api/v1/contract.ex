@@ -45,6 +45,69 @@ defmodule PortfolixirWeb.Api.V1.Contract do
   # Newest first.
   @entries [
     %{
+      version: 37,
+      # Sprint 37's sprint PR. Each story of the sprint appends its own
+      # summary sentence and items between its own markers.
+      date: ~D[2026-12-05],
+      summary:
+        Enum.join(
+          [
+            # --- S37 A1 begin ---
+            "Sprint 37, A1 (#1484, R-003; ADR-0040, amendment of 2026-12-05, points 1 to " <>
+              "3): a target plan has one sum. A category's effective target is the sum of " <>
+              "its position rows, else its own weight (an explicit 0 included), else the " <>
+              "sum of its children's effective targets, and the plan's sum is the root " <>
+              "categories' effective targets plus the cash target, so a parent left blank " <>
+              "over targeted children counts with them where it counted as 0. GET " <>
+              "/api/v1/portfolios/:portfolio_id/allocation " <>
+              "(portfolixir.portfolios.allocation) serves that sum, the plan editor shows " <>
+              "the same figure, and each category row names its target's source in " <>
+              "target_source. Figures move only for a plan with a blank parent over " <>
+              "targeted children."
+            # --- S37 A1 end ---
+          ],
+          " "
+        ),
+      endpoints: [],
+      tools: [],
+      parameters: [
+        # --- S37 A1 begin ---
+        "GET /api/v1/portfolios/:portfolio_id/allocation " <>
+          "(portfolixir.portfolios.allocation), changed: every categories[] row gains " <>
+          "target_source, a string or null, where its target_weight comes from: positions " <>
+          "(the sum of its position targets), own (its stored weight, an explicit 0 " <>
+          "included), children (the sum of its children's effective targets, for a " <>
+          "category with neither) or null (no target; target_weight is then 0). A row " <>
+          "with children used to carry target_weight 0 and now carries that sum, and its " <>
+          "drift_weight and drift_value are measured against it. child_target_sum sums " <>
+          "the direct children's effective targets, so a blank child over targeted " <>
+          "grandchildren counts into it. top_level_target_sum is the root categories' " <>
+          "effective targets plus the cash target (on the currency tree the cash target " <>
+          "is not added, as before), where it summed only the roots that store a weight " <>
+          "or position targets themselves; unallocated_remainder is 1 minus it, and where " <>
+          "the sum is above 0 and below 1 every drift_weight, drift_value and " <>
+          "rebalance_quantity is measured against target_weight divided by the new sum " <>
+          "(drift_basis allocated_portion, unchanged in meaning). deep_target_sum stays " <>
+          "and equals top_level_target_sum minus the cash target; it no longer differs " <>
+          "from the sum of the roots. For Core 0.6 and a blank Satellite over 0.25 and " <>
+          "0.15, held 60 / 25 / 15: top_level_target_sum 1 (was 0.6), " <>
+          "unallocated_remainder 0 (was 0.4), Satellite's target_weight 0.4 with " <>
+          "target_source children, and every drift_weight 0 (were -0.4, -0.1667 and -0.1 " <>
+          "on the three targeted rows). A plan whose every root stores a weight or " <>
+          "position targets reads as before. GET " <>
+          "/api/v1/portfolios/:portfolio_id/policy_findings " <>
+          "(portfolixir.portfolios.policy_findings) reads a category's or a security's " <>
+          "drift off this read, so a drift rule under such a plan is measured against " <>
+          "the new sum, and one on a blank parent over targeted children is evaluated " <>
+          "where it was undetermined with no_target (#1484)"
+        # --- S37 A1 end ---
+      ],
+      removed_endpoints: [],
+      removed_tools: [],
+      prompts: [],
+      removed_prompts: []
+    },
+    %{
       version: 36,
       # Sprint 35's sprint PR. Each story of the sprint appends its own
       # summary sentence and items between its own markers.

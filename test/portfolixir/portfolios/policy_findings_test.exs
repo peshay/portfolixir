@@ -226,6 +226,66 @@ defmodule Portfolixir.Portfolios.PolicyFindingsTest do
     refute finding(passing, vol)
   end
 
+  # User story (Sprint 37 A1; #1484, finding R-003; ADR-0040, amendment of
+  # 2026-12-05, point 1):
+  # As the operator who steers a parent category by its children,
+  # I want a drift rule on that parent measured against the children's sum,
+  # so that the rule is evaluated by the target the plan gives the parent
+  # and is not `undetermined` over a plan that names it.
+  #
+  # Acceptance criteria:
+  # - Growth is left blank over a child of 40 %, beside a root of 60 %: the
+  #   plan sums to 100 %, Growth's target is 40 % from its children, and a
+  #   drift rule on Growth reads its actual weight minus that, the figure
+  #   the allocation read serves (50 % held − 40 % = +10 pp).
+  test "a drift rule on a blank parent is measured against its children's sum",
+       %{world: world, beta: beta, tree: tree, growth: growth} do
+    {:ok, sub} =
+      Classifications.create_category(Actor.owner_ui(), %{
+        classification_id: tree.id,
+        name: "Growth sub",
+        parent_id: growth.id
+      })
+
+    {:ok, rest} =
+      Classifications.create_category(Actor.owner_ui(), %{
+        classification_id: tree.id,
+        name: "Rest"
+      })
+
+    {:ok, _} = Classifications.assign_security(Actor.owner_ui(), beta.id, tree.id, sub.id)
+
+    {:ok, _} =
+      Targets.set_targets(Actor.owner_ui(), world.portfolio.id, tree.id, [
+        %{"category_id" => sub.id, "target_weight" => "0.4"},
+        %{"category_id" => rest.id, "target_weight" => "0.6"}
+      ])
+
+    drift =
+      rule!(world, "Growth in band", %{
+        subject_type: "category",
+        classification_id: tree.id,
+        category_id: growth.id,
+        measure: "drift",
+        kind: "band",
+        lower: "-3",
+        upper: "3",
+        severity: "warn"
+      })
+
+    result = PolicyFindings.for_portfolio(world.portfolio.id)
+
+    {:ok, allocation} = Allocation.for_portfolio(world.portfolio.id, tree.id)
+    row = Enum.find(allocation.categories, &(&1.category_id == growth.id))
+    assert row.target_source == :children
+    assert Decimal.equal?(allocation.top_level_target_sum, d("1"))
+
+    # Alpha 1 000 and Beta 4 000 of 10 000 sit under Growth: 50 % against 40 %.
+    assert %{state: :breached, value: value} = finding(result, drift)
+    assert Decimal.equal?(value, d("10"))
+    assert Decimal.equal?(value, Decimal.mult(row.drift_weight, 100))
+  end
+
   # Acceptance criteria (ADR-0049 §4, found by the closing act's correctness
   # hunter):
   # - A position that is held but cannot be valued — a USD quote with no

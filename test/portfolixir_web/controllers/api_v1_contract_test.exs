@@ -49,8 +49,36 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
     assert newest["endpoints"] != [] or newest["tools"] != [] or
              newest["parameters"] != []
 
-    # Sprint 35's sprint PR (version 36). Each story appends its own items
+    # Sprint 37's sprint PR (version 37). Each story appends its own items
     # between its own markers.
+    assert newest["version"] == 37
+    assert newest["date"] == "2026-12-05"
+
+    # --- S37 A1 begin ---
+    # A1 (#1484, R-003): one function sums a plan; the allocation read's
+    # top_level_target_sum rolls a blank parent up from its children, and
+    # each category row names its target's source.
+    assert newest["summary"] =~ "Sprint 37, A1 (#1484, R-003; "
+
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(
+                 &1,
+                 "GET /api/v1/portfolios/:portfolio_id/allocation " <>
+                   "(portfolixir.portfolios.allocation), changed: every categories[] row " <>
+                   "gains target_source"
+               ) and &1 =~ "a string or null" and &1 =~ "positions (the sum of its position" and
+                 &1 =~ "own (its stored weight" and &1 =~ "children (the sum of its children's" and
+                 &1 =~ "or null (no target" and &1 =~ "top_level_target_sum" and
+                 &1 =~ "unallocated_remainder" and &1 =~ "deep_target_sum" and
+                 &1 =~ "child_target_sum" and &1 =~ "drift_weight" and &1 =~ "(#1484)")
+           )
+
+    # --- S37 A1 end ---
+
+    # Sprint 35's sprint PR (version 36), found by version from Sprint 37
+    # on. Each story appended its own items between its own markers.
+    newest = Enum.find(data["entries"], &(&1["version"] == 36))
     assert newest["version"] == 36
     assert newest["date"] == "2026-12-04"
 
