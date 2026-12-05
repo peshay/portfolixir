@@ -4255,6 +4255,27 @@ Example account payloads:
   `plan_id` (`is invalid`, `is not a plan of this portfolio`, `is a plan of
   another classification`, `is a plan of another view`, `is archived: activate
   it, or duplicate it into a draft`) and write nothing.
+  **The two doors (ADR-0030, amendment of 2026-12-05).** A plan is written
+  through two doors, and they differ. The plan editor's **Save plan** on the
+  Classifications page applies the save's rules (handbook, "What a save
+  writes and clears"): a blank field the form carried clears its row, a
+  category with position rows follows their sum when the save changes one of
+  its positions, a copy from another view replaces the plan, and a save that
+  changes nothing writes nothing. An entry write applies none of the plan
+  editor's save rules: this `PUT` stores each entry it is given and touches
+  no other row. It clears nothing — a row leaves a plan only through one of
+  the two `DELETE`s below — and it does not make a category row follow its
+  position rows. Two explicit writes are both stored: a category row beside
+  position rows whose sum differs is kept, the position sum steers, and the
+  mismatch is surfaced (`conflict: true` on the position targets read and on
+  the allocation row). An agent that wants a category to follow its
+  positions deletes the category's row with
+  `DELETE /api/v1/portfolios/:portfolio_id/targets/:category_id`; one that
+  wants a parent to count with its children deletes the parent's row the
+  same way, since a category without a row of its own and without position
+  rows takes the sum of its children's targets. The editor's save does not
+  rewrite what this door stored: it leaves a category row alone as long as
+  the save changes none of that category's position rows.
 - `DELETE /api/v1/portfolios/:portfolio_id/targets/:category_id` removes a
   portfolio's **category** target for one category and returns `{deleted}` (the
   number of rows removed). Position rows for the category are left in place.
@@ -4276,14 +4297,21 @@ Example account payloads:
   Optional `classification_id` / `view` scope as above. Read ergonomics
   (FR-37, issue #740): `min_drift=` — the allocation read's threshold, same
   spelling (a non-negative Decimal string on `|drift_weight|`) — returns only
-  the position rows whose drift meets it, where `drift_weight` is the
-  security's actual weight in the steering basis minus its position target,
-  renormalised as the allocation renormalises a short plan (ADR-0040), exactly
-  as the allocation computes it (one predicate, two surfaces). Kept
-  rows carry `drift_weight`; rows without a drift are filtered out; the
+  the position rows whose drift meets it. Kept rows carry `drift_weight`
+  and `drift_target_weight` (Decimal strings): the security's actual weight
+  in the steering basis minus the target it was measured against, both
+  exactly as the allocation read serves them on the position's entry (one
+  predicate, two surfaces). Under a plan short of 100 % that target is the
+  position target scaled as the allocation scales it (ADR-0040, amendment of
+  2026-12-05; see `drift_basis` on the allocation read), not the row's
+  `target_weight`: for position targets of `0.3`, `0.1` and `0.1` with a
+  cash target of `0.2`, each held at its `target_weight`, the first row
+  carries `target_weight` `"0.3"`, `drift_target_weight` `"0.48"` and
+  `drift_weight` `"-0.18"`. Rows without a drift are filtered out; the
   response states the applied `min_drift`, `position_targets_total` (the
-  pre-filter count) and a `drift_basis` sentence. Without `min_drift` the rows
-  carry no `drift_weight` and the shape is unchanged. An invalid threshold is
+  pre-filter count) and a `drift_basis` sentence that names the field.
+  Without `min_drift` a row carries neither `drift_weight` nor
+  `drift_target_weight`, and the shape is unchanged. An invalid threshold is
   a `422`. Optional `plan_id` reads that plan version, with the `422`s of the
   `PUT` (issue #1185): its rows, its `effective_targets` and, with
   `min_drift`, the drift against its targets as the allocation would measure
@@ -4301,7 +4329,9 @@ Example account payloads:
   every plan version of that view, and is read and written with
   `GET` and `PUT /api/v1/portfolios/:portfolio_id/cash_target`. The row whose
   `classification_id` is `null` is where a view's cash target is stored, not
-  a version of a tree. Optional
+  a version of a tree; it is listed because the read lists every plan row of
+  the portfolio, and a read scoped with `classification_id` leaves it out.
+  Optional
   `classification_id` scopes to one tree; a value that is not an id is
   ignored, and every plan is listed. Only the **active** plan of a scope
   steers the allocation.
@@ -4551,14 +4581,39 @@ church tax withheld at a zero church-tax rate.
   `parent_id` and `depth` (the categories form a tree), `color`,
   `own_market_value` (positions assigned directly to it), `market_value` (its
   whole subtree rolled up), `actual_weight` (the rolled-up share of
-  `total_value`), `target_weight`, `drift_weight`
-  (`actual_weight - target_weight`: positive = overweight, negative =
+  `total_value`), `target_weight`, `target_source`, `has_target`,
+  `drift_target_weight`, `drift_weight`
+  (`actual_weight - drift_target_weight`: positive = overweight, negative =
   underweight; ADR-0023), and `drift_value` (the drift restated in
   the base currency — how much to sell (positive) or buy (negative) to reach
-  the target). Each row also carries `child_target_sum` (Decimal string):
-  the advisory sum of its **direct** children's targets, or `null` when no direct
-  child carries a target — a target-consistency hint the UI can flag against the
-  row's own `target_weight`. A position assigned to a child counts toward that child
+  the target). **What a row's target is (ADR-0040 and ADR-0023, amendments
+  of 2026-12-05):** `target_weight` is the category's effective target, from
+  three sources in this order, at any level of the tree: the sum of its
+  position rows where it has any, else its own stored weight, an explicit
+  `0` included, else the sum of its children's effective targets where at
+  least one child has one. `target_source` (`"positions"`, `"own"`,
+  `"children"` or `null`) names the source that was read, so a parent left
+  blank over targeted children carries their sum with `"children"`.
+  `has_target` (boolean) is `true` for all three sources, a stored `0`
+  included, and `false` for a category the plan gives no target, which is
+  every category where the view has no plan of the tree;
+  `target_weight` is `"0"` there, so `has_target`, not `target_weight`, says
+  whether a row is steered. `drift_weight` and `drift_value` are `null`
+  where `has_target` is `false`: a row without a target has nothing to
+  deviate from, its positions without a target of their own carry `null`
+  for `drift_value` and `rebalance_quantity`, and `min_drift` never returns
+  it. An agent that sums drifts skips the rows whose `has_target` is
+  `false`. A row with a stored target of `0` drifts by its whole
+  `actual_weight`. `drift_target_weight` (Decimal string, `null` without a
+  target) is the target the row's drift was measured against, so no reader
+  divides to check a drift; it is the `target_weight` except under a plan
+  short of 100 % (`drift_basis`, below). Each row also carries
+  `child_target_sum` (Decimal string): the sum of its **direct** children's
+  effective targets — a blank child over targeted grandchildren counts into
+  it — or `null` when no direct child has a target. For a row whose
+  `target_source` is `"children"` it is the `target_weight`; for a row with
+  a weight or position rows of its own it is an advisory figure the UI can
+  flag against the row's `target_weight`, which counts. A position assigned to a child counts toward that child
   **and every ancestor**, so a parent category with a target is compared
   against its subtree rather than showing 0%; the rows come back in tree order
   (parent before its children). Because parents aggregate their children, the
@@ -4582,8 +4637,11 @@ church tax withheld at a zero church-tax rate.
   (ADR-0030 slice 2a):** a category's `positions` are the union of its held
   positions and the active plan's position-target rows, matched by security.
   Each entry additionally carries `target_weight` (its position SOLL, `null`
-  when none), `drift_weight` (`actual weight − target weight`, ADR-0023 sign)
-  and `held`. An entry with its own SOLL derives `drift_value` and
+  when none), `drift_target_weight` (the target its drift was measured
+  against: the position SOLL, scaled under a plan short of 100 % as
+  `drift_basis` says; `null` without a position SOLL), `drift_weight`
+  (`weight − drift_target_weight`, ADR-0023 sign; `null` without a position
+  SOLL) and `held`. An entry with its own SOLL derives `drift_value` and
   `rebalance_quantity` from that own drift instead of the category share. A
   position with SOLL > 0 that is not yet held appears with IST 0 (`held:
   false`, quantity/value/weight `"0"`) and full underweight drift — "this
@@ -4597,9 +4655,11 @@ church tax withheld at a zero church-tax rate.
   hidden only when its SOLL is 0/absent **and** its holdings are zero. Each
   category row also carries `conflict` (its explicit weight and position sum
   disagree — the sum steers) and `has_stale` (a position row filed under it is
-  stale), and the breakdown carries `deep_target_sum` — the effective targets'
-  sum at the topmost targeted level per subtree, which explains a `0`
-  `top_level_target_sum` over a plan steered deeper in the tree.
+  stale), and the breakdown carries `deep_target_sum`: the plan's sum without
+  the cash target, the root categories' effective targets. Since ADR-0040's
+  amendment of 2026-12-05 it is no figure of its own — it is
+  `top_level_target_sum` minus the cash target, and equal to it on the
+  currency tree — and it stays for readers of the old shape.
   Securities held but not
   assigned in the tree are summed into `unassigned`; unassigned entries attach
   their position SOLL too. Weights are shares of the
@@ -4608,11 +4668,19 @@ church tax withheld at a zero church-tax rate.
   accounts with a non-negative balance). `total_value`
   here is that steering basis (not the full valuation). The response carries a
   `cash` object — `market_value` (the counting cash), `actual_weight` (its share
-  of `total_value`), `target_weight` (the active view's plan cash target, or `0`
-  when unset; see the cash-target endpoints below), `drift_weight`
-  (`actual_weight - target_weight`, ADR-0023),
-  `drift_value` (restated in the base currency), and `distributed` (boolean) —
-  so cash is steered in the same drift logic as the categories. When the active
+  of `total_value`), `target_weight` (the active view's cash target, or `"0"`
+  when none is stored; see the cash-target endpoints below), `has_target`
+  (`true` where a cash target is stored, a stored `0` included),
+  `drift_target_weight` (the stored cash target, `null` without one),
+  `drift_weight` (`actual_weight - target_weight`, ADR-0023; `null` without
+  a cash target), `drift_value` (restated in the base currency; `null`
+  likewise), and `distributed` (boolean) —
+  so cash is steered in the same drift logic as the categories. The cash
+  target is a share of the whole portfolio and is never scaled: the cash
+  row's drift is measured against the target as stored, in every plan
+  (ADR-0040, amendment of 2026-12-05). A view that stores a cash target and
+  has no plan for the tree is still steered: its cash row has `has_target`
+  `true` and a drift, and every category row has `has_target` `false`. When the active
   classification is the built-in **currency** tree, each cash account's
   deployable balance is attributed to its own currency-code category instead of
   appearing as a separate cash row: EUR cash flows into the EUR category, USD
@@ -4620,16 +4688,34 @@ church tax withheld at a zero church-tax rate.
   consumers should omit the separate cash row; for all other classifications
   `distributed` is `false` and the cash row behaves as before. Because cash is
   part of the 100% basis, the category percentages shrink accordingly once cash
-  is present. The `top_level_target_sum` is the sum of the root categories'
-  targets **plus the cash target** (except for the currency classification where
-  cash is distributed into categories), compared against `1`. A plan may
+  is present. The `top_level_target_sum` is the plan's sum: the root
+  categories' effective targets — a root left blank over targeted children
+  counts with their sum —
+  **plus the cash target** (except for the currency classification, where
+  cash is distributed into categories and the cash target is not added),
+  compared against `1`. A plan may
   deliberately allocate **less** than 100%: `unallocated_remainder` states that
-  gap (`1 − top_level_target_sum`, `"0"` when the plan is full) and
-  `drift_basis` names what the drift figures were measured against —
-  `"allocated_portion"` when each target was renormalised to the allocated share
-  first, so the unsteered remainder is not reported as phantom overweight, and
-  `"full_plan"` when the plan sums to 100% and drift is the plain
-  `actual − target`. The remainder is computed on read, never stored (ADR-0040). To keep a holding
+  gap (`1 − top_level_target_sum`, `"0"` when the plan is full or above) and
+  `drift_basis` says whether a category or position target was scaled before
+  the comparison. It is `"allocated_portion"` where `top_level_target_sum`
+  is above `0` and below `1` and the categories carry part of it: a
+  category's and a position's `drift_target_weight` is then
+  `target_weight × (1 − cash target) / (top_level_target_sum − cash target)`,
+  so the targeted categories fill what the cash target leaves and the
+  unsteered remainder is not reported as phantom overweight; without a cash
+  target that is `target_weight / top_level_target_sum`. Two exceptions: on
+  the currency tree the cash target counts as `0` in this formula, since it
+  is no part of the sum there, and a position target on an unassigned
+  security (`unassigned.positions[]`) is compared as stored. It is
+  `"full_plan"` wherever nothing is scaled and every `drift_target_weight`
+  is the `target_weight`: a plan that sums to 100 %, a plan above 100 % (an
+  error the screens flag; it is not scaled down), and a cash target alone,
+  where no category has a target and the cash row drifts against the target
+  as stored. Example: Core `0.55` with a cash target of `0.05`, held 95 / 5,
+  reads `top_level_target_sum` `"0.6"`, `unallocated_remainder` `"0.4"`,
+  `drift_basis` `"allocated_portion"`, Core's `drift_target_weight` `"0.95"`
+  and `drift_weight` `"0"`, and the cash row's `drift_weight` `"0"`.
+  The remainder is computed on read, never stored (ADR-0040). To keep a holding
   out of the steering basis while it still counts toward total wealth, tag it
   with a bucket and exclude that bucket from the `view` the allocation is read
   under — it then falls outside the scoped positions. Since ADR-0020 the **target**
@@ -4637,17 +4723,20 @@ church tax withheld at a zero church-tax rate.
   view's target weights, cash target and `top_level_target_sum` (omitting it uses
   the Gesamt plan), so the drift table steers against one coherent 100% plan per
   view. Category `target_weight` values are the **effective** targets
-  (ADR-0030): the sum of a category's position rows when any exist (positions
-  are the source of truth), else its explicit category weight — the Σ figures
-  consume the same effective values. For the raw position-target rows and
+  (ADR-0030; ADR-0040, amendment of 2026-12-05): the sum of a category's
+  position rows when any exist (positions are the source of truth), else its
+  explicit category weight, else the sum of its children's effective targets
+  — the Σ figures consume the same effective values, and the plan editor
+  shows the same sum. For the raw position-target rows and
   per-category roll-up (the maintenance view) use the `position_targets`
   endpoint above. Unknown portfolios or
   classifications return `404 Not Found`. Read ergonomics (FR-37):
   `include_positions=false` omits the per-category (and `unassigned`)
   position rows for a roll-up-only read, and `min_drift=<decimal>` (an
   absolute drift-weight threshold, e.g. `0.02`) returns only the category
-  rows whose `|drift_weight|` meets it — targetless categories carry no
-  drift and are filtered out with it, and kept rows come back flat (an
+  rows whose `|drift_weight|` meets it — a category without a target
+  (`has_target` `false`) carries a `null` drift and is filtered out with it,
+  one with a stored `0` is kept by its actual weight, and kept rows come back flat (an
   ancestor under the threshold is absent). The response states its own
   basis: `positions_included`, the applied `min_drift` and
   `categories_total` (the pre-filter category count). Invalid values are a
@@ -4762,14 +4851,15 @@ church tax withheld at a zero church-tax rate.
   - **The read reports; it does not evaluate.** No key in `metrics` is a
     signal, recommendation, rating, score or action, and a meta-test walks
     the rendered key set of both metric payloads to keep it so.
-- `GET /api/v1/portfolios/:portfolio_id/cash_target` reads a plan's cash target,
+- `GET /api/v1/portfolios/:portfolio_id/cash_target` reads a view's cash target,
   the target cash share of the allocation's 100% basis (securities + counting
-  cash). The response is `{"cash_target_weight": "0.05"}` (a string fraction in
-  `[0, 1]`, or `null` when none is steered). Optional `view` selects the plan
-  (omitted = the Gesamt plan). Unknown portfolios return `404 Not Found`, a
+  cash). It is stored once per view, applies to every tree and every plan
+  version of that view, and is measured against the whole portfolio. The response is `{"cash_target_weight": "0.05"}` (a string fraction in
+  `[0, 1]`, or `null` when none is steered). Optional `view` selects the view
+  (omitted = the portfolio-wide Gesamt scope). Unknown portfolios return `404 Not Found`, a
   malformed `view` returns `422`, and an unknown view id returns `404`.
 - `PUT /api/v1/portfolios/:portfolio_id/cash_target` sets (or clears with
-  `null`) a plan's cash target. The body is `{"cash_target_weight": "0.05"}` and
+  `null`) a view's cash target. The body is `{"cash_target_weight": "0.05"}` and
   may carry an optional `"view": id` (omitted = Gesamt). It echoes the stored
   value back. Out-of-range weights, and weights with more than 6 decimal places,
   return `422 Unprocessable Entity` on `cash_target_weight`, beside
@@ -6750,7 +6840,7 @@ tools (`portfolixir.portfolios.cash_target` to read,
 `portfolixir.portfolios.set_cash_target` to set or clear) also accept an optional
 `view` (a view id) that selects the target plan; omitting it addresses the
 portfolio-wide Gesamt plan. The cash target moved off the portfolio object onto
-the plan, but `portfolixir.portfolios.set_cash_target` without a `view` still
+the view (it is no part of a plan version; ADR-0027, note of 2026-12-05), but `portfolixir.portfolios.set_cash_target` without a `view` still
 steers the Gesamt cash target, so it keeps the same effect as the legacy
 portfolio `cash_target_weight` field. All cash targets and target weights are
 exposed and accepted as Decimal strings.

@@ -113,6 +113,8 @@ then measured against the portion you actually steer, so the unallocated share
 is not spread across the categories that do carry a target as deviations you
 cannot act on. A warning is reserved for the two states that really are wrong:
 a plan summing to **more** than 100%, and a position-vs-category conflict.
+What counts into the sum, and what a target is compared as in a plan short of
+100%, is under [What a plan sums to](#what-a-plan-sums-to).
 
 Each category on the **Classifications** page also states what it **cost**, what
 it is **worth** now and what it has **made** — in euro and as a percentage. The
@@ -231,9 +233,9 @@ and its head says which ("for view Long-term" beside **Target plan** / German *f
 Ansicht Langfrist*; "for view Everything" with no view picked, the
 portfolio-wide plan that behaves like a single global target set). Since
 #1091 the section has no selector of its own: picking another chip loads that
-`(view, classification)` plan's stored weights and cash target — Everything
-and each named view carry **independent** plans, so the same tree can hold a
-different 100% plan per view, or none.
+`(view, classification)` plan's stored weights and that view's cash target —
+Everything and each named view carry **independent** plans, so the same tree
+can hold a different 100% plan per view, or none.
 
 The states are:
 
@@ -252,22 +254,41 @@ The states are:
   target stands below them as a row without a field ("changed above, counts
   here"). **Save plan** writes the category and position targets and never the
   cash target. A live **Σ** footer names both parts ("Σ Categories 95 % + cash
-  target 5 %") and sums the category
-  weights plus the cash target, updating on input: a ✓ at exactly 100%, a ✗
+  target 5 %") and shows the plan's sum, the one figure Wealth, the Overview
+  and the API read as well (see [What a plan sums to](#what-a-plan-sums-to)),
+  updating on input: a ✓ at exactly 100%, a ✗
   with the yellow mismatch cue above 100%. A plan under 100% is a choice, not
   an error (ADR-0040): the Σ carries no mark, and a muted last row **Not
   allocated** (*Nicht verteilt*) shows what the plan leaves unallocated. A
   parent category whose
-  children carry weights shows their sum beside its name (**children Σ**),
-  in the mismatch colour when it disagrees with the parent's own weight; it
+  children carry targets shows their sum beside its name (**children Σ**).
+  A parent whose own field is blank counts with that sum; one with a weight
+  of its own counts with its weight, and the children Σ stands in the
+  mismatch colour when the two disagree. It
   follows every input as the Σ footer does (a child that follows its position
   targets counts with their sum), and it never blocks saving.
-- **Delete plan** (*Plan löschen*) removes the view's plan of this tree. The
+- **Delete plan** (*Plan löschen*) deletes the version the screen shows, with
+  its category and position targets. The page names that version and the
+  status it loaded it with: if another tab or the agent activated or archived
+  it in the meantime, nothing is deleted, the answer at the top of the page
+  says which of the two happened ("Not deleted: “…” was activated in the
+  meantime and steers this view. It is shown as it is now; delete it again if
+  it should go."), and the editor shows the version as it is now. The
   view's cash target stays and keeps steering: the Wealth page then shows the
   cash row with its target and drift and no category targets, and the
-  confirmation and the empty state say so. The page falls back to
-  actual-only only when the view has no cash target either (no target, no
-  drift).
+  confirmation and the empty state say so ("The categories have no target.
+  Cash is measured against the view's cash target: 5 %."). The page falls
+  back to actual-only only when the view has no cash target either (no
+  target, no drift).
+
+**A built-in tree has no plan editor.** Asset class and Currency can carry
+a plan all the same: it is written over the API or by the agent
+(`portfolixir.targets.set`), and the tree's page says so where the editor
+would stand. Wealth's no-plan hint says the same sentence instead of linking
+to a page without an editor. The row **Cash target of the view** stands only
+in the Target plan section, so on a built-in tree's page there is none; the
+view's cash target is set on the page of a tree of your own, or over the
+API.
 
 Weights are entered and shown as **percentages** (e.g. `60`), stored as
 fractions in `[0, 1]`. Inputs are labelled and keyboard-focusable, and the same
@@ -281,13 +302,126 @@ input — the same form, one **Save plan**, one live **Σ**. A category opens by
 itself when any of its positions carries a target. Once a position under a
 category carries a target, the category's own field turns into a dashed,
 read-only **Σ positions** figure: the category *is* the sum of its positions
-(ADR-0030 §2), and the Σ footer counts that sum in its place. Saving writes the
-category's own weight to that sum too, so the Wealth page's "position targets
-and category weight disagree" note is resolved by saving here. **An empty
+(ADR-0030 §2), and the Σ footer counts that sum in its place. **An empty
 position field means "no position target"** — never zero: clearing a stored
 position's field and saving deletes that target and hands the steering back to
 the category, while `0` is a target of zero and is kept. Closing a category's
 positions only hides the rows; their values still save.
+
+#### What a plan sums to
+
+One rule says what a category's target is and what a plan sums to, and the
+plan editor, Wealth, the Overview, your own rules, the API and the MCP
+tools all read that one answer (ADR-0040, amendment of 2026-12-05; before
+Sprint 37 the editor rolled a blank parent up from its children, and every
+other surface counted it as 0).
+
+**A category's target has three sources, in this order, at any level of the
+tree:**
+
+1. the sum of its position targets, where it has any;
+2. else its own weight, where one is stored, an explicit 0 % included;
+3. else the sum of its children's targets, where at least one child has one.
+
+A category with none of the three has no target. A **blank parent** — a
+category without a weight of its own over children that carry targets —
+therefore counts with their sum, and a blank child over targeted
+grandchildren counts into its parent the same way. A parent whose own weight
+and whose children's sum disagree counts with its own weight, and the
+children Σ shows the other figure beside it.
+
+**The plan's sum is the sum of the top-level categories' targets plus the
+view's cash target.** The remainder is 100 % minus that sum: the row **Not
+allocated**, computed on every read and never stored. A sum below 100 % is a
+choice, a sum above it is marked as a mistake. On the built-in Currency tree
+cash sits inside the currency categories, so the cash target is not added
+to the sum there.
+
+**The cash target counts as a share of the whole portfolio and is never
+scaled.** The cash row's drift is its actual weight minus the target as
+entered, in every plan.
+
+**In a plan short of 100 % the targeted categories fill what the cash target
+leaves.** Where the sum S is above 0 and below 100 % and c is the cash
+target, a category's or a position's target t is compared as
+t × (1 − c) / (S − c). Without a cash target that is t / S. At a sum of
+100 % it is t, and above 100 % nothing is scaled. Two exceptions: on the
+Currency tree the cash target counts as 0 in this formula, since it is no
+part of the sum there; and a position target on a security filed in no
+category is compared as stored. A view that steers by a cash target alone
+scales nothing: its cash row drifts against the target, and its categories
+have no target.
+
+**No target, no drift.** A category the plan gives no target, and the cash
+row without a stored cash target, show a dash for target and for drift, and
+a category without a target passes no rebalancing hint to its securities
+and is never selected by a drift threshold. A security with a position
+target of its own keeps its own drift and hint. A stored 0 % is a target: the row drifts by its whole actual
+weight (ADR-0023, amendment of 2026-12-05).
+
+Worked examples, in percent of the whole portfolio:
+
+| Plan | Held | Sum, remainder | Drift |
+| --- | --- | --- | --- |
+| Core 60, Satellite blank over 25 and 15 | 60 / 25 / 15 | 100, 0 | Satellite's target is 40, from its children; every drift is 0 |
+| A blank parent over Core 50 and Satellite 10; cash target 40 | 50 / 10 / cash 40 | 100, 0 | the parent's target is 60; every drift is 0 |
+| Cash target 5, no category target | one category 92, cash 8 | 5, 95 | cash +3.0 pp; the category has no drift |
+| Core 55, cash target 5 | Core 95, cash 5 | 60, 40 | Core is compared as 55 × 0.95 / 0.55 = 95, drift 0; cash 5 against 5, drift 0 |
+| A 30, B 30, no cash target | 50 / 50 | 60, 40 | each is compared as 30 / 0.6 = 50, drift 0 |
+
+#### What a save writes and clears
+
+**Save plan** sends back what the form carried, and one set of rules decides
+what is written and what is cleared. The rules are the store's, not the
+page's (ADR-0030, amendment of 2026-12-05):
+
+- **A blank category field that the form carried clears its stored row.** A
+  blank field without a stored row writes nothing, so a blank parent stays
+  blank; `0` is a target of zero and is stored. A field sent back with the
+  stored weight is not written again.
+- **A blank position field clears that position's target**; one sent back
+  with the stored weight is left as it is.
+- **A category with position targets takes no weight from the form.** When
+  the save writes or clears one of its position targets, the category's own
+  stored row follows their sum. When the save changes none of them, the row
+  is left alone, also where it disagrees with the sum because another writer
+  (the API, the agent) stored it beside the positions. The Wealth page's
+  note "The position targets steer in …: their sum overrides the stored
+  category weight." then stays until a save here changes one of that
+  category's position targets, or the category's row is deleted, or set to
+  the sum, over the API.
+- When a save clears a category's **last** position target and no weight is
+  typed for the category, the category's weight that only followed their sum
+  is removed with them, so the category is left without a target rather than
+  holding a figure nobody typed.
+- A **stale** position row (its security was moved to another category
+  since) still shows where it was filed; sent back unchanged it is left as
+  it is, and changing it is refused with the reason — clear it there
+  instead.
+- **A save that changes nothing writes nothing**: no row, no journal entry
+  and no plan, and the page answers "No changes to save." where it otherwise
+  answers "Plan saved".
+
+**Copy from another view… replaces the plan.** The picker prefills the
+editor with the source plan's category and position weights, and never a
+cash target; nothing is written until **Save plan**. Over an existing plan
+that save stores the copied rows and clears every stored row the copy does
+not have, in the same transaction, and a note under the form says before the
+save how many rows go: "Saving replaces this plan with the copy: 3 stored
+rows are removed." The figure is the save's own count and follows what is
+typed after the copy. A copy into a view without a plan has nothing to
+replace and shows no note.
+
+**The editor follows the tree.** Creating, moving or deleting a category,
+or assigning or unassigning a security, in the tree above the editor loads
+the plan again with the tree: the Σ counts the tree as it is now, a deleted
+category's target leaves the sum, a moved category is summed where it now
+sits, and a security just assigned is offered as a position row. What was
+typed and not yet saved is kept where its row still exists, a blank
+included; a field whose row is gone goes with it; a row that is new shows
+what is stored for it. A pending copy stays pending, and its note is counted
+again against the tree as it is now. Renaming or recolouring a category
+changes nothing in the plan.
 
 A save is **one transaction**: a refused save — a target above 100 %, a
 security filed under a category it no longer sits in — changes nothing, the
@@ -300,15 +434,9 @@ refusal on screen is the one that names the row. The answer to a save
 stands at the top of the page. A refusal is brought into view and takes the
 focus, and the input it names is marked as invalid until the next answer;
 dismissing the refusal returns the focus to that input. "Plan saved" shows
-there without moving the page. When a save
-clears a category's **last** position target and no weight is typed for the
-category, the category's weight that only followed
-their sum is removed with them, so the category is left without a target rather
-than holding a figure nobody typed. A **stale** position row (its security was
-moved to another category since) still shows where it was filed; sent back
-unchanged it is left as it is, and changing it is refused with the reason —
-clear it there instead. **Copying a plan from another view** copies its position
-targets as well.
+there without moving the page. The cash target's own row answers the same
+way: "Cash target of the view saved: 5 %.", or "Cash target of the view
+cleared." for a blank field.
 
 #### Plan versions: duplicate, draft, activate
 
@@ -383,18 +511,22 @@ hints** — read-only, never blocking a save:
 - A subtle line under each parent that has child targets reads
   *subcategories: X% of Y%*, where X is the sum of the direct children's
   targets and Y is the parent's own target. It turns **yellow** when X and Y
-  differ.
-- The allocation header shows *Σ target top level: Z%* — the sum of the
-  top-level categories' targets **plus the cash target** — highlighted when Z is
-  not 100%.
+  differ. Under a parent without a weight of its own it reads
+  *subcategories Σ X% (no own weight)*: the parent's target is that sum, so
+  there is nothing to disagree with.
+- The allocation header shows *Σ target top level: Z%* — the plan's sum, the
+  top-level categories' targets **plus the cash target** — in the warning
+  colour only when Z is above 100 %; below 100 % it adds "— drift against
+  the allocated portion" where a target was scaled.
 
 Equality is checked exactly (to the stored weight precision), so a hint only
 highlights when the numbers genuinely differ. The hints are guidance only; the
-target save path is unchanged and never rejects freely chosen weights.
+target save path never rejects freely chosen weights.
 
-**Cash is part of the allocation.** A portfolio can store a **cash target**
+**Cash is part of the allocation.** A view can store a **cash target**
 (`cash_target_weight`, e.g. 5%) — the target share of cash inside the same 100%
-basis as the categories. With a cash target set, the allocation's 100% basis is
+basis as the categories, measured against the whole portfolio and never
+scaled. With a cash target set, the allocation's 100% basis is
 **securities (within the active view) + the deployable cash** (free-cash accounts
 with a non-negative balance). The drift table then shows
 a dedicated **Cash** row in its own neutral colour with the cash actual, target

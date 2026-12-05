@@ -3283,6 +3283,139 @@ defmodule Portfolixir.DocsTest do
 
   # --- S37 L1 end ---
 
+  # --- S37 D1 begin ---
+  # User story (Sprint 37 D1; plan D-6; ADR-0040, ADR-0030 and ADR-0023,
+  # amendments of 2026-12-05):
+  # As the operator who steers by a target plan, and the agent that reads
+  # and writes it,
+  # I want the handbook and the API reference to say what a plan sums to,
+  # what a save writes and clears, what "Delete plan" leaves and which
+  # fields name a row's target and the target its drift was measured
+  # against,
+  # so that a figure on Wealth or in a payload can be worked out from the
+  # documentation, and no page describes the rules the sprint replaced.
+  #
+  # Acceptance criteria:
+  # - The look-up page for plans has a section on the plan's sum (the three
+  #   sources of a category's target at any level, the sum with the view's
+  #   cash target, the scaling beside the cash target with its two
+  #   exceptions) and one on the save's rules, in English and German.
+  # - Wealth's page says a blank parent counts with its children, when the
+  #   no-plan hint links and when it names the API, and that a view with a
+  #   cash target is not actual-only.
+  # - The Off-target card counts a drift of at least 5 pp.
+  # - The API reference names target_source, has_target, drift_target_weight
+  #   and the nullable drifts on the allocation read, the min_drift example
+  #   of the position targets read, and how an entry write differs from the
+  #   editor's save.
+  # - The upgrade notes name the blank parent's row figures and what the
+  #   plan editor's save now stores.
+  # - The sentences of the replaced rules are gone.
+  test "the handbook and the API reference describe a plan as Sprint 37 built it (S37 D1)" do
+    for {path, fragments, gone} <- [
+          {"docs/handbook/classifications-and-targets.md",
+           [
+             "#### What a plan sums to",
+             "else its own weight, where one is stored, an explicit 0 % included",
+             "else the sum of its children's targets, where at least one child has one",
+             "The plan's sum is the sum of the top-level categories' targets plus the view's cash target",
+             "t × (1 − c) / (S − c)",
+             "a position target on a security filed in no category is compared as stored",
+             "| Core 60, Satellite blank over 25 and 15 |",
+             "#### What a save writes and clears",
+             "A blank category field that the form carried clears its stored row",
+             "\"No changes to save.\"",
+             "\"Saving replaces this plan with the copy: 3 stored rows are removed.\"",
+             "deletes the version the screen shows",
+             "A built-in tree has no plan editor"
+           ], ["resolved by saving here", "highlighted when Z is not 100%"]},
+          {"docs/de/handbook/classifications-and-targets.md",
+           [
+             "#### Worauf ein Plan summiert",
+             "sonst ihr eigenes Gewicht, wo eines gespeichert ist, ein ausdrückliches 0 % eingeschlossen",
+             "sonst die Summe der Ziele ihrer Unterkategorien, wo mindestens eine davon eines hat",
+             "Die Summe des Plans ist die Summe der Ziele der Kategorien der obersten Ebene plus das Cash-Ziel der Ansicht",
+             "t × (1 − c) / (S − c)",
+             "ein Positionsziel auf einem Wertpapier, das in keiner Kategorie liegt, wird wie gespeichert verglichen",
+             "| Core 60, Satellite leer über 25 und 15 |",
+             "#### Was ein Speichern schreibt und löscht",
+             "Ein leeres Kategoriefeld, das das Formular trug, löscht seine gespeicherte Zeile",
+             "„Keine Änderungen zu speichern.“",
+             "„Speichern ersetzt diesen Plan durch die Kopie: 3 gespeicherte Zeilen werden entfernt.“",
+             "löscht die Version, die der Bildschirm zeigt",
+             "Ein vordefinierter Baum hat keinen Plan-Editor"
+           ], ["durch das Speichern hier erledigt", "hervorgehoben, wenn Z nicht 100 %"]},
+          {"docs/handbook/wealth.md",
+           [
+             "*subcategories Σ 40% (no own weight)*",
+             "A view with a cash target is never actual-only",
+             "\"A target plan on a built-in tree is written over the API or by the agent (portfolixir.targets.set).\"",
+             "target × (1 − cash target) / (sum − cash target)"
+           ], ["targets deeper in the tree"]},
+          {"docs/de/handbook/wealth.md",
+           [
+             "*Unterkategorien Σ 40% (kein eigenes Gewicht)*",
+             "Eine Ansicht mit Cash-Ziel ist nie nur IST",
+             "„Ein Soll-Plan auf einem vordefinierten Baum wird über die API oder vom Agenten geschrieben (portfolixir.targets.set).“",
+             "Ziel × (1 − Cash-Ziel) / (Summe − Cash-Ziel)"
+           ], ["Ziele tiefer im Baum"]},
+          {"docs/handbook/overview-and-dashboards.md",
+           ["allocation drift is at least **±5 percentage points**"], ["drift exceeds"]},
+          {"docs/de/handbook/overview-and-dashboards.md",
+           ["mindestens **±5 Prozentpunkte** beträgt"], ["**±5 Prozentpunkte** überschreitet"]},
+          {"docs/integration/api-and-mcp.md",
+           [
+             "`target_source` (`\"positions\"`, `\"own\"`, `\"children\"` or `null`)",
+             "`has_target` (boolean)",
+             "`drift_weight` and `drift_value` are `null` where `has_target` is `false`",
+             "`target_weight × (1 − cash target) / (top_level_target_sum − cash target)`",
+             "`target_weight` `\"0.3\"`, `drift_target_weight` `\"0.48\"` and `drift_weight` `\"-0.18\"`",
+             "**The two doors (ADR-0030, amendment of 2026-12-05).**",
+             "An entry write applies none of the plan editor's save rules",
+             "`DELETE /api/v1/portfolios/:portfolio_id/targets/:category_id`"
+           ],
+           [
+             "which explains a `0` `top_level_target_sum`",
+             "or `0` when unset; see the cash-target"
+           ]},
+          {"docs/de/integration/api-and-mcp.md",
+           [
+             "`target_source` (`\"positions\"`, `\"own\"`, `\"children\"` oder `null`)",
+             "`has_target` (Boolean)",
+             "`drift_weight` und `drift_value` sind `null`, wo `has_target` `false` ist",
+             "`target_weight × (1 − Cash-Ziel) / (top_level_target_sum − Cash-Ziel)`",
+             "`target_weight` `\"0.3\"`, `drift_target_weight` `\"0.48\"` und `drift_weight` `\"-0.18\"`",
+             "**Die zwei Türen (ADR-0030, Ergänzung vom 2026-12-05).**",
+             "Ein Eintrag wendet keine der Speicherregeln des Plan-Editors an",
+             "`unallocated_remainder`"
+           ], ["die eine `top_level_target_sum` von `0` über"]},
+          {"docs/home-deployment.md",
+           [
+             "**The plan editor's save follows stated rules** (#1520, #1521, #1533, #1532",
+             "`child_target_sum` counts a blank child over targeted grandchildren",
+             "applies none of these rules"
+           ], []},
+          {"docs/de/home-deployment.md",
+           [
+             "**Das Speichern im Plan-Editor folgt festen Regeln** (Issues #1520, #1521, #1533 und #1532",
+             "`child_target_sum` zählt eine leere Unterkategorie über Enkeln mit Ziel mit",
+             "wendet keine dieser Regeln an"
+           ], []}
+        ] do
+      doc = path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
+
+      for fragment <- fragments do
+        assert doc =~ fragment, "#{path} misses: #{fragment}"
+      end
+
+      for sentence <- gone do
+        refute doc =~ sentence, "#{path} still says: #{sentence}"
+      end
+    end
+  end
+
+  # --- S37 D1 end ---
+
   # --- S29 D1 begin ---
   # User story (#1414, Sprint 29 D1; the owner's answer of 2026-11-07 to
   # OQ-1):

@@ -1043,7 +1043,11 @@ without a cash target. For an agent, the allocation read
 every category row, which says where its target comes from (`positions`,
 `own`, `children`, or null), and `drift_target_weight` on every category
 row, the cash row and every position with a target, the target its drift was
-measured against. The position targets read with `min_drift=`
+measured against. On the row of a category left blank over targeted children
+`target_weight` is their sum, where it was 0, and `child_target_sum` counts a
+blank child over targeted grandchildren, where it left it out;
+`deep_target_sum` stays and is `top_level_target_sum` minus the cash target.
+The position targets read with `min_drift=`
 (`portfolixir.targets.list_positions`) serves the same `drift_target_weight`
 beside each row's `drift_weight`. The policy findings read these drifts and
 are computed
@@ -1084,6 +1088,23 @@ of the duplicate, activate, rename and delete answers no longer carry
 with `GET /api/v1/portfolios/:portfolio_id/cash_target`
 (`portfolixir.portfolios.cash_target`) and clear it with a `PUT` of `null`.
 A copy of a plan carries no cash target.
+
+**The plan editor's save follows stated rules** (#1520, #1521, #1533, #1532;
+ADR-0030, amendment of 2026-12-05; the same release). No served figure moves
+with them, but what a click stores does. A category field left blank now
+clears its stored weight, where the row stayed. A category with position
+targets follows their sum only when the save changes one of its positions,
+so a save no longer rewrites a weight the API stored beside them, and a save
+with nothing changed writes nothing and answers "No changes to save."
+"Copy from another view…" over an existing plan replaces it, where it stored
+both plans' rows together, and says before the save how many rows go. The
+editor follows the tree after a category or an assignment changes above it
+and keeps what was typed. "Delete plan" deletes the version on the screen
+and refuses when that version was activated or archived in the meantime. On
+a built-in tree, whose page has no plan editor, Wealth's no-plan hint names
+the API and the agent (`portfolixir.targets.set`) instead of linking there.
+`PUT /api/v1/portfolios/:portfolio_id/targets` is unchanged: it stores the
+entries it is given and applies none of these rules.
 
 Upgrading from 0.15.x or earlier, four changes of the security pass reach an
 instance that already runs. Check them before the `up`:

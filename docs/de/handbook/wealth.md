@@ -178,17 +178,30 @@ Filter, den API und MCP als `min_drift=` anbieten (dort ein Gewichtsanteil:
 Worauf sich die Prozentpunkte beziehen, ist wichtig, wenn ein Plan bewusst
 nicht auf 100 % summiert: Die Chips nutzen **dieselbe Drift** wie die
 Drift-Spalte und die Aufmerksamkeitsliste des Dashboards — und die wird nach
-ADR-0040 gegen den auf den zugeordneten Anteil normierten Plan gemessen, nicht
-gegen die rohe Soll-Spalte. Bei einem Plan mit 83 % Summe ist eine Kategorie
+ADR-0040 gegen den verteilten Anteil gemessen: Jedes Kategorie- und
+Positionsziel wird zuerst hochgerechnet, verglichen wird nicht mit der rohen
+Soll-Spalte. Bei einem Plan mit 83 % Summe und ohne Cash-Ziel ist eine
+Kategorie
 mit 21,2 % Ist gegen 55 % gespeichertes Soll also 45 pp entfernt, nicht 34 —
 und Chips, Drift-Spalte, Dashboard und `min_drift=` sind sich über diese Zahl
-einig. Die Grundlagenzeile sagt das dort, wo die Zahl gelesen wird: Hinter der
+einig. Trägt der Plan ein Cash-Ziel, füllen die Kategorien mit Ziel, was es
+übrig lässt: Ein Ziel wird als
+Ziel × (1 − Cash-Ziel) / (Summe − Cash-Ziel) verglichen, und die Cash-Zeile
+wird mit ihrem Ziel wie eingegeben verglichen, nie hochgerechnet (die Regel,
+ihre zwei Ausnahmen und durchgerechnete Beispiele stehen unter
+[Worauf ein Plan summiert](/de/handbook/classifications-and-targets.html#worauf-ein-plan-summiert)).
+Die Grundlagenzeile sagt das dort, wo die Zahl gelesen wird: Hinter der
 Σ der obersten Ebene steht **„— Abweichung gegen den verteilten Anteil"**,
-sobald der Plan weniger als 100 % verteilt, und die Σ steht nur dann in der
+sobald ein Kategorie- oder Positionsziel hochgerechnet wurde — ein Plan, der
+weniger als 100 % verteilt und einer Kategorie ein Ziel gibt; eine Ansicht,
+die allein mit einem Cash-Ziel steuert, rechnet nichts hoch —, und die Σ
+steht nur dann in der
 Warnfarbe, wenn der Plan **mehr** als 100 % verteilt — ein Plan mit bewusstem
 Rest ist kein Fehler (Issue #875). Das ⓘ der Drift-Spalte sagt es ebenfalls und
 rechnet eine Zahl vor: In einem Plan, der 80 % verteilt, zählen 40 % Soll als
-50 % (Issue #911). Ein Umschalter **Baum |
+50 % (Issue #911); neben einem Cash-Ziel ergänzt der Satz, dass die
+Kategorien füllen, was das Cash-Ziel übrig lässt, und dass das Cash-Ziel wie
+eingegeben verglichen wird. Ein Umschalter **Baum |
 Positionen** — ein Segment-Schalter, dessen aktive Option gefüllt ist —
 tauscht die Hierarchie gegen eine flache Rebalancing-Arbeitsliste:
 eine Zeile je Wertpapier (inkl. Cash) mit der Kategorie als Kontext,
@@ -202,7 +215,12 @@ ein eigenes Soll und ist nie „Nicht zugeordnet". Eine Kategorie mit direkt zug
 ihre Wertpapiere auf — jedes mit Wert, Gewicht, seinem Anteil an der
 Kategorie-Drift und einem reinen **Anzeige-Rebalancing-Hinweis**: die indikative
 Stückzahl, die zum Bewertungskurs zu verkaufen (positive Drift) oder zu kaufen
-(negative) wäre, um die Lücke zu schließen (ADR-0023). Ein Hinweis, der auf
+(negative) wäre, um die Lücke zu schließen (ADR-0023). Eine Kategorie, der
+der Plan kein Ziel gibt, hat keine Drift — ihre Zellen Soll und Drift zeigen
+einen Strich, wie die der Cash-Zeile ohne Cash-Ziel — und damit keine Drift
+zu verteilen: Ihre Wertpapiere tragen keinen Hinweis, außer eines hat ein
+eigenes Positionsziel. Ein als 0 % gespeichertes Ziel ist ein Ziel, und
+seine Zeile driftet um ihr ganzes Gewicht. Ein Hinweis, der auf
 zwei Stellen gerundet null Stück ergibt, wird nicht gezeigt; die Drift
 bleibt. Der Hinweis modelliert
 keine Gebühren oder Steuern, und hinter ihm steht bewusst kein Order-Knopf —
@@ -231,10 +249,13 @@ Wertpapier wurde verschoben oder die Zuordnung entfernt), nennt eine
 ein Konflikt mit Schweregrad Problem, ein veraltetes Ziel mit Achtung), und
 die betroffene Positions-Zeile selbst trägt einen Chip *veraltetes Soll*. Ein gehaltenes, aber nicht
 zugeordnetes Wertpapier mit einem (veralteten) Positions-Ziel zeigt dieses
-Ziel auch an seiner Zeile im Bereich *Nicht zugeordnet*. Trägt keine
-Top-Level-Kategorie ein Ziel, wohl aber tiefere Kategorien, ergänzt die
-Σ-Kopfzeile die Summe der tieferen Ziele („Ziele tiefer im Baum") statt ein
-nacktes 0 % zu zeigen. Der Cash-Abschnitt
+Ziel auch an seiner Zeile im Bereich *Nicht zugeordnet*. Eine
+Elternkategorie ohne eigenes Gewicht zählt mit der Summe der Ziele ihrer
+Unterkategorien, auf jeder Ebene: Ihre Soll-Spalte zeigt diese Summe, die
+Zeile unter ihrem Namen lautet
+*Unterkategorien Σ 40% (kein eigenes Gewicht)*, und die Σ-Kopfzeile zählt
+sie mit, sodass kein Plan oben 0 % zeigt, während er darunter steuert. Der
+Cash-Abschnitt
 listet den Saldo jedes Kontos nur lesend und verlinkt auf **Konten & Depots**:
 dort zeigt jede Geldkonto-Zeile ihren Saldo mit dem Datum seiner letzten
 Buchung (*letzte Buchung 31.03.2026*: der Saldo ist der heutige, das Datum
@@ -294,27 +315,39 @@ Strategie-Ansichten, PP-Migrationsgewohnheiten) stehen im Leitfaden
 [Buckets & Ansichten](/de/guides/buckets-and-views.html).
 
 **Die SOLL-Seite folgt der aktiven Sicht (ADR-0020).** Die Spalten Ziel, Drift
-und *Σ target top level* der Drift-Tabelle spiegeln den **Plan der aktiven
+und *Σ Soll oberste Ebene* der Drift-Tabelle spiegeln den **Plan der aktiven
 Sicht** für die gewählte Klassifizierung wider — IST und SOLL bewegen sich immer
 zusammen. Beim Wechsel des **Sicht-Umschalters** oben auf der Seite springen
 beide Seiten gleichzeitig auf den Plan dieser Sicht, sodass nie zwei Pläne zu
 einer Σ über 100 % oder einer Geisterzeile vermischt werden. Die eingebaute
 Ansicht **Alles** (früher *Total*) liest den portfolioweiten Plan ohne Ansicht. Ein dezenter Punkt auf einem
 Sicht-Chip markiert die Sichten, die bereits einen Plan für die aktuelle
-Klassifizierung tragen, sodass gesteuerte und reine IST-Sichten auf einen
-Blick unterscheidbar sind.
+Klassifizierung oder ein Cash-Ziel tragen, sodass gesteuerte und reine
+IST-Sichten auf einen Blick unterscheidbar sind.
 
-**Kein Plan für die aktive Ansicht?** Hat die aktive Ansicht keinen Plan für die
-gewählte Klassifizierung, bleibt die Allokation **nur IST**: Sunburst und die
+**Kein Plan für die aktive Ansicht?** Hat die aktive Ansicht weder einen Plan
+für die gewählte Klassifizierung noch ein Cash-Ziel, bleibt die Allokation
+**nur IST**: Sunburst und die
 Spalten Wert/Ist zeigen weiter die tatsächliche Aufteilung, aber es gibt keine
 Spalten Ziel, Drift oder Σ. An ihrer Stelle erklärt ein Hinweis — *Kein Soll-Plan
-für diese Ansicht* — die leere SOLL-Seite und **verlinkt direkt in den
+für diese Ansicht* — die leere SOLL-Seite. Auf einem eigenen Baum **verlinkt
+er direkt in den
 Klassifizierungs-Plan-Editor, mit dieser Ansicht und Klassifizierung bereits
 vorausgewählt** (`/classifications/<id>?view=<Ansicht>`, der eigene Parameter
 des Ansichten-Umschalters), sodass sich der Plan anlegen lässt, ohne beides
-erneut zu wählen.
-Auch das Ziel der Cash-Zeile stammt aus dem Cash-Ziel des Plans der aktiven Ansicht
-(oder zeigt einen Strich, wenn keines gesetzt ist).
+erneut zu wählen. Auf einem vordefinierten Baum (Anlageklasse, Währung),
+dessen Seite keinen Plan-Editor hat, trägt der Hinweis keinen Link und sagt
+stattdessen, wo ein solcher Plan geschrieben wird: „Ein Soll-Plan auf einem
+vordefinierten Baum wird über die API oder vom Agenten geschrieben
+(portfolixir.targets.set).“
+
+**Eine Ansicht mit Cash-Ziel ist nie nur IST.** Das Cash-Ziel gehört der
+Ansicht und gilt für jeden Baum. Ohne Plan für den gewählten Baum bleiben
+darum die Spalten Ziel und Drift und die Σ: Die Cash-Zeile zeigt das
+Cash-Ziel der Ansicht und ihre Drift dagegen, und jede Kategorie zeigt für
+beides einen Strich, weil eine Zeile ohne Ziel keine Drift hat. Das Ziel der
+Cash-Zeile ist immer das Cash-Ziel der aktiven Ansicht, oder ein Strich,
+wenn keines gesetzt ist.
 
 Die Seite zeichnet sich sofort und berechnet ihre Zahlen **asynchron**; jeder
 Abschnitt füllt sich, sobald seine Daten bereit sind. Der teure tägliche

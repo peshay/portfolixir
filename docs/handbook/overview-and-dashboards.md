@@ -358,8 +358,8 @@ loss, a warning as one line rather than a box, and a footer of one line.
   template's) Wealth's stacked chart by category; "Full view →" opens
   Wealth's chart on the same period. **Allocation and drift** shows each
   top-level category of the steering tree and cash with its actual and
-  target weight, its drift with a bar, and, for the categories beyond
-  ±5 pp, the amount that would close each gap in the column "≈ to
+  target weight, its drift with a bar, and, for the categories at least
+  ±5 pp off, the amount that would close each gap in the column "≈ to
   target" (deeper levels on the line under the table, "display only, no
   order"): the drift in money with its sign turned (ADR-0023), never an
   order; the plan it measures against is the footer's line; "Edit
@@ -429,7 +429,7 @@ that pointer ending the note after the sentences it helps with; two
 securities of one name are each named with their ISIN (issue #1320) —
 an **Off target** list (issue #718 — the
 card is named for what it contains, per UX-DR21) — every targeted category whose
-allocation drift exceeds **±5 percentage points** (ADR-0023 sign: positive =
+allocation drift is at least **±5 percentage points** (ADR-0023 sign: positive =
 overweight), worst first, each row carrying a decorative drift bar around
 zero beside its text and linking into the Wealth area's Allocation & targets
 tab, under a basis line naming the view, classification tree and
