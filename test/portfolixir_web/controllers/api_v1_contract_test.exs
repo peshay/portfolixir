@@ -182,6 +182,22 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
                  &1 =~ "classification_id is null" and &1 =~ "(#1531)")
            )
 
+    # The closing act: the row a view's cash target is stored on is no
+    # version, and the four version endpoints answer 404 for its id.
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(
+                 &1,
+                 "DELETE /api/v1/plans/:id (portfolixir.plans.delete), POST " <>
+                   "/api/v1/plans/:id/duplicate (portfolixir.plans.duplicate), POST " <>
+                   "/api/v1/plans/:id/activate (portfolixir.plans.activate) and PATCH " <>
+                   "/api/v1/plans/:id (portfolixir.plans.rename), changed: 404 for the id " <>
+                   "of the row whose classification_id is null"
+               ) and &1 =~ "answered 200, and 201 for the duplicate" and
+                 &1 =~ "took the view's cash target" and
+                 &1 =~ "PUT /api/v1/portfolios/:portfolio_id/cash_target")
+           )
+
     # --- S37 L1 end ---
 
     # Sprint 35's sprint PR (version 36), found by version from Sprint 37

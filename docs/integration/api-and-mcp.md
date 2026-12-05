@@ -4331,6 +4331,10 @@ Example account payloads:
   `classification_id` is `null` is where a view's cash target is stored, not
   a version of a tree; it is listed because the read lists every plan row of
   the portfolio, and a read scoped with `classification_id` leaves it out.
+  The four version endpoints below (duplicate, activate, rename, delete)
+  answer `404` for its id and write nothing: the cash target is written and
+  cleared through `PUT /api/v1/portfolios/:portfolio_id/cash_target` alone,
+  and the row goes with its view when the view is deleted.
   Optional
   `classification_id` scopes to one tree; a value that is not an id is
   ignored, and every plan is listed. Only the **active** plan of a scope

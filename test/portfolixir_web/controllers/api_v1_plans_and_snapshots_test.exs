@@ -137,6 +137,80 @@ defmodule PortfolixirWeb.ApiV1PlansAndSnapshotsTest do
            |> json_response(200) == %{"data" => %{"cash_target_weight" => "0.05"}}
   end
 
+  # User story (Sprint 37 closing act, L; ADR-0027, note of 2026-12-05):
+  # As an agent that takes a plan id from the plans read,
+  # I want the version endpoints to refuse the row a view's cash target is
+  # stored on,
+  # so that deleting, copying, activating or renaming "a plan" can never
+  # take the view's cash target with it.
+  #
+  # Acceptance criteria:
+  # - DELETE, duplicate, activate and PATCH on the row whose
+  #   `classification_id` is null answer 404, and nothing is written.
+  # - The view's cash target reads as before after each of them.
+  # - `PUT …/cash_target` with null still clears it.
+  describe "the row a view's cash target is stored on is no version (S37 closing act)" do
+    defp cash_row(conn, portfolio) do
+      conn
+      |> put_json("/api/v1/portfolios/#{portfolio.id}/cash_target", %{
+        "cash_target_weight" => "0.05"
+      })
+      |> json_response(200)
+
+      %{"data" => %{"plans" => plans}} =
+        conn |> get_json("/api/v1/portfolios/#{portfolio.id}/plans") |> json_response(200)
+
+      [row] = Enum.filter(plans, &is_nil(&1["classification_id"]))
+      row
+    end
+
+    defp cash_target(portfolio), do: Targets.get_cash_target(portfolio.id)
+
+    test "a delete answers 404 and leaves the cash target", %{conn: conn} do
+      %{portfolio: portfolio} = plan_world()
+      row = cash_row(conn, portfolio)
+
+      assert conn |> delete_json("/api/v1/plans/#{row["id"]}") |> json_response(404)
+      assert cash_target(portfolio) == Decimal.new("0.05")
+    end
+
+    test "a duplicate answers 404, so no copy can be activated over it", %{conn: conn} do
+      %{portfolio: portfolio} = plan_world()
+      row = cash_row(conn, portfolio)
+      before = length(Targets.list_plans(portfolio.id))
+
+      assert conn |> post_json("/api/v1/plans/#{row["id"]}/duplicate", %{}) |> json_response(404)
+      assert length(Targets.list_plans(portfolio.id)) == before
+      assert cash_target(portfolio) == Decimal.new("0.05")
+    end
+
+    test "activate and rename answer 404 and leave the row as it is", %{conn: conn} do
+      %{portfolio: portfolio} = plan_world()
+      row = cash_row(conn, portfolio)
+
+      assert conn |> post_json("/api/v1/plans/#{row["id"]}/activate", %{}) |> json_response(404)
+
+      assert conn
+             |> patch_json("/api/v1/plans/#{row["id"]}", %{"name" => "Mine"})
+             |> json_response(404)
+
+      {:ok, stored} = Targets.fetch_plan(row["id"])
+      assert stored.name == row["name"]
+      assert cash_target(portfolio) == Decimal.new("0.05")
+    end
+
+    test "the cash target is cleared through its own endpoint", %{conn: conn} do
+      %{portfolio: portfolio} = plan_world()
+      _row = cash_row(conn, portfolio)
+
+      conn
+      |> put_json("/api/v1/portfolios/#{portfolio.id}/cash_target", %{"cash_target_weight" => nil})
+      |> json_response(200)
+
+      assert cash_target(portfolio) == nil
+    end
+  end
+
   test "unknown plan returns 404", %{conn: conn} do
     plan_world()
     assert conn |> post_json("/api/v1/plans/999999/activate", %{}) |> json_response(404)

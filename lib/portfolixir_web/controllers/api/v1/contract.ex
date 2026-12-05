@@ -235,7 +235,20 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "cash_target clears it. This is as the delete behaved before; its description " <>
           "promised actual-only and now says what stays. An agent that read " <>
           "cash_target_weight off a plan object reads it off the cash_target endpoint " <>
-          "of the plan's view_id (#1531)"
+          "of the plan's view_id (#1531)",
+        "DELETE /api/v1/plans/:id (portfolixir.plans.delete), POST " <>
+          "/api/v1/plans/:id/duplicate (portfolixir.plans.duplicate), POST " <>
+          "/api/v1/plans/:id/activate (portfolixir.plans.activate) and PATCH " <>
+          "/api/v1/plans/:id (portfolixir.plans.rename), changed: 404 for the id of the " <>
+          "row whose classification_id is null. That row is where a view's cash target " <>
+          "is stored and no version of a tree; the plans read still lists it. The four " <>
+          "answered 200, and 201 for the duplicate: the delete took the view's cash " <>
+          "target with the row, against its description, and a copy of the row, " <>
+          "activated, archived the row and so took the view's cash target as well. " <>
+          "Nothing is written by the refused call. The cash target is written and " <>
+          "cleared with PUT /api/v1/portfolios/:portfolio_id/cash_target " <>
+          "(portfolixir.portfolios.set_cash_target) alone, and the row goes with its " <>
+          "view. A version of a tree answers as before (the closing act of Sprint 37)"
         # --- S37 L1 end ---
       ],
       removed_endpoints: [],

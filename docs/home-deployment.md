@@ -1087,7 +1087,11 @@ of the duplicate, activate, rename and delete answers no longer carry
 `cash_target_weight`; it was null on every version. Read the cash target
 with `GET /api/v1/portfolios/:portfolio_id/cash_target`
 (`portfolixir.portfolios.cash_target`) and clear it with a `PUT` of `null`.
-A copy of a plan carries no cash target.
+A copy of a plan carries no cash target. The row of the plans read whose
+`classification_id` is `null` is where a view's cash target is stored and
+no version: the duplicate, activate, rename and delete endpoints and their
+tools now answer `404` for its id, where they answered 200 or 201 and a
+delete, or a copy activated, took the view's cash target with it.
 
 **The plan editor's save follows stated rules** (#1520, #1521, #1533, #1532;
 ADR-0030, amendment of 2026-12-05; the same release). No served figure moves
