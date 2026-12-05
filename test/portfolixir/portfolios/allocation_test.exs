@@ -512,13 +512,37 @@ defmodule Portfolixir.Portfolios.AllocationTest do
     assert Decimal.equal?(allocation.top_level_target_sum, Decimal.new("0.9"))
   end
 
-  test "returns a zero top-level target sum when no root carries a target" do
+  # Rewritten in Sprint 37 A1 (ADR-0040, amendment of 2026-12-05): the sum is
+  # 0 only where NO category carries a target. It read "when no root carries
+  # a target", the roots-only rule; a root left blank over a targeted child
+  # now counts with that child.
+  test "returns a zero top-level target sum when no category carries a target" do
     world = setup_world()
 
     {:ok, allocation} =
       Allocation.for_portfolio(world.portfolio.id, world.classification.id, prices: %{})
 
     assert Decimal.equal?(allocation.top_level_target_sum, Decimal.new("0"))
+    assert Decimal.equal?(allocation.unallocated_remainder, Decimal.new("1"))
+
+    {:ok, child} =
+      Classifications.create_category(Portfolixir.Actor.owner_ui(), %{
+        classification_id: world.classification.id,
+        name: "Under Core",
+        parent_id: world.core.id
+      })
+
+    {:ok, _} =
+      Targets.set_targets(Actor.owner_ui(), world.portfolio.id, world.classification.id, [
+        %{"category_id" => child.id, "target_weight" => "0.7"}
+      ])
+
+    {:ok, allocation} =
+      Allocation.for_portfolio(world.portfolio.id, world.classification.id, prices: %{})
+
+    # No root carries a weight of its own, and the plan still sums to 0.7.
+    assert Decimal.equal?(allocation.top_level_target_sum, Decimal.new("0.7"))
+    assert Decimal.equal?(allocation.unallocated_remainder, Decimal.new("0.3"))
   end
 
   # User story:
@@ -1902,11 +1926,16 @@ defmodule Portfolixir.Portfolios.AllocationTest do
       assert is_nil(entry.rebalance_quantity)
     end
 
-    # Acceptance criteria (F5):
-    # - When no top-level category carries a target but deeper categories do,
-    #   the breakdown exposes deep_target_sum (the per-subtree topmost targeted
-    #   level, summed) so the header can explain the 0% top-level Σ.
-    test "exposes the deeper effective target sum behind an untargeted top level" do
+    # Acceptance criteria (F5, rewritten in Sprint 37 A1; ADR-0040, amendment
+    # of 2026-12-05, points 2 and 3):
+    # - When no top-level category carries a weight of its own but deeper
+    #   categories do, the plan's sum is the deeper targets rolled up: the
+    #   top level no longer reads 0 % over a plan steered below it.
+    # - deep_target_sum stays in the breakdown and equals the sum minus the
+    #   cash target; it is no longer a second figure.
+    # - The drift is measured within that sum (0.8 held against 0.8 of a
+    #   plan that allocates 0.8: no drift).
+    test "a plan steered below a blank top level sums to its deeper targets" do
       world = setup_world()
       %{classification: classification, core: parent} = world
 
@@ -1942,10 +1971,33 @@ defmodule Portfolixir.Portfolios.AllocationTest do
       {:ok, allocation} =
         Allocation.for_portfolio(world.portfolio.id, classification.id, prices: prices)
 
-      # The top-level Σ stays honest (no root target → 0) …
-      assert Decimal.equal?(allocation.top_level_target_sum, Decimal.new("0"))
-      # … and deep_target_sum carries the 0.8 steered deeper in the tree.
+      # The blank root counts with its child's position sum …
+      assert Decimal.equal?(allocation.top_level_target_sum, Decimal.new("0.8"))
+      assert Decimal.equal?(allocation.unallocated_remainder, Decimal.new("0.2"))
+      # … and deep_target_sum is that sum, there being no cash target.
       assert Decimal.equal?(allocation.deep_target_sum, Decimal.new("0.8"))
+
+      root = fetch_category(allocation, parent.id)
+      assert Decimal.equal?(root.target_weight, Decimal.new("0.8"))
+      assert root.target_source == :children
+      assert fetch_category(allocation, child.id).target_source == :positions
+
+      # 1000 held of 1000, all of it under the root: the root holds 100 % and
+      # the plan steers 80 %, measured within the allocated portion (0.8 / 0.8).
+      assert allocation.drift_basis == "allocated_portion"
+      assert Decimal.equal?(root.drift_weight, Decimal.new("0"))
+
+      # The cash target is added on top, and deep_target_sum stays without it.
+      {:ok, _} =
+        Portfolios.set_cash_target(Actor.owner_ui(), world.portfolio, Decimal.new("0.1"))
+
+      {:ok, with_cash} =
+        Allocation.for_portfolio(world.portfolio.id, classification.id, prices: prices)
+
+      assert Decimal.equal?(with_cash.top_level_target_sum, Decimal.new("0.9"))
+      assert Decimal.equal?(with_cash.deep_target_sum, Decimal.new("0.8"))
+
+      {:ok, _} = Portfolios.set_cash_target(Actor.owner_ui(), world.portfolio, nil)
 
       # With a targeted root, the root's own target represents its subtree.
       {:ok, _} =
@@ -2118,6 +2170,228 @@ defmodule Portfolixir.Portfolios.AllocationTest do
       # and is what a both-sides renormalisation would have silently changed.
       assert Decimal.equal?(core_row.drift_weight, Decimal.new("-0.1"))
       assert Decimal.equal?(satellite_row.drift_weight, Decimal.new("0.0"))
+    end
+  end
+
+  # User story (Sprint 37 A1; #1484, finding R-003; ADR-0040, amendment of
+  # 2026-12-05, points 1 to 3):
+  # As the operator who leaves a parent category blank and steers by its
+  # children, and as the agent reading the allocation,
+  # I want the allocation read to sum the plan the way the plan editor does,
+  # so that a portfolio held exactly on plan reads a sum of 100 % and no
+  # drift, on every surface.
+  #
+  # Acceptance criteria:
+  # - A blank parent's target is the sum of its children's effective targets,
+  #   and its row says so (`target_source: :children`); a stored weight reads
+  #   `:own`, a position sum `:positions`, a category without a target nil.
+  # - `top_level_target_sum` is the root categories' effective targets plus
+  #   the cash target; `unallocated_remainder` is 1 minus it; `deep_target_sum`
+  #   is the sum minus the cash target.
+  # - R-003's plan (Core 60 %, Satellite blank over 25 % and 15 %, held 600 /
+  #   250 / 150) reads sum 1, remainder 0 and every drift 0.
+  # - #1484's plan (a blank parent over Core 50 % and Satellite 10 %, cash
+  #   40 %, held on plan) reads sum 1 and every drift 0, the cash row's too.
+  # - A parent whose own weight and whose children's sum disagree counts with
+  #   its own weight; `child_target_sum` shows the other figure.
+  describe "one function sums a plan (S37 A1, #1484, R-003)" do
+    defp tree!(names_and_parents) do
+      {:ok, classification} =
+        Classifications.create_classification(Actor.owner_ui(), %{name: "Plan tree"})
+
+      categories =
+        Enum.reduce(names_and_parents, %{}, fn {name, parent}, acc ->
+          {:ok, category} =
+            Classifications.create_category(Actor.owner_ui(), %{
+              classification_id: classification.id,
+              name: name,
+              parent_id: parent && Map.fetch!(acc, parent).id
+            })
+
+          Map.put(acc, name, category)
+        end)
+
+      {classification, categories}
+    end
+
+    # Buys 10 units at `price` of a new security filed under `category`.
+    defp hold!(world, classification, category, name, price) do
+      security = equity!(name, String.upcase(String.slice(name, 0, 4)))
+
+      {:ok, _} =
+        Classifications.assign_security(
+          Actor.owner_ui(),
+          security.id,
+          classification.id,
+          category.id
+        )
+
+      buy!(world, security, "10", price)
+      {security.id, Decimal.new(price)}
+    end
+
+    test "R-003: Core 60 % and a blank Satellite over 25 % and 15 %, held on plan, sums to 1 and drifts by 0" do
+      world = base_world()
+
+      {classification, c} =
+        tree!([
+          {"Core", nil},
+          {"Satellite", nil},
+          {"Sat one", "Satellite"},
+          {"Sat two", "Satellite"}
+        ])
+
+      deposit!(world, "1000", ~D[2026-01-01])
+
+      prices =
+        Map.new([
+          hold!(world, classification, c["Core"], "Core fund", "60"),
+          hold!(world, classification, c["Sat one"], "One fund", "25"),
+          hold!(world, classification, c["Sat two"], "Two fund", "15")
+        ])
+
+      {:ok, _} =
+        Targets.set_targets(Actor.owner_ui(), world.portfolio.id, classification.id, [
+          %{"category_id" => c["Core"].id, "target_weight" => "0.6"},
+          %{"category_id" => c["Sat one"].id, "target_weight" => "0.25"},
+          %{"category_id" => c["Sat two"].id, "target_weight" => "0.15"}
+        ])
+
+      {:ok, allocation} =
+        Allocation.for_portfolio(world.portfolio.id, classification.id, prices: prices)
+
+      assert Decimal.equal?(allocation.total_value, Decimal.new("1000"))
+      assert Decimal.equal?(allocation.top_level_target_sum, Decimal.new("1"))
+      assert Decimal.equal?(allocation.unallocated_remainder, Decimal.new("0"))
+      assert Decimal.equal?(allocation.deep_target_sum, Decimal.new("1"))
+      assert allocation.drift_basis == "full_plan"
+
+      satellite = fetch_category(allocation, c["Satellite"].id)
+      assert Decimal.equal?(satellite.target_weight, Decimal.new("0.40"))
+      assert satellite.target_source == :children
+      assert satellite.has_target
+      assert Decimal.equal?(satellite.child_target_sum, Decimal.new("0.40"))
+
+      assert fetch_category(allocation, c["Core"].id).target_source == :own
+      assert fetch_category(allocation, c["Sat one"].id).target_source == :own
+
+      for row <- allocation.categories do
+        assert Decimal.equal?(row.drift_weight, Decimal.new("0")), "#{row.name} drifts"
+        assert Decimal.equal?(row.drift_value, Decimal.new("0")), "#{row.name} drifts"
+      end
+
+      assert Decimal.equal?(allocation.cash.drift_weight, Decimal.new("0"))
+    end
+
+    test "#1484: a blank parent over Core 50 % and Satellite 10 % with cash 40 %, held on plan, sums to 1 and drifts by 0" do
+      world = base_world()
+
+      {classification, c} =
+        tree!([{"Invested", nil}, {"Core", "Invested"}, {"Satellite", "Invested"}])
+
+      # 500 + 100 bought of 1000 deposited: 400 stays as cash.
+      deposit!(world, "1000", ~D[2026-01-01])
+
+      prices =
+        Map.new([
+          hold!(world, classification, c["Core"], "Core fund", "50"),
+          hold!(world, classification, c["Satellite"], "Sat fund", "10")
+        ])
+
+      {:ok, _} =
+        Targets.set_targets(Actor.owner_ui(), world.portfolio.id, classification.id, [
+          %{"category_id" => c["Core"].id, "target_weight" => "0.5"},
+          %{"category_id" => c["Satellite"].id, "target_weight" => "0.1"}
+        ])
+
+      {:ok, _} = Portfolios.set_cash_target(Actor.owner_ui(), world.portfolio, Decimal.new("0.4"))
+
+      {:ok, allocation} =
+        Allocation.for_portfolio(world.portfolio.id, classification.id, prices: prices)
+
+      assert Decimal.equal?(allocation.total_value, Decimal.new("1000"))
+      assert Decimal.equal?(allocation.top_level_target_sum, Decimal.new("1"))
+      assert Decimal.equal?(allocation.unallocated_remainder, Decimal.new("0"))
+      # The sum minus the cash target (ADR-0040's amendment, point 3).
+      assert Decimal.equal?(allocation.deep_target_sum, Decimal.new("0.6"))
+      assert allocation.drift_basis == "full_plan"
+
+      invested = fetch_category(allocation, c["Invested"].id)
+      assert Decimal.equal?(invested.target_weight, Decimal.new("0.6"))
+      assert invested.target_source == :children
+
+      for row <- allocation.categories do
+        assert Decimal.equal?(row.drift_weight, Decimal.new("0")), "#{row.name} drifts"
+      end
+
+      assert Decimal.equal?(allocation.cash.actual_weight, Decimal.new("0.4"))
+      assert Decimal.equal?(allocation.cash.drift_weight, Decimal.new("0"))
+      assert Decimal.equal?(allocation.cash.drift_value, Decimal.new("0"))
+    end
+
+    test "a parent whose own weight and whose children's sum disagree counts with its own weight" do
+      world = base_world()
+
+      {classification, c} =
+        tree!([{"Core", nil}, {"Rest", nil}, {"Core one", "Core"}, {"Core two", "Core"}])
+
+      {:ok, _} =
+        Targets.set_targets(Actor.owner_ui(), world.portfolio.id, classification.id, [
+          %{"category_id" => c["Core"].id, "target_weight" => "0.6"},
+          %{"category_id" => c["Core one"].id, "target_weight" => "0.3"},
+          %{"category_id" => c["Core two"].id, "target_weight" => "0.2"},
+          %{"category_id" => c["Rest"].id, "target_weight" => "0"}
+        ])
+
+      {:ok, allocation} =
+        Allocation.for_portfolio(world.portfolio.id, classification.id, prices: %{})
+
+      core = fetch_category(allocation, c["Core"].id)
+      assert Decimal.equal?(core.target_weight, Decimal.new("0.6"))
+      assert core.target_source == :own
+      assert Decimal.equal?(core.child_target_sum, Decimal.new("0.5"))
+
+      # An explicit 0 is a target of its own.
+      rest = fetch_category(allocation, c["Rest"].id)
+      assert Decimal.equal?(rest.target_weight, Decimal.new("0"))
+      assert rest.target_source == :own
+      assert rest.has_target
+
+      assert Decimal.equal?(allocation.top_level_target_sum, Decimal.new("0.6"))
+      assert Decimal.equal?(allocation.unallocated_remainder, Decimal.new("0.4"))
+    end
+
+    test "a position sum is the category's source, and it rolls up into a blank parent" do
+      world = base_world()
+      {classification, c} = tree!([{"Top", nil}, {"Sub", "Top"}, {"Idle", nil}])
+
+      deposit!(world, "1000", ~D[2026-01-01])
+      {security_id, price} = hold!(world, classification, c["Sub"], "Sub fund", "80")
+      hold!(world, classification, c["Idle"], "Idle fund", "20")
+
+      {:ok, _} =
+        Targets.set_targets(Actor.owner_ui(), world.portfolio.id, classification.id, [
+          %{"category_id" => c["Sub"].id, "security_id" => security_id, "target_weight" => "0.8"}
+        ])
+
+      {:ok, allocation} =
+        Allocation.for_portfolio(world.portfolio.id, classification.id,
+          prices: %{security_id => price}
+        )
+
+      assert fetch_category(allocation, c["Sub"].id).target_source == :positions
+
+      top = fetch_category(allocation, c["Top"].id)
+      assert Decimal.equal?(top.target_weight, Decimal.new("0.8"))
+      assert top.target_source == :children
+
+      # Held and not named by the plan: no target, from no source.
+      idle = fetch_category(allocation, c["Idle"].id)
+      assert idle.target_source == nil
+      refute idle.has_target
+
+      assert Decimal.equal?(allocation.top_level_target_sum, Decimal.new("0.8"))
+      assert Decimal.equal?(allocation.unallocated_remainder, Decimal.new("0.2"))
     end
   end
 end

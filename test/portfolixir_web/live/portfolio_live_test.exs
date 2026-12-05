@@ -2411,19 +2411,23 @@ defmodule PortfolixirWeb.PortfolioLiveTest do
            |> Floki.attribute("title") == ["zum Kurs vom 18.07.2026"]
   end
 
-  # User story (#481 slice 2a fix round — UAT):
+  # User story (#481 slice 2a fix round — UAT; rewritten in Sprint 37 A1,
+  # ADR-0040's amendment of 2026-12-05, points 2 and 3):
   # As the portfolio owner steering positions deep in a category tree,
-  # I want the Σ header and the parent-row hint to stay coherent when the top
-  # level carries no own weight,
-  # so that "Σ target top level: 0.0%" against an 80% position plan reads as
-  # an explanation, not a contradiction.
+  # I want the Σ header to read the plan's sum when the top level carries no
+  # own weight, and the parent-row hint to stay coherent,
+  # so that an 80% position plan reads "Σ target top level: 80.0%", the sum
+  # the plan editor shows, and not 0.0% with an explanation beside it.
   #
   # Acceptance criteria:
-  # - With no root target but deeper effective targets, the header adds
-  #   "targets deeper in the tree: 80.0%".
+  # - With no root weight but deeper effective targets, the header reads the
+  #   rolled-up sum, 80.0%, and says the drift is measured within it; the
+  #   line "targets deeper in the tree" is gone.
+  # - The header's figure is the allocation read's top_level_target_sum.
   # - A parent without an own weight hints "subcategories Σ 80.0% (no own
-  #   weight)" instead of "subcategories: 80.0% of 0.0%".
-  test "the Σ header and parent hint explain a plan that lives deeper in the tree",
+  #   weight)" instead of "subcategories: 80.0% of 80.0%", and carries the
+  #   children's sum as its target.
+  test "the Σ header reads a plan that lives deeper in the tree, and the parent hint names no own weight",
        %{conn: conn} do
     %{portfolio: portfolio} =
       world = WorldFixtures.base_world(name: "Deep Depot", cash_name: "Giro", depot_name: "Depot")
@@ -2465,16 +2469,28 @@ defmodule PortfolixirWeb.PortfolioLiveTest do
     {:ok, view, _html} = live(conn, "/portfolio?tab=allocation")
     html = render_async(view)
 
-    # The header explains where the plan lives instead of a bare 0.0%.
-    header = view |> element(~s([data-role="target-sum-top-level"])) |> render()
-    assert header =~ "0.0"
-    assert header =~ "targets deeper in the tree"
-    assert header =~ "80.0"
+    # The header reads the plan's sum, the figure the allocation read serves.
+    {:ok, allocation} = Portfolios.Allocation.for_portfolio(portfolio.id, classification.id)
+    assert Decimal.equal?(allocation.top_level_target_sum, Decimal.new("0.8"))
 
-    # The parent-row hint drops the nonsensical "of 0.0%".
+    header = view |> element(~s([data-role="target-sum-top-level"])) |> render()
+
+    header_text =
+      header |> Floki.parse_fragment!() |> Floki.text() |> String.replace(~r/\s+/, " ")
+
+    assert header_text =~
+             "Σ target top level: #{PortfolixirWeb.Format.percent(allocation.top_level_target_sum)}%"
+
+    assert header_text =~ "Σ target top level: 80.0%"
+    refute header =~ "targets deeper in the tree"
+    assert header =~ "drift against the allocated portion"
+
+    # The parent row carries its child's sum as its target and names no own
+    # weight to compare it with.
     assert html =~ "subcategories Σ"
     assert html =~ "(no own weight)"
     refute html =~ "of 0.0%"
+    refute html =~ "of 80.0%"
   end
 
   # User story (#481 slice 2a fix round — correctness F3 + UAT copy):

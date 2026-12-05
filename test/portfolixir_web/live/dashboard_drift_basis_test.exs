@@ -194,9 +194,15 @@ defmodule PortfolixirWeb.DashboardDriftBasisTest do
     doc = loaded(conn)
     names = fn nodes -> nodes |> Enum.map(&text/1) |> Enum.map(&hd(String.split(&1))) end
 
-    assert off_target_count(doc) == 3
-    assert length(arithmetic(doc)) == 3
-    assert foot(doc) =~ "3 at ±5 pp or more"
+    # Four rows since Sprint 37 A1 (ADR-0040, amendment of 2026-12-05): the
+    # blank parent Equity counts with its children (target 60 %), so the plan
+    # sums to 100 % and no target is divided by the cash target alone. Of
+    # 3000, Core and Satellite hold 1000 each and cash 1000: Core 33.3 − 50,
+    # Satellite 33.3 − 10, Equity 66.7 − 60 and cash 33.3 − 40 are each
+    # 5 pp or more off. Before, Equity had no target and three rows counted.
+    assert off_target_count(doc) == 4
+    assert length(arithmetic(doc)) == 4
+    assert foot(doc) =~ "4 at ±5 pp or more"
 
     assert text(Floki.find(doc, "#dashboard-attention [data-role='attention-explainer']")) =~
              "±5 pp or more off their target weight, at every tree level"
