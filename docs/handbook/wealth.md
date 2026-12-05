@@ -662,8 +662,7 @@ them yet (no network, background fetches off).
 
 {% include screenshot.html name="contribution" alt="Contribution by position over one year: start value, flows, income, costs, end value and contribution for the ten largest positions with their bars, Show all 34, the three lines not attributed to a position, the sum row, and a note naming the positions that counted zero on some days" width="1220" height="917" %}
 
-*Contribution by position on the synthetic demo dataset, in the German
-interface.*
+*Contribution by position on the synthetic demo dataset.*
 
 ### Cash flow
 
@@ -798,7 +797,7 @@ missing buy.
 
 {% include screenshot.html name="income" alt="The Trades facet of Cash flow: the note on a sale with no rate on its close date and its backfill control, the note on sells with no matched buy, the realised total, hit rate and average holding period, and four closed round-trips with their p. a. column" width="1440" height="1844" %}
 
-*Cash flow → Trades on the synthetic demo dataset, in the German interface.*
+*Cash flow → Trades on the synthetic demo dataset.*
 
 **After the sale** (Sprint 26, FR-50) follows the trades list: how each
 sold security moved afterwards, one row per **sale booking** — not per FIFO round trip, so a
@@ -902,8 +901,7 @@ its whole label (issue #1059).
 
 {% include screenshot.html name="trades-tab" alt="A security's Trades tab under the securities list: one closed trade held 780 days, with its average buy and sell prices, its p. a. return and its realised P&L, and the rules line under it" %}
 
-*A security's Trades tab on the synthetic demo dataset, in the German
-interface.*
+*A security's Trades tab on the synthetic demo dataset.*
 
 **Deposits & withdrawals** (`/cashflow?tab=flows`, issue #725) is the
 owner's "Ersparnis": what was put in and taken out, per period, as two

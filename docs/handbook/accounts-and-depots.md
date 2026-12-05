@@ -288,7 +288,7 @@ newest first. The list starts collapsed under a line that counts it
 
 {% include screenshot.html name="merges" alt="The Merges list opened: six merges of depots, cash accounts and a security, a target deleted since and a target now in a later merge's survivor, and a security merge's result opened into its bookings, ISIN, choice and check" width="1220" height="569" %}
 
-*Merges on the synthetic demo dataset, in the German interface.*
+*Merges on the synthetic demo dataset.*
 
 The date in a survivor's *merged from … · date* line, and in a security's
 *merged on … from …* basis line, opens the list at that merge's result; a

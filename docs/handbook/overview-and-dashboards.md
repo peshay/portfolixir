@@ -564,6 +564,6 @@ window. A ranking orders figures; it does not say what to buy or sell.
 
 {% include screenshot.html name="dashboard" alt="The Overview: the total value card, the key-figure strip, the Closed trades card with four round-trips, the Off target list, the due dates and the data-quality line" width="1440" height="2160" %}
 
-*The Overview on the synthetic demo dataset, in the German interface. Every
+*The Overview on the synthetic demo dataset. Every
 screenshot in this handbook comes from that dataset (`priv/demo`), never from
 a real instance.*
