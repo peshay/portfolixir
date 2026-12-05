@@ -5,9 +5,8 @@ description: Eigene Obergrenzen, Untergrenzen und Bänder auf der Risiko-Seite a
 lang: de
 lang_en: /guides/own-rules.html
 lang_de: /de/guides/own-rules.html
+kind: guide
 ---
-
-# Eigene Regeln – Leitfaden
 
 Eine **eigene Regel** hält eine Grenze fest, an die sich das Portfolio halten
 soll — „kein einzelnes Wertpapier über 10 %“, „Cash nie unter 5 %“, „Anleihen

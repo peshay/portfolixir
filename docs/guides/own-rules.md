@@ -5,9 +5,8 @@ description: Writing, changing and reading your own caps, floors and bands on th
 lang: en
 lang_en: /guides/own-rules.html
 lang_de: /de/guides/own-rules.html
+kind: guide
 ---
-
-# Own Rules Guide
 
 An **own rule** writes down a limit you hold the portfolio to — "no single
 security above 10 %", "cash never below 5 %", "bonds within 3 percentage

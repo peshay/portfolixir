@@ -5,9 +5,8 @@ description: Every dashboard widget in every size it takes, light and dark, with
 lang: en
 lang_en: /guides/widgets.html
 lang_de: /de/guides/widgets.html
+kind: guide
 ---
-
-# Widget Catalogue
 
 Every widget a dashboard can hold, in every size it takes on the grid —
 Apple's families S, M, L and XL, and "Row" — as the app draws it on the

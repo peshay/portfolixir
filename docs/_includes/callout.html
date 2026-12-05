@@ -1,0 +1,16 @@
+{% comment %}
+  The note box of a guide or a look-up page (Sprint 36 S3, board 03): a
+  short fact the reader should not miss, under the title „Gut zu wissen“ /
+  "Good to know" in the page's language, or under `title` if one is given.
+  `text` is Markdown. Usage, on a line of its own with a blank line around:
+
+    {% include callout.html text="An import books nothing before you confirm its preview." %}
+
+  The numbered steps of a guide need no include: a Markdown list followed by
+  `{: .doc-steps}` on the next line draws them.
+{% endcomment %}
+{% assign callout_ui = site.data.ui[page.lang] | default: site.data.ui.en %}
+<div class="doc-callout" role="note">
+  <p class="doc-callout-title">{{ include.title | default: callout_ui.good_to_know }}</p>
+  {{ include.text | markdownify }}
+</div>
