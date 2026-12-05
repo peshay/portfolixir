@@ -67,8 +67,10 @@ const TYPES = {
 const TEMPLATE_PAGES = [
   { url: "/de/guides/first-import.html", kind: "Anleitung", time: /^etwa \d+ Minuten?$/, steps: "Gut zu wissen" },
   { url: "/guides/first-import.html", kind: "Guide", time: /^about \d+ minutes?$/, steps: "Good to know" },
-  { url: "/de/handbook/imports.html", kind: "Nachschlagen", time: /^etwa \d+ Minuten?$/ },
-  { url: "/handbook/imports.html", kind: "Look up", time: /^about \d+ minutes?$/ },
+  // A look-up page's reading time is its open part's: the folded rules are
+  // read one at a time, when wanted.
+  { url: "/de/handbook/imports.html", kind: "Nachschlagen", time: /^etwa [1-5] Minuten?$/ },
+  { url: "/handbook/imports.html", kind: "Look up", time: /^about [1-5] minutes?$/ },
 ];
 
 // The search walk (S4): the query, where it is typed, and the page it must
