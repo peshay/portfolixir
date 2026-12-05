@@ -1378,14 +1378,17 @@ defmodule PortfolixirWeb.Api.V1.JSON do
 
   @doc """
   A position-target row with its `drift_weight` (FR-37 reaching the position
-  level, #740): the security's actual weight minus its position SOLL as the
-  allocation read computes it, or `null` when the allocation carries no row
-  for the security.
+  level, #740) and the `drift_target_weight` it was measured against
+  (ADR-0040, amendment of 2026-12-05, point 6): the security's actual weight
+  minus its position SOLL as the allocation read compared it, which under a
+  short plan is not the row's `target_weight`. Both are Decimal strings, or
+  `null` when the allocation carries no row for the security.
   """
-  def position_target(%Target{} = target, drift_weight) do
+  def position_target(%Target{} = target, %{drift_weight: drift, drift_target_weight: against}) do
     target
     |> position_target()
-    |> Map.put(:drift_weight, decimal(drift_weight))
+    |> Map.put(:drift_weight, decimal(drift))
+    |> Map.put(:drift_target_weight, decimal(against))
   end
 
   # The association is batch-preloaded by `Targets.list_position_targets/2`;

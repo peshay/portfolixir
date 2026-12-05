@@ -1541,6 +1541,96 @@ defmodule PortfolixirWeb.ApiV1TargetsTest do
     assert active["drift_basis"] =~ clause
   end
 
+  # User story (Sprint 37 closing act, A; ADR-0040, amendment of
+  # 2026-12-05, point 6):
+  # As the operator's agent reading position drifts with min_drift,
+  # I want each row's drift served with the target it was measured against,
+  # so that I do not subtract a row's target_weight from its actual weight
+  # and find another drift than the one beside it.
+  #
+  # Acceptance criteria:
+  # - With min_drift, a position row carries drift_target_weight, a Decimal
+  #   string, beside target_weight and drift_weight: position targets of
+  #   0.3, 0.1 and 0.1 with a cash target of 0.2 sum to 0.7, so 0.3 is
+  #   compared as 0.3 × (1 − 0.2) / (0.7 − 0.2) = 0.48.
+  # - drift_basis names the field.
+  # - Without min_drift a row carries neither drift field, as before.
+  test "min_drift serves each position's drift with the target it was measured against",
+       %{conn: conn} do
+    world = base_world()
+    %{portfolio: portfolio} = world
+    owner = Actor.owner_ui()
+
+    {:ok, classification} = Classifications.create_classification(owner, %{name: "Strategy"})
+
+    {:ok, core} =
+      Classifications.create_category(owner, %{classification_id: classification.id, name: "Core"})
+
+    # 500 bought of 1000 deposited: 30 %, 10 % and 10 % of the basis.
+    deposit!(world, "1000", ~D[2026-01-01])
+
+    [first, second, third] =
+      for {name, ticker, price} <- [
+            {"First Test Fund", "FTF", "30"},
+            {"Second Test Fund", "STF", "10"},
+            {"Third Test Fund", "TTF", "10"}
+          ] do
+        security = create_security!(name: name, ticker: ticker, asset_class: "equity")
+        {:ok, _} = Classifications.assign_security(owner, security.id, classification.id, core.id)
+        buy!(world, security, quantity: "10", price: price)
+        put_quote!(security, ~D[2026-06-01], price)
+        security
+      end
+
+    put_json(conn, "/api/v1/portfolios/#{portfolio.id}/targets", %{
+      "classification_id" => classification.id,
+      "targets" => [
+        %{"category_id" => core.id, "security_id" => first.id, "target_weight" => "0.3"},
+        %{"category_id" => core.id, "security_id" => second.id, "target_weight" => "0.1"},
+        %{"category_id" => core.id, "security_id" => third.id, "target_weight" => "0.1"}
+      ]
+    })
+    |> json_response(200)
+
+    patch_json(conn, "/api/v1/portfolios/#{portfolio.id}", %{
+      "portfolio" => %{"cash_target_weight" => "0.2"}
+    })
+    |> json_response(200)
+
+    positions = "/api/v1/portfolios/#{portfolio.id}/position_targets"
+
+    data =
+      get_json(conn, positions <> "?min_drift=0") |> json_response(200) |> Map.fetch!("data")
+
+    row = fn security ->
+      Enum.find(data["position_targets"], &(&1["security_id"] == security.id))
+    end
+
+    assert row.(first)["target_weight"] == "0.3"
+    assert row.(first)["drift_target_weight"] == "0.48"
+    assert row.(first)["drift_weight"] == "-0.18"
+
+    for security <- [second, third] do
+      assert row.(security)["target_weight"] == "0.1"
+      assert row.(security)["drift_target_weight"] == "0.16"
+      assert row.(security)["drift_weight"] == "-0.06"
+    end
+
+    assert data["drift_basis"] =~
+             "drift_weight = actual weight of the security in the steering basis"
+
+    assert data["drift_basis"] =~
+             "minus drift_target_weight, the row's position target as the allocation read " <>
+               "compared it"
+
+    plain = get_json(conn, positions) |> json_response(200) |> Map.fetch!("data")
+
+    for plain_row <- plain["position_targets"] do
+      refute Map.has_key?(plain_row, "drift_weight")
+      refute Map.has_key?(plain_row, "drift_target_weight")
+    end
+  end
+
   # User story (#1301, Sprint 22):
   # As the operator's agent reading a plan version's targets by plan_id,
   # I want a malformed classification_id refused instead of dropped,

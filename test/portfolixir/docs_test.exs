@@ -3096,6 +3096,7 @@ defmodule Portfolixir.DocsTest do
              "Below the top level the plan's sum stays as it was, and the category itself gains a target, a drift and rebalancing hints",
              "`drift_basis` reads `full_plan` for such a plan, where it read `allocated_portion`",
              "A plan in which no category without a weight of its own has a targeted child reads as before where it sums to 100 %, and where it is short of 100 % without a cash target",
+             "The position targets read with `min_drift=` (`portfolixir.targets.list_positions`) serves the same `drift_target_weight` beside each row's `drift_weight`",
              "`target_source`",
              "`drift_target_weight`",
              "computed again under version 6 (`policy_findings`)"
@@ -3116,6 +3117,7 @@ defmodule Portfolixir.DocsTest do
              "Unterhalb der obersten Ebene bleibt die Summe des Plans, wie sie war, und die Kategorie selbst erhält ein Ziel, eine Abweichung und Rebalancing-Hinweise",
              "`drift_basis` zeigt für einen solchen Plan `full_plan`, wo es `allocated_portion` zeigte",
              "Ein Plan, in dem keine Kategorie ohne eigenes Gewicht eine Unterkategorie mit Ziel hat, liest sich wie zuvor, wo er 100 % ergibt und wo er unter 100 % ohne Cash-Ziel liegt",
+             "Die Positionsziele mit `min_drift=` (`portfolixir.targets.list_positions`) liefern dasselbe `drift_target_weight` neben dem `drift_weight` jeder Zeile",
              "`target_source`",
              "`drift_target_weight`",
              "werden unter Version 6 neu berechnet (`policy_findings`)"

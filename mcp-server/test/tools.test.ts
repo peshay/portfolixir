@@ -383,6 +383,14 @@ describe("Portfolixir MCP tools", () => {
 
     // UAT polish round: each position row names its security.
     assert.match(listPositions?.description ?? "", /security_name/);
+    // Sprint 37 closing act, A (ADR-0040, amendment of 2026-12-05, point 6):
+    // with min_drift a row's drift comes with the target it was measured
+    // against.
+    assert.match(
+      listPositions?.description ?? "",
+      /kept rows carry drift_weight and drift_target_weight \(that renormalised target\)/
+    );
+    assert.match(listPositions?.description ?? "", /Without min_drift the rows carry neither/);
 
     // #481 slice 2a: the allocation reports the EFFECTIVE targets (ADR-0030)
     // including per-position SOLL/drift and the not-yet-held rows, so the

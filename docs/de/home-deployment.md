@@ -1114,7 +1114,10 @@ ohne Cash-Ziel liegt. Für einen Agenten erhält die Allokation
 Kategoriezeile, das sagt, woher ihr Ziel kommt (`positions`, `own`,
 `children` oder null), und `drift_target_weight` auf jeder Kategoriezeile,
 der Cash-Zeile und jeder Position mit Ziel, das Ziel, gegen das ihre
-Abweichung gemessen wurde. Die Regel-Befunde lesen diese Abweichungen und
+Abweichung gemessen wurde. Die Positionsziele mit `min_drift=`
+(`portfolixir.targets.list_positions`) liefern dasselbe `drift_target_weight`
+neben dem `drift_weight` jeder Zeile. Die Regel-Befunde lesen diese
+Abweichungen und
 werden unter Version 6 neu berechnet (`policy_findings`), sodass eine
 Drift-Regel unter einer der drei Formen mit dem Upgrade ihren Zustand ändern
 kann.
