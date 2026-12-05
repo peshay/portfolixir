@@ -29,7 +29,10 @@ defmodule Portfolixir.CIGateOrderTest do
     "mix sobelow --skip --exit --no-config",
     "mix dialyzer --format short",
     "npm test --prefix mcp-server",
-    "npm run build --prefix mcp-server"
+    "npm run build --prefix mcp-server",
+    "bundle exec jekyll build -s docs -d _site",
+    "python3 scripts/check_docs_links.py _site",
+    "node test/docs_site/walk.js _site"
   ]
 
   @nothing_fails "\0 no step runs this \0"
