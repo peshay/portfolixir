@@ -1114,7 +1114,11 @@ ohne Cash-Ziel liegt. Für einen Agenten erhält die Allokation
 Kategoriezeile, das sagt, woher ihr Ziel kommt (`positions`, `own`,
 `children` oder null), und `drift_target_weight` auf jeder Kategoriezeile,
 der Cash-Zeile und jeder Position mit Ziel, das Ziel, gegen das ihre
-Abweichung gemessen wurde. Die Positionsziele mit `min_drift=`
+Abweichung gemessen wurde. Auf der Zeile einer Kategorie, die über
+Unterkategorien mit Ziel leer blieb, ist `target_weight` deren Summe, wo es
+0 war, und `child_target_sum` zählt eine leere Unterkategorie über Enkeln mit
+Ziel mit, wo es sie ausließ; `deep_target_sum` bleibt und ist
+`top_level_target_sum` minus das Cash-Ziel. Die Positionsziele mit `min_drift=`
 (`portfolixir.targets.list_positions`) liefern dasselbe `drift_target_weight`
 neben dem `drift_weight` jeder Zeile. Die Regel-Befunde lesen diese
 Abweichungen und
@@ -1159,6 +1163,27 @@ der Antworten auf Duplizieren, Aktivieren, Umbenennen und Löschen tragen kein
 `GET /api/v1/portfolios/:portfolio_id/cash_target`
 (`portfolixir.portfolios.cash_target`), ein `PUT` mit `null` löscht es. Eine
 Kopie eines Plans trägt kein Cash-Ziel.
+
+**Das Speichern im Plan-Editor folgt festen Regeln**
+(Issues #1520, #1521, #1533 und #1532; ADR-0030, Ergänzung vom 2026-12-05;
+dasselbe Release). Keine
+ausgelieferte Zahl ändert sich dadurch, wohl aber, was ein Klick speichert.
+Ein leer gelassenes Kategoriefeld löscht jetzt sein gespeichertes Gewicht, wo
+die Zeile stehen blieb. Eine Kategorie mit Positionszielen folgt deren Summe
+nur, wenn das Speichern eine ihrer Positionen ändert; ein Speichern schreibt
+also kein Gewicht mehr um, das die API daneben gespeichert hat, und ein
+Speichern ohne Änderung schreibt nichts und antwortet „Keine Änderungen zu
+speichern.“ „Aus anderer Ansicht übernehmen…“ über einem bestehenden Plan
+ersetzt ihn, wo es die Zeilen beider Pläne zusammen speicherte, und sagt vor
+dem Speichern, wie viele Zeilen gehen. Der Editor folgt dem Baum, wenn sich
+darüber eine Kategorie oder eine Zuordnung ändert, und behält, was getippt
+wurde. „Plan löschen“ löscht die Version auf dem Bildschirm und lehnt ab,
+wenn diese Version inzwischen aktiviert oder archiviert wurde. Auf einem
+vordefinierten Baum, dessen Seite keinen Plan-Editor hat, nennt der Hinweis
+der Vermögensseite auf einen fehlenden Plan die API und den Agenten
+(`portfolixir.targets.set`), statt dorthin zu verlinken.
+`PUT /api/v1/portfolios/:portfolio_id/targets` ist unverändert: Es speichert
+die Einträge, die es bekommt, und wendet keine dieser Regeln an.
 
 Beim Upgrade von 0.15.x oder älter erreichen vier Änderungen des
 Sicherheitsdurchgangs eine Instanz, die schon läuft. Prüfe sie vor dem `up`:

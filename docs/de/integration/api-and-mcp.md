@@ -4661,6 +4661,30 @@ Beispiel-Payloads für Konten:
   portfolio`, `is a plan of another classification`, `is a plan of another
   view`, `is archived: activate it, or duplicate it into a draft`) und
   schreiben nichts.
+  **Die zwei Türen (ADR-0030, Ergänzung vom 2026-12-05).** Ein Plan wird
+  durch zwei Türen geschrieben, und sie unterscheiden sich. **Plan
+  speichern** im Plan-Editor der Klassifizierungsseite wendet die Regeln des
+  Speicherns an (Handbuch, „Was ein Speichern schreibt und löscht“): Ein
+  leeres Feld, das das Formular trug, löscht seine Zeile, eine Kategorie mit
+  Positionszeilen folgt deren Summe, wenn das Speichern eine ihrer Positionen
+  ändert, eine Kopie aus einer anderen Ansicht ersetzt den Plan, und ein
+  Speichern, das nichts ändert, schreibt nichts. Ein Eintrag wendet keine der
+  Speicherregeln des Plan-Editors an: Dieses `PUT` speichert jeden Eintrag,
+  den es bekommt, und berührt keine andere Zeile. Es löscht nichts — eine
+  Zeile verlässt einen Plan nur über eines der beiden `DELETE` unten — und
+  lässt keine Kategoriezeile ihren Positionszeilen folgen. Zwei ausdrückliche
+  Schreibvorgänge werden beide gespeichert: Eine Kategoriezeile neben
+  Positionszeilen mit abweichender Summe bleibt, die Positionssumme steuert,
+  und die Abweichung wird sichtbar (`conflict: true` im Lesezugriff auf die
+  Positionsziele und auf der Allokationszeile). Ein Agent, der will, dass
+  eine Kategorie ihren Positionen folgt, löscht die Zeile der Kategorie mit
+  `DELETE /api/v1/portfolios/:portfolio_id/targets/:category_id`; einer, der
+  will, dass eine Elternkategorie mit ihren Kindern zählt, löscht deren Zeile
+  genauso, denn eine Kategorie ohne eigene Zeile und ohne Positionszeilen
+  nimmt die Summe der Ziele ihrer Kinder. Das Speichern des Editors schreibt
+  nicht um, was diese Tür gespeichert hat: Es lässt eine Kategoriezeile
+  unberührt, solange das Speichern keine Positionszeile dieser Kategorie
+  ändert.
 - `DELETE /api/v1/portfolios/:portfolio_id/targets/:category_id` entfernt das
   **Kategorie**-Zielgewicht eines Portfolios für eine Kategorie und liefert
   `{deleted}` (die Zahl der entfernten Zeilen). Die Positionszeilen der
@@ -4686,14 +4710,22 @@ Beispiel-Payloads für Konten:
   Lese-Ergonomie (FR-37, Issue #740): `min_drift=` — die Schwelle der
   Allokationsabfrage, gleich geschrieben (ein nicht-negativer Decimal-String
   auf `|drift_weight|`) — liefert nur die Positionszeilen, deren Drift sie
-  erreicht; `drift_weight` ist das tatsächliche Gewicht des Wertpapiers in der
-  Steuerbasis minus sein Positionsziel, renormiert, wie die Allokation einen
-  bewusst kurzen Plan renormiert (ADR-0040), genau wie die Allokation es
-  rechnet (ein Prädikat, zwei Oberflächen). Behaltene Zeilen tragen
-  `drift_weight`, Zeilen ohne Drift werden mitgefiltert, und die Antwort
+  erreicht. Behaltene Zeilen tragen `drift_weight` und `drift_target_weight`
+  (Decimal-Strings): das tatsächliche Gewicht des Wertpapiers in der
+  Steuerbasis minus das Ziel, gegen das gemessen wurde, beide genau so, wie
+  die Allokationsabfrage sie am Eintrag der Position liefert (ein Prädikat,
+  zwei Oberflächen). Unter einem Plan unter 100 % ist dieses Ziel das
+  Positionsziel, hochgerechnet wie in der Allokation (ADR-0040, Ergänzung vom
+  2026-12-05; siehe `drift_basis` der Allokationsabfrage), nicht das
+  `target_weight` der Zeile: Bei Positionszielen von `0.3`, `0.1` und `0.1`
+  mit einem Cash-Ziel von `0.2`, jede zu ihrem `target_weight` gehalten,
+  trägt die erste Zeile `target_weight` `"0.3"`, `drift_target_weight`
+  `"0.48"` und `drift_weight` `"-0.18"`. Zeilen ohne Drift werden
+  mitgefiltert, und die Antwort
   benennt das angewandte `min_drift`, `position_targets_total` (die
-  Zeilenzahl vor dem Filter) und einen Satz `drift_basis`. Ohne `min_drift`
-  tragen die Zeilen kein `drift_weight`, und die Form ist unverändert. Eine
+  Zeilenzahl vor dem Filter) und einen Satz `drift_basis`, der das Feld
+  nennt. Ohne `min_drift` trägt eine Zeile weder `drift_weight` noch
+  `drift_target_weight`, und die Form ist unverändert. Eine
   ungültige Schwelle ist ein `422`. Optionales `plan_id` liest diese Planversion, mit den `422`
   des `PUT` (Issue #1185): ihre Zeilen, ihre `effective_targets` und, mit
   `min_drift`, die Drift gegen ihre Ziele, wie die Allokation sie mit dieser
@@ -4713,7 +4745,9 @@ Beispiel-Payloads für Konten:
   dieser Ansicht und wird mit `GET` und
   `PUT /api/v1/portfolios/:portfolio_id/cash_target` gelesen und geschrieben.
   Die Zeile, deren `classification_id` `null` ist, ist der Speicherort des
-  Cash-Ziels einer Ansicht, keine Version eines Baums. Optionales
+  Cash-Ziels einer Ansicht, keine Version eines Baums; sie wird gelistet,
+  weil der Lesezugriff jede Planzeile des Portfolios listet, und ein mit
+  `classification_id` eingegrenzter lässt sie weg. Optionales
   `classification_id`
   schränkt auf einen Baum ein; ein Wert, der keine id ist, wird ignoriert,
   und alle Pläne werden gelistet. Nur der **aktive** Plan eines Geltungsbereichs
@@ -4796,13 +4830,40 @@ Beispiel-Payloads für Konten:
   (die Kategorien bilden einen Baum), `color`, `own_market_value` (direkt
   zugeordnete Positionen), `market_value` (ihr ganzer aufgerollter Teilbaum),
   `actual_weight` (der aufgerollte Anteil an `total_value`), `target_weight`,
-  `drift_weight` (`actual_weight - target_weight`: positiv = übergewichtet,
+  `target_source`, `has_target`, `drift_target_weight`,
+  `drift_weight` (`actual_weight - drift_target_weight`: positiv = übergewichtet,
   negativ = untergewichtet; ADR-0023) und `drift_value` (die Drift in
   Basiswährung neu ausgewiesen — wie viel zu verkaufen (positiv) oder zu kaufen
-  (negativ) ist, um das Ziel zu erreichen). Jede Zeile trägt zudem `child_target_sum`
-  (Decimal-String): die beratende Summe der Ziele ihrer **direkten** Kinder, oder
-  `null`, wenn kein direktes Kind ein Ziel trägt — ein Konsistenzhinweis, den die
-  UI gegen das eigene `target_weight` der Zeile abgleichen kann. Eine einem Kind
+  (negativ) ist, um das Ziel zu erreichen). **Was das Ziel einer Zeile ist
+  (ADR-0040 und ADR-0023, Ergänzungen vom 2026-12-05):** `target_weight` ist
+  das effektive Ziel der Kategorie, aus drei Quellen in dieser Reihenfolge,
+  auf jeder Ebene des Baums: die Summe ihrer Positionszeilen, wo sie welche
+  hat, sonst ihr eigenes gespeichertes Gewicht, ein ausdrückliches `0`
+  eingeschlossen, sonst die Summe der effektiven Ziele ihrer Kinder, wo
+  mindestens ein Kind eines hat. `target_source` (`"positions"`, `"own"`,
+  `"children"` oder `null`) nennt die gelesene Quelle; eine Elternkategorie,
+  die über Kindern mit Ziel leer blieb, trägt also deren Summe mit
+  `"children"`. `has_target` (Boolean) ist `true` für alle drei Quellen,
+  gespeicherte `0` eingeschlossen, und `false` für eine Kategorie, der der
+  Plan kein Ziel gibt, also für jede Kategorie, wo die View keinen Plan des
+  Baums hat; `target_weight` ist dort `"0"`, sodass `has_target` und nicht
+  `target_weight` sagt, ob eine Zeile gesteuert wird. `drift_weight` und
+  `drift_value` sind `null`, wo `has_target` `false` ist: Eine Zeile ohne
+  Ziel hat nichts, wovon sie abweichen könnte, ihre Positionen ohne eigenes
+  Ziel tragen `null` für `drift_value` und `rebalance_quantity`, und
+  `min_drift` liefert sie nie. Ein Agent, der Drifts summiert, überspringt
+  die Zeilen, deren `has_target` `false` ist. Eine Zeile mit gespeichertem
+  Ziel `0` driftet um ihr ganzes `actual_weight`. `drift_target_weight`
+  (Decimal-String, `null` ohne Ziel) ist das Ziel, gegen das die Drift der
+  Zeile gemessen wurde, sodass kein Leser dividieren muss, um eine Drift zu
+  prüfen; es ist das `target_weight`, außer unter einem Plan unter 100 %
+  (`drift_basis`, unten). Jede Zeile trägt zudem `child_target_sum`
+  (Decimal-String): die Summe der effektiven Ziele ihrer **direkten** Kinder
+  — ein leeres Kind über Enkeln mit Ziel zählt hinein — oder `null`, wenn
+  kein direktes Kind ein Ziel hat. Für eine Zeile, deren `target_source`
+  `"children"` ist, ist es das `target_weight`; für eine Zeile mit eigenem
+  Gewicht oder eigenen Positionszeilen ist es eine beratende Zahl, die die UI
+  gegen das `target_weight` der Zeile abgleichen kann, das zählt. Eine einem Kind
   zugeordnete Position zählt zu
   diesem Kind **und jedem Vorfahren**, sodass eine übergeordnete Kategorie mit Ziel
   gegen ihren Teilbaum verglichen wird, statt 0 % zu zeigen; die Zeilen kommen in
@@ -4826,8 +4887,12 @@ Beispiel-Payloads für Konten:
   **Positions-Soll (ADR-0030 Slice 2a):** die `positions` einer Kategorie sind
   die Vereinigung ihrer gehaltenen Positionen und der Positions-Ziel-Zeilen des
   aktiven Plans, je Wertpapier zusammengeführt. Jeder Eintrag trägt zusätzlich
-  `target_weight` (sein Positions-Soll, `null` ohne eines), `drift_weight`
-  (`IST-Gewicht − SOLL-Gewicht`, ADR-0023-Vorzeichen) und `held`. Ein Eintrag
+  `target_weight` (sein Positions-Soll, `null` ohne eines),
+  `drift_target_weight` (das Ziel, gegen das seine Drift gemessen wurde: das
+  Positions-Soll, unter einem Plan unter 100 % hochgerechnet, wie
+  `drift_basis` es sagt; `null` ohne Positions-Soll), `drift_weight`
+  (`weight − drift_target_weight`, ADR-0023-Vorzeichen; `null` ohne
+  Positions-Soll) und `held`. Ein Eintrag
   mit eigenem Soll leitet `drift_value` und `rebalance_quantity` aus dieser
   eigenen Drift ab statt aus dem Kategorie-Anteil. Eine Position mit Soll > 0
   ohne Bestand erscheint mit IST 0 (`held: false`, Menge/Wert/Gewicht `"0"`)
@@ -4843,9 +4908,11 @@ Beispiel-Payloads für Konten:
   Kategorie-Zeile trägt zudem `conflict` (explizites Gewicht und
   Positions-Summe weichen ab — die Summe steuert) und `has_stale` (eine hier
   abgelegte Positions-Zeile ist veraltet), und die Aufschlüsselung trägt
-  `deep_target_sum` — die Summe der effektiven Ziele auf der obersten
-  gezielten Ebene je Teilbaum, die eine `top_level_target_sum` von `0` über
-  einem tiefer gesteckten Plan erklärt.
+  `deep_target_sum`: die Summe des Plans ohne das Cash-Ziel, die effektiven
+  Ziele der Wurzelkategorien. Seit der Ergänzung von ADR-0040 vom 2026-12-05
+  ist es keine eigene Zahl mehr — es ist `top_level_target_sum` minus das
+  Cash-Ziel und im Währungs-Baum gleich `top_level_target_sum` — und bleibt
+  für Leser der alten Form.
   Gehaltene, aber im Baum nicht zugeordnete Wertpapiere werden in `unassigned`
   summiert; auch `unassigned`-Einträge tragen ihr Positions-Soll.
   Gewichte sind Anteile der **Steuerbasis**: der Gesamtwert der
@@ -4854,20 +4921,56 @@ Beispiel-Payloads für Konten:
   nicht-negativem Saldo). `total_value` ist hier diese
   Steuerbasis (nicht die volle Bewertung). Die Antwort trägt ein `cash`-Objekt —
   `market_value` (das zählende Cash), `actual_weight` (sein Anteil an
-  `total_value`), `target_weight` (das Cash-Ziel des Plans der aktiven View oder
-  `0`, wenn nicht gesetzt; siehe die Cash-Ziel-Endpunkte unten), `drift_weight`
-  (`actual_weight - target_weight`, ADR-0023),
-  `drift_value` (in Basiswährung neu ausgewiesen) und `distributed` (Boolean) —
-  sodass Cash in derselben Drift-Logik wie die Kategorien gesteuert wird. Ist die
+  `total_value`), `target_weight` (das Cash-Ziel der aktiven View oder
+  `"0"`, wenn keines gespeichert ist; siehe die Cash-Ziel-Endpunkte unten),
+  `has_target` (`true`, wo ein Cash-Ziel gespeichert ist, gespeicherte `0`
+  eingeschlossen), `drift_target_weight` (das gespeicherte Cash-Ziel, `null`
+  ohne eines), `drift_weight`
+  (`actual_weight - target_weight`, ADR-0023; `null` ohne Cash-Ziel),
+  `drift_value` (in Basiswährung neu ausgewiesen; ebenso `null`) und
+  `distributed` (Boolean) —
+  sodass Cash in derselben Drift-Logik wie die Kategorien gesteuert wird. Das
+  Cash-Ziel ist ein Anteil am ganzen Portfolio und wird nie hochgerechnet: Die
+  Drift der Cash-Zeile wird in jedem Plan gegen das Ziel wie gespeichert
+  gemessen (ADR-0040, Ergänzung vom 2026-12-05). Eine View, die ein Cash-Ziel
+  speichert und keinen Plan für den Baum hat, wird trotzdem gesteuert: Ihre
+  Cash-Zeile hat `has_target` `true` und eine Drift, und jede Kategoriezeile
+  hat `has_target` `false`. Ist die
   aktive Klassifizierung der eingebaute **Währungs**-Baum, wird das Cash jedes
   Geldkontos seiner eigenen Währungskategorie zugeordnet statt als eigene
   Cash-Zeile zu erscheinen (EUR-Cash → EUR-Kategorie, USD-Cash → USD usw.); in
   diesem Fall ist `cash.distributed` `true` und Konsumenten sollten die separate
   Cash-Zeile weglassen. Da Cash Teil der 100 %-Basis ist, schrumpfen die
   Kategorie-Prozentsätze entsprechend, sobald Cash vorhanden ist. Der
-  `top_level_target_sum` ist die Summe der Ziele der Wurzelkategorien **plus das
-  Cash-Ziel** (außer im Währungs-Baum, wo Cash in Kategorien verteilt wird),
-  verglichen mit `1`. Um einen Bestand aus der Steuerbasis herauszuhalten,
+  `top_level_target_sum` ist die Summe des Plans: die effektiven Ziele der
+  Wurzelkategorien — eine Wurzel, die über Kindern mit Ziel leer blieb, zählt
+  mit deren Summe — **plus das
+  Cash-Ziel** (außer im Währungs-Baum, wo Cash in Kategorien verteilt wird und
+  das Cash-Ziel nicht addiert wird),
+  verglichen mit `1`. Ein Plan darf bewusst **weniger** als 100 % verteilen:
+  `unallocated_remainder` nennt diese Lücke (`1 − top_level_target_sum`,
+  `"0"`, wenn der Plan voll ist oder darüber liegt), und `drift_basis` sagt,
+  ob ein Kategorie- oder Positionsziel vor dem Vergleich hochgerechnet wurde.
+  Es ist `"allocated_portion"`, wo `top_level_target_sum` über `0` und unter
+  `1` liegt und die Kategorien einen Teil davon tragen: Das
+  `drift_target_weight` einer Kategorie und einer Position ist dann
+  `target_weight × (1 − Cash-Ziel) / (top_level_target_sum − Cash-Ziel)`,
+  sodass die Kategorien mit Ziel füllen, was das Cash-Ziel übrig lässt, und
+  der ungesteuerte Rest nicht als Schein-Übergewicht gemeldet wird; ohne
+  Cash-Ziel ist das `target_weight / top_level_target_sum`. Zwei Ausnahmen:
+  Im Währungs-Baum zählt das Cash-Ziel in dieser Formel als `0`, weil es dort
+  kein Teil der Summe ist, und ein Positionsziel auf einem nicht zugeordneten
+  Wertpapier (`unassigned.positions[]`) wird wie gespeichert verglichen. Es
+  ist `"full_plan"`, wo nichts hochgerechnet wird und jedes
+  `drift_target_weight` das `target_weight` ist: ein Plan, der 100 % ergibt,
+  ein Plan über 100 % (ein Fehler, den die Bildschirme markieren; er wird
+  nicht heruntergerechnet) und ein Cash-Ziel allein, bei dem keine Kategorie
+  ein Ziel hat und die Cash-Zeile gegen das Ziel wie gespeichert driftet.
+  Beispiel: Core `0.55` mit einem Cash-Ziel von `0.05`, gehalten 95 / 5,
+  zeigt `top_level_target_sum` `"0.6"`, `unallocated_remainder` `"0.4"`,
+  `drift_basis` `"allocated_portion"`, Cores `drift_target_weight` `"0.95"`
+  und `drift_weight` `"0"` und für die Cash-Zeile `drift_weight` `"0"`. Der
+  Rest wird beim Lesen berechnet und nie gespeichert (ADR-0040). Um einen Bestand aus der Steuerbasis herauszuhalten,
   während er weiterhin zum Gesamtvermögen zählt, den Bestand mit einem
   Bucket versehen und diesen Bucket aus der `view` ausschließen, unter der die
   Allokation gelesen wird — er fällt dann aus den eingeschränkten Positionen. Seit
@@ -4876,9 +4979,12 @@ Beispiel-Payloads für Konten:
   `top_level_target_sum` dieser View ausgewiesen (ohne `view` der Gesamt-Plan),
   sodass die Drift-Tabelle pro View gegen einen kohärenten 100 %-Plan steuert.
   Die `target_weight`-Werte der Kategorien sind die **effektiven** Ziele
-  (ADR-0030): die Summe der Positions-Zeilen einer Kategorie, sobald welche
+  (ADR-0030; ADR-0040, Ergänzung vom 2026-12-05): die Summe der
+  Positions-Zeilen einer Kategorie, sobald welche
   existieren (Positionen sind die Quelle der Wahrheit), sonst ihr explizites
-  Kategorien-Gewicht — die Σ-Werte verwenden dieselben effektiven Zahlen. Für
+  Kategorien-Gewicht, sonst die Summe der effektiven Ziele ihrer Kinder — die
+  Σ-Werte verwenden dieselben effektiven Zahlen, und der Plan-Editor zeigt
+  dieselbe Summe. Für
   die rohen Positions-Ziel-Zeilen und den Roll-up je Kategorie (die
   Pflege-Sicht) dient der `position_targets`-Endpunkt oben. Unbekannte
   Portfolios oder Klassifizierungen liefern `404 Not
@@ -4886,7 +4992,9 @@ Beispiel-Payloads für Konten:
   Positionszeilen je Kategorie (und in `unassigned`) für einen reinen
   Roll-up weg, und `min_drift=<decimal>` (eine absolute Drift-Schwelle,
   z. B. `0.02`) liefert nur die Kategoriezeilen, deren `|drift_weight|` sie
-  erreicht — ziellose Kategorien tragen keine Drift und werden mitgefiltert;
+  erreicht — eine Kategorie ohne Ziel (`has_target` `false`) trägt eine
+  Drift von `null` und wird mitgefiltert, eine mit gespeicherter `0` bleibt
+  nach ihrem Ist-Gewicht;
   behaltene Zeilen kommen flach zurück (ein Vorfahre unter der Schwelle
   fehlt). Die Antwort benennt ihre eigene Basis: `positions_included`, das
   angewandte `min_drift` und `categories_total` (die Zeilenzahl vor dem
@@ -4901,8 +5009,9 @@ Beispiel-Payloads für Konten:
   /api/v1/portfolios/:portfolio_id/position_targets?min_drift=<decimal>`
   liefert nur die Positions-Ziel-Zeilen, deren `|drift_weight|` sie erreicht
   — `drift_weight` ist das tatsächliche Gewicht des Wertpapiers in der
-  Steuerbasis minus sein Positionsziel, genau wie die Allokation es rechnet;
-  behaltene Zeilen tragen `drift_weight`, Zeilen ohne Drift werden
+  Steuerbasis minus `drift_target_weight`, das Ziel, gegen das gemessen
+  wurde, genau wie die Allokation es rechnet;
+  behaltene Zeilen tragen beide Felder, Zeilen ohne Drift werden
   mitgefiltert, und die Antwort benennt `min_drift`, `position_targets_total`
   (die Zeilenzahl vor dem Filter) und `drift_basis`. Ohne `min_drift` ist die
   Form unverändert. `tax_context=true` (#667) hängt
@@ -5018,15 +5127,16 @@ Beispiel-Payloads für Konten:
   - **Die Abfrage berichtet, sie bewertet nicht.** Kein Schlüssel in
     `metrics` ist ein Signal, eine Empfehlung, ein Rating, ein Score oder eine
     Handlung.
-- `GET /api/v1/portfolios/:portfolio_id/cash_target` liest das Cash-Ziel eines
-  Plans, den SOLL-Cash-Anteil an der 100 %-Basis der Allokation (Wertpapiere +
-  zählendes Cash). Die Antwort ist `{"cash_target_weight": "0.05"}` (ein
+- `GET /api/v1/portfolios/:portfolio_id/cash_target` liest das Cash-Ziel einer
+  View, den SOLL-Cash-Anteil an der 100 %-Basis der Allokation (Wertpapiere +
+  zählendes Cash). Es wird einmal je View gespeichert, gilt für jeden Baum
+  und jede Planversion dieser View und wird am ganzen Portfolio gemessen. Die Antwort ist `{"cash_target_weight": "0.05"}` (ein
   String-Bruch in `[0, 1]` oder `null`, wenn keines gesteuert wird). Optionales
-  `view` wählt den Plan (weggelassen = der Gesamt-Plan). Unbekannte Portfolios
+  `view` wählt die View (weggelassen = der portfolioweite Gesamt-Bereich). Unbekannte Portfolios
   liefern `404 Not Found`, ein fehlerhaftes `view` liefert `422` und eine
   unbekannte View-id `404`.
 - `PUT /api/v1/portfolios/:portfolio_id/cash_target` setzt (oder löscht mit
-  `null`) das Cash-Ziel eines Plans. Der Body ist `{"cash_target_weight":
+  `null`) das Cash-Ziel einer View. Der Body ist `{"cash_target_weight":
   "0.05"}` und kann ein optionales `"view": id` tragen (weggelassen = Gesamt). Es
   gibt den gespeicherten Wert zurück. Gewichte außerhalb des Bereichs und
   Gewichte mit mehr als 6 Nachkommastellen liefern `422 Unprocessable Entity`
@@ -7388,7 +7498,8 @@ Seit ADR-0020 akzeptieren auch die SOLL-Ziel-Tools (`portfolixir.targets.list`,
 `portfolixir.portfolios.set_cash_target` zum Setzen oder Löschen) ein optionales
 `view` (eine View-id), das den SOLL-Plan wählt; ohne `view` wird der
 portfolioweite Gesamt-Plan adressiert. Das Cash-Ziel ist vom Portfolio-Objekt auf
-den Plan gewandert, aber `portfolixir.portfolios.set_cash_target` ohne `view`
+die View gewandert (es ist kein Teil einer Planversion; ADR-0027, Notiz vom
+2026-12-05), aber `portfolixir.portfolios.set_cash_target` ohne `view`
 steuert weiterhin das Gesamt-Cash-Ziel und hat damit dieselbe Wirkung wie das
 alte Portfolio-Feld `cash_target_weight`. Alle Cash-Ziele und Zielgewichte werden
 als Decimal-Strings ausgegeben und akzeptiert.

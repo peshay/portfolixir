@@ -399,7 +399,7 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   Vermögen nach Kategorien; „Ganze Ansicht →“ öffnet das Chart in Vermögen
   im selben Zeitraum. **Allokation und Drift** zeigt jede Kategorie der
   obersten Ebene des Steuerungsbaums und Cash mit Ist- und Sollgewicht,
-  Drift mit Balken und, für die Kategorien jenseits von ±5 pp, in der
+  Drift mit Balken und, für die Kategorien ab ±5 pp, in der
   Spalte „≈ zum Soll“ den Betrag, der jede Lücke schlösse (tiefere Ebenen
   in der Zeile unter der Tabelle, „nur Anzeige, kein Auftrag“): die Drift
   in Geld mit umgekehrtem Vorzeichen (ADR-0023), nie ein Auftrag; der
@@ -477,7 +477,7 @@ gleich nach den Sätzen, denen er hilft; zwei Wertpapiere gleichen Namens
 werden je mit ihrer ISIN genannt (Issue #1320) — eine Liste
 **Ziel-Abweichungen** (Issue #718 — die Karte ist nach ihrem Inhalt benannt,
 gemäß UX-DR21) — jede Kategorie mit Ziel, deren Allokations-Drift
-**±5 Prozentpunkte** überschreitet (ADR-0023-Vorzeichen: positiv =
+mindestens **±5 Prozentpunkte** beträgt (ADR-0023-Vorzeichen: positiv =
 übergewichtet), schlimmste zuerst, jede Zeile mit einem dekorativen
 Drift-Balken um die Null neben ihrem Text und verlinkt in den Tab
 „Allokation & Ziele" des Vermögens-Bereichs, unter einer Basiszeile, die Ansicht,

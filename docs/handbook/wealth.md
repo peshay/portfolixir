@@ -165,17 +165,28 @@ offer as `min_drift=` (a weight fraction there: 5 pp is `min_drift=0.05`).
 
 What the pp is measured against matters when a plan deliberately does not sum
 to 100 %: the chips use the **same drift** as the Drift column and the
-dashboard's attention list, which under ADR-0040 is measured against the plan
-renormalised to the allocated portion — not against the raw Target column. So
-with a plan summing to 83 %, a category at 21.2 % actual against a stored 55 %
+dashboard's attention list, which under ADR-0040 is measured against the
+allocated portion — each category and position target scaled first, not the
+raw Target column. So with a plan summing to 83 % and no cash target, a
+category at 21.2 % actual against a stored 55 %
 target is 45 pp off, not 34, and the chips, the Drift column, the dashboard
-and `min_drift=` all agree on that number. The basis line says so where the
+and `min_drift=` all agree on that number. Where the plan carries a cash
+target, the targeted categories fill what it leaves: a target is compared as
+target × (1 − cash target) / (sum − cash target), and the cash row is
+compared with its target as entered, never scaled (the rule, its two
+exceptions and worked examples are under
+[What a plan sums to](/handbook/classifications-and-targets.html#what-a-plan-sums-to)).
+The basis line says so where the
 figure is read: behind the plan's top-level Σ it adds **"— drift against the
-allocated portion"** whenever the plan allocates less than 100 %, and it shows
+allocated portion"** whenever a category or position target was scaled — a
+plan that allocates less than 100 % and gives a category a target; a view
+that steers by a cash target alone scales nothing — and it shows
 that Σ in the warning colour only when the plan allocates **more** than 100 %
 — a plan with a deliberate remainder is not a mistake (issue #875). The Drift
 column's ⓘ says it too and works one figure through: in a plan allocating
-80 %, a 40 % target counts as 50 % (issue #911).
+80 %, a 40 % target counts as 50 % (issue #911); beside a cash target the
+sentence adds that the categories fill what the cash target leaves and that
+the cash target is compared as entered.
 A **Tree | Positions** switch — a segmented control whose active option is
 filled — swaps the hierarchy for a flat
 rebalancing worklist: one row per security (cash included) with its category
@@ -187,7 +198,12 @@ sideways on a narrow screen (issue #911). The cash row's category reads "—":
 cash has its own target and is never "Unassigned". A category with directly assigned securities expands into its member securities, each with its value,
 weight, its share of the category drift, and a display-only **rebalancing
 hint**: the indicative number of units to sell (positive drift) or buy
-(negative) at the valuation's price to close the gap (ADR-0023). A hint that
+(negative) at the valuation's price to close the gap (ADR-0023). A category
+the plan gives no target has no drift — its Target and Drift cells show a
+dash, as the cash row's do without a cash target — and so no drift to share:
+its securities carry no hint, unless one has a position target of its own.
+A target stored as 0 % is a target, and its row drifts by its whole weight.
+A hint that
 rounds to zero units at two decimals is not shown; the drift stays. The hint
 models no fees or taxes, and there is deliberately no order button behind it —
 acting on it stays entirely manual.
@@ -212,9 +228,11 @@ categories (issue #719 — findings render as notes, never as pills inside
 data cells; a conflict at problem severity, a stale target at attention),
 and the affected position row itself carries a *stale target* chip. A
 held-but-unassigned security with a (stale) position target shows that target
-on its row in the *Unassigned* bucket too. When no top-level category carries
-a target but deeper categories do, the Σ header adds the deeper targets'
-sum ("targets deeper in the tree") instead of showing a bare 0%. The cash
+on its row in the *Unassigned* bucket too. A parent category without a
+weight of its own counts with the sum of its sub-categories' targets, at
+every level: its Target column shows that sum, the line under its name reads
+*subcategories Σ 40% (no own weight)*, and the Σ header counts it, so no
+plan reads 0% at the top while it steers below. The cash
 section lists each account's balance read-only and links to **Accounts &
 depots**, where each cash-account row shows its balance with the date of
 its last booking (*last booking 2026-03-31*: the balance is today's, the date
@@ -275,19 +293,30 @@ at once, so two plans are never mixed into a >100% Σ or a ghost row. The
 built-in **Everything** view (formerly labelled *Total*) reads the
 portfolio-wide plan, the one with no view. A subtle dot on
 a view-switcher chip marks the views that already carry a plan for the current
-classification, so steered views and actual-only ones are distinguishable at a
-glance.
+classification or a cash target, so steered views and actual-only ones are
+distinguishable at a glance.
 
-**No plan for the active view?** When the active view has no plan for the
-selected classification, the allocation stays **actual-only**: the sunburst and the
+**No plan for the active view?** When the active view has neither a plan for
+the selected classification nor a cash target, the allocation stays
+**actual-only**: the sunburst and the
 Value/Actual columns still show the actual allocation, but there are no Target,
 Drift or Σ columns. In their place a hint — *No target plan for this view*
-(German *Kein Soll-Plan für diese Ansicht*) — explains the empty target side and
+(German *Kein Soll-Plan für diese Ansicht*) — explains the empty target side.
+On a tree of your own it
 **deep-links into the Classifications plan editor with that view and
 classification already selected** (`/classifications/<id>?view=<view>`, the
 view switcher's own parameter), so the plan can be created without re-picking
-either. The cash row's target likewise comes from the active view's plan cash
-target (or shows a dash when none is set).
+either. On a built-in tree (Asset class, Currency), whose page has no plan
+editor, the hint carries no link and says where such a plan is written
+instead: "A target plan on a built-in tree is written over the API or by the
+agent (portfolixir.targets.set)."
+
+**A view with a cash target is never actual-only.** The cash target belongs
+to the view and applies to every tree, so without a plan for the selected
+tree the Target and Drift columns and the Σ stay: the cash row shows the
+view's cash target and its drift against it, and every category shows a dash
+for both, because a row without a target has no drift. The cash row's target
+is always the active view's cash target, or a dash when none is set.
 
 The page paints immediately and computes its figures **asynchronously**; each
 section fills in when its data is ready. The expensive daily performance walk

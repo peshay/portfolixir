@@ -122,7 +122,9 @@ gesteuerten Anteil gemessen, damit der nicht zugeteilte Rest nicht als
 Abweichung auf die Kategorien mit Ziel verteilt wird, mit der man nichts
 anfangen kann. Eine Warnung bleibt den beiden Zuständen vorbehalten, die
 wirklich falsch sind: einer Summe **über** 100 % und einem Konflikt zwischen
-Positions- und Kategoriegewicht.
+Positions- und Kategoriegewicht. Was in die Summe zählt und als was ein Ziel
+in einem Plan unter 100 % verglichen wird, steht unter
+[Worauf ein Plan summiert](#worauf-ein-plan-summiert).
 
 Jede Kategorie auf der Seite **Klassifikationen** weist außerdem aus, was sie
 **gekostet** hat, was sie heute **wert** ist und was sie **erwirtschaftet** hat —
@@ -255,8 +257,8 @@ Baumnamen gewählten —, und sein Kopf sagt, welche („für Ansicht Langfrist�
 neben **Soll-Plan**; „für Ansicht Alles“, wenn keine gewählt ist: der
 portfolioweite Plan, der sich wie ein einziges globales Zielset verhält). Seit
 #1091 hat der Bereich keinen eigenen Selektor mehr: Ein anderer Chip lädt die
-gespeicherten Gewichte und das Cash-Ziel dieses `(Ansicht,
-Klassifizierung)`-Plans — Alles und jede benannte Ansicht tragen
+gespeicherten Gewichte dieses `(Ansicht, Klassifizierung)`-Plans und das
+Cash-Ziel dieser Ansicht — Alles und jede benannte Ansicht tragen
 **unabhängige** Pläne, sodass derselbe Baum je Ansicht einen anderen
 100 %-Plan oder gar keinen halten kann.
 
@@ -276,23 +278,45 @@ Die Zustände sind:
   Cash-Ziel der Ansicht steht darunter als Zeile ohne Feld („oben geändert,
   zählt hier mit“). **Plan speichern** schreibt die Kategorie- und
   Positionsziele und nie das Cash-Ziel. Eine Live-**Σ**-Fußzeile nennt beide
-  Teile („Σ Kategorien 95 % + Cash-Ziel 5 %“), summiert
-  die Kategoriegewichte plus das Cash-Ziel und aktualisiert sich beim Tippen:
+  Teile („Σ Kategorien 95 % + Cash-Ziel 5 %“) und zeigt die Summe des Plans,
+  die eine Zahl, die auch Vermögen, die Übersicht und die API lesen (siehe
+  [Worauf ein Plan summiert](#worauf-ein-plan-summiert)); sie aktualisiert
+  sich beim Tippen:
   bei genau 100 % ein ✓, über 100 % ein ✗ mit dem gelben Abweichungshinweis.
   Ein Plan unter 100 % ist eine Wahl, kein Fehler (ADR-0040): Die Σ trägt kein
   Zeichen, und eine gedämpfte letzte Zeile **Nicht verteilt** zeigt, was der
   Plan nicht verteilt.
-  Eine Elternkategorie, deren Kinder Gewichte tragen, zeigt deren Summe neben
-  ihrem Namen (**Kinder Σ**), in der Abweichungsfarbe, wenn sie vom eigenen
-  Gewicht der Elternkategorie abweicht; sie folgt jeder Eingabe wie die
+  Eine Elternkategorie, deren Kinder Ziele tragen, zeigt deren Summe neben
+  ihrem Namen (**Kinder Σ**). Eine Elternkategorie mit leerem eigenem Feld
+  zählt mit dieser Summe; eine mit eigenem Gewicht zählt mit ihrem Gewicht,
+  und die Kinder Σ steht in der Abweichungsfarbe, wenn beide voneinander
+  abweichen. Sie folgt jeder Eingabe wie die
   Σ-Fußzeile (ein Kind, das seinen Positionszielen folgt, zählt mit deren
   Summe) und blockiert das Speichern nie.
-- **Plan löschen** entfernt den Plan der Ansicht für diesen Baum. Das
+- **Plan löschen** löscht die Version, die der Bildschirm zeigt, mit ihren
+  Kategorie- und Positionszielen. Die Seite nennt dabei diese Version und den
+  Status, mit dem sie sie geladen hat: Hat ein anderer Tab oder der Agent sie
+  inzwischen aktiviert oder archiviert, wird nichts gelöscht, die Antwort
+  oben auf der Seite sagt, was von beidem geschah („Nicht gelöscht: „…“ wurde
+  inzwischen aktiviert und steuert diese Ansicht. Der Plan wird im jetzigen
+  Stand gezeigt; erneut löschen, wenn er weg soll.“), und der Editor zeigt die
+  Version im jetzigen Stand. Das
   Cash-Ziel der Ansicht bleibt und steuert weiter: Die Vermögensseite zeigt
   dann die Cash-Zeile mit Soll und Drift und keine Kategorieziele, und die
-  Rückfrage und der leere Zustand sagen das. Für diese Ansicht fällt sie nur
+  Rückfrage und der leere Zustand sagen das („Die Kategorien haben kein Ziel.
+  Cash wird am Cash-Ziel der Ansicht gemessen: 5 %.“). Für diese Ansicht
+  fällt sie nur
   dann auf nur IST zurück, wenn die Ansicht auch kein Cash-Ziel hat (kein
   SOLL, keine Drift).
+
+**Ein vordefinierter Baum hat keinen Plan-Editor.** Anlageklasse und Währung
+können trotzdem einen Plan tragen: Er wird über die API oder vom Agenten geschrieben
+(`portfolixir.targets.set`), und die Seite des Baums sagt das dort, wo der
+Editor stünde. Der Hinweis der Vermögensseite auf einen fehlenden Plan sagt
+denselben Satz, statt auf eine Seite ohne Editor zu verlinken. Die Zeile
+**Cash-Ziel der Ansicht** steht nur im Bereich Soll-Plan, auf der Seite eines
+vordefinierten Baums gibt es sie also nicht; das Cash-Ziel der Ansicht setzt
+du auf der Seite eines eigenen Baums oder über die API.
 
 Gewichte werden als **Prozentsätze** eingegeben und angezeigt (z. B. `60`) und als
 Brüche in `[0, 1]` gespeichert. Die Felder sind beschriftet und per Tastatur
@@ -307,14 +331,133 @@ Eine Kategorie öffnet sich von selbst, sobald eine ihrer Positionen ein Ziel
 trägt. Trägt eine Position unter einer Kategorie ein Ziel, wird das Feld der
 Kategorie zur gestrichelten, schreibgeschützten Anzeige **Σ Positionen**: Die
 Kategorie *ist* die Summe ihrer Positionen (ADR-0030 §2), und die Σ-Fußzeile
-zählt diese Summe an ihrer Stelle. Beim Speichern wird auch das eigene Gewicht
-der Kategorie auf diese Summe gesetzt, sodass der Hinweis der Vermögensseite
-„Positionsziele und Kategoriegewicht weichen ab“ durch das Speichern hier erledigt
-ist. **Ein leeres Positionsfeld bedeutet „kein Positionsziel“** — nie null: Wer
+zählt diese Summe an ihrer Stelle. **Ein leeres Positionsfeld bedeutet „kein Positionsziel“** — nie null: Wer
 das Feld einer gespeicherten Position leert und speichert, löscht dieses Ziel und
 gibt die Steuerung an die Kategorie zurück; `0` ist ein Ziel von null und bleibt
 erhalten. Das Zuklappen der Positionen einer Kategorie blendet die Zeilen nur
 aus; ihre Werte werden weiter gespeichert.
+
+#### Worauf ein Plan summiert
+
+Eine Regel sagt, was das Ziel einer Kategorie ist und worauf ein Plan
+summiert, und der Plan-Editor, Vermögen, die Übersicht, die eigenen Regeln, die
+API und die MCP-Werkzeuge lesen alle diese eine Antwort (ADR-0040, Ergänzung
+vom 2026-12-05; vor Sprint 37 rollte der Editor eine leere Elternkategorie
+aus ihren Kindern auf, und jede andere Oberfläche zählte sie als 0).
+
+**Das Ziel einer Kategorie hat drei Quellen, in dieser Reihenfolge, auf jeder
+Ebene des Baums:**
+
+1. die Summe ihrer Positionsziele, wo sie welche hat;
+2. sonst ihr eigenes Gewicht, wo eines gespeichert ist, ein ausdrückliches
+   0 % eingeschlossen;
+3. sonst die Summe der Ziele ihrer Unterkategorien, wo mindestens eine davon
+   eines hat.
+
+Eine Kategorie mit keiner der drei hat kein Ziel. Eine **leere
+Elternkategorie** — eine Kategorie ohne eigenes Gewicht über Unterkategorien
+mit Ziel — zählt also mit deren Summe, und eine leere Unterkategorie über
+Enkeln mit Ziel zählt genauso in ihre Elternkategorie. Eine Elternkategorie,
+deren eigenes Gewicht und deren Kinder-Summe voneinander abweichen, zählt mit
+ihrem eigenen Gewicht, und die Kinder Σ zeigt die andere Zahl daneben.
+
+**Die Summe des Plans ist die Summe der Ziele der Kategorien der obersten
+Ebene plus das Cash-Ziel der Ansicht.** Der Rest ist 100 % minus diese Summe:
+die Zeile **Nicht verteilt**, bei jedem Lesen berechnet und nie gespeichert.
+Eine Summe unter 100 % ist eine Wahl, eine Summe darüber wird als Fehler
+markiert. Im vordefinierten Baum Währung liegt Cash in den
+Währungskategorien, darum zählt das Cash-Ziel dort nicht in die Summe.
+
+**Das Cash-Ziel zählt als Anteil am ganzen Portfolio und wird nie
+hochgerechnet.** Die Drift der Cash-Zeile ist ihr Ist-Gewicht minus das Ziel
+wie eingegeben, in jedem Plan.
+
+**In einem Plan unter 100 % füllen die Kategorien mit Ziel, was das Cash-Ziel
+übrig lässt.** Wo die Summe S über 0 und unter 100 % liegt und c das
+Cash-Ziel ist, wird das Ziel t einer Kategorie oder einer Position als
+t × (1 − c) / (S − c) verglichen. Ohne Cash-Ziel ist das t / S. Bei einer
+Summe von 100 % ist es t, und über 100 % wird nichts hochgerechnet. Zwei
+Ausnahmen: Im Baum Währung zählt das Cash-Ziel in dieser Formel als 0, weil
+es dort kein Teil der Summe ist; und ein Positionsziel auf einem Wertpapier,
+das in keiner Kategorie liegt, wird wie gespeichert verglichen. Eine Ansicht,
+die allein mit einem Cash-Ziel steuert, rechnet nichts hoch: Ihre Cash-Zeile
+driftet gegen das Ziel, und ihre Kategorien haben kein Ziel.
+
+**Kein Ziel, keine Drift.** Eine Kategorie, der der Plan kein Ziel gibt, und
+die Cash-Zeile ohne gespeichertes Cash-Ziel zeigen einen Strich für Soll und
+für Drift, und eine Kategorie ohne Ziel gibt ihren Wertpapieren keinen
+Rebalancing-Hinweis und wird von keiner Abweichungsschwelle ausgewählt. Ein
+Wertpapier mit eigenem Positionsziel behält seine eigene Drift und seinen
+Hinweis. Gespeicherte 0 % sind ein Ziel: Die Zeile driftet um ihr ganzes
+Ist-Gewicht (ADR-0023, Ergänzung vom 2026-12-05).
+
+Durchgerechnete Beispiele, in Prozent des ganzen Portfolios:
+
+| Plan | Gehalten | Summe, Rest | Drift |
+| --- | --- | --- | --- |
+| Core 60, Satellite leer über 25 und 15 | 60 / 25 / 15 | 100, 0 | Satellites Ziel ist 40, aus seinen Kindern; jede Drift ist 0 |
+| Eine leere Elternkategorie über Core 50 und Satellite 10; Cash-Ziel 40 | 50 / 10 / Cash 40 | 100, 0 | das Ziel der Elternkategorie ist 60; jede Drift ist 0 |
+| Cash-Ziel 5, kein Kategorieziel | eine Kategorie 92, Cash 8 | 5, 95 | Cash +3,0 pp; die Kategorie hat keine Drift |
+| Core 55, Cash-Ziel 5 | Core 95, Cash 5 | 60, 40 | Core wird als 55 × 0,95 / 0,55 = 95 verglichen, Drift 0; Cash 5 gegen 5, Drift 0 |
+| A 30, B 30, kein Cash-Ziel | 50 / 50 | 60, 40 | jede wird als 30 / 0,6 = 50 verglichen, Drift 0 |
+
+#### Was ein Speichern schreibt und löscht
+
+**Plan speichern** schickt zurück, was das Formular trug, und ein Satz Regeln
+entscheidet, was geschrieben und was gelöscht wird. Die Regeln gehören dem
+Speicher, nicht der Seite (ADR-0030, Ergänzung vom 2026-12-05):
+
+- **Ein leeres Kategoriefeld, das das Formular trug, löscht seine
+  gespeicherte Zeile.** Ein leeres Feld ohne gespeicherte Zeile schreibt
+  nichts, eine leere Elternkategorie bleibt also leer; `0` ist ein Ziel von
+  null und wird gespeichert. Ein Feld, das mit dem gespeicherten Gewicht
+  zurückkommt, wird nicht erneut geschrieben.
+- **Ein leeres Positionsfeld löscht das Ziel dieser Position**; eines, das
+  mit dem gespeicherten Gewicht zurückkommt, bleibt, wie es ist.
+- **Eine Kategorie mit Positionszielen nimmt kein Gewicht aus dem Formular.**
+  Schreibt oder löscht das Speichern eines ihrer Positionsziele, folgt die
+  eigene gespeicherte Zeile der Kategorie deren Summe. Ändert das Speichern
+  keines davon, bleibt die Zeile unberührt, auch wo sie von der Summe
+  abweicht, weil ein anderer Schreiber (die API, der Agent) sie neben den
+  Positionen gespeichert hat. Der Hinweis der Vermögensseite „In … steuern
+  die Positionsziele: ihre Summe übersteuert das gespeicherte
+  Kategoriegewicht.“ bleibt dann stehen, bis ein Speichern hier eines der
+  Positionsziele dieser Kategorie ändert oder die Zeile der Kategorie über
+  die API gelöscht oder auf die Summe gesetzt wird.
+- Leert ein Speichern das **letzte** Positionsziel einer Kategorie und ist
+  für die Kategorie kein Gewicht eingetragen, fällt das Gewicht der
+  Kategorie, das nur der Summe folgte, mit weg: Die Kategorie steht dann ohne
+  Ziel da statt mit einer Zahl, die niemand eingetragen hat.
+- Eine **veraltete** Positionszeile (ihr Wertpapier wurde inzwischen einer
+  anderen Kategorie zugeordnet) erscheint weiter dort, wo sie abgelegt wurde;
+  unverändert zurückgeschickt bleibt sie, wie sie ist, eine Änderung wird mit
+  dem Grund abgelehnt — leere sie stattdessen dort.
+- **Ein Speichern, das nichts ändert, schreibt nichts**: keine Zeile, keinen
+  Journaleintrag und keinen Plan, und die Seite antwortet „Keine Änderungen
+  zu speichern.“, wo sie sonst „Plan gespeichert“ antwortet.
+
+**Aus anderer Ansicht übernehmen… ersetzt den Plan.** Der Selektor befüllt
+den Editor mit den Kategorie- und Positionsgewichten des Quellplans und nie
+mit einem Cash-Ziel; geschrieben wird erst mit **Plan speichern**. Über einem
+bestehenden Plan speichert dieses Speichern die übernommenen Zeilen und
+löscht jede gespeicherte Zeile, die die Kopie nicht hat, in derselben
+Transaktion, und ein Hinweis unter dem Formular sagt vor dem Speichern, wie
+viele Zeilen gehen: „Speichern ersetzt diesen Plan durch die Kopie: 3
+gespeicherte Zeilen werden entfernt.“ Die Zahl ist die des Speicherns selbst
+und folgt dem, was nach dem Übernehmen getippt wird. Eine Kopie in eine
+Ansicht ohne Plan hat nichts zu ersetzen und zeigt keinen Hinweis.
+
+**Der Editor folgt dem Baum.** Wer im Baum über dem Editor eine Kategorie
+anlegt, verschiebt oder löscht oder ein Wertpapier zuordnet oder die
+Zuordnung entfernt, lädt den Plan mit dem Baum neu: Die Σ zählt den Baum, wie
+er jetzt ist, das Ziel einer gelöschten Kategorie verlässt die Summe, eine
+verschobene Kategorie wird dort summiert, wo sie jetzt liegt, und ein eben
+zugeordnetes Wertpapier wird als Positionszeile angeboten. Was getippt und
+noch nicht gespeichert ist, bleibt, wo seine Zeile noch existiert, auch ein
+geleertes Feld; ein Feld, dessen Zeile weg ist, geht mit ihr; eine neue Zeile
+zeigt, was für sie gespeichert ist. Eine anstehende Kopie bleibt anstehend,
+und ihr Hinweis wird gegen den Baum, wie er jetzt ist, neu gezählt.
+Umbenennen oder Umfärben einer Kategorie ändert am Plan nichts.
 
 Ein Speichern ist **eine Transaktion**: Ein abgelehntes Speichern — ein Ziel über
 100 %, ein Wertpapier unter einer Kategorie, in der es nicht mehr liegt — ändert
@@ -329,15 +472,9 @@ steht oben auf der Seite. Bei einer Ablehnung holt die Seite sie ins Bild und
 setzt den Fokus darauf, und die Eingabe, die sie nennt, ist bis zur nächsten
 Antwort als ungültig markiert; schließt man die Ablehnung, kehrt der Fokus
 zu dieser Eingabe zurück. „Plan gespeichert“ erscheint dort, ohne dass die
-Seite springt. Leert ein Speichern das **letzte** Positionsziel
-einer Kategorie und ist für die Kategorie kein Gewicht eingetragen, fällt das
-Gewicht der Kategorie, das nur der Summe folgte, mit weg: Die Kategorie steht
-dann ohne Ziel da statt mit einer Zahl, die niemand eingetragen hat. Eine
-**veraltete** Positionszeile (ihr Wertpapier wurde inzwischen einer anderen
-Kategorie zugeordnet) erscheint weiter dort, wo sie abgelegt wurde; unverändert
-zurückgeschickt bleibt sie, wie sie ist, eine Änderung wird mit dem Grund
-abgelehnt — leere sie stattdessen dort. **Das Übernehmen eines Plans aus einer
-anderen Ansicht** übernimmt auch dessen Positionsziele.
+Seite springt. Die eigene Zeile des Cash-Ziels antwortet genauso: „Cash-Ziel
+der Ansicht gespeichert: 5 %.“ oder, bei leerem Feld, „Cash-Ziel der Ansicht
+gelöscht.“
 
 #### Plan-Versionen: duplizieren, Entwurf, aktivieren
 
@@ -415,20 +552,25 @@ Vermögensseite zwei **beratende Konsistenzhinweise** — schreibgeschützt, ein
 Speichern nie blockierend:
 
 - Eine dezente Zeile unter jeder übergeordneten Kategorie mit Kind-Zielen lautet
-  *subcategories: X% of Y%*, wobei X die Summe der direkten Kind-Ziele und Y das
+  *Unterkategorien: X% von Y%*, wobei X die Summe der direkten Kind-Ziele und Y das
   eigene Ziel der Elternkategorie ist. Sie wird **gelb**, wenn X und Y abweichen.
-- Der Allokations-Header zeigt *Σ target top level: Z%* — die Summe der Ziele der
-  obersten Kategorien **plus das Cash-Ziel** — hervorgehoben, wenn Z nicht 100 %
-  ist.
+  Unter einer Elternkategorie ohne eigenes Gewicht lautet sie
+  *Unterkategorien Σ X% (kein eigenes Gewicht)*: Das Ziel der Elternkategorie
+  ist diese Summe, es gibt also nichts, wovon sie abweichen könnte.
+- Der Allokations-Header zeigt *Σ Soll oberste Ebene: Z%* — die Summe des
+  Plans, die Ziele der obersten Kategorien **plus das Cash-Ziel** — in der
+  Warnfarbe nur, wenn Z über 100 % liegt; unter 100 % ergänzt er „— Abweichung
+  gegen den verteilten Anteil“, wo ein Ziel hochgerechnet wurde.
 
 Gleichheit wird exakt geprüft (auf die gespeicherte Gewichts-Präzision), sodass
 ein Hinweis nur dann hervorhebt, wenn die Zahlen wirklich abweichen. Die Hinweise
-sind reine Orientierung; der Speicherpfad der Ziele ist unverändert und lehnt frei
+sind reine Orientierung; der Speicherpfad der Ziele lehnt frei
 gewählte Gewichte nie ab.
 
-**Cash ist Teil der Allokation.** Ein Portfolio kann ein **Cash-Ziel** speichern
+**Cash ist Teil der Allokation.** Eine Ansicht kann ein **Cash-Ziel** speichern
 (`cash_target_weight`, z. B. 5 %) — den SOLL-Anteil von Cash innerhalb derselben
-100 %-Basis wie die Kategorien. Mit gesetztem Cash-Ziel ist die 100 %-Basis der
+100 %-Basis wie die Kategorien, gemessen am ganzen Portfolio und nie
+hochgerechnet. Mit gesetztem Cash-Ziel ist die 100 %-Basis der
 Allokation **Wertpapiere (innerhalb der aktiven Ansicht) + das Cash, das zur
 Cash-Quote zählt** (die als *counts toward the cash quote* markierten Konten). Die
 Drift-Tabelle zeigt dann eine eigene **Cash**-Zeile in eigener neutraler Farbe mit
