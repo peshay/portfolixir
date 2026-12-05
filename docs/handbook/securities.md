@@ -1139,8 +1139,7 @@ security:
 
 {% include screenshot.html name="quote-release" alt="The Release manual quotes dialog over a security's Quotes tab: From and To, the All chip and the five newest stretches with their counts, the line saying there are seven stretches, the sentence on what happens, and the confirm naming 13 manual quotes" %}
 
-*Releasing manual quotes on the synthetic demo dataset, in the German
-interface.*
+*Releasing manual quotes on the synthetic demo dataset.*
 
 After the release the tab says how many quotes were released from when to
 when, with **Sync prices** as the next step where a sync can help — it syncs

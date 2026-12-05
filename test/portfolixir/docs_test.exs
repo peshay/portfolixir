@@ -4476,6 +4476,27 @@ defmodule Portfolixir.DocsTest do
              []
   end
 
+  # User story (Sprint 36 F1, found while folding the look-up pages):
+  # As a reader of an English page,
+  # I want what a picture's caption says about it to be true,
+  # so that I can trust the caption beside the screen I see.
+  #
+  # Acceptance criteria:
+  # - A picture comes in the page's language (F1), so no English caption
+  #   says it shows the German interface.
+  test "no English caption says its picture shows the German interface" do
+    offenders =
+      for path <- Path.wildcard("docs/**/*.md"),
+          not String.starts_with?(path, "docs/de/"),
+          text = path |> File.read!() |> String.replace(~r/\s+/, " "),
+          text =~ ~r/in the German interface/i do
+        path
+      end
+
+    assert offenders == [],
+           "these pages call their English pictures German: #{inspect(offenders)}"
+  end
+
   # The start pages (Sprint 36 S5) are written in HTML: their hero is a
   # section, each feature group an article with an h3.
   @docs_html_elements ~w(a article br code details div em figcaption figure h1 h2 h3 img

@@ -191,7 +191,7 @@ purchase.
 
 {% include screenshot.html name="booking-delete" alt="The delete confirmation for a buy over the transaction history: the booking's date, kind, security, depot and signed amount, the sentence saying the depot holds 10 fewer units and the cash account has 240.00 EUR more, the journal sentence, Cancel and Delete transaction" %}
 
-*Deleting a booking on the synthetic demo dataset, in the German interface.*
+*Deleting a booking on the synthetic demo dataset.*
 
 - **An imported booking** says so: once deleted, the import no longer knows
   it, so importing the same file again books it again. Only merging an

@@ -148,14 +148,13 @@ The full rules of this screen, as your agent and a reviewer read them. Open a se
 
 {% include screenshot.html name="widgets" alt="All widgets: the widgets by topic with their size chips and add, the later ones dashed" width="1440" height="1771" %}
 
-{% include screenshot.html name="new-dashboard" alt="New dashboard: the name, Start empty or From a template, and Create" %}
+{% include screenshot.html name="new-dashboard" alt="New dashboard: Start empty beside the templates, like today's pages and by theme, and over them the Empty dashboard dialog with its name and Create" %}
 
 | A phone upright: the tab bar | More opened | A phone sideways: the rail |
 |---|---|---|
 | {% include screenshot.html name="phone-tabbar" alt="The Overview at 393 px with the tab bar Dashboards, Securities, News, More at the foot" width="393" height="852" %} | {% include screenshot.html name="phone-more" alt="The More sheet above the tab bar: Wealth and All widgets under Discover, the five Maintenance pages" width="393" height="852" %} | {% include screenshot.html name="phone-rail" alt="The Overview at 844 × 390 with the four entries as a rail at the side" width="844" height="390" %} |
 
-*The screens on the synthetic demo dataset (`priv/demo`), in the German
-interface.*
+*The screens on the synthetic demo dataset (`priv/demo`).*
 
 - On a phone, a section's tab row (Wealth, Transactions) scrolls sideways
   instead of wrapping: the tab you are on is in view when a page opens, a fade
