@@ -2448,7 +2448,7 @@ defmodule Portfolixir.DocsTest do
              "`former_names`",
              "`DELETE /api/v1/cash_accounts/:id/former_names?name=`",
              "`DELETE /api/v1/securities_accounts/:id/former_names?name=`",
-             "An import that still names '<name>' will then create a new account.",
+             "An import that still names '\\<name>' will then create a new account.",
              "the previous name is not kept: an import naming it books to that other account",
              "answers `422` with `errors.name`",
              "resolves a file's account name by the live name first, then by the former names"
@@ -2458,7 +2458,7 @@ defmodule Portfolixir.DocsTest do
              "`former_names`",
              "`DELETE /api/v1/cash_accounts/:id/former_names?name=`",
              "`DELETE /api/v1/securities_accounts/:id/former_names?name=`",
-             "Ein Import, der '<name>' noch nennt, legt dann ein neues Konto an.",
+             "Ein Import, der '\\<name>' noch nennt, legt dann ein neues Konto an.",
              "wird der bisherige Name nicht behalten: Ein Import, der ihn nennt, bucht auf jenes andere Konto",
              "antwortet `422` mit `errors.name`",
              "löst den Kontonamen einer Datei zuerst über den aktuellen Namen auf, dann über die früheren Namen"
@@ -4425,4 +4425,54 @@ defmodule Portfolixir.DocsTest do
   end
 
   # --- Sprint 35 D1 end ---
+
+  # User story (Sprint 36 R1, found while cutting the handbook):
+  # As a reader of the docs site,
+  # I want a placeholder such as <date> or <name> shown as the words it is,
+  # so that a sentence keeps its words and the rest of the page is not shown
+  # as raw Markdown.
+  #
+  # Acceptance criteria:
+  # - Outside code, no docs page writes a bare <word> that is not one of the
+  #   HTML elements the pages use: kramdown reads it as an element, drops it
+  #   from the sentence, and one at the start of a line opens an HTML block
+  #   that swallows the rest of the page. A placeholder is written \<date>.
+  # - The rule refuses the case that broke the handbook (an attack case).
+  test "no docs page writes a placeholder kramdown reads as an HTML element" do
+    offenders =
+      for path <- Path.wildcard("docs/**/*.md"),
+          placeholder <- bare_placeholders(File.read!(path)) do
+        "#{path}: #{placeholder}"
+      end
+
+    assert offenders == [], """
+    these placeholders are read as HTML elements, so the rendered page drops
+    them (and one at the start of a line hides the rest of the page); write
+    them as \\<word>:
+
+    #{Enum.join(offenders, "\n")}
+    """
+
+    assert bare_placeholders("why: *Of that, the set balance of\n<date> absorbs it.*") ==
+             ["<date>"]
+
+    assert bare_placeholders("a `GET /dashboards/<id>` and \\<date> and <details markdown=\"1\">") ==
+             []
+  end
+
+  @docs_html_elements ~w(a br code details div em figcaption figure img kbd li ol p
+                         picture source span strong sub summary sup table tbody td th
+                         thead tr ul)
+
+  defp bare_placeholders(markdown) do
+    prose =
+      markdown
+      |> String.replace(~r/```.*?```/s, "")
+      |> String.replace(~r/(`+)(?:(?!\1).)+?\1/s, "")
+
+    ~r/(?<!\\)<\/?([[:alpha:]][\w-]*)[^>\n]*>/u
+    |> Regex.scan(prose)
+    |> Enum.reject(fn [_tag, name] -> String.downcase(name) in @docs_html_elements end)
+    |> Enum.map(fn [tag, _name] -> tag end)
+  end
 end

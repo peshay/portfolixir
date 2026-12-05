@@ -4859,7 +4859,7 @@ less the one it reads before, a transfer counted on both of its accounts;
 it dims with the table while a recount runs, and a depot shows no amount.
 Where it differs from the cash the new bookings move, a second line says
 why: *The new bookings move +100.00 EUR. Of that, the set balance of
-<date> absorbs +100.00 EUR.* — a set balance dated on or after a booking
+\<date> absorbs +100.00 EUR.* — a set balance dated on or after a booking
 takes it in — or *Of that, +250.00 EUR is dated after today and counts
 only from its date.* The table above still sums the bookings' own cash. A
 row you changed keeps its choice even when nothing on it is new. A prefill found
@@ -5044,10 +5044,10 @@ The preview's **Securities from the export** panel shows the outcome:
   recorded ISIN change).
 - **Plain new securities** stay collapsed as a summary; expand the list to
   remap any of them onto an existing security instead. Each row reads
-  *Created as new: <name>*; **Map elsewhere…** opens a search in the row
+  *Created as new: \<name>*; **Map elsewhere…** opens a search in the row
   (name, ISIN, WKN or ticker; nothing is suggested before you search), and
   the hits are cards with the security's currency, ISIN, creation date and
-  bookings. A pick reads *Mapped to: <name>* with **Change…**, and the
+  bookings. A pick reads *Mapped to: \<name>* with **Change…**, and the
   summary counts only the securities still to be created.
 - **Decisions** are surfaced prominently and block the import until
   resolved: an ambiguous identifier (two securities share a WKN or a
@@ -5752,7 +5752,7 @@ into the one you keep instead. An unreferenced row's bucket links, position
 overrides and category assignments are removed first, each through its own
 journaled writer, so the journal shows every membership the deletion ended.
 A delete that meets a change another write is making at the same moment
-keeps the row and says so on the page — "<name> changed while it was being
+keeps the row and says so on the page — "\<name> changed while it was being
 deleted; nothing was deleted. Try again." — and trying again decides; over
 the API it is a `409` with nothing deleted.
 

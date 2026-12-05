@@ -816,7 +816,7 @@ Variante A): der Gesamtwert inkl. Cash mit seiner Aufteilung in
 Wertpapiere und Cash, Ergebnis, TTWROR und IZF des Zeitraums in einer
 Zeile und darunter die Wertbrücke Anfang + Nettoflüsse + Ergebnis = heute
 mit dem Multiplikator (bei einem abgelaufenen Zeitraum endet die Brücke an
-dessen letztem Tag, „am <Datum>“, und wird nicht mit dem heutigen
+dessen letztem Tag, „am \<Datum>“, und wird nicht mit dem heutigen
 Gesamtwert verglichen). Die Brücke zeigt die Zahlen der Wertentwicklung
 selbst auf den Cent; wo die gerundeten Cents nicht aufgehen, steht die
 Differenz daneben, nie in eine Zahl verschoben. **S** zeichnet den

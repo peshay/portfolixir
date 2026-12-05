@@ -2689,7 +2689,7 @@ Example quote sync response:
 - `DELETE /api/v1/cash_accounts/:id/former_names?name=` removes one former
   name, journaled, and answers the account
   (`portfolixir.cash_accounts.remove_former_name`). An import that still names
-  '<name>' will then create a new account. A name the account does not carry
+  '\<name>' will then create a new account. A name the account does not carry
   answers `404`, a missing `name` `422`. A name stored before invisible
   characters were refused may be given in the spelling the MCP companion
   lists it in, each such character written `[U+XXXX]`; a stored name of those
@@ -2838,7 +2838,7 @@ Example quote sync response:
 - `DELETE /api/v1/securities_accounts/:id/former_names?name=` removes one
   former name of a depot, journaled, and answers the depot
   (`portfolixir.securities_accounts.remove_former_name`). An import that still
-  names '<name>' will then create a new depot. The name is matched as for a
+  names '\<name>' will then create a new depot. The name is matched as for a
   cash account, the `[U+XXXX]` spelling included.
 - `DELETE /api/v1/securities_accounts/:id` deletes a securities account that
   no transaction references through either leg. Otherwise it returns
@@ -3186,7 +3186,7 @@ Example account payloads:
   ("is required when quantity, price, fees, taxes or buy/sell change on a
   booking that stores its cash"); the stated cash must agree with quantity × price
   plus fees and taxes on a buy, less them on a sale, or it answers 422
-  "does not match quantity × price, fees and taxes — expected <amount>".
+  "does not match quantity × price, fees and taxes — expected \<amount>".
   Agree means: both sides rounded to two places, as ADR-0053 §2 compares an
   imported row, apart by at most 0.01 plus |quantity| × half a unit of the
   price's last digit (read at two to six places), the rounding an imported

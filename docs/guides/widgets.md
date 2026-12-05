@@ -800,7 +800,7 @@ Wealth's key figures as the owner picked them (board 06, variant A): the
 total incl. cash with its split into securities and cash, the period's
 result, TTWROR and IRR on one line, and under them the value bridge start
 + net flows + result = today with the multiple (for a period that has
-ended, the bridge ends on its last day, "on <date>", and is not set
+ended, the bridge ends on its last day, "on \<date>", and is not set
 against today's total). The bridge is the performance read's own figures
 at the cent; where the rounded cents do not
 add up, the gap is shown, never moved into a figure. **S** draws the total

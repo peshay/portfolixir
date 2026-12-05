@@ -264,7 +264,7 @@ of that export.
   treats old ones as ambiguous.
 - Former names are listed and removable, journaled, on UI, API and MCP. The
   removal confirmation says what it costs: "An import that still names
-  '<name>' will then create a new account." The rename confirmation, and the
+  '\<name>' will then create a new account." The rename confirmation, and the
   MCP rename tool's description, say which case applies: the previous name
   stays a former name of this account, or, while another account of the kind
   still has it as its live name, it is not kept, and an import naming it books
@@ -1185,7 +1185,7 @@ persona met it on round trip 2. Booking a history twice is the silent error
    hash the same row has in every other portfolio of the instance, and
    looks them up among the stored transactions and the retired hashes.
 2. **A hit in another portfolio is named and held back by default.** The
-   row reads "already imported into <portfolio>" and is not booked unless
+   row reads "already imported into \<portfolio>" and is not booked unless
    the operator includes it deliberately, per portfolio group. A deliberate
    include books the row as today: the key, the hash and the apply's
    conditions are unchanged, so the second copy is the operator's choice,
