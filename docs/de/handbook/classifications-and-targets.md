@@ -267,9 +267,16 @@ Die Zustände sind:
   Selektor **Aus anderer Ansicht übernehmen…**, der den Editor aus diesem
   Quellplan vorbefüllt; der Plan ohne Ansicht heißt dort **Alles**. Bis zum
   Speichern wird nichts geschrieben.
-- **Ein Plan existiert.** Jede Kategorie erhält ein **Soll %**-Feld, und darunter
-  steht ein **Cash**-Zielfeld; **Plan speichern** schreibt den gesamten
-  `(Ansicht, Klassifizierung)`-Plan auf einmal. Eine Live-**Σ**-Fußzeile summiert
+- **In jedem Zustand** trägt der Kopf des Abschnitts die Zeile **Cash-Ziel der
+  Ansicht** mit eigenem **Cash-Ziel speichern**: Das Cash-Ziel gehört der
+  Ansicht, nicht einem Baum oder einer Plan-Version. Darum steht die Zeile mit
+  Plan, ohne Plan und auf einer archivierten Version da, und ein leeres Feld
+  löscht es (#1531). Gemessen wird es am ganzen Portfolio.
+- **Ein Plan existiert.** Jede Kategorie erhält ein **Soll %**-Feld; das
+  Cash-Ziel der Ansicht steht darunter als Zeile ohne Feld („oben geändert,
+  zählt hier mit“). **Plan speichern** schreibt die Kategorie- und
+  Positionsziele und nie das Cash-Ziel. Eine Live-**Σ**-Fußzeile nennt beide
+  Teile („Σ Kategorien 95 % + Cash-Ziel 5 %“), summiert
   die Kategoriegewichte plus das Cash-Ziel und aktualisiert sich beim Tippen:
   bei genau 100 % ein ✓, über 100 % ein ✗ mit dem gelben Abweichungshinweis.
   Ein Plan unter 100 % ist eine Wahl, kein Fehler (ADR-0040): Die Σ trägt kein
@@ -280,8 +287,12 @@ Die Zustände sind:
   Gewicht der Elternkategorie abweicht; sie folgt jeder Eingabe wie die
   Σ-Fußzeile (ein Kind, das seinen Positionszielen folgt, zählt mit deren
   Summe) und blockiert das Speichern nie.
-- **Plan löschen** entfernt den Plan der Ansicht; die Vermögensseite fällt
-  für diese Ansicht dann auf **nur IST** zurück (kein SOLL, keine Drift).
+- **Plan löschen** entfernt den Plan der Ansicht für diesen Baum. Das
+  Cash-Ziel der Ansicht bleibt und steuert weiter: Die Vermögensseite zeigt
+  dann die Cash-Zeile mit Soll und Drift und keine Kategorieziele, und die
+  Rückfrage und der leere Zustand sagen das. Für diese Ansicht fällt sie nur
+  dann auf nur IST zurück, wenn die Ansicht auch kein Cash-Ziel hat (kein
+  SOLL, keine Drift).
 
 Gewichte werden als **Prozentsätze** eingegeben und angezeigt (z. B. `60`) und als
 Brüche in `[0, 1]` gespeichert. Die Felder sind beschriftet und per Tastatur
@@ -334,18 +345,19 @@ Seit ADR-0027 ist ein Plan eine **benannte Version** mit Status — *aktiv*,
 *Entwurf* oder *archiviert* — und je Geltungsbereich gibt es höchstens einen
 aktiven Plan. So wird eine Strategie umgebaut, ohne den alten Plan zu verlieren:
 
-- **Plan duplizieren** kopiert den aktuellen Plan (Kategorie- und
-  Positionsgewichte und Cash-Ziel) in einen **Entwurf**; der Editor wechselt
+- **Plan duplizieren** kopiert den aktuellen Plan (seine Kategorie- und
+  Positionsgewichte; das Cash-Ziel gehört der Ansicht und wird nicht kopiert)
+  in einen **Entwurf**; der Editor wechselt
   dorthin, und sobald ein
   Geltungsbereich mehr als eine Version hat, tritt in der Versionszeile des
   Editors, neben **Plan duplizieren**, ein **Plan-Versions-Selektor** an die
   Stelle des Plannamens.
 - Einen **Entwurf** zu bearbeiten und zu speichern berührt den aktiven Plan
   nie — die Vermögensseite folgt weiter dem aktiven Plan, und ein Hinweis im
-  Editor sagt das auch. Die **Cash-Ziel**-Zeile zeigt den aktiven
-  Steuerungswert (er zählt in die Σ-Prüfung), ist aber gesperrt, solange eine
-  Version bearbeitet wird — mit sichtbarem Hinweis: die Cash-Quote bleibt bis
-  zum Wechsel bei der aktiven Steuerung (v1).
+  Editor sagt das auch. Das Cash-Ziel der Ansicht ist kein Teil einer
+  Version: Seine Zeile im Kopf des Abschnitts bleibt auf einem Entwurf und
+  auf einer archivierten Version offen, und die Σ des Entwurfs zählt den
+  gespeicherten Wert.
 - **Diesen Plan aktivieren** schaltet den Entwurf scharf; der zuvor aktive
   Plan wird in derselben Transaktion archiviert — alter und neuer Plan bleiben
   nebeneinander einsehbar.
@@ -360,8 +372,8 @@ aktiven Plan. So wird eine Strategie umgebaut, ohne den alten Plan zu verlieren:
   Aktivierung ein „(Entwurf)"-Suffix loszuwerden.
 - **Plan löschen** entfernt bei einem Entwurf oder archivierten Plan nur diese
   Version samt ihrer Kategorie- und Positionsziele; beim aktiven Plan behält es
-  die ADR-0020-Bedeutung (der
-  Geltungsbereich fällt auf nur IST zurück).
+  die ADR-0020-Bedeutung: der Geltungsbereich verliert seine Kategorieziele,
+  und das Cash-Ziel der Ansicht bleibt (siehe **Plan löschen** oben).
 
 Jede Plan-Änderung wird im Audit-Journal festgehalten.
 
@@ -422,8 +434,8 @@ Cash-Quote zählt** (die als *counts toward the cash quote* markierten Konten). 
 Drift-Tabelle zeigt dann eine eigene **Cash**-Zeile in eigener neutraler Farbe mit
 Cash-Ist, -Ziel und -Drift, der Sunburst erhält ein Cash-Segment, und jeder
 Kategorie-Prozentsatz schrumpft entsprechend, sobald Cash zur Basis hinzukommt.
-Setze das Cash-Ziel im **Cash**-Feld des Plan-Editors auf der
-Klassifizierungsseite (je Ansicht), über die API (`PATCH /api/v1/portfolios/:id`)
+Setze das Cash-Ziel in der Zeile **Cash-Ziel der Ansicht** des
+Soll-Plan-Abschnitts auf der Klassifizierungsseite (je Ansicht), über die API (`PATCH /api/v1/portfolios/:id`)
 oder MCP (`portfolixir.portfolios.set_cash_target`), oder lösche es mit `null`, um
 die Steuerung einer Cash-Quote zu beenden.
 

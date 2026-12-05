@@ -1067,6 +1067,24 @@ printed a dash and the Overview left the category out. On the screens a row
 without a target prints a dash for its target and its drift. The policy
 findings answer as before.
 
+**The cash target is the view's, not a plan version's** (#1531; ADR-0027,
+note of 2026-12-05; the same release). It is stored once per view and
+applies to every tree and every plan version of that view, as it always
+steered. Nothing stored changes and there is no migration. On
+Classifications the cash field left the plan form: the row "Cash target of
+the view" stands in the Target plan section's head with its own button, with
+a plan, without one and on an archived version, and a blank field clears
+it. "Save plan" no longer writes it; the plan's table shows it as a row
+without a field and counts it in the Σ. "Delete plan" leaves the view's
+cash target, which keeps steering: the confirm text and the empty state now
+say so, where they promised actual-only. For an agent, the plan objects of
+`GET /api/v1/portfolios/:portfolio_id/plans` (`portfolixir.plans.list`) and
+of the duplicate, activate, rename and delete answers no longer carry
+`cash_target_weight`; it was null on every version. Read the cash target
+with `GET /api/v1/portfolios/:portfolio_id/cash_target`
+(`portfolixir.portfolios.cash_target`) and clear it with a `PUT` of `null`.
+A copy of a plan carries no cash target.
+
 Upgrading from 0.15.x or earlier, four changes of the security pass reach an
 instance that already runs. Check them before the `up`:
 
