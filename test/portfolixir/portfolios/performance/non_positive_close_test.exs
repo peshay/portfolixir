@@ -360,8 +360,9 @@ defmodule Portfolixir.Portfolios.Performance.NonPositiveCloseTest do
              portfolio_metrics: 4,
              # 3 by this move; 4 since a booking counts from its date
              # (#1509); 5 since a position is valued at its price on
-             # today (#1508).
-             policy_findings: 5,
+             # today (#1508); 6 since a plan has one sum and the cash
+             # target is a share of the whole (#1484, Sprint 37 A1 and A2).
+             policy_findings: 6,
              security_metrics: 1,
              security_cycles: 1
            }

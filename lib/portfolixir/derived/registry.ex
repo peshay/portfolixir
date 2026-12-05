@@ -218,7 +218,18 @@ defmodule Portfolixir.Derived.Registry do
     # older close, or left the delivered position unvalued. The walk's
     # analytics do not move: it already read this rule (point 2).
     # --- S33 D5 end ---
-    policy_findings: %{computation_version: 5, default_lifetime: :request}
+    # --- S37 A2 begin ---
+    # v6 (Sprint 37 A1 and A2, #1484, ADR-0040's amendment of 2026-12-05):
+    # the drift a rule reads is the allocation's, and that moved for three
+    # shapes of plan. A blank parent over targeted children counts with
+    # them (A1), so the plan's sum and every drift under it moved, and a
+    # drift on such a parent is evaluated where it was undetermined. The
+    # cash target is a share of the whole and is not scaled (A2), so under
+    # a plan short of 100 % with a cash target a category's or a position's
+    # target counts × (1 − cash target) / (sum − cash target), where a v5
+    # finding divided it by the sum.
+    # --- S37 A2 end ---
+    policy_findings: %{computation_version: 6, default_lifetime: :request}
   }
 
   @doc "All registered analytic ids."
