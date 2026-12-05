@@ -1008,6 +1008,39 @@ named transaction's taxes to zero or to their positive amount (and book a
 refund as a *Tax refund*) on the transactions page or with
 `PATCH /api/v1/transactions/:id`, take a new backup and upgrade again.
 
+**A target plan has one sum, and the cash target is a share of the whole**
+(#1484, from the release that carries Sprint 37 on). Nothing stored changes
+and there is no migration: a plan's rows are read by another rule (ADR-0040,
+amendment of 2026-12-05). Served figures move for three shapes of plan, on
+Wealth, the Overview and the dashboards, over the API and in the MCP tools:
+
+- **A blank parent over targeted children.** A top-level category without a
+  weight of its own counts with the sum of its children's targets, where it
+  counted as 0. The plan's sum (`top_level_target_sum`), its remainder
+  (`unallocated_remainder`), every drift and every rebalancing hint under
+  such a plan move. "Core 60 %, Satellite blank over 25 % and 15 %", held
+  exactly so, reads a sum of 100 % and no drift, where it read 60 % with
+  drifts of −40.0, −16.7 and −10.0 pp.
+- **A plan short of 100 % with a cash target.** The cash target is not
+  scaled any more: the cash row drifts against the target as entered, and
+  each category and position target is compared as target × (1 − cash
+  target) / (sum − cash target), so the targeted categories fill what the
+  cash target leaves. "Core 55 %, cash 5 %", held 95 / 5, reads no drift,
+  where it read +3.3 pp on Core and −3.3 pp on cash.
+- **A cash target alone.** The cash row drifts against the target as
+  entered: 8 % held against 5 % reads +3.0 pp, where it read −92.0 pp.
+
+A plan that sums to 100 %, and one short of 100 % without a cash target,
+read as before. For an agent, the allocation read
+(`GET /api/v1/portfolios/:portfolio_id/allocation`,
+`portfolixir.portfolios.allocation`) gains two fields: `target_source` on
+every category row, which says where its target comes from (`positions`,
+`own`, `children`, or null), and `drift_target_weight` on every category
+row, the cash row and every position with a target, the target its drift was
+measured against. The policy findings read these drifts and are computed
+again under version 6 (`policy_findings`), so a drift rule under one of the
+three shapes can change its state with the upgrade.
+
 Upgrading from 0.15.x or earlier, four changes of the security pass reach an
 instance that already runs. Check them before the `up`:
 

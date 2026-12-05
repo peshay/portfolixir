@@ -3060,6 +3060,67 @@ defmodule Portfolixir.DocsTest do
 
   # --- Sprint 28 Q end ---
 
+  # --- S37 A2 begin ---
+  # User story (Sprint 37 A1 and A2, #1484; plan D-6):
+  # As an operator upgrading an instance whose plans are steered by a blank
+  # parent or a cash target, and the agent that reads its drifts,
+  # I want the upgrade notes to name every served figure that moves and the
+  # fields the allocation read gains,
+  # so that a drift that changes with the upgrade is read as the new rule
+  # and not as a move of the portfolio.
+  #
+  # Acceptance criteria:
+  # - The English and the German upgrade notes carry one bold paragraph
+  #   for the sprint, naming the three shapes of plan whose figures move
+  #   (a blank parent over targeted children, a plan short of 100 % with a
+  #   cash target, a cash target alone) with a worked figure each.
+  # - Both name target_source and drift_target_weight, and that the policy
+  #   findings are computed again under version 6.
+  test "the upgrade notes name the plan figures Sprint 37 moves (S37 A2)" do
+    for {path, fragments} <- [
+          {"docs/home-deployment.md",
+           [
+             "**A target plan has one sum, and the cash target is a share of the whole** " <>
+               "(#1484, from the release that carries Sprint 37 on)",
+             "there is no migration",
+             "**A blank parent over targeted children.**",
+             "where it read 60 % with drifts of −40.0, −16.7 and −10.0 pp",
+             "**A plan short of 100 % with a cash target.**",
+             "target × (1 − cash target) / (sum − cash target)",
+             "where it read +3.3 pp on Core and −3.3 pp on cash",
+             "**A cash target alone.**",
+             "8 % held against 5 % reads +3.0 pp, where it read −92.0 pp",
+             "`target_source`",
+             "`drift_target_weight`",
+             "computed again under version 6 (`policy_findings`)"
+           ]},
+          {"docs/de/home-deployment.md",
+           [
+             "**Ein SOLL-Plan hat eine Summe, und das Cash-Ziel ist ein Anteil am Ganzen** " <>
+               "(#1484, ab dem Release mit Sprint 37)",
+             "es gibt keine Migration",
+             "**Eine leere Oberkategorie über Kategorien mit Ziel.**",
+             "wo es 60 % mit Abweichungen von −40,0, −16,7 und −10,0 pp zeigte",
+             "**Ein Plan unter 100 % mit Cash-Ziel.**",
+             "Ziel × (1 − Cash-Ziel) / (Summe − Cash-Ziel)",
+             "wo es +3,3 pp bei Core und −3,3 pp bei Cash zeigte",
+             "**Ein Cash-Ziel allein.**",
+             "8 % gehalten gegen 5 % zeigt +3,0 pp, wo es −92,0 pp zeigte",
+             "`target_source`",
+             "`drift_target_weight`",
+             "werden unter Version 6 neu berechnet (`policy_findings`)"
+           ]}
+        ] do
+      doc = path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
+
+      for fragment <- fragments do
+        assert doc =~ fragment, "#{path}: #{fragment}"
+      end
+    end
+  end
+
+  # --- S37 A2 end ---
+
   # --- S29 D1 begin ---
   # User story (#1414, Sprint 29 D1; the owner's answer of 2026-11-07 to
   # OQ-1):
