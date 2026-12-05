@@ -380,6 +380,85 @@ defmodule PortfolixirWeb.ClassificationsPlanVersionsTest do
     refute has_element?(view, "#soll-plan-form button[type=submit]")
   end
 
+  # User story (S37 closing act, W; the save path W1 rewrote):
+  # As the operator saving a plan version that another writer (a second
+  # tab, the agent) deleted after I loaded it,
+  # I want the page to say that the version is gone and show what is there,
+  # so that I am not left on a dead form that answers "Not found" to every
+  # further save.
+  #
+  # Acceptance criteria:
+  # - The save writes nothing and creates no plan.
+  # - The page's alert region says "Not saved: this plan version was
+  #   deleted in the meantime.", brought into view and focused as every
+  #   plan refusal is (#945).
+  # - The editor reloads on what is stored: the empty state where the
+  #   deleted version was the only one, the active plan where a draft went.
+  # - The refusal reads in German on a German page.
+  describe "a save into a version deleted meanwhile (S37 closing act)" do
+    test "says so and shows the empty state", %{conn: conn} do
+      %{portfolio: portfolio, classification: classification, equity: equity} = plan_world()
+
+      [plan] = Targets.list_plans(portfolio.id, classification_id: classification.id)
+      {:ok, view, _html} = live_drained(conn, "/classifications/#{classification.id}")
+      {:ok, _} = Targets.delete_plan_version(Actor.api_token_rw(), plan.id)
+
+      view
+      |> form("#soll-plan-form", %{"weights" => %{"#{equity.id}" => "70"}})
+      |> render_submit()
+
+      assert has_element?(
+               view,
+               "#classifications-result-alert",
+               "Not saved: this plan version was deleted in the meantime."
+             )
+
+      assert_push_event(view, "focus-into-view", %{id: "classifications-result"})
+
+      assert Targets.list_plans(portfolio.id, classification_id: classification.id) == []
+      assert has_element?(view, "[data-role='soll-empty']")
+      refute has_element?(view, "#soll-plan-form")
+    end
+
+    test "a deleted draft gives way to the active plan, in German", %{conn: conn} do
+      %{portfolio: portfolio, classification: classification, equity: equity} = plan_world()
+
+      [active] = Targets.list_plans(portfolio.id, classification_id: classification.id)
+      {:ok, draft} = Targets.duplicate_plan(Actor.owner_ui(), active.id, %{name: "Idea"})
+
+      {:ok, view, _html} =
+        conn
+        |> PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
+          "portfolixir_locale",
+          "de"
+        )
+        |> live_drained("/classifications/#{classification.id}")
+
+      view |> element("form.soll-plan-picker") |> render_change(%{"soll_plan" => "#{draft.id}"})
+      {:ok, _} = Targets.delete_plan_version(Actor.api_token_rw(), draft.id)
+
+      view
+      |> form("#soll-plan-form", %{"weights" => %{"#{equity.id}" => "70"}})
+      |> render_submit()
+
+      assert has_element?(
+               view,
+               "#classifications-result-alert",
+               "Nicht gespeichert: Diese Planversion wurde inzwischen gelöscht."
+             )
+
+      # The active plan is shown, with its stored weight, and takes a save.
+      assert has_element?(view, "#soll-weight-#{equity.id}[value='80']")
+
+      view
+      |> form("#soll-plan-form", %{"weights" => %{"#{equity.id}" => "70"}})
+      |> render_submit()
+
+      [kept] = Targets.list_targets(portfolio.id, plan: active.id)
+      assert Decimal.equal?(kept.target_weight, Decimal.new("0.7"))
+    end
+  end
+
   # User story (S37 L2, #1533; R-029 of the architecture review of
   # 2026-11-24, its run with the assertions turned round; ADR-0027, note of
   # 2026-12-05):

@@ -2146,6 +2146,17 @@ defmodule PortfolixirWeb.ClassificationsLive do
          |> assign(soll_plan_id: plan.id, soll_refused: nil)
          |> load_soll()}
 
+      # Deleted meanwhile (another tab, the API, the agent): the version the
+      # form was loaded on is gone, so every further save of this form would
+      # be refused the same way. The page says so and shows what is stored
+      # now, as "Delete plan" does for a version that is gone.
+      {:error, :not_found} when is_map(socket.assigns.soll.plan) ->
+        {:noreply,
+         socket
+         |> failure(gettext("Not saved: this plan version was deleted in the meantime."))
+         |> assign(soll_plan_id: nil, soll_refused: nil)
+         |> load_soll()}
+
       {:error, reason} ->
         {:noreply,
          socket
