@@ -26,7 +26,7 @@ lang_de: /de/index.html
 
 <div class="home-groups">
   <article class="home-group">
-    {% include screenshot.html name="lookup-imports" alt="" %}
+    {% include screenshot.html name="guide-import-preview" alt="" %}
     <div class="home-group-body">
       <h3>Bookings and import</h3>
       <p>Bring your history from Portfolio Performance. The preview shows what will be booked before anything is booked.</p>
