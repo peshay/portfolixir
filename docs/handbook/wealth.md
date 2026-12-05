@@ -30,7 +30,7 @@ shows the dividends, interest and closed trades.
 
 ## What you can do
 
-- [Read the total, the return and the IRR for a period](#wealth-page)
+- [Read the figures at the top for a period: the total, the return, the IRR, the cash quote, the invested capital and the wealth multiple](#wealth-page)
 - [Narrow every figure to a view](/guides/buckets-and-views.html)
 - [Compare the performance with a benchmark](#performance-ttwror)
 - [See which position made how much of the result](#contribution-by-position)

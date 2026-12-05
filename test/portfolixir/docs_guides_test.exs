@@ -34,6 +34,84 @@ defmodule Portfolixir.DocsGuidesTest do
     end
   end
 
+  # Sprint 36's closing act ran the guides against a running app (the
+  # correctness hunter) and had a newcomer follow them in German (the UAT
+  # persona). Where a guide said something the app does not do, or left out
+  # the way a reader needed:
+  #
+  # Acceptance criteria:
+  # - install: on a phone the sidebar is a bar whose "More" holds
+  #   "Maintenance"; a computer without Docker is pointed to the README's
+  #   run from source.
+  # - first-import: a refusal carries its remedy only where the app names
+  #   one; a renamed account is offered as "+ Create new" when every row
+  #   carries the new name, and the whole history counts again.
+  # - targets: a security can be filed by selecting its row and "Move to
+  #   category", not only by dragging; a parent category needs a target of
+  #   its own (Wealth gives an empty one none); the Drift column shows an
+  #   amount, not a weight beside it; a view with a cash target and no plan
+  #   for the tree shows a target in the Cash row only; Wealth's tab
+  #   "Allocation & targets" opens the dashboard of that name.
+  # - The Wealth look-up page's first task names every figure of the band
+  #   at the top, the wealth multiple among them.
+  test "the guides say what the app does where the closing act found them wrong" do
+    for {path, fragments} <- [
+          {"docs/guides/install.md",
+           [
+             "\"More\", which opens the other pages, the \"Maintenance\" group",
+             "#run-from-source"
+           ]},
+          {"docs/de/guides/install.md",
+           [
+             "„Mehr“, das die übrigen Seiten öffnet, darunter die Gruppe „Pflege“",
+             "#run-from-source"
+           ]},
+          {"docs/guides/first-import.md",
+           [
+             "its remedy where the app names one",
+             "\"+ Create new\"",
+             "counts the whole history again"
+           ]},
+          {"docs/de/guides/first-import.md",
+           [
+             "der Abhilfe, wo die App eine nennt",
+             "„+ Neu anlegen“",
+             "zählt die ganze Historie noch einmal"
+           ]},
+          {"docs/guides/targets.md",
+           [
+             "\"Move to category\"",
+             "a target of its own as well",
+             "Wealth gives a parent left empty no target",
+             "The \"Drift\" column shows it as an amount",
+             "Only the Cash row has a target",
+             "it opens the dashboard of that name"
+           ]},
+          {"docs/de/guides/targets.md",
+           [
+             "„In Kategorie verschieben“",
+             "auch ein eigenes Ziel",
+             "bekommt auf der Vermögensseite kein Soll",
+             "Die Spalte „Drift“ zeigt sie als Betrag",
+             "Nur die Zeile Cash hat ein Soll",
+             "Er öffnet das Dashboard dieses Namens"
+           ]},
+          # The newcomer looked for the wealth multiple on the Wealth page
+          # and found it only in the folded rules: the first task names
+          # every figure of the band at the top.
+          {"docs/handbook/wealth.md",
+           ["the invested capital and the wealth multiple](#wealth-page)"]},
+          {"docs/de/handbook/wealth.md",
+           ["eingesetztes Kapital und Vermögens-Multiplikator](#vermögens-seite)"]}
+        ] do
+      flat = path |> File.read!() |> String.replace(~r/\s+/, " ")
+
+      for fragment <- fragments do
+        assert flat =~ fragment, "#{path}: #{fragment}"
+      end
+    end
+  end
+
   defp variants(slug, msgids, msgstrs) do
     [
       {"English", "docs/guides/#{slug}.md", ~r/"([^"\n]+)"/, msgids},

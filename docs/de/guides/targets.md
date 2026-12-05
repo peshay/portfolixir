@@ -47,7 +47,10 @@ Zahlen unter jeder Abweichung bedeuten: Rechnung, keine Empfehlung.
    dieses Baums sitzen, stehen unter „Nicht zugeordnet“ am Fuß des Baums,
    und ein Hinweis oben zählt sie: Sie zählen nicht zur Soll-Ist-Allokation.
    Klapp „Nicht zugeordnet“ auf und zieh jedes Wertpapier auf seine
-   Kategorie. Ist „Nur aktuelle Positionen“ angehakt, zeigt der Baum nur,
+   Kategorie. Auf dem Handy, oder um mehrere auf einmal einzusortieren,
+   tipp stattdessen die Zeilen der Wertpapiere an: Eine Leiste erscheint mit
+   der Zahl der ausgewählten und einer Liste der Kategorien; wähl die
+   Kategorie und dann „In Kategorie verschieben“. Ist „Nur aktuelle Positionen“ angehakt, zeigt der Baum nur,
    was du noch hältst. Jede Kategorie nennt dann Positionen, Wert, Kosten
    und Ergebnis dessen, was heute in ihr liegt.
 4. **Leg den Soll-Plan an.** Oben auf der Seite, über dem Baum, steht
@@ -56,7 +59,12 @@ Zahlen unter jeder Abweichung bedeuten: Rechnung, keine Empfehlung.
    „Alles“ gewählt, ist es der Plan für alle deine Bestände. Wähle
    „Plan anlegen“. Jede Kategorie bekommt ein Feld „Soll %“, und „Cash“ am
    Fuß nimmt den Anteil, den du als Cash halten willst. Tippe die Gewichte
-   als Prozent ein, etwa 35 für 35 %.
+   als Prozent ein, etwa 35 für 35 %. Gib einer Kategorie mit
+   Unterkategorien auch ein eigenes Ziel, gleich der Summe der Ziele ihrer
+   Unterkategorien (Growth 30, wenn Platforms 20 und Global Core 10 hat):
+   Eine übergeordnete Kategorie ohne Wert bekommt auf der Vermögensseite
+   kein Soll, und jede andere Drift wird dann gegen einen kleineren Plan
+   gemessen, als die Summe hier zeigt.
 
    {% include screenshot.html name="guide-targets-plan" alt="Der Soll-Plan des Demo-Baums: ein Feld Soll % je Kategorie und Unterkategorie, das Cash-Feld und die Summe am Fuß." caption="Ein Feld je Kategorie, Cash am Fuß und die Summe von allem. Der Demo-Plan ergibt mehr als 100 %, darum ist seine Summe markiert." %}
 5. **Prüf die Summe und speichere.** Die Zeile „Σ“ am Fuß zählt beim
@@ -70,7 +78,8 @@ Zahlen unter jeder Abweichung bedeuten: Rechnung, keine Empfehlung.
    eigenes Ziel geben; die Kategorie folgt dann deren Summe.
 6. **Öffne die Allokation auf der Vermögensseite.** Wähle in der
    Seitenleiste unter „Entdecken“ den Eintrag „Vermögen“ und dann den
-   Reiter „Allokation & Ziele“. Wähl deinen Baum in der Auswahl rechts
+   Reiter „Allokation & Ziele“. Er öffnet das Dashboard dieses Namens, das
+   auch unter „Dashboards“ in der Seitenleiste steht. Wähl deinen Baum in der Auswahl rechts
    neben „Allokation“. Das Sunburst-Diagramm zeigt deine Kategorien als
    Ringe, die Positionen ganz außen, und die Zeile unter der Überschrift
    nennt den Plan, die Summe seiner Ziele auf oberster Ebene, die Ansicht
@@ -80,8 +89,9 @@ Zahlen unter jeder Abweichung bedeuten: Rechnung, keine Empfehlung.
    eingerückt unter der übergeordneten.
 7. **Lies die Abweichung.** Die Drift ist das Ist-Gewicht minus das
    Soll-Gewicht. Eine positive Drift heißt, die Kategorie hält mehr als ihr
-   Ziel, eine negative weniger. Sie steht als Gewicht da und daneben als
-   Betrag in deiner Basiswährung. Die Chips neben „Abweichung ab“ engen die
+   Ziel, eine negative weniger. Die Spalte „Drift“ zeigt sie als Betrag in
+   deiner Basiswährung; der Unterschied im Gewicht ist das „Ist“-Gewicht
+   minus das „Soll“ daneben. Die Chips neben „Abweichung ab“ engen die
    Tabelle auf die Kategorien ein, die um mindestens 1, 2 oder 5
    Prozentpunkte abweichen. Wertpapiere ohne Kategorie stehen summiert in
    einer Zeile „Nicht zugeordnet“, die keine Drift trägt.
@@ -109,6 +119,16 @@ Zahlen unter jeder Abweichung bedeuten: Rechnung, keine Empfehlung.
   keinen Plan. Sein Link öffnet den Plan-Editor mit Ansicht und Baum schon
   gewählt; leg den Plan dort an, oder wähl die Ansicht, deren Plan du lesen
   willst.
+- **Nur die Zeile Cash hat ein Soll, und die Kategorien zeigen „—“.** Die
+  Ansicht hat ein Cash-Ziel, das zur Ansicht gehört und nicht zu einem
+  Baum, aber keinen Plan für den gewählten Baum. Die Cash-Drift wird dann
+  gemessen, als wäre Cash der ganze Plan. Wähl den Baum, auf dem dein Plan
+  liegt, oder leg auf der Klassifizierungsseite einen Plan für diesen Baum
+  an.
+- **Die Drift wirkt zu groß, und die Zeile unter der Überschrift summiert
+  die oberste Ebene zu weniger als das Σ im Plan-Editor.** Eine Kategorie
+  mit Unterkategorien hat kein eigenes Ziel. Gib ihr die Summe der Ziele
+  ihrer Unterkategorien (Schritt 4).
 - **Ein Wertpapier fehlt in der Drift.** Es liegt in keiner Kategorie
   dieses Baums. Zieh es auf der Klassifizierungsseite aus
   „Nicht zugeordnet“ auf eine Kategorie.

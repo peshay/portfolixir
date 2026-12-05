@@ -116,6 +116,10 @@ siehst, stammt aus einer leeren Instanz.
      „Ansichten“, „Klassifizierungen“ und das „Audit-Journal“, das jede
      Änderung festhält.
 
+   Auf dem Handy wird die Seitenleiste zu einer Leiste am unteren Rand:
+   „Dashboards“, „Wertpapiere“, „Nachrichten“ und „Mehr“, das die übrigen
+   Seiten öffnet, darunter die Gruppe „Pflege“.
+
    „Abmelden“ steht am Fuß der Seitenleiste. Die Knöpfe oben rechts
    verbergen jeden Betrag (praktisch, wenn dir jemand über die Schulter
    schaut), wählen ein helles oder dunkles Design, eine Akzentfarbe und die
@@ -150,6 +154,12 @@ siehst, stammt aus einer leeren Instanz.
   behält deine Daten in ihren Volumes; `docker compose up -d` startet es
   wieder. Häng kein `-v` an, wenn du es nicht so meinst:
   `docker compose down -v` löscht die Datenbank mit jedem Datensatz.
+- **Du kannst auf diesem Rechner kein Docker betreiben.** Der Abschnitt
+  [Run from source](https://github.com/peshay/portfolixir#run-from-source)
+  der README (auf Englisch) startet Portfolixir mit Elixir und einem
+  PostgreSQL, das du selbst betreibst, ohne Compose. Es ist ein
+  Entwicklungsserver, kein Release; das Passwort und den Token, die diese
+  Anleitung in die `.env` schreibt, exportierst du dort in der Shell.
 
 Die [Heiminstallation](/de/home-deployment.html) bleibt das vollständige
 Nachschlagewerk für alles, was diese Anleitung auslässt: jede Einstellung

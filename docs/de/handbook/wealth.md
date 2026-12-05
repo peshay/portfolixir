@@ -32,7 +32,7 @@ und die abgeschlossenen Trades.
 
 ## Was du tun kannst
 
-- [Gesamtwert, Rendite und IRR für einen Zeitraum ablesen](#vermögens-seite)
+- [Die Zahlen oben für einen Zeitraum ablesen: Gesamtwert, Rendite, IRR, Cashquote, eingesetztes Kapital und Vermögens-Multiplikator](#vermögens-seite)
 - [Jede Zahl auf eine Ansicht eingrenzen](/de/guides/buckets-and-views.html)
 - [Die Wertentwicklung mit einer Benchmark vergleichen](#performance-ttwror)
 - [Sehen, welche Position wie viel zum Ergebnis beigetragen hat](#beitrag-je-position)

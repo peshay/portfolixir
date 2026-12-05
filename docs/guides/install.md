@@ -108,6 +108,10 @@ an empty instance.
      "Accounts & depots", "Views", "Classifications" and the
      "Audit journal", which records every change.
 
+   On a phone the sidebar becomes a bar at the foot of the screen:
+   "Dashboards", "Securities", "News" and "More", which opens the other
+   pages, the "Maintenance" group among them.
+
    "Log out" sits at the foot of the sidebar. The buttons at the top right
    hide every amount (handy when someone looks over your shoulder), choose
    a light or dark theme, pick an accent colour, and switch the language.
@@ -139,6 +143,11 @@ an empty instance.
   keeps your data in its volumes; `docker compose up -d` starts it again.
   Do not add `-v` unless you mean it: `docker compose down -v` deletes the
   database with every record.
+- **You cannot run Docker on this computer.** The README's
+  [Run from source](https://github.com/peshay/portfolixir#run-from-source)
+  starts Portfolixir with Elixir and a PostgreSQL you run yourself, without
+  Compose. It is a development server, not a release; the password and the
+  token this guide puts in `.env` are exported in the shell there.
 
 The [home deployment guide](/home-deployment.html) stays the full reference
 for everything this guide leaves out: every setting of `.env` in

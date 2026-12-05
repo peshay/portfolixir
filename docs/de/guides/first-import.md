@@ -49,7 +49,8 @@ später noch einmal importierst.
 3. **Zieh die Datei in das Feld**, oder wähle „Datei auswählen“ und such
    sie aus. Portfolixir liest die Datei in eine Vorschau und speichert noch
    nichts. Eine Datei, die es nicht sicher halten kann, wird als Ganzes
-   abgelehnt, mit dem Grund und der Abhilfe über dem Feld, und das Feld
+   abgelehnt, mit dem Grund über dem Feld (und der Abhilfe, wo die App
+   eine nennt; die Liste am Ende dieser Anleitung nennt jede), und das Feld
    nimmt sofort die nächste Datei.
 4. **Lies die Zahlen.** Die „Vorschau“ nennt das Format der Datei und
    zählt, was sie enthält: „Einträge“, „Wertpapiere“, „Verrechnungskonten“
@@ -142,9 +143,13 @@ später noch einmal importierst.
 - **Du hast eine Buchung in Portfolio Performance nach dem Import
   geändert.** Die geänderte Buchung gilt als neu und landet neben der
   alten. Entferne oder korrigiere die alte Buchung von Hand.
-- **Du hast ein Konto in Portfolio Performance umbenannt.** Die Vorschau
-  rät nicht: Ihre Zeile zeigt „Entscheiden…“. Wähl das Konto, von dem es
-  umbenannt wurde, dann wird nichts doppelt gebucht.
+- **Du hast ein Konto in Portfolio Performance umbenannt.** Seine Zeilen
+  passen zu keiner gespeicherten Buchung. Haben die anderen Namen der Datei
+  importierte Buchungen, zeigt die Zeile des Kontos „Entscheiden…“; trägt
+  jede Zeile den neuen Namen, bietet sie „+ Neu anlegen“ mit diesem Namen
+  an, und die Tabelle zählt die ganze Historie noch einmal. Wähl in beiden
+  Fällen das Konto, von dem es umbenannt wurde: Die Zeilen gelten dann als
+  schon importiert, und nichts wird doppelt gebucht.
 
 Jede Regel des Imports, von abgelehnten Zeilen bis zu Umbuchungen und
 Korrekturen, steht auf der Seite [Importe](/de/handbook/imports.html):

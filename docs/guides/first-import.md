@@ -47,8 +47,9 @@ file again later.
    {% include screenshot.html name="guide-import-drop" alt="The Imports page with its empty drop field and the button to choose a file." caption="The drop field takes CSV or JSON v1 up to 20 MB. Nothing is saved before you confirm." %}
 3. **Drop the file into the field**, or choose "Choose file" and pick it.
    Portfolixir reads the file into a preview and saves nothing yet. A file it
-   cannot hold safely is refused as a whole, with the reason and its remedy
-   above the field, and the field takes the next file at once.
+   cannot hold safely is refused as a whole, with the reason above the
+   field (and its remedy where the app names one; the list at the end of
+   this guide gives each), and the field takes the next file at once.
 4. **Read the counts.** The "Preview" names the file's format and counts
    what the file holds: "Entries", "Securities", "Cash accounts" and
    "Depots". On an empty instance a line under the format says that the
@@ -131,9 +132,12 @@ file again later.
 - **You edited a booking in Portfolio Performance after importing it.** The
   edited booking counts as new and lands next to the old one. Remove or
   correct the old booking by hand.
-- **You renamed an account in Portfolio Performance.** The preview does not
-  guess: its row reads "Decide…". Choose the account it was renamed from,
-  and nothing is booked twice.
+- **You renamed an account in Portfolio Performance.** Its rows match no
+  stored booking. If the file's other names have imported bookings, the
+  account's row reads "Decide…"; if every row carries the new name, the
+  row offers "+ Create new" with that name, and the table counts the whole
+  history again. Either way, choose the account it was renamed from: the
+  rows then read as already imported, and nothing is booked twice.
 
 Every rule of the import, from refused rows to transfers and corrections, is
 on the look-up page [Imports](/handbook/imports.html): see
