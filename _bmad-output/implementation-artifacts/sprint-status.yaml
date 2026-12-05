@@ -1,5 +1,5 @@
 # generated: 2026-07-25
-# last_updated: 2026-12-04 (Sprint 35 closed out; Sprint 32's note is in sprint-status-archive.yaml)
+# last_updated: 2026-12-05 (Sprint 36 closed out; Sprint 32's note is in sprint-status-archive.yaml)
 # project: portfolixir
 # project_key: NOKEY
 # tracking_system: file-system
@@ -42,7 +42,7 @@
 # requests, not assumed -- an issue's state lags the PR that fixes it.
 
 generated: 2026-07-25
-last_updated: 2026-12-04
+last_updated: 2026-12-05
 project: portfolixir
 project_key: NOKEY
 tracking_system: file-system
@@ -53,6 +53,25 @@ story_location: _bmad-output/implementation-artifacts
 # workflow §5). Entries up to Sprint 32 are in sprint-status-archive.yaml;
 # when this file passes 600 lines, its oldest entries move there too.
 # ---------------------------------------------------------------------------
+#
+# CLOSED OUT (2026-12-05, Sprint 36) -- one sprint PR, #1589, branch
+# claude/inspiring-davinci-bzwkru; 30 commits with this close-out against
+# D-4's about 45 (24 build, 4 closing act, two records); no shrink. OPEN,
+# not merged at this record; ideas I36 and I37 built.
+# D-1: 1 PASS with three departures (66 navigation pages, median 1,092
+# words, a look-up page by its open part; over 4,000: the API reference,
+# kept by D-6, the home deployment, the sprint workflow; the new guides
+# 1,152-1,516, widgets 2,720 and own rules 2,218 not reworked); 2 PASS (a
+# look-up page per screen in both languages, three parts, R1 proven word for
+# word); 3 PASS; 4 PASS (two clicks at 1200 and 390 px); 5 PASS; 6 PASS (65
+# old anchors per language land on their text, folds opened); 7 PASS: the
+# docs-site job walks every push, every gate passes.
+# Regressions the sprint introduced, counted apart: 22 (one S1, 14 S2, 7
+# S3), 21 fixed on the branch, one S3 recorded (#1590). Older app findings
+# on #1355, #1362, #1366; the S1s the hunter met are #1484 and #1531,
+# decided for Sprint 37. M declined decimal 3.2 (#1583) and BMAD 7.2.
+# Retrospective: sprint-36-retro-2026-12-05.md; UAT: uat-sprint36-2026-12-05/.
+# epics.md unchanged (no FR coverage moved).
 #
 # CLOSED OUT (2026-12-04, Sprint 35) -- one sprint PR, #1586, branch
 # claude/blissful-meitner-jwstp5; 47 commits with this close-out
