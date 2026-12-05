@@ -1041,6 +1041,23 @@ measured against. The policy findings read these drifts and are computed
 again under version 6 (`policy_findings`), so a drift rule under one of the
 three shapes can change its state with the upgrade.
 
+**A row without a target has no drift, and a target of 0 % is a target**
+(#1518, #1519; ADR-0023, amendment of 2026-12-05; the same release). A held
+category the plan does not name, and the cash row without a stored cash
+target, were compared with a target of 0: the row carried its whole weight
+as drift, and each of its securities a hint to sell all of it. Now the
+allocation read serves `has_target` on every category row and on the cash
+row, and where it is false `drift_weight` and `drift_value` are null and the
+row's positions carry no `rebalance_quantity` from the category (a position
+with a target of its own keeps its drift and hint). An agent that summed
+drifts over all rows reads null where it read the row's weight, and
+`min_drift=` no longer returns such a row. A target typed as 0 % is a
+target: `has_target` is true, and 8 % held against a stored 0 % reads +8.0
+pp on Wealth, on the Overview's "Off target" and over the API, where Wealth
+printed a dash and the Overview left the category out. On the screens a row
+without a target prints a dash for its target and its drift. The policy
+findings answer as before.
+
 Upgrading from 0.15.x or earlier, four changes of the security pass reach an
 instance that already runs. Check them before the `up`:
 

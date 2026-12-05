@@ -100,6 +100,33 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
 
     # --- S37 A2 end ---
 
+    # --- S37 A3 begin ---
+    # A3 (#1518, R-012; #1519, R-013): a row without a target has no drift
+    # and no hint, an explicit 0 % is a target, and the read serves
+    # has_target on category rows and the cash row.
+    assert newest["summary"] =~ "Sprint 37, A3 (#1518, R-012; #1519, R-013; "
+    assert newest["summary"] =~ "an explicit 0 % is a target"
+    refute Enum.any?(newest["parameters"], &(&1 =~ "keeps its drift_weight for now"))
+
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(
+                 &1,
+                 "GET /api/v1/portfolios/:portfolio_id/allocation " <>
+                   "(portfolixir.portfolios.allocation), changed: every categories[] row " <>
+                   "and the cash row gain has_target, a boolean"
+               ) and &1 =~ "a stored 0 included" and
+                 &1 =~ "drift_weight and drift_value become nullable" and
+                 &1 =~ "null where has_target is false" and
+                 &1 =~ "null for drift_value and rebalance_quantity" and
+                 &1 =~ "min_drift never returns a row whose has_target is false" and
+                 &1 =~ "An agent that summed drift_weight or drift_value over all rows reads null" and
+                 &1 =~ "drift_weight null (was 0.5)" and &1 =~ "policy_findings" and
+                 &1 =~ "(#1518, #1519)")
+           )
+
+    # --- S37 A3 end ---
+
     # Sprint 35's sprint PR (version 36), found by version from Sprint 37
     # on. Each story appended its own items between its own markers.
     newest = Enum.find(data["entries"], &(&1["version"] == 36))

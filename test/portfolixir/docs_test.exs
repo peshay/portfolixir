@@ -3121,6 +3121,54 @@ defmodule Portfolixir.DocsTest do
 
   # --- S37 A2 end ---
 
+  # --- S37 A3 begin ---
+  # User story (Sprint 37 A3, #1518 and #1519; plan D-6; ADR-0023,
+  # amendment of 2026-12-05, "Consequences"):
+  # As an operator upgrading an instance that holds a category its plan
+  # does not name, and the agent that sums its drifts,
+  # I want the upgrade notes to say that such a row has no drift any more
+  # and that a target of 0 % is a target,
+  # so that a null where a number stood is read as the new rule.
+  #
+  # Acceptance criteria:
+  # - The English and the German Sprint 37 paragraph name `has_target` on
+  #   category rows and the cash row, the two nullable drift fields, what an
+  #   agent that summed drifts over all rows reads, and the stored 0 %.
+  test "the upgrade notes name has_target and the nullable drift (S37 A3)" do
+    for {path, fragments} <- [
+          {"docs/home-deployment.md",
+           [
+             "**A row without a target has no drift, and a target of 0 % is a target** " <>
+               "(#1518, #1519; ADR-0023, amendment of 2026-12-05",
+             "`has_target` on every category row and on the cash row",
+             "`drift_weight` and `drift_value` are null",
+             "An agent that summed drifts over all rows reads null where it read the row's weight",
+             "no `rebalance_quantity`",
+             "prints a dash for its target and its drift",
+             "8 % held against a stored 0 % reads +8.0 pp"
+           ]},
+          {"docs/de/home-deployment.md",
+           [
+             "**Eine Zeile ohne Ziel hat keine Abweichung, und ein Ziel von 0 % ist ein Ziel** " <>
+               "(#1518, #1519; ADR-0023, Ergänzung vom 2026-12-05",
+             "`has_target` auf jeder Kategoriezeile und auf der Cash-Zeile",
+             "sind `drift_weight` und `drift_value` null",
+             "Ein Agent, der Abweichungen über alle Zeilen summiert hat, liest null, wo er das Gewicht der Zeile las",
+             "kein `rebalance_quantity`",
+             "einen Strich für ihr Ziel und ihre Abweichung",
+             "8 % gehalten gegen gespeicherte 0 % zeigt +8,0 pp"
+           ]}
+        ] do
+      doc = path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
+
+      for fragment <- fragments do
+        assert doc =~ fragment, "#{path}: #{fragment}"
+      end
+    end
+  end
+
+  # --- S37 A3 end ---
+
   # --- S29 D1 begin ---
   # User story (#1414, Sprint 29 D1; the owner's answer of 2026-11-07 to
   # OQ-1):

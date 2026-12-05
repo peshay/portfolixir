@@ -1112,6 +1112,25 @@ werden unter Version 6 neu berechnet (`policy_findings`), sodass eine
 Drift-Regel unter einer der drei Formen mit dem Upgrade ihren Zustand ändern
 kann.
 
+**Eine Zeile ohne Ziel hat keine Abweichung, und ein Ziel von 0 % ist ein Ziel**
+(#1518, #1519; ADR-0023, Ergänzung vom 2026-12-05; dasselbe Release). Eine
+gehaltene Kategorie, die der Plan nicht nennt, und die Cash-Zeile ohne
+gespeichertes Cash-Ziel wurden mit einem Ziel von 0 verglichen: Die Zeile
+trug ihr ganzes Gewicht als Abweichung und jedes ihrer Wertpapiere den
+Hinweis, alles zu verkaufen. Jetzt liefert die Allokation `has_target` auf
+jeder Kategoriezeile und auf der Cash-Zeile, und wo es false ist, sind
+`drift_weight` und `drift_value` null, und die Positionen der Zeile
+tragen kein `rebalance_quantity` aus der Kategorie (eine Position mit eigenem
+Ziel behält ihre Abweichung und ihren Hinweis). Ein Agent, der Abweichungen
+über alle Zeilen summiert hat, liest null, wo er das Gewicht der Zeile las,
+und `min_drift=` liefert eine solche Zeile nicht mehr. Ein als 0 %
+eingegebenes Ziel ist ein Ziel: `has_target` ist true, und 8 % gehalten gegen
+gespeicherte 0 % zeigt +8,0 pp auf Vermögen, in „Abseits des Ziels“ der
+Übersicht und über die API, wo Vermögen einen Strich zeigte und die Übersicht
+die Kategorie ausließ. Auf den Bildschirmen zeigt eine Zeile ohne Ziel einen
+Strich für ihr Ziel und ihre Abweichung. Die Regel-Befunde antworten wie
+zuvor.
+
 Beim Upgrade von 0.15.x oder älter erreichen vier Änderungen des
 Sicherheitsdurchgangs eine Instanz, die schon läuft. Prüfe sie vor dem `up`:
 
