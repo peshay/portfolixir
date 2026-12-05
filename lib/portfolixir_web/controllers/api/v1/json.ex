@@ -1421,7 +1421,10 @@ defmodule PortfolixirWeb.Api.V1.JSON do
   """
   def cash_target(weight), do: %{cash_target_weight: decimal(weight)}
 
-  @doc "A SOLL plan version (ADR-0027); the cash target weight as a string."
+  @doc """
+  A SOLL plan version (ADR-0027). It carries no cash target: that is the
+  view's (note of 2026-12-05; R-136), served by `cash_target/1`.
+  """
   def plan(%TargetPlan{} = plan) do
     %{
       id: plan.id,
@@ -1429,8 +1432,7 @@ defmodule PortfolixirWeb.Api.V1.JSON do
       view_id: plan.view_id,
       classification_id: plan.classification_id,
       name: plan.name,
-      status: plan.status,
-      cash_target_weight: decimal(plan.cash_target_weight)
+      status: plan.status
     }
   end
 

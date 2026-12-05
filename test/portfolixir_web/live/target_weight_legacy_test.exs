@@ -59,11 +59,6 @@ defmodule PortfolixirWeb.TargetWeightLegacyTest do
         %{"category_id" => growth.id, "target_weight" => "0.333333"}
       ])
 
-    :ok =
-      Targets.set_cash_target(Actor.owner_ui(), world.portfolio.id, Decimal.new("0.05"),
-        classification_id: tree.id
-      )
-
     %{world: world, tree: tree, growth: growth, target: target, plan_id: target.plan_id}
   end
 
@@ -172,7 +167,9 @@ defmodule PortfolixirWeb.TargetWeightLegacyTest do
     assert {:ok, _renamed} = Targets.rename_plan(Actor.owner_ui(), plan_id, "Legacy plan")
 
     assert {:ok, copy} = Targets.duplicate_plan(Actor.owner_ui(), plan_id, %{name: "Copy"})
-    assert Decimal.equal?(copy.cash_target_weight, Decimal.new("0.05"))
+    # The copy carries no cash target (S37 L1, R-136): the weight a writer
+    # before Sprint 37 left in the version's column stays where it is.
+    assert copy.cash_target_weight == nil
 
     [copied] = Repo.all(from(t in Target, where: t.plan_id == ^copy.id))
     assert Decimal.equal?(copied.target_weight, Decimal.new("0.333333"))

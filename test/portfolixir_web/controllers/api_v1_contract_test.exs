@@ -159,6 +159,31 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
 
     # --- S37 A3 end ---
 
+    # --- S37 L1 begin ---
+    # L1 (#1531, R-027; R-136): the cash target is the view's; the plans
+    # read serves none on a version, a copy carries none, and a delete
+    # leaves the view's.
+    assert newest["summary"] =~ "Sprint 37, L1 (#1531, R-027; R-136; "
+    assert newest["summary"] =~ "the cash target is the view's, not a plan version's"
+
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(
+                 &1,
+                 "GET /api/v1/portfolios/:portfolio_id/plans (portfolixir.plans.list), " <>
+                   "removed: cash_target_weight on every plan object"
+               ) and &1 =~ "POST /api/v1/plans/:id/duplicate (portfolixir.plans.duplicate)" and
+                 &1 =~ "POST /api/v1/plans/:id/activate" and &1 =~ "PATCH /api/v1/plans/:id" and
+                 &1 =~ "DELETE /api/v1/plans/:id (portfolixir.plans.delete)" and
+                 &1 =~ "It was null on every version a door wrote" and
+                 &1 =~ "GET /api/v1/portfolios/:portfolio_id/cash_target" and
+                 &1 =~ "copies no cash target" and
+                 &1 =~ "leaves the view's cash target" and
+                 &1 =~ "classification_id is null" and &1 =~ "(#1531)")
+           )
+
+    # --- S37 L1 end ---
+
     # Sprint 35's sprint PR (version 36), found by version from Sprint 37
     # on. Each story appended its own items between its own markers.
     newest = Enum.find(data["entries"], &(&1["version"] == 36))

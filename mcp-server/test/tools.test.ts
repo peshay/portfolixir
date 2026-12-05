@@ -618,6 +618,30 @@ describe("Portfolixir MCP tools", () => {
     }
   });
 
+  // User story (Sprint 37 L1, #1531 and R-136; ADR-0027, note of 2026-12-05):
+  // As an agent that lists, copies or deletes a plan version,
+  // I want the tool descriptions to say that the cash target is the view's,
+  // so that I do not look for it on a version, and do not take a delete for
+  // one that leaves the scope actual-only while a cash target still steers.
+  //
+  // Acceptance criteria:
+  // - portfolixir.plans.list promises no cash target on a version.
+  // - portfolixir.plans.duplicate says the copy carries no cash target.
+  // - portfolixir.plans.delete says the view's cash target stays and keeps
+  //   steering, names the call that clears it, and no longer promises
+  //   actual-only.
+  it("says the cash target is the view's on the plan tools (S37 L1)", () => {
+    const describe = (name: string) => listTools().find((tool) => tool.name === name)?.description ?? "";
+
+    assert.doesNotMatch(describe("portfolixir.plans.list"), /and the cash target weight/);
+    assert.match(describe("portfolixir.plans.list"), /no cash target: it is the view's/);
+    assert.match(describe("portfolixir.plans.duplicate"), /not the view's cash target/);
+    assert.doesNotMatch(describe("portfolixir.plans.duplicate"), /targets and cash target\)/);
+    assert.match(describe("portfolixir.plans.delete"), /view's cash target stays and keeps steering/);
+    assert.match(describe("portfolixir.plans.delete"), /portfolixir\.portfolios\.set_cash_target/);
+    assert.doesNotMatch(describe("portfolixir.plans.delete"), /actual-only/);
+  });
+
   it("routes snapshot tools to the snapshots API with decimal-string output", async () => {
     const { client, requests } = createRecordingClient({
       data: { id: 3, name: "Before restructuring", as_of: "2026-02-15", view_id: null }

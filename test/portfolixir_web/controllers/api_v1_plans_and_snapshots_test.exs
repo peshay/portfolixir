@@ -22,6 +22,7 @@ defmodule PortfolixirWeb.ApiV1PlansAndSnapshotsTest do
   defp post_json(conn, path, body), do: conn |> api_conn() |> post(path, Jason.encode!(body))
   defp patch_json(conn, path, body), do: conn |> api_conn() |> patch(path, Jason.encode!(body))
   defp delete_json(conn, path), do: conn |> api_conn() |> delete(path)
+  defp put_json(conn, path, body), do: conn |> api_conn() |> put(path, Jason.encode!(body))
 
   # User story (Andi, 2026-07-16, ADR-0027):
   # As an agent operating Portfolixir over the JSON API,
@@ -96,6 +97,44 @@ defmodule PortfolixirWeb.ApiV1PlansAndSnapshotsTest do
 
     assert statuses[draft_id] == "active"
     assert statuses[active_id] == "archived"
+  end
+
+  # User story (Sprint 37 L1, R-136; ADR-0027, note of 2026-12-05):
+  # As an agent reading a portfolio's plan versions,
+  # I want no cash target on a version,
+  # so that I read the cash target where it is stored and steers: on the
+  # view (GET /api/v1/portfolios/:portfolio_id/cash_target).
+  #
+  # Acceptance criteria:
+  # - No plan of the plans read carries `cash_target_weight`, with a cash
+  #   target stored for the view.
+  # - The duplicate's answer carries none either, and the view's cash target
+  #   reads as before.
+  test "the plans read serves no cash target on a version (S37 L1)", %{conn: conn} do
+    %{portfolio: portfolio, classification: classification} = plan_world()
+
+    conn
+    |> put_json("/api/v1/portfolios/#{portfolio.id}/cash_target", %{
+      "cash_target_weight" => "0.05"
+    })
+    |> json_response(200)
+
+    %{"data" => %{"plans" => plans}} =
+      conn |> get_json("/api/v1/portfolios/#{portfolio.id}/plans") |> json_response(200)
+
+    assert plans != []
+    for plan <- plans, do: refute(Map.has_key?(plan, "cash_target_weight"), inspect(plan))
+
+    [%{"id" => plan_id}] = Enum.filter(plans, &(&1["classification_id"] == classification.id))
+
+    %{"data" => copy} =
+      conn |> post_json("/api/v1/plans/#{plan_id}/duplicate", %{}) |> json_response(201)
+
+    refute Map.has_key?(copy, "cash_target_weight")
+
+    assert conn
+           |> get_json("/api/v1/portfolios/#{portfolio.id}/cash_target")
+           |> json_response(200) == %{"data" => %{"cash_target_weight" => "0.05"}}
   end
 
   test "unknown plan returns 404", %{conn: conn} do

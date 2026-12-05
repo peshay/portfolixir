@@ -4707,13 +4707,19 @@ Beispiel-Payloads für Konten:
 - `GET /api/v1/portfolios/:portfolio_id/plans` listet die SOLL-**Planversionen**
   eines Portfolios (ADR-0027): zuerst die aktive, dann Entwürfe und
   archivierte Pläne, jeweils mit `name`, `status` (`active` / `draft` /
-  `archived`), ihrem Geltungsbereich (`view_id`, `classification_id`) und
-  `cash_target_weight` als Decimal-String. Optionales `classification_id`
+  `archived`) und ihrem Geltungsbereich (`view_id`, `classification_id`).
+  **Eine Version trägt kein Cash-Ziel** (ADR-0027, Notiz vom 2026-12-05): Das
+  Cash-Ziel gehört der Ansicht, gilt für jeden Baum und jede Planversion
+  dieser Ansicht und wird mit `GET` und
+  `PUT /api/v1/portfolios/:portfolio_id/cash_target` gelesen und geschrieben.
+  Die Zeile, deren `classification_id` `null` ist, ist der Speicherort des
+  Cash-Ziels einer Ansicht, keine Version eines Baums. Optionales
+  `classification_id`
   schränkt auf einen Baum ein; ein Wert, der keine id ist, wird ignoriert,
   und alle Pläne werden gelistet. Nur der **aktive** Plan eines Geltungsbereichs
   steuert die Allokation.
-- `POST /api/v1/plans/:id/duplicate` kopiert eine Planversion (Kategorie- und
-  Positionsziele sowie das Cash-Ziel) in einen neuen **Entwurf** desselben
+- `POST /api/v1/plans/:id/duplicate` kopiert eine Planversion (ihre Kategorie- und
+  Positionsziele, kein Cash-Ziel) in einen neuen **Entwurf** desselben
   Geltungsbereichs und liefert ihn mit `201 Created`. Ein optionaler Body
   `{"name": "Plan 2027"}` benennt die Kopie (Standard:
   `"<source name> (copy)"`).
@@ -4724,8 +4730,12 @@ Beispiel-Payloads für Konten:
 - `PATCH /api/v1/plans/:id` benennt eine Planversion um (`{"name": "..."}`).
 - `DELETE /api/v1/plans/:id` löscht eine Planversion (gleich welchen Status)
   samt ihrer Kategorie- und Positionsziele. Wird der aktive Plan gelöscht,
-  bleibt der Geltungsbereich ohne Plan (die Allokation fällt auf nur IST
-  zurück). Jedes Ziel wird als eigene `target`-Löschung vor der
+  bleibt der Geltungsbereich ohne Plan dieses Baums. **Das Cash-Ziel der
+  Ansicht bleibt und steuert weiter**: Ist eines gespeichert, bleibt die
+  Allokation jedes Baums der Ansicht darauf im Zielmodus, und die Cash-Zeile
+  wird weiter daran gemessen; `PUT /api/v1/portfolios/:portfolio_id/cash_target`
+  mit `null` löscht es, und erst dann fällt die Allokation auf nur IST
+  zurück. Jedes Ziel wird als eigene `target`-Löschung vor der
   `target_plan`-Löschung des Plans journalisiert.
 - `GET /api/v1/portfolios/:portfolio_id/category-results?classification_id=<id>` —
   das **Ergebnis** je Kategorie (ADR-0041 Teil eins, #712): `invested` (die

@@ -1,6 +1,8 @@
 defmodule Portfolixir.Portfolios.PlanVersionsTest do
   use Portfolixir.DataCase, async: true
 
+  import Ecto.Query
+
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Classifications
@@ -17,7 +19,8 @@ defmodule Portfolixir.Portfolios.PlanVersionsTest do
   # Acceptance criteria:
   # - A plan carries a name and a status: active / draft / archived.
   # - Existing plans keep working: loss-free migration defaults them to active.
-  # - duplicate_plan/3 copies category targets and cash target into a draft.
+  # - duplicate_plan/3 copies the targets into a draft, and no cash target
+  #   (the view's, Sprint 37 L1).
   # - activate_plan/2 archives the previously active plan of the same
   #   (portfolio, view, classification) scope in the same transaction.
   # - Reads and the allocation engine consume ONLY the active plan; drafts and
@@ -51,7 +54,60 @@ defmodule Portfolixir.Portfolios.PlanVersionsTest do
     %{portfolio: portfolio, classification: classification, core: core, satellite: satellite}
   end
 
-  test "duplicate_plan copies targets and cash target into a named draft" do
+  # The column as a writer before Sprint 37 could leave it, past the context.
+  defp store_version_cash!(plan_id, weight) do
+    Repo.transaction(fn ->
+      {type, _label} = Actor.to_columns(Actor.owner_ui())
+      Repo.query!("SELECT set_config('portfolixir.journal_actor', $1, true)", [type])
+
+      Portfolixir.Portfolios.TargetPlan
+      |> where(id: ^plan_id)
+      |> Repo.update_all(set: [cash_target_weight: weight])
+    end)
+  end
+
+  # User story (Sprint 37 L1, R-136):
+  # As a maintainer of the targets context,
+  # I want the cash target's read and write to take a view and nothing else,
+  # so that no caller can store or read a cash target on a plan version.
+  #
+  # Acceptance criteria:
+  # - `plan:` and `classification_id:` are refused on both functions.
+  test "the cash target is addressed by its view only" do
+    %{portfolio: portfolio, classification: classification, core: core} = setup_world()
+
+    {:ok, _} =
+      Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id, [
+        %{category_id: core.id, target_weight: Decimal.new("0.6")}
+      ])
+
+    [plan] = Targets.list_plans(portfolio.id, classification_id: classification.id)
+
+    for opts <- [[plan: plan.id], [classification_id: classification.id]] do
+      assert_raise ArgumentError, fn ->
+        Targets.set_cash_target(Actor.owner_ui(), portfolio.id, Decimal.new("0.1"), opts)
+      end
+
+      assert_raise ArgumentError, fn -> Targets.get_cash_target(portfolio.id, opts) end
+    end
+
+    {:ok, unchanged} = Targets.fetch_plan(plan.id)
+    assert unchanged.cash_target_weight == nil
+    assert Targets.get_cash_target(portfolio.id) == nil
+  end
+
+  # User story (Sprint 37 L1, R-136; ADR-0027, note of 2026-12-05):
+  # As the operator or an agent who duplicates a plan to edit it,
+  # I want the copy to carry the target weights and no cash target,
+  # so that no version holds a cash figure that steers nothing: the cash
+  # target is the view's, stored once per view.
+  #
+  # Acceptance criteria:
+  # - The draft carries the source's targets.
+  # - It carries no cash target, also where the source's row still holds
+  #   one in the column no door writes any more.
+  # - The view's cash target is as it was.
+  test "duplicate_plan copies the targets and no cash target" do
     %{portfolio: portfolio, classification: classification, core: core, satellite: satellite} =
       setup_world()
 
@@ -61,13 +117,13 @@ defmodule Portfolixir.Portfolios.PlanVersionsTest do
         %{category_id: satellite.id, target_weight: Decimal.new("0.3")}
       ])
 
-    :ok =
-      Targets.set_cash_target(Actor.owner_ui(), portfolio.id, Decimal.new("0.1"),
-        classification_id: classification.id
-      )
+    :ok = Targets.set_cash_target(Actor.owner_ui(), portfolio.id, Decimal.new("0.1"))
 
     [active] = Targets.list_plans(portfolio.id, classification_id: classification.id)
     assert active.status == "active"
+
+    # A row written before Sprint 37 through the per-version branch.
+    store_version_cash!(active.id, Decimal.new("0.2"))
 
     {:ok, draft} =
       Targets.duplicate_plan(Actor.owner_ui(), active.id, %{name: "Plan 2027"})
@@ -75,7 +131,8 @@ defmodule Portfolixir.Portfolios.PlanVersionsTest do
     assert draft.status == "draft"
     assert draft.name == "Plan 2027"
     assert draft.view_id == active.view_id
-    assert Decimal.equal?(draft.cash_target_weight, Decimal.new("0.1"))
+    assert draft.cash_target_weight == nil
+    assert Decimal.equal?(Targets.get_cash_target(portfolio.id), Decimal.new("0.1"))
 
     draft_targets = Targets.list_targets(portfolio.id, plan: draft.id)
     assert length(draft_targets) == 2
@@ -317,9 +374,6 @@ defmodule Portfolixir.Portfolios.PlanVersionsContractTest do
                [%{category_id: category.id, target_weight: Decimal.new("0.5")}],
                plan: plan.id
              )
-
-    # Plan-addressed reads scope-check against the portfolio too.
-    assert Targets.get_cash_target(other_portfolio.id, plan: plan.id) == nil
   end
 
   test "ensure_plan materialises an empty active plan" do
@@ -428,24 +482,6 @@ defmodule Portfolixir.Portfolios.PlanVersionsContractTest do
 
     [kept] = Targets.list_targets(portfolio.id, classification_id: classification.id)
     assert Decimal.equal?(kept.target_weight, Decimal.new("0.5"))
-
-    # Cash target per version: writes land on the draft row only.
-    :ok =
-      Targets.set_cash_target(Actor.owner_ui(), portfolio.id, Decimal.new("0.3"), plan: draft.id)
-
-    assert Decimal.equal?(
-             Targets.get_cash_target(portfolio.id, plan: draft.id),
-             Decimal.new("0.3")
-           )
-
-    assert Targets.get_cash_target(portfolio.id) == nil
-
-    # Clearing a cash target with no plan anywhere stays a no-op, and a plan:
-    # pointing nowhere is :not_found.
-    assert {:error, :not_found} =
-             Targets.set_cash_target(Actor.owner_ui(), portfolio.id, Decimal.new("0.1"),
-               plan: 999_999
-             )
   end
 
   test "list_plans filters by view scope, nil meaning Gesamt" do
@@ -662,32 +698,5 @@ defmodule Portfolixir.Portfolios.PlanVersionsContractTest do
       assert queries |> Enum.slice(share..removed) |> Enum.all?(fn {_, depth} -> depth >= 1 end),
              inspect(queries)
     end
-  end
-
-  # Review of the γ6 range (S2, #1187): the cash write that names its
-  # version reads the same rule as the target writes.
-  test "a cash target written into an archived plan version is refused" do
-    %{portfolio: portfolio, classification: classification, category: core} = world()
-
-    {:ok, _} =
-      Targets.set_targets(Actor.owner_ui(), portfolio.id, classification.id, [
-        %{category_id: core.id, target_weight: Decimal.new("0.8")}
-      ])
-
-    [original] = Targets.list_plans(portfolio.id, classification_id: classification.id)
-    {:ok, successor} = Targets.duplicate_plan(Actor.owner_ui(), original.id, %{name: "Next"})
-    {:ok, _} = Targets.activate_plan(Actor.owner_ui(), successor.id)
-
-    assert Targets.set_cash_target(Actor.owner_ui(), portfolio.id, Decimal.new("0.1"),
-             plan: original.id
-           ) == {:error, :plan_archived}
-
-    {:ok, archived} = Targets.fetch_plan(original.id)
-    assert archived.cash_target_weight == nil
-
-    assert :ok =
-             Targets.set_cash_target(Actor.owner_ui(), portfolio.id, Decimal.new("0.1"),
-               plan: successor.id
-             )
   end
 end

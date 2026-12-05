@@ -4295,13 +4295,18 @@ Example account payloads:
   optional `plan_id` addresses a plan version as on the `PUT`.
 - `GET /api/v1/portfolios/:portfolio_id/plans` lists a portfolio's SOLL **plan
   versions** (ADR-0027): active first, then drafts and archived plans, each with
-  `name`, `status` (`active` / `draft` / `archived`), its scope (`view_id`,
-  `classification_id`) and `cash_target_weight` as a Decimal string. Optional
+  `name`, `status` (`active` / `draft` / `archived`) and its scope (`view_id`,
+  `classification_id`). **A version carries no cash target** (ADR-0027, note
+  of 2026-12-05): the cash target is the view's, applies to every tree and
+  every plan version of that view, and is read and written with
+  `GET` and `PUT /api/v1/portfolios/:portfolio_id/cash_target`. The row whose
+  `classification_id` is `null` is where a view's cash target is stored, not
+  a version of a tree. Optional
   `classification_id` scopes to one tree; a value that is not an id is
   ignored, and every plan is listed. Only the **active** plan of a scope
   steers the allocation.
-- `POST /api/v1/plans/:id/duplicate` copies a plan version (category and
-  position targets, and cash target) into a new **draft** of the same scope and
+- `POST /api/v1/plans/:id/duplicate` copies a plan version (its category and
+  position targets, and no cash target) into a new **draft** of the same scope and
   returns it with `201 Created`. Optional body `{"name": "Plan 2027"}` names the
   copy (default: `"<source name> (copy)"`).
 - `POST /api/v1/plans/:id/activate` makes a draft or archived version the active
@@ -4310,7 +4315,11 @@ Example account payloads:
 - `PATCH /api/v1/plans/:id` renames a plan version (`{"name": "..."}`).
 - `DELETE /api/v1/plans/:id` deletes one plan version (any status) including its
   category and position targets. Deleting the active plan leaves the scope
-  without a plan (the allocation falls back to actual-only). Each target is
+  without a plan of that tree. **The view's cash target stays and keeps
+  steering**: where one is stored, the allocation of every tree of the view
+  stays in target mode on it, and the cash row keeps drifting against it;
+  `PUT /api/v1/portfolios/:portfolio_id/cash_target` with `null` clears it,
+  and only then does the allocation fall back to actual-only. Each target is
   journaled as its own `target` delete before the plan's `target_plan` delete.
 - `GET /api/v1/snapshots` lists depot **snapshot markers** (ADR-0027): each is a
   `name`, a scope (`view_id`, `null` = everything) and an `as_of` date. A
