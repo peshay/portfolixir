@@ -47,11 +47,15 @@ defmodule Portfolixir.DocsGuidesTest do
   #   one; a renamed account is offered as "+ Create new" when every row
   #   carries the new name, and the whole history counts again.
   # - targets: a security can be filed by selecting its row and "Move to
-  #   category", not only by dragging; a parent category needs a target of
-  #   its own (Wealth gives an empty one none); the Drift column shows an
+  #   category", not only by dragging; the Drift column shows an
   #   amount, not a weight beside it; a view with a cash target and no plan
   #   for the tree shows a target in the Cash row only; Wealth's tab
   #   "Allocation & targets" opens the dashboard of that name.
+  # - targets, since Sprint 37 (D1; ADR-0040, amendment of 2026-12-05): a
+  #   parent category left empty counts with the sum of its sub-categories'
+  #   targets, where the guide told the reader to type that sum because
+  #   Wealth gave an empty parent no target; the cash target is typed in the
+  #   view's own row, not at the plan's foot.
   # - The Wealth look-up page's first task names every figure of the band
   #   at the top, the wealth multiple among them.
   test "the guides say what the app does where the closing act found them wrong" do
@@ -81,8 +85,9 @@ defmodule Portfolixir.DocsGuidesTest do
           {"docs/guides/targets.md",
            [
              "\"Move to category\"",
-             "a target of its own as well",
-             "Wealth gives a parent left empty no target",
+             "that you leave empty counts with the sum of its sub-categories' targets",
+             "\"Cash target of the view\"",
+             "\"Save cash target\"",
              "The \"Drift\" column shows it as an amount",
              "Only the Cash row has a target",
              "it opens the dashboard of that name"
@@ -90,8 +95,9 @@ defmodule Portfolixir.DocsGuidesTest do
           {"docs/de/guides/targets.md",
            [
              "„In Kategorie verschieben“",
-             "auch ein eigenes Ziel",
-             "bekommt auf der Vermögensseite kein Soll",
+             "die du leer lässt, zählt mit der Summe der Ziele ihrer Unterkategorien",
+             "„Cash-Ziel der Ansicht“",
+             "„Cash-Ziel speichern“",
              "Die Spalte „Drift“ zeigt sie als Betrag",
              "Nur die Zeile Cash hat ein Soll",
              "Er öffnet das Dashboard dieses Namens"

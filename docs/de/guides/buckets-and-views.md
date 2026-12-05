@@ -92,9 +92,11 @@ unabhängig von allem anderen im Bestand.
    der Kopf ihres Bereichs **Soll-Plan** sagt es: **für Ansicht
    Altersvorsorge**.
 4. Klicke **Plan anlegen** (oder **Aus anderer Ansicht übernehmen…**, um einen
-   bestehenden Plan vorzubefüllen), trage je Kategorie ein **Soll %** plus
-   das **Cash**-Ziel ein, bring die **Σ**-Fußzeile auf 100 % ✓ und drücke
-   **Plan speichern**. Pläne sind an die Ansicht gebunden (ADR-0020):
+   bestehenden Plan vorzubefüllen), trage je Kategorie ein **Soll %** ein,
+   bring die **Σ**-Fußzeile auf 100 % ✓ und drücke
+   **Plan speichern**. Das Cash-Ziel der Ansicht hat über dem Plan eine
+   eigene Zeile, **Cash-Ziel der Ansicht**, mit eigenem **Cash-Ziel
+   speichern**; die Σ zählt es mit, sobald es gespeichert ist. Pläne sind an die Ansicht gebunden (ADR-0020):
    `Altersvorsorge` trägt jetzt einen eigenen Plan, andere Ansichten
    behalten ihre — oder keinen.
    <!-- screenshot: classifications-target-plan-for-view -->
