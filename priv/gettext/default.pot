@@ -241,7 +241,7 @@ msgstr ""
 #: lib/portfolixir_web/field_label.ex:55
 #: lib/portfolixir_web/live/classifications_live.ex:638
 #: lib/portfolixir_web/live/classifications_live.ex:1219
-#: lib/portfolixir_web/live/classifications_live.ex:3915
+#: lib/portfolixir_web/live/classifications_live.ex:3946
 #: lib/portfolixir_web/live/dashboard/period_menu.ex:375
 #: lib/portfolixir_web/live/dashboard/widgets/snapshot_list.ex:80
 #: lib/portfolixir_web/live/dashboard_live.ex:2664
@@ -3359,7 +3359,7 @@ msgstr ""
 msgid "Created"
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3884
+#: lib/portfolixir_web/live/classifications_live.ex:3895
 #, elixir-autogen, elixir-format
 msgid "Delete this view's plan? The Wealth page falls back to actual-only for it."
 msgstr ""
@@ -12223,7 +12223,7 @@ msgstr ""
 msgid "Not added: under “%{parent}” the new category would sit on level %{level} — a classification has at most %{max} levels. Under “Parent”, pick a category higher up."
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3918
+#: lib/portfolixir_web/live/classifications_live.ex:3949
 #, elixir-autogen, elixir-format
 msgid "Parent category"
 msgstr ""
@@ -20817,7 +20817,7 @@ msgstr ""
 msgid "Cash target of the view saved: %{percent}."
 msgstr ""
 
-#: lib/portfolixir_web/live/classifications_live.ex:3887
+#: lib/portfolixir_web/live/classifications_live.ex:3898
 #, elixir-autogen, elixir-format
 msgid "Delete this view's plan? The view's cash target (%{percent}) stays and keeps steering."
 msgstr ""
@@ -20850,4 +20850,24 @@ msgstr ""
 #: lib/portfolixir_web/live/classifications_live.ex:1373
 #, elixir-autogen, elixir-format
 msgid "Applies to every tree and every plan version of this view, measured against the whole portfolio."
+msgstr ""
+
+#: lib/portfolixir_web/live/classifications_live.ex:3918
+#, elixir-autogen, elixir-format
+msgid "Delete the archived version “%{name}”? It steers nothing; this view has no active plan."
+msgstr ""
+
+#: lib/portfolixir_web/live/classifications_live.ex:3908
+#, elixir-autogen, elixir-format
+msgid "Delete the archived version “%{name}”? The active plan keeps steering."
+msgstr ""
+
+#: lib/portfolixir_web/live/classifications_live.ex:3912
+#, elixir-autogen, elixir-format
+msgid "Delete the draft “%{name}”? It steers nothing; this view has no active plan."
+msgstr ""
+
+#: lib/portfolixir_web/live/classifications_live.ex:3905
+#, elixir-autogen, elixir-format
+msgid "Delete the draft “%{name}”? The active plan keeps steering."
 msgstr ""
