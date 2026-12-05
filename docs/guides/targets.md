@@ -53,17 +53,19 @@ the small figures under each drift mean: arithmetic, not a recommendation.
    find "Target plan". Its head says which
    view the plan is for: a plan belongs to a view, and with the chip
    "Everything" picked under the tree's name it is the plan for all your
-   holdings. Choose "Create plan". Each category gets a "Target %" field,
-   and "Cash" at the foot takes the share you want to keep as cash. Type
-   the weights as percentages, for example 35 for 35 %. Give a category
-   with sub-categories a target of its own as well, equal to the sum of its
+   holdings. Choose "Create plan". Each category gets a "Target %" field.
+   Type the weights as percentages, for example 35 for 35 %. A category
+   with sub-categories that you leave empty counts with the sum of its
    sub-categories' targets (Growth 30 when Platforms has 20 and Global Core
-   10): Wealth gives a parent left empty no target, and then measures every
-   other drift against a smaller plan than the sum here shows.
+   10); type a weight of its own only where that weight should count
+   instead of the sum. The share you want to keep as cash has a row of its
+   own above the plan, "Cash target of the view": it belongs to the view,
+   not to this tree's plan. Type it there and choose "Save cash target".
 
    {% include screenshot.html name="guide-targets-plan" alt="The target plan of the demo tree: one Target % field per category and sub-category, the cash field and the sum at the foot." caption="One field per category, cash at the foot, and the sum of them all. The demo plan adds up to more than 100 %, so its sum is marked." %}
-5. **Check the sum and save.** The "Σ" line at the foot adds the category
-   weights and the cash target as you type. Exactly 100 % gets a check
+5. **Check the sum and save.** The Σ line at the foot adds the category
+   weights as you type and the view's saved cash target, and names both
+   parts. Exactly 100 % gets a check
    mark. Less than 100 % is allowed: a "Not allocated" line shows the part
    you deliberately do not steer. More than 100 % is marked as a mismatch:
    a plan cannot hand out more than the whole. Choose
@@ -114,13 +116,14 @@ the small figures under each drift mean: arithmetic, not a recommendation.
   view whose plan you want to read.
 - **Only the Cash row has a target, and the categories read "—".** The view
   carries a cash target, which belongs to the view and not to a tree, but
-  no plan for the tree you picked. The cash drift is then measured as if
-  cash were the whole plan. Pick the tree your plan is on, or create a plan
-  for this tree on the Classifications page.
-- **The drifts look too large, and the line under the heading sums the top
-  level to less than the plan editor's Σ.** A category with sub-categories
-  has no target of its own. Give it the sum of its sub-categories' targets
-  (step 4).
+  no plan for the tree you picked. Cash is then measured against the
+  view's cash target, as a share of the whole portfolio, and the categories
+  have no target and so no drift. Pick the tree your plan is on, or create
+  a plan for this tree on the Classifications page.
+- **A category shows a dash for its target and its drift.** The plan gives
+  it no target: its own field is empty and none of its sub-categories has
+  one. A target typed as 0 is a target, and its row then drifts by its
+  whole weight.
 - **A security is missing from the drift.** It is filed in no category of
   this tree. Drag it from "Unsorted" onto a category on the
   Classifications page.

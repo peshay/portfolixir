@@ -57,18 +57,20 @@ Zahlen unter jeder Abweichung bedeuten: Rechnung, keine Empfehlung.
    „Soll-Plan“. Sein Kopf sagt, für welche Ansicht der Plan gilt: Ein Plan
    gehört zu einer Ansicht, und ist unter dem Namen des Baums der Chip
    „Alles“ gewählt, ist es der Plan für alle deine Bestände. Wähle
-   „Plan anlegen“. Jede Kategorie bekommt ein Feld „Soll %“, und „Cash“ am
-   Fuß nimmt den Anteil, den du als Cash halten willst. Tippe die Gewichte
-   als Prozent ein, etwa 35 für 35 %. Gib einer Kategorie mit
-   Unterkategorien auch ein eigenes Ziel, gleich der Summe der Ziele ihrer
-   Unterkategorien (Growth 30, wenn Platforms 20 und Global Core 10 hat):
-   Eine übergeordnete Kategorie ohne Wert bekommt auf der Vermögensseite
-   kein Soll, und jede andere Drift wird dann gegen einen kleineren Plan
-   gemessen, als die Summe hier zeigt.
+   „Plan anlegen“. Jede Kategorie bekommt ein Feld „Soll %“. Tippe die
+   Gewichte als Prozent ein, etwa 35 für 35 %. Eine Kategorie mit
+   Unterkategorien, die du leer lässt, zählt mit der Summe der Ziele ihrer
+   Unterkategorien (Growth 30, wenn Platforms 20 und Global Core 10 hat);
+   tippe ihr nur dort ein eigenes Gewicht ein, wo dieses Gewicht statt der
+   Summe zählen soll. Der Anteil, den du als Cash halten willst, hat über
+   dem Plan eine eigene Zeile, „Cash-Ziel der Ansicht“: Er gehört der
+   Ansicht, nicht dem Plan dieses Baums. Tippe ihn dort ein und wähle
+   „Cash-Ziel speichern“.
 
    {% include screenshot.html name="guide-targets-plan" alt="Der Soll-Plan des Demo-Baums: ein Feld Soll % je Kategorie und Unterkategorie, das Cash-Feld und die Summe am Fuß." caption="Ein Feld je Kategorie, Cash am Fuß und die Summe von allem. Der Demo-Plan ergibt mehr als 100 %, darum ist seine Summe markiert." %}
-5. **Prüf die Summe und speichere.** Die Zeile „Σ“ am Fuß zählt beim
-   Tippen die Gewichte der Kategorien und das Cash-Ziel zusammen. Genau
+5. **Prüf die Summe und speichere.** Die Σ-Zeile am Fuß zählt beim
+   Tippen die Gewichte der Kategorien und das gespeicherte Cash-Ziel der
+   Ansicht zusammen und nennt beide Teile. Genau
    100 % bekommt einen Haken. Weniger als 100 % ist erlaubt: Eine Zeile
    „Nicht verteilt“ zeigt den Teil, den du bewusst nicht steuerst. Mehr als
    100 % wird in der Warnfarbe markiert: Ein Plan kann nicht mehr als das
@@ -121,14 +123,15 @@ Zahlen unter jeder Abweichung bedeuten: Rechnung, keine Empfehlung.
   willst.
 - **Nur die Zeile Cash hat ein Soll, und die Kategorien zeigen „—“.** Die
   Ansicht hat ein Cash-Ziel, das zur Ansicht gehört und nicht zu einem
-  Baum, aber keinen Plan für den gewählten Baum. Die Cash-Drift wird dann
-  gemessen, als wäre Cash der ganze Plan. Wähl den Baum, auf dem dein Plan
-  liegt, oder leg auf der Klassifizierungsseite einen Plan für diesen Baum
-  an.
-- **Die Drift wirkt zu groß, und die Zeile unter der Überschrift summiert
-  die oberste Ebene zu weniger als das Σ im Plan-Editor.** Eine Kategorie
-  mit Unterkategorien hat kein eigenes Ziel. Gib ihr die Summe der Ziele
-  ihrer Unterkategorien (Schritt 4).
+  Baum, aber keinen Plan für den gewählten Baum. Cash wird dann am
+  Cash-Ziel der Ansicht gemessen, als Anteil am ganzen Portfolio, und die
+  Kategorien haben kein Ziel und damit keine Drift. Wähl den Baum, auf dem
+  dein Plan liegt, oder leg auf der Klassifizierungsseite einen Plan für
+  diesen Baum an.
+- **Eine Kategorie zeigt einen Strich für Soll und Drift.** Der Plan gibt
+  ihr kein Ziel: Ihr eigenes Feld ist leer, und keine ihrer Unterkategorien
+  hat eines. Ein als 0 eingetipptes Ziel ist ein Ziel, und seine Zeile
+  driftet dann um ihr ganzes Gewicht.
 - **Ein Wertpapier fehlt in der Drift.** Es liegt in keiner Kategorie
   dieses Baums. Zieh es auf der Klassifizierungsseite aus
   „Nicht zugeordnet“ auf eine Kategorie.

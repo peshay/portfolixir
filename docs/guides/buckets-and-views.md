@@ -84,8 +84,10 @@ everything else held.
    detail pane now reads that view, and the head of its **Target plan**
    section says so: **for view Retirement**.
 4. Click **Create plan** (or **Copy from another view…** to prefill from an
-   existing plan), enter a **Target %** per category plus the **Cash**
-   target, watch the **Σ** footer reach 100 % ✓, and press **Save plan**.
+   existing plan), enter a **Target %** per category, watch the **Σ**
+   footer reach 100 % ✓, and press **Save plan**. The view's cash target
+   has its own row above the plan, **Cash target of the view**, with its
+   own **Save cash target**; the Σ counts it once it is saved.
    Plans are bound to the view (ADR-0020): `Retirement` now carries its own
    plan, and other views keep theirs — or none.
    <!-- screenshot: classifications-target-plan-for-view -->
