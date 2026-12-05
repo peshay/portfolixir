@@ -9,7 +9,8 @@
 // bold; the title counts most, then a heading, then a term. A hit in a
 // section links to that section. The arrow keys move between the field and
 // the results, Enter in the field opens the first, and Escape clears the
-// field and the list and returns to the field.
+// field and the list and returns to the field; behind the phone's search
+// button, Escape in an empty field closes the panel.
 (function () {
   "use strict";
 
@@ -170,8 +171,9 @@
       } else if (event.key === "Enter" && found.length) {
         event.preventDefault();
         window.location.assign(found[0].href);
-      } else if (event.key === "Escape") {
+      } else if (event.key === "Escape" && input.value !== "") {
         event.preventDefault();
+        event.stopPropagation();
         clear(input, list, status);
       }
     });
@@ -188,16 +190,33 @@
         else input.focus();
       } else if (event.key === "Escape") {
         event.preventDefault();
+        event.stopPropagation();
         clear(input, list, status);
       }
     });
 
     // Behind a search button (the phone's top bar): opening it puts the
-    // cursor in the field.
+    // cursor in the field. The open panel covers the page under it, so it
+    // closes as soon as the focus leaves it, and Escape in an empty field
+    // closes it and returns to its button (the closing act's keyboard walk,
+    // finding A1).
     var toggle = input.closest("details");
     if (toggle) {
+      var button = toggle.querySelector("summary");
       toggle.addEventListener("toggle", function () {
         if (toggle.open) input.focus();
+      });
+      toggle.addEventListener("focusout", function (event) {
+        if (toggle.open && event.relatedTarget && !toggle.contains(event.relatedTarget)) {
+          toggle.open = false;
+        }
+      });
+      toggle.addEventListener("keydown", function (event) {
+        if (event.key === "Escape" && toggle.open && input.value === "") {
+          event.preventDefault();
+          toggle.open = false;
+          if (button) button.focus();
+        }
       });
     }
   });

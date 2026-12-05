@@ -510,7 +510,7 @@ pre code {
 }
 
 .doc-fold > summary::before {
-  content: "+";
+  content: "+" / "";
   flex: none;
   width: 14px;
   color: var(--color-accent-violet);
@@ -518,7 +518,7 @@ pre code {
 }
 
 .doc-fold[open] > summary::before {
-  content: "\2212";
+  content: "\2212" / "";
 }
 
 .doc-fold > summary > h3,
@@ -568,7 +568,7 @@ pre code {
   margin: 0 0 8px;
   padding: 0;
   border: 0;
-  color: var(--color-subtle);
+  color: var(--color-muted);
   font-size: 11.5px;
   font-weight: 800;
   letter-spacing: 0.08em;
@@ -652,7 +652,7 @@ pre code {
 .doc-search-input {
   width: 100%;
   padding: 7px 12px;
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-subtle);
   border-radius: var(--radius-sm);
   background: var(--color-bg);
   color: var(--color-text);
@@ -662,7 +662,7 @@ pre code {
 }
 
 .doc-search-input::placeholder {
-  color: var(--color-subtle);
+  color: var(--color-muted);
 }
 
 .doc-search-input:focus {
@@ -673,13 +673,15 @@ pre code {
 
 .doc-search-status {
   margin: 6px 2px 0;
-  color: var(--color-subtle);
+  color: var(--color-muted);
   font-size: 12px;
   line-height: 1.3;
 }
 
+/* An empty status stays rendered, so a screen reader hears the count once
+   it is written into it (the closing act's finding A4). */
 .doc-search-status:empty {
-  display: none;
+  margin: 0;
 }
 
 .doc-search-results {
@@ -725,7 +727,7 @@ pre code {
 
 .doc-search-where {
   display: block;
-  color: var(--color-subtle);
+  color: var(--color-muted);
   font-size: 12px;
   font-weight: 600;
 }
@@ -1082,6 +1084,9 @@ pre code {
   }
 
   .docs-mobile-nav summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     min-height: 36px;
     width: 100%;
     padding: 7px 10px;
@@ -1112,7 +1117,7 @@ pre code {
     margin: 12px 0 6px;
     padding: 0;
     border: 0;
-    color: var(--color-subtle);
+    color: var(--color-muted);
     font-size: 11px;
     font-weight: 800;
     letter-spacing: 0.08em;
@@ -1127,6 +1132,13 @@ pre code {
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+
+  /* The wrapped chips sit on one line each; the page's list spacing
+     (li + li) would push every chip after the first down (the closing
+     act's design critic, finding D3). */
+  .docs-mobile-list li + li {
+    margin-top: 0;
   }
 
   .docs-mobile-link {

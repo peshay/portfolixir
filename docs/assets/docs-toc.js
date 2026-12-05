@@ -37,8 +37,12 @@
     });
   }
 
-  if (!("IntersectionObserver" in window)) return;
-
+  // The section being read is the last whose heading has passed a line just
+  // under the top of the window (below the phone's sticky bar), or the first
+  // while none has, and the last once the page is scrolled to its end. It is
+  // worked out from the headings' positions on scroll, on load and after a
+  // jump, so a jump to a section marks that section and not the one an
+  // observer last saw enter (the closing act's keyboard walk, finding A2).
   function mark(id) {
     links.forEach(function (link) {
       var current = link.getAttribute("href") === "#" + id;
@@ -48,15 +52,55 @@
     });
   }
 
-  var observer = new IntersectionObserver(
-    function (entries) {
-      entries.forEach(function (entry) {
-        if (entry.isIntersecting) mark(entry.target.id);
-      });
-    },
-    { rootMargin: "0px 0px -70% 0px" }
-  );
-  headings.forEach(function (heading) {
-    observer.observe(heading);
+  var LINE = 150;
+
+  function current() {
+    var page = document.documentElement;
+    if (window.innerHeight + window.scrollY >= page.scrollHeight - 2 && window.scrollY > 0) {
+      return headings[headings.length - 1].id;
+    }
+    var line = Math.min(LINE, window.innerHeight * 0.3);
+    var id = headings[0].id;
+    for (var i = 0; i < headings.length; i++) {
+      if (headings[i].getBoundingClientRect().top <= line) id = headings[i].id;
+      else break;
+    }
+    return id;
+  }
+
+  // A jump to a section marks it even where the page is too short to bring
+  // its heading to the top, until the reader scrolls on from there.
+  var jumped = null;
+
+  function fromAddress() {
+    var id = decodeURIComponent(window.location.hash.slice(1));
+    var hit = headings.some(function (heading) {
+      return heading.id === id;
+    });
+    jumped = hit ? { id: id, y: window.scrollY } : null;
+  }
+
+  var queued = false;
+  function update() {
+    if (queued) return;
+    queued = true;
+    window.requestAnimationFrame(function () {
+      queued = false;
+      if (jumped && Math.abs(window.scrollY - jumped.y) > 4) jumped = null;
+      mark(jumped ? jumped.id : current());
+    });
+  }
+
+  window.addEventListener("scroll", update, { passive: true });
+  window.addEventListener("resize", update);
+  window.addEventListener("hashchange", function () {
+    fromAddress();
+    update();
   });
+  window.addEventListener("load", function () {
+    fromAddress();
+    update();
+  });
+  fromAddress();
+  update();
 })();

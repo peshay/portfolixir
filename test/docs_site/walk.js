@@ -11,18 +11,28 @@
 //
 // - the page template (board 03) is there on a guide and on a look-up page,
 //   in English and German: the breadcrumb is the page's area and its title
-//   in the navigation; the kind and the reading time stand under the title;
+//   in the navigation; the kind and the reading time, which says it is one,
+//   stand under the title;
 //   „Auf dieser Seite“ lists the page's h2s, as a right column at desk
 //   width and as a fold-out above the text on the phone; back and next are
 //   the page's neighbours in the navigation; the guide shows its numbered
-//   steps and its note box;
+//   steps and its note box; after a jump from „Auf dieser Seite“ the jumped-to
+//   section is the marked one; the contents' heading and the search's
+//   placeholder reach 4.5:1 against what they stand on, the search field's
+//   border 3:1; on the phone the menu button shows its icon and its entries
+//   are not staggered;
+// - at desk width the sidebar opens with the current page's link in view,
+//   on a page far down the navigation too, without scrolling the page;
 // - the search (S4) finds a page by a word of its text: „Zielgewicht“ typed
 //   into the German site's field, in the sidebar at desk width and behind
 //   the top bar's search button on the phone, lists the look-up page
 //   „Klassifizierungen und Ziele“ as a link in a list with an accessible
 //   name; the arrow key reaches the result and Escape clears the field and
-//   the list; the index the build writes (/search.json) holds every page of
-//   both languages as HTML text, no Markdown;
+//   the list; the empty status line stays rendered as a live region; on the
+//   phone Escape in the empty field closes the search panel and returns to
+//   its button, and the panel closes once the focus leaves it; the index the
+//   build writes (/search.json) holds every page of both languages as HTML
+//   text, no Markdown;
 // - the start page (S5, board 02 A), in English and German, is wide and
 //   has no sidebar: a top bar with the logo, the main entries, the search
 //   (behind the menu on the phone) and EN/DE; the headline, two buttons to
@@ -30,10 +40,11 @@
 //   six feature groups, each with its picture and its link; and what
 //   Portfolixir is not, with its link; its search finds „Zielgewicht“ too;
 // - a look-up page (R2, board 03 A) folds the rules under „So wird
-//   gerechnet“ / "How it is calculated", one fold per section, closed; an
-//   old link of the single-page handbook (its #anchor, umlauts kept) lands
-//   on the look-up page with the folds around its heading open and the
-//   heading in view;
+//   gerechnet“ / "How it is calculated", one fold per section, closed, with
+//   a marker that is not read out; where the rules are one section with
+//   subsections, the subsections fold beside it; an old link of the
+//   single-page handbook (its #anchor, umlauts kept) lands on the look-up
+//   page with the folds around its heading open and the heading in view;
 // - no page is wider than the phone's screen;
 // - the scheme the browser asks for is the scheme the page draws.
 //
@@ -65,13 +76,17 @@ const TYPES = {
 
 // The pages the template is walked on, with what each must show.
 const TEMPLATE_PAGES = [
-  { url: "/de/guides/first-import.html", kind: "Anleitung", time: /^etwa \d+ Minuten?$/, steps: "Gut zu wissen" },
-  { url: "/guides/first-import.html", kind: "Guide", time: /^about \d+ minutes?$/, steps: "Good to know" },
+  { url: "/de/guides/first-import.html", kind: "Anleitung", time: /^etwa \d+ Minuten? Lesezeit$/, steps: "Gut zu wissen" },
+  { url: "/guides/first-import.html", kind: "Guide", time: /^about \d+ minutes? to read$/, steps: "Good to know" },
   // A look-up page's reading time is its open part's: the folded rules are
   // read one at a time, when wanted.
-  { url: "/de/handbook/imports.html", kind: "Nachschlagen", time: /^etwa [1-5] Minuten?$/ },
-  { url: "/handbook/imports.html", kind: "Look up", time: /^about [1-5] minutes?$/ },
+  { url: "/de/handbook/imports.html", kind: "Nachschlagen", time: /^etwa [1-5] Minuten? Lesezeit$/ },
+  { url: "/handbook/imports.html", kind: "Look up", time: /^about [1-5] minutes? to read$/ },
 ];
+
+// Pages far down the navigation: at desk width the sidebar opens with the
+// page's own link in view.
+const SIDEBAR_PAGES = ["/handbook/audit-journal.html", "/development/story-workflow.html"];
 
 // The search walk (S4): the query, where it is typed, and the page it must
 // list.
@@ -88,11 +103,21 @@ const FOLDS = [
     url: "/de/product-documentation.html#isin-wechsel-früher-isin-aliasse",
     path: "/de/handbook/securities.html",
     id: "isin-wechsel-früher-isin-aliasse",
+    depth: 2,
   },
   {
     url: "/product-documentation.html#asset-class-inference",
     path: "/handbook/securities.html",
     id: "asset-class-inference",
+    depth: 2,
+  },
+  // A page whose rules are one section folds its subsections beside the
+  // section's opening rules, not inside one fold that repeats the title.
+  {
+    url: "/de/product-documentation.html#was-eine-portfolio-performance-csv-voraussetzt",
+    path: "/de/handbook/imports.html",
+    id: "was-eine-portfolio-performance-csv-voraussetzt",
+    depth: 1,
   },
 ];
 
@@ -196,8 +221,91 @@ function readTemplate(page) {
       steps: steps.length,
       stepNumbers: steps.map((li) => getComputedStyle(li, "::before").content),
       callout: text(callout && callout.querySelector(".doc-callout-title")),
+      contrast: contrasts(),
+      menu: (() => {
+        const nav = document.querySelector(".docs-mobile-nav");
+        if (!shown(nav)) return null;
+        const second = nav.querySelector(".docs-mobile-list li + li");
+        return {
+          icon: !!nav.querySelector("summary svg"),
+          staggered: second ? parseFloat(getComputedStyle(second).marginTop) : 0,
+        };
+      })(),
     };
+
+    // The contrast of the search's and the contents' small text (4.5:1) and
+    // of the search field's border (3:1) against what they stand on.
+    function contrasts() {
+      const rgb = (value) => {
+        const m = value.match(/rgba?\(([^)]+)\)/);
+        if (m) {
+          const [r, g, b, a = 1] = m[1].split(/[ ,/]+/).filter(Boolean).map(Number);
+          return [r / 255, g / 255, b / 255, a];
+        }
+        const c = value.match(/color\(srgb ([^)]+)\)/);
+        if (c) {
+          const [r, g, b, a = 1] = c[1].split(/[ /]+/).filter(Boolean).map(Number);
+          return [r, g, b, a];
+        }
+        return null;
+      };
+      const behind = (el) => {
+        for (let node = el; node; node = node.parentElement) {
+          const c = rgb(getComputedStyle(node).backgroundColor);
+          if (c && c[3] > 0.5) return c;
+        }
+        return rgb(getComputedStyle(document.body).backgroundColor);
+      };
+      const lum = ([r, g, b]) => {
+        const f = (v) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+        return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+      };
+      const ratio = (a, b) => {
+        const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+        return (x + 0.05) / (y + 0.05);
+      };
+      const out = [];
+      const field = [...document.querySelectorAll(".doc-search-input")].find(shown);
+      const pick = (selector) => [...document.querySelectorAll(selector)].find(shown);
+      for (const [name, el, pseudo, prop, need] of [
+        ["the contents' heading", pick(".doc-toc .doc-toc-title"), null, "color", 4.5],
+        ["the search placeholder", field, "::placeholder", "color", 4.5],
+        ["the search field's border", field, null, "borderTopColor", 3],
+      ]) {
+        if (!el) continue;
+        const fg = rgb(getComputedStyle(el, pseudo)[prop]);
+        const bg = behind(prop === "borderTopColor" ? el.parentElement : el);
+        if (fg && bg) out.push({ name, ratio: Math.round(ratio(fg, bg) * 100) / 100, need });
+      }
+      return out;
+    }
   });
+}
+
+// Where the sidebar's link of the page stands once the page has loaded.
+function readSidebar(page) {
+  return page.evaluate(() => {
+    const bar = document.querySelector(".docs-sidebar");
+    const active = bar && bar.querySelector(".docs-nav-link.is-active");
+    if (!bar || !active) return null;
+    const box = bar.getBoundingClientRect();
+    const link = active.getBoundingClientRect();
+    return { inView: link.top >= box.top && link.bottom <= box.bottom, pageScrolled: window.scrollY };
+  });
+}
+
+// After a jump to the page's second h2 from „Auf dieser Seite“, the
+// contents mark that section.
+async function checkToc(page, fail) {
+  const target = await page.evaluate(() => {
+    const links = [...document.querySelectorAll("aside.doc-toc a")];
+    return links.length > 1 ? links[1].getAttribute("href") : null;
+  });
+  if (!target) return;
+  await page.locator(`aside.doc-toc a[href="${target}"]`).click();
+  await page.waitForTimeout(400);
+  const marked = await page.evaluate(() => [...document.querySelectorAll("aside.doc-toc a.is-active")].map((a) => a.getAttribute("href")));
+  if (marked.length !== 1 || marked[0] !== target) fail(`after a jump to ${target} the contents mark ${JSON.stringify(marked)}`);
 }
 
 // The page's width against its screen, and the scheme it draws.
@@ -248,6 +356,14 @@ function checkTemplate(spec, shown, width, fail) {
     const got = shown[rel];
     if (!same(got && { path: got.path, title: got.title }, want && { path: want.path, title: want.title }))
       fail(`${rel} is ${JSON.stringify(got)}, not ${JSON.stringify(want && { path: want.path, title: want.title })}`);
+  }
+
+  for (const c of shown.contrast) {
+    if (c.ratio < c.need) fail(`${c.name} has a contrast of ${c.ratio}:1, under ${c.need}:1`);
+  }
+  if (width < 1200 && shown.menu) {
+    if (!shown.menu.icon) fail("the menu button shows no menu icon");
+    if (shown.menu.staggered !== 0) fail(`the menu's entries are staggered by ${shown.menu.staggered} px`);
   }
 
   if (spec.steps) {
@@ -301,6 +417,31 @@ async function checkSearch(page, width, fail, where = ".docs-sidebar") {
   }));
   if (after.value !== "" || after.listed !== 0 || after.shown) fail(`Escape leaves ${JSON.stringify(after)}`);
   if (!after.focused) fail("Escape does not return to the search field");
+
+  // The status line is a live region: an empty one stays rendered, so the
+  // count written into it is heard.
+  const status = await field.evaluate((input) => getComputedStyle(document.getElementById(input.getAttribute("aria-describedby"))).display);
+  if (status === "none") fail("the empty search status is not rendered, so its count is not heard");
+
+  if (width < 1200) {
+    // The panel covers the page under it: Escape in the empty field closes
+    // it and returns to its button, and leaving it closes it too.
+    await page.keyboard.press("Escape");
+    const closed = await page.evaluate(() => {
+      const toggle = document.querySelector(".docs-topbar .docs-search-toggle");
+      return { open: toggle.open, button: document.activeElement === toggle.querySelector("summary") };
+    });
+    if (closed.open) fail("Escape in the empty field leaves the search panel open");
+    if (!closed.button) fail("Escape does not return to the search button");
+    await page.evaluate(() => {
+      const toggle = document.querySelector(".docs-topbar .docs-search-toggle");
+      toggle.open = true;
+      toggle.querySelector(".doc-search-input").focus();
+    });
+    await page.keyboard.press("Tab");
+    const left = await page.evaluate(() => document.querySelector(".docs-topbar .docs-search-toggle").open);
+    if (left) fail("the search panel stays open once the focus has left it");
+  }
 }
 
 // What the start page shows (board 02 A).
@@ -374,6 +515,9 @@ async function readFold(page, id) {
       folds: folds.length,
       closed: folds.filter((fold) => !fold.open).length,
       inSummary: Boolean(el && el.parentElement && el.parentElement.tagName === "SUMMARY"),
+      // The fold's marker is drawn, not read out: its text has an empty
+      // alternative.
+      marker: el && el.parentElement ? getComputedStyle(el.parentElement, "::before").content : null,
       around,
       // A heading scrolled to the top can sit a fraction of a pixel above it.
       inView: Boolean(box && box.top > -1 && box.top < window.innerHeight),
@@ -382,12 +526,13 @@ async function readFold(page, id) {
   }, id);
 }
 
-function checkFold(shown, fail) {
+function checkFold(shown, depth, fail) {
   if (!shown.found) return fail("the heading the link names is not on the page");
   if (shown.folds < 3) fail(`${shown.folds} folds under the rules`);
   if (shown.closed === 0) fail("no fold is closed");
   if (!shown.inSummary) fail("the heading is not the summary of its fold");
-  if (shown.around.length < 2) fail(`the heading sits in ${shown.around.length} fold(s), not a fold inside a fold`);
+  else if (!/\/\s*""$/.test(shown.marker || "")) fail(`the fold's marker ${shown.marker} is read out`);
+  if (shown.around.length !== depth) fail(`the heading sits in ${shown.around.length} fold(s), not ${depth}`);
   if (!shown.around.every(Boolean)) fail("a fold around the heading stays closed");
   if (!shown.inView) fail("the heading is not in view");
   else if (shown.covered) fail("the heading is covered by what stays on top of the page");
@@ -463,6 +608,21 @@ async function main() {
           }
           checkFrame(await readFrame(page), scheme, fail);
           checkTemplate(spec, await readTemplate(page), width, fail);
+          if (width >= 1200) await checkToc(page, fail);
+        }
+
+        if (width >= 1200) {
+          for (const url of SIDEBAR_PAGES) {
+            const fail = (message) => findings.push(`${scheme} ${width}px ${url}: ${message}`);
+            await page.goto(base + url, { waitUntil: "load" });
+            checks++;
+            const sidebar = await readSidebar(page);
+            if (!sidebar) fail("the sidebar marks no current page");
+            else {
+              if (!sidebar.inView) fail("the sidebar opens without the current page's link in view");
+              if (sidebar.pageScrolled !== 0) fail("bringing the sidebar's link into view scrolled the page");
+            }
+          }
         }
 
         for (const spec of START_PAGES) {
@@ -494,7 +654,7 @@ async function main() {
             fail(`lands on ${page.url()}, not ${spec.path}`);
             continue;
           }
-          checkFold(await readFold(page, spec.id), fail);
+          checkFold(await readFold(page, spec.id), spec.depth, fail);
         }
 
         {
