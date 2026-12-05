@@ -12150,3 +12150,95 @@ are the bookings' own cash.
 Measured by `test/browser/import_preview_amounts.js` at 1200 and 390 px,
 in Inter and in DejaVu Sans, with a 13-digit deposit, a kind in two
 currencies and a long account name.
+
+## Amendment 2026-12-05 — The plan section: the cash target is the view's, in a row of its own *(Sprint 37 L1, #1531, R-027 and R-136; ADR-0027, note of 2026-12-05; board `mockups/ux-design-2026-12-05-sprint37/01`, variant A; plan D-6; `app.css` under „The view's cash target“)*
+
+The cash target belongs to the view, not to a tree and not to a plan
+version. The plan section on Classifications used to draw it as the last
+input of a plan's table, so it looked like a part of the plan: „Plan
+löschen“ seemed to delete it and did not, a draft drew it locked with a
+hint, and a view without a plan of this tree had no place to change it.
+It now has one place, and the plan's table only counts it.
+
+### The row „Cash-Ziel der Ansicht“
+
+**Where.** In the section's head, directly under the heading „Soll-Plan ·
+für Ansicht …“ and above the plan's versions, as a form of its own
+(`#soll-view-cash-form`, `.soll-view-cash`). It is drawn in every state
+of the section: with a plan, without one, on a draft and on an archived
+version. **A built-in tree has no plan section and so no row**; the
+figure is the same in every tree of the view, and one custom tree is
+enough to reach it.
+
+**Anatomy.** One line: the label „Cash-Ziel der Ansicht“
+(`.soll-view-cash__label`, weight 650, the field's `<label>`), the
+number field with its unit „%“ behind it (`.soll-view-cash__field`; the
+field 6rem wide, right-aligned, tabular figures; the unit muted and
+`aria-hidden`), and the row's own save „Cash-Ziel speichern“ (`.button`,
+never the primary colour: the section's one primary action stays „Plan
+speichern“). Under the line, across the row, the note „Gilt für jeden
+Baum und jede Plan-Version dieser Ansicht. Gemessen am ganzen
+Portfolio.“ (`.soll-view-cash__note`, 0.8rem, muted). The row is a quiet
+elevated panel (`--color-bg-elevated`, the border colour, `--radius-md`),
+because it is a second form beside the plan's; both themes take it from
+the tokens.
+
+**At 720 px and below** the label takes a line of its own, and the field
+and its save share the next; the note stays under them.
+
+**Behaviour.** The save writes the cash target and nothing else
+(`Targets.set_cash_target/4`); a blank field clears it. Enter in the
+field saves. The answer names what happened: „Cash-Ziel der Ansicht
+gespeichert: 5 %.“ or „Cash-Ziel der Ansicht gelöscht.“; an unchanged
+figure answers „Keine Änderungen zu speichern.“. The focus stays where
+it was. A figure outside 0 to 100, or with more decimals than the store
+keeps, is refused in the page's result line; the field is marked
+(`aria-invalid`) and described by its note and the refusal. A figure
+typed and not yet saved stays in the field while the plan's table is
+edited, and counts nowhere until it is saved.
+
+**Accessibility.** The label is programmatic; the note is the field's
+description (`aria-describedby="soll-view-cash-note"`); the two saves of
+the section carry different names.
+
+### The plan's table
+
+**The cash row has no field.** Where the input stood, the table shows
+the stored figure: „Cash-Ziel der Ansicht“ with the small line „oben
+geändert, zählt hier mit“ under it, and the figure („5 %“) in the weight
+column (`.soll-row--cash-read`, `data-role="soll-cash-read"`, muted,
+tabular). A view without a cash target has no such row.
+
+**The Σ row names its parts**: „Σ Kategorien 95 % + Cash-Ziel 5 %“
+(`data-role="soll-sum-parts"`), and „Σ Kategorien 95 %“ without a cash
+target. The parts are `PlanSum`'s category sum and the stored cash
+target; the Σ figure beside them and the row „Nicht verteilt“ are
+unchanged, and they equal the allocation read's `top_level_target_sum`.
+The parts follow every input of the table, as the Σ does.
+
+**„Plan speichern“ writes no cash target.** On a draft the table shows
+the stored figure as on the active plan; the former hint „folgt dem
+aktiven Plan, bis diese Version aktiviert ist“ is gone, and with it the
+cell it widened between 641 and 1080 px (polish list, #1329). On an
+archived version the plan's fields are disabled and the row above is
+not.
+
+### Deleting a plan, and the state without one
+
+**The confirmation says what stays.** With a cash target: „Plan dieser
+Ansicht löschen? Das Cash-Ziel der Ansicht (5 %) bleibt und steuert
+weiter.“. Without one the former sentence stands, and is true: the
+Wealth page falls back to actual-only for the view.
+
+**The empty state says what steers.** With a cash target, a second
+sentence under the first (`.soll-empty__steers`,
+`data-role="soll-empty-steers"`, body colour, because it states a figure
+in force): „Die Kategorien haben kein Ziel. Cash wird am Cash-Ziel der
+Ansicht gemessen: 5 %.“. Without a cash target it is absent.
+
+**„Aus anderer Ansicht übernehmen…“ brings no cash target**: it prefills
+the categories' weights, and the view keeps its own.
+
+Measured by `test/browser/plan_cash_row.js` at 1200, 901 and 390 px, in
+Inter and in DejaVu Sans, on the German page under a 69-character view
+name, with a plan, on an archived version and without a plan.

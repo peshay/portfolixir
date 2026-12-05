@@ -242,9 +242,17 @@ The states are:
   **Copy from another view…** (*Aus anderer Ansicht übernehmen…*) picker that
   prefills the editor from that source plan; the no-view plan is listed as
   **Everything**. Nothing is written until the plan is saved.
-- **A plan exists.** Each category gets a **Target %** input and there is a
-  **Cash** target input below them; **Save plan** writes the whole
-  `(view, classification)` plan at once. A live **Σ** footer sums the category
+- **In every state** the section's head carries the row **Cash target of the
+  view** (*Cash-Ziel der Ansicht*) with its own **Save cash target** (*Cash-Ziel
+  speichern*): the cash target belongs to the view, not to a tree or a plan
+  version, so the row is there with a plan, without one and on an archived
+  version, and a blank field clears it (#1531). It is measured against the
+  whole portfolio.
+- **A plan exists.** Each category gets a **Target %** input; the view's cash
+  target stands below them as a row without a field ("changed above, counts
+  here"). **Save plan** writes the category and position targets and never the
+  cash target. A live **Σ** footer names both parts ("Σ Categories 95 % + cash
+  target 5 %") and sums the category
   weights plus the cash target, updating on input: a ✓ at exactly 100%, a ✗
   with the yellow mismatch cue above 100%. A plan under 100% is a choice, not
   an error (ADR-0040): the Σ carries no mark, and a muted last row **Not
@@ -254,8 +262,12 @@ The states are:
   in the mismatch colour when it disagrees with the parent's own weight; it
   follows every input as the Σ footer does (a child that follows its position
   targets counts with their sum), and it never blocks saving.
-- **Delete plan** (*Plan löschen*) removes the view's plan; the Wealth page
-  then falls back to **actual-only** (no target, no drift) for that view.
+- **Delete plan** (*Plan löschen*) removes the view's plan of this tree. The
+  view's cash target stays and keeps steering: the Wealth page then shows the
+  cash row with its target and drift and no category targets, and the
+  confirmation and the empty state say so. The page falls back to
+  actual-only only when the view has no cash target either (no target, no
+  drift).
 
 Weights are entered and shown as **percentages** (e.g. `60`), stored as
 fractions in `[0, 1]`. Inputs are labelled and keyboard-focusable, and the same
@@ -304,17 +316,18 @@ Since ADR-0027 a plan is a **named version** with a status — *active*, *draft*
 or *archived* — and a scope carries at most one active plan. This is how a
 strategy is restructured without losing the old plan:
 
-- **Duplicate plan** (*Plan duplizieren*) copies the current plan (category
-  and position target weights and cash target) into a **draft**; the editor
+- **Duplicate plan** (*Plan duplizieren*) copies the current plan (its
+  category and position target weights; the cash target is the view's and is
+  not copied) into a **draft**; the editor
   switches to it and a
   **plan version picker** takes the plan's name's place in the editor's
   version row, beside **Duplicate plan**, once a scope has more than one
   version.
 - Editing and saving a **draft** never touches the active plan — the Wealth
   page keeps following the active plan, and a hint in the editor says so. The
-  **cash target** row shows the active steering value (counted into the Σ
-  check) but is locked while a version is edited, with a visible note: the
-  cash quote stays with the active steering until the switch (v1).
+  view's cash target is no part of a version: its row in the section's head
+  stays open on a draft and on an archived version, and the draft's Σ counts
+  the stored figure.
 - **Activate this plan** (*Diesen Plan aktivieren*) swaps the draft in; the
   previously active plan is archived in the same transaction, so old and new
   plan stay side by side for reference.
@@ -329,7 +342,8 @@ strategy is restructured without losing the old plan:
   "(Entwurf)" suffix after activation.
 - **Delete plan** on a draft or archived version removes just that version,
   with its category and position targets; on the active plan it keeps its
-  ADR-0020 meaning (the scope falls back to actual-only).
+  ADR-0020 meaning: the scope loses its category targets, and the view's
+  cash target stays (see **Delete plan** above).
 
 Every plan write is recorded in the audit journal.
 
@@ -385,8 +399,9 @@ basis as the categories. With a cash target set, the allocation's 100% basis is
 with a non-negative balance). The drift table then shows
 a dedicated **Cash** row in its own neutral colour with the cash actual, target
 and drift, the sunburst gains a cash segment, and every category percentage
-shrinks accordingly once cash joins the basis. Set the cash target in the plan
-editor's **Cash** input on the Classifications page (per view), or over the API
+shrinks accordingly once cash joins the basis. Set the cash target in the row
+**Cash target of the view** of the target plan section on the Classifications
+page (per view), or over the API
 (`PATCH /api/v1/portfolios/:id`) or MCP (`portfolixir.portfolios.set_cash_target`),
 or clear it with `null` to stop steering a cash quote.
 

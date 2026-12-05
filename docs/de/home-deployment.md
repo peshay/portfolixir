@@ -1141,6 +1141,25 @@ die Kategorie ausließ. Auf den Bildschirmen zeigt eine Zeile ohne Ziel einen
 Strich für ihr Ziel und ihre Abweichung. Die Regel-Befunde antworten wie
 zuvor.
 
+**Das Cash-Ziel gehört der Ansicht, nicht einer Planversion** (#1531; ADR-0027,
+Notiz vom 2026-12-05; dasselbe Release). Es ist einmal je Ansicht gespeichert
+und gilt für jeden Baum und jede Planversion dieser Ansicht, so wie es immer
+gesteuert hat. Nichts Gespeichertes ändert sich, und es gibt keine Migration.
+Auf Klassifizierungen hat das Cash-Feld das Planformular verlassen: Die Zeile
+„Cash-Ziel der Ansicht“ steht im Kopf des Abschnitts Soll-Plan mit eigenem
+Knopf, mit Plan, ohne Plan und auf einer archivierten Version, und ein leeres
+Feld löscht es. „Plan speichern“ schreibt es nicht mehr; die Tabelle des
+Plans zeigt es als Zeile ohne Feld und zählt es in der Σ mit. „Plan löschen“
+lässt das Cash-Ziel der Ansicht stehen, und es steuert weiter: Die Rückfrage
+und der leere Zustand sagen das jetzt, wo sie „nur noch IST“ versprachen. Für
+einen Agenten: Die Plan-Objekte von
+`GET /api/v1/portfolios/:portfolio_id/plans` (`portfolixir.plans.list`) und
+der Antworten auf Duplizieren, Aktivieren, Umbenennen und Löschen tragen kein
+`cash_target_weight` mehr; es war auf jeder Version null. Das Cash-Ziel liest
+`GET /api/v1/portfolios/:portfolio_id/cash_target`
+(`portfolixir.portfolios.cash_target`), ein `PUT` mit `null` löscht es. Eine
+Kopie eines Plans trägt kein Cash-Ziel.
+
 Beim Upgrade von 0.15.x oder älter erreichen vier Änderungen des
 Sicherheitsdurchgangs eine Instanz, die schon läuft. Prüfe sie vor dem `up`:
 

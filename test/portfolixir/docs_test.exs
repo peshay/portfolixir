@@ -507,11 +507,11 @@ defmodule Portfolixir.DocsTest do
   test "the handbook's plan versions name position targets on duplicate and delete" do
     for {path, heading, duplicate, delete} <- [
           {"docs/product-documentation.md", "### Plan versions: duplicate, draft, activate",
-           "copies the current plan (category and position target weights and cash target)",
+           "copies the current plan (its category and position target weights; the cash target is the view's and is not copied)",
            "removes just that version, with its category and position targets"},
           {"docs/de/product-documentation.md",
            "### Plan-Versionen: duplizieren, Entwurf, aktivieren",
-           "kopiert den aktuellen Plan (Kategorie- und Positionsgewichte und Cash-Ziel)",
+           "kopiert den aktuellen Plan (seine Kategorie- und Positionsgewichte; das Cash-Ziel gehört der Ansicht und wird nicht kopiert)",
            "entfernt bei einem Entwurf oder archivierten Plan nur diese Version samt ihrer Kategorie- und Positionsziele"}
         ] do
       [_, section] = path |> DocsHandbook.read!() |> String.split(heading, parts: 2)
@@ -3185,6 +3185,103 @@ defmodule Portfolixir.DocsTest do
   end
 
   # --- S37 A3 end ---
+
+  # --- S37 L1 begin ---
+  # User story (Sprint 37 L1, #1531 and R-136; plan D-6; ADR-0027, note of
+  # 2026-12-05):
+  # As an operator upgrading an instance, and the agent that reads its plans,
+  # I want the upgrade notes to say that a plan version serves no cash
+  # target any more, where the cash target is read instead, and what
+  # "Delete plan" leaves,
+  # so that a field that is gone is read as the rule and not as a loss.
+  #
+  # Acceptance criteria:
+  # - The English and the German Sprint 37 paragraph name the removed field,
+  #   the endpoint that serves the cash target, the copy that carries none,
+  #   the row of its own on Classifications, and what the delete leaves.
+  test "the upgrade notes say the cash target is the view's (S37 L1)" do
+    for {path, fragments} <- [
+          {"docs/home-deployment.md",
+           [
+             "**The cash target is the view's, not a plan version's** (#1531; ADR-0027, " <>
+               "note of 2026-12-05",
+             "no longer carry `cash_target_weight`",
+             "`GET /api/v1/portfolios/:portfolio_id/cash_target`",
+             "A copy of a plan carries no cash target",
+             "\"Cash target of the view\"",
+             "\"Save plan\" no longer writes it",
+             "\"Delete plan\" leaves the view's cash target, which keeps steering",
+             "Nothing stored changes"
+           ]},
+          {"docs/de/home-deployment.md",
+           [
+             "**Das Cash-Ziel gehört der Ansicht, nicht einer Planversion** (#1531; ADR-0027, " <>
+               "Notiz vom 2026-12-05",
+             "tragen kein `cash_target_weight` mehr",
+             "`GET /api/v1/portfolios/:portfolio_id/cash_target`",
+             "Eine Kopie eines Plans trägt kein Cash-Ziel",
+             "„Cash-Ziel der Ansicht“",
+             "„Plan speichern“ schreibt es nicht mehr",
+             "„Plan löschen“ lässt das Cash-Ziel der Ansicht stehen, und es steuert weiter",
+             "Nichts Gespeichertes ändert sich"
+           ]}
+        ] do
+      doc = path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
+
+      for fragment <- fragments do
+        assert doc =~ fragment, "#{path}: #{fragment}"
+      end
+    end
+  end
+
+  # User story (Sprint 37 L1, #1531; plan D-6):
+  # As the operator reading the handbook's target plan section,
+  # I want it to describe the cash target as the view's own row, saved on
+  # its own, and to say what deleting a plan leaves,
+  # so that the handbook no longer promises "actual-only" for a view whose
+  # cash target keeps steering.
+  #
+  # Acceptance criteria:
+  # - The English and the German page name the row and its own save, the
+  #   table's row without a field, what "Delete plan" leaves in both places
+  #   that describe it, and where the cash target is set.
+  # - Neither page says the cash row is locked while a version is edited.
+  test "the handbook says the cash target is the view's, and what a delete leaves (S37 L1)" do
+    for {path, fragments, gone} <- [
+          {"docs/handbook/classifications-and-targets.md",
+           [
+             "**Cash target of the view** (*Cash-Ziel der Ansicht*)",
+             "its own **Save cash target**",
+             "**Save plan** writes the category and position targets and never the cash target",
+             "The view's cash target stays and keeps steering: the Wealth page then shows " <>
+               "the cash row with its target and drift and no category targets",
+             "falls back to actual-only only when the view has no cash target either",
+             "the scope loses its category targets, and the view's cash target stays",
+             "Set the cash target in the row **Cash target of the view**"
+           ], "is locked while a version is edited"},
+          {"docs/de/handbook/classifications-and-targets.md",
+           [
+             "**Cash-Ziel der Ansicht**",
+             "mit eigenem **Cash-Ziel speichern**",
+             "**Plan speichern** schreibt die Kategorie- und Positionsziele und nie das Cash-Ziel",
+             "Das Cash-Ziel der Ansicht bleibt und steuert weiter: Die Vermögensseite zeigt " <>
+               "dann die Cash-Zeile mit Soll und Drift und keine Kategorieziele",
+             "fällt sie nur dann auf nur IST zurück, wenn die Ansicht auch kein Cash-Ziel hat",
+             "der Geltungsbereich verliert seine Kategorieziele, und das Cash-Ziel der Ansicht bleibt",
+             "Setze das Cash-Ziel in der Zeile **Cash-Ziel der Ansicht**"
+           ], "ist aber gesperrt, solange eine Version bearbeitet wird"}
+        ] do
+      doc = path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
+
+      for fragment <- fragments do
+        assert doc =~ fragment, "#{path} misses: #{fragment}"
+      end
+
+      refute doc =~ gone, path
+    end
+  end
+
+  # --- S37 L1 end ---
 
   # --- S29 D1 begin ---
   # User story (#1414, Sprint 29 D1; the owner's answer of 2026-11-07 to
