@@ -691,7 +691,7 @@ konnten: bei einer Währung, die die EZB nicht veröffentlicht, bei Geld vor
 1999 oder auf einer Instanz, die sie noch nicht geholt hat (kein Netzwerk,
 Hintergrund-Downloads abgeschaltet).
 
-[![Beitrag je Position über ein Jahr: Anfangswert, Zu-/Abflüsse, Erträge, Kosten, Endwert und Beitrag der zehn größten Positionen mit ihren Balken, Alle 34 anzeigen, die drei Posten ohne Position, die Summenzeile und ein Hinweis auf die Positionen, die an einigen Tagen null zählten](/screenshots/contribution.png)](/screenshots/contribution.png)
+{% include screenshot.html name="contribution" alt="Beitrag je Position über ein Jahr: Anfangswert, Zu-/Abflüsse, Erträge, Kosten, Endwert und Beitrag der zehn größten Positionen mit ihren Balken, Alle 34 anzeigen, die drei Posten ohne Position, die Summenzeile und ein Hinweis auf die Positionen, die an einigen Tagen null zählten" width="1220" height="934" %}
 
 *Beitrag je Position auf dem synthetischen Demo-Datensatz.*
 
@@ -843,7 +843,7 @@ Wertpapier · Datum · Stückzahl ohne Gegenstück („15,0000 Stück“). Sie t
 keine Schaltfläche, denn nichts auf der Seite kann den fehlenden Kauf
 liefern.
 
-[![Die Facette Trades im Cashflow: der Hinweis auf einen Verkauf ohne Wechselkurs an seinem Schlussdatum mit der Nachlade-Schaltfläche, der Hinweis auf Verkäufe ohne zugeordneten Kauf, realisierte Summe, Trefferquote und durchschnittliche Haltedauer und vier abgeschlossene Rundläufe mit ihrer Spalte p. a.](/screenshots/income.png)](/screenshots/income.png)
+{% include screenshot.html name="income" alt="Die Facette Trades im Cashflow: der Hinweis auf einen Verkauf ohne Wechselkurs an seinem Schlussdatum mit der Nachlade-Schaltfläche, der Hinweis auf Verkäufe ohne zugeordneten Kauf, realisierte Summe, Trefferquote und durchschnittliche Haltedauer und vier abgeschlossene Rundläufe mit ihrer Spalte p. a." width="1440" height="1862" %}
 
 *Cashflow → Trades auf dem synthetischen Demo-Datensatz.*
 
@@ -958,7 +958,7 @@ direkt angefügtem Prozentzeichen („+27,1%“), wie die Spalte p. a. daneben.
 Auf einem Touchscreen zeigt die Pille **ⓘ Kurs- & Währungsbeitrag** über den
 offenen Lots ihre ganze Beschriftung (Issue #1059).
 
-[![Der Trades-Tab eines Wertpapiers unter der Wertpapierliste: ein abgeschlossener Trade über 780 Tage mit Ø Kauf und Ø Verkauf, seiner Rendite p. a. und seinem realisierten G/V, darunter die Regelzeile](/screenshots/trades-tab.png)](/screenshots/trades-tab.png)
+{% include screenshot.html name="trades-tab" alt="Der Trades-Tab eines Wertpapiers unter der Wertpapierliste: ein abgeschlossener Trade über 780 Tage mit Ø Kauf und Ø Verkauf, seiner Rendite p. a. und seinem realisierten G/V, darunter die Regelzeile" %}
 
 *Der Trades-Tab eines Wertpapiers auf dem synthetischen Demo-Datensatz.*
 

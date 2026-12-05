@@ -124,15 +124,15 @@ order: 21
   depends on the window's width and height only, never on the device. Every
   tab and every row of a sheet is at least 44 px tall to tap.
 
-[![The menu on a wide window: Dashboards with the template Overview, Discover with Wealth, Securities, News and All widgets, Maintenance at the foot, beside the Overview dashboard](/screenshots/dashboard.png)](/screenshots/dashboard.png)
+{% include screenshot.html name="dashboard" alt="The menu on a wide window: Dashboards with the template Overview, Discover with Wealth, Securities, News and All widgets, Maintenance at the foot, beside the Overview dashboard" width="1440" height="2160" %}
 
-[![All widgets: the widgets by topic with their size chips and add, the later ones dashed](/screenshots/widgets.png)](/screenshots/widgets.png)
+{% include screenshot.html name="widgets" alt="All widgets: the widgets by topic with their size chips and add, the later ones dashed" width="1440" height="1771" %}
 
-[![New dashboard: the name, Start empty or From a template, and Create](/screenshots/new-dashboard.png)](/screenshots/new-dashboard.png)
+{% include screenshot.html name="new-dashboard" alt="New dashboard: the name, Start empty or From a template, and Create" %}
 
 | A phone upright: the tab bar | More opened | A phone sideways: the rail |
 |---|---|---|
-| [![The Overview at 393 px with the tab bar Dashboards, Securities, News, More at the foot](/screenshots/phone-tabbar.png)](/screenshots/phone-tabbar.png) | [![The More sheet above the tab bar: Wealth and All widgets under Discover, the five Maintenance pages](/screenshots/phone-more.png)](/screenshots/phone-more.png) | [![The Overview at 844 × 390 with the four entries as a rail at the side](/screenshots/phone-rail.png)](/screenshots/phone-rail.png) |
+| {% include screenshot.html name="phone-tabbar" alt="The Overview at 393 px with the tab bar Dashboards, Securities, News, More at the foot" width="393" height="852" %} | {% include screenshot.html name="phone-more" alt="The More sheet above the tab bar: Wealth and All widgets under Discover, the five Maintenance pages" width="393" height="852" %} | {% include screenshot.html name="phone-rail" alt="The Overview at 844 × 390 with the four entries as a rail at the side" width="844" height="390" %} |
 
 *The screens on the synthetic demo dataset (`priv/demo`), in the German
 interface.*

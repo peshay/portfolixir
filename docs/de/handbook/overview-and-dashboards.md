@@ -284,7 +284,7 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   Prognosen behalten ihre Seiten, und Vermögen bleibt unter „Entdecken“ die
   ganze Ansicht, die „Ganze Ansicht →“ jedes Abschnitts-Widgets öffnet.
 
-  [![Das Start-Dashboard Bestände neben dem Menü: Überblick, Bestände, Allokation & Ziele, Snapshots und Risiko unter Dashboards; die Kennzahlen mit der Wertbrücke und die Datenhinweise](/screenshots/starters-de.png)](/screenshots/starters-de.png)
+  {% include screenshot.html name="starters" alt="Das Start-Dashboard Bestände neben dem Menü: Überblick, Bestände, Allokation & Ziele, Snapshots und Risiko unter Dashboards; die Kennzahlen mit der Wertbrücke und die Datenhinweise" %}
 - **Die Abschnitte des Vermögens-Tabs Bestände als Widgets** (Sprint 32
   W1): Jedes zeichnet seinen Abschnitt mit dem Code, mit dem Vermögen ihn
   zeichnet, aus derselben Abfrage, in der Größe „Zeile“ (volle Breite, so
@@ -589,7 +589,7 @@ Ansicht.“. Ihr Agent liest dieselben Ranglisten über
 dasselbe Fenster. Eine Rangliste ordnet Zahlen; sie sagt nicht, was zu
 kaufen oder zu verkaufen ist.
 
-[![Die Übersicht: die Wert-Karte, die Kennzahlenleiste, die Karte Abgeschlossene Trades mit vier Rundläufen, die Ziel-Abweichungen, die fälligen Termine und die Datenqualitätszeile](/screenshots/dashboard.png)](/screenshots/dashboard.png)
+{% include screenshot.html name="dashboard" alt="Die Übersicht: die Wert-Karte, die Kennzahlenleiste, die Karte Abgeschlossene Trades mit vier Rundläufen, die Ziel-Abweichungen, die fälligen Termine und die Datenqualitätszeile" width="1440" height="2160" %}
 
 *Die Übersicht auf dem synthetischen Demo-Datensatz. Jeder Screenshot in
 diesem Handbuch stammt aus diesem Datensatz (`priv/demo`), nie von einer

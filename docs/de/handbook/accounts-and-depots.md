@@ -287,7 +287,7 @@ heißt es *die neuesten 100*. Jede Zeile nennt:
 - **Von**: *Operator* für eine Zusammenführung auf diesen Seiten, *Agent* für
   eine, die ein API- oder MCP-Token ausgeführt hat.
 
-[![Die aufgeklappte Liste der Zusammenführungen: sechs Zusammenführungen von Depots, Verrechnungskonten und einem Wertpapier, ein inzwischen gelöschtes Ziel und ein Ziel, das jetzt in einem späteren Überlebenden steht, und das aufgeklappte Ergebnis einer Wertpapier-Zusammenführung mit Buchungen, ISIN, Wahl und Prüfung](/screenshots/merges.png)](/screenshots/merges.png)
+{% include screenshot.html name="merges" alt="Die aufgeklappte Liste der Zusammenführungen: sechs Zusammenführungen von Depots, Verrechnungskonten und einem Wertpapier, ein inzwischen gelöschtes Ziel und ein Ziel, das jetzt in einem späteren Überlebenden steht, und das aufgeklappte Ergebnis einer Wertpapier-Zusammenführung mit Buchungen, ISIN, Wahl und Prüfung" width="1220" height="572" %}
 
 *Zusammenführungen auf dem synthetischen Demo-Datensatz.*
 

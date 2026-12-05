@@ -627,7 +627,7 @@ such an account is left only where they could not: a currency the ECB does
 not publish, money held before 1999, or an instance that has not fetched
 them yet (no network, background fetches off).
 
-[![Contribution by position over one year: start value, flows, income, costs, end value and contribution for the ten largest positions with their bars, Show all 34, the three lines not attributed to a position, the sum row, and a note naming the positions that counted zero on some days](/screenshots/contribution.png)](/screenshots/contribution.png)
+{% include screenshot.html name="contribution" alt="Contribution by position over one year: start value, flows, income, costs, end value and contribution for the ten largest positions with their bars, Show all 34, the three lines not attributed to a position, the sum row, and a note naming the positions that counted zero on some days" width="1220" height="917" %}
 
 *Contribution by position on the synthetic demo dataset, in the German
 interface.*
@@ -764,7 +764,7 @@ note says how many sells have such a quantity, and its disclosure lists each
 as security · date · unmatched quantity ("1.0000 unit", "15.0000 units"). It carries no control, because nothing on the page can supply the
 missing buy.
 
-[![The Trades facet of Cash flow: the note on a sale with no rate on its close date and its backfill control, the note on sells with no matched buy, the realised total, hit rate and average holding period, and four closed round-trips with their p. a. column](/screenshots/income.png)](/screenshots/income.png)
+{% include screenshot.html name="income" alt="The Trades facet of Cash flow: the note on a sale with no rate on its close date and its backfill control, the note on sells with no matched buy, the realised total, hit rate and average holding period, and four closed round-trips with their p. a. column" width="1440" height="1844" %}
 
 *Cash flow → Trades on the synthetic demo dataset, in the German interface.*
 
@@ -868,7 +868,7 @@ percent sign glued on ("+27.1%"), like the p. a. column beside them. On a
 touch screen the **ⓘ Price & currency return** pill above the open lots shows
 its whole label (issue #1059).
 
-[![A security's Trades tab under the securities list: one closed trade held 780 days, with its average buy and sell prices, its p. a. return and its realised P&L, and the rules line under it](/screenshots/trades-tab.png)](/screenshots/trades-tab.png)
+{% include screenshot.html name="trades-tab" alt="A security's Trades tab under the securities list: one closed trade held 780 days, with its average buy and sell prices, its p. a. return and its realised P&L, and the rules line under it" %}
 
 *A security's Trades tab on the synthetic demo dataset, in the German
 interface.*

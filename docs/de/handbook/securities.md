@@ -1216,7 +1216,7 @@ mit dem Wertpapier im Titel:
   geschrieben oder freigegeben), wird ebenfalls nichts geschrieben: Der
   Dialog nennt die neue Zahl und bittet, erneut zu bestätigen.
 
-[![Der Dialog Manuelle Kurse freigeben über dem Kurse-Tab eines Wertpapiers: Von und Bis, der Chip Alle und die fünf jüngsten Abschnitte mit ihrer Zahl, die Zeile, dass es sieben Abschnitte sind, der Satz, was geschieht, und die Bestätigung, die 13 manuelle Kurse nennt](/screenshots/quote-release.png)](/screenshots/quote-release.png)
+{% include screenshot.html name="quote-release" alt="Der Dialog Manuelle Kurse freigeben über dem Kurse-Tab eines Wertpapiers: Von und Bis, der Chip Alle und die fünf jüngsten Abschnitte mit ihrer Zahl, die Zeile, dass es sieben Abschnitte sind, der Satz, was geschieht, und die Bestätigung, die 13 manuelle Kurse nennt" %}
 
 *Manuelle Kurse freigeben, auf dem synthetischen Demo-Datensatz.*
 

@@ -1104,7 +1104,7 @@ security:
   written either: the dialog says the new count and asks you to confirm
   again.
 
-[![The Release manual quotes dialog over a security's Quotes tab: From and To, the All chip and the five newest stretches with their counts, the line saying there are seven stretches, the sentence on what happens, and the confirm naming 13 manual quotes](/screenshots/quote-release.png)](/screenshots/quote-release.png)
+{% include screenshot.html name="quote-release" alt="The Release manual quotes dialog over a security's Quotes tab: From and To, the All chip and the five newest stretches with their counts, the line saying there are seven stretches, the sentence on what happens, and the confirm naming 13 manual quotes" %}
 
 *Releasing manual quotes on the synthetic demo dataset, in the German
 interface.*
