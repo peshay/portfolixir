@@ -9,7 +9,7 @@
 # Dependabot's docker ecosystem moves tag and digest together.
 
 # --- build stage -----------------------------------------------------------
-FROM node:26.13.1-alpine3.24@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS build
+FROM node:26.14.0-alpine3.24@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f AS build
 
 WORKDIR /app
 
@@ -29,7 +29,7 @@ COPY src ./src
 RUN npm run build && npm prune --omit=dev
 
 # --- runtime stage ---------------------------------------------------------
-FROM node:26.13.1-alpine3.24@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5
+FROM node:26.14.0-alpine3.24@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc129288087ec9129f
 
 ENV NODE_ENV=production \
     PORTFOLIXIR_MCP_TRANSPORT=http \
