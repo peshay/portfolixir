@@ -2230,7 +2230,12 @@ defmodule PortfolixirWeb.ClassificationsLive do
   # computed, which is right for a filter change (the search, the
   # current-positions toggle) and for a rename or a recolour: none of them
   # changes what is filed where.
-  defp reload_composition(socket), do: socket |> reload() |> restart_results()
+  #
+  # The plan editor below the tree is a statement about that composition
+  # too (#1521, R-015): its rows, its position rows and its Σ are read again
+  # with the tree (`reload_soll/1`).
+  defp reload_composition(socket),
+    do: socket |> reload() |> reload_soll() |> restart_results()
 
   defp restart_results(%{assigns: %{selected_id: classification_id}} = socket)
        when is_integer(classification_id),
@@ -2308,6 +2313,94 @@ defmodule PortfolixirWeb.ClassificationsLive do
     socket
     |> assign(:planned_view_ids, planned_view_ids(plan_views, socket.assigns.views))
     |> assign_soll(plan_views)
+  end
+
+  # After an edit of the tree (`reload_composition/1`): the plan is read
+  # again, and what the operator typed and has not saved is kept where its
+  # row still exists (#1521, R-015).
+  defp reload_soll(socket) do
+    typed = socket.assigns.soll
+    socket = load_soll(socket)
+    assign(socket, :soll, keep_unsaved(socket.assigns.soll, typed, socket.assigns))
+  end
+
+  # `typed` is the editor before the reload, `fresh` the plan as stored on
+  # the tree as it is now. The form's values are the editor's only while
+  # something in it is unsaved (an input or a pending copy) and it still
+  # shows the same version of the same view; otherwise the stored plan is
+  # shown. Field by field:
+  #
+  # - a field the form carried and the tree still has keeps what the form
+  #   held, a blank included;
+  # - a field whose row is gone (a deleted category, an unassigned
+  #   security) goes with it;
+  # - a field the form did not carry (a category just created, one that
+  #   takes a weight again because its last position row went, a security
+  #   just assigned, the cash field of a draft) shows what is stored, and
+  #   nothing while a copy is pending, because that save replaces the plan.
+  defp keep_unsaved(
+         %{view_id: view_id} = fresh,
+         %{unsaved?: true, view_id: view_id} = typed,
+         assigns
+       ) do
+    if plan_id(fresh) == plan_id(typed) do
+      stored =
+        if is_integer(typed.copy_preview),
+          do: %{fresh | weights: %{}, position_weights: %{}},
+          else: fresh
+
+      %{
+        fresh
+        | exists: typed.exists,
+          unsaved?: true,
+          copy_preview: typed.copy_preview,
+          expanded: typed.expanded,
+          weights: kept_weights(stored, typed),
+          position_weights: kept_position_weights(stored, typed),
+          cash_target: if(typed.editing_version?, do: fresh.cash_target, else: typed.cash_target)
+      }
+      |> put_plan_sum()
+      |> put_copy_preview(assigns)
+    else
+      fresh
+    end
+  end
+
+  defp keep_unsaved(fresh, _typed, _assigns), do: fresh
+
+  defp plan_id(%{plan: %{id: id}}), do: id
+  defp plan_id(_soll), do: nil
+
+  # The form carried a weight field for every category of its tree that did
+  # not show "Σ positions".
+  defp kept_weights(stored, typed) do
+    carried = MapSet.new(typed.categories, & &1.id)
+
+    for %{id: id} <- stored.categories,
+        from = if(id in carried and position_sum(typed, id) == nil, do: typed, else: stored),
+        weight = Map.get(from.weights, id),
+        into: %{} do
+      {id, weight}
+    end
+  end
+
+  # The form carried a field for every position row it offered
+  # (`soll.members`).
+  defp kept_position_weights(stored, typed) do
+    for {category_id, members} <- stored.members,
+        carried = MapSet.new(Map.get(typed.members, category_id, []), & &1.id),
+        weights =
+          for(
+            %{id: security_id} <- members,
+            from = if(security_id in carried, do: typed, else: stored),
+            weight = from.position_weights |> Map.get(category_id, %{}) |> Map.get(security_id),
+            into: %{},
+            do: {security_id, weight}
+          ),
+        weights != %{},
+        into: %{} do
+      {category_id, weights}
+    end
   end
 
   defp plan_views(%{portfolio: %{id: portfolio_id}, selected_id: classification_id})
@@ -2420,6 +2513,9 @@ defmodule PortfolixirWeb.ClassificationsLive do
       members: position_members(classification_id, stored_positions),
       position_weights: position_weights,
       copy_preview: nil,
+      # Whether the form holds something the store does not: set by an
+      # input and by a copy, read by `keep_unsaved/3`.
+      unsaved?: false,
       expanded: position_weights |> Map.keys() |> MapSet.new(),
       cash_target: cash_target,
       categories: plan_categories(assigns.tree.flat),
@@ -2443,6 +2539,7 @@ defmodule PortfolixirWeb.ClassificationsLive do
     |> Map.put(:weights, parse_percent_map(params["weights"]))
     |> Map.put(:position_weights, parse_position_map(params["positions"]))
     |> Map.put(:cash_target, parse_percent_string(params["cash_target"]))
+    |> Map.put(:unsaved?, true)
     |> put_plan_sum()
   end
 
@@ -2488,6 +2585,7 @@ defmodule PortfolixirWeb.ClassificationsLive do
     |> Map.put(:members, position_members(classification_id, positions))
     |> Map.put(:expanded, position_weights |> Map.keys() |> MapSet.new())
     |> Map.put(:cash_target, cash)
+    |> Map.put(:unsaved?, true)
     |> put_plan_sum()
     |> Map.put(:copy_preview, 0)
     |> put_copy_preview(assigns)
