@@ -38,7 +38,7 @@ nichts zu melden hat, behält seinen Platz mit einer ruhigen Zeile.
 - [Einen Zeitraum für ein einzelnes Widget festpinnen oder einen eigenen Zeitraum anlegen](#übersichts-seite)
 - [Ein Dashboard umbenennen oder löschen](#übersichts-seite)
 - [Einer Zahl der Datenqualität zu den Wertpapieren oder Buchungen folgen, die sie meint](#übersichts-seite)
-- [Deinen Agenten nach denselben Zahlen fragen](/de/integration/connect-an-agent.html)
+- [Deinen Agenten nach denselben Zahlen fragen](/de/guides/connect-agent.html)
 
 ## So wird gerechnet
 

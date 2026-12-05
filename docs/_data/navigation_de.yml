@@ -16,7 +16,7 @@
     - title: Den ersten Export importieren
       url: /de/guides/first-import.html
     - title: Den Agenten verbinden
-      url: /de/integration/connect-an-agent.html
+      url: /de/guides/connect-agent.html
 
 - title: Anleitungen
   items:
@@ -69,6 +69,8 @@
 
 - title: Agent und API
   items:
+    - title: MCP-Client-Konfigurationen
+      url: /de/integration/connect-an-agent.html
     - title: API und MCP
       url: /de/integration/api-and-mcp.html
 

@@ -62,7 +62,7 @@ lang_de: /de/index.html
     <div class="home-group-body">
       <h3>Research and your agent</h3>
       <p>A research log per security that never overwrites, and a connection for your own AI agent.</p>
-      <a href="{{ '/integration/connect-an-agent.html' | relative_url }}">Connect your agent →</a>
+      <a href="{{ '/guides/connect-agent.html' | relative_url }}">Connect your agent →</a>
     </div>
   </article>
   <article class="home-group">

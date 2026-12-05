@@ -62,7 +62,7 @@ lang_de: /de/index.html
     <div class="home-group-body">
       <h3>Recherche und dein Agent</h3>
       <p>Ein Recherche-Log je Wertpapier, das nichts überschreibt, und eine Anbindung für deinen eigenen KI-Agenten.</p>
-      <a href="{{ '/de/integration/connect-an-agent.html' | relative_url }}">Agent verbinden →</a>
+      <a href="{{ '/de/guides/connect-agent.html' | relative_url }}">Agent verbinden →</a>
     </div>
   </article>
   <article class="home-group">

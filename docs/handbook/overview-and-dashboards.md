@@ -35,7 +35,7 @@ widget with nothing to report keeps its place with one quiet line.
 - [Pin a period on a single widget, or create an own period](#overview-page)
 - [Rename or delete a dashboard](#overview-page)
 - [Follow a data-quality count to the securities or bookings it names](#overview-page)
-- [Ask your agent for the same figures](/integration/connect-an-agent.html)
+- [Ask your agent for the same figures](/guides/connect-agent.html)
 
 ## How it is calculated
 
