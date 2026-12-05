@@ -116,6 +116,20 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
                  &1 =~ "computation version 6" and &1 =~ "(#1484)")
            )
 
+    # Closing act, A (amendment point 6): the position targets read with
+    # min_drift serves each drift with the target it was measured against.
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(
+                 &1,
+                 "GET /api/v1/portfolios/:portfolio_id/position_targets with min_drift " <>
+                   "(portfolixir.targets.list_positions), changed: every position_targets[] " <>
+                   "row gains drift_target_weight, a Decimal string"
+               ) and &1 =~ "beside drift_weight" and
+                 &1 =~ "drift_target_weight 0.48" and &1 =~ "drift_basis names the field" and
+                 &1 =~ "Without min_drift a row carries neither")
+           )
+
     # --- S37 A2 end ---
 
     # --- S37 A3 begin ---

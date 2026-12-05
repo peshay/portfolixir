@@ -164,6 +164,16 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "of 100 % that carries a cash target; a drift finding's " <>
           "computation_basis.source states the arithmetic, and policy_findings is " <>
           "computed again under computation version 6 (#1484)",
+        "GET /api/v1/portfolios/:portfolio_id/position_targets with min_drift " <>
+          "(portfolixir.targets.list_positions), changed: every position_targets[] row " <>
+          "gains drift_target_weight, a Decimal string, beside drift_weight: the target " <>
+          "that drift was measured against, as the allocation read serves it on the " <>
+          "position's entry, so drift_weight is the security's actual weight minus it and " <>
+          "not minus the row's target_weight under a plan short of 100 %. For position " <>
+          "targets of 0.3, 0.1 and 0.1 with a cash target of 0.2, each held at its " <>
+          "target_weight, the first row carries target_weight 0.3, drift_target_weight " <>
+          "0.48 and drift_weight -0.18. drift_basis names the field. Without min_drift a " <>
+          "row carries neither, as before (#1484)",
         # --- S37 A2 end ---
         # --- S37 A3 begin ---
         "GET /api/v1/portfolios/:portfolio_id/allocation " <>

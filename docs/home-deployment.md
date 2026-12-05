@@ -1043,7 +1043,10 @@ without a cash target. For an agent, the allocation read
 every category row, which says where its target comes from (`positions`,
 `own`, `children`, or null), and `drift_target_weight` on every category
 row, the cash row and every position with a target, the target its drift was
-measured against. The policy findings read these drifts and are computed
+measured against. The position targets read with `min_drift=`
+(`portfolixir.targets.list_positions`) serves the same `drift_target_weight`
+beside each row's `drift_weight`. The policy findings read these drifts and
+are computed
 again under version 6 (`policy_findings`), so a drift rule under one of the
 three shapes can change its state with the upgrade.
 

@@ -103,7 +103,8 @@ defmodule PortfolixirWeb.Api.V1.TargetController do
   # |drift_weight| meets the threshold, where drift is the security's actual
   # weight minus its position SOLL exactly as the allocation computes it —
   # one predicate (`Allocation.drift_at_least?/2`), two surfaces. Kept rows
-  # carry `drift_weight`; the response states the applied `min_drift`,
+  # carry `drift_weight` and `drift_target_weight`, the target that drift
+  # was measured against; the response states the applied `min_drift`,
   # `position_targets_total` (the pre-filter count) and the drift basis.
   def index_positions(conn, %{"portfolio_id" => portfolio_id} = params) do
     with {:ok, pid} <- IdParam.parse(portfolio_id),
@@ -140,23 +141,27 @@ defmodule PortfolixirWeb.Api.V1.TargetController do
     end
   end
 
+  # A row the allocation carries no drift for.
+  @no_drift %{drift_weight: nil, drift_target_weight: nil}
+
   defp position_rows(rows, _pid, _scope, nil), do: Enum.map(rows, &JSON.position_target/1)
 
   defp position_rows(rows, pid, scope, %Decimal{} = min_drift) do
     drifts = position_drifts(rows, pid, scope)
 
     rows
-    |> Enum.map(&{&1, Map.get(drifts, {&1.classification_id, &1.security_id})})
-    |> Enum.filter(fn {_row, drift} ->
-      Allocation.drift_at_least?(%{drift_weight: drift}, min_drift)
-    end)
+    |> Enum.map(&{&1, Map.get(drifts, {&1.classification_id, &1.security_id}, @no_drift)})
+    |> Enum.filter(fn {_row, drift} -> Allocation.drift_at_least?(drift, min_drift) end)
     |> Enum.map(fn {row, drift} -> JSON.position_target(row, drift) end)
   end
 
   # The allocation's own position rows, per classification the listing spans,
   # keyed by `{classification_id, security_id}` — categories and the
   # unassigned pot alike, so a stale row (filed under a category its security
-  # left) still finds its drift where the allocation counts it.
+  # left) still finds its drift where the allocation counts it. Each drift
+  # travels with the target it was measured against (ADR-0040, amendment of
+  # 2026-12-05, point 6): under a short plan that is not the row's
+  # `target_weight`.
   defp position_drifts(rows, pid, scope) do
     rows
     |> Enum.map(& &1.classification_id)
@@ -176,7 +181,7 @@ defmodule PortfolixirWeb.Api.V1.TargetController do
 
     for position <- category_positions ++ unassigned_positions,
         not is_nil(position.drift_weight) do
-      {{cid, position.security_id}, position.drift_weight}
+      {{cid, position.security_id}, Map.take(position, [:drift_weight, :drift_target_weight])}
     end
   end
 
@@ -197,9 +202,12 @@ defmodule PortfolixirWeb.Api.V1.TargetController do
   defp drift_basis(%Decimal{}, _plan),
     do:
       "drift_weight = actual weight of the security in the steering basis (securities + counting cash, " <>
-        "view-scoped) minus its position target, renormalised as the allocation renormalises a short " <>
-        "plan (ADR-0040), as the allocation read computes it; rows without a " <>
-        "drift (no allocation row for the security) are filtered out; the comparison is on |drift_weight|, inclusive"
+        "view-scoped) minus drift_target_weight, the row's position target as the allocation read " <>
+        "compared it: target_weight, renormalised as the allocation renormalises a short " <>
+        "plan (ADR-0040) beside the cash target, target_weight × (1 − cash target) / (plan sum − " <>
+        "cash target), and as stored at a sum of 100 % or above and for an unassigned security; rows " <>
+        "without a drift (no allocation row for the security) are filtered out; the comparison is " <>
+        "on |drift_weight|, inclusive"
 
   def delete_position(
         conn,
