@@ -211,7 +211,8 @@ defmodule Portfolixir.DocsTest do
   #
   # Acceptance criteria:
   # - Public docs pages use the shared Jekyll docs layout.
-  # - The docs navigation is data-driven and groups app, operations, and development pages.
+  # - The docs navigation is data-driven and groups app, operations, and development pages
+  #   (since Sprint 36 S2 in board 01 A's areas; docs_site_test.exs holds every page in it).
   # - Public docs content links to rendered .html pages instead of raw .md files.
   # - The docs stylesheet defines the responsive sidebar layout and Portfolixir accent tokens.
   test "public docs use a shared handbook layout with rendered html navigation" do
@@ -229,29 +230,27 @@ defmodule Portfolixir.DocsTest do
     assert layout =~ "{{ content }}"
 
     for expected <- [
-          "title: Home",
-          "title: App Handbook",
-          "title: Overview",
-          "title: Securities",
-          "title: Accounts and Depots",
-          "title: Transactions and Holdings",
-          "title: Quotes and Charts",
-          "title: Operations",
-          "title: Home Deployment",
-          "title: Integration",
+          "title: Discover",
+          "title: Start",
+          "title: Look up",
+          "title: Securities and quotes",
+          "title: Accounts and depots",
+          "title: Transactions and holdings",
+          "title: Operate",
+          "title: Home deployment",
+          "title: Agent and API",
           "title: API and MCP",
-          "title: Development",
-          "title: Sprint Workflow",
-          "title: Story Workflow",
-          "title: Development Guide"
+          "title: Contribute",
+          "title: Sprint workflow",
+          "title: Story workflow",
+          "title: Development guide"
         ] do
       assert navigation =~ expected
     end
 
     for expected <- [
           "url: /index.html",
-          "url: /product-documentation.html",
-          "url: /handbook/securities.html#securities",
+          "url: /handbook/securities.html",
           "url: /home-deployment.html",
           "url: /integration/api-and-mcp.html",
           "url: /development/sprint-workflow.html",
@@ -295,7 +294,8 @@ defmodule Portfolixir.DocsTest do
   #
   # Acceptance criteria:
   # - The docs layout serves light and dark logo assets through a theme-aware picture element.
-  # - The navigation exposes API and MCP as an Integration section.
+  # - The navigation exposes API and MCP in its own section (Agent and API since
+  #   Sprint 36 S2).
   # - The API and MCP page documents authentication, string decimals, every current /api/v1 route,
   #   and every current MCP tool.
   # - The product handbook links to the Integration page instead of embedding the endpoint reference.
@@ -313,7 +313,7 @@ defmodule Portfolixir.DocsTest do
     assert layout =~ "logo-dark.svg"
     assert layout =~ "logo-light.svg"
 
-    assert navigation =~ "title: Integration"
+    assert navigation =~ "title: Agent and API"
     assert navigation =~ "title: API and MCP"
     assert navigation =~ "url: /integration/api-and-mcp.html"
 
@@ -770,7 +770,7 @@ defmodule Portfolixir.DocsTest do
     assert en =~ "lang: en"
     assert de =~ "lang: de"
 
-    assert navigation =~ "title: Buckets & Views Guide"
+    assert navigation =~ "title: Buckets and views"
     assert navigation =~ "url: /guides/buckets-and-views.html"
 
     # The four worked use cases, the decision help, and the retroactivity
@@ -3246,7 +3246,7 @@ defmodule Portfolixir.DocsTest do
   # Acceptance criteria:
   # - docs/features.md and docs/de/features.md exist with the docs layout and
   #   the language-switcher front matter, and the navigation lists the page
-  #   under Home.
+  #   under Discover (Home before Sprint 36 S2).
   # - Each page leads with the four open-ground claims (no in-app model call,
   #   the research log, the prompts' no-advice stance, figures that state their
   #   computation basis), then the calculation breakdown (FR-41), then "What
@@ -3356,27 +3356,35 @@ defmodule Portfolixir.DocsTest do
   # so that the sidebar is not where the documentation first misleads me.
   #
   # Acceptance criteria:
-  # - Every url in docs/_data/navigation.yml is a page of the docs site that
-  #   exists in docs/, and its #anchor, if any, is a heading id of that page.
-  # - An entry's title names the section it lands on.
+  # - Every url in docs/_data/navigation.yml and its German twin
+  #   navigation_de.yml (Sprint 36 S2) is a page of the docs site that exists
+  #   in docs/, and its #anchor, if any, is a heading id of that page.
+  # - An entry's title names the page it lands on (since Sprint 36 R1 a
+  #   look-up page per screen, so an entry needs no anchor).
   test "every navigation entry lands on an existing page and heading" do
-    navigation = DocsHandbook.read!("docs/_data/navigation.yml")
+    for path <- ["docs/_data/navigation.yml", "docs/_data/navigation_de.yml"] do
+      navigation = DocsHandbook.read!(path)
 
-    urls =
-      ~r/^\s+url: (\S+)$/m
-      |> Regex.scan(navigation, capture: :all_but_first)
-      |> List.flatten()
+      urls =
+        ~r/^\s+url: (\S+)$/m
+        |> Regex.scan(navigation, capture: :all_but_first)
+        |> List.flatten()
 
-    assert length(urls) > 10
+      assert length(urls) > 10
 
-    for url <- urls do
-      assert_link_resolves("docs/_data/navigation.yml", url)
+      for url <- urls do
+        assert_link_resolves(path, url)
+      end
     end
 
-    assert navigation =~
-             "title: Accounts and Depots\n      url: /handbook/accounts-and-depots.html#accounts-and-depots"
+    assert DocsHandbook.read!("docs/_data/navigation.yml") =~
+             "title: Accounts and depots\n      url: /handbook/accounts-and-depots.html\n"
 
-    assert navigation =~ "title: Wealth Page\n      url: /handbook/wealth.html#wealth-page"
+    assert DocsHandbook.read!("docs/_data/navigation.yml") =~
+             "title: Wealth\n      url: /handbook/wealth.html\n"
+
+    assert DocsHandbook.read!("docs/_data/navigation_de.yml") =~
+             "title: Vermögen\n      url: /de/handbook/wealth.html\n"
   end
 
   # User story (Sprint 18 PR δ closing act):
@@ -3725,8 +3733,9 @@ defmodule Portfolixir.DocsTest do
   # Acceptance criteria:
   # - The guide exists as an EN baseline with a DE counterpart, carries the
   #   docs layout and the language-switcher front matter, links ADR-0049 and
-  #   the API's policy-rule section with .html links only, and sits in the App
-  #   Handbook navigation right after the Buckets & Views Guide.
+  #   the API's policy-rule section with .html links only, and sits in the
+  #   navigation right after the Buckets & Views Guide (since Sprint 36 S2 in
+  #   Guides, as "Own rules" after "Buckets and views").
   # - Each page names the section's controls, kinds, measures, severities and
   #   states as the screen does: the English label, and in German the
   #   catalogue's translation of it.
@@ -3756,8 +3765,8 @@ defmodule Portfolixir.DocsTest do
     assert de =~ "/de/integration/api-and-mcp.html#eigene-regeln-adr-0049"
 
     assert navigation =~
-             "    - title: Buckets & Views Guide\n      url: /guides/buckets-and-views.html\n" <>
-               "    - title: Own Rules Guide\n      url: /guides/own-rules.html\n"
+             "    - title: Buckets and views\n      url: /guides/buckets-and-views.html\n" <>
+               "    - title: Own rules\n      url: /guides/own-rules.html\n"
 
     en_normalized = String.replace(en, ~r/\s+/, " ")
     de_normalized = String.replace(de, ~r/\s+/, " ")

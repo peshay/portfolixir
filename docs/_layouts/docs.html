@@ -15,9 +15,34 @@
     {% if current_url == '/' %}
       {% assign current_url = '/index.html' %}
     {% endif %}
+    {% comment %}
+      One navigation per language (Sprint 36 S2): the German pages read
+      _data/navigation_de.yml, every other page _data/navigation.yml, and
+      every word of the chrome comes from _data/ui.yml in the page's language.
+      The current page is the first entry whose url (without its #anchor) is
+      the page's: a page two entries name is marked once.
+    {% endcomment %}
+    {% assign lang = page.lang | default: 'en' %}
+    {% if lang == 'de' %}
+      {% assign nav = site.data.navigation_de %}
+    {% else %}
+      {% assign nav = site.data.navigation %}
+    {% endif %}
+    {% assign ui = site.data.ui[lang] %}
+    {% assign nav_index = 0 %}
+    {% assign active_index = 0 %}
+    {% for group in nav %}
+      {% for item in group.items %}
+        {% assign nav_index = nav_index | plus: 1 %}
+        {% assign item_path = item.url | split: '#' | first %}
+        {% if active_index == 0 and item_path == current_url %}
+          {% assign active_index = nav_index %}
+        {% endif %}
+      {% endfor %}
+    {% endfor %}
 
     <div class="docs-shell docs-layout">
-      <aside class="docs-sidebar" aria-label="Documentation navigation">
+      <aside class="docs-sidebar" aria-label="{{ ui.sidebar_label }}">
         <a class="docs-brand" href="{{ '/index.html' | relative_url }}">
           <picture>
             <source
@@ -28,7 +53,7 @@
           </picture>
         </a>
 
-        <div class="docs-lang-switch" role="group" aria-label="Documentation language">
+        <div class="docs-lang-switch" role="group" aria-label="{{ ui.lang_label }}">
           <a
             class="docs-lang-link{% if page.lang == 'de' %}{% else %} is-active{% endif %}"
             href="{{ page.lang_en | default: page.url | relative_url }}"
@@ -45,23 +70,19 @@
           >DE</a>
         </div>
 
-        <nav class="docs-nav" aria-label="Documentation">
-          {% for group in site.data.navigation %}
+        <nav class="docs-nav" aria-label="{{ ui.nav_label }}">
+          {% assign nav_index = 0 %}
+          {% for group in nav %}
             <section class="docs-nav-group" aria-labelledby="docs-nav-{{ forloop.index }}">
               <h2 class="docs-nav-heading" id="docs-nav-{{ forloop.index }}">{{ group.title }}</h2>
               <ul class="docs-nav-list">
                 {% for item in group.items %}
-                  {% assign item_page_url = item.url | split: '#' | first %}
-                  {% assign active_class = '' %}
-                  {% if current_url == item.url %}
-                    {% assign active_class = ' is-active' %}
-                  {% elsif current_url == item_page_url and item.url == item_page_url %}
-                    {% assign active_class = ' is-active' %}
-                  {% endif %}
+                  {% assign nav_index = nav_index | plus: 1 %}
                   <li>
                     <a
-                      class="docs-nav-link{{ active_class }}"
+                      class="docs-nav-link{% if nav_index == active_index %} is-active{% endif %}"
                       href="{{ item.url | relative_url }}"
+                      {% if nav_index == active_index %}aria-current="page"{% endif %}
                     >{{ item.title }}</a>
                   </li>
                 {% endfor %}
@@ -82,7 +103,7 @@
               <img src="{{ '/assets/logo-light.svg' | relative_url }}" alt="Portfolixir" class="docs-logo">
             </picture>
           </a>
-          <div class="docs-lang-switch docs-lang-switch-mobile" role="group" aria-label="Documentation language">
+          <div class="docs-lang-switch docs-lang-switch-mobile" role="group" aria-label="{{ ui.lang_label }}">
             <a
               class="docs-lang-link{% if page.lang == 'de' %}{% else %} is-active{% endif %}"
               href="{{ page.lang_en | default: page.url | relative_url }}"
@@ -98,25 +119,21 @@
               data-lang="de"
             >DE</a>
           </div>
-          <nav class="docs-mobile-nav" aria-label="Documentation sections">
+          <nav class="docs-mobile-nav" aria-label="{{ ui.mobile_nav_label }}">
             <details>
-              <summary>Documentation</summary>
-              {% for group in site.data.navigation %}
+              <summary>{{ ui.menu }}</summary>
+              {% assign nav_index = 0 %}
+              {% for group in nav %}
                 <section class="docs-mobile-group">
                   <h2 class="docs-mobile-heading">{{ group.title }}</h2>
                   <ul class="docs-mobile-list">
                   {% for item in group.items %}
-                    {% assign item_page_url = item.url | split: '#' | first %}
-                    {% assign active_class = '' %}
-                    {% if current_url == item.url %}
-                      {% assign active_class = ' is-active' %}
-                    {% elsif current_url == item_page_url and item.url == item_page_url %}
-                      {% assign active_class = ' is-active' %}
-                    {% endif %}
+                    {% assign nav_index = nav_index | plus: 1 %}
                     <li>
                       <a
-                        class="docs-mobile-link{{ active_class }}"
+                        class="docs-mobile-link{% if nav_index == active_index %} is-active{% endif %}"
                         href="{{ item.url | relative_url }}"
+                        {% if nav_index == active_index %}aria-current="page"{% endif %}
                       >{{ item.title }}</a>
                     </li>
                   {% endfor %}
@@ -133,7 +150,7 @@
         </main>
 
         <footer class="docs-footer">
-          Portfolixir is local-first documentation for auditable portfolio records.
+          {{ ui.footer }}
         </footer>
       </div>
     </div>
