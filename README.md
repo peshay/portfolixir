@@ -157,7 +157,7 @@ The Overview, the start page: the total value, the key figures, the most
 recently closed trades with their result and return, the categories off
 target, what falls due, and what needs attention in the data:
 
-![The Overview: total value, key-figure strip, closed trades card, off-target list, due dates and data-quality line](docs/screenshots/dashboard.png)
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dashboard.en.dark.png"><img src="docs/screenshots/dashboard.en.light.png" alt="The Overview: total value, key-figure strip, closed trades card, off-target list, due dates and data-quality line"></picture>
 
 A quick tour of the portfolio view — switching the accent colour (violet, teal,
 coral), flipping to dark mode, and a custom strategy classification showing the
@@ -167,14 +167,14 @@ target-vs-actual allocation with per-category drift for rebalancing:
 
 | Wealth: valuation and performance | Contribution by position |
 | --- | --- |
-| ![Wealth holdings: valuation cards, data-quality notes and the performance chart](docs/screenshots/portfolio.png) | ![Contribution by position: what each position added to the period's result, with the lines no position owns](docs/screenshots/contribution.png) |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/portfolio.en.dark.png"><img src="docs/screenshots/portfolio.en.light.png" alt="Wealth holdings: valuation cards, data-quality notes and the performance chart"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/contribution.en.dark.png"><img src="docs/screenshots/contribution.en.light.png" alt="Contribution by position: what each position added to the period's result, with the lines no position owns"></picture> |
 | **Closed trades** | **Securities** |
-| ![Cash flow, Trades: realised total, hit rate, average holding period and the closed round-trips](docs/screenshots/income.png) | ![Securities list with its filter chips](docs/screenshots/securities.png) |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/income.en.dark.png"><img src="docs/screenshots/income.en.light.png" alt="Cash flow, Trades: realised total, hit rate, average holding period and the closed round-trips"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/lookup-securities.en.dark.png"><img src="docs/screenshots/lookup-securities.en.light.png" alt="Securities list with its filter chips"></picture> |
 
 _All screenshots use the synthetic demo dataset in
-[`priv/demo/`](priv/demo/) — no real financial data — and show the German
-interface; [`priv/demo/screenshots.mjs`](priv/demo/screenshots.mjs)
-regenerates them._
+[`priv/demo/`](priv/demo/) — no real financial data — and show the English
+interface in your system's light or dark theme;
+[`priv/demo/screenshots.mjs`](priv/demo/screenshots.mjs) regenerates them._
 
 ## Quick start
 
