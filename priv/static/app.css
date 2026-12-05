@@ -9013,7 +9013,12 @@ button.income-bar-label.is-active {
    position names in it (issue 481) the scroller's `min-width: max-content`
    pushed every input off a 390 px screen. The Risk tables' fit pattern. */
 @media (max-width: 720px) {
+  /* A table still: under 560 px the phone's `table { display: block }`
+     left the rows as wide as their content inside a block as wide as the
+     frame, so every row ended some 24 px short of the frame's right edge
+     at 390 px (S37 closing act, the first slice's screenshots). */
   .data-table-wrapper > .soll-table {
+    display: table;
     min-width: 0;
     width: 100%;
   }
