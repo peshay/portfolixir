@@ -43,7 +43,9 @@ the small figures under each drift mean: arithmetic, not a recommendation.
    tree are listed under "Unsorted" at the foot of the tree, and a note at
    the top counts them: they do not count toward the target and actual
    allocation. Open "Unsorted" and drag each security onto its category.
-   With
+   On a phone, or to file several at once, tap the securities' rows instead:
+   a bar appears with the number selected and a list of the categories; pick
+   the category and choose "Move to category". With
    "Current positions only" ticked, the tree shows only what you still
    hold. Each category then states its positions, value, cost and result
    for what is filed in it today.
@@ -53,7 +55,11 @@ the small figures under each drift mean: arithmetic, not a recommendation.
    "Everything" picked under the tree's name it is the plan for all your
    holdings. Choose "Create plan". Each category gets a "Target %" field,
    and "Cash" at the foot takes the share you want to keep as cash. Type
-   the weights as percentages, for example 35 for 35 %.
+   the weights as percentages, for example 35 for 35 %. Give a category
+   with sub-categories a target of its own as well, equal to the sum of its
+   sub-categories' targets (Growth 30 when Platforms has 20 and Global Core
+   10): Wealth gives a parent left empty no target, and then measures every
+   other drift against a smaller plan than the sum here shows.
 
    {% include screenshot.html name="guide-targets-plan" alt="The target plan of the demo tree: one Target % field per category and sub-category, the cash field and the sum at the foot." caption="One field per category, cash at the foot, and the sum of them all. The demo plan adds up to more than 100 %, so its sum is marked." %}
 5. **Check the sum and save.** The "Σ" line at the foot adds the category
@@ -66,7 +72,9 @@ the small figures under each drift mean: arithmetic, not a recommendation.
    positions and give each its own target; the category then follows their
    sum.
 6. **Open the allocation on Wealth.** In the sidebar, under "Discover",
-   choose "Wealth", then the tab "Allocation & targets". Pick your tree in
+   choose "Wealth", then the tab "Allocation & targets": it opens the
+   dashboard of that name, which "Dashboards" in the sidebar lists too.
+   Pick your tree in
    the selector at the right of "Allocation". The sunburst shows your
    categories as rings, the positions outermost, and the line under the
    heading names the plan, the sum of its top-level targets, the view and
@@ -75,8 +83,9 @@ the small figures under each drift mean: arithmetic, not a recommendation.
    "Target" and its "Drift", sub-categories indented under their parent.
 7. **Read the drift.** The drift is the actual weight minus the target
    weight. A positive drift means the category holds more than its target,
-   a negative one less. It is shown as a weight and, beside it, as an
-   amount in your base currency. The chips beside "Deviating by" narrow the
+   a negative one less. The "Drift" column shows it as an amount in your
+   base currency; the difference in weight is the "Actual" weight minus the
+   "Target" beside it. The chips beside "Deviating by" narrow the
    table to the categories that are off by at least 1, 2 or 5 percentage
    points. Securities filed in no category are summed in an "Unassigned"
    row, which carries no drift.
@@ -103,6 +112,15 @@ the small figures under each drift mean: arithmetic, not a recommendation.
   picked carries no plan for this tree. Its link opens the plan editor with
   the view and the tree already chosen; create the plan there, or pick the
   view whose plan you want to read.
+- **Only the Cash row has a target, and the categories read "—".** The view
+  carries a cash target, which belongs to the view and not to a tree, but
+  no plan for the tree you picked. The cash drift is then measured as if
+  cash were the whole plan. Pick the tree your plan is on, or create a plan
+  for this tree on the Classifications page.
+- **The drifts look too large, and the line under the heading sums the top
+  level to less than the plan editor's Σ.** A category with sub-categories
+  has no target of its own. Give it the sum of its sub-categories' targets
+  (step 4).
 - **A security is missing from the drift.** It is filed in no category of
   this tree. Drag it from "Unsorted" onto a category on the
   Classifications page.
