@@ -857,19 +857,29 @@ defmodule PortfolixirWeb.ClassificationsLiveTest do
     refute html =~ "Soll-Plan für Sicht"
   end
 
-  # User story:
+  # User story (rewritten in Sprint 37 A1; ADR-0040, amendment of 2026-12-05,
+  # point 2):
   # As a maintainer steering a nested classification,
-  # I want the running Σ to count only the top-level category weights (plus the
-  # cash target), exactly like the portfolio page's allocation engine,
+  # I want the running Σ to be the plan's sum as the allocation read answers
+  # it (the root categories' effective targets plus the cash target, from the
+  # one function both call),
   # so a hierarchical plan whose parents already sum to 100% is not double-counted
-  # by also adding the children's weights.
+  # by also adding the children's weights, and the editor and Wealth never
+  # name two sums for one plan.
+  #
+  # The story read "exactly like the portfolio page's allocation engine"
+  # while the two summed by different rules (the architecture review of
+  # 2026-11-24, R-003): each of the three Σ tests below now compares the
+  # editor's figure with `Allocation.for_portfolio/3`'s own.
   #
   # Acceptance criteria:
   # - With a parent at 100% and a child under it at 100%, the Σ badge shows the
-  #   top-level total (100%), not the doubled ~200%.
+  #   top-level total (100%), not the doubled ~200%: a parent with a weight of
+  #   its own counts with it, and its children's sum stays a hint beside it.
   # - The Σ row carries the OK styling (no mismatch) because the top-level total
   #   plus cash is exactly 100%.
-  test "Σ counts only top-level categories for a hierarchical plan", %{conn: conn} do
+  # - The Σ is the allocation read's `top_level_target_sum`.
+  test "Σ counts a parent's own weight, not its children, for a hierarchical plan", %{conn: conn} do
     %{portfolio: portfolio, classification: classification, equity: equity} = soll_world()
 
     {:ok, child} =
@@ -902,6 +912,28 @@ defmodule PortfolixirWeb.ClassificationsLiveTest do
     refute sum =~ "200%"
     # 100% top-level + no cash target == 100% → OK, no mismatch styling.
     refute view |> element("tr.soll-row--sum") |> render() =~ "is-target-mismatch"
+    assert_sum_is_the_allocation_reads(view, portfolio, classification)
+  end
+
+  # The editor's Σ, as printed, is the allocation read's top_level_target_sum
+  # in percent (Sprint 37 A1): both come from `PlanSum.compute/5`.
+  defp assert_sum_is_the_allocation_reads(view, portfolio, classification) do
+    {:ok, allocation} = Portfolios.Allocation.for_portfolio(portfolio.id, classification.id)
+
+    printed =
+      view
+      |> element("[data-role='soll-sum']")
+      |> render()
+      |> Floki.parse_fragment!()
+      |> Floki.text()
+
+    [_, figure] = Regex.run(~r/([\d.]+)\s*%/, printed)
+
+    assert Decimal.equal?(
+             Decimal.new(figure),
+             Decimal.mult(allocation.top_level_target_sum, 100)
+           ),
+           "the editor shows #{figure} %, the allocation read #{allocation.top_level_target_sum}"
   end
 
   # User story:
@@ -955,6 +987,7 @@ defmodule PortfolixirWeb.ClassificationsLiveTest do
     assert sum =~ "100%"
     # 100% rolled-up top-level + no cash target == 100% → OK, no mismatch styling.
     refute view |> element("tr.soll-row--sum") |> render() =~ "is-target-mismatch"
+    assert_sum_is_the_allocation_reads(view, portfolio, classification)
   end
 
   # User story (closing-act finding UAT-8):
@@ -1050,6 +1083,7 @@ defmodule PortfolixirWeb.ClassificationsLiveTest do
 
     assert sum =~ "100%"
     refute view |> element("tr.soll-row--sum") |> render() =~ "is-target-mismatch"
+    assert_sum_is_the_allocation_reads(view, portfolio, classification)
   end
 
   # User story (#468, deep-link target):
