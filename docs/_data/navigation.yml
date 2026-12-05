@@ -12,12 +12,12 @@
 
 - title: Get started
   items:
-    - title: Install and first open
+    - title: Install and open it for the first time
       url: /guides/install.html
     - title: Import your first export
       url: /guides/first-import.html
     - title: Connect your agent
-      url: /integration/connect-an-agent.html
+      url: /guides/connect-agent.html
 
 - title: Guides
   items:
@@ -70,6 +70,8 @@
 
 - title: Agent and API
   items:
+    - title: MCP client configurations
+      url: /integration/connect-an-agent.html
     - title: API and MCP
       url: /integration/api-and-mcp.html
 

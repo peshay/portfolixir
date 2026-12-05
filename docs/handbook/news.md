@@ -34,7 +34,7 @@ a pin on the security's chart.
 - [Keep a story in a security's research log](#the-securitys-news-tab)
 - [Switch the notes on the chart off and on](#notes-on-the-chart)
 - [Run a labeller of your own that labels the stories](#running-a-labeller)
-- [Connect the agent that registers feeds and sources](/integration/connect-an-agent.html)
+- [Connect the agent that registers feeds and sources](/guides/connect-agent.html)
 
 ## How it is calculated
 

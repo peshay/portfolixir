@@ -36,7 +36,7 @@ Diagramm des Wertpapiers.
 - [Eine Meldung ins Research-Log eines Wertpapiers übernehmen](#der-reiter-nachrichten-des-wertpapiers)
 - [Die Notizen im Diagramm aus- und einblenden](#notizen-im-diagramm)
 - [Einen eigenen Labeller betreiben, der die Meldungen einordnet](#einen-labeller-betreiben)
-- [Den Agenten verbinden, der Feeds und Quellen registriert](/de/integration/connect-an-agent.html)
+- [Den Agenten verbinden, der Feeds und Quellen registriert](/de/guides/connect-agent.html)
 
 ## So wird gerechnet
 
