@@ -1,0 +1,18 @@
+# Every word of the documentation site's chrome, in English and German
+# (Sprint 36 S2): the layout reads `site.data.ui[page.lang]`, so a German
+# page has no English word around its text. docs_site_test.exs holds the
+# two languages to the same keys.
+en:
+  sidebar_label: Documentation navigation
+  nav_label: Documentation
+  mobile_nav_label: Documentation sections
+  menu: Menu
+  lang_label: Documentation language
+  footer: "Portfolixir: portfolio records you can check, for you and your agent."
+de:
+  sidebar_label: Navigation der Dokumentation
+  nav_label: Dokumentation
+  mobile_nav_label: Bereiche der Dokumentation
+  menu: Menü
+  lang_label: Sprache der Dokumentation
+  footer: "Portfolixir: Depot-Buchungen, die du nachprüfen kannst, für dich und deinen Agenten."
