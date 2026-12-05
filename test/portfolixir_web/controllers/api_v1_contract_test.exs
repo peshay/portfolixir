@@ -76,6 +76,30 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
 
     # --- S37 A1 end ---
 
+    # --- S37 A2 begin ---
+    # A2 (#1484, R-027): the cash target is a share of the whole and is
+    # never scaled; each drift names the target it was measured against;
+    # policy_findings is computed again under version 6.
+    assert newest["summary"] =~ "Sprint 37, A2 (#1484, R-027; "
+    assert newest["summary"] =~ "policy_findings 5 to 6"
+
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(
+                 &1,
+                 "GET /api/v1/portfolios/:portfolio_id/allocation " <>
+                   "(portfolixir.portfolios.allocation), changed: every categories[] row, " <>
+                   "the cash row and every position entry"
+               ) and &1 =~ "gain drift_target_weight, a Decimal string or null" and
+                 &1 =~ "target_weight × (1 − cash target) / (top_level_target_sum − cash target)" and
+                 &1 =~ "The cash row's drift_target_weight is the stored cash target" and
+                 &1 =~ "full_plan for a cash target alone" and
+                 &1 =~ "0.03 (was -0.92)" and &1 =~ "policy_findings" and
+                 &1 =~ "computation version 6" and &1 =~ "(#1484)")
+           )
+
+    # --- S37 A2 end ---
+
     # Sprint 35's sprint PR (version 36), found by version from Sprint 37
     # on. Each story appended its own items between its own markers.
     newest = Enum.find(data["entries"], &(&1["version"] == 36))

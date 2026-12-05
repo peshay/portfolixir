@@ -1075,6 +1075,43 @@ Betrag (und buche eine Erstattung als *Steuererstattung*) auf der
 Buchungsseite oder mit `PATCH /api/v1/transactions/:id`, nimm eine neue
 Sicherung und führe das Upgrade erneut aus.
 
+**Ein SOLL-Plan hat eine Summe, und das Cash-Ziel ist ein Anteil am Ganzen**
+(#1484, ab dem Release mit Sprint 37). Nichts Gespeichertes ändert sich, und
+es gibt keine Migration: Die Zeilen eines Plans werden nach einer anderen
+Regel gelesen (ADR-0040, Ergänzung vom 2026-12-05). Ausgelieferte Zahlen
+ändern sich für drei Formen von Plänen, auf Vermögen, der Übersicht und den
+Dashboards, über die API und in den MCP-Werkzeugen:
+
+- **Eine leere Oberkategorie über Kategorien mit Ziel.** Eine Kategorie der
+  obersten Ebene ohne eigenes Gewicht zählt mit der Summe der Ziele ihrer
+  Unterkategorien, wo sie als 0 zählte. Die Summe des Plans
+  (`top_level_target_sum`), sein Rest (`unallocated_remainder`), jede
+  Abweichung und jeder Rebalancing-Hinweis unter einem solchen Plan ändern
+  sich. „Core 60 %, Satellite leer über 25 % und 15 %“, genau so gehalten,
+  zeigt eine Summe von 100 % und keine Abweichung, wo es 60 % mit
+  Abweichungen von −40,0, −16,7 und −10,0 pp zeigte.
+- **Ein Plan unter 100 % mit Cash-Ziel.** Das Cash-Ziel wird nicht mehr
+  hochgerechnet: Die Cash-Zeile weicht vom Ziel ab, wie es eingegeben ist,
+  und jedes Kategorie- und Positionsziel wird als Ziel × (1 − Cash-Ziel) /
+  (Summe − Cash-Ziel) verglichen, sodass die Kategorien mit Ziel füllen, was
+  das Cash-Ziel übrig lässt. „Core 55 %, Cash 5 %“, gehalten 95 / 5, zeigt
+  keine Abweichung, wo es +3,3 pp bei Core und −3,3 pp bei Cash zeigte.
+- **Ein Cash-Ziel allein.** Die Cash-Zeile weicht vom Ziel ab, wie es
+  eingegeben ist: 8 % gehalten gegen 5 % zeigt +3,0 pp, wo es −92,0 pp
+  zeigte.
+
+Ein Plan, der 100 % ergibt, und einer unter 100 % ohne Cash-Ziel lesen sich
+wie zuvor. Für einen Agenten erhält die Allokation
+(`GET /api/v1/portfolios/:portfolio_id/allocation`,
+`portfolixir.portfolios.allocation`) zwei Felder: `target_source` auf jeder
+Kategoriezeile, das sagt, woher ihr Ziel kommt (`positions`, `own`,
+`children` oder null), und `drift_target_weight` auf jeder Kategoriezeile,
+der Cash-Zeile und jeder Position mit Ziel, das Ziel, gegen das ihre
+Abweichung gemessen wurde. Die Regel-Befunde lesen diese Abweichungen und
+werden unter Version 6 neu berechnet (`policy_findings`), sodass eine
+Drift-Regel unter einer der drei Formen mit dem Upgrade ihren Zustand ändern
+kann.
+
 Beim Upgrade von 0.15.x oder älter erreichen vier Änderungen des
 Sicherheitsdurchgangs eine Instanz, die schon läuft. Prüfe sie vor dem `up`:
 

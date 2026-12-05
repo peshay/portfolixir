@@ -63,8 +63,23 @@ defmodule PortfolixirWeb.Api.V1.Contract do
               "(portfolixir.portfolios.allocation) serves that sum, the plan editor shows " <>
               "the same figure, and each category row names its target's source in " <>
               "target_source. Figures move only for a plan with a blank parent over " <>
-              "targeted children."
+              "targeted children.",
             # --- S37 A1 end ---
+            # --- S37 A2 begin ---
+            "Sprint 37, A2 (#1484, R-027; ADR-0040, amendment of 2026-12-05, points 4 to " <>
+              "6): the cash target is a share of the whole portfolio and is never scaled. " <>
+              "The cash row's drift is its actual weight minus its stored target in every " <>
+              "plan, and where a plan sums to less than 100 % a category's or a position's " <>
+              "target is compared as target × (1 − cash target) / (sum − cash target), so " <>
+              "the targeted categories fill what the cash target leaves, where every " <>
+              "target, the cash target included, was divided by the sum. GET " <>
+              "/api/v1/portfolios/:portfolio_id/allocation " <>
+              "(portfolixir.portfolios.allocation) names the target each drift was measured " <>
+              "against in drift_target_weight. Figures move for a plan short of 100 % that " <>
+              "carries a cash target and for a cash target alone; a plan that sums to 100 " <>
+              "%, and one short of it without a cash target, read as before. Computation " <>
+              "version: policy_findings 5 to 6. No endpoint or tool is added."
+            # --- S37 A2 end ---
           ],
           " "
         ),
@@ -99,8 +114,42 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "(portfolixir.portfolios.policy_findings) reads a category's or a security's " <>
           "drift off this read, so a drift rule under such a plan is measured against " <>
           "the new sum, and one on a blank parent over targeted children is evaluated " <>
-          "where it was undetermined with no_target (#1484)"
+          "where it was undetermined with no_target (#1484)",
         # --- S37 A1 end ---
+        # --- S37 A2 begin ---
+        "GET /api/v1/portfolios/:portfolio_id/allocation " <>
+          "(portfolixir.portfolios.allocation), changed: every categories[] row, the cash " <>
+          "row and every position entry (categories[].positions[] and " <>
+          "unassigned.positions[]) gain drift_target_weight, a Decimal string or null: the " <>
+          "target its drift_weight was measured against, so drift_weight is the actual " <>
+          "weight minus it, and null for a row or an entry without a target (a category " <>
+          "whose target_source is null, the cash row without a stored cash target, a " <>
+          "position without a position target). The cash row's drift_target_weight is the " <>
+          "stored cash target in every plan: it was divided by top_level_target_sum where " <>
+          "that sum was above 0 and below 1. A category's and a position's is " <>
+          "target_weight × (1 − cash target) / (top_level_target_sum − cash target) where " <>
+          "top_level_target_sum is above 0 and below 1 and the categories carry part of it " <>
+          "(drift_basis allocated_portion); without a cash target, and on the currency " <>
+          "tree, whose cash target is no part of the sum, that is target_weight / " <>
+          "top_level_target_sum, as before. At a sum of 1 or above it is target_weight " <>
+          "(drift_basis full_plan), as before, and a position target on an unassigned " <>
+          "security is compared as stored, as before. drift_basis keeps its two values " <>
+          "and says whether a category or position target was scaled, so it reads " <>
+          "full_plan for a cash target alone, where it read allocated_portion. drift_value " <>
+          "and rebalance_quantity follow drift_weight. Moved figures: for Core 0.55 and a " <>
+          "cash target of 0.05, held 95 / 5, Core's drift_target_weight is 0.95 and its " <>
+          "drift_weight 0 (was 0.0333), and the cash row's drift_weight 0 (was -0.0333); " <>
+          "for a cash target of 0.05 alone with 8 % of cash held, the cash row's " <>
+          "drift_weight is 0.03 (was -0.92). A row without a target keeps its drift_weight " <>
+          "for now. GET /api/v1/portfolios/:portfolio_id/position_targets with min_drift " <>
+          "(portfolixir.targets.list_positions) and GET " <>
+          "/api/v1/portfolios/:portfolio_id/policy_findings " <>
+          "(portfolixir.portfolios.policy_findings) read these drifts, so a position's " <>
+          "drift_weight there and a drift rule's value move with them under a plan short " <>
+          "of 100 % that carries a cash target; a drift finding's " <>
+          "computation_basis.source states the arithmetic, and policy_findings is " <>
+          "computed again under computation version 6 (#1484)"
+        # --- S37 A2 end ---
       ],
       removed_endpoints: [],
       removed_tools: [],

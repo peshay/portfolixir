@@ -400,6 +400,13 @@ describe("Portfolixir MCP tools", () => {
     assert.match(allocation?.description ?? "", /else its own weight, else its children's sum/);
     assert.match(allocation?.description ?? "", /top_level_target_sum is the roots' targets plus the cash target/);
     assert.doesNotMatch(allocation?.description ?? "", /untargeted top level/);
+    // Sprint 37 A2 (ADR-0040, amendment of 2026-12-05, points 4 to 6): each
+    // drift names the target it was measured against, the cash target is
+    // never scaled, and no sentence says every target is renormalised.
+    assert.match(allocation?.description ?? "", /drift_target_weight is the target a drift was measured against \(null: none\)/);
+    assert.match(allocation?.description ?? "", /target \* \(1 - cash target\) \/ \(sum - cash target\)/);
+    assert.match(allocation?.description ?? "", /the cash target is never scaled/);
+    assert.doesNotMatch(allocation?.description ?? "", /targets renormalised to the allocated share/);
     assert.match(allocation?.description ?? "", /not yet held/i);
     assert.doesNotMatch(allocation?.description ?? "", /explicit category rows/);
 
