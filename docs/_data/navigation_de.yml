@@ -1,0 +1,90 @@
+# The German navigation (Sprint 36 S2), the German twin of
+# navigation.yml: the same areas and pages in the same order, each label in
+# German, each url the German page where one exists (under /de/), else the
+# English page (the ADRs and the development pages are English only).
+- title: Entdecken
+  items:
+    - title: Start
+      url: /de/index.html
+    - title: Funktionen
+      url: /de/features.html
+
+- title: Loslegen
+  items:
+    - title: Installieren und das erste Mal öffnen
+      url: /de/guides/install.html
+    - title: Den ersten Export importieren
+      url: /de/guides/first-import.html
+    - title: Den Agenten verbinden
+      url: /de/guides/connect-agent.html
+
+- title: Anleitungen
+  items:
+    - title: Ziele setzen und die Abweichung lesen
+      url: /de/guides/targets.html
+    - title: Ein Dashboard zusammenstellen
+      url: /de/guides/widgets.html
+    - title: Buckets und Ansichten
+      url: /de/guides/buckets-and-views.html
+    - title: Eigene Regeln
+      url: /de/guides/own-rules.html
+
+- title: Nachschlagen
+  items:
+    - title: Übersicht und Dashboards
+      url: /de/handbook/overview-and-dashboards.html
+    - title: Vermögen
+      url: /de/handbook/wealth.html
+    - title: Wertpapiere und Kurse
+      url: /de/handbook/securities.html
+    - title: Transaktionen und Bestände
+      url: /de/handbook/transactions.html
+    - title: Konten und Depots
+      url: /de/handbook/accounts-and-depots.html
+    - title: Klassifizierungen und Ziele
+      url: /de/handbook/classifications-and-targets.html
+    - title: Steuern
+      url: /de/handbook/tax.html
+    - title: Risiko
+      url: /de/handbook/risk.html
+    - title: Prognosen
+      url: /de/handbook/predictions.html
+    - title: Nachrichten
+      url: /de/handbook/news.html
+    - title: Importe
+      url: /de/handbook/imports.html
+    - title: Wechselkurse und Bewertung
+      url: /de/handbook/exchange-rates.html
+    - title: Bedienung
+      url: /de/handbook/interface.html
+    - title: Audit-Journal
+      url: /de/handbook/audit-journal.html
+    - title: Widget-Katalog
+      url: /de/guides/widgets.html
+
+- title: Betrieb
+  items:
+    - title: Heiminstallation
+      url: /de/home-deployment.html
+
+- title: Agent und API
+  items:
+    - title: MCP-Client-Konfigurationen
+      url: /de/integration/connect-an-agent.html
+    - title: API und MCP
+      url: /de/integration/api-and-mcp.html
+
+- title: Mitwirken
+  items:
+    - title: Architektur
+      url: /architecture.html
+    - title: Entscheidungen (ADRs)
+      url: /decisions/index.html
+    - title: Sprint-Workflow
+      url: /development/sprint-workflow.html
+    - title: Story-Workflow
+      url: /development/story-workflow.html
+    - title: Die Dokumentation schreiben
+      url: /development/writing-docs.html
+    - title: Entwicklungsleitfaden
+      url: /development/guide.html

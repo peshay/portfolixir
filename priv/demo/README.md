@@ -252,8 +252,9 @@ this dataset.
 `screenshots.mjs` rewrites every PNG under `docs/screenshots/` from an
 instance seeded as above — **never from a live instance**: the images are
 committed to a public repository, and the script photographs whatever the
-instance shows. It needs Node 22 or newer and Playwright with its Chromium.
-The tour GIF (`tour.gif`) is not produced by the script.
+instance shows. It needs Node 22 or newer and Playwright with its Chromium,
+and Python 3 with Pillow (`pip install Pillow`) or `pngquant` for its last
+step. The tour GIF (`tour.gif`) is not produced by the script.
 
 Seed a throwaway database as in "Review walkthrough surfaces", then start the
 server on it, offline and with a throwaway UI password:
@@ -262,21 +263,48 @@ server on it, offline and with a throwaway UI password:
 DATABASE_NAME=portfolixir_review PORT=4003 PORTFOLIXIR_BACKGROUND_FETCH=off PORTFOLIXIR_UI_PASSWORD=demo-only-password mix phx.server
 ```
 
-and, in a second shell from the repository root:
+The guides' first steps — the first screen after the login, the import's
+drop zone and the demo export's preview — show a new instance, so start a
+second server on an empty database, migrated and nothing else, with the same
+password:
 
 ```bash
-PORT=4003 PORTFOLIXIR_UI_PASSWORD=demo-only-password node priv/demo/screenshots.mjs
+DATABASE_NAME=portfolixir_fresh PORT=4004 mix ecto.create
+DATABASE_NAME=portfolixir_fresh PORT=4004 mix ecto.migrate
+DATABASE_NAME=portfolixir_fresh PORT=4004 PORTFOLIXIR_BACKGROUND_FETCH=off PORTFOLIXIR_UI_PASSWORD=demo-only-password mix phx.server
+```
+
+and, in a third shell from the repository root:
+
+```bash
+PORT=4003 FRESH_PORT=4004 PORTFOLIXIR_UI_PASSWORD=demo-only-password node priv/demo/screenshots.mjs
 ```
 
 `PLAYWRIGHT_MODULE` names Playwright's entry point when the package is not
 resolvable from the repository (a global install, for example
-`PLAYWRIGHT_MODULE=/usr/lib/node_modules/playwright/index.mjs`), and
+`PLAYWRIGHT_MODULE=/usr/lib/node_modules/playwright/index.mjs`, or the
+browser tests' own, `test/browser/node_modules/playwright/index.mjs`), and
 `SCREENSHOTS_DIR` writes somewhere other than `docs/screenshots/`.
 
-The script talks to `http://127.0.0.1:$PORT` only — the browser aborts every
-request to another host or port — and changes nothing on the instance: the
-dialogs it photographs are opened, never confirmed. Every image is 1440 px
-wide (the contribution table and the merge list are cropped to their section
-of the page, 1220 px; the menu's phone shots `phone-*.png` are a 393 × 852
-window and, turned sideways, 844 × 390), in the light theme with the violet
-accent, and in German, the locale the set has always used.
+The script talks to `http://127.0.0.1:$PORT` and `:$FRESH_PORT` only — the
+browser aborts every request to another host or port — and changes nothing
+on either instance: the dialogs it photographs are opened, never confirmed,
+and the import preview it photographs is discarded.
+
+**Every picture comes in four variants**, `<name>.<lang>.<theme>.png`: the
+German and the English UI (`de`, `en`, picked by the browser's language, as
+for a reader with no stored choice), each in the light and the dark theme,
+with the violet accent (Sprint 36 F1, I37). A docs page shows them through
+`docs/_includes/screenshot.html`, which picks the page's language and lets
+the reader's system pick the theme; the README shows the English pair in a
+`<picture>`. The script then reduces every PNG to a palette of 256 colours
+(`quantize_screenshots.py`), which keeps the set at about 7.6 MB.
+
+Every image is 1440 px wide (the contribution table, the merge list and a
+classification's tree are cropped to their section of the page, 1220 px; the
+menu's phone shots `phone-*` are a 393 × 852 window and, turned sideways,
+844 × 390). The pictures named `lookup-<page>` are the first picture of each
+handbook look-up page (the interface page uses `phone-tabbar`), and
+`guide-<step>` the guides' steps. A picture whose page height changes with a
+new capture changes the size its page states: the docs test
+`docs_screenshots_test.exs` names the page and the size to write.

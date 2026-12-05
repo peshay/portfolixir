@@ -1,67 +1,91 @@
-- title: Home
+# The English navigation (Sprint 36 S2), in board 01 A's order: three ways
+# in by what the reader wants (Discover; Get started and Guides; Look up),
+# then operators, agents and contributors. Its German twin is
+# navigation_de.yml, item for item the same pages; docs_site_test.exs holds
+# the two in step and holds every page of the site in one of them.
+- title: Discover
   items:
-    - title: Home
+    - title: Start
       url: /index.html
     - title: Features
       url: /features.html
 
-- title: App Handbook
+- title: Get started
   items:
-    - title: Overview
-      url: /product-documentation.html
-    - title: Securities
-      url: /product-documentation.html#securities
-    - title: Accounts and Depots
-      url: /product-documentation.html#accounts-and-depots
-    - title: Buckets & Views Guide
-      url: /guides/buckets-and-views.html
-    - title: Own Rules Guide
-      url: /guides/own-rules.html
-    - title: Dashboards and Starters
-      url: /product-documentation.html#overview-page
-    - title: Widget Catalogue
-      url: /guides/widgets.html
-    - title: Transactions and Holdings
-      url: /product-documentation.html#transactions-and-holdings
-    - title: Classifications, Targets, and Allocation
-      url: /product-documentation.html#classifications-targets-and-allocation
-    - title: Exchange Rates and Valuation
-      url: /product-documentation.html#exchange-rates-and-valuation
-    - title: Wealth Page
-      url: /product-documentation.html#wealth-page
-    - title: Performance and Income
-      url: /product-documentation.html#performance-ttwror
-    - title: Imports
-      url: /product-documentation.html#imports
-    - title: Quotes and Charts
-      url: /product-documentation.html#quotes-and-charts
-    - title: Audit Journal
-      url: /product-documentation.html#audit-journal
+    - title: Install and open it for the first time
+      url: /guides/install.html
+    - title: Import your first export
+      url: /guides/first-import.html
+    - title: Connect your agent
+      url: /guides/connect-agent.html
 
-- title: Operations
+- title: Guides
   items:
-    - title: Home Deployment
+    - title: Set targets and read the drift
+      url: /guides/targets.html
+    - title: Build a dashboard
+      url: /guides/widgets.html
+    - title: Buckets and views
+      url: /guides/buckets-and-views.html
+    - title: Own rules
+      url: /guides/own-rules.html
+
+- title: Look up
+  items:
+    - title: Overview and dashboards
+      url: /handbook/overview-and-dashboards.html
+    - title: Wealth
+      url: /handbook/wealth.html
+    - title: Securities and quotes
+      url: /handbook/securities.html
+    - title: Transactions and holdings
+      url: /handbook/transactions.html
+    - title: Accounts and depots
+      url: /handbook/accounts-and-depots.html
+    - title: Classifications and targets
+      url: /handbook/classifications-and-targets.html
+    - title: Tax
+      url: /handbook/tax.html
+    - title: Risk
+      url: /handbook/risk.html
+    - title: Predictions
+      url: /handbook/predictions.html
+    - title: News
+      url: /handbook/news.html
+    - title: Imports
+      url: /handbook/imports.html
+    - title: Exchange rates and valuation
+      url: /handbook/exchange-rates.html
+    - title: Using the interface
+      url: /handbook/interface.html
+    - title: Audit journal
+      url: /handbook/audit-journal.html
+    - title: Widget catalogue
+      url: /guides/widgets.html
+
+- title: Operate
+  items:
+    - title: Home deployment
       url: /home-deployment.html
 
-- title: Architecture
+- title: Agent and API
   items:
-    - title: Overview
+    - title: MCP client configurations
+      url: /integration/connect-an-agent.html
+    - title: API and MCP
+      url: /integration/api-and-mcp.html
+
+- title: Contribute
+  items:
+    - title: Architecture
       url: /architecture.html
     - title: Decisions (ADRs)
       url: /decisions/index.html
-
-- title: Integration
-  items:
-    - title: API and MCP
-      url: /integration/api-and-mcp.html
-    - title: Connect an Agent
-      url: /integration/connect-an-agent.html
-
-- title: Development
-  items:
-    - title: Sprint Workflow
+    - title: Sprint workflow
       url: /development/sprint-workflow.html
-    - title: Story Workflow
+    - title: Story workflow
       url: /development/story-workflow.html
-    - title: Development Guide
+    - title: Writing the documentation
+      url: /development/writing-docs.html
+    - title: Development guide
       url: /development/guide.html

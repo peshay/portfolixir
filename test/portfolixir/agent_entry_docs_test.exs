@@ -765,7 +765,7 @@ defmodule Portfolixir.AgentEntryDocsTest do
   #   both pages state for it.
   test "the Connect an agent page carries copy-paste configurations in EN and DE" do
     navigation = File.read!("docs/_data/navigation.yml")
-    assert navigation =~ "title: Connect an Agent"
+    assert navigation =~ "title: Connect your agent"
     assert navigation =~ "url: /integration/connect-an-agent.html"
 
     for {path, lang} <- [{@connect_en, "en"}, {@connect_de, "de"}] do

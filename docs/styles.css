@@ -289,6 +289,12 @@ code {
   color: var(--color-text);
   font-family: var(--font-mono);
   font-size: 0.92em;
+  /* A long path or name breaks rather than widen a phone's page. */
+  overflow-wrap: anywhere;
+}
+
+pre code {
+  overflow-wrap: normal;
 }
 
 pre {
@@ -338,6 +344,656 @@ pre code {
   font-size: 13px;
 }
 
+/* The page template (Sprint 36 S3, board 03 A): the breadcrumb, the kind
+   and reading time under the title, „Auf dieser Seite“ beside the text,
+   the numbered steps, the note box, back and next. */
+.docs-content.doc-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 200px;
+  gap: 36px;
+  align-items: start;
+  width: min(100% - 48px, calc(var(--content-width) + 236px));
+}
+
+.docs-content.doc-page + .docs-footer {
+  width: min(100% - 48px, calc(var(--content-width) + 236px));
+}
+
+.doc-article {
+  min-width: 0;
+}
+
+.doc-article > :first-child {
+  margin-top: 0;
+}
+
+.doc-crumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: none;
+  margin: 0 0 6px;
+  padding: 0;
+  color: var(--color-subtle);
+  font-size: 12.5px;
+  line-height: 1.4;
+  list-style: none;
+}
+
+.doc-crumbs li + li {
+  margin-top: 0;
+}
+
+.doc-crumbs li + li::before {
+  content: "›";
+  margin-right: 6px;
+}
+
+.doc-page h1 {
+  margin: 0 0 8px;
+  font-size: 34px;
+}
+
+.doc-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 18px;
+}
+
+.doc-meta span {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--color-panel-muted);
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.6;
+}
+
+.doc-meta .is-kind {
+  background: var(--color-accent-teal-soft);
+  color: var(--color-accent-teal);
+}
+
+.doc-page h2 {
+  margin: 30px 0 8px;
+  padding-top: 0;
+  border-top: 0;
+  font-size: 22px;
+}
+
+.doc-steps {
+  counter-reset: step;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.doc-steps > li {
+  position: relative;
+  min-height: 26px;
+  margin: 0 0 16px;
+  padding-left: 40px;
+  counter-increment: step;
+}
+
+.doc-steps > li::before {
+  content: counter(step);
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--color-accent-violet);
+  color: var(--color-panel);
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.doc-steps > li > p:first-child {
+  margin-top: 0;
+}
+
+.doc-callout {
+  max-width: 760px;
+  margin: 16px 0 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--color-accent-violet-soft);
+  color: var(--color-text);
+  font-size: 15px;
+}
+
+.doc-callout p {
+  margin: 0;
+  color: var(--color-text);
+}
+
+.doc-callout .doc-callout-title {
+  margin-bottom: 2px;
+  color: var(--color-accent-violet);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* The folded rules of a look-up page (Sprint 36 R2, board 03 A): under
+   "How it is calculated" each section is a fold whose summary is its
+   heading (docs/assets/docs-fold.js). */
+.doc-fold {
+  max-width: 760px;
+  margin: 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.doc-fold:first-of-type {
+  border-top: 1px solid var(--color-border);
+}
+
+.doc-fold > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 10px 2px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.doc-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.doc-fold > summary::before {
+  content: "+" / "";
+  flex: none;
+  width: 14px;
+  color: var(--color-accent-violet);
+  font-weight: 800;
+}
+
+.doc-fold[open] > summary::before {
+  content: "\2212" / "";
+}
+
+.doc-fold > summary > h3,
+.doc-fold > summary > h4 {
+  display: inline;
+  margin: 0;
+  font-size: 16px;
+}
+
+.doc-fold > summary:focus-visible {
+  outline: 2px solid var(--color-accent-violet);
+  outline-offset: 2px;
+}
+
+.doc-fold[open] {
+  padding-bottom: 12px;
+}
+
+.doc-fold--sub {
+  margin-left: 24px;
+  border-bottom: 0;
+}
+
+.doc-fold--sub:first-of-type {
+  border-top: 0;
+}
+
+.doc-fold--sub > summary > h4 {
+  font-size: 15px;
+}
+
+.doc-toc {
+  position: sticky;
+  top: 28px;
+  max-height: calc(100vh - 56px);
+  overflow-y: auto;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.doc-toc[hidden],
+.doc-toc-fold[hidden] {
+  display: none;
+}
+
+.doc-toc .doc-toc-title {
+  margin: 0 0 8px;
+  padding: 0;
+  border: 0;
+  color: var(--color-muted);
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.doc-toc-list {
+  max-width: none;
+  margin: 0;
+  padding: 0 0 0 10px;
+  border-left: 2px solid var(--color-border);
+  list-style: none;
+}
+
+.doc-toc-list li + li {
+  margin-top: 6px;
+}
+
+.doc-toc-list a {
+  color: var(--color-muted);
+  font-weight: 600;
+}
+
+.doc-toc-list a.is-active {
+  color: var(--color-accent-violet);
+}
+
+.doc-toc-fold {
+  display: none;
+}
+
+.doc-pager {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  max-width: 760px;
+  margin-top: 36px;
+}
+
+.doc-pager a {
+  display: block;
+  padding: 10px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-panel);
+  line-height: 1.4;
+}
+
+.doc-pager a:hover {
+  border-color: color-mix(in srgb, var(--color-accent-violet) 42%, var(--color-border));
+  text-decoration: none;
+}
+
+.doc-pager small {
+  display: block;
+  color: var(--color-subtle);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.doc-pager-next {
+  grid-column: 2;
+  text-align: right;
+}
+
+/* The search (Sprint 36 S4, boards 02 and 03): a field in the sidebar and
+   behind the phone's search button, its results a list of links under it. */
+.doc-search {
+  position: relative;
+}
+
+.doc-search-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.doc-search-input {
+  width: 100%;
+  padding: 7px 12px;
+  border: 1px solid var(--color-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.doc-search-input::placeholder {
+  color: var(--color-muted);
+}
+
+.doc-search-input:focus {
+  border-color: var(--color-accent-violet);
+  outline: 2px solid color-mix(in srgb, var(--color-accent-violet) 35%, transparent);
+  outline-offset: 0;
+}
+
+.doc-search-status {
+  margin: 6px 2px 0;
+  color: var(--color-muted);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+/* An empty status stays rendered, so a screen reader hears the count once
+   it is written into it (the closing act's finding A4). */
+.doc-search-status:empty {
+  margin: 0;
+}
+
+.doc-search-results {
+  max-width: none;
+  max-height: 60vh;
+  margin: 6px 0 0;
+  padding: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-panel);
+  box-shadow: var(--shadow-panel);
+  list-style: none;
+}
+
+.doc-search-results[hidden] {
+  display: none;
+}
+
+.doc-search-results li + li {
+  margin-top: 2px;
+}
+
+.doc-search-results a {
+  display: block;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  color: var(--color-text);
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+
+.doc-search-results a:hover,
+.doc-search-results a:focus {
+  background: color-mix(in srgb, var(--color-accent-violet-soft) 80%, transparent);
+  text-decoration: none;
+}
+
+.doc-search-results a:focus-visible {
+  outline: 2px solid var(--color-accent-violet);
+  outline-offset: -2px;
+}
+
+.doc-search-where {
+  display: block;
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.docs-search-toggle {
+  display: none;
+}
+
+/* A captioned picture of the app (Lane F1's include, board 03 A): framed,
+   its caption under it. */
+.doc-figure {
+  max-width: 760px;
+  margin: 14px 0 4px;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-panel);
+  box-shadow: var(--shadow-panel);
+}
+
+.doc-figure img,
+.docs-content .doc-figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+}
+
+.doc-figure figcaption {
+  padding: 7px 12px;
+  border-top: 1px solid var(--color-border);
+  background: var(--color-panel);
+  color: var(--color-muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+/* The start page (Sprint 36 S5, board 02 A): wide, without the sidebar; a
+   top bar, one sentence with two buttons and one large picture, the six
+   feature groups, and what Portfolixir is not. */
+.home-shell {
+  min-height: 100vh;
+}
+
+.home-top {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 14px 28px;
+  border-bottom: 1px solid var(--color-border);
+  background: color-mix(in srgb, var(--color-panel) 94%, transparent);
+  backdrop-filter: blur(12px);
+}
+
+.home-brand {
+  flex: none;
+}
+
+.home-brand:hover {
+  text-decoration: none;
+}
+
+.home-top .docs-logo {
+  width: 150px;
+}
+
+.home-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-left: 12px;
+  font-size: 14px;
+}
+
+.home-nav a {
+  color: var(--color-muted);
+  font-weight: 700;
+}
+
+.home-nav a:hover {
+  color: var(--color-text);
+}
+
+.home-search {
+  width: 240px;
+  margin-left: auto;
+}
+
+.home-search .doc-search-results {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  z-index: 20;
+}
+
+.home-search .doc-search-status {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  margin-top: 2px;
+}
+
+.home-search .doc-search-status + .doc-search-results {
+  top: calc(100% + 18px);
+}
+
+.home-menu {
+  display: none;
+}
+
+.home-main {
+  width: min(100% - 56px, 1180px);
+  margin: 0 auto;
+}
+
+.home-main p,
+.home-main ul {
+  max-width: none;
+}
+
+.home-hero {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 36px;
+  align-items: center;
+  padding: 48px 0 36px;
+}
+
+.home-hero h1 {
+  max-width: none;
+  margin: 0 0 14px;
+  font-size: 40px;
+  letter-spacing: -0.02em;
+  line-height: 1.12;
+}
+
+.home-hero p {
+  margin: 0 0 22px;
+  color: var(--color-muted);
+  font-size: 17px;
+}
+
+.home-cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.home-cta a {
+  padding: 10px 18px;
+  border-radius: var(--radius-sm);
+  font-size: 15px;
+  line-height: 1.3;
+}
+
+.home-cta a:hover {
+  text-decoration: none;
+}
+
+.home-cta .is-primary {
+  background: var(--brand-violet-2);
+  color: #fff;
+}
+
+.home-cta .is-primary:hover {
+  background: color-mix(in srgb, var(--brand-violet-2) 86%, #000);
+}
+
+.home-cta .is-secondary {
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-panel);
+  color: var(--color-text);
+}
+
+.home-shot .doc-figure {
+  max-width: none;
+  margin: 0;
+}
+
+.home-shot img,
+.home-shot .doc-figure img {
+  height: 330px;
+  object-fit: cover;
+  object-position: top left;
+}
+
+.home-section-title {
+  margin: 6px 0 14px;
+  padding-top: 0;
+  border-top: 0;
+  font-size: 24px;
+}
+
+.home-groups {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  padding-bottom: 28px;
+}
+
+.home-group {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-panel);
+}
+
+.home-group .doc-figure {
+  max-width: none;
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.home-group .doc-figure img {
+  height: 150px;
+  object-fit: cover;
+  object-position: top left;
+}
+
+.home-group-body {
+  padding: 12px 14px 14px;
+}
+
+.home-group h3 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+.home-group p {
+  margin: 0 0 8px;
+  color: var(--color-muted);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.home-group a {
+  font-size: 13.5px;
+}
+
+.home-not {
+  margin: 0 0 36px;
+  padding: 14px 18px;
+  border-radius: 10px;
+  background: var(--color-panel-muted);
+  color: var(--color-muted);
+  font-size: 14px;
+}
+
+.home-not strong {
+  color: var(--color-text);
+}
+
+.docs-footer.home-footer {
+  width: min(100% - 56px, 1180px);
+}
+
 .docs-footer {
   width: min(100% - 40px, var(--content-width));
   margin: 0 auto;
@@ -361,7 +1017,7 @@ pre code {
     top: 0;
     z-index: 10;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto minmax(160px, 240px);
+    grid-template-columns: minmax(0, 1fr) auto auto minmax(160px, 240px);
     gap: 12px;
     align-items: center;
     padding: 12px 20px;
@@ -372,6 +1028,43 @@ pre code {
 
   .docs-lang-switch-mobile {
     display: inline-flex;
+  }
+
+  .docs-search-toggle {
+    display: block;
+  }
+
+  .docs-search-toggle > summary {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--color-panel);
+    color: var(--color-muted);
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .docs-search-toggle > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .docs-search-toggle[open] > summary {
+    border-color: color-mix(in srgb, var(--color-accent-violet) 42%, var(--color-border-strong));
+    color: var(--color-accent-violet);
+  }
+
+  .docs-search-panel {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    left: 0;
+    padding: 12px 20px 16px;
+    border-bottom: 1px solid var(--color-border);
+    background: var(--color-panel);
+    box-shadow: var(--shadow-panel);
   }
 
   .docs-topbar-brand {
@@ -391,6 +1084,9 @@ pre code {
   }
 
   .docs-mobile-nav summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     min-height: 36px;
     width: 100%;
     padding: 7px 10px;
@@ -421,7 +1117,7 @@ pre code {
     margin: 12px 0 6px;
     padding: 0;
     border: 0;
-    color: var(--color-subtle);
+    color: var(--color-muted);
     font-size: 11px;
     font-weight: 800;
     letter-spacing: 0.08em;
@@ -436,6 +1132,13 @@ pre code {
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+
+  /* The wrapped chips sit on one line each; the page's list spacing
+     (li + li) would push every chip after the first down (the closing
+     act's design critic, finding D3). */
+  .docs-mobile-list li + li {
+    margin-top: 0;
   }
 
   .docs-mobile-link {
@@ -461,14 +1164,151 @@ pre code {
     padding-top: 34px;
   }
 
+  .docs-content.doc-page {
+    display: block;
+    width: min(100% - 32px, var(--content-width));
+  }
+
+  .docs-content.doc-page + .docs-footer {
+    width: min(100% - 32px, var(--content-width));
+  }
+
+  .doc-toc {
+    display: none;
+  }
+
+  .doc-toc-fold:not([hidden]) {
+    display: block;
+    margin: 0 0 16px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-panel);
+    font-size: 14px;
+  }
+
+  .doc-toc-fold summary {
+    padding: 8px 12px;
+    color: var(--color-muted);
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .doc-toc-fold .doc-toc-list {
+    margin: 0 12px 12px;
+  }
+
   .docs-footer {
     width: min(100% - 32px, var(--content-width));
   }
 }
 
+@media (max-width: 900px) {
+  .home-top {
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+  }
+
+  .home-nav,
+  .home-search {
+    display: none;
+  }
+
+  .home-top .docs-lang-switch {
+    margin-left: auto;
+  }
+
+  .home-menu {
+    display: block;
+  }
+
+  .home-menu > summary {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--color-panel);
+    color: var(--color-muted);
+    cursor: pointer;
+    list-style: none;
+  }
+
+  .home-menu > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .home-menu[open] > summary {
+    border-color: color-mix(in srgb, var(--color-accent-violet) 42%, var(--color-border-strong));
+    color: var(--color-accent-violet);
+  }
+
+  .home-menu-panel {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    left: 0;
+    max-height: calc(100vh - 64px);
+    padding: 12px 16px 16px;
+    overflow-y: auto;
+    border-bottom: 1px solid var(--color-border);
+    background: var(--color-panel);
+    box-shadow: var(--shadow-panel);
+  }
+
+  .home-main,
+  .docs-footer.home-footer {
+    width: min(100% - 32px, 1180px);
+  }
+
+  .home-hero {
+    grid-template-columns: 1fr;
+    gap: 20px;
+    padding: 24px 0;
+  }
+
+  .home-hero h1 {
+    font-size: 28px;
+  }
+
+  .home-hero p {
+    font-size: 15px;
+  }
+
+  .home-shot img,
+  .home-shot .doc-figure img {
+    height: 220px;
+  }
+
+  .home-groups {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* A link to a heading leaves it below the top bar, which stays on top
+   below 900 px and takes two rows on the phone. */
+@media (max-width: 900px) {
+  .docs-content [id] {
+    scroll-margin-top: 88px;
+  }
+}
+
 @media (max-width: 560px) {
+  .docs-content [id] {
+    scroll-margin-top: 136px;
+  }
+
+  .home-groups {
+    grid-template-columns: 1fr;
+  }
+
   .docs-topbar {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  .docs-mobile-nav {
+    grid-column: 1 / -1;
   }
 
   h1 {
@@ -477,5 +1317,21 @@ pre code {
 
   h2 {
     font-size: 22px;
+  }
+
+  .doc-page h1 {
+    font-size: 27px;
+  }
+
+  .doc-page h2 {
+    font-size: 20px;
+  }
+
+  .doc-pager {
+    grid-template-columns: 1fr;
+  }
+
+  .doc-pager-next {
+    grid-column: 1;
   }
 }

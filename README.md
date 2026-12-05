@@ -8,15 +8,27 @@
   </picture>
 </p>
 
+[![CI](https://github.com/peshay/portfolixir/actions/workflows/ci.yml/badge.svg)](https://github.com/peshay/portfolixir/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/peshay/portfolixir/branch/main/graph/badge.svg)](https://codecov.io/gh/peshay/portfolixir)
+[![Elixir](https://img.shields.io/badge/Elixir-Phoenix-4B275F?logo=elixir&logoColor=white)](https://elixir-lang.org/)
+[![License](https://img.shields.io/github/license/peshay/portfolixir)](LICENSE)
+[![BMad Method](https://img.shields.io/badge/BMad_Method-6.11.0-7c3aed)](https://bmad-method.org)
+
+[![Support via bunq](https://img.shields.io/badge/Support-bunq-00A1E0?style=flat-square&logo=bunq&logoColor=white)](https://bunq.me/ahuservices?description=portfolixir-maintenance-support)
+
+## What is Portfolixir
+
 **A portfolio tracker for you and the LLM agent you run — with far more in
 it, always on, and reachable by your agent.**
-Portfolixir runs self-hosted today and keeps your transactions, holdings,
-valuation, returns and research notes on your own machine. Everything it knows is on a screen and behind a
-local JSON API and an MCP companion, so your agent reads and books the same
-figures you look at. No cloud, no broker connection, no advice: it prepares
-decisions, and you make them. [Features](https://portfolixir.app/features.html)
-says what it does that you should know first, each claim with the page that
-shows it.
+Portfolixir is an Elixir/Phoenix application that runs self-hosted today, with
+two first-class users: you, who own the portfolio, and the LLM agent you run.
+It keeps your transactions, holdings, valuation, returns and research notes on
+your own machine, and everything it knows is on a screen and behind a local
+JSON API and an MCP companion, so your agent reads and books the same figures
+you look at. One dataset, one instance, one operator: no tenancy, no cloud, no
+broker connection, no advice. It prepares decisions, and you make them.
+[Features](https://portfolixir.app/features.html) shows what it does, each
+claim with the page that shows it.
 
 ## How your data gets in
 
@@ -43,22 +55,7 @@ There is no bank or broker sync, by design. Agents: start at
 for you. Operators: [Connect an agent](docs/integration/connect-an-agent.md)
 has the client configurations to copy.
 
-[![CI](https://github.com/peshay/portfolixir/actions/workflows/ci.yml/badge.svg)](https://github.com/peshay/portfolixir/actions/workflows/ci.yml)
-[![codecov](https://codecov.io/gh/peshay/portfolixir/branch/main/graph/badge.svg)](https://codecov.io/gh/peshay/portfolixir)
-[![Elixir](https://img.shields.io/badge/Elixir-Phoenix-4B275F?logo=elixir&logoColor=white)](https://elixir-lang.org/)
-[![License](https://img.shields.io/github/license/peshay/portfolixir)](LICENSE)
-[![BMad Method](https://img.shields.io/badge/BMad_Method-6.11.0-7c3aed)](https://bmad-method.org)
-
-[![Support via bunq](https://img.shields.io/badge/Support-bunq-00A1E0?style=flat-square&logo=bunq&logoColor=white)](https://bunq.me/ahuservices?description=portfolixir-maintenance-support)
-
-## What is Portfolixir
-
-Portfolixir is an Elixir/Phoenix portfolio tracker, self-hosted today, with
-two first-class users: the person who owns the portfolio, and the LLM agent
-they run. Everything it knows is reachable through a local JSON API and an MCP
-companion, and everything it knows is also visible on a screen. One dataset,
-one instance, one operator — your holdings, your agent, your machine. No
-tenancy, no broker.
+## Why it exists
 
 It exists because portfolio facts that live *next to* a system rot. Target
 weights kept in three places, a note keyed to a taxonomy that died a month ago,
@@ -80,11 +77,8 @@ Concretely, it is the place to answer questions like these:
   API and MCP, on a page a person can look at, rather than a second pipeline
   that could disagree.
 
-The project focuses on transparent portfolio records and read-only inspection.
 It is not a broker, bank, trading, payment, order, or rebalance platform, and
 it never calls an LLM itself: agents call Portfolixir, not the other way round.
-Supported functions are also available through a local JSON API and an MCP
-companion that wraps that API.
 
 Portfolixir is written with LLM coding agents, and every commit is owned by an
 accountable human under their own name (see [AGENTS.md](AGENTS.md)).
@@ -98,66 +92,66 @@ it for anything beyond this machine. There is no upgrade guarantee and no
 claim of production readiness. See [home deployment](docs/home-deployment.md)
 for what that means in practice.
 
-## What works today
+## What Portfolixir can do
 
-- Create securities, one portfolio, and linked cash/depot accounts.
-- Group depots, accounts and positions with buckets and read every figure
-  under a bucket view — the household or strategy scope of your choice.
-- Record manual buy and sell transactions.
-- Book the other Portfolio Performance transaction kinds (dividends, interest,
-  deposits, removals, fees, taxes, transfers, deliveries) and stock splits as
-  ledger events.
-- Review derived holdings, cash balances, and stored quote history.
-- See each holding's moving-average cost basis and unrealized P&L, split into
-  the price effect and the currency effect.
-- Read the holdings performance summary — true time-weighted return, IRR,
-  invested capital and wealth multiple — per portfolio and per bucket view,
-  with the computation basis stated next to the figure.
-- Organise securities into classification trees (custom, plus built-in
-  asset-class and currency trees); the asset-class tree is an editable taxonomy
-  seeded from an inferred default and corrected by dragging.
-- Set per-category and per-position target weights in versioned plans, and
-  read a target/actual allocation breakdown with per-category drift and
-  display-only rebalancing hints.
-- Freeze a snapshot of the current holdings and later compare against it:
-  would keeping exactly those holdings have done better?
-- Record the tax block of a broker statement (loss pots, allowance) and read
-  the tax-free trim budget off it — recorded, never derived.
-- Keep a research log per security: dated, sourced entries that are never
-  edited or removed, with the current thesis state derived from them and a
-  retraction as the way to be wrong on the record.
-- Value multi-currency portfolios by converting through stored exchange rates,
-  including a one-shot backfill of the historical ECB series for past booking
-  dates.
-- Import a Portfolio Performance CSV or JSON export: drag in the file, preview
-  the records, then apply them atomically; re-applying the same export is a
-  no-op that preserves everything maintained in the app.
-- Open a security detail chart from local quote history.
-- Read the Cash-flow area's four facets — income (dividends and interest),
-  realized gains from closed sales, deposits and withdrawals, and costs (fees
-  and taxes) — each stating on the page what it counts, what it excludes, and
-  the exchange-rate basis behind every converted figure.
-- Ask "what changed since I last looked?": the transactions and securities
-  lists take a `?since=` cut with one-tap windows, mirroring the API's delta
-  reads, and say plainly that deletions are not represented.
-- Narrow the securities list with one-tap filter chips (unclassified, stale
-  quote, missing rate, and more — the same predicates the dashboard counts),
-  and pick the columns the transaction history and holdings tables show.
-- Use `/api/v1` and the MCP companion for the same supported local actions,
-  including update/delete, live portfolio valuation with cash, and a
-  contract-version read that says what the surface offers and when it last
-  changed.
-- Connect an MCP agent under a tool profile (`read`, `book` or `full`, so an
-  agent can book without being able to delete or merge), with three prompts:
-  `first_setup`, `import_converter` and `position_review`.
+The [features](https://portfolixir.app/features.html) page shows each group
+with more pictures and the pages that hold its rules.
+
+### Bookings and import
+
+Bring your history from Portfolio Performance. The preview shows what will be
+booked, counted and summed, before anything is booked, and a second import of
+the same file books nothing twice. Holdings are derived from the
+transactions, never typed in.
+[More →](https://portfolixir.app/features.html#bookings-and-import)
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/guide-import-preview.en.dark.png"><img src="docs/screenshots/guide-import-preview.en.light.png" alt="The import preview: the counts of a Portfolio Performance export and the table of what the confirm books"></picture>
+
+### Value and performance
+
+Time-weighted return, internal rate of return, contribution per position and
+cash flow, per portfolio and per view, every figure with the basis it was
+computed on.
+[More →](https://portfolixir.app/features.html#value-and-performance)
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/contribution.en.dark.png"><img src="docs/screenshots/contribution.en.light.png" alt="Contribution by position: what each position added to the period's result, with the lines no position owns"></picture>
+
+### Allocation and targets
+
+Sort your securities into trees of your own, set target weights and read the
+drift, with the indicative quantity that would close it: arithmetic on your
+targets, never an order.
+[More →](https://portfolixir.app/features.html#allocation-and-targets)
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/guide-targets-drift.en.dark.png"><img src="docs/screenshots/guide-targets-drift.en.light.png" alt="Allocation and targets as a list of positions: each with its actual weight, its drift and an indicative quantity under the drift"></picture>
+
+### Dashboards
+
+Put together your own overviews from widgets, or take one of the starters.
+Every dashboard follows the view and the period you choose.
+[More →](https://portfolixir.app/features.html#dashboards)
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/lookup-overview-and-dashboards.en.dark.png"><img src="docs/screenshots/lookup-overview-and-dashboards.en.light.png" alt="The Overview dashboard: the view and period bar above a grid of widgets"></picture>
+
+### Research and your agent
+
+A research log per security that never overwrites, and the MCP companion that
+lets your own agent read and book the same figures, under a profile you
+choose.
+[More →](https://portfolixir.app/features.html#research-and-your-agent)
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/lookup-securities.en.dark.png"><img src="docs/screenshots/lookup-securities.en.light.png" alt="The securities list with its filter chips, and one security open on its Overview tab"></picture>
+
+### Data quality and journal
+
+What does not add up is shown, with the way to correct it. Every change to
+your financial data stands in the audit journal: who made it, when, and what
+stood before.
+[More →](https://portfolixir.app/features.html#data-quality-and-journal)
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/lookup-audit-journal.en.dark.png"><img src="docs/screenshots/lookup-audit-journal.en.light.png" alt="The audit journal: every change to the financial data, the newest first, with its filters"></picture>
 
 ## See it in action
-
-The Overview, the start page: the total value, the key figures, the most
-recently closed trades with their result and return, the categories off
-target, what falls due, and what needs attention in the data:
-
-![The Overview: total value, key-figure strip, closed trades card, off-target list, due dates and data-quality line](docs/screenshots/dashboard.png)
 
 A quick tour of the portfolio view — switching the accent colour (violet, teal,
 coral), flipping to dark mode, and a custom strategy classification showing the
@@ -165,16 +159,10 @@ target-vs-actual allocation with per-category drift for rebalancing:
 
 ![Portfolixir tour: accent colours, dark mode, and target-vs-actual rebalancing](docs/screenshots/tour.gif)
 
-| Wealth: valuation and performance | Contribution by position |
-| --- | --- |
-| ![Wealth holdings: valuation cards, data-quality notes and the performance chart](docs/screenshots/portfolio.png) | ![Contribution by position: what each position added to the period's result, with the lines no position owns](docs/screenshots/contribution.png) |
-| **Closed trades** | **Securities** |
-| ![Cash flow, Trades: realised total, hit rate, average holding period and the closed round-trips](docs/screenshots/income.png) | ![Securities list with its filter chips](docs/screenshots/securities.png) |
-
 _All screenshots use the synthetic demo dataset in
-[`priv/demo/`](priv/demo/) — no real financial data — and show the German
-interface; [`priv/demo/screenshots.mjs`](priv/demo/screenshots.mjs)
-regenerates them._
+[`priv/demo/`](priv/demo/) — no real financial data — and show the English
+interface in your system's light or dark theme;
+[`priv/demo/screenshots.mjs`](priv/demo/screenshots.mjs) regenerates them._
 
 ## Quick start
 
@@ -393,8 +381,8 @@ pre-commit install --install-hooks
 
 - Product documentation
   - [Product docs home](docs/index.md)
-  - [Features](docs/features.md): what it does that you should know first, and
-    what it is not
+  - [Features](docs/features.md): what it does, in six groups with pictures,
+    and what it is not
   - [Product feature documentation](docs/product-documentation.md)
   - [Home Deployment](docs/home-deployment.md)
 - Integration documentation

@@ -1,0 +1,72 @@
+# Every word of the documentation site's chrome, in English and German
+# (Sprint 36 S2): the layout reads `site.data.ui[page.lang]`, so a German
+# page has no English word around its text. docs_site_test.exs holds the
+# two languages to the same keys.
+en:
+  sidebar_label: Documentation navigation
+  nav_label: Documentation
+  mobile_nav_label: Documentation sections
+  menu: Menu
+  lang_label: Documentation language
+  footer: "Portfolixir: portfolio records you can check, for you and your agent."
+  breadcrumb_label: Breadcrumb
+  kind_guide: Guide
+  kind_lookup: Look up
+  reading_one: about 1 minute to read
+  reading_many: about %n minutes to read
+  on_this_page: On this page
+  pager_label: Back and next
+  prev: Back
+  next: Next
+  good_to_know: Good to know
+  search_label: Search the documentation
+  search_placeholder: Search the docs …
+  search_results: Search results
+  search_none: Nothing found
+  search_count: "%n found"
+  home_nav_label: Main sections
+  home_nav:
+    - title: Features
+      url: /features.html
+    - title: Get started
+      url: /guides/install.html
+    - title: Guides
+      url: /guides/targets.html
+    - title: Look up
+      url: /product-documentation.html
+    - title: Agent and API
+      url: /integration/api-and-mcp.html
+de:
+  sidebar_label: Navigation der Dokumentation
+  nav_label: Dokumentation
+  mobile_nav_label: Bereiche der Dokumentation
+  menu: Menü
+  lang_label: Sprache der Dokumentation
+  footer: "Portfolixir: Depot-Buchungen, die du nachprüfen kannst, für dich und deinen Agenten."
+  breadcrumb_label: Pfad
+  kind_guide: Anleitung
+  kind_lookup: Nachschlagen
+  reading_one: etwa 1 Minute Lesezeit
+  reading_many: etwa %n Minuten Lesezeit
+  on_this_page: Auf dieser Seite
+  pager_label: Zurück und weiter
+  prev: Zurück
+  next: Weiter
+  good_to_know: Gut zu wissen
+  search_label: Doku durchsuchen
+  search_placeholder: Doku durchsuchen …
+  search_results: Suchergebnisse
+  search_none: Nichts gefunden
+  search_count: "%n Treffer"
+  home_nav_label: Hauptbereiche
+  home_nav:
+    - title: Funktionen
+      url: /de/features.html
+    - title: Loslegen
+      url: /de/guides/install.html
+    - title: Anleitungen
+      url: /de/guides/targets.html
+    - title: Nachschlagen
+      url: /de/product-documentation.html
+    - title: Agent und API
+      url: /de/integration/api-and-mcp.html

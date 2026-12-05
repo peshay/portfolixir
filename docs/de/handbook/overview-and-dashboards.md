@@ -1,0 +1,632 @@
+---
+layout: docs
+title: Übersicht und Dashboards
+description: "Nachschlage-Seite des Portfolixir-Handbuchs: Übersicht und Dashboards."
+lang: de
+lang_en: /handbook/overview-and-dashboards.html
+lang_de: /de/handbook/overview-and-dashboards.html
+kind: lookup
+order: 10
+---
+
+## Was du hier siehst
+
+Die Startseite ist ein Dashboard: eine Fläche aus Widgets, jedes eine
+kleine Karte mit einer Auswertung deiner Daten — mit Titel, einem ⓘ, das
+sagt, wie seine Zahlen entstehen, einer Marke für den gezeigten Zeitraum,
+den Zahlen und einer Fußzeile, die die gelesene Ansicht nennt und zum
+ganzen Screen führt. Die mitgelieferte Vorlage „Überblick“ enthält
+Gesamtwert, Datenqualität, Abseits des Ziels, Wertentwicklung, Allokation
+und Drift, Tops und Flops, Crashes im Vergleich, Bitcoin-Zyklus,
+Verkaufsrückblick, Fällig und Snapshots. Über den Widgets nennt das Menü
+„Alles ▾“ die Ansicht, die das Dashboard liest, und die Zeitraum-Leiste,
+deine Schnellwahl neben „Zeitraum ▾“, legt den Zeitraum fest, dem jedes
+Widget folgt.
+
+Die Menügruppe „Dashboards“ führt zuerst den Überblick und die
+Start-Dashboards aus den Tabs von Vermögen — Bestände, Allokation & Ziele,
+Snapshots und Risiko —, danach deine eigenen Dashboards. Ein Widget, das
+nichts zu melden hat, behält seinen Platz mit einer ruhigen Zeile.
+
+{% include screenshot.html name="lookup-overview-and-dashboards" alt="Das Dashboard „Überblick“: die Leiste mit Ansicht und Zeitraum über einem Raster von Widgets, oben Gesamtwert und Datenqualität, weiter unten Fällig und Snapshots" caption="Die Leiste oben legt die Ansicht und den Zeitraum fest, die jedes Widget liest." %}
+
+## Was du tun kannst
+
+- [Die Ansicht und den Zeitraum eines Dashboards wählen](#übersichts-seite)
+- [Die mitgelieferte Vorlage in ein eigenes Dashboard kopieren](#übersichts-seite)
+- [Widgets hinzufügen, verschieben, in der Größe ändern und entfernen](/de/guides/widgets.html)
+- [Einen Zeitraum für ein einzelnes Widget festpinnen oder einen eigenen Zeitraum anlegen](#übersichts-seite)
+- [Ein Dashboard umbenennen oder löschen](#übersichts-seite)
+- [Einer Zahl der Datenqualität zu den Wertpapieren oder Buchungen folgen, die sie meint](#übersichts-seite)
+- [Deinen Agenten nach denselben Zahlen fragen](/de/guides/connect-agent.html)
+
+## So wird gerechnet
+
+Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer sie lesen. Öffne einen Abschnitt, um ihn zu lesen.
+
+### Übersichts-Seite
+
+Der erste Eintrag der Menügruppe **Dashboards** (die Startseite, `/`) ist
+ein **Dashboard** (ADR-0062, Sprint 31): Seine Karten sind **Widgets**, jedes ein vorhandener
+Lesezugriff in einem Rahmen — sein Titel, ein ⓘ mit der Rechengrundlage
+des Lesezugriffs, seine Zeitraum-Marke, ein Menü ⋯ (der eigene Zeitraum
+des Widgets), die Zahlen und eine Fußzeile, die die gelesene Ansicht
+nennt und zum ganzen Screen führt. Der [Widget-Katalog](/de/guides/widgets.html)
+zeigt jedes Widget in jeder Größe, hell und dunkel, mit dem, was es zeigt,
+und seiner Quell-Route. Seit Sprint 32 ist das Dashboard
+**eine Fläche**: ein gerundeter Rahmen, die Widgets durch feine Linien
+statt durch Abstände getrennt, und jedes Widget gleich gebaut — sein
+Kopf auf breitem Bildschirm in einer Zeile (Titel, ⓘ, Zeitraum-Marke, der
+eigene Schalter des Widgets, ⋯), seine Hauptzahl als kleines Label über
+der Zahl, farbig nur für Gewinn oder Verlust, eine Warnung als eine
+Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
+
+- **Die Start-Dashboards werden einmal gespeichert** (Sprint 32). Beim
+  ersten Start einer Version, die ein Start-Dashboard mitbringt, speichert
+  die Instanz es einmal als Ihr Dashboard, im Journal unter dem System
+  („dashboard_starters“) festgehalten: Diese Version bringt **Überblick**,
+  **Allokation & Ziele**, **Snapshots** und **Risiko**, die Tabs aus
+  Vermögen (jedes
+  gespeichert unter
+  seinem englischen Namen, etwa „Overview“, umbenennbar). Danach
+  gehört es Ihnen zum Umbenennen, Ändern, Umsortieren oder Löschen, und
+  ein gelöschtes wird nie wieder gespeichert. Eine Instanz, die schon ein
+  eigenes Dashboard speichert, bekommt keinen zweiten Überblick: Er gilt
+  als gespeichert; die übrigen Start-Dashboards kommen neben Ihre.
+- **Lesen schreibt nie.** Ohne eigenes Dashboard (alle gelöscht) zeigt
+  `/` die mitgelieferte Vorlage **Überblick** nur lesend, unter dem Hinweis
+  „Vorlage · mitgeliefert, nur lesend“ mit **Anpassen**: Das kopiert die
+  Vorlage in ein eigenes Dashboard (ein Schreibvorgang im Journal) und
+  öffnet es unter `/dashboards/<id>`. Das Lesen der Seite schreibt nie. Mit
+  eigenen Dashboards öffnet `/` das erste in der Reihenfolge des Menüs und
+  `/dashboards/<id>` das genannte; eine unbekannte Nummer öffnet `/`.
+- **Der Umfang.** Über den Widgets nennt **Alles ▾** die Ansicht, die das
+  Dashboard liest: Ihre Standard-Ansicht, sonst Alles, wie die Übersicht
+  sie immer las. Eine andere Wahl steht nur in der Adresse
+  (`/?scope=<Ansicht>`, `/?scope=total`); Ihre Standard-Ansicht und die
+  Ansicht, die Vermögen sich merkt, bleiben, wie sie sind. Ein Widget eines
+  gespeicherten Dashboards kann eine eigene Ansicht lesen; ist sie
+  inzwischen gelöscht, liest es den Umfang des Dashboards, und seine
+  Fußzeile sagt „Seine Ansicht gibt es nicht mehr · liest …“.
+- **Die eigene Ansicht eines Dashboards** (Sprint 32). Ein Dashboard kann
+  eine eigene Ansicht halten, gewählt beim Anlegen aus einer Vorlage, die
+  danach fragt (oder von Ihrem Agenten gesetzt): Dann liest jedes Widget
+  darauf diese Ansicht, wo immer Sie es öffnen, die Leiste nennt sie mit
+  „Ansicht dieses Dashboards“ und bietet kein Menü für den Umfang, und ein
+  Widget mit eigener Ansicht liest weiter seine. Ist diese Ansicht
+  inzwischen gelöscht, liest das Dashboard Ihre Standard-Ansicht, die Leiste
+  sagt „Die eigene Ansicht dieses Dashboards gibt es nicht mehr · liest …“
+  und bietet das Menü wieder, und das nächste Speichern des Dashboards
+  vergisst sie.
+- **Ein Zeitraum über jedem Dashboard** (ADR-0062 §5, ergänzt am
+  2026-11-25). Neben dem Umfang steht Ihre **Schnellwahl** — **1W · lfd.
+  Monat · YTD · 1J · Max**, bis Sie sie ändern — und ein Knopf,
+  **Zeitraum ▾**, der das Menü mit allen Zeiträumen öffnet: **rollierend
+  bis heute** (1T, 1W, 1M, 3M, 6M, 1J, 3J, 5J, Max), **Kalender** (lfd.
+  Monat, Vormonat, lfd. Quartal, Vorquartal, Q1 bis Q4 dieses Jahres, YTD,
+  Vorjahr), Ihre **eigenen Zeiträume** und die **Jahre** (dieses und die
+  fünf davor). Ein Quartal, das noch nicht begonnen hat, steht da, ist aber
+  nicht wählbar. Der gewählte Zeitraum ist der, den jedes Widget mit
+  Zeitraum liest; **1J** ist der Standard, wie auf Vermögen. Der Knopf
+  nennt den aktiven Zeitraum, wo kein Chip der Schnellwahl ihn zeigt, und
+  einen eigenen Zeitraum immer, mit seinen Daten daneben. **★** neben einem
+  Zeitraum im Menü nimmt ihn in die Schnellwahl oder heraus (bis zu sechs);
+  die Schnellwahl steht auf dem Server, so zeigt jedes Gerät dieselbe
+  Leiste. **Eigenen Zeitraum anlegen …** öffnet einen Dialog: ein Name (bis
+  40 Zeichen), ein erster Tag und der letzte Tag oder „heute“, das jeden
+  Tag mitwächst; **Speichern und anwenden** speichert und wendet ihn an,
+  sein ⋯ im Menü ändert oder löscht ihn. Eigene Zeiträume stehen auf dem
+  Server und im Audit-Journal (bis zu 50), und Ihr Agent liest und
+  schreibt sie auch (`/api/v1/periods`). Escape oder eine Wahl schließt das
+  Menü; unter 600 px ist es ein Blatt vom unteren Rand. Die Adresse trägt
+  den aktiven Zeitraum, wenn er nicht 1J ist (`/?period=3m`), und nimmt
+  jeden Schlüssel des Zeitraum-Vokabulars, auch die des Kalenders
+  (`/?period=prev_quarter`, „Vorquartal“; siehe „Das Zeitraum-Vokabular“ in
+  der API-Referenz), so öffnet ein Link ein Dashboard auf seinem Zeitraum;
+  ein Wert, der kein Zeitraum ist, oder ein Quartal oder Jahr, das noch
+  nicht begonnen hat, öffnet 1J. Ihre Wahl merkt sich dieser Browser (wie
+  den Zeitraum von Vermögen und das Thema; der aktive Zeitraum steht nicht
+  auf dem Server, so können Telefon und Schreibtisch verschiedene zeigen),
+  und sie bleibt, wenn Sie ein anderes Dashboard öffnen. Unter 600 px ist
+  die Schnellwahl eine eigene Leiste, die Sie seitwärts wischen.
+- **Jedes Widget sagt, welchen Zeitraum es zeigt**, als kleine Marke in
+  der Zeile seines Titels: **3M**, solange es der Leiste folgt (ein
+  Screenreader und der Tooltip der Marke sagen **folgt · 3M**); keine
+  Marke für ein Widget, dessen Lesezugriff keinen hat (Datenqualität,
+  Fällig, Abseits des Ziels, Crashes im Vergleich, Bitcoin-Zyklus,
+  Verkaufsrückblick, Snapshots), dessen Menü ⋯ das sagt; auch
+  **Gesamtwert** folgt ihr, die Zeile unter dem Wert der
+  kleinen Größe gilt dem Zeitraum; und wo das Widget stattdessen sein
+  nächstes eigenes Fenster liest, beides: **Tops und Flops** liest 1T als
+  Tag, 1W als Woche, 1M als Monat, 3M und 6M als Quartal, YTD als YTD und
+  1J, 3J, 5J und Max als 1J; lfd. Monat und Vormonat als Monat, lfd.
+  Quartal, Vorquartal und Q1 bis Q4 als Quartal, Vorjahr und ein Jahr als
+  1J — bei 3M steht also **3M → Quartal**.
+- **Ein Widget kann seinen eigenen Zeitraum festlegen.** Sein Menü ⋯ bietet
+  **Zeitraum festpinnen …**, das dasselbe Zeitraum-Menü wie die Leiste
+  öffnet, für dieses Widget; der Zeitraum, den Sie dort wählen, ist die
+  Festlegung. Ein eigener Zeitraum wird per Verweis festgepinnt, so
+  erreicht eine Änderung an ihm jedes Widget, das auf ihn gepinnt ist; ist
+  er gelöscht, liest das Widget den Zeitraum der Leiste, seine Fußzeile
+  sagt **eigener Zeitraum gelöscht · folgt 1J**, und das nächste Speichern
+  des Dashboards lässt den Pin los. Die Festlegung steht im Eintrag des
+  Widgets im Layout
+  (`settings.period`, ein Schreibvorgang im Journal, wie ihn ein Agent mit
+  `PUT /api/v1/dashboards/<id>` speichern würde) und erscheint in der
+  Akzentfarbe, **📌 Max**, damit eine festgelegte Zahl nie als die
+  der Leiste gelesen wird. **Folgt dem Dashboard (…)** im selben Menü hebt
+  sie auf. Die Vorlage ist nur lesend: Ihr Menü bietet stattdessen
+  **Anpassen**. Wurde das Dashboard anderswo geändert, seit die Seite es
+  las (ein anderer Tab, Ihr Agent), wird die Festlegung nicht geschrieben:
+  Die Seite zeigt das Dashboard, wie es gespeichert ist, und sagt es.
+- **Bearbeiten** (ADR-0062 §7) schaltet ein eigenes Dashboard in den
+  Bearbeitungsmodus; die Vorlage hat keinen (**Anpassen** kopiert sie
+  zuerst). Jedes Widget erhält einen Griff, einen Größenschalter mit den
+  Größen seiner Art und **×**, und neben dem Raster öffnet sich der Katalog
+  **Widget hinzufügen**: Antippen fügt das Widget am ersten freien Platz in
+  seiner kleinsten Größe hinzu. Ein Griff lässt sich im breiten Raster
+  ziehen oder fokussieren und mit den Pfeiltasten (eine Spalte oder Zeile
+  je Druck) und Entf bedienen. **Die anderen rücken nach** (Sprint 32):
+  Eine Größenänderung, ein Verschieben oder ein Hinzufügen landet dort, wo
+  Sie es hinsetzen; jedes Widget, das es überdecken würde, rückt auf den
+  nächsten freien Platz nach seinem eigenen, in Lesereihenfolge, und
+  danach rutscht jedes Widget nach oben, bis keine Lücke bleibt (auch ein
+  Entfernen schließt seine Lücke). Die Widgets, die sich bewegt haben,
+  sind bis zum nächsten Schritt umrandet. Jeder Schritt wird unter dem
+  Widget angesagt, an dem Sie ihn getan haben, auch einem Screenreader,
+  mit der Zahl der nachgerückten („Gesamtwert auf Größe M gestellt,
+  Spalte 1, Zeile 1 · 7 Widgets sind nachgerückt“) und **Rückgängig**
+  daneben, das genau diesen Schritt zurücknimmt, wie **Strg+Z** (⌘Z).
+  Abgelehnt werden nur ein Schritt aus dem Raster, das 41. Widget und ein
+  Widget ohne Platz bis Zeile 200, angesagt am Widget (ein Hinzufügen am
+  Katalog). Wo das Dashboard kein Raster zeichnet (ein Telefon, ein
+  Fenster, dessen Dashboard schmaler als 720 px ist), bietet der Modus nur
+  **nach oben**, **nach unten** und **×**, weil ein Griff oder eine Größe
+  dort nichts sichtbar ändern würde; die Größen werden gesetzt, wo das
+  Raster sie zeigt: Eine Umstellung tauscht den Platz des Widgets mit dem
+  seines Nachbarn oder ordnet das Raster in der neuen Reihenfolge neu, wo
+  ihre Größen verschieden sind. **Zurücksetzen** verwirft die ungespeicherte
+  Bearbeitung; **Fertig** speichert sie als einen Schreibvorgang, einen
+  Journaleintrag, wie viele Schritte es auch waren. Wurde das Dashboard
+  inzwischen anderswo geändert (ein anderer Tab, das `PUT` Ihres Agenten),
+  schreibt **Fertig** nichts und zeigt das gespeicherte Layout mit
+  **Gespeicherte Fassung laden** und **Weiter bearbeiten** (das nächste
+  **Fertig** ersetzt dann die gespeicherte Fassung).
+- **Umbenennen und löschen** (Sprint 34). Im Bearbeitungsmodus eines
+  eigenen Dashboards trägt die Leiste das Feld **Name**, gefüllt mit dem
+  Namen des Dashboards: Tippen Sie einen anderen, speichert **Fertig** ihn
+  mit dem Layout, als einen Schreibvorgang und einen Journaleintrag;
+  **Zurücksetzen** holt den gespeicherten Namen mit dem Layout zurück. Ein
+  Name hat 1 bis 60 Zeichen, ohne Steuerzeichen; ein abgelehnter Name wird
+  unter dem Feld gesagt, und nichts wird gespeichert. Die obere Leiste und
+  das Menü zeigen danach den neuen Namen. **Dashboard löschen …**, der
+  letzte Knopf der Leiste, öffnet den Löschdialog, den die App für eine
+  Ansicht oder eine Klassifizierung nutzt. Er nennt das Dashboard, die
+  Zahl seiner Widgets und, bei einer Kopie, die Vorlage oder das
+  Start-Dashboard, aus dem es stammt; er sagt, dass sonst nichts gelöscht
+  wird (Buchungen, Kurse, Ansichten, Snapshots und gespeicherte Zeiträume
+  bleiben) und dass das Audit-Journal die Löschung festhält. **Dashboard
+  löschen** darin löscht genau, was er zeigte: Wurde das Dashboard
+  inzwischen geändert (ein anderer Tab, Ihr Agent), wird nichts gelöscht,
+  und der Dialog zeigt es, wie es gespeichert ist. Danach öffnet die Seite
+  das erste Dashboard im Menü oder die Vorlage **Überblick**, wenn keines
+  mehr da ist; ein gelöschtes Start-Dashboard kommt nicht wieder von
+  selbst, und **Neues Dashboard** legt aus der Galerie ein neues an. Die
+  Vorlage hat keines von beiden. Ihr Agent benennt um und löscht über
+  `PUT` oder `PATCH` und `DELETE /api/v1/dashboards/<id>` (zuerst
+  `?dry_run=true`) und die Werkzeuge `portfolixir.dashboards.put` und
+  `portfolixir.dashboards.delete` des Begleiters.
+- **Die Breite entscheidet das Layout, nie das Gerät.** Sobald das
+  Dashboard selbst 720 px breit ist (ein aufgeklapptes Telefon oder ein
+  Tablet, und ab etwa 1000 px neben der Seitenleiste), stehen die Widgets
+  in einem Raster aus 12 Spalten an den Plätzen und in den Größen, die das
+  Layout ihnen gibt; schmaler, ab 600 px Fensterbreite, in zwei Spalten,
+  in der Lesereihenfolge des Layouts (Zeile, dann Spalte); unter 600 px in
+  einer, jedes in voller Breite. Außerhalb des Rasters zeigen ein **S**
+  und ein **M**, was sie im Raster zeigen, ihre Teile untereinander; ein
+  **L**, ein **XL** und eine „Zeile“ zeigen ihre **kompakte Form**:
+  Telefonschrift, ein Name und eine Zahl je Zeile, Zeilen mindestens 44 px
+  hoch zum Antippen.
+- **Die Widgets der Vorlage**, in ihrer Lesereihenfolge: **Gesamtwert**,
+  **Datenqualität**, **Abseits des Ziels**, **Wertentwicklung**,
+  **Allokation und Drift**, **Tops und Flops**, **Crashes im Vergleich**,
+  **Bitcoin-Zyklus**, **Verkaufsrückblick**, **Fällig** und
+  **Snapshots**. Die erste Reihe ist **Gesamtwert** in M neben
+  **Datenqualität** und **Abseits des Ziels** in S; **Fällig** und
+  **Snapshots** stehen in M übereinander neben dem
+  **Verkaufsrückblick**, sodass keine Zelle leer bleibt (Sprint 34). Ein
+  vorher gespeicherter **Überblick** behält die Anordnung, mit der er
+  gespeichert wurde; **Neues Dashboard** gibt diese. Ein Widget, das nichts zu sagen hat — kein Befund, kein
+  fälliger Termin, kein abgeschlossener Trade, kein Wertpapier mit der
+  Zyklus-Ansicht, kein Snapshot —, behält seinen Platz mit einer ruhigen
+  Zeile („Keine offenen Punkte.“, „Nichts fällig in den nächsten 30
+  Tagen.“, „Noch keine abgeschlossenen Verkäufe gebucht.“).
+- **Abstand zum Hoch** (Sprint 32, L und XL; für das Thema Krypto Lover)
+  listet die Wertpapiere, die die Ansicht des Dashboards heute hält, mit
+  ihrem Abstand zum 52-Wochen-Hoch, ihrem 52-Wochen-Hoch und ihrem größten
+  Rückgang über 365 Tage, das am weitesten unter seinem Hoch zuerst; eines,
+  dessen Schlusskurse nicht weit genug zurückreichen, zeigt „—“ und steht
+  zuletzt. Seine Zahlen sind die Kennzahlen-Lesung je Wertpapier (`GET
+  /api/v1/securities/<id>/metrics`), in der eigenen Währung des
+  Wertpapiers, und sein ⓘ sagt, wie sie gemessen sind. Es sagt, wo ein
+  Kurs steht, und nichts darüber, was zu tun ist.
+- **Crash-Chart** (Sprint 32, L und XL; für das Thema Rücksetzer)
+  zeichnet die gespeicherten Schlusskurse der Crash-Benchmark über den
+  Zeitraum des Widgets, jedes Crash-Fenster darin rot hinterlegt und mit
+  seinem Rückgang benannt, das laufende kräftiger („läuft −11,2 %“);
+  darunter der erste und der letzte Schlusskurs des Zeitraums, sein Tief
+  und sein Hoch. Es folgt dem Zeitraum des Dashboards, eine auf 1M
+  festgepinnte Kopie ist also der Zoom. Seine Fenster sind die von `GET
+  /api/v1/crashes`, seine Linie die bereinigten Schlusskurse der
+  Kurs-Route.
+- **Erholer nach Crashes** (Sprint 32, L und XL; für das Thema
+  Rücksetzer) zeigt die Erholer-Listen der letzten drei Crash-Fenster,
+  deren Fall beendet ist, nebeneinander, über die Bestände des Dashboards
+  („Im Depot“, die seiner Ansicht) oder den ganzen Katalog: der Anstieg
+  jedes Wertpapiers von seinem eigenen Tief im Fenster bis drei Monate nach
+  dem Tief des Fensters, der höchste zuerst, wie `GET
+  /api/v1/crashes/<key>/rankings?list=rebounders` ihn liefert. Ein Name in
+  mehr als einer Liste ist nur nach seinem Namen „mehrfach“ markiert: Über
+  die Crashes hinweg wird nichts addiert oder gereiht. Sein ⓘ nennt
+  Survivorship: Was scheiterte und entfernt wurde, steht in keiner Liste.
+- **Die Abschnitte des Vermögens-Tabs Allokation & Ziele als Widgets**
+  (Sprint 32 W2), jeder mit dem Code gezeichnet, mit dem Vermögen ihn
+  zeichnet, aus derselben Lesung, in der Größe „Zeile“: **Kennzahlen-Zeile**
+  ist die Zeile über dem Tab — Gesamt inkl. Cash, die Cashquote und die
+  TTWROR des Zeitraums, mit dem Weg zu allen Kennzahlen unter Bestände; sie
+  folgt dem Zeitraum des Dashboards. **Allokation** ist der Abschnitt des
+  Tabs: Baum oder Positionen, das Sunburst, die Drift-Tabelle mit ihren
+  Hinweisen nur zur Anzeige („Verkauf ≈ 3,20 Stück“, Rechnung, nie ein
+  Auftrag), die Drift-Chips und die Wahl des Baums. Seine Bedienelemente
+  ändern nur dieses Widget, solange die Seite offen ist, gespeichert wird
+  nichts; die Sollwerte werden auf der Seite Klassifikationen bearbeitet,
+  verlinkt aus der Plan-Zeile. Das Start-Dashboard **Allokation & Ziele**
+  hält die beiden, in der Reihenfolge des Tabs.
+- **Die Abschnitte des Vermögens-Tabs Snapshots als Widgets** (Sprint 32
+  W3), in der Größe „Zeile“: **Vergleich gegen einen Snapshot** ist der
+  Vergleich des Tabs — die echte TTWROR seit dem Stichtag gegen das
+  Halten der eingefrorenen Bestände, die Transaktionskosten, wo Trades
+  etwas kosteten, das Diagramm und seine Tabelle — für den neuesten
+  Snapshot, bis die Liste einen anderen wählt. **Snapshot-Liste** zeigt
+  jeden Snapshot mit Umfang und Stichtag; ein Name wählt den, den das
+  Dashboard vergleicht, solange die Seite offen ist, gespeichert wird
+  nichts. Angelegt und gelöscht wird ein Snapshot auf der Seite
+  Snapshots: **Neuer Snapshot →** führt dorthin. Das Start-Dashboard
+  **Snapshots** hält die beiden, in der Reihenfolge des Tabs.
+- **Die Abschnitte des Vermögens-Tabs Risiko als Widgets** (Sprint 32 W4),
+  jeder mit dem Code gezeichnet, mit dem der Tab ihn zeichnet, in der
+  Größe „Zeile“: **Eigene Regeln** (die Befunde, verletzte und unbestimmte
+  zuerst; Regeln werden im Dialog des Tabs angelegt und geändert, **Regeln
+  bearbeiten →**), **Kennzahlen des Portfolios** (auch M, Volatilität,
+  Rückgang und risikobereinigte Rendite), **Crashes** (der ganze Abschnitt
+  des Tabs, Fenster, Liste und Wertpapiere im Widget gewählt; Crash-Benchmark
+  und Fenster im Tab gesetzt), **Größte Einzelpositionen**,
+  **Klumpenrisiko** (auch S, der HHI und seine Skala) und
+  **Anlageklassen-Obergrenzen** mit den Korrelationen. Eine Schwelle oder
+  ein Band ist Rechnung der Linse, nie ein Rat. Das Start-Dashboard
+  **Risiko** hält die sechs, in der Reihenfolge des Tabs.
+- **Das Start-Dashboard „Bestände“** (Sprint 32 W1) ist der Tab
+  Bestände von Vermögen als Dashboard: seine sechs Abschnitte als Widgets
+  der Größe „Zeile“, in der Reihenfolge des Tabs — Kennzahlen,
+  Datenhinweise, Performance, Beitrag je Position, Positionen,
+  Verrechnungskonten. Es wird einmal gespeichert, beim ersten Start des
+  Releases, neben „Überblick“ (auch auf einer Instanz, die schon
+  Dashboards hat), und gehört danach dir; gelöscht, wird es nicht wieder
+  gespeichert. **Im Menü folgen die Start-Dashboards auf „Überblick“**:
+  Überblick, Bestände, Allokation & Ziele, Snapshots, Risiko, dann die
+  Dashboards, die du angelegt hast (Sprint 32 W5). **Die Tab-Leiste von
+  Vermögen** führt Bestände, Allokation & Ziele, Snapshots und Risiko zu
+  ihren Dashboards, sobald sie gespeichert sind; Cashflow, Steuer und
+  Prognosen behalten ihre Seiten, und Vermögen bleibt unter „Entdecken“ die
+  ganze Ansicht, die „Ganze Ansicht →“ jedes Abschnitts-Widgets öffnet.
+
+  {% include screenshot.html name="starters" alt="Das Start-Dashboard Bestände neben dem Menü: Überblick, Bestände, Allokation & Ziele, Snapshots und Risiko unter Dashboards; die Kennzahlen mit der Wertbrücke und die Datenhinweise" %}
+- **Die Abschnitte des Vermögens-Tabs Bestände als Widgets** (Sprint 32
+  W1): Jedes zeichnet seinen Abschnitt mit dem Code, mit dem Vermögen ihn
+  zeichnet, aus derselben Abfrage, in der Größe „Zeile“ (volle Breite, so
+  hoch wie sein Inhalt). **Kennzahlen** zeigt den Gesamtwert mit seiner
+  Aufteilung in Wertpapiere und Cash, Ergebnis, TTWROR und IZF des
+  Zeitraums in einer Zeile und die Wertbrücke Anfang + Nettoflüsse +
+  Ergebnis = heute mit dem Multiplikator; die Zahlen der Brücke sind die
+  der Wertentwicklung selbst, und wo ihre gerundeten Cents nicht aufgehen,
+  steht die Differenz daneben, nie in eine Zahl verschoben (auch S und M).
+  **Wertentwicklung** als Zeile ist der Abschnitt von Vermögen: Reihe (%
+  oder Wert) und Ebene wechseln am Widget, nur für diese Seite; die
+  Benchmark-Auswahl setzt dieselben Benchmarks, die Vermögen nutzt.
+  **Datenhinweise** steht nur, solange ein Hinweis besteht; Wechselkurse
+  abrufen bleibt auf Vermögen, verlinkt. **Beitrag je Position** ist die
+  Tabelle von Vermögen (auch L und XL, die größten Beiträge mit ihrem
+  Balken). **Positionen** behält seine Spaltenauswahl, die einmal
+  gewählten Spalten für Vermögen und jedes Dashboard. **Verrechnungskonten**
+  listet jeden Saldo (auch S, das Cash). Jedes folgt dem Zeitraum des
+  Dashboards, wo es einen hat; ein eigener Zeitraum steht da, wo Vermögen
+  seinen benutzerdefinierten Bereich anbot.
+- **Crashes im Vergleich** zeigt den laufenden Fall zuerst, dann die
+  anderen, neueste zuerst, und sagt seit Sprint 32 für jedes erholte
+  Fenster, nach wie vielen Tagen ab seinem Tief die Benchmark wieder auf
+  ihrem Hoch stand („Erholt: nach 94 Tagen“); ein laufendes oder ein
+  manuelles Fenster zeigt „—“.
+- **Die Größen sind Apples Widget-Familien** (Sprint 32; Ergänzung von
+  ADR-0062 vom 25.11.2026, Punkt 3): **S** (3 Spalten mal 2 Zeilen),
+  **M** (6 × 2), **L** (6 × 4) und **XL** (12 × 4, die volle Breite), jede
+  ein Vielfaches von S. Im Raster ist jede Zeile fest 7rem hoch: Keine
+  Zeile wächst mit ihrem Inhalt, ein Widget zeigt also, was in seine Kachel
+  passt, und das Raster liest sich in ruhigen Reihen. Wo das Dashboard
+  schmaler als 900 px ist (ein aufgeklapptes Telefon, ein Tablet, ein
+  kleineres Fenster neben der Seitenleiste), wachsen die Zeilen stattdessen
+  ab 7rem mit ihrem Inhalt, sodass in einer schmaleren Kachel nichts
+  abgeschnitten wird. Unter 600 px nimmt
+  jede Größe die volle Breite (zwei S nebeneinander waren auf einem
+  zugeklappten Telefon zu schmal; 02.12.2026). Ein Dashboard, das vor Sprint 32
+  gespeichert wurde, wird auf den Familien gelesen (S bleibt S, W wird M,
+  M und T werden L, L wird XL, die Zeilen verdoppelt), geordnet wie im
+  Bearbeitungsmodus und beim nächsten Speichern so gespeichert.
+- **„Zeile“** (Sprint 32) ist eine weitere Größe, für einen Abschnitt
+  einer Seite als Widget: die volle Breite und so hoch wie sein Inhalt,
+  jedes Widget danach beginnt darunter; im schmalen Fenster zeichnet es
+  seine kompakte Form, über beide Spalten, wo das Dashboard zwei hat.
+  **Verkaufsrückblick** nimmt sie als Erstes; die Abschnitte von Vermögen
+  folgen.
+- **Ein Inhalt je Größe** (Sprint 34; Ergänzung von ADR-0062 vom
+  03.12.2026). Eine Größe zeigt in jeder Breite dasselbe: Die Breite
+  entscheidet nicht mehr, was ein Widget zeigt. Jedes Widget füllt
+  dieselben Teile in derselben Reihenfolge — seine Titelzeile, seine Zahl,
+  die Zeile der Zahl, seine Begleiter (den Verlauf im Kleinen oder Zahlen
+  nebeneinander), seinen Inhalt (einen Verlauf oder eine Liste) und seinen
+  Fuß —, und im Raster setzen die Widgets, die in einer Reihe beginnen,
+  ihren Titel, ihre Zahl und deren Zeile auf dieselben Linien, so wie die
+  Widgets, die in einer Reihe enden, ihren Fuß. **S** ist die Kurzform:
+  eine Zahl, ihre Zeile, der Verlauf im Kleinen oder ein Begleiter und ein
+  Link, nie eine Liste. **M** fügt seine Begleiter oder eine kurze Liste
+  hinzu: **Gesamtwert** das Ergebnis des Zeitraums, den IRR und die
+  Cashquote; **Datenqualität**, **Fällig**, **Abseits des Ziels** und
+  **Tops und Flops**, jedes seit Sprint 34 mit einem M, die drei
+  schwersten Befunde, die nächsten drei Termine, die drei größten
+  Abweichungen und die drei höchsten und drei niedrigsten Kursrenditen;
+  **Snapshots** die Rendite des eingefrorenen Bestands, die Handelskosten
+  seitdem und was es ausließ; **Kennzahlen** das Ergebnis des Zeitraums,
+  TTWROR und IRR. **L** und **XL** zeichnen den Verlauf, die Tabelle oder
+  die längere Liste. Was nicht in eine Kachel passt, fällt ganz weg —
+  zuerst der Umfang im Fuß, dann ein Begleiter, die letzten Zeilen einer
+  Liste, die letzte Spalte einer Tabelle —, ein Hinweis bricht zwischen
+  seinen Wörtern um, und nur ein Name darf auf „…“ enden. Was jedes Widget
+  in jeder Größe zeigt, mit seinen Bildern, steht im
+  [Widget-Katalog](/de/guides/widgets.html).
+- **Die vier Widgets aus den Abschnitten von Vermögen.**
+  **Wertentwicklung** zeigt in S die TTWROR des Zeitraums und eine Linie
+  seines Tageswerts, in L die Wertlinie mit ihrem niedrigsten und höchsten
+  Wert und ihren Daten, in XL (so in der Vorlage) das gestapelte Chart von
+  Vermögen nach Kategorien; „Ganze Ansicht →“ öffnet das Chart in Vermögen
+  im selben Zeitraum. **Allokation und Drift** zeigt jede Kategorie der
+  obersten Ebene des Steuerungsbaums und Cash mit Ist- und Sollgewicht,
+  Drift mit Balken und, für die Kategorien jenseits von ±5 pp, in der
+  Spalte „≈ zum Soll“ den Betrag, der jede Lücke schlösse (tiefere Ebenen
+  in der Zeile unter der Tabelle, „nur Anzeige, kein Auftrag“): die Drift
+  in Geld mit umgekehrtem Vorzeichen (ADR-0023), nie ein Auftrag; der
+  Plan, gegen den sie misst, steht im Fuß; „Ziele bearbeiten →“ öffnet
+  den Allokations-Tab in Vermögen. **Snapshots** zeigt das Datum des letzten Snapshots, wie viele
+  es gibt und die echte TTWROR seit diesem Datum, mit ihrer Tageslinie;
+  „Vergleichen →“ öffnet seinen Vergleich. **Crashes im Vergleich** zeigt
+  die Crash-Fenster, das neueste zuerst (acht, in L, seiner einen Größe), jedes mit
+  der Rendite des Crash-Benchmarks darüber und der niedrigsten Rendite
+  unter den heute gehaltenen Wertpapieren („Im Depot“) oder im ganzen
+  Katalog („Katalog“), die Zahlen, die die Ranglisten der Fenster
+  antworten (`GET /api/v1/crashes/:key/rankings`); „Alle Fenster →“ öffnet
+  den Risiko-Tab.
+
+Jedes Widget zeichnet genau die Zahlen, die sein Lesezugriff antwortet und
+die Ihr Agent über die API für denselben Umfang und Zeitraum liest. Die
+Widgets der bisherigen Übersicht lesen sich wie folgt.
+
+Sie beantworten „Hat sich etwas
+geändert, braucht etwas meine Aufmerksamkeit?" (ADR-0022). Bei leerer
+Datenbank ist die Seite der Onboarding-Assistent (der geordnete
+Workflow-Pfad, gezeigt, bis das erste Depot mit seinem Verrechnungskonto
+existiert, plus Zähler). Sobald Transaktionen existieren, zeigt
+**Gesamtwert** eine **Wert-Karte, eingegrenzt auf die Ansicht des
+Dashboards** — **Alles**, wenn keine gesetzt ist
+(ADR-0024: Ansichten, nicht Portfolios, sind das, worüber die Übersicht
+aggregiert) — mit dem Gesamtwert inkl. Cash und der TTWROR seit
+Jahresbeginn als Änderungssignal, auf der Karte in Worten („seit
+Jahresbeginn“), denn die Karte ist ein Link und hat keinen Platz für ein ⓘ. Die
+Summe zählt nur, was sich bewerten lässt, und **unter
+der Karte nennt ein Hinweis, was sie auslässt** (Issue #1081, UX-DR25): die
+Verrechnungskonten, deren Währung keinen Wechselkurs zur Basiswährung hat,
+je mit ihrem Saldo in der eigenen Währung, die gehaltenen Positionen ohne
+Preis und die gehaltenen Positionen mit Preis, aber ohne Wechselkurs, je mit
+ihrem Preis in der eigenen Währung, als Kurs bezeichnet („Harborline Freight
+(Kurs 12,40 USD)“) — „Nicht in der Summe: 2
+Verrechnungskonten ohne Wechselkurs zu EUR — USD Settlement (1.850,00 USD),
+US Broker (60,00 USD) · 1 gehaltene Position ohne Preis — Placeholder
+Anleihe 2031 3,25%. Details in Vermögen →". Jede Gruppe nennt höchstens
+sechs Namen, dann „+N"; ein Konto mit Saldo null lässt nichts aus und wird
+nicht genannt; der Link öffnet das Vermögen, dessen Datenqualitäts-Abschnitt
+„Wechselkurse synchronisieren" anbietet. Der Link und die Karte selbst
+öffnen das Vermögen im Zeitraum der Karte, seit Jahresbeginn
+(`/portfolio?period=ytd`, beim Ankommen gelesen; ein gewöhnlicher Besuch
+öffnet im Zeitraum, den Sie in diesem Browser zuletzt gewählt haben, sonst bei
+1J), und in der Ansicht, die
+Sie dort zuletzt gewählt haben: Ist sie nicht die, die die Karte zählt,
+sagt der Hinweis das vor dem Link („Vermögen ist gerade auf die Ansicht „Nur
+Neuzugang“ eingegrenzt; diese Summe zählt „Alles“."), und nichts wird für
+Sie gewählt (Issue #1122). Lässt die Summe nichts aus, gibt es
+keinen Hinweis; merkt sich Vermögen trotzdem eine andere Ansicht, sagt
+das eine ruhige Zeile unter der Summe (Issue #1222). Zwei Wertpapiere
+gleichen Namens im Hinweis werden je mit dem genannt, was sie
+unterscheidet, „Twin Fonds · ISIN DE0000000201“ (Issue #1320). Das breite Widget trägt die
+**Kennzahlenleiste** aus Issue #798 (TTWROR mit IRR, Cashquote, letzte
+Buchung, Kursaktualität) nicht mehr: Seit Sprint 32 zeigt jede Größe mehr
+von der Summe, nicht vier andere Antworten in ihrem Rahmen (Board
+ux-design-2026-11-25-sprint32/01 ④); die kompakte Form auf dem Telefon
+behält ihre Zeilen vorerst —
+das Widget **Verkaufsrückblick**, die bisherige Karte **Abgeschlossene
+Trades** (UX-DR2 in der Fassung vom 2026-10-01, Issue #984): die fünf zuletzt abgeschlossenen
+Rundläufe, neueste zuerst, je mit Verkaufsdatum und Haltedauer, dem
+realisierten Ergebnis in der Basiswährung in seiner Vorzeichenfarbe und
+darunter der Rendite — **pro Jahr** („p. a.") ab 365 Tagen Haltedauer und
+wo ein Zinssatz die Zahlungen löst, **über die ganze Haltedauer** („gesamt")
+sonst, wie die Basiszeile sagt —, jede Zeile verlinkt auf
+den Trades-Tab ihres Wertpapiers, und **Alle Trades →** in der Fußzeile des Widgets
+führt zur Facette Trades. Ihre Basiszeile sagt, dass sie **alle Depots
+unabhängig von der Ansicht** abdeckt: der Rest der Übersicht folgt der
+gewählten Ansicht, die Trades nicht. Sie zeigt Ergebnisse, keine Aktivität,
+und fehlt, solange kein Trade abgeschlossen ist; ein Verkauf ohne
+gespeicherten Kurs an seinem Schlussdatum wird auf der Karte genannt, das
+Nachladen steht unter Alle Trades, und dieser Hinweis beschließt die Notiz,
+gleich nach den Sätzen, denen er hilft; zwei Wertpapiere gleichen Namens
+werden je mit ihrer ISIN genannt (Issue #1320) — eine Liste
+**Ziel-Abweichungen** (Issue #718 — die Karte ist nach ihrem Inhalt benannt,
+gemäß UX-DR21) — jede Kategorie mit Ziel, deren Allokations-Drift
+**±5 Prozentpunkte** überschreitet (ADR-0023-Vorzeichen: positiv =
+übergewichtet), schlimmste zuerst, jede Zeile mit einem dekorativen
+Drift-Balken um die Null neben ihrem Text und verlinkt in den Tab
+„Allokation & Ziele" des Vermögens-Bereichs, unter einer Basiszeile, die Ansicht,
+Klassifikationsbaum und aktiven Plan nennt, gegen den die Drift gerechnet
+wird (oder dass mehrere Pläne aktiv sind oder keiner) — und die
+**Datenqualitätszeile**: ein Hinweis,
+der die **gehaltenen** Wertpapiere ohne aktuellen Kurs, Anlageklasse oder
+Logo, die gehaltenen auf zwei Skalen bepreisten Anleihen und die gehaltenen
+Wertpapiere, deren Kurse nicht zu ihren eigenen Buchungen passen, aufzählt
+(„19 gehaltene Wertpapiere ohne Kurs seit 7 Tagen (im Katalog 26) · 4 ohne
+Anlageklasse · 35 ohne Logo (im Katalog 47) · eine gehaltene Anleihe auf
+zwei Skalen bepreist · 2 gehaltene Wertpapiere, deren Kurse nicht zu ihren
+Buchungen passen"). **Jede Menge von Wertpapieren zählt zuerst die
+gehaltenen** (Issue #1417, kehrt die katalogweite Zahl aus Issue #1081
+um): Ihr Zähler verlinkt auf die exakt darauf vorgefilterte
+Wertpapierliste mit gesetztem Chip *Im Bestand* (`holding=held`), und wo
+der ganze Katalog mehr enthält, folgt „(im Katalog n)" als eigener Link
+auf die Liste ohne den Chip; ein verkauftes Wertpapier, das Sie nicht
+stillgelegt haben, hält die Zeile so nicht mehr offen. Ein Zähler N öffnet
+eine Liste von N: Die Zähler für veraltete Kurse und fehlende Logos und
+ihre Listen lassen Benchmarks und stillgelegte Wertpapiere aus, der Zähler
+für fehlende Anlageklassen und seine Liste lassen stillgelegte Wertpapiere
+aus und behalten Benchmarks, und die Menge für zwei Skalen (Issue #1068)
+umfasst mit Absicht den ganzen Katalog und behält beide, verkaufte Anleihen
+eingeschlossen, denn die gebuchte Geschichte einer solchen Anleihe — ihre
+früheren Werte und ihr realisiertes Ergebnis — liegt hundertfach daneben,
+ob sie gehalten wird oder nicht; die Zeile zählt ihre gehaltenen Anleihen,
+die Zahl des Katalogs in Klammern. Die Menge der Wertpapiere, deren Kurse
+nicht zu ihren Buchungen passen (Issue #1101), enthält auch verkaufte
+Wertpapiere (Issue #1414), lässt Benchmarks aus und behält ein gehaltenes
+stillgelegtes Wertpapier. Diese beiden Befunde sagen nach ihrem Link auch,
+was sie mit der Summe darüber machen (Issue #1121): „— sie zählt in der
+Summe oben hundertfach zu hoch oder zu niedrig" und „— ihr Wert in der
+Summe oben oder ihr Einstand ist daher falsch"; jedes gezählte Wertpapier
+wird gehalten, steht also in der Summe. Die Wertkarte selbst schweigt, denn
+eine solche Zeile steht in der Summe, nicht außerhalb. Nach ihnen (Issue
+#1415) zählt die Zeile die gehaltenen Wertpapiere, deren Kursanbieter eine
+andere Währung meldet als ihre eigene („2 gehaltene Wertpapiere, deren
+Anbieter eine andere Währung meldet als ihre eigene — ihre Kurse sind
+womöglich in der falschen Währung gespeichert; ihr Wert in der Summe oben
+ist daher falsch"), mit Link auf `?dq=currency_mismatch&holding=held`; die
+Menge lässt Benchmarks und stillgelegte Wertpapiere aus, außer einem noch
+gehaltenen stillgelegten, und ein Wertpapier, für das noch keine
+Synchronisierung eine Währung gelesen hat, ist noch unbekannt und wird nie
+gezählt. Seit Sprint 35 (Issue #1494) zählt sie danach die gehaltenen
+Wertpapiere, die mit einer Anlageklasse außerhalb der Liste gespeichert
+sind („ein gehaltenes Wertpapier, dessen gespeicherte Anlageklasse keine
+der Klassen ist — die Aufteilung nach Anlageklasse ordnet es keiner Klasse
+zu“), mit Link auf `?dq=asset_class_outside_set&holding=held` und der Zahl
+des Katalogs daneben. Ein Befund erscheint nur, solange seine gehaltene
+Zahl größer als
+null ist: Ist jede gehaltene Zahl 0, nennt die Zeile kein Wertpapier, auch
+wenn der Katalog noch verkaufte oder nie gehaltene enthält; diese bleiben
+unter **Wertpapiere** über die Chips der Datenqualität (*Kurs veraltet*,
+*Kein Kurs*, *Kein Wechselkurs*, *Währung abweichend*, *Ohne
+Anlageklasse*) und `?dq=missing_logo`, `?dq=two_scales`,
+`?dq=implausible_quote` oder `?dq=asset_class_outside_set` erreichbar, und
+für Ihren Agenten über
+`GET /api/v1/securities?data_quality=…` (`holding_status=held` liefert die
+Zahl der Übersicht). Fünf Befunde aus dem Hauptbuch
+schließen die Zeile (Sprint 23), jeder nur, wenn sein Zähler größer als null
+ist, und jeder verlinkt auf die Transaktionshistorie, gefiltert auf genau
+seine Zeilen (`?dq=`, beschrieben bei der Historie): „eine Buchung, deren
+Betrag nicht zu Menge × Preis, Gebühren und Steuern passt — Kontostand und
+Einstand lesen daher verschiedene Beträge", „ein Kauf oder Verkauf in
+Fremdwährung mit Wechselkurs, aber ohne Betrag — er bucht Menge × Preis
+ohne Umrechnung aufs Konto", „ein Split, dem ein Portfolio fehlt, das
+das Wertpapier hielt — dort sind die Lots geteilt, der Bestand nicht",
+seit #1490 „eine Umbuchung zwischen Konten zweier Währungen — sie bewegt
+einen Betrag in zwei Währungen" und, seit #1509, „eine Buchung mit Datum
+nach heute — sie zählt ab ihrem Datum". Jeder
+Zähler ist die Zahl der Zeilen, die der passende API-Read liefert
+(`GET /api/v1/transactions/cash_mismatch`, `…/rate_only`,
+`GET /api/v1/splits/incomplete`, `…/cross_currency_transfer`,
+`…/dated_ahead`); sie zählen Buchungen, nicht Wertpapiere,
+und werden nicht auf die gehaltenen eingeschränkt. Der Befund,
+der die Zeile eröffnet, trägt das Substantiv („4 gehaltene Wertpapiere ohne
+Anlageklasse"). Der Hinweis nimmt die höchste vorhandene Stufe an: Problem,
+solange eine Anleihe auf zwei Skalen bepreist ist, die Kurse eines
+gehaltenen Wertpapiers nicht zu seinen Buchungen passen, ein Anbieter eine
+andere Währung meldet oder einer der vier Hauptbuch-Befunde außer einer
+Buchung mit Datum nach heute steht, Achtung, solange ein Kurs veraltet ist,
+die Anlageklasse eines gehaltenen Wertpapiers außerhalb der Liste liegt
+oder eine Buchung nach heute datiert ist, sonst
+Hinweis, jeweils nach den gehaltenen Zahlen.
+Die Zeile erscheint nur, wenn mindestens ein Zähler größer als null ist;
+saubere Bestände und ein sauberes Hauptbuch zeigen nichts (kein grünes
+„alles in Ordnung"). Die Daten
+der Karte **Fällig** folgen der Oberflächensprache (15.10.2026 auf
+Deutsch). Es gibt bewusst keinen Aktivitäts-Feed: die forensischen Details
+gehören dem Audit-Journal, und die Karte Abgeschlossene Trades zeigt, was
+ein Verkauf realisiert hat, nie die Buchung selbst.
+
+Das Widget **Tops und Flops** (FR-59, ADR-0061) beantwortet „was hat sich
+bewegt, und was hieß das für mich?“ für denselben Umfang wie die Wert-Karte — die
+Standard-Ansicht, sonst **Alles**. Sein Fenster — **Tag**, **Woche**,
+**Monat**, **Quartal**, **YTD** oder **1J**, jeweils bis heute — ist der
+Zeitraum des Dashboards (oder die Festlegung des Widgets) nach der Regel
+oben: 1T ist Tag, 1W Woche, 1M Monat, 3M und 6M Quartal, YTD YTD, und 1J,
+3J, 5J und Max sind 1J, ein Kalenderzeitraum sein Monat, Quartal oder Jahr;
+eigene Zeitraum-Chips hat das Widget nicht mehr (Sprint 31,
+ADR-0062 §5). Zwei Spalten stehen nebeneinander, wo
+das Widget breit genug ist (sonst untereinander), je mit **Höchste** über
+**Niedrigste**, je fünf (unter zehn teilt sich die Liste, kein Name steht in
+beiden Hälften, und zwei in jedem Merkmal gleiche Wertpapiere stehen in
+derselben Hälfte): **Kursrendite**, jedes heute im
+Umfang gehaltene Wertpapier mit seiner Rendite in EUR aus den gespeicherten
+Schlusskursen — bei **Tag** seit dem vorigen Schlusskurs jedes Wertpapiers,
+höchstens 7 Tage vor seinem letzten,
+die beiden Daten unter dem Namen („Do 12.11.2026 → Fr 13.11.2026“), sonst
+„letzter Kurs …“, wo dieser Schlusskurs vor heute liegt — und **Beitrag**,
+jede Position mit dem, was sie über das Fenster in EUR beigetragen oder
+gekostet hat, gezählt wie **Beitrag je Position** in Vermögen, eine im
+Fenster verkaufte Position eingeschlossen und als **verkauft** markiert.
+Unter jeder Liste steht, was keine Zahl hat: „2 ohne Kursrendite: 1 ohne
+Kurs zu Beginn, 1 ohne Wechselkurs“, „1 Position an keinem Tag des
+Zeitraums bewertet“ und „1 Position ohne Beitrag im Zeitraum“ (bei **Tag**
+„an ihrem Tag“): Ein Beitrag von genau 0,00, etwa der eines Fonds
+ohne gespeicherten Kurs, der an jedem Tag zu seinem Handelspreis bewertet
+ist, steht in keiner Hälfte, sonst füllen solche Fonds die **Niedrigsten**;
+nichts wird mit einer Null gerankt, die es nicht hat. Eine Position, die an
+manchen Tagen des Fensters keinen Preis hatte, zählt an diesen Tagen null,
+wie in Vermögen, und bleibt gerankt, mit der Marke „3 Tage mit 0 bewertet“ —
+ein Gewinn aus solchen Tagen kann unter **Höchste** stehen, markiert.
+Das ⓘ nennt Ansicht, Fenster und Daten und die Methode. Der Schalter
+**Kursrendite · Beitrag** steht im Kopf des Widgets, und jede Zeile beider
+Ranglisten trägt einen Balken, um null zentriert, so skaliert, dass die
+größte gelistete Zahl 45 % füllt; in S zeigt das Widget die zwei höchsten
+und die zwei niedrigsten Kursrenditen mit ihren Balken. Jeder Name öffnet
+sein Wertpapier; **In Vermögen →** öffnet
+Vermögen mit dem Fenster des Beitrags als benutzerdefiniertem Zeitraum
+(`/portfolio?from=…&to=…`), in der Ansicht, die Vermögen zuletzt zeigte:
+der Link ändert sie nicht. Ist diese Ansicht nicht die der Karte, nennt ein
+Satz im ⓘ beide („Vermögen ist gerade auf die Ansicht „…“
+eingegrenzt; diese Karte zeigt „Alles“.“), wie der Hinweis unter der
+Vermögenskarte. In der kompakten Form zeigt ein Schalter **Höchste** oder
+**Niedrigste**, die Kursrenditen über den Beiträgen. Im Privatsphäre-Modus ist jeder Beitrag verborgen,
+Vorzeichenfarbe, Reihenfolge und Balken bleiben; die Prozente bleiben. Die
+Karte lädt im Hintergrund, mit ihrem Platzhalter, solange sie lädt; eine
+Ansicht ohne Bestände behält die Leiste und sagt „Keine Bestände in dieser
+Ansicht.“. Ihr Agent liest dieselben Ranglisten über
+[API und MCP](/de/integration/api-and-mcp.html#tops-und-flops-je-kalenderfenster-adr-0061)
+(`GET /api/v1/views/:view_id/movers`, `GET /api/v1/movers`,
+`portfolixir.views.movers`); die Zahlen der Karte sind deren Zahlen für
+dasselbe Fenster. Eine Rangliste ordnet Zahlen; sie sagt nicht, was zu
+kaufen oder zu verkaufen ist.
+
+{% include screenshot.html name="dashboard" alt="Die Übersicht: die Wert-Karte, die Kennzahlenleiste, die Karte Abgeschlossene Trades mit vier Rundläufen, die Ziel-Abweichungen, die fälligen Termine und die Datenqualitätszeile" width="1440" height="2160" %}
+
+*Die Übersicht auf dem synthetischen Demo-Datensatz. Jeder Screenshot in
+diesem Handbuch stammt aus diesem Datensatz (`priv/demo`), nie von einer
+echten Instanz.*

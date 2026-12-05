@@ -5,9 +5,8 @@ description: Every dashboard widget in every size it takes, light and dark, with
 lang: en
 lang_en: /guides/widgets.html
 lang_de: /de/guides/widgets.html
+kind: guide
 ---
-
-# Widget Catalogue
 
 Every widget a dashboard can hold, in every size it takes on the grid —
 Apple's families S, M, L and XL, and "Row" — as the app draws it on the
@@ -16,7 +15,7 @@ system's colour scheme). Each widget draws exactly the read its source
 route answers, so your agent reads the same figures over the API and MCP
 for the same view and period. How a dashboard is arranged, and how the
 period and the view reach a widget, is in the
-[handbook](/product-documentation.html#overview-page).
+[handbook](/handbook/overview-and-dashboards.html#overview-page).
 
 ## What each size shows
 
@@ -800,7 +799,7 @@ Wealth's key figures as the owner picked them (board 06, variant A): the
 total incl. cash with its split into securities and cash, the period's
 result, TTWROR and IRR on one line, and under them the value bridge start
 + net flows + result = today with the multiple (for a period that has
-ended, the bridge ends on its last day, "on <date>", and is not set
+ended, the bridge ends on its last day, "on \<date>", and is not set
 against today's total). The bridge is the performance read's own figures
 at the cent; where the rounded cents do not
 add up, the gap is shown, never moved into a figure. **S** draws the total

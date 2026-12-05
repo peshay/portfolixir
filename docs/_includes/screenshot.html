@@ -1,0 +1,34 @@
+{%- comment -%}
+  A picture of the app in the reader's language and theme (Sprint 36 F1,
+  I37). Every screenshot comes in four variants,
+  /screenshots/NAME.LANG.THEME.png (priv/demo/screenshots.mjs): the page's
+  language picks LANG, the reader's system picks the theme, as the layout
+  does for the logo.
+
+  Parameters:
+    name     the picture's name, without language, theme or extension
+    alt      the alt text, the page's own words
+    caption  optional, a caption under the picture
+    lang     optional, the language of the picture; default the page's
+    width    optional, the picture's width in px; default 1440
+    height   optional, the picture's height in px; default 900
+
+  The output is one line, so the include also stands in a Markdown table
+  cell or a list item.
+{%- endcomment -%}
+{%- assign shot_lang = include.lang | default: page.lang | default: 'en' -%}
+{%- assign shot_base = '/screenshots/' | append: include.name | append: '.' | append: shot_lang -%}
+{%- assign shot_width = include.width | default: 1440 -%}
+{%- assign shot_height = include.height | default: 900 -%}
+{%- capture shot -%}
+<figure class="doc-figure">
+<picture>
+<source srcset="{{ shot_base | append: '.dark.png' | relative_url }}" media="(prefers-color-scheme: dark)">
+<img src="{{ shot_base | append: '.light.png' | relative_url }}" alt="{{ include.alt | escape }}" loading="lazy" width="{{ shot_width }}" height="{{ shot_height }}">
+</picture>
+{%- if include.caption %}
+<figcaption>{{ include.caption }}</figcaption>
+{%- endif %}
+</figure>
+{%- endcapture -%}
+{{- shot | strip_newlines -}}

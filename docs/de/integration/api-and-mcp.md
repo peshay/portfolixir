@@ -2201,7 +2201,7 @@ außerhalb und speichert Halvings, also ist es in den Profilen `book` und
 Die menschliche Ansicht ist der Chart des Wertpapiers (**Zyklen**), der
 Bearbeiten-Dialog des Wertpapiers (**Halving-Kette**, **Jetzt lesen**) und
 die Zyklus-Karte der Übersicht; siehe
-[Halving-Zyklen im Chart](../product-documentation.html#halving-zyklen-im-chart-adr-0059-adr-0060).
+[Halving-Zyklen im Chart](/de/handbook/securities.html#halving-zyklen-im-chart-adr-0059-adr-0060).
 
 ### Anleihen: Stammdaten und Anleihe-Lesung (ADR-0052)
 
@@ -2316,7 +2316,7 @@ Schritt von der Story zum Wissen, nämlich `notes.append` mit einer
 [Wertpapier-Termin](#wertpapier-termine-adr-0048) und den News-Block des
 [Dossiers](#das-positionsdossier-fr-49). Die menschliche Sicht ist die Seite
 Nachrichten und der Reiter Nachrichten jedes Wertpapiers
-([Produktdokumentation](../product-documentation.html#nachrichten)): Jeder
+([Produktdokumentation](/de/handbook/news.html#nachrichten)): Jeder
 Bereich liest, was der Lesezugriff derselben Anfrage antwortet; der einzige
 Schreibzugriff der Seite ist die Zuordnung unten, der des Reiters ein
 Research-Eintrag aus einer Story; Feeds und Quellen werden nur hier
@@ -2943,7 +2943,7 @@ Beispiel-Antwort für Kurssynchronisierung:
   früheren Namen trägt, antwortet `422` mit `errors.name`.
 - `DELETE /api/v1/cash_accounts/:id/former_names?name=` entfernt einen
   früheren Namen, journalisiert, und antwortet mit dem Konto
-  (`portfolixir.cash_accounts.remove_former_name`). Ein Import, der '<name>'
+  (`portfolixir.cash_accounts.remove_former_name`). Ein Import, der '\<name>'
   noch nennt, legt dann ein neues Konto an. Ein Name, den das Konto nicht
   trägt, antwortet `404`, ein fehlender `name` `422`. Ein Name, der vor der
   Ablehnung unsichtbarer Zeichen gespeichert wurde, darf in der Schreibweise
@@ -3108,7 +3108,7 @@ Beispiel-Antwort für Kurssynchronisierung:
 - `DELETE /api/v1/securities_accounts/:id/former_names?name=` entfernt einen
   früheren Namen eines Depots, journalisiert, und antwortet mit dem Depot
   (`portfolixir.securities_accounts.remove_former_name`). Ein Import, der
-  '<name>' noch nennt, legt dann ein neues Depot an. Der Name wird wie beim
+  '\<name>' noch nennt, legt dann ein neues Depot an. Der Name wird wie beim
   Geldkonto getroffen, die Schreibweise `[U+XXXX]` eingeschlossen.
 - `DELETE /api/v1/securities_accounts/:id` löscht ein Wertpapierkonto, auf das
   keine Transaktion über eines ihrer beiden Konten verweist. Sonst liefert es
@@ -3496,7 +3496,7 @@ Beispiel-Payloads für Konten:
   stores its cash"); der angegebene Betrag muss zu Menge × Kurs plus Gebühren und
   Steuern bei einem Kauf, abzüglich bei einem Verkauf, passen, sonst
   antwortet sie mit 422 "does not match quantity × price, fees and taxes —
-  expected <Betrag>". Passen heißt: beide Seiten auf zwei Stellen gerundet,
+  expected \<Betrag>". Passen heißt: beide Seiten auf zwei Stellen gerundet,
   wie ADR-0053 §2 eine importierte Zeile vergleicht, höchstens 0,01 plus
   |Menge| × eine halbe Einheit der letzten Stelle des Kurses (gelesen auf
   zwei bis sechs Stellen) auseinander, die Rundung eines importierten

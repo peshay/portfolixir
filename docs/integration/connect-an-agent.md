@@ -40,7 +40,7 @@ quote there; only the admin tools `remove_former_name` and
 that only reports. `label` lists only `portfolixir.news.unlabeled` and
 `portfolixir.news.label_put`, which the other three do not list: it is for a
 labeller's script that runs its own companion with its own named token
-(ADR-0056 §7; [Running a labeller](../product-documentation.html#running-a-labeller)),
+(ADR-0056 §7; [Running a labeller](/handbook/news.html#running-a-labeller)),
 so the Compose stack's companion stays on the agent's profile. A profile
 narrows the companion, not the API token: an agent
 with a shell and the token can still call every route of the API. The admin
@@ -108,8 +108,9 @@ issues no `Mcp-Session-Id`, builds a fresh server for every request, and sends
 no notification between requests. An MCP client handles all of this once the
 URL and the header are set.
 
-Every request carries the header `Authorization: Bearer
-<PORTFOLIXIR_MCP_TOKEN>`. A wrong token answers `401`, and repeated wrong
+Every request carries the header
+`Authorization: Bearer <PORTFOLIXIR_MCP_TOKEN>`. A wrong token answers `401`,
+and repeated wrong
 tokens from one address lock that address for a growing time, answered `429`;
 the lock answers only wrong tokens: a correct token passes while it lasts
 (#974). Behind the published port every client on the host is that one

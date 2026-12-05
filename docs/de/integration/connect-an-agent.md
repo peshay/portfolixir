@@ -45,7 +45,7 @@ beseitigen sie.
 `portfolixir.news.unlabeled` und `portfolixir.news.label_put`, die die anderen
 drei nicht listen: Es ist für das Skript eines Labellers, das einen eigenen
 Begleitdienst mit eigenem benannten Token betreibt (ADR-0056 §7;
-[Einen Labeller betreiben](../product-documentation.html#einen-labeller-betreiben)),
+[Einen Labeller betreiben](/de/handbook/news.html#einen-labeller-betreiben)),
 sodass der Begleitdienst des Compose-Stacks beim Profil des Agenten bleibt.
 Ein Profil schränkt den Begleitdienst ein,
 nicht das API-Token: Ein Agent mit einer Shell und dem Token kann weiterhin
@@ -115,8 +115,9 @@ zustandslos: Er vergibt keine `Mcp-Session-Id`, baut für jede Anfrage einen
 frischen Server und sendet zwischen Anfragen keine Benachrichtigung. Ein
 MCP-Client erledigt das alles, sobald URL und Header gesetzt sind.
 
-Jede Anfrage trägt den Header `Authorization: Bearer
-<PORTFOLIXIR_MCP_TOKEN>`. Ein falsches Token ergibt `401`, und wiederholt
+Jede Anfrage trägt den Header
+`Authorization: Bearer <PORTFOLIXIR_MCP_TOKEN>`. Ein falsches Token ergibt
+`401`, und wiederholt
 falsche Tokens von einer Adresse sperren diese Adresse für eine wachsende
 Zeit, beantwortet mit `429`; die Sperre trifft nur falsche Tokens: Ein
 richtiges Token kommt durch, solange sie gilt (#974). Hinter dem

@@ -173,7 +173,7 @@ which has no plan and no close-out.
   (Sprint 19 plan D-14); filing every finding as its own story made Sprint
   21 file 96 and close 76, while the same reviews found the defects that
   mattered (#1291, #1269, #1292) (ADR-0026, amendment of 2026-11-01).
-- **A polish list is one `tracking` issue per screen** ("Polish: <screen>"),
+- **A polish list is one `tracking` issue per screen** ("Polish: \<screen>"),
   a checklist with one line per finding and its source. A story that
   touches the screen fixes the list's lines on its branch; a planned polish
   pass takes one screen at a time as one test-first story, one functional

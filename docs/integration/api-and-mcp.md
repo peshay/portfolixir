@@ -2018,7 +2018,7 @@ host and stores halvings, so it is in the `book` and `full` profiles, not in
 
 The human view is the security's chart (**Cycles**), the security's edit
 dialog (**Halving chain**, **Read now**) and the Overview's cycle card; see
-[Halving cycles on the chart](../product-documentation.html#halving-cycles-on-the-chart-adr-0059-adr-0060).
+[Halving cycles on the chart](/handbook/securities.html#halving-cycles-on-the-chart-adr-0059-adr-0060).
 
 ### Bonds: master data and the bond reading (ADR-0052)
 
@@ -2120,7 +2120,7 @@ story to knowledge, which is the [research log](#research-log-adr-0044)'s
 `notes.append` with a `cluster_id`, a [security event](#security-events-adr-0048)'s
 `news_id` and the [dossier](#the-position-dossier-fr-49)'s news block. The
 human view is the News page and each security's News tab
-([Product documentation](../product-documentation.html#news)): each region
+([Product documentation](/handbook/news.html#news)): each region
 reads what the read of the same request answers; the page's one write
 is the assignment below, the tab's a research entry from a story; feeds
 and sources are registered, changed and removed here only, and the page
@@ -2689,7 +2689,7 @@ Example quote sync response:
 - `DELETE /api/v1/cash_accounts/:id/former_names?name=` removes one former
   name, journaled, and answers the account
   (`portfolixir.cash_accounts.remove_former_name`). An import that still names
-  '<name>' will then create a new account. A name the account does not carry
+  '\<name>' will then create a new account. A name the account does not carry
   answers `404`, a missing `name` `422`. A name stored before invisible
   characters were refused may be given in the spelling the MCP companion
   lists it in, each such character written `[U+XXXX]`; a stored name of those
@@ -2838,7 +2838,7 @@ Example quote sync response:
 - `DELETE /api/v1/securities_accounts/:id/former_names?name=` removes one
   former name of a depot, journaled, and answers the depot
   (`portfolixir.securities_accounts.remove_former_name`). An import that still
-  names '<name>' will then create a new depot. The name is matched as for a
+  names '\<name>' will then create a new depot. The name is matched as for a
   cash account, the `[U+XXXX]` spelling included.
 - `DELETE /api/v1/securities_accounts/:id` deletes a securities account that
   no transaction references through either leg. Otherwise it returns
@@ -3186,7 +3186,7 @@ Example account payloads:
   ("is required when quantity, price, fees, taxes or buy/sell change on a
   booking that stores its cash"); the stated cash must agree with quantity × price
   plus fees and taxes on a buy, less them on a sale, or it answers 422
-  "does not match quantity × price, fees and taxes — expected <amount>".
+  "does not match quantity × price, fees and taxes — expected \<amount>".
   Agree means: both sides rounded to two places, as ADR-0053 §2 compares an
   imported row, apart by at most 0.01 plus |quantity| × half a unit of the
   price's last digit (read at two to six places), the rounding an imported

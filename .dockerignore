@@ -94,6 +94,11 @@
 # A tool that writes to an unset path variable creates this directory
 /undefined/
 
+# The docs site's local build and its bundle (Sprint 36 S6)
+/_site/
+/.github/docs-site/vendor/
+/.github/docs-site/.bundle/
+
 # Build context only: logs and temp files
 /log
 /tmp

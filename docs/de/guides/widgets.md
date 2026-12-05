@@ -5,9 +5,8 @@ description: Jedes Dashboard-Widget in jeder Größe, hell und dunkel, mit dem, 
 lang: de
 lang_en: /guides/widgets.html
 lang_de: /de/guides/widgets.html
+kind: guide
 ---
-
-# Widget-Katalog
 
 Jedes Widget, das ein Dashboard halten kann, in jeder Größe, die es im
 Raster annimmt — Apples Familien S, M, L und XL und „Zeile“ —, so wie die
@@ -816,7 +815,7 @@ Variante A): der Gesamtwert inkl. Cash mit seiner Aufteilung in
 Wertpapiere und Cash, Ergebnis, TTWROR und IZF des Zeitraums in einer
 Zeile und darunter die Wertbrücke Anfang + Nettoflüsse + Ergebnis = heute
 mit dem Multiplikator (bei einem abgelaufenen Zeitraum endet die Brücke an
-dessen letztem Tag, „am <Datum>“, und wird nicht mit dem heutigen
+dessen letztem Tag, „am \<Datum>“, und wird nicht mit dem heutigen
 Gesamtwert verglichen). Die Brücke zeigt die Zahlen der Wertentwicklung
 selbst auf den Cent; wo die gerundeten Cents nicht aufgehen, steht die
 Differenz daneben, nie in eine Zahl verschoben. **S** zeichnet den

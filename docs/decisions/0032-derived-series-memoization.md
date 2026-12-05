@@ -245,7 +245,7 @@ The honesty rules are therefore load-bearing, not decoration:
   number is never left standing as if it had been confirmed.
 
 Precedent inside this repo: the tax trim budget shipped in the same batch
-already states "as of <date>" plus a stale marker, for the same reason (a
+already states "as of \<date>" plus a stale marker, for the same reason (a
 number that decays without the maintainer acting). This reuses that pattern
 rather than inventing a second one.
 

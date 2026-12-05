@@ -17,7 +17,7 @@ description: "Decision for I24 (FR-54). A crash window is a peak-to-trough decli
 - **Answers:** FR-54 (`epics.md`); idea I24
   (`_bmad-output/planning-artifacts/ideas.md`), as the owner narrowed it on
   2026-11-07 and drew it on idea board
-  [03](../../_bmad-output/planning-artifacts/design-language/mockups/ux-design-2026-11-06-ideas-i23-i24/03-crash-rankings--light.png);
+  [03](https://github.com/peshay/portfolixir/blob/main/_bmad-output/planning-artifacts/design-language/mockups/ux-design-2026-11-06-ideas-i23-i24/03-crash-rankings--light.png);
   the Sprint 27 plan's D-9, which owes this record to the Sprint 28
   planning PR and leaves it four points (the benchmark the rule reads,
   overlapping manual windows, the recovery span, a fixed 10 %).
@@ -304,7 +304,7 @@ Sprint 27 plan's D-9; idea board 03.
 
 **Adopted by the merge of the Sprint 29 planning PR**, before the build.
 Drawing §9's planning board
-([01](../../_bmad-output/planning-artifacts/design-language/mockups/ux-design-2026-11-12-sprint29/01-crash-section--light.png))
+([01](https://github.com/peshay/portfolixir/blob/main/_bmad-output/planning-artifacts/design-language/mockups/ux-design-2026-11-12-sprint29/01-crash-section--light.png))
 found five places where this record says less than a build needs, or
 something the code does not do. None books or corrects a stored money
 figure; each is decided here with its reason and flips by a comment.

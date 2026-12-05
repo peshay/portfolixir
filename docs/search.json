@@ -1,0 +1,77 @@
+---
+layout: null
+permalink: /search.json
+---
+{%- comment -%}
+  The search index (Sprint 36 S4), written by the build: every page of each
+  language's navigation, once per language, with its title, url, area, its first words,
+  and for each h2 and h3 its heading, its id and the first words under it,
+  and the terms the page sets in bold. docs/assets/docs-search.js filters
+  it on the page; nothing is asked of any other server.
+
+  A page's content is rendered HTML once the page has been built and its
+  Markdown source before; markdownify turns either into HTML (kramdown keeps
+  HTML blocks as they are), so the index does not depend on the order the
+  build renders pages in.
+{%- endcomment -%}
+[
+{%- assign first_entry = true -%}
+{%- assign languages = "en,de" | split: "," -%}
+{%- for lang in languages -%}
+  {%- assign seen = "|" -%}
+  {%- if lang == "de" -%}
+    {%- assign nav = site.data.navigation_de -%}
+  {%- else -%}
+    {%- assign nav = site.data.navigation -%}
+  {%- endif -%}
+  {%- for group in nav -%}
+    {%- for item in group.items -%}
+      {%- assign path = item.url | split: "#" | first -%}
+      {%- assign key = "|" | append: path | append: "|" -%}
+      {%- if seen contains key -%}{%- continue -%}{%- endif -%}
+      {%- assign seen = seen | append: path | append: "|" -%}
+      {%- assign lookup = path -%}
+      {%- if path == "/index.html" -%}{%- assign lookup = "/" -%}{%- endif -%}
+      {%- if path == "/de/index.html" -%}{%- assign lookup = "/de/" -%}{%- endif -%}
+      {%- assign target = site.pages | where: "url", lookup | first -%}
+      {%- unless target -%}{%- continue -%}{%- endunless -%}
+      {%- if target.shell == "home" -%}
+        {%- assign html = "" -%}
+      {%- else -%}
+        {%- assign html = target.content | markdownify -%}
+      {%- endif -%}
+      {%- assign intro_html = html | split: "<h2" | first | split: "<h3" | first -%}
+      {%- assign intro = intro_html | strip_html | normalize_whitespace | truncatewords: 40, "" -%}
+      {%- if intro == "" -%}{%- assign intro = target.description -%}{%- endif -%}
+      {%- unless first_entry -%},{%- endunless -%}
+      {%- assign first_entry = false %}
+{"lang":{{ lang | jsonify }},"title":{{ item.title | jsonify }},"url":{{ path | jsonify }},"area":{{ group.title | jsonify }},"text":{{ intro | jsonify }},"sections":[
+      {%- assign heads = html | replace: "<h3", "<h2" | split: "<h2" -%}
+      {%- assign first_section = true -%}
+      {%- for chunk in heads offset: 1 -%}
+        {%- assign parts = chunk | replace: "</h3>", "</h2>" | split: "</h2>" -%}
+        {%- assign head = parts | first -%}
+        {%- assign id = "" -%}
+        {%- if head contains 'id="' -%}
+          {%- assign id = head | split: 'id="' | last | split: '"' | first -%}
+        {%- endif -%}
+        {%- assign heading = "<h2" | append: head | append: "</h2>" | strip_html | normalize_whitespace -%}
+        {%- assign body = chunk | remove_first: head | strip_html | normalize_whitespace | truncatewords: 30, "" -%}
+        {%- unless first_section -%},{%- endunless -%}
+        {%- assign first_section = false -%}
+        {"h":{{ heading | jsonify }},"id":{{ id | jsonify }},"t":{{ body | jsonify }}}
+      {%- endfor -%}
+],"terms":
+      {%- assign terms = "" -%}
+      {%- assign bolds = html | split: "<strong>" -%}
+      {%- for bold in bolds offset: 1 -%}
+        {%- assign term = bold | split: "</strong>" | first | strip_html | normalize_whitespace -%}
+        {%- if term.size > 2 and term.size < 60 -%}
+          {%- assign terms = terms | append: term | append: "|" -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ terms | split: "|" | uniq | join: " · " | jsonify }}}
+    {%- endfor -%}
+  {%- endfor -%}
+{%- endfor %}
+]

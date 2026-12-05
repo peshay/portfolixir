@@ -5,9 +5,8 @@ description: Worked use cases for grouping wealth with buckets and views.
 lang: en
 lang_en: /guides/buckets-and-views.html
 lang_de: /de/guides/buckets-and-views.html
+kind: guide
 ---
-
-# Buckets & Views Guide
 
 Portfolixir groups wealth with two tools instead of portfolios: a
 **bucket** is a label on depots and cash accounts, a **view** is a saved
@@ -17,7 +16,7 @@ clicks, so an existing setup maps onto the model instead of being
 reverse-engineered. The reasoning behind the model is recorded in
 [ADR-0024](/decisions/0024-buckets-and-views-replace-portfolios-in-the-ui.html);
 the reference description lives in the
-[product documentation](/product-documentation.html#accounts-and-depots).
+[product documentation](/handbook/accounts-and-depots.html#accounts-and-depots).
 
 ## Which do I need — a bucket or a view?
 

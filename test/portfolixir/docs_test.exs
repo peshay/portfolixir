@@ -1,6 +1,7 @@
 defmodule Portfolixir.DocsTest do
   use ExUnit.Case, async: true
 
+  alias Portfolixir.DocsHandbook
   alias Portfolixir.Imports.PortfolioPerformance
   alias Portfolixir.Imports.PortfolioPerformance.CsvParser
   alias Portfolixir.Imports.Preview
@@ -59,12 +60,14 @@ defmodule Portfolixir.DocsTest do
   # Acceptance criteria:
   # - The README shows the logo and CI, Elixir/Phoenix, license, and maintenance support badges.
   # - The README explains what Portfolixir is without stale process language.
+  # - It shows what Portfolixir does in the six groups, not in the flat list
+  #   "What works today" it had before Sprint 36 F3.
   # - The README documents how to start the app from source.
   # - The README links to CONTRIBUTING.md, AGENTS.md, docs, support, and LICENSE.
   test "readme is a concise project entry page without stale process context" do
-    assert File.read!("docs/CNAME") == "portfolixir.app\n"
+    assert DocsHandbook.read!("docs/CNAME") == "portfolixir.app\n"
 
-    readme = File.read!("README.md")
+    readme = DocsHandbook.read!("README.md")
 
     for expected <- [
           "priv/static/images/logo-wordmark.svg",
@@ -85,15 +88,8 @@ defmodule Portfolixir.DocsTest do
       assert readme =~ expected
     end
 
-    for expected <- [
-          "Create securities, one portfolio, and linked cash/depot accounts.",
-          "Record manual buy and sell transactions.",
-          "Review derived holdings, cash balances, and stored quote history.",
-          "Open a security detail chart from local quote history.",
-          "Use `/api/v1` and the MCP companion"
-        ] do
-      assert readme =~ expected
-    end
+    refute readme =~ "## What works today",
+           "the flat list of what works gave way to the six groups (Sprint 36 F3)"
 
     for rejected <- [
           "re" <> "boot",
@@ -109,30 +105,64 @@ defmodule Portfolixir.DocsTest do
     end
   end
 
-  # User story (Sprint 17 A6, #981):
+  # User story (Sprint 17 A6, #981; reordered by Sprint 36 F3, the owner's
+  # intake of 2026-11-18, O4 and O5):
   # As a newcomer landing on the repository, or the agent reading it for them,
-  # I want the first screen to say what Portfolixir is and how my existing
-  # data gets in, before badges, pictures and philosophy,
-  # so that I can tell in one screen whether it fits.
+  # I want the badges where a repository has them, then one intro that says
+  # what Portfolixir is and how my existing data gets in, before philosophy,
+  # and then what it does in the six groups of the docs site, each with a
+  # picture,
+  # so that I can tell in one screen whether it fits, and see it.
   #
   # Acceptance criteria:
-  # - Above the badges the README states what it is (self-hosted, for the
-  #   operator and their agent, no broker connection, no advice) and how data
-  #   gets in: a Portfolio Performance CSV or JSON export on the Imports page,
-  #   the import_converter prompt, booking by hand; that there is no bank or
-  #   broker sync; and that broker-PDF intake is decided but not built.
-  # - No picture but the logo sits above the badges, and it points an agent to
-  #   llms.txt.
+  # - The badges stand right under the logo, before any section.
+  # - Then one intro: "What is Portfolixir" states what it is (self-hosted,
+  #   for the operator and their agent, no broker connection, no advice), and
+  #   "How your data gets in" follows it: a Portfolio Performance CSV or JSON
+  #   export on the Imports page, the import_converter prompt, booking by
+  #   hand; that there is no bank or broker sync; and that broker-PDF intake
+  #   is decided but not built. Neither shows a picture, and they point an
+  #   agent to llms.txt.
+  # - "Why it exists" comes after them, and "What Portfolixir can do" after
+  #   that: the six groups of the start page, each with one picture in the
+  #   reader's theme and a link to its group on the features page.
   # - One line says how the project is built: with LLM coding agents, every
   #   commit owned by an accountable human.
-  test "the README's first screen says what it is and how data gets in" do
-    readme = File.read!("README.md")
-    [first_screen, _rest] = String.split(readme, "[![CI]", parts: 2)
+  #
+  # (Before F3 the intro and "How your data gets in" stood above the badges
+  # and a second intro followed them; "What works today" listed some forty
+  # lines in place of the six groups.)
+  test "the README opens with its badges, one intro and how data gets in, then the six groups" do
+    readme = DocsHandbook.read!("README.md")
+
+    order =
+      Enum.map(
+        [
+          "priv/static/images/logo-wordmark.svg",
+          "[![CI]",
+          "## What is Portfolixir",
+          "## How your data gets in",
+          "## Why it exists",
+          "## What Portfolixir can do",
+          "## Quick start"
+        ],
+        fn marker ->
+          assert {at, _} = :binary.match(readme, marker), marker
+          at
+        end
+      )
+
+    assert order == Enum.sort(order), "the README's opening is out of order"
+
+    [_before, first_screen] = String.split(readme, "## What is Portfolixir", parts: 2)
+    [first_screen, _rest] = String.split(first_screen, "## Why it exists", parts: 2)
     flat = String.replace(first_screen, ~r/\s+/, " ")
 
     for fragment <- [
           "self-hosted",
           "the LLM agent you run",
+          "no broker connection",
+          "no advice",
           "## How your data gets in",
           "Portfolio Performance",
           "CSV or JSON v1",
@@ -147,8 +177,25 @@ defmodule Portfolixir.DocsTest do
       assert flat =~ fragment, fragment
     end
 
-    refute first_screen =~ "![", "a picture above the badges"
-    assert readme =~ "## What is Portfolixir"
+    refute first_screen =~ "<picture>", "a picture in the intro"
+    refute first_screen =~ "![", "a picture in the intro"
+
+    [_before, groups] = String.split(readme, "## What Portfolixir can do", parts: 2)
+    [groups, _rest] = String.split(groups, "\n## ", parts: 2)
+
+    for {title, anchor} <- [
+          {"Bookings and import", "bookings-and-import"},
+          {"Value and performance", "value-and-performance"},
+          {"Allocation and targets", "allocation-and-targets"},
+          {"Dashboards", "dashboards"},
+          {"Research and your agent", "research-and-your-agent"},
+          {"Data quality and journal", "data-quality-and-journal"}
+        ] do
+      assert [_, group] = String.split(groups, "\n### #{title}\n", parts: 2), title
+      [group | _] = String.split(group, "\n### ")
+      assert group =~ "https://portfolixir.app/features.html##{anchor})", title
+      assert length(Regex.scan(~r/<picture>/, group)) == 1, "#{title} shows not one picture"
+    end
 
     assert String.replace(readme, ~r/\s+/, " ") =~
              "written with LLM coding agents, and every commit is owned by an accountable human"
@@ -164,7 +211,7 @@ defmodule Portfolixir.DocsTest do
   # - The README's prerequisites name Docker Engine 28.3.3 or newer and link
   #   the home deployment guide's prerequisites for the reason.
   test "the README names the Docker Engine minimum and points to the reason" do
-    readme = File.read!("README.md") |> String.replace(~r/\s+/, " ")
+    readme = DocsHandbook.read!("README.md") |> String.replace(~r/\s+/, " ")
 
     assert readme =~ "Docker Engine 28.3.3 or newer"
     assert readme =~ "(docs/home-deployment.md#prerequisites)"
@@ -180,11 +227,11 @@ defmodule Portfolixir.DocsTest do
   # - Public docs contain the GitHub Pages landing page and home deployment guide.
   # - Public docs avoid deployment process and deferred capability claims.
   test "public docs use the correct Pages domain and avoid stale capability claims" do
-    assert File.read!("docs/CNAME") == "portfolixir.app\n"
+    assert DocsHandbook.read!("docs/CNAME") == "portfolixir.app\n"
 
     docs_text =
       @doc_files
-      |> Enum.map(&File.read!/1)
+      |> Enum.map(&DocsHandbook.read!/1)
       |> Enum.join("\n")
 
     refute docs_text =~ "portfilixir.app"
@@ -210,16 +257,17 @@ defmodule Portfolixir.DocsTest do
   #
   # Acceptance criteria:
   # - Public docs pages use the shared Jekyll docs layout.
-  # - The docs navigation is data-driven and groups app, operations, and development pages.
+  # - The docs navigation is data-driven and groups app, operations, and development pages
+  #   (since Sprint 36 S2 in board 01 A's areas; docs_site_test.exs holds every page in it).
   # - Public docs content links to rendered .html pages instead of raw .md files.
   # - The docs stylesheet defines the responsive sidebar layout and Portfolixir accent tokens.
   test "public docs use a shared handbook layout with rendered html navigation" do
-    layout = File.read!("docs/_layouts/docs.html")
-    navigation = File.read!("docs/_data/navigation.yml")
-    docs_css = File.read!("docs/styles.css")
+    layout = DocsHandbook.read!("docs/_layouts/docs.html")
+    navigation = DocsHandbook.read!("docs/_data/navigation.yml")
+    docs_css = DocsHandbook.read!("docs/styles.css")
 
     for doc_file <- @public_doc_files do
-      assert File.read!(doc_file) =~ ~r/\A---\nlayout: docs\n/
+      assert DocsHandbook.read!(doc_file) =~ ~r/\A---\nlayout: docs\n/
     end
 
     assert layout =~ "site.data.navigation"
@@ -228,29 +276,27 @@ defmodule Portfolixir.DocsTest do
     assert layout =~ "{{ content }}"
 
     for expected <- [
-          "title: Home",
-          "title: App Handbook",
-          "title: Overview",
-          "title: Securities",
-          "title: Accounts and Depots",
-          "title: Transactions and Holdings",
-          "title: Quotes and Charts",
-          "title: Operations",
-          "title: Home Deployment",
-          "title: Integration",
+          "title: Discover",
+          "title: Start",
+          "title: Look up",
+          "title: Securities and quotes",
+          "title: Accounts and depots",
+          "title: Transactions and holdings",
+          "title: Operate",
+          "title: Home deployment",
+          "title: Agent and API",
           "title: API and MCP",
-          "title: Development",
-          "title: Sprint Workflow",
-          "title: Story Workflow",
-          "title: Development Guide"
+          "title: Contribute",
+          "title: Sprint workflow",
+          "title: Story workflow",
+          "title: Development guide"
         ] do
       assert navigation =~ expected
     end
 
     for expected <- [
           "url: /index.html",
-          "url: /product-documentation.html",
-          "url: /product-documentation.html#securities",
+          "url: /handbook/securities.html",
           "url: /home-deployment.html",
           "url: /integration/api-and-mcp.html",
           "url: /development/sprint-workflow.html",
@@ -262,7 +308,7 @@ defmodule Portfolixir.DocsTest do
 
     docs_text =
       @public_doc_files
-      |> Enum.map(&File.read!/1)
+      |> Enum.map(&DocsHandbook.read!/1)
       |> Enum.join("\n")
 
     refute docs_text =~ ~r/\]\([^)\n]+\.md(?:#[^)\n]+)?\)/
@@ -294,16 +340,17 @@ defmodule Portfolixir.DocsTest do
   #
   # Acceptance criteria:
   # - The docs layout serves light and dark logo assets through a theme-aware picture element.
-  # - The navigation exposes API and MCP as an Integration section.
+  # - The navigation exposes API and MCP in its own section (Agent and API since
+  #   Sprint 36 S2).
   # - The API and MCP page documents authentication, string decimals, every current /api/v1 route,
   #   and every current MCP tool.
   # - The product handbook links to the Integration page instead of embedding the endpoint reference.
   test "integration docs document api routes, mcp tools, and theme-aware logos" do
-    layout = File.read!("docs/_layouts/docs.html")
-    navigation = File.read!("docs/_data/navigation.yml")
-    api_docs = File.read!("docs/integration/api-and-mcp.md")
+    layout = DocsHandbook.read!("docs/_layouts/docs.html")
+    navigation = DocsHandbook.read!("docs/_data/navigation.yml")
+    api_docs = DocsHandbook.read!("docs/integration/api-and-mcp.md")
     normalized_api_docs = String.replace(api_docs, ~r/\s+/, " ")
-    product_docs = File.read!("docs/product-documentation.md")
+    product_docs = DocsHandbook.read!("docs/product-documentation.md")
 
     assert File.exists?("docs/assets/logo-light.svg")
     assert File.exists?("docs/assets/logo-dark.svg")
@@ -312,11 +359,11 @@ defmodule Portfolixir.DocsTest do
     assert layout =~ "logo-dark.svg"
     assert layout =~ "logo-light.svg"
 
-    assert navigation =~ "title: Integration"
+    assert navigation =~ "title: Agent and API"
     assert navigation =~ "title: API and MCP"
     assert navigation =~ "url: /integration/api-and-mcp.html"
 
-    assert product_docs =~ "[API and MCP](integration/api-and-mcp.html)"
+    assert product_docs =~ "[API and MCP](/integration/api-and-mcp.html)"
     refute product_docs =~ "## API and MCP"
 
     for expected <- [
@@ -362,8 +409,8 @@ defmodule Portfolixir.DocsTest do
   test "the English and German API references document the same routes and tools (#1077)" do
     en_path = "docs/integration/api-and-mcp.md"
     de_path = "docs/de/integration/api-and-mcp.md"
-    en = File.read!(en_path)
-    de = File.read!(de_path)
+    en = DocsHandbook.read!(en_path)
+    de = DocsHandbook.read!(de_path)
 
     differences =
       for extract <- [&documented_routes/1, &documented_tools/1],
@@ -389,7 +436,7 @@ defmodule Portfolixir.DocsTest do
   # - The API and MCP page documents the irr field, its money-weighted meaning,
   #   that it is a Decimal string or null, and when no rate exists.
   test "docs document the money-weighted IRR on the performance endpoint" do
-    api_docs = File.read!("docs/integration/api-and-mcp.md")
+    api_docs = DocsHandbook.read!("docs/integration/api-and-mcp.md")
     normalized_api_docs = String.replace(api_docs, ~r/\s+/, " ")
 
     assert api_docs =~ "`irr`"
@@ -407,7 +454,7 @@ defmodule Portfolixir.DocsTest do
   # - The docs explicitly exclude Ariva, generic Bundesbank ISIN coverage, and API-key defaults.
   # - The docs do not claim a new quote adapter was implemented.
   test "product docs document quote-provider research boundaries" do
-    product_docs = File.read!("docs/product-documentation.md")
+    product_docs = DocsHandbook.read!("docs/product-documentation.md")
 
     for expected <- [
           "Portfolio Performance search can provide symbols for some bonds and leveraged products",
@@ -437,8 +484,8 @@ defmodule Portfolixir.DocsTest do
   #   effect on the valuation's deployable cash and cash_quote.
   # - The product handbook describes the role instead of listing it as planned.
   test "docs document the cash-account liquidity_role" do
-    api_docs = File.read!("docs/integration/api-and-mcp.md")
-    product_docs = File.read!("docs/product-documentation.md")
+    api_docs = DocsHandbook.read!("docs/integration/api-and-mcp.md")
+    product_docs = DocsHandbook.read!("docs/product-documentation.md")
 
     assert api_docs =~ "liquidity_role"
     assert api_docs =~ "cash_quote"
@@ -467,7 +514,7 @@ defmodule Portfolixir.DocsTest do
            "kopiert den aktuellen Plan (Kategorie- und Positionsgewichte und Cash-Ziel)",
            "entfernt bei einem Entwurf oder archivierten Plan nur diese Version samt ihrer Kategorie- und Positionsziele"}
         ] do
-      [_, section] = path |> File.read!() |> String.split(heading, parts: 2)
+      [_, section] = path |> DocsHandbook.read!() |> String.split(heading, parts: 2)
       section = section |> String.split(~r/^#/m, parts: 2) |> hd() |> String.replace(~r/\s+/, " ")
 
       assert section =~ duplicate, path
@@ -487,9 +534,9 @@ defmodule Portfolixir.DocsTest do
   #   cash basis).
   # - The product handbook describes the cash target as part of the allocation.
   test "docs document the cash target weight and allocation cash row" do
-    api_docs = File.read!("docs/integration/api-and-mcp.md")
+    api_docs = DocsHandbook.read!("docs/integration/api-and-mcp.md")
     normalized_api_docs = String.replace(api_docs, ~r/\s+/, " ")
-    product_docs = File.read!("docs/product-documentation.md")
+    product_docs = DocsHandbook.read!("docs/product-documentation.md")
 
     assert api_docs =~ "cash_target_weight"
     assert normalized_api_docs =~ "carries a `cash` object"
@@ -507,22 +554,23 @@ defmodule Portfolixir.DocsTest do
   # - The docs landing page links a readable stylesheet.
   # - The docs stylesheet defines the same violet, teal, and coral accent tokens as the app stylesheet.
   # - The docs stylesheet includes light and dark theme rules.
-  # - The docs landing page keeps the visible scope focused on local portfolio tracking.
+  # - The docs landing page keeps the visible scope focused on portfolio
+  #   tracking; since Sprint 36 S5 it is a start page for people, and the
+  #   theme, accent and language facts it carried are the interface
+  #   look-up page's.
   test "public docs landing page uses the shared light and dark design palette" do
-    docs_index = File.read!("docs/index.md")
-    docs_layout = File.read!("docs/_layouts/docs.html")
-    docs_css = File.read!("docs/styles.css")
-    app_css = File.read!("priv/static/app.css")
+    docs_index = DocsHandbook.read!("docs/index.md")
+    docs_layout = DocsHandbook.read!("docs/_layouts/docs.html")
+    docs_css = DocsHandbook.read!("docs/styles.css")
+    app_css = DocsHandbook.read!("priv/static/app.css")
+    interface = normalized_text("docs/handbook/interface.md")
 
     assert docs_layout =~ "styles.css"
     assert docs_index =~ "Portfolixir"
-    assert docs_index =~ "Local portfolio tracking"
-    assert docs_index =~ "Theme, Accent, and Language"
-    assert docs_index =~ "system theme"
-    assert docs_index =~ "browser language"
-    assert docs_index =~ "System, Light, and Dark"
-    assert docs_index =~ "Violet, Teal, and Coral"
-    assert docs_index =~ "English and German"
+    assert docs_index =~ "Your portfolio, reproducible"
+    assert interface =~ "Theme: system, light, and dark modes are supported"
+    assert interface =~ "Accent: violet, teal, and coral logo accent choices are supported"
+    assert interface =~ "first load follows the browser language when it is English or German"
 
     for token <- [
           "--color-accent-violet: #7c3aed",
@@ -549,9 +597,9 @@ defmodule Portfolixir.DocsTest do
   # - The product handbook describes the Income report (dividends and interest)
   #   and no longer lists Dividends as a planned "Soon" entry.
   test "docs document the income report endpoint and tool" do
-    api_docs = File.read!("docs/integration/api-and-mcp.md")
+    api_docs = DocsHandbook.read!("docs/integration/api-and-mcp.md")
     normalized_api_docs = String.replace(api_docs, ~r/\s+/, " ")
-    product_docs = File.read!("docs/product-documentation.md")
+    product_docs = DocsHandbook.read!("docs/product-documentation.md")
 
     assert api_docs =~ "GET /api/v1/portfolios/:portfolio_id/income"
     assert api_docs =~ "portfolixir.portfolios.income"
@@ -580,8 +628,8 @@ defmodule Portfolixir.DocsTest do
   #   hub currency, the as_of read date, the note and the valued flag.
   # - The documented surface appears in both the English and German pages.
   test "docs document the global per-security EUR valuation endpoint and tool" do
-    en_api = File.read!("docs/integration/api-and-mcp.md")
-    de_api = File.read!("docs/de/integration/api-and-mcp.md")
+    en_api = DocsHandbook.read!("docs/integration/api-and-mcp.md")
+    de_api = DocsHandbook.read!("docs/de/integration/api-and-mcp.md")
 
     for page <- [en_api, de_api] do
       assert page =~ "GET /api/v1/holdings/by_security"
@@ -608,8 +656,8 @@ defmodule Portfolixir.DocsTest do
   #   dot-decimal 422 contract and the read-only boundary.
   # - The EN page carries the resolution guidance and the weak-match caveat.
   test "docs document the read-only holdings reconcile endpoint and tool" do
-    en_api = File.read!("docs/integration/api-and-mcp.md")
-    de_api = File.read!("docs/de/integration/api-and-mcp.md")
+    en_api = DocsHandbook.read!("docs/integration/api-and-mcp.md")
+    de_api = DocsHandbook.read!("docs/de/integration/api-and-mcp.md")
 
     for page <- [en_api, de_api] do
       assert page =~ "POST /api/v1/holdings/reconcile"
@@ -647,8 +695,8 @@ defmodule Portfolixir.DocsTest do
   #   to the browser language and persists the choice.
   # - The decision is recorded in ADR-0014 and listed in the ADR index.
   test "core docs are available in English and German with a language switcher" do
-    en_product = File.read!("docs/product-documentation.md")
-    en_api = File.read!("docs/integration/api-and-mcp.md")
+    en_product = DocsHandbook.read!("docs/product-documentation.md")
+    en_api = DocsHandbook.read!("docs/integration/api-and-mcp.md")
 
     for baseline <- [en_product, en_api] do
       assert baseline =~ ~r/\A---\nlayout: docs\n/
@@ -660,8 +708,8 @@ defmodule Portfolixir.DocsTest do
     assert File.exists?("docs/de/product-documentation.md")
     assert File.exists?("docs/de/integration/api-and-mcp.md")
 
-    de_product = File.read!("docs/de/product-documentation.md")
-    de_api = File.read!("docs/de/integration/api-and-mcp.md")
+    de_product = DocsHandbook.read!("docs/de/product-documentation.md")
+    de_api = DocsHandbook.read!("docs/de/integration/api-and-mcp.md")
 
     for page <- [de_product, de_api] do
       assert page =~ ~r/\A---\nlayout: docs\n/
@@ -684,13 +732,13 @@ defmodule Portfolixir.DocsTest do
     end
 
     # German prose is actually present (not an English copy).
-    assert de_product =~ "Produktdokumentation"
+    assert de_product =~ "Wertpapiere und Kurse"
     assert de_product =~ "Bestände"
     assert de_api =~ "Authentifizierung"
     assert de_api =~ "Wertpapiere"
 
     # The shared layout carries the dependency-free switcher and its behavior.
-    layout = File.read!("docs/_layouts/docs.html")
+    layout = DocsHandbook.read!("docs/_layouts/docs.html")
     assert layout =~ "docs-lang-switch"
     assert layout =~ "data-lang=\"en\""
     assert layout =~ "data-lang=\"de\""
@@ -699,10 +747,10 @@ defmodule Portfolixir.DocsTest do
     assert layout =~ "portfolixir-docs-lang"
 
     # The decision is recorded.
-    adr = File.read!("docs/decisions/0014-bilingual-docs-site.md")
+    adr = DocsHandbook.read!("docs/decisions/0014-bilingual-docs-site.md")
     assert adr =~ "ADR-0014"
     assert adr =~ "Status:** Accepted"
-    assert File.read!("docs/decisions/index.md") =~ "0014-bilingual-docs-site.html"
+    assert DocsHandbook.read!("docs/decisions/index.md") =~ "0014-bilingual-docs-site.html"
   end
 
   # User story:
@@ -717,10 +765,10 @@ defmodule Portfolixir.DocsTest do
   # - The API/MCP page documents the `distributed` field on the cash object.
   # - The German product handbook also carries the description.
   test "docs document currency allocation cash attribution (issue #407)" do
-    product_docs = File.read!("docs/product-documentation.md")
-    api_docs = File.read!("docs/integration/api-and-mcp.md")
-    de_product = File.read!("docs/de/product-documentation.md")
-    de_api = File.read!("docs/de/integration/api-and-mcp.md")
+    product_docs = DocsHandbook.read!("docs/product-documentation.md")
+    api_docs = DocsHandbook.read!("docs/integration/api-and-mcp.md")
+    de_product = DocsHandbook.read!("docs/de/product-documentation.md")
+    de_api = DocsHandbook.read!("docs/de/integration/api-and-mcp.md")
 
     assert product_docs =~ "Currency allocation: cash by currency"
     assert product_docs =~ "currency bucket"
@@ -752,11 +800,11 @@ defmodule Portfolixir.DocsTest do
   #   ADR-0024. Screenshot placeholders mark where images belong.
   # - The product handbook and the guide cross-link in both languages.
   test "docs provide a worked bucket/view use-case guide in English and German (#573)" do
-    en = File.read!("docs/guides/buckets-and-views.md")
-    de = File.read!("docs/de/guides/buckets-and-views.md")
-    navigation = File.read!("docs/_data/navigation.yml")
-    en_product = File.read!("docs/product-documentation.md")
-    de_product = File.read!("docs/de/product-documentation.md")
+    en = DocsHandbook.read!("docs/guides/buckets-and-views.md")
+    de = DocsHandbook.read!("docs/de/guides/buckets-and-views.md")
+    navigation = DocsHandbook.read!("docs/_data/navigation.yml")
+    en_product = DocsHandbook.read!("docs/product-documentation.md")
+    de_product = DocsHandbook.read!("docs/de/product-documentation.md")
 
     for page <- [en, de] do
       assert page =~ ~r/\A---\nlayout: docs\n/
@@ -769,7 +817,7 @@ defmodule Portfolixir.DocsTest do
     assert en =~ "lang: en"
     assert de =~ "lang: de"
 
-    assert navigation =~ "title: Buckets & Views Guide"
+    assert navigation =~ "title: Buckets and views"
     assert navigation =~ "url: /guides/buckets-and-views.html"
 
     # The four worked use cases, the decision help, and the retroactivity
@@ -822,8 +870,8 @@ defmodule Portfolixir.DocsTest do
     # The handbook and the guide cross-link in both languages.
     assert en_product =~ "guides/buckets-and-views.html"
     assert de_product =~ "guides/buckets-and-views.html"
-    assert en =~ "/product-documentation.html"
-    assert de =~ "/de/product-documentation.html"
+    assert en =~ "/handbook/accounts-and-depots.html"
+    assert de =~ "/de/handbook/accounts-and-depots.html"
 
     # #1174: an import tags nothing by itself any more, so the handbook's
     # example of a long chip is no date-stamped import tag (the α closing
@@ -846,7 +894,7 @@ defmodule Portfolixir.DocsTest do
   # asserted they were undocumented endpoints. `/health` lives outside the
   # scope and is documented separately, so it keeps its own case.
   defp api_routes_from_router do
-    router = File.read!("lib/portfolixir_web/router.ex")
+    router = DocsHandbook.read!("lib/portfolixir_web/router.ex")
 
     ~r/\b(get|post|put|patch|delete)\("([^"]+)"/
     |> Regex.scan(api_v1_scope(router))
@@ -864,7 +912,7 @@ defmodule Portfolixir.DocsTest do
   end
 
   defp mcp_tools_from_source do
-    tools = File.read!("mcp-server/src/tools.ts")
+    tools = DocsHandbook.read!("mcp-server/src/tools.ts")
 
     ~r/tool\("([^"]+)"/
     |> Regex.scan(tools)
@@ -905,8 +953,8 @@ defmodule Portfolixir.DocsTest do
   #   bullet in the English and the German reference that mentions `limit`
   #   — as its bound, or as the bound it deliberately does not carry.
   test "every collection read of the limit family names its bound, in English and German" do
-    en = File.read!("docs/integration/api-and-mcp.md")
-    de = File.read!("docs/de/integration/api-and-mcp.md")
+    en = DocsHandbook.read!("docs/integration/api-and-mcp.md")
+    de = DocsHandbook.read!("docs/de/integration/api-and-mcp.md")
 
     endpoints = [
       "GET /api/v1/securities/:security_id/notes",
@@ -947,7 +995,7 @@ defmodule Portfolixir.DocsTest do
   # - The research log's `limit` keeps, in a delta read, the oldest entries
   #   after `since`.
   test "the API reference describes the paged delta read as the server answers it (K17)" do
-    flat = fn path -> path |> File.read!() |> String.replace(~r/\s+/, " ") end
+    flat = fn path -> path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ") end
     en = flat.("docs/integration/api-and-mcp.md")
     de = flat.("docs/de/integration/api-and-mcp.md")
 
@@ -977,7 +1025,7 @@ defmodule Portfolixir.DocsTest do
   # - Both languages state the rule once, name every capped read outside the
   #   delta reads, and say where the fields sit.
   test "the API reference states once that a capped list read says when it was cut (#1254)" do
-    flat = fn path -> path |> File.read!() |> String.replace(~r/\s+/, " ") end
+    flat = fn path -> path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ") end
     en = flat.("docs/integration/api-and-mcp.md")
     de = flat.("docs/de/integration/api-and-mcp.md")
 
@@ -1036,7 +1084,9 @@ defmodule Portfolixir.DocsTest do
 
     offenders =
       for path <- pages,
-          [_, front_matter] <- [Regex.run(~r/\A---\r?\n(.*?)\r?\n---\r?\n/s, File.read!(path))],
+          [_, front_matter] <- [
+            Regex.run(~r/\A---\r?\n(.*?)\r?\n---\r?\n/s, DocsHandbook.read!(path))
+          ],
           line <- String.split(front_matter, ~r/\r?\n/),
           [_, key, value] <- [Regex.run(~r/\A([A-Za-z_][\w-]*):[ \t]+(\S.*)\z/, line)],
           not String.starts_with?(value, ["\"", "'", "|", ">", "[", "{"]),
@@ -1068,7 +1118,7 @@ defmodule Portfolixir.DocsTest do
   #   audit journal included, and that `.env` is not in it.
   test "the deployment guide documents backup, restore and the restore check" do
     for path <- ["docs/home-deployment.md", "docs/de/home-deployment.md"] do
-      doc = File.read!(path)
+      doc = DocsHandbook.read!(path)
 
       assert doc =~ "pg_dump -U portfolixir -d portfolixir_prod --format=custom", path
       assert doc =~ "docker compose stop app mcp", path
@@ -1083,12 +1133,12 @@ defmodule Portfolixir.DocsTest do
     end
 
     # Prose wraps at any word; compare it with the line breaks folded.
-    en = "docs/home-deployment.md" |> File.read!() |> String.replace(~r/\s+/, " ")
+    en = "docs/home-deployment.md" |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
     assert en =~ "total value, the number of holdings, and one position"
     assert en =~ "target plans"
     assert en =~ "audit journal"
 
-    de = "docs/de/home-deployment.md" |> File.read!() |> String.replace(~r/\s+/, " ")
+    de = "docs/de/home-deployment.md" |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
     assert de =~ "Gesamtwert, die Anzahl der Bestände und eine bekannte Position"
     assert de =~ "SOLL-Pläne"
     assert de =~ "Audit-Journal"
@@ -1109,7 +1159,7 @@ defmodule Portfolixir.DocsTest do
   # - The former wording (a logout ends the session; 0 ends the login when the
   #   browser closes) is gone; .env.example carries the corrected lifetime line.
   test "the revocation and lifetime wording says what the code does" do
-    read = fn path -> path |> File.read!() |> String.replace(~r/\s+/, " ") end
+    read = fn path -> path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ") end
 
     security = read.("SECURITY.md")
     assert security =~ "a logout clears the login in that browser only"
@@ -1175,7 +1225,7 @@ defmodule Portfolixir.DocsTest do
   #   in either line.
   test "the accessibility floor names the house hyphen-minus as the explicit sign" do
     experience = "_bmad-output/planning-artifacts/design-language/EXPERIENCE.md"
-    lines = experience |> File.read!() |> String.split("\n")
+    lines = experience |> DocsHandbook.read!() |> String.split("\n")
 
     floor = Enum.find(lines, &String.starts_with?(&1, "- **Colour independence (binding):**"))
     carrier = Enum.find(lines, &String.starts_with?(&1, "| Gain / loss |"))
@@ -1201,7 +1251,7 @@ defmodule Portfolixir.DocsTest do
   #   broad private block.
   # - SECURITY.md states the same contract.
   test "the reverse-proxy contract has the proxy set or append the forwarding headers" do
-    read = fn path -> path |> File.read!() |> String.replace(~r/\s+/, " ") end
+    read = fn path -> path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ") end
 
     for {path, append, never, unchanged} <- [
           {"docs/home-deployment.md",
@@ -1253,7 +1303,7 @@ defmodule Portfolixir.DocsTest do
   #   agent is locked out with it (pinned below).
   # - SECURITY.md says both.
   test "the guide says every host client shares the bridge gateway address" do
-    read = fn path -> path |> File.read!() |> String.replace(~r/\s+/, " ") end
+    read = fn path -> path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ") end
 
     for {path, shared, network, lockout, restart} <- [
           {"docs/home-deployment.md", "every client on the host arrives from that same address",
@@ -1297,7 +1347,7 @@ defmodule Portfolixir.DocsTest do
   #   UI password stays lock-first; what makes the cost acceptable is pinned
   #   by the next test (H20, #1202).
   test "the guides say a correct token passes a locked source and a wrong one still counts" do
-    read = fn path -> path |> File.read!() |> String.replace(~r/\s+/, " ") end
+    read = fn path -> path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ") end
 
     for {path, fragments} <- [
           {"docs/home-deployment.md",
@@ -1361,8 +1411,8 @@ defmodule Portfolixir.DocsTest do
   #   with making a right guess infeasible.
   # - ADR-0045's note of 2026-10-08 carries a dated correction of 2026-10-28.
   test "the records say a random token, not the length floor, makes guessing infeasible" do
-    read = fn path -> path |> File.read!() |> String.replace(~r/\s+/, " ") end
-    env_example = ".env.example" |> File.read!() |> String.replace(~r/^# ?/m, "")
+    read = fn path -> path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ") end
+    env_example = ".env.example" |> DocsHandbook.read!() |> String.replace(~r/^# ?/m, "")
 
     for {path, doc} <- [
           {"SECURITY.md", read.("SECURITY.md")},
@@ -1398,7 +1448,7 @@ defmodule Portfolixir.DocsTest do
   #   alone holds it to none, so a shorter token meets the lock first.
   # - None of them says any longer that every token meets the floor at boot.
   test "the records say where the token floor holds" do
-    read = fn path -> path |> File.read!() |> String.replace(~r/\s+/, " ") end
+    read = fn path -> path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ") end
 
     for {path, fragments} <- [
           {"docs/decisions/0045-optional-built-in-authentication.md",
@@ -1461,7 +1511,7 @@ defmodule Portfolixir.DocsTest do
   test "the guide says a page's load past the heap cap fails alone and the page shows its failure" do
     # A test file's user story is read without its comment markers.
     read = fn path ->
-      text = File.read!(path)
+      text = DocsHandbook.read!(path)
 
       text =
         if String.ends_with?(path, ".exs"),
@@ -1537,7 +1587,7 @@ defmodule Portfolixir.DocsTest do
            ],
            ~r/Kein gewöhnliches Lesen oder Schreiben kommt in ihre Nähe|erreicht die Grenze daher/u}
         ] do
-      doc = path |> File.read!() |> String.replace(~r/\s+/, " ")
+      doc = path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
 
       for fragment <- fragments do
         assert doc =~ fragment, "#{path}: #{fragment}"
@@ -1567,7 +1617,7 @@ defmodule Portfolixir.DocsTest do
           {"docs/home-deployment.md", "Only if step 3 ended without an error"},
           {"docs/de/home-deployment.md", "Nur wenn Schritt 3 ohne Fehler endete"}
         ] do
-      doc = path |> File.read!() |> String.replace(~r/\s*\\\n\s*/, " ")
+      doc = path |> DocsHandbook.read!() |> String.replace(~r/\s*\\\n\s*/, " ")
 
       assert doc =~
                "pg_restore -U portfolixir -d portfolixir_prod --no-owner --exit-on-error --single-transaction",
@@ -1596,7 +1646,7 @@ defmodule Portfolixir.DocsTest do
   #   own procedure since #898 (the next test). SECURITY.md names the shipped
   #   default as a known limit.
   test "the deployment guide recommends an owner role and a runtime role without TRUNCATE" do
-    read = fn path -> path |> File.read!() |> String.replace(~r/\s+/, " ") end
+    read = fn path -> path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ") end
 
     for {path, owner_words, runtime_words, new_install} <- [
           {"docs/home-deployment.md", "not a superuser", "holds no `TRUNCATE`",
@@ -1653,7 +1703,7 @@ defmodule Portfolixir.DocsTest do
   #   application before it migrates as the owner. SECURITY.md points to the
   #   move.
   test "the deployment guide moves an existing instance onto the owner and runtime roles" do
-    read = fn path -> path |> File.read!() |> String.replace(~r/\s*\\\n\s*/, " ") end
+    read = fn path -> path |> DocsHandbook.read!() |> String.replace(~r/\s*\\\n\s*/, " ") end
 
     for {path, heading, gone, one_role, upgrade} <- [
           {"docs/home-deployment.md", "### Moving an existing instance onto the roles",
@@ -1705,7 +1755,7 @@ defmodule Portfolixir.DocsTest do
       refute move =~ ~r/GRANT[^;]*TRUNCATE[^;]*TO portfolixir_app/, path
     end
 
-    assert "SECURITY.md" |> File.read!() |> String.replace(~r/\s+/, " ") =~
+    assert "SECURITY.md" |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ") =~
              "and moves an existing instance onto them"
   end
 
@@ -1732,7 +1782,7 @@ defmodule Portfolixir.DocsTest do
            "Dann die Anwendung und den Begleiter anhalten, die Datenbank, die weiterläuft, sichern und ihre Trigger-Zahl notieren",
            "und ihre Trigger-Zahl und die drei Zahlen notieren"}
         ] do
-      [_, move] = path |> File.read!() |> String.split(heading, parts: 2)
+      [_, move] = path |> DocsHandbook.read!() |> String.split(heading, parts: 2)
       [move | _] = String.split(move, ~r/^## /m, parts: 2)
       move = String.replace(move, ~r/\s+/, " ")
 
@@ -1762,7 +1812,7 @@ defmodule Portfolixir.DocsTest do
   #   warning appears there.
   # - ADR-0045 records the qualification as an amendment.
   test "the Compose reach is qualified and the engine prerequisite named" do
-    read = fn path -> path |> File.read!() |> String.replace(~r/\s+/, " ") end
+    read = fn path -> path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ") end
 
     for {path, engine, reach, password, gone} <- [
           {"docs/home-deployment.md", "Docker Engine 28.3.3 or newer",
@@ -1805,7 +1855,7 @@ defmodule Portfolixir.DocsTest do
   # - EN and DE say to check the bridge gateway's address again when the
   #   stack's network is recreated.
   test "the upgrade names the security pass's changes and the ceiling its way out" do
-    read = fn path -> path |> File.read!() |> String.replace(~r/\s+/, " ") end
+    read = fn path -> path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ") end
 
     upgrade_section = fn doc ->
       [_, rest] = String.split(doc, "## Upgrade ", parts: 2)
@@ -1864,7 +1914,7 @@ defmodule Portfolixir.DocsTest do
           {"docs/home-deployment.md", "encrypt it first"},
           {"docs/de/home-deployment.md", "vorher verschlüsseln"}
         ] do
-      doc = path |> File.read!() |> String.replace(~r/\s+/, " ")
+      doc = path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
 
       for fragment <- [
             "install -m 600 .env.example .env",
@@ -1880,9 +1930,9 @@ defmodule Portfolixir.DocsTest do
       refute doc =~ ~s(-H "Authorization: Bearer $TOKEN"), path
     end
 
-    assert File.read!("README.md") =~ "install -m 600 .env.example .env"
+    assert DocsHandbook.read!("README.md") =~ "install -m 600 .env.example .env"
 
-    gitignore = File.read!(".gitignore")
+    gitignore = DocsHandbook.read!(".gitignore")
     assert gitignore =~ ~r/^\*\.dump$/m
     assert gitignore =~ ~r/^portfolixir-logos-\*\.tar$/m
   end
@@ -1927,7 +1977,7 @@ defmodule Portfolixir.DocsTest do
              "**Währung und Bindung frieren ein, sobald verwiesen**"
            ]}
         ] do
-      doc = path |> File.read!() |> String.replace(~r/\s+/, " ")
+      doc = path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
 
       for fragment <- fragments do
         assert doc =~ fragment, "#{path}: #{fragment}"
@@ -1988,7 +2038,7 @@ defmodule Portfolixir.DocsTest do
              "kein leeres Konto unter dem alten Namen hinterlässt"
            ]}
         ] do
-      doc = path |> File.read!() |> String.replace(~r/\s+/, " ")
+      doc = path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
 
       for fragment <- fragments do
         assert doc =~ fragment, "#{path}: #{fragment}"
@@ -2047,7 +2097,7 @@ defmodule Portfolixir.DocsTest do
              "A number in any other notation, such as 1.5, 12.34 or 1,234.56, is refused"
            ]}
         ] do
-      doc = path |> File.read!() |> String.replace(~r/\s+/, " ")
+      doc = path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
 
       for fragment <- fragments do
         assert doc =~ fragment, "#{path}: #{fragment}"
@@ -2102,7 +2152,7 @@ defmodule Portfolixir.DocsTest do
              "(#bereits-importiert-mit-anderem-betrag)"
            ], "noch keine Korrektur"}
         ] do
-      doc = path |> File.read!() |> String.replace(~r/\s+/, " ")
+      doc = path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
 
       for fragment <- fragments do
         assert doc =~ fragment, "#{path}: #{fragment}"
@@ -2132,7 +2182,7 @@ defmodule Portfolixir.DocsTest do
            "ihr Geld **gebucht**, **korrigiert** (was die Korrektur schreibt, das Geld, " <>
              "das die Zeile heute bucht) und die **Differenz**", "**laut Datei**"}
         ] do
-      doc = path |> File.read!() |> String.replace(~r/\s+/, " ")
+      doc = path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
       assert doc =~ fragment, "#{path}: #{fragment}"
       refute doc =~ stale, "#{path}: #{stale}"
     end
@@ -2164,7 +2214,7 @@ defmodule Portfolixir.DocsTest do
              "Zeile unter „Bereits importiert, mit anderem Betrag“, wo ihre Beträge und die " <>
              "Abhilfe von Hand stehen (siehe unten): nicht noch einmal erfassen."}
         ] do
-      doc = path |> File.read!() |> String.replace(~r/\s+/, " ")
+      doc = path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
       assert doc =~ fragment, "#{path}: #{fragment}"
     end
   end
@@ -2225,7 +2275,7 @@ defmodule Portfolixir.DocsTest do
                "(`portfolixir.transactions.create`):"
            ]}
         ] do
-      raw = File.read!(path)
+      raw = DocsHandbook.read!(path)
       doc = String.replace(raw, ~r/\s+/, " ")
 
       for fragment <- fragments do
@@ -2296,7 +2346,7 @@ defmodule Portfolixir.DocsTest do
                "Schreibweise der Seite"
            ], "zur Gutschrift —"}
         ] do
-      doc = path |> File.read!() |> String.replace(~r/\s+/, " ")
+      doc = path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
 
       for fragment <- fragments do
         assert doc =~ fragment, "#{path}: #{fragment}"
@@ -2376,7 +2426,7 @@ defmodule Portfolixir.DocsTest do
              "bis dahin fragt die Zeile erneut, und"
            ]}
         ] do
-      doc = path |> File.read!() |> String.replace(~r/\s+/, " ")
+      doc = path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
 
       for fragment <- fragments do
         assert doc =~ fragment, "#{path}: #{fragment}"
@@ -2445,7 +2495,7 @@ defmodule Portfolixir.DocsTest do
              "`former_names`",
              "`DELETE /api/v1/cash_accounts/:id/former_names?name=`",
              "`DELETE /api/v1/securities_accounts/:id/former_names?name=`",
-             "An import that still names '<name>' will then create a new account.",
+             "An import that still names '\\<name>' will then create a new account.",
              "the previous name is not kept: an import naming it books to that other account",
              "answers `422` with `errors.name`",
              "resolves a file's account name by the live name first, then by the former names"
@@ -2455,13 +2505,13 @@ defmodule Portfolixir.DocsTest do
              "`former_names`",
              "`DELETE /api/v1/cash_accounts/:id/former_names?name=`",
              "`DELETE /api/v1/securities_accounts/:id/former_names?name=`",
-             "Ein Import, der '<name>' noch nennt, legt dann ein neues Konto an.",
+             "Ein Import, der '\\<name>' noch nennt, legt dann ein neues Konto an.",
              "wird der bisherige Name nicht behalten: Ein Import, der ihn nennt, bucht auf jenes andere Konto",
              "antwortet `422` mit `errors.name`",
              "löst den Kontonamen einer Datei zuerst über den aktuellen Namen auf, dann über die früheren Namen"
            ]}
         ] do
-      doc = path |> File.read!() |> String.replace(~r/\s+/, " ")
+      doc = path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
 
       for fragment <- fragments do
         assert doc =~ fragment, "#{path}: #{fragment}"
@@ -2522,7 +2572,7 @@ defmodule Portfolixir.DocsTest do
              "dieser Stand nimmt ihren Betrag auf"
            ]}
         ] do
-      doc = path |> File.read!() |> String.replace(~r/\s+/, " ")
+      doc = path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
 
       for fragment <- fragments do
         assert doc =~ fragment, "#{path}: #{fragment}"
@@ -2537,7 +2587,7 @@ defmodule Portfolixir.DocsTest do
           {"docs/product-documentation.md", ["the dialog on the securities page follows"]},
           {"docs/de/product-documentation.md", ["der Dialog auf der Wertpapierseite folgt"]}
         ] do
-      doc = path |> File.read!() |> String.replace(~r/\s+/, " ")
+      doc = path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
 
       for fragment <- stale do
         refute doc =~ fragment, "#{path} still says: #{fragment}"
@@ -2556,7 +2606,7 @@ defmodule Portfolixir.DocsTest do
           {"docs/de/product-documentation.md",
            "jeder Name führt auf „Risiko“ in der Ansicht, in der die Regel gilt"}
         ] do
-      doc = path |> File.read!() |> String.replace(~r/\s+/, " ")
+      doc = path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
       assert doc =~ fragment, "#{path}: #{fragment}"
     end
   end
@@ -2599,7 +2649,7 @@ defmodule Portfolixir.DocsTest do
              "`portfolixir.policy_rules.rename`"
            ]}
         ] do
-      doc = path |> File.read!() |> String.replace(~r/\s+/, " ")
+      doc = path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
 
       for fragment <- fragments do
         assert doc =~ fragment, "#{path}: #{fragment}"
@@ -2618,7 +2668,7 @@ defmodule Portfolixir.DocsTest do
            ["bekannte NAT64-Präfix `64:ff9b::/96`", "`64:ff9b:1::/48` ist wie die privaten"]},
           {"SECURITY.md", ["local-use IPv4/IPv6 translation prefix (`64:ff9b:1::/48`)"]}
         ] do
-      doc = path |> File.read!() |> String.replace(~r/\s+/, " ")
+      doc = path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
 
       for fragment <- fragments do
         assert doc =~ fragment, "#{path}: #{fragment}"
@@ -2648,7 +2698,7 @@ defmodule Portfolixir.DocsTest do
            "die ISIN, wo beide eine haben und sie sich unterscheiden, sonst ebenso die WKN, sonst die Nummer des Datensatzes",
            "unterscheiden, sonst die Nummer des Datensatzes"}
         ] do
-      [_, section] = path |> File.read!() |> String.split(heading, parts: 2)
+      [_, section] = path |> DocsHandbook.read!() |> String.split(heading, parts: 2)
 
       section =
         section |> String.split(~r/^### /m, parts: 2) |> hd() |> String.replace(~r/\s+/, " ")
@@ -2659,7 +2709,7 @@ defmodule Portfolixir.DocsTest do
 
     design =
       "_bmad-output/planning-artifacts/design-language/DESIGN.md"
-      |> File.read!()
+      |> DocsHandbook.read!()
       |> String.replace(~r/\s+/, " ")
 
     refute design =~ "The contribution payload carries no WKN"
@@ -2717,7 +2767,7 @@ defmodule Portfolixir.DocsTest do
              "`interest` (die Zinsbuchungen ohne Wertpapier: Kontozinsen und jeder Kupon, der ohne seine Anleihe gebucht ist)"
            ]}
         ] do
-      doc = path |> File.read!() |> String.replace(~r/\s+/, " ")
+      doc = path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
 
       for fragment <- fragments do
         assert doc =~ fragment, "#{path}: #{fragment}"
@@ -2795,7 +2845,7 @@ defmodule Portfolixir.DocsTest do
              "`coupon_rate` und `face_value` einer Anleihe (6)"
            ]}
         ] do
-      doc = path |> File.read!() |> String.replace(~r/\s+/, " ")
+      doc = path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
 
       for fragment <- fragments do
         assert doc =~ fragment, "#{path}: #{fragment}"
@@ -2821,7 +2871,7 @@ defmodule Portfolixir.DocsTest do
   test "ADR-0052 states its adoption plainly and names its known false positives" do
     adr =
       "docs/decisions/0052-bond-master-data-in-dedicated-columns.md"
-      |> File.read!()
+      |> DocsHandbook.read!()
       |> String.replace(~r/\s+/, " ")
 
     [status] = Regex.run(~r/\*\*Status:\*\*[^*]*/, adr)
@@ -2905,7 +2955,7 @@ defmodule Portfolixir.DocsTest do
              "und selbst höchstens 5"
            ]}
         ] do
-      doc = path |> File.read!() |> String.replace(~r/\s+/, " ")
+      doc = path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
 
       for fragment <- fragments do
         assert doc =~ fragment, "#{path}: #{fragment}"
@@ -2914,7 +2964,7 @@ defmodule Portfolixir.DocsTest do
 
     adr =
       "docs/decisions/0052-bond-master-data-in-dedicated-columns.md"
-      |> File.read!()
+      |> DocsHandbook.read!()
       |> String.replace(~r/\s*\n\s*>?\s*/, " ")
 
     [note] = Regex.run(~r/\*\*Note 2026-10-06 \(#1068, Sprint 19 plan D-15\).*/, adr)
@@ -3000,7 +3050,7 @@ defmodule Portfolixir.DocsTest do
           {"docs/de/home-deployment.md",
            ["**Die Kurssynchronisierung hält bei einer manuellen Kursquelle an** (#1410"]}
         ] do
-      doc = path |> File.read!() |> String.replace(~r/\s+/, " ")
+      doc = path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
 
       for fragment <- fragments do
         assert doc =~ fragment, "#{path}: #{fragment}"
@@ -3057,7 +3107,7 @@ defmodule Portfolixir.DocsTest do
              "`holding_status=held`"
            ]}
         ] do
-      doc = path |> File.read!() |> String.replace(~r/\s+/, " ")
+      doc = path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
 
       for fragment <- fragments do
         assert doc =~ fragment, "#{path}: #{fragment}"
@@ -3066,7 +3116,7 @@ defmodule Portfolixir.DocsTest do
 
     adr =
       "docs/decisions/0052-bond-master-data-in-dedicated-columns.md"
-      |> File.read!()
+      |> DocsHandbook.read!()
       |> String.replace(~r/\s*\n\s*>?\s*/, " ")
 
     [note] = Regex.run(~r/\*\*Note 2026-11-12 \(#1414, Sprint 29 D1\).*/, adr)
@@ -3120,7 +3170,7 @@ defmodule Portfolixir.DocsTest do
              "`computation_basis`"
            ]}
         ] do
-      doc = path |> File.read!() |> String.replace(~r/\s+/, " ")
+      doc = path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
 
       for fragment <- fragments do
         assert doc =~ fragment, "#{path}: #{fragment}"
@@ -3129,7 +3179,7 @@ defmodule Portfolixir.DocsTest do
 
     adr =
       "docs/decisions/0052-bond-master-data-in-dedicated-columns.md"
-      |> File.read!()
+      |> DocsHandbook.read!()
       |> String.replace(~r/\s*\n\s*>?\s*/, " ")
 
     [note] = Regex.run(~r/\*\*Note 2026-10-09 \(#1101, Sprint 20 plan D-7\).*/, adr)
@@ -3165,7 +3215,7 @@ defmodule Portfolixir.DocsTest do
              "unter **Alles** sind es die Bestände aller Portfolios, unter einer Ansicht die Positionen, die diese Ansicht hält"
            ]}
         ] do
-      doc = path |> File.read!() |> String.replace(~r/\s+/, " ")
+      doc = path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
 
       for fragment <- fragments do
         assert doc =~ fragment, "#{path}: #{fragment}"
@@ -3198,7 +3248,7 @@ defmodule Portfolixir.DocsTest do
              "Die Suche im Baum und der Schalter **Nur aktuelle Positionen** grenzen die Zeilen ein und berechnen nichts"
            ]}
         ] do
-      doc = path |> File.read!() |> String.replace(~r/\s+/, " ")
+      doc = path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
 
       for fragment <- fragments do
         assert doc =~ fragment, "#{path}: #{fragment}"
@@ -3209,70 +3259,114 @@ defmodule Portfolixir.DocsTest do
   @features_en "docs/features.md"
   @features_de "docs/de/features.md"
 
-  # The four claims the 2026-09-30 research names as open ground (its
-  # executive summary and cross-dimension insights 1 and 4), then the
-  # calculation breakdown (FR-41), then what Portfolixir is not -- in this
-  # order, per language.
-  @features_sections %{
+  # Board 02 A's six groups (Sprint 36 F2), each with the claims of the
+  # former page that belong to it (the 2026-09-30 research's four
+  # open-ground claims, the calculation breakdown of FR-41 and the value
+  # chart by category), then what Portfolixir is not -- in this order, per
+  # language. What the handbook's single page opened with, its overview and
+  # core workflow, went back to the handbook's index (the closing act's
+  # design critic, finding D4).
+  @features_groups %{
     @features_en => [
-      "## The app never calls a language model; your agent does",
-      "## A research log your agent reads and writes, on the record",
-      "## Prompts that carry the no-advice stance",
-      "## Figures that say how they were computed",
-      "## The calculation breakdown: which position made how much",
-      "## What Portfolixir is not"
+      {"## Bookings and import", []},
+      {"## Value and performance",
+       [
+         "### The calculation breakdown: which position made how much",
+         "### The value chart by category"
+       ]},
+      {"## Allocation and targets", []},
+      {"## Dashboards", []},
+      {"## Research and your agent",
+       [
+         "### The app never calls a language model; your agent does",
+         "### A research log your agent reads and writes, on the record",
+         "### Prompts that carry the no-advice stance"
+       ]},
+      {"## Data quality and journal", ["### Figures that say how they were computed"]},
+      {"## What Portfolixir is not", ["### Non-goals today"]}
     ],
     @features_de => [
-      "## Die App ruft nie ein Sprachmodell auf; Ihr Agent tut es",
-      "## Ein Research-Log, das Ihr Agent liest und schreibt, nachvollziehbar",
-      "## Prompts, die die Haltung ohne Beratung mittragen",
-      "## Zahlen, die sagen, wie sie berechnet wurden",
-      "## Die Aufschlüsselung: welche Position wie viel beigetragen hat",
-      "## Was Portfolixir nicht ist"
+      {"## Buchungen und Import", []},
+      {"## Wert und Rendite",
+       [
+         "### Die Aufschlüsselung: welche Position wie viel beigetragen hat",
+         "### Das Wertdiagramm nach Kategorien"
+       ]},
+      {"## Aufteilung und Ziele", []},
+      {"## Dashboards", []},
+      {"## Recherche und dein Agent",
+       [
+         "### Die App ruft nie ein Sprachmodell auf; dein Agent tut es",
+         "### Ein Research-Log, das dein Agent liest und schreibt, nachvollziehbar",
+         "### Prompts, die die Haltung ohne Beratung mittragen"
+       ]},
+      {"## Datenqualität und Journal", ["### Zahlen, die sagen, wie sie berechnet wurden"]},
+      {"## Was Portfolixir nicht ist", ["### Heutige Nicht-Ziele"]}
     ]
   }
 
-  # User story (Sprint 18 plan, PR δ, D1 "what is better here"):
+  # User story (Sprint 18 plan, PR δ, D1 "what is better here"; regrouped
+  # by Sprint 36 F2, board 02 A):
   # As a stranger deciding whether Portfolixir fits -- or the agent reading
   # the documentation for them --
-  # I want one page, in English and German, that says first what Portfolixir
-  # does that I should know, each claim with the page that shows it, and
-  # then what Portfolixir is not,
-  # so that I can check every claim instead of believing it.
+  # I want one page, in English and German, that shows what Portfolixir does
+  # in the six groups the start page names, each with pictures of its
+  # screens and each claim with the page that shows it, and then what
+  # Portfolixir is not,
+  # so that I see what it does and can check every claim instead of
+  # believing it.
   #
   # Acceptance criteria:
   # - docs/features.md and docs/de/features.md exist with the docs layout and
   #   the language-switcher front matter, and the navigation lists the page
-  #   under Home.
-  # - Each page leads with the four open-ground claims (no in-app model call,
-  #   the research log, the prompts' no-advice stance, figures that state their
-  #   computation basis), then the calculation breakdown (FR-41), then "What
-  #   Portfolixir is not", in that order; every claim section links at least
-  #   one page that shows it.
+  #   under Discover.
+  # - Each page's h2s are board 02's six groups, in the start page's order,
+  #   then "What Portfolixir is not"; each group opens with two or three
+  #   pictures of the app and a link to at least one look-up page.
+  # - Every claim of the page before F2 stays, an h3 under its group, in its
+  #   former order within it, and every section links a page that shows it.
+  #   (Before F2 the page led with the four open-ground claims as h2s, then
+  #   the calculation breakdown, then what it is not, and the README's first
+  #   screen was held to carry no picture but the logo; F3 gives the README
+  #   its pictures and its own test.)
   # - Every link is a page of the docs site that exists in docs/ (or the
   #   repository), and every #anchor is a heading id Jekyll gives its target.
   # - The "not" section names the non-goals llms.txt and AGENTS.md name and
   #   claims no production readiness; no other product is named.
-  # - The docs home and the README link the page; the README's first screen
-  #   still carries no picture but the logo.
-  test "a features page leads with the open ground, links what it shows, and says what it is not" do
-    navigation = File.read!("docs/_data/navigation.yml")
+  # - The start pages and the README link the page.
+  test "a features page shows the six groups with pictures, links what it shows, and says what it is not" do
+    navigation = DocsHandbook.read!("docs/_data/navigation.yml")
     assert navigation =~ "title: Features"
     assert navigation =~ "url: /features.html"
 
     for {path, lang} <- [{@features_en, "en"}, {@features_de, "de"}] do
-      page = File.read!(path)
+      page = DocsHandbook.read!(path)
 
       assert page =~ ~r/\A---\nlayout: docs\n/, path
       assert page =~ "lang: #{lang}", path
       assert page =~ "lang_en: /features.html", path
       assert page =~ "lang_de: /de/features.html", path
 
-      headings = Map.fetch!(@features_sections, path)
+      groups = Map.fetch!(@features_groups, path)
+
+      assert Regex.scan(~r/^## .+$/m, page) |> List.flatten() == Enum.map(groups, &elem(&1, 0)),
+             "#{path}: the h2s are not the six groups and what it is not"
+
+      headings = Enum.flat_map(groups, fn {group, claims} -> [group | claims] end)
       positions = Enum.map(headings, &position_of(page, &1, path))
       assert positions == Enum.sort(positions), "#{path}: the sections are out of order"
 
-      for section <- page |> String.split("\n## ") |> Enum.drop(1) do
+      [_lead | sections] = String.split(page, "\n## ")
+
+      for group <- Enum.take(sections, 6) do
+        [title | _] = String.split(group, "\n")
+        [opening | _claims] = String.split(group, "\n### ")
+        pictures = length(Regex.scan(~r/\{% include screenshot\.html /, opening))
+        assert pictures in 2..3, "#{path}: #{title} shows #{pictures} pictures"
+        assert opening =~ ~r{\]\((/de)?/handbook/}, "#{path}: #{title} links no look-up page"
+      end
+
+      for section <- page |> String.split(~r/\n##+ /) |> Enum.drop(1) do
         assert section =~ "](",
                "#{path}: section without a link: #{hd(String.split(section, "\n"))}"
       end
@@ -3329,16 +3423,18 @@ defmodule Portfolixir.DocsTest do
       assert de =~ fragment, "#{@features_de}: #{fragment}"
     end
 
-    assert File.read!("docs/index.md") =~ "](features.html)"
+    for {start, features} <- [
+          {"docs/index.md", "/features.html"},
+          {"docs/de/index.md", "/de/features.html"}
+        ] do
+      assert DocsHandbook.read!(start) =~ ~s(href="{{ '#{features}' | relative_url }}"),
+             "#{start} does not link the features page"
+    end
 
-    readme = File.read!("README.md")
-    [first_screen, _rest] = String.split(readme, "[![CI]", parts: 2)
-    assert first_screen =~ "(https://portfolixir.app/features.html)"
-    refute first_screen =~ "![", "a picture above the badges"
-    assert readme =~ "[Features](docs/features.md)"
+    assert DocsHandbook.read!("README.md") =~ "(https://portfolixir.app/features.html)"
   end
 
-  defp normalized_text(path), do: path |> File.read!() |> String.replace(~r/\s+/, " ")
+  defp normalized_text(path), do: path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
 
   defp position_of(page, heading, path) do
     case :binary.match(page, "\n" <> heading <> "\n") do
@@ -3353,27 +3449,35 @@ defmodule Portfolixir.DocsTest do
   # so that the sidebar is not where the documentation first misleads me.
   #
   # Acceptance criteria:
-  # - Every url in docs/_data/navigation.yml is a page of the docs site that
-  #   exists in docs/, and its #anchor, if any, is a heading id of that page.
-  # - An entry's title names the section it lands on.
+  # - Every url in docs/_data/navigation.yml and its German twin
+  #   navigation_de.yml (Sprint 36 S2) is a page of the docs site that exists
+  #   in docs/, and its #anchor, if any, is a heading id of that page.
+  # - An entry's title names the page it lands on (since Sprint 36 R1 a
+  #   look-up page per screen, so an entry needs no anchor).
   test "every navigation entry lands on an existing page and heading" do
-    navigation = File.read!("docs/_data/navigation.yml")
+    for path <- ["docs/_data/navigation.yml", "docs/_data/navigation_de.yml"] do
+      navigation = DocsHandbook.read!(path)
 
-    urls =
-      ~r/^\s+url: (\S+)$/m
-      |> Regex.scan(navigation, capture: :all_but_first)
-      |> List.flatten()
+      urls =
+        ~r/^\s+url: (\S+)$/m
+        |> Regex.scan(navigation, capture: :all_but_first)
+        |> List.flatten()
 
-    assert length(urls) > 10
+      assert length(urls) > 10
 
-    for url <- urls do
-      assert_link_resolves("docs/_data/navigation.yml", url)
+      for url <- urls do
+        assert_link_resolves(path, url)
+      end
     end
 
-    assert navigation =~
-             "title: Accounts and Depots\n      url: /product-documentation.html#accounts-and-depots"
+    assert DocsHandbook.read!("docs/_data/navigation.yml") =~
+             "title: Accounts and depots\n      url: /handbook/accounts-and-depots.html\n"
 
-    assert navigation =~ "title: Wealth Page\n      url: /product-documentation.html#wealth-page"
+    assert DocsHandbook.read!("docs/_data/navigation.yml") =~
+             "title: Wealth\n      url: /handbook/wealth.html\n"
+
+    assert DocsHandbook.read!("docs/_data/navigation_de.yml") =~
+             "title: Vermögen\n      url: /de/handbook/wealth.html\n"
   end
 
   # User story (Sprint 18 PR δ closing act):
@@ -3390,11 +3494,11 @@ defmodule Portfolixir.DocsTest do
   # - The German handbook names the same three markers as the German screen
   #   shows them.
   test "the handbook names the contribution table's three held markers as the screen does" do
-    en = File.read!("docs/product-documentation.md")
-    de = File.read!("docs/de/product-documentation.md")
+    en = DocsHandbook.read!("docs/product-documentation.md")
+    de = DocsHandbook.read!("docs/de/product-documentation.md")
 
-    [_, en_section] = String.split(en, "\n### Contribution by position\n", parts: 2)
-    [en_section, _] = String.split(en_section, "\n## ", parts: 2)
+    [_, en_section] = String.split(en, "\n#### Contribution by position\n", parts: 2)
+    [en_section, _] = String.split(en_section, ~r/\n\#{2,3} /, parts: 2)
     en_section = String.replace(en_section, ~r/\s+/, " ")
 
     for marker <- ["not held at the start", "no longer held at the end", "held at neither end"] do
@@ -3403,8 +3507,8 @@ defmodule Portfolixir.DocsTest do
 
     assert en_section =~ "bought and sold inside the period"
 
-    [_, de_section] = String.split(de, "\n### Beitrag je Position\n", parts: 2)
-    [de_section, _] = String.split(de_section, "\n## ", parts: 2)
+    [_, de_section] = String.split(de, "\n#### Beitrag je Position\n", parts: 2)
+    [de_section, _] = String.split(de_section, ~r/\n\#{2,3} /, parts: 2)
     de_section = String.replace(de_section, ~r/\s+/, " ")
 
     for marker <- [
@@ -3451,7 +3555,7 @@ defmodule Portfolixir.DocsTest do
         assert id =~ ~r/\A[a-z][a-z0-9-]*\z/,
                "#{page_path}: #{target} needs an ASCII anchor that starts with a letter"
 
-        assert id in heading_ids(File.read!(source)),
+        assert id in heading_ids(DocsHandbook.read!(source)),
                "#{page_path}: #{target} names no heading of #{source}"
       end
     end
@@ -3531,7 +3635,7 @@ defmodule Portfolixir.DocsTest do
            ["deckt derzeit Wertpapier-Stammdaten ab", "folgen nacheinander"],
            "Es deckt jeden Bereich ab, der Finanzdaten schreibt"}
         ] do
-      doc = path |> File.read!() |> String.replace(~r/\s+/, " ")
+      doc = path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
 
       for fragment <- stale do
         refute doc =~ fragment, "#{path} still says: #{fragment}"
@@ -3540,7 +3644,7 @@ defmodule Portfolixir.DocsTest do
       assert doc =~ current, "#{path}: #{current}"
     end
 
-    de_api = File.read!("docs/de/integration/api-and-mcp.md")
+    de_api = DocsHandbook.read!("docs/de/integration/api-and-mcp.md")
 
     [_, tax_section] =
       String.split(de_api, "### Erfasste Steuerbescheinigungen (ADR-0031)\n", parts: 2)
@@ -3610,7 +3714,7 @@ defmodule Portfolixir.DocsTest do
   test "ADR-0029's ADR-0050 §9 note names the shipped security merge dialog (#960)" do
     adr =
       "docs/decisions/0029-stable-identities-and-reimport-survival.md"
-      |> File.read!()
+      |> DocsHandbook.read!()
       |> String.replace(~r/\s*\n\s*>?\s*/, " ")
 
     [note] = Regex.run(~r/\*\*Amended by \[ADR-0050\]\([^)]*\) §9 .*?\*\*Rejected/, adr)
@@ -3638,7 +3742,7 @@ defmodule Portfolixir.DocsTest do
   # - ADR-0012 carries a dated note that corrects its pipeline summary the
   #   same way, leaving the decision as it was taken.
   test "the asset-class inference docs and ADR-0012 match the code (#929)" do
-    source = File.read!("lib/portfolixir/catalog/security.ex")
+    source = DocsHandbook.read!("lib/portfolixir/catalog/security.ex")
 
     [_, cond_body] =
       Regex.run(
@@ -3670,7 +3774,7 @@ defmodule Portfolixir.DocsTest do
           {"docs/product-documentation.md", "### Asset class inference\n", "logo"},
           {"docs/de/product-documentation.md", "### Inferenz der Anlageklasse\n", "Logo"}
         ] do
-      [_, section] = path |> File.read!() |> String.split(heading, parts: 2)
+      [_, section] = path |> DocsHandbook.read!() |> String.split(heading, parts: 2)
       [section, _] = String.split(section, "\n### ", parts: 2)
       section = String.replace(section, ~r/\s+/, " ")
 
@@ -3703,7 +3807,7 @@ defmodule Portfolixir.DocsTest do
 
     adr =
       "docs/decisions/0012-asset-class-inference-at-read-time.md"
-      |> File.read!()
+      |> DocsHandbook.read!()
       |> String.replace(~r/\s*\n\s*>?\s*/, " ")
 
     [note] = Regex.run(~r/\*\*Note 2026-10-03 \(#929.*/, adr)
@@ -3722,8 +3826,9 @@ defmodule Portfolixir.DocsTest do
   # Acceptance criteria:
   # - The guide exists as an EN baseline with a DE counterpart, carries the
   #   docs layout and the language-switcher front matter, links ADR-0049 and
-  #   the API's policy-rule section with .html links only, and sits in the App
-  #   Handbook navigation right after the Buckets & Views Guide.
+  #   the API's policy-rule section with .html links only, and sits in the
+  #   navigation right after the Buckets & Views Guide (since Sprint 36 S2 in
+  #   Guides, as "Own rules" after "Buckets and views").
   # - Each page names the section's controls, kinds, measures, severities and
   #   states as the screen does: the English label, and in German the
   #   catalogue's translation of it.
@@ -3733,11 +3838,11 @@ defmodule Portfolixir.DocsTest do
   # - The handbook's Risk section links the guide in both languages, and the
   #   guide links back.
   test "docs provide an own-rules guide for the Risk page in English and German (#943)" do
-    en = File.read!("docs/guides/own-rules.md")
-    de = File.read!("docs/de/guides/own-rules.md")
-    navigation = File.read!("docs/_data/navigation.yml")
-    en_product = File.read!("docs/product-documentation.md")
-    de_product = File.read!("docs/de/product-documentation.md")
+    en = DocsHandbook.read!("docs/guides/own-rules.md")
+    de = DocsHandbook.read!("docs/de/guides/own-rules.md")
+    navigation = DocsHandbook.read!("docs/_data/navigation.yml")
+    en_product = DocsHandbook.read!("docs/product-documentation.md")
+    de_product = DocsHandbook.read!("docs/de/product-documentation.md")
 
     for page <- [en, de] do
       assert page =~ ~r/\A---\nlayout: docs\n/
@@ -3753,8 +3858,8 @@ defmodule Portfolixir.DocsTest do
     assert de =~ "/de/integration/api-and-mcp.html#eigene-regeln-adr-0049"
 
     assert navigation =~
-             "    - title: Buckets & Views Guide\n      url: /guides/buckets-and-views.html\n" <>
-               "    - title: Own Rules Guide\n      url: /guides/own-rules.html\n"
+             "    - title: Buckets and views\n      url: /guides/buckets-and-views.html\n" <>
+               "    - title: Own rules\n      url: /guides/own-rules.html\n"
 
     en_normalized = String.replace(en, ~r/\s+/, " ")
     de_normalized = String.replace(de, ~r/\s+/, " ")
@@ -3835,8 +3940,8 @@ defmodule Portfolixir.DocsTest do
 
     assert en_product =~ "guides/own-rules.html"
     assert de_product =~ "guides/own-rules.html"
-    assert en =~ "/product-documentation.html#risk-concentration-and-movement"
-    assert de =~ "/de/product-documentation.html#risiko-konzentration-und-schwankung"
+    assert en =~ "/handbook/risk.html#risk-concentration-and-movement"
+    assert de =~ "/de/handbook/risk.html#risiko-konzentration-und-schwankung"
   end
 
   # User story (the ADR-0015 amendment of 2026-10-07, #1108, #1107):
@@ -3929,7 +4034,7 @@ defmodule Portfolixir.DocsTest do
              "antwortet 422 auf `currency_code` und nennt beide (Issue #1199)"
            ]}
         ] do
-      doc = path |> File.read!() |> String.replace(~r/\s+/, " ")
+      doc = path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
 
       for fragment <- fragments do
         assert doc =~ fragment, "#{path}: #{fragment}"
@@ -3963,7 +4068,7 @@ defmodule Portfolixir.DocsTest do
              "`computation_basis.currency` nennt die Regel (Issue #1107)"
            ]}
         ] do
-      doc = path |> File.read!() |> String.replace(~r/\s+/, " ")
+      doc = path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
 
       for fragment <- fragments do
         assert doc =~ fragment, "#{path}: #{fragment}"
@@ -4004,7 +4109,7 @@ defmodule Portfolixir.DocsTest do
              "`computation_basis.decomposition_pct` nennt die Regel"
            ]}
         ] do
-      doc = path |> File.read!() |> String.replace(~r/\s+/, " ")
+      doc = path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
 
       for fragment <- fragments do
         assert doc =~ fragment, "#{path}: #{fragment}"
@@ -4038,7 +4143,7 @@ defmodule Portfolixir.DocsTest do
              "ein Bestand ohne Kurs behält den einfachen Strich"
            ]}
         ] do
-      doc = path |> File.read!() |> String.replace(~r/\s+/, " ")
+      doc = path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
 
       for fragment <- fragments do
         assert doc =~ fragment, "#{path}: #{fragment}"
@@ -4094,7 +4199,7 @@ defmodule Portfolixir.DocsTest do
   test "ADR-0050 records the three refusals and corrects the split rounding bound" do
     adr =
       "docs/decisions/0050-lifecycle-merges-under-a-reimport-contract.md"
-      |> File.read!()
+      |> DocsHandbook.read!()
       |> String.replace(~r/\s+/, " ")
 
     [header] = Regex.run(~r/- \*\*Amended:\*\* 2026-10-08:[^*]*/, adr)
@@ -4422,4 +4527,153 @@ defmodule Portfolixir.DocsTest do
   end
 
   # --- Sprint 35 D1 end ---
+
+  # User story (Sprint 36 R1, found while cutting the handbook):
+  # As a reader of the docs site,
+  # I want a placeholder such as <date> or <name> shown as the words it is,
+  # so that a sentence keeps its words and the rest of the page is not shown
+  # as raw Markdown.
+  #
+  # Acceptance criteria:
+  # - Outside code, no docs page writes a bare <word> that is not one of the
+  #   HTML elements the pages use: kramdown reads it as an element, drops it
+  #   from the sentence, and one at the start of a line opens an HTML block
+  #   that swallows the rest of the page. A placeholder is written \<date>.
+  # - That holds inside a code span too when the span wraps and its next
+  #   line starts with the placeholder: the line opens an HTML block before
+  #   the span is read (the reference page for connecting an agent lost its
+  #   last two sections to `Bearer\n<PORTFOLIXIR_MCP_TOKEN>`).
+  # - The rule refuses the cases that broke the handbook and that page (attack
+  #   cases).
+  test "no docs page writes a placeholder kramdown reads as an HTML element" do
+    offenders =
+      for path <- Path.wildcard("docs/**/*.md"),
+          text = File.read!(path),
+          placeholder <- bare_placeholders(text) ++ line_start_placeholders(text) do
+        "#{path}: #{placeholder}"
+      end
+
+    assert offenders == [], """
+    these placeholders are read as HTML elements, so the rendered page drops
+    them (and one at the start of a line hides the rest of the page); write
+    them as \\<word>:
+
+    #{Enum.join(offenders, "\n")}
+    """
+
+    assert bare_placeholders("why: *Of that, the set balance of\n<date> absorbs it.*") ==
+             ["<date>"]
+
+    assert bare_placeholders("a `GET /dashboards/<id>` and \\<date> and <details markdown=\"1\">") ==
+             []
+
+    assert line_start_placeholders("the header `Authorization: Bearer\n<TOKEN>`, then") ==
+             ["<TOKEN>"]
+
+    assert line_start_placeholders("```\n<id>\n```\n<details markdown=\"1\">") == []
+  end
+
+  # User story (Sprint 36 F1, found while folding the look-up pages):
+  # As a reader of an English page,
+  # I want what a picture's caption says about it to be true,
+  # so that I can trust the caption beside the screen I see.
+  #
+  # Acceptance criteria:
+  # - A picture comes in the page's language (F1), so no English caption
+  #   says it shows the German interface.
+  test "no English caption says its picture shows the German interface" do
+    offenders =
+      for path <- Path.wildcard("docs/**/*.md"),
+          not String.starts_with?(path, "docs/de/"),
+          text = path |> File.read!() |> String.replace(~r/\s+/, " "),
+          text =~ ~r/in the German interface/i do
+        path
+      end
+
+    assert offenders == [],
+           "these pages call their English pictures German: #{inspect(offenders)}"
+  end
+
+  # User story (Sprint 36 W1):
+  # As the next agent or contributor who documents a change,
+  # I want one page that says who reads which part of the documentation,
+  # what a page looks like, how pictures are made and where a new rule goes,
+  # and the story workflow to send me there,
+  # so that the site keeps the shape this sprint gave it.
+  #
+  # Acceptance criteria:
+  # - docs/development/writing-docs.md exists with the docs layout and both
+  #   navigations list it under the contributors' area.
+  # - It names the readers of each part (a person: the start page, the
+  #   features, the guides and a look-up page's first two parts; the agent
+  #   and the reviewer: "How it is calculated" and the API reference), the
+  #   two kinds of page and the look-up page's three parts, the guide's steps
+  #   and labels, the picture rule (synthetic demo data, four variants, 256
+  #   colours, the include), and that a story writes a new rule under "How
+  #   it is calculated" of its screen's page.
+  # - The story workflow's documentation step links it.
+  test "a page says how the documentation is written, and the story workflow points to it" do
+    page = DocsHandbook.read!("docs/development/writing-docs.md")
+    assert page =~ ~r/\A---\nlayout: docs\n/
+
+    for nav <- ["docs/_data/navigation.yml", "docs/_data/navigation_de.yml"] do
+      assert DocsHandbook.read!(nav) =~ "url: /development/writing-docs.html", nav
+    end
+
+    flat = String.replace(page, ~r/\s+/, " ")
+
+    for fragment <- [
+          "## Who reads which part",
+          "What you see here",
+          "What you can do",
+          "How it is calculated",
+          "So wird gerechnet",
+          "the agent and a reviewer",
+          "`kind: guide`",
+          "`kind: lookup`",
+          "`{: .doc-steps}`",
+          "docs_guides_test.exs",
+          "docs_lookup_pages_test.exs",
+          "synthetic demo dataset",
+          "`<name>.<lang>.<theme>.png`",
+          "256 colours",
+          "include screenshot.html",
+          "## Where a story writes what it changes",
+          "writes the new rule under \"How it is calculated\" of that screen's look-up page"
+        ] do
+      assert flat =~ fragment, fragment
+    end
+
+    workflow = DocsHandbook.read!("docs/development/story-workflow.md")
+
+    assert workflow =~
+             ~r/7\. User documentation reviewed and updated when visible behavior changed[^\n]*\n?[^\n]*\(writing-docs\.html\)/
+  end
+
+  # The start pages (Sprint 36 S5) are written in HTML: their hero is a
+  # section, each feature group an article with an h3.
+  @docs_html_elements ~w(a article br code details div em figcaption figure h1 h2 h3 img
+                         kbd li ol p picture script section source span strong sub summary
+                         sup table tbody td th thead tr ul)
+
+  # A line outside fenced code that starts with a tag of no element the pages
+  # use, wherever it stands: kramdown opens an HTML block there.
+  defp line_start_placeholders(markdown) do
+    ~r/^ {0,3}(<\/?([[:alpha:]][\w-]*)[^>\n]*>)/mu
+    |> Regex.scan(String.replace(markdown, ~r/```.*?```/s, ""))
+    |> Enum.reject(fn [_line, _tag, name] -> String.downcase(name) in @docs_html_elements end)
+    |> Enum.map(fn [_line, tag, _name] -> tag end)
+  end
+
+  defp bare_placeholders(markdown) do
+    prose =
+      markdown
+      |> String.replace(~r/```.*?```/s, "")
+      |> String.replace(~r/(`+)(?:(?!\1).)+?\1/s, "")
+
+    ~r/(?<!\\)<\/?([[:alpha:]][\w-]*)[^>\n]*>/u
+    |> Regex.scan(prose)
+    |> Enum.reject(fn [_tag, name] -> String.downcase(name) in @docs_html_elements end)
+    |> Enum.map(fn [tag, _name] -> tag end)
+  end
 end

@@ -103,8 +103,9 @@ Start the project with either:
   waits for the first test's transaction to end, and a test that waited
   15 s was cancelled in CI (`57014 query_canceled`, Sprint 23's sprint PR).
 
-- A linked git worktree is created with `scripts/worktree.sh add <path>
-  <base-ref> [branch] [--db <name>]`: it starts from the base you name, links
+- A linked git worktree is created with
+  `scripts/worktree.sh add <path> <base-ref> [branch] [--db <name>]`: it
+  starts from the base you name, links
   the main checkout's `deps` and `mcp-server/node_modules` (or copies one
   when the worktree's `mix.lock` or `mcp-server/package-lock.json` differs
   from the main checkout's), keeps `_build` its own, writes `/deps`,
