@@ -1578,6 +1578,22 @@ defmodule PortfolixirWeb.ClassificationsLive do
           </div>
         </form>
 
+        <%!-- S37 W1 (ADR-0030, amendment of 2026-12-05, point 3): a copy
+             over a plan replaces it, and the editor says before the save
+             how many stored rows go. --%>
+        <p
+          :if={@soll.copy_preview}
+          class="hint"
+          id="soll-copy-preview"
+          data-role="soll-copy-preview"
+        >
+          <%= ngettext(
+            "Saving replaces this plan with the copy: %{count} stored row is removed.",
+            "Saving replaces this plan with the copy: %{count} stored rows are removed.",
+            @soll.copy_preview
+          ) %>
+        </p>
+
         <%= if @soll.copy_sources != [] and not @soll.archived? do %>
           <form id="soll-copy-form" phx-change="copy_soll_plan" class="soll-copy" data-no-submit>
             <label class="soll-copy__label" for="soll-copy-from">
@@ -1854,7 +1870,8 @@ defmodule PortfolixirWeb.ClassificationsLive do
   # Live Σ: recompute the running total (categories + cash) from the form as the
   # maintainer types, without persisting anything.
   def handle_event("soll_sum", params, %{assigns: %{soll: %{} = soll}} = socket) do
-    {:noreply, assign(socket, :soll, recompute_soll_sum(soll, params))}
+    soll = soll |> recompute_soll_sum(params) |> put_copy_preview(socket.assigns)
+    {:noreply, assign(socket, :soll, soll)}
   end
 
   def handle_event("save_soll_plan", params, socket),
@@ -2042,7 +2059,7 @@ defmodule PortfolixirWeb.ClassificationsLive do
              portfolio_id,
              classification_id,
              form,
-             soll_scope(socket.assigns) ++ cash_opts
+             soll_scope(socket.assigns) ++ soll_replace(socket.assigns.soll) ++ cash_opts
            ) do
       {:noreply, socket |> success(saved_message(saved)) |> load_soll()}
     else
@@ -2109,6 +2126,11 @@ defmodule PortfolixirWeb.ClassificationsLive do
       _ -> [view: view_id]
     end
   end
+
+  # A form prefilled by "Copy from another view…" over a plan is saved as a
+  # copy: `Targets.edit_plan/5` then replaces the plan (point 3).
+  defp soll_replace(%{copy_preview: count}) when is_integer(count), do: [replace: true]
+  defp soll_replace(_soll), do: []
 
   # The cash target belongs to the ACTIVE steering (the portfolio-wide cash
   # plan of the view scope, ADR-0020) — editing a draft version leaves it
@@ -2397,6 +2419,7 @@ defmodule PortfolixirWeb.ClassificationsLive do
       weights: weights,
       members: position_members(classification_id, stored_positions),
       position_weights: position_weights,
+      copy_preview: nil,
       expanded: position_weights |> Map.keys() |> MapSet.new(),
       cash_target: cash_target,
       categories: plan_categories(assigns.tree.flat),
@@ -2466,7 +2489,50 @@ defmodule PortfolixirWeb.ClassificationsLive do
     |> Map.put(:expanded, position_weights |> Map.keys() |> MapSet.new())
     |> Map.put(:cash_target, cash)
     |> put_plan_sum()
+    |> Map.put(:copy_preview, 0)
+    |> put_copy_preview(assigns)
   end
+
+  # After a copy over a plan, and on every input until the save, the editor
+  # says how many stored rows the save removes. The figure is the save's own
+  # decision (`Targets.preview_edit/4`) on what the form holds now; with no
+  # plan to replace there is nothing to say.
+  defp put_copy_preview(%{copy_preview: count, plan: %{id: _}} = soll, assigns)
+       when is_integer(count) do
+    %{cleared: cleared} =
+      Targets.preview_edit(
+        assigns.portfolio.id,
+        assigns.selected_id,
+        soll_form(soll),
+        soll_scope(%{soll: soll, active_view_id: assigns.active_view_id}) ++ [replace: true]
+      )
+
+    %{soll | copy_preview: cleared}
+  end
+
+  defp put_copy_preview(soll, _assigns), do: %{soll | copy_preview: nil}
+
+  # The fields the form renders from `soll`, as the save would send them
+  # back: a weight field for each category that does not show "Σ positions",
+  # a field for each position row; blank is nil.
+  defp soll_form(soll) do
+    categories =
+      for %{id: id} <- soll.categories, position_sum(soll, id) == nil, into: %{} do
+        {id, form_fraction(Map.get(soll.weights, id))}
+      end
+
+    positions =
+      for {category_id, members} <- soll.members, member <- members, into: %{} do
+        weight = soll.position_weights |> Map.get(category_id, %{}) |> Map.get(member.id)
+        {{category_id, member.id}, form_fraction(weight)}
+      end
+
+    %{categories: categories, positions: positions}
+  end
+
+  defp form_fraction(nil), do: nil
+  defp form_fraction(""), do: nil
+  defp form_fraction(percent), do: to_fraction(percent)
 
   # Other views (Everything + named) that carry an active plan for this
   # classification -- the plan a copy reads -- as `{label, value}` pairs for

@@ -11,6 +11,7 @@ defmodule PortfolixirWeb.ClassificationsPlanSaveTest do
   import Portfolixir.WorldFixtures, only: [base_world: 0, create_security!: 1]
 
   alias Portfolixir.Actor
+  alias Portfolixir.Buckets
   alias Portfolixir.Classifications
   alias Portfolixir.Journal
   alias Portfolixir.Portfolios.Targets
@@ -226,5 +227,122 @@ defmodule PortfolixirWeb.ClassificationsPlanSaveTest do
     assert has_element?(view, "#classifications-result .data-note--note", "No changes to save.")
     refute result(view) =~ "Plan saved"
     refute_push_event(view, "focus-into-view", %{})
+  end
+
+  # User story (R-014, run 3; the amendment's point 3):
+  # As the operator copying another view's plan over this view's plan,
+  # I want the save to replace my plan and the editor to say beforehand how
+  # many stored rows go,
+  # so that the stored plan is the copy I saw (100 %), not the union of both
+  # plans (140 %).
+  #
+  # Acceptance criteria:
+  # - After "Copy from another view…" over an existing plan the editor shows
+  #   the source's weights and a note that says how many stored rows the
+  #   save removes; nothing is written yet.
+  # - The figure is the save's: after the save, exactly that many of the
+  #   rows stored before are gone.
+  # - The stored plan is the source's rows: Σ 100 % ✓.
+  # - Typing a weight back into a field the copy left empty keeps that row,
+  #   and the note counts one row less.
+  test "a copy over an existing plan replaces it and says how many rows go",
+       %{conn: conn} = ctx do
+    timber = create_security!(name: "Nordic Timber Test AB", ticker: "NTT")
+
+    {:ok, _} =
+      Classifications.assign_security(Actor.owner_ui(), timber.id, ctx.tree.id, ctx.equity.id)
+
+    {:ok, named} = Buckets.create_view(Actor.owner_ui(), %{name: "Stocks"})
+
+    # The source, "Everything": Equity 100 %.
+    store!(ctx, [%{category_id: ctx.equity.id, target_weight: "1"}])
+
+    # This view's plan: Bonds 40 %, and Equity through a position target.
+    store!(
+      ctx,
+      [
+        %{category_id: ctx.bonds.id, target_weight: "0.4"},
+        %{category_id: ctx.equity.id, target_weight: "0.1"},
+        %{category_id: ctx.equity.id, security_id: timber.id, target_weight: "0.1"}
+      ],
+      view: named.id
+    )
+
+    before = stored_rows(ctx, view: named.id)
+    assert map_size(before) == 3
+
+    view = open(conn, ctx.tree, "?view=#{named.id}")
+    assert sum_cell(view) == "50%"
+    refute has_element?(view, "[data-role='soll-copy-preview']")
+
+    view |> element("#soll-copy-form") |> render_change(%{"copy_from" => "total"})
+
+    assert has_element?(view, "#soll-weight-#{ctx.equity.id}[value='100']")
+    assert sum_cell(view) =~ "100%"
+
+    assert view |> element("[data-role='soll-copy-preview']") |> render() |> text() ==
+             "Saving replaces this plan with the copy: 2 stored rows are removed."
+
+    # Nothing is written until the save.
+    assert stored_rows(ctx, view: named.id) == before
+
+    view |> form("#soll-plan-form") |> render_submit()
+    assert result(view) =~ "Plan saved"
+
+    stored = stored_rows(ctx, view: named.id)
+    assert stored == %{{ctx.equity.id, nil} => "1"}
+    assert Enum.count(before, fn {key, _weight} -> not Map.has_key?(stored, key) end) == 2
+
+    assert sum_cell(view) =~ "100%"
+    assert has_element?(view, "[data-role='soll-sum'] .soll-ok")
+    refute has_element?(view, "[data-role='soll-copy-preview']")
+  end
+
+  test "the copy's note follows what is typed before the save", %{conn: conn} = ctx do
+    {:ok, named} = Buckets.create_view(Actor.owner_ui(), %{name: "Stocks"})
+
+    store!(ctx, [%{category_id: ctx.equity.id, target_weight: "0.5"}])
+    store!(ctx, [%{category_id: ctx.bonds.id, target_weight: "0.4"}], view: named.id)
+
+    view = open(conn, ctx.tree, "?view=#{named.id}")
+    view |> element("#soll-copy-form") |> render_change(%{"copy_from" => "total"})
+
+    note = fn -> view |> element("[data-role='soll-copy-preview']") |> render() |> text() end
+    assert note.() == "Saving replaces this plan with the copy: 1 stored row is removed."
+
+    typed = %{"weights" => %{"#{ctx.bonds.id}" => "30"}}
+    view |> form("#soll-plan-form") |> render_change(typed)
+    assert note.() == "Saving replaces this plan with the copy: 0 stored rows are removed."
+
+    view |> form("#soll-plan-form") |> render_submit(typed)
+
+    assert stored_rows(ctx, view: named.id) == %{
+             {ctx.equity.id, nil} => "0.5",
+             {ctx.bonds.id, nil} => "0.3"
+           }
+  end
+
+  # Acceptance criteria: the note reads in German on a German page.
+  test "the copy's note reads in German", %{conn: conn} = ctx do
+    {:ok, named} = Buckets.create_view(Actor.owner_ui(), %{name: "Stocks"})
+
+    store!(ctx, [%{category_id: ctx.equity.id, target_weight: "0.5"}])
+    store!(ctx, [%{category_id: ctx.bonds.id, target_weight: "0.4"}], view: named.id)
+
+    view =
+      conn
+      |> PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie("portfolixir_locale", "de")
+      |> open(ctx.tree, "?view=#{named.id}")
+
+    view |> element("#soll-copy-form") |> render_change(%{"copy_from" => "total"})
+
+    assert view |> element("[data-role='soll-copy-preview']") |> render() |> text() ==
+             "Speichern ersetzt diesen Plan durch die Kopie: 1 gespeicherte Zeile wird entfernt."
+
+    view |> form("#soll-plan-form") |> render_submit()
+    assert result(view) =~ "Plan gespeichert"
+
+    view |> form("#soll-plan-form") |> render_submit()
+    assert result(view) =~ "Keine Änderungen zu speichern."
   end
 end
