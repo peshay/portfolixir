@@ -2204,12 +2204,12 @@ defmodule PortfolixirWeb.ClassificationsLive do
       %{plan: %{id: plan_id, status: status} = plan} ->
         case Targets.delete_plan_version(Actor.owner_ui(), plan_id, expect_status: status) do
           {:ok, _} ->
-            {:noreply, plan_deleted(socket)}
+            {:noreply, plan_deleted(socket, status)}
 
           # Already deleted elsewhere (other tab, API, MCP) is not an error:
           # the version is gone either way (review finding).
           {:error, :not_found} ->
-            {:noreply, plan_deleted(socket)}
+            {:noreply, plan_deleted(socket, status)}
 
           {:error, reason} ->
             {:noreply,
@@ -2230,8 +2230,19 @@ defmodule PortfolixirWeb.ClassificationsLive do
     end
   end
 
-  defp plan_deleted(socket),
-    do: socket |> assign(:soll_plan_id, nil) |> success(gettext("Plan deleted")) |> load_soll()
+  # The answer names what went, by the status the editor showed, as the
+  # confirm does (S37 closing act): "Plan deleted" after a draft or an
+  # archived version said the plan that steers was gone, and it stands.
+  defp plan_deleted(socket, status) do
+    socket
+    |> assign(:soll_plan_id, nil)
+    |> success(plan_deleted_message(status))
+    |> load_soll()
+  end
+
+  defp plan_deleted_message("draft"), do: gettext("Draft deleted")
+  defp plan_deleted_message("archived"), do: gettext("Archived version deleted")
+  defp plan_deleted_message(_active), do: gettext("Plan deleted")
 
   # The save's answer says what it did (ADR-0030, amendment of 2026-12-05):
   # a save that changed nothing wrote nothing, and does not read "saved".

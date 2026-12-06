@@ -904,7 +904,7 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
 
     # Deleting it, under its live view, deletes that version and loses the dot.
     html = lv |> element("button[phx-click='delete_soll_plan']") |> render_click()
-    assert html =~ "Plan deleted"
+    assert html =~ "Draft deleted"
 
     assert Targets.list_plans(portfolio_id,
              classification_id: world.classification.id,
