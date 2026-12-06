@@ -296,7 +296,9 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
   #
   # Acceptance criteria:
   # - The row reads "Cash target of the view / changed above, counts here"
-  #   with the stored figure and carries no input.
+  #   with the stored figure and carries no input. Its figure is a cell's,
+  #   with the sign attached ("5%") as the table's other figures are
+  #   ("100%"; the closing act, F6); the sentences keep "5 %".
   # - The Σ row reads "Σ Categories 95 % + cash target 5 %", and its two
   #   parts and its total equal the allocation read's deep_target_sum, cash
   #   target and top_level_target_sum for the same view.
@@ -311,7 +313,7 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
     assert squish(text(view, "[data-role='soll-cash-read'] th")) ==
              "Cash target of the view changed above, counts here"
 
-    assert squish(text(view, "[data-role='soll-cash-read'] td")) == "5 %"
+    assert squish(text(view, "[data-role='soll-cash-read'] td")) == "5%"
     refute has_element?(view, "[data-role='soll-cash-read'] input")
 
     assert squish(text(view, "[data-role='soll-sum-parts']")) ==
@@ -327,7 +329,7 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
     # Another cash target: the row, the Σ and the read move together.
     view |> form("#soll-view-cash-form", %{"cash_target" => "2.5"}) |> render_submit()
 
-    assert squish(text(view, "[data-role='soll-cash-read'] td")) == "2.5 %"
+    assert squish(text(view, "[data-role='soll-cash-read'] td")) == "2.5%"
 
     assert squish(text(view, "[data-role='soll-sum-parts']")) ==
              "Σ Categories 95 % + cash target 2.5 %"
@@ -414,14 +416,14 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
     refute has_element?(view, "#soll-plan-form button[type='submit']")
     assert has_element?(view, "#soll-cash-target:not([disabled])")
     assert has_element?(view, "#soll-view-cash-form button[type='submit']:not([disabled])")
-    assert has_element?(view, "[data-role='soll-cash-read']", "5 %")
+    assert has_element?(view, "[data-role='soll-cash-read'] td", "5%")
 
     html = view |> form("#soll-view-cash-form", %{"cash_target" => "10"}) |> render_submit()
     assert html =~ "Cash target of the view saved: 10 %."
     assert Decimal.equal?(stored_cash(world), d("0.1"))
     # Still on the archived version, which the save did not touch.
     assert has_element?(view, "[data-role='soll-archived-note']")
-    assert has_element?(view, "[data-role='soll-cash-read']", "10 %")
+    assert has_element?(view, "[data-role='soll-cash-read'] td", "10%")
   end
 
   # User story:
@@ -460,7 +462,7 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
 
     assert has_element?(view, "input[name='weights[#{world.core.id}]'][value='60']")
     assert has_element?(view, "#soll-cash-target[value='12']")
-    assert squish(text(view, "[data-role='soll-cash-read'] td")) == "12 %"
+    assert squish(text(view, "[data-role='soll-cash-read'] td")) == "12%"
 
     view |> form("#soll-plan-form") |> render_submit()
     assert Decimal.equal?(stored_cash(world, view: named.id), d("0.12"))

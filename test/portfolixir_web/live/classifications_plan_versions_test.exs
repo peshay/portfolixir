@@ -165,7 +165,7 @@ defmodule PortfolixirWeb.ClassificationsPlanVersionsTest do
     assert html =~ ~s(value="20")
     refute has_element?(view, "#soll-cash-target[disabled]")
     refute has_element?(view, "[data-role=soll-cash-lock-hint]")
-    assert has_element?(view, "[data-role=soll-cash-read]", "20 %")
+    assert has_element?(view, "[data-role=soll-cash-read] td", "20%")
     # Σ counts weights (80) + active cash (20) = 100.
     assert view |> element("[data-role=soll-sum]") |> render() =~ "100"
   end

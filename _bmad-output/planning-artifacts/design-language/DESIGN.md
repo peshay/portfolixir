@@ -12227,9 +12227,12 @@ the section carry different names.
 
 **The cash row has no field.** Where the input stood, the table shows
 the stored figure: „Cash-Ziel der Ansicht“ with the small line „oben
-geändert, zählt hier mit“ under it, and the figure („5 %“) in the weight
+geändert, zählt hier mit“ under it, and the figure in the weight
 column (`.soll-row--cash-read`, `data-role="soll-cash-read"`, muted,
-tabular). A view without a cash target has no such row.
+tabular). The figure is a cell's, so its sign is attached („5%“), as on
+the Σ beside it („100%“) and every figure in a cell; the sentences around
+the table (the Σ row's parts, the confirm, the empty state, the answers)
+write „5 %“. A view without a cash target has no such row.
 
 **The Σ row names its parts**: „Σ Kategorien 95 % + Cash-Ziel 5 %“
 (`data-role="soll-sum-parts"`), and „Σ Kategorien 95 %“ without a cash

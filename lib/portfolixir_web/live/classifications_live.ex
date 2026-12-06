@@ -1580,7 +1580,9 @@ defmodule PortfolixirWeb.ClassificationsLive do
                 <% end %>
                 <%!-- S37 L1: the view's cash target as a row without a field.
                      It is changed in the row above the plan and counted in
-                     the Σ; without one stored there is nothing to count. --%>
+                     the Σ; without one stored there is nothing to count. Its
+                     figure is a cell's, the sign attached as on the Σ below
+                     (DESIGN.md); the sentences around the table space it. --%>
                 <tr
                   :if={@soll.cash_target}
                   class="soll-row soll-row--cash soll-row--cash-read"
@@ -1590,7 +1592,7 @@ defmodule PortfolixirWeb.ClassificationsLive do
                     <%= gettext("Cash target of the view") %>
                     <small><%= gettext("changed above, counts here") %></small>
                   </th>
-                  <td class="num"><%= percent_text(@soll.cash_target) %></td>
+                  <td class="num"><%= format_sum(to_decimal(@soll.cash_target)) %>%</td>
                 </tr>
               </tbody>
               <%!-- #969, pick H8.4 = A (board 08-dialogs-copy; ADR-0040 §3,
