@@ -12,7 +12,10 @@
 // the section's head, with the long view name, stay inside the section; no
 // part of the row leaves it or overlaps another; above 720 px label, field
 // and save stand on one line with the note under them, and at 390 px the
-// label stands above the field and its save, which share a line; the
+// label stands above the field and its save, which share a line; the note
+// stands at most 10 px under the control line; at 390 px, under the
+// phone's coarse pointer, the field is at least 44 px high and centred on
+// its save; the
 // plan's table fits its frame (the band around 901 px is the polish list's
 // issue 1329, where a draft's cash hint pushed the weights out of view)
 // and its rows reach the frame's right edge (at 390 px they ended short of
@@ -64,6 +67,7 @@ function measure(page) {
       formOverflow: form.scrollWidth - form.clientWidth,
       label: box(label),
       labelText: label ? label.textContent.trim() : null,
+      bar: box(form.querySelector("[data-role=soll-view-cash-bar]")),
       field: box(form.querySelector(".soll-view-cash__field")),
       input: box(input),
       inputDisabled: input.disabled,
@@ -119,6 +123,19 @@ function check(seen, state, width, font) {
     fail("the field and its save overlap", { field: seen.field, button: seen.button });
   if (seen.note.top < Math.max(seen.button.bottom, seen.field.bottom) - 0.5) fail("the note is not under the controls");
   if (!sameLine(seen.field, seen.button)) fail("the field and its save are not on one line");
+  // The note belongs to the line: no farther under it than the panel's own
+  // padding (9 px with its border), where the form's grid gap once put 20 px.
+  const noteGap = Math.round((seen.note.top - seen.bar.bottom) * 10) / 10;
+  if (noteGap > 10) fail("the note stands " + noteGap + " px under the control line");
+  // Under a coarse pointer the field is a touch target like its save, and
+  // the two stay centred on one line.
+  if (width < 600) {
+    const height = Math.round((seen.input.bottom - seen.input.top) * 10) / 10;
+    if (height < 44) fail("the field is " + height + " px high under a coarse pointer");
+    const centre = (b) => (b.top + b.bottom) / 2;
+    if (Math.abs(centre(seen.input) - centre(seen.button)) > 1)
+      fail("the field and its save are not centred on one line", { input: seen.input, button: seen.button });
+  }
 
   if (width > 720) {
     if (!sameLine(seen.label, seen.field)) fail("the label is not on the field's line", seen.label);
