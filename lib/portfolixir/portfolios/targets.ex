@@ -1141,8 +1141,6 @@ defmodule Portfolixir.Portfolios.Targets do
   # A copy is a new write, so it meets the weight scale (E25 S4, G14): a
   # weight stored before the bound is rounded half up to the places a plan
   # holds (ADR-0016 §2), never refused, so such a plan still duplicates.
-  defp plan_weight(nil), do: nil
-
   defp plan_weight(%Decimal{} = weight),
     do: BoundedDecimal.round_to_scale(weight, Target.weight_scale())
 
