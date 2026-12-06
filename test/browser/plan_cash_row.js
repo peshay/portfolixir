@@ -145,7 +145,7 @@ function check(seen, state, width, font) {
   if (seen.cells.length > 0) fail("cells overflow: " + seen.cells.join(" | "));
   if (seen.rowsShort > 1) fail("the plan's rows end " + seen.rowsShort + " px short of the frame's right edge");
   if (!seen.read || seen.read.inputs !== 0) fail("no row without a field for the cash target", seen.read);
-  else if (seen.read.text !== "Cash-Ziel der Ansicht oben geändert, zählt hier mit 5 %")
+  else if (seen.read.text !== "Cash-Ziel der Ansicht oben geändert, zählt hier mit 5%")
     fail("the cash row reads „" + seen.read.text + "“");
   if (seen.sumParts !== "Σ Kategorien 95 % + Cash-Ziel 5 %") fail("the Σ row reads „" + seen.sumParts + "“");
 
@@ -184,7 +184,7 @@ async function saveWithEnter(page) {
   await settle(page);
   let seen = await result();
   if (seen.focus !== "soll-cash-target") errors.push("after the save the focus left the field for „" + seen.focus + "“");
-  if ((seen.read || "").trim() !== "7 %") errors.push("after the save the table's cash row reads „" + seen.read + "“");
+  if ((seen.read || "").trim() !== "7%") errors.push("after the save the table's cash row reads „" + seen.read + "“");
   if (seen.sumParts !== "Σ Kategorien 95 % + Cash-Ziel 7 %") errors.push("after the save the Σ row reads „" + seen.sumParts + "“");
   if (seen.value !== "7") errors.push("after the save the field holds „" + seen.value + "“");
 
