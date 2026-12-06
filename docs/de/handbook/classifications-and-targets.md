@@ -434,7 +434,10 @@ Speicher, nicht der Seite (ADR-0030, Ergänzung vom 2026-12-05):
   dem Grund abgelehnt — leere sie stattdessen dort.
 - **Ein Speichern, das nichts ändert, schreibt nichts**: keine Zeile, keinen
   Journaleintrag und keinen Plan, und die Seite antwortet „Keine Änderungen
-  zu speichern.“, wo sie sonst „Plan gespeichert“ antwortet.
+  zu speichern.“, wo sie sonst „Plan gespeichert“ antwortet. Ein Speichern
+  ist die Ausnahme: Eine Kopie, die auf einer Ansicht ohne Plan gespeichert
+  wird und kein Gewicht trägt (der Quellplan ist leer), legt den leeren Plan
+  der Ansicht an, wie **Plan anlegen**, und antwortet „Plan gespeichert“.
 
 **Aus anderer Ansicht übernehmen… ersetzt den Plan.** Der Selektor befüllt
 den Editor mit den Kategorie- und Positionsgewichten des Quellplans und nie
