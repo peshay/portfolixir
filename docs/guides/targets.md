@@ -62,7 +62,7 @@ the small figures under each drift mean: arithmetic, not a recommendation.
    own above the plan, "Cash target of the view": it belongs to the view,
    not to this tree's plan. Type it there and choose "Save cash target".
 
-   {% include screenshot.html name="guide-targets-plan" alt="The target plan of the demo tree: one Target % field per category and sub-category, the cash field and the sum at the foot." caption="One field per category, cash at the foot, and the sum of them all. The demo plan adds up to more than 100 %, so its sum is marked." %}
+   {% include screenshot.html name="guide-targets-plan" alt="The target plan of the demo tree: the row for the view's cash target with its field and its own save above the plan, then one Target % field per category, sub-category and position." caption="The view's cash target has a row of its own above the plan, and the plan has one field per category. Platforms follows its three positions, so its field shows their sum." %}
 5. **Check the sum and save.** The Σ line at the foot adds the category
    weights as you type and the view's saved cash target, and names both
    parts. Exactly 100 % gets a check
@@ -83,11 +83,15 @@ the small figures under each drift mean: arithmetic, not a recommendation.
    the date. With "Tree" chosen, open "Data as table" under the chart: it
    lists every category with its "Value", its "Actual" weight, its
    "Target" and its "Drift", sub-categories indented under their parent.
-7. **Read the drift.** The drift is the actual weight minus the target
-   weight. A positive drift means the category holds more than its target,
-   a negative one less. The "Drift" column shows it as an amount in your
-   base currency; the difference in weight is the "Actual" weight minus the
-   "Target" beside it. The chips beside "Deviating by" narrow the
+7. **Read the drift.** The drift is the actual weight minus the target it
+   is compared with. A positive drift means the category holds more than
+   its target, a negative one less. The "Drift" column shows it as an
+   amount in your base currency. In a plan that adds up to 100 % that
+   target is the "Target" beside the "Actual" weight; in a plan short of
+   100 % each category's and position's target is first scaled up until
+   the targets fill what the cash target leaves, so the part you left
+   unallocated does not show as drift, while cash is always compared with
+   its target as entered. The chips beside "Deviating by" narrow the
    table to the categories that are off by at least 1, 2 or 5 percentage
    points. Securities filed in no category are summed in an "Unassigned"
    row, which carries no drift.
