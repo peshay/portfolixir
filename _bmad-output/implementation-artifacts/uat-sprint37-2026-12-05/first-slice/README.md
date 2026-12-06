@@ -4,7 +4,9 @@ D-4's first slice of the Sprint 37 plan
 (`sprint-plan-2026-12-05-sprint37.md`: "screenshots of the plan section on
 the PR: with a plan, without one and on an archived version, at 1200 and
 390 px, DE locale, light and dark"), photographed by the implementation
-session on 2026-12-05 from the branch at `0507208`, for the owner's look at
+session on 2026-12-06 from the sprint's branch (retaken after the
+closing act made the row a bar of labelled controls, its note one sentence
+and the table as wide as its frame on a phone), for the owner's look at
 the running result beside the board
 (`ux-design-2026-12-05-sprint37`, 01 variant A).
 
@@ -32,7 +34,7 @@ the running result beside the board
 
 | File | What it shows |
 |---|---|
-| `1-with-plan-1200-light.png`, `-dark.png` | With a plan, at the desk: the row „Cash-Ziel der Ansicht“ in the section's head (label, field, „Cash-Ziel speichern“ on one line, the note under them), the active „Plan 2026“, and in its table the cash target as a row without a field above „Σ Kategorien 95 % + Cash-Ziel 5 %“ |
+| `1-with-plan-1200-light.png`, `-dark.png` | With a plan, at the desk: the row „Cash-Ziel der Ansicht“ in the section's head (label, field, „Cash-Ziel speichern“ on one line, the one-sentence note under them), the active „Plan 2026“, and in its table the cash target as a row without a field above „Σ Kategorien 95 % + Cash-Ziel 5 %“ |
 | `1-with-plan-390-light.png`, `-dark.png` | The same on a phone: the label above the field and its save |
 | `2-archived-1200-light.png`, `-dark.png` | „Plan 2025“ picked: the archived note, the plan's fields disabled, the row's field and save still open |
 | `2-archived-390-light.png`, `-dark.png` | The same on a phone |
