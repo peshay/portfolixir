@@ -1,5 +1,5 @@
 # generated: 2026-07-25
-# last_updated: 2026-12-05 (Sprint 36 closed out; Sprint 32's note is in sprint-status-archive.yaml)
+# last_updated: 2026-12-06 (Sprint 37 closed out; Sprint 32's note is in sprint-status-archive.yaml)
 # project: portfolixir
 # project_key: NOKEY
 # tracking_system: file-system
@@ -42,7 +42,7 @@
 # requests, not assumed -- an issue's state lags the PR that fixes it.
 
 generated: 2026-07-25
-last_updated: 2026-12-05
+last_updated: 2026-12-06
 project: portfolixir
 project_key: NOKEY
 tracking_system: file-system
@@ -53,6 +53,26 @@ story_location: _bmad-output/implementation-artifacts
 # workflow §5). Entries up to Sprint 32 are in sprint-status-archive.yaml;
 # when this file passes 600 lines, its oldest entries move there too.
 # ---------------------------------------------------------------------------
+#
+# CLOSED OUT (2026-12-06, Sprint 37) -- one sprint PR, #1591, branch
+# claude/gallant-hypatia-gbyhor; 44 commits with this close-out against
+# D-3's about 42 (23 build, 19 closing act, two records); no shrink. OPEN,
+# not merged at this record; closes #1484 #1518 #1519 #1520 #1521 #1531
+# #1532 #1533; idea I38's step 2 built.
+# D-1: 1 PASS (editor, allocation read, API and MCP serve one sum; a
+# property test over generated trees); 2 PASS (0,0 pp on the screen, API
+# and MCP; the policy read by A2's tests, not walked); 3 PASS with one
+# departure (Wealth shows the cash drift as an amount, the Overview and
+# the API as points; #1366); 4 PASS (has_target_decided_once_test); 5
+# PASS; 6 PASS; 7 PASS: every gate passes, no S1 at promotion.
+# Regressions the sprint introduced, counted apart: 21 (two S2, 19 S3), 13
+# fixed on the branch, 8 S3 recorded (#1362, #1366). Older findings fixed
+# on the way: four; older S3 on #1362, #1366, #1357. Served figures move
+# for three shapes of plan (contract entry 37, the upgrade notes); policy
+# findings recompute under version 6. M: Node 26.14.0 in the companion
+# image; declined decimal 3.2 (#1583) and BMAD 7.
+# Retrospective: sprint-37-retro-2026-12-06.md; UAT: uat-sprint37-2026-12-05/.
+# epics.md unchanged (no FR coverage moved).
 #
 # CLOSED OUT (2026-12-05, Sprint 36) -- one sprint PR, #1589, branch
 # claude/inspiring-davinci-bzwkru; 30 commits with this close-out against
