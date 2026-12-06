@@ -67,7 +67,7 @@ Zahlen unter jeder Abweichung bedeuten: Rechnung, keine Empfehlung.
    Ansicht, nicht dem Plan dieses Baums. Tippe ihn dort ein und wähle
    „Cash-Ziel speichern“.
 
-   {% include screenshot.html name="guide-targets-plan" alt="Der Soll-Plan des Demo-Baums: ein Feld Soll % je Kategorie und Unterkategorie, das Cash-Feld und die Summe am Fuß." caption="Ein Feld je Kategorie, Cash am Fuß und die Summe von allem. Der Demo-Plan ergibt mehr als 100 %, darum ist seine Summe markiert." %}
+   {% include screenshot.html name="guide-targets-plan" alt="Der Soll-Plan des Demo-Baums: über dem Plan die Zeile für das Cash-Ziel der Ansicht mit ihrem Feld und eigenem Speichern, darunter ein Feld Soll % je Kategorie, Unterkategorie und Position." caption="Das Cash-Ziel der Ansicht hat eine eigene Zeile über dem Plan, und der Plan hat ein Feld je Kategorie. Platforms folgt seinen drei Positionen, darum zeigt sein Feld deren Summe." %}
 5. **Prüf die Summe und speichere.** Die Σ-Zeile am Fuß zählt beim
    Tippen die Gewichte der Kategorien und das gespeicherte Cash-Ziel der
    Ansicht zusammen und nennt beide Teile. Genau
@@ -89,11 +89,16 @@ Zahlen unter jeder Abweichung bedeuten: Rechnung, keine Empfehlung.
    „Daten als Tabelle“ auf: Sie listet jede Kategorie mit ihrem „Wert“,
    ihrem „Ist“-Gewicht, ihrem „Soll“ und ihrer „Drift“, Unterkategorien
    eingerückt unter der übergeordneten.
-7. **Lies die Abweichung.** Die Drift ist das Ist-Gewicht minus das
-   Soll-Gewicht. Eine positive Drift heißt, die Kategorie hält mehr als ihr
-   Ziel, eine negative weniger. Die Spalte „Drift“ zeigt sie als Betrag in
-   deiner Basiswährung; der Unterschied im Gewicht ist das „Ist“-Gewicht
-   minus das „Soll“ daneben. Die Chips neben „Abweichung ab“ engen die
+7. **Lies die Abweichung.** Die Drift ist das Ist-Gewicht minus das Ziel,
+   mit dem es verglichen wird. Eine positive Drift heißt, die Kategorie
+   hält mehr als ihr Ziel, eine negative weniger. Die Spalte „Drift“ zeigt
+   sie als Betrag in deiner Basiswährung. In einem Plan, der 100 % ergibt,
+   ist dieses Ziel das „Soll“ neben dem „Ist“-Gewicht; in einem Plan unter
+   100 % wird das Ziel jeder Kategorie und jeder Position zuerst
+   hochgerechnet, bis die Ziele füllen, was das Cash-Ziel übrig lässt,
+   sodass der nicht verteilte Teil nicht als Drift erscheint, während Cash
+   immer mit seinem eingegebenen Ziel verglichen wird. Die Chips neben
+   „Abweichung ab“ engen die
    Tabelle auf die Kategorien ein, die um mindestens 1, 2 oder 5
    Prozentpunkte abweichen. Wertpapiere ohne Kategorie stehen summiert in
    einer Zeile „Nicht zugeordnet“, die keine Drift trägt.

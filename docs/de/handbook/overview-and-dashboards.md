@@ -476,7 +476,8 @@ Nachladen steht unter Alle Trades, und dieser Hinweis beschließt die Notiz,
 gleich nach den Sätzen, denen er hilft; zwei Wertpapiere gleichen Namens
 werden je mit ihrer ISIN genannt (Issue #1320) — eine Liste
 **Ziel-Abweichungen** (Issue #718 — die Karte ist nach ihrem Inhalt benannt,
-gemäß UX-DR21) — jede Kategorie mit Ziel, deren Allokations-Drift
+gemäß UX-DR21) — jede Kategorie mit Ziel und die Cash-Zeile, wo die
+Ansicht ein Cash-Ziel hat, deren Allokations-Drift
 mindestens **±5 Prozentpunkte** beträgt (ADR-0023-Vorzeichen: positiv =
 übergewichtet), schlimmste zuerst, jede Zeile mit einem dekorativen
 Drift-Balken um die Null neben ihrem Text und verlinkt in den Tab

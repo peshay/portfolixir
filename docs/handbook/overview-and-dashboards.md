@@ -428,7 +428,8 @@ rate is missing is named on the card, with the backfill under All trades,
 that pointer ending the note after the sentences it helps with; two
 securities of one name are each named with their ISIN (issue #1320) —
 an **Off target** list (issue #718 — the
-card is named for what it contains, per UX-DR21) — every targeted category whose
+card is named for what it contains, per UX-DR21) — every targeted category,
+and the cash row where the view has a cash target, whose
 allocation drift is at least **±5 percentage points** (ADR-0023 sign: positive =
 overweight), worst first, each row carrying a decorative drift bar around
 zero beside its text and linking into the Wealth area's Allocation & targets
