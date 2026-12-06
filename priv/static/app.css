@@ -8857,6 +8857,10 @@ button.income-bar-label.is-active {
    type, not the 12.5 px muted line of a bar over a chart: the row is a
    form's. */
 .soll-view-cash {
+  /* No grid gap of a form's between the control line and its note: the
+     note's own margin is the panel's padding, so the three gaps are one
+     rhythm (S37 closing act; the form's 12 px gap made the middle one 20). */
+  gap: 0;
   margin: var(--space-2) 0 var(--space-3);
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-border);
@@ -9094,8 +9098,11 @@ button.income-bar-label.is-active {
   color: var(--color-text-muted);
 }
 
+/* The view's cash field too: it left the table in Sprint 37 and with it
+   this floor, and stood 34 px high beside a 44 px save. */
 @media (pointer: coarse) {
-  .soll-table input[type="number"] {
+  .soll-table input[type="number"],
+  .soll-view-cash input[type="number"] {
     min-height: 44px;
   }
 }

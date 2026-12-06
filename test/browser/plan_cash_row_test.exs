@@ -116,6 +116,9 @@ defmodule PortfolixirWeb.Browser.PlanCashRowTest do
   # - Above 720 px label, field and save share a line, the note under
   #   them; at 390 px the label stands above the field and its save, which
   #   share a line.
+  # - The note stands at most 10 px under the control line; at 390 px,
+  #   under the phone's coarse pointer, the field is at least 44 px high
+  #   and centred on its save within 1 px (S37 closing act).
   # - The plan's table fits its frame at each width, the archived version
   #   included (#1329), and shows the cash target as a row without a field
   #   and the Σ row with both parts.
