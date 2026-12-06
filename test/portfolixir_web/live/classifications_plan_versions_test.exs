@@ -138,7 +138,7 @@ defmodule PortfolixirWeb.ClassificationsPlanVersionsTest do
     {:ok, _} = Targets.delete_plan_version(Actor.owner_ui(), draft.id)
 
     html = view |> element("button[phx-click='delete_soll_plan']") |> render_click()
-    assert html =~ "Plan deleted"
+    assert html =~ "Draft deleted"
   end
 
   # Steve UAT finding: the Σ check must not call a complete plan broken while
@@ -477,10 +477,11 @@ defmodule PortfolixirWeb.ClassificationsPlanVersionsTest do
   #   “Plan” was archived in the meantime…", the name in <bdi>, brought into
   #   view and focused, and the editor reloads on that version, read-only.
   # - A second click, on the version as it now shows, deletes that version
-  #   and no other, and answers "Plan deleted".
+  #   and no other, and answers "Archived version deleted" (S37 closing
+  #   act: the answer follows the status).
   # - A draft that was activated in the meantime is not deleted either: the
   #   answer says it steers the view now, and the editor shows it as active.
-  # - A version that is simply gone still answers "Plan deleted".
+  # - An active plan that is simply gone still answers "Plan deleted".
   # - The refusal reads in German on a German page.
   test "Delete plan refuses when a successor was activated meanwhile", %{conn: conn} do
     %{portfolio: portfolio, classification: classification, equity: equity} = plan_world()
@@ -539,7 +540,8 @@ defmodule PortfolixirWeb.ClassificationsPlanVersionsTest do
 
     # The second click names the same version, now with the status shown.
     html = view |> element("button[phx-click='delete_soll_plan']") |> render_click()
-    assert html =~ "Plan deleted"
+    assert html =~ "Archived version deleted"
+    refute html =~ "Plan deleted"
 
     assert [%{id: ^successor_id, status: "active"}] =
              Targets.list_plans(portfolio.id, classification_id: classification.id)
@@ -768,6 +770,88 @@ defmodule PortfolixirWeb.ClassificationsPlanVersionsTest do
       assert delete_confirm(view) ==
                "Archivierte Version „Plan“ löschen? Sie steuert nichts; " <>
                  "diese Ansicht hat keinen aktiven Plan."
+    end
+  end
+
+  # User story (S37 closing act, L; ADR-0027, note of 2026-12-05):
+  # As the operator who deleted a draft or an archived version after a
+  # confirm that said the active plan keeps steering,
+  # I want the answer to name what went, as the confirm did,
+  # so that "Plan deleted" does not tell me the plan that steers is gone.
+  #
+  # Acceptance criteria:
+  # - Deleting a draft answers "Draft deleted", deleting an archived
+  #   version "Archived version deleted", and neither says "Plan deleted".
+  # - Deleting the active plan answers "Plan deleted", as before.
+  # - On a German page: „Entwurf gelöscht“, „Archivierte Version gelöscht“
+  #   and „Plan gelöscht“.
+  describe "the answer of Delete plan follows the version's status (S37 closing act)" do
+    defp versions(conn, locale) do
+      %{portfolio: portfolio, classification: classification} = plan_world()
+      owner = Actor.owner_ui()
+
+      [first] = Targets.list_plans(portfolio.id, classification_id: classification.id)
+      {:ok, second} = Targets.duplicate_plan(owner, first.id, %{name: "Plan 2027"})
+      {:ok, _} = Targets.activate_plan(owner, second.id)
+      {:ok, draft} = Targets.duplicate_plan(owner, second.id, %{name: "Idea"})
+
+      {:ok, view, _html} =
+        conn
+        |> PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
+          "portfolixir_locale",
+          locale
+        )
+        |> live_drained("/classifications/#{classification.id}")
+
+      %{view: view, archived: first, draft: draft}
+    end
+
+    # The page's result after the click, as text.
+    defp delete_answer(view) do
+      view |> element("button[phx-click='delete_soll_plan']") |> render_click()
+
+      view
+      |> element("#classifications-result")
+      |> render()
+      |> Floki.parse_fragment!()
+      |> Floki.text()
+    end
+
+    defp pick_version(view, plan),
+      do:
+        view |> element("form.soll-plan-picker") |> render_change(%{"soll_plan" => "#{plan.id}"})
+
+    test "a draft, an archived version and the active plan", %{conn: conn} do
+      %{view: view, archived: archived, draft: draft} = versions(conn, "en")
+
+      pick_version(view, draft)
+      answer = delete_answer(view)
+      assert answer =~ "Draft deleted"
+      refute answer =~ "Plan deleted"
+
+      pick_version(view, archived)
+      answer = delete_answer(view)
+      assert answer =~ "Archived version deleted"
+      refute answer =~ "Plan deleted"
+
+      # The active plan is the one left, and the one on the screen.
+      assert delete_answer(view) =~ "Plan deleted"
+    end
+
+    test "the answers read in German", %{conn: conn} do
+      %{view: view, archived: archived, draft: draft} = versions(conn, "de")
+
+      pick_version(view, draft)
+      answer = delete_answer(view)
+      assert answer =~ "Entwurf gelöscht"
+      refute answer =~ "Plan gelöscht"
+
+      pick_version(view, archived)
+      answer = delete_answer(view)
+      assert answer =~ "Archivierte Version gelöscht"
+      refute answer =~ "Plan gelöscht"
+
+      assert delete_answer(view) =~ "Plan gelöscht"
     end
   end
 end
