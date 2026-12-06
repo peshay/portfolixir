@@ -12173,7 +12173,10 @@ enough to reach it.
 **Anatomy.** One line: the label „Cash-Ziel der Ansicht“ (weight 650,
 the field's `<label>`), the number field with its unit „%“ behind it
 (`.soll-view-cash__field`; the field 6rem wide, right-aligned, tabular
-figures; the unit muted and `aria-hidden`), and the row's own save
+figures; the unit muted and `aria-hidden`, so the label carries
+„ in Prozent“ / " in percent" in a `.visually-hidden` span and the field's
+name says its unit, as the plan's fields take it from the column header
+„Soll %“; closing act, 2026-12-05), and the row's own save
 „Cash-Ziel speichern“ (`.button`, never the primary colour: the
 section's one primary action stays „Plan speichern“). Under the line,
 across the row, the note „Gilt für jeden Baum und jede Plan-Version

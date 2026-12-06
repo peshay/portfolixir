@@ -1342,7 +1342,9 @@ defmodule PortfolixirWeb.ClassificationsLive do
            so an archived version does not lock it. The label and its field
            are a group of the shared bar of labelled controls (S37 closing
            act): the field with its unit and its save is the group's one
-           control, and at the bar's floor the label stands above it. --%>
+           control, and at the bar's floor the label stands above it. The
+           "%" behind the field is hidden from a screen reader, so the
+           label says the unit to it, hidden from the eye. --%>
       <form
         id="soll-view-cash-form"
         class="soll-view-cash"
@@ -1350,7 +1352,11 @@ defmodule PortfolixirWeb.ClassificationsLive do
         phx-submit="save_view_cash"
       >
         <ControlBar.bar floor={560} class="soll-view-cash__bar" data-role="soll-view-cash-bar">
-          <:group label={gettext("Cash target of the view")} for="soll-cash-target">
+          <:group
+            label={gettext("Cash target of the view")}
+            label_unit={gettext("in percent")}
+            for="soll-cash-target"
+          >
             <span class="soll-view-cash__control">
               <span class="soll-view-cash__field">
                 <input

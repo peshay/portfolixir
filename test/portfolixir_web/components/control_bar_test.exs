@@ -103,6 +103,41 @@ defmodule PortfolixirWeb.Components.ControlBarTest do
     assert html |> query(".control-bar__label") |> LazyHTML.text() =~ "Level"
   end
 
+  # User story (S37 closing act, L):
+  # As the developer labelling a field whose unit stands behind it as a
+  # decorative sign,
+  # I want to give the label that unit for a screen reader,
+  # so that the field's name says what the figure is while the bar looks
+  # and measures as before.
+  #
+  # Acceptance criteria:
+  # - `label_unit` is written after the label's text inside the label, in
+  #   a `span.visually-hidden`, with a space before it.
+  # - A group without `label_unit` has no such span.
+  test "a label can carry its unit for a screen reader" do
+    assigns = %{}
+
+    html =
+      rendered_to_string(~H"""
+      <ControlBar.bar>
+        <:group label="Share" label_unit="in percent" for="probe-share">
+          <input id="probe-share" type="number" />
+        </:group>
+        <:group label="Tree" for="probe-tree">
+          <select id="probe-tree" name="tree"><option value="1">A</option></select>
+        </:group>
+      </ControlBar.bar>
+      """)
+
+    assert html |> query("label[for='probe-share']") |> LazyHTML.text() == "Share in percent"
+
+    assert html |> query("label[for='probe-share'] > span.visually-hidden") |> LazyHTML.text() ==
+             " in percent"
+
+    assert html |> query("label[for='probe-tree']") |> LazyHTML.text() == "Tree"
+    assert count(html, "label[for='probe-tree'] span") == 0
+  end
+
   # User story (issue 1435, inventory §2 "When the bar folds"):
   # As the developer moving a bar onto the component,
   # I want to say at which width the bar becomes a label column and at
