@@ -400,7 +400,9 @@ page's (ADR-0030, amendment of 2026-12-05):
   instead.
 - **A save that changes nothing writes nothing**: no row, no journal entry
   and no plan, and the page answers "No changes to save." where it otherwise
-  answers "Plan saved".
+  answers "Plan saved". One save is the exception: a copy saved onto a view
+  without a plan that carries no weight (the source plan is empty) creates
+  the view's empty plan, as **Create plan** does, and answers "Plan saved".
 
 **Copy from another view… replaces the plan.** The picker prefills the
 editor with the source plan's category and position weights, and never a

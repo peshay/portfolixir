@@ -2132,7 +2132,8 @@ defmodule PortfolixirWeb.ClassificationsLive do
              classification_id,
              form,
              soll_scope(socket.assigns) ++ soll_replace(socket.assigns.soll)
-           ) do
+           ),
+         {:ok, saved} <- save_empty_copy(socket, saved) do
       {:noreply, socket |> success(saved_message(saved)) |> load_soll()}
     else
       # #1187: archived meanwhile (another tab activated a successor); the
@@ -2167,6 +2168,27 @@ defmodule PortfolixirWeb.ClassificationsLive do
         {:noreply, failure(socket, gettext("Could not save the plan"))}
     end
   end
+
+  # A form over a view without a plan is a copy from another view (the one
+  # way the editor opens there without "Create plan"). Where the source's
+  # plan has no rows, or every copied field was blanked, the save writes no
+  # row, and `Targets.edit_plan/5` rightly creates no plan for a save that
+  # changes nothing. The operator saved the plan the editor showed, though,
+  # so the view gets it: an empty plan, as "Create plan" makes one.
+  defp save_empty_copy(
+         %{assigns: %{soll: %{plan: nil, exists: true}}} = socket,
+         %{changed?: false} = saved
+       ) do
+    %{portfolio: %{id: portfolio_id}, selected_id: classification_id, active_view_id: view_id} =
+      socket.assigns
+
+    with {:ok, _plan} <-
+           Targets.ensure_plan(Actor.owner_ui(), portfolio_id, classification_id, view: view_id) do
+      {:ok, %{saved | changed?: true}}
+    end
+  end
+
+  defp save_empty_copy(_socket, saved), do: {:ok, saved}
 
   # "Delete plan" deletes the version on the screen, by its id, and only
   # while it still has the status the editor loaded (S37 L2, #1533, R-029;

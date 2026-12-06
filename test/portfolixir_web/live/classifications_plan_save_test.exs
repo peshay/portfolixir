@@ -345,6 +345,41 @@ defmodule PortfolixirWeb.ClassificationsPlanSaveTest do
            }
   end
 
+  # User story (S37 closing act, W):
+  # As the operator copying an empty plan onto a view without a plan,
+  # I want "Save plan" to save what the editor shows,
+  # so that the view has its plan, as the editor that offered the save
+  # said, and I am not dropped back to "No plan for this view."
+  #
+  # Acceptance criteria:
+  # - The source view has a plan without rows; the copy opens the editor
+  #   with "Save plan" and no weight.
+  # - The save answers "Plan saved", the view has an active plan without
+  #   rows, and the editor stays open on it.
+  # - A second save changes nothing and says so.
+  test "a copy of an empty plan onto a view without a plan is saved as an empty plan",
+       %{conn: conn} = ctx do
+    {:ok, named} = Buckets.create_view(Actor.owner_ui(), %{name: "Stocks"})
+    {:ok, _} = Targets.ensure_plan(Actor.owner_ui(), ctx.portfolio.id, ctx.tree.id)
+
+    view = open(conn, ctx.tree, "?view=#{named.id}")
+    assert has_element?(view, "[data-role='soll-empty']")
+
+    view |> element("#soll-copy-form-empty") |> render_change(%{"copy_from" => "total"})
+    assert has_element?(view, "#soll-plan-form button[type='submit']")
+
+    view |> form("#soll-plan-form") |> render_submit()
+    assert result(view) =~ "Plan saved"
+
+    assert Targets.plan_exists?(ctx.portfolio.id, ctx.tree.id, view: named.id)
+    assert stored_rows(ctx, view: named.id) == %{}
+    assert has_element?(view, "#soll-plan-form")
+    refute has_element?(view, "[data-role='soll-empty']")
+
+    view |> form("#soll-plan-form") |> render_submit()
+    assert result(view) =~ "No changes to save."
+  end
+
   test "the copy's note follows what is typed before the save", %{conn: conn} = ctx do
     {:ok, named} = Buckets.create_view(Actor.owner_ui(), %{name: "Stocks"})
 
