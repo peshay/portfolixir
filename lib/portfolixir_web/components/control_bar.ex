@@ -47,6 +47,11 @@ defmodule PortfolixirWeb.ControlBar do
   LiveView with its label inside the form. A group without `label` keeps its
   control in the control column (a checkbox that carries its own label).
 
+  `label_unit` gives a label the control's unit in words ("in percent"),
+  where the unit stands behind a field as a sign hidden from a screen
+  reader: it is written after the label's text in a `.visually-hidden`
+  span, so the field's name says it and the label's line does not.
+
   The `:head` is a line above the controls, outside them (the stacked
   chart's breadcrumb); its element takes the line itself.
   """
@@ -69,6 +74,11 @@ defmodule PortfolixirWeb.ControlBar do
   slot :group, doc: "a label and one control element" do
     attr(:label, :string, doc: "the visible label; none keeps the control in the control column")
     attr(:label_id, :string, doc: "the label's id, named by the control's aria-labelledby")
+
+    attr(:label_unit, :string,
+      doc: "the control's unit in words, after the label for a screen reader only"
+    )
+
     attr(:for, :string, doc: "the id of the select or field the label is for")
     attr(:form, :list, doc: "the group as a form with these attributes (id, phx-change)")
   end
@@ -118,18 +128,33 @@ defmodule PortfolixirWeb.ControlBar do
   attr(:group, :map, required: true)
 
   defp label(%{group: %{label: label}} = assigns) when is_binary(label) do
-    assigns = assign(assigns, label: label, id: assigns.group[:label_id])
+    assigns =
+      assign(assigns,
+        label: label,
+        id: assigns.group[:label_id],
+        unit: assigns.group[:label_unit]
+      )
 
     ~H"""
     <%= if @group[:for] do %>
-      <label class="control-bar__label" for={@group[:for]} id={@id}><%= @label %></label>
+      <label class="control-bar__label" for={@group[:for]} id={@id}><%= @label %><.unit unit={@unit} /></label>
     <% else %>
-      <span class="control-bar__label" id={@id}><%= @label %></span>
+      <span class="control-bar__label" id={@id}><%= @label %><.unit unit={@unit} /></span>
     <% end %>
     """
   end
 
   defp label(assigns), do: ~H""
+
+  attr(:unit, :string, default: nil)
+
+  # The unit is part of the label's name and not of its line: absolutely
+  # placed and 1 px wide (`.visually-hidden`), it adds nothing to the
+  # label's width, so the bar's fold and floor stay as measured.
+  defp unit(%{unit: unit} = assigns) when is_binary(unit),
+    do: ~H|<span class="visually-hidden"><%= " " <> @unit %></span>|
+
+  defp unit(assigns), do: ~H""
 
   defp bare?(group), do: not is_binary(group[:label])
 

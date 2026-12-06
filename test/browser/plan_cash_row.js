@@ -67,6 +67,11 @@ function measure(page) {
       formOverflow: form.scrollWidth - form.clientWidth,
       label: box(label),
       labelText: label ? label.textContent.trim() : null,
+      labelUnit: label && label.querySelector(".visually-hidden") ? label.querySelector(".visually-hidden").textContent : null,
+      labelUnitWidth:
+        label && label.querySelector(".visually-hidden")
+          ? label.querySelector(".visually-hidden").getBoundingClientRect().width
+          : null,
       bar: box(form.querySelector("[data-role=soll-view-cash-bar]")),
       field: box(form.querySelector(".soll-view-cash__field")),
       input: box(input),
@@ -144,7 +149,10 @@ function check(seen, state, width, font) {
     if (seen.label.bottom > seen.field.top + 0.5) fail("the label is not above the field", seen.label);
   }
 
-  if (seen.labelText !== "Cash-Ziel der Ansicht") fail("the label reads „" + seen.labelText + "“");
+  // The label's text with its unit, which only a screen reader is told.
+  if (seen.labelText !== "Cash-Ziel der Ansicht in Prozent") fail("the label reads „" + seen.labelText + "“");
+  if (seen.labelUnit !== " in Prozent" || seen.labelUnitWidth > 1)
+    fail("the label's unit is not hidden from the eye", { unit: seen.labelUnit, width: seen.labelUnitWidth });
   if (seen.buttonText !== "Cash-Ziel speichern") fail("the save reads „" + seen.buttonText + "“");
   if (seen.described !== "soll-view-cash-note") fail("the field is not described by its note");
   if (seen.inputDisabled || seen.buttonDisabled) fail("the row is disabled");

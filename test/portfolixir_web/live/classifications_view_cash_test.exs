@@ -95,6 +95,35 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
 
   defp journal_count, do: Journal.list_entries(resource_type: "target_plan") |> length()
 
+  # User story (S37 closing act, L):
+  # As the operator who hears the page read to me,
+  # I want the cash field's name to say its unit,
+  # so that I know the figure I type is a percentage, as the plan's fields
+  # say it through their column header "Target %".
+  #
+  # Acceptance criteria:
+  # - The field's label reads "Cash target of the view in percent"; the
+  #   words " in percent" stand in a visually hidden span inside the label,
+  #   so the visible label and the "%" behind the field stay as they are.
+  # - On a German page it reads „Cash-Ziel der Ansicht in Prozent“.
+  test "the cash field's label says its unit to a screen reader, in both languages",
+       %{conn: conn} do
+    world = cash_world()
+
+    {:ok, view, _html} = live_drained(conn, "/classifications/#{world.tree.id}")
+
+    assert text(view, "label[for='soll-cash-target']") == "Cash target of the view in percent"
+    assert text(view, "label[for='soll-cash-target'] > span.visually-hidden") == " in percent"
+
+    {:ok, view, _html} =
+      conn
+      |> PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie("portfolixir_locale", "de")
+      |> live_drained("/classifications/#{world.tree.id}")
+
+    assert text(view, "label[for='soll-cash-target']") == "Cash-Ziel der Ansicht in Prozent"
+    assert text(view, "label[for='soll-cash-target'] > span.visually-hidden") == " in Prozent"
+  end
+
   # User story:
   # As the operator who deletes a view's plan while a cash target is stored,
   # I want the confirm to name what stays, and the section afterwards to
