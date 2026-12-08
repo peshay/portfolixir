@@ -54,13 +54,14 @@ same story, or document why that surface is not applicable.
 
 ## What a story's own tests do not cover
 
-Seven rules for the story's own run, before the orchestrating session
+Eight rules for the story's own run, before the orchestrating session
 integrates it. The first four come from a defect that reached integration
 or the closing act in Sprint 24 although every story test was green
 (Sprint 24 retrospective, carry-forwards 1 to 4); the first was widened and
 the fifth added after Sprint 29 (Sprint 29 retrospective, carry-forwards 1
-and 2; Sprint 30 plan D-9); the last two were added after Sprint 35
-(Sprint 37 plan D-8).
+and 2; Sprint 30 plan D-9); the sixth and seventh were added after
+Sprint 35 (Sprint 37 plan D-8) and the eighth after Sprint 37 (Sprint 38
+plan D-8).
 
 - **Run `test/invariants` and the project-wide sweeps beside the story's
   own tests**: `mix test test/invariants` and `mix test --only sweep`, the
@@ -109,6 +110,13 @@ and 2; Sprint 30 plan D-9); the last two were added after Sprint 35
   cross-currency trade into one currency still passed, and two more folds
   of one merge each turned up a story later (Sprint 35 retrospective,
   process finding 3).
+- **A story that adds, moves or resizes a control or a tile on a screen
+  runs the browser walks that measure that screen before it commits**
+  (`mix test test/browser --only browser`, or the walks its screen names).
+  *Why:* a new row passed its own tests and failed the control-bar walk
+  in the session's full run, which cost a rebuild of the row and a second
+  set of first-slice pictures (Sprint 37 retrospective, process finding
+  1).
 
 Run the required gates before review: the full list in `AGENTS.md` at the
 repository root ("Required Local Checks"). It is CI's `pre-commit`, `test`,

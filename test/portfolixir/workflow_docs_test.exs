@@ -376,6 +376,33 @@ defmodule Portfolixir.WorkflowDocsTest do
     assert story =~ "Sprint 35 retrospective, process finding 3"
   end
 
+  # Acceptance criteria (the Sprint 38 plan, D-8; Sprint 37 retrospective,
+  # process findings 1 to 3, and the polish list a commit closed by a
+  # keyword on 2026-12-04):
+  # - the story workflow has a rule for a story that adds a control to a
+  #   screen: it runs the browser walks that measure that screen;
+  # - the sprint workflow says a first slice is photographed from a commit
+  #   the checks have passed, and that a closing-act agent that runs the
+  #   app runs it from a worktree of its own;
+  # - the sprint workflow says a polish list's line is fixed without a
+  #   closing keyword before the list's number.
+  test "the rules Sprint 37's retrospective asked for are written with their reasons" do
+    story = "docs/development/story-workflow.md" |> File.read!() |> String.replace(~r/\s+/, " ")
+
+    assert story =~ "runs the browser walks that measure that screen"
+    assert story =~ "Sprint 37 retrospective, process finding 1"
+
+    workflow =
+      "docs/development/sprint-workflow.md" |> File.read!() |> String.replace(~r/\s+/, " ")
+
+    assert workflow =~ "from a commit the required checks have passed"
+    assert workflow =~ "Sprint 37 retrospective, process finding 2"
+    assert workflow =~ "from a worktree of its own"
+    assert workflow =~ "Sprint 37 retrospective, process finding 3"
+    assert workflow =~ "without a closing keyword"
+    assert workflow =~ "#1358"
+  end
+
   # Acceptance criteria (ADR-0042, amendment of 2026-10-27):
   # - the idea list exists as a planning artifact, before the registry;
   # - its statuses are the amendment's closed list;
