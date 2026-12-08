@@ -15,7 +15,10 @@ description: "Decision for idea I56 (FR-60). Every user-visible function becomes
   effect; see that amendment). Amended on 2026-12-03 by the Sprint 34
   planning PR (one content per size at every width, a row's tiles share
   their lines, left out and never cut, a dashboard renamed and deleted on
-  the screen; see the last amendment).
+  the screen; see that amendment). Amended on 2026-12-08 by the Sprint 38
+  planning PR (one chart language, the large tiles' contents, a size is
+  one content in every width class, native apps not now; see the last
+  amendment).
   To be built from Sprint 31, Lane D, the Overview first (the Sprint 31
   plan, D-4); the other screens follow screen by screen.
 - **Date:** 2026-11-21
@@ -656,3 +659,200 @@ content bei einem widget in size S oder size M oder size L drauf kommt“.
 | The stored „Überblick“ not migrated (4) | „Überblick-Kopie umstellen“ |
 | The template „Überblick“'s new layout (4) | „Überblick-Raster wie bisher“ |
 | Rename and delete in the edit bar (5) | „Umbenennen im Menü oben“ (board 01 B) |
+
+## Amendment: one chart language, the large tiles filled, a size at every width (2026-12-08, Sprint 38 planning; ideas I64 and I65, #1579)
+
+Adopted by the merge of the Sprint 38 planning PR. It answers the first
+of the two asks the amendment of 2026-12-03 deferred (the fuller L and XL
+contents, #1579) and two things the owner said on 2026-12-08:
+
+- of the widgets: „die Designs aktuell inkonsistent und die Charts
+  könnten hübscher sein und vor allem weniger unterschiedlich, mal ist es
+  ein Strich in weiß, mal eine einfarbige Fläche, mal die
+  Typen/Allokationen mit kräftigen Farben ohne Transparenz“;
+- of a folding phone: the large widgets look small on the front display,
+  take the full width unfolded and wide, and are small again unfolded and
+  upright; „Kann man das überhaupt sauber auf allen supporten oder
+  sollten wir das lieber auf iOS native App schieben?“
+
+The owner asked the planning session to look at every kind's large sizes
+itself. What it found is on board 01 of
+`design-language/mockups/ux-design-2026-12-08-sprint38/`; boards 02 to 04
+carry the choices, and the set's README the reasons at length.
+
+1. **§1, one chart language** (board 02, variant A). Every plot a widget
+   draws, at any size and as „Zeile“, follows eight rules:
+   1. **A course** is one line in the accent colour, 2 px, over an area
+      that fades from 24 % at the line to nothing at the plot's foot,
+      with a dot on its last value. An S's miniature is the same drawing
+      at 1.5 px, without an axis and without the dot.
+   2. **Parts of a whole** (categories over time, the allocation's
+      ring): a large area is a wash of the part's colour at one strength, 45 %, and its
+      upper or outer edge is the full colour. A small mark (a share bar,
+      a legend's swatch) carries the full colour. A colour never stands
+      alone for a name: every area has its row in a legend.
+   3. **A marked span of time** (a crash window, an analog band) is a
+      wash, never an opaque block: 12 %, a running one 20 %, with an
+      edge at its start and its end. Its name stands on the plot only
+      where it fits whole and crosses no rule; a line under the plot
+      names every span. What is estimated is dashed, and nothing else
+      is.
+   4. **Horizontal hairlines at round values**, solid. Their values
+      stand outside the plot, never on a line or an area.
+   5. **Type in a plot** is the interface's type at 12 px with tabular
+      figures, in a text colour: nothing under 12 px, no monospace, no
+      text in a line's colour.
+   6. **A signed bar** is 6 px high on a track with one zero mark, drawn
+      from zero, its free end round. The gain and loss colours belong to
+      figures and to these bars, never to a course.
+   7. **One role, one token.** The course, its area, a part's wash, a
+      span's wash and the track each have a named colour token
+      (`--chart-series` and its siblings). A rule that draws a plot
+      names a token, never a literal colour or opacity.
+   8. **A plot fills its slot, and its type never scales.** It is drawn
+      at its tile's size, not at a fixed size and stretched.
+
+   *Why:* measured on the shipped tiles, the fill opacities ran from
+   0.04 to 0.8 and the course lines from 1.2 to 2.2 px; the value course
+   was a line without an area, the crash chart a line in the text colour
+   on opaque blocks, the categories opaque areas, and the page sections
+   already a line over a faint area. One idiom per job is what makes
+   them read as one product.
+   *Why the accent colour and not the period's sign (variant B):* a
+   whole dashboard would change colour when a period falls below zero,
+   one tile would read red at one month and green at one year, and red
+   is already the crash windows' colour.
+   *Why a wash with a full-colour edge:* the eight category colours pass
+   a colour-distance check at full strength on both surfaces, and fail
+   it as a flat wash at 65, 55 and 45 % (blue and teal come too close).
+   The edge carries the identity; the area is a wash. The numbers are in
+   the boards' README.
+   **Not this point:** the colours' values (idea I48 changes them, and
+   rule 7 is what lets it), the security page's price chart and the
+   cycle page (idea I51), and a pointer's tooltip on a tile's plot. A
+   tile's plot stays a picture with an accessible name, its values
+   behind the tile's link and in the API. **A clash this point does not
+   resolve:** the accent is the operator's choice of three, and with
+   teal or coral a course takes a colour that also means gain or loss.
+   That is the accent choice's own clash and I48's to resolve; rule 7
+   confines it to one token.
+2. **§1, the content table's L and XL** (board 03). The table of the
+   amendment of 2026-12-03 keeps its S and M and changes these cells;
+   `DESIGN.md` takes each over when its sprint builds it (Sprint 38 the
+   tiles with a plot and those of the template „Überblick“, Sprint 39
+   the rest; the Sprint 38 plan, D-2). Every figure is the kind's own
+   read (Ladder); no tile computes a new one.
+
+   | Kind | Size | Figure · line | Companions | Body |
+   |---|---|---|---|---|
+   | Gesamtwert | L | the total · the period's TTWROR | the M's three | the value's course with its axis, filling the body |
+   | Wertentwicklung | L | the TTWROR · its period | the IRR, the net inflows, the end value | **the return's course in percent, from zero** |
+   | Wertentwicklung | XL | none · the level and the TTWROR | — | the bands at the tile's full height; the legend as a table, the basis under it |
+   | Allokation und Drift | L | — | — | actual and target as two share bars; the top level's table; the largest drifts one level down as rows; a one-line note |
+   | Tops und Flops | L | — | — | the head keeps its switch „Kursrendite · Beitrag“; as many a half as fit whole (seven), and one line for what is left out |
+   | Beitrag je Position | L | the period's result · its basis | — | as many contributions as fit whole (six) |
+   | Crashes im Vergleich | L | the benchmark's fall in the newest window · the benchmark and the window | the windows, the lowest in the depot, how many recovered | the table, a name and its dates on a line each |
+   | Crash-Chart | L · XL | the last close · the benchmark and its date | the first, lowest and highest close; at XL also the windows in the period | the course with its axis and washed windows, and the windows' legend |
+   | Bitcoin-Zyklus | L | the day in the cycle · the security and the halving | the two bands, each with both ends, its window and its n | the cycle in miniature |
+   | Bitcoin-Zyklus | XL | as L, and the last close on the line | — | the bands at the left; the cycle at the tile's size |
+   | Abstand zum Hoch | L | — | — | each name on one line, the distance with a bar, as many rows as fit whole (nine) |
+   | Erholer nach Crashes | L · XL | — | — | a column per window that has an answer, sharing the full width; up to seven a window, three where an L holds three windows |
+   | Kennzahlen des Portfolios | M | the volatility · its basis | the maximum drawdown, the risk-adjusted return | — |
+
+   - **Two tiles no longer draw one picture**: „Gesamtwert“ L keeps the
+     value's course and „Wertentwicklung“ L draws the return's.
+   - **„Gesamtwert“ L says its note in brief**, as its S and M do; the
+     whole note stays in the tooltip, for a screen reader and behind
+     „In Vermögen →“. This replaces the content table's cell for its
+     footer, „the whole note with its names“ (`DESIGN.md`, the amendment
+     of 2026-12-03). *Why:* the note took a third of the tile and
+     pressed the course into a strip.
+   - **A list in a large tile shows as many rows as fit whole**, where a
+     size named a count before. The counts in the table are what fits a
+     462 × 448 px tile in Inter; the build takes the smaller of Inter's
+     and DejaVu Sans's.
+   - **„Bitcoin-Zyklus“ draws its own small picture** at L and XL: the
+     closes since the last halving on a logarithmic axis, the halvings
+     as rules and the two analog bands, each a window in time by a range
+     in price, with both ends and its n in the tile (ADR-0060). XL no
+     longer embeds the page's chart, which keeps its rework for idea
+     I51.
+   - Unchanged: „Verkaufsrückblick“ L, „Datenqualität“ L, „Abseits des
+     Ziels“ L, „Beitrag je Position“ XL and „Abstand zum Hoch“ XL.
+3. **§6, a size is one content in every width class** (board 04,
+   variant A). **To be built by Sprint 39**; until then the classes of
+   the amendment of 2026-12-02 and their compact forms stand.
+   - **The size decides the content, the width only the arrangement.**
+     An XL shows its chart and its legend in every class: side by side
+     where there is room, one under the other where there is not. A
+     kind's separate compact form goes.
+   - **Under a 600 px window: one column**, each tile as high as its
+     content, in the dashboard's reading order.
+   - **From a 600 px window to a 720 px dashboard: a grid of two
+     units.** An S is one unit wide; an M, an L and an XL are two. The
+     reading order stays, and rows grow with their content.
+   - **From a 720 px dashboard: the 12-column grid**, as the amendments
+     of 2026-12-02 and 2026-12-03 left it.
+   - **§7:** the size switch is offered in every class, since a size has
+     an effect in each. A handle drags on the 12-column grid only; the
+     other classes keep up and down.
+   - **§6's type scale for the narrowest class stays** (text 15 to 17
+     pt): it is a step of the type tokens, not another content.
+   - So a tile is designed for a range of widths: S 180 to 360 px, M and
+     L 288 to 720 px, XL from 288 px to the dashboard's width. **Each L
+     and XL of point 2 is laid out by its tile's own width from the
+     start** (a container query on the tile), so the change of classes
+     does not redraw a tile Sprint 38 built.
+   - **One stored layout stays** (#1481): the two narrower classes read
+     it in its reading order. A second, phone-only order is not stored;
+     a dashboard made for the phone gives another arrangement.
+
+   *Why:* measured on the review seed, a window of 700 px drew two
+   columns of compact forms and one of 393 px a single column, and in
+   both the stored size counted for nothing: an XL „Wertentwicklung nach
+   Kategorien“ drew a miniature line without its categories. A folding
+   phone therefore shows three different contents as it is folded and
+   turned. That follows from two rules of this record (a size does not
+   count off the grid; a middle class of two free columns), not from the
+   device.
+   *Why not keep the compact forms (variant B):* two designs per kind,
+   each new kind needs both, the size switch stays without an effect on
+   a phone, and turning the device changes the content.
+4. **§10, native apps: still not this record, and not now** (board 04,
+   variant C). The display formats are answered in the browser by
+   point 3. A native app would need the same table per size first, is a
+   second codebase with its own repository, release and sign-in beside a
+   web interface that stays, and shows no more on a narrow display than
+   its width allows. *What reopens it:* something a phone needs that a
+   browser cannot give, such as a widget on the home screen, a
+   notification or work without a connection (idea I53, whose row says
+   the same).
+5. **§8, the API and MCP: nothing changes.** No kind, no size and no
+   figure is added, so the catalogue and every read stay as they are.
+   „Erholer nach Crashes“ asks its existing ranking for seven rows where
+   it asked for five.
+6. **The asks** (ADR-0043):
+
+   | Ask | Answer |
+   |---|---|
+   | How a widget's plots are drawn | **Answered**: the chart language (1), board 02 A |
+   | What each kind shows at L and XL (#1579, ask 1) | **Answered**: the table (2), board 03 |
+   | How a dashboard behaves across display formats | **Answered**: a size is one content in every class (3), board 04 A; built by Sprint 39 |
+   | Whether the widgets move to a native app | **Answered**: not now (4) |
+   | One layout per device class (#1481) | **Answered**: one layout, read in its order (3) |
+   | „Kennzahlen“ S and M overlapping „Gesamtwert“ (#1579, ask 2) | **Deferred** to the pass that adds widgets (I60): removing a size needs a migration of stored items |
+   | A tooltip on a tile's plot | **Deferred**, recorded in idea I64's row: no tile has one today, and the page a tile links to has |
+   | The chart language on the security page's chart and the cycle page | **Deferred** to their own passes (ideas I48 and I51) |
+
+**Choices and how to flip them** (added):
+
+| Choice | Flip phrase |
+|---|---|
+| A course in the accent colour (1) | „Verlauf nach Vorzeichen färben“ (board 02 B) |
+| A part's wash at 45 % with a full-colour edge (1) | „Kategorien kräftig wie heute“, or „Kategorien zarter, 25 %“ |
+| „Wertentwicklung“ L draws the return's course (2) | „Wertentwicklung L als Wertverlauf“ |
+| „Gesamtwert“ L's note in brief (2) | „Gesamtwert L mit ganzem Hinweis“ |
+| „Bitcoin-Zyklus“ L with a picture (2) | „Bitcoin-Zyklus L ohne Bild“ |
+| A size is one content in every class (3) | „Kompaktformen behalten“ (board 04 B) |
+| One stored layout (3, #1481) | „eigene Reihenfolge am Telefon“ |
+| No native app now (4) | „Native App zuerst“ (board 04 C) |
