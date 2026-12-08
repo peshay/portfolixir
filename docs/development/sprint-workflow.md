@@ -109,7 +109,8 @@ which has no plan and no close-out.
   only the owner knows is asked before the plan is written. A question
   that still comes up mid-sprint is one of those `AGENTS.md` reserves for
   the owner; it blocks promotion, and the retrospective names it as one
-  the planning missed.
+  the planning missed. The slice is photographed from a commit the
+  required checks have passed.
   *Why:* a board shows a picture, not behaviour. The widget dashboards were
   boarded, built and reviewed by four lenses, and the owner's first look at
   the running result came after Sprint 31; Sprint 32 was largely its answer
@@ -117,6 +118,8 @@ which has no plan and no close-out.
   question, and the finished PR waited for the answer, which the owner
   judged poor planning (Sprint 35 retrospective, process finding 1;
   [ADR-0026, amendment of 2026-12-05](../decisions/0026-epic-batch-workflow.html)).
+  Sprint 37's slice showed a row the layout gate then refused, and its
+  pictures were taken twice (Sprint 37 retrospective, process finding 2).
 - **The session orchestrates.** Each story goes to a subagent with a fresh
   context and a brief that names its base commit; the session reviews and
   commits the result. Its state lives in the plan and the PR's checklist.
@@ -142,6 +145,11 @@ which has no plan and no close-out.
   PRs did, and visual drift passed every review until a role looked for it
   ([ADR-0026](../decisions/0026-epic-batch-workflow.html) step 3;
   [ADR-0038](../decisions/0038-continuous-feedback-and-design-authority.html)).
+- **A closing-act agent that runs the app runs it from a worktree of its
+  own**, with its own build directory, as the UAT persona does.
+  *Why:* a lens agent's server shared the build directory of the session's
+  gate run and answered 500 while the run recompiled it (Sprint 37
+  retrospective, process finding 3).
 - **A closing act reviews its diff and what the diff changes.** Each lens
   reports at most five findings, ranked by severity (below); a re-check
   verifies the S1 and S2 fixes and files nothing new unless it finds an S1,
@@ -179,9 +187,14 @@ which has no plan and no close-out.
   pass takes one screen at a time as one test-first story, one functional
   test per screen pinning every line it fixes, written first and seen
   failing for each line's reason. An S2 keeps a red test of its own.
+  A commit or a PR that fixes a line names the list without a closing
+  keyword before its number ("the line „…“ of #1358", never "Fixes
+  #1358's …"); the list is closed by hand when its last line is ticked.
   *Why:* a closed record does not remove a defect, so polish is kept, but a
   screen is read, tested and reviewed once instead of once per line
-  (ADR-0026, amendment of 2026-11-01).
+  (ADR-0026, amendment of 2026-11-01). GitHub reads the keyword and not
+  the sentence: on 2026-12-04 a commit that fixed one line closed #1358
+  with 35 lines open.
 - **The close-out counts the regressions the sprint introduced** apart from
   the older findings, and no exit criterion counts open issues. *Why:* a
   count that a sprint's own honest filings can break rewards withholding
