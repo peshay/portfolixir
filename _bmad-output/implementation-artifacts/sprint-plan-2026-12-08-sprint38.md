@@ -70,6 +70,13 @@ body.
   - No pull request is open. 65 issues are open, none an S1. The newest
     are #1590 (Polish: Documentation site) and #1587 (a flaky dashboard
     test, which M2 takes).
+  - **#1593 was filed from this planning PR's own CI run**: the `test`
+    job failed on a diff without code, on two flaky tests (the journal's
+    privacy test matched a timestamp's seconds; a dashboard edit test
+    left its async reads running). A third met the local checks of this
+    PR: `ImportsDetachedTextCellsTest`'s uploads run close to
+    `render_async`'s two-second default and passed it in one full
+    coverage run. The causes are in the issue, and M2 takes it.
 - **Every widget kind was looked at in every size**, on a throwaway
   instance with the review seed (`priv/demo/finding_surfaces_seed.exs`),
   DE and EN, light and dark, and the starter dashboards at windows of
@@ -146,7 +153,7 @@ body.
 | Story | What it does | Commits |
 |---|---|---|
 | M1 | **The version check**: Hex, npm, Elixir/OTP, the PostgreSQL image, BMAD core and the external modules. Each bump is its own commit; what is declined goes into the retrospective with its reason. `decimal` 3.2 stays declined until #1583 has its rule | 1–2 |
-| M2 | **#1587**: `DashboardAnatomyKindsTest` runs close to `render_async`'s two-second default. The cause is recorded first (the board fixture's size), then the fixture is made smaller or the timeout is sized to it with its reason, as #1273 did. This lane takes it because every story below runs that file | 1 |
+| M2 | **#1587**: `DashboardAnatomyKindsTest` runs close to `render_async`'s two-second default. The cause is recorded first (the board fixture's size), then the fixture is made smaller or the timeout is sized to it with its reason, as #1273 did. This lane takes it because every story below runs that file. **#1593**, the flaky tests this planning PR met, two in CI: `JournalPrivacyLiveTest` refutes its figures anywhere in the page and so matches a stored timestamp's seconds (`…:17.5…`), and a `DashboardEditTest` test ends while its dashboards' async reads still run, which fails the log-noise check. A third met this PR's local checks: `ImportsDetachedTextCellsTest`'s 2,000-row uploads run close to the same two-second default as #1587. Each is made deterministic as the issue's fix shape says (the figures checked where a figure can stand; `render_async/1` before the test ends; the upload's wait sized to its fixture with its reason), with no wider allowance and no retry | 2 |
 
 **Lane K, the chart language** (ADR-0062's amendment of 2026-12-08,
 point 1; board 02 A).
@@ -227,12 +234,12 @@ Sprint 31, and none is an S1.
 ### D-3: one PR, about 40 commits (recommended)
 
 The count:
-- **Build commits:** M 2–3, K 12–15, C 4–6 and D 2–3, so about 23.
+- **Build commits:** M 3–4, K 12–15, C 4–6 and D 2–3, so about 24.
 - **The closing act:** about 0.7 per build commit, the measure of the
-  screen sprints 32 and 35, so about 16.
+  screen sprints 32 and 35, so about 17.
 - **The close-out and the retrospective:** 2.
 
-That makes **about 41**, and no stack.
+That makes **about 43**, and no stack.
 
 **Shrink order** if the count passes 50 at the closing act (cut from the
 top, and name the cut in the briefing):
@@ -340,7 +347,7 @@ keeps holding the payloads.
 - **Sprint 37's process findings 1 to 3:** D-8.
 - **Sprint 34's deferred asks** (#1579): ask 1 is this sprint's and
   Sprint 39's; ask 2 waits for the pass that adds widgets.
-- **#1587** is M2.
+- **#1587 and #1593** (the suite's flaky tests) are M2.
 - **#1358's open lines** that a story's tile carries ride that story
   (sprint workflow, „a story that touches the screen fixes the list's
   lines“): the stacked chart's values on its bands (K3) and the cycle's
@@ -385,4 +392,4 @@ flips.
 - **The idea rows** I64 and I65 are new on this PR; I48, I51, I53, I60
   and I63 name it, and I63 is set to `built`, which Sprint 34's
   close-out had left at `planned`.
-- **The sprint PR's keywords close** #1587 and nothing else.
+- **The sprint PR's keywords close** #1587 and #1593 and nothing else.
