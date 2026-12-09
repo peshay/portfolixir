@@ -1,0 +1,220 @@
+defmodule PortfolixirWeb.Browser.ChartLanguageTest do
+  # The chart language measured in a real browser (ADR-0062's amendment of
+  # 2026-12-08, point 1; board 02 A of
+  # `design-language/mockups/ux-design-2026-12-08-sprint38/`; Sprint 38 K1
+  # and the plan's D-1). LiveViewTest applies no CSS, so the plots are
+  # measured here: the test boots the endpoint on a free loopback port,
+  # seeds the review seed (priv/demo/finding_surfaces_seed.exs), stores a
+  # fresh copy of every starter dashboard and the gallery's dashboards
+  # (every kind in every grid size it takes, from the registry), and drives
+  # Chromium through `chart_language.js` with Playwright.
+  #
+  # Excluded from the test job (test/test_helper.exs): run it with
+  #
+  #     mix test test/browser --only browser
+  #
+  # async: false -- the sandbox is shared, so the LiveView processes the
+  # browser's requests start read the world this test seeds. Synthetic data
+  # only, no external network: the browser talks to 127.0.0.1.
+  #
+  # group: :dashboards -- a create takes the count lock (LockTable row 30).
+  use PortfolixirWeb.ConnCase, async: false, group: :dashboards
+
+  import ExUnit.CaptureIO
+  import Phoenix.Component, only: [sigil_H: 2]
+  import Phoenix.LiveViewTest
+
+  alias Ecto.Adapters.SQL.Sandbox
+  alias Portfolixir.Actor
+  alias Portfolixir.Dashboards
+  alias Portfolixir.Dashboards.Layout
+  alias Portfolixir.Dashboards.Templates
+  alias Portfolixir.Dashboards.Widgets
+  alias Portfolixir.Repo
+  alias PortfolixirWeb.Components.ChartPlot
+
+  @moduletag :browser
+  @moduletag timeout: 900_000
+
+  @script Path.expand("chart_language.js", __DIR__)
+  @seed "priv/demo/finding_surfaces_seed.exs"
+
+  # The tiles whose plots a later story of Sprint 38 rebuilds on the
+  # language, measured and not yet failed (the walk's `pending`: a kind,
+  # or a kind and its size). Each story takes its tiles off as it rebuilds
+  # them; the sprint ends with the list empty (the plan's D-1, exit
+  # criterion 1).
+  @pending ~w(total_value performance allocation crash_chart bitcoin_cycle)
+
+  setup %{sandbox_owner: owner} do
+    # The seed and the walk hold the shared connection for longer than the
+    # sandbox's two-minute ownership timeout: a fresh owner with room for
+    # both replaces the case's.
+    Portfolixir.DataCase.stop_sandbox(owner)
+    long_owner = Sandbox.start_owner!(Repo, shared: true, ownership_timeout: 1_800_000)
+    on_exit(fn -> Portfolixir.DataCase.stop_sandbox(long_owner) end)
+
+    server =
+      PortfolixirWeb.TestListener.start!(
+        {Bandit,
+         plug: PortfolixirWeb.Endpoint,
+         scheme: :http,
+         ip: {127, 0, 0, 1},
+         port: 0,
+         startup_log: false}
+      )
+
+    {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
+    seed!()
+
+    starters =
+      for template <- Templates.starters() do
+        {:ok, dashboard} = Dashboards.copy_template(Actor.owner_ui(), template.key, %{})
+        dashboard.id
+      end
+
+    # "localhost", the endpoint's configured host, so the LiveView socket's
+    # origin check passes.
+    %{base_url: "http://localhost:#{port}", ids: starters ++ every_kind!()}
+  end
+
+  # User story (board 02 A; the plan's D-1, exit criteria 1 and 3):
+  # As the operator who reads a dashboard's tiles as one product,
+  # I want every plot drawn in one language — its type the interface's at
+  # 12 px or more, beside the plot and never across a line, the plot
+  # filling its slot, no opaque block and one weight for a course,
+  # so that no tile draws a chart of its own idiom.
+  #
+  # Acceptance criteria:
+  # - On every starter dashboard and the gallery's dashboards (every kind
+  #   in every grid size), light and dark, at 1200, 834 and 760 px, in
+  #   Inter and in DejaVu Sans: every plot's text at 12 px or more, in the
+  #   interface's type, inside its plot and across no rule; every plot at
+  #   least 95 % of its slot's height; no filled shape over a twentieth of
+  #   a plot at an opacity of 0.5 or more; one stroke width for a course.
+  # - `@pending` is the build's own and empty at the sprint's end.
+  test "every plot on the starter dashboards and the gallery speaks the chart language", %{
+    base_url: base_url,
+    ids: ids
+  } do
+    result = run!(%{base_url: base_url, ids: ids, mode: "walk", pending: @pending})
+    assert result["ok"] == true, result["error"] || inspect(result)
+
+    plots =
+      result["measured"]
+      |> Map.delete("failures")
+      |> Enum.map(fn {_key, measured} -> measured["plots"] end)
+      |> Enum.sum()
+
+    assert plots > 0, "the walk measured no plot"
+  end
+
+  # User story (the walk's own check):
+  # As the maintainer who trusts the walk,
+  # I want each break it guards drawn on a plot and seen caught,
+  # so that a check that measures nothing cannot pass for one.
+  #
+  # Acceptance criteria:
+  # - On the plot the component draws: a value's type at 10 px, a value in
+  #   monospace, a date moved across a hairline, the plot at half its
+  #   slot's height, an opaque block over it and a course at 3 px beside
+  #   one at 2 px: each named, in Inter and in DejaVu Sans.
+  test "the walk names small type, a foreign face, a label across a rule, a short plot, a block and a second weight",
+       %{base_url: base_url, ids: [first | _more]} do
+    result =
+      run!(%{base_url: base_url, ids: [first], mode: "attack", attack_html: attack_html()})
+
+    assert result["ok"] == true, result["error"] || inspect(result)
+
+    faults =
+      result["measured"]
+      |> Map.delete("failures")
+      |> Enum.flat_map(fn {_key, measured} -> measured["faults"] end)
+
+    for named <- [
+          "type under 12 px",
+          "type not in the interface's type",
+          "type across a rule",
+          "plot fills 50 % of its slot",
+          "an opaque block: attack-block",
+          "a course drawn at 3.0 px beside another weight"
+        ] do
+      assert Enum.any?(faults, &(&1 =~ named)), named <> ": " <> inspect(faults)
+    end
+  end
+
+  # The component's own markup, as a tile would draw it: a year of a
+  # synthetic course with a span, in German.
+  defp attack_html do
+    Gettext.put_locale(PortfolixirWeb.Gettext, "de")
+
+    points =
+      for day <- 0..364 do
+        value = Decimal.add(Decimal.new(80_000), Decimal.new(rem(day * 37, 900) + day * 20))
+        %{date: Date.add(~D[2025-12-04], day), value: value}
+      end
+
+    assigns = %{points: points}
+
+    rendered_to_string(~H"""
+    <ChartPlot.course
+      id="attack-plot"
+      label="Synthetischer Verlauf"
+      points={@points}
+      unit={{:money, "EUR"}}
+      spans={[%{from: ~D[2026-06-01], to: ~D[2026-07-15]}]}
+    />
+    """)
+  end
+
+  defp run!(args) do
+    {output, status} =
+      System.cmd("node", [@script, Jason.encode!(args)], stderr_to_stdout: true)
+
+    assert status == 0, "the browser run failed:\n" <> output
+
+    output
+    |> String.split("\n", trim: true)
+    |> List.last()
+    |> Jason.decode!()
+  end
+
+  # Every kind in every grid size it takes, one under the other, split at
+  # the layout's item cap (as widget_anatomy_test.exs stores them).
+  defp every_kind! do
+    Widgets.kinds()
+    |> Enum.flat_map(fn kind ->
+      for size <- kind.sizes, match?({:ok, _}, Widgets.dimensions(size)), do: {kind.key, size}
+    end)
+    |> Enum.chunk_every(Layout.max_items())
+    |> Enum.with_index(1)
+    |> Enum.map(fn {items, n} ->
+      {layout, _row} =
+        Enum.map_reduce(items, 1, fn {kind, size}, row ->
+          {:ok, {_w, h}} = Widgets.dimensions(size)
+
+          {%{"kind" => kind, "size" => size, "col" => 1, "row" => row, "settings" => %{}},
+           row + h}
+        end)
+
+      {:ok, dashboard} =
+        Dashboards.create_dashboard(Actor.owner_ui(), %{
+          "name" => "Galerie #{n}",
+          "layout" => layout
+        })
+
+      dashboard.id
+    end)
+  end
+
+  defp seed! do
+    conflicts = Code.get_compiler_option(:ignore_module_conflict)
+    Code.put_compiler_option(:ignore_module_conflict, true)
+
+    try do
+      capture_io(fn -> Code.eval_file(@seed) end)
+    after
+      Code.put_compiler_option(:ignore_module_conflict, conflicts)
+    end
+  end
+end
