@@ -96,13 +96,21 @@ defmodule PortfolixirWeb.ImportsDetachedTextCellsTest do
 
   defp mib(bytes), do: Float.round(bytes / 1_048_576, 1)
 
+  # #1593: the wait for a 2,000- to 2,200-row upload's parse is sized to
+  # the fixture. Measured on 2026-12-09 with nothing else running,
+  # `render_async` waited 0.9 to 1.4 s on a four-core machine, close to the
+  # two-second default, which a full coverage run passed once. The rows are
+  # what the file tests (the parked text cells of a large export), so the
+  # fixture stays and the wait is ten times the measured worst.
+  @upload_timeout 15_000
+
   defp upload(view, name, content, type) do
     file_input(view, "#pp-import-form", :pp_file, [
       %{name: name, content: content, type: type, last_modified: 1_700_000_000_000}
     ])
     |> render_upload(name)
 
-    render_async(view)
+    render_async(view, @upload_timeout)
   end
 
   # Uploads through /imports and reports whether the page process is still

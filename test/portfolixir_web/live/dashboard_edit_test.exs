@@ -21,6 +21,7 @@ defmodule PortfolixirWeb.DashboardEditTest do
   import PortfolixirWeb.PreferenceCookieHelpers
   import Portfolixir.WorldFixtures, only: [base_world: 0, buy!: 3, put_quote!: 3]
 
+  alias Phoenix.LiveView.Channel
   alias Portfolixir.Actor
   alias Portfolixir.Dashboards
   alias Portfolixir.Journal
@@ -57,6 +58,22 @@ defmodule PortfolixirWeb.DashboardEditTest do
     {:ok, view, _html} = conn |> german() |> live("/dashboards/#{dashboard.id}")
     view |> element("[data-role='edit-start']") |> render_click()
     view
+  end
+
+  # #1593: a test ends only once its page's reads have ended. Each opened
+  # dashboard reads its widgets as async tasks under this test's sandbox
+  # connection, and a read still running when the test's process exits
+  # loses that connection and logs (the log-noise gate, #927). The test
+  # waits with `render_async/1`, which waits for the reads running when it
+  # is called; a read asked again while one ran (`CappedAsync.start_latest/4`)
+  # starts only when that one lands, so it waits again until none is left.
+  defp settle(view) do
+    render_async(view)
+
+    case Channel.async_pids(view.pid) do
+      {:ok, []} -> :ok
+      {:ok, _running} -> settle(view)
+    end
   end
 
   defp text(nodes),
@@ -206,7 +223,7 @@ defmodule PortfolixirWeb.DashboardEditTest do
     # The three pages' widget reads run as async tasks under this test's
     # sandbox connection; they finish here, never after the test, where a
     # read loses its connection and logs (the log-noise gate, #927).
-    for page <- [template, view, english], do: render_async(page)
+    for page <- [template, view, english], do: settle(page)
   end
 
   # User story:
@@ -331,6 +348,7 @@ defmodule PortfolixirWeb.DashboardEditTest do
 
     assert stored_layout(dashboard.id) == dashboard.layout
     assert journal_count() == 1
+    settle(view)
   end
 
   # User story:
@@ -382,6 +400,7 @@ defmodule PortfolixirWeb.DashboardEditTest do
 
     assert stored_layout(dashboard.id) == dashboard.layout
     assert journal_count() == 1
+    settle(view)
   end
 
   # User story (Sprint 32 E2):
@@ -411,6 +430,7 @@ defmodule PortfolixirWeb.DashboardEditTest do
 
     view |> element("[data-role='edit-done']") |> render_click()
     assert stored_layout(dashboard.id) == []
+    settle(view)
   end
 
   # User story (ADR-0062's amendment of 2026-11-25, point 1):
@@ -444,6 +464,7 @@ defmodule PortfolixirWeb.DashboardEditTest do
              "Wertentwicklung kann nicht an Spalte 1, Zeile 200: Das Raster hat keinen freien Platz."
 
     refute has_element?(view, "[data-widget-kind='performance'] [data-role='edit-undo']")
+    settle(view)
   end
 
   # User story:
@@ -559,6 +580,7 @@ defmodule PortfolixirWeb.DashboardEditTest do
     view |> element("[data-role='edit-start']") |> render_click()
     view |> element("[data-role='edit-done']") |> render_click()
     assert journal_count() == 2
+    settle(view)
   end
 
   # User story:
@@ -590,6 +612,7 @@ defmodule PortfolixirWeb.DashboardEditTest do
     view |> element("[data-role='edit-done']") |> render_click()
     assert journal_count() == 1
     assert Dashboards.get_dashboard(dashboard.id).lock_version == dashboard.lock_version
+    settle(view)
   end
 
   # User story (Sprint 31 closing act, DS4; board
@@ -623,6 +646,7 @@ defmodule PortfolixirWeb.DashboardEditTest do
     view |> element("#dashboard-catalogue-toggle") |> render_click()
     view |> element("#dashboard-catalogue") |> render_keydown(%{"key" => "Escape"})
     refute has_element?(view, "#dashboard-catalogue.is-open")
+    settle(view)
   end
 
   # User story (Sprint 31 closing act, the accessibility lens's smaller
@@ -685,6 +709,7 @@ defmodule PortfolixirWeb.DashboardEditTest do
     assert first != second
     assert String.trim(first, "\u00A0") == String.trim(second, "\u00A0")
     assert String.trim(first, "\u00A0") =~ "kann nicht"
+    settle(view)
   end
 
   # User story:
@@ -774,6 +799,7 @@ defmodule PortfolixirWeb.DashboardEditTest do
     # agent's later row 8 was not taken over.
     assert Enum.at(stored.layout, 1)["row"] == 5
     assert journal_count() == 4
+    settle(view)
   end
 
   # User story:
@@ -834,5 +860,6 @@ defmodule PortfolixirWeb.DashboardEditTest do
 
     view |> element("[data-role='edit-done']") |> render_click()
     assert journal_count() == 2
+    settle(view)
   end
 end

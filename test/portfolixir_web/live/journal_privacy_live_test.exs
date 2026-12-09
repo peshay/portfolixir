@@ -22,6 +22,17 @@ defmodule PortfolixirWeb.JournalPrivacyLiveTest do
   # The stored figures the world books; none may reach the page in the mode.
   @figures ["123.45", "124.5", "17.5", "4.95", "1234.56"]
 
+  # #1593: the fold „Gespeicherte Werte“ shows stored timestamps with
+  # microseconds (`2026-12-08T23:45:17.512345Z`), and a row written at
+  # 23:45:17.5… holds "17.5" by the clock alone. A timestamp is not an
+  # amount, so the refutation reads the page without its ISO timestamps.
+  @timestamp ~r/\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?/
+
+  defp figures_in(html) do
+    text = String.replace(html, @timestamp, "")
+    Enum.filter(@figures, &String.contains?(text, &1))
+  end
+
   setup do
     world = base_world(name: "Masked Journal", cash_name: "Masked Cash", depot_name: "MJ Depot")
     deposit!(world, "1234.56", ~D[2026-01-02])
@@ -75,8 +86,8 @@ defmodule PortfolixirWeb.JournalPrivacyLiveTest do
     {:ok, view, _html} = conn |> masked() |> live("/journal")
     connected = render(view)
 
-    for html <- [static, connected], figure <- @figures do
-      refute html =~ figure, "the journal shows #{figure} with the privacy mode on"
+    for html <- [static, connected] do
+      assert figures_in(html) == [], "the journal shows a figure with the privacy mode on"
     end
 
     for html <- [static, connected] do
@@ -109,6 +120,15 @@ defmodule PortfolixirWeb.JournalPrivacyLiveTest do
     for figure <- @figures do
       assert plain_html =~ figure, "the journal hides #{figure} with the privacy mode off"
     end
+  end
+
+  # #1593: the check above reads figures, not the clock. A page whose only
+  # "17.5" and "4.95" are a stored timestamp's seconds holds no figure; the
+  # same figures outside a timestamp are seen (the attack case).
+  test "the figure check ignores a stored timestamp's seconds and sees a figure" do
+    assert figures_in("<bdi>2026-12-08T23:45:17.512345Z</bdi>") == []
+    assert figures_in("<bdi>2026-12-08T23:04:04.951234Z</bdi>") == []
+    assert figures_in("<td>17.5</td><td>4.95</td>") == ["17.5", "4.95"]
   end
 
   # User story (P1): as the operator reading a quote write in the journal
