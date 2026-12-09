@@ -14,7 +14,18 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Crashes do
   held today in any depot, or `catalogue`. Per window the table draws
   the window's name and dates, the crash benchmark's return over it (the
   list's `reference.return`) and the list's first entry, the lowest
-  return in the universe, with its name. At M five windows, at L eight.
+  return in the universe, with its name.
+
+  **At L** (Sprint 38 C2; board 03 of `ux-design-2026-12-08-sprint38/`;
+  ADR-0062's amendment of 2026-12-08, point 2): the benchmark's fall in
+  the newest window — the first row's — as the figure, the benchmark and
+  that window with its dates as its line, and three companions: the
+  number of windows, the newest window's lowest in the universe and how
+  many windows recovered („2 von 4“). Under them the table's four newest
+  rows, each two lines: the window's name and the lowest security's name
+  on one line each, a name slot that gives way whole in its tooltip, the
+  dates and the lowest's figure on the second (board 01 found the names
+  broken into three and four lines). The compact form lists up to eight.
 
   **A departure from the board:** board ① draws „Depot heute“ and „Tage“
   per window; no read answers either (a depot's return over a window is no
@@ -28,7 +39,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Crashes do
   after how many calendar days from its low the benchmark was back at its
   high — its `recovered_on` less its `trough`, both dates the same read
   answers (`GET /api/v1/crashes`); a running window and a manual one,
-  which carries no recovery, read „—“.
+  which carries no recovery, read „—“. Since Sprint 38 C2 it reads „41
+  Tage“ under the column „Erholt“, as board 03 writes it, and the ⓘ says
+  from when the days count.
 
   No verdict (ADR-0058 §8): the table compares prices and names no action.
   """
@@ -43,6 +56,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Crashes do
 
   @universes ~w(held catalogue)
   @max_windows 8
+  # The rows the table draws at L (board 03): four, each two lines, fit the
+  # body under the figure, its line and its companions in both fonts.
+  @rows 4
 
   @doc "The universes the switch offers, „Im Depot“ first."
   @spec universes() :: [String.t()]
@@ -58,7 +74,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Crashes do
   @doc """
   The widget's read, in the page's background task, for `universe`: the
   crash benchmark, and the newest windows (at most eight), each with the
-  benchmark's return over it and the lowest entry of its losers' list.
+  benchmark's return over it and the lowest entry of its losers' list;
+  `count`, the number of every window `GET /api/v1/crashes` answers, and
+  `recovered`, how many of them carry a `recovered_on`.
   `%{state: :no_benchmark}` when no crash benchmark is chosen.
   """
   @spec read(String.t()) :: map()
@@ -72,9 +90,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Crashes do
       benchmark ->
         {:ok, request} = Rankings.request(universe, list: "losers", limit: 1)
 
+        all = ordered(listing)
+
         windows =
-          listing
-          |> ordered()
+          all
           |> Enum.take(@max_windows)
           |> Enum.map(&row(&1, benchmark, listing.reason, request))
 
@@ -82,7 +101,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Crashes do
           state: :ok,
           universe: universe,
           benchmark: %{id: benchmark.id, name: benchmark.name},
-          windows: windows
+          windows: windows,
+          count: length(all),
+          recovered: Enum.count(all, &match?(%Date{}, Map.get(&1, :recovered_on)))
         }
     end
   end
@@ -141,18 +162,16 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Crashes do
 
   @doc "The widget „Crashes im Vergleich“ with its switch and its compact form."
   def widget(assigns) do
+    ready = match?(%{state: :ok}, assigns.card)
+    windows = if ready, do: assigns.card.windows, else: []
+
     assigns =
       assigns
       |> assign(:uid, assigns.item.uid)
-      |> assign(:ready, match?(%{state: :ok}, assigns.card))
-      |> assign(:shown, 8)
-
-    assigns =
-      assign(
-        assigns,
-        :windows,
-        if(assigns.ready, do: Enum.take(assigns.card.windows, assigns.shown), else: [])
-      )
+      |> assign(:ready, ready)
+      |> assign(:windows, windows)
+      |> assign(:rows, Enum.take(windows, @rows))
+      |> assign(:newest, List.first(windows))
 
     ~H"""
     <Widget.frame
@@ -163,12 +182,16 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Crashes do
       full_href="/risk"
       full_label={gettext("All windows →")}
       full_role="crashes-all-windows"
+      wide_slot="body"
     >
       <:info>
         <%= gettext("A window opens when the crash benchmark's close falls 10% or more below its last high and closes when it is back at that high; detected from the stored closes at every read, never stored.") %>
       </:info>
       <:info>
         <%= gettext("Benchmark: its return from the window's high to its low. Lowest: the lowest return over the same days among the securities held today in any depot, or in the whole catalogue; each in its own currency, in the closes' current display basis.") %>
+      </:info>
+      <:info>
+        <%= gettext("The figure is the benchmark's return in the newest window, the running one first. Recovered: the calendar days from a window's low until the benchmark was back at its high.") %>
       </:info>
       <%!-- Sprint 32 L2 (board ux-design-2026-11-25-sprint32/07 ① 9): the
            widget's own switch stands in its head. --%>
@@ -186,6 +209,37 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Crashes do
         </div>
       </:switch>
       <:shared>
+        <%!-- Sprint 38 C2 (board 03 „Crashes im Vergleich“ L; ADR-0062's
+             amendment of 2026-12-08, point 2): the benchmark's fall in the
+             newest window — the table's first row — as the figure, the
+             benchmark and that window on its line, each a name slot that
+             gives way on the line, whole in its tooltip; the number of
+             windows, the newest window's lowest and how many recovered as
+             companions. Every figure is the read's. --%>
+        <Widget.short :if={@newest} role="crashes-newest">
+          <:figure>
+            <Widget.figure size={:m} sign={Format.displayed_percent_sign(@newest.benchmark_return)}>
+              <%= percent(@newest.benchmark_return) %>
+            </Widget.figure>
+          </:figure>
+          <:line>
+            <span data-role="crashes-benchmark" data-name-slot title={@card.benchmark.name}><%= @card.benchmark.name %></span>
+            <span aria-hidden="true">·</span>
+            <span data-role="crashes-newest-window" data-name-slot title={@newest.name || gettext("unnamed")}><%= @newest.name || gettext("unnamed") %></span>
+            <span>· <%= line_dates(@newest) %></span>
+          </:line>
+          <:companion>
+            <Widget.companions>
+              <:cell label={pgettext("crashes", "Windows")} role="crashes-count"><%= @card.count %></:cell>
+              <:cell label={lowest_label(@universe)} role="crashes-lowest">
+                <span class={sign_class(@newest.lowest && @newest.lowest.return)}><%= percent(@newest.lowest && @newest.lowest.return) %></span>
+              </:cell>
+              <:cell label={gettext("Recovered")} role="crashes-recovered">
+                <%= gettext("%{recovered} of %{total}", recovered: @card.recovered, total: @card.count) %>
+              </:cell>
+            </Widget.companions>
+          </:companion>
+        </Widget.short>
         <p :if={is_nil(@card)} class="section-skeleton" aria-busy="true" data-role="crashes-skeleton"></p>
         <p :if={@card == :error} class="hint" data-role="crashes-failed">
           <%= gettext("Couldn't load the crash windows.") %>
@@ -197,7 +251,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Crashes do
           <%= gettext("No crash window in the benchmark's closes.") %>
         </p>
       </:shared>
-      <table :if={@windows != []} class="data-table widget-crash-table" data-role="crashes-table">
+      <%!-- Sprint 38 C2 (board 03): a row's window and its lowest
+           security each on one line, a name slot that gives way, whole in
+           its tooltip; the dates and the lowest's figure on a second line,
+           so a row is two lines (board 01 found names broken into three
+           and four). The columns follow the body's width (`@container
+           tile`): a narrow body leaves „Recovered“ out whole, then the
+           lowest, which the companions name for the newest window. --%>
+      <table :if={@rows != []} class="data-table widget-crash-table" data-role="crashes-table">
         <thead>
           <tr>
             <th scope="col"><%= gettext("Window") %></th>
@@ -207,15 +268,19 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Crashes do
           </tr>
         </thead>
         <tbody>
-          <tr :for={window <- @windows} data-role="crash-window" data-key={window.key}>
+          <tr :for={window <- @rows} data-role="crash-window" data-key={window.key}>
             <th scope="row">
-              <span class={is_nil(window.name) && "crash-unnamed"}><%= window.name || gettext("unnamed") %></span>
+              <span
+                class={["widget-crash-table__name", is_nil(window.name) && "crash-unnamed"]}
+                data-name-slot
+                title={window.name || gettext("unnamed")}
+              ><%= window.name || gettext("unnamed") %></span>
               <small class="widget-crash-table__dates"><%= dates(window) %></small>
             </th>
             <td class={["num", sign_class(window.benchmark_return)]} data-role="crash-benchmark"><%= percent(window.benchmark_return) %></td>
             <td data-role="crash-lowest">
               <%= if window.lowest do %>
-                <bdi><%= window.lowest.name %></bdi>
+                <bdi class="widget-crash-table__name" data-name-slot title={window.lowest.name}><%= window.lowest.name %></bdi>
                 <span class={["num", sign_class(window.lowest.return)]} data-role="crash-lowest-return"><%= percent(window.lowest.return) %></span>
               <% else %>
                 <span class="muted">—</span>
@@ -247,11 +312,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Crashes do
     """
   end
 
-  # „erholt nach“: the calendar days from the window's low to its recovery,
+  # „Erholt“: the calendar days from the window's low to its recovery,
   # „—“ while it runs or for a window without one (a manual one).
   defp recovered(%{recovered_on: %Date{} = recovered, trough: %Date{} = trough}) do
     days = Date.diff(recovered, trough)
-    ngettext("after %{count} day", "after %{count} days", days)
+    ngettext("%{count} day", "%{count} days", days)
   end
 
   defp recovered(_window), do: "—"
@@ -269,19 +334,38 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Crashes do
   defp lowest_line("held", name), do: gettext("Lowest in the depot: %{name}", name: name)
   defp lowest_line("catalogue", name), do: gettext("Lowest in the catalogue: %{name}", name: name)
 
-  defp dates(%{provisional: true} = window),
-    do:
-      gettext("%{start} → %{low}, ongoing",
-        start: Format.date(window.start),
-        low: Format.date(window.trough)
-      )
+  # A window's dates in the table (board 03): from its start to its low,
+  # the start without its year where the low is in the same year and the
+  # locale writes the day first („25.10. → 14.11.2026“), so the dates stand
+  # on one line under the window's name; the running window „seit
+  # <Start>, läuft“, as the line and the crash chart say it, its low still
+  # moving.
+  defp dates(%{provisional: true} = window), do: line_dates(window)
 
   defp dates(window),
     do:
       gettext("%{start} → %{low}",
-        start: Format.date(window.start),
+        start: short_date(window.start, window.trough),
         low: Format.date(window.trough)
       )
+
+  # The newest window's dates on the figure's line.
+  defp line_dates(%{provisional: true} = window),
+    do: gettext("since %{date}, running", date: Format.date(window.start))
+
+  defp line_dates(window), do: dates(window)
+
+  defp short_date(%Date{year: year} = date, %Date{year: year}) do
+    case Format.date(date) do
+      <<day::binary-size(2), ".", month::binary-size(2), ".", _year::binary>> ->
+        day <> "." <> month <> "."
+
+      full ->
+        full
+    end
+  end
+
+  defp short_date(date, _other), do: Format.date(date)
 
   # One percent format across the dashboard, as the other widgets write it
   # (Sprint 31 closing act, DS5).

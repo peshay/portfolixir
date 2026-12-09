@@ -312,7 +312,7 @@ loss, a warning as one line rather than a box, and a footer of one line.
 - **Crashes compared** lists the running fall first, then the others
   newest first, and since Sprint 32 says for each recovered window after
   how many days from its low the benchmark was back at its high
-  ("Recovered: after 94 days"); a running or manual window reads "—".
+  ("Recovered: 94 days"); a running or manual window reads "—".
 - **The sizes are Apple's widget families** (Sprint 32; ADR-0062's
   amendment of 2026-11-25, point 3): **S** (3 columns by 2 rows), **M**
   (6 × 2), **L** (6 × 4) and **XL** (12 × 4, the full width), each a
@@ -365,12 +365,17 @@ loss, a warning as one line rather than a box, and a footer of one line.
   order; the plan it measures against is the footer's line; "Edit
   targets →" opens Wealth's allocation tab. **Snapshots** shows the latest snapshot's date, how many there are
   and the real TTWROR since that date, with its daily line; "Compare →"
-  opens its comparison. **Crashes compared** shows the crash windows,
-  newest first (eight, at L, its one size), each with the crash benchmark's
-  return over it and the lowest return among the securities held today
-  ("In depot") or in the whole catalogue ("Catalogue"), the figures the
-  windows' rankings answer (`GET /api/v1/crashes/:key/rankings`); "All
-  windows →" opens the Risk tab.
+  opens its comparison. **Crashes compared** (L, its one size) shows
+  the crash benchmark's return in the newest window as its figure, the
+  benchmark and that window on its line, and beside it the number of
+  windows, the newest window's lowest return and how many windows
+  recovered ("3 of 5"); under them the four newest windows, each with the
+  crash benchmark's return over it and the lowest return among the
+  securities held today ("In depot") or in the whole catalogue
+  ("Catalogue"), a window's and a security's name on one line each with
+  the dates and the figure under them; the figures the windows' rankings
+  answer (`GET /api/v1/crashes/:key/rankings`); "All windows →" opens the
+  Risk tab.
 
 Each widget draws exactly the figures its read answers, which your agent
 reads over the API for the same scope and period. The widgets of today's

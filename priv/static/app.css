@@ -18593,56 +18593,19 @@ a.widget-row:hover .widget-row__label {
   font-size: 11px;
 }
 
-/* „Crashes im Vergleich“: a row a window, its lowest security on one
-   line, cut where it must (PR 1's design critic: the rows were tall). */
-.widget-crash-table td[data-role="crash-lowest"] {
-  max-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 
 .widget-crash-table th,
 .widget-crash-table td {
   vertical-align: top;
 }
 
-/* Fixed columns, so the lowest security gives way and „Erholt“ stays
-   inside the tile. */
-.dashboard-widget .widget-crash-table {
-  table-layout: fixed;
-}
-
-/* The window's column gives way to the benchmark's, whose head
-   „Benchmark“ stands whole (the S32 closing act's coverage pass; board
-   09); the window's name and dates wrap. At L on the narrower grid (an
-   unfolded phone, a 1000 px window beside the sidebar: a 324 px table)
-   „Benchmark“ and „Erholt“ need their columns at 30 % and 20 % with 6 px
-   a side, as „Größte Einzelpositionen“ pads its cells there (2026-12-02). */
+/* The cells pad 6 px a side, as „Größte Einzelpositionen“ pads its cells
+   (2026-12-02); Sprint 38 C2 lays the columns out by the body's width (its
+   block at the end of this file). */
 .dashboard-widget .widget-crash-table th,
 .dashboard-widget .widget-crash-table td {
   padding-right: 6px;
   padding-left: 6px;
-}
-
-.dashboard-widget .widget-crash-table th:nth-child(1) {
-  width: 26%;
-}
-
-.dashboard-widget .widget-crash-table th:nth-child(2) {
-  width: 30%;
-}
-
-.dashboard-widget .widget-crash-table th:nth-child(4) {
-  width: 20%;
-}
-
-/* A head is never cut (board 09 draws it whole): it wraps between its
-   words, and only a word wider than its column breaks. */
-.dashboard-widget .widget-crash-table thead th {
-  white-space: normal;
-  hyphens: auto;
-  overflow-wrap: anywhere;
 }
 
 @container dashboard (width >= 720px) {
@@ -19023,19 +18986,6 @@ a.widget-row:hover .widget-row__label {
 
 .dashboard-widget .data-note-group__body {
   padding: 0 0 var(--space-2);
-}
-
-/* „Crashes im Vergleich“: the lowest security's name wraps and its
-   return stays whole beside it (board 09), never behind an ellipsis. */
-.dashboard-widget .widget-crash-table td[data-role="crash-lowest"] {
-  max-width: none;
-  overflow: visible;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.dashboard-widget .widget-crash-table td[data-role="crash-lowest"] .num {
-  margin-left: 0;
 }
 
 /* „Allokation und Drift“ at L: the „≈ zum Soll“ figure never cut — its
@@ -20039,3 +19989,120 @@ a.widget-row:hover .widget-row__label {
   height: 12px;
 }
 /* --- S38 K5 end --- */
+
+
+/* --- S38 C2 begin --- */
+/* „Crashes im Vergleich“ L (Sprint 38 C2; board 03 of
+   ux-design-2026-12-08-sprint38/; board 01, finding 7: names broken into
+   three and four lines): a row is two lines. The window's name and the
+   lowest security's name stand on one line each, a name slot that asks
+   its column for no width of its own, fills the one it gets and gives way
+   with an ellipsis (whole in its tooltip); the dates and the lowest's
+   figure stand whole on the second line and never break, so a column is
+   never narrower than they are. The columns take their shares where that
+   content leaves room (the table lays itself out), and a narrow body
+   (`@container tile`, the body's own width) leaves „Erholt“ out whole,
+   then the lowest, which the companions name for the newest window. */
+.dashboard-widget .widget-crash-table {
+  table-layout: auto;
+}
+
+/* Two lines a row at the table's own line height and 4 px above and
+   under, so four rows and the head stand whole under the figure, its line
+   and its companions: a row is 41.5 px, the head up to three lines 52 px. */
+.dashboard-widget .widget-crash-table :is(thead th, tbody th, tbody td) {
+  padding-top: var(--space-1);
+  padding-bottom: var(--space-1);
+  line-height: 1.3;
+}
+
+/* Where the grid gives the body its height (a dashboard 900 px wide or
+   more: the body sizes no track), a row the body has no room for is left
+   out whole, never cut at its edge: a neighbour's taller companions take
+   the body's room. Under 900 px the body grows with its rows. */
+@container dashboard (width >= 900px) {
+  .dashboard-grid > .dashboard-widget[data-widget-kind="crashes"] > [data-slot="body"] {
+    container: tile crash-rows / size;
+  }
+}
+
+@container crash-rows (height < 220px) {
+  .widget-crash-table tbody > tr:nth-child(n + 4) {
+    display: none;
+  }
+}
+
+@container crash-rows (height < 178px) {
+  .widget-crash-table tbody > tr:nth-child(n + 3) {
+    display: none;
+  }
+}
+
+/* The newest window's name on the figure's line stands whole up to half
+   the line, the benchmark's giving way first: the window names what the
+   figure is, and the footer names the benchmark. */
+.widget-short__line > [data-role="crashes-newest-window"] {
+  flex-shrink: 0;
+  max-width: 50%;
+}
+
+.dashboard-widget .widget-crash-table thead th {
+  white-space: normal;
+  overflow-wrap: normal;
+  hyphens: manual;
+}
+
+.dashboard-widget .widget-crash-table thead th:nth-child(1) {
+  width: 36%;
+}
+
+.dashboard-widget .widget-crash-table thead th:nth-child(2) {
+  width: 18%;
+}
+
+.dashboard-widget .widget-crash-table thead th:nth-child(3) {
+  width: 32%;
+}
+
+.dashboard-widget .widget-crash-table thead th:nth-child(4) {
+  width: 14%;
+}
+
+.widget-crash-table__name {
+  display: block;
+  width: 0;
+  min-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.widget-crash-table__dates,
+.widget-crash-table td[data-role="crash-lowest"] .num {
+  display: block;
+  margin-left: 0;
+  white-space: nowrap;
+}
+
+.widget-crash-table td[data-role="crash-recovered"] {
+  white-space: nowrap;
+}
+
+@container tile (width < 400px) {
+  .widget-crash-table :is(th, td):nth-child(4) {
+    display: none;
+  }
+
+  .dashboard-widget .widget-crash-table th,
+  .dashboard-widget .widget-crash-table td {
+    padding-right: 4px;
+    padding-left: 4px;
+  }
+}
+
+@container tile (width < 300px) {
+  .widget-crash-table :is(th, td):nth-child(3) {
+    display: none;
+  }
+}
+/* --- S38 C2 end --- */
