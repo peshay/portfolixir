@@ -21,9 +21,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
   (XL: and the number of windows in the period). Under them the closes as
   the one course every tile draws (`PortfolixirWeb.Components.ChartPlot`),
   each window a wash with an edge at its start and its end, the running
-  one stronger, and a legend under the plot that names every window whole
-  with its dates and its fall, each with its wash as a swatch, so none is
-  named by colour alone. A window whose start the plot draws also has its
+  one stronger, and a legend under the plot that names the newest four
+  windows whole with their dates and their fall, each with its wash as a
+  swatch, so none is named by colour alone, and counts the older ones on
+  one line that sends to the Risk page, where all are listed. A window whose start the plot draws also has its
   name above the plot, where the name fits whole inside its window; one
   that began before the period has none pinned to the plot's left edge.
 
@@ -41,6 +42,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
   alias PortfolixirWeb.Format
 
   @max_points 300
+
+  # The legend's rows: the newest windows, named whole; the rest counted on
+  # one line, so that a long period's many windows never squeeze the plot
+  # out of its tile (the S38 closing act). Four fit L's body in both fonts
+  # beside a plot of the slot's height.
+  @legend_rows 4
 
   # -- the read -----------------------------------------------------------------
 
@@ -140,6 +147,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
     assigns =
       assigns
       |> assign(:ready, ready)
+      |> assign(:legend_rows, @legend_rows)
       |> assign(:summary, if(ready, do: summary(assigns.card.points), else: nil))
 
     ~H"""
@@ -212,9 +220,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
            point 1): the closes as the one course every tile draws, on
            K1's plot, filling the body above the legend; each window a
            wash with an edge at its start and its end, the running one
-           stronger, never a block. The line under the plot names every
-           window whole, each with its wash as a swatch, so none is named
-           by colour alone. --%>
+           stronger, never a block. The legend under the plot names the
+           newest four windows whole, each with its wash as a swatch, so
+           none is named by colour alone, and counts the rest. --%>
       <div :if={@ready} class="crash-chart" data-role="crash-chart">
         <div class="crash-chart__plot" data-plot-slot>
           <ChartPlot.course
@@ -228,7 +236,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
         </div>
         <ul :if={@card.windows != []} class="crash-chart__legend" data-role="crash-chart-legend">
           <li
-            :for={window <- @card.windows}
+            :for={window <- Enum.take(@card.windows, -@legend_rows)}
             class="crash-chart__legend-row"
             data-role="crash-chart-legend-row"
             data-key={window.key}
@@ -238,6 +246,17 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
               data-role="crash-chart-swatch"
               aria-hidden="true"
             ></span><span class="crash-chart__legend-words"><%= legend(window) %></span>
+          </li>
+          <li
+            :if={length(@card.windows) > @legend_rows}
+            class="crash-chart__legend-rest"
+            data-role="crash-chart-legend-rest"
+          >
+            <%= ngettext(
+              "%{count} earlier window, all on the Risk page",
+              "%{count} earlier windows, all on the Risk page",
+              length(@card.windows) - @legend_rows
+            ) %>
           </li>
         </ul>
       </div>
