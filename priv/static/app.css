@@ -19502,3 +19502,195 @@ a.widget-row:hover .widget-row__label {
     display: block;
   }
 }
+
+/* --- chart language: begin (Sprint 38 K1) --- */
+/* One chart language for every plot a widget draws (ADR-0062's amendment
+   of 2026-12-08, point 1; board 02 A of
+   ux-design-2026-12-08-sprint38/; DESIGN.md → "The chart language").
+   Rule 7: one role, one token. The tokens below are the only colours and
+   opacities a plot rule names; every rule in this region names a token,
+   never a literal (test/invariants/chart_language_css_test.exs). The
+   tokens follow the theme and the accent wherever those are set, so the
+   colour system (idea I48) changes their values and no drawing. */
+:root,
+[data-theme],
+[data-accent] {
+  /* Rule 1: a course is the accent's line over a fading area. */
+  --chart-series: var(--color-accent);
+  --chart-area-top: 0.24;
+  --chart-area-foot: 0;
+  /* Rule 2: a part's area is a wash of its colour, its edge full. */
+  --chart-part-wash: 0.45;
+  /* Rule 3: a marked span is a wash with its edges; a running one
+     stronger. */
+  --chart-span: var(--color-danger);
+  --chart-span-wash: 0.12;
+  --chart-span-running-wash: 0.2;
+  /* Rule 6: the track a signed bar stands on. */
+  --chart-track: var(--color-border);
+  /* Rule 4: the hairlines at round values. */
+  --chart-rule: var(--color-border);
+  /* Rule 5: type in a plot, in a text colour. */
+  --chart-text: var(--color-text-muted);
+  --chart-surface: var(--color-chart-surface);
+  --chart-line: 2px;
+  --chart-line-mini: 1.5px;
+  --chart-edge: 1px;
+  --chart-type: 12px;
+}
+
+/* The plot (`PortfolixirWeb.Components.ChartPlot.course/1`): the values
+   in a gutter at its left, the dates under it, the geometry stretched to
+   the area between them (rule 8), its strokes non-scaling. The figure
+   fills its slot; half a line of room at its top keeps the top value's
+   text inside it. */
+.chart-plot {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  column-gap: var(--space-2);
+  row-gap: 6px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding-top: 0.625em;
+  color: var(--chart-text);
+  font-family: var(--font-sans);
+  font-size: var(--chart-type);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  line-height: 1.25;
+}
+
+.chart-plot__y {
+  position: relative;
+  grid-row: 1;
+  grid-column: 1;
+  min-height: 0;
+}
+
+/* The gutter is as wide as its widest value: every value in one cell,
+   none of them drawn. */
+.chart-plot__sizer {
+  display: grid;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.chart-plot__sizer > span {
+  grid-area: 1 / 1;
+  white-space: nowrap;
+}
+
+.chart-plot__value {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+  white-space: nowrap;
+}
+
+.chart-plot__area {
+  position: relative;
+  grid-row: 1;
+  grid-column: 2;
+  min-width: 0;
+  min-height: 0;
+}
+
+.chart-plot__svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.chart-plot__x {
+  position: relative;
+  grid-row: 2;
+  grid-column: 2;
+  height: 1.25em;
+}
+
+.chart-plot__date {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.chart-plot__rule {
+  stroke: var(--chart-rule);
+  stroke-width: var(--chart-edge);
+  vector-effect: non-scaling-stroke;
+}
+
+.chart-plot__area-fill {
+  stroke: none;
+}
+
+.chart-plot__fade-top {
+  stop-color: var(--chart-series);
+  stop-opacity: var(--chart-area-top);
+}
+
+.chart-plot__fade-foot {
+  stop-color: var(--chart-series);
+  stop-opacity: var(--chart-area-foot);
+}
+
+.chart-plot__course {
+  fill: none;
+  stroke: var(--chart-series);
+  stroke-width: var(--chart-line);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.chart-plot__span-wash {
+  fill: var(--chart-span);
+  fill-opacity: var(--chart-span-wash);
+}
+
+.chart-plot__span.is-running .chart-plot__span-wash {
+  fill-opacity: var(--chart-span-running-wash);
+}
+
+.chart-plot__span-edge {
+  stroke: var(--chart-span);
+  stroke-width: var(--chart-edge);
+  vector-effect: non-scaling-stroke;
+}
+
+/* What is estimated is dashed, and nothing else is (rule 3). */
+.chart-plot__span.is-estimated .chart-plot__span-edge {
+  stroke-dasharray: 4 3;
+}
+
+/* The dot on the last value: HTML over the plot, so it stays round. */
+.chart-plot__dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--chart-series);
+  box-shadow: 0 0 0 2px var(--chart-surface);
+  transform: translate(-50%, -50%);
+}
+/* --- chart language: end --- */
+
+/* --- S38 K1 begin --- */
+/* A tile's body is a container of its own width (ADR-0062's amendment of
+   2026-12-08, point 3; the Sprint 38 plan, "Every tile a story rebuilds
+   is laid out by its own width"): an L or an XL Sprint 38 rebuilds asks
+   `@container tile (…)` how wide its body is, from 288 px, so Sprint 39
+   changes the width classes and not these tiles again. The body, not the
+   tile: a container is laid out on its own, and a tile is a subgrid of
+   the dashboard's lines, which a contained element cannot be. */
+.dashboard-widget [data-slot="body"] {
+  container: tile / inline-size;
+}
+/* --- S38 K1 end --- */

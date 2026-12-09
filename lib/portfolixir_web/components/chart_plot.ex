@@ -1,0 +1,340 @@
+defmodule PortfolixirWeb.Components.ChartPlot do
+  @moduledoc """
+  The one plot a widget draws a course on (ADR-0062's amendment of
+  2026-12-08, point 1; board 02 A of
+  `design-language/mockups/ux-design-2026-12-08-sprint38/`; Sprint 38 K1).
+
+  The chart language's eight rules, as this component keeps them:
+
+    1. **A course** is one line in the accent colour (`--chart-series`)
+       over an area that fades from `--chart-area-top` at the line to
+       nothing at the plot's foot, with a dot on its last value.
+    3. **A marked span** (`spans`) is a wash (`--chart-span-wash`, a
+       running one `--chart-span-running-wash`) with an edge at its start
+       and its end; an estimated one is dashed. Its name is the caller's
+       legend's: the plot draws none.
+    4. **Horizontal hairlines at round values** (`ChartAxis.plot_ticks/3`),
+       their values outside the plot, in a gutter at its left.
+    5. **Type** is the interface's at 12 px with tabular figures in a
+       text colour: every value and date is HTML text beside and under the
+       plot, never SVG text, so it never scales.
+    7. **One role, one token**: every colour and opacity the plot draws
+       with is a `--chart-*` token in `app.css`, between the chart
+       language's markers; `chart_language_css_test.exs` pins it.
+    8. **A plot fills its slot**: the geometry is drawn in a 1000 × 1000
+       box stretched to the plot's area (`preserveAspectRatio="none"`)
+       with non-scaling strokes, and the area is as tall as the slot the
+       caller gives it (`height: 100%` of a body slot).
+
+  Rules 2 and 6 (a part's wash, a signed bar) are the stacked chart's, the
+  ring's and the bars' own; they name the same tokens.
+
+  In the privacy mode an axis of amounts draws its hairlines and no value
+  (`unit: {:money, _}`); a percent axis keeps its values, as every ratio
+  does. The accessible name is the caller's (`label`): the figure is
+  `role="img"`, its parts are hidden from a screen reader.
+
+  Floats exist only as coordinates and are never stored; every value is
+  handed over as a `Decimal`.
+  """
+  use Phoenix.Component
+  use Gettext, backend: PortfolixirWeb.Gettext
+
+  alias PortfolixirWeb.Components.ChartAxis
+  alias PortfolixirWeb.Format
+  alias PortfolixirWeb.PrivacyMode
+
+  # The box the geometry is drawn in; stretched to the plot's area.
+  @box 1000
+  # About this many hairlines over the value axis.
+  @y_ticks 4
+  # About this many dates under the plot, the most a 288 px tile holds.
+  @x_ticks 5
+  # A date closer than this to an end of the plot (in per cent of its
+  # width) is left out, so its label never leaves the plot.
+  @x_margin 6
+
+  attr(:id, :string, required: true)
+  attr(:label, :string, required: true, doc: "the accessible name, the course in words")
+
+  attr(:points, :list,
+    required: true,
+    doc: "`%{date: Date.t(), value: Decimal.t()}` in date order"
+  )
+
+  attr(:unit, :any,
+    required: true,
+    doc: "`{:money, currency}` for an amount, `:percent` for a fraction (0.05 = 5 %)"
+  )
+
+  attr(:from_zero, :boolean, default: false, doc: "the value axis reaches 0")
+
+  attr(:spans, :list,
+    default: [],
+    doc:
+      "marked spans, `%{from: Date.t(), to: Date.t()}` with `running: true` for a " <>
+        "running one and `estimated: true` for an estimated one"
+  )
+
+  attr(:role, :string, default: nil)
+  attr(:rest, :global)
+
+  @doc """
+  A course with its axis, filling the slot it stands in (rules 1, 3, 4, 5
+  and 8). Draws nothing with fewer than two points that are numbers: the
+  caller says so in words (the empty state).
+  """
+  def course(assigns) do
+    assigns = assign(assigns, g: geometry(assigns), box: @box)
+
+    ~H"""
+    <figure
+      :if={@g}
+      id={@id}
+      class="chart-plot"
+      role="img"
+      aria-label={@label}
+      data-chart="course"
+      data-role={@role}
+      data-points={@g.count}
+      {@rest}
+    >
+      <div class="chart-plot__y" aria-hidden="true">
+        <span class="chart-plot__sizer"><span :for={tick <- @g.y_ticks}><%= tick.text %></span></span>
+        <span
+          :for={tick <- @g.y_ticks}
+          class="chart-plot__value"
+          style={"top: #{tick.at}%"}
+          data-role="plot-value"
+        ><%= tick.text %></span>
+      </div>
+      <div class="chart-plot__area">
+        <svg
+          class="chart-plot__svg"
+          viewBox={"0 0 #{@box} #{@box}"}
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          focusable="false"
+        >
+          <defs>
+            <linearGradient id={@id <> "-fade"} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" class="chart-plot__fade-top" />
+              <stop offset="1" class="chart-plot__fade-foot" />
+            </linearGradient>
+          </defs>
+          <g :for={span <- @g.spans} class={["chart-plot__span", span.running && "is-running", span.estimated && "is-estimated"]} data-role="plot-span">
+            <rect class="chart-plot__span-wash" x={span.x0} y="0" width={span.width} height={@box} />
+            <line class="chart-plot__span-edge" x1={span.x0} y1="0" x2={span.x0} y2={@box} />
+            <line class="chart-plot__span-edge" x1={span.x1} y1="0" x2={span.x1} y2={@box} />
+          </g>
+          <line
+            :for={tick <- @g.y_ticks}
+            class="chart-plot__rule"
+            x1="0"
+            y1={tick.y}
+            x2={@box}
+            y2={tick.y}
+          />
+          <path class="chart-plot__area-fill" d={@g.area} fill={"url(##{@id}-fade)"} />
+          <path class="chart-plot__course" d={@g.line} data-role="plot-course" />
+        </svg>
+        <span
+          class="chart-plot__dot"
+          style={"left: #{@g.last.left}%; top: #{@g.last.top}%"}
+          data-role="plot-last"
+          data-value={@g.last.value}
+          aria-hidden="true"
+        ></span>
+      </div>
+      <div class="chart-plot__x" aria-hidden="true">
+        <span
+          :for={tick <- @g.x_ticks}
+          class="chart-plot__date"
+          style={"left: #{tick.at}%"}
+          data-role="plot-date"
+        ><%= tick.text %></span>
+      </div>
+    </figure>
+    """
+  end
+
+  # -- the geometry ---------------------------------------------------------------
+
+  # nil with fewer than two points that are numbers (the caller's empty
+  # state); else the coordinates in the 1000 box, the ticks in per cent of
+  # the plot's height or width.
+  defp geometry(assigns) do
+    points = Enum.filter(assigns.points, &match?(%{date: %Date{}, value: %Decimal{}}, &1))
+
+    case points do
+      [_, _ | _] -> draw(points, assigns)
+      _short -> nil
+    end
+  end
+
+  defp draw(points, assigns) do
+    values = Enum.map(points, &Decimal.to_float(&1.value))
+    {first, last} = {hd(points).date, List.last(points).date}
+    days = max(Date.diff(last, first), 1)
+
+    {lo, hi, ticks} =
+      ChartAxis.plot_ticks(Enum.min(values), Enum.max(values),
+        from_zero: assigns.from_zero,
+        count: @y_ticks
+      )
+
+    x = fn date -> Date.diff(date, first) / days * @box end
+    y = fn value -> @box - (value - lo) / (hi - lo) * @box end
+
+    coords =
+      Enum.map(Enum.zip(points, values), fn {point, value} -> {x.(point.date), y.(value)} end)
+
+    line = path(coords)
+    {last_x, last_y} = List.last(coords)
+
+    %{
+      count: length(points),
+      line: line,
+      area: line <> " L#{coord(last_x)} #{@box} L#{coord(elem(hd(coords), 0))} #{@box} Z",
+      last: %{
+        left: percent(last_x),
+        top: percent(last_y),
+        value:
+          if(PrivacyMode.on?() and money?(assigns.unit),
+            do: nil,
+            else: Decimal.to_string(List.last(points).value, :normal)
+          )
+      },
+      y_ticks: y_ticks(ticks, y, assigns.unit),
+      x_ticks: x_ticks(first, last, x),
+      spans: spans(assigns.spans, first, last, x)
+    }
+  end
+
+  defp path(coords) do
+    coords
+    |> Enum.with_index()
+    |> Enum.map_join(" ", fn {{x, y}, i} ->
+      "#{if i == 0, do: "M", else: "L"}#{coord(x)} #{coord(y)}"
+    end)
+  end
+
+  # The hairlines at round values, each with its text; in the privacy mode
+  # an amount's text is left out and its hairline stays.
+  defp y_ticks({values, step}, y, unit) do
+    hidden? = PrivacyMode.on?() and money?(unit)
+
+    for value <- values do
+      %{
+        y: coord(y.(value)),
+        at: percent(y.(value)),
+        text: if(hidden?, do: "", else: tick_text(value, step, unit))
+      }
+    end
+  end
+
+  defp money?({:money, _currency}), do: true
+  defp money?(_unit), do: false
+
+  defp tick_text(value, step, {:money, _currency}),
+    do: value |> Decimal.from_float() |> Format.plain_decimal(ChartAxis.places(step))
+
+  defp tick_text(value, step, :percent) do
+    shown = value * 100
+    places = max(ChartAxis.places(step * 100), 1)
+    text = shown |> Decimal.from_float() |> Format.plain_decimal(places)
+
+    cond do
+      Float.round(shown, places) > 0 -> "+" <> text <> " %"
+      Float.round(shown, places) < 0 -> String.replace_prefix(text, "-", "−") <> " %"
+      true -> String.replace_prefix(text, "-", "") <> " %"
+    end
+  end
+
+  # The dates under the plot: month starts (a year's first month by its
+  # year) for a period of more than two months, else every n-th day; at
+  # most `@x_ticks`, none within `@x_margin` of an end.
+  defp x_ticks(first, last, x) do
+    first
+    |> date_ticks(last)
+    |> Enum.map(fn {date, text} -> {x.(date) / @box * 100, text} end)
+    |> Enum.filter(fn {at, text} -> text != "" and at >= @x_margin and at <= 100 - @x_margin end)
+    |> Enum.map(fn {at, text} -> %{at: percent(at * @box / 100), text: text} end)
+  end
+
+  defp date_ticks(first, last) do
+    days = Date.diff(last, first)
+
+    if days > 62 do
+      months = div(days, 30) + 1
+      step = Enum.find([1, 2, 3, 4, 6, 12, 24, 36, 60], 120, &(div(months, &1) <= @x_ticks))
+
+      first
+      |> month_starts(last)
+      |> Enum.filter(&(rem(&1.year * 12 + &1.month - 1, step) == 0))
+      |> Enum.map(&{&1, month_text(&1, step, months > 18)})
+    else
+      step = Enum.find([1, 2, 7, 14], 21, &(div(days, &1) <= @x_ticks))
+
+      for offset <- step..days//step,
+          date = Date.add(first, offset),
+          do: {date, day_text(date)}
+    end
+  end
+
+  defp month_starts(first, last) do
+    start = first |> Date.beginning_of_month() |> Date.shift(month: 1)
+
+    start
+    |> Stream.iterate(&Date.shift(&1, month: 1))
+    |> Enum.take_while(&(Date.compare(&1, last) != :gt))
+  end
+
+  # Over more than a year and a half, a year's first month by its year,
+  # so a long period reads as years; within it, months by their names.
+  defp month_text(%Date{month: 1} = date, _step, true), do: Integer.to_string(date.year)
+  defp month_text(_date, step, _long) when step >= 12, do: ""
+  defp month_text(date, _step, _long), do: month_label(date.month)
+
+  defp day_text(date) do
+    case Gettext.get_locale(PortfolixirWeb.Gettext) do
+      "de" -> Calendar.strftime(date, "%d.%m.")
+      _locale -> Calendar.strftime(date, "%m-%d")
+    end
+  end
+
+  defp month_label(1), do: gettext("Jan")
+  defp month_label(2), do: gettext("Feb")
+  defp month_label(3), do: gettext("Mar")
+  defp month_label(4), do: gettext("Apr")
+  defp month_label(5), do: gettext("May")
+  defp month_label(6), do: gettext("Jun")
+  defp month_label(7), do: gettext("Jul")
+  defp month_label(8), do: gettext("Aug")
+  defp month_label(9), do: gettext("Sep")
+  defp month_label(10), do: gettext("Oct")
+  defp month_label(11), do: gettext("Nov")
+  defp month_label(12), do: gettext("Dec")
+
+  # The spans clipped to the plot's period; one wholly outside it is left
+  # out.
+  defp spans(spans, first, last, x) do
+    for span <- spans,
+        Date.compare(span.to, first) != :lt and Date.compare(span.from, last) != :gt do
+      from = Enum.max([span.from, first], Date)
+      to = Enum.min([span.to, last], Date)
+      {x0, x1} = {x.(from), x.(to)}
+
+      %{
+        x0: coord(x0),
+        x1: coord(x1),
+        width: coord(max(x1 - x0, 1.0)),
+        running: Map.get(span, :running, false),
+        estimated: Map.get(span, :estimated, false)
+      }
+    end
+  end
+
+  defp coord(value), do: :erlang.float_to_binary(value / 1, decimals: 1)
+  defp percent(value), do: :erlang.float_to_binary(value / @box * 100, decimals: 2)
+end

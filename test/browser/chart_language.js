@@ -1,0 +1,263 @@
+// The chart language measured in a real browser (ADR-0062's amendment of
+// 2026-12-08, point 1; board 02 A of
+// `design-language/mockups/ux-design-2026-12-08-sprint38/`; Sprint 38 K1),
+// driven by test/browser/chart_language_test.exs, which boots the
+// endpoint on the review seed, stores a fresh copy of each starter
+// dashboard and the gallery's dashboards (every kind in every grid size),
+// and passes the base URL, the mode and the dashboards' ids as JSON in the
+// only argument.
+//
+// A plot is a figure the language draws (`[data-chart]`) or, outside one,
+// an `svg` in a tile at least 48 px high and 120 px wide (a plot the
+// language does not draw yet; the miniature of an S is 32 px and none).
+// „Zeile“ items (`data-size='row'`) are the page sections' and Sprint 39's,
+// and are left out. On each dashboard, light and dark, at windows of
+// 1200 x 900, 834 x 1112 and 760 x 580, in the page's own Inter and in
+// DejaVu Sans (fonts.js), every plot:
+//
+// - draws its type at 12 px or more, in the interface's type (the first
+//   family the body's font names), inside its plot and across no rule
+//   (rule 5; a hairline, a span's edge, a halving);
+// - is at least 95 % as high as its slot (rule 8): the closest
+//   `[data-plot-slot]` around it, else its tile's body slot;
+// - draws no opaque block (rules 2 and 3): no filled shape larger than a
+//   twentieth of the plot whose fill reaches an opacity of 0.5;
+// - draws its course with the page's one line weight for a course
+//   (rule 1): every `[data-role='plot-course']` and every unfilled path of
+//   a plot outside the language takes one stroke width per page.
+//
+// `pending` (a kind, or a kind and a size: "performance XL") is the
+// build's own: the tiles a later story of the sprint rebuilds, their plots
+// measured and not failed. The sprint ends with it empty.
+//
+// mode "walk" measures and fails naming every plot that breaks a rule;
+// mode "survey" measures every kind, `pending` ignored, and answers what
+// it found without failing (the red the stories start from); mode
+// "attack" is the walk's own check: it draws the plot it is handed
+// (`attack_html`, the component's own markup) into a tile's body, shrinks
+// a value's type to 10 px, moves a date across a hairline, sets a value
+// in monospace, halves the plot's height, lays an opaque block on it and
+// draws a second course at 3 px, and answers what the rules named.
+//
+// Prints one JSON object on stdout: {"ok": true, "measured": {...}} or
+// {"ok": false, "error": "..."}; the exit status is 0 either way unless the
+// browser itself fails.
+"use strict";
+
+const { launchChromium } = require("./launch");
+const { settle, visit, leave } = require("./settle");
+const { eachFont } = require("./fonts");
+
+const args = JSON.parse(process.argv[2]);
+const base = args.base_url;
+const mode = args.mode || "walk";
+const ids = args.ids;
+const pending = new Set(mode === "survey" ? [] : args.pending || []);
+
+const SIZES = [
+  { width: 1200, height: 900 },
+  { width: 834, height: 1112 },
+  { width: 760, height: 580 }
+];
+const THEMES = ["light", "dark"];
+// The share of its slot a plot fills at least (rule 8).
+const FILL = 0.95;
+// The smallest type in a plot (rule 5).
+const TYPE = 12;
+
+function check(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+async function open(page, path) {
+  await visit(page, base + path + (path.includes("?") ? "&" : "?") + "locale=de");
+  const state = await settle(page);
+  check(state.connected && state.settled, path + " did not settle: " + JSON.stringify(state));
+}
+
+// Walks the page down, so every widget below the fold has drawn its body,
+// then back to its top, and waits until nothing is busy.
+async function walkDown(page) {
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  const step = Math.round(page.viewportSize().height / 2);
+  for (let y = 0; y < height; y += step) {
+    await page.evaluate((top) => window.scrollTo(0, top), y);
+    await page.waitForTimeout(100);
+  }
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const state = await settle(page);
+  check(state.connected && state.settled, "the page did not settle after the walk down: " + JSON.stringify(state));
+}
+
+// Every plot of the page's tiles and what breaks a rule, as
+// {plots, faults: [{kind, text}]}.
+function measure(page) {
+  return page.evaluate(
+    ({ FILL, TYPE }) => {
+      const faults = [];
+      const shown = (el) => el.getClientRects().length > 0 && el.checkVisibility({ visibilityProperty: true });
+      const tiles = [...document.querySelectorAll(".dashboard-widget")].filter(
+        (tile) => tile.dataset.size !== "row" && shown(tile)
+      );
+      const bodyFamily = getComputedStyle(document.body).fontFamily.split(",")[0].trim().replace(/^["']|["']$/g, "");
+      const plots = [];
+      for (const tile of tiles) {
+        const name = tile.dataset.widgetKind + " " + tile.dataset.size;
+        const language = [...tile.querySelectorAll("[data-chart]")].filter(shown);
+        const outside = [...tile.querySelectorAll("svg")].filter((svg) => {
+          if (!shown(svg) || svg.closest("[data-chart]")) return false;
+          const r = svg.getBoundingClientRect();
+          return r.height >= 48 && r.width >= 120;
+        });
+        for (const plot of [...language, ...outside]) plots.push({ tile, name, plot, language: language.includes(plot) });
+      }
+
+      const fault = (p, text) => faults.push({ kind: p.tile.dataset.widgetKind, size: p.tile.dataset.size, text: p.name + ": " + text });
+      const inside = (r, box) => r.left >= box.left - 0.5 && r.right <= box.right + 0.5 && r.top >= box.top - 0.5 && r.bottom <= box.bottom + 0.5;
+      const crosses = (r, line) =>
+        line.left <= r.right - 1 && line.right >= r.left + 1 && line.top <= r.bottom - 1 && line.bottom >= r.top + 1;
+      const alpha = (color) => {
+        const m = color.match(/rgba?\(([^)]+)\)/);
+        if (!m) return color === "none" || color === "transparent" ? 0 : 1;
+        const parts = m[1].split(/[\s,/]+/).filter(Boolean);
+        return parts.length > 3 ? Number(parts[3]) : 1;
+      };
+      const courses = new Map();
+
+      for (const p of plots) {
+        const box = p.plot.getBoundingClientRect();
+        // Rule 5: the type.
+        const texts = p.language
+          ? [...p.plot.querySelectorAll("span, text")].filter((el) => shown(el) && [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()))
+          : [...p.plot.querySelectorAll("text")].filter((el) => shown(el) && el.textContent.trim());
+        const rules = [...p.plot.querySelectorAll("line, .chart-plot__rule, .chart-plot__span-edge")]
+          .filter(shown)
+          .map((el) => el.getBoundingClientRect());
+        for (const el of texts) {
+          const style = getComputedStyle(el);
+          const size = parseFloat(style.fontSize);
+          // A text in an SVG drawn to its view box: its size on the screen.
+          const r = el.getBoundingClientRect();
+          const drawn = el instanceof SVGElement ? size * (el.ownerSVGElement ? el.ownerSVGElement.getScreenCTM().d : 1) : size;
+          const words = el.textContent.trim().slice(0, 24);
+          if (drawn < TYPE - 0.05) fault(p, "type under 12 px: " + words + " at " + drawn.toFixed(1) + " px");
+          const family = style.fontFamily.split(",")[0].trim().replace(/^["']|["']$/g, "");
+          if (family !== bodyFamily) fault(p, "type not in the interface's type: " + words + " in " + family);
+          if (!inside(r, box)) fault(p, "type leaves its plot: " + words);
+          if (rules.some((line) => crosses(r, line))) fault(p, "type across a rule: " + words);
+        }
+        // Rule 8: the slot.
+        const slot = p.plot.closest("[data-plot-slot]") || p.plot.closest("[data-slot='body']") || p.plot.closest(".widget__wide");
+        if (slot) {
+          const s = getComputedStyle(slot);
+          const height = slot.getBoundingClientRect().height - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom);
+          if (height > 0 && box.height < FILL * height - 0.5)
+            fault(p, "plot fills " + Math.round((box.height / height) * 100) + " % of its slot (" + Math.round(box.height) + " of " + Math.round(height) + " px)");
+        }
+        // Rules 2 and 3: no opaque block.
+        const area = box.width * box.height;
+        for (const shape of p.plot.querySelectorAll("rect, path, polygon, circle")) {
+          if (!shown(shape)) continue;
+          const style = getComputedStyle(shape);
+          if (style.fill === "none" || style.fill.startsWith("url(")) continue;
+          const r = shape.getBoundingClientRect();
+          if (r.width * r.height < area / 20) continue;
+          const opacity = alpha(style.fill) * Number(style.fillOpacity) * Number(style.opacity);
+          if (opacity >= 0.5) fault(p, "an opaque block: " + (shape.getAttribute("class") || shape.tagName) + " at " + opacity.toFixed(2));
+        }
+        // Rule 1: the course's one weight.
+        const lines = p.language
+          ? [...p.plot.querySelectorAll("[data-role='plot-course']")]
+          : [...p.plot.querySelectorAll("path, polyline")].filter((el) => getComputedStyle(el).fill === "none");
+        for (const line of lines.filter(shown)) {
+          const width = parseFloat(getComputedStyle(line).strokeWidth).toFixed(1);
+          if (!courses.has(width)) courses.set(width, p);
+        }
+      }
+      if (courses.size > 1) {
+        for (const [width, p] of courses) fault(p, "a course drawn at " + width + " px beside another weight");
+      }
+      return { plots: plots.length, faults };
+    },
+    { FILL, TYPE }
+  );
+}
+
+// The attack: the plot it is handed, drawn into the first tile's body and
+// broken in each way a rule names.
+async function attack(page) {
+  return page.evaluate((html) => {
+    const tile = document.querySelector(".dashboard-widget:not([data-size='row'])");
+    const body = tile.querySelector("[data-slot='body']") || tile.querySelector(".widget__wide");
+    const holder = document.createElement("div");
+    holder.setAttribute("data-plot-slot", "");
+    holder.style.height = "240px";
+    holder.innerHTML = html + html;
+    body.replaceChildren(holder);
+    const [first, second] = holder.querySelectorAll("[data-chart]");
+    first.style.height = "240px";
+    second.style.height = "120px";
+    // A value's type at 10 px, one in monospace.
+    const values = first.querySelectorAll(".chart-plot__value");
+    values[0].style.fontSize = "10px";
+    values[values.length - 1].style.fontFamily = "monospace";
+    // A date moved up across the plot's lowest hairline.
+    const date = first.querySelector(".chart-plot__date");
+    date.style.transform = "translate(-50%, -14px)";
+    // An opaque block over the plot, and a course at 3 px.
+    const svg = first.querySelector("svg");
+    const block = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+    Object.entries({ x: "0", y: "0", width: "1000", height: "1000", fill: "#888888", class: "attack-block" }).forEach(([k, v]) => block.setAttribute(k, v));
+    svg.appendChild(block);
+    second.querySelector("[data-role='plot-course']").style.strokeWidth = "3px";
+  }, args.attack_html);
+}
+
+async function walk(browser, id, theme, measured) {
+  const context = await browser.newContext({ viewport: SIZES[0], locale: "de-DE" });
+  await context.addInitScript((th) => {
+    try {
+      localStorage.setItem("portfolixir-theme", th);
+    } catch (_) {}
+  }, theme);
+  const page = await context.newPage();
+  await open(page, "/dashboards/" + id);
+  await page.evaluate((th) => document.documentElement.setAttribute("data-theme", th), theme);
+  const sizes = mode === "attack" ? [SIZES[0]] : SIZES;
+  for (const size of sizes) {
+    await page.setViewportSize(size);
+    await walkDown(page);
+    if (mode === "attack") await attack(page);
+    const results = await eachFont(page, async (font) => ({ font: font.name, ...(await measure(page)) }));
+    for (const result of results) {
+      const key = id + " " + theme + " " + size.width + " " + result.font;
+      measured[key] = { plots: result.plots, faults: result.faults.map((f) => f.text) };
+      for (const f of result.faults) {
+        if (!pending.has(f.kind) && !pending.has(f.kind + " " + f.size)) measured.failures.push(key + ": " + f.text);
+      }
+    }
+  }
+  await leave(context);
+}
+
+(async () => {
+  const browser = await launchChromium();
+  const measured = { failures: [] };
+  try {
+    for (const id of ids) {
+      for (const theme of mode === "attack" ? ["light"] : THEMES) await walk(browser, id, theme, measured);
+    }
+    if (mode === "walk" && measured.failures.length > 0) {
+      console.log(JSON.stringify({ ok: false, error: measured.failures.join("\n"), measured }));
+    } else {
+      console.log(JSON.stringify({ ok: true, measured }));
+    }
+  } catch (error) {
+    console.log(JSON.stringify({ ok: false, error: String(error && error.stack) }));
+  } finally {
+    await leave(browser);
+  }
+})().catch((error) => {
+  process.stderr.write(String(error && error.stack) + "\n");
+  process.exit(2);
+});
