@@ -126,7 +126,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Line do
       id={@id}
       class="widget-line"
       role="img"
-      aria-label={aria(@thinned, @currency, @privacy?)}
+      aria-label={label(@thinned, @currency)}
       viewBox={"0 0 #{@width} #{@height}"}
       preserveAspectRatio="none"
       data-role="performance-line"
@@ -173,11 +173,17 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Line do
     """
   end
 
-  defp aria(points, currency, privacy?) do
+  @doc """
+  A value course in words, its accessible name: its first and last date
+  and, out of the privacy mode, the value on each. `points` are
+  `%{date:, value:}` in date order, at least one.
+  """
+  @spec label([map()], String.t()) :: String.t()
+  def label(points, currency) do
     first = hd(points)
     last = List.last(points)
 
-    if privacy? do
+    if PrivacyMode.on?() do
       gettext("Value line from %{from} to %{to}",
         from: Format.date(first.date),
         to: Format.date(last.date)
@@ -191,6 +197,20 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Line do
         currency: currency
       )
     end
+  end
+
+  attr(:count, :integer, required: true, doc: "the period's days: 0 or 1")
+  attr(:role, :string, default: nil)
+
+  @doc """
+  The quiet line a course with fewer than two days draws in its place
+  (Sprint 31 UAT, finding 5; Sprint 38 K2, the plan's D-4): a plot of one
+  day would draw its axes around nothing, a plot of none a broken path.
+  """
+  def too_few_days(assigns) do
+    ~H"""
+    <p class="hint" data-role={@role}><%= if @count == 1, do: gettext("One day: no line"), else: gettext("No day in this period: no line") %></p>
+    """
   end
 
   @doc """

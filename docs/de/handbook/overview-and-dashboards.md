@@ -453,7 +453,11 @@ Sie gewählt (Issue #1122). Lässt die Summe nichts aus, gibt es
 keinen Hinweis; merkt sich Vermögen trotzdem eine andere Ansicht, sagt
 das eine ruhige Zeile unter der Summe (Issue #1222). Zwei Wertpapiere
 gleichen Namens im Hinweis werden je mit dem genannt, was sie
-unterscheidet, „Twin Fonds · ISIN DE0000000201“ (Issue #1320). Das breite Widget trägt die
+unterscheidet, „Twin Fonds · ISIN DE0000000201“ (Issue #1320). Seit
+Sprint 38 sagt jede Größe den Hinweis kurz in der Zeile des Fußes, „Nicht
+alles enthalten“; der ganze Hinweis, wie oben zitiert, ist ihr Tooltip
+und das, was ein Bildschirmleser liest, und „In Vermögen →“ im Fuß ist
+sein Link (ADR-0062, Ergänzung vom 2026-12-08, Punkt 2). Das breite Widget trägt die
 **Kennzahlenleiste** aus Issue #798 (TTWROR mit IRR, Cashquote, letzte
 Buchung, Kursaktualität) nicht mehr: Seit Sprint 32 zeigt jede Größe mehr
 von der Summe, nicht vier andere Antworten in ihrem Rahmen (Board

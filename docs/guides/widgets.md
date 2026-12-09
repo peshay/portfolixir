@@ -68,11 +68,12 @@ The total of the widget's view with its currency. **S** the total, the
 period's TTWROR under it and the value's course in miniature; **M** the
 total and the period's TTWROR, and beside each other under them the
 period's result, its IRR (under a year the period's MWR) and the cash
-quote; **L** the total,
-its change and the value's course over the period. What the total leaves out
-stands in the footer: at S and M in brief words, the whole sentence in their
-tooltip; at L the whole note with the names. On a phone S and M show the
-same; L the total and its change.
+quote; **L** the M's figures and, filling its body, the value's course
+over the period with its axis, its last point the period's end value. What
+the total leaves out stands in the footer in brief words, the whole
+sentence in their tooltip; at L the tooltip holds the whole note with the
+names, and "In Wealth →" opens it. On a phone S and M show the same; L the
+total and its change.
 
 **Source:**
 
