@@ -256,6 +256,10 @@ defmodule PortfolixirWeb.DashboardListsLTest do
   # - Its line reads „Result of the period · sum of all contributions“.
   # - The six largest contributions by their amount stand as rows, each
   #   with its figure and its bar; one line counts the rest.
+  # - Each bar's length is its amount against the largest amount listed,
+  #   which fills 45 % of the track (`Widget.bar/1`): the largest by value,
+  #   not by the Decimal struct's fields (a 400.00 is not larger than a
+  #   1916.5; the closing act's D1 lens, from Sprint 36's code).
   test "„Beitrag je Position“ L draws the period's result and six contributions", %{
     conn: conn
   } do
@@ -297,11 +301,26 @@ defmodule PortfolixirWeb.DashboardListsLTest do
     assert Enum.map(items, &hd(Floki.attribute(&1, "data-security-id"))) ==
              Enum.map(largest, &to_string(&1["security_id"]))
 
-    for {item, position} <- Enum.zip(items, largest) do
-      assert item |> Floki.find(".widget-row__figure") |> text() ==
-               Format.signed_decimal(Decimal.new(position["contribution"]), 2)
+    top = largest |> hd() |> Map.fetch!("contribution") |> Decimal.new() |> Decimal.abs()
 
-      assert [_bar] = Floki.find(item, "[data-anatomy='bar']")
+    for {item, position} <- Enum.zip(items, largest) do
+      amount = Decimal.new(position["contribution"])
+
+      assert item |> Floki.find(".widget-row__figure") |> text() ==
+               Format.signed_decimal(amount, 2)
+
+      assert [bar] = Floki.find(item, "[data-anatomy='bar'] .widget-bar__fill")
+
+      width =
+        amount
+        |> Decimal.abs()
+        |> Decimal.div(top)
+        |> Decimal.mult(45)
+        |> Decimal.round(1)
+        |> Decimal.to_string(:normal)
+
+      assert Floki.attribute(bar, "style") == ["width: #{width}%"],
+             "the bar of #{position["security_name"]} is #{inspect(Floki.attribute(bar, "style"))}, not #{width} %"
     end
 
     assert doc

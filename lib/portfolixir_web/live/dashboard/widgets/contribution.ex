@@ -97,7 +97,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Contribution do
         rows: Enum.take(rows, shown),
         compact_rows: Enum.take(rows, 5),
         hidden: max(length(rows) - shown, 0),
-        largest: rows |> Enum.map(&Decimal.abs(&1.contribution)) |> Enum.max(fn -> nil end)
+        largest: largest(rows)
       )
 
     ~H"""
@@ -205,6 +205,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Contribution do
   # The figure at L: the read's `totals.result`, where its window holds a
   # walked day (a window before the history has none, and draws its empty
   # state alone).
+  @doc """
+  The largest amount among the listed rows' contributions, by value, which
+  fills 45 % of a signed bar's track (`Widget.bar/1`); nil without a row.
+  """
+  @spec largest([%{contribution: Decimal.t()}]) :: Decimal.t() | nil
+  def largest(rows),
+    do: rows |> Enum.map(&Decimal.abs(&1.contribution)) |> Enum.max(Decimal, fn -> nil end)
+
   defp result("L", %{start_date: %Date{}, totals: %{result: result}}), do: result
   defp result(_size, _contribution), do: nil
 
