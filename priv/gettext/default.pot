@@ -3143,12 +3143,14 @@ msgstr ""
 
 #: lib/portfolixir_web/components/chart_plot.ex:470
 #: lib/portfolixir_web/live/income_live.ex:1769
+#: lib/portfolixir_web/components/chart_plot.ex:546
 #, elixir-autogen, elixir-format
 msgid "Apr"
 msgstr ""
 
 #: lib/portfolixir_web/components/chart_plot.ex:474
 #: lib/portfolixir_web/live/income_live.ex:1773
+#: lib/portfolixir_web/components/chart_plot.ex:550
 #, elixir-autogen, elixir-format
 msgid "Aug"
 msgstr ""
@@ -3160,36 +3162,42 @@ msgstr ""
 
 #: lib/portfolixir_web/components/chart_plot.ex:478
 #: lib/portfolixir_web/live/income_live.ex:1777
+#: lib/portfolixir_web/components/chart_plot.ex:554
 #, elixir-autogen, elixir-format
 msgid "Dec"
 msgstr ""
 
 #: lib/portfolixir_web/components/chart_plot.ex:468
 #: lib/portfolixir_web/live/income_live.ex:1767
+#: lib/portfolixir_web/components/chart_plot.ex:544
 #, elixir-autogen, elixir-format
 msgid "Feb"
 msgstr ""
 
 #: lib/portfolixir_web/components/chart_plot.ex:467
 #: lib/portfolixir_web/live/income_live.ex:1766
+#: lib/portfolixir_web/components/chart_plot.ex:543
 #, elixir-autogen, elixir-format
 msgid "Jan"
 msgstr ""
 
 #: lib/portfolixir_web/components/chart_plot.ex:473
 #: lib/portfolixir_web/live/income_live.ex:1772
+#: lib/portfolixir_web/components/chart_plot.ex:549
 #, elixir-autogen, elixir-format
 msgid "Jul"
 msgstr ""
 
 #: lib/portfolixir_web/components/chart_plot.ex:472
 #: lib/portfolixir_web/live/income_live.ex:1771
+#: lib/portfolixir_web/components/chart_plot.ex:548
 #, elixir-autogen, elixir-format
 msgid "Jun"
 msgstr ""
 
 #: lib/portfolixir_web/components/chart_plot.ex:469
 #: lib/portfolixir_web/live/income_live.ex:1768
+#: lib/portfolixir_web/components/chart_plot.ex:545
 #, elixir-autogen, elixir-format
 msgid "Mar"
 msgstr ""
@@ -3197,24 +3205,28 @@ msgstr ""
 #: lib/portfolixir_web/components/chart_plot.ex:471
 #: lib/portfolixir_web/live/income_live.ex:1770
 #: lib/portfolixir_web/live/transaction_management_live.ex:2129
+#: lib/portfolixir_web/components/chart_plot.ex:547
 #, elixir-autogen, elixir-format
 msgid "May"
 msgstr ""
 
 #: lib/portfolixir_web/components/chart_plot.ex:477
 #: lib/portfolixir_web/live/income_live.ex:1776
+#: lib/portfolixir_web/components/chart_plot.ex:553
 #, elixir-autogen, elixir-format
 msgid "Nov"
 msgstr ""
 
 #: lib/portfolixir_web/components/chart_plot.ex:476
 #: lib/portfolixir_web/live/income_live.ex:1775
+#: lib/portfolixir_web/components/chart_plot.ex:552
 #, elixir-autogen, elixir-format
 msgid "Oct"
 msgstr ""
 
 #: lib/portfolixir_web/components/chart_plot.ex:475
 #: lib/portfolixir_web/live/income_live.ex:1774
+#: lib/portfolixir_web/components/chart_plot.ex:551
 #, elixir-autogen, elixir-format
 msgid "Sep"
 msgstr ""

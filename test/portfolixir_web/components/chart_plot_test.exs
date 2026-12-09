@@ -221,4 +221,180 @@ defmodule PortfolixirWeb.Components.ChartPlotTest do
     assert {lo, hi, _ticks} = ChartAxis.plot_ticks(0, 0)
     assert lo < 0 and hi > 0
   end
+
+  # -- Sprint 38 K5: a log axis, marks and boxes ---------------------------------
+
+  # The cycle's picture as „Bitcoin-Zyklus“ hands it over: closes since a
+  # halving on a log axis, the halvings as marks, two analog bands as boxes.
+  defp render_cycle(attrs) do
+    assigns =
+      Map.merge(
+        %{
+          points: points(~w(470 1500 1000), ~D[2025-07-15], 240),
+          marks: [],
+          boxes: [],
+          dates: nil,
+          domain: {~D[2025-07-15], ~D[2029-05-15]}
+        },
+        attrs
+      )
+
+    ~H"""
+    <ChartPlot.course
+      id="c"
+      label="Zyklus"
+      points={@points}
+      unit={{:money, "USD"}}
+      scale={:log}
+      domain={@domain}
+      marks={@marks}
+      boxes={@boxes}
+      dates={@dates}
+    />
+    """
+    |> rendered_to_string()
+    |> Floki.parse_fragment!()
+  end
+
+  defp bands do
+    [
+      %{
+        from: ~D[2026-07-03],
+        to: ~D[2027-07-06],
+        low: Decimal.new("300"),
+        high: Decimal.new("382.93"),
+        running: true,
+        key: "next_low",
+        label: "Tief-Band 300–383 USD"
+      },
+      %{
+        from: ~D[2027-09-05],
+        to: ~D[2029-01-03],
+        low: Decimal.new("4500"),
+        high: Decimal.new("5599.5"),
+        key: "next_top"
+      }
+    ]
+  end
+
+  # User story (board 03 „Bitcoin-Zyklus“; ADR-0062's amendment of
+  # 2026-12-08, point 2; Sprint 38 K5):
+  # As the operator reading the cycle's picture,
+  # I want its closes on a logarithmic axis whose hairlines stand at round
+  # values, the halvings as rules — the estimated one dashed — and each
+  # analog band as a window in time by a range in price,
+  # so that a course over many multiples reads as evenly as the bands far
+  # above and below it, on the one plot every tile draws.
+  #
+  # Acceptance criteria:
+  # - `scale: :log` puts the hairlines at round values on a log axis: 500,
+  #   1.000, 2.000 and 5.000 for closes from 470 to 1.500 and bands from
+  #   300 to 5.599,50, so the bands widen the value range; a close's height
+  #   is its logarithm's share of the range.
+  # - Each mark is a rule across the plot's height at its date, the
+  #   estimated one `is-estimated` (dashed), the day's `is-today`; one
+  #   outside the domain is left out.
+  # - Each box is a wash from its start to its end and from its low to its
+  #   high, with an edge at its start and its end; a running one marked.
+  test "a log axis, the marks as rules and the boxes as windows by price ranges" do
+    doc =
+      render_cycle(%{
+        marks: [
+          %{date: ~D[2025-07-15], key: "halving-4"},
+          %{date: ~D[2027-07-20], key: "halving-5", estimated: true},
+          %{date: ~D[2026-12-08], key: "today", today: true},
+          %{date: ~D[2031-01-01], key: "later"}
+        ],
+        boxes: bands()
+      })
+
+    assert texts(doc, ".chart-plot__value") == ["500", "1.000", "2.000", "5.000"]
+    assert [_figure] = Floki.find(doc, "figure.chart-plot.is-log[data-chart='course']")
+
+    marks = Floki.find(doc, "line.chart-plot__mark[data-role='plot-mark']")
+    assert Enum.map(marks, &hd(Floki.attribute(&1, "data-key"))) == ~w(halving-4 halving-5 today)
+    assert Floki.attribute(doc, "line.chart-plot__mark.is-estimated", "data-key") == ["halving-5"]
+    assert Floki.attribute(doc, "line.chart-plot__mark.is-today", "data-key") == ["today"]
+    assert Floki.attribute(doc, "line.chart-plot__mark[data-key='halving-4']", "x1") == ["0.0"]
+
+    assert [low, top] = Floki.find(doc, "g.chart-plot__box[data-role='plot-box']")
+    assert Floki.attribute(low, "data-key") == ["next_low"]
+    assert Floki.attribute(low, "class") |> hd() =~ "is-running"
+    refute Floki.attribute(top, "class") |> hd() =~ "is-running"
+    assert length(Floki.find(doc, "line.chart-plot__box-edge")) == 4
+
+    # The log axis: a close's height is its logarithm's share of the range,
+    # and the top band's wash spans its own prices on it.
+    {lo, hi, _ticks} = ChartAxis.plot_log_ticks(300, 5599.5)
+    y = fn v -> 1000 - (:math.log(v) - :math.log(lo)) / (:math.log(hi) - :math.log(lo)) * 1000 end
+    [rect] = Floki.find(top, "rect.chart-plot__box-wash")
+    assert_close(rect, "y", y.(5599.5))
+    assert_close(rect, "height", y.(4500) - y.(5599.5))
+
+    path = doc |> Floki.find("[data-role='plot-course']") |> Floki.attribute("d") |> hd()
+    assert path =~ ~r/^M0\.0 #{:erlang.float_to_binary(y.(470), decimals: 1)} /
+  end
+
+  # Acceptance criteria (Sprint 38 K5; board 02 ③, rule 3: a band's name
+  # „in free room beside it“, never across a rule):
+  # - A box with a `label` gets its name in a layer over the plot that the
+  #   browser places (`phx-hook="PlotBoxLabels"`): each name carries the
+  #   places it may stand, beside its box at the right and the left, above
+  #   and under it, and is drawn only where it fits whole; a box without
+  #   one has none, and with none the plot draws no layer.
+  # - `dates` names the dates under the plot in place of the month starts:
+  #   one at the plot's left edge starts there, one at its right edge ends
+  #   there, the rest are centred on their date.
+  test "a box's name waits in the free room beside it, and the dates are the caller's" do
+    doc =
+      render_cycle(%{
+        boxes: bands(),
+        dates: [
+          %{date: ~D[2025-07-15], text: "07.2025"},
+          %{date: ~D[2027-07-20], text: "≈ 07.2027"},
+          %{date: ~D[2029-05-15], text: "05.2029"}
+        ]
+      })
+
+    assert [layer] = Floki.find(doc, ".chart-plot__area .chart-plot__notes")
+    assert Floki.attribute(layer, "phx-hook") == ["PlotBoxLabels"]
+    assert Floki.attribute(layer, "aria-hidden") == ["true"]
+    assert [note] = Floki.find(layer, "[data-role='plot-box-label']")
+    assert Floki.attribute(note, "data-key") == ["next_low"]
+    assert Floki.text(note) == "Tief-Band 300–383 USD"
+    places = note |> Floki.attribute("data-places") |> hd() |> Jason.decode!()
+    assert Enum.map(places, & &1["side"]) == ~w(right left above below)
+
+    assert texts(doc, ".chart-plot__date") == ["07.2025", "≈ 07.2027", "05.2029"]
+    assert Floki.attribute(doc, ".chart-plot__date.is-start", "style") == ["left: 0.00%"]
+    assert Floki.attribute(doc, ".chart-plot__date.is-end", "style") == ["left: 100.00%"]
+
+    plain = render_cycle(%{boxes: Enum.map(bands(), &Map.delete(&1, :label))})
+    assert Floki.find(plain, ".chart-plot__notes") == []
+  end
+
+  # The log variant of the one pure function the round ticks come from.
+  test "the log axis takes round values: decades, thinned decades, or linear steps" do
+    assert {lo, hi, {[500.0, 1000.0, 2000.0, 5000.0], 100.0}} =
+             ChartAxis.plot_log_ticks(300, 5599.5)
+
+    assert lo < 300 and hi > 5599.5
+
+    # Seven decades: every other one.
+    assert {_lo, _hi, {[1.0, 100.0, 10_000.0, 1_000_000.0], 1.0}} =
+             ChartAxis.plot_log_ticks(1, 1_000_000)
+
+    # Under a step of 1-2-5: round linear steps on the log axis.
+    assert {_lo, _hi, {[300.0, 325.0, 350.0, 375.0], 25.0}} = ChartAxis.plot_log_ticks(300, 383)
+
+    # A flat course spans a factor around its value.
+    assert {lo, hi, {ticks, _step}} = ChartAxis.plot_log_ticks(1000, 1000)
+    assert lo < 1000 and hi > 1000 and length(ticks) >= 2
+  end
+
+  defp assert_close(node, attribute, expected) do
+    [value] = Floki.attribute(node, attribute)
+    {number, ""} = Float.parse(value)
+    assert_in_delta number, expected, 0.06
+  end
 end

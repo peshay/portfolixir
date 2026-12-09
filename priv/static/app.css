@@ -19402,6 +19402,11 @@ a.widget-row:hover .widget-row__label {
   --chart-span: var(--color-danger);
   --chart-span-wash: 0.12;
   --chart-span-running-wash: 0.2;
+  /* Rule 3 on the cycle's picture (Sprint 38 K5): an analog band is a
+     span's wash in a quiet colour of its own, so it never reads as a
+     crash; a halving is a mark across the plot. */
+  --chart-band: var(--color-text-muted);
+  --chart-mark: var(--color-warning);
   /* Rule 6: the track a signed bar stands on. */
   --chart-track: var(--color-border);
   /* Rule 4: the hairlines at round values. */
@@ -19713,6 +19718,70 @@ a.widget-row:hover .widget-row__label {
   stroke-width: var(--chart-part-edge);
   vector-effect: non-scaling-stroke;
   pointer-events: none;
+}
+
+/* Sprint 38 K5, the cycle's picture (`ChartPlot.course/1` with `boxes`,
+   `marks`, `dates` and `scale: :log`; board 03 „Bitcoin-Zyklus“, board
+   02 ③). A box, an analog band, is a span: a wash with an edge at its
+   start and its end, a running one stronger, in the band's own colour. A
+   mark is a rule across the plot: a halving in its colour, the estimated
+   one dashed, the day's a hairline. A box's name stands in the free room
+   beside it once the page has measured it there (`data-fits`, the hook
+   PlotBoxLabels), in the interface's type and a text colour; else it is
+   absent. A date at an edge of the plot is anchored there. */
+.chart-plot__box-wash {
+  fill: var(--chart-band);
+  fill-opacity: var(--chart-span-wash);
+}
+
+.chart-plot__box.is-running .chart-plot__box-wash {
+  fill-opacity: var(--chart-span-running-wash);
+}
+
+.chart-plot__box-edge {
+  stroke: var(--chart-band);
+  stroke-width: var(--chart-edge);
+  vector-effect: non-scaling-stroke;
+}
+
+.chart-plot__mark {
+  stroke: var(--chart-mark);
+  stroke-width: var(--chart-edge);
+  vector-effect: non-scaling-stroke;
+}
+
+.chart-plot__mark.is-estimated {
+  stroke-dasharray: 4 3;
+}
+
+.chart-plot__mark.is-today {
+  stroke: var(--chart-rule);
+}
+
+.chart-plot__notes {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.chart-plot__note {
+  position: absolute;
+  visibility: hidden;
+  color: var(--chart-text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.chart-plot__note[data-fits] {
+  visibility: visible;
+}
+
+.chart-plot__date.is-start {
+  transform: none;
+}
+
+.chart-plot__date.is-end {
+  transform: translateX(-100%);
 }
 /* --- chart language: end --- */
 

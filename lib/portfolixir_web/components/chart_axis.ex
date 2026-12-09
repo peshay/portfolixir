@@ -105,6 +105,79 @@ defmodule PortfolixirWeb.Components.ChartAxis do
   end
 
   @doc """
+  A plot's value axis on a logarithmic scale (rule 4 on a log axis; Sprint
+  38 K5, „Bitcoin-Zyklus“): `{lo, hi, {ticks, step}}`. The range is the
+  values' own, widened by a twentieth of its span in logarithms on each
+  side, so the lowest and the highest value stand inside the plot. The
+  ticks are round values inside it: the powers of ten, or with them three
+  times each, or two and five times each, whichever set gives the number
+  closest to `count` with at least two (the sparser on a tie); every other
+  power of ten where they alone are more than two past `count`. A range
+  narrower than that takes round linear steps (`round_step/1`), as a
+  linear axis would. `step` is the place of the smallest tick, or the
+  linear step, for the ticks' decimal places (`places/1`). A flat range
+  spans a factor of 1.5 around its value. Positive values only; floats
+  here are coordinates only, never stored.
+  """
+  @spec plot_log_ticks(number(), number(), keyword()) ::
+          {float(), float(), {[float()], float()}}
+  def plot_log_ticks(lowest, highest, opts \\ []) do
+    count = Keyword.get(opts, :count, 4)
+    {lowest, highest} = {lowest / 1, highest / 1}
+
+    {lowest, highest} =
+      if highest == lowest, do: {lowest / 1.5, highest * 1.5}, else: {lowest, highest}
+
+    {l0, l1} = {:math.log10(lowest), :math.log10(highest)}
+    pad = (l1 - l0) / 20
+    {lo, hi} = {:math.pow(10, l0 - pad), :math.pow(10, l1 + pad)}
+    {lo, hi, log_ticks(lo, hi, count)}
+  end
+
+  # The round values of a log axis between `lo` and `hi`, as
+  # `plot_log_ticks/3` says.
+  defp log_ticks(lo, hi, count) do
+    decades = trunc(Float.floor(:math.log10(lo)))..trunc(Float.ceil(:math.log10(hi)))//1
+
+    sets =
+      for mantissas <- [[1], [1, 3], [1, 2, 5]],
+          ticks = in_range(decades, mantissas, lo, hi),
+          length(ticks) >= 2,
+          do: {mantissas, ticks}
+
+    case Enum.min_by(sets, fn {_m, ticks} -> abs(length(ticks) - count) end, fn -> nil end) do
+      nil ->
+        step = round_step((hi - lo) / count)
+        {ticks(lo, hi, {1.0, step}, step), step}
+
+      {[1], ticks} ->
+        ticks = thin_decades(ticks, count)
+        {ticks, place(hd(ticks))}
+
+      {_mantissas, ticks} ->
+        {ticks, place(hd(ticks))}
+    end
+  end
+
+  defp in_range(decades, mantissas, lo, hi) do
+    for decade <- decades,
+        mantissa <- mantissas,
+        value = mantissa * :math.pow(10, decade),
+        value >= lo * (1 - 1.0e-9) and value <= hi * (1 + 1.0e-9),
+        do: value
+  end
+
+  # Powers of ten alone, more than two past `count`: every other one, from
+  # the first.
+  defp thin_decades(ticks, count) when length(ticks) > count + 2,
+    do: ticks |> Enum.take_every(2) |> thin_decades(count)
+
+  defp thin_decades(ticks, _count), do: ticks
+
+  # The power of ten a tick's leading digit stands at.
+  defp place(value), do: :math.pow(10, Float.floor(:math.log10(value) + 1.0e-9))
+
+  @doc """
   The smallest round step, 1, 2, 2.5 or 5 times a power of ten, at least
   `raw`.
   """
