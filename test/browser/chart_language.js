@@ -274,27 +274,34 @@ async function attack(page) {
   }, args.attack_html);
 }
 
-async function walk(browser, id, theme, measured) {
+// One dashboard in each of `themes`, on one page: at each window the page
+// is walked down once and measured in each theme in turn, the theme set
+// as the page sets it (`data-theme` on the root), since a theme changes a
+// plot's paint, never its layout. Until the closing act the page was
+// opened and walked down again for each theme (the browser job's time).
+async function walk(browser, id, themes, measured) {
   const context = await browser.newContext({ viewport: SIZES[0], locale: "de-DE" });
   await context.addInitScript((th) => {
     try {
       localStorage.setItem("portfolixir-theme", th);
     } catch (_) {}
-  }, theme);
+  }, themes[0]);
   const page = await context.newPage();
   await open(page, "/dashboards/" + id);
-  await page.evaluate((th) => document.documentElement.setAttribute("data-theme", th), theme);
   const sizes = mode === "attack" ? [SIZES[0]] : SIZES;
   for (const size of sizes) {
     await page.setViewportSize(size);
     await walkDown(page);
     if (mode === "attack") await attack(page);
-    const results = await eachFont(page, async (font) => ({ font: font.name, ...(await measure(page)) }));
-    for (const result of results) {
-      const key = id + " " + theme + " " + size.width + " " + result.font;
-      measured[key] = { plots: result.plots, faults: result.faults.map((f) => f.text) };
-      for (const f of result.faults) {
-        if (!pending.has(f.kind) && !pending.has(f.kind + " " + f.size)) measured.failures.push(key + ": " + f.text);
+    for (const theme of themes) {
+      await page.evaluate((th) => document.documentElement.setAttribute("data-theme", th), theme);
+      const results = await eachFont(page, async (font) => ({ font: font.name, ...(await measure(page)) }));
+      for (const result of results) {
+        const key = id + " " + theme + " " + size.width + " " + result.font;
+        measured[key] = { plots: result.plots, faults: result.faults.map((f) => f.text) };
+        for (const f of result.faults) {
+          if (!pending.has(f.kind) && !pending.has(f.kind + " " + f.size)) measured.failures.push(key + ": " + f.text);
+        }
       }
     }
   }
@@ -306,7 +313,7 @@ async function walk(browser, id, theme, measured) {
   const measured = { failures: [] };
   try {
     for (const id of ids) {
-      for (const theme of mode === "attack" ? ["light"] : THEMES) await walk(browser, id, theme, measured);
+      await walk(browser, id, mode === "attack" ? ["light"] : THEMES, measured);
     }
     if (mode === "walk" && measured.failures.length > 0) {
       console.log(JSON.stringify({ ok: false, error: measured.failures.join("\n"), measured }));
