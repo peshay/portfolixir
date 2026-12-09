@@ -18645,32 +18645,6 @@ a.widget-row:hover .widget-row__label {
   overflow-wrap: anywhere;
 }
 
-/* „Bitcoin-Zyklus“ at XL (board 09 ③): in the wide grid the chart the
-   security's page draws on the range „Zyklus“, the whole tile's width,
-   its bands labelled with their windows, prices and states — the card's
-   figures; the compact forms keep the card, where a phone's width would
-   shrink the chart's labels past reading. */
-.widget-cycle__cards {
-  display: grid;
-  gap: var(--space-3);
-  min-width: 0;
-}
-
-.widget-cycle__chart {
-  display: none;
-  min-width: 0;
-}
-
-@container dashboard (width >= 720px) {
-  .widget-cycle--chart > .widget-cycle__chart {
-    display: block;
-  }
-
-  .widget-cycle--chart > .widget-cycle__cards {
-    display: none;
-  }
-}
-
 @container dashboard (width >= 720px) {
   /* „Erholer nach Crashes“ at XL: the lists side by side, each taller
      (L3). */
@@ -19183,28 +19157,6 @@ a.widget-row:hover .widget-row__label {
   border-radius: 0;
   background: transparent;
   text-align: start;
-}
-
-/* „Bitcoin-Zyklus“ at XL: the chart's text at 12 CSS px at least, as
-   everything a widget draws (DESIGN.md: nothing under 12 px), through
-   --chart-upx as the security's page sizes its 9 px; the security's page
-   keeps its own. At that size the labels whose figures the card and the
-   full view hold — the segments' days and factors, a band's or an
-   extreme's further lines — give way, so none runs into a line or
-   another label; each band's and extreme's first line stays. */
-.dashboard-widget .widget-cycle__chart .security-chart text {
-  font-size: calc(12px * var(--chart-upx, 1));
-}
-
-.dashboard-widget .widget-cycle__chart .security-chart .cycle-label {
-  stroke-width: calc(4px * var(--chart-upx, 1));
-}
-
-.dashboard-widget .widget-cycle__chart .cycle-label--segment,
-.dashboard-widget .widget-cycle__chart .cycle-label__more,
-.dashboard-widget .widget-cycle__chart .cycle-label--top tspan:nth-child(n + 2),
-.dashboard-widget .widget-cycle__chart .cycle-label--low tspan:nth-child(n + 2) {
-  display: none;
 }
 
 /* The S32 closing act's UAT persona (findings 3, 6, 11), in the compact
@@ -19783,6 +19735,32 @@ a.widget-row:hover .widget-row__label {
 .chart-plot__date.is-end {
   transform: translateX(-100%);
 }
+/* Sprint 38 K5, „Bitcoin-Zyklus“ (board 03; board 02 ③): the line under
+   the plot names what it draws, each beside a swatch in the drawing's own
+   token — the course's line, a halving's rule, a band's wash with its two
+   edges, the day's hairline — so nothing is named by colour alone. */
+.cycle-plot__legend {
+  color: var(--chart-text);
+}
+
+.cycle-plot__swatch--course {
+  background: var(--chart-series);
+}
+
+.cycle-plot__swatch--halving {
+  background: var(--chart-mark);
+}
+
+.cycle-plot__swatch--band {
+  background: color-mix(in srgb, var(--chart-band) calc(var(--chart-span-wash) * 100%), transparent);
+  box-shadow:
+    inset var(--chart-edge) 0 0 var(--chart-band),
+    inset calc(-1 * var(--chart-edge)) 0 0 var(--chart-band);
+}
+
+.cycle-plot__swatch--today {
+  background: var(--chart-rule);
+}
 /* --- chart language: end --- */
 
 /* --- S38 K1 begin --- */
@@ -19931,3 +19909,133 @@ a.widget-row:hover .widget-row__label {
   }
 }
 /* --- S38 K3 end --- */
+
+/* --- S38 K5 begin --- */
+/* „Bitcoin-Zyklus“ L and XL (Sprint 38 K5; board 03 „Bitcoin-Zyklus“):
+   the body is the picture over its legend; at XL the bands stand at its
+   left. The plot's slot takes the height the legend leaves (rule 8), and
+   holds a plot's height of its own where the tile has none (off the
+   grid). Laid out by the body's own width (`@container tile`): at XL the
+   bands beside the picture from 560 px, above it below that. */
+.widget-cycle__body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.widget-cycle {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: 0;
+}
+
+.widget-cycle__picture {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 0;
+}
+
+.widget-cycle__plot {
+  display: grid;
+  flex: 1 1 auto;
+  min-height: 10rem;
+}
+
+.widget-cycle--xl > .widget-cycle__bands {
+  flex: none;
+}
+
+@container tile (width >= 560px) {
+  .widget-cycle--xl {
+    display: grid;
+    grid-template-columns: minmax(12rem, 1fr) minmax(0, 2.6fr);
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+    column-gap: var(--space-5);
+  }
+
+  .widget-cycle--xl > .widget-cycle__bands {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-content: start;
+    gap: var(--space-4);
+  }
+
+  .widget-cycle--xl > .widget-cycle__bands > .widget-cycle__band {
+    flex: none;
+  }
+}
+
+/* The XL's line names the last close beside the halving; in the compact
+   form, as wide as a phone, the line keeps the security and the halving
+   whole, and the last close stands on the plot as its dot (the line sets
+   its parts whole, so a third part would leave the tile). */
+@container dashboard (width < 720px) {
+  .widget-short__line > [data-role="cycle-last-close"] {
+    display: none;
+  }
+}
+
+/* A band's companion: its state over the range, the window and the
+   parts' n under it, smaller and muted; the parts wrap between their
+   words. */
+.widget-cycle__band {
+  flex: 1 1 12rem;
+}
+
+.widget-cycle__band > dt {
+  white-space: normal;
+}
+
+.widget-companions__cell > dd.widget-cycle__band-sub {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.35;
+  white-space: normal;
+}
+
+.cycle-plot__legend {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--space-4);
+  margin: 0;
+  padding: 0;
+  font-size: var(--chart-type);
+  line-height: 1.35;
+  list-style: none;
+}
+
+.cycle-plot__legend > li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  white-space: nowrap;
+}
+
+.cycle-plot__swatch {
+  flex: none;
+  width: 14px;
+  height: 2px;
+}
+
+.cycle-plot__swatch--band {
+  height: 10px;
+  border-radius: 2px;
+}
+
+.cycle-plot__swatch--halving,
+.cycle-plot__swatch--today {
+  width: 1px;
+  height: 12px;
+}
+/* --- S38 K5 end --- */

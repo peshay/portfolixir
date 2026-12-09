@@ -44,7 +44,7 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
   # or a kind and its size). Each story takes its tiles off as it rebuilds
   # them; the sprint ends with the list empty (the plan's D-1, exit
   # criterion 1).
-  @pending ~w(bitcoin_cycle)
+  @pending []
 
   setup %{sandbox_owner: owner} do
     # The seed and the walk hold the shared connection for longer than the
