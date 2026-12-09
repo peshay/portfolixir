@@ -15,7 +15,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Contribution do
 
     * **Zeile** — Wealth's table: the ten largest positions, „Alle
       anzeigen“ for the rest, the remainder and the sum row;
-    * **L** — the five largest contributions as rows with their bar;
+    * **L** — the period's result as the figure (the read's
+      `totals.result`, which the positions and the three remainder lines
+      sum to), its basis on the line, and the six largest contributions
+      as rows with their signed bar, one line counting the rest (Sprint 38
+      C3; board 03 of `ux-design-2026-12-08-sprint38/`; board 01, finding
+      9: a list without its sum). The rows are `Widget.row/1`'s
+      `widget-row--signed`, the rows of „Tops und Flops“ L;
     * **XL** — the eight largest in two columns of four, the start and end
       value under each name;
     * **compact** — the L rows.
@@ -33,8 +39,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Contribution do
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.Portfolio.ContributionTable
 
-  # The rows a fixed tile shows (board 09's tiles).
-  @shown %{"L" => 5, "XL" => 8}
+  # The rows a fixed tile shows (board 09's tiles; at L six since Sprint
+  # 38 C3, board 03, measured whole in Inter and in DejaVu Sans under the
+  # figure and its line by test/browser/dashboard_lists.js).
+  @shown %{"L" => 6, "XL" => 8}
 
   # -- the read -----------------------------------------------------------------
 
@@ -85,6 +93,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Contribution do
       assign(assigns,
         id: "dashboard-contribution" <> assigns.item.uid,
         contribution: contribution,
+        result: result(assigns.item.size, contribution),
         rows: Enum.take(rows, shown),
         compact_rows: Enum.take(rows, 5),
         hidden: max(length(rows) - shown, 0),
@@ -100,6 +109,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Contribution do
       full_href="/portfolio"
       full_label={gettext("Full view →")}
       full_role="contribution-full-view"
+      wide_slot={if @item.size == "L", do: "body"}
     >
       <:info><%= gettext("Contribution = end value − start value − flows + income − costs") %></:info>
       <:info><%= gettext("start value: the close of the day before the period") %></:info>
@@ -107,6 +117,19 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Contribution do
         <%= gettext("The contribution read over the widget's period, GET /api/v1/performance/contribution with the period's parameters, in the base currency; Wealth's table. Positions and the remainder lines add up to the period's result.") %>
       </:info>
       <:shared>
+        <%!-- Sprint 38 C3 (board 03 „Beitrag je Position“ L; board 01,
+             finding 9): the period's result over the list, the sum its
+             rows and the remainder lines add up to, as the figure; its
+             basis on the line. --%>
+        <Widget.short :if={@result} role="contribution-result">
+          <:figure>
+            <Widget.figure size={:m} sign={Format.displayed_sign(@result, 2)}>
+              <%= Format.signed_decimal(@result, 2) %>
+              <:unit><%= @contribution.base_currency %></:unit>
+            </Widget.figure>
+          </:figure>
+          <:line><%= gettext("Result of the period · sum of all contributions") %></:line>
+        </Widget.short>
         <p :if={@card == :error} class="hint" data-role="contribution-widget-failed">
           <%= gettext("Couldn't load the contributions.") %>
         </p>
@@ -134,7 +157,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Contribution do
           <%= gettext("No position contributed in this period.") %>
         </p>
         <div class={["contribution-widget-rows", "contribution-widget-rows--" <> String.downcase(@item.size)]}>
-          <.rows rows={@rows} largest={@largest} size={@item.size} currency={@contribution && @contribution.base_currency} />
+          <.rows rows={@rows} largest={@largest} size={@item.size} signed={@item.size == "L"} currency={@contribution && @contribution.base_currency} />
         </div>
         <p :if={@hidden > 0} class="hint" data-role="contribution-widget-more">
           <%= ngettext("%{count} more in the list", "%{count} more in the list", @hidden) %>
@@ -152,17 +175,23 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Contribution do
   attr(:size, :string, required: true)
   attr(:currency, :string, default: nil)
 
+  attr(:signed, :boolean,
+    default: false,
+    doc: "the L's rows: `widget-row--signed` (Sprint 38 C3)"
+  )
+
   defp rows(assigns) do
     ~H"""
     <Widget.row
       :for={row <- @rows}
+      class={@signed && "widget-row--signed"}
       title={row.name || row.isin || "—"}
       bar_value={row.contribution}
       bar_largest={@largest}
       data-role="contribution-item"
       data-security-id={row.security_id}
     >
-      <:name><%= row.name || row.isin || "—" %></:name>
+      <:name><bdi data-name-slot><%= row.name || row.isin || "—" %></bdi></:name>
       <:sub :if={@size == "XL"}>
         <%= Format.money(row.start_value) %> → <%= Format.money(row.end_value) %> <%= @currency %>
       </:sub>
@@ -172,6 +201,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Contribution do
     </Widget.row>
     """
   end
+
+  # The figure at L: the read's `totals.result`, where its window holds a
+  # walked day (a window before the history has none, and draws its empty
+  # state alone).
+  defp result("L", %{start_date: %Date{}, totals: %{result: result}}), do: result
+  defp result(_size, _contribution), do: nil
 
   defp view_name(%{view_name: name}) when is_binary(name), do: name
   defp view_name(_card), do: gettext("Everything")

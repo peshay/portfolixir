@@ -241,4 +241,71 @@ defmodule PortfolixirWeb.DashboardListsLTest do
     assert length(items) == 3
     assert Floki.find(doc, "#dashboard-contribution [data-role='contribution-widget-more']") == []
   end
+
+  # User story (Sprint 38 C3; board 03 „Beitrag je Position“ L; board 01,
+  # finding 9: a list without its sum):
+  # As the operator reading „Beitrag je Position“ at L,
+  # I want the period's result over the list as its figure, its basis on
+  # the line, and the six largest contributions with their bars,
+  # so that I read what the rows add up to.
+  #
+  # Acceptance criteria:
+  # - The figure is GET /api/v1/performance/contribution?period=1y's
+  #   totals.result with the base currency, and that is the read's sum:
+  #   every position's contribution plus the three remainder lines.
+  # - Its line reads „Result of the period · sum of all contributions“.
+  # - The six largest contributions by their amount stand as rows, each
+  #   with its figure and its bar; one line counts the rest.
+  test "„Beitrag je Position“ L draws the period's result and six contributions", %{
+    conn: conn
+  } do
+    seed!(20)
+    path = dashboard!()
+    read = api("/api/v1/performance/contribution?period=1y")
+    doc = rendered(conn, path)
+
+    result = Decimal.new(read["totals"]["result"])
+
+    sum =
+      Enum.reduce(
+        Enum.map(read["positions"], & &1["contribution"]) ++ Map.values(read["remainder"]),
+        Decimal.new(0),
+        &Decimal.add(Decimal.new(&1), &2)
+      )
+
+    assert Decimal.eq?(sum, result)
+
+    [figure] = Floki.find(doc, "#dashboard-contribution [data-role='contribution-result']")
+
+    assert figure |> Floki.find(".widget-figure__value") |> text() ==
+             Format.signed_decimal(result, 2) <> " " <> read["base_currency"]
+
+    assert doc |> Floki.find("#dashboard-contribution [data-slot='line']") |> text() ==
+             "Result of the period · sum of all contributions"
+
+    items =
+      Floki.find(
+        doc,
+        "#dashboard-contribution [data-form='wide'] [data-role='contribution-item']"
+      )
+
+    largest =
+      read["positions"]
+      |> Enum.sort_by(&Decimal.abs(Decimal.new(&1["contribution"])), {:desc, Decimal})
+      |> Enum.take(6)
+
+    assert Enum.map(items, &hd(Floki.attribute(&1, "data-security-id"))) ==
+             Enum.map(largest, &to_string(&1["security_id"]))
+
+    for {item, position} <- Enum.zip(items, largest) do
+      assert item |> Floki.find(".widget-row__figure") |> text() ==
+               Format.signed_decimal(Decimal.new(position["contribution"]), 2)
+
+      assert [_bar] = Floki.find(item, "[data-anatomy='bar']")
+    end
+
+    assert doc
+           |> Floki.find("#dashboard-contribution [data-role='contribution-widget-more']")
+           |> text() == "#{length(read["positions"]) - 6} more in the list"
+  end
 end

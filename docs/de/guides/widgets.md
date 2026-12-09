@@ -908,8 +908,10 @@ Welche Position wie viel zum Ergebnis des Zeitraums beigetragen hat
 (Endwert − Anfangswert − Flüsse + Erträge − Kosten). **Zeile** ist die
 Tabelle von Vermögen: die zehn größten, „Alle anzeigen“, der keiner
 Position zugeordnete Rest und die Summenzeile, die das Ergebnis des
-Zeitraums ist. **L** listet die fünf größten Beiträge mit ihrem Balken,
-**XL** die acht größten in zwei Spalten, mit Anfangs- und Endwert.
+Zeitraums ist. **L** zeigt das Ergebnis des Zeitraums als Zahl, darunter
+„Ergebnis der Periode · Summe aller Beiträge“, und die sechs größten
+Beiträge mit ihrem Balken, eine Zeile zählt den Rest; **XL** die acht
+größten in zwei Spalten, mit Anfangs- und Endwert.
 
 **Quelle:**
 

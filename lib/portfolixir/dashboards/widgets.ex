@@ -712,8 +712,9 @@ defmodule Portfolixir.Dashboards.Widgets do
       key: "contribution",
       title: "Contribution by position",
       group: "performance",
-      # „Zeile“ Wealth's table; L the five largest, XL the eight largest with
-      # their start and end value (plan W1).
+      # „Zeile“ Wealth's table; L the period's result and the six largest
+      # (Sprint 38 C3), XL the eight largest with their start and end
+      # value (plan W1).
       sizes: ~w(L XL row),
       source: %{
         routes: [
