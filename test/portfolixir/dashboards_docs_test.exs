@@ -475,7 +475,8 @@ defmodule Portfolixir.DashboardsDocsTest do
       "In the **privacy mode** an axis of amounts keeps its lines and shows no value.",
       "\"Distance to high\" L, \"Rebounders after crashes\" L and XL and \"Portfolio metrics\" M follow",
       "the period's last close as the figure",
-      "the line under the chart names every window",
+      "the lines under the chart name the newest four windows",
+      "one more line counts the older ones",
       "stacked chart by category at the tile's full height beside its legend table",
       "a table of the four newest windows, two lines a row"
     ],
@@ -489,7 +490,8 @@ defmodule Portfolixir.DashboardsDocsTest do
       "Im **Privatsphäre-Modus** behält eine Achse in Beträgen ihre Linien und zeigt keinen Wert.",
       "„Abstand zum Hoch“ L, „Erholer nach Crashes“ L und XL und „Kennzahlen des Portfolios“ M folgen",
       "der letzte Schlusskurs des Zeitraums als Zahl",
-      "die Zeile unter dem Chart nennt jedes Fenster",
+      "die Zeilen unter dem Chart nennen die neuesten vier Fenster",
+      "eine Zeile mehr zählt die älteren",
       "gestapelte Chart von Vermögen nach Kategorien in der vollen Höhe der Kachel neben seiner Legendentabelle",
       "eine Tabelle der vier neuesten Fenster, zwei Zeilen je Fenster"
     ]

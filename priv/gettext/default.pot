@@ -3292,7 +3292,7 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/movers_card.ex:610
 #: lib/portfolixir_web/live/dashboard/movers_card.ex:644
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1355
-#: lib/portfolixir_web/live/dashboard/widgets/contribution.ex:212
+#: lib/portfolixir_web/live/dashboard/widgets/contribution.ex:220
 #: lib/portfolixir_web/live/dashboard/widgets/own_rules.ex:360
 #: lib/portfolixir_web/live/dashboard/widgets/snapshot_comparison.ex:315
 #: lib/portfolixir_web/live/dashboard/widgets/snapshot_list.ex:45
@@ -17161,9 +17161,9 @@ msgstr ""
 msgid "show"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:251
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:298
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:324
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:270
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:317
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:343
 #: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:228
 #: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:276
 #: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:277
@@ -17187,7 +17187,7 @@ msgctxt "crash"
 msgid "Change"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:184
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:192
 #: lib/portfolixir_web/live/risk/crash_section.ex:439
 #: lib/portfolixir_web/live/risk/crash_section.ex:716
 #: lib/portfolixir_web/live/risk/crash_section.ex:1096
@@ -17207,7 +17207,7 @@ msgctxt "crash"
 msgid "List"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:183
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:191
 #: lib/portfolixir_web/live/risk/crash_section.ex:440
 #: lib/portfolixir_web/live/risk/crash_section.ex:1097
 #: lib/portfolixir_web/live/risk/crash_section.ex:1436
@@ -18776,7 +18776,7 @@ msgstr ""
 msgid "Actual: the category's value ÷ the value of the portfolio's holdings and cash in the view, each priced by its latest quote, as Wealth's allocation reads it."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:152
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:160
 #: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:183
 #: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:154
 #, elixir-autogen, elixir-format
@@ -18809,7 +18809,7 @@ msgstr ""
 msgid "Couldn't load the allocation."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:202
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:210
 #: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:245
 #: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:181
 #, elixir-autogen, elixir-format
@@ -18863,7 +18863,7 @@ msgstr ""
 msgid "No classification to steer by yet."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:205
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:213
 #: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:248
 #: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:184
 #, elixir-autogen, elixir-format
@@ -19908,27 +19908,27 @@ msgctxt "widget kind"
 msgid "Distance to high"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:222
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:230
 #, elixir-autogen, elixir-format
 msgid "%{benchmark} from %{from} to %{to}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:331
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:350
 #, elixir-autogen, elixir-format
 msgid "%{start} → %{end}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:150
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:158
 #, elixir-autogen, elixir-format
 msgid "Prices, no verdict"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:157
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:165
 #, elixir-autogen, elixir-format
 msgid "The crash benchmark's stored closes over the period, split-adjusted, in its own currency. Red: a crash window as the rule detects it on every read — it opens when the close falls 10% or more below its last high and closes when it is back at that high; the running one stronger. A manual window is shaded from its start to its low."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:208
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:216
 #, elixir-autogen, elixir-format
 msgid "Too few closes of the crash benchmark in this period to draw a line."
 msgstr ""
@@ -20862,29 +20862,29 @@ msgstr ""
 msgid "in percent"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:180
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:188
 #, elixir-autogen, elixir-format
 msgid "First · %{date}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:185
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:193
 #, elixir-autogen, elixir-format
 msgid "Windows in the period"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:321
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:340
 #: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:354
 #, elixir-autogen, elixir-format
 msgid "since %{date}, running"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:176
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:184
 #, elixir-autogen, elixir-format
 msgctxt "crash chart"
 msgid "Close %{date}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:294
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:313
 #, elixir-autogen, elixir-format
 msgid "running %{decline}"
 msgstr ""
@@ -21030,3 +21030,10 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgid "Result of the period · sum of all contributions"
 msgstr ""
+
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:255
+#, elixir-autogen, elixir-format
+msgid "%{count} earlier window, all on the Risk page"
+msgid_plural "%{count} earlier windows, all on the Risk page"
+msgstr[0] ""
+msgstr[1] ""

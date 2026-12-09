@@ -533,8 +533,9 @@ close's date on its line, the first, the lowest and the highest close
 beside each other (**XL** also how many windows fall in the period), and
 under them the closes as a course, each window a light wash between two
 edges, the running one stronger. A window's name stands above the chart
-where it fits whole; the line under the chart names every window with its
-dates and its fall. On a phone, the windows as a list.
+where it fits whole; the lines under the chart name the newest four windows
+with their dates and their fall, and one more line counts the older ones,
+which the Risk page lists. On a phone, the windows as a list.
 
 **Source:**
 

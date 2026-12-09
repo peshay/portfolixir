@@ -441,6 +441,65 @@ defmodule PortfolixirWeb.DashboardCrashChartWidgetTest do
     end
   end
 
+  # User story (the S38 closing act):
+  # As the operator whose crash chart reads a long period with many
+  # windows,
+  # I want the legend to name the newest ones whole and count the rest,
+  # so that the legend never squeezes the plot out of its tile.
+  #
+  # Acceptance criteria:
+  # - With six windows in the period, L and XL name the newest four, in
+  #   the legend's order (oldest first), and one line under them counts
+  #   the other two: „2 ältere Fenster, alle unter Risiko“.
+  # - Every window keeps its wash on the plot.
+  # - With four windows or fewer, no such line.
+  test "„Crash-Chart“ names the newest four windows and counts the rest" do
+    crash_world!()
+
+    for {name, start, trough} <- [
+          {"Synthetic fall one", -58, -55},
+          {"Synthetic fall two", -50, -47},
+          {"Synthetic fall three", -30, -27},
+          {"Synthetic fall four", -20, -17}
+        ] do
+      {:ok, _} =
+        Portfolixir.Crashes.create_manual_window(Actor.owner_ui(), %{
+          "name" => name,
+          "start" => day(start),
+          "trough" => day(trough)
+        })
+    end
+
+    read = CrashChart.read("3m")
+    assert length(read.windows) == 6
+
+    for size <- ~w(L XL) do
+      doc = draw(&CrashChart.widget/1, item: item("crash_chart", size, "3m"), card: read)
+
+      assert length(Floki.find(doc, "[data-role='crash-chart'] [data-role='plot-span']")) == 6
+
+      rows = Floki.find(doc, "[data-role='crash-chart-legend-row']")
+
+      assert Enum.map(rows, &hd(Floki.attribute(&1, "data-key"))) ==
+               read.windows |> Enum.take(-4) |> Enum.map(& &1.key)
+
+      assert text(Floki.find(doc, "[data-role='crash-chart-legend-rest']")) ==
+               "2 ältere Fenster, alle unter Risiko"
+    end
+
+    {:ok, _} =
+      Portfolixir.Crashes.create_manual_window(Actor.owner_ui(), %{
+        "name" => "Synthetic fall five",
+        "start" => day(-10),
+        "trough" => day(-9)
+      })
+
+    few = CrashChart.read("1m")
+    assert length(few.windows) <= 4
+    doc = draw(&CrashChart.widget/1, item: item("crash_chart", "L", "1m"), card: few)
+    assert Floki.find(doc, "[data-role='crash-chart-legend-rest']") == []
+  end
+
   # User story (board 11 ①):
   # As the operator whose crash chart reads a period with too few closes,
   # or one the page cannot resolve,

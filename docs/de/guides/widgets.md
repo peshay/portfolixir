@@ -549,8 +549,9 @@ erste, der niedrigste und der höchste Schlusskurs (**XL** auch, wie viele
 Fenster in den Zeitraum fallen), und darunter die Schlusskurse als Verlauf,
 jedes Fenster ein heller Schleier zwischen zwei Kanten, das laufende
 stärker. Der Name eines Fensters steht über dem Chart, wo er ganz passt;
-die Zeile unter dem Chart nennt jedes Fenster mit seinen Daten und seinem
-Fall. Auf einem Telefon die Fenster als Liste.
+die Zeilen unter dem Chart nennen die neuesten vier Fenster mit ihren Daten
+und ihrem Fall, und eine Zeile mehr zählt die älteren, die die Seite Risiko
+auflistet. Auf einem Telefon die Fenster als Liste.
 
 **Quelle:**
 
