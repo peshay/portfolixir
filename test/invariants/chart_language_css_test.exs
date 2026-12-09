@@ -109,6 +109,71 @@ defmodule Portfolixir.Invariants.ChartLanguageCssTest do
            ]
   end
 
+  # The day's mark is named in the cycle's legend, so it stands at 3:1
+  # against the surface like the words naming it (WCAG 1.4.11; the A11y
+  # lens of the Sprint 38 closing act): the hairline's token, about 1.2:1,
+  # is for the rules nothing names. A box's name is a word: tabular
+  # figures set its hyphen as wide as a digit („Top - Band“).
+  test "the day's mark at the text's contrast, a box's name in proportional figures",
+       %{region: region} do
+    declared = fn selector ->
+      region |> rules() |> Enum.filter(&(elem(&1, 0) == selector)) |> Enum.flat_map(&elem(&1, 1))
+    end
+
+    assert {"stroke", "var(--chart-text)"} in declared.(".chart-plot__mark.is-today")
+    assert {"background", "var(--chart-text)"} in declared.(".cycle-plot__swatch--today")
+    assert {"font-variant-numeric", "normal"} in declared.(".chart-plot__note")
+  end
+
+  # Where the system forces its own colours (a contrast theme), a mark
+  # painted by a background or a box-shadow vanishes unless its rule opts
+  # out; each of the language's is data — a dot, a legend's swatch, a
+  # share — that nothing else draws (the A11y lens of the Sprint 38
+  # closing act). A share bar's part takes its colour inline and is named
+  # here.
+  @inline_marks ~w(.drift-share__part)
+
+  test "a mark painted by a background keeps it under forced colours", %{region: region} do
+    assert unforced(region, @inline_marks) == []
+  end
+
+  test "the check names a mark forced colours would erase" do
+    css = """
+    .attack-swatch { background: var(--chart-series); }
+    .chart-plot__dot { background: var(--chart-series); }
+    @media (forced-colors: active) {
+      .chart-plot__dot { forced-color-adjust: none; }
+    }
+    """
+
+    assert unforced(css, [".attack-inline"]) == [".attack-inline", ".attack-swatch"]
+  end
+
+  # The marks of `css` (each painting rule's first class, and `inline`)
+  # that no `forced-color-adjust: none` under `forced-colors: active` keeps.
+  defp unforced(css, inline) do
+    marks =
+      for {selector, declarations} <- rules(css),
+          Enum.any?(declarations, &(elem(&1, 0) in ~w(background background-color box-shadow))),
+          part <- String.split(selector, ","),
+          [mark] <- [Regex.run(~r/\.[\w-]+/, String.trim(part))],
+          do: mark
+
+    kept =
+      for [block] <-
+            Regex.scan(
+              ~r/@media\s*\(forced-colors:\s*active\)\s*\{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}/,
+              String.replace(css, ~r{/\*.*?\*/}s, ""),
+              capture: :all_but_first
+            ),
+          {selector, declarations} <- rules(block),
+          {"forced-color-adjust", "none"} in declarations,
+          part <- String.split(selector, ","),
+          do: String.trim(part)
+
+    (marks ++ inline) |> Enum.uniq() |> Enum.reject(&(&1 in kept)) |> Enum.sort()
+  end
+
   # Every painting declaration of a plot rule that is neither a token nor
   # neutral; the token blocks (`:root`, a theme, an accent) define values
   # and are skipped.
