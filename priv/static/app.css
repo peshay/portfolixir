@@ -19458,7 +19458,10 @@ a.widget-row:hover .widget-row__label {
   height: 100%;
   min-height: 0;
   margin: 0;
+  /* The last value's dot (4 px and its 2 px ring) stands whole at the
+     plot's top and right edges, never cut by the tile's body. */
   padding-top: 0.625em;
+  padding-right: 6px;
   color: var(--chart-text);
   font-family: var(--font-sans);
   font-size: var(--chart-type);
