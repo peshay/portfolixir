@@ -100,7 +100,8 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
   #   which are the quotes route's last `adjusted_close` and its date.
   # - At L in the companions, at XL in the body at the picture's left:
   #   each band's state, both ends of its price range, its window and the
-  #   n of each part it is the hull of, as the API answers them.
+  #   n of each part it is the hull of, as the API answers them; a part
+  #   („Tief → Tief n = 3“) breaks only between parts, never inside.
   # - The picture is K1's plot on a log axis: the closes since the
   #   halving as its course, ending on the last close; both bands as
   #   boxes, the next low's running; the halving, the next halving
@@ -155,6 +156,13 @@ defmodule PortfolixirWeb.DashboardCycleWidgetTest do
 
         for part <- answer["parts"], part["reason"] == nil do
           assert parts =~ "n = #{part["n_time"]}"
+        end
+
+        # A part breaks only between parts, never inside („n = 3“ whole).
+        raw = cell |> Floki.find("[data-role='cycle-band-parts']") |> Floki.text()
+
+        for part <- raw |> String.trim() |> String.split(" · ") do
+          refute part =~ " ", "a part that can break inside: #{inspect(part)}"
         end
       end
 
