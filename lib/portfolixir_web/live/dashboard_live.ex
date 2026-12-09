@@ -80,6 +80,7 @@ defmodule PortfolixirWeb.DashboardLive do
   alias PortfolixirWeb.AppShell
   alias PortfolixirWeb.CappedAsync
   alias PortfolixirWeb.ClassificationName
+  alias PortfolixirWeb.Components.ChartPlot
   alias PortfolixirWeb.Components.CycleChart
   alias PortfolixirWeb.Dashboard.Edit
   alias PortfolixirWeb.Dashboard.MoversCard
@@ -3145,18 +3146,18 @@ defmodule PortfolixirWeb.DashboardLive do
              inside it, so `:empty` holds. Since Sprint 32 L2 (board 07 ①
              3; ③) it is the footer's first line, the note drawn as a line,
              never a box above the figure. --%>
-        <div id={"dashboard-wealth-card-status" <> @uid} role="status" class="wealth-card-status"><.wealth_card_excluded
-            :if={@card && @item.size == "L"}
-            uid={@uid}
+        <%!-- Sprint 38 K2 (ADR-0062's amendment of 2026-12-08, point 2):
+             L says its note in brief too, as S and M do; the whole note,
+             every name, is the line's tooltip and its text for a screen
+             reader, and „In Vermögen →“ opens it on Wealth. --%>
+        <div id={"dashboard-wealth-card-status" <> @uid} role="status" class="wealth-card-status"><.wealth_card_excluded_short
+            :if={@card}
             valuation={@card.valuation}
+            wealth_href={@wealth_href}
+            brief={true}
+            whole={@item.size == "L"}
             card={@card}
             active_view={@active_view}
-            wealth_href={@wealth_href}
-          /><.wealth_card_excluded_short
-            :if={@card && @item.size in ["S", "M"]}
-            valuation={@card.valuation}
-            wealth_href={@wealth_href}
-            brief={@item.size in ["S", "M"]}
           /></div>
       </:foot>
       <%!-- Sprint 34 C2 (ADR-0062's amendment of 2026-12-03, point 1): at S,
@@ -3165,22 +3166,10 @@ defmodule PortfolixirWeb.DashboardLive do
       <:shared :if={@item.size in ["S", "M"]}>
         <Widget.short :if={@card} role="total-short">
           <:figure>
-            <a id={"dashboard-wealth-card" <> @uid} href={@wealth_href} class="widget-total">
-              <span class="visually-hidden"><%= @card.name || gettext("Everything") %></span>
-              <%!-- At the secondary size, as „Kennzahlen“' S: the total and
-                   its currency stay one line in the 3-column tile in every
-                   font (the lines walk, DejaVu Sans). --%>
-              <Widget.figure size={:secondary} value_class="widget-total__figure">
-                <span
-                  id={"count-wealth-card" <> @uid}
-                  class="count-up"
-                  phx-hook="CountUp"
-                  data-count-to={Format.amount_attribute(@card.valuation.total_with_cash)}
-                  data-decimals="2"
-                ><span data-count-digits><%= Format.money(@card.valuation.total_with_cash) %></span></span>
-                <:unit><span class="value-suffix"><%= @card.valuation.base_currency %></span></:unit>
-              </Widget.figure>
-            </a>
+            <%!-- At the secondary size, as „Kennzahlen“' S: the total and
+                 its currency stay one line in the 3-column tile in every
+                 font (the lines walk, DejaVu Sans). --%>
+            <.total_figure card={@card} uid={@uid} wealth_href={@wealth_href} size={:secondary} />
           </:figure>
           <:line><.period_change change={{@change, @item.period}} /></:line>
           <:companion :if={@item.size == "S" && is_map(@change)}>
@@ -3192,30 +3181,28 @@ defmodule PortfolixirWeb.DashboardLive do
         </Widget.short>
         <.wealth_value
           :if={is_nil(@card)}
-          card={@card}
           stale={@stale}
           error={@error}
-          uid={@uid}
-          change={{@change, @item.period}}
-          wealth_href={@wealth_href}
-          size={@item.size}
         />
       </:shared>
+      <%!-- Sprint 38 K2 (board 03 „Verlauf und Wert“; ADR-0062's
+           amendment of 2026-12-08, point 2): at L the M's slots — the
+           total, its period's TTWROR, the three companions — and in the
+           body the value's course with its axis, filling it. --%>
+      <Widget.short :if={@item.size == "L" && @card} role="total-short">
+        <:figure>
+          <.total_figure card={@card} uid={@uid} wealth_href={@wealth_href} size={:m} />
+        </:figure>
+        <:line><.period_change change={{@change, @item.period}} /></:line>
+        <:companion>
+          <.total_value_companions card={@card} change={{@change, @item.period}} />
+        </:companion>
+      </Widget.short>
+      <.total_course :if={@item.size == "L" && @card} uid={@uid} read={@change} />
       <.wealth_value
-        :if={@item.size == "L"}
-        card={@card}
+        :if={@item.size == "L" && is_nil(@card)}
         stale={@stale}
         error={@error}
-        uid={@uid}
-        change={{@change, @item.period}}
-        wealth_href={@wealth_href}
-        size={@item.size}
-      />
-      <Line.chart
-        :if={@item.size == "L" && is_map(@change) && length(@change.result.series) > 1}
-        id={"dashboard-wealth-line" <> @uid}
-        points={@change.result.series}
-        currency={@change.result.base_currency}
       />
       <:compact :if={@item.size == "L"}>
         <.total_value_compact
@@ -3931,114 +3918,112 @@ defmodule PortfolixirWeb.DashboardLive do
     """
   end
 
-  attr(:card, :any, required: true)
   attr(:stale, :any, required: true)
   attr(:error, :any, required: true)
-  attr(:uid, :string, required: true)
 
-  attr(:change, :any,
-    default: nil,
-    doc: "`{read, period}`, the item's period's performance read (Sprint 31 D4, F1)"
-  )
-
-  attr(:wealth_href, :string, required: true)
-  attr(:size, :string, default: "M")
-
-  # #1081 (D-3, board 01 pick J1 A): the value in every state.
+  # #1081 (D-3, board 01 pick J1 A): the value while its read runs. Since
+  # Sprint 38 K2 every size draws the landed total in its slots
+  # (`total_figure/1`), so this draws only the pending states.
   defp wealth_value(assigns) do
     ~H"""
-    <%= cond do %>
-      <% @card && @size in ["S", "L"] -> %>
-      <%!-- Sprint 31 closing act, DS2 (board 02 ①, as planning board 01 ①
-           draws it): the widget draws the figure itself, no card in the
-           card — the total with its currency, then the change over the
-           item's period; the scope is the footer's, and the link's name.
-           Since Sprint 32 L2 (board 07 ① 4, 5) L too, in the anatomy's
-           form: 28 px at S, the 34 px hero at L. --%>
-      <a id={"dashboard-wealth-card" <> @uid} href={@wealth_href} class="widget-total">
-        <span class="visually-hidden"><%= @card.name || gettext("Everything") %></span>
-        <Widget.figure size={if @size == "L", do: :m, else: :s} value_class="widget-total__figure">
-          <span
-            id={"count-wealth-card" <> @uid}
-            class="count-up"
-            phx-hook="CountUp"
-            data-count-to={Format.amount_attribute(@card.valuation.total_with_cash)}
-            data-decimals="2"
-          ><span data-count-digits><%= Format.money(@card.valuation.total_with_cash) %></span></span>
-          <:unit><span class="value-suffix"><%= @card.valuation.base_currency %></span></:unit>
-          <:sub :if={@change}><.period_change change={@change} /></:sub>
-        </Widget.figure>
-      </a>
-      <% is_nil(@card) -> %>
-      <%!-- Pending with a prior value (UX-DR20, owner pick P2): the last
-           known value stays in place, dimmed, with a real-text staleness
-           marker BEFORE the digits and the recomputing cue beneath. The
-           slot carries aria-busy and sits in no live region. --%>
-      <article
-        :if={@stale && is_nil(@error)}
-        class="stat"
-        data-role="overview-stale"
-      >
-        <span><%= gettext("year to date") %></span>
-        <strong class="value-slot-stale" aria-busy="true">
-          <span class="visually-hidden"><%= gettext("Last known value —") %></span>
-          <span class="stale-value"><%= signed_percent(@stale.ttwror) %>%</span>
-        </strong>
-        <small data-role="stale-ttwror" class="recomputing-cue">
-          <span class="spinner"></span>
-          <%= ngettext(
-            "Last known: %{ttwror}% year to date — one booking through %{last}, as of %{date}. Recomputing.",
-            "Last known: %{ttwror}% year to date — %{count} bookings through %{last}, as of %{date}. Recomputing.",
-            @stale.basis.booking_count,
-            ttwror: signed_percent(@stale.ttwror),
-            last: Format.date(@stale.basis.last_booking_date),
-            date: Format.date(@stale.as_of)
-          ) %>
-        </small>
-      </article>
-      <article
-        :if={!@stale && is_nil(@error)}
-        class="stat"
-        aria-busy="true"
-        data-role="overview-skeleton"
-      >
-        <strong><span class="value-skeleton" aria-hidden="true"></span></strong>
-        <small class="recomputing-cue">
-          <span class="spinner"></span> <%= gettext("computing") %>
-        </small>
-      </article>
-      <% true -> %>
-      <%!-- #1122 (board 01 ④, option 3): the card's period travels,
-           read on arrival and never stored; no `?view=`. --%>
-      <a id={"dashboard-wealth-card" <> @uid} href={@wealth_href} class="stat stat--link">
-        <span><%= @card.name || gettext("Everything") %></span>
-        <strong>
-          <span
-            id={"count-wealth-card" <> @uid}
-            class="count-up"
-            phx-hook="CountUp"
-            data-count-to={Format.amount_attribute(@card.valuation.total_with_cash)}
-            data-decimals="2"
-          ><span data-count-digits><%= Format.money(@card.valuation.total_with_cash) %></span></span><small class="value-suffix"><%= @card.valuation.base_currency %></small>
-        </strong>
-        <%!-- The sub-line keeps the YTD change; the cash quote moved to
-             the strip's own cell (UX-DR2 as amended 2026-09-14). The
-             card is a link and cannot hold an ⓘ, so it says the period
-             in words (#1090, board 08 ③) under a msgid of its own: "YTD"
-             stays the period token of the range controls. --%>
-        <%= if @change do %>
-          <.period_change change={@change} />
-        <% else %>
-          <small :if={@card.ttwror} data-role="card-ttwror">
-            <span class={sign_class(@card.ttwror)}><%= signed_percent(@card.ttwror) %>%</span>
-            <%= gettext("year to date") %>
-          </small>
-          <small :if={is_nil(@card.ttwror)} data-role="card-ttwror">
-            <%= gettext("year to date") %> —
-          </small>
-        <% end %>
-      </a>
-    <% end %>
+    <%!-- Pending with a prior value (UX-DR20, owner pick P2): the last
+         known value stays in place, dimmed, with a real-text staleness
+         marker BEFORE the digits and the recomputing cue beneath. The
+         slot carries aria-busy and sits in no live region. --%>
+    <article
+      :if={@stale && is_nil(@error)}
+      class="stat"
+      data-role="overview-stale"
+    >
+      <span><%= gettext("year to date") %></span>
+      <strong class="value-slot-stale" aria-busy="true">
+        <span class="visually-hidden"><%= gettext("Last known value —") %></span>
+        <span class="stale-value"><%= signed_percent(@stale.ttwror) %>%</span>
+      </strong>
+      <small data-role="stale-ttwror" class="recomputing-cue">
+        <span class="spinner"></span>
+        <%= ngettext(
+          "Last known: %{ttwror}% year to date — one booking through %{last}, as of %{date}. Recomputing.",
+          "Last known: %{ttwror}% year to date — %{count} bookings through %{last}, as of %{date}. Recomputing.",
+          @stale.basis.booking_count,
+          ttwror: signed_percent(@stale.ttwror),
+          last: Format.date(@stale.basis.last_booking_date),
+          date: Format.date(@stale.as_of)
+        ) %>
+      </small>
+    </article>
+    <article
+      :if={!@stale && is_nil(@error)}
+      class="stat"
+      aria-busy="true"
+      data-role="overview-skeleton"
+    >
+      <strong><span class="value-skeleton" aria-hidden="true"></span></strong>
+      <small class="recomputing-cue">
+        <span class="spinner"></span> <%= gettext("computing") %>
+      </small>
+    </article>
+    """
+  end
+
+  attr(:card, :map, required: true)
+  attr(:uid, :string, required: true)
+  attr(:wealth_href, :string, required: true)
+  attr(:size, :atom, required: true, doc: "`:secondary` at S and M, `:m` at L")
+
+  # The total as the figure (Sprint 31 closing act, DS2; board 02 ①): the
+  # widget draws it itself, no card in the card — the total with its
+  # currency, a link to Wealth named with the card's scope. At S and M the
+  # secondary 24 px (Sprint 34 C2), at L the 34 px hero (Sprint 32 L2,
+  # board 07 ① 4, 5), each in the figure's slot since Sprint 38 K2.
+  defp total_figure(assigns) do
+    ~H"""
+    <a id={"dashboard-wealth-card" <> @uid} href={@wealth_href} class="widget-total">
+      <span class="visually-hidden"><%= @card.name || gettext("Everything") %></span>
+      <Widget.figure size={@size} value_class="widget-total__figure">
+        <span
+          id={"count-wealth-card" <> @uid}
+          class="count-up"
+          phx-hook="CountUp"
+          data-count-to={Format.amount_attribute(@card.valuation.total_with_cash)}
+          data-decimals="2"
+        ><span data-count-digits><%= Format.money(@card.valuation.total_with_cash) %></span></span>
+        <:unit><span class="value-suffix"><%= @card.valuation.base_currency %></span></:unit>
+      </Widget.figure>
+    </a>
+    """
+  end
+
+  attr(:uid, :string, required: true)
+  attr(:read, :any, required: true, doc: "the item's period's performance read")
+
+  # „Gesamtwert“ L's body (Sprint 38 K2; board 03 „Verlauf und Wert“): the
+  # value's course over the item's period on the shared plot, its axis an
+  # amount's, filling the body. The points are the performance read's
+  # daily value (`GET /api/v1/performance?series=true`), so its last point
+  # is the read's end value. While the read runs the body holds its place;
+  # with fewer than two days it says so in one quiet line, never an empty
+  # plot (the plan's D-4).
+  defp total_course(assigns) do
+    ~H"""
+    <div class="widget-course" data-slot="body" data-role="total-course">
+      <%= cond do %>
+        <% is_nil(@read) -> %>
+          <p class="section-skeleton" aria-busy="true"></p>
+        <% @read == :error -> %>
+          <p class="hint"><%= gettext("Computation failed. Reload retries.") %></p>
+        <% length(@read.result.series) < 2 -> %>
+          <Line.too_few_days count={length(@read.result.series)} role="total-one-day" />
+        <% true -> %>
+          <ChartPlot.course
+            id={"dashboard-wealth-course" <> @uid}
+            label={Line.label(@read.result.series, @read.result.base_currency)}
+            points={Line.thin(@read.result.series)}
+            unit={{:money, @read.result.base_currency}}
+            role="total-course-plot"
+          />
+      <% end %>
+    </div>
     """
   end
 
@@ -4543,92 +4528,62 @@ defmodule PortfolixirWeb.DashboardLive do
   end
 
   attr(:valuation, :map, required: true)
-  attr(:card, :map, required: true)
-  attr(:active_view, :any, default: nil)
-  attr(:uid, :string, default: "")
-  attr(:wealth_href, :string, required: true)
-
-  # #1081 (D-3, board 01 pick J1 A; UX-DR25 clauses 1–3): what the card's
-  # total leaves out, named beside it — the cash accounts with no rate path
-  # to the base currency with their native balances, the held positions with
-  # no price, and those with a price but no rate path with their native
-  # price. One attention note, the groups in that order, each shortened by
-  # Wealth's rule (six names, then "+N"); no note when nothing is left out.
-  # It reads only the valuation the card already reads, and its names come
-  # from the helpers Wealth's notes use. No control: the rate sync and the
-  # price are fixed on Wealth, so the note links there. The link is the
-  # card's own — Wealth on the card's period, read on arrival;
-  # the session's view, no `?view=`, nothing stored (#1122, board 01 ④,
-  # option 3). Where the session's view is not the card's, one sentence
-  # before the link names both, so the reader knows Wealth will show
-  # another scope. Localized here, at render time (the async task has no
-  # locale).
-  defp wealth_card_excluded(assigns) do
-    assigns =
-      assigns
-      |> assign(
-        :groups,
-        ValuationNotes.excluded_groups(assigns.valuation, assigns.card.unvalued_twin_ids)
-      )
-      |> assign(:counts, ValuationNotes.excluded_counts(assigns.valuation))
-      |> assign(:active_id, assigns.active_view && assigns.active_view.id)
-
-    ~H"""
-    <%!-- I1 (#1351, board 01 ③): the note names what the total leaves
-         out, so it clamps and never folds; its count leads the text, and
-         the link stays visible under the clamp. --%>
-    <AppShell.data_note
-      :if={@groups != []}
-      severity={:attention}
-      id={"wealth-card-excluded" <> @uid}
-      data-role="wealth-card-excluded"
-      clamp
-    >
-      <%!-- #1351 closing act (pick Q1; DESIGN.md ③): with two or more
-           groups every group's count leads, so none falls below the clamp;
-           the groups with their names follow. --%>
-      <%= if length(@groups) > 1 do %>
-        <span data-role="wealth-card-excluded-counts"><%= gettext("Not in the total: %{counts}.", counts: Enum.join(@counts, ", ")) %> </span><%= PrivacyMode.html(excluded_groups_sentence(Enum.join(@groups, " · "))) %>
-      <% else %>
-        <%= PrivacyMode.html(excluded_sentence(Enum.join(@groups, " · "))) %>
-      <% end %>
-      <%!-- The space before the link is the sentence's own: a parser that
-           drops whitespace-only text between two elements keeps it. --%>
-      <span :if={@active_id != @card.view_id} data-role="wealth-card-view"><%= view_sentence(@active_view, @card) %> </span>
-      <:actions>
-        <a href={@wealth_href} data-role="wealth-card-excluded-link"><%= gettext("Details in Wealth →") %></a>
-      </:actions>
-    </AppShell.data_note>
-    <%!-- #1222 (the polish list #1358; Sprint 31 D3): where the total
-         leaves nothing out there is no note to carry the sentence, so it
-         stands alone, a quiet line, whenever Wealth would open on another
-         view than the total counts. --%>
-    <p
-      :if={@groups == [] and @active_id != @card.view_id}
-      class="hint"
-      data-role="wealth-card-view"
-    ><%= view_sentence(@active_view, @card) %></p>
-    """
-  end
-
-  attr(:valuation, :map, required: true)
   attr(:wealth_href, :string, required: true)
 
   attr(:brief, :boolean,
     default: false,
-    doc: "at S and M: the brief words, the sentence for a screen reader and the tooltip, no link"
+    doc:
+      "at S, M and L: the brief words, the sentence for a screen reader and the tooltip, no link"
   )
+
+  attr(:whole, :boolean,
+    default: false,
+    doc: "at L: the tooltip and the screen reader's text are the whole note, with its names"
+  )
+
+  attr(:card, :map, default: nil, doc: "with `whole`: the card whose total the note is about")
+  attr(:active_view, :any, default: nil, doc: "with `whole`: the session's view")
 
   # Sprint 31 D4 (the orchestrator's follow-up 1; board ①): at S what the
   # total leaves out in one line, each group's count and the link to
-  # Wealth's notes; the names stay in the full note at M and on Wealth.
+  # Wealth's notes; the names stay on Wealth.
+  #
+  # Since Sprint 38 K2 (ADR-0062's amendment of 2026-12-08, point 2) L
+  # says its note in brief too, as S and M do: the note took a third of
+  # the tile and pressed the course into a strip. Its whole note (#1081,
+  # D-3, board 01 pick J1 A; UX-DR25 clauses 1–3) is then the line's
+  # tooltip and its text for a screen reader (`whole`): every group's
+  # count, the groups with their names (each shortened by Wealth's rule,
+  # six names, then "+N"; the accounts with their native balances, the
+  # positions with their native price), and where the session's view is
+  # not the card's, the sentence that names both (#1122), so the reader
+  # knows „In Vermögen →“ opens another scope. Where the total leaves
+  # nothing out and the views differ, that sentence stands alone as a
+  # quiet line (#1222).
   defp wealth_card_excluded_short(assigns) do
     counts = ValuationNotes.excluded_counts(assigns.valuation)
+    sentence = gettext("Not in the total: %{counts}.", counts: Enum.join(counts, ", "))
+    whole = assigns.whole && whole_note(assigns.valuation, assigns.card, counts)
+    other_view? = assigns.whole && view_differs?(assigns.active_view, assigns.card)
 
     assigns =
       assign(assigns,
         counts: counts,
-        sentence: gettext("Not in the total: %{counts}.", counts: Enum.join(counts, ", "))
+        sentence: sentence,
+        groups: whole && whole.groups,
+        other_view?: other_view?,
+        title:
+          if(whole,
+            do:
+              Enum.join(
+                [
+                  whole.text
+                  | if(other_view?, do: [view_text(assigns.active_view, assigns.card)], else: [])
+                ],
+                " "
+              ),
+            else: sentence
+          )
       )
 
     ~H"""
@@ -4639,20 +4594,57 @@ defmodule PortfolixirWeb.DashboardLive do
       :if={@counts != []}
       class="widget-warning widget-warning--line"
       data-role="wealth-card-excluded-short"
-      title={@sentence}
+      title={@title}
     >
       <AppShell.icon name={:alert_triangle} size={12} />
-      <span class={if @brief, do: "visually-hidden", else: "widget-warning__text"}><%= @sentence %></span>
+      <span :if={not @whole} class={if @brief, do: "visually-hidden", else: "widget-warning__text"}><%= @sentence %></span>
+      <%!-- At L the whole note for a screen reader, the groups' counts
+           first where there are two or more (#1351 closing act, pick Q1),
+           then the groups with their names. --%>
+      <span :if={@whole} class="visually-hidden" data-role="wealth-card-excluded"><%= if length(@groups) > 1 do %><span data-role="wealth-card-excluded-counts"><%= @sentence %> </span><%= PrivacyMode.html(excluded_groups_sentence(Enum.join(@groups, " · "))) %><% else %><%= PrivacyMode.html(excluded_sentence(Enum.join(@groups, " · "))) %><% end %><span :if={@other_view?} data-role="wealth-card-view"> <%= view_sentence(@active_view, @card) %></span></span>
       <%!-- An S says less, not the sentence cut (ADR-0062, amendment of
            2026-12-02, point 5, at every width since the amendment of
            2026-12-03, point 1): these words in its place, the sentence kept
            for a screen reader and the tooltip; the footer's link opens the
            same page, so the S keeps one link. An M's footer is the S's (the
-           content table: S, and its companions; Sprint 34 G2). --%>
+           content table: S, and its companions; Sprint 34 G2), and since
+           Sprint 38 K2 an L's. --%>
       <span :if={@brief} aria-hidden="true" data-role="wealth-card-excluded-brief"><%= gettext("Not all in the total") %></span>
       <a :if={not @brief} href={@wealth_href} aria-label={gettext("Details in Wealth →")}><%= gettext("Details →") %></a>
     </p>
+    <p
+      :if={@counts == [] and @other_view?}
+      class="hint"
+      data-role="wealth-card-view"
+    ><%= view_sentence(@active_view, @card) %></p>
     """
+  end
+
+  # The whole note as text, the tooltip's, with its groups: every group's
+  # count first where there are two or more, then the groups with their
+  # names, the sentence ending once.
+  defp whole_note(valuation, card, counts) do
+    groups = ValuationNotes.excluded_groups(valuation, card.unvalued_twin_ids)
+    joined = Enum.join(groups, " · ")
+
+    text =
+      if length(groups) > 1,
+        do:
+          gettext("Not in the total: %{counts}.", counts: Enum.join(counts, ", ")) <>
+            " " <> excluded_groups_sentence(joined),
+        else: excluded_sentence(joined)
+
+    %{groups: groups, text: text}
+  end
+
+  defp view_differs?(active_view, card), do: (active_view && active_view.id) != card.view_id
+
+  # `view_sentence/2` as plain text, for a tooltip.
+  defp view_text(active_view, card) do
+    gettext("Wealth is currently scoped to the view “%{active}”; this total counts “%{card}”.",
+      active: (active_view && active_view.name) || gettext("Everything"),
+      card: card.name || gettext("Everything")
+    )
   end
 
   # Both names are stored text, each in its own `<bdi>` (H8.8).

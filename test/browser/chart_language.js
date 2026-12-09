@@ -28,7 +28,9 @@
 //
 // `pending` (a kind, or a kind and a size: "performance XL") is the
 // build's own: the tiles a later story of the sprint rebuilds, their plots
-// measured and not failed. The sprint ends with it empty.
+// measured and not failed. A pending plot's course weight is compared with
+// the rebuilt plots' and a difference is named on the pending plot, never
+// on a rebuilt one (Sprint 38 K2). The sprint ends with it empty.
 //
 // mode "walk" measures and fails naming every plot that breaks a rule;
 // mode "survey" measures every kind, `pending` ignored, and answers what
@@ -93,7 +95,7 @@ async function walkDown(page) {
 // {plots, faults: [{kind, text}]}.
 function measure(page) {
   return page.evaluate(
-    ({ FILL, TYPE }) => {
+    ({ FILL, TYPE, PENDING }) => {
       const faults = [];
       const shown = (el) => el.getClientRects().length > 0 && el.checkVisibility({ visibilityProperty: true });
       const tiles = [...document.querySelectorAll(".dashboard-widget")].filter(
@@ -122,7 +124,12 @@ function measure(page) {
         const parts = m[1].split(/[\s,/]+/).filter(Boolean);
         return parts.length > 3 ? Number(parts[3]) : 1;
       };
+      // The courses' weights, the plots a later story rebuilds apart: a
+      // pending plot is measured and named against the rebuilt ones, and
+      // never names a rebuilt one for its own old weight (Sprint 38 K2).
       const courses = new Map();
+      const pendingCourses = new Map();
+      const isPending = (p) => PENDING.includes(p.tile.dataset.widgetKind) || PENDING.includes(p.name);
 
       for (const p of plots) {
         const box = p.plot.getBoundingClientRect();
@@ -171,15 +178,20 @@ function measure(page) {
           : [...p.plot.querySelectorAll("path, polyline")].filter((el) => getComputedStyle(el).fill === "none");
         for (const line of lines.filter(shown)) {
           const width = parseFloat(getComputedStyle(line).strokeWidth).toFixed(1);
-          if (!courses.has(width)) courses.set(width, p);
+          const weights = isPending(p) ? pendingCourses : courses;
+          if (!weights.has(width)) weights.set(width, p);
         }
       }
       if (courses.size > 1) {
         for (const [width, p] of courses) fault(p, "a course drawn at " + width + " px beside another weight");
       }
+      for (const [width, p] of pendingCourses) {
+        if ((courses.size > 0 && !courses.has(width)) || pendingCourses.size > 1)
+          fault(p, "a course drawn at " + width + " px beside another weight");
+      }
       return { plots: plots.length, faults };
     },
-    { FILL, TYPE }
+    { FILL, TYPE, PENDING: [...pending] }
   );
 }
 

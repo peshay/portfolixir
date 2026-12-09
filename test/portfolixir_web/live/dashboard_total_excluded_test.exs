@@ -4,7 +4,11 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
   # Sprint 31 D4: the template draws „Gesamtwert“ and „Datenqualität“ at S;
   # this module pins the total's exclusion line, its change and the line's
   # full sentences, which L draws (Sprint 31's M; Sprint 32 E4), so `/`
-  # opens the Overview at L.
+  # opens the Overview at L. Since Sprint 38 K2 (ADR-0062's amendment of
+  # 2026-12-08, point 2) L says the note in brief, and the whole note
+  # pinned here is the line's tooltip and its text for a screen reader
+  # (`[data-role='wealth-card-excluded']`, visually hidden); its link is
+  # the footer's „In Vermögen →“.
   setup {Portfolixir.DashboardFixtures, :overview_at_m}
 
   import Phoenix.LiveViewTest
@@ -76,7 +80,7 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
     view
     |> render()
     |> Floki.parse_document!()
-    |> Floki.find(~s([data-role="wealth-card-excluded"] .data-note__body))
+    |> Floki.find(~s([data-role="wealth-card-excluded"]))
     |> text()
   end
 
@@ -92,10 +96,12 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
   # so that a figure that is right by its own rules is not wrong by mine.
   #
   # Acceptance criteria:
-  # - Under the "Alles" card, inside the card's section, one attention data
-  #   note reads the board sentence word for word in German: the count, the
-  #   names, each account's native balance, the groups separated by " · ",
-  #   and a "Details in Vermögen →" link to /portfolio, with no control.
+  # - Under the "Alles" card, inside the card's section, the whole note
+  #   reads the board sentence word for word in German: the count, the
+  #   names, each account's native balance, the groups separated by " · ";
+  #   since Sprint 38 K2 for a screen reader and in the tooltip of the
+  #   footer's brief line, whose „In Vermögen →“ opens /portfolio, with no
+  #   control.
   # - The card's section carries no `grid` class, so the card keeps its
   #   width and the note takes its own row.
   # - An account with no rate and a zero balance is not named.
@@ -113,8 +119,7 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
              "Nicht in der Summe: 2 Verrechnungskonten, 1 Position ohne Preis. " <>
                "2 Verrechnungskonten ohne Wechselkurs zu EUR — " <>
                "USD Settlement (1.850,00 USD), US Broker (60,00 USD) · " <>
-               "1 gehaltene Position ohne Preis — Placeholder Anleihe 2031 3,25%. " <>
-               "Details in Vermögen →"
+               "1 gehaltene Position ohne Preis — Placeholder Anleihe 2031 3,25%."
 
     section = "section#dashboard-wealth"
 
@@ -122,18 +127,20 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
 
     assert has_element?(
              view,
-             "#{section} [role='status'] .data-note--attention[data-role='wealth-card-excluded']"
+             "#{section} [role='status'] [data-role='wealth-card-excluded-short'] " <>
+               ".visually-hidden[data-role='wealth-card-excluded']"
            )
 
     assert has_element?(
              view,
-             "[data-role='wealth-card-excluded'] a[href='/portfolio']",
-             "Details in Vermögen →"
+             "#{section} [data-role='wealth-card-excluded-short'][title^='Nicht in der Summe: 2 Verrechnungskonten']"
            )
 
-    # No remedy control in the note; the clamp's own "more" (I1, #1351) sits
-    # outside the note's body.
-    refute has_element?(view, "[data-role='wealth-card-excluded'] .data-note__body button")
+    assert has_element?(view, "#{section} .widget__foot > a[href='/portfolio']", "In Vermögen →")
+
+    # No remedy control and no link in the note.
+    refute has_element?(view, "[data-role='wealth-card-excluded-short'] button")
+    refute has_element?(view, "[data-role='wealth-card-excluded-short'] a")
     refute has_element?(view, "section.grid #dashboard-wealth-card")
     refute note_text(view) =~ "Leer USD"
   end
@@ -150,8 +157,7 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
              "Not in the total: 1 cash account, 1 position with no price. " <>
                "1 cash account with no exchange rate to EUR — " <>
                "USD Settlement (1,850.00 USD) · " <>
-               "1 held position with no price — Placeholder Anleihe 2031 3,25%. " <>
-               "Details in Wealth →"
+               "1 held position with no price — Placeholder Anleihe 2031 3,25%."
   end
 
   # User story (#1081, D-3; UX-DR2 — no all-clear; UX-DR17 — one status
@@ -222,8 +228,7 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
              "Nicht in der Summe: 9 Verrechnungskonten ohne Wechselkurs zu EUR — " <>
                "USD Konto 1 (100,00 USD), USD Konto 2 (200,00 USD), " <>
                "USD Konto 3 (300,00 USD), USD Konto 4 (400,00 USD), " <>
-               "USD Konto 5 (500,00 USD), USD Konto 6 (600,00 USD), +3. " <>
-               "Details in Vermögen →"
+               "USD Konto 5 (500,00 USD), USD Konto 6 (600,00 USD), +3."
   end
 
   # User story (#1081, board 01 ⑤; #406):
@@ -263,12 +268,11 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
                "1 Verrechnungskonto ohne Wechselkurs zu EUR — " <>
                "USD Settlement (1.850,00 USD) · " <>
                "1 gehaltene Position ohne Preis — Placeholder Anleihe 2031 3,25% · " <>
-               "1 gehaltene Position ohne Wechselkurs zu EUR — Harborline Freight (Kurs 12,40 USD). " <>
-               "Details in Vermögen →"
+               "1 gehaltene Position ohne Wechselkurs zu EUR — Harborline Freight (Kurs 12,40 USD)."
 
     assert view
            |> element(
-             "#wealth-card-excluded .data-note__text > :first-child[data-role=wealth-card-excluded-counts]"
+             "[data-role=wealth-card-excluded] > :first-child[data-role=wealth-card-excluded-counts]"
            )
            |> render()
            |> Floki.parse_fragment!()
@@ -280,7 +284,7 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
     render_async(english)
 
     assert note_text(english) =~
-             "1 held position with no exchange rate to EUR — Harborline Freight (price 12.40 USD). "
+             "1 held position with no exchange rate to EUR — Harborline Freight (price 12.40 USD)."
 
     # The Wealth page reads its allocation against a classification.
     {:ok, _tree} = Classifications.create_classification(Actor.owner_ui(), %{name: "Strategie"})
@@ -447,7 +451,7 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
 
     assert note_text(view) ==
              "Nicht in der Summe: 1 gehaltene Position ohne Preis — " <>
-               "Placeholder Anleihe 2031 3,25%. Details in Vermögen →"
+               "Placeholder Anleihe 2031 3,25%."
 
     twin = create_security!(name: "Placeholder Anleihe 2031 3,25%", ticker: nil)
     deliver!(world, twin, "3")
@@ -460,8 +464,7 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
     assert note_text(view) ==
              "Nicht in der Summe: 2 gehaltene Positionen ohne Preis — " <>
                "Placeholder Anleihe 2031 3,25% · Nr. #{bond.id}, " <>
-               "Placeholder Anleihe 2031 3,25% · Nr. #{twin.id}. " <>
-               "Details in Vermögen →"
+               "Placeholder Anleihe 2031 3,25% · Nr. #{twin.id}."
   end
 
   # User story (#1081, review round; PR #1102):
@@ -480,7 +483,7 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
 
     assert note_text(view) ==
              "Nicht in der Summe: 1 gehaltene Position ohne Preis — " <>
-               "Placeholder Anleihe 2031 3,25%. Details in Vermögen →"
+               "Placeholder Anleihe 2031 3,25%."
   end
 
   # User story (#1081, review round):
@@ -495,7 +498,7 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
 
     assert note_text(view) ==
              "Nicht in der Summe: 1 gehaltene Position ohne Preis — " <>
-               "Harborline Freight Inc. Details in Vermögen →"
+               "Harborline Freight Inc."
   end
 
   # A view on the depot alone, so the remembered choice differs from the
@@ -521,8 +524,8 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
   # the named rows went — without the Overview making a view choice for me.
   #
   # Acceptance criteria:
-  # - The card's `href` and the note's link open Wealth on the widget's
-  #   period — `/portfolio` on 1J, Wealth's default, and
+  # - The card's `href` and the footer's link (the note's own until Sprint
+  #   38 K2) open Wealth on the widget's period — `/portfolio` on 1J, Wealth's default, and
   #   `/portfolio?period=ytd` on YTD (Sprint 31 closing act, C2/MO1); no
   #   `?view=` (nothing is stored, #1081's rule).
   # - With the remembered view „Nur Neuzugang“ and the card on „Alles“, one
@@ -544,7 +547,7 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
     assert note_text(view) ==
              "Nicht in der Summe: 1 Verrechnungskonto ohne Wechselkurs zu EUR — " <>
                "USD Settlement (1.850,00 USD). Vermögen ist gerade auf die Ansicht " <>
-               "„Nur Neuzugang“ eingegrenzt; diese Summe zählt „Alles“. Details in Vermögen →"
+               "„Nur Neuzugang“ eingegrenzt; diese Summe zählt „Alles“."
 
     assert has_element?(view, "a#dashboard-wealth-card[href='/portfolio']")
 
@@ -552,10 +555,7 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
     render_async(ytd)
     assert has_element?(ytd, "a#dashboard-wealth-card[href='/portfolio?period=ytd']")
 
-    assert has_element?(
-             ytd,
-             "[data-role='wealth-card-excluded-link'][href='/portfolio?period=ytd']"
-           )
+    assert has_element?(ytd, "#dashboard-wealth .widget__foot > a[href='/portfolio?period=ytd']")
 
     assert has_element?(
              view,
@@ -571,7 +571,7 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
 
     assert note_text(view) =~
              "USD Settlement (1,850.00 USD). Wealth is currently scoped to the view " <>
-               "“Nur Neuzugang”; this total counts “Everything”. Details in Wealth →"
+               "“Nur Neuzugang”; this total counts “Everything”."
   end
 
   # User story (#1222, the Overview's polish list #1358; Sprint 31 D3):
@@ -644,8 +644,7 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
 
     assert note_text(view) ==
              "Nicht in der Summe: 2 Verrechnungskonten ohne Wechselkurs zu EUR — " <>
-               "USD Reserve (500,00 USD), USD Kreditlinie (-250,00 USD). " <>
-               "Details in Vermögen →"
+               "USD Reserve (500,00 USD), USD Kreditlinie (-250,00 USD)."
   end
 
   # User story (#1081, board 01 ⑤): the "+N" rule's boundary — six names
@@ -660,7 +659,7 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
 
     six = note_text(view)
     assert six =~ "6 Verrechnungskonten ohne Wechselkurs zu EUR — USD Konto 1 (10,00 USD), "
-    assert six =~ "USD Konto 6 (60,00 USD). Details in Vermögen →"
+    assert six =~ "USD Konto 6 (60,00 USD)."
     refute six =~ "+"
 
     usd_account!(world, "USD Konto 7", "70")
@@ -670,7 +669,7 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
 
     seven = note_text(view)
     assert seven =~ "7 Verrechnungskonten ohne Wechselkurs zu EUR — "
-    assert seven =~ "USD Konto 6 (60,00 USD), +1. Details in Vermögen →"
+    assert seven =~ "USD Konto 6 (60,00 USD), +1."
     refute seven =~ "USD Konto 7"
   end
 

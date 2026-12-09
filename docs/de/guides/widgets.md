@@ -73,10 +73,12 @@ Die Summe der Ansicht des Widgets mit ihrer Währung. **S** die Summe, die
 TTWROR des Zeitraums darunter und den Verlauf des Werts im Kleinen; **M**
 die Summe und die TTWROR des Zeitraums, darunter nebeneinander das
 Ergebnis des Zeitraums, seinen IRR (unter einem Jahr den MWR des
-Zeitraums) und die Cashquote; **L** die Summe, ihre Veränderung und den Verlauf des Werts im Zeitraum. Was
-die Summe auslässt, steht im Fuß: bei S und M in kurzen Worten, der ganze
-Satz in ihrem Tooltip; bei L der ganze Hinweis mit den Namen. Auf einem
-Telefon zeigen S und M dasselbe; L die Summe und ihre Veränderung.
+Zeitraums) und die Cashquote; **L** die Zahlen von M und, den Körper
+füllend, den Verlauf des Werts im Zeitraum mit seiner Achse, sein letzter
+Punkt der Endwert des Zeitraums. Was die Summe auslässt, steht im Fuß in
+kurzen Worten, der ganze Satz in ihrem Tooltip; bei L hält der Tooltip
+den ganzen Hinweis mit den Namen, und „In Vermögen →“ öffnet ihn. Auf
+einem Telefon zeigen S und M dasselbe; L die Summe und ihre Veränderung.
 
 **Quelle:**
 

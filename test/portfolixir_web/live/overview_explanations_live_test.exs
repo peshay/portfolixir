@@ -106,9 +106,11 @@ defmodule PortfolixirWeb.OverviewExplanationsLiveTest do
   #   catalog — held or not — falling in the next 30 days.", which the S
   #   draws as no line of its own since Sprint 34 C2 (until then a basis
   #   line the S kept in its markup).
-  # - The value card's note names the money the total leaves out: it clamps
-  #   and never folds, the count first ("Not in the total: …"), "Details in
-  #   Wealth →" in its actions, visible under the clamp.
+  # - The value card's note names the money the total leaves out, the count
+  #   first ("Not in the total: …"). Since Sprint 38 K2 (ADR-0062's
+  #   amendment of 2026-12-08, point 2) the L says it in brief on one line,
+  #   the whole note its tooltip and its text for a screen reader, and the
+  #   footer's „In Wealth →“ is its link.
   # - The data-quality findings are a list (Sprint 32 L2), each link the
   #   start of its row.
   test "the Overview's method clauses sit behind the cards' ⓘ and its notes clamp",
@@ -138,14 +140,13 @@ defmodule PortfolixirWeb.OverviewExplanationsLiveTest do
 
     refute has_element?(view, "#dashboard-upcoming [data-role='upcoming-basis']")
 
-    note = "#dashboard-wealth .data-note--clamped[data-role='wealth-card-excluded'][id]"
-    assert text(view, note <> " .data-note__text") =~ ~r/^Not in the total: /
+    note = "#dashboard-wealth [data-role='wealth-card-excluded-short']"
+    assert text(view, note <> " [data-role='wealth-card-excluded']") =~ ~r/^Not in the total: /
 
-    assert has_element?(
-             view,
-             note <> " .data-note__actions a[data-role='wealth-card-excluded-link']",
-             "Details in Wealth →"
-           )
+    assert text(view, note <> " [data-role='wealth-card-excluded-brief']") ==
+             "Not all in the total"
+
+    assert has_element?(view, "#dashboard-wealth .widget__foot > a", "In Wealth →")
 
     # Sprint 32 L2 (board ux-design-2026-11-25-sprint32/07 ① 3): the
     # findings are a list, each finding's link the start of its own row,

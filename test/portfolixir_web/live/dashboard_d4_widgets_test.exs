@@ -533,7 +533,9 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
   #   default, 3M on ?period=3m; no chart, no strip, no compact form.
   #   The companions' own test: dashboard_m_companions_test.exs.
   # - L: the total, its change over the period (the same TTWROR) and the
-  #   value's course over the period as a line; no strip.
+  #   value's course over the period; no strip. Since Sprint 38 K2 also
+  #   the M's companions, each in its slot, the course on the shared plot
+  #   (its own test: dashboard_course_tiles_test.exs).
   # - Sprint 31's strip of four answers is drawn at no size.
   # - S (the template's until Sprint 33): dashboard_widget_figures_test.exs.
   test "„Gesamtwert“ at M draws three figures and at L the figure with its course",
@@ -577,7 +579,7 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
     assert text(Floki.find(l, "[data-role='card-period-change']")) ==
              percent(one_year["ttwror"]) <> " TTWROR · 1Y"
 
-    assert [_line] = Floki.find(l, "svg[id^='dashboard-wealth-line']")
+    assert [_course] = Floki.find(l, "figure[id^='dashboard-wealth-course'][data-chart='course']")
 
     today = Clock.today()
     from = today |> Date.shift(month: -3) |> Date.add(1) |> Date.to_iso8601()
@@ -801,7 +803,10 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
   #   S's brief words, the sentence for a screen reader and the tooltip,
   #   no link of its own: the sentence cut at the desk („Nicht in der
   #   Summe: 3 V…“) and wrapped it pushed the companions out of the tile.
-  # - L: the full note, as the Overview drew it (Sprint 31's M, read as L).
+  # - L: since Sprint 38 K2 (ADR-0062's amendment of 2026-12-08, point 2)
+  #   the brief words too, the whole note with its names for a screen
+  #   reader and the tooltip (until then the full note, as the Overview
+  #   drew it).
   test "„Gesamtwert“ says what the total leaves out in one line at S", %{conn: conn} do
     world = seed()
 
@@ -849,10 +854,14 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
     large = store!([{"total_value", "L", 1, 1}])
     doc = loaded(conn, "/dashboards/#{large.id}")
 
-    assert text(Floki.find(doc, "#dashboard-wealth [data-role='wealth-card-excluded']")) =~
-             "USD Settlement"
+    short = Floki.find(doc, "#dashboard-wealth [data-role='wealth-card-excluded-short']")
 
-    assert Floki.find(doc, "#dashboard-wealth [data-role='wealth-card-excluded-short']") == []
+    assert text(Floki.find(short, "[data-role='wealth-card-excluded']")) =~ "USD Settlement"
+
+    assert text(Floki.find(short, "[data-role='wealth-card-excluded-brief']")) ==
+             "Not all in the total"
+
+    assert Floki.find(short, "a") == []
   end
 
   # User story (Sprint 31 closing act, DS2; board

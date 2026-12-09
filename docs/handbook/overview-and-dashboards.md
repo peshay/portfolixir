@@ -407,7 +407,10 @@ for you (issue #1122). When the total leaves nothing out, there is no note;
 where Wealth remembers another view all the same, one quiet line under the
 total says so (issue #1222). Two securities of one name in the note are
 each named with what tells them apart, "Twin Fonds · ISIN DE0000000201"
-(issue #1320). The wide widget no longer carries the **key-figure strip**
+(issue #1320). Since Sprint 38 every size says the note in brief on the
+footer's line, "Not all in the total"; the whole note, as quoted above, is
+its tooltip and what a screen reader reads, and the footer's "In Wealth →"
+is its link (ADR-0062's amendment of 2026-12-08, point 2). The wide widget no longer carries the **key-figure strip**
 of issue #798 (TTWROR with IRR, cash quote, last booking, quote
 freshness): since Sprint 32 each size shows more of the total, not four
 other answers in its frame (board ux-design-2026-11-25-sprint32/01 ④);
