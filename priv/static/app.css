@@ -15955,6 +15955,21 @@ a.widget-row:hover .widget-row__label {
   }
 }
 /* --- S34 G2 sale review brief end --- */
+/* „Beitrag je Position“ counts the rows its wide form leaves out on the
+   footer's line, beside the link, as „Verkaufsrückblick“ L says its brief
+   words (Sprint 38's closing act, the UAT persona: under the rows a
+   taller neighbour's tracks cut the count). The compact form lists its
+   own five and counts none. */
+.widget__foot-line:has(> .contribution-widget-more) {
+  display: none;
+}
+
+@container dashboard (width >= 720px) {
+  .dashboard-grid > .dashboard-widget[data-widget-kind="contribution"] > .widget__foot > .widget__foot-line:has(> .contribution-widget-more) {
+    display: block;
+    flex: 0 1 auto;
+  }
+}
 
 /* --- S31 D5 begin --- */
 /* ===== One period above every dashboard (ADR-0062 §5, §6; idea board

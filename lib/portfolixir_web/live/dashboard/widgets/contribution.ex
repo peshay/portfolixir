@@ -159,10 +159,15 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Contribution do
         <div class={["contribution-widget-rows", "contribution-widget-rows--" <> String.downcase(@item.size)]}>
           <.rows rows={@rows} largest={@largest} size={@item.size} signed={@item.size == "L"} currency={@contribution && @contribution.base_currency} />
         </div>
-        <p :if={@hidden > 0} class="hint" data-role="contribution-widget-more">
-          <%= ngettext("%{count} more in the list", "%{count} more in the list", @hidden) %>
-        </p>
       <% end %>
+      <%!-- The count of the rows the wide form leaves out stands on the
+           footer's line, which the row's tiles share and none cuts; under
+           the rows a taller neighbour's tracks cut it (the closing act's
+           UAT persona, at 1200 px). The compact form lists its own five
+           and counts none. --%>
+      <:foot :if={@hidden > 0 and @item.size != "row"}>
+        <span class="contribution-widget-more" data-role="contribution-widget-more"><%= ngettext("%{count} more in the list", "%{count} more in the list", @hidden) %></span>
+      </:foot>
       <:compact>
         <.rows rows={@compact_rows} largest={@largest} size="L" currency={@contribution && @contribution.base_currency} />
       </:compact>
