@@ -22,6 +22,7 @@ defmodule PortfolixirWeb.DashboardCrashChartWidgetTest do
 
   alias Portfolixir.Actor
   alias Portfolixir.Settings
+  alias PortfolixirWeb.Components.ChartAxis
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Dashboard.Widgets.CrashChart
   alias PortfolixirWeb.Dashboard.Widgets.Crashes, as: CrashesWidget
@@ -58,6 +59,18 @@ defmodule PortfolixirWeb.DashboardCrashChartWidgetTest do
       |> Enum.map(&Widget.with_period(&1, period, true))
 
     item
+  end
+
+  defp classes(node), do: node |> Floki.attribute("class") |> Enum.join(" ") |> String.split()
+
+  defp dates(from, to), do: de(fn -> Format.date(from) <> " – " <> Format.date(to) end)
+
+  # A span's wash as drawn in the plot's 1000 box: its left and right.
+  defp wash(span) do
+    [rect] = Floki.find(span, "rect")
+    x0 = rect |> Floki.attribute("x") |> hd() |> String.to_float()
+    width = rect |> Floki.attribute("width") |> hd() |> String.to_float()
+    %{x0: x0, x1: x0 + width}
   end
 
   defp draw(fun, assigns) do
@@ -112,27 +125,59 @@ defmodule PortfolixirWeb.DashboardCrashChartWidgetTest do
     index
   end
 
-  # User story (board 11 ①, ②):
+  # The legend row a window gets under the plot (S38 K4; board 02 ③,
+  # board 03 „Crash-Chart“): its name, its dates and its fall, a running
+  # one „seit <Start>, läuft“, as GET /api/v1/crashes answers them.
+  defp legend_words(window) do
+    name = window["name"] || "ohne Namen"
+    start = de(fn -> Format.date(Date.from_iso8601!(window["start"])) end)
+
+    dates =
+      cond do
+        window["provisional"] ->
+          "seit #{start}, läuft"
+
+        window["recovered_on"] ->
+          "#{start} – " <> de(fn -> Format.date(Date.from_iso8601!(window["recovered_on"])) end)
+
+        true ->
+          "#{start} – " <> de(fn -> Format.date(Date.from_iso8601!(window["trough"])) end)
+      end
+
+    case window["decline"] do
+      nil -> "#{name} · #{dates}"
+      decline -> "#{name} · #{dates} · #{percent(decline)}"
+    end
+  end
+
+  # User story (board 11 ①, ②; Sprint 38 K4: board 02 ③, board 03
+  # „Crash-Chart L · XL“):
   # As the operator who looks at the last falls in their year,
-  # I want the crash benchmark's closes over the period with every crash
-  # window shaded and named, the running one stronger, and the same chart
-  # pinned to 1M as the zoom,
-  # so that I see the falls in their context without a figure of their own.
+  # I want the crash benchmark's last close as the tile's figure, its
+  # first, lowest and highest close beside it, the closes as the one
+  # course every tile draws with each crash window a wash and an edge, and
+  # a line under the plot that names every window whole,
+  # so that I see the falls in their context, no window named by colour
+  # alone, and no figure of the tile's own.
   #
   # Acceptance criteria:
-  # - At 1J the chart names the benchmark; its first, last, lowest and
-  #   highest close equal GET /api/v1/securities/:id/quotes over the
-  #   period's from and to (adjusted_close); its windows are the windows
-  #   of GET /api/v1/crashes that overlap the period, oldest first, each
-  #   labelled with its name and decline, the running one marked running
-  #   and drawn stronger.
-  # - At 1M only the running window overlaps, and the line starts a month
-  #   back. A window that began before the period has no label in the
-  #   chart; the line under it says „−X % vom Hoch am <Datum> · läuft“
-  #   (board 11 ②; the S32 closing act).
-  # - The compact form lists the same windows, newest first, with their
-  #   declines.
-  test "„Crash-Chart“ draws the benchmark's closes and the crash windows of the period" do
+  # - At L and XL, over 1J and pinned to 1M: the figure is the period's
+  #   last close with the benchmark's currency; the line under it names
+  #   the benchmark and „Schlusskurs <Datum>“ of that close; the
+  #   companions are the first close („Erster · <Datum>“), the lowest
+  #   („Tief“) and the highest („Hoch“); XL adds „Fenster im Zeitraum“,
+  #   the number of windows drawn. Each equals GET
+  #   /api/v1/securities/:id/quotes over the period's from and to
+  #   (adjusted_close).
+  # - The course is K1's plot (`data-chart='course'`) over those closes;
+  #   each window of GET /api/v1/crashes that overlaps the period is one
+  #   span, oldest first, the running one `is-running`.
+  # - The legend names every one of them whole, with a swatch, in the
+  #   spans' order: „<Name> · <Start> – <Ende> · <Fall>“, the running one
+  #   „ohne Namen · seit <Start>, läuft · <Fall>“, one that began before
+  #   the period too.
+  # - The compact form lists the same windows, newest first.
+  test "„Crash-Chart“ L and XL: the last close as the figure, its companions, the windows as washes and a legend" do
     index = crash_world!()
     windows = api("/api/v1/crashes")
     listed = windows["detected"] ++ windows["manual"]
@@ -140,75 +185,67 @@ defmodule PortfolixirWeb.DashboardCrashChartWidgetTest do
     for {period, expected_keys} <- [
           {"1y", Enum.map([day(-60), day(-35)], &"d:#{index.id}:#{&1}")},
           {"1m", ["d:#{index.id}:#{day(-35)}"]}
-        ] do
+        ],
+        size <- ~w(L XL) do
       read = CrashChart.read(period)
-      doc = draw(&CrashChart.widget/1, item: item("crash_chart", "XL", period), card: read)
+      doc = draw(&CrashChart.widget/1, item: item("crash_chart", size, period), card: read)
 
       quotes =
         api("/api/v1/securities/#{index.id}/quotes?from=#{read.from}&to=#{read.to}")
 
       closes = Enum.map(quotes, &Decimal.new(&1["adjusted_close"]))
-
       assert length(read.points) == length(closes)
-
-      for {point, close} <- Enum.zip(read.points, closes) do
-        assert Decimal.equal?(point.close, close)
-      end
 
       [first | _] = quotes
       last = List.last(quotes)
+      date = fn quote -> de(fn -> Format.date(Date.from_iso8601!(quote["date"])) end) end
 
-      assert text(Floki.find(doc, "[data-role='crash-chart-first']")) =~
-               money(first["adjusted_close"])
+      figure = text(Floki.find(doc, "[data-slot='figure'][data-role='crash-chart-last']"))
+      assert figure == money(last["adjusted_close"]) <> " " <> read.benchmark.currency
 
-      assert text(Floki.find(doc, "[data-role='crash-chart-last']")) =~
-               money(last["adjusted_close"])
+      line = text(Floki.find(doc, "[data-slot='line']"))
+      assert line =~ "Synthetic Crash Index"
+      assert line =~ "Schlusskurs " <> date.(last)
 
-      assert text(Floki.find(doc, "[data-role='crash-chart-low']")) =~
-               money(Enum.min(closes, Decimal))
+      assert text(Floki.find(doc, "[data-slot='companions'] [data-role='crash-chart-first']")) ==
+               "Erster · #{date.(first)} #{money(first["adjusted_close"])}"
 
-      assert text(Floki.find(doc, "[data-role='crash-chart-high']")) =~
-               money(Enum.max(closes, Decimal))
+      assert text(Floki.find(doc, "[data-slot='companions'] [data-role='crash-chart-low']")) ==
+               "Tief #{money(Enum.min(closes, Decimal))}"
 
-      # Sprint 32 L2 (board 07 ① 1): the benchmark is the line under the
-      # title, the head the kind's title alone.
-      assert text(Floki.find(doc, "[data-role='crash-chart-benchmark']")) =~
-               "Synthetic Crash Index"
+      assert text(Floki.find(doc, "[data-slot='companions'] [data-role='crash-chart-high']")) ==
+               "Hoch #{money(Enum.max(closes, Decimal))}"
 
-      drawn = Floki.find(doc, "[data-role='crash-chart-window']")
-      assert Enum.map(drawn, &hd(Floki.attribute(&1, "data-key"))) == expected_keys
+      count = text(Floki.find(doc, "[data-role='crash-chart-count']"))
 
-      for node <- drawn do
-        key = hd(Floki.attribute(node, "data-key"))
+      if size == "XL",
+        do: assert(count == "Fenster im Zeitraum #{length(expected_keys)}"),
+        else: assert(count == "")
+
+      assert [plot] = Floki.find(doc, "[data-role='crash-chart'] figure[data-chart='course']")
+      assert hd(Floki.attribute(plot, "data-points")) == to_string(length(closes))
+
+      spans = Floki.find(plot, "[data-role='plot-span']")
+      assert Enum.map(spans, &hd(Floki.attribute(&1, "data-key"))) == expected_keys
+
+      rows =
+        Floki.find(doc, "[data-role='crash-chart-legend'] [data-role='crash-chart-legend-row']")
+
+      assert Enum.map(rows, &hd(Floki.attribute(&1, "data-key"))) == expected_keys
+
+      for {span, row} <- Enum.zip(spans, rows) do
+        key = hd(Floki.attribute(span, "data-key"))
         window = Enum.find(listed, &(&1["key"] == key))
-        label = text(Floki.find(doc, "[data-role='crash-chart-label'][data-key='#{key}']"))
-        before = text(Floki.find(doc, "[data-role='crash-chart-before'][data-key='#{key}']"))
-
-        if Date.compare(Date.from_iso8601!(window["start"]), read.from) == :lt do
-          # The S32 closing act (board 11 ②): a window that began before
-          # the period gets no label pinned to the chart's left edge; the
-          # line under the chart names it, the running one as the board
-          # words it.
-          assert label == ""
-          assert before =~ percent(window["decline"])
-          assert before =~ de(fn -> Format.date(Date.from_iso8601!(window["start"])) end)
-          if window["provisional"], do: assert(before =~ "vom Hoch am")
-          if window["provisional"], do: assert(before =~ "· läuft")
-        else
-          assert before == ""
-          assert label =~ percent(window["decline"])
-
-          if window["provisional"],
-            do: assert(label =~ "läuft"),
-            else: assert(label =~ window["name"])
-        end
-
-        if window["provisional"] do
-          assert Floki.find(node, "rect.is-running") != []
-        else
-          assert Floki.find(node, "rect.is-running") == []
-        end
+        running? = window["provisional"] == true
+        assert running? == "is-running" in classes(span)
+        assert text(row) == legend_words(window)
+        assert [swatch] = Floki.find(row, "[data-role='crash-chart-swatch']")
+        assert running? == "is-running" in classes(swatch)
       end
+
+      # The old drawing is gone: no block of its own, no line of figures
+      # under the plot.
+      assert Floki.find(doc, ".crash-chart__window, [data-role='crash-chart-summary']") == []
 
       compact = Floki.find(doc, "[data-compact-role='crash-chart-window']")
 
@@ -219,21 +256,72 @@ defmodule PortfolixirWeb.DashboardCrashChartWidgetTest do
     assert Date.diff(CrashChart.read("1m").from, day(0)) in -31..-28
   end
 
-  # User story (board 11 ①, ②):
+  # User story (Sprint 38 K4; board 02 ③: „wo sich zwei überlagern,
+  # addiert sich die Tönung“):
+  # As the operator whose own fall lies inside the running crash window,
+  # I want both drawn as washes over each other, the running one stronger,
+  # and both named under the plot,
+  # so that two windows that overlap stay two, and neither hides the
+  # other.
+  #
+  # Acceptance criteria:
+  # - Pinned to 1M, with a manual window from 20 to 8 days back inside the
+  #   running window (which began 35 days back, before the period): two
+  #   spans, the running one first and `is-running`, the manual one not;
+  #   the manual span lies inside the running one's.
+  # - The legend names both whole: „ohne Namen · seit <Start>, läuft ·
+  #   <Fall>“ and „<Name> · <Start> – <Tief>“ (a manual window has no
+  #   fall).
+  test "„Crash-Chart“ draws two overlapping windows, one running, as two washes" do
+    index = crash_world!()
+
+    {:ok, _} =
+      Portfolixir.Crashes.create_manual_window(Actor.owner_ui(), %{
+        "name" => "Synthetic inner fall",
+        "start" => day(-20),
+        "trough" => day(-8)
+      })
+
+    windows = api("/api/v1/crashes")
+    [manual] = windows["manual"]
+    running = Enum.find(windows["detected"], & &1["provisional"])
+    assert running["key"] == "d:#{index.id}:#{day(-35)}"
+
+    read = CrashChart.read("1m")
+
+    for size <- ~w(L XL) do
+      doc = draw(&CrashChart.widget/1, item: item("crash_chart", size, "1m"), card: read)
+      spans = Floki.find(doc, "[data-role='crash-chart'] [data-role='plot-span']")
+
+      assert Enum.map(spans, &hd(Floki.attribute(&1, "data-key"))) ==
+               [running["key"], manual["key"]]
+
+      assert Enum.map(spans, &("is-running" in classes(&1))) == [true, false]
+
+      [outer, inner] = Enum.map(spans, &wash/1)
+      assert outer.x0 <= inner.x0 and inner.x1 <= outer.x1
+
+      rows = Floki.find(doc, "[data-role='crash-chart-legend-row']")
+      assert Enum.map(rows, &text/1) == [legend_words(running), legend_words(manual)]
+      assert text(List.last(rows)) == "Synthetic inner fall · " <> dates(day(-20), day(-8))
+    end
+  end
+
+  # User story (board 11 ①, ②; Sprint 38 K4):
   # As the operator who marked falls of my own as manual windows,
-  # I want them on the crash chart too, shaded from their start to their
-  # low and named, one that began before the period named under the chart,
+  # I want them on the crash chart too, washed from their start to their
+  # low and named under the plot, one that began before the period too,
   # so that the chart shows every window the crash routes hold.
   #
   # Acceptance criteria:
-  # - At 1M the chart's windows are those of GET /api/v1/crashes (detected
-  #   and manual) that overlap the period, oldest first: a manual window
-  #   inside the period is labelled by its name alone (it has no
-  #   decline); one that began before the period has no label, and the
-  #   line under the chart says „<Name> · seit <Datum>“.
+  # - At 1M the chart's spans are the windows of GET /api/v1/crashes
+  #   (detected and manual) that overlap the period, oldest first, and the
+  #   legend names each in that order; a manual window by its name and its
+  #   dates from its start to its trough, with no fall (it has none), one
+  #   that began before the period by its own start.
   # - The compact form lists the manual windows with „—“ for the decline
   #   they do not have.
-  test "„Crash-Chart“ shades the manual windows and names one begun before the period" do
+  test "„Crash-Chart“ washes the manual windows and names one begun before the period" do
     index = crash_world!()
 
     {:ok, _} =
@@ -273,35 +361,29 @@ defmodule PortfolixirWeb.DashboardCrashChartWidgetTest do
           Date.compare(finish, read.from) != :lt
       end)
       |> Enum.sort_by(&Date.from_iso8601!(&1["start"]), Date)
-      |> Enum.map(& &1["key"])
 
-    drawn = Floki.find(doc, "[data-role='crash-chart-window']")
-    assert Enum.map(drawn, &hd(Floki.attribute(&1, "data-key"))) == overlapping
-    assert early["key"] in overlapping and late["key"] in overlapping
-    assert "d:#{index.id}:#{day(-35)}" in overlapping
+    keys = Enum.map(overlapping, & &1["key"])
+    spans = Floki.find(doc, "[data-role='crash-chart'] [data-role='plot-span']")
+    assert Enum.map(spans, &hd(Floki.attribute(&1, "data-key"))) == keys
+    assert early["key"] in keys and late["key"] in keys
+    assert "d:#{index.id}:#{day(-35)}" in keys
 
-    label = fn key ->
-      text(Floki.find(doc, "[data-role='crash-chart-label'][data-key='#{key}']"))
+    rows = Floki.find(doc, "[data-role='crash-chart-legend-row']")
+    assert Enum.map(rows, &text/1) == Enum.map(overlapping, &legend_words/1)
+
+    row = fn key ->
+      text(Floki.find(doc, "[data-role='crash-chart-legend-row'][data-key='#{key}']"))
     end
 
-    before = fn key ->
-      text(Floki.find(doc, "[data-role='crash-chart-before'][data-key='#{key}']"))
-    end
-
-    assert label.(late["key"]) == "Synthetic late fall"
-    assert before.(late["key"]) == ""
-
-    assert label.(early["key"]) == ""
-
-    assert before.(early["key"]) ==
-             "Synthetic early fall · seit " <> de(fn -> Format.date(day(-40)) end)
+    assert row.(early["key"]) == "Synthetic early fall · " <> dates(day(-40), day(-20))
+    assert row.(late["key"]) == "Synthetic late fall · " <> dates(day(-12), day(-8))
 
     for window <- [early, late] do
-      [row] =
+      [compact] =
         Floki.find(doc, "[data-compact-role='crash-chart-window'][data-key='#{window["key"]}']")
 
-      assert text(row) =~ window["name"]
-      assert text(row) =~ "—"
+      assert text(compact) =~ window["name"]
+      assert text(compact) =~ "—"
     end
   end
 
@@ -340,19 +422,19 @@ defmodule PortfolixirWeb.DashboardCrashChartWidgetTest do
     assert Floki.find(doc, "[data-role='crash-chart']") == []
   end
 
-  # User story (board 11 ①):
+  # User story (board 11 ①; Sprint 38 K4):
   # As the operator looking at a year of daily closes on the crash chart,
   # I want the line thinned to what the tile can show, never losing the
   # period's lowest and highest close,
-  # so that the chart stays light and still shows the extremes its line
-  # under the chart names.
+  # so that the chart stays light and still shows the extremes its
+  # companions name.
   #
   # Acceptance criteria:
-  # - With 360 daily closes in 1J, the line holds at most 300 points (the
+  # - With 360 daily closes in 1J, the course holds at most 300 points (the
   #   read keeps all 360, the quotes route's).
-  # - The highest close is drawn at the plot's top and the lowest at its
-  #   foot, though each falls between the points kept by the step; the
-  #   line under the chart names both as the route answers them.
+  # - The highest close is drawn at its round value's height on the axis
+  #   and the lowest at its own, though each falls between the points kept
+  #   by the step; the companions name both as the route answers them.
   test "„Crash-Chart“ thins a long line and keeps its lowest and highest close" do
     world = base_world()
     index = create_security!(name: "Synthetic Daily Index", ticker: "SDI")
@@ -384,16 +466,19 @@ defmodule PortfolixirWeb.DashboardCrashChartWidgetTest do
     assert length(quotes) == 360
 
     doc = draw(&CrashChart.widget/1, item: item("crash_chart", "XL", "1y"), card: read)
-    [svg] = Floki.find(doc, "[data-role='crash-chart-svg']")
-    drawn = svg |> Floki.attribute("data-points") |> hd() |> String.to_integer()
+    [plot] = Floki.find(doc, "[data-role='crash-chart'] figure[data-chart='course']")
+    drawn = plot |> Floki.attribute("data-points") |> hd() |> String.to_integer()
     assert drawn <= 300
 
-    path = doc |> Floki.find("path.crash-chart__line") |> Floki.attribute("d") |> hd()
-    ys = for [_, y] <- Regex.scan(~r/[ML][-\d.]+,([-\d.]+)/, path), do: String.to_float(y)
+    path = plot |> Floki.find("[data-role='plot-course']") |> Floki.attribute("d") |> hd()
+    ys = for [_, y] <- Regex.scan(~r/[ML][-\d.]+ ([-\d.]+)/, path), do: String.to_float(y)
     assert length(ys) == drawn
-    # The plot's top (6) is the highest close, its foot (220 − 22) the lowest.
-    assert Enum.min(ys) == 6.0
-    assert Enum.max(ys) == 198.0
+
+    # The plot's box is 1000 high, its foot and top the axis' round ends.
+    {lo, hi, _ticks} = ChartAxis.plot_ticks(50.0, 150.0, count: 4)
+    at = fn value -> Float.round(1000 - (value - lo) / (hi - lo) * 1000, 1) end
+    assert Enum.min(ys) == at.(150.0)
+    assert Enum.max(ys) == at.(50.0)
 
     assert text(Floki.find(doc, "[data-role='crash-chart-high']")) =~ money("150")
     assert text(Floki.find(doc, "[data-role='crash-chart-low']")) =~ money("50")

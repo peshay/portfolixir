@@ -124,6 +124,41 @@ defmodule PortfolixirWeb.Components.ChartPlotTest do
     assert length(Floki.find(doc, ".chart-plot__span-edge")) == 4
   end
 
+  # Acceptance criteria (Sprint 38 K4, the crash chart's period):
+  # - With a `domain` wider than the points, the time axis spans the
+  #   domain: the course starts where its first point stands, and a span
+  #   between the domain's first day and the first point is drawn there.
+  # - A domain narrower than the points never cuts one off.
+  test "a domain wider than the points spans the time axis" do
+    assigns = %{
+      points: points(~w(100 90 95), ~D[2026-02-01], 30),
+      spans: [%{from: ~D[2026-01-05], to: ~D[2026-01-20], key: "early"}]
+    }
+
+    doc =
+      ~H"""
+      <ChartPlot.course id="d" label="Verlauf" points={@points} unit={{:money, "EUR"}} spans={@spans} domain={{~D[2026-01-01], ~D[2026-04-11]}} />
+      """
+      |> rendered_to_string()
+      |> Floki.parse_fragment!()
+
+    assert [span] = Floki.find(doc, "[data-role='plot-span'][data-key='early']")
+    [rect] = Floki.find(span, "rect")
+    assert Floki.attribute(rect, "x") == ["40.0"]
+    path = doc |> Floki.find("[data-role='plot-course']") |> Floki.attribute("d") |> hd()
+    assert path =~ ~r/^M310\.0 /
+
+    narrow =
+      ~H"""
+      <ChartPlot.course id="n" label="Verlauf" points={@points} unit={{:money, "EUR"}} domain={{~D[2026-02-15], ~D[2026-03-01]}} />
+      """
+      |> rendered_to_string()
+      |> Floki.parse_fragment!()
+
+    path = narrow |> Floki.find("[data-role='plot-course']") |> Floki.attribute("d") |> hd()
+    assert path =~ ~r/^M0\.0 / and path =~ ~r/L1000\.0 [\d.]+$/
+  end
+
   # The one pure function the round ticks come from (K1).
   test "the value axis takes round steps and reaches its foot and top" do
     assert {82_000.0, 90_000.0, {ticks, 2000.0}} = ChartAxis.plot_ticks(82_400, 88_307.02)

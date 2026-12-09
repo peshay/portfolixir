@@ -14,15 +14,16 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
   closes in their display basis, `Portfolixir.Catalog.Quotes.adjusted_range/3`
   (`GET /api/v1/securities/:security_id/quotes`, its `adjusted_close`),
   from the period's first day to today (`Portfolixir.Dashboards.Widgets.source_params/3`).
-  Under it the period's first and last close, its lowest and its highest,
-  so a screen reader and a test read what the line draws.
-
-  The labels (the S32 closing act; board 11 ①, ②) stand above the plot
-  in the page's type, so they keep 12 px however the chart scales; each
-  runs from its window's start to the next label's and is cut there, so
-  none overprints another. A window that began before the period has no
-  label pinned to the left edge: the line under the chart names it, the
-  running one „−11,2 % vom Hoch am 28.10. · läuft“.
+  The tile (Sprint 38 K4; ADR-0062's amendment of 2026-12-08, points 1
+  and 2; boards 02 ③ and 03 of `ux-design-2026-12-08-sprint38/`): the
+  period's last close as the figure, the benchmark and that close's date
+  as its line, the first, the lowest and the highest close as companions
+  (XL: and the number of windows in the period). Under them the closes as
+  the one course every tile draws (`PortfolixirWeb.Components.ChartPlot`),
+  each window a wash with an edge at its start and its end, the running
+  one stronger, and a legend under the plot that names every window whole
+  with its dates and its fall, each with its wash as a swatch, so none is
+  named by colour alone.
 
   No verdict (ADR-0058 §8): the chart shows prices and names no action.
   """
@@ -33,16 +34,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
   alias Portfolixir.Clock
   alias Portfolixir.Crashes
   alias Portfolixir.Dashboards.Widgets
+  alias PortfolixirWeb.Components.ChartPlot
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Format
 
   @max_points 300
-  @width 640
-  @height 220
-  @left 8
-  @right 8
-  @top 6
-  @bottom 22
 
   # -- the read -----------------------------------------------------------------
 
@@ -142,7 +138,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
     assigns =
       assigns
       |> assign(:ready, ready)
-      |> assign(:chart, if(ready, do: geometry(assigns.card), else: nil))
       |> assign(:summary, if(ready, do: summary(assigns.card.points), else: nil))
 
     ~H"""
@@ -160,10 +155,44 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
         <%= gettext("The crash benchmark's stored closes over the period, split-adjusted, in its own currency. Red: a crash window as the rule detects it on every read — it opens when the close falls 10% or more below its last high and closes when it is back at that high; the running one stronger. A manual window is shaded from its start to its low.") %>
       </:info>
       <:shared>
-        <%!-- Sprint 32 L2 (board 07 ① 1): the head holds the kind's title
-             alone, so a long fund name never cuts it; the benchmark is the
-             line under it. --%>
-        <p :if={match?(%{state: :ok}, @card)} class="widget-subline" data-role="crash-chart-benchmark" data-slot="line" data-name-slot>
+        <%!-- Sprint 38 K4 (board 03 „Crash-Chart L · XL“): the period's
+             last close as the figure, the benchmark and that close's date
+             as its line, the first, the lowest and the highest close as
+             companions; XL adds the number of windows in the period. The
+             benchmark is a name slot: a long fund name gives way on the
+             line, whole in its tooltip (Sprint 32 L2: the head holds the
+             kind's title alone). --%>
+        <Widget.short :if={@ready} role="crash-chart-last">
+          <:figure>
+            <Widget.figure size={:m}>
+              <%= Format.money(@summary.last.close) %>
+              <:unit><%= @card.benchmark.currency %></:unit>
+            </Widget.figure>
+          </:figure>
+          <:line>
+            <span data-role="crash-chart-benchmark" data-name-slot title={@card.benchmark.name}><%= @card.benchmark.name %></span>
+            <span>· <%= pgettext("crash chart", "Close %{date}", date: Format.date(@summary.last.date)) %></span>
+          </:line>
+          <:companion>
+            <Widget.companions>
+              <:cell label={gettext("First · %{date}", date: Format.date(@summary.first.date))} role="crash-chart-first">
+                <%= Format.money(@summary.first.close) %>
+              </:cell>
+              <:cell label={pgettext("crash", "Low")} role="crash-chart-low"><%= Format.money(@summary.low.close) %></:cell>
+              <:cell label={pgettext("crash", "High")} role="crash-chart-high"><%= Format.money(@summary.high.close) %></:cell>
+              <:cell :if={@item.size == "XL"} label={gettext("Windows in the period")} role="crash-chart-count">
+                <%= length(@card.windows) %>
+              </:cell>
+            </Widget.companions>
+          </:companion>
+        </Widget.short>
+        <p
+          :if={match?(%{state: :ok}, @card) and not @ready}
+          class="widget-subline"
+          data-role="crash-chart-benchmark"
+          data-slot="line"
+          data-name-slot
+        >
           <%= @card.benchmark.name %>
         </p>
         <p :if={is_nil(@card)} class="section-skeleton" aria-busy="true" data-role="crash-chart-skeleton"></p>
@@ -177,56 +206,39 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
           <%= gettext("Too few closes of the crash benchmark in this period to draw a line.") %>
         </p>
       </:shared>
-      <figure :if={@ready} class="crash-chart" data-role="crash-chart">
-        <%!-- The S32 closing act (board 11 ①, ②): the labels stand above
-             the plot in the page's type, never scaled with it, each from
-             its window's start to the next label's, cut there; a window
-             that began before the period has none here, the line under
-             the chart names it. --%>
-        <div :if={@chart.labels != []} class="crash-chart__labels">
-          <span
-            :for={label <- @chart.labels}
-            class={["crash-chart__label", label.running && "is-running"]}
-            style={"left: #{label.left}%; max-width: #{label.room}%;"}
-            title={label.text}
-            data-role="crash-chart-label"
-            data-key={label.key}
-            data-name-slot
-          ><%= label.text %></span>
+      <%!-- Sprint 38 K4 (board 02 ③; ADR-0062's amendment of 2026-12-08,
+           point 1): the closes as the one course every tile draws, on
+           K1's plot, filling the body above the legend; each window a
+           wash with an edge at its start and its end, the running one
+           stronger, never a block. The line under the plot names every
+           window whole, each with its wash as a swatch, so none is named
+           by colour alone. --%>
+      <div :if={@ready} class="crash-chart" data-role="crash-chart">
+        <div class="crash-chart__plot" data-plot-slot>
+          <ChartPlot.course
+            id={"dashboard-crash-chart-plot" <> @item.uid}
+            label={gettext("%{benchmark} from %{from} to %{to}", benchmark: @card.benchmark.name, from: Format.date(@card.from), to: Format.date(@card.to))}
+            points={plot_points(@card.points)}
+            unit={{:money, @card.benchmark.currency}}
+            domain={{@card.from, @card.to}}
+            spans={Enum.map(@card.windows, &span/1)}
+          />
         </div>
-        <svg
-          class="crash-chart__plot"
-          viewBox={"0 0 #{@chart.width} #{@chart.height}"}
-          preserveAspectRatio="none"
-          role="img"
-          aria-label={gettext("%{benchmark} from %{from} to %{to}", benchmark: @card.benchmark.name, from: Format.date(@card.from), to: Format.date(@card.to))}
-          data-role="crash-chart-svg"
-          data-points={length(@chart.points)}
-        >
-          <g :for={window <- @chart.windows} data-role="crash-chart-window" data-key={window.key}>
-            <rect
-              class={["crash-chart__window", window.running && "is-running"]}
-              x={window.x}
-              y={@chart.top}
-              width={window.width}
-              height={@chart.plot_height}
-            />
-          </g>
-          <path class="crash-chart__line" d={@chart.path} fill="none" />
-        </svg>
-        <figcaption class="crash-chart__summary" data-role="crash-chart-summary">
-          <span
-            :for={window <- @chart.before}
-            class="crash-chart__before"
-            data-role="crash-chart-before"
+        <ul :if={@card.windows != []} class="crash-chart__legend" data-role="crash-chart-legend">
+          <li
+            :for={window <- @card.windows}
+            class="crash-chart__legend-row"
+            data-role="crash-chart-legend-row"
             data-key={window.key}
-          ><%= before(window) %></span>
-          <span data-role="crash-chart-first"><%= Format.date(@summary.first.date) %>: <%= Format.money(@summary.first.close) %></span>
-          <span data-role="crash-chart-low"><%= gettext("Low %{value}", value: Format.money(@summary.low.close)) %></span>
-          <span data-role="crash-chart-high"><%= gettext("High %{value}", value: Format.money(@summary.high.close)) %></span>
-          <span data-role="crash-chart-last"><%= Format.date(@summary.last.date) %>: <%= Format.money(@summary.last.close) %> <%= @card.benchmark.currency %></span>
-        </figcaption>
-      </figure>
+          >
+            <span
+              class={["crash-chart__swatch", window.running && "is-running"]}
+              data-role="crash-chart-swatch"
+              aria-hidden="true"
+            ></span><span class="crash-chart__legend-words"><%= legend(window) %></span>
+          </li>
+        </ul>
+      </div>
       <:compact>
         <Widget.row
           :for={window <- if(@ready, do: Enum.reverse(@card.windows), else: [])}
@@ -238,9 +250,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
           <:sub><%= dates(window) %></:sub>
           <:figure><span class="is-negative"><%= percent(window.decline) %></span></:figure>
         </Widget.row>
-        <p :if={@ready} class="hint" data-compact-role="crash-chart-last">
-          <%= Format.date(@summary.last.date) %>: <%= Format.money(@summary.last.close) %> <%= @card.benchmark.currency %>
-        </p>
       </:compact>
     </Widget.frame>
     """
@@ -258,91 +267,15 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
     }
   end
 
-  # The drawing: floats only as coordinates, from the Decimal closes; the
-  # line thinned to about `@max_points`, its first, last, lowest and
-  # highest point kept.
-  defp geometry(card) do
-    points = thin(card.points)
-    summary = summary(card.points)
-    low = Decimal.to_float(summary.low.close)
-    high = Decimal.to_float(summary.high.close)
-    span = max(Date.diff(card.to, card.from), 1)
-    plot_width = @width - @left - @right
-    plot_height = @height - @top - @bottom
+  # The course the plot draws: the closes thinned to about `@max_points`,
+  # their first, last, lowest and highest kept, as the plot's points.
+  defp plot_points(points), do: points |> thin() |> Enum.map(&%{date: &1.date, value: &1.close})
 
-    x = fn date ->
-      @left + Date.diff(clamp(date, card.from, card.to), card.from) / span * plot_width
-    end
-
-    y = fn close ->
-      range = if high == low, do: 1.0, else: high - low
-      @top + (high - Decimal.to_float(close)) / range * plot_height
-    end
-
-    path =
-      points
-      |> Enum.with_index()
-      |> Enum.map_join(" ", fn {point, index} ->
-        command = if index == 0, do: "M", else: "L"
-        "#{command}#{round2(x.(point.date))},#{round2(y.(point.close))}"
-      end)
-
-    windows =
-      Enum.map(card.windows, fn window ->
-        x1 = x.(window.start)
-        x2 = x.(window.end)
-
-        Map.merge(window, %{
-          x: round2(x1),
-          width: round2(max(x2 - x1, 1.0))
-        })
-      end)
-
-    {before, inside} = Enum.split_with(windows, &(Date.compare(&1.start, card.from) == :lt))
-
-    %{
-      width: @width,
-      height: @height,
-      top: @top,
-      plot_height: plot_height,
-      path: path,
-      points: points,
-      windows: windows,
-      labels: labels(inside),
-      before: before
-    }
-  end
-
-  # The labels of the windows that begin inside the period, oldest first,
-  # in per cent of the chart's width: each at its window's start, its room
-  # up to the next label's start or the chart's right edge, so two labels
-  # never overprint, however narrow the tile (the S32 closing act).
-  defp labels(windows) do
-    starts = Enum.map(windows, &(&1.x / @width * 100))
-    ends = Enum.drop(starts, 1) ++ [100.0]
-
-    [windows, starts, ends]
-    |> Enum.zip()
-    |> Enum.map(fn {window, left, right} ->
-      %{
-        key: window.key,
-        running: window.running,
-        text: label(window),
-        left: round2(left),
-        room: round2(max(right - left, 0.0))
-      }
-    end)
-  end
-
-  defp clamp(date, from, to) do
-    cond do
-      Date.compare(date, from) == :lt -> from
-      Date.compare(date, to) == :gt -> to
-      true -> date
-    end
-  end
-
-  defp round2(value), do: Float.round(value * 1.0, 2)
+  # A window as the plot's span: a detected one from its start to its
+  # recovery (to today while it runs), a manual one to its trough; the plot
+  # clips it to the period.
+  defp span(window),
+    do: %{from: window.start, to: window.end, running: window.running, key: window.key}
 
   defp thin(points) when length(points) <= @max_points, do: points
 
@@ -359,27 +292,19 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
     |> Enum.map(&elem(&1, 0))
   end
 
-  defp label(%{running: true} = window),
-    do: gettext("running %{decline}", decline: percent(window.decline))
+  # A window's legend row (board 02 ③, board 03): its name, its dates and
+  # its fall — the running one „seit <Start>, läuft“ —, its own dates even
+  # where it began before the period. A manual window has no fall.
+  defp legend(window) do
+    dates =
+      if window.running,
+        do: gettext("since %{date}, running", date: Format.date(window.start)),
+        else: dates(window, " – ")
 
-  defp label(%{decline: nil} = window), do: window.name || gettext("unnamed")
-
-  defp label(window),
-    do: (window.name || gettext("unnamed")) <> " " <> percent(window.decline)
-
-  # A window that began before the period, said under the chart (board 11
-  # ②): the running one as the board words it, „−11,2 % vom Hoch am 28.10.
-  # · läuft“; any other by its label and its first day.
-  defp before(%{running: true} = window),
-    do:
-      gettext("%{decline} from the high on %{date} · running",
-        decline: percent(window.decline),
-        date: Format.date(window.start)
-      )
-
-  defp before(window),
-    do:
-      gettext("%{window} · since %{date}", window: label(window), date: Format.date(window.start))
+    [window.name || gettext("unnamed"), dates, window.decline && percent(window.decline)]
+    |> Enum.reject(&is_nil/1)
+    |> Enum.join(" · ")
+  end
 
   defp dates(window),
     do:
@@ -387,6 +312,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
         start: Format.date(window.start),
         end: Format.date(window.end)
       )
+
+  defp dates(window, dash), do: Format.date(window.start) <> dash <> Format.date(window.end)
 
   defp percent(%Decimal{} = value), do: Format.signed_percent(value) <> "%"
   defp percent(_none), do: "—"

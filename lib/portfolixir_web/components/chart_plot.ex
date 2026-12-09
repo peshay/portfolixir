@@ -69,11 +69,20 @@ defmodule PortfolixirWeb.Components.ChartPlot do
 
   attr(:from_zero, :boolean, default: false, doc: "the value axis reaches 0")
 
+  attr(:domain, :any,
+    default: nil,
+    doc:
+      "`{from, to}`, the dates the time axis spans where the caller's period is wider " <>
+        "than its points (a span between the period's first day and its first point is " <>
+        "drawn there); nil, the points' first and last date"
+  )
+
   attr(:spans, :list,
     default: [],
     doc:
       "marked spans, `%{from: Date.t(), to: Date.t()}` with `running: true` for a " <>
-        "running one and `estimated: true` for an estimated one"
+        "running one, `estimated: true` for an estimated one and `key`, the caller's " <>
+        "name for it (`data-key`)"
   )
 
   attr(:role, :string, default: nil)
@@ -122,7 +131,7 @@ defmodule PortfolixirWeb.Components.ChartPlot do
               <stop offset="1" class="chart-plot__fade-foot" />
             </linearGradient>
           </defs>
-          <g :for={span <- @g.spans} class={["chart-plot__span", span.running && "is-running", span.estimated && "is-estimated"]} data-role="plot-span">
+          <g :for={span <- @g.spans} class={["chart-plot__span", span.running && "is-running", span.estimated && "is-estimated"]} data-role="plot-span" data-key={span.key}>
             <rect class="chart-plot__span-wash" x={span.x0} y="0" width={span.width} height={@box} />
             <line class="chart-plot__span-edge" x1={span.x0} y1="0" x2={span.x0} y2={@box} />
             <line class="chart-plot__span-edge" x1={span.x1} y1="0" x2={span.x1} y2={@box} />
@@ -174,7 +183,7 @@ defmodule PortfolixirWeb.Components.ChartPlot do
 
   defp draw(points, assigns) do
     values = Enum.map(points, &Decimal.to_float(&1.value))
-    {first, last} = {hd(points).date, List.last(points).date}
+    {first, last} = domain(assigns.domain, hd(points).date, List.last(points).date)
     days = max(Date.diff(last, first), 1)
 
     {lo, hi, ticks} =
@@ -210,6 +219,13 @@ defmodule PortfolixirWeb.Components.ChartPlot do
       spans: spans(assigns.spans, first, last, x)
     }
   end
+
+  # The time axis: the caller's period where it is wider than the points,
+  # never narrower, so no point leaves the plot.
+  defp domain({%Date{} = from, %Date{} = to}, first, last),
+    do: {Enum.min([from, first], Date), Enum.max([to, last], Date)}
+
+  defp domain(_none, first, last), do: {first, last}
 
   defp path(coords) do
     coords
@@ -330,7 +346,8 @@ defmodule PortfolixirWeb.Components.ChartPlot do
         x1: coord(x1),
         width: coord(max(x1 - x0, 1.0)),
         running: Map.get(span, :running, false),
-        estimated: Map.get(span, :estimated, false)
+        estimated: Map.get(span, :estimated, false),
+        key: Map.get(span, :key)
       }
     end
   end

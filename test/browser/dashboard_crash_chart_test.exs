@@ -1,11 +1,11 @@
 defmodule PortfolixirWeb.Browser.DashboardCrashChartTest do
   # The widget „Crash-Chart“ (Sprint 32 S5; board
-  # ux-design-2026-11-25-sprint32/11 ① and ②), its window labels in a real
-  # browser (the S32 closing act). LiveViewTest renders the server's markup
-  # and lays nothing out, so the labels' size and their overprint are
-  # measured here: the test boots the endpoint on a free loopback port,
+  # ux-design-2026-11-25-sprint32/11 ① and ②; Sprint 38 K4, board 02 ③),
+  # the names of its windows in a real browser (the S32 closing act).
+  # LiveViewTest renders the server's markup and lays nothing out, so the
+  # names' size, their room and their overprint are measured here: the test boots the endpoint on a free loopback port,
   # seeds a synthetic crash world and a copy of „Rücksetzer“, and drives
-  # Chromium through `dashboard_crash_chart.js`. The labels' words against
+  # Chromium through `dashboard_crash_chart.js`. The names' words against
   # the crash route: test/portfolixir_web/live/dashboard_crash_chart_widget_test.exs.
   #
   # Excluded from the test job (test/test_helper.exs): run it with
@@ -53,7 +53,7 @@ defmodule PortfolixirWeb.Browser.DashboardCrashChartTest do
     # Invented names and figures: an index that fell and recovered, and is
     # falling again since five weeks; a manual window a few days before
     # that, which also began before the last month. Both start before the
-    # zoom's first day and lay their labels at its left edge.
+    # zoom's first day.
     deposit!(base_world(), "1000", day(-720))
     index = create_security!(name: "Synthetic Crash Index", ticker: "SCI")
 
@@ -84,16 +84,20 @@ defmodule PortfolixirWeb.Browser.DashboardCrashChartTest do
     %{base_url: "http://localhost:#{port}", path: "/dashboards/#{dashboard.id}"}
   end
 
-  # User story (board 11 ① and ②; the S32 closing act):
+  # User story (board 11 ① and ②; the S32 closing act; Sprint 38 K4,
+  # board 02 ③):
   # As the operator reading the last falls over the year and in the zoom,
-  # I want every window's name legible and none printed over another,
-  # so that I can tell the falls apart in the small chart too.
+  # I want every window the plot washes named whole under it, with its
+  # swatch, and none printed over another,
+  # so that I can tell the falls apart in the small chart too, and no
+  # window is named by colour alone.
   #
   # Acceptance criteria:
   # - At 1200 px, in the chart over the year (XL) and the one pinned to 1M
-  #   (L), no two window labels overprint, every label stays inside its
-  #   chart, and none is drawn under 12 px.
-  test "the crash chart's window labels are legible and never overprint", %{
+  #   (L), every window the plot washes has its legend row with a swatch,
+  #   drawn whole at 12 px or more inside the tile's body, and no two rows
+  #   overprint.
+  test "the crash chart names every window whole under its plot", %{
     base_url: base_url,
     path: path
   } do

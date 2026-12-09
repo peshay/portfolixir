@@ -4,11 +4,11 @@
 // seeds a synthetic crash world and a copy of „Rücksetzer“ (the chart over
 // the year and pinned to 1M as the zoom) and passes the base URL and the
 // dashboard's path as JSON in the only argument. LiveViewTest lays nothing
-// out, so this is where the window labels are measured (the S32 closing
-// act): in both charts no two labels overprint, each stays inside its
-// chart, and none is drawn under 12 px — an SVG text at its computed size
-// times the SVG's scale, which shrank 11 px labels to about 5 px in the L
-// tile.
+// out, so this is where the windows' names are measured (the S32 closing
+// act; Sprint 38 K4, board 02 ③): in both charts every window the plot
+// washes has its row in the legend under the plot, with its swatch, drawn
+// whole at 12 px or more inside the tile's body, and no two rows
+// overprint.
 //
 // With DASHBOARD_CRASH_CHART_SHOTS naming a directory, it also saves the
 // page there.
@@ -53,25 +53,29 @@ function check(condition, message) {
 
     const charts = await page.evaluate(() =>
       [...document.querySelectorAll("[data-role='crash-chart']")].map((figure) => {
-        const box = figure.getBoundingClientRect();
-        const labels = [...figure.querySelectorAll("[data-role='crash-chart-label']")].map((label) => {
-          const r = label.getBoundingClientRect();
-          const svg = label.closest("svg");
-          const scale = svg ? svg.getScreenCTM().a : 1;
+        const tile = figure.closest(".dashboard-widget");
+        const slot = tile.querySelector("[data-slot='body']") || figure;
+        const box = slot.getBoundingClientRect();
+        const rect = (el) => {
+          const r = el.getBoundingClientRect();
+          return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+        };
+        const rows = [...figure.querySelectorAll("[data-role='crash-chart-legend-row']")].map((row) => {
+          const words = row.querySelector(".crash-chart__legend-words");
           return {
-            text: label.textContent.trim(),
-            size: parseFloat(getComputedStyle(label).fontSize) * scale,
-            left: r.left,
-            right: r.right,
-            top: r.top,
-            bottom: r.bottom
+            key: row.dataset.key,
+            text: row.textContent.trim(),
+            size: parseFloat(getComputedStyle(words).fontSize),
+            cut: words.scrollWidth > words.clientWidth + 1,
+            swatch: !!row.querySelector("[data-role='crash-chart-swatch']"),
+            ...rect(row)
           };
         });
         return {
-          widget: figure.closest(".dashboard-widget").id,
-          left: box.left,
-          right: box.right,
-          labels: labels
+          widget: tile.id,
+          box: { left: box.left, right: box.right, top: box.top, bottom: box.bottom },
+          spans: [...figure.querySelectorAll("[data-role='plot-span']")].map((span) => span.dataset.key),
+          rows: rows
         };
       })
     );
@@ -82,23 +86,28 @@ function check(condition, message) {
 
     const broken = [];
     for (const chart of charts) {
-      check(chart.labels.length > 0 || chart.widget.endsWith("-2"), chart.widget + " names no window");
-      for (const label of chart.labels) {
-        if (label.size < FLOOR - 0.05) {
-          broken.push(chart.widget + ": „" + label.text + "“ is drawn at " + label.size.toFixed(1) + " px");
-        }
-        if (label.left < chart.left - 0.5 || label.right > chart.right + 0.5) {
-          broken.push(chart.widget + ": „" + label.text + "“ leaves the chart");
+      check(chart.spans.length > 0, chart.widget + " draws no window");
+      const named = chart.rows.map((row) => row.key);
+      for (const key of chart.spans) {
+        if (!named.includes(key)) broken.push(chart.widget + ": the window " + key + " has no legend row");
+      }
+      for (const row of chart.rows) {
+        if (row.size < FLOOR - 0.05) broken.push(chart.widget + ": „" + row.text + "“ is drawn at " + row.size.toFixed(1) + " px");
+        if (row.cut) broken.push(chart.widget + ": „" + row.text + "“ is cut");
+        if (!row.swatch) broken.push(chart.widget + ": „" + row.text + "“ has no swatch");
+        const b = chart.box;
+        if (row.left < b.left - 0.5 || row.right > b.right + 0.5 || row.top < b.top - 0.5 || row.bottom > b.bottom + 0.5) {
+          broken.push(chart.widget + ": „" + row.text + "“ leaves the tile's body");
         }
       }
-      chart.labels.forEach((a, i) =>
-        chart.labels.slice(i + 1).forEach((b) => {
+      chart.rows.forEach((a, i) =>
+        chart.rows.slice(i + 1).forEach((b) => {
           const meet = a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
           if (meet) broken.push(chart.widget + ": „" + a.text + "“ and „" + b.text + "“ overprint");
         })
       );
     }
-    check(broken.length === 0, "the crash chart's labels: " + broken.join("; "));
+    check(broken.length === 0, "the crash chart's legend: " + broken.join("; "));
 
     check(errors.length === 0, "the page raised a script error: " + errors.join(" | "));
     await leave(ctx);
