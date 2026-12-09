@@ -356,10 +356,14 @@ Vergleich nicht bewerten konnte und auslässt.
 
 `allocation_drift` · Größen L
 
-Jede Kategorie der obersten Ebene des Steuerungsbaums und Cash: Ist- und
-Sollgewicht, die Drift mit ihrem Balken und in der Spalte „≈ zum Soll“ der
-Betrag, der eine Lücke von ±5 pp oder mehr schlösse — Rechnung zur Anzeige,
-nie ein Auftrag.
+Ist und Soll als zwei Anteilsbalken, jeder Teil in der Farbe seiner
+Kategorie und so breit wie ihr Gewicht; darunter jede Kategorie der obersten
+Ebene des Steuerungsbaums und Cash: Ist- und Sollgewicht, die Drift mit
+ihrem Balken und in der Spalte „≈ zum Soll“ der Betrag, der eine Lücke von
+±5 pp oder mehr schlösse — Rechnung zur Anzeige, nie ein Auftrag. Unter der
+Tabelle die größten Abweichungen eine Ebene tiefer (ab ±5 pp, höchstens
+drei), jede mit ihrer Drift und ihrem Betrag zum Soll. Ohne aktiven Plan
+steht die Tabelle der Ist-Gewichte allein.
 
 **Quelle:**
 

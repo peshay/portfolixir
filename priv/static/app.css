@@ -19011,17 +19011,9 @@ a.widget-row:hover .widget-row__label {
 }
 
 /* Left out, never cut (Sprint 34 G2; board 05 (b)): a body too narrow
-   for the five columns leaves out the last, „≈ zum Soll“, whole; its
-   amounts stay on the allocation tab the footer's link opens. */
-.dashboard-widget[data-widget-kind="allocation_drift"] > .widget__wide {
-  container: drift-body / inline-size;
-}
-
-@container drift-body (width < 340px) {
-  .widget-drift-table :is(th, td):nth-child(5) {
-    display: none;
-  }
-}
+   for the five columns leaves out the last, „≈ zum Soll“, whole. Since
+   Sprint 38 C1 the rule asks the body's width by the name every L uses,
+   `tile` (the block "S38 C1" at the end). */
 
 /* „Verkaufsrückblick“ on the grid: its footer's note is whole, so the
    list gives way, a trade at a time, never half a row: the list fills the
@@ -19711,6 +19703,19 @@ a.widget-row:hover .widget-row__label {
 .cycle-plot__swatch--today {
   background: var(--chart-rule);
 }
+/* Sprint 38 C1, „Allokation und Drift“ L's share bars, „Ist“ and „Soll“
+   (board 03; board 02 ②, rule 2): small marks, so each part carries its
+   row's full colour (inline: it is data, as a legend's swatch is), with a
+   narrow gap in the surface's colour before every part but the first.
+   What a bar's parts leave (a rest no row of the table holds, or the
+   shorter bar beside a plan above 100 %) is its track. */
+.drift-share {
+  background: var(--chart-track);
+}
+
+.drift-share__part + .drift-share__part {
+  box-shadow: inset calc(2 * var(--chart-edge)) 0 0 var(--chart-surface);
+}
 /* --- chart language: end --- */
 
 /* --- S38 K1 begin --- */
@@ -20106,3 +20111,171 @@ a.widget-row:hover .widget-row__label {
   }
 }
 /* --- S38 C2 end --- */
+
+/* --- S38 C1 begin --- */
+/* „Allokation und Drift“ L (Sprint 38 C1; board 03 of
+   ux-design-2026-12-08-sprint38/; ADR-0062's amendment of 2026-12-08,
+   point 2): „Ist“ and „Soll“ as two share bars over the table, the table
+   as their legend (a swatch in every row), the largest drifts one level
+   down as rows under a small heading, and the note on its one line. The
+   wide form has no slot of its own (it spans the tile from the figure's
+   track to the foot, as it has no figure), so it is the container `tile`
+   itself, and lays itself out by its own width. */
+.dashboard-widget[data-widget-kind="allocation_drift"] > .widget__wide {
+  container: tile / inline-size;
+}
+
+.drift-shares {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px var(--space-2);
+  align-items: center;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+.drift-share {
+  display: flex;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+}
+
+.drift-share__part {
+  flex: none;
+  height: 100%;
+}
+
+.drift-swatch {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-right: var(--space-2);
+  border-radius: 2px;
+  vertical-align: -1px;
+}
+
+/* The wide form is a column: the bars, the table and the note keep their
+   height; the deeper rows take what is left. Where the grid gives the
+   tile its height (a dashboard 900 px wide or more), a row the list has
+   no room for wraps into a second column past the tile's edge, gone
+   whole (as „Verkaufsrückblick“'s trades do), never cut at the body's
+   foot; the heading is the list's first item, so it goes with the last
+   row. Under 900 px the body grows with its rows; off the grid (under
+   720 px) the compact form stands instead. */
+@container dashboard (width >= 720px) {
+  .dashboard-widget[data-widget-kind="allocation_drift"] > .widget__wide {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .dashboard-widget[data-widget-kind="allocation_drift"] > .widget__wide > * {
+    flex: none;
+  }
+
+  .dashboard-widget[data-widget-kind="allocation_drift"] > .widget__wide > .widget-drift-deeper {
+    flex: 0 1 auto;
+    min-height: 0;
+  }
+}
+
+.widget-drift-deeper {
+  display: flex;
+  flex-flow: column wrap;
+  align-content: flex-start;
+  column-gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+}
+
+.widget-drift-deeper > li {
+  width: 100%;
+  margin: 0;
+}
+
+.widget-drift-deeper__heading {
+  padding: 0 var(--space-2) 2px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* A row: the name takes what the drift and the arithmetic leave and gives
+   way with „…“ (a name slot, whole in its tooltip); the figures never
+   break, the arithmetic's column as wide for every row, so the drifts
+   stand under each other. */
+.widget-drift-deeper__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 9.5em;
+  gap: var(--space-2);
+  align-items: baseline;
+  padding: 3px var(--space-2);
+}
+
+.widget-drift-deeper__name {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.widget-drift-deeper__row > .num {
+  text-align: end;
+  white-space: nowrap;
+}
+
+.widget-drift-deeper__to-target small {
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+/* A body too narrow for „≈ zum Soll“ leaves it out whole, in the table
+   and in the deeper rows, and the note that explains it with them; the
+   amounts stay on the allocation tab the footer's link opens. */
+@container tile (width < 340px) {
+  .widget-drift-table :is(th, td):nth-child(5),
+  .widget-drift-deeper__to-target,
+  .widget-drift-hint {
+    display: none;
+  }
+
+  .widget-drift-deeper__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+
+/* A body under 300 px (Sprint 39's narrowest tile) gives the four columns
+   their room: the decorative drift bar gives way, as on the narrower grid
+   (its sign and figure stay); the cells pad 4 px a side and the head's
+   2 px, without tracking; a swatch stands closer to its name. */
+@container tile (width < 300px) {
+  .dashboard-widget .widget-drift-table__drift .drift-bar {
+    display: none;
+  }
+
+  .dashboard-widget .widget-drift-table th,
+  .dashboard-widget .widget-drift-table td {
+    padding-right: 4px;
+    padding-left: 4px;
+  }
+
+  .dashboard-widget .widget-drift-table thead th {
+    padding-right: 2px;
+    padding-left: 2px;
+    letter-spacing: 0;
+  }
+
+  .widget-drift-table .drift-swatch {
+    margin-right: var(--space-1);
+  }
+}
+/* --- S38 C1 end --- */

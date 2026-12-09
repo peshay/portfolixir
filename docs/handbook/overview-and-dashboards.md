@@ -356,14 +356,16 @@ loss, a warning as one line rather than a box, and a footer of one line.
   the period's TTWROR and a line of the period's daily value, at L the
   value line with its lowest and highest value and its dates, at XL (the
   template's) Wealth's stacked chart by category; "Full view →" opens
-  Wealth's chart on the same period. **Allocation and drift** shows each
-  top-level category of the steering tree and cash with its actual and
-  target weight, its drift with a bar, and, for the categories at least
-  ±5 pp off, the amount that would close each gap in the column "≈ to
-  target" (deeper levels on the line under the table, "display only, no
-  order"): the drift in money with its sign turned (ADR-0023), never an
-  order; the plan it measures against is the footer's line; "Edit
-  targets →" opens Wealth's allocation tab. **Snapshots** shows the latest snapshot's date, how many there are
+  Wealth's chart on the same period. **Allocation and drift** shows
+  actual and target as two share bars, each part in its category's
+  colour, and under them each top-level category of the steering tree
+  and cash with its actual and target weight, its drift with a bar, and,
+  for the categories at least ±5 pp off, the amount that would close each
+  gap in the column "≈ to target"; under the table the largest drifts one
+  level down, at most three, each with its drift and its amount ("display
+  only, no order"): the drift in money with its sign turned (ADR-0023),
+  never an order; the plan it measures against is the footer's line;
+  "Edit targets →" opens Wealth's allocation tab. **Snapshots** shows the latest snapshot's date, how many there are
   and the real TTWROR since that date, with its daily line; "Compare →"
   opens its comparison. **Crashes compared** (L, its one size) shows
   the crash benchmark's return in the newest window as its figure, the
