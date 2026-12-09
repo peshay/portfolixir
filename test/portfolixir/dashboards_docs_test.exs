@@ -433,6 +433,71 @@ defmodule Portfolixir.DashboardsDocsTest do
     assert "--chart-band" in chart_token_gaps(attack)
   end
 
+  # User story (Sprint 38 D1; the Sprint 38 plan's row D1):
+  # As the reader of the widget guide, in English or German,
+  # I want the guide to say how a chart reads since Sprint 38 and what
+  # each rebuilt large tile shows at its size, the two languages saying
+  # the same,
+  # so that the page matches the tiles and no sentence still says the
+  # large tiles draw less than their size.
+  #
+  # Acceptance criteria:
+  # - Both guides have the section „How a chart reads“ / „Wie ein Chart
+  #   sich liest“ naming the course, the parts, the marked span, the
+  #   values and dates, the signed bar and the privacy mode.
+  # - The sentence that the L and XL widgets do not draw everything yet
+  #   is gone from both; the three tiles still to come are named.
+  # - The crash chart's L and XL, Performance's XL and Crashes
+  #   compared's L say what Sprint 38 built, in both languages.
+  # - The check's own attack: a guide with its section left out is named.
+  test "the widget guide says how a chart reads and what each rebuilt tile shows, in both languages" do
+    en = normalized("docs/guides/widgets.md")
+    de = normalized("docs/de/guides/widgets.md")
+
+    assert chart_guide_gaps(en, :en) == [], inspect(chart_guide_gaps(en, :en))
+    assert chart_guide_gaps(de, :de) == [], inspect(chart_guide_gaps(de, :de))
+
+    refute en =~ "do not draw everything their size is planned to show yet"
+    refute de =~ "zeichnen noch nicht alles, was ihre Größe zeigen soll"
+
+    attack = String.replace(en, "## How a chart reads", "## Charts")
+    assert "## How a chart reads" in chart_guide_gaps(attack, :en)
+  end
+
+  @chart_guide %{
+    en: [
+      "## How a chart reads",
+      "A **course** is one line in your accent colour",
+      "**Parts of a whole**",
+      "A **marked span**",
+      "The **values** stand beside the chart",
+      "A **signed bar**",
+      "In the **privacy mode** an axis of amounts keeps its lines and shows no value.",
+      "\"Distance to high\" L, \"Rebounders after crashes\" L and XL and \"Portfolio metrics\" M follow",
+      "the period's last close as the figure",
+      "the line under the chart names every window",
+      "stacked chart by category at the tile's full height beside its legend table",
+      "a table of the four newest windows, two lines a row"
+    ],
+    de: [
+      "## Wie ein Chart sich liest",
+      "Ein **Verlauf** ist eine Linie in Ihrer Akzentfarbe",
+      "**Teile eines Ganzen**",
+      "Eine **markierte Spanne**",
+      "Die **Werte** stehen neben dem Chart",
+      "Ein **Balken mit Vorzeichen**",
+      "Im **Privatsphäre-Modus** behält eine Achse in Beträgen ihre Linien und zeigt keinen Wert.",
+      "„Abstand zum Hoch“ L, „Erholer nach Crashes“ L und XL und „Kennzahlen des Portfolios“ M folgen",
+      "der letzte Schlusskurs des Zeitraums als Zahl",
+      "die Zeile unter dem Chart nennt jedes Fenster",
+      "gestapelte Chart von Vermögen nach Kategorien in der vollen Höhe der Kachel neben seiner Legendentabelle",
+      "eine Tabelle der vier neuesten Fenster, zwei Zeilen je Fenster"
+    ]
+  }
+
+  defp chart_guide_gaps(text, lang),
+    do: Enum.reject(@chart_guide[lang], &String.contains?(text, &1))
+
   defp chart_amendment(text) do
     from = "## Amendment 2026-12-09 — The chart language, and the large tiles filled"
     assert text =~ from, "DESIGN.md has no #{from}"

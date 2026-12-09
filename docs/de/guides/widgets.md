@@ -51,9 +51,42 @@ bricht zwischen seinen Wörtern um. Nur ein Name (eines Wertpapiers, einer
 Kategorie, eines Crash-Fensters) darf auf „…“ enden, und sein Tooltip oder
 sein Link hält ihn ganz.
 
-Manche Widgets in L und XL zeichnen noch nicht alles, was ihre Größe
-zeigen soll (eine Zahl und ihre Begleiter über einer Tabelle oder Liste);
-das folgt im nächsten Durchgang der Widgets.
+Seit Sprint 38 zeichnen die großen Widgets mit einem Chart und die der
+Vorlage „Überblick“ ihre ganze Größe: eine Zahl und ihre Begleiter über dem
+Verlauf, der Tabelle oder der Liste, die die Kachel füllt. „Abstand zum
+Hoch“ L, „Erholer nach Crashes“ L und XL und „Kennzahlen des Portfolios“
+M folgen im nächsten Durchgang der Widgets.
+
+## Wie ein Chart sich liest
+
+Jedes Chart, das ein Widget zeichnet, spricht eine Sprache (Sprint 38;
+Ergänzung von ADR-0062 vom 08.12.2026):
+
+- Ein **Verlauf** ist eine Linie in Ihrer Akzentfarbe über einer Fläche,
+  die zu ihrem Fuß hin verblasst, mit einem Punkt auf ihrem letzten Wert;
+  ein S zeichnet dieselbe Linie kleiner, ohne Achse und ohne Punkt. Ihre
+  Farbe folgt nie dem Vorzeichen des Zeitraums: Das Vorzeichen trägt die
+  Zahl.
+- **Teile eines Ganzen** (die Kategorien über die Zeit, der Ring der
+  Allokation) sind ein heller Schleier der Farbe jedes Teils mit einer
+  Kante in voller Farbe; ein Farbfeld oder ein Anteilsbalken trägt die
+  volle Farbe, und jeder Teil hat seine Zeile in einer Legende.
+- Eine **markierte Spanne** (ein Crash-Fenster, ein Analog-Band) ist ein
+  Schleier zwischen einer Kante an ihrem Anfang und einer an ihrem Ende,
+  stärker, solange sie läuft; was geschätzt ist, ist gestrichelt. Ihr Name
+  steht nur im Chart, wo er ganz passt, und die Zeile unter dem Chart
+  nennt jede Spanne.
+- Die **Werte** stehen neben dem Chart in runden Schritten und die
+  **Daten** darunter, in 12 px in der Schrift der Oberfläche. Ein Chart
+  füllt seine Kachel in jeder Breite, und seine Schrift skaliert nie.
+- Ein **Balken mit Vorzeichen** unter den Zeilen einer Liste wächst von
+  seiner Nullmarke aus, nach rechts für ein Plus, nach links für ein
+  Minus.
+- Im **Privatsphäre-Modus** behält eine Achse in Beträgen ihre Linien und
+  zeigt keinen Wert.
+
+Die Charts haben geändert, wie sie aussehen, nicht, was sie zeigen: Jede
+Zahl ist die, die ihre Route antwortet.
 
 ## Die Bilder
 
@@ -234,8 +267,11 @@ TTWROR, ihre Grundlage und den Tageswert im Kleinen; **L** die TTWROR mit den Da
 ihres Zeitraums, daneben den IRR (unter einem Jahr den MWR des Zeitraums), die
 Zuflüsse netto und den Endwert, und den Verlauf der Rendite in Prozent ab null, der
 den Körper füllt, sein letzter Punkt die TTWROR („Gesamtwert“ in L zeigt den Verlauf
-des Werts); **XL** das gestapelte Chart von
-Vermögen nach Kategorien mit seiner Legende; **Zeile** der Abschnitt von
+des Werts); **XL**
+(„Wertentwicklung nach Kategorien“) die Ebene und die TTWROR in seiner Zeile
+und das gestapelte Chart von Vermögen nach Kategorien in der vollen Höhe der
+Kachel neben seiner Legendentabelle (darunter auf einer schmalen Kachel), die
+Grundlage unter der Tabelle; **Zeile** der Abschnitt von
 Vermögen (Sprint 32 W1): die Reihe % oder Wert, die Ebene (Gesamt,
 Kategorien, Wertpapiere), die Benchmark-Auswahl, das Zeitraum-Abzeichen,
 das Chart und „Daten als Tabelle“. Reihe und Ebene gehören der Seite und
@@ -388,9 +424,11 @@ Die Fenster des Crash-Benchmarks, das neueste zuerst: der Fall jedes
 Fensters und die niedrigste Rendite darin unter den heute gehaltenen
 Wertpapieren oder im ganzen Katalog (der Schalter im Kopf), und wann es sich
 erholt hat. **L** der Fall des Benchmarks im neuesten Fenster als Zahl,
-daneben die Zahl der Fenster, das Tiefste des neuesten Fensters und wie
-viele sich erholt haben, und die vier neuesten Fenster, jeder Name auf
-einer Zeile.
+der Benchmark und dieses Fenster in ihrer Zeile, nebeneinander die Zahl
+der Fenster, das Tiefste des neuesten Fensters und wie viele sich erholt
+haben, und eine Tabelle der vier neuesten Fenster, zwei Zeilen je Fenster:
+der Name des Fensters und der des tiefsten Wertpapiers auf je einer Zeile,
+darunter die Daten und die Zahl des tiefsten.
 
 **Quelle:**
 
@@ -504,9 +542,15 @@ größten Rückgang; **XL** mit mehr Zeilen und den ganzen Namen.
 
 `crash_chart` · Größen L, XL
 
-Die Schlusskurse des Crash-Benchmarks im Zeitraum mit seinen Crash-Fenstern
-schattiert, das laufende stärker; der Benchmark unter dem Titel genannt,
-sein erster, niedrigster, höchster und letzter Schlusskurs unter dem Chart.
+Die Schlusskurse des Crash-Benchmarks im Zeitraum mit seinen Crash-Fenstern.
+**L** und **XL** der letzte Schlusskurs des Zeitraums als Zahl, der
+Benchmark und das Datum dieses Kurses in ihrer Zeile, nebeneinander der
+erste, der niedrigste und der höchste Schlusskurs (**XL** auch, wie viele
+Fenster in den Zeitraum fallen), und darunter die Schlusskurse als Verlauf,
+jedes Fenster ein heller Schleier zwischen zwei Kanten, das laufende
+stärker. Der Name eines Fensters steht über dem Chart, wo er ganz passt;
+die Zeile unter dem Chart nennt jedes Fenster mit seinen Daten und seinem
+Fall. Auf einem Telefon die Fenster als Liste.
 
 **Quelle:**
 
