@@ -4937,6 +4937,7 @@ msgstr ""
 #: lib/portfolixir_web/live/portfolio_live.ex:2015
 #: lib/portfolixir_web/live/portfolio_live.ex:2316
 #: lib/portfolixir_web/live/portfolio_live.ex:2383
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:257
 #, elixir-autogen, elixir-format
 msgid "computing"
 msgstr ""
@@ -4998,6 +4999,7 @@ msgstr ""
 #: lib/portfolixir_web/live/portfolio/contribution_table.ex:144
 #: lib/portfolixir_web/live/portfolio_live.ex:2273
 #: lib/portfolixir_web/live/portfolio_live.ex:2311
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:265
 #, elixir-autogen, elixir-format
 msgid "Computation failed. Reload retries."
 msgstr ""
@@ -18903,6 +18905,7 @@ msgid "Nothing due in the next %{days} days."
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/performance.ex:225
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:211
 #, elixir-autogen, elixir-format
 msgid "Performance by category"
 msgstr ""
@@ -18918,6 +18921,7 @@ msgid "Several active plans on %{tree}"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/performance.ex:190
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:181
 #, elixir-autogen, elixir-format
 msgid "TTWROR in %{period}"
 msgstr ""
@@ -18926,6 +18930,8 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/widgets/performance.ex:214
 #: lib/portfolixir_web/live/dashboard_live.ex:4112
 #: lib/portfolixir_web/live/dashboard_live.ex:4160
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:200
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:227
 #, elixir-autogen, elixir-format
 msgid "TTWROR · %{period}"
 msgstr ""
@@ -18961,6 +18967,7 @@ msgid "Value line from %{from} to %{to}"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/performance.ex:188
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:179
 #, elixir-autogen, elixir-format
 msgid "Value · level Categories"
 msgstr ""
@@ -19522,6 +19529,7 @@ msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/line.ex:116
 #: lib/portfolixir_web/live/dashboard/widgets/performance.ex:301
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:246
 #, elixir-autogen, elixir-format
 msgid "One day: no line"
 msgstr ""
@@ -20064,6 +20072,7 @@ msgid "≈ to target: display only, no order"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/performance.ex:226
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:212
 #, elixir-autogen, elixir-format
 msgctxt "widget kind at S"
 msgid "Return"

@@ -184,13 +184,18 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
         </Widget.short>
       </:shared>
       <%= if @item.size == "XL" do %>
-        <p :if={@result} class="hint" data-role="performance-stack-line">
+        <%!-- Sprint 38 K3 (board 03 „Wertentwicklung nach Kategorien“ XL):
+             the level and the TTWROR as the tile's line; the bands at the
+             body's full height beside the legend, the basis under it. --%>
+        <p :if={@result} class="hint" data-role="performance-stack-line" data-slot="line">
           <%= gettext("Value · level Categories") %> ·
           <span class={sign_class(@result.ttwror)} data-role="performance-ttwror"><%= percent(@result.ttwror) %></span>
           <%= gettext("TTWROR in %{period}", period: @label) %>
         </p>
-        <.one_day :if={one_day?(@bands)} />
-        <.stack :if={not one_day?(@bands)} bands={@bands} uid={@uid} />
+        <div class="performance-xl" data-slot="body">
+          <.one_day :if={one_day?(@bands)} />
+          <.stack :if={not one_day?(@bands)} bands={@bands} uid={@uid} />
+        </div>
       <% else %>
         <%!-- Sprint 38 K2 (board 03 „Verlauf und Wert“; ADR-0062's
              amendment of 2026-12-08, point 2): the TTWROR as the figure,

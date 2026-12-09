@@ -18668,12 +18668,6 @@ a.widget-row:hover .widget-row__label {
 }
 
 @container dashboard (width >= 720px) {
-  /* „Wertentwicklung“ at XL: the stack's legend beside the chart, as
-     board 09 ② draws its rows, within the tile. */
-  .dashboard-widget.widget--xl .stack-figure__body {
-    grid-template-columns: minmax(0, 1fr) minmax(15rem, 20rem);
-  }
-
   /* „Erholer nach Crashes“ at XL: the lists side by side, each taller
      (L3). */
   .dashboard-widget.widget--xl .widget-rebounders {
@@ -19798,5 +19792,50 @@ a.widget-row:hover .widget-row__label {
   gap: var(--space-2);
   align-content: start;
   min-width: 0;
+}
+
+/* „Wertentwicklung nach Kategorien“ XL (board 03): the plot at the body's
+   full height beside the legend, the basis under the legend; laid out by
+   the body's own width (`@container tile`), the legend under the plot
+   where the body is narrower than the two side by side. */
+.performance-xl {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.performance-xl > .stack-figure {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.performance-xl .stack-figure__body {
+  flex: 1 1 auto;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(10rem, 1fr) auto;
+  align-items: stretch;
+  min-height: 0;
+}
+
+.performance-xl .stack-figure__chart.stack-parts {
+  height: auto;
+  min-height: 0;
+}
+
+/* Beside the plot the legend is as wide as its table asks, in whatever
+   font draws it (a share of the body cut the change column in DejaVu Sans
+   at 760 px), up to 24rem, where a name wraps; the basis line wraps to
+   the table's width and asks for none of its own. */
+@container tile (width >= 600px) {
+  .performance-xl .stack-figure__body {
+    grid-template-columns: minmax(0, 1fr) fit-content(24rem);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .performance-xl .stack-basis {
+    contain: inline-size;
+  }
 }
 /* --- S38 K3 end --- */
