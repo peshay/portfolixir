@@ -26,7 +26,7 @@ defmodule Portfolixir.Invariants.ChartLanguageCssTest do
              --chart-edge --chart-type)
 
   # The classes of the plots the language draws.
-  @families ~w(chart-plot)
+  @families ~w(chart-plot crash-chart)
 
   # The properties that paint: a colour or an opacity.
   @paint ~w(fill stroke color background background-color stop-color border-color

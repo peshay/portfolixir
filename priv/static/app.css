@@ -17595,59 +17595,6 @@ a.widget-row:hover .widget-row__label {
   text-align: start;
 }
 
-.crash-chart {
-  display: grid;
-  align-content: start;
-  gap: var(--space-1);
-  margin: 0;
-}
-
-.crash-chart__plot {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-.crash-chart__line {
-  stroke: var(--color-text);
-  stroke-width: 1.5;
-  vector-effect: non-scaling-stroke;
-}
-
-.crash-chart__window {
-  fill: var(--color-danger-soft);
-}
-
-.crash-chart__window.is-running {
-  fill: var(--color-danger);
-  fill-opacity: 0.32;
-}
-
-/* The labels above the plot (the S32 closing act; board 11 ①, ②): in
-   the page's type, so the chart's scale never shrinks them, each cut at
-   the next label's start. */
-.crash-chart__labels {
-  position: relative;
-  height: 18px;
-}
-
-.crash-chart__label {
-  position: absolute;
-  top: 0;
-  overflow: hidden;
-  padding-left: 3px;
-  color: var(--color-danger);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 18px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.crash-chart__label.is-running {
-  font-weight: 700;
-}
-
 /* „Erholer nach Crashes“ (board 11 ⑤): the last windows' lists side by
    side, one column each; a name in more than one list marked quietly. */
 .widget-rebounders {
@@ -17704,14 +17651,6 @@ a.widget-row:hover .widget-row__label {
   color: var(--color-accent);
   font-size: 11px;
   font-weight: 600;
-}
-
-.crash-chart__summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-3);
-  color: var(--color-text-muted);
-  font-size: 12px;
 }
 
 .widget-drift-table th,
@@ -18775,27 +18714,6 @@ a.widget-row:hover .widget-row__label {
     grid-template-columns: minmax(0, 1fr) minmax(15rem, 20rem);
   }
 
-  /* „Crash-Chart“ and the cycle chart fill their tile: the plot takes
-     the height the tile leaves (L3; PR 1's design critic: a large empty
-     area under the chart). */
-  .dashboard-widget[data-widget-kind="crash_chart"] > .widget__wide {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .dashboard-widget[data-widget-kind="crash_chart"] .crash-chart {
-    display: flex;
-    flex: 1 1 auto;
-    flex-direction: column;
-    min-height: 0;
-  }
-
-  .dashboard-widget[data-widget-kind="crash_chart"] .crash-chart__plot {
-    flex: 1 1 auto;
-    min-height: 0;
-    height: 100%;
-  }
-
   /* „Erholer nach Crashes“ at XL: the lists side by side, each taller
      (L3). */
   .dashboard-widget.widget--xl .widget-rebounders {
@@ -19680,6 +19598,25 @@ a.widget-row:hover .widget-row__label {
   box-shadow: 0 0 0 2px var(--chart-surface);
   transform: translate(-50%, -50%);
 }
+/* Sprint 38 K4, „Crash-Chart“ (board 02 ③, board 03): the legend under
+   the plot names every window in the plot's text colour, each beside a
+   swatch that is its wash with its two edges, the running one stronger,
+   so no window is named by colour alone. The windows themselves are the
+   plot's spans above. */
+.crash-chart__legend {
+  color: var(--chart-text);
+}
+
+.crash-chart__swatch {
+  background: color-mix(in srgb, var(--chart-span) calc(var(--chart-span-wash) * 100%), transparent);
+  box-shadow:
+    inset var(--chart-edge) 0 0 var(--chart-span),
+    inset calc(-1 * var(--chart-edge)) 0 0 var(--chart-span);
+}
+
+.crash-chart__swatch.is-running {
+  background: color-mix(in srgb, var(--chart-span) calc(var(--chart-span-running-wash) * 100%), transparent);
+}
 /* --- chart language: end --- */
 
 /* --- S38 K1 begin --- */
@@ -19694,3 +19631,73 @@ a.widget-row:hover .widget-row__label {
   container: tile / inline-size;
 }
 /* --- S38 K1 end --- */
+
+/* --- S38 K4 begin --- */
+/* „Crash-Chart“ L and XL (Sprint 38 K4; board 03 „Crash-Chart L · XL“):
+   the body is the plot over the legend. The plot's slot takes the height
+   the legend leaves (rule 8), and holds a plot's height of its own where
+   the tile has none (off the grid); the legend names every window, one
+   under the other, and side by side where the tile is wide enough
+   (`@container tile`, the body's own width). */
+/* Where the wide form is drawn at all (a phone draws the compact one). */
+@container dashboard (width >= 720px) {
+  .dashboard-widget[data-widget-kind="crash_chart"] > .widget__wide {
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+.crash-chart {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+}
+
+.crash-chart__plot {
+  display: grid;
+  flex: 1 1 auto;
+  min-height: 10rem;
+}
+
+.crash-chart__legend {
+  display: grid;
+  flex: none;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  font-size: var(--chart-type);
+  line-height: 1.35;
+  list-style: none;
+}
+
+.crash-chart__legend-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+}
+
+.crash-chart__swatch {
+  flex: none;
+  width: 12px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.crash-chart__legend-words {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@container tile (width >= 640px) {
+  .crash-chart__legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--space-4);
+  }
+}
+/* --- S38 K4 end --- */
