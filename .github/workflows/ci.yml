@@ -326,9 +326,15 @@ jobs:
     # changes sign, a window that opens at zero; x 2 themes x 2 widths) and
     # now waits up to 45 s per page for its loads to land: about 15 of the
     # suite's 15 minutes on a 4-CPU machine, with 3 more to set the job up.
-    # 35 keeps about half of that again for a slower runner (Sprint 28
-    # closing act; at 20 the walk was cancelled mid-run).
-    timeout-minutes: 35
+    # 35 kept about half of that again for a slower runner (Sprint 28
+    # closing act; at 20 the walk was cancelled mid-run). By Sprint 38
+    # `main` took 26 to 33 minutes, and the sprint's own walks (the
+    # chart-language walk of `5073209` above all) passed 35 twice; the
+    # privacy walk took as long on the branch as on `main` (1257 s and
+    # 1259 s), and the chart-language walk was cut from 125 s to 72 s
+    # (measuring both themes on one page) before the limit was raised
+    # (the Sprint 38 closing act).
+    timeout-minutes: 40
 
     services:
       db:
