@@ -81,8 +81,9 @@ defmodule PortfolixirWeb.Browser.WidgetAnatomyTest do
   #   inside a widget (a shadow, a colour strip, a frame filled or
   #   rounded), and a `.stat` figure the tabs share set in the anatomy's
   #   sizes; at 393 px the footer whole or wrapped, never cut;
-  #   the cycle chart of „Bitcoin-Zyklus“ XL draws no text under 12 CSS
-  #   px; no table's head cell cut (the coverage pass: „BENCH…“).
+  #   no chart's SVG in a widget draws text under 12 CSS px (the cycle
+  #   chart of „Bitcoin-Zyklus“ XL once did; since Sprint 38 every SVG
+  #   is measured); no table's head cell cut (the coverage pass: „BENCH…“).
   # - The S32 closing act's UAT, at 393 px: a warning line's
   #   sentence at the line's whole width, not wrapped beside its link
   #   (finding 3); no text under 12 px in a widget, a chart's text drawn
