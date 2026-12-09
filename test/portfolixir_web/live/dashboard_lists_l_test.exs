@@ -279,7 +279,9 @@ defmodule PortfolixirWeb.DashboardListsLTest do
   #   every position's contribution plus the three remainder lines.
   # - Its line reads „Result of the period · sum of all contributions“.
   # - The six largest contributions by their amount stand as rows, each
-  #   with its figure and its bar; one line counts the rest.
+  #   with its figure and its bar; one line counts the rest, on the
+  #   footer's line, which a row's taller neighbour never cuts (the UAT
+  #   persona saw it cut under the rows at 1200 px).
   # - Each bar's length is its amount against the largest amount listed,
   #   which fills 45 % of the track (`Widget.bar/1`): the largest by value,
   #   not by the Decimal struct's fields (a 400.00 is not larger than a
@@ -348,7 +350,14 @@ defmodule PortfolixirWeb.DashboardListsLTest do
     end
 
     assert doc
-           |> Floki.find("#dashboard-contribution [data-role='contribution-widget-more']")
+           |> Floki.find(
+             "#dashboard-contribution [data-slot='footer'] [data-role='contribution-widget-more']"
+           )
            |> text() == "#{length(read["positions"]) - 6} more in the list"
+
+    assert Floki.find(
+             doc,
+             "#dashboard-contribution [data-form='wide'] [data-role='contribution-widget-more']"
+           ) == []
   end
 end

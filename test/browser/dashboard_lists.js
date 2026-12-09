@@ -152,7 +152,7 @@ function measure(page) {
       halves: side ? [...side.querySelectorAll("[data-half]")].map((half) => ({ half: half.dataset.half, rows: rows(half, "[data-role='movers-row']", movers) })) : [],
       moversLine: side ? line(side.querySelector("[data-role='movers-rest']"), movers) : null,
       contribution: rows(contribution.querySelector("[data-form='wide']"), "[data-role='contribution-item']", contribution),
-      contributionLine: line(contribution.querySelector("[data-form='wide'] [data-role='contribution-widget-more']"), contribution),
+      contributionLine: line(contribution.querySelector("[data-role='contribution-widget-more']"), contribution),
       figure: line(contribution.querySelector("[data-role='contribution-result']"), contribution)
     };
   });
