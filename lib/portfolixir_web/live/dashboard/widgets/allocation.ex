@@ -1261,7 +1261,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
         <path
           d={segment.path}
           fill={segment.color}
-          fill-opacity={segment.opacity}
           class="sunburst-seg"
           style={"--seg-delay: #{seg_reveal_delay(seg_index, length(@segments))}ms"}
           data-label={segment.name}
@@ -1279,6 +1278,17 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
           <title><%= segment.name %> · <%= segment.percent %>%</title>
         </path>
       <% end %>
+      <%!-- Sprint 38 K3 (board 02 ②, „Der Ring · 45 % mit Kante“; the
+           chart language's rule 2): each piece a wash of its colour, its
+           outer edge in the full colour, drawn over every wash so no
+           neighbour covers it; a click passes through to the piece. --%>
+      <path
+        :for={segment <- @segments}
+        d={segment.edge}
+        fill="none"
+        stroke={segment.color}
+        class="sunburst-seg__edge"
+      />
     </svg>
     """
   end
@@ -1739,7 +1749,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
           percent: Format.percent(weight),
           value: Format.money(value),
           depth: 0,
-          opacity: "1.0",
           positions: [],
           fraction_start: last_end,
           fraction_end: last_end + fraction
@@ -1784,7 +1793,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
         percent: Format.percent(weight),
         value: Format.money(value),
         depth: 0,
-        opacity: "1.0",
         positions: [],
         fraction_start: last_root_end,
         fraction_end: last_root_end + fraction
@@ -1807,7 +1815,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
           # amendment of 2026-12-05, point 4). A nil renders no attribute.
           target: if(row.has_target, do: Format.percent(row.target_weight)),
           depth: depth,
-          opacity: "1.0",
           category_id: row.category_id,
           positions: row.positions,
           fraction_start: offset,
@@ -1830,7 +1837,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
 
   # The PP-style outermost ring: each category's direct positions, placed in
   # the trailing remainder of the category's span (its children occupy the
-  # leading part), shaded by cycling opacity on the category colour.
+  # leading part), in the category's colour; the gap between two pieces and
+  # each piece's own edge keep them apart (Sprint 38 K3: one wash, where a
+  # cycling opacity shaded them before).
   defp security_nodes(category_nodes, depth) do
     Enum.flat_map(category_nodes, fn node ->
       own_fraction = node.positions |> Enum.map(&Decimal.to_float(&1.weight)) |> Enum.sum()
@@ -1850,9 +1859,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
 
   defp layout_positions(positions, start_fraction, color, depth) do
     {nodes, _} =
-      positions
-      |> Enum.with_index()
-      |> Enum.map_reduce(start_fraction, fn {position, index}, offset ->
+      Enum.map_reduce(positions, start_fraction, fn position, offset ->
         fraction = Decimal.to_float(position.weight)
 
         node = %{
@@ -1861,7 +1868,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
           percent: Format.percent(position.weight),
           value: Format.money(position.market_value),
           depth: depth,
-          opacity: Enum.at(["1.0", "0.72", "0.5"], rem(index, 3)),
           fraction_start: offset,
           fraction_end: offset + fraction
         }
@@ -1885,9 +1891,27 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
       percent: node.percent,
       value: node.value,
       target: Map.get(node, :target),
-      opacity: node.opacity,
-      path: sector_path(r_in, r_out, node.fraction_start, node.fraction_end)
+      path: sector_path(r_in, r_out, node.fraction_start, node.fraction_end),
+      edge: edge_path(r_out, node.fraction_start, node.fraction_end)
     }
+  end
+
+  # A piece's outer edge (Sprint 38 K3, rule 2): its outer arc, just inside
+  # the piece and clear of the gap's stroke at either end, so the edges of
+  # two neighbours never touch.
+  @edge_inset 0.4
+  @edge_gap 0.25
+
+  defp edge_path(r_out, f0, f1) do
+    radius = r_out - @edge_inset
+    trim = @edge_gap / (2 * :math.pi() * radius)
+    {f0, f1} = if f1 - f0 > 3 * trim, do: {f0 + trim, f1 - trim}, else: {f0, f1}
+    f1 = min(f1, f0 + 0.9985)
+    large = if f1 - f0 > 0.5, do: 1, else: 0
+    {x0, y0} = polar(radius, f0)
+    {x1, y1} = polar(radius, f1)
+
+    "M #{x0} #{y0} A #{r2(radius)} #{r2(radius)} 0 #{large} 1 #{x1} #{y1}"
   end
 
   # Annular sector: outer arc forward, line inward, inner arc back. A slice of

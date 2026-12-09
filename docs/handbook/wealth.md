@@ -128,8 +128,10 @@ history (a backwards range is refused with a short note). On the
 shows the classification as concentric rings — the inner ring is the top-level
 categories, each outer ring breaks one level down with sub-category arcs nested
 inside their parent, and the **outermost ring shows the individual positions**
-as shaded arcs of their category's colour (the Portfolio Performance style) —
-with a grey slice for unassigned holdings. Categories without a chosen
+as arcs of their category's colour (the Portfolio Performance style) —
+with a grey slice for unassigned holdings. Each piece is a light wash of its
+colour with its outer edge in the full colour, and a narrow gap parts two
+neighbours; the legend's swatches carry the full colour. Categories without a chosen
 colour are assigned distinct palette colours automatically, so an unstyled
 tree stays readable. Like PP the slices carry no
 in-chart text: the chart's **centre** carries the reference value (the

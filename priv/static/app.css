@@ -7597,13 +7597,11 @@ button.income-bar-label.is-active {
   height: auto;
   aspect-ratio: 1;
 }
+/* Its paint (a wash, its gap and its edge) is the chart language's
+   (Sprint 38 K3). */
 .sunburst-seg {
-  stroke: var(--color-bg);
   stroke-width: 0.5;
   cursor: pointer;
-}
-.sunburst-seg:hover {
-  filter: brightness(1.15);
 }
 /* Instant custom hover tooltip rendered by the SunburstTooltip JS hook.
    Fixed to the pointer; hidden by default. The native <title> is the
@@ -8124,7 +8122,14 @@ button.income-bar-label.is-active {
 /* Progressive sunburst fill (owner pick F1): geometry is final from the
    first frame — the sweep animates opacity only and carries no information,
    so under `reduce` the finished chart simply appears (no static cue). */
+/* The keyframes hold the hidden start during the delay (`both`), so the
+   piece's own rule paints nothing (Sprint 38 K3: the chart language's
+   region holds its paint). */
 @keyframes seg-reveal {
+  from {
+    opacity: 0;
+  }
+
   to {
     opacity: 1;
   }
@@ -8132,8 +8137,7 @@ button.income-bar-label.is-active {
 
 @media (prefers-reduced-motion: no-preference) {
   .sunburst-seg {
-    opacity: 0;
-    animation: seg-reveal 0.3s ease-out forwards;
+    animation: seg-reveal 0.3s ease-out both;
     animation-delay: var(--seg-delay, 0ms);
   }
 }
@@ -19690,6 +19694,25 @@ a.widget-row:hover .widget-row__label {
 
 .stack-band__edge--other {
   stroke: var(--chart-part-other);
+}
+
+/* Sprint 38 K3, the allocation's ring (board 02 ②, „Der Ring · 45 % mit
+   Kante“): each piece the same wash, its outer arc in the full colour, a
+   narrow gap in the surface's colour between two neighbours. */
+.sunburst-seg {
+  fill-opacity: var(--chart-part-wash);
+  stroke: var(--chart-surface);
+}
+
+.sunburst-seg:hover {
+  fill-opacity: var(--chart-part-hover);
+}
+
+.sunburst-seg__edge {
+  fill: none;
+  stroke-width: var(--chart-part-edge);
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
 }
 /* --- chart language: end --- */
 
