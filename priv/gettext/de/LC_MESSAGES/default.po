@@ -3291,9 +3291,9 @@ msgstr "Standard-Ansicht"
 #: lib/portfolixir_web/live/classifications_live.ex:2818
 #: lib/portfolixir_web/live/classifications_live.ex:2960
 #: lib/portfolixir_web/live/dashboard/movers_card.ex:615
-#: lib/portfolixir_web/live/dashboard/movers_card.ex:649
+#: lib/portfolixir_web/live/dashboard/movers_card.ex:655
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1355
-#: lib/portfolixir_web/live/dashboard/widgets/contribution.ex:220
+#: lib/portfolixir_web/live/dashboard/widgets/contribution.ex:225
 #: lib/portfolixir_web/live/dashboard/widgets/own_rules.ex:360
 #: lib/portfolixir_web/live/dashboard/widgets/snapshot_comparison.ex:315
 #: lib/portfolixir_web/live/dashboard/widgets/snapshot_list.ex:45
@@ -4929,7 +4929,7 @@ msgstr "Nettoflüsse"
 msgid "MWR info"
 msgstr "Info zur MWR"
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:320
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:326
 #: lib/portfolixir_web/live/dashboard/widgets/summary_line.ex:133
 #: lib/portfolixir_web/live/dashboard_live.ex:3963
 #: lib/portfolixir_web/live/portfolio/contribution_table.ex:154
@@ -4994,7 +4994,7 @@ msgid "No matches for the active filters."
 msgstr "Keine Treffer für die aktiven Filter."
 
 #: lib/portfolixir_web/live/dashboard/widgets/performance.ex:168
-#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:328
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:334
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:782
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:798
 #: lib/portfolixir_web/live/dashboard_live.ex:4014
@@ -10543,7 +10543,7 @@ msgstr "Währung %{amount}"
 msgid "Currency effect on cash"
 msgstr "Währungseffekt auf Bargeld"
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:253
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:259
 #: lib/portfolixir_web/live/portfolio/contribution_table.ex:216
 #, elixir-autogen, elixir-format
 msgid "End value"
@@ -16868,7 +16868,7 @@ msgid_plural "%{count} without an answer: %{reasons}"
 msgstr[0] "%{count} ohne Antwort: %{reasons}"
 msgstr[1] "%{count} ohne Antwort: %{reasons}"
 
-#: lib/portfolixir_web/live/dashboard/movers_card.ex:762
+#: lib/portfolixir_web/live/dashboard/movers_card.ex:768
 #: lib/portfolixir_web/live/risk/crash_section.ex:1006
 #, elixir-autogen, elixir-format
 msgid "%{count} without an exchange rate"
@@ -18197,35 +18197,35 @@ msgctxt "axis"
 msgid "Window"
 msgstr "Ausschnitt"
 
-#: lib/portfolixir_web/live/dashboard/movers_card.ex:780
+#: lib/portfolixir_web/live/dashboard/movers_card.ex:786
 #, elixir-autogen, elixir-format
 msgid "%{count} position not valued on any day of the period"
 msgid_plural "%{count} positions not valued on any day of the period"
 msgstr[0] "%{count} Position an keinem Tag des Zeitraums bewertet"
 msgstr[1] "%{count} Positionen an keinem Tag des Zeitraums bewertet"
 
-#: lib/portfolixir_web/live/dashboard/movers_card.ex:765
+#: lib/portfolixir_web/live/dashboard/movers_card.ex:771
 #, elixir-autogen, elixir-format
 msgid "%{count} with one close only"
 msgid_plural "%{count} with one close only"
 msgstr[0] "%{count} mit nur einem Schlusskurs"
 msgstr[1] "%{count} mit nur einem Schlusskurs"
 
-#: lib/portfolixir_web/live/dashboard/movers_card.ex:752
+#: lib/portfolixir_web/live/dashboard/movers_card.ex:758
 #, elixir-autogen, elixir-format
 msgid "%{count} without a close at the start"
 msgid_plural "%{count} without a close at the start"
 msgstr[0] "%{count} ohne Kurs zu Beginn"
 msgstr[1] "%{count} ohne Kurs zu Beginn"
 
-#: lib/portfolixir_web/live/dashboard/movers_card.ex:745
+#: lib/portfolixir_web/live/dashboard/movers_card.ex:751
 #, elixir-autogen, elixir-format
 msgid "%{count} without a price return"
 msgid_plural "%{count} without a price return"
 msgstr[0] "%{count} ohne Kursrendite"
 msgstr[1] "%{count} ohne Kursrendite"
 
-#: lib/portfolixir_web/live/dashboard/movers_card.ex:759
+#: lib/portfolixir_web/live/dashboard/movers_card.ex:765
 #, elixir-autogen, elixir-format
 msgid "%{count} without a recent close"
 msgid_plural "%{count} without a recent close"
@@ -18279,22 +18279,22 @@ msgstr "Kursrendite: letzter gespeicherter Schlusskurs im Zeitraum ÷ Schlusskur
 msgid "Tops and flops"
 msgstr "Tops und Flops"
 
-#: lib/portfolixir_web/live/dashboard/movers_card.ex:674
+#: lib/portfolixir_web/live/dashboard/movers_card.ex:680
 #, elixir-autogen, elixir-format
 msgid "View %{view} · %{window}: close %{start} to %{end} · in EUR, from stored closes and bookings"
 msgstr "Ansicht %{view} · %{window}: Schlusskurs %{start} bis %{end} · in EUR, aus gespeicherten Schlusskursen und Buchungen"
 
-#: lib/portfolixir_web/live/dashboard/movers_card.ex:665
+#: lib/portfolixir_web/live/dashboard/movers_card.ex:671
 #, elixir-autogen, elixir-format
 msgid "View %{view} · %{window}: since each security's previous close, the dates at the row · in EUR"
 msgstr "Ansicht %{view} · %{window}: seit dem vorigen Schlusskurs jedes Wertpapiers, die Daten an der Zeile · in EUR"
 
-#: lib/portfolixir_web/live/dashboard/movers_card.ex:657
+#: lib/portfolixir_web/live/dashboard/movers_card.ex:663
 #, elixir-autogen, elixir-format
 msgid "View %{view} · %{window}: since each security's previous close, the dates at the row; contribution on %{date} · in EUR"
 msgstr "Ansicht %{view} · %{window}: seit dem vorigen Schlusskurs jedes Wertpapiers, die Daten an der Zeile; Beitrag am %{date} · in EUR"
 
-#: lib/portfolixir_web/live/dashboard/movers_card.ex:690
+#: lib/portfolixir_web/live/dashboard/movers_card.ex:696
 #, elixir-autogen, elixir-format
 msgid "last close %{date}"
 msgstr "letzter Kurs %{date}"
@@ -18337,43 +18337,43 @@ msgctxt "movers"
 msgid "sold"
 msgstr "verkauft"
 
-#: lib/portfolixir_web/live/dashboard/movers_card.ex:725
+#: lib/portfolixir_web/live/dashboard/movers_card.ex:731
 #, elixir-autogen, elixir-format
 msgctxt "weekday"
 msgid "Fri"
 msgstr "Fr"
 
-#: lib/portfolixir_web/live/dashboard/movers_card.ex:721
+#: lib/portfolixir_web/live/dashboard/movers_card.ex:727
 #, elixir-autogen, elixir-format
 msgctxt "weekday"
 msgid "Mon"
 msgstr "Mo"
 
-#: lib/portfolixir_web/live/dashboard/movers_card.ex:726
+#: lib/portfolixir_web/live/dashboard/movers_card.ex:732
 #, elixir-autogen, elixir-format
 msgctxt "weekday"
 msgid "Sat"
 msgstr "Sa"
 
-#: lib/portfolixir_web/live/dashboard/movers_card.ex:727
+#: lib/portfolixir_web/live/dashboard/movers_card.ex:733
 #, elixir-autogen, elixir-format
 msgctxt "weekday"
 msgid "Sun"
 msgstr "So"
 
-#: lib/portfolixir_web/live/dashboard/movers_card.ex:724
+#: lib/portfolixir_web/live/dashboard/movers_card.ex:730
 #, elixir-autogen, elixir-format
 msgctxt "weekday"
 msgid "Thu"
 msgstr "Do"
 
-#: lib/portfolixir_web/live/dashboard/movers_card.ex:722
+#: lib/portfolixir_web/live/dashboard/movers_card.ex:728
 #, elixir-autogen, elixir-format
 msgctxt "weekday"
 msgid "Tue"
 msgstr "Di"
 
-#: lib/portfolixir_web/live/dashboard/movers_card.ex:723
+#: lib/portfolixir_web/live/dashboard/movers_card.ex:729
 #, elixir-autogen, elixir-format
 msgctxt "weekday"
 msgid "Wed"
@@ -18405,14 +18405,14 @@ msgstr[1] "%{count} Namen: Die Kurse haben sich geändert, an diesen Tagen begin
 msgid "Wealth is currently scoped to the view “%{active}”; this card shows “%{card}”."
 msgstr "Vermögen ist gerade auf die Ansicht „%{active}“ eingegrenzt; diese Karte zeigt „%{card}“."
 
-#: lib/portfolixir_web/live/dashboard/movers_card.ex:796
+#: lib/portfolixir_web/live/dashboard/movers_card.ex:802
 #, elixir-autogen, elixir-format
 msgid "%{count} position without a contribution in the period"
 msgid_plural "%{count} positions without a contribution in the period"
 msgstr[0] "%{count} Position ohne Beitrag im Zeitraum"
 msgstr[1] "%{count} Positionen ohne Beitrag im Zeitraum"
 
-#: lib/portfolixir_web/live/dashboard/movers_card.ex:788
+#: lib/portfolixir_web/live/dashboard/movers_card.ex:794
 #, elixir-autogen, elixir-format
 msgid "%{count} position without a contribution on its day"
 msgid_plural "%{count} positions without a contribution on their day"
@@ -18912,7 +18912,7 @@ msgstr "Noch kein Snapshot."
 msgid "Nothing due in the next %{days} days."
 msgstr "Nichts fällig in den nächsten %{days} Tagen."
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:233
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:239
 #, elixir-autogen, elixir-format
 msgid "Performance by category"
 msgstr "Wertentwicklung nach Kategorien"
@@ -18927,14 +18927,14 @@ msgstr "Plan „%{plan}“ auf %{tree}"
 msgid "Several active plans on %{tree}"
 msgstr "Mehrere aktive Pläne auf %{tree}"
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:193
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:195
 #, elixir-autogen, elixir-format
 msgid "TTWROR in %{period}"
 msgstr "TTWROR in %{period}"
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:180
-#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:214
-#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:222
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:182
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:216
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:224
 #: lib/portfolixir_web/live/dashboard_live.ex:4112
 #: lib/portfolixir_web/live/dashboard_live.ex:4160
 #, elixir-autogen, elixir-format
@@ -18971,7 +18971,7 @@ msgstr "Wertlinie vom %{from} (%{start} %{currency}) bis %{to} (%{end} %{currenc
 msgid "Value line from %{from} to %{to}"
 msgstr "Wertlinie vom %{from} bis %{to}"
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:191
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:193
 #, elixir-autogen, elixir-format
 msgid "Value · level Categories"
 msgstr "Wert · Ebene Kategorien"
@@ -19531,7 +19531,7 @@ msgid "Lowest in the depot: %{name}"
 msgstr "Tiefstes im Depot: %{name}"
 
 #: lib/portfolixir_web/live/dashboard/widgets/line.ex:116
-#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:309
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:315
 #, elixir-autogen, elixir-format
 msgid "One day: no line"
 msgstr "Ein Tag: keine Linie"
@@ -19862,7 +19862,7 @@ msgctxt "dashboard template"
 msgid "as today's start page"
 msgstr "wie heute „/“"
 
-#: lib/portfolixir_web/live/dashboard/widgets/contribution.ex:163
+#: lib/portfolixir_web/live/dashboard/widgets/contribution.ex:169
 #: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:163
 #, elixir-autogen, elixir-format
 msgid "%{count} more in the list"
@@ -20067,7 +20067,7 @@ msgstr "≈ zum Soll"
 msgid "≈ to target: display only, no order"
 msgstr "≈ zum Soll: nur Anzeige, kein Auftrag"
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:234
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:240
 #, elixir-autogen, elixir-format
 msgctxt "widget kind at S"
 msgid "Return"
@@ -20907,17 +20907,17 @@ msgstr "läuft %{decline}"
 msgid "No day in this period: no line"
 msgstr "Kein Tag in diesem Zeitraum: keine Linie"
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:294
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:300
 #, elixir-autogen, elixir-format
 msgid "Cumulative TTWROR from %{from} to %{to}, %{end} at its end"
 msgstr "Kumulierte TTWROR vom %{from} bis %{to}, am Ende %{end}"
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:250
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:256
 #, elixir-autogen, elixir-format
 msgid "Net inflows"
 msgstr "Zuflüsse netto"
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:213
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:215
 #, elixir-autogen, elixir-format
 msgid "TTWROR · %{from} – %{to}"
 msgstr "TTWROR · %{from} – %{to}"
@@ -21065,3 +21065,13 @@ msgid "and %{count} more off target"
 msgid_plural "and %{count} more off target"
 msgstr[0] "und %{count} weitere abseits des Ziels"
 msgstr[1] "und %{count} weitere abseits des Ziels"
+
+#: lib/portfolixir_web/live/dashboard/movers_card.ex:652
+#, elixir-autogen, elixir-format
+msgid "Highest · in EUR"
+msgstr "Höchste · in EUR"
+
+#: lib/portfolixir_web/live/dashboard/movers_card.ex:653
+#, elixir-autogen, elixir-format
+msgid "Lowest · in EUR"
+msgstr "Niedrigste · in EUR"

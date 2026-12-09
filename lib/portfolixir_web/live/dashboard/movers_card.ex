@@ -387,7 +387,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
       <h3 id={@role <> @uid} class="visually-hidden"><%= side_label(if @side == :price, do: "return", else: "contribution") %></h3>
       <div :if={@answered > 0} class="movers-l__halves">
         <div :for={{half, rows} <- @halves} class="movers-l__half" data-half={half}>
-          <h4 class="movers-l__head"><%= half_label(half) %></h4>
+          <h4 class="movers-l__head"><%= if @side == :price, do: half_label(half), else: amount_label(half) %></h4>
           <ul class="widget-signed-list">
             <li :for={entry <- rows}>
               <.l_row entry={entry} side={@side} f={@f} privacy_mode={@privacy_mode} />
@@ -522,7 +522,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
   end
 
   # The contribution's figure: the signed amount in its sign colour,
-  # without its currency, which the basis names („· in EUR“), as board 03
+  # without its currency, which its half's head names („· in EUR“), as board 03
   # draws a list's amounts (Sprint 38 C3); the bar under the row. In the
   # privacy mode the amount is the mask alone, its colour and its bar kept
   # (board 04 ④).
@@ -645,6 +645,12 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
 
   defp half_label(:highest), do: gettext("Highest")
   defp half_label(:lowest), do: gettext("Lowest")
+
+  # A half of the contribution's ranking at L names the currency its
+  # amounts read without, since the basis stands behind ⓘ (the closing
+  # act's UAT persona found no currency on the tile).
+  defp amount_label(:highest), do: gettext("Highest · in EUR")
+  defp amount_label(:lowest), do: gettext("Lowest · in EUR")
 
   defp view_label(nil), do: gettext("Everything")
   defp view_label(name), do: name
