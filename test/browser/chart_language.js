@@ -10,8 +10,13 @@
 // A plot is a figure the language draws (`[data-chart]`) or, outside one,
 // an `svg` in a tile at least 48 px high and 120 px wide (a plot the
 // language does not draw yet; the miniature of an S is 32 px and none).
-// „Zeile“ items (`data-size='row'`) are the page sections' and Sprint 39's,
-// and are left out. On each dashboard, light and dark, at windows of
+// In a „Zeile“ item (`data-size='row'`) only the language's own plots are
+// measured (the allocation's ring, Sprint 38 K3; the closing act: the walk
+// left row items out, and the ring went unmeasured), by every rule but the
+// slot's and the course's weight: a row item's layout, its line weights and
+// its plots outside the language (Wealth's TTWROR lines, the snapshot
+// chart) are the page sections', which the plan gives to Sprint 39. On
+// each dashboard, light and dark, at windows of
 // 1200 x 900, 834 x 1112 and 760 x 580, in the page's own Inter and in
 // DejaVu Sans (fonts.js), every plot:
 //
@@ -98,15 +103,15 @@ function measure(page) {
     ({ FILL, TYPE, PENDING }) => {
       const faults = [];
       const shown = (el) => el.getClientRects().length > 0 && el.checkVisibility({ visibilityProperty: true });
-      const tiles = [...document.querySelectorAll(".dashboard-widget")].filter(
-        (tile) => tile.dataset.size !== "row" && shown(tile)
-      );
+      const tiles = [...document.querySelectorAll(".dashboard-widget")].filter(shown);
       const bodyFamily = getComputedStyle(document.body).fontFamily.split(",")[0].trim().replace(/^["']|["']$/g, "");
       const plots = [];
       for (const tile of tiles) {
         const name = tile.dataset.widgetKind + " " + tile.dataset.size;
         const language = [...tile.querySelectorAll("[data-chart]")].filter(shown);
-        const outside = [...tile.querySelectorAll("svg")].filter((svg) => {
+        // A row item's plots outside the language are the page sections'
+        // (see the header).
+        const outside = (tile.dataset.size === "row" ? [] : [...tile.querySelectorAll("svg")]).filter((svg) => {
           if (!shown(svg) || svg.closest("[data-chart]")) return false;
           const r = svg.getBoundingClientRect();
           return r.height >= 48 && r.width >= 120;
@@ -158,8 +163,10 @@ function measure(page) {
         for (const dot of p.plot.querySelectorAll("[data-role='plot-last']")) {
           if (shown(dot) && !inside(dot.getBoundingClientRect(), box)) fault(p, "the last value's dot leaves its plot");
         }
-        // Rule 8: the slot.
-        const slot = p.plot.closest("[data-plot-slot]") || p.plot.closest("[data-slot='body']") || p.plot.closest(".widget__wide");
+        // Rule 8: the slot, but in a „Zeile“ item (see the header).
+        const slot =
+          p.tile.dataset.size !== "row" &&
+          (p.plot.closest("[data-plot-slot]") || p.plot.closest("[data-slot='body']") || p.plot.closest(".widget__wide"));
         if (slot) {
           const s = getComputedStyle(slot);
           const height = slot.getBoundingClientRect().height - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom);
@@ -177,8 +184,9 @@ function measure(page) {
           const opacity = alpha(style.fill) * Number(style.fillOpacity) * Number(style.opacity);
           if (opacity >= 0.5) fault(p, "an opaque block: " + (shape.getAttribute("class") || shape.tagName) + " at " + opacity.toFixed(2));
         }
-        // Rule 1: the course's one weight.
-        const lines = p.language
+        // Rule 1: the course's one weight; a row item's is the page
+        // sections' (see the header).
+        const lines = p.tile.dataset.size === "row" ? [] : p.language
           ? [...p.plot.querySelectorAll("[data-role='plot-course']")]
           : [...p.plot.querySelectorAll("path, polyline")].filter((el) => getComputedStyle(el).fill === "none");
         for (const line of lines.filter(shown)) {
@@ -229,6 +237,17 @@ async function attack(page) {
     second.querySelector("[data-role='plot-course']").style.strokeWidth = "3px";
     // The last value's dot pushed past the plot's right edge.
     second.querySelector("[data-role='plot-last']").style.left = "calc(100% + 24px)";
+    // A „Zeile“ item's plot of the language with an opaque block: another
+    // tile made a row, a figure of the language drawn into it.
+    const row = [...document.querySelectorAll(".dashboard-widget")].find((t) => t !== tile);
+    row.dataset.size = "row";
+    const figure = document.createElement("figure");
+    figure.setAttribute("data-chart", "");
+    figure.style.cssText = "display: block; width: 200px; height: 200px; margin: 0";
+    figure.innerHTML =
+      "<svg viewBox='0 0 100 100' style='display: block; width: 200px; height: 200px'>" +
+      "<rect class='attack-row-block' x='0' y='0' width='100' height='100' fill='#888888'></rect></svg>";
+    (row.querySelector("[data-slot='body']") || row.querySelector(".widget__wide") || row).appendChild(figure);
   }, args.attack_html);
 }
 
