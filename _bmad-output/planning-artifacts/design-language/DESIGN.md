@@ -12404,7 +12404,7 @@ rules) was never written here; it is gone, with no caller left.
 | `--chart-mark` | `var(--color-warning)` | a halving's rule across the plot (K5) |
 | `--chart-track` | `var(--color-border)` | the track of a signed bar and of a share bar |
 | `--chart-rule` | `var(--color-border)` | the hairlines; the day's mark on the cycle's picture |
-| `--chart-zero` | `color-mix(in oklab, var(--color-text-muted) 60%, transparent)` | the stack's zero line and the signed bar's zero mark (see below) |
+| `--chart-zero` | `var(--color-border-strong)` | the stack's zero line and the signed bar's zero mark: one role, where zero is (see below) |
 | `--chart-gain` | `var(--color-positive)` | a signed bar's fill for a plus (C3) |
 | `--chart-loss` | `var(--color-danger)` | a signed bar's fill for a minus (C3) |
 | `--chart-text` | `var(--color-text-muted)` | the plot's type: values, dates, names, the legends |
@@ -12414,12 +12414,13 @@ rules) was never written here; it is gone, with no caller left.
 | `--chart-edge` | `1px` | a hairline, a span's or a box's edge, a mark |
 | `--chart-type` | `12px` | the plot's type |
 
-**`--chart-zero` is defined twice** in the region: K3 set it to
-`var(--color-border-strong)` for the stack's zero line, and C3 later to
-the muted mix above for the bar's zero mark, on the same selectors. The
-later one is in force for both, so the stack's zero line is the muted
-mix; the table states the value in force. Recorded as a finding of the
-sprint, not changed here.
+**`--chart-zero` is defined once.** K3 set it to
+`var(--color-border-strong)` for the stack's zero line, and C3 defined it
+again, as a muted mix, for the bar's zero mark; the later definition
+repainted the stack's line. The closing act kept one definition, K3's,
+for both marks of zero (rule 7), and
+`test/invariants/chart_language_css_test.exs` names a token defined
+twice in the region.
 
 ### The plot's anatomy *(`ChartPlot.course/1`; K1, K4, K5)*
 
