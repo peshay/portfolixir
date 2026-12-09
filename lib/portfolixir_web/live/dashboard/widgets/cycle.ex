@@ -356,14 +356,19 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
       else: "#{Format.decimal(from, 2)} – #{Format.decimal(to, 2)}"
   end
 
-  # The parts, each with its time n (ADR-0060 §4).
+  # The parts, each with its time n (ADR-0060 §4). A part's own spaces do
+  # not break, so a narrow column wraps between parts, never inside one
+  # („n“ on one line and „= 3“ on the next).
   defp parts_text(parts, keep?) do
     parts
     |> Enum.filter(keep?)
-    |> Enum.map_join(
-      " · ",
-      &(CycleChart.relation_label(&1.relation) <> " n = " <> to_string(&1.n_time))
-    )
+    |> Enum.map_join(" · ", fn part ->
+      String.replace(
+        CycleChart.relation_label(part.relation) <> " n = " <> to_string(part.n_time),
+        " ",
+        "\u00A0"
+      )
+    end)
   end
 
   # An event without a band has no present part (ADR-0060 §5).
