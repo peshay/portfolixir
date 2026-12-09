@@ -14604,50 +14604,6 @@ dialog.merge-dialog {
   color: var(--color-text-muted);
 }
 
-.movers__grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-5) var(--space-8);
-  align-items: start;
-}
-
-@container movers (max-width: 640px) {
-  .movers__grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.movers__col h3 {
-  margin: 0;
-  padding-bottom: var(--space-1);
-  font-size: 15px;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.movers__half {
-  margin: var(--space-3) 0 var(--space-2);
-  font-size: 11px;
-  font-weight: 650;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--color-text-muted);
-}
-
-.movers__count {
-  margin: var(--space-3) 0 0;
-  font-size: 12px;
-  color: var(--color-text-muted);
-}
-
-.movers .attention-item .num {
-  text-align: right;
-}
-
-.movers .attention-name .badge {
-  margin-left: 6px;
-  vertical-align: 1px;
-}
-
 /* The card's two-way switches at their floor (the window's six chips
    left the card for the dashboard's period, Sprint 31 D5): below 380 px of
    the card (a phone, its labels above) „Kursrendite · Beitrag“ and
@@ -14670,10 +14626,9 @@ dialog.merge-dialog {
 
 /* „Tops und Flops“ in the dashboard's wide form (Sprint 31 closing act,
    DS1; board ux-design-2026-11-21-sprint31/02 ②): one ranking at a time,
-   the switch „Kursrendite · Beitrag“ the browser holds; under it the
-   ranking's highest and lowest side by side, four rows each (the rest
-   behind „In Vermögen →“), its count line under both. The ranking's own
-   heading is the switch's label, kept for a screen reader. */
+   the switch „Kursrendite · Beitrag“ the browser holds. The ranking's own
+   heading is the switch's label, kept for a screen reader. What the
+   ranking draws under it is Sprint 38 C3's (the block „S38 C3“). */
 .movers-switch {
   display: none;
   justify-self: start;
@@ -14696,11 +14651,6 @@ dialog.merge-dialog {
   outline-offset: -2px;
 }
 
-/* Every row is drawn outside the wide form, so nothing is left to say. */
-.movers__more {
-  display: none;
-}
-
 @container dashboard (width >= 720px) {
   .dashboard-widget .movers-switch {
     display: inline-flex;
@@ -14709,83 +14659,6 @@ dialog.merge-dialog {
   .dashboard-widget.movers:has(.movers-switch input[value="return"]:checked) [data-role="movers-contribution"],
   .dashboard-widget.movers:has(.movers-switch input[value="contribution"]:checked) [data-role="movers-return"] {
     display: none;
-  }
-
-  .dashboard-widget .movers__grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .dashboard-widget .movers__col {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: var(--space-4);
-    align-items: start;
-  }
-
-  .dashboard-widget .movers__col > h3 {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .dashboard-widget .movers__col > p {
-    grid-column: 1 / -1;
-  }
-
-  .dashboard-widget .movers__half {
-    margin-top: 0;
-  }
-
-  .dashboard-widget .movers__col .attention-list > li:nth-child(n + 5) {
-    display: none;
-  }
-
-  /* The hidden rows are said (Sprint 31 UAT, finding 7). */
-  .dashboard-widget .movers__more {
-    display: inline-block;
-    margin-top: var(--space-1);
-    color: var(--color-accent);
-    font-size: 13px;
-    font-weight: 600;
-  }
-
-  /* One line a name, cut with an ellipsis, the one text that may be
-     (Sprint 34 G2); the link names the whole. Its marks stay whole after
-     it, or on the next line; its dates under it. */
-  .dashboard-widget.movers .attention-name {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    column-gap: 6px;
-    min-width: 0;
-  }
-
-  .dashboard-widget.movers .attention-name__text {
-    flex: 0 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .dashboard-widget.movers .attention-name > :not(.attention-name__text) {
-    flex: none;
-  }
-
-  .dashboard-widget.movers .attention-name > .attention-item__sub {
-    flex: 1 0 100%;
-  }
-
-  .dashboard-widget.movers .attention-name .badge {
-    margin-left: 0;
-  }
-
-  .dashboard-widget.movers .attention-item {
-    align-items: center;
-    padding-block: var(--space-1);
   }
 }
 
@@ -15216,36 +15089,36 @@ a.widget-row:hover .widget-row__label {
   display: block;
   width: 100%;
   height: 6px;
-  overflow: hidden;
   border-radius: 999px;
-  background: var(--color-bg-muted);
 }
 
+/* Since Sprint 38 C3 the bar is the chart language's signed bar (board
+   02, rule 6): one zero mark across the track, 10 px tall, and each fill
+   drawn from zero, its free end round. Its paint stands in the chart
+   language's region. */
 .widget-bar::before {
   content: "";
   position: absolute;
-  top: 0;
-  bottom: 0;
+  top: -2px;
   left: 50%;
   width: 1px;
-  background: var(--color-border);
+  height: 10px;
 }
 
 .widget-bar__fill {
   position: absolute;
   top: 0;
   bottom: 0;
-  border-radius: 999px;
 }
 
 .widget-bar__fill.is-over {
   left: 50%;
-  background: var(--color-positive);
+  border-radius: 0 999px 999px 0;
 }
 
 .widget-bar__fill.is-under {
   right: 50%;
-  background: var(--color-danger);
+  border-radius: 999px 0 0 999px;
 }
 
 /* The warning line (L1; board 07 ②, 6): the glyph and the words in the
@@ -18539,26 +18412,6 @@ a.widget-row:hover .widget-row__label {
   white-space: nowrap;
 }
 
-/* „Tops und Flops“ (board 07 ③): the bar under every row, in both
-   rankings and halves; at S one list of four. */
-.movers__row {
-  flex-wrap: wrap;
-  row-gap: var(--space-1);
-}
-
-.movers__row > .movers__bar {
-  flex: 1 0 100%;
-}
-
-/* The name gives way first, so name and figure share their line. */
-.movers__row > .attention-name {
-  flex: 1 1 0;
-}
-
-.movers__row > .num {
-  flex: none;
-}
-
 /* The widget's own switch in the head: small, as the board draws it. */
 .widget__switch .segmented-control {
   display: inline-flex;
@@ -19716,6 +19569,36 @@ a.widget-row:hover .widget-row__label {
 .drift-share__part + .drift-share__part {
   box-shadow: inset calc(2 * var(--chart-edge)) 0 0 var(--chart-surface);
 }
+
+/* Sprint 38 C3, the signed bar (board 02, rule 6; `Widget.bar/1`, under
+   the rows of „Tops und Flops“, „Beitrag je Position“ and every list of
+   comparable figures): a track, one zero mark across it, the fill from
+   zero in the gain or the loss colour. The gain and the loss belong to
+   figures and to these bars, never to a course. */
+:root,
+[data-theme],
+[data-accent] {
+  --chart-gain: var(--color-positive);
+  --chart-loss: var(--color-danger);
+  --chart-zero: color-mix(in oklab, var(--color-text-muted) 60%, transparent);
+}
+
+.widget-bar {
+  background: var(--chart-track);
+}
+
+.widget-bar::before {
+  background: var(--chart-zero);
+}
+
+.widget-bar__fill.is-over {
+  background: var(--chart-gain);
+}
+
+.widget-bar__fill.is-under {
+  background: var(--chart-loss);
+}
+
 /* --- chart language: end --- */
 
 /* --- S38 K1 begin --- */
@@ -20279,3 +20162,123 @@ a.widget-row:hover .widget-row__label {
   }
 }
 /* --- S38 C1 end --- */
+
+/* --- S38 C3 begin --- */
+/* „Tops und Flops“ L and „Beitrag je Position“ L (Sprint 38 C3; board 03
+   of ux-design-2026-12-08-sprint38/; board 01, findings 3 and 9: a
+   half-empty tile, a list without its sum). A list row of the L
+   (`Widget.row` with `widget-row--signed`) is the board's: the name and
+   the figure on one line of 22 px, the name cut only there and whole in
+   its tooltip, and under them the signed bar in a 16 px band, so a row
+   is 38 px. A row's second line (a price row's dates, a contribution's
+   „verkauft“ and its days at zero) is 19 px, half a row, so the server
+   counts a row with one as one and a half (`MoversCard.drawn/3`). The
+   heights are fixed in pixels, not by the font, so seven rows a half
+   stand whole in Inter and in DejaVu Sans on a 462 × 448 tile
+   (test/browser/dashboard_lists.js). */
+.widget-signed-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.widget-signed-list > li + li {
+  margin-top: 0;
+}
+
+.widget-row.widget-row--signed {
+  align-items: start;
+  column-gap: 10px;
+  row-gap: 0;
+  min-height: 0;
+  padding: 0;
+  border-bottom: 0;
+  font-size: 14px;
+  line-height: 22px;
+}
+
+.widget-row--signed .widget-row__name {
+  gap: 0;
+}
+
+.widget-row--signed .widget-row__sub {
+  font-size: 12px;
+  line-height: 19px;
+  white-space: nowrap;
+}
+
+.widget-row--signed .widget-row__sub > * + * {
+  margin-left: 6px;
+}
+
+.widget-row--signed .widget-row__sub .badge {
+  vertical-align: 1px;
+}
+
+.widget-row--signed .widget-row__figure {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.widget-row--signed .widget-row__bar {
+  margin: 4px 0 6px;
+}
+
+/* „Tops und Flops“ L: the ranking the head's switch shows, its highest
+   and its lowest side by side, each under its small label, and the line
+   for the rest under both. The wide form is the body here (it carries no
+   slot, so it starts under the title whatever its neighbours draw): a
+   container of its own width, named `tile` as every rebuilt body is. */
+.dashboard-widget.movers > .widget__wide {
+  container-name: movers tile;
+}
+
+.movers-l {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+}
+
+.movers-l__side {
+  display: grid;
+  align-content: start;
+  row-gap: 6px;
+  min-width: 0;
+}
+
+.movers-l__halves {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 22px;
+  align-items: start;
+}
+
+.movers-l__half {
+  min-width: 0;
+}
+
+.movers-l__head {
+  margin: 0 0 2px;
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  line-height: 16px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.movers-l__rest {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+@container tile (width < 360px) {
+  .movers-l__halves {
+    column-gap: var(--space-3);
+  }
+}
+/* --- S38 C3 end --- */
