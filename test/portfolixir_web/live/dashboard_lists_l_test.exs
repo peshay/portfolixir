@@ -20,6 +20,7 @@ defmodule PortfolixirWeb.DashboardListsLTest do
   alias Portfolixir.Actor
   alias Portfolixir.Clock
   alias Portfolixir.Dashboards
+  alias PortfolixirWeb.Dashboard.MoversCard
   alias PortfolixirWeb.Format
 
   defp api(path) do
@@ -202,6 +203,29 @@ defmodule PortfolixirWeb.DashboardListsLTest do
     assert doc
            |> Floki.find("[data-role='movers-return'] [data-role='movers-more']")
            |> text() == "#{answer["price_return"]["answered"] - 8} more with a price return"
+  end
+
+  # User story (the S38 closing act; the C lens, finding 2):
+  # As the operator whose largest contributions were sold in the period
+  # and counted at zero on some days,
+  # I want „Tops und Flops“ L to draw only the rows whose marks fit,
+  # so that the line under the rows is never cut.
+  #
+  # Acceptance criteria:
+  # - A row is two half rows, and each mark under it one more on a line of
+  #   its own (app.css's „S38 C3“ block): „sold“ and its days at zero take
+  #   two lines, so of four such rows a half (fourteen half rows) draws
+  #   three; with „sold“ alone, four and one plain row.
+  test "a row with „sold“ and its days at zero takes two rows' room" do
+    both = for i <- 1..4, do: %{id: i, held_at_end: false, unvalued_days: 12}
+    sold = for i <- 1..4, do: %{id: i, held_at_end: false, unvalued_days: 0}
+    plain = for i <- 5..9, do: %{id: i, held_at_end: true, unvalued_days: 0}
+
+    ids = fn rows -> rows |> MoversCard.drawn(:contribution, %{}) |> Enum.map(& &1.id) end
+
+    assert ids.(both ++ plain) == [1, 2, 3]
+    assert ids.(sold ++ plain) == [1, 2, 3, 4, 5]
+    assert ids.(plain) == [5, 6, 7, 8, 9]
   end
 
   # User story (Sprint 38 C3; the plan's C3 row, „fewer rows than the
