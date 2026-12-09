@@ -24,7 +24,9 @@
 //   family the body's font names), inside its plot and across no rule
 //   (rule 5; a hairline, a span's edge, a halving);
 // - is at least 95 % as high as its slot (rule 8): the closest
-//   `[data-plot-slot]` around it, else its tile's body slot;
+//   `[data-plot-slot]` around it, else its tile's body slot; and where it
+//   has such a slot of its own, the slot and its legend beside it stand
+//   whole inside the body;
 // - draws no opaque block (rules 2 and 3): no filled shape larger than a
 //   twentieth of the plot whose fill reaches an opacity of 0.5;
 // - draws its course with the page's one line weight for a course
@@ -173,6 +175,22 @@ function measure(page) {
           if (height > 0 && box.height < FILL * height - 0.5)
             fault(p, "plot fills " + Math.round((box.height / height) * 100) + " % of its slot (" + Math.round(box.height) + " of " + Math.round(height) + " px)");
         }
+        // Rule 8's other half: where a plot has a slot of its own, the
+        // slot and what stands beside it (its legend) stand whole inside
+        // the body; the plot filling its own slot says nothing about the
+        // legend under it (the closing act: „Bitcoin-Zyklus“ L's legend
+        // fell below a short body on „Überblick“).
+        const own = p.plot.closest("[data-plot-slot]");
+        const holder = own && (own.closest("[data-slot='body']") || own.closest(".widget__wide"));
+        if (own && holder && own.parentElement && p.tile.dataset.size !== "row") {
+          const hr = holder.getBoundingClientRect();
+          const foot = hr.bottom - parseFloat(getComputedStyle(holder).paddingBottom);
+          for (const part of own.parentElement.children) {
+            if (!shown(part)) continue;
+            const below = part.getBoundingClientRect().bottom - foot;
+            if (below > 0.5) fault(p, "its legend leaves its body: " + (part.dataset.role || part.className || part.tagName) + " " + Math.round(below) + " px below");
+          }
+        }
         // Rules 2 and 3: no opaque block.
         const area = box.width * box.height;
         for (const shape of p.plot.querySelectorAll("rect, path, polygon, circle")) {
@@ -235,6 +253,11 @@ async function attack(page) {
     Object.entries({ x: "0", y: "0", width: "1000", height: "1000", fill: "#888888", class: "attack-block" }).forEach(([k, v]) => block.setAttribute(k, v));
     svg.appendChild(block);
     second.querySelector("[data-role='plot-course']").style.strokeWidth = "3px";
+    // A legend under the plot's own slot taller than the body leaves.
+    const legend = document.createElement("ul");
+    legend.className = "attack-legend";
+    legend.style.cssText = "display: block; flex: none; height: 2000px; margin: 0";
+    body.appendChild(legend);
     // The last value's dot pushed past the plot's right edge.
     second.querySelector("[data-role='plot-last']").style.left = "calc(100% + 24px)";
     // A „Zeile“ item's plot of the language with an opaque block: another

@@ -120,6 +120,8 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
   #   slot's height, an opaque block over it, a course at 3 px beside
   #   one at 2 px and the last value's dot past the plot's edge: each
   #   named, in Inter and in DejaVu Sans.
+  # - A legend under a plot's own slot that leaves the body is named (the
+  #   closing act: the cycle's legend fell below a short body).
   # - A plot in a „Zeile“ item is measured too: an opaque block in one is
   #   named (the closing act; the allocation's ring went unmeasured).
   test "the walk names small type, a foreign face, a label across a rule, a short plot, a block and a second weight",
@@ -142,6 +144,7 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
           "an opaque block: attack-block",
           "a course drawn at 3.0 px beside another weight",
           "the last value's dot leaves its plot",
+          "its legend leaves its body: attack-legend",
           "row: an opaque block: attack-row-block"
         ] do
       assert Enum.any?(faults, &(&1 =~ named)), named <> ": " <> inspect(faults)
