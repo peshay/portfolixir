@@ -46,9 +46,39 @@ table's last column, never half of one. A note wraps between its words.
 Only a name (a security's, a category's, a crash window's) may end in
 "…", and its tooltip or its link holds the whole.
 
-Some L and XL widgets do not draw everything their size is planned to
-show yet (a figure and its companions above a table or a list); they
-follow in the next widget pass.
+Since Sprint 38 the large widgets with a chart, and those of the template
+"Overview", draw their whole size: a figure and its companions above the
+course, the table or the list, which fills the tile. "Distance to high"
+L, "Rebounders after crashes" L and XL and "Portfolio metrics" M follow
+in the next widget pass.
+
+## How a chart reads
+
+Every chart a widget draws speaks one language (Sprint 38; ADR-0062's
+amendment of 2026-12-08):
+
+- A **course** is one line in your accent colour over an area that fades
+  towards its foot, with a dot on its last value; an S draws the same
+  line smaller, without an axis or a dot. Its colour never follows the
+  period's sign: the figure carries the sign.
+- **Parts of a whole** (the categories over time, the allocation's ring)
+  are a light wash of each part's colour with an edge in the full colour;
+  a swatch or a share bar carries the full colour, and every part has its
+  row in a legend.
+- A **marked span** (a crash window, an analog band) is a wash between an
+  edge at its start and one at its end, stronger while it runs; what is
+  estimated is dashed. Its name stands on the chart only where it fits
+  whole, and the line under the chart names every span.
+- The **values** stand beside the chart at round steps and the **dates**
+  under it, at 12 px in the interface's type. A chart fills its tile at
+  every width, and its type never scales.
+- A **signed bar** under a list's rows grows from its zero mark, to the
+  right for a plus and to the left for a minus.
+- In the **privacy mode** an axis of amounts keeps its lines and shows no
+  value.
+
+The charts changed how they look, not what they show: every figure is the
+one its route answers.
 
 ## The pictures
 
@@ -226,8 +256,10 @@ The view's time-weighted return over the period. **S** („Return“) the TTWROR
 its basis and the daily value in miniature; **L** the TTWROR with its period's
 dates, the IRR (under a year the period's MWR), the net inflows and the end value
 beside each other, and the return's course in percent from zero filling its body,
-its last point the TTWROR ("Total value" at L draws the value's course); **XL** Wealth's stacked chart by category with
-its legend; **Row** Wealth's section (Sprint 32 W1): the % or value series,
+its last point the TTWROR ("Total value" at L draws the value's course); **XL**
+("Performance by category") the level and the TTWROR on its line, and Wealth's
+stacked chart by category at the tile's full height beside its legend table
+(under it on a narrow tile), the basis under the table; **Row** Wealth's section (Sprint 32 W1): the % or value series,
 the level (total, categories, securities), the benchmark picker, the
 period's badge, the chart and "Data as table". The series and the level
 are the page's, never stored; the benchmarks are the ones picked on Wealth.
@@ -377,9 +409,12 @@ weights stands alone.
 The crash benchmark's windows, newest first: each window's fall and the
 lowest return over it among the securities held today or in the whole
 catalogue (the switch in the head), and when it recovered. **L** the
-benchmark's fall in the newest window as the figure, the number of
-windows, the newest window's lowest and how many recovered beside it, and
-the four newest windows, each name on one line.
+benchmark's fall in the newest window as the figure, the benchmark and
+that window on its line, the number of windows, the newest window's
+lowest and how many recovered beside each other, and a table of the four
+newest windows, two lines a row: the window's name and the lowest
+security's name on one line each, the dates and the lowest's figure
+under them.
 
 **Source:**
 
@@ -492,9 +527,14 @@ largest drawdown; **XL** with more rows and the full names.
 
 `crash_chart` · sizes L, XL
 
-The crash benchmark's closes over the period with its crash windows shaded,
-the running one stronger; the benchmark named under the title, its first,
-lowest, highest and last close under the chart.
+The crash benchmark's closes over the period with its crash windows. **L**
+and **XL** the period's last close as the figure, the benchmark and that
+close's date on its line, the first, the lowest and the highest close
+beside each other (**XL** also how many windows fall in the period), and
+under them the closes as a course, each window a light wash between two
+edges, the running one stronger. A window's name stands above the chart
+where it fits whole; the line under the chart names every window with its
+dates and its fall. On a phone, the windows as a list.
 
 **Source:**
 
