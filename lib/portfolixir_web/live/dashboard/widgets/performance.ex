@@ -170,7 +170,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
         <%!-- Sprint 34 C2 (ADR-0062's amendment of 2026-12-03, point 1; the
              content table's S): at every width the period's TTWROR, its
              basis (the TTWROR's period and the view) and the course in
-             miniature. --%>
+             miniature: the return's, which ends on the figure (the closing
+             act of Sprint 38, its UAT persona: the value's course climbed
+             under a negative TTWROR after a deposit). --%>
         <Widget.short :if={@item.size == "S" && @result} role="performance-figure">
           <:figure>
             <Widget.figure size={:s}>
@@ -179,7 +181,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
           </:figure>
           <:line><%= gettext("TTWROR · %{period}", period: @label) %><%= if @scope_label, do: " · " <> @scope_label %></:line>
           <:companion>
-            <Line.sparkline id={"performance-spark" <> @uid} values={Enum.map(@result.series, & &1.value)} role="performance-spark" />
+            <Line.sparkline id={"performance-spark" <> @uid} values={returns(@result)} role="performance-spark" />
           </:companion>
         </Widget.short>
       </:shared>
@@ -220,12 +222,16 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
         <div :if={@result} class="widget-figure" data-compact-role="performance">
           <strong class={["widget-figure__value num", sign_class(@result.ttwror)]}><%= percent(@result.ttwror) %></strong>
           <small class="widget-figure__sub"><%= gettext("TTWROR · %{period}", period: @label) %></small>
-          <Line.sparkline id={"performance-compact-spark" <> @uid} values={Enum.map(@result.series, & &1.value)} />
+          <Line.sparkline id={"performance-compact-spark" <> @uid} values={returns(@result)} />
         </div>
       </:compact>
     </Widget.frame>
     """
   end
+
+  # The return's course for the miniature (S, and the compact form of L
+  # and XL): the cumulative TTWROR per day, which ends on the figure.
+  defp returns(result), do: Enum.map(result.series, & &1.cumulative_ttwror)
 
   # The title by family: XL names its breakdown; S names the one figure it
   # draws, so the title stays whole on an S tile's head (Sprint 32 L2,
