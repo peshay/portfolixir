@@ -8,7 +8,11 @@
 // act; Sprint 38 K4, board 02 ③): in both charts every window the plot
 // washes has its row in the legend under the plot, with its swatch, drawn
 // whole at 12 px or more inside the tile's body, and no two rows
-// overprint.
+// overprint; a window's name stands on the plot, above its wash, exactly
+// where it fits its room whole (its window, up to the next named one's
+// start), at 12 px or more and over no other; over the year every window
+// begins inside the period and has its name, and the manual dip's, with
+// three days of room, is left out of the plot and whole in the legend.
 //
 // With DASHBOARD_CRASH_CHART_SHOTS naming a directory, it also saves the
 // page there.
@@ -71,8 +75,32 @@ function check(condition, message) {
             ...rect(row)
           };
         });
+        // A window's name on the plot (board 02 ③): drawn only where it
+        // fits its room whole; measured here apart from the page's own
+        // measure, so a name drawn too long, or one left out that fits, is
+        // named.
+        const plot = figure.querySelector("figure[data-chart]");
+        const area = plot.querySelector(".chart-plot__area").getBoundingClientRect();
+        const labels = [...figure.querySelectorAll("[data-role='plot-span-label']")].map((label) => {
+          const words = label.firstElementChild;
+          const room = label.getBoundingClientRect();
+          const drawn = words.getBoundingClientRect();
+          const wash = figure.querySelector("[data-role='plot-span'][data-key='" + label.dataset.key + "'] rect").getBoundingClientRect();
+          return {
+            key: label.dataset.key,
+            text: label.textContent.trim(),
+            shown: label.checkVisibility({ visibilityProperty: true }) && drawn.width > 0,
+            fits: room.width > 0 && drawn.left >= room.left - 0.5 && drawn.right <= room.right + 0.5,
+            inWash: drawn.left >= wash.left - 0.5 && drawn.right <= wash.right + 0.5,
+            size: parseFloat(getComputedStyle(words).fontSize),
+            words: { left: drawn.left, right: drawn.right, top: drawn.top, bottom: drawn.bottom },
+            plot: rect(plot),
+            area: { left: area.left, right: area.right, top: area.top }
+          };
+        });
         return {
           widget: tile.id,
+          labels: labels,
           box: { left: box.left, right: box.right, top: box.top, bottom: box.bottom },
           spans: [...figure.querySelectorAll("[data-role='plot-span']")].map((span) => span.dataset.key),
           rows: rows
@@ -107,7 +135,48 @@ function check(condition, message) {
         })
       );
     }
-    check(broken.length === 0, "the crash chart's legend: " + broken.join("; "));
+    for (const chart of charts) {
+      // Over the year (XL) every window begins inside the period, so each
+      // has its name in the markup; whether it stands on the plot is the
+      // fit's.
+      if (!chart.widget.endsWith("-2")) {
+        const labelled = chart.labels.map((label) => label.key);
+        for (const key of chart.spans) {
+          if (!labelled.includes(key)) broken.push(chart.widget + ": the window " + key + " has no name on its plot");
+        }
+        // The manual dip has three days of room before the running window
+        // begins: too narrow for its name, which stands whole in the legend.
+        const manual = chart.labels.find((label) => label.key.startsWith("m:"));
+        if (!manual) broken.push(chart.widget + ": the manual window has no name to leave out");
+        else if (manual.shown) broken.push(chart.widget + ": „" + manual.text + "“ stands on the plot without room");
+        const row = chart.rows.find((r) => manual && r.key === manual.key);
+        if (manual && (!row || row.cut || !row.text.includes("Synthetic manual dip"))) {
+          broken.push(chart.widget + ": the manual window is not named whole in the legend");
+        }
+      }
+      const shown = chart.labels.filter((label) => label.shown);
+      for (const label of chart.labels) {
+        if (label.shown !== label.fits) {
+          broken.push(chart.widget + ": „" + label.text + "“ " + (label.shown ? "stands on the plot without room" : "fits and is left out"));
+        }
+      }
+      for (const label of shown) {
+        if (label.size < FLOOR - 0.05) broken.push(chart.widget + ": „" + label.text + "“ is drawn at " + label.size.toFixed(1) + " px");
+        if (!label.inWash) broken.push(chart.widget + ": „" + label.text + "“ leaves its window");
+        const p = label.plot;
+        const w = label.words;
+        if (w.left < p.left - 0.5 || w.right > p.right + 0.5 || w.top < p.top - 0.5 || w.bottom > label.area.top + 0.5) {
+          broken.push(chart.widget + ": „" + label.text + "“ leaves the room above its plot");
+        }
+      }
+      shown.forEach((a, i) =>
+        shown.slice(i + 1).forEach((b) => {
+          const meet = a.words.left < b.words.right - 0.5 && b.words.left < a.words.right - 0.5;
+          if (meet) broken.push(chart.widget + ": „" + a.text + "“ and „" + b.text + "“ overprint");
+        })
+      );
+    }
+    check(broken.length === 0, "the crash chart's names: " + broken.join("; "));
 
     check(errors.length === 0, "the page raised a script error: " + errors.join(" | "));
     await leave(ctx);

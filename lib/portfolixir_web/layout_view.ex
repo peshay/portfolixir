@@ -1131,6 +1131,49 @@ defmodule PortfolixirWeb.LayoutView do
               }
             };
 
+            // Sprint 38 K4 (board 02 ③, rule 3 of the chart language): a
+            // span's name stands on the plot only where it fits its room
+            // whole (its span, up to the next named span's start). The
+            // server draws each name hidden; this marks the ones whose
+            // words fit their room (`data-fits`), again on a resize, once
+            // the fonts are in and after each patch, which removes the
+            // attribute the server did not render. Without it no name
+            // stands on the plot, and the legend still names every span.
+            Hooks.PlotSpanLabels = {
+              mounted: function () {
+                var self = this;
+                this.fit();
+                if (window.ResizeObserver) {
+                  this.resizeObserver = new ResizeObserver(function () { self.fit(); });
+                  this.resizeObserver.observe(this.el);
+                }
+                if (document.fonts && document.fonts.ready) {
+                  document.fonts.ready.then(function () { self.fit(); });
+                }
+              },
+              updated: function () {
+                this.fit();
+              },
+              destroyed: function () {
+                if (this.resizeObserver) this.resizeObserver.disconnect();
+              },
+              fit: function () {
+                var labels = this.el.querySelectorAll(".chart-plot__label");
+                for (var i = 0; i < labels.length; i++) {
+                  var label = labels[i];
+                  var words = label.firstElementChild;
+                  var room = label.getBoundingClientRect();
+                  var drawn = words ? words.getBoundingClientRect() : null;
+                  var fits = !!drawn && room.width > 0 && drawn.left >= room.left - 0.5 && drawn.right <= room.right + 0.5;
+                  if (fits) {
+                    label.setAttribute("data-fits", "");
+                  } else {
+                    label.removeAttribute("data-fits");
+                  }
+                }
+              }
+            };
+
             // Hover/touch crosshair for the portfolio performance chart
             // (#336/#411). Deliberately minimal — a vertical line plus a
             // date/%/€ tooltip, no zoom and no pushEvents — so it never fires

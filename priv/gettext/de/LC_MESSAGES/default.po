@@ -3142,13 +3142,13 @@ msgstr "Alle Ziele innerhalb von ±5 pp — kein Rebalancing nötig."
 msgid "% (TTWROR)"
 msgstr "% (TTWROR)"
 
-#: lib/portfolixir_web/components/chart_plot.ex:325
+#: lib/portfolixir_web/components/chart_plot.ex:346
 #: lib/portfolixir_web/live/income_live.ex:1769
 #, elixir-autogen, elixir-format
 msgid "Apr"
 msgstr "Apr"
 
-#: lib/portfolixir_web/components/chart_plot.ex:329
+#: lib/portfolixir_web/components/chart_plot.ex:350
 #: lib/portfolixir_web/live/income_live.ex:1773
 #, elixir-autogen, elixir-format
 msgid "Aug"
@@ -3159,62 +3159,62 @@ msgstr "Aug"
 msgid "Balance snapshot"
 msgstr "Saldo gesetzt"
 
-#: lib/portfolixir_web/components/chart_plot.ex:333
+#: lib/portfolixir_web/components/chart_plot.ex:354
 #: lib/portfolixir_web/live/income_live.ex:1777
 #, elixir-autogen, elixir-format
 msgid "Dec"
 msgstr "Dez"
 
-#: lib/portfolixir_web/components/chart_plot.ex:323
+#: lib/portfolixir_web/components/chart_plot.ex:344
 #: lib/portfolixir_web/live/income_live.ex:1767
 #, elixir-autogen, elixir-format
 msgid "Feb"
 msgstr "Feb"
 
-#: lib/portfolixir_web/components/chart_plot.ex:322
+#: lib/portfolixir_web/components/chart_plot.ex:343
 #: lib/portfolixir_web/live/income_live.ex:1766
 #, elixir-autogen, elixir-format
 msgid "Jan"
 msgstr "Jan"
 
-#: lib/portfolixir_web/components/chart_plot.ex:328
+#: lib/portfolixir_web/components/chart_plot.ex:349
 #: lib/portfolixir_web/live/income_live.ex:1772
 #, elixir-autogen, elixir-format
 msgid "Jul"
 msgstr "Jul"
 
-#: lib/portfolixir_web/components/chart_plot.ex:327
+#: lib/portfolixir_web/components/chart_plot.ex:348
 #: lib/portfolixir_web/live/income_live.ex:1771
 #, elixir-autogen, elixir-format
 msgid "Jun"
 msgstr "Jun"
 
-#: lib/portfolixir_web/components/chart_plot.ex:324
+#: lib/portfolixir_web/components/chart_plot.ex:345
 #: lib/portfolixir_web/live/income_live.ex:1768
 #, elixir-autogen, elixir-format
 msgid "Mar"
 msgstr "Mär"
 
-#: lib/portfolixir_web/components/chart_plot.ex:326
+#: lib/portfolixir_web/components/chart_plot.ex:347
 #: lib/portfolixir_web/live/income_live.ex:1770
 #: lib/portfolixir_web/live/transaction_management_live.ex:2129
 #, elixir-autogen, elixir-format
 msgid "May"
 msgstr "Mai"
 
-#: lib/portfolixir_web/components/chart_plot.ex:332
+#: lib/portfolixir_web/components/chart_plot.ex:353
 #: lib/portfolixir_web/live/income_live.ex:1776
 #, elixir-autogen, elixir-format
 msgid "Nov"
 msgstr "Nov"
 
-#: lib/portfolixir_web/components/chart_plot.ex:331
+#: lib/portfolixir_web/components/chart_plot.ex:352
 #: lib/portfolixir_web/live/income_live.ex:1775
 #, elixir-autogen, elixir-format
 msgid "Oct"
 msgstr "Okt"
 
-#: lib/portfolixir_web/components/chart_plot.ex:330
+#: lib/portfolixir_web/components/chart_plot.ex:351
 #: lib/portfolixir_web/live/income_live.ex:1774
 #, elixir-autogen, elixir-format
 msgid "Sep"
@@ -17173,8 +17173,9 @@ msgstr "erholt am %{date}"
 msgid "show"
 msgstr "anzeigen"
 
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:249
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:304
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:251
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:298
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:324
 #: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:212
 #: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:235
 #: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:192
@@ -17196,7 +17197,7 @@ msgctxt "crash"
 msgid "Change"
 msgstr "Ändern"
 
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:182
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:184
 #: lib/portfolixir_web/live/risk/crash_section.ex:439
 #: lib/portfolixir_web/live/risk/crash_section.ex:716
 #: lib/portfolixir_web/live/risk/crash_section.ex:1096
@@ -17216,7 +17217,7 @@ msgctxt "crash"
 msgid "List"
 msgstr "Liste"
 
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:181
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:183
 #: lib/portfolixir_web/live/risk/crash_section.ex:440
 #: lib/portfolixir_web/live/risk/crash_section.ex:1097
 #: lib/portfolixir_web/live/risk/crash_section.ex:1436
@@ -18794,7 +18795,7 @@ msgstr "Ein Fenster öffnet, wenn der Crash-Benchmark 10 % oder mehr unter seine
 msgid "Actual: the category's value ÷ the value of the portfolio's holdings and cash in the view, each priced by its latest quote, as Wealth's allocation reads it."
 msgstr "Ist: der Wert der Kategorie ÷ dem Wert von Beständen und Cash des Portfolios in der Ansicht, jeder zum letzten Kurs bewertet, wie die Allokation in Vermögen ihn liest."
 
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:150
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:152
 #: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:164
 #: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:154
 #, elixir-autogen, elixir-format
@@ -18827,7 +18828,7 @@ msgstr "Vergleichen →"
 msgid "Couldn't load the allocation."
 msgstr "Die Allokation konnte nicht geladen werden."
 
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:200
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:202
 #: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:191
 #: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:181
 #, elixir-autogen, elixir-format
@@ -18881,7 +18882,7 @@ msgstr "Kein aktiver Plan auf %{tree}: nur die Ist-Gewichte."
 msgid "No classification to steer by yet."
 msgstr "Noch keine Klassifizierung zum Steuern."
 
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:203
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:205
 #: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:194
 #: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:184
 #, elixir-autogen, elixir-format
@@ -19931,27 +19932,27 @@ msgctxt "widget kind"
 msgid "Distance to high"
 msgstr "Abstand zum Hoch"
 
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:220
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:222
 #, elixir-autogen, elixir-format
 msgid "%{benchmark} from %{from} to %{to}"
 msgstr "%{benchmark} vom %{from} bis %{to}"
 
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:311
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:331
 #, elixir-autogen, elixir-format
 msgid "%{start} → %{end}"
 msgstr "%{start} → %{end}"
 
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:148
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:150
 #, elixir-autogen, elixir-format
 msgid "Prices, no verdict"
 msgstr "Preise, ohne Urteil"
 
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:155
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:157
 #, elixir-autogen, elixir-format
 msgid "The crash benchmark's stored closes over the period, split-adjusted, in its own currency. Red: a crash window as the rule detects it on every read — it opens when the close falls 10% or more below its last high and closes when it is back at that high; the running one stronger. A manual window is shaded from its start to its low."
 msgstr "Die gespeicherten Schlusskurse der Crash-Benchmark über den Zeitraum, splitbereinigt, in ihrer eigenen Währung. Rot: ein Crash-Fenster, wie die Regel es bei jeder Lesung erkennt — es öffnet, wenn der Schlusskurs 10 % oder mehr unter sein letztes Hoch fällt, und schließt, wenn er wieder auf diesem Hoch steht; das laufende kräftiger. Ein manuelles Fenster ist von seinem Beginn bis zu seinem Tief hinterlegt."
 
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:206
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:208
 #, elixir-autogen, elixir-format
 msgid "Too few closes of the crash benchmark in this period to draw a line."
 msgstr "Zu wenige Schlusskurse der Crash-Benchmark in diesem Zeitraum für eine Linie."
@@ -20892,23 +20893,28 @@ msgstr "Entwurf gelöscht"
 msgid "in percent"
 msgstr "in Prozent"
 
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:178
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:180
 #, elixir-autogen, elixir-format
 msgid "First · %{date}"
 msgstr "Erster · %{date}"
 
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:183
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:185
 #, elixir-autogen, elixir-format
 msgid "Windows in the period"
 msgstr "Fenster im Zeitraum"
 
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:301
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:321
 #, elixir-autogen, elixir-format
 msgid "since %{date}, running"
 msgstr "seit %{date}, läuft"
 
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:174
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:176
 #, elixir-autogen, elixir-format
 msgctxt "crash chart"
 msgid "Close %{date}"
 msgstr "Schlusskurs %{date}"
+
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:294
+#, elixir-autogen, elixir-format
+msgid "running %{decline}"
+msgstr "läuft %{decline}"

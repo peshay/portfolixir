@@ -88,7 +88,8 @@ defmodule PortfolixirWeb.Browser.DashboardCrashChartTest do
   # board 02 ③):
   # As the operator reading the last falls over the year and in the zoom,
   # I want every window the plot washes named whole under it, with its
-  # swatch, and none printed over another,
+  # swatch, its name on the plot where it fits whole, and none printed
+  # over another,
   # so that I can tell the falls apart in the small chart too, and no
   # window is named by colour alone.
   #
@@ -97,6 +98,12 @@ defmodule PortfolixirWeb.Browser.DashboardCrashChartTest do
   #   (L), every window the plot washes has its legend row with a swatch,
   #   drawn whole at 12 px or more inside the tile's body, and no two rows
   #   overprint.
+  # - A window's name stands on the plot exactly where it fits its room
+  #   whole (its window, up to the next named window's start), inside its
+  #   wash's width, above the plot, at 12 px or more, over no other name.
+  #   Over the year every window begins inside the period and has its
+  #   name; the manual dip, three days before the running window, has no
+  #   room: its name is absent from the plot and whole in the legend.
   test "the crash chart names every window whole under its plot", %{
     base_url: base_url,
     path: path

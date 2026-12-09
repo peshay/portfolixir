@@ -11,8 +11,12 @@ defmodule PortfolixirWeb.Components.ChartPlot do
        nothing at the plot's foot, with a dot on its last value.
     3. **A marked span** (`spans`) is a wash (`--chart-span-wash`, a
        running one `--chart-span-running-wash`) with an edge at its start
-       and its end; an estimated one is dashed. Its name is the caller's
-       legend's: the plot draws none.
+       and its end; an estimated one is dashed. Every span is named in the
+       caller's legend; a span the caller gives a `label` also has its
+       name in a row above the plot, from its start to the next named
+       span's start or its own end, and the browser draws it only where it
+       fits that room whole (`phx-hook="PlotSpanLabels"`, Sprint 38 K4):
+       a name never stands cut, across an edge or over another.
     4. **Horizontal hairlines at round values** (`ChartAxis.plot_ticks/3`),
        their values outside the plot, in a gutter at its left.
     5. **Type** is the interface's at 12 px with tabular figures in a
@@ -81,8 +85,8 @@ defmodule PortfolixirWeb.Components.ChartPlot do
     default: [],
     doc:
       "marked spans, `%{from: Date.t(), to: Date.t()}` with `running: true` for a " <>
-        "running one, `estimated: true` for an estimated one and `key`, the caller's " <>
-        "name for it (`data-key`)"
+        "running one, `estimated: true` for an estimated one, `key`, the caller's " <>
+        "name for it (`data-key`), and `label`, its name above the plot where it fits"
   )
 
   attr(:role, :string, default: nil)
@@ -100,7 +104,7 @@ defmodule PortfolixirWeb.Components.ChartPlot do
     <figure
       :if={@g}
       id={@id}
-      class="chart-plot"
+      class={["chart-plot", @g.labels != [] && "has-labels"]}
       role="img"
       aria-label={@label}
       data-chart="course"
@@ -108,6 +112,21 @@ defmodule PortfolixirWeb.Components.ChartPlot do
       data-points={@g.count}
       {@rest}
     >
+      <div
+        :if={@g.labels != []}
+        id={@id <> "-labels"}
+        class="chart-plot__labels"
+        phx-hook="PlotSpanLabels"
+        aria-hidden="true"
+      >
+        <span
+          :for={label <- @g.labels}
+          class={["chart-plot__label", label.running && "is-running"]}
+          style={"left: #{label.left}%; width: #{label.room}%"}
+          data-role="plot-span-label"
+          data-key={label.key}
+        ><span class="chart-plot__label-text"><%= label.text %></span></span>
+      </div>
       <div class="chart-plot__y" aria-hidden="true">
         <span class="chart-plot__sizer"><span :for={tick <- @g.y_ticks}><%= tick.text %></span></span>
         <span
@@ -200,6 +219,7 @@ defmodule PortfolixirWeb.Components.ChartPlot do
 
     line = path(coords)
     {last_x, last_y} = List.last(coords)
+    spans = spans(assigns.spans, first, last, x)
 
     %{
       count: length(points),
@@ -216,7 +236,8 @@ defmodule PortfolixirWeb.Components.ChartPlot do
       },
       y_ticks: y_ticks(ticks, y, assigns.unit),
       x_ticks: x_ticks(first, last, x),
-      spans: spans(assigns.spans, first, last, x)
+      spans: spans,
+      labels: labels(spans)
     }
   end
 
@@ -347,7 +368,31 @@ defmodule PortfolixirWeb.Components.ChartPlot do
         width: coord(max(x1 - x0, 1.0)),
         running: Map.get(span, :running, false),
         estimated: Map.get(span, :estimated, false),
-        key: Map.get(span, :key)
+        key: Map.get(span, :key),
+        label: Map.get(span, :label),
+        from: x0,
+        to: x1
+      }
+    end
+  end
+
+  # The names above the plot, in per cent of its width: each from its
+  # span's start to the next named span's start or its own end, whichever
+  # comes first, so two names never share room. Whether a name fits its
+  # room is the browser's to measure.
+  defp labels(spans) do
+    named = spans |> Enum.filter(&is_binary(&1.label)) |> Enum.sort_by(& &1.from)
+    nexts = Enum.map(Enum.drop(named, 1), & &1.from) ++ [nil]
+
+    for {span, next} <- Enum.zip(named, nexts) do
+      right = if next, do: min(span.to, next), else: span.to
+
+      %{
+        key: span.key,
+        text: span.label,
+        running: span.running,
+        left: percent(span.from),
+        room: percent(max(right - span.from, 0.0))
       }
     end
   end
