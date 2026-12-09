@@ -20,6 +20,7 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
   alias Portfolixir.Clock
   alias Portfolixir.Dashboards
   alias Portfolixir.Portfolios
+  alias PortfolixirWeb.Dashboard.Widgets.Line
   alias PortfolixirWeb.Format
 
   defp api(path) do
@@ -327,6 +328,53 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
            )
 
     assert Floki.find(doc, "##{tile} svg.widget-line") == []
+  end
+
+  # User story (the closing act's UAT persona, finding 1; D-1, exit
+  # criterion 5):
+  # As the operator reading „Wertentwicklung“ on the phone, or at S,
+  # I want its small line to be the return's course, the one L draws,
+  # so that a line under „−0,2 % TTWROR“ never climbs because a deposit
+  # raised the value.
+  #
+  # Acceptance criteria:
+  # - S's miniature and the compact form of L (the phone's) draw the
+  #   cumulative TTWROR (`series[].cumulative_ttwror` of
+  #   GET /api/v1/performance), so the line ends on the figure above it;
+  #   no longer the value.
+  test "„Wertentwicklung“ S and the phone's form of L draw the return's course", %{conn: conn} do
+    world = seed()
+    # A deposit inside the period: the value's course jumps, the return's
+    # does not, so the two lines differ.
+    deposit!(world, "3000", Date.add(world.today, -100))
+    doc = loaded(conn, store!([{"performance", "S", 1, 1}, {"performance", "L", 4, 1}]))
+    perf = api("/api/v1/performance?period=1y&series=true")
+
+    course = fn key ->
+      values = Enum.map(perf["series"], &Decimal.new(&1[key]))
+
+      render_component(&Line.sparkline/1, id: "expected", values: values)
+      |> Floki.parse_fragment!()
+      |> Floki.attribute("path.widget-spark__course", "d")
+    end
+
+    small =
+      Floki.attribute(
+        doc,
+        "#dashboard-performance [data-slot='companions'] svg[data-role='performance-spark'] path.widget-spark__course",
+        "d"
+      )
+
+    phone =
+      Floki.attribute(
+        doc,
+        "#dashboard-performance-2 [data-form='compact'] path.widget-spark__course",
+        "d"
+      )
+
+    assert small == course.("cumulative_ttwror")
+    assert phone == course.("cumulative_ttwror")
+    refute small == course.("value")
   end
 
   # User story (the plan's K2 row; D-4; D-1, exit criterion 7):

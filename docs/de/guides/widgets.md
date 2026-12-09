@@ -263,7 +263,8 @@ Geld.
 `performance` · Größen S, L, XL, Zeile
 
 Die zeitgewichtete Rendite der Ansicht im Zeitraum. **S** („Rendite“) die
-TTWROR, ihre Grundlage und den Tageswert im Kleinen; **L** die TTWROR mit den Daten
+TTWROR, ihre Grundlage und den Verlauf der Rendite im Kleinen, der auf ihr
+endet (auf dem Telefon zeigt L denselben); **L** die TTWROR mit den Daten
 ihres Zeitraums, daneben den IRR (unter einem Jahr den MWR des Zeitraums), die
 Zuflüsse netto und den Endwert, und den Verlauf der Rendite in Prozent ab null, der
 den Körper füllt, sein letzter Punkt die TTWROR („Gesamtwert“ in L zeigt den Verlauf

@@ -253,7 +253,8 @@ points; **L** the list, each with its drift as a bar and in money.
 `performance` · sizes S, L, XL, Row
 
 The view's time-weighted return over the period. **S** („Return“) the TTWROR,
-its basis and the daily value in miniature; **L** the TTWROR with its period's
+its basis and the return's course in miniature, ending on it (on a phone L
+draws the same); **L** the TTWROR with its period's
 dates, the IRR (under a year the period's MWR), the net inflows and the end value
 beside each other, and the return's course in percent from zero filling its body,
 its last point the TTWROR ("Total value" at L draws the value's course); **XL**
