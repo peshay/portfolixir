@@ -208,7 +208,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
               <span class={sign_class(@result.ttwror)} data-role="performance-ttwror"><%= percent(@result.ttwror) %></span>
             </Widget.figure>
           </:figure>
-          <:line><%= gettext("TTWROR · %{from} – %{to}", from: Format.date(@result.start_date), to: Format.date(@result.end_date)) %></:line>
+          <%!-- A period with no day has no start date: its label, as S and
+               the compact form say it (the closing act's K lens). --%>
+          <:line :if={@result.start_date}><%= gettext("TTWROR · %{from} – %{to}", from: Format.date(@result.start_date), to: Format.date(@result.end_date)) %></:line>
+          <:line :if={is_nil(@result.start_date)}><%= gettext("TTWROR · %{period}", period: @label) %></:line>
           <:companion><.companions result={@result} label={@label} /></:companion>
         </Widget.short>
         <.course :if={@result && @item.size == "L"} result={@result} uid={@uid} />

@@ -372,4 +372,22 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
            |> Enum.map(&text([&1]))
            |> Enum.all?(&(&1 =~ " %"))
   end
+
+  # User story (the closing act; the K lens, finding 2):
+  # As the operator who picks a year before my first booking,
+  # I want „Wertentwicklung“ L to name that year on its line,
+  # so that the line never says the period ran to today.
+  #
+  # Acceptance criteria:
+  # - With no day in the period the read has no start date: the line reads
+  #   „TTWROR · <the period's label>“, as S and the compact form do, not
+  #   „TTWROR · — – <today>“.
+  test "„Wertentwicklung“ L names its period when the period holds no day", %{conn: conn} do
+    seed()
+    path = store!([{"performance", "L", 1, 1}])
+    year = Clock.today().year - 4
+    doc = loaded(conn, path <> "?period=year:#{year}")
+
+    assert text(slot(doc, "dashboard-performance", "line")) == "TTWROR · #{year}"
+  end
 end
