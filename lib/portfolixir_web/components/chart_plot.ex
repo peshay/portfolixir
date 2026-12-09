@@ -419,7 +419,7 @@ defmodule PortfolixirWeb.Components.ChartPlot do
     range = values ++ Enum.flat_map(boxes, &[Decimal.to_float(&1.low), Decimal.to_float(&1.high)])
 
     {lo, hi, ticks} =
-      value_axis(assigns.scale, Enum.min(range), Enum.max(range), assigns.from_zero)
+      value_axis(assigns.scale, Enum.min(range), Enum.max(range), assigns.from_zero, assigns.unit)
 
     x = fn date -> Date.diff(date, first) / days * @box end
     y = y_scale(assigns.scale, lo, hi)
@@ -454,11 +454,20 @@ defmodule PortfolixirWeb.Components.ChartPlot do
     }
   end
 
-  defp value_axis(:log, lowest, highest, _from_zero),
+  defp value_axis(:log, lowest, highest, _from_zero, _unit),
     do: ChartAxis.plot_log_ticks(lowest, highest, count: @y_ticks)
 
-  defp value_axis(_linear, lowest, highest, from_zero),
-    do: ChartAxis.plot_ticks(lowest, highest, from_zero: from_zero, count: @y_ticks)
+  # The finest step an axis prints (`tick_text/3`): a cent, or 0.01 % of a
+  # fraction shown in percent.
+  defp value_axis(_linear, lowest, highest, from_zero, unit) do
+    min_step = if unit == :percent, do: 0.0001, else: 0.01
+
+    ChartAxis.plot_ticks(lowest, highest,
+      from_zero: from_zero,
+      count: @y_ticks,
+      min_step: min_step
+    )
+  end
 
   defp y_scale(:log, lo, hi) do
     {log_lo, span} = {:math.log(lo), :math.log(hi) - :math.log(lo)}
@@ -628,7 +637,14 @@ defmodule PortfolixirWeb.Components.ChartPlot do
 
     if days > 62 do
       months = div(days, 30) + 1
-      step = Enum.find([1, 2, 3, 4, 6, 12, 24, 36, 60], 120, &(div(months, &1) <= @x_ticks))
+      # Up to a century a step, so the count stays at `@x_ticks` for any
+      # span (the closing act: „Max“ read 1910 … 2010, eleven dates).
+      step =
+        Enum.find(
+          [1, 2, 3, 4, 6, 12, 24, 36, 60, 120, 240, 300, 600],
+          1200,
+          &(div(months, &1) <= @x_ticks)
+        )
 
       first
       |> month_starts(last)

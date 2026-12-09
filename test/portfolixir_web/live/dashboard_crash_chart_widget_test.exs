@@ -500,6 +500,36 @@ defmodule PortfolixirWeb.DashboardCrashChartWidgetTest do
     assert Floki.find(doc, "[data-role='crash-chart-legend-rest']") == []
   end
 
+  # User story (the closing act; the design critic):
+  # As the operator who reads the crash chart at „Max“,
+  # I want the course to start at the benchmark's first close and at most
+  # five dates under it,
+  # so that the closes are not squeezed against the plot's right edge under
+  # a row of decades that run into one another.
+  #
+  # Acceptance criteria:
+  # - At „Max“ (a period from 1900) the plot's first date is the first
+  #   close's: no date under the plot lies before its year.
+  # - At most five dates stand under the plot.
+  test "„Crash-Chart“ at „Max“ starts at the first close, with at most five dates" do
+    crash_world!()
+    read = CrashChart.read("max")
+    first = hd(read.points).date
+
+    for size <- ~w(L XL) do
+      doc = draw(&CrashChart.widget/1, item: item("crash_chart", size, "max"), card: read)
+
+      dates =
+        doc |> Floki.find("[data-role='crash-chart'] .chart-plot__date") |> Enum.map(&text([&1]))
+
+      assert length(dates) in 1..5, inspect(dates)
+
+      for date <- dates, year = Regex.run(~r/\d{4}/, date) do
+        assert String.to_integer(hd(year)) >= first.year, inspect(dates)
+      end
+    end
+  end
+
   # User story (board 11 ①):
   # As the operator whose crash chart reads a period with too few closes,
   # or one the page cannot resolve,

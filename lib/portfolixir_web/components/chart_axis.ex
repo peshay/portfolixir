@@ -75,13 +75,17 @@ defmodule PortfolixirWeb.Components.ChartAxis do
   38 K1): `{lo, hi, {ticks, step}}`, the range widened to the multiples of
   the step at or around `lowest` and `highest`, so the lowest and the
   highest hairline are the plot's foot and top, and about `count` steps
-  between them. With `from_zero: true` the range reaches 0. A flat range
-  spans one step around its value: a twentieth of the value, or 1 at 0.
+  between them. With `from_zero: true` the range reaches 0. `min_step`
+  (default 0.01) is the finest step the axis prints in its unit (a cent;
+  for a fraction shown in percent, 0.0001), so no two hairlines read
+  alike. A flat range spans one step around its value: a twentieth of the
+  value, or a hundred `min_step` at 0 (1 for money, 1 % for percent).
   Floats here are coordinates only, never stored.
   """
   @spec plot_ticks(number(), number(), keyword()) :: {float(), float(), {[float()], float()}}
   def plot_ticks(lowest, highest, opts \\ []) do
     count = Keyword.get(opts, :count, 4)
+    min_step = Keyword.get(opts, :min_step, 0.01)
     {lowest, highest} = {lowest / 1, highest / 1}
 
     {lowest, highest} =
@@ -91,13 +95,13 @@ defmodule PortfolixirWeb.Components.ChartAxis do
 
     {lowest, highest} =
       if highest == lowest do
-        half = if lowest == 0.0, do: 1.0, else: abs(lowest) / 20
+        half = if lowest == 0.0, do: 100 * min_step, else: abs(lowest) / 20
         {lowest - half, highest + half}
       else
         {lowest, highest}
       end
 
-    step = round_step((highest - lowest) / count)
+    step = max(round_step((highest - lowest) / count), min_step)
     lo = Float.floor(lowest / step + 1.0e-9) * step
     hi = Float.ceil(highest / step - 1.0e-9) * step
     ticks = for k <- round(lo / step)..round(hi / step)//1, do: k * step
