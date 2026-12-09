@@ -1174,6 +1174,129 @@ defmodule PortfolixirWeb.LayoutView do
               }
             };
 
+            // Sprint 38 K5 (board 03 „Bitcoin-Zyklus“ XL; rule 3 of the
+            // chart language): a box's name stands in the free room beside
+            // its box, never across a rule. The server draws each name
+            // hidden with the places it may stand in (`data-places`: at the
+            // box's right, its left, above and under it); this sets it at
+            // the first where it stands whole inside the plot's area,
+            // across no rule (a hairline, a mark, a box's edge) and over no
+            // box's wash, no other name, the last value's dot or the
+            // course, and marks it `data-fits`; where none is, the name is
+            // absent and the tile's companions carry it. Each place is
+            // tried with a fifth of the name's width to spare on its open
+            // side, so a wider face (DejaVu Sans where Inter is missing)
+            // still fits. Again on a resize, once the fonts are in and
+            // after each patch.
+            Hooks.PlotBoxLabels = {
+              mounted: function () {
+                var self = this;
+                this.fit();
+                if (window.ResizeObserver) {
+                  this.resizeObserver = new ResizeObserver(function () { self.fit(); });
+                  this.resizeObserver.observe(this.el);
+                }
+                if (document.fonts && document.fonts.ready) {
+                  document.fonts.ready.then(function () { self.fit(); });
+                }
+              },
+              updated: function () {
+                this.fit();
+              },
+              destroyed: function () {
+                if (this.resizeObserver) this.resizeObserver.disconnect();
+              },
+              rects: function (nodes) {
+                var out = [];
+                for (var i = 0; i < nodes.length; i++) out.push(nodes[i].getBoundingClientRect());
+                return out;
+              },
+              // The course's corners on the screen, from its path's points.
+              course: function (figure) {
+                var path = figure.querySelector("[data-role='plot-course']");
+                var svg = figure.querySelector("svg");
+                var matrix = svg && svg.getScreenCTM ? svg.getScreenCTM() : null;
+                if (!path || !matrix) return [];
+                var numbers = (path.getAttribute("d") || "").match(/-?[0-9.]+/g) || [];
+                var points = [];
+                for (var i = 0; i + 1 < numbers.length; i += 2) {
+                  var x = parseFloat(numbers[i]);
+                  var y = parseFloat(numbers[i + 1]);
+                  points.push({ x: matrix.a * x + matrix.c * y + matrix.e, y: matrix.b * x + matrix.d * y + matrix.f });
+                }
+                return points;
+              },
+              fit: function () {
+                var notes = this.el.querySelectorAll(".chart-plot__note");
+                var figure = this.el.closest(".chart-plot");
+                if (!figure || notes.length === 0) return;
+                for (var n = 0; n < notes.length; n++) notes[n].removeAttribute("data-fits");
+                var area = this.el.getBoundingClientRect();
+                var lines = this.rects(figure.querySelectorAll("svg line"));
+                var washes = this.rects(figure.querySelectorAll(".chart-plot__box-wash"));
+                var dot = figure.querySelector(".chart-plot__dot");
+                if (dot) washes.push(dot.getBoundingClientRect());
+                var course = this.course(figure);
+                var placed = [];
+                var crosses = function (r, line) {
+                  return line.left <= r.right - 1 && line.right >= r.left + 1 && line.top <= r.bottom - 1 && line.bottom >= r.top + 1;
+                };
+                var overlaps = function (r, o) {
+                  return r.left < o.right && o.left < r.right && r.top < o.bottom && o.top < r.bottom;
+                };
+                var inside = function (r) {
+                  return r.left >= area.left - 0.5 && r.right <= area.right + 0.5 && r.top >= area.top - 0.5 && r.bottom <= area.bottom + 0.5;
+                };
+                var onCourse = function (r) {
+                  for (var i = 0; i + 1 < course.length; i++) {
+                    var a = course[i];
+                    var b = course[i + 1];
+                    for (var s = 0; s <= 8; s++) {
+                      var x = a.x + ((b.x - a.x) * s) / 8;
+                      var y = a.y + ((b.y - a.y) * s) / 8;
+                      if (x >= r.left - 2 && x <= r.right + 2 && y >= r.top - 2 && y <= r.bottom + 2) return true;
+                    }
+                  }
+                  return false;
+                };
+                for (var k = 0; k < notes.length; k++) {
+                  var note = notes[k];
+                  var places = [];
+                  try {
+                    places = JSON.parse(note.getAttribute("data-places") || "[]");
+                  } catch (_e) {
+                    places = [];
+                  }
+                  for (var p = 0; p < places.length; p++) {
+                    var place = places[p];
+                    note.style.left = place.left + "%";
+                    note.style.top = place.top + "%";
+                    note.style.transform = place.shift;
+                    var drawn = note.getBoundingClientRect();
+                    var spare = drawn.width / 5;
+                    var room = {
+                      left: place.side === "left" ? drawn.left - spare : drawn.left,
+                      right: place.side === "left" ? drawn.right : drawn.right + spare,
+                      top: drawn.top,
+                      bottom: drawn.bottom
+                    };
+                    var free =
+                      drawn.width > 0 &&
+                      inside(room) &&
+                      !lines.some(function (line) { return crosses(room, line); }) &&
+                      !washes.some(function (wash) { return overlaps(room, wash); }) &&
+                      !placed.some(function (other) { return overlaps(room, other); }) &&
+                      !onCourse(room);
+                    if (free) {
+                      note.setAttribute("data-fits", "");
+                      placed.push(room);
+                      break;
+                    }
+                  }
+                }
+              }
+            };
+
             // Hover/touch crosshair for the portfolio performance chart
             // (#336/#411). Deliberately minimal — a vertical line plus a
             // date/%/€ tooltip, no zoom and no pushEvents — so it never fires

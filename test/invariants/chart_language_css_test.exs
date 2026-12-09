@@ -23,7 +23,7 @@ defmodule Portfolixir.Invariants.ChartLanguageCssTest do
   @tokens ~w(--chart-series --chart-area-top --chart-area-foot --chart-part-wash
              --chart-span --chart-span-wash --chart-span-running-wash --chart-track
              --chart-rule --chart-text --chart-surface --chart-line --chart-line-mini
-             --chart-edge --chart-type)
+             --chart-edge --chart-type --chart-band --chart-mark)
 
   # The classes of the plots the language draws.
   @families ~w(chart-plot crash-chart widget-spark stack-band sunburst-seg)

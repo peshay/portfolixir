@@ -33,6 +33,28 @@ defmodule PortfolixirWeb.Components.ChartPlot do
   Rules 2 and 6 (a part's wash, a signed bar) are the stacked chart's, the
   ring's and the bars' own; they name the same tokens.
 
+  **The cycle's picture** (Sprint 38 K5, „Bitcoin-Zyklus“; board 03) adds
+  three things any caller may use:
+
+    * `scale: :log`, a logarithmic value axis whose hairlines stand at
+      round values (`ChartAxis.plot_log_ticks/3`);
+    * `marks`, rules across the plot's height at a date (a halving, the
+      day): an estimated one dashed, as rule 3 says („what is estimated is
+      dashed, and nothing else is“), the day's in the hairlines' colour;
+    * `boxes`, a window in time by a range in price (an analog band of
+      ADR-0060): a wash with an edge at its start and its end, as a span,
+      and its prices widen the value axis. A box the caller gives a
+      `label` has its name in a layer over the plot, in the free room
+      beside the box: the browser tries its places (right, left, above,
+      under it) and draws the name at the first where it stands whole,
+      inside the plot, across no rule and over no wash, other name or the
+      course (`phx-hook="PlotBoxLabels"`); where none is, the name is
+      absent and the caller's companions carry it.
+
+  `dates` names the dates under the plot in place of the month starts: the
+  caller's own (a halving's month), one at an edge of the plot anchored
+  there so it never leaves it.
+
   In the privacy mode an axis of amounts draws its hairlines and no value
   (`unit: {:money, _}`); a percent axis keeps its values, as every ratio
   does. The accessible name is the caller's (`label`): the figure is
@@ -89,6 +111,32 @@ defmodule PortfolixirWeb.Components.ChartPlot do
         "name for it (`data-key`), and `label`, its name above the plot where it fits"
   )
 
+  attr(:scale, :atom,
+    default: :linear,
+    values: [:linear, :log],
+    doc: "`:log`, a logarithmic value axis (positive values only)"
+  )
+
+  attr(:marks, :list,
+    default: [],
+    doc:
+      "rules across the plot at a date, `%{date: Date.t(), key: String.t()}` with " <>
+        "`estimated: true` for an estimated one (dashed) and `today: true` for the day's"
+  )
+
+  attr(:boxes, :list,
+    default: [],
+    doc:
+      "windows in time by ranges in price, `%{from: Date.t(), to: Date.t(), low: " <>
+        "Decimal.t(), high: Decimal.t()}` with `running: true`, `key` and `label`, its " <>
+        "name in the free room beside it where it fits"
+  )
+
+  attr(:dates, :list,
+    default: nil,
+    doc: "the dates under the plot, `%{date: Date.t(), text: String.t()}`; nil, the month starts"
+  )
+
   attr(:role, :string, default: nil)
   attr(:rest, :global)
 
@@ -104,7 +152,7 @@ defmodule PortfolixirWeb.Components.ChartPlot do
     <figure
       :if={@g}
       id={@id}
-      class={["chart-plot", @g.labels != [] && "has-labels"]}
+      class={["chart-plot", @g.labels != [] && "has-labels", @scale == :log && "is-log"]}
       role="img"
       aria-label={@label}
       data-chart="course"
@@ -155,6 +203,16 @@ defmodule PortfolixirWeb.Components.ChartPlot do
             <line class="chart-plot__span-edge" x1={span.x0} y1="0" x2={span.x0} y2={@box} />
             <line class="chart-plot__span-edge" x1={span.x1} y1="0" x2={span.x1} y2={@box} />
           </g>
+          <g
+            :for={box <- @g.boxes}
+            class={["chart-plot__box", box.running && "is-running"]}
+            data-role="plot-box"
+            data-key={box.key}
+          >
+            <rect class="chart-plot__box-wash" x={box.x0} y={box.y0} width={box.width} height={box.height} />
+            <line class="chart-plot__box-edge" x1={box.x0} y1={box.y0} x2={box.x0} y2={box.y1} />
+            <line class="chart-plot__box-edge" x1={box.x1} y1={box.y0} x2={box.x1} y2={box.y1} />
+          </g>
           <line
             :for={tick <- @g.y_ticks}
             class="chart-plot__rule"
@@ -163,9 +221,34 @@ defmodule PortfolixirWeb.Components.ChartPlot do
             x2={@box}
             y2={tick.y}
           />
+          <line
+            :for={mark <- @g.marks}
+            class={["chart-plot__mark", mark.estimated && "is-estimated", mark.today && "is-today"]}
+            x1={mark.x}
+            y1="0"
+            x2={mark.x}
+            y2={@box}
+            data-role="plot-mark"
+            data-key={mark.key}
+          />
           <path class="chart-plot__area-fill" d={@g.area} fill={"url(##{@id}-fade)"} />
           <path class="chart-plot__course" d={@g.line} data-role="plot-course" />
         </svg>
+        <div
+          :if={@g.notes != []}
+          id={@id <> "-notes"}
+          class="chart-plot__notes"
+          phx-hook="PlotBoxLabels"
+          aria-hidden="true"
+        >
+          <span
+            :for={note <- @g.notes}
+            class="chart-plot__note"
+            data-role="plot-box-label"
+            data-key={note.key}
+            data-places={note.places}
+          ><%= note.text %></span>
+        </div>
         <span
           class="chart-plot__dot"
           style={"left: #{@g.last.left}%; top: #{@g.last.top}%"}
@@ -177,7 +260,7 @@ defmodule PortfolixirWeb.Components.ChartPlot do
       <div class="chart-plot__x" aria-hidden="true">
         <span
           :for={tick <- @g.x_ticks}
-          class="chart-plot__date"
+          class={["chart-plot__date", tick.anchor && "is-" <> tick.anchor]}
           style={"left: #{tick.at}%"}
           data-role="plot-date"
         ><%= tick.text %></span>
@@ -316,7 +399,11 @@ defmodule PortfolixirWeb.Components.ChartPlot do
   # state); else the coordinates in the 1000 box, the ticks in per cent of
   # the plot's height or width.
   defp geometry(assigns) do
-    points = Enum.filter(assigns.points, &match?(%{date: %Date{}, value: %Decimal{}}, &1))
+    points =
+      Enum.filter(assigns.points, fn point ->
+        match?(%{date: %Date{}, value: %Decimal{}}, point) and
+          (assigns.scale != :log or Decimal.gt?(point.value, 0))
+      end)
 
     case points do
       [_, _ | _] -> draw(points, assigns)
@@ -328,15 +415,14 @@ defmodule PortfolixirWeb.Components.ChartPlot do
     values = Enum.map(points, &Decimal.to_float(&1.value))
     {first, last} = domain(assigns.domain, hd(points).date, List.last(points).date)
     days = max(Date.diff(last, first), 1)
+    boxes = boxes_within(assigns.boxes, first, last, assigns.scale)
+    range = values ++ Enum.flat_map(boxes, &[Decimal.to_float(&1.low), Decimal.to_float(&1.high)])
 
     {lo, hi, ticks} =
-      ChartAxis.plot_ticks(Enum.min(values), Enum.max(values),
-        from_zero: assigns.from_zero,
-        count: @y_ticks
-      )
+      value_axis(assigns.scale, Enum.min(range), Enum.max(range), assigns.from_zero)
 
     x = fn date -> Date.diff(date, first) / days * @box end
-    y = fn value -> @box - (value - lo) / (hi - lo) * @box end
+    y = y_scale(assigns.scale, lo, hi)
 
     coords =
       Enum.map(Enum.zip(points, values), fn {point, value} -> {x.(point.date), y.(value)} end)
@@ -359,11 +445,27 @@ defmodule PortfolixirWeb.Components.ChartPlot do
           )
       },
       y_ticks: y_ticks(ticks, y, assigns.unit),
-      x_ticks: x_ticks(first, last, x),
+      x_ticks: dates(assigns.dates, first, last, x),
       spans: spans,
-      labels: labels(spans)
+      labels: labels(spans),
+      marks: marks(assigns.marks, first, last, x),
+      boxes: Enum.map(boxes, &box(&1, first, last, x, y)),
+      notes: notes(boxes, first, last, x, y)
     }
   end
+
+  defp value_axis(:log, lowest, highest, _from_zero),
+    do: ChartAxis.plot_log_ticks(lowest, highest, count: @y_ticks)
+
+  defp value_axis(_linear, lowest, highest, from_zero),
+    do: ChartAxis.plot_ticks(lowest, highest, from_zero: from_zero, count: @y_ticks)
+
+  defp y_scale(:log, lo, hi) do
+    {log_lo, span} = {:math.log(lo), :math.log(hi) - :math.log(lo)}
+    fn value -> @box - (:math.log(value) - log_lo) / span * @box end
+  end
+
+  defp y_scale(_linear, lo, hi), do: fn value -> @box - (value - lo) / (hi - lo) * @box end
 
   # The time axis: the caller's period where it is wider than the points,
   # never narrower, so no point leaves the plot.
@@ -420,7 +522,105 @@ defmodule PortfolixirWeb.Components.ChartPlot do
     |> date_ticks(last)
     |> Enum.map(fn {date, text} -> {x.(date) / @box * 100, text} end)
     |> Enum.filter(fn {at, text} -> text != "" and at >= @x_margin and at <= 100 - @x_margin end)
-    |> Enum.map(fn {at, text} -> %{at: percent(at * @box / 100), text: text} end)
+    |> Enum.map(fn {at, text} -> %{at: percent(at * @box / 100), text: text, anchor: nil} end)
+  end
+
+  # The caller's dates under the plot, those inside its period; one within
+  # `@x_margin` of an edge anchored at it, so its text never leaves the
+  # plot.
+  defp dates(nil, first, last, x), do: x_ticks(first, last, x)
+
+  defp dates(dates, first, last, x) do
+    for %{date: %Date{} = date, text: text} <- dates, inside?(date, first, last) do
+      at = x.(date) / @box * 100
+
+      anchor =
+        cond do
+          at < @x_margin -> "start"
+          at > 100 - @x_margin -> "end"
+          true -> nil
+        end
+
+      %{at: percent(x.(date)), text: text, anchor: anchor}
+    end
+  end
+
+  defp inside?(date, first, last),
+    do: Date.compare(date, first) != :lt and Date.compare(date, last) != :gt
+
+  # The marks inside the plot's period, each a rule at its date.
+  defp marks(marks, first, last, x) do
+    for %{date: %Date{} = date} = mark <- marks, inside?(date, first, last) do
+      %{
+        x: coord(x.(date)),
+        key: Map.get(mark, :key),
+        estimated: Map.get(mark, :estimated, false),
+        today: Map.get(mark, :today, false)
+      }
+    end
+  end
+
+  # The boxes that overlap the plot's period and have a range of positive
+  # prices where the axis is a log one.
+  defp boxes_within(boxes, first, last, scale) do
+    Enum.filter(boxes, fn box ->
+      Date.compare(box.to, first) != :lt and Date.compare(box.from, last) != :gt and
+        (scale != :log or Decimal.gt?(Decimal.min(box.low, box.high), 0))
+    end)
+  end
+
+  # A box's corners in the 1000 box: its window clipped to the period, its
+  # range from its lower to its higher price; at least a unit wide and
+  # high, so a short window or a narrow range is still seen.
+  defp box(box, first, last, x, y) do
+    {x0, x1, top, bottom} = corners(box, first, last, x, y)
+
+    %{
+      x0: coord(x0),
+      x1: coord(x1),
+      y0: coord(top),
+      y1: coord(bottom),
+      width: coord(max(x1 - x0, 1.0)),
+      height: coord(max(bottom - top, 1.0)),
+      running: Map.get(box, :running, false),
+      key: Map.get(box, :key)
+    }
+  end
+
+  defp corners(box, first, last, x, y) do
+    from = Enum.max([box.from, first], Date)
+    to = Enum.min([box.to, last], Date)
+    [low, high] = Enum.sort([Decimal.to_float(box.low), Decimal.to_float(box.high)])
+    {x.(from), x.(to), y.(high), y.(low)}
+  end
+
+  # A named box's name and the places it may stand in, in per cent of the
+  # plot's area with the shift that sets it beside its box: at its right,
+  # at its left, above and under it, the browser's to try in that order.
+  defp notes(boxes, first, last, x, y) do
+    for box <- boxes, is_binary(Map.get(box, :label)) do
+      {x0, x1, top, bottom} = corners(box, first, last, x, y)
+      middle = (top + bottom) / 2
+
+      places = [
+        %{side: "right", left: percent(x1), top: percent(middle), shift: "translate(6px, -50%)"},
+        %{
+          side: "left",
+          left: percent(x0),
+          top: percent(middle),
+          shift: "translate(calc(-100% - 6px), -50%)"
+        },
+        %{
+          side: "above",
+          left: percent(x0),
+          top: percent(top),
+          shift: "translate(0, calc(-100% - 4px))"
+        },
+        %{side: "below", left: percent(x0), top: percent(bottom), shift: "translate(0, 4px)"}
+      ]
+
+      %{key: Map.get(box, :key), text: box.label, places: Jason.encode!(places)}
+    end
   end
 
   defp date_ticks(first, last) do
