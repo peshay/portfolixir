@@ -263,4 +263,113 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
     assert text(slot(doc, "dashboard-wealth", "line")) ==
              percent(one_year["ttwror"]) <> " TTWROR · 1Y"
   end
+
+  # User story (board 03 „Verlauf und Wert“, „Wertentwicklung“ L; the
+  # plan's D-1, exit criterion 5):
+  # As the operator reading „Wertentwicklung“ at L beside „Gesamtwert“ L,
+  # I want the return as the figure, its period on the line, the IRR, the
+  # net inflows and the end value as companions, and the return's course
+  # in percent from zero in the body,
+  # so that the two tiles no longer draw one picture and the course ends
+  # on the figure the agent reads.
+  #
+  # Acceptance criteria:
+  # - Each part in its slot, each the API's for the same view and period
+  #   (GET /api/v1/performance?period=1y): the figure its `ttwror`; the
+  #   line „TTWROR · start date – end date“; the companions its IRR, its
+  #   `net_external_flows` (signed) and its `end_value`.
+  # - The body's course is the cumulative TTWROR (`series[].cumulative_ttwror`)
+  #   on a percent axis that reaches 0; its last point is the API's
+  #   `ttwror`, the figure above it.
+  # - The value course of the old L is gone.
+  test "„Wertentwicklung“ L draws the return, its companions and its course from zero", %{
+    conn: conn
+  } do
+    seed()
+    doc = loaded(conn, store!([{"performance", "L", 1, 1}]))
+
+    perf = api("/api/v1/performance?period=1y&series=true")
+    tile = "dashboard-performance"
+
+    assert text(Floki.find(slot(doc, tile, "figure"), "[data-role='performance-ttwror']")) ==
+             percent(perf["ttwror"])
+
+    assert text(slot(doc, tile, "line")) ==
+             "TTWROR · " <>
+               Format.date(Date.from_iso8601!(perf["start_date"])) <>
+               " – " <> Format.date(Date.from_iso8601!(perf["end_date"]))
+
+    companions = slot(doc, tile, "companions")
+    assert text(Floki.find(companions, "dt")) == "IRR · 1Y Net inflows End value"
+
+    assert text(Floki.find(companions, "[data-role='performance-irr'] dd")) ==
+             percent(perf["irr"])
+
+    assert text(Floki.find(companions, "[data-role='performance-net-flows'] dd")) ==
+             Format.signed_decimal(Decimal.new(perf["net_external_flows"]), 2) <> " EUR"
+
+    assert text(Floki.find(companions, "[data-role='performance-end-value'] dd")) ==
+             money(perf["end_value"]) <> " EUR"
+
+    body = slot(doc, tile, "body")
+    assert [_course] = Floki.find(body, "figure[data-chart='course']")
+
+    ticks = body |> Floki.find("[data-role='plot-value']") |> Enum.map(&text([&1]))
+    assert Enum.all?(ticks, &String.ends_with?(&1, " %"))
+    assert Enum.any?(ticks, &(&1 =~ ~r/^0(\.0+)? %$/))
+
+    last = last_point(doc, tile)
+    assert Decimal.equal?(last, Decimal.new(perf["ttwror"]))
+
+    assert Decimal.equal?(
+             last,
+             perf["series"] |> List.last() |> Map.fetch!("cumulative_ttwror") |> Decimal.new()
+           )
+
+    assert Floki.find(doc, "##{tile} svg.widget-line") == []
+  end
+
+  # User story (the plan's K2 row; D-4; D-1, exit criterion 7):
+  # As the operator whose period holds one day, or who turned the privacy
+  # mode on,
+  # I want „Wertentwicklung“ L to say so in one quiet line instead of a
+  # plot, and to show no amount,
+  # so that the tile never draws a broken path and keeps figures private.
+  #
+  # Acceptance criteria:
+  # - One day: no plot, one line „One day: no line“, the figure stays.
+  # - Privacy mode: the net inflows and the end value show no digit; the
+  #   percent axis and the figure keep theirs.
+  test "„Wertentwicklung“ L with one day draws a quiet line; in privacy no amount", %{
+    conn: conn
+  } do
+    world = base_world()
+    deposit!(world, "1000", Clock.today())
+    path = store!([{"performance", "L", 1, 1}])
+    doc = loaded(conn, path)
+
+    assert Floki.find(doc, "#dashboard-performance [data-chart]") == []
+    assert text(slot(doc, "dashboard-performance", "body")) == "One day: no line"
+
+    assert Floki.find(
+             slot(doc, "dashboard-performance", "figure"),
+             "[data-role='performance-ttwror']"
+           ) != []
+
+    seed()
+    doc = loaded(put_preference_cookie(conn, "portfolixir_privacy", "on"), path)
+    PortfolixirWeb.PrivacyMode.put(false)
+    perf = api("/api/v1/performance?period=1y")
+    tile = Floki.find(doc, "#dashboard-performance")
+
+    for amount <- [money(perf["end_value"]), money(perf["net_external_flows"])] do
+      refute Floki.raw_html(tile) =~ amount
+    end
+
+    assert Floki.find(tile, "[data-role='performance-end-value'] .pf-mask") != []
+
+    assert Floki.find(tile, "[data-role='plot-value']")
+           |> Enum.map(&text([&1]))
+           |> Enum.all?(&(&1 =~ " %"))
+  end
 end

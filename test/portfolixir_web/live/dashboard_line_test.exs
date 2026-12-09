@@ -3,13 +3,14 @@ defmodule PortfolixirWeb.DashboardLineTest do
   # labels its axis with the period's lowest and highest value, every
   # day's, but drew its path through the thinned points only, so a day
   # between two kept points could stand on the axis and be missing from
-  # the line. Synthetic values only.
+  # the line. Since Sprint 38 K2 an L's course is the shared plot's, drawn
+  # through the same thinned points. Synthetic values only.
   use ExUnit.Case, async: true
 
   import Phoenix.LiveViewTest
 
+  alias PortfolixirWeb.Components.ChartPlot
   alias PortfolixirWeb.Dashboard.Widgets.Line
-  alias PortfolixirWeb.Format
 
   # 400 days at 100, but for a high of 200 on the second day and a low of
   # 50 on the third: even thinning to 160 points keeps days 0, 3, 5, … and
@@ -29,9 +30,13 @@ defmodule PortfolixirWeb.DashboardLineTest do
     end
   end
 
-  # The path's y coordinates, top of the plot 8, bottom 156.
+  # The course's y coordinates in the plot's 1000 box, its top 0.
   defp ys(html) do
-    [d] = html |> Floki.parse_fragment!() |> Floki.find("path") |> Floki.attribute("d")
+    [d] =
+      html
+      |> Floki.parse_fragment!()
+      |> Floki.find("[data-role='plot-course']")
+      |> Floki.attribute("d")
 
     ~r/[ML][\d.]+ ([\d.]+)/
     |> Regex.scan(d)
@@ -47,9 +52,9 @@ defmodule PortfolixirWeb.DashboardLineTest do
   # Acceptance criteria:
   # - Thinning keeps the first, the last, the lowest and the highest
   #   point, beside the evenly spaced ones.
-  # - The path's top is the axis's top label and its bottom the bottom
-  #   label: the highest value's y is the plot's top, the lowest's its
-  #   bottom.
+  # - The course an L draws through them (the shared plot, since Sprint 38
+  #   K2) reaches its axis's top and foot: the highest value's y is the
+  #   plot's top, the lowest's its foot.
   test "the thinned line keeps the extremes the axis names" do
     points = points()
     thinned = Line.thin(points)
@@ -60,18 +65,17 @@ defmodule PortfolixirWeb.DashboardLineTest do
     assert List.last(thinned) == List.last(points)
     assert thinned == Enum.sort_by(thinned, & &1.date, Date)
 
-    html = render_component(&Line.chart/1, points: points, currency: "EUR", id: "line-probe")
+    html =
+      render_component(&ChartPlot.course/1,
+        points: thinned,
+        unit: {:money, "EUR"},
+        id: "line-probe",
+        label: "Probe"
+      )
+
     ys = ys(html)
-    assert Enum.min(ys) == 8.0
-    assert Enum.max(ys) == 156.0
-
-    doc = Floki.parse_fragment!(html)
-
-    assert doc |> Floki.find("[data-role='line-high']") |> Floki.text() ==
-             Format.money(Decimal.new("200"))
-
-    assert doc |> Floki.find("[data-role='line-low']") |> Floki.text() ==
-             Format.money(Decimal.new("50"))
+    assert Enum.min(ys) == 0.0
+    assert Enum.max(ys) == 1000.0
   end
 
   # User story (board 02 A, rule 1; ADR-0062's amendment of 2026-12-08,

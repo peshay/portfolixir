@@ -1,23 +1,26 @@
 defmodule PortfolixirWeb.Dashboard.Widgets.Line do
   @moduledoc """
-  The two small line drawings the D4 widgets share (ADR-0062 §12; planning
-  board `ux-design-2026-11-21-sprint31/01` ①; idea board
-  `ux-design-2026-11-21-idea-i56/01`, sizes S and M; Sprint 31 D4):
+  The course in miniature and the helpers the courses of the D4 widgets
+  share (ADR-0062 §12; planning board `ux-design-2026-11-21-sprint31/01`
+  ①; idea board `ux-design-2026-11-21-idea-i56/01`; Sprint 31 D4; Sprint
+  38 K2):
 
     * `sparkline/1` — the S size's and the compact form's course under a
-      figure, the chart language's course in miniature (Sprint 38 K2):
-      decorative (`aria-hidden`), its figure is the text above it;
-    * `chart/1` — the M size's value line, with its lowest and highest
-      value on the axis and its first and last date under it, described
-      for a screen reader by its first and last point.
+      figure, the chart language's course in miniature: decorative
+      (`aria-hidden`), its figure is the text above it;
+    * `thin/1` — the points a course draws, the source read's in its
+      order, thinned to about `@max_points` with the first, the last, the
+      lowest and the highest always kept (Sprint 31 closing act, money
+      lens MO5), so a course still reaches its extremes and its last
+      point;
+    * `label/2` — a value course in words, its accessible name;
+    * `too_few_days/1` — the quiet line a course of fewer than two days
+      draws in its place.
 
-  Both draw the values they are handed and nothing else: the points are
-  the source read's, in its order, thinned to about `@max_points` with
-  the first, the last, the lowest and the highest always kept, so the
-  line reaches the two values the axis names (Sprint 31 closing act,
-  money lens MO5). The geometry is computed from the
-  `Decimal` values; floats exist only as coordinates and are never stored
-  (as `PortfolixirWeb.Portfolio.StackedChart` does).
+  An L's course is the shared plot's (`PortfolixirWeb.Components.ChartPlot`;
+  until Sprint 38 K2 this module drew its own 180 px value line). The
+  geometry is computed from the `Decimal` values; floats exist only as
+  coordinates and are never stored.
   """
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext
@@ -29,13 +32,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Line do
 
   @spark_width 120
   @spark_height 32
-
-  @chart_width 480
-  @chart_height 180
-  @chart_left 64
-  @chart_right 8
-  @chart_top 8
-  @chart_bottom 24
 
   attr(:values, :list, required: true, doc: "the source's values in date order (Decimal)")
   attr(:id, :string, required: true, doc: "unique on the page: names the area's fade")
@@ -77,98 +73,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Line do
       </defs>
       <path class="widget-spark__area" d={@area} fill={"url(#" <> @id <> "-fade)"} />
       <path class="widget-spark__course" d={@d} />
-    </svg>
-    """
-  end
-
-  attr(:points, :list,
-    required: true,
-    doc: "`%{date: Date.t(), value: Decimal.t()}` in date order"
-  )
-
-  attr(:currency, :string, required: true)
-  attr(:id, :string, required: true)
-
-  @doc """
-  The M size's value line: the period's lowest and highest value as the
-  axis's two labels, the first and the last date under the plot.
-  """
-  def chart(assigns) do
-    points = thin(assigns.points)
-    values = Enum.map(points, & &1.value)
-    # The axis states the period's own lowest and highest value, every
-    # day's, not only the drawn points'.
-    all = assigns.points |> Enum.map(& &1.value) |> Enum.filter(&match?(%Decimal{}, &1))
-
-    assigns =
-      assign(assigns,
-        thinned: points,
-        d:
-          path(
-            values,
-            {@chart_left, @chart_width - @chart_right},
-            {@chart_top, @chart_height - @chart_bottom}
-          ),
-        low: all != [] && Enum.min(all, Decimal),
-        high: all != [] && Enum.max(all, Decimal),
-        width: @chart_width,
-        height: @chart_height,
-        left: @chart_left,
-        right: @chart_width - @chart_right,
-        top: @chart_top,
-        bottom: @chart_height - @chart_bottom,
-        privacy?: PrivacyMode.on?()
-      )
-
-    ~H"""
-    <svg
-      :if={@d}
-      id={@id}
-      class="widget-line"
-      role="img"
-      aria-label={label(@thinned, @currency)}
-      viewBox={"0 0 #{@width} #{@height}"}
-      preserveAspectRatio="none"
-      data-role="performance-line"
-      data-points={length(@thinned)}
-    >
-      <g stroke="currentColor" stroke-opacity="0.15">
-        <line x1={@left} y1={@top} x2={@right} y2={@top} />
-        <line x1={@left} y1={@bottom} x2={@right} y2={@bottom} />
-      </g>
-      <path
-        d={@d}
-        fill="none"
-        stroke="currentColor"
-        stroke-width="2"
-        vector-effect="non-scaling-stroke"
-        class="widget-line__path"
-      />
-      <g class="chart-axis-labels">
-        <text
-          :if={not @privacy?}
-          class="chart-axis-y"
-          x={@left - 6}
-          y={@top}
-          text-anchor="end"
-          dominant-baseline="hanging"
-          data-role="line-high"
-        ><%= Format.money(@high) %></text>
-        <text
-          :if={not @privacy?}
-          class="chart-axis-y"
-          x={@left - 6}
-          y={@bottom}
-          text-anchor="end"
-          data-role="line-low"
-        ><%= Format.money(@low) %></text>
-        <text class="chart-axis-x" x={@left} y={@height - 4} text-anchor="start" data-role="line-first">
-          <%= Format.date(hd(@thinned).date) %>
-        </text>
-        <text class="chart-axis-x" x={@right} y={@height - 4} text-anchor="end" data-role="line-last">
-          <%= Format.date(List.last(@thinned).date) %>
-        </text>
-      </g>
     </svg>
     """
   end

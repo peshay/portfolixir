@@ -2583,7 +2583,7 @@ msgstr "Cashquote: einsetzbares Bargeld ÷ (Wertpapierwert + einsetzbares Bargel
 msgid "TTWROR info"
 msgstr "Info TTWROR"
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:141
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:146
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:748
 #: lib/portfolixir_web/live/dashboard_live.ex:3133
 #: lib/portfolixir_web/live/portfolio_live.ex:1759
@@ -4927,7 +4927,7 @@ msgstr "Nettoflüsse"
 msgid "MWR info"
 msgstr "Info zur MWR"
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:252
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:312
 #: lib/portfolixir_web/live/dashboard/widgets/summary_line.ex:133
 #: lib/portfolixir_web/live/dashboard_live.ex:3963
 #: lib/portfolixir_web/live/portfolio/contribution_table.ex:154
@@ -4991,8 +4991,8 @@ msgstr "Keine Treffer für \"%{query}\"."
 msgid "No matches for the active filters."
 msgstr "Keine Treffer für die aktiven Filter."
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:156
-#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:260
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:168
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:320
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:782
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:798
 #: lib/portfolixir_web/live/dashboard_live.ex:4014
@@ -10541,6 +10541,7 @@ msgstr "Währung %{amount}"
 msgid "Currency effect on cash"
 msgstr "Währungseffekt auf Bargeld"
 
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:245
 #: lib/portfolixir_web/live/portfolio/contribution_table.ex:216
 #, elixir-autogen, elixir-format
 msgid "End value"
@@ -18852,7 +18853,7 @@ msgstr "Ziele bearbeiten →"
 #: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:78
 #: lib/portfolixir_web/live/dashboard/widgets/data_notes.ex:593
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:199
-#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:137
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:142
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:744
 #: lib/portfolixir_web/live/dashboard/widgets/positions.ex:543
 #: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:496
@@ -18918,7 +18919,7 @@ msgstr "Noch kein Snapshot."
 msgid "Nothing due in the next %{days} days."
 msgstr "Nichts fällig in den nächsten %{days} Tagen."
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:206
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:225
 #, elixir-autogen, elixir-format
 msgid "Performance by category"
 msgstr "Wertentwicklung nach Kategorien"
@@ -18933,14 +18934,13 @@ msgstr "Plan „%{plan}“ auf %{tree}"
 msgid "Several active plans on %{tree}"
 msgstr "Mehrere aktive Pläne auf %{tree}"
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:178
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:190
 #, elixir-autogen, elixir-format
 msgid "TTWROR in %{period}"
 msgstr "TTWROR in %{period}"
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:168
-#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:195
-#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:222
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:180
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:214
 #: lib/portfolixir_web/live/dashboard_live.ex:4112
 #: lib/portfolixir_web/live/dashboard_live.ex:4160
 #, elixir-autogen, elixir-format
@@ -18952,12 +18952,12 @@ msgstr "TTWROR · %{period}"
 msgid "Targets on %{tree}"
 msgstr "Ziele auf %{tree}"
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:151
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:163
 #, elixir-autogen, elixir-format
 msgid "The bands are the categories of the steering tree on each day; the method is behind the chart's own ⓘ."
 msgstr "Die Bänder sind die Kategorien des Steuerungsbaums an jedem Tag; die Methode steht hinter dem ⓘ des Charts."
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:144
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:156
 #, elixir-autogen, elixir-format
 msgid "The daily value of the scope's accounts from %{from} to %{to}, in %{currency}, as Wealth's chart reads it."
 msgstr "Der Tageswert der Konten des Bereichs vom %{from} bis %{to}, in %{currency}, wie ihn das Chart in Vermögen liest."
@@ -18967,17 +18967,17 @@ msgstr "Der Tageswert der Konten des Bereichs vom %{from} bis %{to}, in %{curren
 msgid "To the snapshots →"
 msgstr "Zu den Snapshots →"
 
-#: lib/portfolixir_web/live/dashboard/widgets/line.ex:192
+#: lib/portfolixir_web/live/dashboard/widgets/line.ex:96
 #, elixir-autogen, elixir-format
 msgid "Value line from %{from} (%{start} %{currency}) to %{to} (%{end} %{currency})"
 msgstr "Wertlinie vom %{from} (%{start} %{currency}) bis %{to} (%{end} %{currency})"
 
-#: lib/portfolixir_web/live/dashboard/widgets/line.ex:187
+#: lib/portfolixir_web/live/dashboard/widgets/line.ex:91
 #, elixir-autogen, elixir-format
 msgid "Value line from %{from} to %{to}"
 msgstr "Wertlinie vom %{from} bis %{to}"
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:176
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:188
 #, elixir-autogen, elixir-format
 msgid "Value · level Categories"
 msgstr "Wert · Ebene Kategorien"
@@ -18998,11 +18998,6 @@ msgid "the only one"
 msgid_plural "latest of %{count}"
 msgstr[0] "der einzige"
 msgstr[1] "letzter von %{count}"
-
-#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:224
-#, elixir-autogen, elixir-format
-msgid "value on %{date}"
-msgstr "Wert am %{date}"
 
 #: lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex:239
 #, elixir-autogen, elixir-format
@@ -19542,8 +19537,8 @@ msgstr "Niedrigste im Katalog: %{name}"
 msgid "Lowest in the depot: %{name}"
 msgstr "Niedrigste im Depot: %{name}"
 
-#: lib/portfolixir_web/live/dashboard/widgets/line.ex:212
-#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:241
+#: lib/portfolixir_web/live/dashboard/widgets/line.ex:116
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:301
 #, elixir-autogen, elixir-format
 msgid "One day: no line"
 msgstr "Ein Tag: keine Linie"
@@ -20085,7 +20080,7 @@ msgstr "≈ zum Soll"
 msgid "≈ to target: display only, no order"
 msgstr "≈ zum Soll: nur Anzeige, kein Auftrag"
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:207
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:226
 #, elixir-autogen, elixir-format
 msgctxt "widget kind at S"
 msgid "Return"
@@ -20919,7 +20914,27 @@ msgstr "Schlusskurs %{date}"
 msgid "running %{decline}"
 msgstr "läuft %{decline}"
 
-#: lib/portfolixir_web/live/dashboard/widgets/line.ex:212
+#: lib/portfolixir_web/live/dashboard/widgets/line.ex:116
 #, elixir-autogen, elixir-format
 msgid "No day in this period: no line"
 msgstr "Kein Tag in diesem Zeitraum: keine Linie"
+
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:286
+#, elixir-autogen, elixir-format
+msgid "Cumulative TTWROR from %{from} to %{to}, %{end} at its end"
+msgstr "Kumulierte TTWROR vom %{from} bis %{to}, am Ende %{end}"
+
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:242
+#, elixir-autogen, elixir-format
+msgid "Net inflows"
+msgstr "Zuflüsse netto"
+
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:206
+#, elixir-autogen, elixir-format
+msgid "TTWROR · %{from} – %{to}"
+msgstr "TTWROR · %{from} – %{to}"
+
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:149
+#, elixir-autogen, elixir-format
+msgid "The course is the cumulative TTWROR from %{from} to %{to}, day by day from zero, as Wealth's chart reads it in %; the end value and the net inflows in %{currency}."
+msgstr "Der Verlauf ist die kumulierte TTWROR vom %{from} bis %{to}, Tag für Tag ab null, wie das Diagramm von Vermögen sie in % liest; Endwert und Zuflüsse netto in %{currency}."

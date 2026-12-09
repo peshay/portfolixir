@@ -230,8 +230,11 @@ Geld.
 `performance` · Größen S, L, XL, Zeile
 
 Die zeitgewichtete Rendite der Ansicht im Zeitraum. **S** („Rendite“) die
-TTWROR, ihre Grundlage und den Tageswert im Kleinen; **L** die TTWROR und den Verlauf des
-Werts mit niedrigstem und höchstem Wert; **XL** das gestapelte Chart von
+TTWROR, ihre Grundlage und den Tageswert im Kleinen; **L** die TTWROR mit den Daten
+ihres Zeitraums, daneben den IRR (unter einem Jahr den MWR des Zeitraums), die
+Zuflüsse netto und den Endwert, und den Verlauf der Rendite in Prozent ab null, der
+den Körper füllt, sein letzter Punkt die TTWROR („Gesamtwert“ in L zeigt den Verlauf
+des Werts); **XL** das gestapelte Chart von
 Vermögen nach Kategorien mit seiner Legende; **Zeile** der Abschnitt von
 Vermögen (Sprint 32 W1): die Reihe % oder Wert, die Ebene (Gesamt,
 Kategorien, Wertpapiere), die Benchmark-Auswahl, das Zeitraum-Abzeichen,
