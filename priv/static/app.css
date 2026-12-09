@@ -20097,6 +20097,14 @@ a.widget-row:hover .widget-row__label {
   text-transform: uppercase;
 }
 
+/* The line under the rows that counts the ones off target the block
+   leaves out: quiet, as the heading over them. */
+.widget-drift-deeper__rest {
+  padding: 2px var(--space-2) 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
 /* A row: the name takes what the drift and the arithmetic leave and gives
    way with „…“ (a name slot, whole in its tooltip); the figures never
    break, the arithmetic's column as wide for every row, so the drifts
