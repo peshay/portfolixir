@@ -202,9 +202,10 @@ defmodule PortfolixirWeb.Browser.ControlBarTest do
   # Sprint 30 T3 (board ux-design-2026-11-15-sprint30/04-tops-flops, A and
   # A1): the Overview's card „Tops und Flops“; the case measures the card,
   # at 1200 px one ranking at a time behind the switch „Kursrendite ·
-  # Beitrag“, its halves side by side, four rows each (Sprint 31 closing
-  # act, DS1), at 390 px the compact form, every row inside it, in both
-  # fonts. Since Sprint 31 D5 the card's window is the dashboard's period
+  # Beitrag“, its halves side by side, at most seven rows each (four
+  # since Sprint 31's closing act, DS1; as many as fit whole since Sprint
+  # 38 C3, measured by test/browser/dashboard_lists.js), at 390 px the
+  # compact form, every row inside it, in both fonts. Since Sprint 31 D5 the card's window is the dashboard's period
   # (ADR-0062 §5), whose control the case measures in its place.
   for bar <-
         ~w(journal sale_comparison securities_chips transaction_chips prediction_filters drift_filter movers) do
