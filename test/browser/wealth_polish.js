@@ -10,8 +10,9 @@
 //   #1322 (board 02 ①, answer A): every note and every depot one line, a
 //   noted row at most one note line taller than the plainest, the table in
 //   its scroller in Inter.
-// - `stack_gutter`: the stacked chart beside its legend at 1200 px keeps its
-//   values outside the plot (board 02 ②); at 390 px they stand inside.
+// - `stack_gutter`: the stacked chart keeps its values outside the plot,
+//   beside its legend at 1200 px (board 02 ②) and on a phone at 390 px
+//   (since Sprint 38 K3: the chart language's gutter at every width).
 // - `touch_tooltip`: a tapped sunburst slice leaves no floating tooltip.
 // - `warm_switch` (I34 step 2, Sprint 31 P2): a switch to a period whose
 //   stack the memo holds draws the chart without the "computing"
@@ -186,20 +187,22 @@ async function holdings(browser) {
   if (errors.length > 0) throw new Error(errors.slice(0, 12).join("; "));
 }
 
-// ② Where the stack's values stand: the frame's flag, each value's box and
-// the plot's left edge (the first grid line's) and the chart's box.
+// ② Where the stack's values stand: each value's box, the plot's area
+// (its left edge, where the bands begin) and the chart's box. Since
+// Sprint 38 K3 the values are text in the chart language's gutter
+// (`.chart-plot__value`) beside the plot's area at every width (board
+// ux-design-2026-12-08-sprint38/02 ②, rule 4; #1358), where they stood
+// inside the plot on a phone before.
 function measureStack(page) {
   return page.evaluate(() => {
     const frame = document.getElementById("stack-figure-chart");
-    const svg = frame.querySelector("svg");
-    const grid = frame.querySelector("g.chart-axes line").getBoundingClientRect();
-    const box = svg.getBoundingClientRect();
+    const area = frame.querySelector(".chart-plot__area").getBoundingClientRect();
+    const box = frame.getBoundingClientRect();
     return {
-      inside: frame.hasAttribute("data-axis-inside"),
-      plotLeft: grid.left,
-      svgLeft: box.left,
-      svgWidth: box.width,
-      labels: Array.from(frame.querySelectorAll(".chart-axis-labels .chart-axis-y")).map((t) => {
+      plotLeft: area.left,
+      chartLeft: box.left,
+      chartWidth: box.width,
+      labels: Array.from(frame.querySelectorAll(".chart-plot__value")).map((t) => {
         const r = t.getBoundingClientRect();
         return { text: t.textContent.trim(), left: r.left, right: r.right };
       })
@@ -213,21 +216,16 @@ async function stackGutter(browser) {
     const ctx = await context(browser, width, "de");
     const page = await ctx.newPage();
     await open(page, "/portfolio?level=category");
-    await page.waitForSelector("#stack-figure-chart .chart-axis-y");
+    await page.waitForSelector("#stack-figure-chart .chart-plot__value");
     await eachFont(page, async (font) => {
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
       const m = await measureStack(page);
       const label = width + " px in " + font.name + ": ";
       console.error(label + JSON.stringify(m));
       if (m.labels.length < 2) errors.push(label + "fewer than two axis values");
-      if (width === 1200) {
-        if (m.inside) errors.push(label + "the values stand inside the plot (a " + Math.round(m.svgWidth) + " px chart)");
-        for (const l of m.labels) {
-          if (l.right > m.plotLeft + 0.5) errors.push(label + "„" + l.text + "“ reaches into the plot");
-          if (l.left < m.svgLeft - 0.5) errors.push(label + "„" + l.text + "“ leaves the chart");
-        }
-      } else if (!m.inside) {
-        errors.push(label + "the values stand outside the plot on a phone");
+      for (const l of m.labels) {
+        if (l.right > m.plotLeft + 0.5) errors.push(label + "„" + l.text + "“ reaches into the plot");
+        if (l.left < m.chartLeft - 0.5) errors.push(label + "„" + l.text + "“ leaves the chart");
       }
     });
     await leave(ctx);

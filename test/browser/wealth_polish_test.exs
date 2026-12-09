@@ -110,9 +110,12 @@ defmodule PortfolixirWeb.Browser.WealthPolishTest do
   #
   # Acceptance criteria (the review seed, /portfolio?level=category):
   # - At 1200 px the chart beside its legend keeps its values outside the
-  #   plot: no `data-axis-inside`, every value's right edge left of the
-  #   plot's left edge, inside the chart's box, in Inter and DejaVu Sans.
-  # - At 390 px the values stand inside the plot, as before.
+  #   plot: every value's right edge left of the plot's left edge, inside
+  #   the chart's box, in Inter and DejaVu Sans.
+  # - At 390 px the same (Sprint 38 K3, board
+  #   ux-design-2026-12-08-sprint38/02 ② and rule 4: the chart language's
+  #   gutter at every width, where the values stood inside the plot on a
+  #   phone before; #1358's open line).
   test "the stacked chart's values stand outside the plot beside its legend",
        %{base_url: base_url} do
     seed!()

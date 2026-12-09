@@ -601,7 +601,7 @@ defmodule PortfolixirWeb.WealthStackedChartLiveTest do
   defp tick_texts(view) do
     view
     |> doc()
-    |> Floki.find("#performance-figure-stack .chart-axis-y")
+    |> Floki.find("#performance-figure-stack [data-role='plot-value']")
     |> Enum.map(&(&1 |> Floki.text() |> String.trim()))
   end
 
@@ -611,13 +611,14 @@ defmodule PortfolixirWeb.WealthStackedChartLiveTest do
   # A percent tick ("107%", "-8%").
   defp tick_percent(text), do: text |> String.trim_trailing("%") |> tick_value()
 
-  # Each axis tick as {its number, its y}.
+  # Each axis tick as {its number, its y}: since Sprint 38 K3 a value is
+  # text in the plot's gutter, its hairline's y in `data-y`.
   defp ticks(view, parse) do
     view
     |> doc()
-    |> Floki.find("#performance-figure-stack .chart-axis-y")
+    |> Floki.find("#performance-figure-stack [data-role='plot-value']")
     |> Enum.map(fn tick ->
-      [y] = Floki.attribute(tick, "y")
+      [y] = Floki.attribute(tick, "data-y")
       {tick |> Floki.text() |> String.trim() |> parse.(), String.to_float(y)}
     end)
   end
@@ -808,7 +809,7 @@ defmodule PortfolixirWeb.WealthStackedChartLiveTest do
                "path.stack-band--negative[data-band='cash'][data-part='negative']"
              )
 
-      assert has_element?(view, "#performance-figure-stack line.chart-zeroline")
+      assert has_element?(view, "#performance-figure-stack line.chart-plot__rule.is-zero")
       refute_amounts(view, address)
     end
   end
@@ -877,7 +878,7 @@ defmodule PortfolixirWeb.WealthStackedChartLiveTest do
     settle(view)
 
     assert has_element?(view, "#performance-figure-stack path.stack-band")
-    assert has_element?(view, "#performance-figure-stack .chart-axes line")
+    assert has_element?(view, "#performance-figure-stack line.chart-plot__rule")
     assert tick_texts(view) == []
 
     assert text_of(view, "[data-role='stack-basis'] [data-role='section-info']") =~
@@ -1492,7 +1493,7 @@ defmodule PortfolixirWeb.WealthStackedChartLiveTest do
              "path.stack-band--negative[data-band='cash'][data-part='negative']"
            )
 
-    [zero] = attrs(view, "#performance-figure-stack line.chart-zeroline", "y1")
+    [zero] = attrs(view, "#performance-figure-stack line.chart-plot__rule.is-zero", "y1")
     zero = String.to_float(zero)
 
     assert Enum.all?(positive, fn {_upper, lower} -> abs(lower - zero) < 0.01 end)
@@ -1526,7 +1527,7 @@ defmodule PortfolixirWeb.WealthStackedChartLiveTest do
       {:ok, view, _html} = live(masked(conn), address)
       settle(view)
 
-      [zero] = attrs(plain, "#performance-figure-stack line.chart-zeroline", "y1")
+      [zero] = attrs(plain, "#performance-figure-stack line.chart-plot__rule.is-zero", "y1")
       zero = String.to_float(zero)
 
       for {mode, parse} <- [{plain, &tick_value/1}, {view, &tick_percent/1}] do

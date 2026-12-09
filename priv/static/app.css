@@ -6988,31 +6988,12 @@ details[open] > .disclosure-summary .disclosure-chevron {
   dominant-baseline: central;
   transform: translate(calc(6px + 4px * var(--chart-upx, 1)), 0);
 }
-/* --- Sprint 29 P2 begin --- */
-/* Idea I33 (board 05): the bands slightly translucent, so the grid shows
-   through; the legend's swatches carry the same 0.8 so they still match.
-   The hover's opacity multiplies with the fill (0.68). */
-.stack-band {
-  stroke: var(--color-chart-surface);
-  stroke-width: 0.6;
-  fill-opacity: 0.8;
-}
+/* Sprint 38 K3: a band is a part of the chart language (board 02 ②); its
+   wash, its edge and its hover are painted in the language's region, which
+   replaced I33's 0.8 and the lighter part below zero of issue 1426. */
 .stack-band[phx-click] {
   cursor: pointer;
 }
-.stack-band[phx-click]:hover {
-  opacity: 0.85;
-}
-.stack-band--other {
-  fill: var(--color-chart-other);
-}
-/* Issue 1426: a band's part below zero, a separate area under the zero line,
-   drawn lighter than its part above. Its fill-opacity replaces the base's on
-   the same path, it does not multiply: 0.6 is 0.8 times the earlier 0.75. */
-.stack-band--negative {
-  fill-opacity: 0.6;
-}
-/* --- Sprint 29 P2 end --- */
 .stack-chart .chart-zeroline {
   stroke-opacity: 0.8;
 }
@@ -7068,13 +7049,6 @@ details[open] > .disclosure-summary .disclosure-chevron {
 .stack-swatch--other {
   background: var(--color-chart-other);
 }
-/* --- Sprint 29 P2 begin --- */
-/* The bands' legend only: the TTWROR lines are opaque strokes, so their
-   legend's swatches stay opaque. */
-.stack-legend:not(.lines-legend) .stack-swatch {
-  opacity: 0.8;
-}
-/* --- Sprint 29 P2 end --- */
 /* --- Sprint 28 S4 begin --- */
 /* FR-57 (board 03): the TTWROR series at a level, one line per band in the
    band's colour, the view's or the filter's line bold in the text colour and
@@ -19677,6 +19651,52 @@ a.widget-row:hover .widget-row__label {
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
 }
+
+/* Sprint 38 K3, parts of a whole (board 02 ②, variant A, 45 % with its
+   edge; rule 2): the stacked chart's bands. A part's area is a wash of its
+   colour at `--chart-part-wash`, its edge away from the zero line in the
+   full colour;
+   the colour is the part's own (inline, it is data), the strength the
+   token's. A hover strengthens the wash; the zero line is the strongest
+   rule. Small marks (a legend's swatch, a share bar) keep the full colour
+   and are no plot rule. */
+:root,
+[data-theme],
+[data-accent] {
+  --chart-part-edge: 1.5px;
+  --chart-part-hover: 0.62;
+  --chart-part-other: var(--color-chart-other);
+  --chart-zero: var(--color-border-strong);
+}
+
+.chart-plot__rule.is-zero {
+  stroke: var(--chart-zero);
+}
+
+.stack-band {
+  fill-opacity: var(--chart-part-wash);
+  stroke: none;
+}
+
+.stack-band--other {
+  fill: var(--chart-part-other);
+}
+
+.stack-band[phx-click]:hover {
+  fill-opacity: var(--chart-part-hover);
+}
+
+.stack-band__edge {
+  fill: none;
+  stroke-width: var(--chart-part-edge);
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.stack-band__edge--other {
+  stroke: var(--chart-part-other);
+}
 /* --- chart language: end --- */
 
 /* --- S38 K1 begin --- */
@@ -19761,3 +19781,22 @@ a.widget-row:hover .widget-row__label {
   }
 }
 /* --- S38 K4 end --- */
+
+/* --- S38 K3 begin --- */
+/* The stacked chart on the chart language (Sprint 38 K3; board 02 ②):
+   the plot fills the chart's cell, which on Wealth holds a height of its
+   own from the figure's width; the legend and the basis line under it
+   stand beside the plot or under it. */
+.stack-figure__chart.stack-parts {
+  display: grid;
+  height: clamp(14rem, 34cqi, 20rem);
+  min-width: 0;
+}
+
+.stack-figure__side {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+  min-width: 0;
+}
+/* --- S38 K3 end --- */

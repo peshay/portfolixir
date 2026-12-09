@@ -216,7 +216,10 @@ defmodule Portfolixir.Invariants.CssChartAxisTest do
     assert export =~ "ctx.fillStyle = ground;"
   end
 
-  # User story (I23; the closing act's design critic, D1):
+  # User story (I23; the closing act's design critic, D1; since Sprint 38
+  # K3 the TTWROR lines' chart alone: the stacked bands moved onto the
+  # chart language's plot, `ChartPlot.frame/1`, whose values stand in its
+  # gutter at 12 px, test/browser/stacked_parts_test.exs):
   # As a portfolio maintainer reading the stacked value chart, in the dark
   # theme or on a phone,
   # I want its axis labels drawn like every other chart's,
