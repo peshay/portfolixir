@@ -19480,8 +19480,11 @@ a.widget-row:hover .widget-row__label {
   stroke-dasharray: 4 3;
 }
 
+/* The day is named in the cycle's legend, so its mark stands at 3:1 like
+   the words naming it; the hairline's token is for the rules nothing
+   names (the A11y lens of the Sprint 38 closing act). */
 .chart-plot__mark.is-today {
-  stroke: var(--chart-rule);
+  stroke: var(--chart-text);
 }
 
 .chart-plot__notes {
@@ -19490,11 +19493,14 @@ a.widget-row:hover .widget-row__label {
   pointer-events: none;
 }
 
+/* A box's name is a word: the plot's tabular figures would set its hyphen
+   as wide as a digit („Top - Band“). */
 .chart-plot__note {
   position: absolute;
   visibility: hidden;
   color: var(--chart-text);
   font-weight: 600;
+  font-variant-numeric: normal;
   white-space: nowrap;
 }
 
@@ -19533,7 +19539,7 @@ a.widget-row:hover .widget-row__label {
 }
 
 .cycle-plot__swatch--today {
-  background: var(--chart-rule);
+  background: var(--chart-text);
 }
 /* Sprint 38 C1, „Allokation und Drift“ L's share bars, „Ist“ and „Soll“
    (board 03; board 02 ②, rule 2): small marks, so each part carries its
@@ -19579,6 +19585,25 @@ a.widget-row:hover .widget-row__label {
   background: var(--chart-loss);
 }
 
+/* Where the system forces its own colours (a contrast theme), a mark
+   painted by a background or a box-shadow would vanish: each of these is
+   data — the last value's dot, a legend's swatch, a share, a signed bar —
+   and nothing else draws it, so it keeps its colour (the A11y lens of the
+   Sprint 38 closing act). */
+@media (forced-colors: active) {
+  .chart-plot__dot,
+  .crash-chart__swatch,
+  .cycle-plot__swatch--course,
+  .cycle-plot__swatch--halving,
+  .cycle-plot__swatch--band,
+  .cycle-plot__swatch--today,
+  .drift-share,
+  .drift-share__part,
+  .widget-bar,
+  .widget-bar__fill {
+    forced-color-adjust: none;
+  }
+}
 /* --- chart language: end --- */
 
 /* --- S38 K1 begin --- */
