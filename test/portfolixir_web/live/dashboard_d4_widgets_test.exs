@@ -189,16 +189,17 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
   #   companion a sparkline of the period's value; one markup, no compact
   #   form (until Sprint 34 C2 the S's wide form drew them and its compact
   #   form the TTWROR again).
-  # - L: the TTWROR and the end value equal the same answer; the line's
-  #   first and last date are its start_date and end_date, its lowest and
-  #   highest label the series' lowest and highest value.
+  # - L: the TTWROR and the end value equal the same answer. Since Sprint
+  #   38 K2 the end value is a companion and the course the cumulative
+  #   TTWROR (until then the value line, its first and last date and its
+  #   lowest and highest value); its own test:
+  #   dashboard_course_tiles_test.exs.
   test "„Wertentwicklung“ S and L draw the performance read", %{conn: conn} do
     seed()
     store!([{"performance", "S", 1, 1}, {"performance", "L", 4, 1}])
     doc = loaded(conn)
 
     perf = api("/api/v1/performance?period=1y&series=true")
-    values = Enum.map(perf["series"], &Decimal.new(&1["value"]))
 
     small = slot(doc, "dashboard-performance", "figure")
     assert text(Floki.find(small, "[data-role='performance-ttwror']")) == percent(perf["ttwror"])
@@ -213,20 +214,10 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
     medium = wide(doc, "dashboard-performance-2")
     assert text(Floki.find(medium, "[data-role='performance-ttwror']")) == percent(perf["ttwror"])
 
-    assert text(Floki.find(medium, "[data-role='performance-end-value'] .num")) ==
-             money(perf["end_value"])
+    assert text(Floki.find(medium, "[data-role='performance-end-value'] dd")) ==
+             money(perf["end_value"]) <> " EUR"
 
-    assert text(Floki.find(medium, "[data-role='line-first']")) ==
-             Format.date(Date.from_iso8601!(perf["start_date"]))
-
-    assert text(Floki.find(medium, "[data-role='line-last']")) ==
-             Format.date(Date.from_iso8601!(perf["end_date"]))
-
-    assert text(Floki.find(medium, "[data-role='line-high']")) ==
-             Format.money(Enum.max(values, Decimal))
-
-    assert text(Floki.find(medium, "[data-role='line-low']")) ==
-             Format.money(Enum.min(values, Decimal))
+    assert [_course] = Floki.find(medium, "figure[data-chart='course']")
 
     assert text(Floki.find(compact(doc, "dashboard-performance-2"), ".widget-figure__value")) ==
              percent(perf["ttwror"])

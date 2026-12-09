@@ -223,8 +223,10 @@ points; **L** the list, each with its drift as a bar and in money.
 `performance` · sizes S, L, XL, Row
 
 The view's time-weighted return over the period. **S** („Return“) the TTWROR,
-its basis and the daily value in miniature; **L** the TTWROR and the value's course with
-its lowest and highest value; **XL** Wealth's stacked chart by category with
+its basis and the daily value in miniature; **L** the TTWROR with its period's
+dates, the IRR (under a year the period's MWR), the net inflows and the end value
+beside each other, and the return's course in percent from zero filling its body,
+its last point the TTWROR ("Total value" at L draws the value's course); **XL** Wealth's stacked chart by category with
 its legend; **Row** Wealth's section (Sprint 32 W1): the % or value series,
 the level (total, categories, securities), the benchmark picker, the
 period's badge, the chart and "Data as table". The series and the level

@@ -17,9 +17,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
 
     * **S** — the period's TTWROR at figure size, its period, and a
       sparkline of the period's daily value;
-    * **L** — the TTWROR and the end value over the value line of the
-      period (`PortfolixirWeb.Dashboard.Widgets.Line.chart/1`; Sprint 31's
-      M, read as L since Sprint 32 E4);
+    * **L** — since Sprint 38 K2 (board 03 „Verlauf und Wert“) the
+      TTWROR as the figure, its period on the line, the IRR, the net
+      inflows and the end value as companions, and the cumulative TTWROR's
+      course in percent from zero on the shared plot
+      (`PortfolixirWeb.Components.ChartPlot.course/1`); until then the
+      value line „Gesamtwert“ L also draws;
     * **XL** — „Wertentwicklung nach Kategorien“: Wealth's stacked chart
       (`PortfolixirWeb.Portfolio.StackedChart.figure/1`), served from the
       memo when the warmup (Lane P) holds it, else read in the background;
@@ -38,7 +41,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
   alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Portfolios.Performance.Bands
   alias PortfolixirWeb.Api.V1.PeriodParam
+  alias PortfolixirWeb.Components.ChartPlot
   alias PortfolixirWeb.Dashboard.Widget
+  alias PortfolixirWeb.Dashboard.Widgets.KeyFigures, as: KeyFiguresWidget
   alias PortfolixirWeb.Dashboard.Widgets.Line
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.Portfolio.CategoryColors
@@ -140,7 +145,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
       <:info>
         <%= gettext("TTWROR — time-weighted return for the selected period (not annualized). Deposits and withdrawals are neutralised so only investment performance counts.") %>
       </:info>
-      <:info :if={@result}>
+      <:info :if={@result && @item.size == "L"}>
+        <%= gettext("The course is the cumulative TTWROR from %{from} to %{to}, day by day from zero, as Wealth's chart reads it in %; the end value and the net inflows in %{currency}.",
+          from: Format.date(@result.start_date),
+          to: Format.date(@result.end_date),
+          currency: @result.base_currency
+        ) %>
+      </:info>
+      <:info :if={@result && @item.size != "L"}>
         <%= gettext("The daily value of the scope's accounts from %{from} to %{to}, in %{currency}, as Wealth's chart reads it.",
           from: Format.date(@result.start_date),
           to: Format.date(@result.end_date),
@@ -180,14 +192,21 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
         <.one_day :if={one_day?(@bands)} />
         <.stack :if={not one_day?(@bands)} bands={@bands} uid={@uid} />
       <% else %>
-        <.headline :if={@result && @item.size == "L"} result={@result} label={@label} end_value={true} size={:m} />
-        <Line.chart
-          :if={@result && @item.size == "L" && not one_day?(@result)}
-          id={"performance-line" <> @uid}
-          points={@result.series}
-          currency={@result.base_currency}
-        />
-        <.one_day :if={@result && @item.size == "L" && one_day?(@result)} />
+        <%!-- Sprint 38 K2 (board 03 „Verlauf und Wert“; ADR-0062's
+             amendment of 2026-12-08, point 2): the TTWROR as the figure,
+             its period on the line, the IRR, the net inflows and the end
+             value as companions, and the return's course in percent from
+             zero filling the body; „Gesamtwert“ L draws the value's. --%>
+        <Widget.short :if={@result && @item.size == "L"} role="performance-figure">
+          <:figure>
+            <Widget.figure size={:m}>
+              <span class={sign_class(@result.ttwror)} data-role="performance-ttwror"><%= percent(@result.ttwror) %></span>
+            </Widget.figure>
+          </:figure>
+          <:line><%= gettext("TTWROR · %{from} – %{to}", from: Format.date(@result.start_date), to: Format.date(@result.end_date)) %></:line>
+          <:companion><.companions result={@result} label={@label} /></:companion>
+        </Widget.short>
+        <.course :if={@result && @item.size == "L"} result={@result} uid={@uid} />
       <% end %>
       <:compact :if={@item.size != "S"}>
         <div :if={@result} class="widget-figure" data-compact-role="performance">
@@ -209,30 +228,71 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
 
   attr(:result, :map, required: true)
   attr(:label, :string, required: true)
-  attr(:end_value, :boolean, default: false)
-  attr(:size, :atom, default: :s)
 
-  # The headline in the anatomy's form (Sprint 32 L2; board 07 ① 5): 28 px
-  # at S, the 34 px hero at L.
-  defp headline(assigns) do
+  # L's companions (Sprint 38 K2; board 03): the money-weighted return
+  # (the IRR, under a year the period's MWR, by the function „Kennzahlen“
+  # and „Gesamtwert“ use), the period's net external flows and its end
+  # value, each as `GET /api/v1/performance` answers it.
+  defp companions(assigns) do
     ~H"""
-    <Widget.figure size={@size} role="performance-figure">
-      <span class={sign_class(@result.ttwror)} data-role="performance-ttwror"><%= percent(@result.ttwror) %></span>
-      <:sub>
-        <%= gettext("TTWROR · %{period}", period: @label) %>
-        <span :if={@end_value} data-role="performance-end-value">
-          · <%= gettext("value on %{date}", date: Format.date(@result.end_date)) %>
-          <span class="num"><%= Format.money(@result.end_value) %></span> <%= @result.base_currency %>
-        </span>
-      </:sub>
-    </Widget.figure>
+    <Widget.companions>
+      <:cell label={KeyFiguresWidget.money_weighted_label(@result) <> " · " <> @label} role="performance-irr">
+        <span class={sign_class(KeyFiguresWidget.money_weighted_value(@result))}><%= percent(KeyFiguresWidget.money_weighted_value(@result)) %></span>
+      </:cell>
+      <:cell label={gettext("Net inflows")} role="performance-net-flows">
+        <%= Format.signed_decimal(@result.net_external_flows, 2) %> <small class="value-suffix"><%= @result.base_currency %></small>
+      </:cell>
+      <:cell label={gettext("End value")} role="performance-end-value">
+        <%= Format.money(@result.end_value) %> <small class="value-suffix"><%= @result.base_currency %></small>
+      </:cell>
+    </Widget.companions>
     """
+  end
+
+  attr(:result, :map, required: true)
+  attr(:uid, :string, required: true)
+
+  # L's body (Sprint 38 K2): the cumulative TTWROR the read carries per day
+  # (`series[].cumulative_ttwror`), on a percent axis that reaches 0, so
+  # its last point is the figure, the read's `ttwror`. Fewer than two days
+  # draw one quiet line, never a plot of one (Sprint 31 UAT, finding 5).
+  defp course(assigns) do
+    points =
+      assigns.result.series
+      |> Enum.map(&%{date: &1.date, value: &1.cumulative_ttwror})
+      |> Line.thin()
+
+    assigns = assign(assigns, :points, points)
+
+    ~H"""
+    <div class="widget-course" data-slot="body" data-role="performance-course">
+      <%= if length(@result.series) < 2 do %>
+        <Line.too_few_days count={length(@result.series)} role="performance-one-day" />
+      <% else %>
+        <ChartPlot.course
+          id={"performance-course" <> @uid}
+          label={course_label(@result)}
+          points={@points}
+          unit={:percent}
+          from_zero={true}
+          role="performance-course-plot"
+        />
+      <% end %>
+    </div>
+    """
+  end
+
+  defp course_label(result) do
+    gettext("Cumulative TTWROR from %{from} to %{to}, %{end} at its end",
+      from: Format.date(result.start_date),
+      to: Format.date(result.end_date),
+      end: percent(result.ttwror)
+    )
   end
 
   # Fewer than two days give no line: a plot of one would draw its axes
   # around nothing (an axis from 0, one date at both ends). The widget says
   # so quietly and keeps its figure (Sprint 31 UAT, finding 5).
-  defp one_day?(%{series: series}) when is_list(series), do: length(series) < 2
   defp one_day?(%{dates: dates}) when is_list(dates), do: length(dates) < 2
   defp one_day?(_none), do: false
 
