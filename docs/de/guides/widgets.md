@@ -401,7 +401,9 @@ Ebene des Steuerungsbaums und Cash: Ist- und Sollgewicht, die Drift mit
 ihrem Balken und in der Spalte „≈ zum Soll“ der Betrag, der eine Lücke von
 ±5 pp oder mehr schlösse — Rechnung zur Anzeige, nie ein Auftrag. Unter der
 Tabelle die größten Abweichungen eine Ebene tiefer (ab ±5 pp, höchstens
-drei), jede mit ihrer Drift und ihrem Betrag zum Soll. Ohne aktiven Plan
+drei), jede mit ihrer Drift und ihrem Betrag zum Soll, und eine Zeile,
+die die Kategorien abseits des Ziels unter der obersten Ebene zählt, die
+sie auslässt. Ohne aktiven Plan
 steht die Tabelle der Ist-Gewichte allein.
 
 **Quelle:**

@@ -299,7 +299,9 @@ defmodule PortfolixirWeb.DashboardAllocationDriftLTest do
   #   Abweichungen darunter“), the second level's rows off target
   #   (±5 pp or more, the widget's one rule), the largest drift first,
   #   three at most: Global (+20 pp), Small (+15 pp), Regional (−10 pp);
-  #   Micro (−6 pp) is the fourth and left out.
+  #   Micro (−6 pp) is the fourth and left out, and a line under the rows
+  #   counts it: „and 1 more off target“ („und 1 weitere abseits des
+  #   Ziels“), so no row off target is left out unsaid.
   # - Each row's drift is the read's drift_weight in signed points, its
   #   arithmetic the read's drift_value with the sign turned, two places,
   #   in the base currency.
@@ -340,6 +342,9 @@ defmodule PortfolixirWeb.DashboardAllocationDriftLTest do
       assert text(arithmetic) =~ answer["base_currency"]
     end
 
+    assert text(Floki.find(block, "[data-role='allocation-drift-deeper-rest']")) ==
+             "and 1 more off target"
+
     refute text(block) =~ @order_or_verdict
 
     assert text(Floki.find(wide(doc), "[data-role='allocation-drift-note']")) ==
@@ -351,6 +356,9 @@ defmodule PortfolixirWeb.DashboardAllocationDriftLTest do
 
     assert text(Floki.find(block, "[data-role='allocation-drift-deeper-heading']")) ==
              "Größte Abweichungen darunter"
+
+    assert text(Floki.find(block, "[data-role='allocation-drift-deeper-rest']")) ==
+             "und 1 weitere abseits des Ziels"
 
     refute text(block) =~ @order_or_verdict
     refute text(Floki.find(wide(german), "[data-role='drift-share']")) =~ @order_or_verdict

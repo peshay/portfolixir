@@ -211,8 +211,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   categories right under the top level that are off target by the
   widget's one rule (`off_target/1`), the largest drift first, the read's
   order between equal ones, #{@deeper_count} at most. One level, so no row
-  stands inside another the block lists; a deeper level's rows stay
-  counted in the footer and listed on Wealth.
+  stands inside another the block lists; `deeper_rest/1` counts the rows
+  off target below the top level the block leaves out, each listed on
+  Wealth.
   """
   @spec deeper(map()) :: [map()]
   def deeper(%{categories: categories}) do
@@ -220,6 +221,18 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
     |> Enum.filter(&(&1.depth == 1 and Allocation.off_target?(&1)))
     |> Enum.sort_by(&Decimal.abs(&1.drift_weight), {:desc, Decimal})
     |> Enum.take(@deeper_count)
+  end
+
+  @doc """
+  How many categories below the top level are off target by the widget's
+  one rule and not among `deeper/1`'s rows — beyond its #{@deeper_count},
+  or a level further down — so the block says it leaves them out (the C
+  lens of the Sprint 38 closing act found them dropped unsaid).
+  """
+  @spec deeper_rest(map()) :: non_neg_integer()
+  def deeper_rest(%{categories: categories} = allocation) do
+    shown = deeper(allocation)
+    Enum.count(categories, &(&1.depth >= 1 and Allocation.off_target?(&1) and &1 not in shown))
   end
 
   @doc """
@@ -292,6 +305,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
             # Without a plan there is no target and no deviation to draw.
             shares: if(plan?, do: shares(rows), else: []),
             deeper: if(plan?, do: deeper(assigns.card.allocation), else: []),
+            deeper_rest: if(plan?, do: deeper_rest(assigns.card.allocation), else: 0),
             plan?: plan?
           )
         else
@@ -301,6 +315,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
             arithmetic: %{},
             shares: [],
             deeper: [],
+            deeper_rest: 0,
             plan?: false
           )
         end
@@ -403,7 +418,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
            small heading; until Sprint 38 a sentence in the note. A name
            gives way with „…“, whole in its tooltip. A list, so a row the
            tile has no room for is left out whole (the block "S38 C1" in
-           app.css), never cut; the list's name is its heading. --%>
+           app.css), never cut; the list's name is its heading. Its last
+           line counts the rows off target it leaves out. --%>
       <ul
         :if={@deeper != []}
         class="widget-drift-deeper"
@@ -416,6 +432,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
           <span class="num" data-role="drift-points"><span class={sign_class(row.drift_weight)}><%= points(row.drift_weight) %></span></span>
           <span class="num widget-drift-deeper__to-target" data-role="allocation-drift-arithmetic"><span data-role="drift-arithmetic" data-name={row_name(row)}><span class="visually-hidden"><%= row_name(row) %> </span>≈ <span class="num"><%= corrective(row) %></span><small> <%= @card.allocation.base_currency %></small></span></span>
         </li>
+        <li :if={@deeper_rest > 0} class="widget-drift-deeper__rest" data-role="allocation-drift-deeper-rest"><%= ngettext("and %{count} more off target", "and %{count} more off target", @deeper_rest) %></li>
       </ul>
       <%!-- ADR-0023: arithmetic, display only, said once, on one line. --%>
       <p :if={@beyond != []} class="hint widget-drift-hint" data-role="allocation-drift-note">
