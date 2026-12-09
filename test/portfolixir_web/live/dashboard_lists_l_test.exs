@@ -123,7 +123,9 @@ defmodule PortfolixirWeb.DashboardListsLTest do
   # - With twenty securities ranked, each half of each ranking draws seven
   #   rows, the API's answer for the same window with `limit=7`, in its
   #   order, each name, figure and link the API's; a contribution reads
-  #   without its currency, which the basis names.
+  #   without its currency, which each half's head names („Highest · in
+  #   EUR“), since the basis stands behind ⓘ (the closing act's UAT
+  #   persona found no currency on the tile).
   # - Each row carries its signed bar.
   # - Under each ranking one line: „6 more with a price return · 2 without
   #   a price return: 1 without a close at the start, 1 without an
@@ -155,6 +157,15 @@ defmodule PortfolixirWeb.DashboardListsLTest do
         assert [_bar] = Floki.find(row, "[data-anatomy='bar']")
       end
     end
+
+    heads = fn side ->
+      doc
+      |> Floki.find("#dashboard-movers [data-form='wide'] [data-role='#{side}'] .movers-l__head")
+      |> Enum.map(&text([&1]))
+    end
+
+    assert heads.("movers-return") == ["Highest", "Lowest"]
+    assert heads.("movers-contribution") == ["Highest · in EUR", "Lowest · in EUR"]
 
     assert answer["price_return"]["answered"] == 20
     assert answer["contribution"]["answered"] == 20
