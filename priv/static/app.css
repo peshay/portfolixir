@@ -20151,8 +20151,8 @@ a.widget-row:hover .widget-row__label {
    the figure on one line of 22 px, the name cut only there and whole in
    its tooltip, and under them the signed bar in a 16 px band, so a row
    is 38 px. A row's second line (a price row's dates, a contribution's
-   „verkauft“ and its days at zero) is 19 px, half a row, so the server
-   counts a row with one as one and a half (`MoversCard.drawn/3`). The
+   „verkauft“, its days at zero) is 19 px, half a row, so the server
+   counts each such line as half a row more (`MoversCard.drawn/3`). The
    heights are fixed in pixels, not by the font, so seven rows a half
    stand whole in Inter and in DejaVu Sans on a 462 × 448 tile
    (test/browser/dashboard_lists.js). */
@@ -20177,22 +20177,47 @@ a.widget-row:hover .widget-row__label {
   line-height: 22px;
 }
 
+/* The name's own box gives way to the row's grid (the closing act; the C
+   lens): the name on the first line beside the figure, cut only there,
+   and the marks under both, across the row, so a long second line never
+   widens the name's column and pushes the name over its figure. A mark
+   that does not fit beside another wraps whole onto a line of its own,
+   19 px as the first: a row with „verkauft“ and its days at zero counts
+   two rows (`MoversCard.drawn/3`). */
 .widget-row--signed .widget-row__name {
-  gap: 0;
+  display: contents;
+}
+
+.widget-row--signed .widget-row__label {
+  grid-row: 1;
+  grid-column: 1;
+}
+
+.widget-row--signed > .widget-row__figure {
+  grid-row: 1;
+  grid-column: 2;
 }
 
 .widget-row--signed .widget-row__sub {
+  display: flex;
+  flex-wrap: wrap;
+  grid-row: 2;
+  grid-column: 1 / -1;
+  align-items: center;
+  column-gap: 6px;
+  min-width: 0;
   font-size: 12px;
   line-height: 19px;
+}
+
+.widget-row--signed .widget-row__sub > * {
+  margin: 0;
   white-space: nowrap;
 }
 
-.widget-row--signed .widget-row__sub > * + * {
-  margin-left: 6px;
-}
-
-.widget-row--signed .widget-row__sub .badge {
-  vertical-align: 1px;
+.widget-row--signed .widget-row__sub > :is(.badge, .contribution-unvalued-mark) {
+  padding-block: 0;
+  line-height: 17px;
 }
 
 .widget-row--signed .widget-row__figure {

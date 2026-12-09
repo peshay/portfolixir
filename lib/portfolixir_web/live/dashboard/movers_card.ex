@@ -404,17 +404,18 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
   end
 
   # The rows a half draws at L: as many as the tile holds whole. A row is
-  # its name line and its bar; a row that carries a second line (its
-  # dates, „sold“, its days at zero) takes one and a half rows' room
-  # (app.css's „S38 C3“ block sets both heights), so a half holds
-  # `@l_rows` rows without one and fewer with. The rest is said on the
-  # line under the halves.
-  defp drawn(rows, side, f) do
+  # its name line and its bar, two half rows; each line under it (a price
+  # row's dates; a contribution's „sold“, and its days at zero on a line
+  # of their own) takes one half row more (app.css's „S38 C3“ block sets
+  # the heights), so a half holds `@l_rows` rows without one and fewer
+  # with. The rest is said on the line under the halves.
+  @doc false
+  def drawn(rows, side, f) do
     budget = 2 * @l_rows
 
     rows
     |> Enum.reduce_while({[], 0}, fn entry, {kept, used} ->
-      cost = if mark?(entry, side, f), do: 3, else: 2
+      cost = 2 + lines(entry, side, f)
 
       if used + cost <= budget,
         do: {:cont, {[entry | kept], used + cost}},
@@ -424,7 +425,10 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
     |> Enum.reverse()
   end
 
-  defp mark?(entry, :price, f), do: not is_nil(l_dates(entry, f))
+  defp lines(entry, :price, f), do: if(l_dates(entry, f), do: 1, else: 0)
+
+  defp lines(entry, :contribution, _f),
+    do: Enum.count([entry.held_at_end == false, entry.unvalued_days > 0], & &1)
 
   defp mark?(entry, :contribution, _f),
     do: entry.held_at_end == false or entry.unvalued_days > 0
@@ -478,7 +482,8 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
           :if={@entry.unvalued_days > 0}
           class="contribution-unvalued-mark"
           data-role="movers-unvalued-mark"
-        ><%= ngettext("%{count} day at zero", "%{count} days at zero", @entry.unvalued_days) %></span></:sub>
+          title={ngettext("%{count} day at zero", "%{count} days at zero", @entry.unvalued_days)}
+        ><%= pngettext("movers row", "%{count} day at zero", "%{count} days at zero", @entry.unvalued_days) %></span></:sub>
       <:figure><.figure entry={@entry} side={:contribution} largest={@f.largest} privacy_mode={@privacy_mode} /></:figure>
     </Widget.row>
     """

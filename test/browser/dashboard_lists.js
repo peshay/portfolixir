@@ -13,7 +13,15 @@
 //   row whole inside its tile's body and its figure inside its row, and
 //   the line under them whole;
 // - on „Day“ (`?period=1d`), where each price row keeps its two dates on
-//   a second line: four price rows a half, each whole;
+//   a second line: four price rows a half, each whole, at 1200 x 900 and
+//   at 760 x 580;
+// - in every row, the name clear of its figure (the closing act; the C
+//   lens saw it run over the figure at 760 px in DejaVu Sans);
+// - the marks: two rows of the contribution's ranking given „verkauft“,
+//   and „verkauft“ with its days at zero („12 Tage mit 0“, the row's
+//   short form), as the server draws them, each
+//   as tall as `MoversCard.drawn/3` counts it (half a row, 19 px, a line)
+//   and its marks inside the row, at 1200 x 900 and 760 x 580;
 // - at 834 x 1112 and 760 x 580 (the narrower grid, a body that grows
 //   with its rows) and in a body narrowed to 288 px at 1200 x 900: the
 //   same rows, each whole.
@@ -126,9 +134,11 @@ function measure(page) {
         const figure = row.querySelector(".widget-row__figure, [data-role='movers-figure']");
         const f = figure ? figure.getBoundingClientRect() : r;
         const name = row.querySelector("[data-name-slot]") || row;
+        const label = row.querySelector(".widget-row__label");
         return {
           name: name.textContent.replace(/\s+/g, " ").trim().slice(0, 40),
-          whole: inside(r, clipBox(row, tile)) && f.right <= r.right + 0.5 && f.left >= r.left - 0.5
+          whole: inside(r, clipBox(row, tile)) && f.right <= r.right + 0.5 && f.left >= r.left - 0.5,
+          clear: !figure || !label || label.getBoundingClientRect().right <= f.left + 0.5
         };
       });
     const line = (el, tile) => (el && drawn(el) ? inside(el.getBoundingClientRect(), clipBox(el, tile)) : null);
@@ -153,12 +163,14 @@ function broken(m, at, want) {
   for (const h of m.halves) {
     if (want.movers !== null && h.rows.length !== want.movers) errors.push(at + ": „Tops und Flops“ " + m.side + " " + h.half + " draws " + h.rows.length + " rows, not " + want.movers);
     for (const r of h.rows) if (!r.whole) errors.push(at + ": „Tops und Flops“ " + m.side + " " + h.half + ", the row „" + r.name + "“ is not whole inside the body");
+    for (const r of h.rows) if (!r.clear) errors.push(at + ": „Tops und Flops“ " + m.side + " " + h.half + ", the name „" + r.name + "“ runs over its figure");
   }
   if (m.halves.length !== 2) errors.push(at + ": „Tops und Flops“ draws " + m.halves.length + " halves");
   if (m.moversLine === false) errors.push(at + ": „Tops und Flops“'s line under the rows is not whole");
   if (want.contribution) {
     if (m.contribution.length !== CONTRIBUTION) errors.push(at + ": „Beitrag je Position“ draws " + m.contribution.length + " rows, not " + CONTRIBUTION);
     for (const r of m.contribution) if (!r.whole) errors.push(at + ": „Beitrag je Position“, the row „" + r.name + "“ is not whole inside the body");
+    for (const r of m.contribution) if (!r.clear) errors.push(at + ": „Beitrag je Position“, the name „" + r.name + "“ runs over its figure");
     if (m.contributionLine === false) errors.push(at + ": „Beitrag je Position“'s line under the rows is not whole");
     if (m.figure !== true) errors.push(at + ": „Beitrag je Position“'s figure is not whole");
   }
@@ -180,6 +192,57 @@ async function both(page, at, want) {
   }
   await rank(page, "return");
   return { errors, measured };
+}
+
+// The marks (see the header): the first two rows of the contribution's
+// highest half given the marks the server draws, then measured against a
+// plain row in each font.
+async function marks(page, at) {
+  await rank(page, "contribution");
+  await page.evaluate(() => {
+    const rows = document.querySelectorAll("#dashboard-movers [data-form='wide'] [data-role='movers-contribution'] [data-half='highest'] [data-role='movers-row']");
+    const sold = "<span class='badge badge--neutral' data-role='movers-sold'>verkauft</span>";
+    const zero = "<span class='contribution-unvalued-mark' data-role='movers-unvalued-mark'>12 Tage mit 0</span>";
+    [sold, sold + zero].forEach((html, i) => {
+      const name = rows[i].querySelector(".widget-row__name");
+      for (const old of name.querySelectorAll(".widget-row__sub")) old.remove();
+      const sub = document.createElement("small");
+      sub.className = "widget-row__sub";
+      sub.innerHTML = html;
+      name.appendChild(sub);
+    });
+  });
+  const results = await eachFont(page, async (font) => ({
+    at: at + " (" + font.name + ")",
+    m: await page.evaluate(() => {
+      const rows = [...document.querySelectorAll("#dashboard-movers [data-form='wide'] [data-role='movers-contribution'] [data-half='highest'] [data-role='movers-row']")];
+      return rows.slice(0, 3).map((row) => {
+        const r = row.getBoundingClientRect();
+        const sub = row.querySelector(".widget-row__sub");
+        const label = row.querySelector(".widget-row__label").getBoundingClientRect();
+        const figure = row.querySelector(".widget-row__figure").getBoundingClientRect();
+        const marks = sub ? [...sub.children].map((m) => m.getBoundingClientRect()) : [];
+        return {
+          height: r.height,
+          clear: label.right <= figure.left + 0.5,
+          inside: marks.every((m) => m.left >= r.left - 0.5 && m.right <= r.right + 0.5 && m.bottom <= r.bottom + 0.5),
+          lines: marks.length === 0 ? 0 : new Set(marks.map((m) => Math.round(m.top))).size
+        };
+      });
+    })
+  }));
+  const errors = [];
+  for (const { at: where, m } of results) {
+    const [one, two, plain] = m;
+    if (Math.abs(one.height - (plain.height + 19)) > 0.5) errors.push(where + ": a row with „verkauft“ is " + one.height + " px, not " + (plain.height + 19));
+    if (Math.abs(two.height - (plain.height + 19 * two.lines)) > 0.5 || two.lines > 2)
+      errors.push(where + ": a row with both marks is " + two.height + " px on " + two.lines + " lines, not " + (plain.height + 19 * two.lines));
+    for (const [i, row] of [one, two].entries()) {
+      if (!row.clear) errors.push(where + ": the marked row " + (i + 1) + "'s name runs over its figure");
+      if (!row.inside) errors.push(where + ": the marked row " + (i + 1) + "'s marks leave the row");
+    }
+  }
+  return errors;
 }
 
 async function narrow(page, width) {
@@ -230,6 +293,14 @@ async function walk(browser) {
   await open(page, "&period=1d");
   await shoot(page, "day");
   add(await both(page, "1200 x 900 on „Day“", { movers: DAY, contributionSide: MOVERS, contribution: false }));
+  await resize(page, NARROWER[1]);
+  add(await both(page, "760 x 580 on „Day“", { movers: DAY, contributionSide: MOVERS, contribution: false }));
+
+  for (const size of [DESK, NARROWER[1]]) {
+    await resize(page, size);
+    await open(page);
+    errors.push(...(await marks(page, "the marks at " + size.width + " x " + size.height)));
+  }
 
   await leave(context);
   return { errors, measured };
