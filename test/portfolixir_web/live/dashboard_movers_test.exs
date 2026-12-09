@@ -115,10 +115,10 @@ defmodule PortfolixirWeb.DashboardMoversTest do
   defp attribute(node, name), do: node |> Floki.attribute(name) |> List.first()
 
   # The name slot's own text, before its badge, its marker and its sub-line.
-  # The name stands in its own name slot, its marks and dates beside it
-  # (Sprint 34 G2).
+  # The name stands in its own name slot, its marks and dates under it
+  # (Sprint 34 G2; Sprint 38 C3).
   defp row_name(row) do
-    [name] = Floki.find(row, ".attention-name > [data-name-slot]")
+    [name] = Floki.find(row, "[data-name-slot]")
     name |> Floki.text() |> String.trim()
   end
 
@@ -136,15 +136,16 @@ defmodule PortfolixirWeb.DashboardMoversTest do
     do: doc |> Floki.find("[data-role='movers-contribution-count']") |> Enum.map(&text/1)
 
   defp percent(text), do: Format.signed_percent(Decimal.new(text)) <> "%"
-  defp money(text), do: Format.signed_decimal(Decimal.new(text), 2) <> " EUR"
-
-  defp weekday(%Date{} = date), do: Calendar.strftime(date, "%a")
+  # At L a contribution reads without its currency, which the basis names
+  # (Sprint 38 C3; board 03).
+  defp money(text), do: Format.signed_decimal(Decimal.new(text), 2)
 
   # Every figure on the card against the API's answer for the same window:
   # the rows in order, each name, link, figure, sold badge and date line,
   # the halves' sizes, the counts and the link to Wealth.
+  # The widget reads seven a half (`MoversCard.limit/0`, Sprint 38 C3).
   defp assert_card_is_the_api(doc, window) do
-    answer = api("/api/v1/movers?window=#{window}")
+    answer = api("/api/v1/movers?window=#{window}&limit=7")
     assert answer["window"] == window
 
     for half <- ~w(highest lowest) do
@@ -204,11 +205,12 @@ defmodule PortfolixirWeb.DashboardMoversTest do
     answer
   end
 
+  # At L a „Day“ row names its two closes without their weekdays (Sprint 38
+  # C3); in English both dates are whole.
   defp price_dates("day", entry, _answer),
     do:
-      "#{weekday(Date.from_iso8601!(entry["start"]["date"]))} #{Format.date(Date.from_iso8601!(entry["start"]["date"]))}" <>
-        " → " <>
-        "#{weekday(Date.from_iso8601!(entry["end"]["date"]))} #{Format.date(Date.from_iso8601!(entry["end"]["date"]))}"
+      Format.date(Date.from_iso8601!(entry["start"]["date"])) <>
+        " → " <> Format.date(Date.from_iso8601!(entry["end"]["date"]))
 
   defp price_dates(_window, entry, answer) do
     if entry["end"]["date"] == answer["end_on"],
@@ -353,8 +355,7 @@ defmodule PortfolixirWeb.DashboardMoversTest do
 
       expected =
         if window == "day",
-          do:
-            "#{weekday(Date.add(today, -3))} #{Format.date(Date.add(today, -3))} → #{weekday(last)} #{Format.date(last)}",
+          do: "#{Format.date(Date.add(today, -3))} → #{Format.date(last)}",
           else: "last close #{Format.date(last)}"
 
       assert share_row |> Floki.find("[data-role='movers-dates']") |> text() == expected
@@ -419,7 +420,7 @@ defmodule PortfolixirWeb.DashboardMoversTest do
       conn |> put_preference_cookie("portfolixir_privacy", "on") |> live("/?period=1m")
 
     doc = loaded(view, "month")
-    answer = api("/api/v1/movers?window=month")
+    answer = api("/api/v1/movers?window=month&limit=7")
 
     rows = Floki.find(doc, "[data-role='movers-return'] [data-role='movers-row']")
     entries = answer["price_return"]["highest"] ++ answer["price_return"]["lowest"]
@@ -711,16 +712,16 @@ defmodule PortfolixirWeb.DashboardMoversTest do
   end
 
   # User story (Sprint 31 UAT, finding 7; board
-  # ux-design-2026-11-21-sprint31/02 ⑩):
-  # As the operator reading „Tops und Flops“ at M on the desk,
-  # I want a half that holds more rows than its four drawn to say how many
-  # more, linked to Wealth,
-  # so that the fifth row is not dropped without a word.
+  # ux-design-2026-11-21-sprint31/02 ⑩; Sprint 38 C3, board 03):
+  # As the operator reading „Tops und Flops“ at L on the desk,
+  # I want every row the read lists drawn where the tile holds it,
+  # so that no row is dropped without a word.
   #
   # Acceptance criteria:
-  # - Each half of five rows (the read's limit) carries „+1 more“, a link
-  #   to the card's Wealth link; a half of four or fewer carries none.
-  test "a half of more than four rows says how many more", %{conn: conn} do
+  # - With ten securities each half holds five rows (under fourteen the
+  #   list splits), and the L draws all five a half in both rankings.
+  # - Nothing is left out, so the line under the halves says no „more“.
+  test "a half draws every row the read lists, up to seven", %{conn: conn} do
     today = Clock.today()
     world = base_world(name: "Movers More", cash_name: "Giro", depot_name: "Depot")
     deposit!(world, "50000", Date.add(today, -420))
@@ -738,24 +739,15 @@ defmodule PortfolixirWeb.DashboardMoversTest do
 
     {:ok, view, _html} = live(conn, "/")
     doc = loaded(view, "1y")
-    [wealth] = doc |> Floki.find("[data-role='movers-wealth-link']") |> Floki.attribute("href")
 
-    halves = Floki.find(doc, "#dashboard-movers [data-form='wide'] .movers__col > [data-half]")
+    halves = Floki.find(doc, "#dashboard-movers [data-form='wide'] .movers-l__side [data-half]")
     assert length(halves) == 4
 
     for half <- halves do
-      rows = length(Floki.find(half, "li"))
-      more = Floki.find(half, "[data-role='movers-more']")
-
-      if rows > 4 do
-        assert text(more) == "+#{rows - 4} more"
-        assert Floki.attribute(more, "href") == [wealth]
-      else
-        assert more == []
-      end
+      assert length(Floki.find(half, "[data-role='movers-row']")) == 5
     end
 
-    assert Enum.any?(halves, &(length(Floki.find(&1, "li")) == 5))
+    assert Floki.find(doc, "#dashboard-movers [data-role='movers-more']") == []
   end
 
   # User story (the Overview's polish list #1358, decided: keep ADR-0061

@@ -738,12 +738,12 @@ defmodule PortfolixirWeb.DashboardLive do
       read(socket, name, key, fn ->
         view = scope_id && Buckets.get_view(scope_id)
 
-        case Movers.read(view && view.id, window) do
+        case Movers.read(view && view.id, window, limit: MoversCard.limit()) do
           {:ok, result} ->
             %{result: result, view_name: view && view.name}
 
           {:error, :view_not_found} ->
-            {:ok, result} = Movers.read(nil, window)
+            {:ok, result} = Movers.read(nil, window, limit: MoversCard.limit())
             %{result: result, view_name: nil}
         end
       end)

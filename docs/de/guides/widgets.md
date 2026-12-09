@@ -288,8 +288,11 @@ Welche Namen die Ansicht im Fenster des Zeitraums bewegt haben. **S** die
 höchste Kursrendite, ihren Namen und die niedrigste als eine Zeile;
 **M** keine Zahl: die drei höchsten und die drei niedrigsten
 Kursrenditen, jede mit ihrem Balken; **L** die höchsten und niedrigsten
-der Kursrendite oder des Beitrags (der Schalter im Kopf), jede Zeile mit
-ihrem Balken.
+der Kursrendite oder des Beitrags (der Schalter im Kopf) nebeneinander, so
+viele Zeilen je Hälfte, wie ganz in die Kachel passen (sieben am
+Schreibtisch; weniger bei **Tag**, wo eine Zeile ihre zwei Daten unter dem
+Namen behält), jede Zeile mit ihrem Balken, und eine Zeile für den Rest:
+„6 weitere mit Kursrendite · 2 ohne Kursrendite: …“.
 
 **Quelle:**
 

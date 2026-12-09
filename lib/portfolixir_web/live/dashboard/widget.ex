@@ -741,6 +741,13 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   attr(:title, :string, default: nil, doc: "the full name, the label's tooltip")
   attr(:bar_value, :any, default: nil, doc: "the row's figure as a Decimal, for the bar under it")
   attr(:bar_largest, :any, default: nil, doc: "the largest figure listed, which fills 45 %")
+  attr(:bar_places, :integer, default: 2, doc: "the places the row's figure is displayed at")
+
+  attr(:class, :any,
+    default: nil,
+    doc: "a class of the list's own on the row: `widget-row--signed`, the L lists' (Sprint 38 C3)"
+  )
+
   attr(:rest, :global)
   slot(:name, required: true)
   slot(:sub)
@@ -762,11 +769,11 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   def row(assigns) do
     ~H"""
     <%= if @href do %>
-      <a class="widget-row" href={@href} data-role={@role} {@rest}>
+      <a class={["widget-row", @class]} href={@href} data-role={@role} {@rest}>
         <.row_parts {row_part_assigns(assigns)} />
       </a>
     <% else %>
-      <div class="widget-row" data-role={@role} {@rest}>
+      <div class={["widget-row", @class]} data-role={@role} {@rest}>
         <.row_parts {row_part_assigns(assigns)} />
       </div>
     <% end %>
@@ -774,7 +781,17 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   end
 
   defp row_part_assigns(assigns),
-    do: Map.take(assigns, [:name, :sub, :figure, :figure_sub, :title, :bar_value, :bar_largest])
+    do:
+      Map.take(assigns, [
+        :name,
+        :sub,
+        :figure,
+        :figure_sub,
+        :title,
+        :bar_value,
+        :bar_largest,
+        :bar_places
+      ])
 
   attr(:name, :list, required: true)
   attr(:sub, :list, required: true)
@@ -783,6 +800,7 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   attr(:title, :string, required: true)
   attr(:bar_value, :any, required: true)
   attr(:bar_largest, :any, required: true)
+  attr(:bar_places, :integer, required: true)
 
   defp row_parts(assigns) do
     ~H"""
@@ -794,7 +812,7 @@ defmodule PortfolixirWeb.Dashboard.Widget do
       <%= render_slot(@figure) %>
       <small :if={@figure_sub != []} class="widget-row__sub"><%= render_slot(@figure_sub) %></small>
     </span>
-    <.bar :if={@bar_value} value={@bar_value} largest={@bar_largest} class="widget-row__bar" />
+    <.bar :if={@bar_value} value={@bar_value} largest={@bar_largest} places={@bar_places} class="widget-row__bar" />
     """
   end
 

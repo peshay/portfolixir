@@ -593,13 +593,17 @@ oben: 1T ist Tag, 1W Woche, 1M Monat, 3M und 6M Quartal, YTD YTD, und 1J,
 eigene Zeitraum-Chips hat das Widget nicht mehr (Sprint 31,
 ADR-0062 §5). Zwei Spalten stehen nebeneinander, wo
 das Widget breit genug ist (sonst untereinander), je mit **Höchste** über
-**Niedrigste**, je fünf (unter zehn teilt sich die Liste, kein Name steht in
-beiden Hälften, und zwei in jedem Merkmal gleiche Wertpapiere stehen in
-derselben Hälfte): **Kursrendite**, jedes heute im
+**Niedrigste**, je bis zu sieben (unter vierzehn teilt sich die Liste, kein
+Name steht in beiden Hälften, und zwei in jedem Merkmal gleiche Wertpapiere
+stehen in derselben Hälfte; in L zeigt der Schalter eine Rangliste, ihre
+**Höchste** neben ihren **Niedrigsten**, so viele Zeilen, wie ganz in die
+Kachel passen, und eine Zeile darunter zählt den Rest, „6 weitere mit
+Kursrendite“): **Kursrendite**, jedes heute im
 Umfang gehaltene Wertpapier mit seiner Rendite in EUR aus den gespeicherten
 Schlusskursen — bei **Tag** seit dem vorigen Schlusskurs jedes Wertpapiers,
 höchstens 7 Tage vor seinem letzten,
-die beiden Daten unter dem Namen („Do 12.11.2026 → Fr 13.11.2026“), sonst
+die beiden Daten unter dem Namen („Do 12.11.2026 → Fr 13.11.2026“; in L
+ohne Wochentage, „12.11. → 13.11.2026“), sonst
 „letzter Kurs …“, wo dieser Schlusskurs vor heute liegt — und **Beitrag**,
 jede Position mit dem, was sie über das Fenster in EUR beigetragen oder
 gekostet hat, gezählt wie **Beitrag je Position** in Vermögen, eine im

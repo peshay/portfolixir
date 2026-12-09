@@ -532,13 +532,15 @@ Quarter, YTD YTD, and 1Y, 3Y, 5Y and Max are 1Y, a calendar period its
 month, quarter or year; the widget has no period chips of its
 own (Sprint 31, ADR-0062 §5). Two columns stand
 side by side where the widget is wide enough (stacked otherwise), each with
-its **Highest** over its **Lowest**, five each (under ten the list splits,
-no name stands in both halves, and two securities equal on every key stand
-in the same half): **Price return**,
+its **Highest** over its **Lowest**, up to seven each (under fourteen the
+list splits, no name stands in both halves, and two securities equal on
+every key stand in the same half; at L the switch shows one ranking, its
+**Highest** beside its **Lowest**, as many rows as the tile holds whole,
+and one line under them counts the rest, "6 more with a price return"): **Price return**,
 each security the scope holds today by its return in EUR from its stored
 closes — on **Day** since each security's previous close, at most 7 days
 before its latest one, the two dates under its name ("Thu 2026-11-12 → Fri
-2026-11-13"), elsewhere "last close
+2026-11-13"; at L without the weekdays), elsewhere "last close
 …" where that close is before today — and **Contribution**, each position
 by what it added or cost in EUR over the window, as **Contribution by
 position** on Wealth counts it, a position sold in the window included and

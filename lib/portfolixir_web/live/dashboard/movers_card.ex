@@ -43,6 +43,18 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
       problem note when it failed; „No holdings in this view.“ when the
       scope holds nothing and no position moved in the window.
 
+  **At L** (Sprint 38 C3; board 03 of `ux-design-2026-12-08-sprint38/`;
+  ADR-0062's amendment of 2026-12-08, point 2): the head's switch shows
+  one ranking, its highest beside its lowest, as many rows a half as the
+  tile holds whole — seven where no row carries a second line (the read's
+  limit, `limit/0`), fewer where a row keeps its dates, „sold“ or its days
+  at zero under its name —, each row's name, figure and signed bar
+  (`Widget.row/1` with `widget-row--signed`, board 02's rule 6), and one
+  line under them for what is left out and what has no figure („6 more
+  with a price return · 2 without a price return: …“). A contribution
+  reads without its currency there, which the basis names. The compact
+  form keeps five a half.
+
   In the privacy mode every contribution is the app's mask
   (`PortfolixirWeb.Format.signed_decimal/3`); the percentages, the order,
   the sign colours, the bars and the counts stay (board 04 ④).
@@ -55,8 +67,17 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.StoredText
 
-  # The rows a half draws in the wide form (the CSS's `nth-child(n + 5)`).
-  @drawn_rows 4
+  # The rows a half draws at L where no row carries a second line (Sprint
+  # 38 C3; board 03: seven in Inter on a 462 × 448 tile; the walk
+  # test/browser/dashboard_lists.js measures seven whole in Inter and in
+  # DejaVu Sans), and so the limit per half of the widget's read; the
+  # compact form keeps the read's default, five.
+  @l_rows 7
+  @compact_rows 5
+
+  @doc "The limit per half of the widget's read: the rows a half draws at L."
+  @spec limit() :: pos_integer()
+  def limit, do: @l_rows
 
   @price_reasons [:no_close_at_start, :no_close_at_end, :no_fx_rate, :one_close_only]
 
@@ -125,7 +146,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
       </:info>
       <:info>
         <%= gettext(
-          "Five highest and five lowest each; under ten the list splits, and no name stands in both halves."
+          "Up to seven highest and seven lowest each, at L as many as the tile holds whole; under fourteen the list splits, and no name stands in both halves."
         ) %>
       </:info>
       <:info>
@@ -190,46 +211,16 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
           </label>
         </div>
       </:switch>
-      <div :if={@f && not @f.empty? && @item.size == "L"} class="movers__grid">
-        <div class="movers__col" data-role="movers-return">
-          <h3><%= pgettext("movers", "Price return") %></h3>
-          <.half
-            :for={{half, rows} <- @f.price_halves}
-            half={half}
-            rows={rows}
-            side={:price}
-            f={@f}
-            privacy_mode={@privacy_mode}
-          />
-          <p :if={@f.price_answered == 0} class="hint" data-role="movers-none">
-            <%= gettext("No figure in this period.") %>
-          </p>
-          <p :if={@f.price_count} class="movers__count" data-role="movers-return-count">
-            <%= @f.price_count %>
-          </p>
-        </div>
-        <div class="movers__col" data-role="movers-contribution">
-          <h3><%= gettext("Contribution") %></h3>
-          <.half
-            :for={{half, rows} <- @f.contribution_halves}
-            half={half}
-            rows={rows}
-            side={:contribution}
-            f={@f}
-            privacy_mode={@privacy_mode}
-          />
-          <p :if={@f.contribution_answered == 0} class="hint" data-role="movers-none">
-            <%= gettext("No figure in this period.") %>
-          </p>
-          <p
-            :for={{reason, line} <- @f.contribution_counts}
-            class="movers__count"
-            data-role="movers-contribution-count"
-            data-reason={reason}
-          >
-            <%= line %>
-          </p>
-        </div>
+      <%!-- Sprint 38 C3 (board 03 „Tops und Flops“ L; ADR-0062's
+           amendment of 2026-12-08, point 2): the ranking the switch
+           shows, its highest and its lowest side by side, as many rows a
+           half as the tile holds whole, each with its signed bar, and
+           one line under them for what is left out and what has no
+           figure. Both rankings stay in the markup; the browser shows
+           one. --%>
+      <div :if={@f && not @f.empty? && @item.size == "L"} class="movers-l" data-role="movers-l">
+        <.side side={:price} f={@f} uid={@uid} privacy_mode={@privacy_mode} />
+        <.side side={:contribution} f={@f} uid={@uid} privacy_mode={@privacy_mode} />
       </div>
       <:compact :if={@item.size == "L"}>
         <.compact :if={@f && not @f.empty?} f={@f} uid={@uid} privacy_mode={@privacy_mode} />
@@ -247,6 +238,8 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
   # one name and one figure per row. The switch is two radio buttons the
   # browser holds; no event reaches the server.
   defp compact(assigns) do
+    assigns = assign(assigns, :compact_rows, @compact_rows)
+
     ~H"""
     <div class="movers-compact">
       <div class="movers-compact__switch segmented-control" role="radiogroup" aria-label={gettext("Half")}>
@@ -263,7 +256,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
       <div :for={half <- [:highest, :lowest]} class="movers-compact__half" data-half={half}>
         <h3><%= pgettext("movers", "Price return") %></h3>
         <Widget.row
-          :for={entry <- half_rows(@f.price_halves, half)}
+          :for={entry <- half_rows(@f.price_halves, half) |> Enum.take(@compact_rows)}
           href={"/securities/#{entry.security.id}"}
           data-compact-role="movers-row"
         >
@@ -275,7 +268,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
         </Widget.row>
         <h3><%= gettext("Contribution") %></h3>
         <Widget.row
-          :for={entry <- half_rows(@f.contribution_halves, half)}
+          :for={entry <- half_rows(@f.contribution_halves, half) |> Enum.take(@compact_rows)}
           href={"/securities/#{entry.security.id}"}
           data-compact-role="movers-row"
         >
@@ -363,84 +356,151 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
     end
   end
 
-  attr(:half, :atom, required: true)
-  attr(:rows, :list, required: true)
-  attr(:side, :atom, required: true)
+  attr(:side, :atom, required: true, values: [:price, :contribution])
   attr(:f, :map, required: true)
+  attr(:uid, :string, required: true)
   attr(:privacy_mode, :boolean, required: true)
 
-  defp half(assigns) do
-    assigns = assign(assigns, :drawn, @drawn_rows)
+  # One ranking at L (Sprint 38 C3): its two halves side by side, each the
+  # rows the tile holds whole (`drawn/3`), and one line for the rest.
+  defp side(assigns) do
+    {halves, answered} =
+      case assigns.side do
+        :price -> {assigns.f.price_halves, assigns.f.price_answered}
+        :contribution -> {assigns.f.contribution_halves, assigns.f.contribution_answered}
+      end
+
+    halves = for {half, rows} <- halves, do: {half, drawn(rows, assigns.side, assigns.f)}
+    more = answered - Enum.sum(for {_half, rows} <- halves, do: length(rows))
+    more_part = if more > 0, do: [{"movers-more", nil, more_line(assigns.side, more)}], else: []
+
+    assigns =
+      assign(assigns,
+        halves: halves,
+        answered: answered,
+        parts: more_part ++ rest_counts(assigns.side, assigns.f),
+        role: if(assigns.side == :price, do: "movers-return", else: "movers-contribution")
+      )
 
     ~H"""
-    <div data-half={@half}>
-      <h4 class="movers__half"><%= half_label(@half) %></h4>
-      <ul class="attention-list">
-        <li :for={entry <- @rows}>
-          <a
-            href={"/securities/#{entry.security.id}"}
-            class="attention-item movers__row"
-            data-role="movers-row"
-          >
-            <.name entry={entry} side={@side} f={@f} />
-            <.figure
-              entry={entry}
-              side={@side}
-              largest={@f.largest}
-              privacy_mode={@privacy_mode}
-            />
-            <%!-- Sprint 32 L2 (board 07 ① 10; the owner on 2026-11-25:
-                 „das war hilfreich“): the bar under every row, in both
-                 rankings and both halves, scaled to the largest figure of
-                 its ranking listed. --%>
-            <Widget.bar
-              value={if @side == :price, do: entry.return, else: entry.contribution}
-              largest={if @side == :price, do: @f.price_largest, else: @f.largest}
-              places={if @side == :price, do: 3, else: 2}
-              class="movers__bar"
-            />
-          </a>
-        </li>
-      </ul>
-      <%!-- The wide form draws four rows a half (CSS); a fifth is said,
-           not dropped: „+1 weiterer“, linked where the footer links
-           (Sprint 31 UAT, finding 7). Hidden where every row is drawn. --%>
-      <a
-        :if={length(@rows) > @drawn}
-        href={@f.wealth_href}
-        class="movers__more"
-        data-role="movers-more"
-      ><%= pngettext("dashboard widget", "+%{count} more", "+%{count} more", length(@rows) - @drawn) %></a>
-    </div>
+    <section class="movers-l__side" data-role={@role} aria-labelledby={@role <> @uid}>
+      <h3 id={@role <> @uid} class="visually-hidden"><%= side_label(if @side == :price, do: "return", else: "contribution") %></h3>
+      <div :if={@answered > 0} class="movers-l__halves">
+        <div :for={{half, rows} <- @halves} class="movers-l__half" data-half={half}>
+          <h4 class="movers-l__head"><%= half_label(half) %></h4>
+          <ul class="widget-signed-list">
+            <li :for={entry <- rows}>
+              <.l_row entry={entry} side={@side} f={@f} privacy_mode={@privacy_mode} />
+            </li>
+          </ul>
+        </div>
+      </div>
+      <p :if={@answered == 0} class="hint" data-role="movers-none">
+        <%= gettext("No figure in this period.") %>
+      </p>
+      <p :if={@parts != []} class="movers-l__rest" data-role="movers-rest"><%= for {{role, reason, line}, i} <- Enum.with_index(@parts) do %><span :if={i > 0}> · </span><span data-role={role} data-reason={reason}><%= line %></span><% end %></p>
+    </section>
     """
   end
+
+  # The rows a half draws at L: as many as the tile holds whole. A row is
+  # its name line and its bar; a row that carries a second line (its
+  # dates, „sold“, its days at zero) takes one and a half rows' room
+  # (app.css's „S38 C3“ block sets both heights), so a half holds
+  # `@l_rows` rows without one and fewer with. The rest is said on the
+  # line under the halves.
+  defp drawn(rows, side, f) do
+    budget = 2 * @l_rows
+
+    rows
+    |> Enum.reduce_while({[], 0}, fn entry, {kept, used} ->
+      cost = if mark?(entry, side, f), do: 3, else: 2
+
+      if used + cost <= budget,
+        do: {:cont, {[entry | kept], used + cost}},
+        else: {:halt, {kept, used}}
+    end)
+    |> elem(0)
+    |> Enum.reverse()
+  end
+
+  defp mark?(entry, :price, f), do: not is_nil(l_dates(entry, f))
+
+  defp mark?(entry, :contribution, _f),
+    do: entry.held_at_end == false or entry.unvalued_days > 0
 
   attr(:entry, :map, required: true)
   attr(:side, :atom, required: true)
   attr(:f, :map, required: true)
+  attr(:privacy_mode, :boolean, required: true)
 
-  defp name(%{side: :price} = assigns) do
-    assigns = assign(assigns, :dates, price_dates(assigns.entry, assigns.f))
+  # A row at L (board 03; the board's rule 6): the name on one line, cut
+  # only there and whole in its tooltip; the figure at the right; under
+  # them the signed bar, from zero, the largest listed at 45 %. A second
+  # line under the name where the row has one: a price row's dates, a
+  # contribution's „sold“ and its days at zero.
+  defp l_row(%{side: :price} = assigns) do
+    assigns = assign(assigns, :dates, l_dates(assigns.entry, assigns.f))
 
     ~H"""
-    <span class="attention-name"><bdi class="attention-name__text" data-name-slot><%= security_name(@entry.security) %></bdi><small
-        :if={@dates}
-        class="attention-item__sub"
-        data-role="movers-dates"
-      ><%= @dates %></small></span>
+    <Widget.row
+      href={"/securities/#{@entry.security.id}"}
+      role="movers-row"
+      class="widget-row--signed"
+      title={security_name(@entry.security)}
+      bar_value={@entry.return}
+      bar_largest={@f.price_largest}
+      bar_places={3}
+    >
+      <:name><bdi data-name-slot><%= security_name(@entry.security) %></bdi></:name>
+      <:sub :if={@dates}><span data-role="movers-dates"><%= @dates %></span></:sub>
+      <:figure><.figure entry={@entry} side={:price} largest={@f.price_largest} privacy_mode={@privacy_mode} /></:figure>
+    </Widget.row>
     """
   end
 
-  defp name(assigns) do
+  defp l_row(assigns) do
     ~H"""
-    <span class="attention-name"><bdi class="attention-name__text" data-name-slot><%= security_name(@entry.security) %></bdi>
-      <span :if={@entry.held_at_end == false} class="badge badge--neutral" data-role="movers-sold"><%= pgettext("movers", "sold") %></span><span
-        :if={@entry.unvalued_days > 0}
-        class="contribution-unvalued-mark"
-        data-role="movers-unvalued-mark"
-      ><%= ngettext("%{count} day at zero", "%{count} days at zero", @entry.unvalued_days) %></span></span>
+    <Widget.row
+      href={"/securities/#{@entry.security.id}"}
+      role="movers-row"
+      class="widget-row--signed"
+      title={security_name(@entry.security)}
+      bar_value={@entry.contribution}
+      bar_largest={@f.largest}
+    >
+      <:name><bdi data-name-slot><%= security_name(@entry.security) %></bdi></:name>
+      <:sub :if={mark?(@entry, :contribution, @f)}><span
+          :if={@entry.held_at_end == false}
+          class="badge badge--neutral"
+          data-role="movers-sold"
+        ><%= pgettext("movers", "sold") %></span><span
+          :if={@entry.unvalued_days > 0}
+          class="contribution-unvalued-mark"
+          data-role="movers-unvalued-mark"
+        ><%= ngettext("%{count} day at zero", "%{count} days at zero", @entry.unvalued_days) %></span></:sub>
+      <:figure><.figure entry={@entry} side={:contribution} largest={@f.largest} privacy_mode={@privacy_mode} /></:figure>
+    </Widget.row>
     """
   end
+
+  defp more_line(:price, n),
+    do: ngettext("%{count} more with a price return", "%{count} more with a price return", n)
+
+  defp more_line(:contribution, n),
+    do: ngettext("%{count} more with a contribution", "%{count} more with a contribution", n)
+
+  # What has no figure, each with its role: the price return's one count
+  # with its reasons; the contribution's one line per reason.
+  defp rest_counts(:price, %{price_count: nil}), do: []
+  defp rest_counts(:price, f), do: [{"movers-return-count", nil, f.price_count}]
+
+  defp rest_counts(:contribution, f),
+    do:
+      for(
+        {reason, line} <- f.contribution_counts,
+        do: {"movers-contribution-count", reason, line}
+      )
 
   attr(:entry, :map, required: true)
   attr(:side, :atom, required: true)
@@ -456,16 +516,18 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
     """
   end
 
-  # The contribution table's figure: the signed amount in its sign colour,
-  # the bar under it (decorative, aria-hidden). In the privacy mode the
-  # amount is the mask alone, its colour and its bar kept (board 04 ④).
+  # The contribution's figure: the signed amount in its sign colour,
+  # without its currency, which the basis names („· in EUR“), as board 03
+  # draws a list's amounts (Sprint 38 C3); the bar under the row. In the
+  # privacy mode the amount is the mask alone, its colour and its bar kept
+  # (board 04 ④).
   defp figure(assigns) do
     ~H"""
     <span class="num movers__figure">
       <span
         class={money_sign_class(@entry.contribution)}
         data-role="movers-figure"
-      ><%= Format.signed_decimal(@entry.contribution, 2) %><%= unless @privacy_mode, do: " EUR" %></span>
+      ><%= Format.signed_decimal(@entry.contribution, 2) %></span>
     </span>
     """
   end
@@ -625,6 +687,29 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
   end
 
   defp dated(%Date{} = date), do: "#{weekday(date)} #{Format.date(date)}"
+
+  # A row's dates at L (Sprint 38 C3), on the one line under its name: on
+  # „Day“ its two closes without their weekdays, the first without its
+  # year where both are in one year and the locale writes the day first
+  # („04.12. → 05.12.2026“, as „Crashes im Vergleich“ writes a window's
+  # dates); elsewhere its last close where that is before the window's
+  # end. The compact form keeps the weekdays.
+  defp l_dates(entry, %{window: "day"}),
+    do: "#{short_date(entry.start.date, entry.end.date)} → #{Format.date(entry.end.date)}"
+
+  defp l_dates(entry, f), do: price_dates(entry, f)
+
+  defp short_date(%Date{year: year} = date, %Date{year: year}) do
+    case Format.date(date) do
+      <<day::binary-size(2), ".", month::binary-size(2), ".", _year::binary>> ->
+        day <> "." <> month <> "."
+
+      full ->
+        full
+    end
+  end
+
+  defp short_date(date, _other), do: Format.date(date)
 
   defp weekday(%Date{} = date) do
     case Date.day_of_week(date) do
