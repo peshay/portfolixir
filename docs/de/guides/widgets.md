@@ -425,8 +425,9 @@ Fensters und die niedrigste Rendite darin unter den heute gehaltenen
 Wertpapieren oder im ganzen Katalog (der Schalter im Kopf), und wann es sich
 erholt hat. **L** der Fall des Benchmarks im neuesten Fenster als Zahl,
 der Benchmark und dieses Fenster in ihrer Zeile, nebeneinander die Zahl
-der Fenster, das Tiefste des neuesten Fensters und wie viele sich erholt
-haben, und eine Tabelle der vier neuesten Fenster, zwei Zeilen je Fenster:
+der Fenster, das Tiefste des neuesten Fensters und wie viele der
+erkannten Fenster sich erholt haben (ein manuelles Fenster trägt keine
+Erholung), und eine Tabelle der vier neuesten Fenster, zwei Zeilen je Fenster:
 der Name des Fensters und der des tiefsten Wertpapiers auf je einer Zeile,
 darunter die Daten und die Zahl des tiefsten.
 

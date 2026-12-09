@@ -21,7 +21,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Crashes do
   the newest window — the first row's — as the figure, the benchmark and
   that window with its dates as its line, and three companions: the
   number of windows, the newest window's lowest in the universe and how
-  many windows recovered („2 von 4“). Under them the table's four newest
+  many of the detected windows recovered („2 von 4“; a manual window
+  carries no recovery). Under them the table's four newest
   rows, each two lines: the window's name and the lowest security's name
   on one line each, a name slot that gives way whole in its tooltip, the
   dates and the lowest's figure on the second (board 01 found the names
@@ -75,8 +76,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Crashes do
   The widget's read, in the page's background task, for `universe`: the
   crash benchmark, and the newest windows (at most eight), each with the
   benchmark's return over it and the lowest entry of its losers' list;
-  `count`, the number of every window `GET /api/v1/crashes` answers, and
-  `recovered`, how many of them carry a `recovered_on`.
+  `count`, the number of every window `GET /api/v1/crashes` answers,
+  `detected`, how many of them the walk found, and `recovered`, how many of
+  those carry a `recovered_on` — a manual window has none, so it counts in
+  `count` only.
   `%{state: :no_benchmark}` when no crash benchmark is chosen.
   """
   @spec read(String.t()) :: map()
@@ -103,6 +106,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Crashes do
           benchmark: %{id: benchmark.id, name: benchmark.name},
           windows: windows,
           count: length(all),
+          detected: Enum.count(all, &(&1.kind == "detected")),
           recovered: Enum.count(all, &match?(%Date{}, Map.get(&1, :recovered_on)))
         }
     end
@@ -235,7 +239,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Crashes do
                 <span class={sign_class(@newest.lowest && @newest.lowest.return)}><%= percent(@newest.lowest && @newest.lowest.return) %></span>
               </:cell>
               <:cell label={gettext("Recovered")} role="crashes-recovered">
-                <%= gettext("%{recovered} of %{total}", recovered: @card.recovered, total: @card.count) %>
+                <%= gettext("%{recovered} of %{total}", recovered: @card.recovered, total: @card.detected) %>
               </:cell>
             </Widget.companions>
           </:companion>

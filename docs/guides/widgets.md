@@ -411,7 +411,8 @@ lowest return over it among the securities held today or in the whole
 catalogue (the switch in the head), and when it recovered. **L** the
 benchmark's fall in the newest window as the figure, the benchmark and
 that window on its line, the number of windows, the newest window's
-lowest and how many recovered beside each other, and a table of the four
+lowest and how many of the detected windows recovered (a manual window
+carries no recovery) beside each other, and a table of the four
 newest windows, two lines a row: the window's name and the lowest
 security's name on one line each, the dates and the lowest's figure
 under them.
