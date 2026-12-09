@@ -349,8 +349,11 @@ defmodule PortfolixirWeb.WealthAxisStartLiveTest do
     zero_view = open(conn, "/portfolio?level=total&axis=zero")
 
     stack_ticks =
-      for tick <- stack_view |> doc() |> Floki.find("#performance-figure-stack .chart-axis-y"),
-          do: {tick |> Floki.text() |> String.trim(), tick |> Floki.attribute("y") |> hd()}
+      for tick <-
+            stack_view
+            |> doc()
+            |> Floki.find("#performance-figure-stack [data-role='plot-value']"),
+          do: {tick |> Floki.text() |> String.trim(), tick |> Floki.attribute("data-y") |> hd()}
 
     line_ticks =
       for tick <- zero_view |> doc() |> Floki.find("#performance-figure .chart-axis-y"),
@@ -441,8 +444,11 @@ defmodule PortfolixirWeb.WealthAxisStartLiveTest do
     assert deep_off == []
 
     stack_ticks =
-      for tick <- stack_view |> doc() |> Floki.find("#performance-figure-stack .chart-axis-y"),
-          do: {tick |> Floki.text() |> String.trim(), tick |> Floki.attribute("y") |> hd()}
+      for tick <-
+            stack_view
+            |> doc()
+            |> Floki.find("#performance-figure-stack [data-role='plot-value']"),
+          do: {tick |> Floki.text() |> String.trim(), tick |> Floki.attribute("data-y") |> hd()}
 
     line_ticks =
       for tick <- zero_view |> doc() |> Floki.find("#performance-figure .chart-axis-y"),

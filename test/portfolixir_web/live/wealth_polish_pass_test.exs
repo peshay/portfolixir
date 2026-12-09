@@ -176,7 +176,7 @@ defmodule PortfolixirWeb.WealthPolishPassTest do
       view
       |> render()
       |> LazyHTML.from_fragment()
-      |> LazyHTML.query("#performance-figure-stack .chart-axis-y")
+      |> LazyHTML.query("#performance-figure-stack [data-role='plot-value']")
       |> Enum.map(&(&1 |> LazyHTML.text() |> String.trim()))
       |> Enum.map(&(&1 |> String.replace(",", "") |> String.replace("−", "-") |> Decimal.new()))
 

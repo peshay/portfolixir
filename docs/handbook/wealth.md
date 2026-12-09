@@ -562,11 +562,14 @@ More than eight bands merge the smallest
 into "Other", which always sits on top of the stack. A category wears the colour the allocation sunburst gives it;
 under a filter the sub-categories and the securities take the palette's
 colours in order of size, "‹name› (direct)" the next one after them, cash
-its own blue, the unassigned rest grey, "Other" a neutral grey. A band that
+its own blue, the unassigned rest grey, "Other" a neutral grey. Each band
+is a light wash of its colour with its upper edge drawn in the full colour,
+and the legend's swatch is the full colour; the axis values stand in a
+column left of the chart at every width, never on a band. A band that
 is negative on some days, such as a cash account overdrawn for a day or
-two, is drawn as two areas, above and below the zero line, the lower one a
-little lighter; a band that changes sign sits next to the zero line, so it
-never crosses the other bands. The axis then reaches one round step below
+two, is drawn as two areas, above and below the zero line, the lower one
+with its edge at its foot; a band that changes sign sits next to the zero
+line, so it never crosses the other bands. The axis then reaches one round step below
 zero, labelled, so even a dip shallower than one step reads against a
 value. One line under the chart says what it shows,
 the window and when it was computed; its ⓘ holds how it is computed.

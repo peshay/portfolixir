@@ -186,6 +186,130 @@ defmodule PortfolixirWeb.Components.ChartPlot do
     """
   end
 
+  # --- S38 K3 begin ---
+  attr(:id, :string, required: true)
+  attr(:label, :string, required: true, doc: "the accessible name, what the plot shows")
+  attr(:chart, :string, default: "parts", doc: "what the plot draws (`data-chart`)")
+
+  attr(:ticks, :list,
+    required: true,
+    doc:
+      "the hairlines at round values: `%{y: float, text: String.t()}`, `y` in the box's " <>
+        "units, with `zero: true` for the zero line"
+  )
+
+  attr(:from, Date, required: true, doc: "the first day the time axis spans")
+  attr(:to, Date, required: true, doc: "the last day the time axis spans")
+
+  attr(:box, :any,
+    default: {0, 0, @box, @box},
+    doc: "`{x, y, width, height}`: the plot's area in the caller's units (the SVG's view box)"
+  )
+
+  attr(:points, :integer, default: nil, doc: "the drawn days (`data-points` on the SVG)")
+  attr(:role, :string, default: nil)
+  attr(:rest, :global)
+  slot(:inner_block, required: true, doc: "the geometry, SVG in the box's units")
+
+  @doc """
+  A plot whose geometry its caller draws (the stacked chart's parts,
+  Sprint 38 K3; rule 2): the frame `course/1` draws in — the values in a
+  gutter at its left, the dates under it, the hairlines, the geometry
+  stretched to the area between them, its type never scaled (rules 4, 5
+  and 8) — around the caller's SVG, drawn in the units of `box`. The zero
+  line (a tick with `zero: true`) lies over the geometry, the other
+  hairlines under it. The caller's strokes are non-scaling.
+  """
+  def frame(assigns) do
+    {bx, by, bw, bh} = assigns.box
+    first = assigns.from
+    days = max(Date.diff(assigns.to, first), 1)
+
+    # A hairline without a value (an amount in the privacy mode, where no
+    # index reads it) draws no text beside it.
+    ticks =
+      for tick <- assigns.ticks do
+        %{
+          text: tick.text,
+          at: :erlang.float_to_binary((tick.y - by) / bh * 100, decimals: 2),
+          y: coord_2(tick.y),
+          zero: Map.get(tick, :zero, false)
+        }
+      end
+
+    assigns =
+      assign(assigns,
+        view_box: Enum.map_join([bx, by, bw, bh], " ", &to_string/1),
+        x0: bx,
+        x1: bx + bw,
+        ticks: ticks,
+        x_ticks: x_ticks(first, assigns.to, &(Date.diff(&1, first) / days * @box))
+      )
+
+    ~H"""
+    <figure
+      id={@id}
+      class="chart-plot"
+      role="img"
+      aria-label={@label}
+      data-chart={@chart}
+      data-role={@role}
+      {@rest}
+    >
+      <div class="chart-plot__y" aria-hidden="true">
+        <span class="chart-plot__sizer"><span :for={tick <- @ticks} :if={tick.text != ""}><%= tick.text %></span></span>
+        <span
+          :for={tick <- @ticks}
+          :if={tick.text != ""}
+          class="chart-plot__value"
+          style={"top: #{tick.at}%"}
+          data-role="plot-value"
+          data-y={tick.y}
+        ><%= tick.text %></span>
+      </div>
+      <div class="chart-plot__area">
+        <svg
+          class="chart-plot__svg"
+          viewBox={@view_box}
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          focusable="false"
+          data-points={@points}
+        >
+          <line
+            :for={tick <- Enum.reject(@ticks, & &1.zero)}
+            class="chart-plot__rule"
+            x1={@x0}
+            y1={tick.y}
+            x2={@x1}
+            y2={tick.y}
+          />
+          <%= render_slot(@inner_block) %>
+          <line
+            :for={tick <- Enum.filter(@ticks, & &1.zero)}
+            class="chart-plot__rule is-zero"
+            x1={@x0}
+            y1={tick.y}
+            x2={@x1}
+            y2={tick.y}
+          />
+        </svg>
+      </div>
+      <div class="chart-plot__x" aria-hidden="true">
+        <span
+          :for={tick <- @x_ticks}
+          class="chart-plot__date"
+          style={"left: #{tick.at}%"}
+          data-role="plot-date"
+        ><%= tick.text %></span>
+      </div>
+    </figure>
+    """
+  end
+
+  defp coord_2(value), do: :erlang.float_to_binary(value * 1.0, decimals: 2)
+  # --- S38 K3 end ---
+
   # -- the geometry ---------------------------------------------------------------
 
   # nil with fewer than two points that are numbers (the caller's empty

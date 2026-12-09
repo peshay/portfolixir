@@ -617,11 +617,14 @@ immer oben im Stapel. Eine Kategorie
 trägt die Farbe, die ihr das Allokations-Sunburst gibt; mit Filter nehmen
 die Unterkategorien und die Wertpapiere die Farben der Palette der Größe
 nach, „‹Name› (direkt)“ die nächste nach ihnen, Cash sein eigenes Blau, der
-nicht zugeordnete Rest Grau, „Sonstige“ ein neutrales Grau. Ein Band, das an
-einigen Tagen negativ ist, etwa ein für ein, zwei Tage überzogenes Konto,
-wird als zwei Flächen gezeichnet, über und unter der Nulllinie, die untere
-etwas heller; ein Band, das das Vorzeichen wechselt, liegt direkt an der
-Nulllinie und kreuzt so kein anderes Band. Die Achse reicht dann einen
+nicht zugeordnete Rest Grau, „Sonstige“ ein neutrales Grau. Jedes Band ist
+eine zarte Tönung seiner Farbe mit der Oberkante in voller Farbe, und der
+Farbpunkt der Legende trägt die volle Farbe; die Werte der Achse stehen bei
+jeder Breite in einer Spalte links neben dem Diagramm, nie auf einem Band.
+Ein Band, das an einigen Tagen negativ ist, etwa ein für ein, zwei Tage
+überzogenes Konto, wird als zwei Flächen gezeichnet, über und unter der
+Nulllinie, die untere mit ihrer Kante unten; ein Band, das das Vorzeichen
+wechselt, liegt direkt an der Nulllinie und kreuzt so kein anderes Band. Die Achse reicht dann einen
 runden Schritt unter null, beschriftet, sodass auch eine Delle, flacher als
 ein Schritt, an einem Wert abzulesen ist. Eine Zeile unter dem Diagramm
 sagt, was es zeigt, den Zeitraum und wann es berechnet wurde; ihr ⓘ sagt,
