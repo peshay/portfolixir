@@ -227,12 +227,25 @@ function measure(page) {
           }
         }
 
-        // The cycle chart in a widget (the S32 closing act: its labels
-        // stood at 10.4 units, 9 CSS px, in „Krypto Lover“'s XL): every
-        // text it draws at 12 CSS px or more, its size in the viewBox's
-        // units times the units' CSS pixels.
+        // A chart's SVG in a widget (the S32 closing act: the cycle chart's
+        // labels stood at 10.4 units, 9 CSS px, in „Krypto Lover“'s XL):
+        // every text it draws at 12 CSS px or more, its size in the
+        // viewBox's units times the units' CSS pixels. Any SVG, not the
+        // cycle chart's alone: Sprint 38 K5 drew the cycle with the shared
+        // plot, whose labels are HTML, and the check then measured nothing
+        // (the closing act). In a „Zeile“ item only the language's own
+        // plots, as the chart-language walk measures it: a row item's
+        // other charts are the page sections' (the TTWROR lines, the
+        // snapshot chart, 9 px), which Sprint 39 rebuilds (#1366).
         const smallText = [];
-        for (const svg of w.querySelectorAll("[data-role='cycle-widget-chart'] svg")) {
+        const svgs =
+          w.dataset.size === "row"
+            ? [...w.querySelectorAll("[data-chart]")].flatMap((c) => [
+                ...(c.matches("svg[viewBox]") ? [c] : []),
+                ...c.querySelectorAll("svg[viewBox]")
+              ])
+            : [...w.querySelectorAll("svg[viewBox]")];
+        for (const svg of svgs) {
           if (!shown(svg) || !svg.viewBox || !svg.viewBox.baseVal || !svg.viewBox.baseVal.width) continue;
           const px = rect(svg).width / svg.viewBox.baseVal.width;
           for (const t of svg.querySelectorAll("text, tspan")) {
@@ -530,7 +543,6 @@ function breakEach(page, viewport) {
     // A chart in a widget whose label is drawn at 9 CSS px: a 960-unit
     // viewBox drawn 480 px wide, its text 18 units.
     const chart = document.createElement("div");
-    chart.dataset.role = "cycle-widget-chart";
     // The compact classes (the S32 closing act's UAT, findings 3, 4, 6):
     // a warning wrapped in a 60 px column, an 11 px line, a table wider
     // than the widget; and an S at half the width (2026-12-02).
