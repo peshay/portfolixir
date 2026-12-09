@@ -19574,13 +19574,14 @@ a.widget-row:hover .widget-row__label {
    the rows of „Tops und Flops“, „Beitrag je Position“ and every list of
    comparable figures): a track, one zero mark across it, the fill from
    zero in the gain or the loss colour. The gain and the loss belong to
-   figures and to these bars, never to a course. */
+   figures and to these bars, never to a course. Its zero mark is the
+   stack's zero line's token, `--chart-zero` (K3 above): one role, one
+   token (rule 7). */
 :root,
 [data-theme],
 [data-accent] {
   --chart-gain: var(--color-positive);
   --chart-loss: var(--color-danger);
-  --chart-zero: color-mix(in oklab, var(--color-text-muted) 60%, transparent);
 }
 
 .widget-bar {

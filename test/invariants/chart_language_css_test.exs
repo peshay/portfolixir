@@ -51,6 +51,24 @@ defmodule Portfolixir.Invariants.ChartLanguageCssTest do
     end
   end
 
+  # Rule 7, one role one token (the closing act's D1 lens): a token is
+  # defined once in the region, so a later story cannot repaint an
+  # earlier one's role by defining its token again (`--chart-zero` was
+  # the stack's zero line and the signed bar's zero mark at two values,
+  # the later winning for both).
+  test "each of the language's tokens is defined once in its region", %{region: region} do
+    assert twice(region) == []
+  end
+
+  test "the check names a token defined twice" do
+    css = """
+    :root { --chart-zero: var(--color-border-strong); --chart-series: var(--color-accent); }
+    [data-theme] { --chart-zero: color-mix(in oklab, var(--color-text-muted) 60%, transparent); }
+    """
+
+    assert twice(css) == ["--chart-zero"]
+  end
+
   test "every plot rule in the region names a token, never a literal colour or opacity", %{
     region: region
   } do
@@ -102,6 +120,18 @@ defmodule Portfolixir.Invariants.ChartLanguageCssTest do
         not neutral?(value),
         not String.contains?(value, "var(--chart-"),
         do: "#{selector} { #{property}: #{value} }"
+  end
+
+  # The `--chart-*` tokens the css defines more than once, comments aside.
+  defp twice(css) do
+    css
+    |> String.replace(~r{/\*.*?\*/}s, "")
+    |> then(&Regex.scan(~r/(--chart-[\w-]+)\s*:/, &1, capture: :all_but_first))
+    |> List.flatten()
+    |> Enum.frequencies()
+    |> Enum.filter(fn {_token, n} -> n > 1 end)
+    |> Enum.map(&elem(&1, 0))
+    |> Enum.sort()
   end
 
   defp token_block?(selector),
