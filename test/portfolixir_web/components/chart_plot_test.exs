@@ -159,6 +159,54 @@ defmodule PortfolixirWeb.Components.ChartPlotTest do
     assert path =~ ~r/^M0\.0 / and path =~ ~r/L1000\.0 [\d.]+$/
   end
 
+  # Acceptance criteria (Sprint 38 K4; board 02 ③, rule 3: „Its name
+  # stands on the plot only where it fits whole and crosses no rule“):
+  # - A span with a `label` gets its name in a row above the plot, in the
+  #   interface's type outside the SVG, from its start to the next named
+  #   span's start or its own end, whichever comes first, so two names
+  #   never share room; a span without one gets none, and with none the
+  #   plot draws no row.
+  # - The row is measured in the browser (`phx-hook="PlotSpanLabels"`):
+  #   a name drawn only where it fits its room whole.
+  test "a named span gets its name above the plot, in its own room" do
+    spans = [
+      %{from: ~D[2026-01-11], to: ~D[2026-03-01], key: "a", label: "Erster Fall"},
+      %{from: ~D[2026-02-10], to: ~D[2026-02-20], key: "b", label: "Zweiter Fall"},
+      %{from: ~D[2026-03-02], to: ~D[2026-03-12], key: "c"},
+      %{from: ~D[2026-03-22], to: ~D[2026-04-11], key: "d", label: "läuft −11,5%", running: true}
+    ]
+
+    doc =
+      render_course(%{points: points(~w(100 90 95 99), ~D[2026-01-01], 50), spans: spans})
+
+    assert [row] = Floki.find(doc, "figure.chart-plot.has-labels .chart-plot__labels")
+    assert Floki.attribute(row, "phx-hook") == ["PlotSpanLabels"]
+    assert Floki.attribute(row, "aria-hidden") == ["true"]
+
+    labels = Floki.find(row, "[data-role='plot-span-label']")
+    assert Enum.map(labels, &hd(Floki.attribute(&1, "data-key"))) == ~w(a b d)
+    assert Enum.map(labels, &Floki.text/1) == ["Erster Fall", "Zweiter Fall", "läuft −11,5%"]
+
+    # 150 days: „a“ from day 10 to „b“'s start on day 40, „b“ its own ten
+    # days, „d“ its own twenty from day 80.
+    assert Enum.map(labels, &hd(Floki.attribute(&1, "style"))) == [
+             "left: 6.67%; width: 20.00%",
+             "left: 26.67%; width: 6.67%",
+             "left: 53.33%; width: 13.33%"
+           ]
+
+    assert Floki.find(doc, "[data-role='plot-span-label'].is-running[data-key='d']") != []
+
+    plain =
+      render_course(%{
+        points: points(~w(100 90 95 99)),
+        spans: [%{from: ~D[2026-01-11], to: ~D[2026-02-01]}]
+      })
+
+    assert Floki.find(plain, ".chart-plot__labels") == []
+    assert Floki.find(plain, "figure.has-labels") == []
+  end
+
   # The one pure function the round ticks come from (K1).
   test "the value axis takes round steps and reaches its foot and top" do
     assert {82_000.0, 90_000.0, {ticks, 2000.0}} = ChartAxis.plot_ticks(82_400, 88_307.02)

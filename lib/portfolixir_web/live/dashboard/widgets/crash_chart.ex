@@ -23,7 +23,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
   each window a wash with an edge at its start and its end, the running
   one stronger, and a legend under the plot that names every window whole
   with its dates and its fall, each with its wash as a swatch, so none is
-  named by colour alone.
+  named by colour alone. A window whose start the plot draws also has its
+  name above the plot, where the name fits whole inside its window; one
+  that began before the period has none pinned to the plot's left edge.
 
   No verdict (ADR-0058 §8): the chart shows prices and names no action.
   """
@@ -221,7 +223,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
             points={plot_points(@card.points)}
             unit={{:money, @card.benchmark.currency}}
             domain={{@card.from, @card.to}}
-            spans={Enum.map(@card.windows, &span/1)}
+            spans={Enum.map(@card.windows, &span(&1, @card.from))}
           />
         </div>
         <ul :if={@card.windows != []} class="crash-chart__legend" data-role="crash-chart-legend">
@@ -273,9 +275,27 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
 
   # A window as the plot's span: a detected one from its start to its
   # recovery (to today while it runs), a manual one to its trough; the plot
-  # clips it to the period.
-  defp span(window),
-    do: %{from: window.start, to: window.end, running: window.running, key: window.key}
+  # clips it to the period. One whose start the plot draws has its name
+  # above it, where the name fits (board 02 ③); one that began before the
+  # period has none pinned to the plot's left edge, the legend names it.
+  defp span(window, from) do
+    %{
+      from: window.start,
+      to: window.end,
+      running: window.running,
+      key: window.key,
+      label: if(Date.compare(window.start, from) != :lt, do: label(window))
+    }
+  end
+
+  # The name on the plot: the running window „läuft <Fall>“ as board 02 ③
+  # draws it, any other by its name, an unnamed one by its fall.
+  defp label(%{running: true} = window),
+    do: gettext("running %{decline}", decline: percent(window.decline))
+
+  defp label(%{name: name}) when is_binary(name), do: name
+  defp label(%{decline: %Decimal{} = decline}), do: percent(decline)
+  defp label(_window), do: gettext("unnamed")
 
   defp thin(points) when length(points) <= @max_points, do: points
 

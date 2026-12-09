@@ -307,6 +307,60 @@ defmodule PortfolixirWeb.DashboardCrashChartWidgetTest do
     end
   end
 
+  # User story (Sprint 38 K4; board 02 ③: „Its name stands on the plot
+  # only where it fits whole and crosses no rule; the line under the plot
+  # names every span“):
+  # As the operator reading the crash chart,
+  # I want a window's name on the plot at its start, where it fits inside
+  # its window, and every window named whole in the legend in any case,
+  # so that a short name reads in place and a long one is never cut.
+  #
+  # Acceptance criteria:
+  # - Over 1J every window begins inside the period, and each has its
+  #   name above the plot with its key: a named one its name, the running
+  #   one „läuft <Fall>“, a manual one its name.
+  # - Pinned to 1M the running window began before the period: its start
+  #   is not drawn, so it has no name on the plot; the manual window
+  #   inside it has its own.
+  # - Every window keeps its legend row, named or not on the plot.
+  # - Whether a name fits its room is the browser's to measure
+  #   (test/browser/dashboard_crash_chart_test.exs).
+  test "„Crash-Chart“ names a window on the plot where its start is drawn" do
+    index = crash_world!()
+
+    {:ok, _} =
+      Portfolixir.Crashes.create_manual_window(Actor.owner_ui(), %{
+        "name" => "Synthetic inner fall",
+        "start" => day(-20),
+        "trough" => day(-8)
+      })
+
+    windows = api("/api/v1/crashes")
+    [manual] = windows["manual"]
+    running = Enum.find(windows["detected"], & &1["provisional"])
+    dip = "d:#{index.id}:#{day(-60)}"
+
+    for {period, expected} <- [
+          {"1y",
+           [
+             {dip, "Synthetic dip"},
+             {running["key"], "läuft " <> percent(running["decline"])},
+             {manual["key"], "Synthetic inner fall"}
+           ]},
+          {"1m", [{manual["key"], "Synthetic inner fall"}]}
+        ],
+        size <- ~w(L XL) do
+      read = CrashChart.read(period)
+      doc = draw(&CrashChart.widget/1, item: item("crash_chart", size, period), card: read)
+      labels = Floki.find(doc, "[data-role='crash-chart'] [data-role='plot-span-label']")
+
+      assert Enum.map(labels, &{hd(Floki.attribute(&1, "data-key")), text(&1)}) == expected
+
+      assert length(Floki.find(doc, "[data-role='crash-chart-legend-row']")) ==
+               length(Floki.find(doc, "[data-role='crash-chart'] [data-role='plot-span']"))
+    end
+  end
+
   # User story (board 11 ①, ②; Sprint 38 K4):
   # As the operator who marked falls of my own as manual windows,
   # I want them on the crash chart too, washed from their start to their

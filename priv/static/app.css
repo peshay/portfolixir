@@ -19598,6 +19598,51 @@ a.widget-row:hover .widget-row__label {
   box-shadow: 0 0 0 2px var(--chart-surface);
   transform: translate(-50%, -50%);
 }
+
+/* Sprint 38 K4, a span's name on the plot (board 02 ③, rule 3): a row
+   above the plot, in the interface's type and a text colour, never on the
+   wash's edges or a hairline; each name in its room, from its span's start
+   to the next named span's or its own end. A name is drawn only once the
+   page has measured that it fits its room whole (`data-fits`, the hook
+   PlotSpanLabels); else it is absent, and the caller's legend names it. */
+.chart-plot.has-labels {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  padding-top: 0;
+}
+
+.chart-plot.has-labels > .chart-plot__y,
+.chart-plot.has-labels > .chart-plot__area {
+  grid-row: 2;
+}
+
+.chart-plot.has-labels > .chart-plot__x {
+  grid-row: 3;
+}
+
+.chart-plot__labels {
+  position: relative;
+  grid-row: 1;
+  grid-column: 2;
+  height: 1.25em;
+}
+
+.chart-plot__label {
+  position: absolute;
+  top: 0;
+  visibility: hidden;
+  color: var(--chart-text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.chart-plot__label[data-fits] {
+  visibility: visible;
+}
+
+.chart-plot__label-text {
+  padding-left: 4px;
+}
+
 /* Sprint 38 K4, „Crash-Chart“ (board 02 ③, board 03): the legend under
    the plot names every window in the plot's text colour, each beside a
    swatch that is its wash with its two edges, the running one stronger,
