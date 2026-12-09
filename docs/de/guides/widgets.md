@@ -380,7 +380,10 @@ nie ein Auftrag.
 Die Fenster des Crash-Benchmarks, das neueste zuerst: der Fall jedes
 Fensters und die niedrigste Rendite darin unter den heute gehaltenen
 Wertpapieren oder im ganzen Katalog (der Schalter im Kopf), und wann es sich
-erholt hat.
+erholt hat. **L** der Fall des Benchmarks im neuesten Fenster als Zahl,
+daneben die Zahl der Fenster, das Tiefste des neuesten Fensters und wie
+viele sich erholt haben, und die vier neuesten Fenster, jeder Name auf
+einer Zeile.
 
 **Quelle:**
 

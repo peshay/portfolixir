@@ -344,7 +344,7 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
 - **Crashes im Vergleich** zeigt den laufenden Fall zuerst, dann die
   anderen, neueste zuerst, und sagt seit Sprint 32 für jedes erholte
   Fenster, nach wie vielen Tagen ab seinem Tief die Benchmark wieder auf
-  ihrem Hoch stand („Erholt: nach 94 Tagen“); ein laufendes oder ein
+  ihrem Hoch stand („Erholt: 94 Tage“); ein laufendes oder ein
   manuelles Fenster zeigt „—“.
 - **Die Größen sind Apples Widget-Familien** (Sprint 32; Ergänzung von
   ADR-0062 vom 25.11.2026, Punkt 3): **S** (3 Spalten mal 2 Zeilen),
@@ -406,13 +406,18 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   Plan, gegen den sie misst, steht im Fuß; „Ziele bearbeiten →“ öffnet
   den Allokations-Tab in Vermögen. **Snapshots** zeigt das Datum des letzten Snapshots, wie viele
   es gibt und die echte TTWROR seit diesem Datum, mit ihrer Tageslinie;
-  „Vergleichen →“ öffnet seinen Vergleich. **Crashes im Vergleich** zeigt
-  die Crash-Fenster, das neueste zuerst (acht, in L, seiner einen Größe), jedes mit
-  der Rendite des Crash-Benchmarks darüber und der niedrigsten Rendite
-  unter den heute gehaltenen Wertpapieren („Im Depot“) oder im ganzen
-  Katalog („Katalog“), die Zahlen, die die Ranglisten der Fenster
-  antworten (`GET /api/v1/crashes/:key/rankings`); „Alle Fenster →“ öffnet
-  den Risiko-Tab.
+  „Vergleichen →“ öffnet seinen Vergleich. **Crashes im Vergleich** (L,
+  seine eine Größe) zeigt die Rendite des Crash-Benchmarks im neuesten
+  Fenster als Zahl, den Benchmark und dieses Fenster in ihrer Zeile und
+  daneben die Zahl der Fenster, die niedrigste Rendite des neuesten
+  Fensters und wie viele Fenster sich erholt haben („3 von 5“); darunter
+  die vier neuesten Fenster, jedes mit der Rendite des Crash-Benchmarks
+  darüber und der niedrigsten Rendite unter den heute gehaltenen
+  Wertpapieren („Im Depot“) oder im ganzen Katalog („Katalog“), der Name
+  eines Fensters und eines Wertpapiers je auf einer Zeile, die Daten und
+  die Zahl darunter; die Zahlen, die die Ranglisten der Fenster antworten
+  (`GET /api/v1/crashes/:key/rankings`); „Alle Fenster →“ öffnet den
+  Risiko-Tab.
 
 Jedes Widget zeichnet genau die Zahlen, die sein Lesezugriff antwortet und
 die Ihr Agent über die API für denselben Umfang und Zeitraum liest. Die

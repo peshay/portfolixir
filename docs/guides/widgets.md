@@ -369,7 +369,10 @@ order.
 
 The crash benchmark's windows, newest first: each window's fall and the
 lowest return over it among the securities held today or in the whole
-catalogue (the switch in the head), and when it recovered.
+catalogue (the switch in the head), and when it recovered. **L** the
+benchmark's fall in the newest window as the figure, the number of
+windows, the newest window's lowest and how many recovered beside it, and
+the four newest windows, each name on one line.
 
 **Source:**
 

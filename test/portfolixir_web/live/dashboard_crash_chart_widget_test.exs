@@ -549,7 +549,9 @@ defmodule PortfolixirWeb.DashboardCrashChartWidgetTest do
   # - The running window is the first row, its dates ending „läuft“ as
   #   the crash chart says it; „erholt nach“ is „—“ for it and,
   #   for each recovered window, the calendar days from its trough to its
-  #   recovered_on as GET /api/v1/crashes answers them, „nach N Tagen“.
+  #   recovered_on as GET /api/v1/crashes answers them, „N Tage“ under
+  #   „Erholt“ (Sprint 38 C2, as board 03 writes it; „nach N Tagen“
+  #   before).
   test "„Crashes im Vergleich“ shows the running fall first and „erholt nach“" do
     crash_world!()
     windows = api("/api/v1/crashes")
@@ -580,7 +582,7 @@ defmodule PortfolixirWeb.DashboardCrashChartWidgetTest do
       expected =
         case window do
           %{"recovered_on" => recovered, "trough" => trough} when is_binary(recovered) ->
-            "nach #{Date.diff(Date.from_iso8601!(recovered), Date.from_iso8601!(trough))} Tagen"
+            "#{Date.diff(Date.from_iso8601!(recovered), Date.from_iso8601!(trough))} Tage"
 
           _manual ->
             "—"
@@ -600,7 +602,7 @@ defmodule PortfolixirWeb.DashboardCrashChartWidgetTest do
   # Acceptance criteria:
   # - The running window first; then newest first by start; on one start,
   #   the detected window before the manual one. The keys are those of
-  #   GET /api/v1/crashes.
+  #   GET /api/v1/crashes; the table at L draws the first four.
   test "„Crashes im Vergleich“ orders a manual window after the detected one of its day" do
     index = crash_world!()
 
@@ -629,18 +631,22 @@ defmodule PortfolixirWeb.DashboardCrashChartWidgetTest do
         card: CrashesWidget.read("held")
       )
 
-    keys =
-      doc
-      |> Floki.find("[data-form='wide'] [data-role='crash-window']")
-      |> Enum.map(&hd(Floki.attribute(&1, "data-key")))
+    keys = fn selector ->
+      doc |> Floki.find(selector) |> Enum.map(&hd(Floki.attribute(&1, "data-key")))
+    end
 
-    assert keys == [
-             running["key"],
-             recent["key"],
-             "d:#{index.id}:#{day(-60)}",
-             manual["key"],
-             "d:#{index.id}:#{day(-700)}"
-           ]
+    ordered = [
+      running["key"],
+      recent["key"],
+      "d:#{index.id}:#{day(-60)}",
+      manual["key"],
+      "d:#{index.id}:#{day(-700)}"
+    ]
+
+    # The compact form lists them all; the table at L its four rows
+    # (Sprint 38 C2, board 03), in the same order.
+    assert keys.("[data-form='compact'] [data-compact-role='crash-window']") == ordered
+    assert keys.("[data-form='wide'] [data-role='crash-window']") == Enum.take(ordered, 4)
   end
 
   # User story (board 11 ⑤; D-15):

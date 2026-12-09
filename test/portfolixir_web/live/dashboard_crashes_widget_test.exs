@@ -99,7 +99,7 @@ defmodule PortfolixirWeb.DashboardCrashesWidgetTest do
       (windows["detected"] ++ windows["manual"])
       |> Enum.sort_by(& &1["start"], :desc)
       |> Enum.map(& &1["key"])
-      |> Enum.take(5)
+      |> Enum.take(4)
 
     assert keys == newest_first
 
@@ -116,7 +116,7 @@ defmodule PortfolixirWeb.DashboardCrashesWidgetTest do
 
       case ranking["entries"] do
         [lowest] ->
-          assert text(Floki.find(row, "[data-role='crash-lowest'] bdi")) ==
+          assert text(Floki.find(row, "[data-role='crash-lowest'] [data-name-slot]")) ==
                    lowest["security"]["name"]
 
           assert text(Floki.find(row, "[data-role='crash-lowest-return']")) ==
@@ -135,12 +135,13 @@ defmodule PortfolixirWeb.DashboardCrashesWidgetTest do
   # so that the widget and the Risk tab compare the same prices.
   #
   # Acceptance criteria:
-  # - The rows are GET /api/v1/crashes' windows, newest first, five at M.
+  # - The rows are GET /api/v1/crashes' windows, newest first, four at L
+  #   (Sprint 38 C2; board 03).
   # - Per window, the benchmark's return is the losers' list's
   #   reference.return and the lowest entry its first entry, over
   #   universe=held for „Im Depot“ and universe=catalogue for „Katalog“.
   # - The compact rows carry the same windows and benchmark returns, and
-  #   name the lowest entry as the wide column does („Niedrigste im Depot:
+  #   name the lowest entry as the wide column does („Tiefstes im Depot:
   #   ‹Name› −3,1 %“).
   # - Each percentage is written as the other widgets write it („−3,1%“)
   #   and never breaks across lines (the width walk measures the break).
@@ -156,13 +157,13 @@ defmodule PortfolixirWeb.DashboardCrashesWidgetTest do
 
     assert has_element?(
              view,
-             "#dashboard-crashes [data-role='crash-lowest'] bdi",
+             "#dashboard-crashes [data-role='crash-lowest'] [data-name-slot]",
              "Synthetic Holding"
            )
 
     refute has_element?(
              view,
-             "#dashboard-crashes [data-role='crash-lowest'] bdi",
+             "#dashboard-crashes [data-role='crash-lowest'] [data-name-slot]",
              "Synthetic Outsider"
            )
 
@@ -187,7 +188,7 @@ defmodule PortfolixirWeb.DashboardCrashesWidgetTest do
 
     assert has_element?(
              view,
-             "#dashboard-crashes [data-role='crash-lowest'] bdi",
+             "#dashboard-crashes [data-role='crash-lowest'] [data-name-slot]",
              "Synthetic Outsider"
            )
 
@@ -240,5 +241,175 @@ defmodule PortfolixirWeb.DashboardCrashesWidgetTest do
     # The footer names no benchmark it does not have (found on the review
     # seed's screenshot: a footer reading "false" while the read ran).
     refute has_element?(view, "#dashboard-crashes [data-role='widget-scope']", "false")
+  end
+
+  defp doc(view), do: view |> render() |> Floki.parse_document!()
+
+  defp tile(view, selector), do: view |> doc() |> Floki.find("#dashboard-crashes " <> selector)
+
+  # User story (Sprint 38 C2; board 03 „Crashes im Vergleich“ L; ADR-0062's
+  # amendment of 2026-12-08, point 2):
+  # As the operator reading „Crashes im Vergleich“ at L,
+  # I want the benchmark's fall in the newest window as the tile's figure,
+  # the benchmark and that window on its line, the number of windows, the
+  # lowest in my depot and how many recovered beside it, and a table whose
+  # rows each name their window and their lowest security on one line,
+  # so that I read the last fall at a glance and compare it with the ones
+  # before, every figure the crash routes' own.
+  #
+  # Acceptance criteria:
+  # - The figure is the first row's benchmark return, the newest window's
+  #   (the running one), which is the losers' list's reference.return of
+  #   GET /api/v1/crashes/:key/rankings for that window, coloured by its
+  #   sign.
+  # - The line names the benchmark, the window (or „unnamed“) and its
+  #   dates, „since <start>, running“ for the running one.
+  # - The companions: „Windows“, the number of windows GET /api/v1/crashes
+  #   answers; „Lowest in the depot“, the newest window's lowest return,
+  #   the list's first entry; „Recovered“, „<n> of <m>“, the windows with a
+  #   recovered_on among all of them. „Katalog“ names the catalogue's.
+  # - Each row's window and lowest security stand in a name slot of their
+  #   own, the dates and the figure in a second part under them.
+  test "„Crashes im Vergleich“ L: the newest window's fall as the figure, its companions, a two-line table",
+       %{conn: conn} do
+    crash_world!()
+    {:ok, view, _html} = live(conn, "/")
+    render_async(view)
+
+    windows = api("/api/v1/crashes")
+    listed = windows["detected"] ++ windows["manual"]
+    running = Enum.find(windows["detected"], & &1["provisional"])
+
+    ranking =
+      api(
+        "/api/v1/crashes/#{URI.encode_www_form(running["key"])}/rankings?list=losers&universe=held&limit=1"
+      )
+
+    [first_row | _] = rows(view)
+    assert hd(Floki.attribute(first_row, "data-key")) == running["key"]
+
+    figure = tile(view, "[data-role='crashes-newest'] .widget-figure__value")
+    assert text(figure) == percent(ranking["reference"]["return"])
+    assert text(figure) == text(Floki.find(first_row, "[data-role='crash-benchmark']"))
+    assert "is-negative" in (figure |> Floki.attribute("class") |> hd() |> String.split())
+
+    line = text(tile(view, "[data-slot='line']"))
+    assert line =~ "Synthetic Crash Index"
+    assert line =~ "unnamed"
+    assert line =~ "since #{Format.date(Date.from_iso8601!(running["start"]))}, running"
+
+    assert text(tile(view, "[data-role='crashes-count'] dd")) == Integer.to_string(length(listed))
+
+    [lowest] = ranking["entries"]
+    assert text(tile(view, "[data-role='crashes-lowest'] dt")) == "Lowest in the depot"
+    assert text(tile(view, "[data-role='crashes-lowest'] dd")) == percent(lowest["return"])
+
+    recovered = Enum.count(listed, &is_binary(&1["recovered_on"]))
+
+    assert text(tile(view, "[data-role='crashes-recovered'] dd")) ==
+             "#{recovered} of #{length(listed)}"
+
+    for row <- rows(view) do
+      assert [_name] = Floki.find(row, "th [data-name-slot]")
+      assert [_dates] = Floki.find(row, "th .widget-crash-table__dates")
+      assert [_lowest] = Floki.find(row, "[data-role='crash-lowest'] [data-name-slot]")
+    end
+
+    view |> element("#dashboard-crashes [data-universe='catalogue']") |> render_click()
+    render_async(view)
+
+    catalogue =
+      api(
+        "/api/v1/crashes/#{URI.encode_www_form(running["key"])}/rankings?list=losers&universe=catalogue&limit=1"
+      )
+
+    [lowest] = catalogue["entries"]
+    assert text(tile(view, "[data-role='crashes-lowest'] dt")) == "Lowest in the catalogue"
+    assert text(tile(view, "[data-role='crashes-lowest'] dd")) == percent(lowest["return"])
+  end
+
+  # User story (Sprint 38 C2; board 03):
+  # As the operator whose benchmark fell once,
+  # I want the tile to show that one window as its figure and its one row,
+  # so that one fall reads as whole as four.
+  #
+  # Acceptance criteria:
+  # - One recovered window: the figure is its benchmark return, the line
+  #   names it with its dates, „Windows“ 1, „Recovered“ „1 of 1“, one row.
+  test "„Crashes im Vergleich“ L with one window", %{conn: conn} do
+    world = base_world()
+    index = create_security!(name: "Synthetic Single Fall Index", ticker: "SSF")
+
+    put_quotes!(index, [
+      {day(-100), "100"},
+      {day(-80), "84"},
+      {day(-60), "101"},
+      {day(-1), "103"}
+    ])
+
+    held = create_security!(name: "Synthetic Single Holding", ticker: "SSH")
+    put_quotes!(held, [{day(-100), "20"}, {day(-80), "15"}, {day(-1), "21"}])
+    deposit!(world, "1000", day(-120))
+    buy!(world, held, quantity: "5", price: "20", date: day(-110))
+    {:ok, _} = Settings.set_crash_benchmark(Actor.owner_ui(), index.id)
+
+    {:ok, view, _html} = live(conn, "/")
+    render_async(view)
+
+    [window] = api("/api/v1/crashes")["detected"]
+
+    ranking =
+      api(
+        "/api/v1/crashes/#{URI.encode_www_form(window["key"])}/rankings?list=losers&universe=held&limit=1"
+      )
+
+    assert [row] = rows(view)
+    assert hd(Floki.attribute(row, "data-key")) == window["key"]
+
+    assert text(tile(view, "[data-role='crashes-newest'] .widget-figure__value")) ==
+             percent(ranking["reference"]["return"])
+
+    line = text(tile(view, "[data-slot='line']"))
+    assert line =~ "Synthetic Single Fall Index"
+    assert line =~ Format.date(Date.from_iso8601!(window["start"]))
+    assert text(tile(view, "[data-role='crashes-count'] dd")) == "1"
+    assert text(tile(view, "[data-role='crashes-recovered'] dd")) == "1 of 1"
+  end
+
+  # User story (Sprint 38 C2; board 03):
+  # As the operator whose benchmark never fell by a tenth,
+  # I want the tile to say there is no window,
+  # so that an empty tile is never read as a missing figure.
+  #
+  # Acceptance criteria:
+  # - A benchmark without a window: one quiet line, no figure, no
+  #   companions and no table; the footer names the benchmark.
+  test "„Crashes im Vergleich“ L without a window says so", %{conn: conn} do
+    world = base_world()
+    index = create_security!(name: "Synthetic Calm Index", ticker: "SCA")
+    put_quotes!(index, [{day(-100), "100"}, {day(-50), "95"}, {day(-1), "104"}])
+    deposit!(world, "1000", day(-120))
+    {:ok, _} = Settings.set_crash_benchmark(Actor.owner_ui(), index.id)
+
+    {:ok, view, _html} = live(conn, "/")
+    render_async(view)
+
+    assert api("/api/v1/crashes")["detected"] == []
+
+    assert has_element?(
+             view,
+             "#dashboard-crashes [data-role='crashes-empty']",
+             "No crash window"
+           )
+
+    assert tile(view, "[data-role='crashes-newest']") == []
+    assert tile(view, "[data-slot='companions']") == []
+    refute has_element?(view, "#dashboard-crashes [data-role='crashes-table']")
+
+    assert has_element?(
+             view,
+             "#dashboard-crashes [data-role='widget-scope']",
+             "Synthetic Calm Index"
+           )
   end
 end
