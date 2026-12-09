@@ -18956,12 +18956,12 @@ msgstr ""
 msgid "To the snapshots →"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/line.ex:168
+#: lib/portfolixir_web/live/dashboard/widgets/line.ex:186
 #, elixir-autogen, elixir-format
 msgid "Value line from %{from} (%{start} %{currency}) to %{to} (%{end} %{currency})"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/line.ex:163
+#: lib/portfolixir_web/live/dashboard/widgets/line.ex:181
 #, elixir-autogen, elixir-format
 msgid "Value line from %{from} to %{to}"
 msgstr ""

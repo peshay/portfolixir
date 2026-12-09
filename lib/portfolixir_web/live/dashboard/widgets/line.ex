@@ -4,8 +4,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Line do
   board `ux-design-2026-11-21-sprint31/01` ①; idea board
   `ux-design-2026-11-21-idea-i56/01`, sizes S and M; Sprint 31 D4):
 
-    * `sparkline/1` — the S size's and the compact form's line under a
-      figure: decorative (`aria-hidden`), its figure is the text above it;
+    * `sparkline/1` — the S size's and the compact form's course under a
+      figure, the chart language's course in miniature (Sprint 38 K2):
+      decorative (`aria-hidden`), its figure is the text above it;
     * `chart/1` — the M size's value line, with its lowest and highest
       value on the axis and its first and last date under it, described
       for a screen reader by its first and last point.
@@ -37,13 +38,23 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Line do
   @chart_bottom 24
 
   attr(:values, :list, required: true, doc: "the source's values in date order (Decimal)")
+  attr(:id, :string, required: true, doc: "unique on the page: names the area's fade")
   attr(:role, :string, default: nil)
 
-  @doc "A decorative line of `values` (S and compact forms)."
+  @doc """
+  A decorative course of `values` (S and compact forms): the chart
+  language's course in miniature (board 02 A, rule 1; Sprint 38 K2), the
+  line at `--chart-line-mini` over the area that fades from
+  `--chart-area-top` at the line to `--chart-area-foot` at the foot, no
+  axis and no dot. Its paint is the language's (`app.css`, rule 7).
+  """
   def sparkline(assigns) do
+    d = path(assigns.values, {0, @spark_width}, {2, @spark_height - 2})
+
     assigns =
       assign(assigns,
-        d: path(assigns.values, {0, @spark_width}, {2, @spark_height - 2}),
+        d: d,
+        area: d && d <> " L#{@spark_width} #{@spark_height} L0 #{@spark_height} Z",
         width: @spark_width,
         height: @spark_height
       )
@@ -58,7 +69,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Line do
       aria-hidden="true"
       focusable="false"
     >
-      <path d={@d} fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke" />
+      <defs>
+        <linearGradient id={@id <> "-fade"} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" class="widget-spark__fade-top" />
+          <stop offset="1" class="widget-spark__fade-foot" />
+        </linearGradient>
+      </defs>
+      <path class="widget-spark__area" d={@area} fill={"url(#" <> @id <> "-fade)"} />
+      <path class="widget-spark__course" d={@d} />
     </svg>
     """
   end
