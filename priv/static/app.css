@@ -19619,8 +19619,8 @@ a.widget-row:hover .widget-row__label {
 
 .crash-chart__plot {
   display: grid;
-  flex: 1 1 auto;
-  min-height: 10rem;
+  flex: 1 1 10rem;
+  min-height: 4rem;
 }
 
 .crash-chart__legend {
@@ -19761,8 +19761,8 @@ a.widget-row:hover .widget-row__label {
 
 .widget-cycle__plot {
   display: grid;
-  flex: 1 1 auto;
-  min-height: 10rem;
+  flex: 1 1 10rem;
+  min-height: 4rem;
 }
 
 .widget-cycle--xl > .widget-cycle__bands {
