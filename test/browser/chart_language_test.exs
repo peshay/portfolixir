@@ -117,8 +117,9 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
   # Acceptance criteria:
   # - On the plot the component draws: a value's type at 10 px, a value in
   #   monospace, a date moved across a hairline, the plot at half its
-  #   slot's height, an opaque block over it and a course at 3 px beside
-  #   one at 2 px: each named, in Inter and in DejaVu Sans.
+  #   slot's height, an opaque block over it, a course at 3 px beside
+  #   one at 2 px and the last value's dot past the plot's edge: each
+  #   named, in Inter and in DejaVu Sans.
   test "the walk names small type, a foreign face, a label across a rule, a short plot, a block and a second weight",
        %{base_url: base_url, ids: [first | _more]} do
     result =
@@ -137,7 +138,8 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
           "type across a rule",
           "plot fills 50 % of its slot",
           "an opaque block: attack-block",
-          "a course drawn at 3.0 px beside another weight"
+          "a course drawn at 3.0 px beside another weight",
+          "the last value's dot leaves its plot"
         ] do
       assert Enum.any?(faults, &(&1 =~ named)), named <> ": " <> inspect(faults)
     end

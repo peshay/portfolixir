@@ -153,6 +153,11 @@ function measure(page) {
           if (!inside(r, box)) fault(p, "type leaves its plot: " + words);
           if (rules.some((line) => crosses(r, line))) fault(p, "type across a rule: " + words);
         }
+        // Rule 1: the last value's dot stands whole on its plot, never cut
+        // at the plot's edge (Sprint 38's first slice).
+        for (const dot of p.plot.querySelectorAll("[data-role='plot-last']")) {
+          if (shown(dot) && !inside(dot.getBoundingClientRect(), box)) fault(p, "the last value's dot leaves its plot");
+        }
         // Rule 8: the slot.
         const slot = p.plot.closest("[data-plot-slot]") || p.plot.closest("[data-slot='body']") || p.plot.closest(".widget__wide");
         if (slot) {
@@ -222,6 +227,8 @@ async function attack(page) {
     Object.entries({ x: "0", y: "0", width: "1000", height: "1000", fill: "#888888", class: "attack-block" }).forEach(([k, v]) => block.setAttribute(k, v));
     svg.appendChild(block);
     second.querySelector("[data-role='plot-course']").style.strokeWidth = "3px";
+    // The last value's dot pushed past the plot's right edge.
+    second.querySelector("[data-role='plot-last']").style.left = "calc(100% + 24px)";
   }, args.attack_html);
 }
 
