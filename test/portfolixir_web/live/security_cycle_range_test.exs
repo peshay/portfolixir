@@ -212,7 +212,7 @@ defmodule PortfolixirWeb.SecurityCycleRangeTest do
   #
   # Acceptance criteria:
   # - Inside the widget no heading but the frame's h2: the security's name
-  #   is a sub-line.
+  #   is a sub-line, since Sprint 38 K5 on the figure's line.
   # - The footer's „Ganze Ansicht →“ opens the chart with cycles on; the
   #   card's own link is not drawn in the widget.
   test "the cycle widget names its security in a sub-line, its link in the footer",
@@ -227,7 +227,7 @@ defmodule PortfolixirWeb.SecurityCycleRangeTest do
     assert view |> nodes("#dashboard-cycles h2") |> Enum.map(&text/1) == ["Bitcoin-Zyklus"]
     assert view |> nodes("#dashboard-cycles h3") == []
 
-    assert view |> nodes("#dashboard-cycles [data-role='cycle-card-name']") |> Enum.map(&text/1) ==
+    assert view |> nodes("#dashboard-cycles [data-role='cycle-security']") |> Enum.map(&text/1) ==
              ["Alpha Cycle Coin"]
 
     assert nodes(view, "#dashboard-cycles [data-role='cycle-card-open']") == []

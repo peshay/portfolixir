@@ -400,10 +400,15 @@ erholt hat.
 `bitcoin_cycle` · Größen L, XL
 
 Der Bereich, den die gespeicherten Zyklen von den heutigen Ankern aus
-ergeben, für jedes Wertpapier mit der Zyklus-Ansicht: Fenster, Preisbereiche
-und Stand des nächsten Tiefs und des nächsten Tops. **L** die Karte; **XL**
-das Chart des Wertpapiers im Bereich „Zyklus“ mit seinen Bändern. Keine
-Prognose.
+ergeben, für das erste Wertpapier mit der Zyklus-Ansicht: der Tag im Zyklus
+als Kennzahl, das Wertpapier und sein letztes bestätigtes Halving in der
+Zeile und ein Bild der Schlusskurse seit diesem Halving auf logarithmischer
+Achse, die Halvings als Linien (ein geschätztes gestrichelt) und die
+Analog-Bänder des nächsten Tiefs und des nächsten Tops als Kästen, ein
+Zeitraum mal eine Preisspanne. **L** die beiden Bänder darüber als Begleiter,
+jedes mit beiden Enden seiner Spanne, seinem Zeitraum und dem n seiner Teile;
+**XL** die Bänder links vom Bild, der Name jedes Bands im Bild, wo er Platz
+hat, und der letzte Schlusskurs in der Zeile. Keine Prognose, kein Kursziel.
 
 **Quelle:**
 

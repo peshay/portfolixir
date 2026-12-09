@@ -388,10 +388,15 @@ catalogue (the switch in the head), and when it recovered.
 
 `bitcoin_cycle` · sizes L, XL
 
-The range the stored cycles give from the current anchors for each security
-with the cycle view: the next low's and the next top's windows, price ranges
-and states. **L** the card; **XL** the security's chart on the range „Cycle“
-with its bands. Not a forecast.
+The range the stored cycles give from the current anchors, for the first
+security with the cycle view: the day in the cycle as the figure, the
+security and its last confirmed halving on the line, and a picture of the
+closes since that halving on a log axis, the halvings as rules (an estimated
+one dashed) and the next low's and the next top's analog bands as boxes, a
+window by a price range. **L** the two bands over it as companions, each
+with both ends of its range, its window and the n of its parts; **XL** the
+bands at the picture's left, each band's name on the picture where it has
+room, and the last close on the line. Not a forecast, no price target.
 
 **Source:**
 

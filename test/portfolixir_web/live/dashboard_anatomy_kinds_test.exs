@@ -383,27 +383,34 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
     assert Floki.find(body(w), "[data-role='movers-basis']") == []
   end
 
-  # User story (board 07 ③; board 09 ③; L3: „Bitcoin-Zyklus XL draws the
-  # existing cycle chart“):
-  # As the operator who put „Bitcoin-Zyklus“ at XL,
-  # I want the security's chart with its cycle bands, as its page draws it
-  # on the range „Zyklus“,
-  # so that the large tile shows what the cycles look like, not the L card
-  # with space.
+  # User story (board 03 „Bitcoin-Zyklus“ of
+  # ux-design-2026-12-08-sprint38/; Sprint 38 K5, which replaces Sprint
+  # 32 L3's embedded page chart):
+  # As the operator who put „Bitcoin-Zyklus“ at L or XL,
+  # I want the tile to draw its own picture of the cycle at its size,
+  # so that the large tile shows what the cycles look like on the plot
+  # every tile draws.
   #
   # Acceptance criteria:
-  # - At XL the widget draws the shared chart (`svg.price-chart`) with the
-  #   cycle timeline beside the card's events.
-  test "„Bitcoin-Zyklus“ at XL draws the cycle chart", %{conn: conn} do
+  # - At L and XL the body draws the shared plot on a log axis, with both
+  #   analog bands as boxes; the security page's chart is not embedded.
+  #   The figures are compared with the API in
+  #   dashboard_cycle_widget_test.exs.
+  test "„Bitcoin-Zyklus“ at L and XL draws its own picture", %{conn: conn} do
     {_view, doc} = board(conn, [{"bitcoin_cycle", "XL"}, {"bitcoin_cycle", "L"}])
 
-    assert [_] =
-             Floki.find(
-               widget(doc, "bitcoin_cycle", "XL"),
-               "[data-role='cycle-widget-chart'] svg"
-             )
+    for size <- ~w(L XL) do
+      tile = widget(doc, "bitcoin_cycle", size)
 
-    assert Floki.find(widget(doc, "bitcoin_cycle", "L"), "[data-role='cycle-widget-chart']") == []
+      assert [_plot] =
+               Floki.find(
+                 tile,
+                 "[data-slot='body'] figure.chart-plot.is-log[data-role='cycle-plot']"
+               )
+
+      assert length(Floki.find(tile, "[data-role='plot-box']")) == 2
+      assert Floki.find(tile, "[data-role='cycle-widget-chart'], svg.price-chart") == []
+    end
   end
 
   # User story (board 07 ① 1, 6; L3: each kind shows what fits its tile):
