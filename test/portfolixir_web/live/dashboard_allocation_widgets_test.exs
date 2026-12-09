@@ -311,6 +311,68 @@ defmodule PortfolixirWeb.DashboardAllocationWidgetsTest do
       assert Repo.get!(Dashboard, dashboard.id).lock_version == dashboard.lock_version
     end
 
+    # User story (Sprint 38 K3; board ux-design-2026-12-08-sprint38/02 ②,
+    # „Der Ring · 45 % mit Kante“; the chart language's rule 2):
+    # As the operator reading the allocation's ring,
+    # I want each piece a wash of its category's colour with its outer
+    # edge in the full colour, the legend's swatches in the full colour,
+    # so that the ring reads as the stacked chart's parts do, and two
+    # neighbours of one colour stay apart.
+    #
+    # Acceptance criteria:
+    # - Every piece (`path.sunburst-seg`) is filled in its colour and
+    #   carries no opacity of its own: its strength is the stylesheet's
+    #   token, the same for every piece (no position shaded lighter).
+    # - Each piece has one edge (`path.sunburst-seg__edge`), drawn after
+    #   every piece: an open arc in the piece's colour with no fill.
+    # - Each legend swatch is a top piece's colour, unweakened.
+    test "the ring draws each piece as a wash with its outer edge in the full colour",
+         %{conn: conn} do
+      world()
+      dashboard!([{"allocation", "row"}])
+
+      ring = conn |> open("/") |> doc() |> Floki.find("#dashboard-allocation svg.sunburst")
+      pieces = Floki.find(ring, "path.sunburst-seg")
+      edges = Floki.find(ring, "path.sunburst-seg__edge")
+
+      assert length(pieces) >= 4
+      assert length(edges) == length(pieces)
+
+      for {piece, edge} <- Enum.zip(pieces, edges) do
+        [fill] = Floki.attribute(piece, "fill")
+        assert Floki.attribute(piece, "fill-opacity") == []
+        assert Floki.attribute(piece, "opacity") == []
+        assert Floki.attribute(edge, "stroke") == [fill]
+        assert Floki.attribute(edge, "fill") == ["none"]
+        [d] = Floki.attribute(edge, "d")
+        assert d =~ ~r/^M [\d.]+ [\d.]+ A [\d.]+ [\d.]+ 0 [01] 1 [\d.]+ [\d.]+$/
+      end
+
+      # Every edge after every piece, so no wash covers a neighbour's edge.
+      kinds =
+        ring
+        |> Floki.find("path")
+        |> Enum.map(&(&1 |> Floki.attribute("class") |> List.first()))
+
+      assert kinds ==
+               List.duplicate("sunburst-seg", length(pieces)) ++
+                 List.duplicate("sunburst-seg__edge", length(edges))
+
+      fills = pieces |> Enum.flat_map(&Floki.attribute(&1, "fill")) |> MapSet.new()
+
+      swatches =
+        conn
+        |> open("/")
+        |> doc()
+        |> Floki.find("#dashboard-allocation .donut-legend .cat-swatch")
+        |> Enum.flat_map(&Floki.attribute(&1, "style"))
+
+      assert swatches != []
+
+      for "background:" <> color <- swatches,
+          do: assert(MapSet.member?(fills, color), color)
+    end
+
     # User story (Sprint 32 closing act, PR 2, coverage):
     # As the operator who works through the allocation on a dashboard,
     # I want a category's toggle, a slice of the sunburst and the

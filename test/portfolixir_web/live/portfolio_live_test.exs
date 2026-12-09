@@ -518,9 +518,12 @@ defmodule PortfolixirWeb.PortfolioLiveTest do
     # Two rings: the parent ring and the child ring at different radii.
     assert html =~ ~s(class="donut sunburst")
     assert html =~ ~s(fill="#10b981")
-    # The outermost ring carries the individual positions as shaded arcs
-    # (PP style): no in-chart text, the security name is the tooltip title.
-    assert html =~ ~s(fill-opacity)
+    # The outermost ring carries the individual positions (PP style): no
+    # in-chart text, the security name is the tooltip title. Since Sprint 38
+    # K3 (board 02 ②, the chart language's rule 2) every piece is one wash
+    # with its outer edge in the full colour, no position shaded lighter.
+    refute html =~ ~s(fill-opacity)
+    assert html =~ ~s(class="sunburst-seg__edge")
     assert html =~ "Tech ETF"
     assert html =~ "World ETF"
 
