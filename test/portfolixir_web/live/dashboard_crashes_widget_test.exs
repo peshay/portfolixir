@@ -17,6 +17,7 @@ defmodule PortfolixirWeb.DashboardCrashesWidgetTest do
     only: [base_world: 0, buy!: 3, create_security!: 1, deposit!: 3, put_quotes!: 2]
 
   alias Portfolixir.Actor
+  alias Portfolixir.Crashes
   alias Portfolixir.Settings
   alias PortfolixirWeb.Format
 
@@ -266,18 +267,29 @@ defmodule PortfolixirWeb.DashboardCrashesWidgetTest do
   #   dates, „since <start>, running“ for the running one.
   # - The companions: „Windows“, the number of windows GET /api/v1/crashes
   #   answers; „Lowest in the depot“, the newest window's lowest return,
-  #   the list's first entry; „Recovered“, „<n> of <m>“, the windows with a
-  #   recovered_on among all of them. „Katalog“ names the catalogue's.
+  #   the list's first entry; „Recovered“, „<n> of <m>“, the detected
+  #   windows with a recovered_on among the detected ones: a manual window
+  #   carries no recovery, so it counts in „Windows“ only. „Katalog“ names
+  #   the catalogue's.
   # - Each row's window and lowest security stand in a name slot of their
   #   own, the dates and the figure in a second part under them.
   test "„Crashes im Vergleich“ L: the newest window's fall as the figure, its companions, a two-line table",
        %{conn: conn} do
     crash_world!()
+
+    {:ok, _manual} =
+      Crashes.create_manual_window(Actor.owner_ui(), %{
+        name: "Synthetic Manual Leg",
+        start: ~D[2022-01-03],
+        trough: ~D[2022-10-12]
+      })
+
     {:ok, view, _html} = live(conn, "/")
     render_async(view)
 
     windows = api("/api/v1/crashes")
     listed = windows["detected"] ++ windows["manual"]
+    assert [_manual] = windows["manual"]
     running = Enum.find(windows["detected"], & &1["provisional"])
 
     ranking =
@@ -304,10 +316,11 @@ defmodule PortfolixirWeb.DashboardCrashesWidgetTest do
     assert text(tile(view, "[data-role='crashes-lowest'] dt")) == "Lowest in the depot"
     assert text(tile(view, "[data-role='crashes-lowest'] dd")) == percent(lowest["return"])
 
-    recovered = Enum.count(listed, &is_binary(&1["recovered_on"]))
+    detected = windows["detected"]
+    recovered = Enum.count(detected, &is_binary(&1["recovered_on"]))
 
     assert text(tile(view, "[data-role='crashes-recovered'] dd")) ==
-             "#{recovered} of #{length(listed)}"
+             "#{recovered} of #{length(detected)}"
 
     for row <- rows(view) do
       assert [_name] = Floki.find(row, "th [data-name-slot]")
