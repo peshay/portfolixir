@@ -397,11 +397,13 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   seines Tageswerts, in L die Wertlinie mit ihrem niedrigsten und höchsten
   Wert und ihren Daten, in XL (so in der Vorlage) das gestapelte Chart von
   Vermögen nach Kategorien; „Ganze Ansicht →“ öffnet das Chart in Vermögen
-  im selben Zeitraum. **Allokation und Drift** zeigt jede Kategorie der
-  obersten Ebene des Steuerungsbaums und Cash mit Ist- und Sollgewicht,
-  Drift mit Balken und, für die Kategorien ab ±5 pp, in der
-  Spalte „≈ zum Soll“ den Betrag, der jede Lücke schlösse (tiefere Ebenen
-  in der Zeile unter der Tabelle, „nur Anzeige, kein Auftrag“): die Drift
+  im selben Zeitraum. **Allokation und Drift** zeigt Ist und Soll als
+  zwei Anteilsbalken, jeden Teil in der Farbe seiner Kategorie, und
+  darunter jede Kategorie der obersten Ebene des Steuerungsbaums und Cash
+  mit Ist- und Sollgewicht, Drift mit Balken und, für die Kategorien ab
+  ±5 pp, in der Spalte „≈ zum Soll“ den Betrag, der jede Lücke schlösse;
+  unter der Tabelle die größten Abweichungen eine Ebene tiefer, höchstens
+  drei, jede mit Drift und Betrag („nur Anzeige, kein Auftrag“): die Drift
   in Geld mit umgekehrtem Vorzeichen (ADR-0023), nie ein Auftrag; der
   Plan, gegen den sie misst, steht im Fuß; „Ziele bearbeiten →“ öffnet
   den Allokations-Tab in Vermögen. **Snapshots** zeigt das Datum des letzten Snapshots, wie viele
