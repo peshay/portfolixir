@@ -122,7 +122,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Snapshots do
             <bdi :if={@item.size == "M"} class="widget-short__name" data-role="snapshots-name" data-name-slot><%= @latest.name %></bdi>
           </:line>
           <:companion :if={@item.size == "S" && @comparison}>
-            <Line.sparkline values={real_chain(@comparison)} role="snapshots-spark" />
+            <Line.sparkline id={"snapshots-spark" <> @uid} values={real_chain(@comparison)} role="snapshots-spark" />
           </:companion>
           <:companion :if={@item.size == "M" && @comparison}>
             <.companions comparison={@comparison} />

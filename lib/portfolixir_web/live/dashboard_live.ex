@@ -3184,7 +3184,7 @@ defmodule PortfolixirWeb.DashboardLive do
           </:figure>
           <:line><.period_change change={{@change, @item.period}} /></:line>
           <:companion :if={@item.size == "S" && is_map(@change)}>
-            <Line.sparkline values={Enum.map(@change.result.series, & &1.value)} role="total-spark" />
+            <Line.sparkline id={"total-spark" <> @uid} values={Enum.map(@change.result.series, & &1.value)} role="total-spark" />
           </:companion>
           <:companion :if={@item.size == "M"}>
             <.total_value_companions card={@card} change={{@change, @item.period}} />

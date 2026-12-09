@@ -167,7 +167,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
           </:figure>
           <:line><%= gettext("TTWROR · %{period}", period: @label) %><%= if @scope_label, do: " · " <> @scope_label %></:line>
           <:companion>
-            <Line.sparkline values={Enum.map(@result.series, & &1.value)} role="performance-spark" />
+            <Line.sparkline id={"performance-spark" <> @uid} values={Enum.map(@result.series, & &1.value)} role="performance-spark" />
           </:companion>
         </Widget.short>
       </:shared>
@@ -193,7 +193,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
         <div :if={@result} class="widget-figure" data-compact-role="performance">
           <strong class={["widget-figure__value num", sign_class(@result.ttwror)]}><%= percent(@result.ttwror) %></strong>
           <small class="widget-figure__sub"><%= gettext("TTWROR · %{period}", period: @label) %></small>
-          <Line.sparkline values={Enum.map(@result.series, & &1.value)} />
+          <Line.sparkline id={"performance-compact-spark" <> @uid} values={Enum.map(@result.series, & &1.value)} />
         </div>
       </:compact>
     </Widget.frame>
