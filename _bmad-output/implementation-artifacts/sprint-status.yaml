@@ -1,5 +1,5 @@
 # generated: 2026-07-25
-# last_updated: 2026-12-06 (Sprint 37 closed out; Sprint 32's note is in sprint-status-archive.yaml)
+# last_updated: 2026-12-09 (Sprint 38 closed out; Sprint 32's note is in sprint-status-archive.yaml)
 # project: portfolixir
 # project_key: NOKEY
 # tracking_system: file-system
@@ -42,7 +42,7 @@
 # requests, not assumed -- an issue's state lags the PR that fixes it.
 
 generated: 2026-07-25
-last_updated: 2026-12-06
+last_updated: 2026-12-09
 project: portfolixir
 project_key: NOKEY
 tracking_system: file-system
@@ -53,6 +53,25 @@ story_location: _bmad-output/implementation-artifacts
 # workflow §5). Entries up to Sprint 32 are in sprint-status-archive.yaml;
 # when this file passes 600 lines, its oldest entries move there too.
 # ---------------------------------------------------------------------------
+#
+# CLOSED OUT (2026-12-09, Sprint 38) -- one sprint PR, #1595, branch
+# claude/youthful-brahmagupta-nsk6ed; 52 commits with this close-out
+# against D-3's about 40 (28 build, 22 closing act, two records); no
+# shrink. OPEN, not merged at this record; closes #1587 #1593; refers to
+# #1579 (ask 1, with Sprint 39).
+# D-1: 1 PASS (chart_language.js on every starter and gallery tile, both
+# themes, row items included); 2 PASS (chart_language_css_test, attack
+# seen); 3 PASS (12 px in both fonts at 1200, 834 and 760 px); 4 PASS;
+# 5 PASS (the figure pass: every last point is the figure and the API's);
+# 6 PASS; 7 PASS; 8 PASS: every gate passes, no S1 at promotion.
+# Regressions the sprint introduced, counted apart: 26 (one S1, three S2,
+# 22 S3), 21 fixed on the branch, five S3 recorded (#1358). Older findings
+# fixed on the way: one; older S3 on #1358, #1362, #1366. No figure moves,
+# no migration, API and MCP unchanged. M: phoenix_ecto 4.7.1, MCP SDK
+# 2.5.0, phoenix_live_view 1.2.16 (advisory); declined decimal 3.2 (#1583)
+# and BMAD 7. Idea I66 captured. The browser job's limit is 40 (named).
+# Retrospective: sprint-38-retro-2026-12-09.md; UAT: uat-sprint38-2026-12-09/.
+# epics.md unchanged (no FR coverage moved).
 #
 # CLOSED OUT (2026-12-06, Sprint 37) -- one sprint PR, #1591, branch
 # claude/gallant-hypatia-gbyhor; 44 commits with this close-out against
