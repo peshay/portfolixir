@@ -203,15 +203,14 @@ async function stackPhone(browser) {
         const r = cell.getBoundingClientRect();
         return { text: cell.textContent.trim(), left: r.left, right: r.right };
       });
-      // The label's size in viewBox units, drawn at the svg's scale: CSS px.
-      const label = document.querySelector("#performance-figure-stack .chart-axis-labels text");
-      const svg = label.ownerSVGElement.getBoundingClientRect();
-      const scale = Math.min(svg.width / 960, svg.height / 320);
+      // The axis's values stand in the plot's gutter as HTML in the
+      // interface's type (the chart language, rule 5; Sprint 38 K3).
+      const label = document.querySelector("#performance-figure-stack .chart-plot__value");
       return {
         scroll: legend.scrollWidth - legend.clientWidth,
         page: document.documentElement.scrollWidth - width,
         outside: cells.filter((c) => c.right > Math.min(box.right, width) + 0.5 || c.left < box.left - 0.5),
-        axis: parseFloat(window.getComputedStyle(label).fontSize) * scale
+        axis: label ? parseFloat(window.getComputedStyle(label).fontSize) : null
       };
     });
     if (m.scroll > 0) errors.push(path + ": the legend scrolls " + JSON.stringify(m.scroll));
@@ -219,7 +218,7 @@ async function stackPhone(browser) {
     if (m.outside.length > 0) {
       errors.push(path + ": figures outside the legend " + JSON.stringify(m.outside));
     }
-    if (Math.abs(m.axis - 9) > 0.25) errors.push(path + ": the axis label is " + m.axis + " px");
+    if (m.axis === null || Math.abs(m.axis - 12) > 0.25) errors.push(path + ": the axis label is " + m.axis + " px");
   }
   // D5: a drill by keyboard leaves the focus on the breadcrumb's current
   // item, not on <body>.
