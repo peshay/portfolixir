@@ -505,7 +505,7 @@ const BARS = {
   // control measured is the period above the dashboard, at 1W.
   movers: {
     path: "/?period=1w",
-    wait: "#dashboard-movers .movers__grid, #dashboard-movers [data-role='movers-empty']",
+    wait: "#dashboard-movers .movers-l, #dashboard-movers [data-role='movers-empty']",
     roots: "[data-role='dashboard-period']",
     shows: [390, 1200],
     everyFamilyNamed: true,
@@ -567,9 +567,13 @@ function moversCard(page, width) {
         errors.push("at " + width + " px the price return is not the one ranking drawn: " + JSON.stringify({ a, b }));
       }
       if (!sideBySide(price)) errors.push("at " + width + " px the price return's halves are not side by side");
+      // Sprint 38 C3 (board 03 „Tops und Flops“ L): a half draws as many
+      // rows as fit whole, up to the read's seven; how many fit is
+      // test/browser/dashboard_lists.js's to measure, so this case holds
+      // the cap and that every row stays inside the card (below).
       for (const half of price.querySelectorAll("[data-half]")) {
         const n = [...half.querySelectorAll("li")].filter((li) => li.getBoundingClientRect().height > 0).length;
-        if (n > 4) errors.push("at " + width + " px a half shows " + n + " rows, more than four");
+        if (n > 7) errors.push("at " + width + " px a half shows " + n + " rows, more than seven");
       }
       inside("[data-role='movers-row'], [data-role='movers-figure']");
       const other = card.querySelector("[data-role='movers-switch'] input[value='contribution']");
