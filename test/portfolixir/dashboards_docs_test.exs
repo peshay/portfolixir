@@ -373,6 +373,100 @@ defmodule Portfolixir.DashboardsDocsTest do
     assert normalized("docs/de/guides/widgets.md") =~ "## Was jede Größe zeigt"
   end
 
+  # User story (Sprint 38 D1; ADR-0062's amendment of 2026-12-08, points 1
+  # and 2; the Sprint 38 plan's row D1):
+  # As the designer or the agent who builds the next plot or the next
+  # widget pass,
+  # I want DESIGN.md to carry the chart language as Sprint 38 built it,
+  # every `--chart-*` token app.css defines with its role, the plot's
+  # anatomy, the large tiles' new cells and the gates that hold them, with
+  # the earlier lines they replace marked at their place,
+  # so that one spec says how a plot is drawn, and no older line says
+  # otherwise unmarked.
+  #
+  # Acceptance criteria:
+  # - DESIGN.md has the amendment of 2026-12-09, „The chart language, and
+  #   the large tiles filled“, naming every `--chart-*` token that
+  #   app.css's chart-language region defines, the plot's two components,
+  #   its two hooks, the tick functions and both gates.
+  # - The lines it replaces carry „Replaced by the amendment of
+  #   2026-12-09“ at their place: the stack's opacities, its gutter of
+  #   2026-11-19, the content table's cells, the list of what was not
+  #   built yet and the note „Gesamtwert“ L drew whole.
+  # - The check's own attack: a token left out of the amendment is named.
+  test "DESIGN.md carries the chart language, its tokens and its gates, and marks what it replaces" do
+    design = chart_amendment(normalized(@design))
+
+    assert chart_token_gaps(design) == [], inspect(chart_token_gaps(design))
+
+    for expected <- [
+          "`PortfolixirWeb.Components.ChartPlot.course/1`",
+          "`ChartPlot.frame/1`",
+          "`PlotSpanLabels`",
+          "`PlotBoxLabels`",
+          "`ChartAxis.plot_ticks/3`",
+          "`ChartAxis.plot_log_ticks/3`",
+          "`test/invariants/chart_language_css_test.exs`",
+          "`test/browser/chart_language.js`",
+          "`@container tile`"
+        ] do
+      assert design =~ expected, "DESIGN.md's amendment of 2026-12-09 lacks #{expected}"
+    end
+
+    whole = normalized(@design)
+
+    for anchor <- [
+          "at `fill-opacity: 0.75`, a little lighter)",
+          "`.stack-band` fills at `fill-opacity: 0.8`",
+          "its swatches sit at `opacity: 0.8`",
+          "### ② The stacked chart's gutter",
+          "„Gesamtwert“ at L and „Verkaufsrückblick“ as „Zeile“ draw the whole note.",
+          "| Crash-Chart (`crash_chart`) | L · XL |",
+          "| Bitcoin-Zyklus (`bitcoin_cycle`) | L · XL |",
+          "**Not built yet:**"
+        ] do
+      assert replaced_after?(whole, anchor),
+             "no „Replaced by the amendment of 2026-12-09“ after #{anchor}"
+    end
+
+    attack = String.replace(design, "`--chart-band`", "`--chart-gone`")
+    assert "--chart-band" in chart_token_gaps(attack)
+  end
+
+  defp chart_amendment(text) do
+    from = "## Amendment 2026-12-09 — The chart language, and the large tiles filled"
+    assert text =~ from, "DESIGN.md has no #{from}"
+    [_, rest] = String.split(text, from, parts: 2)
+    rest
+  end
+
+  # The `--chart-*` tokens app.css's chart-language region defines that the
+  # amendment does not name.
+  defp chart_token_gaps(design) do
+    css = File.read!("priv/static/app.css")
+    [_, rest] = String.split(css, "/* --- chart language: begin", parts: 2)
+    [region, _] = String.split(rest, "/* --- chart language: end --- */", parts: 2)
+
+    ~r/(--chart-[a-z-]+)\s*:/
+    |> Regex.scan(region, capture: :all_but_first)
+    |> List.flatten()
+    |> Enum.uniq()
+    |> Enum.reject(&String.contains?(design, "`#{&1}`"))
+  end
+
+  # The marker stands within a few lines after the replaced line.
+  defp replaced_after?(text, anchor) do
+    case String.split(text, anchor, parts: 2) do
+      [_, rest] ->
+        rest
+        |> String.slice(0, 900)
+        |> String.contains?("Replaced by the amendment of 2026-12-09")
+
+      _absent ->
+        false
+    end
+  end
+
   defp content_amendment do
     text = normalized(@design)
     from = "## Amendment 2026-12-03 — One content per size"

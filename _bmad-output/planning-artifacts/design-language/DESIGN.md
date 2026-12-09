@@ -9667,7 +9667,9 @@ and the MCP tools answer, for the section's period and the page's view.
    sweeps diagonally through the bands between. Every band draws its part
    above zero and its part below zero as separate areas (the second
    `path.stack-band--negative`, `data-part="negative"`, at
-   `fill-opacity: 0.75`, a little lighter); a band that changes sign is
+   `fill-opacity: 0.75`, a little lighter) *(Replaced by the amendment of 2026-12-09: the
+   part below zero takes the same wash as the part above)*; a band that
+   changes sign is
    drawn first, next to the zero line, so its two areas meet there, and
    the zero line (`.chart-zeroline`) is drawn whenever the axis goes below
    zero. No band's edge crosses another's on any day, pinned on the SVG the
@@ -9681,6 +9683,10 @@ and the MCP tools answer, for the section's period and the page's view.
    it nearly as strong as the part above). A clickable band's hover keeps
    `opacity: 0.85`, which multiplies with the fill and lands at 0.68. The
    same in both themes and in the privacy mode, which hides no band.
+   *Replaced by the amendment of 2026-12-09 (Sprint 38 K3): every band is a wash
+   at `--chart-part-wash` (45 %) with its edge in the full colour, the
+   hover `--chart-part-hover`, drawn on `ChartPlot.frame/1` with its
+   values in a gutter beside the plot, at 12 px in the interface's type.*
 3. **The legend as a table** (`#stack-legend`), beside the chart from
    900 px of the section's width (a container query), under it below:
    swatch and name, **Value** on the window's last day, **Share**,
@@ -9693,7 +9699,8 @@ and the MCP tools answer, for the section's period and the page's view.
    2026-11-12 (Sprint 29 P2, I33):* its swatches sit at `opacity: 0.8`,
    the bands' own, so each still matches its band
    (`.stack-legend:not(.lines-legend) .stack-swatch`); the TTWROR lines'
-   legend keeps its swatches opaque, as its lines are.
+   legend keeps its swatches opaque, as its lines are. *Replaced by the amendment of 2026-12-09:
+   a swatch carries the band's full colour (rule 2).*
 4. **The basis line** *(amended 2026-11-09, Sprint 28 S2; #1366, plan
    amendment D-A4, board 07 ② and ③; I1)*: one line,
    `[data-role=stack-basis-line]` — what the chart shows („Marktwert je
@@ -9854,7 +9861,9 @@ blocks for A and B), `.stack-crumbs`, `.stack-figure` (the container),
 shared chart's rule (`.stack-chart .chart-axis-labels text`: muted, mono,
 `calc(9px * var(--chart-upx, 1))`), the `ChartScale` hook writes
 `--chart-upx` and `data-axis-inside` on `.stack-figure__chart` with
-`ChartCrosshair`'s measurement (D1). `.stack-legend__drill`,
+`ChartCrosshair`'s measurement (D1). *Replaced by the amendment of 2026-12-09 for
+the Value series: its values and dates are `ChartPlot.frame/1`'s HTML
+gutter and date row; the TTWROR lines keep this rule.* `.stack-legend__drill`,
 `.stack-crumbs a` and the breadcrumb's current item draw the house focus
 ring, and after a drill, or the way back, the focus moves to the current
 item (`#stack-crumbs-current`, `tabindex="-1"`), never to `<body>` (D5).
@@ -11217,6 +11226,9 @@ stack names that width in `data-axis-inside-below="492"` and the
 `ChartScale` hook moves its values inside only below it (or when a value is
 wider than the gutter); every other chart keeps 760. The lines chart
 („% (TTWROR)“) keeps 56: its values are short percents.
+*Replaced by the amendment of 2026-12-09 (Sprint 38 K3): the stack's values
+stand in the plot's gutter outside it at every width, never inside; the
+lines chart keeps the rule above.*
 
 ### ③ A band below zero, shallower than one step
 
@@ -11349,7 +11361,8 @@ compact targets below say what the closing act built.
   „Bitcoin-Zyklus“, `.widget--single-form`) draws its whole body here —
   in the widget the card names its security in a 13 px sub-line, no
   heading of its own, and the frame's footer holds „Ganze Ansicht →“ to
-  its chart (DS5).
+  its chart (DS5). *Replaced by the amendment of 2026-12-09: „Bitcoin-Zyklus“
+  draws its own picture on the shared plot, no card.*
 - **The body, in two forms**: the wide form (`div.widget__wide`,
   `data-form="wide"`), drawn at the item's size on the grid, and the
   compact form (`div.widget__compact`, `data-form="compact"`), the kind's
@@ -11671,7 +11684,9 @@ still draws its own body with the pieces it had.
    centre 0 marked, a plus to the right in {colors.positive}, a minus to
    the left in {colors.danger}, **the largest listed fills 45 %**;
    aria-hidden, the figure carries sign and colour. **Kept in the compact
-   forms**, where `.drift-bar` gives way under 560 px.
+   forms**, where `.drift-bar` gives way under 560 px. *Amended by the
+   amendment of 2026-12-09 (rule 6): one zero mark across the track, the
+   fill's free end round, its colours `--chart-gain` and `--chart-loss`.*
 6. **The warning line** (`Widget.warning/1`, the frame's `:warning`
    slot): one line in the footer, „⚠ 3 nicht in der Summe“ and a link
    named for where it is explained, 13 px in {colors.warning}; never a
@@ -11723,7 +11738,7 @@ footer's link wordings and the wide head's title rule; the rest stands.
 | **Snapshots** | the date the anatomy's figure, 28 px at S, the hero at M (5). |
 | **Allokation und Drift** | „≈ zum Soll“ a fifth column of the table, the deeper levels' amounts on the line under it with „nur Anzeige, kein Auftrag“ (ADR-0023; 8); the plan the footer's scope (2). |
 | **Crashes im Vergleich** | the switch „Im Depot · Katalog“ in the head (9); a row a window, its dates on one line, the lowest security cut to one line. |
-| **Bitcoin-Zyklus** | „… keine Prognose“ behind ⓘ only (2); XL draws the security's chart on the range „Zyklus“, the whole tile wide, its bands labelled; the compact forms keep the card (L3). |
+| **Bitcoin-Zyklus** | „… keine Prognose“ behind ⓘ only (2); XL draws the security's chart on the range „Zyklus“, the whole tile wide, its bands labelled; the compact forms keep the card (L3). *Replaced by the amendment of 2026-12-09.* |
 | **Verkaufsrückblick** | the basis behind ⓘ (2); what it leaves out the footer's first line (3). |
 | **Crash-Chart** | the title the kind's alone, the benchmark a line under it (1); the plot fills the tile (L3). |
 | **Erholer nach Crashes** | the switch in the head (9); a bar under every row, scaled to its list's largest; XL three lists side by side (L3). |
@@ -11897,7 +11912,8 @@ no list.
   the whole note in a `.visually-hidden` block for a screen reader:
   „Gesamtwert“ at S and M („Nicht alles enthalten“) and
   „Verkaufsrückblick“ at L („⚠ 2 Verkäufe fehlen bei den Trades“). „Gesamtwert“
-  at L and „Verkaufsrückblick“ as „Zeile“ draw the whole note.
+  at L and „Verkaufsrückblick“ as „Zeile“ draw the whole note. *Replaced by the amendment of 2026-12-09
+  for „Gesamtwert“ L, which says its note in brief as S and M do.*
 - **Measured** by the same walk, at 1200, 834, 760 and 393 px, in Inter
   and DejaVu Sans, „Zeile“ included: a text outside a name slot that is
   cut at its box's edge, held by an active ellipsis or a line clamp, or
@@ -11916,24 +11932,24 @@ the section as its screen draws it, its own narrow layout on a phone.
 
 | Kind (`key`) | Sizes | S | M | L | XL |
 |---|---|---|---|---|---|
-| Gesamtwert (`total_value`) | S · M · L | f the total and its currency (24 px) · l the period's TTWROR · c the value's course in miniature · ft what the total leaves out in brief, „In Vermögen →“ | f, l as S · c the period's result, its IRR (under a year the period's MWR), the cash quote · ft as S | the total, its change and the value's course over the period · ft the whole note with its names, „In Vermögen →“ | — |
+| Gesamtwert (`total_value`) | S · M · L | f the total and its currency (24 px) · l the period's TTWROR · c the value's course in miniature · ft what the total leaves out in brief, „In Vermögen →“ | f, l as S · c the period's result, its IRR (under a year the period's MWR), the cash quote · ft as S | the total, its change and the value's course over the period · ft the whole note with its names, „In Vermögen →“ *(Replaced by the amendment of 2026-12-09.)* | — |
 | Datenqualität (`data_quality`) | S · M · L | f the count of open points · l the most severe finding's short line, linked to its list · ft „Wertpapiere prüfen →“ | f as S · l the counts by severity („2 Probleme · 1 Achtung · 2 Hinweise“) · b the three most severe as counted lines, each linked · ft as S | h the severities in words · b every finding with its sentence, what it does to the total under it · ft as S | — |
 | Fällig (`due`) | S · M | f the next date · l its security (a name slot) · ft „+n weitere“, or the short basis | f as S · l its security and kind of event · b the next three dates with their securities · ft as S | — | — |
 | Abseits des Ziels (`off_target`) | S · M · L | f the count of categories · l „außerhalb ±5 pp“ · ft „In Vermögen →“ | f as S · l the threshold and the plan · b the three largest drifts in pp, worst by money first · ft as S | l the view, the plan and the tree · b every category with its drift as a bar and in money · ft as S | — |
-| Wertentwicklung (`performance`) | S · L · XL · Zeile | headed „Rendite“ · f the period's TTWROR · l its basis · c the course in miniature · ft „Ganze Ansicht →“ | — | f the TTWROR and the end value · b the value's course with its lowest and highest value | headed „Wertentwicklung nach Kategorien“ · b the course stacked by category with its legend |
-| Tops und Flops (`movers`) | S · M · L | f the highest price return · l its name · c the lowest as one row · ft „In Vermögen →“ | no figure: b from the figure's track, the three highest and the three lowest price returns with their bars | h the switch „Kursrendite · Beitrag“ · b the highest and the lowest, four a half with their bars, „+n weitere“ | — |
+| Wertentwicklung (`performance`) | S · L · XL · Zeile | headed „Rendite“ · f the period's TTWROR · l its basis · c the course in miniature · ft „Ganze Ansicht →“ | — | f the TTWROR and the end value · b the value's course with its lowest and highest value *(Replaced by the amendment of 2026-12-09.)* | headed „Wertentwicklung nach Kategorien“ · b the course stacked by category with its legend *(Replaced by the amendment of 2026-12-09.)* |
+| Tops und Flops (`movers`) | S · M · L | f the highest price return · l its name · c the lowest as one row · ft „In Vermögen →“ | no figure: b from the figure's track, the three highest and the three lowest price returns with their bars | h the switch „Kursrendite · Beitrag“ · b the highest and the lowest, four a half with their bars, „+n weitere“ *(Replaced by the amendment of 2026-12-09.)* | — |
 | Snapshots (`snapshots`) | S · M | f the real TTWROR since the latest snapshot · l its date and how many · c the course in miniature · ft „Vergleichen →“ | f the same, 34 px · l „seitdem“, the date and the snapshot's name · c the frozen holdings' return, the trading costs since, the securities left out | — | — |
-| Allokation und Drift (`allocation_drift`) | L | — | — | no figure: b the top level's table, Ist, Soll, Drift with its bar, „≈ zum Soll“ · ft the plan, „Ziele bearbeiten →“ | — |
-| Crashes im Vergleich (`crashes`) | L | — | — | h the switch „Im Depot · Katalog“ · b the windows' table: name and dates, the benchmark's fall, the lowest return with its name, „Erholt“ · ft the benchmark, „Alle Fenster →“ | — |
-| Bitcoin-Zyklus (`bitcoin_cycle`) | L · XL | — | — | b the card „‹Name›-Zyklus“ per security with the cycle view · ft „Ganze Ansicht →“ | L, and the first security's chart on the range „Zyklus“ with its bands |
+| Allokation und Drift (`allocation_drift`) | L | — | — | no figure: b the top level's table, Ist, Soll, Drift with its bar, „≈ zum Soll“ · ft the plan, „Ziele bearbeiten →“ *(Replaced by the amendment of 2026-12-09.)* | — |
+| Crashes im Vergleich (`crashes`) | L | — | — | h the switch „Im Depot · Katalog“ · b the windows' table: name and dates, the benchmark's fall, the lowest return with its name, „Erholt“ · ft the benchmark, „Alle Fenster →“ *(Replaced by the amendment of 2026-12-09.)* | — |
+| Bitcoin-Zyklus (`bitcoin_cycle`) | L · XL | — | — | b the card „‹Name›-Zyklus“ per security with the cycle view · ft „Ganze Ansicht →“ *(Replaced by the amendment of 2026-12-09.)* | L, and the first security's chart on the range „Zyklus“ with its bands *(Replaced by the amendment of 2026-12-09.)* |
 | Verkaufsrückblick (`sale_review`) | L · Zeile | — | — | no figure: b the five newest closed trades · ft the warning in brief, „Alle Trades →“ | — |
 | Abstand zum Hoch (`distance_to_high`) | L · XL | — | — | no figure: b five held securities by their distance to the 52-week high, with the largest drawdown · ft „Wertpapiere →“ | eight rows |
-| Crash-Chart (`crash_chart`) | L · XL | — | — | l the benchmark and its date · b the closes with the windows shaded and named, the first, lowest, highest and last close under them · ft „Alle Fenster →“ | as L, the full width |
+| Crash-Chart (`crash_chart`) | L · XL | — | — | l the benchmark and its date · b the closes with the windows shaded and named, the first, lowest, highest and last close under them · ft „Alle Fenster →“ *(Replaced by the amendment of 2026-12-09.)* | as L, the full width *(Replaced by the amendment of 2026-12-09.)* |
 | Erholer nach Crashes (`rebounders`) | L · XL | — | — | h the switch „Im Depot · Katalog“ · b the last three ended windows side by side, three rebounders each with their bars · ft „Alle Fenster →“ | five each |
 | Kennzahlen des Portfolios (`key_figures`) | M · Zeile | — | the volatility, the maximum drawdown and the risk-adjusted return side by side · ft „Ganze Ansicht →“ | — | — |
 | Klumpenrisiko (`concentration`) | S · Zeile | f the HHI · l its band · c the band's track · ft „Ganze Ansicht →“ | — | — | — |
 | Kennzahlen (`wealth_key_figures`) | S · M · Zeile | f the total incl. cash · l its split into securities and cash · ft „Ganze Ansicht →“ | f as S · l the split in words · c the period's result, TTWROR and IRR | — | — |
-| Beitrag je Position (`contribution`) | L · XL · Zeile | — | — | no figure: b the five largest contributions with their bars · ft „Ganze Ansicht →“ | the eight largest in two columns of four, each with its start and end value |
+| Beitrag je Position (`contribution`) | L · XL · Zeile | — | — | no figure: b the five largest contributions with their bars · ft „Ganze Ansicht →“ *(Replaced by the amendment of 2026-12-09.)* | the eight largest in two columns of four, each with its start and end value |
 | Verrechnungskonten (`cash_accounts`) | S · Zeile | headed „Cash“ · f the view's cash · l how many accounts and the cash quote · ft „Ganze Ansicht →“ | — | — | — |
 
 The kinds drawn only at „Zeile“, each the section of its screen:
@@ -11964,7 +11980,10 @@ The kinds drawn only at „Zeile“, each the section of its screen:
   period's result and its basis) over its list; Crash-Chart's first,
   lowest and highest close as companions; Kennzahlen des Portfolios M's
   volatility as the figure with its basis on the line (it draws the
-  three figures side by side in its body).
+  three figures side by side in its body). *Replaced by the amendment of
+  2026-12-09: Sprint 38 built every item of this list but „Kennzahlen des
+  Portfolios“ M, which Sprint 39 takes; „Wertentwicklung“ L's companions
+  are board 03's (the IRR, the net inflows, the end value).*
 - **„Kennzahlen“ overlaps „Gesamtwert“** at S and M; recorded, not
   changed (removing a size needs a migration of stored items).
 
@@ -12270,3 +12289,314 @@ the categories' weights, and the view keeps its own.
 Measured by `test/browser/plan_cash_row.js` at 1200, 901 and 390 px, in
 Inter and in DejaVu Sans, on the German page under a 69-character view
 name, with a plan, on an archived version and without a plan.
+
+## Amendment 2026-12-09 — The chart language, and the large tiles filled *(Sprint 38 K1 to K5, C1 to C3, FR-60; ADR-0062's amendment of 2026-12-08, points 1 and 2; boards 02 and 03 of `mockups/ux-design-2026-12-08-sprint38/`, as adopted; plan D-1)*
+
+Sprint 38 drew every plot a widget draws in one idiom, and filled the
+large tiles of the dashboards the app opens first. This amendment says
+what the build draws, read from the code on the sprint branch:
+`PortfolixirWeb.Components.ChartPlot.course/1` and `ChartPlot.frame/1`
+(`lib/portfolixir_web/components/chart_plot.ex`), `ChartAxis`
+(`chart_axis.ex`), the region of `priv/static/app.css` between
+`/* --- chart language: begin (Sprint 38 K1) --- */` and
+`/* --- chart language: end --- */`, the blocks `S38 K1` to `S38 C3` at
+the end of `app.css`, and the widgets. **Where the build and board 02 or
+03 differ, the build is named below and the code is the truth.**
+
+**It replaces**, each marked „*Replaced by the amendment of 2026-12-09*“
+at its place:
+
+- of 2026-11-07 (the stacked value chart), the bands' strengths
+  (`fill-opacity` 0.8, the part below zero 0.75 and then 0.6, the hover's
+  0.85), the legend's swatches at `opacity: 0.8`, and the axis values in
+  9 px monospace inside the plot's view box (the `ChartScale` hook,
+  `--chart-upx`) for the Value series. The TTWROR series' lines chart
+  (`StackedChart.lines/1`) is not on the language yet and keeps its axis;
+- of 2026-11-19 (the Wealth polish pass), ② the stack's 88-unit gutter
+  and `data-axis-inside-below`;
+- of 2026-11-21, the cycle card „‹Name›-Zyklus“ as the body of
+  „Bitcoin-Zyklus“;
+- of 2026-11-26, „Kind by kind“'s „Bitcoin-Zyklus“ XL drawing the
+  security's chart on the range „Zyklus“;
+- of 2026-12-03, the content table's cells for „Gesamtwert“ L,
+  „Wertentwicklung“ L and XL, „Tops und Flops“ L, „Allokation und Drift“
+  L, „Crashes im Vergleich“ L, „Bitcoin-Zyklus“ L and XL, „Crash-Chart“ L
+  and XL and „Beitrag je Position“ L; „Left out, never cut“'s „„Gesamtwert“
+  at L … draw the whole note“; and the list „Not built yet“.
+
+The 180 px course the L tiles drew (`Line.chart/1` and its `.widget-line`
+rules) was never written here; it is gone, with no caller left.
+
+### The eight rules, as built *(board 02 A; ADR-0062's amendment of 2026-12-08, point 1)*
+
+1. **A course** is one line in the accent colour (`--chart-series`),
+   `--chart-line` (2 px) wide, round caps and joins, over an area that
+   fades from `--chart-area-top` (24 %) at the line to `--chart-area-foot`
+   (nothing) at the plot's foot, with a dot on its last value. **An S's
+   miniature** (`Line.sparkline/1`: „Gesamtwert“ S, „Wertentwicklung“ S
+   and its compact form, „Snapshots“ S) is the same drawing at
+   `--chart-line-mini` (1.5 px), with its fading area, no axis and no dot.
+   A course is never coloured by the period's sign.
+2. **Parts of a whole** — the stacked chart's bands (Wealth's Value
+   series and „Wertentwicklung nach Kategorien“ XL) and the allocation's
+   ring — are a wash of the part's own colour at `--chart-part-wash`
+   (45 %) with an edge in the full colour, `--chart-part-edge` (1.5 px):
+   a band's upper edge (a band below zero, its foot), a piece's outer
+   arc. **A small mark carries the full colour**: a legend's swatch, the
+   share bars of „Allokation und Drift“ L. Every part has its legend row;
+   a colour never names a part alone.
+3. **A marked span of time** is a wash with an edge at its start and its
+   end, never a block: a crash window in `--chart-span` at
+   `--chart-span-wash` (12 %), a running one at
+   `--chart-span-running-wash` (20 %); an analog band of „Bitcoin-Zyklus“
+   a box, a window in time by a range in price, in the quiet
+   `--chart-band` with the same strengths, so it never reads as a crash.
+   **What is estimated is dashed, and nothing else is**: an estimated
+   span's edges and the estimated next halving's mark. A span's name
+   stands on the plot only where it fits whole and crosses no rule (the
+   hooks below); a line under the plot names every span.
+4. **Horizontal hairlines at round values**, solid, in `--chart-rule`,
+   `--chart-edge` (1 px), non-scaling. Their values stand in a gutter
+   outside the plot, never on a line or an area. The zero line of the
+   stacked chart is drawn over its bands in `--chart-zero`.
+5. **Type in a plot** is the interface's type (`--font-sans`) at
+   `--chart-type` (12 px), tabular figures, weight 400, in `--chart-text`
+   (a span's or a box's name 600). Every value, date and name is HTML
+   beside, under or over the plot, never SVG text, so it never scales.
+   No monospace, no text in a line's colour.
+6. **A signed bar** (`Widget.bar/1`, under every list of comparable
+   figures: „Tops und Flops“ M and L, „Beitrag je Position“, „Erholer
+   nach Crashes“) is 6 px high on a track in `--chart-track`, with one
+   zero mark across it (1 × 10 px, `--chart-zero`); its fill runs from
+   zero in `--chart-gain` or `--chart-loss`, its free end round; the
+   largest figure listed fills 45 % of the track. The gain and loss
+   colours belong to figures and to these bars, never to a course.
+7. **One role, one token.** Every colour and opacity a plot rule paints
+   with is a `--chart-*` token in the region; the tokens are defined on
+   `:root`, `[data-theme]` and `[data-accent]`, so they follow the theme
+   and the accent, and the colour system (idea I48) changes their values
+   and no drawing. A part's own colour is data and stays inline (the
+   category's colour, cash, the unassigned rest); its strength is the
+   token's.
+8. **A plot fills its slot, and its type never scales.** The geometry is
+   drawn in a box stretched to the plot's area
+   (`preserveAspectRatio="none"`, every stroke `vector-effect:
+   non-scaling-stroke`), the figure is `height: 100%` of the slot it
+   stands in, and the text around it keeps its size at every width. Where
+   rule 8's technique is concerned, the plan's D-4 let the build change
+   it; it did not.
+
+### The tokens *(`app.css`, the chart language's region)*
+
+| Token | Value | Role |
+|---|---|---|
+| `--chart-series` | `var(--color-accent)` | the course, its area's colour, the last value's dot; the cycle legend's course swatch |
+| `--chart-area-top` | `0.24` | the area's strength at the line |
+| `--chart-area-foot` | `0` | the area's strength at the plot's foot |
+| `--chart-part-wash` | `0.45` | a part's wash: a band, a piece of the ring |
+| `--chart-part-edge` | `1.5px` | a part's full-colour edge |
+| `--chart-part-hover` | `0.62` | the wash under the pointer: a band that sets a filter, a piece of the ring |
+| `--chart-part-other` | `var(--color-chart-other)` | „Sonstige“, the stack's rest band and its edge |
+| `--chart-span` | `var(--color-danger)` | a crash window's wash and edges; its legend swatch |
+| `--chart-span-wash` | `0.12` | a span's and a box's wash |
+| `--chart-span-running-wash` | `0.2` | a running span's and a running box's wash |
+| `--chart-band` | `var(--color-text-muted)` | an analog band's wash and edges (Sprint 38 K5) |
+| `--chart-mark` | `var(--color-warning)` | a halving's rule across the plot (K5) |
+| `--chart-track` | `var(--color-border)` | the track of a signed bar and of a share bar |
+| `--chart-rule` | `var(--color-border)` | the hairlines; the day's mark on the cycle's picture |
+| `--chart-zero` | `color-mix(in oklab, var(--color-text-muted) 60%, transparent)` | the stack's zero line and the signed bar's zero mark (see below) |
+| `--chart-gain` | `var(--color-positive)` | a signed bar's fill for a plus (C3) |
+| `--chart-loss` | `var(--color-danger)` | a signed bar's fill for a minus (C3) |
+| `--chart-text` | `var(--color-text-muted)` | the plot's type: values, dates, names, the legends |
+| `--chart-surface` | `var(--color-chart-surface)` (`#ffffff` light, `#131a23` dark) | the dot's 2 px ring, the gap between two pieces of the ring and between two parts of a share bar |
+| `--chart-line` | `2px` | a course |
+| `--chart-line-mini` | `1.5px` | an S's miniature |
+| `--chart-edge` | `1px` | a hairline, a span's or a box's edge, a mark |
+| `--chart-type` | `12px` | the plot's type |
+
+**`--chart-zero` is defined twice** in the region: K3 set it to
+`var(--color-border-strong)` for the stack's zero line, and C3 later to
+the muted mix above for the bar's zero mark, on the same selectors. The
+later one is in force for both, so the stack's zero line is the muted
+mix; the table states the value in force. Recorded as a finding of the
+sprint, not changed here.
+
+### The plot's anatomy *(`ChartPlot.course/1`; K1, K4, K5)*
+
+A `figure.chart-plot` (`role="img"`, named by the caller's `label`, its
+parts `aria-hidden`), a grid of two columns and two rows:
+
+- **The gutter** (`.chart-plot__y`, column 1): the values of the
+  hairlines, right-aligned, as wide as the widest of them (a hidden sizer
+  holds them all), each centred on its hairline. The values come from
+  `ChartAxis.plot_ticks/3`: about four, in round steps (1, 2, 2.5 or 5
+  times a power of ten), the range widened to the step's multiples at or
+  around the lowest and highest value, and to 0 with `from_zero`. A log
+  axis (`scale: :log`) takes `ChartAxis.plot_log_ticks/3`: the powers of
+  ten, or with them 3×, or 2× and 5×, whichever is closest to the count,
+  and round linear steps for a narrow range. A money axis prints whole
+  amounts at the step's places; a percent axis signs its values („+5,0 %“,
+  „−2,5 %“, „0,0 %“).
+- **The area** (`.chart-plot__area`, column 2): one SVG, a 1000 × 1000
+  box stretched to it, holding from the back: the spans, the boxes, the
+  hairlines, the marks, the course's area (a gradient per plot) and the
+  course. Over it, HTML: **the dot** on the last value (8 px, a 2 px ring
+  in `--chart-surface`), and at XL of „Bitcoin-Zyklus“ the boxes' names.
+  The figure keeps 6 px at its right and half a line at its top, so the
+  dot and the top value stand whole (K1's fix of the first slice).
+- **The dates** (`.chart-plot__x`, under the area): month starts over a
+  period longer than two months (a year's first month by its year over
+  more than eighteen months), else every n-th day; at most five, none
+  within 6 % of an end. A caller may name its own (`dates`: the
+  halvings' months, „≈“ before an estimated one); one at an edge is
+  anchored there.
+- **The label row** (`has-labels`, a row above the area; K4): a span the
+  caller names (`label`) has its name in a room from its start to the
+  next named span's start or its own end. The server draws every name
+  hidden; the hook **`PlotSpanLabels`** (`layout_view.ex`) marks
+  `data-fits` on each name whose words fit its room whole, again on a
+  resize, once the fonts are in and after each patch. A name that does
+  not fit is absent, never cut; without script none stands, and the
+  legend still names every span. The crash chart names a window whose
+  start it draws (the running one „läuft ‹Fall›“, an unnamed one its
+  fall); one that began before the period has none.
+- **Marks and boxes** (K5): `marks` are rules across the plot at a date
+  (`--chart-mark`, the estimated one dashed, the day's in
+  `--chart-rule`); `boxes` are windows in time by ranges in price, whose
+  prices widen the value axis. A box's name waits hidden with its places
+  (right of the box, left, above, under); the hook **`PlotBoxLabels`**
+  sets it at the first where it stands whole inside the area, across no
+  rule (a hairline, a mark, a box's edge) and over no wash, other name,
+  the dot or the course, with a fifth of its width to spare so DejaVu
+  Sans fits where Inter did; else it is absent and the tile's companions
+  carry it.
+- **`ChartPlot.frame/1`** (K3) is the same frame around geometry its
+  caller draws in its own units (`box`): the stacked chart keeps its
+  960 × 320 units, so the Total line „ab 0“ (I43) lands where it did; the
+  zero line lies over the caller's geometry, the other hairlines under
+  it; dates are placed by date.
+- **Fewer than two points draw nothing**; the caller says so in one
+  quiet line in the body: „Ein Tag: keine Linie“, „Kein Tag in diesem
+  Zeitraum: keine Linie“ (`Line.too_few_days/1`), „Weniger als zwei
+  Schlusskurse seit dem Halving: kein Bild.“
+- **The privacy mode**: an axis of amounts keeps its hairlines and draws
+  no value, and the dot carries no `data-value`; a percent axis keeps its
+  values, as every ratio does.
+- **Floats exist only as coordinates**; every value reaches the plot as a
+  `Decimal`, and the course's points are thinned to about 300 with the
+  first, last, lowest and highest kept (`Line.thin/1`, the crash chart's
+  and the cycle's own).
+
+### The large tiles, as built *(board 03; ADR-0062's amendment of 2026-12-08, point 2)*
+
+Every figure is the kind's own read; no tile computes one anew (plan
+D-6), and the API and the MCP companion did not change. The cells below
+replace those of the amendment of 2026-12-03 for these kinds and sizes;
+its other cells stand.
+
+| Kind (`key`) | Size | Figure · line | Companions | Body | Footer |
+|---|---|---|---|---|---|
+| Gesamtwert (`total_value`) | L | the total and its currency (the 34 px hero) · the period's TTWROR | the M's three: the period's result, its IRR (under a year its MWR), the cash quote | the value's course with its money axis, filling the body; its last point the performance read's end value | the note in brief („Nicht alles enthalten“), the whole note in its tooltip and for a screen reader; the view; „In Vermögen →“ |
+| Wertentwicklung (`performance`) | L | the TTWROR, by its sign · „TTWROR · ‹from› – ‹to›“ | the IRR (under a year the MWR), „Zuflüsse netto“, „Endwert“ | the cumulative TTWROR's course in percent, from zero; its last point the figure | the view, „Ganze Ansicht →“ |
+| Wertentwicklung (`performance`) | XL | none · „Wert · Ebene Kategorien · ‹TTWROR› TTWROR in ‹Zeitraum›“ | — | the stacked chart (rule 2) at the body's full height, beside the legend table from a 600 px body, under it below; the basis line under the table | as before |
+| Allokation und Drift (`allocation_drift`) | L | — | — | „Ist“ and „Soll“ as two share bars (rule 2's small marks), a part per table row above zero, the rest the track; the top level's table, a swatch in each row; „Größte Abweichungen darunter“, at most three categories one level down off by ±5 pp or more, each with its drift and its „≈ zum Soll“; the note on one line, „≈ zum Soll: nur Anzeige, kein Auftrag“ | the plan, „Ziele bearbeiten →“ |
+| Tops und Flops (`movers`) | L | — | — | the switch „Kursrendite · Beitrag“ in the head; the highest and the lowest side by side, as many rows a half as stand whole: seven (`limit: 7` on the movers read), a row with a second line counted as one and a half (on „Tag“ four); each row a name, its figure and its signed bar; one line for the rest and for what has no figure | as before |
+| Beitrag je Position (`contribution`) | L | the period's result with its currency, by its sign · „Ergebnis der Periode · Summe aller Beiträge“ | — | the six largest contributions with their signed bars; „n weitere in der Liste“ | as before |
+| Crashes im Vergleich (`crashes`) | L | the benchmark's return in the newest window (the running one first) · the benchmark, the window and its dates | „Fenster“ (all the read answers), „Tiefstes im Depot“ or „im Katalog“, „Erholt“ („0 von 2“) | the four newest windows, two lines a row: the window's and the lowest security's name on one line each (name slots), the dates („start → low“) and the lowest's figure whole on the second | as before |
+| Crash-Chart (`crash_chart`) | L · XL | the period's last close and its currency · the benchmark, „Schlusskurs ‹date›“ | „Erster · ‹date›“, „Tief“, „Hoch“; at XL also „Fenster im Zeitraum“ | the closes as a course (rule 1), each window a span (rule 3), its name above it where it fits; under the plot the legend, every window whole with its dates and its fall beside its swatch, side by side from a 640 px body | „Preise, ohne Urteil“, „Alle Fenster →“ |
+| Bitcoin-Zyklus (`bitcoin_cycle`) | L | „Tag ‹n›“, the days since the last confirmed halving · the security, „seit dem Halving vom ‹date›“ | the next low's and the next top's analog bands, each with its state, both ends of its price range, its window and each part's n (ADR-0060) | the closes since the halving on a log axis, the halvings as marks (the next, estimated, dashed), the day a hairline, the bands as boxes; a legend line under it | „Analog-Band, kein Kursziel“, „Ganze Ansicht →“ |
+| Bitcoin-Zyklus (`bitcoin_cycle`) | XL | as L, and the last close and its date on the line | — | the bands at the picture's left from a 560 px body (above it below that); the picture at the tile's size, each band's name in free room beside its box | „Analog-Band aus den gespeicherten Zyklen, kein Kursziel · Achse logarithmisch“, „Ganze Ansicht →“ |
+
+**Where the build differs from board 03** (each decided by its story,
+its reason in its commit; plan D-4):
+
+- „Wertentwicklung“ L's line names the period by its dates, as the board
+  wrote it; the companions' words are the board's.
+- The stacked chart's part below zero takes the same wash as the part
+  above (I33's lighter lower part is gone); its dates fall by date, not by
+  index.
+- „Tops und Flops“ L: a row's second line (a „Tag“ row's dates, „verkauft“)
+  stays and the half draws fewer rows; a contribution reads without
+  „ EUR“ (the basis names it); the rest line keeps the reason wordings it
+  had („2 ohne Kursrendite: …“) rather than the board's „3 ohne: …“.
+- „Crashes im Vergleich“ L: the second date is the window's low, „start
+  → low“, as the Risk tab reads it (the start without its year where both
+  are in one year and the locale writes the day first); the running window
+  reads „seit ‹Start›, läuft“. Under a 400 px body „Erholt“ is left out
+  whole, under 300 px also the lowest.
+- „Crash-Chart“: the legend writes both dates whole; a manual window's
+  row has no fall; a window's name stands in a row above the plot, not on
+  its wash, where a hairline would cross it.
+- „Bitcoin-Zyklus“: the day counts to today; one security a tile (the
+  first with the view); a band's edges are solid and only the estimated
+  halving is dashed (rule 3 over the board's dashed outline); the bands'
+  colour is the new `--chart-band`, the halvings' `--chart-mark`; the day
+  is a hairline named „heute“ in the legend; the dates under the plot are
+  the halvings („≈“ for the estimated) and the period's end. An event
+  without a band says that no part has enough data, with each part's n.
+- „Allokation und Drift“ L: without an active plan, no bars, no deeper
+  rows and no swatches; under a 340 px body „≈ zum Soll“ and the note
+  are left out whole, under 300 px the drift bar gives way.
+
+**Unchanged:** every S and M (but the miniature's area), „Verkaufsrückblick“
+L, „Datenqualität“ L, „Abseits des Ziels“ L, „Beitrag je Position“ XL,
+„Abstand zum Hoch“ L and XL, „Erholer nach Crashes“ L and XL (but their
+bars, rule 6), „Kennzahlen des Portfolios“ M. **Sprint 39** builds
+„Abstand zum Hoch“ L, „Erholer nach Crashes“ L and XL, „Kennzahlen des
+Portfolios“ M and the page sections' axis type, with the width classes
+(ADR-0062's amendment of 2026-12-08, point 3).
+
+**The pages that share a drawing changed with it**: Wealth's stacked
+chart (the Value series at *Kategorien* and *Wertpapiere*) and the
+allocation's ring on Wealth's tab „Allokation & Ziele“. The security
+page's charts, the cycle page and the TTWROR lines are not on the
+language (ideas I48 and I51; the plan, „Left out“).
+
+### Laid out by the body's own width *(`S38 K1`)*
+
+Every tile's body slot is a container of its own width,
+`.dashboard-widget [data-slot="body"] { container: tile / inline-size }`
+— the body, never the tile, which is a subgrid of the dashboard's lines
+and cannot be one. Each L and XL above asks `@container tile` how wide
+its body is, from 288 px, so Sprint 39 changes the width classes and not
+these tiles: the stack beside its legend from 600 px, the crash chart's
+legend rows side by side from 640 px, the cycle's bands beside the
+picture from 560 px, „Allokation und Drift“ at 340 and 300 px, „Crashes
+im Vergleich“ at 400 and 300 px, „Tops und Flops“' halves closer under
+360 px. Each story checked its tile at 462 px, at the narrower grid's
+width and at 288 px.
+
+### The gates
+
+- **`test/invariants/chart_language_css_test.exs`** (rule 7) reads
+  `app.css`: every token of the rules is defined in the region; every
+  painting declaration (fill, stroke, colour, background, the opacities,
+  box-shadow …) of a rule in the region names a `var(--chart-*)`, never a
+  literal colour or opacity; and a family the language draws
+  (`chart-plot`, `crash-chart`, `widget-spark`, `stack-band`,
+  `sunburst-seg`, `cycle-plot`, `drift-share`, `widget-bar`) is painted
+  in the region only, a rule elsewhere laying it out at most. Its attack
+  case refuses a literal opacity, a hex and an `rgb()`.
+- **`test/browser/chart_language.js`** (`chart_language_test.exs`) walks
+  every starter dashboard and the gallery's dashboards (every kind in
+  every grid size; „Zeile“ left out) on the review seed, light and dark,
+  at 1200 × 900, 834 × 1112 and 760 × 580, in Inter and in DejaVu Sans,
+  and measures every plot (a `[data-chart]`, or an SVG at least 48 ×
+  120 px in a tile): its type at 12 px or more, in the interface's type,
+  inside its plot and across no rule; the last value's dot whole on its
+  plot; the plot at least 95 % of its slot's height (the closest
+  `[data-plot-slot]`, else the tile's body slot); no filled shape larger
+  than a twentieth of the plot at an opacity of 0.5 or more; one stroke
+  width for every course on a page. Its `@pending` list, the tiles a
+  later story would rebuild, is empty at the sprint's end. Its attack
+  mode shrinks a value to 10 px, sets one in monospace, moves a date
+  across a hairline, halves the plot, lays an opaque block on it, draws
+  a second course at 3 px and pushes the dot past the edge, and sees each
+  named.
+- The stories' own walks hold their tiles: `dashboard_crash_chart.js`
+  (the legend and the names on the plot), `dashboard_crashes.js` (two
+  lines a row, four rows whole), `dashboard_lists.js` (the rows that fit
+  at 462 × 448 and in a 288 px body, in both fonts), `stacked_parts.js`
+  and `wealth_polish.js` (no value on a band, at 1200 and 390 px); and
+  `dashboard_lines.js` and `widget_anatomy.js` still pass on every tile
+  (plan D-1, criterion 6).
