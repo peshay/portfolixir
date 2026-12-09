@@ -222,6 +222,31 @@ defmodule PortfolixirWeb.Components.ChartPlotTest do
     assert lo < 0 and hi > 0
   end
 
+  # The K lens of the closing act: a flat 0 % course read −100 % … +100 %,
+  # and a range narrower than a printable step printed one text on every
+  # hairline („0,00 %“ five times; „100,00“ five times).
+  test "a flat or narrow course's axis prints distinct values in its unit" do
+    # A flat 0 % from zero spans ±1 %, not ±100 %.
+    assert {lo, hi, _ticks} = ChartAxis.plot_ticks(0, 0, from_zero: true, min_step: 0.0001)
+    assert lo >= -0.01 and hi <= 0.01 and lo < 0 and hi > 0
+
+    # No step finer than the unit prints.
+    assert {_lo, _hi, {_ticks, step}} = ChartAxis.plot_ticks(100.001, 100.002, min_step: 0.01)
+    assert step >= 0.01
+
+    for {values, unit} <- [
+          {~w(0.00001 0.00002 0.00004), :percent},
+          {~w(100.001 100.0015 100.002), {:money, "EUR"}},
+          {~w(0 0 0), :percent}
+        ] do
+      doc = render_course(%{points: points(values), unit: unit, from_zero: unit == :percent})
+      texts = doc |> Floki.find(".chart-plot__value") |> Enum.map(&Floki.text/1)
+      assert texts != []
+      assert texts == Enum.uniq(texts), inspect(texts)
+      refute Enum.any?(texts, &(&1 =~ "100,0 %")), inspect(texts)
+    end
+  end
+
   # -- Sprint 38 K5: a log axis, marks and boxes ---------------------------------
 
   # The cycle's picture as „Bitcoin-Zyklus“ hands it over: closes since a

@@ -99,6 +99,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
       benchmark: %{id: benchmark.id, name: benchmark.name, currency: benchmark.currency_code},
       from: from,
       to: to,
+      drawn_from: drawn_from(benchmark.id, from, points),
       points: points,
       windows:
         (listing.detected ++ listing.manual)
@@ -107,6 +108,15 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
         |> Enum.sort_by(& &1.start, Date)
     }
   end
+
+  # Where the plot starts: the period's first day, or the benchmark's first
+  # close when the period begins before any („Max“ reads from 1900), so the
+  # closes fill the plot (the closing act's design critic).
+  defp drawn_from(security_id, from, [first | _]) do
+    if Quotes.at_or_before(security_id, Date.add(from, -1)), do: from, else: first.date
+  end
+
+  defp drawn_from(_security_id, from, []), do: from
 
   defp window(%{kind: "detected"} = window, today) do
     %{
@@ -230,8 +240,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
             label={gettext("%{benchmark} from %{from} to %{to}", benchmark: @card.benchmark.name, from: Format.date(@card.from), to: Format.date(@card.to))}
             points={plot_points(@card.points)}
             unit={{:money, @card.benchmark.currency}}
-            domain={{@card.from, @card.to}}
-            spans={Enum.map(@card.windows, &span(&1, @card.from))}
+            domain={{plot_from(@card), @card.to}}
+            spans={Enum.map(@card.windows, &span(&1, plot_from(@card)))}
           />
         </div>
         <ul :if={@card.windows != []} class="crash-chart__legend" data-role="crash-chart-legend">
@@ -287,6 +297,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
       high: Enum.max_by(points, & &1.close, fn a, b -> Decimal.compare(a, b) != :lt end)
     }
   end
+
+  # Where the plot starts (`drawn_from/3`).
+  defp plot_from(card), do: Map.get(card, :drawn_from, card.from)
 
   # The course the plot draws: the closes thinned to about `@max_points`,
   # their first, last, lowest and highest kept, as the plot's points.
