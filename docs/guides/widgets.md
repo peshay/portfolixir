@@ -888,9 +888,11 @@ note exists; syncing exchange rates stays on Wealth, linked. **Row** only.
 Which position made how much of the period's result (end value − start
 value − flows + income − costs). **Row** is Wealth's table: the ten
 largest, "Show all", the remainder not attributed to a position and the
-sum row, which is the period's result. **L** lists the five largest
-contributions with their bar, **XL** the eight largest in two columns,
-with their start and end value.
+sum row, which is the period's result. **L** shows the period's result
+as its figure, "Result of the period · sum of all contributions" under
+it, and the six largest contributions with their bar, one line counting
+the rest; **XL** the eight largest in two columns, with their start and
+end value.
 
 **Source:**
 

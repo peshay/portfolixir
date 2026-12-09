@@ -125,8 +125,9 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
   #
   # Acceptance criteria:
   # - At 1200 x 900 „Tops und Flops“ L is 462 x 448 and draws seven rows a
-  #   half in each ranking, every row whole inside its body, in Inter and
-  #   in DejaVu Sans; the line under the rows whole.
+  #   half in each ranking, „Beitrag je Position“ L its figure and six
+  #   rows, every row whole inside its body, in Inter and in DejaVu Sans;
+  #   the line under the rows whole.
   # - On „Day“ each price row keeps its dates on a second line, and four a
   #   half stand whole.
   # - At 834 x 1112, 760 x 580 and in a body 288 px wide the same rows

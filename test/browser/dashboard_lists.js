@@ -9,8 +9,9 @@
 // mode "walk" measures, in Inter and in DejaVu Sans (fonts.js):
 // - at 1200 x 900, where an L is 462 x 448 and the grid gives its body
 //   its height: „Tops und Flops“ draws seven rows a half in each ranking
-//   (the switch set to each in turn), every row whole inside its tile's
-//   body and its figure inside its row, and the line under them whole;
+//   (the switch set to each in turn), „Beitrag je Position“ six, every
+//   row whole inside its tile's body and its figure inside its row, and
+//   the line under them whole;
 // - on „Day“ (`?period=1d`), where each price row keeps its two dates on
 //   a second line: four price rows a half, each whole;
 // - at 834 x 1112 and 760 x 580 (the narrower grid, a body that grows
@@ -213,18 +214,18 @@ async function walk(browser) {
   const tile = (await measure(page)).tile;
   if (Math.abs(tile.width - TILE.width) > 1 || Math.abs(tile.height - TILE.height) > 1)
     errors.push("1200 x 900: „Tops und Flops“ L is " + tile.width + " x " + tile.height + ", not " + TILE.width + " x " + TILE.height);
-  add(await both(page, "1200 x 900", { movers: MOVERS, contribution: false }));
+  add(await both(page, "1200 x 900", { movers: MOVERS, contribution: true }));
 
   for (const size of NARROWER) {
     await resize(page, size);
     await shoot(page, String(size.width));
-    add(await both(page, size.width + " x " + size.height, { movers: MOVERS, contribution: false }));
+    add(await both(page, size.width + " x " + size.height, { movers: MOVERS, contribution: true }));
   }
 
   await resize(page, DESK);
   await narrow(page, NARROW);
   await shoot(page, "body-" + NARROW);
-  add(await both(page, "a body of " + NARROW + " px", { movers: MOVERS, contribution: false }));
+  add(await both(page, "a body of " + NARROW + " px", { movers: MOVERS, contribution: true }));
 
   await open(page, "&period=1d");
   await shoot(page, "day");

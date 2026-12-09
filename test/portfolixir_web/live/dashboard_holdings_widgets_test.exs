@@ -647,13 +647,14 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
           "#dashboard-contribution-2 [data-form='wide'] [data-role='contribution-item']"
         )
 
-      assert length(large) == 5
+      # Six at L since Sprint 38 C3 (board 03).
+      assert length(large) == 6
 
       # The largest contributions by their absolute amount, largest first.
       largest =
         read["positions"]
         |> Enum.sort_by(&Decimal.abs(Decimal.new(&1["contribution"])), {:desc, Decimal})
-        |> Enum.take(5)
+        |> Enum.take(6)
         |> Enum.map(&to_string(&1["security_id"]))
 
       assert Enum.map(large, &hd(Floki.attribute(&1, "data-security-id"))) == largest
