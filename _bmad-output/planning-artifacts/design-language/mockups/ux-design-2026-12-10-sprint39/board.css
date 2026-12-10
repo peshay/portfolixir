@@ -1,0 +1,116 @@
+/* Board styles for the Sprint 39 planning set. The colours and the type
+   come from the app's tokens (priv/static/app.css, linked by each page);
+   what stands here is the boards' own chrome and a tile drawn on the
+   widget anatomy at the width a narrow class gives it. */
+body.board {
+  margin: 0;
+  padding: 28px 32px 56px;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans, "Inter", system-ui, sans-serif);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.board h1 { font-size: 22px; margin: 0 0 6px; }
+.board h2 { font-size: 17px; margin: 34px 0 6px; }
+.board h2 small { font-weight: 400; color: var(--color-text-muted); font-size: 13px; margin-left: 8px; }
+.board p.lead { max-width: 980px; color: var(--color-text-muted); margin: 0 0 14px; }
+.board .syn {
+  display: inline-block; font-size: 10px; letter-spacing: 0.06em; font-weight: 700;
+  padding: 2px 8px; border-radius: 999px; vertical-align: middle; margin-left: 8px;
+  background: var(--color-warning-soft); color: var(--color-warning, #b45309);
+}
+.board .rec {
+  border: 1px solid var(--color-accent); border-left-width: 4px; border-radius: 8px;
+  background: var(--color-accent-soft); padding: 12px 16px; max-width: 1180px; margin: 14px 0 8px;
+}
+.board .rec b { color: var(--color-text); }
+.board .cols { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
+.board figure { margin: 0; }
+.board figcaption {
+  font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; font-weight: 700;
+  color: var(--color-text-muted); margin: 0 0 6px;
+}
+.board figcaption.pick { color: var(--color-accent); }
+.board figure img { display: block; border: 1px solid var(--color-border); border-radius: 10px; }
+.board .frame {
+  border: 1px solid var(--color-border-strong); border-radius: 16px; padding: 10px;
+  background: var(--color-bg);
+}
+html[data-theme="dark"] .only-light, html[data-theme="light"] .only-dark { display: none; }
+.board ol.notes { max-width: 1040px; padding: 0; margin: 14px 0; list-style: none; counter-reset: n; }
+.board ol.notes li { counter-increment: n; position: relative; padding-left: 34px; margin: 0 0 8px; }
+.board ol.notes li::before {
+  content: counter(n); position: absolute; left: 0; top: 0; width: 22px; height: 22px;
+  border-radius: 50%; background: var(--color-danger); color: #fff; font-size: 12px; font-weight: 700;
+  display: grid; place-items: center;
+}
+.board ol.notes.ok li::before { background: var(--color-positive); color: var(--color-on-accent); }
+.board table.facts { border-collapse: collapse; max-width: 1180px; width: 100%; font-size: 13px; margin: 8px 0 14px; }
+.board table.facts th {
+  text-align: left; font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase;
+  color: var(--color-text-muted); background: var(--color-bg-muted); padding: 6px 10px;
+}
+.board table.facts td { padding: 7px 10px; border-bottom: 1px solid var(--color-border); vertical-align: top; }
+.board .mut { color: var(--color-text-muted); }
+
+/* A tile on the widget anatomy, as high as its content. */
+.tl {
+  width: var(--tw, 359px); box-sizing: border-box; padding: 16px 18px;
+  background: var(--color-bg-elevated); border: 1px solid var(--color-border); border-radius: 14px;
+  font-size: 16px; display: grid; gap: 12px;
+}
+.tl .hd { display: flex; align-items: center; gap: 8px; }
+.tl .t { font-size: 17px; font-weight: 700; flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl .tag { font-size: 12px; color: var(--color-text-muted); border: 1px solid var(--color-border); border-radius: 999px; padding: 0 7px; }
+.tl .dots { color: var(--color-text-muted); letter-spacing: 2px; }
+.tl .seg { display: inline-flex; border: 1px solid var(--color-border-strong); border-radius: 8px; overflow: hidden; font-size: 13px; }
+.tl .seg span { padding: 3px 9px; color: var(--color-text-muted); }
+.tl .seg span.on { background: var(--color-accent); color: var(--color-on-accent); font-weight: 600; }
+.tl .fig { font-size: 30px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.tl .fig small { font-size: 15px; color: var(--color-text-muted); font-weight: 600; margin-left: 4px; }
+.tl .ln { font-size: 15px; color: var(--color-text-muted); }
+.tl .cmp { display: flex; gap: 18px; flex-wrap: wrap; }
+.tl .cmp div { display: grid; }
+.tl .cmp i { font-style: normal; font-size: 12px; color: var(--color-text-muted); }
+.tl .cmp b { font-size: 17px; font-variant-numeric: tabular-nums; }
+.tl .pos { color: var(--color-positive); }
+.tl .neg { color: var(--color-danger); }
+.tl .h4 { font-size: 12px; letter-spacing: 0.05em; text-transform: uppercase; font-weight: 700; color: var(--color-text-muted); margin: 4px 0 0; }
+.tl .sub { font-size: 13px; color: var(--color-text-muted); margin: 0; }
+.tl .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 7px 0; border-bottom: 1px solid var(--color-border); min-height: 44px; box-sizing: border-box; align-content: center; }
+.tl .row .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl .row .v { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.tl .row .bar, .tl .row .two { grid-column: 1 / -1; }
+.tl .row .two { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+.tl .bar { height: 6px; border-radius: 3px; background: var(--chart-track, var(--color-border)); position: relative; }
+.tl .bar b { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+.tl .bar b.up { left: 50%; background: var(--color-positive); }
+.tl .bar b.dn { right: 50%; background: var(--color-danger); }
+.tl .bar b.from0 { left: 0; background: var(--color-danger); }
+.tl .bar::after { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--color-border-strong); }
+.tl .bar.zero-left::after { left: 0; }
+.tl .rest { font-size: 13px; color: var(--color-text-muted); margin: 0; }
+.tl .ft { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; color: var(--color-text-muted); border-top: 1px solid var(--color-border); padding-top: 10px; }
+.tl .ft a { color: var(--color-accent); font-weight: 600; text-decoration: none; }
+.tl .warn { color: var(--color-warning, #b45309); font-size: 14px; font-weight: 600; margin: 0; }
+.tl .plot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 8px; font-size: 12px; color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+.tl .plot .ax { display: flex; flex-direction: column; justify-content: space-between; text-align: right; }
+.tl .plot svg { width: 100%; height: 100%; display: block; }
+.tl .plot .box { height: var(--ph); border-bottom: 1px solid var(--color-border); }
+.tl .plot .xs { grid-column: 2; display: flex; justify-content: space-between; }
+.tl .legend { display: grid; gap: 0; }
+.tl .legend .row { grid-template-columns: 14px minmax(0, 1fr) auto auto; align-items: center; min-height: 36px; font-size: 14px; }
+.tl .legend i { width: 10px; height: 10px; border-radius: 2px; }
+.tl.cut { position: relative; }
+
+/* The two-unit grid, drawn as boxes. */
+.units { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 330px; }
+.units div {
+  border: 1px solid var(--color-border-strong); border-radius: 8px; background: var(--color-bg-elevated);
+  padding: 8px 10px; font-size: 12px; min-height: 38px; box-sizing: border-box;
+}
+.units .w2 { grid-column: span 2; }
+.units .tall { min-height: 84px; }
+.units .hole { border-style: dashed; background: transparent; color: var(--color-danger); }
+.units .lone { border-color: var(--color-accent); }
