@@ -17,7 +17,9 @@ description: "Decision for idea I56 (FR-60). Every user-visible function becomes
   their lines, left out and never cut, a dashboard renamed and deleted on
   the screen; see that amendment). Amended on 2026-12-08 by the Sprint 38
   planning PR (one chart language, the large tiles' contents, a size is
-  one content in every width class, native apps not now; see the last
+  one content in every width class, native apps not now; see that
+  amendment). Amended on 2026-12-10 by the Sprint 39 planning PR (how a
+  size arranges itself in the two narrow classes; see the last
   amendment).
   To be built from Sprint 31, Lane D, the Overview first (the Sprint 31
   plan, D-4); the other screens follow screen by screen.
@@ -856,3 +858,88 @@ carry the choices, and the set's README the reasons at length.
 | A size is one content in every class (3) | „Kompaktformen behalten“ (board 04 B) |
 | One stored layout (3, #1481) | „eigene Reihenfolge am Telefon“ |
 | No native app now (4) | „Native App zuerst“ (board 04 C) |
+
+## Amendment: how a size arranges itself in the narrow classes (2026-12-10, Sprint 39 planning; idea I65, #1594)
+
+Adopted by the merge of the Sprint 39 planning PR. The amendment of
+2026-12-08, point 3, decided that a size is one content in every width
+class and left the build to Sprint 39. It said what the classes are, not
+how a large tile arranges itself at 288 to 440 px. The planning session
+tried the decision on the running app: a stylesheet that draws the grid's
+form in the two narrow classes, on the review seed, at 360, 393 and
+700 px. Board 01 of
+`design-language/mockups/ux-design-2026-12-10-sprint39/` carries the
+photographs and the measurement, board 02 the rules below, drawn.
+
+*What the trial measured:* of 39 sized tiles (every kind in every size),
+28 stand whole inside their tile at 393 px and 36 at 700 px, among them
+every S and M and what Sprint 38 laid out by its tile's own width. Eleven
+do not: a course has no height where its tile has none, a switch that
+works on the grid alone draws both its bodies, a table is cut after its
+first column, and halves side by side squeeze their names to four
+letters.
+
+These points make point 3 precise. They change none of it.
+
+1. **§1, a list's count belongs to its size, in every class** (board 02,
+   rule 1, variant A). A list shows on a phone the rows it shows on the
+   grid: „Tops und Flops“ L seven and seven, one half under the other.
+   Board 04 of 2026-12-08 sketched three and three in a margin note; that
+   note is withdrawn.
+   *Why:* a count that follows the width is a content that follows the
+   width, which is what point 3 removes; a folding phone would again show
+   another content when it is opened. A tile stored as large is large on
+   a phone too.
+2. **§1 and the chart language's rule 8, a plot's height off the grid.**
+   On the 12-column grid a plot fills its tile's fixed height. Where a
+   tile is as high as its content, the plot of an L or an XL is 56 % of
+   its tile's width high, at least 160 px and at most 280 px. An S's and
+   an M's miniature keep their height.
+   *Why:* „fills its slot“ has no meaning where the slot has no height;
+   the trial drew an axis and no course.
+3. **§1, a table in a tile under 440 px is rows**: the name on one line,
+   the leading figure beside it, the other figures on a second line. No
+   column a size shows on the grid is dropped in another class.
+   *Why:* „Crashes im Vergleich“ L already does so (Sprint 38), and
+   „Allokation und Drift“ L drops its amount column under that width,
+   which is a content that follows the width.
+4. **§1, what stands side by side stands one under the other under a
+   tile width of 440 px**, in the order it is read: two halves, a column
+   per window, a plot beside its legend, the bands beside the cycle. A
+   switch a kind keeps („Kursrendite · Beitrag“, „Im Depot · Katalog“)
+   chooses one body in every class.
+5. **§6, the grid of two units: an S with no S beside it takes both
+   units.** Two S that follow one another in the reading order share a
+   row; one alone would leave a hole. The reading order stays in every
+   case. The pairing is computed from the stored layout's order, not read
+   from the device.
+6. **§6, both narrow classes keep the phone's step of the type tokens**
+   (text 15 to 17 px, figures 22 to 30 px, nothing under 12 px, targets
+   of 44 px), now on a tile's one form.
+7. **Point 3 is for the sizes S, M, L and XL.** A section („Zeile“,
+   „ganze Breite“) has no size that decides its content, and its narrow
+   form is its table as a list. The trial drew four of the six sections
+   of „Bestände“ past their tile's edge in the grid's form, so a section
+   keeps its narrow form until the pass that adds widgets (idea I60)
+   reworks the sections.
+8. **§8, the API and MCP: nothing changes.** A width class is not stored
+   and no payload names one.
+9. **The asks** (ADR-0043):
+
+   | Ask | Answer |
+   |---|---|
+   | How many rows a list shows off the grid | **Answered**: its size's count (1), board 02 A |
+   | How high a plot is off the grid | **Answered**: 56 % of the tile's width, 160 to 280 px (2) |
+   | What a table and two halves do under 440 px | **Answered**: rows, and one under the other (3, 4) |
+   | A lone S on the grid of two units | **Answered**: both units (5) |
+   | The sections' narrow forms | **Deferred** to the pass that adds widgets (I60), filed as an issue after the merge (the Sprint 39 plan, D-9): a section's content is not a size's |
+   | The compact type on a real phone (Sprint 31's carry-forward 1) | **Deferred** to the owner's look at the sprint PR's first slice; no session can hold a phone |
+
+**Choices and how to flip them** (added):
+
+| Choice | Flip phrase |
+|---|---|
+| A list's count is its size's in every class (1) | „am Telefon kürzen“ (board 02 B) |
+| A plot 56 % of its tile's width high (2) | „Diagramm flacher“, or „Diagramm höher“ |
+| A lone S takes both units (5) | „Lücke lassen“ |
+| The sections keep their narrow forms for now (7) | „Sektionen gleich mit“ (the sprint is then cut in two) |
