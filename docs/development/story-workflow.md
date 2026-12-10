@@ -54,14 +54,14 @@ same story, or document why that surface is not applicable.
 
 ## What a story's own tests do not cover
 
-Eight rules for the story's own run, before the orchestrating session
+Nine rules for the story's own run, before the orchestrating session
 integrates it. The first four come from a defect that reached integration
 or the closing act in Sprint 24 although every story test was green
 (Sprint 24 retrospective, carry-forwards 1 to 4); the first was widened and
 the fifth added after Sprint 29 (Sprint 29 retrospective, carry-forwards 1
 and 2; Sprint 30 plan D-9); the sixth and seventh were added after
-Sprint 35 (Sprint 37 plan D-8) and the eighth after Sprint 37 (Sprint 38
-plan D-8).
+Sprint 35 (Sprint 37 plan D-8), the eighth after Sprint 37 (Sprint 38
+plan D-8) and the ninth after Sprint 38 (Sprint 39 plan D-8).
 
 - **Run `test/invariants` and the project-wide sweeps beside the story's
   own tests**: `mix test test/invariants` and `mix test --only sweep`, the
@@ -117,6 +117,19 @@ plan D-8).
   in the session's full run, which cost a rebuild of the row and a second
   set of first-slice pictures (Sprint 37 retrospective, process finding
   1).
+- **A commit that changes a browser walk runs that walk green before it
+  commits, and a red run is read for the assertion it fails on**, not for
+  how many failed. A walk's check names how many elements it measured,
+  and where its attack shows it can measure one, none fails. A story that
+  adds or widens a walk records the walk's time in its commit body.
+  *Why:* a walk widened in Sprint 38's closing act was committed without
+  its own run and failed on older charts in the next fix's run, and one
+  fix was red for another reason than its own (Sprint 38 retrospective,
+  process finding 1); a check whose selector a story had removed passed
+  on nothing (Sprint 38 retrospective, process finding 2); and the
+  browser job reached its time limit in the closing act, where finding
+  which walk had grown cost a timing of two branches side by side
+  (Sprint 38 retrospective, process finding 3).
 
 Run the required gates before review: the full list in `AGENTS.md` at the
 repository root ("Required Local Checks"). It is CI's `pre-commit`, `test`,

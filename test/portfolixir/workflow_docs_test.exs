@@ -403,6 +403,35 @@ defmodule Portfolixir.WorkflowDocsTest do
     assert workflow =~ "#1358"
   end
 
+  # User story (Sprint 39 plan, D-8):
+  # As the session that builds a sprint,
+  # I want the three changes Sprint 38's retrospective asked for written
+  # into the story workflow with their reasons,
+  # so that a walk I change is proven before its commit, measures
+  # something, and has its time on record before the job reaches its limit.
+  #
+  # Acceptance criteria:
+  # - the story workflow says a commit that changes a browser walk runs
+  #   that walk green first, and that a red run is read for the assertion
+  #   it fails on;
+  # - it says a walk's check names how many elements it measured and fails
+  #   on none;
+  # - it says a story that adds or widens a walk records the walk's time
+  #   in its commit body;
+  # - each names its process finding of the Sprint 38 retrospective.
+  test "the rules Sprint 38's retrospective asked for are written with their reasons" do
+    story = "docs/development/story-workflow.md" |> File.read!() |> String.replace(~r/\s+/, " ")
+
+    assert story =~ "Nine rules for the story's own run"
+    assert story =~ "runs that walk green before it commits"
+    assert story =~ "read for the assertion it fails on"
+    assert story =~ "Sprint 38 retrospective, process finding 1"
+    assert story =~ "names how many elements it measured"
+    assert story =~ "Sprint 38 retrospective, process finding 2"
+    assert story =~ "records the walk's time in its commit body"
+    assert story =~ "Sprint 38 retrospective, process finding 3"
+  end
+
   # Acceptance criteria (ADR-0042, amendment of 2026-10-27):
   # - the idea list exists as a planning artifact, before the registry;
   # - its statuses are the amendment's closed list;
