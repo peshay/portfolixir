@@ -218,6 +218,92 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
     assert Enum.any?(broken, &(&1 =~ "393 px: the focus is on BODY"))
   end
 
+  # User story (ADR-0062 §7 as amended on 2026-12-08, point 3; the Sprint
+  # 39 plan, D-1, exit criterion 6; Sprint 39 W5):
+  # As the operator who arranges a dashboard on a phone or an unfolded
+  # phone held upright,
+  # I want the size switch on every sized tile and ↑ and ↓ to move it,
+  # since a size now changes what the tile shows in every class,
+  # so that I can set a tile's size and its place where I read it, and
+  # find it so on the desk.
+  #
+  # Acceptance criteria:
+  # - At 700 px (two units) and 393 px (one column), by touch, in the
+  #   edit mode: every sized tile whose kind takes more than one size
+  #   shows its size switch inside its tile and the window, each size
+  #   44 px each way; no tile shows the grid's handle; each shows ↑ and
+  #   ↓. The walk names how many it measured: here five sized tiles, four
+  #   with a switch („Crashes compared“ takes L only), thirteen sizes.
+  # - „Total value“ set from S to L shows the L's figure, line, companions
+  #   and course in place, without a reload; its note says so with
+  #   „Undo“, in the window, and „Undo“ takes it back. Enter on the
+  #   focused size L sets it again, the focus then on the size L.
+  # - ↑ on „Crashes compared“ and ↓ on „Total value“ each move it by one
+  #   in the reading order, said with its position.
+  # - At 393 px „Done“ stores the edit; the stored layout read in its
+  #   order is the phone's, and at 1200 px the grid draws it so, „Total
+  #   value“ at L.
+  # - The walk's attack, the switch hidden on every tile but one and that
+  #   one's sizes held at 30 px, is caught: each tile without its switch,
+  #   the target under 44 px and „Total value“ with no size L to press.
+  test "the narrow classes offer the size switch and ↑ ↓, and the size changes the tile in place",
+       %{base_url: base_url} do
+    layout = [
+      %{"kind" => "total_value", "size" => "S", "col" => 1, "row" => 1},
+      %{"kind" => "movers", "size" => "S", "col" => 4, "row" => 1},
+      %{"kind" => "performance", "size" => "L", "col" => 1, "row" => 3},
+      %{"kind" => "crashes", "size" => "L", "col" => 7, "row" => 3},
+      %{"kind" => "data_quality", "size" => "M", "col" => 1, "row" => 7}
+    ]
+
+    [walked, attacked] =
+      for name <- ~w(Klassen Angriff) do
+        {:ok, dashboard} =
+          Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => name, "layout" => layout})
+
+        dashboard
+      end
+
+    result = run_json(base_url, %{path: "/dashboards/#{walked.id}", mode: "classes"})
+    assert result["ok"] == true, inspect(result)
+
+    for width <- ~w(700 393) do
+      assert %{"tiles" => 5, "offered" => 4, "shown" => 4, "targets" => 13} =
+               result["measured"][width],
+             "#{width}: #{inspect(result["measured"])}"
+    end
+
+    assert result["measured"]["700"]["columns"] == 2
+    assert result["measured"]["393"]["columns"] == 1
+    assert result["order"] == ~w(movers total_value crashes performance data_quality)
+
+    stored = Dashboards.get_dashboard(walked.id)
+
+    assert stored.layout
+           |> Enum.sort_by(&{&1["row"], &1["col"]})
+           |> Enum.map(& &1["kind"]) == result["order"]
+
+    assert %{"size" => "L"} = Enum.find(stored.layout, &(&1["kind"] == "total_value"))
+
+    attack = run_json(base_url, %{path: "/dashboards/#{attacked.id}", mode: "classes-attack"})
+    assert attack["ok"] == false, inspect(attack)
+
+    for width <- ~w(700 393), kind <- ~w(total_value movers performance) do
+      assert Enum.any?(
+               attack["broken"],
+               &(&1 =~ "#{width} px: #{kind} " and &1 =~ "shows no size switch")
+             ),
+             "#{width} #{kind}: #{inspect(attack["broken"])}"
+    end
+
+    assert Enum.any?(
+             attack["broken"],
+             &(&1 =~ "data_quality M: its size S is 30 × 30 px, under 44")
+           )
+
+    assert Enum.any?(attack["broken"], &(&1 =~ "„Total value“ has no size L to press"))
+  end
+
   defp run_json(base_url, args) do
     {output, status} =
       System.cmd("node", [@script, Jason.encode!(Map.put(args, :base_url, base_url))],
