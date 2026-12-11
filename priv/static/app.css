@@ -17523,90 +17523,119 @@ a.widget-row:hover .widget-row__label {
    across the row, and the 52-week high and the largest drawdown on the
    second line, each with its label, the drawdown at the right. Nothing is
    dropped; a part that does not fit beside the other wraps whole onto a
-   line of its own. */
-@container tile (width < 404px) {
-  .dashboard-widget .widget-distance-table,
-  .dashboard-widget .widget-distance-table > tbody {
-    display: block;
-  }
+   line of its own. Under a 720 px dashboard only, as every rule of board
+   02 (the block „S39 W4“): on the 12-column grid an L is 359 to 440 px
+   wide on a dashboard of 721 to about 880 px, and there its tile's height
+   is fixed, so the table keeps its head and its columns (the closing act
+   of Sprint 39 saw the rows take two lines there and the tile grow to
+   773 px, its row partner with it). */
+@container dashboard (width < 720px) {
+  @container tile (width < 404px) {
+    .dashboard-widget .widget-distance-table,
+    .dashboard-widget .widget-distance-table > tbody {
+      display: block;
+    }
 
-  .dashboard-widget .widget-distance-table > thead {
-    display: none;
-  }
+    .dashboard-widget .widget-distance-table > thead {
+      display: none;
+    }
 
-  .dashboard-widget .widget-distance-table tbody > tr {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    column-gap: 10px;
-    padding: 7px 0;
-    border-bottom: 1px solid var(--color-border);
-  }
+    .dashboard-widget .widget-distance-table tbody > tr {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      column-gap: 10px;
+      padding: 7px 0;
+      border-bottom: 1px solid var(--color-border);
+    }
 
-  .dashboard-widget .widget-distance-table tbody > tr:last-child {
-    border-bottom: 0;
-  }
+    .dashboard-widget .widget-distance-table tbody > tr:last-child {
+      border-bottom: 0;
+    }
 
-  /* The end of the first line, whether a bar follows or not. */
-  .dashboard-widget .widget-distance-table tbody > tr::after {
-    content: "";
-    flex-basis: 100%;
-    order: 3;
-  }
+    /* The end of the first line, whether a bar follows or not. */
+    .dashboard-widget .widget-distance-table tbody > tr::after {
+      content: "";
+      flex-basis: 100%;
+      order: 3;
+    }
 
-  .dashboard-widget .widget-distance-table tbody > tr > :is(th, td) {
-    padding: 0;
-    border: 0;
-    background: none;
-  }
+    .dashboard-widget .widget-distance-table tbody > tr > :is(th, td) {
+      padding: 0;
+      border: 0;
+      background: none;
+    }
 
-  .dashboard-widget .widget-distance-table tbody th.widget-distance-table__name {
-    flex: 1 1 0;
-    order: 1;
-    width: auto;
-    min-width: 0;
-    font-size: 15px;
-    line-height: 22px;
-  }
+    .dashboard-widget .widget-distance-table tbody th.widget-distance-table__name {
+      flex: 1 1 0;
+      order: 1;
+      width: auto;
+      min-width: 0;
+      font-size: 15px;
+      line-height: 22px;
+    }
 
-  .dashboard-widget .widget-distance-table tbody td.widget-distance-table__value {
-    flex: none;
-    order: 2;
-    font-size: 15px;
-    font-weight: 600;
-    line-height: 22px;
-  }
+    .dashboard-widget .widget-distance-table tbody td.widget-distance-table__value {
+      flex: none;
+      order: 2;
+      font-size: 15px;
+      font-weight: 600;
+      line-height: 22px;
+    }
 
-  .dashboard-widget .widget-distance-table tbody td.widget-distance-table__bar {
-    flex: 1 0 100%;
-    order: 4;
-    margin: 4px 0 2px;
-    line-height: 0;
-  }
+    .dashboard-widget .widget-distance-table tbody td.widget-distance-table__bar {
+      flex: 1 0 100%;
+      order: 4;
+      margin: 4px 0 2px;
+      line-height: 0;
+    }
 
-  .widget-distance-table__bar > .widget-bar {
-    width: 100%;
-  }
+    .widget-distance-table__bar > .widget-bar {
+      width: 100%;
+    }
 
-  .dashboard-widget .widget-distance-table tbody td:is(.widget-distance-table__high, .widget-distance-table__drawdown) {
-    flex: none;
-    color: var(--color-text-muted);
-    font-size: 13px;
-    line-height: 18px;
-    text-align: start;
-  }
+    .dashboard-widget .widget-distance-table tbody td:is(.widget-distance-table__high, .widget-distance-table__drawdown) {
+      flex: none;
+      color: var(--color-text-muted);
+      font-size: 13px;
+      line-height: 18px;
+      text-align: start;
+    }
 
-  .dashboard-widget .widget-distance-table tbody td.widget-distance-table__high {
-    order: 5;
-  }
+    .dashboard-widget .widget-distance-table tbody td.widget-distance-table__high {
+      order: 5;
+    }
 
-  .dashboard-widget .widget-distance-table tbody td.widget-distance-table__drawdown {
-    order: 6;
-    margin-left: auto;
-  }
+    .dashboard-widget .widget-distance-table tbody td.widget-distance-table__drawdown {
+      order: 6;
+      margin-left: auto;
+    }
 
-  .widget-distance-table__label {
-    display: inline;
+    .widget-distance-table__label {
+      display: inline;
+    }
+  }
+}
+/* On the 12-column grid an L is 359 to 440 px wide on a dashboard of 721
+   to about 880 px (a body of 323 to 404 px), and its height is fixed:
+   there the table keeps its head and its columns (the closing act of
+   Sprint 39), set closer, so it stands inside the body in both fonts: the
+   cells 3 px a side, the bar 32 px, and the name's head cut as the names
+   are (its slot asks its column for no width of its own; whole from a
+   column of 86 px, as at 1200 px). */
+@container dashboard (width >= 720px) {
+  @container tile (width < 404px) {
+    .dashboard-widget .widget-distance-table :is(thead th, tbody th, tbody td) {
+      padding-inline: 3px;
+    }
+
+    .dashboard-widget .widget-distance-table tbody td.widget-distance-table__bar {
+      padding-right: 0;
+    }
+
+    .widget-distance-table__bar > .widget-bar {
+      width: 32px;
+    }
   }
 }
 /* --- S39 R1 end --- */

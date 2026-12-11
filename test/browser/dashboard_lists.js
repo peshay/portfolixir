@@ -30,15 +30,19 @@
 // - at 834 x 1112 and 760 x 580 (the narrower grid, a body that grows
 //   with its rows) and in a body narrowed to 288 px at 1200 x 900: the
 //   same rows, each whole;
-// - „Abstand zum Hoch“ L, at 1200 x 900, 834 x 1112, 760 x 580, 700 and
-//   393 px (two units, one column) and in a body narrowed to 288 px at
-//   393 px, where its tile grows with its rows: nine rows, each whole
-//   inside the body, each name on one line (the line boxes its text
-//   draws), every part of a row inside the row, and the footer's line
-//   („… weitere in der Liste“) whole; where the body is under 404 px (a
-//   tile under 440 px) each row is two lines, the 52-week high and the
-//   largest drawdown under the name, and on the grid's 462 px tile the
-//   table's four columns.
+// - „Abstand zum Hoch“ L, at 1200 x 900, 834 x 1112, 760 x 580, 1024 x
+//   768 beside the sidebar, 700 and 393 px (two units, one column) and in
+//   a body narrowed to 288 px at 393 px, where its tile grows with its
+//   rows: nine rows, each whole inside the body, each name on one line
+//   (the line boxes its text draws), every part of a row inside the row,
+//   and the footer's line („… weitere in der Liste“) whole; off the grid,
+//   where the body is under 404 px (a tile under 440 px), each row is two
+//   lines, the 52-week high and the
+//   largest drawdown under the name, and on the 12-column grid, at every
+//   width (also at 834 x 1112, 760 x 580 and 1024 x 768 beside the
+//   sidebar, where an L is under 440 px), the table's four columns and
+//   the tile needing no more height than the grid's L (read with its row
+//   partner out of the layout; the closing act of Sprint 39).
 // - „Erholer nach Crashes“ L and XL (Sprint 39 R2; board 03 and board
 //   02, rule 4), at 1200 x 900 (462 and 924 x 448), 834 x 1112, 760 x 580,
 //   700 and 393 px and in a body narrowed to 288 px at 700 px: of the
@@ -72,7 +76,9 @@
 // made 12 px taller, so the last rows of a half no longer fit, the names
 // of „Abstand zum Hoch“ let wrap, „Erholer nach Crashes“ XL given the
 // three fixed tracks of before Sprint 39 R2 (two windows fill two
-// thirds), its L given the row of before the closing act (every row
+// thirds), „Abstand zum Hoch“ L given the phone's two-line rows on the
+// grid at 834 x 1112, „Erholer nach Crashes“ L given the row of before
+// the closing act (every row
 // marked „mehrfach“ inline, columns of 131 px: a name narrower than its
 // floor, a figure off its name's line), and its L's columns kept side by
 // side in a 288 px body, each seen named; and at 393 x 852 each off-grid
@@ -105,6 +111,10 @@ const NARROWER = [
   { width: 834, height: 1112 },
   { width: 760, height: 580 }
 ];
+// A window beside the sidebar whose dashboard is the 12-column grid with
+// an L under 440 px (the closing act of Sprint 39: 359 to 440 px on a
+// dashboard of 721 to about 880 px).
+const BESIDE = { width: 1024, height: 768 };
 // An L at 1200 px (board 03).
 const TILE = { width: 462, height: 448 };
 // The narrowest body a tile is laid out for (the Sprint 38 plan).
@@ -347,8 +357,23 @@ function measureDistance(page) {
     });
     const foot = tile.querySelector("[data-role='distance-foot']");
     const head = [...body.querySelectorAll("thead th")].filter(drawn).length;
+    // The 12-column grid: a dashboard (`container: dashboard`) 720 px wide
+    // or more, where an L is as high as the grid's four rows make it (as
+    // „Tops und Flops“ L above) and a tile whose content needs more makes
+    // its row grow. The tile's own height is read with its row partner
+    // („Erholer nach Crashes“ L) taken out of the layout for the read, so
+    // a partner that grows does not count.
+    const grid = tile.closest(".dashboard").getBoundingClientRect().width >= 720;
+    const partner = document.getElementById("dashboard-rebounders");
+    const shown = partner.style.display;
+    partner.style.display = "none";
+    const own = Math.round(tile.getBoundingClientRect().height);
+    partner.style.display = shown;
     return {
       body: Math.round(body.getBoundingClientRect().width),
+      grid,
+      height: own,
+      l: Math.round(document.getElementById("dashboard-movers").getBoundingClientRect().height),
       rows,
       head,
       foot: foot && drawn(foot) ? inside(foot.getBoundingClientRect(), clipBox(foot)) : null
@@ -358,7 +383,11 @@ function measureDistance(page) {
 
 function distanceBroken(m, at) {
   const errors = [];
-  const two = m.body < DISTANCE_ROWS_UNDER;
+  // Two lines a row off the grid only (the closing act of Sprint 39: on
+  // a dashboard of 721 to about 880 px an L is 359 to 440 px wide, and its
+  // rows took the phone's two lines there, the tile 737 to 773 px high).
+  const two = m.body < DISTANCE_ROWS_UNDER && !m.grid;
+  if (m.grid && m.height > m.l + 1) errors.push(at + ": „Abstand zum Hoch“ L needs " + m.height + " px on the grid, more than the grid's L of " + m.l + " px");
   if (m.rows.length !== DISTANCE) errors.push(at + ": „Abstand zum Hoch“ draws " + m.rows.length + " rows, not " + DISTANCE);
   for (const r of m.rows) {
     if (!r.whole) errors.push(at + ": „Abstand zum Hoch“, the row „" + r.name + "“ is not whole inside the body");
@@ -527,7 +556,7 @@ async function distance(page, at) {
   const measured = [];
   for (const r of results) {
     errors.push(...distanceBroken(r.m, r.at));
-    measured.push({ at: r.at, distance: { body: r.m.body, rows: r.m.rows.length } });
+    measured.push({ at: r.at, distance: { body: r.m.body, grid: r.m.grid, height: r.m.height, rows: r.m.rows.length, head: r.m.head } });
   }
   return { errors, measured };
 }
@@ -812,6 +841,10 @@ async function walk(browser) {
     add(await rebounders(page, size.width + " x " + size.height, REBOUND_WANT.walk));
   }
 
+  await resize(page, BESIDE);
+  await shoot(page, String(BESIDE.width));
+  add(await distance(page, BESIDE.width + " x " + BESIDE.height + " beside the sidebar"));
+
   for (const size of [...PHONES].reverse()) {
     await resize(page, size);
     await shoot(page, String(size.width));
@@ -937,6 +970,18 @@ async function attack(browser) {
       "padding: 0 4px !important; overflow: visible !important; color: inherit !important; text-indent: 0 !important; }"
   });
   const before = reboundersBroken(await measureRebounders(page), "attack at 1200 x 900", REBOUND_WANT.walk);
+  // „Abstand zum Hoch“ L at 834 x 1112, on the 12-column grid, given the
+  // phone's two-line rows, as its rule did before the closing act of
+  // Sprint 39 when it asked the tile's width alone.
+  await resize(page, NARROWER[0]);
+  await page.addStyleTag({
+    content:
+      "#dashboard-distance .widget-distance-table, #dashboard-distance .widget-distance-table > tbody { display: block !important; } " +
+      "#dashboard-distance .widget-distance-table > thead { display: none !important; } " +
+      "#dashboard-distance .widget-distance-table tbody > tr { display: flex !important; flex-wrap: wrap; } " +
+      "#dashboard-distance .widget-distance-table tbody > tr > th { flex: 1 0 100%; }"
+  });
+  const twoLines = distanceBroken(await measureDistance(page), "attack at " + NARROWER[0].width + " x " + NARROWER[0].height);
   // Its L's columns kept side by side in a 288 px body (700 px, where the
   // tile grows with its rows), as no rule under 440 px would.
   await resize(page, PHONES[1]);
@@ -947,6 +992,7 @@ async function attack(browser) {
   const side = reboundersBroken(await measureRebounders(page), "attack at " + PHONES[1].width + " px", REBOUND_WANT.walk);
   caught.push(
     ...distanceBroken(d, "attack at 1200 x 900").filter((e) => e.includes("taller than one line")),
+    ...twoLines.filter((e) => e.includes("px on the grid, more than the grid's L") || e.includes("head columns in a body of")),
     ...fixed.filter((e) => e.includes("„Erholer nach Crashes“ XL's 2 columns fill")),
     ...before.filter((e) => e.includes("„Erholer nach Crashes“ L, ") && (e.includes(" em wide in a column of ") || e.includes("is not on its name's line"))),
     ...side.filter((e) => e.includes("„Erholer nach Crashes“ L's columns stand side by side"))
