@@ -4271,7 +4271,9 @@ defmodule PortfolixirWeb.DashboardLive do
         </li>
       </ul>
       <% end %>
-      <:compact>
+      <%!-- „Zeile“'s narrow form (a section's, ADR-0062's amendment of
+           2026-12-10, point 7); L draws its one form in every class. --%>
+      <:compact :if={@item.size == "row"}>
         <Widget.row
           :for={trade <- (@ready && @card.trades) || []}
           href={"/securities/#{trade.security_id}?tab=trades"}

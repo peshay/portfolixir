@@ -128,9 +128,9 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   1200 px (Sprint 39 W4); at 1200 px „Allokation und Drift“'s deeper
   #   rows hold an amount of seven digits in either font (the polish
   #   list's line on them).
-  # - The tiles a later story of Sprint 39 makes stand whole are the
-  #   walk's `PENDING`, each with its story; a listed tile that passes
-  #   fails the walk.
+  # - Every check holds every sized tile: none is excused for a later
+  #   story (Sprint 39 W6 removed the walk's `PENDING`, the list of tiles
+  #   the sprint's stories made stand whole).
   # - Unchanged since Sprint 31 to 34: at 1200 px, and on the unfolded
   #   phone at 760 × 580 and 834 × 1112 (a dashboard 720 px wide or more),
   #   the 12-column grid, each widget at its col and row with its size's
@@ -185,7 +185,6 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   W4).
   # - A deeper row of „Allokation und Drift“ given an amount of 120
   #   digits at 1200 px: its spill named.
-  # - A pending tile that passes, and one no dashboard draws: each named.
   # - At 1200 px a widget moved onto its neighbour's col, and one drawn a
   #   row taller than its tile: each named.
   test "the walk names small type, a target, a part outside, a flat plot, the forms, the order, the units and one content",
@@ -292,14 +291,6 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
 
     assert Enum.all?(caught["spill"]["errors"], &(&1 =~ "px past its box")),
            inspect(caught["spill"])
-
-    pending = caught["pending"]["errors"]
-
-    assert Enum.any?(pending, &(&1 =~ "total_value/M (W0), and it stands whole")),
-           inspect(pending)
-
-    assert Enum.any?(pending, &(&1 =~ "nothing/XL (W0), and no dashboard draws it")),
-           inspect(pending)
 
     assert Enum.any?(caught["overlap"]["errors"], &(&1 =~ "overlap")), inspect(caught["overlap"])
 
