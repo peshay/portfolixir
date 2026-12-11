@@ -3503,9 +3503,12 @@ defmodule PortfolixirWeb.DashboardLive do
             <%!-- Sprint 39 W3 (ADR-0062's amendment of 2026-12-10, point 3):
                  the drift and the amount as two parts, so that under a
                  tile width of 440 px the amount takes the row's second
-                 line (app.css, „S39 W3“); the text is the same. --%>
+                 line (app.css, „S39 W3“); the text is the same. The dot
+                 between them is a part of its own, so where a wider row
+                 has no room the amount wraps under the drift and the dot
+                 ends the first line (the S39 closing act). --%>
             <span class={["num", drift_sign_class(alert.drift_weight)]}>
-              <span class="attention-item__drift"><%= drift_phrase(alert.drift_weight) %></span><span class="attention-item__amount"><span class="attention-item__dot"> · </span><%= Format.money(alert.drift_value) %> <%= alert.base_currency %></span>
+              <span class="attention-item__drift"><%= drift_phrase(alert.drift_weight) %></span><span class="attention-item__dot"> · </span><span class="attention-item__amount"><%= Format.money(alert.drift_value) %> <%= alert.base_currency %></span>
             </span>
           </a>
         </li>
