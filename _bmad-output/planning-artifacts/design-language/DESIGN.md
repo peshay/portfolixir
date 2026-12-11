@@ -12865,6 +12865,15 @@ the SVG axis' own ticks: no figure moved. Wealth's page and the security
 page keep `:svg` and J5 A's axis. The section's levels „Kategorien“ and
 „Wertpapiere“ in % (`StackedChart.lines/1`) are not on the language yet.
 
+Off the grid (a dashboard under 720 px) the frame no longer keeps its
+3:1: on a 360 px phone that left the plot 60 px high and its five values
+over each other (the Sprint 39 closing act's design critic). There the
+frame with its axis in the gutter is as high as the widgets' plots off
+the grid, `--plot-off-grid` (56 % of its „Zeile“ item's width, 160 to
+280 px), so two neighbouring values keep at least half a line between
+them; on the grid it keeps 3:1. `chart_language.js` measures the gap at
+every window, 360 px included.
+
 ### The gates
 
 - **`test/browser/dashboard_widths.js`** (`dashboard_widths_test.exs`),

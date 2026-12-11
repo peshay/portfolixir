@@ -88,8 +88,8 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
   #
   # Acceptance criteria:
   # - On every starter dashboard and the gallery's dashboards (every kind
-  #   in every grid size), light and dark, at 1200, 834, 760, 700 and
-  #   393 px, in Inter and in DejaVu Sans: every plot's text at 12 px or
+  #   in every grid size), light and dark, at 1200, 834, 760, 700, 360
+  #   and 393 px, in Inter and in DejaVu Sans: every plot's text at 12 px or
   #   more, in the interface's type, inside its plot and across no rule;
   #   every plot at least 95 % of its slot's height; no filled shape over a
   #   twentieth of a plot at an opacity of 0.5 or more; one stroke width
@@ -105,6 +105,11 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
   #   A1, #1594) are measured at every window, by the same rules: their
   #   type the interface's at 12 px, their values and dates beside the
   #   plot, never on it, and no text over another.
+  # - In those sections' charts, two neighbouring values of the gutter
+  #   keep a gap of at least half a line (7.5 px at 12 px type), so their
+  #   centres stand one and a half lines apart, and the rule measured both
+  #   sections' values at 360 and 393 px (the closing act's design critic:
+  #   at 360 px they overlapped by 0.7 px, at 393 px 2 px apart).
   # - `@pending` is the build's own and empty at the sprint's end.
   test "every plot on the starter dashboards and the gallery speaks the chart language", %{
     base_url: base_url,
@@ -139,7 +144,7 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
     values = measured |> Enum.map(fn {_key, m} -> m["values"] end) |> Enum.sum()
     assert values > 0, "the walk measured no axis value against its plot"
 
-    for width <- ~w(1200 834 760 700 393) do
+    for width <- ~w(1200 834 760 700 360 393) do
       kinds =
         measured
         |> Enum.filter(fn {key, _m} -> String.split(key, " ") |> Enum.at(2) == width end)
@@ -150,6 +155,20 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
                "the walk measured no chart of the section #{kind} at #{width} px " <>
                  "(#{length(kinds)} section charts there; #{values} axis values in all)"
       end
+    end
+
+    # The gutter's gap rule measured both sections' values on a phone (the
+    # closing act): a rule that finds no value there checks nothing.
+    for width <- ~w(360 393), kind <- ~w(performance snapshot_comparison) do
+      gutter_values =
+        measured
+        |> Enum.filter(fn {key, _m} -> String.split(key, " ") |> Enum.at(2) == width end)
+        |> Enum.map(fn {_key, m} -> Map.get(m["gutters"], kind, 0) end)
+        |> Enum.sum()
+
+      assert gutter_values > 1,
+             "the gap rule measured #{gutter_values} gutter values of the section " <>
+               "#{kind} at #{width} px, no two neighbours"
     end
   end
 
@@ -173,7 +192,8 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
   #   a tile under 440 px (Sprint 39 W2).
   # - A page section's chart in a „Zeile“ item, its axis in the gutter: a
   #   value moved onto the plot, a value laid over another and one in
-  #   monospace are named (Sprint 39 A1).
+  #   monospace are named (Sprint 39 A1), and so is a value 2 px under
+  #   its neighbour (the closing act).
   test "the walk names small type, a foreign face, a label across a rule, a short plot, a block, a second weight and a plot off its height off the grid",
        %{base_url: base_url, ids: [first | _more]} do
     result =
@@ -206,7 +226,8 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
           "stands beside its plot in a tile of 359 px: attack-beside",
           "row: a value on the plot",
           "row: type over type",
-          ~r/row: type not in the interface's type: [^:]+ in monospace/
+          ~r/row: type not in the interface's type: [^:]+ in monospace/,
+          ~r/row: a gap of [12]\.\d px between gutter values, under half a line \(7\.5 px\)/
         ] do
       assert Enum.any?(faults, &(&1 =~ named)), inspect(named) <> ": " <> inspect(faults)
     end

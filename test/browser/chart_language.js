@@ -20,8 +20,10 @@
 // item's layout and its line weights are the page sections' own. On
 // each dashboard, light and dark, at windows of
 // 1200 x 900, 834 x 1112 and 760 x 580 (the 12-column grid) and of
-// 700 x 900 and 393 x 852 (the two narrow classes, Sprint 39 W2), in the
-// page's own Inter and in DejaVu Sans (fonts.js), every plot:
+// 700 x 900, 360 x 800 and 393 x 852 (the two narrow classes, Sprint 39
+// W2; 360 px, the narrowest phone, since the closing act: the section's
+// values touched there and nothing measured it), in the page's own Inter
+// and in DejaVu Sans (fonts.js), every plot:
 //
 // - draws its type at 12 px or more, in the interface's type (the first
 //   family the body's font names), inside its plot and across no rule
@@ -33,6 +35,11 @@
 //   `chart-axis-x`) reaches into the drawing area, the box its hairlines
 //   span (Sprint 39 A1: the section's values stood on the plot under
 //   760 px);
+// - in a page section's chart, keeps a gap of at least half a line
+//   between two neighbouring values of its gutter, so their centres stand
+//   one and a half lines apart or more (the closing act's design critic:
+//   at 360 px the section's five values overlapped by 0.7 px, at 393 px
+//   they stood 2 px apart, on a plot 60 and 71 px high);
 // - is at least 95 % as high as its slot (rule 8): the closest
 //   `[data-plot-slot]` around it, else its tile's body slot; and where it
 //   has such a slot of its own, the slot and its legend beside it stand
@@ -71,7 +78,8 @@
 // the „Zeile“ item it makes it also draws a page section's chart
 // (`attack_section_html`, the shared chart's own markup with its axis in
 // the gutter), moves a value onto the plot, lays a second value over a
-// third and sets one in monospace (Sprint 39 A1).
+// third and sets one in monospace (Sprint 39 A1), and moves the last
+// value 2 px under its neighbour (the closing act).
 //
 // Prints one JSON object on stdout: {"ok": true, "measured": {...}} or
 // {"ok": false, "error": "..."}; the exit status is 0 either way unless the
@@ -95,6 +103,9 @@ const SIZES = [
   // The two narrow classes (ADR-0062's amendment of 2026-12-08, point 3):
   // a grid of two units, and one column.
   { width: 700, height: 900 },
+  // The narrowest phone (the closing act), before 393 px, so the attack's
+  // narrow window stays the last.
+  { width: 360, height: 800 },
   { width: 393, height: 852 }
 ];
 // Off the grid, an L's or an XL's plot is this share of its tile's width
@@ -111,6 +122,11 @@ const THEMES = ["light", "dark"];
 const FILL = 0.95;
 // The smallest type in a plot (rule 5).
 const TYPE = 12;
+// The smallest gap between two neighbouring values of a page section's
+// gutter, in lines of the value's own box (12 px type at a line height of
+// 1.25: 7.5 px), so their centres stand one and a half lines apart or
+// more (the closing act's design critic).
+const GUTTER_GAP = 0.5;
 
 function check(condition, message) {
   if (!condition) throw new Error(message);
@@ -140,7 +156,7 @@ async function walkDown(page) {
 // {plots, faults: [{kind, text}]}.
 function measure(page) {
   return page.evaluate(
-    ({ FILL, TYPE, PENDING, OFF_GRID, GRID, NARROW_TILE }) => {
+    ({ FILL, TYPE, PENDING, OFF_GRID, GRID, NARROW_TILE, GUTTER_GAP }) => {
       const faults = [];
       // The dashboard's own width decides the class, never the window's.
       const dashboard = document.querySelector(".dashboard");
@@ -188,6 +204,8 @@ function measure(page) {
       // values rule 4 measured against their drawing area.
       const sectionKinds = [];
       let axisValues = 0;
+      // The gutter values the gap rule measured, by the section's kind.
+      const gutters = {};
       const overlaps = (a, b) =>
         Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
       const pendingCourses = new Map();
@@ -227,6 +245,30 @@ function measure(page) {
                 bottom: Math.max(...hairlines.map((r) => r.bottom))
               }
             : null;
+        // The gutter's values keep half a line between neighbours (the
+        // closing act): sorted top to bottom, each value's box against the
+        // next one's.
+        if (p.section) {
+          const marks = [...p.plot.querySelectorAll(".chart-plot__y [data-role='plot-value']")]
+            .filter(shown)
+            .map((el) => ({ el, r: el.getBoundingClientRect() }))
+            .sort((a, b) => a.r.top - b.r.top);
+          const kind = p.tile.dataset.widgetKind;
+          gutters[kind] = (gutters[kind] || 0) + marks.length;
+          for (let i = 1; i < marks.length; i++) {
+            const above = marks[i - 1];
+            const below = marks[i];
+            const gap = below.r.top - above.r.bottom;
+            const want = GUTTER_GAP * above.r.height;
+            if (gap < want - 0.05)
+              fault(
+                p,
+                "a gap of " + gap.toFixed(1) + " px between gutter values, under half a line (" + want.toFixed(1) + " px): " +
+                  above.el.textContent.trim() + " and " + below.el.textContent.trim() + " on a plot " +
+                  Math.round(p.plot.getBoundingClientRect().height) + " px high"
+              );
+          }
+        }
         if (drawing) {
           for (const el of p.plot.querySelectorAll("[data-role='plot-value'], [data-role='plot-date'], .chart-axis-y, .chart-axis-x")) {
             if (!shown(el)) continue;
@@ -335,9 +377,9 @@ function measure(page) {
         if ((courses.size > 0 && !courses.has(width)) || pendingCourses.size > 1)
           fault(p, "a course drawn at " + width + " px beside another weight");
       }
-      return { plots: plots.length, offGrid: offGridPlots, sections: sectionKinds, values: axisValues, faults };
+      return { plots: plots.length, offGrid: offGridPlots, sections: sectionKinds, values: axisValues, gutters, faults };
     },
-    { FILL, TYPE, PENDING: [...pending], OFF_GRID, GRID, NARROW_TILE }
+    { FILL, TYPE, PENDING: [...pending], OFF_GRID, GRID, NARROW_TILE, GUTTER_GAP }
   );
 }
 
@@ -397,6 +439,9 @@ async function attack(page) {
     marks[0].style.left = "calc(100% + 48px)";
     marks[2].style.top = marks[1].style.top;
     marks[marks.length - 1].style.fontFamily = "monospace";
+    // The last value 2 px under its neighbour's box (15 px high): under
+    // half a line apart, over no other (the closing act).
+    marks[marks.length - 1].style.top = "calc(" + marks[marks.length - 2].style.top + " + 17px)";
   }, [args.attack_html, args.attack_section_html]);
 }
 
@@ -458,6 +503,7 @@ async function walk(browser, id, themes, measured) {
           off_grid: result.offGrid,
           sections: result.sections,
           values: result.values,
+          gutters: result.gutters,
           faults: result.faults.map((f) => f.text)
         };
         for (const f of result.faults) {
