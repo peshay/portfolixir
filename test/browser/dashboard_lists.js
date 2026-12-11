@@ -729,7 +729,17 @@ function measureOffGrid(page) {
           return { name: words(label), cell: Math.round(label.getBoundingClientRect().width), lines: lines(label), inside: within(box(row), tile) };
         })
       : [];
-    const options = [...movers.querySelectorAll("[data-role='movers-switch'] .segmented-control__option")].filter(drawn).map((o) => Math.round(o.getBoundingClientRect().height));
+    // Each option's height, and how far its text's middle stands from the
+    // option's middle (the S39 closing act, finding 3 of Lane W: the
+    // label's text stood at the top of its 44 px option).
+    const options = [...movers.querySelectorAll("[data-role='movers-switch'] .segmented-control__option")].filter(drawn).map((o) => {
+      const r = o.getBoundingClientRect();
+      const text = [...o.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim() !== "");
+      const range = document.createRange();
+      if (text) range.selectNodeContents(text);
+      const t = text ? range.getBoundingClientRect() : null;
+      return { height: Math.round(r.height), offset: t ? Math.round(((t.top + t.bottom) / 2 - (r.top + r.bottom) / 2) * 10) / 10 : null, text: text ? text.textContent.trim() : "" };
+    });
     // The chosen option's fill against the accent (a probe drawn with it).
     const chosen = movers.querySelector("[data-role='movers-switch'] .segmented-control__option:has(input:checked)");
     const probe = document.createElement("span");
@@ -785,7 +795,11 @@ function offGridBroken(m, at) {
   const errors = [];
   const stacked = m.tile < STACK;
   if (m.options.length !== 2) errors.push(at + ": „Tops und Flops“ draws " + m.options.length + " options of its switch, not 2");
-  for (const h of m.options) if (h < TAP - 0.5) errors.push(at + ": „Tops und Flops“'s switch has an option " + h + " px high, under " + TAP);
+  for (const o of m.options) {
+    if (o.height < TAP - 0.5) errors.push(at + ": „Tops und Flops“'s switch has an option " + o.height + " px high, under " + TAP);
+    if (o.offset === null) errors.push(at + ": „Tops und Flops“'s switch has an option with no text to measure");
+    else if (Math.abs(o.offset) > 2) errors.push(at + ": „Tops und Flops“'s option „" + o.text + "“ stands its text " + o.offset + " px from its middle");
+  }
   if (m.fill !== m.accent) errors.push(at + ": „Tops und Flops“'s chosen option is filled " + m.fill + ", not the accent " + m.accent);
   const [high, low] = m.halves;
   if (high && low) {
@@ -847,6 +861,7 @@ async function offGrid(page, size) {
         tile: r.o.tile,
         halves: r.m.halves.map((h) => h.rows.length),
         names: r.o.rows.length,
+        options: r.o.options.filter((o) => o.offset !== null).length,
         contribution: r.m.contribution.length,
         m: r.o.m.lists.map((list) => list.rows.length),
         xl: r.o.xl.rows.length,
@@ -1094,6 +1109,7 @@ async function attack(browser) {
     beside: "#dashboard-movers .movers-l__halves { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }",
     switch: "#dashboard-movers [data-role='movers-switch'] .segmented-control__option { min-height: 24px !important; height: 24px !important; }",
     fill: "#dashboard-movers [data-role='movers-switch'] .segmented-control__option { background: transparent !important; }",
+    centre: "#dashboard-movers [data-role='movers-switch'] .segmented-control__option { align-content: start !important; }",
     wrap: "#dashboard-movers .widget-row__label, #dashboard-movers .widget-row__label > bdi { white-space: normal !important; overflow: visible !important; }",
     xl: "#dashboard-contribution-2 .contribution-widget-rows--xl { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }",
     m:
