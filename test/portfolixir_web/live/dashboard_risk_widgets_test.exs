@@ -423,6 +423,57 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
     end
   end
 
+  describe "the lens' M on a book that never moved (Sprint 39 closing act, coverage)" do
+    # One name bought thirty days ago at 100 and quoted flat every day:
+    # enough return observations for the volatility, which is exactly 0,
+    # so the risk-adjusted return over it is undefined, not short of data.
+    defp flat_world do
+      today = Clock.today()
+      world = base_world(name: "Flach")
+      deposit!(world, "5000", Date.add(today, -31))
+      security = create_security!(name: "Juniper Flat AG", ticker: "FLAT1", asset_class: "equity")
+      buy!(world, security, quantity: "10", price: "100", date: Date.add(today, -30))
+      put_quotes!(security, for(days <- 30..0//-1, do: {Date.add(today, -days), "100"}))
+      world
+    end
+
+    # User story:
+    # As the operator whose book has not moved,
+    # I want „Kennzahlen des Portfolios“ M to say why its risk-adjusted
+    # return has no figure,
+    # so that an undefined ratio never reads as a missing history.
+    #
+    # Acceptance criteria:
+    # - GET /api/v1/portfolios/:id/risk answers a volatility of 0 and a
+    #   risk-adjusted return of null without insufficient_data.
+    # - The M's figure is that 0 %, and its companion says „undefined —
+    #   volatility is 0“, as the tab does, not „not computable“.
+    test "names the undefined ratio beside a volatility of 0", %{conn: conn} do
+      w = flat_world()
+      dashboard!([{"key_figures", "M"}])
+
+      metrics = api("/api/v1/portfolios/#{w.portfolio.id}/risk")["metrics"]
+      volatility = metrics["volatility"]["365d"]
+      risk_adjusted = metrics["risk_adjusted_return"]["365d"]
+      refute volatility["insufficient_data"]
+      assert Decimal.equal?(Decimal.new(volatility["value"]), 0)
+      refute risk_adjusted["insufficient_data"]
+      assert risk_adjusted["value"] == nil
+
+      tile = conn |> open("/") |> doc() |> Floki.find("#dashboard-key-figures")
+
+      assert text(Floki.find(tile, "[data-slot='figure']")) ==
+               Format.percent(Decimal.new(volatility["value"])) <> " %"
+
+      assert text(
+               Floki.find(
+                 tile,
+                 "[data-slot='companions'] [data-role='risk-m-risk-adjusted-return'] dd"
+               )
+             ) == "undefined — volatility is 0"
+    end
+  end
+
   describe "the lens on a view and on a vanished view (Sprint 32 closing act, coverage)" do
     # User story:
     # As the operator whose dashboard reads one view,
