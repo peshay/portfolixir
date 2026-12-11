@@ -16700,6 +16700,18 @@ a.widget-row:hover .widget-row__label {
   color: var(--color-on-accent);
 }
 
+/* Where the system forces its own colours (a contrast theme) the accent's
+   background is replaced and the three sizes looked alike: the chosen
+   one takes the system's own colours for a selection (the S39 closing
+   act, the A11y lens's finding 3). Its box keeps its size. */
+@media (forced-colors: active) {
+  .widget__size.is-active {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+}
+
 /* The edit controls lie over the tile, never in its flow (board 01 ③;
    the S32 closing act; EXPERIENCE.md's edit mode: "the widgets keep their
    content"): the handle at the tile's top inside its cell, above the
