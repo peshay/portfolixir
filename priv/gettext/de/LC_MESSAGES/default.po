@@ -333,10 +333,12 @@ msgstr "Aktuelle Bestände prüfen"
 #: lib/portfolixir_web/components/app_shell.ex:287
 #: lib/portfolixir_web/components/app_shell.ex:637
 #: lib/portfolixir_web/live/dashboard/widgets/crash_windows.ex:104
+#: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:204
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:242
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:358
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:843
 #: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:178
+#: lib/portfolixir_web/live/dashboard_live.ex:5370
 #: lib/portfolixir_web/live/imports_live.ex:365
 #: lib/portfolixir_web/live/imports_live.ex:1296
 #: lib/portfolixir_web/live/journal/row.ex:190
@@ -348,8 +350,6 @@ msgstr "Aktuelle Bestände prüfen"
 #: lib/portfolixir_web/live/risk/policy_rule_dialog.ex:572
 #: lib/portfolixir_web/live/securities_live.ex:536
 #: lib/portfolixir_web/live/securities_live.ex:931
-#: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:204
-#: lib/portfolixir_web/live/dashboard_live.ex:5370
 #, elixir-autogen
 msgid "Securities"
 msgstr "Wertpapiere"
@@ -2588,8 +2588,8 @@ msgstr "Info TTWROR"
 
 #: lib/portfolixir_web/live/dashboard/widgets/performance.ex:146
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:752
-#: lib/portfolixir_web/live/portfolio_live.ex:1759
 #: lib/portfolixir_web/live/dashboard_live.ex:3136
+#: lib/portfolixir_web/live/portfolio_live.ex:1759
 #, elixir-autogen
 msgid "TTWROR — time-weighted return for the selected period (not annualized). Deposits and withdrawals are neutralised so only investment performance counts."
 msgstr "TTWROR — zeitgewichtete Rendite für den gewählten Zeitraum (nicht annualisiert). Ein- und Auszahlungen werden neutralisiert, sodass nur die Anlageperformance zählt."
@@ -3291,26 +3291,26 @@ msgstr "Standard-Ansicht"
 #: lib/portfolixir_web/live/buckets_live.ex:1075
 #: lib/portfolixir_web/live/classifications_live.ex:2818
 #: lib/portfolixir_web/live/classifications_live.ex:2960
+#: lib/portfolixir_web/live/dashboard/movers_card.ex:555
+#: lib/portfolixir_web/live/dashboard/movers_card.ex:595
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1355
+#: lib/portfolixir_web/live/dashboard/widgets/contribution.ex:228
 #: lib/portfolixir_web/live/dashboard/widgets/own_rules.ex:360
 #: lib/portfolixir_web/live/dashboard/widgets/snapshot_comparison.ex:316
 #: lib/portfolixir_web/live/dashboard/widgets/snapshot_list.ex:45
 #: lib/portfolixir_web/live/dashboard/widgets/snapshot_list.ex:49
-#: lib/portfolixir_web/live/portfolio_live.ex:2756
-#: lib/portfolixir_web/live/risk_live.ex:308
-#: lib/portfolixir_web/live/snapshots_live.ex:343
 #: lib/portfolixir_web/live/dashboard_live.ex:2577
 #: lib/portfolixir_web/live/dashboard_live.ex:2930
 #: lib/portfolixir_web/live/dashboard_live.ex:2935
 #: lib/portfolixir_web/live/dashboard_live.ex:3955
-#: lib/portfolixir_web/live/dashboard/movers_card.ex:555
-#: lib/portfolixir_web/live/dashboard/movers_card.ex:595
-#: lib/portfolixir_web/live/dashboard/widgets/contribution.ex:228
 #: lib/portfolixir_web/live/dashboard_live.ex:4583
 #: lib/portfolixir_web/live/dashboard_live.ex:4584
 #: lib/portfolixir_web/live/dashboard_live.ex:4595
 #: lib/portfolixir_web/live/dashboard_live.ex:4596
 #: lib/portfolixir_web/live/dashboard_live.ex:4751
+#: lib/portfolixir_web/live/portfolio_live.ex:2756
+#: lib/portfolixir_web/live/risk_live.ex:308
+#: lib/portfolixir_web/live/snapshots_live.ex:343
 #, elixir-autogen, elixir-format
 msgid "Everything"
 msgstr "Alles"
@@ -4994,13 +4994,13 @@ msgid "No matches for the active filters."
 msgstr "Keine Treffer für die aktiven Filter."
 
 #: lib/portfolixir_web/live/dashboard/widgets/performance.ex:168
+#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:327
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:786
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:803
+#: lib/portfolixir_web/live/dashboard_live.ex:3987
 #: lib/portfolixir_web/live/portfolio/contribution_table.ex:144
 #: lib/portfolixir_web/live/portfolio_live.ex:2273
 #: lib/portfolixir_web/live/portfolio_live.ex:2311
-#: lib/portfolixir_web/live/dashboard/widgets/performance.ex:327
-#: lib/portfolixir_web/live/dashboard_live.ex:3987
 #, elixir-autogen, elixir-format
 msgid "Computation failed. Reload retries."
 msgstr "Berechnung fehlgeschlagen. Neu laden versucht es erneut."
@@ -18782,6 +18782,7 @@ msgstr "Ziele bearbeiten →"
 
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1089
 #: lib/portfolixir_web/live/dashboard/widgets/cash_accounts.ex:147
+#: lib/portfolixir_web/live/dashboard/widgets/contribution.ex:113
 #: lib/portfolixir_web/live/dashboard/widgets/crash_windows.ex:82
 #: lib/portfolixir_web/live/dashboard/widgets/cycle.ex:103
 #: lib/portfolixir_web/live/dashboard/widgets/data_notes.ex:593
@@ -18791,7 +18792,6 @@ msgstr "Ziele bearbeiten →"
 #: lib/portfolixir_web/live/dashboard/widgets/positions.ex:543
 #: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:513
 #: lib/portfolixir_web/live/dashboard/widgets/snapshot_comparison.ex:306
-#: lib/portfolixir_web/live/dashboard/widgets/contribution.ex:113
 #, elixir-autogen, elixir-format
 msgid "Full view →"
 msgstr "Ganze Ansicht →"
