@@ -241,7 +241,8 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
   #
   # Acceptance criteria:
   # - At 393 x 852 and 700 x 900 the switch „Kursrendite · Beitrag“ is
-  #   drawn, its options 44 px high, the chosen one filled with the accent
+  #   drawn, its options 44 px high with their text in their middle
+  #   (± 2 px; the S39 closing act), the chosen one filled with the accent
   #   (the polish list's line on this switch), and each position draws one
   #   ranking with seven rows a half, each row inside its tile.
   # - Under a tile width of 440 px the halves stand one under the other,
@@ -279,7 +280,8 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
   # body, each named;
   # and at 393 x 852 each off-grid rule broken on purpose is named (Sprint
   # 39 W3): both rankings drawn, the halves side by side (L and M), a name
-  # wrapped, a switch of 24 px, a chosen option without its fill,
+  # wrapped, a switch of 24 px, a chosen option without its fill, its
+  # text at the option's top (the S39 closing act, finding 3 of Lane W),
   # „Beitrag je Position“ XL in two columns, and a row left out.
   test "the walk names a row the body does not hold whole", %{base_url: base_url, path: path} do
     result = run!(%{base_url: base_url, path: path, mode: "attack"})
@@ -374,6 +376,10 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
     assert Enum.any?(off["wrap"], &(&1 =~ ~r/stands on [2-9] lines/)), inspect(off["wrap"])
     assert Enum.any?(off["switch"], &(&1 =~ "px high, under 44")), inspect(off["switch"])
     assert Enum.any?(off["fill"], &(&1 =~ "not the accent")), inspect(off["fill"])
+
+    assert Enum.any?(off["centre"], &(&1 =~ ~r/stands its text -\d+(\.\d)? px from its middle/)),
+           inspect(off["centre"])
+
     assert Enum.any?(off["xl"], &(&1 =~ "columns, not one")), inspect(off["xl"])
 
     assert Enum.any?(off["m"], &(&1 =~ ~r/M in a tile of \d+ px stands its halves side by side/)),

@@ -20848,7 +20848,9 @@ a.widget-row:hover .widget-row__label {
   /* „Tops und Flops“: the switch „Kursrendite · Beitrag“ on the line
      under the title (the head's rule off the grid), its two options
      sharing it, each a 44 px target (§6; point 6), as the compact form's
-     switch was. */
+     switch was. An option is a <label>, which stacks from the top
+     (`label`'s own rule): its text stands in its middle (the S39 closing
+     act, finding 3 of Lane W). */
   .dashboard-grid > .dashboard-widget .movers-switch {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -20856,6 +20858,7 @@ a.widget-row:hover .widget-row__label {
   }
 
   .dashboard-grid > .dashboard-widget .movers-switch .segmented-control__option {
+    align-content: center;
     justify-content: center;
     min-height: 44px;
     font-size: 15px;
