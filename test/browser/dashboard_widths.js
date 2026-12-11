@@ -1307,7 +1307,80 @@ async function walk(browser) {
   errors.push(...edit.errors);
   Object.assign(measured, edit.measured);
 
+  const forced = await forcedColours(browser);
+  errors.push(...forced.errors);
+  measured.forced = forced.measured;
+
   return { errors, measured };
+}
+
+// Under forced colours (`forcedColors: 'active'`, a contrast theme), at
+// 393, 700 and 1200 px: in the edit mode on \`/\` the size switch's
+// chosen size differs from the others by its border or its background
+// (the S39 closing act, the A11y lens's finding 3: \`.widget__size.is-active\`
+// set only a background, which the system replaces, so the three sizes
+// looked alike). Answers {errors, measured}: the switches measured.
+async function forcedColours(browser) {
+  const errors = [];
+  const measured = { sizes: 0 };
+  const ctx = await browser.newContext({ viewport: NARROW[1], hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  await page.emulateMedia({ forcedColors: "active" });
+  await open(page, "/");
+  await page.click("[data-role='edit-start']");
+  await page.waitForSelector("[data-role='dashboard-grid'][data-editing='true']");
+  for (const size of [NARROW[1], UNITS[1], WIDE]) {
+    await resize(page, size);
+    const r = await sizeSwitches(page);
+    measured.sizes += r.measured;
+    for (const e of r.errors) errors.push("forced colours, / " + size.width + " px: " + e);
+  }
+  await leave(ctx);
+  if (measured.sizes === 0) errors.push("forced colours: no size switch was measured");
+  return { errors, measured };
+}
+
+// Each shown size switch: its chosen size against each other size, by
+// what each paints under forced colours: its background where it draws
+// one, else the first one behind it, its border and its outline.
+// Answers {measured, errors}.
+function sizeSwitches(page) {
+  return page.evaluate(() => {
+    const paint = (el) => {
+      let bg = "";
+      for (let e = el; e && e.nodeType === 1; e = e.parentElement) {
+        const c = getComputedStyle(e).backgroundColor;
+        if (c !== "transparent" && !/^rgba\(.*,\s*0\)$/.test(c)) {
+          bg = c;
+          break;
+        }
+      }
+      const cs = getComputedStyle(el);
+      const line = (style, width, color) => (style !== "none" && parseFloat(width) > 0 ? width + " " + color : "none");
+      const border = ["Top", "Right", "Bottom", "Left"].map((side) => line(cs["border" + side + "Style"], cs["border" + side + "Width"], cs["border" + side + "Color"]));
+      return { bg, border: border.join(" / "), outline: line(cs.outlineStyle, cs.outlineWidth, cs.outlineColor) };
+    };
+    const errors = [];
+    let measured = 0;
+    for (const group of document.querySelectorAll(".dashboard-widget .widget__sizes")) {
+      if (group.getClientRects().length === 0) continue;
+      const active = group.querySelector(".widget__size.is-active");
+      const others = [...group.querySelectorAll(".widget__size:not(.is-active)")];
+      if (!active || others.length === 0) continue;
+      measured += 1;
+      const a = paint(active);
+      for (const o of others) {
+        const b = paint(o);
+        if (a.bg === b.bg && a.border === b.border && a.outline === b.outline) {
+          const tile = group.closest(".dashboard-widget");
+          errors.push(
+            "#" + tile.id + " (" + tile.dataset.widgetKind + " " + tile.dataset.size + "): the chosen size „" + active.textContent.trim() + "“ looks as „" + o.textContent.trim() + "“ does: " + JSON.stringify(a)
+          );
+        }
+      }
+    }
+    return { measured, errors };
+  });
 }
 
 // The edit mode at 1200 px and at 1440 px (Sprint 31 closing act, DS4;
@@ -1624,6 +1697,21 @@ async function attack(browser) {
   m = await measure(wide, []);
   caught.taller = { errors: wideRules(m, WIDE.width + " x " + WIDE.height).filter((e) => e.includes("not its tile's")) };
   await leave(desk);
+
+  // Under forced colours in the edit mode, the chosen size drawn as the
+  // others are (the S39 closing act).
+  const contrast = await browser.newContext({ viewport: NARROW[1], hasTouch: true, isMobile: true });
+  const forced = await contrast.newPage();
+  await forced.emulateMedia({ forcedColors: "active" });
+  await open(forced, "/");
+  await forced.click("[data-role='edit-start']");
+  await forced.waitForSelector("[data-role='dashboard-grid'][data-editing='true']");
+  await attackStyle(
+    forced,
+    ".widget__size.is-active { border-width: 0 !important; outline: 0 !important; background: none !important; forced-color-adjust: auto !important; }"
+  );
+  caught.forced_size = await sizeSwitches(forced);
+  await leave(contrast);
   return caught;
 }
 
