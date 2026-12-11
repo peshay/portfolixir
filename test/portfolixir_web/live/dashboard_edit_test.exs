@@ -815,7 +815,9 @@ defmodule PortfolixirWeb.DashboardEditTest do
   #   „Crashes im Vergleich nach oben verschoben, Position 2 von 3“.
   # - Where the two differ in size and their places cannot be swapped,
   #   the layout is laid out again in the new reading order (each widget
-  #   at the first free place after the one before it).
+  #   after the one before it, in the first row where it fits; since the
+  #   S39 closing act at the place of that row from which the rest end
+  #   highest, and the gaps then close in that order).
   # - The first cannot go up and the last cannot go down; both are said.
   # - The focus stays on the button used, on the widget it moved (the
   #   compact class hides the handle; Sprint 31 closing act, Y1).

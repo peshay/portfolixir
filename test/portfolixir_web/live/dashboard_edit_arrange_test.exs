@@ -21,6 +21,8 @@ defmodule PortfolixirWeb.DashboardEditArrangeTest do
 
   alias Portfolixir.Actor
   alias Portfolixir.Dashboards
+  alias Portfolixir.Dashboards.Templates
+  alias Portfolixir.Dashboards.Widgets
   alias Portfolixir.Journal
 
   # On Apple's families (Sprint 32 E4): Wertentwicklung and Tops und
@@ -269,6 +271,117 @@ defmodule PortfolixirWeb.DashboardEditArrangeTest do
              {7, 3, "S"},
              {10, 1, "S"}
            ]
+  end
+
+  # The empty cells of the 12-column grid above the foot of its lowest
+  # widget: what the desktop shows as holes.
+  defp holes(view, kinds) do
+    rects =
+      for kind <- kinds do
+        {col, row, size} = place(view, kind)
+        {:ok, {w, h}} = Widgets.dimensions(size)
+        {col, row, w, h}
+      end
+
+    foot = rects |> Enum.map(fn {_c, row, _w, h} -> row + h - 1 end) |> Enum.max()
+    12 * foot - Enum.sum(Enum.map(rects, fn {_c, _r, w, h} -> w * h end))
+  end
+
+  defp reading_order(view, kinds),
+    do: Enum.sort_by(kinds, &{elem(place(view, &1), 1), elem(place(view, &1), 0)})
+
+  # User story (the S39 closing act, UAT finding: holes off the grid):
+  # As the operator who sizes and moves a widget on the phone,
+  # I want the desktop's grid to hold no hole that step made,
+  # so that a tile sized on the phone does not leave a band of empty
+  # cells on the 12-column grid.
+  #
+  # Acceptance criteria:
+  # - On „Überblick“ (the starter's layout), „Abseits des Ziels“ S → L off
+  #   the grid leaves every other widget in the order before the step and
+  #   stores what the grid stores: „Abseits des Ziels“ at column 7, row 1,
+  #   „Wertentwicklung“ (XL) at row 5, six empty cells, as at 1200 px. The
+  #   order before the step and no hole cannot both hold here: „Gesamtwert“
+  #   M, „Datenqualität“ S and an L do not fit one row, and the XL follows
+  #   the L.
+  # - A following ↑ keeps „Wertentwicklung“ at row 5: no band opens.
+  # - From the layout the regression stored („Abseits des Ziels“ L at
+  #   column 1, row 3, the XL at row 7), ↑ swaps it with „Datenqualität“
+  #   and the gaps close in the new order: the XL rises to row 5.
+  test "a size or a move off the grid leaves no hole in the grid", %{conn: conn} do
+    seed()
+    {:ok, overview} = Templates.fetch("overview")
+    kinds = Enum.map(overview.layout, & &1["kind"])
+    others = List.delete(kinds, "off_target")
+
+    view = open_editing(conn, dashboard!(overview.layout))
+    before = reading_order(view, others)
+
+    view
+    |> element("[data-widget-kind='off_target'] [data-role='edit-size'][data-size='L']")
+    |> render_click(%{"order" => "reading"})
+
+    assert place(view, "off_target") == {7, 1, "L"}
+    assert place(view, "performance") == {1, 5, "XL"}
+    assert reading_order(view, others) == before
+    assert holes(view, kinds) == 6
+
+    view |> element("[data-widget-kind='off_target'] [data-role='edit-up']") |> render_click()
+    assert place(view, "off_target") == {1, 1, "L"}
+    assert place(view, "performance") == {1, 5, "XL"}
+    assert holes(view, kinds) == 6
+
+    stored =
+      Enum.map(overview.layout, fn
+        %{"kind" => "off_target"} = item -> %{item | "size" => "L", "col" => 1, "row" => 3}
+        %{"kind" => "data_quality"} = item -> %{item | "col" => 7, "row" => 1}
+        %{"row" => row} = item when row >= 3 -> %{item | "row" => row + 4}
+        item -> item
+      end)
+
+    view = open_editing(conn, dashboard!(stored))
+    assert place(view, "performance") == {1, 7, "XL"}
+
+    view |> element("[data-widget-kind='off_target'] [data-role='edit-up']") |> render_click()
+
+    assert reading_order(view, kinds) |> Enum.take(4) ==
+             ~w(total_value off_target data_quality performance)
+
+    assert place(view, "off_target") == {7, 1, "L"}
+    assert place(view, "performance") == {1, 5, "XL"}
+    assert holes(view, kinds) == 6
+  end
+
+  # Acceptance criteria (the same finding, the reorder's laying out
+  # again):
+  # - „Gesamtwert“ L first (the classes walk's layout after its sizes and
+  #   its ↑), ↓ past „Fällig“ S, where the two cannot swap:
+  #   the grid is laid out again in the new order and leaves 18 empty
+  #   cells, the fewest that order allows, not 42: „Gesamtwert“ stands at
+  #   column 7, so „Tops und Flops“ M takes the row under „Fällig“.
+  test "a reorder that lays the grid out again leaves no hole its order does not need",
+       %{conn: conn} do
+    seed()
+
+    layout = [
+      %{"kind" => "total_value", "size" => "L", "col" => 1, "row" => 1},
+      %{"kind" => "due", "size" => "S", "col" => 7, "row" => 1},
+      %{"kind" => "movers", "size" => "M", "col" => 7, "row" => 3},
+      %{"kind" => "snapshots", "size" => "S", "col" => 1, "row" => 5},
+      %{"kind" => "crashes", "size" => "L", "col" => 4, "row" => 5},
+      %{"kind" => "data_quality", "size" => "S", "col" => 10, "row" => 5}
+    ]
+
+    kinds = Enum.map(layout, & &1["kind"])
+    view = open_editing(conn, dashboard!(layout))
+    assert holes(view, kinds) == 18
+
+    view |> element("[data-widget-kind='total_value'] [data-role='edit-down']") |> render_click()
+
+    assert reading_order(view, kinds) == ~w(due total_value movers snapshots crashes data_quality)
+    assert place(view, "total_value") == {7, 1, "L"}
+    assert place(view, "movers") == {1, 3, "M"}
+    assert holes(view, kinds) == 18
   end
 
   # User story:

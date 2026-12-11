@@ -542,6 +542,10 @@ async function barBreaks(browser, attack) {
 // keeps the reading order of every tile, where the grid's making room
 // would float „Data quality“ above „Top and flop“; „Undo“ takes it back.
 //
+// At 1200 px the walk counts the stored layout's empty cells above its
+// lowest tile's foot (the S39 closing act, UAT: a size and a move off the
+// grid left holes there); the Elixir test asserts the count.
+//
 // The attack ("classes-attack") restores the rule of 2026-12-02, which
 // hid the switch under a 720 px dashboard, on every tile but „Data
 // quality“, and holds that one's sizes at 30 px: the walk must name each
@@ -796,7 +800,17 @@ async function classBreaks(browser, attack) {
   await open(page, board);
   const wide = await readingOrder(page);
   const size = (await place(page, "total_value"))[2];
-  console.error("at 1200 px: " + JSON.stringify({ order: wide, total_value: size }));
+  // The empty cells of the 12 columns above the lowest tile's foot: the
+  // holes the phone's steps left on the grid (the S39 closing act, UAT).
+  const grid = await page.evaluate((cells) => {
+    const tiles = [...document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget")].filter((w) => cells[w.dataset.size]);
+    const rects = tiles.map((w) => [Number(w.dataset.col), Number(w.dataset.row), ...cells[w.dataset.size]]);
+    const foot = Math.max(0, ...rects.map(([, row, , h]) => row + h - 1));
+    return { tiles: rects.length, empty: 12 * foot - rects.reduce((n, [, , w, h]) => n + w * h, 0) };
+  }, { S: [3, 2], M: [6, 2], L: [6, 4], XL: [12, 4] });
+  measured["1200"] = grid;
+  console.error("at 1200 px: " + JSON.stringify({ order: wide, total_value: size, grid: grid }));
+  if (grid.tiles === 0) broken.push("1200 px: no sized tile on the grid, so no empty cell was measured");
   if (JSON.stringify(wide) !== JSON.stringify(order)) broken.push("1200 px: the grid draws " + wide.join(", ") + ", not the phone's " + (order || []).join(", "));
   if (!attack && size !== "L") broken.push("1200 px: „Total value“ is " + size + ", not the L the phone set");
   await leave(desk);

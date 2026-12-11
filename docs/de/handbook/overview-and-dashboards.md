@@ -185,10 +185,12 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   Fußzeile jedes Widgets und **×**, aber keinen Griff, der nur im Raster
   zieht. Eine Größe ändert das Widget auch dort an Ort und Stelle, weil
   eine Größe in jeder Breite denselben Inhalt zeigt, und lässt jedes
-  andere Widget in der Reihenfolge, die Sie sehen (Sprint 39). Eine
-  Umstellung tauscht den Platz des Widgets mit dem
-  seines Nachbarn oder ordnet das Raster in der neuen Reihenfolge neu, wo
-  ihre Größen verschieden sind. **Zurücksetzen** verwirft die ungespeicherte
+  andere Widget in der Reihenfolge, die Sie sehen (Sprint 39). Wo diese
+  Reihenfolge Lücken im Raster ließe, rückt das Widget vor das, das es
+  überdeckt, wie im Raster. Eine Umstellung tauscht den Platz des Widgets
+  mit dem seines Nachbarn oder ordnet das Raster in der neuen Reihenfolge
+  neu, wo ihre Größen verschieden sind; danach schließen sich die Lücken.
+  **Zurücksetzen** verwirft die ungespeicherte
   Bearbeitung; **Fertig** speichert sie als einen Schreibvorgang, einen
   Journaleintrag, wie viele Schritte es auch waren. Wurde das Dashboard
   inzwischen anderswo geändert (ein anderer Tab, das `PUT` Ihres Agenten),

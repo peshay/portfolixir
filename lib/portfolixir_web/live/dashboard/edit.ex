@@ -35,9 +35,11 @@ defmodule PortfolixirWeb.Dashboard.Edit do
     * **resize** to a grid size its kind takes (`full` is a page, never a
       choice); a size that would leave the grid at the item's column moves
       it left as far as it needs, and what it covers makes room; pressed
-      where the dashboard draws no 12-column grid, it keeps the reading
-      order (laid out again in the order before the step where making
-      room would change it; the S39 closing act);
+      where the dashboard draws no 12-column grid, it keeps every other
+      widget in the reading order (laid out again in the order before the
+      step where making room would change it, or where making room moved
+      only the widget sized and the layout laid out again would end lower,
+      with more empty cells; the S39 closing act);
     * **remove**, after which the gaps close; **add** a kind from the
       catalogue in its first grid size (the registry lists a kind's sizes
       smallest first) at the first free place, row by row, column by
@@ -50,10 +52,13 @@ defmodule PortfolixirWeb.Dashboard.Edit do
       its neighbour in reading order (each takes the other's column and
       row), which keeps every other item where it is; where the two differ
       in size so that the swap would overlap or leave the grid, the whole
-      layout is **laid out again in the new reading order**, each item at
-      the first free place after the place of the item before it (row by
-      row, column by column), which keeps the new order as the reading
-      order.
+      layout is **laid out again in the new reading order**, each item
+      after the place of the item before it, in the first row where it
+      fits, at the place of that row from which the items after it end
+      highest (the first of equals), which keeps the new order as the
+      reading order. Then the gaps close in that order: each item rises as far as
+      it stays after the one before it (the S39 closing act), so a swap
+      leaves no empty band on the grid.
 
   An edit also holds the **name** in the bar's „Name“ field (Sprint 34 E1,
   #1567; ADR-0062's amendment of 2026-12-03, point 5), read as the screens
@@ -354,7 +359,10 @@ defmodule PortfolixirWeb.Dashboard.Edit do
   the reading order, so a size changes the widget in place: where the
   others' making room would change the reading order, the layout is laid
   out again in the order before the step, as a reorder lays it out (the
-  S39 closing act; ADR-0062 §7 as amended on 2026-12-08, point 3).
+  S39 closing act; ADR-0062 §7 as amended on 2026-12-08, point 3) —
+  unless making room kept every other widget in its order and ends
+  higher than that layout: the order before the step is then not to be
+  had without holes, and the grid's answer is kept.
   """
   @spec resize(t(), pos_integer(), term(), :grid | :reading) :: step()
   def resize(%__MODULE__{} = edit, key, size, order \\ :grid) do
@@ -392,15 +400,28 @@ defmodule PortfolixirWeb.Dashboard.Edit do
     end
   end
 
-  # The resize arranged by the context's rule; off the grid (`:reading`),
-  # where that rule changed the reading order, laid out again in the order
-  # before the step instead.
+  # The resize arranged by the context's rule. Off the grid (`:reading`),
+  # where that rule changed the reading order, the layout laid out again in
+  # the order before the step instead, unless the rule kept every other
+  # widget in its order and its layout is the shorter one: then the order
+  # before the step cannot be kept without holes the rule's layout does not
+  # have (the S39 closing act, UAT: „Abseits des Ziels“ S → L on
+  # „Überblick“ kept the order and left 30 empty cells, the XL at row 7).
   defp resized(edit, key, index, size, :reading) do
     order = reading_keys(edit)
 
     case arranged(edit, key, {:resize, index, size}) do
       {:ok, next} = kept ->
-        if reading_keys(next) == order, do: kept, else: reflowed(edit, key, index, size, order)
+        cond do
+          reading_keys(next) == order ->
+            kept
+
+          List.delete(reading_keys(next), key) == List.delete(order, key) ->
+            shorter(kept, reflowed(edit, key, index, size, order))
+
+          true ->
+            reflowed(edit, key, index, size, order)
+        end
 
       refused ->
         refused
@@ -408,6 +429,24 @@ defmodule PortfolixirWeb.Dashboard.Edit do
   end
 
   defp resized(edit, key, index, size, _grid), do: arranged(edit, key, {:resize, index, size})
+
+  # The arranged layout where it ends higher than the reflowed one (fewer
+  # empty cells, the widgets' cells being the same), else the reflowed one,
+  # which keeps the order before the step.
+  defp shorter({:ok, arranged} = kept, {:ok, reflowed} = flowed),
+    do: if(foot(arranged) < foot(reflowed), do: kept, else: flowed)
+
+  defp shorter(kept, {:refused, _reason}), do: kept
+
+  # The last row a widget of the edit's layout covers.
+  defp foot(%__MODULE__{layout: layout}) do
+    layout
+    |> Enum.map(fn item ->
+      {:ok, {_width, height}} = Widgets.dimensions(item["size"])
+      item["row"] + height - 1
+    end)
+    |> Enum.max(fn -> 0 end)
+  end
 
   defp reflowed(edit, key, index, size, order) do
     sized = %{edit | layout: List.update_at(edit.layout, index, &%{&1 | "size" => size})}
@@ -494,6 +533,7 @@ defmodule PortfolixirWeb.Dashboard.Edit do
 
           case swap(edit, key, other) || reflow(edit, new_order) do
             {:ok, reordered} ->
+              reordered = close_gaps(reordered)
               next = stepped(edit, key, reordered)
 
               {:ok, next,
@@ -658,29 +698,30 @@ defmodule PortfolixirWeb.Dashboard.Edit do
     end
   end
 
-  # Every item laid out again in `order` (keys), each at the first free
-  # place after the place of the one before it.
+  # Every item laid out again in `order` (keys), each after the place of
+  # the one before it, in the first row where it fits: at the free place
+  # of that row from which the items after it, each at its first free
+  # place, end highest; of equals, the first (the S39 closing act, UAT).
+  # Taking always the first free place, as the reflow did before, set an
+  # L at column 4 beside an S where column 7 was free, and left three
+  # columns empty on either side of it for four rows: the items after it
+  # could not take them and keep the order.
   defp reflow(edit, order) do
     by_key = Map.new(Enum.zip(edit.keys, edit.layout))
 
-    placed =
-      Enum.reduce_while(order, {%{}, [], {0, 0}}, fn key, {acc, rects, after_place} ->
-        item = Map.fetch!(by_key, key)
-        {:ok, {width, height}} = Widgets.dimensions(item["size"])
-
-        case first_free_after(rects, width, height, after_place) do
-          {col, row} ->
-            {:cont,
-             {Map.put(acc, key, %{item | "col" => col, "row" => row}),
-              [{col, row, width, height} | rects], {row, col}}}
-
-          nil ->
-            {:halt, nil}
-        end
+    sized =
+      Enum.map(order, fn key ->
+        {:ok, {width, height}} = Widgets.dimensions(Map.fetch!(by_key, key)["size"])
+        {key, width, height}
       end)
 
-    with {by_key, _rects, _last} <- placed,
-         layout = Enum.map(edit.keys, &Map.fetch!(by_key, &1)),
+    with {:ok, places} <- lay_out(sized, [], {0, 0}, []),
+         placed = Map.new(places),
+         layout =
+           Enum.map(edit.keys, fn key ->
+             {col, row} = Map.fetch!(placed, key)
+             %{Map.fetch!(by_key, key) | "col" => col, "row" => row}
+           end),
          {:ok, layout} <- validate(edit, layout) do
       {:ok, %{edit | layout: layout}}
     else
@@ -688,18 +729,123 @@ defmodule PortfolixirWeb.Dashboard.Edit do
     end
   end
 
+  # `sized` ({key, width, height}, in order) placed after `after_place`
+  # beside `rects`: `{:ok, [{key, {col, row}}]}`, or `:error` where one
+  # finds no place on the grid.
+  defp lay_out([], _rects, _after_place, places), do: {:ok, places}
+
+  defp lay_out([{key, width, height} | rest], rects, after_place, places) do
+    case row_places(rects, width, height, after_place) do
+      [] ->
+        :error
+
+      candidates ->
+        {col, row} =
+          Enum.min_by(candidates, fn {col, row} ->
+            foot_after(rest, [{col, row, width, height} | rects], {row, col})
+          end)
+
+        lay_out(rest, [{col, row, width, height} | rects], {row, col}, [
+          {key, {col, row}} | places
+        ])
+    end
+  end
+
+  # The last row covered once `sized` is laid out, each at its first free
+  # place after the one before it (the look-ahead of `lay_out/4`); past
+  # the grid's last row where one finds no place.
+  defp foot_after(sized, rects, after_place) do
+    Enum.reduce_while(sized, {rects, after_place}, fn {_key, width, height},
+                                                      {rects, after_place} ->
+      case first_free_after(rects, width, height, after_place) do
+        {col, row} -> {:cont, {[{col, row, width, height} | rects], {row, col}}}
+        nil -> {:halt, :none}
+      end
+    end)
+    |> case do
+      :none ->
+        Layout.max_row() + 1
+
+      {rects, _after_place} ->
+        rects |> Enum.map(fn {_c, row, _w, h} -> row + h - 1 end) |> Enum.max(fn -> 0 end)
+    end
+  end
+
+  # The free places, after `after_place`, in the first row that has one.
+  defp row_places(rects, width, height, after_place) do
+    case first_free_after(rects, width, height, after_place) do
+      nil ->
+        []
+
+      {_col, row} ->
+        for col <- 1..(@columns - width + 1),
+            {row, col} > after_place,
+            free?(rects, {col, row, width, height}),
+            do: {col, row}
+    end
+  end
+
+  defp free?(rects, rect), do: not Enum.any?(rects, &overlaps?(&1, rect))
+
+  # The gaps closed in the reading order the layout has (the S39 closing
+  # act, UAT: a swap off the grid left a full-width empty band above
+  # „Wertentwicklung“): every widget, in reading order, rises row by row
+  # while it overlaps none and stays after the widget before it, until none
+  # rises. As the grid's closing of gaps (`Portfolixir.Dashboards.Arrange`,
+  # step 3), but no widget rises past one before it, so the order the
+  # narrow classes show stays; no widget moves sideways.
+  defp close_gaps(edit) do
+    order = reading_keys(edit)
+
+    rects =
+      Map.new(Enum.zip(edit.keys, edit.layout), fn {key, item} ->
+        {:ok, {width, height}} = Widgets.dimensions(item["size"])
+        {key, {item["col"], item["row"], width, height}}
+      end)
+
+    risen = rise_in_order(rects, order)
+
+    layout =
+      Enum.zip_with(edit.keys, edit.layout, fn key, item ->
+        {col, row, _width, _height} = Map.fetch!(risen, key)
+        %{item | "col" => col, "row" => row}
+      end)
+
+    %{edit | layout: layout}
+  end
+
+  defp rise_in_order(rects, order) do
+    {risen, _before, moved?} =
+      Enum.reduce(order, {rects, nil, false}, fn key, {acc, before, moved?} ->
+        {col, row, width, height} = Map.fetch!(acc, key)
+        others = acc |> Map.delete(key) |> Map.values()
+        top = rise_after(col, row, width, height, others, before)
+        {Map.put(acc, key, {col, top, width, height}), {top, col}, moved? or top != row}
+      end)
+
+    if moved?, do: rise_in_order(risen, order), else: risen
+  end
+
+  # The highest row from `row` up that `{col, _, width, height}` reaches
+  # without overlapping `others` and without standing before `before`
+  # (the place, `{row, col}`, of the widget before it in reading order).
+  defp rise_after(col, row, width, height, others, before) do
+    up = row - 1
+
+    if up >= 1 and (is_nil(before) or {up, col} > before) and
+         not Enum.any?(others, &overlaps?(&1, {col, up, width, height})),
+       do: rise_after(col, up, width, height, others, before),
+       else: row
+  end
+
   # The first place, row by row and column by column, strictly after
   # `{row, col}` `after_place`, where a `width` × `height` item stays on the
   # grid and overlaps none of `rects`.
   defp first_free_after(rects, width, height, {after_row, after_col}) do
-    places =
-      for row <- max(after_row, 1)..Layout.max_row(),
-          col <- 1..(@columns - width + 1),
-          {row, col} > {after_row, after_col},
-          do: {col, row}
-
-    Enum.find(places, fn {col, row} ->
-      not Enum.any?(rects, &overlaps?(&1, {col, row, width, height}))
+    max(after_row, 1)..Layout.max_row()//1
+    |> Stream.flat_map(fn row -> Stream.map(1..(@columns - width + 1), &{&1, row}) end)
+    |> Enum.find(fn {col, row} ->
+      {row, col} > {after_row, after_col} and free?(rects, {col, row, width, height})
     end)
   end
 
