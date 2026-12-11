@@ -10,9 +10,9 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   the kind keeps of its own, the **body** in two forms, and the **footer**
   with its scope and the way into the full view or the source screen.
   In the edit mode (ADR-0062 §7; Sprint 31 D6) the ⋯ menu gives way to the
-  widget's edit controls: the handle, ×, „nach oben“ and „nach unten“ for
-  the compact class, and the size switch at its foot
-  (`PortfolixirWeb.Dashboard.Edit` holds the edit).
+  widget's edit controls: the handle on the 12-column grid, „nach oben“ and
+  „nach unten“ off it, ×, and the size switch at its foot in every class
+  (Sprint 39 W5; `PortfolixirWeb.Dashboard.Edit` holds the edit).
 
   The two forms are the wide form, drawn at the item's size on the
   12-column grid, and the compact form, the kind's own narrow layout at
@@ -568,8 +568,8 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   # The edit mode's controls at the widget's top (ADR-0062 §7; board 03):
   # the handle, which a pointer drags on the wide grid (the DashboardEdit
   # hook) and on which the arrow keys move the widget one grid step and
-  # Delete removes it (`edit_key`); in the compact class, where no grid is
-  # shown, „nach oben“ and „nach unten“ in its place (CSS's choice); and ×.
+  # Delete removes it (`edit_key`); in the narrow classes, with no 12-column
+  # grid, „nach oben“ and „nach unten“ in its place (CSS's choice); and ×.
   # Each names its widget, so a screen reader hears whose control it is,
   # and has an id by the item's key, so the focus can come back to it after
   # a step redraws the grid (`PortfolixirWeb.DashboardLive`, Sprint 31
@@ -666,8 +666,8 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   attr(:item, :map, required: true)
   attr(:title, :string, required: true)
 
-  # The size switch (board 03, at the widget's foot): the grid sizes its
-  # kind takes, its own pressed; none where the kind takes one size.
+  # The size switch (board 03, at the widget's foot, in every class since S39
+  # W5): the grid sizes its kind takes, its own pressed; none for one size.
   defp size_switch(assigns) do
     ~H"""
     <div

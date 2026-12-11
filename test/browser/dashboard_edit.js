@@ -689,9 +689,10 @@ async function barBreaks(browser, attack) {
     });
     console.error("compact edit: " + JSON.stringify(compact));
     check(!compact.handle, "the compact class shows the grid handle");
-    // Every widget takes the full width there, so a size changes nothing
-    // the phone shows: no switch that does nothing (2026-12-02).
-    check(!compact.sizes, "the compact class shows a size switch, which changes nothing it draws");
+    // Since Sprint 39 W1 a sized tile draws its size's one form there, so
+    // a size changes what the phone shows, and W5 offers the switch; on
+    // 2026-12-02 it changed nothing.
+    check(compact.sizes, "the compact class shows no size switch");
     check(!compact.catalogue, "the compact class shows the catalogue");
     check(compact.up, "the compact class shows no reorder");
     check(compact.upHeight >= 44 && compact.removeHeight >= 44, "a compact edit control is under 44 px: " + JSON.stringify(compact));
@@ -707,9 +708,9 @@ async function barBreaks(browser, attack) {
     await said(page2, "Unsaved changes discarded.", "bar");
     await leave(phone);
 
-    // Under 720 px of dashboard (two columns, no grid): reorder and remove,
-    // no handle that drags nothing and no size switch that changes nothing
-    // (the owner's report of 2026-12-02 on the unfolded phone).
+    // Under 720 px of dashboard (two units, no 12-column grid): reorder,
+    // size and remove, no handle that drags nothing (the owner's report of
+    // 2026-12-02 on the unfolded phone; the size since Sprint 39 W5).
     const narrow = await browser.newContext({ viewport: NARROW, hasTouch: true });
     const page3 = await narrow.newPage();
     page3.on("pageerror", (error) => errors.push(String(error && error.message)));
@@ -725,7 +726,7 @@ async function barBreaks(browser, attack) {
     });
     console.error("medium edit: " + JSON.stringify(medium));
     check(!medium.handle, "two columns show the grid handle, which drags nothing there");
-    check(!medium.sizes, "two columns show a size switch, which changes nothing there");
+    check(medium.sizes, "two units show no size switch");
     check(medium.up, "two columns show no reorder");
     await page3.click("[data-widget-kind='crashes'] [data-role='edit-up']");
     await said(page3, "Crashes compared moved up, position 1 of 3", "crashes");
