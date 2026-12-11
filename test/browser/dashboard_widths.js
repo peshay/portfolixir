@@ -1,44 +1,64 @@
-// The dashboard by the window's width (ADR-0062 §1, §4, §6; idea board
-// ux-design-2026-11-21-idea-i56 03 and 06; planning board
-// ux-design-2026-11-21-sprint31/01 ① ④; Sprint 31 D8), driven in a real
-// Chromium by test/browser/dashboard_widths_test.exs, which boots the
-// endpoint on the review seed and passes the base URL and the mode as JSON
-// in the only argument. LiveViewTest applies no CSS, so this is where the
-// three width classes are measured on `/`, the template „Überblick“ a fresh
-// instance shows:
+// The dashboard by the window's width (ADR-0062 §1, §4, §6, as amended on
+// 2026-12-08, point 3, and on 2026-12-10; planning board
+// ux-design-2026-12-10-sprint39/02; Sprint 39 W1, which rewrote the walk
+// Sprint 31 D8 began), driven in a real Chromium by
+// test/browser/dashboard_widths_test.exs, which boots the endpoint on the
+// review seed, stores four size dashboards holding every registered kind in
+// every grid size the registry allows it (S, M, L, XL), and passes the base
+// URL, the dashboards' paths and the mode as JSON in the only argument.
+// LiveViewTest applies no CSS, so this is where the three width classes are
+// measured, on `/` („Überblick“, which the test stores as „Anpassen“ does:
+// the one starter with sized tiles, the other four hold sections only) and
+// on the four size dashboards:
 //
-// - compact (375, 393 and 440 px wide, a phone's window): one column of
-//   compact forms in reading order, the page never scrolls sideways, every
-//   widget's frame inside the viewport, and every visible text inside the
-//   dashboard's grid, its bar and the tab bar drawn at 12 px or more (the
-//   compact type floor, §6: "nothing under 12 pt"). An SVG text counts at
-//   the size it is drawn, its computed font-size times the SVG's scale.
-// - medium (640 px, and 960 px beside the sidebar: a dashboard under
-//   720 px wide): two columns of compact forms, the reading order filled
-//   column by column (§6).
-// - wide (1200 px, and the unfolded phone at 760 x 580 and 834 x 1112: a
-//   dashboard 720 px wide or more, the owner's word of 2026-12-02): the
-//   12-column grid, every widget at its col and row with its size's span
-//   (§4): one row's widgets share a top, a later col stands to the right,
-//   the width is the span's on the grid's columns, and no two widgets
-//   overlap.
-// - the short-wide window (844 x 390, a phone turned sideways): the rail at
-//   the side, no bar at the foot; the compact forms keep their type floor.
+// - one column (375, 393 and 440 px, a phone's window): each tile the full
+//   width, as high as its content, under the one before, in the stored
+//   reading order (row, then col); every sized tile (S, M, L, XL) shows the
+//   grid's form and draws no compact form; nothing of a sized tile stands
+//   outside its tile, and no plot of it draws two of its values across
+//   each other (a plot with no height); the page never scrolls sideways;
+//   every visible text
+//   in the grid, the dashboard's bar and the tab bar at 12 px or more (an
+//   SVG text at the size it is drawn); every target a thumb presses at
+//   44 px each way.
+// - two units (640 and 700 px, an unfolded phone held upright, and 960 px
+//   beside the sidebar: a window from 600 px with a dashboard under
+//   720 px): an M, an L, an XL and a section both units wide; two S that
+//   follow one another in the reading order share a row, one unit each,
+//   and an S with no S beside it takes both (`data-units`, which the walk
+//   checks against the pairing of the stored sizes); the reading order; the
+//   grid's form on every sized tile and nothing outside it; the text floor.
+// - one content: every sized tile shows the same slots (`data-slot`), the
+//   same figure's text and the same count of rows at 393, 700 and 1200 px,
+//   in each font; the walk says how many tiles it compared and fails on
+//   none.
+// - the 12-column grid (1200 px, and the unfolded phone at 760 x 580 and
+//   834 x 1112: a dashboard 720 px wide or more), on `/`: as Sprint 31 to 34
+//   left it, untouched by W1 — every widget at its col and row with its
+//   size's span, one row's widgets share a top, no two overlap, each title
+//   whole, each tile its rows' height; the edit mode at 1200 and 1440 px;
+//   the short-wide window (844 x 390) with its rail.
 //
-// The text floor, the columns and the place on the page do not depend on
-// the font, but whether a frame fits does: every class is measured in the
-// page's own Inter and in DejaVu Sans (fonts.js).
+// Every class in the page's own Inter and in DejaVu Sans (fonts.js): the
+// columns and the order do not depend on the font, but whether a tile
+// holds its content does.
 //
-// mode "walk" measures the page and fails on the first class that breaks
-// a rule, naming every break it found there; mode "attack" is the walk's
-// own check: it breaks the page on purpose (one label in the grid and one
-// in the tab bar drawn at 11 px, one widget moved onto its neighbour's
-// place, a line wider than the window) and answers which breaks the checks
-// named, so the test can assert each one is caught.
+// `PENDING` names the sized tiles a later story of Sprint 39 makes stand
+// whole in the narrow classes, each with that story. Their own checks
+// (nothing outside the tile, its plot's values, the text floor inside it,
+// its height, one content) are measured and recorded, not failed; the
+// walk fails if a listed tile passes them all, so the list only shrinks,
+// and the sprint ends with it gone (W6 or the closing act removes it).
+// Every other check holds every tile.
+//
+// mode "walk" measures the pages and fails naming every break; mode
+// "attack" is the walk's own check: it breaks the page on purpose and
+// answers which breaks the checks named, so the test can assert each one
+// is caught.
 //
 // Prints one JSON object on stdout: {"ok": true, "measured": {...}} or
-// {"ok": false, "error": "..."}; the exit status is 0 either way unless
-// the browser itself fails.
+// {"ok": false, "error": "...", "measured": {...}}; the exit status is 0
+// either way unless the browser itself fails.
 "use strict";
 
 const { launchChromium } = require("./launch");
@@ -48,20 +68,56 @@ const { eachFont } = require("./fonts");
 const args = JSON.parse(process.argv[2]);
 const base = args.base_url;
 const mode = args.mode || "walk";
+// `/` first: „Überblick“, whose own checks (the grid, the edit mode, the
+// short-wide window) are measured on it alone.
+const DASHBOARDS = args.dashboards || ["/"];
 
-const COMPACT = [
+// The sized tiles a later story of this sprint makes stand whole in the
+// narrow classes (board 01 of ux-design-2026-12-10-sprint39, the eleven of
+// 393 px; the plan's Lane W and Lane R), keyed by kind and size, each with
+// the story that takes it off. Only ever shrinks: a tile that passes is
+// taken off by the story that fixed it, and the walk fails on a listed
+// tile that already passes.
+//
+// Of board 01's eleven, nine break on this seed. „Crash-Chart“ L and XL
+// and „Bitcoin-Zyklus“ XL stand whole here (their plots keep 160 px), so
+// they are not listed; W2's own walk measures their plots. Three tiles
+// outside the eleven break on this seed and are listed with the story
+// whose row names them: „Abseits des Ziels“ L (its rows leave the tile
+// under 440 px), „Allokation und Drift“ L (its table at 440 px in DejaVu
+// Sans) and „Kennzahlen des Portfolios“ M (a label in DejaVu Sans).
+const PENDING = {
+  // A plot off the grid (W2): its values on one another, no course.
+  "total_value/L": "W2",
+  "performance/L": "W2",
+  // Lists and halves (W3).
+  "movers/L": "W3",
+  "contribution/XL": "W3",
+  "off_target/L": "W3",
+  // Tables as rows (W4).
+  "allocation_drift/L": "W4",
+  // Lane R.
+  "distance_to_high/L": "R1",
+  "distance_to_high/XL": "R1",
+  "rebounders/L": "R2",
+  "rebounders/XL": "R2",
+  "key_figures/M": "R3"
+};
+
+// One column: a phone's window.
+const NARROW = [
   { width: 375, height: 667 },
   { width: 393, height: 852 },
   { width: 440, height: 956 }
 ];
-// The class follows the dashboard's own width, not the window's (the
-// owner's word of 2026-12-02): under 720 px two columns, from 720 px the
-// grid. 640 px has no sidebar; 960 px has it, so its dashboard is under
-// 720 px although the window is wider than the unfolded phone's.
-const MEDIUM = [
+// Two units: a window from 600 px and a dashboard under 720 px. 640 and
+// 700 px have no sidebar; 960 px has it, so its dashboard is under 720 px
+// although the window is wider than the unfolded phone's.
+const UNITS = [
   { width: 640, height: 900 },
-  { width: 960, height: 900 }
+  { width: 700, height: 900 }
 ];
+const BESIDE = { width: 960, height: 900 };
 // The unfolded phone (board 06's 760 x 580) and an upright tablet: the
 // dashboard is wider there than at a 1000 px window beside the sidebar.
 const UNFOLDED = [
@@ -70,13 +126,18 @@ const UNFOLDED = [
 ];
 const WIDE = { width: 1200, height: 900 };
 const SHORT_WIDE = { width: 844, height: 390 };
+// One content: the widths each sized tile is compared at.
+const COMPARED = [393, 700, 1200];
+// The sizes that decide a tile's content; a section („Zeile“, „Ganz“)
+// keeps its compact form (the amendment of 2026-12-10, point 7).
+const SIZED = ["S", "M", "L", "XL"];
 // ADR-0062 §6: "nothing under 12 pt" (CSS px stand for the ADR's pt).
 const FLOOR = 12;
 // The grid's 12 columns (§4).
 const COLUMNS = 12;
 // What a measure may be off by: a subpixel layout, never a column.
 const SLACK = 1.5;
-// A target a thumb presses in the compact class: 44 px each way (ADR-0062
+// A target a thumb presses in the narrow classes: 44 px each way (ADR-0062
 // §6; DESIGN.md's compact floor; Sprint 31 closing act, Y5). The controls
 // the page draws on `/` and, on „Alle Widgets“, „hinzufügen ›“.
 const TAP = 44;
@@ -403,40 +464,6 @@ function pageRules(m, at) {
   return errors;
 }
 
-// Reading order (§4): by row, then col, as the page draws them.
-function inReadingOrder(widgets) {
-  for (let i = 1; i < widgets.length; i++) {
-    const a = widgets[i - 1];
-    const b = widgets[i];
-    if (a.row > b.row || (a.row === b.row && a.col > b.col)) return false;
-  }
-  return true;
-}
-
-// The compact class: one column, every widget the full width, each under
-// the one before it, in reading order (§6). Sprint 32 E4 set two S side by
-// side as a phone's home screen does; on a folded phone the owner found
-// them squeezed, and every widget takes the full width again (the owner's
-// word of 2026-12-02).
-function compactRules(m, at) {
-  const errors = pageRules(m, at);
-  if (!inReadingOrder(m.widgets)) errors.push(at + ": the page draws the widgets out of reading order");
-  const full = m.grid ? m.grid.inner.width : 0;
-  const left = m.grid ? m.grid.inner.left : 0;
-  for (let i = 0; i < m.widgets.length; i++) {
-    const w = m.widgets[i];
-    if (Math.abs(w.width - full) > SLACK) {
-      errors.push(at + ": #" + w.id + " (" + w.size + ") is " + Math.round(w.width) + " px wide, not " + Math.round(full));
-    }
-    const prev = i > 0 ? m.widgets[i - 1] : null;
-    if (Math.abs(w.left - left) > SLACK) errors.push(at + ": #" + w.id + " does not start its row (left " + Math.round(w.left) + ")");
-    if (prev && w.top < prev.bottom - SLACK) errors.push(at + ": #" + w.id + " does not stand under #" + prev.id);
-    if (w.compact === false) errors.push(at + ": #" + w.id + " does not show its compact form");
-    if (w.wide === true) errors.push(at + ": #" + w.id + " shows its wide form");
-  }
-  return errors.concat(floorRule(m, at), tapRule(m, at));
-}
-
 // Every drawn control the tap rule names is at least 44 px each way.
 function tapRule(m, at) {
   return m.taps
@@ -447,28 +474,6 @@ function tapRule(m, at) {
 function floorRule(m, at) {
   return m.small
     .map((t) => at + ": a text under " + FLOOR + " px, " + t.size + " px: " + JSON.stringify(t.text) + " in " + t.path);
-}
-
-function mediumRules(m, at) {
-  const errors = pageRules(m, at).concat(floorRule(m, at));
-  if (!inReadingOrder(m.widgets)) errors.push(at + ": the page draws the widgets out of reading order");
-  const lefts = [...new Set(m.widgets.map((w) => Math.round(w.left)))].sort((a, b) => a - b);
-  // Two columns: two lefts, within a pixel each.
-  const columns = lefts.reduce((acc, x) => (acc.length && x - acc[acc.length - 1] <= SLACK ? acc : [...acc, x]), []);
-  if (columns.length !== 2) errors.push(at + ": " + columns.length + " columns of widgets, not 2 (" + lefts.join(", ") + ")");
-  // Column by column: a later widget stands in a later column, or lower in
-  // the same one.
-  for (let i = 1; i < m.widgets.length; i++) {
-    const a = m.widgets[i - 1];
-    const b = m.widgets[i];
-    const later = b.left > a.left + SLACK || (Math.abs(b.left - a.left) <= SLACK && b.top >= a.bottom - SLACK);
-    if (!later) errors.push(at + ": #" + b.id + " is not after #" + a.id + " column by column");
-  }
-  for (const w of m.widgets) {
-    if (w.compact === false) errors.push(at + ": #" + w.id + " does not show its compact form");
-    if (w.wide === true) errors.push(at + ": #" + w.id + " shows its wide form");
-  }
-  return errors;
 }
 
 // The bar and the grid: no blank band between them, the space is the
@@ -654,26 +659,437 @@ function shortWideRules(m, at) {
   return errors;
 }
 
+// --- The narrow classes (Sprint 39 W1) ---
+
+// The units each size takes on the grid of two units, the sizes in the
+// reading order: two S that follow one another one each, the pair
+// consumed; every other item two (ADR-0062's amendment of 2026-12-10,
+// point 5). The page's own pairing is `Widget.units/1`; the walk holds the
+// tiles' `data-units` to this.
+function unitsOf(sizes) {
+  const units = [];
+  for (let i = 0; i < sizes.length; ) {
+    if (sizes[i] === "S" && sizes[i + 1] === "S") {
+      units.push(1, 1);
+      i += 2;
+    } else {
+      units.push(2);
+      i += 1;
+    }
+  }
+  return units;
+}
+
+const tileKey = (t) => t.kind + "/" + t.size;
+const tileName = (t) => "#" + t.id + " (" + t.kind + " " + t.size + ")";
+const byReading = (tiles) => [...tiles].sort((a, b) => a.row - b.row || a.col - b.col);
+
+// One read of a narrow class: the page, the grid and each tile. `light`
+// reads each tile's content alone (the grid's width, for one content).
+function measureNarrow(page, { light = false, roots = COMPACT_ROOTS, targets = TAP_TARGETS } = {}) {
+  return page.evaluate(
+    ({ light, roots, targets, floor, sized }) => {
+      const shown = (e) => e.getClientRects().length > 0 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+      const path = (el) => {
+        const parts = [];
+        for (let e = el; e && e.nodeType === 1 && parts.length < 4; e = e.parentElement) {
+          const cls = typeof e.className === "string" && e.className.trim() ? "." + e.className.trim().split(/\s+/).join(".") : "";
+          parts.unshift(e.localName + (e.id ? "#" + e.id : "") + cls);
+          if (e.id) break;
+        }
+        return parts.join(" > ");
+      };
+      // A screen reader's 1 px box (`.visually-hidden`) or a zero clip.
+      const clipped = (el) => {
+        for (let e = el; e && e.nodeType === 1; e = e.parentElement) {
+          const cs = getComputedStyle(e);
+          const r = e.getBoundingClientRect();
+          if (cs.overflow !== "visible" && (r.width <= 1 || r.height <= 1)) return true;
+          if (cs.clip && cs.clip !== "auto" && /rect\(\s*0(px)?[ ,]+0(px)?[ ,]+0(px)?[ ,]+0(px)?\s*\)/.test(cs.clip)) return true;
+        }
+        return false;
+      };
+      const words = (e) => (e.innerText || e.textContent || "").replace(/\s+/g, " ").trim();
+      const grid = document.querySelector("[data-role='dashboard-grid']");
+      const els = grid ? [...grid.children].filter((el) => el.classList.contains("dashboard-widget")) : [];
+      // How high each tile's content is: each drawn at its own height for
+      // a moment (no stretch to its row, no minimum), then as it was.
+      let content = [];
+      if (!light) {
+        for (const el of els) el.style.cssText += ";align-self:start !important;min-height:0 !important;height:auto !important";
+        content = els.map((el) => el.getBoundingClientRect().height);
+        for (const el of els) {
+          el.style.removeProperty("align-self");
+          el.style.removeProperty("min-height");
+          el.style.removeProperty("height");
+        }
+      }
+      const tiles = els.map((el, index) => {
+        const r = el.getBoundingClientRect();
+        const isSized = sized.includes(el.dataset.size);
+        const compact = el.querySelector(":scope > .widget__compact");
+        const wide = el.querySelector(":scope > .widget__wide");
+        const tile = {
+          id: el.id,
+          index,
+          kind: el.dataset.widgetKind,
+          size: el.dataset.size,
+          units: el.dataset.units,
+          col: Number(el.dataset.col),
+          row: Number(el.dataset.row),
+          sized: isSized,
+          left: r.left,
+          top: r.top,
+          right: r.right,
+          bottom: r.bottom,
+          width: r.width,
+          height: r.height,
+          content: light ? null : content[index],
+          // A compact form in the markup, drawn or not: a sized tile has
+          // none (the frame draws it only for a section).
+          compact: compact ? (shown(compact) ? "drawn" : "hidden") : null,
+          // A kind of one form (the cycle card) draws its body outside the
+          // forms and leaves the wide one empty: it has no form to show
+          // (null).
+          wide: wide && wide.children.length > 0 ? shown(wide) && wide.getBoundingClientRect().height > 0 : null
+        };
+        if (!isSized) return tile;
+        // One content: the slots it shows, its figure's words, its rows.
+        tile.slots = [...new Set([...el.querySelectorAll("[data-slot]")].filter(shown).map((e) => e.dataset.slot))].sort();
+        const figure = [...el.querySelectorAll("[data-slot='figure']")].find(shown);
+        tile.figure = figure ? words(figure) : null;
+        tile.rows = [...el.querySelectorAll("li, tbody > tr, .widget-row:not(li)")].filter(shown).length;
+        if (light) return tile;
+        // What stands outside the tile: every drawn element whose box
+        // reaches past the tile's (an SVG's inside is the SVG's).
+        tile.outside = [];
+        tile.outsideCount = 0;
+        for (const d of el.querySelectorAll("*")) {
+          if (d.ownerSVGElement) continue;
+          const dr = d.getBoundingClientRect();
+          if (dr.width < 0.5 || dr.height < 0.5) continue;
+          const past = Math.max(r.left - dr.left, dr.right - r.right, r.top - dr.top, dr.bottom - r.bottom);
+          if (past <= 1 || !shown(d) || clipped(d)) continue;
+          tile.outsideCount += 1;
+          if (tile.outside.length < 2) tile.outside.push(path(d) + " " + Math.round(past) + " px" + (words(d) ? " „" + words(d).slice(0, 30) + "“" : ""));
+        }
+        // A plot that keeps no height of its own draws its values on one
+        // another and no course (board 01, cause one): two values of a
+        // plot's gutter that cross each other.
+        tile.crossed = [];
+        for (const plot of el.querySelectorAll(".chart-plot")) {
+          if (!shown(plot)) continue;
+          const values = [...plot.querySelectorAll(".chart-plot__value")].filter(shown).map((v) => ({ text: words(v), r: v.getBoundingClientRect() }));
+          values.sort((a, b) => a.r.top - b.r.top);
+          for (let i = 1; i < values.length; i++) {
+            if (values[i].r.top < values[i - 1].r.bottom - 1) {
+              tile.crossed.push("„" + values[i - 1].text + "“ and „" + values[i].text + "“ in a plot " + Math.round(plot.getBoundingClientRect().height) + " px high");
+              break;
+            }
+          }
+        }
+        return tile;
+      });
+      // The text floor: every visible text in the grid, the dashboard's
+      // bar and the tab bar, with the tile it stands in.
+      const small = [];
+      let texts = 0;
+      if (!light) {
+        for (const selector of roots) {
+          for (const root of document.querySelectorAll(selector)) {
+            if (!shown(root)) continue;
+            const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+              const text = node.textContent.replace(/\s+/g, " ").trim();
+              const el = node.parentElement;
+              if (!text || !el || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+              const range = document.createRange();
+              range.selectNodeContents(node);
+              if ([...range.getClientRects()].every((q) => q.width <= 0.5 || q.height <= 0.5) || clipped(el)) continue;
+              texts += 1;
+              let scale = 1;
+              if (el instanceof SVGElement && el.getScreenCTM) {
+                const m = el.getScreenCTM();
+                if (m) scale = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
+              }
+              const size = Math.round(parseFloat(getComputedStyle(el).fontSize) * scale * 100) / 100;
+              if (size < floor) {
+                const owner = el.closest(".dashboard-widget");
+                small.push({ size, text: text.slice(0, 40), path: path(el), tile: owner ? owner.id : null });
+              }
+            }
+          }
+        }
+      }
+      const taps = [];
+      if (!light) {
+        for (const selector of targets) {
+          for (const el of document.querySelectorAll(selector)) {
+            const q = el.getBoundingClientRect();
+            if (q.width === 0 || q.height === 0 || !el.checkVisibility({ visibilityProperty: true })) continue;
+            taps.push({
+              selector,
+              text: (el.getAttribute("aria-label") || el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 30),
+              width: Math.round(q.width * 10) / 10,
+              height: Math.round(q.height * 10) / 10
+            });
+          }
+        }
+      }
+      const gs = grid ? getComputedStyle(grid) : null;
+      return {
+        vw: window.innerWidth,
+        scrollWidth: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth),
+        grid: grid
+          ? {
+              left: grid.getBoundingClientRect().left + grid.clientLeft,
+              width: grid.clientWidth,
+              gap: parseFloat(gs.columnGap) || 0
+            }
+          : null,
+        tiles,
+        texts,
+        small,
+        taps
+      };
+    },
+    { light, roots, targets, floor: FLOOR, sized: SIZED }
+  );
+}
+
+// The rules of a narrow class (`cls`: "one column" or "two units"). Answers
+// {errors, own}: `own` are a tile's own breaks, each with its tile's key,
+// which PENDING may hold for its story.
+function narrowRules(m, at, cls) {
+  const errors = [];
+  const own = [];
+  const mine = (t, message) => own.push({ key: tileKey(t), message: at + ": " + tileName(t) + " " + message });
+  if (m.scrollWidth > m.vw + 0.5) errors.push(at + ": the page scrolls sideways (" + m.scrollWidth + " > " + m.vw + ")");
+  if (m.tiles.length === 0 || !m.grid) return { errors: errors.concat([at + ": the dashboard draws no tile"]), own };
+  // The stored reading order: the page draws the tiles in it, and each
+  // stands after the one before it, under it or, paired, beside it.
+  const order = byReading(m.tiles);
+  order.forEach((t, i) => {
+    if (t.index !== i) errors.push(at + ": the page draws " + tileName(t) + " " + (t.index + 1) + ". in its markup, the reading order " + (i + 1) + ".");
+  });
+  for (let i = 1; i < order.length; i++) {
+    const a = order[i - 1];
+    const b = order[i];
+    const under = b.top >= a.bottom - SLACK;
+    const beside = Math.abs(b.top - a.top) <= SLACK && b.left >= a.right - SLACK;
+    if (!under && !beside) errors.push(at + ": " + tileName(b) + " stands before " + tileName(a) + ", out of the reading order");
+  }
+  // The units: the pairing of the stored sizes, written on each tile.
+  const units = unitsOf(order.map((t) => t.size));
+  const full = m.grid.width;
+  const unit = (full - m.grid.gap) / 2;
+  // The second S of each pair (the pairs follow one another in `units`).
+  const seconds = new Set();
+  for (let i = 0; i < units.length; i += units[i] === 1 ? 2 : 1) if (units[i] === 1) seconds.add(i + 1);
+  order.forEach((t, i) => {
+    if (t.units !== String(units[i])) errors.push(at + ": " + tileName(t) + " says data-units " + t.units + ", the reading order gives " + units[i]);
+    const wide = cls === "one column" || units[i] === 2;
+    const width = wide ? full : unit;
+    if (Math.abs(t.width - width) > SLACK) {
+      errors.push(at + ": " + tileName(t) + " is " + Math.round(t.width) + " px wide, not " + (wide ? "the grid's " : "one unit's ") + Math.round(width));
+    }
+    const second = cls === "two units" && seconds.has(i);
+    const left = second ? m.grid.left + unit + m.grid.gap : m.grid.left;
+    if (Math.abs(t.left - left) > SLACK) errors.push(at + ": " + tileName(t) + " starts at " + Math.round(t.left - m.grid.left) + " px, not " + Math.round(left - m.grid.left));
+    if (second && Math.abs(t.top - order[i - 1].top) > SLACK) errors.push(at + ": " + tileName(t) + " does not share its row with " + tileName(order[i - 1]));
+  });
+  // Each tile as high as its content; a pair as high as the higher.
+  order.forEach((t, i) => {
+    if (t.content === null) return;
+    let height = t.content;
+    if (cls === "two units" && units[i] === 1) {
+      const pair = order[seconds.has(i) ? i - 1 : i + 1];
+      if (pair && pair.content !== null) height = Math.max(height, pair.content);
+    }
+    if (t.height - height > SLACK) mine(t, "is " + Math.round(t.height) + " px tall, its content " + Math.round(height) + " px");
+  });
+  for (const t of order) {
+    if (!t.sized) continue;
+    if (t.compact !== null) errors.push(at + ": " + tileName(t) + " draws a compact form (" + t.compact + ")");
+    if (t.wide === false) errors.push(at + ": " + tileName(t) + " does not show the grid's form");
+    if (t.outsideCount > 0) mine(t, "has " + t.outsideCount + " part(s) outside its tile: " + t.outside.join("; "));
+    if (t.crossed && t.crossed.length > 0) mine(t, "draws its plot's values across each other: " + t.crossed.join("; "));
+  }
+  const keys = new Map(m.tiles.map((t) => [t.id, t]));
+  for (const s of m.small) {
+    const message = "a text under " + FLOOR + " px, " + s.size + " px: " + JSON.stringify(s.text) + " in " + s.path;
+    const t = s.tile && keys.get(s.tile);
+    if (t && t.sized) mine(t, "holds " + message);
+    else errors.push(at + ": " + message);
+  }
+  if (cls === "one column") {
+    for (const t of m.taps.filter((q) => q.width < TAP - 0.5 || q.height < TAP - 0.5)) {
+      errors.push(at + ": a target under " + TAP + " px, " + t.width + " x " + t.height + ": " + JSON.stringify(t.text) + " (" + t.selector + ")");
+    }
+  }
+  return { errors, own };
+}
+
+// One content: each sized tile's slots, figure and rows, per font, at the
+// three compared widths. `sigs`: path → tile id → font → width → read.
+// Answers {own, compared}: the breaks (each with its tile's key) and how
+// many tiles were compared at all three widths in every font.
+function compareContent(sigs) {
+  const own = [];
+  let compared = 0;
+  for (const [where, tiles] of Object.entries(sigs)) {
+    for (const [id, fonts] of Object.entries(tiles)) {
+      let whole = true;
+      for (const [font, widths] of Object.entries(fonts)) {
+        const reads = COMPARED.map((w) => widths[w]);
+        if (reads.some((r) => !r)) {
+          whole = false;
+          continue;
+        }
+        const [first] = reads;
+        const key = tileKey(first);
+        for (const [i, read] of reads.entries()) {
+          if (i === 0) continue;
+          const at = where + " " + COMPARED[i] + " px (" + font + "): #" + id + " (" + first.kind + " " + first.size + ")";
+          const then = COMPARED[0] + " px";
+          if (read.slots.join(" ") !== first.slots.join(" ")) {
+            own.push({ key, message: at + " shows the slots [" + read.slots.join(", ") + "], at " + then + " [" + first.slots.join(", ") + "]" });
+          }
+          if (read.figure !== first.figure) {
+            own.push({ key, message: at + " shows the figure " + JSON.stringify(read.figure) + ", at " + then + " " + JSON.stringify(first.figure) });
+          }
+          if (read.rows !== first.rows) {
+            own.push({ key, message: at + " shows " + read.rows + " rows, at " + then + " " + first.rows });
+          }
+        }
+      }
+      if (whole && Object.keys(fonts).length > 0) compared += 1;
+    }
+  }
+  return { own, compared };
+}
+
+// A sized tile's read for one content, filed by where, font and width.
+function file(sigs, where, font, width, m) {
+  for (const t of m.tiles) {
+    if (!t.sized) continue;
+    sigs[where] = sigs[where] || {};
+    sigs[where][t.id] = sigs[where][t.id] || {};
+    sigs[where][t.id][font] = sigs[where][t.id][font] || {};
+    sigs[where][t.id][font][width] = { kind: t.kind, size: t.size, slots: t.slots, figure: t.figure, rows: t.rows };
+  }
+}
+
+// The tiles' own breaks: a pending tile's are recorded for its story, every
+// other one is an error. `seen` collects the sized tiles' keys drawn.
+function sortOwn(own, pending, errors, held) {
+  for (const { key, message } of own) {
+    if (pending[key]) (held[key] = held[key] || []).push(message);
+    else errors.push(message);
+  }
+}
+
+// A pending tile that passes is taken off the list by its story; one no
+// dashboard draws is a stale entry. Answers the errors.
+function pendingRule(pending, held, seen) {
+  const errors = [];
+  for (const [key, story] of Object.entries(pending)) {
+    if (!seen.has(key)) errors.push("PENDING lists " + key + " (" + story + "), and no dashboard draws it");
+    else if (!held[key] || held[key].length === 0) {
+      errors.push("PENDING lists " + key + " (" + story + "), and it stands whole in every narrow class: take it off the list");
+    }
+  }
+  return errors;
+}
+
+// Every dashboard in the narrow classes, in both fonts, and each sized
+// tile's content at the compared widths. Answers {errors, measured}.
+async function narrowWalk(browser, dashboards, pending) {
+  const errors = [];
+  const held = {};
+  const seen = new Set();
+  const sigs = {};
+  const measured = { one_column: [], two_units: [], tiles: 0 };
+  const own = [];
+
+  const phone = await browser.newContext({ viewport: NARROW[0], hasTouch: true, isMobile: true });
+  const page = await phone.newPage();
+  for (const where of dashboards) {
+    await resize(page, NARROW[0]);
+    await open(page, where);
+    for (const size of [...NARROW, ...UNITS]) {
+      await resize(page, size);
+      const cls = size.width < 600 ? "one column" : "two units";
+      await eachFont(page, async (font) => {
+        const m = await measureNarrow(page);
+        const at = where + " " + size.width + " x " + size.height + " (" + font.name + ")";
+        const r = narrowRules(m, at, cls);
+        errors.push(...r.errors);
+        own.push(...r.own);
+        for (const t of m.tiles) if (t.sized) seen.add(tileKey(t));
+        if (COMPARED.includes(size.width)) file(sigs, where, font.name, size.width, m);
+        measured[cls === "one column" ? "one_column" : "two_units"].push({
+          at,
+          tiles: m.tiles.length,
+          texts: m.texts,
+          taps: m.taps.length,
+          units: m.tiles.map((t) => t.units).join("")
+        });
+      });
+    }
+  }
+  await leave(phone);
+
+  const desk = await browser.newContext({ viewport: BESIDE });
+  const wide = await desk.newPage();
+  for (const where of dashboards) {
+    await resize(wide, BESIDE);
+    await open(wide, where);
+    await eachFont(wide, async (font) => {
+      const m = await measureNarrow(wide);
+      const at = where + " " + BESIDE.width + " x " + BESIDE.height + " (" + font.name + ")";
+      const r = narrowRules(m, at, "two units");
+      errors.push(...r.errors);
+      own.push(...r.own);
+      measured.two_units.push({ at, tiles: m.tiles.length, texts: m.texts, units: m.tiles.map((t) => t.units).join("") });
+    });
+    await resize(wide, WIDE);
+    await eachFont(wide, async (font) => file(sigs, where, font.name, WIDE.width, await measureNarrow(wide, { light: true })));
+  }
+  await leave(desk);
+
+  const content = compareContent(sigs);
+  own.push(...content.own);
+  sortOwn(own, pending, errors, held);
+  errors.push(...pendingRule(pending, held, seen));
+  if (content.compared === 0) errors.push("one content: the walk compared no tile");
+  measured.compared = content.compared;
+  measured.tiles = Object.values(sigs).reduce((n, tiles) => n + Object.keys(tiles).length, 0);
+  measured.pending = Object.fromEntries(Object.entries(held).map(([key, messages]) => [key, { story: pending[key], breaks: messages.length, first: messages[0] }]));
+  return { errors, measured };
+}
+
 async function walk(browser) {
   const errors = [];
   const measured = {};
+  const narrow = await narrowWalk(browser, DASHBOARDS, PENDING);
+  errors.push(...narrow.errors);
+  Object.assign(measured, narrow.measured);
 
-  const phone = await browser.newContext({ viewport: COMPACT[0], hasTouch: true, isMobile: true });
+  // The short-wide window (a phone turned sideways), and „Alle Widgets“,
+  // whose „hinzufügen ›“ is a target too (Y5).
+  const phone = await browser.newContext({ viewport: NARROW[0], hasTouch: true, isMobile: true });
   const page = await phone.newPage();
   await open(page, "/");
-  let r = await walkClass(page, COMPACT, compactRules, COMPACT_ROOTS);
-  errors.push(...r.errors);
-  measured.compact = r.measured;
-
-  r = await walkClass(page, [SHORT_WIDE], shortWideRules, COMPACT_ROOTS);
+  await resize(page, SHORT_WIDE);
+  let r = await walkClass(page, [SHORT_WIDE], shortWideRules, COMPACT_ROOTS);
   errors.push(...r.errors);
   measured.short_wide = r.measured;
 
-  // „Alle Widgets“: its „hinzufügen ›“ is a target too (Y5).
-  await resize(page, COMPACT[0]);
+  await resize(page, NARROW[0]);
   await open(page, "/widgets");
   measured.widgets_taps = [];
-  for (const size of COMPACT) {
+  for (const size of NARROW) {
     await resize(page, size);
     const m = await measure(page, [], WIDGETS_TAP_TARGETS);
     errors.push(...tapRule(m, "/widgets " + size.width + " x " + size.height));
@@ -685,15 +1101,10 @@ async function walk(browser) {
   }
   await leave(phone);
 
-  const desk = await browser.newContext({ viewport: MEDIUM[0] });
+  // The 12-column grid on `/`, as Sprint 31 to 34 left it.
+  const desk = await browser.newContext({ viewport: WIDE });
   const wide = await desk.newPage();
   await open(wide, "/");
-  // The medium class draws the compact forms: their type floor holds here
-  // too.
-  r = await walkClass(wide, MEDIUM, mediumRules, COMPACT_ROOTS);
-  errors.push(...r.errors);
-  measured.medium = r.measured;
-
   r = await walkClass(wide, [WIDE], wideRules, []);
   errors.push(...r.errors);
   measured.wide = r.measured;
@@ -742,10 +1153,14 @@ async function editMode(browser) {
   const desk = await browser.newContext({ viewport: WIDE });
   const page = await desk.newPage();
   await open(page, "/");
-  await page.click("[data-role='customize']");
-  await page.waitForURL(/\/dashboards\/\d+/, { timeout: 15000 });
-  const state = await settle(page);
-  check(state.connected && state.settled, "the copy did not settle: " + JSON.stringify(state));
+  // A template is copied first („Anpassen“); the test stores „Überblick“
+  // before the walk, as „Anpassen“ does, so `/` opens the copy.
+  if (await page.$("[data-role='customize']")) {
+    await page.click("[data-role='customize']");
+    await page.waitForURL(/\/dashboards\/\d+/, { timeout: 15000 });
+    const state = await settle(page);
+    check(state.connected && state.settled, "the copy did not settle: " + JSON.stringify(state));
+  }
   const gridWidth = () => page.evaluate(() => Math.round(document.querySelector("[data-role='dashboard-grid']").getBoundingClientRect().width));
   const reading = await gridWidth();
   await page.click("[data-role='edit-start']");
@@ -795,97 +1210,201 @@ async function editMode(browser) {
   return { errors, measured };
 }
 
+// Draws a style on the page for the attack, on the elements `mark` (a
+// function run in the page with `arg`) marks with `data-walk-attack`.
+// Answers what `mark` answers.
+async function attackStyle(page, css, mark = null, arg = null) {
+  await page.evaluate((css) => {
+    const style = document.createElement("style");
+    style.className = "walk-attack";
+    style.textContent = css;
+    document.head.appendChild(style);
+  }, css);
+  return mark ? page.evaluate(mark, arg) : null;
+}
+
+async function unattack(page) {
+  await page.evaluate(() => {
+    document.querySelectorAll("[data-walk-attack]").forEach((e) => e.removeAttribute("data-walk-attack"));
+    document.querySelectorAll(".walk-attack").forEach((e) => e.remove());
+  });
+}
+
+// The rules of the class `at` falls in, on the page as it stands.
+async function rulesNow(page, at, cls) {
+  const m = await measureNarrow(page);
+  const r = narrowRules(m, at, cls);
+  return r.errors.concat(r.own.map((o) => o.message));
+}
+
 // The walk's own check: each break drawn on the page, then the checks run
 // on it; answers, per break, the errors the checks named.
 async function attack(browser) {
   const caught = {};
-  const phone = await browser.newContext({ viewport: COMPACT[1], hasTouch: true, isMobile: true });
+  const phone = await browser.newContext({ viewport: NARROW[1], hasTouch: true, isMobile: true });
   const page = await phone.newPage();
   await open(page, "/");
-  const size = COMPACT[1];
-  const at = size.width + " x " + size.height;
+  await resize(page, NARROW[1]);
+  const at = NARROW[1].width + " x " + NARROW[1].height;
 
   // One label in the grid and one tab's label at 11 px.
   for (const [key, selector] of [
-    ["grid_label", "[data-role='dashboard-grid'] .widget__compact .widget-total__label, [data-role='dashboard-grid'] .widget__foot span"],
+    ["grid_label", "[data-role='dashboard-grid'] .widget__foot span"],
     ["tab_label", "#app-tabbar .app-tab"]
   ]) {
-    const marked = await page.evaluate((selector) => {
-      // A text the page draws: not one kept for a screen reader alone
-      // (`.visually-hidden`, a 1 px box), which no rule measures.
-      const el = [...document.querySelectorAll(selector)].find(
-        (e) => e.getClientRects().length > 0 && e.getBoundingClientRect().width > 1 && e.textContent.trim()
-      );
-      if (!el) return null;
-      el.setAttribute("data-walk-attack", "");
-      const style = document.createElement("style");
-      style.id = "walk-attack";
-      style.textContent = "[data-walk-attack] { font-size: 11px !important; }";
-      document.head.appendChild(style);
-      return el.textContent.replace(/\s+/g, " ").trim().slice(0, 40);
-    }, selector);
-    check(marked, "attack " + key + ": nothing to shrink under " + selector);
-    const m = await measure(page, COMPACT_ROOTS);
-    caught[key] = { shrunk: marked, errors: compactRules(m, at).filter((e) => e.includes("under " + FLOOR + " px")) };
-    await page.evaluate(() => {
-      document.querySelectorAll("[data-walk-attack]").forEach((e) => e.removeAttribute("data-walk-attack"));
-      document.getElementById("walk-attack").remove();
-    });
+    const shrunk = await attackStyle(
+      page,
+      "[data-walk-attack] { font-size: 11px !important; }",
+      (selector) => {
+        const el = [...document.querySelectorAll(selector)].find(
+          (e) => e.getClientRects().length > 0 && e.getBoundingClientRect().width > 1 && e.textContent.trim()
+        );
+        if (!el) return null;
+        el.setAttribute("data-walk-attack", "");
+        return el.textContent.replace(/\s+/g, " ").trim().slice(0, 40);
+      },
+      selector
+    );
+    check(shrunk, "attack " + key + ": nothing to shrink under " + selector);
+    caught[key] = { shrunk, errors: (await rulesNow(page, at, "one column")).filter((e) => e.includes("under " + FLOOR + " px")) };
+    await unattack(page);
   }
 
   // One target drawn 30 px tall.
-  const shrunk = await page.evaluate(() => {
-    const el = [...document.querySelectorAll(".widget__foot > a")].find((e) => e.getClientRects().length > 0);
-    el.setAttribute("data-walk-attack", "");
-    const style = document.createElement("style");
-    style.id = "walk-attack";
-    style.textContent = "[data-walk-attack] { display: inline-block !important; min-height: 0 !important; height: 30px !important; }";
-    document.head.appendChild(style);
-    return el.textContent.replace(/\s+/g, " ").trim().slice(0, 30);
-  });
-  let mt = await measure(page, COMPACT_ROOTS);
-  caught.small_target = { shrunk, errors: compactRules(mt, at).filter((e) => e.includes("a target under")) };
-  await page.evaluate(() => {
-    document.querySelectorAll("[data-walk-attack]").forEach((e) => e.removeAttribute("data-walk-attack"));
-    document.getElementById("walk-attack").remove();
-  });
+  const target = await attackStyle(
+    page,
+    "[data-walk-attack] { display: inline-block !important; min-height: 0 !important; height: 30px !important; }",
+    () => {
+      const el = [...document.querySelectorAll(".widget__foot > a")].find((e) => e.getClientRects().length > 0);
+      el.setAttribute("data-walk-attack", "");
+      return el.textContent.replace(/\s+/g, " ").trim().slice(0, 30);
+    }
+  );
+  caught.small_target = { shrunk: target, errors: (await rulesNow(page, at, "one column")).filter((e) => e.includes("a target under")) };
+  await unattack(page);
 
-  // A line wider than the window.
-  await page.evaluate(() => {
-    const grid = document.querySelector("[data-role='dashboard-grid'] .dashboard-widget");
-    const wide = document.createElement("div");
-    wide.id = "walk-attack-wide";
-    wide.style.cssText = "width: 600px; height: 4px;";
-    grid.appendChild(wide);
+  // A line wider than the window inside a sized tile.
+  const widened = await page.evaluate(() => {
+    const tile = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget[data-size='M']");
+    const line = document.createElement("div");
+    line.setAttribute("data-walk-attack", "");
+    line.className = "walk-attack";
+    line.style.cssText = "width: 600px; height: 4px;";
+    tile.querySelector(":scope > .widget__wide").appendChild(line);
+    return tile.id;
   });
-  let m = await measure(page, COMPACT_ROOTS);
-  caught.sideways = { errors: compactRules(m, at).filter((e) => e.includes("wider than its frame")) };
-  await page.evaluate(() => document.getElementById("walk-attack-wide").remove());
+  caught.outside = { tile: widened, errors: (await rulesNow(page, at, "one column")).filter((e) => e.includes("outside its tile")) };
+  await unattack(page);
 
-  // An S squeezed into half the width, as Sprint 32 E4 drew it (the
-  // owner's word of 2026-12-02: every widget the full width).
-  const narrowed = await page.evaluate(() => {
-    const el = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget.widget--s");
-    el.style.setProperty("width", "50%");
-    return el.id;
+  // A plot drawn 20 px high: its values on one another (board 01, cause
+  // one, which nothing outside the tile shows).
+  const flattened = await attackStyle(page, "[data-walk-attack] { height: 20px !important; }", () => {
+    const plot = [...document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget .chart-plot")].find(
+      (e) => e.getClientRects().length > 0 && e.querySelectorAll(".chart-plot__value").length > 1
+    );
+    if (!plot) return null;
+    plot.setAttribute("data-walk-attack", "");
+    return plot.closest(".dashboard-widget").id;
   });
-  m = await measure(page, COMPACT_ROOTS);
-  caught.half_s = { narrowed, errors: compactRules(m, at).filter((e) => e.includes("(S) is")) };
+  check(flattened, "attack plot: no plot with values on /");
+  caught.plot = { tile: flattened, errors: (await rulesNow(page, at, "one column")).filter((e) => e.includes("values across each other")) };
+  await unattack(page);
+
+  // A compact form drawn in a sized tile, and its grid form hidden.
+  const forms = await page.evaluate(() => {
+    const [first, second] = document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget[data-size='L']");
+    const compact = document.createElement("div");
+    compact.className = "widget__compact walk-attack";
+    compact.setAttribute("data-form", "compact");
+    compact.innerHTML = "<p>Kompakt</p>";
+    first.appendChild(compact);
+    second.querySelector(":scope > .widget__wide").setAttribute("data-walk-attack", "");
+    return { compact: first.id, hidden: second.id };
+  });
+  await attackStyle(page, "[data-walk-attack] { display: none !important; }");
+  caught.forms = { ...forms, errors: await rulesNow(page, at, "one column") };
+  await unattack(page);
+
+  // An S drawn at half the width, and a tile moved out of the reading
+  // order (drawn before the one ahead of it).
+  const moved = await attackStyle(
+    page,
+    "[data-walk-attack='half'] { width: 50% !important; } [data-walk-attack='moved'] { order: -1 !important; }",
+    () => {
+      const tiles = [...document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget")];
+      const s = tiles.find((t) => t.dataset.size === "S");
+      s.setAttribute("data-walk-attack", "half");
+      tiles[4].setAttribute("data-walk-attack", "moved");
+      return { half: s.id, moved: tiles[4].id };
+    }
+  );
+  caught.order = { ...moved, errors: await rulesNow(page, at, "one column") };
+  await unattack(page);
+
+  // The grid of two units drawn as one column, and a paired S said whole.
+  await resize(page, UNITS[1]);
+  const two = UNITS[1].width + " x " + UNITS[1].height;
+  await attackStyle(page, "[data-role='dashboard-grid'] { grid-template-columns: minmax(0, 1fr) !important; }");
+  caught.one_column = { errors: (await rulesNow(page, two, "two units")).filter((e) => e.includes("one unit's")) };
+  await unattack(page);
+  const said = await page.evaluate(() => {
+    const s = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget[data-units='1']");
+    s.dataset.units = "2";
+    return s.id;
+  });
+  caught.units = { tile: said, errors: (await rulesNow(page, two, "two units")).filter((e) => e.includes("data-units")) };
+  await page.evaluate((id) => (document.getElementById(id).dataset.units = "1"), said);
+
+  // One content: a row dropped at 393 px, a slot hidden at 700 px, then
+  // the same tiles read at 1200 px; each named, in both fonts.
+  const sigs = {};
+  const victims = await page.evaluate(() => {
+    const tiles = [...document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget")];
+    const rows = tiles.find((t) => t.querySelector("li, tbody > tr"));
+    const slots = tiles.find((t) => t !== rows && t.querySelector("[data-slot='companions'], [data-slot='line']"));
+    return { rows: rows.id, slots: slots.id, slot: slots.querySelector("[data-slot='companions']") ? "companions" : "line" };
+  });
+  await resize(page, NARROW[1]);
+  await attackStyle(
+    page,
+    "[data-walk-attack] { display: none !important; }",
+    (id) => document.getElementById(id).querySelector("li, tbody > tr").setAttribute("data-walk-attack", ""),
+    victims.rows
+  );
+  await eachFont(page, async (font) => file(sigs, "/", font.name, 393, await measureNarrow(page, { light: true })));
+  await unattack(page);
+  await resize(page, UNITS[1]);
+  await attackStyle(
+    page,
+    "[data-walk-attack] { display: none !important; }",
+    ([id, slot]) => document.querySelectorAll("#" + id + " [data-slot='" + slot + "']").forEach((e) => e.setAttribute("data-walk-attack", "")),
+    [victims.slots, victims.slot]
+  );
+  await eachFont(page, async (font) => file(sigs, "/", font.name, 700, await measureNarrow(page, { light: true })));
+  await unattack(page);
   await leave(phone);
 
-  // The wide grid: the second widget of the first row moved onto the
-  // first's place.
   const desk = await browser.newContext({ viewport: WIDE });
   const wide = await desk.newPage();
   await open(wide, "/");
+  await eachFont(wide, async (font) => file(sigs, "/", font.name, 1200, await measureNarrow(wide, { light: true })));
+  const content = compareContent(sigs);
+  caught.content = { ...victims, compared: content.compared, errors: content.own.map((o) => o.message) };
+
+  // A pending tile that already passes, and one no dashboard draws.
+  caught.pending = {
+    errors: pendingRule({ "total_value/M": "W0", "nothing/XL": "W0" }, {}, new Set(["total_value/M"]))
+  };
+
+  // The 12-column grid: the second widget of the first row moved onto the
+  // first's place; a widget a row taller than its tile.
   await wide.evaluate(() => {
     const [first, second] = document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget");
     second.style.setProperty("--widget-col", first.dataset.col);
   });
-  m = await measure(wide, []);
+  let m = await measure(wide, []);
   caught.overlap = { errors: wideRules(m, WIDE.width + " x " + WIDE.height).filter((e) => e.includes("overlap") || e.includes("starts at")) };
 
-  // Sprint 32 E4: a widget a row taller than its tile.
   await open(wide, "/");
   await wide.evaluate(() => {
     const el = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget");
@@ -894,16 +1413,6 @@ async function attack(browser) {
   });
   m = await measure(wide, []);
   caught.taller = { errors: wideRules(m, WIDE.width + " x " + WIDE.height).filter((e) => e.includes("not its tile's")) };
-
-  // The medium class drawn as one column.
-  await resize(wide, MEDIUM[0]);
-  await wide.evaluate(() => {
-    const style = document.createElement("style");
-    style.textContent = "[data-role='dashboard-grid'] { columns: 1 !important; }";
-    document.head.appendChild(style);
-  });
-  m = await measure(wide, []);
-  caught.one_column = { errors: mediumRules(m, MEDIUM[0].width + " x " + MEDIUM[0].height).filter((e) => e.includes("columns of widgets")) };
   await leave(desk);
   return caught;
 }
@@ -923,7 +1432,7 @@ async function attack(browser) {
       }
     }
   } catch (error) {
-    process.stdout.write(JSON.stringify({ ok: false, error: String(error && error.message) }) + "\n");
+    process.stdout.write(JSON.stringify({ ok: false, error: String(error && error.stack) }) + "\n");
   } finally {
     await leave(browser);
   }
