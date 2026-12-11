@@ -95,8 +95,6 @@ const PENDING = {
   // Tables as rows (W4).
   "allocation_drift/L": "W4",
   // Lane R.
-  "rebounders/L": "R2",
-  "rebounders/XL": "R2",
   "key_figures/M": "R3"
 };
 

@@ -748,8 +748,9 @@ defmodule PortfolixirWeb.DashboardCrashChartWidgetTest do
   # Acceptance criteria:
   # - The lists are the ended windows (the running one left out), newest
   #   first, at most three; each list's names and rises equal GET
-  #   /api/v1/crashes/:key/rankings?list=rebounders&universe=held&limit=5
-  #   (L shows three, XL five).
+  #   /api/v1/crashes/:key/rankings?list=rebounders&universe=held&limit=7
+  #   (up to seven a column at L and XL, three where an L holds three
+  #   windows, Sprint 39 R2; the two ended windows here draw seven).
   # - „Katalog“ reads universe=catalogue.
   # - A name in more than one list carries „mehrfach“; one in one list
   #   does not; no figure is drawn that no list holds.
@@ -766,7 +767,7 @@ defmodule PortfolixirWeb.DashboardCrashChartWidgetTest do
       |> Enum.take(3)
       |> Enum.map(& &1["key"])
 
-    for {universe, size, shown} <- [{"held", "XL", 5}, {"catalogue", "L", 3}] do
+    for {universe, size, shown} <- [{"held", "XL", 7}, {"catalogue", "L", 7}] do
       read = Rebounders.read(universe)
 
       doc =
@@ -786,7 +787,7 @@ defmodule PortfolixirWeb.DashboardCrashChartWidgetTest do
           ranking =
             api(
               "/api/v1/crashes/#{URI.encode_www_form(key)}/rankings?list=rebounders" <>
-                "&universe=#{universe}&limit=5"
+                "&universe=#{universe}&limit=7"
             )
 
           expected = Enum.take(ranking["entries"], shown)
@@ -904,7 +905,7 @@ defmodule PortfolixirWeb.DashboardCrashChartWidgetTest do
       ranking =
         api(
           "/api/v1/crashes/#{URI.encode_www_form(list.key)}/rankings?list=rebounders" <>
-            "&universe=#{universe}&limit=5"
+            "&universe=#{universe}&limit=7"
         )
 
       assert Enum.map(list.entries, & &1.security_id) ==

@@ -240,9 +240,14 @@ loss, a warning as one line rather than a box, and a footer of one line.
   ("In depot", its view's) or the whole catalogue: each security's rise
   from its own low in the window to three months after the window's low,
   highest first, as `GET /api/v1/crashes/<key>/rankings?list=rebounders`
-  answers it. A name in more than one list is marked "several" by its
-  name only: nothing is added up or ranked across the crashes. Its ⓘ
-  names survivorship: what failed and was removed is in no list.
+  answers it. Since Sprint 39 each window that has an answer takes a
+  column, the columns sharing the tile's width, with up to seven rows
+  each (three where an L holds three windows); a window no security
+  answered gets no column, and on a tile narrower than 440 px off the
+  12-column grid the windows stand one under the other. A name in more
+  than one column is marked "several" by its name only: nothing is added
+  up or ranked across the crashes. Its ⓘ names survivorship: what failed
+  and was removed is in no list.
 - **The sections of Wealth's tab Allocation & targets as widgets**
   (Sprint 32 W2), each drawn with the code Wealth draws it with, from the
   same read, in the size "Row": **Key figures line** is the line that

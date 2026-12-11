@@ -17664,37 +17664,75 @@ a.widget-row:hover .widget-row__label {
 }
 /* --- S39 R1 end --- */
 
-/* „Erholer nach Crashes“ (board 11 ⑤): the last windows' lists side by
-   side, one column each; a name in more than one list marked quietly. */
+/* --- S39 R2 begin --- */
+/* „Erholer nach Crashes“ L and XL (board 11 ⑤; Sprint 39 R2: ADR-0062's
+   amendment of 2026-12-08, point 2, and of 2026-12-10, point 4; board 03
+   of ux-design-2026-12-08-sprint38/ and board 02, rule 4, of
+   ux-design-2026-12-10-sprint39/). A column per window that has an
+   answer, the columns sharing the body's full width whatever their count
+   (one takes it all, where a fixed three left one in a third); each
+   column's heading, its span line and its rows on the same lines as its
+   neighbours' (a subgrid of three rows). A name in more than one column
+   marked quietly. */
 .widget-rebounders {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: var(--space-3);
+  grid-template-rows: auto auto auto;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 0 var(--space-4);
+  align-content: start;
+  min-width: 0;
 }
 
+.widget-rebounders__list {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  min-width: 0;
+}
+
+/* The window's name on one line, cut with an ellipsis and whole in its
+   tooltip, so a long name moves no column's rows down. */
 .widget-rebounders__window {
-  margin: 0 0 var(--space-1);
+  margin: 0;
+  overflow: hidden;
   color: var(--color-text-muted);
   font-size: 12px;
   font-weight: 700;
+  line-height: 16px;
   letter-spacing: 0.04em;
+  text-overflow: ellipsis;
   text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.widget-rebounders__span {
+  margin: 0 0 var(--space-2);
+  font-size: 12px;
+  line-height: 16px;
 }
 
 .widget-rebounders__rows {
   display: grid;
-  gap: var(--space-1);
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  align-content: start;
   margin: 0;
   padding: 0;
   list-style: none;
   font-size: 13px;
+  line-height: 18px;
 }
 
+/* A row: the name and its figure on one line, the bar under them across
+   the column (board 03). */
 .widget-rebounders__rows > li {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--space-1) var(--space-2);
+  gap: 3px var(--space-2);
+  min-width: 0;
+  margin: 0;
 }
 
 .widget-rebounders__rows > li > .widget-rebounders__bar {
@@ -17705,8 +17743,12 @@ a.widget-row:hover .widget-row__label {
   flex: 1 1 0;
 }
 
+.widget-rebounders__rows > li > .num {
+  flex: none;
+  white-space: nowrap;
+}
+
 .widget-rebounders__name {
-  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -17714,13 +17756,56 @@ a.widget-row:hover .widget-row__label {
 }
 
 .widget-rebounders__repeated {
+  flex: none;
   padding: 0 var(--space-1);
   border-radius: var(--radius-md);
   background: var(--color-accent-soft);
   color: var(--color-accent);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
+
+/* The narrow classes' type step (ADR-0062 §6; the amendment of
+   2026-12-10, point 6). */
+@container dashboard (width < 720px) {
+  .widget-rebounders__rows {
+    gap: 8px;
+    font-size: 15px;
+    line-height: 22px;
+  }
+}
+
+/* Under a tile 440 px wide (the body's own width, `@container tile`: the
+   tile less its 18 px a side) the windows stand one under the other, in
+   their order, each with all its rows (point 4; board 02, rule 4), where
+   the tile grows with its rows: in the two narrow classes. */
+@container tile (width < 404px) {
+  .widget-rebounders {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .widget-rebounders__list {
+    display: block;
+  }
+}
+
+/* On the 12-column grid the tile's height is fixed, and an L of 395 px
+   (an 834 px window) could not hold two windows of seven one under the
+   other, so there the columns stay side by side at every width (the
+   Sprint 39 plan, D-4: where a tile changes its arrangement may move per
+   kind). */
+@container dashboard (width >= 720px) {
+  .widget-rebounders {
+    display: grid;
+  }
+
+  .widget-rebounders__list {
+    display: grid;
+  }
+}
+/* --- S39 R2 end --- */
 
 .widget-drift-table th,
 .widget-drift-table td,
@@ -18693,14 +18778,6 @@ a.widget-row:hover .widget-row__label {
   padding-left: 6px;
 }
 
-@container dashboard (width >= 720px) {
-  /* „Erholer nach Crashes“ at XL: the lists side by side, each taller
-     (L3). */
-  .dashboard-widget.widget--xl .widget-rebounders {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--space-5);
-  }
-}
 @container dashboard (width >= 720px) {
   .widget__period-via {
     position: absolute;
