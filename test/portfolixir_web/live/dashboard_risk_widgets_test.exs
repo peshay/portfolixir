@@ -474,6 +474,49 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
     end
   end
 
+  describe "the lens' M on a view that holds nothing (Sprint 39 closing act)" do
+    # User story:
+    # As the operator whose dashboard reads a view that holds nothing yet,
+    # I want „Kennzahlen des Portfolios“ M to say what each refused figure
+    # had and needed, the drawdown's as well as the volatility's,
+    # so that „not computable“ never stands without its reason.
+    #
+    # Acceptance criteria:
+    # - GET /api/v1/portfolios/:id/risk?view=<id> refuses the volatility
+    #   and the drawdown, each with its observations and required.
+    # - The M's line names the volatility's, then the drawdown's, as the
+    #   tab names each under its card; the drawdown's companion says
+    #   „not computable“.
+    test "names what a refused drawdown had and needed", %{conn: conn} do
+      w = world()
+      {:ok, scope} = Buckets.create_view(Actor.owner_ui(), %{name: "Leer", include_all: false})
+
+      {:ok, _} =
+        Dashboards.create_dashboard(Actor.owner_ui(), %{
+          "name" => "Leer",
+          "view_id" => scope.id,
+          "layout" => [%{"kind" => "key_figures", "size" => "M", "col" => 1, "row" => 1}]
+        })
+
+      metrics = api("/api/v1/portfolios/#{w.portfolio.id}/risk?view=#{scope.id}")["metrics"]
+      volatility = metrics["volatility"]["365d"]
+      drawdown = metrics["max_drawdown"]["365d"]
+      assert volatility["insufficient_data"]
+      assert drawdown["insufficient_data"]
+
+      tile = conn |> open("/") |> doc() |> Floki.find("#dashboard-key-figures")
+
+      assert text(Floki.find(tile, "[data-slot='line']")) ==
+               "Volatility p. a. · daily returns · 1Y · " <>
+                 "#{volatility["observations"]} of #{volatility["required"]} observations · " <>
+                 "Max. drawdown #{drawdown["observations"]} of #{drawdown["required"]} observations"
+
+      assert text(
+               Floki.find(tile, "[data-slot='companions'] [data-role='risk-m-max-drawdown'] dd")
+             ) == "not computable"
+    end
+  end
+
   describe "the lens on a view and on a vanished view (Sprint 32 closing act, coverage)" do
     # User story:
     # As the operator whose dashboard reads one view,
