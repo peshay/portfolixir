@@ -52,8 +52,10 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
   (`Widget.row/1` with `widget-row--signed`, board 02's rule 6), and one
   line under them for what is left out and what has no figure („6 more
   with a price return · 2 without a price return: …“). A contribution
-  reads without its currency there, which the basis names. The compact
-  form keeps five a half.
+  reads without its currency there, which the basis names. Each size is
+  one form in every width class (ADR-0062's amendment of 2026-12-08,
+  point 3; Sprint 39 W3, W6): under a tile width of 440 px the two halves
+  stand one under the other.
 
   In the privacy mode every contribution is the app's mask
   (`PortfolixirWeb.Format.signed_decimal/3`); the percentages, the order,
@@ -70,10 +72,8 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
   # The rows a half draws at L where no row carries a second line (Sprint
   # 38 C3; board 03: seven in Inter on a 462 × 448 tile; the walk
   # test/browser/dashboard_lists.js measures seven whole in Inter and in
-  # DejaVu Sans), and so the limit per half of the widget's read; the
-  # compact form keeps the read's default, five.
+  # DejaVu Sans), and so the limit per half of the widget's read.
   @l_rows 7
-  @compact_rows 5
 
   @doc "The limit per half of the widget's read: the rows a half draws at L."
   @spec limit() :: pos_integer()
@@ -100,9 +100,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
   @doc """
   The widget „Tops und Flops“ (ADR-0062 §12): the Overview's card in the
   widget's frame, its window the item's period (`window`, which the frame
-  names on `data-window`), its link to Wealth in the footer,
-  and its compact form — the two halves as a two-way switch, one name and
-  one figure per row (board 06).
+  names on `data-window`), its link to Wealth in the footer.
   """
   def card(assigns) do
     assigns =
@@ -193,8 +191,8 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
       </:shared>
       <%!-- Sprint 31 closing act, DS1 (board
            ux-design-2026-11-21-sprint31/02 ②): one ranking at a time, a
-           two-way switch the browser holds, as the compact form holds its
-           halves; both rankings stay whole in the markup, and the drawing
+           two-way switch the browser holds; both rankings stay whole in
+           the markup, and the drawing
            shows four rows a half, the rest behind „In Vermögen →“. Since
            Sprint 32 L2 (board 07 ① 9; ③) the switch is the head's, as
            every widget's own switch is. S draws no switch. --%>
@@ -222,65 +220,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
         <.side side={:price} f={@f} uid={@uid} privacy_mode={@privacy_mode} />
         <.side side={:contribution} f={@f} uid={@uid} privacy_mode={@privacy_mode} />
       </div>
-      <:compact :if={@item.size == "L"}>
-        <.compact :if={@f && not @f.empty?} f={@f} uid={@uid} privacy_mode={@privacy_mode} />
-      </:compact>
     </Widget.frame>
-    """
-  end
-
-  attr(:f, :map, required: true)
-  attr(:uid, :string, required: true)
-  attr(:privacy_mode, :boolean, required: true)
-
-  # The compact form (board 06): „Höchste“ and „Niedrigste“ as a two-way
-  # switch, the price return's rows and under them the contribution's,
-  # one name and one figure per row. The switch is two radio buttons the
-  # browser holds; no event reaches the server.
-  defp compact(assigns) do
-    assigns = assign(assigns, :compact_rows, @compact_rows)
-
-    ~H"""
-    <div class="movers-compact">
-      <div class="movers-compact__switch segmented-control" role="radiogroup" aria-label={gettext("Half")}>
-        <label :for={half <- [:highest, :lowest]} class="segmented-control__option">
-          <input
-            type="radio"
-            name={"movers-half" <> @uid}
-            value={half}
-            checked={half == :highest}
-          />
-          <%= half_label(half) %>
-        </label>
-      </div>
-      <div :for={half <- [:highest, :lowest]} class="movers-compact__half" data-half={half}>
-        <h3><%= pgettext("movers", "Price return") %></h3>
-        <Widget.row
-          :for={entry <- half_rows(@f.price_halves, half) |> Enum.take(@compact_rows)}
-          href={"/securities/#{entry.security.id}"}
-          data-compact-role="movers-row"
-        >
-          <:name><%= security_name(entry.security) %></:name>
-          <:sub :if={price_dates(entry, @f)}><%= price_dates(entry, @f) %></:sub>
-          <:figure>
-            <span class={percent_sign_class(entry.return)}><%= Format.signed_percent(entry.return) %>%</span>
-          </:figure>
-        </Widget.row>
-        <h3><%= gettext("Contribution") %></h3>
-        <Widget.row
-          :for={entry <- half_rows(@f.contribution_halves, half) |> Enum.take(@compact_rows)}
-          href={"/securities/#{entry.security.id}"}
-          data-compact-role="movers-row"
-        >
-          <:name><%= security_name(entry.security) %></:name>
-          <:sub :if={entry.held_at_end == false}><%= pgettext("movers", "sold") %></:sub>
-          <:figure>
-            <span class={money_sign_class(entry.contribution)}><%= Format.signed_decimal(entry.contribution, 2) %></span>
-          </:figure>
-          <:figure_sub :if={not @privacy_mode}>EUR</:figure_sub>
-        </Widget.row>
-      </div>
-    </div>
     """
   end
 
@@ -686,29 +626,19 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
     )
   end
 
-  # A „Day“ row's two closes with their weekdays; another window's row its
-  # last close, where that is before the window's end (ADR-0061 §3, §4).
-  defp price_dates(entry, %{window: "day"}),
-    do: "#{dated(entry.start.date)} → #{dated(entry.end.date)}"
+  # A row's dates at L (Sprint 38 C3), on the one line under its name: on
+  # „Day“ its two closes, the first without its year where both are in
+  # one year and the locale writes the day first („04.12. → 05.12.2026“,
+  # as „Crashes im Vergleich“ writes a window's dates); elsewhere its last
+  # close, where that is before the window's end (ADR-0061 §3, §4).
+  defp l_dates(entry, %{window: "day"}),
+    do: "#{short_date(entry.start.date, entry.end.date)} → #{Format.date(entry.end.date)}"
 
-  defp price_dates(entry, %{end_on: end_on}) do
+  defp l_dates(entry, %{end_on: end_on}) do
     if Date.compare(entry.end.date, end_on) == :lt,
       do: gettext("last close %{date}", date: Format.date(entry.end.date)),
       else: nil
   end
-
-  defp dated(%Date{} = date), do: "#{weekday(date)} #{Format.date(date)}"
-
-  # A row's dates at L (Sprint 38 C3), on the one line under its name: on
-  # „Day“ its two closes without their weekdays, the first without its
-  # year where both are in one year and the locale writes the day first
-  # („04.12. → 05.12.2026“, as „Crashes im Vergleich“ writes a window's
-  # dates); elsewhere its last close where that is before the window's
-  # end. The compact form keeps the weekdays.
-  defp l_dates(entry, %{window: "day"}),
-    do: "#{short_date(entry.start.date, entry.end.date)} → #{Format.date(entry.end.date)}"
-
-  defp l_dates(entry, f), do: price_dates(entry, f)
 
   defp short_date(%Date{year: year} = date, %Date{year: year}) do
     case Format.date(date) do
@@ -721,18 +651,6 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
   end
 
   defp short_date(date, _other), do: Format.date(date)
-
-  defp weekday(%Date{} = date) do
-    case Date.day_of_week(date) do
-      1 -> pgettext("weekday", "Mon")
-      2 -> pgettext("weekday", "Tue")
-      3 -> pgettext("weekday", "Wed")
-      4 -> pgettext("weekday", "Thu")
-      5 -> pgettext("weekday", "Fri")
-      6 -> pgettext("weekday", "Sat")
-      7 -> pgettext("weekday", "Sun")
-    end
-  end
 
   # „n without a price return: a by reason, b by reason“, each reason with a
   # count above zero; none when every held security has a figure.

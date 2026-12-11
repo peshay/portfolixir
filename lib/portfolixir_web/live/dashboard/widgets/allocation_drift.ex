@@ -29,9 +29,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
       API's `min_drift=`; Sprint 31 closing act, money lens MO4): the
       amount that would close each gap, the row's `drift_value` with its
       sign turned, in the base currency, stated as arithmetic, never as
-      an order;
-    * **compact** (board 06) — one row per targeted line, the largest
-      drift first: its name, „Ist · Soll“ under it, the drift as the figure.
+      an order.
 
   At L (Sprint 38 C1; ADR-0062's amendment of 2026-12-08, point 2; board
   03 „Allokation und Drift“ L of `ux-design-2026-12-08-sprint38/`) the
@@ -281,7 +279,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   attr(:card, :any, required: true, doc: "nil while the read runs, :error, or `read/1`'s answer")
   attr(:scope_label, :string, default: nil)
 
-  @doc "The widget „Allokation und Drift“ with its compact form."
+  @doc "The widget „Allokation und Drift“ at L, one form in every width class."
   def widget(assigns) do
     assigns =
       assigns
@@ -438,25 +436,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
       <p :if={@beyond != []} class="hint widget-drift-hint" data-role="allocation-drift-note">
         <%= gettext("≈ to target: display only, no order") %>
       </p>
-      <:compact>
-        <p :if={@ready} class="widget-compact-note" data-compact-role="allocation-drift-threshold">
-          <%= gettext("A drift of ±%{pp} pp or more counts as off target", pp: threshold_pp()) %>
-        </p>
-        <Widget.row
-          :for={row <- compact_rows(@rows)}
-          href="/portfolio?tab=allocation"
-          data-compact-role="allocation-drift-row"
-          data-name={row_name(row)}
-        >
-          <:name><%= row_name(row) %></:name>
-          <:sub><%= weight(row.actual_weight) %> · <%= gettext("target %{weight}", weight: weight(drift_target(row))) %></:sub>
-          <:figure><span class={sign_class(row.drift_weight)}><%= points(row.drift_weight) %></span></:figure>
-        </Widget.row>
-        <p :if={@beyond != []} class="widget-compact-note" data-compact-role="allocation-drift-arithmetic">
-          <%= gettext("Arithmetically to target, display only:") %>
-          <%= for {row, index} <- Enum.with_index(@beyond) do %><%= if index > 0, do: ", " %><%= row_name(row) %> ≈ <span class="num"><%= corrective(row) %></span> <%= @card.allocation.base_currency %><% end %>
-        </p>
-      </:compact>
     </Widget.frame>
     """
   end
@@ -549,14 +528,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
 
   defp cash_beside?(_allocation), do: false
 
-  # Board 06: the rows with a drift, the largest first. A row without a
-  # target has none.
-  defp compact_rows(rows) do
-    rows
-    |> Enum.filter(& &1.drift_weight)
-    |> Enum.sort_by(&Decimal.abs(&1.drift_weight), {:desc, Decimal})
-  end
-
   defp deeper_heading, do: gettext("Largest drifts one level down")
 
   defp share_label(:actual), do: gettext("Actual")
@@ -568,7 +539,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   defp weight(%Decimal{} = value), do: Format.percent(value) <> "%"
   defp weight(_none), do: "—"
 
-  @doc "A drift in signed percentage points, as the compact rows draw it."
+  @doc "A drift in signed percentage points, as the table and the deeper rows draw it."
   @spec points(Decimal.t()) :: String.t()
   def points(drift_weight) do
     sign =
