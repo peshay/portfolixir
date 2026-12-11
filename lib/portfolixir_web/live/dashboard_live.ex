@@ -3480,7 +3480,14 @@ defmodule PortfolixirWeb.DashboardLive do
           data-role="attention-skeleton"
         >
         </p>
-        <p :if={@item.size == "L" && @report && @report.alerts == []} class="hint" data-role="all-clear">
+        <%!-- The body's slot, so on the grid it stands under the basis
+             line, not over it (the S39 closing act). --%>
+        <p
+          :if={@item.size == "L" && @report && @report.alerts == []}
+          class="hint"
+          data-role="all-clear"
+          data-slot="body"
+        >
           <%= gettext("All targets within ±5 pp — nothing needs rebalancing.") %>
         </p>
       </:shared>
