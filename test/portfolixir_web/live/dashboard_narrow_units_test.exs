@@ -103,13 +103,15 @@ defmodule PortfolixirWeb.DashboardNarrowUnitsTest do
     )
   end
 
+  # The frame as a kind draws it: a sized tile hands over its one form, a
+  # section also its narrow form (`:compact`).
   defp frame(item) do
     assigns = %{item: item}
 
     rendered_to_string(~H"""
     <Widget.frame id="probe" item={@item} title="Wertentwicklung">
       <p data-probe="wide">Wide</p>
-      <:compact><p data-probe="compact">Compact</p></:compact>
+      <:compact :if={@item.size in ~w(row full)}><p data-probe="compact">Compact</p></:compact>
     </Widget.frame>
     """)
     |> Floki.parse_fragment!()
@@ -123,8 +125,12 @@ defmodule PortfolixirWeb.DashboardNarrowUnitsTest do
   # so that a size is one content on every display.
   #
   # Acceptance criteria:
-  # - A sized item (S, M, L, XL) draws its wide form and no compact form,
-  #   even where its kind hands one over; its tile says its units.
+  # - A sized item (S, M, L, XL) draws its wide form and no compact form;
+  #   its tile says its units. Since Sprint 39 W6 no kind hands the frame
+  #   a compact form for a sized tile (until then the frame dropped one it
+  #   was handed), which
+  #   test/invariants/no_compact_form_for_sized_kinds_test.exs holds for
+  #   every registered kind in every size.
   # - A section („Zeile“, „Ganz“) draws both forms, as before, and takes
   #   both units.
   test "a sized tile draws one form; a section keeps its compact form" do

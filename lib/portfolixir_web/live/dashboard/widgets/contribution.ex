@@ -24,7 +24,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Contribution do
       `widget-row--signed`, the rows of „Tops und Flops“ L;
     * **XL** — the eight largest in two columns of four, the start and end
       value under each name;
-    * **compact** — the L rows.
+    * **Zeile**'s narrow form (`:compact`, which the frame draws for a
+      section only off the grid) — the L rows, the five largest. Each size
+      is one form in every width class (ADR-0062's amendment of
+      2026-12-08, point 3; Sprint 39 W6).
   """
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext
@@ -79,7 +82,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Contribution do
   attr(:show_all?, :boolean, default: false)
   attr(:scope_label, :string, default: nil)
 
-  @doc "The widget „Beitrag je Position“ at its size, with its compact form."
+  @doc "The widget „Beitrag je Position“ at its size; at „Zeile“ with its narrow form."
   def widget(assigns) do
     contribution = if is_map(assigns.card), do: assigns.card.contribution
     shown = Map.get(@shown, assigns.item.size, 5)
@@ -163,12 +166,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Contribution do
       <%!-- The count of the rows the wide form leaves out stands on the
            footer's line, which the row's tiles share and none cuts; under
            the rows a taller neighbour's tracks cut it (the closing act's
-           UAT persona, at 1200 px). The compact form lists its own five
-           and counts none. --%>
+           UAT persona, at 1200 px). The section's narrow form lists its
+           own five and counts none. --%>
       <:foot :if={@hidden > 0 and @item.size != "row"}>
         <span class="contribution-widget-more" data-role="contribution-widget-more"><%= ngettext("%{count} more in the list", "%{count} more in the list", @hidden) %></span>
       </:foot>
-      <:compact>
+      <:compact :if={@item.size == "row"}>
         <.rows rows={@compact_rows} largest={@largest} size="L" currency={@contribution && @contribution.base_currency} />
       </:compact>
     </Widget.frame>

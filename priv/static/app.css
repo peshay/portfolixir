@@ -15280,9 +15280,10 @@ a.widget-row:hover .widget-row__label {
 /* The two narrow classes (ADR-0062's amendment of 2026-12-08, point 3,
    and of 2026-12-10, points 5 to 7; board ux-design-2026-12-10-sprint39/02;
    Sprint 39 W1). Under a 720 px dashboard a sized tile (S, M, L, XL) draws
-   its one form, the grid's (`.widget__wide`): the frame draws no compact
-   form for it (`Widget.frame/1`). A section („Zeile“, „Ganz“) keeps its
-   compact form until the pass that adds widgets (point 7).
+   its one form, the grid's (`.widget__wide`): its kind hands the frame no
+   compact form (`Widget.frame/1`; Sprint 39 W6). A section („Zeile“,
+   „Ganz“) keeps its compact form until the pass that adds widgets
+   (point 7).
 
    Under a 600 px window: one column, each tile the full width and as high
    as its content, in the reading order (the grid above, `display: grid`,

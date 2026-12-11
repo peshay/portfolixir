@@ -7,22 +7,33 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   A widget is drawn in five parts (board 01): the **head** — its title, its
   ⓘ with the source's computation basis, its period tag and the ⋯ menu
   (the pin, Sprint 31 D5; the edit actions are D6's) —, the **controls**
-  the kind keeps of its own, the **body** in two forms, and the **footer**
+  the kind keeps of its own, the **body**, and the **footer**
   with its scope and the way into the full view or the source screen.
   In the edit mode (ADR-0062 §7; Sprint 31 D6) the ⋯ menu gives way to the
   widget's edit controls: the handle on the 12-column grid, „nach oben“ and
   „nach unten“ off it, ×, and the size switch at its foot in every class
   (Sprint 39 W5; `PortfolixirWeb.Dashboard.Edit` holds the edit).
 
-  The two forms are the wide form, drawn at the item's size on the
-  12-column grid, and the compact form, the kind's own narrow layout at
-  phone type (§1, §6; board 06), which the medium and compact classes draw.
-  Which one shows is CSS's choice, by the window's width and height
-  (`.dashboard-grid` in `app.css`), never the device's: nothing of the
-  device is read, which an invariant under `test/invariants/` holds. A
-  part the two
-  forms share — a note, a status region, a control — stands outside both,
-  so no id is drawn twice.
+  **A form** is the body as a kind draws it. A sized tile (S, M, L, XL)
+  has one form, the wide form (`.widget__wide`): its size decides its
+  content and the width only its arrangement, so the 12-column grid, the
+  grid of two units and the one column draw the same form, laid out by
+  the tile's own width and, off the grid, at the phone's step of the type
+  tokens (ADR-0062's amendments of 2026-12-08, point 3, and of
+  2026-12-10; Sprint 39 W1, W6). A kind keeps no second design for a
+  narrow screen; `test/invariants/no_compact_form_for_sized_kinds_test.exs`
+  renders every registered kind in every size and holds it.
+
+  A section („Zeile“) keeps a second form until the pass that adds
+  widgets reworks the sections (the amendment of 2026-12-10, point 7): its
+  narrow form, the section's own layout at phone type (§1, §6; board 06),
+  which the kind hands over in the `:compact` slot for its section size
+  only, and the frame draws as `.widget__compact` wherever it is handed
+  one. Which of a section's two forms shows is CSS's choice, by the
+  window's width and height (`.dashboard-grid` in `app.css`), never the
+  device's: nothing of the device is read, which an invariant under
+  `test/invariants/` holds. A part the two forms share — a note, a status
+  region, a control — stands outside both, so no id is drawn twice.
 
   The grid places each item at its `col` and `row` with its size's span
   (`Portfolixir.Dashboards.Widgets.dimensions/1`); the page draws the items
@@ -443,8 +454,12 @@ defmodule PortfolixirWeb.Dashboard.Widget do
 
   slot(:controls, doc: "a control the kind keeps of its own, shared by both forms")
   slot(:shared, doc: "a note or status region both forms show")
-  slot(:inner_block, required: true, doc: "the wide form")
-  slot(:compact, doc: "the compact form")
+  slot(:inner_block, required: true, doc: "the wide form, a sized tile's one form")
+
+  slot(:compact,
+    doc:
+      "a section's narrow form („Zeile“, off the grid): handed over for a section size only, never for S, M, L or XL; drawn wherever it is handed over"
+  )
 
   @doc "The frame of one widget on the dashboard (board 01's five parts)."
   def frame(assigns) do
@@ -515,11 +530,13 @@ defmodule PortfolixirWeb.Dashboard.Widget do
       <div class="widget__wide" data-form="wide" data-slot={@wide_slot}>
         <%= render_slot(@inner_block) %>
       </div>
-      <%!-- A sized tile draws its one form in every class (ADR-0062's
-           amendment of 2026-12-08, point 3; Sprint 39 W1); a section
-           („Zeile“, „Ganz“) keeps its compact form (the amendment of
-           2026-12-10, point 7). --%>
-      <div :if={@compact != [] and not sized?(@item)} class="widget__compact" data-form="compact">
+      <%!-- A section's narrow form (the amendment of 2026-12-10, point
+           7). A sized tile draws its one form in every class (the
+           amendment of 2026-12-08, point 3; Sprint 39 W1), and its kind
+           hands over no `:compact` (W6), so the frame draws what it is
+           given: a slot a kind handed over for a sized tile by mistake
+           shows, and the invariant names it. --%>
+      <div :if={@compact != []} class="widget__compact" data-form="compact">
         <%= render_slot(@compact) %>
       </div>
       <%!-- The footer on one line (L1; board 07 ②, 7): the scope at the
@@ -549,9 +566,6 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   end
 
   defp editing?(item), do: Map.get(item, :editing, false)
-
-  # A size that decides its content (S, M, L, XL), not a section.
-  defp sized?(%{size: size}), do: Widgets.family(size) != nil
 
   # In the edit mode, how many sizes the switch over the footer shows, so
   # the footer keeps room for it (the S32 closing act; board 01 ③).
@@ -795,8 +809,8 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   the figure at the right, never
   cut, a muted second line under each where the kind has one; where the
   list's figures are of one kind, the bar under the row (`bar_value`
-  against the list's `bar_largest`, `bar/1`). At least 44 px tall in the
-  compact forms (board 06). A link when it has an `href`.
+  against the list's `bar_largest`, `bar/1`). At least 44 px tall (board
+  06). A link when it has an `href`.
   """
   def row(assigns) do
     ~H"""
@@ -875,7 +889,7 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   (aria-hidden): the figure beside it carries the sign and the colour
   (UX-DR7). A figure that reads zero at its places, or a list whose
   largest is zero, draws the track alone. Unlike `.drift-bar`, it is
-  kept in the compact forms.
+  kept in every width class.
 
   With `zero={:start}` (Sprint 39 R1; board 02 of
   `ux-design-2026-12-10-sprint39/`, „Abstand zum Hoch“ L) the zero mark

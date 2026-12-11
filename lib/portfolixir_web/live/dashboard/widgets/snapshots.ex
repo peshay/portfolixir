@@ -71,7 +71,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Snapshots do
   attr(:item, :map, required: true)
   attr(:card, :any, required: true, doc: "nil while the read runs, :error, or `read/0`'s answer")
 
-  @doc "The widget „Snapshots“ with its compact form."
+  @doc "The widget „Snapshots“ at its size."
   def widget(assigns) do
     assigns =
       assigns

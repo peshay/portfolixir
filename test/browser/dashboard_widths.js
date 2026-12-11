@@ -49,13 +49,9 @@
 // columns and the order do not depend on the font, but whether a tile
 // holds its content does.
 //
-// `PENDING` names the sized tiles a later story of Sprint 39 makes stand
-// whole in the narrow classes, each with that story. Their own checks
-// (nothing outside the tile, its plot's values, the text floor inside it,
-// its height, one content) are measured and recorded, not failed; the
-// walk fails if a listed tile passes them all, so the list only shrinks,
-// and the sprint ends with it gone (W6 or the closing act removes it).
-// Every other check holds every tile.
+// Every check holds every tile: no sized tile is excused for a later
+// story (Sprint 39 W6 removed the list the sprint's stories shrank, as
+// the plan's D-4 wants no gate shipping with a baseline).
 //
 // mode "walk" measures the pages and fails naming every break; mode
 // "attack" is the walk's own check: it breaks the page on purpose and
@@ -77,28 +73,6 @@ const mode = args.mode || "walk";
 // `/` first: „Überblick“, whose own checks (the grid, the edit mode, the
 // short-wide window) are measured on it alone.
 const DASHBOARDS = args.dashboards || ["/"];
-
-// The sized tiles a later story of this sprint makes stand whole in the
-// narrow classes (board 01 of ux-design-2026-12-10-sprint39, the eleven of
-// 393 px; the plan's Lane W and Lane R), keyed by kind and size, each with
-// the story that takes it off. Only ever shrinks: a tile that passes is
-// taken off by the story that fixed it, and the walk fails on a listed
-// tile that already passes.
-//
-// Of board 01's eleven, nine break on this seed. „Crash-Chart“ L and XL
-// and „Bitcoin-Zyklus“ XL stand whole here, so they are not listed;
-// chart_language.js measures their plots' height off the grid (W2), and
-// W2 took „Gesamtwert“ L and „Wertentwicklung“ L off. Three tiles
-// outside the eleven broke on this seed and were listed with the story
-// whose row names them: „Abseits des Ziels“ L (its rows left the tile
-// under 440 px), „Allokation und Drift“ L (its table at 440 px in DejaVu
-// Sans) and „Kennzahlen des Portfolios“ M (a label in DejaVu Sans). W3
-// took „Tops und Flops“ L, „Beitrag je Position“ XL and „Abseits des
-// Ziels“ L off (dashboard_lists.js measures the lists' arrangement), W4
-// „Allokation und Drift“ L, and R3 „Kennzahlen des Portfolios“ M, its
-// volatility leading over two companions.
-const PENDING = {
-};
 
 // One column: a phone's window.
 const NARROW = [
@@ -676,7 +650,6 @@ function unitsOf(sizes) {
   return units;
 }
 
-const tileKey = (t) => t.kind + "/" + t.size;
 const tileName = (t) => "#" + t.id + " (" + t.kind + " " + t.size + ")";
 const byReading = (tiles) => [...tiles].sort((a, b) => a.row - b.row || a.col - b.col);
 
@@ -904,15 +877,13 @@ function measureNarrow(page, { light = false, roots = COMPACT_ROOTS, targets = T
   );
 }
 
-// The rules of a narrow class (`cls`: "one column" or "two units"). Answers
-// {errors, own}: `own` are a tile's own breaks, each with its tile's key,
-// which PENDING may hold for its story.
+// The rules of a narrow class (`cls`: "one column" or "two units").
+// Answers the errors.
 function narrowRules(m, at, cls) {
   const errors = [];
-  const own = [];
-  const mine = (t, message) => own.push({ key: tileKey(t), message: at + ": " + tileName(t) + " " + message });
+  const mine = (t, message) => errors.push(at + ": " + tileName(t) + " " + message);
   if (m.scrollWidth > m.vw + 0.5) errors.push(at + ": the page scrolls sideways (" + m.scrollWidth + " > " + m.vw + ")");
-  if (m.tiles.length === 0 || !m.grid) return { errors: errors.concat([at + ": the dashboard draws no tile"]), own };
+  if (m.tiles.length === 0 || !m.grid) return errors.concat([at + ": the dashboard draws no tile"]);
   // The stored reading order: the page draws the tiles in it, and each
   // stands after the one before it, under it or, paired, beside it.
   const order = byReading(m.tiles);
@@ -975,15 +946,15 @@ function narrowRules(m, at, cls) {
       errors.push(at + ": a target under " + TAP + " px, " + t.width + " x " + t.height + ": " + JSON.stringify(t.text) + " (" + t.selector + ")");
     }
   }
-  return { errors, own };
+  return errors;
 }
 
 // One content: each sized tile's slots, figure and rows, per font, at the
 // three compared widths. `sigs`: path → tile id → font → width → read.
-// Answers {own, compared}: the breaks (each with its tile's key) and how
-// many tiles were compared at all three widths in every font.
+// Answers {errors, compared}: the breaks and how many tiles were compared
+// at all three widths in every font.
 function compareContent(sigs) {
-  const own = [];
+  const errors = [];
   let compared = 0;
   for (const [where, tiles] of Object.entries(sigs)) {
     for (const [id, fonts] of Object.entries(tiles)) {
@@ -995,32 +966,31 @@ function compareContent(sigs) {
           continue;
         }
         const [first] = reads;
-        const key = tileKey(first);
         for (const [i, read] of reads.entries()) {
           if (i === 0) continue;
           const at = where + " " + COMPARED[i] + " px (" + font + "): #" + id + " (" + first.kind + " " + first.size + ")";
           const then = COMPARED[0] + " px";
           if (read.slots.join(" ") !== first.slots.join(" ")) {
-            own.push({ key, message: at + " shows the slots [" + read.slots.join(", ") + "], at " + then + " [" + first.slots.join(", ") + "]" });
+            errors.push(at + " shows the slots [" + read.slots.join(", ") + "], at " + then + " [" + first.slots.join(", ") + "]");
           }
           if (read.figure !== first.figure) {
-            own.push({ key, message: at + " shows the figure " + JSON.stringify(read.figure) + ", at " + then + " " + JSON.stringify(first.figure) });
+            errors.push(at + " shows the figure " + JSON.stringify(read.figure) + ", at " + then + " " + JSON.stringify(first.figure));
           }
           if (read.rows !== first.rows) {
-            own.push({ key, message: at + " shows " + read.rows + " rows, at " + then + " " + first.rows });
+            errors.push(at + " shows " + read.rows + " rows, at " + then + " " + first.rows);
           }
           if (read.cells !== first.cells) {
-            own.push({ key, message: at + " shows the cells per column [" + read.cells + "], at " + then + " [" + first.cells + "]" });
+            errors.push(at + " shows the cells per column [" + read.cells + "], at " + then + " [" + first.cells + "]");
           }
           if (read.figures !== first.figures) {
-            own.push({ key, message: at + " shows " + read.figures + " figures in its rows, at " + then + " " + first.figures });
+            errors.push(at + " shows " + read.figures + " figures in its rows, at " + then + " " + first.figures);
           }
         }
       }
       if (whole && Object.keys(fonts).length > 0) compared += 1;
     }
   }
-  return { own, compared };
+  return { errors, compared };
 }
 
 // A sized tile's read for one content, filed by where, font and width.
@@ -1034,37 +1004,12 @@ function file(sigs, where, font, width, m) {
   }
 }
 
-// The tiles' own breaks: a pending tile's are recorded for its story, every
-// other one is an error. `seen` collects the sized tiles' keys drawn.
-function sortOwn(own, pending, errors, held) {
-  for (const { key, message } of own) {
-    if (pending[key]) (held[key] = held[key] || []).push(message);
-    else errors.push(message);
-  }
-}
-
-// A pending tile that passes is taken off the list by its story; one no
-// dashboard draws is a stale entry. Answers the errors.
-function pendingRule(pending, held, seen) {
-  const errors = [];
-  for (const [key, story] of Object.entries(pending)) {
-    if (!seen.has(key)) errors.push("PENDING lists " + key + " (" + story + "), and no dashboard draws it");
-    else if (!held[key] || held[key].length === 0) {
-      errors.push("PENDING lists " + key + " (" + story + "), and it stands whole in every narrow class: take it off the list");
-    }
-  }
-  return errors;
-}
-
 // Every dashboard in the narrow classes, in both fonts, and each sized
 // tile's content at the compared widths. Answers {errors, measured}.
-async function narrowWalk(browser, dashboards, pending) {
+async function narrowWalk(browser, dashboards) {
   const errors = [];
-  const held = {};
-  const seen = new Set();
   const sigs = {};
   const measured = { one_column: [], two_units: [], tiles: 0, spill_tiles: 0, probed: [] };
-  const own = [];
 
   const phone = await browser.newContext({ viewport: NARROW[0], hasTouch: true, isMobile: true });
   const page = await phone.newPage();
@@ -1077,10 +1022,7 @@ async function narrowWalk(browser, dashboards, pending) {
       await eachFont(page, async (font) => {
         const m = await measureNarrow(page);
         const at = where + " " + size.width + " x " + size.height + " (" + font.name + ")";
-        const r = narrowRules(m, at, cls);
-        errors.push(...r.errors);
-        own.push(...r.own);
-        for (const t of m.tiles) if (t.sized) seen.add(tileKey(t));
+        errors.push(...narrowRules(m, at, cls));
         if (COMPARED.includes(size.width)) file(sigs, where, font.name, size.width, m);
         measured[cls === "one column" ? "one_column" : "two_units"].push({
           at,
@@ -1102,9 +1044,7 @@ async function narrowWalk(browser, dashboards, pending) {
     await eachFont(wide, async (font) => {
       const m = await measureNarrow(wide);
       const at = where + " " + BESIDE.width + " x " + BESIDE.height + " (" + font.name + ")";
-      const r = narrowRules(m, at, "two units");
-      errors.push(...r.errors);
-      own.push(...r.own);
+      errors.push(...narrowRules(m, at, "two units"));
       measured.two_units.push({ at, tiles: m.tiles.length, texts: m.texts, units: m.tiles.map((t) => t.units).join("") });
     });
     await resize(wide, WIDE);
@@ -1129,7 +1069,7 @@ async function narrowWalk(browser, dashboards, pending) {
         if (!t.sized) continue;
         measured.spill_tiles += 1;
         if (t.spill.length > 0) {
-          own.push({ key: tileKey(t), message: where + " " + WIDE.width + " px (" + font.name + "): " + tileName(t) + " spills " + t.spill.length + " text(s) out of a row's box: " + t.spill.slice(0, 2).join("; ") });
+          errors.push(where + " " + WIDE.width + " px (" + font.name + "): " + tileName(t) + " spills " + t.spill.length + " text(s) out of a row's box: " + t.spill.slice(0, 2).join("; "));
         }
       }
     });
@@ -1137,20 +1077,17 @@ async function narrowWalk(browser, dashboards, pending) {
   await leave(desk);
 
   const content = compareContent(sigs);
-  own.push(...content.own);
-  sortOwn(own, pending, errors, held);
-  errors.push(...pendingRule(pending, held, seen));
+  errors.push(...content.errors);
   if (content.compared === 0) errors.push("one content: the walk compared no tile");
   measured.compared = content.compared;
   measured.tiles = Object.values(sigs).reduce((n, tiles) => n + Object.keys(tiles).length, 0);
-  measured.pending = Object.fromEntries(Object.entries(held).map(([key, messages]) => [key, { story: pending[key], breaks: messages.length, first: messages[0] }]));
   return { errors, measured };
 }
 
 async function walk(browser) {
   const errors = [];
   const measured = {};
-  const narrow = await narrowWalk(browser, DASHBOARDS, PENDING);
+  const narrow = await narrowWalk(browser, DASHBOARDS);
   errors.push(...narrow.errors);
   Object.assign(measured, narrow.measured);
 
@@ -1311,8 +1248,7 @@ async function unattack(page) {
 // The rules of the class `at` falls in, on the page as it stands.
 async function rulesNow(page, at, cls) {
   const m = await measureNarrow(page);
-  const r = narrowRules(m, at, cls);
-  return r.errors.concat(r.own.map((o) => o.message));
+  return narrowRules(m, at, cls);
 }
 
 // The walk's own check: each break drawn on the page, then the checks run
@@ -1481,7 +1417,7 @@ async function attack(browser) {
   await open(wide, "/");
   await eachFont(wide, async (font) => file(sigs, "/", font.name, 1200, await measureNarrow(wide, { light: true })));
   const content = compareContent(sigs);
-  caught.content = { ...victims, compared: content.compared, errors: content.own.map((o) => o.message) };
+  caught.content = { ...victims, compared: content.compared, errors: content.errors };
 
   // A row's figure drawn far wider than its row (Sprint 39 W4): the
   // first deeper row of „Allokation und Drift“ given an amount of 120
@@ -1496,11 +1432,6 @@ async function attack(browser) {
   const spill = (await measureNarrow(wide, { light: true })).tiles.find((t) => t.id === spilled);
   caught.spill = { tile: spilled, errors: spill.spill };
   await open(wide, "/");
-
-  // A pending tile that already passes, and one no dashboard draws.
-  caught.pending = {
-    errors: pendingRule({ "total_value/M": "W0", "nothing/XL": "W0" }, {}, new Set(["total_value/M"]))
-  };
 
   // The 12-column grid: the second widget of the first row moved onto the
   // first's place; a widget a row taller than its tile.
