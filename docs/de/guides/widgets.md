@@ -40,9 +40,8 @@ die in einer Reihe enden, ihren Fuß auf eine Linie.
   wie er ist.
 
 Außerhalb des Rasters, auf einem Telefon oder wo das Dashboard schmaler
-als 720 px ist, zeigen ein S und ein M dieselben Teile untereinander; ein
-L, ein XL und eine „Zeile“ zeigen ihre kompakte Form, einen Namen und eine
-Zahl je Zeile.
+als 720 px ist, zeigt eine Größe dasselbe wie im Raster; wie sie sich dort
+anordnet, steht unter [Auf einem Telefon](#auf-einem-telefon).
 
 Ein Widget schneidet keinen Text ab. Was nicht in seine Kachel passt, fällt
 ganz weg: zuerst der Umfang im Fuß, dann ein Begleiter, die letzten Zeilen
@@ -53,9 +52,44 @@ sein Link hält ihn ganz.
 
 Seit Sprint 38 zeichnen die großen Widgets mit einem Chart und die der
 Vorlage „Überblick“ ihre ganze Größe: eine Zahl und ihre Begleiter über dem
-Verlauf, der Tabelle oder der Liste, die die Kachel füllt. „Abstand zum
-Hoch“ L, „Erholer nach Crashes“ L und XL und „Kennzahlen des Portfolios“
-M folgen im nächsten Durchgang der Widgets.
+Verlauf, der Tabelle oder der Liste, die die Kachel füllt; seit Sprint 39
+auch „Abstand zum Hoch“ L, „Erholer nach Crashes“ L und XL und
+„Kennzahlen des Portfolios“ M.
+
+## Auf einem Telefon
+
+Eine Größe ist in jeder Breite ein Inhalt (Sprint 39; Ergänzungen von
+ADR-0062 vom 08.12.2026 und vom 10.12.2026). Auf einem Telefon, oder
+überall, wo das Dashboard schmaler als 720 px ist, zeichnet jedes Widget,
+was seine Größe im Raster zeichnet – dieselben Zahlen, dieselben Zeilen,
+jede Spalte –, und nur die Anordnung folgt der Breite; darum ist seine
+Kachel dort länger:
+
+- Unter einem 600 px breiten Fenster stehen die Widgets in einer Spalte,
+  in der Reihenfolge des Dashboards, jedes so hoch wie sein Inhalt.
+- Ab einem 600 px breiten Fenster, bis das Dashboard 720 px breit ist,
+  stehen sie in einem Raster aus zwei Einheiten, in derselben
+  Reihenfolge: Zwei S, die aufeinander folgen, teilen sich eine Reihe;
+  ein einzelnes S und jedes M, L und XL nehmen die ganze Breite.
+- Eine Liste zeigt die Zeilen ihrer Größe. Ein Chart ist etwas mehr als
+  halb so hoch, wie seine Kachel breit ist (160 bis 280 px). Auf einer
+  Kachel unter 440 px nimmt die Zeile einer Tabelle zwei Zeilen und
+  behält jede Zahl, und was nebeneinander steht, steht untereinander, in
+  der Reihenfolge, in der man es liest: zwei Hälften, eine Spalte je
+  Fenster, ein Chart und seine Legende. Ein Schalter im Kopf eines
+  Widgets wählt in jeder Breite eine Liste.
+- Die Schrift ist die des Telefons: Text in 15 bis 17 px, nichts unter
+  12 px, jedes Bedienelement mindestens 44 px.
+- Eine „Zeile“ behält die schmale Form ihres Abschnitts.
+
+Um ein Widget auf einem Telefon in der Größe zu ändern, öffnen Sie
+**Bearbeiten**: Jedes Widget, dessen Art mehr als eine Größe kennt, zeigt
+seinen Größenschalter unter seinem Fuß. Tippen Sie eine Größe an, und das
+Widget ändert sich an Ort und Stelle; **Rückgängig** nimmt es zurück.
+**↑** und **↓** verschieben ein Widget um einen Platz in der
+Reihenfolge; der Griff, der ein Widget zieht, steht nur im breiten
+Raster, ab einem 720 px breiten Dashboard. **Fertig** speichert die
+Reihenfolge und die Größen, und das breite Raster zeichnet sie.
 
 ## Wie ein Chart sich liest
 
@@ -111,7 +145,7 @@ füllend, den Verlauf des Werts im Zeitraum mit seiner Achse, sein letzter
 Punkt der Endwert des Zeitraums. Was die Summe auslässt, steht im Fuß in
 kurzen Worten, der ganze Satz in ihrem Tooltip; bei L hält der Tooltip
 den ganzen Hinweis mit den Namen, und „In Vermögen →“ öffnet ihn. Auf
-einem Telefon zeigen S und M dasselbe; L die Summe und ihre Veränderung.
+einem Telefon zeigt jede Größe dasselbe.
 
 **Quelle:**
 
@@ -264,7 +298,7 @@ Geld.
 
 Die zeitgewichtete Rendite der Ansicht im Zeitraum. **S** („Rendite“) die
 TTWROR, ihre Grundlage und den Verlauf der Rendite im Kleinen, der auf ihr
-endet (auf dem Telefon zeigt L denselben); **L** die TTWROR mit den Daten
+endet; **L** die TTWROR mit den Daten
 ihres Zeitraums, daneben den IRR (unter einem Jahr den MWR des Zeitraums), die
 Zuflüsse netto und den Endwert, und den Verlauf der Rendite in Prozent ab null, der
 den Körper füllt, sein letzter Punkt die TTWROR („Gesamtwert“ in L zeigt den Verlauf
@@ -517,8 +551,15 @@ ganze Breite, mit dem ganzen Hinweis im Fuß.
 
 `distance_to_high` · Größen L, XL
 
-Die gehaltenen Wertpapiere nach ihrem Abstand zum 52-Wochen-Hoch, mit dem
-größten Rückgang; **XL** mit mehr Zeilen und den ganzen Namen.
+Die gehaltenen Wertpapiere nach ihrem Abstand zum 52-Wochen-Hoch, die
+am weitesten darunter zuerst. **L** neun Zeilen: jeder Name auf einer
+Zeile (ganz in seinem Tooltip), der Abstand mit einem Balken ab null,
+das 52-Wochen-Hoch und der größte Rückgang; ein Wertpapier ohne
+52-Wochen-Hoch steht zuletzt, mit „—“. Der Fuß zählt den Rest und nennt
+die Währung, wo jedes gelistete Hoch in einer ist: „26 weitere in der
+Liste · Kurse in EUR“. **XL** acht Zeilen als Tabelle, ohne den Balken.
+Auf einer schmalen Kachel nimmt jede Zeile zwei Zeilen: der Name und der
+Abstand, dann das Hoch und der Rückgang.
 
 **Quelle:**
 
@@ -555,7 +596,7 @@ jedes Fenster ein heller Schleier zwischen zwei Kanten, das laufende
 stärker. Der Name eines Fensters steht über dem Chart, wo er ganz passt;
 die Zeilen unter dem Chart nennen die neuesten vier Fenster mit ihren Daten
 und ihrem Fall, und eine Zeile mehr zählt die älteren, die die Seite Risiko
-auflistet. Auf einem Telefon die Fenster als Liste.
+auflistet. Auf einem Telefon dasselbe, die Legende unter dem Chart.
 
 **Quelle:**
 
@@ -582,10 +623,15 @@ auflistet. Auf einem Telefon die Fenster als Liste.
 
 `rebounders` · Größen L, XL
 
-Nach jedem der letzten Crash-Fenster, deren Fall vorbei ist, die
+Nach jedem der letzten drei Crash-Fenster, deren Fall vorbei ist, die
 Wertpapiere, die binnen drei Monaten am stärksten von ihrem eigenen Tief
 gestiegen sind, jedes mit seinem Balken; heute gehalten oder der ganze
-Katalog (der Schalter im Kopf). Keine Prognose; das Überlebensbias steht
+Katalog (der Schalter im Kopf). **L** und **XL** eine Spalte je Fenster,
+das eine Antwort hat, die Spalten teilen sich die Breite der Kachel: bis
+zu sieben Zeilen je Spalte, drei, wo ein L drei Fenster hält; „mehrfach“
+markiert einen Namen in mehr als einer Spalte. Ein Fenster, auf das kein
+Wertpapier antwortete, zeichnet keine Spalte. Auf einer schmalen Kachel
+stehen die Spalten untereinander. Keine Prognose; das Überlebensbias steht
 hinter ⓘ.
 
 **Quelle:**
@@ -755,8 +801,10 @@ Die Kennzahlen des Portfolios aus dem Tab Risiko über ein Jahr: die
 annualisierte Volatilität, der größte Rückgang mit seinen Daten, die
 risikobereinigte Rendite und die höchste Korrelation der größten
 Positionen; unter ihrem Minimum sagt eine Kennzahl, was sie hatte und
-brauchte, nie eine Zahl. **M** die ersten drei; **Zeile** alle vier mit der
-Basis-Zeile.
+brauchte, nie eine Zahl. **M** die Volatilität als Zahl, ihre Grundlage in
+der Zeile („Volatilität p. a. · tägliche Renditen · 1J“), und darunter
+nebeneinander den größten Rückgang und die risikobereinigte Rendite;
+**Zeile** alle vier mit der Basis-Zeile.
 
 **Quelle:**
 

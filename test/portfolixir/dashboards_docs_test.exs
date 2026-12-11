@@ -446,7 +446,8 @@ defmodule Portfolixir.DashboardsDocsTest do
   #   sich liest“ naming the course, the parts, the marked span, the
   #   values and dates, the signed bar and the privacy mode.
   # - The sentence that the L and XL widgets do not draw everything yet
-  #   is gone from both; the three tiles still to come are named.
+  #   is gone from both; the three tiles Sprint 39 filled are named as
+  #   filled (Sprint 39 D1: they no longer „follow“).
   # - The crash chart's L and XL, Performance's XL and Crashes
   #   compared's L say what Sprint 38 built, in both languages.
   # - The check's own attack: a guide with its section left out is named.
@@ -473,7 +474,7 @@ defmodule Portfolixir.DashboardsDocsTest do
       "The **values** stand beside the chart",
       "A **signed bar**",
       "In the **privacy mode** an axis of amounts keeps its lines and shows no value.",
-      "\"Distance to high\" L, \"Rebounders after crashes\" L and XL and \"Portfolio metrics\" M follow",
+      "since Sprint 39 \"Distance to high\" L, \"Rebounders after crashes\" L and XL and \"Portfolio metrics\" M do too",
       "the period's last close as the figure",
       "the lines under the chart name the newest four windows",
       "one more line counts the older ones",
@@ -488,7 +489,7 @@ defmodule Portfolixir.DashboardsDocsTest do
       "Die **Werte** stehen neben dem Chart",
       "Ein **Balken mit Vorzeichen**",
       "Im **Privatsphäre-Modus** behält eine Achse in Beträgen ihre Linien und zeigt keinen Wert.",
-      "„Abstand zum Hoch“ L, „Erholer nach Crashes“ L und XL und „Kennzahlen des Portfolios“ M folgen",
+      "seit Sprint 39 auch „Abstand zum Hoch“ L, „Erholer nach Crashes“ L und XL und „Kennzahlen des Portfolios“ M",
       "der letzte Schlusskurs des Zeitraums als Zahl",
       "die Zeilen unter dem Chart nennen die neuesten vier Fenster",
       "eine Zeile mehr zählt die älteren",
@@ -499,6 +500,114 @@ defmodule Portfolixir.DashboardsDocsTest do
 
   defp chart_guide_gaps(text, lang),
     do: Enum.reject(@chart_guide[lang], &String.contains?(text, &1))
+
+  # User story (Sprint 39 D1; ADR-0062's amendments of 2026-12-08, point 3,
+  # and of 2026-12-10; the Sprint 39 plan's row D1):
+  # As the reader of the widget guide, in English or German, who keeps a
+  # dashboard on a phone,
+  # I want the guide to say what a size shows there, how to resize and
+  # move a widget there, and what the three tiles Sprint 39 filled show,
+  # the two languages saying the same,
+  # so that I know a large widget is large on the phone too, and no
+  # sentence still says it shows a compact form or that the three tiles
+  # are still to come.
+  #
+  # Acceptance criteria:
+  # - Both guides have the section „On a phone“ / „Auf einem Telefon“:
+  #   the same content at every width, longer tiles, one column under a
+  #   600 px window and two units up to a 720 px dashboard, a lone S the
+  #   full width, a section's own narrow layout; the size switch under
+  #   the footer in the edit mode, ↑ and ↓, the handle on the wide grid
+  #   only.
+  # - „Distance to high“, „Rebounders after crashes“ and „Portfolio
+  #   metrics“ say what Sprint 39 built, in both languages.
+  # - No sentence says that a large widget shows its compact form off the
+  #   grid, or that the three tiles follow in the next pass; the phone
+  #   notes of „Total value“, „Performance“ and „Crash chart“ no longer
+  #   name another content.
+  # - The check's own attack: the section's heading changed, and the old
+  #   compact-form sentence put back, are each named.
+  test "the widget guide says what a size shows on a phone, how to resize there, and the three tiles, in both languages" do
+    en = normalized("docs/guides/widgets.md")
+    de = normalized("docs/de/guides/widgets.md")
+
+    assert phone_guide_gaps(en, :en) == [], inspect(phone_guide_gaps(en, :en))
+    assert phone_guide_gaps(de, :de) == [], inspect(phone_guide_gaps(de, :de))
+    assert phone_guide_stale(en, :en) == [], inspect(phone_guide_stale(en, :en))
+    assert phone_guide_stale(de, :de) == [], inspect(phone_guide_stale(de, :de))
+
+    attack = String.replace(en, "## On a phone", "## Phones")
+    assert "## On a phone" in phone_guide_gaps(attack, :en)
+
+    stale = en <> " show their compact form, a name and a figure per row."
+    assert "show their compact form" in phone_guide_stale(stale, :en)
+  end
+
+  @phone_guide %{
+    en: [
+      "## On a phone",
+      "each widget draws what its size draws on the grid",
+      "so its tile is longer there",
+      "Under a 600 px window the widgets stand in one column",
+      "on a grid of two units",
+      "an S alone and every M, L and XL take the full width",
+      "A \"Row\" keeps its section's own narrow layout.",
+      "shows its size switch under its footer",
+      "**↑** and **↓** move a widget by one place in the order",
+      "the handle that drags a widget stands on the wide grid only",
+      "**L** nine rows: each name on one line",
+      "the distance with a bar drawn from zero",
+      "\"26 more in the list · prices in EUR\"",
+      "**L** and **XL** a column per window that has an answer",
+      "up to seven rows a column, three where an L holds three windows",
+      "On a narrow tile the columns stand one under the other.",
+      "**M** the volatility as its figure",
+      "\"Volatility p. a. · daily returns · 1Y\""
+    ],
+    de: [
+      "## Auf einem Telefon",
+      "zeichnet jedes Widget, was seine Größe im Raster zeichnet",
+      "darum ist seine Kachel dort länger",
+      "Unter einem 600 px breiten Fenster stehen die Widgets in einer Spalte",
+      "in einem Raster aus zwei Einheiten",
+      "ein einzelnes S und jedes M, L und XL nehmen die ganze Breite",
+      "Eine „Zeile“ behält die schmale Form ihres Abschnitts.",
+      "zeigt seinen Größenschalter unter seinem Fuß",
+      "**↑** und **↓** verschieben ein Widget um einen Platz in der Reihenfolge",
+      "der Griff, der ein Widget zieht, steht nur im breiten Raster",
+      "**L** neun Zeilen: jeder Name auf einer Zeile",
+      "der Abstand mit einem Balken ab null",
+      "„26 weitere in der Liste · Kurse in EUR“",
+      "**L** und **XL** eine Spalte je Fenster, das eine Antwort hat",
+      "bis zu sieben Zeilen je Spalte, drei, wo ein L drei Fenster hält",
+      "Auf einer schmalen Kachel stehen die Spalten untereinander.",
+      "**M** die Volatilität als Zahl",
+      "„Volatilität p. a. · tägliche Renditen · 1J“"
+    ]
+  }
+
+  @phone_stale %{
+    en: [
+      "show their compact form",
+      "follow in the next widget pass",
+      "L the total and its change",
+      "on a phone L draws the same",
+      "On a phone, the windows as a list."
+    ],
+    de: [
+      "zeigen ihre kompakte Form",
+      "folgen im nächsten Durchgang",
+      "L die Summe und ihre Veränderung",
+      "auf dem Telefon zeigt L denselben",
+      "Auf einem Telefon die Fenster als Liste."
+    ]
+  }
+
+  defp phone_guide_gaps(text, lang),
+    do: Enum.reject(@phone_guide[lang], &String.contains?(text, &1))
+
+  defp phone_guide_stale(text, lang),
+    do: Enum.filter(@phone_stale[lang], &String.contains?(text, &1))
 
   defp chart_amendment(text) do
     from = "## Amendment 2026-12-09 — The chart language, and the large tiles filled"
