@@ -29,6 +29,23 @@ defmodule PortfolixirWeb.Components.SecurityChart do
     * `:aria_label` — accessible name of the rendered svg
     * `:axis_start` — `:window` (default) or `:zero`, where a linear axis
       in an amount starts (I43, below)
+    * `:axis` — `:svg` (default) or `:gutter`, where the axis' values and
+      dates stand (below)
+
+  **The axis in the gutter** (`axis: :gutter`; Sprint 39 A1, #1594): the
+  chart language's type for the page sections a dashboard draws, ADR-0062's
+  amendment of 2026-12-08, point 1, rules 4 and 5. The values stand as HTML
+  text in a gutter at the plot's left, as wide as the widest, the two dates
+  under it, in the interface's type at 12 px with tabular figures in
+  `--chart-text`, the classes of `ChartPlot` (`chart-plot__value`,
+  `chart-plot__date`); the SVG draws no text and no value stands on the
+  plot. The SVG is stretched to the area between them
+  (`preserveAspectRatio="none"`, its strokes non-scaling), so a value's
+  height in per cent of the area is its hairline's, and the frame keeps
+  its size. The axis-break mark is HTML at the plot's lower left corner,
+  so the stretch never bends it. Meant for a series without trade markers,
+  note pins or cycles, which would stretch with the plot; the security
+  page keeps `:svg`, J5 A's rules.
 
   **Where the axis starts** (I43, Sprint 30 W1; board
   `ux-design-2026-11-15-sprint30/01-axis-start`, answer C): the axis spans
@@ -136,6 +153,9 @@ defmodule PortfolixirWeb.Components.SecurityChart do
   # Sprint 30 closing act's design critic, finding 1); nil spans the
   # line's own values.
   attr(:zero_axis, :any, default: nil)
+  # Sprint 39 A1: where the axis' values and dates stand, in the SVG (J5 A)
+  # or in a gutter beside the plot in the chart language's type.
+  attr(:axis, :atom, default: :svg, values: [:svg, :gutter])
   attr(:currency_code, :string, default: "")
   # nil resolves to the localized "Price chart" at render time — a compile-time
   # attr default cannot go through gettext with the caller's locale.
@@ -165,10 +185,11 @@ defmodule PortfolixirWeb.Components.SecurityChart do
         zero_axis: assigns.zero_axis
       )
 
-    plot_left = @padding_left
-    plot_top = @padding_top
-    plot_right = @width - @padding_right
-    plot_bottom = @height - @padding_bottom
+    {padding_top, padding_right, padding_bottom, padding_left} = paddings(assigns.axis)
+    plot_left = padding_left
+    plot_top = padding_top
+    plot_right = @width - padding_right
+    plot_bottom = @height - padding_bottom
 
     payload = build_payload(geometry, assigns, plot_left, plot_top, plot_right, plot_bottom)
     percent_axis? = assigns.percent_mode? or assigns.value_mode == :percent_values
@@ -190,15 +211,65 @@ defmodule PortfolixirWeb.Components.SecurityChart do
       |> assign(:payload_json, Jason.encode!(payload, escape: :html_safe))
       |> assign(:aria_label, assigns.aria_label || gettext("Price chart"))
       |> then(&assign(&1, :aria_label, aria_label(&1)))
+      |> then(&assign(&1, :gutter, gutter(&1)))
 
     ~H"""
-    <div class="chart-frame" id={@chart_id} phx-hook="ChartCrosshair" data-chart-id={@chart_id}>
+    <div
+      class={if @axis == :gutter, do: "chart-frame is-gutter", else: "chart-frame"}
+      id={@chart_id}
+      phx-hook="ChartCrosshair"
+      data-chart-id={@chart_id}
+    >
+      <%= if @axis == :gutter do %>
+        <div :if={@gutter} class="chart-plot__y" aria-hidden="true">
+          <span class="chart-plot__sizer"><span :for={tick <- @gutter.values}><%= tick.text %></span></span>
+          <span
+            :for={tick <- @gutter.values}
+            class="chart-plot__value"
+            style={"top: #{tick.at}%"}
+            data-role="plot-value"
+          ><%= tick.text %></span>
+        </div>
+        <div class="chart-frame__area">
+          <%= plot_svg(assigns) %>
+          <span
+            :if={@gutter && @axis_break?}
+            class="chart-axis-break chart-frame__break"
+            style={"top: #{@gutter.foot}%"}
+            aria-hidden="true"
+          >
+            <svg viewBox="-7.5 -6.5 15 13" width="15" height="13" focusable="false">
+              <rect x="-7.5" y="-6.5" width="15" height="13" rx="2" />
+              <path d="M-6.5,-1 l3.25,-2.8 l3.25,2.8 l3.25,-2.8 l3.25,2.8 M-6.5,4.4 l3.25,-2.8 l3.25,2.8 l3.25,-2.8 l3.25,2.8" />
+            </svg>
+          </span>
+        </div>
+        <div :if={@gutter} class="chart-plot__x" aria-hidden="true">
+          <span
+            :for={date <- @gutter.dates}
+            class={["chart-plot__date", "is-" <> date.anchor]}
+            style={"left: #{date.at}%"}
+            data-role="plot-date"
+          ><%= date.text %></span>
+        </div>
+      <% else %>
+        <%= plot_svg(assigns) %>
+      <% end %>
+      <script type="application/json" data-chart-payload data-chart-id={@chart_id}><%= Phoenix.HTML.raw(@payload_json) %></script>
+    </div>
+    """
+  end
+
+  # The chart's SVG. With the axis in the gutter it draws no text and no
+  # axis-break mark (both are HTML beside it) and is stretched to its area.
+  defp plot_svg(assigns) do
+    ~H"""
       <svg
         class={["security-chart", @log_scale? && "is-log"]}
         role="img"
         aria-label={@aria_label}
         viewBox={"0 0 #{@width} #{@height}"}
-        preserveAspectRatio="xMidYMid meet"
+        preserveAspectRatio={if @gutter, do: "none", else: "xMidYMid meet"}
         width="100%"
       >
         <%= if @geometry == :empty do %>
@@ -297,7 +368,7 @@ defmodule PortfolixirWeb.Components.SecurityChart do
                `--chart-upx`; it sits inside the plot's corner, or in the
                empty gutter while the values stand inside the plot. --%>
           <g
-            :if={@axis_break?}
+            :if={@axis_break? and @axis == :svg}
             class="chart-axis-break"
             transform={"translate(#{@plot_left} #{@plot_bottom})"}
             aria-hidden="true"
@@ -311,13 +382,56 @@ defmodule PortfolixirWeb.Components.SecurityChart do
           <%!-- J5 A (board 05, rule ③): the labels follow the series, so on
                a narrow chart, where the values sit inside the plot, their
                halo paints over the line and the fill. --%>
-          <%= render_axis_labels(assigns) %>
+          <%= if @axis == :svg do %>
+            <%= render_axis_labels(assigns) %>
+          <% end %>
         <% end %>
       </svg>
-      <script type="application/json" data-chart-payload data-chart-id={@chart_id}><%= Phoenix.HTML.raw(@payload_json) %></script>
-    </div>
     """
   end
+
+  # The plot's room in the viewBox: J5 A's gutter at its left and the
+  # dates' row under it, or, with the axis in the gutter, a few units for
+  # the strokes at its edges.
+  defp paddings(:svg), do: {@padding_top, @padding_right, @padding_bottom, @padding_left}
+  defp paddings(:gutter), do: {8, 4, 4, 2}
+
+  # The gutter's values (each at its hairline's height in per cent of the
+  # plot's area), its two dates (at the plot's ends in per cent of its
+  # width) and the plot's foot, where the axis-break mark sits; nil with
+  # the axis in the SVG or nothing drawn. The values are the SVG axis'
+  # ticks and texts, so no figure differs between the two.
+  defp gutter(%{axis: :gutter, geometry: geometry} = assigns) when geometry != :empty do
+    percent = fn units, whole -> :erlang.float_to_binary(units / whole * 100, decimals: 2) end
+
+    values =
+      if assigns.percent_mode? and is_nil(geometry.base),
+        do: [],
+        else:
+          for(
+            {value, y} <- y_ticks(assigns),
+            do: %{text: tick_text(value, assigns), at: percent.(y, assigns.height)}
+          )
+
+    %{
+      values: values,
+      dates: [
+        %{
+          text: Format.date(geometry.first_date),
+          at: percent.(assigns.plot_left, assigns.width),
+          anchor: "start"
+        },
+        %{
+          text: Format.date(geometry.last_date),
+          at: percent.(assigns.plot_right, assigns.width),
+          anchor: "end"
+        }
+      ],
+      foot: percent.(assigns.plot_bottom, assigns.height)
+    }
+  end
+
+  defp gutter(_assigns), do: nil
 
   defp build_payload(:empty, assigns, _x0, _y0, _x1, _y1) do
     %{

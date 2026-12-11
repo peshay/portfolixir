@@ -367,6 +367,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
       |> assign_new(:overlays, fn -> [] end)
       |> assign_new(:axis_start, fn -> :window end)
       |> assign_new(:zero_axis, fn -> nil end)
+      # Sprint 39 A1: the dashboard's section sets its axis in the gutter,
+      # the chart language's type; Wealth's page keeps J5 A's.
+      |> assign_new(:axis, fn -> :svg end)
 
     {quotes, value_mode, zero_line?, aria_label, currency_code} =
       case assigns.mode do
@@ -407,6 +410,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
         overlays_extend_range?={true}
         axis_start={if @mode == "value", do: @axis_start, else: :window}
         zero_axis={@zero_axis}
+        axis={@axis}
       />
       <%!-- Board 02 (Sprint 26 P2): the value in percent is no return,
            since a deposit raises it; the line says so. --%>
@@ -793,6 +797,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
               mode={@state.mode}
               currency={@performance.base_currency}
               overlays={benchmark_overlays(@state.mode, @comparisons, @performance.series)}
+              axis={:gutter}
             />
           <% @bands == :error -> %>
             <p class="hint" data-role="stack-failed"><%= gettext("Computation failed. Reload retries.") %></p>
@@ -825,6 +830,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
             mode={@state.mode}
             currency={@performance.base_currency}
             overlays={[]}
+            axis={:gutter}
           />
         <% end %>
       </:compact>
