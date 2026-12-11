@@ -3,16 +3,18 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   # ux-design-2026-11-21-idea-i56 03 and 06; planning board
   # ux-design-2026-11-21-sprint31/01 ① ④; Sprint 31 D8; DESIGN.md →
   # Amendment 2026-11-21, "The widget, its sizes, the compact type floor
-  # and the width classes").
+  # and the width classes"; rewritten for ADR-0062's amendments of
+  # 2026-12-08, point 3, and 2026-12-10 by Sprint 39 W1).
   # LiveViewTest renders the server's markup and applies no CSS, so the
   # class each window falls into is measured here: the test boots the
   # endpoint on a free loopback port, seeds the review seed
-  # (priv/demo/finding_surfaces_seed.exs, which stores no dashboard, so `/`
-  # is the template „Überblick“ with every widget filled) and drives
-  # Chromium through `dashboard_widths.js` with Playwright. The server half
-  # (the reading order, the forms, the template's layout) is
-  # test/portfolixir_web/live/dashboard_page_test.exs; the tab bar's own
-  # walk is tab_bar_test.exs.
+  # (priv/demo/finding_surfaces_seed.exs), stores „Überblick“ as „Anpassen“
+  # does, so `/` opens it with every widget filled, and four size dashboards
+  # (Sprint 39 W1), and drives Chromium through `dashboard_widths.js` with
+  # Playwright. The server half (the reading order, the units, the forms,
+  # the template's layout) is test/portfolixir_web/live/dashboard_page_test.exs
+  # and dashboard_narrow_units_test.exs; the tab bar's own walk is
+  # tab_bar_test.exs.
   #
   # Excluded from the test job (test/test_helper.exs): it needs Node, the
   # Playwright test/browser/package-lock.json pins and its Chromium, which
@@ -31,6 +33,10 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   import ExUnit.CaptureIO
 
   alias Ecto.Adapters.SQL.Sandbox
+  alias Portfolixir.Actor
+  alias Portfolixir.Dashboards
+  alias Portfolixir.Dashboards.Templates
+  alias Portfolixir.Dashboards.Widgets
   alias Portfolixir.Repo
 
   @moduletag :browser
@@ -59,103 +65,119 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
 
     {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
     seed!()
+    # „Überblick“ stored first, so `/` opens it before the size dashboards
+    # stored after it, as „Anpassen“ stores it.
+    {:ok, _overview} = Dashboards.copy_template(Actor.owner_ui(), "overview", %{})
+    sizes = size_dashboards!()
+
+    # The starters' sized tiles: „Überblick“'s, which `/` opens; the other
+    # starters hold sections only.
+    starters =
+      for template <- Templates.starters(),
+          item <- template.layout,
+          Widgets.family(item["size"]) != nil,
+          do: {template.key, item}
+
+    assert Enum.all?(starters, &(elem(&1, 0) == "overview"))
 
     # "localhost", the endpoint's configured host, so the LiveView socket's
     # origin check passes.
-    %{base_url: "http://localhost:#{port}"}
+    %{
+      base_url: "http://localhost:#{port}",
+      dashboards: ["/" | Enum.map(sizes, &"/dashboards/#{&1.id}")],
+      sized: length(starters) + Enum.sum(Enum.map(sizes, &length(&1.layout)))
+    }
   end
 
-  # User story (ADR-0062 §1, §4, §6; board 06):
-  # As the operator who opens the dashboard on a phone, a folded-out phone,
-  # a tablet or the desk,
-  # I want one column of compact forms at phone type on the phone, two
-  # columns where the dashboard is narrow, and the 12-column grid wherever
-  # the dashboard has the room (the unfolded phone too, 2026-12-02),
-  # so that every widget reads at its window's size and none is a desk
-  # widget squeezed.
+  # User story (ADR-0062 §1, §4, §6, as amended on 2026-12-08, point 3,
+  # and on 2026-12-10; board ux-design-2026-12-10-sprint39/02; Sprint 39
+  # W1):
+  # As the operator who opens a dashboard on a phone, a folding phone
+  # folded and unfolded, a tablet or the desk,
+  # I want each tile to show what its size shows on the desk — one column
+  # on a phone, a grid of two units on the unfolded phone, the 12-column
+  # grid wherever the dashboard has the room —,
+  # so that a size is one content on every display and only the
+  # arrangement follows the width.
   #
   # Acceptance criteria:
-  # - At 375, 393 and 440 px wide: the widgets in reading order, every
-  #   size the full width, each under the one before (the owner's word of
-  #   2026-12-02: two S side by side were squeezed), each in its compact
-  #   form, no sideways page scroll, every widget's
-  #   frame inside the window and nothing in a frame wider than it (every
-  #   class holds these two), and every visible text of the grid, the
-  #   dashboard's bar and the tab bar at 12 px or more; every target a
-  #   thumb presses there — the scope, the period chips, „Anpassen“, each
-  #   widget's ⓘ and ⋯, the footer links, and „hinzufügen ›“ on „Alle
-  #   Widgets“ — at least 44 px each way (Sprint 31 closing act, Y5).
-  # - At 640 px and at 960 px beside the sidebar (a dashboard under 720 px):
-  #   two columns of compact forms, the reading order filled column by
-  #   column.
-  # - At 1200 px, and on the unfolded phone at 760 × 580 and 834 × 1112 (a
-  #   dashboard 720 px wide or more; 2026-12-02): the 12-column grid, each widget at its col and row with
-  #   its size's span (one row's widgets share a top, a later col stands to
-  #   the right, the width is the span's), no two overlapping; no blank
-  #   band between the bar and the grid, 20 px at most (Sprint 31 closing
-  #   act, DS2); each widget's title at 15 px (14 px at S since Sprint 32
-  #   L2) with its ⓘ on the title's
-  #   line, its period mark on the title's line after it (Sprint 32 L1,
-  #   board ux-design-2026-11-25-sprint32/07 ②, 1) or both on the line
-  #   right under it where the tile is too narrow, no title cut and no
-  #   word of a title broken across two lines (2026-12-02), and no „ohne
-  #   Zeitraum“ on the grid (DS3); each footer at its frame's foot (DS1),
-  #   and since Sprint 32 E4 each row 7rem (since Sprint 34 G1 a unit of
-  #   the shared lines' tracks, `[unit]` in the grid's row template) and
-  #   each widget, none excepted, exactly its tile's height (its rows and
-  #   the gaps between them) on the review seed — on the narrower grid of
-  #   the unfolded phone the rows grow from 112 px with their content and
-  #   each widget is its tile's height at least (2026-12-02), and each S
-  #   there draws its short form, one figure and a line, and cuts no text
-  #   with an ellipsis or a clamp (the owner's word of 2026-12-02: a
-  #   smaller widget shows less); no figure of „Crashes im
-  #   Vergleich“ broken over two lines (DS5).
-  # - The edit mode at 1200 px (the template copied, „Bearbeiten“): the
-  #   grid as wide as outside the edit, no content past a frame, the
-  #   catalogue closed until „Widget hinzufügen“ opens it as a drawer at
-  #   the window's right edge, the grid still as wide; at 1440 px the
-  #   catalogue beside the grid (Sprint 31 closing act, DS4).
-  # - At 844 × 390: the rail at the side, no bar at the foot, each label
-  #   3 px or more inside its tab (Sprint 31 closing act).
-  # - On „Alle Widgets“ the search field stands 12 px or more under the
-  #   top bar.
+  # - At 375, 393 and 440 px: one column, each tile the full width, as high
+  #   as its content, in the stored reading order; every sized tile (S, M,
+  #   L, XL) shows the grid's form and draws no compact form; nothing of a
+  #   sized tile outside its tile; no sideways page scroll; every visible
+  #   text of the grid, the dashboard's bar and the tab bar at 12 px or
+  #   more; every target a thumb presses — the scope, the period chips,
+  #   „Anpassen“, each widget's ⓘ and ⋯, the footer links, and
+  #   „hinzufügen ›“ on „Alle Widgets“ — at least 44 px each way.
+  # - At 640 and 700 px, and at 960 px beside the sidebar: the grid of two
+  #   units; an M, an L and an XL both units wide; two S that follow one
+  #   another in the reading order share a row, one unit each; an S with no
+  #   S beside it both units wide (`data-units`, the pairing of the stored
+  #   sizes); the reading order; the grid's form, nothing outside a tile,
+  #   the text floor.
+  # - One content: on the starter „Überblick“ (the starters' only sized
+  #   tiles; the other four hold sections) and on four size dashboards
+  #   holding every registered kind in every grid size it takes, every
+  #   sized tile shows the same slots, the same figure's text and the same
+  #   count of rows at 393, 700 and 1200 px, in each font; the walk
+  #   compares every one of them.
+  # - The tiles a later story of Sprint 39 makes stand whole are the
+  #   walk's `PENDING`, each with its story; a listed tile that passes
+  #   fails the walk.
+  # - Unchanged since Sprint 31 to 34: at 1200 px, and on the unfolded
+  #   phone at 760 × 580 and 834 × 1112 (a dashboard 720 px wide or more),
+  #   the 12-column grid, each widget at its col and row with its size's
+  #   span, no two overlapping, no blank band between the bar and the grid,
+  #   each title whole with its ⓘ and period mark on its line, each footer
+  #   at its frame's foot, each widget its tile's height; the edit mode at
+  #   1200 and 1440 px; at 844 × 390 the rail at the side; on „Alle
+  #   Widgets“ the search field 12 px or more under the top bar.
   # - Each class in the page's own Inter and in DejaVu Sans.
-  test "the dashboard's compact, medium and wide classes, by the window's width", %{
-    base_url: base_url
+  test "a size is one content in the one column, the two units and the grid", %{
+    base_url: base_url,
+    dashboards: dashboards,
+    sized: sized
   } do
-    result = run!(base_url, "walk")
+    result = run!(base_url, "walk", dashboards)
     assert result["ok"] == true, result["error"] || inspect(result)
     measured = result["measured"]
 
-    assert length(measured["compact"]) == 6
-    assert Enum.all?(measured["compact"], &(&1["minText"] >= 12))
-    assert Enum.all?(measured["compact"], &(&1["taps"] > 0))
+    assert measured["compared"] == sized
+    assert measured["tiles"] == sized
+    assert length(measured["one_column"]) == 3 * 2 * length(dashboards)
+    assert length(measured["two_units"]) == 3 * 2 * length(dashboards)
+    assert Enum.all?(measured["one_column"], &(&1["taps"] > 0 and &1["texts"] > 0))
     assert Enum.all?(measured["widgets_taps"], &(&1 > 0))
-    assert Enum.all?(measured["medium"], &(length(&1["lefts"]) == 2))
     assert length(measured["wide_items"]) == 11
   end
 
   # User story (the walk's own check):
-  # As the maintainer who trusts the walk to hold the compact type floor
-  # and the grid,
+  # As the maintainer who trusts the walk to hold the narrow classes and
+  # the grid,
   # I want each break it guards drawn on the page and seen caught,
   # so that a check that measures nothing cannot pass for one that does.
   #
   # Acceptance criteria:
-  # - One label in the grid at 11 px: the floor names it.
-  # - One tab's label at 11 px: the floor names it.
-  # - A line wider than the window inside a widget: the widget holds a
-  #   line wider than its frame, named (the page clips what overflows
-  #   sideways, so the page's own scroll width never shows it).
+  # - One label in the grid and one tab's label at 11 px: the floor names
+  #   each.
   # - A footer link drawn 30 px tall: the tap rule names it.
-  # - A widget moved onto its neighbour's col at 1200 px: the overlap and
-  #   the wrong col named.
-  # - The medium class drawn as one column: "1 columns of widgets, not 2".
-  # - Sprint 32 E4: a widget drawn a row taller than its tile at 1200 px,
-  #   and an S drawn the full width at 393 px, each named.
-  test "the walk fails a compact text under 12 px, a sideways scroll, an overlap and one column",
-       %{base_url: base_url} do
-    result = run!(base_url, "attack")
+  # - A line wider than the window inside a sized tile: named outside its
+  #   tile.
+  # - A plot drawn 20 px high: its values named across each other.
+  # - A compact form drawn in a sized tile, and another's grid form
+  #   hidden: each named.
+  # - An S drawn at half the width at 393 px, and a tile moved before the
+  #   one ahead of it: each named.
+  # - The grid of two units drawn as one column at 700 px: the paired S
+  #   named; a paired S said whole (`data-units`): named.
+  # - One content: a row dropped at 393 px and a slot hidden at 700 px,
+  #   each named against 1200 px, in both fonts.
+  # - A pending tile that passes, and one no dashboard draws: each named.
+  # - At 1200 px a widget moved onto its neighbour's col, and one drawn a
+  #   row taller than its tile: each named.
+  test "the walk names small type, a target, a part outside, a flat plot, the forms, the order, the units and one content",
+       %{base_url: base_url, dashboards: dashboards} do
+    result = run!(base_url, "attack", dashboards)
     assert result["ok"] == true, inspect(result)
     caught = result["caught"]
 
@@ -163,12 +185,11 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
       shrunk = caught[key]["shrunk"]
       errors = caught[key]["errors"]
 
-      assert length(errors) == 1, "#{key}: #{inspect(errors)}"
-      assert hd(errors) =~ "a text under 12 px, 11 px: #{Jason.encode!(shrunk)}"
-    end
+      assert errors != [], key
 
-    assert Enum.any?(caught["sideways"]["errors"], &(&1 =~ "wider than its frame")),
-           inspect(caught["sideways"])
+      assert Enum.all?(errors, &(&1 =~ "a text under 12 px, 11 px: #{Jason.encode!(shrunk)}")),
+             "#{key}: #{inspect(errors)}"
+    end
 
     shrunk = Jason.encode!(caught["small_target"]["shrunk"])
 
@@ -178,26 +199,90 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
            ),
            inspect(caught["small_target"])
 
+    outside = caught["outside"]
+    assert Enum.any?(outside["errors"], &(&1 =~ "##{outside["tile"]} ")), inspect(outside)
+
+    plot = caught["plot"]
+    assert Enum.any?(plot["errors"], &(&1 =~ "##{plot["tile"]} ")), inspect(plot)
+
+    forms = caught["forms"]
+
+    assert Enum.any?(
+             forms["errors"],
+             &(&1 =~ "##{forms["compact"]} " and &1 =~ "draws a compact form")
+           ),
+           inspect(forms)
+
+    assert Enum.any?(
+             forms["errors"],
+             &(&1 =~ "##{forms["hidden"]} " and &1 =~ "does not show the grid's form")
+           ),
+           inspect(forms)
+
+    order = caught["order"]
+
+    assert Enum.any?(
+             order["errors"],
+             &(&1 =~ "##{order["half"]} " and &1 =~ "px wide, not the grid's")
+           ),
+           inspect(order)
+
+    assert Enum.any?(
+             order["errors"],
+             &(&1 =~ "##{order["moved"]} " and &1 =~ "out of the reading order")
+           ),
+           inspect(order)
+
+    assert Enum.any?(caught["one_column"]["errors"], &(&1 =~ "not one unit's")),
+           inspect(caught["one_column"])
+
+    units = caught["units"]
+
+    assert Enum.any?(
+             units["errors"],
+             &(&1 =~ "##{units["tile"]} " and &1 =~ "data-units 2, the reading order gives 1")
+           ),
+           inspect(units)
+
+    content = caught["content"]
+    assert content["compared"] > 0
+
+    for font <- ["Inter", "DejaVu Sans"] do
+      assert Enum.any?(
+               content["errors"],
+               &(&1 =~ "1200 px (#{font}): ##{content["rows"]} " and &1 =~ "rows, at 393 px")
+             ),
+             inspect(content)
+
+      assert Enum.any?(
+               content["errors"],
+               &(&1 =~ "700 px (#{font}): ##{content["slots"]} " and &1 =~ "shows the slots")
+             ),
+             inspect(content)
+    end
+
+    pending = caught["pending"]["errors"]
+
+    assert Enum.any?(pending, &(&1 =~ "total_value/M (W0), and it stands whole")),
+           inspect(pending)
+
+    assert Enum.any?(pending, &(&1 =~ "nothing/XL (W0), and no dashboard draws it")),
+           inspect(pending)
+
     assert Enum.any?(caught["overlap"]["errors"], &(&1 =~ "overlap")), inspect(caught["overlap"])
 
     assert Enum.any?(caught["overlap"]["errors"], &(&1 =~ "starts at")),
            inspect(caught["overlap"])
 
-    assert Enum.any?(caught["one_column"]["errors"], &(&1 =~ "1 columns of widgets, not 2")),
-           inspect(caught["one_column"])
-
-    # Sprint 32 E4: the fixed tile, seen caught; and an S squeezed into
-    # half a phone's width (the owner's word of 2026-12-02).
     assert Enum.any?(caught["taller"]["errors"], &(&1 =~ "not its tile's")),
            inspect(caught["taller"])
-
-    assert Enum.any?(caught["half_s"]["errors"], &(&1 =~ caught["half_s"]["narrowed"])),
-           inspect(caught["half_s"])
   end
 
-  defp run!(base_url, mode) do
+  defp run!(base_url, mode, dashboards) do
     {output, status} =
-      System.cmd("node", [@script, Jason.encode!(%{base_url: base_url, mode: mode})],
+      System.cmd(
+        "node",
+        [@script, Jason.encode!(%{base_url: base_url, mode: mode, dashboards: dashboards})],
         stderr_to_stdout: true
       )
 
@@ -207,6 +292,39 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     |> String.split("\n", trim: true)
     |> List.last()
     |> Jason.decode!()
+  end
+
+  # Four size dashboards holding every registered kind in every grid size
+  # it takes (S, M, L, XL; the planning trial's, board 01), kind by kind in
+  # the registry's order, one under the other: so the reading order holds
+  # an S beside an S (paired) and an S beside an M (whole).
+  defp size_dashboards! do
+    tiles =
+      for kind <- Widgets.kinds(),
+          size <- kind.sizes,
+          Widgets.family(size) != nil,
+          do: {kind.key, size}
+
+    tiles
+    |> Enum.chunk_every(ceil(length(tiles) / 4))
+    |> Enum.with_index(1)
+    |> Enum.map(fn {items, n} ->
+      {layout, _row} =
+        Enum.map_reduce(items, 1, fn {kind, size}, row ->
+          {:ok, {_w, h}} = Widgets.dimensions(size)
+
+          {%{"kind" => kind, "size" => size, "col" => 1, "row" => row, "settings" => %{}},
+           row + h}
+        end)
+
+      {:ok, dashboard} =
+        Dashboards.create_dashboard(Actor.owner_ui(), %{
+          "name" => "Größen #{n}",
+          "layout" => layout
+        })
+
+      dashboard
+    end)
   end
 
   defp seed! do
