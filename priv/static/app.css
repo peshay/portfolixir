@@ -20884,15 +20884,19 @@ a.widget-row:hover .widget-row__label {
    under 440 px. */
 @container dashboard (width < 720px) {
   /* „Tops und Flops“: the switch „Kursrendite · Beitrag“ on the line
-     under the title (the head's rule off the grid), its two options
-     sharing it, each a 44 px target (§6; point 6), as the compact form's
-     switch was. An option is a <label>, which stacks from the top
-     (`label`'s own rule): its text stands in its middle (the S39 closing
-     act, finding 3 of Lane W). */
+     under the title (the head's rule off the grid), each option a 44 px
+     target (§6; point 6). It is the head's small pill at the left, each
+     option as wide as its words, as „Im Depot · Katalog“ is (board 02,
+     rule 1: the other switches are the same; the S39 closing act, the
+     design critic's finding 6: W3 drew it across the tile, each option
+     half of it, as the compact form's switch was). An option is a
+     <label>, which stacks from the top (`label`'s own rule): its text
+     stands in its middle (the S39 closing act, finding 3 of Lane W). */
   .dashboard-grid > .dashboard-widget .movers-switch {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    width: 100%;
+    display: inline-grid;
+    grid-auto-columns: max-content;
+    grid-auto-flow: column;
+    justify-self: start;
   }
 
   .dashboard-grid > .dashboard-widget .movers-switch .segmented-control__option {

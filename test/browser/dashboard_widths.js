@@ -915,11 +915,28 @@ function measureNarrow(page, { light = false, roots = COMPACT_ROOTS, targets = T
           for (const el of document.querySelectorAll(selector)) {
             const q = el.getBoundingClientRect();
             if (q.width === 0 || q.height === 0 || !el.checkVisibility({ visibilityProperty: true })) continue;
+            // Its words' width and its own padding and border: what a
+            // target sized by its content is wide.
+            const cs = getComputedStyle(el);
+            let left = Infinity;
+            let right = -Infinity;
+            const words = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+            for (let node = words.nextNode(); node; node = words.nextNode()) {
+              if (!node.textContent.trim()) continue;
+              const range = document.createRange();
+              range.selectNodeContents(node);
+              for (const w of range.getClientRects()) {
+                left = Math.min(left, w.left);
+                right = Math.max(right, w.right);
+              }
+            }
+            const edges = ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"].reduce((n, k) => n + parseFloat(cs[k]), 0);
             taps.push({
               selector,
               text: (el.getAttribute("aria-label") || el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 30),
               width: Math.round(q.width * 10) / 10,
-              height: Math.round(q.height * 10) / 10
+              height: Math.round(q.height * 10) / 10,
+              natural: right > left ? Math.round((right - left + edges) * 10) / 10 : null
             });
           }
         }
@@ -1040,6 +1057,16 @@ function narrowRules(m, at, cls) {
   for (const b of m.bodies || []) {
     if (b.size < BODY_TYPE) {
       mine(keys.get(b.tile), "draws a body text at " + b.size + " px, under the phone's " + BODY_TYPE + ": " + JSON.stringify(b.text) + " (" + b.selector + ")");
+    }
+  }
+  // A head switch's option as wide as its words and its padding (44 px
+  // at least), so every switch is the head's small pill at the left, as
+  // „Im Depot · Katalog“ is (board 02, rule 1; the S39 closing act, the
+  // design critic's finding 6: W3 drew „Kursrendite · Beitrag“ as a bar
+  // across the tile, each option half of it).
+  for (const t of m.taps.filter((q) => q.selector === SWITCH_TARGET && q.natural !== null)) {
+    if (t.width > Math.max(TAP, t.natural) + SLACK) {
+      errors.push(at + ": a head switch's option is " + t.width + " px wide, its words and padding " + t.natural + " px: " + JSON.stringify(t.text));
     }
   }
   // Every target in the one column; a tile's own targets in the two
@@ -1620,6 +1647,15 @@ async function attack(browser) {
     }
   );
   caught.small_target = { shrunk: target, errors: (await rulesNow(page, at, "one column")).filter((e) => e.includes("a target under")) };
+  await unattack(page);
+
+  // „Kursrendite · Beitrag“ drawn across the tile, each option half of
+  // it, as W3 drew it (the S39 closing act).
+  await attackStyle(
+    page,
+    ".dashboard-widget .movers-switch { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; width: 100% !important; }"
+  );
+  caught.wide_switch = { errors: (await rulesNow(page, at, "one column")).filter((e) => e.includes("a head switch's option")) };
   await unattack(page);
 
   // The same in the two units, at 700 px (the S39 closing act, the A11y

@@ -123,7 +123,10 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   sizes); the reading order; the grid's form, nothing outside a tile,
   #   the text floor; a widget's own switch in its head („Im Depot ·
   #   Katalog“) 44 px each way in both narrow classes (the S39 closing
-  #   act, finding 2 of Lane W), measured on some tile in each; every
+  #   act, finding 2 of Lane W), measured on some tile in each, and each
+  #   option as wide as its words and its padding, so „Kursrendite ·
+  #   Beitrag“ is the head's small pill as „Im Depot · Katalog“ is (the
+  #   S39 closing act, the design critic's finding 6); every
   #   target of a tile — its ⓘ and ⋯, its footer links, its switch and
   #   its row links — 44 px each way here too (the S39 closing act, the
   #   A11y lens's finding 2), measured in every window.
@@ -235,6 +238,8 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   each.
   # - A footer link drawn 30 px tall: the tap rule names it, at 393 px
   #   and at 700 px (the S39 closing act).
+  # - „Kursrendite · Beitrag“ drawn across its tile: its option named
+  #   wider than its words (the S39 closing act).
   # - A line wider than the window inside a sized tile: named outside its
   #   tile.
   # - A plot drawn 20 px high: its values named across each other.
@@ -280,6 +285,12 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
              ),
              inspect(caught[key])
     end
+
+    assert Enum.any?(
+             caught["wide_switch"]["errors"],
+             &(&1 =~ ~s(a head switch's option) and &1 =~ ~s("Kursrendite"))
+           ),
+           inspect(caught["wide_switch"])
 
     outside = caught["outside"]
     assert Enum.any?(outside["errors"], &(&1 =~ "##{outside["tile"]} ")), inspect(outside)
