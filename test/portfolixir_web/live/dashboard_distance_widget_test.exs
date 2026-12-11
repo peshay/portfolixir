@@ -68,6 +68,72 @@ defmodule PortfolixirWeb.DashboardDistanceWidgetTest do
     end)
   end
 
+  # User story (the closing act of Sprint 39, the accessibility pass):
+  # As the operator who hears the widget read out under a 440 px tile,
+  # I want each row's cells in the order the screen draws them, the
+  # distance named as the high and the drawdown are,
+  # so that what I hear is what I see.
+  #
+  # Acceptance criteria:
+  # - At L each row's cells stand in the markup as the row under 440 px
+  #   draws them: the name, the distance, its bar, the 52-week high, the
+  #   largest drawdown; at XL the same without the bar.
+  # - The distance cell carries its label „Abstand“, as the high and the
+  #   drawdown carry theirs.
+  # - The head's columns follow the cells' order, so each cell's column
+  #   head is its own: „Wertpapier“, „Abstand“ (over the bar and the
+  #   distance at L), „52W-Hoch“, „Größter Rückgang“; the 12-column grid
+  #   draws them in the order of before (app.css, S39 R1).
+  test "„Abstand zum Hoch“ rows read in the order a narrow tile draws them", %{conn: conn} do
+    seed()
+
+    {:ok, dashboard} =
+      Dashboards.create_dashboard(Actor.owner_ui(), %{
+        "name" => "Hoch gelesen",
+        "layout" => [
+          %{"kind" => "distance_to_high", "size" => "L", "col" => 1, "row" => 1},
+          %{"kind" => "distance_to_high", "size" => "XL", "col" => 1, "row" => 5}
+        ]
+      })
+
+    {:ok, view, _html} = live(conn, "/dashboards/#{dashboard.id}?locale=de")
+    render_async(view)
+    doc = view |> render() |> Floki.parse_document!()
+
+    for {id, cells, heads} <- [
+          {"#dashboard-distance", ~w(name value bar high drawdown),
+           [{"Wertpapier", nil}, {"Abstand", "2"}, {"52W-Hoch", nil}, {"Größter Rückgang", nil}]},
+          {"#dashboard-distance-2", ~w(name value high drawdown),
+           [{"Wertpapier", nil}, {"Abstand", nil}, {"52W-Hoch", nil}, {"Größter Rückgang", nil}]}
+        ] do
+      rows = Floki.find(doc, id <> " [data-role='distance-row']")
+      assert length(rows) == 4
+
+      for {"tr", _attrs, children} <- rows do
+        order =
+          for {_tag, attrs, _} <- children do
+            class = attrs |> Enum.into(%{}) |> Map.get("class", "")
+            [_, part] = Regex.run(~r/widget-distance-table__(\w+)/, class)
+            part
+          end
+
+        assert order == cells, inspect({id, order})
+      end
+
+      for row <- rows do
+        value = Floki.find(row, "td.widget-distance-table__value")
+        assert text(Floki.find(value, ".widget-distance-table__label")) == "Abstand"
+        assert text(Floki.find(value, "[data-role='distance-value']")) =~ ~r/%|—/
+      end
+
+      head =
+        for th <- Floki.find(doc, id <> " thead th"),
+            do: {text([th]), th |> Floki.attribute("colspan") |> List.first()}
+
+      assert head == heads, inspect({id, head})
+    end
+  end
+
   # User story:
   # As the operator who looks at how far each holding stands below its
   # high,

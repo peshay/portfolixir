@@ -11,7 +11,9 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
   # world of twenty ranked funds, a bond without a close and a dollar fund
   # without a rate, a dashboard with the first two tiles at L side by side
   # and „Abstand zum Hoch“ L under them, „Erholer nach Crashes“ L beside
-  # it and XL under both, chooses a rising crash benchmark and names the
+  # it and XL under both (and, for the reading order of the closing act
+  # of Sprint 39, „Abstand zum Hoch“ XL at the end), chooses a rising
+  # crash benchmark and names the
   # crash windows by hand, and drives Chromium through
   # `dashboard_lists.js`. The figures against the API:
   # test/portfolixir_web/live/dashboard_lists_l_test.exs,
@@ -163,7 +165,16 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
           %{"kind" => "contribution", "size" => "XL", "col" => 1, "row" => 13, "settings" => %{}},
           # „Tops und Flops“ M, its three and three arranged by the same
           # rule.
-          %{"kind" => "movers", "size" => "M", "col" => 1, "row" => 17, "settings" => %{}}
+          %{"kind" => "movers", "size" => "M", "col" => 1, "row" => 17, "settings" => %{}},
+          # The closing act of Sprint 39: „Abstand zum Hoch“ XL, its rows'
+          # reading order beside the L's.
+          %{
+            "kind" => "distance_to_high",
+            "size" => "XL",
+            "col" => 1,
+            "row" => 21,
+            "settings" => %{}
+          }
         ]
       })
 
@@ -205,7 +216,9 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
   #   and the tile needing no more than the grid's L, also where an L is
   #   under 440 px
   #   (834, 760 and 1024 px beside the sidebar; the closing act of Sprint
-  #   39).
+  #   39). At L and XL, where a row is two lines, its cells are read in
+  #   the order they are drawn; where the head is drawn, each cell stands
+  #   under its own column's head (the closing act's accessibility pass).
   # - „Erholer nach Crashes“ (Sprint 39 R2): of the three newest windows
   #   the one no fund answers draws no column; L and XL draw the other two,
   #   seven rows each, side by side and sharing the body's whole width,
@@ -305,6 +318,28 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
     assert Enum.any?(caught, &(&1 =~ ~r/„Abstand zum Hoch“ draws 0 head columns/)),
            inspect(result)
 
+    # „Abstand zum Hoch“ read in the markup's order of before (the
+    # closing act's accessibility pass): at 393 px a row read in another
+    # order than drawn, at 1200 px a cell under another column's head.
+    assert Enum.any?(
+             caught,
+             &(&1 =~ ~r/„Abstand zum Hoch“ L, the row .* is read in another order than drawn/)
+           ),
+           inspect(result)
+
+    assert Enum.any?(
+             caught,
+             &(&1 =~ ~r/„Abstand zum Hoch“ XL, the row .* is read in another order than drawn/)
+           ),
+           inspect(result)
+
+    assert Enum.any?(
+             caught,
+             &(&1 =~
+                 ~r/„Abstand zum Hoch“ L, a cell of the row .* stands under another column's head/)
+           ),
+           inspect(result)
+
     # The row of before the closing act of Sprint 39: a marked name under
     # its floor, its figure off its line.
     assert Enum.any?(
@@ -323,7 +358,7 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
     assert Enum.all?(
              caught,
              &(&1 =~
-                 ~r/is not whole inside the body|taller than one line|„Erholer nach Crashes“|„Abstand zum Hoch“ (L needs|draws 0 head)/)
+                 ~r/is not whole inside the body|taller than one line|„Erholer nach Crashes“|„Abstand zum Hoch“ (L needs|draws 0 head|L, the row|XL, the row|L, a cell|XL, a cell)/)
            ),
            inspect(result)
 

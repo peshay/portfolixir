@@ -7,9 +7,10 @@
 // synthetic world of twenty ranked funds, a bond without a close and a
 // dollar fund without a rate, stores a dashboard with the first two tiles
 // at L side by side, „Abstand zum Hoch“ L and „Erholer nach Crashes“ L
-// under them, „Erholer nach Crashes“ XL, „Beitrag je Position“ XL and
-// „Tops und Flops“ M under those, and passes the base URL, the
-// dashboard's path and the mode as JSON in the only argument.
+// under them, „Erholer nach Crashes“ XL, „Beitrag je Position“ XL,
+// „Tops und Flops“ M and „Abstand zum Hoch“ XL under those, and passes
+// the base URL, the dashboard's path and the mode as JSON in the only
+// argument.
 //
 // mode "walk" measures, in Inter and in DejaVu Sans (fonts.js):
 // - at 1200 x 900, where an L is 462 x 448 and the grid gives its body
@@ -42,7 +43,10 @@
 //   width (also at 834 x 1112, 760 x 580 and 1024 x 768 beside the
 //   sidebar, where an L is under 440 px), the table's four columns and
 //   the tile needing no more height than the grid's L (read with its row
-//   partner out of the layout; the closing act of Sprint 39).
+//   partner out of the layout; the closing act of Sprint 39); at L and XL
+//   (under the lists) each row read in the order it is drawn where it is
+//   two lines, and each cell under its own column's head where the head
+//   is drawn (the closing act's accessibility pass).
 // - „Erholer nach Crashes“ L and XL (Sprint 39 R2; board 03 and board
 //   02, rule 4), at 1200 x 900 (462 and 924 x 448), 834 x 1112, 760 x 580,
 //   700 and 393 px and in a body narrowed to 288 px at 700 px: of the
@@ -77,7 +81,8 @@
 // of „Abstand zum Hoch“ let wrap, „Erholer nach Crashes“ XL given the
 // three fixed tracks of before Sprint 39 R2 (two windows fill two
 // thirds), „Abstand zum Hoch“ L given the phone's two-line rows on the
-// grid at 834 x 1112, „Erholer nach Crashes“ L given the row of before
+// grid at 834 x 1112, its L and XL rows read in the markup's order of
+// before at 393 px and their head's columns in that order at 1200 px, „Erholer nach Crashes“ L given the row of before
 // the closing act (every row
 // marked „mehrfach“ inline, columns of 131 px: a name narrower than its
 // floor, a figure off its name's line), and its L's columns kept side by
@@ -127,6 +132,8 @@ const DISTANCE = 9;
 // The body's width under which „Abstand zum Hoch“'s rows are two lines: a
 // tile of 440 px less its 18 px a side (app.css, S39 R1).
 const DISTANCE_ROWS_UNDER = 404;
+// Its tiles, L and XL (the reading order, the closing act of Sprint 39).
+const DISTANCE_TILES = ["dashboard-distance", "dashboard-distance-2"];
 // „Erholer nach Crashes“ (S39 R2): its tiles, L first in the layout, the
 // columns it draws in each mode and their rows, by size (board 03: up to
 // seven a window, three where an L holds three), and the body's width
@@ -549,14 +556,71 @@ async function rebounders(page, at, want) {
   return { errors, measured };
 }
 
+// „Abstand zum Hoch“ L and XL, the order its cells are read in (the
+// closing act of Sprint 39, the accessibility pass): per tile whether its
+// head is drawn, and per row its drawn cells in the markup's order, how
+// many pairs of them the screen draws the other way round (one before the
+// other: above it, or on its line and to its left), and per cell whether
+// the head's column its place in the markup gives it (a head over two
+// columns counts two) stands over it.
+function measureDistanceOrder(page) {
+  return page.evaluate((ids) => {
+    const drawn = (el) => el.getClientRects().length > 0 && el.checkVisibility();
+    const part = (el) => (el.className.match(/widget-distance-table__(\w+)/) || [null, el.tagName])[1];
+    const out = {};
+    for (const id of ids) {
+      const body = document.querySelector("#" + id + " [data-form='wide']");
+      const heads = [...body.querySelectorAll("thead th")].filter(drawn);
+      const columns = heads.flatMap((th) => Array(Number(th.getAttribute("colspan") || 1)).fill(th.getBoundingClientRect()));
+      const rows = [...body.querySelectorAll("[data-role='distance-row']")].filter(drawn).map((row) => {
+        const cells = [...row.children].filter(drawn);
+        const boxes = cells.map((c) => c.getBoundingClientRect());
+        const before = (a, b) => (a.bottom <= b.top + 1 ? true : b.bottom <= a.top + 1 ? false : a.left < b.left);
+        let inversions = 0;
+        for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) if (before(boxes[j], boxes[i])) inversions++;
+        const headed = heads.length === 0 ? null : boxes.every((b, i) => {
+          const h = columns[i];
+          const middle = (b.left + b.right) / 2;
+          return h && middle >= h.left - 0.5 && middle <= h.right + 0.5;
+        });
+        return { name: row.querySelector("th").textContent.replace(/\s+/g, " ").trim().slice(0, 40), cells: cells.map(part), inversions, headed };
+      });
+      out[id] = { body: Math.round(body.getBoundingClientRect().width), head: heads.length, rows };
+    }
+    return out;
+  }, DISTANCE_TILES);
+}
+
+// The reading order (see above): where a row is two lines (no head
+// drawn), no pair of its cells drawn the other way round; where the table
+// has its head, every cell under its own column's head.
+function distanceOrderBroken(m, at) {
+  const errors = [];
+  for (const [id, t] of Object.entries(m)) {
+    const name = "„Abstand zum Hoch“ " + (id === DISTANCE_TILES[0] ? "L" : "XL");
+    if (t.rows.length === 0) errors.push(at + ": " + name + " draws no row to read");
+    for (const r of t.rows) {
+      if (t.head === 0 && r.inversions > 0)
+        errors.push(at + ": " + name + ", the row „" + r.name + "“ is read in another order than drawn (" + r.inversions + " pairs; read " + r.cells.join(", ") + ") in a body of " + t.body + " px");
+      if (t.head > 0 && !r.headed) errors.push(at + ": " + name + ", a cell of the row „" + r.name + "“ stands under another column's head than its own (" + r.cells.join(", ") + ")");
+    }
+  }
+  return errors;
+}
+
 // „Abstand zum Hoch“ in both fonts.
 async function distance(page, at) {
-  const results = await eachFont(page, async (font) => ({ at: at + " (" + font.name + ")", m: await measureDistance(page) }));
+  const results = await eachFont(page, async (font) => ({ at: at + " (" + font.name + ")", m: await measureDistance(page), o: await measureDistanceOrder(page) }));
   const errors = [];
   const measured = [];
   for (const r of results) {
     errors.push(...distanceBroken(r.m, r.at));
-    measured.push({ at: r.at, distance: { body: r.m.body, grid: r.m.grid, height: r.m.height, rows: r.m.rows.length, head: r.m.head } });
+    errors.push(...distanceOrderBroken(r.o, r.at));
+    measured.push({
+      at: r.at,
+      distance: { body: r.m.body, grid: r.m.grid, height: r.m.height, rows: r.m.rows.length, head: r.m.head },
+      order: Object.fromEntries(Object.entries(r.o).map(([id, t]) => [id, { head: t.head, rows: t.rows.length, inversions: t.rows.reduce((n, x) => n + x.inversions, 0) }]))
+    });
   }
   return { errors, measured };
 }
@@ -982,6 +1046,27 @@ async function attack(browser) {
       "#dashboard-distance .widget-distance-table tbody > tr > th { flex: 1 0 100%; }"
   });
   const twoLines = distanceBroken(await measureDistance(page), "attack at " + NARROWER[0].width + " x " + NARROWER[0].height);
+  // Its rows read in the markup's order of before the closing act of
+  // Sprint 39 (the high before the distance) at 393 x 852, where a row is
+  // two lines; and on the grid at 1200 x 900 its head's columns left in
+  // that order while the cells follow the new one.
+  await resize(page, PHONES[0]);
+  await open(page);
+  await page.evaluate((ids) => {
+    for (const id of ids)
+      for (const row of document.querySelectorAll("#" + id + " [data-role='distance-row']"))
+        row.insertBefore(row.querySelector(".widget-distance-table__high"), row.querySelector(".widget-distance-table__value"));
+  }, DISTANCE_TILES);
+  const misread = distanceOrderBroken(await measureDistanceOrder(page), "attack at " + PHONES[0].width + " x " + PHONES[0].height);
+  await resize(page, DESK);
+  await open(page);
+  await page.evaluate((ids) => {
+    for (const id of ids) {
+      const head = document.querySelector("#" + id + " thead tr");
+      head.insertBefore(head.querySelector(".widget-distance-table__high"), head.querySelector(".widget-distance-table__value"));
+    }
+  }, DISTANCE_TILES);
+  const misheaded = distanceOrderBroken(await measureDistanceOrder(page), "attack at 1200 x 900");
   // Its L's columns kept side by side in a 288 px body (700 px, where the
   // tile grows with its rows), as no rule under 440 px would.
   await resize(page, PHONES[1]);
@@ -992,6 +1077,8 @@ async function attack(browser) {
   const side = reboundersBroken(await measureRebounders(page), "attack at " + PHONES[1].width + " px", REBOUND_WANT.walk);
   caught.push(
     ...distanceBroken(d, "attack at 1200 x 900").filter((e) => e.includes("taller than one line")),
+    ...misread.filter((e) => e.includes("is read in another order than drawn")),
+    ...misheaded.filter((e) => e.includes("stands under another column's head")),
     ...twoLines.filter((e) => e.includes("px on the grid, more than the grid's L") || e.includes("head columns in a body of")),
     ...fixed.filter((e) => e.includes("„Erholer nach Crashes“ XL's 2 columns fill")),
     ...before.filter((e) => e.includes("„Erholer nach Crashes“ L, ") && (e.includes(" em wide in a column of ") || e.includes("is not on its name's line"))),

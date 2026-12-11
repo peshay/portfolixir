@@ -168,10 +168,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DistanceToHigh do
       <table :if={@rows != []} class="data-table widget-distance-table" data-role="distance-table">
         <thead>
           <tr>
-            <th scope="col"><span class="widget-distance-table__label-one-line"><%= gettext("Security") %></span></th>
-            <th scope="col" class="num"><%= gettext("52W high") %></th>
-            <th scope="col" class="num" colspan={if @bars, do: 2}><%= gettext("Distance") %></th>
-            <th scope="col" class="num"><%= gettext("Largest drawdown") %></th>
+            <th scope="col" class="widget-distance-table__name"><span class="widget-distance-table__label-one-line"><%= gettext("Security") %></span></th>
+            <th scope="col" class="num widget-distance-table__value" colspan={if @bars, do: 2}><%= gettext("Distance") %></th>
+            <th scope="col" class="num widget-distance-table__high"><%= gettext("52W high") %></th>
+            <th scope="col" class="num widget-distance-table__drawdown"><%= gettext("Largest drawdown") %></th>
           </tr>
         </thead>
         <tbody>
@@ -181,14 +181,17 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DistanceToHigh do
                    under the ellipsis, never an element past the tile. --%>
               <bdi class="widget-distance-table__label-one-line" title={row.name} data-name-slot><%= row.name %></bdi>
             </th>
-            <td class="num widget-distance-table__high">
-              <span class="widget-distance-table__label"><%= gettext("52W high") %></span>
-              <span data-role="distance-high"><%= money(row.high, row.currency, @currency) %></span>
+            <td class={["num widget-distance-table__value", sign_class(row.distance)]}>
+              <span class="widget-distance-table__label"><%= gettext("Distance") %></span>
+              <span data-role="distance-value"><%= percent(row.distance) %></span>
             </td>
             <td :if={@bars} class="widget-distance-table__bar">
               <Widget.bar value={row.distance} largest={@largest} places={3} zero={:start} />
             </td>
-            <td class={["num widget-distance-table__value", sign_class(row.distance)]} data-role="distance-value"><%= percent(row.distance) %></td>
+            <td class="num widget-distance-table__high">
+              <span class="widget-distance-table__label"><%= gettext("52W high") %></span>
+              <span data-role="distance-high"><%= money(row.high, row.currency, @currency) %></span>
+            </td>
             <td class="num widget-distance-table__drawdown">
               <span class="widget-distance-table__label"><%= gettext("max. drawdown") %></span>
               <span class={sign_class(row.drawdown)} data-role="distance-drawdown"><%= percent(row.drawdown) %></span>
