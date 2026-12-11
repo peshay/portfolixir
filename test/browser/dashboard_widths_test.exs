@@ -109,7 +109,8 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   more; every target a thumb presses — the scope, the period chips,
   #   „Anpassen“, each widget's ⓘ and ⋯, the footer links, and
   #   „hinzufügen ›“ on „Alle Widgets“ — at least 44 px each way.
-  # - At 640 and 700 px, and at 960 px beside the sidebar: the grid of two
+  # - At 640 and 700 px, at 600 × 390 with the rail (the S39 closing act,
+  #   finding 4 of Lane W), and at 960 px beside the sidebar: the grid of two
   #   units; an M, an L and an XL both units wide; two S that follow one
   #   another in the reading order share a row, one unit each; an S with no
   #   S beside it both units wide (`data-units`, the pairing of the stored
@@ -157,7 +158,7 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     assert measured["compared"] == sized
     assert measured["tiles"] == sized
     assert length(measured["one_column"]) == 3 * 2 * length(dashboards)
-    assert length(measured["two_units"]) == 3 * 2 * length(dashboards)
+    assert length(measured["two_units"]) == 4 * 2 * length(dashboards)
     assert Enum.all?(measured["one_column"], &(&1["taps"] > 0 and &1["texts"] > 0))
     assert Enum.all?(measured["widgets_taps"], &(&1 > 0))
 

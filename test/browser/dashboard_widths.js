@@ -21,7 +21,8 @@
 //   in the grid, the dashboard's bar and the tab bar at 12 px or more (an
 //   SVG text at the size it is drawn); every target a thumb presses at
 //   44 px each way.
-// - two units (640 and 700 px, an unfolded phone held upright, and 960 px
+// - two units (640 and 700 px, an unfolded phone held upright, 600 x 390
+//   with the rail, and 960 px
 //   beside the sidebar: a window from 600 px with a dashboard under
 //   720 px): an M, an L, an XL and a section both units wide; two S that
 //   follow one another in the reading order share a row, one unit each,
@@ -90,6 +91,10 @@ const UNITS = [
   { width: 700, height: 900 }
 ];
 const BESIDE = { width: 960, height: 900 };
+// A short wide window of two units, its rail shown: the tile is about
+// 480 px, its body over 404 px, so a row keeps its one line there (the
+// S39 closing act, finding 4 of Lane W).
+const SHORT_UNITS = { width: 600, height: 390 };
 // The unfolded phone (board 06's 760 x 580) and an upright tablet: the
 // dashboard is wider there than at a 1000 px window beside the sidebar.
 const UNFOLDED = [
@@ -1041,7 +1046,7 @@ async function narrowWalk(browser, dashboards) {
   for (const where of dashboards) {
     await resize(page, NARROW[0]);
     await open(page, where);
-    for (const size of [...NARROW, ...UNITS]) {
+    for (const size of [...NARROW, ...UNITS, SHORT_UNITS]) {
       await resize(page, size);
       const cls = size.width < 600 ? "one column" : "two units";
       await eachFont(page, async (font) => {

@@ -20980,6 +20980,25 @@ a.widget-row:hover .widget-row__label {
     margin-top: 4px;
   }
 }
+
+/* „Abseits des Ziels“ L in a body of 404 px or more keeps its one line;
+   where the figure has no room beside the name and the bar (a short wide
+   window of two units, 600 × 390 with the rail, a body of 434 px), the
+   amount wraps under the drift, at the right, rather than run past the
+   tile (the S39 closing act, finding 4 of Lane W). The figure gives way
+   with the name, each by its share, and never below its widest part. */
+@container tile (width >= 404px) {
+  [data-widget-kind="off_target"] .attention-item > .num {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    min-width: min-content;
+  }
+
+  [data-widget-kind="off_target"] .attention-item > .num > * {
+    white-space: pre;
+  }
+}
 /* --- S39 W3 end --- */
 
 /* --- S39 W4 begin --- */
