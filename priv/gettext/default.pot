@@ -19143,63 +19143,63 @@ msgstr ""
 msgid "%{size} · column %{col}, row %{row}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/edit.ex:528
+#: lib/portfolixir_web/live/dashboard/edit.ex:568
 #, elixir-autogen, elixir-format
 msgid "%{widget} added at column %{col}, row %{row}, size %{size}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/edit.ex:457
+#: lib/portfolixir_web/live/dashboard/edit.ex:496
 #, elixir-autogen, elixir-format
 msgid "%{widget} can't be added: a dashboard holds at most 40 widgets."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/edit.ex:463
+#: lib/portfolixir_web/live/dashboard/edit.ex:502
 #, elixir-autogen, elixir-format
 msgid "%{widget} can't be added: the grid has no free place."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/edit.ex:334
+#: lib/portfolixir_web/live/dashboard/edit.ex:339
 #, elixir-autogen, elixir-format
 msgid "%{widget} can't go to column %{col}, row %{row}: %{reason}."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/edit.ex:305
-#: lib/portfolixir_web/live/dashboard/edit.ex:509
+#: lib/portfolixir_web/live/dashboard/edit.ex:310
+#: lib/portfolixir_web/live/dashboard/edit.ex:549
 #, elixir-autogen, elixir-format
 msgid "%{widget} can't move %{direction}: %{reason}."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/edit.ex:384
+#: lib/portfolixir_web/live/dashboard/edit.ex:392
 #, elixir-autogen, elixir-format
 msgid "%{widget} can't take size %{size}: %{reason}."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/edit.ex:486
+#: lib/portfolixir_web/live/dashboard/edit.ex:525
 #, elixir-autogen, elixir-format
 msgid "%{widget} is already first."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/edit.ex:489
+#: lib/portfolixir_web/live/dashboard/edit.ex:528
 #, elixir-autogen, elixir-format
 msgid "%{widget} is already last."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/edit.ex:294
+#: lib/portfolixir_web/live/dashboard/edit.ex:299
 #, elixir-autogen, elixir-format
 msgid "%{widget} moved %{direction}, column %{col}, row %{row}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/edit.ex:500
+#: lib/portfolixir_web/live/dashboard/edit.ex:540
 #, elixir-autogen, elixir-format
 msgid "%{widget} moved %{direction}, position %{position} of %{total}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/edit.ex:324
+#: lib/portfolixir_web/live/dashboard/edit.ex:329
 #, elixir-autogen, elixir-format
 msgid "%{widget} placed at column %{col}, row %{row}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/edit.ex:439
+#: lib/portfolixir_web/live/dashboard/edit.ex:478
 #, elixir-autogen, elixir-format
 msgid "%{widget} removed"
 msgstr ""
@@ -19302,41 +19302,41 @@ msgstr ""
 msgid "Unsaved changes discarded."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/edit.ex:639
+#: lib/portfolixir_web/live/dashboard/edit.ex:679
 #, elixir-autogen, elixir-format
 msgid "it would leave the grid"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/edit.ex:512
-#: lib/portfolixir_web/live/dashboard/edit.ex:640
+#: lib/portfolixir_web/live/dashboard/edit.ex:552
+#: lib/portfolixir_web/live/dashboard/edit.ex:680
 #, elixir-autogen, elixir-format
 msgid "the grid has no free place"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/edit.ex:643
+#: lib/portfolixir_web/live/dashboard/edit.ex:683
 #, elixir-autogen, elixir-format
 msgid "the layout does not allow it"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/edit.ex:582
+#: lib/portfolixir_web/live/dashboard/edit.ex:622
 #, elixir-autogen, elixir-format
 msgctxt "move direction"
 msgid "down"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/edit.ex:579
+#: lib/portfolixir_web/live/dashboard/edit.ex:619
 #, elixir-autogen, elixir-format
 msgctxt "move direction"
 msgid "left"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/edit.ex:580
+#: lib/portfolixir_web/live/dashboard/edit.ex:620
 #, elixir-autogen, elixir-format
 msgctxt "move direction"
 msgid "right"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/edit.ex:581
+#: lib/portfolixir_web/live/dashboard/edit.ex:621
 #, elixir-autogen, elixir-format
 msgctxt "move direction"
 msgid "up"
@@ -19450,14 +19450,14 @@ msgctxt "dashboard edit bar"
 msgid "Editing"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/edit.ex:627
+#: lib/portfolixir_web/live/dashboard/edit.ex:667
 #, elixir-autogen, elixir-format
 msgid "1 widget made room"
 msgid_plural "%{count} widgets made room"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard/edit.ex:197
+#: lib/portfolixir_web/live/dashboard/edit.ex:202
 #, elixir-autogen, elixir-format
 msgid "Last step undone"
 msgstr ""
@@ -19467,7 +19467,7 @@ msgstr ""
 msgid "Undo"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/edit.ex:642
+#: lib/portfolixir_web/live/dashboard/edit.ex:682
 #, elixir-autogen, elixir-format
 msgid "a dashboard holds at most 40 widgets"
 msgstr ""
@@ -19921,12 +19921,12 @@ msgstr ""
 msgid "★ = in the bar as a quick choice; a click on the star puts a period in or takes it out. A quarter not yet begun is drawn dashed and cannot be chosen. “%{current}” and “%{quarter}” are the same quarter today; both stand here because the one moves on and the other stays."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/edit.ex:374
+#: lib/portfolixir_web/live/dashboard/edit.ex:382
 #, elixir-autogen, elixir-format
 msgid "%{widget} is now %{size}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/edit.ex:377
+#: lib/portfolixir_web/live/dashboard/edit.ex:385
 #, elixir-autogen, elixir-format
 msgid "column %{col}, row %{row}"
 msgstr ""

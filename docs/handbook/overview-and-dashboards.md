@@ -168,9 +168,11 @@ loss, a warning as one line rather than a box, and a footer of one line.
   widget's footer and **×**, but no handle, which drags on the grid only.
   A size changes the widget in place there too, since a size shows the
   same content at every width, and leaves every other widget in the order
-  you see (Sprint 39). A reorder swaps the widget's place
-  with its neighbour's, or lays the grid out again in the new order where
-  their sizes differ. **Reset** discards the unsaved edit; **Done** stores
+  you see (Sprint 39). Where that order would leave holes on the grid, the
+  sized widget moves ahead of the one it covers, as it does on the grid. A
+  reorder swaps the widget's place with its neighbour's, or lays the grid
+  out again in the new order where their sizes differ; then the gaps
+  close. **Reset** discards the unsaved edit; **Done** stores
   it as one write, one journal entry, whatever the number of steps. Where
   the dashboard was changed elsewhere meanwhile (another tab, your agent's
   `PUT`), **Done** writes nothing and shows the stored layout with **Load

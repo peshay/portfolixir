@@ -246,7 +246,8 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
   #   in the reading order, said with its position.
   # - At 393 px „Done“ stores the edit; the stored layout read in its
   #   order is the phone's, and at 1200 px the grid draws it so, „Total
-  #   value“ at L.
+  #   value“ at L, with 18 empty cells above its lowest tile's foot, the
+  #   fewest that order allows (the S39 closing act, UAT).
   # - The walk's attack, the switch hidden on every tile but one and that
   #   one's sizes held at 30 px, is caught: each tile without its switch,
   #   the target under 44 px and „Total value“ with no size L to press;
@@ -281,6 +282,12 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
 
       assert result["measured"]["#{width}-order"] == 6
     end
+
+    # The phone's steps (sizes, ↑ crashes, ↓ „Gesamtwert“ L past „Fällig“,
+    # which lays the grid out again) leave 18 empty cells on the grid, the
+    # fewest the new order allows; the reflow before the S39 closing act
+    # left 42.
+    assert result["measured"]["1200"] == %{"tiles" => 6, "empty" => 18}
 
     assert result["measured"]["700"]["columns"] == 2
     assert result["measured"]["393"]["columns"] == 1
