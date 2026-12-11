@@ -19951,6 +19951,53 @@ a.widget-row:hover .widget-row__label {
 }
 /* --- S38 K5 end --- */
 
+/* --- S39 W2 begin --- */
+/* A plot off the grid (ADR-0062's amendment of 2026-12-10, point 2;
+   board 02 of ux-design-2026-12-10-sprint39, rule 2; Sprint 39 W2). On
+   the 12-column grid a plot fills its tile's fixed height (rule 8), and
+   nothing here touches it. Under a 720 px dashboard a tile is as high as
+   its content, so „fills its slot“ has no height to fill: the plot of an
+   L or an XL is 56 % of its tile's width high, at least 160 px and at
+   most 280 px. An S's and an M's miniature keep their height.
+
+   The tile's width: in both narrow classes an L and an XL take the whole
+   grid (one column, or both units of two; `Widget.units/1`), so a tile is
+   the dashboard's width less the grid's two hairlines, and `cqi` on the
+   tile is the dashboard's (`container: dashboard`). The length is
+   computed once, on the tile, and inherited as pixels (a registered
+   property), since inside the body `cqi` would be the body's own
+   (`container: tile`), narrower by the tile's padding. A plot's own slot
+   (`data-plot-slot`) is then as high as its plot, never stretched by a
+   legend beside it. */
+@property --plot-off-grid {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+@container dashboard (width < 720px) {
+  .dashboard-grid > .dashboard-widget:is([data-size="L"], [data-size="XL"]) {
+    --plot-off-grid: clamp(160px, calc(0.56 * (100cqi - 2 * var(--surface-hairline))), 280px);
+  }
+
+  .dashboard-grid > .dashboard-widget:is([data-size="L"], [data-size="XL"]) [data-plot-slot] {
+    flex: none;
+    height: auto;
+    min-height: 0;
+  }
+
+  /* „Wertentwicklung nach Kategorien“ XL: beside its legend, the plot
+     stands at the row's top and the legend may be taller. */
+  .dashboard-grid > .dashboard-widget:is([data-size="L"], [data-size="XL"]) .stack-figure__chart[data-plot-slot] {
+    align-self: start;
+  }
+
+  .dashboard-grid > .dashboard-widget:is([data-size="L"], [data-size="XL"]) .chart-plot {
+    height: var(--plot-off-grid);
+  }
+}
+/* --- S39 W2 end --- */
+
 
 /* --- S38 C2 begin --- */
 /* „Crashes im Vergleich“ L (Sprint 38 C2; board 03 of

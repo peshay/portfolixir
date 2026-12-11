@@ -80,16 +80,14 @@ const DASHBOARDS = args.dashboards || ["/"];
 // tile that already passes.
 //
 // Of board 01's eleven, nine break on this seed. „Crash-Chart“ L and XL
-// and „Bitcoin-Zyklus“ XL stand whole here (their plots keep 160 px), so
-// they are not listed; W2's own walk measures their plots. Three tiles
+// and „Bitcoin-Zyklus“ XL stand whole here, so they are not listed;
+// chart_language.js measures their plots' height off the grid (W2), and
+// W2 took „Gesamtwert“ L and „Wertentwicklung“ L off. Three tiles
 // outside the eleven break on this seed and are listed with the story
 // whose row names them: „Abseits des Ziels“ L (its rows leave the tile
 // under 440 px), „Allokation und Drift“ L (its table at 440 px in DejaVu
 // Sans) and „Kennzahlen des Portfolios“ M (a label in DejaVu Sans).
 const PENDING = {
-  // A plot off the grid (W2): its values on one another, no course.
-  "total_value/L": "W2",
-  "performance/L": "W2",
   // Lists and halves (W3).
   "movers/L": "W3",
   "contribution/XL": "W3",

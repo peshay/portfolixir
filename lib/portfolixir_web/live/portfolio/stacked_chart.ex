@@ -274,8 +274,8 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
           <%!-- Sprint 38 K3 (board 02 ②, rule 2; #1358): the chart
                language's plot, the values in its gutter and never on a
                band, each band a wash of its colour with its outer edge in
-               the full colour. --%>
-          <div class="stack-figure__chart stack-parts" id={"stack-figure-chart" <> @id_suffix}>
+               the full colour. Its own slot (`data-plot-slot`, S39 W2). --%>
+          <div class="stack-figure__chart stack-parts" id={"stack-figure-chart" <> @id_suffix} data-plot-slot>
             <ChartPlot.frame
               id={"stack-plot" <> @id_suffix}
               label={aria_label(@result)}
