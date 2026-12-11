@@ -44,7 +44,9 @@
 //   700 and 393 px and in a body narrowed to 288 px at 700 px: of the
 //   three newest windows the one no fund answers draws no column, so two
 //   columns, seven rows each; every row whole inside the body, its name
-//   on one line, its figure inside its column; where the body is 404 px or
+//   on one line, its figure inside its column and on its name's line, the
+//   name 2 em wide or more, „mehrfach“ (where drawn) inside the column
+//   and clear of the name and the figure (the closing act of Sprint 39); where the body is 404 px or
 //   wider (a tile of 440 px), and on the 12-column grid, whose fixed
 //   height could not hold two windows of seven one under the other (an L
 //   of 395 px at 834 px), the columns side by side on one top, of one
@@ -70,12 +72,14 @@
 // made 12 px taller, so the last rows of a half no longer fit, the names
 // of „Abstand zum Hoch“ let wrap, „Erholer nach Crashes“ XL given the
 // three fixed tracks of before Sprint 39 R2 (two windows fill two
-// thirds), and its L's columns kept side by side in a 288 px body, each
-// seen named; and at 393 x 852 each off-grid rule of Sprint 39 W3 broken
-// on purpose (both rankings drawn, the halves side by side, a name
-// wrapped onto a second line, a row left out, a small switch, a chosen
-// option without its fill, „Beitrag je Position“ XL in two columns, M's
-// halves side by side), each seen named.
+// thirds), its L given the row of before the closing act (every row
+// marked „mehrfach“ inline, columns of 131 px: a name narrower than its
+// floor, a figure off its name's line), and its L's columns kept side by
+// side in a 288 px body, each seen named; and at 393 x 852 each off-grid
+// rule of Sprint 39 W3 broken on purpose (both rankings drawn, the halves
+// side by side, a name wrapped onto a second line, a row left out, a
+// small switch, a chosen option without its fill, „Beitrag je Position“
+// XL in two columns, M's halves side by side), each seen named.
 //
 // With DASHBOARD_LISTS_SHOTS naming a directory, the walk also saves the
 // seven tiles there at each window, in the page's own font.
@@ -123,6 +127,15 @@ const REBOUND_WANT = {
   three: { columns: 3, rows: { L: 3, XL: 7 } }
 };
 const REBOUND_STACK_UNDER = 404;
+// The least width a row's name keeps beside its figure, in its own font's
+// em (the closing act of Sprint 39: a name marked „mehrfach“ kept one
+// letter, 0.1 em, in a column of 131 px, and the figure fell to the line
+// under it). Two em is two letters and the ellipsis in DejaVu Sans: what
+// the narrowest column of the grid leaves, an L of three windows at a
+// 760 px window (97 px) beside a rise of three digits („+114,3 %“), where
+// the name measures 2.2 em in DejaVu Sans and 2.6 em in Inter; from a
+// column of 109 px (834 px) it keeps 3 em or more.
+const REBOUND_NAME_EM = 2;
 // One column and two units (dashboard_widths.js).
 const PHONES = [
   { width: 393, height: 852 },
@@ -408,12 +421,27 @@ function measureRebounders(page) {
         const rows = [...column.querySelectorAll("[data-role='rebounder']")].filter(drawn).map((row) => {
           const r = row.getBoundingClientRect();
           const name = row.querySelector("[data-name-slot]");
+          const n = name.getBoundingClientRect();
           const figure = row.querySelector("[data-role='rebounder-return']").getBoundingClientRect();
+          const mark = row.querySelector("[data-role='rebounder-repeated']");
+          const k = mark && drawn(mark) ? mark.getBoundingClientRect() : null;
+          // Two boxes cross where they share both a stretch across and one
+          // down.
+          const cross = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
           return {
             name: name.textContent.replace(/\s+/g, " ").trim().slice(0, 40),
             whole: inside(r, clipBox(row)),
             lines: lines(name),
-            figure: figure.left >= c.left - 0.5 && figure.right <= c.right + 0.5
+            figure: figure.left >= c.left - 0.5 && figure.right <= c.right + 0.5,
+            // The name's width in its own font's em (the closing act: a
+            // name marked „mehrfach“ kept one letter in a column of 131 px).
+            em: Math.round((10 * n.width) / parseFloat(getComputedStyle(name).fontSize)) / 10,
+            // The figure on the name's line: their boxes share a stretch
+            // down.
+            beside: figure.top < n.bottom - 0.5 && figure.bottom > n.top + 0.5,
+            // „mehrfach“, where drawn: inside the column, crossing neither
+            // the name nor the figure.
+            mark: k ? k.left >= c.left - 0.5 && k.right <= c.right + 0.5 && !cross(k, n) && !cross(k, figure) : null
           };
         });
         return { key: column.dataset.key, box: box(c), rows };
@@ -439,6 +467,9 @@ function reboundersBroken(m, at, want) {
         if (!r.whole) errors.push(at + ": " + name + ", the row „" + r.name + "“ is not whole inside the body");
         if (r.lines !== 1) errors.push(at + ": " + name + ", the name „" + r.name + "“ is taller than one line (" + r.lines + " lines)");
         if (!r.figure) errors.push(at + ": " + name + ", the figure of „" + r.name + "“ leaves its column");
+        if (r.em < REBOUND_NAME_EM) errors.push(at + ": " + name + ", the name „" + r.name + "“ is " + r.em + " em wide in a column of " + Math.round(c.box.r - c.box.l) + " px, under " + REBOUND_NAME_EM);
+        if (!r.beside) errors.push(at + ": " + name + ", the figure of „" + r.name + "“ is not on its name's line in a column of " + Math.round(c.box.r - c.box.l) + " px");
+        if (r.mark === false) errors.push(at + ": " + name + ", „mehrfach“ of „" + r.name + "“ crosses its name or figure or leaves its column");
       }
     }
     if (cols.length === 0) continue;
@@ -474,7 +505,16 @@ async function rebounders(page, at, want) {
   for (const r of results) {
     errors.push(...reboundersBroken(r.m, r.at, want));
     const counts = {};
-    for (const [size, t] of Object.entries(r.m)) counts[size] = { body: t.body, grid: t.grid, columns: t.columns.length, rows: t.columns.map((c) => c.rows.length) };
+    for (const [size, t] of Object.entries(r.m))
+      counts[size] = {
+        body: t.body,
+        grid: t.grid,
+        columns: t.columns.length,
+        rows: t.columns.map((c) => c.rows.length),
+        width: t.columns.map((c) => Math.round(c.box.r - c.box.l)),
+        least_em: Math.min(...t.columns.flatMap((c) => c.rows.map((x) => x.em))),
+        marks: t.columns.reduce((sum, c) => sum + c.rows.filter((x) => x.mark !== null).length, 0)
+      };
     measured.push({ at: r.at, rebounders: counts });
   }
   return { errors, measured };
@@ -872,6 +912,31 @@ async function attack(browser) {
       "#" + REBOUNDERS.XL + " .widget-rebounders { grid-auto-flow: row !important; grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }"
   });
   const fixed = reboundersBroken(await measureRebounders(page), "attack at 1200 x 900", REBOUND_WANT.walk);
+  // Its L given the row of before the closing act of Sprint 39 (a flex
+  // row, the name `flex: 1 1 0`, „mehrfach“ inline between the name and
+  // the figure), every row marked, in a body of 278 px: columns of 131 px,
+  // as an L of three windows has at 1200 px.
+  await page.evaluate((id) => {
+    for (const row of document.querySelectorAll("#" + id + " [data-role='rebounder']")) {
+      const mark = document.createElement("span");
+      mark.className = "widget-rebounders__repeated";
+      mark.dataset.role = "rebounder-repeated";
+      mark.textContent = "mehrfach";
+      row.insertBefore(mark, row.querySelector("[data-role='rebounder-return']"));
+    }
+  }, REBOUNDERS.L);
+  await narrow(page, 278, [REBOUNDERS.L]);
+  const L = "#" + REBOUNDERS.L + " .widget-rebounders__rows > li";
+  await page.addStyleTag({
+    content:
+      L + " { display: flex !important; flex-wrap: wrap; align-items: baseline; gap: 3px 8px; } " +
+      L + " > .widget-rebounders__name { flex: 1 1 0; } " +
+      L + " > .num { flex: none; margin: 0 !important; } " +
+      L + " > .widget-rebounders__bar { flex: 1 0 100%; margin: 0 !important; } " +
+      L + " > .widget-rebounders__repeated { flex: none; width: auto !important; height: auto !important; margin: 0 !important; " +
+      "padding: 0 4px !important; overflow: visible !important; color: inherit !important; text-indent: 0 !important; }"
+  });
+  const before = reboundersBroken(await measureRebounders(page), "attack at 1200 x 900", REBOUND_WANT.walk);
   // Its L's columns kept side by side in a 288 px body (700 px, where the
   // tile grows with its rows), as no rule under 440 px would.
   await resize(page, PHONES[1]);
@@ -883,6 +948,7 @@ async function attack(browser) {
   caught.push(
     ...distanceBroken(d, "attack at 1200 x 900").filter((e) => e.includes("taller than one line")),
     ...fixed.filter((e) => e.includes("„Erholer nach Crashes“ XL's 2 columns fill")),
+    ...before.filter((e) => e.includes("„Erholer nach Crashes“ L, ") && (e.includes(" em wide in a column of ") || e.includes("is not on its name's line"))),
     ...side.filter((e) => e.includes("„Erholer nach Crashes“ L's columns stand side by side"))
   );
 

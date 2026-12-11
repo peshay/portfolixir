@@ -752,8 +752,9 @@ defmodule PortfolixirWeb.DashboardCrashChartWidgetTest do
   #   (up to seven a column at L and XL, three where an L holds three
   #   windows, Sprint 39 R2; the two ended windows here draw seven).
   # - „Katalog“ reads universe=catalogue.
-  # - A name in more than one list carries „mehrfach“; one in one list
-  #   does not; no figure is drawn that no list holds.
+  # - A name in more than one list carries „mehrfach“, the word also its
+  #   tooltip (a narrow column draws a dot); one in one list does not; no
+  #   figure is drawn that no list holds.
   # - Its ⓘ names the span (three months from the trough) and
   #   survivorship.
   test "„Erholer nach Crashes“ shows the last ended windows' rebounders side by side" do
@@ -811,8 +812,13 @@ defmodule PortfolixirWeb.DashboardCrashChartWidgetTest do
         marked? = Floki.find(row, "[data-role='rebounder-repeated']") != []
         assert marked? == counts[name] > 1, name
 
-        if marked?,
-          do: assert(text(Floki.find(row, "[data-role='rebounder-repeated']")) == "mehrfach")
+        if marked? do
+          mark = Floki.find(row, "[data-role='rebounder-repeated']")
+          assert text(mark) == "mehrfach"
+          # A narrow column draws the mark as a dot; its word stays its
+          # tooltip (the closing act of Sprint 39).
+          assert Floki.attribute(mark, "title") == ["mehrfach"]
+        end
       end
 
       assert Enum.any?(counts, fn {_name, count} -> count > 1 end)

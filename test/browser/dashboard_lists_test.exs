@@ -210,7 +210,9 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
   #   body of 288 px at 700 px), each row whole, each name on one line.
   #   With that window gone, the three newest all answer: three columns,
   #   three rows each at L and seven at XL, side by side on the grid and
-  #   one under the other under 440 px.
+  #   one under the other under 440 px. Every row's figure stands on its
+  #   name's line, the name 2 em wide or more, „mehrfach“ clear of both
+  #   (the closing act of Sprint 39).
   # - At every window one ranking is drawn, the one the switch chose.
   #
   # User story (Sprint 39 W3; ADR-0062's amendment of 2026-12-10, points
@@ -252,7 +254,9 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
   # 12 px taller, so the last of a half no longer fit, are named; names of
   # „Abstand zum Hoch“ let wrap are named too; and „Erholer nach Crashes“
   # with the columns of before Sprint 39 R2 (three tracks at XL, so two
-  # windows fill two thirds) and with its columns side by side in a 288 px
+  # windows fill two thirds), with the row of before the closing act (a
+  # marked name under its floor of 2 em, its figure off its line, in
+  # columns of 131 px) and with its columns side by side in a 288 px
   # body, each named;
   # and at 393 x 852 each off-grid rule broken on purpose is named (Sprint
   # 39 W3): both rankings drawn, the halves side by side (L and M), a name
@@ -279,6 +283,21 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
     assert Enum.any?(
              caught,
              &(&1 =~ ~r/„Erholer nach Crashes“ L's columns stand side by side in a body of 288 px/)
+           ),
+           inspect(result)
+
+    # The row of before the closing act of Sprint 39: a marked name under
+    # its floor, its figure off its line.
+    assert Enum.any?(
+             caught,
+             &(&1 =~
+                 ~r/„Erholer nach Crashes“ L, the name .* em wide in a column of 131 px, under 2/)
+           ),
+           inspect(result)
+
+    assert Enum.any?(
+             caught,
+             &(&1 =~ ~r/„Erholer nach Crashes“ L, the figure of .* is not on its name's line/)
            ),
            inspect(result)
 
