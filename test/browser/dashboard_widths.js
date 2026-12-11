@@ -76,6 +76,11 @@ const mode = args.mode || "walk";
 // `/` first: „Überblick“, whose own checks (the grid, the edit mode, the
 // short-wide window) are measured on it alone.
 const DASHBOARDS = args.dashboards || ["/"];
+// Pages that draw a tile's note in place of its body, measured for parts
+// drawn over each other on the grid (the S39 closing act, finding 7 of
+// Lane W): „Abseits des Ziels“ L with every target inside the band, and
+// „Crash-Chart“ L and XL with too few closes in the period.
+const STATES = args.states || [];
 
 // One column: a phone's window.
 const NARROW = [
@@ -1036,10 +1041,64 @@ function file(sigs, where, font, width, m) {
 
 // Every dashboard in the narrow classes, in both fonts, and each sized
 // tile's content at the compared widths. Answers {errors, measured}.
+// Two parts of a sized tile on the grid drawn over each other: each
+// direct part's text lines (clipped to the tile and to a part that clips
+// its content), against every other part's. Answers {tiles, parts,
+// overlaps}: how many tiles and parts it measured and each overlap.
+function partsOverlap(page) {
+  return page.evaluate((sized) => {
+    const shown = (el) => el.checkVisibility({ visibilityProperty: true }) && el.getClientRects().length > 0;
+    const cut = (a, b) => ({ left: Math.max(a.left, b.left), right: Math.min(a.right, b.right), top: Math.max(a.top, b.top), bottom: Math.min(a.bottom, b.bottom) });
+    const words = (el) => el.textContent.replace(/\s+/g, " ").trim().slice(0, 30);
+    let parts = 0;
+    const overlaps = [];
+    const tiles = [...document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget")].filter((w) => sized.includes(w.dataset.size) && shown(w));
+    for (const tile of tiles) {
+      const frame = tile.getBoundingClientRect();
+      const lines = [];
+      for (const part of tile.children) {
+        if (part.matches(".widget__edit, .widget__sizes, .widget__note") || !shown(part)) continue;
+        const box = getComputedStyle(part).overflow !== "visible" ? cut(frame, part.getBoundingClientRect()) : frame;
+        const rects = [];
+        const walker = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          if (!node.textContent.trim() || !node.parentElement || node.parentElement.closest("svg") || !shown(node.parentElement)) continue;
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          for (const q of range.getClientRects()) {
+            const r = cut(q, box);
+            if (r.right - r.left > 0.5 && r.bottom - r.top > 0.5) rects.push(r);
+          }
+        }
+        if (rects.length === 0) continue;
+        parts += 1;
+        lines.push({ part, rects });
+      }
+      for (let i = 0; i < lines.length; i++) {
+        for (let j = i + 1; j < lines.length; j++) {
+          let w = 0;
+          let h = 0;
+          for (const a of lines[i].rects) {
+            for (const b of lines[j].rects) {
+              const o = cut(a, b);
+              if (o.right - o.left > 1 && o.bottom - o.top > 1) {
+                w = Math.max(w, o.right - o.left);
+                h = Math.max(h, o.bottom - o.top);
+              }
+            }
+          }
+          if (w > 0) overlaps.push("#" + tile.id + " (" + tile.dataset.widgetKind + " " + tile.dataset.size + "): „" + words(lines[i].part) + "“ and „" + words(lines[j].part) + "“ overlap " + Math.round(w) + " x " + Math.round(h) + " px");
+        }
+      }
+    }
+    return { tiles: tiles.length, parts, overlaps };
+  }, SIZED);
+}
+
 async function narrowWalk(browser, dashboards) {
   const errors = [];
   const sigs = {};
-  const measured = { one_column: [], two_units: [], tiles: 0, spill_tiles: 0, probed: [] };
+  const measured = { one_column: [], two_units: [], tiles: 0, spill_tiles: 0, probed: [], overlap_tiles: 0, states: [] };
 
   const phone = await browser.newContext({ viewport: NARROW[0], hasTouch: true, isMobile: true });
   const page = await phone.newPage();
@@ -1093,6 +1152,10 @@ async function narrowWalk(browser, dashboards) {
     await eachFont(wide, async (font) => {
       const m = await measureNarrow(wide, { light: true });
       file(sigs, where, font.name, WIDE.width, m);
+      // No two parts of a tile drawn over each other (the S39 closing act).
+      const o = await partsOverlap(wide);
+      measured.overlap_tiles += o.tiles;
+      for (const e of o.overlaps) errors.push(where + " " + WIDE.width + " px (" + font.name + "): " + e);
       // On the grid too, no row's text spills out of its box (Sprint 39
       // W4; the polish list's line on „Allokation und Drift“'s deeper
       // rows, seen in DejaVu Sans at 1200 px).
@@ -1118,6 +1181,23 @@ async function narrowWalk(browser, dashboards) {
             errors.push(where + " " + size.width + " x " + size.height + " (" + font.name + "): " + tileName(t) + " spills " + t.spill.length + " text(s) out of a row's box: " + t.spill.slice(0, 2).join("; "));
           }
         }
+      });
+    }
+  }
+  // The pages that draw a note in place of a body: on the grid at 1200
+  // and 834 px, in both fonts, each note measured beside the tile's line.
+  for (const where of STATES) {
+    for (const size of [WIDE, GRID_SPILL[0]]) {
+      await resize(wide, size);
+      await open(wide, where);
+      await eachFont(wide, async (font) => {
+        const o = await partsOverlap(wide);
+        const notes = await wide.evaluate(() =>
+          [...document.querySelectorAll("[data-role='all-clear'], [data-role='crash-chart-empty']")].filter((n) => n.getClientRects().length > 0).map((n) => n.closest(".dashboard-widget").dataset.widgetKind + " " + n.closest(".dashboard-widget").dataset.size)
+        );
+        measured.states.push({ at: where + " " + size.width + " (" + font.name + ")", tiles: o.tiles, parts: o.parts, notes });
+        if (notes.length === 0) errors.push(where + " " + size.width + " px (" + font.name + "): no tile draws its note, so none was measured");
+        for (const e of o.overlaps) errors.push(where + " " + size.width + " x " + size.height + " (" + font.name + "): " + e);
       });
     }
   }

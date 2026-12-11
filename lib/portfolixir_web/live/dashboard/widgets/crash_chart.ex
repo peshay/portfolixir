@@ -222,7 +222,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
         <p :if={match?(%{state: :no_benchmark}, @card)} class="hint" data-role="crash-chart-empty">
           <%= gettext("No crash benchmark chosen: the windows are detected on its closes.") %>
         </p>
-        <p :if={match?(%{state: :ok}, @card) and not @ready} class="hint" data-role="crash-chart-empty">
+        <%!-- The body's slot, so on the grid it stands under the
+             benchmark's line, not over it (the S39 closing act). --%>
+        <p
+          :if={match?(%{state: :ok}, @card) and not @ready}
+          class="hint"
+          data-role="crash-chart-empty"
+          data-slot="body"
+        >
           <%= gettext("Too few closes of the crash benchmark in this period to draw a line.") %>
         </p>
       </:shared>

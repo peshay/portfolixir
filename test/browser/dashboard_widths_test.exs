@@ -69,6 +69,7 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     # stored after it, as „Anpassen“ stores it.
     {:ok, _overview} = Dashboards.copy_template(Actor.owner_ui(), "overview", %{})
     sizes = size_dashboards!()
+    states = states_dashboard!()
 
     # The starters' sized tiles: „Überblick“'s, which `/` opens; the other
     # starters hold sections only.
@@ -85,6 +86,8 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     %{
       base_url: "http://localhost:#{port}",
       dashboards: ["/" | Enum.map(sizes, &"/dashboards/#{&1.id}")],
+      # „1d“: a day holds too few closes for the crash chart's line.
+      states: ["/dashboards/#{states.id}?period=1d"],
       sized: length(starters) + Enum.sum(Enum.map(sizes, &length(&1.layout)))
     }
   end
@@ -134,6 +137,11 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   „Allokation und Drift“'s deeper
   #   rows hold an amount of seven digits in either font (the polish
   #   list's line on them).
+  # - On the grid no two parts of a sized tile are drawn over each other,
+  #   at 1200 px on every dashboard, and at 1200 and 834 px where a note
+  #   stands in place of a body: „Abseits des Ziels“ L with every target
+  #   inside the band and „Crash-Chart“ L and XL with too few closes (the
+  #   S39 closing act, finding 7 of Lane W).
   # - Every check holds every sized tile: none is excused for a later
   #   story (Sprint 39 W6 removed the walk's `PENDING`, the list of tiles
   #   the sprint's stories made stand whole).
@@ -149,9 +157,10 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   test "a size is one content in the one column, the two units and the grid", %{
     base_url: base_url,
     dashboards: dashboards,
+    states: states,
     sized: sized
   } do
-    result = run!(base_url, "walk", dashboards)
+    result = run!(base_url, "walk", dashboards, states)
     assert result["ok"] == true, result["error"] || inspect(result)
     measured = result["measured"]
 
@@ -170,6 +179,16 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     assert length(measured["wide_items"]) == 11
     assert measured["spill_tiles"] == 6 * sized
     assert measured["probed"] != [], inspect(measured["probed"])
+    assert measured["overlap_tiles"] == 2 * sized
+
+    # The notes in place of a body, each measured at 1200 and 834 px in
+    # both fonts.
+    assert length(measured["states"]) == 4
+
+    for state <- measured["states"] do
+      assert Enum.sort(state["notes"]) == ["crash_chart L", "crash_chart XL", "off_target L"],
+             inspect(state)
+    end
   end
 
   # User story (the walk's own check):
@@ -313,11 +332,19 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
            inspect(caught["taller"])
   end
 
-  defp run!(base_url, mode, dashboards) do
+  defp run!(base_url, mode, dashboards, states \\ []) do
     {output, status} =
       System.cmd(
         "node",
-        [@script, Jason.encode!(%{base_url: base_url, mode: mode, dashboards: dashboards})],
+        [
+          @script,
+          Jason.encode!(%{
+            base_url: base_url,
+            mode: mode,
+            dashboards: dashboards,
+            states: states
+          })
+        ],
         stderr_to_stdout: true
       )
 
@@ -360,6 +387,28 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
 
       dashboard
     end)
+  end
+
+  # „Abseits des Ziels“ L, „Crash-Chart“ L and XL on a view that holds
+  # nothing (no bucket, not all): every target is inside the band, so the
+  # L says so in place of its rows (the S39 closing act, finding 7 of
+  # Lane W).
+  defp states_dashboard! do
+    {:ok, view} =
+      Portfolixir.Buckets.create_view(Actor.owner_ui(), %{name: "Leer", include_all: false})
+
+    {:ok, dashboard} =
+      Dashboards.create_dashboard(Actor.owner_ui(), %{
+        "name" => "Hinweise",
+        "view_id" => view.id,
+        "layout" => [
+          %{"kind" => "off_target", "size" => "L", "col" => 1, "row" => 1, "settings" => %{}},
+          %{"kind" => "crash_chart", "size" => "L", "col" => 7, "row" => 1, "settings" => %{}},
+          %{"kind" => "crash_chart", "size" => "XL", "col" => 1, "row" => 5, "settings" => %{}}
+        ]
+      })
+
+    dashboard
   end
 
   defp seed! do
