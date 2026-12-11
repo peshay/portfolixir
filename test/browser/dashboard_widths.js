@@ -30,8 +30,14 @@
 //   grid's form on every sized tile and nothing outside it; the text floor.
 // - one content: every sized tile shows the same slots (`data-slot`), the
 //   same figure's text and the same count of rows at 393, 700 and 1200 px,
-//   in each font; the walk says how many tiles it compared and fails on
-//   none.
+//   in each font, and (Sprint 39 W4) the same cells per table column and
+//   the same count of figures in its list rows: no column a size shows on
+//   the grid is left out in another class; the walk says how many tiles it
+//   compared and fails on none.
+// - no row's text spills out of its box or its row (Sprint 39 W4), in the
+//   narrow classes and at 1200 px; at 1200 px „Allokation und Drift“'s
+//   deeper rows hold an amount of seven digits (the polish list's line on
+//   them), on each dashboard that draws them.
 // - the 12-column grid (1200 px, and the unfolded phone at 760 x 580 and
 //   834 x 1112: a dashboard 720 px wide or more), on `/`: as Sprint 31 to 34
 //   left it, untouched by W1 — every widget at its col and row with its
@@ -88,10 +94,9 @@ const DASHBOARDS = args.dashboards || ["/"];
 // under 440 px), „Allokation und Drift“ L (its table at 440 px in DejaVu
 // Sans) and „Kennzahlen des Portfolios“ M (a label in DejaVu Sans). W3
 // took „Tops und Flops“ L, „Beitrag je Position“ XL and „Abseits des
-// Ziels“ L off (dashboard_lists.js measures the lists' arrangement).
+// Ziels“ L off (dashboard_lists.js measures the lists' arrangement), W4
+// „Allokation und Drift“ L.
 const PENDING = {
-  // Tables as rows (W4).
-  "allocation_drift/L": "W4",
   // Lane R.
   "key_figures/M": "R3"
 };
@@ -751,6 +756,57 @@ function measureNarrow(page, { light = false, roots = COMPACT_ROOTS, targets = T
         const figure = [...el.querySelectorAll("[data-slot='figure']")].find(shown);
         tile.figure = figure ? words(figure) : null;
         tile.rows = [...el.querySelectorAll("li, tbody > tr, .widget-row:not(li)")].filter(shown).length;
+        // Every column it shows (ADR-0062's amendment of 2026-12-10,
+        // point 3; Sprint 39 W4): a table's drawn cells with a text, per
+        // column, and the figures of a list's rows. A column a narrow
+        // class leaves out counts fewer here than on the grid.
+        const said = (e) => shown(e) && words(e) !== "";
+        tile.cells = [...el.querySelectorAll("table")]
+          .filter(shown)
+          .map((table) => {
+            const counts = [];
+            for (const tr of table.querySelectorAll("tbody > tr")) {
+              if (!shown(tr)) continue;
+              [...tr.children].forEach((cell, i) => {
+                if (said(cell)) counts[i] = (counts[i] || 0) + 1;
+              });
+            }
+            return [...counts].map((n) => n || 0).join(" ");
+          })
+          .join(" | ");
+        tile.figures = [...el.querySelectorAll("li .num")].filter((e) => !e.parentElement.closest(".num") && said(e)).length;
+        // A row's text that spills out of the box it stands in (a column
+        // too narrow for its figure; the polish list's line on „Allokation
+        // und Drift“'s deeper rows): each text of a list's or a table's
+        // row against its nearest box that is not inline, unless a box
+        // between them clips it on purpose (an ellipsis).
+        tile.spill = [];
+        for (const row of el.querySelectorAll("li, tbody > tr")) {
+          if (!shown(row)) continue;
+          const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            if (!node.textContent.trim() || !node.parentElement || node.parentElement.closest("svg")) continue;
+            let holder = node.parentElement;
+            let cut = false;
+            while (holder !== row && ["inline", "contents"].includes(getComputedStyle(holder).display)) {
+              if (getComputedStyle(holder).overflow !== "visible") cut = true;
+              holder = holder.parentElement;
+            }
+            for (let a = holder; a && a !== row.parentElement && !cut; a = a.parentElement) {
+              if (getComputedStyle(a).overflow !== "visible") cut = true;
+            }
+            if (cut || !shown(holder) || clipped(holder)) continue;
+            // Its box, and no wider than its row.
+            const hb = holder.getBoundingClientRect();
+            const rb = row.getBoundingClientRect();
+            const right = Math.min(hb.right, rb.right);
+            const left = Math.max(hb.left, rb.left);
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            const out = [...range.getClientRects()].filter((q) => q.width > 0.5).reduce((n, q) => Math.max(n, q.right - right, left - q.left), 0);
+            if (out > 1) tile.spill.push("„" + node.textContent.replace(/\s+/g, " ").trim().slice(0, 30) + "“ " + Math.round(out) + " px past its box (" + path(holder) + ")");
+          }
+        }
         if (light) return tile;
         // What stands outside the tile: every drawn element whose box
         // reaches past the tile's (an SVG's inside is the SVG's).
@@ -906,6 +962,7 @@ function narrowRules(m, at, cls) {
     if (t.wide === false) errors.push(at + ": " + tileName(t) + " does not show the grid's form");
     if (t.outsideCount > 0) mine(t, "has " + t.outsideCount + " part(s) outside its tile: " + t.outside.join("; "));
     if (t.crossed && t.crossed.length > 0) mine(t, "draws its plot's values across each other: " + t.crossed.join("; "));
+    if (t.spill && t.spill.length > 0) mine(t, "spills " + t.spill.length + " text(s) out of a row's box: " + t.spill.slice(0, 2).join("; "));
   }
   const keys = new Map(m.tiles.map((t) => [t.id, t]));
   for (const s of m.small) {
@@ -953,6 +1010,12 @@ function compareContent(sigs) {
           if (read.rows !== first.rows) {
             own.push({ key, message: at + " shows " + read.rows + " rows, at " + then + " " + first.rows });
           }
+          if (read.cells !== first.cells) {
+            own.push({ key, message: at + " shows the cells per column [" + read.cells + "], at " + then + " [" + first.cells + "]" });
+          }
+          if (read.figures !== first.figures) {
+            own.push({ key, message: at + " shows " + read.figures + " figures in its rows, at " + then + " " + first.figures });
+          }
         }
       }
       if (whole && Object.keys(fonts).length > 0) compared += 1;
@@ -968,7 +1031,7 @@ function file(sigs, where, font, width, m) {
     sigs[where] = sigs[where] || {};
     sigs[where][t.id] = sigs[where][t.id] || {};
     sigs[where][t.id][font] = sigs[where][t.id][font] || {};
-    sigs[where][t.id][font][width] = { kind: t.kind, size: t.size, slots: t.slots, figure: t.figure, rows: t.rows };
+    sigs[where][t.id][font][width] = { kind: t.kind, size: t.size, slots: t.slots, figure: t.figure, rows: t.rows, cells: t.cells, figures: t.figures };
   }
 }
 
@@ -1001,7 +1064,7 @@ async function narrowWalk(browser, dashboards, pending) {
   const held = {};
   const seen = new Set();
   const sigs = {};
-  const measured = { one_column: [], two_units: [], tiles: 0 };
+  const measured = { one_column: [], two_units: [], tiles: 0, spill_tiles: 0, probed: [] };
   const own = [];
 
   const phone = await browser.newContext({ viewport: NARROW[0], hasTouch: true, isMobile: true });
@@ -1046,7 +1109,31 @@ async function narrowWalk(browser, dashboards, pending) {
       measured.two_units.push({ at, tiles: m.tiles.length, texts: m.texts, units: m.tiles.map((t) => t.units).join("") });
     });
     await resize(wide, WIDE);
-    await eachFont(wide, async (font) => file(sigs, where, font.name, WIDE.width, await measureNarrow(wide, { light: true })));
+    // „Allokation und Drift“'s deeper rows hold an amount of seven digits
+    // with its „EUR“ in either font (the polish list's line on them: a
+    // large amount ran past its 9.5em column in DejaVu Sans): the first
+    // row's amount drawn as such, then measured with the rest below.
+    const probed = await wide.evaluate(() => {
+      const amount = document.querySelector("[data-role='allocation-drift-deeper-row'] .widget-drift-deeper__to-target .num");
+      if (!amount) return null;
+      amount.textContent = "−1.234.567,89";
+      return amount.closest(".dashboard-widget").id;
+    });
+    if (probed) measured.probed.push(where);
+    await eachFont(wide, async (font) => {
+      const m = await measureNarrow(wide, { light: true });
+      file(sigs, where, font.name, WIDE.width, m);
+      // On the grid too, no row's text spills out of its box (Sprint 39
+      // W4; the polish list's line on „Allokation und Drift“'s deeper
+      // rows, seen in DejaVu Sans at 1200 px).
+      for (const t of m.tiles) {
+        if (!t.sized) continue;
+        measured.spill_tiles += 1;
+        if (t.spill.length > 0) {
+          own.push({ key: tileKey(t), message: where + " " + WIDE.width + " px (" + font.name + "): " + tileName(t) + " spills " + t.spill.length + " text(s) out of a row's box: " + t.spill.slice(0, 2).join("; ") });
+        }
+      }
+    });
   }
   await leave(desk);
 
@@ -1354,14 +1441,28 @@ async function attack(browser) {
     const tiles = [...document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget")];
     const rows = tiles.find((t) => t.querySelector("li, tbody > tr"));
     const slots = tiles.find((t) => t !== rows && t.querySelector("[data-slot='companions'], [data-slot='line']"));
-    return { rows: rows.id, slots: slots.id, slot: slots.querySelector("[data-slot='companions']") ? "companions" : "line" };
+    // Sprint 39 W4: a table's column, and a list row's figure.
+    const sized = tiles.filter((t) => ["S", "M", "L", "XL"].includes(t.dataset.size) && t !== rows && t !== slots);
+    const cells = sized.find((t) => t.querySelector("tbody > tr > :nth-child(2)"));
+    const figures = sized.find((t) => t !== cells && t.querySelector("li .num"));
+    return {
+      rows: rows.id,
+      slots: slots.id,
+      slot: slots.querySelector("[data-slot='companions']") ? "companions" : "line",
+      cells: cells.id,
+      figures: figures.id
+    };
   });
   await resize(page, NARROW[1]);
   await attackStyle(
     page,
     "[data-walk-attack] { display: none !important; }",
-    (id) => document.getElementById(id).querySelector("li, tbody > tr").setAttribute("data-walk-attack", ""),
-    victims.rows
+    (v) => {
+      document.getElementById(v.rows).querySelector("li, tbody > tr").setAttribute("data-walk-attack", "");
+      document.querySelectorAll("#" + v.cells + " tbody > tr > :nth-child(2)").forEach((e) => e.setAttribute("data-walk-attack", ""));
+      document.querySelector("#" + v.figures + " li .num").setAttribute("data-walk-attack", "");
+    },
+    victims
   );
   await eachFont(page, async (font) => file(sigs, "/", font.name, 393, await measureNarrow(page, { light: true })));
   await unattack(page);
@@ -1382,6 +1483,20 @@ async function attack(browser) {
   await eachFont(wide, async (font) => file(sigs, "/", font.name, 1200, await measureNarrow(wide, { light: true })));
   const content = compareContent(sigs);
   caught.content = { ...victims, compared: content.compared, errors: content.own.map((o) => o.message) };
+
+  // A row's figure drawn far wider than its row (Sprint 39 W4): the
+  // first deeper row of „Allokation und Drift“ given an amount of 120
+  // digits, which spills past the row.
+  const spilled = await wide.evaluate(() => {
+    const amount = document.querySelector("[data-role='allocation-drift-deeper-row'] .widget-drift-deeper__to-target .num");
+    if (!amount) return null;
+    amount.textContent = "9".repeat(120);
+    return amount.closest(".dashboard-widget").id;
+  });
+  check(spilled, "attack spill: no deeper row of „Allokation und Drift“ on /");
+  const spill = (await measureNarrow(wide, { light: true })).tiles.find((t) => t.id === spilled);
+  caught.spill = { tile: spilled, errors: spill.spill };
+  await open(wide, "/");
 
   // A pending tile that already passes, and one no dashboard draws.
   caught.pending = {

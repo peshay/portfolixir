@@ -260,8 +260,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Crashes do
            its tooltip; the dates and the lowest's figure on a second line,
            so a row is two lines (board 01 found names broken into three
            and four). The columns follow the body's width (`@container
-           tile`): a narrow body leaves „Recovered“ out whole, then the
-           lowest, which the companions name for the newest window. --%>
+           tile`): on the grid a narrow body leaves „Recovered“ out whole,
+           then the lowest, which the companions name for the newest
+           window; off the grid (Sprint 39 W4) no column is left out, and
+           under a tile of 440 px a row is two lines of two cells. --%>
       <table :if={@rows != []} class="data-table widget-crash-table" data-role="crashes-table">
         <thead>
           <tr>

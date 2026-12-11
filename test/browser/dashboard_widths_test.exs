@@ -120,7 +120,14 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   holding every registered kind in every grid size it takes, every
   #   sized tile shows the same slots, the same figure's text and the same
   #   count of rows at 393, 700 and 1200 px, in each font; the walk
-  #   compares every one of them.
+  #   compares every one of them. Since Sprint 39 W4 (ADR-0062's
+  #   amendment of 2026-12-10, point 3: no column a size shows on the
+  #   grid is left out in another class) also the same cells per table
+  #   column and the same count of figures in its list rows.
+  # - No row's text spills out of its box or its row, off the grid and at
+  #   1200 px (Sprint 39 W4); at 1200 px „Allokation und Drift“'s deeper
+  #   rows hold an amount of seven digits in either font (the polish
+  #   list's line on them).
   # - The tiles a later story of Sprint 39 makes stand whole are the
   #   walk's `PENDING`, each with its story; a listed tile that passes
   #   fails the walk.
@@ -149,6 +156,8 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     assert Enum.all?(measured["one_column"], &(&1["taps"] > 0 and &1["texts"] > 0))
     assert Enum.all?(measured["widgets_taps"], &(&1 > 0))
     assert length(measured["wide_items"]) == 11
+    assert measured["spill_tiles"] == 2 * sized
+    assert measured["probed"] != [], inspect(measured["probed"])
   end
 
   # User story (the walk's own check):
@@ -171,7 +180,11 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   # - The grid of two units drawn as one column at 700 px: the paired S
   #   named; a paired S said whole (`data-units`): named.
   # - One content: a row dropped at 393 px and a slot hidden at 700 px,
-  #   each named against 1200 px, in both fonts.
+  #   each named against 1200 px, in both fonts; at 393 px a table's
+  #   second column and a list row's figure hidden, each named (Sprint 39
+  #   W4).
+  # - A deeper row of „Allokation und Drift“ given an amount of 120
+  #   digits at 1200 px: its spill named.
   # - A pending tile that passes, and one no dashboard draws: each named.
   # - At 1200 px a widget moved onto its neighbour's col, and one drawn a
   #   row taller than its tile: each named.
@@ -259,7 +272,26 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
                &(&1 =~ "700 px (#{font}): ##{content["slots"]} " and &1 =~ "shows the slots")
              ),
              inspect(content)
+
+      assert Enum.any?(
+               content["errors"],
+               &(&1 =~ "1200 px (#{font}): ##{content["cells"]} " and
+                   &1 =~ "shows the cells per column")
+             ),
+             inspect(content)
+
+      assert Enum.any?(
+               content["errors"],
+               &(&1 =~ "1200 px (#{font}): ##{content["figures"]} " and
+                   &1 =~ "figures in its rows")
+             ),
+             inspect(content)
     end
+
+    assert [_ | _] = caught["spill"]["errors"], inspect(caught["spill"])
+
+    assert Enum.all?(caught["spill"]["errors"], &(&1 =~ "px past its box")),
+           inspect(caught["spill"])
 
     pending = caught["pending"]["errors"]
 
