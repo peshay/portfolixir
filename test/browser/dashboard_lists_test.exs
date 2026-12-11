@@ -200,8 +200,12 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
   #   stand whole.
   # - „Abstand zum Hoch“ L (Sprint 39 R1) draws nine rows at each of
   #   those, at 393 and at 700 px, each whole, each name on one line, the
-  #   footer's line whole; under a 440 px tile each row has its second
-  #   line, on the grid the table its four columns.
+  #   footer's line whole; under a 440 px tile off the grid each row has
+  #   its second line, on the 12-column grid the table its four columns
+  #   and the tile needing no more than the grid's L, also where an L is
+  #   under 440 px
+  #   (834, 760 and 1024 px beside the sidebar; the closing act of Sprint
+  #   39).
   # - „Erholer nach Crashes“ (Sprint 39 R2): of the three newest windows
   #   the one no fund answers draws no column; L and XL draw the other two,
   #   seven rows each, side by side and sharing the body's whole width,
@@ -252,7 +256,9 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
 
   # The walk's own check (the story workflow's fifth rule): rows made
   # 12 px taller, so the last of a half no longer fit, are named; names of
-  # „Abstand zum Hoch“ let wrap are named too; and „Erholer nach Crashes“
+  # „Abstand zum Hoch“ let wrap are named too, and its L given the
+  # phone's two-line rows on the 12-column grid at 834 px (the closing act
+  # of Sprint 39); and „Erholer nach Crashes“
   # with the columns of before Sprint 39 R2 (three tracks at XL, so two
   # windows fill two thirds), with the row of before the closing act (a
   # marked name under its floor of 2 em, its figure off its line, in
@@ -286,6 +292,19 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
            ),
            inspect(result)
 
+    # „Abstand zum Hoch“ L with the phone's rows on the 12-column grid
+    # (the closing act of Sprint 39): needing more than the grid's L, no
+    # head.
+    assert Enum.any?(
+             caught,
+             &(&1 =~
+                 ~r/„Abstand zum Hoch“ L needs \d+ px on the grid, more than the grid's L of \d+ px/)
+           ),
+           inspect(result)
+
+    assert Enum.any?(caught, &(&1 =~ ~r/„Abstand zum Hoch“ draws 0 head columns/)),
+           inspect(result)
+
     # The row of before the closing act of Sprint 39: a marked name under
     # its floor, its figure off its line.
     assert Enum.any?(
@@ -304,7 +323,7 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
     assert Enum.all?(
              caught,
              &(&1 =~
-                 ~r/is not whole inside the body|taller than one line|„Erholer nach Crashes“/)
+                 ~r/is not whole inside the body|taller than one line|„Erholer nach Crashes“|„Abstand zum Hoch“ (L needs|draws 0 head)/)
            ),
            inspect(result)
 

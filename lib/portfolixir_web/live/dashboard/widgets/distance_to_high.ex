@@ -168,7 +168,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DistanceToHigh do
       <table :if={@rows != []} class="data-table widget-distance-table" data-role="distance-table">
         <thead>
           <tr>
-            <th scope="col"><%= gettext("Security") %></th>
+            <th scope="col"><span class="widget-distance-table__label-one-line"><%= gettext("Security") %></span></th>
             <th scope="col" class="num"><%= gettext("52W high") %></th>
             <th scope="col" class="num" colspan={if @bars, do: 2}><%= gettext("Distance") %></th>
             <th scope="col" class="num"><%= gettext("Largest drawdown") %></th>
