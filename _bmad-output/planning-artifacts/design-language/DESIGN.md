@@ -11367,7 +11367,9 @@ compact targets below say what the closing act built.
   `data-form="wide"`), drawn at the item's size on the grid, and the
   compact form (`div.widget__compact`, `data-form="compact"`), the kind's
   own narrow layout at phone type (below). The width class picks which one
-  shows; the page never draws both.
+  shows; the page never draws both. *Replaced by the amendment of 2026-12-11: a sized tile
+  (S, M, L, XL) draws its one form, the wide form, in every class, and the
+  frame draws a compact form for a section („Zeile“, „Ganz“) only.*
 - **The footer** (`footer.widget__foot`): a rule above it, 13 px muted,
   pushed to the frame's foot (`margin-top: auto`); the scope on the left
   (`data-role="widget-scope"`: the view the widget reads, „Alle Depots,
@@ -11438,6 +11440,10 @@ Ziels“ S about 214 px (was 654), „Tops und Flops“ M 409 px (was 1055),
 
 ### The compact type floor *(ADR-0062 §6; board 06)*
 
+*Replaced by the amendment of 2026-12-11 where it says „the compact form“ of a sized
+tile: both narrow classes now draw a sized tile's one form at this step
+of the type tokens; a section's compact form keeps it.*
+
 The compact form is drawn at phone type, the same in the compact and the
 medium class:
 
@@ -11470,6 +11476,11 @@ screens. The walk found „Achtung“ at 11 px in the compact form of
 „Verkaufsrückblick“ (`[data-role='trades-card-excluded']`) and fails it.
 
 ### The three width classes *(ADR-0062 §6; board 06; CSS px stand for the ADR's pt)*
+
+*Replaced by the amendment of 2026-12-11 for the widgets' column of this table: one
+column under a 600 px window, a grid of two units from a 600 px window to
+a 720 px dashboard, the 12-column grid from a 720 px dashboard, a sized
+tile in its one form in each. The menu's column and the rest stand.*
 
 The class is the window's, chosen in CSS by its width (and, for the short
 wide window, its height); nothing of the device is read.
@@ -11576,7 +11587,9 @@ amendment of 2026-11-21; the rest of that amendment stands.
   S side by side, M, L and XL the full width, in the reading order (an S
   after a wider size starts its row); in half the width a row's name and
   figure stand one under the other and the total's figure is 20 px, its
-  currency free to go under it, so no figure is cut.
+  currency free to go under it, so no figure is cut. *Replaced by the amendment of 2026-12-11:
+  under a 600 px window one column; the grid of two units pairs two S
+  that follow one another, and a lone S takes both units.*
 - **A layout stored on Sprint 31's grid is read** as S → S, W → M, M → L,
   T → L and L → XL with its rows doubled, a size its kind no longer takes
   as the nearest it does, and arranged by the edit mode's rule
@@ -11641,6 +11654,8 @@ still draws its own body with the pieces it had.
   them.
 - **The compact class** is the same surface: two S side by side, every
   other size the full width, a hairline between the compact forms.
+  *Replaced by the amendment of 2026-12-11: a hairline between the tiles' one forms; two
+  S share a row only in the grid of two units.*
 - **The edit mode** draws each widget's dashed {colors.accent} outline
   1.5 px inside its cell (offset −3 px), and its controls inside it: the
   handle at the cell's top, in the 16 px above the title (24 px tall with
@@ -11658,6 +11673,9 @@ still draws its own body with the pieces it had.
    where the line does not hold it, the ⓘ, the mark and ⋯ follow under
    it, and the switch takes the line under the head (board 07's phone);
    an S in the compact class sets its title whole on the first line.
+   *Replaced by the amendment of 2026-12-11 where this item and items 3 to 5 say „the
+   compact forms“ of a sized tile: they hold for its one form in both
+   narrow classes.*
 2. **The period mark** (`span.widget__period`): the period alone, „1J“,
    outlined, 12 px, padding 0 6 px; pinned „📌 Max“ in
    {colors.accent} on {colors.accent-soft}; „→ Quartal“ after it where the
@@ -11741,7 +11759,7 @@ footer's link wordings and the wide head's title rule; the rest stands.
 | **Bitcoin-Zyklus** | „… keine Prognose“ behind ⓘ only (2); XL draws the security's chart on the range „Zyklus“, the whole tile wide, its bands labelled; the compact forms keep the card (L3). *Replaced by the amendment of 2026-12-09.* |
 | **Verkaufsrückblick** | the basis behind ⓘ (2); what it leaves out the footer's first line (3). |
 | **Crash-Chart** | the title the kind's alone, the benchmark a line under it (1); the plot fills the tile (L3). |
-| **Erholer nach Crashes** | the switch in the head (9); a bar under every row, scaled to its list's largest; XL three lists side by side (L3). |
+| **Erholer nach Crashes** | the switch in the head (9); a bar under every row, scaled to its list's largest; XL three lists side by side (L3). *Replaced by the amendment of 2026-12-11: a column per window that has an answer.* |
 
 ### The period mark on the wide head
 
@@ -11749,6 +11767,8 @@ Where a kind reads another window than the dashboard's period („1W →
 Woche“), the arrow and the window yield on the wide grid's head, so the
 title keeps its room; they stay for a screen reader, in the mark's
 tooltip, and the ⓘ names the window. The compact forms draw them.
+*Replaced by the amendment of 2026-12-11: under a 720 px dashboard every tile's head draws
+them; a sized tile draws no compact form.*
 
 ### A fixed tile shows what fits *(L3; test/browser/widget_anatomy_test.exs)*
 
@@ -11835,7 +11855,8 @@ width. That amendment's width classes stand: the grid is drawn once the
 dashboard itself is 720 px wide, its rows grow with their head up to a
 900 px dashboard and are a fixed 7rem from there, and narrower the
 widgets stand in two columns from a 600 px window and in one column
-under it.
+under it. *Replaced by the amendment of 2026-12-11: from a 600 px window the grid of two
+units, each sized tile in its one form.*
 
 ### The slots *(`PortfolixirWeb.Dashboard.Widget`: `frame/1`, `short/1`, `companions/1`; `data-slot`)*
 
@@ -11877,7 +11898,8 @@ no list.
   is the grid's `auto` track. **Under 720 px of dashboard there is no
   grid**: each tile places its own slots in the same order, one under
   the other, an S and an M as on the grid, an L and an XL in the kind's
-  compact form where it has one.
+  compact form where it has one. *Replaced by the amendment of 2026-12-11: an L and an XL
+  draw their one form, laid out by board 02's rules.*
 - **Measured** by `test/browser/dashboard_lines.js` on the review seed's
   fresh „Überblick“, „Rücksetzer“ and its stored test dashboards, at
   1200, 834 and 760 px, in Inter and DejaVu Sans: the title, figure and
@@ -11943,10 +11965,10 @@ the section as its screen draws it, its own narrow layout on a phone.
 | Crashes im Vergleich (`crashes`) | L | — | — | h the switch „Im Depot · Katalog“ · b the windows' table: name and dates, the benchmark's fall, the lowest return with its name, „Erholt“ · ft the benchmark, „Alle Fenster →“ *(Replaced by the amendment of 2026-12-09.)* | — |
 | Bitcoin-Zyklus (`bitcoin_cycle`) | L · XL | — | — | b the card „‹Name›-Zyklus“ per security with the cycle view · ft „Ganze Ansicht →“ *(Replaced by the amendment of 2026-12-09.)* | L, and the first security's chart on the range „Zyklus“ with its bands *(Replaced by the amendment of 2026-12-09.)* |
 | Verkaufsrückblick (`sale_review`) | L · Zeile | — | — | no figure: b the five newest closed trades · ft the warning in brief, „Alle Trades →“ | — |
-| Abstand zum Hoch (`distance_to_high`) | L · XL | — | — | no figure: b five held securities by their distance to the 52-week high, with the largest drawdown · ft „Wertpapiere →“ | eight rows |
+| Abstand zum Hoch (`distance_to_high`) | L · XL | — | — | no figure: b five held securities by their distance to the 52-week high, with the largest drawdown · ft „Wertpapiere →“ *(Replaced by the amendment of 2026-12-11.)* | eight rows |
 | Crash-Chart (`crash_chart`) | L · XL | — | — | l the benchmark and its date · b the closes with the windows shaded and named, the first, lowest, highest and last close under them · ft „Alle Fenster →“ *(Replaced by the amendment of 2026-12-09.)* | as L, the full width *(Replaced by the amendment of 2026-12-09.)* |
-| Erholer nach Crashes (`rebounders`) | L · XL | — | — | h the switch „Im Depot · Katalog“ · b the last three ended windows side by side, three rebounders each with their bars · ft „Alle Fenster →“ | five each |
-| Kennzahlen des Portfolios (`key_figures`) | M · Zeile | — | the volatility, the maximum drawdown and the risk-adjusted return side by side · ft „Ganze Ansicht →“ | — | — |
+| Erholer nach Crashes (`rebounders`) | L · XL | — | — | h the switch „Im Depot · Katalog“ · b the last three ended windows side by side, three rebounders each with their bars · ft „Alle Fenster →“ *(Replaced by the amendment of 2026-12-11.)* | five each *(Replaced by the amendment of 2026-12-11.)* |
+| Kennzahlen des Portfolios (`key_figures`) | M · Zeile | — | the volatility, the maximum drawdown and the risk-adjusted return side by side · ft „Ganze Ansicht →“ *(Replaced by the amendment of 2026-12-11.)* | — | — |
 | Klumpenrisiko (`concentration`) | S · Zeile | f the HHI · l its band · c the band's track · ft „Ganze Ansicht →“ | — | — | — |
 | Kennzahlen (`wealth_key_figures`) | S · M · Zeile | f the total incl. cash · l its split into securities and cash · ft „Ganze Ansicht →“ | f as S · l the split in words · c the period's result, TTWROR and IRR | — | — |
 | Beitrag je Position (`contribution`) | L · XL · Zeile | — | — | no figure: b the five largest contributions with their bars · ft „Ganze Ansicht →“ *(Replaced by the amendment of 2026-12-09.)* | the eight largest in two columns of four, each with its start and end value |
@@ -12545,7 +12567,8 @@ L, „Datenqualität“ L, „Abseits des Ziels“ L, „Beitrag je Position“ 
 bars, rule 6), „Kennzahlen des Portfolios“ M. **Sprint 39** builds
 „Abstand zum Hoch“ L, „Erholer nach Crashes“ L and XL, „Kennzahlen des
 Portfolios“ M and the page sections' axis type, with the width classes
-(ADR-0062's amendment of 2026-12-08, point 3).
+(ADR-0062's amendment of 2026-12-08, point 3). *Built: the amendment of
+2026-12-11.*
 
 **The pages that share a drawing changed with it**: Wealth's stacked
 chart (the Value series at *Kategorien* and *Wertpapiere*) and the
@@ -12601,3 +12624,270 @@ width and at 288 px.
   and `wealth_polish.js` (no value on a band, at 1200 and 390 px); and
   `dashboard_lines.js` and `widget_anatomy.js` still pass on every tile
   (plan D-1, criterion 6).
+
+## Amendment 2026-12-11 — A size in every width class, and the last large tiles filled *(Sprint 39 W1 to W5, R1 to R3 and A1, FR-60, idea I65, #1594; ADR-0062's amendments of 2026-12-08, points 2 and 3, and of 2026-12-10, points 1 to 7; board 02 of `mockups/ux-design-2026-12-10-sprint39/`, variant A, as adopted; plan D-1)*
+
+Sprint 39 built what ADR-0062's amendment of 2026-12-08 decided for the
+narrow widths — a size is one content in every width class, the width
+decides only the arrangement — with the six rules of board 02 that the
+amendment of 2026-12-10 made precise. It also filled the three large
+tiles Sprint 38 left, and set two page sections' axes in the chart
+language's type. This amendment says what the build draws, read from the
+code on the sprint branch: `PortfolixirWeb.Dashboard.Widget`
+(`units/1`, `items/3`, `frame/1`, `size_switch/1`), the blocks `S39 W2`,
+`S39 W3`, `S39 W4`, `S39 R1`, `S39 R2` and `S39 A1` of
+`priv/static/app.css` and its rules for the two narrow classes, the
+widgets `distance_to_high.ex`, `rebounders.ex` and `risk_lens.ex`, and
+`SecurityChart`. **Where the build and board 02 differ, the build is
+named below and the code is the truth.** No figure moved: every figure
+is the kind's own read, nothing stored changed, and the API and the MCP
+companion did not change (plan D-6; the amendment of 2026-12-10,
+point 8).
+
+**It replaces**, each marked „*Replaced by the amendment of
+2026-12-11*“ at its place, every line that gives a sized tile a compact
+form or the middle class two columns of them:
+
+- of 2026-11-21, the body „in two forms“, the compact type floor's „the
+  compact form“ of a sized tile, and the widgets' column of „The three
+  width classes“ (compact: one column of compact forms; medium, 600 to
+  999 px: two columns of compact forms, filled column by column);
+- of 2026-11-25, „The compact class sets the families as a phone's home
+  screen“;
+- of 2026-11-26, „The compact class is the same surface … a hairline
+  between the compact forms“, the anatomy's „In the compact forms“
+  (items 1, 3, 4 and 5), the period mark's „The compact forms draw them“,
+  and in „Kind by kind“ „Erholer nach Crashes“ XL's three lists side by
+  side;
+- of 2026-12-03, the classes' „two columns from a 600 px window“, „an L
+  and an XL in the kind's compact form where it has one“, and the content
+  table's cells for „Abstand zum Hoch“ L, „Erholer nach Crashes“ L and XL
+  and „Kennzahlen des Portfolios“ M.
+
+**What stays: a section („Zeile“, „Ganz“) keeps its narrow form** — its
+table as a list, the section's own phone layout (`.widget__compact`,
+drawn by `Widget.frame/1` for a section only). A section has no size
+that decides its content, and the trial drew four of the six sections
+of „Bestände“ past their tile's edge in the grid's form; the pass that
+adds widgets (idea I60) reworks them (the amendment of 2026-12-10,
+point 7). The 2026-11-26 lines on „Zeile“'s compact form therefore stand.
+The kinds' compact slots, their CSS and their strings, which no sized
+tile draws any more, go with Sprint 39 W6.
+
+### The three width classes, as built *(ADR-0062 §6; the amendment of 2026-12-08, point 3)*
+
+| Class | Where | The tiles |
+|---|---|---|
+| **one column** | under a 600 px window (`@container dashboard (width < 720px)`, no `@media (width >= 600px)`) | each tile the full width and as high as its content, one under the other in the stored reading order |
+| **a grid of two units** | from a 600 px window to a 720 px dashboard (`@media (width >= 600px)` inside `@container dashboard (width < 720px)`) | `grid-template-columns: repeat(2, minmax(0, 1fr))`; every tile spans 2, a tile with `data-units="1"` spans 1; each row as high as its content, in the reading order |
+| **the 12-column grid** | from a 720 px dashboard (`@container dashboard (width >= 720px)`) | unchanged: each tile at its `col` and `row` with its size's span, fixed 7rem rows |
+
+- **The class is the dashboard's width and the window's**, never the
+  device's. A 960 px window with the sidebar open gives a dashboard under
+  720 px, so the grid of two units; a folding phone opened shows the same
+  sizes as closed.
+- **Every sized tile (S, M, L, XL) draws its one form in every class**:
+  the grid's form, `.widget__wide`, with its parts in their `data-slot`s.
+  The frame draws no compact form for it. Under a 720 px dashboard there
+  is no subgrid and no fixed row: **each tile is as high as its content**,
+  and its slots stand one under the other in the anatomy's order.
+- **The pairing** (`Widget.units/1`, a pure function over the stored
+  sizes in reading order, no device read): two S that follow one another
+  get 1 and 1; any other S gets 2; an M, an L, an XL and a section get 2
+  and end a run of S. `Widget.items/3` puts the result on each item and
+  the frame writes it as `data-units`. Five S in a row are 1, 1, 1, 1, 2.
+- **The phone's type step in both narrow classes** (rule 6 below): a
+  sized tile's one form carries the step the compact forms had.
+- **One stored layout** (#1481): the narrow classes read it in its
+  reading order; no phone-only order is stored.
+
+### Board 02's six rules, as built *(the amendment of 2026-12-10, points 1 to 6)*
+
+Every rule sits under `@container dashboard (width < 720px)`, so the
+12-column grid is untouched. A rule that asks a tile's width asks
+`@container tile (width < 404px)`: the body slot is the `tile` container
+(Sprint 38 K1), and a 440 px tile has a 404 px body (18 px of padding a
+side).
+
+1. **A list's count is its size's**, in every class. „Tops und Flops“ L
+   shows seven and seven at 393 px as at 1200 px, M three and three;
+   „Beitrag je Position“ L six, XL eight; „Abstand zum Hoch“ L nine, XL
+   eight; „Erholer nach Crashes“ up to seven a window (three where an L
+   holds three windows). A switch a kind keeps chooses **one body in
+   every class**: „Kursrendite · Beitrag“ of „Tops und Flops“ L takes the
+   line under the title off the grid, two options of 44 px, the chosen
+   one filled with the accent as `.widget-switch` is; „Im Depot ·
+   Katalog“ of „Erholer nach Crashes“ and „Crashes im Vergleich“ the
+   same. Board 04's margin note of three and three is withdrawn.
+2. **A plot off the grid is 56 % of its tile's width high**, at least
+   160 px and at most 280 px. A registered length `--plot-off-grid`
+   (`@property`, inherited as pixels) is computed on an L or XL tile as
+   `clamp(160px, calc(0.56 * (100cqi - 2 * var(--surface-hairline))),
+   280px)` — the tile's width, since an L and an XL take the whole
+   grid in both narrow classes — and `.chart-plot` in such a tile takes
+   it as its height; the plot's own slot (`[data-plot-slot]`) is as high
+   as the plot, never stretched by a legend beside it. A 359 px tile
+   (393 px window) gives 201 px, a 664 px tile (700 px) 280 px. It
+   reaches „Gesamtwert“ L, „Wertentwicklung“ L and XL (the stacked
+   chart's cell carries `data-plot-slot`), „Crash-Chart“ L and XL and
+   „Bitcoin-Zyklus“ L and XL. An S's and an M's miniature keep their
+   height. On the grid the chart language's rule 8 stands: a plot fills
+   its fixed tile.
+3. **A table under 440 px of tile is rows**: the name on one line, the
+   leading figure beside it, the other figures on a second line; no
+   column a size shows on the grid is dropped in another class.
+   „Allokation und Drift“ L keeps Ist, Soll and Drift on a category's
+   first line and its „≈ zum Soll“ on a second, at the right, the head
+   mirrored; the deeper rows keep their amounts on their second line, and
+   the note stays. „Crashes im Vergleich“ L draws a window's row as two
+   lines of two cells (the window and the benchmark, then the lowest and
+   „Erholt“), the head mirrored. „Abstand zum Hoch“ L and XL draw the
+   name and the distance, the bar across, then „52W-Hoch“ and „max.
+   Rückgang“ with their labels, and no table head. „Abseits des Ziels“ L
+   sets the category with its drift on one line, the amount on the
+   second, the drift bar under the row.
+4. **What stands side by side stands one under the other under 440 px of
+   tile**, in the order it is read: the halves of „Tops und Flops“ L and
+   M („Höchste“ over „Niedrigste“); „Beitrag je Position“ XL in one
+   column, each row's value course („100.000,00 → 129.000,00 EUR“) on its
+   second line; „Erholer nach Crashes“' columns, each the body's width;
+   a plot and its legend (the stacked chart, the crash chart's legend);
+   „Bitcoin-Zyklus“ XL's bands over its cycle. A name in such a row
+   stays on one line, cut with „…“ and whole in its tooltip.
+5. **A lone S takes both units** in the grid of two units: two S that
+   follow one another share a row, an S with no S beside it would leave a
+   hole, so it spans both (`data-units` 2). The reading order stays in
+   every case.
+6. **The phone's type** stays in both narrow classes, now on a tile's
+   one form: text 16 px (a figure's sub-line and a note 15 px), the
+   figures 28, 30 and 22 px through `--widget-figure-s`, `-m` and
+   `-secondary`, nothing under 12 px (the two 11 px labels of the grid,
+   the halves' heads of „Tops und Flops“ L and the currency of „≈ zum
+   Soll“, reach 12 px), targets of 44 px each way.
+
+### The size switch, in every class *(ADR-0062 §7 as amended on 2026-12-08, point 3; Sprint 39 W5)*
+
+- **The edit mode offers the size switch on every sized tile whose kind
+  takes more than one size, at every width** (`Widget.size_switch/1`,
+  drawn by `Widget.frame/1`; its event `edit_resize`, the width-blind
+  `Dashboard.Edit.resize/3`). Since a size is one content in every class,
+  a size changes the tile in place there too, its note („‹Titel› ist jetzt L“)
+  and „Rückgängig“ the frame's as on the grid.
+- **In the two narrow classes it stands under the tile's footer**, at its
+  right end, in the tile's flow (`align-self: flex-end`), each size a
+  44 px target; after a resize the focus goes to the new size. On the
+  12-column grid nothing changed: the switch at the foot's right end.
+- **The handle drags on the 12-column grid only**; under a 720 px
+  dashboard it is hidden and ↑ and ↓ („nach oben“, „nach unten“) move a
+  tile by one in the reading order, said with its position. „Fertig“
+  stores the order, which the grid then draws.
+
+### The three tiles' cells *(ADR-0062's amendment of 2026-12-08, point 2; Sprint 39 R1 to R3)*
+
+The cells below replace those of the amendment of 2026-12-03 for these
+kinds and sizes. Every figure is the kind's own read: „Erholer nach
+Crashes“ asks its existing ranking for `limit: 7` where it asked for
+five, and nothing is computed anew.
+
+| Kind (`key`) | Size | Figure · line | Companions | Body | Footer |
+|---|---|---|---|---|---|
+| Abstand zum Hoch (`distance_to_high`) | L | — | — | **nine** held securities, the farthest below their high first: each name on one line (a `bdi` cut with „…“, whole in its tooltip), the distance with a signed **bar from zero** (`Widget.bar` with `zero: :start`, the largest listed filling 90 %), „52W-Hoch“ and „Größter Rückgang“; a security with no 52-week high last, „—“ for its figures and no fill; under a 404 px body two lines a row (rule 3) | „26 weitere in der Liste · Kurse in EUR“ — the currency named only where every listed high is in it, else each high keeps its own —; „Wertpapiere →“ |
+| Abstand zum Hoch (`distance_to_high`) | XL | — | — | eight rows, the table as before with the head „52W-Hoch“, no bar; under a 404 px body two lines a row | as L |
+| Erholer nach Crashes (`rebounders`) | L · XL | — | — | the switch „Im Depot · Katalog“ in the head; **a column per window that has an answer**, of the last three windows whose fall has ended, newest first, sharing the body's whole width whatever their count (`minmax(0, 1fr)` tracks, each column a subgrid of heading, span line and rows); a heading „Nach „‹Fenster›““ on one line, the span „3 Monate ab dem eigenen Tief“ (a list still inside its three months „bis heute gemessen, vollständig am ‹Datum›“); up to **seven** rebounders a column, **three** where an L holds three windows, each with its bar; „mehrfach“ marks a name in more than one drawn column. A window no security answered draws no column; where none answered, the tile says „Kein Wertpapier lieferte einen Wert.“ | the scope („… · keine Prognose“), „Alle Fenster →“ |
+| Kennzahlen des Portfolios (`key_figures`) | M | **the volatility** over a year, by the Risk tab's read · „Volatilität p. a. · tägliche Renditen · 1J“ | „Max. Rückgang“ and „Risikoadjustierte Rendite“ (`Widget.companions/1`) | — | „Ganze Ansicht →“ |
+
+- **„Kennzahlen des Portfolios“ M below a metric's minimum** draws the
+  existing empty state, „nicht berechenbar“, and what the read had and
+  needed („5 von 20 Beobachtungen“) on the line after the basis; an
+  undefined risk-adjusted return says „undefiniert — Volatilität ist 0“.
+  Each figure keeps its computation basis in the API payload and on the
+  tile (the line and the ⓘ); `metrics_carry_no_verdict_test.exs` walks
+  the M.
+
+**Where the build differs from the boards** (each decided by its story,
+its reason in its commit; plan D-4):
+
+- „Abstand zum Hoch“: the bar's zero stands at the track's start in both
+  arrangements, as board 02 draws it under 440 px (board 03 drew the
+  grid's bar centred): a distance is never above zero, so a centred zero
+  would leave half the track unused. Nine rows fit 462 × 448 px in Inter
+  and in DejaVu Sans. XL keeps its table and draws no bar. „Kurse in
+  EUR“ is said only where every listed high is in that currency, since
+  the read gives each security its own.
+- „Erholer nach Crashes“: **on the 12-column grid the columns stand side
+  by side at every width** — an L at an 834 px window is 395 px (a
+  359 px body), and its fixed height cannot hold two windows of seven one
+  under the other; off the grid a body under 404 px stacks them, as
+  rule 4 asks. In an L of 395 px with three windows a column is 109 px,
+  and a row marked „mehrfach“ puts its figure on a second line, whole.
+  „3 Monate ab dem eigenen Tief“ stands under an ended window's name, as
+  board 03's XL draws it, so the columns' rows share their first line.
+- „Kennzahlen des Portfolios“ M: the companions are named as the tab
+  names the same figures, „Max. Rückgang“ and „Risikoadjustierte
+  Rendite“, not the board's „Max. Drawdown“ and „Risikoadj. Rendite“, so
+  one figure has one name (flip: „Begriffe wie im Board“).
+- „Allokation und Drift“ L: the amount goes to the second line,
+  right-aligned under Drift; the deeper rows' column is `minmax(9.5em,
+  max-content)` in every class, so a large amount with its „EUR“ stays in
+  its box and the name gives way. The 340 and 300 px rules of 2026-12-03
+  („Left out, never cut“, item 4) and of 2026-12-09 hold on the grid
+  only, where a 12-column tile can be that narrow.
+- „Crashes im Vergleich“ L: two by two cells, since its first cell is a
+  window's name with its dates; on the grid a narrow body still leaves
+  „Erholt“, then the lowest, out whole, as the amendment of 2026-12-09
+  says.
+- „Abseits des Ziels“ L: a long name gives way with „…“ in every class
+  and the drift bar takes the rest, 24 px at least.
+- „Bitcoin-Zyklus“ XL: Sprint 38 K5's switch of the bands at a 560 px
+  body stays; under a 440 px tile (a 323 px body at 393 px) they already
+  stand over the cycle.
+
+### The page sections' axes in the gutter *(Sprint 39 A1; the chart language, rules 4 and 5)*
+
+The return chart of the section „Wertentwicklung“ (on „Bestände“, and as
+a dashboard section) and the comparison of „Vergleich gegen einen
+Snapshot“ (on „Snapshots“) set their axis in 9 px monospace inside the
+SVG, and under 760 px of chart moved the values onto the plot. They now
+read in the interface's type: `SecurityChart`, the one shared chart,
+takes `axis: :gutter` beside its default `:svg`. With it the values are
+HTML in a gutter at the plot's left, as wide as the widest, and the
+dates under the plot, in ChartPlot's classes (`chart-plot__value`,
+`chart-plot__date`, `chart-plot__sizer`), at `--chart-type` in
+`--chart-text` with tabular figures; the SVG draws no text and is
+stretched to the area between them (`preserveAspectRatio="none"`,
+strokes non-scaling), so each value stands at its hairline's height. The
+axis-break mark (I43) is HTML at the plot's lower left. The values are
+the SVG axis' own ticks: no figure moved. Wealth's page and the security
+page keep `:svg` and J5 A's axis. The section's levels „Kategorien“ and
+„Wertpapiere“ in % (`StackedChart.lines/1`) are not on the language yet.
+
+### The gates
+
+- **`test/browser/dashboard_widths.js`** (`dashboard_widths_test.exs`),
+  the gate of the narrow classes, on „Überblick“ and four size dashboards
+  that hold every kind in every grid size, in Inter and in DejaVu Sans:
+  one column at 375, 393 and 440 px (each tile the full width and as high
+  as its content, in the stored order, its one form and no compact form,
+  nothing outside it, no plot's values across each other, nothing under
+  12 px, 44 px targets, no sideways scroll); two units at 640 and 700 px
+  and at 960 px beside the sidebar (the pairing checked against the
+  walk's own pairing of the stored sizes); **one content**: for every
+  sized tile the shown `data-slot`s, the figure's text, the rows, and
+  each table column's and list row's figures are the same at 393, 700
+  and 1200 px (48 tiles compared). Its attack mode draws each break and
+  sees it named. Its list of tiles a later story would fix ends empty.
+- **`test/browser/dashboard_lists.js`**: the lists' counts and their
+  rules at 1200, 834, 760, 700 and 393 px and in a 288 px body —
+  one ranking per switch position, halves one under the other under a
+  404 px body, names on one line in cells of 120 px or more, „Abstand
+  zum Hoch“ L's nine rows, „Erholer nach Crashes“' columns side by side
+  or stacked.
+- **`test/browser/chart_language.js`** at 700 × 900 and 393 × 852 too:
+  the plot's height off the grid (rule 2), nothing beside a plot in a
+  tile under 440 px, and on every plot no text over another and no axis
+  value or date in the drawing area; the page sections' charts in a
+  „Zeile“ item are measured by every rule a row's plot is.
+- **`test/browser/dashboard_edit.js`**, mode „classes“: at 700 and
+  393 px every sized tile whose kind takes more than one size shows its
+  size switch, each size 44 px, no handle, ↑ and ↓; a size set changes
+  the tile in place; the stored order reaches the grid.

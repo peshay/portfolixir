@@ -522,17 +522,125 @@ defmodule Portfolixir.DashboardsDocsTest do
   end
 
   # The marker stands within a few lines after the replaced line.
-  defp replaced_after?(text, anchor) do
+  defp replaced_after?(text, anchor, date \\ "2026-12-09") do
     case String.split(text, anchor, parts: 2) do
       [_, rest] ->
         rest
         |> String.slice(0, 900)
-        |> String.contains?("Replaced by the amendment of 2026-12-09")
+        |> String.contains?("Replaced by the amendment of #{date}")
 
       _absent ->
         false
     end
   end
+
+  @narrow_expected [
+    "`Widget.units/1`",
+    "`data-units`",
+    "`@container dashboard (width < 720px)`",
+    "`@media (width >= 600px)`",
+    "`@container tile (width < 404px)`",
+    "`--plot-off-grid`",
+    "`Widget.size_switch/1`",
+    "`SecurityChart`",
+    "`axis: :gutter`",
+    "`test/browser/dashboard_widths.js`",
+    "`test/browser/dashboard_lists.js`",
+    "`test/browser/dashboard_edit.js`",
+    "`test/browser/chart_language.js`",
+    "1. **A list's count is its size's",
+    "2. **A plot off the grid is 56 % of its tile's width high",
+    "3. **A table under 440 px of tile is rows",
+    "4. **What stands side by side stands one under the other under 440 px of tile",
+    "5. **A lone S takes both units",
+    "6. **The phone's type",
+    "| Abstand zum Hoch (`distance_to_high`) | L |",
+    "| Abstand zum Hoch (`distance_to_high`) | XL |",
+    "| Erholer nach Crashes (`rebounders`) | L · XL |",
+    "| Kennzahlen des Portfolios (`key_figures`) | M |",
+    "„52W-Hoch“",
+    "„Kurse in EUR“",
+    "„3 Monate ab dem eigenen Tief“",
+    "„Volatilität p. a. · tägliche Renditen · 1J“",
+    "„Max. Rückgang“",
+    "„Risikoadjustierte Rendite“",
+    "a section („Zeile“, „Ganz“) keeps its narrow form"
+  ]
+
+  @narrow_anchors [
+    "The width class picks which one shows; the page never draws both.",
+    "### The compact type floor *(ADR-0062 §6; board 06)*",
+    "### The three width classes *(ADR-0062 §6; board 06; CSS px stand for the ADR's pt)*",
+    "**The compact class sets the families as a phone's home screen**",
+    "a hairline between the compact forms.",
+    "**In the compact forms** (compact and medium class, 44 px targets)",
+    "the ⓘ names the window. The compact forms draw them.",
+    "| **Erholer nach Crashes** | the switch in the head (9);",
+    "narrower the widgets stand in two columns from a 600 px window and in one column under it.",
+    "an L and an XL in the kind's compact form where it has one.",
+    "| Abstand zum Hoch (`distance_to_high`) | L · XL |",
+    "| Erholer nach Crashes (`rebounders`) | L · XL |",
+    "| Kennzahlen des Portfolios (`key_figures`) | M · Zeile |"
+  ]
+
+  # User story (Sprint 39 D1; ADR-0062's amendments of 2026-12-08, point 3,
+  # and of 2026-12-10; board 02 of ux-design-2026-12-10-sprint39; the
+  # Sprint 39 plan's row D1):
+  # As the designer or the agent who builds the next widget pass,
+  # I want DESIGN.md to carry the three width classes as Sprint 39 built
+  # them, board 02's six rules, the size switch in every class, the three
+  # tiles' cells and the page sections' axes, with every earlier line that
+  # gives a sized tile a compact form marked at its place,
+  # so that one spec says how a size arranges itself on a phone, and no
+  # older line says a sized tile draws another content there.
+  #
+  # Acceptance criteria:
+  # - DESIGN.md has the amendment of 2026-12-11, „A size in every width
+  #   class, and the last large tiles filled“, naming the pairing
+  #   (`Widget.units/1`, `data-units`), the class queries, the plot's
+  #   off-grid length, the tile query of 404 px, the size switch, the six
+  #   rules, the three tiles' cells with their German words, the gutter
+  #   axis and the walks that hold them, and saying that a section keeps
+  #   its narrow form.
+  # - Each earlier line that gives a sized tile a compact form, or the
+  #   middle class two columns of them, carries „Replaced by the amendment
+  #   of 2026-12-11“ at its place, and so do the content table's three
+  #   cells it replaces.
+  # - The check's own attack: the tile query written as 440 px, and the
+  #   markers taken out, are each named.
+  test "DESIGN.md carries the narrow classes, board 02's six rules and the three tiles, and marks the compact forms it replaces" do
+    whole = normalized(@design)
+    design = narrow_amendment(whole)
+
+    assert narrow_gaps(design) == [], inspect(narrow_gaps(design))
+    assert narrow_marker_gaps(whole) == [], inspect(narrow_marker_gaps(whole))
+
+    attack =
+      String.replace(
+        design,
+        "`@container tile (width < 404px)`",
+        "`@container tile (width < 440px)`"
+      )
+
+    assert "`@container tile (width < 404px)`" in narrow_gaps(attack)
+
+    unmarked = String.replace(whole, "Replaced by the amendment of 2026-12-11", "Amended")
+    assert narrow_marker_gaps(unmarked) == @narrow_anchors
+  end
+
+  defp narrow_amendment(text) do
+    from =
+      "## Amendment 2026-12-11 — A size in every width class, and the last large tiles filled"
+
+    assert text =~ from, "DESIGN.md has no #{from}"
+    [_, rest] = String.split(text, from, parts: 2)
+    rest
+  end
+
+  defp narrow_gaps(design), do: Enum.reject(@narrow_expected, &String.contains?(design, &1))
+
+  defp narrow_marker_gaps(whole),
+    do: Enum.reject(@narrow_anchors, &replaced_after?(whole, &1, "2026-12-11"))
 
   defp content_amendment do
     text = normalized(@design)
