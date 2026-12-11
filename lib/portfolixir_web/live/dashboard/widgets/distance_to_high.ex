@@ -202,18 +202,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DistanceToHigh do
       <:foot :if={@hidden > 0 or @currency}>
         <span data-role="distance-foot"><span :if={@hidden > 0} data-role="distance-more"><%= ngettext("%{count} more in the list", "%{count} more in the list", @hidden) %></span><%= if @hidden > 0 and @currency, do: " · " %><span :if={@currency} data-role="distance-currency"><%= gettext("prices in %{currency}", currency: @currency) %></span></span>
       </:foot>
-      <:compact>
-        <Widget.row
-          :for={row <- @rows}
-          href={"/securities/#{row.security_id}"}
-          data-compact-role="distance-row"
-          data-security-id={row.security_id}
-        >
-          <:name><%= row.name %></:name>
-          <:sub><%= gettext("Largest drawdown %{value}", value: percent(row.drawdown)) %></:sub>
-          <:figure><span class={sign_class(row.distance)}><%= percent(row.distance) %></span></:figure>
-        </Widget.row>
-      </:compact>
     </Widget.frame>
     """
   end

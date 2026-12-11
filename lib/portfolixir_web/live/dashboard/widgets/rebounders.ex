@@ -223,18 +223,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Rebounders do
           </ol>
         </section>
       </div>
-      <:compact>
-        <%= for list <- @lists, entry <- list.entries do %>
-          <Widget.row href="/risk" data-compact-role="rebounder" data-key={list.key} data-security-id={entry.security_id}>
-            <:name><%= entry.name %></:name>
-            <:sub>
-              <%= gettext("After “%{window}”", window: list.name || gettext("unnamed")) %>
-              <span :if={MapSet.member?(@repeated, entry.name)}> · <%= gettext("several") %></span>
-            </:sub>
-            <:figure><span class={sign_class(entry.return)}><%= percent(entry.return) %></span></:figure>
-          </Widget.row>
-        <% end %>
-      </:compact>
     </Widget.frame>
     """
   end

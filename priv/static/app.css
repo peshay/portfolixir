@@ -14593,11 +14593,10 @@ dialog.merge-dialog {
    sidebar leaves the card that little) it stacks the two rankings, the
    price return first (A1); the bar leaves under 560 px, as the drift bar
    does everywhere. --- */
-/* The container is the card's wide and compact forms, not the card: on
-   the grid the card is a subgrid (Sprint 34 G1), which no containment may
-   break. The head's switch, drawn on the grid only, keeps its width. */
-.movers > .widget__wide,
-.movers > .widget__compact {
+/* The container is the card's form, not the card: on the grid the card
+   is a subgrid (Sprint 34 G1), which no containment may break. The head's
+   switch keeps its width. */
+.movers > .widget__wide {
   container: movers / inline-size;
 }
 
@@ -15203,16 +15202,6 @@ a.widget-row:hover .widget-row__label {
   font-weight: 400;
 }
 
-/* A second line of a row's sub-line (the crash widget's lowest entry,
-   Sprint 31 UAT, finding 3); a figure in it never breaks. */
-.widget-row__line {
-  display: block;
-}
-
-.widget-row__nowrap {
-  white-space: nowrap;
-}
-
 .widget-total {
   display: grid;
   gap: var(--space-1);
@@ -15231,15 +15220,6 @@ a.widget-row:hover .widget-row__label {
 .widget-total__figure .value-suffix {
   margin-left: var(--space-1);
   font-size: 15px;
-}
-
-.widget__compact h3 {
-  margin: var(--space-2) 0 0;
-  color: var(--color-text-muted);
-  font-size: 13px;
-  font-weight: 650;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
 }
 
 /* „Fällig“ at S (Sprint 31 closing act; board 02 ⑨); its basis is the
@@ -15297,41 +15277,6 @@ a.widget-row:hover .widget-row__label {
   cursor: pointer;
 }
 
-/* „Tops und Flops“ compact: „Höchste“ and „Niedrigste“ as a two-way
-   switch the browser holds (board 06). */
-.movers-compact__switch {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-}
-
-.movers-compact__switch .segmented-control__option {
-  justify-content: center;
-  min-height: 44px;
-  font-size: 15px;
-}
-
-.movers-compact__switch input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.movers-compact__switch .segmented-control__option:has(input:checked) {
-  background: var(--color-bg-elevated);
-  color: var(--color-text);
-  box-shadow: var(--shadow-sm);
-}
-
-.movers-compact__switch .segmented-control__option:has(input:focus-visible) {
-  outline: 2px solid var(--color-accent);
-  outline-offset: -2px;
-}
-
-.movers-compact:has(input[value="highest"]:checked) [data-half="lowest"],
-.movers-compact:has(input[value="lowest"]:checked) [data-half="highest"] {
-  display: none;
-}
-
 /* The two narrow classes (ADR-0062's amendment of 2026-12-08, point 3,
    and of 2026-12-10, points 5 to 7; board ux-design-2026-12-10-sprint39/02;
    Sprint 39 W1). Under a 720 px dashboard a sized tile (S, M, L, XL) draws
@@ -15378,11 +15323,6 @@ a.widget-row:hover .widget-row__label {
   }
 
   .dashboard-grid > .dashboard-widget > .widget__wide .widget-figure__sub {
-    font-size: 15px;
-  }
-
-  .dashboard-grid > .dashboard-widget > .widget__wide .widget-compact-note {
-    color: var(--color-text-muted);
     font-size: 15px;
   }
 
@@ -17897,15 +17837,9 @@ a.widget-row:hover .widget-row__label {
   margin-left: var(--space-1);
 }
 
-.widget-drift-hint,
-.widget-compact-note {
+.widget-drift-hint {
   margin: 0;
   font-size: 13px;
-}
-
-.widget__compact .widget-compact-note {
-  color: var(--color-text-muted);
-  font-size: 15px;
 }
 
 .widget-switch {

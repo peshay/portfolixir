@@ -26,7 +26,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Crashes do
   rows, each two lines: the window's name and the lowest security's name
   on one line each, a name slot that gives way whole in its tooltip, the
   dates and the lowest's figure on the second (board 01 found the names
-  broken into three and four lines). The compact form lists up to eight.
+  broken into three and four lines). One form in every width class
+  (ADR-0062's amendment of 2026-12-08, point 3; Sprint 39 W4, W6).
 
   **A departure from the board:** board ① draws „Depot heute“ and „Tage“
   per window; no read answers either (a depot's return over a window is no
@@ -164,7 +165,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Crashes do
   attr(:universe, :string, required: true)
   attr(:card, :any, required: true, doc: "nil while the read runs, :error, or `read/1`'s answer")
 
-  @doc "The widget „Crashes im Vergleich“ with its switch and its compact form."
+  @doc "The widget „Crashes im Vergleich“ with its switch."
   def widget(assigns) do
     ready = match?(%{state: :ok}, assigns.card)
     windows = if ready, do: assigns.card.windows, else: []
@@ -296,24 +297,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Crashes do
           </tr>
         </tbody>
       </table>
-      <:compact>
-        <Widget.row
-          :for={window <- @windows}
-          href="/risk"
-          data-compact-role="crash-window"
-          data-key={window.key}
-        >
-          <:name><%= window.name || gettext("unnamed") %></:name>
-          <:sub>
-            <%= dates(window) %>
-            <span :if={window.lowest} class="widget-row__line" data-role="crash-lowest-line">
-              <%= lowest_line(@universe, window.lowest.name) %>
-              <span class="widget-row__nowrap"><%= percent(window.lowest.return) %></span>
-            </span>
-          </:sub>
-          <:figure><span class={sign_class(window.benchmark_return)}><%= percent(window.benchmark_return) %></span></:figure>
-        </Widget.row>
-      </:compact>
     </Widget.frame>
     """
   end
@@ -332,13 +315,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Crashes do
 
   defp lowest_label("held"), do: gettext("Lowest in the depot")
   defp lowest_label("catalogue"), do: gettext("Lowest in the catalogue")
-
-  # The compact form names its second figure as the wide column does: the
-  # lowest single security, not the depot's own return (Sprint 31 UAT,
-  # finding 3). It stands on a line of its own under the window's dates,
-  # where a long name wraps; the percentage never breaks.
-  defp lowest_line("held", name), do: gettext("Lowest in the depot: %{name}", name: name)
-  defp lowest_line("catalogue", name), do: gettext("Lowest in the catalogue: %{name}", name: name)
 
   # A window's dates in the table (board 03): from its start to its low,
   # the start without its year where the low is in the same year and the
