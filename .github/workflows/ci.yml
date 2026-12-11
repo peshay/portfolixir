@@ -333,8 +333,13 @@ jobs:
     # privacy walk took as long on the branch as on `main` (1257 s and
     # 1259 s), and the chart-language walk was cut from 125 s to 72 s
     # (measuring both themes on one page) before the limit was raised
-    # (the Sprint 38 closing act).
-    timeout-minutes: 40
+    # (the Sprint 38 closing act). Sprint 39 M2 found the privacy walk's
+    # time in opening every page once per theme and read both themes on
+    # one page (1,095 s to 687 s on one machine, the same 1,332 reads and
+    # the same 2,178 leaks named under attack); the job then ran in 21.5
+    # to 29.5 minutes on all nine of the sprint PR's heads, its own new
+    # walks in, so the limit is back at 35 (plan D-1, criterion 8).
+    timeout-minutes: 35
 
     services:
       db:
