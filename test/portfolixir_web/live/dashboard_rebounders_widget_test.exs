@@ -188,7 +188,9 @@ defmodule PortfolixirWeb.DashboardReboundersWidgetTest do
   #   &universe=held&limit=7's at its place.
   # - Two windows: two columns of seven at L and at XL, newest first.
   # - Three windows: three columns, three rows each at L and seven at XL.
-  # - The tile's read asks the ranking for seven rows.
+  # - The tile's read asks the ranking for seven rows, and the widget
+  #   catalogue (GET /api/v1/widgets, `source.note`) says the same seven
+  #   (Sprint 39 closing act: it still said `limit=5`).
   # - An ended window's column says its span as the ranking's basis does:
   #   to three months after the window's trough (Sprint 39 closing act;
   #   „ab dem eigenen Tief“ named a span the ranking does not measure).
@@ -210,6 +212,14 @@ defmodule PortfolixirWeb.DashboardReboundersWidgetTest do
              Rebounders.read("held").lists
 
     assert length(entries) == 7
+
+    note =
+      api("/api/v1/widgets")["widgets"]
+      |> Enum.find(&(&1["key"] == "rebounders"))
+      |> get_in(["source", "note"])
+
+    assert note =~ "limit=7"
+    refute note =~ "limit=5"
   end
 
   test "two windows draw two columns of seven at L and XL", %{conn: conn} do

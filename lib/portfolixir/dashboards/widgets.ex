@@ -430,8 +430,8 @@ defmodule Portfolixir.Dashboards.Widgets do
       key: "rebounders",
       title: "Rebounders after crashes",
       group: "risk",
-      # Sprint 32 S5 (I61; board 11 ⑤; D-15): the rebounders' lists of the
-      # last three ended crash windows side by side; L three rows, XL five.
+      # Sprint 32 S5 (I61; board 11 ⑤; D-15) and Sprint 39 R2: a column per
+      # answered window of the last three; seven rows (an L of three: three).
       sizes: ~w(L XL),
       source: %{
         routes: [
@@ -443,7 +443,7 @@ defmodule Portfolixir.Dashboards.Widgets do
         note:
           "The three newest windows of GET /api/v1/crashes whose fall has ended, each its " <>
             "list=rebounders over universe=view:<id> (the widget's view; held without one) " <>
-            "or universe=catalogue, limit=5; a name in more than one list is marked by name " <>
+            "or universe=catalogue, limit=7; a name in more than one list is marked by name " <>
             "only, nothing scored across the windows."
       },
       period: :none,
