@@ -83,15 +83,13 @@ const DASHBOARDS = args.dashboards || ["/"];
 // and „Bitcoin-Zyklus“ XL stand whole here, so they are not listed;
 // chart_language.js measures their plots' height off the grid (W2), and
 // W2 took „Gesamtwert“ L and „Wertentwicklung“ L off. Three tiles
-// outside the eleven break on this seed and are listed with the story
-// whose row names them: „Abseits des Ziels“ L (its rows leave the tile
+// outside the eleven broke on this seed and were listed with the story
+// whose row names them: „Abseits des Ziels“ L (its rows left the tile
 // under 440 px), „Allokation und Drift“ L (its table at 440 px in DejaVu
-// Sans) and „Kennzahlen des Portfolios“ M (a label in DejaVu Sans).
+// Sans) and „Kennzahlen des Portfolios“ M (a label in DejaVu Sans). W3
+// took „Tops und Flops“ L, „Beitrag je Position“ XL and „Abseits des
+// Ziels“ L off (dashboard_lists.js measures the lists' arrangement).
 const PENDING = {
-  // Lists and halves (W3).
-  "movers/L": "W3",
-  "contribution/XL": "W3",
-  "off_target/L": "W3",
   // Tables as rows (W4).
   "allocation_drift/L": "W4",
   // Lane R.

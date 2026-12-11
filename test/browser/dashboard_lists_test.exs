@@ -157,7 +157,13 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
             "settings" => %{}
           },
           %{"kind" => "rebounders", "size" => "L", "col" => 7, "row" => 5, "settings" => %{}},
-          %{"kind" => "rebounders", "size" => "XL", "col" => 1, "row" => 9, "settings" => %{}}
+          %{"kind" => "rebounders", "size" => "XL", "col" => 1, "row" => 9, "settings" => %{}},
+          # Sprint 39 W3: „Beitrag je Position“ XL, its eight rows with
+          # their value course, off the grid in one column.
+          %{"kind" => "contribution", "size" => "XL", "col" => 1, "row" => 13, "settings" => %{}},
+          # „Tops und Flops“ M, its three and three arranged by the same
+          # rule.
+          %{"kind" => "movers", "size" => "M", "col" => 1, "row" => 17, "settings" => %{}}
         ]
       })
 
@@ -205,6 +211,26 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
   #   With that window gone, the three newest all answer: three columns,
   #   three rows each at L and seven at XL, side by side on the grid and
   #   one under the other under 440 px.
+  # - At every window one ranking is drawn, the one the switch chose.
+  #
+  # User story (Sprint 39 W3; ADR-0062's amendment of 2026-12-10, points
+  # 1 and 4; board 02 of ux-design-2026-12-10-sprint39, rules 1 and 4):
+  # As the operator reading the lists on a phone or an unfolded phone,
+  # I want the rows my tile's size shows on the desk, arranged for the
+  # tile's width,
+  # so that a folding phone changes the arrangement and never the content.
+  #
+  # Acceptance criteria:
+  # - At 393 x 852 and 700 x 900 the switch „Kursrendite · Beitrag“ is
+  #   drawn, its options 44 px high, the chosen one filled with the accent
+  #   (the polish list's line on this switch), and each position draws one
+  #   ranking with seven rows a half, each row inside its tile.
+  # - Under a tile width of 440 px the halves stand one under the other,
+  #   from it side by side, at L and at M (three and three); every name
+  #   stands on one line in a cell of 120 px or more.
+  # - „Beitrag je Position“ L draws its six rows, XL its eight, XL under a
+  #   tile width of 440 px in one column with each row's value course on
+  #   its second line.
   test "„Tops und Flops“ L and „Beitrag je Position“ L: their rows whole in both fonts", %{
     base_url: base_url,
     path: path,
@@ -227,7 +253,11 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
   # „Abstand zum Hoch“ let wrap are named too; and „Erholer nach Crashes“
   # with the columns of before Sprint 39 R2 (three tracks at XL, so two
   # windows fill two thirds) and with its columns side by side in a 288 px
-  # body, each named.
+  # body, each named;
+  # and at 393 x 852 each off-grid rule broken on purpose is named (Sprint
+  # 39 W3): both rankings drawn, the halves side by side (L and M), a name
+  # wrapped, a switch of 24 px, a chosen option without its fill,
+  # „Beitrag je Position“ XL in two columns, and a row left out.
   test "the walk names a row the body does not hold whole", %{base_url: base_url, path: path} do
     result = run!(%{base_url: base_url, path: path, mode: "attack"})
     assert result["ok"] == true, inspect(result)
@@ -258,5 +288,24 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
                  ~r/is not whole inside the body|taller than one line|„Erholer nach Crashes“/)
            ),
            inspect(result)
+
+    off = result["off"]
+    assert Enum.any?(off["both"], &(&1 =~ "draws 2 ranking(s)")), inspect(off["both"])
+
+    assert Enum.any?(off["beside"], &(&1 =~ "side by side, not one under the other")),
+           inspect(off["beside"])
+
+    assert Enum.any?(off["beside"], &(&1 =~ ~r/has a cell \d+ px wide, under 120/)),
+           inspect(off["beside"])
+
+    assert Enum.any?(off["wrap"], &(&1 =~ ~r/stands on [2-9] lines/)), inspect(off["wrap"])
+    assert Enum.any?(off["switch"], &(&1 =~ "px high, under 44")), inspect(off["switch"])
+    assert Enum.any?(off["fill"], &(&1 =~ "not the accent")), inspect(off["fill"])
+    assert Enum.any?(off["xl"], &(&1 =~ "columns, not one")), inspect(off["xl"])
+
+    assert Enum.any?(off["m"], &(&1 =~ ~r/M in a tile of \d+ px stands its halves side by side/)),
+           inspect(off["m"])
+
+    assert Enum.any?(off["fewer"], &(&1 =~ "draws 6 rows, not 7")), inspect(off["fewer"])
   end
 end
