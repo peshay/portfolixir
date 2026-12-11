@@ -15317,12 +15317,6 @@ a.widget-row:hover .widget-row__label {
     --widget-figure-secondary: 22px;
   }
 
-  /* A figure not yet on the anatomy (`Widget.figure/1` reads the tokens
-     above) at the compact forms' sizes. */
-  .dashboard-grid > .dashboard-widget > .widget__wide .widget-figure:not([data-anatomy]) .widget-figure__value {
-    font-size: 28px;
-  }
-
   .dashboard-grid > .dashboard-widget > .widget__wide .widget-figure__sub {
     font-size: 15px;
   }
