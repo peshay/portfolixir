@@ -20912,59 +20912,72 @@ a.widget-row:hover .widget-row__label {
       grid-auto-flow: row;
     }
 
-    /* „Abseits des Ziels“ L (rule 3): the category on one line, its
-       drift beside it, the amount on a second line under the name, and
-       the drift bar under the row across its width. */
-    .dashboard-widget[data-widget-kind="off_target"] .attention-item {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: baseline;
-      column-gap: var(--space-3);
-      row-gap: 2px;
-    }
-
-    .dashboard-widget[data-widget-kind="off_target"] .attention-item > .attention-name {
-      grid-row: 1;
-      grid-column: 1;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    /* The figure's two parts on the row's two lines: the figure is a
-       subgrid of the row over both, so it stays a box of its own. */
-    .dashboard-widget[data-widget-kind="off_target"] .attention-item > .num {
-      display: grid;
-      grid-row: 1 / span 2;
-      grid-column: 1 / -1;
-      grid-template-columns: subgrid;
-      grid-template-rows: subgrid;
-    }
-
-    .dashboard-widget[data-widget-kind="off_target"] .attention-item__drift {
-      grid-row: 1;
-      grid-column: 2;
-      text-align: right;
-    }
-
+    /* „Abseits des Ziels“ L: off the grid its amount, on its own line
+       (the rule below), in the phone's type. */
     .dashboard-widget[data-widget-kind="off_target"] .attention-item__amount {
-      grid-row: 2;
-      grid-column: 1 / -1;
       font-size: 15px;
     }
+  }
+}
 
-    .dashboard-widget[data-widget-kind="off_target"] .attention-item__dot {
-      display: none;
-    }
+/* „Abseits des Ziels“ L in a body under 404 px in every class, the
+   12-column grid included: an L on a grid under about 830 px (a
+   1024 px laptop beside the sidebar, an upright tablet) has a body of
+   340 to 380 px, where its one line („29,9 pp unter dem Soll ·
+   -22.452,23 EUR“) ran past the tile and was cut („-22.45“; the S39
+   closing act, finding 6 of Lane W). */
+@container tile (width < 404px) {
+  /* „Abseits des Ziels“ L (rule 3): the category on one line, its
+     drift beside it, the amount on a second line under the name, and
+     the drift bar under the row across its width. */
+  .dashboard-widget[data-widget-kind="off_target"] .attention-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    column-gap: var(--space-3);
+    row-gap: 2px;
+  }
 
-    .dashboard-widget[data-widget-kind="off_target"] .attention-item > .drift-bar {
-      display: block;
-      grid-row: 3;
-      grid-column: 1 / -1;
-      width: 100%;
-      min-width: 0;
-      margin-top: 4px;
-    }
+  .dashboard-widget[data-widget-kind="off_target"] .attention-item > .attention-name {
+    grid-row: 1;
+    grid-column: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* The figure's two parts on the row's two lines: the figure is a
+     subgrid of the row over both, so it stays a box of its own. */
+  .dashboard-widget[data-widget-kind="off_target"] .attention-item > .num {
+    display: grid;
+    grid-row: 1 / span 2;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    grid-template-rows: subgrid;
+  }
+
+  .dashboard-widget[data-widget-kind="off_target"] .attention-item__drift {
+    grid-row: 1;
+    grid-column: 2;
+    text-align: right;
+  }
+
+  .dashboard-widget[data-widget-kind="off_target"] .attention-item__amount {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  .dashboard-widget[data-widget-kind="off_target"] .attention-item__dot {
+    display: none;
+  }
+
+  .dashboard-widget[data-widget-kind="off_target"] .attention-item > .drift-bar {
+    display: block;
+    grid-row: 3;
+    grid-column: 1 / -1;
+    width: 100%;
+    min-width: 0;
+    margin-top: 4px;
   }
 }
 /* --- S39 W3 end --- */
