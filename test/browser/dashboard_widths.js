@@ -154,6 +154,17 @@ const TAP_TARGETS = [
   ROW_LINK
 ];
 const WIDGETS_TAP_TARGETS = ["[data-role='add-widget']"];
+// A tile's own targets, held in the two units too: ADR-0062's amendment
+// of 2026-12-10, point 6, keeps targets of 44 px in both narrow classes
+// (the S39 closing act, the A11y lens's finding 2). The dashboard's bar
+// is not a tile's.
+const TILE_TARGETS = [
+  ".dashboard-widget [data-role='section-info'] > summary",
+  ".dashboard-widget [data-role='widget-menu'] > summary",
+  ".widget__foot a",
+  SWITCH_TARGET,
+  ROW_LINK
+];
 
 function check(condition, message) {
   if (!condition) throw new Error(message);
@@ -981,10 +992,10 @@ function narrowRules(m, at, cls) {
     if (t && t.sized) mine(t, "holds " + message);
     else errors.push(at + ": " + message);
   }
-  // Every target in the one column; a widget's own switch in the two
+  // Every target in the one column; a tile's own targets in the two
   // units too, as ADR-0062's amendment of 2026-12-10, point 6, asks of
   // the one form (the S39 closing act).
-  for (const t of m.taps.filter((q) => cls === "one column" || q.selector === SWITCH_TARGET)) {
+  for (const t of m.taps.filter((q) => cls === "one column" || TILE_TARGETS.includes(q.selector))) {
     if (t.width < TAP - 0.5 || t.height < TAP - 0.5) {
       errors.push(at + ": a target under " + TAP + " px, " + t.width + " x " + t.height + ": " + JSON.stringify(t.text) + " (" + t.selector + ")");
     }
@@ -1128,6 +1139,7 @@ async function narrowWalk(browser, dashboards) {
           taps: m.taps.length,
           switch_taps: m.taps.filter((q) => q.selector === SWITCH_TARGET).length,
           row_links: m.taps.filter((q) => q.selector === ROW_LINK).length,
+          tile_taps: m.taps.filter((q) => TILE_TARGETS.includes(q.selector)).length,
           units: m.tiles.map((t) => t.units).join("")
         });
       });
@@ -1144,7 +1156,13 @@ async function narrowWalk(browser, dashboards) {
       const m = await measureNarrow(wide);
       const at = where + " " + BESIDE.width + " x " + BESIDE.height + " (" + font.name + ")";
       errors.push(...narrowRules(m, at, "two units"));
-      measured.two_units.push({ at, tiles: m.tiles.length, texts: m.texts, units: m.tiles.map((t) => t.units).join("") });
+      measured.two_units.push({
+        at,
+        tiles: m.tiles.length,
+        texts: m.texts,
+        tile_taps: m.taps.filter((q) => TILE_TARGETS.includes(q.selector)).length,
+        units: m.tiles.map((t) => t.units).join("")
+      });
     });
     await resize(wide, WIDE);
     // „Allokation und Drift“'s deeper rows hold an amount of seven digits
@@ -1432,6 +1450,25 @@ async function attack(browser) {
   );
   caught.small_target = { shrunk: target, errors: (await rulesNow(page, at, "one column")).filter((e) => e.includes("a target under")) };
   await unattack(page);
+
+  // The same in the two units, at 700 px (the S39 closing act, the A11y
+  // lens's finding 2).
+  await resize(page, UNITS[1]);
+  const unitsTarget = await attackStyle(
+    page,
+    "[data-walk-attack] { display: inline-block !important; min-height: 0 !important; height: 30px !important; }",
+    () => {
+      const el = [...document.querySelectorAll(".widget__foot > a")].find((e) => e.getClientRects().length > 0);
+      el.setAttribute("data-walk-attack", "");
+      return el.textContent.replace(/\s+/g, " ").trim().slice(0, 30);
+    }
+  );
+  caught.small_target_units = {
+    shrunk: unitsTarget,
+    errors: (await rulesNow(page, UNITS[1].width + " x " + UNITS[1].height, "two units")).filter((e) => e.includes("a target under"))
+  };
+  await unattack(page);
+  await resize(page, NARROW[1]);
 
   // A line wider than the window inside a sized tile.
   const widened = await page.evaluate(() => {
