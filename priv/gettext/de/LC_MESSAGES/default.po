@@ -337,7 +337,7 @@ msgstr "Aktuelle Bestände prüfen"
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:242
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:358
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:837
-#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:166
+#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:178
 #: lib/portfolixir_web/live/dashboard_live.ex:5432
 #: lib/portfolixir_web/live/imports_live.ex:365
 #: lib/portfolixir_web/live/imports_live.ex:1296
@@ -17178,8 +17178,8 @@ msgstr "anzeigen"
 #: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:280
 #: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:281
 #: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:304
-#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:192
-#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:214
+#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:231
+#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:242
 #: lib/portfolixir_web/live/risk/crash_section.ex:1111
 #: lib/portfolixir_web/live/risk/crash_section.ex:1156
 #, elixir-autogen, elixir-format
@@ -17307,7 +17307,7 @@ msgid "Winners"
 msgstr "Gewinner"
 
 #: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:328
-#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:234
+#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:256
 #: lib/portfolixir_web/live/risk/crash_section.ex:615
 #, elixir-autogen, elixir-format
 msgctxt "crash universe"
@@ -18790,7 +18790,7 @@ msgstr "Ist: der Wert der Kategorie ÷ dem Wert von Beständen und Cash des Port
 
 #: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:170
 #: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:187
-#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:154
+#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:165
 #, elixir-autogen, elixir-format
 msgid "All windows →"
 msgstr "Alle Fenster →"
@@ -18823,7 +18823,7 @@ msgstr "Die Allokation konnte nicht geladen werden."
 
 #: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:220
 #: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:249
-#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:181
+#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:193
 #, elixir-autogen, elixir-format
 msgid "Couldn't load the crash windows."
 msgstr "Die Crash-Fenster konnten nicht geladen werden."
@@ -18877,7 +18877,7 @@ msgstr "Noch keine Klassifizierung zum Steuern."
 
 #: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:223
 #: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:252
-#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:184
+#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:196
 #, elixir-autogen, elixir-format
 msgid "No crash benchmark chosen: the windows are detected on its closes."
 msgstr "Kein Crash-Benchmark gewählt: die Fenster werden an seinen Schlusskursen erkannt."
@@ -18999,7 +18999,7 @@ msgid "“Arithmetically to target” is the drift in money with its sign turned
 msgstr "„Rechnerisch zum Soll“ ist die Drift in Geld mit umgekehrtem Vorzeichen: der Betrag, der die Lücke zu heutigen Werten schlösse. Nur Anzeige: kein Auftrag, keine Gebühren oder Steuern."
 
 #: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:329
-#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:235
+#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:257
 #, elixir-autogen, elixir-format
 msgctxt "crash universe"
 msgid "Catalogue"
@@ -19947,44 +19947,44 @@ msgctxt "widget kind"
 msgid "Crash chart"
 msgstr "Crash-Chart"
 
-#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:192
-#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:214
+#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:231
+#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:242
 #, elixir-autogen, elixir-format
 msgid "After “%{window}”"
 msgstr "Nach „%{window}“"
 
-#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:158
+#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:170
 #, elixir-autogen, elixir-format
 msgid "Each list: the rise of every security from its own lowest close within the window to the window's trough plus three calendar months, in EUR at each close's stored rate, highest first. The last three windows whose fall has ended, newest first; a list still inside its three months is measured to today and says so."
 msgstr "Jede Liste: der Anstieg jedes Wertpapiers von seinem eigenen tiefsten Schlusskurs im Fenster bis zum Tief des Fensters plus drei Kalendermonate, in EUR zum gespeicherten Kurs jedes Schlusskurses, der höchste zuerst. Die letzten drei Fenster, deren Fall beendet ist, das neueste zuerst; eine Liste, deren drei Monate noch laufen, ist bis heute gemessen und sagt es."
 
-#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:187
+#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:199
 #, elixir-autogen, elixir-format
 msgid "No ended crash window in the benchmark's closes."
 msgstr "Kein beendetes Crash-Fenster in den Schlusskursen der Benchmark."
 
-#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:206
+#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:202
 #, elixir-autogen, elixir-format
 msgid "No security answered."
 msgstr "Kein Wertpapier lieferte einen Wert."
 
-#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:152
+#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:163
 #, elixir-autogen, elixir-format
 msgid "Rise from the own low up to three months after · only what is in the catalogue today · no forecast"
 msgstr "Anstieg vom eigenen Tief bis drei Monate danach · nur, was heute im Katalog ist · keine Prognose"
 
-#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:194
+#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:209
 #, elixir-autogen, elixir-format
 msgid "measured to today, complete on %{date}"
 msgstr "bis heute gemessen, vollständig am %{date}"
 
-#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:199
-#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:215
+#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:217
+#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:232
 #, elixir-autogen, elixir-format
 msgid "several"
 msgstr "mehrfach"
 
-#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:161
+#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:173
 #, elixir-autogen, elixir-format
 msgid "“several” marks a name that stands in more than one list, by its name only: nothing is added up or ranked across the crashes. Survivorship: a security that failed and was removed is in no list, so the lists read better than the market did."
 msgstr "„mehrfach“ markiert einen Namen, der in mehr als einer Liste steht, nur nach seinem Namen: Über die Crashes hinweg wird nichts addiert oder gereiht. Survivorship: Ein Wertpapier, das scheiterte und entfernt wurde, steht in keiner Liste, die Listen lesen sich also besser, als der Markt war."
@@ -21086,3 +21086,8 @@ msgstr "max. Rückgang"
 #, elixir-autogen, elixir-format
 msgid "prices in %{currency}"
 msgstr "Kurse in %{currency}"
+
+#: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:212
+#, elixir-autogen, elixir-format
+msgid "3 months from the own low"
+msgstr "3 Monate ab dem eigenen Tief"

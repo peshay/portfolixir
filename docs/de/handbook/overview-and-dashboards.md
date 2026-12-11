@@ -265,10 +265,16 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   („Im Depot“, die seiner Ansicht) oder den ganzen Katalog: der Anstieg
   jedes Wertpapiers von seinem eigenen Tief im Fenster bis drei Monate nach
   dem Tief des Fensters, der höchste zuerst, wie `GET
-  /api/v1/crashes/<key>/rankings?list=rebounders` ihn liefert. Ein Name in
-  mehr als einer Liste ist nur nach seinem Namen „mehrfach“ markiert: Über
-  die Crashes hinweg wird nichts addiert oder gereiht. Sein ⓘ nennt
-  Survivorship: Was scheiterte und entfernt wurde, steht in keiner Liste.
+  /api/v1/crashes/<key>/rankings?list=rebounders` ihn liefert. Seit
+  Sprint 39 bekommt jedes Fenster mit einer Antwort eine Spalte, und die
+  Spalten teilen sich die Breite der Kachel, mit bis zu sieben Zeilen
+  (drei, wo ein L drei Fenster hält); ein Fenster, für das kein
+  Wertpapier einen Wert lieferte, bekommt keine Spalte, und auf einer
+  Kachel unter 440 px außerhalb des 12-Spalten-Rasters stehen die Fenster
+  untereinander. Ein Name in mehr als einer Spalte ist nur nach seinem
+  Namen „mehrfach“ markiert: Über die Crashes hinweg wird nichts addiert
+  oder gereiht. Sein ⓘ nennt Survivorship: Was scheiterte und entfernt
+  wurde, steht in keiner Liste.
 - **Die Abschnitte des Vermögens-Tabs Allokation & Ziele als Widgets**
   (Sprint 32 W2), jeder mit dem Code gezeichnet, mit dem Vermögen ihn
   zeichnet, aus derselben Lesung, in der Größe „Zeile“: **Kennzahlen-Zeile**

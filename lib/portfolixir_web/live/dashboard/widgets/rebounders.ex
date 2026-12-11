@@ -29,9 +29,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Rebounders do
   alias PortfolixirWeb.Format
 
   @windows 3
-  # The rows each list shows: L three, XL five (board 11 ⑤ draws four).
-  @shown %{"L" => 3, "XL" => 5}
-  @limit 5
+  # The rows a column shows (Sprint 39 R2; ADR-0062's amendment of
+  # 2026-12-08, point 2): up to seven, three where an L holds three
+  # windows. The ranking is asked for seven (point 5), its own `limit`.
+  @shown 7
+  @shown_l_of_three 3
+  @limit 7
 
   # -- the read -----------------------------------------------------------------
 
@@ -128,20 +131,28 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Rebounders do
   attr(:universe, :string, required: true, doc: "the switch: held or catalogue")
   attr(:card, :any, required: true, doc: "nil while the read runs, :error, or `read/1`'s answer")
 
-  @doc "The widget „Erholer nach Crashes“ with its switch and its compact form."
+  @doc """
+  The widget „Erholer nach Crashes“ with its switch. At L and XL (Sprint
+  39 R2; ADR-0062's amendment of 2026-12-08, point 2, and of 2026-12-10,
+  point 4; board 03 of `ux-design-2026-12-08-sprint38/`): a column per
+  window that has an answer, the columns sharing the tile's full width,
+  one under the other under a 440 px tile (app.css); up to seven rows a
+  column, three where an L holds three. A window no security answered
+  draws no column. „mehrfach“ marks a name that stands in more than one
+  drawn column.
+  """
   def widget(assigns) do
     ready = match?(%{state: :ok}, assigns.card)
-    shown = Map.get(@shown, assigns.item.size, 3)
+    answered = if ready, do: Enum.reject(assigns.card.lists, &(&1.entries == [])), else: []
+    shown = shown(assigns.item.size, length(answered))
+    columns = Enum.map(answered, &%{&1 | entries: Enum.take(&1.entries, shown)})
 
     assigns =
       assign(assigns,
         ready: ready,
-        lists:
-          if(ready,
-            do: Enum.map(assigns.card.lists, &%{&1 | entries: Enum.take(&1.entries, shown)}),
-            else: []
-          ),
-        repeated: if(ready, do: assigns.card.repeated, else: MapSet.new())
+        windows: if(ready, do: assigns.card.lists, else: []),
+        lists: columns,
+        repeated: repeated(columns)
       )
 
     ~H"""
@@ -153,6 +164,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Rebounders do
       full_href="/risk"
       full_label={gettext("All windows →")}
       full_role="rebounders-all-windows"
+      wide_slot="body"
     >
       <:info>
         <%= gettext("Each list: the rise of every security from its own lowest close within the window to the window's trough plus three calendar months, in EUR at each close's stored rate, highest first. The last three windows whose fall has ended, newest first; a list still inside its three months is measured to today and says so.") %>
@@ -183,19 +195,25 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Rebounders do
         <p :if={match?(%{state: :no_benchmark}, @card)} class="hint" data-role="rebounders-empty">
           <%= gettext("No crash benchmark chosen: the windows are detected on its closes.") %>
         </p>
-        <p :if={@ready and @lists == []} class="hint" data-role="rebounders-empty">
+        <p :if={@ready and @windows == []} class="hint" data-role="rebounders-empty">
           <%= gettext("No ended crash window in the benchmark's closes.") %>
+        </p>
+        <p :if={@windows != [] and @lists == []} class="hint" data-role="rebounders-unanswered">
+          <%= gettext("No security answered.") %>
         </p>
       </:shared>
       <div :if={@lists != []} class="widget-rebounders" data-role="rebounders-lists">
         <section :for={list <- @lists} class="widget-rebounders__list" data-role="rebounders-list" data-key={list.key}>
-          <h3 class="widget-rebounders__window"><%= gettext("After “%{window}”", window: list.name || gettext("unnamed")) %></h3>
-          <p :if={list.provisional} class="hint" data-role="rebounders-provisional">
+          <h3 class="widget-rebounders__window" title={heading(list)}><%= heading(list) %></h3>
+          <p :if={list.provisional} class="hint widget-rebounders__span" data-role="rebounders-provisional">
             <%= gettext("measured to today, complete on %{date}", date: Format.date(list.completes_on)) %>
+          </p>
+          <p :if={not list.provisional} class="hint widget-rebounders__span" data-role="rebounders-span">
+            <%= gettext("3 months from the own low") %>
           </p>
           <ol class="widget-rebounders__rows">
             <li :for={entry <- list.entries} data-role="rebounder" data-security-id={entry.security_id}>
-              <bdi class="widget-rebounders__name" data-name-slot><%= entry.name %></bdi>
+              <bdi class="widget-rebounders__name" title={entry.name} data-name-slot><%= entry.name %></bdi>
               <span :if={MapSet.member?(@repeated, entry.name)} class="widget-rebounders__repeated" data-role="rebounder-repeated"><%= gettext("several") %></span>
               <span class={["num", sign_class(entry.return)]} data-role="rebounder-return"><%= percent(entry.return) %></span>
               <%!-- Sprint 32 L2 (board 07 ② 4): a list of one kind of
@@ -203,7 +221,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Rebounders do
               <Widget.bar value={entry.return} largest={largest(list.entries)} places={3} class="widget-rebounders__bar" />
             </li>
           </ol>
-          <p :if={list.entries == []} class="hint"><%= gettext("No security answered.") %></p>
         </section>
       </div>
       <:compact>
@@ -221,6 +238,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Rebounders do
     </Widget.frame>
     """
   end
+
+  defp heading(list), do: gettext("After “%{window}”", window: list.name || gettext("unnamed"))
+
+  defp shown("L", 3), do: @shown_l_of_three
+  defp shown(_size, _columns), do: @shown
 
   defp largest(entries) do
     entries
