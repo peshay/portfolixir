@@ -5580,7 +5580,9 @@ without reading the code: `{"data": {"widgets", "groups", "grid",
   the parameter, and the ones it answers with another span, which the
   screen labels, for example `3m` read as `quarter`), `scope` (`view` when
   it takes a view, else `none`) and
-  `compact` (`true`: every kind has its phone form).
+  `compact` (`true`: every kind draws on a phone; since ADR-0062's
+  amendment of 2026-12-10 a sized kind draws its size's own content there,
+  and only the sections `row` and `full` keep a compact form of their own).
 - `groups`: `{key, title}` in order (`overview`, `performance`,
   `allocation`, `risk`, `analyses`).
 - `grid`: `columns` (12), `max_row` (200), `max_items` (40), `sizes` (each
