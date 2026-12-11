@@ -3,7 +3,7 @@
 // of the shell — each live route the router lists, each area tab it links,
 // each detail tab it offers and each view it links in place (Cash flow's
 // facets, "After the sale"'s comparison modes, any link naming a tab) — is
-// walked in both themes at 1200 and 390 px, and the walk fails on any
+// read in both themes at 1200 and 390 px, and the walk fails on any
 // figure in a currency or quantity it finds: in the visible text, in the
 // live document (attributes, hidden text, a chart's JSON payload) and in
 // the page source the server sent. It fails as well on any step that did
@@ -16,6 +16,13 @@
 // value excepted where the state is a form that edits a stored figure
 // (DESIGN.md → Privacy mode, "Forms keep their values"; the privacy lens of
 // the closing act).
+// Each width is walked once, and every view on it is read in each theme in
+// turn, the theme set as the page sets it (`data-theme` on the root, which
+// only the stylesheet reads): the server sends the same markup in either
+// theme, so a walk per theme opened and settled every view twice to read
+// it. The waits for a view's loads were four fifths of the walk, and the
+// walk half of the browser job (Sprint 39 M2: 1,095 s before, 687 s after,
+// on one machine, with the same 1,332 reads and the same leaks named).
 // Driven by test/browser/privacy_leak_test.exs, which boots the endpoint on
 // the review seed and passes its base URL and a JSON file of the pages to
 // walk.
@@ -34,6 +41,17 @@ const WIDTHS = [
   { width: 390, height: 844 }
 ];
 const THEMES = ["light", "dark"];
+// What a step that is not a theme's read names as its themes: it ran once
+// for both.
+const BOTH = THEMES.join("+");
+
+// Shows the open page in `theme`, as the page's own switch does
+// (`data-theme` on the root; theme-boot.js, the root layout's control).
+function showTheme(page, theme) {
+  return page.evaluate((th) => {
+    document.documentElement.dataset.theme = th;
+  }, theme);
+}
 
 // Runs in the page: every figure in a currency or quantity it can find.
 // The pages render in German (`locale: de-DE`), so an amount is digits with
@@ -336,194 +354,197 @@ async function main() {
   // PRIVACY_LEAK_ONLY=states walks the open states alone.
   const statesOnly = only === "states";
   try {
-    for (const theme of THEMES) {
-      for (const viewport of WIDTHS) {
-        const context = await browser.newContext({ viewport, locale: "de-DE" });
-        await context.addInitScript((th) => {
-          try {
-            localStorage.setItem("portfolixir-theme", th);
-          } catch (_) {}
-        }, theme);
-        await watchErrors(context);
-        const page = await context.newPage();
-        // Every document the page loads, a reload after a failed join too.
-        const statuses = [];
-        page.on("response", (response) => {
-          if (response.request().resourceType() === "document" && response.status() >= 400) {
-            statuses.push({ status: response.status(), url: response.url() });
-          }
-        });
+    for (const viewport of WIDTHS) {
+      const context = await browser.newContext({ viewport, locale: "de-DE" });
+      // Each document boots in the first theme; `check` reads it in each.
+      await context.addInitScript((th) => {
+        try {
+          localStorage.setItem("portfolixir-theme", th);
+        } catch (_) {}
+      }, THEMES[0]);
+      await watchErrors(context);
+      const page = await context.newPage();
+      // Every document the page loads, a reload after a failed join too.
+      const statuses = [];
+      page.on("response", (response) => {
+        if (response.request().resourceType() === "document" && response.status() >= 400) {
+          statuses.push({ status: response.status(), url: response.url() });
+        }
+      });
 
-        // The switch itself: off on a first visit, on after one press, and
-        // the address carries no choice afterwards.
-        await visit(page, base + "/");
-        await settle(page);
-        const before = await page.getAttribute("#privacy-mode", "aria-pressed");
-        if (before !== "false") throw new Error("the switch was pressed on a first visit: " + before);
-        await Promise.all([page.waitForURL((u) => !u.search.includes("privacy=")), follow(page, () => page.click("#privacy-mode"))]);
-        await settle(page);
-        const after = await page.getAttribute("#privacy-mode", "aria-pressed");
-        if (after !== "true") throw new Error("the switch did not turn the mode on: " + after);
+      // The switch itself: off on a first visit, on after one press, and
+      // the address carries no choice afterwards.
+      await visit(page, base + "/");
+      await settle(page);
+      const before = await page.getAttribute("#privacy-mode", "aria-pressed");
+      if (before !== "false") throw new Error("the switch was pressed on a first visit: " + before);
+      await Promise.all([page.waitForURL((u) => !u.search.includes("privacy=")), follow(page, () => page.click("#privacy-mode"))]);
+      await settle(page);
+      const after = await page.getAttribute("#privacy-mode", "aria-pressed");
+      if (after !== "true") throw new Error("the switch did not turn the mode on: " + after);
 
-        const queue = pages.urls.slice();
-        const queued = new Set(queue);
-        const enqueue = (next) => {
-          if (!queued.has(next)) {
-            queued.add(next);
-            queue.push(next);
-          }
-        };
+      const queue = pages.urls.slice();
+      const queued = new Set(queue);
+      const enqueue = (next) => {
+        if (!queued.has(next)) {
+          queued.add(next);
+          queue.push(next);
+        }
+      };
 
-        // Reads the page as it stands after a step, its failures first.
-        const check = async (label, loaded, allowFormValues = false) => {
+      // Reads the page as it stands after a step, its failures first,
+      // then once in each theme: each theme's read is a view visited.
+      const check = async (label, loaded, allowFormValues = false) => {
+        for (const f of await failures(page, statuses, loaded)) findings.push({ page: BOTH + " " + label, ...f });
+        for (const theme of THEMES) {
           visited++;
-          for (const f of await failures(page, statuses, loaded)) findings.push({ page: label, ...f });
-          for (const f of await read(page, allowFormValues)) findings.push({ page: label, ...f });
-        };
+          await showTheme(page, theme);
+          for (const f of await read(page, allowFormValues)) findings.push({ page: theme + " " + label, ...f });
+        }
+      };
 
-        // The in-page views clicked so far in this theme and width. Each is
-        // clicked once, from the first page that links it: the address
-        // carries the whole view, so a later page's link to it opens the
-        // same view, which is read again as an address of its own. Wealth's
-        // allocation views were clicked from each of its 22 chart states
-        // per theme and width, two thirds of its reads (the Sprint 28
-        // closing act, browser job).
-        const clicked = new Set();
+      // The in-page views clicked so far at this width. Each is
+      // clicked once, from the first page that links it: the address
+      // carries the whole view, so a later page's link to it opens the
+      // same view, which is read again as an address of its own. Wealth's
+      // allocation views were clicked from each of its 22 chart states
+      // per theme and width, two thirds of its reads (the Sprint 28
+      // closing act, browser job).
+      const clicked = new Set();
 
-        // Clicks each in-page link to another view of the page (a patch),
-        // checks it arrived there, and queues its address for a visit of
-        // its own; the views a click opens are followed the same way.
-        const followInPage = async (tag) => {
-          for (let round = 0; round < 4; round++) {
-            const fresh = (href) => {
-              const target = address(href, page.url());
-              return target !== address(page.url(), page.url()) && !clicked.has(target);
-            };
-            const hrefs = (await inPageLinks(page)).filter(fresh);
-            if (!hrefs.length) return;
-            for (const href of hrefs) {
-              const target = address(href, page.url());
-              if (!fresh(href)) continue;
-              enqueue(target);
-              // A link an earlier click took off the page, or one this width
-              // does not show, is clicked from the next page that shows it
-              // (Wealth's chart levels, gone once a click had opened the
-              // allocation tab, were never clicked).
-              const link = await page.$(`main a[href="${href.replace(/"/g, '\\"')}"]`);
-              if (!link || !(await link.isVisible())) continue;
-              clicked.add(target);
-              await link.click();
-              await page.waitForURL((u) => u.pathname + u.search === target, { timeout: 5000 }).catch(() => {});
-              const loaded = await settle(page);
-              const at = address(page.url(), page.url());
-              if (at !== target) {
-                findings.push({ page: tag + " → " + target, where: "LiveView", hit: "the click did not arrive (a crash re-joins at the address before it)", context: at });
-              }
-              await check(tag + " → " + target, loaded);
-            }
-          }
-        };
-
-        while (queue.length) {
-          const path = queue.shift();
-          if (statesOnly || (only && !path.startsWith(only))) continue;
-          const tag = theme + " " + viewport.width + " " + path;
-          const response = await visit(page, base + path).catch((error) => {
-            findings.push({ page: tag, where: "navigation", hit: String(error && error.message), context: path });
-            return null;
-          });
-          if (response && response.status() >= 400 && !statuses.length) {
-            statuses.push({ status: response.status(), url: response.url() });
-          }
-          await check(tag, await settle(page));
-
-          if (!sourceChecked.has(path)) {
-            sourceChecked.add(path);
-            const source = await sourceFindings(context, base + path, plainSelectors, amountData, amountName);
-            for (const f of source) findings.push({ page: "source " + path, ...f });
-          }
-
-          // The area tabs the page links: each is a page of the shell.
-          const links = await page.$$eval("#area-tabs a[href]", (as) => as.map((a) => a.getAttribute("href")));
-          for (const href of links) {
-            const url = new URL(href, base);
-            if (url.origin !== new URL(base).origin) continue;
-            enqueue(url.pathname + url.search);
-          }
-
-          // The page's other views it links in place (a patch).
-          await followInPage(tag);
-          if (address(page.url(), page.url()) !== path) {
-            await visit(page, base + path).catch(() => null);
-            await settle(page);
-          }
-
-          // The detail tabs it offers (buttons): each is pressed, checked
-          // to be the selected one afterwards, and read; the views a tab
-          // links in place are followed too.
-          const tabs = await page.$$eval("[data-tab-level='2'] [role='tab']", (bs) => bs.map((b) => b.id).filter(Boolean));
-          for (const id of tabs) {
-            const button = await page.$("#" + id);
-            if (!button) {
-              findings.push({ page: tag + " #" + id, where: "LiveView", hit: "the tab is gone (a crash re-join?)", context: page.url() });
-              continue;
-            }
-            await button.click();
+      // Clicks each in-page link to another view of the page (a patch),
+      // checks it arrived there, and queues its address for a visit of
+      // its own; the views a click opens are followed the same way.
+      const followInPage = async (tag) => {
+        for (let round = 0; round < 4; round++) {
+          const fresh = (href) => {
+            const target = address(href, page.url());
+            return target !== address(page.url(), page.url()) && !clicked.has(target);
+          };
+          const hrefs = (await inPageLinks(page)).filter(fresh);
+          if (!hrefs.length) return;
+          for (const href of hrefs) {
+            const target = address(href, page.url());
+            if (!fresh(href)) continue;
+            enqueue(target);
+            // A link an earlier click took off the page, or one this width
+            // does not show, is clicked from the next page that shows it
+            // (Wealth's chart levels, gone once a click had opened the
+            // allocation tab, were never clicked).
+            const link = await page.$(`main a[href="${href.replace(/"/g, '\\"')}"]`);
+            if (!link || !(await link.isVisible())) continue;
+            clicked.add(target);
+            await link.click();
+            await page.waitForURL((u) => u.pathname + u.search === target, { timeout: 5000 }).catch(() => {});
             const loaded = await settle(page);
-            const selected = await page.getAttribute("#" + id, "aria-selected").catch(() => null);
-            if (selected !== "true") {
-              findings.push({ page: tag + " #" + id, where: "LiveView", hit: "the pressed tab is not selected (a crash re-joins without it)", context: page.url() });
+            const at = address(page.url(), page.url());
+            if (at !== target) {
+              findings.push({ page: BOTH + " " + tag + " → " + target, where: "LiveView", hit: "the click did not arrive (a crash re-joins at the address before it)", context: at });
             }
-            await check(tag + " #" + id, loaded);
-            await followInPage(tag + " #" + id);
-          }
-
-          // The page's own extra views the mode changes (P2): each pressed
-          // and read, e.g. Wealth's "Value" series.
-          for (const sel of pages.extraClicks) {
-            const handle = await page.$(sel);
-            if (!handle) continue;
-            await handle.click();
-            await check(tag + " " + sel, await settle(page));
+            await check(tag + " → " + target, loaded);
           }
         }
+      };
 
-        // The declared open states (the privacy lens of the closing act):
-        // each opened from its page by its own steps, checked to be open,
-        // and read; a state that does not open fails the walk.
-        for (const openState of pages.openStates || []) {
-          if (only && !statesOnly && !openState.url.startsWith(only)) continue;
-          const tag = theme + " " + viewport.width + " " + openState.url + " [" + openState.name + "]";
-          await visit(page, base + openState.url).catch((error) => {
-            findings.push({ page: tag, where: "navigation", hit: String(error && error.message), context: openState.url });
-          });
-          let loaded = await settle(page);
-          let opened = true;
-          for (const step of openState.steps) {
-            try {
-              if (step.click) await page.locator(step.click).locator("visible=true").first().click({ timeout: 5000 });
-              if (step.upload) await page.setInputFiles(step.upload[0], step.upload[1]);
-              loaded = both(loaded, await settle(page));
-            } catch (error) {
-              opened = false;
-              findings.push({ page: tag, where: "open state", hit: "a step did not run: " + String(error && error.message).split("\n")[0], context: JSON.stringify(step) });
-              break;
-            }
-          }
-          if (opened) {
-            const open = await page
-              .locator(openState.open)
-              .locator("visible=true")
-              .first()
-              .waitFor({ timeout: 8000 })
-              .then(() => true)
-              .catch(() => false);
-            if (!open) findings.push({ page: tag, where: "open state", hit: "the state did not open", context: openState.open });
-          }
-          await check(tag, loaded, openState.allowFormValues === true);
+      while (queue.length) {
+        const path = queue.shift();
+        if (statesOnly || (only && !path.startsWith(only))) continue;
+        const tag = viewport.width + " " + path;
+        const response = await visit(page, base + path).catch((error) => {
+          findings.push({ page: BOTH + " " + tag, where: "navigation", hit: String(error && error.message), context: path });
+          return null;
+        });
+        if (response && response.status() >= 400 && !statuses.length) {
+          statuses.push({ status: response.status(), url: response.url() });
         }
-        await leave(context);
+        await check(tag, await settle(page));
+
+        if (!sourceChecked.has(path)) {
+          sourceChecked.add(path);
+          const source = await sourceFindings(context, base + path, plainSelectors, amountData, amountName);
+          for (const f of source) findings.push({ page: "source " + path, ...f });
+        }
+
+        // The area tabs the page links: each is a page of the shell.
+        const links = await page.$$eval("#area-tabs a[href]", (as) => as.map((a) => a.getAttribute("href")));
+        for (const href of links) {
+          const url = new URL(href, base);
+          if (url.origin !== new URL(base).origin) continue;
+          enqueue(url.pathname + url.search);
+        }
+
+        // The page's other views it links in place (a patch).
+        await followInPage(tag);
+        if (address(page.url(), page.url()) !== path) {
+          await visit(page, base + path).catch(() => null);
+          await settle(page);
+        }
+
+        // The detail tabs it offers (buttons): each is pressed, checked
+        // to be the selected one afterwards, and read; the views a tab
+        // links in place are followed too.
+        const tabs = await page.$$eval("[data-tab-level='2'] [role='tab']", (bs) => bs.map((b) => b.id).filter(Boolean));
+        for (const id of tabs) {
+          const button = await page.$("#" + id);
+          if (!button) {
+            findings.push({ page: BOTH + " " + tag + " #" + id, where: "LiveView", hit: "the tab is gone (a crash re-join?)", context: page.url() });
+            continue;
+          }
+          await button.click();
+          const loaded = await settle(page);
+          const selected = await page.getAttribute("#" + id, "aria-selected").catch(() => null);
+          if (selected !== "true") {
+            findings.push({ page: BOTH + " " + tag + " #" + id, where: "LiveView", hit: "the pressed tab is not selected (a crash re-joins without it)", context: page.url() });
+          }
+          await check(tag + " #" + id, loaded);
+          await followInPage(tag + " #" + id);
+        }
+
+        // The page's own extra views the mode changes (P2): each pressed
+        // and read, e.g. Wealth's "Value" series.
+        for (const sel of pages.extraClicks) {
+          const handle = await page.$(sel);
+          if (!handle) continue;
+          await handle.click();
+          await check(tag + " " + sel, await settle(page));
+        }
       }
+
+      // The declared open states (the privacy lens of the closing act):
+      // each opened from its page by its own steps, checked to be open,
+      // and read; a state that does not open fails the walk.
+      for (const openState of pages.openStates || []) {
+        if (only && !statesOnly && !openState.url.startsWith(only)) continue;
+        const tag = viewport.width + " " + openState.url + " [" + openState.name + "]";
+        await visit(page, base + openState.url).catch((error) => {
+          findings.push({ page: BOTH + " " + tag, where: "navigation", hit: String(error && error.message), context: openState.url });
+        });
+        let loaded = await settle(page);
+        let opened = true;
+        for (const step of openState.steps) {
+          try {
+            if (step.click) await page.locator(step.click).locator("visible=true").first().click({ timeout: 5000 });
+            if (step.upload) await page.setInputFiles(step.upload[0], step.upload[1]);
+            loaded = both(loaded, await settle(page));
+          } catch (error) {
+            opened = false;
+            findings.push({ page: BOTH + " " + tag, where: "open state", hit: "a step did not run: " + String(error && error.message).split("\n")[0], context: JSON.stringify(step) });
+            break;
+          }
+        }
+        if (opened) {
+          const open = await page
+            .locator(openState.open)
+            .locator("visible=true")
+            .first()
+            .waitFor({ timeout: 8000 })
+            .then(() => true)
+            .catch(() => false);
+          if (!open) findings.push({ page: BOTH + " " + tag, where: "open state", hit: "the state did not open", context: openState.open });
+        }
+        await check(tag, loaded, openState.allowFormValues === true);
+      }
+      await leave(context);
     }
 
     const unique = short(findings);
