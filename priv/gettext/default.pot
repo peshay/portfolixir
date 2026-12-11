@@ -18835,9 +18835,9 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/widgets/data_notes.ex:593
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:199
 #: lib/portfolixir_web/live/dashboard/widgets/performance.ex:142
+#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:748
 #: lib/portfolixir_web/live/dashboard/widgets/positions.ex:543
 #: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:513
-#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:748
 #: lib/portfolixir_web/live/dashboard/widgets/snapshot_comparison.ex:306
 #, elixir-autogen, elixir-format
 msgid "Full view →"
