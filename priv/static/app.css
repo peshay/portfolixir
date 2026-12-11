@@ -17659,6 +17659,8 @@ a.widget-row:hover .widget-row__label {
   line-height: 16px;
 }
 
+/* The rows are the container their column's width is asked of (a
+   column of an L holding three windows is 97 px at a 757 px window). */
 .widget-rebounders__rows {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -17669,30 +17671,41 @@ a.widget-row:hover .widget-row__label {
   list-style: none;
   font-size: 13px;
   line-height: 18px;
+  container: rebounders-column / inline-size;
 }
 
 /* A row: the name and its figure on one line, the bar under them across
-   the column (board 03). */
+   the column (board 03), „mehrfach“ between the name and the figure. A
+   grid of its own, so the figure never leaves the name's line: the name
+   takes what the figure and the mark leave it (the closing act of Sprint
+   39 saw the flex row of before keep one letter of a marked name in a
+   column of 131 px, and the figure drop to the line under it). */
 .widget-rebounders__rows > li {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: baseline;
-  gap: 3px var(--space-2);
+  row-gap: 3px;
   min-width: 0;
   margin: 0;
 }
 
-.widget-rebounders__rows > li > .widget-rebounders__bar {
-  flex: 1 0 100%;
+.widget-rebounders__rows > li > .widget-rebounders__name {
+  grid-area: 1 / 1;
 }
 
-.widget-rebounders__rows > li > .widget-rebounders__name {
-  flex: 1 1 0;
+.widget-rebounders__rows > li > .widget-rebounders__repeated {
+  grid-area: 1 / 2;
+  margin-inline-start: var(--space-2);
 }
 
 .widget-rebounders__rows > li > .num {
-  flex: none;
+  grid-area: 1 / 3;
+  margin-inline-start: var(--space-2);
   white-space: nowrap;
+}
+
+.widget-rebounders__rows > li > .widget-rebounders__bar {
+  grid-area: 2 / 1 / 3 / -1;
 }
 
 .widget-rebounders__name {
@@ -17703,13 +17716,40 @@ a.widget-row:hover .widget-row__label {
 }
 
 .widget-rebounders__repeated {
-  flex: none;
   padding: 0 var(--space-1);
   border-radius: var(--radius-md);
   background: var(--color-accent-soft);
   color: var(--color-accent);
   font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
+}
+
+/* In a column under 240 px the word „mehrfach“ would leave a name its
+   first letter: there the mark is a dot of the accent at the start of the
+   bar's line, its word kept for a screen reader and as its tooltip, and
+   every bar of a column that has a mark starts after it, so its bars stay
+   of one length and comparable. The row keeps its height. */
+@container rebounders-column (width < 240px) {
+  .widget-rebounders__rows > li > .widget-rebounders__repeated {
+    grid-area: 2 / 1;
+    align-self: center;
+    justify-self: start;
+    width: 6px;
+    height: 6px;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    border-radius: 50%;
+    background: var(--color-accent);
+    color: transparent;
+    text-indent: 100%;
+  }
+
+  .widget-rebounders__rows:has(.widget-rebounders__repeated) > li > .widget-rebounders__bar {
+    width: auto;
+    margin-inline-start: 12px;
+  }
 }
 
 /* The narrow classes' type step (ADR-0062 §6; the amendment of
