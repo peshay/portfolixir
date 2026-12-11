@@ -10,7 +10,8 @@
 // (Sprint 32 E2), the bar's for its own buttons —, the note of a click at
 // the page's foot inside the window (board ux-design-2026-11-25-sprint32/01
 // ①, ③), Ctrl+Z, „Fertig“, the compact and medium classes' reorder, and
-// the grid on the unfolded phone (2026-12-02). The Elixir
+// the grid on the unfolded phone (2026-12-02); since Sprint 39 W5 the
+// size switch, ↑ and ↓ in the two narrow classes ("classes"). The Elixir
 // test then reads the stored layout the save wrote.
 //
 // With DASHBOARD_EDIT_SHOTS naming a directory, it also saves the edit
@@ -520,6 +521,258 @@ async function barBreaks(browser, attack) {
   return broken;
 }
 
+// Sprint 39 W5 (ADR-0062 §7 as amended on 2026-12-08, point 3; plan D-1,
+// exit criterion 6): the edit mode in the two narrow classes, by touch,
+// at 700 px (the grid of two units) and at 393 px (one column). Every
+// sized tile (S, M, L, XL) whose kind takes more than one size shows its
+// size switch, inside its tile and the window, each size a target of
+// 44 px each way; the grid's handle is not shown, since it drags on the
+// 12-column grid only, and ↑ and ↓ are. „Total value“ set from S to L
+// shows the L's slots — the figure, its line, the companions and the
+// value's course as its body — in place, on the same page, without a
+// reload; its note says so with „Undo“, inside the window, which takes
+// the step back; a size focused and pressed with Enter sets it by the
+// keyboard, the focus then on the new size. ↑ and ↓ move a tile by one
+// in the reading order, said with its position. At 700 px the edit is
+// reset; at 393 px „Done“ stores it, and at 1200 px the grid draws the
+// tiles in the order the phone left them, „Total value“ at L. Answers
+// {broken, measured, order}: each check names how many it measured.
+//
+// The attack ("classes-attack") restores the rule of 2026-12-02, which
+// hid the switch under a 720 px dashboard, on every tile but „Data
+// quality“, and holds that one's sizes at 30 px: the walk must name each
+// tile without a switch, the target under 44 px, and „Total value“ with
+// no size L to press.
+const CLASSES = [
+  { width: 700, height: 900 },
+  { width: 393, height: 852 }
+];
+const CLASSES_ATTACK = `
+  @container dashboard (width < 720px) {
+    .dashboard-widget:not([data-widget-kind='data_quality']) > .widget__sizes { display: none !important; }
+    [data-widget-kind='data_quality'] .widget__size { min-width: 30px !important; min-height: 30px !important; width: 30px !important; height: 30px !important; }
+  }
+`;
+const SIZED = ["S", "M", "L", "XL"];
+
+// The tiles in the order the page draws them, which is the reading order.
+function readingOrder(page) {
+  return page.evaluate(() =>
+    [...document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget")].map((w) => w.dataset.widgetKind)
+  );
+}
+
+// What the edit mode offers on each sized tile, by touch: the switch, its
+// sizes' boxes, the handle, ↑ and ↓.
+function editControls(page, sized) {
+  return page.evaluate((sized) => {
+    const shown = (el) => el !== null && getComputedStyle(el).display !== "none" && el.getBoundingClientRect().height > 0;
+    const grid = document.querySelector("[data-role='dashboard-grid']");
+    const tiles = [...grid.children].filter((w) => w.matches(".dashboard-widget") && sized.includes(w.dataset.size));
+    return {
+      columns: getComputedStyle(grid).gridTemplateColumns.split(" ").length,
+      vw: document.documentElement.clientWidth,
+      page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      tiles: tiles.map((w) => {
+        const f = w.getBoundingClientRect();
+        const sw = w.querySelector(":scope > .widget__sizes");
+        const box = (el) => el.getBoundingClientRect().toJSON();
+        return {
+          kind: w.dataset.widgetKind,
+          size: w.dataset.size,
+          frame: f.toJSON(),
+          offered: sw !== null,
+          shown: shown(sw),
+          box: sw && shown(sw) ? box(sw) : null,
+          sizes: sw ? [...sw.querySelectorAll("[data-role='edit-size']")].filter(shown).map((b) => ({ size: b.dataset.size, box: box(b) })) : [],
+          handle: shown(w.querySelector("[data-role='edit-handle']")),
+          up: shown(w.querySelector("[data-role='edit-up']")),
+          down: shown(w.querySelector("[data-role='edit-down']"))
+        };
+      })
+    };
+  }, sized);
+}
+
+async function shown(page, selector) {
+  return page.evaluate((selector) => {
+    const el = document.querySelector(selector);
+    return el !== null && getComputedStyle(el).display !== "none" && el.getBoundingClientRect().height > 0;
+  }, selector);
+}
+
+// A widget's note that starts with `start` (its column and row follow,
+// for a screen reader).
+async function saidStart(page, start, kind) {
+  await page
+    .waitForFunction(
+      ([start, kind]) => {
+        const region = document.querySelector("[data-widget-kind='" + kind + "'] [data-role='edit-note']");
+        return region !== null && region.textContent.trim().startsWith(start);
+      },
+      [start, kind],
+      { timeout: 10000 }
+    )
+    .catch(async () => {
+      throw new Error("„" + kind + "“ did not say „" + start + " …“; the regions say " + JSON.stringify(await status(page)));
+    });
+}
+
+// One reorder, ↑ or ↓, checked against the reading order it must give.
+async function reorder(page, at, kind, direction, broken) {
+  const before = await readingOrder(page);
+  const i = before.indexOf(kind);
+  const j = direction === "up" ? i - 1 : i + 1;
+  const expected = before.slice();
+  [expected[i], expected[j]] = [expected[j], expected[i]];
+  await page.click("[data-widget-kind='" + kind + "'] [data-role='edit-" + direction + "']");
+  const name = await page.evaluate((kind) => document.querySelector("[data-widget-kind='" + kind + "'] h2").textContent.trim(), kind);
+  await said(page, name + " moved " + direction + ", position " + (j + 1) + " of " + before.length, kind);
+  const after = await readingOrder(page);
+  if (JSON.stringify(after) !== JSON.stringify(expected)) {
+    broken.push(at + ": " + direction + " on " + kind + " gave the order " + after.join(", ") + ", not " + expected.join(", "));
+  }
+}
+
+async function classBreaks(browser, attack) {
+  const broken = [];
+  const measured = {};
+  let order = null;
+  const errors = [];
+  const total = "[data-widget-kind='total_value']";
+  for (const viewport of CLASSES) {
+    const at = viewport.width + " px";
+    const ctx = await browser.newContext({ viewport: viewport, hasTouch: true });
+    const page = await ctx.newPage();
+    page.on("pageerror", (error) => errors.push(String(error && error.message)));
+    await open(page, board);
+    await startEditing(page);
+    if (attack) await page.addStyleTag({ content: CLASSES_ATTACK });
+
+    const m = await editControls(page, SIZED);
+    console.error("the edit mode at " + at + ": " + JSON.stringify(m));
+    const offered = m.tiles.filter((t) => t.offered);
+    measured[viewport.width] = {
+      columns: m.columns,
+      tiles: m.tiles.length,
+      offered: offered.length,
+      shown: offered.filter((t) => t.shown).length,
+      targets: offered.reduce((n, t) => n + t.sizes.length, 0)
+    };
+    if (offered.length === 0) broken.push(at + ": no sized tile offers a size switch, so none was measured");
+    for (const t of offered) {
+      const name = at + ": " + t.kind + " " + t.size;
+      if (!t.shown) {
+        broken.push(name + " shows no size switch");
+        continue;
+      }
+      if (t.box.left < t.frame.left - 0.5 || t.box.right > t.frame.right + 0.5 || t.box.top < t.frame.top - 0.5 || t.box.bottom > t.frame.bottom + 0.5) {
+        broken.push(name + ": the size switch overhangs the tile");
+      }
+      if (t.box.left < -0.5 || t.box.right > m.vw + 0.5) broken.push(name + ": the size switch stands outside the window");
+      for (const b of t.sizes) {
+        if (b.box.width < 44 - 0.5 || b.box.height < 44 - 0.5) {
+          broken.push(name + ": its size " + b.size + " is " + Math.round(b.box.width) + " × " + Math.round(b.box.height) + " px, under 44");
+        }
+      }
+    }
+    for (const t of m.tiles) {
+      if (t.handle) broken.push(at + ": " + t.kind + " shows the grid's handle, which drags nothing here");
+      if (!t.up || !t.down) broken.push(at + ": " + t.kind + " shows no ↑ or ↓");
+    }
+    if (m.page > 0) broken.push(at + ": the page scrolls sideways by " + m.page + " px");
+
+    // „Total value“ from S to L, on the same page.
+    await page.evaluate(() => {
+      window.__sameDocument = true;
+    });
+    const toL = total + " [data-role='edit-size'][data-size='L']";
+    if (!(await shown(page, toL))) {
+      broken.push(at + ": „Total value“ has no size L to press");
+    } else {
+      await page.click(toL);
+      await page.waitForSelector(total + "[data-size='L'] [data-role='total-course']", { timeout: 10000 });
+      await saidStart(page, "Total value is now L", "total_value");
+      await settle(page);
+      const l = await page.evaluate((total) => {
+        const w = document.querySelector(total);
+        const f = w.getBoundingClientRect();
+        const slots = {};
+        for (const name of ["figure", "line", "companions", "body"]) {
+          const el = w.querySelector("[data-slot='" + name + "']");
+          const r = el && el.getBoundingClientRect();
+          slots[name] = r && r.height > 0 && r.top >= f.top - 0.5 && r.bottom <= f.bottom + 0.5 && r.right <= f.right + 0.5 ? Math.round(r.height) : 0;
+        }
+        const note = w.querySelector(".widget__note");
+        const n = note.getBoundingClientRect();
+        const undo = note.querySelector("[data-role='edit-undo']");
+        return {
+          same: window.__sameDocument === true,
+          size: w.dataset.size,
+          companions: w.querySelectorAll("[data-slot='companions'] .widget-companions__cell").length,
+          slots: slots,
+          note: { top: n.top, bottom: n.bottom, height: window.innerHeight, tile: f.bottom, focus: document.activeElement && document.activeElement.id },
+          undo: undo !== null && undo.getBoundingClientRect().height > 0
+        };
+      }, total);
+      console.error("„Total value“ at L, " + at + ": " + JSON.stringify(l));
+      if (!l.same) broken.push(at + ": the resize to L reloaded the page");
+      for (const [slot, height] of Object.entries(l.slots)) {
+        if (height === 0) broken.push(at + ": „Total value“ at L draws no " + slot + " inside its tile");
+      }
+      if (l.companions === 0) broken.push(at + ": „Total value“ at L draws no companion");
+      if (!l.undo) broken.push(at + ": the resize's note shows no „Undo“");
+      if (l.note.top < -0.5 || l.note.bottom > l.note.height + 0.5) broken.push(at + ": the resize's note stands outside the window " + JSON.stringify(l.note));
+      // „Undo“ takes the size back.
+      if (l.undo) {
+        await page.click(total + " [data-role='edit-undo']");
+        await said(page, "Last step undone", "total_value");
+        if ((await place(page, "total_value"))[2] !== "S") broken.push(at + ": „Undo“ left „Total value“ at " + (await place(page, "total_value"))[2]);
+      }
+      // By the keyboard: the size L focused, Enter.
+      await page.focus(toL);
+      await page.keyboard.press("Enter");
+      await page.waitForSelector(total + "[data-size='L']", { timeout: 10000 });
+      await saidStart(page, "Total value is now L", "total_value");
+      const focus = await page.evaluate(() => {
+        const a = document.activeElement;
+        return a && a.dataset.role === "edit-size" ? a.closest("[data-widget-kind]").dataset.widgetKind + "/" + a.dataset.size : a && (a.id || a.tagName);
+      });
+      if (focus !== "total_value/L") broken.push(at + ": after Enter on the size L the focus is on " + focus + ", not on the size L");
+    }
+
+    // ↑ and ↓, each by one in the reading order.
+    await reorder(page, at, "crashes", "up", broken);
+    await reorder(page, at, "total_value", "down", broken);
+
+    if (viewport.width === PHONE.width) {
+      order = await readingOrder(page);
+      if (shots && !attack) await page.screenshot({ path: path.join(shots, "edit-classes-393.png"), fullPage: true });
+      await page.click("[data-role='edit-done']");
+      await said(page, "Dashboard saved.", "bar");
+    } else {
+      if (shots && !attack) await page.screenshot({ path: path.join(shots, "edit-classes-700.png"), fullPage: true });
+      await page.click("[data-role='edit-reset']");
+      await said(page, "Unsaved changes discarded.", "bar");
+    }
+    await leave(ctx);
+  }
+
+  // The stored layout on the grid: the order the phone left.
+  const desk = await browser.newContext({ viewport: DESKTOP });
+  const page = await desk.newPage();
+  page.on("pageerror", (error) => errors.push(String(error && error.message)));
+  await open(page, board);
+  const wide = await readingOrder(page);
+  const size = (await place(page, "total_value"))[2];
+  console.error("at 1200 px: " + JSON.stringify({ order: wide, total_value: size }));
+  if (JSON.stringify(wide) !== JSON.stringify(order)) broken.push("1200 px: the grid draws " + wide.join(", ") + ", not the phone's " + (order || []).join(", "));
+  if (!attack && size !== "L") broken.push("1200 px: „Total value“ is " + size + ", not the L the phone set");
+  await leave(desk);
+  for (const e of errors) broken.push("the page raised a script error: " + e);
+  return { broken, measured, order };
+}
+
 (async () => {
   const browser = await launchChromium();
   if (mode === "delete" || mode === "delete-attack") {
@@ -537,6 +790,17 @@ async function barBreaks(browser, attack) {
     try {
       const broken = await barBreaks(browser, mode === "bar-attack");
       process.stdout.write(JSON.stringify({ ok: broken.length === 0, broken: broken }) + "\n");
+    } catch (error) {
+      process.stdout.write(JSON.stringify({ ok: false, error: String(error && error.message) }) + "\n");
+    } finally {
+      await leave(browser);
+    }
+    return;
+  }
+  if (mode === "classes" || mode === "classes-attack") {
+    try {
+      const result = await classBreaks(browser, mode === "classes-attack");
+      process.stdout.write(JSON.stringify({ ok: result.broken.length === 0, broken: result.broken, measured: result.measured, order: result.order }) + "\n");
     } catch (error) {
       process.stdout.write(JSON.stringify({ ok: false, error: String(error && error.message) }) + "\n");
     } finally {
