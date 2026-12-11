@@ -358,7 +358,7 @@ msgstr "Wertpapiere"
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:936
 #: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:171
 #: lib/portfolixir_web/live/dashboard/widgets/positions.ex:234
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:201
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:203
 #: lib/portfolixir_web/live/income_live.ex:620
 #: lib/portfolixir_web/live/income_live.ex:1400
 #: lib/portfolixir_web/live/income_live.ex:1476
@@ -460,7 +460,7 @@ msgstr "Typ"
 #: lib/portfolixir/catalog/security_fields.ex:74
 #: lib/portfolixir_web/classification_name.ex:17
 #: lib/portfolixir_web/field_label.ex:60
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:202
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:204
 #: lib/portfolixir_web/live/securities/merge_preview.ex:1070
 #: lib/portfolixir_web/live/securities/security_form_dialog.ex:456
 #: lib/portfolixir_web/live/securities_live.ex:5065
@@ -762,7 +762,7 @@ msgstr "%{name} aktualisiert"
 #: lib/portfolixir_web/live/classifications_live.ex:544
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:630
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:958
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:203
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:205
 #: lib/portfolixir_web/live/portfolio/stacked_chart.ex:331
 #: lib/portfolixir_web/live/securities/filter_popover.ex:89
 #: lib/portfolixir_web/live/securities/filter_popover.ex:102
@@ -2057,6 +2057,7 @@ msgstr "YTD"
 
 #: lib/portfolixir_web/live/dashboard/movers_card.ex:630
 #: lib/portfolixir_web/live/dashboard/widget.ex:292
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:372
 #: lib/portfolixir_web/live/portfolio_live.ex:3324
 #: lib/portfolixir_web/live/securities_live.ex:7965
 #, elixir-autogen
@@ -7087,10 +7088,10 @@ msgstr "ohne Bestand"
 msgid "no window measured"
 msgstr "kein Fenster gemessen"
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:312
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:531
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:567
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:608
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:314
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:546
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:586
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:627
 #: lib/portfolixir_web/live/securities/bond_strip.ex:266
 #: lib/portfolixir_web/live/securities_live.ex:4412
 #: lib/portfolixir_web/live/securities_live.ex:4443
@@ -7170,14 +7171,14 @@ msgstr "90 Tage"
 msgid "No classification trees yet."
 msgstr "Noch keine Klassifizierungen."
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:625
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:644
 #, elixir-autogen, elixir-format
 msgid "%{count} of %{required} observations"
 msgid_plural "%{count} of %{required} observations"
 msgstr[0] "%{count} von %{required} Beobachtungen"
 msgstr[1] "%{count} von %{required} Beobachtungen"
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:243
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:245
 #, elixir-autogen, elixir-format
 msgid "0 · low below %{low} · %{high} and above concentrated · 10,000"
 msgstr "0 · niedrig unter %{low} · ab %{high} konzentriert · 10.000"
@@ -7198,12 +7199,12 @@ msgstr "Klumpenrisiko (HHI)"
 msgid "Concentration and movement · view: %{view}"
 msgstr "Konzentration und Schwankung · Ansicht: %{view}"
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:300
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:302
 #, elixir-autogen, elixir-format
 msgid "Correlation"
 msgstr "Korrelation"
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:597
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:616
 #, elixir-autogen, elixir-format
 msgid "Correlations"
 msgstr "Korrelationen"
@@ -7213,47 +7214,47 @@ msgstr "Korrelationen"
 msgid "Largest single names"
 msgstr "Größte Einzelpositionen"
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:320
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:322
 #, elixir-autogen, elixir-format
 msgid "Left out, no stored exchange-rate path: %{names}"
 msgstr "Ausgelassen, kein gespeicherter Wechselkurspfad: %{names}"
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:139
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:362
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:141
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:376
 #, elixir-autogen, elixir-format
 msgid "Max. drawdown"
 msgstr "Max. Rückgang"
 
 #: lib/portfolixir_web/live/dashboard/widgets/own_rules.ex:349
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:506
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:523
 #: lib/portfolixir_web/live/risk_live.ex:153
 #, elixir-autogen, elixir-format
 msgid "No portfolio yet — risk is measured over holdings, and there are none."
 msgstr "Noch kein Portfolio — Risiko wird über Bestände gemessen, und es gibt keine."
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:195
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:197
 #, elixir-autogen, elixir-format
 msgid "No valued position in this view."
 msgstr "Keine bewertete Position in dieser Ansicht."
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:301
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:303
 #, elixir-autogen, elixir-format
 msgid "Observations"
 msgstr "Beobachtungen"
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:299
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:301
 #, elixir-autogen, elixir-format
 msgid "Pair"
 msgstr "Paar"
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:283
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:285
 #, elixir-autogen, elixir-format
 msgid "Pearson correlation of daily returns over one year between the %{count} largest position, only on days both closed; at least %{required} shared observations per pair."
 msgid_plural "Pearson correlation of daily returns over one year between the %{count} largest positions, only on days both closed; at least %{required} shared observations per pair."
 msgstr[0] "Pearson-Korrelation der Tagesrenditen über ein Jahr zwischen der %{count} größten Einzelposition, nur an Tagen mit Kurs für beide; mindestens %{required} gemeinsame Beobachtungen je Paar."
 msgstr[1] "Pearson-Korrelation der Tagesrenditen über ein Jahr zwischen den %{count} größten Einzelpositionen, nur an Tagen mit Kurs für beide; mindestens %{required} gemeinsame Beobachtungen je Paar."
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:290
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:292
 #, elixir-autogen, elixir-format
 msgid "Pearson correlation of daily returns over one year, only on days both closed; at least %{required} shared observations per pair."
 msgstr "Pearson-Korrelation der Tagesrenditen über ein Jahr, nur an Tagen mit Kurs für beide; mindestens %{required} gemeinsame Beobachtungen je Paar."
@@ -7263,91 +7264,90 @@ msgstr "Pearson-Korrelation der Tagesrenditen über ein Jahr, nur an Tagen mit K
 msgid "Portfolio metrics"
 msgstr "Kennzahlen des Portfolios"
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:161
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:369
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:163
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:383
 #, elixir-autogen, elixir-format
 msgid "Risk-adjusted return"
 msgstr "Risikoadjustierte Rendite"
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:276
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:278
 #, elixir-autogen, elixir-format
 msgid "Show the correlations of the largest positions"
 msgstr "Korrelationen der größten Positionen anzeigen"
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:123
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:356
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:125
 #, elixir-autogen, elixir-format
 msgid "Volatility, annualized"
 msgstr "Volatilität, annualisiert"
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:204
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:206
 #: lib/portfolixir_web/policy_rule_label.ex:18
 #, elixir-autogen, elixir-format
 msgid "Weight"
 msgstr "Gewicht"
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:658
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:664
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:667
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:677
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:683
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:686
 #, elixir-autogen, elixir-format
 msgid "above %{pct} %"
 msgstr "über %{pct} %"
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:661
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:670
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:680
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:689
 #, elixir-autogen, elixir-format
 msgid "below %{pct} %"
 msgstr "unter %{pct} %"
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:674
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:693
 #, elixir-autogen, elixir-format
 msgid "concentrated"
 msgstr "konzentriert"
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:612
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:631
 #, elixir-autogen, elixir-format
 msgid "fewer than two names"
 msgstr "weniger als zwei Titel"
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:672
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:691
 #, elixir-autogen, elixir-format
 msgid "low"
 msgstr "niedrig"
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:673
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:692
 #, elixir-autogen, elixir-format
 msgid "moderate"
 msgstr "mäßig"
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:152
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:154
 #, elixir-autogen, elixir-format
 msgid "not recovered"
 msgstr "nicht erholt"
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:151
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:153
 #, elixir-autogen, elixir-format
 msgid "recovered %{date}"
 msgstr "erholt %{date}"
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:167
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:169
 #, elixir-autogen, elixir-format
 msgid "risk-free rate %{rate} % · return per unit of risk"
 msgstr "risikofreier Satz %{rate} % · Rendite je Risikoeinheit"
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:163
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:373
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:165
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:387
 #, elixir-autogen, elixir-format
 msgid "undefined — volatility is 0"
 msgstr "undefiniert — Volatilität ist 0"
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:128
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:130
 #, elixir-autogen, elixir-format
 msgid "1 year · %{count} observation · min. %{required}"
 msgid_plural "1 year · %{count} observations · min. %{required}"
 msgstr[0] "1 Jahr · %{count} Beobachtung · min. %{required}"
 msgstr[1] "1 Jahr · %{count} Beobachtungen · min. %{required}"
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:601
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:620
 #, elixir-autogen, elixir-format
 msgid "highest of %{count} pair · 1 year"
 msgid_plural "highest of %{count} pairs · 1 year"
@@ -7530,7 +7530,7 @@ msgstr "Diese Regel löschen? Keine ihrer Versionen hat gegolten, an ihr wurde a
 msgid "Evaluated in the view “%{view}”, on its steerable basis."
 msgstr "Ausgewertet in der Ansicht „%{view}“, auf ihrer steuerbaren Basis."
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:205
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:207
 #, elixir-autogen, elixir-format
 msgid "Generic threshold"
 msgstr "Allgemeine Schwelle"
@@ -13850,7 +13850,7 @@ msgid_plural "Already imported into portfolio “%{portfolio}”: %{count} entri
 msgstr[0] "Bereits im Portfolio „%{portfolio}“ importiert: %{count} Eintrag — wird übernommen"
 msgstr[1] "Bereits im Portfolio „%{portfolio}“ importiert: %{count} Einträge — werden übernommen"
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:154
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:156
 #, elixir-autogen, elixir-format
 msgid "no decline in the period"
 msgstr "kein Rückgang im Zeitraum"
@@ -14733,7 +14733,7 @@ msgstr "Gebühren und Steuern im G/V, nicht in Ø Kauf und Ø Verkauf"
 msgid "income received while a trade was open not included"
 msgstr "Erträge während der Haltedauer nicht enthalten"
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:90
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:92
 #, elixir-autogen, elixir-format
 msgid "A day without a return base yields no observation, never a zero."
 msgstr "Ein Tag ohne Renditebasis liefert keine Beobachtung, nie eine Null."
@@ -14743,24 +14743,24 @@ msgstr "Ein Tag ohne Renditebasis liefert keine Beobachtung, nie eine Null."
 msgid "A finding does not say what to do."
 msgstr "Ein Befund sagt nicht, was zu tun ist."
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:179
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:181
 #, elixir-autogen, elixir-format
 msgid "Basis: the flow-adjusted daily return factors of the TTWROR chain, in %{currency}, annualized by √365 — a deposit is not a return."
 msgstr "Grundlage: die um Zahlungen bereinigten täglichen Renditefaktoren der TTWROR-Kette, in %{currency}, annualisiert mit √365 — eine Einzahlung ist keine Rendite."
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:106
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:108
 #, elixir-autogen, elixir-format
 msgid "Caps are set per request over the API."
 msgstr "Obergrenzen werden pro Abfrage über die API gesetzt."
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:92
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:94
 #, elixir-autogen, elixir-format
 msgid "Correlations convert to %{currency} first and run over the %{count} largest position."
 msgid_plural "Correlations convert to %{currency} first and run over the %{count} largest positions."
 msgstr[0] "Korrelationen rechnen zuerst in %{currency} um und laufen über die %{count} größte Einzelposition."
 msgstr[1] "Korrelationen rechnen zuerst in %{currency} um und laufen über die %{count} größten Einzelpositionen."
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:99
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:101
 #, elixir-autogen, elixir-format
 msgid "Correlations convert to %{currency} first."
 msgstr "Korrelationen rechnen zuerst in %{currency} um."
@@ -14775,7 +14775,7 @@ msgstr "Jede Regel nennt die Kennzahl, aus der sie liest; eine Zahl, die sich ni
 msgid "Evaluated on read, as of %{date}, on the steerable basis of the view “%{view}”."
 msgstr "Ausgewertet beim Lesen, Stand %{date}, auf der steuerbaren Basis der Ansicht „%{view}“."
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:270
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:272
 #, elixir-autogen, elixir-format
 msgid "No cap configured — there is nothing to exceed."
 msgstr "Keine Obergrenze konfiguriert — es gibt nichts zu überschreiten."
@@ -18849,7 +18849,7 @@ msgstr "Ziele bearbeiten →"
 #: lib/portfolixir_web/live/dashboard/widgets/performance.ex:142
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:744
 #: lib/portfolixir_web/live/dashboard/widgets/positions.ex:543
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:496
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:513
 #: lib/portfolixir_web/live/dashboard/widgets/snapshot_comparison.ex:305
 #, elixir-autogen, elixir-format
 msgid "Full view →"
@@ -20160,7 +20160,7 @@ msgctxt "widget kind"
 msgid "Snapshot list"
 msgstr "Snapshot-Liste"
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:503
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:520
 #, elixir-autogen, elixir-format
 msgid "Couldn't load the risk figures."
 msgstr "Die Risiko-Kennzahlen konnten nicht geladen werden."
@@ -20175,12 +20175,12 @@ msgstr "Die Regeln konnten nicht geladen werden."
 msgid "Edit rules →"
 msgstr "Regeln bearbeiten →"
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:394
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:411
 #, elixir-autogen, elixir-format
 msgid "Generic thresholds, not policy rules: the lens's shipped lines over each single name's weight on the steerable basis."
 msgstr "Allgemeine Schwellen, keine eigenen Regeln: die mitgelieferten Linien der Linse über dem Gewicht jedes Einzelwerts auf der steuerbaren Basis."
 
-#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:427
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:444
 #, elixir-autogen, elixir-format
 msgid "The Herfindahl index of the single names' weights on the steerable basis, from 0 to 10,000, with the lens's bands."
 msgstr "Der Herfindahl-Index der Gewichte der Einzelwerte auf der steuerbaren Basis, von 0 bis 10.000, mit den Bändern der Linse."
@@ -21091,3 +21091,8 @@ msgstr "Kurse in %{currency}"
 #, elixir-autogen, elixir-format
 msgid "3 months from the own low"
 msgstr "3 Monate ab dem eigenen Tief"
+
+#: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:372
+#, elixir-autogen, elixir-format
+msgid "Volatility p. a. · daily returns · %{window}"
+msgstr "Volatilität p. a. · tägliche Renditen · %{window}"

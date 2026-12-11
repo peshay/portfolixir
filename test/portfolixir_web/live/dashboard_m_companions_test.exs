@@ -5,7 +5,9 @@ defmodule PortfolixirWeb.DashboardMCompanionsTest do
   # period's result, IRR and the cash quote, the old Overview's strip
   # cells; „Snapshots“ M its S with the snapshot's name and the frozen
   # holdings' return, the costs since and what is left out; „Kennzahlen“ M
-  # its S and the period's result, TTWROR and IRR. Each part in its slot
+  # its S and the period's result, TTWROR and IRR; „Kennzahlen des
+  # Portfolios“ M the volatility with its basis, and the maximum drawdown
+  # and the risk-adjusted return (Sprint 39 R3). Each part in its slot
   # (`data-slot`), one markup at every width. Every companion is a figure
   # the kind's read already makes (ADR-0062, Ladder), compared here with
   # the route that answers it for the same scope (Everything) and period
@@ -29,7 +31,7 @@ defmodule PortfolixirWeb.DashboardMCompanionsTest do
   alias PortfolixirWeb.Format
 
   @seed "priv/demo/finding_surfaces_seed.exs"
-  @kinds ~w(total_value snapshots wealth_key_figures)
+  @kinds ~w(total_value snapshots wealth_key_figures key_figures)
 
   setup %{conn: conn} do
     conflicts = Code.get_compiler_option(:ignore_module_conflict)
@@ -230,6 +232,53 @@ defmodule PortfolixirWeb.DashboardMCompanionsTest do
              "kf-result" => {"Ergebnis · 1J", Format.signed_decimal(result(perf), 2) <> " EUR"},
              "kf-ttwror" => {"TTWROR · 1J", pct(perf["ttwror"])},
              "kf-irr" => {"IRR · 1J", pct(perf["irr"])}
+           }
+
+    assert m.compact == [], "an M draws one form"
+    assert [link] = m.links
+    assert text(link) == "Ganze Ansicht →"
+  end
+
+  # User story (ADR-0062's amendment of 2026-12-08, point 2, table row
+  # „Kennzahlen des Portfolios“, M; board ux-design-2026-12-10-sprint39/02,
+  # rule 3, „eine Zahl führt“; Sprint 39 R3):
+  # As the operator who reads „Kennzahlen des Portfolios“ at M,
+  # I want the volatility as the figure with its basis on the line, and the
+  # maximum drawdown and the risk-adjusted return as its companions,
+  # so that one figure leads and the tile stands on the lines its row
+  # neighbours share, where three equal figures stood side by side.
+  #
+  # Acceptance criteria:
+  # - The figure is GET /api/v1/portfolios/:portfolio_id/risk's volatility
+  #   over its window 365d for the widget's scope (Everything), as the tab
+  #   formats it.
+  # - The line states the figure's basis: „Volatilität p. a. · tägliche
+  #   Renditen · 1J“.
+  # - Two companions, named as the tab names them: „Max. Rückgang“, the
+  #   read's max_drawdown over 365d; „Risikoadjustierte Rendite“, its
+  #   risk_adjusted_return over 365d.
+  # - One markup, no compact form; the footer's one link „Ganze Ansicht →“.
+  test "„Kennzahlen des Portfolios“ at M: the volatility leads, its basis on the line",
+       %{doc: doc} do
+    m = m(doc, "key_figures")
+    portfolio = Portfolios.first_portfolio()
+    metrics = api("/api/v1/portfolios/#{portfolio.id}/risk")["metrics"]
+    volatility = metrics["volatility"]["365d"]
+    drawdown = metrics["max_drawdown"]["365d"]
+    risk_adjusted = metrics["risk_adjusted_return"]["365d"]
+
+    # The seed's year carries every figure: none refuses.
+    for metric <- [volatility, drawdown, risk_adjusted], do: refute(metric["insufficient_data"])
+
+    assert m.figure == Format.percent(d(volatility["value"])) <> " %"
+    assert m.line == "Volatilität p. a. · tägliche Renditen · 1J"
+
+    assert m.companions == %{
+             "risk-m-max-drawdown" =>
+               {"Max. Rückgang",
+                Format.plain_signed_decimal(Decimal.mult(d(drawdown["value"]), 100), 1) <> " %"},
+             "risk-m-risk-adjusted-return" =>
+               {"Risikoadjustierte Rendite", Format.plain_decimal(d(risk_adjusted["value"]), 2)}
            }
 
     assert m.compact == [], "an M draws one form"

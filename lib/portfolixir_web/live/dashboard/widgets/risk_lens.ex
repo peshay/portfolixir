@@ -11,7 +11,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
     * **Kennzahlen des Portfolios** `key_figures` (`key_figures_widget/1`;
       Zeile, M): volatility, maximum drawdown, the risk-adjusted return and
       the correlations' card over one year (ADR-0047 §3), each refusing
-      below its minimum with what it had and needed; M the first three;
+      below its minimum with what it had and needed; M the volatility as
+      its figure with its basis on the line, the drawdown and the
+      risk-adjusted return as its companions (Sprint 39 R3);
     * **Größte Einzelpositionen** `top_holdings` (`top_holdings_widget/1`;
       Zeile): the Top-N single names with their weight and the generic
       threshold each is above or below;
@@ -331,7 +333,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
   attr(:card, :any, required: true, doc: "nil while the read runs, :error, or `read/1`'s answer")
   attr(:scope_label, :string, default: nil)
 
-  @doc "The widget „Kennzahlen des Portfolios“: the metrics, at M the first three."
+  @doc """
+  The widget „Kennzahlen des Portfolios“: the metrics; at M the volatility
+  with its basis, and the drawdown and the risk-adjusted return beside it.
+  """
   def key_figures_widget(assigns) do
     assigns = assign(assigns, :window, @window)
 
@@ -347,32 +352,44 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
         <div :if={@item.size != "M"} class="kpi-band" data-role="risk-metrics">
           <.metrics risk={risk} />
         </div>
-        <%!-- M (the size rule: the figure with two companions): the three
-             figures on the anatomy's headline, each refusing as the tab's
-             card does; the dates, the correlations and the basis line are
-             the Zeile's. --%>
-        <div :if={@item.size == "M"} class="widget-risk-figures" data-role="risk-metrics-m">
-          <.m_figure
-            label={gettext("Volatility, annualized")}
-            role="volatility"
-            metric={risk.metrics.volatility[@window]}
-            value={&(Format.percent(&1.value) <> " %")}
-          />
-          <.m_figure
-            label={gettext("Max. drawdown")}
-            role="max-drawdown"
-            metric={risk.metrics.max_drawdown[@window]}
-            value={&(signed_percent(&1.value) <> " %")}
-            sign={drawdown_sign(risk.metrics.max_drawdown[@window])}
-          />
-          <.m_figure
-            label={gettext("Risk-adjusted return")}
-            role="risk-adjusted-return"
-            metric={risk.metrics.risk_adjusted_return[@window]}
-            value={&Format.plain_decimal(&1.value, 2)}
-            undefined={gettext("undefined — volatility is 0")}
-          />
-        </div>
+        <%!-- Sprint 39 R3 (ADR-0062's amendment of 2026-12-08, point 2,
+             the content table's row „Kennzahlen des Portfolios“ M; board
+             ux-design-2026-12-10-sprint39/02, rule 3, „eine Zahl
+             führt“): the volatility as the figure, its basis on the line,
+             the maximum drawdown and the risk-adjusted return as
+             companions, each in its slot, so the M stands on the lines its
+             row neighbours share; three equal figures stood side by side
+             before. Each refuses as the tab's card does: „not computable“,
+             and on the line what the read had and needed. The dates, the
+             correlations and the basis sentence are the Zeile's. --%>
+        <Widget.short :if={@item.size == "M"} role="risk-m-volatility">
+          <:figure>
+            <Widget.figure size={:m}>
+              <.m_value metric={risk.metrics.volatility[@window]} value={&Format.percent(&1.value)} unit="%" />
+            </Widget.figure>
+          </:figure>
+          <:line>
+            <%= gettext("Volatility p. a. · daily returns · %{window}", window: gettext("1Y")) %><%= refusal(risk.metrics.volatility[@window]) %>
+          </:line>
+          <:companion>
+            <Widget.companions>
+              <:cell label={gettext("Max. drawdown")} role="risk-m-max-drawdown">
+                <span class={drawdown_sign_class(risk.metrics.max_drawdown[@window])}><.m_value
+                    metric={risk.metrics.max_drawdown[@window]}
+                    value={&signed_percent(&1.value)}
+                    unit="%"
+                  /></span>
+              </:cell>
+              <:cell label={gettext("Risk-adjusted return")} role="risk-m-risk-adjusted-return">
+                <.m_value
+                  metric={risk.metrics.risk_adjusted_return[@window]}
+                  value={&Format.plain_decimal(&1.value, 2)}
+                  undefined={gettext("undefined — volatility is 0")}
+                />
+              </:cell>
+            </Widget.companions>
+          </:companion>
+        </Widget.short>
       </:body>
     </.frame>
     """
@@ -515,33 +532,35 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
   defp full_href(nil), do: "/risk"
   defp full_href(view_id), do: "/risk?" <> URI.encode_query([{"view", view_id}])
 
-  attr(:label, :string, required: true)
-  attr(:role, :string, required: true)
   attr(:metric, :map, required: true)
   attr(:value, :any, required: true, doc: "the metric to its figure's text")
-  attr(:sign, :any, default: nil)
+  attr(:unit, :string, default: nil, doc: "the figure's unit, set off after it")
   attr(:undefined, :string, default: nil)
 
   # One figure of M: the metric's value, or below its minimum „nicht
-  # berechenbar“ with what it had and needed, never a dash or a number.
-  defp m_figure(assigns) do
+  # berechenbar“ (what it had and needed stands on the line, `refusal/1`),
+  # never a dash or a number; a value the read leaves undefined says why.
+  defp m_value(assigns) do
     ~H"""
-    <Widget.figure label={@label} size={:secondary} role={"risk-m-" <> @role} sign={@sign}>
-      <%= cond do %>
-        <% @metric.insufficient_data -> %><span class="stat-empty"><%= gettext("not computable") %></span>
-        <% is_nil(@metric.value) -> %><span class="stat-empty"><%= @undefined %></span>
-        <% true -> %><%= @value.(@metric) %>
-      <% end %>
-      <:sub :if={@metric.insufficient_data}><%= observations_of(@metric.observations, @metric.required) %></:sub>
-    </Widget.figure>
+    <%= cond do %>
+      <% @metric.insufficient_data -> %><span class="stat-empty"><%= gettext("not computable") %></span>
+      <% is_nil(@metric.value) -> %><span class="stat-empty"><%= @undefined %></span>
+      <% true -> %><%= @value.(@metric) %><%= if @unit, do: " " <> @unit %>
+    <% end %>
     """
   end
 
-  # The drawdown's colour as the tab decides it: a loss, or none at zero.
-  defp drawdown_sign(%{value: %Decimal{} = value}),
-    do: if(negative?(value), do: :negative, else: nil)
+  # What a refused volatility had and needed, after its basis on the line.
+  defp refusal(%{insufficient_data: true} = metric),
+    do: " · " <> observations_of(metric.observations, metric.required)
 
-  defp drawdown_sign(_metric), do: nil
+  defp refusal(_metric), do: ""
+
+  # The drawdown's colour as the tab decides it: a loss, or none at zero.
+  defp drawdown_sign_class(%{value: %Decimal{} = value}),
+    do: if(negative?(value), do: "is-negative")
+
+  defp drawdown_sign_class(_metric), do: nil
 
   # -- helpers moved from the tab (Sprint 32 W4) --------------------------------------
 
