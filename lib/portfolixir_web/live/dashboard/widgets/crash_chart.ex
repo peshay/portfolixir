@@ -150,7 +150,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
   attr(:item, :map, required: true)
   attr(:card, :any, required: true, doc: "nil while the read runs, :error, or `read/1`'s answer")
 
-  @doc "The widget „Crash-Chart“ with its compact form."
+  @doc "The widget „Crash-Chart“ at L and XL, one form in every width class."
   def widget(assigns) do
     ready = match?(%{state: :ok, points: [_, _ | _]}, assigns.card)
 
@@ -270,18 +270,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
           </li>
         </ul>
       </div>
-      <:compact>
-        <Widget.row
-          :for={window <- if(@ready, do: Enum.reverse(@card.windows), else: [])}
-          href="/risk"
-          data-compact-role="crash-chart-window"
-          data-key={window.key}
-        >
-          <:name><%= window.name || gettext("unnamed") %></:name>
-          <:sub><%= dates(window) %></:sub>
-          <:figure><span class="is-negative"><%= percent(window.decline) %></span></:figure>
-        </Widget.row>
-      </:compact>
     </Widget.frame>
     """
   end
@@ -357,13 +345,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
     |> Enum.reject(&is_nil/1)
     |> Enum.join(" · ")
   end
-
-  defp dates(window),
-    do:
-      gettext("%{start} → %{end}",
-        start: Format.date(window.start),
-        end: Format.date(window.end)
-      )
 
   defp dates(window, dash), do: Format.date(window.start) <> dash <> Format.date(window.end)
 

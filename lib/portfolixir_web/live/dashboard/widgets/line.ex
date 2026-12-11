@@ -5,9 +5,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Line do
   ①; idea board `ux-design-2026-11-21-idea-i56/01`; Sprint 31 D4; Sprint
   38 K2):
 
-    * `sparkline/1` — the S size's and the compact form's course under a
-      figure, the chart language's course in miniature: decorative
-      (`aria-hidden`), its figure is the text above it;
+    * `sparkline/1` — the S size's course under its figure, the chart
+      language's course in miniature: decorative (`aria-hidden`), its
+      figure is the text above it;
     * `thin/1` — the points a course draws, the source read's in its
       order, thinned to about `@max_points` with the first, the last, the
       lowest and the highest always kept (Sprint 31 closing act, money
@@ -38,7 +38,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Line do
   attr(:role, :string, default: nil)
 
   @doc """
-  A decorative course of `values` (S and compact forms): the chart
+  A decorative course of `values` (an S's, under its figure): the chart
   language's course in miniature (board 02 A, rule 1; Sprint 38 K2), the
   line at `--chart-line-mini` over the area that fades from
   `--chart-area-top` at the line to `--chart-area-foot` at the foot, no
