@@ -114,7 +114,9 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   another in the reading order share a row, one unit each; an S with no
   #   S beside it both units wide (`data-units`, the pairing of the stored
   #   sizes); the reading order; the grid's form, nothing outside a tile,
-  #   the text floor.
+  #   the text floor; a widget's own switch in its head („Im Depot ·
+  #   Katalog“) 44 px each way in both narrow classes (the S39 closing
+  #   act, finding 2 of Lane W), measured on some tile in each.
   # - One content: on the starter „Überblick“ (the starters' only sized
   #   tiles; the other four hold sections) and on four size dashboards
   #   holding every registered kind in every grid size it takes, every
@@ -155,6 +157,12 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     assert length(measured["two_units"]) == 3 * 2 * length(dashboards)
     assert Enum.all?(measured["one_column"], &(&1["taps"] > 0 and &1["texts"] > 0))
     assert Enum.all?(measured["widgets_taps"], &(&1 > 0))
+
+    for class <- ~w(one_column two_units) do
+      assert measured[class] |> Enum.map(&(&1["switch_taps"] || 0)) |> Enum.sum() > 0,
+             class
+    end
+
     assert length(measured["wide_items"]) == 11
     assert measured["spill_tiles"] == 2 * sized
     assert measured["probed"] != [], inspect(measured["probed"])

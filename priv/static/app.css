@@ -18819,6 +18819,20 @@ a.widget-row:hover .widget-row__label {
   font-size: 12px;
 }
 
+/* Off the grid the head's switch („Im Depot · Katalog“) is a thumb's
+   target: 44 px high in the phone's type, whatever the pointer, since the
+   small switch above outranks the coarse-pointer floor (ADR-0062's
+   amendment of 2026-12-10, point 6; the S39 closing act, finding 2 of
+   Lane W). A window under 600 px has a dashboard under 720 px, so this
+   holds the one column too. „Tops und Flops“' switch has its own rule
+   (block „S39 W3“). */
+@container dashboard (width < 720px) {
+  .widget__switch .segmented-control__option {
+    min-height: 44px;
+    font-size: 15px;
+  }
+}
+
 /* „Allokation und Drift“: „≈ zum Soll“ as the table's fifth column. */
 .widget-drift-table__to-target {
   white-space: nowrap;
