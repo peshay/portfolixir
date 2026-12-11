@@ -369,7 +369,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
             </Widget.figure>
           </:figure>
           <:line>
-            <%= gettext("Volatility p. a. · daily returns · %{window}", window: gettext("1Y")) %><%= refusal(risk.metrics.volatility[@window]) %>
+            <%= gettext("Volatility p. a. · daily returns · %{window}", window: gettext("1Y")) %><%= refusal(risk.metrics.volatility[@window]) %><%= refusal(risk.metrics.max_drawdown[@window], gettext("Max. drawdown")) %>
           </:line>
           <:companion>
             <Widget.companions>
@@ -538,7 +538,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
   attr(:undefined, :string, default: nil)
 
   # One figure of M: the metric's value, or below its minimum „nicht
-  # berechenbar“ (what it had and needed stands on the line, `refusal/1`),
+  # berechenbar“ (what it had and needed stands on the line, `refusal/2`),
   # never a dash or a number; a value the read leaves undefined says why.
   defp m_value(assigns) do
     ~H"""
@@ -550,11 +550,19 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
     """
   end
 
-  # What a refused volatility had and needed, after its basis on the line.
-  defp refusal(%{insufficient_data: true} = metric),
-    do: " · " <> observations_of(metric.observations, metric.required)
+  # What a refused volatility had and needed, after its basis on the line;
+  # a refused drawdown's after it, named, as the tab names each under its
+  # card (Sprint 39 closing act: the companion's cell holds its figure
+  # only, so its reason stands on the line).
+  defp refusal(metric, name \\ nil)
 
-  defp refusal(_metric), do: ""
+  defp refusal(%{insufficient_data: true} = metric, name),
+    do:
+      " · " <>
+        if(name, do: name <> " ", else: "") <>
+        observations_of(metric.observations, metric.required)
+
+  defp refusal(_metric, _name), do: ""
 
   # The drawdown's colour as the tab decides it: a loss, or none at zero.
   defp drawdown_sign_class(%{value: %Decimal{} = value}),
