@@ -110,8 +110,11 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   sized tile outside its tile; no sideways page scroll; every visible
   #   text of the grid, the dashboard's bar and the tab bar at 12 px or
   #   more; every target a thumb presses — the scope, the period chips,
-  #   „Anpassen“, each widget's ⓘ and ⋯, the footer links, and
-  #   „hinzufügen ›“ on „Alle Widgets“ — at least 44 px each way.
+  #   „Anpassen“, each widget's ⓘ and ⋯, the footer links, a sized
+  #   tile's links in its body (a list's rows, „Datenqualität“'s
+  #   findings, „Gesamtwert“'s total; the S39 closing act, the A11y
+  #   lens's finding 1), and „hinzufügen ›“ on „Alle Widgets“ — at least
+  #   44 px each way.
   # - At 640 and 700 px, at 600 × 390 with the rail (the S39 closing act,
   #   finding 4 of Lane W), and at 960 px beside the sidebar: the grid of two
   #   units; an M, an L and an XL both units wide; two S that follow one
@@ -169,6 +172,9 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     assert length(measured["one_column"]) == 3 * 2 * length(dashboards)
     assert length(measured["two_units"]) == 4 * 2 * length(dashboards)
     assert Enum.all?(measured["one_column"], &(&1["taps"] > 0 and &1["texts"] > 0))
+    # A sized tile's row links, measured in the one column (the S39
+    # closing act, the A11y lens's finding 1).
+    assert measured["one_column"] |> Enum.map(& &1["row_links"]) |> Enum.sum() > 0
     assert Enum.all?(measured["widgets_taps"], &(&1 > 0))
 
     for class <- ~w(one_column two_units) do
