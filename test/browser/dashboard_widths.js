@@ -130,6 +130,13 @@ const SLACK = 1.5;
 // the page draws on `/` and, on „Alle Widgets“, „hinzufügen ›“.
 const TAP = 44;
 const SWITCH_TARGET = ".dashboard-widget .widget__switch .segmented-control__option";
+// A sized tile's links in its body: a list's rows („Tops und Flops“,
+// „Fällig“, „Abseits des Ziels“, „Verkaufsrückblick“), „Datenqualität“'s
+// findings, „Gesamtwert“'s total (the S39 closing act, the A11y lens's
+// finding 1: ADR-0062 §6 asks tap rows of 44 pt, and the amendment of
+// 2026-12-10, point 6, keeps them on a tile's one form). The head's and
+// the footer's targets are named on their own.
+const ROW_LINK = ":is(.widget--s, .widget--m, .widget--l, .widget--xl) > :not(.widget__head, .widget__foot) a[href]";
 const TAP_TARGETS = [
   "[data-role='dashboard-scope'] > summary",
   "[data-role='dashboard-period'] button",
@@ -143,7 +150,8 @@ const TAP_TARGETS = [
   ".widget__foot a",
   // A widget's own switch in its head („Im Depot · Katalog“; the S39
   // closing act, finding 2 of Lane W): held in both narrow classes.
-  SWITCH_TARGET
+  SWITCH_TARGET,
+  ROW_LINK
 ];
 const WIDGETS_TAP_TARGETS = ["[data-role='add-widget']"];
 
@@ -1119,6 +1127,7 @@ async function narrowWalk(browser, dashboards) {
           texts: m.texts,
           taps: m.taps.length,
           switch_taps: m.taps.filter((q) => q.selector === SWITCH_TARGET).length,
+          row_links: m.taps.filter((q) => q.selector === ROW_LINK).length,
           units: m.tiles.map((t) => t.units).join("")
         });
       });

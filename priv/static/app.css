@@ -21130,3 +21130,75 @@ a.widget-row:hover .widget-row__label {
   min-width: 24px;
 }
 /* --- S39 W4 end --- */
+
+/* --- S39 closing act: tap rows begin --- */
+/* A sized tile's links in its body off the grid (the S39 closing act, the
+   A11y lens's finding 1): ADR-0062 §6 asks tap rows of at least 44 pt,
+   and the amendment of 2026-12-10, point 6, keeps them on a tile's one
+   form, in both narrow classes. Since W1 drew the one form there, a
+   list's rows stood 17 to 39 px tall („Tops und Flops“, „Fällig“,
+   „Abseits des Ziels“, „Verkaufsrückblick“, „Datenqualität“) and
+   „Gesamtwert“'s total 24 px. Each link is 44 px tall at least, its
+   content in its middle; on the 12-column grid nothing changes. */
+@container dashboard (width < 720px) {
+  /* „Tops und Flops“ L's signed rows: the line and its bar band. */
+  .dashboard-widget a.widget-row.widget-row--signed {
+    min-height: 44px;
+    align-content: center;
+  }
+
+  /* The lists of an M („Tops und Flops“, „Abseits des Ziels“,
+     „Datenqualität“, „Fällig“), „Tops und Flops“ S's lowest and
+     „Verkaufsrückblick“'s trades: one line a row, so its parts stay on
+     one line through its middle. */
+  .dashboard-widget .widget-mlist__row,
+  .dashboard-widget .widget-mlist > li > a.widget-findings__item,
+  .dashboard-widget .widget-due__line,
+  .dashboard-widget .movers__low,
+  .dashboard-widget[data-widget-kind="sale_review"] .attention-item {
+    min-height: 44px;
+    align-items: center;
+  }
+
+  /* „Tops und Flops“ S's highest: a name on one line, cut with „…“. */
+  .dashboard-widget .widget-short__line > a.widget-short__name {
+    line-height: 44px;
+  }
+
+  /* „Datenqualität“ S's finding: its dot beside its words. */
+  .dashboard-widget .widget-short__line > a.widget-findings__item {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .dashboard-widget .widget-short__line > a.widget-findings__item::before {
+    margin-right: 0;
+  }
+
+  /* „Fällig“'s next date in its figure, „Gesamtwert“'s total. */
+  .dashboard-widget .widget-figure__value > a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .dashboard-widget .widget-total {
+    min-height: 44px;
+    align-content: center;
+  }
+
+  /* „Datenqualität“ L: each finding's counted sentence and its
+     catalogue's count, links in the row's words; the row's own padding
+     gives way to theirs. */
+  .dashboard-widget .widget-findings--full a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .dashboard-widget .widget-findings--full .widget-findings__row {
+    padding-block: 0;
+  }
+}
+/* --- S39 closing act: tap rows end --- */
