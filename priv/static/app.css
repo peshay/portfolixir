@@ -4559,12 +4559,19 @@ input[pattern]:invalid:not(:placeholder-shown) {
   fill: var(--color-bg);
 }
 
-.security-chart .chart-axis-break path {
+.security-chart .chart-axis-break path,
+.chart-frame__break path {
   fill: none;
   stroke: var(--color-text-muted);
   stroke-width: 1.4;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+/* Sprint 39 A1: the mark as HTML beside a chart whose axis is in the
+   gutter, painted as the SVG's. */
+.chart-frame__break rect {
+  fill: var(--color-bg);
 }
 /* S30 W1 end */
 
@@ -19931,6 +19938,62 @@ a.widget-row:hover .widget-row__label {
     forced-color-adjust: none;
   }
 }
+/* --- S39 A1 begin --- */
+/* The page sections' shared chart with its axis in the gutter
+   (`SecurityChart.chart/1`, `axis: :gutter`: „Wertentwicklung“'s return
+   chart and the snapshot comparison; Sprint 39 A1, issue 1594): the language's
+   type (rule 5) and its values beside the plot (rule 4), as the plot
+   draws them. The values stand in a gutter at the plot's left, as wide as
+   its widest, the two dates under the plot, each in `ChartPlot`'s classes;
+   the SVG is stretched to the area between them, its strokes non-scaling.
+   The frame keeps its size and border; under 760 px nothing moves onto
+   the plot any more (J5 A's rule ③ stays the security page's). */
+.chart-frame.is-gutter {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  column-gap: var(--space-2);
+  row-gap: 6px;
+  color: var(--chart-text);
+  font-family: var(--font-sans);
+  font-size: var(--chart-type);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  line-height: 1.25;
+}
+
+.chart-frame__area {
+  position: relative;
+  grid-row: 1;
+  grid-column: 2;
+  min-width: 0;
+  min-height: 0;
+}
+
+.chart-frame.is-gutter .security-chart {
+  position: absolute;
+  inset: 0;
+}
+
+.chart-frame.is-gutter .security-chart :is(line, polyline, path) {
+  vector-effect: non-scaling-stroke;
+}
+
+/* The empty chart's sentence, the only text the SVG still draws there. */
+.chart-frame.is-gutter .security-chart text {
+  font-family: var(--font-sans);
+}
+
+/* The axis-break mark (I43), HTML at the plot's lower left corner, centred
+   8 px inside the plot on its lowest hairline, as in the SVG. */
+.chart-frame__break {
+  position: absolute;
+  left: 0.5px;
+  display: block;
+  line-height: 0;
+  transform: translateY(-50%);
+}
+/* --- S39 A1 end --- */
 /* --- chart language: end --- */
 
 /* --- S38 K1 begin --- */

@@ -10,12 +10,14 @@
 // A plot is a figure the language draws (`[data-chart]`) or, outside one,
 // an `svg` in a tile at least 48 px high and 120 px wide (a plot the
 // language does not draw yet; the miniature of an S is 32 px and none).
-// In a „Zeile“ item (`data-size='row'`) only the language's own plots are
+// In a „Zeile“ item (`data-size='row'`) the language's own plots are
 // measured (the allocation's ring, Sprint 38 K3; the closing act: the walk
 // left row items out, and the ring went unmeasured), by every rule but the
-// slot's and the course's weight: a row item's layout, its line weights and
-// its plots outside the language (Wealth's TTWROR lines, the snapshot
-// chart) are the page sections', which the plan gives to Sprint 39. On
+// slot's and the course's weight, and so are the page sections' charts,
+// the shared chart's frame (`.chart-frame`: „Wertentwicklung“'s return
+// chart and the snapshot comparison, Sprint 39 A1, #1594), by the same
+// rules: their type is the language's, their values beside the plot. A row
+// item's layout and its line weights are the page sections' own. On
 // each dashboard, light and dark, at windows of
 // 1200 x 900, 834 x 1112 and 760 x 580 (the 12-column grid) and of
 // 700 x 900 and 393 x 852 (the two narrow classes, Sprint 39 W2), in the
@@ -23,7 +25,14 @@
 //
 // - draws its type at 12 px or more, in the interface's type (the first
 //   family the body's font names), inside its plot and across no rule
-//   (rule 5; a hairline, a span's edge, a halving);
+//   (rule 5; a hairline, a span's edge, a halving), and no text over
+//   another (Sprint 39 A1: at 393 px a value and a date lay over each
+//   other at the section's origin);
+// - sets its axis' values and dates beside the plot (rule 4): no value
+//   (`plot-value`, `plot-date`, the shared chart's `chart-axis-y` and
+//   `chart-axis-x`) reaches into the drawing area, the box its hairlines
+//   span (Sprint 39 A1: the section's values stood on the plot under
+//   760 px);
 // - is at least 95 % as high as its slot (rule 8): the closest
 //   `[data-plot-slot]` around it, else its tile's body slot; and where it
 //   has such a slot of its own, the slot and its legend beside it stand
@@ -58,7 +67,11 @@
 // in monospace, halves the plot's height, lays an opaque block on it and
 // draws a second course at 3 px, and answers what the rules named; at
 // 393 px it draws the plot into an L tile's body at 120 px, a plot off
-// the grid that is not its rule's height, with a legend beside it.
+// the grid that is not its rule's height, with a legend beside it. Into
+// the „Zeile“ item it makes it also draws a page section's chart
+// (`attack_section_html`, the shared chart's own markup with its axis in
+// the gutter), moves a value onto the plot, lays a second value over a
+// third and sets one in monospace (Sprint 39 A1).
 //
 // Prints one JSON object on stdout: {"ok": true, "measured": {...}} or
 // {"ok": false, "error": "..."}; the exit status is 0 either way unless the
@@ -149,6 +162,10 @@ function measure(page) {
           return r.height >= 48 && r.width >= 120;
         });
         for (const plot of [...language, ...outside]) plots.push({ tile, name, plot, language: language.includes(plot) });
+        // A row item's page section draws the shared chart (Sprint 39 A1):
+        // its frame, values and dates included, is the plot.
+        const sections = tile.dataset.size === "row" ? [...tile.querySelectorAll(".chart-frame")].filter(shown) : [];
+        for (const plot of sections) plots.push({ tile, name, plot, language: true, section: true });
       }
 
       const fault = (p, text) => faults.push({ kind: p.tile.dataset.widgetKind, size: p.tile.dataset.size, text: p.name + ": " + text });
@@ -167,6 +184,12 @@ function measure(page) {
       const courses = new Map();
       // The plots the height rule off the grid measured.
       let offGridPlots = 0;
+      // The page sections' charts measured (their kinds) and the axis
+      // values rule 4 measured against their drawing area.
+      const sectionKinds = [];
+      let axisValues = 0;
+      const overlaps = (a, b) =>
+        Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
       const pendingCourses = new Map();
       const isPending = (p) => PENDING.includes(p.tile.dataset.widgetKind) || PENDING.includes(p.name);
 
@@ -179,6 +202,38 @@ function measure(page) {
         const rules = [...p.plot.querySelectorAll("line, .chart-plot__rule, .chart-plot__span-edge")]
           .filter(shown)
           .map((el) => el.getBoundingClientRect());
+        if (p.section) sectionKinds.push(p.tile.dataset.widgetKind);
+        // No text over another (Sprint 39 A1).
+        const boxes = texts.map((el) => [el, el.getBoundingClientRect()]);
+        for (let i = 0; i < boxes.length; i++) {
+          for (let j = i + 1; j < boxes.length; j++) {
+            if (boxes[i][0].contains(boxes[j][0]) || boxes[j][0].contains(boxes[i][0])) continue;
+            if (overlaps(boxes[i][1], boxes[j][1]))
+              fault(p, "type over type: " + boxes[i][0].textContent.trim().slice(0, 24) + " and " + boxes[j][0].textContent.trim().slice(0, 24));
+          }
+        }
+        // Rule 4: the axis' values and dates stand beside the drawing area,
+        // the language's `.chart-plot__area`, else the box the hairlines
+        // span (the shared chart's `.chart-axes`).
+        const areaEl = p.plot.querySelector(".chart-plot__area");
+        const hairlines = [...p.plot.querySelectorAll(".chart-plot__rule, .chart-axes line")].filter(shown).map((el) => el.getBoundingClientRect());
+        const drawing = areaEl
+          ? areaEl.getBoundingClientRect()
+          : hairlines.length > 0
+            ? {
+                left: Math.min(...hairlines.map((r) => r.left)),
+                right: Math.max(...hairlines.map((r) => r.right)),
+                top: Math.min(...hairlines.map((r) => r.top)),
+                bottom: Math.max(...hairlines.map((r) => r.bottom))
+              }
+            : null;
+        if (drawing) {
+          for (const el of p.plot.querySelectorAll("[data-role='plot-value'], [data-role='plot-date'], .chart-axis-y, .chart-axis-x")) {
+            if (!shown(el)) continue;
+            axisValues += 1;
+            if (overlaps(el.getBoundingClientRect(), drawing)) fault(p, "a value on the plot: " + el.textContent.trim().slice(0, 24));
+          }
+        }
         for (const el of texts) {
           const style = getComputedStyle(el);
           const size = parseFloat(style.fontSize);
@@ -280,7 +335,7 @@ function measure(page) {
         if ((courses.size > 0 && !courses.has(width)) || pendingCourses.size > 1)
           fault(p, "a course drawn at " + width + " px beside another weight");
       }
-      return { plots: plots.length, offGrid: offGridPlots, faults };
+      return { plots: plots.length, offGrid: offGridPlots, sections: sectionKinds, values: axisValues, faults };
     },
     { FILL, TYPE, PENDING: [...pending], OFF_GRID, GRID, NARROW_TILE }
   );
@@ -289,7 +344,7 @@ function measure(page) {
 // The attack: the plot it is handed, drawn into the first tile's body and
 // broken in each way a rule names.
 async function attack(page) {
-  return page.evaluate((html) => {
+  return page.evaluate(([html, sectionHtml]) => {
     const tile = document.querySelector(".dashboard-widget:not([data-size='row'])");
     const body = tile.querySelector("[data-slot='body']") || tile.querySelector(".widget__wide");
     const holder = document.createElement("div");
@@ -331,7 +386,18 @@ async function attack(page) {
       "<svg viewBox='0 0 100 100' style='display: block; width: 200px; height: 200px'>" +
       "<rect class='attack-row-block' x='0' y='0' width='100' height='100' fill='#888888'></rect></svg>";
     (row.querySelector("[data-slot='body']") || row.querySelector(".widget__wide") || row).appendChild(figure);
-  }, args.attack_html);
+    // A page section's chart in the „Zeile“ item (Sprint 39 A1): a value
+    // moved onto the plot, a second laid over a third, one in monospace.
+    const section = document.createElement("div");
+    section.innerHTML = sectionHtml;
+    (row.querySelector("[data-slot='body']") || row.querySelector(".widget__wide") || row).appendChild(section);
+    const marks = section.querySelectorAll(".chart-frame [data-role='plot-value']");
+    marks[0].classList.add("attack-on-plot");
+    marks[0].style.right = "auto";
+    marks[0].style.left = "calc(100% + 48px)";
+    marks[2].style.top = marks[1].style.top;
+    marks[marks.length - 1].style.fontFamily = "monospace";
+  }, [args.attack_html, args.attack_section_html]);
 }
 
 // The attack off the grid: the plot drawn into an L tile's body at 120 px,
@@ -387,7 +453,13 @@ async function walk(browser, id, themes, measured) {
       const results = await eachFont(page, async (font) => ({ font: font.name, ...(await measure(page)) }));
       for (const result of results) {
         const key = id + " " + theme + " " + size.width + " " + result.font;
-        measured[key] = { plots: result.plots, off_grid: result.offGrid, faults: result.faults.map((f) => f.text) };
+        measured[key] = {
+          plots: result.plots,
+          off_grid: result.offGrid,
+          sections: result.sections,
+          values: result.values,
+          faults: result.faults.map((f) => f.text)
+        };
         for (const f of result.faults) {
           if (!pending.has(f.kind) && !pending.has(f.kind + " " + f.size)) measured.failures.push(key + ": " + f.text);
         }

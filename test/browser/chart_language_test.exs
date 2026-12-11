@@ -32,6 +32,7 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
   alias Portfolixir.Dashboards.Widgets
   alias Portfolixir.Repo
   alias PortfolixirWeb.Components.ChartPlot
+  alias PortfolixirWeb.Components.SecurityChart
 
   @moduletag :browser
   @moduletag timeout: 900_000
@@ -99,6 +100,11 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
   #   the rule measured a plot at each of the two widths. In a tile under
   #   440 px nothing stands beside a plot and the plot stands inside its
   #   tile (point 4).
+  # - The page sections' charts on „Bestände“ and „Snapshots“
+  #   („Wertentwicklung“'s return chart, the snapshot comparison; Sprint 39
+  #   A1, #1594) are measured at every window, by the same rules: their
+  #   type the interface's at 12 px, their values and dates beside the
+  #   plot, never on it, and no text over another.
   # - `@pending` is the build's own and empty at the sprint's end.
   test "every plot on the starter dashboards and the gallery speaks the chart language", %{
     base_url: base_url,
@@ -127,6 +133,24 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
              "the height rule off the grid measured no plot at #{width} px " <>
                "(#{plots} plots in all, #{off_grid} off the grid)"
     end
+
+    # Both page sections' charts at every window (Sprint 39 A1): a walk
+    # that finds neither checks nothing of them.
+    values = measured |> Enum.map(fn {_key, m} -> m["values"] end) |> Enum.sum()
+    assert values > 0, "the walk measured no axis value against its plot"
+
+    for width <- ~w(1200 834 760 700 393) do
+      kinds =
+        measured
+        |> Enum.filter(fn {key, _m} -> String.split(key, " ") |> Enum.at(2) == width end)
+        |> Enum.flat_map(fn {_key, m} -> m["sections"] end)
+
+      for kind <- ~w(performance snapshot_comparison) do
+        assert kind in kinds,
+               "the walk measured no chart of the section #{kind} at #{width} px " <>
+                 "(#{length(kinds)} section charts there; #{values} axis values in all)"
+      end
+    end
   end
 
   # User story (the walk's own check):
@@ -147,10 +171,19 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
   # - Off the grid at 393 px, a plot drawn into an L tile at 120 px, not
   #   56 % of its tile's width, is named, and so is a legend beside it in
   #   a tile under 440 px (Sprint 39 W2).
+  # - A page section's chart in a „Zeile“ item, its axis in the gutter: a
+  #   value moved onto the plot, a value laid over another and one in
+  #   monospace are named (Sprint 39 A1).
   test "the walk names small type, a foreign face, a label across a rule, a short plot, a block, a second weight and a plot off its height off the grid",
        %{base_url: base_url, ids: [first | _more]} do
     result =
-      run!(%{base_url: base_url, ids: [first], mode: "attack", attack_html: attack_html()})
+      run!(%{
+        base_url: base_url,
+        ids: [first],
+        mode: "attack",
+        attack_html: attack_html(),
+        attack_section_html: attack_section_html()
+      })
 
     assert result["ok"] == true, result["error"] || inspect(result)
 
@@ -170,9 +203,12 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
           "its legend leaves its body: attack-legend",
           "row: an opaque block: attack-row-block",
           "plot 120 px high off the grid",
-          "stands beside its plot in a tile of 359 px: attack-beside"
+          "stands beside its plot in a tile of 359 px: attack-beside",
+          "row: a value on the plot",
+          "row: type over type",
+          ~r/row: type not in the interface's type: [^:]+ in monospace/
         ] do
-      assert Enum.any?(faults, &(&1 =~ named)), named <> ": " <> inspect(faults)
+      assert Enum.any?(faults, &(&1 =~ named)), inspect(named) <> ": " <> inspect(faults)
     end
   end
 
@@ -196,6 +232,31 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
       points={@points}
       unit={{:money, "EUR"}}
       spans={[%{from: ~D[2026-06-01], to: ~D[2026-07-15]}]}
+    />
+    """)
+  end
+
+  # A page section's chart as the section draws it (Sprint 39 A1): the
+  # shared chart with its axis in the gutter, a year of a synthetic return
+  # in percent with its zero line.
+  defp attack_section_html do
+    Gettext.put_locale(PortfolixirWeb.Gettext, "de")
+
+    quotes =
+      for day <- 0..364 do
+        %{date: Date.add(~D[2025-12-04], day), close: Decimal.new(rem(day * 37, 900) - 300)}
+      end
+
+    assigns = %{quotes: quotes}
+
+    rendered_to_string(~H"""
+    <SecurityChart.chart
+      quotes={@quotes}
+      value_mode={:percent_values}
+      zero_line?={true}
+      show_transactions?={false}
+      axis={:gutter}
+      aria_label="Synthetische Rendite"
     />
     """)
   end

@@ -220,6 +220,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotComparison do
           value_mode={:percent_values}
           zero_line?={true}
           show_transactions?={false}
+          axis={:gutter}
           aria_label={
             gettext(
               "Change since the as-of date in percent: frozen buy-and-hold versus real performance"
