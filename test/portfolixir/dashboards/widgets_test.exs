@@ -65,7 +65,8 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
   #   Crashes“, and Sprint 32 W2's to W4's sections of „Allokation &
   #   Ziele“, „Snapshots“ and „Risiko“ and W1's of „Bestände“, each with the
   #   sizes and the group the board draws, in the catalogue's order.
-  # - Every kind is registered with its compact form (ADR-0062 §1).
+  # - Every kind is registered as drawing on a phone (ADR-0062 §1; since
+  #   the amendment of 2026-12-10 a sized kind draws its size's content).
   # - Lookup is by string key; an unknown string, an atom or another term
   #   finds nothing.
   test "the registry holds every kind with its sizes and group" do

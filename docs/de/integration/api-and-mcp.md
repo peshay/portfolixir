@@ -6107,7 +6107,10 @@ zusammenstellen lässt, ohne den Code zu lesen: `{"data": {"widgets",
   Wert des Parameters für einen Zeitraum mit Schlüssel, und die, die es mit
   einer anderen Spanne beantwortet, was der Bildschirm beschriftet, etwa
   `3m` als `quarter`), `scope` (`view`, wenn es eine View nimmt, sonst
-  `none`) und `compact` (`true`: jede Art hat ihre Telefon-Form).
+  `none`) und `compact` (`true`: jede Art zeichnet auf einem Telefon; seit
+  der Ergänzung von ADR-0062 vom 2026-12-10 zeichnet eine Art mit Größe
+  dort den Inhalt ihrer Größe, und nur die Abschnitte `row` und `full`
+  behalten eine eigene kompakte Form).
 - `groups`: `{key, title}` in ihrer Reihenfolge (`overview`, `performance`,
   `allocation`, `risk`, `analyses`).
 - `grid`: `columns` (12), `max_row` (200), `max_items` (40), `sizes` (je

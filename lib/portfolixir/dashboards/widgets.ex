@@ -45,8 +45,11 @@ defmodule Portfolixir.Dashboards.Widgets do
       „3M → Quartal“).
     * `scope` — `:view` when it takes a view (all of today's portfolio reads
       do), else `:none`.
-    * `compact` — `true`: a kind is registered only with its compact form
-      (§1, §6).
+    * `compact` — `true`: every kind draws on a phone (§1, §6). Since the
+      amendment of 2026-12-10 a sized kind draws its size's own content
+      there; only the sections „Zeile“ and „Ganz“ keep a compact form of
+      their own. The field stays as the API's catalogue answers it (point
+      8 of that amendment: no payload changes).
 
   The dashboard's periods are `periods/0`, the fixed keys of the period
   vocabulary (`Portfolixir.Periods.keys/0`; ADR-0062's amendment of
