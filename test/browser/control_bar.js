@@ -524,10 +524,9 @@ const BARS = {
 // Sprint 31 D3 (ADR-0062 §6, §12): the card is the widget „Tops und
 // Flops“. In the wide class (1200 px) its wide form stands at the item's
 // size; since the closing act (DS1) it shows one ranking at a time behind
-// a switch, the ranking's halves side by side, four rows each. In
-// the compact class (390 px) the compact form is drawn instead: the switch
-// of the two halves and its rows, every row a tap row of 44 px inside the
-// card, and the wide form not drawn at all.
+// a switch, the ranking's halves side by side, four rows each. Since
+// Sprint 39 W1 the one column (390 px) draws the same form and no compact
+// form: its rows of the price return, every row inside the card.
 function moversCard(page, width) {
   return page.evaluate((width) => {
     const errors = [];
@@ -550,9 +549,7 @@ function moversCard(page, width) {
       const a = price.getBoundingClientRect();
       const b = money.getBoundingClientRect();
       if (a.width === 0) errors.push("at " + width + " px the wide form is not drawn");
-      if (card.querySelector("[data-form='compact']").getBoundingClientRect().height > 0) {
-        errors.push("at " + width + " px the compact form is drawn");
-      }
+      if (card.querySelector("[data-form='compact']")) errors.push("at " + width + " px a compact form is drawn");
       // Sprint 31 closing act, DS1 (board ux-design-2026-11-21-sprint31/02
       // ②): one ranking at a time behind the switch „Kursrendite ·
       // Beitrag“, the price return first; the shown ranking's highest and
@@ -591,17 +588,14 @@ function moversCard(page, width) {
         first.checked = true;
       }
     } else {
+      // Sprint 39 W1 (ADR-0062's amendment of 2026-12-08, point 3): an L
+      // draws its one form in every class, and no compact form.
       const wide = card.querySelector("[data-form='wide']").getBoundingClientRect();
-      if (wide.height > 0) errors.push("at " + width + " px the wide form is drawn");
-      const sw = card.querySelector(".movers-compact__switch");
-      if (!sw || sw.getBoundingClientRect().height === 0) errors.push("at " + width + " px the halves' switch is not drawn");
-      const rows = [...card.querySelectorAll("[data-compact-role='movers-row']")].filter((el) => el.getBoundingClientRect().height > 0);
-      if (rows.length === 0) errors.push("at " + width + " px the compact form shows no row");
-      for (const row of rows) {
-        const h = row.getBoundingClientRect().height;
-        if (h < 44 - 0.5) errors.push("„" + row.textContent.trim().slice(0, 40) + "“ is a row of " + h + " px, under 44");
-      }
-      inside("[data-compact-role='movers-row'], .widget-row__figure");
+      if (wide.height === 0) errors.push("at " + width + " px the wide form is not drawn");
+      if (card.querySelector("[data-form='compact']")) errors.push("at " + width + " px a compact form is drawn");
+      const rows = [...card.querySelectorAll("[data-form='wide'] [data-role='movers-return'] [data-half] li")].filter((li) => li.getBoundingClientRect().height > 0);
+      if (rows.length === 0) errors.push("at " + width + " px the price return shows no row");
+      inside("[data-role='movers-row'], [data-role='movers-figure']");
     }
     const scroll = document.documentElement.scrollWidth - document.documentElement.clientWidth;
     if (scroll > 0) errors.push("the page scrolls sideways by " + scroll);
