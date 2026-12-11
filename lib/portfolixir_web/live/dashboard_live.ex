@@ -3496,7 +3496,7 @@ defmodule PortfolixirWeb.DashboardLive do
       <ul :if={@item.size == "L" && @report && @report.alerts != []} class="attention-list">
         <li :for={alert <- @report.alerts}>
           <a href="/portfolio?tab=allocation" data-role="drift-alert" class="attention-item">
-            <span class="attention-name">
+            <span class="attention-name" title={alert.name} data-name-slot>
               <%= alert.name %>
             </span>
             <%!-- #798: a decorative drift bar around zero — aria-hidden;
@@ -3509,9 +3509,12 @@ defmodule PortfolixirWeb.DashboardLive do
               >
               </span>
             </span>
+            <%!-- Sprint 39 W3 (ADR-0062's amendment of 2026-12-10, point 3):
+                 the drift and the amount as two parts, so that under a
+                 tile width of 440 px the amount takes the row's second
+                 line (app.css, „S39 W3“); the text is the same. --%>
             <span class={["num", drift_sign_class(alert.drift_weight)]}>
-              <%= drift_phrase(alert.drift_weight) %>
-              · <%= Format.money(alert.drift_value) %> <%= alert.base_currency %>
+              <span class="attention-item__drift"><%= drift_phrase(alert.drift_weight) %></span><span class="attention-item__amount"><span class="attention-item__dot"> · </span><%= Format.money(alert.drift_value) %> <%= alert.base_currency %></span>
             </span>
           </a>
         </li>

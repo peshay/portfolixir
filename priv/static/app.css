@@ -14628,9 +14628,12 @@ dialog.merge-dialog {
    DS1; board ux-design-2026-11-21-sprint31/02 ②): one ranking at a time,
    the switch „Kursrendite · Beitrag“ the browser holds. The ranking's own
    heading is the switch's label, kept for a screen reader. What the
-   ranking draws under it is Sprint 38 C3's (the block „S38 C3“). */
+   ranking draws under it is Sprint 38 C3's (the block „S38 C3“). Since
+   Sprint 39 W3 the switch chooses one body in every width class
+   (ADR-0062's amendment of 2026-12-10, point 4; board
+   ux-design-2026-12-10-sprint39/02, rule 1 ①), not on the grid alone. */
 .movers-switch {
-  display: none;
+  display: inline-flex;
   justify-self: start;
 }
 
@@ -14640,26 +14643,25 @@ dialog.merge-dialog {
   pointer-events: none;
 }
 
+/* The chosen ranking is filled with the accent, as every widget's own
+   switch's chosen part is (`.widget-switch`; board
+   ux-design-2026-12-10-sprint39/02, rule 1; the polish list's line on
+   this switch, Sprint 39 W3); the focus ring stands outside the fill. */
 .movers-switch .segmented-control__option:has(input:checked) {
-  background: var(--color-bg-elevated);
-  color: var(--color-text);
-  box-shadow: var(--shadow-sm);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
 }
 
 .movers-switch .segmented-control__option:has(input:focus-visible) {
+  position: relative;
+  z-index: 1;
   outline: 2px solid var(--color-accent);
-  outline-offset: -2px;
+  outline-offset: 2px;
 }
 
-@container dashboard (width >= 720px) {
-  .dashboard-widget .movers-switch {
-    display: inline-flex;
-  }
-
-  .dashboard-widget.movers:has(.movers-switch input[value="return"]:checked) [data-role="movers-contribution"],
-  .dashboard-widget.movers:has(.movers-switch input[value="contribution"]:checked) [data-role="movers-return"] {
-    display: none;
-  }
+.dashboard-widget.movers:has(.movers-switch input[value="return"]:checked) [data-role="movers-contribution"],
+.dashboard-widget.movers:has(.movers-switch input[value="contribution"]:checked) [data-role="movers-return"] {
+  display: none;
 }
 
 /* --- S31 D3 begin --- */
@@ -15064,6 +15066,16 @@ a.widget-row:hover .widget-row__label {
   overflow-wrap: normal;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The name's own element (`[data-name-slot]`, a `bdi`) is the box the
+   ellipsis cuts, so the part of a long name the line leaves out is not
+   drawn past the row's edge, only clipped there (Sprint 39 W3: the gate
+   dashboard_widths.js measures every element of a tile off the grid). */
+.widget-row__label.is-one-line > [data-name-slot] {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .widget-row__figure {
@@ -18741,18 +18753,6 @@ a.widget-row:hover .widget-row__label {
   font-size: 12px;
 }
 
-/* In the compact forms the side switch has no work: both rankings stand
-   one under the other there. */
-.widget__switch:has(> .movers-switch) {
-  display: none;
-}
-
-@container dashboard (width >= 720px) {
-  .widget__switch:has(> .movers-switch) {
-    display: block;
-  }
-}
-
 /* „Allokation und Drift“: „≈ zum Soll“ as the table's fifth column. */
 .widget-drift-table__to-target {
   white-space: nowrap;
@@ -20697,3 +20697,130 @@ a.widget-row:hover .widget-row__label {
   }
 }
 /* --- S38 C3 end --- */
+
+/* --- S39 W3 begin --- */
+/* Lists and halves off the grid (ADR-0062's amendment of 2026-12-10,
+   points 1, 3 and 4; board ux-design-2026-12-10-sprint39/02, rules 1, 3
+   and 4; Sprint 39 W3). A list shows its size's count in every class;
+   what stands side by side stands one under the other under a tile width
+   of 440 px. The 12-column grid is untouched: every rule here is under a
+   720 px dashboard, and asks the tile's own width there.
+
+   A tile 440 px wide has a body 404 px wide (the tile's padding,
+   `--widget-pad-x`, 18 px a side), so `tile (width < 404px)` is a tile
+   under 440 px. */
+@container dashboard (width < 720px) {
+  /* „Tops und Flops“: the switch „Kursrendite · Beitrag“ on the line
+     under the title (the head's rule off the grid), its two options
+     sharing it, each a 44 px target (§6; point 6), as the compact form's
+     switch was. */
+  .dashboard-grid > .dashboard-widget .movers-switch {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .dashboard-grid > .dashboard-widget .movers-switch .segmented-control__option {
+    justify-content: center;
+    min-height: 44px;
+    font-size: 15px;
+  }
+
+  /* „Tops und Flops“ M: its halves stand in no body of their own (they
+     are the tile's shared part), so the list is its own container. */
+  .dashboard-grid > .dashboard-widget .movers-m {
+    container: tile / inline-size;
+  }
+
+  /* „Beitrag je Position“ XL: its wide form is its body (it carries no
+     slot), a container of its own width as the L's body is. */
+  .dashboard-grid > .dashboard-widget[data-widget-kind="contribution"] > .widget__wide {
+    container: tile / inline-size;
+  }
+
+  @container tile (width < 404px) {
+    /* „Tops und Flops“ L (rule 1 A): „Höchste“ over „Niedrigste“, each
+       with the size's count; a row's name on one line, cut with an
+       ellipsis and whole in its tooltip, the figure at the right, the bar
+       under the row across its width (`widget-row--signed`). */
+    .movers-l__halves {
+      grid-template-columns: minmax(0, 1fr);
+      row-gap: var(--space-3);
+    }
+
+    /* „Tops und Flops“ M: the same, three and three. */
+    .movers-m__half > *,
+    .movers-m__half + .movers-m__half > * {
+      grid-column: 1 / -1;
+    }
+
+    .movers-m__half > .movers-m__head {
+      grid-row: auto;
+    }
+
+    .movers-m__half > .widget-mlist {
+      grid-row: auto;
+    }
+
+    .movers-m__half + .movers-m__half > .movers-m__head {
+      margin-top: var(--space-3);
+    }
+
+    /* „Beitrag je Position“ XL (rule 4, right tile): its eight rows in one
+       column, each with its value course on its second line. */
+    .contribution-widget-rows--xl {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: none;
+      grid-auto-flow: row;
+    }
+
+    /* „Abseits des Ziels“ L (rule 3): the category on one line, its
+       drift beside it, the amount on a second line under the name, and
+       the drift bar under the row across its width. */
+    .dashboard-widget[data-widget-kind="off_target"] .attention-item {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: baseline;
+      column-gap: var(--space-3);
+      row-gap: 2px;
+    }
+
+    .dashboard-widget[data-widget-kind="off_target"] .attention-item > .attention-name {
+      grid-row: 1;
+      grid-column: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .dashboard-widget[data-widget-kind="off_target"] .attention-item > .num {
+      display: contents;
+    }
+
+    .dashboard-widget[data-widget-kind="off_target"] .attention-item__drift {
+      grid-row: 1;
+      grid-column: 2;
+      text-align: right;
+    }
+
+    .dashboard-widget[data-widget-kind="off_target"] .attention-item__amount {
+      grid-row: 2;
+      grid-column: 1 / -1;
+      font-size: 15px;
+    }
+
+    .dashboard-widget[data-widget-kind="off_target"] .attention-item__dot {
+      display: none;
+    }
+
+    .dashboard-widget[data-widget-kind="off_target"] .attention-item > .drift-bar {
+      display: block;
+      grid-row: 3;
+      grid-column: 1 / -1;
+      width: 100%;
+      min-width: 0;
+      margin-top: 4px;
+    }
+  }
+}
+/* --- S39 W3 end --- */

@@ -1,13 +1,15 @@
 // „Tops und Flops“ L and „Beitrag je Position“ L (Sprint 38 C3; board 03
-// of `ux-design-2026-12-08-sprint38/`; board 01, findings 3 and 9), and
+// of `ux-design-2026-12-08-sprint38/`; board 01, findings 3 and 9),
 // „Abstand zum Hoch“ L (Sprint 39 R1; the same board 03 and board 02 of
-// `ux-design-2026-12-10-sprint39/`), driven in a real Chromium by
+// `ux-design-2026-12-10-sprint39/`) and „Erholer nach Crashes“ L and XL
+// (Sprint 39 R2), driven in a real Chromium by
 // test/browser/dashboard_lists_test.exs, which boots the endpoint, seeds a
 // synthetic world of twenty ranked funds, a bond without a close and a
 // dollar fund without a rate, stores a dashboard with the first two tiles
-// at L side by side and „Abstand zum Hoch“ L under them, and passes the
-// base URL, the dashboard's path and the mode as JSON in the only
-// argument.
+// at L side by side, „Abstand zum Hoch“ L and „Erholer nach Crashes“ L
+// under them, „Erholer nach Crashes“ XL, „Beitrag je Position“ XL and
+// „Tops und Flops“ M under those, and passes the base URL, the
+// dashboard's path and the mode as JSON in the only argument.
 //
 // mode "walk" measures, in Inter and in DejaVu Sans (fonts.js):
 // - at 1200 x 900, where an L is 462 x 448 and the grid gives its body
@@ -27,7 +29,7 @@
 //   and its marks inside the row, at 1200 x 900 and 760 x 580;
 // - at 834 x 1112 and 760 x 580 (the narrower grid, a body that grows
 //   with its rows) and in a body narrowed to 288 px at 1200 x 900: the
-//   same rows, each whole.
+//   same rows, each whole;
 // - „Abstand zum Hoch“ L, at 1200 x 900, 834 x 1112, 760 x 580, 700 and
 //   393 px (two units, one column) and in a body narrowed to 288 px at
 //   393 px, where its tile grows with its rows: nine rows, each whole
@@ -48,6 +50,19 @@
 //   of 395 px at 834 px), the columns side by side on one top, of one
 //   width, sharing the body's whole width; in a narrower body off the grid
 //   one under the other, each the body's width, in their order.
+// - at every window, one ranking drawn, the one the switch chose;
+// - off the grid (Sprint 39 W3; ADR-0062's amendment of 2026-12-10,
+//   points 1 and 4; board 02 of ux-design-2026-12-10-sprint39, rules 1
+//   and 4), at 393 x 852 (one column) and 700 x 900 (two units): the
+//   switch drawn with targets of 44 px, its chosen option filled with the
+//   accent, and for each of its positions one
+//   ranking with seven rows a half, as on the grid; under a tile width
+//   of 440 px the halves one under the other, from it side by side;
+//   every name on one line in a cell 120 px wide or more; every row
+//   inside its tile; „Tops und Flops“ M its three and three, arranged by
+//   the same rule. „Beitrag je Position“ L its six rows, XL its eight,
+//   under a tile width of 440 px in one column, each row's value course
+//   on its second line.
 // mode "three", after the test removed the window no fund answers: the
 // three newest windows all answer, so three columns, three rows each at L
 // and seven at XL, measured as above.
@@ -56,10 +71,14 @@
 // of „Abstand zum Hoch“ let wrap, „Erholer nach Crashes“ XL given the
 // three fixed tracks of before Sprint 39 R2 (two windows fill two
 // thirds), and its L's columns kept side by side in a 288 px body, each
-// seen named.
+// seen named; and at 393 x 852 each off-grid rule of Sprint 39 W3 broken
+// on purpose (both rankings drawn, the halves side by side, a name
+// wrapped onto a second line, a row left out, a small switch, a chosen
+// option without its fill, „Beitrag je Position“ XL in two columns, M's
+// halves side by side), each seen named.
 //
 // With DASHBOARD_LISTS_SHOTS naming a directory, the walk also saves the
-// three tiles there at each window, in the page's own font.
+// seven tiles there at each window, in the page's own font.
 //
 // Prints one JSON object on stdout: {"ok": true, ...} or {"ok": false,
 // "error": "..."}; the exit status is 0 either way unless the browser
@@ -109,6 +128,18 @@ const PHONES = [
   { width: 393, height: 852 },
   { width: 700, height: 900 }
 ];
+const CONTRIBUTION_XL = 8;
+const MOVERS_M = 3;
+// Off the grid (Sprint 39 W3): a phone's window, one column, and an
+// unfolded phone held upright, two units.
+const OFF_GRID = PHONES;
+// Under this tile width what stands side by side stands one under the
+// other (the amendment of 2026-12-10, point 4).
+const STACK = 440;
+// The narrowest name cell a row keeps (the Sprint 39 plan, W3).
+const NAME = 120;
+// A target a thumb presses off the grid (§6; the amendment's point 6).
+const TAP = 44;
 
 function check(condition, message) {
   if (!condition) throw new Error(message);
@@ -199,11 +230,14 @@ function measure(page) {
     const line = (el, tile) => (el && drawn(el) ? inside(el.getBoundingClientRect(), clipBox(el, tile)) : null);
     const movers = document.getElementById("dashboard-movers");
     const contribution = document.getElementById("dashboard-contribution");
-    const side = [...movers.querySelectorAll("[data-form='wide'] :is([data-role='movers-return'], [data-role='movers-contribution'])")].find(drawn);
+    const sides = [...movers.querySelectorAll("[data-form='wide'] :is([data-role='movers-return'], [data-role='movers-contribution'])")].filter(drawn);
+    const side = sides[0];
     const box = movers.getBoundingClientRect();
     return {
       tile: { width: Math.round(box.width), height: Math.round(box.height) },
       side: side && side.dataset.role.replace("movers-", ""),
+      // Every ranking drawn: one, the switch's (Sprint 39 W3).
+      sides: sides.map((el) => el.dataset.role.replace("movers-", "")),
       halves: side ? [...side.querySelectorAll("[data-half]")].map((half) => ({ half: half.dataset.half, rows: rows(half, "[data-role='movers-row']", movers) })) : [],
       moversLine: side ? line(side.querySelector("[data-role='movers-rest']"), movers) : null,
       contribution: rows(contribution.querySelector("[data-form='wide']"), "[data-role='contribution-item']", contribution),
@@ -215,6 +249,9 @@ function measure(page) {
 
 function broken(m, at, want) {
   const errors = [];
+  if (m.sides.length !== 1 || (want.side && m.side !== want.side)) {
+    errors.push(at + ": „Tops und Flops“ draws " + m.sides.length + " ranking(s) [" + m.sides.join(", ") + "], not the switch's one" + (want.side ? " (" + want.side + ")" : ""));
+  }
   for (const h of m.halves) {
     if (want.movers !== null && h.rows.length !== want.movers) errors.push(at + ": „Tops und Flops“ " + m.side + " " + h.half + " draws " + h.rows.length + " rows, not " + want.movers);
     for (const r of h.rows) if (!r.whole) errors.push(at + ": „Tops und Flops“ " + m.side + " " + h.half + ", the row „" + r.name + "“ is not whole inside the body");
@@ -463,7 +500,7 @@ async function both(page, at, want) {
     await rank(page, side);
     const results = await eachFont(page, async (font) => ({ at: at + " " + side + " (" + font.name + ")", m: await measure(page) }));
     for (const r of results) {
-      const sideWant = side === "contribution" && want.contributionSide !== undefined ? { ...want, movers: want.contributionSide } : want;
+      const sideWant = { ...want, side, ...(side === "contribution" && want.contributionSide !== undefined ? { movers: want.contributionSide } : {}) };
       errors.push(...broken(r.m, r.at, sideWant));
       measured.push({ at: r.at, tile: r.m.tile, halves: r.m.halves.map((h) => h.rows.length), contribution: r.m.contribution.length });
     }
@@ -523,6 +560,171 @@ async function marks(page, at) {
   return errors;
 }
 
+// Off the grid (Sprint 39 W3): what the tile's own width arranges. The
+// switch's options; the shown ranking's halves; per row its name cell's
+// width, the lines its name stands on, and whether it is inside its tile;
+// „Beitrag je Position“ XL's rows, each with its value course.
+function measureOffGrid(page) {
+  return page.evaluate(() => {
+    const drawn = (el) => el.getClientRects().length > 0 && el.checkVisibility();
+    const box = (el) => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+    };
+    const within = (r, t) => r.left >= t.left - 0.5 && r.right <= t.right + 0.5 && r.top >= t.top - 0.5 && r.bottom <= t.bottom + 0.5;
+    // The lines a name's text stands on: the distinct tops of its text
+    // nodes' boxes (an element's own box would count as a line of its own).
+    const lines = (el) => {
+      const tops = new Set();
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (node.textContent.trim() === "") continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const q of range.getClientRects()) if (q.width > 0.5) tops.add(Math.round(q.top));
+      }
+      return tops.size;
+    };
+    const words = (el) => el.textContent.replace(/\s+/g, " ").trim().slice(0, 40);
+    const movers = document.getElementById("dashboard-movers");
+    const tile = box(movers);
+    const side = [...movers.querySelectorAll("[data-form='wide'] :is([data-role='movers-return'], [data-role='movers-contribution'])")].find(drawn);
+    const halves = side ? [...side.querySelectorAll("[data-half]")].filter(drawn).map((h) => ({ half: h.dataset.half, ...box(h) })) : [];
+    const rows = side
+      ? [...side.querySelectorAll("[data-role='movers-row']")].filter(drawn).map((row) => {
+          const label = row.querySelector(".widget-row__label");
+          return { name: words(label), cell: Math.round(label.getBoundingClientRect().width), lines: lines(label), inside: within(box(row), tile) };
+        })
+      : [];
+    const options = [...movers.querySelectorAll("[data-role='movers-switch'] .segmented-control__option")].filter(drawn).map((o) => Math.round(o.getBoundingClientRect().height));
+    // The chosen option's fill against the accent (a probe drawn with it).
+    const chosen = movers.querySelector("[data-role='movers-switch'] .segmented-control__option:has(input:checked)");
+    const probe = document.createElement("span");
+    probe.style.background = "var(--color-accent)";
+    movers.appendChild(probe);
+    const accent = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    const fill = chosen ? getComputedStyle(chosen).backgroundColor : null;
+    const xl = document.getElementById("dashboard-contribution-2");
+    const xlTile = box(xl);
+    const xlRows = [...xl.querySelectorAll("[data-form='wide'] [data-role='contribution-item']")].filter(drawn).map((row) => {
+      const label = row.querySelector(".widget-row__label");
+      const sub = row.querySelector(".widget-row__sub");
+      const l = label.getBoundingClientRect();
+      const r = row.getBoundingClientRect();
+      const q = sub && drawn(sub) ? sub.getBoundingClientRect() : null;
+      return {
+        name: words(label),
+        left: Math.round(r.left),
+        cell: Math.round(l.width),
+        lines: lines(label),
+        course: q ? words(sub) : null,
+        second: q ? q.top >= l.bottom - 0.5 && q.left >= r.left - 0.5 && q.right <= r.right + 0.5 : false,
+        inside: within(box(row), xlTile)
+      };
+    });
+    // „Tops und Flops“ M: its halves are `display: contents`, so each is
+    // measured by its list.
+    const m = document.getElementById("dashboard-movers-2");
+    const mTile = box(m);
+    const mLists = [...m.querySelectorAll(".movers-m__half > .widget-mlist")].filter(drawn).map((list) => ({
+      ...box(list),
+      rows: [...list.querySelectorAll("[data-role='movers-row']")].filter(drawn).map((row) => {
+        const label = row.querySelector("[data-name-slot]");
+        return { name: words(label), cell: Math.round(label.getBoundingClientRect().width), lines: lines(label), inside: within(box(row), mTile) };
+      })
+    }));
+    return {
+      tile: Math.round(tile.width),
+      options,
+      fill,
+      accent,
+      halves,
+      rows,
+      xl: { tile: Math.round(xlTile.width), rows: xlRows },
+      m: { tile: Math.round(mTile.width), lists: mLists }
+    };
+  });
+}
+
+// The rules off the grid (see the header). Answers the breaks.
+function offGridBroken(m, at) {
+  const errors = [];
+  const stacked = m.tile < STACK;
+  if (m.options.length !== 2) errors.push(at + ": „Tops und Flops“ draws " + m.options.length + " options of its switch, not 2");
+  for (const h of m.options) if (h < TAP - 0.5) errors.push(at + ": „Tops und Flops“'s switch has an option " + h + " px high, under " + TAP);
+  if (m.fill !== m.accent) errors.push(at + ": „Tops und Flops“'s chosen option is filled " + m.fill + ", not the accent " + m.accent);
+  const [high, low] = m.halves;
+  if (high && low) {
+    if (stacked && low.top < high.bottom - 0.5) errors.push(at + ": „Tops und Flops“ in a tile of " + m.tile + " px stands its halves side by side, not one under the other");
+    if (!stacked && (Math.abs(low.top - high.top) > 0.5 || low.left < high.right - 0.5)) errors.push(at + ": „Tops und Flops“ in a tile of " + m.tile + " px stands its halves one under the other, not side by side");
+  }
+  for (const r of m.rows) {
+    if (r.cell < NAME) errors.push(at + ": „Tops und Flops“, the name „" + r.name + "“ has a cell " + r.cell + " px wide, under " + NAME);
+    if (r.lines !== 1) errors.push(at + ": „Tops und Flops“, the name „" + r.name + "“ stands on " + r.lines + " lines");
+    if (!r.inside) errors.push(at + ": „Tops und Flops“, the row „" + r.name + "“ leaves its tile");
+  }
+  const mm = m.m;
+  if (mm.lists.length !== 2) errors.push(at + ": „Tops und Flops“ M draws " + mm.lists.length + " halves, not 2");
+  const [first, second] = mm.lists;
+  if (first && second) {
+    if (mm.tile < STACK && second.top < first.bottom - 0.5) errors.push(at + ": „Tops und Flops“ M in a tile of " + mm.tile + " px stands its halves side by side, not one under the other");
+    if (mm.tile >= STACK && (Math.abs(second.top - first.top) > 0.5 || second.left < first.right - 0.5)) errors.push(at + ": „Tops und Flops“ M in a tile of " + mm.tile + " px stands its halves one under the other, not side by side");
+  }
+  for (const list of mm.lists) {
+    if (list.rows.length !== MOVERS_M) errors.push(at + ": „Tops und Flops“ M draws " + list.rows.length + " rows a half, not " + MOVERS_M);
+    for (const r of list.rows) {
+      if (r.cell < NAME) errors.push(at + ": „Tops und Flops“ M, the name „" + r.name + "“ has a cell " + r.cell + " px wide, under " + NAME);
+      if (r.lines !== 1) errors.push(at + ": „Tops und Flops“ M, the name „" + r.name + "“ stands on " + r.lines + " lines");
+      if (!r.inside) errors.push(at + ": „Tops und Flops“ M, the row „" + r.name + "“ leaves its tile");
+    }
+  }
+  const xl = m.xl;
+  if (xl.rows.length !== CONTRIBUTION_XL) errors.push(at + ": „Beitrag je Position“ XL draws " + xl.rows.length + " rows, not " + CONTRIBUTION_XL);
+  const lefts = new Set(xl.rows.map((r) => r.left));
+  if (xl.tile < STACK && lefts.size > 1) errors.push(at + ": „Beitrag je Position“ XL in a tile of " + xl.tile + " px draws its rows in " + lefts.size + " columns, not one");
+  for (const r of xl.rows) {
+    if (r.cell < NAME) errors.push(at + ": „Beitrag je Position“ XL, the name „" + r.name + "“ has a cell " + r.cell + " px wide, under " + NAME);
+    if (r.lines !== 1) errors.push(at + ": „Beitrag je Position“ XL, the name „" + r.name + "“ stands on " + r.lines + " lines");
+    if (!r.course || !r.second) errors.push(at + ": „Beitrag je Position“ XL, the row „" + r.name + "“ has no value course on its second line");
+    if (!r.inside) errors.push(at + ": „Beitrag je Position“ XL, the row „" + r.name + "“ leaves its tile");
+  }
+  return errors;
+}
+
+// Both rankings off the grid at one window, each in both fonts: the
+// grid's rules (`broken`) and the off-grid rules. Names how many rows and
+// names it measured.
+async function offGrid(page, size) {
+  const errors = [];
+  const measured = [];
+  await resize(page, size);
+  for (const side of ["return", "contribution"]) {
+    await rank(page, side);
+    const results = await eachFont(page, async (font) => ({
+      at: size.width + " x " + size.height + " " + side + " (" + font.name + ")",
+      m: await measure(page),
+      o: await measureOffGrid(page)
+    }));
+    for (const r of results) {
+      errors.push(...broken(r.m, r.at, { movers: MOVERS, contribution: true, side }));
+      errors.push(...offGridBroken(r.o, r.at));
+      measured.push({
+        at: r.at,
+        tile: r.o.tile,
+        halves: r.m.halves.map((h) => h.rows.length),
+        names: r.o.rows.length,
+        contribution: r.m.contribution.length,
+        m: r.o.m.lists.map((list) => list.rows.length),
+        xl: r.o.xl.rows.length,
+        xl_columns: new Set(r.o.xl.rows.map((x) => x.left)).size
+      });
+    }
+  }
+  await rank(page, "return");
+  return { errors, measured };
+}
+
 async function narrow(page, width, ids = ["dashboard-movers", "dashboard-contribution", "dashboard-distance"]) {
   await page.evaluate(
     ([width, ids]) => {
@@ -538,7 +740,7 @@ async function narrow(page, width, ids = ["dashboard-movers", "dashboard-contrib
 
 async function shoot(page, name) {
   if (!shots) return;
-  for (const id of ["dashboard-movers", "dashboard-contribution", "dashboard-distance", REBOUNDERS.L, REBOUNDERS.XL]) {
+  for (const id of ["dashboard-movers", "dashboard-contribution", "dashboard-distance", REBOUNDERS.L, REBOUNDERS.XL, "dashboard-contribution-2", "dashboard-movers-2"]) {
     await page.locator("#" + id).screenshot({ path: path.join(shots, id.replace("dashboard-", "") + "-" + name + ".png") });
   }
 }
@@ -613,6 +815,13 @@ async function walk(browser) {
     errors.push(...(await marks(page, "the marks at " + size.width + " x " + size.height)));
   }
 
+  for (const size of OFF_GRID) {
+    await resize(page, size);
+    await open(page);
+    await shoot(page, String(size.width));
+    add(await offGrid(page, size));
+  }
+
   await leave(context);
   return { errors, measured };
 }
@@ -649,7 +858,7 @@ async function attack(browser) {
   await open(page);
   await page.addStyleTag({ content: "#dashboard-movers [data-role='movers-row'] { padding-bottom: 12px !important; }" });
   const m = await measure(page);
-  const rows = broken(m, "attack at 1200 x 900", { movers: MOVERS, contribution: false }).filter((e) => e.includes("is not whole inside the body"));
+  const caught = broken(m, "attack at 1200 x 900", { movers: MOVERS, contribution: false }).filter((e) => e.includes("is not whole inside the body"));
   // The names of „Abstand zum Hoch“ let wrap as they did before Sprint 39
   // R1 (three lines at 462 px, board 01 of ux-design-2026-12-08-sprint38).
   await page.addStyleTag({
@@ -671,19 +880,54 @@ async function attack(browser) {
     content: "#" + REBOUNDERS.L + " .widget-rebounders { display: grid !important; } #" + REBOUNDERS.L + " .widget-rebounders__list { display: grid !important; }"
   });
   const side = reboundersBroken(await measureRebounders(page), "attack at " + PHONES[1].width + " px", REBOUND_WANT.walk);
+  caught.push(
+    ...distanceBroken(d, "attack at 1200 x 900").filter((e) => e.includes("taller than one line")),
+    ...fixed.filter((e) => e.includes("„Erholer nach Crashes“ XL's 2 columns fill")),
+    ...side.filter((e) => e.includes("„Erholer nach Crashes“ L's columns stand side by side"))
+  );
+
+  // Off the grid (Sprint 39 W3): each new rule broken on purpose at
+  // 393 x 852, the page reloaded between the breaks.
+  const phone = OFF_GRID[0];
+  const at = "attack at " + phone.width + " x " + phone.height;
+  const breaks = {
+    both: "#dashboard-movers [data-role='movers-contribution'] { display: grid !important; }",
+    beside: "#dashboard-movers .movers-l__halves { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }",
+    switch: "#dashboard-movers [data-role='movers-switch'] .segmented-control__option { min-height: 24px !important; height: 24px !important; }",
+    fill: "#dashboard-movers [data-role='movers-switch'] .segmented-control__option { background: transparent !important; }",
+    wrap: "#dashboard-movers .widget-row__label, #dashboard-movers .widget-row__label > bdi { white-space: normal !important; overflow: visible !important; }",
+    xl: "#dashboard-contribution-2 .contribution-widget-rows--xl { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }",
+    m:
+      "#dashboard-movers-2 .movers-m__half > * { grid-column: 1 !important; } " +
+      "#dashboard-movers-2 .movers-m__half + .movers-m__half > * { grid-column: 2 !important; } " +
+      "#dashboard-movers-2 .movers-m__head { grid-row: 1 !important; } #dashboard-movers-2 .movers-m__half > .widget-mlist { grid-row: 2 !important; }"
+  };
+  const off = {};
+  await resize(page, phone);
+  for (const [name, css] of Object.entries(breaks)) {
+    await open(page);
+    await rank(page, "return");
+    await page.addStyleTag({ content: css });
+    off[name] = broken(await measure(page), at, { movers: MOVERS, contribution: true, side: "return" }).concat(offGridBroken(await measureOffGrid(page), at));
+  }
+  // A row left out: the last of the highest half taken from the page.
+  await open(page);
+  await rank(page, "return");
+  await page.evaluate(() => {
+    const rows = document.querySelectorAll("#dashboard-movers [data-role='movers-return'] [data-half='highest'] li");
+    rows[rows.length - 1].remove();
+  });
+  off.fewer = broken(await measure(page), at, { movers: MOVERS, contribution: true, side: "return" });
   await leave(context);
-  return rows
-    .concat(distanceBroken(d, "attack at 1200 x 900").filter((e) => e.includes("taller than one line")))
-    .concat(fixed.filter((e) => e.includes("„Erholer nach Crashes“ XL's 2 columns fill")))
-    .concat(side.filter((e) => e.includes("„Erholer nach Crashes“ L's columns stand side by side")));
+  return { caught, off };
 }
 
 (async () => {
   const browser = await launchChromium();
   try {
     if (mode === "attack") {
-      const caught = await attack(browser);
-      process.stdout.write(JSON.stringify({ ok: true, caught }) + "\n");
+      const { caught, off } = await attack(browser);
+      process.stdout.write(JSON.stringify({ ok: true, caught, off }) + "\n");
     } else {
       const { errors, measured } = mode === "three" ? await three(browser) : await walk(browser);
       if (errors.length > 0) {
