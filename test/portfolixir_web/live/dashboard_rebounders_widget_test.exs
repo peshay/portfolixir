@@ -189,10 +189,22 @@ defmodule PortfolixirWeb.DashboardReboundersWidgetTest do
   # - Two windows: two columns of seven at L and at XL, newest first.
   # - Three windows: three columns, three rows each at L and seven at XL.
   # - The tile's read asks the ranking for seven rows.
+  # - An ended window's column says its span as the ranking's basis does:
+  #   to three months after the window's trough (Sprint 39 closing act;
+  #   „ab dem eigenen Tief“ named a span the ranking does not measure).
   test "one, two and three windows at L and XL, each row the ranking's", %{conn: conn} do
     keys = world!(["A"])
     view = open!(conn)
     assert_columns(view, [keys["A"]], %{"L" => 7, "XL" => 7})
+
+    assert ranking(keys["A"], "held")["computation_basis"]["recovery_span"] =~
+             "trough plus 3 calendar months"
+
+    for {size, tile} <- tiles(view) do
+      assert text(Floki.find(tile, "[data-role='rebounders-span']")) ==
+               "bis 3 Monate nach dem Tief des Fensters",
+             size
+    end
 
     assert [%{entries: entries}] =
              Rebounders.read("held").lists

@@ -12793,7 +12793,7 @@ five, and nothing is computed anew.
 |---|---|---|---|---|---|
 | Abstand zum Hoch (`distance_to_high`) | L | — | — | **nine** held securities, the farthest below their high first: each name on one line (a `bdi` cut with „…“, whole in its tooltip), the distance with a signed **bar from zero** (`Widget.bar` with `zero: :start`, the largest listed filling 90 %), „52W-Hoch“ and „Größter Rückgang“; a security with no 52-week high last, „—“ for its figures and no fill; under a 404 px body two lines a row (rule 3) | „26 weitere in der Liste · Kurse in EUR“ — the currency named only where every listed high is in it, else each high keeps its own —; „Wertpapiere →“ |
 | Abstand zum Hoch (`distance_to_high`) | XL | — | — | eight rows, the table as before with the head „52W-Hoch“, no bar; under a 404 px body two lines a row | as L |
-| Erholer nach Crashes (`rebounders`) | L · XL | — | — | the switch „Im Depot · Katalog“ in the head; **a column per window that has an answer**, of the last three windows whose fall has ended, newest first, sharing the body's whole width whatever their count (`minmax(0, 1fr)` tracks, each column a subgrid of heading, span line and rows); a heading „Nach „‹Fenster›““ on one line, the span „3 Monate ab dem eigenen Tief“ (a list still inside its three months „bis heute gemessen, vollständig am ‹Datum›“); up to **seven** rebounders a column, **three** where an L holds three windows, each with its bar; „mehrfach“ marks a name in more than one drawn column. A window no security answered draws no column; where none answered, the tile says „Kein Wertpapier lieferte einen Wert.“ | the scope („… · keine Prognose“), „Alle Fenster →“ |
+| Erholer nach Crashes (`rebounders`) | L · XL | — | — | the switch „Im Depot · Katalog“ in the head; **a column per window that has an answer**, of the last three windows whose fall has ended, newest first, sharing the body's whole width whatever their count (`minmax(0, 1fr)` tracks, each column a subgrid of heading, span line and rows); a heading „Nach „‹Fenster›““ on one line, the span „bis 3 Monate nach dem Tief des Fensters“ (a list still inside its three months „bis heute gemessen, vollständig am ‹Datum›“); up to **seven** rebounders a column, **three** where an L holds three windows, each with its bar; „mehrfach“ marks a name in more than one drawn column. A window no security answered draws no column; where none answered, the tile says „Kein Wertpapier lieferte einen Wert.“ | the scope („… · keine Prognose“), „Alle Fenster →“ |
 | Kennzahlen des Portfolios (`key_figures`) | M | **the volatility** over a year, by the Risk tab's read · „Volatilität p. a. · tägliche Renditen · 1J“ | „Max. Rückgang“ and „Risikoadjustierte Rendite“ (`Widget.companions/1`) | — | „Ganze Ansicht →“ |
 
 - **„Kennzahlen des Portfolios“ M below a metric's minimum** draws the
@@ -12820,8 +12820,12 @@ its reason in its commit; plan D-4):
   under the other; off the grid a body under 404 px stacks them, as
   rule 4 asks. In an L of 395 px with three windows a column is 109 px,
   and a row marked „mehrfach“ puts its figure on a second line, whole.
-  „3 Monate ab dem eigenen Tief“ stands under an ended window's name, as
-  board 03's XL draws it, so the columns' rows share their first line.
+  „bis 3 Monate nach dem Tief des Fensters“ stands under an ended
+  window's name, where board 03's XL draws it, so the columns' rows share
+  their first line. Board 03 wrote „3 Monate ab dem eigenen Tief“, which
+  names a span the ranking does not measure: it measures each own low to
+  three months after the window's trough (the closing act's correctness
+  hunter).
 - „Kennzahlen des Portfolios“ M: the companions are named as the tab
   names the same figures, „Max. Rückgang“ and „Risikoadjustierte
   Rendite“, not the board's „Max. Drawdown“ and „Risikoadj. Rendite“, so
