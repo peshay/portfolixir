@@ -176,7 +176,8 @@ defmodule PortfolixirWeb.DashboardCrashChartWidgetTest do
   #   spans' order: „<Name> · <Start> – <Ende> · <Fall>“, the running one
   #   „ohne Namen · seit <Start>, läuft · <Fall>“, one that began before
   #   the period too.
-  # - The compact form lists the same windows, newest first.
+  # - Since Sprint 39 W1 the size is one content at every width: the tile
+  #   draws no compact form; its legend names the windows at every width.
   test "„Crash-Chart“ L and XL: the last close as the figure, its companions, the windows as washes and a legend" do
     index = crash_world!()
     windows = api("/api/v1/crashes")
@@ -247,10 +248,7 @@ defmodule PortfolixirWeb.DashboardCrashChartWidgetTest do
       # under the plot.
       assert Floki.find(doc, ".crash-chart__window, [data-role='crash-chart-summary']") == []
 
-      compact = Floki.find(doc, "[data-compact-role='crash-chart-window']")
-
-      assert Enum.map(compact, &hd(Floki.attribute(&1, "data-key"))) ==
-               Enum.reverse(expected_keys)
+      assert Floki.find(doc, "[data-form='compact']") == []
     end
 
     assert Date.diff(CrashChart.read("1m").from, day(0)) in -31..-28
@@ -373,8 +371,8 @@ defmodule PortfolixirWeb.DashboardCrashChartWidgetTest do
   #   legend names each in that order; a manual window by its name and its
   #   dates from its start to its trough, with no fall (it has none), one
   #   that began before the period by its own start.
-  # - The compact form lists the manual windows with „—“ for the decline
-  #   they do not have.
+  # - Every width draws the legend (Sprint 39 W1): a manual window is
+  #   named there by its dates alone, with no fall it does not have.
   test "„Crash-Chart“ washes the manual windows and names one begun before the period" do
     index = crash_world!()
 
@@ -433,12 +431,10 @@ defmodule PortfolixirWeb.DashboardCrashChartWidgetTest do
     assert row.(late["key"]) == "Synthetic late fall · " <> dates(day(-12), day(-8))
 
     for window <- [early, late] do
-      [compact] =
-        Floki.find(doc, "[data-compact-role='crash-chart-window'][data-key='#{window["key"]}']")
-
-      assert text(compact) =~ window["name"]
-      assert text(compact) =~ "—"
+      refute row.(window["key"]) =~ "%"
     end
+
+    assert Floki.find(doc, "[data-form='compact']") == []
   end
 
   # User story (the S38 closing act):
@@ -732,10 +728,13 @@ defmodule PortfolixirWeb.DashboardCrashChartWidgetTest do
       "d:#{index.id}:#{day(-700)}"
     ]
 
-    # The compact form lists them all; the table at L its four rows
-    # (Sprint 38 C2, board 03), in the same order.
-    assert keys.("[data-form='compact'] [data-compact-role='crash-window']") == ordered
+    # The read orders them all; the table at L draws its four rows
+    # (Sprint 38 C2, board 03) in that order, at every width since Sprint
+    # 39 W1, which drew a compact list of all five in its place under
+    # 720 px.
+    assert Enum.map(CrashesWidget.read("held").windows, & &1.key) == ordered
     assert keys.("[data-form='wide'] [data-role='crash-window']") == Enum.take(ordered, 4)
+    assert keys.("[data-form='compact'] [data-role='crash-window']") == []
   end
 
   # User story (board 11 ⑤; D-15):

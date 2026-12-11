@@ -15304,29 +15304,82 @@ a.widget-row:hover .widget-row__label {
   display: none;
 }
 
-@media (width >= 600px) {
-  .dashboard-grid {
-    display: block;
-    columns: 2;
-    column-gap: var(--surface-hairline);
+/* The two narrow classes (ADR-0062's amendment of 2026-12-08, point 3,
+   and of 2026-12-10, points 5 to 7; board ux-design-2026-12-10-sprint39/02;
+   Sprint 39 W1). Under a 720 px dashboard a sized tile (S, M, L, XL) draws
+   its one form, the grid's (`.widget__wide`): the frame draws no compact
+   form for it (`Widget.frame/1`). A section („Zeile“, „Ganz“) keeps its
+   compact form until the pass that adds widgets (point 7).
+
+   Under a 600 px window: one column, each tile the full width and as high
+   as its content, in the reading order (the grid above, `display: grid`,
+   one track). From a 600 px window to a 720 px dashboard: a grid of two
+   units, each tile as high as its content, in the reading order. An M, an
+   L, an XL and a section take both units; two S that follow one another in
+   the reading order share a row, and an S with no S beside it takes both
+   (point 5). The pairing is the layout's (`Widget.units/1`, written on the
+   tile as `data-units`), never the device's. The 12-column grid from a
+   720 px dashboard is untouched: every rule here is under 720 px.
+
+   Both narrow classes carry the phone's step of the type tokens (§6; the
+   amendment of 2026-12-10, point 6): text 15 to 17 px, figures 22 to
+   30 px, nothing under 12 px, targets of 44 px. The compact forms had it
+   (`.widget__compact` below); the one form takes it here. */
+@container dashboard (width < 720px) {
+  .dashboard-grid > .dashboard-widget:not(.widget--row, .widget--full) > .widget__wide {
+    display: grid;
+    font-size: 16px;
   }
 
-  .dashboard-grid > .dashboard-widget {
-    margin-bottom: var(--surface-hairline);
+  /* As on the grid: a wide form with nothing in it (an S's or an M's,
+     whose parts stand in `:shared`) is not drawn. */
+  .dashboard-grid > .dashboard-widget:not(.widget--row, .widget--full) > .widget__wide:not(:has(> *)) {
+    display: none;
   }
 
-  /* „Zeile“ (Sprint 32 S2): across both columns, the widgets after it
-     below it, in its compact form. */
-  .dashboard-grid > .dashboard-widget.widget--row {
-    column-span: all;
+  .dashboard-grid > .dashboard-widget:not(.widget--row, .widget--full) {
+    --widget-figure-s: 28px;
+    --widget-figure-m: 30px;
+    --widget-figure-secondary: 22px;
+  }
+
+  /* A figure not yet on the anatomy (`Widget.figure/1` reads the tokens
+     above) at the compact forms' sizes. */
+  .dashboard-grid > .dashboard-widget > .widget__wide .widget-figure:not([data-anatomy]) .widget-figure__value {
+    font-size: 28px;
+  }
+
+  .dashboard-grid > .dashboard-widget > .widget__wide .widget-figure__sub {
+    font-size: 15px;
+  }
+
+  .dashboard-grid > .dashboard-widget > .widget__wide .widget-compact-note {
+    color: var(--color-text-muted);
+    font-size: 15px;
+  }
+
+  /* The floor: two labels the grid sets at 11 px reach 12 px here. */
+  .dashboard-grid > .dashboard-widget > .widget__wide .movers-l__head,
+  .dashboard-grid > .dashboard-widget > .widget__wide .widget-drift-table__to-target small {
+    font-size: 12px;
   }
 }
 
-/* The compact class is one column, every widget the full width, in the
-   reading order. Sprint 32 E4 set two S side by side, as a phone's home
-   screen does; on a folded phone the owner found them squeezed, and every
-   size takes the full width again (the owner's word of 2026-12-02;
-   ADR-0062's amendment of that day). */
+@media (width >= 600px) {
+  @container dashboard (width < 720px) {
+    .dashboard-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .dashboard-grid > .dashboard-widget {
+      grid-column: span 2;
+    }
+
+    .dashboard-grid > .dashboard-widget[data-units="1"] {
+      grid-column: span 1;
+    }
+  }
+}
 
 @container dashboard (width >= 720px) {
   /* Every row is a fixed 7rem: no row grows with its content, so a size

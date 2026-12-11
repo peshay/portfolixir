@@ -81,8 +81,8 @@ defmodule PortfolixirWeb.DashboardDistanceWidgetTest do
   #   first, one with a refused distance last; each row's 52-week high,
   #   distance and 365-day largest drawdown equal the route's for that
   #   security today.
-  # - The compact form draws the same securities with the same distance and
-  #   drawdown.
+  # - Every width draws that one form (Sprint 39 W1): no compact form
+  #   repeats the securities under 720 px.
   # - Its ⓘ states the computation basis: the 365-day window, latest ÷
   #   high − 1, own currency, a day without a close skipped.
   test "„Abstand zum Hoch“ draws the metrics read's figures, the farthest below first",
@@ -136,19 +136,7 @@ defmodule PortfolixirWeb.DashboardDistanceWidgetTest do
                if(high, do: high <> " " <> payload["currency_code"], else: "—")
     end
 
-    compact =
-      Floki.find(
-        doc,
-        "#dashboard-distance [data-form='compact'] [data-compact-role='distance-row']"
-      )
-
-    assert Enum.map(compact, &hd(Floki.attribute(&1, "data-security-id"))) == expected_order
-
-    for row <- compact do
-      id = String.to_integer(hd(Floki.attribute(row, "data-security-id")))
-      extremes = metrics[id]["metrics"]["distance_to_extremes"]
-      assert text(row) =~ percent(extremes["distance_to_high_pct"])
-    end
+    assert Floki.find(doc, "#dashboard-distance [data-form='compact']") == []
 
     info = doc |> Floki.find("#dashboard-distance [data-role='section-info']") |> text()
     assert info =~ "365 days"

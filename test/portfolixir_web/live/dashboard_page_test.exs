@@ -147,6 +147,10 @@ defmodule PortfolixirWeb.DashboardPageTest do
   #   with its kind, size, col and row, and its grid span in its style.
   # - Each frame has a heading, a ⋯ menu, and the kinds the Overview drew
   #   carry their ⓘ.
+  # - Sprint 39 W1 (ADR-0062's amendment of 2026-12-10, point 5): each
+  #   frame says its units on the grid of two units, the two S that follow
+  #   one another one each, every other item two; no sized frame draws a
+  #   compact form.
   test "the template's items are widgets in reading order, placed on the grid", %{conn: conn} do
     world = seed()
     sell!(world, world.security, quantity: "2", price: "130", date: ~D[2026-02-10])
@@ -183,6 +187,12 @@ defmodule PortfolixirWeb.DashboardPageTest do
       {_kind, node} = List.keyfind(found, kind, 0)
       assert [_info] = Floki.find(node, ".widget__head [data-role='section-info']"), kind
     end
+
+    assert Enum.map(found, fn {_kind, node} -> hd(Floki.attribute(node, "data-units")) end) ==
+             ~w(2 1 1 2 2 2 2 2 2 2 2)
+
+    assert Enum.flat_map(found, fn {_kind, node} -> Floki.find(node, "[data-form='compact']") end) ==
+             []
   end
 
   # User story:

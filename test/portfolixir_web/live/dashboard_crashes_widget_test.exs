@@ -168,13 +168,14 @@ defmodule PortfolixirWeb.DashboardCrashesWidgetTest do
              "Synthetic Outsider"
            )
 
-    # The compact form names what its second figure is, as the wide
-    # column does (Sprint 31 UAT, finding 3: „Depot −3,1 %“ read as the
-    # depot's own return).
+    # The one form names what its second figure is in its column's head
+    # (Sprint 31 UAT, finding 3: „Depot −3,1 %“ read as the depot's own
+    # return), at every width since Sprint 39 W1, which drew the compact
+    # form's sentence in its place under 720 px.
     assert has_element?(
              view,
-             "#dashboard-crashes [data-form='compact'] [data-compact-role='crash-window'] .widget-row__sub",
-             "Lowest in the depot: Synthetic Holding"
+             "#dashboard-crashes [data-role='crashes-table'] thead th",
+             "Lowest in the depot"
            )
 
     view |> element("#dashboard-crashes [data-universe='catalogue']") |> render_click()
@@ -195,18 +196,13 @@ defmodule PortfolixirWeb.DashboardCrashesWidgetTest do
 
     assert has_element?(
              view,
-             "#dashboard-crashes [data-form='compact'] [data-compact-role='crash-window'] .widget-row__sub",
-             "Lowest in the catalogue: Synthetic Outsider"
+             "#dashboard-crashes [data-role='crashes-table'] thead th",
+             "Lowest in the catalogue"
            )
 
-    compact =
-      view
-      |> render()
-      |> Floki.parse_document!()
-      |> Floki.find("#dashboard-crashes [data-form='compact'] [data-compact-role='crash-window']")
-
-    assert Enum.map(compact, &hd(Floki.attribute(&1, "data-key"))) ==
-             Enum.map(rows(view), &hd(Floki.attribute(&1, "data-key")))
+    # Sprint 39 W1: the size is one content at every width, so the L draws
+    # its table alone; no compact list repeats its windows under 720 px.
+    refute has_element?(view, "#dashboard-crashes [data-form='compact']")
 
     assert has_element?(
              view,
