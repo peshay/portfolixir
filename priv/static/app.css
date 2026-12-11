@@ -20270,9 +20270,10 @@ a.widget-row:hover .widget-row__label {
    with an ellipsis (whole in its tooltip); the dates and the lowest's
    figure stand whole on the second line and never break, so a column is
    never narrower than they are. The columns take their shares where that
-   content leaves room (the table lays itself out), and a narrow body
-   (`@container tile`, the body's own width) leaves „Erholt“ out whole,
-   then the lowest, which the companions name for the newest window. */
+   content leaves room (the table lays itself out), and on the grid a
+   narrow body (`@container tile`, the body's own width) leaves „Erholt“
+   out whole, then the lowest, which the companions name for the newest
+   window; off the grid it keeps every column (Sprint 39 W4). */
 .dashboard-widget .widget-crash-table {
   table-layout: auto;
 }
@@ -20358,21 +20359,27 @@ a.widget-row:hover .widget-row__label {
   white-space: nowrap;
 }
 
-@container tile (width < 400px) {
-  .widget-crash-table :is(th, td):nth-child(4) {
-    display: none;
+/* On the grid only (Sprint 39 W4): off the grid no column is left out,
+   and the table is rows (the block „S39 W4“). */
+@container dashboard (width >= 720px) {
+  @container tile (width < 400px) {
+    .widget-crash-table :is(th, td):nth-child(4) {
+      display: none;
+    }
   }
 
+  @container tile (width < 300px) {
+    .widget-crash-table :is(th, td):nth-child(3) {
+      display: none;
+    }
+  }
+}
+
+@container tile (width < 400px) {
   .dashboard-widget .widget-crash-table th,
   .dashboard-widget .widget-crash-table td {
     padding-right: 4px;
     padding-left: 4px;
-  }
-}
-
-@container tile (width < 300px) {
-  .widget-crash-table :is(th, td):nth-child(3) {
-    display: none;
   }
 }
 /* --- S38 C2 end --- */
@@ -20485,10 +20492,13 @@ a.widget-row:hover .widget-row__label {
 /* A row: the name takes what the drift and the arithmetic leave and gives
    way with „…“ (a name slot, whole in its tooltip); the figures never
    break, the arithmetic's column as wide for every row, so the drifts
-   stand under each other. */
+   stand under each other. Since Sprint 39 W4 the column is 9.5em at
+   least and as wide as its amount where that is wider (a large amount
+   with its „EUR“ in DejaVu Sans ran past it: the polish list's line on
+   these rows); the name gives way first. */
 .widget-drift-deeper__row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto 9.5em;
+  grid-template-columns: minmax(0, 1fr) auto minmax(9.5em, max-content);
   gap: var(--space-2);
   align-items: baseline;
   padding: 3px var(--space-2);
@@ -20511,18 +20521,22 @@ a.widget-row:hover .widget-row__label {
   font-size: 12px;
 }
 
-/* A body too narrow for „≈ zum Soll“ leaves it out whole, in the table
-   and in the deeper rows, and the note that explains it with them; the
-   amounts stay on the allocation tab the footer's link opens. */
-@container tile (width < 340px) {
-  .widget-drift-table :is(th, td):nth-child(5),
-  .widget-drift-deeper__to-target,
-  .widget-drift-hint {
-    display: none;
-  }
+/* On the grid, a body too narrow for „≈ zum Soll“ leaves it out whole,
+   in the table and in the deeper rows, and the note that explains it
+   with them; the amounts stay on the allocation tab the footer's link
+   opens. Off the grid no column is left out: the amount stands on the
+   row's second line (the block „S39 W4“). */
+@container dashboard (width >= 720px) {
+  @container tile (width < 340px) {
+    .widget-drift-table :is(th, td):nth-child(5),
+    .widget-drift-deeper__to-target,
+    .widget-drift-hint {
+      display: none;
+    }
 
-  .widget-drift-deeper__row {
-    grid-template-columns: minmax(0, 1fr) auto;
+    .widget-drift-deeper__row {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
   }
 }
 
@@ -20793,8 +20807,14 @@ a.widget-row:hover .widget-row__label {
       white-space: nowrap;
     }
 
+    /* The figure's two parts on the row's two lines: the figure is a
+       subgrid of the row over both, so it stays a box of its own. */
     .dashboard-widget[data-widget-kind="off_target"] .attention-item > .num {
-      display: contents;
+      display: grid;
+      grid-row: 1 / span 2;
+      grid-column: 1 / -1;
+      grid-template-columns: subgrid;
+      grid-template-rows: subgrid;
     }
 
     .dashboard-widget[data-widget-kind="off_target"] .attention-item__drift {
@@ -20824,3 +20844,119 @@ a.widget-row:hover .widget-row__label {
   }
 }
 /* --- S39 W3 end --- */
+
+/* --- S39 W4 begin --- */
+/* Tables as rows off the grid (ADR-0062's amendment of 2026-12-10, point
+   3; board ux-design-2026-12-10-sprint39/02, rule 3; Sprint 39 W4): under
+   a tile width of 440 px (a body under 404 px, as in the block „S39 W3“)
+   a table is rows, and no column a size shows on the grid is left out.
+   Each table is one grid and each of its rows a subgrid of it, so the
+   columns stand under each other; a row's line is drawn under the row,
+   not under each of its cells. The 12-column grid is untouched: every
+   rule here is under a 720 px dashboard. */
+@container dashboard (width < 720px) {
+  @container tile (width < 404px) {
+    .dashboard-widget :is(.widget-drift-table, .widget-crash-table) {
+      display: grid;
+    }
+
+    .dashboard-widget :is(.widget-drift-table, .widget-crash-table) > :is(thead, tbody) {
+      display: contents;
+    }
+
+    .dashboard-widget :is(.widget-drift-table, .widget-crash-table) tr {
+      display: grid;
+      grid-column: 1 / -1;
+      grid-template-columns: subgrid;
+      align-items: baseline;
+      border-bottom: 1px solid var(--color-border);
+    }
+
+    .dashboard-widget :is(.widget-drift-table, .widget-crash-table) :is(th, td) {
+      display: block;
+      width: auto;
+      border-bottom: 0;
+    }
+
+    /* „Allokation und Drift“ L: the category on one line (cut with „…“,
+       whole in its row), its actual and target weights and its drift
+       beside it; „≈ zum Soll“ on the row's second line, at the right
+       under the drift. The head says it the same way, its fifth label on
+       its second line. A row with no amount draws no second line. */
+    .dashboard-widget .widget-drift-table {
+      grid-template-columns: minmax(0, 1fr) auto auto auto;
+    }
+
+    .dashboard-widget .widget-drift-table tbody th {
+      overflow: hidden;
+      overflow-wrap: normal;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .dashboard-widget .widget-drift-table :is(th, td):nth-child(5) {
+      grid-row: 2;
+      grid-column: 1 / -1;
+      padding-top: 0;
+      border-right: 0;
+      text-align: end;
+    }
+
+    .dashboard-widget .widget-drift-table tbody td:nth-child(5):not(:has(*)) {
+      display: none;
+    }
+
+    .dashboard-widget .widget-drift-table td.widget-drift-table__drift {
+      display: flex;
+    }
+
+    /* Its largest drifts one level down: the name and its drift on the
+       first line, „≈ zum Soll“ on the second, at the right. */
+    .widget-drift-deeper__row {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .widget-drift-deeper__to-target {
+      grid-column: 1 / -1;
+    }
+
+    /* „Crashes im Vergleich“ L: the window's name and dates with the
+       benchmark's fall beside them, the lowest security with its fall and
+       „Erholt“ on the row's second line; the head the same way. */
+    .dashboard-widget .widget-crash-table {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .dashboard-widget .widget-crash-table thead th:nth-child(n) {
+      width: auto;
+    }
+
+    .dashboard-widget .widget-crash-table :is(th, td):nth-child(3) {
+      grid-row: 2;
+      grid-column: 1;
+    }
+
+    .dashboard-widget .widget-crash-table :is(th, td):nth-child(4) {
+      grid-row: 2;
+      grid-column: 2;
+    }
+  }
+}
+
+/* „Abseits des Ziels“ L on the grid: the category keeps its room before
+   the decorative drift bar, which takes what is left, 24 px at least; a
+   name longer than its room gives way with „…“ (whole in its tooltip).
+   Its text ran past its box into the bar, 3 to 12 px at 1200 px (the gate
+   dashboard_widths.js, Sprint 39 W4). */
+.dashboard-widget[data-widget-kind="off_target"] .attention-item > .attention-name {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dashboard-widget[data-widget-kind="off_target"] .attention-item > .drift-bar {
+  flex: 1 1 0;
+  min-width: 24px;
+}
+/* --- S39 W4 end --- */

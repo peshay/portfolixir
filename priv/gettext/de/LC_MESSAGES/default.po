@@ -5960,7 +5960,7 @@ msgstr "%{name} ist keine Benchmark mehr"
 
 #: lib/portfolixir/catalog/security_fields.ex:85
 #: lib/portfolixir_web/field_label.ex:66
-#: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:269
+#: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:271
 #: lib/portfolixir_web/live/sale_hindsight_section.ex:395
 #: lib/portfolixir_web/live/securities/merge_dialog.ex:651
 #, elixir-autogen, elixir-format
@@ -6882,7 +6882,7 @@ msgstr "Transaktionsaktionen"
 msgid "Transaction updated"
 msgstr "Transaktion aktualisiert"
 
-#: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:323
+#: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:325
 #: lib/portfolixir_web/live/dashboard_live.ex:4301
 #: lib/portfolixir_web/live/income_live.ex:597
 #: lib/portfolixir_web/live/income_live.ex:647
@@ -7708,7 +7708,7 @@ msgstr "Versionen"
 msgid "View “%{name}”"
 msgstr "Ansicht „%{name}“"
 
-#: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:268
+#: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:270
 #: lib/portfolixir_web/live/risk/policy_rule_dialog.ex:279
 #, elixir-autogen, elixir-format
 msgid "Window"
@@ -17043,7 +17043,7 @@ msgid "Rebounders: from the own low between high and low to three calendar month
 msgstr "Erholer: vom eigenen Tief zwischen Hoch und Tief bis drei Kalendermonate nach dem Tief; Tage bis Vorkrisenkurs in Kalendertagen."
 
 #: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:241
-#: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:271
+#: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:273
 #: lib/portfolixir_web/live/risk/crash_section.ex:1099
 #, elixir-autogen, elixir-format
 msgid "Recovered"
@@ -17175,9 +17175,9 @@ msgstr "anzeigen"
 #: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:330
 #: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:356
 #: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:232
-#: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:280
-#: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:281
-#: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:304
+#: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:282
+#: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:283
+#: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:306
 #: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:231
 #: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:242
 #: lib/portfolixir_web/live/risk/crash_section.ex:1111
@@ -17306,7 +17306,7 @@ msgctxt "crash list"
 msgid "Winners"
 msgstr "Gewinner"
 
-#: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:328
+#: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:330
 #: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:256
 #: lib/portfolixir_web/live/risk/crash_section.ex:615
 #, elixir-autogen, elixir-format
@@ -18768,7 +18768,7 @@ msgid_plural "%{count} securities without an asset class"
 msgstr[0] "%{count} Wertpapier ohne Anlageklasse"
 msgstr[1] "%{count} Wertpapiere ohne Anlageklasse"
 
-#: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:351
+#: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:353
 #, elixir-autogen, elixir-format
 msgid "%{start} → %{low}"
 msgstr "%{start} → %{low}"
@@ -18855,12 +18855,12 @@ msgstr "Ziele bearbeiten →"
 msgid "Full view →"
 msgstr "Ganze Ansicht →"
 
-#: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:332
+#: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:334
 #, elixir-autogen, elixir-format
 msgid "Lowest in the catalogue"
 msgstr "Tiefstes im Katalog"
 
-#: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:331
+#: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:333
 #, elixir-autogen, elixir-format
 msgid "Lowest in the depot"
 msgstr "Tiefstes im Depot"
@@ -18998,7 +18998,7 @@ msgstr[1] "letzter von %{count}"
 msgid "“Arithmetically to target” is the drift in money with its sign turned: the amount that would close the gap at today's values. Display only: no order, no fees or taxes."
 msgstr "„Rechnerisch zum Soll“ ist die Drift in Geld mit umgekehrtem Vorzeichen: der Betrag, der die Lücke zu heutigen Werten schlösse. Nur Anzeige: kein Auftrag, keine Gebühren oder Steuern."
 
-#: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:329
+#: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:331
 #: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:257
 #, elixir-autogen, elixir-format
 msgctxt "crash universe"
@@ -19520,12 +19520,12 @@ msgid_plural "+%{count} more"
 msgstr[0] "+%{count} weiterer"
 msgstr[1] "+%{count} weitere"
 
-#: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:339
+#: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:341
 #, elixir-autogen, elixir-format
 msgid "Lowest in the catalogue: %{name}"
 msgstr "Tiefstes im Katalog: %{name}"
 
-#: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:338
+#: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:340
 #, elixir-autogen, elixir-format
 msgid "Lowest in the depot: %{name}"
 msgstr "Tiefstes im Depot: %{name}"
@@ -20881,7 +20881,7 @@ msgid "Windows in the period"
 msgstr "Fenster im Zeitraum"
 
 #: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:353
-#: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:358
+#: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:360
 #, elixir-autogen, elixir-format
 msgid "since %{date}, running"
 msgstr "seit %{date}, läuft"
