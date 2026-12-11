@@ -1,10 +1,13 @@
 // „Tops und Flops“ L and „Beitrag je Position“ L (Sprint 38 C3; board 03
-// of `ux-design-2026-12-08-sprint38/`; board 01, findings 3 and 9), driven
-// in a real Chromium by test/browser/dashboard_lists_test.exs, which boots
-// the endpoint, seeds a synthetic world of twenty ranked funds, a bond
-// without a close and a dollar fund without a rate, stores a dashboard
-// with both tiles at L side by side, and passes the base URL, the
-// dashboard's path and the mode as JSON in the only argument.
+// of `ux-design-2026-12-08-sprint38/`; board 01, findings 3 and 9), and
+// „Abstand zum Hoch“ L (Sprint 39 R1; the same board 03 and board 02 of
+// `ux-design-2026-12-10-sprint39/`), driven in a real Chromium by
+// test/browser/dashboard_lists_test.exs, which boots the endpoint, seeds a
+// synthetic world of twenty ranked funds, a bond without a close and a
+// dollar fund without a rate, stores a dashboard with the first two tiles
+// at L side by side and „Abstand zum Hoch“ L under them, and passes the
+// base URL, the dashboard's path and the mode as JSON in the only
+// argument.
 //
 // mode "walk" measures, in Inter and in DejaVu Sans (fonts.js):
 // - at 1200 x 900, where an L is 462 x 448 and the grid gives its body
@@ -25,11 +28,21 @@
 // - at 834 x 1112 and 760 x 580 (the narrower grid, a body that grows
 //   with its rows) and in a body narrowed to 288 px at 1200 x 900: the
 //   same rows, each whole.
+// - „Abstand zum Hoch“ L, at 1200 x 900, 834 x 1112, 760 x 580, 700 and
+//   393 px (two units, one column) and in a body narrowed to 288 px at
+//   393 px, where its tile grows with its rows: nine rows, each whole
+//   inside the body, each name on one line (the line boxes its text
+//   draws), every part of a row inside the row, and the footer's line
+//   („… weitere in der Liste“) whole; where the body is under 404 px (a
+//   tile under 440 px) each row is two lines, the 52-week high and the
+//   largest drawdown under the name, and on the grid's 462 px tile the
+//   table's four columns.
 // mode "attack" is the walk's own check: the rows of „Tops und Flops“
-// made 12 px taller, so the last rows of a half no longer fit, seen named.
+// made 12 px taller, so the last rows of a half no longer fit, and the
+// names of „Abstand zum Hoch“ let wrap, each seen named.
 //
-// With DASHBOARD_LISTS_SHOTS naming a directory, the walk also saves both
-// tiles there at each window, in the page's own font.
+// With DASHBOARD_LISTS_SHOTS naming a directory, the walk also saves the
+// three tiles there at each window, in the page's own font.
 //
 // Prints one JSON object on stdout: {"ok": true, ...} or {"ok": false,
 // "error": "..."}; the exit status is 0 either way unless the browser
@@ -60,6 +73,15 @@ const NARROW = 288;
 const MOVERS = 7;
 const DAY = 4;
 const CONTRIBUTION = 6;
+const DISTANCE = 9;
+// The body's width under which „Abstand zum Hoch“'s rows are two lines: a
+// tile of 440 px less its 18 px a side (app.css, S39 R1).
+const DISTANCE_ROWS_UNDER = 404;
+// One column and two units (dashboard_widths.js).
+const PHONES = [
+  { width: 393, height: 852 },
+  { width: 700, height: 900 }
+];
 
 function check(condition, message) {
   if (!condition) throw new Error(message);
@@ -69,7 +91,7 @@ async function open(page, query = "") {
   await visit(page, base + board + "?locale=de" + query);
   const state = await settle(page);
   check(state.connected && state.settled, board + " did not settle: " + JSON.stringify(state));
-  for (const selector of ["#dashboard-movers [data-role='movers-row']", "#dashboard-contribution [data-role='contribution-item']"]) {
+  for (const selector of ["#dashboard-movers [data-role='movers-row']", "#dashboard-contribution [data-role='contribution-item']", "#dashboard-distance [data-role='distance-row']"]) {
     try {
       await page.waitForSelector(selector, { timeout: 15000 });
     } catch (_timeout) {
@@ -177,6 +199,108 @@ function broken(m, at, want) {
   return errors;
 }
 
+// „Abstand zum Hoch“: its body's width, the rows drawn, and per row
+// whether it stands whole inside the box its tile's clipping parents
+// leave, every part of it inside it, how many line boxes its name draws,
+// and whether its second line (the high and the drawdown) stands under
+// the name; the table's head columns drawn; the footer's line whole.
+function measureDistance(page) {
+  return page.evaluate(() => {
+    const tile = document.getElementById("dashboard-distance");
+    const body = tile.querySelector("[data-form='wide']");
+    const clipBox = (el) => {
+      const box = { l: -Infinity, t: -Infinity, r: Infinity, b: Infinity };
+      for (let n = el.parentElement; n && n !== tile.parentElement; n = n.parentElement) {
+        const style = getComputedStyle(n);
+        const x = style.overflowX !== "visible";
+        const y = style.overflowY !== "visible";
+        if (!x && !y) continue;
+        const r = n.getBoundingClientRect();
+        if (x) {
+          box.l = Math.max(box.l, r.left + n.clientLeft);
+          box.r = Math.min(box.r, r.left + n.clientLeft + n.clientWidth);
+        }
+        if (y) {
+          box.t = Math.max(box.t, r.top + n.clientTop);
+          box.b = Math.min(box.b, r.top + n.clientTop + n.clientHeight);
+        }
+      }
+      return box;
+    };
+    const inside = (r, box) => r.top >= box.t - 0.5 && r.bottom <= box.b + 0.5 && r.left >= box.l - 0.5 && r.right <= box.r + 0.5;
+    const drawn = (el) => el.getClientRects().length > 0 && el.checkVisibility();
+    // The line boxes a cell's text draws: its text nodes' rects, by their
+    // tops (an element's own box stands apart from its text's by the
+    // half-leading, so only text is read).
+    const lines = (el) => {
+      const tops = [];
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!node.textContent.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        for (const r of range.getClientRects()) if (r.width > 0 && r.height > 0) tops.push(Math.round(r.top));
+      }
+      return new Set(tops).size;
+    };
+    const rows = [...body.querySelectorAll("[data-role='distance-row']")].filter(drawn).map((row) => {
+      const r = row.getBoundingClientRect();
+      const name = row.querySelector("th");
+      const n = name.getBoundingClientRect();
+      const parts = [...row.querySelectorAll("th, td")].filter(drawn);
+      const high = row.querySelector("[data-role='distance-high']");
+      const drawdown = row.querySelector("[data-role='distance-drawdown']");
+      const under = (el) => el && drawn(el) && el.getBoundingClientRect().top >= n.bottom - 0.5;
+      return {
+        name: name.textContent.replace(/\s+/g, " ").trim().slice(0, 40),
+        whole: inside(r, clipBox(row)),
+        parts: parts.every((p) => {
+          const q = p.getBoundingClientRect();
+          return q.left >= r.left - 0.5 && q.right <= r.right + 0.5 && q.top >= r.top - 0.5 && q.bottom <= r.bottom + 0.5;
+        }),
+        lines: lines(name),
+        second: under(high) && under(drawdown)
+      };
+    });
+    const foot = tile.querySelector("[data-role='distance-foot']");
+    const head = [...body.querySelectorAll("thead th")].filter(drawn).length;
+    return {
+      body: Math.round(body.getBoundingClientRect().width),
+      rows,
+      head,
+      foot: foot && drawn(foot) ? inside(foot.getBoundingClientRect(), clipBox(foot)) : null
+    };
+  });
+}
+
+function distanceBroken(m, at) {
+  const errors = [];
+  const two = m.body < DISTANCE_ROWS_UNDER;
+  if (m.rows.length !== DISTANCE) errors.push(at + ": „Abstand zum Hoch“ draws " + m.rows.length + " rows, not " + DISTANCE);
+  for (const r of m.rows) {
+    if (!r.whole) errors.push(at + ": „Abstand zum Hoch“, the row „" + r.name + "“ is not whole inside the body");
+    if (!r.parts) errors.push(at + ": „Abstand zum Hoch“, a part of the row „" + r.name + "“ stands outside it");
+    if (r.lines !== 1) errors.push(at + ": „Abstand zum Hoch“, the name „" + r.name + "“ is taller than one line (" + r.lines + " lines)");
+    if (two && !r.second) errors.push(at + ": „Abstand zum Hoch“, the row „" + r.name + "“ has no second line under its name in a body of " + m.body + " px");
+  }
+  if (two && m.head !== 0) errors.push(at + ": „Abstand zum Hoch“ draws its table's head in a body of " + m.body + " px");
+  if (!two && m.head !== 4) errors.push(at + ": „Abstand zum Hoch“ draws " + m.head + " head columns in a body of " + m.body + " px, not 4");
+  if (m.foot !== true) errors.push(at + ": „Abstand zum Hoch“'s footer line is not whole");
+  return errors;
+}
+
+// „Abstand zum Hoch“ in both fonts.
+async function distance(page, at) {
+  const results = await eachFont(page, async (font) => ({ at: at + " (" + font.name + ")", m: await measureDistance(page) }));
+  const errors = [];
+  const measured = [];
+  for (const r of results) {
+    errors.push(...distanceBroken(r.m, r.at));
+    measured.push({ at: r.at, distance: { body: r.m.body, rows: r.m.rows.length } });
+  }
+  return { errors, measured };
+}
+
 // Both rankings, each in both fonts.
 async function both(page, at, want) {
   const errors = [];
@@ -247,7 +371,7 @@ async function marks(page, at) {
 
 async function narrow(page, width) {
   await page.evaluate((width) => {
-    for (const id of ["dashboard-movers", "dashboard-contribution"]) {
+    for (const id of ["dashboard-movers", "dashboard-contribution", "dashboard-distance"]) {
       const body = document.querySelector("#" + id + " [data-form='wide']");
       body.style.width = width + "px";
       body.style.justifySelf = "start";
@@ -257,7 +381,7 @@ async function narrow(page, width) {
 
 async function shoot(page, name) {
   if (!shots) return;
-  for (const id of ["dashboard-movers", "dashboard-contribution"]) {
+  for (const id of ["dashboard-movers", "dashboard-contribution", "dashboard-distance"]) {
     await page.locator("#" + id).screenshot({ path: path.join(shots, id.replace("dashboard-", "") + "-" + name + ".png") });
   }
 }
@@ -278,14 +402,31 @@ async function walk(browser) {
   if (Math.abs(tile.width - TILE.width) > 1 || Math.abs(tile.height - TILE.height) > 1)
     errors.push("1200 x 900: „Tops und Flops“ L is " + tile.width + " x " + tile.height + ", not " + TILE.width + " x " + TILE.height);
   add(await both(page, "1200 x 900", { movers: MOVERS, contribution: true }));
+  add(await distance(page, "1200 x 900"));
 
   for (const size of NARROWER) {
     await resize(page, size);
     await shoot(page, String(size.width));
     add(await both(page, size.width + " x " + size.height, { movers: MOVERS, contribution: true }));
+    add(await distance(page, size.width + " x " + size.height));
   }
 
+  for (const size of [...PHONES].reverse()) {
+    await resize(page, size);
+    await shoot(page, String(size.width));
+    add(await distance(page, size.width + " x " + size.height));
+  }
+
+  // „Abstand zum Hoch“ in a body of 288 px where its tile grows with its
+  // rows (one column): on the grid, where the tile's height is fixed, an L
+  // is never under 440 px wide (a dashboard of 900 px gives it 449 px), so
+  // its rows are one line there.
+  await narrow(page, NARROW);
+  await shoot(page, "body-" + NARROW + "-393");
+  add(await distance(page, "a body of " + NARROW + " px at " + PHONES[0].width + " px"));
+
   await resize(page, DESK);
+  await open(page);
   await narrow(page, NARROW);
   await shoot(page, "body-" + NARROW);
   add(await both(page, "a body of " + NARROW + " px", { movers: MOVERS, contribution: true }));
@@ -312,8 +453,15 @@ async function attack(browser) {
   await open(page);
   await page.addStyleTag({ content: "#dashboard-movers [data-role='movers-row'] { padding-bottom: 12px !important; }" });
   const m = await measure(page);
+  const rows = broken(m, "attack at 1200 x 900", { movers: MOVERS, contribution: false }).filter((e) => e.includes("is not whole inside the body"));
+  // The names of „Abstand zum Hoch“ let wrap as they did before Sprint 39
+  // R1 (three lines at 462 px, board 01 of ux-design-2026-12-08-sprint38).
+  await page.addStyleTag({
+    content: "#dashboard-distance .widget-distance-table__label-one-line { width: auto !important; white-space: normal !important; }"
+  });
+  const d = await measureDistance(page);
   await leave(context);
-  return broken(m, "attack at 1200 x 900", { movers: MOVERS, contribution: false }).filter((e) => e.includes("is not whole inside the body"));
+  return rows.concat(distanceBroken(d, "attack at 1200 x 900").filter((e) => e.includes("taller than one line")));
 }
 
 (async () => {

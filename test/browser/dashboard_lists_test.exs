@@ -1,14 +1,17 @@
 defmodule PortfolixirWeb.Browser.DashboardListsTest do
   # „Tops und Flops“ L and „Beitrag je Position“ L (Sprint 38 C3; board 03
   # of `ux-design-2026-12-08-sprint38/`; board 01, findings 3 and 9: a
-  # half-empty tile, a list without its sum), their rows in a real
-  # browser. LiveViewTest renders the server's markup and lays nothing
-  # out, so whether the rows stand whole is measured here: the test boots
-  # the endpoint on a free loopback port, seeds a synthetic world of
-  # twenty ranked funds, a bond without a close and a dollar fund without
-  # a rate, a dashboard with both tiles at L side by side, and drives
-  # Chromium through `dashboard_lists.js`. The figures against the API:
-  # test/portfolixir_web/live/dashboard_lists_l_test.exs.
+  # half-empty tile, a list without its sum), and „Abstand zum Hoch“ L
+  # (Sprint 39 R1; board 02 of `ux-design-2026-12-10-sprint39/`), their
+  # rows in a real browser. LiveViewTest renders the server's markup and
+  # lays nothing out, so whether the rows stand whole is measured here:
+  # the test boots the endpoint on a free loopback port, seeds a synthetic
+  # world of twenty ranked funds, a bond without a close and a dollar fund
+  # without a rate, a dashboard with the first two tiles at L side by side
+  # and „Abstand zum Hoch“ L under them, and drives Chromium through
+  # `dashboard_lists.js`. The figures against the API:
+  # test/portfolixir_web/live/dashboard_lists_l_test.exs and
+  # test/portfolixir_web/live/dashboard_distance_widget_test.exs.
   #
   # Excluded from the test job (test/test_helper.exs): run it with
   #
@@ -52,7 +55,11 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
     # last day, so each ranking holds seven a half and six more; a bond
     # with no close and a dollar fund with no exchange rate, so the line
     # under each ranking names what has no figure. The names are as long
-    # as a fund's legal name.
+    # as a fund's legal name. Each fund closed at 150 a hundred days ago,
+    # its 52-week high, so „Abstand zum Hoch“ lists twenty distances
+    # (−52 % to −14 %) and the bond without a 52-week high last; that close
+    # lies inside the period's start and end, so the rankings keep their
+    # figures.
     today = Clock.today()
     day = &Date.add(today, &1)
     world = base_world(name: "Listen", cash_name: "Giro", depot_name: "Depot")
@@ -71,6 +78,7 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
       put_quotes!(security, [
         {day.(-400), "100"},
         {day.(-366), "100"},
+        {day.(-100), "150"},
         {day.(-2), Decimal.to_string(before)},
         {day.(-1), Decimal.to_string(before)},
         {today, Decimal.to_string(close)}
@@ -97,7 +105,14 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
         "name" => "Listen L",
         "layout" => [
           %{"kind" => "movers", "size" => "L", "col" => 1, "row" => 1, "settings" => %{}},
-          %{"kind" => "contribution", "size" => "L", "col" => 7, "row" => 1, "settings" => %{}}
+          %{"kind" => "contribution", "size" => "L", "col" => 7, "row" => 1, "settings" => %{}},
+          %{
+            "kind" => "distance_to_high",
+            "size" => "L",
+            "col" => 1,
+            "row" => 5,
+            "settings" => %{}
+          }
         ]
       })
 
@@ -132,6 +147,10 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
   #   half stand whole.
   # - At 834 x 1112, 760 x 580 and in a body 288 px wide the same rows
   #   stand whole.
+  # - „Abstand zum Hoch“ L (Sprint 39 R1) draws nine rows at each of
+  #   those, at 393 and at 700 px, each whole, each name on one line, the
+  #   footer's line whole; under a 440 px tile each row has its second
+  #   line, on the grid the table its four columns.
   test "„Tops und Flops“ L and „Beitrag je Position“ L: their rows whole in both fonts", %{
     base_url: base_url,
     path: path
@@ -143,11 +162,21 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
   end
 
   # The walk's own check (the story workflow's fifth rule): rows made
-  # 12 px taller, so the last of a half no longer fit, are named.
+  # 12 px taller, so the last of a half no longer fit, are named; names of
+  # „Abstand zum Hoch“ let wrap are named too.
   test "the walk names a row the body does not hold whole", %{base_url: base_url, path: path} do
     result = run!(%{base_url: base_url, path: path, mode: "attack"})
     assert result["ok"] == true, inspect(result)
-    assert [_ | _] = result["caught"], inspect(result)
-    assert Enum.all?(result["caught"], &(&1 =~ ~r/is not whole inside the body/)), inspect(result)
+    caught = result["caught"]
+    assert Enum.any?(caught, &(&1 =~ ~r/is not whole inside the body/)), inspect(result)
+
+    assert Enum.any?(
+             caught,
+             &(&1 =~ ~r/„Abstand zum Hoch“, the name .* is taller than one line/)
+           ),
+           inspect(result)
+
+    assert Enum.all?(caught, &(&1 =~ ~r/is not whole inside the body|taller than one line/)),
+           inspect(result)
   end
 end
