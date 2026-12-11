@@ -95,10 +95,9 @@ const DASHBOARDS = args.dashboards || ["/"];
 // Sans) and „Kennzahlen des Portfolios“ M (a label in DejaVu Sans). W3
 // took „Tops und Flops“ L, „Beitrag je Position“ XL and „Abseits des
 // Ziels“ L off (dashboard_lists.js measures the lists' arrangement), W4
-// „Allokation und Drift“ L.
+// „Allokation und Drift“ L, and R3 „Kennzahlen des Portfolios“ M, its
+// volatility leading over two companions.
 const PENDING = {
-  // Lane R.
-  "key_figures/M": "R3"
 };
 
 // One column: a phone's window.

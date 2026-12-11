@@ -97,12 +97,13 @@ defmodule PortfolixirWeb.Browser.DashboardLinesTest do
 
     # The M's with companions (Sprint 34 C4): „Gesamtwert“, „Kennzahlen“
     # (#1358: its TTWROR and IRR cut at the tile's bottom) and „Snapshots“,
-    # each beside another M.
+    # each beside another M; since Sprint 39 R3 „Kennzahlen des
+    # Portfolios“, its volatility leading, beside „Snapshots“.
     {:ok, companions} =
       Dashboards.create_dashboard(Actor.owner_ui(), %{
         "name" => "Begleiter",
         "layout" =>
-          ~w(total_value wealth_key_figures snapshots off_target)
+          ~w(total_value wealth_key_figures snapshots key_figures off_target)
           |> Enum.with_index()
           |> Enum.map(fn {kind, i} ->
             %{
@@ -159,7 +160,8 @@ defmodule PortfolixirWeb.Browser.DashboardLinesTest do
   #   footer note #1358 found clamped at 393 px, a fourth the new M's of
   #   „Datenqualität“, „Fällig“, „Abseits des Ziels“ and „Tops und Flops“,
   #   Sprint 34 C3, a fifth the M's with companions, „Gesamtwert“,
-  #   „Kennzahlen“ and „Snapshots“, C4), at the three widths and at
+  #   „Kennzahlen“ and „Snapshots“, C4, and „Kennzahlen des Portfolios“,
+  #   Sprint 39 R3), at the three widths and at
   #   393 x 852, in Inter and in DejaVu Sans: no drawn element inside a
   #   tile, „Zeile“ included, is wider than its box where its overflow is
   #   not visible, held to fewer lines by a line clamp, or ends in „…“ —

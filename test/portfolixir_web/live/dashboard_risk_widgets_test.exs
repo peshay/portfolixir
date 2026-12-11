@@ -354,7 +354,9 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
     #   an equity at 9 % is „above 7 %“ (the warn line).
     # - „Kennzahlen des Portfolios“ at M says „not computable“ for the
     #   volatility and the risk-adjusted return, with the observations the
-    #   read had and needed, and shows the drawdown the read computes.
+    #   read had and needed, and shows the drawdown the read computes
+    #   (Sprint 39 R3: the volatility in the figure's slot, its basis and
+    #   the observations on the line, the two others as companions).
     test "name the moderate band, the warn line and the refused metrics",
          %{conn: conn} do
       w = spread_world()
@@ -388,25 +390,34 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
 
       metrics = risk["metrics"]
 
-      m = fn role ->
-        text(Floki.find(page, "#dashboard-key-figures [data-role='risk-m-#{role}']"))
+      tile = Floki.find(page, "#dashboard-key-figures")
+      slot = fn name -> text(Floki.find(tile, "[data-slot='#{name}']")) end
+
+      companion = fn role ->
+        text(Floki.find(tile, "[data-slot='companions'] [data-role='risk-m-#{role}'] dd"))
       end
 
-      for {role, metric} <- [
-            {"volatility", metrics["volatility"]["365d"]},
-            {"risk-adjusted-return", metrics["risk_adjusted_return"]["365d"]}
-          ] do
-        assert metric["insufficient_data"], role
-        assert m.(role) =~ "not computable", role
-        assert m.(role) =~ "#{metric["observations"]} of #{metric["required"]} observations", role
-      end
+      volatility = metrics["volatility"]["365d"]
+      risk_adjusted = metrics["risk_adjusted_return"]["365d"]
+
+      for metric <- [volatility, risk_adjusted], do: assert(metric["insufficient_data"])
+
+      # The existing empty state: „not computable“ in the figure's place,
+      # what the read had and needed on the line beside its basis.
+      assert slot.("figure") == "not computable"
+
+      assert slot.("line") ==
+               "Volatility p. a. · daily returns · 1Y · " <>
+                 "#{volatility["observations"]} of #{volatility["required"]} observations"
+
+      assert companion.("risk-adjusted-return") == "not computable"
 
       # The drawdown needs two observations, which five flat days give: no
       # fall, read as the read's 0, unsigned.
       drawdown = metrics["max_drawdown"]["365d"]
       refute drawdown["insufficient_data"]
 
-      assert m.("max-drawdown") =~
+      assert companion.("max-drawdown") ==
                Format.plain_signed_decimal(Decimal.mult(Decimal.new(drawdown["value"]), 100), 1) <>
                  " %"
     end
