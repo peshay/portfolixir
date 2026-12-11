@@ -104,7 +104,31 @@ defmodule PortfolixirWeb.Dashboard.Widget do
       {item, Map.put(seen, item.kind, n)}
     end)
     |> elem(0)
+    |> with_units()
   end
+
+  # Each item with its units on the grid of two units (`units/1`).
+  defp with_units(items) do
+    items
+    |> Enum.zip(units(Enum.map(items, & &1.size)))
+    |> Enum.map(fn {item, units} -> Map.put(item, :units, units) end)
+  end
+
+  @doc """
+  The units each size takes on the grid of two units (ADR-0062's amendment
+  of 2026-12-10, point 5; board `ux-design-2026-12-10-sprint39/02`, rule
+  5; Sprint 39 W1), the sizes given in the layout's reading order: two S
+  that follow one another share a row, one unit each, and an S with no S
+  beside it takes both, so it leaves no hole. Greedy in reading order: an
+  S followed by an S are `1` and `1`, the pair consumed; any other S is
+  `2`; an M, an L, an XL and a section („Zeile“, „Ganz“) are `2` and end a
+  run of S. A pure function of the layout's order: the page writes it on
+  each tile (`data-units`) and CSS reads it; nothing of the device is read.
+  """
+  @spec units([String.t()]) :: [1 | 2]
+  def units(["S", "S" | rest]), do: [1, 1 | units(rest)]
+  def units([_size | rest]), do: [2 | units(rest)]
+  def units([]), do: []
 
   defp registered(%{"kind" => kind, "size" => size, "col" => col, "row" => row} = item, index) do
     with {:ok, registered} <- Widgets.fetch(kind),
@@ -447,6 +471,7 @@ defmodule PortfolixirWeb.Dashboard.Widget do
       data-widget-kind={@item.kind}
       data-moved={if Map.get(@item, :moved), do: "true"}
       data-size={@item.size}
+      data-units={Map.get(@item, :units, 2)}
       data-col={@item.col}
       data-row={@item.row}
       style={"--widget-col: #{@item.col}; --widget-row: #{@item.row}; --widget-w: #{@item.w}; --widget-h: #{@item.h};" <> edit_sizes_style(@item)}
@@ -490,7 +515,11 @@ defmodule PortfolixirWeb.Dashboard.Widget do
       <div class="widget__wide" data-form="wide" data-slot={@wide_slot}>
         <%= render_slot(@inner_block) %>
       </div>
-      <div :if={@compact != []} class="widget__compact" data-form="compact">
+      <%!-- A sized tile draws its one form in every class (ADR-0062's
+           amendment of 2026-12-08, point 3; Sprint 39 W1); a section
+           („Zeile“, „Ganz“) keeps its compact form (the amendment of
+           2026-12-10, point 7). --%>
+      <div :if={@compact != [] and not sized?(@item)} class="widget__compact" data-form="compact">
         <%= render_slot(@compact) %>
       </div>
       <%!-- The footer on one line (L1; board 07 ②, 7): the scope at the
@@ -520,6 +549,9 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   end
 
   defp editing?(item), do: Map.get(item, :editing, false)
+
+  # A size that decides its content (S, M, L, XL), not a section.
+  defp sized?(%{size: size}), do: Widgets.family(size) != nil
 
   # In the edit mode, how many sizes the switch over the footer shows, so
   # the footer keeps room for it (the S32 closing act; board 01 ③).

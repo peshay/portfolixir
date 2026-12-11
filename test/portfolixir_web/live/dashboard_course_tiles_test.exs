@@ -338,10 +338,11 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
   # raised the value.
   #
   # Acceptance criteria:
-  # - S's miniature and the compact form of L (the phone's) draw the
-  #   cumulative TTWROR (`series[].cumulative_ttwror` of
-  #   GET /api/v1/performance), so the line ends on the figure above it;
-  #   no longer the value.
+  # - S's miniature and L, on the phone its one form since Sprint 39 W1
+  #   (until then its compact form's line), draw the cumulative TTWROR
+  #   (`series[].cumulative_ttwror` of GET /api/v1/performance), so the
+  #   line ends on the figure above it; no longer the value. No compact
+  #   form is drawn for the L.
   test "„Wertentwicklung“ S and the phone's form of L draw the return's course", %{conn: conn} do
     world = seed()
     # A deposit inside the period: the value's course jumps, the return's
@@ -365,16 +366,18 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
         "d"
       )
 
-    phone =
-      Floki.attribute(
-        doc,
-        "#dashboard-performance-2 [data-form='compact'] path.widget-spark__course",
-        "d"
-      )
-
     assert small == course.("cumulative_ttwror")
-    assert phone == course.("cumulative_ttwror")
     refute small == course.("value")
+
+    phone = last_point(doc, "dashboard-performance-2")
+
+    assert Decimal.equal?(
+             phone,
+             perf["series"] |> List.last() |> Map.fetch!("cumulative_ttwror") |> Decimal.new()
+           )
+
+    refute Decimal.equal?(phone, Decimal.new(perf["end_value"]))
+    assert Floki.find(doc, "#dashboard-performance-2 [data-form='compact']") == []
   end
 
   # User story (the plan's K2 row; D-4; D-1, exit criterion 7):
@@ -428,7 +431,8 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
   #
   # Acceptance criteria:
   # - With no day in the period the read has no start date: the line reads
-  #   „TTWROR · <the period's label>“, as S and the compact form do, not
+  #   „TTWROR · <the period's label>“, as S does (and its compact form did
+  #   until Sprint 39 W1), not
   #   „TTWROR · — – <today>“.
   test "„Wertentwicklung“ L names its period when the period holds no day", %{conn: conn} do
     seed()

@@ -186,8 +186,8 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
     count =
       conn
       |> loaded_at([{"data_quality", "L"}])
-      |> compact("dashboard-data-quality")
-      |> Floki.find("[data-compact-role^='dq-']")
+      |> wide("dashboard-data-quality")
+      |> Floki.find("[data-role^='dq-']")
       |> length()
 
     assert text(slot(doc, "dashboard-data-quality", "figure")) == ngettext_open_points(count)
@@ -224,9 +224,11 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
   # - At S (the template's): the line is the most severe finding's short
   #   counted line, here the stale quotes (until Sprint 34 C2 the S's wide
   #   form drew one short line per finding, the missing logos' included).
-  # - Wide and compact at L (a row per finding): the stale-quote and the
-  #   missing-logo counts equal the lengths of GET
-  #   /api/v1/securities?data_quality=<set> over the held securities.
+  # - At L (a line per finding, in the one form every width draws since
+  #   Sprint 39 W1; until then a compact form drew a row per finding under
+  #   720 px): the stale-quote and the missing-logo counts equal the
+  #   lengths of GET /api/v1/securities?data_quality=<set> over the held
+  #   securities.
   test "„Datenqualität“ counts what GET /api/v1/securities lists", %{conn: conn} do
     seed()
     doc = loaded(conn)
@@ -241,13 +243,12 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
 
     large = loaded_at(conn, [{"data_quality", "L"}])
     wide = wide(large, "dashboard-data-quality")
-    compact = compact(large, "dashboard-data-quality")
 
-    assert text(Floki.find(compact, "[data-compact-role='dq-quotes']")) ==
+    assert text(Floki.find(wide, "[data-role='dq-quotes']")) ==
              "one held security without a quote in 7 days"
 
     assert text(Floki.find(wide, "[data-role='dq-logo']")) =~ "#{logo} without a logo"
-    assert text(Floki.find(compact, "[data-compact-role='dq-logo']")) =~ "#{logo} without a logo"
+    assert compact(large, "dashboard-data-quality") == []
   end
 
   # User story:
@@ -437,18 +438,9 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
     assert text(Floki.find(row, ".num")) =~ Format.percent(Decimal.abs(drift)) <> " pp"
     assert text(Floki.find(row, ".num")) =~ money(category["drift_value"])
 
-    [compact] =
-      large
-      |> compact("dashboard-attention")
-      |> Floki.find("[data-compact-role='drift-alert']")
-      |> Enum.filter(&(text(Floki.find(&1, ".widget-row__name")) =~ "Core"))
-
-    sign = if Decimal.compare(drift, 0) == :lt, do: "−", else: "+"
-
-    assert text(Floki.find(compact, ".widget-row__figure")) ==
-             sign <> Format.percent(Decimal.abs(drift)) <> " pp"
-
-    assert text(Floki.find(compact, ".widget-row__sub")) =~ money(category["drift_value"])
+    # Sprint 39 W1: the L's rows above are a phone's too; its compact
+    # form, which drew them again under 720 px, is no longer drawn.
+    assert compact(large, "dashboard-attention") == []
 
     # At S (the template's) the figure is the count of the categories the
     # route answers beyond the rule (Sprint 31 closing act, DS1; board
@@ -472,43 +464,57 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
 
   # User story:
   # As the operator reading „Tops und Flops“ on a phone,
-  # I want its compact rows to be the movers read's rows,
-  # so that the switch between the halves shows the agent's ranking.
+  # I want its rows to be the movers read's rows,
+  # so that each half shows the agent's ranking.
   #
   # Acceptance criteria:
-  # - The compact form's rows under each half are GET /api/v1/movers's rows
-  #   for the same window, in order, each with its return or contribution:
-  #   the dashboard's default period, 1J, which the widget reads as its
-  #   window 1y (ADR-0062 §5; Sprint 31 D5).
-  test "„Tops und Flops“ compact draws GET /api/v1/movers", %{conn: conn} do
+  # - Since Sprint 39 W1 a phone draws the L's one form (until then a
+  #   compact form of its own): under each half of each ranking the rows
+  #   are GET /api/v1/movers's first rows for the same window, in order,
+  #   each with its return or contribution: the dashboard's default
+  #   period, 1J, which the widget reads as its window 1y (ADR-0062 §5;
+  #   Sprint 31 D5). No compact form is drawn.
+  test "„Tops und Flops“ draws GET /api/v1/movers at every width", %{conn: conn} do
     seed()
     doc = loaded(conn)
     answer = api("/api/v1/movers?window=1y")
-    compact = compact(doc, "dashboard-movers")
+    wide = wide(doc, "dashboard-movers")
+    assert compact(doc, "dashboard-movers") == []
 
-    for half <- ~w(highest lowest) do
-      rows =
-        compact
-        |> Floki.find("[data-half='#{half}'] [data-compact-role='movers-row']")
-        |> Enum.map(
-          &{hd(Floki.attribute(&1, "href")), text(Floki.find(&1, ".widget-row__figure"))}
-        )
+    drawn =
+      for half <- ~w(highest lowest),
+          {role, key, figure} <- [
+            {"movers-return", "price_return", &percent(&1["return"])},
+            {"movers-contribution", "contribution",
+             &Format.signed_decimal(Decimal.new(&1["contribution"]), 2)}
+          ] do
+        rows =
+          wide
+          |> Floki.find("[data-role='#{role}'] [data-half='#{half}'] [data-role='movers-row']")
+          |> Enum.map(
+            &{hd(Floki.attribute(&1, "href")), text(Floki.find(&1, ".widget-row__figure"))}
+          )
 
-      price =
-        Enum.map(
-          answer["price_return"][half],
-          &{"/securities/#{&1["security"]["id"]}", percent(&1["return"])}
-        )
+        expected =
+          answer[key][half]
+          |> Enum.take(length(rows))
+          |> Enum.map(&{"/securities/#{&1["security"]["id"]}", figure.(&1)})
 
-      contribution =
-        Enum.map(
-          answer["contribution"][half],
-          &{"/securities/#{&1["security"]["id"]}",
-           Format.signed_decimal(Decimal.new(&1["contribution"]), 2) <> " EUR"}
-        )
+        # A half the read answers draws its first rows, one it leaves
+        # empty draws none.
+        assert rows == [] == (answer[key][half] == []), role <> " " <> half
 
-      assert rows == price ++ contribution, half
-    end
+        assert Enum.map(rows, &elem(&1, 0)) == Enum.map(expected, &elem(&1, 0)),
+               role <> " " <> half
+
+        for {{_href, drawn}, {_href2, figure}} <- Enum.zip(rows, expected) do
+          assert drawn =~ figure, role <> " " <> half
+        end
+
+        length(rows)
+      end
+
+    assert Enum.sum(drawn) > 0
   end
 
   # User story:
@@ -517,9 +523,10 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
   # so that the widget and the agent show the same results.
   #
   # Acceptance criteria:
-  # - Wide and compact: the rows are the first trades of
-  #   GET /api/v1/realized_gains, newest close first, each with its
-  #   realized_base in the report's currency.
+  # - The rows are the first trades of GET /api/v1/realized_gains, newest
+  #   close first, each with its realized_base, in the one form every width
+  #   draws (Sprint 39 W1; until then a compact form repeated them under
+  #   720 px), each in the report's currency.
   test "„Verkaufsrückblick“ draws GET /api/v1/realized_gains", %{conn: conn} do
     seed()
     doc = loaded(conn)
@@ -542,19 +549,12 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
         &{hd(Floki.attribute(&1, "href")), &1 |> Floki.find(".num > span:first-child") |> text()}
       )
 
-    compact =
-      doc
-      |> compact("dashboard-trades")
-      |> Floki.find("[data-compact-role='closed-trade']")
-      |> Enum.map(
-        &{hd(Floki.attribute(&1, "href")),
-         &1 |> Floki.find(".widget-row__figure > span") |> text()}
-      )
-
     assert wide == expected
-    assert compact == expected
+    assert compact(doc, "dashboard-trades") == []
 
-    assert text(Floki.find(compact(doc, "dashboard-trades"), ".widget-row__figure small")) =~
+    assert text(
+             Floki.find(wide(doc, "dashboard-trades"), "[data-role='closed-trade'] .value-suffix")
+           ) =~
              report["base_currency"]
   end
 end

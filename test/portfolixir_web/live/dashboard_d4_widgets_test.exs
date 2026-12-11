@@ -138,7 +138,8 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
   # - L (the template's): the TTWROR equals GET /api/v1/performance for
   #   the dashboard's period (1J), and every band of the legend its value
   #   in GET /api/v1/performance/bands?level=category for the same period.
-  # - Compact: the TTWROR equals the same answer.
+  # - Since Sprint 39 W1 the XL draws its one form at every width: the
+  #   TTWROR above is a phone's too, and no compact form repeats it.
   # - „Ganze Ansicht →“ opens Wealth's chart at „Kategorien“.
   test "„Wertentwicklung“ L draws the performance read and its bands", %{conn: conn} do
     world = seed()
@@ -166,9 +167,7 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
       assert text(Floki.find(row, "[data-role='stack-value']")) == money(band["end_value"])
     end
 
-    compact = compact(doc, "dashboard-performance")
-
-    assert text(Floki.find(compact, ".widget-figure__value")) == percent(perf["ttwror"])
+    assert compact(doc, "dashboard-performance") == []
 
     assert [href] =
              doc
@@ -219,8 +218,9 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
 
     assert [_course] = Floki.find(medium, "figure[data-chart='course']")
 
-    assert text(Floki.find(compact(doc, "dashboard-performance-2"), ".widget-figure__value")) ==
-             percent(perf["ttwror"])
+    # Sprint 39 W1: the L's TTWROR above is a phone's too; its compact
+    # form, which drew it again under 720 px, is no longer drawn.
+    assert compact(doc, "dashboard-performance-2") == []
   end
 
   # User story:
@@ -339,9 +339,10 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
   # so that the drift I see is the drift the agent reads.
   #
   # Acceptance criteria:
-  # - Wide (T, the template's) and compact: each top-level category and
-  #   cash with its actual and target weight and its drift equal to
-  #   GET /api/v1/portfolios/:id/allocation for the default tree.
+  # - Each top-level category and cash with its actual and target weight
+  #   and its drift equal to GET /api/v1/portfolios/:id/allocation for the
+  #   default tree, in the one form every width draws (Sprint 39 W1; until
+  #   then a compact form repeated the rows under 720 px).
   # - „Rechnerisch zum Soll“ lists exactly the rows beyond ±5 pp, each
   #   with its drift_value, sign turned, in the base currency; no order
   #   word.
@@ -402,15 +403,7 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
     arithmetic_line = text(Floki.find(wide, "[data-role='allocation-drift-arithmetic']"))
     refute arithmetic_line =~ ~r/\b(buy|sell|kaufen|verkaufen)\b/i
 
-    compact = compact(doc, "dashboard-allocation-drift")
-
-    for {name, row} <- expected do
-      [drawn] =
-        Floki.find(compact, "[data-compact-role='allocation-drift-row'][data-name='#{name}']")
-
-      assert text(Floki.find(drawn, ".widget-row__sub")) =~ weight(row["actual_weight"])
-      assert text(Floki.find(drawn, ".widget-row__sub")) =~ weight(row["target_weight"])
-    end
+    assert compact(doc, "dashboard-allocation-drift") == []
 
     assert ["/portfolio?tab=allocation"] ==
              doc
@@ -591,13 +584,9 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
     assert text(Floki.find(wide(doc, "dashboard-wealth-2"), "[data-role='card-period-change']")) ==
              percent(quarter["ttwror"]) <> " TTWROR · 3M"
 
-    assert text(
-             Floki.find(
-               compact(doc, "dashboard-wealth-2"),
-               "[data-compact-role='total'] .widget-total__sub"
-             )
-           ) ==
-             percent(quarter["ttwror"]) <> " TTWROR · 3M"
+    # Sprint 39 W1: the L's period change above is a phone's too; its
+    # compact form, which said it again under 720 px, is no longer drawn.
+    assert compact(doc, "dashboard-wealth-2") == []
   end
 
   # User story (Sprint 31 D4, the orchestrator's follow-up 2; board ①):
@@ -652,8 +641,9 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
     store!([{"data_quality", "S", 1, 1}, {"data_quality", "L", 4, 1}])
     doc = loaded(conn)
 
-    # Every finding is a row of the L's compact form.
-    all = doc |> compact("dashboard-data-quality-2") |> Floki.find("[data-compact-role^='dq-']")
+    # Every finding is a line of the L's one form (Sprint 39 W1; until
+    # then a row of its compact form).
+    all = doc |> wide("dashboard-data-quality-2") |> Floki.find("[data-role^='dq-']")
     assert length(all) >= 4
     assert text(slot(doc, "dashboard-data-quality", "figure")) == "#{length(all)} open points"
 
@@ -748,7 +738,8 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
   # Acceptance criteria:
   # - With the privacy mode on, the page renders every widget (no read
   #   crashes on a masked amount); „Rechnerisch zum Soll“ shows no digit of
-  #   an amount, wide or compact; the drift's points stay.
+  #   an amount in the one form every width draws (Sprint 39 W1; until then
+  #   in the compact form too); the drift's points stay.
   test "the privacy mode masks the widgets' amounts and keeps their percentages",
        %{conn: conn} do
     world = seed()
@@ -766,14 +757,10 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
 
     assert answer["categories"] != []
 
-    for role <- [
-          "data-role='allocation-drift-arithmetic'",
-          "data-compact-role='allocation-drift-arithmetic'"
-        ] do
-      line = text(Floki.find(doc, "[#{role}]"))
-      assert line =~ "Core"
-      refute line =~ ~r/\d/
-    end
+    line = text(Floki.find(doc, "[data-role='allocation-drift-arithmetic']"))
+    assert line =~ "Core"
+    refute line =~ ~r/\d/
+    assert Floki.find(doc, "#dashboard-allocation-drift [data-form='compact']") == []
 
     assert Floki.find(doc, "[data-role='drift-points']") != []
     assert Floki.find(doc, "#dashboard-performance [data-role='performance-ttwror']") != []

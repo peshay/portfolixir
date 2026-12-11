@@ -103,10 +103,10 @@ defmodule PortfolixirWeb.DashboardDriftBasisTest do
     assert text(Floki.find(doc, "#{widget} [data-role='drift-arithmetic'][data-name='Core']")) ==
              "Core ≈ +1,250.00 EUR"
 
-    compact =
-      Floki.find(doc, "#{widget} [data-compact-role='allocation-drift-row'][data-name='Core']")
-
-    assert text(Floki.find(compact, ".widget-row__sub")) =~ "target 75.0%"
+    # Since Sprint 39 W1 the L draws its one form at every width: the
+    # row's target above is what a phone shows too, and no compact row
+    # repeats it.
+    assert Floki.find(doc, "#{widget} [data-form='compact']") == []
 
     basis = text(Floki.find(doc, "#{widget} [data-role='allocation-drift-basis']"))
     assert basis =~ "Σ target top level 40.0%"
