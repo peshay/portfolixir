@@ -36,9 +36,9 @@ widgets that end on one row set their footers on one line.
   the full width.
 - **Row** draws the section as its screen draws it, as tall as it is.
 
-Off the grid, on a phone or where the dashboard is under 720 px wide, an
-S and an M show the same parts one under the other; an L, an XL and a Row
-show their compact form, a name and a figure per row.
+Off the grid, on a phone or where the dashboard is under 720 px wide, a
+size shows the same as on the grid; how it arranges itself there is
+under [On a phone](#on-a-phone).
 
 A widget never cuts a text. What does not fit its tile is left out whole:
 the scope in the footer first, then a companion, a list's last rows, a
@@ -48,9 +48,39 @@ Only a name (a security's, a category's, a crash window's) may end in
 
 Since Sprint 38 the large widgets with a chart, and those of the template
 "Overview", draw their whole size: a figure and its companions above the
-course, the table or the list, which fills the tile. "Distance to high"
-L, "Rebounders after crashes" L and XL and "Portfolio metrics" M follow
-in the next widget pass.
+course, the table or the list, which fills the tile; since Sprint 39
+"Distance to high" L, "Rebounders after crashes" L and XL and "Portfolio
+metrics" M do too.
+
+## On a phone
+
+A size is one content at every width (Sprint 39; ADR-0062's amendments
+of 2026-12-08 and 2026-12-10). On a phone, or wherever the dashboard is
+under 720 px wide, each widget draws what its size draws on the grid —
+the same figures, the same rows, every column — and only the arrangement
+follows the width, so its tile is longer there:
+
+- Under a 600 px window the widgets stand in one column, in the
+  dashboard's order, each as high as its content.
+- From a 600 px window until the dashboard is 720 px wide they stand on a
+  grid of two units, in the same order: two S that follow one another
+  share a row; an S alone and every M, L and XL take the full width.
+- A list shows its size's rows. A chart is a little over half as high as
+  its tile is wide (160 to 280 px). On a tile under 440 px a table's row
+  takes two lines and keeps every figure, and what stands side by side
+  stands one under the other, in the order it is read: two halves, a
+  column per window, a chart and its legend. A switch in a widget's head
+  chooses one list at every width.
+- The type is the phone's: text at 15 to 17 px, nothing under 12 px,
+  every control at least 44 px.
+- A "Row" keeps its section's own narrow layout.
+
+To resize a widget on a phone, open **Edit**: every widget whose kind
+takes more than one size shows its size switch under its footer. Tap a
+size and the widget changes in place; **Undo** takes it back. **↑** and
+**↓** move a widget by one place in the order; the handle that drags a
+widget stands on the wide grid only, from a 720 px dashboard. **Done**
+stores the order and the sizes, and the wide grid draws them.
 
 ## How a chart reads
 
@@ -102,8 +132,7 @@ quote; **L** the M's figures and, filling its body, the value's course
 over the period with its axis, its last point the period's end value. What
 the total leaves out stands in the footer in brief words, the whole
 sentence in their tooltip; at L the tooltip holds the whole note with the
-names, and "In Wealth →" opens it. On a phone S and M show the same; L the
-total and its change.
+names, and "In Wealth →" opens it. On a phone every size shows the same.
 
 **Source:**
 
@@ -253,8 +282,7 @@ points; **L** the list, each with its drift as a bar and in money.
 `performance` · sizes S, L, XL, Row
 
 The view's time-weighted return over the period. **S** („Return“) the TTWROR,
-its basis and the return's course in miniature, ending on it (on a phone L
-draws the same); **L** the TTWROR with its period's
+its basis and the return's course in miniature, ending on it; **L** the TTWROR with its period's
 dates, the IRR (under a year the period's MWR), the net inflows and the end value
 beside each other, and the return's course in percent from zero filling its body,
 its last point the TTWROR ("Total value" at L draws the value's course); **XL**
@@ -501,8 +529,14 @@ width, the whole note in its footer.
 
 `distance_to_high` · sizes L, XL
 
-The held securities by their distance to their 52-week high, with the
-largest drawdown; **XL** with more rows and the full names.
+The held securities by their distance to their 52-week high, the farthest
+below first. **L** nine rows: each name on one line (whole in its
+tooltip), the distance with a bar drawn from zero, the 52-week high and
+the largest drawdown; a security with no 52-week high stands last with
+"—". The footer counts the rest and names the currency where every listed
+high is in one: "26 more in the list · prices in EUR". **XL** eight rows
+as a table, without the bar. On a narrow tile each row takes two lines:
+the name and the distance, then the high and the drawdown.
 
 **Source:**
 
@@ -538,7 +572,8 @@ under them the closes as a course, each window a light wash between two
 edges, the running one stronger. A window's name stands above the chart
 where it fits whole; the lines under the chart name the newest four windows
 with their dates and their fall, and one more line counts the older ones,
-which the Risk page lists. On a phone, the windows as a list.
+which the Risk page lists. On a phone the same, the legend under the
+chart.
 
 **Source:**
 
@@ -565,10 +600,15 @@ which the Risk page lists. On a phone, the windows as a list.
 
 `rebounders` · sizes L, XL
 
-After each of the last crash windows whose fall has ended, the securities
-that rose most from their own low within three months, each with its bar;
-held today or the whole catalogue (the switch in the head). Not a forecast;
-survivorship is named behind ⓘ.
+After each of the last three crash windows whose fall has ended, the
+securities that rose most from their own low within three months, each
+with its bar; held today or the whole catalogue (the switch in the head).
+**L** and **XL** a column per window that has an answer, the columns
+sharing the tile's width: up to seven rows a column, three where an L
+holds three windows; "several" marks a name in more than one column. A
+window no security answered draws no column. On a narrow tile the columns
+stand one under the other. Not a forecast; survivorship is named behind
+ⓘ.
 
 **Source:**
 
@@ -733,8 +773,10 @@ Risk tab's dialog: **Edit rules →** leads there.
 The Risk tab's portfolio metrics over one year: the annualized
 volatility, the maximum drawdown with its dates, the risk-adjusted return
 and the highest correlation of the largest positions; below its minimum a
-metric says what it had and needed, never a number. **M** the first three;
-**Row** all four with the basis line.
+metric says what it had and needed, never a number. **M** the volatility as its
+figure, its basis on the line ("Volatility p. a. · daily returns · 1Y"),
+and the maximum drawdown and the risk-adjusted return beside each other
+under it; **Row** all four with the basis line.
 
 **Source:**
 
