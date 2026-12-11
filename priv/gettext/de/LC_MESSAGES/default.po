@@ -17169,9 +17169,8 @@ msgstr "erholt am %{date}"
 msgid "show"
 msgstr "anzeigen"
 
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:280
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:330
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:356
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:318
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:344
 #: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:233
 #: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:283
 #: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:284
@@ -19836,11 +19835,6 @@ msgstr "Abstand zum Hoch"
 msgid "%{benchmark} from %{from} to %{to}"
 msgstr "%{benchmark} vom %{from} bis %{to}"
 
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:363
-#, elixir-autogen, elixir-format
-msgid "%{start} → %{end}"
-msgstr "%{start} → %{end}"
-
 #: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:168
 #, elixir-autogen, elixir-format
 msgid "Prices, no verdict"
@@ -20793,7 +20787,7 @@ msgstr "Erster · %{date}"
 msgid "Windows in the period"
 msgstr "Fenster im Zeitraum"
 
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:353
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:341
 #: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:336
 #, elixir-autogen, elixir-format
 msgid "since %{date}, running"
@@ -20805,7 +20799,7 @@ msgctxt "crash chart"
 msgid "Close %{date}"
 msgstr "Schlusskurs %{date}"
 
-#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:326
+#: lib/portfolixir_web/live/dashboard/widgets/crash_chart.ex:314
 #, elixir-autogen, elixir-format
 msgid "running %{decline}"
 msgstr "läuft %{decline}"
