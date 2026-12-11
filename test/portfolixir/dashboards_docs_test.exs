@@ -669,7 +669,7 @@ defmodule Portfolixir.DashboardsDocsTest do
     "| Kennzahlen des Portfolios (`key_figures`) | M |",
     "„52W-Hoch“",
     "„Kurse in EUR“",
-    "„3 Monate ab dem eigenen Tief“",
+    "„bis 3 Monate nach dem Tief des Fensters“",
     "„Volatilität p. a. · tägliche Renditen · 1J“",
     "„Max. Rückgang“",
     "„Risikoadjustierte Rendite“",

@@ -209,7 +209,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Rebounders do
             <%= gettext("measured to today, complete on %{date}", date: Format.date(list.completes_on)) %>
           </p>
           <p :if={not list.provisional} class="hint widget-rebounders__span" data-role="rebounders-span">
-            <%= gettext("3 months from the own low") %>
+            <%= gettext("to 3 months after the window's low") %>
           </p>
           <ol class="widget-rebounders__rows">
             <li :for={entry <- list.entries} data-role="rebounder" data-security-id={entry.security_id}>
