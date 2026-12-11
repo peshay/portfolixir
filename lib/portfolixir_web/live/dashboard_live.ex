@@ -2204,7 +2204,7 @@ defmodule PortfolixirWeb.DashboardLive do
   # catalogue, and changes nothing else.
   #
   # The focus goes to the first of a list of ids the page has drawn and
-  # shows (the DashboardEdit hook), since the compact class hides the
+  # shows (the DashboardEdit hook), since the narrow classes hide the
   # handle and the wide class the ↑ and ↓ (Sprint 31 closing act, Y1): the
   # control just used, on the widget it moved — ↑ or ↓ after a reorder, a
   # size after a resize —, else that widget's handle; after a removal the

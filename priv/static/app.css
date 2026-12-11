@@ -17132,14 +17132,17 @@ a.widget-row:hover .widget-row__label {
   }
 }
 
-/* Where the dashboard draws no grid (the compact and medium classes):
-   reorder and remove only. A handle there dragged nothing and a size
-   switch changed nothing the page drew, while its note said the others
-   made room (the owner's report of 2026-12-02 from an unfolded phone):
-   every control the edit mode shows has an effect the page shows. */
+/* Where the dashboard draws no grid (the two narrow classes): ↑ and ↓,
+   ×, and the size switch. Every control the edit mode shows has an effect
+   the page shows (the owner's report of 2026-12-02 from an unfolded
+   phone): a handle drags on the 12-column grid only, so it is not shown
+   here. The size switch is (ADR-0062 §7 as amended on 2026-12-08, point
+   3; Sprint 39 W5): since a sized tile draws its size's one form in every
+   class (W1), a size changes the tile in place here too. It stands in
+   the tile's flow under its footer, at its right end, where no tile has
+   a fixed height; each size a target of 44 px each way (§6). */
 @container dashboard (width < 720px) {
-  .widget__handle,
-  .dashboard-widget > .widget__sizes {
+  .widget__handle {
     display: none;
   }
 
@@ -17148,6 +17151,15 @@ a.widget-row:hover .widget-row__label {
   }
 
   .widget__edit-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .dashboard-widget > .widget__sizes {
+    align-self: flex-end;
+  }
+
+  .dashboard-widget > .widget__sizes .widget__size {
     min-width: 44px;
     min-height: 44px;
   }

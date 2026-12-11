@@ -245,12 +245,13 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
   #   widget, scrolled to the page's foot, is answered under the widget,
   #   inside the window, with „Undo“; Ctrl+Z takes the step back.
   # - „Done“ stores the layout drawn, as one journal entry after the create.
-  # - At 393 px the edit mode offers reorder and remove (44 px targets), no
-  #   handle, no size switch and no catalogue, and the page never scrolls
+  # - At 393 px the edit mode offers reorder, size and remove (44 px
+  #   targets), no handle and no catalogue, and the page never scrolls
   #   sideways; a reorder is said with its position.
-  # - At 640 px (two columns, no grid) it offers reorder and remove, no
-  #   handle and no size switch, which would change nothing drawn there
-  #   (the owner's report of 2026-12-02).
+  # - At 640 px (two units, no 12-column grid) it offers reorder, size and
+  #   remove, no handle, which would drag nothing there (the owner's report
+  #   of 2026-12-02; the size switch since Sprint 39 W5, where a size
+  #   changes the tile in every class).
   # - At 820 px (the unfolded phone): the 12-column grid with its handles;
   #   a size makes the tile narrower, and a drag places the widget.
   test "the edit mode moves by keyboard and by drag, says each step, and saves once", %{

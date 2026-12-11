@@ -179,11 +179,13 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   daneben, das genau diesen Schritt zurücknimmt, wie **Strg+Z** (⌘Z).
   Abgelehnt werden nur ein Schritt aus dem Raster, das 41. Widget und ein
   Widget ohne Platz bis Zeile 200, angesagt am Widget (ein Hinzufügen am
-  Katalog). Wo das Dashboard kein Raster zeichnet (ein Telefon, ein
-  Fenster, dessen Dashboard schmaler als 720 px ist), bietet der Modus nur
-  **nach oben**, **nach unten** und **×**, weil ein Griff oder eine Größe
-  dort nichts sichtbar ändern würde; die Größen werden gesetzt, wo das
-  Raster sie zeigt: Eine Umstellung tauscht den Platz des Widgets mit dem
+  Katalog). Wo das Dashboard kein Raster aus zwölf Spalten zeichnet (ein
+  Telefon, ein Fenster, dessen Dashboard schmaler als 720 px ist), bietet
+  der Modus **nach oben**, **nach unten**, den Größenschalter unter der
+  Fußzeile jedes Widgets und **×**, aber keinen Griff, der nur im Raster
+  zieht. Eine Größe ändert das Widget auch dort an Ort und Stelle, weil
+  eine Größe in jeder Breite denselben Inhalt zeigt (Sprint 39). Eine
+  Umstellung tauscht den Platz des Widgets mit dem
   seines Nachbarn oder ordnet das Raster in der neuen Reihenfolge neu, wo
   ihre Größen verschieden sind. **Zurücksetzen** verwirft die ungespeicherte
   Bearbeitung; **Fertig** speichert sie als einen Schreibvorgang, einen
