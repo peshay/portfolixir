@@ -127,7 +127,10 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   grid is left out in another class) also the same cells per table
   #   column and the same count of figures in its list rows.
   # - No row's text spills out of its box or its row, off the grid and at
-  #   1200 px (Sprint 39 W4); at 1200 px „Allokation und Drift“'s deeper
+  #   1200 px (Sprint 39 W4), and on the narrowest grids, 834 × 1112 and
+  #   1024 × 768 beside the sidebar (the S39 closing act, finding 6 of Lane
+  #   W: „Abseits des Ziels“ L cut its amounts there); at 1200 px
+  #   „Allokation und Drift“'s deeper
   #   rows hold an amount of seven digits in either font (the polish
   #   list's line on them).
   # - Every check holds every sized tile: none is excused for a later
@@ -164,7 +167,7 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     end
 
     assert length(measured["wide_items"]) == 11
-    assert measured["spill_tiles"] == 2 * sized
+    assert measured["spill_tiles"] == 6 * sized
     assert measured["probed"] != [], inspect(measured["probed"])
   end
 

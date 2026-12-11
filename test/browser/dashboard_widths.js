@@ -34,8 +34,10 @@
 //   the same count of figures in its list rows: no column a size shows on
 //   the grid is left out in another class; the walk says how many tiles it
 //   compared and fails on none.
-// - no row's text spills out of its box or its row (Sprint 39 W4), in the
-//   narrow classes and at 1200 px; at 1200 px „Allokation und Drift“'s
+// - no row's text spills out of its box, its row or the tile's inside
+//   (Sprint 39 W4; the S39 closing act), in the narrow classes, at
+//   1200 px and on the narrowest grids (834 x 1112, 1024 x 768 beside the
+//   sidebar); at 1200 px „Allokation und Drift“'s
 //   deeper rows hold an amount of seven digits (the polish list's line on
 //   them), on each dashboard that draws them.
 // - the 12-column grid (1200 px, and the unfolded phone at 760 x 580 and
@@ -95,6 +97,12 @@ const UNFOLDED = [
   { width: 834, height: 1112 }
 ];
 const WIDE = { width: 1200, height: 900 };
+// The narrowest 12-column grids, where a row's text is checked for a spill
+// too: the upright tablet (no sidebar) and a laptop beside the sidebar.
+const GRID_SPILL = [
+  { width: 834, height: 1112 },
+  { width: 1024, height: 768 }
+];
 const SHORT_WIDE = { width: 844, height: 390 };
 // One content: the widths each sized tile is compared at.
 const COMPARED = [393, 700, 1200];
@@ -757,8 +765,18 @@ function measureNarrow(page, { light = false, roots = COMPACT_ROOTS, targets = T
         // row against its nearest box that is not inline, unless a box
         // between them clips it on purpose (an ellipsis).
         tile.spill = [];
+        // The tile's inner edges: a row as wide as its text, wider than
+        // the tile, holds its text and is cut all the same (the S39
+        // closing act, finding 6 of Lane W).
+        const ts = getComputedStyle(el);
+        const tr = el.getBoundingClientRect();
+        const inner = { left: tr.left + parseFloat(ts.borderLeftWidth) + parseFloat(ts.paddingLeft), right: tr.right - parseFloat(ts.borderRightWidth) - parseFloat(ts.paddingRight) };
         for (const row of el.querySelectorAll("li, tbody > tr")) {
           if (!shown(row)) continue;
+          // A row left out whole, moved past the tile's inside by a list
+          // that wraps what it has no room for, is no spill.
+          const rr = row.getBoundingClientRect();
+          if (rr.left >= inner.right - 0.5 || rr.right <= inner.left + 0.5) continue;
           const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
           for (let node = walker.nextNode(); node; node = walker.nextNode()) {
             if (!node.textContent.trim() || !node.parentElement || node.parentElement.closest("svg")) continue;
@@ -772,11 +790,11 @@ function measureNarrow(page, { light = false, roots = COMPACT_ROOTS, targets = T
               if (getComputedStyle(a).overflow !== "visible") cut = true;
             }
             if (cut || !shown(holder) || clipped(holder)) continue;
-            // Its box, and no wider than its row.
+            // Its box, and no wider than its row or the tile's inside.
             const hb = holder.getBoundingClientRect();
             const rb = row.getBoundingClientRect();
-            const right = Math.min(hb.right, rb.right);
-            const left = Math.max(hb.left, rb.left);
+            const right = Math.min(hb.right, rb.right, inner.right);
+            const left = Math.max(hb.left, rb.left, inner.left);
             const range = document.createRange();
             range.selectNodeContents(node);
             const out = [...range.getClientRects()].filter((q) => q.width > 0.5).reduce((n, q) => Math.max(n, q.right - right, left - q.left), 0);
@@ -1081,6 +1099,22 @@ async function narrowWalk(browser, dashboards) {
         }
       }
     });
+    // And on the narrowest grids (the S39 closing act, finding 6 of Lane
+    // W): an upright tablet, a dashboard of about 800 px, and a laptop
+    // beside the sidebar.
+    for (const size of GRID_SPILL) {
+      await resize(wide, size);
+      await eachFont(wide, async (font) => {
+        const m = await measureNarrow(wide, { light: true });
+        for (const t of m.tiles) {
+          if (!t.sized) continue;
+          measured.spill_tiles += 1;
+          if (t.spill.length > 0) {
+            errors.push(where + " " + size.width + " x " + size.height + " (" + font.name + "): " + tileName(t) + " spills " + t.spill.length + " text(s) out of a row's box: " + t.spill.slice(0, 2).join("; "));
+          }
+        }
+      });
+    }
   }
   await leave(desk);
 
