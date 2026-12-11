@@ -19771,7 +19771,7 @@ msgid "as today's start page"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/contribution.ex:172
-#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:203
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:206
 #, elixir-autogen, elixir-format
 msgid "%{count} more in the list"
 msgid_plural "%{count} more in the list"
@@ -19783,7 +19783,8 @@ msgstr[1] ""
 msgid "Couldn't load the distances."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:173
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:172
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:185
 #, elixir-autogen, elixir-format
 msgid "Distance"
 msgstr ""
@@ -20967,18 +20968,18 @@ msgstr ""
 msgid "Lowest · in EUR"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:172
-#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:185
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:173
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:192
 #, elixir-autogen, elixir-format
 msgid "52W high"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:193
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:196
 #, elixir-autogen, elixir-format
 msgid "max. drawdown"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:203
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:206
 #, elixir-autogen, elixir-format
 msgid "prices in %{currency}"
 msgstr ""

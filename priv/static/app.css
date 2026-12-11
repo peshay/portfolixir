@@ -17450,7 +17450,58 @@ a.widget-row:hover .widget-row__label {
 .dashboard-widget .widget-distance-table :is(thead th, tbody th, tbody td) {
   padding: 4px 6px;
   vertical-align: middle;
+  align-content: center;
   white-space: nowrap;
+}
+
+/* The cells stand in the markup in the order a row under 440 px draws
+   them, and a screen reader reads them: the name, the distance, its bar,
+   the 52-week high, the largest drawdown; the head's columns follow, so
+   each cell's column head stays its own (the closing act of Sprint 39,
+   the accessibility pass: the order of before read the high first and
+   showed the distance first). On the grid a grid of columns puts the
+   columns back in the order of before, the name taking what the figures
+   leave (the table's `width: 100%` name), the others as narrow as their
+   cells and heads, the drawdown's head on two lines. */
+.dashboard-widget .widget-distance-table {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(3, min-content);
+}
+
+.dashboard-widget .widget-distance-table:has(.widget-distance-table__bar) {
+  grid-template-columns: minmax(0, 1fr) repeat(4, min-content);
+}
+
+.dashboard-widget .widget-distance-table > :is(thead, tbody),
+.dashboard-widget .widget-distance-table > :is(thead, tbody) > tr {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
+.dashboard-widget .widget-distance-table :is(th, td).widget-distance-table__name {
+  order: 1;
+}
+
+.dashboard-widget .widget-distance-table :is(th, td).widget-distance-table__high {
+  order: 2;
+}
+
+.dashboard-widget .widget-distance-table :is(th, td).widget-distance-table__bar {
+  order: 3;
+}
+
+.dashboard-widget .widget-distance-table :is(th, td).widget-distance-table__value {
+  order: 4;
+}
+
+.dashboard-widget .widget-distance-table :is(th, td).widget-distance-table__drawdown {
+  order: 5;
+}
+
+/* „Abstand“ over the bar and the distance at L. */
+.dashboard-widget .widget-distance-table thead th[colspan="2"] {
+  grid-column: span 2;
 }
 
 /* Rows on hairlines, no stripes and no column rules (board 03). */
@@ -17613,6 +17664,23 @@ a.widget-row:hover .widget-row__label {
 
     .widget-distance-table__label {
       display: inline;
+    }
+
+    /* The distance's label is read, not drawn: the distance stands
+       beside the name as on board 02, and the high and the drawdown
+       carry theirs on the second line. */
+    .dashboard-widget .widget-distance-table tbody td.widget-distance-table__value {
+      position: relative;
+    }
+
+    .widget-distance-table__value > .widget-distance-table__label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
     }
   }
 }
