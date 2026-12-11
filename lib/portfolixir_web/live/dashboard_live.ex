@@ -1758,12 +1758,17 @@ defmodule PortfolixirWeb.DashboardLive do
     end)
   end
 
+  # A size; `order: "reading"` where the dashboard draws no 12-column grid
+  # (the DashboardEdit hook adds it at the click), so the size keeps the
+  # reading order there (the S39 closing act).
   def handle_event(
         "edit_resize",
-        %{"item" => raw, "size" => size},
+        %{"item" => raw, "size" => size} = params,
         %{assigns: %{edit: %Edit{}}} = socket
-      ),
-      do: edit_step(socket, raw, {:resize, size}, &Edit.resize(&1, &2, size))
+      ) do
+    order = if params["order"] == "reading", do: :reading, else: :grid
+    edit_step(socket, raw, {:resize, size}, &Edit.resize(&1, &2, size, order))
+  end
 
   def handle_event("edit_remove", %{"item" => raw}, %{assigns: %{edit: %Edit{}}} = socket),
     do: edit_step(socket, raw, :remove, &Edit.remove/2)

@@ -210,6 +210,67 @@ defmodule PortfolixirWeb.DashboardEditArrangeTest do
     assert journal_count() == 1
   end
 
+  # User story (the S39 closing act, finding 1 of Lane W):
+  # As the operator sizing a widget where the dashboard draws no 12-column
+  # grid (a phone, a dashboard under 720 px),
+  # I want the size to change that widget in place and leave every other
+  # in the order I see,
+  # so that a size never reorders the tiles I can only see as a column.
+  #
+  # Acceptance criteria:
+  # - Off the grid (the size switch's `order: "reading"`, which the
+  #   DashboardEdit hook adds where the dashboard draws no 12 columns):
+  #   „Gesamtwert“ S → M keeps the reading order Gesamtwert, Fällig, Tops
+  #   und Flops, Snapshots, Datenqualität; where the others' making room
+  #   would let „Datenqualität“ float above „Tops und Flops“, the layout is
+  #   laid out again in the order before the step.
+  # - On the grid (no `order`), the same step arranges as before: the
+  #   others make room and the gaps close, „Datenqualität“ floating up
+  #   beside „Fällig“ (ADR-0062's amendment of 2026-11-25, point 1).
+  test "off the grid a size keeps the reading order; on the grid the others make room",
+       %{conn: conn} do
+    seed()
+
+    layout = [
+      %{"kind" => "total_value", "size" => "S", "col" => 1, "row" => 1},
+      %{"kind" => "due", "size" => "S", "col" => 4, "row" => 1},
+      %{"kind" => "movers", "size" => "M", "col" => 7, "row" => 1},
+      %{"kind" => "snapshots", "size" => "S", "col" => 1, "row" => 3},
+      %{"kind" => "data_quality", "size" => "S", "col" => 4, "row" => 3}
+    ]
+
+    kinds = ~w(total_value due movers snapshots data_quality)
+
+    reading = fn view ->
+      kinds |> Enum.sort_by(&{elem(place(view, &1), 1), elem(place(view, &1), 0)})
+    end
+
+    view = open_editing(conn, dashboard!(layout))
+
+    view
+    |> element("[data-widget-kind='total_value'] [data-role='edit-size'][data-size='M']")
+    |> render_click(%{"order" => "reading"})
+
+    assert place(view, "total_value") == {1, 1, "M"}
+    assert reading.(view) == kinds
+
+    assert note(view, "total_value") ==
+             {"Gesamtwert ist jetzt M · Spalte 1, Zeile 1 · 4 Widgets sind nachgerückt", true}
+
+    view |> element("[data-widget-kind='total_value'] [data-role='edit-undo']") |> render_click()
+    assert place(view, "total_value") == {1, 1, "S"}
+
+    size(view, "total_value", "M")
+
+    assert Enum.map(kinds, &place(view, &1)) == [
+             {1, 1, "M"},
+             {7, 1, "S"},
+             {1, 3, "M"},
+             {7, 3, "S"},
+             {10, 1, "S"}
+           ]
+  end
+
   # User story:
   # As the operator moving a widget by keyboard or by pointer,
   # I want it to land where I put it and the others to give way,

@@ -184,7 +184,8 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   der Modus **nach oben**, **nach unten**, den Größenschalter unter der
   Fußzeile jedes Widgets und **×**, aber keinen Griff, der nur im Raster
   zieht. Eine Größe ändert das Widget auch dort an Ort und Stelle, weil
-  eine Größe in jeder Breite denselben Inhalt zeigt (Sprint 39). Eine
+  eine Größe in jeder Breite denselben Inhalt zeigt, und lässt jedes
+  andere Widget in der Reihenfolge, die Sie sehen (Sprint 39). Eine
   Umstellung tauscht den Platz des Widgets mit dem
   seines Nachbarn oder ordnet das Raster in der neuen Reihenfolge neu, wo
   ihre Größen verschieden sind. **Zurücksetzen** verwirft die ungespeicherte

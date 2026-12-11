@@ -167,7 +167,8 @@ loss, a warning as one line rather than a box, and a footer of one line.
   the edit mode offers **up**, **down**, the size switch under each
   widget's footer and **×**, but no handle, which drags on the grid only.
   A size changes the widget in place there too, since a size shows the
-  same content at every width (Sprint 39). A reorder swaps the widget's place
+  same content at every width, and leaves every other widget in the order
+  you see (Sprint 39). A reorder swaps the widget's place
   with its neighbour's, or lays the grid out again in the new order where
   their sizes differ. **Reset** discards the unsaved edit; **Done** stores
   it as one write, one journal entry, whatever the number of steps. Where

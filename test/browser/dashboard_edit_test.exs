@@ -232,8 +232,12 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
   #   edit mode: every sized tile whose kind takes more than one size
   #   shows its size switch inside its tile and the window, each size
   #   44 px each way; no tile shows the grid's handle; each shows ↑ and
-  #   ↓. The walk names how many it measured: here five sized tiles, four
+  #   ↓. The walk names how many it measured: here six sized tiles, five
   #   with a switch („Crashes compared“ takes L only), thirteen sizes.
+  # - „Total value“ set from S to M keeps the reading order of all six
+  #   tiles, where the grid's making room would float „Data quality“
+  #   above „Top and flop“ (the S39 closing act, finding 1 of Lane W);
+  #   „Undo“ takes it back.
   # - „Total value“ set from S to L shows the L's figure, line, companions
   #   and course in place, without a reload; its note says so with
   #   „Undo“, in the window, and „Undo“ takes it back. Enter on the
@@ -245,15 +249,18 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
   #   value“ at L.
   # - The walk's attack, the switch hidden on every tile but one and that
   #   one's sizes held at 30 px, is caught: each tile without its switch,
-  #   the target under 44 px and „Total value“ with no size L to press.
+  #   the target under 44 px and „Total value“ with no size L to press;
+  #   so is the size's `order` stripped at the click: the size M that
+  #   reordered the tiles, at both widths.
   test "the narrow classes offer the size switch and ↑ ↓, and the size changes the tile in place",
        %{base_url: base_url} do
     layout = [
       %{"kind" => "total_value", "size" => "S", "col" => 1, "row" => 1},
-      %{"kind" => "movers", "size" => "S", "col" => 4, "row" => 1},
-      %{"kind" => "performance", "size" => "L", "col" => 1, "row" => 3},
-      %{"kind" => "crashes", "size" => "L", "col" => 7, "row" => 3},
-      %{"kind" => "data_quality", "size" => "M", "col" => 1, "row" => 7}
+      %{"kind" => "due", "size" => "S", "col" => 4, "row" => 1},
+      %{"kind" => "movers", "size" => "M", "col" => 7, "row" => 1},
+      %{"kind" => "snapshots", "size" => "S", "col" => 1, "row" => 3},
+      %{"kind" => "data_quality", "size" => "S", "col" => 4, "row" => 3},
+      %{"kind" => "crashes", "size" => "L", "col" => 7, "row" => 3}
     ]
 
     [walked, attacked] =
@@ -268,14 +275,16 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
     assert result["ok"] == true, inspect(result)
 
     for width <- ~w(700 393) do
-      assert %{"tiles" => 5, "offered" => 4, "shown" => 4, "targets" => 13} =
+      assert %{"tiles" => 6, "offered" => 5, "shown" => 5, "targets" => 13} =
                result["measured"][width],
              "#{width}: #{inspect(result["measured"])}"
+
+      assert result["measured"]["#{width}-order"] == 6
     end
 
     assert result["measured"]["700"]["columns"] == 2
     assert result["measured"]["393"]["columns"] == 1
-    assert result["order"] == ~w(movers total_value crashes performance data_quality)
+    assert result["order"] == ~w(due total_value movers snapshots crashes data_quality)
 
     stored = Dashboards.get_dashboard(walked.id)
 
@@ -288,7 +297,15 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
     attack = run_json(base_url, %{path: "/dashboards/#{attacked.id}", mode: "classes-attack"})
     assert attack["ok"] == false, inspect(attack)
 
-    for width <- ~w(700 393), kind <- ~w(total_value movers performance) do
+    for width <- ~w(700 393) do
+      assert Enum.any?(
+               attack["broken"],
+               &(&1 =~ "#{width} px: the size M on „Total value“ reordered the tiles")
+             ),
+             "#{width}: #{inspect(attack["broken"])}"
+    end
+
+    for width <- ~w(700 393), kind <- ~w(total_value due movers snapshots) do
       assert Enum.any?(
                attack["broken"],
                &(&1 =~ "#{width} px: #{kind} " and &1 =~ "shows no size switch")
@@ -298,7 +315,7 @@ defmodule PortfolixirWeb.Browser.DashboardEditTest do
 
     assert Enum.any?(
              attack["broken"],
-             &(&1 =~ "data_quality M: its size S is 30 × 30 px, under 44")
+             &(&1 =~ "data_quality S: its size M is 30 × 30 px, under 44")
            )
 
     assert Enum.any?(attack["broken"], &(&1 =~ "„Total value“ has no size L to press"))
