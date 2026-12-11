@@ -2,16 +2,21 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
   # „Tops und Flops“ L and „Beitrag je Position“ L (Sprint 38 C3; board 03
   # of `ux-design-2026-12-08-sprint38/`; board 01, findings 3 and 9: a
   # half-empty tile, a list without its sum), and „Abstand zum Hoch“ L
-  # (Sprint 39 R1; board 02 of `ux-design-2026-12-10-sprint39/`), their
-  # rows in a real browser. LiveViewTest renders the server's markup and
+  # (Sprint 39 R1; board 02 of `ux-design-2026-12-10-sprint39/`), and
+  # „Erholer nach Crashes“ L and XL (Sprint 39 R2; board 03 of
+  # `ux-design-2026-12-08-sprint38/`, board 02 rule 4), their rows and
+  # columns in a real browser. LiveViewTest renders the server's markup and
   # lays nothing out, so whether the rows stand whole is measured here:
   # the test boots the endpoint on a free loopback port, seeds a synthetic
   # world of twenty ranked funds, a bond without a close and a dollar fund
   # without a rate, a dashboard with the first two tiles at L side by side
-  # and „Abstand zum Hoch“ L under them, and drives Chromium through
+  # and „Abstand zum Hoch“ L under them, „Erholer nach Crashes“ L beside
+  # it and XL under both, chooses a rising crash benchmark and names the
+  # crash windows by hand, and drives Chromium through
   # `dashboard_lists.js`. The figures against the API:
-  # test/portfolixir_web/live/dashboard_lists_l_test.exs and
-  # test/portfolixir_web/live/dashboard_distance_widget_test.exs.
+  # test/portfolixir_web/live/dashboard_lists_l_test.exs,
+  # test/portfolixir_web/live/dashboard_distance_widget_test.exs and
+  # test/portfolixir_web/live/dashboard_rebounders_widget_test.exs.
   #
   # Excluded from the test job (test/test_helper.exs): run it with
   #
@@ -22,7 +27,8 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
   # only, no external network: the browser talks to 127.0.0.1.
   #
   # group: :dashboards -- a create takes the advisory lock that counts the
-  # dashboards (`Portfolixir.LockTable` row 30).
+  # dashboards (`Portfolixir.LockTable` row 30); run alone (async: false),
+  # the module also chooses the crash benchmark (row 27).
   use PortfolixirWeb.ConnCase, async: false, group: :dashboards
 
   import Portfolixir.WorldFixtures,
@@ -30,7 +36,9 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
 
   alias Portfolixir.Actor
   alias Portfolixir.Clock
+  alias Portfolixir.Crashes
   alias Portfolixir.Dashboards
+  alias Portfolixir.Settings
 
   @moduletag :browser
   @moduletag timeout: 300_000
@@ -59,7 +67,13 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
     # its 52-week high, so „Abstand zum Hoch“ lists twenty distances
     # (−52 % to −14 %) and the bond without a 52-week high last; that close
     # lies inside the period's start and end, so the rankings keep their
-    # figures.
+    # figures. „Erholer nach Crashes“ (Sprint 39 R2): each fund has a close
+    # standing for the start of three windows named by hand, its own low
+    # inside each (60 + i on day −295, 70 + i on −195, 80 + i on −85) and a
+    # close at the end of each one's three months (−202, −100, today), all
+    # under the 52-week high and between the rankings' two closes, so the
+    # other tiles keep their rows. A fourth window, the newest, no fund
+    # answers: it has no close standing for its start.
     today = Clock.today()
     day = &Date.add(today, &1)
     world = base_world(name: "Listen", cash_name: "Giro", depot_name: "Depot")
@@ -78,7 +92,13 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
       put_quotes!(security, [
         {day.(-400), "100"},
         {day.(-366), "100"},
+        {day.(-302), "110"},
+        {day.(-295), Integer.to_string(60 + i)},
+        {day.(-202), "115"},
+        {day.(-195), Integer.to_string(70 + i)},
         {day.(-100), "150"},
+        {day.(-92), "120"},
+        {day.(-85), Integer.to_string(80 + i)},
         {day.(-2), Decimal.to_string(before)},
         {day.(-1), Decimal.to_string(before)},
         {today, Decimal.to_string(close)}
@@ -100,6 +120,29 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
     for security <- [bond, dollar],
         do: buy!(world, security, quantity: "10", price: "100", date: day.(-390))
 
+    # A crash benchmark that only rises, so the rule detects no window of
+    # its own, and the four windows named by hand.
+    index = create_security!(name: "Synthetic Rising Index", ticker: "SRX")
+    put_quotes!(index, for(d <- -400..0//5, do: {day.(d), Integer.to_string(500 + d)}))
+    {:ok, _} = Settings.set_crash_benchmark(Actor.owner_ui(), index.id)
+
+    windows =
+      for {name, start, trough} <- [
+            {"Synthetic Late Dip", -40, -30},
+            {"Synthetic Summer Dip", -90, -80},
+            {"Synthetic Spring Correction With A Long Name", -200, -190},
+            {"Synthetic Winter Fall", -300, -290}
+          ] do
+        {:ok, window} =
+          Crashes.create_manual_window(Actor.owner_ui(), %{
+            "name" => name,
+            "start" => day.(start),
+            "trough" => day.(trough)
+          })
+
+        "m:#{window.id}"
+      end
+
     {:ok, dashboard} =
       Dashboards.create_dashboard(Actor.owner_ui(), %{
         "name" => "Listen L",
@@ -112,13 +155,15 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
             "col" => 1,
             "row" => 5,
             "settings" => %{}
-          }
+          },
+          %{"kind" => "rebounders", "size" => "L", "col" => 7, "row" => 5, "settings" => %{}},
+          %{"kind" => "rebounders", "size" => "XL", "col" => 1, "row" => 9, "settings" => %{}}
         ]
       })
 
     # "localhost", the endpoint's configured host, so the LiveView socket's
     # origin check passes.
-    %{base_url: "http://localhost:#{port}", path: "/dashboards/#{dashboard.id}"}
+    %{base_url: "http://localhost:#{port}", path: "/dashboards/#{dashboard.id}", windows: windows}
   end
 
   defp run!(args) do
@@ -151,11 +196,27 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
   #   those, at 393 and at 700 px, each whole, each name on one line, the
   #   footer's line whole; under a 440 px tile each row has its second
   #   line, on the grid the table its four columns.
+  # - „Erholer nach Crashes“ (Sprint 39 R2): of the three newest windows
+  #   the one no fund answers draws no column; L and XL draw the other two,
+  #   seven rows each, side by side and sharing the body's whole width,
+  #   at 1200 x 900 (462 and 924 px wide, 448 px high), 834 x 1112 and
+  #   760 x 580; one under the other in a tile under 440 px (393 px, and a
+  #   body of 288 px at 700 px), each row whole, each name on one line.
+  #   With that window gone, the three newest all answer: three columns,
+  #   three rows each at L and seven at XL, side by side on the grid and
+  #   one under the other under 440 px.
   test "„Tops und Flops“ L and „Beitrag je Position“ L: their rows whole in both fonts", %{
     base_url: base_url,
-    path: path
+    path: path,
+    windows: [unanswered | _answered]
   } do
     result = run!(%{base_url: base_url, path: path, mode: "walk"})
+
+    assert result["ok"] == true,
+           (result["error"] || "") <> "\nmeasured: " <> inspect(result["measured"])
+
+    {:ok, _} = Crashes.delete_window(Actor.owner_ui(), unanswered)
+    result = run!(%{base_url: base_url, path: path, mode: "three"})
 
     assert result["ok"] == true,
            (result["error"] || "") <> "\nmeasured: " <> inspect(result["measured"])
@@ -163,7 +224,10 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
 
   # The walk's own check (the story workflow's fifth rule): rows made
   # 12 px taller, so the last of a half no longer fit, are named; names of
-  # „Abstand zum Hoch“ let wrap are named too.
+  # „Abstand zum Hoch“ let wrap are named too; and „Erholer nach Crashes“
+  # with the columns of before Sprint 39 R2 (three tracks at XL, so two
+  # windows fill two thirds) and with its columns side by side in a 288 px
+  # body, each named.
   test "the walk names a row the body does not hold whole", %{base_url: base_url, path: path} do
     result = run!(%{base_url: base_url, path: path, mode: "attack"})
     assert result["ok"] == true, inspect(result)
@@ -176,7 +240,23 @@ defmodule PortfolixirWeb.Browser.DashboardListsTest do
            ),
            inspect(result)
 
-    assert Enum.all?(caught, &(&1 =~ ~r/is not whole inside the body|taller than one line/)),
+    assert Enum.any?(
+             caught,
+             &(&1 =~ ~r/„Erholer nach Crashes“ XL's 2 columns fill .* of the body/)
+           ),
+           inspect(result)
+
+    assert Enum.any?(
+             caught,
+             &(&1 =~ ~r/„Erholer nach Crashes“ L's columns stand side by side in a body of 288 px/)
+           ),
+           inspect(result)
+
+    assert Enum.all?(
+             caught,
+             &(&1 =~
+                 ~r/is not whole inside the body|taller than one line|„Erholer nach Crashes“/)
+           ),
            inspect(result)
   end
 end
