@@ -20048,6 +20048,26 @@ a.widget-row:hover .widget-row__label {
   line-height: 0;
   transform: translateY(-50%);
 }
+
+/* Off the grid (a dashboard under 720 px) a „Zeile“ item is as high as
+   its content, and the frame's 3:1 left the plot 60 px high on a 360 px
+   phone, its five values over each other (the Sprint 39 closing act's
+   design critic). There the frame is as high as the widgets' plots off
+   the grid (`--plot-off-grid`, S39 W2: 56 % of the tile's width, 160 to
+   280 px), computed on the „Zeile“ item as W2 computes it on an L or an
+   XL, so two neighbouring values keep half a line between them. On the
+   grid the frame keeps its 3:1, and a chart with its axis in the SVG is
+   untouched. */
+@container dashboard (width < 720px) {
+  .dashboard-grid > .dashboard-widget.widget--row {
+    --plot-off-grid: clamp(160px, calc(0.56 * (100cqi - 2 * var(--surface-hairline))), 280px);
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row .chart-frame.is-gutter {
+    aspect-ratio: auto;
+    height: var(--plot-off-grid);
+  }
+}
 /* --- S39 A1 end --- */
 /* --- chart language: end --- */
 
