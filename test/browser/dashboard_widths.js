@@ -111,6 +111,7 @@ const SLACK = 1.5;
 // §6; DESIGN.md's compact floor; Sprint 31 closing act, Y5). The controls
 // the page draws on `/` and, on „Alle Widgets“, „hinzufügen ›“.
 const TAP = 44;
+const SWITCH_TARGET = ".dashboard-widget .widget__switch .segmented-control__option";
 const TAP_TARGETS = [
   "[data-role='dashboard-scope'] > summary",
   "[data-role='dashboard-period'] button",
@@ -121,7 +122,10 @@ const TAP_TARGETS = [
   "[data-role='edit-reset']",
   ".dashboard-widget [data-role='section-info'] > summary",
   ".dashboard-widget [data-role='widget-menu'] > summary",
-  ".widget__foot a"
+  ".widget__foot a",
+  // A widget's own switch in its head („Im Depot · Katalog“; the S39
+  // closing act, finding 2 of Lane W): held in both narrow classes.
+  SWITCH_TARGET
 ];
 const WIDGETS_TAP_TARGETS = ["[data-role='add-widget']"];
 
@@ -941,8 +945,11 @@ function narrowRules(m, at, cls) {
     if (t && t.sized) mine(t, "holds " + message);
     else errors.push(at + ": " + message);
   }
-  if (cls === "one column") {
-    for (const t of m.taps.filter((q) => q.width < TAP - 0.5 || q.height < TAP - 0.5)) {
+  // Every target in the one column; a widget's own switch in the two
+  // units too, as ADR-0062's amendment of 2026-12-10, point 6, asks of
+  // the one form (the S39 closing act).
+  for (const t of m.taps.filter((q) => cls === "one column" || q.selector === SWITCH_TARGET)) {
+    if (t.width < TAP - 0.5 || t.height < TAP - 0.5) {
       errors.push(at + ": a target under " + TAP + " px, " + t.width + " x " + t.height + ": " + JSON.stringify(t.text) + " (" + t.selector + ")");
     }
   }
@@ -1029,6 +1036,7 @@ async function narrowWalk(browser, dashboards) {
           tiles: m.tiles.length,
           texts: m.texts,
           taps: m.taps.length,
+          switch_taps: m.taps.filter((q) => q.selector === SWITCH_TARGET).length,
           units: m.tiles.map((t) => t.units).join("")
         });
       });
