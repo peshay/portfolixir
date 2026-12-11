@@ -2345,7 +2345,8 @@ defmodule PortfolixirWeb.LayoutView do
             // scrolling or navigating (the handle's own `phx-keydown` sends
             // them), and puts the focus where the page says after a step
             // (`dashboard-edit-focus`), since a widget that moved in the
-            // reading order is a moved element.
+            // reading order is a moved element; a size pressed off that grid
+            // carries `order: "reading"` (the S39 closing act).
             // A strip that scrolls sideways (the dashboard's period in the
             // compact class): a control the keyboard focuses is scrolled
             // whole into it, as far as it needs and no further (Sprint 31
@@ -2512,6 +2513,18 @@ defmodule PortfolixirWeb.LayoutView do
                   d.handle.focus();
                 };
 
+                // A size pressed where the dashboard draws no 12-column grid
+                // says so (`phx-value-order="reading"`, read by LiveView's
+                // click handler on the window, after this one), so the size
+                // keeps the reading order there (the S39 closing act).
+                this._onSizeClick = function (event) {
+                  var size = event.target && event.target.closest ? event.target.closest("[data-role='edit-size']") : null;
+                  if (!size) return;
+                  if (tracks(getComputedStyle(el).gridTemplateColumns, 0).length === 12) size.removeAttribute("phx-value-order");
+                  else size.setAttribute("phx-value-order", "reading");
+                };
+
+                el.addEventListener("click", this._onSizeClick);
                 el.addEventListener("keydown", this._onKeydown);
                 el.addEventListener("pointerdown", this._onPointerDown);
                 el.addEventListener("pointermove", this._onPointerMove);
@@ -2521,6 +2534,7 @@ defmodule PortfolixirWeb.LayoutView do
               destroyed: function () {
                 var el = this.el;
                 window.removeEventListener("keydown", this._onUndo);
+                el.removeEventListener("click", this._onSizeClick);
                 el.removeEventListener("keydown", this._onKeydown);
                 el.removeEventListener("pointerdown", this._onPointerDown);
                 el.removeEventListener("pointermove", this._onPointerMove);

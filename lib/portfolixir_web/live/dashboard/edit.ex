@@ -34,7 +34,10 @@ defmodule PortfolixirWeb.Dashboard.Edit do
       off the grid is refused;
     * **resize** to a grid size its kind takes (`full` is a page, never a
       choice); a size that would leave the grid at the item's column moves
-      it left as far as it needs, and what it covers makes room;
+      it left as far as it needs, and what it covers makes room; pressed
+      where the dashboard draws no 12-column grid, it keeps the reading
+      order (laid out again in the order before the step where making
+      room would change it; the S39 closing act);
     * **remove**, after which the gaps close; **add** a kind from the
       catalogue in its first grid size (the registry lists a kind's sizes
       smallest first) at the first free place, row by row, column by
@@ -344,17 +347,25 @@ defmodule PortfolixirWeb.Dashboard.Edit do
   Sizes the item `key` to `size`, one of its kind's grid sizes; where the
   size would leave the grid at its column, the item moves left as far as
   it needs; what it then covers makes room.
+
+  `order` says where the switch was pressed: `:grid` (the default) on the
+  12-column grid, where the others make room as the grid shows them;
+  `:reading` where the dashboard draws no 12-column grid, which shows only
+  the reading order, so a size changes the widget in place: where the
+  others' making room would change the reading order, the layout is laid
+  out again in the order before the step, as a reorder lays it out (the
+  S39 closing act; ADR-0062 §7 as amended on 2026-12-08, point 3).
   """
-  @spec resize(t(), pos_integer(), term()) :: step()
-  def resize(%__MODULE__{} = edit, key, size) do
+  @spec resize(t(), pos_integer(), term(), :grid | :reading) :: step()
+  def resize(%__MODULE__{} = edit, key, size, order \\ :grid) do
     with {:ok, index, item} <- fetch(edit, key),
-         true <- is_binary(size) and size in grid_sizes(item["kind"]),
-         {:ok, {width, _height}} <- Widgets.dimensions(size) do
-      col = min(item["col"], @columns - width + 1)
+         true <- is_binary(size) and size in grid_sizes(item["kind"]) do
       title = title(item)
 
-      case arranged(edit, key, {:resize, index, size}) do
+      case resized(edit, key, index, size, order) do
         {:ok, next} ->
+          {:ok, _index, placed} = fetch(next, key)
+
           # Board 01 ③'s words are seen („Gesamtwert ist jetzt M“); the
           # column and the row are said to a screen reader only.
           {:ok, next,
@@ -362,7 +373,8 @@ defmodule PortfolixirWeb.Dashboard.Edit do
              [
                gettext("%{widget} is now %{size}", widget: title, size: size),
                {:hidden,
-                " · " <> gettext("column %{col}, row %{row}", col: col, row: item["row"])}
+                " · " <>
+                  gettext("column %{col}, row %{row}", col: placed["col"], row: placed["row"])}
              ],
              next
            ), key}
@@ -377,6 +389,32 @@ defmodule PortfolixirWeb.Dashboard.Edit do
       end
     else
       _not_a_size -> :error
+    end
+  end
+
+  # The resize arranged by the context's rule; off the grid (`:reading`),
+  # where that rule changed the reading order, laid out again in the order
+  # before the step instead.
+  defp resized(edit, key, index, size, :reading) do
+    order = reading_keys(edit)
+
+    case arranged(edit, key, {:resize, index, size}) do
+      {:ok, next} = kept ->
+        if reading_keys(next) == order, do: kept, else: reflowed(edit, key, index, size, order)
+
+      refused ->
+        refused
+    end
+  end
+
+  defp resized(edit, key, index, size, _grid), do: arranged(edit, key, {:resize, index, size})
+
+  defp reflowed(edit, key, index, size, order) do
+    sized = %{edit | layout: List.update_at(edit.layout, index, &%{&1 | "size" => size})}
+
+    case reflow(sized, order) do
+      {:ok, next} -> {:ok, stepped(edit, key, next)}
+      nil -> {:refused, reason(:no_room)}
     end
   end
 

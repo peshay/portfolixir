@@ -538,11 +538,17 @@ async function barBreaks(browser, attack) {
 // tiles in the order the phone left them, „Total value“ at L. Answers
 // {broken, measured, order}: each check names how many it measured.
 //
+// The S39 closing act (finding 1 of Lane W): first, „Total value“ S → M
+// keeps the reading order of every tile, where the grid's making room
+// would float „Data quality“ above „Top and flop“; „Undo“ takes it back.
+//
 // The attack ("classes-attack") restores the rule of 2026-12-02, which
 // hid the switch under a 720 px dashboard, on every tile but „Data
 // quality“, and holds that one's sizes at 30 px: the walk must name each
 // tile without a switch, the target under 44 px, and „Total value“ with
-// no size L to press.
+// no size L to press. Before that it strips the size's `order` at the
+// click, as the page sent it before the closing act: the walk must name
+// the size M that reordered the tiles.
 const CLASSES = [
   { width: 700, height: 900 },
   { width: 393, height: 852 }
@@ -647,6 +653,31 @@ async function classBreaks(browser, attack) {
     page.on("pageerror", (error) => errors.push(String(error && error.message)));
     await open(page, board);
     await startEditing(page);
+
+    // A size off the grid keeps the reading order (the S39 closing act).
+    if (attack) {
+      await page.evaluate(() => {
+        document.addEventListener("click", (event) => {
+          const size = event.target.closest && event.target.closest("[data-role='edit-size']");
+          if (size) size.removeAttribute("phx-value-order");
+        });
+      });
+    }
+    const toM = total + " [data-role='edit-size'][data-size='M']";
+    const before = await readingOrder(page);
+    if (!(await shown(page, toM))) {
+      broken.push(at + ": „Total value“ has no size M to press");
+    } else {
+      await page.click(toM);
+      await saidStart(page, "Total value is now M", "total_value");
+      const after = await readingOrder(page);
+      measured[viewport.width + "-order"] = after.length;
+      if (JSON.stringify(after) !== JSON.stringify(before)) {
+        broken.push(at + ": the size M on „Total value“ reordered the tiles " + before.join(", ") + " to " + after.join(", "));
+      }
+      await page.click(total + " [data-role='edit-undo']");
+      await said(page, "Last step undone", "total_value");
+    }
     if (attack) await page.addStyleTag({ content: CLASSES_ATTACK });
 
     const m = await editControls(page, SIZED);
