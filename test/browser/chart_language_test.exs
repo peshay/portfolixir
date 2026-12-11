@@ -87,11 +87,18 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
   #
   # Acceptance criteria:
   # - On every starter dashboard and the gallery's dashboards (every kind
-  #   in every grid size), light and dark, at 1200, 834 and 760 px, in
-  #   Inter and in DejaVu Sans: every plot's text at 12 px or more, in the
-  #   interface's type, inside its plot and across no rule; every plot at
-  #   least 95 % of its slot's height; no filled shape over a twentieth of
-  #   a plot at an opacity of 0.5 or more; one stroke width for a course.
+  #   in every grid size), light and dark, at 1200, 834, 760, 700 and
+  #   393 px, in Inter and in DejaVu Sans: every plot's text at 12 px or
+  #   more, in the interface's type, inside its plot and across no rule;
+  #   every plot at least 95 % of its slot's height; no filled shape over a
+  #   twentieth of a plot at an opacity of 0.5 or more; one stroke width
+  #   for a course.
+  # - Off the grid (700 and 393 px, a dashboard under 720 px), the plot of
+  #   an L or an XL is 56 % of its tile's width high, 160 to 280 px
+  #   (ADR-0062's amendment of 2026-12-10, point 2; Sprint 39 W2), and
+  #   the rule measured a plot at each of the two widths. In a tile under
+  #   440 px nothing stands beside a plot and the plot stands inside its
+  #   tile (point 4).
   # - `@pending` is the build's own and empty at the sprint's end.
   test "every plot on the starter dashboards and the gallery speaks the chart language", %{
     base_url: base_url,
@@ -100,13 +107,26 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
     result = run!(%{base_url: base_url, ids: ids, mode: "walk", pending: @pending})
     assert result["ok"] == true, result["error"] || inspect(result)
 
-    plots =
-      result["measured"]
-      |> Map.delete("failures")
-      |> Enum.map(fn {_key, measured} -> measured["plots"] end)
-      |> Enum.sum()
+    measured = Map.delete(result["measured"], "failures")
+    plots = measured |> Enum.map(fn {_key, m} -> m["plots"] end) |> Enum.sum()
+    off_grid = measured |> Enum.map(fn {_key, m} -> m["off_grid"] end) |> Enum.sum()
 
     assert plots > 0, "the walk measured no plot"
+    assert off_grid > 0, "the walk measured #{plots} plots, none off the grid"
+
+    # The height rule off the grid measured a plot at each narrow width
+    # (Sprint 39 W2): a rule that finds no L or XL there checks nothing.
+    for width <- ["393", "700"] do
+      at_width =
+        measured
+        |> Enum.filter(fn {key, _m} -> String.split(key, " ") |> Enum.at(2) == width end)
+        |> Enum.map(fn {_key, m} -> m["off_grid"] end)
+        |> Enum.sum()
+
+      assert at_width > 0,
+             "the height rule off the grid measured no plot at #{width} px " <>
+               "(#{plots} plots in all, #{off_grid} off the grid)"
+    end
   end
 
   # User story (the walk's own check):
@@ -124,7 +144,10 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
   #   closing act: the cycle's legend fell below a short body).
   # - A plot in a „Zeile“ item is measured too: an opaque block in one is
   #   named (the closing act; the allocation's ring went unmeasured).
-  test "the walk names small type, a foreign face, a label across a rule, a short plot, a block and a second weight",
+  # - Off the grid at 393 px, a plot drawn into an L tile at 120 px, not
+  #   56 % of its tile's width, is named, and so is a legend beside it in
+  #   a tile under 440 px (Sprint 39 W2).
+  test "the walk names small type, a foreign face, a label across a rule, a short plot, a block, a second weight and a plot off its height off the grid",
        %{base_url: base_url, ids: [first | _more]} do
     result =
       run!(%{base_url: base_url, ids: [first], mode: "attack", attack_html: attack_html()})
@@ -145,7 +168,9 @@ defmodule PortfolixirWeb.Browser.ChartLanguageTest do
           "a course drawn at 3.0 px beside another weight",
           "the last value's dot leaves its plot",
           "its legend leaves its body: attack-legend",
-          "row: an opaque block: attack-row-block"
+          "row: an opaque block: attack-row-block",
+          "plot 120 px high off the grid",
+          "stands beside its plot in a tile of 359 px: attack-beside"
         ] do
       assert Enum.any?(faults, &(&1 =~ named)), named <> ": " <> inspect(faults)
     end
