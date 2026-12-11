@@ -17,8 +17,9 @@
 // its plots outside the language (Wealth's TTWROR lines, the snapshot
 // chart) are the page sections', which the plan gives to Sprint 39. On
 // each dashboard, light and dark, at windows of
-// 1200 x 900, 834 x 1112 and 760 x 580, in the page's own Inter and in
-// DejaVu Sans (fonts.js), every plot:
+// 1200 x 900, 834 x 1112 and 760 x 580 (the 12-column grid) and of
+// 700 x 900 and 393 x 852 (the two narrow classes, Sprint 39 W2), in the
+// page's own Inter and in DejaVu Sans (fonts.js), every plot:
 //
 // - draws its type at 12 px or more, in the interface's type (the first
 //   family the body's font names), inside its plot and across no rule
@@ -27,6 +28,15 @@
 //   `[data-plot-slot]` around it, else its tile's body slot; and where it
 //   has such a slot of its own, the slot and its legend beside it stand
 //   whole inside the body;
+// - off the grid, where its tile has no fixed height (a dashboard under
+//   720 px), the plot of an L or an XL is 56 % of its tile's width high,
+//   at least 160 px and at most 280 px (rule 8 as ADR-0062's amendment of
+//   2026-12-10, point 2, makes it precise: „fills its slot“ has no
+//   meaning where the slot has no height; Sprint 39 W2). Its slot rule
+//   above still holds: the slot is then as high as the plot. In a tile
+//   under 440 px nothing of the tile stands beside the plot, and the
+//   plot stands inside its tile (point 4: a plot beside its legend, the
+//   bands beside the cycle, stand one under the other there);
 // - draws no opaque block (rules 2 and 3): no filled shape larger than a
 //   twentieth of the plot whose fill reaches an opacity of 0.5;
 // - draws its course with the page's one line weight for a course
@@ -46,7 +56,9 @@
 // (`attack_html`, the component's own markup) into a tile's body, shrinks
 // a value's type to 10 px, moves a date across a hairline, sets a value
 // in monospace, halves the plot's height, lays an opaque block on it and
-// draws a second course at 3 px, and answers what the rules named.
+// draws a second course at 3 px, and answers what the rules named; at
+// 393 px it draws the plot into an L tile's body at 120 px, a plot off
+// the grid that is not its rule's height, with a legend beside it.
 //
 // Prints one JSON object on stdout: {"ok": true, "measured": {...}} or
 // {"ok": false, "error": "..."}; the exit status is 0 either way unless the
@@ -66,8 +78,21 @@ const pending = new Set(mode === "survey" ? [] : args.pending || []);
 const SIZES = [
   { width: 1200, height: 900 },
   { width: 834, height: 1112 },
-  { width: 760, height: 580 }
+  { width: 760, height: 580 },
+  // The two narrow classes (ADR-0062's amendment of 2026-12-08, point 3):
+  // a grid of two units, and one column.
+  { width: 700, height: 900 },
+  { width: 393, height: 852 }
 ];
+// Off the grid, an L's or an XL's plot is this share of its tile's width
+// high, within these bounds (the amendment of 2026-12-10, point 2).
+const OFF_GRID = { share: 0.56, min: 160, max: 280 };
+// The dashboard's width from which the 12-column grid gives a tile its
+// height (ADR-0062 §6).
+const GRID = 720;
+// Under this tile width what stands side by side stands one under the
+// other (the amendment of 2026-12-10, point 4).
+const NARROW_TILE = 440;
 const THEMES = ["light", "dark"];
 // The share of its slot a plot fills at least (rule 8).
 const FILL = 0.95;
@@ -102,8 +127,13 @@ async function walkDown(page) {
 // {plots, faults: [{kind, text}]}.
 function measure(page) {
   return page.evaluate(
-    ({ FILL, TYPE, PENDING }) => {
+    ({ FILL, TYPE, PENDING, OFF_GRID, GRID, NARROW_TILE }) => {
       const faults = [];
+      // The dashboard's own width decides the class, never the window's.
+      const dashboard = document.querySelector(".dashboard");
+      const ds = dashboard && getComputedStyle(dashboard);
+      const offGrid =
+        !!dashboard && dashboard.clientWidth - parseFloat(ds.paddingLeft) - parseFloat(ds.paddingRight) < GRID;
       const shown = (el) => el.getClientRects().length > 0 && el.checkVisibility({ visibilityProperty: true });
       const tiles = [...document.querySelectorAll(".dashboard-widget")].filter(shown);
       const bodyFamily = getComputedStyle(document.body).fontFamily.split(",")[0].trim().replace(/^["']|["']$/g, "");
@@ -135,6 +165,8 @@ function measure(page) {
       // pending plot is measured and named against the rebuilt ones, and
       // never names a rebuilt one for its own old weight (Sprint 38 K2).
       const courses = new Map();
+      // The plots the height rule off the grid measured.
+      let offGridPlots = 0;
       const pendingCourses = new Map();
       const isPending = (p) => PENDING.includes(p.tile.dataset.widgetKind) || PENDING.includes(p.name);
 
@@ -174,6 +206,34 @@ function measure(page) {
           const height = slot.getBoundingClientRect().height - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom);
           if (height > 0 && box.height < FILL * height - 0.5)
             fault(p, "plot fills " + Math.round((box.height / height) * 100) + " % of its slot (" + Math.round(box.height) + " of " + Math.round(height) + " px)");
+        }
+        // Rule 8 off the grid: an L's or an XL's plot is 56 % of its
+        // tile's width high, 160 to 280 px (the amendment of 2026-12-10,
+        // point 2).
+        if (offGrid && ["L", "XL"].includes(p.tile.dataset.size)) {
+          offGridPlots += 1;
+          const width = p.tile.getBoundingClientRect().width;
+          const want = Math.min(OFF_GRID.max, Math.max(OFF_GRID.min, OFF_GRID.share * width));
+          if (Math.abs(box.height - want) > 1)
+            fault(p, "plot " + Math.round(box.height) + " px high off the grid, not 56 % of its tile's " + Math.round(width) + " px within 160 to 280 px (" + Math.round(want) + " px)");
+        }
+        // What stands side by side stands one under the other under a tile
+        // width of 440 px (the amendment of 2026-12-10, point 4: a plot
+        // beside its legend, the bands beside the cycle): nothing of the
+        // tile stands beside the plot there, and the plot stands inside
+        // its tile.
+        const tileBox = p.tile.getBoundingClientRect();
+        if (offGrid && tileBox.width < NARROW_TILE) {
+          if (!inside(box, tileBox)) fault(p, "the plot leaves its tile of " + Math.round(tileBox.width) + " px");
+          for (let node = p.plot; node && node !== p.tile; node = node.parentElement) {
+            for (const other of node.parentElement ? node.parentElement.children : []) {
+              if (other === node || !shown(other)) continue;
+              const r = other.getBoundingClientRect();
+              const level = Math.min(r.bottom, box.bottom) - Math.max(r.top, box.top);
+              if (r.width > 0 && level > 1 && (r.right <= box.left + 0.5 || r.left >= box.right - 0.5))
+                fault(p, "stands beside its plot in a tile of " + Math.round(tileBox.width) + " px: " + (other.dataset.role || other.className || other.tagName));
+            }
+          }
         }
         // Rule 8's other half: where a plot has a slot of its own, the
         // slot and what stands beside it (its legend) stand whole inside
@@ -220,9 +280,9 @@ function measure(page) {
         if ((courses.size > 0 && !courses.has(width)) || pendingCourses.size > 1)
           fault(p, "a course drawn at " + width + " px beside another weight");
       }
-      return { plots: plots.length, faults };
+      return { plots: plots.length, offGrid: offGridPlots, faults };
     },
-    { FILL, TYPE, PENDING: [...pending] }
+    { FILL, TYPE, PENDING: [...pending], OFF_GRID, GRID, NARROW_TILE }
   );
 }
 
@@ -274,6 +334,31 @@ async function attack(page) {
   }, args.attack_html);
 }
 
+// The attack off the grid: the plot drawn into an L tile's body at 120 px,
+// where its rule asks 56 % of the tile's width (at 393 px, 201 px).
+async function attackOffGrid(page) {
+  return page.evaluate((html) => {
+    const tiles = [...document.querySelectorAll(".dashboard-widget:not([data-size='row'], [data-size='full'])")].filter(
+      (t) => t.getClientRects().length > 0
+    );
+    const tile = tiles[tiles.length - 1];
+    tile.dataset.size = "L";
+    const body = tile.querySelector("[data-slot='body']") || tile.querySelector(".widget__wide") || tile;
+    const holder = document.createElement("div");
+    holder.setAttribute("data-plot-slot", "");
+    holder.innerHTML = html;
+    body.replaceChildren(holder);
+    holder.querySelector("[data-chart]").style.height = "120px";
+    // A legend beside the plot, in a tile under 440 px.
+    holder.style.cssText = "display: flex; align-items: start";
+    holder.firstElementChild.style.flex = "1 1 auto";
+    const beside = document.createElement("div");
+    beside.className = "attack-beside";
+    beside.style.cssText = "flex: none; width: 80px; height: 60px";
+    holder.appendChild(beside);
+  }, args.attack_html);
+}
+
 // One dashboard in each of `themes`, on one page: at each window the page
 // is walked down once and measured in each theme in turn, the theme set
 // as the page sets it (`data-theme` on the root), since a theme changes a
@@ -288,17 +373,21 @@ async function walk(browser, id, themes, measured) {
   }, themes[0]);
   const page = await context.newPage();
   await open(page, "/dashboards/" + id);
-  const sizes = mode === "attack" ? [SIZES[0]] : SIZES;
+  const sizes = mode === "attack" ? [SIZES[0], SIZES[SIZES.length - 1]] : SIZES;
   for (const size of sizes) {
     await page.setViewportSize(size);
-    await walkDown(page);
-    if (mode === "attack") await attack(page);
+    if (size === sizes[0]) await walkDown(page);
+    else {
+      const state = await settle(page);
+      check(state.connected && state.settled, "the page did not settle at " + size.width + " px: " + JSON.stringify(state));
+    }
+    if (mode === "attack") await (size === SIZES[0] ? attack(page) : attackOffGrid(page));
     for (const theme of themes) {
       await page.evaluate((th) => document.documentElement.setAttribute("data-theme", th), theme);
       const results = await eachFont(page, async (font) => ({ font: font.name, ...(await measure(page)) }));
       for (const result of results) {
         const key = id + " " + theme + " " + size.width + " " + result.font;
-        measured[key] = { plots: result.plots, faults: result.faults.map((f) => f.text) };
+        measured[key] = { plots: result.plots, off_grid: result.offGrid, faults: result.faults.map((f) => f.text) };
         for (const f of result.faults) {
           if (!pending.has(f.kind) && !pending.has(f.kind + " " + f.size)) measured.failures.push(key + ": " + f.text);
         }
