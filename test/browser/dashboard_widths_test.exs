@@ -123,7 +123,10 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   sizes); the reading order; the grid's form, nothing outside a tile,
   #   the text floor; a widget's own switch in its head („Im Depot ·
   #   Katalog“) 44 px each way in both narrow classes (the S39 closing
-  #   act, finding 2 of Lane W), measured on some tile in each.
+  #   act, finding 2 of Lane W), measured on some tile in each; every
+  #   target of a tile — its ⓘ and ⋯, its footer links, its switch and
+  #   its row links — 44 px each way here too (the S39 closing act, the
+  #   A11y lens's finding 2), measured in every window.
   # - One content: on the starter „Überblick“ (the starters' only sized
   #   tiles; the other four hold sections) and on four size dashboards
   #   holding every registered kind in every grid size it takes, every
@@ -182,6 +185,10 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
              class
     end
 
+    # A tile's own targets, measured in every window of the two units
+    # (the S39 closing act, the A11y lens's finding 2).
+    assert Enum.all?(measured["two_units"], &(&1["tile_taps"] > 0))
+
     assert length(measured["wide_items"]) == 11
     assert measured["spill_tiles"] == 6 * sized
     assert measured["probed"] != [], inspect(measured["probed"])
@@ -206,7 +213,8 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   # Acceptance criteria:
   # - One label in the grid and one tab's label at 11 px: the floor names
   #   each.
-  # - A footer link drawn 30 px tall: the tap rule names it.
+  # - A footer link drawn 30 px tall: the tap rule names it, at 393 px
+  #   and at 700 px (the S39 closing act).
   # - A line wider than the window inside a sized tile: named outside its
   #   tile.
   # - A plot drawn 20 px high: its values named across each other.
@@ -240,13 +248,15 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
              "#{key}: #{inspect(errors)}"
     end
 
-    shrunk = Jason.encode!(caught["small_target"]["shrunk"])
+    for key <- ~w(small_target small_target_units) do
+      shrunk = Jason.encode!(caught[key]["shrunk"])
 
-    assert Enum.any?(
-             caught["small_target"]["errors"],
-             &(&1 =~ "a target under 44 px" and &1 =~ " x 30: #{shrunk}")
-           ),
-           inspect(caught["small_target"])
+      assert Enum.any?(
+               caught[key]["errors"],
+               &(&1 =~ "a target under 44 px" and &1 =~ " x 30: #{shrunk}")
+             ),
+             inspect(caught[key])
+    end
 
     outside = caught["outside"]
     assert Enum.any?(outside["errors"], &(&1 =~ "##{outside["tile"]} ")), inspect(outside)

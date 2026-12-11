@@ -17030,6 +17030,21 @@ a.widget-row:hover .widget-row__label {
     justify-content: center;
   }
 
+  /* „hinzufügen ›“ on „Alle Widgets“ (its own rule comes later in the
+     file). */
+  .widget-card .widget-card__add {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* A tile's own targets in both narrow classes, under a 720 px dashboard
+   (a window under 600 px has one too): the ⓘ, the ⋯ and the footer's
+   links, 44 px each way whatever the pointer. ADR-0062's amendment of
+   2026-12-10, point 6, keeps the phone's targets of 44 px in the two
+   units too; at 640 to 960 px they were 20 to 30 px (the S39 closing act,
+   the A11y lens's finding 2). The 12-column grid keeps its own. */
+@container dashboard (width < 720px) {
   .dashboard-widget .metric-tooltip--section > summary,
   .widget__menu > summary {
     width: 44px;
@@ -17046,13 +17061,6 @@ a.widget-row:hover .widget-row__label {
   .widget__foot a {
     display: inline-flex;
     align-items: center;
-    min-height: 44px;
-  }
-
-  /* „hinzufügen ›“ on „Alle Widgets“ (its own rule comes later in the
-     file). */
-  .widget-card .widget-card__add {
-    min-width: 44px;
     min-height: 44px;
   }
 }
@@ -21199,6 +21207,16 @@ a.widget-row:hover .widget-row__label {
 
   .dashboard-widget .widget-findings--full .widget-findings__row {
     padding-block: 0;
+  }
+
+  /* „Abseits des Ziels“ L on its one line (a body of 404 px or more, the
+     two units' L): 22 px tall there; under 404 px its three lines are
+     taller than 44 px already. */
+  @container tile (width >= 404px) {
+    .dashboard-widget[data-widget-kind="off_target"] .attention-item {
+      min-height: 44px;
+      align-items: center;
+    }
   }
 }
 /* --- S39 closing act: tap rows end --- */
