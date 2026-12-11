@@ -2,8 +2,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
   @moduledoc """
   The widget „Wertentwicklung“ `performance` (ADR-0062 §12; planning board
   `ux-design-2026-11-21-sprint31/01` ①; idea boards
-  `ux-design-2026-11-21-idea-i56` 01 (the sizes), 03 and 06 (the compact
-  form); Sprint 31 D4).
+  `ux-design-2026-11-21-idea-i56` 01 (the sizes) and 03; Sprint 31 D4).
+  Each size is one form in every width class (ADR-0062's amendment of
+  2026-12-08, point 3; Sprint 39 W1, W6).
 
   Every figure is the performance family's for the widget's scope and the
   dashboard's period (`Portfolixir.Dashboards.Widgets.source_params/3`,
@@ -25,8 +26,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
       value line „Gesamtwert“ L also draws;
     * **XL** — „Wertentwicklung nach Kategorien“: Wealth's stacked chart
       (`PortfolixirWeb.Portfolio.StackedChart.figure/1`), served from the
-      memo when the warmup (Lane P) holds it, else read in the background;
-    * **compact** (board 06) — the S form at phone type.
+      memo when the warmup (Lane P) holds it, else read in the background.
 
   „Ganze Ansicht →“ opens Wealth's chart on the same period (at XL on the
   level „Kategorien“). The page loads; this module only draws, and turns
@@ -124,7 +124,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
   attr(:bands, :any, default: nil, doc: "at L: nil while read, :error, or the bands")
   attr(:scope_label, :string, default: nil)
 
-  @doc "The widget „Wertentwicklung“ at its size, with its compact form."
+  @doc "The widget „Wertentwicklung“ at its size."
   def widget(assigns) do
     assigns =
       assigns
@@ -210,27 +210,20 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
               <span class={sign_class(@result.ttwror)} data-role="performance-ttwror"><%= percent(@result.ttwror) %></span>
             </Widget.figure>
           </:figure>
-          <%!-- A period with no day has no start date: its label, as S and
-               the compact form say it (the closing act's K lens). --%>
+          <%!-- A period with no day has no start date: its label, as S
+               says it (the closing act's K lens). --%>
           <:line :if={@result.start_date}><%= gettext("TTWROR · %{from} – %{to}", from: Format.date(@result.start_date), to: Format.date(@result.end_date)) %></:line>
           <:line :if={is_nil(@result.start_date)}><%= gettext("TTWROR · %{period}", period: @label) %></:line>
           <:companion><.companions result={@result} label={@label} /></:companion>
         </Widget.short>
         <.course :if={@result && @item.size == "L"} result={@result} uid={@uid} />
       <% end %>
-      <:compact :if={@item.size != "S"}>
-        <div :if={@result} class="widget-figure" data-compact-role="performance">
-          <strong class={["widget-figure__value num", sign_class(@result.ttwror)]}><%= percent(@result.ttwror) %></strong>
-          <small class="widget-figure__sub"><%= gettext("TTWROR · %{period}", period: @label) %></small>
-          <Line.sparkline id={"performance-compact-spark" <> @uid} values={returns(@result)} />
-        </div>
-      </:compact>
     </Widget.frame>
     """
   end
 
-  # The return's course for the miniature (S, and the compact form of L
-  # and XL): the cumulative TTWROR per day, which ends on the figure.
+  # The return's course for the miniature (S): the cumulative TTWROR per
+  # day, which ends on the figure.
   defp returns(result), do: Enum.map(result.series, & &1.cumulative_ttwror)
 
   # The title by family: XL names its breakdown; S names the one figure it

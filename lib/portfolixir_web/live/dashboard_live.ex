@@ -21,8 +21,10 @@ defmodule PortfolixirWeb.DashboardLive do
     the dashboard's scope and the widget's footer says so (§2).
   * **The widgets.** Each item of the layout is drawn by its kind in the
     frame of `PortfolixirWeb.Dashboard.Widget`, in reading order, placed
-    on the 12-column grid in the wide class and in one or two columns of
-    compact forms below it (CSS's choice, by the window's size, §6). The
+    on the 12-column grid in the wide class and in one column or a grid
+    of two units below it, a sized tile in its one form and a section
+    („Zeile“) in its narrow form (CSS's choice, by the window's size, §6;
+    ADR-0062's amendments of 2026-12-08, point 3, and 2026-12-10). The
     Overview's cards are the kinds `total_value`, `data_quality`, `due`,
     `off_target`, `movers`, `bitcoin_cycle` and `sale_review`, each drawing
     exactly the read the card drew (§12). Sprint 31 D4 adds the four from
@@ -3094,7 +3096,8 @@ defmodule PortfolixirWeb.DashboardLive do
   # --- the widgets ------------------------------------------------------------
   #
   # One clause per kind; each draws exactly the read its Overview card drew
-  # (ADR-0062 §12), in the frame, with its compact form. Since Sprint 31 D4
+  # (ADR-0062 §12), in the frame, one form per size; a section („Zeile“)
+  # also hands the frame its narrow form (`:compact`). Since Sprint 31 D4
   # a widget with nothing to say (data quality, due, closed trades, the
   # cycle) is drawn with one quiet line, so the grid keeps its shape; it
   # still makes no claim before its read has landed (UX-DR2).
@@ -3204,13 +3207,6 @@ defmodule PortfolixirWeb.DashboardLive do
         stale={@stale}
         error={@error}
       />
-      <:compact :if={@item.size == "L"}>
-        <.total_value_compact
-          card={@card}
-          wealth_href={@wealth_href}
-          change={{@change, @item.period}}
-        />
-      </:compact>
     </Widget.frame>
     """
   end
@@ -3297,16 +3293,6 @@ defmodule PortfolixirWeb.DashboardLive do
         </ul>
       </:shared>
       <.data_quality_line :if={@item.size == "L" && @findings != []} data_quality={@data_quality} uid={@item.uid} />
-      <:compact :if={@item.size == "L"}>
-        <Widget.row
-          :for={finding <- @findings}
-          href={finding.href}
-          data-compact-role={finding.role}
-        >
-          <:name><%= finding.text %></:name>
-          <:sub :if={finding[:effect]}><%= finding.effect %></:sub>
-        </Widget.row>
-      </:compact>
     </Widget.frame>
     """
   end
@@ -3519,22 +3505,6 @@ defmodule PortfolixirWeb.DashboardLive do
           </a>
         </li>
       </ul>
-      <%!-- The compact form of the larger sizes: a row per category. --%>
-      <:compact :if={@item.size == "L"}>
-        <Widget.row
-          :for={alert <- (@report && @report.alerts) || []}
-          href="/portfolio?tab=allocation"
-          data-compact-role="drift-alert"
-        >
-          <:name><%= alert.name %></:name>
-          <:sub><%= Format.money(alert.drift_value) %> <%= alert.base_currency %></:sub>
-          <:figure>
-            <span class={drift_sign_class(alert.drift_weight)}><%= drift_points(
-              alert.drift_weight
-            ) %></span>
-          </:figure>
-        </Widget.row>
-      </:compact>
     </Widget.frame>
     """
   end
@@ -4128,43 +4098,6 @@ defmodule PortfolixirWeb.DashboardLive do
     <% else %>
       <span :if={is_nil(@read)} class="value-skeleton" aria-hidden="true"></span>
       <span :if={@read == :error}>—</span>
-    <% end %>
-    """
-  end
-
-  attr(:card, :any, required: true)
-  attr(:wealth_href, :string, required: true)
-
-  attr(:change, :any,
-    required: true,
-    doc: "`{read, period}`, the item's period's performance read"
-  )
-
-  # The compact form of „Gesamtwert“ (board 06; the S32 closing act, PR 2's
-  # design critic, board 07 ② 2): the view, the total at figure size and
-  # one line under it, the item's period's change. Sprint 31's strip of
-  # four answers (TTWROR with IRR, cash quote, last booking, newest quote)
-  # is gone here too, as Sprint 32 E4 took it from the wide form: it was a
-  # second widget in this one's frame, and at 393 px two S stand side by
-  # side, where it made the tile 747 px tall.
-  defp total_value_compact(%{change: {read, period}} = assigns) do
-    assigns = assign(assigns, read: read, label: Widget.period_label(period))
-
-    ~H"""
-    <%= if @card do %>
-      <a class="widget-total" href={@wealth_href} data-compact-role="total">
-        <span class="widget-total__label"><%= @card.name || gettext("Everything") %></span>
-        <strong class="widget-total__figure num">
-          <%= Format.money(@card.valuation.total_with_cash) %>
-          <small class="value-suffix"><%= @card.valuation.base_currency %></small>
-        </strong>
-        <small class="widget-total__sub">
-          <.change_figure read={@read} />
-          <%= gettext("TTWROR · %{period}", period: @label) %>
-        </small>
-      </a>
-    <% else %>
-      <p class="section-skeleton" aria-busy="true"></p>
     <% end %>
     """
   end
@@ -4858,8 +4791,8 @@ defmodule PortfolixirWeb.DashboardLive do
     end
   end
 
-  # The compact form's figure (board 06): the drift alone, signed, in
-  # percentage points; the direction is the sign, the colour follows it.
+  # The drift alone, signed, in percentage points (M's rows); the
+  # direction is the sign, the colour follows it.
   defp drift_points(drift_weight) do
     sign =
       case Format.displayed_percent_sign(drift_weight) do

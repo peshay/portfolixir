@@ -15220,11 +15220,6 @@ a.widget-row:hover .widget-row__label {
   text-decoration: none;
 }
 
-.widget-total__label {
-  color: var(--color-text-muted);
-  font-size: 15px;
-}
-
 .widget-total__figure {
   font-size: 28px;
   font-weight: 760;
@@ -15235,11 +15230,6 @@ a.widget-row:hover .widget-row__label {
 
 .widget-total__figure .value-suffix {
   margin-left: var(--space-1);
-  font-size: 15px;
-}
-
-.widget-total__sub {
-  color: var(--color-text-muted);
   font-size: 15px;
 }
 
@@ -17428,22 +17418,15 @@ a.widget-row:hover .widget-row__label {
   font-size: 13px;
 }
 
-.widget__compact .widget-figure__value {
-  font-size: 28px;
-}
-
-.widget__compact .widget-figure__sub {
-  font-size: 15px;
-}
-
 /* The anatomy's headline figure (Sprint 32 L1; board
    ux-design-2026-11-25-sprint32/07 ②, 2; `Widget.figure/1`), the form
    above made one: a small label over the figure, the figure 28 px at S,
    34 px as the hero of M and up, 24 px secondary, a short muted line
    under it; colour only for a plus or a minus (`.is-positive`,
    `.is-negative`). One line, never cut: the figure keeps its width and the
-   tile shows less. The compact forms keep phone type (§6: figures 22 to
-   30 px). The kinds still on the form above take a size here as they
+   tile shows less. Under a 720 px dashboard the tokens below take the
+   phone's step (§6: figures 22 to 30 px; Sprint 39 W1), in a sized tile's
+   one form. The kinds still on the form above take a size here as they
    move onto the component (L2). */
 .widget-figure[data-anatomy] {
   justify-items: start;
@@ -17481,14 +17464,6 @@ a.widget-row:hover .widget-row__label {
 
 .widget-figure--secondary .widget-figure__value {
   font-size: var(--widget-figure-secondary);
-}
-
-.widget__compact .widget-figure--m .widget-figure__value {
-  font-size: 30px;
-}
-
-.widget__compact .widget-figure--secondary .widget-figure__value {
-  font-size: 22px;
 }
 
 .widget-figure__unit {
