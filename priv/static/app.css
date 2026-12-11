@@ -19998,7 +19998,9 @@ a.widget-row:hover .widget-row__label {
    painted by a background or a box-shadow would vanish: each of these is
    data — the last value's dot, a legend's swatch, a share, a signed bar —
    and nothing else draws it, so it keeps its colour (the A11y lens of the
-   Sprint 38 closing act). */
+   Sprint 38 closing act). The drift bar too („Abseits des Ziels“ L,
+   „Allokation und Drift“ L): its fill took the canvas's colour and
+   vanished (the S39 closing act, the A11y lens's finding 4). */
 @media (forced-colors: active) {
   .chart-plot__dot,
   .crash-chart__swatch,
@@ -20006,6 +20008,8 @@ a.widget-row:hover .widget-row__label {
   .cycle-plot__swatch--halving,
   .cycle-plot__swatch--band,
   .cycle-plot__swatch--today,
+  .drift-bar,
+  .drift-bar__fill,
   .drift-share,
   .drift-share__part,
   .widget-bar,
