@@ -1307,7 +1307,7 @@ async function walk(browser) {
   errors.push(...edit.errors);
   Object.assign(measured, edit.measured);
 
-  const forced = await forcedColours(browser);
+  const forced = await forcedColours(browser, DASHBOARDS);
   errors.push(...forced.errors);
   measured.forced = forced.measured;
 
@@ -1315,17 +1315,32 @@ async function walk(browser) {
 }
 
 // Under forced colours (`forcedColors: 'active'`, a contrast theme), at
-// 393, 700 and 1200 px: in the edit mode on \`/\` the size switch's
-// chosen size differs from the others by its border or its background
-// (the S39 closing act, the A11y lens's finding 3: \`.widget__size.is-active\`
-// set only a background, which the system replaces, so the three sizes
-// looked alike). Answers {errors, measured}: the switches measured.
-async function forcedColours(browser) {
+// 393, 700 and 1200 px: on every dashboard each drift bar's fill differs
+// from its track and from the tile behind it (the S39 closing act, the
+// A11y lens's finding 4: \`.drift-bar\` and its fill took the canvas's
+// colour, so „Abseits des Ziels“ L's bars vanished); in the edit mode on
+// \`/\` the size switch's chosen size differs from the others by its
+// border or its background (finding 3: \`.widget__size.is-active\` set
+// only a background, which the system replaces, so the three sizes looked
+// alike). Answers {errors, measured}: the fills and the switches measured.
+async function forcedColours(browser, dashboards) {
   const errors = [];
-  const measured = { sizes: 0 };
+  const measured = { fills: 0, sizes: 0 };
   const ctx = await browser.newContext({ viewport: NARROW[1], hasTouch: true, isMobile: true });
   const page = await ctx.newPage();
   await page.emulateMedia({ forcedColors: "active" });
+  for (const where of dashboards) {
+    await resize(page, NARROW[1]);
+    await open(page, where);
+    for (const size of [NARROW[1], UNITS[1], WIDE]) {
+      await resize(page, size);
+      const r = await driftFills(page);
+      measured.fills += r.measured;
+      for (const e of r.errors) errors.push("forced colours, " + where + " " + size.width + " px: " + e);
+    }
+  }
+  if (measured.fills === 0) errors.push("forced colours: no drift bar was measured");
+  await resize(page, NARROW[1]);
   await open(page, "/");
   await page.click("[data-role='edit-start']");
   await page.waitForSelector("[data-role='dashboard-grid'][data-editing='true']");
@@ -1338,6 +1353,37 @@ async function forcedColours(browser) {
   await leave(ctx);
   if (measured.sizes === 0) errors.push("forced colours: no size switch was measured");
   return { errors, measured };
+}
+
+// Each shown drift bar's fill in a sized tile against its track and the
+// tile behind the track, by the background each paints (or the first one
+// behind it). Answers {measured, errors}.
+function driftFills(page) {
+  return page.evaluate(() => {
+    const paint = (el) => {
+      for (let e = el; e && e.nodeType === 1; e = e.parentElement) {
+        const c = getComputedStyle(e).backgroundColor;
+        if (c !== "transparent" && !/^rgba\(.*,\s*0\)$/.test(c)) return c;
+      }
+      return "";
+    };
+    const errors = [];
+    let measured = 0;
+    for (const fill of document.querySelectorAll(":is(.widget--s, .widget--m, .widget--l, .widget--xl) .drift-bar__fill")) {
+      const box = fill.getBoundingClientRect();
+      if (box.width < 1 || box.height < 1 || !fill.checkVisibility({ visibilityProperty: true })) continue;
+      measured += 1;
+      const track = fill.closest(".drift-bar");
+      const [own, under, behind] = [paint(fill), paint(track), paint(track.parentElement)];
+      if (own === under || own === behind) {
+        const tile = fill.closest(".dashboard-widget");
+        errors.push(
+          "#" + tile.id + " (" + tile.dataset.widgetKind + " " + tile.dataset.size + "): a drift bar's fill paints " + own + " on its track's " + under + ", the tile's " + behind
+        );
+      }
+    }
+    return { measured, errors };
+  });
 }
 
 // Each shown size switch: its chosen size against each other size, by
@@ -1711,6 +1757,17 @@ async function attack(browser) {
     ".widget__size.is-active { border-width: 0 !important; outline: 0 !important; background: none !important; forced-color-adjust: auto !important; }"
   );
   caught.forced_size = await sizeSwitches(forced);
+  await unattack(forced);
+  // And a drift bar's fill in the canvas's colour, on the first dashboard
+  // that draws one.
+  await resize(forced, WIDE);
+  caught.forced_fill = { measured: 0, errors: [] };
+  for (const where of DASHBOARDS) {
+    await open(forced, where);
+    await attackStyle(forced, ".drift-bar, .drift-bar__fill { forced-color-adjust: auto !important; }");
+    caught.forced_fill = await driftFills(forced);
+    if (caught.forced_fill.measured > 0) break;
+  }
   await leave(contrast);
   return caught;
 }

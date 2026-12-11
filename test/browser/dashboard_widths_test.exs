@@ -160,9 +160,10 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   1200 and 1440 px; at 844 × 390 the rail at the side; on „Alle
   #   Widgets“ the search field 12 px or more under the top bar.
   # - Under forced colours (a contrast theme), at 393, 700 and 1200 px,
-  #   the edit mode's size switch shows its chosen size by a border or a
-  #   background the others do not have (the S39 closing act, the A11y
-  #   lens's finding 3).
+  #   each drift bar's fill („Abseits des Ziels“ L) stands out from its
+  #   track and its tile, and the edit mode's size switch shows its
+  #   chosen size by a border or a background the others do not have (the
+  #   S39 closing act, the A11y lens's findings 4 and 3).
   # - Each class in the page's own Inter and in DejaVu Sans.
   test "a size is one content in the one column, the two units and the grid", %{
     base_url: base_url,
@@ -198,8 +199,10 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     assert measured["probed"] != [], inspect(measured["probed"])
     assert measured["overlap_tiles"] == 2 * sized
 
-    # Under forced colours, the size switches of the edit mode at 393,
-    # 700 and 1200 px (the S39 closing act, the A11y lens's finding 3).
+    # Under forced colours, the drift bars of every dashboard and the size
+    # switches of the edit mode at 393, 700 and 1200 px (the S39 closing
+    # act, the A11y lens's findings 4 and 3).
+    assert measured["forced"]["fills"] > 0
     assert measured["forced"]["sizes"] > 0
 
     # The notes in place of a body, each measured at 1200 and 834 px in
@@ -241,8 +244,8 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   # - At 1200 px a widget moved onto its neighbour's col, and one drawn a
   #   row taller than its tile: each named.
   # - Under forced colours in the edit mode, the chosen size drawn with
-  #   no border and no background of its own: named (the S39 closing
-  #   act).
+  #   no border and no background of its own, and a drift bar's fill in
+  #   the canvas's colour: each named (the S39 closing act).
   test "the walk names small type, a target, a part outside, a flat plot, the forms, the order, the units and one content",
        %{base_url: base_url, dashboards: dashboards} do
     result = run!(base_url, "attack", dashboards)
@@ -361,6 +364,10 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     forced = caught["forced_size"]
     assert forced["measured"] > 0, inspect(forced)
     assert Enum.any?(forced["errors"], &(&1 =~ "the chosen size")), inspect(forced)
+
+    fill = caught["forced_fill"]
+    assert fill["measured"] > 0, inspect(fill)
+    assert Enum.any?(fill["errors"], &(&1 =~ "a drift bar's fill paints")), inspect(fill)
   end
 
   defp run!(base_url, mode, dashboards, states \\ []) do
