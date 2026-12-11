@@ -356,7 +356,7 @@ msgstr ""
 
 #: lib/portfolixir_web/field_label.ex:46
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:936
-#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:147
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:171
 #: lib/portfolixir_web/live/dashboard/widgets/positions.ex:234
 #: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:201
 #: lib/portfolixir_web/live/income_live.ex:620
@@ -19851,54 +19851,49 @@ msgid "as today's start page"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/contribution.ex:169
-#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:163
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:203
 #, elixir-autogen, elixir-format
 msgid "%{count} more in the list"
 msgid_plural "%{count} more in the list"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:148
-#, elixir-autogen, elixir-format
-msgid "52-week high"
-msgstr ""
-
-#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:138
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:162
 #, elixir-autogen, elixir-format
 msgid "Couldn't load the distances."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:149
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:173
 #, elixir-autogen, elixir-format
 msgid "Distance"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:130
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:154
 #, elixir-autogen, elixir-format
 msgid "Distance: the latest close against the highest close of the last 365 days, latest ÷ high − 1. Largest drawdown: the deepest fall from a running peak within the same 365 days. Each from the security's own stored closes, split-adjusted, in its own currency; a day without a close is skipped, never filled. The per-security metrics read, GET /api/v1/securities/:id/metrics."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:150
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:174
 #, elixir-autogen, elixir-format
 msgid "Largest drawdown"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:173
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:213
 #, elixir-autogen, elixir-format
 msgid "Largest drawdown %{value}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:141
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:165
 #, elixir-autogen, elixir-format
 msgid "No security held in this view."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:126
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:149
 #, elixir-autogen, elixir-format
 msgid "Securities →"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:133
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:157
 #, elixir-autogen, elixir-format
 msgid "The securities the view holds today; a figure that needs more closes than are stored reads —. Sorted by the distance; it states where a price stands, nothing more."
 msgstr ""
@@ -21062,4 +21057,20 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/movers_card.ex:653
 #, elixir-autogen, elixir-format
 msgid "Lowest · in EUR"
+msgstr ""
+
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:172
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:185
+#, elixir-autogen, elixir-format
+msgid "52W high"
+msgstr ""
+
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:193
+#, elixir-autogen, elixir-format
+msgid "max. drawdown"
+msgstr ""
+
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:203
+#, elixir-autogen, elixir-format
+msgid "prices in %{currency}"
 msgstr ""

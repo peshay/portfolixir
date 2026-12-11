@@ -130,11 +130,15 @@ defmodule PortfolixirWeb.DashboardDistanceWidgetTest do
       assert text(Floki.find(row, "[data-role='distance-drawdown']")) ==
                percent(drawdown["value"])
 
+      # Every listed high is in euros: the cells carry the amount, the
+      # footer's line the currency once (board 03).
       high = extremes["high"] && Format.money(Decimal.new(extremes["high"]["close"]))
-
-      assert text(Floki.find(row, "[data-role='distance-high']")) ==
-               if(high, do: high <> " " <> payload["currency_code"], else: "—")
+      assert payload["currency_code"] == "EUR"
+      assert text(Floki.find(row, "[data-role='distance-high']")) == (high || "—")
     end
+
+    assert text(Floki.find(doc, "#dashboard-distance [data-role='distance-foot']")) ==
+             "prices in EUR"
 
     assert Floki.find(doc, "#dashboard-distance [data-form='compact']") == []
 
@@ -145,8 +149,8 @@ defmodule PortfolixirWeb.DashboardDistanceWidgetTest do
   end
 
   # A view that holds one depot of two: Overseas Depot's securities, two
-  # at the same distance, two with too few closes and two more, so that
-  # L shows five of six; Home Depot holds one the view does not.
+  # at the same distance, two with too few closes and two more, six that
+  # L shows all of; Home Depot holds one the view does not.
   defp view_world do
     Classifications.ensure_builtins()
     today = Clock.today()
@@ -199,17 +203,17 @@ defmodule PortfolixirWeb.DashboardDistanceWidgetTest do
   # User story:
   # As the operator whose dashboard reads one view,
   # I want „Abstand zum Hoch“ to list only what that view holds, equal
-  # distances by name and the refused ones last by name, and to say how
-  # many more the tile leaves out,
+  # distances by name and the refused ones last by name,
   # so that the list is the view's and reads the same each time.
   #
   # Acceptance criteria:
-  # - On a dashboard scoped to the view, L lists five of the view's six
-  #   securities and none of the other depot's: the farthest below its
-  #   high first, two at one distance by name, two whose distance the
-  #   route refuses (too few closes) last by name; each distance the one
+  # - On a dashboard scoped to the view, L lists the view's six securities
+  #   and none of the other depot's: the farthest below its high first,
+  #   two at one distance by name, two whose distance the route refuses
+  #   (too few closes) last by name; each distance the one
   #   GET /api/v1/securities/:id/metrics answers.
-  # - „1 weiteres in der Liste“ stands under it; the footer names the view.
+  # - The footer's line counts no rest („Kurse in EUR“ alone); the footer
+  #   names the view.
   test "„Abstand zum Hoch“ reads the dashboard's view, ties by name, the refused last",
        %{conn: conn} do
     %{view: view, held: held} = view_world()
@@ -244,15 +248,17 @@ defmodule PortfolixirWeb.DashboardDistanceWidgetTest do
     assert Decimal.lt?(Decimal.new(distance.("Uniform Tie")), Decimal.new(distance.("Near High")))
 
     rows = Floki.find(doc, "#dashboard-distance [data-form='wide'] [data-role='distance-row']")
-    assert Enum.map(rows, &text(Floki.find(&1, "th"))) == Enum.take(order, 5)
+    assert Enum.map(rows, &text(Floki.find(&1, "th"))) == order
 
     for row <- rows do
       name = text(Floki.find(row, "th"))
       assert text(Floki.find(row, "[data-role='distance-value']")) == percent(distance.(name))
     end
 
-    assert text(Floki.find(doc, "#dashboard-distance [data-role='distance-more']")) ==
-             "1 weiteres in der Liste"
+    assert Floki.find(doc, "#dashboard-distance [data-role='distance-more']") == []
+
+    assert text(Floki.find(doc, "#dashboard-distance [data-role='distance-foot']")) ==
+             "Kurse in EUR"
 
     refute text(Floki.find(doc, "#dashboard-distance")) =~ "Outside Home"
     assert text(Floki.find(doc, "#dashboard-distance [data-role='widget-scope']")) =~ "Overseas"
@@ -298,5 +304,218 @@ defmodule PortfolixirWeb.DashboardDistanceWidgetTest do
              "Kein Wertpapier in dieser Ansicht im Bestand."
 
     for doc <- [failed, none], do: assert(Floki.find(doc, "[data-role='distance-table']") == [])
+  end
+
+  # Twelve held securities, each with a year of closes that end at its own
+  # distance below a high of 200 (the first at −50 %, each next 3.5
+  # points nearer), the names as long as a fund's legal name.
+  defp twelve do
+    world = base_world()
+    today = Clock.today()
+    deposit!(world, "100000", Date.add(today, -420))
+
+    for i <- 0..11 do
+      security =
+        create_security!(name: "Synthetic Distance Accumulating Fund #{i + 1} Class A")
+
+      last = Decimal.add(Decimal.new(100), Decimal.mult(Decimal.new(7), Decimal.new(i)))
+
+      put_quotes!(security, [
+        {Date.add(today, -400), "100"},
+        {Date.add(today, -200), "200"},
+        {Date.add(today, -100), "150"},
+        {today, Decimal.to_string(last)}
+      ])
+
+      buy!(world, security, quantity: "1", price: "100", date: Date.add(today, -390))
+      security
+    end
+  end
+
+  # User story (Sprint 39 R1; ADR-0062's amendment of 2026-12-08, point 2,
+  # and of 2026-12-10, points 1 and 3; board 03 of
+  # ux-design-2026-12-08-sprint38 and board 02 of
+  # ux-design-2026-12-10-sprint39):
+  # As the operator reading how far my holdings stand below their highs,
+  # I want „Abstand zum Hoch“ L to list as many as its tile holds whole,
+  # each name on one line and the distance with a bar, and XL its table,
+  # so that the tile is filled and reads the same in every width.
+  #
+  # Acceptance criteria:
+  # - L lists nine of the twelve, XL eight, the farthest below its high
+  #   first; each row's high, distance and largest drawdown equal GET
+  #   /api/v1/securities/:id/metrics for that security.
+  # - Each name stands in its cell whole in its tooltip (`title`).
+  # - Each L row draws its distance as a signed bar from zero
+  #   (`Widget.bar/1`, its zero at the track's start), the largest
+  #   distance listed filling 90 % of the track; an XL row draws none.
+  # - The footer's line counts the rest and names the one currency:
+  #   „3 weitere in der Liste · Kurse in EUR“ at L, „4 weitere …“ at XL.
+  test "„Abstand zum Hoch“ L lists nine with a bar each, XL eight, the rest on the footer's line",
+       %{conn: conn} do
+    securities = twelve()
+
+    {:ok, dashboard} =
+      Dashboards.create_dashboard(Actor.owner_ui(), %{
+        "name" => "Zwölf",
+        "layout" => [
+          %{"kind" => "distance_to_high", "size" => "L", "col" => 1, "row" => 1},
+          %{"kind" => "distance_to_high", "size" => "XL", "col" => 1, "row" => 5}
+        ]
+      })
+
+    {:ok, view, _html} = live(conn, "/dashboards/#{dashboard.id}?locale=de")
+    render_async(view)
+    doc = view |> render() |> Floki.parse_document!()
+
+    metrics =
+      Map.new(securities, fn security ->
+        {to_string(security.id), api("/api/v1/securities/#{security.id}/metrics")}
+      end)
+
+    farthest_first = securities |> Enum.map(&to_string(&1.id))
+
+    for {tile, count, rest} <- [{"#dashboard-distance", 9, 3}, {"#dashboard-distance-2", 8, 4}] do
+      rows = Floki.find(doc, tile <> " [data-role='distance-row']")
+
+      assert Enum.map(rows, &hd(Floki.attribute(&1, "data-security-id"))) ==
+               Enum.take(farthest_first, count)
+
+      for row <- rows do
+        payload = metrics[hd(Floki.attribute(row, "data-security-id"))]
+        extremes = payload["metrics"]["distance_to_extremes"]
+
+        assert text(Floki.find(row, "th")) == payload["security_name"]
+        assert Floki.attribute(row, "th [title]", "title") == [payload["security_name"]]
+
+        assert text(Floki.find(row, "[data-role='distance-value']")) ==
+                 percent(extremes["distance_to_high_pct"])
+
+        assert text(Floki.find(row, "[data-role='distance-high']")) ==
+                 Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn ->
+                   Format.money(Decimal.new(extremes["high"]["close"]))
+                 end)
+
+        assert text(Floki.find(row, "[data-role='distance-drawdown']")) ==
+                 percent(payload["metrics"]["max_drawdown"]["365d"]["value"])
+      end
+
+      assert text(Floki.find(doc, tile <> " [data-role='distance-foot']")) ==
+               "#{rest} weitere in der Liste · Kurse in EUR"
+    end
+
+    # The bars: L's, from the track's start, the farthest at 90 %.
+    l_rows = Floki.find(doc, "#dashboard-distance [data-role='distance-row']")
+    distances = Enum.map(l_rows, &bar_distance(&1, metrics))
+    largest = distances |> Enum.map(&Decimal.abs/1) |> Enum.max(Decimal)
+
+    for {row, distance} <- Enum.zip(l_rows, distances) do
+      assert [bar] = Floki.find(row, "[data-anatomy='bar']")
+      assert hd(Floki.attribute(bar, "class")) =~ "widget-bar--from-start"
+      [fill] = Floki.find(bar, ".widget-bar__fill")
+
+      width =
+        distance
+        |> Decimal.abs()
+        |> Decimal.div(largest)
+        |> Decimal.mult(90)
+        |> Decimal.round(1)
+        |> Decimal.to_string(:normal)
+
+      assert Floki.attribute(fill, "style") == ["width: #{width}%"]
+      assert hd(Floki.attribute(fill, "class")) =~ "is-under"
+    end
+
+    assert Floki.find(doc, "#dashboard-distance-2 [data-anatomy='bar']") == []
+  end
+
+  defp bar_distance(row, metrics) do
+    payload = metrics[hd(Floki.attribute(row, "data-security-id"))]
+    Decimal.new(payload["metrics"]["distance_to_extremes"]["distance_to_high_pct"])
+  end
+
+  # User story (Sprint 39 R1):
+  # As the operator holding a security with no close in the last year,
+  # beside one quoted in another currency,
+  # I want its row to say that there is no high, and each high its own
+  # currency,
+  # so that a missing figure never reads as a zero and no amount reads in
+  # a currency it is not in.
+  #
+  # Acceptance criteria:
+  # - The security without a close stands last, its name whole, its high,
+  #   distance and largest drawdown „—“ as GET
+  #   /api/v1/securities/:id/metrics answers no high for it; its bar's
+  #   track is kept (so its row is as tall as the others) and draws no
+  #   fill, and is marked as having no figure.
+  # - With a dollar security listed, each high carries its own currency
+  #   and the footer's line names none.
+  test "„Abstand zum Hoch“ L: a security with no 52-week high, and highs in two currencies",
+       %{conn: conn} do
+    world = base_world()
+    today = Clock.today()
+    deposit!(world, "100000", Date.add(today, -420))
+
+    euro = create_security!(name: "Synthetic Euro Fund")
+
+    put_quotes!(euro, [
+      {Date.add(today, -400), "100"},
+      {Date.add(today, -200), "120"},
+      {today, "90"}
+    ])
+
+    buy!(world, euro, quantity: "1", price: "100", date: Date.add(today, -300))
+
+    dollar = create_security!(name: "Synthetic Dollar Fund", currency: "USD")
+
+    put_quotes!(dollar, [
+      {Date.add(today, -400), "50"},
+      {Date.add(today, -200), "60"},
+      {today, "57"}
+    ])
+
+    buy!(world, dollar, quantity: "1", price: "50", date: Date.add(today, -300))
+
+    unquoted = create_security!(name: "Synthetic Unquoted Bond")
+    buy!(world, unquoted, quantity: "1", price: "100", date: Date.add(today, -300))
+
+    {:ok, dashboard} =
+      Dashboards.create_dashboard(Actor.owner_ui(), %{
+        "name" => "Ohne Hoch",
+        "layout" => [%{"kind" => "distance_to_high", "size" => "L", "col" => 1, "row" => 1}]
+      })
+
+    {:ok, view, _html} = live(conn, "/dashboards/#{dashboard.id}")
+    render_async(view)
+    doc = view |> render() |> Floki.parse_document!()
+
+    none = api("/api/v1/securities/#{unquoted.id}/metrics")
+    assert none["metrics"]["distance_to_extremes"]["high"] == nil
+    assert none["metrics"]["distance_to_extremes"]["distance_to_high_pct"] == nil
+
+    rows = Floki.find(doc, "#dashboard-distance [data-role='distance-row']")
+
+    assert Enum.map(rows, &hd(Floki.attribute(&1, "data-security-id"))) ==
+             Enum.map([euro, dollar, unquoted], &to_string(&1.id))
+
+    [euro_row, dollar_row, unquoted_row] = rows
+
+    assert text(Floki.find(unquoted_row, "th")) == "Synthetic Unquoted Bond"
+
+    for role <- ~w(distance-high distance-value distance-drawdown) do
+      assert text(Floki.find(unquoted_row, "[data-role='#{role}']")) == "—"
+    end
+
+    assert [bar] = Floki.find(unquoted_row, "[data-anatomy='bar']")
+    assert hd(Floki.attribute(bar, "class")) =~ "is-none"
+    assert Floki.find(bar, ".widget-bar__fill") == []
+
+    assert text(Floki.find(euro_row, "[data-role='distance-high']")) ==
+             Format.money(Decimal.new("120")) <> " EUR"
+
+    assert text(Floki.find(dollar_row, "[data-role='distance-high']")) ==
+             Format.money(Decimal.new("60")) <> " USD"
+
+    assert Floki.find(doc, "#dashboard-distance [data-role='distance-foot']") == []
   end
 end

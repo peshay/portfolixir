@@ -849,12 +849,22 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   end
 
   # The share of the track the largest figure listed fills (the
-  # contribution table's `@bar_reach`).
+  # contribution table's `@bar_reach`); a bar from the track's start, which
+  # has the whole track for one side, twice that.
   @bar_reach Decimal.new(45)
+  @bar_reach_from_start Decimal.new(90)
 
   attr(:value, :any, required: true, doc: "the figure, a Decimal")
   attr(:largest, :any, required: true, doc: "the largest absolute figure listed")
   attr(:places, :integer, default: 2, doc: "the places the figure is displayed at")
+
+  attr(:zero, :atom,
+    values: [:centre, :start],
+    default: :centre,
+    doc:
+      "where the track's zero stands: its centre (a list of either sign), or its start (a list of one sign, „Abstand zum Hoch“)"
+  )
+
   attr(:class, :string, default: nil)
 
   @doc """
@@ -866,16 +876,36 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   (UX-DR7). A figure that reads zero at its places, or a list whose
   largest is zero, draws the track alone. Unlike `.drift-bar`, it is
   kept in the compact forms.
+
+  With `zero={:start}` (Sprint 39 R1; board 02 of
+  `ux-design-2026-12-10-sprint39/`, „Abstand zum Hoch“ L) the zero mark
+  stands at the track's start and the fill grows from it whatever its
+  sign, the largest listed at 90 %: for a list whose figures all have one
+  sign, so the whole track measures. A figure that is not a number (a
+  read that refused) keeps the track's place, unseen (`is-none`), so its
+  row is as tall as the others and no empty track reads as a zero.
   """
   def bar(assigns) do
+    reach = if assigns.zero == :start, do: @bar_reach_from_start, else: @bar_reach
+
     assigns =
       assign(assigns,
         side: bar_side(assigns.value, assigns.places),
-        width: bar_width(assigns.value, assigns.largest)
+        width: bar_width(assigns.value, assigns.largest, reach),
+        none: not is_struct(assigns.value, Decimal)
       )
 
     ~H"""
-    <span class={["widget-bar", @class]} aria-hidden="true" data-anatomy="bar"><span
+    <span
+      class={[
+        "widget-bar",
+        @zero == :start && "widget-bar--from-start",
+        @zero == :start && @none && "is-none",
+        @class
+      ]}
+      aria-hidden="true"
+      data-anatomy="bar"
+    ><span
         :if={@side && @width}
         class={["widget-bar__fill", @side]}
         style={"width: #{@width}%"}
@@ -893,20 +923,20 @@ defmodule PortfolixirWeb.Dashboard.Widget do
 
   defp bar_side(_value, _places), do: nil
 
-  defp bar_width(%Decimal{} = value, %Decimal{} = largest) do
+  defp bar_width(%Decimal{} = value, %Decimal{} = largest, reach) do
     if Decimal.eq?(largest, 0) do
       nil
     else
       value
       |> Decimal.abs()
       |> Decimal.div(Decimal.abs(largest))
-      |> Decimal.mult(@bar_reach)
+      |> Decimal.mult(reach)
       |> Decimal.round(1)
       |> Decimal.to_string(:normal)
     end
   end
 
-  defp bar_width(_value, _largest), do: nil
+  defp bar_width(_value, _largest, _reach), do: nil
 
   attr(:role, :string, default: nil, doc: "the S's `data-role`, on its figure's slot")
   slot(:figure, required: true, doc: "the figure, a `figure/1` without its sub line")

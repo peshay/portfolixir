@@ -356,7 +356,7 @@ msgstr "Wertpapiere"
 
 #: lib/portfolixir_web/field_label.ex:46
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:936
-#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:147
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:171
 #: lib/portfolixir_web/live/dashboard/widgets/positions.ex:234
 #: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:201
 #: lib/portfolixir_web/live/income_live.ex:620
@@ -19863,54 +19863,49 @@ msgid "as today's start page"
 msgstr "wie heute „/“"
 
 #: lib/portfolixir_web/live/dashboard/widgets/contribution.ex:169
-#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:163
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:203
 #, elixir-autogen, elixir-format
 msgid "%{count} more in the list"
 msgid_plural "%{count} more in the list"
 msgstr[0] "%{count} weiteres in der Liste"
 msgstr[1] "%{count} weitere in der Liste"
 
-#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:148
-#, elixir-autogen, elixir-format
-msgid "52-week high"
-msgstr "52-Wochen-Hoch"
-
-#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:138
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:162
 #, elixir-autogen, elixir-format
 msgid "Couldn't load the distances."
 msgstr "Die Abstände konnten nicht geladen werden."
 
-#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:149
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:173
 #, elixir-autogen, elixir-format
 msgid "Distance"
 msgstr "Abstand"
 
-#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:130
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:154
 #, elixir-autogen, elixir-format
 msgid "Distance: the latest close against the highest close of the last 365 days, latest ÷ high − 1. Largest drawdown: the deepest fall from a running peak within the same 365 days. Each from the security's own stored closes, split-adjusted, in its own currency; a day without a close is skipped, never filled. The per-security metrics read, GET /api/v1/securities/:id/metrics."
 msgstr "Abstand: der letzte Schlusskurs gegen den höchsten Schlusskurs der letzten 365 Tage, letzter ÷ Hoch − 1. Größter Rückgang: der tiefste Fall von einem laufenden Hoch innerhalb derselben 365 Tage. Jeweils aus den eigenen gespeicherten Schlusskursen des Wertpapiers, splitbereinigt, in seiner eigenen Währung; ein Tag ohne Schlusskurs wird übersprungen, nie aufgefüllt. Die Kennzahlen-Lesung je Wertpapier, GET /api/v1/securities/:id/metrics."
 
-#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:150
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:174
 #, elixir-autogen, elixir-format
 msgid "Largest drawdown"
 msgstr "Größter Rückgang"
 
-#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:173
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:213
 #, elixir-autogen, elixir-format
 msgid "Largest drawdown %{value}"
 msgstr "Größter Rückgang %{value}"
 
-#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:141
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:165
 #, elixir-autogen, elixir-format
 msgid "No security held in this view."
 msgstr "Kein Wertpapier in dieser Ansicht im Bestand."
 
-#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:126
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:149
 #, elixir-autogen, elixir-format
 msgid "Securities →"
 msgstr "Wertpapiere →"
 
-#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:133
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:157
 #, elixir-autogen, elixir-format
 msgid "The securities the view holds today; a figure that needs more closes than are stored reads —. Sorted by the distance; it states where a price stands, nothing more."
 msgstr "Die Wertpapiere, die die Ansicht heute hält; eine Zahl, die mehr Schlusskurse braucht, als gespeichert sind, zeigt —. Nach dem Abstand sortiert; sie sagt, wo ein Kurs steht, nicht mehr."
@@ -21075,3 +21070,19 @@ msgstr "Höchste · in EUR"
 #, elixir-autogen, elixir-format
 msgid "Lowest · in EUR"
 msgstr "Niedrigste · in EUR"
+
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:172
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:185
+#, elixir-autogen, elixir-format
+msgid "52W high"
+msgstr "52W-Hoch"
+
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:193
+#, elixir-autogen, elixir-format
+msgid "max. drawdown"
+msgstr "max. Rückgang"
+
+#: lib/portfolixir_web/live/dashboard/widgets/distance_to_high.ex:203
+#, elixir-autogen, elixir-format
+msgid "prices in %{currency}"
+msgstr "Kurse in %{currency}"
