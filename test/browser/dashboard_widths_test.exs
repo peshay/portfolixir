@@ -127,6 +127,9 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   target of a tile — its ⓘ and ⋯, its footer links, its switch and
   #   its row links — 44 px each way here too (the S39 closing act, the
   #   A11y lens's finding 2), measured in every window.
+  # - In both narrow classes a list's row text and a table's body cells
+  #   at 15 px or more, the phone's type step (16 px, a second line 15;
+  #   the S39 closing act, the design critic's finding 5).
   # - One content: on the starter „Überblick“ (the starters' only sized
   #   tiles; the other four hold sections) and on four size dashboards
   #   holding every registered kind in every grid size it takes, every
@@ -193,6 +196,12 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     # A tile's own targets, measured in every window of the two units
     # (the S39 closing act, the A11y lens's finding 2).
     assert Enum.all?(measured["two_units"], &(&1["tile_taps"] > 0))
+
+    # A list's and a table's body text, measured in both classes (the S39
+    # closing act, the design critic's finding 5).
+    for class <- ~w(one_column two_units) do
+      assert measured[class] |> Enum.map(& &1["bodies"]) |> Enum.sum() > 0, class
+    end
 
     assert length(measured["wide_items"]) == 11
     assert measured["spill_tiles"] == 6 * sized

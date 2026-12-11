@@ -21236,3 +21236,96 @@ a.widget-row:hover .widget-row__label {
   }
 }
 /* --- S39 closing act: tap rows end --- */
+
+/* --- S39 closing act: the phone's type in lists and tables begin --- */
+/* A list's rows and a table's body off the grid in the phone's type step
+   (the S39 closing act, the design critic's finding 5): ADR-0062's
+   amendment of 2026-12-10, point 6, and DESIGN.md's amendment of
+   2026-12-11, rule 6, keep text of 16 px in both narrow classes. Since W1
+   and W6 drew a tile's one form there, „Tops und Flops“ L and M,
+   „Beitrag je Position“ L, „Allokation und Drift“ L, „Crashes im
+   Vergleich“ L, „Wertentwicklung nach Kategorien“ XL, „Datenqualität“ L
+   and the M lists of „Fällig“, „Abseits des Ziels“ and „Datenqualität“
+   kept the grid's 12.5 to 14 px. A row's first line is 16 px here, its
+   second line 13 to 15 px; a tile off the grid is as high as its
+   content, so a row grows with its type. The 12-column grid keeps its
+   own. */
+@container dashboard (width < 720px) {
+  /* „Tops und Flops“ L, „Beitrag je Position“ L: the name and the figure;
+     the marks under them at 13 px. */
+  .dashboard-widget .widget-row.widget-row--signed,
+  .dashboard-widget .widget-row--signed .widget-row__figure {
+    font-size: 16px;
+  }
+
+  .dashboard-widget .widget-row--signed .widget-row__sub {
+    font-size: 13px;
+  }
+
+  /* The lists of an M. */
+  .dashboard-widget .widget-mlist,
+  .dashboard-widget .widget-mlist.widget-findings,
+  .dashboard-widget .widget-mlist.widget-due {
+    font-size: 16px;
+  }
+
+  /* „Allokation und Drift“ L: the categories and their figures, the
+     deeper rows; „≈ zum Soll“ at a second line's 15 px. */
+  .dashboard-widget .widget-drift-table tbody :is(th, td),
+  .dashboard-widget .widget-drift-deeper__row {
+    font-size: 16px;
+  }
+
+  .dashboard-widget .widget-drift-table tbody .widget-drift-table__to-target,
+  .dashboard-widget .widget-drift-deeper__to-target {
+    font-size: 15px;
+  }
+
+  /* Its table on one line in a body of 404 to 480 px (the two units at
+     600 × 390, a body of 434 px): its five columns at 15 px, the cells
+     padding 4 px a side as on the narrower grid, so its figures stay
+     inside the tile in either font. */
+  @container tile (404px <= width < 480px) {
+    .dashboard-widget .widget-drift-table tbody :is(th, td) {
+      font-size: 15px;
+    }
+
+    .dashboard-widget .widget-drift-table th,
+    .dashboard-widget .widget-drift-table td {
+      padding-right: 4px;
+      padding-left: 4px;
+    }
+  }
+
+  /* „Crashes im Vergleich“ L: the windows and their figures; the dates
+     under a window at 13 px. */
+  .dashboard-widget .widget-crash-table tbody :is(th, td) {
+    font-size: 16px;
+  }
+
+  .dashboard-widget .widget-crash-table__dates {
+    font-size: 13px;
+  }
+
+  /* „Wertentwicklung nach Kategorien“ XL: its legend's rows, the name
+     at 16 px, its three figures at 15, the cells padding 4 px a side, so
+     the four columns stand inside a 307 px body in either font. */
+  .dashboard-widget .stack-legend tbody td {
+    font-size: 16px;
+  }
+
+  .dashboard-widget .stack-legend tbody td.num {
+    font-size: 15px;
+  }
+
+  .dashboard-widget .stack-legend :is(th, td) {
+    padding-right: 4px;
+    padding-left: 4px;
+  }
+
+  /* „Datenqualität“ L: each finding's counted sentence. */
+  .dashboard-widget .widget-findings--full .widget-findings__text {
+    font-size: 16px;
+  }
+}
+/* --- S39 closing act: the phone's type in lists and tables end --- */

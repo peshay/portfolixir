@@ -154,6 +154,23 @@ const TAP_TARGETS = [
   ROW_LINK
 ];
 const WIDGETS_TAP_TARGETS = ["[data-role='add-widget']"];
+// The phone's type of a list's or a table's body off the grid: a list
+// row's text, a table's body cells (the S39 closing act, the design
+// critic's finding 5: ADR-0062's amendment of 2026-12-10, point 6, and
+// DESIGN.md's amendment of 2026-12-11, rule 6, keep text of 16 px in both
+// narrow classes, a second line 15 px at least, never 13; the one form
+// drew several lists and tables in the grid's 12 to 14 px). Each row's
+// largest shown text is held at BODY_TYPE px or more, so a second line
+// under it may stay smaller.
+const BODY_TYPE = 15;
+const BODY_TEXTS = [
+  ".widget-row--signed .widget-row__label",
+  ".widget-row--signed > .widget-row__figure",
+  ".widget-mlist > li > *",
+  ".widget-findings--full .widget-findings__text",
+  ".widget-drift-deeper__row",
+  "table tbody tr"
+];
 // A tile's own targets, held in the two units too: ADR-0062's amendment
 // of 2026-12-10, point 6, keeps targets of 44 px in both narrow classes
 // (the S39 closing act, the A11y lens's finding 2). The dashboard's bar
@@ -698,7 +715,7 @@ const byReading = (tiles) => [...tiles].sort((a, b) => a.row - b.row || a.col - 
 // reads each tile's content alone (the grid's width, for one content).
 function measureNarrow(page, { light = false, roots = COMPACT_ROOTS, targets = TAP_TARGETS } = {}) {
   return page.evaluate(
-    ({ light, roots, targets, floor, sized }) => {
+    ({ light, roots, targets, floor, sized, bodyTexts }) => {
       const shown = (e) => e.getClientRects().length > 0 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
       const path = (el) => {
         const parts = [];
@@ -907,6 +924,32 @@ function measureNarrow(page, { light = false, roots = COMPACT_ROOTS, targets = T
           }
         }
       }
+      // A list's or a table's body text in a sized tile, by its own size.
+      const bodies = [];
+      if (!light) {
+        for (const selector of bodyTexts) {
+          for (const el of document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget " + selector)) {
+            const tile = el.closest(".dashboard-widget");
+            if (!sized.includes(tile.dataset.size) || !shown(el) || clipped(el)) continue;
+            // Its largest shown text: a row's first line and the second
+            // line under it are read by the larger.
+            let size = 0;
+            const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+            for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+              const parent = node.parentElement;
+              if (!node.textContent.trim() || !shown(parent) || clipped(parent)) continue;
+              size = Math.max(size, parseFloat(getComputedStyle(parent).fontSize));
+            }
+            if (size === 0) continue;
+            bodies.push({
+              selector,
+              size,
+              text: el.textContent.replace(/\s+/g, " ").trim().slice(0, 30),
+              tile: tile.id
+            });
+          }
+        }
+      }
       const gs = grid ? getComputedStyle(grid) : null;
       return {
         vw: window.innerWidth,
@@ -921,10 +964,11 @@ function measureNarrow(page, { light = false, roots = COMPACT_ROOTS, targets = T
         tiles,
         texts,
         small,
-        taps
+        taps,
+        bodies
       };
     },
-    { light, roots, targets, floor: FLOOR, sized: SIZED }
+    { light, roots, targets, floor: FLOOR, sized: SIZED, bodyTexts: BODY_TEXTS }
   );
 }
 
@@ -991,6 +1035,12 @@ function narrowRules(m, at, cls) {
     const t = s.tile && keys.get(s.tile);
     if (t && t.sized) mine(t, "holds " + message);
     else errors.push(at + ": " + message);
+  }
+  // The phone's type in a list's and a table's body, in both classes.
+  for (const b of m.bodies || []) {
+    if (b.size < BODY_TYPE) {
+      mine(keys.get(b.tile), "draws a body text at " + b.size + " px, under the phone's " + BODY_TYPE + ": " + JSON.stringify(b.text) + " (" + b.selector + ")");
+    }
   }
   // Every target in the one column; a tile's own targets in the two
   // units too, as ADR-0062's amendment of 2026-12-10, point 6, asks of
@@ -1140,6 +1190,7 @@ async function narrowWalk(browser, dashboards) {
           switch_taps: m.taps.filter((q) => q.selector === SWITCH_TARGET).length,
           row_links: m.taps.filter((q) => q.selector === ROW_LINK).length,
           tile_taps: m.taps.filter((q) => TILE_TARGETS.includes(q.selector)).length,
+          bodies: m.bodies.length,
           units: m.tiles.map((t) => t.units).join("")
         });
       });
@@ -1161,6 +1212,7 @@ async function narrowWalk(browser, dashboards) {
         tiles: m.tiles.length,
         texts: m.texts,
         tile_taps: m.taps.filter((q) => TILE_TARGETS.includes(q.selector)).length,
+        bodies: m.bodies.length,
         units: m.tiles.map((t) => t.units).join("")
       });
     });
