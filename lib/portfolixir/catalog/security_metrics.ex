@@ -80,6 +80,45 @@ defmodule Portfolixir.Catalog.SecurityMetrics do
     end
   end
 
+  @doc """
+  The moving averages of `windows` as series over the security's whole stored
+  history up to `as_of` — `{:ok, %{n => %{points, observations, required}}}`,
+  or `{:error, :not_found}` (ADR-0047, amendment of 2026-12-12, point 2).
+
+  Each series is `Portfolixir.Engines.PriceMetrics.sma_series/3` over the
+  series `for_security/2` reads, so its last point is that read's `sma_n`.
+  `points` are `%{date, value}` in decimals, one per close from the `n`-th on
+  (`[]` when the history holds fewer than `n` closes); `observations` is how
+  many closes the history holds and `required` the `n` a point needs, the
+  two counts the `sma_n` figure carries. The chart cuts the series to the
+  range it shows; the API does not serve it (point 3).
+
+  Options: `:as_of`, as `for_security/2`.
+  """
+  @spec sma_series(integer(), [pos_integer()], keyword()) ::
+          {:ok, %{pos_integer() => map()}} | {:error, :not_found}
+  def sma_series(security_id, windows, opts \\ []) when is_integer(security_id) do
+    case Repo.one(from(s in Security, where: s.id == ^security_id)) do
+      nil ->
+        {:error, :not_found}
+
+      %Security{} = security ->
+        as_of = Keyword.get(opts, :as_of, Clock.today())
+        points = series(security, as_of)
+        observations = PriceMetrics.closes_read(points, as_of)
+
+        {:ok,
+         Map.new(windows, fn n ->
+           {n,
+            %{
+              points: PriceMetrics.sma_series(points, n, as_of),
+              observations: observations,
+              required: n
+            }}
+         end)}
+    end
+  end
+
   defp compute(%Security{} = security, %Date{} = as_of) do
     # Served through the derived-value axis (ADR-0039) as the
     # `:security_metrics` analytic. At the registry's `:none` lifetime this is

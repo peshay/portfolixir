@@ -460,4 +460,68 @@ defmodule Portfolixir.Engines.PriceMetricsTest do
     refute rich.volatility["30d"].insufficient_data
     assert thin.volatility["30d"].insufficient_data
   end
+
+  # User story (S40 S2, #1529, R-025; ADR-0047, amendment of 2026-12-12,
+  # point 2):
+  # As the operator reading a security's chart on any range,
+  # I want its moving averages computed over the stored history by the rule
+  # of the `sma_n` figure,
+  # so that a 6M chart draws its 200-day average and the line ends at the
+  # figure the grid under it states.
+  #
+  # Acceptance criteria:
+  # - The SMA of window n on day D is the mean of the n newest closes up to
+  #   D, in decimals at scale 6; a day with fewer than n closes before it
+  #   has no point, so the series starts on the n-th close.
+  # - The series' last point is the `sma_n` value `compute/2` answers.
+  # - The series reads what `compute/2` reads: closes after `as_of` and
+  #   closes of zero or below are not read, and the input's order is not
+  #   assumed.
+  # - Fewer than n closes answer no point at all.
+  test "S2: the SMA series of a window follows the rule of its sma_n figure" do
+    closes = for i <- 0..259, do: Integer.to_string(100 + rem(i * 37, 53))
+    points = series(closes)
+
+    for n <- [3, 50, 200] do
+      sma_series = PriceMetrics.sma_series(Enum.shuffle(points), n, @as_of)
+
+      assert length(sma_series) == length(points) - n + 1
+      assert hd(sma_series).date == Enum.at(points, n - 1).date
+      assert List.last(sma_series).date == @as_of
+
+      for {point, offset} <- Enum.with_index(sma_series) do
+        window = Enum.slice(points, offset, n)
+        sum = window |> Enum.map(& &1.close) |> Enum.reduce(&Decimal.add/2)
+        expected = sum |> Decimal.div(Decimal.new(n)) |> Decimal.round(6)
+
+        assert point.date == List.last(window).date
+        assert Decimal.equal?(point.value, expected)
+      end
+    end
+
+    metrics = PriceMetrics.compute(points, @as_of)
+
+    for {n, figure} <- [{50, metrics.sma_50}, {200, metrics.sma_200}] do
+      last = points |> PriceMetrics.sma_series(n, @as_of) |> List.last()
+      assert Decimal.to_string(last.value, :normal) == Decimal.to_string(figure.value, :normal)
+    end
+  end
+
+  test "S2: the SMA series reads only what compute/2 reads, and nothing below n closes" do
+    later = %{date: Date.add(@as_of, 1), close: Decimal.new("999")}
+    zero = %{date: Date.add(@as_of, -1), close: Decimal.new("0")}
+    points = series(["10", "20", "30", "40"]) |> List.replace_at(2, zero)
+
+    assert [first, last] = PriceMetrics.sma_series([later | points], 2, @as_of)
+
+    # The zero close is not a price: 10 and 20, then 20 and 40.
+    assert first.date == Date.add(@as_of, -2)
+    assert_decimal(first.value, "15")
+    assert last.date == @as_of
+    assert_decimal(last.value, "30")
+    assert PriceMetrics.closes_read([later | points], @as_of) == 3
+
+    assert PriceMetrics.sma_series(flat(49), 50, @as_of) == []
+    assert PriceMetrics.sma_series([], 50, @as_of) == []
+  end
 end
