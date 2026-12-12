@@ -2399,12 +2399,15 @@ figures gain a form for a figure they cannot fully state.
   Depot Süd“ (English "1 of 2 depots, without Depot Süd"). Under
   „Unrealisiert“ it takes the place of „gegen den Durchschnittseinstand“,
   after the percent: „+100,00“ over „+10,0 % · 1 von 2 Depots, ohne Depot
-  Süd“, the percent over the cost of the depots counted. Under „Wert“ it
-  names the depots without a price, so the tile prints the priced depots'
-  value where it printed „—“, as the footer already did. More than three
-  depots read as three names and the rest counted: „Depot A, Depot B,
-  Depot C und 2 weitere“. A security with no depot that has a cost reads
-  „—“ under „Unrealisiert“ with the same sub-line.
+  Süd“, the percent over the cost of the depots counted. No depot
+  sub-line stands under „Wert“: the price is one per security, so the
+  value counts every depot or reads „—“. A security with no price reads
+  „—“ under „Wert“ and „Unrealisiert“ without the depot sub-line (the
+  closing act of Sprint 40); the „Bestände“ tab's note says that no price
+  is known. More than three depots read as three names and the rest
+  counted: „Depot A, Depot B, Depot C und 2 weitere“. A security with a
+  price and no depot that has a cost reads „—“ under „Unrealisiert“ with
+  the same sub-line.
 
 ### Custom range popover *(C5-A, issue 801)*
 

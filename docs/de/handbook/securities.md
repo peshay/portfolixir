@@ -1402,10 +1402,12 @@ aus und sagt das: unter der Tabelle **Bestände** nennt ein Hinweis das Depot
 („1 Position fehlt im unrealisierten Ergebnis — für sie ist kein Einstand in
 USD herleitbar: Depot Süd.“), und unter der Zahl der Übersicht sagt eine
 Zeile nach dem Prozentsatz, statt „gegen den Durchschnittseinstand“, was die
-Zahl zählt: „1 von 2 Depots, ohne Depot Süd“. Dieselbe Zeile steht unter
-**Wert**, wenn ein Depot gar keinen Preis hat, sodass die Kachel den Wert der
-bepreisten Depots zeigt, wo sie „—“ zeigte. Mehr als drei Depots werden als
-drei genannt und gezählt („Depot A, Depot B, Depot C und 2 weitere“). Die
+Zahl zählt: „1 von 2 Depots, ohne Depot Süd“. Unter **Wert** steht keine
+solche Zeile: ein Wertpapier hat einen Preis für alle seine Depots, also
+zählt der Wert jedes Depot oder liest, ist kein Preis bekannt, „—“. Ohne
+Preis liest auch das unrealisierte Ergebnis „—“, ohne Depot-Zeile, und der
+Hinweis des Reiters **Bestände** sagt, dass für das Wertpapier kein Preis
+bekannt ist. Mehr als drei Depots werden als drei genannt und gezählt („Depot A, Depot B, Depot C und 2 weitere“). Die
 Zeile **Gesamt** zeigt jetzt auch den Prozentsatz der Summe in ihrer Spalte
 „%“, oder den Strich „Keine Rendite: keine Kostenbasis“, wo das Ergebnis auf
 keinem Einstand steht. Ohne ein Depot mit Einstand liest das Ergebnis „—“,
