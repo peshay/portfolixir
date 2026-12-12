@@ -490,7 +490,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   # "how much am I up" in both units whichever line is displayed.
   defp chart_series(series, currency, mode, overlays) do
     lookups =
-      Enum.map(overlays, &{&1.label, Map.new(&1.points, fn p -> {p.date, p.fraction} end)})
+      Enum.map(overlays, fn overlay ->
+        {overlay.label, Map.new(overlay.points, &{&1.date, &1.cumulative_return}),
+         Performance.benchmark_since(overlay.comparison)}
+      end)
 
     base =
       case value_base(series) do
@@ -532,14 +535,39 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   defp value_label(_mode, value, _first, currency), do: "#{Format.money(value)} #{currency}"
 
   # The crosshair tooltip names each benchmark's bought-once return on the
-  # hovered day, after the portfolio's own pair (ADR-0046 §4).
+  # hovered day, after the portfolio's own pair (ADR-0046 §4): the
+  # comparison's `cumulative_return`, the figure the card and the API end
+  # on, never the drawn level; a late benchmark names the close it counts
+  # from (ADR-0046's amendment of 2026-12-12, point 2; board 01 ② A).
   defp overlay_labels(lookups, date) do
-    Enum.map_join(lookups, "", fn {name, by_date} ->
+    Enum.map_join(lookups, "", fn {name, by_date, since} ->
       case Map.get(by_date, date) do
-        %Decimal{} = fraction -> " · #{name} #{signed_percent(fraction)}%"
+        %Decimal{} = value -> " · #{name} #{signed_percent(value)}%" <> since_label(since)
         nil -> ""
       end
     end)
+  end
+
+  defp since_label(nil), do: ""
+  defp since_label(%Date{} = since), do: " " <> gettext("since %{date}", date: Format.date(since))
+
+  @doc """
+  The help text's line for each late benchmark of `comparisons`: bought
+  once on its own first close, which is later than the period's start
+  (ADR-0046's amendment of 2026-12-12, point 5). None for a benchmark that
+  covers the period. Wealth's card ⓘ and the dashboard section's ⓘ print
+  them.
+  """
+  @spec late_benchmark_lines([map()]) :: [String.t()]
+  def late_benchmark_lines(comparisons) do
+    for comparison <- comparisons,
+        %Date{} = since <- [Performance.benchmark_since(comparison)] do
+      gettext(
+        "%{name} is bought once on its first close, %{date}, later than the period's start.",
+        name: comparison_name(comparison.benchmark),
+        date: Format.date(since)
+      )
+    end
   end
 
   # The selectors the BenchmarkScope plug remembered, resolved against the
@@ -702,10 +730,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
     Enum.map(points, fn point ->
       fraction = anchor |> Decimal.mult(Decimal.add(1, point.cumulative_return)) |> Decimal.sub(1)
 
+      # The line reads the drawn level (`fraction`, `value`: geometry, point
+      # 1 of ADR-0046's amendment of 2026-12-12); the tooltip the
+      # comparison's own `cumulative_return` (point 2).
       %{
         date: point.date,
         fraction: fraction,
-        value: Decimal.to_float(Decimal.mult(fraction, 100))
+        value: Decimal.to_float(Decimal.mult(fraction, 100)),
+        cumulative_return: point.cumulative_return
       }
     end)
   end
@@ -778,6 +810,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
       <:info>
         <%= gettext("The view's daily walk over the widget's period, as Wealth's chart reads it: GET /api/v1/performance, at a level GET /api/v1/performance/bands, the benchmarks GET /api/v1/performance/benchmark (bought once, from the period's start).") %>
       </:info>
+      <:info :for={line <- late_benchmark_lines(@comparisons)}><%= line %></:info>
       <:switch>
         <.series_toggle
           mode={@state.mode}

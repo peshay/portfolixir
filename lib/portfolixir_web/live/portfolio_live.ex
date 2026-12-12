@@ -2022,6 +2022,13 @@ defmodule PortfolixirWeb.PortfolioLive do
                   "Savings plan: the period's opening value and every deposit or withdrawal invested into the benchmark on the same days at that day's price, without fees or taxes; the figure is the actual end value minus that. Bought once: the period's TTWROR against the benchmark held throughout. Pairs read portfolio vs benchmark; flows before the benchmark's first priced day enter through the opening value."
                 ) %>
                 <span class="benchmark-costs__info"><%= costs_paid_info(@active_view_id) %></span>
+                <%!-- S40 V2 (ADR-0046's amendment of 2026-12-12, point 5):
+                     a late benchmark is bought once on its first close. --%>
+                <span
+                  :for={line <- PerformanceSection.late_benchmark_lines(@comparisons)}
+                  class="benchmark-costs__info"
+                  data-role="benchmark-late-basis"
+                ><%= line %></span>
               </p>
             </details>
           </article>

@@ -12,6 +12,7 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
   alias Portfolixir.Classifications
   alias Portfolixir.WorldFixtures
   alias PortfolixirWeb.BenchmarkScope
+  alias PortfolixirWeb.Dashboard.Widgets.PerformanceSection
   alias PortfolixirWeb.Format
 
   # The instance on loopback, where the browser labels every request it
@@ -88,6 +89,13 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
     assert has_element?(view, "[data-role='perf-summary-table'] th", "2.00 % p.a.")
     assert has_element?(view, "#performance-figure svg[aria-label*='Bench ETF']")
     assert has_element?(view, "#tip-benchmark", "Savings plan")
+
+    # S40 V2: a benchmark that covers the period names no day, in the
+    # tooltip and in the ⓘ: its return counts from the period's start.
+    tooltip = last_tooltip(html, "performance-figure")
+    assert tooltip =~ "Bench ETF +10.0%"
+    refute tooltip =~ "since"
+    refute has_element?(view, "#tip-benchmark", "first close")
 
     # The overlays and their legend on the TTWROR chart.
     assert html =~ ~s(class="chart-benchmark-1")
@@ -326,9 +334,18 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
   # - The row carries "from <date> — 1 earlier flow enters through the
   #   opening value" with the covered window's first day.
   # - The overlay is drawn, with its legend entry and its table column.
+  # - S40 V2 (ADR-0046's amendment of 2026-12-12, points 2 and 5; board 01
+  #   ② A): the portfolio stands at +5 % on the benchmark's first close.
+  #   The tooltip's figure on the last day is the benchmark's return,
+  #   +10.0% since that close, the card's and GET
+  #   /api/v1/performance/benchmark's benchmark_return, not the drawn
+  #   level +15.5%; on Wealth and on a dashboard's section, whose ⓘ (and
+  #   Wealth's card ⓘ) names the first close.
   test "a benchmark quoted late shows the covered-window note and an anchored overlay",
        %{conn: conn} do
     world = seed_world()
+    # The portfolio has moved before the benchmark's first quote: +5 %.
+    WorldFixtures.put_quotes!(world.held, [{Date.add(world.today, -16), "105"}])
     late = WorldFixtures.create_security!(name: "Late Bench", ticker: "LATE")
     {:ok, late} = Catalog.update_security(Actor.owner_ui(), late, %{is_benchmark: true})
     first_quote = Date.add(world.today, -15)
@@ -347,6 +364,118 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
     assert html =~ ~s(class="chart-benchmark-1")
     assert has_element?(view, "[data-role='benchmark-legend']", "Late Bench")
     assert has_element?(view, "[data-role='perf-summary-table'] th", "Late Bench")
+
+    api =
+      conn
+      |> recycle()
+      |> put_req_header("accept", "application/json")
+      |> put_req_header("authorization", "Bearer test-api-token")
+      |> get("/api/v1/performance/benchmark", %{
+        "benchmark" => "security:#{late.id}",
+        "period" => "1y"
+      })
+      |> json_response(200)
+      |> get_in(["data", "bought_once", "benchmark_return"])
+
+    figure = Format.signed_percent(Decimal.new(api)) <> "%"
+    assert figure == "+10.0%"
+    assert has_element?(view, "#kpi-benchmark [data-role='benchmark-bought-once']", figure)
+
+    tooltip = last_tooltip(html, "performance-figure")
+    assert tooltip =~ "Late Bench #{figure} since #{Format.date(first_quote)}"
+    refute tooltip =~ "+15.5%"
+
+    assert has_element?(
+             view,
+             "#tip-benchmark",
+             "Late Bench is bought once on its first close, #{Format.date(first_quote)}"
+           )
+
+    {:ok, _dashboard} =
+      Portfolixir.Dashboards.create_dashboard(Actor.owner_ui(), %{
+        "name" => "V2",
+        "layout" => [%{"kind" => "performance", "size" => "row", "col" => 1, "row" => 1}]
+      })
+
+    {:ok, dashboard, _html} = live(conn, "/?benchmark[]=security:#{late.id}")
+    section = render_async(dashboard)
+    [tooltip] = Enum.take(section_tooltips(section), 1)
+    assert tooltip =~ "Late Bench #{figure} since #{Format.date(first_quote)}"
+
+    assert has_element?(
+             dashboard,
+             "#dashboard-performance-section [data-role='section-info']",
+             "Late Bench is bought once on its first close, #{Format.date(first_quote)}"
+           )
+  end
+
+  # The crosshair tooltip's text on the chart's last day: the last point
+  # of the payload of the chart inside the figure `id`.
+  defp last_tooltip(html, id) do
+    html
+    |> LazyHTML.from_document()
+    |> LazyHTML.query("##{id} script[data-chart-payload]")
+    |> Enum.map(&(&1 |> LazyHTML.text() |> Jason.decode!()))
+    |> hd()
+    |> Map.fetch!("points")
+    |> List.last()
+    |> Enum.at(1)
+  end
+
+  # The last tooltip of every chart in the dashboard's performance section.
+  defp section_tooltips(html) do
+    html
+    |> LazyHTML.from_document()
+    |> LazyHTML.query("#dashboard-performance-section script[data-chart-payload]")
+    |> Enum.map(&(&1 |> LazyHTML.text() |> Jason.decode!()))
+    |> Enum.reject(&(&1["points"] == []))
+    |> Enum.map(&(&1["points"] |> List.last() |> Enum.at(1)))
+  end
+
+  # User story (S40 V2; ADR-0046's amendment of 2026-12-12, point 1):
+  # As the operator comparing two lines,
+  # I want a late benchmark drawn from the portfolio's level on its first
+  # close, as before,
+  # so that the lines compare from that day while the tooltip prints the
+  # benchmark's own return.
+  #
+  # Acceptance criteria:
+  # - Each overlay point carries the drawn level (fraction and the chart's
+  #   float value), unchanged: (1 + 0.05) x (1 + 0.1) - 1 = 0.155, 15.5;
+  #   and the comparison's cumulative_return, 0.1, which the line does not
+  #   read.
+  test "a late benchmark's drawn line keeps its level; its point carries the return" do
+    series = [
+      %{date: ~D[2025-11-27], cumulative_ttwror: Decimal.new("0.02")},
+      %{date: ~D[2025-11-28], cumulative_ttwror: Decimal.new("0.05")},
+      %{date: ~D[2025-12-31], cumulative_ttwror: Decimal.new("0.155")}
+    ]
+
+    comparison = %{
+      benchmark: %{kind: :security, name: "Late Bench"},
+      requested_window: %{start_date: ~D[2025-10-01]},
+      window: %{start_date: ~D[2025-11-29], rebase_day: ~D[2025-11-28]},
+      bought_once: %{
+        series: [
+          %{date: ~D[2025-11-29], cumulative_return: Decimal.new("0")},
+          %{date: ~D[2025-12-31], cumulative_return: Decimal.new("0.1")}
+        ]
+      }
+    }
+
+    assert [%{points: [first, last], label: "Late Bench"}] =
+             PerformanceSection.benchmark_overlays(
+               "ttwror",
+               [comparison],
+               series
+             )
+
+    assert Decimal.equal?(first.fraction, Decimal.new("0.05"))
+    assert first.value == 5.0
+    assert Decimal.equal?(last.fraction, Decimal.new("0.155"))
+    assert last.value == 15.5
+    assert Decimal.equal?(first.cumulative_return, Decimal.new("0"))
+    assert Decimal.equal?(last.cumulative_return, Decimal.new("0.1"))
   end
 
   # User story (Sprint 19 PR γ U3, the sweep):
@@ -376,6 +505,18 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
 
     assert coverage =~ "ab #{day} —"
     refute coverage =~ Date.to_iso8601(Date.add(first_quote, 1))
+
+    # S40 V2: the tooltip and the ⓘ name the first close in German too.
+    first_close = PortfolixirWeb.Format.date(first_quote, "de")
+
+    assert last_tooltip(render(view), "performance-figure") =~
+             "Late Bench +10,0% seit #{first_close}"
+
+    assert has_element?(
+             view,
+             "#tip-benchmark",
+             "Late Bench wird einmal zu seinem ersten Kurs am #{first_close} gekauft"
+           )
   end
 
   # The seed world plus costs in the window: a buy's fee and tax legs, a
