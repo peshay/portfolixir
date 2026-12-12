@@ -492,6 +492,8 @@ defmodule PortfolixirWeb.ViewScopeTest do
     # Acceptance criteria:
     # - An event after the deletion reloads the figures under Everything.
     # - A small notice explains the fallback; the error toast never shows.
+    # - The view switcher no longer offers the deleted view (S40 closing
+    #   act).
     test "an event after view deletion degrades to Everything with a notice", %{conn: conn} do
       world = world()
       # Issue 792: the sync control sits inside the missing-FX note, so the
@@ -552,6 +554,7 @@ defmodule PortfolixirWeb.ViewScopeTest do
       assert html =~ "The selected view no longer exists"
       refute html =~ "Couldn&#39;t load the wealth figures."
       refute html =~ "Scoped to view: Doomed"
+      refute has_element?(lv, "#view-switch-#{doomed.id}")
 
       # The header's total, securities and cash are Everything's, each the
       # figure GET /api/v1/valuation answers.

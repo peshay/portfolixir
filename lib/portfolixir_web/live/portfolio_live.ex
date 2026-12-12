@@ -1332,6 +1332,9 @@ defmodule PortfolixirWeb.PortfolioLive do
     else
       socket
       |> assign(active_view: nil, active_view_id: nil, view_gone_notice: true)
+      # The switcher offers the views that exist now (S40 closing act),
+      # not the deleted one the mount read.
+      |> assign(:views, Buckets.list_views())
       |> assign(
         valuation: nil,
         two_scales: [],
