@@ -70,6 +70,53 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
   # A figure a reader could check, with its twin and its pin, or the reason
   # it has none.
   @figures %{
+    {"lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex", "cash_preview/1"} => [
+      twin:
+        "the cash account merge preview's difference between keeping and removing " <>
+          "the equal bookings (in its template): GET " <>
+          "/api/v1/cash_accounts/:id/merge_preview, the two outcomes' balance apart; " <>
+          "balances as of today",
+      pin:
+        {"test/portfolixir_web/live/accounts_merge_live_test.exs",
+         "the balances and their difference are the merge preview's outcomes"}
+    ],
+    {"lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex", "depot_collapse_effects/1"} =>
+      [
+        twin:
+          "GET /api/v1/securities_accounts/:id/merge_preview other_depots[] " <>
+            "quantity_after − quantity_before of the \"true\" outcome; holdings as of today",
+        pin:
+          {"test/portfolixir_web/live/accounts_merge_live_test.exs",
+           "a collapse's change in a third depot is the merge preview's other_depots"}
+      ],
+    {"lib/portfolixir_web/live/securities/merge_preview.ex", "body/1"} => [
+      twin:
+        "the security merge preview's difference between keeping and removing the " <>
+          "equal bookings, in shares (in its template): GET " <>
+          "/api/v1/securities/:id/merge_preview, the two outcomes' after quantities " <>
+          "summed and taken apart; holdings as of today",
+      pin:
+        {"test/portfolixir_web/live/securities_merge_live_test.exs",
+         "the holdings sum and its difference are the merge preview's outcomes"}
+    ],
+    {"lib/portfolixir_web/live/securities/merge_preview.ex", "sum/2"} => [
+      twin:
+        "GET /api/v1/securities/:id/merge_preview positions[] quantities, summed per " <>
+          "side; holdings as of today",
+      pin:
+        {"test/portfolixir_web/live/securities_merge_live_test.exs",
+         "the holdings sum and its difference are the merge preview's outcomes"}
+    ],
+    {"lib/portfolixir_web/live/securities/merge_preview.ex", "holdings/2"} => [
+      twin:
+        "GET /api/v1/holdings/by_security quantity for each side (Source, Target); " <>
+          "the target's holdings outside the source's depots plus GET " <>
+          "/api/v1/securities/:id/merge_preview outcomes' positions[] after quantities, " <>
+          "summed (Holdings afterwards, either answer); holdings as of today",
+      pin:
+        {"test/portfolixir_web/live/securities_merge_live_test.exs",
+         "the holdings sum and its difference are the merge preview's outcomes"}
+    ],
     {"lib/portfolixir_web/live/portfolio/contribution_table.ex", "sum/1"} => [
       twin:
         "GET /api/v1/performance/contribution positions[] start_value, net_flows, " <>
@@ -177,37 +224,6 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
       twin:
         "a booking's gross: GET /api/v1/transactions/:id gross_amount, else " <>
           "quantity × price (an equal booking pair of the security merge preview)",
-      pin: {:awaiting, @p3}
-    ],
-    {"lib/portfolixir_web/live/securities/merge_preview.ex", "holdings/2"} => [
-      twin:
-        "GET /api/v1/securities/:id/merge_preview outcomes' positions[] source, " <>
-          "target and after quantities, and each side's holdings over every depot",
-      pin: {:awaiting, @p3}
-    ],
-    {"lib/portfolixir_web/live/securities/merge_preview.ex", "sum/2"} => [
-      twin: "GET /api/v1/securities/:id/merge_preview positions[] quantities, summed per side",
-      pin: {:awaiting, @p3}
-    ],
-    {"lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex", "depot_collapse_effects/1"} =>
-      [
-        twin:
-          "GET /api/v1/securities_accounts/:id/merge_preview other_depots[] " <>
-            "quantity_after − quantity_before",
-        pin: {:awaiting, @p3}
-      ],
-    {"lib/portfolixir_web/live/securities/merge_preview.ex", "body/1"} => [
-      twin:
-        "the security merge preview's difference between keeping and removing the " <>
-          "equal bookings, in shares (in its template): GET " <>
-          "/api/v1/securities/:id/merge_preview, the two outcomes' after quantities",
-      pin: {:awaiting, @p3}
-    ],
-    {"lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex", "cash_preview/1"} => [
-      twin:
-        "the cash account merge preview's difference between keeping and removing " <>
-          "the equal bookings (in its template): GET " <>
-          "/api/v1/cash_accounts/:id/merge_preview, the two outcomes' balance",
       pin: {:awaiting, @p3}
     ],
     {"lib/portfolixir_web/live/classifications_live.ex", "position_sum/2"} => [
