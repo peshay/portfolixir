@@ -113,8 +113,9 @@ defmodule Portfolixir.Portfolios.Performance do
   Returns `{:ok, result}` or `{:error, :invalid_period}`. The result carries
   `ttwror`, the money-weighted `irr` (`Decimal.t() | nil`) and its
   non-annualized period companion `mwr`, `start_value`/`end_value`,
-  `net_external_flows`, `invested_capital` (opening value + net period
-  flows) with the `wealth_multiple` (`Decimal.t() | nil`, #568/ADR-0034),
+  `net_external_flows`, `result` (`end_value − start_value −
+  net_external_flows`, the period's money result), `invested_capital`
+  (opening value + net period flows) with the `wealth_multiple` (`Decimal.t() | nil`, #568/ADR-0034),
   the daily `series` of `%{date, value, flow, cumulative_ttwror}` for the
   period, and `unvalued_cash_accounts`, the cash accounts that counted zero
   on some day of it for want of a rate path (`unvalued_cash_accounts/3`,
@@ -638,6 +639,11 @@ defmodule Portfolixir.Portfolios.Performance do
   `{:range, from, to}` for a custom date range (`from <= to`, clamped to the
   available history). Pure and cheap — switching periods needs no new queries
   or daily walk. Returns `{:ok, result}` or `{:error, :invalid_period}`.
+
+  The result's `result` is the period's money result, `end_value −
+  start_value − net_external_flows`, computed here and nowhere else: the
+  contribution read's `totals.result` and every screen that prints the
+  period's result read it (S40 P2, #1604).
   """
   def summarise(analysis, period) do
     with :ok <- validate_period(period) do
@@ -687,6 +693,7 @@ defmodule Portfolixir.Portfolios.Performance do
       Enum.reduce(in_period, {[], @one, @zero, start_value}, &chain_day/2)
 
     series = Enum.reverse(points)
+    end_value = end_value(series, start_value)
 
     summary = %{
       portfolio_id: analysis.portfolio_id,
@@ -696,8 +703,9 @@ defmodule Portfolixir.Portfolios.Performance do
       start_date: start_date,
       end_date: end_date,
       start_value: start_value,
-      end_value: end_value(series, start_value),
+      end_value: end_value,
       net_external_flows: flows,
+      result: period_result(end_value, start_value, flows),
       ttwror: Decimal.sub(growth, @one),
       suspect_dates: analysis.suspect_dates,
       as_of: analysis.basis.computed_at,
@@ -823,8 +831,26 @@ defmodule Portfolixir.Portfolios.Performance do
           "the solver's budget, or an amount outside the range its one float step " <>
           "carries (a non-zero magnitude below 1e-300 or above 1e300, which only " <>
           "implausible stored data reaches). irr and mwr never read at or below -1: " <>
-          "a rate that rounds there reads -0.999999, the solver's floor"
+          "a rate that rounds there reads -0.999999, the solver's floor",
+      assumptions:
+        "result = end_value − start_value − net_external_flows over the window, in the " <>
+          "base currency: the money result beside the TTWROR, in which a deposit or a " <>
+          "removal never reads as performance; start_value is the close of the last " <>
+          "walked day before the window (0 when the walk starts inside it). It is the " <>
+          "contribution read's totals.result for the same scope and window, exactly " <>
+          "(ADR-0051 §3), and 0 for a window holding no walked day"
     }
+  end
+
+  # The period's money result (S40 P2, #1604; ADR-0051 §3): the end value
+  # less the start value less the net external flows, so a deposit never
+  # reads as performance. This is its one owner: the contribution read's
+  # totals.result and every surface that prints the period's result read
+  # it from here.
+  defp period_result(end_value, start_value, flows) do
+    end_value
+    |> Decimal.sub(start_value)
+    |> Decimal.sub(flows)
   end
 
   # Money-weighted companions to TTWROR/IRR (#568, ADR-0034): the invested
@@ -884,6 +910,7 @@ defmodule Portfolixir.Portfolios.Performance do
       start_value: @zero,
       end_value: @zero,
       net_external_flows: @zero,
+      result: @zero,
       invested_capital: @zero,
       wealth_multiple: nil,
       ttwror: @zero,

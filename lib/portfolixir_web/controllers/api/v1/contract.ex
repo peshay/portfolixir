@@ -64,8 +64,15 @@ defmodule PortfolixirWeb.Api.V1.Contract do
             "Sprint 40, F1 (#1523, R-017): the security merge preview's fifo_basis names " <>
               "both paths by which GET /api/v1/realized_gains takes a closed trade into the " <>
               "base currency, and the field realized_base_source that says which; no " <>
-              "figure changes."
+              "figure changes.",
             # --- S40 F1 end ---
+            # --- S40 P2 begin ---
+            "Sprint 40, P2 (#1604, R-048): the performance read answers the period's " <>
+              "money result, result = end_value − start_value − net_external_flows, the " <>
+              "figure the contribution read calls totals.result and the screens print " <>
+              "beside the TTWROR; its computation basis says so in assumptions. Additive: " <>
+              "no figure changes and no field is removed."
+            # --- S40 P2 end ---
           ],
           " "
         ),
@@ -93,8 +100,18 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "those bookings moved. A franc share imported for 1004.00 EUR and sold through " <>
           "the booking form for 1154.90 EUR reads 153.39 CHF in the preview and 150.90 EUR " <>
           "on the realized-gains read, where the sentence pointed to 161.46 EUR. No field " <>
-          "and no figure changes (#1523)"
+          "and no figure changes (#1523)",
         # --- S40 F1 end ---
+        # --- S40 P2 begin ---
+        "GET /api/v1/performance, GET /api/v1/views/:view_id/performance and GET " <>
+          "/api/v1/portfolios/:portfolio_id/performance (portfolixir.views.performance, " <>
+          "portfolixir.portfolios.performance), new field result: the period's money " <>
+          "result, end_value − start_value − net_external_flows over the window, a " <>
+          "Decimal string, equal to the contribution read's totals.result for the same " <>
+          "scope and window and \"0\" for a window holding no walked day; " <>
+          "computation_basis gains assumptions, which states it. Nothing else moves " <>
+          "(#1604)"
+        # --- S40 P2 end ---
       ],
       removed_endpoints: [],
       removed_tools: [],

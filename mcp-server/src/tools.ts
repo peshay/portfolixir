@@ -4861,7 +4861,7 @@ const declaredTools: DeclaredTool[] = [
   tool(
     "portfolixir.portfolios.performance",
     "Portfolio performance (TTWROR + IRR)",
-    "Time-weighted (ttwror) and money-weighted (irr) rate of return for a portfolio over a period (default max; year=YYYY for one calendar year; from/to ISO dates, clamped to history). TTWROR neutralises external flows; irr is the annualised money-weighted return of the same flows, a Decimal string or null (no sign change, no convergence). Also invested_capital (start_value + net_external_flows), wealth_multiple (end_value / invested_capital; null unless net invested is positive) and mwr, the non-annualized period rate: read it instead of irr under a year (ADR-0034). series=true adds the daily series; view (a view id) scopes to its holdings, echoed. Freshness (ADR-0039): as_of is the walk's compute instant (a write that can affect it invalidates it), stale marks a superseded value served while a fresh one computes, and computation_basis states input series, window, reference and gaps." +
+    "Time-weighted (ttwror) and money-weighted (irr) rate of return for a portfolio over a period (default max; year=YYYY; from/to ISO dates, clamped to history). TTWROR neutralises external flows; irr is the annualised money-weighted return of the same flows, a Decimal string or null (no sign change, no convergence). Also result (end_value - start_value - net_external_flows; contribution's totals.result), invested_capital (start_value + net_external_flows), wealth_multiple (end_value / invested_capital; null unless that is positive) and mwr, the non-annualized period rate: read it instead of irr under a year (ADR-0034). series=true adds daily points; view (a view id) scopes to its holdings, echoed. as_of (ADR-0039) is the walk's compute instant, stale a superseded value served while a fresh one computes; computation_basis states input series, window, reference, gaps and assumptions." +
       portfolioScopeTwin("portfolixir.views.performance", "returns"),
     performanceSchema,
     performanceZ
@@ -5010,7 +5010,7 @@ const declaredTools: DeclaredTool[] = [
   tool(
     "portfolixir.views.performance",
     "View performance (cross-portfolio TTWROR + IRR)",
-    "TTWROR and money-weighted IRR of a bucket view (id) over the accounts portfolixir.views.valuation values. Money crossing the view boundary is an external flow; money between two in-scope accounts nets out. invested_capital, wealth_multiple, mwr (read it instead of irr under a year), period (default max), year, from/to, series, as_of, stale and computation_basis read as in portfolixir.portfolios.performance. Decimal strings." +
+    "TTWROR and money-weighted IRR of a bucket view (id) over the accounts portfolixir.views.valuation values. Money crossing the view boundary is an external flow; money between two in-scope accounts nets out. result, invested_capital, wealth_multiple, mwr (read it under a year), period (default max), year, from/to, series, as_of, stale and computation_basis read as in portfolixir.portfolios.performance. Decimal strings." +
       viewScopeTwin("portfolixir.portfolios.performance", "returns"),
     viewPerformanceSchema,
     viewPerformanceZ

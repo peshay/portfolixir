@@ -3879,7 +3879,12 @@ Example account payloads:
   `ttwror`, `start_date`/`end_date`, `start_value`/`end_value`,
   `net_external_flows` as Decimal strings, and `suspect_dates` — dates of
   bookings older than 1970 (import typos) whose effects were applied on the
-  first plausible day. Alongside `ttwror` the response also carries the
+  first plausible day. `result` (a Decimal string) is the period's money
+  result, `end_value − start_value − net_external_flows`: the figure the
+  screens print as the period's result beside the TTWROR, equal to the
+  contribution read's `totals.result` for the same scope and window to the
+  last digit, and `0` for a window holding no walked day;
+  `computation_basis.assumptions` states it (#1604). Alongside `ttwror` the response also carries the
   **money-weighted return** `irr` — the single annualised rate that discounts
   the period's dated external flows and terminal value back to zero
   (`NPV(r) = Σ cf/(1+r)^(days/365) = 0`), the figure Portfolio Performance
@@ -3901,7 +3906,8 @@ Example account payloads:
   so `stale: false` means current against the ledger. The response also
   states the metric's **computation basis** (`computation_basis`): the input
   series, the effective window, the reference series (`null` — TTWROR/IRR
-  have none) and the treatment of gaps. A cash account in a foreign currency
+  have none), the treatment of gaps and, in `assumptions`, what `result`
+  is. A cash account in a foreign currency
   counts zero on every day it holds money while its currency has no rate
   path to the base currency, and the day the first rate arrives its whole
   balance enters the end value without being a flow: `unvalued_cash_accounts`
@@ -4054,7 +4060,7 @@ Example account payloads:
   quantity plus costs, and what a cash transfer between currencies leaves).
   `totals` carries `result` (`end_value −
   start_value − net_external_flows` of the performance read over the same
-  window), `positions` and `remainder`, and `positions + remainder =
+  window, that read's `result`), `positions` and `remainder`, and `positions + remainder =
   result`, exact in Decimal while the conversion quotients terminate and to
   34 significant digits otherwise. The response carries `portfolio_id`,
   `view_id` (`null` unscoped; a `view` also echoes `view: {id, name}`),

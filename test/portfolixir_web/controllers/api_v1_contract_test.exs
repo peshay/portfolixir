@@ -88,6 +88,20 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
 
     # --- S40 F1 end ---
 
+    # --- S40 P2 begin ---
+    # P2 (#1604, R-048): the performance read answers the period's result,
+    # the contribution read's totals.result; additive.
+    assert newest["summary"] =~ "Sprint 40, P2 (#1604, R-048)"
+
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(&1, "GET /api/v1/performance, ") and
+                 &1 =~ "new field result" and &1 =~ "totals.result" and
+                 &1 =~ "computation_basis gains assumptions" and &1 =~ "(#1604)")
+           )
+
+    # --- S40 P2 end ---
+
     # Sprint 37's sprint PR (version 37), found by version from Sprint 40
     # on. Each story appended its own items between its own markers.
     newest = Enum.find(data["entries"], &(&1["version"] == 37))

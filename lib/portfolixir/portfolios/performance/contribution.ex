@@ -476,12 +476,9 @@ defmodule Portfolixir.Portfolios.Performance.Contribution do
   end
 
   # The "+x EUR in the period" figure, from the very summary the performance
-  # read shows (ADR-0051 §3).
-  defp money_result(summary) do
-    summary.end_value
-    |> Decimal.sub(summary.start_value)
-    |> Decimal.sub(summary.net_external_flows)
-  end
+  # read shows (ADR-0051 §3): its `result`, which `Performance.summarise/2`
+  # owns (S40 P2, #1604).
+  defp money_result(summary), do: summary.result
 
   defp row(security_id, figures, securities) do
     label = Map.get(securities, security_id, %{name: nil, isin: nil, wkn: nil})

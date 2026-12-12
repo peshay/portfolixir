@@ -4254,7 +4254,13 @@ Beispiel-Payloads für Konten:
   (`date`, `value`, `flow`, `cumulative_ttwror`). Die Antwort trägt `ttwror`, `start_date`/`end_date`,
   `start_value`/`end_value`, `net_external_flows` als Decimal-Strings und
   `suspect_dates` — Daten von Buchungen älter als 1970 (Import-Tippfehler), deren
-  Effekte am ersten plausiblen Tag angewendet wurden. Neben `ttwror` trägt die
+  Effekte am ersten plausiblen Tag angewendet wurden. `result` (ein
+  Decimal-String) ist das Geldergebnis des Zeitraums, `end_value −
+  start_value − net_external_flows`: die Zahl, die die Seiten als Ergebnis
+  des Zeitraums neben der TTWROR zeigen, auf die letzte Stelle gleich dem
+  `totals.result` der Beitragsabfrage für denselben Scope und dasselbe
+  Fenster, und `0` für ein Fenster ohne gelaufenen Tag;
+  `computation_basis.assumptions` nennt es (#1604). Neben `ttwror` trägt die
   Antwort auch die **geldgewichtete Rendite** `irr` — die einzelne annualisierte
   Rate, die die datierten externen Flüsse und den Endwert des Zeitraums auf null
   abzinst (`NPV(r) = Σ cf/(1+r)^(days/365) = 0`), die Zahl, die Portfolio
@@ -4278,8 +4284,9 @@ Beispiel-Payloads für Konten:
   Schreibvorgang invalidiert, der ihn beeinflussen kann, `stale: false`
   bedeutet also aktuell gegenüber dem Ledger. Die Antwort nennt außerdem die
   **Berechnungsbasis** der Metrik (`computation_basis`): Eingangsreihe,
-  wirksames Fenster, Referenzreihe (`null` — TTWROR/IRR haben keine) und den
-  Umgang mit Lücken. Ein Verrechnungskonto in einer Fremdwährung zählt an
+  wirksames Fenster, Referenzreihe (`null` — TTWROR/IRR haben keine), den
+  Umgang mit Lücken und in `assumptions`, was `result` ist. Ein
+  Verrechnungskonto in einer Fremdwährung zählt an
   jedem Tag null, an dem es Geld hält, während seine Währung keinen Kurspfad
   zur Basiswährung hat, und am Tag des ersten Kurses kommt sein ganzer Saldo
   in den Endwert, ohne ein Fluss zu sein: `unvalued_cash_accounts` nennt jedes
@@ -4447,7 +4454,8 @@ Beispiel-Payloads für Konten:
   Abrechnungsdifferenz eines Trades zwischen seinem Geldbein und Preis ×
   Stückzahl plus Kosten und was ein Geldübertrag zwischen Währungen
   hinterlässt). `totals` trägt `result` (`end_value − start_value −
-  net_external_flows` des Performance-Endpunkts über dasselbe Fenster),
+  net_external_flows` des Performance-Endpunkts über dasselbe Fenster, sein
+  `result`),
   `positions` und `remainder`, und `positions + remainder = result`, exakt in
   Decimal, solange die Umrechnungsquotienten abbrechen, sonst auf 34
   signifikante Stellen. Die Antwort trägt `portfolio_id`, `view_id` (`null`
