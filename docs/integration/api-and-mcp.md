@@ -492,6 +492,10 @@ full list.
   `performance_1m`, `performance_1y`) sorts the whole set, with or without a
   `data_quality` set, a security without the figure last in either direction
   and ties in name order, and `limit`/`offset` page after it (issue #1186).
+  `performance_1m` and `performance_1y` have no figure for a security whose
+  newest close does not lie after the window's start (30 or 365 days
+  back), so such a security sorts last in either direction too, never
+  among the returns of 0 (issue #1525).
   Every sort breaks its last ties by `id`, ascending in either direction, so
   a `limit`/`offset` walk over rows sharing a sort value (every security
   without a value for an attribute, say) skips none and repeats none (issue

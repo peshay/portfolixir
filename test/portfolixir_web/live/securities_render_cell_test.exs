@@ -73,6 +73,8 @@ defmodule PortfolixirWeb.SecuritiesRenderCellTest do
   #   the percents read signed with one place and `%`, in
   #   `decimal-positive`, `decimal-negative` or `is-flat`.
   # - A change computed from a stale close reads "—".
+  # - A 1M or 1Y change without a figure reads "—", the Overview's form for
+  #   a missing figure (#1525, ADR-0047, amendment of 2026-12-12, point 1).
   # - A stored provider or feed carrying `<`, `>`, `&`, `"` or `'` reads as
   #   text: no element is injected.
   # - The phone row's day change carries the same span as the table cell.
@@ -125,8 +127,8 @@ defmodule PortfolixirWeb.SecuritiesRenderCellTest do
              "",
              ~s(<span class="decimal-negative">-2.75</span>),
              ~s(<span class="decimal-negative">-2.8%</span>),
-             "",
-             ""
+             "—",
+             "—"
            ]
 
     assert cells(html, flat) == [
@@ -135,13 +137,13 @@ defmodule PortfolixirWeb.SecuritiesRenderCellTest do
              "",
              ~s(<span class="decimal-neutral">0.00</span>),
              ~s(<span class="is-flat">0.0%</span>),
-             "",
-             ""
+             "—",
+             "—"
            ]
 
-    assert cells(html, bare) == ["", "", "", "", "", "", ""]
+    assert cells(html, bare) == ["", "", "", "", "", "—", "—"]
 
-    assert cells(html, stale) == ["", "", "", "—", "—", "", ""]
+    assert cells(html, stale) == ["", "", "", "—", "—", "—", "—"]
 
     assert cells(html, hostile) == [
              ~s(<span class="badge">&lt;b class=&quot;x&quot;&gt;P&amp;&#39;Q&#39;&lt;/b&gt;</span>),
@@ -149,8 +151,8 @@ defmodule PortfolixirWeb.SecuritiesRenderCellTest do
              ~s(<code>A&amp;b</code>),
              "",
              "",
-             "",
-             ""
+             "—",
+             "—"
            ]
 
     refute html =~ "<script>alert"

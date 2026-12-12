@@ -538,7 +538,11 @@ verengen, was der Betreiber sieht.
   `day_change_pct`, `performance_1m`, `performance_1y`) sortiert die ganze
   Menge, mit oder ohne `data_quality`-Menge, ein Wertpapier ohne die Kennzahl
   in beiden Richtungen zuletzt und Gleichstände nach Namen, und
-  `limit`/`offset` paginieren danach (Issue #1186). Jede Sortierung
+  `limit`/`offset` paginieren danach (Issue #1186). `performance_1m` und
+  `performance_1y` haben keine Kennzahl für ein Wertpapier, dessen neuester
+  Schlusskurs nicht nach dem Beginn des Zeitraums liegt (30 bzw. 365 Tage
+  zurück), sodass ein solches Wertpapier ebenfalls in beiden Richtungen
+  zuletzt steht, nie unter den Renditen von 0 (Issue #1525). Jede Sortierung
   entscheidet ihre letzten Gleichstände nach `id`, in beiden Richtungen
   aufsteigend, sodass ein Gang mit `limit`/`offset` über Zeilen mit gleichem
   Sortierwert (etwa alle Wertpapiere ohne Wert für ein Attribut) keine

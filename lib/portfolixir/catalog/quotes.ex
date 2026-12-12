@@ -737,49 +737,16 @@ defmodule Portfolixir.Catalog.Quotes do
   end
 
   @doc """
-  Returns the relative price change between today's most recent close and
-  the close on/before `(today - days_back)`, as a Decimal in fraction form
-  (e.g. `Decimal.new("0.10")` for +10 %). Returns nil when either side is
-  missing. Both sides are positive closes: a stored close of 0 or below is
-  no price (#1473).
-  """
-  def performance(security_id, days_back)
-      when is_integer(security_id) and is_integer(days_back) and days_back > 0 do
-    today = Clock.today()
-    baseline_date = Date.add(today, -days_back)
-
-    with %{close: latest_close} <- adjusted_latest(security_id),
-         %SecurityQuote{} = baseline <- at_or_before(security_id, baseline_date, positive: true),
-         %Decimal{} = baseline_close <- adjusted_close(baseline, security_id),
-         false <- Decimal.equal?(baseline_close, 0) do
-      latest_close
-      |> Decimal.sub(baseline_close)
-      |> Decimal.div(baseline_close)
-    else
-      _ -> nil
-    end
-  end
-
-  # One-off display-basis adjustment of a stored row (ADR-0028 §2), for read
-  # paths that fetched the raw row themselves.
-  defp adjusted_close(%SecurityQuote{} = quote_row, security_id) do
-    [row] =
-      QuoteAdjustment.adjust_series(
-        [Map.take(quote_row, [:date, :close, :source])],
-        split_events(security_id),
-        Repo.get(Security, security_id)
-      )
-
-    row.close
-  end
-
-  @doc """
   Decorates a list of `%Security{}` with derived price metrics, preserving
   input order. Issues one SQL round-trip for the closes (LATERAL subqueries
   pulling latest/prev/1M/1Y close+date+source) plus one for the split events;
   each close is adjusted to the display basis (ADR-0028 §2) before the
   day-change/1M/1Y ratios, so a raw series spanning an effective date never
   shows a phantom split-sized move.
+
+  `performance_1m` and `performance_1y` are nil, never 0, when the newest
+  close does not lie after the window's cutoff (30 or 365 days before
+  today): ADR-0047, amendment of 2026-12-12, point 1.
 
   When the input list is empty no query runs.
   """
@@ -848,11 +815,16 @@ defmodule Portfolixir.Catalog.Quotes do
 
     by_id = Map.new(result_rows, fn [id | _rest] = row -> {id, metrics_row(row)} end)
     events_by_security = split_events_by_security(ids)
+    cutoffs = %{one_m: cutoff_1m, one_y: cutoff_1y}
 
     Enum.map(securities, fn security ->
       row = Map.get(by_id, security.id, %{})
       events = Map.get(events_by_security, security.id, [])
-      %SecurityWithMetrics{security: security, metrics: metrics_from_row(row, events, security)}
+
+      %SecurityWithMetrics{
+        security: security,
+        metrics: metrics_from_row(row, events, security, cutoffs)
+      }
     end)
   end
 
@@ -879,11 +851,20 @@ defmodule Portfolixir.Catalog.Quotes do
     end
   end
 
-  defp metrics_from_row(row, events, security) do
+  # A trailing return needs a newest close after the window's cutoff
+  # (ADR-0047, amendment of 2026-12-12, point 1): where the newest close is on
+  # or before it, the baseline is that close itself or an older one, and the
+  # ratio would measure no window at all. Such a window has no baseline, so
+  # its figure is nil, never 0 — the rule the momentum metric already keeps.
+  defp metrics_from_row(row, events, security, cutoffs) do
     latest_close = adjusted_point(row[:latest], events, security)
     prev_close = adjusted_point(row[:prev], events, security)
-    m_close = adjusted_point(row[:one_m], events, security)
-    y_close = adjusted_point(row[:one_y], events, security)
+
+    m_close =
+      adjusted_point(covered(row[:one_m], row[:latest_date], cutoffs.one_m), events, security)
+
+    y_close =
+      adjusted_point(covered(row[:one_y], row[:latest_date], cutoffs.one_y), events, security)
 
     %{
       latest_price: latest_close,
@@ -894,6 +875,12 @@ defmodule Portfolixir.Catalog.Quotes do
       performance_1y: ratio(latest_close, y_close)
     }
   end
+
+  defp covered(baseline, %Date{} = latest_date, cutoff) do
+    if Date.after?(latest_date, cutoff), do: baseline
+  end
+
+  defp covered(_baseline, _latest_date, _cutoff), do: nil
 
   defp adjusted_point(nil, _events, _security), do: nil
 
