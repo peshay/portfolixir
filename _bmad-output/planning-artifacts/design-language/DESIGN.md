@@ -287,7 +287,7 @@ components:
   security-metric-grid:
     placement: 'under the price chart on the securities detail chart tab, never on a tab of its own — a moving average means its distance to the price and its crossing with the other average, and separating the figures from the series makes both unreadable (issue 824, pick D1-A)'
     cells: 'the .overview-metrics grid of issue 804, reused rather than reinvented: a `<dl>` of `auto-fit` cells (two per row under 720px), each a {typography.stat-label} term over a {typography.stat-value} value, the distance or unit in the {components.value-slot} suffix, and the window plus the observation count as a {typography.control-label} sub-line at {colors.text-muted}. Six cells: SMA-50, SMA-200, volatility, maximum drawdown, momentum, the 52-week range. A signed value carries the sign colour the same grid carries on the Overview tab — two tabs of one pane may not disagree'
-    series: 'SMA-50 and SMA-200 draw as the chart second and third series by default, their toggles unchanged so a reader can turn them off. Because they are on by default the chart carries a LEGEND naming every active overlay, each swatch drawn with that series own stroke class — the toggle pill tint is colour only and disappears under forced-colors, so it is not a mapping from a dashed line to a name'
+    series: 'SMA-50 and SMA-200 draw as the chart second and third series by default, their toggles unchanged so a reader can turn them off. Because they are on by default the chart carries a LEGEND naming every active overlay, each swatch drawn with that series own stroke class — the toggle pill tint is colour only and disappears under forced-colors, so it is not a mapping from a dashed line to a name. Amended 2026-12-12 (Sprint 40 S2, issue 1529; ADR-0047''s amendment of 2026-12-12, point 2): the toolbar''s pills MA30, MA50 and MA200 draw the engine''s average over the whole stored history (`SecurityMetrics.sma_series/3`), cut to the drawn closes, so every range from 1M to Max carries one point per drawn close wherever n closes stand before it, a history that starts inside the range starts its line on its n-th close, and the last point is the SMA cell''s figure. A window the stored history is too short for is drawn on no range: its `.chart-toggle` is not pressed (`aria-pressed="false"`), is `disabled` and gives the reason in its `title`, „Nicht gezeichnet: 200 Schlusskurse nötig, 120 Schlusskurse gespeichert.“ (English "Not drawn: 200 closes needed, 120 closes stored."), as the percent pill states its lock in the privacy mode; the legend names no such line'
     period: 'ONE control: the chart own range buttons. The engine windows are fixed (30/90/365 days and 3/6/12 months), so a range snaps to the nearest at or below it and the cell NAMES that window in words — "90 days", "12 months" — beside the span it measured. A date range alone is not the disclosure: a reader who picked 6M would have to subtract two ISO dates to learn the figure is a 90-day one'
     refusal: 'a metric below its minimum reads "not computable" and still shows its observation count — the reader learns how far short the series falls, not that the figure is zero'
     basis: 'one line under the grid: the series, the currency, the gap rule, the annualization, and that the block reports rather than evaluates'
@@ -2378,6 +2378,33 @@ used** — the progressive-disclosure rule stated as a testable property. The
 master data moved whole into the existing security dialog, opened by an
 **Edit** control in the pane's header (which wraps rather than overflowing on
 a phone), so creating and editing a security are one form in one place.
+
+*Amended 2026-12-12 (Sprint 40 S1 and S3; issues 1525 and 1528; board
+`mockups/ux-design-2026-12-12-sprint40/02-depot-ohne-einstand`, ② A;
+ADR-0047's amendment of 2026-12-12, points 1 and 4):* two of the six
+figures gain a form for a figure they cannot fully state.
+
+- **„1J“ without a recent close** (`data-role="overview-1y"`, S1):
+  a security whose newest close does not lie after the window's start
+  (365 days back) has no one-year return, and the tile prints the bare
+  „—“ every missing figure prints, never „0,0 %“. The securities list's
+  „Performance 1M“ and „Performance 1J“ cells print the same „—“ (30 and
+  365 days back), one form for a security with no year of closes and one
+  whose closes stopped; before, the first was an empty cell.
+- **A partial total** (S3): „Bestand“, „Wert“ and „Unrealisiert“ read the
+  Ledger's total the „Bestände“ tab's „Gesamt“ row prints (the
+  amendment of 2026-11-01 above, as amended on 2026-12-12). Where the
+  total leaves a depot out, the figure stands and a muted sub-line
+  (`.overview-metric__sub`) names what it counts: „1 von 2 Depots, ohne
+  Depot Süd“ (English "1 of 2 depots, without Depot Süd"). Under
+  „Unrealisiert“ it takes the place of „gegen den Durchschnittseinstand“,
+  after the percent: „+100,00“ over „+10,0 % · 1 von 2 Depots, ohne Depot
+  Süd“, the percent over the cost of the depots counted. Under „Wert“ it
+  names the depots without a price, so the tile prints the priced depots'
+  value where it printed „—“, as the footer already did. More than three
+  depots read as three names and the rest counted: „Depot A, Depot B,
+  Depot C und 2 weitere“. A security with no depot that has a cost reads
+  „—“ under „Unrealisiert“ with the same sub-line.
 
 ### Custom range popover *(C5-A, issue 801)*
 
@@ -7751,6 +7778,42 @@ bottom:
    „1 Position fehlt in der Summe — für dieses Wertpapier ist kein Preis
    bekannt (kein Kurs und kein eigener Handel): Demo Depot (5 Stück).“
 
+*Amended 2026-12-12 (Sprint 40 S3, issue 1528, R-024; board
+`mockups/ux-design-2026-12-12-sprint40/02-depot-ohne-einstand`, ① A, adopted
+by the planning PR's merge; ADR-0047's amendment of 2026-12-12):* the
+„Gesamt“ row no longer sums the rows itself. It prints the Ledger's total
+for the security (`Ledger.security_holdings/2`), the one the „Übersicht“
+tab prints (below, under the reading surface), so the two tabs cannot
+disagree. The anatomy above changes in three places:
+
+- **A row without a cost.** A depot whose holding has a price but no cost
+  in the security's currency (bought in euros with no dollar amount and no
+  stored rate on the booking day) keeps its value and reads „—“ under
+  „Ø Kosten“, „Unrealisierter G/V“ and „%“, as before. Board 02's world:
+  Depot Nord 10 at 100,00 USD, value 1.100,00 USD, +100,00, +10,0 %;
+  Depot Süd 10, „—“, 1.100,00 USD, „—“, „—“.
+- **The „Gesamt“ row** (`data-role="holdings-total-value"`,
+  `data-role="holdings-total-pnl"`, `data-role="holdings-total-pct"`): the
+  value counts the
+  rows with a price (2.200,00 USD), the result the rows with a price and a
+  cost (+100,00), and the **„%“ cell now carries the total's percent**
+  over the cost of those rows (+10,0 %), in the row's form: sign colour,
+  one decimal, and the reason dash „Keine Rendite: keine Kostenbasis“
+  (`.trade-pa--na`, its title and its visually hidden sentence) where a
+  result stands on no cost. With no row that has a cost the result and
+  its percent read „—“ and the note below still stands.
+- **A second attention note** under the table, after the note for rows
+  without a price and in its form (`.detail-holdings-unvalued`,
+  `AppShell.data_note` with `clamp`, UX-DR25: count and names beside the
+  figure): `data-role="holdings-no-cost"`, „1 Position fehlt im
+  unrealisierten Ergebnis — für sie ist kein Einstand in USD herleitbar:
+  Depot Süd.“ (English "1 position is missing from the unrealised result —
+  no cost in USD can be derived for it: Depot Süd."; plural „2 Positionen
+  fehlen …“). It names only rows with a price, so a row without one is
+  named once, in the first note. More than three depots read as three
+  names and the rest counted: „Depot A, Depot B, Depot C und 2 weitere“
+  (English "… and 2 more"; the plan's D-4).
+
 **Wealth's Positionen table** (`#holdings-positions-table`):
 
 - The basis line reads „Eine Zeile je Depot und Wertpapier, bewertet zum
@@ -8813,6 +8876,57 @@ colour is a token, so light and dark and the three accents follow.
   drew no mention, and the first build named them only in the payload's
   `costs_paid.excluded`, so a missing rate read as a smaller cost on the
   screen; the line now carries the clause its states describe.
+
+### The chart's table and its tooltip *(amended 2026-12-12: Sprint 40 V1 and V2, issues 1527 and 1526, R-023 and R-022; board `mockups/ux-design-2026-12-12-sprint40/01-vergleich-diagramm-und-tabelle`, ① A and ② A, adopted by the planning PR's merge; ADR-0046's amendment of 2026-12-12)*
+
+Beside the card, the TTWROR chart with a benchmark wrote a figure under
+the benchmark's name that was not its return: the table the drawn
+cumulative level, the tooltip a late benchmark's drawn height. Both now
+print what the card and `GET /api/v1/performance/benchmark` state, on
+„Vermögen“ and in the section „Wertentwicklung“ on a dashboard (one
+component, `PerformanceSection.chart/1`):
+
+1. **„Daten als Tabelle“, one column per benchmark**
+   (`.perf-data-table`, headed by the benchmark's name). Each row prints
+   the benchmark's bought-once return over **that row's** slice, chained
+   out of the comparison's `cumulative_return` by the rule of the TTWROR
+   column beside it, (1 + c_end) / (1 + c_start) − 1
+   (`Performance.slice_return/2`, `Performance.benchmark_slices/2`), so
+   both columns measure the same row. Board 01's world, the benchmark the
+   only holding at +10 % in each of two months: the December row reads
+   +10,0 % in both columns (it read +21,0 %, the level since October).
+   The figure is `span[data-role="bench-return"]`, signed, one decimal.
+   - A row that ends before the benchmark's first close prints „—“ (it
+     printed the portfolio's own figure).
+   - The first row a late benchmark reaches counts from its first close
+     and names it on its own line under the figure:
+     `.perf-cell-since`, a `span` (`data-role="bench-since"`), „ab 28.11.2026“
+     (English "from 2026-11-28"). The board drew „ab 28.11.“; the build
+     writes the date by `Format.date/1`, as every displayed date. The
+     rule `.perf-data-table .perf-cell-since` in `app.css`: `display:
+     block`, `--color-text-muted`, 11.5 px, `white-space: nowrap`, so a
+     narrow cell never breaks the figure from its sign.
+   - Yearly rows, for a period above 366 days, follow the same rule.
+2. **The crosshair tooltip** (`ChartCrosshair`,
+   {components.chart-tooltip}): after the portfolio's pair, each
+   benchmark's name and its bought-once `cumulative_return` on the
+   hovered day, never the drawn level: „· Nordlicht Welt ETF +10,0% seit
+   28.11.2026“ where it read +15,5 %. „seit 28.11.2026“ (English "since
+   2026-11-28") follows a benchmark whose first close is later than the
+   period's start (`Performance.benchmark_since/1`), and only that one; a
+   benchmark that covers the period names no date. The line stays where
+   it was drawn, from the portfolio's level on the benchmark's first
+   close: an overlay point carries the drawn level for the line and the
+   return for the tooltip.
+3. **The ⓘ** of the section and of Wealth's card `#kpi-benchmark` add,
+   per late benchmark, one sentence: „Nordlicht Welt ETF wird einmal zu
+   seinem ersten Kurs am 28.11.2026 gekauft, später als der Beginn des
+   Zeitraums.“ (English "… is bought once on its first close,
+   2026-11-28, later than the period's start."). The card's definition
+   says the benchmark is held „ab Beginn des Zeitraums oder ab ihrem
+   ersten Kurs, wenn der später liegt“.
+
+No payload changes and nothing is stored (the amendment's point 4).
 
 <!-- Sprint 26 V1 begin -->
 ## Amendment 2026-11-06 — Wertpapier → Prognosen: a security's predictions *(Sprint 26 V1, idea F1; board `mockups/ux-design-2026-11-06-sprint26-f1`, part 1 and part 3; ADR-0055 §5)*
