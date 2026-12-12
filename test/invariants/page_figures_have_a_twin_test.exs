@@ -19,8 +19,9 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
   #   (what the operator typed, parsed). A function the registry does not
   #   name fails the test.
   # - A `:figure` row names its twin and its pin (a test file, and a string
-  #   that file holds naming the row), or says why no twin exists. A row
-  #   still waiting for its pin sits in `@awaiting_pin`, which P3 empties.
+  #   that file holds naming the row), or says why no twin exists. There is
+  #   no waiting state: a row lands with its pin or its reason (P3 wrote the
+  #   last pins and removed the section that held the rows awaiting them).
   # - A row whose function no longer calls Decimal arithmetic fails, and so
   #   does a pin whose file is gone or no longer names its row.
   # - The scan is AST-based: a call in a comment, a doc or a string never
@@ -74,7 +75,7 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
           "before the booking day (GET /api/v1/exchange_rates) at six places, × the " <>
           "security amount at the cent. Findings (P3): S2, the amount multiplies the " <>
           "rate already rounded, so 100,000 USD prefills 90,909.10 EUR where the stored " <>
-          "rate converts to 90,909.09; S3, saved as prefilled the booking keeps the rate " <>
+          "rate converts to 90,909.09 (#1608); S3, saved as prefilled the booking keeps the rate " <>
           "its amounts imply (0.909090, the field showed 0.909091). The pin states both",
       pin:
         {"test/portfolixir_web/live/transaction_settlement_form_test.exs",
@@ -123,7 +124,7 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
           "booking's own fields, no period. Finding (S2, P3): the column is the cash " <>
           "moved for an imported buy and quantity × price for an API buy, so it " <>
           "contradicts the Transaktionen tab's Brutto for the one and the history's " <>
-          "Betrag for the other; the pin states the difference as it stands",
+          "Betrag for the other (#1607); the pin states the difference as it stands",
       pin:
         {"test/portfolixir_web/live/securities_merge_live_test.exs",
          "an equal booking's amount is the stored booking's"}
@@ -278,11 +279,6 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
     ]
   }
 
-  # A figure whose pin P3 writes this sprint (plan, Lane P). P3's last
-  # commit empties this section: each row moves up to `@figures` with its
-  # pin's file and the string that names it.
-  @awaiting_pin %{}
-
   @geometry %{
     {"lib/portfolixir_web/components/cycle_chart.ex", "aligned_band/3"} =>
       "the analog band's price ends over the window's base close, the y of the " <>
@@ -407,7 +403,6 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
 
   @sections [
     figure: @figures,
-    figure: @awaiting_pin,
     geometry: @geometry,
     unit: @unit,
     input: @input
@@ -455,16 +450,6 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
 
     assert problems == [], "Registry rows that do not hold:\n" <> Enum.join(problems, "\n")
 
-    for {key, row} <- @figures do
-      refute match?({:awaiting, _}, row[:pin]),
-             "#{row_name(key)}: an awaiting pin belongs in @awaiting_pin"
-    end
-
-    for {key, row} <- @awaiting_pin do
-      assert match?({:awaiting, _}, row[:pin]) and is_binary(row[:twin]),
-             "#{row_name(key)}: a row in @awaiting_pin names its twin and awaits its pin"
-    end
-
     %{calls: calls, files: files} = scan_web_layer()
     kinds = Enum.frequencies_by(@registry, fn {_key, {kind, _row}} -> kind end)
     pinned = Enum.count(@figures, fn {_key, row} -> Keyword.has_key?(row, :pin) end)
@@ -473,11 +458,8 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
       "\npage_figures_have_a_twin: #{files} files read, " <>
         "#{calls |> Map.values() |> Enum.sum()} Decimal calls in #{map_size(calls)} " <>
         "functions: figure #{kinds[:figure]} (pinned #{pinned}, no twin " <>
-        "#{map_size(@figures) - pinned}, awaiting a pin #{map_size(@awaiting_pin)}), " <>
-        "geometry #{kinds[:geometry]}, unit #{kinds[:unit]}, input #{kinds[:input]}" <>
-        Enum.map_join(@awaiting_pin, "", fn {key, row} ->
-          "\n  awaiting (#{elem(row[:pin], 1)}): #{row_name(key)}"
-        end)
+        "#{map_size(@figures) - pinned}), " <>
+        "geometry #{kinds[:geometry]}, unit #{kinds[:unit]}, input #{kinds[:input]}"
     )
   end
 
@@ -582,6 +564,12 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
     # A figure with neither a pin nor a reason, and a kind without its
     # reason, are refused too.
     assert [_problem] = pin_problems(%{key => {:figure, twin: "an API field"}})
+
+    # No row waits for its pin: the awaiting form P1 allowed until P3 is
+    # refused like any pin that names no file.
+    assert [_problem] =
+             pin_problems(%{key => {:figure, twin: "an API field", pin: {:awaiting, "later"}}})
+
     assert [_problem] = pin_problems(%{key => {:geometry, ""}})
   end
 
@@ -723,10 +711,8 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
 
   defp row_problems(name, :figure, row) do
     case {row[:twin], row[:pin], row[:no_twin]} do
-      {twin, {:awaiting, by}, nil} when is_binary(twin) and twin != "" and is_binary(by) ->
-        []
-
-      {twin, {file, string}, nil} when is_binary(twin) and twin != "" ->
+      {twin, {file, string}, nil}
+      when is_binary(twin) and twin != "" and is_binary(file) and is_binary(string) ->
         cond do
           not File.exists?(file) ->
             ["#{name}: its pin #{file} does not exist"]
