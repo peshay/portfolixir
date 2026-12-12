@@ -19,6 +19,11 @@ description: 'Design decision for issue #572 (FR-9), written for the Sprint 11 d
   the triage of 2026-11-07
   (`_bmad-output/planning-artifacts/feedback-triage-2026-11-07.md`);
   signed by the merge of the PR that carries it.
+- **Amended:** 2026-12-12, which figure stands beside a benchmark's name
+  in the chart's tooltip and in the table under it, and how a benchmark
+  whose quotes begin inside the period is drawn (R-022 and R-023 of the
+  architecture review of 2026-11-24; see "Amendment (2026-12-12)" below).
+  Adopted by the merge of the Sprint 40 planning PR.
 - **Answers:** FR-9 (PRD 2026-06-12, released from the advanced-reports gate
   on 2026-08-12 as scope-ladder level (b)), OQ-3 (the quote source), and the
   three design questions on
@@ -243,6 +248,58 @@ the same quote series.
 *To flip by comment:* "OQ-3 B" keeps the flag as the gate and makes the
 booking form and the data-quality sets exclude only *unheld* flagged
 securities instead.
+
+## Amendment (2026-12-12): the figure beside a benchmark's name is the benchmark's return
+
+§2 says the bought-once benchmark is "rebased to the period start, drawn
+next to the portfolio's cumulative TTWROR". It does not say which figure
+is printed beside the benchmark's name, nor what happens when the
+benchmark's stored quotes begin inside the period. The page answered both
+on its own, and the architecture review of 2026-11-24 found two figures
+under the benchmark's bare name that are not its return (R-022, R-023;
+`_bmad-output/planning-artifacts/architecture-review-findings-2026-11-24.md`).
+Both were reproduced on `main` on 2026-12-12 (the Sprint 40 plan's
+verification basis). Board 01 of
+`_bmad-output/planning-artifacts/design-language/mockups/ux-design-2026-12-12-sprint40/`
+draws today's surface and the options.
+
+1. **A late benchmark is drawn from the portfolio's level.** A benchmark
+   whose first stored close lies inside the period starts on that day
+   (the comparison's `window.rebase_day`) at the height the portfolio's
+   cumulative TTWROR has there, so the two lines can be compared from that
+   day on. This is what the page draws today; it is now written down. The
+   drawn height is geometry. It is not a figure, it is printed nowhere and
+   no payload carries it.
+2. **A figure beside the benchmark's name is the comparison's own.** The
+   tooltip prints the comparison's `cumulative_return` for the hovered day,
+   the figure `GET /api/v1/portfolios/:id/performance/benchmark` and the
+   view routes serve and the card above the chart ends on. For a late
+   benchmark it names the day the return is counted from ("since
+   \<date>"); for a benchmark that covers the period it names none.
+3. **The table's benchmark column is per row.** Each row prints the
+   benchmark's return over that row's slice, chained out of the
+   comparison's `cumulative_return` by the rule the row's own TTWROR
+   uses, `(1 + c_end) / (1 + c_start) - 1`, in one function of the
+   `Performance` context that both columns call. A row that ends before
+   the benchmark's first close prints no figure. The first row a late
+   benchmark reaches counts from its first close and says so.
+4. **No payload changes.** The comparison's series is the input of both
+   figures and is served today; the table's rows are not in a payload, so
+   the per-row figure adds no field. If the table's summary later moves
+   into the performance payload, the benchmark's slice return goes with
+   it.
+5. **The basis text follows.** The section's help text says the benchmark
+   is bought once on the period's first day, or on its own first close
+   when that is later.
+
+*To flip by comment:* "seit Beginn" keeps the table's cumulative figure
+and writes its basis into the column's head (board 01, table B); "Niveau
+nennen" keeps the tooltip's drawn level and names it a level (board 01,
+tooltip B), which would add the level as a served series with its basis.
+
+**The asks (ADR-0043).** Answered: which figure the tooltip prints
+(point 2), which the table prints (point 3), how a late benchmark is
+drawn (point 1). Deferred: none.
 
 ## Consequences
 
