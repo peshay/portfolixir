@@ -4259,8 +4259,11 @@ Beispiel-Payloads für Konten:
   start_value − net_external_flows`: die Zahl, die die Seiten als Ergebnis
   des Zeitraums neben der TTWROR zeigen, auf die letzte Stelle gleich dem
   `totals.result` der Beitragsabfrage für denselben Scope und dasselbe
-  Fenster, und `0` für ein Fenster ohne gelaufenen Tag;
-  `computation_basis.assumptions` nennt es (#1604). Neben `ttwror` trägt die
+  Fenster, und `0` für ein Fenster ohne gelaufenen Tag. Eine gehaltene
+  Position ohne Kurs an einem Tag zählt an diesem Tag null, darum geht ihr
+  erster Kurs in `result` ein; die Beitragsabfrage nennt eine solche Position
+  (`unvalued_reason` `no_price`). `computation_basis.assumptions` nennt beides
+  (#1604). Neben `ttwror` trägt die
   Antwort auch die **geldgewichtete Rendite** `irr` — die einzelne annualisierte
   Rate, die die datierten externen Flüsse und den Endwert des Zeitraums auf null
   abzinst (`NPV(r) = Σ cf/(1+r)^(days/365) = 0`), die Zahl, die Portfolio
