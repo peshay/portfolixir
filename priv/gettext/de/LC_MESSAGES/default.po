@@ -2049,8 +2049,8 @@ msgstr "Saldo setzen"
 
 #: lib/portfolixir_web/live/dashboard/movers_card.ex:569
 #: lib/portfolixir_web/live/dashboard/widget.ex:302
-#: lib/portfolixir_web/live/securities_live.ex:7973
 #: lib/portfolixir_web/live/portfolio_live.ex:3330
+#: lib/portfolixir_web/live/securities_live.ex:7973
 #, elixir-autogen
 msgid "YTD"
 msgstr "YTD"
@@ -2058,37 +2058,37 @@ msgstr "YTD"
 #: lib/portfolixir_web/live/dashboard/movers_card.ex:570
 #: lib/portfolixir_web/live/dashboard/widget.ex:303
 #: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:372
-#: lib/portfolixir_web/live/securities_live.ex:7974
 #: lib/portfolixir_web/live/portfolio_live.ex:3331
+#: lib/portfolixir_web/live/securities_live.ex:7974
 #, elixir-autogen
 msgid "1Y"
 msgstr "1J"
 
 #: lib/portfolixir_web/live/dashboard/widget.ex:304
-#: lib/portfolixir_web/live/securities_live.ex:7975
 #: lib/portfolixir_web/live/portfolio_live.ex:3332
+#: lib/portfolixir_web/live/securities_live.ex:7975
 #, elixir-autogen
 msgid "3Y"
 msgstr "3J"
 
 #: lib/portfolixir_web/live/dashboard/widget.ex:305
-#: lib/portfolixir_web/live/securities_live.ex:7976
 #: lib/portfolixir_web/live/portfolio_live.ex:3333
+#: lib/portfolixir_web/live/securities_live.ex:7976
 #, elixir-autogen
 msgid "5Y"
 msgstr "5J"
 
 #: lib/portfolixir_web/live/dashboard/widget.ex:306
-#: lib/portfolixir_web/live/securities_live.ex:7977
 #: lib/portfolixir_web/live/portfolio_live.ex:3334
+#: lib/portfolixir_web/live/securities_live.ex:7977
 #, elixir-autogen
 msgid "Max"
 msgstr "Max"
 
+#: lib/portfolixir_web/live/portfolio_live.ex:2522
 #: lib/portfolixir_web/live/securities/filter_popover.ex:61
 #: lib/portfolixir_web/live/securities_live.ex:5064
 #: lib/portfolixir_web/live/securities_live.ex:5096
-#: lib/portfolixir_web/live/portfolio_live.ex:2522
 #, elixir-autogen
 msgid "Data quality"
 msgstr "Datenqualität"
@@ -5437,16 +5437,16 @@ msgstr "Ohne Anlageklasse"
 msgid "This view matches no accounts — its included buckets are empty or no longer assigned. Edit the view under Views or tag accounts into its buckets."
 msgstr "Diese Ansicht trifft keine Konten — ihre eingeschlossenen Buckets sind leer oder nicht mehr zugewiesen. Die Ansicht unter Ansichten bearbeiten oder Konten ihren Buckets zuordnen."
 
+#: lib/portfolixir_web/live/portfolio_live.ex:3380
 #: lib/portfolixir_web/live/securities/quote_release_dialog.ex:405
 #: lib/portfolixir_web/live/securities_live.ex:8158
-#: lib/portfolixir_web/live/portfolio_live.ex:3380
 #, elixir-autogen, elixir-format
 msgid "Not a date — use YYYY-MM-DD."
 msgstr "Kein Datum — Format JJJJ-MM-TT (ISO: YYYY-MM-DD)."
 
+#: lib/portfolixir_web/live/portfolio_live.ex:3377
 #: lib/portfolixir_web/live/securities/quote_release_dialog.ex:432
 #: lib/portfolixir_web/live/securities_live.ex:8155
-#: lib/portfolixir_web/live/portfolio_live.ex:3377
 #, elixir-autogen, elixir-format
 msgid "The end date is before the start date."
 msgstr "Das Enddatum liegt vor dem Startdatum."
