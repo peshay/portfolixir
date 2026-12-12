@@ -108,8 +108,8 @@ defmodule PortfolixirWeb.SecurityDetailOverviewTest do
 
     # The money identity the figures rest on: value is the sum of the priced
     # rows and unrealised is that value less the cost the ledger recorded. A
-    # row the app cannot price makes the total a dash — never a smaller number
-    # that reads as a total.
+    # row the app cannot price is left out of the total and named beside it
+    # (S40 S3); with no priced row the total is a dash, never 0.00.
     test "a held but unpriced position keeps its quantity and prints dashes for value and result",
          %{conn: conn} do
       world = WorldFixtures.base_world()

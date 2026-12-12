@@ -470,10 +470,10 @@ defmodule PortfolixirWeb.Securities.MergeDialog do
     }
   end
 
+  # S40 S3 (#1528): the quantity of the Ledger's total for the security, the
+  # one the security page prints; zero when it is held nowhere.
   defp holdings(security_id) do
-    security_id
-    |> Ledger.holdings_for_security()
-    |> Enum.reduce(Decimal.new(0), &Decimal.add(&2, &1.quantity))
+    Ledger.security_holdings(security_id).total.quantity || Decimal.new(0)
   end
 
   # Where a one-sided refusal says the other way is refused too, what refuses
