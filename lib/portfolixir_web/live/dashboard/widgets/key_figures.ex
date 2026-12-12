@@ -95,16 +95,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
 
   @doc """
   The period's result, which Wealth's band calls the period's gain: the
-  end value minus the start value minus the net external flows, so a
-  deposit never reads as performance (it stays consistent with the
-  TTWROR beside it).
+  performance read's `result` (`GET /api/v1/performance`), the end value
+  minus the start value minus the net external flows, so a deposit never
+  reads as performance (it stays consistent with the TTWROR beside it).
+  `Performance.summarise/2` computes it; the page only reads it (S40 P2,
+  #1604).
   """
   @spec result(map()) :: Decimal.t()
-  def result(performance) do
-    performance.end_value
-    |> Decimal.sub(performance.start_value)
-    |> Decimal.sub(performance.net_external_flows)
-  end
+  def result(performance), do: performance.result
 
   @doc """
   Whether the window is shorter than a year (ADR-0034 §2): the window
