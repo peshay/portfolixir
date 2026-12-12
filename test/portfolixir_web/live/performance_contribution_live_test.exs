@@ -250,6 +250,74 @@ defmodule PortfolixirWeb.PerformanceContributionLiveTest do
     refute has_element?(allocation, "#performance-contribution")
   end
 
+  # User story (Sprint 40 P3, #1603; R-048, the parity pin):
+  # As the owner who does not read code,
+  # I want each column of the contribution table's sum row held against the
+  # contribution read the agent gets for the same scope and period,
+  # so that the page's column sums and the API's positions cannot drift
+  # apart unnoticed.
+  #
+  # Acceptance criteria (the registry row
+  # `contribution_table.ex sum/1` in page_figures_have_a_twin_test.exs):
+  # - Period: the section's default, 1Y (the API's `period=1y`), view
+  #   Everything (`GET /api/v1/performance/contribution`).
+  # - Each of start value, flows, income, costs and end value in the sum row
+  #   equals the API's `positions[]` summed over that column, rounded to the
+  #   cent the page prints; the contribution cell equals `totals.result`.
+  test "the sum row's columns are the contribution read's positions, summed per column",
+       %{conn: conn} do
+    sum_world()
+
+    {:ok, view, _html} = live(conn, "/portfolio")
+    settle(view)
+
+    assert text_of(view, "#performance-contribution [data-role='contribution-scope']") =~
+             "1Y · View Everything"
+
+    [_label | cells] =
+      view
+      |> element("#contribution-table tr[data-role='contribution-sum']")
+      |> render()
+      |> Floki.parse_fragment!()
+      |> Floki.find("td")
+      |> Enum.map(&(&1 |> Floki.text() |> String.replace(~r/\s+|EUR/u, "")))
+
+    page = cells |> Enum.map(&money_figure/1)
+
+    api =
+      conn
+      |> put_req_header("accept", "application/json")
+      |> put_req_header("authorization", "Bearer test-api-token")
+      |> get("/api/v1/performance/contribution?period=1y")
+      |> json_response(200)
+      |> Map.fetch!("data")
+
+    columns = ~w(start_value net_flows income costs end_value)
+
+    sums =
+      for column <- columns do
+        api["positions"]
+        |> Enum.map(&Decimal.new(&1[column]))
+        |> Enum.reduce(Decimal.new(0), &Decimal.add/2)
+        |> Decimal.round(2)
+      end
+
+    expected = sums ++ [Decimal.round(Decimal.new(api["totals"]["result"]), 2)]
+
+    assert length(page) == 6
+
+    for {figure, twin, column} <- Enum.zip([page, expected, columns ++ ["result"]]) do
+      assert Decimal.equal?(figure, twin), "#{column}: page #{figure}, API #{twin}"
+    end
+
+    # The world's own figures, so an empty read cannot pass by matching.
+    assert Enum.map(expected, &Decimal.to_string(&1, :normal)) ==
+             ~w(0.00 1900.00 30.00 10.00 2100.00 225.00)
+  end
+
+  # "+1,900.00" → 1900.00; the page's house format in English.
+  defp money_figure(text), do: text |> String.replace([",", "+"], "") |> Decimal.new()
+
   # User story (FR-41, ADR-0051 §12):
   # As a local portfolio maintainer with many positions,
   # I want the table to show the ten that moved the most and let me open

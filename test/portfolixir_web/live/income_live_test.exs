@@ -279,6 +279,73 @@ defmodule PortfolixirWeb.IncomeLiveTest do
     assert has_element?(view, "#income-month-chart .income-month-bar[data-month='9']")
   end
 
+  # User story (Sprint 40 P3, #1603; R-048, the parity pin):
+  # As the owner who does not read code,
+  # I want each month's bar total in a drilled year held against the income
+  # read the agent gets for the same portfolio,
+  # so that the bar the operator hovers and the API's month cannot drift
+  # apart unnoticed.
+  #
+  # Acceptance criteria (the registry row `income_live.ex month_bars/2` in
+  # page_figures_have_a_twin_test.exs):
+  # - Period: the calendar months of 2025, the drilled year.
+  # - Each of the twelve bars' totals (its tooltip) equals the read's
+  #   `annual[2025].months[m]` dividends + interest, a month the read does
+  #   not list reading 0.00; March holds a dividend with tax withheld and an
+  #   interest booking, so both terms count.
+  test "a drilled month's bar total is the income read's dividends plus interest",
+       %{conn: conn} do
+    world = WorldFixtures.base_world(name: "Month Pin", currency: "EUR")
+    sec = WorldFixtures.create_security!(name: "Linden Payer AG", ticker: "LPA")
+
+    dividend!(world, sec, date: ~D[2025-03-14], net: "73.62", tax: "26.38")
+    interest!(world, date: ~D[2025-03-31], amount: "4.17")
+    dividend!(world, sec, date: ~D[2025-09-19], net: "120.05", tax: "0")
+    interest!(world, date: ~D[2025-12-31], amount: "0.83")
+
+    {:ok, view, _html} = live(conn, "/cashflow")
+    view |> element("#income-chart button[data-year='2025']") |> render_click()
+
+    doc = view |> render() |> Floki.parse_document!()
+
+    page =
+      for month <- 1..12, into: %{} do
+        [title] =
+          doc
+          |> Floki.find("#income-month-chart .income-month-bar[data-month='#{month}'] title")
+          |> Enum.map(&Floki.text/1)
+
+        [_label, figure] = String.split(title, ": ")
+        {month, figure |> String.replace(",", "") |> Decimal.new()}
+      end
+
+    year =
+      conn
+      |> put_req_header("accept", "application/json")
+      |> put_req_header("authorization", "Bearer test-api-token")
+      |> get("/api/v1/portfolios/#{world.portfolio.id}/income")
+      |> json_response(200)
+      |> get_in(["data", "annual"])
+      |> Enum.find(&(&1["year"] == 2025))
+
+    for month <- 1..12 do
+      twin =
+        case year["months"][Integer.to_string(month)] do
+          %{"dividends" => dividends, "interest" => interest} ->
+            dividends |> Decimal.new() |> Decimal.add(Decimal.new(interest)) |> Decimal.round(2)
+
+          nil ->
+            Decimal.new("0.00")
+        end
+
+      assert Decimal.equal?(page[month], twin), "month #{month}: page #{page[month]}, API #{twin}"
+    end
+
+    assert Decimal.equal?(page[3], Decimal.new("104.17"))
+    assert Decimal.equal?(page[9], Decimal.new("120.05"))
+    assert Decimal.equal?(page[12], Decimal.new("0.83"))
+  end
+
   # User story (#672, UX-DR4 and the 2026-08-05 design session):
   # As a local portfolio maintainer,
   # I want the Income page to live under a Cash flow area,
