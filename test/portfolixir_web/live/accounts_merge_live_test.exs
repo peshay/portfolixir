@@ -237,6 +237,68 @@ defmodule PortfolixirWeb.AccountsMergeLiveTest do
       assert alt.() =~ "1,702.50 EUR if the 2 equal bookings are removed (-7.50)"
     end
 
+    # User story (Sprint 40 P3, #1603; R-048, the parity pin):
+    # As the owner who does not read code,
+    # I want the cash merge preview's balances and the difference it prints
+    # held against the merge preview the agent reads for the same pair,
+    # so that the dialog's sum and the API's outcomes cannot drift apart.
+    #
+    # Acceptance criteria (the registry row
+    # `portfolio_accounts/merge_preview.ex cash_preview/1` in
+    # page_figures_have_a_twin_test.exs):
+    # - Period: balances as of today, every booking counted from its date.
+    # - The source's and the target's balance, the balance after (keep both)
+    #   and the alternative line's balance equal the API's source.balance,
+    #   target.balance and the "false" and "true" outcomes' balance
+    #   (GET /api/v1/cash_accounts/:id/merge_preview); the printed difference
+    #   equals the two outcomes' balances apart, either way round.
+    test "the balances and their difference are the merge preview's outcomes", ctx do
+      example!(ctx)
+      {:ok, view, _html} = live(ctx.conn, "/portfolios")
+      to_preview(view, ctx.source, ctx.target)
+
+      api =
+        build_conn()
+        |> put_req_header("accept", "application/json")
+        |> put_req_header("authorization", "Bearer test-api-token")
+        |> get("/api/v1/cash_accounts/#{ctx.source.id}/merge_preview?target_id=#{ctx.target.id}")
+        |> json_response(200)
+        |> Map.fetch!("data")
+
+      keep = Decimal.new(api["outcome_by_collapse_key_equal"]["false"]["balance"])
+      collapsed = Decimal.new(api["outcome_by_collapse_key_equal"]["true"]["balance"])
+
+      identity = fn ->
+        view |> element("#merge-dialog [data-role='merge-identity']") |> render()
+      end
+
+      [[source_balance], [target_balance], [after_balance]] =
+        Regex.scan(~r/<b class="num">([^<]*)<small>/, identity.(), capture: :all_but_first)
+
+      [_all, other, difference] =
+        Regex.run(~r/([\d.,]+) EUR if the 2 equal bookings are removed \(([^)]*)\)/, identity.())
+
+      assert Decimal.equal?(money(source_balance), Decimal.new(api["source"]["balance"]))
+      assert Decimal.equal?(money(target_balance), Decimal.new(api["target"]["balance"]))
+      assert Decimal.equal?(money(after_balance), keep)
+      assert Decimal.equal?(money(other), collapsed)
+      assert Decimal.equal?(money(difference), Decimal.sub(collapsed, keep))
+
+      view
+      |> element("#merge-dialog form[data-role='merge-choice-form']")
+      |> render_change(%{merge: %{collapse: "true"}})
+
+      [_all, other, difference] =
+        Regex.run(~r/([\d.,]+) EUR if the 2 equal bookings are kept \(([^)]*)\)/, identity.())
+
+      assert Decimal.equal?(money(other), keep)
+      assert Decimal.equal?(money(difference), Decimal.sub(keep, collapsed))
+
+      # The world's own figures.
+      assert Decimal.equal?(keep, Decimal.new("1710.00"))
+      assert Decimal.equal?(collapsed, Decimal.new("1702.50"))
+    end
+
     # User story:
     # As the operator who chose what to do with the duplicates,
     # I want the confirm to apply exactly the plan I read, with my choice,
@@ -887,6 +949,65 @@ defmodule PortfolixirWeb.AccountsMergeLiveTest do
                "Eine Zeile „in“ einem anderen Depot ist eine Position, die die Zusammenführung dort neu bewertet"
     end
 
+    # User story (Sprint 40 P3, #1603; R-048, the parity pin):
+    # As the owner who does not read code,
+    # I want the third depot's change the "remove as duplicates" option names
+    # held against the merge preview the agent reads for the same pair,
+    # so that the shares the dialog says a collapse moves elsewhere cannot
+    # drift from the API's outcome.
+    #
+    # Acceptance criteria (the registry row
+    # `portfolio_accounts/merge_preview.ex depot_collapse_effects/1` in
+    # page_figures_have_a_twin_test.exs):
+    # - Period: holdings as of today, every booking counted from its date.
+    # - Depot 3 bought 10.5 Heron and sent 4.25 to each of the two depots on
+    #   one day, so the two transfers are an equal pair.
+    # - The option's "Also changes" names Heron in Depot 3 with the change
+    #   the API's "true" outcome states: other_depots[] quantity_after −
+    #   quantity_before (GET /api/v1/securities_accounts/:id/merge_preview);
+    #   the "false" outcome lists no other depot.
+    test "a collapse's change in a third depot is the merge preview's other_depots", ctx do
+      third = depot!(ctx.portfolio, ctx.cash_t, "Depot 3")
+      buy!(ctx, third, ctx.cash_t, ctx.heron, "10.5", "100.00", ~D[2025-01-05])
+      depot_transfer!(ctx, third, ctx.source, ctx.heron, "4.25", ~D[2025-02-01])
+      depot_transfer!(ctx, third, ctx.target, ctx.heron, "4.25", ~D[2025-02-01])
+
+      {:ok, view, _html} = live(ctx.conn, "/portfolios")
+      to_preview(view, ctx.source, ctx.target)
+
+      extra =
+        view
+        |> element("#merge-dialog [data-role='collapse-true'] .merge-option__extra")
+        |> render()
+        |> Floki.parse_fragment!()
+        |> Floki.text()
+        |> String.replace(~r/\s+/u, " ")
+
+      [_all, change] = Regex.run(~r/Heron Solar AG in Depot 3 ([+-][\d.,]+) shares/, extra)
+
+      outcomes =
+        build_conn()
+        |> put_req_header("accept", "application/json")
+        |> put_req_header("authorization", "Bearer test-api-token")
+        |> get(
+          "/api/v1/securities_accounts/#{ctx.source.id}/merge_preview?target_id=#{ctx.target.id}"
+        )
+        |> json_response(200)
+        |> get_in(["data", "outcome_by_collapse_key_equal"])
+
+      assert outcomes["false"]["other_depots"] == []
+
+      assert [depot] = outcomes["true"]["other_depots"]
+      assert depot["securities_account_id"] == third.id
+      assert depot["security_id"] == ctx.heron.id
+
+      twin =
+        Decimal.sub(Decimal.new(depot["quantity_after"]), Decimal.new(depot["quantity_before"]))
+
+      assert Decimal.equal?(money(change), twin)
+      assert change == "+4.25"
+    end
+
     # User story:
     # As the operator whose depots hold a position in different buckets,
     # I want the preview to refuse, naming the position and both bucket
@@ -1151,6 +1272,9 @@ defmodule PortfolixirWeb.AccountsMergeLiveTest do
   end
 
   # -- helpers ----------------------------------------------------------------
+
+  # "1,702.50" or "-7.50" or "+4.25", the English house format, as a Decimal.
+  defp money(text), do: text |> String.replace([",", "+"], "") |> Decimal.new()
 
   # The merge dialog's visible text on a German page, at step 2 of the pair.
   defp german_dialog_text(ctx, source, target) do

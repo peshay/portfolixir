@@ -231,6 +231,99 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
            )
   end
 
+  # User story (Sprint 40 P3, #1603; R-048, the parity pin):
+  # As the owner who does not read code,
+  # I want the holdings sum of the security merge preview held against the
+  # merge preview the agent reads for the same pair,
+  # so that the shares the dialog says the target holds afterwards, either
+  # way, cannot drift from the API's outcomes.
+  #
+  # Acceptance criteria (the registry rows `securities/merge_preview.ex`
+  # holdings/2, sum/2 and body/1 in page_figures_have_a_twin_test.exs):
+  # - Period: holdings as of today, every booking counted from its date.
+  # - The target is held in Depot 1 and in a second depot the source does
+  #   not hold; the two share one equal buy in Depot 1.
+  # - Source and Target equal each side's quantity over every depot in
+  #   GET /api/v1/holdings/by_security.
+  # - "Holdings afterwards" (keep both) equals the target's holdings outside
+  #   the source's depots plus the "false" outcome's positions[] after
+  #   quantities, summed; the alternative line's figure the same with the
+  #   "true" outcome; its difference equals the two outcomes' after sums
+  #   apart (GET /api/v1/securities/:id/merge_preview).
+  test "the holdings sum and its difference are the merge preview's outcomes", ctx do
+    {:ok, second} =
+      Portfolios.create_securities_account(Actor.owner_ui(), %{
+        portfolio_id: ctx.portfolio.id,
+        cash_account_id: ctx.cash.id,
+        name: "Depot 2"
+      })
+
+    buy!(ctx, ctx.target, "12.5", "100.00", ~D[2025-01-10])
+    buy!(%{ctx | depot: second}, ctx.target, "3.25", "104.00", ~D[2025-01-20])
+    buy!(ctx, ctx.target, "2", "120.00", ~D[2025-07-01])
+    buy!(ctx, ctx.source, "2", "120.00", ~D[2025-07-01])
+    buy!(ctx, ctx.source, "4.75", "105.00", ~D[2025-02-12])
+
+    {:ok, view, _html} = live(ctx.conn, "/securities")
+    to_preview(view, ctx.source, ctx.target)
+
+    identity = view |> element("#security-merge-dialog [data-role='merge-identity']") |> render()
+
+    [[source], [target], [keep]] =
+      Regex.scan(~r/<b class="num">([^<]*)<small>/, identity, capture: :all_but_first)
+
+    [_all, collapsed, difference] =
+      Regex.run(~r/([\d.,]+) shares if the equal booking is removed \(([^)]*)\)/, identity)
+
+    api = fn path ->
+      ctx.conn
+      |> recycle()
+      |> put_req_header("accept", "application/json")
+      |> put_req_header("authorization", "Bearer test-api-token")
+      |> get(path)
+      |> json_response(200)
+      |> Map.fetch!("data")
+    end
+
+    holdings =
+      api.("/api/v1/holdings/by_security")
+      |> Map.fetch!("holdings")
+      |> Map.new(&{&1["security_id"], Decimal.new(&1["quantity"])})
+
+    outcomes =
+      api.("/api/v1/securities/#{ctx.source.id}/merge_preview?target_id=#{ctx.target.id}")
+      |> Map.fetch!("outcome_by_collapse_key_equal")
+
+    side = fn outcome, key ->
+      outcomes[outcome]["positions"]
+      |> Enum.flat_map(&List.wrap(&1[key] && Decimal.new(&1[key]["quantity"])))
+      |> Enum.reduce(Decimal.new(0), &Decimal.add/2)
+    end
+
+    elsewhere = Decimal.sub(holdings[ctx.target.id], side.("false", "target"))
+    keep_twin = Decimal.add(elsewhere, side.("false", "after"))
+    collapsed_twin = Decimal.add(elsewhere, side.("true", "after"))
+
+    assert Decimal.equal?(dec(source), holdings[ctx.source.id])
+    assert Decimal.equal?(dec(target), holdings[ctx.target.id])
+    assert Decimal.equal?(dec(keep), keep_twin)
+    assert Decimal.equal?(dec(collapsed), collapsed_twin)
+
+    assert Decimal.equal?(
+             dec(difference),
+             Decimal.sub(side.("true", "after"), side.("false", "after"))
+           )
+
+    # The world's own figures: 6.75 + 17.75 = 24.5, and 22.5 without the
+    # equal buy; the second depot's 3.25 is in both.
+    assert {source, target, keep, collapsed, difference} ==
+             {"6.75", "17.75", "24.5", "22.5", "-2"}
+
+    assert Decimal.equal?(elsewhere, Decimal.new("3.25"))
+  end
+
+  defp dec(text), do: text |> String.replace(",", "") |> Decimal.new()
+
   # User story (Sprint 23 V2, #957; board ux-design-2026-11-02-sprint23/01
   # ①b: the security preview takes the depot's section unchanged):
   # As the operator choosing whether two securities' equal bookings are
