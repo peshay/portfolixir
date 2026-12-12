@@ -162,16 +162,14 @@ defmodule PortfolixirWeb.PeriodResultOneOwnerTest do
   end
 
   # The period result is subtracted in one place, `Performance.summarise/2`.
-  # A plain source check, kept simple on purpose: Sprint 40's P1 gate
-  # (test/invariants/page_figures_have_a_twin_test.exs) registers every
-  # Decimal call in the web layer and replaces this test.
-  test "no surface and no other read subtracts the period result itself" do
-    for path <- [
-          "lib/portfolixir_web/live/dashboard/widgets/key_figures.ex",
-          "lib/portfolixir_web/live/dashboard/widgets/performance_section.ex",
-          "lib/portfolixir_web/live/dashboard_live.ex",
-          "lib/portfolixir/portfolios/performance/contribution.ex"
-        ] do
+  # The three surfaces are held by Sprint 40's P1 gate
+  # (test/invariants/page_figures_have_a_twin_test.exs): it registers every
+  # Decimal call in the web layer, and none of `KeyFigures.result/1`,
+  # `PerformanceSection.result/1` or `DashboardLive.period_result/1` may
+  # compute again without a row. The gate reads lib/portfolixir_web/ only,
+  # so the contribution read, a context, keeps this plain source check.
+  test "the contribution read does not subtract the period result itself" do
+    for path <- ["lib/portfolixir/portfolios/performance/contribution.ex"] do
       source = File.read!(path)
       refute source =~ ~r/Decimal\.sub\((summary|performance|result)\.start_value\)/, path
 
