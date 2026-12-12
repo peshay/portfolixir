@@ -2132,6 +2132,10 @@ defmodule PortfolixirWeb.Api.V1.JSON do
       start_value: decimal(result.start_value),
       end_value: decimal(result.end_value),
       net_external_flows: decimal(result.net_external_flows),
+      # S40 P2 (#1604): the period's money result, end_value − start_value −
+      # net_external_flows, as the walk's summary answers it; the basis's
+      # assumptions say so.
+      result: decimal(result.result),
       ttwror: decimal(result.ttwror),
       irr: decimal(result.irr),
       # #568 (ADR-0034): invested capital (opening value + net period flows),
@@ -2148,7 +2152,10 @@ defmodule PortfolixirWeb.Api.V1.JSON do
       # json_freshness_meta_test.exs (I4).
       as_of: datetime(result.as_of),
       stale: result.stale,
-      computation_basis: computation_basis(result.computation_basis),
+      computation_basis:
+        result.computation_basis
+        |> computation_basis()
+        |> Map.put(:assumptions, result.computation_basis.assumptions),
       # #1055 (ADR-0051 §10): the cash accounts that held money and counted
       # zero on some window day for want of a rate path; [] when none did.
       unvalued_cash_accounts: Enum.map(result.unvalued_cash_accounts, &unvalued_cash_account/1)

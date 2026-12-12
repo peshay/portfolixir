@@ -49,8 +49,62 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
     assert newest["endpoints"] != [] or newest["tools"] != [] or
              newest["parameters"] != []
 
-    # Sprint 37's sprint PR (version 37). Each story appends its own items
+    # Sprint 40's sprint PR (version 38). Each story appends its own items
     # between its own markers.
+    assert newest["version"] == 38
+    assert newest["date"] == "2026-12-12"
+
+    # --- S40 S1 begin ---
+    # S1 (#1525, R-021): a trailing return without a newest close after the
+    # window's cutoff is no figure, and the metric sort puts it last.
+    assert newest["summary"] =~ "Sprint 40, S1 (#1525, R-021; "
+
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(
+                 &1,
+                 "GET /api/v1/securities?sort=performance_1m or performance_1y " <>
+                   "(portfolixir.securities.list)"
+               ) and &1 =~ "sorts last in either direction" and
+                 &1 =~ "newest close does not lie after" and &1 =~ "(#1525; ")
+           )
+
+    # --- S40 S1 end ---
+
+    # --- S40 F1 begin ---
+    # F1 (#1523, R-017): fifo_basis names both paths of the realized-gains
+    # read; no field and no figure changes.
+    assert newest["summary"] =~ "Sprint 40, F1 (#1523, R-017)"
+
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(
+                 &1,
+                 "GET /api/v1/securities/:id/merge_preview " <>
+                   "(portfolixir.securities.merge_preview), reworded: fifo_basis"
+               ) and &1 =~ "realized_base_source" and &1 =~ "settlement_legs" and
+                 &1 =~ "close_date_rate" and &1 =~ "No field and no figure changes (#1523)")
+           )
+
+    # --- S40 F1 end ---
+
+    # --- S40 P2 begin ---
+    # P2 (#1604, R-048): the performance read answers the period's result,
+    # the contribution read's totals.result; additive.
+    assert newest["summary"] =~ "Sprint 40, P2 (#1604, R-048)"
+
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(&1, "GET /api/v1/performance, ") and
+                 &1 =~ "new field result" and &1 =~ "totals.result" and
+                 &1 =~ "computation_basis gains assumptions" and &1 =~ "(#1604)")
+           )
+
+    # --- S40 P2 end ---
+
+    # Sprint 37's sprint PR (version 37), found by version from Sprint 40
+    # on. Each story appended its own items between its own markers.
+    newest = Enum.find(data["entries"], &(&1["version"] == 37))
     assert newest["version"] == 37
     assert newest["date"] == "2026-12-05"
 

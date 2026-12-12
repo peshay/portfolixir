@@ -28,7 +28,8 @@
 # sold by hand, and one whose lot has no leg in its sale's currency; and a
 # held security whose booked price is a tenth of its quote of that day
 # (20, Sprint 21 γ2); and a day of negative cash and a crash benchmark (25,
-# Sprint 30 W2). The
+# Sprint 30 W2); and a benchmark first quoted inside the default period
+# (26, Sprint 40 V1). The
 # Gesamtpreis row error (#1076) is a file the
 # walkthrough drops by hand: priv/demo/pp_csv_gesamtpreis_demo.csv; so are
 # the coupon file's second drop and its re-export, and the delivery with a
@@ -2382,6 +2383,124 @@ if Portfolixir.Settings.crash_benchmark_security_id() == nil do
       {:ok, _} = Portfolixir.Settings.set_crash_benchmark(owner, world.id)
       IO.puts("Sprint 30 W2: #{world.name} chosen as the crash benchmark")
   end
+end
+
+# 26. Sprint 40 V1 and V2 (ADR-0046's amendment of 2026-12-12; board
+#     ux-design-2026-12-12-sprint40/01): a benchmark whose stored quotes
+#     begin inside the default period (1 year) of a portfolio that moved
+#     before them, so „Wertentwicklung“ on „Vermögen“ and on „Bestände“
+#     draws a late benchmark: its table's first reached row says „ab
+#     <Datum>“, its tooltip „seit <Datum>“ and the section's ⓘ names the
+#     first close. SYNTHETIC: „Nordlicht Welt ETF“, flagged a benchmark,
+#     weekly closes from 120 days back on a path of its own. Written only
+#     while no security of that name exists, so a re-run adds nothing.
+if find_security.("Nordlicht Welt ETF") == nil do
+  {:ok, nordlicht} =
+    Catalog.create_security(owner, %{
+      name: "Nordlicht Welt ETF",
+      currency_code: "EUR",
+      asset_class: "equity",
+      is_benchmark: true
+    })
+
+  closes =
+    for {days_back, close} <- [
+          {120, "50.00"},
+          {113, "50.80"},
+          {106, "51.40"},
+          {99, "50.60"},
+          {92, "51.90"},
+          {85, "52.70"},
+          {78, "52.10"},
+          {71, "53.40"},
+          {64, "54.20"},
+          {57, "53.60"},
+          {50, "54.90"},
+          {43, "55.80"},
+          {36, "55.10"},
+          {29, "56.30"},
+          {22, "57.20"},
+          {15, "56.70"},
+          {8, "57.90"},
+          {1, "58.40"}
+        ],
+        do: %{date: Date.add(today, -days_back), close: Decimal.new(close)}
+
+  {:ok, _} = Catalog.upsert_quotes(owner, nordlicht.id, closes)
+  IO.puts("Sprint 40 V1: Nordlicht Welt ETF, a benchmark first quoted 120 days back")
+end
+
+# 27. Sprint 40 S3 (#1528, R-024; board 02): a dollar security held in two
+#     depots of one portfolio, for the security page's two tabs. Depot Nord
+#     bought 10 in dollars at 100.00, so its cost is known; Depot Süd bought
+#     10 through its euro account at 80.00 EUR with no dollar amount, and
+#     the seed stores no USD rate (step 12), so no cost in dollars can be
+#     derived for it. At today's close of 110.00 USD both tabs read the
+#     value of both depots (2.200,00 USD) and the result of Depot Nord
+#     alone (+100,00, +10,0 %), and name Depot Süd beside it. Each deposit
+#     and its buy fall on one day, so no day's cash moves. Created only
+#     while the security is not there, so a second run adds nothing.
+if find_security.("Northwind Example Inc.") == nil do
+  {:ok, northwind} =
+    Catalog.create_security(owner, %{
+      name: "Northwind Example Inc.",
+      ticker_symbol: "NWX",
+      currency_code: "USD",
+      asset_class: "equity"
+    })
+
+  {:ok, two_depots} =
+    Portfolios.create_portfolio(owner, %{name: "Nord-Süd Depot", base_currency_code: "EUR"})
+
+  bought = Date.add(today, -60)
+
+  for {depot_name, cash_name, currency, amount, price} <- [
+        {"Depot Nord", "Nord Dollar Cash", "USD", "1000.00", "100.00"},
+        {"Depot Süd", "Süd Euro Cash", "EUR", "800.00", "80.00"}
+      ] do
+    {:ok, account} =
+      Portfolios.create_cash_account(owner, %{
+        portfolio_id: two_depots.id,
+        name: cash_name,
+        currency_code: currency
+      })
+
+    {:ok, depot} =
+      Portfolios.create_securities_account(owner, %{
+        portfolio_id: two_depots.id,
+        cash_account_id: account.id,
+        name: depot_name
+      })
+
+    {:ok, _} =
+      Ledger.create_transaction(owner, %{
+        portfolio_id: two_depots.id,
+        cash_account_id: account.id,
+        type: "deposit",
+        date: bought,
+        gross_amount: amount,
+        currency_code: currency
+      })
+
+    # Booked in the account's currency, with no security amount and no
+    # rate: in Depot Süd the dollar cost stays unknown.
+    {:ok, _} =
+      Ledger.create_transaction(owner, %{
+        portfolio_id: two_depots.id,
+        securities_account_id: depot.id,
+        cash_account_id: account.id,
+        security_id: northwind.id,
+        type: "buy",
+        date: bought,
+        quantity: "10",
+        price: price,
+        currency_code: currency
+      })
+  end
+
+  {:ok, _} = Catalog.upsert_quotes(owner, northwind.id, [%{date: today, close: "110.00"}])
+
+  IO.puts("Sprint 40 S3: Northwind Example Inc. held in Depot Nord and Depot Süd")
 end
 
 IO.puts("review seed done (timber position: #{timber_state})")

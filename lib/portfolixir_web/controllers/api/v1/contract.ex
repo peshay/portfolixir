@@ -45,6 +45,80 @@ defmodule PortfolixirWeb.Api.V1.Contract do
   # Newest first.
   @entries [
     %{
+      version: 38,
+      # Sprint 40's sprint PR. Each story of the sprint appends its own
+      # summary sentence and items between its own markers.
+      date: ~D[2026-12-12],
+      summary:
+        Enum.join(
+          [
+            # --- S40 S1 begin ---
+            "Sprint 40, S1 (#1525, R-021; ADR-0047, amendment of 2026-12-12, point 1): a " <>
+              "security's 1M and 1Y return is no figure when its newest close does not lie " <>
+              "after the window's cutoff, where it was 0, so GET /api/v1/securities sorted " <>
+              "by performance_1m or performance_1y puts such a security last in either " <>
+              "direction. The figure is still not serialised; no field, endpoint or tool " <>
+              "is added.",
+            # --- S40 S1 end ---
+            # --- S40 F1 begin ---
+            "Sprint 40, F1 (#1523, R-017): the security merge preview's fifo_basis names " <>
+              "both paths by which GET /api/v1/realized_gains takes a closed trade into the " <>
+              "base currency, and the field realized_base_source that says which; no " <>
+              "figure changes.",
+            # --- S40 F1 end ---
+            # --- S40 P2 begin ---
+            "Sprint 40, P2 (#1604, R-048): the performance read answers the period's " <>
+              "money result, result = end_value − start_value − net_external_flows, the " <>
+              "figure the contribution read calls totals.result and the screens print " <>
+              "beside the TTWROR; its computation basis says so in assumptions. Additive: " <>
+              "no figure changes and no field is removed."
+            # --- S40 P2 end ---
+          ],
+          " "
+        ),
+      endpoints: [],
+      tools: [],
+      parameters: [
+        # --- S40 S1 begin ---
+        "GET /api/v1/securities?sort=performance_1m or performance_1y " <>
+          "(portfolixir.securities.list): a security whose newest close does not lie " <>
+          "after the window's cutoff (30 or 365 days before today) has no figure, where " <>
+          "it had 0, so it sorts last in either direction, in name order, as a security " <>
+          "without quotes already does; a security whose quotes ended 400 days ago sorted " <>
+          "by performance_1y among the securities with a return of 0. A security with a " <>
+          "close after the cutoff keeps its figure and its place. No field and no refusal " <>
+          "is added (#1525; ADR-0047, amendment of 2026-12-12, point 1)",
+        # --- S40 S1 end ---
+        # --- S40 F1 begin ---
+        "GET /api/v1/securities/:id/merge_preview (portfolixir.securities.merge_preview), " <>
+          "reworded: fifo_basis said the realized-gains read converts the preview's " <>
+          "amounts at each close date. It now says that read takes each closed trade into " <>
+          "the base currency by one of two paths and names it in realized_base_source: " <>
+          "close_date_rate converts realized_pnl_abs at the rate stored on its close date; " <>
+          "settlement_legs, where a sale closes a lot booked in another currency and every " <>
+          "booking carries its leg in the base currency, reads the base-currency cash " <>
+          "those bookings moved. A franc share imported for 1004.00 EUR and sold through " <>
+          "the booking form for 1154.90 EUR reads 153.39 CHF in the preview and 150.90 EUR " <>
+          "on the realized-gains read, where the sentence pointed to 161.46 EUR. No field " <>
+          "and no figure changes (#1523)",
+        # --- S40 F1 end ---
+        # --- S40 P2 begin ---
+        "GET /api/v1/performance, GET /api/v1/views/:view_id/performance and GET " <>
+          "/api/v1/portfolios/:portfolio_id/performance (portfolixir.views.performance, " <>
+          "portfolixir.portfolios.performance), new field result: the period's money " <>
+          "result, end_value − start_value − net_external_flows over the window, a " <>
+          "Decimal string, equal to the contribution read's totals.result for the same " <>
+          "scope and window and \"0\" for a window holding no walked day; " <>
+          "computation_basis gains assumptions, which states it. Nothing else moves " <>
+          "(#1604)"
+        # --- S40 P2 end ---
+      ],
+      removed_endpoints: [],
+      removed_tools: [],
+      prompts: [],
+      removed_prompts: []
+    },
+    %{
       version: 37,
       # Sprint 37's sprint PR. Each story of the sprint appends its own
       # summary sentence and items between its own markers.
@@ -2689,7 +2763,7 @@ defmodule PortfolixirWeb.Api.V1.Contract do
         "GET /api/v1/portfolios/:portfolio_id/valuation, GET /api/v1/valuation (portfolixir.portfolios.valuation, portfolixir.views.valuation), GET /api/v1/portfolios/:portfolio_id/performance (portfolixir.portfolios.performance), GET /api/v1/portfolios/:portfolio_id/income (portfolixir.portfolios.income), GET /api/v1/external_flows (portfolixir.cashflow.external_flows) and every other read that converts through a stored exchange rate: a rate stored as 0, which a release before 2026.10.1 could store, is no rate, so the figure that needs it excludes and names the booking, or reports the rate missing, as for a day with no rate, where such a read answered 500. GET /api/v1/exchange_rates (portfolixir.exchange_rates.list) still lists the row, which no read deletes or changes. Fields and shapes are unchanged (K06)",
         "POST /api/v1/transactions and PATCH /api/v1/transactions/:id (portfolixir.transactions.create, portfolixir.transactions.update, whose descriptions say so): a buy or a sell booked in another currency than its cash account's that carries a settlement_fx_rate but neither gross_amount nor settlement_amount answers 422 errors.gross_amount [\"is required for a cross-currency trade without a settlement amount: quantity × price plus fees and taxes (<amount>) would be booked in the security's currency as the account's cash; record the cash the broker settled\"] (less fees and taxes on a sell) and writes nothing, where it booked quantity × price as the account's cash; nothing is derived from the rate. The settlement check, this refusal and the mismatch refusal alike, also runs on a PATCH that changes currency_code, cash_account_id or securities_account_id, beside gross_amount, settlement_amount, fees, taxes and type; a PATCH of the notes or the date of an older booking is still never refused by it, and a trade that carries its amounts is answered as before (H35; the ADR-0015 amendment of 2026-10-09)",
         "GET /api/v1/securities/:security_id/trades (portfolixir.trades.list) and GET /api/v1/realized_gains (portfolixir.cashflow.realized_gains): no field changes. A split scales every open lot of the security's FIFO queue once on its date, whatever portfolio bought it, where it scaled only the lots of the portfolios it booked a row for, so where a sale had consumed another portfolio's older lot the open lots, the closed trades and the realized gains now follow the shares held, as the holdings do. Two portfolios each buy 10 at 100, one sells its 10 at 110, a 2:1 split follows, the other sells its 20 at 55: the open lot read 20 at 50 before that sale, and realized_total reads 200 with no unmatched sell. A security whose split met no such sale reads as before (K09; the ADR-0015 amendment of 2026-10-09, note of 2026-10-28)",
-        "GET /api/v1/securities/:id/merge_preview (portfolixir.securities.merge_preview, whose description names the fields): each outcome of outcome_by_collapse_key_equal adds fifo_realized, the FIFO realized gains the merge restates by pooling the two queues: years, per close year and currency the source's, the target's and the merged after and the change (a side that closes no trade that year null); open_lots, per currency the open lots' cost likewise; unmatched_sells per side; and unchanged, true when no figure moves. The preview adds fifo_basis, which states the rule. Amounts are decimal strings in each trade's currency, never converted, and after equals the trades read's realized_pnl_abs summed per close year once the merge is applied, which GET /api/v1/realized_gains then converts at each close date; positions' realized_result is named the moving-average result it is. GET /api/v1/securities_accounts/:id/merge_preview (portfolixir.securities_accounts.merge_preview): positions_basis and the description say realized_result is the depot's moving-average result and that a depot merge leaves the FIFO realized gains unchanged. No figure served before changes (K11)",
+        "GET /api/v1/securities/:id/merge_preview (portfolixir.securities.merge_preview, whose description names the fields): each outcome of outcome_by_collapse_key_equal adds fifo_realized, the FIFO realized gains the merge restates by pooling the two queues: years, per close year and currency the source's, the target's and the merged after and the change (a side that closes no trade that year null); open_lots, per currency the open lots' cost likewise; unmatched_sells per side; and unchanged, true when no figure moves. The preview adds fifo_basis, which states the rule. Amounts are decimal strings in each trade's currency, never converted, and after equals the trades read's realized_pnl_abs summed per close year once the merge is applied, which GET /api/v1/realized_gains then takes into the base currency by the path its realized_base_source names (worded \"converts at each close date\" until 2026-12-12, #1523); positions' realized_result is named the moving-average result it is. GET /api/v1/securities_accounts/:id/merge_preview (portfolixir.securities_accounts.merge_preview): positions_basis and the description say realized_result is the depot's moving-average result and that a depot merge leaves the FIFO realized gains unchanged. No figure served before changes (K11)",
         "GET /api/v1/portfolios/:portfolio_id/income (portfolixir.portfolios.income, whose description says so): a booking with no stored rate on or before its date on its path to the base currency is excluded from every total, annual, its months and positions, where it was counted at parity, one to one. The payload adds excluded {count, currencies: [{currency_code, count, securities}]} and computation_basis (series, currency, window, reference, gaps), and conversion_note says it. Its transactions row keeps converted false and native_gross, native_tax and native_net, and reads gross, tax and net null, where they carried the native amounts. unconverted_count counts it as before; a booking with a rate path reads as before (K07)",
         "GET /api/v1/transactions, GET /api/v1/securities, GET /api/v1/securities/:security_id/notes, GET /api/v1/securities/:security_id/events and GET /api/v1/portfolios/:portfolio_id/policy_rules (portfolixir.transactions.list, portfolixir.securities.list, portfolixir.notes.list, portfolixir.events.list, portfolixir.policy_rules.list, whose descriptions, and policy_rules.list's since property, now say it): every read echoes truncated, true when more rows matched than it holds, beside the limit it applied: at the top level beside data on the transactions and the securities reads, which add limit too, and inside data on the other three, which already echoed limit. A delta read (since=) returns its rows oldest change first, where it kept the read's own order, and adds has_more: it is true when more rows matched than the page holds, and as_of is then a cursor at the page's last row, \"<ISO8601 instant>~<id>\", to pass as the next since at once, to the read that answered it and to no other; an as_of without ~<id> beside has_more true means the rest waits behind a write still in flight, so poll again later. since accepts the cursor, and a malformed one answers 422 errors.since as any invalid since does; delta_note says it. A page that is not full answers has_more false and the bound, as before, and a read without since keeps its order (K17)",
         "PATCH /api/v1/transactions/:id (portfolixir.transactions.update, whose description names it): an update that loses a lock cycle or a lock wait to a concurrent write of the same rows, such as a cash-account merge, answers 409 {\"errors\": {\"detail\": \"transaction changed while it was being saved, and nothing was saved: read it again and retry the update\"}} and saves nothing, where it answered 500. Every other answer is unchanged (#1214)",

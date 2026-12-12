@@ -389,12 +389,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
         zero_line?: zero_line?,
         aria_label: aria_label,
         currency_code: currency_code,
-        # The table's benchmark columns read the full overlays (UX-DR10).
-        overlay_lookups:
-          Enum.map(
-            assigns.overlays,
-            &{&1.label, Map.new(&1.points, fn p -> {p.date, p.fraction} end)}
-          )
+        # The table's benchmark columns (UX-DR10): each row's benchmark
+        # return, as the context chains it out of the comparison (S40 V1).
+        overlay_labels: Enum.map(assigns.overlays, & &1.label),
+        table_rows: table_rows(assigns.summary.rows, assigns.overlays)
       )
 
     ~H"""
@@ -460,15 +458,16 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
                 <th scope="col" class="num">
                   <%= gettext("Net flows (%{currency})", currency: @currency) %>
                 </th>
-                <%!-- One column per drawn overlay: the benchmark's cumulative
-                     return at the slice's end, as plotted (UX-DR10). --%>
-                <th :for={{label, _lookup} <- @overlay_lookups} scope="col" class="num">
+                <%!-- One column per drawn overlay: the benchmark's return
+                     over the row, by the rule of the row's TTWROR (UX-DR10;
+                     ADR-0046's amendment of 2026-12-12, point 3). --%>
+                <th :for={label <- @overlay_labels} scope="col" class="num">
                   <%= label %>
                 </th>
               </tr>
             </thead>
             <tbody>
-              <tr :for={row <- @summary.rows}>
+              <tr :for={{row, cells} <- @table_rows}>
                 <td><%= row.label %></td>
                 <td class="num"><%= Format.money(row.start_value) %></td>
                 <td class="num"><%= Format.money(row.end_value) %></td>
@@ -476,9 +475,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
                   <%= if row.ttwror, do: "#{signed_percent(row.ttwror)}%", else: "—" %>
                 </td>
                 <td class="num"><%= Format.money(row.net_flows) %></td>
-                <td :for={{_label, lookup} <- @overlay_lookups} class="num">
-                  <%= overlay_cell(lookup, row.end_date) %>
-                </td>
+                <td :for={cell <- cells} class="num"><.overlay_cell cell={cell} /></td>
               </tr>
             </tbody>
           </table>
@@ -493,7 +490,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   # "how much am I up" in both units whichever line is displayed.
   defp chart_series(series, currency, mode, overlays) do
     lookups =
-      Enum.map(overlays, &{&1.label, Map.new(&1.points, fn p -> {p.date, p.fraction} end)})
+      Enum.map(overlays, fn overlay ->
+        {overlay.label, Map.new(overlay.points, &{&1.date, &1.cumulative_return}),
+         Performance.benchmark_since(overlay.comparison)}
+      end)
 
     base =
       case value_base(series) do
@@ -535,14 +535,39 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   defp value_label(_mode, value, _first, currency), do: "#{Format.money(value)} #{currency}"
 
   # The crosshair tooltip names each benchmark's bought-once return on the
-  # hovered day, after the portfolio's own pair (ADR-0046 §4).
+  # hovered day, after the portfolio's own pair (ADR-0046 §4): the
+  # comparison's `cumulative_return`, the figure the card and the API end
+  # on, never the drawn level; a late benchmark names the close it counts
+  # from (ADR-0046's amendment of 2026-12-12, point 2; board 01 ② A).
   defp overlay_labels(lookups, date) do
-    Enum.map_join(lookups, "", fn {name, by_date} ->
+    Enum.map_join(lookups, "", fn {name, by_date, since} ->
       case Map.get(by_date, date) do
-        %Decimal{} = fraction -> " · #{name} #{signed_percent(fraction)}%"
+        %Decimal{} = value -> " · #{name} #{signed_percent(value)}%" <> since_label(since)
         nil -> ""
       end
     end)
+  end
+
+  defp since_label(nil), do: ""
+  defp since_label(%Date{} = since), do: " " <> gettext("since %{date}", date: Format.date(since))
+
+  @doc """
+  The help text's line for each late benchmark of `comparisons`: bought
+  once on its own first close, which is later than the period's start
+  (ADR-0046's amendment of 2026-12-12, point 5). None for a benchmark that
+  covers the period. Wealth's card ⓘ and the dashboard section's ⓘ print
+  them.
+  """
+  @spec late_benchmark_lines([map()]) :: [String.t()]
+  def late_benchmark_lines(comparisons) do
+    for comparison <- comparisons,
+        %Date{} = since <- [Performance.benchmark_since(comparison)] do
+      gettext(
+        "%{name} is bought once on its first close, %{date}, later than the period's start.",
+        name: comparison_name(comparison.benchmark),
+        date: Format.date(since)
+      )
+    end
   end
 
   # The selectors the BenchmarkScope plug remembered, resolved against the
@@ -619,12 +644,38 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
     end)
   end
 
-  defp overlay_cell(lookup, date) do
-    case Map.get(lookup, date) do
-      %Decimal{} = fraction -> signed_percent(fraction) <> "%"
-      nil -> "—"
-    end
+  # Each row beside its benchmark cells, one per overlay, in the overlays'
+  # order: `Performance.benchmark_slices/2`'s answer for the overlay's
+  # comparison (S40 V1, #1527).
+  defp table_rows(rows, []), do: Enum.map(rows, &{&1, []})
+
+  defp table_rows(rows, overlays) do
+    columns = Enum.map(overlays, &Performance.benchmark_slices(rows, &1.comparison))
+
+    columns
+    |> Enum.zip_with(& &1)
+    |> then(&Enum.zip(rows, &1))
   end
+
+  attr(:cell, :any, required: true)
+
+  # The benchmark's figure for a row, or „—“ where the row ends before its
+  # first close; the first row a late benchmark reaches names that close
+  # under the figure, small, so a narrow cell keeps the figure on its own
+  # line (board 01 ① A; the plan's D-4 leaves the place to the session).
+  defp overlay_cell(%{cell: %{return: %Decimal{} = value, since: since}} = assigns) do
+    assigns = assign(assigns, value: value, since: since)
+
+    ~H"""
+    <span data-role="bench-return"><%= signed_percent(@value) %>%</span><span
+      :if={@since}
+      class="perf-cell-since"
+      data-role="bench-since"
+    ><%= gettext("from %{date}", date: Format.date(@since)) %></span>
+    """
+  end
+
+  defp overlay_cell(assigns), do: ~H"—"
 
   # The chart's accessible name carries the drawn benchmarks: the overlay
   # `<title>`s are unreachable inside `role="img"`.
@@ -655,7 +706,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
             %{
               class: "chart-benchmark-#{index}",
               label: comparison_name(comparison.benchmark),
-              points: points
+              points: points,
+              comparison: comparison
             }
           ]
       end
@@ -678,10 +730,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
     Enum.map(points, fn point ->
       fraction = anchor |> Decimal.mult(Decimal.add(1, point.cumulative_return)) |> Decimal.sub(1)
 
+      # The line reads the drawn level (`fraction`, `value`: geometry, point
+      # 1 of ADR-0046's amendment of 2026-12-12); the tooltip the
+      # comparison's own `cumulative_return` (point 2).
       %{
         date: point.date,
         fraction: fraction,
-        value: Decimal.to_float(Decimal.mult(fraction, 100))
+        value: Decimal.to_float(Decimal.mult(fraction, 100)),
+        cumulative_return: point.cumulative_return
       }
     end)
   end
@@ -754,6 +810,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
       <:info>
         <%= gettext("The view's daily walk over the widget's period, as Wealth's chart reads it: GET /api/v1/performance, at a level GET /api/v1/performance/bands, the benchmarks GET /api/v1/performance/benchmark (bought once, from the period's start).") %>
       </:info>
+      <:info :for={line <- late_benchmark_lines(@comparisons)}><%= line %></:info>
       <:switch>
         <.series_toggle
           mode={@state.mode}
@@ -871,9 +928,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   defp flat_sign_class(:zero), do: "is-flat"
   defp flat_sign_class(nil), do: nil
 
-  defp result(performance) do
-    performance.end_value
-    |> Decimal.sub(performance.start_value)
-    |> Decimal.sub(performance.net_external_flows)
-  end
+  # The period's result as the performance read answers it (S40 P2, #1604):
+  # `Performance.summarise/2` owns the subtraction.
+  defp result(performance), do: performance.result
 end

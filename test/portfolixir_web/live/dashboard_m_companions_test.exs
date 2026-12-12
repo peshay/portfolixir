@@ -147,9 +147,13 @@ defmodule PortfolixirWeb.DashboardMCompanionsTest do
                {"Cashquote", Format.percent(d(valuation["cash_quote"])) <> " %"}
            }
 
-    # The seed's figures, as the board's table names the cells.
-    assert m.companions["total-result"] == {"Ergebnis · 1J", "+7.348,65 EUR"}
-    assert m.companions["total-irr"] == {"IRR · 1J", "+9,4%"}
+    # The seed's figures, as the board's table names the cells. Since
+    # Sprint 40 S3 (review seed step 27) the result is 800.00 lower: Depot
+    # Süd's euro deposit counts as a flow, while the dollar shares it bought
+    # are left out of the value, as the seed stores no USD rate („Nicht
+    # alles enthalten“ below says so). The IRR moves with it (+9,4 % before).
+    assert m.companions["total-result"] == {"Ergebnis · 1J", "+6.548,65 EUR"}
+    assert m.companions["total-irr"] == {"IRR · 1J", "+8,4%"}
 
     assert text(Floki.find(m.section, "[data-role='wealth-card-excluded-brief']")) ==
              "Nicht alles enthalten"

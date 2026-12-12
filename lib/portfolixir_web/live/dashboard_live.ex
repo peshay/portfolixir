@@ -16,7 +16,9 @@ defmodule PortfolixirWeb.DashboardLive do
     deleted reads as one without and the bar says so. Without one the
     dashboard reads the user's default view, Everything when none is set,
     as the Overview did; `?scope=` (a view's id, or `total`) picks another
-    for this address only, never stored. An item's `settings.view_id`
+    for this address only, never stored; the views are read again at each
+    address, so one deleted since reads the default and the bar says so
+    (S40 G2). An item's `settings.view_id`
     overrides either for that widget; a view that no longer exists reads
     the dashboard's scope and the widget's footer says so (§2).
   * **The widgets.** Each item of the layout is drawn by its kind in the
@@ -149,6 +151,7 @@ defmodule PortfolixirWeb.DashboardLive do
         items: [],
         scope_id: nil,
         own_view: :none,
+        scope_gone: false,
         load_key: nil,
         cards: %{},
         attention: %{},
@@ -206,12 +209,18 @@ defmodule PortfolixirWeb.DashboardLive do
         {:noreply, push_navigate(socket, to: "/")}
 
       board ->
+        # S40 G2 (#1602): the views are read again before the scope is
+        # resolved, so a view deleted in another session since the mount
+        # is no scope: the address's falls to the default, every widget
+        # reads again under it, and the bar says so.
+        views = Buckets.list_views()
         own_view = own_view(board)
-        scope_id = scope_id(own_view, params, socket.assigns.views)
+        scope_id = scope_id(own_view, params, views)
         {period, kept?} = address_period(params, socket, board)
 
         socket =
           socket
+          |> assign(views: views, scope_gone: address_scope_gone?(own_view, params, views))
           |> assign(period: period, pin_error: nil, own_view: own_view)
           |> say_dropped_edit(board)
           |> first_arrival(Map.has_key?(params, "period"))
@@ -554,6 +563,20 @@ defmodule PortfolixirWeb.DashboardLive do
   end
 
   defp scope_id(_params, _views), do: Settings.default_view_id()
+
+  # Whether the address's `?scope=` names a view's id that names no view
+  # (S40 G2): the dashboard reads its default instead, and says so. A
+  # dashboard's own view is read before the address and says its own.
+  defp address_scope_gone?({:own, _id}, _params, _views), do: false
+
+  defp address_scope_gone?(_own_view, %{"scope" => raw}, views) do
+    case LiveParam.id(raw) do
+      id when is_integer(id) -> not Enum.any?(views, &(&1.id == id))
+      _not_an_id -> false
+    end
+  end
+
+  defp address_scope_gone?(_own_view, _params, _views), do: false
 
   defp show(socket, board, scope_id) do
     key = {board.key, scope_id, board.dashboard && board.dashboard.lock_version}
@@ -2491,6 +2514,7 @@ defmodule PortfolixirWeb.DashboardLive do
           board={@board}
           scope_id={@scope_id}
           own_view={@own_view}
+          scope_gone={@scope_gone}
           views={@views}
           customize_error={@customize_error}
           pin_error={@pin_error}
@@ -2553,6 +2577,7 @@ defmodule PortfolixirWeb.DashboardLive do
   attr(:board, :map, required: true)
   attr(:scope_id, :any, required: true)
   attr(:own_view, :any, default: :none)
+  attr(:scope_gone, :boolean, default: false)
   attr(:views, :list, required: true)
   attr(:customize_error, :string, default: nil)
   attr(:pin_error, :string, default: nil)
@@ -2630,6 +2655,18 @@ defmodule PortfolixirWeb.DashboardLive do
           <%= gettext("This dashboard's own view no longer exists · reads %{scope}",
             scope: @scope_name
           ) %>
+        </p>
+        <%!-- S40 G2 (#1602): the view the address named was deleted (in
+             another session, or before a link to it was followed); the
+             dashboard reads its default, and the note stands while the
+             address names the view. --%>
+        <p
+          :if={@scope_gone}
+          class="hint dashboard-scope-dangling"
+          data-role="dashboard-scope-gone"
+          role="status"
+        >
+          <%= gettext("The selected view no longer exists · reads %{scope}", scope: @scope_name) %>
         </p>
         <%!-- Sprint 32 T4 (board 04 ①, ②): the quick choice as chips,
              one button with the active period that opens the menu, and
@@ -4024,7 +4061,7 @@ defmodule PortfolixirWeb.DashboardLive do
 
   # „Gesamtwert“ M's companions (Sprint 34 C4; the content table's M, the
   # old Overview strip's cells): the period's result, the performance
-  # read's end value less its start value and its net external flows; its
+  # read's `result` (end value less start value less net flows); its
   # money-weighted return, the IRR or under a year the period's MWR, by
   # the function „Kennzahlen“ and Wealth's band use; both as `GET
   # /api/v1/performance` answers them for the item's period. Then the cash
@@ -4077,13 +4114,10 @@ defmodule PortfolixirWeb.DashboardLive do
     """
   end
 
-  # The period's result as the performance read's own figures give it: its
-  # end value less its start value and its net external flows.
-  defp period_result(result),
-    do:
-      result.end_value
-      |> Decimal.sub(result.start_value)
-      |> Decimal.sub(result.net_external_flows)
+  # The period's result as the performance read answers it, its `result`
+  # (end value less start value less net external flows), which
+  # `Performance.summarise/2` owns (S40 P2, #1604).
+  defp period_result(result), do: result.result
 
   attr(:change, :any, required: true)
 

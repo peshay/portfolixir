@@ -195,22 +195,4 @@ defmodule Portfolixir.Catalog.QuotesTest do
                ])
     end
   end
-
-  describe "performance/2" do
-    test "returns the close-vs-baseline ratio as a Decimal" do
-      sec = security_fixture()
-      insert_quote(sec, Date.add(Date.utc_today(), -30), "100")
-      insert_quote(sec, Date.utc_today(), "110")
-
-      # +10 % over the past 30 days → returns Decimal "0.10"
-      result = Quotes.performance(sec.id, 30)
-      assert Decimal.equal?(Decimal.round(result, 4), Decimal.new("0.1000"))
-    end
-
-    test "returns nil when no baseline exists" do
-      sec = security_fixture()
-      insert_quote(sec, Date.utc_today(), "110")
-      assert Quotes.performance(sec.id, 30) == nil
-    end
-  end
 end

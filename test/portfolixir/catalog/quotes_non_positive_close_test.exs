@@ -66,6 +66,7 @@ defmodule Portfolixir.Catalog.QuotesNonPositiveCloseTest do
     put_quotes!(fund, [{days_ago(40), "10"}, {days_ago(1), "12"}])
     legacy_close!(fund, days_ago(30), "0")
 
-    assert Decimal.equal?(Quotes.performance(fund.id, 30), Decimal.new("0.2"))
+    [%{metrics: metrics}] = Quotes.attach_metrics([fund])
+    assert Decimal.equal?(metrics.performance_1m, Decimal.new("0.2"))
   end
 end

@@ -492,6 +492,10 @@ full list.
   `performance_1m`, `performance_1y`) sorts the whole set, with or without a
   `data_quality` set, a security without the figure last in either direction
   and ties in name order, and `limit`/`offset` page after it (issue #1186).
+  `performance_1m` and `performance_1y` have no figure for a security whose
+  newest close does not lie after the window's start (30 or 365 days
+  back), so such a security sorts last in either direction too, never
+  among the returns of 0 (issue #1525).
   Every sort breaks its last ties by `id`, ascending in either direction, so
   a `limit`/`offset` walk over rows sharing a sort value (every security
   without a value for an attribute, say) skips none and repeats none (issue
@@ -772,7 +776,13 @@ confirms with the same `plan_digest`, so both see the same plan.
     converted; each side's trades count up to today, as
     `GET /api/v1/realized_gains` reads them, so a trade dated after today
     moves no figure (since Sprint 35, #1585); `fifo_basis` states the
-    rule. `realized_result` in
+    rule. The realized-gains read then takes each closed trade into the
+    base currency by one of two paths and names it in each trade's
+    `realized_base_source`: `close_date_rate` (the result at the close
+    date's rate) or `settlement_legs` (the base-currency cash the bookings
+    moved, where a sale closes a lot booked in another currency), so look
+    for the euro figure there, not for the preview's amount converted
+    (since Sprint 40, #1523). `realized_result` in
     `positions` is the depot's moving-average result, not this figure.
 
   Every quantity, close, weight and decimal is a string. The digest covers
@@ -3869,7 +3879,12 @@ Example account payloads:
   `ttwror`, `start_date`/`end_date`, `start_value`/`end_value`,
   `net_external_flows` as Decimal strings, and `suspect_dates` — dates of
   bookings older than 1970 (import typos) whose effects were applied on the
-  first plausible day. Alongside `ttwror` the response also carries the
+  first plausible day. `result` (a Decimal string) is the period's money
+  result, `end_value − start_value − net_external_flows`: the figure the
+  screens print as the period's result beside the TTWROR, equal to the
+  contribution read's `totals.result` for the same scope and window to the
+  last digit, and `0` for a window holding no walked day;
+  `computation_basis.assumptions` states it (#1604). Alongside `ttwror` the response also carries the
   **money-weighted return** `irr` — the single annualised rate that discounts
   the period's dated external flows and terminal value back to zero
   (`NPV(r) = Σ cf/(1+r)^(days/365) = 0`), the figure Portfolio Performance
@@ -3891,7 +3906,8 @@ Example account payloads:
   so `stale: false` means current against the ledger. The response also
   states the metric's **computation basis** (`computation_basis`): the input
   series, the effective window, the reference series (`null` — TTWROR/IRR
-  have none) and the treatment of gaps. A cash account in a foreign currency
+  have none), the treatment of gaps and, in `assumptions`, what `result`
+  is. A cash account in a foreign currency
   counts zero on every day it holds money while its currency has no rate
   path to the base currency, and the day the first rate arrives its whole
   balance enters the end value without being a flow: `unvalued_cash_accounts`
@@ -4044,7 +4060,7 @@ Example account payloads:
   quantity plus costs, and what a cash transfer between currencies leaves).
   `totals` carries `result` (`end_value −
   start_value − net_external_flows` of the performance read over the same
-  window), `positions` and `remainder`, and `positions + remainder =
+  window, that read's `result`), `positions` and `remainder`, and `positions + remainder =
   result`, exact in Decimal while the conversion quotients terminate and to
   34 significant digits otherwise. The response carries `portfolio_id`,
   `view_id` (`null` unscoped; a `view` also echoes `view: {id, name}`),

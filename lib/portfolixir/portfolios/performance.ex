@@ -113,8 +113,9 @@ defmodule Portfolixir.Portfolios.Performance do
   Returns `{:ok, result}` or `{:error, :invalid_period}`. The result carries
   `ttwror`, the money-weighted `irr` (`Decimal.t() | nil`) and its
   non-annualized period companion `mwr`, `start_value`/`end_value`,
-  `net_external_flows`, `invested_capital` (opening value + net period
-  flows) with the `wealth_multiple` (`Decimal.t() | nil`, #568/ADR-0034),
+  `net_external_flows`, `result` (`end_value − start_value −
+  net_external_flows`, the period's money result), `invested_capital`
+  (opening value + net period flows) with the `wealth_multiple` (`Decimal.t() | nil`, #568/ADR-0034),
   the daily `series` of `%{date, value, flow, cumulative_ttwror}` for the
   period, and `unvalued_cash_accounts`, the cash accounts that counted zero
   on some day of it for want of a rate path (`unvalued_cash_accounts/3`,
@@ -638,6 +639,11 @@ defmodule Portfolixir.Portfolios.Performance do
   `{:range, from, to}` for a custom date range (`from <= to`, clamped to the
   available history). Pure and cheap — switching periods needs no new queries
   or daily walk. Returns `{:ok, result}` or `{:error, :invalid_period}`.
+
+  The result's `result` is the period's money result, `end_value −
+  start_value − net_external_flows`, computed here and nowhere else: the
+  contribution read's `totals.result` and every screen that prints the
+  period's result read it (S40 P2, #1604).
   """
   def summarise(analysis, period) do
     with :ok <- validate_period(period) do
@@ -687,6 +693,7 @@ defmodule Portfolixir.Portfolios.Performance do
       Enum.reduce(in_period, {[], @one, @zero, start_value}, &chain_day/2)
 
     series = Enum.reverse(points)
+    end_value = end_value(series, start_value)
 
     summary = %{
       portfolio_id: analysis.portfolio_id,
@@ -696,8 +703,9 @@ defmodule Portfolixir.Portfolios.Performance do
       start_date: start_date,
       end_date: end_date,
       start_value: start_value,
-      end_value: end_value(series, start_value),
+      end_value: end_value,
       net_external_flows: flows,
+      result: period_result(end_value, start_value, flows),
       ttwror: Decimal.sub(growth, @one),
       suspect_dates: analysis.suspect_dates,
       as_of: analysis.basis.computed_at,
@@ -823,8 +831,26 @@ defmodule Portfolixir.Portfolios.Performance do
           "the solver's budget, or an amount outside the range its one float step " <>
           "carries (a non-zero magnitude below 1e-300 or above 1e300, which only " <>
           "implausible stored data reaches). irr and mwr never read at or below -1: " <>
-          "a rate that rounds there reads -0.999999, the solver's floor"
+          "a rate that rounds there reads -0.999999, the solver's floor",
+      assumptions:
+        "result = end_value − start_value − net_external_flows over the window, in the " <>
+          "base currency: the money result beside the TTWROR, in which a deposit or a " <>
+          "removal never reads as performance; start_value is the close of the last " <>
+          "walked day before the window (0 when the walk starts inside it). It is the " <>
+          "contribution read's totals.result for the same scope and window, exactly " <>
+          "(ADR-0051 §3), and 0 for a window holding no walked day"
     }
+  end
+
+  # The period's money result (S40 P2, #1604; ADR-0051 §3): the end value
+  # less the start value less the net external flows, so a deposit never
+  # reads as performance. This is its one owner: the contribution read's
+  # totals.result and every surface that prints the period's result read
+  # it from here.
+  defp period_result(end_value, start_value, flows) do
+    end_value
+    |> Decimal.sub(start_value)
+    |> Decimal.sub(flows)
   end
 
   # Money-weighted companions to TTWROR/IRR (#568, ADR-0034): the invested
@@ -884,6 +910,7 @@ defmodule Portfolixir.Portfolios.Performance do
       start_value: @zero,
       end_value: @zero,
       net_external_flows: @zero,
+      result: @zero,
       invested_capital: @zero,
       wealth_multiple: nil,
       ttwror: @zero,
@@ -2112,7 +2139,7 @@ defmodule Portfolixir.Portfolios.Performance do
           end_date: chunk_last.date,
           start_value: prev.value,
           end_value: chunk_last.value,
-          ttwror: slice_ttwror(prev.cumulative_ttwror, chunk_last.cumulative_ttwror),
+          ttwror: slice_return(prev.cumulative_ttwror, chunk_last.cumulative_ttwror),
           net_flows: Enum.reduce(chunk, @zero, &Decimal.add(&1.flow, &2))
         }
 
@@ -2125,12 +2152,108 @@ defmodule Portfolixir.Portfolios.Performance do
   defp slice_key(date, :year), do: date.year
   defp slice_key(date, :month), do: {date.year, date.month}
 
-  defp slice_ttwror(start_cum, end_cum) do
+  @doc """
+  A slice's own return chained out of two cumulative returns,
+  `(1 + c_end) / (1 + c_start) − 1`, or `nil` when the growth base
+  `1 + c_start` is zero. The one rule both columns of the chart's data
+  table use: the row's TTWROR out of the cumulative TTWROR
+  (`table_slices/2`), and the benchmark's return out of the comparison's
+  `cumulative_return` (`benchmark_slices/2`; ADR-0046's amendment of
+  2026-12-12, point 3).
+  """
+  @spec slice_return(Decimal.t(), Decimal.t()) :: Decimal.t() | nil
+  def slice_return(%Decimal{} = start_cum, %Decimal{} = end_cum) do
     base = Decimal.add(@one, start_cum)
 
     if Decimal.compare(base, @zero) == :eq,
       do: nil,
       else: @one |> Decimal.add(end_cum) |> Decimal.div(base) |> Decimal.sub(@one)
+  end
+
+  @doc """
+  The benchmark's column of the chart's data table (S40 V1, #1527, R-023;
+  ADR-0046's amendment of 2026-12-12, point 3): for each slice of
+  `table_slices/2`, the benchmark's return over that slice, chained out of
+  the comparison's bought-once `cumulative_return` by `slice_return/2`,
+  the rule the row's TTWROR uses.
+
+  `comparison` is a `Benchmark.compare/3` answer: its
+  `bought_once.series` (`cumulative_return` against the close of
+  `window.rebase_day`), `window` and `requested_window`. A slice opens at
+  the close before it (the previous slice's last day; the first slice the
+  day before its first day), as `table_slices/2` opens it.
+
+  Answers one entry per slice, in order: `nil` where the slice ends before
+  the benchmark's first close (or the comparison covers no window), else
+  `%{return:, since:}`: `return` the slice's return (`nil` where a day it
+  needs is missing from the series), `since` the benchmark's first close
+  when the benchmark is late (its covered window starts after the
+  requested one) and the slice opens before that close, so the figure is
+  counted from it, else `nil`. All `Decimal`; nothing is stored and no
+  payload carries it (point 4).
+  """
+  @spec benchmark_slices([map()], map()) :: [
+          nil | %{return: Decimal.t() | nil, since: Date.t() | nil}
+        ]
+  def benchmark_slices([], _comparison), do: []
+
+  def benchmark_slices(slices, %{window: %{rebase_day: nil}}),
+    do: Enum.map(slices, fn _ -> nil end)
+
+  def benchmark_slices(
+        [first | _] = slices,
+        %{window: window, bought_once: %{series: series}} = comparison
+      ) do
+    rebase = window.rebase_day
+    late? = benchmark_since(comparison) != nil
+    by_date = Map.new(series, &{&1.date, &1.cumulative_return})
+
+    {cells, _last_end} =
+      Enum.map_reduce(slices, Date.add(first.first_date, -1), fn slice, opening ->
+        {benchmark_slice(slice, opening, rebase, late?, by_date), slice.end_date}
+      end)
+
+    cells
+  end
+
+  defp benchmark_slice(slice, opening, rebase, late?, by_date) do
+    if Date.compare(slice.end_date, rebase) == :lt do
+      nil
+    else
+      {start_cum, since} =
+        case Date.compare(opening, rebase) do
+          :gt -> {level_on(by_date, rebase, opening), nil}
+          :eq -> {@zero, nil}
+          :lt -> {@zero, if(late?, do: rebase)}
+        end
+
+      end_cum = level_on(by_date, rebase, slice.end_date)
+      %{return: start_cum && end_cum && slice_return(start_cum, end_cum), since: since}
+    end
+  end
+
+  @doc """
+  The day a late benchmark's return is counted from: its first close
+  (`window.rebase_day`) when its covered window starts after the requested
+  one, else `nil` — a benchmark that covers the period counts from the
+  period's start (ADR-0046's amendment of 2026-12-12, points 2, 3 and 5).
+  One answer for the table's „from“, the tooltip's „since“ and the
+  section's help text.
+  """
+  @spec benchmark_since(map()) :: Date.t() | nil
+  def benchmark_since(%{
+        window: %{start_date: %Date{} = covered, rebase_day: %Date{} = rebase},
+        requested_window: %{start_date: %Date{} = requested}
+      }) do
+    if Date.compare(covered, requested) == :gt, do: rebase
+  end
+
+  def benchmark_since(_comparison), do: nil
+
+  # The benchmark's cumulative return on a day: 0 on the rebase day, whose
+  # close it is counted against, else the series' figure (nil if missing).
+  defp level_on(by_date, rebase, day) do
+    if Date.compare(day, rebase) == :eq, do: @zero, else: Map.get(by_date, day)
   end
 
   @doc """

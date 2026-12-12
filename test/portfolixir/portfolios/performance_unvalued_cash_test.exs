@@ -19,9 +19,10 @@ defmodule Portfolixir.Portfolios.PerformanceUnvaluedCashTest do
   @today ~D[2026-09-30]
 
   # The keys each read answered before #1055: the list is the only addition.
+  # `result` came later (S40 P2, #1604), the period's money result.
   @performance_keys ~w(as_of base_currency computation_basis end_date end_value
                        invested_capital irr mwr net_external_flows period
-                       portfolio_id series start_date start_value stale
+                       portfolio_id result series start_date start_value stale
                        suspect_dates ttwror view_id wealth_multiple)a
 
   @contribution_keys ~w(as_of base_currency computation_basis end_date period

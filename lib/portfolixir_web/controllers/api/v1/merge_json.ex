@@ -173,8 +173,13 @@ defmodule PortfolixirWeb.Api.V1.MergeJSON do
                 "target over the merged rows after; change is after less both. open_lots: the " <>
                 "open lots' cost (quantity times buy price, with the buy fees and taxes still " <>
                 "open) likewise. Amounts in each trade's or lot's currency, the security's " <>
-                "unless a booking was priced in another, never converted; the realized-gains " <>
-                "read converts them at each close date. unmatched_sells: the sells no lot " <>
+                "unless a booking was priced in another, never converted. The realized-gains " <>
+                "read takes each closed trade into the base currency by one of two paths and " <>
+                "names it in realized_base_source: close_date_rate converts realized_pnl_abs " <>
+                "at the rate stored on its close date; settlement_legs, where a sale closes a " <>
+                "lot booked in another currency and every booking carries its leg in the base " <>
+                "currency, reads the base-currency cash those bookings moved. " <>
+                "unmatched_sells: the sells no lot " <>
                 "covers, per side. Realized and open cost change by the same amount unless a " <>
                 "sell no lot covered before is matched after. unchanged: no realized amount and no " <>
                 "open cost moves; which lot a sale closes, and with it holding periods and " <>
