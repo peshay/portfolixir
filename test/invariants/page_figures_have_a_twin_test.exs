@@ -70,6 +70,23 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
   # A figure a reader could check, with its twin and its pin, or the reason
   # it has none.
   @figures %{
+    {"lib/portfolixir_web/live/portfolio/contribution_table.ex", "sum/1"} => [
+      twin:
+        "GET /api/v1/performance/contribution positions[] start_value, net_flows, " <>
+          "income, costs and end_value, summed per column (totals answers result only); " <>
+          "period 1Y, view Everything",
+      pin:
+        {"test/portfolixir_web/live/performance_contribution_live_test.exs",
+         "the sum row's columns are the contribution read's positions, summed per column"}
+    ],
+    {"lib/portfolixir_web/live/income_live.ex", "month_bars/2"} => [
+      twin:
+        "GET /api/v1/portfolios/:portfolio_id/income annual[].months[m] dividends + " <>
+          "interest; period the calendar months of the drilled year",
+      pin:
+        {"test/portfolixir_web/live/income_live_test.exs",
+         "a drilled month's bar total is the income read's dividends plus interest"}
+    ],
     {"lib/portfolixir_web/live/classifications_live.ex", "visible_value/1"} => [
       twin: "GET /api/v1/category-results categories[].current_value (ADR-0041 §4)",
       pin:
@@ -144,16 +161,6 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
   # commit empties this section: each row moves up to `@figures` with its
   # pin's file and the string that names it.
   @awaiting_pin %{
-    {"lib/portfolixir_web/live/portfolio/contribution_table.ex", "sum/1"} => [
-      twin:
-        "GET /api/v1/performance/contribution positions[] start_value, net_flows, " <>
-          "income, costs and end_value, summed per column (totals answers result only)",
-      pin: {:awaiting, @p3}
-    ],
-    {"lib/portfolixir_web/live/income_live.ex", "month_bars/2"} => [
-      twin: "GET /api/v1/portfolios/:portfolio_id/income annual[].months[m] dividends + interest",
-      pin: {:awaiting, @p3}
-    ],
     {"lib/portfolixir_web/live/securities_live.ex", "tx_gross/1"} => [
       twin:
         "a booking's gross: GET /api/v1/transactions/:id quantity × price, or its " <>
