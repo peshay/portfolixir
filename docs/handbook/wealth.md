@@ -270,7 +270,15 @@ from, the instance remembers only a choice made on its own pages, and a typed
 one applies to that page (H41). That page's own links (the
 language switch, the tabs) do not pass the foreign view on, and a login in
 between drops the view, benchmark and language from the address it returns
-to. When the active view's buckets share an account, a
+to. **A view deleted elsewhere** (since Sprint 40, issue #1530): when the
+active view is deleted while the page is open — in another tab, or by your
+agent — the next time the page reads its figures (a period switch, for
+one) every figure falls back to Everything at once: the header's total,
+securities and cash, the allocation, the performance with its comparisons,
+the contribution, the value chart and the positions, on both tabs. One
+notice says so: "The selected view no longer exists — showing Everything."
+A dashboard does the same, see [Overview and dashboards](/handbook/overview-and-dashboards.html).
+When the active view's buckets share an account, a
 badge next to the total — *Overlapping buckets — accounts counted once* —
 states that per-bucket figures overlap and must not be summed; the total
 itself is already deduplicated. View-scoped performance series carry the label
@@ -356,7 +364,14 @@ external flows, instead of a daily dump. Each row starts at the close of the
 day before it, so the first row starts at the *Opening value* card's figure
 (since Sprint 35, issue #1516): a deposit on the period's first day appears
 once, under the first row's net flows, and not in its start value as
-well. Money and percentages follow the chosen language
+well. With a benchmark chosen, the table has a column per benchmark, here
+and in a dashboard's performance section (since Sprint 40, issue #1527):
+each row shows the benchmark's return over that row's slice, bought once and
+chained by the same rule as the row's own TTWROR, so the two columns
+compare the same month or year. A row that ends before the benchmark's
+first close shows "—". When the benchmark's quotes begin inside the period,
+the first row it reaches counts from its first close and names it under
+the figure ("from 2026-11-28"). Money and percentages follow the chosen language
 (German `1.234.567,89`, English `1,234,567.89`; money always with two
 decimals).
 
@@ -490,7 +505,15 @@ that no longer meets that is dropped on the next visit. Two comparisons
 appear, both the ones Portfolio Performance shows. **Bought once** — the
 benchmark rebased to the period start, drawn as a dashed overlay on the
 TTWROR chart with its own legend and in the chart tooltip — answers whether
-the selection beat the index. **Savings plan** — the period's opening value
+the selection beat the index. The tooltip names the benchmark's own return
+on the hovered day, the figure the comparison block and your agent's read
+end on (since Sprint 40, issue #1526). A benchmark whose quotes begin
+inside the period is bought once on its first close: its line starts there
+at the portfolio's level, so both can be compared from that day, the
+tooltip adds the day after the figure, "since 2026-11-28", and the
+section's ⓘ says that the benchmark is bought on its first close, later
+than the period's start. A benchmark that covers the period names no
+date. **Savings plan** — the period's opening value
 and every deposit or withdrawal invested into the benchmark on the same day
 at that day's price, without fees or taxes — gives an end value; the
 comparison block next to TTWROR/IRR shows the real end value minus it as the
@@ -914,7 +937,10 @@ portfolio total does (issue #1316): at the latest quote or, with none, at
 the last own trade price, with "at trade price" under the figure, so its
 rows add up to its **Total**. A position with no price at all reads "—"
 with "no price known", the total reads "—" rather than 0.00, and a note under
-the table names the rows the total leaves out. The Trades tab's **Open
+the table names the rows the total leaves out. The tab's **Total** row is the
+total the security's **Overview** shows, and a depot with no cost in the
+security's currency is left out of the unrealised result and named
+(see [Securities](/handbook/securities.html#security-detail-chart)). The Trades tab's **Open
 positions (FIFO)** take the same price (issue #1369): a lot of a security
 without a quote reads its last own trade price under **Latest** with
 "Trade price · 2025-03-14" beneath it, and its unrealised P&L and returns

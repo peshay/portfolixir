@@ -508,6 +508,19 @@ und dritte Serie im Chart gezeichnet, damit eine Kreuzung sichtbar ist —
 sowie **Volatilität**, **maximaler Drawdown**, **Momentum** und der Abstand
 zum **52-Wochen**-Hoch und -Tief.
 
+**Die gleitenden Durchschnitte in jedem Bereich** (seit Sprint 40, Issue
+#1529). Die Schalter **MA30**, **MA50** und **MA200** über dem Chart zeichnen
+an jedem gezeichneten Tag den Durchschnitt der neuesten 30, 50 oder 200
+gespeicherten Schlusskurse bis zu diesem Tag, über die ganze gespeicherte
+Historie berechnet und erst dann auf den gezeigten Bereich geschnitten, sodass
+auch ein Chart über **1M** den MA200 trägt und sein letzter Punkt die Zahl der
+Zelle SMA-200 ist, die auch dein Agent liest. Beginnt die gespeicherte
+Historie innerhalb des Bereichs, beginnt eine Linie bei ihrem 30., 50. oder
+200. Schlusskurs. Ein Wertpapier mit weniger gespeicherten Schlusskursen, als
+ein Fenster braucht, hat diese Linie in keinem Bereich: sein Schalter ist
+nicht gedrückt, lässt sich nicht drücken, und sein Tooltip sagt, warum
+(„Nicht gezeichnet: 200 Schlusskurse nötig, 120 Schlusskurse gespeichert.“).
+
 Ein Zeitraum-Steuerelement: die Kennzahlen folgen den Bereichs-Buttons des
 Charts. Die gespeicherten Fenster sind 30, 90 und 365 Tage; ein Bereich
 rastet auf das nächstkleinere, und **jede Zelle nennt das verwendete Fenster**
@@ -1363,6 +1376,40 @@ Stammdaten — Name, Identifikatoren, Währung, Börse, Anlageklasse,
 Kursquelle und deren URL, der Roh-Kurse-Schalter und die Notiz — liegen im
 Dialog, den **Bearbeiten** in der Kopfzeile öffnet; es ist derselbe Dialog
 wie im Zeilenmenü der Liste.
+
+**Keine Rendite ohne aktuellen Schlusskurs** (seit Sprint 40, Issue #1525).
+Die Ein-Jahres-Kursrendite der Übersicht und die Spalten **Performance 1M**
+und **Performance 1J** der Liste (in der Spaltenauswahl) brauchen einen
+Schlusskurs nach dem Beginn des Zeitraums, 30 oder 365 Tage zurück: ein
+Wertpapier, dessen neuester Schlusskurs älter ist, zeigt dort „—“, nie
+0,0 %, denselben Strich, den ein Wertpapier mit weniger als einem Jahr
+Schlusskursen zeigt. Bei einer Sortierung nach einer der beiden Spalten
+steht es in beiden Richtungen zuletzt, unter den Wertpapieren ohne die
+Kennzahl, in der Liste und für deinen Agenten. Ein Wertpapier mit aktuellem
+Schlusskurs behält seine Zahl wie bisher.
+
+**Die Summe einer Position, und ein Depot, das sie auslässt** (seit Sprint
+40, Issue #1528). **Bestand**, **Wert** und **Unrealisiert** der Übersicht
+und die Zeile **Gesamt** des Reiters **Bestände** lesen eine Summe für das
+Wertpapier und zeigen damit auf beiden Reitern dieselbe Summe. Der Wert zählt
+die Depots mit einem Preis; das unrealisierte Ergebnis und sein Prozentsatz
+zählen die Depots mit einem Preis und einem Einstand in der Währung des
+Wertpapiers. Ein Depot, dessen Einstand sich in dieser Währung nicht angeben
+lässt — Stücke eines Dollar-Wertpapiers, über ein Euro-Konto gekauft, ohne
+Dollarbetrag in der Buchung und ohne gespeicherten Kurs für ihren Tag —
+behält seine Zeile mit „—“ für Einstand und Ergebnis, und die Summe lässt es
+aus und sagt das: unter der Tabelle **Bestände** nennt ein Hinweis das Depot
+(„1 Position fehlt im unrealisierten Ergebnis — für sie ist kein Einstand in
+USD herleitbar: Depot Süd.“), und unter der Zahl der Übersicht sagt eine
+Zeile nach dem Prozentsatz, statt „gegen den Durchschnittseinstand“, was die
+Zahl zählt: „1 von 2 Depots, ohne Depot Süd“. Dieselbe Zeile steht unter
+**Wert**, wenn ein Depot gar keinen Preis hat, sodass die Kachel den Wert der
+bepreisten Depots zeigt, wo sie „—“ zeigte. Mehr als drei Depots werden als
+drei genannt und gezählt („Depot A, Depot B, Depot C und 2 weitere“). Die
+Zeile **Gesamt** zeigt jetzt auch den Prozentsatz der Summe in ihrer Spalte
+„%“, oder den Strich „Keine Rendite: keine Kostenbasis“, wo das Ergebnis auf
+keinem Einstand steht. Ohne ein Depot mit Einstand liest das Ergebnis „—“,
+und der Hinweis nennt die Depots trotzdem.
 
 **Einen Split erfassen.** Der Button **Split erfassen** in der Detailansicht
 öffnet einen geführten Assistenten: Verhältnis als neu:alt eingeben (2:1

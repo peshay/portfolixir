@@ -460,6 +460,17 @@ crossing is visible and not something to be reconstructed from two numbers —
 plus **volatility**, the **maximum drawdown**, **momentum** and the distance
 to the **52-week** high and low.
 
+**The moving averages on every range** (since Sprint 40, issue #1529). The
+pills **MA30**, **MA50** and **MA200** above the chart draw, on each drawn
+day, the average of the newest 30, 50 or 200 stored closes up to that day,
+computed over the security's whole stored history and only then cut to the
+range shown, so a **1M** chart carries MA200 too and its last point is the
+SMA-200 cell's figure, the one your agent reads. Where the stored history
+starts inside the range, a line starts on its 30th, 50th or 200th close. A
+security with fewer stored closes than a window has that line on no range:
+its pill is not pressed, cannot be pressed, and its tooltip says why ("Not
+drawn: 200 closes needed, 120 closes stored.").
+
 One period control: the metrics follow the chart's own range buttons. The
 stored windows are 30, 90 and 365 days, so a range snaps to the nearest at or
 below it and **each cell names the window it was measured over** together with
@@ -1236,6 +1247,36 @@ renders on the tab before that. The master data — name, identifiers,
 currency, exchange, asset class, quote feed and its URL, the raw-quotes
 toggle and the note — lives in the dialog the header's **Edit** button
 opens, the same dialog the list's row menu opens.
+
+**No return without a recent close** (since Sprint 40, issue #1525). The
+one-year price return on the Overview, and the list's columns **1M
+performance** and **1Y performance** (in the column picker), need a close
+after the window's start, 30 or 365 days back: a security whose newest
+close is older shows "—" there, never 0.0 %, the same dash a security with
+less than a year of closes shows. A sort by either column sorts it last in
+either direction, among the securities without the figure, in the list and
+for your agent. A security with a recent close keeps its figure as before.
+
+**A position's total, and a depot it leaves out** (since Sprint 40, issue
+#1528). The Overview's **Holding**, **Value** and **Unrealised** and the
+**Total** row of the **Holdings** tab read one total for the security, so
+they show the same total on both tabs. The value counts the depots with a
+price; the unrealised result and its percent count the depots with a price
+and a cost in the security's currency. A depot whose cost cannot be stated
+in that currency — shares bought through a euro account for a dollar
+security, with no dollar amount on the booking and no stored rate for its
+day — keeps its row with "—" for its cost and result, and the total leaves
+it out and says so: under the **Holdings** table a note names it ("1
+position is missing from the unrealised result — no cost in USD can be
+derived for it: Depot South."), and under the Overview's figure, after its
+percent and in place of "against average cost", a line says what the figure
+counts: "1 of 2 depots, without Depot South". The same line stands under **Value** when
+a depot has no price at all, so the value tile shows the priced depots'
+value where it showed "—". More than three depots are named as three and
+counted ("Depot A, Depot B, Depot C and 2 more"). The **Total** row now
+also shows the total's percent in its "%" column, or the dash "No return:
+no cost basis" where the result stands on no cost. With no depot that has
+a cost, the result reads "—" and the note still names the depots.
 
 **Recording a split.** The detail pane's **Record split** button opens a
 guided wizard: enter the ratio as new:old shares (2:1 doubles the share

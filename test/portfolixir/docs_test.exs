@@ -4884,6 +4884,76 @@ defmodule Portfolixir.DocsTest do
 
   # --- Sprint 35 D1 end ---
 
+  # --- Sprint 40 D1 begin ---
+
+  # User story (Sprint 40 D1; the plan's D-6, "What a reader sees move"):
+  # As the operator reading the handbook, and the designer reading
+  # DESIGN.md,
+  # I want each figure Sprint 40 moved described where its screen is, in
+  # English and German, and the security page's and the performance
+  # section's new anatomy in DESIGN.md,
+  # so that the docs say what the screens print.
+  #
+  # Acceptance criteria:
+  # - The handbooks say that a security without a close after the window's
+  #   start shows no 1M or 1Y return and sorts last; that the moving
+  #   averages are drawn on every range from the whole stored history, a
+  #   pill disabled with its reason where too few closes are stored; that a
+  #   security's total is the same on both tabs and names a depot it leaves
+  #   out; what the benchmark's column and tooltip state; and that Wealth
+  #   falls back to Everything once its view is deleted.
+  # - DESIGN.md carries the „Bestände“ tab's row without a cost, its note
+  #   and the footer's percent, the Overview tile's partial form, the
+  #   performance table's cell and tooltip of board 01 A, and the disabled
+  #   average pill.
+  test "the handbooks and DESIGN.md describe what Sprint 40 moved, in English and German (S40 D1)" do
+    for {path, fragments} <- [
+          {"docs/product-documentation.md",
+           [
+             "a security whose newest close is older shows \"—\" there",
+             "sorts it last in either direction",
+             "computed over the security's whole stored history",
+             "\"Not drawn: 200 closes needed, 120 closes stored.\"",
+             "the same total on both tabs",
+             "\"1 of 2 depots, without Depot South\"",
+             "the benchmark's return over that row's slice",
+             "\"from 2026-11-28\"",
+             "\"since 2026-11-28\"",
+             "\"The selected view no longer exists — showing Everything.\""
+           ]},
+          {"docs/de/product-documentation.md",
+           [
+             "ein Wertpapier, dessen neuester Schlusskurs älter ist, zeigt dort „—“",
+             "steht es in beiden Richtungen zuletzt",
+             "über die ganze gespeicherte Historie berechnet",
+             "„Nicht gezeichnet: 200 Schlusskurse nötig, 120 Schlusskurse gespeichert.“",
+             "auf beiden Reitern dieselbe Summe",
+             "„1 von 2 Depots, ohne Depot Süd“",
+             "die Rendite der Benchmark über den Abschnitt dieser Zeile",
+             "„ab 28.11.2026“",
+             "„seit 28.11.2026“",
+             "„Die gewählte Ansicht existiert nicht mehr — es wird Alles angezeigt.“"
+           ]},
+          {"_bmad-output/planning-artifacts/design-language/DESIGN.md",
+           [
+             "`data-role=\"holdings-no-cost\"`",
+             "„1 Position fehlt im unrealisierten Ergebnis — für sie ist kein Einstand " <>
+               "in USD herleitbar: Depot Süd.“",
+             "`data-role=\"holdings-total-pct\"`",
+             "„1 von 2 Depots, ohne Depot Süd“",
+             "„Depot A, Depot B, Depot C und 2 weitere“",
+             "`.perf-cell-since`",
+             "„seit 28.11.2026“",
+             "„Nicht gezeichnet: 200 Schlusskurse nötig, 120 Schlusskurse gespeichert.“"
+           ]}
+        ],
+        fragment <- fragments do
+      assert normalized_text(path) =~ fragment, "#{path}: #{fragment}"
+    end
+  end
+
+  # --- Sprint 40 D1 end ---
+
   # User story (Sprint 36 R1, found while cutting the handbook):
   # As a reader of the docs site,
   # I want a placeholder such as <date> or <name> shown as the words it is,

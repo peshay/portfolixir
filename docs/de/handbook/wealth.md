@@ -296,7 +296,17 @@ LAN-Adresse, wo der Browser nicht sagt, woher eine Anfrage kommt, merkt sich
 die Instanz nur eine Wahl auf ihren eigenen Seiten, und eine getippte gilt für
 diese Seite (H41). Die eigenen Links dieser Seite (Sprachwechsel, Reiter)
 geben die fremde Ansicht nicht weiter, und eine Anmeldung dazwischen entfernt
-Ansicht, Benchmark und Sprache aus der Adresse, zu der sie zurückführt. Teilen sich die Buckets der aktiven
+Ansicht, Benchmark und Sprache aus der Adresse, zu der sie zurückführt.
+**Eine anderswo gelöschte Ansicht** (seit Sprint 40, Issue #1530): Wird die
+aktive Ansicht gelöscht, während die Seite offen ist — in einem anderen Tab
+oder von deinem Agenten —, fällt beim nächsten Lesen der Zahlen (etwa beim
+Wechsel des Zeitraums) jede Zahl auf einmal auf Alles zurück: die Summe im
+Kopf, Wertpapiere und Cash, die Aufteilung, die Performance mit ihren
+Vergleichen, der Beitrag, das Wertdiagramm und die Positionen, auf beiden
+Reitern. Ein Hinweis sagt das: „Die gewählte Ansicht existiert nicht mehr —
+es wird Alles angezeigt.“ Ein Dashboard tut dasselbe, siehe
+[Übersicht und Dashboards](/de/handbook/overview-and-dashboards.html).
+Teilen sich die Buckets der aktiven
 Ansicht ein Konto, erinnert ein Badge neben der Summe — *Überlappende Buckets –
 Konten nur einmal gezählt* — daran, dass sich Werte je Bucket überschneiden und
 nicht summiert werden dürfen; die Summe selbst ist bereits dedupliziert.
@@ -390,7 +400,16 @@ externen Nettoflüssen, statt eines täglichen Dumps. Jede Zeile beginnt beim
 Schlusswert des Tages vor ihr, die erste Zeile beginnt also beim Betrag der
 Karte *Anfangswert* (seit Sprint 35, Issue #1516): Eine Einzahlung am
 ersten Tag des Zeitraums erscheint einmal, unter den Nettoflüssen der
-ersten Zeile, und nicht zusätzlich in ihrem Startwert. Geld und Prozente
+ersten Zeile, und nicht zusätzlich in ihrem Startwert. Ist eine Benchmark
+gewählt, hat die Tabelle eine Spalte je Benchmark, hier und im
+Performance-Abschnitt eines Dashboards (seit Sprint 40, Issue #1527): jede
+Zeile zeigt die Rendite der Benchmark über den Abschnitt dieser Zeile, einmal
+gekauft und nach derselben Regel verkettet wie die eigene TTWROR der Zeile,
+sodass beide Spalten denselben Monat oder dasselbe Jahr vergleichen. Eine
+Zeile, die vor dem ersten Kurs der Benchmark endet, zeigt „—“. Beginnen die
+Kurse der Benchmark innerhalb des Zeitraums, zählt die erste Zeile, die sie
+erreicht, ab ihrem ersten Kurs und nennt ihn unter der Zahl („ab
+28.11.2026“). Geld und Prozente
 folgen der gewählten Sprache (Deutsch `1.234.567,89`,
 Englisch `1,234,567.89`; Geld immer mit zwei Nachkommastellen).
 
@@ -534,7 +553,16 @@ Nachkommastellen), und ein gemerkter Zins, der das nicht mehr erfüllt,
 fällt beim nächsten Aufruf weg. Zwei Vergleiche erscheinen, beide so, wie Portfolio Performance sie zeigt.
 **Einmal gekauft** — die auf den Periodenbeginn rebasierte Benchmark als
 gestrichelte Linie über dem TTWROR-Chart, mit eigener Legende und im
-Chart-Tooltip — beantwortet, ob die Auswahl den Index geschlagen hat.
+Chart-Tooltip — beantwortet, ob die Auswahl den Index geschlagen hat. Der
+Tooltip nennt die eigene Rendite der Benchmark am gezeigten Tag, die Zahl,
+auf der der Vergleichsblock und die Abfrage deines Agenten enden (seit Sprint
+40, Issue #1526). Eine Benchmark, deren Kurse innerhalb des Zeitraums
+beginnen, wird einmal zu ihrem ersten Kurs gekauft: ihre Linie beginnt dort
+auf der Höhe des Portfolios, sodass beide ab diesem Tag vergleichbar sind,
+der Tooltip nennt den Tag nach der Zahl, „seit 28.11.2026“, und das ⓘ des
+Abschnitts sagt, dass die Benchmark zu ihrem ersten Kurs gekauft wird,
+später als der Beginn des Zeitraums. Eine Benchmark, die den Zeitraum
+abdeckt, nennt kein Datum.
 **Sparplan** — Eröffnungswert des Zeitraums und jede Einzahlung oder Entnahme
 am selben Tag zum Kurs jenes Tages in die Benchmark investiert, ohne Gebühren
 und Steuern — ergibt einen Endwert; der Vergleichsblock neben TTWROR/IRR
@@ -1009,7 +1037,10 @@ Portfolios (Issue #1316): zum letzten Kurs oder, ohne Kurs, zum letzten
 eigenen Handelspreis, mit „zum Handelspreis“ unter der Zahl, damit die
 Zeilen ihr **Gesamt** ergeben. Eine Position ganz ohne Preis liest „—“ mit
 „kein Preis“, das Gesamt liest „—“ statt 0,00, und ein Hinweis unter der
-Tabelle nennt die Zeilen, die in der Summe fehlen. Die **Offenen Positionen
+Tabelle nennt die Zeilen, die in der Summe fehlen. Die Zeile **Gesamt** des Tabs
+ist die Summe, die die **Übersicht** des Wertpapiers zeigt, und ein Depot ohne
+Einstand in der Währung des Wertpapiers fehlt im unrealisierten Ergebnis und
+wird genannt (siehe [Wertpapiere](/de/handbook/securities.html#wertpapier-detailchart)). Die **Offenen Positionen
 (FIFO)** des Trades-Tabs nehmen denselben Preis (Issue #1369): ein Lot
 eines Wertpapiers ohne Kurs liest unter **Letzter** seinen letzten eigenen
 Handelspreis mit „Handelspreis · 14.03.2025“ darunter, und sein
