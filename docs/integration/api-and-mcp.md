@@ -3883,8 +3883,10 @@ Example account payloads:
   result, `end_value − start_value − net_external_flows`: the figure the
   screens print as the period's result beside the TTWROR, equal to the
   contribution read's `totals.result` for the same scope and window to the
-  last digit, and `0` for a window holding no walked day;
-  `computation_basis.assumptions` states it (#1604). Alongside `ttwror` the response also carries the
+  last digit, and `0` for a window holding no walked day. A held position
+  with no price on a day counts zero on that day, so its first price enters
+  `result`; the contribution read names such a position (`unvalued_reason`
+  `no_price`). `computation_basis.assumptions` states both (#1604). Alongside `ttwror` the response also carries the
   **money-weighted return** `irr` — the single annualised rate that discounts
   the period's dated external flows and terminal value back to zero
   (`NPV(r) = Σ cf/(1+r)^(days/365) = 0`), the figure Portfolio Performance

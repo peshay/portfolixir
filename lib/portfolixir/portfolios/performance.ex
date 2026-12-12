@@ -838,7 +838,9 @@ defmodule Portfolixir.Portfolios.Performance do
           "removal never reads as performance; start_value is the close of the last " <>
           "walked day before the window (0 when the walk starts inside it). It is the " <>
           "contribution read's totals.result for the same scope and window, exactly " <>
-          "(ADR-0051 §3), and 0 for a window holding no walked day"
+          "(ADR-0051 §3), and 0 for a window holding no walked day. A held position " <>
+          "with no price on a day counts zero on that day, so its first price enters " <>
+          "result; the contribution read names such a position (unvalued_reason no_price)"
     }
   end
 
