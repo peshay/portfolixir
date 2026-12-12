@@ -422,7 +422,6 @@ defmodule Portfolixir.WorkflowDocsTest do
   test "the rules Sprint 38's retrospective asked for are written with their reasons" do
     story = "docs/development/story-workflow.md" |> File.read!() |> String.replace(~r/\s+/, " ")
 
-    assert story =~ "Nine rules for the story's own run"
     assert story =~ "runs that walk green before it commits"
     assert story =~ "read for the assertion it fails on"
     assert story =~ "Sprint 38 retrospective, process finding 1"
@@ -430,6 +429,43 @@ defmodule Portfolixir.WorkflowDocsTest do
     assert story =~ "Sprint 38 retrospective, process finding 2"
     assert story =~ "records the walk's time in its commit body"
     assert story =~ "Sprint 38 retrospective, process finding 3"
+  end
+
+  # User story (Sprint 40 plan, D-8):
+  # As the session that builds a sprint,
+  # I want the three changes Sprint 39's retrospective asked for written
+  # into the workflows with their reasons,
+  # so that a reworded comment does not turn the gettext check red two
+  # commits later, a rule keyed on a tile's width is measured where the
+  # grid is narrowest, and a lens's server does not outlive its lens.
+  #
+  # Acceptance criteria:
+  # - the story workflow says an edit to a file that holds `gettext` calls
+  #   runs the gettext check before its commit, a docs-only edit too;
+  # - it says a rule keyed on a tile's own width is measured on the grid
+  #   at its narrowest as well as off it, and a rule stated for both
+  #   narrow classes in both;
+  # - the sprint workflow says the session checks after each lens that no
+  #   server is left from that lens's worktree, and stops one by its
+  #   process id;
+  # - each names its process finding of the Sprint 39 retrospective.
+  test "the rules Sprint 39's retrospective asked for are written with their reasons" do
+    story = "docs/development/story-workflow.md" |> File.read!() |> String.replace(~r/\s+/, " ")
+
+    assert story =~ "Eleven rules for the story's own run"
+    assert story =~ "An edit to a file that holds `gettext` calls runs"
+    assert story =~ "a docs-only edit too"
+    assert story =~ "Sprint 39 retrospective, process finding 1"
+    assert story =~ "measured on the grid at its narrowest"
+    assert story =~ "is checked in both"
+    assert story =~ "Sprint 39 retrospective, process finding 2"
+
+    workflow =
+      "docs/development/sprint-workflow.md" |> File.read!() |> String.replace(~r/\s+/, " ")
+
+    assert workflow =~ "no server is left from that lens's worktree"
+    assert workflow =~ "by its process id"
+    assert workflow =~ "Sprint 39 retrospective, process finding 3"
   end
 
   # Acceptance criteria (ADR-0042, amendment of 2026-10-27):

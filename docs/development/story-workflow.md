@@ -54,14 +54,15 @@ same story, or document why that surface is not applicable.
 
 ## What a story's own tests do not cover
 
-Nine rules for the story's own run, before the orchestrating session
+Eleven rules for the story's own run, before the orchestrating session
 integrates it. The first four come from a defect that reached integration
 or the closing act in Sprint 24 although every story test was green
 (Sprint 24 retrospective, carry-forwards 1 to 4); the first was widened and
 the fifth added after Sprint 29 (Sprint 29 retrospective, carry-forwards 1
 and 2; Sprint 30 plan D-9); the sixth and seventh were added after
 Sprint 35 (Sprint 37 plan D-8), the eighth after Sprint 37 (Sprint 38
-plan D-8) and the ninth after Sprint 38 (Sprint 39 plan D-8).
+plan D-8), the ninth after Sprint 38 (Sprint 39 plan D-8) and the tenth
+and eleventh after Sprint 39 (Sprint 40 plan D-8).
 
 - **Run `test/invariants` and the project-wide sweeps beside the story's
   own tests**: `mix test test/invariants` and `mix test --only sweep`, the
@@ -130,6 +131,21 @@ plan D-8) and the ninth after Sprint 38 (Sprint 39 plan D-8).
   browser job reached its time limit in the closing act, where finding
   which walk had grown cost a timing of two branches side by side
   (Sprint 38 retrospective, process finding 3).
+- **An edit to a file that holds `gettext` calls runs `mix gettext.extract
+  --check-up-to-date` before its commit**, a docs-only edit too. *Why:*
+  the extracted references carry line numbers, so a reworded moduledoc
+  above a `gettext` call moves them; in Sprint 39 the full gate run had
+  started a commit earlier, CI's quality job was the first to see it, and
+  the fix came two commits later (Sprint 39 retrospective, process
+  finding 1).
+- **A rule keyed on a tile's own width is measured on the grid at its
+  narrowest** (a window of 834 px, and of 1024 px beside the sidebar)
+  **as well as off the grid**, and a rule a decision states for both
+  narrow classes is checked in both. *Why:* five of Sprint 39's seventeen
+  regressions lived where such a rule met the 12-column grid's narrowest
+  dashboards (721 to 880 px), in the two-unit class where the walks
+  checked no target, or in a short wide window; the lenses found them,
+  the gates did not (Sprint 39 retrospective, process finding 2).
 
 Run the required gates before review: the full list in `AGENTS.md` at the
 repository root ("Required Local Checks"). It is CI's `pre-commit`, `test`,
