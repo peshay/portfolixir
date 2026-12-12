@@ -12818,8 +12818,11 @@ its reason in its commit; plan D-4):
   by side at every width** — an L at an 834 px window is 395 px (a
   359 px body), and its fixed height cannot hold two windows of seven one
   under the other; off the grid a body under 404 px stacks them, as
-  rule 4 asks. In an L of 395 px with three windows a column is 109 px,
-  and a row marked „mehrfach“ puts its figure on a second line, whole.
+  rule 4 asks. In an L of 395 px with three windows a column is 109 px:
+  each row keeps its figure on its name's line, the name at least 2 em,
+  and in a column under 240 px the mark „mehrfach“ is an accent dot
+  before the bar, its word in the tooltip and read aloud, so the bars of
+  a column keep one length (the closing act; flip: „Wort statt Punkt“).
   „bis 3 Monate nach dem Tief des Fensters“ stands under an ended
   window's name, where board 03's XL draws it, so the columns' rows share
   their first line. Board 03 wrote „3 Monate ab dem eigenen Tief“, which
