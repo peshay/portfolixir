@@ -95,7 +95,8 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
     tooltip = last_tooltip(html, "performance-figure")
     assert tooltip =~ "Bench ETF +10.0%"
     refute tooltip =~ "since"
-    refute has_element?(view, "#tip-benchmark", "first close")
+    refute has_element?(view, "#tip-benchmark", "is bought once on its first close")
+    refute has_element?(view, "[data-role='benchmark-late-basis']")
 
     # The overlays and their legend on the TTWROR chart.
     assert html =~ ~s(class="chart-benchmark-1")
@@ -390,6 +391,11 @@ defmodule PortfolixirWeb.PortfolioBenchmarkLiveTest do
              "#tip-benchmark",
              "Late Bench is bought once on its first close, #{Format.date(first_quote)}"
            )
+
+    # Beside that line, the card's own sentence does not claim the benchmark
+    # was held throughout the period: it was held from its first close.
+    refute has_element?(view, "#tip-benchmark", "held throughout")
+    assert has_element?(view, "#tip-benchmark", "or from its first close where that is later")
 
     {:ok, _dashboard} =
       Portfolixir.Dashboards.create_dashboard(Actor.owner_ui(), %{
