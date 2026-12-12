@@ -10,6 +10,11 @@ description: Design decision for FR-39 and FR-40 (scope-ladder level (a)), writt
   PR ([ADR-0026](0026-epic-batch-workflow.html) step 1 as amended on PR #780:
   the merge is the signature).
 - **Date:** 2026-09-19
+- **Amended:** 2026-12-12, the list's trailing returns follow the engine's
+  coverage rule, and the chart's moving averages are computed over the
+  stored history (R-021 and R-025 of the architecture review of
+  2026-11-24; see "Amendment (2026-12-12)" at the end). Adopted by the
+  merge of the Sprint 40 planning PR.
 - **Answers:** FR-39 (derived metrics per security) and FR-40 (derived metrics
   per portfolio or view), both released from the blanket advanced-reports rule
   on 2026-08-12 as **scope-ladder level (a)**.
@@ -363,3 +368,48 @@ EN/DE integration doc lines — lands with Lane A2 in Sprint 14, which extends
 the same payload, so the surface takes one contract bump rather than two.
 Until then the thresholds stay where they are today, in the basis prose.
 Issue #838 carries it.
+
+## Amendment (2026-12-12): one coverage rule for a trailing return, and averages over the stored history
+
+The consequence "`SecurityWithMetrics` is not replaced" left the list's
+1M and 1Y figures on a rule of their own, and §3 says nothing of the
+series a chart draws. The architecture review of 2026-11-24 found both
+gaps on the screen (R-021, R-025), and both were reproduced on `main` on
+2026-12-12 (the Sprint 40 plan's verification basis).
+
+1. **No trailing return when the newest close does not lie after the
+   window's start.** §5 already says a gap produces no observation, never
+   a zero, and the momentum metric refuses such a series (`momentum/4`,
+   `reaches_forward?`). The list's `performance_1m` and `performance_1y`
+   follow the same rule: for a security whose newest stored close is not
+   after the window's cutoff they are no figure, where they were `0`. The
+   security's Overview tile, the list's two columns and the sort
+   `GET /api/v1/securities?sort=performance_1y` read that one answer; a
+   security without the figure sorts last in both directions, as a
+   security without quotes already does. The figure itself is still not
+   serialised.
+2. **A moving average on the chart is computed over the stored history,
+   by the engine's rule.** The SMA of window n on day D is the mean of
+   the n newest adjusted closes up to D, whatever range the chart shows;
+   a day with fewer than n closes before it has no point. The series is
+   answered by the price-metrics engine in decimals, beside the `sma_n`
+   figure it already answers, and the page cuts it to the shown range.
+   The last point of the drawn average is therefore the `sma_n` the
+   metrics grid states under the chart.
+3. **The API does not serve the series.** The agent reads `sma_n` and the
+   quotes, as today. A series form is not asked for and is not added
+   here.
+4. **Not decided here: the two anchors under "1Y".** The Overview tile
+   and the momentum metric measure from the last close on or before the
+   window's start; the chart's percent view rebases on the first close
+   inside the range (R-049, an S3). Point 1 does not change either
+   anchor. The difference stays recorded on the polish list of the
+   securities page (#1365).
+
+*To flip by comment:* "Reihe über die API" adds the SMA series to the
+metrics read with its basis (then a contract entry and an MCP field ride
+the story).
+
+**The asks (ADR-0043).** Answered: the coverage rule of the list's
+trailing returns (point 1); what a drawn average is computed over (point
+2). Deferred: none. Recorded, not decided: the anchors of R-049 (point 4).
