@@ -4940,6 +4940,18 @@ defmodule PortfolixirWeb.SecuritiesLive do
     end
   end
 
+  # A trailing return without a figure (no year of closes, or a newest close
+  # on or before the window's cutoff: ADR-0047, amendment of 2026-12-12,
+  # point 1) prints the dash the Overview's 1Y tile prints, one form for
+  # every missing figure of the two columns.
+  defp render_cell(%Field{key: key} = field, security)
+       when key in [:performance_1m, :performance_1y] do
+    case decimal_for_display(SecurityFields.value(field, security)) do
+      nil -> "—"
+      decimal -> percent_figure(decimal)
+    end
+  end
+
   defp render_cell(%Field{render_hint: :percent_signed} = field, security) do
     case SecurityFields.value(field, security) do
       nil ->
@@ -4947,23 +4959,8 @@ defmodule PortfolixirWeb.SecuritiesLive do
 
       value ->
         case decimal_for_display(value) do
-          nil ->
-            ""
-
-          decimal ->
-            if stale_change?(field, security) do
-              "—"
-            else
-              # value is a fractional decimal (0.05 → +5.0%). #1201 (board
-              # 02 ⑦, found while drawing 4): the Overview tab's form, one
-              # decimal with the sign glued on, coloured by the percent as
-              # shown, here and in the phone row's day change.
-              assigns = %{class: percent_figure_class(decimal), formatted: signed_pa(decimal)}
-
-              ~H"""
-              <span class={@class}><%= @formatted %></span>
-              """
-            end
+          nil -> ""
+          decimal -> if stale_change?(field, security), do: "—", else: percent_figure(decimal)
         end
     end
   end
@@ -4981,6 +4978,18 @@ defmodule PortfolixirWeb.SecuritiesLive do
       nil -> ""
       value -> display_value(field.key, value)
     end
+  end
+
+  # value is a fractional decimal (0.05 → +5.0%). #1201 (board 02 ⑦, found
+  # while drawing 4): the Overview tab's form, one decimal with the sign glued
+  # on, coloured by the percent as shown, here and in the phone row's day
+  # change.
+  defp percent_figure(decimal) do
+    assigns = %{class: percent_figure_class(decimal), formatted: signed_pa(decimal)}
+
+    ~H"""
+    <span class={@class}><%= @formatted %></span>
+    """
   end
 
   # The one staleness rule (issue 789), in two readings that must not be

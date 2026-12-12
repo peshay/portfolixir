@@ -52,6 +52,14 @@ defmodule PortfolixirWeb.Api.V1.Contract do
       summary:
         Enum.join(
           [
+            # --- S40 S1 begin ---
+            "Sprint 40, S1 (#1525, R-021; ADR-0047, amendment of 2026-12-12, point 1): a " <>
+              "security's 1M and 1Y return is no figure when its newest close does not lie " <>
+              "after the window's cutoff, where it was 0, so GET /api/v1/securities sorted " <>
+              "by performance_1m or performance_1y puts such a security last in either " <>
+              "direction. The figure is still not serialised; no field, endpoint or tool " <>
+              "is added.",
+            # --- S40 S1 end ---
             # --- S40 F1 begin ---
             "Sprint 40, F1 (#1523, R-017): the security merge preview's fifo_basis names " <>
               "both paths by which GET /api/v1/realized_gains takes a closed trade into the " <>
@@ -64,6 +72,16 @@ defmodule PortfolixirWeb.Api.V1.Contract do
       endpoints: [],
       tools: [],
       parameters: [
+        # --- S40 S1 begin ---
+        "GET /api/v1/securities?sort=performance_1m or performance_1y " <>
+          "(portfolixir.securities.list): a security whose newest close does not lie " <>
+          "after the window's cutoff (30 or 365 days before today) has no figure, where " <>
+          "it had 0, so it sorts last in either direction, in name order, as a security " <>
+          "without quotes already does; a security whose quotes ended 400 days ago sorted " <>
+          "by performance_1y among the securities with a return of 0. A security with a " <>
+          "close after the cutoff keeps its figure and its place. No field and no refusal " <>
+          "is added (#1525; ADR-0047, amendment of 2026-12-12, point 1)",
+        # --- S40 S1 end ---
         # --- S40 F1 begin ---
         "GET /api/v1/securities/:id/merge_preview (portfolixir.securities.merge_preview), " <>
           "reworded: fifo_basis said the realized-gains read converts the preview's " <>
