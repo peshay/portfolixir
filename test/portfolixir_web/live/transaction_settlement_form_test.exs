@@ -172,6 +172,168 @@ defmodule PortfolixirWeb.TransactionSettlementFormTest do
     assert Decimal.equal?(sell.gross_amount, Decimal.new("758.14"))
   end
 
+  # User story (Sprint 40 P3, #1603; R-048, the parity pin):
+  # As the owner who does not read code,
+  # I want the rate the form derives from a typed amount, and the amount it
+  # derives from a typed rate, held against the booking the agent reads
+  # after the save,
+  # so that the figure the form shows before the save and the stored
+  # booking cannot drift apart unnoticed.
+  #
+  # Acceptance criteria (the registry rows `settlement_form.ex ratio/2` and
+  # `product/2` in page_figures_have_a_twin_test.exs):
+  # - Period: none; the booking of 2026-04-01 as saved.
+  # - 10 × 210.50 USD with 1,913.64 EUR typed: the form's rate, 0.909093,
+  #   equals the saved booking's settlement_fx_rate (GET
+  #   /api/v1/transactions/:id), which the ledger derives from the two
+  #   amounts at its six places.
+  # - The same trade with 0.9137 typed: the form's amount, 1,923.34, equals
+  #   the saved booking's settlement_amount.
+  test "the typed amount's rate and the typed rate's amount are the saved booking's",
+       %{conn: conn, world: w, usd: usd} do
+    trade = %{"quantity" => "10", "price" => "210.50"}
+
+    saved = fn view, params ->
+      before = Repo.all(Transaction) |> Enum.map(& &1.id)
+
+      view
+      |> element("#transaction-form")
+      |> render_submit(%{"transaction" => form_params(w, usd, Map.merge(trade, params))})
+
+      [tx] = Repo.all(Transaction) |> Enum.reject(&(&1.id in before))
+
+      conn
+      |> recycle()
+      |> put_req_header("accept", "application/json")
+      |> put_req_header("authorization", "Bearer test-api-token")
+      |> get("/api/v1/transactions/#{tx.id}")
+      |> json_response(200)
+      |> Map.fetch!("data")
+    end
+
+    view = open(conn)
+    change(view, form_params(w, usd, trade), "security_id")
+    typed_amount = %{"settlement_amount" => "1913.64"}
+    change(view, form_params(w, usd, Map.merge(trade, typed_amount)), "settlement_amount")
+    rate = input_value(view, "settlement_fx_rate")
+
+    booking = saved.(view, Map.put(typed_amount, "settlement_fx_rate", rate))
+
+    assert rate == "0.909093"
+    assert Decimal.equal?(Decimal.new(rate), Decimal.new(booking["settlement_fx_rate"]))
+
+    view |> element("#open-booking") |> render_click()
+    change(view, form_params(w, usd, trade), "security_id")
+    typed_rate = %{"settlement_fx_rate" => "0.9137"}
+    change(view, form_params(w, usd, Map.merge(trade, typed_rate)), "settlement_fx_rate")
+    amount = input_value(view, "settlement_amount")
+
+    booking = saved.(view, Map.put(typed_rate, "settlement_amount", amount))
+
+    assert amount == "1923.34"
+    assert Decimal.equal?(Decimal.new(amount), Decimal.new(booking["settlement_amount"]))
+  end
+
+  # User story (Sprint 40 P3, #1603; R-048, the parity pin):
+  # As the owner who does not read code,
+  # I want the rate and the amount the form prefills held against the
+  # stored exchange rate the agent reads,
+  # so that the suggestion the form makes and the rate it names as its
+  # source cannot drift apart unnoticed.
+  #
+  # Acceptance criteria (the registry row `settlement_form.ex prefill/3` in
+  # page_figures_have_a_twin_test.exs):
+  # - Period: the stored rate on or before the booking day, 2026-04-01
+  #   (GET /api/v1/exchange_rates: 1 EUR = 1.10 USD, so one USD is
+  #   1 / 1.10 EUR).
+  # - The prefilled rate equals 1 / 1.10 at the form's six places,
+  #   0.909091; the prefilled amount equals the security amount × that
+  #   rate, at the cent: 2,000 USD reads 1,818.18 EUR.
+  #
+  # Findings (recorded with P3's report; the row says so):
+  # - S2: the amount multiplies the rate already rounded to six places, so
+  #   it parts from the stored rate's own conversion once the trade is
+  #   large: 100,000 USD prefills 90,909.10 EUR, where 100,000 / 1.10 is
+  #   90,909.09. The assertions state both as they stand.
+  # - S3: saved as prefilled, the booking stores the rate its two amounts
+  #   imply, 1,818.18 / 2,000 = 0.909090, not the 0.909091 the field
+  #   showed; the drawer reopens with 0.90909 (ADR-0015: the rate is not
+  #   sent, the ledger derives it). The help says "suggested", not that the
+  #   saved rate follows from the amounts.
+  test "the prefilled rate and amount are the stored exchange rate's",
+       %{conn: conn, world: w, usd: usd} do
+    [stored] =
+      conn
+      |> put_req_header("accept", "application/json")
+      |> put_req_header("authorization", "Bearer test-api-token")
+      |> get("/api/v1/exchange_rates")
+      |> json_response(200)
+      |> Map.fetch!("data")
+      |> Enum.filter(&(&1["quote_currency"] == "USD" and &1["date"] <= "2026-04-01"))
+
+    eur_per_usd = Decimal.div(Decimal.new(1), Decimal.new(stored["rate"]))
+    twin_rate = Decimal.round(eur_per_usd, 6)
+
+    view = open(conn)
+    change(view, form_params(w, usd, %{}), "security_id")
+
+    assert Decimal.equal?(Decimal.new(input_value(view, "settlement_fx_rate")), twin_rate)
+
+    assert Decimal.equal?(
+             Decimal.new(input_value(view, "settlement_amount")),
+             Decimal.round(Decimal.mult(Decimal.new("2000"), twin_rate), 2)
+           )
+
+    assert input_value(view, "settlement_amount") == "1818.18"
+
+    # S2, as it stands: the rounded rate times a large trade.
+    # The pair re-chosen prefills afresh (prefill/3, not the quantity's
+    # re-derivation through product/2, which multiplies the same field).
+    large = %{"quantity" => "1000", "price" => "100"}
+    change(view, form_params(w, usd, large), "security_id")
+
+    assert input_value(view, "settlement_amount") == "90909.10"
+
+    assert Decimal.equal?(
+             Decimal.round(Decimal.mult(Decimal.new("100000"), twin_rate), 2),
+             Decimal.new("90909.10")
+           )
+
+    assert Decimal.equal?(
+             Decimal.round(Decimal.mult(Decimal.new("100000"), eur_per_usd), 2),
+             Decimal.new("90909.09")
+           )
+
+    # S3, as it stands: saved as prefilled, the booking keeps the rate its
+    # amounts imply.
+    change(view, form_params(w, usd, %{}), "security_id")
+
+    view
+    |> element("#transaction-form")
+    |> render_submit(%{
+      "transaction" =>
+        form_params(w, usd, %{
+          "settlement_amount" => input_value(view, "settlement_amount"),
+          "settlement_fx_rate" => input_value(view, "settlement_fx_rate")
+        })
+    })
+
+    [tx] = Repo.all(Transaction)
+
+    booking =
+      conn
+      |> recycle()
+      |> put_req_header("accept", "application/json")
+      |> put_req_header("authorization", "Bearer test-api-token")
+      |> get("/api/v1/transactions/#{tx.id}")
+      |> json_response(200)
+      |> Map.fetch!("data")
+
+    assert Decimal.equal?(Decimal.new(booking["settlement_amount"]), Decimal.new("1818.18"))
+    assert Decimal.equal?(Decimal.new(booking["settlement_fx_rate"]), Decimal.new("0.909090"))
+    refute Decimal.equal?(Decimal.new(booking["settlement_fx_rate"]), twin_rate)
+  end
+
   # User story (Sprint 19 PR γ U3, the sweep):
   # As a German-speaking operator booking a cross-currency buy,
   # I want the sentence that says where the rate came from to name the day

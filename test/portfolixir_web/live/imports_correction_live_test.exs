@@ -503,6 +503,69 @@ defmodule PortfolixirWeb.ImportsCorrectionLiveTest do
       refute has_element?(view, "#import-correction")
     end
 
+    # User story (Sprint 40 P3, #1603; R-048, the parity pin):
+    # As the owner who does not read code,
+    # I want the correction's total per cash account held against what each
+    # account's balance does when the correction is confirmed, as the agent
+    # reads the balances,
+    # so that the sum the page states before the confirm and the balances
+    # after it cannot drift apart unnoticed.
+    #
+    # Acceptance criteria (the registry row `imports_live.ex
+    # correction_totals/1` in page_figures_have_a_twin_test.exs):
+    # - Period: balances as of today, before and after the confirm; no read
+    #   answers the correction before it is confirmed, so the twin is the
+    #   change it makes: GET /api/v1/cash_accounts balance after − before.
+    # - The section's "Girokonto -19.41 EUR, Tagesgeld -1.20 EUR" equals each
+    #   account's balance change across the confirm; the dialog's consequence
+    #   names the same amounts.
+    test "the total per account is each account's balance change across the confirm", %{
+      conn: conn
+    } do
+      portfolio = portfolio!()
+      apply_old_reading!(portfolio, pp_csv(), "export.csv")
+
+      {:ok, view, _html} = live(conn, "/imports")
+      upload(view, "export.csv", pp_csv(), "text/csv")
+
+      total = text(view, "#import-correction .import-correction__total")
+      [_together, per_account] = String.split(total, ": ", parts: 2)
+
+      page =
+        Regex.scan(~r/([^,]+?) ([+-][\d,.]+) EUR/u, per_account, capture: :all_but_first)
+        |> Map.new(fn [name, amount] ->
+          {String.trim(name), amount |> String.replace(",", "") |> Decimal.new()}
+        end)
+
+      balances = fn ->
+        build_conn()
+        |> put_req_header("accept", "application/json")
+        |> put_req_header("authorization", "Bearer test-api-token")
+        |> get("/api/v1/cash_accounts")
+        |> json_response(200)
+        |> Map.fetch!("data")
+        |> Map.new(&{&1["name"], Decimal.new(&1["balance"])})
+      end
+
+      before = balances.()
+
+      view |> element("#import-correction-open") |> render_click()
+      view |> element("#import-correction-confirm") |> render_click()
+      render_async(view)
+
+      after_confirm = balances.()
+
+      assert Map.keys(page) == ["Girokonto", "Tagesgeld"]
+
+      for {name, delta} <- page do
+        change = Decimal.sub(after_confirm[name], before[name])
+        assert Decimal.equal?(delta, change), "#{name}: page #{delta}, balances #{change}"
+      end
+
+      assert Decimal.equal?(page["Girokonto"], Decimal.new("-19.41"))
+      assert Decimal.equal?(page["Tagesgeld"], Decimal.new("-1.20"))
+    end
+
     # User story (ADR-0053 §6, K8):
     # As the operator who confirms the import without the correction,
     # I want the result to say which bookings stayed uncorrected and how to

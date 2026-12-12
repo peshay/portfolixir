@@ -60,8 +60,6 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
   @template_sigils [:sigil_H, :sigil_L, :sigil_E]
   @template_call ~r/\bDecimal\s*\.\s*(add|sub|mult|div)\b/
 
-  @p3 "P3, Sprint 40 (#1603)"
-
   # -- the registry -------------------------------------------------------------
   #
   # Every key is {file, "name/arity"}: the function that holds the calls,
@@ -70,6 +68,54 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
   # A figure a reader could check, with its twin and its pin, or the reason
   # it has none.
   @figures %{
+    {"lib/portfolixir_web/live/transactions/settlement_form.ex", "prefill/3"} => [
+      twin:
+        "the settlement form's prefilled rate and amount: 1 / the stored rate on or " <>
+          "before the booking day (GET /api/v1/exchange_rates) at six places, × the " <>
+          "security amount at the cent. Findings (P3): S2, the amount multiplies the " <>
+          "rate already rounded, so 100,000 USD prefills 90,909.10 EUR where the stored " <>
+          "rate converts to 90,909.09; S3, saved as prefilled the booking keeps the rate " <>
+          "its amounts imply (0.909090, the field showed 0.909091). The pin states both",
+      pin:
+        {"test/portfolixir_web/live/transaction_settlement_form_test.exs",
+         "the prefilled rate and amount are the stored exchange rate's"}
+    ],
+    {"lib/portfolixir_web/live/transactions/settlement_form.ex", "product/2"} => [
+      twin:
+        "the settlement form's amount from a typed rate: the saved booking's " <>
+          "settlement_amount (GET /api/v1/transactions/:id); the booking as saved",
+      pin:
+        {"test/portfolixir_web/live/transaction_settlement_form_test.exs",
+         "the typed amount's rate and the typed rate's amount are the saved booking's"}
+    ],
+    {"lib/portfolixir_web/live/transactions/settlement_form.ex", "ratio/2"} => [
+      twin:
+        "the settlement form's rate from a typed amount: the saved booking's " <>
+          "settlement_fx_rate (GET /api/v1/transactions/:id), which the ledger derives " <>
+          "from the two amounts at the same six places; the booking as saved",
+      pin:
+        {"test/portfolixir_web/live/transaction_settlement_form_test.exs",
+         "the typed amount's rate and the typed rate's amount are the saved booking's"}
+    ],
+    {"lib/portfolixir_web/live/imports_live.ex", "correction_totals/1"} => [
+      twin:
+        "the import correction's total per cash account: what the confirm does to " <>
+          "each account, GET /api/v1/cash_accounts balance after − before (no read " <>
+          "answers a correction before it is confirmed); balances as of today",
+      pin:
+        {"test/portfolixir_web/live/imports_correction_live_test.exs",
+         "the total per account is each account's balance change across the confirm"}
+    ],
+    {"lib/portfolixir_web/live/classifications_live.ex", "position_sum/2"} => [
+      twin:
+        "the plan editor's category sum (ADR-0030 §2): GET " <>
+          "/api/v1/portfolios/:portfolio_id/position_targets, the category's " <>
+          "target_weight rows summed and its effective_targets[] position_sum, in " <>
+          "percent, the plan as saved",
+      pin:
+        {"test/portfolixir_web/live/classifications_position_targets_test.exs",
+         "the category's position sum is the position targets read, summed"}
+    ],
     {"lib/portfolixir_web/live/securities/merge_preview.ex", "pair_amount/2"} => [
       twin:
         "a booking's stored amount: GET /api/v1/transactions/:id gross_amount, else " <>
@@ -235,40 +281,7 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
   # A figure whose pin P3 writes this sprint (plan, Lane P). P3's last
   # commit empties this section: each row moves up to `@figures` with its
   # pin's file and the string that names it.
-  @awaiting_pin %{
-    {"lib/portfolixir_web/live/classifications_live.ex", "position_sum/2"} => [
-      twin:
-        "the plan editor's category sum (ADR-0030 §2): GET " <>
-          "/api/v1/portfolios/:portfolio_id/position_targets, the category's " <>
-          "target_weight rows summed, after the save",
-      pin: {:awaiting, @p3}
-    ],
-    {"lib/portfolixir_web/live/imports_live.ex", "correction_totals/1"} => [
-      twin:
-        "the import correction's total per cash account: the confirmable " <>
-          "corrections' account deltas (Imports.Correction; no API read), against " <>
-          "each account's balance after the confirm",
-      pin: {:awaiting, @p3}
-    ],
-    {"lib/portfolixir_web/live/transactions/settlement_form.ex", "ratio/2"} => [
-      twin:
-        "the settlement form's rate: the saved booking's settlement_fx_rate " <>
-          "(GET /api/v1/transactions/:id), which the ledger derives from the two amounts",
-      pin: {:awaiting, @p3}
-    ],
-    {"lib/portfolixir_web/live/transactions/settlement_form.ex", "product/2"} => [
-      twin:
-        "the settlement form's amount from a typed rate: the saved booking's " <>
-          "settlement_amount (GET /api/v1/transactions/:id)",
-      pin: {:awaiting, @p3}
-    ],
-    {"lib/portfolixir_web/live/transactions/settlement_form.ex", "prefill/3"} => [
-      twin:
-        "the settlement form's prefilled amount: the stored rate on or before the " <>
-          "booking day (GET /api/v1/exchange_rates) × the security amount",
-      pin: {:awaiting, @p3}
-    ]
-  }
+  @awaiting_pin %{}
 
   @geometry %{
     {"lib/portfolixir_web/components/cycle_chart.ex", "aligned_band/3"} =>
