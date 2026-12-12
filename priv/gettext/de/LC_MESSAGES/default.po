@@ -334,8 +334,11 @@ msgstr "Aktuelle Bestände prüfen"
 #: lib/portfolixir_web/components/app_shell.ex:637
 #: lib/portfolixir_web/live/dashboard/widgets/crash_windows.ex:104
 #: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:204
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:240
+#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:356
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:900
 #: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:178
+#: lib/portfolixir_web/live/dashboard_live.ex:5419
 #: lib/portfolixir_web/live/imports_live.ex:365
 #: lib/portfolixir_web/live/imports_live.ex:1296
 #: lib/portfolixir_web/live/journal/row.ex:190
@@ -347,9 +350,6 @@ msgstr "Aktuelle Bestände prüfen"
 #: lib/portfolixir_web/live/risk/policy_rule_dialog.ex:572
 #: lib/portfolixir_web/live/securities_live.ex:541
 #: lib/portfolixir_web/live/securities_live.ex:936
-#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:240
-#: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:356
-#: lib/portfolixir_web/live/dashboard_live.ex:5419
 #, elixir-autogen
 msgid "Securities"
 msgstr "Wertpapiere"
@@ -434,12 +434,12 @@ msgid "Transaction recorded"
 msgstr "Transaktion erfasst"
 
 #: lib/portfolixir_web/components/app_shell.ex:668
+#: lib/portfolixir_web/live/dashboard_live.ex:5431
 #: lib/portfolixir_web/live/securities/bond_strip.ex:332
 #: lib/portfolixir_web/live/securities_live.ex:1911
 #: lib/portfolixir_web/live/securities_live.ex:4621
 #: lib/portfolixir_web/live/transaction_management_live.ex:154
 #: lib/portfolixir_web/live/transaction_management_live.ex:534
-#: lib/portfolixir_web/live/dashboard_live.ex:5431
 #, elixir-autogen
 msgid "Transactions"
 msgstr "Transaktionen"
@@ -6883,13 +6883,13 @@ msgid "Transaction updated"
 msgstr "Transaktion aktualisiert"
 
 #: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:308
+#: lib/portfolixir_web/live/dashboard_live.ex:4283
 #: lib/portfolixir_web/live/income_live.ex:597
 #: lib/portfolixir_web/live/income_live.ex:647
 #: lib/portfolixir_web/live/income_live.ex:732
 #: lib/portfolixir_web/live/portfolio/contribution_table.ex:564
 #: lib/portfolixir_web/live/portfolio/contribution_table.ex:581
 #: lib/portfolixir_web/live/securities_live.ex:2897
-#: lib/portfolixir_web/live/dashboard_live.ex:4283
 #, elixir-autogen, elixir-format
 msgid "%{count} day"
 msgid_plural "%{count} days"
@@ -12187,9 +12187,9 @@ msgstr "Keine Rendite: keine Kostenbasis"
 msgid "no annualized return, no cost basis"
 msgstr "keine annualisierte Rendite, keine Kostenbasis"
 
+#: lib/portfolixir_web/live/dashboard_live.ex:4312
 #: lib/portfolixir_web/live/income_live.ex:745
 #: lib/portfolixir_web/live/securities_live.ex:2920
-#: lib/portfolixir_web/live/dashboard_live.ex:4312
 #, elixir-autogen, elixir-format
 msgid "no cost basis"
 msgstr "keine Kostenbasis"
@@ -13941,9 +13941,9 @@ msgid_plural "The %{count} most recently closed · result in %{currency} · FIFO
 msgstr[0] "Der zuletzt abgeschlossene · Ergebnis in %{currency} · FIFO über alle Depots, unabhängig von der Ansicht"
 msgstr[1] "Die %{count} zuletzt abgeschlossenen · Ergebnis in %{currency} · FIFO über alle Depots, unabhängig von der Ansicht"
 
+#: lib/portfolixir_web/live/dashboard_live.ex:4228
 #: lib/portfolixir_web/live/income_live.ex:355
 #: lib/portfolixir_web/live/securities_live.ex:2616
-#: lib/portfolixir_web/live/dashboard_live.ex:4228
 #, elixir-autogen, elixir-format
 msgid "p. a. only from 365 days of holding and only where a rate solves the flows"
 msgstr "p. a. erst ab 365 Tagen Haltedauer und nur, wo ein Zinssatz die Zahlungen löst"
