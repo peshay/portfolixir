@@ -135,4 +135,45 @@ defmodule Portfolixir.Catalog.SecurityMetricsTest do
     assert payload.latest_close.date == Date.add(@as_of, -1)
     assert_decimal(payload.latest_close.close, "100")
   end
+
+  # User story (S40 S2, #1529, R-025; ADR-0047, amendment of 2026-12-12,
+  # point 2):
+  # As the operator reading a security's chart on any range,
+  # I want the moving averages it draws read from the same series and the
+  # same rule as the metric grid's `sma_n`,
+  # so that the drawn line ends where the grid's figure says it does.
+  #
+  # Acceptance criteria:
+  # - `sma_series/3` answers, per asked window, the series over the whole
+  #   stored history up to `as_of` in the display basis, the closes it read
+  #   and the n it needed.
+  # - The last point of each series is the `sma_n` of `for_security/2`.
+  # - A window the history does not reach answers no point and says how many
+  #   closes it read; an unknown security is not found.
+  test "S2: the SMA series ends on the sma_n figure of the metrics read" do
+    security = create_security!(name: "Series Co", ticker: "SRS")
+    closes = for i <- 0..599, do: Integer.to_string(100 + rem(i * 37, 53))
+    seed_series!(security.id, closes)
+
+    {:ok, series} = SecurityMetrics.sma_series(security.id, [50, 200], as_of: @as_of)
+    {:ok, payload} = SecurityMetrics.for_security(security.id, as_of: @as_of)
+
+    assert Map.keys(series) |> Enum.sort() == [50, 200]
+
+    for {n, figure} <- [{50, payload.metrics.sma_50}, {200, payload.metrics.sma_200}] do
+      assert %{points: points, observations: 600, required: ^n} = series[n]
+      assert length(points) == 600 - n + 1
+      last = List.last(points)
+      assert last.date == @as_of
+      assert Decimal.to_string(last.value, :normal) == Decimal.to_string(figure.value, :normal)
+    end
+
+    young = create_security!(name: "Short Co", ticker: "SHT")
+    seed_series!(young.id, List.duplicate("100", 120))
+
+    assert {:ok, %{200 => %{points: [], observations: 120, required: 200}}} =
+             SecurityMetrics.sma_series(young.id, [200], as_of: @as_of)
+
+    assert SecurityMetrics.sma_series(-1, [50], as_of: @as_of) == {:error, :not_found}
+  end
 end
