@@ -128,6 +128,76 @@ defmodule PortfolixirWeb.ClassificationsPositionTargetsTest do
     refute equity.conflict
   end
 
+  # User story (Sprint 40 P3, #1603; R-048, the parity pin):
+  # As the owner who does not read code,
+  # I want the plan editor's "Σ positions" of a category held against the
+  # position targets the agent reads after the save,
+  # so that the sum the editor computes and the stored plan cannot drift
+  # apart unnoticed.
+  #
+  # Acceptance criteria (the registry row
+  # `classifications_live.ex position_sum/2` in
+  # page_figures_have_a_twin_test.exs):
+  # - Period: none; the plan as saved (view Everything).
+  # - Equity's two positions saved at 8.25 % and 51.5 %; the reopened
+  #   editor's "Σ positions" for Equity equals GET
+  #   /api/v1/portfolios/:id/position_targets position_targets[] target_weight
+  #   of Equity's rows summed, and that read's effective_targets[] position_sum
+  #   for Equity, each a fraction read in percent (× 100).
+  test "the category's position sum is the position targets read, summed",
+       %{conn: conn} = ctx do
+    view = open(conn, ctx.tree)
+    view |> element("#soll-positions-toggle-#{ctx.equity.id}") |> render_click()
+
+    view
+    |> form("#soll-plan-form")
+    |> render_submit(%{
+      "weights" => %{"#{ctx.bonds.id}" => "30"},
+      "positions" => %{
+        "#{ctx.equity.id}" => %{"#{ctx.timber.id}" => "8.25", "#{ctx.solar.id}" => "51.5"},
+        "#{ctx.bonds.id}" => %{"#{ctx.bond.id}" => ""}
+      }
+    })
+
+    page =
+      conn
+      |> open(ctx.tree)
+      |> element("#soll-position-sum-#{ctx.equity.id}")
+      |> render()
+      |> Floki.parse_fragment!()
+      |> Floki.text()
+      |> String.trim()
+
+    data =
+      conn
+      |> put_req_header("accept", "application/json")
+      |> put_req_header("authorization", "Bearer test-api-token")
+      |> get(
+        "/api/v1/portfolios/#{ctx.portfolio.id}/position_targets?classification_id=#{ctx.tree.id}"
+      )
+      |> json_response(200)
+      |> Map.fetch!("data")
+
+    rows = Enum.filter(data["position_targets"], &(&1["category_id"] == ctx.equity.id))
+    assert length(rows) == 2
+
+    summed =
+      rows
+      |> Enum.map(&Decimal.new(&1["target_weight"]))
+      |> Enum.reduce(Decimal.new(0), &Decimal.add/2)
+
+    [effective] = Enum.filter(data["effective_targets"], &(&1["category_id"] == ctx.equity.id))
+
+    assert Decimal.equal?(Decimal.new(page), Decimal.mult(summed, 100))
+
+    assert Decimal.equal?(
+             Decimal.new(page),
+             Decimal.mult(Decimal.new(effective["position_sum"]), 100)
+           )
+
+    assert page == "59.75"
+  end
+
   # User story (#481, the distinction the plan pins):
   # As the operator clearing a position's target,
   # I want an empty field to mean "no position target", never zero,
