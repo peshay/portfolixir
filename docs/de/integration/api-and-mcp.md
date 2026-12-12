@@ -866,7 +866,14 @@ demselben `plan_digest`, sodass beide denselben Plan sehen.
     Währung jedes Trades, nie umgerechnet; die Trades jeder Seite zählen
     bis heute, wie `GET /api/v1/realized_gains` sie liest, sodass ein
     Trade mit Datum nach heute keine Zahl bewegt (seit Sprint 35, #1585);
-    `fifo_basis` nennt die Regel.
+    `fifo_basis` nennt die Regel. Die Abfrage der realisierten Gewinne
+    bringt dann jeden geschlossenen Trade auf einem von zwei Wegen in die
+    Basiswährung und nennt ihn in `realized_base_source` des Trades:
+    `close_date_rate` (das Ergebnis zum Kurs des Schlusstags) oder
+    `settlement_legs` (das Geld in der Basiswährung, das die Buchungen
+    bewegt haben, wo ein Verkauf einen in anderer Währung gebuchten Posten
+    schließt); den Euro-Betrag also dort suchen, nicht den umgerechneten
+    Betrag der Vorschau (seit Sprint 40, #1523).
     `realized_result` in `positions` ist das Ergebnis des Depots nach
     gleitendem Durchschnitt, nicht diese Zahl.
 

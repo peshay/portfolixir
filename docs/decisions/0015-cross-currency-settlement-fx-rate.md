@@ -446,6 +446,15 @@ carry their legs turns them red (161.46). Whether a trade booked in one
 currency should read the cash moved too, where the rate moved, is an open
 question for the owner; until decided, point 4 holds.
 
+*Line (2026-12-12, #1523, the Sprint 40 plan's F1):* the security merge
+preview reads this rule too. Its `fifo_realized` amounts stay in each
+trade's currency, and its `fifo_basis` said the realized-gains read
+converts them at each close date, which sent a reader of the franc share
+above to 161.46 EUR. It now names both paths and `realized_base_source`;
+no figure changed. Pinned in `PortfolixirWeb.Api.V1.MergeFifoRestatementTest`
+(the franc world on a duplicate security: 153.39 CHF in the preview and
+the trades read after the apply, 150.90 EUR on `settlement_legs`).
+
 **Not taken.**
 
 - **(a) Every import-form row into the security's currency.** It moves

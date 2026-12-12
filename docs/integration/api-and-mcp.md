@@ -772,7 +772,13 @@ confirms with the same `plan_digest`, so both see the same plan.
     converted; each side's trades count up to today, as
     `GET /api/v1/realized_gains` reads them, so a trade dated after today
     moves no figure (since Sprint 35, #1585); `fifo_basis` states the
-    rule. `realized_result` in
+    rule. The realized-gains read then takes each closed trade into the
+    base currency by one of two paths and names it in each trade's
+    `realized_base_source`: `close_date_rate` (the result at the close
+    date's rate) or `settlement_legs` (the base-currency cash the bookings
+    moved, where a sale closes a lot booked in another currency), so look
+    for the euro figure there, not for the preview's amount converted
+    (since Sprint 40, #1523). `realized_result` in
     `positions` is the depot's moving-average result, not this figure.
 
   Every quantity, close, weight and decimal is a string. The digest covers

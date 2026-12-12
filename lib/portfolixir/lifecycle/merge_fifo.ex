@@ -19,8 +19,13 @@ defmodule Portfolixir.Lifecycle.MergeFifo do
   merged security, and likewise the open lots' cost. Every amount is in the
   currency of the trade or lot it sums — the security's currency, unless a
   booking was priced in another — never converted, so it is the trades
-  read's figure; the realized-gains read converts the same figure into the
-  base currency at each close date.
+  read's figure. The realized-gains read takes it into the base currency by
+  one of two paths and names the path in `realized_base_source`:
+  `close_date_rate` converts the trade's result at the rate stored on its
+  close date; `settlement_legs`, where a sale closes a lot booked in another
+  currency and the sale and every lot carry their leg in the base currency,
+  reads the base-currency cash those bookings moved (the ADR-0015
+  amendment's note of 2026-10-31, #1523).
   """
 
   alias Portfolixir.Ledger

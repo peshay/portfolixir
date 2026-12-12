@@ -49,9 +49,30 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
     assert newest["endpoints"] != [] or newest["tools"] != [] or
              newest["parameters"] != []
 
-    # Sprint 37's sprint PR (version 37). Each story appends its own items
+    # Sprint 40's sprint PR (version 38). Each story appends its own items
     # between its own markers.
-    assert newest["version"] == 37
+    assert newest["version"] == 38
+    assert newest["date"] == "2026-12-12"
+
+    # --- S40 F1 begin ---
+    # F1 (#1523, R-017): fifo_basis names both paths of the realized-gains
+    # read; no field and no figure changes.
+    assert newest["summary"] =~ "Sprint 40, F1 (#1523, R-017)"
+
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(
+                 &1,
+                 "GET /api/v1/securities/:id/merge_preview " <>
+                   "(portfolixir.securities.merge_preview), reworded: fifo_basis"
+               ) and &1 =~ "realized_base_source" and &1 =~ "settlement_legs" and
+                 &1 =~ "close_date_rate" and &1 =~ "No field and no figure changes (#1523)")
+           )
+
+    # --- S40 F1 end ---
+
+    # Sprint 37's sprint PR (version 37), read as the entry before.
+    newest = Enum.find(data["entries"], &(&1["version"] == 37))
     assert newest["date"] == "2026-12-05"
 
     # --- S37 A1 begin ---
