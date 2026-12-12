@@ -2430,4 +2430,77 @@ if find_security.("Nordlicht Welt ETF") == nil do
   IO.puts("Sprint 40 V1: Nordlicht Welt ETF, a benchmark first quoted 120 days back")
 end
 
+# 27. Sprint 40 S3 (#1528, R-024; board 02): a dollar security held in two
+#     depots of one portfolio, for the security page's two tabs. Depot Nord
+#     bought 10 in dollars at 100.00, so its cost is known; Depot Süd bought
+#     10 through its euro account at 80.00 EUR with no dollar amount, and
+#     the seed stores no USD rate (step 12), so no cost in dollars can be
+#     derived for it. At today's close of 110.00 USD both tabs read the
+#     value of both depots (2.200,00 USD) and the result of Depot Nord
+#     alone (+100,00, +10,0 %), and name Depot Süd beside it. Each deposit
+#     and its buy fall on one day, so no day's cash moves. Created only
+#     while the security is not there, so a second run adds nothing.
+if find_security.("Northwind Example Inc.") == nil do
+  {:ok, northwind} =
+    Catalog.create_security(owner, %{
+      name: "Northwind Example Inc.",
+      ticker_symbol: "NWX",
+      currency_code: "USD",
+      asset_class: "equity"
+    })
+
+  {:ok, two_depots} =
+    Portfolios.create_portfolio(owner, %{name: "Nord-Süd Depot", base_currency_code: "EUR"})
+
+  bought = Date.add(today, -60)
+
+  for {depot_name, cash_name, currency, amount, price} <- [
+        {"Depot Nord", "Nord Dollar Cash", "USD", "1000.00", "100.00"},
+        {"Depot Süd", "Süd Euro Cash", "EUR", "800.00", "80.00"}
+      ] do
+    {:ok, account} =
+      Portfolios.create_cash_account(owner, %{
+        portfolio_id: two_depots.id,
+        name: cash_name,
+        currency_code: currency
+      })
+
+    {:ok, depot} =
+      Portfolios.create_securities_account(owner, %{
+        portfolio_id: two_depots.id,
+        cash_account_id: account.id,
+        name: depot_name
+      })
+
+    {:ok, _} =
+      Ledger.create_transaction(owner, %{
+        portfolio_id: two_depots.id,
+        cash_account_id: account.id,
+        type: "deposit",
+        date: bought,
+        gross_amount: amount,
+        currency_code: currency
+      })
+
+    # Booked in the account's currency, with no security amount and no
+    # rate: in Depot Süd the dollar cost stays unknown.
+    {:ok, _} =
+      Ledger.create_transaction(owner, %{
+        portfolio_id: two_depots.id,
+        securities_account_id: depot.id,
+        cash_account_id: account.id,
+        security_id: northwind.id,
+        type: "buy",
+        date: bought,
+        quantity: "10",
+        price: price,
+        currency_code: currency
+      })
+  end
+
+  {:ok, _} = Catalog.upsert_quotes(owner, northwind.id, [%{date: today, close: "110.00"}])
+
+  IO.puts("Sprint 40 S3: Northwind Example Inc. held in Depot Nord and Depot Süd")
+end
+
 IO.puts("review seed done (timber position: #{timber_state})")
