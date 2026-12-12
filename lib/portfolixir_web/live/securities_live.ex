@@ -4290,13 +4290,24 @@ defmodule PortfolixirWeb.SecuritiesLive do
     case SecurityMetrics.sma_series(security_id, @ma_windows) do
       {:ok, series} ->
         Map.new(series, fn {window, read} ->
-          {window, %{read | points: cut_to_drawn(read.points, quotes)}}
+          {window,
+           read
+           |> Map.put(:nth_close_after_range, nth_close_after_range(read.points, quotes))
+           |> Map.put(:points, cut_to_drawn(read.points, quotes))}
         end)
 
       {:error, :not_found} ->
         %{}
     end
   end
+
+  # The S40 closing act: the day of the n-th close when the drawn range
+  # ends before it, so the history is long enough and the range is not.
+  defp nth_close_after_range([%{date: nth} | _], [_ | _] = quotes) do
+    if Date.after?(nth, List.last(quotes).date), do: nth
+  end
+
+  defp nth_close_after_range(_points, _quotes), do: nil
 
   defp cut_to_drawn(_points, []), do: []
 
@@ -4317,6 +4328,13 @@ defmodule PortfolixirWeb.SecuritiesLive do
         "Not drawn: %{required} closes needed, %{count} closes stored.",
         count,
         required: required
+      )
+
+  defp ma_not_drawn(%{nth_close_after_range: %Date{} = nth, required: required}),
+    do:
+      gettext("Not drawn on this range: the %{required}th close is %{date}.",
+        required: required,
+        date: Format.date(nth)
       )
 
   defp ma_not_drawn(_read), do: nil
