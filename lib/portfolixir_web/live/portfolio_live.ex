@@ -845,20 +845,29 @@ defmodule PortfolixirWeb.PortfolioLive do
 
   # The dead render ships skeletons only; the expensive reads start once the
   # socket is connected, so the page paints fast and is computed exactly once.
-  defp start_loading(socket) do
+  # A view gone by then degrades the page, which starts them under Everything.
+  defp start_loading(socket), do: with_live_view(socket, &restart_loads/1)
+
+  # Every view-scoped read of the page (S40 G1, #1530): the overview with
+  # the header's total, securities and cash, the allocation and the
+  # Allocation tab's summary line; the performance; and on Holdings the
+  # contribution table and the stacked chart's bands. The positions are
+  # read in the page process (`assign_holding_rows/1`).
+  defp restart_loads(socket) do
     if connected?(socket) do
       socket
-      |> load_overview()
-      |> load_performance()
-      |> load_contribution()
-      |> load_bands()
+      |> start_overview()
+      |> start_performance()
+      |> start_contribution()
+      |> start_band_reads()
     else
       socket
     end
   end
 
-  defp load_overview(socket) do
-    socket = ensure_live_view_scope(socket)
+  defp load_overview(socket), do: with_live_view(socket, &start_overview/1)
+
+  defp start_overview(socket) do
     portfolio_id = socket.assigns.portfolio.id
     base_currency = socket.assigns.portfolio.base_currency_code
     classification_id = socket.assigns.classification_id
@@ -915,8 +924,9 @@ defmodule PortfolixirWeb.PortfolioLive do
   defp allocation_for(portfolio_id, classification_id, opts),
     do: AllocationWidget.allocation_for(portfolio_id, classification_id, opts)
 
-  defp load_allocation(socket) do
-    socket = ensure_live_view_scope(socket)
+  defp load_allocation(socket), do: with_live_view(socket, &start_allocation/1)
+
+  defp start_allocation(socket) do
     portfolio_id = socket.assigns.portfolio.id
     classification_id = socket.assigns.classification_id
     view_id = socket.assigns[:active_view_id]
@@ -933,8 +943,9 @@ defmodule PortfolixirWeb.PortfolioLive do
     end)
   end
 
-  defp load_performance(socket) do
-    socket = ensure_live_view_scope(socket)
+  defp load_performance(socket), do: with_live_view(socket, &start_performance/1)
+
+  defp start_performance(socket) do
     view_id = socket.assigns[:active_view_id]
     # The cross-portfolio view walk (#577): the TTWROR/IRR cover exactly the
     # accounts the header total covers — the active view's deduplicated
@@ -962,8 +973,9 @@ defmodule PortfolixirWeb.PortfolioLive do
   # One walk at a time (#1058): a period switch while a walk runs waits for
   # it as the latest ask, so a burst of switches runs the first walk and the
   # last, never one per period passed (`CappedAsync.start_latest/3`).
-  defp load_contribution(%{assigns: %{wealth_tab: :holdings}} = socket) do
-    socket = ensure_live_view_scope(socket)
+  defp load_contribution(socket), do: with_live_view(socket, &start_contribution/1)
+
+  defp start_contribution(%{assigns: %{wealth_tab: :holdings}} = socket) do
     view_id = socket.assigns[:active_view_id]
     base_currency = socket.assigns.portfolio.base_currency_code
     period = socket.assigns.period
@@ -978,7 +990,7 @@ defmodule PortfolixirWeb.PortfolioLive do
     end)
   end
 
-  defp load_contribution(socket), do: socket
+  defp start_contribution(socket), do: socket
 
   # I23 (FR-53): the stacked chart's bands, read when the value series shows
   # a stacked level on Holdings, for the section's period and the page's
@@ -986,7 +998,9 @@ defmodule PortfolixirWeb.PortfolioLive do
   # (`GET /api/v1/performance/bands`, `…/views/:id/performance/bands`). Each
   # read runs its own windowed walk, so it loads one at a time as the
   # contribution table does; a result for another request is dropped.
-  defp load_bands(%{assigns: %{wealth_tab: :holdings, stack: stack}} = socket) do
+  defp load_bands(socket), do: with_live_view(socket, &start_band_reads/1)
+
+  defp start_band_reads(%{assigns: %{wealth_tab: :holdings, stack: stack}} = socket) do
     cond do
       stacked?(stack) -> start_bands(socket)
       axis_switch(stack) == :zero -> start_stack_axis(socket)
@@ -994,7 +1008,7 @@ defmodule PortfolixirWeb.PortfolioLive do
     end
   end
 
-  defp load_bands(socket), do: socket
+  defp start_band_reads(socket), do: socket
 
   # „ab 0“ (I43; the Sprint 30 closing act's design critic, finding 1): the
   # Total line is drawn on the axis of the stack at „Kategorien“ for the
@@ -1004,7 +1018,6 @@ defmodule PortfolixirWeb.PortfolioLive do
   # its own values from 0, which is the stack's axis wherever no band
   # dips below 0.
   defp start_stack_axis(socket) do
-    socket = ensure_live_view_scope(socket)
     view_id = socket.assigns[:active_view_id]
     request = {:stack_axis, socket.assigns.period, view_id}
 
@@ -1030,7 +1043,6 @@ defmodule PortfolixirWeb.PortfolioLive do
   end
 
   defp start_bands(socket) do
-    socket = ensure_live_view_scope(socket)
     request = bands_request(socket)
 
     if socket.assigns.bands_for == request and not socket.assigns.bands_failed do
@@ -1291,24 +1303,50 @@ defmodule PortfolixirWeb.PortfolioLive do
   # The active view can be deleted in another tab while this page still holds
   # its id (fix round): re-check before each load and degrade to the built-in
   # Everything scope with a small notice instead of a dead "Couldn't load"
-  # toast.
-  defp ensure_live_view_scope(socket) do
-    view_id = socket.assigns[:active_view_id]
-
-    if view_id && is_nil(Buckets.get_view(view_id)) do
-      degrade_to_everything(socket)
-    else
-      socket
-    end
+  # toast. A load under a view that is gone starts nothing of its own: the
+  # degradation restarts every load, this one with them (S40 G1).
+  defp with_live_view(socket, start) do
+    if view_gone?(socket), do: degrade_to_everything(socket), else: start.(socket)
   end
 
+  defp view_gone?(socket) do
+    view_id = socket.assigns[:active_view_id]
+    not is_nil(view_id) and is_nil(Buckets.get_view(view_id))
+  end
+
+  # S40 G1 (#1530, R-026): the page degrades once, for every read. Each
+  # figure a view-scoped read gave is dropped, so none of the deleted
+  # view's is left beside Everything's: the header's total, securities and
+  # cash, the summary line, the allocation, the performance, the
+  # contribution and the bands wait for their read under Everything, which
+  # starts here; the positions are read again at once (#1124). Reached
+  # from every load (`with_live_view/2`), from `assign_holding_rows/1` and
+  # from each read that answered the view not found; once the page shows
+  # Everything there is no view to lose, so a second arrival (its own
+  # positions read included) changes nothing.
   defp degrade_to_everything(socket) do
-    socket
-    |> assign(:active_view, nil)
-    |> assign(:active_view_id, nil)
-    |> assign(:view_gone_notice, true)
-    # #1124: the positions table follows the page back to Everything.
-    |> assign_holding_rows()
+    if is_nil(socket.assigns[:active_view_id]) do
+      socket
+    else
+      socket
+      |> assign(active_view: nil, active_view_id: nil, view_gone_notice: true)
+      |> assign(
+        valuation: nil,
+        two_scales: [],
+        implausible_quotes: [],
+        allocation: nil,
+        analysis: nil,
+        analysis_read: nil,
+        performance: nil,
+        comparisons: [],
+        contribution: nil,
+        contribution_read: nil,
+        bands_for: nil,
+        stack_axis_for: nil
+      )
+      |> assign_holding_rows()
+      |> restart_loads()
+    end
   end
 
   # The selected classification tree was deleted in another tab while this
@@ -1330,16 +1368,17 @@ defmodule PortfolixirWeb.PortfolioLive do
   @impl true
   # The view vanished mid-read (fix round TOCTOU): degrade and re-load the
   # section under the Everything scope.
+  # S40 G1: the degradation restarts every load, the one that answered too.
   def handle_async(:overview, {:ok, :view_not_found}, socket) do
-    {:noreply, socket |> degrade_to_everything() |> load_overview()}
+    {:noreply, degrade_to_everything(socket)}
   end
 
   def handle_async(:allocation, {:ok, :view_not_found}, socket) do
-    {:noreply, socket |> degrade_to_everything() |> load_allocation()}
+    {:noreply, degrade_to_everything(socket)}
   end
 
   def handle_async(:performance, {:ok, {{:error, :view_not_found}, _read}}, socket) do
-    {:noreply, socket |> degrade_to_everything() |> load_performance()}
+    {:noreply, degrade_to_everything(socket)}
   end
 
   # #1058: a walk an ask waited for is dropped, and the waiting walk, just
@@ -1458,11 +1497,8 @@ defmodule PortfolixirWeb.PortfolioLive do
        fx_sync_flash: true,
        fx_sync_result: {:ok, count, NaiveDateTime.local_now()}
      )
-     |> load_overview()
-     |> load_performance()
-     |> load_contribution()
      |> assign(bands_for: nil, stack_axis_for: nil)
-     |> load_bands()}
+     |> start_loading()}
   end
 
   def handle_async(:sync_rates, {:ok, {:error, _reason}}, socket) do
@@ -1501,7 +1537,7 @@ defmodule PortfolixirWeb.PortfolioLive do
     do: {:noreply, assign_bands(socket, result, colors, ancestors)}
 
   defp bands_answer({:error, :view_not_found}, socket),
-    do: {:noreply, socket |> degrade_to_everything() |> assign(:bands_for, nil) |> load_bands()}
+    do: {:noreply, degrade_to_everything(socket)}
 
   # A filtered category or a tree that is gone (deleted in another tab, a
   # stale link) falls back to the same level without the filter (FR-56):
@@ -1537,7 +1573,7 @@ defmodule PortfolixirWeb.PortfolioLive do
       )
 
   defp contribution_landed({:ok, {_period, {{:error, :view_not_found}, _read}}}, socket) do
-    {:noreply, socket |> degrade_to_everything() |> load_contribution()}
+    {:noreply, degrade_to_everything(socket)}
   end
 
   # FR-41: the table lands only for the period and view the page still
@@ -3242,9 +3278,23 @@ defmodule PortfolixirWeb.PortfolioLive do
   # range): re-chain the cached analysis instantly, or — while the walk is
   # still computing — remember the choice for the async completion. The
   # contribution table (FR-41) recomputes for the new period either way.
+  # S40 G1: a view gone since the page resolved it degrades the page first,
+  # on either tab, so every read starts again for the new period under
+  # Everything.
   defp put_period(socket, period) do
     socket = assign(socket, :range_error, nil)
 
+    if view_gone?(socket) do
+      socket
+      |> assign(:period, period)
+      |> degrade_to_everything()
+      |> push_event("close-popover", %{id: "period-custom"})
+    else
+      rechain_period(socket, period)
+    end
+  end
+
+  defp rechain_period(socket, period) do
     if socket.assigns.analysis do
       # The analysis is cached — re-chaining a period is pure and instant.
       case Performance.summarise(socket.assigns.analysis, period) do

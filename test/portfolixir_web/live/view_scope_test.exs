@@ -516,12 +516,24 @@ defmodule PortfolixirWeb.ViewScopeTest do
         })
 
       Portfolixir.WorldFixtures.put_quote!(spacey, Date.add(Date.utc_today(), -1), "120")
-      {:ok, doomed} = Buckets.create_view(Actor.owner_ui(), %{name: "Doomed"})
+
+      # S40 G1: the view holds the depot alone, so its total differs from
+      # Everything's, which adds the Giro's deposit (the USD position has no
+      # stored rate and is left out of both).
+      Portfolixir.WorldFixtures.deposit!(world, "250", Date.add(Date.utc_today(), -6))
+      {:ok, bucket} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Depot only"})
+      :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), world.depot, [bucket.id])
+
+      {:ok, doomed} =
+        Buckets.create_view(Actor.owner_ui(), %{name: "Doomed", include_all: false})
+
+      :ok = Buckets.set_view_buckets(Actor.owner_ui(), doomed, [bucket.id], [])
 
       conn = get(conn, "/portfolio?view=#{doomed.id}")
       {:ok, lv, _html} = live(conn, "/portfolio")
       html = render_async(lv)
       assert html =~ "Scoped to view: Doomed"
+      assert has_element?(lv, "#count-kpi-total [data-count-digits]", "0.00")
 
       # The other tab deletes the view while this one still holds its id.
       {:ok, _} = Buckets.delete_view(Actor.owner_ui(), doomed)
@@ -540,6 +552,27 @@ defmodule PortfolixirWeb.ViewScopeTest do
       assert html =~ "The selected view no longer exists"
       refute html =~ "Couldn&#39;t load the wealth figures."
       refute html =~ "Scoped to view: Doomed"
+
+      # The header's total, securities and cash are Everything's, each the
+      # figure GET /api/v1/valuation answers.
+      api =
+        build_conn()
+        |> put_req_header("accept", "application/json")
+        |> put_req_header("authorization", "Bearer test-api-token")
+        |> get("/api/v1/valuation")
+        |> json_response(200)
+        |> Map.fetch!("data")
+
+      assert api["total_with_cash"] == "250"
+
+      for {selector, key} <- [
+            {"#count-kpi-total [data-count-digits]", "total_with_cash"},
+            {"#count-kpi-securities [data-count-digits]", "total_value"},
+            {~s([data-role="cash-amount"] b), "total_cash"}
+          ] do
+        figure = PortfolixirWeb.Format.money(Decimal.new(api[key]))
+        assert lv |> element(selector) |> render() =~ ">#{figure}<", selector
+      end
     end
 
     # User story (fix round, matches-nothing views):
