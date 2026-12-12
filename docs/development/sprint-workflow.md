@@ -150,6 +150,11 @@ which has no plan and no close-out.
   *Why:* a lens agent's server shared the build directory of the session's
   gate run and answered 500 while the run recompiled it (Sprint 37
   retrospective, process finding 3).
+- **After each lens the session checks that no server is left from that
+  lens's worktree**, and stops one it finds by its process id.
+  *Why:* a lens agent reported its server stopped; an hour and a half
+  later the server still held its port and cost the UAT persona's walk a
+  port and a database (Sprint 39 retrospective, process finding 3).
 - **A closing act reviews its diff and what the diff changes.** Each lens
   reports at most five findings, ranked by severity (below); a re-check
   verifies the S1 and S2 fixes and files nothing new unless it finds an S1,
