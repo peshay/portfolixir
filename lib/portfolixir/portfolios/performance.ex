@@ -2178,7 +2178,7 @@ defmodule Portfolixir.Portfolios.Performance do
         %{window: window, bought_once: %{series: series}} = comparison
       ) do
     rebase = window.rebase_day
-    late? = Date.compare(window.start_date, comparison.requested_window.start_date) == :gt
+    late? = benchmark_since(comparison) != nil
     by_date = Map.new(series, &{&1.date, &1.cumulative_return})
 
     {cells, _last_end} =
@@ -2204,6 +2204,24 @@ defmodule Portfolixir.Portfolios.Performance do
       %{return: start_cum && end_cum && slice_return(start_cum, end_cum), since: since}
     end
   end
+
+  @doc """
+  The day a late benchmark's return is counted from: its first close
+  (`window.rebase_day`) when its covered window starts after the requested
+  one, else `nil` — a benchmark that covers the period counts from the
+  period's start (ADR-0046's amendment of 2026-12-12, points 2, 3 and 5).
+  One answer for the table's „from“, the tooltip's „since“ and the
+  section's help text.
+  """
+  @spec benchmark_since(map()) :: Date.t() | nil
+  def benchmark_since(%{
+        window: %{start_date: %Date{} = covered, rebase_day: %Date{} = rebase},
+        requested_window: %{start_date: %Date{} = requested}
+      }) do
+    if Date.compare(covered, requested) == :gt, do: rebase
+  end
+
+  def benchmark_since(_comparison), do: nil
 
   # The benchmark's cumulative return on a day: 0 on the rebase day, whose
   # close it is counted against, else the series' figure (nil if missing).
