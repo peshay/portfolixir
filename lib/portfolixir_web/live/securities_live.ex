@@ -193,6 +193,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
      |> assign(:detail_cost_series, [])
      |> assign(:detail_trades, %{open_lots: [], closed_trades: [], orphan_sells: []})
      |> assign(:detail_holdings, [])
+     |> assign(:detail_holdings_total, nil)
      |> assign(:buckets, [])
      |> assign(:detail_latest, nil)
      |> assign(:detail_metrics, SecurityWithMetrics.empty_metrics())
@@ -1613,6 +1614,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
           latest={@detail_latest}
           metrics={@detail_metrics}
           holdings={@detail_holdings}
+          total={@detail_holdings_total}
           quotes={@detail_quotes}
           classifications={@detail_classifications}
           lineage={@detail_lineage}
@@ -1661,6 +1663,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
       <%= if @detail_tab == "holdings" do %>
         <.holdings_tab_panel
           holdings={@detail_holdings}
+          total={@detail_holdings_total}
           currency_code={@selected_security.currency_code}
           buckets={@buckets}
         />
@@ -1916,10 +1919,24 @@ defmodule PortfolixirWeb.SecuritiesLive do
     )
   end
 
+  # S40 S3: the total before a security is loaded, a position of nothing,
+  # which the Overview prints as dashes rather than as zeros.
+  @no_total %{
+    quantity: nil,
+    value: nil,
+    unrealized_pnl_abs: nil,
+    unrealized_pnl_pct: nil,
+    positions: 0,
+    left_out: %{value: [], cost: [], unrealized_pnl: []}
+  }
+
   attr(:security, :map, required: true)
   attr(:latest, :map, default: nil)
   attr(:metrics, :map, required: true)
   attr(:holdings, :list, required: true)
+  # S40 S3 (#1528, R-024): `Ledger.security_holdings/2`'s total, nil before
+  # a security is loaded.
+  attr(:total, :map, default: nil)
   attr(:quotes, :list, required: true)
   attr(:classifications, :list, required: true)
   # ADR-0050 §9, §12 (board 03, "Danach"): the former ISINs and the merges
@@ -1941,7 +1958,10 @@ defmodule PortfolixirWeb.SecuritiesLive do
   # left for the dialog behind "Edit"; nothing here renders an input until an
   # edit affordance is used (EXPERIENCE.md → progressive-disclosure).
   defp overview_tab_panel(assigns) do
-    assigns = assign(assigns, :position, position_summary(assigns.holdings))
+    assigns =
+      assigns
+      |> assign(:total, assigns.total || @no_total)
+      |> assign(:where, holding_places(assigns.holdings))
 
     ~H"""
     <section
@@ -2010,10 +2030,10 @@ defmodule PortfolixirWeb.SecuritiesLive do
             <div class="overview-metric" data-role="overview-holding">
               <dt><%= gettext("Holding") %></dt>
               <dd>
-                <%= if @position.quantity do %>
-                  <%= Format.decimal(@position.quantity, 4) %>
+                <%= if @total.quantity do %>
+                  <%= Format.decimal(@total.quantity, 4) %>
                   <small class="overview-metric__unit"><%= gettext("units") %></small>
-                  <small class="overview-metric__sub"><%= @position.where %></small>
+                  <small class="overview-metric__sub"><%= @where %></small>
                 <% else %>
                   —
                 <% end %>
@@ -2022,12 +2042,17 @@ defmodule PortfolixirWeb.SecuritiesLive do
             <div class="overview-metric" data-role="overview-value">
               <dt><%= gettext("Value") %></dt>
               <dd>
-                <%= if @position.value do %>
-                  <%= Format.decimal(@position.value, 2) %>
+                <%= if @total.value do %>
+                  <%= Format.decimal(@total.value, 2) %>
                   <small class="overview-metric__unit"><%= @security.currency_code %></small>
                 <% else %>
                   —
                 <% end %>
+                <%!-- S40 S3 (board 02 A): a partial total names the depots
+                     it leaves out, as the „Bestände“ tab's note does. --%>
+                <small :if={@total.left_out.value != []} class="overview-metric__sub">
+                  <%= counted_depots(@total, @total.left_out.value) %>
+                </small>
               </dd>
             </div>
             <div class="overview-metric" data-role="overview-unrealised">
@@ -2035,15 +2060,22 @@ defmodule PortfolixirWeb.SecuritiesLive do
               <%!-- #1201: the amount at two places, coloured as shown; the
                    sub-line's percent is a coloured span inside the muted
                    line, the phone rows' second-line anatomy. --%>
-              <dd class={shown_class(@position.unrealised_abs, 2)}>
-                <%= signed_decimal_or_dash(@position.unrealised_abs, 2) %>
+              <%!-- S40 S3 (board 02 A): the Ledger's total, the depots with a
+                   cost; the sub-line names the depots it leaves out where
+                   it otherwise says what it is measured against. --%>
+              <dd class={shown_class(@total.unrealized_pnl_abs, 2)}>
+                <%= signed_decimal_or_dash(@total.unrealized_pnl_abs, 2) %>
                 <small class="overview-metric__sub">
-                  <%= if @position.unrealised_pct do %>
-                    <span class={percent_figure_class(@position.unrealised_pct)}><%= signed_pa(
-                      decimal_for_display(@position.unrealised_pct)
+                  <%= if @total.unrealized_pnl_pct do %>
+                    <span class={percent_figure_class(@total.unrealized_pnl_pct)}><%= signed_pa(
+                      decimal_for_display(@total.unrealized_pnl_pct)
                     ) %></span> ·
                   <% end %>
-                  <%= gettext("against average cost") %>
+                  <%= if @total.left_out.unrealized_pnl == [] do %>
+                    <%= gettext("against average cost") %>
+                  <% else %>
+                    <%= counted_depots(@total, @total.left_out.unrealized_pnl) %>
+                  <% end %>
                 </small>
               </dd>
             </div>
@@ -2181,38 +2213,31 @@ defmodule PortfolixirWeb.SecuritiesLive do
     """
   end
 
-  # The position as the overview states it: one quantity, where it is held,
-  # its value and the unrealised result against the moving-average cost the
-  # ledger keeps. A security with no open position reports nils, which the
-  # surface prints as dashes rather than as zeros.
-  defp position_summary([]),
-    do: %{quantity: nil, where: nil, value: nil, unrealised_abs: nil, unrealised_pct: nil}
-
-  defp position_summary(holdings) do
-    quantity = Enum.reduce(holdings, Decimal.new(0), &Decimal.add(&2, &1.quantity))
-    value = sum_known(holdings, :current_value)
-    cost = sum_known(holdings, :cost_basis)
-
-    unrealised_abs = value && cost && Decimal.sub(value, cost)
-
-    unrealised_pct =
-      if unrealised_abs && cost && not Decimal.equal?(cost, 0),
-        do: Decimal.div(unrealised_abs, cost)
-
-    %{
-      quantity: quantity,
-      where: holding_places(holdings),
-      value: value,
-      unrealised_abs: unrealised_abs,
-      unrealised_pct: unrealised_pct
-    }
+  # S40 S3 (board 02 A): "1 of 2 depots, without Depot Süd", the Overview
+  # tile's form of the „Bestände“ note.
+  defp counted_depots(total, left_out) do
+    ngettext(
+      "%{counted} of %{count} depot, without %{names}",
+      "%{counted} of %{count} depots, without %{names}",
+      total.positions,
+      counted: total.positions - length(left_out),
+      names: left_out_names(left_out)
+    )
   end
 
-  # A total is only a total when every row carries the figure; one unpriced
-  # depot makes the sum a dash, never a silently smaller number.
-  defp sum_known(holdings, key) do
-    if Enum.all?(holdings, &(not is_nil(Map.get(&1, key)))) do
-      Enum.reduce(holdings, Decimal.new(0), &Decimal.add(&2, Map.get(&1, key)))
+  # The depots a total leaves out, by name; more than three read as three
+  # names and the rest counted (Sprint 40 plan D-4).
+  defp left_out_names(rows) do
+    names = Enum.map(rows, &((&1.depot && &1.depot.name) || "—"))
+
+    case Enum.split(names, 3) do
+      {shown, []} ->
+        Enum.join(shown, ", ")
+
+      {shown, rest} ->
+        ngettext("%{names} and %{count} more", "%{names} and %{count} more", length(rest),
+          names: Enum.join(shown, ", ")
+        )
     end
   end
 
@@ -3159,22 +3184,25 @@ defmodule PortfolixirWeb.SecuritiesLive do
   end
 
   attr(:holdings, :list, required: true)
+  # S40 S3 (#1528, R-024): `Ledger.security_holdings/2`'s total.
+  attr(:total, :map, default: nil)
   attr(:currency_code, :string, default: nil)
   attr(:buckets, :list, default: [])
 
   defp holdings_tab_panel(assigns) do
-    # #1316 (board 02 ①; ADR-0010): the rows are priced by the valuation's
-    # rule, so the total is their sum — the valued rows' values, and the P&L
-    # of the rows that carry one. A row with no price is in neither: the
-    # total reads "—" when no row is valued, and the rows left out are named
-    # under the table, never summed as 0,00.
-    {valued, unvalued} = Enum.split_with(assigns.holdings, &(not is_nil(&1.current_value)))
+    # #1316 (board 02 ①; ADR-0010) and S40 S3 (board 02 A): the total is the
+    # Ledger's — the valued rows' values, and the result of the rows that
+    # have a price and a cost. The rows each figure leaves out are named
+    # under the table, never summed as 0,00: those with no price in one
+    # note, those with a price but no cost in the security's currency in
+    # the other, so no row is named twice.
+    total = assigns.total || @no_total
 
     assigns =
       assigns
-      |> assign(:total_value, sum_or_nil(valued, :current_value))
-      |> assign(:total_pnl, sum_or_nil(valued, :unrealized_pnl_abs))
-      |> assign(:unvalued, unvalued)
+      |> assign(:total, total)
+      |> assign(:unvalued, total.left_out.value)
+      |> assign(:no_cost, Enum.reject(total.left_out.unrealized_pnl, &is_nil(&1.current_value)))
 
     ~H"""
     <section
@@ -3297,17 +3325,38 @@ defmodule PortfolixirWeb.SecuritiesLive do
               <tr class="totals-row">
                 <td colspan="3"><%= gettext("Total") %></td>
                 <td class="num" data-role="holdings-total-value">
-                  <%= if @total_value do %>
-                    <%= Format.decimal(@total_value, 2) %>
+                  <%= if @total.value do %>
+                    <%= Format.decimal(@total.value, 2) %>
                     <small><%= @currency_code %></small>
                   <% else %>
                     —
                   <% end %>
                 </td>
-                <td class={["num", pnl_class(@total_pnl)]}>
-                  <%= signed_decimal_or_dash(@total_pnl, 2) %>
+                <td
+                  class={["num", pnl_class(@total.unrealized_pnl_abs)]}
+                  data-role="holdings-total-pnl"
+                >
+                  <%= signed_decimal_or_dash(@total.unrealized_pnl_abs, 2) %>
                 </td>
-                <td class="num" colspan="4"></td>
+                <%!-- S40 S3: the total's percent, the row's form: a result
+                     on no cost has no return, the reason dash. --%>
+                <%= if return_absent?(@total.unrealized_pnl_abs, @total.unrealized_pnl_pct) do %>
+                  <td
+                    class="num trade-pa--na"
+                    title={gettext("No return: no cost basis")}
+                    data-role="holdings-total-pct"
+                  >
+                    <span aria-hidden="true">—</span><span class="visually-hidden"><%= no_return_sentence() %></span>
+                  </td>
+                <% else %>
+                  <td
+                    class={["num", shown_percent_class(@total.unrealized_pnl_pct)]}
+                    data-role="holdings-total-pct"
+                  >
+                    <%= signed_pa(decimal_for_display(@total.unrealized_pnl_pct)) %>
+                  </td>
+                <% end %>
+                <td class="num" colspan="3"></td>
               </tr>
             </tfoot>
           </table>
@@ -3326,6 +3375,25 @@ defmodule PortfolixirWeb.SecuritiesLive do
               "%{count} positions are missing from the total — no price is known for this security (no quote and no own trade): %{rows}.",
               length(@unvalued),
               rows: unvalued_rows_label(@unvalued)
+            )) %>
+          </AppShell.data_note>
+        </div>
+        <%!-- S40 S3 (board 02 A; UX-DR25): the depots the result leaves out
+             because no cost in the security's currency can be derived for
+             them, named beside the figure in the form of the note above. --%>
+        <div :if={@no_cost != []} class="detail-holdings-unvalued">
+          <AppShell.data_note
+            severity={:attention}
+            id="detail-holdings-no-cost"
+            clamp
+            data-role="holdings-no-cost"
+          >
+            <%= PrivacyMode.html(ngettext(
+              "%{count} position is missing from the unrealised result — no cost in %{currency} can be derived for it: %{depots}.",
+              "%{count} positions are missing from the unrealised result — no cost in %{currency} can be derived for them: %{depots}.",
+              length(@no_cost),
+              currency: @currency_code,
+              depots: left_out_names(@no_cost)
             )) %>
           </AppShell.data_note>
         </div>
@@ -4066,15 +4134,6 @@ defmodule PortfolixirWeb.SecuritiesLive do
 
   defp signed_decimal_or_dash(value, places) do
     Format.signed_decimal(decimal_for_display(value), places)
-  end
-
-  # #1316: the Bestände tab's total over its valued rows; nil, never 0,
-  # when no row carries the figure.
-  defp sum_or_nil(rows, key) do
-    case rows |> Enum.map(&Map.get(&1, key)) |> Enum.reject(&is_nil/1) do
-      [] -> nil
-      figures -> Enum.reduce(figures, &Decimal.add(&2, &1))
-    end
   end
 
   # The trade-priced value's title: the price and its date, the detail
@@ -6983,6 +7042,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
     |> assign(:detail_cost_series, [])
     |> assign(:detail_trades, %{open_lots: [], closed_trades: [], orphan_sells: []})
     |> assign(:detail_holdings, [])
+    |> assign(:detail_holdings_total, nil)
     |> assign(:detail_latest, nil)
     |> assign(:detail_metrics, SecurityWithMetrics.empty_metrics())
     |> assign(:detail_metric_block, nil)
@@ -7059,7 +7119,10 @@ defmodule PortfolixirWeb.SecuritiesLive do
         _ -> SecurityWithMetrics.empty_metrics()
       end
 
-    holdings = decorate_holdings_with_buckets(Ledger.holdings_for_security(id), id)
+    # S40 S3 (#1528, R-024): the rows and their total are one answer of the
+    # Ledger, which both tabs print.
+    %{rows: rows, total: holdings_total} = Ledger.security_holdings(id)
+    holdings = decorate_holdings_with_buckets(rows, id)
 
     # The shared price-resolution status (#406): computed by the valuation's
     # own semantics, against the base currencies of the portfolios actually
@@ -7079,6 +7142,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
     |> assign(:detail_transaction_rows, transaction_rows)
     |> assign(:detail_trades, Ledger.list_trades_for_security(id))
     |> assign(:detail_holdings, holdings)
+    |> assign(:detail_holdings_total, holdings_total)
     |> assign(:buckets, Buckets.list_buckets())
     |> assign_cost_series()
     # Display basis (ADR-0028 §2): a stale raw close from before a split's

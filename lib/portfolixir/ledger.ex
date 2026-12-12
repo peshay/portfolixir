@@ -724,6 +724,71 @@ defmodule Portfolixir.Ledger do
   end
 
   @doc """
+  A security's holdings and their total, the one answer every surface that
+  prints the security's total reads (S40 S3, #1528, R-024; board 02 A): the
+  security page's Overview and „Bestände“ tabs and the merge dialog.
+
+  Returns `%{rows: rows, total: total}`. `rows` are `holdings_for_security/2`'s
+  rows for the same `opts`. `total` sums them, each figure over the rows that
+  carry it, and names the rows it leaves out:
+
+    * `quantity` — every row's quantity; `nil` when there is no row;
+    * `value` — the rows with a price (`current_value`); `nil` when none
+      has one;
+    * `cost` — the rows with a security-currency cost basis; `nil` when
+      none has one;
+    * `unrealized_pnl_abs` — the rows that carry a result, a price and a
+      cost; `nil` when none does;
+    * `unrealized_pnl_pct` — that result over the cost of the same rows;
+      `nil` without a result or when that cost is zero (shares delivered in
+      at no cost have no return);
+    * `positions` — the number of rows;
+    * `left_out` — for `:value`, `:cost` and `:unrealized_pnl`, the rows
+      that figure does not count, each the row as `rows` carries it, in the
+      order of their portfolio's and their depot's names.
+
+  A partial total is a figure with its gap named, never a silently smaller
+  number: a surface that prints it names the `left_out` rows beside it.
+  """
+  def security_holdings(security_id, opts \\ []) when is_integer(security_id) do
+    rows = holdings_for_security(security_id, opts)
+    %{rows: rows, total: holdings_total(rows)}
+  end
+
+  defp holdings_total(rows) do
+    with_result = Enum.reject(rows, &is_nil(&1.unrealized_pnl_abs))
+    result = sum_present(with_result, :unrealized_pnl_abs)
+
+    %{
+      quantity: if(rows != [], do: sum_present(rows, :quantity)),
+      value: sum_present(rows, :current_value),
+      cost: sum_present(rows, :cost_basis),
+      unrealized_pnl_abs: result,
+      unrealized_pnl_pct: result && return_on(result, sum_present(with_result, :cost_basis)),
+      positions: length(rows),
+      left_out: %{
+        value: left_out(rows, :current_value),
+        cost: left_out(rows, :cost_basis),
+        unrealized_pnl: left_out(rows, :unrealized_pnl_abs)
+      }
+    }
+  end
+
+  # The sum of the rows' `key` over those that carry it; nil when none does.
+  defp sum_present(rows, key) do
+    case rows |> Enum.map(&Map.get(&1, key)) |> Enum.reject(&is_nil/1) do
+      [] -> nil
+      figures -> Enum.reduce(figures, &Decimal.add(&2, &1))
+    end
+  end
+
+  defp left_out(rows, key) do
+    rows
+    |> Enum.filter(&is_nil(Map.get(&1, key)))
+    |> Enum.sort_by(&{&1.portfolio.name, &1.depot && &1.depot.name})
+  end
+
+  @doc """
   The moving-average figures of every `{securities_account, security}`
   position over `transactions`: the cost fold of `holdings_for_portfolio/2`
   (`cost_lots/1`), read per position, with the result its sales realized.
