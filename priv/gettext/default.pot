@@ -22,7 +22,7 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard_live.ex:5423
 #: lib/portfolixir_web/live/journal/row.ex:188
 #: lib/portfolixir_web/live/portfolio_accounts_live.ex:343
-#: lib/portfolixir_web/live/portfolio_live.ex:2491
+#: lib/portfolixir_web/live/portfolio_live.ex:2499
 #, elixir-autogen
 msgid "Cash accounts"
 msgstr ""
@@ -150,8 +150,8 @@ msgstr ""
 
 #: lib/portfolixir_web/components/app_shell.ex:927
 #: lib/portfolixir_web/components/app_shell.ex:928
-#: lib/portfolixir_web/live/portfolio_live.ex:2282
-#: lib/portfolixir_web/live/portfolio_live.ex:2283
+#: lib/portfolixir_web/live/portfolio_live.ex:2290
+#: lib/portfolixir_web/live/portfolio_live.ex:2291
 #: lib/portfolixir_web/live/securities_live.ex:1136
 #: lib/portfolixir_web/live/securities_live.ex:1137
 #, elixir-autogen
@@ -357,8 +357,8 @@ msgstr ""
 #: lib/portfolixir_web/live/journal/row.ex:190
 #: lib/portfolixir_web/live/news_live.ex:435
 #: lib/portfolixir_web/live/portfolio/stacked_chart.ex:211
-#: lib/portfolixir_web/live/portfolio_live.ex:1772
-#: lib/portfolixir_web/live/portfolio_live.ex:1866
+#: lib/portfolixir_web/live/portfolio_live.ex:1780
+#: lib/portfolixir_web/live/portfolio_live.ex:1874
 #: lib/portfolixir_web/live/risk/crash_section.ex:663
 #: lib/portfolixir_web/live/risk/policy_rule_dialog.ex:572
 #: lib/portfolixir_web/live/securities_live.ex:541
@@ -514,7 +514,7 @@ msgstr ""
 msgid "Holdings"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:2103
+#: lib/portfolixir_web/live/portfolio_live.ex:2111
 #, elixir-autogen, elixir-format
 msgid "Performance"
 msgstr ""
@@ -1125,10 +1125,10 @@ msgstr ""
 #: lib/portfolixir_web/live/transactions/booking_delete_dialog.ex:241
 #: lib/portfolixir_web/live/securities_live.ex:2215
 #: lib/portfolixir_web/live/securities_live.ex:3569
-#: lib/portfolixir_web/live/portfolio_live.ex:2229
 #: lib/portfolixir_web/live/securities_live.ex:1387
 #: lib/portfolixir_web/live/securities_live.ex:2209
 #: lib/portfolixir_web/live/securities_live.ex:3555
+#: lib/portfolixir_web/live/portfolio_live.ex:2237
 #, elixir-autogen, elixir-format
 msgid "Cancel"
 msgstr ""
@@ -1322,7 +1322,7 @@ msgid "Add a personal note for this security…"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:274
-#: lib/portfolixir_web/live/portfolio_live.ex:2231
+#: lib/portfolixir_web/live/portfolio_live.ex:2239
 #: lib/portfolixir_web/live/sale_hindsight_section.ex:382
 #: lib/portfolixir_web/live/securities_live.ex:1389
 #, elixir-autogen, elixir-format
@@ -1427,7 +1427,7 @@ msgid "Export SVG"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/period_menu.ex:387
-#: lib/portfolixir_web/live/portfolio_live.ex:2163
+#: lib/portfolixir_web/live/portfolio_live.ex:2171
 #: lib/portfolixir_web/live/risk/policy_rule_dialog.ex:317
 #: lib/portfolixir_web/live/securities/quote_release_dialog.ex:151
 #: lib/portfolixir_web/live/securities_live.ex:1343
@@ -1568,7 +1568,7 @@ msgid "This view is not implemented yet."
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/period_menu.ex:401
-#: lib/portfolixir_web/live/portfolio_live.ex:2178
+#: lib/portfolixir_web/live/portfolio_live.ex:2186
 #: lib/portfolixir_web/live/risk/policy_rule_dialog.ex:332
 #: lib/portfolixir_web/live/securities/quote_release_dialog.ex:166
 #: lib/portfolixir_web/live/securities_live.ex:1358
@@ -1998,13 +1998,13 @@ msgstr ""
 msgid "Investment products"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:1644
+#: lib/portfolixir_web/live/portfolio_live.ex:1652
 #, elixir-autogen
 msgid "Value, performance and allocation"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/summary_line.ex:106
-#: lib/portfolixir_web/live/portfolio_live.ex:1751
+#: lib/portfolixir_web/live/portfolio_live.ex:1759
 #, elixir-autogen
 msgid "Total incl. cash"
 msgstr ""
@@ -2019,7 +2019,7 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:357
 #: lib/portfolixir_web/live/dashboard_live.ex:4814
 #: lib/portfolixir_web/live/portfolio/stacked_chart.ex:862
-#: lib/portfolixir_web/live/portfolio_live.ex:1773
+#: lib/portfolixir_web/live/portfolio_live.ex:1781
 #: lib/portfolixir_web/policy_rule_label.ex:30
 #, elixir-autogen
 msgid "Cash"
@@ -2032,21 +2032,21 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:457
 #: lib/portfolixir_web/live/dashboard/widgets/summary_line.ex:118
 #: lib/portfolixir_web/live/portfolio/stacked_chart.ex:534
-#: lib/portfolixir_web/live/portfolio_live.ex:1791
+#: lib/portfolixir_web/live/portfolio_live.ex:1799
 #, elixir-autogen
 msgid "TTWROR"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:501
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:504
-#: lib/portfolixir_web/live/portfolio_live.ex:2770
-#: lib/portfolixir_web/live/portfolio_live.ex:3331
+#: lib/portfolixir_web/live/portfolio_live.ex:2778
+#: lib/portfolixir_web/live/portfolio_live.ex:3339
 #, elixir-autogen
 msgid "IRR"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/period_menu.ex:74
-#: lib/portfolixir_web/live/portfolio_live.ex:2115
+#: lib/portfolixir_web/live/portfolio_live.ex:2123
 #, elixir-autogen
 msgid "Period"
 msgstr ""
@@ -2058,7 +2058,7 @@ msgid "Cumulative TTWROR over time"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:1252
-#: lib/portfolixir_web/live/portfolio_live.ex:2438
+#: lib/portfolixir_web/live/portfolio_live.ex:2446
 #, elixir-autogen
 msgid "Allocation"
 msgstr ""
@@ -2145,8 +2145,8 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/movers_card.ex:569
 #: lib/portfolixir_web/live/dashboard/widget.ex:302
 #: lib/portfolixir_web/live/securities_live.ex:8109
-#: lib/portfolixir_web/live/portfolio_live.ex:3380
 #: lib/portfolixir_web/live/securities_live.ex:8095
+#: lib/portfolixir_web/live/portfolio_live.ex:3388
 #, elixir-autogen
 msgid "YTD"
 msgstr ""
@@ -2155,41 +2155,41 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/widget.ex:303
 #: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:372
 #: lib/portfolixir_web/live/securities_live.ex:8110
-#: lib/portfolixir_web/live/portfolio_live.ex:3381
 #: lib/portfolixir_web/live/securities_live.ex:8096
+#: lib/portfolixir_web/live/portfolio_live.ex:3389
 #, elixir-autogen
 msgid "1Y"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widget.ex:304
 #: lib/portfolixir_web/live/securities_live.ex:8111
-#: lib/portfolixir_web/live/portfolio_live.ex:3382
 #: lib/portfolixir_web/live/securities_live.ex:8097
+#: lib/portfolixir_web/live/portfolio_live.ex:3390
 #, elixir-autogen
 msgid "3Y"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widget.ex:305
 #: lib/portfolixir_web/live/securities_live.ex:8112
-#: lib/portfolixir_web/live/portfolio_live.ex:3383
 #: lib/portfolixir_web/live/securities_live.ex:8098
+#: lib/portfolixir_web/live/portfolio_live.ex:3391
 #, elixir-autogen
 msgid "5Y"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widget.ex:306
 #: lib/portfolixir_web/live/securities_live.ex:8113
-#: lib/portfolixir_web/live/portfolio_live.ex:3384
 #: lib/portfolixir_web/live/securities_live.ex:8099
+#: lib/portfolixir_web/live/portfolio_live.ex:3392
 #, elixir-autogen
 msgid "Max"
 msgstr ""
 
 #: lib/portfolixir_web/live/securities/filter_popover.ex:61
 #: lib/portfolixir_web/live/securities_live.ex:5225
-#: lib/portfolixir_web/live/portfolio_live.ex:2558
 #: lib/portfolixir_web/live/securities_live.ex:5179
 #: lib/portfolixir_web/live/securities_live.ex:5211
+#: lib/portfolixir_web/live/portfolio_live.ex:2566
 #, elixir-autogen
 msgid "Data quality"
 msgstr ""
@@ -2549,7 +2549,7 @@ msgstr ""
 #: lib/portfolixir_web/live/income_live.ex:906
 #: lib/portfolixir_web/live/income_live.ex:996
 #: lib/portfolixir_web/live/income_live.ex:1258
-#: lib/portfolixir_web/live/portfolio_live.ex:2209
+#: lib/portfolixir_web/live/portfolio_live.ex:2217
 #, elixir-autogen
 msgid "Year"
 msgstr ""
@@ -2683,18 +2683,18 @@ msgstr ""
 msgid "without holdings"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:1889
+#: lib/portfolixir_web/live/portfolio_live.ex:1897
 #, elixir-autogen
 msgid "Cash quote info"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard_live.ex:3184
-#: lib/portfolixir_web/live/portfolio_live.ex:1891
+#: lib/portfolixir_web/live/portfolio_live.ex:1899
 #, elixir-autogen
 msgid "Cash quote: deployable cash ÷ (securities value + deployable cash). Reserve and credit-line accounts are excluded."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:1793
+#: lib/portfolixir_web/live/portfolio_live.ex:1801
 #, elixir-autogen
 msgid "TTWROR info"
 msgstr ""
@@ -2702,28 +2702,28 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/widgets/performance.ex:146
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:808
 #: lib/portfolixir_web/live/dashboard_live.ex:3178
-#: lib/portfolixir_web/live/portfolio_live.ex:1795
+#: lib/portfolixir_web/live/portfolio_live.ex:1803
 #, elixir-autogen
 msgid "TTWROR — time-weighted return for the selected period (not annualized). Deposits and withdrawals are neutralised so only investment performance counts."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:3340
+#: lib/portfolixir_web/live/portfolio_live.ex:3348
 #, elixir-autogen
 msgid "IRR info"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:3166
+#: lib/portfolixir_web/live/portfolio_live.ex:3174
 #, elixir-autogen
 msgid "Sync exchange rates"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:3158
-#: lib/portfolixir_web/live/portfolio_live.ex:3162
+#: lib/portfolixir_web/live/portfolio_live.ex:3166
+#: lib/portfolixir_web/live/portfolio_live.ex:3170
 #, elixir-autogen
 msgid "Syncing…"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:3192
+#: lib/portfolixir_web/live/portfolio_live.ex:3200
 #, elixir-autogen
 msgid "Couldn't reach the exchange-rate provider. Please check the connection and try again."
 msgstr ""
@@ -3258,9 +3258,9 @@ msgid "Section tabs"
 msgstr ""
 
 #: lib/portfolixir_web/components/app_shell.ex:630
-#: lib/portfolixir_web/live/portfolio_live.ex:1627
-#: lib/portfolixir_web/live/portfolio_live.ex:1630
-#: lib/portfolixir_web/live/portfolio_live.ex:1643
+#: lib/portfolixir_web/live/portfolio_live.ex:1635
+#: lib/portfolixir_web/live/portfolio_live.ex:1638
+#: lib/portfolixir_web/live/portfolio_live.ex:1651
 #, elixir-autogen, elixir-format
 msgid "Wealth"
 msgstr ""
@@ -3371,7 +3371,7 @@ msgstr ""
 #: lib/portfolixir_web/live/classifications_live.ex:543
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:315
 #: lib/portfolixir_web/live/dashboard/widgets/positions.ex:500
-#: lib/portfolixir_web/live/portfolio_live.ex:2471
+#: lib/portfolixir_web/live/portfolio_live.ex:2479
 #, elixir-autogen, elixir-format
 msgid "Positions"
 msgstr ""
@@ -3391,7 +3391,7 @@ msgstr ""
 msgid "%{pp} pp below target"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:3170
+#: lib/portfolixir_web/live/portfolio_live.ex:3178
 #, elixir-autogen, elixir-format
 msgid "Syncing exchange rates…"
 msgstr ""
@@ -3403,7 +3403,7 @@ msgstr ""
 msgid "units"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:2408
+#: lib/portfolixir_web/live/portfolio_live.ex:2416
 #, elixir-autogen, elixir-format
 msgid "Composition as of today"
 msgstr ""
@@ -3438,14 +3438,14 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard_live.ex:4644
 #: lib/portfolixir_web/live/dashboard_live.ex:4645
 #: lib/portfolixir_web/live/dashboard_live.ex:4800
-#: lib/portfolixir_web/live/portfolio_live.ex:2799
+#: lib/portfolixir_web/live/portfolio_live.ex:2807
 #: lib/portfolixir_web/live/risk_live.ex:308
 #: lib/portfolixir_web/live/snapshots_live.ex:343
 #, elixir-autogen, elixir-format
 msgid "Everything"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:1738
+#: lib/portfolixir_web/live/portfolio_live.ex:1746
 #, elixir-autogen, elixir-format
 msgid "Got it"
 msgstr ""
@@ -3455,7 +3455,7 @@ msgstr ""
 msgid "Open the Wealth page and dashboard on this view by default"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:1786
+#: lib/portfolixir_web/live/portfolio_live.ex:1794
 #, elixir-autogen, elixir-format
 msgid "Overlapping buckets — accounts counted once"
 msgstr ""
@@ -3465,12 +3465,12 @@ msgstr ""
 msgid "Set as default"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:1782
+#: lib/portfolixir_web/live/portfolio_live.ex:1790
 #, elixir-autogen, elixir-format
 msgid "This view's buckets share accounts. Each account is counted once, so per-bucket figures may overlap and must not be summed."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:2409
+#: lib/portfolixir_web/live/portfolio_live.ex:2417
 #, elixir-autogen, elixir-format
 msgid "the view's current bucket membership is applied to the whole history."
 msgstr ""
@@ -3480,13 +3480,13 @@ msgstr ""
 msgid "API"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:1519
+#: lib/portfolixir_web/live/portfolio_live.ex:1527
 #, elixir-autogen, elixir-format
 msgid "Couldn't load the wealth figures."
 msgstr ""
 
 #: lib/portfolixir_web/live/income_live.ex:271
-#: lib/portfolixir_web/live/portfolio_live.ex:1632
+#: lib/portfolixir_web/live/portfolio_live.ex:1640
 #: lib/portfolixir_web/live/snapshots_live.ex:230
 #: lib/portfolixir_web/live/transaction_management_live.ex:181
 #, elixir-autogen, elixir-format
@@ -3540,7 +3540,7 @@ msgid "Value over time"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/summary_line.ex:101
-#: lib/portfolixir_web/live/portfolio_live.ex:1748
+#: lib/portfolixir_web/live/portfolio_live.ex:1756
 #, elixir-autogen, elixir-format
 msgid "Wealth key figures"
 msgstr ""
@@ -3826,7 +3826,7 @@ msgid "The bucket tag names an existing scope bucket. Scope buckets are exclusiv
 msgstr ""
 
 #: lib/portfolixir_web/live/classifications_live.ex:367
-#: lib/portfolixir_web/live/portfolio_live.ex:1686
+#: lib/portfolixir_web/live/portfolio_live.ex:1694
 #, elixir-autogen, elixir-format
 msgid "The selected view no longer exists — showing Everything."
 msgstr ""
@@ -3856,7 +3856,7 @@ msgstr ""
 msgid "shared — managed above"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:3164
+#: lib/portfolixir_web/live/portfolio_live.ex:3172
 #, elixir-autogen, elixir-format
 msgid "Up to date"
 msgstr ""
@@ -4036,7 +4036,7 @@ msgstr ""
 msgid "Save name"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:1698
+#: lib/portfolixir_web/live/portfolio_live.ex:1706
 #, elixir-autogen, elixir-format
 msgid "The selected classification no longer exists — showing the default tree."
 msgstr ""
@@ -4780,7 +4780,7 @@ msgid "Withheld capital-gains tax %{recorded} against %{expected} reconstructed 
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:406
-#: lib/portfolixir_web/live/portfolio_live.ex:3461
+#: lib/portfolixir_web/live/portfolio_live.ex:3469
 #: lib/portfolixir_web/live/tax_live.ex:681
 #, elixir-autogen, elixir-format
 msgid "as of %{date}"
@@ -4801,12 +4801,12 @@ msgstr ""
 msgid "These pots are transcribed from the broker statement, never computed from the ledger. Not for want of FIFO — lots are matched FIFO already, on the trade list — but that yields a gross gain, and a gross gain is not a tax pot. Teilfreistellung, Vorabpauschale, chronological allowance consumption and prior-year carry-forward are absent from transaction data, and the pots are kept per institution. The statement remains the authority. This is not tax advice."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:2303
+#: lib/portfolixir_web/live/portfolio_live.ex:2311
 #, elixir-autogen, elixir-format
 msgid "Recomputation failed. The shown series is superseded: %{basis}. Reload retries."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:3444
+#: lib/portfolixir_web/live/portfolio_live.ex:3452
 #, elixir-autogen, elixir-format
 msgid "Superseded series — %{basis}. Recomputing."
 msgstr ""
@@ -5005,7 +5005,7 @@ msgstr ""
 msgid "No securities match the search."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:1723
+#: lib/portfolixir_web/live/portfolio_live.ex:1731
 #, elixir-autogen, elixir-format
 msgid "Portfolios are now views"
 msgstr ""
@@ -5031,60 +5031,60 @@ msgid "This position target is stale: the security was moved or unassigned. It k
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard_live.ex:3181
-#: lib/portfolixir_web/live/portfolio_live.ex:1829
+#: lib/portfolixir_web/live/portfolio_live.ex:1837
 #, elixir-autogen, elixir-format
 msgid "IRR — money-weighted return, annualized. Discounts the timing and size of cashflows over the period. Windows shorter than a year show the period MWR — the same figure, not annualized."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:1925
+#: lib/portfolixir_web/live/portfolio_live.ex:1933
 #, elixir-autogen, elixir-format
 msgid "Invested capital for the period: value at the period start plus net external flows (deposits minus withdrawals, deliveries at transaction value). Basis of the wealth multiple."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:1923
+#: lib/portfolixir_web/live/portfolio_live.ex:1931
 #, elixir-autogen, elixir-format
 msgid "Invested capital info"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:501
-#: lib/portfolixir_web/live/portfolio_live.ex:2766
-#: lib/portfolixir_web/live/portfolio_live.ex:3331
+#: lib/portfolixir_web/live/portfolio_live.ex:2774
+#: lib/portfolixir_web/live/portfolio_live.ex:3339
 #, elixir-autogen, elixir-format
 msgid "MWR"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:1918
+#: lib/portfolixir_web/live/portfolio_live.ex:1926
 #, elixir-autogen, elixir-format
 msgid "Opening value"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:1952
+#: lib/portfolixir_web/live/portfolio_live.ex:1960
 #, elixir-autogen, elixir-format
 msgid "Wealth multiple"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:1954
+#: lib/portfolixir_web/live/portfolio_live.ex:1962
 #, elixir-autogen, elixir-format
 msgid "Wealth multiple info"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:1956
+#: lib/portfolixir_web/live/portfolio_live.ex:1964
 #, elixir-autogen, elixir-format
 msgid "Wealth multiple — end value ÷ invested capital: what the money put in has become. n/a when net invested capital is zero or negative."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:1964
+#: lib/portfolixir_web/live/portfolio_live.ex:1972
 #, elixir-autogen, elixir-format
 msgid "n/a"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:1918
-#: lib/portfolixir_web/live/portfolio_live.ex:1943
+#: lib/portfolixir_web/live/portfolio_live.ex:1926
+#: lib/portfolixir_web/live/portfolio_live.ex:1951
 #, elixir-autogen, elixir-format
 msgid "net flows"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:3340
+#: lib/portfolixir_web/live/portfolio_live.ex:3348
 #, elixir-autogen, elixir-format
 msgid "MWR info"
 msgstr ""
@@ -5093,13 +5093,13 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/widgets/summary_line.ex:133
 #: lib/portfolixir_web/live/dashboard_live.ex:3988
 #: lib/portfolixir_web/live/portfolio/contribution_table.ex:154
-#: lib/portfolixir_web/live/portfolio_live.ex:1811
-#: lib/portfolixir_web/live/portfolio_live.ex:1852
-#: lib/portfolixir_web/live/portfolio_live.ex:1939
-#: lib/portfolixir_web/live/portfolio_live.ex:1973
-#: lib/portfolixir_web/live/portfolio_live.ex:2051
-#: lib/portfolixir_web/live/portfolio_live.ex:2359
-#: lib/portfolixir_web/live/portfolio_live.ex:2426
+#: lib/portfolixir_web/live/portfolio_live.ex:1819
+#: lib/portfolixir_web/live/portfolio_live.ex:1860
+#: lib/portfolixir_web/live/portfolio_live.ex:1947
+#: lib/portfolixir_web/live/portfolio_live.ex:1981
+#: lib/portfolixir_web/live/portfolio_live.ex:2059
+#: lib/portfolixir_web/live/portfolio_live.ex:2367
+#: lib/portfolixir_web/live/portfolio_live.ex:2434
 #, elixir-autogen, elixir-format
 msgid "computing"
 msgstr ""
@@ -5114,7 +5114,7 @@ msgstr ""
 msgid "Price chart"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:3450
+#: lib/portfolixir_web/live/portfolio_live.ex:3458
 #, elixir-autogen, elixir-format
 msgid "One booking through %{last}, computed %{at}, as of %{date}"
 msgid_plural "%{count} bookings through %{last}, computed %{at}, as of %{date}"
@@ -5128,7 +5128,7 @@ msgid_plural "%{count} held positions have no price at all and are missing from 
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:3185
+#: lib/portfolixir_web/live/portfolio_live.ex:3193
 #, elixir-autogen, elixir-format
 msgid "One rate updated"
 msgid_plural "%{count} rates updated"
@@ -5159,8 +5159,8 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:860
 #: lib/portfolixir_web/live/dashboard_live.ex:4039
 #: lib/portfolixir_web/live/portfolio/contribution_table.ex:144
-#: lib/portfolixir_web/live/portfolio_live.ex:2316
-#: lib/portfolixir_web/live/portfolio_live.ex:2354
+#: lib/portfolixir_web/live/portfolio_live.ex:2324
+#: lib/portfolixir_web/live/portfolio_live.ex:2362
 #, elixir-autogen, elixir-format
 msgid "Computation failed. Reload retries."
 msgstr ""
@@ -5220,7 +5220,7 @@ msgctxt "data-note severity"
 msgid "Problem"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:2154
+#: lib/portfolixir_web/live/portfolio_live.ex:2162
 #: lib/portfolixir_web/live/securities_live.ex:1331
 #, elixir-autogen, elixir-format
 msgid "Custom range…"
@@ -5340,7 +5340,7 @@ msgstr ""
 
 #: lib/portfolixir_web/live/portfolio/stacked_chart.ex:371
 #: lib/portfolixir_web/live/portfolio/stacked_chart.ex:580
-#: lib/portfolixir_web/live/portfolio_live.ex:2400
+#: lib/portfolixir_web/live/portfolio_live.ex:2408
 #, elixir-autogen, elixir-format
 msgid "computed %{at}"
 msgstr ""
@@ -5610,23 +5610,23 @@ msgid "Unclassified"
 msgstr ""
 
 #: lib/portfolixir_web/live/classifications_live.ex:374
-#: lib/portfolixir_web/live/portfolio_live.ex:1709
+#: lib/portfolixir_web/live/portfolio_live.ex:1717
 #, elixir-autogen, elixir-format
 msgid "This view matches no accounts — its included buckets are empty or no longer assigned. Edit the view under Views or tag accounts into its buckets."
 msgstr ""
 
 #: lib/portfolixir_web/live/securities/quote_release_dialog.ex:405
 #: lib/portfolixir_web/live/securities_live.ex:8294
-#: lib/portfolixir_web/live/portfolio_live.ex:3430
 #: lib/portfolixir_web/live/securities_live.ex:8280
+#: lib/portfolixir_web/live/portfolio_live.ex:3438
 #, elixir-autogen, elixir-format
 msgid "Not a date — use YYYY-MM-DD."
 msgstr ""
 
 #: lib/portfolixir_web/live/securities/quote_release_dialog.ex:432
 #: lib/portfolixir_web/live/securities_live.ex:8291
-#: lib/portfolixir_web/live/portfolio_live.ex:3427
 #: lib/portfolixir_web/live/securities_live.ex:8277
+#: lib/portfolixir_web/live/portfolio_live.ex:3435
 #, elixir-autogen, elixir-format
 msgid "The end date is before the start date."
 msgstr ""
@@ -6231,7 +6231,7 @@ msgstr ""
 msgid "Unmark benchmark"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:2665
+#: lib/portfolixir_web/live/portfolio_live.ex:2673
 #, elixir-autogen, elixir-format
 msgid "%{portfolio} vs %{benchmark}"
 msgstr ""
@@ -6241,7 +6241,7 @@ msgstr ""
 msgid "%{rate} % p.a."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:2055
+#: lib/portfolixir_web/live/portfolio_live.ex:2063
 #, elixir-autogen, elixir-format
 msgid "Benchmark comparison info"
 msgstr ""
@@ -6269,12 +6269,12 @@ msgid "Portfolio (TTWROR)"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:428
-#: lib/portfolixir_web/live/portfolio_live.ex:2017
+#: lib/portfolixir_web/live/portfolio_live.ex:2025
 #, elixir-autogen, elixir-format
 msgid "bought once"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:1989
+#: lib/portfolixir_web/live/portfolio_live.ex:1997
 #, elixir-autogen, elixir-format
 msgid "Benchmark comparison"
 msgstr ""
@@ -6296,22 +6296,22 @@ msgstr ""
 msgid "benchmarks: %{names}"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:2752
+#: lib/portfolixir_web/live/portfolio_live.ex:2760
 #, elixir-autogen, elixir-format
 msgid "from %{date} — %{count} earlier flow enters through the opening value"
 msgid_plural "from %{date} — %{count} earlier flows enter through the opening value"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:2744
+#: lib/portfolixir_web/live/portfolio_live.ex:2752
 #, elixir-autogen, elixir-format
 msgid "no covered window — %{count} flow before the benchmark's first priced day"
 msgid_plural "no covered window — %{count} flows before the benchmark's first priced day"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:2009
-#: lib/portfolixir_web/live/portfolio_live.ex:2013
+#: lib/portfolixir_web/live/portfolio_live.ex:2017
+#: lib/portfolixir_web/live/portfolio_live.ex:2021
 #, elixir-autogen, elixir-format
 msgid "savings plan"
 msgstr ""
@@ -6377,12 +6377,12 @@ msgstr ""
 msgid "Snapshots need a depot with a cash account."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:1725
+#: lib/portfolixir_web/live/portfolio_live.ex:1733
 #, elixir-autogen, elixir-format
 msgid "The one-time migration turned each portfolio into a bucket and a view of the same name — fully editable, nothing was deleted."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:1631
+#: lib/portfolixir_web/live/portfolio_live.ex:1639
 #, elixir-autogen, elixir-format
 msgid "Wealth needs a depot with a cash account."
 msgstr ""
@@ -6851,7 +6851,7 @@ msgstr ""
 msgid "Year × month, dividends and interest apart — the chart data without the chart."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:3353
+#: lib/portfolixir_web/live/portfolio_live.ex:3361
 #, elixir-autogen, elixir-format
 msgid "%{basis} · as of %{date}"
 msgstr ""
@@ -6865,27 +6865,27 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:357
 #: lib/portfolixir_web/live/dashboard/widgets/summary_line.ex:113
 #: lib/portfolixir_web/live/dashboard_live.ex:4092
-#: lib/portfolixir_web/live/portfolio_live.ex:1887
+#: lib/portfolixir_web/live/portfolio_live.ex:1895
 #, elixir-autogen, elixir-format
 msgid "Cash quote"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:3349
+#: lib/portfolixir_web/live/portfolio_live.ex:3357
 #, elixir-autogen, elixir-format
 msgid "annualized"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:1905
+#: lib/portfolixir_web/live/portfolio_live.ex:1913
 #, elixir-autogen, elixir-format
 msgid "cash"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:1820
+#: lib/portfolixir_web/live/portfolio_live.ex:1828
 #, elixir-autogen, elixir-format
 msgid "in the period"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:3348
+#: lib/portfolixir_web/live/portfolio_live.ex:3356
 #, elixir-autogen, elixir-format
 msgid "not annualized"
 msgstr ""
@@ -8976,7 +8976,7 @@ msgstr ""
 msgid "The link led to a security that was merged into this one on %{date}."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:2272
+#: lib/portfolixir_web/live/portfolio_live.ex:2280
 #, elixir-autogen, elixir-format
 msgid "The benchmark named a security that was merged into “%{name}” on %{date}; the comparison now uses it."
 msgstr ""
@@ -15184,24 +15184,24 @@ msgstr ""
 msgid "Since"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:2684
+#: lib/portfolixir_web/live/portfolio_live.ex:2692
 #, elixir-autogen, elixir-format
 msgid "Paid in the period: fees %{fees} · taxes %{taxes}; the benchmark pays none."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:2707
+#: lib/portfolixir_web/live/portfolio_live.ex:2715
 #, elixir-autogen, elixir-format
 msgid "%{count} cost in %{currencies} has no stored rate on its booking day and is not included."
 msgid_plural "%{count} costs in %{currencies} have no stored rate on their booking days and are not included."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:2723
+#: lib/portfolixir_web/live/portfolio_live.ex:2731
 #, elixir-autogen, elixir-format
 msgid "Paid in the period: the fees and taxes booked in the same period across all portfolios, converted at their booking day's rate; refunds reduce the taxes. Not included is the return the money paid would otherwise have earned."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:2729
+#: lib/portfolixir_web/live/portfolio_live.ex:2737
 #, elixir-autogen, elixir-format
 msgid "Paid in the period: the fees and taxes paid in the same period from the cash accounts in this view, converted at their booking day's rate; refunds reduce the taxes. Not included is the return the money paid would otherwise have earned."
 msgstr ""
@@ -16321,7 +16321,7 @@ msgstr ""
 msgid "Without cash and the unassigned rest; the bands add up to the filter's band."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:2257
+#: lib/portfolixir_web/live/portfolio_live.ex:2265
 #, elixir-autogen, elixir-format
 msgid "The period asked for does not fit the data, so 1 year is shown."
 msgstr ""
@@ -21393,7 +21393,7 @@ msgstr ""
 msgid "%{name} is bought once on its first close, %{date}, later than the period's start."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_live.ex:2057
+#: lib/portfolixir_web/live/portfolio_live.ex:2065
 #, elixir-autogen, elixir-format
 msgid "Savings plan: the period's opening value and every deposit or withdrawal invested into the benchmark on the same days at that day's price, without fees or taxes; the figure is the actual end value minus that. Bought once: the period's TTWROR against the benchmark held from the period's start, or from its first close where that is later. Pairs read portfolio vs benchmark; flows before the benchmark's first priced day enter through the opening value."
 msgstr ""

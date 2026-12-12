@@ -933,7 +933,9 @@ defmodule PortfolixirWeb.PortfolioLive do
 
     CappedAsync.start_async(socket, :allocation, fn ->
       case allocation_for(portfolio_id, classification_id, view: view_id) do
-        {:ok, allocation} -> allocation
+        # The answer carries its view, so one that lands after the page
+        # fell back to Everything is dropped (S40 closing act).
+        {:ok, allocation} -> {view_id, allocation}
         {:error, :view_not_found} -> :view_not_found
         # The tree was deleted in another tab between selection and this read
         # (async-hardening round): degrade via `handle_async` instead of
@@ -1451,8 +1453,14 @@ defmodule PortfolixirWeb.PortfolioLive do
     {:noreply, socket}
   end
 
-  def handle_async(:allocation, {:ok, allocation}, socket) do
-    {:noreply, assign_allocation(socket, allocation)}
+  # S40 closing act: an answer for a view the page no longer shows (it fell
+  # back to Everything meanwhile) is dropped; the overview the degradation
+  # restarted brings Everything's allocation, as the contribution and the
+  # bands drop a read for another view.
+  def handle_async(:allocation, {:ok, {view_id, allocation}}, socket) do
+    if view_id == socket.assigns[:active_view_id],
+      do: {:noreply, assign_allocation(socket, allocation)},
+      else: {:noreply, socket}
   end
 
   # A summary the walk cannot give is the failed-performance state, the same
