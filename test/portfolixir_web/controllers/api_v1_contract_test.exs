@@ -54,6 +54,23 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
     assert newest["version"] == 38
     assert newest["date"] == "2026-12-12"
 
+    # --- S40 S1 begin ---
+    # S1 (#1525, R-021): a trailing return without a newest close after the
+    # window's cutoff is no figure, and the metric sort puts it last.
+    assert newest["summary"] =~ "Sprint 40, S1 (#1525, R-021; "
+
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(
+                 &1,
+                 "GET /api/v1/securities?sort=performance_1m or performance_1y " <>
+                   "(portfolixir.securities.list)"
+               ) and &1 =~ "sorts last in either direction" and
+                 &1 =~ "newest close does not lie after" and &1 =~ "(#1525; ")
+           )
+
+    # --- S40 S1 end ---
+
     # --- S40 F1 begin ---
     # F1 (#1523, R-017): fifo_basis names both paths of the realized-gains
     # read; no field and no figure changes.
@@ -71,8 +88,10 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
 
     # --- S40 F1 end ---
 
-    # Sprint 37's sprint PR (version 37), read as the entry before.
+    # Sprint 37's sprint PR (version 37), found by version from Sprint 40
+    # on. Each story appended its own items between its own markers.
     newest = Enum.find(data["entries"], &(&1["version"] == 37))
+    assert newest["version"] == 37
     assert newest["date"] == "2026-12-05"
 
     # --- S37 A1 begin ---

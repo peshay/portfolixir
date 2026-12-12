@@ -5,7 +5,9 @@ defmodule Portfolixir.Catalog.SecurityWithMetrics do
 
   The metrics map is always present; individual values are nil when the
   underlying quote history is insufficient (no latest quote → all nil; only
-  one quote → day-change nil; quote younger than 30/365 days → 1M/1Y nil).
+  one quote → day-change nil; no close 30/365 days back, or a newest close
+  on or before that day → 1M/1Y nil, never 0: ADR-0047, amendment of
+  2026-12-12, point 1).
   """
 
   defstruct security: nil, metrics: %{}
