@@ -296,4 +296,60 @@ defmodule PortfolixirWeb.TransactionHistoryCashMovedTest do
       assert PortfolixirWeb.TransactionManagementLive.phone_amount(write_off) == "-1,00 EUR"
     end)
   end
+
+  # User story (Sprint 40 P3, #1603; R-048, the parity pin):
+  # As the owner who does not read code,
+  # I want the Betrag of a booking that moves no cash held against the
+  # booking the agent reads,
+  # so that the figure the history computes for it and the stored booking
+  # cannot drift apart unnoticed.
+  #
+  # Acceptance criteria (the registry row
+  # `transaction_management_live.ex stored_value/1` in
+  # page_figures_have_a_twin_test.exs):
+  # - Period: none; one booking's own fields.
+  # - An inbound delivery of 4 at 80.255 with no gross amount moves no cash,
+  #   so its Betrag is the stored value: quantity × price of
+  #   GET /api/v1/transactions/:id (its gross_amount null), to the printed
+  #   cent, bare, without a direction.
+  test "a booking that moves no cash reads the booking's quantity × price", %{conn: conn} do
+    world =
+      WorldFixtures.base_world(name: "No Cash", cash_name: "NC-Cash", depot_name: "NC-Depot")
+
+    share = WorldFixtures.create_security!(name: "Ashgrove Delivery AG", ticker: "AGD")
+
+    {:ok, delivery} =
+      Ledger.create_transaction(Actor.owner_ui(), %{
+        portfolio_id: world.portfolio.id,
+        securities_account_id: world.depot.id,
+        security_id: share.id,
+        type: "inbound_delivery",
+        date: ~D[2026-10-03],
+        quantity: "4",
+        price: "80.255",
+        currency_code: "EUR"
+      })
+
+    booking =
+      conn
+      |> put_req_header("accept", "application/json")
+      |> put_req_header("authorization", "Bearer test-api-token")
+      |> get("/api/v1/transactions/#{delivery.id}")
+      |> json_response(200)
+      |> Map.fetch!("data")
+
+    assert booking["gross_amount"] == nil
+
+    twin =
+      booking["quantity"] |> Decimal.new() |> Decimal.mult(Decimal.new(booking["price"]))
+
+    {:ok, view, _html} = live(conn, "/transactions")
+    doc = view |> render() |> Floki.parse_document!()
+    page = cell(doc, delivery, "amount")
+
+    assert page == "321.02EUR"
+
+    figure = page |> String.replace(["EUR", ","], "") |> Decimal.new()
+    assert Decimal.equal?(figure, Decimal.round(twin, 2))
+  end
 end

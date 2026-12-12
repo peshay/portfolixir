@@ -70,6 +70,34 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
   # A figure a reader could check, with its twin and its pin, or the reason
   # it has none.
   @figures %{
+    {"lib/portfolixir_web/live/securities/merge_preview.ex", "pair_amount/2"} => [
+      twin:
+        "a booking's stored amount: GET /api/v1/transactions/:id gross_amount, else " <>
+          "quantity × price (an equal booking pair of the security merge preview); one " <>
+          "booking's own fields, no period. Finding (S2, P3): the column is the cash " <>
+          "moved for an imported buy and quantity × price for an API buy, so it " <>
+          "contradicts the Transaktionen tab's Brutto for the one and the history's " <>
+          "Betrag for the other; the pin states the difference as it stands",
+      pin:
+        {"test/portfolixir_web/live/securities_merge_live_test.exs",
+         "an equal booking's amount is the stored booking's"}
+    ],
+    {"lib/portfolixir_web/live/transaction_management_live.ex", "stored_value/1"} => [
+      twin:
+        "a booking's gross where it moves no cash: GET /api/v1/transactions/:id " <>
+          "gross_amount, else quantity × price; one booking's own fields, no period",
+      pin:
+        {"test/portfolixir_web/live/transaction_history_cash_moved_test.exs",
+         "a booking that moves no cash reads the booking's quantity × price"}
+    ],
+    {"lib/portfolixir_web/live/securities_live.ex", "tx_gross/1"} => [
+      twin:
+        "a booking's gross: GET /api/v1/transactions/:id quantity × price, or its " <>
+          "gross_amount where no price is stored; one booking's own fields, no period",
+      pin:
+        {"test/portfolixir_web/live/securities_transactions_gross_test.exs",
+         "a trade's Brutto is the booking's quantity × price"}
+    ],
     {"lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex", "cash_preview/1"} => [
       twin:
         "the cash account merge preview's difference between keeping and removing " <>
@@ -208,24 +236,6 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
   # commit empties this section: each row moves up to `@figures` with its
   # pin's file and the string that names it.
   @awaiting_pin %{
-    {"lib/portfolixir_web/live/securities_live.ex", "tx_gross/1"} => [
-      twin:
-        "a booking's gross: GET /api/v1/transactions/:id quantity × price, or its " <>
-          "gross_amount where no price is stored",
-      pin: {:awaiting, @p3}
-    ],
-    {"lib/portfolixir_web/live/transaction_management_live.ex", "stored_value/1"} => [
-      twin:
-        "a booking's gross: GET /api/v1/transactions/:id gross_amount, else " <>
-          "quantity × price",
-      pin: {:awaiting, @p3}
-    ],
-    {"lib/portfolixir_web/live/securities/merge_preview.ex", "pair_amount/2"} => [
-      twin:
-        "a booking's gross: GET /api/v1/transactions/:id gross_amount, else " <>
-          "quantity × price (an equal booking pair of the security merge preview)",
-      pin: {:awaiting, @p3}
-    ],
     {"lib/portfolixir_web/live/classifications_live.ex", "position_sum/2"} => [
       twin:
         "the plan editor's category sum (ADR-0030 §2): GET " <>
