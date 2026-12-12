@@ -559,6 +559,34 @@ defmodule Portfolixir.ReviewSeedTest do
 
   # --- Sprint 30 W2 end ---
 
+  # User story (Sprint 40 S3, #1528, R-024; plan D-4):
+  # As the reviewer taking the screenshots of the security page's two tabs,
+  # I want the review seed to hold board 02's world,
+  # so that a security with a depot that has no cost can be shown before
+  # and after.
+  #
+  # Acceptance criteria:
+  # - "Northwind Example Inc." (USD) is held in Depot Nord with a cost and
+  #   in Depot Süd without one; its total, today, counts the value of both
+  #   (2,200.00) and the result of Depot Nord alone (+100.00, 10 %), and
+  #   names Depot Süd.
+  # - A second run adds no booking.
+  test "the review seed carries board 02's two-depot world (S40 S3)" do
+    seed!()
+
+    northwind = Repo.one!(from(s in Security, where: s.name == "Northwind Example Inc."))
+    %{total: total} = Ledger.security_holdings(northwind.id)
+
+    assert Decimal.equal?(total.value, "2200")
+    assert Decimal.equal?(total.unrealized_pnl_abs, "100")
+    assert Decimal.equal?(total.unrealized_pnl_pct, "0.1")
+    assert Enum.map(total.left_out.unrealized_pnl, & &1.depot.name) == ["Depot Süd"]
+
+    rows = row_counts()
+    seed!()
+    assert row_counts() == rows
+  end
+
   # Sprint 30, CI test job (review_seed_test.exs:528): quotes_seed.exs draws
   # one random stream across the securities in the order it visits them, so
   # that order decides every security's weekly closes, the crash benchmark's
