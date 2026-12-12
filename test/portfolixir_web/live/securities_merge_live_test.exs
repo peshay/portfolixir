@@ -324,6 +324,160 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
 
   defp dec(text), do: text |> String.replace(",", "") |> Decimal.new()
 
+  # User story (Sprint 40 P3, #1603; R-048, the parity pin):
+  # As the owner who does not read code,
+  # I want the amount the security merge preview prints for an equal booking
+  # held against the booking the agent reads,
+  # so that the figure the dialog computes and the stored booking cannot
+  # drift apart unnoticed.
+  #
+  # Acceptance criteria (the registry row
+  # `securities/merge_preview.ex pair_amount/2` in
+  # page_figures_have_a_twin_test.exs):
+  # - Period: none; one booking's own fields.
+  # - Two equal pairs: a buy written as the importer writes it (gross_amount
+  #   1,506.20, the cash moved with its 2.50 fees) and one written as the
+  #   API writes it (no gross_amount, 1.00 fees).
+  # - Each pair's Amount equals the source booking's GET
+  #   /api/v1/transactions/:id gross_amount, else quantity × price, to the
+  #   printed cent.
+  #
+  # Finding (S2, recorded with P3's report; the row says so): the column
+  # states no single figure. For the imported buy it prints the cash moved,
+  # fees in (1,506.20), where the security's Transaktionen tab prints Brutto
+  # 1,503.70 for the same booking; for the API buy it prints quantity ×
+  # price, fees out (349.97), where the history's Betrag of the same booking
+  # is the cash moved, 350.97. The assertions below state the difference as
+  # it stands.
+  test "an equal booking's amount is the stored booking's", ctx do
+    imported = %{date: ~D[2025-03-03], quantity: "10", price: "150.37", fees: "2.50"}
+
+    [_target, {source_imported, source_api_buy}] =
+      for security <- [ctx.target, ctx.source] do
+        imported_buy = import_booking!(ctx, security, Map.put(imported, :gross_amount, "1506.20"))
+
+        {:ok, api_buy} =
+          Ledger.create_transaction(Actor.owner_ui(), %{
+            portfolio_id: ctx.portfolio.id,
+            securities_account_id: ctx.depot.id,
+            cash_account_id: ctx.cash.id,
+            security_id: security.id,
+            type: "buy",
+            date: ~D[2025-06-02],
+            quantity: "3.5",
+            price: "99.99",
+            fees: "1.00",
+            taxes: "0",
+            currency_code: "EUR"
+          })
+
+        {imported_buy, api_buy}
+      end
+
+    {:ok, view, _html} = live(ctx.conn, "/securities")
+    to_preview(view, ctx.source, ctx.target)
+
+    amounts =
+      view
+      |> element("[data-role='merge-pairs'] .merge-wide table.merge-table")
+      |> render()
+      |> Floki.parse_fragment!()
+      |> Floki.find("tbody tr")
+      |> Map.new(fn row ->
+        [date, _kind, _quantity, amount, _place] =
+          row |> Floki.find("td") |> Enum.map(&(&1 |> Floki.text() |> String.trim()))
+
+        {date, amount}
+      end)
+
+    pairs =
+      ctx.conn
+      |> recycle()
+      |> put_req_header("accept", "application/json")
+      |> put_req_header("authorization", "Bearer test-api-token")
+      |> get("/api/v1/securities/#{ctx.source.id}/merge_preview?target_id=#{ctx.target.id}")
+      |> json_response(200)
+      |> get_in(["data", "key_equal_pairs"])
+
+    assert length(pairs) == 2
+
+    for pair <- pairs do
+      booking =
+        ctx.conn
+        |> recycle()
+        |> put_req_header("accept", "application/json")
+        |> put_req_header("authorization", "Bearer test-api-token")
+        |> get("/api/v1/transactions/#{pair["source_transaction_id"]}")
+        |> json_response(200)
+        |> Map.fetch!("data")
+
+      twin =
+        case booking["gross_amount"] do
+          nil -> Decimal.mult(Decimal.new(booking["quantity"]), Decimal.new(booking["price"]))
+          gross -> Decimal.new(gross)
+        end
+
+      page = amounts |> Map.fetch!(booking["date"]) |> String.replace(" EUR", "") |> dec()
+      assert Decimal.equal?(page, Decimal.round(twin, 2)), "#{booking["date"]}: #{page} ≠ #{twin}"
+    end
+
+    assert amounts == %{"2025-03-03" => "1,506.20 EUR", "2025-06-02" => "349.97 EUR"}
+
+    # The finding, as it stands: the same two source bookings on the
+    # security's Transaktionen tab (Brutto) and in the history (Betrag).
+    {:ok, detail, _html} = live(ctx.conn, "/securities/#{ctx.source.id}?tab=transactions")
+
+    brutto =
+      detail
+      |> element(~s(tr[data-tx-id="#{source_imported.id}"] td[data-role="gross"]))
+      |> render()
+      |> Floki.parse_fragment!()
+      |> Floki.text()
+      |> String.trim()
+
+    assert brutto == "1,503.70"
+
+    {:ok, history, _html} = live(ctx.conn, "/transactions")
+
+    betrag =
+      history
+      |> element(
+        ~s(#transaction-list tr[data-transaction="#{source_api_buy.id}"] td[data-role="amount"])
+      )
+      |> render()
+      |> Floki.parse_fragment!()
+      |> Floki.text()
+      |> String.replace(~r/\s+/u, "")
+
+    assert betrag == "-350.97EUR"
+  end
+
+  # Written the way the Portfolio Performance importer writes a trade,
+  # with its fees and its gross amount.
+  defp import_booking!(ctx, security, fields) do
+    attrs =
+      Map.merge(fields, %{
+        portfolio_id: ctx.portfolio.id,
+        securities_account_id: ctx.depot.id,
+        cash_account_id: ctx.cash.id,
+        security_id: security.id,
+        type: "buy",
+        currency_code: "EUR"
+      })
+
+    {:ok, %{transaction: tx}} =
+      Ecto.Multi.new()
+      |> Ecto.Multi.insert(:transaction, Transaction.import_changeset(%Transaction{}, attrs))
+      |> Journal.record(Actor.import_session(),
+        resource_type: "transaction",
+        operation: :create,
+        source: :transaction
+      )
+      |> Repo.transaction()
+
+    tx
+  end
+
   # User story (Sprint 23 V2, #957; board ux-design-2026-11-02-sprint23/01
   # ①b: the security preview takes the depot's section unchanged):
   # As the operator choosing whether two securities' equal bookings are
