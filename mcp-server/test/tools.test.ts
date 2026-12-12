@@ -336,7 +336,17 @@ describe("Portfolixir MCP tools", () => {
       assert.match(description, /as_of/);
       assert.match(description, /stale/);
       assert.match(description, /computation_basis/);
+      // S40 P2 (#1604): the period's money result rides the payload, so the
+      // agent reads it instead of subtracting it.
+      assert.match(description, /\bresult\b/);
     }
+
+    // S40 P2 (#1604): the portfolio tool says what result is and that it is
+    // the contribution read's totals.result.
+    assert.match(
+      performance?.description ?? "",
+      /result \(end_value - start_value - net_external_flows; contribution's totals\.result\)/
+    );
 
     // ADR-0046 (#572): the two benchmark tools require the benchmark selector
     // and document both comparisons, the excluded flows, the freshness pair,
