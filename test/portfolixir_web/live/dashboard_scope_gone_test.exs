@@ -156,4 +156,59 @@ defmodule PortfolixirWeb.DashboardScopeGoneTest do
 
     assert texts(after_delete, ~s([data-role="dashboard-scope-name"])) == ["Everything"]
   end
+
+  # User story (S40 closing act, G2's surface; #1602, R-026's dashboard form):
+  # As the operator who opened a dashboard on a view by its address,
+  # I want a widget control that changes no address to notice that the view
+  # was deleted in a second session,
+  # so that the page never shows two scopes side by side, nor a footer that
+  # names a view that no longer exists.
+  #
+  # Acceptance criteria:
+  # - After the view's delete, a tree switch in „Allokation“ (no address
+  #   change) reads the dashboard's default: every footer names
+  #   Everything, the allocation lists Everything's positions and the
+  #   bar's note says the view no longer exists.
+  test "a widget control after the view's delete reads the default, and says so",
+       %{conn: conn} do
+    %{alpha: alpha, view: view} = seed()
+    {:ok, board} = Dashboards.copy_template(Actor.owner_ui(), "allocation_targets", %{})
+
+    {:ok, lv, _html} = live(conn, "/dashboards/#{board.id}?scope=#{view.id}")
+    render_async(lv)
+    before = doc(lv)
+
+    footers = texts(before, ~s([data-role="widget-scope"]))
+    assert footers != []
+    assert Enum.all?(footers, &(&1 == "View Away view")), inspect(footers)
+    refute before |> Floki.find("#dashboard-allocation") |> Floki.text() =~ alpha.name
+
+    {:ok, _} = Buckets.delete_view(Actor.owner_ui(), view)
+
+    select = "#dashboard-allocation-allocation-classification"
+    [current] = before |> Floki.find(select <> " option[selected]") |> Floki.attribute("value")
+
+    other =
+      before
+      |> Floki.find(select <> " option")
+      |> Floki.attribute("value")
+      |> Enum.find(&(&1 != current))
+
+    lv
+    |> form(select <> "-form", %{"classification_id" => other})
+    |> render_change()
+
+    render_async(lv)
+    render_async(lv)
+    after_delete = doc(lv)
+
+    footers = texts(after_delete, ~s([data-role="widget-scope"]))
+    assert footers != []
+    assert Enum.all?(footers, &(&1 == "View Everything")), inspect(footers)
+    assert after_delete |> Floki.find("#dashboard-allocation") |> Floki.text() =~ alpha.name
+
+    assert texts(after_delete, ~s([data-role="dashboard-scope-gone"])) == [
+             "The selected view no longer exists · reads Everything"
+           ]
+  end
 end

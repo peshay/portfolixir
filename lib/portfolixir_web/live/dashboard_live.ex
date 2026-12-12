@@ -17,8 +17,9 @@ defmodule PortfolixirWeb.DashboardLive do
     dashboard reads the user's default view, Everything when none is set,
     as the Overview did; `?scope=` (a view's id, or `total`) picks another
     for this address only, never stored; the views are read again at each
-    address, so one deleted since reads the default and the bar says so
-    (S40 G2). An item's `settings.view_id`
+    address and as each read lands, so one deleted since reads the default
+    and the bar says so (S40 G2 and its closing act). An item's
+    `settings.view_id`
     overrides either for that widget; a view that no longer exists reads
     the dashboard's scope and the widget's footer says so (§2).
   * **The widgets.** Each item of the layout is drawn by its kind in the
@@ -209,19 +210,12 @@ defmodule PortfolixirWeb.DashboardLive do
         {:noreply, push_navigate(socket, to: "/")}
 
       board ->
-        # S40 G2 (#1602): the views are read again before the scope is
-        # resolved, so a view deleted in another session since the mount
-        # is no scope: the address's falls to the default, every widget
-        # reads again under it, and the bar says so.
-        views = Buckets.list_views()
-        own_view = own_view(board)
-        scope_id = scope_id(own_view, params, views)
+        {socket, scope_id} = resolve_scope(socket, board, params)
         {period, kept?} = address_period(params, socket, board)
 
         socket =
           socket
-          |> assign(views: views, scope_gone: address_scope_gone?(own_view, params, views))
-          |> assign(period: period, pin_error: nil, own_view: own_view)
+          |> assign(period: period, pin_error: nil)
           |> say_dropped_edit(board)
           |> first_arrival(Map.has_key?(params, "period"))
           |> show(board, scope_id)
@@ -577,6 +571,62 @@ defmodule PortfolixirWeb.DashboardLive do
   end
 
   defp address_scope_gone?(_own_view, _params, _views), do: false
+
+  # S40 G2 (#1602): the views are read again before the scope is resolved,
+  # so a view deleted in another session since the mount is no scope: the
+  # address's falls to the default, every widget reads again under it, and
+  # the bar says so. `handle_params/3` resolves it at each address,
+  # `ensure_scope/1` when a read lands.
+  defp resolve_scope(socket, board, params) do
+    views = Buckets.list_views()
+    own_view = own_view(board)
+
+    socket =
+      assign(socket,
+        views: views,
+        own_view: own_view,
+        scope_gone: address_scope_gone?(own_view, params, views)
+      )
+
+    {socket, scope_id(own_view, params, views)}
+  end
+
+  # S40 closing act (#1602): a view the page reads can be deleted while the
+  # page is open and no address changes — while the first reads run, or
+  # before a widget control (the allocation's tree, the crash universe)
+  # starts one. Each read that lands checks that the dashboard's scope and
+  # every item's still exist; one that is gone resolves the scope again
+  # from the page's address, as `handle_params/3` does, and shows the
+  # dashboard under it from scratch, every widget read again.
+  defp ensure_scope(%{assigns: %{board: %{} = board}} = socket) do
+    case read_view_ids(socket) do
+      [] ->
+        socket
+
+      ids ->
+        existing = MapSet.new(Buckets.list_views(), & &1.id)
+
+        if Enum.all?(ids, &MapSet.member?(existing, &1)) do
+          socket
+        else
+          {socket, scope_id} = resolve_scope(socket, board, address_params(socket))
+          socket |> assign(:load_key, nil) |> show(board, scope_id)
+        end
+    end
+  end
+
+  defp ensure_scope(socket), do: socket
+
+  defp read_view_ids(%{assigns: %{scope_id: scope_id, items: items}}) do
+    [scope_id | Enum.map(items, & &1.scope)]
+    |> Enum.reject(&is_nil/1)
+    |> Enum.uniq()
+  end
+
+  defp address_params(%{assigns: %{page_address: address}}) when is_binary(address),
+    do: URI.decode_query(URI.parse(address).query || "")
+
+  defp address_params(_socket), do: %{}
 
   defp show(socket, board, scope_id) do
     key = {board.key, scope_id, board.dashboard && board.dashboard.lock_version}
@@ -1321,13 +1371,14 @@ defmodule PortfolixirWeb.DashboardLive do
 
     case state do
       :superseded ->
-        {:noreply, socket}
+        {:noreply, ensure_scope(socket)}
 
       :current ->
         {:noreply,
          socket
          |> update(:reads, &MapSet.delete(&1, name))
-         |> update(:asked, &Map.delete(&1, name))}
+         |> update(:asked, &Map.delete(&1, name))
+         |> ensure_scope()}
     end
   end
 
