@@ -4124,9 +4124,9 @@ const declaredTools: DeclaredTool[] = [
     "portfolixir.securities.merge_preview",
     "Preview a security merge",
     "Preview merging a security (id, the source — a duplicate) into another of the same currency (target_id, the " +
-      "one to keep) — a read that writes nothing (ADR-0050 §9, §10). Answers the plan_digest " +
+      "one to keep) — writes nothing. Answers the plan_digest " +
       "portfolixir.securities.merge takes; both securities (identifiers, split events, booking count); the guards; " +
-      "key_equal_pairs (a source booking equal to a target one in day, kind, depot, cash account and " +
+      "key_equal_pairs (a source booking equal to a target one in day, kind, depot, cash account, " +
       "amounts); splits that collapse or move, and split events after; position_buckets per depot; quotes " +
       "(source_count; moved_count, the source's on dates the target lacks; collision_count, dates both have, the " +
       "target's wins; manual_collisions, typed by hand, with both closes); " +
@@ -4141,7 +4141,7 @@ const declaredTools: DeclaredTool[] = [
       "cost_basis, avg_cost and realized_result (moving-average) of both before and of the target after " +
       "(positions_basis); fifo_realized, the FIFO realized gains the app reads, which pooling both queues " +
       "restates: per close year source, target, after and change, open_lots' cost alike, unavailable_trades, unchanged (no realized amount and no open cost moves; which lot a sale closes " +
-      "may), fifo_basis; " +
+      "may), fifo_basis (names realized_base_source); " +
       "rounding_differences; the cash accounts a collapsed booking changes; flow_changes as in the depot " +
       "preview (removed, boundary_removed, absorbed; flow_basis). Show both outcomes; the " +
       "operator chooses. Decimals: strings. A pair that " +

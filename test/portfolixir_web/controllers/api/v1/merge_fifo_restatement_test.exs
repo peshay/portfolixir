@@ -11,6 +11,7 @@ defmodule PortfolixirWeb.Api.V1.MergeFifoRestatementTest do
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
+  alias Portfolixir.Fx
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios
 
@@ -123,6 +124,111 @@ defmodule PortfolixirWeb.Api.V1.MergeFifoRestatementTest do
 
     [%{"year" => 2025, "total" => year_total}] = after_merge["annual"]
     assert Decimal.equal?(dec(year_total), dec(year["after"]))
+  end
+
+  # User story (#1523, R-017; the ADR-0015 amendment's note of 2026-10-31):
+  # As the agent previewing a security merge whose source holds a franc
+  # share imported from a euro account and sold through the booking form,
+  # while the franc moved against the euro,
+  # I want the preview's basis to name both paths of the realized-gains
+  # read,
+  # so that I look for the euro figure the read answers (the cash the two
+  # bookings moved) and not for the franc result converted at the sale's
+  # date.
+  #
+  # Acceptance criteria (exact Decimal expectations, risk-tier; the franc
+  # world of closed_trade_currency_test.exs on a duplicate security):
+  # - The preview's after-figure, 153.39 CHF to the cent, equals the trades
+  #   read's realized_pnl_abs after the apply.
+  # - The realized-gains read after the apply reads realized_base 150.90
+  #   EUR and realized_base_source settlement_legs, not 161.46 EUR.
+  # - fifo_basis names both paths and the field that says which: today it
+  #   names one ("converts them at each close date").
+  # - No figure of the preview changes.
+  test "security merge: the basis names both paths of the realized-gains read (franc world)",
+       ctx do
+    {:ok, _} =
+      [{~D[2026-07-11], "0.94"}, {~D[2026-10-21], "0.95"}]
+      |> Enum.map(fn {date, rate} ->
+        %{base_currency: "EUR", quote_currency: "CHF", date: date, rate: rate, source: "manual"}
+      end)
+      |> Fx.upsert_many()
+
+    depot = depot!(ctx, "Franc Depot")
+    source = franc_security!()
+    target = franc_security!()
+
+    # The imported buy: in the account's currency, its legs beside it.
+    franc_trade!(ctx, depot, source,
+      type: "buy",
+      date: ~D[2026-07-11],
+      quantity: "20",
+      price: "50",
+      fees: "4",
+      currency_code: "EUR",
+      security_amount: "940",
+      settlement_amount: "1000",
+      settlement_fx_rate: "1.063830",
+      gross_amount: "1004"
+    )
+
+    # The booking-form sale in francs, settled in euros.
+    franc_trade!(ctx, depot, source,
+      type: "sell",
+      date: ~D[2026-10-21],
+      quantity: "20",
+      price: "55",
+      fees: "3.00",
+      currency_code: "CHF",
+      security_amount: "1100",
+      settlement_amount: "1157.90",
+      settlement_fx_rate: Decimal.div(Decimal.new("1157.90"), Decimal.new("1100")),
+      gross_amount: "1154.90"
+    )
+
+    # The duplicate holds a later lot of its own, so the merge has two sides.
+    franc_trade!(ctx, depot, target,
+      type: "buy",
+      date: ~D[2026-11-02],
+      quantity: "5",
+      price: "60",
+      currency_code: "CHF",
+      security_amount: "300",
+      settlement_amount: "315.00",
+      settlement_fx_rate: Decimal.div(Decimal.new("315.00"), Decimal.new("300")),
+      gross_amount: "315.00"
+    )
+
+    preview = security_preview!(ctx, source, target)
+    fifo = preview["outcome_by_collapse_key_equal"]["false"]["fifo_realized"]
+
+    assert [%{"year" => 2026, "currency_code" => "CHF"} = year] = fifo["years"]
+    assert Decimal.equal?(Decimal.round(dec(year["after"]), 2), dec("153.39"))
+
+    basis = preview["fifo_basis"]
+
+    for phrase <- ["realized_base_source", "settlement_legs", "close_date_rate"] do
+      assert basis =~ phrase, "fifo_basis names no #{phrase}: #{basis}"
+    end
+
+    refute basis =~ "converts them at each close date"
+
+    apply_security_merge!(ctx, source, target, preview)
+
+    [closed] =
+      ctx.api
+      |> get("/api/v1/securities/#{target.id}/trades")
+      |> json_response(200)
+      |> get_in(["data", "closed_trades"])
+
+    assert Decimal.equal?(dec(closed["realized_pnl_abs"]), dec(year["after"]))
+
+    row =
+      realized!(ctx)["trades"]
+      |> Enum.find(&(&1["security_id"] == target.id))
+
+    assert Decimal.equal?(dec(row["realized_base"]), dec("150.90"))
+    assert row["realized_base_source"] == "settlement_legs"
   end
 
   # User story (#1585; ADR-0050 §16 invariant 12, ADR-0004's amendment of
@@ -609,6 +715,35 @@ defmodule PortfolixirWeb.Api.V1.MergeFifoRestatementTest do
         price: price,
         currency_code: "EUR"
       })
+
+    tx
+  end
+
+  defp franc_security! do
+    {:ok, security} =
+      Catalog.create_security(Actor.owner_ui(), %{
+        name: "Lakeside Turbines AG",
+        currency_code: "CHF",
+        asset_class: "equity"
+      })
+
+    security
+  end
+
+  defp franc_trade!(ctx, depot, security, opts) do
+    {:ok, tx} =
+      Ledger.create_transaction(
+        Actor.owner_ui(),
+        Map.merge(
+          %{
+            portfolio_id: ctx.portfolio.id,
+            securities_account_id: depot.id,
+            cash_account_id: ctx.cash.id,
+            security_id: security.id
+          },
+          Map.new(opts)
+        )
+      )
 
     tx
   end
