@@ -79,6 +79,8 @@ defmodule PortfolixirWeb.SecuritiesLive do
   # S29 H8 (ADR-0060 §11): the range „Zyklus“, offered only while cycles are
   # on; its dates come from the cycles read (`CycleChart.cycle_range/1`).
   @cycle_range "CYCLE"
+  # The moving averages the chart offers, each a toggle pill.
+  @ma_windows [30, 50, 200]
 
   @tabs ~w(overview chart transactions trades quotes holdings classifications research news predictions events)
   @default_tab "overview"
@@ -179,6 +181,8 @@ defmodule PortfolixirWeb.SecuritiesLive do
      |> assign(:cycle_range, @cycle_range)
      |> assign(:detail_chain_read, nil)
      |> assign(:detail_quotes, [])
+     # S40 S2: the averages' series, cut to the closes the chart draws.
+     |> assign(:detail_ma_series, %{})
      # T-9 (Sprint 17 V2, G3-A): the selected security's manual quotes over
      # its whole history, whether the sync can refill a released day, the
      # release dialog, and its result in the Quotes tab.
@@ -1432,14 +1436,21 @@ defmodule PortfolixirWeb.SecuritiesLive do
               >
                 <%= gettext("Show notes") %>
               </button>
-              <%= for window <- [30, 50, 200] do %>
+              <%!-- S40 S2 (#1529): an average the stored history is too
+                   short for is not drawn on any range; its pill is not
+                   pressed and says why, as the percent pill does in the
+                   privacy mode. --%>
+              <%= for window <- ma_windows() do %>
+                <% not_drawn = ma_not_drawn(@detail_ma_series[window]) %>
                 <button
                   type="button"
                   id={"toggle-ma-#{window}"}
                   phx-click="toggle_detail_ma"
                   phx-value-window={window}
-                  class={["chart-toggle", @detail_ma[window] && "is-active"]}
-                  aria-pressed={to_string(@detail_ma[window])}
+                  class={["chart-toggle", (@detail_ma[window] and is_nil(not_drawn)) && "is-active"]}
+                  aria-pressed={to_string(@detail_ma[window] and is_nil(not_drawn))}
+                  disabled={not_drawn != nil}
+                  title={not_drawn}
                 >
                   MA<%= window %>
                 </button>
@@ -1509,6 +1520,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
               @detail_quotes,
               @detail_cost_series,
               @detail_ma,
+              @detail_ma_series,
               @detail_cost_basis?,
               @detail_split_events
             ) %>
@@ -4242,13 +4254,14 @@ defmodule PortfolixirWeb.SecuritiesLive do
   # columns instead of an empty cell (E17 UX review, finding 8).
   defp depot_name(_), do: "—"
 
-  defp build_chart_overlays(quotes, cost_series, ma_toggles, cost_basis?, split_events) do
+  defp build_chart_overlays(quotes, cost_series, ma_toggles, ma_series, cost_basis?, split_events) do
+    # S40 S2: the engine's decimals become floats here, at the chart's edge.
     ma_overlays =
-      for {window, true} <- ma_toggles do
+      for {window, true} <- ma_toggles, %{points: points} <- [ma_series[window]] do
         %{
           class: "chart-ma-#{window}",
           label: "MA#{window}",
-          points: moving_average(quotes, window)
+          points: Enum.map(points, &%{date: &1.date, value: Decimal.to_float(&1.value)})
         }
       end
 
@@ -4266,22 +4279,47 @@ defmodule PortfolixirWeb.SecuritiesLive do
     Enum.reject(ma_overlays ++ cost_basis_overlays, &(&1.points == []))
   end
 
-  defp moving_average(quotes, window) when window > 0 do
-    quotes
-    |> Enum.with_index()
-    |> Enum.reduce({[], []}, fn {q, idx}, {windowed, acc} ->
-      windowed = [Decimal.to_float(q.close) | windowed] |> Enum.take(window)
+  # S40 S2 (#1529, R-025; ADR-0047, amendment of 2026-12-12, point 2): a
+  # moving average is the engine's series over the whole stored history, by
+  # the rule of the grid's `sma_n`, so its last point is that figure. The
+  # page cuts it to the closes the chart draws; the closes before them are
+  # read by the engine only and never enter `@detail_quotes`, which the
+  # price line, the percent view, the Overview's chart and the Quotes tab
+  # read too.
+  defp load_ma_series(security_id, quotes) do
+    case SecurityMetrics.sma_series(security_id, @ma_windows) do
+      {:ok, series} ->
+        Map.new(series, fn {window, read} ->
+          {window, %{read | points: cut_to_drawn(read.points, quotes)}}
+        end)
 
-      if length(windowed) == window do
-        avg = Enum.sum(windowed) / window
-        {windowed, [%{date: q.date, value: avg, idx: idx} | acc]}
-      else
-        {windowed, acc}
-      end
-    end)
-    |> elem(1)
-    |> Enum.reverse()
+      {:error, :not_found} ->
+        %{}
+    end
   end
+
+  defp cut_to_drawn(_points, []), do: []
+
+  defp cut_to_drawn(points, [first | _] = quotes) do
+    last = List.last(quotes)
+
+    Enum.filter(points, fn %{date: date} ->
+      Date.compare(date, first.date) != :lt and Date.compare(date, last.date) != :gt
+    end)
+  end
+
+  defp ma_windows, do: @ma_windows
+
+  defp ma_not_drawn(%{observations: count, required: required}) when count < required,
+    do:
+      ngettext(
+        "Not drawn: %{required} closes needed, %{count} close stored.",
+        "Not drawn: %{required} closes needed, %{count} closes stored.",
+        count,
+        required: required
+      )
+
+  defp ma_not_drawn(_read), do: nil
 
   # S35 F1 (#1515, R-009; ADR-0028 §3, its note of 2026-12-04): the line is
   # the Ledger's average-cost series (`Ledger.average_cost_series/2`), the
@@ -6187,7 +6225,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
 
   def handle_event("toggle_detail_ma", %{"window" => window_str}, socket) do
     case LiveParam.integer(window_str, 30..200) do
-      window when window in [30, 50, 200] ->
+      window when window in @ma_windows ->
         {:noreply, update(socket, :detail_ma, &Map.update!(&1, window, fn b -> !b end))}
 
       _ ->
@@ -7033,6 +7071,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
     |> assign(:detail_chain_hosts, nil)
     |> assign(:detail_axis, nil)
     |> assign(:detail_quotes, [])
+    |> assign(:detail_ma_series, %{})
     |> assign(:detail_manual, nil)
     |> assign(:detail_sync_adapter?, false)
     |> assign(:detail_series_basis, :empty)
@@ -7133,6 +7172,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
 
     socket
     |> assign(:detail_quotes, quotes)
+    |> assign(:detail_ma_series, load_ma_series(id, quotes))
     # T-9 (Sprint 17 V2, G3-A): the note counts the whole history, not the
     # chart's range; the stretches are the dialog's to read.
     |> assign(:detail_manual, Quotes.manual_summary(id, stretches: 1))
