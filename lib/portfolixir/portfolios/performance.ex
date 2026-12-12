@@ -2112,7 +2112,7 @@ defmodule Portfolixir.Portfolios.Performance do
           end_date: chunk_last.date,
           start_value: prev.value,
           end_value: chunk_last.value,
-          ttwror: slice_ttwror(prev.cumulative_ttwror, chunk_last.cumulative_ttwror),
+          ttwror: slice_return(prev.cumulative_ttwror, chunk_last.cumulative_ttwror),
           net_flows: Enum.reduce(chunk, @zero, &Decimal.add(&1.flow, &2))
         }
 
@@ -2125,12 +2125,90 @@ defmodule Portfolixir.Portfolios.Performance do
   defp slice_key(date, :year), do: date.year
   defp slice_key(date, :month), do: {date.year, date.month}
 
-  defp slice_ttwror(start_cum, end_cum) do
+  @doc """
+  A slice's own return chained out of two cumulative returns,
+  `(1 + c_end) / (1 + c_start) − 1`, or `nil` when the growth base
+  `1 + c_start` is zero. The one rule both columns of the chart's data
+  table use: the row's TTWROR out of the cumulative TTWROR
+  (`table_slices/2`), and the benchmark's return out of the comparison's
+  `cumulative_return` (`benchmark_slices/2`; ADR-0046's amendment of
+  2026-12-12, point 3).
+  """
+  @spec slice_return(Decimal.t(), Decimal.t()) :: Decimal.t() | nil
+  def slice_return(%Decimal{} = start_cum, %Decimal{} = end_cum) do
     base = Decimal.add(@one, start_cum)
 
     if Decimal.compare(base, @zero) == :eq,
       do: nil,
       else: @one |> Decimal.add(end_cum) |> Decimal.div(base) |> Decimal.sub(@one)
+  end
+
+  @doc """
+  The benchmark's column of the chart's data table (S40 V1, #1527, R-023;
+  ADR-0046's amendment of 2026-12-12, point 3): for each slice of
+  `table_slices/2`, the benchmark's return over that slice, chained out of
+  the comparison's bought-once `cumulative_return` by `slice_return/2`,
+  the rule the row's TTWROR uses.
+
+  `comparison` is a `Benchmark.compare/3` answer: its
+  `bought_once.series` (`cumulative_return` against the close of
+  `window.rebase_day`), `window` and `requested_window`. A slice opens at
+  the close before it (the previous slice's last day; the first slice the
+  day before its first day), as `table_slices/2` opens it.
+
+  Answers one entry per slice, in order: `nil` where the slice ends before
+  the benchmark's first close (or the comparison covers no window), else
+  `%{return:, since:}`: `return` the slice's return (`nil` where a day it
+  needs is missing from the series), `since` the benchmark's first close
+  when the benchmark is late (its covered window starts after the
+  requested one) and the slice opens before that close, so the figure is
+  counted from it, else `nil`. All `Decimal`; nothing is stored and no
+  payload carries it (point 4).
+  """
+  @spec benchmark_slices([map()], map()) :: [
+          nil | %{return: Decimal.t() | nil, since: Date.t() | nil}
+        ]
+  def benchmark_slices([], _comparison), do: []
+
+  def benchmark_slices(slices, %{window: %{rebase_day: nil}}),
+    do: Enum.map(slices, fn _ -> nil end)
+
+  def benchmark_slices(
+        [first | _] = slices,
+        %{window: window, bought_once: %{series: series}} = comparison
+      ) do
+    rebase = window.rebase_day
+    late? = Date.compare(window.start_date, comparison.requested_window.start_date) == :gt
+    by_date = Map.new(series, &{&1.date, &1.cumulative_return})
+
+    {cells, _last_end} =
+      Enum.map_reduce(slices, Date.add(first.first_date, -1), fn slice, opening ->
+        {benchmark_slice(slice, opening, rebase, late?, by_date), slice.end_date}
+      end)
+
+    cells
+  end
+
+  defp benchmark_slice(slice, opening, rebase, late?, by_date) do
+    if Date.compare(slice.end_date, rebase) == :lt do
+      nil
+    else
+      {start_cum, since} =
+        case Date.compare(opening, rebase) do
+          :gt -> {level_on(by_date, rebase, opening), nil}
+          :eq -> {@zero, nil}
+          :lt -> {@zero, if(late?, do: rebase)}
+        end
+
+      end_cum = level_on(by_date, rebase, slice.end_date)
+      %{return: start_cum && end_cum && slice_return(start_cum, end_cum), since: since}
+    end
+  end
+
+  # The benchmark's cumulative return on a day: 0 on the rebase day, whose
+  # close it is counted against, else the series' figure (nil if missing).
+  defp level_on(by_date, rebase, day) do
+    if Date.compare(day, rebase) == :eq, do: @zero, else: Map.get(by_date, day)
   end
 
   @doc """

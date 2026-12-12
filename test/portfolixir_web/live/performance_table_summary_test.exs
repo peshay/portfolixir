@@ -154,4 +154,155 @@ defmodule PortfolixirWeb.PerformanceTableSummaryTest do
                table |> Floki.raw_html() |> summary_rows()
     end
   end
+
+  # -- S40 V1 (#1527, R-023; #1526, R-022 the table) ---------------------------
+
+  # Board 01's two worlds, synthetic, in the last quarter of 2025, read
+  # over the year 2025 on both surfaces.
+  defp flagged_security!(name, ticker) do
+    security = WorldFixtures.create_security!(name: name, ticker: ticker, currency: "EUR")
+
+    {:ok, security} =
+      Portfolixir.Catalog.update_security(Portfolixir.Actor.owner_ui(), security, %{
+        is_benchmark: true
+      })
+
+    security
+  end
+
+  # ① The portfolio holds only the benchmark: 1,000 in October, +10 % in
+  # November and in December.
+  defp only_holding_world do
+    Portfolixir.Classifications.ensure_builtins()
+    world = WorldFixtures.base_world(name: "Nordlicht only", currency: "EUR")
+    bench = flagged_security!("Nordlicht Welt ETF", "NLWE")
+
+    WorldFixtures.put_quotes!(bench, [
+      {~D[2025-10-01], "100"},
+      {~D[2025-11-28], "110"},
+      {~D[2025-12-31], "121"}
+    ])
+
+    WorldFixtures.deposit!(world, "1000", ~D[2025-10-01], [])
+    WorldFixtures.buy!(world, bench, quantity: "10", price: "100", date: ~D[2025-10-01])
+    bench
+  end
+
+  # ② A benchmark first quoted on 28 November, when the portfolio stands
+  # at +5 %; both make +10 % after it.
+  defp late_benchmark_world do
+    Portfolixir.Classifications.ensure_builtins()
+    world = WorldFixtures.base_world(name: "Nordlicht late", currency: "EUR")
+    held = WorldFixtures.create_security!(name: "Fjord Fonds", ticker: "FJRD", currency: "EUR")
+    bench = flagged_security!("Nordlicht Welt ETF", "NLWE")
+
+    WorldFixtures.put_quotes!(held, [
+      {~D[2025-10-01], "100"},
+      {~D[2025-11-28], "105"},
+      {~D[2025-12-31], "115.5"}
+    ])
+
+    WorldFixtures.put_quotes!(bench, [{~D[2025-11-28], "50"}, {~D[2025-12-31], "55"}])
+    WorldFixtures.deposit!(world, "1000", ~D[2025-10-01], [])
+    WorldFixtures.buy!(world, held, quantity: "10", price: "100", date: ~D[2025-10-01])
+    bench
+  end
+
+  # Each surface's table, as the operator opens it: Wealth over the year
+  # 2025, and the section on a dashboard over the same year.
+  defp both_tables(conn, bench) do
+    choice = "benchmark[]=security:#{bench.id}"
+
+    {:ok, _dashboard} =
+      Portfolixir.Dashboards.create_dashboard(Portfolixir.Actor.owner_ui(), %{
+        "name" => "V1",
+        "layout" => [%{"kind" => "performance", "size" => "row", "col" => 1, "row" => 1}]
+      })
+
+    conn = get(conn, "/portfolio?" <> choice)
+    {:ok, wealth, _html} = live(conn, "/portfolio?year=2025&" <> choice)
+    render_async(wealth)
+    {:ok, dashboard, _html} = live(conn, "/?period=year:2025&" <> choice)
+    render_async(dashboard)
+
+    [
+      wealth |> element("#portfolio-performance [data-role='perf-summary-table']") |> render(),
+      dashboard
+      |> element(
+        "#dashboard-performance-section [data-form='wide'] [data-role='perf-summary-table']"
+      )
+      |> render()
+    ]
+  end
+
+  # The rows as {label, TTWROR, the benchmark's figure, its „from“ line}.
+  defp benchmark_rows(table) do
+    table
+    |> Floki.parse_fragment!()
+    |> Floki.find("tbody tr")
+    |> Enum.map(fn row ->
+      cells = Floki.find(row, "td")
+      bench = Enum.at(cells, 5)
+      since = bench |> Floki.find("[data-role='bench-since']") |> Floki.text() |> String.trim()
+      figure = bench |> Floki.find("[data-role='bench-return']") |> Floki.text() |> String.trim()
+      figure = if figure == "", do: bench |> Floki.text() |> String.trim(), else: figure
+
+      {cells |> hd() |> Floki.text() |> String.trim(),
+       cells |> Enum.at(3) |> Floki.text() |> String.trim(), figure, since}
+    end)
+  end
+
+  # User story (S40 V1; ADR-0046's amendment of 2026-12-12, point 3;
+  # board 01 ① A):
+  # As the operator reading „Daten als Tabelle“ beside a benchmark,
+  # I want the benchmark's column to print its return over the row,
+  # so that the row does not set a month beside a quarter.
+  #
+  # Acceptance criteria:
+  # - With the benchmark as the only holding, every row prints the same
+  #   figure in both columns, on Wealth and on the dashboard's section:
+  #   December reads +10.0% beside +10.0%, where it read +21.0%.
+  test "the benchmark as the only holding reads the row's TTWROR on both surfaces", %{
+    conn: conn
+  } do
+    bench = only_holding_world()
+
+    for table <- both_tables(conn, bench) do
+      assert [
+               {"2025-10", "0.0%", "0.0%", ""},
+               {"2025-11", "+10.0%", "+10.0%", ""},
+               {"2025-12", "+10.0%", "+10.0%", ""}
+             ] = Enum.take(benchmark_rows(table), -3)
+    end
+  end
+
+  # Acceptance criteria (S40 V1; board 01 ② A):
+  # - A benchmark first quoted on 28 November: October prints „—“;
+  #   November counts from that close, 0.0%, and says „from 2025-11-28“
+  #   under the figure (it printed the portfolio's +5.0%); December prints
+  #   its own slice, +10.0% (it printed the drawn +15.5%); on both
+  #   surfaces, and in German „ab 28.11.2025“.
+  test "a late benchmark prints no figure before its first close and names it after", %{
+    conn: conn
+  } do
+    bench = late_benchmark_world()
+
+    for table <- both_tables(conn, bench) do
+      assert [
+               {"2025-10", "0.0%", "—", ""},
+               {"2025-11", "+5.0%", "0.0%", "from 2025-11-28"},
+               {"2025-12", "+10.0%", "+10.0%", ""}
+             ] = Enum.take(benchmark_rows(table), -3)
+    end
+
+    german =
+      PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
+        build_conn(),
+        "portfolixir_locale",
+        "de"
+      )
+
+    [wealth, _dashboard] = both_tables(german, bench)
+    assert {"11.2025", _ttwror, "0,0%", "ab 28.11.2025"} = Enum.at(benchmark_rows(wealth), -2)
+  end
 end
