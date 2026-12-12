@@ -1,0 +1,88 @@
+/* Board styles for the Sprint 40 planning set. The colours, the type, the
+   tables, the notes and the Overview's tiles come from the app's own
+   stylesheet (priv/static/app.css, linked by each page); what stands here
+   is the boards' chrome and the frame a drawn surface sits in. */
+body.board {
+  margin: 0;
+  padding: 28px 32px 56px;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans, "Inter", system-ui, sans-serif);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.board h1 { font-size: 22px; margin: 0 0 6px; }
+.board h2 { font-size: 17px; margin: 34px 0 6px; }
+.board h2 small { font-weight: 400; color: var(--color-text-muted); font-size: 13px; margin-left: 8px; }
+.board p.lead { max-width: 980px; color: var(--color-text-muted); margin: 0 0 14px; }
+.board .syn {
+  display: inline-block; font-size: 10px; letter-spacing: 0.06em; font-weight: 700;
+  padding: 2px 8px; border-radius: 999px; vertical-align: middle; margin-left: 8px;
+  background: var(--color-warning-soft); color: var(--color-warning, #b45309);
+}
+.board .rec {
+  border: 1px solid var(--color-accent); border-left-width: 4px; border-radius: 8px;
+  background: var(--color-accent-soft); padding: 12px 16px; max-width: 1180px; margin: 14px 0 8px;
+}
+.board .rec b { color: var(--color-text); }
+.board .cols { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
+.board figure { margin: 0; }
+.board figcaption {
+  font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; font-weight: 700;
+  color: var(--color-text-muted); margin: 0 0 6px;
+}
+.board figcaption.pick { color: var(--color-accent); }
+.board figure img { display: block; border: 1px solid var(--color-border); border-radius: 10px; }
+.board .frame {
+  border: 1px solid var(--color-border-strong); border-radius: 16px; padding: 10px;
+  background: var(--color-bg);
+}
+html[data-theme="dark"] .only-light, html[data-theme="light"] .only-dark { display: none; }
+.board ol.notes { max-width: 1040px; padding: 0; margin: 14px 0; list-style: none; counter-reset: n; }
+.board ol.notes li { counter-increment: n; position: relative; padding-left: 34px; margin: 0 0 8px; }
+.board ol.notes li::before {
+  content: counter(n); position: absolute; left: 0; top: 0; width: 22px; height: 22px;
+  border-radius: 50%; background: var(--color-danger); color: #fff; font-size: 12px; font-weight: 700;
+  display: grid; place-items: center;
+}
+.board ol.notes.ok li::before { background: var(--color-positive); color: var(--color-on-accent); }
+.board table.facts { border-collapse: collapse; max-width: 1180px; width: 100%; font-size: 13px; margin: 8px 0 14px; }
+.board table.facts th {
+  text-align: left; font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase;
+  color: var(--color-text-muted); background: var(--color-bg-muted); padding: 6px 10px;
+}
+.board table.facts td { padding: 7px 10px; border-bottom: 1px solid var(--color-border); vertical-align: top; }
+.board .mut { color: var(--color-text-muted); }
+.board .rec ul { margin: 6px 0 0; padding-left: 18px; }
+.board .opt { width: 600px; }
+.board .opt.wide { width: 880px; }
+.board .opt .frame { padding: 14px 16px; background: var(--color-bg-elevated); }
+.board .opt p.say { font-size: 13px; color: var(--color-text-muted); margin: 8px 2px 0; max-width: 60ch; }
+.board .opt p.say b { color: var(--color-text); }
+.board .frame .data-table { width: 100%; font-size: 13px; }
+.board .frame .data-table small { color: var(--color-text-muted); margin-left: 3px; }
+.board .frame .purpose { font-size: 13px; color: var(--color-text-muted); margin: 0 0 8px; }
+.board .frame .data-note { margin-top: 10px; font-size: 13px; }
+.board .frame .overview-metrics { margin: 0; }
+.board .sub { display: block; font-size: 11px; color: var(--color-text-muted); font-weight: 400; }
+.board .wrong { outline: 2px solid var(--color-danger); outline-offset: -2px; border-radius: 4px; }
+.board .right { outline: 2px solid var(--color-positive); outline-offset: -2px; border-radius: 4px; }
+/* The chart with its tooltip, drawn. */
+.plotbox { position: relative; height: 210px; border-bottom: 1px solid var(--chart-rule, var(--color-border)); margin: 4px 0 6px; }
+.plotbox svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.plotbox .hair { position: absolute; top: 0; bottom: 0; left: 78%; width: 1px; background: var(--color-border-strong); }
+.plotbox .tip {
+  position: absolute; left: 14%; top: 8px; width: 60%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px;
+  background: var(--color-bg); border: 1px solid var(--color-border-strong); font-size: 12.5px; line-height: 1.5;
+  font-variant-numeric: tabular-nums; box-shadow: 0 6px 18px rgb(0 0 0 / 0.25);
+}
+.plotbox .tip .d { color: var(--color-text-muted); font-size: 11.5px; }
+.plotbox .tip .r { display: flex; justify-content: space-between; gap: 10px; }
+.plotbox .tip .r i { font-style: normal; color: var(--color-text-muted); }
+.plotbox .tip .r b { font-weight: 600; }
+.lg { display: flex; gap: 16px; font-size: 12px; color: var(--color-text-muted); }
+.lg i { display: inline-block; width: 14px; height: 2px; vertical-align: middle; margin-right: 5px; background: var(--chart-series, var(--color-accent)); }
+.lg i.b { background: var(--color-text-muted); }
+.board .frame .data-table td, .board .frame .data-table th { white-space: nowrap; }
+.plotbox .tip .r.wrong, .plotbox .tip .r.right { padding: 0 4px; margin: 0 -4px; }
+.board .overview-metric.wrong, .board .overview-metric.right { padding: 4px 6px; }
