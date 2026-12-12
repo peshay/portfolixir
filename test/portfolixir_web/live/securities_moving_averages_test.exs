@@ -161,6 +161,43 @@ defmodule PortfolixirWeb.SecuritiesMovingAveragesTest do
     refute fifty =~ "disabled"
   end
 
+  # S40 closing act (edge-case lens): a range that ends before an
+  # average's n-th close draws none of it, though the history is long
+  # enough; the pill says so as the young security's does.
+  #
+  # Acceptance criteria:
+  # - On 120 daily closes, a custom range from the first close to 30 days
+  #   later draws no MA50, and the MA50 pill is not pressed, is disabled
+  #   and names the day of the 50th close.
+  # - Back on MAX, the MA50 pill is pressed again and draws its line.
+  test "a range that ends before the 50th close says so on the pill", %{conn: conn} do
+    security = create_security!(name: "Short Range Co", ticker: "SRC")
+    seed_series!(security.id, 120)
+    first = Date.add(Clock.today(), -119)
+    fiftieth = Date.add(first, 49)
+
+    {:ok, view, _html} = live(conn, "/securities/#{security.id}?tab=chart")
+
+    html =
+      view
+      |> form("#detail-custom-range", %{
+        "from" => Date.to_iso8601(first),
+        "to" => Date.to_iso8601(Date.add(first, 30))
+      })
+      |> render_submit()
+
+    assert polyline_points(html, "chart-ma-50") == []
+
+    pill = view |> element("#toggle-ma-50") |> render()
+    assert pill =~ ~s(aria-pressed="false")
+    assert pill =~ "disabled"
+    assert pill =~ "Not drawn on this range: the 50th close is #{Format.date(fiftieth)}."
+
+    html = chart_on(view, "MAX")
+    assert [_line] = polyline_points(html, "chart-ma-50")
+    assert view |> element("#toggle-ma-50") |> render() =~ ~s(aria-pressed="true")
+  end
+
   defp range_dates(range) do
     today = Clock.today()
 
