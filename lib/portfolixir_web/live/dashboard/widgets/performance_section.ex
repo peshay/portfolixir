@@ -389,12 +389,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
         zero_line?: zero_line?,
         aria_label: aria_label,
         currency_code: currency_code,
-        # The table's benchmark columns read the full overlays (UX-DR10).
-        overlay_lookups:
-          Enum.map(
-            assigns.overlays,
-            &{&1.label, Map.new(&1.points, fn p -> {p.date, p.fraction} end)}
-          )
+        # The table's benchmark columns (UX-DR10): each row's benchmark
+        # return, as the context chains it out of the comparison (S40 V1).
+        overlay_labels: Enum.map(assigns.overlays, & &1.label),
+        table_rows: table_rows(assigns.summary.rows, assigns.overlays)
       )
 
     ~H"""
@@ -460,15 +458,16 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
                 <th scope="col" class="num">
                   <%= gettext("Net flows (%{currency})", currency: @currency) %>
                 </th>
-                <%!-- One column per drawn overlay: the benchmark's cumulative
-                     return at the slice's end, as plotted (UX-DR10). --%>
-                <th :for={{label, _lookup} <- @overlay_lookups} scope="col" class="num">
+                <%!-- One column per drawn overlay: the benchmark's return
+                     over the row, by the rule of the row's TTWROR (UX-DR10;
+                     ADR-0046's amendment of 2026-12-12, point 3). --%>
+                <th :for={label <- @overlay_labels} scope="col" class="num">
                   <%= label %>
                 </th>
               </tr>
             </thead>
             <tbody>
-              <tr :for={row <- @summary.rows}>
+              <tr :for={{row, cells} <- @table_rows}>
                 <td><%= row.label %></td>
                 <td class="num"><%= Format.money(row.start_value) %></td>
                 <td class="num"><%= Format.money(row.end_value) %></td>
@@ -476,9 +475,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
                   <%= if row.ttwror, do: "#{signed_percent(row.ttwror)}%", else: "—" %>
                 </td>
                 <td class="num"><%= Format.money(row.net_flows) %></td>
-                <td :for={{_label, lookup} <- @overlay_lookups} class="num">
-                  <%= overlay_cell(lookup, row.end_date) %>
-                </td>
+                <td :for={cell <- cells} class="num"><.overlay_cell cell={cell} /></td>
               </tr>
             </tbody>
           </table>
@@ -619,12 +616,38 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
     end)
   end
 
-  defp overlay_cell(lookup, date) do
-    case Map.get(lookup, date) do
-      %Decimal{} = fraction -> signed_percent(fraction) <> "%"
-      nil -> "—"
-    end
+  # Each row beside its benchmark cells, one per overlay, in the overlays'
+  # order: `Performance.benchmark_slices/2`'s answer for the overlay's
+  # comparison (S40 V1, #1527).
+  defp table_rows(rows, []), do: Enum.map(rows, &{&1, []})
+
+  defp table_rows(rows, overlays) do
+    columns = Enum.map(overlays, &Performance.benchmark_slices(rows, &1.comparison))
+
+    columns
+    |> Enum.zip_with(& &1)
+    |> then(&Enum.zip(rows, &1))
   end
+
+  attr(:cell, :any, required: true)
+
+  # The benchmark's figure for a row, or „—“ where the row ends before its
+  # first close; the first row a late benchmark reaches names that close
+  # under the figure, small, so a narrow cell keeps the figure on its own
+  # line (board 01 ① A; the plan's D-4 leaves the place to the session).
+  defp overlay_cell(%{cell: %{return: %Decimal{} = value, since: since}} = assigns) do
+    assigns = assign(assigns, value: value, since: since)
+
+    ~H"""
+    <span data-role="bench-return"><%= signed_percent(@value) %>%</span><span
+      :if={@since}
+      class="perf-cell-since"
+      data-role="bench-since"
+    ><%= gettext("from %{date}", date: Format.date(@since)) %></span>
+    """
+  end
+
+  defp overlay_cell(assigns), do: ~H"—"
 
   # The chart's accessible name carries the drawn benchmarks: the overlay
   # `<title>`s are unreachable inside `role="img"`.
@@ -655,7 +678,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
             %{
               class: "chart-benchmark-#{index}",
               label: comparison_name(comparison.benchmark),
-              points: points
+              points: points,
+              comparison: comparison
             }
           ]
       end

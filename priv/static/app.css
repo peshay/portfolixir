@@ -7117,6 +7117,15 @@ details[open] > .disclosure-summary .disclosure-chevron {
 .perf-data-table td.num {
   text-align: right;
 }
+/* S40 V1 (board 01 ① A): the first row a late benchmark reaches names the
+   close its figure counts from, on its own line under the figure, so a
+   narrow cell never breaks the figure from its sign. */
+.perf-data-table .perf-cell-since {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
 
 /* Filter chips (issue 414, DESIGN.md -> Amendment 2026-08-18 "Filter chips").
    Deliberately total inheritance: this IS the view-switcher pill with one

@@ -336,7 +336,7 @@ msgstr "Aktuelle Bestände prüfen"
 #: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:204
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:242
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:358
-#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:843
+#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:867
 #: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:178
 #: lib/portfolixir_web/live/dashboard_live.ex:5385
 #: lib/portfolixir_web/live/imports_live.ex:365
@@ -1497,7 +1497,7 @@ msgstr "Diese Ansicht ist noch nicht verfügbar."
 msgid "To"
 msgstr "Bis"
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:841
+#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:865
 #: lib/portfolixir_web/live/income_live.ex:833
 #: lib/portfolixir_web/live/income_live.ex:911
 #: lib/portfolixir_web/live/income_live.ex:1001
@@ -1934,7 +1934,7 @@ msgstr "Cash"
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:281
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:390
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:421
-#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:459
+#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:457
 #: lib/portfolixir_web/live/dashboard/widgets/summary_line.ex:118
 #: lib/portfolixir_web/live/portfolio/stacked_chart.ex:534
 #: lib/portfolixir_web/live/portfolio_live.ex:1755
@@ -1956,8 +1956,8 @@ msgstr "IRR"
 msgid "Period"
 msgstr "Zeitraum"
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:631
-#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:634
+#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:654
+#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:657
 #, elixir-autogen
 msgid "Cumulative TTWROR over time"
 msgstr "Kumulierte TTWROR über die Zeit"
@@ -2435,7 +2435,7 @@ msgstr "Jahresübersicht"
 msgid "No dividends or interest booked yet."
 msgstr "Noch keine Dividenden oder Zinsen gebucht."
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:451
+#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:449
 #: lib/portfolixir_web/live/income_live.ex:829
 #: lib/portfolixir_web/live/income_live.ex:906
 #: lib/portfolixir_web/live/income_live.ex:996
@@ -2587,7 +2587,7 @@ msgid "TTWROR info"
 msgstr "Info TTWROR"
 
 #: lib/portfolixir_web/live/dashboard/widgets/performance.ex:146
-#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:752
+#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:776
 #: lib/portfolixir_web/live/dashboard_live.ex:3141
 #: lib/portfolixir_web/live/portfolio_live.ex:1759
 #, elixir-autogen
@@ -3771,7 +3771,7 @@ msgid "Could not rename the plan"
 msgstr "Plan konnte nicht umbenannt werden"
 
 #: lib/portfolixir_web/live/dashboard/widgets/allocation.ex:555
-#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:440
+#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:438
 #: lib/portfolixir_web/live/dashboard/widgets/snapshot_comparison.ex:246
 #: lib/portfolixir_web/live/income_live.ex:1249
 #: lib/portfolixir_web/live/income_live.ex:1386
@@ -4995,8 +4995,8 @@ msgstr "Keine Treffer für die aktiven Filter."
 
 #: lib/portfolixir_web/live/dashboard/widgets/performance.ex:168
 #: lib/portfolixir_web/live/dashboard/widgets/performance.ex:327
-#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:786
-#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:803
+#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:810
+#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:827
 #: lib/portfolixir_web/live/dashboard_live.ex:4002
 #: lib/portfolixir_web/live/portfolio/contribution_table.ex:144
 #: lib/portfolixir_web/live/portfolio_live.ex:2273
@@ -5134,32 +5134,32 @@ msgstr "Nicht gelistet? Manuell eingeben"
 msgid "Recommended"
 msgstr "Empfohlen"
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:457
+#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:455
 #, elixir-autogen, elixir-format
 msgid "End value (%{currency})"
 msgstr "Endwert (%{currency})"
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:451
+#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:449
 #, elixir-autogen, elixir-format
 msgid "Month"
 msgstr "Monat"
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:461
+#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:459
 #, elixir-autogen, elixir-format
 msgid "Net flows (%{currency})"
 msgstr "Nettoflüsse (%{currency})"
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:447
+#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:445
 #, elixir-autogen, elixir-format
 msgid "Performance by period"
 msgstr "Wertentwicklung nach Zeitraum"
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:454
+#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:452
 #, elixir-autogen, elixir-format
 msgid "Start value (%{currency})"
 msgstr "Startwert (%{currency})"
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:443
+#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:441
 #, elixir-autogen, elixir-format
 msgid "Start/end value, return and flows per period — the chart, summarised."
 msgstr "Start-/Endwert, Rendite und Flüsse je Zeitraum — der Chart, zusammengefasst."
@@ -5987,7 +5987,7 @@ msgstr "Benchmark-Markierung entfernen"
 msgid "%{portfolio} vs %{benchmark}"
 msgstr "%{portfolio} vs. %{benchmark}"
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:595
+#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:592
 #, elixir-autogen, elixir-format
 msgid "%{rate} % p.a."
 msgstr "%{rate} % p. a."
@@ -6014,12 +6014,12 @@ msgstr "Fester Zins % p. a."
 msgid "No benchmark securities yet — mark one on the Securities page."
 msgstr "Noch keine Benchmark-Wertpapiere — eines auf der Seite Wertpapiere markieren."
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:426
+#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:424
 #, elixir-autogen, elixir-format
 msgid "Portfolio (TTWROR)"
 msgstr "Portfolio (TTWROR)"
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:430
+#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:428
 #: lib/portfolixir_web/live/portfolio_live.ex:1981
 #, elixir-autogen, elixir-format
 msgid "bought once"
@@ -6047,7 +6047,7 @@ msgstr "Sparplan: Anfangswert des Zeitraums und jede Einzahlung oder Entnahme we
 msgid "Up to two benchmarks — the first two ticked apply."
 msgstr "Bis zu zwei Benchmarks — die ersten beiden angekreuzten gelten."
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:635
+#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:658
 #, elixir-autogen, elixir-format
 msgid "benchmarks: %{names}"
 msgstr "Benchmarks: %{names}"
@@ -7715,6 +7715,7 @@ msgid "Window"
 msgstr "Fenster"
 
 #: lib/portfolixir_web/live/dashboard/widgets/own_rules.ex:281
+#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:646
 #: lib/portfolixir_web/live/portfolio/stacked_chart.ex:560
 #: lib/portfolixir_web/live/portfolio/stacked_chart.ex:613
 #: lib/portfolixir_web/live/risk/policy_rule_format.ex:65
@@ -15698,7 +15699,7 @@ msgstr "Im Privatsphäre-Modus immer an"
 msgid "In privacy mode the axis shows the value in percent of the value at the window’s start, deposits and withdrawals included; the return is TTWROR."
 msgstr "Im Privatsphäre-Modus zeigt die Achse den Wert in Prozent des Werts am Fensterbeginn, Ein- und Auszahlungen eingeschlossen; die Rendite zeigt TTWROR."
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:529
+#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:526
 #, elixir-autogen, elixir-format
 msgid "Value %{percent}"
 msgstr "Wert %{percent}"
@@ -15740,7 +15741,7 @@ msgstr "Für News beobachtet"
 msgid "All categories"
 msgstr "Alle Kategorien"
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:842
+#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:866
 #: lib/portfolixir_web/live/portfolio/stacked_chart.ex:210
 #, elixir-autogen, elixir-format
 msgid "Categories"
@@ -15756,7 +15757,7 @@ msgstr "Veränderung ohne Ein- und Auszahlungen."
 msgid "Create one on the Classifications page"
 msgstr "Im Bereich Klassifizierungen anlegen"
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:763
+#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:787
 #: lib/portfolixir_web/live/portfolio/stacked_chart.ex:133
 #, elixir-autogen, elixir-format
 msgid "Level"
@@ -18789,7 +18790,7 @@ msgstr "Ziele bearbeiten →"
 #: lib/portfolixir_web/live/dashboard/widgets/data_notes.ex:593
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:199
 #: lib/portfolixir_web/live/dashboard/widgets/performance.ex:142
-#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:748
+#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:772
 #: lib/portfolixir_web/live/dashboard/widgets/positions.ex:543
 #: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:513
 #: lib/portfolixir_web/live/dashboard/widgets/snapshot_comparison.ex:306
@@ -20288,7 +20289,7 @@ msgctxt "widget kind"
 msgid "Key figures"
 msgstr "Kennzahlen"
 
-#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:755
+#: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:779
 #, elixir-autogen, elixir-format
 msgid "The view's daily walk over the widget's period, as Wealth's chart reads it: GET /api/v1/performance, at a level GET /api/v1/performance/bands, the benchmarks GET /api/v1/performance/benchmark (bought once, from the period's start)."
 msgstr "Die tägliche Bewertung der Ansicht über den Zeitraum des Widgets, wie das Chart von Vermögen sie liest: GET /api/v1/performance, auf einer Ebene GET /api/v1/performance/bands, die Benchmarks GET /api/v1/performance/benchmark (einmal gekauft, ab dem Beginn des Zeitraums)."
