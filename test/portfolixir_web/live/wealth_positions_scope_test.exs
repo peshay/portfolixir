@@ -256,4 +256,66 @@ defmodule PortfolixirWeb.WealthPositionsScopeTest do
     assert summary =~ "TTWROR Max #{expected.ttwror}"
     assert length(notices(lv)) == 1
   end
+
+  defp allocation_text(lv), do: text(lv, "#portfolio-allocation")
+
+  defp eventually(fun, tries \\ 50) do
+    cond do
+      fun.() -> true
+      tries == 0 -> false
+      true -> Process.sleep(50) && eventually(fun, tries - 1)
+    end
+  end
+
+  # User story (S40 closing act, G1's surface; #1530, R-026):
+  # As a local portfolio maintainer on „Allokation & Ziele“ whose view was
+  # deleted in a second session while a tree switch was still reading,
+  # I want the allocation to stay Everything's once the page fell back,
+  # so that a late answer under the deleted view never replaces it.
+  #
+  # Acceptance criteria:
+  # - An allocation read started under the view that answers after the
+  #   page degraded to Everything changes nothing: the allocation still
+  #   lists Everything's positions, Alpha Works among them.
+  test "a late allocation answer under the deleted view leaves Everything's in place",
+       %{conn: conn, view: view} do
+    store_usd_rate()
+
+    path = "/portfolio?tab=allocation&alloc=positions&view=#{view.id}"
+    conn = get(conn, path)
+    {:ok, lv, _html} = live(conn, path)
+    render_async(lv)
+    refute allocation_text(lv) =~ "Alpha Works"
+
+    # A tree switch starts the allocation read under the view; its task is
+    # held before it answers (the view still exists when its worker reads).
+    current = :sys.get_state(lv.pid).socket.assigns.classification_id
+
+    other =
+      Classifications.list_classifications()
+      |> Enum.map(& &1.id)
+      |> Enum.find(&(&1 != current))
+
+    tree_path = "#{path}&classification=#{other}"
+    render_patch(lv, tree_path)
+    {_ref, task, :start} = :sys.get_state(lv.pid).socket.private.live_async[:allocation]
+    :erlang.suspend_process(task)
+    # The worker answers the held task with the view's allocation.
+    Process.sleep(300)
+
+    # The second session deletes the view; a period switch degrades the page.
+    {:ok, _} = Buckets.delete_view(Actor.owner_ui(), view)
+    render_patch(lv, "#{tree_path}&period=max")
+    # `render_async/1` would wait for the held task too.
+    assert eventually(fn -> allocation_text(lv) =~ "Alpha Works" end)
+    everything = allocation_text(lv)
+    assert everything =~ "Alpha Works"
+
+    # The held read answers now, under the deleted view.
+    :erlang.resume_process(task)
+    render_async(lv)
+
+    assert allocation_text(lv) == everything
+    assert length(notices(lv)) == 1
+  end
 end
