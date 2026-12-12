@@ -84,7 +84,11 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   Dashboard liest: Ihre Standard-Ansicht, sonst Alles, wie die Übersicht
   sie immer las. Eine andere Wahl steht nur in der Adresse
   (`/?scope=<Ansicht>`, `/?scope=total`); Ihre Standard-Ansicht und die
-  Ansicht, die Vermögen sich merkt, bleiben, wie sie sind. Ein Widget eines
+  Ansicht, die Vermögen sich merkt, bleiben, wie sie sind. Ist die Ansicht,
+  die die Adresse nennt, inzwischen gelöscht (in einem anderen Tab, oder ehe
+  ein Link auf sie geöffnet wurde), liest jedes Widget stattdessen Ihre
+  Standard-Ansicht, und die Leiste sagt „Die gewählte Ansicht gibt es nicht
+  mehr · liest …“. Ein Widget eines
   gespeicherten Dashboards kann eine eigene Ansicht lesen; ist sie
   inzwischen gelöscht, liest es den Umfang des Dashboards, und seine
   Fußzeile sagt „Seine Ansicht gibt es nicht mehr · liest …“.

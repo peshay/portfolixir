@@ -80,7 +80,10 @@ loss, a warning as one line rather than a box, and a footer of one line.
   dashboard reads: your default view, else Everything, as the Overview
   always read it. Picking another puts it in the address only
   (`/?scope=<view id>`, `/?scope=total`); your default and the view Wealth
-  remembers stay as they are. A widget of a stored dashboard may read a view
+  remembers stay as they are. Where the view the address names has since
+  been deleted (in another tab, or before a link to it was followed), every
+  widget reads your default view instead, and the bar says "The selected
+  view no longer exists · reads …". A widget of a stored dashboard may read a view
   of its own; where that view has since been deleted, the widget reads the
   dashboard's scope and its footer says "Its view no longer exists · reads …".
 - **A dashboard's own view** (Sprint 32). A dashboard may hold a view of
