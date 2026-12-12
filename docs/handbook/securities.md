@@ -1270,10 +1270,12 @@ it out and says so: under the **Holdings** table a note names it ("1
 position is missing from the unrealised result — no cost in USD can be
 derived for it: Depot South."), and under the Overview's figure, after its
 percent and in place of "against average cost", a line says what the figure
-counts: "1 of 2 depots, without Depot South". The same line stands under **Value** when
-a depot has no price at all, so the value tile shows the priced depots'
-value where it showed "—". More than three depots are named as three and
-counted ("Depot A, Depot B, Depot C and 2 more"). The **Total** row now
+counts: "1 of 2 depots, without Depot South". No such line stands under
+**Value**: a security has one price for all its depots, so the value counts
+every depot or, with no price known, reads "—". Without a price the
+unrealised result reads "—" too, with no depot line, and the **Holdings**
+tab's note says that no price is known for the security. More than three
+depots are named as three and counted ("Depot A, Depot B, Depot C and 2 more"). The **Total** row now
 also shows the total's percent in its "%" column, or the dash "No return:
 no cost basis" where the result stands on no cost. With no depot that has
 a cost, the result reads "—" and the note still names the depots.

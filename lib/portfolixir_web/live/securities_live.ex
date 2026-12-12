@@ -2061,8 +2061,14 @@ defmodule PortfolixirWeb.SecuritiesLive do
                   —
                 <% end %>
                 <%!-- S40 S3 (board 02 A): a partial total names the depots
-                     it leaves out, as the „Bestände“ tab's note does. --%>
-                <small :if={@total.left_out.value != []} class="overview-metric__sub">
+                     it leaves out, as the „Bestände“ tab's note does. The
+                     price is one per security, so a value leaves out every
+                     depot or none, and no depot line stands under it
+                     (the S40 closing act). --%>
+                <small
+                  :if={counted_depots?(@total, @total.left_out.value)}
+                  class="overview-metric__sub"
+                >
                   <%= counted_depots(@total, @total.left_out.value) %>
                 </small>
               </dd>
@@ -2083,7 +2089,7 @@ defmodule PortfolixirWeb.SecuritiesLive do
                       decimal_for_display(@total.unrealized_pnl_pct)
                     ) %></span> ·
                   <% end %>
-                  <%= if @total.left_out.unrealized_pnl == [] do %>
+                  <%= if not counted_depots?(@total, @total.left_out.unrealized_pnl) do %>
                     <%= gettext("against average cost") %>
                   <% else %>
                     <%= counted_depots(@total, @total.left_out.unrealized_pnl) %>
@@ -2224,6 +2230,14 @@ defmodule PortfolixirWeb.SecuritiesLive do
     </section>
     """
   end
+
+  # The S40 closing act: a figure names the depots it leaves out only where
+  # a price is known; with none, it is no partial total, and the
+  # „Bestände“ tab's note says why. A priced security no depot of which has
+  # a cost keeps its „0 of n depots“ under „Unrealisiert“ (DESIGN.md, the
+  # amendment of 2026-12-12).
+  defp counted_depots?(%{positions: positions, left_out: %{value: unpriced}}, left_out),
+    do: left_out != [] and length(unpriced) < positions
 
   # S40 S3 (board 02 A): "1 of 2 depots, without Depot Süd", the Overview
   # tile's form of the „Bestände“ note.

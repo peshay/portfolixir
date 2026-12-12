@@ -240,6 +240,50 @@ defmodule PortfolixirWeb.SecurityTotalFromLedgerTest do
     assert tab.value =~ "1,100.00"
   end
 
+  # S40 closing act (edge-case lens): the price is one per security, so a
+  # total either has a value for every depot or for none; with none, there
+  # is no partial total to name.
+  #
+  # Acceptance criteria:
+  # - Three depots and no price at all: „Wert“ and „Unrealisiert“ read „—“
+  #   with no „0 of 3 depots“ line, and neither names a depot left out
+  #   (Depot Nord has a cost and lacks only the price).
+  # - The „Bestände“ tab's note says why: no price is known for the
+  #   security.
+  test "three depots and no price: the dash, with no depot line", %{conn: conn} do
+    world =
+      base_world(
+        name: "Three",
+        cash_currency: "USD",
+        cash_name: "Dollar Cash",
+        depot_name: "Depot Nord"
+      )
+
+    security = create_security!(name: "Northwind Example Inc.", ticker: "NWX", currency: "USD")
+    buy!(world, security, quantity: "10", price: "100", currency: "USD", date: ~D[2026-03-02])
+
+    for name <- ["Depot Süd", "Depot West"] do
+      depot =
+        Map.merge(world, add_depot(world.portfolio, cash_name: name <> " Cash", depot_name: name))
+
+      euro_buy_without_amount(depot, security)
+    end
+
+    over = overview(conn, security)
+
+    for tile <- [over.value, over.unrealised] do
+      assert tile =~ "—"
+      refute tile =~ ~r/\d+\.\d\d/
+      refute tile =~ "of 3 depots"
+      refute tile =~ "Depot Nord"
+    end
+
+    tab = holdings(conn, security)
+
+    assert squish(text(tab.view, ~s(#{@holdings} [data-role="holdings-unvalued"]))) =~
+             "no price is known for this security"
+  end
+
   # Acceptance criteria (D-4, „decides without asking“): more than three
   # depots left out read as three names and „and n more“.
   test "more than three depots without a cost: three names and the rest counted",

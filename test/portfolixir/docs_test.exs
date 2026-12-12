@@ -4916,6 +4916,7 @@ defmodule Portfolixir.DocsTest do
              "\"Not drawn: 200 closes needed, 120 closes stored.\"",
              "the same total on both tabs",
              "\"1 of 2 depots, without Depot South\"",
+             "a security has one price for all its depots",
              "the benchmark's return over that row's slice",
              "\"from 2026-11-28\"",
              "\"since 2026-11-28\"",
@@ -4929,6 +4930,7 @@ defmodule Portfolixir.DocsTest do
              "„Nicht gezeichnet: 200 Schlusskurse nötig, 120 Schlusskurse gespeichert.“",
              "auf beiden Reitern dieselbe Summe",
              "„1 von 2 Depots, ohne Depot Süd“",
+             "ein Wertpapier hat einen Preis für alle seine Depots",
              "die Rendite der Benchmark über den Abschnitt dieser Zeile",
              "„ab 28.11.2026“",
              "„seit 28.11.2026“",
@@ -4942,6 +4944,7 @@ defmodule Portfolixir.DocsTest do
              "`data-role=\"holdings-total-pct\"`",
              "„1 von 2 Depots, ohne Depot Süd“",
              "„Depot A, Depot B, Depot C und 2 weitere“",
+             "No depot sub-line stands under „Wert“",
              "`.perf-cell-since`",
              "„seit 28.11.2026“",
              "„Nicht gezeichnet: 200 Schlusskurse nötig, 120 Schlusskurse gespeichert.“"
