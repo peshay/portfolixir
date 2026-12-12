@@ -483,10 +483,12 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     #   −0,01, which the widget draws; nothing is adjusted.
     # - Figures that add up give no gap.
     test "a bridge whose rounded figures do not add up shows the gap, never a fudged figure" do
+      # `result` is the performance read's (end − start − flows, S40 P2).
       off = %{
         start_value: Decimal.new("1.005"),
         net_external_flows: Decimal.new("0"),
-        end_value: Decimal.new("2.01")
+        end_value: Decimal.new("2.01"),
+        result: Decimal.new("1.005")
       }
 
       bridge = KeyFigures.bridge(off)
@@ -495,7 +497,13 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
       assert Decimal.equal?(bridge.end, Decimal.new("2.01"))
       assert Decimal.equal?(bridge.gap, Decimal.new("-0.01"))
 
-      even = %{off | start_value: Decimal.new("1.00"), end_value: Decimal.new("2.50")}
+      even = %{
+        off
+        | start_value: Decimal.new("1.00"),
+          end_value: Decimal.new("2.50"),
+          result: Decimal.new("1.50")
+      }
+
       assert KeyFigures.bridge(even).gap == nil
 
       html =
@@ -538,6 +546,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
         start_value: Decimal.new("990"),
         end_value: Decimal.new("1000"),
         net_external_flows: Decimal.new("0"),
+        result: Decimal.new("10"),
         ttwror: Decimal.new("0.004"),
         irr: Decimal.new("-0.003"),
         mwr: Decimal.new("-0.003"),

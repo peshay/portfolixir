@@ -4061,7 +4061,7 @@ defmodule PortfolixirWeb.DashboardLive do
 
   # „Gesamtwert“ M's companions (Sprint 34 C4; the content table's M, the
   # old Overview strip's cells): the period's result, the performance
-  # read's end value less its start value and its net external flows; its
+  # read's `result` (end value less start value less net flows); its
   # money-weighted return, the IRR or under a year the period's MWR, by
   # the function „Kennzahlen“ and Wealth's band use; both as `GET
   # /api/v1/performance` answers them for the item's period. Then the cash
@@ -4114,13 +4114,10 @@ defmodule PortfolixirWeb.DashboardLive do
     """
   end
 
-  # The period's result as the performance read's own figures give it: its
-  # end value less its start value and its net external flows.
-  defp period_result(result),
-    do:
-      result.end_value
-      |> Decimal.sub(result.start_value)
-      |> Decimal.sub(result.net_external_flows)
+  # The period's result as the performance read answers it, its `result`
+  # (end value less start value less net external flows), which
+  # `Performance.summarise/2` owns (S40 P2, #1604).
+  defp period_result(result), do: result.result
 
   attr(:change, :any, required: true)
 

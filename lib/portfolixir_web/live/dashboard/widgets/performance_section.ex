@@ -928,9 +928,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   defp flat_sign_class(:zero), do: "is-flat"
   defp flat_sign_class(nil), do: nil
 
-  defp result(performance) do
-    performance.end_value
-    |> Decimal.sub(performance.start_value)
-    |> Decimal.sub(performance.net_external_flows)
-  end
+  # The period's result as the performance read answers it (S40 P2, #1604):
+  # `Performance.summarise/2` owns the subtraction.
+  defp result(performance), do: performance.result
 end
