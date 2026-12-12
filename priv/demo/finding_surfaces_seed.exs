@@ -28,7 +28,8 @@
 # sold by hand, and one whose lot has no leg in its sale's currency; and a
 # held security whose booked price is a tenth of its quote of that day
 # (20, Sprint 21 γ2); and a day of negative cash and a crash benchmark (25,
-# Sprint 30 W2). The
+# Sprint 30 W2); and a benchmark first quoted inside the default period
+# (26, Sprint 40 V1). The
 # Gesamtpreis row error (#1076) is a file the
 # walkthrough drops by hand: priv/demo/pp_csv_gesamtpreis_demo.csv; so are
 # the coupon file's second drop and its re-export, and the delivery with a
@@ -2382,6 +2383,51 @@ if Portfolixir.Settings.crash_benchmark_security_id() == nil do
       {:ok, _} = Portfolixir.Settings.set_crash_benchmark(owner, world.id)
       IO.puts("Sprint 30 W2: #{world.name} chosen as the crash benchmark")
   end
+end
+
+# 26. Sprint 40 V1 and V2 (ADR-0046's amendment of 2026-12-12; board
+#     ux-design-2026-12-12-sprint40/01): a benchmark whose stored quotes
+#     begin inside the default period (1 year) of a portfolio that moved
+#     before them, so „Wertentwicklung“ on „Vermögen“ and on „Bestände“
+#     draws a late benchmark: its table's first reached row says „ab
+#     <Datum>“, its tooltip „seit <Datum>“ and the section's ⓘ names the
+#     first close. SYNTHETIC: „Nordlicht Welt ETF“, flagged a benchmark,
+#     weekly closes from 120 days back on a path of its own. Written only
+#     while no security of that name exists, so a re-run adds nothing.
+if find_security.("Nordlicht Welt ETF") == nil do
+  {:ok, nordlicht} =
+    Catalog.create_security(owner, %{
+      name: "Nordlicht Welt ETF",
+      currency_code: "EUR",
+      asset_class: "equity",
+      is_benchmark: true
+    })
+
+  closes =
+    for {days_back, close} <- [
+          {120, "50.00"},
+          {113, "50.80"},
+          {106, "51.40"},
+          {99, "50.60"},
+          {92, "51.90"},
+          {85, "52.70"},
+          {78, "52.10"},
+          {71, "53.40"},
+          {64, "54.20"},
+          {57, "53.60"},
+          {50, "54.90"},
+          {43, "55.80"},
+          {36, "55.10"},
+          {29, "56.30"},
+          {22, "57.20"},
+          {15, "56.70"},
+          {8, "57.90"},
+          {1, "58.40"}
+        ],
+        do: %{date: Date.add(today, -days_back), close: Decimal.new(close)}
+
+  {:ok, _} = Catalog.upsert_quotes(owner, nordlicht.id, closes)
+  IO.puts("Sprint 40 V1: Nordlicht Welt ETF, a benchmark first quoted 120 days back")
 end
 
 IO.puts("review seed done (timber position: #{timber_state})")
