@@ -11,13 +11,17 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
   # performance read did not answer it (fixed by P2).
   #
   # Acceptance criteria:
-  # - Every call of `Decimal.add`, `Decimal.sub`, `Decimal.mult` and
-  #   `Decimal.div` in a file under lib/portfolixir_web/ sits in a function
-  #   registered below with its kind: `:figure` (a figure a reader could
-  #   check), `:geometry` (chart coordinates, scales, pixel layout), `:unit`
-  #   (the same figure in another unit, or rounded for display) or `:input`
-  #   (what the operator typed, parsed). A function the registry does not
-  #   name fails the test.
+  # - Every call of `Decimal.add`, `Decimal.sub`, `Decimal.mult`,
+  #   `Decimal.div`, `Decimal.to_float` and `Decimal.from_float` in
+  #   lib/portfolixir_web.ex or a file under lib/portfolixir_web/ sits in a
+  #   function registered below with its kind: `:figure` (a figure a reader
+  #   could check), `:geometry` (chart coordinates, scales, pixel layout,
+  #   axis ticks), `:unit` (the same figure in another unit or type, or
+  #   rounded for display) or `:input` (what the operator typed, parsed). A
+  #   function the registry does not name fails the test. The float
+  #   conversions count because arithmetic on floats is arithmetic outside
+  #   Decimal (the plan's "a float sum"): each function that converts says
+  #   what for.
   # - A `:figure` row names its twin and its pin (a test file, and a string
   #   that file holds naming the row), or says why no twin exists. There is
   #   no waiting state: a row lands with its pin or its reason (P3 wrote the
@@ -28,48 +32,80 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
   #   counts. The attack cases at the end stay in the test.
   #
   # How the scan treats the ways around it:
+  # - A row's key is {file, "Module.name/arity"}, the function that holds
+  #   the calls with all its clauses, named with its module: a `defmodule`
+  #   nested in another is its own module, so its functions never ride on
+  #   a row of the outer module's.
   # - The pipe (`x |> Decimal.add(y)`) and the capture (`&Decimal.add/2`)
   #   hold the same remote-call node as the plain call, so they are found
   #   and counted against their enclosing function.
-  # - `alias Decimal, as: D` and `import Decimal` are refused outright under
-  #   the web layer, whatever the module then calls: with them `D.add/2` or
-  #   a bare `add/2` would be invisible to the scan. A plain `alias Decimal`
-  #   renames nothing and is allowed.
-  # - `apply(Decimal, :add, args)` (also `Kernel.apply`, `:erlang.apply`,
-  #   `Function.capture`, piped or not) and a call of add/sub/mult/div on a
-  #   variable (`mod.add(a, b)`) are refused outright: the scan cannot know
-  #   which module or function they reach.
-  # - A template holds Elixir the AST keeps as a string: inside a `~H`
-  #   sigil (or `~L`, `~E`) each `Decimal.add(`, `.sub(`, `.mult(` or
-  #   `.div(` is found by a text match and counted against the function
-  #   that holds the sigil (three functions do so today: both merge
-  #   previews' differences and the risk lens's rate). A match in a template
-  #   comment counts too: stricter, never looser. A `.heex` file has no
-  #   enclosing function; its matches count against `{file, "(template)"}`.
+  # - `alias Decimal, as: D`, `require Decimal, as: D`, `import Decimal` and
+  #   `defdelegate …, to: Decimal` are refused outright under the web
+  #   layer, whatever the module then calls: with them `D.add/2`, a bare
+  #   `add/2` or a delegate would be invisible to the scan. A plain
+  #   `alias Decimal` renames nothing and is allowed.
+  # - A call of one of the six on a receiver that is not a module named in
+  #   the source (a variable, `@attr`, `money()`, `&1`) is refused, and so
+  #   is `Decimal.unquote(op)(…)` or any computed function name on Decimal:
+  #   the scan cannot know which module or function it reaches. `apply`
+  #   with three arguments (also `Kernel.apply`, `Elixir.Kernel.apply`,
+  #   `:erlang.apply`, `Function.capture`, piped or not) is refused when its
+  #   module is Decimal or not a module named in the source;
+  #   `apply(__MODULE__, which, [])` names its module and passes. A module
+  #   named in the source is an alias, `__MODULE__` or an atom.
+  # - A template holds Elixir the AST keeps as a string. Inside a `~H`
+  #   sigil (or `~L`, `~E`) and in a `.heex` file, each `{…}` and
+  #   `<%= … %>` expression is parsed with `Code.string_to_quoted` and
+  #   walked like the code around it, so an apply, a computed receiver or a
+  #   call by `:"Elixir.Decimal"` is refused or counted as in code. A sigil
+  #   counts against the function that holds it (three do today: both merge
+  #   previews' differences and the risk lens's rate); a `.heex` file has no
+  #   enclosing function and counts against {file, "(template)"}. What does
+  #   not parse (an EEx comment, a block's `<% end %>`, a brace in a
+  #   `<script>`, where HEEx reads none) is matched by @template_call, which
+  #   counts `Decimal.op`, `"Elixir.Decimal".op` and `apply(Decimal`: a
+  #   match in a template comment counts too, stricter, never looser.
   #   lib/portfolixir_web/ holds no `.heex` file today; the glob reads any
-  #   that lands. Since `alias Decimal, as:` and `import Decimal` are
-  #   refused module-wide, a template can reach the arithmetic only by name.
-  # - Not covered: a helper outside lib/portfolixir_web/ that a page calls
-  #   to do the arithmetic for it. Such a helper is a context function, so
-  #   the figure it answers has an owner the API can serve.
+  #   that lands.
+  #
+  # Known limits, stated, not covered:
+  # - A helper outside lib/portfolixir_web/ that a page calls to do the
+  #   arithmetic for it. Such a helper is a context function, so the figure
+  #   it answers has an owner the API can serve.
+  # - The registry names functions, not calls: a registered function may
+  #   gain a clause or another sum unnoticed, an anonymous or nested
+  #   function's calls count toward the function that holds it, and the
+  #   callers of a registered helper are not followed (the charts'
+  #   `to_float/1` and `chart_float/1` are registered as `:geometry`; what
+  #   their callers compute with the floats is read by the row, not the
+  #   scan).
+  # - Integer arithmetic on rounded amounts (`Decimal.to_integer(a) +
+  #   Decimal.to_integer(b)`) and an exponent edited by hand
+  #   (`%{d | exp: d.exp + 2}`) are arithmetic the scan does not see.
+  # - Other Decimal functions are not counted: `negate`, `abs`, `rem`,
+  #   `div_int`, `sqrt`, `min`, `max`, `round`.
+  # - `Code.eval_string` and its kin run code the scan reads as a string.
+  # - A pin is checked for its file and a string that file holds, not for a
+  #   test that asserts anything: the review reads the pin.
   #
   # Source: the plan's Lane P (sprint-plan-2026-12-12-sprint40.md, P1 and
   # D-1 item 7); the shape of context_web_boundary_test.exs.
 
-  @ops [:add, :sub, :mult, :div]
+  @ops [:add, :sub, :mult, :div, :to_float, :from_float]
   @defs [:def, :defp, :defmacro, :defmacrop]
   @template_sigils [:sigil_H, :sigil_L, :sigil_E]
-  @template_call ~r/\bDecimal\s*\.\s*(add|sub|mult|div)\b/
+  @template_call ~r/\bDecimal"?\s*\.\s*(add|sub|mult|div|to_float|from_float)\b|\bapply\s*\(\s*:?"?(Elixir\.)?Decimal\b/
 
   # -- the registry -------------------------------------------------------------
   #
-  # Every key is {file, "name/arity"}: the function that holds the calls,
-  # all its clauses together.
+  # Every key is {file, "Module.name/arity"}: the function that holds the
+  # calls, all its clauses together, with the module that defines it.
 
   # A figure a reader could check, with its twin and its pin, or the reason
   # it has none.
   @figures %{
-    {"lib/portfolixir_web/live/transactions/settlement_form.ex", "prefill/3"} => [
+    {"lib/portfolixir_web/live/transactions/settlement_form.ex",
+     "PortfolixirWeb.Transactions.SettlementForm.prefill/3"} => [
       twin:
         "the settlement form's prefilled rate and amount: 1 / the stored rate on or " <>
           "before the booking day (GET /api/v1/exchange_rates) at six places, × the " <>
@@ -81,7 +117,8 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
         {"test/portfolixir_web/live/transaction_settlement_form_test.exs",
          "the prefilled rate and amount are the stored exchange rate's"}
     ],
-    {"lib/portfolixir_web/live/transactions/settlement_form.ex", "product/2"} => [
+    {"lib/portfolixir_web/live/transactions/settlement_form.ex",
+     "PortfolixirWeb.Transactions.SettlementForm.product/2"} => [
       twin:
         "the settlement form's amount from a typed rate: the saved booking's " <>
           "settlement_amount (GET /api/v1/transactions/:id); the booking as saved",
@@ -89,7 +126,8 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
         {"test/portfolixir_web/live/transaction_settlement_form_test.exs",
          "the typed amount's rate and the typed rate's amount are the saved booking's"}
     ],
-    {"lib/portfolixir_web/live/transactions/settlement_form.ex", "ratio/2"} => [
+    {"lib/portfolixir_web/live/transactions/settlement_form.ex",
+     "PortfolixirWeb.Transactions.SettlementForm.ratio/2"} => [
       twin:
         "the settlement form's rate from a typed amount: the saved booking's " <>
           "settlement_fx_rate (GET /api/v1/transactions/:id), which the ledger derives " <>
@@ -98,16 +136,18 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
         {"test/portfolixir_web/live/transaction_settlement_form_test.exs",
          "the typed amount's rate and the typed rate's amount are the saved booking's"}
     ],
-    {"lib/portfolixir_web/live/imports_live.ex", "correction_totals/1"} => [
-      twin:
-        "the import correction's total per cash account: what the confirm does to " <>
-          "each account, GET /api/v1/cash_accounts balance after − before (no read " <>
-          "answers a correction before it is confirmed); balances as of today",
-      pin:
-        {"test/portfolixir_web/live/imports_correction_live_test.exs",
-         "the total per account is each account's balance change across the confirm"}
-    ],
-    {"lib/portfolixir_web/live/classifications_live.ex", "position_sum/2"} => [
+    {"lib/portfolixir_web/live/imports_live.ex", "PortfolixirWeb.ImportsLive.correction_totals/1"} =>
+      [
+        twin:
+          "the import correction's total per cash account: what the confirm does to " <>
+            "each account, GET /api/v1/cash_accounts balance after − before (no read " <>
+            "answers a correction before it is confirmed); balances as of today",
+        pin:
+          {"test/portfolixir_web/live/imports_correction_live_test.exs",
+           "the total per account is each account's balance change across the confirm"}
+      ],
+    {"lib/portfolixir_web/live/classifications_live.ex",
+     "PortfolixirWeb.ClassificationsLive.position_sum/2"} => [
       twin:
         "the plan editor's category sum (ADR-0030 §2): GET " <>
           "/api/v1/portfolios/:portfolio_id/position_targets, the category's " <>
@@ -117,7 +157,8 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
         {"test/portfolixir_web/live/classifications_position_targets_test.exs",
          "the category's position sum is the position targets read, summed"}
     ],
-    {"lib/portfolixir_web/live/securities/merge_preview.ex", "pair_amount/2"} => [
+    {"lib/portfolixir_web/live/securities/merge_preview.ex",
+     "PortfolixirWeb.Securities.MergePreview.pair_amount/2"} => [
       twin:
         "a booking's stored amount: GET /api/v1/transactions/:id gross_amount, else " <>
           "quantity × price (an equal booking pair of the security merge preview); one " <>
@@ -129,7 +170,8 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
         {"test/portfolixir_web/live/securities_merge_live_test.exs",
          "an equal booking's amount is the stored booking's"}
     ],
-    {"lib/portfolixir_web/live/transaction_management_live.ex", "stored_value/1"} => [
+    {"lib/portfolixir_web/live/transaction_management_live.ex",
+     "PortfolixirWeb.TransactionManagementLive.stored_value/1"} => [
       twin:
         "a booking's gross where it moves no cash: GET /api/v1/transactions/:id " <>
           "gross_amount, else quantity × price; one booking's own fields, no period",
@@ -137,15 +179,17 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
         {"test/portfolixir_web/live/transaction_history_cash_moved_test.exs",
          "a booking that moves no cash reads the booking's quantity × price"}
     ],
-    {"lib/portfolixir_web/live/securities_live.ex", "tx_gross/1"} => [
-      twin:
-        "a booking's gross: GET /api/v1/transactions/:id quantity × price, or its " <>
-          "gross_amount where no price is stored; one booking's own fields, no period",
-      pin:
-        {"test/portfolixir_web/live/securities_transactions_gross_test.exs",
-         "a trade's Brutto is the booking's quantity × price"}
-    ],
-    {"lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex", "cash_preview/1"} => [
+    {"lib/portfolixir_web/live/securities_live.ex", "PortfolixirWeb.SecuritiesLive.tx_gross/1"} =>
+      [
+        twin:
+          "a booking's gross: GET /api/v1/transactions/:id quantity × price, or its " <>
+            "gross_amount where no price is stored; one booking's own fields, no period",
+        pin:
+          {"test/portfolixir_web/live/securities_transactions_gross_test.exs",
+           "a trade's Brutto is the booking's quantity × price"}
+      ],
+    {"lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex",
+     "PortfolixirWeb.PortfolioAccounts.MergePreview.cash_preview/1"} => [
       twin:
         "the cash account merge preview's difference between keeping and removing " <>
           "the equal bookings (in its template): GET " <>
@@ -155,16 +199,17 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
         {"test/portfolixir_web/live/accounts_merge_live_test.exs",
          "the balances and their difference are the merge preview's outcomes"}
     ],
-    {"lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex", "depot_collapse_effects/1"} =>
-      [
-        twin:
-          "GET /api/v1/securities_accounts/:id/merge_preview other_depots[] " <>
-            "quantity_after − quantity_before of the \"true\" outcome; holdings as of today",
-        pin:
-          {"test/portfolixir_web/live/accounts_merge_live_test.exs",
-           "a collapse's change in a third depot is the merge preview's other_depots"}
-      ],
-    {"lib/portfolixir_web/live/securities/merge_preview.ex", "body/1"} => [
+    {"lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex",
+     "PortfolixirWeb.PortfolioAccounts.MergePreview.depot_collapse_effects/1"} => [
+      twin:
+        "GET /api/v1/securities_accounts/:id/merge_preview other_depots[] " <>
+          "quantity_after − quantity_before of the \"true\" outcome; holdings as of today",
+      pin:
+        {"test/portfolixir_web/live/accounts_merge_live_test.exs",
+         "a collapse's change in a third depot is the merge preview's other_depots"}
+    ],
+    {"lib/portfolixir_web/live/securities/merge_preview.ex",
+     "PortfolixirWeb.Securities.MergePreview.body/1"} => [
       twin:
         "the security merge preview's difference between keeping and removing the " <>
           "equal bookings, in shares (in its template): GET " <>
@@ -174,7 +219,8 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
         {"test/portfolixir_web/live/securities_merge_live_test.exs",
          "the holdings sum and its difference are the merge preview's outcomes"}
     ],
-    {"lib/portfolixir_web/live/securities/merge_preview.ex", "sum/2"} => [
+    {"lib/portfolixir_web/live/securities/merge_preview.ex",
+     "PortfolixirWeb.Securities.MergePreview.sum/2"} => [
       twin:
         "GET /api/v1/securities/:id/merge_preview positions[] quantities, summed per " <>
           "side; holdings as of today",
@@ -182,7 +228,8 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
         {"test/portfolixir_web/live/securities_merge_live_test.exs",
          "the holdings sum and its difference are the merge preview's outcomes"}
     ],
-    {"lib/portfolixir_web/live/securities/merge_preview.ex", "holdings/2"} => [
+    {"lib/portfolixir_web/live/securities/merge_preview.ex",
+     "PortfolixirWeb.Securities.MergePreview.holdings/2"} => [
       twin:
         "GET /api/v1/holdings/by_security quantity for each side (Source, Target); " <>
           "the target's holdings outside the source's depots plus GET " <>
@@ -192,7 +239,8 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
         {"test/portfolixir_web/live/securities_merge_live_test.exs",
          "the holdings sum and its difference are the merge preview's outcomes"}
     ],
-    {"lib/portfolixir_web/live/portfolio/contribution_table.ex", "sum/1"} => [
+    {"lib/portfolixir_web/live/portfolio/contribution_table.ex",
+     "PortfolixirWeb.Portfolio.ContributionTable.sum/1"} => [
       twin:
         "GET /api/v1/performance/contribution positions[] start_value, net_flows, " <>
           "income, costs and end_value, summed per column (totals answers result only); " <>
@@ -201,7 +249,7 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
         {"test/portfolixir_web/live/performance_contribution_live_test.exs",
          "the sum row's columns are the contribution read's positions, summed per column"}
     ],
-    {"lib/portfolixir_web/live/income_live.ex", "month_bars/2"} => [
+    {"lib/portfolixir_web/live/income_live.ex", "PortfolixirWeb.IncomeLive.month_bars/2"} => [
       twin:
         "GET /api/v1/portfolios/:portfolio_id/income annual[].months[m] dividends + " <>
           "interest; period the calendar months of the drilled year",
@@ -209,69 +257,81 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
         {"test/portfolixir_web/live/income_live_test.exs",
          "a drilled month's bar total is the income read's dividends plus interest"}
     ],
-    {"lib/portfolixir_web/live/classifications_live.ex", "visible_value/1"} => [
+    {"lib/portfolixir_web/live/classifications_live.ex",
+     "PortfolixirWeb.ClassificationsLive.visible_value/1"} => [
       twin: "GET /api/v1/category-results categories[].current_value (ADR-0041 §4)",
       pin:
         {"test/portfolixir_web/live/classifications_partial_value_test.exs",
          "a category shows its priced members' sum and names what it leaves out"}
     ],
-    {"lib/portfolixir_web/live/classifications_live.ex", "unsorted_total/1"} => [
+    {"lib/portfolixir_web/live/classifications_live.ex",
+     "PortfolixirWeb.ClassificationsLive.unsorted_total/1"} => [
       no_twin:
         "the Unsorted row's value is a sum over the securities the row lists " <>
           "beneath it, each printed with its own market value; the category-result " <>
           "read reports categories, not the rest a tree files nowhere"
     ],
-    {"lib/portfolixir_web/components/security_chart.ex", "point_display/3"} => [
+    {"lib/portfolixir_web/components/security_chart.ex",
+     "PortfolixirWeb.Components.SecurityChart.point_display/3"} => [
       no_twin:
         "the percent mode's tooltip is the change from the drawn range's first " <>
           "close to the hovered close, both closes on the chart and in the quotes " <>
           "read; a change between two points of a range the reader picks is not a " <>
           "read's figure"
     ],
-    {"lib/portfolixir_web/live/dashboard/widgets/performance_section.ex", "value_label/4"} => [
+    {"lib/portfolixir_web/live/dashboard/widgets/performance_section.ex",
+     "PortfolixirWeb.Dashboard.Widgets.PerformanceSection.value_label/4"} => [
       no_twin:
         "the privacy mode's tooltip is the hovered value over the chart's first " <>
           "value, both points of the performance read's series[].value; it stands " <>
           "in for the hidden amount and no read answers the ratio"
     ],
-    {"lib/portfolixir_web/live/dashboard/widgets/key_figures.ex", "bridge/1"} => [
+    {"lib/portfolixir_web/live/dashboard/widgets/key_figures.ex",
+     "PortfolixirWeb.Dashboard.Widgets.KeyFigures.bridge/1"} => [
       no_twin:
         "the bridge's rounding gap: end − (start + flows + result), each term the " <>
           "performance read's figure rounded to the cent; it says how far the " <>
           "rounding moved the printed terms, and no read answers a display residue"
     ],
-    {"lib/portfolixir_web/live/dashboard/widgets/key_figures.ex", "apart/3"} => [
+    {"lib/portfolixir_web/live/dashboard/widgets/key_figures.ex",
+     "PortfolixirWeb.Dashboard.Widgets.KeyFigures.apart/3"} => [
       no_twin:
         "the difference between two reads the warning prints side by side, the " <>
           "performance read's end_value and the valuation's total_with_cash; it is " <>
           "a consistency alarm across two twins, not a figure of its own"
     ],
-    {"lib/portfolixir_web/live/imports_live.ex", "correction_total/1"} => [
-      no_twin:
-        "a sum over the per-account totals the same sentence names " <>
-          "(correction_totals/1, its own row), formed only when all share one currency"
-    ],
-    {"lib/portfolixir_web/live/income_live.ex", "top_contributors/1"} => [
-      no_twin:
-        "a per-security sum over the rows of the positions table on the same page, " <>
-          "each row the income read's positions[] (one per security and payment currency)"
-    ],
-    {"lib/portfolixir_web/live/income_live.ex", "accumulated_months/2"} => [
-      no_twin:
-        "a running sum over the month totals the bar chart above it prints " <>
-          "(month_bars/2, its own row); the last point is the year's total"
-    ],
-    {"lib/portfolixir_web/live/sale_hindsight_section.ex", "invested/1"} => [
+    {"lib/portfolixir_web/live/imports_live.ex", "PortfolixirWeb.ImportsLive.correction_total/1"} =>
+      [
+        no_twin:
+          "a sum over the per-account totals the same sentence names " <>
+            "(correction_totals/1, its own row), formed only when all share one currency"
+      ],
+    {"lib/portfolixir_web/live/income_live.ex", "PortfolixirWeb.IncomeLive.top_contributors/1"} =>
+      [
+        no_twin:
+          "a per-security sum over the rows of the positions table on the same page, " <>
+            "each row the income read's positions[] (one per security and payment currency)"
+      ],
+    {"lib/portfolixir_web/live/income_live.ex", "PortfolixirWeb.IncomeLive.accumulated_months/2"} =>
+      [
+        no_twin:
+          "a running sum over the month totals the bar chart above it prints " <>
+            "(month_bars/2, its own row); the last point is the year's total"
+      ],
+    {"lib/portfolixir_web/live/sale_hindsight_section.ex",
+     "PortfolixirWeb.SaleHindsightSection.invested/1"} => [
       no_twin:
         "a sum over the buys the sale's row lists beneath it, each with the " <>
           "hindsight read's reinvestment.buys[].amount_taken"
     ],
-    {"lib/portfolixir_web/live/transaction_management_live.ex", "sum_amount/1"} => [
+    {"lib/portfolixir_web/live/transaction_management_live.ex",
+     "PortfolixirWeb.TransactionManagementLive.sum_amount/1"} => [
       no_twin:
         "the summary's per-kind, per-currency sum over the bookings the list shows, " <>
           "each the row's Betrag cell (the same tx_money/1)"
     ],
-    {"lib/portfolixir_web/live/transactions/booking_delete_dialog.ex", "quantity_clauses/3"} => [
+    {"lib/portfolixir_web/live/transactions/booking_delete_dialog.ex",
+     "PortfolixirWeb.Transactions.BookingDeleteDialog.quantity_clauses/3"} => [
       no_twin:
         "a what-if before a delete: the holdings' own fold (Positions.calculate/1) " <>
           "over the security's bookings with the row and without it; no read answers " <>
@@ -280,122 +340,258 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
   }
 
   @geometry %{
-    {"lib/portfolixir_web/components/cycle_chart.ex", "aligned_band/3"} =>
+    {"lib/portfolixir_web/components/chart_plot.ex",
+     "PortfolixirWeb.Components.ChartPlot.corners/5"} =>
+      "a price box's corners as floats for the plot's x and y scales; the " <>
+        "box's prices are printed from the read",
+    {"lib/portfolixir_web/components/chart_plot.ex", "PortfolixirWeb.Components.ChartPlot.draw/2"} =>
+      "the plot's points and boxes as floats for its axis range and SVG " <>
+        "coordinates; the last value is printed from the Decimal itself",
+    {"lib/portfolixir_web/components/chart_plot.ex",
+     "PortfolixirWeb.Components.ChartPlot.tick_text/3"} =>
+      "an axis tick, a float the scale chose, as the Decimal its label " <>
+        "prints at the step's places",
+    {"lib/portfolixir_web/components/cycle_chart.ex",
+     "PortfolixirWeb.Components.CycleChart.aligned_band/3"} =>
       "the analog band's price ends over the window's base close, the y of the " <>
         "band on the aligned chart; the band's prices are printed from the read",
-    {"lib/portfolixir_web/components/cycle_chart.ex", "aligned_marks/2"} =>
+    {"lib/portfolixir_web/components/cycle_chart.ex",
+     "PortfolixirWeb.Components.CycleChart.aligned_geometry/1"} =>
+      "the aligned chart's log scale: each index (a close over the window's " <>
+        "base close) as a float log10 for its y",
+    {"lib/portfolixir_web/components/cycle_chart.ex",
+     "PortfolixirWeb.Components.CycleChart.aligned_marks/2"} =>
       "a top's or a low's close over the window's base close, the y of its mark " <>
         "on the aligned chart; the mark's text names its day",
-    {"lib/portfolixir_web/live/dashboard/widget.ex", "bar_width/3"} =>
+    {"lib/portfolixir_web/components/cycle_chart.ex",
+     "PortfolixirWeb.Components.CycleChart.index_text/1"} =>
+      "an aligned-chart tick, a power of two the log scale chose, as the " <>
+        "Decimal its label prints",
+    {"lib/portfolixir_web/components/cycle_chart.ex",
+     "PortfolixirWeb.Components.CycleChart.timeline_values/3"} =>
+      "the bands' and cones' prices as floats, so the price chart's axis " <>
+        "reaches them; the prices are printed from the read",
+    {"lib/portfolixir_web/components/cycle_chart.ex",
+     "PortfolixirWeb.Components.CycleChart.to_float/1"} =>
+      "an index as the float the aligned chart's y scale takes its log of",
+    {"lib/portfolixir_web/components/security_chart.ex",
+     "PortfolixirWeb.Components.SecurityChart.chart_float/1"} =>
+      "a close as the float the chart's scale draws; the tooltip prints the " <>
+        "close as a Decimal",
+    {"lib/portfolixir_web/components/security_chart.ex",
+     "PortfolixirWeb.Components.SecurityChart.format_axis_value/1"} =>
+      "an axis tick, a float of the chart's geometry, as the Decimal its " <>
+        "label prints",
+    {"lib/portfolixir_web/components/security_chart.ex",
+     "PortfolixirWeb.Components.SecurityChart.format_percent/1"} =>
+      "a percent axis tick, a float of the chart's geometry, as its signed " <>
+        "label",
+    {"lib/portfolixir_web/components/security_chart.ex",
+     "PortfolixirWeb.Components.SecurityChart.tick_text/2"} =>
+      "an axis tick from the round-step scale, a float, as the Decimal its " <>
+        "label prints",
+    {"lib/portfolixir_web/live/dashboard/widget.ex",
+     "PortfolixirWeb.Dashboard.Widget.bar_width/3"} =>
       "a bar's length in percent of the widget's track, against the largest bar",
-    {"lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex", "bar_width/2"} =>
+    {"lib/portfolixir_web/live/dashboard/widgets/allocation.ex",
+     "PortfolixirWeb.Dashboard.Widgets.Allocation.cash_node/2"} =>
+      "the cash slice's angular span on the sunburst, its weight as a " <>
+        "float; its percent and value are printed from the allocation read",
+    {"lib/portfolixir_web/live/dashboard/widgets/allocation.ex",
+     "PortfolixirWeb.Dashboard.Widgets.Allocation.layout_level/3"} =>
+      "a ring's arcs on the sunburst, each category's weight as a float " <>
+        "offset; percent and value are printed from the allocation read",
+    {"lib/portfolixir_web/live/dashboard/widgets/allocation.ex",
+     "PortfolixirWeb.Dashboard.Widgets.Allocation.layout_positions/4"} =>
+      "the outer ring's arcs, each position's weight as a float offset; " <>
+        "percent and value are printed from the allocation read",
+    {"lib/portfolixir_web/live/dashboard/widgets/allocation.ex",
+     "PortfolixirWeb.Dashboard.Widgets.Allocation.positive_unassigned_node/2"} =>
+      "the unassigned slice's angular span on the sunburst, its weight as a " <>
+        "float; its percent and value are printed from the allocation read",
+    {"lib/portfolixir_web/live/dashboard/widgets/allocation.ex",
+     "PortfolixirWeb.Dashboard.Widgets.Allocation.security_nodes/2"} =>
+      "where a category's own positions start on its arc: their weights " <>
+        "summed as floats, never printed",
+    {"lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex",
+     "PortfolixirWeb.Dashboard.Widgets.AllocationDrift.bar_width/2"} =>
       "a drift bar's length in percent of its track, against the worst drift",
-    {"lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex", "shares/1"} =>
+    {"lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex",
+     "PortfolixirWeb.Dashboard.Widgets.AllocationDrift.shares/1"} =>
       "the stacked bars' CSS widths, each weight in percent of the larger bar's " <>
         "sum; the weights are printed as the allocation read answers them",
-    {"lib/portfolixir_web/live/dashboard/widgets/key_figures.ex", "share/1"} =>
+    {"lib/portfolixir_web/live/dashboard/widgets/key_figures.ex",
+     "PortfolixirWeb.Dashboard.Widgets.KeyFigures.share/1"} =>
       "the cash quote as the split bar's two CSS widths, clamped to 0–100; the " <>
         "legend prints the quote from the valuation read",
-    {"lib/portfolixir_web/live/dashboard/widgets/line.ex", "fraction/3"} =>
+    {"lib/portfolixir_web/live/dashboard/widgets/line.ex",
+     "PortfolixirWeb.Dashboard.Widgets.Line.fraction/3"} =>
       "a value's height between the line's low and high, 0 to 1",
-    {"lib/portfolixir_web/live/dashboard/widgets/line.ex", "path/3"} =>
+    {"lib/portfolixir_web/live/dashboard/widgets/line.ex",
+     "PortfolixirWeb.Dashboard.Widgets.Line.path/3"} =>
       "the line widget's SVG path: the span between low and high for the y scale",
-    {"lib/portfolixir_web/live/dashboard/widgets/performance_section.ex", "anchored_returns/2"} =>
+    {"lib/portfolixir_web/live/dashboard/widgets/performance_section.ex",
+     "PortfolixirWeb.Dashboard.Widgets.PerformanceSection.anchored_returns/2"} =>
       "a benchmark's drawn level, its growth set on the portfolio's level at the " <>
         "anchor day (ADR-0046's amendment of 2026-12-12, point 1); the tooltip " <>
         "prints the comparison's own cumulative_return (point 2)",
-    {"lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex", "hhi_position/1"} =>
+    {"lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex",
+     "PortfolixirWeb.Dashboard.Widgets.RiskLens.hhi_position/1"} =>
       "the HHI marker's left offset in percent of the scale (0–10,000 to 0–100); " <>
         "the figure is printed as the risk read answers it",
-    {"lib/portfolixir_web/live/dashboard_live.ex", "drift_bar_width/2"} =>
+    {"lib/portfolixir_web/live/dashboard/widgets/snapshot_comparison.ex",
+     "PortfolixirWeb.Dashboard.Widgets.SnapshotComparison.comparison_chart/1"} =>
+      "the real series' change in percent as the float y of the overlay " <>
+        "line; the cards and the table print the read's decimals",
+    {"lib/portfolixir_web/live/dashboard_live.ex",
+     "PortfolixirWeb.DashboardLive.drift_bar_width/2"} =>
       "a drift bar's length against the worst alert's drift",
-    {"lib/portfolixir_web/live/income_live.ex", "bar_height/2"} =>
+    {"lib/portfolixir_web/live/income_live.ex", "PortfolixirWeb.IncomeLive.bar_height/2"} =>
       "a bar's height in percent of the tallest bar",
-    {"lib/portfolixir_web/live/portfolio/contribution_table.ex", "bar_width/2"} =>
+    {"lib/portfolixir_web/live/portfolio/contribution_table.ex",
+     "PortfolixirWeb.Portfolio.ContributionTable.bar_width/2"} =>
       "a contribution bar's length against the largest contribution",
-    {"lib/portfolixir_web/live/portfolio/stacked_chart.ex", "index_basis/1"} =>
+    {"lib/portfolixir_web/live/portfolio/stacked_chart.ex",
+     "PortfolixirWeb.Portfolio.StackedChart.index_basis/1"} =>
       "the privacy mode's 100 % of the axis, the bands' total on the first day " <>
         "above zero; the ticks read in percent of it and the amount is never printed",
-    {"lib/portfolixir_web/live/portfolio/stacked_chart.ex", "lines_geometry/2"} =>
+    {"lib/portfolixir_web/live/portfolio/stacked_chart.ex",
+     "PortfolixirWeb.Portfolio.StackedChart.lines_geometry/2"} =>
       "the TTWROR lines' SVG paths and starts: a return in percent as a float y",
-    {"lib/portfolixir_web/live/portfolio/stacked_chart.ex", "runs/1"} =>
+    {"lib/portfolixir_web/live/portfolio/stacked_chart.ex",
+     "PortfolixirWeb.Portfolio.StackedChart.percent_tick/2"} =>
+      "a TTWROR axis tick, a float the scale chose, as its signed label",
+    {"lib/portfolixir_web/live/portfolio/stacked_chart.ex",
+     "PortfolixirWeb.Portfolio.StackedChart.runs/1"} =>
       "the TTWROR lines' unbroken runs, each return in percent as a float y",
-    {"lib/portfolixir_web/live/risk/crash_section.ex", "bar_style/2"} =>
+    {"lib/portfolixir_web/live/portfolio/stacked_chart.ex",
+     "PortfolixirWeb.Portfolio.StackedChart.tick_label/3"} =>
+      "an axis tick, a float the scale chose, as its label; in the privacy " <>
+        "mode a whole percent of the axis's 100 % (index_basis/1)",
+    {"lib/portfolixir_web/live/portfolio/stacked_chart.ex",
+     "PortfolixirWeb.Portfolio.StackedChart.to_float/1"} =>
+      "a band's value as the float the stacked areas are drawn with; the " <>
+        "table prints the read's decimals",
+    {"lib/portfolixir_web/live/portfolio/stacked_chart.ex",
+     "PortfolixirWeb.Portfolio.StackedChart.unit/3"} =>
+      "the privacy mode's axis unit, one percent of the index's total as a " <>
+        "float; the amount is never printed",
+    {"lib/portfolixir_web/live/risk/crash_section.ex",
+     "PortfolixirWeb.Risk.CrashSection.bar_style/2"} =>
       "a drawdown bar's CSS left and width on the scale",
-    {"lib/portfolixir_web/live/risk/crash_section.ex", "position/2"} =>
+    {"lib/portfolixir_web/live/risk/crash_section.ex",
+     "PortfolixirWeb.Risk.CrashSection.position/2"} =>
       "a value's offset in percent between the scale's ends",
-    {"lib/portfolixir_web/live/risk/crash_section.ex", "round_to/3"} =>
-      "a scale end rounded out to the tick step",
-    {"lib/portfolixir_web/live/risk/crash_section.ex", "scale/1"} =>
+    {"lib/portfolixir_web/live/risk/crash_section.ex",
+     "PortfolixirWeb.Risk.CrashSection.round_to/3"} => "a scale end rounded out to the tick step",
+    {"lib/portfolixir_web/live/risk/crash_section.ex", "PortfolixirWeb.Risk.CrashSection.scale/1"} =>
       "the bars' scale: low, high and the tick step that fits four ticks",
-    {"lib/portfolixir_web/live/risk/crash_section.ex", "ticks/1"} =>
-      "the axis ticks from low to high by the step",
-    {"lib/portfolixir_web/live/risk/crash_section.ex", "tick_label/1"} =>
+    {"lib/portfolixir_web/live/risk/crash_section.ex",
+     "PortfolixirWeb.Risk.CrashSection.tick_label/1"} =>
       "an axis tick's label in whole percent, a step the scale chose",
-    {"lib/portfolixir_web/live/tax_live.ex", "utilisation/1"} =>
+    {"lib/portfolixir_web/live/risk/crash_section.ex", "PortfolixirWeb.Risk.CrashSection.ticks/1"} =>
+      "the axis ticks from low to high by the step",
+    {"lib/portfolixir_web/live/securities_live.ex",
+     "PortfolixirWeb.SecuritiesLive.build_chart_overlays/6"} =>
+      "the moving averages as the float y of their overlay lines; the " <>
+        "metric grid prints the engine's decimals",
+    {"lib/portfolixir_web/live/securities_live.ex",
+     "PortfolixirWeb.SecuritiesLive.display_basis_point/2"} =>
+      "an average-cost point in display basis as the float y of the cost " <>
+        "line",
+    {"lib/portfolixir_web/live/tax_live.ex", "PortfolixirWeb.TaxLive.utilisation/1"} =>
       "the allowance meter's fill width in whole percent, clamped to 0–100; the " <>
         "granted and used amounts are printed as the tax read answers them"
   }
 
   @unit %{
-    {"lib/portfolixir_web/format.ex", "percent_as_displayed/1"} =>
+    {"lib/portfolixir_web/components/security_chart.ex",
+     "PortfolixirWeb.Components.SecurityChart.chart_decimal/1"} =>
+      "a chart value that arrives as a Decimal, an integer, a float or a " <>
+        "string as the Decimal the tooltip prints, the same figure in another " <>
+        "type; the quotes read answers decimals",
+    {"lib/portfolixir_web/format.ex", "PortfolixirWeb.Format.percent_as_displayed/1"} =>
       "a fraction as the percent the house format prints, rounded to one place, " <>
         "to decide the sign a reader sees",
-    {"lib/portfolixir_web/live/classifications_live.ex", "fraction_to_percent/1"} =>
+    {"lib/portfolixir_web/live/classifications_live.ex",
+     "PortfolixirWeb.ClassificationsLive.fraction_to_percent/1"} =>
       "a stored target weight (a fraction) as the percent the plan editor shows",
-    {"lib/portfolixir_web/live/classifications_live.ex", "to_percent/1"} =>
+    {"lib/portfolixir_web/live/classifications_live.ex",
+     "PortfolixirWeb.ClassificationsLive.to_percent/1"} =>
       "a fraction PlanSum.compute/4 answers (the plan's sum, a parent's sum, the " <>
         "remainder) as the percent the editor prints",
-    {"lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex", "threshold_pp/0"} =>
+    {"lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex",
+     "PortfolixirWeb.Dashboard.Widgets.AllocationDrift.threshold_pp/0"} =>
       "Allocation.off_target_threshold/0 (a fraction) as the percentage points " <>
         "the screens name",
-    {"lib/portfolixir_web/live/dashboard/widgets/performance_section.ex", "active_rate_percent/1"} =>
+    {"lib/portfolixir_web/live/dashboard/widgets/performance_section.ex",
+     "PortfolixirWeb.Dashboard.Widgets.PerformanceSection.active_rate_percent/1"} =>
       "the chosen fixed rate (a fraction) as the percent the picker's field shows",
-    {"lib/portfolixir_web/live/dashboard/widgets/performance_section.ex", "benchmark_name/1"} =>
+    {"lib/portfolixir_web/live/dashboard/widgets/performance_section.ex",
+     "PortfolixirWeb.Dashboard.Widgets.PerformanceSection.benchmark_name/1"} =>
       "a fixed rate (a fraction) as the percent its name prints",
-    {"lib/portfolixir_web/live/dashboard/widgets/performance_section.ex", "chart_series/4"} =>
+    {"lib/portfolixir_web/live/dashboard/widgets/performance_section.ex",
+     "PortfolixirWeb.Dashboard.Widgets.PerformanceSection.chart_series/4"} =>
       "the performance read's cumulative TTWROR (a fraction) as the percent the " <>
         "chart draws in TTWROR mode",
-    {"lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex", "metrics/1"} =>
+    {"lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex",
+     "PortfolixirWeb.Dashboard.Widgets.RiskLens.metrics/1"} =>
       "the risk read's risk_free_rate (a fraction) as the percent its sub-line " <>
         "prints (in its template)",
-    {"lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex", "negative?/1"} =>
+    {"lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex",
+     "PortfolixirWeb.Dashboard.Widgets.RiskLens.negative?/1"} =>
       "a fraction as a percent, to decide the sign the house format prints",
-    {"lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex", "signed_percent/1"} =>
+    {"lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex",
+     "PortfolixirWeb.Dashboard.Widgets.RiskLens.signed_percent/1"} =>
       "a fraction of the risk read as the signed percent it prints",
-    {"lib/portfolixir_web/live/dashboard/widgets/snapshot_comparison.ex", "percent_change/1"} =>
+    {"lib/portfolixir_web/live/dashboard/widgets/snapshot_comparison.ex",
+     "PortfolixirWeb.Dashboard.Widgets.SnapshotComparison.percent_change/1"} =>
       "the snapshot comparison read's index (base 1) as the change in percent, " <>
         "the same figure in another unit: 1.05 draws +5",
-    {"lib/portfolixir_web/live/dashboard/widgets/snapshot_comparison.ex", "signed_fraction/1"} =>
+    {"lib/portfolixir_web/live/dashboard/widgets/snapshot_comparison.ex",
+     "PortfolixirWeb.Dashboard.Widgets.SnapshotComparison.signed_fraction/1"} =>
       "the snapshot comparison read's index (base 1) as the signed change it " <>
         "prints, the same figure in another unit: 1.05 reads +5.0 %",
-    {"lib/portfolixir_web/live/sale_hindsight_section.ex", "rate_text/1"} =>
+    {"lib/portfolixir_web/live/sale_hindsight_section.ex",
+     "PortfolixirWeb.SaleHindsightSection.rate_text/1"} =>
       "a fixed rate (a fraction) as the percent the sentence prints",
-    {"lib/portfolixir_web/live/securities/bond_strip.ex", "percent/1"} =>
+    {"lib/portfolixir_web/live/securities/bond_strip.ex",
+     "PortfolixirWeb.Securities.BondStrip.percent/1"} =>
       "a bond's stored ratio (coupon, yield) as the percent it prints",
-    {"lib/portfolixir_web/live/securities/logo_override_dialog.ex", "file_size/1"} =>
+    {"lib/portfolixir_web/live/securities/logo_override_dialog.ex",
+     "PortfolixirWeb.Securities.LogoOverrideDialog.file_size/1"} =>
       "a file's size in bytes as megabytes",
-    {"lib/portfolixir_web/prediction_label.ex", "points/1"} =>
+    {"lib/portfolixir_web/live/securities_live.ex",
+     "PortfolixirWeb.SecuritiesLive.decimal_for_display/1"} =>
+      "a figure that arrives as a Decimal, an integer, a float or a string " <>
+        "as the Decimal the page prints, the same figure in another type; the " <>
+        "reads it prints are typed Decimal",
+    {"lib/portfolixir_web/prediction_label.ex", "PortfolixirWeb.PredictionLabel.points/1"} =>
       "a prediction's fraction as the signed percentage points it prints",
-    {"lib/portfolixir_web/prediction_label.ex", "probability/1"} =>
+    {"lib/portfolixir_web/prediction_label.ex", "PortfolixirWeb.PredictionLabel.probability/1"} =>
       "a prediction's stored probability (a fraction) as whole percent",
-    {"lib/portfolixir_web/prediction_label.ex", "sign_class/1"} =>
+    {"lib/portfolixir_web/prediction_label.ex", "PortfolixirWeb.PredictionLabel.sign_class/1"} =>
       "a fraction as a percent, to decide the sign the house format prints"
   }
 
   @input %{
-    {"lib/portfolixir_web/benchmark_scope.ex", "rate_from_percent/1"} =>
+    {"lib/portfolixir_web/benchmark_scope.ex",
+     "PortfolixirWeb.BenchmarkScope.rate_from_percent/1"} =>
       "the benchmark picker's rate, typed in percent, as the fraction " <>
         "Benchmark.exact_rate/1 takes",
-    {"lib/portfolixir_web/live/classifications_live.ex", "parse_percent_fraction/1"} =>
+    {"lib/portfolixir_web/live/classifications_live.ex",
+     "PortfolixirWeb.ClassificationsLive.parse_percent_fraction/1"} =>
       "a weight the operator typed in percent, parsed to the fraction the plan stores",
-    {"lib/portfolixir_web/live/classifications_live.ex", "to_fraction/1"} =>
+    {"lib/portfolixir_web/live/classifications_live.ex",
+     "PortfolixirWeb.ClassificationsLive.to_fraction/1"} =>
       "a percent the plan editor's form holds, as the fraction the plan stores " <>
         "and PlanSum.compute/4 reads",
-    {"lib/portfolixir_web/live/dashboard/widgets/allocation.ex", "min_drift_decimal/1"} =>
+    {"lib/portfolixir_web/live/dashboard/widgets/allocation.ex",
+     "PortfolixirWeb.Dashboard.Widgets.Allocation.min_drift_decimal/1"} =>
       "the drift filter chip the operator chose, in percentage points, as the " <>
         "fraction Allocation.drift_at_least?/2 compares",
-    {"lib/portfolixir_web/live/transactions/settlement_form.ex", "security_amount/1"} =>
+    {"lib/portfolixir_web/live/transactions/settlement_form.ex",
+     "PortfolixirWeb.Transactions.SettlementForm.security_amount/1"} =>
       "the typed quantity × the typed price, sent on save as the booking's " <>
         "security_amount and checked by the ledger's settlement guard; never " <>
         "printed (transaction_settlement_form_test.exs holds what is stored)"
@@ -412,7 +608,7 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
 
   # -- the tests ----------------------------------------------------------------
 
-  test "every Decimal call under lib/portfolixir_web/ sits in a registered function" do
+  test "every Decimal operation in the web layer sits in a registered function" do
     %{calls: calls, refusals: refusals} = scan_web_layer()
 
     assert refusals == [],
@@ -422,18 +618,19 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
     unregistered = offenders(calls, @registry)
 
     assert unregistered == [],
-           "Decimal arithmetic in a function the registry does not name. A page " <>
+           "Decimal arithmetic or a float conversion in a function the registry " <>
+             "does not name. A page " <>
              "figure belongs to its context; if the function must stay, register it " <>
              "in #{Path.relative_to_cwd(__ENV__.file)} with its kind (and, for a " <>
              "figure, its twin and pin):\n" <> Enum.map_join(unregistered, "\n", &row_name/1)
 
     # The scan sees what it polices: no section repeats another's key, and
-    # the web layer holds well over fifty such functions today.
+    # the web layer holds over ninety such functions today.
     assert map_size(@registry) ==
              Enum.sum(for {_kind, rows} <- @sections, do: map_size(rows)),
            "a function is registered in two sections"
 
-    assert map_size(calls) > 50, "the scan found only #{map_size(calls)} functions"
+    assert map_size(calls) > 90, "the scan found only #{map_size(calls)} functions"
   end
 
   test "every registered row still occurs" do
@@ -456,7 +653,7 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
 
     IO.puts(
       "\npage_figures_have_a_twin: #{files} files read, " <>
-        "#{calls |> Map.values() |> Enum.sum()} Decimal calls in #{map_size(calls)} " <>
+        "#{calls |> Map.values() |> Enum.sum()} Decimal operations in #{map_size(calls)} " <>
         "functions: figure #{kinds[:figure]} (pinned #{pinned}, no twin " <>
         "#{map_size(@figures) - pinned}), " <>
         "geometry #{kinds[:geometry]}, unit #{kinds[:unit]}, input #{kinds[:input]}"
@@ -466,6 +663,7 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
   # -- the attack cases ---------------------------------------------------------
 
   @scratch "lib/portfolixir_web/live/scratch_attack.ex"
+  @mod "PortfolixirWeb.ScratchAttack."
 
   # A scratch module under the web layer, fed to the scanner as source: no
   # file is written into lib/.
@@ -481,17 +679,23 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
       def nested(a) when is_struct(a), do: Enum.map([a], fn x -> Decimal.div(x, 2) end)
       def quoted, do: "Decimal.add(1, 2) in a string never counts"
       def drawn(assigns), do: ~H"<b>{Decimal.add(@a, @b)}</b> <%= Decimal.sub(@a, @b) %>"
+      def floats(a, b), do: Decimal.to_float(a) + Decimal.to_float(b)
+      def back(x), do: x |> Decimal.from_float()
+      def by_name(assigns), do: ~H|<b>{:"Elixir.Decimal".add(@a, @b)}</b>|
     end
     """
 
     %{calls: calls, refusals: []} = scan(@scratch, source)
 
     assert calls == %{
-             {@scratch, "plain/2"} => 1,
-             {@scratch, "piped/2"} => 1,
-             {@scratch, "captured/1"} => 1,
-             {@scratch, "nested/1"} => 1,
-             {@scratch, "drawn/1"} => 2
+             {@scratch, @mod <> "plain/2"} => 1,
+             {@scratch, @mod <> "piped/2"} => 1,
+             {@scratch, @mod <> "captured/1"} => 1,
+             {@scratch, @mod <> "nested/1"} => 1,
+             {@scratch, @mod <> "drawn/1"} => 2,
+             {@scratch, @mod <> "floats/2"} => 2,
+             {@scratch, @mod <> "back/1"} => 1,
+             {@scratch, @mod <> "by_name/1"} => 1
            }
 
     heex = "lib/portfolixir_web/live/scratch_attack.html.heex"
@@ -500,34 +704,83 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
     assert offenders(calls, @registry) == Enum.sort(Map.keys(calls))
 
     # A registered row lets its function through, and only it.
-    registry = Map.put(@registry, {@scratch, "plain/2"}, {:unit, "a reason"})
-    refute {@scratch, "plain/2"} in offenders(calls, registry)
-    assert {@scratch, "piped/2"} in offenders(calls, registry)
+    registry = Map.put(@registry, {@scratch, @mod <> "plain/2"}, {:unit, "a reason"})
+    refute {@scratch, @mod <> "plain/2"} in offenders(calls, registry)
+    assert {@scratch, @mod <> "piped/2"} in offenders(calls, registry)
+  end
+
+  test "the root web module is read with the rest of the web layer" do
+    # lib/portfolixir_web.ex holds the quotes every LiveView and controller
+    # takes in: an import there would reach every page.
+    assert "lib/portfolixir_web.ex" in scan_web_layer().paths
+  end
+
+  test "a function of a nested module is its own row" do
+    source = """
+    defmodule PortfolixirWeb.ScratchAttack do
+      def total(a, b), do: Decimal.add(a, b)
+
+      defmodule Totals do
+        def total(a, b), do: Decimal.add(a, b)
+      end
+    end
+    """
+
+    assert scan(@scratch, source).calls == %{
+             {@scratch, @mod <> "total/2"} => 1,
+             {@scratch, @mod <> "Totals.total/2"} => 1
+           }
   end
 
   test "an alias, an import, an apply or a dynamic call is refused" do
     for {body, reason} <- [
           {"alias Decimal, as: D\n  def f(a, b), do: D.add(a, b)", "alias Decimal, as:"},
+          {"require Decimal, as: D\n  def f(a, b), do: D.add(a, b)", "require Decimal, as:"},
           {"import Decimal\n  def f(a, b), do: add(a, b)", "import Decimal"},
           {"import Decimal, only: [add: 2]\n  def f(a, b), do: add(a, b)", "import Decimal"},
+          {"defdelegate f(a, b), to: Decimal, as: :add", "defdelegate"},
           {"def f(a, b), do: apply(Decimal, :add, [a, b])", "apply"},
           {"def f(a, b), do: Kernel.apply(Decimal, :sub, [a, b])", "apply"},
+          {"def f(a, b), do: Elixir.Kernel.apply(Decimal, :sub, [a, b])", "apply"},
           {"def f(a, b), do: Decimal |> apply(:mult, [a, b])", "apply"},
-          {"def f(mod, a, b), do: mod.div(a, b)", "a call on a variable"}
+          {"def f(a, b) do\n    m = Decimal\n    apply(m, :add, [a, b])\n  end", "apply"},
+          {"def f(a, b), do: :erlang.apply(String.to_existing_atom(\"Elixir.Decimal\"), " <>
+             ":add, [a, b])", "apply"},
+          {"def f(mod, a, b), do: mod.div(a, b)", "not a module name"},
+          {"@d Decimal\n  def f(a, b), do: @d.add(a, b)", "not a module name"},
+          {"defp money, do: Decimal\n  def f(a, b), do: money().add(a, b)", "not a module name"},
+          {"def f(a, b), do: then(Decimal, & &1.add(a, b))", "not a module name"},
+          {"def f(mod, list), do: Enum.reduce(list, &mod.add/2)", "not a module name"},
+          {"for {name, op} <- [f: :add] do\n    def unquote(name)(a, b), " <>
+             "do: Decimal.unquote(op)(a, b)\n  end", "a computed name"},
+          {"def f(assigns), do: ~H\"<b>{apply(Decimal, :add, [@a, @b])}</b>\"", "apply"},
+          {"def f(assigns), do: ~H\"<b><%= @d.add(@a, @b) %></b>\"", "not a module name"}
         ] do
       source = "defmodule PortfolixirWeb.ScratchAttack do\n  #{body}\nend\n"
       %{refusals: refusals} = scan(@scratch, source)
 
-      assert [refusal] = refusals, "not refused: #{body}"
+      assert length(refusals) == 1, "not refused once: #{body}: #{inspect(refusals)}"
+      [refusal] = refusals
       assert refusal =~ reason and refusal =~ @scratch, "#{body}: #{refusal}"
     end
 
-    # A plain alias renames nothing, and a template without arithmetic is
-    # markup.
+    # A `.heex` file's expressions are read the same way.
+    heex = "lib/portfolixir_web/live/scratch_attack.html.heex"
+    assert [refusal] = scan_template(heex, "<b>{apply(Decimal, :add, [@a, @b])}</b>").refusals
+    assert refusal =~ "apply" and refusal =~ heex
+
+    # A plain alias renames nothing, a template without arithmetic is
+    # markup, a field named like an operation is a field, an apply on a
+    # module named in the source is a call the scan can follow, and a brace
+    # in a script is JavaScript, which HEEx does not read.
     source = """
     defmodule PortfolixirWeb.ScratchAttack do
       alias Decimal
-      def f(assigns), do: ~H"<b>{@a}</b>"
+      def f(assigns), do: ~H"<b :if={@row.add}>{@a}</b> <%= if @a do %>x<% end %>"
+      def g(row), do: {row.sub, Date.add(row.date, 1), apply(__MODULE__, :f, [row])}
+      def h(row), do: apply(Enum, :count, [row])
+      defmacro __using__(which), do: apply(__MODULE__, which, [])
+      def s(assigns), do: ~H|<script>if (a) { el.classList.add("x"); }</script>|
     end
     """
 
@@ -537,10 +790,13 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
 
   test "a row whose function is gone is refused" do
     %{calls: calls} = scan_web_layer()
-    gone = {"lib/portfolixir_web/live/income_live.ex", "vanished_total/1"}
+
+    gone =
+      {"lib/portfolixir_web/live/income_live.ex", "PortfolixirWeb.IncomeLive.vanished_total/1"}
+
     registry = Map.put(@registry, gone, {:figure, no_twin: "a sum over listed rows"})
 
-    assert stale(calls, registry) == [gone]
+    assert gone in stale(calls, registry)
   end
 
   test "a row whose pin file is missing, or no longer names it, is refused" do
@@ -576,36 +832,50 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
   # -- the scan -----------------------------------------------------------------
 
   defp scan_web_layer do
-    ex = Path.wildcard("lib/portfolixir_web/**/*.ex")
+    ex = ["lib/portfolixir_web.ex" | Path.wildcard("lib/portfolixir_web/**/*.ex")]
     templates = Path.wildcard("lib/portfolixir_web/**/*.{heex,leex,eex}")
 
-    scans = for path <- ex, do: scan(path, File.read!(path))
-    template_scans = for path <- templates, do: scan_template(path, File.read!(path))
+    scans =
+      for(path <- ex, do: scan(path, File.read!(path))) ++
+        for path <- templates, do: scan_template(path, File.read!(path))
 
     %{
-      calls: (scans ++ template_scans) |> Enum.map(& &1.calls) |> Enum.reduce(%{}, &Map.merge/2),
+      calls: scans |> Enum.map(& &1.calls) |> Enum.reduce(%{}, &Map.merge/2),
       refusals: Enum.flat_map(scans, & &1.refusals),
-      files: length(ex) + length(templates)
+      files: length(ex) + length(templates),
+      paths: ex ++ templates
     }
   end
 
-  # %{calls: %{{path, "name/arity"} => count}, refusals: [String.t()]}
+  # %{calls: %{{path, "Module.name/arity"} => count}, refusals: [String.t()]}
   defp scan(path, source) do
-    {calls, refusals} =
-      source
-      |> Code.string_to_quoted!(file: path)
-      |> unpipe()
-      |> walk(path, "(module body)", {[], []})
-
-    %{calls: Enum.frequencies(calls), refusals: Enum.reverse(refusals)}
+    source
+    |> Code.string_to_quoted!(file: path)
+    |> unpipe()
+    |> walk(%{path: path, module: nil, fun: "(module body)"}, {[], []})
+    |> result()
   end
 
-  # A `.heex` file: every match counts against the file as a whole.
+  # A `.heex` file: it has no module and no function, so what it holds
+  # counts against {file, "(template)"}.
   defp scan_template(path, text) do
-    %{calls: Enum.frequencies(for _match <- template_calls(text), do: {path, "(template)"})}
+    text
+    |> walk_template(%{path: path, module: nil, fun: "(template)"}, {[], []})
+    |> result()
   end
 
-  defp template_calls(text), do: Regex.scan(@template_call, text)
+  defp result({calls, refusals}),
+    do: %{calls: Enum.frequencies(calls), refusals: Enum.reverse(refusals)}
+
+  defp key(%{path: path, module: nil, fun: fun}), do: {path, fun}
+  defp key(%{path: path, module: module, fun: fun}), do: {path, "#{module}.#{fun}"}
+
+  defp count(ctx, {calls, refusals}), do: {[key(ctx) | calls], refusals}
+
+  defp refuse(ctx, node, why, {calls, refusals}) do
+    {path, fun} = key(ctx)
+    {calls, ["#{path} #{fun}: #{Macro.to_string(node)}: #{why}" | refusals]}
+  end
 
   # `a |> f(b)` becomes `f(a, b)`, so `Decimal |> apply(...)` reads as the
   # apply it is.
@@ -616,63 +886,193 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
     end)
   end
 
-  defp walk({kind, _meta, [head | body]}, path, _fun, acc) when kind in @defs,
-    do: walk(body, path, function_name(head), acc)
+  defp walk({kind, _meta, [head | body]}, ctx, acc) when kind in @defs,
+    do: walk(body, %{ctx | fun: function_name(head)}, acc)
 
-  defp walk({{:., _, [receiver, op]}, _, args} = node, path, fun, {calls, refusals})
-       when op in @ops and is_list(args) do
-    acc =
-      cond do
-        decimal?(receiver) ->
-          {[{path, fun} | calls], refusals}
+  defp walk({:defmodule, _meta, [name, body]}, ctx, acc),
+    do: walk(body, %{ctx | module: module_name(ctx.module, name), fun: "(module body)"}, acc)
 
-        variable?(receiver) and args != [] ->
-          {calls, ["#{path} #{fun}: #{Macro.to_string(node)}: a call on a variable" | refusals]}
-
-        true ->
-          {calls, refusals}
-      end
-
-    walk(args, path, fun, walk(receiver, path, fun, acc))
-  end
-
-  defp walk({:alias, _, [target, opts]} = node, path, _fun, {calls, refusals})
-       when is_list(opts) do
+  defp walk({directive, _, [target, opts]} = node, ctx, acc)
+       when directive in [:alias, :require] and is_list(opts) do
     if decimal?(target) and Keyword.has_key?(opts, :as),
-      do: {calls, ["#{path}: #{Macro.to_string(node)}: alias Decimal, as: hides it" | refusals]},
-      else: {calls, refusals}
+      do: refuse(ctx, node, "#{directive} Decimal, as: hides it", acc),
+      else: acc
   end
 
-  defp walk({:import, _, [target | _]} = node, path, fun, {calls, refusals}) do
+  defp walk({:import, _, [target | _]} = node, ctx, acc) do
     if decimal?(target),
-      do: {calls, ["#{path}: #{Macro.to_string(node)}: import Decimal hides it" | refusals]},
-      else: walk(target, path, fun, {calls, refusals})
+      do: refuse(ctx, node, "import Decimal hides it", acc),
+      else: walk(target, ctx, acc)
   end
 
-  defp walk({sigil, _, [{:<<>>, _, parts}, _modifiers]}, path, fun, {calls, refusals})
+  defp walk({:defdelegate, _, [_head, opts]} = node, ctx, acc) when is_list(opts) do
+    target = Keyword.get(opts, :to)
+
+    if decimal?(target) or not module_name?(target),
+      do: refuse(ctx, node, "defdelegate to Decimal (or to no module name) hides it", acc),
+      else: acc
+  end
+
+  defp walk({sigil, _, [{:<<>>, _, parts}, _modifiers]}, ctx, acc)
        when sigil in @template_sigils do
-    found = for part <- parts, is_binary(part), _match <- template_calls(part), do: {path, fun}
-    {found ++ calls, refusals}
+    Enum.reduce(parts, acc, fn
+      part, acc when is_binary(part) -> walk_template(part, ctx, acc)
+      other, acc -> walk(other, ctx, acc)
+    end)
   end
 
-  defp walk({call, _, [module | _] = args} = node, path, fun, {calls, refusals}) do
-    if apply?(call) and decimal?(module) do
-      {calls, ["#{path} #{fun}: #{Macro.to_string(node)}: apply hides the call" | refusals]}
+  # `&mod.add/2`: a capture holds the call with no arguments.
+  defp walk({:&, _, [{:/, _, [{{:., _, [receiver, op]}, _, []}, _arity]}]} = node, ctx, acc)
+       when op in @ops do
+    acc = remote_call(receiver(receiver), :named, :captured, node, ctx, acc)
+    walk(receiver, ctx, acc)
+  end
+
+  # `Decimal.unquote(op)(a, b)` parses as a call of `Decimal.unquote/1`
+  # whose result is called: the name is computed either way.
+  defp walk({{:., _, [receiver, op]}, _, args} = node, ctx, acc)
+       when is_list(args) and (op in @ops or op == :unquote or not is_atom(op)) do
+    name = if op == :unquote or not is_atom(op), do: :computed, else: :named
+    called = if args == [], do: :field, else: :called
+    acc = remote_call(receiver(receiver), name, called, node, ctx, acc)
+    walk(args, ctx, walk(receiver, ctx, acc))
+  end
+
+  defp walk({call, _, [module, _fun, _args] = args} = node, ctx, acc) do
+    if apply?(call) and receiver(module) != :module do
+      refuse(ctx, node, "apply hides the call", acc)
     else
-      walk(args, path, fun, walk(call, path, fun, {calls, refusals}))
+      walk(args, ctx, walk(call, ctx, acc))
     end
   end
 
-  defp walk({left, _, right}, path, fun, acc),
-    do: walk(right, path, fun, walk(left, path, fun, acc))
+  defp walk({left, _, right}, ctx, acc), do: walk(right, ctx, walk(left, ctx, acc))
 
-  defp walk({left, right}, path, fun, acc),
-    do: walk(right, path, fun, walk(left, path, fun, acc))
+  defp walk({left, right}, ctx, acc), do: walk(right, ctx, walk(left, ctx, acc))
 
-  defp walk(list, path, fun, acc) when is_list(list),
-    do: Enum.reduce(list, acc, &walk(&1, path, fun, &2))
+  defp walk(list, ctx, acc) when is_list(list), do: Enum.reduce(list, acc, &walk(&1, ctx, &2))
 
-  defp walk(_leaf, _path, _fun, acc), do: acc
+  defp walk(_leaf, _ctx, acc), do: acc
+
+  # A field access (`row.sub`) has no arguments and calls nothing.
+  defp remote_call(:module, _name, _called, _node, _ctx, acc), do: acc
+
+  defp remote_call(_decimal_or_computed, :computed, _called, node, ctx, acc),
+    do: refuse(ctx, node, "a computed name of the function called", acc)
+
+  defp remote_call(:decimal, :named, _called, _node, ctx, acc), do: count(ctx, acc)
+  defp remote_call(:computed, :named, :field, _node, _ctx, acc), do: acc
+
+  defp remote_call(:computed, :named, _called, node, ctx, acc),
+    do: refuse(ctx, node, "a receiver that is not a module name", acc)
+
+  # A template: each `{…}` and `<%= … %>` expression is parsed and walked
+  # like the code around it; what does not parse (an EEx comment, a block's
+  # `<% end %>`, a brace in a script) is matched by @template_call and every
+  # match counts.
+  defp walk_template(text, ctx, acc) do
+    {expressions, rest} = template_parts(text, [], [])
+    acc = Enum.reduce(expressions, acc, &walk(unpipe(&1), ctx, &2))
+    Enum.reduce(Regex.scan(@template_call, rest), acc, fn _match, acc -> count(ctx, acc) end)
+  end
+
+  # HEEx reads no `{…}` inside `<script>` and `<style>`: there a brace is
+  # text and only `<% … %>` is an expression.
+  defp template_parts(text, expressions, rest, raw \\ nil)
+
+  defp template_parts(text, expressions, rest, raw) do
+    case :binary.match(text, ["{", "<%", "<script", "<style", "</script", "</style"]) do
+      :nomatch ->
+        {Enum.reverse(expressions), IO.iodata_to_binary(Enum.reverse([text | rest]))}
+
+      {at, length} ->
+        <<before::binary-size(at), tail::binary>> = text
+        template_part(tail, length, expressions, [before | rest], raw)
+    end
+  end
+
+  defp template_part("<%" <> tail, _length, expressions, rest, raw) do
+    case :binary.split(tail, "%>") do
+      [inner, after_tag] ->
+        case eex_expression(inner) do
+          {:ok, ast} -> template_parts(after_tag, [ast | expressions], rest, raw)
+          :error -> template_parts(after_tag, expressions, [inner | rest], raw)
+        end
+
+      [_unclosed] ->
+        template_parts("", expressions, [tail | rest], raw)
+    end
+  end
+
+  defp template_part("{" <> tail, _length, expressions, rest, nil) do
+    with {:ok, length} <- closing_brace(tail, 0, 0, false),
+         <<code::binary-size(length), "}", after_brace::binary>> = tail,
+         {:ok, ast} <- parse(code) do
+      template_parts(after_brace, [ast | expressions], rest, nil)
+    else
+      _no_expression -> template_parts(tail, expressions, ["{" | rest], nil)
+    end
+  end
+
+  defp template_part(tail, length, expressions, rest, raw) do
+    <<tag::binary-size(length), after_tag::binary>> = tail
+
+    raw =
+      case tag do
+        "<" <> name when name in ["script", "style"] -> raw || name
+        "</" <> name when name == raw -> nil
+        _brace_or_other_close -> raw
+      end
+
+    template_parts(after_tag, expressions, [tag | rest], raw)
+  end
+
+  # An EEx comment stays text for @template_call; a block opener
+  # (`<%= for x <- xs do %>`) parses once its `end` is supplied.
+  defp eex_expression(inner) do
+    code = String.trim(inner)
+
+    if String.starts_with?(code, ["#", "!--"]) do
+      :error
+    else
+      code = String.trim_leading(code, "=")
+
+      with :error <- parse(code), do: parse(code <> "\nend")
+    end
+  end
+
+  defp parse(code) do
+    case Code.string_to_quoted(code, emit_warnings: false) do
+      {:ok, ast} -> {:ok, ast}
+      {:error, _reason} -> :error
+    end
+  end
+
+  # The offset of the `}` that closes an expression: braces nest, a brace
+  # in a double-quoted string does not count, and a brace never closed
+  # within 5,000 bytes is markup.
+  defp closing_brace(_text, at, _depth, _string?) when at > 5_000, do: :error
+  defp closing_brace(<<>>, _at, _depth, _string?), do: :error
+
+  defp closing_brace(<<"\\", _c, rest::binary>>, at, depth, true),
+    do: closing_brace(rest, at + 2, depth, true)
+
+  defp closing_brace(<<"\"", rest::binary>>, at, depth, string?),
+    do: closing_brace(rest, at + 1, depth, not string?)
+
+  defp closing_brace(<<_c, rest::binary>>, at, depth, true),
+    do: closing_brace(rest, at + 1, depth, true)
+
+  defp closing_brace(<<"}", _rest::binary>>, at, 0, false), do: {:ok, at}
+
+  defp closing_brace(<<"}", rest::binary>>, at, depth, false),
+    do: closing_brace(rest, at + 1, depth - 1, false)
+
+  defp closing_brace(<<"{", rest::binary>>, at, depth, false),
+    do: closing_brace(rest, at + 1, depth + 1, false)
+
+  defp closing_brace(<<_c, rest::binary>>, at, depth, false),
+    do: closing_brace(rest, at + 1, depth, false)
 
   defp function_name({:when, _, [head | _guards]}), do: function_name(head)
 
@@ -681,16 +1081,44 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
 
   defp function_name(head), do: Macro.to_string(head)
 
+  # A nested `defmodule Inner` inside `Outer` defines `Outer.Inner`;
+  # `__MODULE__.Inner` and `Elixir.Inner` name the module outright.
+  defp module_name(outer, {:__aliases__, _, [{:__MODULE__, _, _} | parts]}),
+    do: Enum.join([outer | parts], ".")
+
+  defp module_name(_outer, {:__aliases__, _, [:"Elixir" | parts]}), do: Enum.join(parts, ".")
+
+  defp module_name(outer, {:__aliases__, _, parts}),
+    do: [outer | parts] |> Enum.reject(&is_nil/1) |> Enum.join(".")
+
+  defp module_name(_outer, name), do: Macro.to_string(name)
+
   defp decimal?({:__aliases__, _, [:Decimal]}), do: true
   defp decimal?({:__aliases__, _, [:"Elixir", :Decimal]}), do: true
   defp decimal?(Decimal), do: true
   defp decimal?(_other), do: false
 
-  defp variable?({name, _, context}), do: is_atom(name) and is_atom(context)
-  defp variable?(_other), do: false
+  defp receiver(ast) do
+    cond do
+      decimal?(ast) -> :decimal
+      module_name?(ast) -> :module
+      true -> :computed
+    end
+  end
+
+  # A module the source names outright: an alias (`Date`, `__MODULE__.X`),
+  # `__MODULE__` or an atom. Anything else (a variable, an attribute, a
+  # call, `&1`, an `unquote`) is computed, and the scan cannot know it.
+  defp module_name?({:__aliases__, _, [{:__MODULE__, _, context} | parts]}) when is_atom(context),
+    do: Enum.all?(parts, &is_atom/1)
+
+  defp module_name?({:__aliases__, _, parts}), do: Enum.all?(parts, &is_atom/1)
+  defp module_name?({:__MODULE__, _, context}), do: is_atom(context)
+  defp module_name?(atom), do: is_atom(atom)
 
   defp apply?(:apply), do: true
   defp apply?({:., _, [{:__aliases__, _, [:Kernel]}, :apply]}), do: true
+  defp apply?({:., _, [{:__aliases__, _, [:"Elixir", :Kernel]}, :apply]}), do: true
   defp apply?({:., _, [:erlang, :apply]}), do: true
   defp apply?({:., _, [{:__aliases__, _, [:Function]}, :capture]}), do: true
   defp apply?(_call), do: false
