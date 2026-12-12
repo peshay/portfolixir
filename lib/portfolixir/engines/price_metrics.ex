@@ -16,7 +16,8 @@ defmodule Portfolixir.Engines.PriceMetrics do
   the instrument (ADR-0047 §1, identity I7).
 
     * `sma_50` / `sma_200` — the mean of the newest `n` closes, with the latest
-      close's distance to it. Refused below `n` closes.
+      close's distance to it. Refused below `n` closes. `sma_series/3` answers
+      the same rule on every day of the history, for the chart.
     * `volatility` — the **population** standard deviation of the window's
       simple daily returns (divided by the observation count, not by one less),
       annualized by `√252` (§4). Refused below 20 return observations.
@@ -112,12 +113,7 @@ defmodule Portfolixir.Engines.PriceMetrics do
   """
   @spec compute([point()], Date.t()) :: map()
   def compute(points, %Date{} = as_of) when is_list(points) do
-    series =
-      points
-      |> Enum.filter(&(Date.compare(&1.date, as_of) != :gt))
-      |> Enum.filter(&positive?(&1.close))
-      |> Enum.sort_by(& &1.date, Date)
-
+    series = readable_series(points, as_of)
     latest = List.last(series)
 
     %{
@@ -130,6 +126,55 @@ defmodule Portfolixir.Engines.PriceMetrics do
       distance_to_extremes: extremes(series, latest, as_of)
     }
   end
+
+  @doc """
+  The moving average of window `n` over `points` as a series, as of `as_of`
+  (ADR-0047, amendment of 2026-12-12, point 2).
+
+  One point per close from the `n`-th on: on the day of each close, the mean
+  of the `n` newest closes up to it, rounded at scale 6 — the rule and the
+  rounding of the `sma_n` figure `compute/2` answers, so the series' last
+  point is that figure. A day with fewer than `n` closes before it has no
+  point, and fewer than `n` closes answer `[]`. The series is read as
+  `compute/2` reads it: closes after `as_of` and closes of zero or below are
+  not read, and the order of `points` is not assumed.
+
+  The sum runs forward, adding the newest close and taking off the one that
+  left the window; in `Decimal` that is exact, so every point is the mean of
+  its own `n` closes.
+  """
+  @spec sma_series([point()], pos_integer(), Date.t()) :: [%{date: Date.t(), value: Decimal.t()}]
+  def sma_series(points, n, %Date{} = as_of)
+      when is_list(points) and is_integer(n) and n > 0 do
+    series = readable_series(points, as_of)
+
+    case Enum.split(series, n) do
+      {first, rest} when length(first) == n ->
+        sum = first |> Enum.map(& &1.close) |> Enum.reduce(&Decimal.add/2)
+        start = sma_point(List.last(first), sum, n)
+
+        {points, _sum} =
+          series
+          |> Enum.zip(rest)
+          |> Enum.map_reduce(sum, fn {leaving, entering}, sum ->
+            sum = sum |> Decimal.add(entering.close) |> Decimal.sub(leaving.close)
+            {sma_point(entering, sum, n), sum}
+          end)
+
+        [start | points]
+
+      _short ->
+        []
+    end
+  end
+
+  @doc """
+  How many closes of `points` the metrics read as of `as_of`: the
+  `observations` of a moving average, whether it computed or refused.
+  """
+  @spec closes_read([point()], Date.t()) :: non_neg_integer()
+  def closes_read(points, %Date{} = as_of) when is_list(points),
+    do: points |> readable_series(as_of) |> length()
 
   @doc "The annualization factor's basis, for the payload (§4, identity I4)."
   @spec trading_days_per_year() :: pos_integer()
@@ -164,6 +209,8 @@ defmodule Portfolixir.Engines.PriceMetrics do
   end
 
   # ---------------------------------------------------------------- averages
+
+  defp sma_point(close, sum, n), do: %{date: close.date, value: sum |> divide(n) |> round_scale()}
 
   defp sma(series, latest, n) do
     count = length(series)
@@ -338,6 +385,14 @@ defmodule Portfolixir.Engines.PriceMetrics do
   end
 
   # ----------------------------------------------------------------- helpers
+
+  # The one series every metric reads: up to as_of, prices only, oldest first.
+  defp readable_series(points, as_of) do
+    points
+    |> Enum.filter(&(Date.compare(&1.date, as_of) != :gt))
+    |> Enum.filter(&positive?(&1.close))
+    |> Enum.sort_by(& &1.date, Date)
+  end
 
   defp slice(series, as_of, days) do
     from = Date.add(as_of, -days)
