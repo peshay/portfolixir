@@ -36,6 +36,12 @@ which has no plan and no close-out.
   *Why:* one gate's half fell out between the gate and its ADR and survived
   the batch, the closing act and the close-out
   ([ADR-0043](../decisions/0043-a-gate-closing-adr-names-its-asks.html)).
+- **A flaky test that cost a gate run has its fix named in its issue
+  before the next plan is written**, and that plan schedules the fix for
+  the whole class of the flake, not for the one file that failed.
+  *Why:* rerunning is not a fix; Sprint 40's `render_async` flake (#1606)
+  was the class of #1587 and #1273, each fixed one file at a time, and it
+  cost two full gate runs (Sprint 40 retrospective, process finding 3).
 - **The merge is the signature.** A planning PR is written as adopted, its
   status naming the PR whose merge adopts it, and opens ready for review.
   The owner merges to adopt or comments to change; a rejected decision is
@@ -126,6 +132,11 @@ which has no plan and no close-out.
   *Why:* the files survive a compaction and the conversation does not; agent
   worktrees start from `main`, not from the branch, and four Sprint 18 agents
   opened on the wrong base (Sprint 18 retrospective).
+- **After a lane's cherry-picks, the session runs `mix gettext.extract
+  --merge` once** and commits the result with the lane, not after each
+  pick. *Why:* each pick onto a branch that had moved shifted the line
+  references of `default.pot`, and four of Sprint 40's fixups did nothing
+  else (Sprint 40 retrospective, process finding 1).
 - **Read a gate's exit status directly**, never through a pipe.
   *Why:* three Sprint 19 commits carried stale gettext references because a
   failing check was piped into `tail` (Sprint 19 retrospective).

@@ -54,15 +54,16 @@ same story, or document why that surface is not applicable.
 
 ## What a story's own tests do not cover
 
-Eleven rules for the story's own run, before the orchestrating session
+Twelve rules for the story's own run, before the orchestrating session
 integrates it. The first four come from a defect that reached integration
 or the closing act in Sprint 24 although every story test was green
 (Sprint 24 retrospective, carry-forwards 1 to 4); the first was widened and
 the fifth added after Sprint 29 (Sprint 29 retrospective, carry-forwards 1
 and 2; Sprint 30 plan D-9); the sixth and seventh were added after
 Sprint 35 (Sprint 37 plan D-8), the eighth after Sprint 37 (Sprint 38
-plan D-8), the ninth after Sprint 38 (Sprint 39 plan D-8) and the tenth
-and eleventh after Sprint 39 (Sprint 40 plan D-8).
+plan D-8), the ninth after Sprint 38 (Sprint 39 plan D-8), the tenth
+and eleventh after Sprint 39 (Sprint 40 plan D-8) and the twelfth after
+Sprint 40 (Sprint 41 plan D-8).
 
 - **Run `test/invariants` and the project-wide sweeps beside the story's
   own tests**: `mix test test/invariants` and `mix test --only sweep`, the
@@ -146,6 +147,13 @@ and eleventh after Sprint 39 (Sprint 40 plan D-8).
   dashboards (721 to 880 px), in the two-unit class where the walks
   checked no target, or in a short wide window; the lenses found them,
   the gates did not (Sprint 39 retrospective, process finding 2).
+- **A change to the review seed (`priv/demo/finding_surfaces_seed.exs`)
+  runs every test that loads it before its commit**: the files `grep -l
+  finding_surfaces_seed test/` names. *Why:* the seed is a shared
+  fixture, and a test elsewhere pins figures it produces; in Sprint 40 a
+  two-depot world added for one story moved a 1Y result and an IRR that a
+  dashboard test pins, and only the full gate run found it (Sprint 40
+  retrospective, process finding 2).
 
 Run the required gates before review: the full list in `AGENTS.md` at the
 repository root ("Required Local Checks"). It is CI's `pre-commit`, `test`,

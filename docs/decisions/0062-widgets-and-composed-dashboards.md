@@ -19,8 +19,10 @@ description: "Decision for idea I56 (FR-60). Every user-visible function becomes
   planning PR (one chart language, the large tiles' contents, a size is
   one content in every width class, native apps not now; see that
   amendment). Amended on 2026-12-10 by the Sprint 39 planning PR (how a
-  size arranges itself in the two narrow classes; see the last
-  amendment).
+  size arranges itself in the two narrow classes; see that amendment).
+  Amended on 2026-12-13 by the Sprint 41 planning PR (a section is one
+  content in every width class; the starters „Steuern“ and „Prognosen“;
+  see the last amendment).
   To be built from Sprint 31, Lane D, the Overview first (the Sprint 31
   plan, D-4); the other screens follow screen by screen.
 - **Date:** 2026-11-21
@@ -943,3 +945,93 @@ These points make point 3 precise. They change none of it.
 | A plot 56 % of its tile's width high (2) | „Diagramm flacher“, or „Diagramm höher“ |
 | A lone S takes both units (5) | „Lücke lassen“ |
 | The sections keep their narrow forms for now (7) | „Sektionen gleich mit“ (the sprint is then cut in two) |
+
+## Amendment: a section is one content in every width class, and two more tabs ship as starters (2026-12-13, Sprint 41 planning; #1598, idea I57)
+
+Adopted by the merge of the Sprint 41 planning PR. The amendment of
+2026-12-10, point 7, left the sections („Zeile“, „ganze Breite“) out of
+the rule that a size is one content in every width class and deferred
+their narrow form (#1598). The planning session measured the sixteen
+sections of the five starters on `main` at 393 and 1200 px: four show
+less on a phone than at the desk („Beitrag je Position“ five of its rows
+and none of its columns, „Größte Einzelpositionen“ three of five columns,
+„Eigene Regeln“ three of four, „Kennzahlen“ its value bridge without
+the result),
+four scroll a table sideways inside their tile, and eight are one
+content already, „Crashes“ with its table as rows. Board 01 of
+`design-language/mockups/ux-design-2026-12-13-sprint41/` carries the
+measurement and the photographs, board 02 the rule below, board 03 the
+two starters.
+
+1. **Point 7 of 2026-12-10 is replaced: a section is one content in
+   every width class** (board 02, variant A). Under a 720 px dashboard a
+   section draws the content it draws on the grid, arranged by points 2
+   to 4 of 2026-12-10: a table in a tile under 440 px is rows (the name
+   and its leading figure, or its status mark, on one line; the other
+   columns as pairs on the second); a list shows the rows it shows on
+   the grid, and „Alle n anzeigen“ acts the same in every class; „Daten
+   als Tabelle“ is rows as well once it is opened; a section's switches
+   wrap under its title, and a switch chooses one body; a plot takes
+   point 2's height. No column, row or figure a section shows on the
+   grid is left out in another class, and nothing in a tile scrolls
+   sideways. A section draws no compact form.
+   *Why:* with a short form the same dashboard shows other figures on a
+   phone than at the desk, and a folding phone changes its content when
+   it is opened, which the amendment of 2026-12-08 removed for the
+   sizes; a section's content not being a size's does not make it
+   right there. „Crashes“ already draws its table as rows.
+2. **§3 and point 5 of 2026-11-25, two more starters** (board 03):
+   - **„Steuern“** (`taxes`): „Steuerfreier Verkaufsspielraum“
+     (`tax_budget`, the read `GET /api/v1/tax/trim_budget`) and
+     „Erfasste Abrechnungen“ (`tax_statements`,
+     `GET /api/v1/tax/statement_snapshots`), each a „Zeile“, in the
+     tab's order. The stored allowance orders, which the page lists
+     under its statements, stay on the page; the widget links to them. The tax year and the tax subject are each widget's own
+     switches, as on the page, not stored, starting where the page
+     starts (variant A); a tax widget takes no period and no view
+     (`period: none`, `scope: none`), and its footer names the year and
+     the subject. The two entry forms stay on `/tax`; the widget links
+     „Abrechnung erfassen →“ and „Freistellungsauftrag hinterlegen →“ to
+     the page with that form open, and editing and deleting a statement
+     stay there too (ADR-0022's amendment of 2026-11-21, point 3).
+     *Why A:* a tax year is the year of a bank's statement, issued after
+     the year ends; read from the top bar's period, the default „1J“ on
+     13.12.2026 ends in a year with no statement yet, and the widgets
+     would open empty. A tax year is not a return's window.
+   - **„Prognosen“** (`predictions`): „Kalibrierung“
+     (`prediction_calibration`, `GET /api/v1/predictions/calibration`)
+     and „Alle Prognosen“ (`prediction_list`, `GET /api/v1/predictions`),
+     each a „Zeile“. The page's filters stand in the widget that reads
+     them (author and model in „Kalibrierung“, the status in „Alle
+     Prognosen“), not stored. Both take no period and no view, as the
+     page does (ADR-0055 §4); their footer says so. The read's
+     `from`/`to` stays the agent's refinement.
+     *Why two widgets:* §1, one widget is one registered read.
+   - **The tab bar** links „Steuern“ and „Prognosen“ to their stored
+     starters, as it links the four before them. „Cashflow“ stays a page
+     until its pass (Sprint 42 by the plan's order), and with it
+     „Vermögen“ stays under „Entdecken“ (point 7 of 2026-11-25).
+3. **§8, the API and MCP.** The catalogue (`GET /api/v1/widgets` and its
+   tool) lists the four kinds with their sources, period rule and scope;
+   a layout may name them. No route and no payload changes: each kind
+   draws a read the agent already has.
+4. **The asks** (ADR-0043):
+
+   | Ask | Answer |
+   |---|---|
+   | The sections' narrow forms (#1598) | **Answered**: one content, arranged by the rules of 2026-12-10 (1), board 02 A |
+   | Where a tax widget's year comes from | **Answered**: its own switch, as the page (2), board 03 A |
+   | One widget or two for „Prognosen“ | **Answered**: two, one read each (2) |
+   | Whether the predictions widgets follow the top bar's period | **Answered**: no, as the page; the read's `from`/`to` stays the agent's (2) |
+   | „Cashflow“ as a starter, and „Vermögen“ leaving the menu | **Deferred** to the Sprint 42 planning PR, with the heatmap and the trading activity (I60, ADR-0063): its four facets are four reads, and the theme „Einkommen & Steuer“ is drawn from them |
+
+**Choices and how to flip them** (added):
+
+| Choice | Flip phrase |
+|---|---|
+| A section is one content in every class (1) | „Kurzform behalten“ (board 02 B) |
+| The tax year is the widget's own switch (2) | „Steuerjahr aus dem Zeitraum“ (board 03 B) |
+| Two widgets for „Prognosen“ (2) | „Prognosen als ein Widget“ |
+
+The flip phrase of 2026-12-10 for point 7, „Sektionen gleich mit“, is
+spent: this amendment takes the sections.
