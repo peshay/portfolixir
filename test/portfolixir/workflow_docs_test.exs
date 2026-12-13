@@ -452,7 +452,7 @@ defmodule Portfolixir.WorkflowDocsTest do
   test "the rules Sprint 39's retrospective asked for are written with their reasons" do
     story = "docs/development/story-workflow.md" |> File.read!() |> String.replace(~r/\s+/, " ")
 
-    assert story =~ "Eleven rules for the story's own run"
+    assert story =~ "rules for the story's own run"
     assert story =~ "An edit to a file that holds `gettext` calls runs"
     assert story =~ "a docs-only edit too"
     assert story =~ "Sprint 39 retrospective, process finding 1"
@@ -466,6 +466,44 @@ defmodule Portfolixir.WorkflowDocsTest do
     assert workflow =~ "no server is left from that lens's worktree"
     assert workflow =~ "by its process id"
     assert workflow =~ "Sprint 39 retrospective, process finding 3"
+  end
+
+  # User story (Sprint 41 plan, D-8):
+  # As the session that builds a sprint,
+  # I want the three changes Sprint 40's retrospective asked for written
+  # into the workflows with their reasons,
+  # so that cherry-picks do not cost a gettext fixup each, a seed change
+  # does not move a pinned figure unseen, and a flake is fixed as a class
+  # instead of rerun.
+  #
+  # Acceptance criteria:
+  # - the sprint workflow says the session runs the gettext merge once
+  #   after a lane's cherry-picks, not after each pick;
+  # - the story workflow, now twelve rules, says a change to the review
+  #   seed runs every test that loads it before its commit;
+  # - the sprint workflow says a flaky test that cost a gate run has its
+  #   fix named in its issue before the next plan, which schedules the fix
+  #   for the whole class;
+  # - each names its process finding of the Sprint 40 retrospective.
+  test "the rules Sprint 40's retrospective asked for are written with their reasons" do
+    story = "docs/development/story-workflow.md" |> File.read!() |> String.replace(~r/\s+/, " ")
+
+    assert story =~ "Twelve rules for the story's own run"
+    assert story =~ "runs every test that loads it before its commit"
+    assert story =~ "grep -l finding_surfaces_seed test/"
+    assert story =~ "Sprint 40 retrospective, process finding 2"
+
+    workflow =
+      "docs/development/sprint-workflow.md" |> File.read!() |> String.replace(~r/\s+/, " ")
+
+    assert workflow =~
+             "After a lane's cherry-picks, the session runs `mix gettext.extract --merge` once"
+
+    assert workflow =~ "not after each pick"
+    assert workflow =~ "Sprint 40 retrospective, process finding 1"
+    assert workflow =~ "has its fix named in its issue before the next plan is written"
+    assert workflow =~ "for the whole class of the flake"
+    assert workflow =~ "Sprint 40 retrospective, process finding 3"
   end
 
   # Acceptance criteria (ADR-0042, amendment of 2026-10-27):
