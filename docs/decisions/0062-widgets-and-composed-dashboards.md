@@ -1035,3 +1035,12 @@ two starters.
 
 The flip phrase of 2026-12-10 for point 7, „Sektionen gleich mit“, is
 spent: this amendment takes the sections.
+
+**Added on 2026-12-15, at the owner's word** (the Sprint 41 plan, Lane K):
+§5's mark of a pinned widget keeps its accent and its words, and its
+glyph is a pin drawn in the app's icon set (`AppShell.icon/1`), not the
+emoji 📌. *Why:* the emoji is drawn by the operating system's colour
+font, so it looks different on every machine and is the one glyph on a
+dashboard that the app's stroke set does not draw; the owner named it
+as not fitting the design. „ohne Symbol“ flips it to no glyph: the
+accent and the tooltip alone mark the pin.
