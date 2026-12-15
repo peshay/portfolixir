@@ -22,7 +22,8 @@ description: "Decision for idea I56 (FR-60). Every user-visible function becomes
   size arranges itself in the two narrow classes; see that amendment).
   Amended on 2026-12-13 by the Sprint 41 planning PR (a section is one
   content in every width class; the starters „Steuern“ and „Prognosen“;
-  see the last amendment).
+  with its additions of 2026-12-15: a widget's full size opens in place
+  and its foot leads to no other screen; see the last amendment).
   To be built from Sprint 31, Lane D, the Overview first (the Sprint 31
   plan, D-4); the other screens follow screen by screen.
 - **Date:** 2026-11-21
@@ -1036,11 +1037,76 @@ two starters.
 The flip phrase of 2026-12-10 for point 7, „Sektionen gleich mit“, is
 spent: this amendment takes the sections.
 
-**Added on 2026-12-15, at the owner's word** (the Sprint 41 plan, Lane K):
-§5's mark of a pinned widget keeps its accent and its words, and its
-glyph is a pin drawn in the app's icon set (`AppShell.icon/1`), not the
-emoji 📌. *Why:* the emoji is drawn by the operating system's colour
-font, so it looks different on every machine and is the one glyph on a
-dashboard that the app's stroke set does not draw; the owner named it
-as not fitting the design. „ohne Symbol“ flips it to no glyph: the
-accent and the tooltip alone mark the pin.
+### Additions of 2026-12-15, at the owner's word (the recut of the Sprint 41 plan; idea I67)
+
+The owner said three things on 2026-12-15, after this amendment was
+merged: the emoji on a pinned widget's mark does not fit the design; a
+widget should stand for itself, with no „Ganze Ansicht →“ that leads to
+another screen, and show more by taking its full size in place; and the
+old pages are nearly obsolete, unless one holds a purpose a widget
+cannot replace. Measured on `main` (`f4ce542`) on the review seed: 27
+widgets stand on the five starters, 25 carry a link in their foot, and
+20 of those lead to another screen's view of content a widget draws
+(board 04 ① of `ux-design-2026-12-13-sprint41/`).
+
+5. **§5: a pinned widget's mark is a drawn pin.** The mark keeps its
+   accent and its words, and its glyph is a pin in the app's icon set
+   (`AppShell.icon/1`), not the emoji 📌. *Why:* the emoji is drawn by
+   the operating system's colour font, so it looks different on every
+   machine, and it is the one glyph on a dashboard the app's stroke set
+   does not draw.
+6. **A widget's full size opens in place** (board 04, variant A; this
+   replaces what §1's registry and §9 say of the size `full`).
+   - Every kind has a **full form**, which the registry names: its
+     „Zeile“ where it registers one, else its largest size. The
+     catalogue (`GET /api/v1/widgets` and its tool) names it per kind in
+     an added field. `full` is no longer „its own page“; a layout still
+     refuses it for an item.
+   - **„Vergrößern“** in the head of every item that is not a „Zeile“
+     opens that item alone in the dashboard: over the grid's whole
+     width, as high as its content, in its full form, under the
+     dashboard's period and view. The address carries it, so back and a
+     link reach it. Nothing is stored and nothing is journaled: a read
+     still never writes, and the full size is a look, not a layout.
+   - **A plot runs across the width and its table stands under it**, in
+     the full size and in a section, in every width class. The plot is
+     35 % of its width high, at least the height of point 2 of
+     2026-12-10 and at most 480 px. The XL tile on the grid keeps its
+     table beside its plot.
+   *Why in place:* a look at more must not rebuild the dashboard, and on
+   a phone, where every tile is as wide as the window, a larger size
+   would show nothing more.
+7. **A widget's foot leads to no other screen's view.** The links
+   „Ganze Ansicht →“, „In Vermögen →“, „Alle Fenster →“, „Alle Trades →“
+   and „Wertpapiere →“ go. A link stays where it leads to what a widget
+   cannot do, a form or a worklist, and is named for what is done there
+   („Ziele bearbeiten →“, „Regeln bearbeiten →“, „Neuer Snapshot →“,
+   „Vergleichen →“, „Wertpapiere prüfen →“); each is registered with its
+   reason. A row keeps its link to its security. *Why:* §1 makes a
+   widget one read, and a read never writes, so a form is the one thing
+   a page holds that a widget cannot.
+8. **§9's last sentence is replaced.** A screen whose sections are
+   widgets „stays reachable as the full view of its widgets“ no longer:
+   a widget's full view is its own full size (6). Such a screen stays
+   for what no widget draws, reached through the links of point 7 and,
+   until its pass, through the menu. **No page goes by this addition.**
+   Which page holds nothing more, and where its forms live once it
+   goes, is listed per page on the Sprint 42 planning PR before one
+   goes (I67's second half).
+9. **The starters „Steuern“ and „Prognosen“ (point 2) are built in
+   Sprint 42**, with „Cashflow“, not in Sprint 41: their four kinds are
+   then built without a foot's link and with their full form. The
+   heatmap and the trading activity (I60, ADR-0063) follow in Sprint 43.
+
+| Ask | Answer |
+|---|---|
+| The emoji on the pinned mark | **Answered**: a drawn pin (5) |
+| A widget that stands for itself, its full size in place (I67) | **Answered**: (6) and (7), board 04 A |
+| The old pages as obsolete (I67) | **Deferred** to the Sprint 42 planning PR: the list per page comes first (8) |
+
+| Choice | Flip phrase |
+|---|---|
+| A drawn pin on the pinned mark (5) | „ohne Symbol“ (no glyph; the accent and the tooltip mark the pin) |
+| „Vergrößern“ opens the full size in place (6) | „ohne Vergrößern“ (board 04 B: the link goes with nothing in its place) |
+| The XL tile keeps its table beside its plot (6) | „XL auch“ |
+| „Steuern“ and „Prognosen“ in Sprint 42 (9) | „beides“ (they stay in Sprint 41, as a second stacked PR) |

@@ -12,7 +12,7 @@ const path = require('path');
 
 const QUANTIZE =
   'import sys\nfrom PIL import Image\nfor f in sys.argv[1:]:\n    Image.open(f).convert("RGB").quantize(colors=256, method=Image.Quantize.MAXCOVERAGE, dither=Image.Dither.NONE).save(f, optimize=True)\n';
-const BOARDS = ['01-heute', '02-schmale-zeile', '03-steuern-und-prognosen'];
+const BOARDS = ['01-heute', '02-schmale-zeile', '03-steuern-und-prognosen', '04-widget-fuer-sich'];
 
 function report() {
   const out = [];

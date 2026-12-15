@@ -1,4 +1,4 @@
-// Builds the three Sprint 41 planning boards as static HTML (`node build.js`).
+// Builds the four Sprint 41 planning boards as static HTML (`node build.js`).
 // Board 01 shows photographs of the running app on the synthetic review
 // seed; boards 02 and 03 draw tiles by hand on the app's tokens. Every
 // name and figure on a drawn tile is invented here.
@@ -255,7 +255,151 @@ ${plist(true)}
 `
 );
 
-for (const [name, html] of [['01-heute', board01], ['02-schmale-zeile', board02], ['03-steuern-und-prognosen', board03]]) {
+// ---------------------------------------------------------------- board 04
+// Added on 2026-12-15 (idea I67): a widget stands for itself. The enlarge
+// control is the icon set's `:maximize`, as the security page's chart uses it.
+const MAXI = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+const MINI = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
+const headE = (t, extra = '', icon = MAXI, word = 'Vergrößern') =>
+  `<div class="hd"><span class="t">${t}</span>${extra}<span class="enl" title="${word}">${icon}</span><span class="dots">···</span></div>`;
+const footS = (sc, a) => `<div class="ft"><span>${sc}</span>${a ? `<a>${a} →</a>` : ''}</div>`;
+// The bands of a synthetic steering tree, bottom to top: [name, colour, value, share, change, heights].
+const BANDS = [
+  ['Bargeld', '#0ea5e9', '19.180,00', '21,7 %', '+18,7 %', [30, 30, 30, 31, 30, 30, 40, 42, 43, 44]],
+  ['Nicht zugeordnet', '#9ca3af', '33.230,00', '37,6 %', '+1,3 %', [70, 70, 71, 71, 72, 73, 73, 74, 74, 75]],
+  ['Wachstum', '#2563eb', '26.320,00', '29,8 %', '+10,7 %', [52, 53, 54, 55, 56, 56, 57, 58, 58, 59]],
+  ['Stabilität', '#16a34a', '7.010,00', '7,9 %', '+11,8 %', [13, 13, 14, 14, 14, 15, 15, 15, 16, 16]],
+  ['Krypto', '#f59e0b', '2.570,00', '2,9 %', '+14,3 %', [4, 4, 5, 5, 5, 5, 6, 6, 6, 6]],
+];
+const stackSvg = () => {
+  const n = BANDS[0][5].length;
+  const base = new Array(n).fill(0);
+  const max = 210;
+  const x = (i) => ((i / (n - 1)) * 600).toFixed(1);
+  const y = (v) => (200 - (v / max) * 200).toFixed(1);
+  const paths = BANDS.map(([, col, , , , hs]) => {
+    const lower = base.slice();
+    hs.forEach((h, i) => { base[i] += h; });
+    const top = base.map((v, i) => `${x(i)},${y(v)}`).join(' L');
+    const bot = lower.map((v, i) => `${x(i)},${y(v)}`).reverse().join(' L');
+    return `<path d="M${top} L${bot} Z" fill="${col}" fill-opacity="0.55" stroke="${col}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`;
+  });
+  return `<svg viewBox="0 0 600 200" preserveAspectRatio="none">${paths.join('')}</svg>`;
+};
+const plotBox = (h) => `<div class="plot" style="--ph:${h}px"><div class="ax"><span>75.000</span><span>50.000</span><span>25.000</span><span>0</span></div><div class="box">${stackSvg()}</div><div class="xs"><span>Jan</span><span>Apr</span><span>Jul</span><span>Okt</span><span>Dez</span></div></div>`;
+const bandTable = () => `<table class="g"><tr><th>Kategorie</th><th class="r">Wert</th><th class="r">Anteil</th><th class="r">Veränd.</th></tr>${BANDS.slice().reverse().map(([n, c, v, a, d]) => `<tr><td><i class="sw" style="background:${c}"></i>${n}</td><td class="r">${v}</td><td class="r">${a}</td><td class="r pos">${d}</td></tr>`).join('')}</table>`;
+const bandRows = () => BANDS.slice().reverse().map(([n, c, v, a, d]) => `<div class="rw"><span class="n"><i class="sw" style="background:${c}"></i>${n}</span><span class="v">${v}</span><dl><div><dt>Anteil</dt><dd>${a}</dd></div><div><dt>Veränd.</dt><dd class="pos">${d}</dd></div></dl></div>`).join('');
+const BASIS = '<p class="note">Marktwert je Kategorie von „Strategien“ · 15.12.2025 – 15.12.2026 · berechnet 15.12.2026</p>';
+const LEVEL = '<div class="ctl"><span class="note">Ebene</span><span class="seg"><span>Gesamt</span><span class="on">Kategorien</span><span>Wertpapiere</span></span><span class="seg"><span>% (TTWROR)</span><span class="on">Wert (EUR)</span></span><span class="lnk">Benchmark …</span></div>';
+
+// A: the tile on the grid, its foot without the way elsewhere.
+const tileValueA = `<div class="tl" style="--tw:440px">
+${headE('Gesamtwert', tag('1J'))}
+<div class="fig">88.310,00<small>EUR</small></div>
+<p class="ln"><span class="pos">+6.410,00 EUR</span> in 1J</p>
+${footS('Ansicht Alles')}
+</div>`;
+const tileDriftA = `<div class="tl" style="--tw:440px">
+${headE('Allokation und Drift')}
+<div class="rw"><span class="n">Wachstum</span><span class="v neg">−29,9 Pp</span><dl><div><dt>Ist</dt><dd>29,8 %</dd></div><div><dt>Ziel</dt><dd>59,7 %</dd></div></dl></div>
+<div class="rw"><span class="n">Bargeld</span><span class="v pos">+16,7 Pp</span><dl><div><dt>Ist</dt><dd>21,7 %</dd></div><div><dt>Ziel</dt><dd>5,0 %</dd></div></dl></div>
+${footS('Ansicht Alles', 'Ziele bearbeiten')}
+</div>`;
+const tileXlA = `<div class="tl wide">
+${headE('Wertentwicklung nach Kategorien', tag('1J'))}
+<p class="ln">Wert · Ebene Kategorien · <span class="pos">+7,8 %</span> TTWROR in 1J</p>
+<div class="beside">${plotBox(210)}<div>${bandTable()}${BASIS}</div></div>
+${footS('Ansicht Alles')}
+</div>`;
+// The full size, in place: the plot across the width, its table under it.
+const fullWide = `<div class="tl wide full">
+${headE('Wertentwicklung', tag('1J'), MINI, 'Verkleinern')}
+${LEVEL}
+<p class="ln"><span class="pos">+7,8 %</span> · <span class="pos">+6.410,00 EUR</span> (1J)</p>
+${plotBox(315)}
+${bandTable()}
+${BASIS}
+<p class="rest"><span class="lnk">Daten als Tabelle</span></p>
+${footS('Ansicht Alles')}
+</div>`;
+const fullPhone = `<div class="tl full">
+${headE('Wertentwicklung', tag('1J'), MINI, 'Verkleinern')}
+${LEVEL}
+<p class="ln"><span class="pos">+7,8 %</span> · <span class="pos">+6.410,00 EUR</span> (1J)</p>
+${plotBox(201)}
+${bandRows()}
+${BASIS}
+${footS('Ansicht Alles')}
+</div>`;
+const tileValueB = `<div class="tl" style="--tw:440px">
+${head('Gesamtwert', tag('1J'))}
+<div class="fig">88.310,00<small>EUR</small></div>
+<p class="ln"><span class="pos">+6.410,00 EUR</span> in 1J</p>
+${footS('Ansicht Alles')}
+</div>`;
+
+const board04 = page(
+  'Sprint 41 · Board 04 — Ein Widget steht für sich',
+  `<h1>Sprint 41 · Board 04 — Ein Widget steht für sich <span class="syn">SYNTHETISCHE DATEN</span></h1>
+<p class="lead">Nachgetragen am 15.12.2026 (Idee I67, das Wort des Eigentümers): Unter fast jedem Widget steht ein Link, der auf eine andere Seite führt. Ein Widget soll für sich stehen; wer mehr sehen will, gibt ihm seine <b>volle Größe an Ort und Stelle</b>. Das Beispiel des Eigentümers: „Wertentwicklung nach Kategorien“ mit dem Diagramm über die ganze Breite und der Tabelle darunter. Dieses Board ersetzt auf den Boards 02 und 03 den Link „Ganze Ansicht →“ im Fuß der gezeichneten Kacheln; sonst gelten sie weiter.</p>
+<div class="rec"><b>Empfehlung: A, „Vergrößern“ an Ort und Stelle.</b> Ohne Antwort gilt das. Anders mit einem Satz am PR: <b>„ohne Vergrößern“</b> (B: der Link entfällt ersatzlos, mehr zeigt nur eine größere Größe unter „Anpassen“) · <b>„XL auch“</b> (auch die Kachel XL setzt die Tabelle unter das Diagramm) · oder ein Satz zu einem Widget.</div>
+
+<h2>① Heute <small>fotografiert am laufenden <code>main</code>, Review-Seed, 1200 px</small></h2>
+<p class="lead">27 Widgets stehen auf den fünf Start-Dashboards. 25 führen im Fuß woandershin, mit neun verschiedenen Wörtern. Gemessen: wohin jeder Link führt und was die Zielseite hält, das kein Widget zeichnet.</p>
+<table class="facts">
+<tr><th>Link im Fuß</th><th>Widgets</th><th>führt zu</th><th>Was dort steht</th></tr>
+<tr><td><b>Ganze Ansicht →</b></td><td>15: die Sektionen von „Bestände“, „Allokation“ und „Risiko“ (ohne „Eigene Regeln“), „Vergleich gegen einen Snapshot“, dazu „Wertentwicklung nach Kategorien“ und „Bitcoin-Zyklus“</td><td>Vermögen, Risiko, Snapshots, die Seite des Wertpapiers</td><td>dieselbe Sektion noch einmal</td></tr>
+<tr><td><b>In Vermögen →</b></td><td>Gesamtwert · Abseits des Ziels · Tops und Flops</td><td>Vermögen</td><td>die Sektionen, die als Widgets da sind</td></tr>
+<tr><td><b>Alle Fenster →</b></td><td>Crashes im Vergleich (auch Crash-Chart, Erholer)</td><td>Risiko</td><td>die Sektion „Crashes“, die ein Widget ist</td></tr>
+<tr><td><b>Alle Trades →</b></td><td>Verkaufsrückblick</td><td>Cashflow</td><td>„Nach dem Verkauf“, noch kein Dashboard (Sprint 42)</td></tr>
+<tr><td><b>Ziele bearbeiten → · Regeln bearbeiten → · Neuer Snapshot → · Vergleichen → · Wertpapiere prüfen →</b></td><td>Allokation und Drift · Eigene Regeln · Snapshot-Liste · Snapshots · Datenqualität</td><td>ein Formular oder eine Arbeitsliste</td><td><b>das, was ein Widget nicht kann</b>: anlegen, ändern, löschen (ADR-0062 §1: ein Lesezugriff schreibt nie)</td></tr>
+</table>
+<div class="cols">
+${fig('Gesamtwert M · „In Vermögen →“', 'heute-gesamtwert-m', '„Gesamtwert“ M heute, mit dem Link „In Vermögen“')}
+${fig('Crashes im Vergleich L · „Alle Fenster →“', 'heute-crashes-l', '„Crashes im Vergleich“ L heute, mit dem Link „Alle Fenster“')}
+</div>
+<div class="cols" style="margin-top:18px">
+${fig('Wertentwicklung nach Kategorien XL · die Tabelle neben dem Diagramm · „Ganze Ansicht →“', 'heute-xl-kategorien', '„Wertentwicklung nach Kategorien“ XL heute: die Tabelle steht neben dem Diagramm')}
+</div>
+
+<h2>② A · empfohlen · „Vergrößern“ an Ort und Stelle</h2>
+<ol class="notes ok">
+<li><b>Der Fuß führt nicht mehr woandershin.</b> „Ganze Ansicht →“, „In Vermögen →“, „Alle Fenster →“ und „Alle Trades →“ entfallen. Der Fuß sagt, worauf das Widget steht (die Ansicht), wie heute.</li>
+<li><b>Im Kopf steht „Vergrößern“</b>, das Zeichen, das die Seite des Wertpapiers schon für ihr Diagramm benutzt, 44 px groß, vor dem Menü ⋯. Es steht an jedem Widget, das nicht schon eine Sektion („Zeile“) ist.</li>
+<li><b>Die volle Größe öffnet das Widget im Dashboard</b>, über dessen ganze Breite und so hoch wie sein Inhalt. Der Zeitraum und die Ansicht oben bleiben; die anderen Widgets treten zurück. „Verkleinern“, Esc oder Zurück führt an dieselbe Stelle des Dashboards. Nichts wird gespeichert: Die volle Größe ist ein Blick, kein Layout.</li>
+<li><b>Was die volle Größe zeichnet</b>, sagt die Art: ihre Sektion („Zeile“), wo sie eine hat („Wertentwicklung“, „Beitrag je Position“, „Kennzahlen“, „Verkaufsrückblick“), sonst ihren größten Inhalt über die ganze Breite. „Wertentwicklung nach Kategorien“ öffnet die Sektion auf der Ebene „Kategorien“.</li>
+<li><b>Ein Diagramm über die ganze Breite, seine Tabelle darunter</b>: in der vollen Größe und in jeder Sektion, in jeder Breite. Die Tabelle steht nie mehr neben dem Diagramm. Die Höhe: 35 % der Breite, mindestens die der schmalen Regel vom 10.12. und höchstens 480 px.</li>
+<li><b>Ein Link bleibt, wo er zu einem Formular führt</b>, und heißt nach dem, was man dort tut: „Ziele bearbeiten →“, „Regeln bearbeiten →“, „Neuer Snapshot →“, „Vergleichen →“, „Wertpapiere prüfen →“. Eine Zeile führt weiter zu ihrem Wertpapier.</li>
+</ol>
+<div class="cols">
+<figure><figcaption class="pick">A · Kachel M · der Fuß ohne Link, „Vergrößern“ im Kopf</figcaption>${tileValueA}</figure>
+<figure><figcaption class="pick">A · der Link zum Formular bleibt</figcaption>${tileDriftA}</figure>
+</div>
+<div class="cols" style="margin-top:18px">
+<figure><figcaption class="pick">A · Kachel XL im Raster · bleibt, wie sie ist, ohne den Link</figcaption>${tileXlA}</figure>
+</div>
+<h2>② A · die volle Größe <small>nach „Vergrößern“ an „Wertentwicklung nach Kategorien“, bei 1200 px (900 px Inhalt) und bei 393 px</small></h2>
+<div class="cols">
+<figure><figcaption class="pick">A · volle Größe · das Diagramm über die ganze Breite, die Tabelle darunter</figcaption>${fullWide}</figure>
+<figure><figcaption class="pick">A · volle Größe am Telefon · derselbe Inhalt, die Tabelle als Zeilen</figcaption><div class="phone"><div class="topbar"><b>Überblick</b><span>Dashboard · 1J · Alles</span></div>${fullPhone}</div></figure>
+</div>
+
+<h2>③ B · ohne „Vergrößern“</h2>
+<p class="lead">Der Link entfällt ersatzlos. Mehr zeigt nur eine größere Größe, die man unter „Anpassen“ wählt und die das Layout ändert. <i>Warum nicht:</i> Ein Blick auf mehr würde dann jedes Mal das Dashboard umbauen, und am Telefon, wo jede Kachel schon so breit ist wie das Fenster, gäbe es keinen Weg von „Wertentwicklung“ L zu ihrer Tabelle.</p>
+<div class="cols">
+<figure><figcaption>B · der Fuß ohne Link, kein Zeichen im Kopf</figcaption>${tileValueB}</figure>
+</div>
+
+<h2>Was sonst gilt <small>ohne Wahl</small></h2>
+<ol class="notes ok">
+<li><b>Keine Seite verschwindet in diesem Sprint.</b> „Vermögen“, „Risiko“ und „Snapshots“ tragen die Formulare und bleiben über die Links aus Regel 6 und über das Menü erreichbar. Welche Seite danach noch etwas hält, das kein Widget zeichnet, listet Sprint 42 je Seite auf, bevor eine geht.</li>
+<li><b>„Steuern“ und „Prognosen“</b> (Board 03) werden in Sprint 42 gebaut, gleich ohne den Link im Fuß und mit ihrer vollen Größe.</li>
+<li><b>Die Adresse</b> trägt die volle Größe (<code>?full=</code>), damit Zurück und ein Link sie treffen. Ein Agent sieht im Katalog (<code>GET /api/v1/widgets</code>) je Art, was ihre volle Größe zeichnet.</li>
+</ol>
+`
+);
+
+for (const [name, html] of [['01-heute', board01], ['02-schmale-zeile', board02], ['03-steuern-und-prognosen', board03], ['04-widget-fuer-sich', board04]]) {
   fs.writeFileSync(path.join(__dirname, name + '.html'), html);
   console.log('wrote ' + name + '.html');
 }
