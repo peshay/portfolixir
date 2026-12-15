@@ -8,6 +8,12 @@ and draw the two tabs of „Vermögen“ this sprint turns into starter
 dashboards: „Steuern“ and „Prognosen“. They write ADR-0062's amendment of
 2026-12-13.
 
+**Board 04 was added on 2026-12-15**, after the plan was merged, at the
+owner's word that a widget should stand for itself (idea I67). It
+replaces the link „Ganze Ansicht →“ in the foot of the tiles boards 02
+and 03 draw; the rest of those boards stands. By the plan as recut that
+day, „Steuern“ and „Prognosen“ (board 03) are built in Sprint 42.
+
 The boards' prose is German and addressed to the owner, and the drawn
 tiles carry the app's DE labels. Everything else is English.
 
@@ -16,9 +22,10 @@ tiles carry the app's DE labels. Everything else is English.
 | `01-heute.html` → `--light.png`, `--dark.png` | **Today.** The 16 sections of the five starters, measured at 393 and 1200 px on `main` (`a3107aa`): four show less on a phone, four scroll a table sideways inside their tile, eight are one content already. Photographs of the clearest cases, and of „Steuern“ and „Prognosen“ as they are. Nothing to pick. |
 | `02-schmale-zeile.html` → PNGs | **The narrow section.** The one choice: a section is one content in every width (A, recommended) or keeps its short form (B, today), drawn on „Beitrag je Position“ at 359 px in the phone's type; then the six rules of A, drawn on three more sections. |
 | `03-steuern-und-prognosen.html` → PNGs | **„Steuern“ and „Prognosen“ as dashboards**, at 1200 px and 393 px. The one choice: where the tax year comes from (A, the widget's own switch, recommended; B, the top bar's period). Two widgets for „Prognosen“, one read each. |
-| `photos/` | The photographs board 01 shows, from the running app on the synthetic review seed (`priv/demo/finding_surfaces_seed.exs`), DE locale, light and dark, at 1x. A section is photographed as its tile; a tile taller than 900 px is cut there, a page at 1,500 px. The fixed tab bar at the foot is hidden. |
+| `04-widget-fuer-sich.html` → PNGs | **A widget stands for itself** (2026-12-15, I67). Today: the 27 widgets of the five starters, 25 with a link in the foot that leads elsewhere, under nine labels, with where each leads; three photographs. The one choice: „Vergrößern“ opens a widget's full size in place (A, recommended) or the link goes with nothing in its place (B). The full size drawn on „Wertentwicklung nach Kategorien“ at 1200 and 393 px: the plot across the width, its table under it. |
+| `photos/` | The photographs boards 01 and 04 show, from the running app on the synthetic review seed (`priv/demo/finding_surfaces_seed.exs`), DE locale, light and dark, at 1x. A section is photographed as its tile; a tile taller than 900 px is cut there, a page at 1,500 px. The fixed tab bar at the foot is hidden. |
 | `board.css` | The boards' stylesheet: Sprint 39's chrome and tile, plus a section drawn on the grid and the row form of a table. |
-| `build.js` | Builds the three pages (`node build.js`). |
+| `build.js` | Builds the four pages (`node build.js`). |
 | `render.js` | Renders each page light and dark at 1300 px and 1x (`node render.js`; Playwright's Chromium), reduced to 256 colours with Pillow. It first names every drawn tile whose content leaves its box and every photograph that did not load, and exits non-zero on one. |
 
 ## The measurement
@@ -68,9 +75,42 @@ year ends. On 13.12.2026 the top bar's „1J“ ends in 2026, for which no
 statement exists yet, so B would open the widgets empty on the period
 nearly every dashboard carries. The page's switches already answer it.
 
+### Board 04: A
+
+Flip phrases: „ohne Vergrößern“ (B), „XL auch“ (the XL tile sets its
+table under its plot too), or a sentence on a widget.
+
+Measured on `main` (`f4ce542`) on the review seed, at 1200 px: 27
+widgets on the five starters, 25 with a link in the foot.
+
+| Label | Widgets | Leads to | What stands there |
+|---|---|---|---|
+| „Ganze Ansicht →“ | 15 | Wealth, Risk, Snapshots, the security's page | the same section again |
+| „In Vermögen →“ | 3 | Wealth | sections that are widgets |
+| „Alle Fenster →“ | 1 on the starters (`crashes`); `crash_chart` and `rebounders` carry it too | Risk | the section „Crashes“, a widget |
+| „Alle Trades →“ | 1 | Cash flow | „Nach dem Verkauf“, not a dashboard yet |
+| „Ziele bearbeiten →“, „Regeln bearbeiten →“, „Neuer Snapshot →“, „Vergleichen →“, „Wertpapiere prüfen →“ | 5 | a form or a worklist | what a widget cannot do: create, change, delete |
+
+A widget's foot no longer leads elsewhere; „Vergrößern“ in its head
+opens its full size in the dashboard, over the whole width and as high
+as its content, not stored. The full size draws the kind's section where
+it has one, else its largest content. A plot runs across the width with
+its table under it, in the full size and in every section. A link stays
+where it leads to a form, named for what is done there.
+
+*Why A:* 19 of the 20 links in the first four rows lead to content that
+a widget already draws, so the way there is a detour; „Alle Trades →“
+leads to Cash flow, which stays in the menu until it is a dashboard
+(Sprint 42). The five of the last row lead to what a read cannot do
+(ADR-0062 §1). *Why not B:* a look at
+more would rebuild the dashboard each time, and on a phone, where every
+tile is as wide as the window, „Wertentwicklung“ L would have no way to
+its table.
+
 ## How they were drawn
 
-Board 01 is photographs. Boards 02 and 03 are drawn by hand: a tile uses
+Board 01 is photographs, and so is board 04's ①. Boards 02 and 03 and
+the rest of board 04 are drawn by hand: a tile uses
 the board's own classes on the app's tokens (`priv/static/app.css`).
 Option B on board 02 is today's short form, drawn as it is.
 

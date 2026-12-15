@@ -150,3 +150,13 @@ html[data-theme="dark"] .only-light, html[data-theme="light"] .only-dark { displ
 .board .phone .tl { --tw: 359px; }
 .board .topbar { display: flex; gap: 10px; align-items: center; font-size: 13px; color: var(--color-text-muted); }
 .board .topbar b { color: var(--color-text); font-size: 16px; }
+
+/* Board 04 (2026-12-15, idea I67): the enlarge control, a plot beside or
+   above its table, the full size. */
+.tl .enl { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border: 1px solid var(--color-border-strong); border-radius: 8px; color: var(--color-accent); }
+.tl .ic { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.tl.full { border-color: var(--color-accent); }
+.tl .beside { display: grid; grid-template-columns: minmax(0, 1fr) 372px; gap: 16px; align-items: start; }
+.tl .beside table.g td, .tl .beside table.g th { white-space: nowrap; padding-left: 6px; padding-right: 6px; }
+.tl .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 8px; }
+.tl table.g td.pos, .tl .rw dd.pos { color: var(--color-positive); }
