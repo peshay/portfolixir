@@ -12,6 +12,12 @@ the signature (ADR-0026 step 1, as amended on 2026-10-08). It signs:
 - one rule in the story workflow and two in the sprint workflow, for
   Sprint 40's three process findings (D-8).
 
+**Corrected on 2026-12-15**, after the merge, at the owner's word: the
+plan named #1579's ask 1 (the fuller L and XL contents) for the third
+widget pass, in „Why this cut“ and in D-2. Sprint 39's Lane R had
+finished it (`sprint-status.yaml`, the close-out of 2026-12-12). Both
+passages now say so. Nothing this sprint builds changes.
+
 A fresh implementation session builds the sprint as **one sprint PR**, on
 the branch its environment assigns, or `agent/<provider>/sprint-41`. No
 lane is risk tier: no figure is computed anew, nothing stored changes but
@@ -140,8 +146,6 @@ is not stored again.
   - **„Kennzahlen“'s overlap with „Gesamtwert“** (#1579, ask 2) and a
     security per „Bitcoin-Zyklus“ tile (I66): with Sprint 42 if its count
     allows, else the third widget pass (D-2).
-  - **The fuller L and XL contents** (#1579, ask 1): the third widget
-    pass.
   - **The three older S2 of Sprint 40's pins** (#1607 to #1609): the fix
     lane.
 
@@ -219,8 +223,9 @@ and checked at 393, 700 and 1200 px, and at 834 px on the grid.
 - **Then step 4 of the triage** (the seams written down and gated,
   #1540), as Sprint 40's D-2 recommended, before the first split of
   step 5.
-- **Then the third widget pass**: #1579's ask 1, and what Sprint 42 left
-  of ask 2 and I66.
+- **Then the third widget pass**: what Sprint 42 left of #1579's ask 2
+  and of I66. #1579's ask 1, the fuller L and XL contents, is not in it:
+  Sprint 39's Lane R finished it.
 
 **To flip:** „erst die Nähte“ puts step 4 before Sprint 42; „Cashflow
 jetzt“ moves „Cashflow“ into this sprint (and Lane N's N3 to N5 into
@@ -380,7 +385,8 @@ their flips, and board 01 was measured on the running app, not assumed.
   files, the source test); the sprint PR's keywords close it.
 - **#1563 and #1579** each get a comment: Sprint 42 takes the heatmap,
   the trading activity and ADR-0063, and ask 2 if its count allows (D-2).
-- **One new issue**, a thin pointer for the amendment's deferred ask
-  (ADR-0043): „Cashflow“ as a starter and „Vermögen“ leaving the menu,
-  for Sprint 42, pointing at the amendment's point 4 and D-2.
+- **One new issue** (filed as #1611), a thin pointer for the amendment's
+  deferred ask (ADR-0043): „Cashflow“ as a starter and „Vermögen“
+  leaving the menu, for Sprint 42, pointing at the amendment's point 4
+  and D-2.
 - **The sprint PR's keywords close** #1598 and #1606.
