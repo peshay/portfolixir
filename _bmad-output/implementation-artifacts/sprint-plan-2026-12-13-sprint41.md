@@ -16,7 +16,13 @@ the signature (ADR-0026 step 1, as amended on 2026-10-08). It signs:
 plan named #1579's ask 1 (the fuller L and XL contents) for the third
 widget pass, in „Why this cut“ and in D-2. Sprint 39's Lane R had
 finished it (`sprint-status.yaml`, the close-out of 2026-12-12). Both
-passages now say so. Nothing this sprint builds changes.
+passages now say so.
+
+**Added on 2026-12-15**, at the owner's word („das Pin-Emoji am Widget
+ist hässlich und passt nicht zum Design“): Lane K, one story. A widget
+with its own period marks it with a pin drawn in the app's icon set, not
+with the emoji 📌. It is one commit more (D-3). „ohne Symbol“ flips it
+to no glyph at all: the accent and the tooltip alone mark the pin.
 
 A fresh implementation session builds the sprint as **one sprint PR**, on
 the branch its environment assigns, or `agent/<provider>/sprint-41`. No
@@ -149,7 +155,7 @@ is not stored again.
   - **The three older S2 of Sprint 40's pins** (#1607 to #1609): the fix
     lane.
 
-## Lanes (one PR: M, N, T, P, then the docs)
+## Lanes (one PR: M, N, T, P, K, then the docs)
 
 **Lane M, maintenance (first; risk tier for its bumps, ADR-0036).**
 
@@ -185,11 +191,19 @@ and checked at 393, 700 and 1200 px, and at 834 px on the grid.
 | P1 | **„Kalibrierung“** (`prediction_calibration`, „Zeile“) over the read behind `GET /api/v1/predictions/calibration`, with the author and model filters inside, not stored; its bands and its author and model table as rows under 440 px. **„Alle Prognosen“** (`prediction_list`, „Zeile“) over the read behind `GET /api/v1/predictions`, with the status filter inside. Both `period: none`, `scope: none`, their footer saying so. **Red first:** each widget's figures and rows equal the route's for the same filter; a filter changes both to the route's answer for it; one content at 393 and 1200 px | 1–2 |
 | P2 | **The starter „Prognosen“** (`predictions`), after „Steuern“; the tab bar's „Prognosen“ leads to it; the catalogue lists both kinds. **Red first:** as T3 | 1 |
 
+**Lane K, the pinned period's mark** (the owner, 2026-12-15; ADR-0062's
+amendment of 2026-12-13, the addition of 2026-12-15). A correction: it
+shows before and after as screenshots, light and dark.
+
+| Story | What it does | Commits |
+|---|---|---|
+| K1 | **A drawn pin, not the emoji.** A widget with its own period shows „📌 Max“ today, the only pictograph emoji in the web layer (`widget.ex`, the period mark); every other glyph is the stroke set of `AppShell.icon/1`. The mark draws a `:pin` added to that set, 12 px, in the mark's own colour (the accent), hidden from a screen reader as the emoji was; the words „eigener:“ stay for a screen reader and in the tooltip, and the pill, its accent and its weight stay as they are. The mark's width is measured again in the head's line at 393 px. **Red first:** the pinned mark holds the set's `svg` and its text is „Max“ without the emoji; a source test in `test/invariants/` that no file under `lib/portfolixir_web/` holds a pictograph emoji (U+1F300 to U+1FAFF), which names `widget.ex` today. The commit lists the callers of the old text: `dashboard_anatomy_test.exs`, `dashboard_period_test.exs`, `dashboard_saved_period_test.exs`, `dashboard_theme_kinds_test.exs`, `test/browser/dashboard_period.js` | 1 |
+
 **Lane D, the documentation of what changed.**
 
 | Story | What it does | Commits |
 |---|---|---|
-| D1 | **`DESIGN.md`**: a section's anatomy in the narrow classes (rows, pairs, the status mark, no short form); the four new kinds. **`EXPERIENCE.md`**: the tax widgets' switches. **The user documentation** in English and German: the widgets guide (a section on a phone; the starters „Steuern“ and „Prognosen“ and their widgets), the tax and predictions pages (where their forms are now reached), the API and MCP page (the four kinds in the catalogue). **The release notes**: the two new starters and what a section shows on a phone. The lines of #1366 and #1358 the stories fixed are ticked, each named without a closing keyword | 2 |
+| D1 | **`DESIGN.md`**: a section's anatomy in the narrow classes (rows, pairs, the status mark, no short form); the four new kinds. **`EXPERIENCE.md`**: the tax widgets' switches. **The user documentation** in English and German: the widgets guide (a section on a phone; the starters „Steuern“ and „Prognosen“ and their widgets), the tax and predictions pages (where their forms are now reached), the API and MCP page (the four kinds in the catalogue). **The release notes**: the two new starters and what a section shows on a phone. K1's mark where `DESIGN.md`, `EXPERIENCE.md` and the dashboards page of the handbook (English and German) write „📌“. The lines of #1366 and #1358 the stories fixed are ticked, each named without a closing keyword | 2 |
 
 ## Decisions
 
@@ -207,7 +221,9 @@ and checked at 393, 700 and 1200 px, and at 834 px on the grid.
 4. **The `render_async` flake's class is closed**: one helper, sized to
    its fixture, and a source test that refuses the default where the seed
    is loaded.
-5. **Every gate passes by registration.** The regressions the sprint
+5. **A pinned widget's mark is drawn in the app's icon set**, and no
+   file of the web layer holds a pictograph emoji.
+6. **Every gate passes by registration.** The regressions the sprint
    introduced are counted apart, and none is an S1 at promotion.
 
 ### D-2: the order of the sprints (Sprint 40's D-2, cut where it was too large)
@@ -234,12 +250,13 @@ Sprint 42).
 ### D-3: one PR, about 40 commits (recommended)
 
 The count:
-- **Build commits:** M 2–3, N 9–10, T 3–5, P 2–3 and D 2, so about 22.
-- **The closing act:** about 0.7 per build commit, so about 15. Sprint
+- **Build commits:** M 2–3, N 9–10, T 3–5, P 2–3, K 1 and D 2, so
+  about 23.
+- **The closing act:** about 0.7 per build commit, so about 16. Sprint
   40's took 8 for 26.
 - **The close-out and the retrospective:** 2.
 
-That makes **about 39**.
+That makes **about 41** (about 39 before Lane K was added).
 
 **Shrink order** if the count passes 48 at the closing act (cut from the
 top, and name the cut in the briefing):
@@ -257,7 +274,8 @@ gate, or the first starter built by it.
 2. Then N1, red on today's page.
 3. Then N2 and N3, and beside them T1 to T3. At most two story agents
    run tests at once (Sprint 30's carry-forward 3).
-4. Then N4, P1 and P2, then N5 once every section draws its one form.
+4. Then N4, P1, P2 and K1, then N5 once every section draws its one
+   form.
 5. Then D1, the closing act and the close-out.
 
 **The first slice is the starter „Steuern“** (T1 to T3) at 1200 and
@@ -274,6 +292,8 @@ PR body:
   none (the table's column order is the default);
 - where a section with many columns („Positionen“ with its picker) puts
   a third line;
+- the pin's drawing in the icon set, as the set's other glyphs are drawn
+  (24 px box, stroke 1.6);
 - the address that opens a form on `/tax`, if `?form=` collides with an
   existing parameter.
 
@@ -330,6 +350,7 @@ an instance at the limit of fifty until there is room).
 **What a reader sees move**, each named in the release notes:
 - on a phone, a section shows every row, column and figure it shows at
   the desk, its table as rows;
+- a widget with its own period marks it with a drawn pin, not the emoji;
 - two new dashboards, „Steuern“ and „Prognosen“, after „Risiko“; the
   tab bar's two tabs lead to them; the pages stay as their full view.
 
