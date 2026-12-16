@@ -173,7 +173,7 @@ defmodule PortfolixirWeb.DashboardTradesCardTest do
 
   # Acceptance criteria (UX-DR25 on the card; board G1, the exclusion state):
   # - A sale whose close-date rate is not stored is named on the card in an
-  #   attention note, which points to the backfill under "All trades".
+  #   attention note, which points to the backfill under "Trades" in Cash flow.
   test "a sale the rates cannot convert is named on the card", %{conn: conn} do
     world = WorldFixtures.base_world(name: "Fx Card", cash_name: "Giro", depot_name: "Depot")
     euro = WorldFixtures.create_security!(name: "Euro Co", ticker: "EUC")
@@ -226,7 +226,7 @@ defmodule PortfolixirWeb.DashboardTradesCardTest do
     assert note =~
              "1 sale with no stored rate on its close date is left out of the trades: Pound Co."
 
-    assert note =~ "All trades"
+    assert note =~ "under “Trades” in Cash flow"
     assert has_element?(view, "#dashboard-trades [data-role='closed-trade']", "Euro Co")
 
     # One trade: the basis line counts what the card shows (closing act γ
@@ -241,7 +241,7 @@ defmodule PortfolixirWeb.DashboardTradesCardTest do
              "Der zuletzt abgeschlossene ·"
 
     assert de_view |> element("#dashboard-trades [data-role='trades-card-excluded']") |> render() =~
-             "1 Verkauf ohne gespeicherten Wechselkurs an seinem Schlussdatum fehlt bei den Trades: Pound Co. Das Nachladen der Wechselkurse steht unter „Alle Trades“ im Cashflow."
+             "1 Verkauf ohne gespeicherten Wechselkurs an seinem Schlussdatum fehlt bei den Trades: Pound Co. Das Nachladen der Wechselkurse steht unter „Trades“ im Cashflow."
   end
 
   test "the card is German where the page is", %{conn: conn} do

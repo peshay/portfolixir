@@ -514,7 +514,7 @@ unabhängig von der Ansicht** abdeckt: der Rest der Übersicht folgt der
 gewählten Ansicht, die Trades nicht. Sie zeigt Ergebnisse, keine Aktivität,
 und fehlt, solange kein Trade abgeschlossen ist; ein Verkauf ohne
 gespeicherten Kurs an seinem Schlussdatum wird auf der Karte genannt, und
-die Notiz endet damit, wo das Nachladen steht, „unter „Alle Trades“ im
+die Notiz endet damit, wo das Nachladen steht, „unter „Trades“ im
 Cashflow“, gleich nach den Sätzen, denen es hilft; zwei Wertpapiere gleichen Namens
 werden je mit ihrer ISIN genannt (Issue #1320) — eine Liste
 **Ziel-Abweichungen** (Issue #718 — die Karte ist nach ihrem Inhalt benannt,

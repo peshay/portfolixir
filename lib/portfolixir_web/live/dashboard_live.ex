@@ -4670,22 +4670,23 @@ defmodule PortfolixirWeb.DashboardLive do
         ) %></span>
         <%!-- #1198 (board 09, pick N8 A): the second reason in a
              sentence of its own, the existing pointer to the backfill
-             after it, naming its page since Sprint 41 F4 took the
-             foot's „Alle Trades →“. --%>
+             after it, naming its page and the page's facet („Trades“
+             in Cash flow) since Sprint 41 F4 took the foot's „Alle
+             Trades →“. --%>
         <span
           :if={@card.excluded.by_reason.no_rate.count > 0}
           data-role="trades-card-excluded-no-rate"
         ><%= StoredText.ending_on(
           excluded_names(@card, :no_rate),
           &ngettext(
-            "%{count} sale with no stored rate on its close date is left out of the trades: %{securities}. The rate backfill is under “All trades” in Cash flow.",
-            "%{count} sales with no stored rate on their close dates are left out of the trades: %{securities}. The rate backfill is under “All trades” in Cash flow.",
+            "%{count} sale with no stored rate on its close date is left out of the trades: %{securities}. The rate backfill is under “Trades” in Cash flow.",
+            "%{count} sales with no stored rate on their close dates are left out of the trades: %{securities}. The rate backfill is under “Trades” in Cash flow.",
             @card.excluded.by_reason.no_rate.count,
             securities: &1
           ),
           &ngettext(
-            "%{count} sale with no stored rate on its close date is left out of the trades: %{securities} The rate backfill is under “All trades” in Cash flow.",
-            "%{count} sales with no stored rate on their close dates are left out of the trades: %{securities} The rate backfill is under “All trades” in Cash flow.",
+            "%{count} sale with no stored rate on its close date is left out of the trades: %{securities} The rate backfill is under “Trades” in Cash flow.",
+            "%{count} sales with no stored rate on their close dates are left out of the trades: %{securities} The rate backfill is under “Trades” in Cash flow.",
             @card.excluded.by_reason.no_rate.count,
             securities: &1
           )
@@ -4708,7 +4709,7 @@ defmodule PortfolixirWeb.DashboardLive do
             securities: &1
           )
         ) %><%= if @card.excluded.by_reason.no_rate.count == 0,
-          do: " " <> gettext("The rate backfill is under “All trades” in Cash flow.") %></span>
+          do: " " <> gettext("The rate backfill is under “Trades” in Cash flow.") %></span>
       </AppShell.data_note>
 
     """

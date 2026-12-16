@@ -462,7 +462,7 @@ line says it covers **every depot, whatever the view**: the rest of the
 Overview follows the selected view, the trades do not. It lists results, not
 activity, and is absent where no trade has closed; a sale whose close-date
 rate is missing is named on the card, the note ending with where the rate
-backfill is, "under “All trades” in Cash flow", after the sentences it
+backfill is, "under “Trades” in Cash flow", after the sentences it
 helps with; two
 securities of one name are each named with their ISIN (issue #1320) —
 an **Off target** list (issue #718 — the
