@@ -580,7 +580,9 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
           {"skipped", "shows the cells per column"},
           {"faint", "rows, at 1200 px"},
           {"stacked", "rows, at 1200 px"},
-          {"veil", "figures, at 1200 px"}
+          {"veil", "figures, at 1200 px"},
+          # The smaller finding: a figure without decimals hidden.
+          {"whole", "figures, at 1200 px"}
         ] do
       assert victims[key] not in [nil, []], key
 
