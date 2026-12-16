@@ -144,7 +144,7 @@ loss, a warning as one line rather than a box, and a footer of one line.
   the pin go. The pin is stored in the widget's item
   of the layout (`settings.period`, one journaled write, as an agent's
   `PUT /api/v1/dashboards/<id>` would store it) and drawn in the accent,
-  **📌 Max**, so a pinned figure is never read as the bar's. **Follows
+  **Max** after a small pin, so a pinned figure is never read as the bar's. **Follows
   the dashboard (…)** in the same menu removes the pin. The template is
   read-only: its menu offers **Customize** instead. Where the dashboard was
   changed elsewhere since the page read it (another tab, your agent), the

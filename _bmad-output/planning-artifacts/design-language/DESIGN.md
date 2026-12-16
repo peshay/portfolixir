@@ -11454,7 +11454,9 @@ compact targets below say what the closing act built.
       window, the window follows an arrow: „folgt · 3M → Quartal“;
     - **pinned** (`--pinned`): no border, {colors.accent-soft} behind
       {colors.accent} text, weight 700, the pin as a glyph the screen reader
-      skips: „📌 eigener: Max“ (and „… → 1J“ where translated);
+      skips: a pin drawn in the stroke set (`AppShell.icon/1`'s `:pin`,
+      12 px, in the mark's colour; never the emoji, Sprint 41 K1) before
+      „eigener: Max“ (and „… → 1J“ where translated);
     - **none** (`--none`): a dashed {colors.border-strong} outline:
       „ohne Zeitraum“, **drawn only in the edit mode**, where it helps
       placing; on the grid the ⋯ menu says it (DS3).
@@ -11794,7 +11796,8 @@ still draws its own body with the pieces it had.
    compact forms“ of a sized tile: they hold for its one form in both
    narrow classes.*
 2. **The period mark** (`span.widget__period`): the period alone, „1J“,
-   outlined, 12 px, padding 0 6 px; pinned „📌 Max“ in
+   outlined, 12 px, padding 0 6 px; pinned „Max“ after the drawn pin
+   (`.widget__period-pin`, 12 px, 3 px before the period; Sprint 41 K1) in
    {colors.accent} on {colors.accent-soft}; „→ Quartal“ after it where the
    kind reads its nearest window. The words „folgt ·“ and „eigener:“ are
    visually hidden, read by a screen reader and in the mark's tooltip, so
