@@ -300,6 +300,20 @@ defmodule PortfolixirWeb.DashboardLive do
     end
   end
 
+  # The page address's pairs the benchmark picker sends again (Sprint 41
+  # closing act, group F, finding 1): all but the benchmark's own, which
+  # the form's fields set, so „Anwenden“ keeps the full size, the period,
+  # the scope and the locale the operator is on.
+  @benchmark_keys ~w(benchmark benchmark[] benchmark_order benchmark_rate)
+
+  defp benchmark_kept(address) when is_binary(address) do
+    (URI.parse(address).query || "")
+    |> URI.query_decoder()
+    |> Enum.reject(fn {name, _value} -> name in @benchmark_keys end)
+  end
+
+  defp benchmark_kept(_address), do: []
+
   # The full size opened or left by an address on the same dashboard: the
   # items are the full one or the grid's again, the reads it needs start
   # (each only once, `read/4`), and the focus goes to „Verkleinern“ on the
@@ -3316,7 +3330,8 @@ defmodule PortfolixirWeb.DashboardLive do
       :contribution_open,
       :holdings_columns,
       :column_picker_open?,
-      :performance_sections
+      :performance_sections,
+      :page_address
     ])
   end
 
@@ -3806,7 +3821,8 @@ defmodule PortfolixirWeb.DashboardLive do
             assigns.sections,
             {item.kind, item.scope, {assigns.period, state.mode, state.level}}
           ),
-        action: (assigns.board && assigns.board[:path]) || "/"
+        action: (assigns.board && assigns.board[:path]) || "/",
+        kept: benchmark_kept(assigns.page_address)
       )
 
     ~H"""
@@ -3816,6 +3832,7 @@ defmodule PortfolixirWeb.DashboardLive do
       card={@card}
       state={@state}
       action={@action}
+      kept={@kept}
       scope_label={scope_label(@item, @views)}
     />
     """

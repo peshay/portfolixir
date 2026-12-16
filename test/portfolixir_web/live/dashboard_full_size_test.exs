@@ -388,4 +388,49 @@ defmodule PortfolixirWeb.DashboardFullSizeTest do
       if key == "movers", do: assert(rows.(tile) == rows.(movers) and rows.(tile) > 0)
     end
   end
+
+  # User story (Sprint 41 closing act, group F correctness lens, finding 1):
+  # As the operator who enlarged „Wertentwicklung“ and picks a benchmark,
+  # I want „Anwenden“ to keep me at the full size, under the period and
+  # view I chose,
+  # so that applying a benchmark does not drop me back on the grid.
+  #
+  # Acceptance criteria:
+  # - The picker's GET form carries the page address's other pairs as
+  #   hidden inputs: `full`, `period`, `scope` and any other pair the page
+  #   keeps (`locale`), each once.
+  # - It carries none of the address's benchmark pairs again (`benchmark[]`,
+  #   `benchmark_order`, `benchmark_rate`): the form's own fields set them.
+  test "the benchmark picker at the full size keeps the full size, period and scope",
+       %{conn: conn} do
+    seed()
+
+    layout = [%{"kind" => "performance", "size" => "XL", "col" => 1, "row" => 1}]
+
+    {:ok, dashboard} =
+      Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => "Benchmark", "layout" => layout})
+
+    {:ok, view, _html} =
+      live(
+        conn,
+        "/dashboards/#{dashboard.id}?period=3m&scope=total&full=performance&locale=de" <>
+          "&benchmark[]=rate:3&benchmark_order=rate:3&benchmark_rate=3"
+      )
+
+    render_async(view)
+    assert [form] = Floki.find(doc(view), "#dashboard-grid form[data-role='benchmark-form']")
+    assert attr([form], "action") == "/dashboards/#{dashboard.id}"
+
+    hidden =
+      form
+      |> Floki.find("input[type='hidden'][data-role='benchmark-kept']")
+      |> Enum.map(&{attr([&1], "name"), attr([&1], "value")})
+
+    assert Enum.sort(hidden) == [
+             {"full", "performance"},
+             {"locale", "de"},
+             {"period", "3m"},
+             {"scope", "total"}
+           ]
+  end
 end
