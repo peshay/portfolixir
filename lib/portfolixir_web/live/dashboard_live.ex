@@ -1258,14 +1258,16 @@ defmodule PortfolixirWeb.DashboardLive do
   }
 
   defp performance_section(socket, uid, field, value) do
-    if Enum.any?(socket.assigns.items, &(&1.kind == "performance" and &1.uid == uid)) do
-      state = socket.assigns |> performance_state(uid) |> Map.put(field, value)
+    case Enum.find(socket.assigns.items, &(&1.kind == "performance" and &1.uid == uid)) do
+      %{} = item ->
+        state = socket.assigns |> performance_state(item) |> Map.put(field, value)
 
-      socket
-      |> update(:performance_sections, &Map.put(&1, uid, state))
-      |> start_widget_reads()
-    else
-      socket
+        socket
+        |> update(:performance_sections, &Map.put(&1, uid, state))
+        |> start_widget_reads()
+
+      nil ->
+        socket
     end
   end
 
@@ -1289,14 +1291,22 @@ defmodule PortfolixirWeb.DashboardLive do
   # A section's read key: its kind, scope and period; „Performance“ at
   # „Zeile“ also its series and level.
   defp section_key(%{kind: "performance"} = item, assigns) do
-    state = performance_state(assigns, item.uid)
+    state = performance_state(assigns, item)
     {item.kind, item.scope, {item.period, state.mode, state.level}}
   end
 
   defp section_key(item, _assigns), do: {item.kind, item.scope, item.period}
 
-  defp performance_state(assigns, uid),
-    do: Map.get(assigns[:performance_sections] || %{}, uid, %{mode: "ttwror", level: "total"})
+  # The section's series and level: as switched on this page, else where
+  # its full size starts (`Widget.full_item/1`, Sprint 41 F3), else
+  # „% (TTWROR)“ at „Gesamt“.
+  defp performance_state(assigns, item) do
+    Map.get(
+      assigns[:performance_sections] || %{},
+      item.uid,
+      Map.get(item, :section_start, %{mode: "ttwror", level: "total"})
+    )
+  end
 
   defp read_section({"performance", scope, {period, mode, level}}, selectors),
     do: PerformanceSection.read({scope, period, level, mode}, selectors)
@@ -3788,7 +3798,7 @@ defmodule PortfolixirWeb.DashboardLive do
   # --- S32 W1 begin ---
   # „Performance“ at „Zeile“: Wealth's section (Sprint 32 W1).
   defp widget(%{item: %{kind: "performance", size: "row"} = item} = assigns) do
-    state = performance_state(assigns, item.uid)
+    state = performance_state(assigns, item)
 
     assigns =
       assign(assigns,

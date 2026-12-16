@@ -179,11 +179,24 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   def full_item(%{kind: kind} = item) do
     with form when is_binary(form) <- Widgets.full_form(kind),
          {:ok, {_w, h}} <- Widgets.dimensions(form) do
-      Map.merge(item, %{size: form, col: 1, row: 1, w: 12, h: h, units: 2, full: true})
+      item
+      |> Map.merge(%{size: form, col: 1, row: 1, w: 12, h: h, units: 2, full: true})
+      |> Map.merge(full_start(item))
     else
       _none -> nil
     end
   end
+
+  # Where a full form that has switches of its own starts: at what the
+  # tile drew. „Wertentwicklung nach Kategorien“ (`performance` XL) draws
+  # the value by category, so its full size, the section, opens at the
+  # level „Kategorien“ and the series „Wert (EUR)“ (Sprint 41 plan F3, the
+  # owner's example; board 04 ②); any other tile opens the section as a
+  # „Zeile“ opens.
+  defp full_start(%{kind: "performance", size: "XL"}),
+    do: %{section_start: %{mode: "value", level: "category"}}
+
+  defp full_start(_item), do: %{}
 
   defp registered(%{"kind" => kind, "size" => size, "col" => col, "row" => row} = item, index) do
     with {:ok, registered} <- Widgets.fetch(kind),

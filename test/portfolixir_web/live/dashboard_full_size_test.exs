@@ -297,4 +297,55 @@ defmodule PortfolixirWeb.DashboardFullSizeTest do
     assert Dashboards.list_dashboards() == []
     assert journal() == before
   end
+
+  # User story (Sprint 41 first slice; plan F3: „the full size of
+  # „Wertentwicklung nach Kategorien“ is the owner's example: it opens the
+  # section at the level „Kategorien““; board 04 ②):
+  # As the operator enlarging „Wertentwicklung nach Kategorien“ (XL),
+  # I want its full size to open at the level and series the tile draws,
+  # so that the plot I enlarged is the one I see, with its table under it.
+  #
+  # Acceptance criteria:
+  # - The full size of „Wertentwicklung“ XL opens the section at the level
+  #   „Kategorien“ and the series „Wert (EUR)“, both pressed.
+  # - The full size of „Wertentwicklung“ S opens it at „Gesamt“ and
+  #   „% (TTWROR)“, as a „Zeile“ opens.
+  # - A level picked at the full size is kept while it stays open.
+  test "the full size of „Wertentwicklung nach Kategorien“ opens at its level and series",
+       %{conn: conn} do
+    seed()
+
+    layout = [
+      %{"kind" => "performance", "size" => "XL", "col" => 1, "row" => 1},
+      %{"kind" => "performance", "size" => "S", "col" => 1, "row" => 5}
+    ]
+
+    {:ok, dashboard} =
+      Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => "Kategorien", "layout" => layout})
+
+    pressed = fn view ->
+      doc(view)
+      |> Floki.find(".segmented-control__option[aria-pressed='true']")
+      |> Enum.map(
+        &(Floki.attribute(&1, "phx-value-level") ++ Floki.attribute(&1, "phx-value-mode"))
+      )
+      |> List.flatten()
+      |> Enum.sort()
+    end
+
+    {:ok, view, _html} = live(conn, "/dashboards/#{dashboard.id}?full=performance&locale=de")
+    render_async(view)
+    assert [tile] = tiles(view)
+    assert attr([tile], "data-size") == "row"
+    assert pressed.(view) == ["category", "value"]
+
+    render_click(view, "performance_level", %{"level" => "security", "item" => ""})
+    render_async(view)
+    assert pressed.(view) == ["security", "value"]
+
+    {:ok, view, _html} = live(conn, "/dashboards/#{dashboard.id}?full=performance-2&locale=de")
+    render_async(view)
+    assert [_tile] = tiles(view)
+    assert pressed.(view) == ["total", "ttwror"]
+  end
 end
