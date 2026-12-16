@@ -48,13 +48,15 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
   #   msgid and its context), its group, its sizes, its source (routes, the
   #   context function, the note), its period rule ("none", or the periods
   #   it answers, the source's parameter, its values, the trailing ranges
-  #   and the translated ones), its scope and its compact flag; since
+  #   and the translated ones), its scope, its compact flag and, since
+  #   Sprint 41 F1, its full form (what its full size draws); since
   #   Sprint 34 C1 „Datenqualität“, „Fällig“, „Abseits des Ziels“ and
   #   „Tops und Flops“ take M.
   # - It answers the groups with their titles, the grid (12 columns, the
   #   highest row, the item cap and each grid size's columns and rows; full
-  #   is a page, never placed), the dashboard periods and their default, and
-  #   the two limits (50 dashboards, a name of 60 characters).
+  #   is the full size, opened in place, never placed), the dashboard
+  #   periods and their default, and the two limits (50 dashboards, a name
+  #   of 60 characters).
   # - It takes no parameter: one answers 422 naming it.
   test "the catalogue answers every kind and the rules a layout is checked against", %{
     conn: conn
@@ -115,7 +117,9 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
                "translated" => (Periods.keys() -- ~w(ytd 1y)) ++ ["year:YYYY", "saved:<id>"]
              },
              "scope" => "view",
-             "compact" => true
+             "compact" => true,
+             # Sprint 41 F1 (idea I67): its largest size, as it has no „Zeile“.
+             "full_form" => "L"
            }
 
     # ADR-0062's amendment of 2026-12-03, points 1 and 6 (Sprint 34 C1):
@@ -135,6 +139,9 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
       assert kind["title"] == registered.title
       assert kind["sizes"] == registered.sizes
       assert kind["source"]["routes"] == registered.source.routes
+      # Sprint 41 F1: what the kind's full size draws, one of its sizes.
+      assert kind["full_form"] == Widgets.full_form(kind["key"])
+      assert kind["full_form"] in kind["sizes"]
       assert Enum.all?(kind["source"]["routes"], &String.starts_with?(&1, "GET /api/v1/"))
     end
 
@@ -173,6 +180,11 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
     refute data["grid"]["size_rule"] =~ "more of the same"
 
     assert data["grid"]["full"] =~ "never placed"
+    # Sprint 41 F1 (ADR-0062's addition of 2026-12-15, point 6): full is
+    # the widget's full size, opened in place, no longer a page.
+    assert data["grid"]["full"] =~ "opened in place"
+    assert data["grid"]["full"] =~ "full_form"
+    refute data["grid"]["full"] =~ "page of its own"
 
     assert data["periods"] == %{
              "values" => Periods.keys(),

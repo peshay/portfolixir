@@ -735,7 +735,8 @@ defmodule Portfolixir.Invariants.MetricsCarryNoVerdictTest do
   #   source), contains a forbidden word.
   # - The walk reaches every part (asserted present, so a renamed or
   #   missing block cannot pass empty): the kinds, their sources and period
-  #   rules, the groups, the grid and the layout's items.
+  #   rules, each kind's full form (Sprint 41 F1), the groups, the grid
+  #   and the layout's items.
   test "the widget catalogue and a dashboard carry no verdict key", %{conn: conn} do
     %{"data" => catalogue} = conn |> get("/api/v1/widgets") |> json_response(200)
 
@@ -744,8 +745,10 @@ defmodule Portfolixir.Invariants.MetricsCarryNoVerdictTest do
 
     walked = keys(catalogue) ++ keys(template)
 
+    # Sprint 41 F1 (plan D-6): the catalogue's full form is walked too.
     for key <- ~w(widgets title_key sizes source routes function period periods param values
-                  ranges translated scope compact groups grid max_items layout settings) do
+                  ranges translated scope compact full_form groups grid max_items layout
+                  settings) do
       assert key in walked, "the walk misses #{inspect(key)}"
     end
 

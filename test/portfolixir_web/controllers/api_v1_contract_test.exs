@@ -49,8 +49,31 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
     assert newest["endpoints"] != [] or newest["tools"] != [] or
              newest["parameters"] != []
 
-    # Sprint 40's sprint PR (version 38). Each story appends its own items
+    # Sprint 41's sprint PR (version 39). Each story appends its own items
     # between its own markers.
+    assert newest["version"] == 39
+    assert newest["date"] == "2026-12-16"
+
+    # --- S41 F1 begin ---
+    # F1 (idea I67; ADR-0062's addition of 2026-12-15, point 6): the
+    # catalogue names per kind what its full size draws; additive.
+    assert newest["summary"] =~ "Sprint 41, F1 (idea I67; "
+
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(
+                 &1,
+                 "GET /api/v1/widgets (portfolixir.dashboards.list), added: "
+               ) and
+                 &1 =~ "widgets[].full_form" and &1 =~ "grid.full" and
+                 &1 =~ "no field is removed")
+           )
+
+    # --- S41 F1 end ---
+
+    # Sprint 40's sprint PR (version 38), found by version from Sprint 41
+    # on. Each story appended its own items between its own markers.
+    newest = Enum.find(data["entries"], &(&1["version"] == 38))
     assert newest["version"] == 38
     assert newest["date"] == "2026-12-12"
 

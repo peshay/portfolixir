@@ -19,8 +19,11 @@ defmodule PortfolixirWeb.Api.V1.DashboardJSON do
   alias Portfolixir.Dashboards.Widgets
   alias PortfolixirWeb.Api.V1.JSON
 
-  @full_size "full is a page of its own, reached through the widget's full view, never placed " <>
-               "on the grid"
+  # Sprint 41 F1 (ADR-0062's addition of 2026-12-15, point 6): `full` is
+  # the full size, opened in place, no longer a page of its own.
+  @full_size "full is a widget's full size, opened in place on its dashboard in the form " <>
+               "its kind's full_form names (its row where it has one, else its largest " <>
+               "size); never placed on the grid"
 
   # ADR-0062's amendment of 2026-11-25, point 3 (Sprint 32 E4), and its
   # amendment of 2026-12-03, point 1 (Sprint 34): a size is one content at
@@ -72,7 +75,9 @@ defmodule PortfolixirWeb.Api.V1.DashboardJSON do
       source: source(kind),
       period: period(kind.period),
       scope: Atom.to_string(kind.scope),
-      compact: kind.compact
+      compact: kind.compact,
+      # Sprint 41 F1: what the kind's full size draws, one of its sizes.
+      full_form: Widgets.full_form(kind.key)
     }
   end
 
