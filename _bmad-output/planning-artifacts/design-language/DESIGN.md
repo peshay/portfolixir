@@ -13387,7 +13387,9 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
   mode „sections“: every section („Zeile“) of the five starters, stored
   as the boot stores them, at 393, 700 and 1200 px in Inter and in DejaVu
   Sans, every disclosure of its body opened, held against its read at
-  1200 px: the same slots, the same figures, the same rows, the same
+  1200 px: the same slots, the same figures (since the S41 closing act
+  every number of its text outside a plot, a whole number or a percent
+  as well as a decimal, a date or a time aside), the same rows, the same
   cells per table column and every control of its body shown and visible
   (the S41 closing act; „Allokation & Ziele“ read again with its flat
   worklist, „Bestände“ with „Kurs“ and „Marktwert“ picked in
@@ -13403,7 +13405,8 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
   counts „Vergrößern“ among a tile's 44 px targets in the narrow classes.
   Its attacks hide a column, drop a row, scroll a table, hide a control
   of a section's body and set the table beside its plot, and see each
-  named. A figure, a row or a cell counts only where a reader sees its
+  named; its attack hides a whole number too. A figure, a row or a cell
+  counts only where a reader sees its
   text (the S41 closing act, gate lens, finding 3): drawn, its colour not
   transparent, at least 10 % opaque, its words a box of 1 x 1 px or more,
   and the element the window shows at their centre its own (nothing

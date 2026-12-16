@@ -1973,7 +1973,10 @@ function measureSections(page, { off = true, full = false } = {}) {
       // A figure: a decimal number as the DE locale writes it (a comma and
       // its decimals), with its sign; a plot's gutter and axis are left
       // out, since how many of their ticks a plot draws follows its size.
-      const FIGURE = /[−+-]?\d{1,3}(?:\.\d{3})*,\d+/g;
+      const FIGURE = /[−+-]?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?(?:\s?%)?/g;
+      // A date or a time is no figure (a whole number of it would be
+      // compared digit group by digit group).
+      const DATE = /\b\d{1,2}\.\d{1,2}\.(?:\d{2,4})?|\b\d{1,2}:\d{2}\b/g;
       const plotted = (el) => el.closest("svg, .chart-plot, .chart-frame, .chart-axis");
       const vw = window.innerWidth;
       const read = [...document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget")].filter(
@@ -2060,7 +2063,7 @@ function measureSections(page, { off = true, full = false } = {}) {
           const parent = node.parentElement;
           if (!parent || !seen.has(node) || plotted(parent) || clipped(parent)) continue;
           if (parent.closest(".widget__head, [data-role='widget-menu'], [data-role='section-info'], .widget__edit, .widget__sizes")) continue;
-          for (const f of node.textContent.replace(/\s+/g, " ").match(FIGURE) || []) figures.push(f.replace("−", "-"));
+          for (const f of node.textContent.replace(/\s+/g, " ").replace(DATE, " ").match(FIGURE) || []) figures.push(f.replace("−", "-").replace(/\s/g, ""));
         }
         tile.figures = figures.sort();
         // A row a reader sees: one that holds a seen text.
@@ -2657,7 +2660,10 @@ const UNSEEN = {
   skipped: "[data-walk-attack='skipped'] { content-visibility: hidden !important; }",
   faint: "[data-walk-attack='faint'] { opacity: 0.01 !important; }",
   stacked: "[data-walk-stack] { position: relative !important; } [data-walk-attack='stacked'] { position: absolute !important; top: 0 !important; left: 0 !important; right: 0 !important; }",
-  veil: "[data-walk-attack='veil'], [data-walk-attack='veil'] * { color: transparent !important; } [data-walk-attack='veil'] { position: relative !important; } [data-walk-attack='veil']::after { content: '0,00'; position: absolute; left: 0; top: 0; color: #c00; }"
+  veil: "[data-walk-attack='veil'], [data-walk-attack='veil'] * { color: transparent !important; } [data-walk-attack='veil'] { position: relative !important; } [data-walk-attack='veil']::after { content: '0,00'; position: absolute; left: 0; top: 0; color: #c00; }",
+  // The S41 closing act, gate lens, the smaller finding: a figure with no
+  // decimals (a count, a whole quantity, a percent) hidden.
+  whole: "[data-walk-attack='whole'] { visibility: hidden !important; }"
 };
 
 // Marks, per kind of UNSEEN in `order`, a section of its own that can
@@ -2685,7 +2691,13 @@ function markUnseen(page, order) {
         );
         return nums.length > 0 ? nums : null;
       };
-      const pick = { transparent: column, clip: column, fontzero: column, skipped: column, faint: rows, stacked: rows, veil: figures };
+      const whole = (t) => {
+        const e = [...t.querySelectorAll("span, strong, b, small, dd, td, a, button")].find(
+          (e) => e.children.length === 0 && drawn(e) && /^[−+-]?\d+(\s?%)?$/.test(e.innerText.trim()) && !e.closest(".widget__head, svg, .chart-plot, .chart-frame, .chart-axis")
+        );
+        return e ? [e] : null;
+      };
+      const pick = { transparent: column, clip: column, fontzero: column, skipped: column, faint: rows, stacked: rows, veil: figures, whole };
       const used = new Set();
       const out = {};
       for (const kind of order) {
