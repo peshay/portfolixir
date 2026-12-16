@@ -21704,6 +21704,30 @@ a.widget__menu-option {
   }
 }
 
+/* „Wertentwicklung“ at the levels „Kategorien“ and „Wertpapiere“ (ADR-0062's
+   amendment of 2026-12-13, the addition of 2026-12-15, point 6; board
+   ux-design-2026-12-13-sprint41/04 A; Sprint 41 F3): in a section the plot
+   runs across the width and its table stands under it, in every class (it
+   stood beside the plot from a figure of 900 px). The stacked plot is 35 %
+   of its width high, at least the narrow rule's height of 2026-12-10
+   (56 % of the width, 160 to 280 px) and at most 480 px; the table is a
+   table from 440 px and rows under it (`data-rows`). The XL tile on the
+   grid keeps its table beside its plot (`.performance-xl`). */
+.dashboard-grid > .dashboard-widget.widget--row .stack-figure__body {
+  container-type: inline-size;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.dashboard-grid > .dashboard-widget.widget--row .stack-figure__chart.stack-parts {
+  height: max(clamp(160px, 56cqi, 280px), min(35cqi, 480px));
+}
+
+@container dashboard (width < 720px) {
+  .dashboard-grid > .dashboard-widget.widget--row .stack-figure__chart.stack-parts .chart-frame.is-gutter {
+    height: 100%;
+  }
+}
+
 /* A table whose columns need more than a tile under 820 px has
    (`data-rows="wide"`: „Beitrag je Position“, whose German head and
    figures take 814 px, as Wealth measured it for its own rows, issue
