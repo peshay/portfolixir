@@ -542,7 +542,29 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   aside), and the tile holds no more than its height.
   # - Its plot (a course) is 35 % of the tile's width high, at least the
   #   narrow rule's height (56 %, 160 to 280 px) and at most 480 px.
-  test "a sized full form is arranged as its size is in the one column", %{
+  #
+  # User story (Sprint 41 F5; plan Lane F: „The gate holds the full
+  # size“; board 04 A):
+  # As the operator who enlarges any widget on a phone, a folding phone
+  # and the desk,
+  # I want every full size to hold what the width walk holds for a tile,
+  # so that a full size never shows less, cuts or scrolls on one display.
+  #
+  # Acceptance criteria:
+  # - Every full size the five starters offer, a section's too
+  #   („Wertentwicklung“ at „Kategorien“, „Verkaufsrückblick“), is read
+  #   at 393, 700, 834 and 1200 px in both fonts, every disclosure of its
+  #   body opened: the same slots, figures, rows and cells per table column
+  #   at every width as at 393 px.
+  # - Nothing leaves its tile, is cut or scrolls sideways inside it, and
+  #   the page does not scroll sideways.
+  # - A stacked plot's table stands under it, both across its figure.
+  # - In the narrow classes every text is 12 px or more; at 393 px every
+  #   target a thumb presses is 44 px each way, at 700 px the tile's own
+  #   (its head with „Verkleinern“, its foot); „Vergrößern“ on the
+  #   starters is 44 px each way at 393 and 700 px. No head's word breaks.
+  # - The walk says how many full sizes it opened: every one offered.
+  test "every full size holds, and a sized one is arranged as its size is in the one column", %{
     base_url: base_url,
     starters: starters,
     full: full
@@ -552,12 +574,20 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     assert result["ok"] == true, result["error"] || inspect(result)
     assert measured["offered"] == length(full)
     assert measured["opened"] == length(full)
+    assert measured["compared"] == length(full)
+    assert measured["cells"] > 0
     sized = Enum.count(full, &(Widgets.family(&1) != nil))
     assert measured["sized"] == sized
-    assert measured["compared"] == sized
-    # „Gesamtwert“ L's and „Bitcoin-Zyklus“ XL's plots, at the three
-    # widths in both fonts.
-    assert measured["plots"] == 2 * 3 * 2
+    # „Gesamtwert“ L's and „Bitcoin-Zyklus“ XL's plots, at the four widths
+    # in both fonts.
+    assert measured["plots"] == 2 * 4 * 2
+    # „Wertentwicklung nach Kategorien“'s stacked plot and its table.
+    assert measured["stacks"] == 4 * 2
+    # „Verkleinern“ in every full size at 393 and 700 px in both fonts;
+    # „Vergrößern“ of every item that offers one, at both.
+    assert measured["closes"] == length(full) * 2 * 2
+    assert measured["opens"] == length(full) * 2
+    assert measured["taps"] > measured["closes"]
   end
 
   # User story (the walk's own check for the full size, Sprint 41 F3):
@@ -571,19 +601,30 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   holding more than its height, in both fonts.
   # - At 1200 px „Gesamtwert“'s plot drawn 100 px high: named against the
   #   full size's rule, in both fonts.
-  test "the walk names a cut full size and a flat plot", %{base_url: base_url, starters: starters} do
+  # - Sprint 41 F5: at 1200 px the stacked plot's table set beside it in
+  #   the full size of „Wertentwicklung nach Kategorien“: named, in both
+  #   fonts; at 700 px a figure dropped from the first full size that
+  #   prints one: named against 393 px, in both fonts.
+  test "the walk names a cut full size, a flat plot, a table beside its plot and a dropped figure",
+       %{base_url: base_url, starters: starters} do
     result = run!(base_url, "full_attack", [], [], starters)
     assert result["ok"] == true, inspect(result)
     %{"victims" => victims, "errors" => errors} = result["caught"]
 
-    for {key, says} <- [{"cut", "cuts "}, {"cut", "px in "}, {"plot", "draws its plot "}] do
+    for {key, at, says} <- [
+          {"cut", "1200 x 900", "cuts "},
+          {"cut", "1200 x 900", "px in "},
+          {"plot", "1200 x 900", "draws its plot "},
+          {"beside", "1200 x 900", "sets its table beside its plot"},
+          {"figure", "700 px", "shows the figures"}
+        ] do
       assert [victim] = victims[key], key
       [where, id] = String.split(victim, " #")
 
       for font <- ["Inter", "DejaVu Sans"] do
         assert Enum.any?(
                  errors,
-                 &(&1 =~ "#{where} 1200 x 900 (#{font}): ##{id} " and &1 =~ says)
+                 &(&1 =~ "#{where} #{at} (#{font}): ##{id} " and &1 =~ says)
                ),
                "#{key} #{says} #{font}: #{inspect(errors)}"
       end
