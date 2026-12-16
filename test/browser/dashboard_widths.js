@@ -2129,7 +2129,7 @@ function measureSections(page, { off = true, full = false } = {}) {
             if (d.ownerSVGElement) continue;
             const dr = d.getBoundingClientRect();
             if (dr.width < 0.5 || dr.height < 0.5) continue;
-            const past = Math.max(r.left - dr.left, dr.right - r.right, dr.right - vw);
+            const past = Math.max(r.left - dr.left, dr.right - r.right, dr.right - vw, r.top - dr.top, dr.bottom - r.bottom);
             if (past <= 1 || !shown(d) || clipped(d)) continue;
             if (tile.outside.length < 3) tile.outside.push(path(d) + " " + Math.round(past) + " px" + (words(d) ? " „" + words(d).slice(0, 30) + "“" : ""));
             tile.outsideCount = (tile.outsideCount || 0) + 1;
@@ -2217,35 +2217,66 @@ function measureSections(page, { off = true, full = false } = {}) {
             });
           }
         }
-        if (full) {
-          // Cut: a part's box past a box that clips it, up to the tile; a
-          // line its box cuts with an ellipsis on purpose (a name whole in
-          // its tooltip) is drawn as the one column draws it.
-          tile.cut = [];
-          tile.cutCount = 0;
-          for (const d of el.querySelectorAll("*")) {
-            if (d.ownerSVGElement || !shown(d) || clipped(d)) continue;
-            const dr = d.getBoundingClientRect();
-            if (dr.width < 0.5 || dr.height < 0.5) continue;
-            for (let a = d.parentElement; a; a = a.parentElement) {
-              const cs = getComputedStyle(a);
-              if (cs.textOverflow === "ellipsis") break;
-              const ox = cs.overflowX !== "visible";
-              const oy = cs.overflowY !== "visible";
-              if (ox || oy) {
-                const ar = a.getBoundingClientRect();
-                const past = Math.max(ox ? Math.max(ar.left - dr.left, dr.right - ar.right) : 0, oy ? Math.max(ar.top - dr.top, dr.bottom - ar.bottom) : 0);
-                if (past > 1) {
-                  tile.cutCount += 1;
-                  if (tile.cut.length < 3) tile.cut.push(path(d) + " " + Math.round(past) + " px past " + path(a) + (words(d) ? " „" + words(d).slice(0, 30) + "“" : ""));
-                  break;
-                }
-              }
-              if (a === el) break;
-            }
+        // Cut: a part's box past a box that clips it, up to the tile; a
+        // line its box cuts with an ellipsis on purpose (a name whole in its
+        // tooltip) is drawn as the one column draws it. A box clips where
+        // its overflow is not visible (on that axis), where it contains its
+        // paint (`contain: paint`, `strict`, `content`) and where a
+        // `clip-path` draws it (an `inset()` to its inset box, any other
+        // shape to its box); the S41 closing act, gate lens, finding 1. A
+        // section is held so too, and the tile holds no more than its
+        // height.
+        const clips = new Map();
+        const clipOf = (a) => {
+          if (clips.has(a)) return clips.get(a);
+          const cs = getComputedStyle(a);
+          const box = a.getBoundingClientRect();
+          const paint = /\b(paint|strict|content)\b/.test(cs.contain || "");
+          const shaped = cs.clipPath && cs.clipPath !== "none";
+          const rect = { left: box.left, right: box.right, top: box.top, bottom: box.bottom };
+          const inset = shaped && cs.clipPath.match(/^inset\(([^)]*?)(?:\s+round\b[^)]*)?\)/);
+          if (inset) {
+            const v = inset[1].trim().split(/\s+/);
+            const [t, r2 = t, b = t, l = r2] = v;
+            const len = (x, of) => (x.endsWith("%") ? (parseFloat(x) / 100) * of : parseFloat(x) || 0);
+            rect.top += len(t, box.height);
+            rect.right -= len(r2, box.width);
+            rect.bottom -= len(b, box.height);
+            rect.left += len(l, box.width);
           }
-          tile.scrollHeight = el.scrollHeight;
-          tile.clientHeight = el.clientHeight;
+          const c = {
+            ox: paint || shaped || cs.overflowX !== "visible",
+            oy: paint || shaped || cs.overflowY !== "visible",
+            ellipsis: cs.textOverflow === "ellipsis",
+            rect
+          };
+          clips.set(a, c);
+          return c;
+        };
+        tile.cut = [];
+        tile.cutCount = 0;
+        for (const d of el.querySelectorAll("*")) {
+          if (d.ownerSVGElement || !shown(d) || clipped(d)) continue;
+          const dr = d.getBoundingClientRect();
+          if (dr.width < 0.5 || dr.height < 0.5) continue;
+          for (let a = d.parentElement; a; a = a.parentElement) {
+            const c = clipOf(a);
+            if (c.ellipsis) break;
+            if (c.ox || c.oy) {
+              const ar = c.rect;
+              const past = Math.max(c.ox ? Math.max(ar.left - dr.left, dr.right - ar.right) : 0, c.oy ? Math.max(ar.top - dr.top, dr.bottom - ar.bottom) : 0);
+              if (past > 1) {
+                tile.cutCount += 1;
+                if (tile.cut.length < 3) tile.cut.push(path(d) + " " + Math.round(past) + " px past " + path(a) + (words(d) ? " „" + words(d).slice(0, 30) + "“" : ""));
+                break;
+              }
+            }
+            if (a === el) break;
+          }
+        }
+        tile.scrollHeight = el.scrollHeight;
+        tile.clientHeight = el.clientHeight;
+        if (full) {
           // A plot (a course's `.chart-plot`) at the full size's height:
           // 35 % of the tile's width, at least the narrow rule's (56 %,
           // 160 to 280 px) and at most 480 px.
@@ -2273,6 +2304,10 @@ function sectionRules(m, at, cls) {
     const mine = (message) => errors.push(at + ": " + sectionName(t) + " " + message);
     if (t.scrolls.length > 0) mine("scrolls sideways inside its tile: " + t.scrolls.slice(0, 2).join("; "));
     if (t.broken.length > 0) mine("breaks a head's word: " + t.broken.slice(0, 2).join("; "));
+    // The S41 closing act, gate lens, finding 1: nothing cut, in every
+    // class, and the tile holds no more than its height.
+    if (t.cutCount > 0) mine("cuts " + t.cutCount + " part(s): " + t.cut.join("; "));
+    if (t.scrollHeight > t.clientHeight + 1) mine("holds " + t.scrollHeight + " px in " + t.clientHeight + " px");
     if (cls === "grid") continue;
     if (t.outsideCount > 0) mine("has " + t.outsideCount + " part(s) outside its tile: " + t.outside.join("; "));
     for (const s of t.small.slice(0, 3)) mine("holds a text under " + FLOOR + " px, " + s);
@@ -2587,7 +2622,7 @@ async function sectionAttack(browser, starters) {
     if (width === 700) {
       await attackStyle(page, Object.values(UNSEEN).join("\n"));
       const order = Object.keys(UNSEEN).sort((a, b) => (victims[a] || []).length - (victims[b] || []).length);
-      for (const [k, id] of Object.entries(await markUnseen(page, order))) (victims[k] = victims[k] || []).push(id);
+      for (const [k, id] of Object.entries(await markUnseen(page, order))) (victims[k] = victims[k] || []).push(label + " #" + id);
       return;
     }
     // Sprint 41 F3: at 1200 px a stacked plot's table set beside it.
@@ -2661,32 +2696,76 @@ async function sectionAttack(browser, starters) {
     for (const [k, id] of Object.entries(v)) (victims[k] = victims[k] || []).push(id);
     // The S41 closing act, gate lens, finding 4: at 393 px a part of a
     // section's body drawn at 60 % by `transform`, another by `zoom`, and
-    // a third given an `::after` of 7 px, each in a section the attacks
-    // above left alone, the kind with fewest victims first.
-    const order = ["scaled", "zoomed", "tiny"].sort((a, b) => (victims[a] || []).length - (victims[b] || []).length);
-    const floor = await attackStyle(
+    // a third given an `::after` of 7 px; finding 1: a section capped at
+    // 400 px with its overflow hidden, a table's box cut to 60 % of its
+    // width by its parent, and its last row moved 900 px down out of its
+    // tile.
+    // Each in a section of its own, the kind with fewest victims first.
+    const order = ["narrowed", "capped", "moved", "scaled", "zoomed", "tiny"].sort((a, b) => (victims[a] || []).length - (victims[b] || []).length);
+    const own = await attackStyle(
       page,
-      "[data-walk-attack='scaled'] { transform: scale(0.6) !important; transform-origin: 0 0 !important; } [data-walk-attack='zoomed'] { zoom: 0.6 !important; } [data-walk-attack='tiny']::after { content: 'Stand 16.12.2026, 08:00'; font-size: 7px; }",
-      ({ order, sizes, used }) => {
+      [
+        "[data-walk-attack='scaled'] { transform: scale(0.6) !important; transform-origin: 0 0 !important; }",
+        "[data-walk-attack='zoomed'] { zoom: 0.6 !important; }",
+        "[data-walk-attack='tiny']::after { content: 'Stand 16.12.2026, 08:00'; font-size: 7px; }",
+        "[data-walk-attack='capped'] { max-height: 400px !important; overflow: hidden !important; }",
+        "[data-walk-attack='narrowed'] { overflow: hidden !important; width: 60% !important; max-width: 60% !important; }",
+        "[data-walk-attack='narrowed'] > table { width: 166% !important; min-width: 166% !important; max-width: none !important; }",
+        "[data-walk-attack='moved'] { position: relative !important; top: 900px !important; }"
+      ].join("\n"),
+      ({ order, sizes, used, scroll }) => {
         const out = {};
-        const tiles = [...document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget")].filter(
-          (t) => sizes.includes(t.dataset.size) && !used.includes(t.id) && t.getClientRects().length > 0
-        );
-        const part = (t) =>
-          [...t.querySelectorAll("table, ul, ol, dl, p")].find(
-            (e) => e.getClientRects().length > 0 && e.innerText.trim() !== "" && !e.closest(".widget__head, .widget__foot, [data-role='widget-menu'], details.metric-tooltip")
-          );
+        // The attacks above name a section by other checks than these (its
+        // cells, rows and controls against 1200 px), except the scroll,
+        // which a cut would name too: these may share their sections, the
+        // least used first.
+        const tiles = [...document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget")]
+          .filter((t) => sizes.includes(t.dataset.size) && t.id !== scroll && t.getClientRects().length > 0)
+          .sort((a, b) => used.includes(a.id) - used.includes(b.id));
+        // A part with words drawn in it (not a screen reader's 1 px box).
+        const drawnWords = (e) => {
+          const walker = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+          for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+            if (!n.textContent.trim()) continue;
+            const range = document.createRange();
+            range.selectNodeContents(n);
+            let hidden = false;
+            for (let a = n.parentElement; a && a !== e.parentElement; a = a.parentElement) {
+              const q = a.getBoundingClientRect();
+              if (getComputedStyle(a).overflow !== "visible" && (q.width <= 1 || q.height <= 1)) hidden = true;
+            }
+            if (!hidden && [...range.getClientRects()].some((q) => q.width >= 4 && q.height >= 4)) return true;
+          }
+          return false;
+        };
+        const body = (e) => e.getClientRects().length > 0 && !e.closest(".widget__head, .widget__foot, [data-role='widget-menu'], details.metric-tooltip") && drawnWords(e);
+        const part = (t) => [...t.querySelectorAll("ul, ol, dl, p")].find(body) || [...t.querySelectorAll("table")].find(body);
+        const pick = {
+          scaled: part,
+          zoomed: part,
+          tiny: part,
+          capped: (t) => (t.getBoundingClientRect().height > 480 ? t : null),
+          narrowed: (t) => {
+            const table = [...t.querySelectorAll("table")].find((e) => e.parentElement !== t && [...e.querySelectorAll("tbody > tr")].some(body));
+            return table ? table.parentElement : null;
+          },
+          moved: (t) => [...t.querySelectorAll("tbody > tr, li")].filter(body).pop()
+        };
         for (const kind of order) {
-          const t = tiles.find((t) => !Object.values(out).includes(t.id) && part(t));
-          if (!t) continue;
-          part(t).setAttribute("data-walk-attack", kind);
-          out[kind] = t.id;
+          for (const t of tiles) {
+            if (Object.values(out).includes(t.id)) continue;
+            const e = pick[kind](t);
+            if (!e) continue;
+            e.setAttribute("data-walk-attack", kind);
+            out[kind] = t.id;
+            break;
+          }
         }
         return out;
       },
-      { order, sizes: SECTION_SIZES, used: Object.values(v) }
+      { order, sizes: SECTION_SIZES, used: Object.values(v), scroll: v.scroll }
     );
-    for (const [k, id] of Object.entries(floor)) (victims[k] = victims[k] || []).push(id);
+    for (const [k, id] of Object.entries(own)) (victims[k] = victims[k] || []).push(label + " #" + id);
   };
   const result = await sectionWalk(browser, starters, { hook });
   return { victims, errors: result.errors, measured: result.measured };
@@ -2879,6 +2958,30 @@ async function fullAttack(browser, starters) {
         return tile.id;
       });
       if (scaled) victims.scaled = [where + " #" + scaled];
+    }
+    // The S41 closing act, gate lens, finding 1: at 1200 px
+    // „Verkaufsrückblick“ clipped to its left 70 % (`clip-path`), and
+    // „Fällig“'s list cut to 20 px by its paint's containment.
+    if (width === 1200) {
+      const cut = await attackStyle(
+        page,
+        "[data-walk-attack='clipped'] { clip-path: inset(0 30% 0 0) !important; } [data-walk-attack='contained'] { display: block !important; max-height: 20px !important; contain: paint !important; overflow: visible !important; }",
+        () => {
+          const tile = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget[data-full='true']");
+          if (!tile) return {};
+          if (tile.dataset.widgetKind === "sale_review") {
+            tile.setAttribute("data-walk-attack", "clipped");
+            return { clipped: tile.id };
+          }
+          const list = tile.dataset.widgetKind === "due" && tile.querySelector(".widget-due");
+          if (list) {
+            list.setAttribute("data-walk-attack", "contained");
+            return { contained: tile.id };
+          }
+          return {};
+        }
+      );
+      for (const [k, id] of Object.entries(cut)) (victims[k] = victims[k] || []).push(where + " #" + id);
     }
     const unseen = { 700: ["snapshots", "transparent"], 834: ["crashes", "faint"], 1200: ["data_quality", "stacked"] }[width];
     if (unseen) {
