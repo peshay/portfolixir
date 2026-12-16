@@ -11512,6 +11512,13 @@ dialog.booking-drawer {
   outline-offset: 2px;
 }
 
+/* The agent's mark after a rule's name or words („· Agent“) is one piece
+   with its space before it: it never starts a line of its own, the word
+   before it moves with it (the S41 closing act, design critic). */
+.author-mark {
+  white-space: nowrap;
+}
+
 .policy-rule__words,
 .policy-rule__reason {
   display: block;

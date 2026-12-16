@@ -211,6 +211,28 @@ defmodule PortfolixirWeb.Browser.SectionRowsTest do
     assert Enum.any?(attack["errors"], &(&1 =~ "not on „Verkleinern“")), attack["error"]
   end
 
+  # User story (Sprint 41 closing act, design critic, smaller finding a):
+  # As the operator reading „Eigene Regeln“ on a phone,
+  # I want the agent's mark to stay on the line of the name or the words
+  # it follows,
+  # so that „· Agent“ never stands alone under a rule's name.
+  #
+  # Acceptance criteria:
+  # - At 390 and 393 px, in Inter and in DejaVu Sans, on the four section
+  #   starters: every agent mark's „·“ stands on the line of the visible
+  #   character before the mark.
+  # - The walk names how many marks it read; a mark set on a line of its
+  #   own is named (the walk's own check).
+  test "the agent's mark stays on its rule's line", %{base_url: base_url, sections: sections} do
+    result = run!(base_url, "agent_mark", sections)
+    assert result["ok"] == true, result["error"] || inspect(result)
+    assert result["measured"]["marks"] > 0
+
+    attack = run!(base_url, "agent_mark_attack", sections)
+    assert attack["ok"] == false, inspect(attack)
+    assert Enum.any?(attack["errors"], &(&1 =~ "starts a line of its own")), attack["error"]
+  end
+
   defp run!(base_url, mode, entries) do
     {output, status} =
       System.cmd(
