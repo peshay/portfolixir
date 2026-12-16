@@ -1897,6 +1897,10 @@ const SECTION_WIDTHS = [
   { width: 1200, height: 900 }
 ];
 const SECTION_GRID = { width: 834, height: 1112 };
+// A wide desk, where a stacked plot's figure is wider than 900 px and
+// Wealth's figure sets its table beside its plot (Sprint 41 F3): read on
+// the grid's rules and for the plot and its table.
+const SECTION_DESK = { width: 1440, height: 900 };
 // Every control a thumb presses inside a section's tile.
 const SECTION_TARGETS = "a[href], button, summary, select, input:not([type='hidden']), [role='button'], [role='tab']";
 
@@ -2146,6 +2150,43 @@ function fileSections(sigs, where, font, width, m) {
   }
 }
 
+// A section's stacked plot and its table (Sprint 41 F3; ADR-0062's
+// amendment of 2026-12-13, the addition of 2026-12-15, point 6; board 04
+// A): the table stands under the plot, both across the figure's width, in
+// every class; the plot is 35 % of its width high, at least the narrow
+// rule's height (56 % of its width, 160 to 280 px) and at most 480 px.
+// Answers {errors, measured}: the breaks and how many plots it measured.
+function stackRules(page, at) {
+  return page.evaluate(
+    ({ at, sizes }) => {
+      const errors = [];
+      let measured = 0;
+      for (const tile of document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget")) {
+        if (!sizes.includes(tile.dataset.size)) continue;
+        for (const body of tile.querySelectorAll(".stack-figure__body")) {
+          const plot = body.querySelector(":scope > .stack-figure__chart.stack-parts");
+          const table = body.querySelector(".stack-legend");
+          if (!plot || !table || plot.getClientRects().length === 0) continue;
+          measured += 1;
+          const b = body.getBoundingClientRect();
+          const p = plot.getBoundingClientRect();
+          const t = table.getBoundingClientRect();
+          const name = at + ": #" + tile.id + " (" + tile.dataset.widgetKind + " " + tile.dataset.size + ")";
+          if (t.top < p.bottom - 1) errors.push(name + " sets its table beside its plot (the table's top " + Math.round(t.top - p.bottom) + " px from the plot's bottom)");
+          for (const [what, r] of [["plot", p], ["table", t]]) {
+            if (Math.abs(r.width - b.width) > 1.5) errors.push(name + "'s " + what + " is " + Math.round(r.width) + " px wide, the figure " + Math.round(b.width));
+          }
+          const w = p.width;
+          const want = Math.max(Math.min(Math.max(160, 0.56 * w), 280), Math.min(0.35 * w, 480));
+          if (Math.abs(p.height - want) > 2) errors.push(name + "'s plot is " + Math.round(p.height) + " px high, its rule " + Math.round(want));
+        }
+      }
+      return { errors, measured };
+    },
+    { at, sizes: SECTION_SIZES }
+  );
+}
+
 // Every starter at the three widths and on the grid at 834 px, in both
 // fonts. Answers {errors, measured}.
 async function sectionWalk(browser, starters, { hook = null } = {}) {
@@ -2154,23 +2195,37 @@ async function sectionWalk(browser, starters, { hook = null } = {}) {
   const measured = { sections: 0, reads: 0, grid_reads: 0, taps: 0, texts: 0 };
   const ctx = await browser.newContext({ viewport: SECTION_WIDTHS[0], hasTouch: true, isMobile: true });
   const page = await ctx.newPage();
-  for (const where of starters) {
+  for (const entry of starters) {
+    // A starter's address, or a starter with clicks after it opened (a
+    // level of „Wertentwicklung“, Sprint 41 F3), filed under its label.
+    const { path, clicks = [], label = path } = typeof entry === "string" ? { path: entry } : entry;
+    const where = label;
     await resize(page, SECTION_WIDTHS[0]);
-    await open(page, where);
-    for (const size of [...SECTION_WIDTHS, SECTION_GRID]) {
+    await open(page, path);
+    for (const selector of clicks) {
+      await page.click(selector);
+      const state = await settle(page);
+      check(state.connected && state.settled, label + " did not settle after " + selector);
+    }
+    // The wide desk for a level of „Wertentwicklung“ only: no other
+    // section changes its arrangement past 1200 px.
+    for (const size of [...SECTION_WIDTHS, SECTION_GRID, ...(clicks.length > 0 ? [SECTION_DESK] : [])]) {
       await resize(page, size);
       await openSectionDetails(page);
-      if (hook) await hook(page, size.width);
+      if (hook) await hook(page, size.width, label);
       const cls = size.width < 600 ? "one column" : size.width < 760 ? "two units" : "grid";
       await eachFont(page, async (font) => {
         const m = await measureSections(page, { off: cls !== "grid" });
         const at = where + " " + size.width + " x " + size.height + " (" + font.name + ")";
         errors.push(...sectionRules(m, at, cls));
-        if (size !== SECTION_GRID) {
+        const stacks = await stackRules(page, at);
+        errors.push(...stacks.errors);
+        measured.stacks = (measured.stacks || 0) + stacks.measured;
+        if (size === SECTION_GRID) measured.grid_reads += m.tiles.length;
+        else if (size === SECTION_DESK) measured.desk_reads = (measured.desk_reads || 0) + m.tiles.length;
+        else {
           fileSections(sigs, where, font.name, size.width, m);
           measured.reads += m.tiles.length;
-        } else {
-          measured.grid_reads += m.tiles.length;
         }
         if (cls !== "grid") measured.taps += m.tiles.reduce((n, t) => n + t.taps.length, 0);
       });
@@ -2191,7 +2246,22 @@ async function sectionWalk(browser, starters, { hook = null } = {}) {
 // than its tile), each in a section of its own; each must be named.
 async function sectionAttack(browser, starters) {
   const victims = {};
-  const hook = async (page, width) => {
+  const hook = async (page, width, label) => {
+    // Sprint 41 F3: at 1200 px a stacked plot's table set beside it.
+    if (width === 1200) {
+      const beside = await attackStyle(
+        page,
+        "[data-walk-attack='beside'] { grid-template-columns: minmax(0, 1fr) 20rem !important; }",
+        () => {
+          const body = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget.widget--row .stack-figure__body");
+          if (!body) return null;
+          body.setAttribute("data-walk-attack", "beside");
+          return body.closest(".dashboard-widget").id;
+        }
+      );
+      if (beside) (victims.beside = victims.beside || []).push(label + " #" + beside);
+      return;
+    }
     if (width !== 393) return;
     const v = await attackStyle(
       page,

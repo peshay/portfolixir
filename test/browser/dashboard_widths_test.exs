@@ -97,7 +97,8 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
       # „1d“: a day holds too few closes for the crash chart's line.
       states: ["/dashboards/#{states.id}?period=1d"],
       sized: length(starters) + Enum.sum(Enum.map(sizes, &length(&1.layout))),
-      sections: ["/" | Enum.map(sections, &section_path/1)],
+      sections: ["/" | Enum.map(sections, &section_path/1)] ++ performance_levels(sections),
+      levels: length(performance_levels(sections)),
       section_count:
         for(
           template <- Templates.starters(),
@@ -428,18 +429,28 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   at 834 px on the grid nothing in a tile scrolls sideways.
   # - The walk says how many sections and cells it compared: every
   #   section of the five starters, none excused.
+  # - Sprint 41 F3 (the addition of 2026-12-15, point 6; board 04 A):
+  #   „Bestände“ with „Wertentwicklung“ at „Kategorien“ and at
+  #   „Wertpapiere“ in the value series, read the same way, and at 393,
+  #   700, 834, 1200 and 1440 px its table under its stacked plot, both
+  #   across the figure's width, the plot 35 % of its width high, at least
+  #   the narrow rule's height (56 %, 160 to 280 px) and at most 480 px.
   test "a section is one content in the one column, the two units and the grid", %{
     base_url: base_url,
     sections: sections,
-    section_count: section_count
+    section_count: section_count,
+    levels: levels
   } do
     result = run!(base_url, "sections", [], [], sections)
     measured = result["measured"]
     assert result["ok"] == true, result["error"] || inspect(result)
-    assert measured["sections"] == section_count
+    holdings = length(Templates.fetch("holdings") |> elem(1) |> Map.fetch!(:layout))
+    assert measured["sections"] == section_count + levels * holdings
     assert measured["cells"] > 0
     assert measured["taps"] > 0
-    assert measured["grid_reads"] == 2 * section_count
+    assert measured["grid_reads"] == 2 * (section_count + levels * holdings)
+    # The stacked plot at both levels, at the five widths in both fonts.
+    assert measured["stacks"] == levels * 5 * 2
   end
 
   # User story (the walk's own check for the sections, Sprint 41 N1):
@@ -454,6 +465,8 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   # - At 393 px a row dropped in another section: named, in both fonts.
   # - At 393 px a table given `overflow-x: auto` and drawn wider than its
   #   tile in a third: named as scrolling sideways.
+  # - At 1200 px the stacked plot's table set beside it at each level
+  #   (Sprint 41 F3): named, in both fonts.
   test "the walk names a hidden column, a dropped row and a table that scrolls sideways in a section",
        %{base_url: base_url, sections: sections} do
     result = run!(base_url, "sections_attack", [], [], sections)
@@ -473,6 +486,21 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     for font <- ["Inter", "DejaVu Sans"], id <- victims["row"] do
       assert Enum.any?(errors, &(&1 =~ "393 px (#{font}): ##{id} " and &1 =~ "rows, at 1200 px")),
              "row #{id} #{font}"
+    end
+
+    # Sprint 41 F3: a stacked plot's table set beside it at 1200 px, at
+    # each level, in both fonts.
+    assert length(victims["beside"]) == 2
+
+    for victim <- victims["beside"], font <- ["Inter", "DejaVu Sans"] do
+      [label, "#" <> id] = String.split(victim, " ")
+
+      assert Enum.any?(
+               errors,
+               &(&1 =~ "#{label} 1200 x 900 (#{font}): ##{id} " and
+                   &1 =~ "sets its table beside its plot")
+             ),
+             "beside #{victim} #{font}"
     end
 
     for id <- victims["scroll"] do
@@ -526,6 +554,26 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   end
 
   defp section_path({_key, dashboard}), do: "/dashboards/#{dashboard.id}"
+
+  # „Bestände“ again with „Wertentwicklung“ at the levels „Kategorien“
+  # and „Wertpapiere“ in the value series (Sprint 41 F3): its stacked plot
+  # across the width, its table under it.
+  defp performance_levels(sections) do
+    {_key, holdings} = List.keyfind(sections, "holdings", 0)
+    path = "/dashboards/#{holdings.id}"
+    section = "#dashboard-performance-section"
+
+    for {level, n} <- [{"Kategorien", 2}, {"Wertpapiere", 3}] do
+      %{
+        path: path,
+        label: path <> "#" <> level,
+        clicks: [
+          section <> " [data-role='chart-series'] button:nth-child(2)",
+          section <> " [data-role='performance-level'] button:nth-child(#{n})"
+        ]
+      }
+    end
+  end
 
   # The starters after „Überblick“, each stored from its template as the
   # boot stores it (`Portfolixir.Dashboards.Starters`), in the

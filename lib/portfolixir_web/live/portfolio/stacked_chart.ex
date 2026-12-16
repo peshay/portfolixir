@@ -314,11 +314,16 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
             </ChartPlot.frame>
           </div>
           <div class="stack-figure__side">
+            <%!-- `data-rows`: in a dashboard section under 440 px each band
+                 is a row (Sprint 41 F3; board ux-design-2026-12-13-sprint41/04
+                 A, the full size at 393 px): its name and its value on one
+                 line, its share and its change as pairs. --%>
             <table
               id={"stack-legend" <> @id_suffix}
               class="stack-legend"
               data-role="stack-legend"
               data-date={Date.to_iso8601(@result.end_date)}
+              data-rows
             >
               <caption class="sr-only">
                 <%= gettext("The bands on %{date}, the top band first", date: Format.date(@result.end_date)) %>
@@ -353,9 +358,10 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
                       <%= band_name(band) %>
                     <% end %>
                   </td>
-                  <td :if={not @privacy?} class="num" data-role="stack-value"><%= Format.money(band.end_value) %></td>
-                  <td class="num" data-role="stack-share"><%= share(band.share) %></td>
-                  <td class={["num", sign_class(band.change)]} data-role="stack-change">
+                  <td :if={not @privacy?} class="num" data-role="stack-value" data-lead><%= Format.money(band.end_value) %></td>
+                  <td :if={not @privacy?} class="num" data-role="stack-share" data-label={gettext("Share")}><%= share(band.share) %></td>
+                  <td :if={@privacy?} class="num" data-role="stack-share" data-lead><%= share(band.share) %></td>
+                  <td class={["num", sign_class(band.change)]} data-role="stack-change" data-label={pgettext("row pair", "Change")}>
                     <%= change(band.change) %>
                   </td>
                 </tr>
@@ -515,11 +521,14 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
               </g>
             </svg>
           </div>
+          <%!-- `data-rows`: in a dashboard section under 440 px each line
+               is a row, its name and its TTWROR (Sprint 41 F3). --%>
           <table
             id={"lines-legend" <> @id_suffix}
             class="stack-legend lines-legend"
             data-role="lines-legend"
             data-date={Date.to_iso8601(@result.end_date)}
+            data-rows
           >
             <caption class="sr-only">
               <%= gettext("Each line's TTWROR on %{date}, the bold line first",
@@ -565,7 +574,7 @@ defmodule PortfolixirWeb.Portfolio.StackedChart do
                     aria-hidden="true"
                   >›</span>
                 </td>
-                <td class={["num", sign_class(line.ttwror)]} data-role="line-ttwror">
+                <td class={["num", sign_class(line.ttwror)]} data-role="line-ttwror" data-lead>
                   <%= change(line.ttwror) %>
                 </td>
               </tr>

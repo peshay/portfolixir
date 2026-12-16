@@ -448,4 +448,57 @@ defmodule PortfolixirWeb.DashboardSectionOneFormTest do
       assert Enum.all?(pairs_rows, &(Enum.map(pairs(&1), fn {l, _} -> l end) == ["Observations"]))
     end
   end
+
+  describe "„Wertentwicklung“ at its levels on the review seed (Sprint 41 F3)" do
+    setup do
+      ReviewSeedBoard.load_seed!()
+      {:ok, holdings} = Dashboards.copy_template(Actor.owner_ui(), "holdings", %{})
+      %{holdings: holdings}
+    end
+
+    # User story (Sprint 41 F3; ADR-0062's amendment of 2026-12-13, the
+    # addition of 2026-12-15, point 6; board ux-design-2026-12-13-sprint41/04
+    # A):
+    # As the operator who reads „Wertentwicklung“ by its categories or its
+    # securities,
+    # I want its plot across the width and its table under it, the table
+    # rows on a phone,
+    # so that the plot has the room of the tile and the table every
+    # figure, in every class.
+    #
+    # Acceptance criteria:
+    # - At the levels „Kategorien“ and „Wertpapiere“ in the value series
+    #   the legend is a `data-rows` table: each band leads with its value
+    #   and names its share and its change as pairs, the value GET
+    #   /api/v1/performance/bands answers for that band, level and period.
+    # - Where the plot and the table stand is the browser walk's
+    #   (dashboard_widths.js, the plot's rule and the table under it).
+    test "the levels' table is rows under its plot, its values the bands read's",
+         %{conn: conn, holdings: holdings} do
+      {:ok, view, _html} = live(conn, "/dashboards/#{holdings.id}")
+      ReviewSeedBoard.render_board(view)
+      section = "#dashboard-performance-section"
+      view |> element(section <> " [data-role='chart-series'] button", "Value") |> render_click()
+      ReviewSeedBoard.render_board(view)
+
+      for {label, level} <- [{"Categories", "category"}, {"Securities", "security"}] do
+        view
+        |> element(section <> " [data-role='performance-level'] button", label)
+        |> render_click()
+
+        ReviewSeedBoard.render_board(view)
+        doc = view |> render() |> Floki.parse_document!()
+        read = api("/api/v1/performance/bands?level=#{level}&period=1y")
+        by_key = Map.new(read["bands"], &{&1["key"], &1})
+        rows = Floki.find(doc, section <> " table.stack-legend[data-rows] tbody tr")
+        assert rows != [], level
+
+        for row <- rows do
+          band = by_key[hd(Floki.attribute(row, "data-band"))]
+          assert lead(row) == Format.money(Decimal.new(band["end_value"])), level
+          assert Enum.map(pairs(row), &elem(&1, 0)) == ["Share", "Change"]
+        end
+      end
+    end
+  end
 end
