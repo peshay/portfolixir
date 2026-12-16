@@ -105,6 +105,31 @@ defmodule PortfolixirWeb.Browser.SectionRowsTest do
     assert Enum.any?(attack["errors"], &(&1 =~ "is drawn in")), attack["error"]
   end
 
+  # User story (Sprint 41 closing act, design critic, finding 2):
+  # As the operator reading a section's rows on a phone,
+  # I want a row's name to wrap between its words, its leading figure
+  # moving to the next line where both do not fit,
+  # so that „24.09.2026“ and „USD Settlement“ never read „24.09.202 / 6“
+  # or „USD Settlemen / t“.
+  #
+  # Acceptance criteria:
+  # - At 393 px, in Inter and in DejaVu Sans, on the four section
+  #   starters, „Wertentwicklung“ at both levels and the flat worklist: no
+  #   word of a row's name (its first cell, or the cell marked
+  #   `data-name`) lies on two lines; a break after a hyphen or a slash is
+  #   one between parts.
+  # - The walk names how many names it read; a name squeezed to 48 px
+  #   that breaks anywhere is named (the walk's own check).
+  test "a row's name wraps between its words", %{base_url: base_url, sections: sections} do
+    result = run!(base_url, "words", sections)
+    assert result["ok"] == true, result["error"] || inspect(result)
+    assert result["measured"]["names"] > 0
+
+    attack = run!(base_url, "words_attack", sections)
+    assert attack["ok"] == false, inspect(attack)
+    assert Enum.any?(attack["errors"], &(&1 =~ "breaks the word")), attack["error"]
+  end
+
   defp run!(base_url, mode, entries) do
     {output, status} =
       System.cmd(

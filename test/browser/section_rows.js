@@ -19,6 +19,13 @@
 // a sign exists). Mode "colours_attack" draws every cell of a row in the
 // text colour at 393 px; it must be named.
 //
+// Mode "words" (finding 2): at 393 px, in the page's Inter and in DejaVu
+// Sans, no word of a row's name (its first cell, or the cell marked
+// `data-name`) breaks across two lines (DESIGN.md's amendment of
+// 2026-12-16: the name wraps between its words); a break after a hyphen
+// or a slash is a break between parts. Mode "words_attack" squeezes every
+// name to 48 px and lets it break anywhere; it must be named.
+//
 // Prints one JSON object on stdout: {"ok": true, ...} or {"ok": false,
 // "error": "..."}; the exit status is 0 either way unless the browser
 // itself fails.
@@ -26,6 +33,7 @@
 
 const { launchChromium } = require("./launch");
 const { settle, visit, leave } = require("./settle");
+const { eachFont } = require("./fonts");
 
 const { base_url: base, mode, entries } = JSON.parse(process.argv[2]);
 
@@ -138,6 +146,76 @@ async function colours(browser, { attack = false } = {}) {
   return { errors, measured };
 }
 
+// Every word of a row's name that its lines break, in the row-form tables
+// on the page: [{tile, word}], and how many names were read.
+function brokenWords(page) {
+  return page.evaluate(() => {
+    const broken = [];
+    let names = 0;
+    for (const tile of document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget")) {
+      for (const table of tile.querySelectorAll("table[data-rows]")) {
+        if (table.getClientRects().length === 0 || getComputedStyle(table).display !== "block") continue;
+        for (const tr of table.querySelectorAll(":scope > tbody > tr")) {
+          const name = tr.querySelector(":scope > [data-name]") || tr.firstElementChild;
+          if (!name || name.getClientRects().length === 0) continue;
+          names += 1;
+          const walker = document.createTreeWalker(name, NodeFilter.SHOW_TEXT);
+          let node;
+          while ((node = walker.nextNode())) {
+            const el = node.parentElement;
+            if (!el || el.getClientRects().length === 0 || el.closest(".sr-only, .visually-hidden")) continue;
+            const re = /\S+/g;
+            let m;
+            while ((m = re.exec(node.data))) {
+              // A hyphen or a slash ends a part: a line may break after it.
+              let at = m.index;
+              for (const part of m[0].split(/(?<=[-‐–—/])/)) {
+                const range = document.createRange();
+                range.setStart(node, at);
+                range.setEnd(node, at + part.length);
+                at += part.length;
+                const tops = new Set([...range.getClientRects()].filter((r) => r.width > 0.5).map((r) => Math.round(r.top)));
+                if (tops.size > 1) broken.push({ tile: tile.id, word: m[0], name: name.innerText.trim().split("\n")[0] });
+              }
+            }
+          }
+        }
+      }
+    }
+    return { broken, names };
+  });
+}
+
+async function words(browser, { attack = false } = {}) {
+  const errors = [];
+  const measured = { names: 0, entries: 0 };
+  const ctx = await browser.newContext({ viewport: PHONE, locale: "de-DE", hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  for (const entry of entries) {
+    const { label } = entryOf(entry);
+    await open(page, entry);
+    await openDetails(page);
+    if (attack) {
+      await page.addStyleTag({
+        content:
+          "[data-role='dashboard-grid'] table[data-rows] > tbody > tr > :is([data-name], :first-child) " +
+          "{ flex: 0 0 48px !important; min-width: 0 !important; max-width: 48px !important; overflow-wrap: anywhere !important; }"
+      });
+    }
+    await eachFont(page, async (font) => {
+      const { broken, names } = await brokenWords(page);
+      measured.names += names;
+      if (names > 0 && font.stack === null) measured.entries += 1;
+      for (const b of broken) {
+        errors.push(label + " 393 px (" + font.name + "): #" + b.tile + " breaks the word „" + b.word + "“ in the row named „" + b.name + "“");
+      }
+    });
+  }
+  await leave(ctx);
+  if (measured.names === 0) errors.push("words: the walk read no row's name");
+  return { errors, measured };
+}
+
 function report({ errors, measured }) {
   return errors.length > 0 ? { ok: false, error: errors.join("\n"), errors, measured } : { ok: true, measured };
 }
@@ -148,6 +226,8 @@ function report({ errors, measured }) {
     let result;
     if (mode === "colours") result = report(await colours(browser));
     else if (mode === "colours_attack") result = report(await colours(browser, { attack: true }));
+    else if (mode === "words") result = report(await words(browser));
+    else if (mode === "words_attack") result = report(await words(browser, { attack: true }));
     else throw new Error("unknown mode " + mode);
     process.stdout.write(JSON.stringify(result) + "\n");
   } catch (error) {

@@ -21795,10 +21795,15 @@ a.widget__menu-option {
     overflow-wrap: break-word;
   }
 
+  /* The name takes its longest word's width at least, so it wraps
+     between its words and a lead too wide for the rest of the line goes
+     to the next one, its `margin-left: auto` keeping it at the right; a
+     word wider than the whole line still breaks (the S41 closing act,
+     design critic, finding 2: „24.09.202 / 6“, „USD Settlemen / t“). */
   .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr:not(:has(> [data-name])) > :is(td, th):first-child,
   .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr > [data-name] {
     order: 0;
-    flex: 1 1 0;
+    flex: 1 1 min-content;
     color: var(--color-text);
     font-size: 16px;
   }
@@ -22056,10 +22061,15 @@ a.widget__menu-option {
     overflow-wrap: break-word;
   }
 
+  /* The name takes its longest word's width at least, so it wraps
+     between its words and a lead too wide for the rest of the line goes
+     to the next one, its `margin-left: auto` keeping it at the right; a
+     word wider than the whole line still breaks (the S41 closing act,
+     design critic, finding 2: „24.09.202 / 6“, „USD Settlemen / t“). */
   .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > tbody > tr:not(:has(> [data-name])) > :is(td, th):first-child,
   .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > tbody > tr > [data-name] {
     order: 0;
-    flex: 1 1 0;
+    flex: 1 1 min-content;
     color: var(--color-text);
     font-size: 16px;
   }
