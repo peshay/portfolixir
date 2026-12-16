@@ -504,7 +504,7 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     assert result["ok"] == true, inspect(result)
     %{"victims" => victims, "errors" => errors} = result["caught"]
 
-    for key <- ~w(column row scroll control), do: assert(victims[key] not in [nil, []], key)
+    for key <- ~w(column row scroll control inner), do: assert(victims[key] not in [nil, []], key)
 
     for font <- ["Inter", "DejaVu Sans"], id <- victims["column"] do
       assert Enum.any?(
@@ -542,6 +542,17 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
                &(&1 =~ "393 px (#{font}): ##{id} " and &1 =~ "hides the control")
              ),
              "control #{id} #{font}"
+    end
+
+    # The S41 closing act, gate lens, finding 5: a column's cells whose
+    # words stand in child elements, those hidden at 393 px: the markup
+    # keeps the words, the reader sees none. Named in both fonts.
+    for font <- ["Inter", "DejaVu Sans"], id <- victims["inner"] do
+      assert Enum.any?(
+               errors,
+               &(&1 =~ "393 px (#{font}): ##{id} " and &1 =~ "shows the cells per column")
+             ),
+             "inner #{id} #{font}"
     end
 
     for id <- victims["scroll"] do
