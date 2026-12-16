@@ -25,6 +25,7 @@ defmodule PortfolixirWeb.DashboardSectionOneFormTest do
   alias Portfolixir.Portfolios.PolicyRules
   alias Portfolixir.Portfolios.Targets
   alias Portfolixir.Repo
+  alias PortfolixirWeb.Dashboard.Widgets.Positions, as: PositionsWidget
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.ReviewSeedBoard
 
@@ -427,6 +428,50 @@ defmodule PortfolixirWeb.DashboardSectionOneFormTest do
     #   its high and low as pairs.
     # - The correlations lead with the correlation and name the
     #   observations.
+    # User story (the S41 closing act, gate lens, design case 6; plan
+    # D-4, D-5):
+    # As the operator who picks more of „Positionen“' columns,
+    # I want its table to turn to its rows on every tile its picked
+    # columns do not fit,
+    # so that it scrolls sideways at no width.
+    #
+    # Acceptance criteria:
+    # - Up to three picked columns the table is rows under 440 px
+    #   (`data-rows`), as before; four to six need up to 769 px with the
+    #   tile's inset (the widest six measured in DejaVu Sans) and are rows
+    #   under 820 px (`data-rows="wide"`, „Beitrag je Position“'s class);
+    #   seven to eleven need up to 1245 px and are rows under 1340 px
+    #   (`data-rows="wider"`).
+    test "„Positionen“ is rows on a wider tile the more columns are picked",
+         %{conn: conn, starters: starters} do
+      {:ok, view, _html} = live(conn, "/dashboards/#{starters["holdings"].id}")
+      ReviewSeedBoard.render_board(view)
+
+      every =
+        PositionsWidget.default_columns() ++
+          ~w(isin wkn currency avg_cost latest_price market_value unrealized_pnl_abs unrealized_pnl_pct)
+
+      for {columns, rows} <- [
+            {PositionsWidget.default_columns(), ""},
+            {~w(security quantity), ""},
+            {PositionsWidget.default_columns() ++ ~w(market_value), "wide"},
+            {PositionsWidget.default_columns() ++ ~w(latest_price market_value), "wide"},
+            {Enum.take(every, 6), "wide"},
+            {Enum.take(every, 7), "wider"},
+            {every, "wider"}
+          ] do
+        render_change(view, "set_holdings_columns", %{"columns" => columns})
+
+        marked =
+          view
+          |> render()
+          |> Floki.parse_document!()
+          |> Floki.attribute("#dashboard-positions table.holdings-positions-table", "data-rows")
+
+        assert marked == [rows], "#{length(columns)} columns: #{inspect(marked)}"
+      end
+    end
+
     test "„Positionen“, „Verrechnungskonten“, „Crashes“ and the correlations are rows",
          %{conn: conn, starters: starters} do
       doc = doc(conn, "/dashboards/#{starters["holdings"].id}")

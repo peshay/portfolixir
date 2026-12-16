@@ -61,6 +61,21 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
   def storage_key, do: @storage_key
 
   @doc """
+  The width class under which a dashboard section's table is rows, by the
+  count of picked columns (the S41 closing act, gate lens, design case 6):
+  `""` up to three, rows under 440 px; `"wide"` for four to six, rows
+  under 820 px; `"wider"` for seven to eleven, rows under 1340 px. The
+  widest k columns, measured in Inter and DejaVu Sans on the review seed
+  at 700 and 1200 px, take with the tile's inset of 38 px up to 415 px
+  for three, 769 px for six and 1245 px for eleven, so a table is drawn
+  only where its columns fit and scrolls sideways at no width.
+  """
+  @spec rows_class([String.t()]) :: String.t()
+  def rows_class(columns) when length(columns) <= 3, do: ""
+  def rows_class(columns) when length(columns) <= 6, do: "wide"
+  def rows_class(_columns), do: "wider"
+
+  @doc """
   The columns a pick names, in the picker's order: only known keys; an
   empty pick falls back to the defaults rather than a table with no
   columns.
@@ -472,8 +487,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
              position is a row (Sprint 41 N4; board
              ux-design-2026-12-13-sprint41/02 A, rule 1): the security
              (`data-name`) and its market value, else its quantity, on one
-             line; the depot and the other picked columns as pairs. --%>
-        <table id={@prefix <> "-positions-table"} class="data-table holdings-positions-table" data-rows>
+             line; the depot and the other picked columns as pairs. More
+             picked columns are rows on a wider tile (`rows_class/1`; the
+             S41 closing act). --%>
+        <table id={@prefix <> "-positions-table"} class="data-table holdings-positions-table" data-rows={rows_class(@columns)}>
           <thead>
             <tr>
               <th :for={key <- @columns} {holdings_num_attrs(key)}>
