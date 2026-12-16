@@ -2126,6 +2126,20 @@ function measureSections(page, { off = true, full = false } = {}) {
             }
           }
         }
+        // A text cut with an ellipsis (UAT finding F-4 of the S41
+        // closing act): the full size shows a widget whole, so no text
+        // of its body is shortened to „…“ there. Read for a full size
+        // only; a tile keeps its ellipsis where its size has no room.
+        tile.ellipsed = [];
+        if (full) {
+          for (const d of el.querySelectorAll("*")) {
+            if (d.ownerSVGElement || !shown(d) || clipped(d) || d.closest(".widget__head")) continue;
+            const cs = getComputedStyle(d);
+            if (cs.textOverflow === "ellipsis" && d.scrollWidth > d.clientWidth + 1 && d.textContent.trim()) {
+              tile.ellipsed.push(JSON.stringify(d.textContent.replace(/\s+/g, " ").trim().slice(0, 30)) + " in " + path(d));
+            }
+          }
+        }
         if (off) {
           tile.outside = [];
           for (const d of el.querySelectorAll("*")) {
@@ -2977,6 +2991,7 @@ function fullRules(m, at, cls) {
     if (t.scrolls.length > 0) mine("scrolls sideways inside its tile: " + t.scrolls.slice(0, 2).join("; "));
     if (t.broken.length > 0) mine("breaks a head's word: " + t.broken.slice(0, 2).join("; "));
     if (t.outsideCount > 0) mine("has " + t.outsideCount + " part(s) outside its tile: " + t.outside.join("; "));
+    if ((t.ellipsed || []).length > 0) mine("cuts a text with an ellipsis: " + t.ellipsed.slice(0, 3).join("; "));
     // The floor and the targets are the narrow classes' (ADR-0062 §6),
     // as the sections' walk asks them; the grid sets a table's head in
     // its desk type.
@@ -3175,6 +3190,16 @@ async function fullAttack(browser, starters) {
       return;
     }
     if (width !== 1200) return;
+    // The S41 closing act, UAT finding F-4: at 1200 px a name of
+    // „Datenqualität“'s first finding shortened with an ellipsis.
+    const ellipsed = await attackStyle(page, "[data-walk-attack='ellipsis'] { display: block !important; max-width: 3em !important; overflow: hidden !important; white-space: nowrap !important; text-overflow: ellipsis !important; }", () => {
+      const tile = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget[data-full='true'][data-widget-kind='data_quality']");
+      const item = tile && tile.querySelector(".widget-findings--full > li");
+      if (!item) return null;
+      item.setAttribute("data-walk-attack", "ellipsis");
+      return tile.id;
+    });
+    if (ellipsed) (victims.ellipsis = victims.ellipsis || []).push(where + " #" + ellipsed);
     const beside = await attackStyle(page, "[data-walk-attack='beside'] { grid-template-columns: minmax(0, 1fr) 20rem !important; }", () => {
       const body = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget[data-full='true'] .stack-figure__body");
       if (!body) return null;

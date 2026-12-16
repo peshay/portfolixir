@@ -16699,6 +16699,22 @@ a.widget__menu-option {
 .dashboard-grid > .dashboard-widget.is-full .widget-cycle--xl > .widget-cycle__bands > .widget-cycle__band {
   flex: 1 1 12rem;
 }
+/* The full size shows a widget whole (the S41 closing act, UAT finding
+   F-4): a name the tile shortens to „…“ for want of room stands whole
+   at the full size, wrapping between its words; a figure keeps its one
+   line. */
+.dashboard-grid > .dashboard-widget.is-full :is(.widget-row__label.is-one-line, .widget-due__name, .widget-short__name, .widget-short__line > span, .widget-crash-table__name, table > tbody :is(th, td):not(.num)) {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+.dashboard-grid > .dashboard-widget.is-full .widget-crash-table__name {
+  width: auto;
+  min-width: 0;
+}
+
 /* --- S41 F3 end --- */
 
 /* --- S41 F4 begin --- */
