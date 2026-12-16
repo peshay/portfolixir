@@ -19375,16 +19375,12 @@ a.widget-row:hover .widget-row__label {
     flex: 1 0 100%;
   }
 
-  /* „Größte Einzelpositionen“ fits its widget, as on the tab at a
-     phone's width: the asset class steps aside and the names wrap
-     (finding 6: the last column cut at 834 px). */
+  /* „Größte Einzelpositionen“ fits its widget and the names wrap
+     (finding 6: the last column cut at 834 px); since Sprint 41 N2 its
+     asset class and value stay. */
   .dashboard-widget .data-table-wrapper > .risk-fit-table {
     min-width: 0;
     width: 100%;
-  }
-
-  .dashboard-widget .risk-top-table .risk-col-optional {
-    display: none;
   }
 
   .dashboard-widget .risk-fit-table th,
@@ -21351,3 +21347,325 @@ a.widget-row:hover .widget-row__label {
   }
 }
 /* --- S39 closing act: the phone's type in lists and tables end --- */
+
+/* --- S41 N begin --- */
+/* A section is one content in every width class (ADR-0062's amendment
+   of 2026-12-13, point 1; board ux-design-2026-12-13-sprint41/02 A;
+   Sprint 41 Lane N). Under a 720 px dashboard a section („Zeile“) draws
+   the form it draws on the grid, as a sized tile does: no column, row or
+   figure is left out, and nothing in its tile scrolls sideways.
+   test/browser/dashboard_widths.js holds every section of the five
+   starters at 393, 700 and 1200 px. */
+@container dashboard (width < 720px) {
+  .dashboard-grid > .dashboard-widget.widget--row:not(:has(> .widget__compact)) > .widget__wide {
+    display: grid;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row:not(:has(> .widget__compact)) > .widget__wide:not(:has(> *)) {
+    display: none;
+  }
+}
+
+/* „Größte Einzelpositionen“ and „Eigene Regeln“ show every column in
+   both narrow classes (Sprint 41 N2): the Risk tab's 720 px rules, which
+   set the asset class and the value aside and fold the line under the
+   measured figure, are the tab's, not a section's. */
+@container dashboard (width < 720px) {
+  .dashboard-grid > .dashboard-widget.widget--row .risk-top-table .risk-col-optional,
+  .dashboard-grid > .dashboard-widget.widget--row .policy-findings-table .policy-col-line {
+    display: table-cell;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row .policy-findings-table .policy-rule__line-sub {
+    display: none;
+  }
+
+  /* A head names its column whole: its word never breaks („GE-WICH-T“);
+     the column takes the word's width. */
+  .dashboard-grid > .dashboard-widget.widget--row table th {
+    -webkit-hyphens: manual;
+    hyphens: manual;
+    overflow-wrap: normal;
+  }
+
+  /* The phone's floor of 12 px (ADR-0062 §6) for the marks and the
+     group head the tab draws at 11 px. */
+  .dashboard-grid > .dashboard-widget.widget--row .contribution-unvalued-mark,
+  .dashboard-grid > .dashboard-widget.widget--row .contribution-table tr.contribution-table__rest-head td {
+    font-size: 12px;
+  }
+}
+
+/* The Risk tab's tables fit a section's tile at every width, the grid's
+   narrowest too (834 px: „Größte Einzelpositionen“ took 785 px of 756,
+   „Eigene Regeln“ 759): a name and a rule's words wrap in their cells,
+   a figure and a head's word stay whole. */
+.dashboard-grid > .dashboard-widget.widget--row .data-table-wrapper > .risk-fit-table {
+  min-width: 0;
+  width: 100%;
+}
+
+.dashboard-grid > .dashboard-widget.widget--row .risk-fit-table td {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+.dashboard-grid > .dashboard-widget.widget--row .risk-fit-table td.num {
+  white-space: nowrap;
+}
+
+/* Rule 1 of board 02: a table in a section tile under 440 px is rows. A
+   section is the dashboard's full width in both narrow classes, so its
+   tile is under 440 px exactly where the dashboard's content box is under
+   442 px (the grid's hairline a side). A table that opts in
+   (`data-rows`) keeps its markup: its first cell, the name, and its
+   leading cell (`data-lead`, the leading figure or the status mark) on
+   the first line; every cell that names its column (`data-label`) as a
+   pair, its column's name before its value, on the lines under it; a
+   cell that names none, a description, on a line of its own; a cell
+   across the table („Alle n anzeigen“, a group's head) across the row.
+   The head stays for a screen reader. A cell with a dash alone says
+   that the row has no value there and is not drawn as a pair. */
+@container dashboard (width < 442px) {
+  .dashboard-grid > .dashboard-widget.widget--row .data-table-wrapper:has(> table[data-rows]) {
+    overflow: visible;
+    border: 0;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows],
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    background: none;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 12px;
+    row-gap: 2px;
+    min-height: 44px;
+    padding: var(--space-2) 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr::after {
+    content: "";
+    order: 2;
+    flex: 1 0 100%;
+    height: 0;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr > :is(td, th) {
+    display: block;
+    order: 4;
+    flex: 1 0 100%;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--color-text-muted);
+    font-size: 15px;
+    font-weight: 400;
+    text-align: start;
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr > :is(td, th):first-child {
+    order: 0;
+    flex: 1 1 0;
+    color: var(--color-text);
+    font-size: 16px;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr > [data-lead] {
+    order: 1;
+    flex: 0 0 auto;
+    max-width: 100%;
+    margin-left: auto;
+    color: var(--color-text);
+    font-size: 16px;
+    font-weight: 600;
+    text-align: end;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr > [data-label] {
+    order: 3;
+    flex: 0 1 auto;
+    color: var(--color-text);
+    white-space: nowrap;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr > [data-label]::before {
+    content: attr(data-label);
+    margin-right: 4px;
+    color: var(--color-text-muted);
+  }
+
+  /* A pair its value names itself („Aktie“, „9.443,50 EUR“, a mark): on
+     the pairs' line, without a name before it. */
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr > [data-label=""]::before {
+    content: none;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr > [colspan] {
+    order: 0;
+    flex: 1 1 100%;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr > [data-none] {
+    display: none;
+  }
+
+  /* A name wraps between its words, not inside one. */
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr > :first-child {
+    -webkit-hyphens: manual;
+    hyphens: manual;
+  }
+
+  /* „Beitrag je Position“: the head of the rows no position owns keeps
+     its small capitals, and the bar stands under the contribution at the
+     row's right. */
+  .dashboard-grid > .dashboard-widget.widget--row .contribution-table > tbody > tr.contribution-table__rest-head > td {
+    color: var(--color-text-muted);
+    font-size: 12px;
+    font-weight: 700;
+  }
+}
+
+/* A table whose columns need more than a tile under 820 px has
+   (`data-rows="wide"`: „Beitrag je Position“, whose German head and
+   figures take 814 px, as Wealth measured it for its own rows, issue
+   1366 line 2) is rows there too, on the grid's narrowest tiles as well,
+   so it scrolls sideways nowhere. */
+@container dashboard (width < 822px) {
+  .dashboard-grid > .dashboard-widget.widget--row .data-table-wrapper:has(> table[data-rows="wide"]) {
+    overflow: visible;
+    border: 0;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"],
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > tbody {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    background: none;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > tbody > tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 12px;
+    row-gap: 2px;
+    min-height: 44px;
+    padding: var(--space-2) 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > tbody > tr::after {
+    content: "";
+    order: 2;
+    flex: 1 0 100%;
+    height: 0;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > tbody > tr > :is(td, th) {
+    display: block;
+    order: 4;
+    flex: 1 0 100%;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--color-text-muted);
+    font-size: 15px;
+    font-weight: 400;
+    text-align: start;
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > tbody > tr > :is(td, th):first-child {
+    order: 0;
+    flex: 1 1 0;
+    color: var(--color-text);
+    font-size: 16px;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > tbody > tr > [data-lead] {
+    order: 1;
+    flex: 0 0 auto;
+    max-width: 100%;
+    margin-left: auto;
+    color: var(--color-text);
+    font-size: 16px;
+    font-weight: 600;
+    text-align: end;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > tbody > tr > [data-label] {
+    order: 3;
+    flex: 0 1 auto;
+    color: var(--color-text);
+    white-space: nowrap;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > tbody > tr > [data-label]::before {
+    content: attr(data-label);
+    margin-right: 4px;
+    color: var(--color-text-muted);
+  }
+
+  /* A pair its value names itself („Aktie“, „9.443,50 EUR“, a mark): on
+     the pairs' line, without a name before it. */
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > tbody > tr > [data-label=""]::before {
+    content: none;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > tbody > tr > [colspan] {
+    order: 0;
+    flex: 1 1 100%;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > tbody > tr > [data-none] {
+    display: none;
+  }
+
+  /* A name wraps between its words, not inside one. */
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > tbody > tr > :first-child {
+    -webkit-hyphens: manual;
+    hyphens: manual;
+  }
+
+  /* „Beitrag je Position“: the head of the rows no position owns keeps
+     its small capitals, and the bar stands under the contribution at the
+     row's right. */
+  .dashboard-grid > .dashboard-widget.widget--row .contribution-table > tbody > tr.contribution-table__rest-head > td {
+    color: var(--color-text-muted);
+    font-size: 12px;
+    font-weight: 700;
+  }
+}
+/* --- S41 N end --- */

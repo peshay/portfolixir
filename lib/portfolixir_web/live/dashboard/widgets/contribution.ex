@@ -24,10 +24,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Contribution do
       `widget-row--signed`, the rows of „Tops und Flops“ L;
     * **XL** — the eight largest in two columns of four, the start and end
       value under each name;
-    * **Zeile**'s narrow form (`:compact`, which the frame draws for a
-      section only off the grid) — the L rows, the five largest. Each size
-      is one form in every width class (ADR-0062's amendment of
-      2026-12-08, point 3; Sprint 39 W6).
+    * **Zeile** is one content in every width class too (ADR-0062's
+      amendment of 2026-12-13, point 1; Sprint 41 N2): under 440 px the
+      table is rows, the name and the contribution on one line, the bar
+      under it, the five other columns as pairs on the second, its rows
+      no position owns and its sum too (board
+      `ux-design-2026-12-13-sprint41/02` A). Each size is one form in
+      every width class (ADR-0062's amendment of 2026-12-08, point 3;
+      Sprint 39 W6).
   """
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext
@@ -82,7 +86,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Contribution do
   attr(:show_all?, :boolean, default: false)
   attr(:scope_label, :string, default: nil)
 
-  @doc "The widget „Beitrag je Position“ at its size; at „Zeile“ with its narrow form."
+  @doc "The widget „Beitrag je Position“ at its size, one form in every width class."
   def widget(assigns) do
     contribution = if is_map(assigns.card), do: assigns.card.contribution
     shown = Map.get(@shown, assigns.item.size, 5)
@@ -98,7 +102,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Contribution do
         contribution: contribution,
         result: result(assigns.item.size, contribution),
         rows: Enum.take(rows, shown),
-        compact_rows: Enum.take(rows, 5),
         hidden: max(length(rows) - shown, 0),
         largest: largest(rows)
       )
@@ -147,6 +150,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Contribution do
           id={@id <> "-block"}
           toggle_value={@item.uid}
           titled={false}
+          phone_rows={false}
           labelled_by={@id <> "-title"}
           contribution={@contribution}
           failed?={false}
@@ -166,14 +170,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Contribution do
       <%!-- The count of the rows the wide form leaves out stands on the
            footer's line, which the row's tiles share and none cuts; under
            the rows a taller neighbour's tracks cut it (the closing act's
-           UAT persona, at 1200 px). The section's narrow form lists its
-           own five and counts none. --%>
+           UAT persona, at 1200 px). The section counts its own in its
+           table. --%>
       <:foot :if={@hidden > 0 and @item.size != "row"}>
         <span class="contribution-widget-more" data-role="contribution-widget-more"><%= ngettext("%{count} more in the list", "%{count} more in the list", @hidden) %></span>
       </:foot>
-      <:compact :if={@item.size == "row"}>
-        <.rows rows={@compact_rows} largest={@largest} size="L" currency={@contribution && @contribution.base_currency} />
-      </:compact>
     </Widget.frame>
     """
   end
