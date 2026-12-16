@@ -21,6 +21,10 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
   #   either attribute name, is found with its label; an attribute that is
   #   only read (`@item.full_href`, `:if={@action_href}`) is not a link
   #   passed.
+  # - Since the closing act (finding 4): the label is read in the frame's
+  #   own tag only, and a link in the footer's warning line, inside a
+  #   `<:foot>` or `<:scope>` block, or passed as an `action_href:`
+  #   keyword is held to the same register.
   #
   # Source: the recut of the Sprint 41 plan (2026-12-15): 25 places passed
   # a foot link, 20 to another screen's view („Ganze Ansicht →“, „In
@@ -33,6 +37,9 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
 
   # {file, the label's msgids} => why the foot may lead there: a form or a
   # worklist, what a widget, which is one read, cannot do (ADR-0062 §1).
+  # A link in the footer's slots or passed as a keyword is registered as
+  # {file, "<:warning" | "<:foot" | "<:scope" | "action_href:", msgids};
+  # none is today (the closing act's finding 4 found none in the code).
   @registered %{
     {"lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex", ["Edit targets →"]} =>
       "Wealth's target editor: a form that changes the targets the drift is measured against",
@@ -48,10 +55,7 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
   }
 
   test "a widget passes a foot link only where it is registered with its reason" do
-    offenders =
-      for {path, labels} <- found(), not Map.has_key?(@registered, {path, labels}) do
-        "#{path}: #{inspect(labels)}"
-      end
+    offenders = offenders(found())
 
     assert offenders == [],
            "A widget's foot leads to another screen (ADR-0062, addition of 2026-12-15, " <>
@@ -64,9 +68,7 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
     links = found()
 
     stale =
-      for {{path, labels}, _why} <- @registered, {path, labels} not in links do
-        "#{path}: #{inspect(labels)}"
-      end
+      for {link, _why} <- @registered, link not in links, do: describe(link)
 
     assert stale == [], "Registered foot links that no longer occur:\n" <> Enum.join(stale, "\n")
   end
@@ -87,27 +89,257 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
     assert length(found()) >= length(Map.keys(@registered))
   end
 
-  defp found do
-    for path <- @sources, labels <- foot_links(File.read!(path)), uniq: true, do: {path, labels}
+  # The closing act of Sprint 41 (group F correctness lens, finding 4):
+  # the scan read a label from anywhere after the link, and it read only
+  # the frame's link attribute.
+  # - A link whose label spans lines takes its own label, not the next
+  #   one-line label further down (a registered one).
+  # - A link whose frame names no label is found with none, never with a
+  #   later frame's.
+  # - A link in the footer's warning line (`<:warning href= link=>`), a
+  #   `<.link>` or `<a href>` inside `<:foot>` or `<:scope>`, and an
+  #   `action_href:` keyword in a spread map are each found with their
+  #   label.
+  test "the scan reads a label in its own frame only, and links in the foot's slots" do
+    source = ~S'''
+    <Widget.frame
+      id="new"
+      action_href="/portfolio"
+      action_label={
+        gettext("In Wealth →")
+      }
+    >
+    ...
+    <Widget.frame id="bare" action_href="/elsewhere">
+    <Widget.frame
+      id="dq"
+      action_href="/securities?holding=held"
+      action_label={gettext("Check securities →")}
+    >
+    <Widget.frame id="w">
+      <:warning href="/portfolio" link={gettext("In Wealth →")}>x</:warning>
+      <:foot><.link navigate="/risk"><%= gettext("Full view →") %></.link></:foot>
+      <:scope :if={@ready}><span><%= gettext("A view") %></span> <a href="/snapshots">
+        <%= gettext("To the snapshots →") %></a></:scope>
+      <:foot :if={@hidden > 0}><span><%= gettext("more") %></span></:foot>
+      <:warning role="apart"><%= gettext("apart") %></:warning>
+    </Widget.frame>
+    <Widget.frame id="k" {%{action_href: "/risk", action_label: gettext("Full view →")}}>
+    '''
+
+    assert foot_links(source) == [["In Wealth →"], [], ["Check securities →"]]
+
+    assert slot_links(source) == [
+             {"<:warning", ["In Wealth →"]},
+             {"<:foot", ["Full view →"]},
+             {"<:scope", ["To the snapshots →"]},
+             {"action_href:", ["Full view →"]}
+           ]
+
+    # Every one of them reaches the gate's list of offenders: none is
+    # registered, a link with no label included.
+    assert source |> links("x.ex") |> offenders() |> length() == 7
   end
 
+  defp found, do: Enum.flat_map(@sources, &links(File.read!(&1), &1)) |> Enum.uniq()
+
+  # A frame's link as `{file, labels}`, a slot's or a keyword's as
+  # `{file, where, labels}`, the shapes `@registered` takes.
+  defp links(source, path) do
+    Enum.map(foot_links(source), &{path, &1}) ++
+      Enum.map(slot_links(source), fn {where, labels} -> {path, where, labels} end)
+  end
+
+  defp offenders(links),
+    do: for(link <- links, not Map.has_key?(@registered, link), do: describe(link))
+
+  defp describe({path, labels}), do: "#{path}: #{inspect(labels)}"
+  defp describe({path, where, labels}), do: "#{path}: #{where} #{inspect(labels)}"
+
   # Each attribute that passes a foot link (`action_href=` or the name it
-  # had, `full_href=`), with the msgids of the label passed after it.
+  # had, `full_href=`), with the msgids of the label its own frame's tag
+  # passes (`action_label=`), none where that tag names no label: a label
+  # further down belongs to another frame (the closing act's finding 4).
   @href ~r/(?<![\w@.:])(?:action|full)_href=/
-  @label ~r/(?<![\w@.:])(?:action|full)_label=\{(.*)\}/
+  @label ~r/(?<![\w@.:])(?:action|full)_label=/
   @msgid ~r/gettext\("((?:[^"\\]|\\.)*)"\)/
 
   defp foot_links(source) do
     for [{at, _length}] <- Regex.scan(@href, source, return: :index) do
-      rest = binary_part(source, at, byte_size(source) - at)
-
-      case Regex.run(@label, rest, capture: :all_but_first) do
-        [expression] ->
-          @msgid |> Regex.scan(expression, capture: :all_but_first) |> List.flatten()
-
-        nil ->
-          []
+      case enclosing_tag(source, at) do
+        {start, stop} -> source |> binary_part(start, stop - start) |> label()
+        nil -> []
       end
     end
   end
+
+  # The msgids of the label a tag passes: a `{…}` expression read to its
+  # closing brace however many lines it spans, or a literal string.
+  defp label(tag) do
+    case Regex.run(@label, tag, return: :index) do
+      [{at, length}] ->
+        case binary_part(tag, at + length, byte_size(tag) - at - length) do
+          "{" <> _rest = value -> msgids(binary_part(value, 0, group_end(value, 0, 0, false)))
+          "\"" <> rest -> rest |> String.split("\"", parts: 2) |> Enum.take(1)
+          _other -> []
+        end
+
+      nil ->
+        []
+    end
+  end
+
+  # Every other way a widget's foot could lead elsewhere (finding 4): a
+  # link attribute (`href=`, `navigate=`, `patch=`, the warning line's
+  # `link=`) inside a `<:warning>`, `<:foot>` or `<:scope>` block, and an
+  # `action_href:` keyword (a frame's attributes passed as a map). Each
+  # with the msgids of its tag (a `<.link>`'s or `<a>`'s content
+  # included), or, for a keyword, of the map or list that holds it.
+  @slot ~r/<:(warning|foot|scope)(?![\w-])/
+  @link_attribute ~r/(?<![\w@.:-])(?:href|navigate|patch|link)=/
+  @keyword ~r/(?<![\w@.:])action_href:\s/
+
+  defp slot_links(source) do
+    slots =
+      for [{at, _length}, {name_at, name_length}] <- Regex.scan(@slot, source, return: :index),
+          name = binary_part(source, name_at, name_length),
+          {block_start, block} = slot_block(source, at, name),
+          tag_at <- link_tags(block),
+          uniq: true do
+        {"<:" <> name, block_start + tag_at}
+      end
+      |> Enum.map(fn {where, tag_at} -> {tag_at, {where, tag_labels(source, tag_at)}} end)
+
+    keywords =
+      for [{at, _length}] <- Regex.scan(@keyword, source, return: :index) do
+        {at, {"action_href:", source |> enclosing_group(at) |> msgids()}}
+      end
+
+    (slots ++ keywords) |> Enum.sort_by(&elem(&1, 0)) |> Enum.map(&elem(&1, 1))
+  end
+
+  # A slot's block, from its `<:name` to its `</:name>` (or its own tag
+  # where it closes itself), with its offset in `source`.
+  defp slot_block(source, at, name) do
+    stop = tag_end(source, at) || byte_size(source)
+    tag = binary_part(source, at, stop - at)
+    rest = binary_part(source, stop, byte_size(source) - stop)
+
+    block_stop =
+      cond do
+        String.ends_with?(tag, "/>") -> stop
+        match = :binary.match(rest, "</:" <> name <> ">") -> stop + elem(match, 0)
+        true -> byte_size(source)
+      end
+
+    {at, binary_part(source, at, block_stop - at)}
+  end
+
+  # The offsets, in `block`, of the tags that hold a link attribute.
+  defp link_tags(block) do
+    for [{at, _length}] <- Regex.scan(@link_attribute, block, return: :index),
+        {start, _stop} <- [enclosing_tag(block, at)],
+        uniq: true,
+        do: start
+  end
+
+  # The msgids of the tag at `at`, with its content where it is a
+  # `<.link>` or an `<a>`.
+  defp tag_labels(source, at) do
+    stop = tag_end(source, at) || byte_size(source)
+    tag = binary_part(source, at, stop - at)
+    rest = binary_part(source, stop, byte_size(source) - stop)
+
+    content =
+      with [_all, name] <- Regex.run(~r/^<(\.link|a)(?![\w.:-])/, tag),
+           false <- String.ends_with?(tag, "/>"),
+           {close, _length} <- :binary.match(rest, "</" <> name <> ">") do
+        binary_part(rest, 0, close)
+      else
+        _none -> ""
+      end
+
+    msgids(tag <> content)
+  end
+
+  defp msgids(text), do: @msgid |> Regex.scan(text, capture: :all_but_first) |> List.flatten()
+
+  # The tag that holds the byte at `at`: `{start, stop}` from its `<` to
+  # after its closing `>`, read past `{…}` expressions and quoted values;
+  # nil where the nearest tag before it has closed.
+  @tag_start ~r/<[A-Za-z.:][\w.:-]*/
+
+  defp enclosing_tag(source, at) do
+    with [_ | _] = starts <- Regex.scan(@tag_start, binary_part(source, 0, at), return: :index),
+         [{start, _length}] = List.last(starts),
+         stop when is_integer(stop) and stop > at <- tag_end(source, start) do
+      {start, stop}
+    else
+      _none -> nil
+    end
+  end
+
+  defp tag_end(source, start) do
+    case scan_tag(binary_part(source, start, byte_size(source) - start), 0, 0, nil) do
+      nil -> nil
+      length -> start + length
+    end
+  end
+
+  # The length up to and including the tag's closing `>`: braces counted,
+  # a quoted value (at the tag's level or inside an expression) skipped.
+  defp scan_tag(<<>>, _offset, _depth, _quote), do: nil
+
+  defp scan_tag(<<"\\", _c, rest::binary>>, i, d, q) when q != nil,
+    do: scan_tag(rest, i + 2, d, q)
+
+  defp scan_tag(<<"\"", rest::binary>>, i, d, nil), do: scan_tag(rest, i + 1, d, "\"")
+  defp scan_tag(<<"\"", rest::binary>>, i, d, "\""), do: scan_tag(rest, i + 1, d, nil)
+  defp scan_tag(<<_c, rest::binary>>, i, d, q) when q != nil, do: scan_tag(rest, i + 1, d, q)
+  defp scan_tag(<<"{", rest::binary>>, i, d, nil), do: scan_tag(rest, i + 1, d + 1, nil)
+  defp scan_tag(<<"}", rest::binary>>, i, d, nil), do: scan_tag(rest, i + 1, max(d - 1, 0), nil)
+  defp scan_tag(<<">", _rest::binary>>, i, 0, nil), do: i + 1
+  defp scan_tag(<<_c, rest::binary>>, i, d, nil), do: scan_tag(rest, i + 1, d, nil)
+
+  # The length of the `{…}` group `value` starts with, to its closing
+  # brace, strings skipped.
+  defp group_end(<<>>, i, _depth, _string), do: i
+  defp group_end(<<"\\", _c, rest::binary>>, i, d, true), do: group_end(rest, i + 2, d, true)
+  defp group_end(<<"\"", rest::binary>>, i, d, string), do: group_end(rest, i + 1, d, not string)
+  defp group_end(<<_c, rest::binary>>, i, d, true), do: group_end(rest, i + 1, d, true)
+  defp group_end(<<"{", rest::binary>>, i, d, false), do: group_end(rest, i + 1, d + 1, false)
+  defp group_end(<<"}", _rest::binary>>, i, 1, false), do: i + 1
+  defp group_end(<<"}", rest::binary>>, i, d, false), do: group_end(rest, i + 1, d - 1, false)
+  defp group_end(<<_c, rest::binary>>, i, d, false), do: group_end(rest, i + 1, d, false)
+
+  # The map, list or call that holds the keyword at `at`: from its
+  # unclosed opener before it to the closer that matches it; the line
+  # where none holds it.
+  defp enclosing_group(source, at) do
+    before = binary_part(source, 0, at)
+
+    case opener(before |> :binary.bin_to_list() |> Enum.reverse(), at - 1, 0) do
+      nil ->
+        line_start = before |> :binary.matches("\n") |> List.last({-1, 1}) |> elem(0)
+        rest = binary_part(source, at, byte_size(source) - at)
+        line = rest |> String.split("\n", parts: 2) |> hd()
+        binary_part(source, line_start + 1, at - line_start - 1) <> line
+
+      open ->
+        rest = binary_part(source, open, byte_size(source) - open)
+        binary_part(rest, 0, closer(rest, 0, 0))
+    end
+  end
+
+  defp opener([], _i, _depth), do: nil
+  defp opener([c | _rest], i, 0) when c in ~c"{[(", do: i
+  defp opener([c | rest], i, d) when c in ~c"{[(", do: opener(rest, i - 1, d - 1)
+  defp opener([c | rest], i, d) when c in ~c"}])", do: opener(rest, i - 1, d + 1)
+  defp opener([_c | rest], i, d), do: opener(rest, i - 1, d)
+
+  defp closer(<<>>, i, _depth), do: i
+  defp closer(<<c, rest::binary>>, i, d) when c in ~c"{[(", do: closer(rest, i + 1, d + 1)
+  defp closer(<<c, _rest::binary>>, i, 1) when c in ~c"}])", do: i + 1
+  defp closer(<<c, rest::binary>>, i, d) when c in ~c"}])", do: closer(rest, i + 1, d - 1)
+  defp closer(<<_c, rest::binary>>, i, d), do: closer(rest, i + 1, d)
 end
