@@ -241,7 +241,7 @@ defmodule PortfolixirWeb.DashboardTradesCardTest do
              "Der zuletzt abgeschlossene ·"
 
     assert de_view |> element("#dashboard-trades [data-role='trades-card-excluded']") |> render() =~
-             "1 Verkauf ohne gespeicherten Wechselkurs an seinem Schlussdatum fehlt bei den Trades: Pound Co. Das Nachladen der Wechselkurse steht unter „Alle Trades“."
+             "1 Verkauf ohne gespeicherten Wechselkurs an seinem Schlussdatum fehlt bei den Trades: Pound Co. Das Nachladen der Wechselkurse steht unter „Alle Trades“ im Cashflow."
   end
 
   test "the card is German where the page is", %{conn: conn} do

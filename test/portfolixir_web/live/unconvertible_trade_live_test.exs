@@ -229,7 +229,7 @@ defmodule PortfolixirWeb.UnconvertibleTradeLiveTest do
   #   (Sprint 23 Lane I, Income ⑧): "Buy without a figure in the sale's
   #   currency: Arbolia Inc." and "No stored rate: Kestrel Inc."; the
   #   card "… left out of the trades: Kestrel Inc. The rate backfill is
-  #   under “All trades”." and "… left out of the trades: Arbolia Inc.";
+  #   under “All trades” in Cash flow." and "… left out of the trades: Arbolia Inc.";
   #   no note holds "Inc..".
   test "a name ending in a full stop ends the note's sentence once", %{conn: conn} do
     world = seed!()
@@ -267,7 +267,7 @@ defmodule PortfolixirWeb.UnconvertibleTradeLiveTest do
       |> text()
 
     assert card_note =~
-             "left out of the trades: Kestrel Inc. The rate backfill is under “All trades”."
+             "left out of the trades: Kestrel Inc. The rate backfill is under “All trades” in Cash flow."
 
     assert card_note =~ "left out of the trades: Arbolia Inc."
     refute card_note =~ "Inc.."
@@ -281,7 +281,7 @@ defmodule PortfolixirWeb.UnconvertibleTradeLiveTest do
   # Acceptance criteria:
   # - The card: "1 Verkauf ohne gespeicherten Wechselkurs an seinem
   #   Schlussdatum fehlt bei den Trades: Kestrel Inc. Das Nachladen der
-  #   Wechselkurse steht unter „Alle Trades“." and "1 Verkauf ohne Umrechnung
+  #   Wechselkurse steht unter „Alle Trades“ im Cashflow." and "1 Verkauf ohne Umrechnung
   #   — … — fehlt bei den Trades: Arbolia Inc."
   # - The facet, two reasons (Sprint 23 Lane I, Income ⑧): "Ohne
   #   gespeicherten Wechselkurs: Kestrel Inc." and "Kauf ohne Gegenwert in
@@ -323,7 +323,7 @@ defmodule PortfolixirWeb.UnconvertibleTradeLiveTest do
 
     assert String.trim(no_rate) ==
              "1 Verkauf ohne gespeicherten Wechselkurs an seinem Schlussdatum fehlt bei den " <>
-               "Trades: Kestrel Inc. Das Nachladen der Wechselkurse steht unter „Alle Trades“."
+               "Trades: Kestrel Inc. Das Nachladen der Wechselkurse steht unter „Alle Trades“ im Cashflow."
 
     missing_leg =
       card |> element("[data-role='trades-card-excluded-missing-leg']") |> render() |> text()
@@ -413,7 +413,7 @@ defmodule PortfolixirWeb.UnconvertibleTradeLiveTest do
            |> List.last()
            |> Floki.text()
            |> String.trim()
-           |> String.ends_with?("The rate backfill is under “All trades”.")
+           |> String.ends_with?("The rate backfill is under “All trades” in Cash flow.")
 
     refute spans |> Enum.at(1) |> Floki.text() =~ "backfill"
   end
@@ -963,7 +963,7 @@ defmodule PortfolixirWeb.UnconvertibleTradeLiveTest do
     assert card_note =~
              "1 sale not convertible — a buy it closes has no figure in the sale's currency — is left out of the trades: Arbolia Inc."
 
-    assert card_note =~ "The rate backfill is under “All trades”."
+    assert card_note =~ "The rate backfill is under “All trades” in Cash flow."
     assert has_element?(card, "#dashboard-trades [data-role='closed-trade']", "Wrenfield")
     refute has_element?(card, "#dashboard-trades [data-role='closed-trade']", "Arbolia")
 

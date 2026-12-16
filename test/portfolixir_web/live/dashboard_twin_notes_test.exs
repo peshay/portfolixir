@@ -54,7 +54,7 @@ defmodule PortfolixirWeb.DashboardTwinNotesTest do
     assert text(note) ==
              "2 sales with no stored rate on their close dates are left out of the trades: " <>
                "Twin Pound plc · ISIN GB0000000102, Twin Pound plc · ISIN GB0000000101. " <>
-               "The rate backfill is under “All trades”."
+               "The rate backfill is under “All trades” in Cash flow."
   end
 
   # User story (#1320):
