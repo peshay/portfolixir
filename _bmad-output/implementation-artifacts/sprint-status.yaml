@@ -1,5 +1,5 @@
 # generated: 2026-07-25
-# last_updated: 2026-12-12 (Sprint 40 closed out; Sprint 32's note is in sprint-status-archive.yaml)
+# last_updated: 2026-12-16 (Sprint 41 closed out; Sprint 32's note is in sprint-status-archive.yaml)
 # project: portfolixir
 # project_key: NOKEY
 # tracking_system: file-system
@@ -42,7 +42,7 @@
 # requests, not assumed -- an issue's state lags the PR that fixes it.
 
 generated: 2026-07-25
-last_updated: 2026-12-12
+last_updated: 2026-12-16
 project: portfolixir
 project_key: NOKEY
 tracking_system: file-system
@@ -53,6 +53,27 @@ story_location: _bmad-output/implementation-artifacts
 # workflow §5). Entries up to Sprint 32 are in sprint-status-archive.yaml;
 # when this file passes 600 lines, its oldest entries move there too.
 # ---------------------------------------------------------------------------
+#
+# CLOSED OUT (2026-12-16, Sprint 41) -- one sprint PR, #1615, branch
+# claude/upbeat-mccarthy-ieweqq; 59 commits with this close-out against
+# D-3's about 43 (24 build, 27 closing act, three gettext merges, two
+# picture records, two records); no shrink. Browser job's limit 35 -> 40
+# min (cause measured, attacks narrowed first). OPEN; closes #1598 #1606.
+# D-1: 1 PASS (dashboard_widths.js mode „sections“: 16 sections, three
+# widths, both fonts, drawn text only; attacks seen red); 2 PASS (20 foot
+# links gone, five to a form registered in widget_foot_links_test.exs); 3
+# PASS (?full=, nothing stored; mode „full“ opens all 11); 4 PASS; 5 PASS
+# (no_pictograph_emoji_test.exs); 6 PASS (ReviewSeedBoard and its
+# invariant); 7 PASS: every gate passes, no S1 at promotion.
+# Regressions the sprint introduced, counted apart: 31 (nine S2, 22 S3),
+# all fixed on the branch. Older: eight lines on #1358; #1358's two lines
+# and #1366's one the stories fixed are ticked.
+# No migration; epics.md unchanged; API: `full_form` (contract 39).
+# M: Hex patches (live_view, postgrex for advisories), tsx, Node 26.15.0,
+# codecov-action 7.1.1, postgres digests; declined decimal 3.2 (#1583),
+# saxy 1.7.1, BMAD 7.2.1, Playwright 1.66.0, Elixir 1.20, OTP 28.
+# Retrospective: sprint-41-retro-2026-12-16.md; UAT:
+# uat-sprint41-2026-12-16/ (main fails step 1, the head none).
 #
 # CLOSED OUT (2026-12-12, Sprint 40) -- one sprint PR, #1605, branch
 # claude/lucid-goodall-lbzebt; 36 commits with this close-out against D-3's
