@@ -21874,6 +21874,19 @@ a.widget__menu-option {
     display: none;
   }
 
+  /* A signed figure keeps its sign's colour in a row, as in the table
+     (DESIGN.md → Colors: semantic colour wherever a sign exists; board 02
+     A colours the leads): the row's ink for a lead, a pair and a line
+     above is for a cell without a sign (the S41 closing act, design
+     critic, finding 1). */
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr > :is(td, th):is(.is-positive, .decimal-positive) {
+    color: var(--color-positive);
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr > :is(td, th):is(.is-negative, .decimal-negative) {
+    color: var(--color-danger);
+  }
+
   /* A name wraps between its words, not inside one. */
   .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr > :first-child {
     -webkit-hyphens: manual;
@@ -22114,6 +22127,19 @@ a.widget__menu-option {
 
   .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > tbody > tr > [data-none] {
     display: none;
+  }
+
+  /* A signed figure keeps its sign's colour in a row, as in the table
+     (DESIGN.md → Colors: semantic colour wherever a sign exists; board 02
+     A colours the leads): the row's ink for a lead, a pair and a line
+     above is for a cell without a sign (the S41 closing act, design
+     critic, finding 1). */
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > tbody > tr > :is(td, th):is(.is-positive, .decimal-positive) {
+    color: var(--color-positive);
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > tbody > tr > :is(td, th):is(.is-negative, .decimal-negative) {
+    color: var(--color-danger);
   }
 
   /* A name wraps between its words, not inside one. */

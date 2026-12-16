@@ -13138,7 +13138,9 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
      with one („Eigene Regeln“); a leading figure whose meaning the row
      does not say names itself as its head did, muted before it
      (`data-lead-label`: „TTWROR“, „Eingefrorener Wert“; the S41
-     closing act);
+     closing act); a signed figure, the lead or a pair's value
+     („Veränd.“), keeps its sign's colour, as in the table (DESIGN.md →
+     Colors; the S41 closing act, design critic, finding 1);
   2. **the pairs**: every cell marked `data-label="‹Spalte›"` on the lines
      under the first, the column's name muted before its value, 15 px,
      each pair whole, as many lines as they need; a pair wider than its
@@ -13382,6 +13384,12 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
   compared. Its attacks cap a full size's height, flatten a plot, set a
   table beside its plot and drop a figure at one width, and see each
   named.
+- **`test/browser/section_rows.js`** (`section_rows_test.exs`; the S41
+  closing act, design critic): mode „colours“, on the four section
+  starters, „Wertentwicklung“ at both levels (the section and the full
+  size) and the flat worklist, every row-form cell with a sign class has
+  at 393 px the colour it has at 1200 px; its attack draws the rows in
+  the text colour and sees it named.
 - **`test/invariants/no_compact_form_test.exs`**: no registered kind, in
   any size a layout takes, draws a compact form; no file of the web layer
   hands the frame a `<:compact` slot; no rule of `app.css` names one.
