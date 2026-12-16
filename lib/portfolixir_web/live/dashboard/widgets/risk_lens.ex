@@ -197,7 +197,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
       <p class="empty-state"><%= gettext("No valued position in this view.") %></p>
     <% else %>
       <div class="data-table-wrapper">
-        <table class="data-table risk-top-table risk-fit-table" id={@table_id}>
+        <%!-- `data-rows`: in a dashboard section under 440 px each holding
+             is a row (Sprint 41 N2; board ux-design-2026-12-13-sprint41/02
+             A): the name and the weight on one line, the asset class, the
+             value and the threshold mark on the second. --%>
+        <table class="data-table risk-top-table risk-fit-table" id={@table_id} data-rows>
           <thead>
             <tr>
               <th><%= gettext("Security") %></th>
@@ -210,10 +214,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
           <tbody>
             <tr :for={holding <- @risk.top_holdings} data-security-id={holding.security_id}>
               <td><%= holding.security_name %></td>
-              <td class="muted risk-col-optional"><%= asset_class_label(holding.asset_class) %></td>
-              <td class="num risk-col-optional"><%= Format.money(holding.market_value) %> <%= @risk.base_currency %></td>
-              <td class="num"><%= Format.plain_decimal(holding.weight, 1) %> %</td>
-              <td>
+              <td class="muted risk-col-optional" data-label=""><%= asset_class_label(holding.asset_class) %></td>
+              <td class="num risk-col-optional" data-label=""><%= Format.money(holding.market_value) %> <%= @risk.base_currency %></td>
+              <td class="num" data-lead><%= Format.plain_decimal(holding.weight, 1) %> %</td>
+              <td data-label="">
                 <span class={["badge", severity_class(holding.severity)]} data-severity={holding.severity}>
                   <%= threshold_label(holding, @defaults) %>
                 </span>

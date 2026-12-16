@@ -211,7 +211,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.OwnRules do
       </p>
     <% else %>
       <div class="data-table-wrapper">
-        <table class="data-table policy-findings-table risk-fit-table" id={@prefix <> "policy-findings"}>
+        <%!-- `data-rows`: in a dashboard section under 440 px each finding
+             is a row (Sprint 41 N2; board ux-design-2026-12-13-sprint41/02
+             A): the name and its state mark on one line, its words under
+             the name, the measured figure and the line as two pairs. --%>
+        <table class="data-table policy-findings-table risk-fit-table" id={@prefix <> "policy-findings"} data-rows>
           <thead>
             <tr>
               <th><%= gettext("Rule") %></th>
@@ -238,14 +242,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.OwnRules do
                   ) %>
                 </span>
               </td>
-              <td class="num">
+              <td class="num" data-label={gettext("Measured")}>
                 <%= PolicyRuleFormat.value(finding.measure, finding.value) %>
                 <span class="policy-rule__line-sub">
                   <%= gettext("Line %{line}", line: PolicyRuleFormat.line(finding)) %>
                 </span>
               </td>
-              <td class="num policy-col-line"><%= PolicyRuleFormat.line(finding) %></td>
-              <td>
+              <td class="num policy-col-line" data-label={gettext("Line")}><%= PolicyRuleFormat.line(finding) %></td>
+              <td data-lead>
                 <span class={["badge", state_class(finding)]} data-state={finding.state}>
                   <%= PolicyRuleLabel.state(finding.state) %><%= if finding.state == :breached do %>
                     · <%= PolicyRuleFormat.distance(finding.measure, finding.distance) %>

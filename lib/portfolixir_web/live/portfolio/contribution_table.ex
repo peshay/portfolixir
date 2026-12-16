@@ -107,6 +107,11 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
   attr(:titled, :boolean, default: true, doc: "false in a widget, whose head names the table")
   attr(:labelled_by, :string, default: nil, doc: "the id naming the table where it has no title")
 
+  attr(:phone_rows, :boolean,
+    default: true,
+    doc: "false in a dashboard section, whose table is rows itself under 440 px (Sprint 41 N2)"
+  )
+
   @doc "The block, placed by the page directly under the performance chart."
   def table(assigns) do
     f = figures(assigns.contribution, assigns.show_all?)
@@ -174,7 +179,7 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
             toggle_value={@toggle_value}
             labelled_by={@labelled_by}
           />
-          <.phone_rows f={@f} show_all?={@show_all?} prefix={@prefix} toggle_value={@toggle_value} />
+          <.phone_rows :if={@phone_rows} f={@f} show_all?={@show_all?} prefix={@prefix} toggle_value={@toggle_value} />
           <p class="summary-basis" data-role="contribution-basis">
             <%= gettext("per position in %{currency}, currency move included", currency: @f.currency) %>
           </p>
@@ -201,10 +206,17 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
   defp desktop_table(assigns) do
     ~H"""
     <div id={@prefix <> "-table-wrap"} class="data-table-wrapper">
+      <%!-- `data-rows="wide"`: in a dashboard section under 820 px, the
+           width its columns take, the table is rows (Sprint 41 N2; board
+           ux-design-2026-12-13-sprint41/02 A):
+           the name and the contribution on one line, the other columns as
+           pairs under it, each named by `data-label`. Wealth's page keeps
+           its own phone rows. --%>
       <table
         id={@prefix <> "-table"}
         class="data-table contribution-table"
         aria-labelledby={@labelled_by || @prefix <> "-title"}
+        data-rows="wide"
       >
         <thead>
           <tr>
@@ -234,12 +246,12 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
                 <%= held_note(position) %>
               </small>
             </td>
-            <td class="num"><%= Format.money(position.start_value) %></td>
-            <td class="num"><%= Format.signed_decimal(position.net_flows, 2) %></td>
-            <td class="num"><%= Format.signed_decimal(position.income, 2) %></td>
-            <td class="num"><%= Format.money(position.costs) %></td>
-            <td class="num"><%= Format.money(position.end_value) %></td>
-            <td class="num contribution-table__figure">
+            <td class="num" data-label={pair_label(:start)}><%= Format.money(position.start_value) %></td>
+            <td class="num" data-label={pair_label(:flows)}><%= Format.signed_decimal(position.net_flows, 2) %></td>
+            <td class="num" data-label={pair_label(:income)}><%= Format.signed_decimal(position.income, 2) %></td>
+            <td class="num" data-label={pair_label(:costs)}><%= Format.money(position.costs) %></td>
+            <td class="num" data-label={pair_label(:end)}><%= Format.money(position.end_value) %></td>
+            <td class="num contribution-table__figure" data-lead>
               <span class={sign_class(position.contribution)}><%= signed_money(
                 position.contribution
               ) %></span>
@@ -280,23 +292,23 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
               ><%= account_mark(account) %></span>
               <small class="contribution-table__note"><%= line_note(line) %></small>
             </td>
-            <td class="num contribution-table__none">—</td>
-            <td class="num contribution-table__none">—</td>
-            <td class="num contribution-table__none">—</td>
-            <td class="num contribution-table__none">—</td>
-            <td class="num contribution-table__none">—</td>
-            <td class="num">
+            <td class="num contribution-table__none" data-none>—</td>
+            <td class="num contribution-table__none" data-none>—</td>
+            <td class="num contribution-table__none" data-none>—</td>
+            <td class="num contribution-table__none" data-none>—</td>
+            <td class="num contribution-table__none" data-none>—</td>
+            <td class="num" data-lead>
               <span class={sign_class(@f.remainder[line])}><%= signed_money(@f.remainder[line]) %></span>
             </td>
           </tr>
           <tr class="contribution-table__sum" data-role="contribution-sum">
             <td><%= gettext("Sum = result in the period") %></td>
-            <td class="num"><%= Format.money(@f.column_sums.start_value) %></td>
-            <td class="num"><%= Format.signed_decimal(@f.column_sums.net_flows, 2) %></td>
-            <td class="num"><%= Format.signed_decimal(@f.column_sums.income, 2) %></td>
-            <td class="num"><%= Format.money(@f.column_sums.costs) %></td>
-            <td class="num"><%= Format.money(@f.column_sums.end_value) %></td>
-            <td class="num" data-role="contribution-sum-figure">
+            <td class="num" data-label={pair_label(:start)}><%= Format.money(@f.column_sums.start_value) %></td>
+            <td class="num" data-label={pair_label(:flows)}><%= Format.signed_decimal(@f.column_sums.net_flows, 2) %></td>
+            <td class="num" data-label={pair_label(:income)}><%= Format.signed_decimal(@f.column_sums.income, 2) %></td>
+            <td class="num" data-label={pair_label(:costs)}><%= Format.money(@f.column_sums.costs) %></td>
+            <td class="num" data-label={pair_label(:end)}><%= Format.money(@f.column_sums.end_value) %></td>
+            <td class="num" data-role="contribution-sum-figure" data-lead>
               <span class={sign_class(@f.sum)}><%= signed_money(@f.sum) %></span>
               <small class="value-suffix"><%= @f.currency %></small>
             </td>
@@ -306,6 +318,14 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
     </div>
     """
   end
+
+  # A column's name as a row's pair names it (board
+  # ux-design-2026-12-13-sprint41/02 A: „Anfang 7.539,50“).
+  defp pair_label(:start), do: pgettext("contribution pair", "Start")
+  defp pair_label(:flows), do: pgettext("contribution pair", "Flows")
+  defp pair_label(:income), do: pgettext("contribution pair", "Income")
+  defp pair_label(:costs), do: pgettext("contribution pair", "Costs")
+  defp pair_label(:end), do: pgettext("contribution pair", "End")
 
   attr(:f, :map, required: true)
   attr(:show_all?, :boolean, required: true)
