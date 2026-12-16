@@ -52,9 +52,10 @@ defmodule Portfolixir.Dashboards.Widgets do
       do), else `:none`.
     * `compact` — `true`: every kind draws on a phone (§1, §6). Since the
       amendment of 2026-12-10 a sized kind draws its size's own content
-      there; only the sections „Zeile“ and „Ganz“ keep a compact form of
-      their own. The field stays as the API's catalogue answers it (point
-      8 of that amendment: no payload changes).
+      there, and since that of 2026-12-13 (point 1; Sprint 41 N5) a
+      section does too: no kind draws a compact form of its own. The
+      field stays as the API's catalogue answers it (point 8 of the
+      amendment of 2026-12-10: no payload changes).
 
   The dashboard's periods are `periods/0`, the fixed keys of the period
   vocabulary (`Portfolixir.Periods.keys/0`; ADR-0062's amendment of

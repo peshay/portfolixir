@@ -31,8 +31,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
   a threshold or a band is the lens's own arithmetic, said as the
   threshold; nothing recommends or rates.
 
-  Each section's compact form is its own narrow layout: the same markup,
-  drawn once (`widget--single-form`).
+  Each section draws one form in every width class (Sprint 41 Lane N):
+  the same markup, drawn once (`widget--single-form`).
   """
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext

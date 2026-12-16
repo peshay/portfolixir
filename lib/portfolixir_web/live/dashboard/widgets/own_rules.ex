@@ -21,8 +21,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.OwnRules do
   the names are text and the footer leads to the tab. **No verdict**: a
   finding says which side of the line a figure is on, not what to do.
 
-  Its compact form is the section's own narrow layout: the same markup,
-  drawn once (`widget--single-form`).
+  It draws one form in every width class (ADR-0062's amendment of
+  2026-12-13, point 1; Sprint 41 N2), the findings as rows under a tile
+  of 440 px (`widget--single-form`).
   """
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext

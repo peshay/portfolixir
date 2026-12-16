@@ -18,8 +18,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SummaryLine do
   read the line is busy; a failed performance read shows „—“. The line
   links to all key figures on Holdings.
 
-  Its compact form is the line itself, which wraps: one form, drawn once
-  (`widget--single-form`).
+  It draws one form in every width class, the line itself, which wraps:
+  drawn once (`widget--single-form`).
   """
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext

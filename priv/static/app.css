@@ -14793,9 +14793,10 @@ dialog.merge-dialog {
 }
 
 /* The widgets. The class is chosen by the width the dashboard has (§6),
-   never by the device: under 600 px of window one column of compact
-   forms in reading order, every widget the full width; from 600 px two
-   columns of compact forms, filled column by column; once the dashboard
+   never by the device: under 600 px of window one column in reading
+   order, every widget the full width; from 600 px a grid of two units, in
+   reading order (each tile its one form since Sprint 39 W1, a section's
+   since Sprint 41 N5); once the dashboard
    itself is 720 px wide, the 12-column grid, each widget at its col and
    row with its size's span. The grid follows the dashboard's own width,
    not the window's (the owner's word of 2026-12-02): an unfolded phone
@@ -14856,8 +14857,8 @@ dialog.merge-dialog {
 }
 
 /* The head (Sprint 32 L1; board 07 ②, 1): the title with its ⓘ and the
-   period mark, the widget's switch, ⋯. In the compact forms (the compact
-   and medium classes, phone type with 44 px targets) the title is never
+   period mark, the widget's switch, ⋯. In the two narrow classes (phone
+   type with 44 px targets) the title is never
    cut: where the line does not hold it beside the ⓘ, the mark and ⋯, they
    follow under it, and the switch takes the line under the head, as board
    07's phone draws it. In the wide grid the head is one line (below). */
@@ -15020,20 +15021,16 @@ dialog.merge-dialog {
   text-decoration: underline;
 }
 
-.widget__wide,
-.widget__compact {
+.widget__wide {
   gap: var(--space-3);
 }
 
-/* Compact and medium: the compact form, at phone type (§6: text 15 to
-   17 px, figures 22 to 30 px, nothing under 12 px, rows of 44 px). */
+/* The form is drawn by its class's rules below: on the 12-column grid and
+   in the two narrow classes, at phone type there (§6: text 15 to 17 px,
+   figures 22 to 30 px, nothing under 12 px, rows of 44 px). Since Sprint
+   41 N5 no kind draws a compact form beside it. */
 .widget__wide {
   display: none;
-}
-
-.widget__compact {
-  display: grid;
-  font-size: 16px;
 }
 
 /* The list row of the anatomy (Sprint 32 L1; board 07 ②, 3 and 4): the
@@ -15108,7 +15105,7 @@ a.widget-row:hover .widget-row__label {
 /* The bar under comparable figures (L1; board 07 ②, 4): the contribution
    table's track, centre 0, a plus to the right in the gain colour, a
    minus to the left in the loss colour, the largest listed at 45 %. Kept
-   in the compact forms, where `.drift-bar` gives way under 560 px. */
+   in the narrow classes, where `.drift-bar` gives way under 560 px. */
 .widget-bar {
   position: relative;
   display: block;
@@ -15289,8 +15286,8 @@ a.widget-row:hover .widget-row__label {
    Sprint 39 W1). Under a 720 px dashboard a sized tile (S, M, L, XL) draws
    its one form, the grid's (`.widget__wide`): its kind hands the frame no
    compact form (`Widget.frame/1`; Sprint 39 W6). A section („Zeile“,
-   „Ganz“) keeps its compact form until the pass that adds widgets
-   (point 7).
+   „Ganz“) draws its one form too since Sprint 41 (the amendment of
+   2026-12-13, point 1; the block „S41 N“ at the end of the file).
 
    Under a 600 px window: one column, each tile the full width and as high
    as its content, in the reading order (the grid above, `display: grid`,
@@ -15305,7 +15302,7 @@ a.widget-row:hover .widget-row__label {
    Both narrow classes carry the phone's step of the type tokens (§6; the
    amendment of 2026-12-10, point 6): text 15 to 17 px, figures 22 to
    30 px, nothing under 12 px, targets of 44 px. The compact forms had it
-   (`.widget__compact` below); the one form takes it here. */
+   until Sprint 39 W6; the one form takes it here. */
 @container dashboard (width < 720px) {
   .dashboard-grid > .dashboard-widget:not(.widget--row, .widget--full) > .widget__wide {
     display: grid;
@@ -15407,10 +15404,6 @@ a.widget-row:hover .widget-row__label {
 
   .widget__wide {
     display: grid;
-  }
-
-  .widget__compact {
-    display: none;
   }
 
   .dashboard-widget.widget--s > .widget__foot,
@@ -15981,8 +15974,8 @@ a.widget-row:hover .widget-row__label {
 /* „Beitrag je Position“ counts the rows its wide form leaves out on the
    footer's line, beside the link, as „Verkaufsrückblick“ L says its brief
    words (Sprint 38's closing act, the UAT persona: under the rows a
-   taller neighbour's tracks cut the count). The compact form lists its
-   own five and counts none. */
+   taller neighbour's tracks cut the count). The section counts its own
+   in its table. */
 .widget__foot-line:has(> .contribution-widget-more) {
   display: none;
 }
@@ -20707,7 +20700,7 @@ a.widget__menu-option {
    whole (as „Verkaufsrückblick“'s trades do), never cut at the body's
    foot; the heading is the list's first item, so it goes with the last
    row. Under 900 px the body grows with its rows; off the grid (under
-   720 px) the compact form stands instead. */
+   720 px) the narrow classes' rules arrange it. */
 @container dashboard (width >= 720px) {
   .dashboard-widget[data-widget-kind="allocation_drift"] > .widget__wide {
     display: flex;
@@ -21454,11 +21447,11 @@ a.widget__menu-option {
    test/browser/dashboard_widths.js holds every section of the five
    starters at 393, 700 and 1200 px. */
 @container dashboard (width < 720px) {
-  .dashboard-grid > .dashboard-widget.widget--row:not(:has(> .widget__compact)) > .widget__wide {
+  .dashboard-grid > .dashboard-widget.widget--row > .widget__wide {
     display: grid;
   }
 
-  .dashboard-grid > .dashboard-widget.widget--row:not(:has(> .widget__compact)) > .widget__wide:not(:has(> *)) {
+  .dashboard-grid > .dashboard-widget.widget--row > .widget__wide:not(:has(> *)) {
     display: none;
   }
 

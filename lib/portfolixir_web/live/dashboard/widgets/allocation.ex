@@ -34,9 +34,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
 
   The ids of a section drawn on a dashboard carry the widget's prefix
   (`prefix`), so two widgets never share one; on Wealth the prefix is
-  empty and the ids are the page's own. Its compact form is the section's
-  own narrow layout: the same markup, drawn once, outside the frame's two
-  forms (`widget--single-form`).
+  empty and the ids are the page's own. It draws one form in every width
+  class (ADR-0062's amendment of 2026-12-13, point 1; Sprint 41 N3): the
+  same markup, drawn once (`widget--single-form`), its drift table rows
+  under a tile of 440 px.
   """
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext

@@ -127,8 +127,8 @@ const GRID_SPILL = [
 const SHORT_WIDE = { width: 844, height: 390 };
 // One content: the widths each sized tile is compared at.
 const COMPARED = [393, 700, 1200];
-// The sizes that decide a tile's content; a section („Zeile“, „Ganz“)
-// keeps its compact form (the amendment of 2026-12-10, point 7).
+// The sizes that decide a tile's content; a section („Zeile“, „Ganz“) is
+// held by the sections' walk below (Sprint 41 N1).
 const SIZED = ["S", "M", "L", "XL"];
 // ADR-0062 §6: "nothing under 12 pt" (CSS px stand for the ADR's pt).
 const FLOOR = 12;

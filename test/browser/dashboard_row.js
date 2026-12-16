@@ -6,7 +6,8 @@
 // dashboard's id.
 //
 // At 1200 px (the wide grid) and at 393 px (a phone held upright, the
-// compact forms), in the page's own Inter and in DejaVu Sans (fonts.js),
+// section in its one form since Sprint 41 N5), in the page's own Inter
+// and in DejaVu Sans (fonts.js),
 // the walk measures that the „Zeile“ widget is as tall as its content —
 // nothing cut inside it (its scroll height is its client height) and no
 // blank band in it (its height is its visible parts' heights, the gaps
@@ -65,7 +66,7 @@ async function measure(page) {
       bottom: box.bottom,
       blank: box.bottom - expected,
       cut: node.scrollHeight - node.clientHeight,
-      wideCut: Array.from(node.querySelectorAll(".widget__wide, .widget__compact"))
+      wideCut: Array.from(node.querySelectorAll(".widget__wide"))
         .filter((part) => getComputedStyle(part).display !== "none")
         .map((part) => part.scrollHeight - part.clientHeight),
       before: rect(before),

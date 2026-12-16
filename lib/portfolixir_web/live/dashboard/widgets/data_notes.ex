@@ -601,14 +601,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DataNotes do
       <p :if={not @shown} class="hint" data-role="data-notes-none">
         <%= gettext("No data note: drawn only when one exists.") %>
       </p>
-      <:compact>
-        <.notes :if={@shown} f={@f} prefix={"dashboard-data-notes" <> @item.uid <> "-compact"}>
-          <:fx_sync>
-            <a href="/portfolio"><%= gettext("Sync exchange rates on Wealth →") %></a>
-          </:fx_sync>
-        </.notes>
-        <p :if={not @shown} class="hint"><%= gettext("No data note: drawn only when one exists.") %></p>
-      </:compact>
     </Widget.frame>
     """
   end

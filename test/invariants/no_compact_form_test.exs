@@ -1,18 +1,16 @@
-defmodule Portfolixir.Invariants.NoCompactFormForSizedKindsTest do
-  # One form per sized tile (ADR-0062's amendment of 2026-12-08, point 3,
-  # and of 2026-12-10, point 7; the Sprint 39 plan, D-1's exit criterion
-  # 1, row W6). A size decides its content and the width only its
-  # arrangement, so a sized tile (S, M, L, XL) draws its one form in every
-  # width class and no kind keeps a second, compact design for it. A
-  # section („Zeile“) keeps its narrow form until the pass that adds
-  # widgets (point 7), so its compact slot stays.
+defmodule Portfolixir.Invariants.NoCompactFormTest do
+  # One form per tile (ADR-0062's amendment of 2026-12-08, point 3, of
+  # 2026-12-10, and of 2026-12-13, point 1; the Sprint 39 plan's row W6;
+  # the Sprint 41 plan's row N5). A size decides its content and the width
+  # only its arrangement, so a sized tile (S, M, L, XL) draws its one form
+  # in every width class; since Sprint 41 a section („Zeile“, „Ganz“) does
+  # too, and no kind keeps a second, compact design for a narrow screen.
   #
-  # `Widget.frame/1` draws a kind's `:compact` slot wherever the kind
-  # hands one over; the kinds hand it over for a section only. This check
-  # renders every registered kind in every size that decides its content,
-  # through the registry, so a kind registered later is held with no
-  # change here, and reads the stylesheet for a rule that would style a
-  # compact form inside a sized tile. Synthetic data only.
+  # `Widget.frame/1` has no compact slot. This check renders every
+  # registered kind in every size it takes, through the registry, so a kind
+  # registered later is held with no change here; it reads the kinds'
+  # sources for a compact slot handed to the frame and the stylesheet for a
+  # rule that styles a compact form. Synthetic data only.
   #
   # group: :dashboards -- a create takes the count lock (LockTable row 30).
   use PortfolixirWeb.ConnCase, async: true, group: :dashboards
@@ -28,10 +26,10 @@ defmodule Portfolixir.Invariants.NoCompactFormForSizedKindsTest do
 
   @css_path "priv/static/app.css"
   @sources ["lib/**/*.ex", "lib/**/*.heex", "priv/static/**/*.js"]
+  @web "lib/portfolixir_web/**/*.{ex,heex}"
 
-  # The class of the frame's compact form, and the sizes of a section.
-  @compact ".widget__compact"
-  @sections ~w(.widget--row .widget--full)
+  # The frame's compact form, by its class and by its form's name.
+  @compact [".widget__compact", ~s([data-form="compact"]), "[data-form='compact']"]
 
   # A portfolio with cash, a security bought and a dollar account without
   # a rate, so the kinds draw their figures and their notes, not only
@@ -56,10 +54,13 @@ defmodule Portfolixir.Invariants.NoCompactFormForSizedKindsTest do
     )
   end
 
-  # Every kind in every size that decides its content, in the registry's
-  # order.
+  # Every kind in every size a layout may take (`full` is none), in the
+  # registry's order: the grid sizes and the section („Zeile“).
   defp sized_items do
-    for kind <- Widgets.kinds(), size <- kind.sizes, Widgets.family(size), do: {kind.key, size}
+    for kind <- Widgets.kinds(),
+        size <- kind.sizes,
+        match?({:ok, _}, Widgets.dimensions(size)),
+        do: {kind.key, size}
   end
 
   # The items one under the other, on as many dashboards as the layout's
@@ -91,14 +92,9 @@ defmodule Portfolixir.Invariants.NoCompactFormForSizedKindsTest do
     view |> render() |> Floki.parse_document!()
   end
 
-  # The sized tiles of a page, and of them those that draw a compact form,
-  # each named by its kind and size.
-  defp sized_tiles(doc) do
-    for tile <- Floki.find(doc, "section[data-widget-kind]"),
-        [size] = Floki.attribute(tile, "data-size"),
-        Widgets.family(size),
-        do: tile
-  end
+  # The tiles of a page, and of them those that draw a compact form, each
+  # named by its kind and size.
+  defp sized_tiles(doc), do: Floki.find(doc, "section[data-widget-kind]")
 
   defp compact_in_sized(doc) do
     for tile <- sized_tiles(doc),
@@ -107,17 +103,21 @@ defmodule Portfolixir.Invariants.NoCompactFormForSizedKindsTest do
           "#{hd(Floki.attribute(tile, "data-widget-kind"))} #{hd(Floki.attribute(tile, "data-size"))}"
   end
 
-  # User story (the amendment of 2026-12-08, point 3):
+  # User story (the amendment of 2026-12-08, point 3; of 2026-12-13,
+  # point 1, Sprint 41 N5):
   # As the operator who reads a dashboard on a phone and on a folding one,
-  # I want every sized tile to draw the one form its size gives,
+  # I want every tile, a section's too, to draw the one form its size
+  # gives,
   # so that a kind carries one design per size, not a second one for
   # narrow screens, and a new kind cannot bring one back.
   #
   # Acceptance criteria:
-  # - Every registered kind in every size S, M, L and XL it takes, on
-  #   stored dashboards, draws no compact form (`data-form="compact"`).
-  # - The check names how many tiles it read: every one of them drawn.
-  test "no kind draws a compact form in a sized tile", %{conn: conn} do
+  # - Every registered kind in every size it takes (S, M, L, XL and
+  #   „Zeile“), on stored dashboards, draws no compact form
+  #   (`data-form="compact"`).
+  # - The check names how many tiles it read: every one of them drawn,
+  #   the sections among them.
+  test "no kind draws a compact form in any tile", %{conn: conn} do
     seed()
 
     docs =
@@ -127,15 +127,16 @@ defmodule Portfolixir.Invariants.NoCompactFormForSizedKindsTest do
       |> Enum.map(fn {layout, n} -> page(conn, n, layout) end)
 
     tiles = Enum.flat_map(docs, &sized_tiles/1)
-    assert length(tiles) == length(sized_items()), "read #{length(tiles)} sized tiles"
+    assert length(tiles) == length(sized_items()), "read #{length(tiles)} tiles"
     assert length(tiles) > 30
+    assert Enum.count(tiles, &(Floki.attribute(&1, "data-size") == ["row"])) > 15
 
     assert Enum.flat_map(docs, &compact_in_sized/1) == []
   end
 
-  # The attack: the check sees a compact form in a sized tile, and leaves
-  # a section's alone.
-  test "the check names a sized tile that draws a compact form" do
+  # The attack: the check sees a compact form in a sized tile and in a
+  # section.
+  test "the check names a tile that draws a compact form" do
     doc =
       Floki.parse_document!("""
       <section data-widget-kind="movers" data-size="L">
@@ -150,68 +151,95 @@ defmodule Portfolixir.Invariants.NoCompactFormForSizedKindsTest do
       </section>
       """)
 
-    assert length(sized_tiles(doc)) == 2
-    assert compact_in_sized(doc) == ["movers L"]
+    assert length(sized_tiles(doc)) == 3
+    assert compact_in_sized(doc) == ["movers L", "positions row"]
   end
 
-  # User story (the plan's row W6):
-  # As the maintainer reading the stylesheet,
-  # I want no rule that styles a compact form inside a sized tile, and no
-  # class of a compact form that nothing draws,
-  # so that what the stylesheet says of compact forms is what a section
-  # draws.
+  # User story (Sprint 41 N5):
+  # As the maintainer reading a kind's source,
+  # I want no kind to hand the frame a compact slot,
+  # so that a section's second design cannot come back through a kind the
+  # rendering check holds no data for.
   #
   # Acceptance criteria:
-  # - A selector that names the frame's compact form (`.widget__compact`)
-  #   is the frame's own rule (the class alone) or names a section
-  #   (`.widget--row`, `.widget--full`).
+  # - No file of the web layer passes a `:compact` slot (`<:compact`).
+  test "no file of the web layer hands the frame a compact slot" do
+    files = Path.wildcard(@web)
+    assert length(files) > 100
+
+    assert compact_slots(Enum.map(files, &{&1, File.read!(&1)})) == []
+  end
+
+  test "the check names a file that hands over a compact slot" do
+    sources = [
+      {"lib/a.ex", "<Widget.frame>\n  <:compact :if={@item.size == \"row\"}>\n  </:compact>"},
+      {"lib/b.ex", "<Widget.frame><:shared></:shared></Widget.frame>"},
+      {"lib/c.ex", "<:compact>x</:compact>"}
+    ]
+
+    assert compact_slots(sources) == ["lib/a.ex", "lib/c.ex"]
+  end
+
+  defp compact_slots(sources),
+    do: for({path, source} <- sources, source =~ ~r/<:compact[\s>]/, do: path)
+
+  # User story (the plan's row W6; Sprint 41 N5):
+  # As the maintainer reading the stylesheet,
+  # I want no rule that styles a compact form, a section's included, and
+  # no class of a compact form that nothing draws,
+  # so that the stylesheet keeps no second design nothing draws.
+  #
+  # Acceptance criteria:
+  # - No selector names the frame's compact form (`.widget__compact`,
+  #   `[data-form="compact"]`); the check reads the stylesheet's rules
+  #   (it names how many selectors it read).
   # - Every class in app.css whose name says „compact“ is drawn by a
   #   template or a script.
-  test "no rule in app.css selects a compact form inside a sized tile" do
+  test "no rule in app.css selects a compact form" do
     css = File.read!(@css_path)
+    assert length(selectors(css)) > 1000
 
-    selectors = compact_selectors(css)
-    assert ".widget__compact" in selectors, "the check read no rule of the compact form"
-
-    assert unscoped(selectors) == []
+    assert compact_selectors(css) == []
   end
 
   test "every class in app.css named for a compact form is drawn" do
-    classes = compact_classes(File.read!(@css_path))
-    assert "widget__compact" in classes, "the check read no class of a compact form"
-
-    assert undrawn(classes, sources()) == []
+    assert undrawn(compact_classes(File.read!(@css_path)), sources()) == []
   end
 
-  test "the checks name a compact rule of a sized kind and a class nothing draws" do
+  test "the checks name a rule of a compact form and a class nothing draws" do
     css = """
-    .widget__compact { display: grid; }
+    .widget__wide { display: grid; }
     .widget__wide, .widget__compact { gap: 8px; }
     .widget--row > .widget__compact h3 { font-size: 13px; }
-    :is(.widget--row, .widget--full) > .widget__compact .widget-row { min-height: 44px; }
-    .movers > .widget__compact { container: movers / inline-size; }
-    .widget__compact h3 { font-size: 13px; }
-    @container dashboard (width >= 720px) { .widget__compact { display: none; } }
+    @container dashboard (width >= 720px) { .widget--row [data-form="compact"] { display: none; } }
+    .stat--compact strong { font-size: 13px; }
     .movers-compact__switch { display: grid; }
     """
 
-    assert unscoped(compact_selectors(css)) == [
-             ".movers > .widget__compact",
-             ".widget__compact h3"
+    assert compact_selectors(css) == [
+             ".widget__compact",
+             ".widget--row > .widget__compact h3",
+             ~s(.widget--row [data-form="compact"])
            ]
 
-    assert undrawn(compact_classes(css), [~s(<div class="widget__compact">)]) == [
-             "movers-compact__switch"
+    assert undrawn(compact_classes(css), [~s(<div class="stat--compact">)]) == [
+             "movers-compact__switch",
+             "widget__compact"
            ]
   end
 
-  # Every selector of the stylesheet that names the compact form, one per
-  # entry of a selector list, without comments.
-  defp compact_selectors(css) do
+  # Every selector of the stylesheet, one per entry of a selector list,
+  # without comments; and of them those that name the compact form.
+  defp selectors(css) do
     css
     |> String.replace(~r{/\*.*?\*/}s, "")
     |> then(&Regex.scan(~r/([^{}@;]+)\{[^{}]*\}/, &1, capture: :all_but_first))
     |> Enum.flat_map(fn [selector] -> split_selectors(selector) end)
+  end
+
+  defp compact_selectors(css) do
+    css
+    |> selectors()
     |> Enum.filter(&String.contains?(&1, @compact))
     |> Enum.uniq()
   end
@@ -231,12 +259,6 @@ defmodule Portfolixir.Invariants.NoCompactFormForSizedKindsTest do
     |> Enum.map(&(&1 |> String.trim() |> String.replace(~r/\s+/, " ")))
     |> Enum.reject(&(&1 == ""))
     |> Enum.reverse()
-  end
-
-  defp unscoped(selectors) do
-    Enum.reject(selectors, fn selector ->
-      selector == @compact or String.contains?(selector, @sections)
-    end)
   end
 
   defp compact_classes(css) do
