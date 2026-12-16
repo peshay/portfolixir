@@ -15463,7 +15463,8 @@ a.widget-row:hover .widget-row__label {
    (`contain: size`): from a 900 px dashboard every tile is its units'
    7rem, and on the narrower grid a row grows with its head alone (the
    amendment of 2026-12-02, point 1). „Zeile“ is no subgrid: its row is
-   one `auto` track, as tall as its content. A part without a slot is the
+   one `auto` track, as tall as its content; nor is an item at its full
+   size (`.is-full`, Sprint 41 F3, the block „S41 F3“). A part without a slot is the
    body; a kind that draws a part of its own beside its wide form names
    the slot the wide form fills (`wide_slot`). Under 720 px there is no
    grid: the parts stand one under the other in the order of the slots. */
@@ -15485,7 +15486,7 @@ a.widget-row:hover .widget-row__label {
     grid-row: unit var(--widget-row) / unit calc(var(--widget-row) + var(--widget-h));
   }
 
-  .dashboard-grid > .dashboard-widget:not(.widget--row) {
+  .dashboard-grid > .dashboard-widget:not(.widget--row, .is-full) {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: subgrid;
@@ -15498,8 +15499,8 @@ a.widget-row:hover .widget-row__label {
      exactly the units' 7rem. Two units each, not one per tile: a spacer
      over four units spread what it asked for over all four rests, also
      those an S beside it had already filled. */
-  .dashboard-grid > .dashboard-widget:not(.widget--row)::before,
-  .dashboard-grid > .dashboard-widget:is(.widget--l, .widget--xl)::after {
+  .dashboard-grid > .dashboard-widget:not(.widget--row, .is-full)::before,
+  .dashboard-grid > .dashboard-widget:is(.widget--l, .widget--xl):not(.is-full)::after {
     content: "";
     grid-column: 1;
     width: 0;
@@ -15508,17 +15509,17 @@ a.widget-row:hover .widget-row__label {
     pointer-events: none;
   }
 
-  .dashboard-grid > .dashboard-widget:not(.widget--row)::before {
+  .dashboard-grid > .dashboard-widget:not(.widget--row, .is-full)::before {
     grid-row: 1 / span 12;
     margin-top: calc(-1 * var(--tile-pad-top, var(--widget-pad-y)));
     margin-bottom: calc(-1 * var(--widget-pad-y));
   }
 
-  .dashboard-grid > .dashboard-widget:is(.widget--l, .widget--xl)::before {
+  .dashboard-grid > .dashboard-widget:is(.widget--l, .widget--xl):not(.is-full)::before {
     margin-bottom: 0;
   }
 
-  .dashboard-grid > .dashboard-widget:is(.widget--l, .widget--xl)::after {
+  .dashboard-grid > .dashboard-widget:is(.widget--l, .widget--xl):not(.is-full)::after {
     grid-row: 13 / -1;
     margin-bottom: calc(-1 * var(--widget-pad-y));
   }
@@ -15528,7 +15529,7 @@ a.widget-row:hover .widget-row__label {
      Every part names the one column, so parts that share tracks stand
      over each other instead of in columns of their own. */
   .dashboard-grid
-    > .dashboard-widget:not(.widget--row)
+    > .dashboard-widget:not(.widget--row, .is-full)
     > :where(:not(.widget__edit, .widget__sizes, .widget__note)) {
     grid-column: 1;
     grid-row: 2 / -2;
@@ -15537,32 +15538,32 @@ a.widget-row:hover .widget-row__label {
     contain: var(--grid-body-contain, size);
   }
 
-  .dashboard-grid > .dashboard-widget:not(.widget--row) > [data-slot] {
+  .dashboard-grid > .dashboard-widget:not(.widget--row, .is-full) > [data-slot] {
     overflow: visible;
     contain: none;
   }
 
-  .dashboard-grid > .dashboard-widget:not(.widget--row) > [data-slot="title"] {
+  .dashboard-grid > .dashboard-widget:not(.widget--row, .is-full) > [data-slot="title"] {
     grid-row: 1;
     align-items: flex-start;
     margin-bottom: var(--space-2);
   }
 
-  .dashboard-grid > .dashboard-widget:not(.widget--row) > [data-slot="figure"] {
+  .dashboard-grid > .dashboard-widget:not(.widget--row, .is-full) > [data-slot="figure"] {
     grid-row: 2;
   }
 
-  .dashboard-grid > .dashboard-widget:not(.widget--row) > [data-slot="line"] {
+  .dashboard-grid > .dashboard-widget:not(.widget--row, .is-full) > [data-slot="line"] {
     grid-row: 3;
     margin-top: 2px;
   }
 
-  .dashboard-grid > .dashboard-widget:not(.widget--row) > [data-slot="companions"] {
+  .dashboard-grid > .dashboard-widget:not(.widget--row, .is-full) > [data-slot="companions"] {
     grid-row: 4;
     margin-top: var(--space-2);
   }
 
-  .dashboard-grid > .dashboard-widget:not(.widget--row) > [data-slot="body"] {
+  .dashboard-grid > .dashboard-widget:not(.widget--row, .is-full) > [data-slot="body"] {
     grid-row: 5 / -2;
     margin-top: var(--space-2);
     overflow: hidden;
@@ -15572,7 +15573,7 @@ a.widget-row:hover .widget-row__label {
   /* The footer fills its unit's foot, its hairline at the foot's top and
      its words at its bottom, so a warning line in one footer moves no
      line of its neighbours'. */
-  .dashboard-grid > .dashboard-widget:not(.widget--row) > [data-slot="footer"] {
+  .dashboard-grid > .dashboard-widget:not(.widget--row, .is-full) > [data-slot="footer"] {
     grid-row: -2 / -1;
     align-self: stretch;
     align-content: flex-end;
@@ -15581,7 +15582,7 @@ a.widget-row:hover .widget-row__label {
 
   /* The wide form whose parts carry their slots is a subgrid over the
      same tracks, from the figure's to the foot. */
-  .dashboard-grid > .dashboard-widget:not(.widget--row) > .widget__wide:has(> [data-slot]) {
+  .dashboard-grid > .dashboard-widget:not(.widget--row, .is-full) > .widget__wide:has(> [data-slot]) {
     display: grid;
     grid-template-rows: subgrid;
     grid-row: 2 / -2;
@@ -15590,7 +15591,7 @@ a.widget-row:hover .widget-row__label {
     contain: none;
   }
 
-  .dashboard-grid > .dashboard-widget:not(.widget--row) > .widget__wide:has(> [data-slot]) > * {
+  .dashboard-grid > .dashboard-widget:not(.widget--row, .is-full) > .widget__wide:has(> [data-slot]) > * {
     grid-column: 1;
     grid-row: 4 / -1;
     min-height: 0;
@@ -15598,26 +15599,26 @@ a.widget-row:hover .widget-row__label {
     contain: var(--grid-body-contain, size);
   }
 
-  .dashboard-grid > .dashboard-widget:not(.widget--row) > .widget__wide > [data-slot] {
+  .dashboard-grid > .dashboard-widget:not(.widget--row, .is-full) > .widget__wide > [data-slot] {
     overflow: visible;
     contain: none;
   }
 
-  .dashboard-grid > .dashboard-widget:not(.widget--row) > .widget__wide > [data-slot="figure"] {
+  .dashboard-grid > .dashboard-widget:not(.widget--row, .is-full) > .widget__wide > [data-slot="figure"] {
     grid-row: 1;
   }
 
-  .dashboard-grid > .dashboard-widget:not(.widget--row) > .widget__wide > [data-slot="line"] {
+  .dashboard-grid > .dashboard-widget:not(.widget--row, .is-full) > .widget__wide > [data-slot="line"] {
     grid-row: 2;
     margin-top: 2px;
   }
 
-  .dashboard-grid > .dashboard-widget:not(.widget--row) > .widget__wide > [data-slot="companions"] {
+  .dashboard-grid > .dashboard-widget:not(.widget--row, .is-full) > .widget__wide > [data-slot="companions"] {
     grid-row: 3;
     margin-top: var(--space-2);
   }
 
-  .dashboard-grid > .dashboard-widget:not(.widget--row) > .widget__wide > [data-slot="body"] {
+  .dashboard-grid > .dashboard-widget:not(.widget--row, .is-full) > .widget__wide > [data-slot="body"] {
     grid-row: 4 / -1;
     margin-top: var(--space-2);
     overflow: hidden;
@@ -15876,7 +15877,7 @@ a.widget-row:hover .widget-row__label {
 
   /* The list fills the body from the companions' line to the foot, and
      sizes none of them (`contain: size`, from G1's body rule). */
-  .dashboard-grid > .dashboard-widget:not(.widget--row) > [data-slot="body"].widget-mlist {
+  .dashboard-grid > .dashboard-widget:not(.widget--row, .is-full) > [data-slot="body"].widget-mlist {
     grid-row: 4 / -2;
   }
 
@@ -16569,6 +16570,115 @@ a.widget__menu-option {
   }
 }
 /* --- S41 F2 end --- */
+
+/* --- S41 F3 begin --- */
+/* A sized full form (Sprint 41 F3; ADR-0062's amendment of 2026-12-13,
+   the addition of 2026-12-15, point 6; board
+   ux-design-2026-12-13-sprint41/04 A): the full size of a kind with no
+   section (its L, XL or M, `Widget.full_item/1`) is arranged as that size
+   is in the one-column class: no subgrid of the grid's lines (the S34 G1
+   rules leave out `.is-full` as they leave out a „Zeile“), its parts one
+   under the other in the order of their slots, the tile as high as its
+   content on its one `auto` row (`Widget.grid_rows/1`), nothing cut. */
+@container dashboard (width >= 720px) {
+  .dashboard-grid > .dashboard-widget.is-full,
+  .dashboard-grid > .dashboard-widget.is-full > .widget__wide {
+    overflow: visible;
+  }
+
+  .dashboard-grid > .dashboard-widget.is-full > .widget__wide {
+    flex: none;
+  }
+
+  /* A body that asked its tile's height of a row („Crashes im
+     Vergleich“'s rows by `crash-rows`) is as high as its content. */
+  .dashboard-grid > .dashboard-widget.is-full[data-widget-kind="crashes"] > [data-slot="body"] {
+    container: tile / inline-size;
+  }
+
+  /* Its plot at the full size's height (as the section's stacked plot,
+     the block „S41 N“): 35 % of the tile's width, at least the narrow
+     rule's of 2026-12-10 (56 %, 160 to 280 px, the S39 W2 block) and at
+     most 480 px; computed on the tile from the dashboard's width, as W2
+     computes it off the grid, and inherited as pixels. A plot's slot is
+     as high as its plot. */
+  .dashboard-grid > .dashboard-widget.is-full:is(.widget--l, .widget--xl) {
+    --plot-off-grid: max(
+      clamp(160px, calc(0.56 * (100cqi - 2 * var(--surface-hairline))), 280px),
+      min(calc(0.35 * (100cqi - 2 * var(--surface-hairline))), 480px)
+    );
+  }
+
+  .dashboard-grid > .dashboard-widget.is-full:is(.widget--l, .widget--xl) [data-plot-slot] {
+    flex: none;
+    height: auto;
+    min-height: 0;
+  }
+
+  .dashboard-grid > .dashboard-widget.is-full:is(.widget--l, .widget--xl) .chart-plot {
+    height: var(--plot-off-grid);
+  }
+
+  /* What the one column stands one under the other, the full size does
+     too: „Tops und Flops“ L's „Höchste“ over „Niedrigste“, and
+     „Bitcoin-Zyklus“ XL's bands over its picture, which runs across the
+     width. */
+  .dashboard-grid > .dashboard-widget.is-full .movers-l__halves {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--space-3);
+  }
+
+  .dashboard-grid > .dashboard-widget.is-full .widget-cycle--xl {
+    display: flex;
+  }
+
+  .dashboard-grid > .dashboard-widget.is-full .widget-cycle--xl > .widget-cycle__bands {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-5);
+  }
+
+  .dashboard-grid > .dashboard-widget.is-full .widget-cycle--xl > .widget-cycle__bands > .widget-cycle__band {
+    flex: 1 1 12rem;
+  }
+
+  /* The XL's line as the one column sets it: the security and the
+     halving, the last close as the plot's dot. */
+  .dashboard-grid > .dashboard-widget.is-full .widget-short__line > [data-role="cycle-last-close"] {
+    display: none;
+  }
+
+  /* The footer whole or wrapped, never cut, as off the grid: its scope
+     and a warning line wrap. */
+  .dashboard-grid > .dashboard-widget.is-full > .widget__foot > span {
+    flex: 1 1 auto;
+    overflow: visible;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .dashboard-grid > .dashboard-widget.is-full > .widget__foot > [data-role="widget-scope"] {
+    display: block;
+    height: auto;
+  }
+
+  .dashboard-grid > .dashboard-widget.is-full > .widget__foot > [data-role="widget-scope"]::before {
+    content: none;
+  }
+
+  .dashboard-grid > .dashboard-widget.is-full .widget-warning--line {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+
+  .dashboard-grid > .dashboard-widget.is-full .widget-warning--line .widget-warning__text {
+    flex: 1 1 0;
+    width: auto;
+    overflow: visible;
+    overflow-wrap: anywhere;
+  }
+}
+/* --- S41 F3 end --- */
 
 /* --- S41 F4 begin --- */
 /* „Bitcoin-Zyklus“ links its security's name (Sprint 41 F4: the foot's

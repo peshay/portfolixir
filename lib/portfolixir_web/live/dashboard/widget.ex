@@ -170,10 +170,12 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   @doc """
   The item at its full size (ADR-0062's addition of 2026-12-15, point 6;
   Sprint 41 F2): alone on the grid, at its first column and row, over the
-  12 columns, in its kind's full form (`Widgets.full_form/1`), its rows
-  that form's; its index, id suffix, scope and settings (a pinned period
-  too) kept, so it reads and draws what its tile read. `full: true` marks
-  it for the frame. `nil` for a „Zeile“, which is its full size already,
+  12 columns, in its kind's full form (`Widgets.full_form/1`), on one
+  row as high as its content (`grid_rows/1` names it `--grid-zeile`, as a
+  „Zeile“'s; Sprint 41 F3: a sized form is arranged there as its size is
+  in the one-column class, not cut at its rows' 7rem); its index, id
+  suffix, scope and settings (a pinned period too) kept, so it reads and
+  draws what its tile read. `full: true` marks it for the frame. `nil` for a „Zeile“, which is its full size already,
   and for an item whose kind has no full form.
   """
   @spec full_item(map()) :: map() | nil
@@ -181,9 +183,9 @@ defmodule PortfolixirWeb.Dashboard.Widget do
 
   def full_item(%{kind: kind} = item) do
     with form when is_binary(form) <- Widgets.full_form(kind),
-         {:ok, {_w, h}} <- Widgets.dimensions(form) do
+         {:ok, {_w, _h}} <- Widgets.dimensions(form) do
       item
-      |> Map.merge(%{size: form, col: 1, row: 1, w: 12, h: h, units: 2, full: true})
+      |> Map.merge(%{size: form, col: 1, row: 1, w: 12, h: 1, units: 2, full: true})
       |> Map.merge(full_start(item))
     else
       _none -> nil
@@ -243,7 +245,8 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   —, so every tile, a subgrid over the tracks of its rows, shares those
   lines with the tiles beside it; the row a „Zeile“ item stands on is one
   `auto` track, as tall as its content (`--grid-zeile`; the amendment of
-  2026-11-25, point 3); a row no tile covers stays an empty 7rem
+  2026-11-25, point 3), and so is the row of an item at its full size
+  (`full_item/1`, Sprint 41 F3); a row no tile covers stays an empty 7rem
   (`--grid-empty`). A tile names its rows by the `unit` lines (`grid-row:
   unit <row> / unit <row + h>`). `nil` for an empty layout.
   """
@@ -252,11 +255,11 @@ defmodule PortfolixirWeb.Dashboard.Widget do
 
   def grid_rows(items) do
     last = items |> Enum.map(&(&1.row + &1.h - 1)) |> Enum.max()
-    zeile = MapSet.new(for %{size: "row", row: row} <- items, do: row)
+    zeile = MapSet.new(for item <- items, zeile?(item), do: item.row)
 
     covered =
       MapSet.new(
-        for %{size: size, row: row, h: h} <- items, size != "row", r <- row..(row + h - 1), do: r
+        for %{row: row, h: h} = item <- items, not zeile?(item), r <- row..(row + h - 1), do: r
       )
 
     tracks =
@@ -275,6 +278,11 @@ defmodule PortfolixirWeb.Dashboard.Widget do
 
     "--dashboard-rows: #{tracks} [unit];"
   end
+
+  # A row as high as its content: a „Zeile“'s, and a full size's.
+  defp zeile?(%{size: "row"}), do: true
+  defp zeile?(%{full: true}), do: true
+  defp zeile?(_item), do: false
 
   @doc """
   A size's short label: the families as they are named (S, M, L, XL), `row`

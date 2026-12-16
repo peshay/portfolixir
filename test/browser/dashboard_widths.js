@@ -1923,10 +1923,13 @@ function openSectionDetails(page) {
   }, SECTION_SIZES);
 }
 
-// One read of every section tile on the page.
-function measureSections(page, { off = true } = {}) {
+// One read of every section tile on the page; with `full`, of the tile
+// at its full size (Sprint 41 F3), whatever its size, and what of it is
+// cut: a part whose box leaves a box that clips it, the tile included,
+// and a tile that holds more than its height.
+function measureSections(page, { off = true, full = false } = {}) {
   return page.evaluate(
-    ({ sizes, off, floor, targets }) => {
+    ({ sizes, off, floor, targets, full }) => {
       const shown = (e) => e.getClientRects().length > 0 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
       const clipped = (el) => {
         for (let e = el; e && e.nodeType === 1; e = e.parentElement) {
@@ -1959,7 +1962,8 @@ function measureSections(page, { off = true } = {}) {
       const vw = window.innerWidth;
       const tiles = [];
       for (const el of document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget")) {
-        if (!sizes.includes(el.dataset.size) || !shown(el)) continue;
+        if (full ? el.dataset.full !== "true" : !sizes.includes(el.dataset.size)) continue;
+        if (!shown(el)) continue;
         const r = el.getBoundingClientRect();
         const tile = { id: el.id, kind: el.dataset.widgetKind, size: el.dataset.size, width: r.width };
         tile.slots = [...new Set([...el.querySelectorAll("[data-slot]")].filter(shown).map((e) => e.dataset.slot))].sort();
@@ -2073,11 +2077,48 @@ function measureSections(page, { off = true } = {}) {
             });
           }
         }
+        if (full) {
+          // Cut: a part's box past a box that clips it, up to the tile; a
+          // line its box cuts with an ellipsis on purpose (a name whole in
+          // its tooltip) is drawn as the one column draws it.
+          tile.cut = [];
+          tile.cutCount = 0;
+          for (const d of el.querySelectorAll("*")) {
+            if (d.ownerSVGElement || !shown(d) || clipped(d)) continue;
+            const dr = d.getBoundingClientRect();
+            if (dr.width < 0.5 || dr.height < 0.5) continue;
+            for (let a = d.parentElement; a; a = a.parentElement) {
+              const cs = getComputedStyle(a);
+              if (cs.textOverflow === "ellipsis") break;
+              const ox = cs.overflowX !== "visible";
+              const oy = cs.overflowY !== "visible";
+              if (ox || oy) {
+                const ar = a.getBoundingClientRect();
+                const past = Math.max(ox ? Math.max(ar.left - dr.left, dr.right - ar.right) : 0, oy ? Math.max(ar.top - dr.top, dr.bottom - ar.bottom) : 0);
+                if (past > 1) {
+                  tile.cutCount += 1;
+                  if (tile.cut.length < 3) tile.cut.push(path(d) + " " + Math.round(past) + " px past " + path(a) + (words(d) ? " „" + words(d).slice(0, 30) + "“" : ""));
+                  break;
+                }
+              }
+              if (a === el) break;
+            }
+          }
+          tile.scrollHeight = el.scrollHeight;
+          tile.clientHeight = el.clientHeight;
+          // A plot (a course's `.chart-plot`) at the full size's height:
+          // 35 % of the tile's width, at least the narrow rule's (56 %,
+          // 160 to 280 px) and at most 480 px.
+          tile.plots = [...el.querySelectorAll(".chart-plot")].filter(shown).map((q) => {
+            const w = r.width;
+            return { height: Math.round(q.getBoundingClientRect().height * 10) / 10, want: Math.round(Math.max(Math.min(Math.max(160, 0.56 * w), 280), Math.min(0.35 * w, 480)) * 10) / 10 };
+          });
+        }
         tiles.push(tile);
       }
       return { vw, scrollWidth: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth), tiles };
     },
-    { sizes: SECTION_SIZES, off, floor: FLOOR, targets: SECTION_TARGETS }
+    { sizes: SECTION_SIZES, off, floor: FLOOR, targets: SECTION_TARGETS, full }
   );
 }
 
@@ -2295,10 +2336,175 @@ async function sectionAttack(browser, starters) {
 }
 // --- S41 N1 end ---
 
+// --- S41 F3 begin ---
+// A widget's full size (Sprint 41 F2 and F3; ADR-0062's amendment of
+// 2026-12-13, the addition of 2026-12-15, point 6; board
+// ux-design-2026-12-13-sprint41/04 A), mode "full": every item on the five
+// starters that offers „Vergrößern“ is opened at its full size
+// (`?full=<key>`, the addresses its „Vergrößern“ links to). A full form
+// that is a size's content (an L, an XL, an M: a kind with no section) is
+// arranged as that size is in the one-column class: at 1200 px, and on
+// the narrowest grid at 834 px, it shows the same slots, figures and rows
+// as at 393 px, nothing of it is cut (no
+// part's box leaves a box that clips it, the tile included, and the tile
+// holds no more than its height) and a plot is drawn at the full size's
+// height (35 % of the tile's width, at least the narrow rule's 56 %, 160
+// to 280 px, at most 480 px). In the page's Inter and in DejaVu Sans.
+// Mode "full_attack" is its own check.
+const FULL_WIDTHS = [
+  { width: 393, height: 852 },
+  { width: 834, height: 1112 },
+  { width: 1200, height: 900 }
+];
+
+// The addresses of every full size the starters offer, as their
+// „Vergrößern“ (the icon, or ⋯'s first entry where the icon yields) links
+// to them.
+async function fullSizes(page, starters) {
+  const found = [];
+  await resize(page, FULL_WIDTHS[FULL_WIDTHS.length - 1]);
+  for (const path of starters) {
+    await open(page, path);
+    const hrefs = await page.evaluate(() =>
+      [...document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget :is([data-role='widget-full'][data-full-action='open'], [data-role='menu-full'])")].map((a) => a.getAttribute("href"))
+    );
+    for (const href of hrefs) {
+      const key = new URL(href, base).searchParams.get("full");
+      if (key && !found.some((f) => f.path === path && f.key === key)) found.push({ path, key });
+    }
+  }
+  return found;
+}
+
+const fullName = (t) => "#" + t.id + " (" + t.kind + " " + t.size + ", full)";
+
+// What is cut, and the plot's height.
+function fullRules(m, at) {
+  const errors = [];
+  if (m.tiles.length !== 1) errors.push(at + ": the full size draws " + m.tiles.length + " widgets, not one");
+  for (const t of m.tiles) {
+    const mine = (message) => errors.push(at + ": " + fullName(t) + " " + message);
+    if (t.cutCount > 0) mine("cuts " + t.cutCount + " part(s): " + t.cut.join("; "));
+    if (t.scrollHeight > t.clientHeight + 1) mine("holds " + t.scrollHeight + " px in " + t.clientHeight + " px");
+    for (const q of t.plots) {
+      if (Math.abs(q.height - q.want) > 2) mine("draws its plot " + q.height + " px high, the full size's rule " + q.want);
+    }
+  }
+  return errors;
+}
+
+// Every full size at the widths, in both fonts. Answers {errors,
+// measured}.
+async function fullWalk(browser, starters, { hook = null } = {}) {
+  const errors = [];
+  const sigs = {};
+  const measured = { opened: 0, sized: 0, plots: 0, reads: 0 };
+  const ctx = await browser.newContext({ viewport: FULL_WIDTHS[0], hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  const sizes = await fullSizes(page, starters);
+  measured.offered = sizes.length;
+  for (const { path, key } of sizes) {
+    const where = path + " full=" + key;
+    await resize(page, FULL_WIDTHS[0]);
+    await open(page, path + (path.includes("?") ? "&" : "?") + "full=" + encodeURIComponent(key));
+    measured.opened += 1;
+    let sized = false;
+    for (const size of FULL_WIDTHS) {
+      await resize(page, size);
+      if (hook) await hook(page, size.width, where);
+      await eachFont(page, async (font) => {
+        const m = await measureSections(page, { off: false, full: true });
+        const at = where + " " + size.width + " x " + size.height + " (" + font.name + ")";
+        sized = m.tiles.some((t) => SIZED.includes(t.size));
+        if (!sized) return;
+        errors.push(...fullRules(m, at));
+        fileSections(sigs, where, font.name, size.width, m);
+        measured.reads += m.tiles.length;
+        measured.plots += m.tiles.reduce((n, t) => n + t.plots.length, 0);
+      });
+      if (hook) await unattack(page);
+    }
+    if (sized) measured.sized += 1;
+  }
+  await leave(ctx);
+  // Held against the one column's read: the full size at 1200 px shows
+  // what the size shows at 393 px.
+  const content = compareFull(sigs);
+  errors.push(...content.errors);
+  if (measured.sized === 0) errors.push("full: the walk opened no sized full form");
+  measured.compared = content.compared;
+  return { errors, measured };
+}
+
+// The walk's own check for the full size: at 1200 px one sized full form
+// drawn no higher than 200 px, its overflow hidden, and „Gesamtwert“'s
+// plot drawn 100 px high; each must be named.
+async function fullAttack(browser, starters) {
+  const victims = {};
+  const hook = async (page, width, where) => {
+    if (width !== 1200) return;
+    const v = await attackStyle(
+      page,
+      "[data-walk-attack='cut'] { max-height: 200px !important; overflow: hidden !important; } [data-walk-attack='plot'] { height: 100px !important; }",
+      () => {
+        const tile = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget[data-full='true']");
+        if (!tile) return {};
+        const plot = tile.querySelector(".chart-plot");
+        if (tile.dataset.widgetKind === "total_value" && plot) {
+          plot.setAttribute("data-walk-attack", "plot");
+          return { plot: tile.id };
+        }
+        if (tile.dataset.widgetKind === "allocation_drift") {
+          tile.setAttribute("data-walk-attack", "cut");
+          return { cut: tile.id };
+        }
+        return {};
+      }
+    );
+    for (const [k, id] of Object.entries(v)) (victims[k] = victims[k] || []).push(where + " #" + id);
+  };
+  const result = await fullWalk(browser, starters, { hook });
+  return { victims, errors: result.errors, measured: result.measured };
+}
+
+// The full size's read at each width against the one column's (393 px).
+function compareFull(sigs) {
+  const errors = [];
+  let compared = 0;
+  const phone = FULL_WIDTHS[0].width;
+  for (const [where, tiles] of Object.entries(sigs)) {
+    for (const [id, fonts] of Object.entries(tiles)) {
+      for (const [font, widths] of Object.entries(fonts)) {
+        const first = widths[phone];
+        if (!first) continue;
+        for (const { width } of FULL_WIDTHS) {
+          const read = widths[width];
+          if (width === phone || !read) continue;
+          const at = where + " " + width + " px (" + font + "): #" + id + " (" + first.kind + " " + first.size + ", full)";
+          const then = phone + " px";
+          if (read.slots.join(" ") !== first.slots.join(" ")) errors.push(at + " shows the slots [" + read.slots.join(", ") + "], at " + then + " [" + first.slots.join(", ") + "]");
+          if (read.figures.join(" ") !== first.figures.join(" ")) errors.push(at + " shows the figures " + JSON.stringify(read.figures.slice(0, 8)) + ", at " + then + " " + JSON.stringify(first.figures.slice(0, 8)));
+          if (read.rows !== first.rows) errors.push(at + " shows " + read.rows + " rows, at " + then + " " + first.rows);
+          if (read.cells !== first.cells) errors.push(at + " shows the cells per column [" + read.cells + "], at " + then + " [" + first.cells + "]");
+        }
+      }
+      compared += 1;
+    }
+  }
+  return { errors, compared };
+}
+// --- S41 F3 end ---
+
 (async () => {
   const browser = await launchChromium();
   try {
-    if (mode === "sections") {
+    if (mode === "full_attack") {
+      const caught = await fullAttack(browser, SECTIONS);
+      process.stdout.write(JSON.stringify({ ok: true, caught }) + "\n");
+    } else if (mode === "full") {
+      const { errors, measured } = await fullWalk(browser, SECTIONS);
+      process.stdout.write(JSON.stringify(errors.length > 0 ? { ok: false, error: errors.join("\n"), measured } : { ok: true, measured }) + "\n");
+    } else if (mode === "sections") {
       const { errors, measured } = await sectionWalk(browser, SECTIONS);
       process.stdout.write(JSON.stringify(errors.length > 0 ? { ok: false, error: errors.join("\n"), measured } : { ok: true, measured }) + "\n");
     } else if (mode === "sections_attack") {
