@@ -13135,7 +13135,10 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
      („Positionen“) — at 16 px, wrapping between its words, and at its
      right end the leading cell, marked `data-lead`, 16 px, weight 600:
      the figure the table leads with, or its status mark where it leads
-     with one („Eigene Regeln“);
+     with one („Eigene Regeln“); a leading figure whose meaning the row
+     does not say names itself as its head did, muted before it
+     (`data-lead-label`: „TTWROR“, „Eingefrorener Wert“; the S41
+     closing act);
   2. **the pairs**: every cell marked `data-label="‹Spalte›"` on the lines
      under the first, the column's name muted before its value, 15 px,
      each pair whole, as many lines as they need; a pair wider than its
@@ -13180,11 +13183,11 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
 | „Beitrag je Position“ (`contribution`) | Wealth's contribution table, `data-rows="wide"` | the contribution; the sum's row its sum | „Anfang“, „Flüsse“, „Erträge“, „Kosten“, „Ende“; the rows no position owns as rows, their dashes `data-none` |
 | „Größte Einzelpositionen“ (`top_holdings`) | the holdings | the weight | the asset class, the value and the threshold mark, without names |
 | „Eigene Regeln“ (`own_rules`) | the findings | the state mark | „Gemessen“, „Grenze“; the rule's words under its name |
-| „Wertentwicklung“ (`performance`, „Zeile“) | „Daten als Tabelle“ | the period's return | „Anfang“, „Ende“, „Flüsse“, each benchmark's return |
+| „Wertentwicklung“ (`performance`, „Zeile“) | „Daten als Tabelle“ | the period's return, named „TTWROR“ | „Anfang (EUR)“, „Ende (EUR)“, „Flüsse (EUR)“ in the base currency, as the head names them; each benchmark's return |
 | „Wertentwicklung“ at „Kategorien“ and „Wertpapiere“ | the stack's legend table | the band's value (its share in the privacy mode) | „Anteil“, „Veränd.“ |
 | „Wertentwicklung“, the % series at a level | the lines' legend | the line's return | — |
 | „Allokation“ (`allocation`) | the drift table; the flat worklist | the drift (the actual weight where no plan steers) | „Wert“, „Ist“, „Soll“ |
-| „Vergleich gegen einen Snapshot“ (`snapshot_comparison`) | the weekly table | the frozen value | „Eingefrorene Rendite“, „Echte Rendite“ |
+| „Vergleich gegen einen Snapshot“ (`snapshot_comparison`) | the weekly table | the frozen value, named „Eingefrorener Wert“ | „Eingefrorene Rendite“, „Echte Rendite“ |
 | „Snapshot-Liste“ (`snapshot_list`) | the snapshots | the as-of date | the scope, without a name |
 | „Positionen“ (`positions`) | the positions | the market value, else the quantity where the value is not picked | the depot without a name, then every other picked column named by its head, in the picker's order |
 | „Verrechnungskonten“ (`cash_accounts`) | the accounts | the balance and its currency | — |

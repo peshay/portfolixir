@@ -21814,6 +21814,18 @@ a.widget__menu-option {
     text-align: end;
   }
 
+  /* A leading figure whose meaning its row does not say („TTWROR“ in
+     „Daten als Tabelle“, „Eingefrorener Wert“ in the snapshot
+     comparison) names itself as the hidden head named it, muted before
+     it (`data-lead-label`; the S41 closing act, group N, finding 4). */
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr > [data-lead][data-lead-label]::before {
+    content: attr(data-lead-label);
+    margin-right: 4px;
+    color: var(--color-text-muted);
+    font-size: 15px;
+    font-weight: 400;
+  }
+
   /* A pair is whole on its line; one wider than the line (a long
      user-entered name: a benchmark's full name as its label, a category's
      as its value) wraps within itself, its label between its words and a
@@ -22048,6 +22060,18 @@ a.widget__menu-option {
     font-size: 16px;
     font-weight: 600;
     text-align: end;
+  }
+
+  /* A leading figure whose meaning its row does not say („TTWROR“ in
+     „Daten als Tabelle“, „Eingefrorener Wert“ in the snapshot
+     comparison) names itself as the hidden head named it, muted before
+     it (`data-lead-label`; the S41 closing act, group N, finding 4). */
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > tbody > tr > [data-lead][data-lead-label]::before {
+    content: attr(data-lead-label);
+    margin-right: 4px;
+    color: var(--color-text-muted);
+    font-size: 15px;
+    font-weight: 400;
   }
 
   /* A pair is whole on its line; one wider than the line (a long
