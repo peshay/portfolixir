@@ -1891,7 +1891,8 @@ async function attack(browser) {
 // holds is held too. Every control of a section's body the desk shows (a
 // sort control, a column's ⓘ, a link, a disclosure) is shown and visible
 // at 393 and 700 px too, not dropped with a table's head nor hidden from
-// sight only (the S41 closing act, group N, finding 1). Every section on the five starters is compared: none
+// sight only (the S41 closing act, group N, finding 1). At 393 px a long
+// name in a section's pairs stays in its tile (finding 3, `longNames`). Every section on the five starters is compared: none
 // is excused, and the walk says how many sections and cells it compared.
 const SECTION_SIZES = ["row", "full"];
 const SECTION_WIDTHS = [
@@ -2245,6 +2246,71 @@ function stackRules(page, at, { full = false } = {}) {
   );
 }
 
+// A name longer than the line in a section's pairs (the S41 closing act,
+// group N, finding 3; plan D-5's „a name longer than the tile“): in every
+// section table drawn as rows, the first named pair's label becomes a
+// benchmark's full name and the first pair without a label gains a
+// category's, both synthetic, so the walk holds a long user-entered name
+// whatever the seed names. `undo` puts the page back. Answers how many
+// pairs it lengthened.
+const LONG_NAME = "Corvid Physical Test Exchange Traded Commodity Accumulating Share Class EUR Hedged";
+function longNames(page, { undo = false } = {}) {
+  return page.evaluate(
+    ({ sizes, name, undo }) => {
+      if (undo) {
+        document.querySelectorAll("[data-walk-label]").forEach((c) => {
+          c.setAttribute("data-label", c.getAttribute("data-walk-label"));
+          c.removeAttribute("data-walk-label");
+        });
+        document.querySelectorAll(".walk-long").forEach((e) => e.remove());
+        document.querySelectorAll("[data-walk-long]").forEach((e) => e.removeAttribute("data-walk-long"));
+        return 0;
+      }
+      let n = 0;
+      for (const tile of document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget")) {
+        if (!sizes.includes(tile.dataset.size)) continue;
+        for (const table of tile.querySelectorAll("table[data-rows]")) {
+          if (table.getClientRects().length === 0 || getComputedStyle(table).display !== "block") continue;
+          const named = [...table.querySelectorAll("tbody > tr > [data-label]")].find((c) => c.dataset.label !== "" && c.getClientRects().length > 0);
+          if (named) {
+            named.setAttribute("data-walk-label", named.dataset.label);
+            named.setAttribute("data-label", name);
+            n += 1;
+          }
+          const bare = [...table.querySelectorAll("tbody > tr > [data-label='']")].find((c) => c.getClientRects().length > 0);
+          if (bare) {
+            const span = document.createElement("span");
+            span.className = "walk-long";
+            span.textContent = " " + name;
+            bare.appendChild(span);
+            bare.setAttribute("data-walk-long", "");
+            n += 1;
+          }
+        }
+      }
+      return n;
+    },
+    { sizes: SECTION_SIZES, name: LONG_NAME, undo }
+  );
+}
+
+// A lengthened pair whose text runs past its own box (its label is a
+// generated `::before`, no element the walk's „outside“ sees): the pair's
+// content wider than the pair, or the pair past its tile.
+function longOverflow(page, at) {
+  return page.evaluate((at) => {
+    const errors = [];
+    for (const cell of document.querySelectorAll("[data-walk-label], [data-walk-long]")) {
+      const tile = cell.closest(".dashboard-widget");
+      const t = tile.getBoundingClientRect();
+      const c = cell.getBoundingClientRect();
+      const past = Math.max(cell.scrollWidth - cell.clientWidth, c.right - t.right, t.left - c.left);
+      if (past > 1) errors.push(at + ": #" + tile.id + " (" + tile.dataset.widgetKind + " " + tile.dataset.size + ") has a pair whose long name runs " + Math.round(past) + " px past it or its tile");
+    }
+    return errors;
+  }, at);
+}
+
 // Every starter at the three widths and on the grid at 834 px, in both
 // fonts. Answers {errors, measured}.
 async function sectionWalk(browser, starters, { hook = null } = {}) {
@@ -2293,6 +2359,17 @@ async function sectionWalk(browser, starters, { hook = null } = {}) {
           measured.reads += m.tiles.length;
         }
         if (cls !== "grid") measured.taps += m.tiles.reduce((n, t) => n + t.taps.length, 0);
+        // A long name in a pair stays in its tile at 393 px.
+        if (size === SECTION_WIDTHS[0]) {
+          const lengthened = await longNames(page);
+          if (lengthened > 0) {
+            const long = await measureSections(page);
+            errors.push(...sectionRules(long, at + " with a long name in a pair", cls).filter((e) => e.includes("outside its tile")));
+            errors.push(...(await longOverflow(page, at + " with a long name in a pair")));
+            measured.long_names = (measured.long_names || 0) + lengthened;
+          }
+          await longNames(page, { undo: true });
+        }
       });
       if (hook) await unattack(page);
     }
