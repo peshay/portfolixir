@@ -43,6 +43,7 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   alias Portfolixir.Dashboards.Templates
   alias Portfolixir.Dashboards.Widgets
   alias Portfolixir.Repo
+  alias PortfolixirWeb.Dashboard.Widgets.Positions
 
   @moduletag :browser
   @moduletag timeout: 600_000
@@ -98,7 +99,7 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
       states: ["/dashboards/#{states.id}?period=1d"],
       sized: length(starters) + Enum.sum(Enum.map(sizes, &length(&1.layout))),
       sections:
-        ["/" | Enum.map(sections, &section_path/1)] ++
+        ["/" | Enum.map(sections, &section_entry/1)] ++
           performance_levels(sections) ++ [allocation_flat(sections)],
       starters: ["/" | Enum.map(sections, &section_path/1)],
       # The items that offer their full size (Sprint 41 F2): every item on
@@ -449,6 +450,9 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   700, 834, 1200 and 1440 px its table under its stacked plot, both
   #   across the figure's width, the plot 35 % of its width high, at least
   #   the narrow rule's height (56 %, 160 to 280 px) and at most 480 px.
+  # - The S41 closing act, group N, finding 2: „Bestände“ is read with
+  #   „Kurs“ and „Marktwert“ picked in „Positionen“ beside its defaults,
+  #   each with its notes, the levels with the defaults.
   # - The S41 closing act, group N, finding 1: every control of a
   #   section's body shown at 1200 px (a sort control, a column's ⓘ, a
   #   link, a disclosure) is shown and visible at 393 and 700 px, in both
@@ -697,6 +701,24 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   end
 
   defp section_path({_key, dashboard}), do: "/dashboards/#{dashboard.id}"
+
+  # A starter's entry in the sections' walk: „Bestände“ with „Kurs“ and
+  # „Marktwert“ picked beside the picker's defaults, as a browser keeps a
+  # pick (the S41 closing act, group N, finding 2: a cell's note under
+  # either left the tile in the row form). The levels below read it with
+  # the defaults. All eleven columns (plan D-5's case) do not fit a
+  # section's tile as a table at any width up to 1200 px (1164 px in
+  # 886 px there), a finding of its own, reported with this fix.
+  defp section_entry({"holdings", _dashboard} = section) do
+    columns = Positions.default_columns() ++ ~w(latest_price market_value)
+
+    %{
+      path: section_path(section),
+      storage: %{Positions.storage_key() => Jason.encode!(columns)}
+    }
+  end
+
+  defp section_entry(section), do: section_path(section)
 
   # „Bestände“ again with „Wertentwicklung“ at the levels „Kategorien“
   # and „Wertpapiere“ in the value series (Sprint 41 F3): its stacked plot
