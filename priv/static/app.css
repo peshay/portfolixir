@@ -16577,6 +16577,20 @@ a.widget__menu-option {
 }
 /* --- S41 F2 end --- */
 
+/* --- S41 F4 begin --- */
+/* „Bitcoin-Zyklus“ links its security's name (Sprint 41 F4: the foot's
+   link elsewhere went, and it was the widget's one way to its security):
+   a target of 44 px in both narrow classes, as a tile's other body links
+   are; on the grid the line keeps its height. */
+@container dashboard (width < 720px) {
+  .dashboard-widget a[data-role="cycle-security"] {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+/* --- S41 F4 end --- */
+
 /* --- S31 D6 begin --- */
 /* ===== The edit mode (ADR-0062 §7; idea board
    ux-design-2026-11-21-idea-i56 03, its edit-mode frame; Sprint 31 D6) =====

@@ -589,9 +589,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DataNotes do
       item={@item}
       title={Portfolixir.Dashboards.Widgets.title("data_notes")}
       scope_label={@scope_label}
-      full_href="/portfolio"
-      full_label={gettext("Full view →")}
-      full_role="data-notes-full-view"
     >
       <:info>
         <%= gettext("Why the totals can differ from what is expected, as Wealth names it: positions without a price or an exchange rate, valued at a trade price or an old quote, cash without a rate, negative holdings, bonds on two scales, quotes that contradict their bookings, bookings dated before 1970. From the view valuation (GET /api/v1/valuation), the view's performance walk and the data-quality reads.") %>

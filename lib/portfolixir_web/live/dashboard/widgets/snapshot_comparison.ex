@@ -307,9 +307,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotComparison do
       item={@item}
       title={Widgets.title("snapshot_comparison")}
       class="widget--single-form"
-      full_href={full_href(@comparison)}
-      full_label={gettext("Full view →")}
-      full_role="snapshot-comparison-full-view"
     >
       <:info :for={line <- method_lines()}><%= line %></:info>
       <:scope :if={@comparison}>
@@ -337,10 +334,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotComparison do
     </Widget.frame>
     """
   end
-
-  # The tab's comparison of the same snapshot.
-  defp full_href(%{snapshot: %{id: id}}), do: "/snapshots?snapshot=#{id}"
-  defp full_href(_none), do: "/snapshots"
 
   # -- helpers moved from the tab (Sprint 32 W3) --------------------------------------
 

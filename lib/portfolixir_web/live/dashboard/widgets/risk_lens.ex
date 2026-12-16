@@ -499,8 +499,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
   attr(:info, :list, default: [], doc: "the ⓘ's lines")
   slot(:body, required: true)
 
-  # The four widgets' one frame: the title, the ⓘ, the scope, the tab as
-  # the full view; the read's states, then the section.
+  # The four widgets' one frame: the title, the ⓘ, the scope (no foot
+  # link since Sprint 41 F4); the read's states, then the section.
   defp frame(assigns) do
     assigns =
       assign(
@@ -516,9 +516,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
       title={Widgets.title(@kind)}
       class="widget--single-form"
       scope_label={@scope_label}
-      full_href={full_href(@item.scope)}
-      full_label={gettext("Full view →")}
-      full_role={@kind <> "-full-view"}
     >
       <:info :for={line <- @info}><%= line %></:info>
       <:shared>
@@ -534,10 +531,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
     </Widget.frame>
     """
   end
-
-  # The tab on the widget's scope.
-  defp full_href(nil), do: "/risk"
-  defp full_href(view_id), do: "/risk?" <> URI.encode_query([{"view", view_id}])
 
   attr(:metric, :map, required: true)
   attr(:value, :any, required: true, doc: "the metric to its figure's text")

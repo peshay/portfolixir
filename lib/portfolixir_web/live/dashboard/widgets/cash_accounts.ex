@@ -146,9 +146,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CashAccounts do
       item={@item}
       title={if @item.size == "S", do: gettext("Cash"), else: Portfolixir.Dashboards.Widgets.title("cash_accounts")}
       scope_label={@scope_label}
-      full_href="/portfolio"
-      full_label={gettext("Full view →")}
-      full_role="cash-accounts-full-view"
     >
       <:info>
         <%= gettext("Each cash account of the view with its balance in its own currency, as Wealth lists them: the view valuation, GET /api/v1/valuation and GET /api/v1/views/:id/valuation, its cash_balances. A reserve or a credit line is muted: the cash quote leaves it out.") %>

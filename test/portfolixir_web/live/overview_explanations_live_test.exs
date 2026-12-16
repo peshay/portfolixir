@@ -109,8 +109,8 @@ defmodule PortfolixirWeb.OverviewExplanationsLiveTest do
   # - The value card's note names the money the total leaves out, the count
   #   first ("Not in the total: …"). Since Sprint 38 K2 (ADR-0062's
   #   amendment of 2026-12-08, point 2) the L says it in brief on one line,
-  #   the whole note its tooltip and its text for a screen reader, and the
-  #   footer's „In Wealth →“ is its link.
+  #   the whole note its tooltip and its text for a screen reader; since
+  #   Sprint 41 F4 the total is its link, the footer's „In Wealth →“ gone.
   # - The data-quality findings are a list (Sprint 32 L2), each link the
   #   start of its row.
   test "the Overview's method clauses sit behind the cards' ⓘ and its notes clamp",
@@ -146,7 +146,8 @@ defmodule PortfolixirWeb.OverviewExplanationsLiveTest do
     assert text(view, note <> " [data-role='wealth-card-excluded-brief']") ==
              "Not all in the total"
 
-    assert has_element?(view, "#dashboard-wealth .widget__foot > a", "In Wealth →")
+    assert has_element?(view, "a#dashboard-wealth-card[href='/portfolio']")
+    refute has_element?(view, "#dashboard-wealth .widget__foot > a")
 
     # Sprint 32 L2 (board ux-design-2026-11-25-sprint32/07 ① 3): the
     # findings are a list, each finding's link the start of its own row,

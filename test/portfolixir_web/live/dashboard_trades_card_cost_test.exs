@@ -159,7 +159,7 @@ defmodule PortfolixirWeb.DashboardTradesCardCostTest do
     render_async(view)
 
     assert card_snapshot(view, securities) == %{
-             head: "Sale review All trades →",
+             head: "Sale review",
              notes: [
                "Attention 1 sale with no stored rate on its close date is left out of the " <>
                  "trades: Fernhill Energy plc. The rate backfill is under “All trades”."

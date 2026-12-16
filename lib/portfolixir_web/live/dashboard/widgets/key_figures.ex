@@ -194,9 +194,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
       title={Widgets.title("wealth_key_figures")}
       class="widget-key-figures"
       scope_label={@scope_label}
-      full_href="/portfolio"
-      full_label={gettext("Full view →")}
-      full_role="key-figures-full-view"
     >
       <:info>
         <%= gettext("The total incl. cash, the securities, the cash and the cash quote: the view valuation, GET /api/v1/valuation and GET /api/v1/views/:id/valuation. The cash is every valued cash account's, reserves and credit lines included (total_cash); the cash quote is deployable cash ÷ (securities + deployable cash), a reserve or a credit line left out of it.") %>

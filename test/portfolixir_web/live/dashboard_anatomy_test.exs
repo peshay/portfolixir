@@ -67,8 +67,8 @@ defmodule PortfolixirWeb.DashboardAnatomyTest do
       item={@item}
       title="Tops und Flops"
       scope_label="View Everything"
-      full_href="/portfolio"
-      full_label="In Wealth →"
+      action_href="/portfolio?tab=allocation"
+      action_label="Edit targets →"
     >
       <:info>Basis</:info>
       <:switch>
@@ -142,8 +142,9 @@ defmodule PortfolixirWeb.DashboardAnatomyTest do
   # Zeile“):
   # As the operator reading a widget whose total leaves something out,
   # I want the warning as one line in the footer with a link, and the
-  # footer itself one line — the scope at the left, one link named for its
-  # target at the right —,
+  # footer itself one line — the scope at the left, one link named for
+  # what is done there at the right (since Sprint 41 F4 only a form's or a
+  # worklist's) —,
   # so that a warning never takes the widget's room as a box.
   #
   # Acceptance criteria:

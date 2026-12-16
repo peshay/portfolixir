@@ -649,6 +649,15 @@ async function attack(browser) {
   await walkDown(page);
   {
     await page.evaluate(() => {
+      // Sprint 41 F4: „Gesamtwert“'s foot lost its „In Vermögen →“, so its
+      // scope stands alone; a link to a form shares the line where a kind
+      // keeps one („Ziele bearbeiten →“), and the attack draws one beside
+      // the scope it empties.
+      const foot = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget > .widget__foot");
+      const link = document.createElement("a");
+      link.href = "#";
+      link.textContent = "Ziele bearbeiten →";
+      foot.appendChild(link);
       const style = document.createElement("style");
       style.textContent = '.widget__foot > [data-role="widget-scope"]::before { content: "" !important; }';
       document.head.appendChild(style);

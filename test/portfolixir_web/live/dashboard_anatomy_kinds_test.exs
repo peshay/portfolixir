@@ -211,8 +211,9 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
   #   words „2 Verkäufe fehlen bei den Trades“ (the seed leaves two out);
   #   its tooltip says each reason's count.
   # - The full note stays in the footer for a screen reader (visually
-  #   hidden), its reasons and names as before; the footer's link „Alle
-  #   Trades →“ opens the page that names them, by keyboard and touch.
+  #   hidden), its reasons and names as before; since Sprint 41 F4 the
+  #   footer's „Alle Trades →“ is gone (the full size, a „Zeile“, draws
+  #   the full note).
   # - „Zeile“ keeps the full note, drawn.
   test "„Verkaufsrückblick“ L: its warning in brief on the footer's line, the note behind it",
        %{conn: conn} do
@@ -230,8 +231,7 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
     assert [note] = Floki.find(foot, ".visually-hidden [data-role='trades-card-excluded']")
     assert text(note) =~ "Harborline Freight Inc."
     assert text(note) =~ "Arbolia Inc."
-    assert [link] = Floki.find(foot, "a[href='/cashflow?tab=realized']")
-    assert text(link) == "Alle Trades →"
+    assert Floki.find(foot, "a") == []
 
     row = Floki.find(widget(doc, "sale_review", "row"), ".widget__foot")
     assert Floki.find(row, "[data-role='trades-card-excluded-brief']") == []
@@ -418,16 +418,20 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
     assert text(Floki.find(due, ".widget__foot")) =~ ~r/30 Tage|\+\d+ weitere/
   end
 
-  # User story (board 07 ① 7: „Neun verschiedene Linktexte“):
+  # User story (board 07 ① 7: „Neun verschiedene Linktexte“; Sprint 41
+  # F4, board 04 A: a widget's foot leads to no other screen's view):
   # As the operator following a widget's footer link,
-  # I want one link per widget, named for the page it opens, the same at
-  # every size,
-  # so that the same target never reads three ways.
+  # I want a link only where it leads to a form or a worklist, named for
+  # what is done there, the same at every size,
+  # so that the same target never reads three ways and no foot sends me
+  # to the same content again.
   #
   # Acceptance criteria:
-  # - Every widget that leads to Wealth says „In Vermögen →“ („Gesamtwert“
-  #   at S, M and L, „Abseits des Ziels“ at S and L, „Tops und Flops“ at
-  #   S and L); „Datenqualität“ says „Wertpapiere prüfen →“ at S and L.
+  # - „Gesamtwert“ at S, M and L, „Abseits des Ziels“ at S and L and
+  #   „Tops und Flops“ at S and L carry no foot link since Sprint 41 F4
+  #   (their „In Vermögen →“ went: „Vergrößern“ opens the full size).
+  # - „Datenqualität“ says „Wertpapiere prüfen →“ at S and L, its
+  #   worklist.
   test "one footer link per target, the same at every size", %{conn: conn} do
     {_view, doc} =
       board(conn, [
@@ -453,7 +457,7 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
           {"movers", "S"},
           {"movers", "L"}
         ] do
-      assert link.(kind, size) == "In Vermögen →", "#{kind} #{size}"
+      assert link.(kind, size) == "", "#{kind} #{size}"
     end
 
     assert link.("data_quality", "S") == "Wertpapiere prüfen →"

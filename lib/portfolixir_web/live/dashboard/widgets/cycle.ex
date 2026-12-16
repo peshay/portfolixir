@@ -78,7 +78,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
   attr(:item, :map, required: true)
   attr(:views, :list, required: true, doc: "the cycles reads of the securities with the view")
   attr(:closes, :any, default: nil, doc: "`closes/1`, for the picture")
-  attr(:href, :any, required: true, doc: "a payload's chart link, a function")
+
+  attr(:href, :any,
+    required: true,
+    doc: "a payload's chart link, a function: the security's name links it (Sprint 41 F4)"
+  )
 
   @doc "The widget at its size."
   def widget(assigns) do
@@ -99,8 +103,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
       title={Widgets.title("bitcoin_cycle")}
       class="widget--single-form"
       scope_label={@cycle && scope(@xl)}
-      full_href={@href.(@payload)}
-      full_label={gettext("Full view →")}
     >
       <:info>
         <%= gettext(
@@ -119,7 +121,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Cycle do
               <Widget.figure size={:m}><%= gettext("Day %{day}", day: @cycle.day) %></Widget.figure>
             </:figure>
             <:line>
-              <span data-role="cycle-security" data-name-slot title={@payload.security_name}><%= @payload.security_name %></span>
+              <%!-- Sprint 41 F4: the foot's „Ganze Ansicht →“ was the
+                   widget's one way to its security; its name is that way
+                   now, to the chart with the cycles on. --%>
+              <a href={@href.(@payload)} data-role="cycle-security" data-name-slot title={@payload.security_name}><%= @payload.security_name %></a>
               <span data-role="cycle-halving">· <%= gettext("since the halving of %{date}", date: Format.date(@cycle.halving)) %></span>
               <span :if={@xl and @cycle.last != nil} data-role="cycle-last-close">· <%= pgettext("cycle line", "close") %> <span class="num"><%= Format.money(@cycle.last.close) %></span> <%= @payload.currency_code %> <%= pgettext("cycle line", "on %{date}", date: Format.date(@cycle.last.date)) %></span>
             </:line>

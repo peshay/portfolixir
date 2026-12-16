@@ -112,9 +112,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Contribution do
       item={@item}
       title={Widgets.title("contribution")}
       scope_label={@scope_label}
-      full_href="/portfolio"
-      full_label={gettext("Full view →")}
-      full_role="contribution-full-view"
       wide_slot={if @item.size == "L", do: "body"}
     >
       <:info><%= gettext("Contribution = end value − start value − flows + income − costs") %></:info>

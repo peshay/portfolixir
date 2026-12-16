@@ -182,7 +182,8 @@ defmodule PortfolixirWeb.DashboardNewMSizesTest do
   # - The body lists the drift report's first three, worst first, each its
   #   name in a name slot and its drift signed in pp: Growth −29,9 pp,
   #   Global Core −18,8 pp, Platforms −11,1 pp.
-  # - The footer names the view and links into Wealth.
+  # - The footer names the view and, since Sprint 41 F4, links nowhere
+  #   else (its „In Vermögen →“ went; „Vergrößern“ shows more in place).
   test "„Abseits des Ziels“ at M: the count, the threshold and plan, the three largest drifts",
        %{doc: doc} do
     m = m(doc, "off_target")
@@ -198,8 +199,7 @@ defmodule PortfolixirWeb.DashboardNewMSizesTest do
     assert Enum.map(rows, &text(Floki.find(&1, ".num"))) ==
              ["−29,9 pp", "−18,8 pp", "−11,1 pp"]
 
-    assert [link] = m.links
-    assert text(link) == "In Vermögen →"
+    assert m.links == []
     assert text(m.foot) =~ "Ansicht Alles"
   end
 
@@ -215,7 +215,8 @@ defmodule PortfolixirWeb.DashboardNewMSizesTest do
   #   name slot, its price return and its bar: Allianz +31,4%, Apple
   #   +25,3%, NVIDIA +19,9%; iShares -0,6%, Vanguard +0,3%, Bitcoin
   #   +12,3% (the movers read over the dashboard's 1J).
-  # - No contribution is listed; the footer links into Wealth.
+  # - No contribution is listed; since Sprint 41 F4 the footer links
+  #   nowhere else (its „In Vermögen →“ went).
   test "„Tops und Flops“ at M: the three highest and the three lowest price returns with bars",
        %{doc: doc} do
     m = m(doc, "movers")
@@ -253,7 +254,6 @@ defmodule PortfolixirWeb.DashboardNewMSizesTest do
              ]
            ]
 
-    assert [link] = m.links
-    assert text(link) == "In Vermögen →"
+    assert m.links == []
   end
 end

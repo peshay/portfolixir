@@ -142,7 +142,8 @@ defmodule PortfolixirWeb.DashboardMoversTest do
 
   # Every figure on the card against the API's answer for the same window:
   # the rows in order, each name, link, figure, sold badge and date line,
-  # the halves' sizes, the counts and the link to Wealth.
+  # the halves' sizes and the counts; since Sprint 41 F4 no link to
+  # Wealth (its „In Vermögen →“ went, the full size shows more in place).
   # The widget reads seven a half (`MoversCard.limit/0`, Sprint 38 C3).
   defp assert_card_is_the_api(doc, window) do
     answer = api("/api/v1/movers?window=#{window}&limit=7")
@@ -192,12 +193,7 @@ defmodule PortfolixirWeb.DashboardMoversTest do
       end
     end
 
-    contribution = answer["contribution"]
-
-    [link] = Floki.find(doc, "[data-role='movers-wealth-link']")
-
-    assert attribute(link, "href") ==
-             "/portfolio?from=#{contribution["from"]}&to=#{contribution["to"]}"
+    assert Floki.find(doc, "[data-role='movers-wealth-link']") == []
 
     # Wealth remembers the card's own scope here: no sentence names another.
     assert Floki.find(doc, "[data-role='movers-wealth-view']") == []
@@ -526,8 +522,8 @@ defmodule PortfolixirWeb.DashboardMoversTest do
   #   price return checked; the browser holds it (two radio buttons, no
   #   event reaches the server), the widget's id in their name.
   # - The rankings stay whole in the markup (the figures the API reads);
-  #   the drawing shows four rows a half, the rest behind „In Vermögen →“
-  #   (the browser walk measures it).
+  #   the drawing shows four rows a half (the browser walk measures it);
+  #   until Sprint 41 F4 the rest stood behind „In Vermögen →“.
   test "the wide form switches between the two rankings", %{conn: conn} do
     seed!()
 
@@ -558,8 +554,8 @@ defmodule PortfolixirWeb.DashboardMoversTest do
   # Acceptance criteria:
   # - „Tops und Flops“, „folgt · 1W“ (at 3M „folgt · 3M → Quartal“, the
   #   window it reads), „Kursrendite“ and „Beitrag“, each with „Höchste“
-  #   and „Niedrigste“, „verkauft“, and „In Vermögen →“ (one wording for
-  #   every link to Wealth since Sprint 32 L2).
+  #   and „Niedrigste“ and „verkauft“; no „In Vermögen →“ since Sprint 41
+  #   F4.
   test "the card reads in German", %{conn: conn} do
     seed!()
 
@@ -581,8 +577,7 @@ defmodule PortfolixirWeb.DashboardMoversTest do
 
     assert doc |> Floki.find("[data-role='movers-sold']") |> text() == "verkauft"
 
-    assert doc |> Floki.find("[data-role='movers-wealth-link']") |> text() ==
-             "In Vermögen →"
+    assert Floki.find(doc, "[data-role='movers-wealth-link']") == []
 
     pick_period(view, "3m")
 
@@ -632,16 +627,16 @@ defmodule PortfolixirWeb.DashboardMoversTest do
   # differ — without the Overview making a view choice for me.
   #
   # Acceptance criteria:
-  # - The link is `/portfolio?from=…&to=…`; no `view=` (a link does not
-  #   change the view Wealth remembers), and following it keeps Wealth on
-  #   its remembered view.
+  # - No link names a view (a link does not change the view Wealth
+  #   remembers). Since Sprint 41 F4 the card has no link to Wealth (its
+  #   „In Vermögen →“, `/portfolio?from=…&to=…`, went); the sentence stays.
   # - With Wealth remembering „Synthetic Chosen View“ and the card on
   #   Everything, one sentence reads "Wealth is currently scoped to the view
   #   “Synthetic Chosen View”; this card shows “Everything”." (German
   #   "Vermögen ist gerade auf die Ansicht „Synthetic Chosen View“
   #   eingegrenzt; diese Karte zeigt „Alles“."), both names in `<bdi>`.
   # - Where Wealth's view is the card's, no sentence (the test above).
-  test "the card names Wealth's other view, and its link names none", %{conn: conn} do
+  test "the card names Wealth's other view, and no link names one", %{conn: conn} do
     seed!()
 
     {:ok, chosen} =
@@ -663,11 +658,7 @@ defmodule PortfolixirWeb.DashboardMoversTest do
              ["Synthetic Chosen View", "Everything"]
 
     refute has_element?(view, "a[href*='view=']")
-    [link] = Floki.find(doc, "[data-role='movers-wealth-link']")
-    refute attribute(link, "href") =~ "view="
-
-    {:ok, wealth, _html} = live(conn, attribute(link, "href"))
-    assert :sys.get_state(wealth.pid).socket.assigns.active_view_id == chosen.id
+    assert Floki.find(doc, "[data-role='movers-wealth-link']") == []
 
     {:ok, view, _html} = live(get(conn, "/?locale=de"), "/?locale=de&period=1m")
     doc = loaded(view, "month")
@@ -704,11 +695,8 @@ defmodule PortfolixirWeb.DashboardMoversTest do
              "Wealth is currently scoped to the view “Everything”; " <>
                "this card shows “Synthetic Default View”."
 
-    [link] = Floki.find(doc, "[data-role='movers-wealth-link']")
-    refute attribute(link, "href") =~ "view="
-
-    {:ok, wealth, _html} = live(conn, attribute(link, "href"))
-    assert :sys.get_state(wealth.pid).socket.assigns.active_view_id == nil
+    assert Floki.find(doc, "[data-role='movers-wealth-link']") == []
+    refute has_element?(view, "a[href*='view=']")
   end
 
   # User story (Sprint 31 UAT, finding 7; board

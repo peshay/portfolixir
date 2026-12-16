@@ -156,9 +156,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotList do
       item={@item}
       title={Widgets.title("snapshot_list")}
       class="widget--single-form"
-      full_href="/snapshots"
-      full_label={gettext("New snapshot →")}
-      full_role="snapshot-new"
+      action_href="/snapshots"
+      action_label={gettext("New snapshot →")}
+      action_role="snapshot-new"
     >
       <:info>
         <%= gettext(

@@ -8,7 +8,10 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   ⓘ with the source's computation basis, its period tag and the ⋯ menu
   (the pin, Sprint 31 D5; the edit actions are D6's) —, the **controls**
   the kind keeps of its own, the **body**, and the **footer**
-  with its scope and the way into the full view or the source screen.
+  with its scope and, where the kind has one, its link to a form or a
+  worklist (`action_href`; ADR-0062's addition of 2026-12-15, point 7;
+  Sprint 41 F4): a foot leads to no other screen's view, the widget's
+  full size shows more.
   In the edit mode (ADR-0062 §7; Sprint 31 D6) the ⋯ menu gives way to the
   widget's edit controls: the handle on the 12-column grid, „nach oben“ and
   „nach unten“ off it, ×, and the size switch at its foot in every class
@@ -474,9 +477,16 @@ defmodule PortfolixirWeb.Dashboard.Widget do
     doc: "the footer's scope: the view the widget reads, or nil"
   )
 
-  attr(:full_href, :string, default: nil, doc: "the full view or the source screen")
-  attr(:full_label, :string, default: nil)
-  attr(:full_role, :string, default: nil)
+  attr(:action_href, :string,
+    default: nil,
+    doc:
+      "the foot's one link, to a form or a worklist, named for what is done there; each " <>
+        "registered with its reason in test/invariants/widget_foot_links_test.exs " <>
+        "(Sprint 41 F4)"
+  )
+
+  attr(:action_label, :string, default: nil)
+  attr(:action_role, :string, default: nil)
   attr(:info_label, :string, default: nil)
   attr(:class, :string, default: nil)
 
@@ -609,10 +619,11 @@ defmodule PortfolixirWeb.Dashboard.Widget do
         <%= render_slot(@compact) %>
       </div>
       <%!-- The footer on one line (L1; board 07 ②, 7): the scope at the
-           left, one link named for its target at the right; a warning
-           as one line above them (②, 6), never a box. --%>
+           left, a link to a form or a worklist, named for what is done
+           there, at the right (F4); a warning as one line above them
+           (②, 6), never a box. --%>
       <footer
-        :if={@scope_label || @full_href || Map.get(@item, :pin_note) || @warning != [] || @foot != [] || @scope != []}
+        :if={@scope_label || @action_href || Map.get(@item, :pin_note) || @warning != [] || @foot != [] || @scope != []}
         class="widget__foot"
         data-role="widget-foot"
         data-slot="footer"
@@ -626,7 +637,7 @@ defmodule PortfolixirWeb.Dashboard.Widget do
         <span data-role="widget-scope" title={@scope == [] && @scope_label}><%= if @scope != [], do: render_slot(@scope), else: @scope_label %></span>
         <%!-- Sprint 32 T5: a pin that dangles says why the widget follows. --%>
         <span :if={Map.get(@item, :pin_note)} data-role="widget-pin-dangling"><%= @item.pin_note %></span>
-        <a :if={@full_href} href={@full_href} data-role={@full_role}><%= @full_label %></a>
+        <a :if={@action_href} href={@action_href} data-role={@action_role}><%= @action_label %></a>
       </footer>
       <.size_switch :if={editing?(@item)} item={@item} title={@title} />
       <.edit_note :if={editing?(@item)} item={@item} />
