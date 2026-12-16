@@ -20,7 +20,6 @@ defmodule PortfolixirWeb.DashboardMCompanionsTest do
   # dashboards share the count lock (LockTable row 30).
   use PortfolixirWeb.ConnCase, async: false, group: :dashboards
 
-  import ExUnit.CaptureIO
   import Phoenix.LiveViewTest
 
   alias Portfolixir.Actor
@@ -29,19 +28,12 @@ defmodule PortfolixirWeb.DashboardMCompanionsTest do
   alias Portfolixir.Dashboards.Widgets
   alias Portfolixir.Portfolios
   alias PortfolixirWeb.Format
+  alias PortfolixirWeb.ReviewSeedBoard
 
-  @seed "priv/demo/finding_surfaces_seed.exs"
   @kinds ~w(total_value snapshots wealth_key_figures key_figures)
 
   setup %{conn: conn} do
-    conflicts = Code.get_compiler_option(:ignore_module_conflict)
-    Code.put_compiler_option(:ignore_module_conflict, true)
-
-    try do
-      capture_io(fn -> Code.eval_file(@seed) end)
-    after
-      Code.put_compiler_option(:ignore_module_conflict, conflicts)
-    end
+    ReviewSeedBoard.load_seed!()
 
     layout =
       @kinds
@@ -54,7 +46,7 @@ defmodule PortfolixirWeb.DashboardMCompanionsTest do
       Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => "Begleiter", "layout" => layout})
 
     {:ok, view, _html} = live(conn, "/dashboards/#{dashboard.id}?locale=de")
-    render_async(view)
+    ReviewSeedBoard.render_board(view)
     %{doc: view |> render() |> Floki.parse_document!()}
   end
 
