@@ -348,4 +348,44 @@ defmodule PortfolixirWeb.DashboardFullSizeTest do
     assert [_tile] = tiles(view)
     assert pressed.(view) == ["total", "ttwror"]
   end
+
+  # User story (Sprint 41 F3, the rest: plan Lane F, „A full form that is
+  # a size's content (a kind with no section) is arranged as that size is
+  # in the one-column class, its plot at the full size's height“; board
+  # 04 A):
+  # As the operator enlarging a sized widget,
+  # I want its full size as high as its content, nothing of it cut,
+  # so that the full size shows all that the size shows on a phone.
+  #
+  # Acceptance criteria:
+  # - The full size of a sized form („Tops und Flops“ L, „Gesamtwert“ at
+  #   its L) stands on one row of the grid that is as high as its content
+  #   (`--grid-zeile`, the row a „Zeile“ stands on), not on its size's
+  #   fixed rows of 7rem.
+  # - It holds every row its tile holds on the dashboard.
+  # (Its arrangement, nothing cut and its plot's height are the browser's:
+  # `dashboard_widths.js`.)
+  test "a sized full form stands on one row as high as its content", %{conn: conn} do
+    seed()
+    dashboard = dashboard!()
+    {:ok, view, _html} = live(conn, "/dashboards/#{dashboard.id}")
+    render_async(view)
+
+    rows = fn tile -> length(Floki.find(tile, "li, tbody > tr, .widget-row")) end
+    [movers] = Floki.find(doc(view), "#dashboard-grid > [data-widget-kind='movers']")
+
+    for {key, size} <- [{"movers", "L"}, {"total_value", "L"}] do
+      {:ok, view, _html} = live(conn, "/dashboards/#{dashboard.id}?full=#{key}")
+      render_async(view)
+      assert [tile] = tiles(view)
+      assert attr([tile], "data-size") == size
+      assert attr([tile], "style") =~ "--widget-row: 1; --widget-w: 12; --widget-h: 1;", key
+
+      assert attr(Floki.find(doc(view), "#dashboard-grid"), "style") ==
+               "--dashboard-rows: repeat(1, var(--grid-zeile)) [unit];",
+             key
+
+      if key == "movers", do: assert(rows.(tile) == rows.(movers) and rows.(tile) > 0)
+    end
+  end
 end

@@ -98,6 +98,17 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
       states: ["/dashboards/#{states.id}?period=1d"],
       sized: length(starters) + Enum.sum(Enum.map(sizes, &length(&1.layout))),
       sections: ["/" | Enum.map(sections, &section_path/1)] ++ performance_levels(sections),
+      starters: ["/" | Enum.map(sections, &section_path/1)],
+      # The items that offer their full size (Sprint 41 F2): every item on
+      # the five starters that is not a „Zeile“; those whose full form is
+      # one of their sizes (Sprint 41 F3).
+      full:
+        for(
+          template <- Templates.starters(),
+          item <- template.layout,
+          item["size"] not in ~w(row full),
+          do: Widgets.full_form(item["kind"])
+        ),
       levels: length(performance_levels(sections)),
       section_count:
         for(
@@ -506,6 +517,76 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     for id <- victims["scroll"] do
       assert Enum.any?(errors, &(&1 =~ "##{id} " and &1 =~ "scrolls sideways inside its tile")),
              "scroll #{id}"
+    end
+  end
+
+  # User story (Sprint 41 F3, the rest; plan Lane F: „A full form that is
+  # a size's content (a kind with no section) is arranged as that size is
+  # in the one-column class, its plot at the full size's height“;
+  # ADR-0062's amendment of 2026-12-13, the addition of 2026-12-15, point
+  # 6; board ux-design-2026-12-13-sprint41/04 A):
+  # As the operator who enlarges a widget at the desk,
+  # I want its full size to show all its size shows on a phone, as high as
+  # its content, its plot across the width at the full size's height,
+  # so that the full size cuts nothing a phone shows.
+  #
+  # Acceptance criteria:
+  # - Every item on the five starters that offers „Vergrößern“ is opened
+  #   at its full size, from the address its „Vergrößern“ links to.
+  # - Each whose full form is a size (L, XL, M) shows at 1200 px, and on
+  #   the narrowest grid at 834 px, the same slots, figures, rows and
+  #   cells per table column as at 393 px, in the page's Inter and in
+  #   DejaVu Sans.
+  # - At the three widths nothing of it is cut: no part's box leaves a box that
+  #   clips it, the tile included (a line cut with an ellipsis on purpose
+  #   aside), and the tile holds no more than its height.
+  # - Its plot (a course) is 35 % of the tile's width high, at least the
+  #   narrow rule's height (56 %, 160 to 280 px) and at most 480 px.
+  test "a sized full form is arranged as its size is in the one column", %{
+    base_url: base_url,
+    starters: starters,
+    full: full
+  } do
+    result = run!(base_url, "full", [], [], starters)
+    measured = result["measured"]
+    assert result["ok"] == true, result["error"] || inspect(result)
+    assert measured["offered"] == length(full)
+    assert measured["opened"] == length(full)
+    sized = Enum.count(full, &(Widgets.family(&1) != nil))
+    assert measured["sized"] == sized
+    assert measured["compared"] == sized
+    # „Gesamtwert“ L's and „Bitcoin-Zyklus“ XL's plots, at the three
+    # widths in both fonts.
+    assert measured["plots"] == 2 * 3 * 2
+  end
+
+  # User story (the walk's own check for the full size, Sprint 41 F3):
+  # As the maintainer who trusts the walk to hold the full size,
+  # I want a cut full size and a flat plot drawn and seen named,
+  # so that a check that measures nothing cannot pass for one that does.
+  #
+  # Acceptance criteria:
+  # - At 1200 px „Allokation und Drift“'s full size drawn no higher than
+  #   200 px, its overflow hidden: named as cutting its parts and as
+  #   holding more than its height, in both fonts.
+  # - At 1200 px „Gesamtwert“'s plot drawn 100 px high: named against the
+  #   full size's rule, in both fonts.
+  test "the walk names a cut full size and a flat plot", %{base_url: base_url, starters: starters} do
+    result = run!(base_url, "full_attack", [], [], starters)
+    assert result["ok"] == true, inspect(result)
+    %{"victims" => victims, "errors" => errors} = result["caught"]
+
+    for {key, says} <- [{"cut", "cuts "}, {"cut", "px in "}, {"plot", "draws its plot "}] do
+      assert [victim] = victims[key], key
+      [where, id] = String.split(victim, " #")
+
+      for font <- ["Inter", "DejaVu Sans"] do
+        assert Enum.any?(
+                 errors,
+                 &(&1 =~ "#{where} 1200 x 900 (#{font}): ##{id} " and &1 =~ says)
+               ),
+               "#{key} #{says} #{font}: #{inspect(errors)}"
+      end
     end
   end
 
