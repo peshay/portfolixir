@@ -47,8 +47,6 @@ defmodule Portfolixir.Invariants.DisplayedDatesTest do
       "Wealth's from= and to= address values, the popover's own input format (#1432)",
     {"lib/portfolixir_web/live/risk/crash_section.ex", :holdings_link} =>
       "„Im Depot ansehen“: Wealth's from= and to= address values (Sprint 29 C6, F4)",
-    {"lib/portfolixir_web/live/dashboard/movers_card.ex", :wealth_href} =>
-      "„In Vermögen ansehen“: Wealth's from= and to= address values (Sprint 30 T3)",
     # The S32 closing act's UAT, finding 9: the own period dialog's Von and
     # Bis show a stored day through `PortfolixirWeb.DateInput`, DD.MM.YYYY
     # in German; ISO is its English field value and the day it hands on.
