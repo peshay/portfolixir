@@ -15,19 +15,19 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
   The anatomy (DESIGN.md → Amendment 2026-11-19 → the card „Tops und
   Flops“):
 
-    * a head — the heading with its ⓘ, which holds the method, and
-      „View in Wealth →“, Wealth with the contribution's window as a
-      custom range and no `view=` (#1081's rule: a link does not change
-      the view Wealth remembers);
+    * a head — the heading with its ⓘ, which holds the method; the card
+      leads to no other screen (Sprint 41 F4: „Vergrößern“ shows its full
+      size in place);
     * no control of its own: the period above the dashboard drives it,
       and the frame says which window it reads („folgt · 3M → Quartal“;
       board 05 A supersedes the window chips boards 01 and 03 drew inside
       the widget; Sprint 31 D5);
     * one basis line: the view, the window and its dates, the currency;
       where the view Wealth remembers is not the card's, one sentence under
-      it names both, so the link's reader knows Wealth shows another scope
-      (as the wealth card's note does; Sprint 30 closing act, correctness
-      lens, finding 2);
+      it names both, so a reader who opens Wealth from the menu knows its
+      contributions are another scope's (as the wealth card's note does;
+      Sprint 30 closing act, correctness lens, finding 2; kept on purpose
+      by Sprint 41 F4);
     * two columns, „Price return“ first and „Contribution“ beside it, each
       with „Highest“ over „Lowest“ as `.attention-item` rows (name left,
       figure right) and the count of what has no answer under them, on the
@@ -100,7 +100,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
   @doc """
   The widget „Tops und Flops“ (ADR-0062 §12): the Overview's card in the
   widget's frame, its window the item's period (`window`, which the frame
-  names on `data-window`), its link to Wealth in the footer.
+  names on `data-window`).
   """
   def card(assigns) do
     assigns =
@@ -485,8 +485,11 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
     contribution = result.contribution
     listed = contribution.highest ++ contribution.lowest
     empty? = empty?(price) and empty?(contribution)
-    # An empty card links nowhere: Wealth would show nothing either.
-    wealth_href = if(empty?, do: nil, else: wealth_href(contribution.from, contribution.to))
+    # The sentence on Wealth's view is said for a card with a window that
+    # has days; an empty card, or a window with no day, says nothing of
+    # Wealth, whose table would show nothing either.
+    dated? =
+      not empty? and match?(%Date{}, contribution.from) and match?(%Date{}, contribution.to)
 
     %{
       empty?: empty?,
@@ -502,8 +505,7 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
       largest: listed |> Enum.map(&Decimal.abs(&1.contribution)) |> max_decimal(),
       price_largest:
         (price.highest ++ price.lowest) |> Enum.map(&Decimal.abs(&1.return)) |> max_decimal(),
-      wealth_href: wealth_href,
-      wealth_view: wealth_view(wealth_href, active_view, result.view_id, view_name)
+      wealth_view: if(dated?, do: wealth_view(active_view, result.view_id, view_name))
     }
   end
 
@@ -519,25 +521,11 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
 
   defp max_decimal(decimals), do: Enum.max(decimals, Decimal, fn -> Decimal.new(0) end)
 
-  # Wealth with the contribution's window as a custom range (`from=` and
-  # `to=`, the address values Wealth's popover reads), so its table shows
-  # the same contribution; none when the window has no day. No `view=`: a
-  # link from the Overview does not change the view Wealth remembers
-  # (#1081's rule, D-3); `wealth_view/4` says when that view is another.
-  defp wealth_href(%Date{} = from, %Date{} = to),
-    do:
-      "/portfolio?" <>
-        URI.encode_query([{"from", Date.to_iso8601(from)}, {"to", Date.to_iso8601(to)}])
-
-  defp wealth_href(_from, _to), do: nil
-
   # Where the view Wealth remembers is not the card's, one sentence names
   # both, as the wealth card's note does (Sprint 30 closing act, correctness
-  # lens, finding 2): the link opens Wealth on that view, so its table
-  # shows that scope's contributions. None without a link.
-  defp wealth_view(nil, _active_view, _view_id, _view_name), do: nil
-
-  defp wealth_view(_href, active_view, view_id, view_name) do
+  # lens, finding 2): Wealth, reached by the menu, opens on that view, so
+  # its table shows that scope's contributions, not the card's.
+  defp wealth_view(active_view, view_id, view_name) do
     if (active_view && active_view.id) == view_id,
       do: nil,
       else: wealth_view_sentence(active_view, view_name)

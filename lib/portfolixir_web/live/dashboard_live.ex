@@ -4793,10 +4793,11 @@ defmodule PortfolixirWeb.DashboardLive do
       <%!-- An S says less, not the sentence cut (ADR-0062, amendment of
            2026-12-02, point 5, at every width since the amendment of
            2026-12-03, point 1): these words in its place, the sentence kept
-           for a screen reader and the tooltip; the footer's link opens the
-           same page, so the S keeps one link. An M's footer is the S's (the
-           content table: S, and its companions; Sprint 34 G2), and since
-           Sprint 38 K2 an L's. --%>
+           for a screen reader and the tooltip, and no link of its own: the
+           total's figure opens Wealth, and the foot leads to no other
+           screen (Sprint 41 F4). An M's footer is the S's (the content
+           table: S, and its companions; Sprint 34 G2), and since Sprint 38
+           K2 an L's. --%>
       <span :if={@brief} aria-hidden="true" data-role="wealth-card-excluded-brief"><%= gettext("Not all in the total") %></span>
       <a :if={not @brief} href={@wealth_href} aria-label={gettext("Details in Wealth →")}><%= gettext("Details →") %></a>
     </p>
