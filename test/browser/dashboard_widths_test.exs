@@ -480,8 +480,14 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     # The texts it saw drawn (the S41 closing act, gate lens, finding 3).
     assert measured["seen"] > 0
     assert measured["grid_reads"] == 2 * (section_count + levels * holdings + flat)
-    # The stacked plot at both levels, at the five widths in both fonts.
-    assert measured["stacks"] == levels * 5 * 2
+    # The stacked plot at both levels of the value series, at the five
+    # widths in both fonts (the % series draws lines, held by the
+    # arrangement below).
+    assert measured["stacks"] == 2 * 5 * 2
+    # „Wertentwicklung“'s arrangement (the S41 closing act, gate lens,
+    # finding 2): on every read of „Bestände“, at the four widths of the
+    # walk and, at a level, at 1440 px too, in both fonts.
+    assert measured["arranged"] == (1 * 4 + levels * 5) * 2
   end
 
   # User story (the walk's own check for the sections, Sprint 41 N1):
@@ -522,8 +528,10 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     end
 
     # Sprint 41 F3: a stacked plot's table set beside it at 1200 px, at
-    # each level, in both fonts.
-    assert length(victims["beside"]) == 2
+    # each level, in both fonts; the S41 closing act, gate lens, finding 2:
+    # at the default level too, and at each level of the % series (lines,
+    # which `stackRules` leaves to the arrangement).
+    assert length(victims["beside"]) == 5
 
     for victim <- victims["beside"], font <- ["Inter", "DejaVu Sans"] do
       [label, "#" <> id] = String.split(victim, " ")
@@ -699,6 +707,9 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     assert measured["opens"] == length(full) * 2
     assert measured["taps"] > measured["closes"]
     assert measured["seen"] > 0
+    # Every full size's arrangement (the S41 closing act, gate lens,
+    # finding 2), at the four widths in both fonts.
+    assert measured["arranged"] == length(full) * 4 * 2
   end
 
   # User story (the walk's own check for the full size, Sprint 41 F3):
@@ -736,7 +747,12 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
           {"scaled", "393 x 852", "holds a text under 12 px"},
           # Finding 1: a tile clipped by `clip-path`, a list by `contain`.
           {"clipped", "1200 x 900", "cuts "},
-          {"contained", "1200 x 900", "cuts "}
+          {"contained", "1200 x 900", "cuts "},
+          # Finding 2: the parts and blocks side by side at 834 px.
+          {"halves", "834 x 1112", "sets its list beside its list"},
+          {"bands", "834 x 1112", "beside its plot"},
+          {"columns", "834 x 1112", "not its width"},
+          {"shares", "834 x 1112", "sets its table beside its plot"}
         ] do
       assert [victim] = victims[key], key
       [where, id] = String.split(victim, " #")
@@ -817,18 +833,22 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
 
   # „Bestände“ again with „Wertentwicklung“ at the levels „Kategorien“
   # and „Wertpapiere“ in the value series (Sprint 41 F3): its stacked plot
-  # across the width, its table under it.
+  # across the width, its table under it; and at both levels in the %
+  # series (TTWROR), its lines and their table (the S41 closing act, gate
+  # lens, finding 2), the series chosen first, whatever the last visit
+  # left.
   defp performance_levels(sections) do
     {_key, holdings} = List.keyfind(sections, "holdings", 0)
     path = "/dashboards/#{holdings.id}"
     section = "#dashboard-performance-section"
 
-    for {level, n} <- [{"Kategorien", 2}, {"Wertpapiere", 3}] do
+    for {series, suffix} <- [{2, ""}, {1, "-TTWROR"}],
+        {level, n} <- [{"Kategorien", 2}, {"Wertpapiere", 3}] do
       %{
         path: path,
-        label: path <> "#" <> level,
+        label: path <> "#" <> level <> suffix,
         clicks: [
-          section <> " [data-role='chart-series'] button:nth-child(2)",
+          section <> " [data-role='chart-series'] button:nth-child(#{series})",
           section <> " [data-role='performance-level'] button:nth-child(#{n})"
         ]
       }

@@ -2406,6 +2406,95 @@ function stackRules(page, at, { full = false } = {}) {
   );
 }
 
+// The arrangement of a full size and of the section „Wertentwicklung“
+// (the S41 closing act, gate lens, finding 2; ADR-0062's amendment of
+// 2026-12-13, the addition of 2026-12-15, point 6: a full form is arranged
+// as its size is in the one column, its parts one under another; a plot's
+// table or list under the plot). Answers {errors, measured}.
+//
+// - Its blocks — every plot (`.chart-plot`, `.chart-frame`,
+//   `.stack-figure__chart`, `.widget-cycle__plot`, `.sunburst-figure`,
+//   `.drift-shares`), table and list (`table`, `ul`, `ol`, `dl`) of its
+//   body, the outermost of each nest, a screen reader's 1 px box left out
+//   — stand one under another: no two share a line (their vertical
+//   extents overlap by more than SLACK). Every pair is held, so two lists
+//   side by side („Höchste“ beside „Niedrigste“) are named as a plot beside
+//   its table is.
+// - At its full size (`full`), its parts: the tile's drawn children in
+//   the flow and, where one is the wide form (`.widget__wide`), that
+//   form's — the two levels a kind's full form puts its slots on (a figure
+//   and its line straight in the tile, or in the wide form as „Gesamtwert“
+//   does; „Allokation und Drift“'s bars, table and rows in it). Each spans
+//   its parent's content width (± SLACK) and starts below the one before.
+//   A slot nested deeper is a part's own business, held by the blocks.
+function arrangeRules(page, at, { full = false } = {}) {
+  return page.evaluate(
+    ({ at, full, slack }) => {
+      const errors = [];
+      let measured = 0;
+      const PLOTS = ".chart-plot, .chart-frame, .stack-figure__chart, .widget-cycle__plot, .sunburst-figure, .drift-shares";
+      const BLOCKS = PLOTS + ", table, ul, ol, dl";
+      const drawn = (e) => {
+        if (e.getClientRects().length === 0 || !e.checkVisibility({ visibilityProperty: true })) return false;
+        const r = e.getBoundingClientRect();
+        return r.width > 1 && r.height > 1;
+      };
+      const what = (e) => (e.matches(PLOTS) ? "plot" : e.matches("table") ? "table" : "list") + " " + e.localName + (e.classList[0] ? "." + e.classList[0] : "");
+      const tiles = [...document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget")].filter((t) =>
+        full ? t.dataset.full === "true" : t.dataset.widgetKind === "performance" && t.dataset.size === "row"
+      );
+      for (const tile of tiles) {
+        if (!drawn(tile)) continue;
+        measured += 1;
+        const name = at + ": #" + tile.id + " (" + tile.dataset.widgetKind + " " + tile.dataset.size + (full ? ", full" : "") + ")";
+        const blocks = [...tile.querySelectorAll(BLOCKS)].filter(
+          (b) =>
+            drawn(b) &&
+            !b.closest(".widget__head, .widget__foot, [data-role='widget-menu'], details.metric-tooltip, .widget__edit, .widget__sizes") &&
+            !(b.parentElement && b.parentElement.closest(BLOCKS) && tile.contains(b.parentElement.closest(BLOCKS)))
+        );
+        for (let i = 0; i < blocks.length; i++) {
+          for (let j = i + 1; j < blocks.length; j++) {
+            const a = blocks[i].getBoundingClientRect();
+            const b = blocks[j].getBoundingClientRect();
+            const shared = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+            if (shared > slack) {
+              const [first, second] = blocks[i].matches(PLOTS) || !blocks[j].matches(PLOTS) ? [blocks[i], blocks[j]] : [blocks[j], blocks[i]];
+              errors.push(name + " sets its " + what(second).split(" ")[0] + " beside its " + what(first).split(" ")[0] + " (" + what(second) + " and " + what(first) + " share " + Math.round(shared) + " px of their height)");
+            }
+          }
+        }
+        if (!full) continue;
+        const partsOf = (parent) =>
+          [...parent.children].filter((c) => {
+            const cs = getComputedStyle(c);
+            return cs.display !== "none" && cs.position !== "absolute" && cs.position !== "fixed" && c.getBoundingClientRect().height >= 0.5;
+          });
+        const level = (parent) => {
+          const cs = getComputedStyle(parent);
+          const pr = parent.getBoundingClientRect();
+          const left = pr.left + parent.clientLeft + parseFloat(cs.paddingLeft);
+          const width = parent.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+          let above = null;
+          for (const part of partsOf(parent)) {
+            const q = part.getBoundingClientRect();
+            const label = part.localName + (part.classList[0] ? "." + part.classList[0] : "") + (part.dataset.slot ? "[" + part.dataset.slot + "]" : "");
+            if (Math.abs(q.left - left) > slack || Math.abs(q.width - width) > slack) {
+              errors.push(name + "'s part " + label + " spans " + Math.round(q.left - left) + " to " + Math.round(q.right - left) + " px of the " + Math.round(width) + " px it stands in, not its width");
+            }
+            if (above && q.top < above.bottom - slack) errors.push(name + "'s part " + label + " starts " + Math.round(above.bottom - q.top) + " px above the bottom of the part before it");
+            above = q;
+          }
+          return partsOf(parent);
+        };
+        for (const part of level(tile)) if (part.classList.contains("widget__wide")) level(part);
+      }
+      return { errors, measured };
+    },
+    { at, full, slack: SLACK }
+  );
+}
+
 // A name longer than the line in a section's pairs (the S41 closing act,
 // group N, finding 3; plan D-5's „a name longer than the tile“): in every
 // section table drawn as rows, the first named pair's label becomes a
@@ -2512,6 +2601,9 @@ async function sectionWalk(browser, starters, { hook = null } = {}) {
         const stacks = await stackRules(page, at);
         errors.push(...stacks.errors);
         measured.stacks = (measured.stacks || 0) + stacks.measured;
+        const arranged = await arrangeRules(page, at);
+        errors.push(...arranged.errors);
+        measured.arranged = (measured.arranged || 0) + arranged.measured;
         if (size === SECTION_GRID) measured.grid_reads += m.tiles.length;
         else if (size === SECTION_DESK) measured.desk_reads = (measured.desk_reads || 0) + m.tiles.length;
         else {
@@ -2625,16 +2717,23 @@ async function sectionAttack(browser, starters) {
       for (const [k, id] of Object.entries(await markUnseen(page, order))) (victims[k] = victims[k] || []).push(label + " #" + id);
       return;
     }
-    // Sprint 41 F3: at 1200 px a stacked plot's table set beside it.
+    // Sprint 41 F3: at 1200 px a stacked plot's table set beside it; the
+    // S41 closing act, gate lens, finding 2: at the default level the
+    // plot's table („Daten als Tabelle“) set beside it in a column of
+    // 560 px, and at a level of the % series its lines' table beside them.
     if (width === 1200) {
       const beside = await attackStyle(
         page,
-        "[data-walk-attack='beside'] { grid-template-columns: minmax(0, 1fr) 20rem !important; }",
+        "[data-walk-attack='beside'] { grid-template-columns: minmax(0, 1fr) 20rem !important; } [data-walk-attack='beside-figure'] { display: grid !important; grid-template-columns: minmax(0, 1fr) 560px !important; align-items: start !important; } [data-walk-attack='beside-figure'] > .perf-table-disclosure { grid-column: 2 !important; grid-row: 1 / span 3 !important; }",
         () => {
-          const body = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget.widget--row .stack-figure__body");
-          if (!body) return null;
-          body.setAttribute("data-walk-attack", "beside");
-          return body.closest(".dashboard-widget").id;
+          const tile = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget[data-widget-kind='performance'].widget--row");
+          if (!tile) return null;
+          const body = tile.querySelector(".stack-figure__body");
+          const figure = tile.querySelector(".perf-figure:not(.stack-figure)");
+          if (body) body.setAttribute("data-walk-attack", "beside");
+          else if (figure) figure.setAttribute("data-walk-attack", "beside-figure");
+          else return null;
+          return tile.id;
         }
       );
       if (beside) (victims.beside = victims.beside || []).push(label + " #" + beside);
@@ -2910,6 +3009,9 @@ async function fullWalk(browser, starters, { hook = null } = {}) {
         const stacks = await stackRules(page, at, { full: true });
         errors.push(...stacks.errors);
         measured.stacks += stacks.measured;
+        const arranged = await arrangeRules(page, at, { full: true });
+        errors.push(...arranged.errors);
+        measured.arranged = (measured.arranged || 0) + arranged.measured;
         fileSections(sigs, where, font.name, size.width, m);
         measured.reads += m.tiles.length;
         measured.seen = (measured.seen || 0) + m.tiles.reduce((n, t) => n + t.seen, 0);
@@ -2958,6 +3060,45 @@ async function fullAttack(browser, starters) {
         return tile.id;
       });
       if (scaled) victims.scaled = [where + " #" + scaled];
+    }
+    // The S41 closing act, gate lens, finding 2: at 834 px „Tops und
+    // Flops“' halves side by side, „Bitcoin-Zyklus“' bands beside its
+    // picture, „Gesamtwert“'s parts in two columns, and „Allokation und
+    // Drift“'s share bars beside its table.
+    if (width === 834) {
+      const arranged = await attackStyle(
+        page,
+        [
+          "[data-walk-attack='halves'] { display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; }",
+          "[data-walk-attack='bands'] { display: grid !important; grid-template-columns: 16rem minmax(0, 1fr) !important; }",
+          "[data-walk-attack='bands'] > .widget-cycle__bands { flex-direction: column !important; }",
+          "[data-walk-attack='columns'] { display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; }",
+          "[data-walk-attack='shares'] { display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; align-items: start !important; }",
+          "[data-walk-attack='shares'] > .widget-drift-table { grid-column: 2 !important; grid-row: 1 / span 4 !important; }"
+        ].join("\n"),
+        () => {
+          const tile = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget[data-full='true']");
+          if (!tile) return {};
+          const mark = (key, e) => {
+            if (!e) return {};
+            e.setAttribute("data-walk-attack", key);
+            return { [key]: tile.id };
+          };
+          switch (tile.dataset.widgetKind) {
+            case "movers":
+              return [...tile.querySelectorAll(".movers-l__halves")].reduce((out, e) => ({ ...out, ...mark("halves", e) }), {});
+            case "bitcoin_cycle":
+              return mark("bands", tile.querySelector(".widget-cycle--xl"));
+            case "total_value":
+              return mark("columns", tile);
+            case "allocation_drift":
+              return mark("shares", tile.querySelector(":scope > .widget__wide"));
+            default:
+              return {};
+          }
+        }
+      );
+      for (const [k, id] of Object.entries(arranged)) (victims[k] = victims[k] || []).push(where + " #" + id);
     }
     // The S41 closing act, gate lens, finding 1: at 1200 px
     // „Verkaufsrückblick“ clipped to its left 70 % (`clip-path`), and
