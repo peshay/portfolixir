@@ -13215,6 +13215,10 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
   Nettoflüsse + Ergebnis = heute, and the multiple. Its returns are
   coloured by the percent as displayed (#1149's rule): a TTWROR of
   +0.04 % reads „+0,0%“ and stays uncoloured.
+- **„Allokation“'s switch** („Baum“, „Positionen“ and the tree) takes
+  the line under its title in both narrow classes and starts under it,
+  as „Wertentwicklung“'s does (board 02, rule 4; the S41 closing act,
+  design critic).
 - **A section's own controls are 44 px each way** in both narrow classes,
   as a tile's: a select, a small button, a column's ⓘ, a data note's
   action, a row's name that picks it, „Alle Kennzahlen → Bestände“, „Im
@@ -13337,7 +13341,8 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
   link to Wealth with the period. **„Bitcoin-Zyklus“**, whose foot was its
   one way to its security, links the security's name in its line to the
   chart with the cycles on (`data-role="cycle-security"`), a 44 px target
-  in both narrow classes.
+  in both narrow classes, drawn as the app's inline links are (the
+  accent, underlined; the S41 closing act, design critic).
 - **A note that pointed at a removed link names its page**:
   „Verkaufsrückblick“'s exclusion note ends „Das Nachladen der
   Wechselkurse steht unter „Trades“ im Cashflow“, the facet's label
@@ -13418,7 +13423,11 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
   and sees it named. Mode „agent_mark“: at 390 and 393 px in both fonts
   the agent's mark („· Agent“, `.author-mark`, one piece with its space)
   stands on the line of the word before it; its attack sets it on a line
-  of its own and sees it named.
+  of its own and sees it named. Mode „lines“: „Bitcoin-Zyklus“'
+  security link in the accent and underlined at 1200 and 393 px, and
+  „Allokation“'s switch starting under its title at 393 px; its attack
+  takes the underline and sets the switch at the right, and sees both
+  named.
 - **`test/invariants/no_compact_form_test.exs`**: no registered kind, in
   any size a layout takes, draws a compact form; no file of the web layer
   hands the frame a `<:compact` slot; no rule of `app.css` names one.
