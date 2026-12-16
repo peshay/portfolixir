@@ -21892,6 +21892,16 @@ a.widget__menu-option {
     color: var(--color-danger);
   }
 
+  /* A row has no scroller to pin a column to: the desk's subject column
+     (`.col-subject`, the drift) neither sticks nor draws its seam, an
+     inset line, in a row or in the strip of controls (the S41 closing
+     act, design critic, finding 3). */
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr > .col-subject,
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > thead[data-controls] > tr > th.col-subject {
+    position: static;
+    box-shadow: none;
+  }
+
   /* A name wraps between its words, not inside one. */
   .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr > :first-child {
     -webkit-hyphens: manual;
@@ -22150,6 +22160,16 @@ a.widget__menu-option {
 
   .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > tbody > tr > :is(td, th):is(.is-negative, .decimal-negative) {
     color: var(--color-danger);
+  }
+
+  /* A row has no scroller to pin a column to: the desk's subject column
+     (`.col-subject`, the drift) neither sticks nor draws its seam, an
+     inset line, in a row or in the strip of controls (the S41 closing
+     act, design critic, finding 3). */
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > tbody > tr > .col-subject,
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > thead[data-controls] > tr > th.col-subject {
+    position: static;
+    box-shadow: none;
   }
 
   /* A name wraps between its words, not inside one. */
