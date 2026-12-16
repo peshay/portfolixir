@@ -499,11 +499,16 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
                      closing act, group N, finding 4). --%>
                 <td class="num" data-label={pgettext("row pair", "Start (%{currency})", currency: @currency)}><%= Format.money(row.start_value) %></td>
                 <td class="num" data-label={pgettext("row pair", "End (%{currency})", currency: @currency)}><%= Format.money(row.end_value) %></td>
-                <td class="num" data-lead data-lead-label={gettext("TTWROR")}>
+                <%!-- `data-none`: a lead or a pair that says nothing, a
+                     dash alone (a period without its return, a row before
+                     a late benchmark's first close), which the row form
+                     does not draw, as the drift table marks its own (the
+                     S41 closing act). --%>
+                <td class="num" data-lead data-lead-label={gettext("TTWROR")} data-none={is_nil(row.ttwror)}>
                   <%= if row.ttwror, do: "#{signed_percent(row.ttwror)}%", else: "—" %>
                 </td>
                 <td class="num" data-label={pgettext("row pair", "Flows (%{currency})", currency: @currency)}><%= Format.money(row.net_flows) %></td>
-                <td :for={{cell, label} <- Enum.zip(cells, @overlay_labels)} class="num" data-label={label}><.overlay_cell cell={cell} /></td>
+                <td :for={{cell, label} <- Enum.zip(cells, @overlay_labels)} class="num" data-label={label} data-none={not overlay_return?(cell)}><.overlay_cell cell={cell} /></td>
               </tr>
             </tbody>
           </table>
@@ -704,6 +709,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   end
 
   defp overlay_cell(assigns), do: ~H"—"
+
+  defp overlay_return?(%{return: %Decimal{}}), do: true
+  defp overlay_return?(_cell), do: false
 
   # The chart's accessible name carries the drawn benchmarks: the overlay
   # `<title>`s are unreachable inside `role="img"`.

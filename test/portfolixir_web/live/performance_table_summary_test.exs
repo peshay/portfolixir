@@ -305,4 +305,35 @@ defmodule PortfolixirWeb.PerformanceTableSummaryTest do
     [wealth, _dashboard] = both_tables(german, bench)
     assert {"11.2025", _ttwror, "0,0%", "ab 28.11.2025"} = Enum.at(benchmark_rows(wealth), -2)
   end
+
+  # User story (the S41 closing act, gate lens, design case 7):
+  # As the operator who reads „Daten als Tabelle“ beside a late benchmark
+  # on a phone,
+  # I want a row before the benchmark's first close to draw no pair with
+  # a lone „—“,
+  # so that a pair always says something, as the drift table's rows do.
+  #
+  # Acceptance criteria:
+  # - On the dashboard's section, every pair or lead of the table that
+  #   reads nothing or a dash alone (October's benchmark, before its
+  #   first close) is marked `data-none`, which the row form does not
+  #   draw, and every one marked reads nothing.
+  test "a late benchmark's pair before its first close is marked data-none", %{conn: conn} do
+    bench = late_benchmark_world()
+    [_wealth, dashboard] = both_tables(conn, bench)
+
+    # Two finds: Floki's `:is()` matches its last selector only.
+    doc = Floki.parse_fragment!(dashboard)
+    cells = Floki.find(doc, "tbody td[data-label]") ++ Floki.find(doc, "tbody td[data-lead]")
+
+    assert cells != []
+
+    for cell <- cells do
+      empty = String.trim(Floki.text(cell)) in ["", "—"]
+      marked = Floki.attribute(cell, "data-none") != []
+      assert empty == marked, "a cell reading #{inspect(Floki.text(cell))}, data-none: #{marked}"
+    end
+
+    assert Enum.count(cells, &(Floki.attribute(&1, "data-none") != [])) == 1
+  end
 end

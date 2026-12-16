@@ -13198,7 +13198,7 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
 | „Beitrag je Position“ (`contribution`) | Wealth's contribution table, `data-rows="wide"` | the contribution; the sum's row its sum | „Anfang“, „Flüsse“, „Erträge“, „Kosten“, „Ende“; the rows no position owns as rows, their dashes `data-none` |
 | „Größte Einzelpositionen“ (`top_holdings`) | the holdings | the weight | the asset class, the value and the threshold mark, without names |
 | „Eigene Regeln“ (`own_rules`) | the findings | the state mark | „Gemessen“, „Grenze“; the rule's words under its name |
-| „Wertentwicklung“ (`performance`, „Zeile“) | „Daten als Tabelle“ | the period's return, named „TTWROR“ | „Anfang (EUR)“, „Ende (EUR)“, „Flüsse (EUR)“ in the base currency, as the head names them; each benchmark's return |
+| „Wertentwicklung“ (`performance`, „Zeile“) | „Daten als Tabelle“ | the period's return, named „TTWROR“ | „Anfang (EUR)“, „Ende (EUR)“, „Flüsse (EUR)“ in the base currency, as the head names them; each benchmark's return; a benchmark's dash before its first close and a period's missing return `data-none` (the S41 closing act) |
 | „Wertentwicklung“ at „Kategorien“ and „Wertpapiere“ | the stack's legend table | the band's value (its share in the privacy mode) | „Anteil“, „Veränd.“ |
 | „Wertentwicklung“, the % series at a level | the lines' legend | the line's return | — |
 | „Allokation“ (`allocation`) | the drift table; the flat worklist | the drift (the actual weight where no plan steers) | „Wert“, „Ist“, „Soll“; a position's empty „Soll“, „Nicht zugeordnet“'s dashes, a drift that is a lone dash and cash's category `data-none` (the S41 closing act); a „Soll“ that tells a screen reader „kein Ziel“ stays |
