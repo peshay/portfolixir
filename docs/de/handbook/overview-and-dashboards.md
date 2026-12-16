@@ -157,7 +157,7 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   Widgets im Layout
   (`settings.period`, ein Schreibvorgang im Journal, wie ihn ein Agent mit
   `PUT /api/v1/dashboards/<id>` speichern würde) und erscheint in der
-  Akzentfarbe, **📌 Max**, damit eine festgelegte Zahl nie als die
+  Akzentfarbe, **Max** hinter einer kleinen Stecknadel, damit eine festgelegte Zahl nie als die
   der Leiste gelesen wird. **Folgt dem Dashboard (…)** im selben Menü hebt
   sie auf. Die Vorlage ist nur lesend: Ihr Menü bietet stattdessen
   **Anpassen**. Wurde das Dashboard anderswo geändert, seit die Seite es

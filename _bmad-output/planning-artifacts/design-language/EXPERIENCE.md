@@ -1230,7 +1230,8 @@ where they differ.
   the kind's periods, and a pick stores the pin in the item's
   `settings.period` (one stored write, journaled as every write is);
   „Folgt dem Dashboard (1J)“ removes it. A pinned widget is marked in the
-  accent, „📌 eigener: Max“, so a pinned figure is never read as the
+  accent, „eigener: Max“ after a drawn pin (Sprint 41 K1: the app's own
+  glyph, not the emoji), so a pinned figure is never read as the
   selector's; a period change above it leaves it as it is. A template is
   read-only: its menu offers „Anpassen“ instead, which copies it first.
 - **A widget that lacks the period translates it** by its kind's stated
@@ -1246,7 +1247,7 @@ where they differ.
   other eight kinds take none (the registry's `period: :none`).
   „Gesamtwert“ takes performance's rule, because its S form's line under
   the total is the performance read's change for its period („folgt ·
-  3M“ over „TTWROR · 3M“; pinned, „📌 eigener: Max“ over „TTWROR ·
+  3M“ over „TTWROR · 3M“; pinned, „eigener: Max“ after the pin over „TTWROR ·
   Max“).
 - **Under 600 px** the selector is a strip of its own row that the thumb
   swipes sideways, its chips 44 px tall; „Max“ is always reachable, and
