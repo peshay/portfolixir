@@ -777,7 +777,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
                     <td class="num" data-label={gettext("Value")}><%= Format.money(position.market_value) %></td>
                     <.actual_cell has_plan={@allocation.has_plan}><%= Format.percent(position.weight) %>%</.actual_cell>
                     <%= if @allocation.has_plan do %>
-                      <td class="num" data-label={gettext("Target")}>
+                      <%!-- `data-none`: a pair that says nothing, an
+                           empty target or a lone dash, is not drawn in
+                           the row form (the S41 closing act, group N,
+                           finding 5). --%>
+                      <td class="num" data-label={gettext("Target")} data-none={is_nil(position.target_weight)}>
                         <%!-- The position's own SOLL (ADR-0030 slice 2a);
                              blank without one, as before. --%>
                         <%= if position.target_weight do %>
@@ -791,6 +795,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
                           drift_negative_class(position.drift_value)
                         ]}
                         data-lead
+                        data-none={is_nil(position.drift_value)}
                       >
                         <%= if position.drift_value do %>
                           <%= Format.money(position.drift_value) %>
@@ -882,8 +887,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
                   <%= Format.percent(@allocation.unassigned.actual_weight) %>%
                 </.actual_cell>
                 <%= if @allocation.has_plan do %>
-                  <td class="num" data-label={gettext("Target")}>—</td>
-                  <td class="num" data-lead>—</td>
+                  <td class="num" data-label={gettext("Target")} data-none>—</td>
+                  <td class="num" data-lead data-none>—</td>
                 <% end %>
               </tr>
               <%= if MapSet.member?(@expanded, :unassigned) do %>
@@ -896,7 +901,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
                     <td class="num" data-label={gettext("Value")}><%= Format.money(position.market_value) %></td>
                     <.actual_cell has_plan={@allocation.has_plan}><%= Format.percent(position.weight) %>%</.actual_cell>
                     <%= if @allocation.has_plan do %>
-                      <td class="num" data-label={gettext("Target")}>
+                      <td class="num" data-label={gettext("Target")} data-none={is_nil(position.target_weight)}>
                         <%= if position.target_weight do %>
                           <%= Format.percent(position.target_weight) %>%
                         <% else %>
@@ -910,6 +915,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
                           drift_negative_class(position.drift_value)
                         ]}
                         data-lead
+                        data-none={is_nil(position.drift_value)}
                       >
                         <%= if position.drift_value do %>
                           <%= Format.money(position.drift_value) %>
@@ -1017,7 +1023,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
                   </span>
                   <.position_soll_chips position={entry} />
                 </td>
-                <td data-label="">
+                <td data-label="" data-none={entry.cash?}>
                   <%!-- #875: cash is never "unassigned" — it has its own
                        target and its own drift; its cell is empty like any
                        cell without a value. --%>
@@ -1050,6 +1056,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
                       drift_negative_class(entry.drift_value)
                     ]}
                     data-lead
+                    data-none={is_nil(entry.drift_value) and is_nil(rebalance_hint_parts(entry.rebalance_quantity))}
                   >
                     <%= if entry.drift_value do %>
                       <%= Format.money(entry.drift_value) %>

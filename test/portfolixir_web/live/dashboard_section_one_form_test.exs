@@ -525,7 +525,7 @@ defmodule PortfolixirWeb.DashboardSectionOneFormTest do
     end
   end
 
-  describe "a table's head in the row form (the S41 closing act, group N)" do
+  describe "the row form's head and its dashes (the S41 closing act, group N)" do
     # A depot with cash, two securities filed into two categories of an
     # own tree and one filed nowhere; a plan putting 40 % on each
     # category, so the plan allocates 80 % and the drift measures against
@@ -659,6 +659,75 @@ defmodule PortfolixirWeb.DashboardSectionOneFormTest do
 
       refute block =~ ~r/table\[data-rows(="wide")?\] > thead \{\s*display: none;/,
              "the row form drops a table's head with display: none"
+    end
+
+    # The pairs and leads of a `data-rows` table: every one that says
+    # nothing („“ or a dash alone) is marked `data-none`, and every one
+    # marked says nothing.
+    defp dashes_marked!(doc, widget) do
+      # Two selectors, not `:is(…)`: Floki reads only the last selector
+      # of an `:is` list, which left the labelled cells unchecked (the
+      # closing act's gate lens).
+      cells =
+        Floki.find(
+          doc,
+          widget <>
+            " table[data-rows] tbody td[data-label], " <>
+            widget <> " table[data-rows] tbody td[data-lead]"
+        )
+
+      assert cells != []
+
+      for cell <- cells do
+        empty = text(cell) in ["", "—"]
+        marked = Floki.attribute(cell, "data-none") != []
+        assert empty == marked, "a cell reading #{inspect(text(cell))}, data-none: #{marked}"
+      end
+
+      Enum.count(cells, &(Floki.attribute(&1, "data-none") != []))
+    end
+
+    # User story (the S41 closing act, group N, the correctness lens's
+    # finding 5, S3):
+    # As the operator who reads the drift on a phone,
+    # I want a row to draw no empty „Soll“ pair and no lone dash,
+    # so that a pair always says something, as „Beitrag je Position“'s
+    # rows do.
+    #
+    # Acceptance criteria:
+    # - In the drift table, each category expanded, „Nicht zugeordnet“
+    #   included, and in the flat worklist, every pair or lead that reads
+    #   nothing or a dash alone (a position without its own target, the
+    #   unassigned bucket's target and drift, cash's category) is marked
+    #   `data-none`, which the row form does not draw; a cell that says
+    #   „no target“ to a screen reader is not marked.
+    test "an empty pair and a lone dash are marked data-none in the drift table and the worklist",
+         %{conn: conn} do
+      view = allocation_view(conn)
+      widget = "#dashboard-allocation"
+
+      for id <-
+            view
+            |> render()
+            |> Floki.parse_document!()
+            |> Floki.attribute(
+              widget <> " [data-role='toggle-positions']",
+              "phx-value-category-id"
+            ) do
+        view
+        |> element(
+          widget <> " button[data-role='toggle-positions'][phx-value-category-id='#{id}']"
+        )
+        |> render_click()
+      end
+
+      doc = view |> render() |> Floki.parse_document!()
+      assert Floki.find(doc, widget <> " [data-role='allocation-position']") != []
+      assert dashes_marked!(doc, widget) > 0
+
+      view |> element(widget <> " [data-role='allocation-mode-flat']") |> render_click()
+      doc = view |> render() |> Floki.parse_document!()
+      assert dashes_marked!(doc, widget) > 0
     end
   end
 end
