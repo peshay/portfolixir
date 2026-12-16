@@ -13390,7 +13390,14 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
   counts „Vergrößern“ among a tile's 44 px targets in the narrow classes.
   Its attacks hide a column, drop a row, scroll a table, hide a control
   of a section's body and set the table beside its plot, and see each
-  named.
+  named. A figure, a row or a cell counts only where a reader sees its
+  text (the S41 closing act, gate lens, finding 3): drawn, its colour not
+  transparent, at least 10 % opaque, its words a box of 1 x 1 px or more,
+  and the element the window shows at their centre its own (nothing
+  clipped away, covered, off the window or stacked under another); its
+  attacks draw a column transparent, clipped, at 0 px and skipped, a
+  list's rows faint and stacked, and figures under an `::after`, and see
+  each named.
 - **`test/browser/dashboard_widths.js`**, mode „full“ (Sprint 41 F5):
   every full size the five starters offer, eleven, opened from the address
   its „Vergrößern“ links to, at 393, 700, 834 and 1200 px in both fonts,
@@ -13400,8 +13407,9 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
   the full size's height; in the narrow classes the text floor and the
   44 px targets, „Verkleinern“ included. It names how many it opened and
   compared. Its attacks cap a full size's height, flatten a plot, set a
-  table beside its plot and drop a figure at one width, and see each
-  named.
+  table beside its plot and drop a figure at one width, and draw text no
+  reader sees (companions transparent, rows faint, rows stacked), and see
+  each named; a text counts as the sections' walk counts it.
 - **`test/browser/section_rows.js`** (`section_rows_test.exs`; the S41
   closing act, design critic): mode „colours“, on the four section
   starters, „Wertentwicklung“ at both levels (the section and the full
