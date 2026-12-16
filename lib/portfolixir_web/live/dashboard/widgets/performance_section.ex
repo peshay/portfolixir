@@ -172,6 +172,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   attr(:action, :string, required: true, doc: "the page the GET form is sent to")
   attr(:id, :string, default: "benchmark-picker")
 
+  attr(:kept, :list,
+    default: [],
+    doc: "the page address's other pairs, `{name, value}`, sent again as hidden inputs"
+  )
+
   @doc """
   The benchmark picker (ADR-0046 §4): a plain GET form the BenchmarkScope
   plug remembers in the session and a cookie, sent to the page it stands
@@ -225,6 +230,16 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
         <%!-- The empty entry marks an explicit choice, so a form
              submitted with nothing ticked clears the selection. --%>
         <input type="hidden" name="benchmark[]" value="" />
+        <%!-- The closing act of Sprint 41 (group F, finding 1): the
+             address's other pairs (the full size, the period, the
+             scope), so „Anwenden“ reloads the page the operator is on. --%>
+        <input
+          :for={{name, value} <- @kept}
+          type="hidden"
+          name={name}
+          value={value}
+          data-role="benchmark-kept"
+        />
         <%!-- The closing act (#1416): the chosen securities in the
              address's order, so „Anwenden“ keeps it for the boxes
              still ticked (`PortfolixirWeb.BenchmarkScope`). --%>
@@ -788,6 +803,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   attr(:card, :any, required: true, doc: "nil while the read runs, :error, or `read/2`'s answer")
   attr(:state, :map, required: true, doc: "%{mode, level} of this widget")
   attr(:action, :string, required: true, doc: "the dashboard's address, for the picker")
+  attr(:kept, :list, default: [], doc: "the address's other pairs, kept by the picker")
   attr(:scope_label, :string, default: nil)
 
   @doc "The section „Performance“ as a dashboard widget at „Zeile“."
@@ -842,6 +858,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
           benchmarks={@benchmarks}
           groups={benchmark_groups(@benchmarks)}
           action={@action}
+          kept={@kept}
         />
       </:controls>
       <:shared>
