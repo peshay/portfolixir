@@ -180,7 +180,11 @@ defmodule PortfolixirWeb.DashboardLive do
         edit_note: nil,
         edit_name_error: nil,
         delete_preview: nil,
-        catalogue_open: false
+        catalogue_open: false,
+        # Sprint 41 F2: the item the address names at its full size
+        # (`?full=`), and the one the page draws so (nil: the grid).
+        full: nil,
+        full_shown: nil
       )
       |> assign_widget_reads()
       # #828 (design pick D3-A): the due dates, read synchronously — the
@@ -212,13 +216,15 @@ defmodule PortfolixirWeb.DashboardLive do
       board ->
         {socket, scope_id} = resolve_scope(socket, board, params)
         {period, kept?} = address_period(params, socket, board)
+        shown = socket.assigns.full_shown
 
         socket =
           socket
-          |> assign(period: period, pin_error: nil)
+          |> assign(period: period, pin_error: nil, full: full_param(params))
           |> say_dropped_edit(board)
           |> first_arrival(Map.has_key?(params, "period"))
           |> show(board, scope_id)
+          |> full_changed(shown)
           |> open_requested_edit(params, uri)
 
         # A switch from one dashboard to another on this page keeps the
@@ -269,6 +275,77 @@ defmodule PortfolixirWeb.DashboardLive do
       pairs -> uri.path <> "?" <> URI.encode_query(pairs)
     end
   end
+
+  # --- S41 F2 begin ---
+  # The full size (ADR-0062's addition of 2026-12-15, point 6; board 04 A):
+  # the address names the item by its full key (`Widget.full_key/1`), its
+  # kind and id suffix, as `?full=performance-2`; a value that names no
+  # item of the layout, or a „Zeile“, opens the dashboard as it is.
+  defp full_param(%{"full" => key}) when is_binary(key) and key != "", do: key
+  defp full_param(_params), do: nil
+
+  # `address` with `?full=` set to `key`, or dropped for nil, its other
+  # pairs kept in their order (the period, the scope).
+  defp with_full(address, key) do
+    uri = URI.parse(address || "/")
+
+    kept =
+      (uri.query || "")
+      |> URI.query_decoder()
+      |> Enum.reject(fn {name, _value} -> name == "full" end)
+
+    case kept ++ if(key, do: [{"full", key}], else: []) do
+      [] -> uri.path || "/"
+      pairs -> (uri.path || "/") <> "?" <> URI.encode_query(pairs)
+    end
+  end
+
+  # The full size opened or left by an address on the same dashboard: the
+  # items are the full one or the grid's again, the reads it needs start
+  # (each only once, `read/4`), and the focus goes to „Verkleinern“ on the
+  # way in, to the item's „Vergrößern“ on the way back.
+  defp full_changed(socket, before) do
+    case assign_items(socket) do
+      %{assigns: %{full_shown: ^before}} = socket ->
+        socket
+
+      socket ->
+        socket |> start_movers() |> start_widget_reads() |> full_focus(before)
+    end
+  end
+
+  defp full_focus(socket, before) do
+    case {before, socket.assigns.full_shown} do
+      {_before, key} when is_binary(key) ->
+        push_event(socket, "dashboard-edit-focus", %{ids: ["widget-full-close-" <> key]})
+
+      # An S tile on the 12-column grid draws no icon in its head (its
+      # menu holds „Vergrößern“): the focus goes to its ⋯ there.
+      {key, nil} when is_binary(key) ->
+        push_event(socket, "dashboard-edit-focus", %{
+          ids: ["widget-full-open-" <> key, "widget-menu-" <> key]
+        })
+
+      _none ->
+        socket
+    end
+  end
+
+  # The items at the full size: the one the address names, alone, where
+  # the layout holds it and it is no „Zeile“ (`Widget.full_item/1`); else
+  # the grid's.
+  defp full_view(items, nil), do: {items, nil}
+
+  defp full_view(items, key) do
+    with %{} = item <- Enum.find(items, &(Widget.full_key(&1) == key)),
+         %{} = full <- Widget.full_item(item) do
+      {[full], key}
+    else
+      _none -> {items, nil}
+    end
+  end
+
+  # --- S41 F2 end ---
 
   # --- S32 T4 begin ---
   # A star: the quick choice takes the period or lets it go, stored under
@@ -664,12 +741,13 @@ defmodule PortfolixirWeb.DashboardLive do
     layout = if edit, do: edit.layout, else: board.layout
     items = Widget.items(layout, assigns.scope_id, assigns.views)
 
-    items =
+    # Sprint 41 F2: never at the full size while the edit mode is open.
+    {items, full_shown} =
       if edit,
-        do: Enum.map(items, &editing(&1, edit, assigns[:edit_note])),
-        else: items
+        do: {Enum.map(items, &editing(&1, edit, assigns[:edit_note])), nil},
+        else: full_view(items, Map.get(assigns, :full))
 
-    assign(socket, :items, items)
+    assign(socket, items: items, full_shown: full_shown)
   end
 
   # An item in the edit mode: its key and sizes, whether the last step
@@ -1585,6 +1663,22 @@ defmodule PortfolixirWeb.DashboardLive do
 
   def handle_event("period_menu_key", _params, socket), do: {:noreply, socket}
 
+  # Sprint 41 F2: Esc at the full size returns as „Verkleinern“ does,
+  # unless it closes the period menu, its dialog or a delete's preview
+  # first (each answers its own Esc).
+  def handle_event(
+        "full_escape",
+        %{"key" => "Escape"},
+        %{assigns: %{full_shown: key} = a} = socket
+      )
+      when is_binary(key) do
+    if a.period_menu or a.period_dialog != nil or a.delete_preview != nil,
+      do: {:noreply, socket},
+      else: {:noreply, push_patch(socket, to: with_full(a.page_address, nil))}
+  end
+
+  def handle_event("full_escape", _params, socket), do: {:noreply, socket}
+
   def handle_event("quick_toggle", %{"period" => key}, socket) when is_binary(key) do
     if Periods.key?(key), do: quick_toggle(socket, key), else: {:noreply, socket}
   end
@@ -2224,6 +2318,7 @@ defmodule PortfolixirWeb.DashboardLive do
   # gone from the page); with the catalogue open, to its first entry.
   defp start_edit(socket, dashboard, catalogue_open) do
     edit = Edit.start(dashboard)
+    socket = leave_full(socket)
 
     focus =
       case {catalogue_open, Edit.reading_keys(edit)} do
@@ -2241,6 +2336,17 @@ defmodule PortfolixirWeb.DashboardLive do
     )
     |> assign_items()
     |> push_event("dashboard-edit-focus", %{ids: focus})
+  end
+
+  # Sprint 41 F2: the edit mode opened from the full size draws every
+  # widget, and the address drops `full`, so „Fertig“ comes back to the
+  # grid rather than to a full size the edit may have moved.
+  defp leave_full(%{assigns: %{full: nil}} = socket), do: socket
+
+  defp leave_full(socket) do
+    socket
+    |> assign(full: nil, full_shown: nil)
+    |> push_patch(to: with_full(socket.assigns.page_address, nil), replace: true)
   end
 
   # „Leer beginnen“ on „Neues Dashboard“ opens the new dashboard with
@@ -2560,6 +2666,16 @@ defmodule PortfolixirWeb.DashboardLive do
       page_subtitle={gettext("Local portfolio tracking")}
     >
       <div id="dashboard-workspace" class="workspace-page">
+        <%!-- Sprint 41 F2: Esc at the full size, bound before the period
+             menu's own Esc (the page's first), so an Esc that closes the
+             menu finds it still open and leaves the full size alone. --%>
+        <span
+          :if={@full_shown}
+          id="dashboard-full-escape"
+          hidden
+          phx-window-keydown="full_escape"
+          phx-key="Escape"
+        ></span>
         <.dashboard_bar
           :if={@board}
           board={@board}
@@ -3100,10 +3216,16 @@ defmodule PortfolixirWeb.DashboardLive do
         data-role="dashboard-grid"
         phx-hook="DashboardEdit"
         data-editing={to_string(not is_nil(@edit))}
+        data-full={@full_shown}
         aria-busy={if MapSet.size(@reads) > 0, do: "true"}
       >
         <.widget
-          :for={item <- periods(@items, @period, @board, @saved_periods)}
+          :for={
+            item <-
+              @items
+              |> periods(@period, @board, @saved_periods)
+              |> full_hrefs(@page_address, @edit, @full_shown)
+          }
           item={item}
           period={item.period}
           {widget_assigns(assigns)}
@@ -3119,6 +3241,22 @@ defmodule PortfolixirWeb.DashboardLive do
   # widget receives it as `period` (nil for a kind that takes none).
   defp periods(items, period, board, saved),
     do: Enum.map(items, &Widget.with_period(&1, period, is_nil(board.template), saved))
+
+  # Sprint 41 F2: each item's way into its full size (`full_href`), or at
+  # the full size the way back (`close_href`), the page's address with
+  # `?full=` set or dropped; none in the edit mode, and none for a
+  # „Zeile“, which is its full size already.
+  defp full_hrefs(items, _address, %Edit{}, _shown), do: items
+
+  defp full_hrefs([item], address, nil, shown) when is_binary(shown),
+    do: [Map.put(item, :close_href, with_full(address, nil))]
+
+  defp full_hrefs(items, address, nil, _shown) do
+    Enum.map(items, fn
+      %{size: "row"} = item -> item
+      item -> Map.put(item, :full_href, with_full(address, Widget.full_key(item)))
+    end)
+  end
 
   defp widget_assigns(assigns) do
     Map.take(assigns, [
