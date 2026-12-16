@@ -13138,7 +13138,11 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
      with one („Eigene Regeln“);
   2. **the pairs**: every cell marked `data-label="‹Spalte›"` on the lines
      under the first, the column's name muted before its value, 15 px,
-     each pair whole, as many lines as they need. A cell with
+     each pair whole, as many lines as they need; a pair wider than its
+     line (a long user-entered name: a benchmark's full name as its
+     label, a category's as its value) wraps within itself, its label
+     between its words, while the figure after the label stays unbroken
+     (the S41 closing act). A cell with
      `data-label=""` stands among the pairs without a name, where its
      value names itself (the asset class and the value of „Größte
      Einzelpositionen“, a crash window's kind, a snapshot's scope); a cell
@@ -13352,7 +13356,9 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
   cells per table column and every control of its body shown and visible
   (the S41 closing act; „Allokation & Ziele“ read again with its flat
   worklist, „Bestände“ with „Kurs“ and „Marktwert“ picked in
-  „Positionen“); at 393 and 700 px nothing scrolls sideways or
+  „Positionen“; at 393 px a long synthetic name set in each section
+  table's pairs stays in its pair and its tile); at 393 and 700 px
+  nothing scrolls sideways or
   leaves its tile, no text under 12 px, every target 44 px, no head's word
   broken; at 834 px nothing in a tile scrolls sideways. 16 sections, none
   excused, no baseline. It reads „Bestände“ again at each level of

@@ -21814,9 +21814,15 @@ a.widget__menu-option {
     text-align: end;
   }
 
+  /* A pair is whole on its line; one wider than the line (a long
+     user-entered name: a benchmark's full name as its label, a category's
+     as its value) wraps within itself, its label between its words and a
+     word too long for the line anywhere, while the figure after the label
+     stays unbroken (the S41 closing act, group N, finding 3). */
   .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr > [data-label] {
     order: 3;
     flex: 0 1 auto;
+    max-width: 100%;
     color: var(--color-text);
     white-space: nowrap;
   }
@@ -21825,12 +21831,26 @@ a.widget__menu-option {
     content: attr(data-label);
     margin-right: 4px;
     color: var(--color-text-muted);
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   /* A pair its value names itself („Aktie“, „9.443,50 EUR“, a mark): on
-     the pairs' line, without a name before it. */
+     the pairs' line, without a name before it; a name as its value wraps
+     as a label does. */
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr > [data-label=""] {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
   .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr > [data-label=""]::before {
     content: none;
+  }
+
+  /* „Positionen“' depot stays one line, cut past 7rem, whole in its
+     title (issue 1366), as at the desk. */
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr > [data-label=""] .cell-depot {
+    white-space: nowrap;
   }
 
   .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr > [colspan] {
@@ -22030,9 +22050,15 @@ a.widget__menu-option {
     text-align: end;
   }
 
+  /* A pair is whole on its line; one wider than the line (a long
+     user-entered name: a benchmark's full name as its label, a category's
+     as its value) wraps within itself, its label between its words and a
+     word too long for the line anywhere, while the figure after the label
+     stays unbroken (the S41 closing act, group N, finding 3). */
   .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > tbody > tr > [data-label] {
     order: 3;
     flex: 0 1 auto;
+    max-width: 100%;
     color: var(--color-text);
     white-space: nowrap;
   }
@@ -22041,10 +22067,18 @@ a.widget__menu-option {
     content: attr(data-label);
     margin-right: 4px;
     color: var(--color-text-muted);
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   /* A pair its value names itself („Aktie“, „9.443,50 EUR“, a mark): on
-     the pairs' line, without a name before it. */
+     the pairs' line, without a name before it; a name as its value wraps
+     as a label does. */
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > tbody > tr > [data-label=""] {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
   .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > tbody > tr > [data-label=""]::before {
     content: none;
   }

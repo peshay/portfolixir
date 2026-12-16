@@ -450,6 +450,10 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   700, 834, 1200 and 1440 px its table under its stacked plot, both
   #   across the figure's width, the plot 35 % of its width high, at least
   #   the narrow rule's height (56 %, 160 to 280 px) and at most 480 px.
+  # - The S41 closing act, group N, finding 3: at 393 px a name longer
+  #   than the line in a section's pairs (a benchmark's full name as a
+  #   pair's label, a category's in a pair without one, set by the walk
+  #   whatever the seed names) stays in its tile, in both fonts.
   # - The S41 closing act, group N, finding 2: „Bestände“ is read with
   #   „Kurs“ and „Marktwert“ picked in „Positionen“ beside its defaults,
   #   each with its notes, the levels with the defaults.
@@ -472,6 +476,7 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     assert measured["sections"] == section_count + levels * holdings + flat
     assert measured["cells"] > 0
     assert measured["taps"] > 0
+    assert measured["long_names"] > 0
     assert measured["grid_reads"] == 2 * (section_count + levels * holdings + flat)
     # The stacked plot at both levels, at the five widths in both fonts.
     assert measured["stacks"] == levels * 5 * 2
