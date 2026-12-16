@@ -13204,7 +13204,7 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
 | „Allokation“ (`allocation`) | the drift table; the flat worklist | the drift (the actual weight where no plan steers) | „Wert“, „Ist“, „Soll“; a position's empty „Soll“, „Nicht zugeordnet“'s dashes, a drift that is a lone dash and cash's category `data-none` (the S41 closing act); a „Soll“ that tells a screen reader „kein Ziel“ stays |
 | „Vergleich gegen einen Snapshot“ (`snapshot_comparison`) | the weekly table | the frozen value, named „Eingefrorener Wert“ | „Eingefrorene Rendite“, „Echte Rendite“ |
 | „Snapshot-Liste“ (`snapshot_list`) | the snapshots | the as-of date | the scope, without a name |
-| „Positionen“ (`positions`) | the positions | the market value, else the quantity where the value is not picked | the depot without a name, then every other picked column named by its head, in the picker's order |
+| „Positionen“ (`positions`) | the positions | the market value, else the quantity where the value is not picked | the depot without a name, then every other picked column named by its head, in the picker's order; rows under 440 px up to three picked columns, under 820 px for four to six (`data-rows="wide"`), under 1340 px for seven to eleven (`data-rows="wider"`; the S41 closing act) |
 | „Verrechnungskonten“ (`cash_accounts`) | the accounts | the balance and its currency | — |
 | „Crashes“ (`crash_section`) | the windows | the decline | „Hoch“, „Tief“, „Erholt“, „Lücke, Tage“, the kind |
 | „Anlageklassen-Obergrenzen“ (`asset_class_limits`) | the correlations | the correlation | „Beobachtungen“ |
@@ -13368,6 +13368,18 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
   cell). „Größte Einzelpositionen“' pairs carry no name, as the board
   draws them. „Positionen“' third line is the picked columns' pairs, in
   the picker's order after the depot.
+- **„Positionen“ is rows on a wider tile the more columns are picked**
+  (the S41 closing act, gate lens, design case 6; D-4): board 02 draws
+  the table as rows under 440 px only, but all eleven columns of its
+  picker take 1164 px (1188 in DejaVu Sans), so the table scrolled
+  sideways in its tile up to 1200 px and left it at 700 px. The server
+  marks the table by the count of picked columns: up to three rows under
+  440 px, four to six under 820 px (`data-rows="wide"`, „Beitrag je
+  Position“'s class), seven to eleven under 1340 px (`data-rows="wider"`).
+  The widest k columns take, with the tile's inset of 38 px, up to 415,
+  769 and 1245 px at 700 px in DejaVu Sans, so no pick scrolls sideways
+  at any width; a pick of seven or more is rows at the desk of 1200 px
+  as well, where its table would not fit.
 
 ### The gates
 
@@ -13379,7 +13391,8 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
   cells per table column and every control of its body shown and visible
   (the S41 closing act; „Allokation & Ziele“ read again with its flat
   worklist, „Bestände“ with „Kurs“ and „Marktwert“ picked in
-  „Positionen“; at 393 px a long synthetic name set in each section
+  „Positionen“ and again with all eleven of its picker's columns; at
+  393 px a long synthetic name set in each section
   table's pairs stays in its pair and its tile); at 393 and 700 px
   nothing scrolls sideways or
   leaves its tile, no text under 12 px, every target 44 px, no head's word

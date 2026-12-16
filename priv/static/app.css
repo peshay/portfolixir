@@ -22244,5 +22244,216 @@ a.widget__menu-option {
     font-size: 12px;
     font-weight: 700;
   }
+
+  /* „Positionen“ with four to six picked columns (the S41 closing act,
+     design case 6): its depot on one line and a cell's note under its
+     pair's figure, as under 440 px. */
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > tbody > tr > [data-label=""] .cell-depot {
+    white-space: nowrap;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > tbody > tr > td .cell-note {
+    margin-left: 0;
+    white-space: normal;
+  }
+}
+
+/* A table whose picked columns need more than a tile under 1340 px has
+   (`data-rows="wider"`: „Positionen“ with seven to eleven of its picker's
+   columns, which take up to 1245 px with the tile's inset in DejaVu Sans;
+   the S41 closing act, gate lens, design case 6) is rows there, as a
+   table is under 440 px (rule 1 of board 02, the block above), so it
+   scrolls sideways nowhere. Four to six take up to 769 px and are rows
+   under 820 px (`data-rows="wide"`). */
+@container dashboard (width < 1342px) {
+  .dashboard-grid > .dashboard-widget.widget--row .data-table-wrapper:has(> table[data-rows="wider"]) {
+    overflow: visible;
+    border: 0;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wider"],
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wider"] > tbody {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    background: none;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wider"] > thead,
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wider"] > thead[data-controls] > tr > th:not(:has(button, a[href], summary, input, select)) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wider"] > thead[data-controls] {
+    position: static;
+    display: block;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wider"] > thead[data-controls] > tr {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    column-gap: 12px;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wider"] > thead[data-controls] > tr > th {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: 15px;
+    white-space: nowrap;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wider"] > thead[data-controls] .table-sort {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wider"] > tbody > tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 12px;
+    row-gap: 2px;
+    min-height: 44px;
+    padding: var(--space-2) 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wider"] > tbody > tr::after {
+    content: "";
+    order: 2;
+    flex: 1 0 100%;
+    height: 0;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wider"] > tbody > tr > :is(td, th) {
+    display: block;
+    order: 4;
+    flex: 1 0 100%;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--color-text-muted);
+    font-size: 15px;
+    font-weight: 400;
+    text-align: start;
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wider"] > tbody > tr:not(:has(> [data-name])) > :is(td, th):first-child,
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wider"] > tbody > tr > [data-name] {
+    order: 0;
+    flex: 1 1 0;
+    color: var(--color-text);
+    font-size: 16px;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wider"] > tbody > tr > [data-lead] {
+    order: 1;
+    flex: 0 0 auto;
+    max-width: 100%;
+    margin-left: auto;
+    color: var(--color-text);
+    font-size: 16px;
+    font-weight: 600;
+    text-align: end;
+  }
+
+  /* A leading figure whose meaning its row does not say („TTWROR“ in
+     „Daten als Tabelle“, „Eingefrorener Wert“ in the snapshot
+     comparison) names itself as the hidden head named it, muted before
+     it (`data-lead-label`; the S41 closing act, group N, finding 4). */
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wider"] > tbody > tr > [data-lead][data-lead-label]::before {
+    content: attr(data-lead-label);
+    margin-right: 4px;
+    color: var(--color-text-muted);
+    font-size: 15px;
+    font-weight: 400;
+  }
+
+  /* A pair is whole on its line; one wider than the line (a long
+     user-entered name: a benchmark's full name as its label, a category's
+     as its value) wraps within itself, its label between its words and a
+     word too long for the line anywhere, while the figure after the label
+     stays unbroken (the S41 closing act, group N, finding 3). */
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wider"] > tbody > tr > [data-label] {
+    order: 3;
+    flex: 0 1 auto;
+    max-width: 100%;
+    color: var(--color-text);
+    white-space: nowrap;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wider"] > tbody > tr > [data-label]::before {
+    content: attr(data-label);
+    margin-right: 4px;
+    color: var(--color-text-muted);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  /* A pair its value names itself („Aktie“, „9.443,50 EUR“, a mark): on
+     the pairs' line, without a name before it; a name as its value wraps
+     as a label does. */
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wider"] > tbody > tr > [data-label=""] {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wider"] > tbody > tr > [data-label=""]::before {
+    content: none;
+  }
+
+  /* „Positionen“' depot stays one line, cut past 7rem, whole in its
+     title (issue 1366), as at the desk. */
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wider"] > tbody > tr > [data-label=""] .cell-depot {
+    white-space: nowrap;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wider"] > tbody > tr > [colspan] {
+    order: 0;
+    flex: 1 1 100%;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wider"] > tbody > tr > [data-none] {
+    display: none;
+  }
+
+  /* A name wraps between its words, not inside one. */
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wider"] > tbody > tr > :first-child {
+    -webkit-hyphens: manual;
+    hyphens: manual;
+  }
+
+  /* A cell's note („Handelspreis · 03.03.2025“, „kein Preis · nicht in der
+     Summe“) stands under its pair's figure, inside the row: the 9 rem the
+     table lets it reach left under its neighbour
+     (`.holdings-positions-table td.num .cell-note`) is the table's, not a
+     row's, and it wraps between its words (the S41 closing act, group N,
+     finding 2). */
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wider"] > tbody > tr > td .cell-note {
+    margin-left: 0;
+    white-space: normal;
+  }
 }
 /* --- S41 N end --- */

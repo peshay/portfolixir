@@ -100,6 +100,7 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
       sized: length(starters) + Enum.sum(Enum.map(sizes, &length(&1.layout))),
       sections:
         ["/" | Enum.map(sections, &section_entry/1)] ++
+          [every_column(sections)] ++
           performance_levels(sections) ++ [allocation_flat(sections)],
       starters: ["/" | Enum.map(sections, &section_path/1)],
       # The items that offer their full size (Sprint 41 F2): every item on
@@ -473,13 +474,14 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     measured = result["measured"]
     assert result["ok"] == true, result["error"] || inspect(result)
     holdings = length(Templates.fetch("holdings") |> elem(1) |> Map.fetch!(:layout))
-    assert measured["sections"] == section_count + levels * holdings + flat
+    # „Bestände“ read again with every column of „Positionen“ picked.
+    assert measured["sections"] == section_count + holdings + levels * holdings + flat
     assert measured["cells"] > 0
     assert measured["taps"] > 0
     assert measured["long_names"] > 0
     # The texts it saw drawn (the S41 closing act, gate lens, finding 3).
     assert measured["seen"] > 0
-    assert measured["grid_reads"] == 2 * (section_count + levels * holdings + flat)
+    assert measured["grid_reads"] == 2 * (section_count + holdings + levels * holdings + flat)
     # The stacked plot at both levels of the value series, at the five
     # widths in both fonts (the % series draws lines, held by the
     # arrangement below).
@@ -487,7 +489,7 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     # „Wertentwicklung“'s arrangement (the S41 closing act, gate lens,
     # finding 2): on every read of „Bestände“, at the four widths of the
     # walk and, at a level, at 1440 px too, in both fonts.
-    assert measured["arranged"] == (1 * 4 + levels * 5) * 2
+    assert measured["arranged"] == (2 * 4 + levels * 5) * 2
   end
 
   # User story (the walk's own check for the sections, Sprint 41 N1):
@@ -530,8 +532,9 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     # Sprint 41 F3: a stacked plot's table set beside it at 1200 px, at
     # each level, in both fonts; the S41 closing act, gate lens, finding 2:
     # at the default level too, and at each level of the % series (lines,
-    # which `stackRules` leaves to the arrangement).
-    assert length(victims["beside"]) == 5
+    # which `stackRules` leaves to the arrangement); the default level is
+    # read twice, „Bestände“ with every column of „Positionen“ picked too.
+    assert length(victims["beside"]) == 6
 
     for victim <- victims["beside"], font <- ["Inter", "DejaVu Sans"] do
       [label, "#" <> id] = String.split(victim, " ")
@@ -830,6 +833,25 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   end
 
   defp section_entry(section), do: section_path(section)
+
+  # „Bestände“ again with all eleven columns of „Positionen“'s picker
+  # picked (the S41 closing act, gate lens, design case 6; plan D-5's
+  # case): the table needs more than the tile up to 1200 px and turns to
+  # its rows where its columns do not fit, so nothing scrolls sideways.
+  defp every_column(sections) do
+    {_key, holdings} = List.keyfind(sections, "holdings", 0)
+    path = "/dashboards/#{holdings.id}"
+
+    columns =
+      Positions.default_columns() ++
+        ~w(isin wkn currency avg_cost latest_price market_value unrealized_pnl_abs unrealized_pnl_pct)
+
+    %{
+      path: path,
+      label: path <> "#every-column",
+      storage: %{Positions.storage_key() => Jason.encode!(columns)}
+    }
+  end
 
   # „Bestände“ again with „Wertentwicklung“ at the levels „Kategorien“
   # and „Wertpapiere“ in the value series (Sprint 41 F3): its stacked plot
