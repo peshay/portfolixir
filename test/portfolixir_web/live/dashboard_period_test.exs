@@ -301,7 +301,7 @@ defmodule PortfolixirWeb.DashboardPeriodTest do
   #   menu for the widget with the vocabulary's keys (Sprint 32 T5), and
   #   „Folgt dem Dashboard (3M)“.
   # - A pin is stored in the item's `settings.period` by one journaled
-  #   replace under the UI's actor; the widget says „📌 eigener: Max“ in
+  #   replace under the UI's actor; the widget says „eigener: Max“ in
   #   the accent and keeps it when the top bar changes.
   # - A pinned Tops und Flops reads its own window.
   # - Unpinning stores the item without the pin and the widget follows.
@@ -346,18 +346,18 @@ defmodule PortfolixirWeb.DashboardPeriodTest do
     assert [%{operation: :create}, %{operation: :update, actor_type: :owner_ui}] =
              Journal.list_entries(resource_type: "dashboard") |> Enum.sort_by(& &1.id)
 
-    assert tag_text(view, "performance") == "📌 eigener: Max"
+    assert tag_text(view, "performance") == "eigener: Max"
     assert tag_state(view, "performance") == "pinned"
     assert has_element?(view, "[data-widget-kind='performance'] .widget__period--pinned")
 
     pick(view, "1w")
-    assert tag_text(view, "performance") == "📌 eigener: Max"
+    assert tag_text(view, "performance") == "eigener: Max"
     assert tag_text(view, "movers") == "folgt · 1W → Woche"
 
     pin(view, "movers", "1m")
     render_async(view)
     assert stored_settings(dashboard.id, "movers") == %{"period" => "1m"}
-    assert tag_text(view, "movers") == "📌 eigener: 1M → Monat"
+    assert tag_text(view, "movers") == "eigener: 1M → Monat"
     assert has_element?(view, "#dashboard-movers[data-window='month']")
 
     view
@@ -378,7 +378,7 @@ defmodule PortfolixirWeb.DashboardPeriodTest do
   # Acceptance criteria:
   # - It follows the top bar: „folgt · 3M“ over „TTWROR · 3M“.
   # - Its ⋯ menu offers the eight periods; a pin is stored in its settings,
-  #   the head says „📌 eigener: Max“ and the line „TTWROR · Max“, and a
+  #   the head says „eigener: Max“ and the line „TTWROR · Max“, and a
   #   change of the top bar leaves both.
   test "„Gesamtwert“ at S follows the period, and a pin moves its change line", %{conn: conn} do
     seed()
@@ -399,12 +399,12 @@ defmodule PortfolixirWeb.DashboardPeriodTest do
     pin(view, "total_value", "max")
     render_async(view)
     assert stored_settings(dashboard.id, "total_value") == %{"period" => "max"}
-    assert tag_text(view, "total_value") == "📌 eigener: Max"
+    assert tag_text(view, "total_value") == "eigener: Max"
     assert line.() =~ "TTWROR · Max"
 
     pick(view, "1w")
     render_async(view)
-    assert tag_text(view, "total_value") == "📌 eigener: Max"
+    assert tag_text(view, "total_value") == "eigener: Max"
     assert line.() =~ "TTWROR · Max"
   end
 
@@ -465,7 +465,7 @@ defmodule PortfolixirWeb.DashboardPeriodTest do
 
     assert stored_settings(dashboard.id, "performance") == %{}
     assert stored_settings(dashboard.id, "movers") == %{"period" => "1w"}
-    assert tag_text(view, "movers") == "📌 eigener: 1W → Woche"
+    assert tag_text(view, "movers") == "eigener: 1W → Woche"
     assert tag_text(view, "performance") == "folgt · 1J"
     assert has_element?(view, "[data-role='period-pin-status']", "anderswo geändert")
 

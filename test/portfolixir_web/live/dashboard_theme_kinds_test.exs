@@ -28,8 +28,8 @@ defmodule PortfolixirWeb.DashboardThemeKindsTest do
   # that is not there.
   #
   # Acceptance criteria:
-  # - Two „Crash-Chart“ widgets: the XL one „folgt · 1J“, the L one „📌
-  #   eigener: 1M“; with no crash benchmark both say „Kein
+  # - Two „Crash-Chart“ widgets: the XL one „folgt · 1J“, the L one „eigener:
+  #   1M“ after the drawn pin (Sprint 41 K1); with no crash benchmark both say „Kein
   #   Crash-Benchmark gewählt“ and draw no chart.
   test "„Crash-Chart“ follows the period or its pin, and says when no benchmark is chosen",
        %{conn: conn} do

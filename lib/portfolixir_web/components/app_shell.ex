@@ -1288,6 +1288,7 @@ defmodule PortfolixirWeb.AppShell do
   attr(:name, :atom, required: true)
   attr(:size, :integer, default: 16)
   attr(:class, :string, default: nil)
+  attr(:rest, :global)
 
   # raw/1 renders path literals fixed at compile time, chosen by the icon's
   # atom name: every icon_paths/1 clause, the catch-all for an unknown name
@@ -1307,6 +1308,7 @@ defmodule PortfolixirWeb.AppShell do
       stroke-linejoin="round"
       class={@class}
       aria-hidden="true"
+      {@rest}
     ><%= Phoenix.HTML.raw(icon_paths(@name)) %></svg>
     """
   end
@@ -1489,6 +1491,12 @@ defmodule PortfolixirWeb.AppShell do
   defp icon_paths(:logout),
     do:
       ~s(<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/>)
+
+  # A pinned period (Sprint 41 K1; ADR-0062's amendment of 2026-12-13, the
+  # addition of 2026-12-15): a push pin, its head and its needle, in place
+  # of the pin emoji the widget's period mark drew; the house 24×24 idiom.
+  defp icon_paths(:pin),
+    do: ~s(<path d="M9 3h6"/><path d="M10 3v6l-3 4h10l-3-4V3"/><path d="M12 13v8"/>)
 
   defp icon_paths(_), do: ~s(<circle cx="12" cy="12" r="5"/>)
 end

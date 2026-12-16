@@ -16317,7 +16317,8 @@ a.widget-row:hover .widget-row__label {
 }
 
 /* The widget's period mark on the head's line (board 05 A; Sprint 32 L1,
-   board 07 ②, 1): „1J“ outlined, „📌 Max“ in the accent so a pinned
+   board 07 ②, 1): „1J“ outlined, „Max“ after a drawn pin (Sprint 41 K1)
+   in the accent so a pinned
    figure is never read as the top bar's. The words „folgt ·“ and
    „eigener:“ are a screen reader's and the tooltip's; a kind without a
    period draws no mark. */
@@ -16338,6 +16339,14 @@ a.widget-row:hover .widget-row__label {
   background: var(--color-accent-soft);
   color: var(--color-accent);
   font-weight: 700;
+}
+
+/* The pin (Sprint 41 K1): the stroke set's glyph at 12 px in the mark's
+   own colour, on the figures' baseline, a hair before the period. */
+.widget__period-pin {
+  display: inline-block;
+  margin-right: 3px;
+  vertical-align: -1px;
 }
 
 

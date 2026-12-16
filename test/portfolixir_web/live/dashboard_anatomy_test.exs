@@ -93,7 +93,8 @@ defmodule PortfolixirWeb.DashboardAnatomyTest do
   #   tooltip, for a tile too narrow for it), the ⓘ, the period mark, the
   #   widget's switch and the ⋯ menu; nothing of the head stands outside
   #   it.
-  # - The period mark shows the period alone („1Y“; pinned „📌 Max“); the
+  # - The period mark shows the period alone („1Y“; pinned „Max“ after a
+  #   pin drawn in the app's stroke set, not the emoji: Sprint 41 K1); the
   #   words „follows ·“ and „own:“ stay for a screen reader and in its
   #   tooltip, so the mark reads as before to an agent or a test.
   test "the head holds title, ⓘ, the period mark, the switch and ⋯ on one line" do
@@ -128,8 +129,13 @@ defmodule PortfolixirWeb.DashboardAnatomyTest do
       )
 
     [mark] = Floki.find(pinned, "[data-role='widget-period']")
-    assert visible(mark) == "📌 Max"
-    assert Floki.text(mark) =~ "own: Max"
+    assert visible(mark) == "Max"
+    assert Floki.text(mark) == "own: Max"
+    # The pin is the stroke set's glyph, 12 px, hidden from a screen
+    # reader as the emoji was (K1).
+    assert [svg] = Floki.find(mark, "svg[data-icon='pin']")
+    assert Floki.attribute(svg, "aria-hidden") == ["true"]
+    assert Floki.attribute(svg, "width") == ["12"]
   end
 
   # User story (board 07 ②, 6 and 7: „Warnung als Zeile“, „Fuß, eine
