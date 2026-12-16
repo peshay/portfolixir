@@ -2048,7 +2048,7 @@ msgid "Set balance"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/movers_card.ex:569
-#: lib/portfolixir_web/live/dashboard/widget.ex:302
+#: lib/portfolixir_web/live/dashboard/widget.ex:303
 #: lib/portfolixir_web/live/portfolio_live.ex:3391
 #: lib/portfolixir_web/live/securities_live.ex:8109
 #, elixir-autogen
@@ -2056,7 +2056,7 @@ msgid "YTD"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/movers_card.ex:570
-#: lib/portfolixir_web/live/dashboard/widget.ex:303
+#: lib/portfolixir_web/live/dashboard/widget.ex:304
 #: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:372
 #: lib/portfolixir_web/live/portfolio_live.ex:3392
 #: lib/portfolixir_web/live/securities_live.ex:8110
@@ -2064,21 +2064,21 @@ msgstr ""
 msgid "1Y"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:304
+#: lib/portfolixir_web/live/dashboard/widget.ex:305
 #: lib/portfolixir_web/live/portfolio_live.ex:3393
 #: lib/portfolixir_web/live/securities_live.ex:8111
 #, elixir-autogen
 msgid "3Y"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:305
+#: lib/portfolixir_web/live/dashboard/widget.ex:306
 #: lib/portfolixir_web/live/portfolio_live.ex:3394
 #: lib/portfolixir_web/live/securities_live.ex:8112
 #, elixir-autogen
 msgid "5Y"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:306
+#: lib/portfolixir_web/live/dashboard/widget.ex:307
 #: lib/portfolixir_web/live/portfolio_live.ex:3395
 #: lib/portfolixir_web/live/securities_live.ex:8113
 #, elixir-autogen
@@ -10707,21 +10707,21 @@ msgstr ""
 msgid "The security has no currency."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:299
+#: lib/portfolixir_web/live/dashboard/widget.ex:300
 #: lib/portfolixir_web/live/sale_hindsight_section.ex:950
 #: lib/portfolixir_web/live/securities_live.ex:8106
 #, elixir-autogen, elixir-format
 msgid "1M"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:300
+#: lib/portfolixir_web/live/dashboard/widget.ex:301
 #: lib/portfolixir_web/live/sale_hindsight_section.ex:951
 #: lib/portfolixir_web/live/securities_live.ex:8107
 #, elixir-autogen, elixir-format
 msgid "3M"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:301
+#: lib/portfolixir_web/live/dashboard/widget.ex:302
 #: lib/portfolixir_web/live/securities_live.ex:8108
 #, elixir-autogen, elixir-format
 msgid "6M"
@@ -18533,7 +18533,7 @@ msgstr ""
 msgid "Couldn't copy the template."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:744
+#: lib/portfolixir_web/live/dashboard/widget.ex:747
 #: lib/portfolixir_web/live/dashboard_live.ex:2854
 #, elixir-autogen, elixir-format
 msgid "Customize"
@@ -18592,12 +18592,12 @@ msgstr ""
 msgid "shipped, read-only"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:297
+#: lib/portfolixir_web/live/dashboard/widget.ex:298
 #, elixir-autogen, elixir-format
 msgid "1D"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:298
+#: lib/portfolixir_web/live/dashboard/widget.ex:299
 #, elixir-autogen, elixir-format
 msgid "1W"
 msgstr ""
@@ -18607,33 +18607,33 @@ msgstr ""
 msgid "Couldn't store the widget's period."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:734
-#: lib/portfolixir_web/live/dashboard/widget.ex:758
+#: lib/portfolixir_web/live/dashboard/widget.ex:737
+#: lib/portfolixir_web/live/dashboard/widget.ex:761
 #, elixir-autogen, elixir-format
 msgid "Follows the dashboard (%{period})"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:731
+#: lib/portfolixir_web/live/dashboard/widget.ex:734
 #, elixir-autogen, elixir-format
 msgid "This widget has no period."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:355
+#: lib/portfolixir_web/live/dashboard/widget.ex:356
 #, elixir-autogen, elixir-format
 msgid "follows · %{period}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:352
+#: lib/portfolixir_web/live/dashboard/widget.ex:353
 #, elixir-autogen, elixir-format
 msgid "no period"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:358
+#: lib/portfolixir_web/live/dashboard/widget.ex:359
 #, elixir-autogen, elixir-format
 msgid "own: %{period}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:747
+#: lib/portfolixir_web/live/dashboard/widget.ex:750
 #, elixir-autogen, elixir-format
 msgid "A template is read-only; only its copy takes a period of its own per widget."
 msgstr ""
@@ -19102,7 +19102,7 @@ msgctxt "widget kind"
 msgid "Tax allowance"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:225
+#: lib/portfolixir_web/live/dashboard/widget.ex:226
 #, elixir-autogen, elixir-format
 msgctxt "widget size"
 msgid "Full"
@@ -19244,20 +19244,20 @@ msgstr ""
 msgid "Load the stored version"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:624
-#: lib/portfolixir_web/live/dashboard/widget.ex:626
+#: lib/portfolixir_web/live/dashboard/widget.ex:627
+#: lib/portfolixir_web/live/dashboard/widget.ex:629
 #, elixir-autogen, elixir-format
 msgid "Move %{widget}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:613
-#: lib/portfolixir_web/live/dashboard/widget.ex:614
+#: lib/portfolixir_web/live/dashboard/widget.ex:616
+#: lib/portfolixir_web/live/dashboard/widget.ex:617
 #, elixir-autogen, elixir-format
 msgid "Move %{widget} down"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:602
-#: lib/portfolixir_web/live/dashboard/widget.ex:603
+#: lib/portfolixir_web/live/dashboard/widget.ex:605
+#: lib/portfolixir_web/live/dashboard/widget.ex:606
 #, elixir-autogen, elixir-format
 msgid "Move %{widget} up"
 msgstr ""
@@ -19269,13 +19269,13 @@ msgstr ""
 msgid "No changes to save."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:636
-#: lib/portfolixir_web/live/dashboard/widget.ex:637
+#: lib/portfolixir_web/live/dashboard/widget.ex:639
+#: lib/portfolixir_web/live/dashboard/widget.ex:640
 #, elixir-autogen, elixir-format
 msgid "Remove %{widget}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:691
+#: lib/portfolixir_web/live/dashboard/widget.ex:694
 #, elixir-autogen, elixir-format
 msgid "Size of %{widget}"
 msgstr ""
@@ -19382,13 +19382,13 @@ msgstr ""
 msgid "Categories ±%{pp} pp or more off their target weight, at every tree level."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:473
+#: lib/portfolixir_web/live/dashboard/widget.ex:474
 #, elixir-autogen, elixir-format
 msgid "About “%{widget}”"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:723
-#: lib/portfolixir_web/live/dashboard/widget.ex:724
+#: lib/portfolixir_web/live/dashboard/widget.ex:726
+#: lib/portfolixir_web/live/dashboard/widget.ex:727
 #, elixir-autogen, elixir-format
 msgid "Menu for “%{widget}”"
 msgstr ""
@@ -19465,7 +19465,7 @@ msgstr[1] ""
 msgid "Last step undone"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:670
+#: lib/portfolixir_web/live/dashboard/widget.ex:673
 #, elixir-autogen, elixir-format
 msgid "Undo"
 msgstr ""
@@ -19480,37 +19480,37 @@ msgstr ""
 msgid "Result · %{period}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:308
+#: lib/portfolixir_web/live/dashboard/widget.ex:309
 #, elixir-autogen, elixir-format
 msgctxt "period"
 msgid "Last month"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:310
+#: lib/portfolixir_web/live/dashboard/widget.ex:311
 #, elixir-autogen, elixir-format
 msgctxt "period"
 msgid "Last quarter"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:311
+#: lib/portfolixir_web/live/dashboard/widget.ex:312
 #, elixir-autogen, elixir-format
 msgctxt "period"
 msgid "Last year"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:315
+#: lib/portfolixir_web/live/dashboard/widget.ex:316
 #, elixir-autogen, elixir-format
 msgctxt "period"
 msgid "Q%{quarter} %{year}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:307
+#: lib/portfolixir_web/live/dashboard/widget.ex:308
 #, elixir-autogen, elixir-format
 msgctxt "period"
 msgid "This month"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:309
+#: lib/portfolixir_web/live/dashboard/widget.ex:310
 #, elixir-autogen, elixir-format
 msgctxt "period"
 msgid "This quarter"
@@ -19522,7 +19522,7 @@ msgctxt "journal kind"
 msgid "Period"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:336
+#: lib/portfolixir_web/live/dashboard/widget.ex:337
 #, elixir-autogen, elixir-format
 msgctxt "period"
 msgid "Own period deleted"
@@ -19688,22 +19688,22 @@ msgstr ""
 msgid "Pin a period for “%{widget}”"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:777
+#: lib/portfolixir_web/live/dashboard/widget.ex:780
 #, elixir-autogen, elixir-format
 msgid "Pin a period …"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:776
+#: lib/portfolixir_web/live/dashboard/widget.ex:779
 #, elixir-autogen, elixir-format
 msgid "Pinned: %{period} — change …"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:286
+#: lib/portfolixir_web/live/dashboard/widget.ex:287
 #, elixir-autogen, elixir-format
 msgid "own period deleted · follows %{period}"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:289
+#: lib/portfolixir_web/live/dashboard/widget.ex:290
 #, elixir-autogen, elixir-format
 msgid "pinned period not yet begun · follows %{period}"
 msgstr ""
@@ -19718,7 +19718,7 @@ msgstr ""
 msgid "this dashboard's view"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:224
+#: lib/portfolixir_web/live/dashboard/widget.ex:225
 #, elixir-autogen, elixir-format
 msgctxt "widget size"
 msgid "Row"
@@ -19940,13 +19940,13 @@ msgctxt "dashboard template scope"
 msgid "Crypto"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:381
+#: lib/portfolixir_web/live/dashboard/widget.ex:382
 #, elixir-autogen, elixir-format
 msgctxt "period mark"
 msgid "follows ·"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widget.ex:382
+#: lib/portfolixir_web/live/dashboard/widget.ex:383
 #, elixir-autogen, elixir-format
 msgctxt "period mark"
 msgid "own:"

@@ -44,7 +44,8 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   period above every dashboard, which a widget follows until its ⋯ menu
   pins its own (`settings.period`). The page hands each item its period
   (`with_period/3`), and the frame's head says it quietly, as a small
-  mark on the title's line (Sprint 32 L1): „3M“, „📌 Max“ in the accent,
+  mark on the title's line (Sprint 32 L1): „3M“, „Max“ after a drawn pin
+  in the accent (the stroke set's `:pin`, Sprint 41 K1),
   „3M → Quartal“ where the kind reads its nearest window instead (the
   registry's rule, `translated`), the words „folgt ·“ and „eigener:“ for
   a screen reader and in its tooltip; no mark for a kind that takes none.
@@ -344,7 +345,7 @@ defmodule PortfolixirWeb.Dashboard.Widget do
 
   @doc """
   The period tag's words for an item `with_period/3` gave its period:
-  „folgt · 3M“, „📌 eigener: Max“, „ohne Zeitraum“, each followed by
+  „folgt · 3M“, „eigener: Max“ (after the drawn pin), „ohne Zeitraum“, each followed by
   „→ Quartal“ where the kind reads its nearest window instead (its
   registry rule's `translated`); `nil` for an item without its period.
   """
@@ -361,7 +362,7 @@ defmodule PortfolixirWeb.Dashboard.Widget do
 
   # The period mark (Sprint 32 L1; board 07 ②, 1): the period alone where
   # the eye reads it, the tag's words before it for a screen reader, so
-  # the mark's text is the tag's („follows · 1Y“, „📌 own: Max“).
+  # the mark's text is the tag's („follows · 1Y“, „own: Max“).
   attr(:item, :map, required: true)
 
   defp period_mark(assigns) do
@@ -504,7 +505,9 @@ defmodule PortfolixirWeb.Dashboard.Widget do
           <AppShell.section_info :if={@info != []} label={@info_label}>
             <:line :for={line <- @info}><%= render_slot(line) %></:line>
           </AppShell.section_info>
-          <%!-- The period mark (ADR-0062 §5; L1): „1J“, „📌 Max“, the
+          <%!-- The period mark (ADR-0062 §5; L1): „1J“, „Max“ after the
+               drawn pin (K1: the stroke set's glyph, 12 px, hidden from a
+               screen reader as the emoji was), the
                words „folgt ·“ and „eigener:“ kept for a screen reader and
                in the tooltip. A kind without a period draws none, in the
                edit mode too (board 07 ②, 1: „ohne Zeitraum“ entfällt,
@@ -516,7 +519,7 @@ defmodule PortfolixirWeb.Dashboard.Widget do
             title={period_words(@item)}
             data-role="widget-period"
             data-period-state={@item.period_state}
-          ><span :if={@item.period_state == :pinned} aria-hidden="true">📌 </span><.period_mark item={@item} /></span>
+          ><AppShell.icon :if={@item.period_state == :pinned} name={:pin} size={12} class="widget__period-pin" data-icon="pin" /><.period_mark item={@item} /></span>
         </div>
         <div :if={@switch != []} class="widget__switch" data-anatomy="switch">
           <%= render_slot(@switch) %>

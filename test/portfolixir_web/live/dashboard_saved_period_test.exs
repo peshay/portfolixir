@@ -206,7 +206,7 @@ defmodule PortfolixirWeb.DashboardSavedPeriodTest do
   # Acceptance criteria:
   # - The ⋯ menu's „Zeitraum festpinnen“ opens the period menu for that
   #   widget; a pick there stores the pin in the item's settings, an own
-  #   period as `saved:<id>`, and the widget says „📌 eigener: <name>“.
+  #   period as `saved:<id>`, and the widget says „eigener: <name>“.
   # - Per kind, for a calendar key and for an own period, the widget's
   #   figure is its route's for the same key (the total's change line and
   #   the performance's TTWROR GET /api/v1/performance's, tops and flops
@@ -226,7 +226,7 @@ defmodule PortfolixirWeb.DashboardSavedPeriodTest do
     for kind <- ~w(total_value performance movers),
         do: assert(stored_pin(dashboard.id, kind) == "prev_quarter")
 
-    assert tag_text(view, "performance") == "📌 eigener: Vorquartal"
+    assert tag_text(view, "performance") == "eigener: Vorquartal"
     assert_figures_are_the_api(view, "prev_quarter", "quarter")
 
     for kind <- ~w(total_value performance movers), do: pin(view, kind, key)
@@ -234,8 +234,8 @@ defmodule PortfolixirWeb.DashboardSavedPeriodTest do
     for kind <- ~w(total_value performance movers),
         do: assert(stored_pin(dashboard.id, kind) == key)
 
-    assert tag_text(view, "performance") == "📌 eigener: Seit Umschichtung"
-    assert tag_text(view, "movers") == "📌 eigener: Seit Umschichtung → 1J"
+    assert tag_text(view, "performance") == "eigener: Seit Umschichtung"
+    assert tag_text(view, "movers") == "eigener: Seit Umschichtung → 1J"
     assert_figures_are_the_api(view, key, "1y")
 
     {:ok, _} =
@@ -247,8 +247,8 @@ defmodule PortfolixirWeb.DashboardSavedPeriodTest do
       })
 
     {:ok, view, _html} = conn |> german() |> live("/dashboards/#{dashboard.id}")
-    assert tag_text(view, "performance") == "📌 eigener: Letzte Wochen"
-    assert tag_text(view, "movers") == "📌 eigener: Letzte Wochen → Woche"
+    assert tag_text(view, "performance") == "eigener: Letzte Wochen"
+    assert tag_text(view, "movers") == "eigener: Letzte Wochen → Woche"
     assert_figures_are_the_api(view, key, "week")
   end
 
