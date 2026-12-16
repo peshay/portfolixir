@@ -1615,6 +1615,7 @@ async function unattack(page) {
       w.remove();
     });
     document.querySelectorAll("[data-walk-attack]").forEach((e) => e.removeAttribute("data-walk-attack"));
+    document.querySelectorAll("[data-walk-stack]").forEach((e) => e.removeAttribute("data-walk-stack"));
     document.querySelectorAll(".walk-attack").forEach((e) => e.remove());
   });
 }
@@ -1968,17 +1969,87 @@ function measureSections(page, { off = true, full = false } = {}) {
       // A cell that says something: a dash alone („—“, a column with no
       // value for the row, as the remainder lines of „Beitrag je
       // Position“) says nothing, at any width.
-      const said = (e) => shown(e) && words(e) !== "" && words(e) !== "—";
+      const said = (e) => shown(e) && lit.has(e) && words(e) !== "" && words(e) !== "—";
       // A figure: a decimal number as the DE locale writes it (a comma and
       // its decimals), with its sign; a plot's gutter and axis are left
       // out, since how many of their ticks a plot draws follows its size.
       const FIGURE = /[−+-]?\d{1,3}(?:\.\d{3})*,\d+/g;
       const plotted = (el) => el.closest("svg, .chart-plot, .chart-frame, .chart-axis");
       const vw = window.innerWidth;
+      const read = [...document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget")].filter(
+        (el) => (full ? el.dataset.full === "true" : sizes.includes(el.dataset.size)) && shown(el)
+      );
+      // The text a reader sees (the S41 closing act, gate lens, finding
+      // 3): a text node whose element is drawn, whose colour is not
+      // transparent, whose element and ancestors leave it at least 10 %
+      // opaque, whose words have a box of 1 x 1 px or more, and which is
+      // what the window shows at its words' centre — the element there
+      // (`elementFromPoint`, the page scrolled so the point stands in the
+      // window's middle half, clear of the bars) is its element or inside
+      // it, so a text clipped away, covered, moved off the window or drawn
+      // under another is not seen. Every element is hit-tested while the
+      // test runs (`pointer-events` set to auto), so a cover that lets
+      // the pointer through still covers. An SVG text is seen when drawn.
+      // `lit`: every element that holds a seen text.
+      const seen = new Set();
+      const lit = new Set();
+      {
+        const probe = document.createElement("style");
+        probe.textContent = "*, *::before, *::after { pointer-events: auto !important; }";
+        document.head.appendChild(probe);
+        const x0 = window.scrollX;
+        const y0 = window.scrollY;
+        const alpha = (c) => {
+          if (c === "transparent") return 0;
+          const slash = c.match(/\/\s*([\d.]+)(%?)\s*\)$/);
+          if (slash) return parseFloat(slash[1]) / (slash[2] ? 100 : 1);
+          const rgba = c.match(/^rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)$/);
+          return rgba ? parseFloat(rgba[1]) : 1;
+        };
+        const opacities = new Map();
+        const opacity = (e) => {
+          if (!e || e.nodeType !== 1) return 1;
+          if (!opacities.has(e)) opacities.set(e, parseFloat(getComputedStyle(e).opacity) * opacity(e.parentElement));
+          return opacities.get(e);
+        };
+        const points = [];
+        for (const el of read) {
+          const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            const parent = node.parentElement;
+            if (!parent || !node.textContent.trim() || !shown(parent)) continue;
+            if (parent instanceof SVGElement) {
+              seen.add(node);
+              continue;
+            }
+            if (alpha(getComputedStyle(parent).color) === 0 || opacity(parent) < 0.1) continue;
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            const q = [...range.getClientRects()].filter((b) => b.width >= 1 && b.height >= 1).sort((a, b) => b.width * b.height - a.width * a.height)[0];
+            if (q) points.push({ node, parent, x: q.left + q.width / 2, y: q.top + q.height / 2 + window.scrollY });
+          }
+        }
+        points.sort((a, b) => a.y - b.y);
+        const vh = window.innerHeight;
+        for (let i = 0; i < points.length; ) {
+          window.scrollTo({ left: x0, top: Math.max(0, points[i].y - vh / 4), behavior: "instant" });
+          const off = window.scrollY;
+          for (const start = i; i < points.length; i++) {
+            const p = points[i];
+            const y = p.y - off;
+            if (i > start && y > vh * 0.75) break;
+            const hit = y >= 0 && y < vh && p.x >= 0 && p.x < vw ? document.elementFromPoint(p.x, y) : null;
+            if (hit && (hit === p.parent || p.parent.contains(hit))) seen.add(p.node);
+          }
+        }
+        window.scrollTo({ left: x0, top: y0, behavior: "instant" });
+        probe.remove();
+        for (const node of seen) {
+          for (let e = node.parentElement; e && !lit.has(e); e = e.parentElement) lit.add(e);
+        }
+      }
       const tiles = [];
-      for (const el of document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget")) {
-        if (full ? el.dataset.full !== "true" : !sizes.includes(el.dataset.size)) continue;
-        if (!shown(el)) continue;
+      for (const el of read) {
         const r = el.getBoundingClientRect();
         const tile = { id: el.id, kind: el.dataset.widgetKind, size: el.dataset.size, width: r.width };
         tile.slots = [...new Set([...el.querySelectorAll("[data-slot]")].filter(shown).map((e) => e.dataset.slot))].sort();
@@ -1987,12 +2058,13 @@ function measureSections(page, { off = true, full = false } = {}) {
         const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
         for (let node = walker.nextNode(); node; node = walker.nextNode()) {
           const parent = node.parentElement;
-          if (!parent || !node.textContent.trim() || plotted(parent) || !shown(parent) || clipped(parent)) continue;
+          if (!parent || !seen.has(node) || plotted(parent) || clipped(parent)) continue;
           if (parent.closest(".widget__head, [data-role='widget-menu'], [data-role='section-info'], .widget__edit, .widget__sizes")) continue;
           for (const f of node.textContent.replace(/\s+/g, " ").match(FIGURE) || []) figures.push(f.replace("−", "-"));
         }
         tile.figures = figures.sort();
-        tile.rows = [...el.querySelectorAll("li, tbody > tr, .widget-row:not(li)")].filter((e) => shown(e) && !e.closest(".widget__head")).length;
+        // A row a reader sees: one that holds a seen text.
+        tile.rows = [...el.querySelectorAll("li, tbody > tr, .widget-row:not(li)")].filter((e) => lit.has(e) && !e.closest(".widget__head")).length;
         // The controls of its body a reader sees (the S41 closing act,
         // group N, finding 1): each by its role, its name or its words, so
         // a sort control or a column's ⓘ the desk shows and the phone hides
@@ -2141,6 +2213,7 @@ function measureSections(page, { off = true, full = false } = {}) {
             return { height: Math.round(q.getBoundingClientRect().height * 10) / 10, want: Math.round(Math.max(Math.min(Math.max(160, 0.56 * w), 280), Math.min(0.35 * w, 480)) * 10) / 10 };
           });
         }
+        tile.seen = [...seen].filter((n) => el.contains(n)).length;
         tiles.push(tile);
       }
       return { vw, scrollWidth: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth), tiles };
@@ -2369,6 +2442,7 @@ async function sectionWalk(browser, starters, { hook = null } = {}) {
           fileSections(sigs, where, font.name, size.width, m);
           measured.reads += m.tiles.length;
         }
+        measured.seen = (measured.seen || 0) + m.tiles.reduce((n, t) => n + t.seen, 0);
         if (cls !== "grid") measured.taps += m.tiles.reduce((n, t) => n + t.taps.length, 0);
         // A long name in a pair stays in its tile at 393 px.
         if (size === SECTION_WIDTHS[0]) {
@@ -2402,9 +2476,79 @@ async function sectionWalk(browser, starters, { hook = null } = {}) {
 // than its tile) and a control of a section's body hidden (the S41
 // closing act, group N, finding 1), each in a section of its own; each
 // must be named.
+// The S41 closing act, gate lens, finding 3: text drawn so no reader
+// sees it, each in a section of its own at 700 px — a table's first
+// column transparent, clipped to nothing (`clip-path`), at 0 px or its
+// content skipped (`content-visibility`); a list's rows after the first
+// at 1 % opacity or stacked on one place; a section's figures transparent
+// with other figures drawn over them (`::after`).
+const UNSEEN = {
+  transparent: "[data-walk-attack='transparent'], [data-walk-attack='transparent'] * { color: transparent !important; }",
+  clip: "[data-walk-attack='clip'] { clip-path: inset(50%) !important; }",
+  fontzero: "[data-walk-attack='fontzero'], [data-walk-attack='fontzero'] * { font-size: 0 !important; }",
+  skipped: "[data-walk-attack='skipped'] { content-visibility: hidden !important; }",
+  faint: "[data-walk-attack='faint'] { opacity: 0.01 !important; }",
+  stacked: "[data-walk-stack] { position: relative !important; } [data-walk-attack='stacked'] { position: absolute !important; top: 0 !important; left: 0 !important; right: 0 !important; }",
+  veil: "[data-walk-attack='veil'], [data-walk-attack='veil'] * { color: transparent !important; } [data-walk-attack='veil'] { position: relative !important; } [data-walk-attack='veil']::after { content: '0,00'; position: absolute; left: 0; top: 0; color: #c00; }"
+};
+
+// Marks, per kind of UNSEEN in `order`, a section of its own that can
+// carry it; answers {kind: tile id}.
+function markUnseen(page, order) {
+  return page.evaluate(
+    ({ order, sizes }) => {
+      const tiles = [...document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget")].filter(
+        (t) => sizes.includes(t.dataset.size) && t.getClientRects().length > 0
+      );
+      const drawn = (e) => e.getClientRects().length > 0 && e.innerText.trim() !== "";
+      const column = (t) => {
+        const cells = [...t.querySelectorAll("tbody > tr > td:first-child")].filter(drawn);
+        return cells.length > 0 ? cells : null;
+      };
+      const rows = (t) => {
+        const list = [...t.querySelectorAll("ul, ol, tbody")].find(
+          (l) => !l.closest(".widget__head, [data-role='widget-menu'], details.metric-tooltip") && [...l.children].filter(drawn).length >= 3
+        );
+        return list ? [...list.children].filter(drawn).slice(1) : null;
+      };
+      const figures = (t) => {
+        const nums = [...t.querySelectorAll(".num")].filter(
+          (e) => drawn(e) && /\d,\d/.test(e.innerText) && !e.closest(".widget__head, svg, .chart-plot, .chart-frame, .chart-axis") && !e.querySelector(".num")
+        );
+        return nums.length > 0 ? nums : null;
+      };
+      const pick = { transparent: column, clip: column, fontzero: column, skipped: column, faint: rows, stacked: rows, veil: figures };
+      const used = new Set();
+      const out = {};
+      for (const kind of order) {
+        for (const t of tiles) {
+          if (used.has(t)) continue;
+          const els = pick[kind](t);
+          if (!els) continue;
+          for (const e of els) e.setAttribute("data-walk-attack", kind);
+          if (kind === "stacked") els[0].parentElement.setAttribute("data-walk-stack", "");
+          used.add(t);
+          out[kind] = t.id;
+          break;
+        }
+      }
+      return out;
+    },
+    { order, sizes: SECTION_SIZES }
+  );
+}
+
 async function sectionAttack(browser, starters) {
   const victims = {};
   const hook = async (page, width, label) => {
+    // The S41 closing act, gate lens, finding 3: at 700 px text no reader
+    // sees, each kind first where it has fewest victims yet.
+    if (width === 700) {
+      await attackStyle(page, Object.values(UNSEEN).join("\n"));
+      const order = Object.keys(UNSEEN).sort((a, b) => (victims[a] || []).length - (victims[b] || []).length);
+      for (const [k, id] of Object.entries(await markUnseen(page, order))) (victims[k] = victims[k] || []).push(id);
+      return;
+    }
     // Sprint 41 F3: at 1200 px a stacked plot's table set beside it.
     if (width === 1200) {
       const beside = await attackStyle(
@@ -2620,6 +2764,7 @@ async function fullWalk(browser, starters, { hook = null } = {}) {
         measured.stacks += stacks.measured;
         fileSections(sigs, where, font.name, size.width, m);
         measured.reads += m.tiles.length;
+        measured.seen = (measured.seen || 0) + m.tiles.reduce((n, t) => n + t.seen, 0);
         if (sized) measured.plots += m.tiles.reduce((n, t) => n + t.plots.length, 0);
         if (cls !== "grid") {
           measured.taps += m.tiles.reduce((n, t) => n + t.taps.length, 0);
@@ -2650,6 +2795,33 @@ async function fullWalk(browser, starters, { hook = null } = {}) {
 async function fullAttack(browser, starters) {
   const victims = {};
   const hook = async (page, width, where) => {
+    // The S41 closing act, gate lens, finding 3: text no reader sees —
+    // at 700 px „Snapshots“' companions transparent, at 834 px the
+    // crash table's rows after the first at 2 % opacity, at 1200 px
+    // „Datenqualität“'s findings after the second stacked on one place.
+    const unseen = { 700: ["snapshots", "transparent"], 834: ["crashes", "faint"], 1200: ["data_quality", "stacked"] }[width];
+    if (unseen) {
+      const [kind, key] = unseen;
+      await attackStyle(page, UNSEEN[key]);
+      const id = await page.evaluate(
+        ({ kind, key }) => {
+          const tile = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget[data-full='true'][data-widget-kind='" + kind + "']");
+          if (!tile) return null;
+          const els =
+            key === "transparent"
+              ? [...tile.querySelectorAll(".widget-companions")]
+              : key === "faint"
+                ? [...tile.querySelectorAll(".widget-crash-table tbody > tr")].slice(1)
+                : [...tile.querySelectorAll(".widget-findings--full > li")].slice(2);
+          if (els.length === 0) return null;
+          els.forEach((e) => e.setAttribute("data-walk-attack", key));
+          if (key === "stacked") els[0].parentElement.setAttribute("data-walk-stack", "");
+          return tile.id;
+        },
+        { kind, key }
+      );
+      if (id) (victims[key] = victims[key] || []).push(where + " #" + id);
+    }
     if (width === 700 && !victims.figure) {
       const dropped = await attackStyle(page, "[data-walk-attack='figure'] { display: none !important; }", () => {
         const tile = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget[data-full='true']");

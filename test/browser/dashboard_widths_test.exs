@@ -477,6 +477,8 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     assert measured["cells"] > 0
     assert measured["taps"] > 0
     assert measured["long_names"] > 0
+    # The texts it saw drawn (the S41 closing act, gate lens, finding 3).
+    assert measured["seen"] > 0
     assert measured["grid_reads"] == 2 * (section_count + levels * holdings + flat)
     # The stacked plot at both levels, at the five widths in both fonts.
     assert measured["stacks"] == levels * 5 * 2
@@ -555,6 +557,28 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
              "inner #{id} #{font}"
     end
 
+    # The S41 closing act, gate lens, finding 3: at 700 px text no reader
+    # sees, each kind in a section of its own: a table's first column
+    # transparent, clipped to nothing, at 0 px or skipped; a list's rows
+    # after the first faint or stacked on one place; figures transparent
+    # under figures an `::after` draws. Named against 1200 px in both fonts.
+    for {key, says} <- [
+          {"transparent", "shows the cells per column"},
+          {"clip", "shows the cells per column"},
+          {"fontzero", "shows the cells per column"},
+          {"skipped", "shows the cells per column"},
+          {"faint", "rows, at 1200 px"},
+          {"stacked", "rows, at 1200 px"},
+          {"veil", "figures, at 1200 px"}
+        ] do
+      assert victims[key] not in [nil, []], key
+
+      for font <- ["Inter", "DejaVu Sans"], id <- victims[key] do
+        assert Enum.any?(errors, &(&1 =~ "700 px (#{font}): ##{id} " and &1 =~ says)),
+               "#{key} #{id} #{font}"
+      end
+    end
+
     for id <- victims["scroll"] do
       assert Enum.any?(errors, &(&1 =~ "##{id} " and &1 =~ "scrolls sideways inside its tile")),
              "scroll #{id}"
@@ -629,6 +653,7 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     assert measured["closes"] == length(full) * 2 * 2
     assert measured["opens"] == length(full) * 2
     assert measured["taps"] > measured["closes"]
+    assert measured["seen"] > 0
   end
 
   # User story (the walk's own check for the full size, Sprint 41 F3):
@@ -657,7 +682,11 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
           {"cut", "1200 x 900", "px in "},
           {"plot", "1200 x 900", "draws its plot "},
           {"beside", "1200 x 900", "sets its table beside its plot"},
-          {"figure", "700 px", "shows the figures"}
+          {"figure", "700 px", "shows the figures"},
+          # The S41 closing act, gate lens, finding 3: text no reader sees.
+          {"transparent", "700 px", "shows the figures"},
+          {"faint", "834 px", " rows, at 393 px"},
+          {"stacked", "1200 px", " rows, at 393 px"}
         ] do
       assert [victim] = victims[key], key
       [where, id] = String.split(victim, " #")
