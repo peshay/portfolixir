@@ -1888,7 +1888,10 @@ async function attack(browser) {
 // on the grid at 834 px (its narrowest without the sidebar) nothing in a
 // tile scrolls sideways either. A disclosure in a section's body („Daten
 // als Tabelle“, the retired rules) is opened before each read, so what it
-// holds is held too. Every section on the five starters is compared: none
+// holds is held too. Every control of a section's body the desk shows (a
+// sort control, a column's ⓘ, a link, a disclosure) is shown and visible
+// at 393 and 700 px too, not dropped with a table's head nor hidden from
+// sight only (the S41 closing act, group N, finding 1). Every section on the five starters is compared: none
 // is excused, and the walk says how many sections and cells it compared.
 const SECTION_SIZES = ["row", "full"];
 const SECTION_WIDTHS = [
@@ -1978,6 +1981,18 @@ function measureSections(page, { off = true, full = false } = {}) {
         }
         tile.figures = figures.sort();
         tile.rows = [...el.querySelectorAll("li, tbody > tr, .widget-row:not(li)")].filter((e) => shown(e) && !e.closest(".widget__head")).length;
+        // The controls of its body a reader sees (the S41 closing act,
+        // group N, finding 1): each by its role, its name or its words, so
+        // a sort control or a column's ⓘ the desk shows and the phone hides
+        // (a head dropped, or hidden from sight only) is named.
+        tile.controls = [...el.querySelectorAll(targets)]
+          .filter((c) => {
+            if (c.closest(".widget__head, .widget__foot, [data-role='widget-menu'], .widget__edit, .widget__sizes")) return false;
+            const q = c.getBoundingClientRect();
+            return shown(c) && !clipped(c) && q.width > 1 && q.height > 1;
+          })
+          .map((c) => c.localName + ":" + (c.dataset.role || c.getAttribute("aria-label") || words(c).slice(0, 40)))
+          .sort();
         tile.cellCount = 0;
         tile.cells = [...el.querySelectorAll("table")]
           .filter(shown)
@@ -2173,6 +2188,8 @@ function compareSections(sigs) {
             errors.push(at + " shows " + read.figures.length + " figures, at " + then + " " + first.figures.length + " (missing " + JSON.stringify(missing.slice(0, 4)) + ", more " + JSON.stringify(extra.slice(0, 4)) + ")");
           }
           if (read.rows !== first.rows) errors.push(at + " shows " + read.rows + " rows, at " + then + " " + first.rows);
+          const hidden = first.controls.filter((c, i, all) => all.slice(0, i + 1).filter((d) => d === c).length > read.controls.filter((d) => d === c).length);
+          if (hidden.length > 0) errors.push(at + " hides the control(s) " + JSON.stringify([...new Set(hidden)].slice(0, 4)) + ", shown at " + then);
           if (read.cells !== first.cells) errors.push(at + " shows the cells per column [" + read.cells + "], at " + then + " [" + first.cells + "]");
         }
       }
@@ -2187,7 +2204,7 @@ function fileSections(sigs, where, font, width, m) {
     sigs[where] = sigs[where] || {};
     sigs[where][t.id] = sigs[where][t.id] || {};
     sigs[where][t.id][font] = sigs[where][t.id][font] || {};
-    sigs[where][t.id][font][width] = { kind: t.kind, size: t.size, slots: t.slots, figures: t.figures, rows: t.rows, cells: t.cells, cellCount: t.cellCount };
+    sigs[where][t.id][font][width] = { kind: t.kind, size: t.size, slots: t.slots, figures: t.figures, rows: t.rows, cells: t.cells, cellCount: t.cellCount, controls: t.controls };
   }
 }
 
@@ -2283,8 +2300,10 @@ async function sectionWalk(browser, starters, { hook = null } = {}) {
 }
 
 // The walk's own check for the sections: at 393 px a table's second column
-// hidden, a row dropped and a table given `overflow-x: auto` (drawn wider
-// than its tile), each in a section of its own; each must be named.
+// hidden, a row dropped, a table given `overflow-x: auto` (drawn wider
+// than its tile) and a control of a section's body hidden (the S41
+// closing act, group N, finding 1), each in a section of its own; each
+// must be named.
 async function sectionAttack(browser, starters) {
   const victims = {};
   const hook = async (page, width, label) => {
@@ -2306,7 +2325,7 @@ async function sectionAttack(browser, starters) {
     if (width !== 393) return;
     const v = await attackStyle(
       page,
-      "[data-walk-attack='column'] { display: none !important; } [data-walk-attack='row'] { display: none !important; } [data-walk-attack='scroll'] { display: block !important; overflow-x: auto !important; } [data-walk-attack='scroll'] > * { min-width: 900px !important; }",
+      "[data-walk-attack='column'] { display: none !important; } [data-walk-attack='row'] { display: none !important; } [data-walk-attack='scroll'] { display: block !important; overflow-x: auto !important; } [data-walk-attack='scroll'] > * { min-width: 900px !important; } [data-walk-attack='control'] { display: none !important; }",
       (sizes) => {
         const tiles = [...document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget")].filter((t) => sizes.includes(t.dataset.size));
         const out = {};
@@ -2324,6 +2343,18 @@ async function sectionAttack(browser, starters) {
         if (scroll) {
           scroll.querySelector("table").setAttribute("data-walk-attack", "scroll");
           out.scroll = scroll.id;
+        }
+        // The S41 closing act, group N, finding 1: a control of a
+        // section's body (a sort control, a column's ⓘ, a disclosure)
+        // hidden at 393 px.
+        const bodyControl = (t) =>
+          [...t.querySelectorAll("button, summary")].find(
+            (c) => !c.closest(".widget__head, .widget__foot, [data-role='widget-menu']") && c.getClientRects().length > 0
+          );
+        const control = tiles.find((t) => t !== column && t !== row && t !== scroll && bodyControl(t));
+        if (control) {
+          bodyControl(control).setAttribute("data-walk-attack", "control");
+          out.control = control.id;
         }
         return out;
       },

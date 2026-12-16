@@ -23,6 +23,7 @@ defmodule PortfolixirWeb.DashboardSectionOneFormTest do
   alias Portfolixir.Dashboards
   alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.PolicyRules
+  alias Portfolixir.Portfolios.Targets
   alias Portfolixir.Repo
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.ReviewSeedBoard
@@ -499,6 +500,143 @@ defmodule PortfolixirWeb.DashboardSectionOneFormTest do
           assert Enum.map(pairs(row), &elem(&1, 0)) == ["Share", "Change"]
         end
       end
+    end
+  end
+
+  describe "a table's head in the row form (the S41 closing act, group N)" do
+    # A depot with cash, two securities filed into two categories of an
+    # own tree and one filed nowhere; a plan putting 40 % on each
+    # category, so the plan allocates 80 % and the drift measures against
+    # that portion (ADR-0040 §2): the drift's ⓘ then carries the worked
+    # figure that says why a drift is not Ist − Soll.
+    defp allocation_world do
+      today = Clock.today()
+      world = base_world(name: "Allokation")
+      deposit!(world, "10000", Date.add(today, -200))
+
+      gold = create_security!(name: "Corvid Physical Test ETC", ticker: "CPT")
+      kestrel = create_security!(name: "Kestrel Industrial Test NV", ticker: "KIT")
+      loose = create_security!(name: "Loose Test Fund", ticker: "LTF")
+
+      buy!(world, gold, quantity: "5", price: "1000", date: Date.add(today, -190))
+      buy!(world, kestrel, quantity: "30", price: "100", date: Date.add(today, -190))
+      buy!(world, loose, quantity: "2", price: "50", date: Date.add(today, -190))
+      put_quotes!(gold, [{Date.add(today, -190), "1000"}, {today, "1100"}])
+      put_quotes!(kestrel, [{Date.add(today, -190), "100"}, {today, "90"}])
+      put_quotes!(loose, [{Date.add(today, -190), "50"}, {today, "55"}])
+
+      owner = Actor.owner_ui()
+
+      {:ok, tree} =
+        Portfolixir.Classifications.create_classification(owner, %{name: "Strategy"})
+
+      {:ok, commodities} =
+        Portfolixir.Classifications.create_category(owner, %{
+          classification_id: tree.id,
+          name: "Commodities"
+        })
+
+      {:ok, growth} =
+        Portfolixir.Classifications.create_category(owner, %{
+          classification_id: tree.id,
+          name: "Growth"
+        })
+
+      {:ok, _} =
+        Portfolixir.Classifications.assign_security(owner, gold.id, tree.id, commodities.id)
+
+      {:ok, _} =
+        Portfolixir.Classifications.assign_security(owner, kestrel.id, tree.id, growth.id)
+
+      {:ok, _} =
+        Targets.set_targets(owner, world.portfolio.id, tree.id, [
+          %{category_id: commodities.id, target_weight: "0.4"},
+          %{category_id: growth.id, target_weight: "0.4"}
+        ])
+
+      world
+    end
+
+    defp allocation_view(conn) do
+      allocation_world()
+      dashboard!([{"allocation", "row"}])
+      {:ok, view, _html} = live(conn, "/")
+      ReviewSeedBoard.render_board(view)
+      view
+    end
+
+    @controls "button, a[href], summary, input, select"
+
+    # Every `data-rows` table's head on the page: those that hold a
+    # control are marked `data-controls`, the others not.
+    defp heads_marked!(doc) do
+      heads = Floki.find(doc, "table[data-rows] > thead")
+      assert heads != []
+
+      for head <- heads do
+        holds = Floki.find(head, @controls) != []
+        marked = Floki.attribute(head, "data-controls") != []
+
+        assert holds == marked,
+               "a head #{if holds, do: "with", else: "without"} a control: " <> text(head)
+      end
+    end
+
+    # User story (the S41 closing act, group N, the correctness lens's
+    # finding 1, S2):
+    # As the operator who sorts the flat worklist or reads why a drift is
+    # not Ist − Soll on a phone,
+    # I want the sort controls and the drift's ⓘ there in the row form,
+    # and every column's name kept for a screen reader,
+    # so that the phone offers what the desk offers.
+    #
+    # Acceptance criteria:
+    # - A `data-rows` table's head that holds a control is marked
+    #   `data-controls`; the row form draws it as a strip of its controls
+    #   above the rows (app.css, the block „S41 N“), and hides every other
+    #   head only from sight, never from assistive technology.
+    # - The drift table's head holds the ⓘ with the drift basis' worked
+    #   figure; the flat worklist's head its three sort controls.
+    # - Where the strip stands, and that every control the desk shows is
+    #   shown and visible at 393 px, is the browser walk's
+    #   (dashboard_widths.js, sections mode).
+    test "a head with a control stays in the row form, every head stays for a screen reader",
+         %{conn: conn} do
+      view = allocation_view(conn)
+      widget = "#dashboard-allocation"
+      doc = view |> render() |> Floki.parse_document!()
+
+      assert [_tip] =
+               Floki.find(
+                 doc,
+                 widget <> " table.drift-table[data-rows] > thead[data-controls] summary"
+               )
+
+      assert text(Floki.find(doc, widget <> " [data-role='drift-basis-tip']")) != ""
+      heads_marked!(doc)
+
+      view |> element(widget <> " [data-role='allocation-mode-flat']") |> render_click()
+      doc = view |> render() |> Floki.parse_document!()
+
+      sorts =
+        Floki.find(
+          doc,
+          widget <> " table[data-role='flat-positions'][data-rows] > thead[data-controls] button"
+        )
+
+      assert Enum.map(sorts, &hd(Floki.attribute(&1, "data-role"))) ==
+               ~w(flat-sort-category flat-sort-value flat-sort-drift)
+
+      heads_marked!(doc)
+
+      # The row form hides a head from sight only: no rule of the block
+      # sets a `data-rows` table's head `display: none`.
+      css = File.read!("priv/static/app.css")
+      [_, block] = String.split(css, "/* --- S41 N begin --- */")
+      [block, _] = String.split(block, "/* --- S41 N end --- */")
+
+      refute block =~ ~r/table\[data-rows(="wide")?\] > thead \{\s*display: none;/,
+             "the row form drops a table's head with display: none"
     end
   end
 end
