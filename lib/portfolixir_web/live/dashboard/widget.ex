@@ -24,24 +24,24 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   the tile's own width and, off the grid, at the phone's step of the type
   tokens (ADR-0062's amendments of 2026-12-08, point 3, and of
   2026-12-10; Sprint 39 W1, W6). A kind keeps no second design for a
-  narrow screen; `test/invariants/no_compact_form_for_sized_kinds_test.exs`
-  renders every registered kind in every size and holds it.
+  narrow screen.
 
-  A section („Zeile“) keeps a second form until the pass that adds
-  widgets reworks the sections (the amendment of 2026-12-10, point 7): its
-  narrow form, the section's own layout at phone type (§1, §6; board 06),
-  which the kind hands over in the `:compact` slot for its section size
-  only, and the frame draws as `.widget__compact` wherever it is handed
-  one. Which of a section's two forms shows is CSS's choice, by the
-  window's width and height (`.dashboard-grid` in `app.css`), never the
-  device's: nothing of the device is read, which an invariant under
-  `test/invariants/` holds. A part the two forms share — a note, a status
-  region, a control — stands outside both, so no id is drawn twice.
+  A section („Zeile“) draws one form too (ADR-0062's amendment of
+  2026-12-13, point 1; board `ux-design-2026-12-13-sprint41/02` A; Sprint
+  41 Lane N): its table is rows under a tile of 440 px and nothing in it
+  scrolls sideways, arranged by CSS by the dashboard's width, never the
+  device's (nothing of the device is read, which an invariant under
+  `test/invariants/` holds). **No kind draws a compact form now**: the
+  frame has no compact slot, and
+  `test/invariants/no_compact_form_test.exs` renders every registered
+  kind in every size and reads the kinds' sources and the stylesheet. A
+  part a kind keeps outside its form — a note, a status region, a control
+  — stands in `:shared` or `:controls`.
 
   The grid places each item at its `col` and `row` with its size's span
   (`Portfolixir.Dashboards.Widgets.dimensions/1`); the page draws the items
-  in reading order (row, then col, §4), which is the order the medium and
-  compact classes and a screen reader meet them.
+  in reading order (row, then col, §4), which is the order the two narrow
+  classes and a screen reader meet them.
 
   **The period** (ADR-0062 §5; idea board 05, A; Sprint 31 D5): one
   period above every dashboard, which a widget follows until its ⋯ menu
@@ -519,14 +519,9 @@ defmodule PortfolixirWeb.Dashboard.Widget do
     doc: "the footer's scope, drawn by the kind (in place of `scope_label`), e.g. a plan line"
   )
 
-  slot(:controls, doc: "a control the kind keeps of its own, shared by both forms")
-  slot(:shared, doc: "a note or status region both forms show")
-  slot(:inner_block, required: true, doc: "the wide form, a sized tile's one form")
-
-  slot(:compact,
-    doc:
-      "a section's narrow form („Zeile“, off the grid): handed over for a section size only, never for S, M, L or XL; drawn wherever it is handed over"
-  )
+  slot(:controls, doc: "a control the kind keeps of its own, outside its form")
+  slot(:shared, doc: "a note or status region outside the form")
+  slot(:inner_block, required: true, doc: "the form, a tile's one form in every width class")
 
   @doc "The frame of one widget on the dashboard (board 01's five parts)."
   def frame(assigns) do
@@ -608,15 +603,6 @@ defmodule PortfolixirWeb.Dashboard.Widget do
       <%= render_slot(@shared) %>
       <div class="widget__wide" data-form="wide" data-slot={@wide_slot}>
         <%= render_slot(@inner_block) %>
-      </div>
-      <%!-- A section's narrow form (the amendment of 2026-12-10, point
-           7). A sized tile draws its one form in every class (the
-           amendment of 2026-12-08, point 3; Sprint 39 W1), and its kind
-           hands over no `:compact` (W6), so the frame draws what it is
-           given: a slot a kind handed over for a sized tile by mistake
-           shows, and the invariant names it. --%>
-      <div :if={@compact != []} class="widget__compact" data-form="compact">
-        <%= render_slot(@compact) %>
       </div>
       <%!-- The footer on one line (L1; board 07 ②, 7): the scope at the
            left, a link to a form or a worklist, named for what is done

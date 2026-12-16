@@ -3337,8 +3337,9 @@ defmodule PortfolixirWeb.DashboardLive do
   # --- the widgets ------------------------------------------------------------
   #
   # One clause per kind; each draws exactly the read its Overview card drew
-  # (ADR-0062 §12), in the frame, one form per size; a section („Zeile“)
-  # also hands the frame its narrow form (`:compact`). Since Sprint 31 D4
+  # (ADR-0062 §12), in the frame, one form per size in every width class,
+  # a section's („Zeile“) too (ADR-0062's amendment of 2026-12-13, point 1;
+  # Sprint 41 N5). Since Sprint 31 D4
   # a widget with nothing to say (data quality, due, closed trades, the
   # cycle) is drawn with one quiet line, so the grid keeps its shape; it
   # still makes no claim before its read has landed (UX-DR2).
@@ -4514,27 +4515,6 @@ defmodule PortfolixirWeb.DashboardLive do
         </li>
       </ul>
       <% end %>
-      <%!-- „Zeile“'s narrow form (a section's, ADR-0062's amendment of
-           2026-12-10, point 7); L draws its one form in every class. --%>
-      <:compact :if={@item.size == "row"}>
-        <Widget.row
-          :for={trade <- (@ready && @card.trades) || []}
-          href={"/securities/#{trade.security_id}?tab=trades"}
-          data-compact-role="closed-trade"
-        >
-          <:name>
-            <%= trade.security_name %><SecurityNames.twin_id tag={trade.twin_id} />
-          </:name>
-          <:sub><%= gettext("sold %{date}", date: Format.date(trade.close_date)) %></:sub>
-          <:figure>
-            <span class={money_sign_class(trade.realized_base)}><%= Format.signed_decimal(
-              trade.realized_base,
-              2
-            ) %></span>
-          </:figure>
-          <:figure_sub><%= @card.base_currency %></:figure_sub>
-        </Widget.row>
-      </:compact>
     </Widget.frame>
     """
   end
