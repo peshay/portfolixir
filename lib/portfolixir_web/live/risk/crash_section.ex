@@ -1089,7 +1089,12 @@ defmodule PortfolixirWeb.Risk.CrashSection do
         />
 
         <div :if={@windows != []} class="data-table-wrapper" id={@prefix <> "crash-windows-table-wrapper"}>
-          <table class="data-table crash-windows-table" id={@prefix <> "crash-windows-table"}>
+          <%!-- `data-rows`: in a dashboard section under 440 px each window
+               is a row (Sprint 41 N4; board ux-design-2026-12-13-sprint41/02
+               A, rule 1): its name and its decline on one line, its high,
+               low, recovery, gap and kind as pairs. The tab keeps its phone
+               rows under 560 px. --%>
+          <table class="data-table crash-windows-table" id={@prefix <> "crash-windows-table"} data-rows>
             <thead>
               <tr>
                 <th><%= gettext("Name") %></th>
@@ -1109,25 +1114,25 @@ defmodule PortfolixirWeb.Risk.CrashSection do
                 class={Map.get(window, :provisional, false) && "is-ongoing"}
               >
                 <td class={is_nil(window.name) && "crash-unnamed"}><%= window.name || gettext("unnamed") %></td>
-                <td><%= Format.date(window.start) %></td>
-                <td>
+                <td data-label={pgettext("crash", "High")}><%= Format.date(window.start) %></td>
+                <td data-label={pgettext("crash", "Low")}>
                   <%= Format.date(window.trough) %>
                   <span :if={Map.get(window, :provisional, false)} class="badge badge-warning"><%= pgettext("crash", "provisional") %></span>
                 </td>
                 <%= if window.kind == "detected" do %>
-                  <td class={["num", sign_class(window.decline)]}><%= Format.signed_percent(window.decline) %> %</td>
-                  <td>
+                  <td class={["num", sign_class(window.decline)]} data-lead><%= Format.signed_percent(window.decline) %> %</td>
+                  <td data-label={gettext("Recovered")}>
                     <%= if window.provisional,
                       do: pgettext("crash", "ongoing"),
                       else: Format.date(window.recovered_on) %>
                   </td>
-                  <td class="num"><%= window.max_gap_days %></td>
+                  <td class="num" data-label={gettext("Gap, days")}><%= window.max_gap_days %></td>
                 <% else %>
-                  <td class="num muted">—</td>
-                  <td class="muted">—</td>
-                  <td class="num muted">—</td>
+                  <td class="num muted" data-lead>—</td>
+                  <td class="muted" data-none>—</td>
+                  <td class="num muted" data-none>—</td>
                 <% end %>
-                <td><.kind_badge kind={window.kind} /></td>
+                <td data-label=""><.kind_badge kind={window.kind} /></td>
                 <td :if={not @embedded} class="crash-actions">
                   <.window_actions window={window} myself={@myself} />
                 </td>
@@ -1139,9 +1144,10 @@ defmodule PortfolixirWeb.Risk.CrashSection do
         <%!-- #1366 (board 02 ⑤): under 560 px the windows table gives way
              to the phone lists' rows (UX-DR27): the name over its high and
              low, the kind, the longest gap and the actions under them, the
-             decline over the recovery on the right. --%>
+             decline over the recovery on the right. On the tab only: a
+             dashboard's section draws its table as rows (Sprint 41 N4). --%>
         <ul
-          :if={@windows != []}
+          :if={@windows != [] and not @embedded}
           id={@prefix <> "crash-windows-phone-rows"}
           class="phone-rows"
           aria-label={gettext("Crash windows")}

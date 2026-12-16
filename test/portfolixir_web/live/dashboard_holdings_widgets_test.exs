@@ -178,23 +178,27 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
       refute info =~ "deployable cash in the base currency"
     end
 
-    # User story (Sprint 32 closing act, PR 2, the edge-case lens):
+    # User story (Sprint 32 closing act, PR 2, the edge-case lens; Sprint
+    # 41 N4 moved it from the compact form, which went, to the one form):
     # As the operator who reads the cash accounts on a phone,
-    # I want an account no rate converts marked there as on the wide form,
+    # I want an account no rate converts marked there as at the desk,
     # so that its balance is not read as part of the totals.
     #
     # Acceptance criteria:
-    # - The compact row of the dollar account without a rate says
-    #   „⚠ no exchange rate“; the rows of valued accounts do not.
-    test "the compact form marks an account without an exchange rate", %{conn: conn} do
+    # - The section draws one form: no compact form; each account is a
+    #   row of its table (`data-rows`), its balance leading.
+    # - The dollar account without a rate says „⚠ no exchange rate“
+    #   beside its balance; the rows of valued accounts do not.
+    test "the one form marks an account without an exchange rate", %{conn: conn} do
       %{dollars: dollars} = reserve_seed()
       dashboard!([{"cash_accounts", "row"}])
-      widget = Floki.find(rendered(conn, "/"), "#dashboard-cash-accounts [data-form='compact']")
-      rows = Floki.find(widget, "[data-compact-role='cash-account']")
+      widget = Floki.find(rendered(conn, "/"), "#dashboard-cash-accounts")
+      assert Floki.find(widget, "[data-form='compact']") == []
+      rows = Floki.find(widget, "table[data-rows] [data-role='cash-account']")
       assert length(rows) == 3
 
       for row <- rows do
-        marked = text(row) =~ "⚠ no exchange rate"
+        marked = text(Floki.find(row, "[data-lead]")) =~ "⚠ no exchange rate"
         assert marked == (Floki.attribute(row, "data-cash-account-id") == ["#{dollars.id}"])
       end
     end
@@ -422,51 +426,61 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     end
 
     # User story (Sprint 32 closing act, PR 2, the design critic; board 06
-    # A; DESIGN.md „Zeile“: "its compact form is the section's own narrow
-    # layout"):
+    # A; Sprint 41 N4 moved it from the compact form, which went, to the
+    # one form: ADR-0062's amendment of 2026-12-13, point 1):
     # As the operator who reads „Kennzahlen“ on a tablet or a phone,
-    # I want the value bridge in the compact form as rows,
-    # so that Anfang, Nettoflüsse and the multiplier the Wealth tab shows
-    # at both widths are not lost on the dashboard.
+    # I want the value bridge whole in every width class,
+    # so that Anfang, Nettoflüsse, Ergebnis and the multiplier the Wealth
+    # tab shows at both widths are not lost on the dashboard (the compact
+    # form left out „Ergebnis“, board 01 of the Sprint 41 planning).
     #
     # Acceptance criteria:
-    # - The compact form draws, after the returns, the bridge as rows: the
-    #   start with its date, the net flows, the end „heute“ for a period
-    #   that ends today and the multiplier, each the figure of GET
-    #   /api/v1/performance?period=1y.
-    # - A period that has ended ends its compact bridge „am“ its end date
-    #   (prev_year), never „heute“, as the wide bridge does.
-    test "the compact form draws the value bridge as rows, as the API answers", %{conn: conn} do
+    # - The section draws no compact form; its one bridge names the start
+    #   with its date, the net flows, the result, the end „heute“ for a
+    #   period that ends today and the multiplier, each the figure of GET
+    #   /api/v1/performance?period=1y; start + flows + result = end.
+    # - A period that has ended ends its bridge „am“ its end date
+    #   (prev_year), never „heute“.
+    test "the one form draws the whole value bridge, as the API answers", %{conn: conn} do
       seed()
       dashboard!([{"wealth_key_figures", "row"}])
       perf = api("/api/v1/performance?period=1y")
+      widget = Floki.find(rendered(conn, "/"), "#dashboard-wealth-key-figures")
+      assert Floki.find(widget, "[data-form='compact']") == []
+      assert [bridge] = Floki.find(widget, "[data-role='key-figures-bridge']")
+      at = fn role -> bridge |> Floki.find("[data-role='#{role}']") |> text() end
 
-      compact =
-        Floki.find(rendered(conn, "/"), "#dashboard-wealth-key-figures [data-form='compact']")
-
-      at = fn role -> compact |> Floki.find("[data-compact-role='#{role}']") |> text() end
-
-      assert at.("key-figures-bridge-start") =~
+      assert at.("bridge-start") =~
                "Start " <> Format.date(Date.from_iso8601!(perf["start_date"]))
 
-      assert at.("key-figures-bridge-start") =~ money(perf["start_value"])
-      assert at.("key-figures-bridge-flows") =~ signed(perf["net_external_flows"])
-      assert at.("key-figures-bridge-end") =~ "today"
-      assert at.("key-figures-bridge-end") =~ money(perf["end_value"])
+      assert at.("bridge-start") =~ money(perf["start_value"])
+      assert at.("bridge-flows") =~ signed(perf["net_external_flows"])
+      assert at.("bridge-result") =~ signed(perf["result"])
+      assert at.("bridge-end") =~ "today"
+      assert at.("bridge-end") =~ money(perf["end_value"])
 
-      assert at.("key-figures-bridge-multiple") =~
+      assert Decimal.equal?(
+               Decimal.add(
+                 Decimal.add(
+                   Decimal.new(perf["start_value"]),
+                   Decimal.new(perf["net_external_flows"])
+                 ),
+                 Decimal.new(perf["result"])
+               ),
+               Decimal.new(perf["end_value"])
+             )
+
+      assert at.("bridge-multiple") =~
                "×" <> Format.plain_decimal(Decimal.new(perf["wealth_multiple"]), 2)
 
       ended = api("/api/v1/performance?period=prev_year")
       end_date = Date.from_iso8601!(ended["end_date"])
 
-      compact =
-        Floki.find(
-          rendered(conn, "/?period=prev_year"),
-          "#dashboard-wealth-key-figures [data-form='compact']"
-        )
+      bridge_end =
+        rendered(conn, "/?period=prev_year")
+        |> Floki.find("#dashboard-wealth-key-figures [data-role='bridge-end']")
+        |> text()
 
-      bridge_end = compact |> Floki.find("[data-compact-role='key-figures-bridge-end']") |> text()
       assert bridge_end =~ "on " <> Format.date(end_date)
       assert bridge_end =~ money(ended["end_value"])
       refute bridge_end =~ "today"
@@ -578,6 +592,43 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
 
       flat = draw.(%{performance | ttwror: Decimal.new("0.0004")})
       assert class.(flat, "kf-ttwror") == []
+
+      # Sprint 41 N4 (the line „`returns/1` still colour a percent by its
+      # raw value“ of #1358): the „Zeile“'s returns by the same rule, a
+      # TTWROR of 0.0004 („0.0%“) and an IRR of −0.0004 („−0.0%“)
+      # uncoloured, a TTWROR of 0.004 a gain.
+      [row] =
+        [%{"kind" => "wealth_key_figures", "size" => "row", "col" => 1, "row" => 1}]
+        |> Widget.items(nil, [])
+
+      value = fn doc, role ->
+        doc
+        |> Floki.find("[data-role='#{role}'] .widget-figure__value")
+        |> Floki.attribute("class")
+        |> Enum.flat_map(&String.split/1)
+        |> Enum.filter(&String.starts_with?(&1, "is-"))
+      end
+
+      draw_row = fn performance ->
+        render_component(&KeyFigures.widget/1,
+          item: row,
+          period: "1y",
+          card: %{valuation: valuation, performance: performance}
+        )
+        |> Floki.parse_document!()
+      end
+
+      zero =
+        draw_row.(%{
+          performance
+          | ttwror: Decimal.new("0.0004"),
+            irr: Decimal.new("-0.0004"),
+            mwr: Decimal.new("-0.0004")
+        })
+
+      assert value.(zero, "kf-ttwror") == []
+      assert value.(zero, "kf-irr") == []
+      assert value.(draw_row.(performance), "kf-ttwror") == ["is-positive"]
     end
   end
 

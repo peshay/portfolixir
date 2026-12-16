@@ -299,7 +299,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
         <% end %>
       </p>
       <div class="data-table-wrapper">
-        <table class="data-table risk-fit-table">
+        <%!-- `data-rows`: in a dashboard section under 440 px each pair is
+             a row (Sprint 41 N4): the pair and its correlation on one line,
+             its observations as a pair. --%>
+        <table class="data-table risk-fit-table" data-rows>
           <thead>
             <tr>
               <th><%= gettext("Pair") %></th>
@@ -312,12 +315,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.RiskLens do
               <td>
                 <%= name_of(@risk, pair.security_id_a) %> · <%= name_of(@risk, pair.security_id_b) %>
               </td>
-              <td class="num">
+              <td class="num" data-lead>
                 <%= if pair.value,
                   do: Format.plain_decimal(pair.value, 2),
                   else: gettext("not computable") %>
               </td>
-              <td class="num"><%= pair.observations %> / <%= pair.required %></td>
+              <td class="num" data-label={gettext("Observations")}><%= pair.observations %> / <%= pair.required %></td>
             </tr>
           </tbody>
         </table>

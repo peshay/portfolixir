@@ -21,8 +21,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CashAccounts do
       and balances, an account outside the cash quote muted with its role;
     * **S** — the scope's cash and how many accounts it sums: the valued
       ones, an account without a rate path left out of both;
-    * **compact** — one row per account, the balance at the right, an
-      account without a rate path marked as on the wide form.
+    * one form in every width class (ADR-0062's amendment of 2026-12-13,
+      point 1; Sprint 41 N4): under a tile of 440 px each account is a
+      row, its name and its balance on one line.
   """
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext
@@ -75,7 +76,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CashAccounts do
   def table(assigns) do
     ~H"""
     <div class="data-table-wrapper">
-      <table class="cash-table">
+      <%!-- `data-rows`: in a dashboard section under 440 px each account
+           is a row (Sprint 41 N4), its name and balance on one line. --%>
+      <table class="cash-table" data-rows>
         <thead>
           <tr>
             <th><%= gettext("Account") %></th>
@@ -96,7 +99,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CashAccounts do
                   <span class="hint"><%= liquidity_role_hint(cash.liquidity_role) %></span>
                 <% end %>
               </td>
-              <td class="num">
+              <td class="num" data-lead>
                 <%= Format.money(cash.balance) %> <%= cash.currency %>
                 <span
                   :if={not cash.valued}
@@ -133,7 +136,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CashAccounts do
   attr(:card, :any, required: true, doc: "nil while the read runs, :error, or `read/1`'s answer")
   attr(:scope_label, :string, default: nil)
 
-  @doc "The widget „Verrechnungskonten“ at its size, with its compact form."
+  @doc "The widget „Verrechnungskonten“ at its size, one form in every width class."
   def widget(assigns) do
     assigns = assign(assigns, :valuation, valuation(assigns.card))
 
@@ -176,25 +179,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CashAccounts do
         </Widget.short>
       </:shared>
       <.table :if={@valuation && @item.size != "S"} valuation={@valuation} tags={@card.tags} />
-      <:compact :if={@item.size != "S"}>
-        <%= if @valuation do %>
-          <Widget.row
-            :for={cash <- @valuation.cash_balances}
-            data-compact-role="cash-account"
-            data-cash-account-id={cash.cash_account_id}
-            title={cash.name}
-          >
-            <:name><%= cash.name %></:name>
-            <:sub :if={not cash.deployable}><%= liquidity_role_hint(cash.liquidity_role) %></:sub>
-            <:figure>
-              <%= Format.money(cash.balance) %> <%= cash.currency %>
-              <span :if={not cash.valued} class="cash-unvalued" data-role="cash-unvalued">
-                ⚠ <%= gettext("no exchange rate") %>
-              </span>
-            </:figure>
-          </Widget.row>
-        <% end %>
-      </:compact>
     </Widget.frame>
     """
   end
