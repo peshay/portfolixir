@@ -99,7 +99,8 @@ The full rules of this screen, as your agent and a reviewer read them. Open a se
 - **All widgets** (`/widgets`, ADR-0062 §1) is the catalogue as a page:
   every widget the app has, by topic (Overview, Performance, Allocation,
   Risk, Analyses), each with the sizes it takes as chips (S, M, L, XL,
-  and **Full** for its own page) and **add ›**. **Search …** keeps the
+  and **Full**, the widget's full size, which opens in place on its
+  dashboard) and **add ›**. **Search …** keeps the
   widgets whose name holds what you type. **add ›** asks which of your
   dashboards: the widget goes there at its smallest size, at the first free
   place of the grid (row by row, left to right), as one write in the audit

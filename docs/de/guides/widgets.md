@@ -24,13 +24,14 @@ Eine Größe zeigt in jeder Breite dasselbe (Sprint 34; Ergänzung von
 ADR-0062 vom 03.12.2026). Jedes Widget füllt dieselben Teile, in dieser
 Reihenfolge: seine Titelzeile, seine Zahl, die Zeile der Zahl, seine
 Begleiter (den Verlauf im Kleinen oder zwei, drei Zahlen nebeneinander),
-seinen Inhalt (einen Verlauf oder eine Liste) und seinen Fuß mit einem
-Link. Im Raster setzen die Widgets, die in einer Reihe beginnen, ihren
+seinen Inhalt (einen Verlauf oder eine Liste) und seinen Fuß, mit seinem
+Umfang und einem Link nur dort, wo das Widget zu einem Formular oder einer
+Arbeitsliste führt (Sprint 41). Im Raster setzen die Widgets, die in einer Reihe beginnen, ihren
 Titel, ihre Zahl und deren Zeile auf dieselben Linien, und die Widgets,
 die in einer Reihe enden, ihren Fuß auf eine Linie.
 
 - **S** ist die Kurzform: eine Zahl, ihre Zeile, der Verlauf im Kleinen
-  oder ein Begleiter und der Link im Fuß. Ein S zeichnet nie eine Liste.
+  oder ein Begleiter. Ein S zeichnet nie eine Liste.
 - **M** ist das S mit seinen Begleitern oder mit einer kurzen Liste
   darunter: die drei schwersten Befunde, die nächsten drei Termine, die
   drei größten Abweichungen, die drei höchsten und niedrigsten Renditen.
@@ -80,7 +81,13 @@ Kachel dort länger:
   Widgets wählt in jeder Breite eine Liste.
 - Die Schrift ist die des Telefons: Text in 15 bis 17 px, nichts unter
   12 px, jedes Bedienelement mindestens 44 px.
-- Eine „Zeile“ behält die schmale Form ihres Abschnitts.
+- Eine „Zeile“ zeigt jede Zeile, jede Spalte und jede Zahl, die sie im
+  Raster zeigt (Sprint 41). Auf einer Kachel unter 440 px wird ihre
+  Tabelle zu Zeilen: der Name jeder Zeile und ihre führende Zahl (oder
+  ihre Statusmarke) auf einer Linie, jede andere Spalte als Paar mit dem
+  Namen der Spalte auf den Linien darunter, der Tabellenkopf weggelassen;
+  „Beitrag je Position“ wird unter 820 px zu Zeilen. Nichts in ihrer
+  Kachel scrollt seitwärts.
 
 Um ein Widget auf einem Telefon in der Größe zu ändern, öffnen Sie
 **Bearbeiten**: Jedes Widget, dessen Art mehr als eine Größe kennt, zeigt
@@ -90,6 +97,33 @@ Widget ändert sich an Ort und Stelle; **Rückgängig** nimmt es zurück.
 Reihenfolge; der Griff, der ein Widget zieht, steht nur im breiten
 Raster, ab einem 720 px breiten Dashboard. **Fertig** speichert die
 Reihenfolge und die Größen, und das breite Raster zeichnet sie.
+
+## Die volle Größe
+
+**Vergrößern**, der Knopf aus vier Ecken im Kopf eines Widgets vor seinem
+⋯, zeigt das Widget allein im Dashboard in seiner vollen Größe (Sprint
+41): über die ganze Breite, im Zeitraum und in der Ansicht des Dashboards.
+Wo der Kopf keinen Platz dafür hat (ein S im breiten Raster, ein Kopf mit
+Schalter auf einem Touchscreen), ist **Vergrößern** der erste Eintrag des
+Menüs ⋯. Eine „Zeile“ ist schon ihre volle Größe.
+
+- Die volle Größe zeichnet die **volle Form** des Widgets: seine „Zeile“,
+  wo es eine hat, sonst seine größte Größe; der Abschnitt jedes Widgets
+  unten nennt seine Größen, und `full_form` im Katalog nennt die Form.
+  „Wertentwicklung nach Kategorien“ öffnet ihren Abschnitt auf der Ebene
+  der Kategorien, wie ihre Kachel ihn zeichnet.
+- In „Wertentwicklung“ auf den Ebenen der Kategorien und der Wertpapiere
+  läuft das Chart über die Breite, auf einem breiten Bildschirm ein Drittel
+  so hoch wie breit und auf einem Telefon etwas mehr als halb so hoch (160
+  bis 480 px), und seine Tabelle steht darunter, in jeder Breite; die
+  XL-Kachel im breiten Raster behält ihre Tabelle neben ihrem Chart.
+- **Verkleinern**, Esc oder das Zurück des Browsers führen zum Dashboard
+  zurück. Nichts wird gespeichert und nichts ins Audit-Journal
+  geschrieben.
+- Ein Fuß führt nur zu einem Formular oder einer Arbeitsliste: „Ziele
+  bearbeiten →“, „Regeln bearbeiten →“, „Neuer Snapshot →“, „Vergleichen
+  →“ und „Wertpapiere prüfen →“. Die Regeln stehen im
+  [Handbuch](/de/handbook/overview-and-dashboards.html#die-volle-größe).
 
 ## Wie ein Chart sich liest
 
@@ -144,7 +178,7 @@ Zeitraums) und die Cashquote; **L** die Zahlen von M und, den Körper
 füllend, den Verlauf des Werts im Zeitraum mit seiner Achse, sein letzter
 Punkt der Endwert des Zeitraums. Was die Summe auslässt, steht im Fuß in
 kurzen Worten, der ganze Satz in ihrem Tooltip; bei L hält der Tooltip
-den ganzen Hinweis mit den Namen, und „In Vermögen →“ öffnet ihn. Auf
+den ganzen Hinweis mit den Namen; die Summe selbst öffnet Vermögen. Auf
 einem Telefon zeigt jede Größe dasselbe.
 
 **Quelle:**
@@ -309,7 +343,9 @@ Kachel neben seiner Legendentabelle (darunter auf einer schmalen Kachel), die
 Grundlage unter der Tabelle; **Zeile** der Abschnitt von
 Vermögen (Sprint 32 W1): die Reihe % oder Wert, die Ebene (Gesamt,
 Kategorien, Wertpapiere), die Benchmark-Auswahl, das Zeitraum-Abzeichen,
-das Chart und „Daten als Tabelle“. Reihe und Ebene gehören der Seite und
+das Chart und „Daten als Tabelle“; auf den Ebenen der Kategorien und der
+Wertpapiere läuft das Chart über die Breite, und seine Tabelle steht
+darunter, in jeder Breite (Sprint 41). Reihe und Ebene gehören der Seite und
 werden nie gespeichert; die Benchmarks sind die auf Vermögen gewählten.
 
 **Quelle:**
@@ -522,9 +558,9 @@ hat, und der letzte Schlusskurs in der Zeile. Keine Prognose, kein Kursziel.
 
 Die fünf zuletzt abgeschlossenen Trades mit ihrem Ergebnis, FIFO über alle
 Depots, in EUR; was die Liste auslässt, steht als eine Zeile im Fuß: bei
-**L** in kurzen Worten neben dem Link, die Anzahl je Grund in ihrem Tooltip
-und der ganze Hinweis für einen Screenreader; „Alle Trades →“ öffnet die
-Seite, die die Verkäufe nennt. **Zeile** zeichnet dieselbe Liste über die
+**L** in kurzen Worten, die Anzahl je Grund in ihrem Tooltip und der ganze
+Hinweis für einen Screenreader, der nennt, wo das Nachladen der
+Wechselkurse steht: unter „Alle Trades“ im Cashflow. **Zeile** zeichnet dieselbe Liste über die
 ganze Breite, mit dem ganzen Hinweis im Fuß.
 
 **Quelle:**
@@ -697,7 +733,7 @@ Bewertung, nur zur Anzeige, nie ein Auftrag (ADR-0023). Die Bedienelemente
 ändern nur dieses Widget, solange die Seite offen ist; gespeichert wird
 nichts. Die Sollwerte werden auf der Seite Klassifikationen bearbeitet, die
 die Plan-Zeile verlinkt. **Zeile** zeichnet den Abschnitt über die ganze
-Breite; auf dem Handy nimmt er die schmale Form des Abschnitts.
+Breite; auf dem Handy zeigt er dasselbe, seine Tabellen als Zeilen.
 
 **Quelle:**
 
@@ -726,8 +762,8 @@ etwas kosteten), die ausgelassenen Positionen und beide Verläufe als
 Diagramm mit seiner Tabelle. Er vergleicht den neuesten Snapshot, bis ein
 Name in der „Snapshot-Liste“ einen anderen wählt; der Fuß nennt den
 Snapshot, seinen Umfang und sein Datum. **Zeile** zeichnet den Abschnitt
-über die ganze Breite; auf dem Handy nimmt er die schmale Form des
-Abschnitts.
+über die ganze Breite; auf dem Handy zeigt er dasselbe, seine Tabelle als
+Zeilen.
 
 **Quelle:**
 

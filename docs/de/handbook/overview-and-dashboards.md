@@ -14,8 +14,10 @@ order: 10
 Die Startseite ist ein Dashboard: eine Fläche aus Widgets, jedes eine
 kleine Karte mit einer Auswertung deiner Daten — mit Titel, einem ⓘ, das
 sagt, wie seine Zahlen entstehen, einer Marke für den gezeigten Zeitraum,
-den Zahlen und einer Fußzeile, die die gelesene Ansicht nennt und zum
-ganzen Screen führt. Die mitgelieferte Vorlage „Überblick“ enthält
+den Zahlen und einer Fußzeile, die die gelesene Ansicht nennt. Der
+Knopf zum Vergrößern in seinem Kopf zeigt ein Widget allein in seiner
+vollen Größe, und der Knopf an seiner Stelle führt zurück. Die
+mitgelieferte Vorlage „Überblick“ enthält
 Gesamtwert, Datenqualität, Abseits des Ziels, Wertentwicklung, Allokation
 und Drift, Tops und Flops, Crashes im Vergleich, Bitcoin-Zyklus,
 Verkaufsrückblick, Fällig und Snapshots. Über den Widgets nennt das Menü
@@ -33,10 +35,10 @@ nichts zu melden hat, behält seinen Platz mit einer ruhigen Zeile.
 ## Was du tun kannst
 
 - [Die Ansicht und den Zeitraum eines Dashboards wählen](#übersichts-seite)
-- [Die mitgelieferte Vorlage in ein eigenes Dashboard kopieren](#übersichts-seite)
+- [Die mitgelieferte Vorlage in ein eigenes Dashboard kopieren, eines umbenennen oder löschen](#übersichts-seite)
 - [Widgets hinzufügen, verschieben, in der Größe ändern und entfernen](/de/guides/widgets.html)
 - [Einen Zeitraum für ein einzelnes Widget festpinnen oder einen eigenen Zeitraum anlegen](#übersichts-seite)
-- [Ein Dashboard umbenennen oder löschen](#übersichts-seite)
+- [Ein Widget in seiner vollen Größe zeigen, und zurück](#die-volle-größe)
 - [Einer Zahl der Datenqualität zu den Wertpapieren oder Buchungen folgen, die sie meint](#übersichts-seite)
 - [Deinen Agenten nach denselben Zahlen fragen](/de/guides/connect-agent.html)
 
@@ -49,9 +51,10 @@ Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer 
 Der erste Eintrag der Menügruppe **Dashboards** (die Startseite, `/`) ist
 ein **Dashboard** (ADR-0062, Sprint 31): Seine Karten sind **Widgets**, jedes ein vorhandener
 Lesezugriff in einem Rahmen — sein Titel, ein ⓘ mit der Rechengrundlage
-des Lesezugriffs, seine Zeitraum-Marke, ein Menü ⋯ (der eigene Zeitraum
-des Widgets), die Zahlen und eine Fußzeile, die die gelesene Ansicht
-nennt und zum ganzen Screen führt. Der [Widget-Katalog](/de/guides/widgets.html)
+des Lesezugriffs, seine Zeitraum-Marke, **Vergrößern** (seine [volle
+Größe](#die-volle-größe)), ein Menü ⋯ (der eigene Zeitraum des Widgets),
+die Zahlen und eine Fußzeile, die die gelesene Ansicht nennt, mit einem
+Link nur dort, wo das Widget zu einem Formular führt (Sprint 41). Der [Widget-Katalog](/de/guides/widgets.html)
 zeigt jedes Widget in jeder Größe, hell und dunkel, mit dem, was es zeigt,
 und seiner Quell-Route. Seit Sprint 32 ist das Dashboard
 **eine Fläche**: ein gerundeter Rahmen, die Widgets durch feine Linien
@@ -229,13 +232,23 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   Dashboard selbst 720 px breit ist (ein aufgeklapptes Telefon oder ein
   Tablet, und ab etwa 1000 px neben der Seitenleiste), stehen die Widgets
   in einem Raster aus 12 Spalten an den Plätzen und in den Größen, die das
-  Layout ihnen gibt; schmaler, ab 600 px Fensterbreite, in zwei Spalten,
-  in der Lesereihenfolge des Layouts (Zeile, dann Spalte); unter 600 px in
-  einer, jedes in voller Breite. Außerhalb des Rasters zeigen ein **S**
-  und ein **M**, was sie im Raster zeigen, ihre Teile untereinander; ein
-  **L**, ein **XL** und eine „Zeile“ zeigen ihre **kompakte Form**:
-  Telefonschrift, ein Name und eine Zahl je Zeile, Zeilen mindestens 44 px
-  hoch zum Antippen.
+  Layout ihnen gibt; schmaler, ab 600 px Fensterbreite, in einem Raster
+  aus zwei Einheiten, in der Lesereihenfolge des Layouts (Zeile, dann
+  Spalte), zwei S, die aufeinander folgen, nebeneinander und jedes andere
+  Widget über beide; unter 600 px in einer Spalte, jedes in voller Breite.
+  **Außerhalb des Rasters zeigt jedes Widget, was es im Raster zeigt** —
+  jede Größe seit Sprint 39, jede „Zeile“ seit Sprint 41: jede Zeile, jede
+  Spalte und jede Zahl, in Telefonschrift, jedes Bedienelement mindestens
+  44 px zum Antippen, und nichts in einer Kachel scrollt seitwärts. Die
+  Tabelle eines Abschnitts wird auf einer Kachel unter 440 px zu Zeilen:
+  der Name jeder Zeile und ihre führende Zahl (oder ihre Statusmarke) auf
+  einer Linie, jede andere Spalte als Paar mit dem Namen der Spalte auf
+  den Linien darunter, der Tabellenkopf weggelassen, da jedes Paar seine
+  Spalte selbst nennt; **Beitrag je Position**, dessen sechs Spalten mehr
+  Platz brauchen, wird unter 820 px zu Zeilen. Ein Strich, wo eine Zeile
+  nichts hat, entfällt. **Wertentwicklung** setzt auf den Ebenen
+  Kategorien und Wertpapiere ihre Tabelle in jeder Breite unter ihr
+  Chart.
 - **Die Widgets der Vorlage**, in ihrer Lesereihenfolge: **Gesamtwert**,
   **Datenqualität**, **Abseits des Ziels**, **Wertentwicklung**,
   **Allokation und Drift**, **Tops und Flops**, **Crashes im Vergleich**,
@@ -332,8 +345,10 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   Dashboards, die du angelegt hast (Sprint 32 W5). **Die Tab-Leiste von
   Vermögen** führt Bestände, Allokation & Ziele, Snapshots und Risiko zu
   ihren Dashboards, sobald sie gespeichert sind; Cashflow, Steuer und
-  Prognosen behalten ihre Seiten, und Vermögen bleibt unter „Entdecken“ die
-  ganze Ansicht, die „Ganze Ansicht →“ jedes Abschnitts-Widgets öffnet.
+  Prognosen behalten ihre Seiten, und Vermögen bleibt unter „Entdecken“
+  für das, was kein Widget zeichnet; seit Sprint 41 führt der Fuß keines
+  Widgets dorthin, denn die ganze Ansicht eines Widgets ist seine eigene
+  [volle Größe](#die-volle-größe).
 
   {% include screenshot.html name="starters" alt="Das Start-Dashboard Bestände neben dem Menü: Überblick, Bestände, Allokation & Ziele, Snapshots und Risiko unter Dashboards; die Kennzahlen mit der Wertbrücke und die Datenhinweise" %}
 - **Die Abschnitte des Vermögens-Tabs Bestände als Widgets** (Sprint 32
@@ -379,7 +394,7 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
 - **„Zeile“** (Sprint 32) ist eine weitere Größe, für einen Abschnitt
   einer Seite als Widget: die volle Breite und so hoch wie sein Inhalt,
   jedes Widget danach beginnt darunter; im schmalen Fenster zeichnet es
-  seine kompakte Form, über beide Spalten, wo das Dashboard zwei hat.
+  denselben Inhalt über die ganze Breite des Dashboards (Sprint 41).
   **Verkaufsrückblick** nimmt sie als Erstes; die Abschnitte von Vermögen
   folgen.
 - **Ein Inhalt je Größe** (Sprint 34; Ergänzung von ADR-0062 vom
@@ -391,8 +406,8 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   Fuß —, und im Raster setzen die Widgets, die in einer Reihe beginnen,
   ihren Titel, ihre Zahl und deren Zeile auf dieselben Linien, so wie die
   Widgets, die in einer Reihe enden, ihren Fuß. **S** ist die Kurzform:
-  eine Zahl, ihre Zeile, der Verlauf im Kleinen oder ein Begleiter und ein
-  Link, nie eine Liste. **M** fügt seine Begleiter oder eine kurze Liste
+  eine Zahl, ihre Zeile, der Verlauf im Kleinen oder ein Begleiter, nie
+  eine Liste. **M** fügt seine Begleiter oder eine kurze Liste
   hinzu: **Gesamtwert** das Ergebnis des Zeitraums, den IRR und die
   Cashquote; **Datenqualität**, **Fällig**, **Abseits des Ziels** und
   **Tops und Flops**, jedes seit Sprint 34 mit einem M, die drei
@@ -411,8 +426,8 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   **Wertentwicklung** zeigt in S die TTWROR des Zeitraums und eine Linie
   seines Tageswerts, in L die Wertlinie mit ihrem niedrigsten und höchsten
   Wert und ihren Daten, in XL (so in der Vorlage) das gestapelte Chart von
-  Vermögen nach Kategorien; „Ganze Ansicht →“ öffnet das Chart in Vermögen
-  im selben Zeitraum. **Allokation und Drift** zeigt Ist und Soll als
+  Vermögen nach Kategorien, dessen volle Größe den Abschnitt auf der Ebene
+  Kategorien im Wert öffnet. **Allokation und Drift** zeigt Ist und Soll als
   zwei Anteilsbalken, jeden Teil in der Farbe seiner Kategorie, und
   darunter jede Kategorie der obersten Ebene des Steuerungsbaums und Cash
   mit Ist- und Sollgewicht, Drift mit Balken und, für die Kategorien ab
@@ -433,8 +448,8 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   Wertpapieren („Im Depot“) oder im ganzen Katalog („Katalog“), der Name
   eines Fensters und eines Wertpapiers je auf einer Zeile, die Daten und
   die Zahl darunter; die Zahlen, die die Ranglisten der Fenster antworten
-  (`GET /api/v1/crashes/:key/rankings`); „Alle Fenster →“ öffnet den
-  Risiko-Tab.
+  (`GET /api/v1/crashes/:key/rankings`); die Fenster selbst werden im
+  Risiko-Tab festgelegt, den das Menü erreicht.
 
 Jedes Widget zeichnet genau die Zahlen, die sein Lesezugriff antwortet und
 die Ihr Agent über die API für denselben Umfang und Zeitraum liest. Die
@@ -478,13 +493,14 @@ gleichen Namens im Hinweis werden je mit dem genannt, was sie
 unterscheidet, „Twin Fonds · ISIN DE0000000201“ (Issue #1320). Seit
 Sprint 38 sagt jede Größe den Hinweis kurz in der Zeile des Fußes, „Nicht
 alles enthalten“; der ganze Hinweis, wie oben zitiert, ist ihr Tooltip
-und das, was ein Bildschirmleser liest, und „In Vermögen →“ im Fuß ist
-sein Link (ADR-0062, Ergänzung vom 2026-12-08, Punkt 2). Das breite Widget trägt die
+und das, was ein Bildschirmleser liest (ADR-0062, Ergänzung vom
+2026-12-08, Punkt 2); seit Sprint 41 trägt der Fuß keinen Link, und die
+Summe selbst öffnet Vermögen im Zeitraum des Widgets. Das breite Widget trägt die
 **Kennzahlenleiste** aus Issue #798 (TTWROR mit IRR, Cashquote, letzte
 Buchung, Kursaktualität) nicht mehr: Seit Sprint 32 zeigt jede Größe mehr
 von der Summe, nicht vier andere Antworten in ihrem Rahmen (Board
-ux-design-2026-11-25-sprint32/01 ④); die kompakte Form auf dem Telefon
-behält ihre Zeilen vorerst —
+ux-design-2026-11-25-sprint32/01 ④), auch auf dem Telefon nicht, wo jede
+Größe zeigt, was sie im Raster zeigt —
 das Widget **Verkaufsrückblick**, die bisherige Karte **Abgeschlossene
 Trades** (UX-DR2 in der Fassung vom 2026-10-01, Issue #984): die fünf zuletzt abgeschlossenen
 Rundläufe, neueste zuerst, je mit Verkaufsdatum und Haltedauer, dem
@@ -492,14 +508,14 @@ realisierten Ergebnis in der Basiswährung in seiner Vorzeichenfarbe und
 darunter der Rendite — **pro Jahr** („p. a.") ab 365 Tagen Haltedauer und
 wo ein Zinssatz die Zahlungen löst, **über die ganze Haltedauer** („gesamt")
 sonst, wie die Basiszeile sagt —, jede Zeile verlinkt auf
-den Trades-Tab ihres Wertpapiers, und **Alle Trades →** in der Fußzeile des Widgets
-führt zur Facette Trades. Ihre Basiszeile sagt, dass sie **alle Depots
+den Trades-Tab ihres Wertpapiers; seit Sprint 41 führt ihr Fuß zu keinem
+anderen Bildschirm, und die Facette Trades erreichst du unter Cashflow. Ihre Basiszeile sagt, dass sie **alle Depots
 unabhängig von der Ansicht** abdeckt: der Rest der Übersicht folgt der
 gewählten Ansicht, die Trades nicht. Sie zeigt Ergebnisse, keine Aktivität,
 und fehlt, solange kein Trade abgeschlossen ist; ein Verkauf ohne
-gespeicherten Kurs an seinem Schlussdatum wird auf der Karte genannt, das
-Nachladen steht unter Alle Trades, und dieser Hinweis beschließt die Notiz,
-gleich nach den Sätzen, denen er hilft; zwei Wertpapiere gleichen Namens
+gespeicherten Kurs an seinem Schlussdatum wird auf der Karte genannt, und
+die Notiz endet damit, wo das Nachladen steht, „unter „Alle Trades“ im
+Cashflow“, gleich nach den Sätzen, denen es hilft; zwei Wertpapiere gleichen Namens
 werden je mit ihrer ISIN genannt (Issue #1320) — eine Liste
 **Ziel-Abweichungen** (Issue #718 — die Karte ist nach ihrem Inhalt benannt,
 gemäß UX-DR21) — jede Kategorie mit Ziel und die Cash-Zeile, wo die
@@ -638,14 +654,14 @@ Das ⓘ nennt Ansicht, Fenster und Daten und die Methode. Der Schalter
 Ranglisten trägt einen Balken, um null zentriert, so skaliert, dass die
 größte gelistete Zahl 45 % füllt; in S zeigt das Widget die zwei höchsten
 und die zwei niedrigsten Kursrenditen mit ihren Balken. Jeder Name öffnet
-sein Wertpapier; **In Vermögen →** öffnet
-Vermögen mit dem Fenster des Beitrags als benutzerdefiniertem Zeitraum
-(`/portfolio?from=…&to=…`), in der Ansicht, die Vermögen zuletzt zeigte:
-der Link ändert sie nicht. Ist diese Ansicht nicht die der Karte, nennt ein
-Satz im ⓘ beide („Vermögen ist gerade auf die Ansicht „…“
+sein Wertpapier; seit Sprint 41 führt sein Fuß zu keinem anderen
+Bildschirm, und seine volle Größe zeigt das L über das ganze Dashboard.
+Ist die Ansicht, die Vermögen zuletzt zeigte, nicht die der Karte, nennt
+ein Satz im ⓘ beide („Vermögen ist gerade auf die Ansicht „…“
 eingegrenzt; diese Karte zeigt „Alles“.“), wie der Hinweis unter der
-Vermögenskarte. In der kompakten Form zeigt ein Schalter **Höchste** oder
-**Niedrigste**, die Kursrenditen über den Beiträgen. Im Privatsphäre-Modus ist jeder Beitrag verborgen,
+Vermögenskarte, damit ein in Vermögen gelesener Beitrag nicht für den
+der Karte gehalten wird. Auf dem Telefon zeigt es, was seine Größe im
+Raster zeigt, seine zwei Hälften untereinander. Im Privatsphäre-Modus ist jeder Beitrag verborgen,
 Vorzeichenfarbe, Reihenfolge und Balken bleiben; die Prozente bleiben. Die
 Karte lädt im Hintergrund, mit ihrem Platzhalter, solange sie lädt; eine
 Ansicht ohne Bestände behält die Leiste und sagt „Keine Bestände in dieser
@@ -661,3 +677,61 @@ kaufen oder zu verkaufen ist.
 *Die Übersicht auf dem synthetischen Demo-Datensatz. Jeder Screenshot in
 diesem Handbuch stammt aus diesem Datensatz (`priv/demo`), nie von einer
 echten Instanz.*
+
+### Die volle Größe
+
+**Vergrößern**, der Knopf aus vier Ecken im Kopf eines Widgets direkt vor
+seinem ⋯, zeigt dieses Widget allein im Dashboard in seiner vollen Größe
+(Sprint 41; Ergänzung von ADR-0062 vom 2026-12-15, Punkt 6): über die
+ganze Breite des Rasters, im Zeitraum und in der Ansicht des Dashboards,
+ein festgepinnter Zeitraum bleibt festgepinnt. Wo der Kopf keinen Platz
+für den Knopf hat — ein kleines Widget (S) im breiten Raster und ein Kopf
+mit Schalter auf einem Touchscreen —, ist **Vergrößern** stattdessen der
+erste Eintrag des Menüs ⋯. Eine „Zeile“ hat keinen: Sie ist schon ihre
+volle Größe.
+
+- **Was sie zeigt**, ist die volle Form des Widgets, die der Katalog für
+  jedes Widget nennt (`full_form` in `GET /api/v1/widgets`): seine
+  „Zeile“, wo es eine hat, sonst seine größte Größe. **Wertentwicklung**,
+  **Verkaufsrückblick**, **Beitrag je Position**, **Kennzahlen des
+  Portfolios**, **Klumpenrisiko**, **Kennzahlen** und
+  **Verrechnungskonten** öffnen ihren Abschnitt; **Gesamtwert**,
+  **Datenqualität**, **Abseits des Ziels**, **Tops und Flops**,
+  **Allokation und Drift** und **Crashes im Vergleich** ihr L;
+  **Bitcoin-Zyklus**, **Abstand zum Hoch**, **Crash-Chart** und **Erholer
+  nach Crashes** ihr XL; **Fällig** und **Snapshots** ihr M.
+  **Wertentwicklung nach Kategorien** aus der Vorlage (Wertentwicklung in
+  XL) öffnet ihren Abschnitt auf der Ebene Kategorien im Wert, wie ihre
+  Kachel ihn zeichnet; eine Ebene oder Reihe, die du dort wählst, bleibt,
+  solange sie offen ist, und wird nie gespeichert.
+- **Ein Chart läuft über die Breite, seine Tabelle darunter.**
+  **Wertentwicklung** auf den Ebenen Kategorien und Wertpapiere, in ihrer
+  vollen Größe und als „Zeile“ auf jedem Dashboard, zeichnet ihr Chart
+  über die Breite — auf einem breiten Bildschirm ein Drittel so hoch wie
+  breit, auf einem Telefon etwas mehr als halb so hoch, mindestens 160 px
+  und höchstens 480 px — und ihre Tabelle darunter, in jeder Breite; auf einer Kachel
+  unter 440 px wird die Tabelle zu Zeilen. Die XL-Kachel im Raster behält
+  ihre Tabelle neben ihrem Chart.
+- **Zurück.** **Verkleinern**, der Knopf an derselben Stelle, Esc oder das
+  Zurück des Browsers führen zum Dashboard zurück, und der Fokus geht
+  zurück auf **Vergrößern** des Widgets. Die Adresse trägt die volle
+  Größe (`?full=performance`, `?full=performance-2` für ein zweites), so
+  öffnet ein Link oder ein Lesezeichen sie; eine Adresse, die ein Widget
+  nennt, das das Dashboard nicht hält, öffnet das Dashboard, wie es ist.
+- **Nichts wird gespeichert.** Öffnen und Verlassen der vollen Größe
+  schreiben nichts und fügen dem Audit-Journal keinen Eintrag hinzu. Im
+  Bearbeitungsmodus wird sie nicht angeboten, und **Bearbeiten** in der
+  vollen Größe öffnet den Bearbeitungsmodus über allen Widgets. Auch die
+  schreibgeschützte Vorlage öffnet eine volle Größe.
+- **Ein Fuß führt nur zu einem Formular.** Seit Sprint 41 führt der Fuß
+  keines Widgets zur Ansicht eines anderen Bildschirms auf das, was das
+  Widget zeigt: Die Links zur ganzen Ansicht, zu Vermögen, zu den
+  Fenstern des Risiko-Tabs, zu den Trades und zu den Wertpapieren sind
+  weg. Ein Link bleibt, wo er zu dem führt, was ein Widget nicht kann,
+  benannt nach dem, was dort getan wird: „Ziele bearbeiten →“ (Allokation
+  und Drift), „Regeln bearbeiten →“ (Eigene Regeln), „Neuer Snapshot →“
+  (Snapshot-Liste, und Snapshots, solange keiner existiert),
+  „Vergleichen →“ (Snapshots) und „Wertpapiere prüfen →“
+  (Datenqualität). Der Name einer Zeile öffnet weiter sein Wertpapier,
+  die Zeile von Bitcoin-Zyklus nennt ihr Wertpapier als Link zu seinem
+  Chart, und Vermögen, Risiko, Snapshots und Cashflow bleiben im Menü.

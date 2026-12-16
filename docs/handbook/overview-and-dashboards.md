@@ -14,7 +14,9 @@ order: 10
 The start page is a dashboard: one surface of widgets, each a small card
 with one reading of your data — its title, an ⓘ that says how its figures
 are computed, a mark for the period it shows, the figures, and a footer
-that names the view it reads and leads to the full screen. The shipped
+that names the view it reads. The enlarge button in its head shows a
+widget alone at its full size, and the button in its place leads back.
+The shipped
 template Overview holds Total value, Data quality, Off target, Performance,
 Allocation and drift, Tops and flops, Crashes compared, Bitcoin cycle, Sale
 review, Due and Snapshots. Above the widgets, the scope menu (Everything ▾)
@@ -30,10 +32,10 @@ widget with nothing to report keeps its place with one quiet line.
 ## What you can do
 
 - [Choose the view and the period a dashboard reads](#overview-page)
-- [Copy the shipped template into a dashboard of your own](#overview-page)
+- [Copy the shipped template into a dashboard of your own, rename or delete one](#overview-page)
 - [Add, move, resize and remove widgets](/guides/widgets.html)
 - [Pin a period on a single widget, or create an own period](#overview-page)
-- [Rename or delete a dashboard](#overview-page)
+- [Show a widget at its full size, and back](#the-full-size)
 - [Follow a data-quality count to the securities or bookings it names](#overview-page)
 - [Ask your agent for the same figures](/guides/connect-agent.html)
 
@@ -46,9 +48,10 @@ The full rules of this screen, as your agent and a reviewer read them. Open a se
 The first entry of the menu's **Dashboards** group (the start page, `/`) is
 a **dashboard** (ADR-0062, Sprint 31): its cards are **widgets**, each one
 existing read drawn in a frame — its title, an ⓘ with the read's
-computation basis, its period mark, a ⋯ menu (the widget's own period),
-the figures, and a footer naming the view it reads and the way to the full
-screen. The [Widget Catalogue](/guides/widgets.html) shows every widget in
+computation basis, its period mark, **Enlarge** (its [full
+size](#the-full-size)), a ⋯ menu (the widget's own period), the figures,
+and a footer naming the view it reads, with a link only where the widget
+leads to a form (Sprint 41). The [Widget Catalogue](/guides/widgets.html) shows every widget in
 every size it takes, light and dark, with what it draws and its source
 route. Since Sprint 32 the dashboard is **one surface**: one rounded
 frame with the widgets separated by thin lines instead of gaps, and every
@@ -207,12 +210,21 @@ loss, a warning as one line rather than a box, and a footer of one line.
   itself is 720 px wide (an unfolded phone or a tablet, and from about
   1000 px beside the sidebar) the widgets stand on a 12-column grid at the
   places and sizes the layout gives them; narrower, from a 600 px window,
-  they stand in two columns, in the layout's reading order (row, then
-  column); under 600 px in one column, each the full width. Off the grid an
-  **S** and an **M** show what they show on the grid, their parts one
-  under the other; an **L**, an **XL** and a "Row" show their **compact
-  form**: phone type, one name and one figure per row, rows at least
-  44 px tall to tap.
+  they stand on a grid of two units, in the layout's reading order (row,
+  then column), two S that follow one another side by side and every
+  other widget across both; under 600 px in one column, each the full
+  width. **Off the grid every widget shows what it shows on the grid** —
+  every size since Sprint 39, every "Row" since Sprint 41: every row,
+  column and figure, at phone type, every control at least 44 px to tap,
+  and nothing in a tile scrolls sideways. A section's table on a tile
+  narrower than 440 px becomes rows: each row's name and its leading
+  figure (or its status mark) on one line, every other column as a pair
+  with the column's name on the lines under it, the table's head left
+  out since each pair names its column; **Contribution by position**,
+  whose six columns need more room, becomes rows under 820 px. A dash a
+  row has nothing for is left out. **Performance** at the levels
+  Categories and Securities sets its table under its chart at every
+  width.
 - **The template's widgets**, in its reading order: **Total value**,
   **Data quality**, **Off target**, **Performance**, **Allocation and
   drift**, **Tops and flops**, **Crashes compared**, **Bitcoin cycle**,
@@ -299,8 +311,9 @@ loss, a warning as one line rather than a box, and a footer of one line.
   made (Sprint 32 W5). **Wealth's tab bar** leads Holdings, Allocation &
   targets, Snapshots and Risk to their dashboards once they are stored;
   Cash flow, Tax and Predictions keep their pages, and Wealth stays under
-  Discover as the full view, which each section widget's "Full view →"
-  opens.
+  Discover for what no widget draws; since Sprint 41 no widget's footer
+  leads there, since a widget's full view is its own [full
+  size](#the-full-size).
 
   {% include screenshot.html name="starters" alt="The starter Holdings beside the menu: Overview, Holdings, Allocation & targets, Snapshots and Risk under Dashboards; the key figures with the value bridge and the data notes" %}
 - **The sections of Wealth's tab Holdings as widgets** (Sprint 32 W1):
@@ -339,8 +352,8 @@ loss, a warning as one line rather than a box, and a footer of one line.
   arranges, and stored so on its next save.
 - **"Row"** (Sprint 32) is one more size, for a section of a screen
   placed as a widget: the full width and as tall as its content, every
-  widget after it starting below it; on a narrow window it draws its
-  compact form, across both columns where the dashboard has two. **Sale
+  widget after it starting below it; on a narrow window it draws the same
+  content across the dashboard's whole width (Sprint 41). **Sale
   review** takes it first; the sections of Wealth follow.
 - **One content per size** (Sprint 34; ADR-0062's amendment of
   2026-12-03). A size shows the same at every width: the width no longer
@@ -351,7 +364,7 @@ loss, a warning as one line rather than a box, and a footer of one line.
   start on one row set their title, figure and line on the same lines,
   as the widgets that end on one row set their footers. **S** is the
   short form: a figure, its line, the course in miniature or one
-  companion, and one link, never a list. **M** adds its companions or a
+  companion, never a list. **M** adds its companions or a
   short list: **Total value** the period's result, IRR and cash quote;
   **Data quality**, **Due**, **Off target** and **Tops and flops**, each
   with an M since Sprint 34, the three most severe findings, the next
@@ -367,8 +380,8 @@ loss, a warning as one line rather than a box, and a footer of one line.
 - **The four widgets from Wealth's sections.** **Performance** at S shows
   the period's TTWROR and a line of the period's daily value, at L the
   value line with its lowest and highest value and its dates, at XL (the
-  template's) Wealth's stacked chart by category; "Full view →" opens
-  Wealth's chart on the same period. **Allocation and drift** shows
+  template's) Wealth's stacked chart by category, whose full size opens
+  the section at the level Categories in value. **Allocation and drift** shows
   actual and target as two share bars, each part in its category's
   colour, and under them each top-level category of the steering tree
   and cash with its actual and target weight, its drift with a bar, and,
@@ -388,8 +401,8 @@ loss, a warning as one line rather than a box, and a footer of one line.
   securities held today ("In depot") or in the whole catalogue
   ("Catalogue"), a window's and a security's name on one line each with
   the dates and the figure under them; the figures the windows' rankings
-  answer (`GET /api/v1/crashes/:key/rankings`); "All windows →" opens the
-  Risk tab.
+  answer (`GET /api/v1/crashes/:key/rankings`); the windows themselves are
+  set on the Risk tab, reached through the menu.
 
 Each widget draws exactly the figures its read answers, which your agent
 reads over the API for the same scope and period. The widgets of today's
@@ -428,26 +441,29 @@ total says so (issue #1222). Two securities of one name in the note are
 each named with what tells them apart, "Twin Fonds · ISIN DE0000000201"
 (issue #1320). Since Sprint 38 every size says the note in brief on the
 footer's line, "Not all in the total"; the whole note, as quoted above, is
-its tooltip and what a screen reader reads, and the footer's "In Wealth →"
-is its link (ADR-0062's amendment of 2026-12-08, point 2). The wide widget no longer carries the **key-figure strip**
+its tooltip and what a screen reader reads (ADR-0062's amendment of
+2026-12-08, point 2); since Sprint 41 the footer carries no link, and the
+total itself opens Wealth on the widget's period. The wide widget no longer carries the **key-figure strip**
 of issue #798 (TTWROR with IRR, cash quote, last booking, quote
 freshness): since Sprint 32 each size shows more of the total, not four
 other answers in its frame (board ux-design-2026-11-25-sprint32/01 ④);
-nor, since Sprint 32's closing act, does its compact form on a phone,
-which shows the total and its change as the wide S does — the **Sale review** widget, today's
+nor does it on a phone, where every size shows what it shows on the grid
+— the **Sale review** widget, today's
 **Closed trades** card (UX-DR2 as amended
 2026-10-01, issue #984): the five most recently closed round-trips, newest first, each
 with the date it was sold and how long it was held, its realised result in
 the base currency in its sign colour, and under it the return — **per year**
 ("p. a.") from 365 days of holding and where a rate solves the flows,
 **over the whole holding period** ("total") otherwise, as the basis line
-says — each row linking to that security's Trades tab, with
-**All trades →** in the widget's footer leading to the Trades facet. Its basis
+says — each row linking to that security's Trades tab; since Sprint 41
+its footer leads to no other screen, and the Trades facet is reached under
+Cash flow. Its basis
 line says it covers **every depot, whatever the view**: the rest of the
 Overview follows the selected view, the trades do not. It lists results, not
 activity, and is absent where no trade has closed; a sale whose close-date
-rate is missing is named on the card, with the backfill under All trades,
-that pointer ending the note after the sentences it helps with; two
+rate is missing is named on the card, the note ending with where the rate
+backfill is, "under “All trades” in Cash flow", after the sentences it
+helps with; two
 securities of one name are each named with their ISIN (issue #1320) —
 an **Off target** list (issue #718 — the
 card is named for what it contains, per UX-DR21) — every targeted category,
@@ -570,13 +586,13 @@ dates, and the method. The switch **Price return · Contribution** stands in
 the widget's head, and every row of both rankings carries a bar, centred on
 zero and scaled so the largest listed fills 45 %; at S the widget shows the
 two highest and the two lowest price returns with their bars. Each name
-opens its security; **In Wealth →** opens Wealth with the contribution's window as a custom
-range (`/portfolio?from=…&to=…`), in the view Wealth last showed: the link
-does not change it. Where that view is not the card's, a sentence under the
-ⓘ names both ("Wealth is currently scoped to the view “…”; this
-card shows “Everything”."), as the note under the value card does. In the
-compact form a switch shows **Highest** or **Lowest**, the price returns over
-the contributions. In the privacy mode every
+opens its security; since Sprint 41 its footer leads to no other screen,
+and its full size shows the L across the dashboard. Where the view Wealth
+last showed is not the card's, a sentence under the ⓘ names both ("Wealth
+is currently scoped to the view “…”; this card shows “Everything”."), as
+the note under the value card does, so a contribution read on Wealth is
+not taken for the card's. On a phone it shows what its size shows on the
+grid, its two halves one under the other. In the privacy mode every
 contribution is hidden, its sign colour, order and bar kept; the percentages
 stay. The card reads in the
 background, with its skeleton while it loads; a view that holds nothing keeps
@@ -592,3 +608,54 @@ window. A ranking orders figures; it does not say what to buy or sell.
 *The Overview on the synthetic demo dataset. Every
 screenshot in this handbook comes from that dataset (`priv/demo`), never from
 a real instance.*
+
+### The full size
+
+**Enlarge**, the button of four corners in a widget's head just before
+its ⋯, shows that widget alone in the dashboard at its full size (Sprint
+41; ADR-0062's addition of 2026-12-15, point 6): across the grid's whole
+width, under the dashboard's period and view, a pinned period still
+pinned. Where the head has no room for the button — a small (S) widget on
+the wide grid, and a head with a switch on a touch screen — **Enlarge**
+is the first entry of the ⋯ menu instead. A "Row" has none: it is its
+full size already.
+
+- **What it shows** is the widget's full form, which the catalogue names
+  for each widget (`full_form` in `GET /api/v1/widgets`): its "Row" where
+  it has one, else its largest size. **Performance**, **Sale review**,
+  **Contribution by position**, **Portfolio metrics**, **Concentration
+  risk**, **Key figures** and **Cash accounts** open their section;
+  **Total value**, **Data quality**, **Off target**, **Tops and flops**,
+  **Allocation and drift** and **Crashes compared** their L; **Bitcoin
+  cycle**, **Distance to high**, **Crash chart** and **Rebounders after
+  crashes** their XL; **Due** and **Snapshots** their M. The template's
+  **Performance by category** (Performance at XL) opens its section at
+  the level Categories in value, as its tile draws it; a level or a series
+  you pick there is kept while it is open, never stored.
+- **A chart runs across the width with its table under it.**
+  **Performance** at the levels Categories and Securities, at its full
+  size and as a "Row" on any dashboard, draws its chart across the width —
+  a third as high as it is wide on a wide screen, a little over half on a
+  phone, at least 160 px and at most 480 px — and its table under it, at
+  every width; on a tile under 440 px the table is rows. The XL
+  tile on the grid keeps its table beside its chart.
+- **Back.** **Shrink**, the button in the same place, Esc or the browser's
+  back return to the dashboard, and the focus goes back to the widget's
+  **Enlarge**. The address carries the full size (`?full=performance`,
+  `?full=performance-2` for a second one), so a link or a bookmark opens
+  it; an address naming a widget the dashboard does not hold opens the
+  dashboard as it is.
+- **Nothing is stored.** Opening and leaving the full size write nothing
+  and add no entry to the audit journal. It is not offered in the edit
+  mode, and **Edit** at the full size opens the edit mode over every
+  widget. The read-only template opens a full size too.
+- **A footer leads only to a form.** Since Sprint 41 no widget's footer
+  leads to another screen's view of what the widget shows: the links to
+  the full view, to Wealth, to the Risk tab's windows, to the trades and to
+  the securities are gone. A link stays where it leads to what a widget
+  cannot do, named for what is done there: "Edit targets →" (Allocation
+  and drift), "Edit rules →" (Own rules), "New snapshot →" (Snapshot
+  list, and Snapshots while none exists), "Compare →" (Snapshots) and
+  "Check securities →" (Data quality). A row's name still opens its
+  security, Bitcoin cycle's line names its security as a link to its
+  chart, and Wealth, Risk, Snapshots and Cash flow stay in the menu.

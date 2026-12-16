@@ -1407,6 +1407,90 @@ size that a neighbour stood in the way of.
   tabs not passed (Cashflow, Steuer, Prognosen) to their pages. „Vermögen“
   stays under „Entdecken“, the full view, until its last tabs pass; each
   section widget's „Ganze Ansicht →“ leads there.
+  *Replaced by the amendment of 2026-12-16: no widget's foot leads to
+  „Vermögen“; a widget's full view is its own full size, and „Vermögen“
+  stays for what no widget draws, reached through the menu.*
 - **A starter is the operator's** from its first store: renamed, changed,
   deleted, it is never stored again; an unrenamed one speaks the page's
   language (the amendment of 2026-11-26 above).
+
+## Amendment 2026-12-16 — A widget's full size, opened and left, and where a link to a form stays *(Sprint 41 F1, F2 and F4, idea I67; ADR-0062's additions of 2026-12-15, points 6 to 8; board 04 A of `mockups/ux-design-2026-12-13-sprint41/`, as adopted; plan D-6)*
+
+How the full size behaves. Its look — the head's „Vergrößern“, the full
+form, where the item stands, the foot's five links — is `DESIGN.md`'s
+amendment of the same day; the decision and its reasons are ADR-0062's
+additions of 2026-12-15. Written from `PortfolixirWeb.DashboardLive` and
+`PortfolixirWeb.Dashboard.Widget` on the sprint branch.
+
+### Opening it
+
+- **„Vergrößern“** in a widget's head, or the first entry of its ⋯ where
+  the head has no room for the icon, opens that widget alone in the
+  dashboard at its full size: its kind's full form, over the grid's whole
+  width, under the dashboard's period and view; a pinned period stays
+  pinned. A „Zeile“ has none: it is its full size already.
+- **The address carries it**: the page patches its own address with
+  `?full=<kind><n>` — the kind and its id suffix, `?full=performance`,
+  `?full=performance-2` for the second „Wertentwicklung“ in the reading
+  order — beside the period and the scope it already names. So the
+  browser's back returns to the grid, and a link with `full` opens the
+  dashboard at that widget's full size. The key names the item by kind
+  and suffix, not by its index, so an item added or removed elsewhere in
+  the layout does not move it.
+- **The focus moves to „Verkleinern“** when the full size opens.
+- **The reads it needs start**, each once (a section's full form reads
+  what its section reads).
+- **An address naming an item the layout lacks, or a „Zeile“, opens the
+  dashboard as it is**, with no message: the grid, every widget in its
+  place.
+- **A template's read-only dashboard opens a full size too**: a look
+  copies nothing, so „Anpassen“ stays the one way to change it.
+
+### Leaving it
+
+- **„Verkleinern“** in the widget's head, **Esc**, or **the browser's
+  back** return to the grid. „Verkleinern“ patches to the dashboard's
+  address without `full`, a history entry as a period pick is, rather than
+  going back in the history, so an address opened directly at the full
+  size has a way out too.
+- **Esc** is bound before the period menu, so an Esc that closes the
+  menu, its dialog or a delete preview leaves the full size alone; the
+  next Esc leaves it.
+- **Back on the grid, the focus goes back to its „Vergrößern“**, or to
+  its ⋯ where the icon yields to the menu's entry.
+
+### What it never does
+
+- **Nothing is stored and nothing is journaled.** The full size is a look,
+  not a layout: opening and leaving it write nothing, the stored layout,
+  its `lock_version` and the audit journal stay as they are, and a read
+  still never writes.
+- **It is never shown while the edit mode is open.** „Bearbeiten“ at the
+  full size opens the edit mode over every widget and drops `full` from
+  the address (replacing the entry), so „Fertig“ comes back to the grid,
+  not to a full size the edit may have moved. In the edit mode no head
+  carries „Vergrößern“.
+- **A level or a series picked at the full size** („Wertentwicklung“'s
+  switches) is kept while it is open and never stored, as on the grid.
+
+### Where a link to a form stays
+
+- **A widget's foot leads to no other screen's view of what it draws.**
+  „Ganze Ansicht →“, „In Vermögen →“, „Alle Fenster →“, „Alle Trades →“
+  and „Wertpapiere →“ are gone; to see more, the widget takes its full
+  size.
+- **A link stays where it leads to what a widget cannot do**, a form or a
+  worklist, named for what is done there: „Ziele bearbeiten →“
+  („Allokation und Drift“), „Regeln bearbeiten →“ („Eigene Regeln“),
+  „Neuer Snapshot →“ („Snapshot-Liste“, and „Snapshots“ while none
+  exists), „Vergleichen →“ („Snapshots“) and „Wertpapiere prüfen →“
+  („Datenqualität“). A widget is one read, and a read never writes.
+- **A row keeps its link to its security**; „Bitcoin-Zyklus“ links its
+  security's name; „Gesamtwert“'s figure opens Wealth on its period.
+- **A section's own links into its forms stay**: a snapshot made on
+  Snapshots, a rule on Risk, an exchange rate synced on Wealth, a target
+  set on the plan, each linked from the section where the screen links it
+  („Im Depot ansehen →“, „Fenster bearbeiten →“, „Alle Kennzahlen →
+  Bestände“).
+- **No page goes** with this: „Vermögen“, „Risiko“, „Snapshots“ and
+  „Cashflow“ stay in the menu, for what no widget draws.
