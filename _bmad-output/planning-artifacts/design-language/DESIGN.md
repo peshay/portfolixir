@@ -13132,7 +13132,11 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
   is drawn as:
   1. **the first line**: the name — the row's first cell, or the cell
      marked `data-name` where the column picker sets the columns
-     („Positionen“) — at 16 px, wrapping between its words, and at its
+     („Positionen“) — at 16 px, wrapping between its words and never
+     inside one: it is at least its longest word wide, and a leading cell
+     that does not fit beside it goes to the next line, still at the
+     right (the S41 closing act, design critic, finding 2: „24.09.202 /
+     6“, „USD Settlemen / t“) — and at its
      right end the leading cell, marked `data-lead`, 16 px, weight 600:
      the figure the table leads with, or its status mark where it leads
      with one („Eigene Regeln“); a leading figure whose meaning the row
@@ -13389,7 +13393,10 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
   starters, „Wertentwicklung“ at both levels (the section and the full
   size) and the flat worklist, every row-form cell with a sign class has
   at 393 px the colour it has at 1200 px; its attack draws the rows in
-  the text colour and sees it named.
+  the text colour and sees it named. Mode „words“: at 393 px in Inter
+  and DejaVu Sans no word of a row's name lies on two lines (a break
+  after a hyphen or a slash is one between parts); its attack squeezes
+  the names to 48 px and sees a broken word named.
 - **`test/invariants/no_compact_form_test.exs`**: no registered kind, in
   any size a layout takes, draws a compact form; no file of the web layer
   hands the frame a `<:compact` slot; no rule of `app.css` names one.
