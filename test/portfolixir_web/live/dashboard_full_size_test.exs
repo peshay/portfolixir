@@ -433,4 +433,31 @@ defmodule PortfolixirWeb.DashboardFullSizeTest do
              {"scope", "total"}
            ]
   end
+
+  # User story (Sprint 41 closing act, group F correctness lens, finding 2):
+  # As the operator handed an address that asks for the edit with the
+  # catalogue open and names a full size,
+  # I want the page to open the edit,
+  # so that an address made of two requests never breaks the page.
+  #
+  # Acceptance criteria:
+  # - `?edit=catalogue&full=total_value` mounts and opens the edit mode
+  #   with the catalogue open and every widget drawn, no full size.
+  # - The address drops both requests in one patch (replace), its other
+  #   pairs kept.
+  test "an address asking for the edit and a full size opens the edit", %{conn: conn} do
+    seed()
+    dashboard = dashboard!()
+
+    {:ok, view, _html} =
+      live(conn, "/dashboards/#{dashboard.id}?period=3m&edit=catalogue&full=total_value")
+
+    assert has_element?(view, "[data-role='dashboard-grid'][data-editing='true']")
+    assert has_element?(view, "#dashboard-catalogue.is-open")
+    assert length(tiles(view)) == 4
+    assert attr(Floki.find(doc(view), "#dashboard-grid"), "data-full") == nil
+    # The page's address, as the language switch links back to it.
+    assert attr(Floki.find(doc(view), "#locale-de"), "href") ==
+             "/dashboards/#{dashboard.id}?period=3m&locale=de"
+  end
 end
