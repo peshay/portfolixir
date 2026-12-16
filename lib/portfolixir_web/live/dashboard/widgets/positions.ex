@@ -17,9 +17,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
   (`storage_key/0`), so Wealth and every dashboard show the columns picked
   once.
 
-    * **Zeile** — the section as Wealth draws it, its picker in the head;
-    * **compact** — the phone rows Wealth draws under 560 px: the name
-      over the depot, the quantity at the right.
+    * **Zeile** — the section as Wealth draws it, its picker in the head,
+      one form in every width class (ADR-0062's amendment of 2026-12-13,
+      point 1; Sprint 41 N4): under a tile of 440 px each position is a
+      row, the security and its market value (else its quantity) on one
+      line, the depot and every other picked column as pairs under it.
+      Wealth keeps its own phone rows under 560 px.
   """
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext
@@ -230,6 +233,22 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
 
   defp holdings_cell_attrs(_row, key), do: holdings_num_attrs(key)
 
+  # A cell's part of a row where a section draws the table as rows
+  # (Sprint 41 N4): the security names the row, the market value leads
+  # it (the quantity where the value is not picked), the depot stands
+  # without a name, every other column as a pair named by its head.
+  defp row_part("security", _columns), do: %{"data-name" => true}
+  defp row_part("market_value", _columns), do: %{"data-lead" => true}
+
+  defp row_part("quantity", columns) do
+    if "market_value" in columns,
+      do: %{"data-label" => holdings_column_label("quantity")},
+      else: %{"data-lead" => true}
+  end
+
+  defp row_part("depot", _columns), do: %{"data-label" => ""}
+  defp row_part(key, _columns), do: %{"data-label" => holdings_column_label(key)}
+
   defp holdings_column_label("depot"), do: gettext("Depot")
   defp holdings_column_label("security"), do: gettext("Security")
   defp holdings_column_label("quantity"), do: gettext("Quantity")
@@ -404,6 +423,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
   attr(:base_currency, :string, required: true)
   attr(:storage_key, :string, default: @storage_key)
 
+  attr(:phone_rows, :boolean,
+    default: true,
+    doc: "false in a dashboard section, whose table is rows itself under 440 px (Sprint 41 N4)"
+  )
+
   @doc """
   The body of Wealth's section „Positions“: the basis line, the table in
   the picked columns and the phone rows under 560 px (#1065).
@@ -444,7 +468,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
         data-restore-event="set_holdings_columns"
         data-current-columns={Jason.encode!(@columns)}
       >
-        <table id={@prefix <> "-positions-table"} class="data-table holdings-positions-table">
+        <%!-- `data-rows`: in a dashboard section under 440 px each
+             position is a row (Sprint 41 N4; board
+             ux-design-2026-12-13-sprint41/02 A, rule 1): the security
+             (`data-name`) and its market value, else its quantity, on one
+             line; the depot and the other picked columns as pairs. --%>
+        <table id={@prefix <> "-positions-table"} class="data-table holdings-positions-table" data-rows>
           <thead>
             <tr>
               <th :for={key <- @columns} {holdings_num_attrs(key)}>
@@ -465,6 +494,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
                 :for={key <- @columns}
                 data-column={key}
                 {holdings_cell_attrs(row, key)}
+                {row_part(key, @columns)}
               >
                 <%!-- #1366 (board 02 ①, answer A): the depot on one
                      line, cut past 7rem, whole in its title. --%>
@@ -497,7 +527,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
            block: the name over the depot, the quantity on the right —
            the projection's default columns, a fixed composition the
            picker does not touch. --%>
-      <ul id={@prefix <> "-phone-rows"} class="phone-rows" aria-label={gettext("Positions")}>
+      <ul :if={@phone_rows} id={@prefix <> "-phone-rows"} class="phone-rows" aria-label={gettext("Positions")}>
         <li
           :for={row <- @rows}
           class="phone-row"
@@ -525,7 +555,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
   attr(:picker_open?, :boolean, default: false)
   attr(:scope_label, :string, default: nil)
 
-  @doc "The widget „Positionen“ with its column picker and its compact form."
+  @doc "The widget „Positionen“ with its column picker, one form in every width class."
   def widget(assigns) do
     assigns =
       assign(assigns,
@@ -555,19 +585,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
           <%= gettext("Couldn't load the positions.") %>
         </p>
       </:shared>
-      <.table :if={is_map(@card)} prefix={@prefix} rows={@rows} columns={@columns} base_currency={@card.base_currency} />
-      <:compact>
-        <Widget.row
-          :for={row <- @rows}
-          title={row.security_name}
-          data-compact-role="holdings-position"
-          data-security-id={row.security_id}
-        >
-          <:name><%= row.security_name %></:name>
-          <:sub><%= row.securities_account_name %></:sub>
-          <:figure><%= PrivacyMode.html(holdings_units(row.quantity)) %></:figure>
-        </Widget.row>
-      </:compact>
+      <.table
+        :if={is_map(@card)}
+        prefix={@prefix}
+        rows={@rows}
+        columns={@columns}
+        base_currency={@card.base_currency}
+        phone_rows={false}
+      />
     </Widget.frame>
     """
   end

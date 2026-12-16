@@ -37,8 +37,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
     * **M** — its S, and the period's result, TTWROR and IRR as its
       companions, each in its slot (Sprint 34 C4; #1358: the returns in
       the body were cut at the tile's bottom);
-    * **compact** — the total, then the three returns and the bridge as
-      rows.
+    * one form in every width class (ADR-0062's amendment of 2026-12-13,
+      point 1; Sprint 41 N4): on a phone the „Zeile“ draws what it draws
+      at the desk, its bridge whole, „Ergebnis“ included.
   """
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext
@@ -162,7 +163,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
   attr(:card, :any, required: true, doc: "nil while the read runs, :error, or `read/2`'s answer")
   attr(:scope_label, :string, default: nil)
 
-  @doc "The widget „Kennzahlen“ at its size, with its compact form."
+  @doc "The widget „Kennzahlen“ at its size, one form in every width class."
   def widget(assigns) do
     {valuation, performance} =
       case assigns.card do
@@ -262,62 +263,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
         end_date={@performance.end_date}
         multiple={@performance.wealth_multiple}
       />
-      <:compact :if={@item.size == "row"}>
-        <%= if @valuation do %>
-          <%!-- A row, whose figure is never cut. --%>
-          <Widget.row title={pgettext("key figures", "Total value")} data-compact-role="key-figures-total">
-            <:name><%= pgettext("key figures", "Total value") %></:name>
-            <:figure><%= Format.money(@valuation.total_with_cash) %> <%= @valuation.base_currency %></:figure>
-          </Widget.row>
-          <.split valuation={@valuation} />
-          <%= if @performance do %>
-            <Widget.row title={gettext("Result")} data-compact-role="key-figures-result">
-              <:name><%= gettext("Result") %> · <%= @label %></:name>
-              <:figure><span class={sign_class(result(@performance))}><%= Format.signed_decimal(result(@performance), 2) %></span></:figure>
-            </Widget.row>
-            <Widget.row title={gettext("TTWROR")} data-compact-role="key-figures-ttwror">
-              <:name><%= gettext("TTWROR") %> · <%= @label %></:name>
-              <:figure><span class={sign_class(@performance.ttwror)}><%= percent(@performance.ttwror) %></span></:figure>
-            </Widget.row>
-            <Widget.row title={money_weighted_label(@performance)} data-compact-role="key-figures-irr">
-              <:name><%= money_weighted_label(@performance) %> · <%= @label %></:name>
-              <:figure><span class={sign_class(money_weighted_value(@performance))}><%= percent(money_weighted_value(@performance)) %></span></:figure>
-            </Widget.row>
-            <%!-- The bridge as rows (the S32 closing act; board 06 A, DESIGN
-                 „Zeile“: the compact form is the section's own narrow
-                 layout, and the Wealth tab keeps Anfang, Nettoflüsse and
-                 the multiplier at every width). The result stands above;
-                 a period that has ended ends „am“ its last day. --%>
-            <%= if @bridge do %>
-              <Widget.row title={@bridge_start_label} data-compact-role="key-figures-bridge-start">
-                <:name><%= @bridge_start_label %></:name>
-                <:figure><%= Format.money(@bridge.start) %></:figure>
-              </Widget.row>
-              <Widget.row title={gettext("Net flows")} data-compact-role="key-figures-bridge-flows">
-                <:name><%= gettext("Net flows") %></:name>
-                <:figure><%= Format.signed_decimal(@bridge.flows, 2) %></:figure>
-              </Widget.row>
-              <Widget.row title={@bridge_end_label} data-compact-role="key-figures-bridge-end">
-                <:name><%= @bridge_end_label %></:name>
-                <:figure><%= Format.money(@bridge.end) %> <%= @performance.base_currency %></:figure>
-                <:figure_sub :if={@bridge.gap}>
-                  <%= gettext("⚠ rounding gap %{gap}: each figure is rounded to the cent, none is changed",
-                    gap: Format.signed_decimal(@bridge.gap, 2)
-                  ) %>
-                </:figure_sub>
-              </Widget.row>
-              <Widget.row
-                :if={@performance.wealth_multiple}
-                title={gettext("Multiple")}
-                data-compact-role="key-figures-bridge-multiple"
-              >
-                <:name><%= gettext("Multiple") %></:name>
-                <:figure>×<%= Format.plain_decimal(@performance.wealth_multiple, 2) %></:figure>
-              </Widget.row>
-            <% end %>
-          <% end %>
-        <% end %>
-      </:compact>
     </Widget.frame>
     """
   end
@@ -380,12 +325,26 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
 
   defp returns(assigns) do
     ~H"""
-    <Widget.figure label={gettext("Result") <> " · " <> @label} size={:secondary} role="kf-result" sign={@performance && result(@performance)}>
+    <%!-- Each figure coloured by its value as displayed (#1149's rule;
+         Sprint 41 N4, the line „`returns/1` still colour a percent by its
+         raw value“ of #1358): a TTWROR of +0,04 % reads „+0,0%“ and stays
+         uncoloured. --%>
+    <Widget.figure
+      label={gettext("Result") <> " · " <> @label}
+      size={:secondary}
+      role="kf-result"
+      sign={@performance && Format.displayed_sign(result(@performance), 2)}
+    >
       <span data-role="kf-result-value"><%= if @performance, do: Format.signed_decimal(result(@performance), 2), else: "—" %></span>
       <:unit :if={@performance}><%= @performance.base_currency %></:unit>
       <:sub><%= gettext("after inflows and outflows") %></:sub>
     </Widget.figure>
-    <Widget.figure label={gettext("TTWROR") <> " · " <> @label} size={:secondary} role="kf-ttwror" sign={@performance && @performance.ttwror}>
+    <Widget.figure
+      label={gettext("TTWROR") <> " · " <> @label}
+      size={:secondary}
+      role="kf-ttwror"
+      sign={@performance && Format.displayed_percent_sign(@performance.ttwror)}
+    >
       <span data-role="kf-ttwror-value"><%= if @performance, do: percent(@performance.ttwror), else: "—" %></span>
       <:sub><%= gettext("time-weighted") %></:sub>
     </Widget.figure>
@@ -393,7 +352,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFigures do
       label={money_weighted_label(@performance) <> " · " <> @label}
       size={:secondary}
       role="kf-irr"
-      sign={@performance && money_weighted_value(@performance)}
+      sign={@performance && Format.displayed_percent_sign(money_weighted_value(@performance))}
     >
       <span data-role="kf-irr-value"><%= if @performance, do: percent(money_weighted_value(@performance)), else: "—" %></span>
       <:sub><%= money_weighted_sub(@performance) %></:sub>

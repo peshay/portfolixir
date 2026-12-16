@@ -369,4 +369,83 @@ defmodule PortfolixirWeb.DashboardSectionOneFormTest do
                Enum.map(snapshots, &Format.date(Date.from_iso8601!(&1["as_of"])))
     end
   end
+
+  describe "„Positionen“, „Verrechnungskonten“, „Crashes“ and the correlations on the review seed (Sprint 41 N4)" do
+    setup do
+      ReviewSeedBoard.load_seed!()
+
+      starters =
+        Map.new(~w(holdings risk), fn key ->
+          {:ok, dashboard} = Dashboards.copy_template(Actor.owner_ui(), key, %{})
+          {key, dashboard}
+        end)
+
+      %{starters: starters}
+    end
+
+    # User story (Sprint 41 N4; board 02 A, rule 1):
+    # As the operator who reads the holdings and the risk sections on a
+    # phone,
+    # I want „Positionen“, „Verrechnungskonten“, the crash windows of
+    # „Crashes“ and the correlations of „Anlageklassen-Obergrenzen“ as
+    # rows of their tables, as the other sections,
+    # so that each shows the columns of the desk and none scrolls sideways.
+    #
+    # Acceptance criteria:
+    # - „Positionen“ draws no compact form and no phone rows of Wealth's:
+    #   each position's security names its row (`data-name`), its
+    #   quantity leads it (the picker's defaults), its depot stands as a
+    #   pair without a name; one row per holding of GET
+    #   /api/v1/portfolios/:id/holdings for every portfolio.
+    # - „Verrechnungskonten“ draws no compact form; each account leads
+    #   with its balance.
+    # - „Crashes“ draws its windows' table, not Wealth's phone rows: each
+    #   window leads with its decline (a dash for a manual one) and names
+    #   its high and low as pairs.
+    # - The correlations lead with the correlation and name the
+    #   observations.
+    test "„Positionen“, „Verrechnungskonten“, „Crashes“ and the correlations are rows",
+         %{conn: conn, starters: starters} do
+      doc = doc(conn, "/dashboards/#{starters["holdings"].id}")
+      one_form!(doc, "dashboard-positions")
+      one_form!(doc, "dashboard-cash-accounts")
+      assert Floki.find(doc, "#dashboard-positions .phone-rows") == []
+
+      rows = Floki.find(doc, "#dashboard-positions table[data-rows] tbody tr")
+
+      holdings =
+        Portfolios.list_portfolios()
+        |> Enum.flat_map(&api("/api/v1/portfolios/#{&1.id}/holdings"))
+
+      assert length(rows) == length(holdings)
+
+      for row <- rows do
+        assert [_name] = Floki.find(row, "td[data-name][data-column='security']")
+        assert [_lead] = Floki.find(row, "td[data-lead][data-column='quantity']")
+        assert [{"", _depot}] = pairs(row)
+      end
+
+      accounts = Floki.find(doc, "#dashboard-cash-accounts table[data-rows] tbody tr")
+      assert accounts != []
+      assert Enum.all?(accounts, &(lead(&1) != ""))
+
+      doc = doc(conn, "/dashboards/#{starters["risk"].id}")
+      one_form!(doc, "dashboard-crash-section")
+      assert Floki.find(doc, "#dashboard-crash-section .phone-rows") == []
+
+      windows =
+        Floki.find(doc, "#dashboard-crash-section table.crash-windows-table[data-rows] tbody tr")
+
+      assert windows != []
+
+      for window <- windows do
+        assert ["High", "Low" | _] = Enum.map(pairs(window), &elem(&1, 0))
+        assert lead(window) =~ ~r/%|—/
+      end
+
+      pairs_rows = Floki.find(doc, "#dashboard-asset-class-limits table[data-rows] tbody tr")
+      assert pairs_rows != []
+      assert Enum.all?(pairs_rows, &(Enum.map(pairs(&1), fn {l, _} -> l end) == ["Observations"]))
+    end
+  end
 end

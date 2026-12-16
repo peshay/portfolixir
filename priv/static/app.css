@@ -10862,11 +10862,9 @@ dialog.filter-sheet::backdrop {
     display: none;
   }
 
-  /* The crash windows' table in a dashboard widget, its id under the
-     widget's (the S32 closing act's UAT, finding 5), gives way the same. */
-  [id$="-crash-windows-table-wrapper"] {
-    display: none;
-  }
+  /* The crash windows' table in a dashboard widget stays: a section
+     draws it as rows (Sprint 41 N4; it gave way to the phone rows here
+     since the S32 closing act's UAT, finding 5). */
 
   /* The chip rows give way to the Filter control on BOTH list surfaces
      (issue 800 for the securities toolbar, issue 816 for the history): at
@@ -21381,12 +21379,17 @@ a.widget-row:hover .widget-row__label {
 /* A section's tables fit its tile from 440 px on, the grid's too: the
    figures stay whole and a head wraps between its words. */
 .dashboard-grid > .dashboard-widget.widget--row .data-table-wrapper > .perf-data-table,
-.dashboard-grid > .dashboard-widget.widget--row .data-table-wrapper > .drift-table {
+.dashboard-grid > .dashboard-widget.widget--row .data-table-wrapper > .drift-table,
+.dashboard-grid > .dashboard-widget.widget--row .data-table-wrapper > .crash-windows-table {
   min-width: 0;
   width: 100%;
 }
 
-.dashboard-grid > .dashboard-widget.widget--row :is(.perf-data-table, .drift-table) th {
+.dashboard-grid > .dashboard-widget.widget--row :is(.perf-data-table, .drift-table, .crash-windows-table) th {
+  white-space: normal;
+}
+
+.dashboard-grid > .dashboard-widget.widget--row .crash-windows-table td:not(.num) {
   white-space: normal;
 }
 
@@ -21439,7 +21442,12 @@ a.widget-row:hover .widget-row__label {
   }
 
   .dashboard-grid > .dashboard-widget.widget--row .data-note__actions > a,
-  .dashboard-grid > .dashboard-widget.widget--row .row-target {
+  .dashboard-grid > .dashboard-widget.widget--row .row-target,
+  .dashboard-grid > .dashboard-widget.widget--row .crash-window__link,
+  .dashboard-grid > .dashboard-widget.widget--row .crash-rule .link-button,
+  .dashboard-grid > .dashboard-widget.widget--row .crash-unanswered .link-button,
+  .dashboard-grid > .dashboard-widget.widget--row .kpi-summary__link,
+  .dashboard-grid > .dashboard-widget.widget--row [data-role="cash-edit-pointer"] > a {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
@@ -21468,14 +21476,16 @@ a.widget-row:hover .widget-row__label {
    section is the dashboard's full width in both narrow classes, so its
    tile is under 440 px exactly where the dashboard's content box is under
    442 px (the grid's hairline a side). A table that opts in
-   (`data-rows`) keeps its markup: its first cell, the name, and its
+   (`data-rows`) keeps its markup: its first cell, the name (or the cell
+   marked `data-name`, where the picker sets the columns), and its
    leading cell (`data-lead`, the leading figure or the status mark) on
    the first line; every cell that names its column (`data-label`) as a
    pair, its column's name before its value, on the lines under it; a
    cell that names none, a description, on a line of its own; a cell
    across the table („Alle n anzeigen“, a group's head) across the row.
-   The head stays for a screen reader. A cell with a dash alone says
-   that the row has no value there and is not drawn as a pair. */
+   The head gives way, as „Abstand zum Hoch“'s does under 440 px: each
+   pair names its column itself, in its generated label. A cell marked
+   `data-none` (a dash alone, the row has no value there) is not drawn. */
 @container dashboard (width < 442px) {
   .dashboard-grid > .dashboard-widget.widget--row .data-table-wrapper:has(> table[data-rows]) {
     overflow: visible;
@@ -21491,12 +21501,7 @@ a.widget-row:hover .widget-row__label {
   }
 
   .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+    display: none;
   }
 
   .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr {
@@ -21533,7 +21538,8 @@ a.widget-row:hover .widget-row__label {
     overflow-wrap: break-word;
   }
 
-  .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr > :is(td, th):first-child {
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr:not(:has(> [data-name])) > :is(td, th):first-child,
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr > [data-name] {
     order: 0;
     flex: 1 1 0;
     color: var(--color-text);
@@ -21595,6 +21601,24 @@ a.widget-row:hover .widget-row__label {
   }
 }
 
+/* „Kennzahlen“ (Bestände) in a tile under 440 px (Sprint 41 N4): its
+   three returns one under the other, each its label over its figure,
+   so a result keeps its currency beside it; the bridge under them wraps
+   between its terms, whole, „Ergebnis“ included. */
+@container dashboard (width < 442px) {
+  .dashboard-grid > .dashboard-widget.widget--row .key-figures__returns {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--space-2);
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row .key-figures__returns > .widget-figure {
+    padding-top: var(--space-2);
+    padding-left: 0;
+    border-top: 1px solid var(--color-border);
+    border-left: 0;
+  }
+}
+
 /* A table whose columns need more than a tile under 820 px has
    (`data-rows="wide"`: „Beitrag je Position“, whose German head and
    figures take 814 px, as Wealth measured it for its own rows, issue
@@ -21615,12 +21639,7 @@ a.widget-row:hover .widget-row__label {
   }
 
   .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+    display: none;
   }
 
   .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > tbody > tr {
@@ -21657,7 +21676,8 @@ a.widget-row:hover .widget-row__label {
     overflow-wrap: break-word;
   }
 
-  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > tbody > tr > :is(td, th):first-child {
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > tbody > tr:not(:has(> [data-name])) > :is(td, th):first-child,
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > tbody > tr > [data-name] {
     order: 0;
     flex: 1 1 0;
     color: var(--color-text);
