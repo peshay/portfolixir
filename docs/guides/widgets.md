@@ -23,12 +23,13 @@ A size shows the same at every width (Sprint 34; ADR-0062's amendment of
 2026-12-03). Every widget fills the same parts, in this order: its title
 line, its figure, the figure's line, its companions (the course in
 miniature, or two or three figures side by side), its body (a course or a
-list) and its footer, with one link. On the grid the widgets that start
+list) and its footer, with its scope and a link only where the widget
+leads to a form or a worklist (Sprint 41). On the grid the widgets that start
 on one row set their title, figure and line on the same lines, and the
 widgets that end on one row set their footers on one line.
 
 - **S** is the short form: a figure, its line, the course in miniature or
-  one companion, and the footer's link. An S never draws a list.
+  one companion. An S never draws a list.
 - **M** is the S with its companions, or with a short list under it: the
   three most severe findings, the next three dates, the three largest
   drifts, the three highest and lowest returns.
@@ -73,7 +74,12 @@ follows the width, so its tile is longer there:
   chooses one list at every width.
 - The type is the phone's: text at 15 to 17 px, nothing under 12 px,
   every control at least 44 px.
-- A "Row" keeps its section's own narrow layout.
+- A "Row" shows every row, column and figure it shows on the grid
+  (Sprint 41). On a tile under 440 px its table becomes rows: each row's
+  name and its leading figure (or its status mark) on one line, every
+  other column as a pair with the column's name on the lines under it,
+  the table's head left out; "Contribution by position" becomes rows
+  under 820 px. Nothing in its tile scrolls sideways.
 
 To resize a widget on a phone, open **Edit**: every widget whose kind
 takes more than one size shows its size switch under its footer. Tap a
@@ -81,6 +87,31 @@ size and the widget changes in place; **Undo** takes it back. **↑** and
 **↓** move a widget by one place in the order; the handle that drags a
 widget stands on the wide grid only, from a 720 px dashboard. **Done**
 stores the order and the sizes, and the wide grid draws them.
+
+## The full size
+
+**Enlarge**, the button of four corners in a widget's head before its ⋯,
+shows the widget alone in the dashboard at its full size (Sprint 41):
+across the whole width, under the dashboard's period and view. Where the
+head has no room for it (an S on the wide grid, a head with a switch on a
+touch screen), **Enlarge** is the first entry of the ⋯ menu. A "Row" is
+its full size already.
+
+- The full size draws the widget's **full form**: its "Row" where it has
+  one, else its largest size; each widget's section below names its sizes,
+  and the catalogue's `full_form` names the form. "Performance by
+  category" opens its section at the level of the categories, as its tile
+  draws it.
+- In "Performance" at the levels of the categories and the securities the
+  chart runs across the width, a third as high as it is wide on a wide
+  screen and a little over half on a phone (160 to 480 px), and its table stands under it, at every width; the XL tile
+  on the wide grid keeps its table beside its chart.
+- **Shrink**, Esc or the browser's back return to the dashboard. Nothing
+  is stored and nothing is written to the audit journal.
+- A footer leads only to a form or a worklist: "Edit targets →", "Edit
+  rules →", "New snapshot →", "Compare →" and "Check securities →". The
+  rules are in the
+  [handbook](/handbook/overview-and-dashboards.html#the-full-size).
 
 ## How a chart reads
 
@@ -132,7 +163,7 @@ quote; **L** the M's figures and, filling its body, the value's course
 over the period with its axis, its last point the period's end value. What
 the total leaves out stands in the footer in brief words, the whole
 sentence in their tooltip; at L the tooltip holds the whole note with the
-names, and "In Wealth →" opens it. On a phone every size shows the same.
+names; the total itself opens Wealth. On a phone every size shows the same.
 
 **Source:**
 
@@ -290,7 +321,9 @@ its last point the TTWROR ("Total value" at L draws the value's course); **XL**
 stacked chart by category at the tile's full height beside its legend table
 (under it on a narrow tile), the basis under the table; **Row** Wealth's section (Sprint 32 W1): the % or value series,
 the level (total, categories, securities), the benchmark picker, the
-period's badge, the chart and "Data as table". The series and the level
+period's badge, the chart and "Data as table"; at the levels of the
+categories and the securities the chart runs across the width and its
+table stands under it, at every width (Sprint 41). The series and the level
 are the page's, never stored; the benchmarks are the ones picked on Wealth.
 
 **Source:**
@@ -500,9 +533,9 @@ room, and the last close on the line. Not a forecast, no price target.
 
 The five most recently closed trades with their results, FIFO across every
 depot, in EUR; what the list leaves out stands as one line in the footer:
-at **L** in brief words beside the link, each reason's count in their
-tooltip and the whole note for a screen reader, "All trades →" opening the
-page that names the sales. **Row** draws the same list across the full
+at **L** in brief words, each reason's count in their tooltip and the
+whole note for a screen reader, which names where the rate backfill is:
+under "All trades" in Cash flow. **Row** draws the same list across the full
 width, the whole note in its footer.
 
 **Source:**
@@ -671,8 +704,7 @@ drift chips and the choice of the tree. The hints beside a drift ("Sell ≈
 an order (ADR-0023). The controls change only this widget, for as long as
 the page is open; nothing is stored. The targets are edited on the
 Classifications page, which the plan line links. **Row** draws the section
-across the full width; on a phone it takes the section's own narrow
-layout.
+across the full width; on a phone it shows the same, its tables as rows.
 
 **Source:**
 
@@ -701,7 +733,7 @@ trades cost something), the positions left out, and both series as a
 chart with its table. It compares the newest snapshot until a name in
 "Snapshot list" picks another; the footer names the snapshot, its scope
 and its date. **Row** draws the section across the full width; on a phone
-it takes the section's own narrow layout.
+it shows the same, its table as rows.
 
 **Source:**
 

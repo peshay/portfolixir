@@ -11489,6 +11489,8 @@ compact targets below say what the closing act built.
   shows; the page never draws both. *Replaced by the amendment of 2026-12-11: a sized tile
   (S, M, L, XL) draws its one form, the wide form, in every class, and the
   frame draws a compact form for a section („Zeile“, „Ganz“) only.*
+  *Replaced by the amendment of 2026-12-16: a section draws its one form in every class too; no frame
+  draws a compact form.*
 - **The footer** (`footer.widget__foot`): a rule above it, 13 px muted,
   pushed to the frame's foot (`margin-top: auto`); the scope on the left
   (`data-role="widget-scope"`: the view the widget reads, „Alle Depots,
@@ -11497,6 +11499,12 @@ compact targets below say what the closing act built.
   (the full size), or the source screen („In Vermögen ansehen →“, „Ziele
   bearbeiten →“, „Alle Fenster →“, „Vergleichen →“, „Alle Trades →“,
   „Prüfen →“). In the compact class each footer link is a 44 px target.
+  *Replaced by the amendment of 2026-12-16: the footer's link at the right leads only to a form
+  or a worklist, named for what is done there („Ziele bearbeiten →“,
+  „Regeln bearbeiten →“, „Neuer Snapshot →“, „Vergleichen →“,
+  „Wertpapiere prüfen →“); „Ganze Ansicht →“ and the links to the source
+  screens are gone, and „Vergrößern“ in the head shows the full size in
+  place.*
 - **The widgets the closing act reshaped for their row** (DS1, DS2, DS5):
   „Gesamtwert“ at S draws its figure itself, no `.stat` card inside the
   card — the total and its currency (24 px), the change over the item's
@@ -11561,7 +11569,8 @@ Ziels“ S about 214 px (was 654), „Tops und Flops“ M 409 px (was 1055),
 
 *Replaced by the amendment of 2026-12-11 where it says „the compact form“ of a sized
 tile: both narrow classes now draw a sized tile's one form at this step
-of the type tokens; a section's compact form keeps it.*
+of the type tokens; a section's compact form keeps it.* *Replaced by the amendment of 2026-12-16: no section draws a compact form
+either; a section's one form takes this step in both narrow classes.*
 
 The compact form is drawn at phone type, the same in the compact and the
 medium class:
@@ -11689,6 +11698,10 @@ amendment of 2026-11-21; the rest of that amendment stands.
 | **XL** | extra large | 12 × 4 | the grid's width × 484 px |
 | **full** | — | its own page | reached through „Ganze Ansicht →“; never an item on the grid |
 
+*Replaced by the amendment of 2026-12-16 for the row `full`: the full size opens in place
+on its dashboard, in the form `Widgets.full_form/1` names, through
+„Vergrößern“ in the head; still never an item on the grid.*
+
 - **One square unit, every size a multiple of it** (S is 3 columns by 2
   rows), as Apple's WidgetKit families are; native widgets (I53) take the
   same families. Sprint 31's W and T are no size; L was 8 × 3.
@@ -11795,6 +11808,9 @@ still draws its own body with the pieces it had.
    *Replaced by the amendment of 2026-12-11 where this item and items 3 to 5 say „the
    compact forms“ of a sized tile: they hold for its one form in both
    narrow classes.*
+   *Amended by the amendment of 2026-12-16: „Vergrößern“ stands before
+   ⋯ (at the full size „Verkleinern“), or is ⋯'s first entry where the
+   head has no room.*
 2. **The period mark** (`span.widget__period`): the period alone, „1J“,
    outlined, 12 px, padding 0 6 px; pinned „Max“ after the drawn pin
    (`.widget__period-pin`, 12 px, 3 px before the period; Sprint 41 K1) in
@@ -11833,6 +11849,8 @@ still draws its own body with the pieces it had.
    until the kind moves it into the footer (L2).
 7. **The footer, one line**: the scope at the left, cut with an ellipsis
    where it must; one link at the right, named for its target and whole.
+   *Replaced by the amendment of 2026-12-16: a link at the right only where it leads to a
+   form or a worklist, named for what is done there.*
 8. **The size rule** of the amendment of 2026-11-25 stands.
 
 ### Measured *(test/browser/widget_anatomy_test.exs)*
@@ -11867,7 +11885,7 @@ footer's link wordings and the wide head's title rule; the rest stands.
 
 | Kind | What changed |
 |---|---|
-| **Gesamtwert** | S and L the anatomy's figure (28 px; the 34 px hero), no value card inside the widget (4, 5); what the total leaves out is the footer's first line at every size, the full note at L cut to one line, „mehr“ unfolding it (3); one footer, „In Vermögen →“ at every size (7). |
+| **Gesamtwert** | S and L the anatomy's figure (28 px; the 34 px hero), no value card inside the widget (4, 5); what the total leaves out is the footer's first line at every size, the full note at L cut to one line, „mehr“ unfolding it (3); one footer, „In Vermögen →“ at every size (7). *Replaced by the amendment of 2026-12-16: no foot link; the figure opens Wealth.* |
 | **Datenqualität** | L the list of S: a row a finding with its severity dot (its word for a screen reader), its counted sentence the link, what it does to the total on a muted line under it; no red paragraph (3); the severities in words at the head's end, „3 Probleme · 1 Achtung“, the most severe first, notes said by their rows alone. S's „+2 weitere“ is the list's last line. „Wertpapiere prüfen →“ at every size (7). |
 | **Fällig** | S's short basis is the footer's scope, so its two dated rows fit the tile. |
 | **Abseits des Ziels** | the rule („±5 pp oder mehr …“) behind ⓘ, the body's one line the view and the plan (2); S's count the anatomy's figure, the line under it at the body's gap (5). |
@@ -11917,6 +11935,8 @@ section reads, by the code the screen draws it with.
 - **Its compact form is the section's own narrow layout** — the rows a
   phone list draws under 560 px, a table's two-line rows —, never the wide
   form squeezed.
+  *Replaced by the amendment of 2026-12-16: a section draws its one form in every class, a
+  table in a tile under 440 px as rows.*
 - **Which kinds take it**: the section widgets of the starters
   („Bestände“, „Allokation & Ziele“, „Snapshots“, „Risiko“), each also in a
   family where it has something readable to show there (the size rule
@@ -11939,6 +11959,8 @@ section reads, by the code the screen draws it with.
   screen's where the owner picked one — „Kennzahlen“ is board 06's
   variant A, the bridge Anfang + Nettoflüsse + Ergebnis = heute adding up
   to the cent or showing its gap.
+  *Replaced by the amendment of 2026-12-16 for the footer's „Ganze Ansicht →“: a section's
+  foot leads to no other screen; a link stays where it leads to a form.*
 - **Write forms stay on their pages**, linked from the widget (ADR-0022's
   amendment of 2026-11-21, point 3): a snapshot is made on Snapshots, a
   rule on Risiko, an exchange rate synced on Wealth.
@@ -12071,6 +12093,9 @@ companions or the course in miniature, b the course or a list, ft the
 footer. **S is the short form at every width**: a figure, its line, the
 miniature course or one companion, and one link; no list. **„Zeile“** is
 the section as its screen draws it, its own narrow layout on a phone.
+*Replaced by the amendment of 2026-12-16: `full` is the full size, opened in place in the
+form `Widgets.full_form/1` names, and „Zeile“ draws its one form on a
+phone too, its tables as rows.*
 
 | Kind (`key`) | Sizes | S | M | L | XL |
 |---|---|---|---|---|---|
@@ -12093,6 +12118,11 @@ the section as its screen draws it, its own narrow layout on a phone.
 | Kennzahlen (`wealth_key_figures`) | S · M · Zeile | f the total incl. cash · l its split into securities and cash · ft „Ganze Ansicht →“ | f as S · l the split in words · c the period's result, TTWROR and IRR | — | — |
 | Beitrag je Position (`contribution`) | L · XL · Zeile | — | — | no figure: b the five largest contributions with their bars · ft „Ganze Ansicht →“ *(Replaced by the amendment of 2026-12-09.)* | the eight largest in two columns of four, each with its start and end value |
 | Verrechnungskonten (`cash_accounts`) | S · Zeile | headed „Cash“ · f the view's cash · l how many accounts and the cash quote · ft „Ganze Ansicht →“ | — | — | — |
+
+*Replaced by the amendment of 2026-12-16 in every footer cell above that names „Ganze
+Ansicht →“, „In Vermögen →“, „Alle Fenster →“, „Alle Trades →“ or
+„Wertpapiere →“: no foot leads to another screen; „Vergrößern“ shows
+the full size in place.*
 
 The kinds drawn only at „Zeile“, each the section of its screen:
 
@@ -12650,6 +12680,10 @@ its other cells stand.
 | Bitcoin-Zyklus (`bitcoin_cycle`) | L | „Tag ‹n›“, the days since the last confirmed halving · the security, „seit dem Halving vom ‹date›“ | the next low's and the next top's analog bands, each with its state, both ends of its price range, its window and each part's n (ADR-0060) | the closes since the halving on a log axis, the halvings as marks (the next, estimated, dashed), the day a hairline, the bands as boxes; a legend line under it | „Analog-Band, kein Kursziel“, „Ganze Ansicht →“ |
 | Bitcoin-Zyklus (`bitcoin_cycle`) | XL | as L, and the last close and its date on the line | — | the bands at the picture's left from a 560 px body (above it below that); the picture at the tile's size, each band's name in free room beside its box | „Analog-Band aus den gespeicherten Zyklen, kein Kursziel · Achse logarithmisch“, „Ganze Ansicht →“ |
 
+*Replaced by the amendment of 2026-12-16 in every footer cell above that names „In Vermögen
+→“, „Ganze Ansicht →“ or „Alle Fenster →“; „Ziele bearbeiten →“
+stays.*
+
 **Where the build differs from board 03** (each decided by its story,
 its reason in its commit; plan D-4):
 
@@ -12793,6 +12827,9 @@ adds widgets (idea I60) reworks them (the amendment of 2026-12-10,
 point 7). The 2026-11-26 lines on „Zeile“'s compact form therefore stand.
 The kinds' compact slots, their CSS and their strings, which no sized
 tile draws any more, go with Sprint 39 W6.
+*Replaced by the amendment of 2026-12-16: a section draws its one form in every class,
+its tables as rows under a 440 px tile; the compact forms and their
+slot are gone (Sprint 41 N2 to N5).*
 
 ### The three width classes, as built *(ADR-0062 §6; the amendment of 2026-12-08, point 3)*
 
@@ -12916,6 +12953,10 @@ five, and nothing is computed anew.
 | Erholer nach Crashes (`rebounders`) | L · XL | — | — | the switch „Im Depot · Katalog“ in the head; **a column per window that has an answer**, of the last three windows whose fall has ended, newest first, sharing the body's whole width whatever their count (`minmax(0, 1fr)` tracks, each column a subgrid of heading, span line and rows); a heading „Nach „‹Fenster›““ on one line, the span „bis 3 Monate nach dem Tief des Fensters“ (a list still inside its three months „bis heute gemessen, vollständig am ‹Datum›“); up to **seven** rebounders a column, **three** where an L holds three windows, each with its bar; „mehrfach“ marks a name in more than one drawn column. A window no security answered draws no column; where none answered, the tile says „Kein Wertpapier lieferte einen Wert.“ | the scope („… · keine Prognose“), „Alle Fenster →“ |
 | Kennzahlen des Portfolios (`key_figures`) | M | **the volatility** over a year, by the Risk tab's read · „Volatilität p. a. · tägliche Renditen · 1J“ | „Max. Rückgang“ and „Risikoadjustierte Rendite“ (`Widget.companions/1`) | — | „Ganze Ansicht →“ |
 
+*Replaced by the amendment of 2026-12-16 in the footer cells above that name „Wertpapiere
+→“, „Alle Fenster →“ or „Ganze Ansicht →“: no foot leads to another
+screen.*
+
 - **„Kennzahlen des Portfolios“ M below a metric's minimum** draws the
   existing empty state, „nicht berechenbar“, and what the read had and
   needed („5 von 20 Beobachtungen“) on the line after the basis; an
@@ -13027,3 +13068,305 @@ every window, 360 px included.
   393 px every sized tile whose kind takes more than one size shows its
   size switch, each size 44 px, no handle, ↑ and ↓; a size set changes
   the tile in place; the stored order reaches the grid.
+
+## Amendment 2026-12-16 — A section in every width class, a widget's full size in place, a foot that leads nowhere else *(Sprint 41 N1 to N5 and F1 to F4, FR-60, #1598, idea I67; ADR-0062's amendment of 2026-12-13, point 1, and its additions of 2026-12-15, points 6 to 8; boards 02 A and 04 A of `mockups/ux-design-2026-12-13-sprint41/`, as adopted; plan D-1, D-6)*
+
+Sprint 41 gave the sections („Zeile“) the rule the sizes have had since
+2026-12-11 — one content in every width class —, gave every widget a
+full size that opens where it stands, and took from every foot the link
+that led to another screen. This amendment says what the build draws,
+read from the code on the sprint branch: `PortfolixirWeb.Dashboard.Widget`
+(`frame/1`, `full_key/1`, `full_item/1`, its menu),
+`Portfolixir.Dashboards.Widgets.full_form/1`, `PortfolixirWeb.DashboardLive`,
+the blocks `S41 N`, `S41 F2` and `S41 F4` of `priv/static/app.css`, and
+the section widgets. The pin of Sprint 41 K1, the pinned period's drawn
+mark, is written at its places (the period tag of 2026-11-21, the
+anatomy's item 2 of 2026-11-26). How the full size is opened and left is
+EXPERIENCE.md's amendment of the same day. **Where the build and boards
+02 or 04 differ, the build is named below and the code is the truth.** No
+figure moved: every figure is the kind's own read, nothing stored
+changed, and the API gained one additive field, the catalogue's
+`full_form` (plan D-6).
+
+**It replaces**, each marked „*Replaced by the amendment of
+2026-12-16*“ at its place:
+
+- of 2026-11-21, the body's last sentence as amended on 2026-12-11 (the
+  frame draws a compact form for a section), the footer's way on to „Ganze
+  Ansicht →“ or the source screen, and the compact type floor's „a
+  section's compact form keeps it“;
+- of 2026-11-25, the families' row `full`, „its own page“;
+- of 2026-11-26, the anatomy's item 7 (one link at the right, named for
+  its target), „Kind by kind“'s „In Vermögen →“ for „Gesamtwert“,
+  „Zeile“'s „Its compact form is the section's own narrow layout“, and
+  the section widget's „Ganze Ansicht →“ to the screen;
+- of 2026-12-03, the content table's „`full` (a page of its own)“ and
+  „its own narrow layout on a phone“, and every footer cell that names a
+  link to another screen;
+- of 2026-12-09, the large tiles' footer cells that name such a link;
+- of 2026-12-11, „What stays: a section („Zeile“, „Ganz“) keeps its
+  narrow form“, and the three tiles' footer cells that name such a link.
+
+It **amends** the anatomy's item 1 of 2026-11-26: the head holds
+„Vergrößern“ before ⋯ (below).
+
+### A section in the narrow classes *(board 02 A; ADR-0062's amendment of 2026-12-13, point 1; Sprint 41 N2 to N5; the block `S41 N` of `app.css`)*
+
+- **One form in every class.** Under a 720 px dashboard a section draws
+  `.widget__wide`, the form the grid draws, as a sized tile has since
+  2026-12-11. The frame has no `:compact` slot and draws no
+  `.widget__compact`, no kind hands it one, and no rule of `app.css` names
+  `.widget__compact` or `[data-form="compact"]`. The form is as wide as
+  its tile (`grid-template-columns: minmax(0, 1fr)`), so a part opened
+  under a plot never widens the plot past the tile.
+- **No column, row or figure** a section shows on the grid is left out in
+  another class, and nothing in its tile scrolls sideways. A list shows
+  the rows it shows on the grid, and „Alle n anzeigen“ acts the same in
+  every class; „Daten als Tabelle“, once opened, follows the table rule
+  below. **There is no short form.**
+- **A table in a section tile under 440 px is rows** (board 02's rule 1).
+  A section is the dashboard's whole width in both narrow classes, so its
+  tile is under 440 px exactly where the dashboard's box is under 442 px
+  (`@container dashboard (width < 442px)`, the grid's hairline a side). A
+  table that opts in with `data-rows` keeps its markup; each of its rows
+  is drawn as:
+  1. **the first line**: the name — the row's first cell, or the cell
+     marked `data-name` where the column picker sets the columns
+     („Positionen“) — at 16 px, wrapping between its words, and at its
+     right end the leading cell, marked `data-lead`, 16 px, weight 600:
+     the figure the table leads with, or its status mark where it leads
+     with one („Eigene Regeln“);
+  2. **the pairs**: every cell marked `data-label="‹Spalte›"` on the lines
+     under the first, the column's name muted before its value, 15 px,
+     each pair whole, as many lines as they need. A cell with
+     `data-label=""` stands among the pairs without a name, where its
+     value names itself (the asset class and the value of „Größte
+     Einzelpositionen“, a crash window's kind, a snapshot's scope); a cell
+     that names nothing, a description, takes a line of its own; a cell
+     across the table (`colspan`: „Alle n anzeigen“, a group's head) runs
+     across the row;
+  3. **a dash alone**, a cell marked `data-none` („—“, the row has no
+     value in that column), is not drawn and is not counted.
+
+  A row is at least 44 px high with a hairline under it. **The table's
+  head (`thead`) is hidden under 440 px**: each pair names its column
+  itself, as „Abstand zum Hoch“'s rows do since 2026-12-11. From 440 px a
+  section's table is a table again and fits its tile: its figures whole,
+  a head wrapping between its words, never inside one („GE-WICH-T“,
+  `hyphens: manual`).
+- **„Beitrag je Position“ is rows under a tile of 820 px**
+  (`data-rows="wide"`, `@container dashboard (width < 822px)`): its German
+  head and figures take 814 px, the width Wealth measured for its own
+  rows, so it is rows on the grid's narrowest tiles too and scrolls
+  sideways nowhere.
+- **The tables that are rows, and what each leads with:**
+
+| Section (`key`) | Table | `data-lead` | The pairs (`data-label`) |
+|---|---|---|---|
+| „Beitrag je Position“ (`contribution`) | Wealth's contribution table, `data-rows="wide"` | the contribution; the sum's row its sum | „Anfang“, „Flüsse“, „Erträge“, „Kosten“, „Ende“; the rows no position owns as rows, their dashes `data-none` |
+| „Größte Einzelpositionen“ (`top_holdings`) | the holdings | the weight | the asset class, the value and the threshold mark, without names |
+| „Eigene Regeln“ (`own_rules`) | the findings | the state mark | „Gemessen“, „Grenze“; the rule's words under its name |
+| „Wertentwicklung“ (`performance`, „Zeile“) | „Daten als Tabelle“ | the period's return | „Anfang“, „Ende“, „Flüsse“, each benchmark's return |
+| „Wertentwicklung“ at „Kategorien“ and „Wertpapiere“ | the stack's legend table | the band's value (its share in the privacy mode) | „Anteil“, „Veränd.“ |
+| „Wertentwicklung“, the % series at a level | the lines' legend | the line's return | — |
+| „Allokation“ (`allocation`) | the drift table; the flat worklist | the drift (the actual weight where no plan steers) | „Wert“, „Ist“, „Soll“ |
+| „Vergleich gegen einen Snapshot“ (`snapshot_comparison`) | the weekly table | the frozen value | „Eingefrorene Rendite“, „Echte Rendite“ |
+| „Snapshot-Liste“ (`snapshot_list`) | the snapshots | the as-of date | the scope, without a name |
+| „Positionen“ (`positions`) | the positions | the market value, else the quantity where the value is not picked | the depot without a name, then every other picked column named by its head, in the picker's order |
+| „Verrechnungskonten“ (`cash_accounts`) | the accounts | the balance and its currency | — |
+| „Crashes“ (`crash_section`) | the windows | the decline | „Hoch“, „Tief“, „Erholt“, „Lücke, Tage“, the kind |
+| „Anlageklassen-Obergrenzen“ (`asset_class_limits`) | the correlations | the correlation | „Beobachtungen“ |
+
+- **„Kennzahlen“ (`wealth_key_figures`) under 440 px**: its three returns
+  one under the other, each its label over its figure, a hairline between
+  them; the value bridge wraps between its terms, whole: Anfang +
+  Nettoflüsse + Ergebnis = heute, and the multiple. Its returns are
+  coloured by the percent as displayed (#1149's rule): a TTWROR of
+  +0.04 % reads „+0,0%“ and stays uncoloured.
+- **A section's own controls are 44 px each way** in both narrow classes,
+  as a tile's: a select, a small button, a column's ⓘ, a data note's
+  action, a row's name that picks it, „Alle Kennzahlen → Bestände“, „Im
+  Depot ansehen →“, „Fenster bearbeiten →“. Only the targets grow.
+- **The phone's floor of 12 px** reaches what a tab draws smaller: a late
+  benchmark's „ab 13.08.2026“ in „Daten als Tabelle“, the contribution
+  table's marks and the head of its rows no position owns.
+
+### A plot runs across the width, its table under it *(board 04 A; ADR-0062's addition of 2026-12-15, point 6; Sprint 41 F3)*
+
+- **The section „Wertentwicklung“ at the levels „Kategorien“ and
+  „Wertpapiere“** sets its table under its plot in every class, the full
+  size included; it stood beside the plot where the figure was 900 px wide
+  or more. Plot and table each take the figure's whole width
+  (`.stack-figure__body`, one column, the container its height reads).
+- **The stacked plot's height** is
+  `max(clamp(160px, 56%, 280px), min(35%, 480px))` of its width (in
+  `app.css` with `cqi`): 35 % of its width, at least the narrow rule's
+  height of 2026-12-10 (56 % of the width, 160 to 280 px) and at most
+  480 px. On the review seed: 310 px at a 1200 px window, 280 px at 700,
+  181 px at 393.
+- **The table** is a table from a 440 px tile and rows under it (above):
+  each band its name and value on one line, „Anteil“ and „Veränd.“ as
+  pairs, as board 04 draws the full size at 393 px.
+- **The XL tile on the grid keeps its table beside its plot**
+  (`.performance-xl`, unchanged; „XL auch“ flips it).
+- Wealth's page draws the same `StackedChart.figure/1` and `lines/1`; it
+  keeps its own arrangement, and `data-rows` has no effect outside a
+  dashboard section.
+
+### The head's „Vergrößern“ *(board 04 A; ADR-0062's addition of 2026-12-15, point 6; Sprint 41 F2; the block `S41 F2` of `app.css`)*
+
+- **In the head of every item that is not a „Zeile“**, before ⋯: a link
+  drawn with the icon set's `:maximize` (`AppShell.icon/1`, 16 px),
+  named for its widget („„Gesamtwert“ vergrößern“, as its label and its
+  tooltip), `.widget__full`. A „Zeile“ is its full size already and draws
+  none. Never in the edit mode.
+- **Drawn as ⋯ is**: muted until hovered, 24 × 24 px on the 12-column
+  grid, a 44 px target under a coarse pointer and in both narrow classes;
+  its focus ring the accent's 2 px.
+- **Where the head has no room, ⋯'s first entry is „Vergrößern“** and the
+  icon yields: an S tile's head on the 12-column grid (its title's line
+  holds 141 px; with the icon it needs 155 to 185 px in Inter and DejaVu
+  Sans: „Tops und Flops“, „Gesamtwert“, „Abseits des Ziels“), and, under a
+  coarse pointer, a head with a switch on the grid (the window of „Tops
+  und Flops“, the universe of „Crashes im Vergleich“), which leaves no
+  room for a second 44 px target. The entry stands in the menu of every S
+  and of every head with a switch; the icon shows wherever the head holds
+  it.
+- **At the full size the head holds „Verkleinern“** in its place: the
+  icon set's `:minimize`, named „„Gesamtwert“ verkleinern“, drawn the
+  same way.
+
+### The full size *(board 04 A; ADR-0062's addition of 2026-12-15, point 6; Sprint 41 F1 to F3)*
+
+- **What it draws: the kind's full form** (`Widgets.full_form/1`): its
+  „Zeile“ (`row`) where it registers one, else its largest grid size;
+  always one of its registered sizes, never `full`. „Wertentwicklung“,
+  „Verkaufsrückblick“, „Beitrag je Position“, „Kennzahlen des
+  Portfolios“, „Klumpenrisiko“, „Kennzahlen“ and „Verrechnungskonten“
+  open their section; „Gesamtwert“, „Datenqualität“, „Abseits des
+  Ziels“, „Tops und Flops“, „Allokation und Drift“ and „Crashes im
+  Vergleich“ their L; „Bitcoin-Zyklus“, „Abstand zum Hoch“, „Crash-Chart“
+  and „Erholer nach Crashes“ their XL; „Fällig“ and „Snapshots“ their M.
+  The catalogue answers it per kind in `full_form`.
+- **Where it stands** (`Widget.full_item/1`): the item alone in the
+  dashboard's surface, at its first column and row, over the 12 columns
+  (`w: 12`), its rows the full form's; its index, id suffix, scope and
+  settings kept, so it reads under the dashboard's period and view what
+  its tile read, a pinned period still pinned and marked. The frame is
+  marked `.is-full` and `data-full`, the grid `data-full` with the item's
+  key. Its address is `?full=<kind><n>` (`Widget.full_key/1`: the kind and
+  its id suffix, `performance`, `performance-2`).
+- **Where it starts.** A full form with switches of its own opens at what
+  the tile drew: „Wertentwicklung nach Kategorien“ (`performance` XL) opens
+  its section at the level „Kategorien“ and the series „Wert (EUR)“
+  (`section_start`); any other tile opens its section as a „Zeile“ opens.
+  A level or a series picked at the full size is kept while it is open,
+  never stored.
+- **How a sized full form is arranged** (an L, an XL, an M; F3): as its
+  size is in the one column, across the width: on one grid row with the
+  `auto` track a „Zeile“ takes (`grid_rows/1`), so the tile is as high as
+  its content and nothing is cut; its parts one under another, the one
+  column's content and no more (the XL's line leaves out the last close,
+  as the one column does); an L or XL plot
+  `max(clamp(160px, 56%, 280px), min(35%, 480px))` of the tile's width
+  high (323 px at 1200, 201 px at 393). „Tops und Flops“ L stacks
+  „Höchste“ over „Niedrigste“; „Bitcoin-Zyklus“ XL sets its bands over
+  its plot. The tables stay tables at the full width. The shared lines'
+  subgrid leaves a full item out, as it leaves out a „Zeile“. The XL tile
+  on the grid is unchanged: every rule names `.is-full`.
+- **In the narrow classes** the full size is the one column's tile, as
+  high as its content, drawn by the rules of 2026-12-11 and the section's
+  rules above.
+
+### The foot leads nowhere else *(board 04 A; ADR-0062's addition of 2026-12-15, point 7; Sprint 41 F4)*
+
+- **The footer** holds the scope at the left, a warning or a note as one
+  line above it, and **at the right a link only where it leads to a form
+  or a worklist**, named for what is done there. The frame's attributes are
+  `action_href`, `action_label` and `action_role` (they were
+  `full_href`, `full_label` and `full_role`).
+- **The five links that stay**, each registered with its reason in
+  `test/invariants/widget_foot_links_test.exs`:
+
+| Link | Kind | Leads to |
+|---|---|---|
+| „Ziele bearbeiten →“ | „Allokation und Drift“ (`allocation_drift`) | Wealth's tab „Allokation & Ziele“ (`/portfolio?tab=allocation`) |
+| „Regeln bearbeiten →“ | „Eigene Regeln“ (`own_rules`) | the Risk tab in the widget's view (`/risk`), where a rule is made and changed |
+| „Neuer Snapshot →“ | „Snapshot-Liste“ (`snapshot_list`); „Snapshots“ (`snapshots`) with no snapshot yet | the Snapshots page (`/snapshots`), where a snapshot is made |
+| „Vergleichen →“ | „Snapshots“ (`snapshots`) | the Snapshots page at the latest snapshot (`/snapshots?snapshot=<id>`) |
+| „Wertpapiere prüfen →“ | „Datenqualität“ (`data_quality`) | the securities list of the held ones (`/securities?holding=held`) |
+
+- **Gone from every foot**: „Ganze Ansicht →“, „In Vermögen →“, „Alle
+  Fenster →“, „Alle Trades →“, „Wertpapiere →“ and „Zu den Snapshots →“
+  (which, with no snapshot yet, says „Neuer Snapshot →“, the form it led
+  to). „Vergrößern“ shows more in place.
+- **A row keeps its link to its security**, and „Gesamtwert“'s figure its
+  link to Wealth with the period. **„Bitcoin-Zyklus“**, whose foot was its
+  one way to its security, links the security's name in its line to the
+  chart with the cycles on (`data-role="cycle-security"`), a 44 px target
+  in both narrow classes.
+- **A note that pointed at a removed link names its page**:
+  „Verkaufsrückblick“'s exclusion note ends „Das Nachladen der
+  Wechselkurse steht unter „Alle Trades“ im Cashflow“; „Tops und Flops“'
+  ⓘ line naming Wealth's other view stays.
+
+### Where the build differs from the boards *(each decided by its story, its reason in its commit; plan D-4)*
+
+- **The icon yields to ⋯'s first entry** where the head has no room
+  (above); board 04 draws the icon in every head.
+- **The TTWROR lines** (the % series at a level) keep their drawn 3:1, a
+  picture whose axis text scales with it: at 393 px they are 108 px high,
+  under the narrow rule's 160 px.
+- **The table's head is hidden under 440 px**, not kept for a screen
+  reader: each pair's name is its generated label.
+- **The leading cell of a table the board does not draw** is the figure
+  the table exists for (a period's return, a category's drift, a week's
+  frozen value, a snapshot's as-of date); the other columns follow as
+  pairs in the table's order. „Eigene Regeln“ keeps the rule's words under
+  its name (the board draws them last; the words live in the name's
+  cell). „Größte Einzelpositionen“' pairs carry no name, as the board
+  draws them. „Positionen“' third line is the picked columns' pairs, in
+  the picker's order after the depot.
+
+### The gates
+
+- **`test/browser/dashboard_widths.js`** (`dashboard_widths_test.exs`),
+  mode „sections“: every section („Zeile“) of the five starters, stored
+  as the boot stores them, at 393, 700 and 1200 px in Inter and in DejaVu
+  Sans, every disclosure of its body opened, held against its read at
+  1200 px: the same slots, the same figures, the same rows and the same
+  cells per table column; at 393 and 700 px nothing scrolls sideways or
+  leaves its tile, no text under 12 px, every target 44 px, no head's word
+  broken; at 834 px nothing in a tile scrolls sideways. 16 sections, none
+  excused, no baseline. It reads „Bestände“ again at each level of
+  „Wertentwicklung“ (the table under the plot, both the figure's width,
+  the plot's height by its rule) at 393, 700, 834, 1200 and 1440 px, and
+  counts „Vergrößern“ among a tile's 44 px targets in the narrow classes.
+  Its attacks hide a column, drop a row, scroll a table and set the
+  table beside its plot, and see each named.
+- **`test/browser/dashboard_widths.js`**, mode „full“ (Sprint 41 F5):
+  every full size the five starters offer, eleven, opened from the address
+  its „Vergrößern“ links to, at 393, 700, 834 and 1200 px in both fonts,
+  every disclosure opened: the same slots, figures, rows and cells per
+  column at every width; nothing leaves the tile, is cut or scrolls
+  sideways; the stacked plot's table under the plot; an L or XL plot at
+  the full size's height; in the narrow classes the text floor and the
+  44 px targets, „Verkleinern“ included. It names how many it opened and
+  compared. Its attacks cap a full size's height, flatten a plot, set a
+  table beside its plot and drop a figure at one width, and see each
+  named.
+- **`test/invariants/no_compact_form_test.exs`**: no registered kind, in
+  any size a layout takes, draws a compact form; no file of the web layer
+  hands the frame a `<:compact` slot; no rule of `app.css` names one.
+- **`test/invariants/widget_foot_links_test.exs`**: every foot link the
+  web layer passes is registered with its reason, and every registered
+  one is still passed.
+- **`test/portfolixir_web/live/dashboard_full_size_test.exs`**: „Vergrößern“
+  opens the item alone in its full form, „Verkleinern“ and Esc return,
+  an unknown key or a „Zeile“ opens the dashboard as it is, the edit mode
+  and a template; „Wertentwicklung nach Kategorien“ opens at its level and
+  series. **`dashboard_section_one_form_test.exs`** holds the sections'
+  one form and their `data-rows`.
+- **`test/browser/widget_anatomy.js`** holds „Vergrößern“ on the title's
+  line; **`dashboard_edit.js`**, **`dashboard_lines.js`** and
+  **`cycle_card.js`** ran green on the changed heads and feet.

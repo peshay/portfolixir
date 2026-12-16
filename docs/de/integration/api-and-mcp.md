@@ -6119,7 +6119,12 @@ zusammenstellen lässt, ohne den Code zu lesen: `{"data": {"widgets",
   (englisch) und `title_key` (`{context, msgid}`, die Meldung, die der
   Bildschirm übersetzt), `group`, `sizes` (eine Teilmenge von `S`, `M`, `L`,
   `XL`, `row` und `full`, die kleinste zuerst; seit Sprint 34 nehmen
-  `data_quality`, `due`, `off_target` und `movers` `M`), `source` (`routes`, die `GET /api/v1/...`-Routen,
+  `data_quality`, `due`, `off_target` und `movers` `M`), `full_form` (seit
+  Sprint 41, Ergänzung von ADR-0062 vom 15.12.2026, Punkt 6: die Größe,
+  die die volle Größe des Widgets zeichnet, immer eine seiner `sizes` und
+  nie `full` — seine `row`, wo es eine nimmt, sonst seine größte
+  Rastergröße: `performance`, `contribution` und `sale_review` `row`,
+  `total_value` `L`, `bitcoin_cycle` `XL`, `due` `M`), `source` (`routes`, die `GET /api/v1/...`-Routen,
   die es zeichnet; `function`, die Kontextfunktion dahinter; `note`, wo die
   Zahlen keine eigene Route haben), `period` (`"none"` oder `{periods, param,
   values, ranges, years, keyed, translated}`: die Dashboard-Zeiträume, die
@@ -6131,8 +6136,10 @@ zusammenstellen lässt, ohne den Code zu lesen: `{"data": {"widgets",
   `3m` als `quarter`), `scope` (`view`, wenn es eine View nimmt, sonst
   `none`) und `compact` (`true`: jede Art zeichnet auf einem Telefon; seit
   der Ergänzung von ADR-0062 vom 2026-12-10 zeichnet eine Art mit Größe
-  dort den Inhalt ihrer Größe, und nur die Abschnitte `row` und `full`
-  behalten eine eigene kompakte Form).
+  dort den Inhalt ihrer Größe, und seit ihrer Ergänzung vom 2026-12-13,
+  gebaut in Sprint 41, auch ein Abschnitt, seine Tabellen auf einer
+  schmalen Kachel als Zeilen: Keine Art zeichnet eine kompakte Form, und
+  das Feld behält seinen Wert).
 - `groups`: `{key, title}` in ihrer Reihenfolge (`overview`, `performance`,
   `allocation`, `risk`, `analyses`).
 - `grid`: `columns` (12), `max_row` (200), `max_items` (40), `sizes` (je
@@ -6151,8 +6158,14 @@ zusammenstellen lässt, ohne den Code zu lesen: `{"data": {"widgets",
   eine Liste; M das S mit seinen Begleitern oder einer kurzen Liste; L die
   Zahl mit ihrem Verlauf oder ihrer Liste; XL der Verlauf und eine
   Aufteilung; was nicht passt, wird ganz weggelassen, nie abgeschnitten;
-  eine Größe, die nichts hinzufügt, wird nicht angeboten) und `full`, das sagt, dass `full` eine eigene Seite ist
-  und nie im Raster steht. Seit Sprint 32 (Ergänzung von ADR-0062 vom
+  eine Größe, die nichts hinzufügt, wird nicht angeboten) und `full`, das
+  seit Sprint 41 sagt, dass `full` die volle Größe eines Widgets ist, an
+  Ort und Stelle auf seinem Dashboard geöffnet, in der Form, die `full_form`
+  seiner Art nennt, und nie im Raster steht; ein Layout-Element, das `full`
+  nennt, wird weiter abgelehnt (`unsupported_size`). Auf dem Bildschirm
+  öffnet „Vergrößern“ im Kopf eines Widgets es so, unter der Adresse
+  `?full=<kind><n>`; nichts wird gespeichert oder protokolliert, und keine
+  Route ist beteiligt. Seit Sprint 32 (Ergänzung von ADR-0062 vom
   25.11.2026, Punkt 3) sind die Größen `W` und `T` aus Sprint 31 keine
   Größe mehr, und ein Schreibzugriff, der eine nennt, wird mit den
   Familien abgelehnt. Ein Layout, das Sprint 31 gespeichert hat, wird als
@@ -6320,8 +6333,10 @@ wird als Text gespeichert und maskiert gezeichnet.
 **MCP.** Vier Tools rufen diese Routen. `portfolixir.dashboards.list` liest
 `GET /api/v1/dashboards`, `GET /api/v1/widgets`, `GET /api/v1/periods`
 und `GET /api/v1/periods/quick` und liefert sie als `{"data":
-{"dashboards", "widgets", "periods", "quick"}}`: das Menü, den Katalog,
-die eigenen Zeiträume und die Schnellwahl in einem Aufruf, sodass der
+{"dashboards", "widgets", "periods", "quick"}}`: das Menü, den Katalog
+(seit Sprint 41 jede Art mit ihrer `full_form`, die die Beschreibung des
+Tools neben den Größen nennt), die eigenen Zeiträume und die Schnellwahl
+in einem Aufruf, sodass der
 Katalog kein eigenes Tool braucht.
 `portfolixir.dashboards.get` liest ein Dashboard per `id` oder eine Vorlage
 per `template` (ihr Schlüssel). Beide sind Lesungen in jedem Profil und

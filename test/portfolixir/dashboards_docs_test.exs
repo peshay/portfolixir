@@ -516,7 +516,8 @@ defmodule Portfolixir.DashboardsDocsTest do
   # - Both guides have the section „On a phone“ / „Auf einem Telefon“:
   #   the same content at every width, longer tiles, one column under a
   #   600 px window and two units up to a 720 px dashboard, a lone S the
-  #   full width, a section's own narrow layout; the size switch under
+  #   full width, a section's every row, column and figure (Sprint 41 D1:
+  #   it had its own narrow layout until then); the size switch under
   #   the footer in the edit mode, ↑ and ↓, the handle on the wide grid
   #   only.
   # - „Distance to high“, „Rebounders after crashes“ and „Portfolio
@@ -551,7 +552,7 @@ defmodule Portfolixir.DashboardsDocsTest do
       "Under a 600 px window the widgets stand in one column",
       "on a grid of two units",
       "an S alone and every M, L and XL take the full width",
-      "A \"Row\" keeps its section's own narrow layout.",
+      "A \"Row\" shows every row, column and figure it shows on the grid",
       "shows its size switch under its footer",
       "**↑** and **↓** move a widget by one place in the order",
       "the handle that drags a widget stands on the wide grid only",
@@ -571,7 +572,7 @@ defmodule Portfolixir.DashboardsDocsTest do
       "Unter einem 600 px breiten Fenster stehen die Widgets in einer Spalte",
       "in einem Raster aus zwei Einheiten",
       "ein einzelnes S und jedes M, L und XL nehmen die ganze Breite",
-      "Eine „Zeile“ behält die schmale Form ihres Abschnitts.",
+      "Eine „Zeile“ zeigt jede Zeile, jede Spalte und jede Zahl, die sie im Raster zeigt",
       "zeigt seinen Größenschalter unter seinem Fuß",
       "**↑** und **↓** verschieben ein Widget um einen Platz in der Reihenfolge",
       "der Griff, der ein Widget zieht, steht nur im breiten Raster",
@@ -592,14 +593,16 @@ defmodule Portfolixir.DashboardsDocsTest do
       "follow in the next widget pass",
       "L the total and its change",
       "on a phone L draws the same",
-      "On a phone, the windows as a list."
+      "On a phone, the windows as a list.",
+      "keeps its section's own narrow layout"
     ],
     de: [
       "zeigen ihre kompakte Form",
       "folgen im nächsten Durchgang",
       "L die Summe und ihre Veränderung",
       "auf dem Telefon zeigt L denselben",
-      "Auf einem Telefon die Fenster als Liste."
+      "Auf einem Telefon die Fenster als Liste.",
+      "behält die schmale Form ihres Abschnitts"
     ]
   }
 
@@ -750,6 +753,263 @@ defmodule Portfolixir.DashboardsDocsTest do
 
   defp narrow_marker_gaps(whole),
     do: Enum.reject(@narrow_anchors, &replaced_after?(whole, &1, "2026-12-11"))
+
+  @experience "_bmad-output/planning-artifacts/design-language/EXPERIENCE.md"
+
+  @in_place_expected [
+    "`data-rows`",
+    "`data-rows=\"wide\"`",
+    "`data-lead`",
+    "`data-label`",
+    "`data-name`",
+    "`data-none`",
+    "440 px",
+    "820 px",
+    "„Vergrößern“",
+    "„Verkleinern“",
+    "`:maximize`",
+    "`:minimize`",
+    "`Widgets.full_form/1`",
+    "`Widget.full_item/1`",
+    "`?full=<kind><n>`",
+    "`max(clamp(160px, 56%, 280px), min(35%, 480px))`",
+    "„Ziele bearbeiten →“",
+    "„Regeln bearbeiten →“",
+    "„Neuer Snapshot →“",
+    "„Vergleichen →“",
+    "„Wertpapiere prüfen →“",
+    "`test/invariants/widget_foot_links_test.exs`",
+    "`test/invariants/no_compact_form_test.exs`",
+    "`test/browser/dashboard_widths.js`",
+    "`test/portfolixir_web/live/dashboard_full_size_test.exs`"
+  ]
+
+  @in_place_anchors [
+    "frame draws a compact form for a section („Zeile“, „Ganz“) only.*",
+    "In the compact class each footer link is a 44 px target.",
+    "a section's compact form keeps it.*",
+    "| **full** | — | its own page |",
+    "7. **The footer, one line**",
+    "| **Gesamtwert** | S and L the anatomy's figure",
+    "**Its compact form is the section's own narrow layout**",
+    "the footer's „Ganze Ansicht →“ to the screen.",
+    "The sizes are the registry's; `full` (a page of its own) is left out.",
+    "| Verrechnungskonten (`cash_accounts`) | S · Zeile |",
+    "| Bitcoin-Zyklus (`bitcoin_cycle`) | XL | as L, and the last close",
+    "**What stays: a section („Zeile“, „Ganz“) keeps its narrow form**",
+    "| Kennzahlen des Portfolios (`key_figures`) | M | **the volatility**"
+  ]
+
+  # User story (Sprint 41 D1; ADR-0062's amendment of 2026-12-13, point 1,
+  # and its additions of 2026-12-15, points 6 to 8; boards 02 A and 04 A
+  # of ux-design-2026-12-13-sprint41; the Sprint 41 plan's row D1):
+  # As the designer or the agent who builds the next widget pass,
+  # I want DESIGN.md to say how a section arranges itself in the narrow
+  # classes, how a widget's full size is drawn and what it draws, how a
+  # plot and its table stand, and which link a foot keeps, with every
+  # earlier line this makes wrong marked at its place,
+  # so that one spec says a section is one content on a phone and a widget
+  # stands for itself, and no older line says a section keeps a short form,
+  # `full` is a page or a foot leads to another screen.
+  #
+  # Acceptance criteria:
+  # - DESIGN.md has the amendment of 2026-12-16, „A section in every width
+  #   class, a widget's full size in place, a foot that leads nowhere
+  #   else“, naming the row form's cell attributes and its two tile
+  #   widths, the head's control with its icons, the full form and the
+  #   full item, the address, the plot's height rule, the five links that
+  #   stay, the invariants and the walks that hold them.
+  # - Each earlier line that gives a section a compact form, calls `full`
+  #   a page, or gives a foot a link to another screen carries „Replaced
+  #   by the amendment of 2026-12-16“ at its place.
+  # - The check's own attack: a cell attribute left out, and the markers
+  #   taken out, are each named.
+  test "DESIGN.md carries the section on a phone, the full size in place and the foot's links, and marks what it replaces" do
+    whole = normalized(@design)
+    design = in_place_amendment(whole)
+
+    assert in_place_gaps(design) == [], inspect(in_place_gaps(design))
+    assert in_place_marker_gaps(whole) == [], inspect(in_place_marker_gaps(whole))
+
+    attack = String.replace(design, "`data-none`", "`data-empty`")
+    assert "`data-none`" in in_place_gaps(attack)
+
+    unmarked = String.replace(whole, "Replaced by the amendment of 2026-12-16", "Amended")
+    assert in_place_marker_gaps(unmarked) == @in_place_anchors
+  end
+
+  # User story (Sprint 41 D1; ADR-0062's additions of 2026-12-15, points 6
+  # and 7; board 04 A):
+  # As the designer or the agent who changes how a dashboard behaves,
+  # I want EXPERIENCE.md to say how a widget's full size is opened and left
+  # and where a link to a form stays,
+  # so that the address, the keys and the focus are one written rule.
+  #
+  # Acceptance criteria:
+  # - EXPERIENCE.md has the amendment of 2026-12-16 naming the address,
+  #   „Vergrößern“, „Verkleinern“, Esc, the browser's back, the focus's
+  #   way back, that nothing is stored or journaled, the edit mode, an
+  #   unknown item, a template, and the links to forms.
+  # - The line of 2026-11-26 that leads each section widget's „Ganze
+  #   Ansicht →“ to Wealth carries „Replaced by the amendment of
+  #   2026-12-16“.
+  test "EXPERIENCE.md says how the full size is opened and left, and marks the foot's old way" do
+    whole = normalized(@experience)
+    from = "## Amendment 2026-12-16 — A widget's full size, opened and left"
+    assert whole =~ from, "EXPERIENCE.md has no #{from}"
+    [_, amendment] = String.split(whole, from, parts: 2)
+
+    for expected <- [
+          "`?full=<kind><n>`",
+          "„Vergrößern“",
+          "„Verkleinern“",
+          "Esc",
+          "the browser's back",
+          "the focus goes back to its „Vergrößern“",
+          "Nothing is stored and nothing is journaled",
+          "never shown while the edit mode is open",
+          "opens the dashboard as it is",
+          "A template's read-only dashboard opens a full size too",
+          "„Ziele bearbeiten →“",
+          "„Wertpapiere prüfen →“"
+        ] do
+      assert amendment =~ expected, "EXPERIENCE.md's amendment of 2026-12-16 lacks #{expected}"
+    end
+
+    assert replaced_after?(
+             whole,
+             "each section widget's „Ganze Ansicht →“ leads there.",
+             "2026-12-16"
+           )
+  end
+
+  @foot_gone %{
+    en: [
+      "\"Full view →\"",
+      "\"In Wealth →\"",
+      "\"All windows →\"",
+      "\"All trades →\"",
+      "\"Securities →\"",
+      "**In Wealth →**",
+      "**All trades →**",
+      "compact form",
+      "its own page"
+    ],
+    de: [
+      "„Ganze Ansicht →“",
+      "„In Vermögen →“",
+      "„Alle Fenster →“",
+      "„Alle Trades →“",
+      "„Wertpapiere →“",
+      "**In Vermögen →**",
+      "**Alle Trades →**",
+      "kompakte Form",
+      "eigene Seite"
+    ]
+  }
+
+  @full_size_said %{
+    en: [
+      "### The full size",
+      "**Enlarge**",
+      "**Shrink**",
+      "Esc",
+      "every row, column and figure",
+      "\"Edit targets →\"",
+      "\"Check securities →\""
+    ],
+    de: [
+      "### Die volle Größe",
+      "**Vergrößern**",
+      "**Verkleinern**",
+      "Esc",
+      "jede Zeile, jede Spalte und jede Zahl",
+      "„Ziele bearbeiten →“",
+      "„Wertpapiere prüfen →“"
+    ]
+  }
+
+  # User story (Sprint 41 D1; the Sprint 41 plan's row D1 and D-6):
+  # As the operator who reads the handbook or the widget guide, in English
+  # or German,
+  # I want them to say that a section shows on a phone every row, column
+  # and figure it shows at the desk, how a widget opens at its full size
+  # and back, and that its foot leads only to a form,
+  # so that no page still sends me to a „Ganze Ansicht →“ the widget no
+  # longer has.
+  #
+  # Acceptance criteria:
+  # - The handbook's dashboards page has the section „The full size“ /
+  #   „Die volle Größe“ with „Enlarge“, „Shrink“ and Esc, and says what a
+  #   section shows on a phone and which links stay.
+  # - No handbook page of the dashboards, interface page or widget guide
+  #   names a removed foot link, a compact form or `full` as a page.
+  # - The check's own attack: „Full view →“ put back is named.
+  test "the handbook and the widget guide say the full size and the foot, in both languages" do
+    pages = %{
+      en:
+        ~w(docs/handbook/overview-and-dashboards.md docs/guides/widgets.md docs/handbook/interface.md),
+      de:
+        ~w(docs/de/handbook/overview-and-dashboards.md docs/de/guides/widgets.md docs/de/handbook/interface.md)
+    }
+
+    for {lang, paths} <- pages do
+      [handbook | _] = paths
+      text = normalized(handbook)
+
+      for expected <- @full_size_said[lang],
+          do: assert(text =~ expected, "#{handbook} lacks #{expected}")
+
+      for path <- paths, stale <- @foot_gone[lang] do
+        refute normalized(path) =~ stale, "#{path} still says #{stale}"
+      end
+    end
+
+    attack = normalized("docs/handbook/overview-and-dashboards.md") <> " \"Full view →\""
+    assert Enum.any?(@foot_gone.en, &String.contains?(attack, &1))
+  end
+
+  # User story (Sprint 41 F1 and D1; the contract's entry 39):
+  # As the agent that reads the API reference, or the operator who reads
+  # it in German,
+  # I want the catalogue's `full_form` described and `grid.full` said to
+  # open in place,
+  # so that I know what a widget's full size draws without reading code.
+  test "the API references name full_form and the full size in place" do
+    en =
+      section(
+        "docs/integration/api-and-mcp.md",
+        "## Dashboards and widgets (ADR-0062)",
+        "## Imports"
+      )
+
+    de =
+      section(
+        "docs/de/integration/api-and-mcp.md",
+        "## Dashboards und Widgets (ADR-0062)",
+        "## Importe"
+      )
+
+    for text <- [en, de], do: assert(text =~ "`full_form`")
+    assert en =~ "opened in place on its dashboard"
+    assert de =~ "an Ort und Stelle auf seinem Dashboard"
+    refute en =~ "a page of its own"
+    refute de =~ "eigene Seite"
+  end
+
+  defp in_place_amendment(text) do
+    from =
+      "## Amendment 2026-12-16 — A section in every width class, a widget's full size in place, a foot that leads nowhere else"
+
+    assert text =~ from, "DESIGN.md has no #{from}"
+    [_, rest] = String.split(text, from, parts: 2)
+    rest
+  end
+
+  defp in_place_gaps(design), do: Enum.reject(@in_place_expected, &String.contains?(design, &1))
+
+  defp in_place_marker_gaps(whole),
+    do: Enum.reject(@in_place_anchors, &replaced_after?(whole, &1, "2026-12-16"))
 
   defp content_amendment do
     text = normalized(@design)

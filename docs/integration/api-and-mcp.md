@@ -5588,7 +5588,12 @@ without reading the code: `{"data": {"widgets", "groups", "grid",
   (English) and `title_key` (`{context, msgid}`, the message the screen
   translates), `group`, `sizes` (a subset of `S`, `M`, `L`, `XL`, `row`
   and `full`, smallest first; since Sprint 34 `data_quality`, `due`,
-  `off_target` and `movers` take `M`), `source` (`routes`, the `GET /api/v1/...` routes it draws;
+  `off_target` and `movers` take `M`), `full_form` (since Sprint 41,
+  ADR-0062's addition of 2026-12-15, point 6: the size the widget's full
+  size draws, always one of its `sizes` and never `full` — its `row` where
+  it takes one, else its largest grid size: `performance`, `contribution`
+  and `sale_review` `row`, `total_value` `L`, `bitcoin_cycle` `XL`, `due`
+  `M`), `source` (`routes`, the `GET /api/v1/...` routes it draws;
   `function`, the context function behind them; `note`, where the figures
   have no route of their own), `period` (`"none"`, or `{periods, param,
   values, ranges, years, keyed, translated}`: the dashboard periods it
@@ -5600,7 +5605,9 @@ without reading the code: `{"data": {"widgets", "groups", "grid",
   it takes a view, else `none`) and
   `compact` (`true`: every kind draws on a phone; since ADR-0062's
   amendment of 2026-12-10 a sized kind draws its size's own content there,
-  and only the sections `row` and `full` keep a compact form of their own).
+  and since its amendment of 2026-12-13, built in Sprint 41, a section does
+  too, its tables as rows on a narrow tile: no kind draws a compact form,
+  and the field keeps its value).
 - `groups`: `{key, title}` in order (`overview`, `performance`,
   `allocation`, `risk`, `analyses`).
 - `grid`: `columns` (12), `max_row` (200), `max_items` (40), `sizes` (each
@@ -5619,7 +5626,12 @@ without reading the code: `{"data": {"widgets", "groups", "grid",
   companions or a short list; L the figure with its course or list; XL the
   course and a breakdown; what does not fit is left out whole, never cut;
   a size that adds nothing is not offered) and `full`, which
-  says that `full` is a page of its own, never placed on the grid. Since
+  since Sprint 41 says that `full` is a widget's full size, opened in place
+  on its dashboard in the form its kind's `full_form` names, and never
+  placed on the grid; a layout item naming `full` is still refused
+  (`unsupported_size`). On the screen „Vergrößern“ in a widget's head opens
+  it so, under the address `?full=<kind><n>`; nothing is stored or
+  journaled, and no route is involved. Since
   Sprint 32 (ADR-0062's amendment of 2026-11-25, point 3) Sprint 31's
   sizes `W` and `T` are no size, and a write naming one is refused naming
   the families. A layout Sprint 31 stored is read as S → S, W → M, M → L,
@@ -5772,8 +5784,10 @@ is stored as text and drawn escaped.
 **MCP.** Four tools call these routes. `portfolixir.dashboards.list` reads
 `GET /api/v1/dashboards`, `GET /api/v1/widgets`, `GET /api/v1/periods`
 and `GET /api/v1/periods/quick` and answers them as `{"data":
-{"dashboards", "widgets", "periods", "quick"}}`: the menu, the catalogue,
-the own periods and the quick choice in one call, so the catalogue needs
+{"dashboards", "widgets", "periods", "quick"}}`: the menu, the catalogue
+(each kind with its `full_form` since Sprint 41, which the tool's
+description names beside the sizes), the own periods and the quick choice
+in one call, so the catalogue needs
 no tool of its own. `portfolixir.dashboards.get`
 reads one dashboard by `id`, or a template by `template` (its key). Both
 are reads in every profile and answer compact JSON.

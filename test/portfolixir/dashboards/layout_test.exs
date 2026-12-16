@@ -69,7 +69,8 @@ defmodule Portfolixir.Dashboards.LayoutTest do
   # Acceptance criteria (ADR-0062 §2), each a refusal naming the item's
   # index (0-based), the field and the reason:
   # - an unknown kind; a missing kind;
-  # - a missing size; a size the kind lacks; `full`, which is a page;
+  # - a missing size; a size the kind lacks; `full`, the full size, which
+  #   opens in place and is never a layout size;
   # - a position off the grid: col below 1 or above 12, col + width - 1
   #   above 12, row below 1, a col or row that is not a whole number;
   # - two items overlapping (the later one is named, with the earlier);
