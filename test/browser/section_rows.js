@@ -26,6 +26,13 @@
 // or a slash is a break between parts. Mode "words_attack" squeezes every
 // name to 48 px and lets it break anywhere; it must be named.
 //
+// Mode "seams" (finding 3): at 393 px no cell of a row-form table, and no
+// cell of its strip of controls, draws a shadow or sticks (the desk's
+// pinned column, `.col-subject`, draws its seam as an inset shadow and
+// pins to the scroller's right edge; a row has no scroller and no seam).
+// Mode "seams_attack" draws an inset line left of every lead; it must be
+// named.
+//
 // Prints one JSON object on stdout: {"ok": true, ...} or {"ok": false,
 // "error": "..."}; the exit status is 0 either way unless the browser
 // itself fails.
@@ -216,6 +223,57 @@ async function words(browser, { attack = false } = {}) {
   return { errors, measured };
 }
 
+// Every cell of a row-form table, and of its strip of controls, that
+// draws a shadow or sticks: [{tile, cell, shadow, position}], and how
+// many cells were read.
+function seamCells(page) {
+  return page.evaluate(() => {
+    const found = [];
+    let cells = 0;
+    for (const tile of document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget")) {
+      for (const table of tile.querySelectorAll("table[data-rows]")) {
+        if (table.getClientRects().length === 0 || getComputedStyle(table).display !== "block") continue;
+        const own = [...table.querySelectorAll(":scope > tbody > tr > *, :scope > thead[data-controls] > tr > th")];
+        for (const cell of own) {
+          if (cell.getClientRects().length === 0) continue;
+          const style = getComputedStyle(cell);
+          if (style.position === "absolute" && style.clip !== "auto") continue;
+          cells += 1;
+          if (style.boxShadow !== "none" || style.position === "sticky") {
+            found.push({ tile: tile.id, cell: cell.innerText.trim().split("\n")[0], shadow: style.boxShadow, position: style.position });
+          }
+        }
+      }
+    }
+    return { found, cells };
+  });
+}
+
+async function seams(browser, { attack = false } = {}) {
+  const errors = [];
+  const measured = { cells: 0 };
+  const ctx = await browser.newContext({ viewport: PHONE, locale: "de-DE", hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  for (const entry of entries) {
+    const { label } = entryOf(entry);
+    await open(page, entry);
+    await openDetails(page);
+    if (attack) {
+      await page.addStyleTag({
+        content: "[data-role='dashboard-grid'] table[data-rows] > tbody > tr > [data-lead] { box-shadow: inset 1px 0 0 red !important; }"
+      });
+    }
+    const { found, cells } = await seamCells(page);
+    measured.cells += cells;
+    for (const f of found) {
+      errors.push(label + " 393 px: #" + f.tile + "'s cell „" + f.cell + "“ draws a seam (box-shadow " + f.shadow + ", position " + f.position + ")");
+    }
+  }
+  await leave(ctx);
+  if (measured.cells === 0) errors.push("seams: the walk read no cell of a row");
+  return { errors, measured };
+}
+
 function report({ errors, measured }) {
   return errors.length > 0 ? { ok: false, error: errors.join("\n"), errors, measured } : { ok: true, measured };
 }
@@ -228,6 +286,8 @@ function report({ errors, measured }) {
     else if (mode === "colours_attack") result = report(await colours(browser, { attack: true }));
     else if (mode === "words") result = report(await words(browser));
     else if (mode === "words_attack") result = report(await words(browser, { attack: true }));
+    else if (mode === "seams") result = report(await seams(browser));
+    else if (mode === "seams_attack") result = report(await seams(browser, { attack: true }));
     else throw new Error("unknown mode " + mode);
     process.stdout.write(JSON.stringify(result) + "\n");
   } catch (error) {

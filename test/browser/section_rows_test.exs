@@ -130,6 +130,28 @@ defmodule PortfolixirWeb.Browser.SectionRowsTest do
     assert Enum.any?(attack["errors"], &(&1 =~ "breaks the word")), attack["error"]
   end
 
+  # User story (Sprint 41 closing act, design critic, finding 3):
+  # As the operator reading „Allokation“'s rows on a phone,
+  # I want no line left of a row's drift or of the strip's „Drift“,
+  # so that a row shows no seam of a pinned column it does not have.
+  #
+  # Acceptance criteria:
+  # - At 393 px, on the four section starters, „Wertentwicklung“ at both
+  #   levels and the flat worklist: no visible cell of a row-form table,
+  #   and no cell of its strip of controls, draws a box shadow or is
+  #   sticky.
+  # - The walk names how many cells it read; an inset line drawn left of
+  #   every lead is named (the walk's own check).
+  test "a row draws no pinned column's seam", %{base_url: base_url, sections: sections} do
+    result = run!(base_url, "seams", sections)
+    assert result["ok"] == true, result["error"] || inspect(result)
+    assert result["measured"]["cells"] > 0
+
+    attack = run!(base_url, "seams_attack", sections)
+    assert attack["ok"] == false, inspect(attack)
+    assert Enum.any?(attack["errors"], &(&1 =~ "draws a seam")), attack["error"]
+  end
+
   defp run!(base_url, mode, entries) do
     {output, status} =
       System.cmd(

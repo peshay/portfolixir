@@ -13164,7 +13164,10 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
   3. **a dash alone**, a cell marked `data-none` („—“, the row has no
      value in that column), is not drawn and is not counted.
 
-  A row is at least 44 px high with a hairline under it. **The table's
+  A row is at least 44 px high with a hairline under it; the desk's
+  pinned subject column (`.col-subject`, the drift) neither sticks nor
+  draws its seam in a row or in the strip of controls (the S41 closing
+  act, design critic, finding 3). **The table's
   head (`thead`) is hidden from sight under 440 px**, not from a screen
   reader: each pair names its column itself, as „Abstand zum Hoch“'s rows
   do since 2026-12-11. **A head that holds a control** (`data-controls`:
@@ -13396,7 +13399,10 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
   the text colour and sees it named. Mode „words“: at 393 px in Inter
   and DejaVu Sans no word of a row's name lies on two lines (a break
   after a hyphen or a slash is one between parts); its attack squeezes
-  the names to 48 px and sees a broken word named.
+  the names to 48 px and sees a broken word named. Mode „seams“: at
+  393 px no cell of a row or of its strip of controls draws a shadow or
+  sticks; its attack draws a line left of every lead and sees it
+  named.
 - **`test/invariants/no_compact_form_test.exs`**: no registered kind, in
   any size a layout takes, draws a compact form; no file of the web layer
   hands the frame a `<:compact` slot; no rule of `app.css` names one.
