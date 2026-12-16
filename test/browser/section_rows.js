@@ -42,6 +42,14 @@
 // Mode "category_attack" sets the swatch on a line of its own and
 // squeezes the column; both must be named.
 //
+// Mode "focus" (finding 5): every full size the entries offer (the
+// addresses their „Vergrößern“ links to), opened from its address at
+// 1200 and at 393 px: once the page has settled, its reads landed, the
+// focus is on the item's „Verkleinern“ (EXPERIENCE.md's amendment of
+// 2026-12-16: the focus moves to „Verkleinern“ when the full size
+// opens). Mode "focus_attack" takes the focus away once the page has
+// settled; it must be named.
+//
 // Prints one JSON object on stdout: {"ok": true, ...} or {"ok": false,
 // "error": "..."}; the exit status is 0 either way unless the browser
 // itself fails.
@@ -363,6 +371,51 @@ async function category(browser, { attack = false } = {}) {
   return { errors, measured };
 }
 
+// The full sizes the entries offer, as their „Vergrößern“ (the icon, or
+// ⋯'s first entry where the icon yields) links to them.
+async function fullKeys(page) {
+  const found = [];
+  for (const entry of entries) {
+    const { path } = entryOf(entry);
+    await open(page, entry);
+    const hrefs = await page.evaluate(() =>
+      [...document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget :is([data-role='widget-full'][data-full-action='open'], [data-role='menu-full'])")].map((a) => a.getAttribute("href"))
+    );
+    for (const href of hrefs) {
+      const key = new URL(href, base).searchParams.get("full");
+      if (key && !found.some((f) => f.path === path && f.key === key)) found.push({ path, key });
+    }
+  }
+  return found;
+}
+
+async function focus(browser, { attack = false } = {}) {
+  const errors = [];
+  const measured = { opened: 0 };
+  for (const size of [DESK, PHONE]) {
+    const ctx = await browser.newContext({ viewport: size, locale: "de-DE", ...(size === PHONE ? { hasTouch: true, isMobile: true } : {}) });
+    const page = await ctx.newPage();
+    const keys = await fullKeys(page);
+    measured.offered = keys.length;
+    for (const { path, key } of keys) {
+      const address = path + (path.includes("?") ? "&" : "?") + "full=" + encodeURIComponent(key);
+      await open(page, address);
+      if (attack) await page.evaluate(() => document.activeElement && document.activeElement.blur());
+      const active = await page.evaluate(() => {
+        const a = document.activeElement;
+        return a ? a.tagName.toLowerCase() + (a.id ? "#" + a.id : "") : "none";
+      });
+      measured.opened += 1;
+      if (active !== "a#widget-full-close-" + key) {
+        errors.push(address + " " + size.width + " px: the focus is on " + active + ", not on „Verkleinern“ (#widget-full-close-" + key + ")");
+      }
+    }
+    await leave(ctx);
+  }
+  if (measured.opened === 0) errors.push("focus: the walk opened no full size");
+  return { errors, measured };
+}
+
 function report({ errors: all, measured }) {
   const errors = [...new Set(all)];
   return errors.length > 0 ? { ok: false, error: errors.join("\n"), errors, measured } : { ok: true, measured };
@@ -380,6 +433,8 @@ function report({ errors: all, measured }) {
     else if (mode === "seams_attack") result = report(await seams(browser, { attack: true }));
     else if (mode === "category") result = report(await category(browser));
     else if (mode === "category_attack") result = report(await category(browser, { attack: true }));
+    else if (mode === "focus") result = report(await focus(browser));
+    else if (mode === "focus_attack") result = report(await focus(browser, { attack: true }));
     else throw new Error("unknown mode " + mode);
     process.stdout.write(JSON.stringify(result) + "\n");
   } catch (error) {

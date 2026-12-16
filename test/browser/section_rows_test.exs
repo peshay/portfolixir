@@ -186,6 +186,31 @@ defmodule PortfolixirWeb.Browser.SectionRowsTest do
     assert Enum.any?(attack["errors"], &(&1 =~ "wraps to")), attack["error"]
   end
 
+  # User story (Sprint 41 closing act, design critic, finding 5):
+  # As the operator who opens a link to a widget's full size,
+  # I want the focus on its „Verkleinern“ once the page is there,
+  # so that a keyboard and a screen reader start at the widget and the
+  # way back, as they do when „Vergrößern“ opens it.
+  #
+  # Acceptance criteria:
+  # - Every full size „Überblick“ offers (eleven), opened from its
+  #   address at 1200 and at 393 px: once the page has settled and its
+  #   reads landed, the active element is the item's „Verkleinern“
+  #   (`#widget-full-close-<key>`).
+  # - The walk names how many it opened; a focus taken away once the
+  #   page settled is named (the walk's own check).
+  test "a full size opened from its address has the focus on „Verkleinern“", %{
+    base_url: base_url
+  } do
+    result = run!(base_url, "focus", ["/"])
+    assert result["ok"] == true, result["error"] || inspect(result)
+    assert result["measured"]["offered"] == 11, inspect(result)
+
+    attack = run!(base_url, "focus_attack", ["/"])
+    assert attack["ok"] == false, inspect(attack)
+    assert Enum.any?(attack["errors"], &(&1 =~ "not on „Verkleinern“")), attack["error"]
+  end
+
   defp run!(base_url, mode, entries) do
     {output, status} =
       System.cmd(

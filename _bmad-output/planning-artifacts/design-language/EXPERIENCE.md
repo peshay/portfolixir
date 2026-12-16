@@ -1437,7 +1437,12 @@ additions of 2026-12-15. Written from `PortfolixirWeb.DashboardLive` and
   dashboard at that widget's full size. The key names the item by kind
   and suffix, not by its index, so an item added or removed elsewhere in
   the layout does not move it.
-- **The focus moves to „Verkleinern“** when the full size opens.
+- **The focus moves to „Verkleinern“** when the full size opens, from
+  its address too, and stays there while the item's reads land: a read
+  that adds a switch to the head („Tops und Flops“, „Datenqualität“)
+  moves the link, and the page gives the focus back to it unless the
+  operator has pressed a key or a pointer since (the S41 closing act,
+  design critic, finding 5; `section_rows.js`, mode „focus“).
 - **The reads it needs start**, each once (a section's full form reads
   what its section reads).
 - **An address naming an item the layout lacks, or a „Zeile“, opens the

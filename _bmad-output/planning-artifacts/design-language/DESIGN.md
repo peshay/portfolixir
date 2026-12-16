@@ -13412,7 +13412,10 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
   834 px in both fonts, every swatch on its name's first line, and at
   834 px a name of one or two words up to 16 characters on one line; its attack
   sets the swatch on a line of its own and squeezes the column, and sees
-  both named.
+  both named. Mode „focus“: every full size „Überblick“ offers, eleven,
+  opened from its address at 1200 and 393 px, has the focus on its
+  „Verkleinern“ once its reads landed; its attack takes the focus away
+  and sees it named.
 - **`test/invariants/no_compact_form_test.exs`**: no registered kind, in
   any size a layout takes, draws a compact form; no file of the web layer
   hands the frame a `<:compact` slot; no rule of `app.css` names one.
