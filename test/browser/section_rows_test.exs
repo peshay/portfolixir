@@ -68,6 +68,10 @@ defmodule PortfolixirWeb.Browser.SectionRowsTest do
     # origin check passes.
     %{
       base_url: "http://localhost:#{port}",
+      # Each starter's address by its key: an attack walks only the
+      # starter that holds its victim (the walks walk every one), so the
+      # browser job keeps inside its time limit (Sprint 41 closing act).
+      starter: Map.new(sections, fn {key, _dashboard} = s -> {key, section_path(s)} end),
       sections:
         Enum.map(sections, &section_path/1) ++
           performance_levels(sections) ++ [allocation_flat(sections)],
@@ -93,14 +97,15 @@ defmodule PortfolixirWeb.Browser.SectionRowsTest do
   test "a signed figure keeps its colour in a section's rows", %{
     base_url: base_url,
     sections: sections,
-    full_levels: full_levels
+    full_levels: full_levels,
+    starter: starter
   } do
     entries = sections ++ full_levels
     result = run!(base_url, "colours", entries)
     assert result["ok"] == true, result["error"] || inspect(result)
     assert result["measured"]["cells"] > 0
 
-    attack = run!(base_url, "colours_attack", entries)
+    attack = run!(base_url, "colours_attack", [starter["allocation_targets"]])
     assert attack["ok"] == false, inspect(attack)
     assert Enum.any?(attack["errors"], &(&1 =~ "is drawn in")), attack["error"]
   end
@@ -120,12 +125,16 @@ defmodule PortfolixirWeb.Browser.SectionRowsTest do
   #   one between parts.
   # - The walk names how many names it read; a name squeezed to 48 px
   #   that breaks anywhere is named (the walk's own check).
-  test "a row's name wraps between its words", %{base_url: base_url, sections: sections} do
+  test "a row's name wraps between its words", %{
+    base_url: base_url,
+    sections: sections,
+    starter: starter
+  } do
     result = run!(base_url, "words", sections)
     assert result["ok"] == true, result["error"] || inspect(result)
     assert result["measured"]["names"] > 0
 
-    attack = run!(base_url, "words_attack", sections)
+    attack = run!(base_url, "words_attack", [starter["holdings"]])
     assert attack["ok"] == false, inspect(attack)
     assert Enum.any?(attack["errors"], &(&1 =~ "breaks the word")), attack["error"]
   end
@@ -142,12 +151,16 @@ defmodule PortfolixirWeb.Browser.SectionRowsTest do
   #   sticky.
   # - The walk names how many cells it read; an inset line drawn left of
   #   every lead is named (the walk's own check).
-  test "a row draws no pinned column's seam", %{base_url: base_url, sections: sections} do
+  test "a row draws no pinned column's seam", %{
+    base_url: base_url,
+    sections: sections,
+    starter: starter
+  } do
     result = run!(base_url, "seams", sections)
     assert result["ok"] == true, result["error"] || inspect(result)
     assert result["measured"]["cells"] > 0
 
-    attack = run!(base_url, "seams_attack", sections)
+    attack = run!(base_url, "seams_attack", [starter["allocation_targets"]])
     assert attack["ok"] == false, inspect(attack)
     assert Enum.any?(attack["errors"], &(&1 =~ "draws a seam")), attack["error"]
   end
@@ -223,12 +236,16 @@ defmodule PortfolixirWeb.Browser.SectionRowsTest do
   #   character before the mark.
   # - The walk names how many marks it read; a mark set on a line of its
   #   own is named (the walk's own check).
-  test "the agent's mark stays on its rule's line", %{base_url: base_url, sections: sections} do
+  test "the agent's mark stays on its rule's line", %{
+    base_url: base_url,
+    sections: sections,
+    starter: starter
+  } do
     result = run!(base_url, "agent_mark", sections)
     assert result["ok"] == true, result["error"] || inspect(result)
     assert result["measured"]["marks"] > 0
 
-    attack = run!(base_url, "agent_mark_attack", sections)
+    attack = run!(base_url, "agent_mark_attack", [starter["risk"]])
     assert attack["ok"] == false, inspect(attack)
     assert Enum.any?(attack["errors"], &(&1 =~ "starts a line of its own")), attack["error"]
   end
@@ -251,13 +268,16 @@ defmodule PortfolixirWeb.Browser.SectionRowsTest do
   #   switch set at the right are named (the walk's own check).
   test "the cycle's security reads as a link, the allocation's switch starts under its title", %{
     base_url: base_url,
-    sections: sections
+    sections: sections,
+    starter: starter
   } do
     entries = ["/", "/?full=bitcoin_cycle" | sections]
     result = run!(base_url, "lines", entries)
     assert result["ok"] == true, result["error"] || inspect(result)
 
-    attack = run!(base_url, "lines_attack", entries)
+    attack =
+      run!(base_url, "lines_attack", ["/?full=bitcoin_cycle", starter["allocation_targets"]])
+
     assert attack["ok"] == false, inspect(attack)
     assert Enum.any?(attack["errors"], &(&1 =~ "not drawn as an inline link")), attack["error"]
     assert Enum.any?(attack["errors"], &(&1 =~ "px right of its title")), attack["error"]
