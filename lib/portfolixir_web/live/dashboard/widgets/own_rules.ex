@@ -400,7 +400,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.OwnRules do
   # gave it, its hidden lead saying which of the two it is.
   defp author_mark(assigns) do
     ~H"""
-    <%= if @author == :agent do %> <span data-role={@role}>· <span class="visually-hidden"><%= @lead %> </span><%= gettext("Agent") %></span><% end %>
+    <%= if @author == :agent do %><span class="author-mark" data-role={@role}> · <span class="visually-hidden"><%= @lead %> </span><%= gettext("Agent") %></span><% end %>
     """
   end
 

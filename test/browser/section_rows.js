@@ -50,6 +50,12 @@
 // opens). Mode "focus_attack" takes the focus away once the page has
 // settled; it must be named.
 //
+// Mode "agent_mark" (the critic's smaller finding a): at 390 and 393 px,
+// in the page's Inter and in DejaVu Sans, the agent's mark after a rule's
+// name or words („· Agent“) never starts a line of its own: its „·“
+// stands on the line of the word before it. Mode "agent_mark_attack"
+// sets every mark on a line of its own; it must be named.
+//
 // Prints one JSON object on stdout: {"ok": true, ...} or {"ok": false,
 // "error": "..."}; the exit status is 0 either way unless the browser
 // itself fails.
@@ -416,6 +422,77 @@ async function focus(browser, { attack = false } = {}) {
   return { errors, measured };
 }
 
+// Every agent mark whose „·“ starts a line: the „·“ and the visible
+// character before the mark on different lines.
+function loneMarks(page) {
+  return page.evaluate(() => {
+    const lone = [];
+    let marks = 0;
+    const visible = (n) => n.parentElement && n.parentElement.getClientRects().length > 0 && !n.parentElement.closest(".visually-hidden, .sr-only");
+    const rectOf = (node, at) => {
+      const range = document.createRange();
+      range.setStart(node, at);
+      range.setEnd(node, at + 1);
+      return [...range.getClientRects()].find((r) => r.width > 0.5);
+    };
+    for (const mark of document.querySelectorAll("[data-role='dashboard-grid'] [data-role='policy-rule-author'], [data-role='dashboard-grid'] [data-role='policy-rule-name-author']")) {
+      if (mark.getClientRects().length === 0) continue;
+      const walker = document.createTreeWalker(mark, NodeFilter.SHOW_TEXT);
+      let dot = null;
+      let node;
+      while ((node = walker.nextNode())) {
+        const at = node.data.indexOf("·");
+        if (at >= 0) {
+          dot = rectOf(node, at);
+          break;
+        }
+      }
+      // The last visible character before the mark.
+      const all = document.createTreeWalker(mark.closest("td, th, li, p") || mark.parentElement, NodeFilter.SHOW_TEXT);
+      let before = null;
+      while ((node = all.nextNode())) {
+        if (mark.contains(node)) break;
+        if (!visible(node)) continue;
+        const text = node.data.replace(/\s+$/, "");
+        if (text.length > 0) before = rectOf(node, text.length - 1);
+      }
+      if (!dot || !before) continue;
+      marks += 1;
+      // On the same line: the „·“'s middle within the character's box
+      // (the mark is smaller type, on the same baseline).
+      const middle = (dot.top + dot.bottom) / 2;
+      if (middle < before.top || middle > before.bottom) lone.push({ tile: mark.closest(".dashboard-widget").id, text: mark.textContent.replace(/\s+/g, " ").trim() });
+    }
+    return { lone, marks };
+  });
+}
+
+async function agentMark(browser, { attack = false } = {}) {
+  const errors = [];
+  const measured = { marks: 0 };
+  const ctx = await browser.newContext({ viewport: PHONE, locale: "de-DE", hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  for (const entry of entries) {
+    const { label } = entryOf(entry);
+    await resize(page, PHONE);
+    await open(page, entry);
+    for (const size of [{ width: 390, height: 844 }, PHONE]) {
+      await resize(page, size);
+      if (attack) {
+        await page.addStyleTag({ content: "[data-role='policy-rule-author'], [data-role='policy-rule-name-author'] { display: block !important; }" });
+      }
+      await eachFont(page, async (font) => {
+        const { lone, marks } = await loneMarks(page);
+        measured.marks += marks;
+        for (const m of lone) errors.push(label + " " + size.width + " px (" + font.name + "): #" + m.tile + "'s mark „" + m.text + "“ starts a line of its own");
+      });
+    }
+  }
+  await leave(ctx);
+  if (measured.marks === 0) errors.push("agent_mark: the walk read no agent mark");
+  return { errors, measured };
+}
+
 function report({ errors: all, measured }) {
   const errors = [...new Set(all)];
   return errors.length > 0 ? { ok: false, error: errors.join("\n"), errors, measured } : { ok: true, measured };
@@ -435,6 +512,8 @@ function report({ errors: all, measured }) {
     else if (mode === "category_attack") result = report(await category(browser, { attack: true }));
     else if (mode === "focus") result = report(await focus(browser));
     else if (mode === "focus_attack") result = report(await focus(browser, { attack: true }));
+    else if (mode === "agent_mark") result = report(await agentMark(browser));
+    else if (mode === "agent_mark_attack") result = report(await agentMark(browser, { attack: true }));
     else throw new Error("unknown mode " + mode);
     process.stdout.write(JSON.stringify(result) + "\n");
   } catch (error) {

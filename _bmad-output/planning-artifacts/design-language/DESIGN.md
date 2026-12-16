@@ -13415,7 +13415,10 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
   both named. Mode „focus“: every full size „Überblick“ offers, eleven,
   opened from its address at 1200 and 393 px, has the focus on its
   „Verkleinern“ once its reads landed; its attack takes the focus away
-  and sees it named.
+  and sees it named. Mode „agent_mark“: at 390 and 393 px in both fonts
+  the agent's mark („· Agent“, `.author-mark`, one piece with its space)
+  stands on the line of the word before it; its attack sets it on a line
+  of its own and sees it named.
 - **`test/invariants/no_compact_form_test.exs`**: no registered kind, in
   any size a layout takes, draws a compact form; no file of the web layer
   hands the frame a `<:compact` slot; no rule of `app.css` names one.
