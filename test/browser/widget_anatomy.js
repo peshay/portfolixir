@@ -67,6 +67,19 @@ function measure(page) {
       return s.display !== "none" && s.visibility !== "hidden" && el.getClientRects().length > 0;
     };
     const rect = (el) => el.getBoundingClientRect();
+    // Hidden from sight on purpose, kept for a screen reader: an element
+    // inside `.visually-hidden` or a box clipped to nothing (`clip:
+    // rect(0, 0, 0, 0)`), as a section's table head is in its row form
+    // (Sprint 41 closing act, group N finding 1). Not drawn, so neither
+    // cut nor running past the widget.
+    const unseen = (el) => {
+      for (let a = el; a && a !== grid; a = a.parentElement) {
+        if (a.classList && a.classList.contains("visually-hidden")) return true;
+        const clip = getComputedStyle(a).clip;
+        if (clip && clip !== "auto" && /rect\(0(px)?,? 0(px)?,? 0(px)?,? 0(px)?\)/.test(clip)) return true;
+      }
+      return false;
+    };
     const grid = document.querySelector("#dashboard-grid");
     const gs = getComputedStyle(grid);
     const widgets = Array.from(grid.querySelectorAll(":scope > .dashboard-widget"));
@@ -262,7 +275,7 @@ function measure(page) {
         // named, whether the cell cuts them with an ellipsis or not.
         const headCut = [];
         for (const th of w.querySelectorAll("thead th")) {
-          if (shown(th) && th.textContent.trim() && th.scrollWidth > th.clientWidth + 1) {
+          if (shown(th) && !unseen(th) && th.textContent.trim() && th.scrollWidth > th.clientWidth + 1) {
             headCut.push(th.textContent.replace(/\s+/g, " ").trim().slice(0, 30));
           }
         }
@@ -310,7 +323,7 @@ function measure(page) {
           }
           const frame = rect(w);
           for (const cell of w.querySelectorAll("th, td")) {
-            if (!shown(cell)) continue;
+            if (!shown(cell) || unseen(cell)) continue;
             let scrolled = false;
             for (let box = cell.parentElement; box && box !== w; box = box.parentElement) {
               const ox = getComputedStyle(box).overflowX;
