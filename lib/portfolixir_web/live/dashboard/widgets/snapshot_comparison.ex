@@ -20,8 +20,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotComparison do
   life. A snapshot is made, and deleted, on the tab (ADR-0022's amendment
   of 2026-11-21, point 3).
 
-  Its compact form is the section's own narrow layout: the same markup,
-  drawn once (`widget--single-form`).
+  It draws one form in every width class (ADR-0062's amendment of
+  2026-12-13, point 1; Sprint 41 N3), its „Daten als Tabelle“ as rows
+  under a tile of 440 px.
   """
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext
@@ -249,7 +250,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotComparison do
           <%= gettext("Both series as weekly rows — the chart data without the chart.") %>
         </p>
         <div class="data-table-wrapper">
-          <table class="drift-table" data-role="comparison-table">
+          <%!-- `data-rows`: in a dashboard section under 440 px each week
+               is a row (Sprint 41 N3; board ux-design-2026-12-13-sprint41/02
+               A, rule 3): the date and the frozen value on one line, the
+               two returns as pairs. --%>
+          <table class="drift-table" data-role="comparison-table" data-rows>
             <thead>
               <tr>
                 <th scope="col"><%= gettext("Date") %></th>
@@ -262,11 +267,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotComparison do
               <%= for row <- table_rows(@comparison.series) do %>
                 <tr>
                   <td><%= Format.date(row.date) %></td>
-                  <td class="num"><%= Format.money(row.snapshot_value) %></td>
-                  <td class="num">
+                  <td class="num" data-lead><%= Format.money(row.snapshot_value) %></td>
+                  <td class="num" data-label={gettext("Frozen return")}>
                     <%= if row.snapshot_indexed, do: signed_fraction(row.snapshot_indexed), else: "—" %>
                   </td>
-                  <td class="num">
+                  <td class="num" data-label={gettext("Real return")}>
                     <%= if row.real_indexed, do: signed_fraction(row.real_indexed), else: "—" %>
                   </td>
                 </tr>
