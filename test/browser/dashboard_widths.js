@@ -1906,11 +1906,11 @@ const SECTION_TARGETS = "a[href], button, summary, select, input:not([type='hidd
 
 // Opens every disclosure in a section's body (not the head's ⓘ and ⋯, and
 // not a column's ⓘ, a tooltip that lies over the table).
-function openSectionDetails(page) {
-  return page.evaluate((sizes) => {
+function openSectionDetails(page, { full = false } = {}) {
+  return page.evaluate(({ sizes, full }) => {
     let opened = 0;
     for (const tile of document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget")) {
-      if (!sizes.includes(tile.dataset.size)) continue;
+      if (full ? tile.dataset.full !== "true" : !sizes.includes(tile.dataset.size)) continue;
       for (const d of tile.querySelectorAll("details")) {
         if (d.closest(".widget__head, [data-role='section-info'], [data-role='widget-menu'], .metric-tooltip")) continue;
         if (!d.open) {
@@ -1920,7 +1920,7 @@ function openSectionDetails(page) {
       }
     }
     return opened;
-  }, SECTION_SIZES);
+  }, { sizes: SECTION_SIZES, full });
 }
 
 // One read of every section tile on the page; with `full`, of the tile
@@ -2197,13 +2197,13 @@ function fileSections(sigs, where, font, width, m) {
 // every class; the plot is 35 % of its width high, at least the narrow
 // rule's height (56 % of its width, 160 to 280 px) and at most 480 px.
 // Answers {errors, measured}: the breaks and how many plots it measured.
-function stackRules(page, at) {
+function stackRules(page, at, { full = false } = {}) {
   return page.evaluate(
-    ({ at, sizes }) => {
+    ({ at, sizes, full }) => {
       const errors = [];
       let measured = 0;
       for (const tile of document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget")) {
-        if (!sizes.includes(tile.dataset.size)) continue;
+        if (full ? tile.dataset.full !== "true" : !sizes.includes(tile.dataset.size)) continue;
         for (const body of tile.querySelectorAll(".stack-figure__body")) {
           const plot = body.querySelector(":scope > .stack-figure__chart.stack-parts");
           const table = body.querySelector(".stack-legend");
@@ -2224,7 +2224,7 @@ function stackRules(page, at) {
       }
       return { errors, measured };
     },
-    { at, sizes: SECTION_SIZES }
+    { at, sizes: SECTION_SIZES, full }
   );
 }
 
@@ -2350,20 +2350,38 @@ async function sectionAttack(browser, starters) {
 // holds no more than its height) and a plot is drawn at the full size's
 // height (35 % of the tile's width, at least the narrow rule's 56 %, 160
 // to 280 px, at most 480 px). In the page's Inter and in DejaVu Sans.
-// Mode "full_attack" is its own check.
+//
+// The gate holds every full size (Sprint 41 F5; plan Lane F; board 04 A):
+// each one, a section's too, at 393, 700, 834 and 1200 px, with every
+// disclosure of its body opened: the same slots, figures, rows and cells
+// per table column as at 393 px; nothing leaves its tile, is cut or
+// scrolls sideways, and the page does not; a stacked plot's table under
+// it, both across its figure (the section's rule, `stackRules`); in the
+// narrow classes every text 12 px or more; every target a thumb presses
+// 44 px each way at 393 px, and the tile's own (its head, „Verkleinern“ included, and its
+// foot) at 700 px; „Vergrößern“ on the starters 44 px each way at 393 and
+// 700 px; no head's word broken. The walk says how many full sizes it
+// opened. Mode "full_attack" is its own check.
 const FULL_WIDTHS = [
   { width: 393, height: 852 },
+  { width: 700, height: 900 },
   { width: 834, height: 1112 },
   { width: 1200, height: 900 }
 ];
+// The narrow classes, where „Vergrößern“ is a 44 px target.
+const FULL_NARROW = [FULL_WIDTHS[0], FULL_WIDTHS[1]];
 
 // The addresses of every full size the starters offer, as their
 // „Vergrößern“ (the icon, or ⋯'s first entry where the icon yields) links
 // to them.
+// to them; and, in the narrow classes, each „Vergrößern“ icon's size
+// (Sprint 41 F5): {found, errors, opens}.
 async function fullSizes(page, starters) {
   const found = [];
-  await resize(page, FULL_WIDTHS[FULL_WIDTHS.length - 1]);
+  const errors = [];
+  let opens = 0;
   for (const path of starters) {
+    await resize(page, FULL_WIDTHS[FULL_WIDTHS.length - 1]);
     await open(page, path);
     const hrefs = await page.evaluate(() =>
       [...document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget :is([data-role='widget-full'][data-full-action='open'], [data-role='menu-full'])")].map((a) => a.getAttribute("href"))
@@ -2372,22 +2390,54 @@ async function fullSizes(page, starters) {
       const key = new URL(href, base).searchParams.get("full");
       if (key && !found.some((f) => f.path === path && f.key === key)) found.push({ path, key });
     }
+    for (const size of FULL_NARROW) {
+      await resize(page, size);
+      for (const q of await page.evaluate(() =>
+        [...document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget [data-role='widget-full'][data-full-action='open']")]
+          .filter((a) => a.getClientRects().length > 0)
+          .map((a) => {
+            const r = a.getBoundingClientRect();
+            return { id: a.id, width: Math.round(r.width * 10) / 10, height: Math.round(r.height * 10) / 10 };
+          })
+      )) {
+        opens += 1;
+        if (q.width < TAP - 0.5 || q.height < TAP - 0.5) errors.push(path + " " + size.width + " x " + size.height + ": #" + q.id + " („Vergrößern“) is a target of " + q.width + " x " + q.height + ", under " + TAP + " px");
+      }
+    }
   }
-  return found;
+  return { found, errors, opens };
 }
 
 const fullName = (t) => "#" + t.id + " (" + t.kind + " " + t.size + ", full)";
 
-// What is cut, and the plot's height.
-function fullRules(m, at) {
+// What is cut, the plot's height of a sized full form, and (Sprint 41 F5)
+// the section's rules in the class `cls` ("one column", "two units" or
+// "grid"): nothing outside the tile, nothing scrolling sideways, no
+// broken head word, the text floor, the targets.
+function fullRules(m, at, cls) {
   const errors = [];
   if (m.tiles.length !== 1) errors.push(at + ": the full size draws " + m.tiles.length + " widgets, not one");
+  if (m.scrollWidth > m.vw + 0.5) errors.push(at + ": the page scrolls sideways (" + m.scrollWidth + " > " + m.vw + ")");
   for (const t of m.tiles) {
     const mine = (message) => errors.push(at + ": " + fullName(t) + " " + message);
     if (t.cutCount > 0) mine("cuts " + t.cutCount + " part(s): " + t.cut.join("; "));
     if (t.scrollHeight > t.clientHeight + 1) mine("holds " + t.scrollHeight + " px in " + t.clientHeight + " px");
-    for (const q of t.plots) {
-      if (Math.abs(q.height - q.want) > 2) mine("draws its plot " + q.height + " px high, the full size's rule " + q.want);
+    if (SIZED.includes(t.size)) {
+      for (const q of t.plots) {
+        if (Math.abs(q.height - q.want) > 2) mine("draws its plot " + q.height + " px high, the full size's rule " + q.want);
+      }
+    }
+    if (t.scrolls.length > 0) mine("scrolls sideways inside its tile: " + t.scrolls.slice(0, 2).join("; "));
+    if (t.broken.length > 0) mine("breaks a head's word: " + t.broken.slice(0, 2).join("; "));
+    if (t.outsideCount > 0) mine("has " + t.outsideCount + " part(s) outside its tile: " + t.outside.join("; "));
+    // The floor and the targets are the narrow classes' (ADR-0062 §6),
+    // as the sections' walk asks them; the grid sets a table's head in
+    // its desk type.
+    if (cls === "grid") continue;
+    for (const s of t.small.slice(0, 3)) mine("holds a text under " + FLOOR + " px, " + s);
+    for (const q of t.taps) {
+      if (cls === "two units" && !q.own) continue;
+      if (q.width < TAP - 0.5 || q.height < TAP - 0.5) mine("has a target under " + TAP + " px, " + q.width + " x " + q.height + ": " + JSON.stringify(q.text) + " (" + q.path + ")");
     }
   }
   return errors;
@@ -2398,11 +2448,13 @@ function fullRules(m, at) {
 async function fullWalk(browser, starters, { hook = null } = {}) {
   const errors = [];
   const sigs = {};
-  const measured = { opened: 0, sized: 0, plots: 0, reads: 0 };
+  const measured = { opened: 0, sized: 0, plots: 0, stacks: 0, reads: 0, taps: 0, closes: 0 };
   const ctx = await browser.newContext({ viewport: FULL_WIDTHS[0], hasTouch: true, isMobile: true });
   const page = await ctx.newPage();
-  const sizes = await fullSizes(page, starters);
+  const { found: sizes, errors: opens, opens: openCount } = await fullSizes(page, starters);
+  errors.push(...opens);
   measured.offered = sizes.length;
+  measured.opens = openCount;
   for (const { path, key } of sizes) {
     const where = path + " full=" + key;
     await resize(page, FULL_WIDTHS[0]);
@@ -2411,38 +2463,72 @@ async function fullWalk(browser, starters, { hook = null } = {}) {
     let sized = false;
     for (const size of FULL_WIDTHS) {
       await resize(page, size);
+      await openSectionDetails(page, { full: true });
       if (hook) await hook(page, size.width, where);
+      const cls = size.width < 600 ? "one column" : size.width < 760 ? "two units" : "grid";
       await eachFont(page, async (font) => {
-        const m = await measureSections(page, { off: false, full: true });
+        const m = await measureSections(page, { off: true, full: true });
         const at = where + " " + size.width + " x " + size.height + " (" + font.name + ")";
         sized = m.tiles.some((t) => SIZED.includes(t.size));
-        if (!sized) return;
-        errors.push(...fullRules(m, at));
+        errors.push(...fullRules(m, at, cls));
+        const stacks = await stackRules(page, at, { full: true });
+        errors.push(...stacks.errors);
+        measured.stacks += stacks.measured;
         fileSections(sigs, where, font.name, size.width, m);
         measured.reads += m.tiles.length;
-        measured.plots += m.tiles.reduce((n, t) => n + t.plots.length, 0);
+        if (sized) measured.plots += m.tiles.reduce((n, t) => n + t.plots.length, 0);
+        if (cls !== "grid") {
+          measured.taps += m.tiles.reduce((n, t) => n + t.taps.length, 0);
+          measured.closes += m.tiles.reduce((n, t) => n + t.taps.filter((q) => /widget-full-close-/.test(q.path)).length, 0);
+        }
       });
       if (hook) await unattack(page);
     }
     if (sized) measured.sized += 1;
   }
   await leave(ctx);
-  // Held against the one column's read: the full size at 1200 px shows
-  // what the size shows at 393 px.
+  // Held against the one column's read: the full size at every width shows
+  // what it shows at 393 px.
   const content = compareFull(sigs);
   errors.push(...content.errors);
+  if (measured.opened === 0) errors.push("full: the walk opened no full size");
   if (measured.sized === 0) errors.push("full: the walk opened no sized full form");
   measured.compared = content.compared;
+  measured.cells = content.cells;
   return { errors, measured };
 }
 
 // The walk's own check for the full size: at 1200 px one sized full form
 // drawn no higher than 200 px, its overflow hidden, and „Gesamtwert“'s
-// plot drawn 100 px high; each must be named.
+// plot drawn 100 px high; (Sprint 41 F5) at 1200 px a stacked plot's
+// table set beside it, and at 700 px a figure dropped from the first full
+// size that prints one; each must be named.
 async function fullAttack(browser, starters) {
   const victims = {};
   const hook = async (page, width, where) => {
+    if (width === 700 && !victims.figure) {
+      const dropped = await attackStyle(page, "[data-walk-attack='figure'] { display: none !important; }", () => {
+        const tile = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget[data-full='true']");
+        if (!tile) return null;
+        const FIGURE = /\d,\d/;
+        const leaf = [...tile.querySelectorAll("span, strong, td, dd, b")].find(
+          (e) => e.children.length === 0 && FIGURE.test(e.textContent) && e.getClientRects().length > 0 && !e.closest(".widget__head, svg, .chart-plot, .chart-frame, .chart-axis")
+        );
+        if (!leaf) return null;
+        leaf.setAttribute("data-walk-attack", "figure");
+        return tile.id;
+      });
+      if (dropped) victims.figure = [where + " #" + dropped];
+      return;
+    }
     if (width !== 1200) return;
+    const beside = await attackStyle(page, "[data-walk-attack='beside'] { grid-template-columns: minmax(0, 1fr) 20rem !important; }", () => {
+      const body = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget[data-full='true'] .stack-figure__body");
+      if (!body) return null;
+      body.setAttribute("data-walk-attack", "beside");
+      return body.closest(".dashboard-widget").id;
+    });
+    if (beside) (victims.beside = victims.beside || []).push(where + " #" + beside);
     const v = await attackStyle(
       page,
       "[data-walk-attack='cut'] { max-height: 200px !important; overflow: hidden !important; } [data-walk-attack='plot'] { height: 100px !important; }",
@@ -2472,11 +2558,15 @@ function compareFull(sigs) {
   const errors = [];
   let compared = 0;
   const phone = FULL_WIDTHS[0].width;
+  let cells = 0;
   for (const [where, tiles] of Object.entries(sigs)) {
     for (const [id, fonts] of Object.entries(tiles)) {
       for (const [font, widths] of Object.entries(fonts)) {
         const first = widths[phone];
+        const missing = FULL_WIDTHS.filter((s) => !widths[s.width]).map((s) => s.width);
+        if (missing.length > 0) errors.push(where + " (" + font + "): #" + id + " is not drawn at " + missing.join(", ") + " px");
         if (!first) continue;
+        cells += first.cellCount;
         for (const { width } of FULL_WIDTHS) {
           const read = widths[width];
           if (width === phone || !read) continue;
@@ -2491,7 +2581,7 @@ function compareFull(sigs) {
       compared += 1;
     }
   }
-  return { errors, compared };
+  return { errors, compared, cells };
 }
 // --- S41 F3 end ---
 
