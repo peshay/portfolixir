@@ -2134,6 +2134,34 @@ function measureSections(page, { off = true, full = false } = {}) {
             if (tile.outside.length < 3) tile.outside.push(path(d) + " " + Math.round(past) + " px" + (words(d) ? " „" + words(d).slice(0, 30) + "“" : ""));
             tile.outsideCount = (tile.outsideCount || 0) + 1;
           }
+          // The size a text is drawn at (the S41 closing act, gate lens,
+          // finding 4): its font size times how its element is scaled — an
+          // SVG text by its screen matrix; an HTML element by its effective
+          // `zoom` (`currentCSSZoom`, its ancestors' included) and the
+          // `transform` and `scale` of it and every ancestor.
+          const scales = new Map();
+          const scaleOf = (e) => {
+            if (!e || e.nodeType !== 1) return 1;
+            if (e instanceof SVGElement) {
+              const m = e.getScreenCTM && e.getScreenCTM();
+              return m ? Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) : 1;
+            }
+            if (!scales.has(e)) {
+              const cs = getComputedStyle(e);
+              let k = 1;
+              if (cs.transform && cs.transform !== "none") {
+                const m = new DOMMatrixReadOnly(cs.transform);
+                k *= Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
+              }
+              if (cs.scale && cs.scale !== "none") {
+                const [x, y = x] = cs.scale.split(/\s+/).map(parseFloat);
+                k *= Math.sqrt(Math.abs(x * y));
+              }
+              scales.set(e, k * (e.parentElement && !(e.parentElement instanceof SVGElement) ? scaleOf(e.parentElement) : 1));
+            }
+            return scales.get(e);
+          };
+          const drawnAt = (e, cs) => parseFloat(cs.fontSize) * (e instanceof SVGElement ? 1 : e.currentCSSZoom || 1) * scaleOf(e);
           tile.small = [];
           const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
           for (let node = texts.nextNode(); node; node = texts.nextNode()) {
@@ -2143,13 +2171,26 @@ function measureSections(page, { off = true, full = false } = {}) {
             const range = document.createRange();
             range.selectNodeContents(node);
             if ([...range.getClientRects()].every((q) => q.width <= 0.5 || q.height <= 0.5)) continue;
-            let scale = 1;
-            if (parent instanceof SVGElement && parent.getScreenCTM) {
-              const m = parent.getScreenCTM();
-              if (m) scale = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
-            }
-            const size = Math.round(parseFloat(getComputedStyle(parent).fontSize) * scale * 100) / 100;
+            const size = Math.round(drawnAt(parent, getComputedStyle(parent)) * 100) / 100;
             if (size < floor) tile.small.push(size + " px " + JSON.stringify(text.slice(0, 30)) + " in " + path(parent));
+          }
+          // A generated text (`::before`, `::after` whose content says
+          // something: a string, an attribute's value, a counter).
+          for (const e of [el, ...el.querySelectorAll("*")]) {
+            if (e instanceof SVGElement || !shown(e) || clipped(e)) continue;
+            for (const pseudo of ["::before", "::after"]) {
+              const cs = getComputedStyle(e, pseudo);
+              const content = cs.content;
+              if (!content || content === "none" || content === "normal" || cs.display === "none" || cs.visibility === "hidden") continue;
+              const text = (content.match(/"(?:[^"\\]|\\.)*"|attr\([^)]*\)|counters?\([^)]*\)/g) || [])
+                .map((part) => (part.startsWith('"') ? part.slice(1, -1) : part.startsWith("attr(") ? e.getAttribute(part.slice(5, -1).trim()) || "" : "1"))
+                .join("")
+                .replace(/\s+/g, " ")
+                .trim();
+              if (!text) continue;
+              const size = Math.round(drawnAt(e, cs) * 100) / 100;
+              if (size < floor) tile.small.push(size + " px " + JSON.stringify(text.slice(0, 30)) + " in " + path(e) + pseudo);
+            }
           }
           tile.taps = [];
           for (const control of el.querySelectorAll(targets)) {
@@ -2618,6 +2659,34 @@ async function sectionAttack(browser, starters) {
       SECTION_SIZES
     );
     for (const [k, id] of Object.entries(v)) (victims[k] = victims[k] || []).push(id);
+    // The S41 closing act, gate lens, finding 4: at 393 px a part of a
+    // section's body drawn at 60 % by `transform`, another by `zoom`, and
+    // a third given an `::after` of 7 px, each in a section the attacks
+    // above left alone, the kind with fewest victims first.
+    const order = ["scaled", "zoomed", "tiny"].sort((a, b) => (victims[a] || []).length - (victims[b] || []).length);
+    const floor = await attackStyle(
+      page,
+      "[data-walk-attack='scaled'] { transform: scale(0.6) !important; transform-origin: 0 0 !important; } [data-walk-attack='zoomed'] { zoom: 0.6 !important; } [data-walk-attack='tiny']::after { content: 'Stand 16.12.2026, 08:00'; font-size: 7px; }",
+      ({ order, sizes, used }) => {
+        const out = {};
+        const tiles = [...document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget")].filter(
+          (t) => sizes.includes(t.dataset.size) && !used.includes(t.id) && t.getClientRects().length > 0
+        );
+        const part = (t) =>
+          [...t.querySelectorAll("table, ul, ol, dl, p")].find(
+            (e) => e.getClientRects().length > 0 && e.innerText.trim() !== "" && !e.closest(".widget__head, .widget__foot, [data-role='widget-menu'], details.metric-tooltip")
+          );
+        for (const kind of order) {
+          const t = tiles.find((t) => !Object.values(out).includes(t.id) && part(t));
+          if (!t) continue;
+          part(t).setAttribute("data-walk-attack", kind);
+          out[kind] = t.id;
+        }
+        return out;
+      },
+      { order, sizes: SECTION_SIZES, used: Object.values(v) }
+    );
+    for (const [k, id] of Object.entries(floor)) (victims[k] = victims[k] || []).push(id);
   };
   const result = await sectionWalk(browser, starters, { hook });
   return { victims, errors: result.errors, measured: result.measured };
@@ -2799,6 +2868,18 @@ async function fullAttack(browser, starters) {
     // at 700 px „Snapshots“' companions transparent, at 834 px the
     // crash table's rows after the first at 2 % opacity, at 1200 px
     // „Datenqualität“'s findings after the second stacked on one place.
+    // The S41 closing act, gate lens, finding 4: at 393 px „Gesamtwert“'s
+    // companions drawn at 60 % by `transform`.
+    if (width === 393 && !victims.scaled) {
+      const scaled = await attackStyle(page, "[data-walk-attack='scaled'] { transform: scale(0.6) !important; transform-origin: 0 0 !important; }", () => {
+        const tile = document.querySelector("[data-role='dashboard-grid'] > .dashboard-widget[data-full='true'][data-widget-kind='total_value']");
+        const part = tile && tile.querySelector(".widget-companions");
+        if (!part) return null;
+        part.setAttribute("data-walk-attack", "scaled");
+        return tile.id;
+      });
+      if (scaled) victims.scaled = [where + " #" + scaled];
+    }
     const unseen = { 700: ["snapshots", "transparent"], 834: ["crashes", "faint"], 1200: ["data_quality", "stacked"] }[width];
     if (unseen) {
       const [kind, key] = unseen;
