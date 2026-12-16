@@ -1897,7 +1897,7 @@ defmodule PortfolixirWeb.DashboardLive do
         %{assigns: %{board: %{dashboard: %Dashboards.Dashboard{} = dashboard}, edit: nil}} =
           socket
       ) do
-    {:noreply, start_edit(socket, dashboard, false)}
+    {:noreply, socket |> leave_full_address() |> start_edit(dashboard, false)}
   end
 
   # The catalogue's drawer (Sprint 31 closing act, DS4; board 02 ④): under
@@ -2342,7 +2342,7 @@ defmodule PortfolixirWeb.DashboardLive do
   # gone from the page); with the catalogue open, to its first entry.
   defp start_edit(socket, dashboard, catalogue_open) do
     edit = Edit.start(dashboard)
-    socket = leave_full(socket)
+    socket = assign(socket, full: nil, full_shown: nil)
 
     focus =
       case {catalogue_open, Edit.reading_keys(edit)} do
@@ -2363,26 +2363,34 @@ defmodule PortfolixirWeb.DashboardLive do
   end
 
   # Sprint 41 F2: the edit mode opened from the full size draws every
-  # widget, and the address drops `full`, so „Fertig“ comes back to the
-  # grid rather than to a full size the edit may have moved.
-  defp leave_full(%{assigns: %{full: nil}} = socket), do: socket
+  # widget (`start_edit/3` clears the full size), and the address drops
+  # `full`, so „Fertig“ comes back to the grid rather than to a full size
+  # the edit may have moved. Only the event „Bearbeiten“ patches here; an
+  # address that asks for the edit drops `full` in its own one patch
+  # (`open_requested_edit/3`), as a LiveView takes one patch per turn
+  # (Sprint 41 closing act, group F correctness lens, finding 2).
+  defp leave_full_address(%{assigns: %{full: nil}} = socket), do: socket
 
-  defp leave_full(socket) do
-    socket
-    |> assign(full: nil, full_shown: nil)
-    |> push_patch(to: with_full(socket.assigns.page_address, nil), replace: true)
-  end
+  defp leave_full_address(socket),
+    do: push_patch(socket, to: with_full(socket.assigns.page_address, nil), replace: true)
 
   # „Leer beginnen“ on „Neues Dashboard“ opens the new dashboard with
   # `?edit=catalogue`: the edit mode with the catalogue open (planning board
   # 01 ③; Sprint 31 closing act). The address then drops the request, so a
-  # reload shows the dashboard.
+  # reload shows the dashboard, and with it a full size it names, which
+  # the edit does not draw (Sprint 41 closing act, finding 2): one patch,
+  # its other pairs kept in their order.
   defp open_requested_edit(socket, %{"edit" => "catalogue"}, uri) do
     case {connected?(socket), socket.assigns} do
       {true, %{board: %{dashboard: %Dashboards.Dashboard{} = dashboard}, edit: nil}} ->
         %URI{query: query} = parsed = URI.parse(uri)
-        rest = (query || "") |> URI.decode_query() |> Map.delete("edit")
-        to = %{parsed | query: if(rest == %{}, do: nil, else: URI.encode_query(rest))}
+
+        rest =
+          (query || "")
+          |> URI.query_decoder()
+          |> Enum.reject(fn {name, _value} -> name in ["edit", "full"] end)
+
+        to = %{parsed | query: if(rest == [], do: nil, else: URI.encode_query(rest))}
 
         socket
         |> start_edit(dashboard, true)
