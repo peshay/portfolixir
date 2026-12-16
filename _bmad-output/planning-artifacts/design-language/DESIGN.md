@@ -13179,7 +13179,13 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
   S41 closing act, group N, finding 1). From 440 px a
   section's table is a table again and fits its tile: its figures whole,
   a head wrapping between its words, never inside one („GE-WICH-T“,
-  `hyphens: manual`).
+  `hyphens: manual`); the flat worklist's „Kategorie“ keeps a
+  category's swatch and name one label, the name wrapping beside the
+  swatch, and on the grid (a dashboard of 720 px or more) it is 10 em
+  wide at least, so „Global Core“ and „Nicht zugeordnet“ stand whole on
+  one line and the security's name gives way first; in the two units
+  the table's words fill the tile and a name wraps between its words
+  (the S41 closing act, design critic, finding 4).
 - **„Beitrag je Position“ is rows under a tile of 820 px**
   (`data-rows="wide"`, `@container dashboard (width < 822px)`): its German
   head and figures take 814 px, the width Wealth measured for its own
@@ -13402,7 +13408,11 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
   the names to 48 px and sees a broken word named. Mode „seams“: at
   393 px no cell of a row or of its strip of controls draws a shadow or
   sticks; its attack draws a line left of every lead and sees it
-  named.
+  named. Mode „category“: the flat worklist as a table at 700 and
+  834 px in both fonts, every swatch on its name's first line, and at
+  834 px a name of one or two words up to 16 characters on one line; its attack
+  sets the swatch on a line of its own and squeezes the column, and sees
+  both named.
 - **`test/invariants/no_compact_form_test.exs`**: no registered kind, in
   any size a layout takes, draws a compact form; no file of the web layer
   hands the frame a `<:compact` slot; no rule of `app.css` names one.

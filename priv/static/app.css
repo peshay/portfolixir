@@ -7710,6 +7710,17 @@ button.income-bar-label.is-active {
   margin-right: 0.4rem;
   vertical-align: baseline;
 }
+/* The flat worklist's category: its swatch and its name one label, the
+   name wrapping beside the swatch, never leaving it alone on the line
+   above (the S41 closing act, design critic, finding 4). */
+.drift-table .cat-label {
+  display: inline-flex;
+  align-items: baseline;
+}
+
+.drift-table .cat-label > .cat-swatch {
+  flex: none;
+}
 .donut-legend {
   list-style: none;
   margin: 0;
@@ -21926,6 +21937,20 @@ a.widget__menu-option {
     color: var(--color-text-muted);
     font-size: 12px;
     font-weight: 700;
+  }
+}
+
+/* The flat worklist's „Kategorie“ on the grid: the column holds a short
+   name whole, a swatch and two words or „Nicht zugeordnet“ (8.5 em of
+   13 px in DejaVu Sans), so the Wertpapier column gives way first
+   (834 px: „Global / Core“, „Nicht / zugeordnet“ in 111 px; the S41
+   closing act, design critic, finding 4). A longer name wraps between
+   its words. In the two units the table has no room for it (at 700 px
+   its columns' words already take the tile's 628 px): the name wraps
+   there, beside its swatch (`.cat-label`). */
+@container dashboard (width >= 720px) {
+  .dashboard-grid > .dashboard-widget.widget--row .drift-table td.flat-category {
+    min-width: 10em;
   }
 }
 
