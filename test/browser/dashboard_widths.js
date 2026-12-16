@@ -750,7 +750,10 @@ function measureNarrow(page, { light = false, roots = COMPACT_ROOTS, targets = T
         }
         return false;
       };
-      const words = (e) => (e.innerText || e.textContent || "").replace(/\s+/g, " ").trim();
+      // The words a reader sees: an HTML element's rendered text, never
+      // its markup's when nothing of it is drawn (the S41 closing act, gate
+      // lens, finding 5); an SVG element has no rendered text, so its own.
+      const words = (e) => ((e instanceof HTMLElement ? e.innerText : e.textContent) || "").replace(/\s+/g, " ").trim();
       const grid = document.querySelector("[data-role='dashboard-grid']");
       const els = grid ? [...grid.children].filter((el) => el.classList.contains("dashboard-widget")) : [];
       // How high each tile's content is: each drawn at its own height for
@@ -1606,6 +1609,11 @@ async function attackStyle(page, css, mark = null, arg = null) {
 
 async function unattack(page) {
   await page.evaluate(() => {
+    // A wrapper an attack put around a node's children, taken away again.
+    document.querySelectorAll("[data-walk-wrap]").forEach((w) => {
+      while (w.firstChild) w.parentNode.insertBefore(w.firstChild, w);
+      w.remove();
+    });
     document.querySelectorAll("[data-walk-attack]").forEach((e) => e.removeAttribute("data-walk-attack"));
     document.querySelectorAll(".walk-attack").forEach((e) => e.remove());
   });
@@ -1953,7 +1961,10 @@ function measureSections(page, { off = true, full = false } = {}) {
         }
         return parts.join(" > ");
       };
-      const words = (e) => (e.innerText || e.textContent || "").replace(/\s+/g, " ").trim();
+      // The words a reader sees: an HTML element's rendered text, never
+      // its markup's when nothing of it is drawn (the S41 closing act, gate
+      // lens, finding 5); an SVG element has no rendered text, so its own.
+      const words = (e) => ((e instanceof HTMLElement ? e.innerText : e.textContent) || "").replace(/\s+/g, " ").trim();
       // A cell that says something: a dash alone („—“, a column with no
       // value for the row, as the remainder lines of „Beitrag je
       // Position“) says nothing, at any width.
@@ -2412,7 +2423,7 @@ async function sectionAttack(browser, starters) {
     if (width !== 393) return;
     const v = await attackStyle(
       page,
-      "[data-walk-attack='column'] { display: none !important; } [data-walk-attack='row'] { display: none !important; } [data-walk-attack='scroll'] { display: block !important; overflow-x: auto !important; } [data-walk-attack='scroll'] > * { min-width: 900px !important; } [data-walk-attack='control'] { display: none !important; }",
+      "[data-walk-attack='column'] { display: none !important; } [data-walk-attack='row'] { display: none !important; } [data-walk-attack='scroll'] { display: block !important; overflow-x: auto !important; } [data-walk-attack='scroll'] > * { min-width: 900px !important; } [data-walk-attack='control'] { display: none !important; } [data-walk-attack='inner'] > * { display: none !important; }",
       (sizes) => {
         const tiles = [...document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget")].filter((t) => sizes.includes(t.dataset.size));
         const out = {};
@@ -2442,6 +2453,21 @@ async function sectionAttack(browser, starters) {
         if (control) {
           bodyControl(control).setAttribute("data-walk-attack", "control");
           out.control = control.id;
+        }
+        // The S41 closing act, gate lens, finding 5: a column's cells drawn
+        // with nothing in them, their words kept in the markup (wrapped in
+        // a hidden child), in a fifth section.
+        const used = [column, row, scroll, control];
+        const inner = tiles.find((t) => !used.includes(t) && [...t.querySelectorAll("tbody > tr > td:first-child")].some((c) => c.innerText.trim() !== ""));
+        if (inner) {
+          for (const cell of inner.querySelectorAll("tbody > tr > td:first-child")) {
+            const wrap = document.createElement("span");
+            wrap.setAttribute("data-walk-wrap", "");
+            while (cell.firstChild) wrap.appendChild(cell.firstChild);
+            cell.appendChild(wrap);
+            cell.setAttribute("data-walk-attack", "inner");
+          }
+          out.inner = inner.id;
         }
         return out;
       },
