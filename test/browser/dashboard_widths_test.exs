@@ -573,9 +573,11 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
         ] do
       assert victims[key] not in [nil, []], key
 
-      for font <- ["Inter", "DejaVu Sans"], id <- victims[key] do
-        assert Enum.any?(errors, &(&1 =~ "700 px (#{font}): ##{id} " and &1 =~ says)),
-               "#{key} #{id} #{font}"
+      for font <- ["Inter", "DejaVu Sans"], victim <- victims[key] do
+        [label, "#" <> id] = String.split(victim, " ")
+
+        assert Enum.any?(errors, &(&1 =~ "#{label} 700 px (#{font}): ##{id} " and &1 =~ says)),
+               "#{key} #{victim} #{font}"
       end
     end
 
@@ -586,12 +588,39 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     for key <- ~w(scaled zoomed tiny) do
       assert victims[key] not in [nil, []], key
 
-      for font <- ["Inter", "DejaVu Sans"], id <- victims[key] do
+      for font <- ["Inter", "DejaVu Sans"], victim <- victims[key] do
+        [label, "#" <> id] = String.split(victim, " ")
+
         assert Enum.any?(
                  errors,
-                 &(&1 =~ "393 x 852 (#{font}): ##{id} " and &1 =~ "holds a text under 12 px")
+                 &(&1 =~ "#{label} 393 x 852 (#{font}): ##{id} " and
+                     &1 =~ "holds a text under 12 px")
                ),
-               "#{key} #{id} #{font}"
+               "#{key} #{victim} #{font}"
+      end
+    end
+
+    # The S41 closing act, gate lens, finding 1: at 393 px a section
+    # capped at 400 px with its overflow hidden, a table cut to 60 % by its
+    # parent and a row moved 900 px down, each in a section of its own:
+    # named as cut, holding more than its height, or outside its tile, in
+    # both fonts.
+    for {key, says} <- [
+          {"capped", " px in "},
+          {"capped", "cuts "},
+          {"narrowed", "cuts "},
+          {"moved", "outside its tile"}
+        ] do
+      assert victims[key] not in [nil, []], key
+
+      for font <- ["Inter", "DejaVu Sans"], victim <- victims[key] do
+        [label, "#" <> id] = String.split(victim, " ")
+
+        assert Enum.any?(
+                 errors,
+                 &(&1 =~ "#{label} 393 x 852 (#{font}): ##{id} " and &1 =~ says)
+               ),
+               "#{key} #{says} #{victim} #{font}"
       end
     end
 
@@ -704,7 +733,10 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
           {"faint", "834 px", " rows, at 393 px"},
           {"stacked", "1200 px", " rows, at 393 px"},
           # Finding 4: a part drawn at 60 % by `transform` at 393 px.
-          {"scaled", "393 x 852", "holds a text under 12 px"}
+          {"scaled", "393 x 852", "holds a text under 12 px"},
+          # Finding 1: a tile clipped by `clip-path`, a list by `contain`.
+          {"clipped", "1200 x 900", "cuts "},
+          {"contained", "1200 x 900", "cuts "}
         ] do
       assert [victim] = victims[key], key
       [where, id] = String.split(victim, " #")
