@@ -21364,6 +21364,30 @@ a.widget-row:hover .widget-row__label {
   .dashboard-grid > .dashboard-widget.widget--row:not(:has(> .widget__compact)) > .widget__wide:not(:has(> *)) {
     display: none;
   }
+
+  /* The one form is as wide as its tile: a part wider than it (a table
+     opened under the plot) never widens the form and the plot with it. */
+  .dashboard-grid > .dashboard-widget.widget--row > .widget__wide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The phone's floor of 12 px for a benchmark's late start in
+     „Daten als Tabelle“ („ab 13.08.2026“, 11.5 px on the tab). */
+  .dashboard-grid > .dashboard-widget.widget--row .perf-cell-since {
+    font-size: 12px;
+  }
+}
+
+/* A section's tables fit its tile from 440 px on, the grid's too: the
+   figures stay whole and a head wraps between its words. */
+.dashboard-grid > .dashboard-widget.widget--row .data-table-wrapper > .perf-data-table,
+.dashboard-grid > .dashboard-widget.widget--row .data-table-wrapper > .drift-table {
+  min-width: 0;
+  width: 100%;
+}
+
+.dashboard-grid > .dashboard-widget.widget--row :is(.perf-data-table, .drift-table) th {
+  white-space: normal;
 }
 
 /* „Größte Einzelpositionen“ and „Eigene Regeln“ show every column in
@@ -21393,6 +21417,32 @@ a.widget-row:hover .widget-row__label {
   .dashboard-grid > .dashboard-widget.widget--row .contribution-unvalued-mark,
   .dashboard-grid > .dashboard-widget.widget--row .contribution-table tr.contribution-table__rest-head td {
     font-size: 12px;
+  }
+}
+
+/* A section's own controls are 44 px each way in both narrow classes, as
+   a tile's (ADR-0062 §6; the amendment of 2026-12-10, point 6): a
+   select, a small button, a column's ⓘ, a data note's action and a row's
+   name that picks it. Only the targets grow. */
+@container dashboard (width < 720px) {
+  .dashboard-grid > .dashboard-widget.widget--row select,
+  .dashboard-grid > .dashboard-widget.widget--row .button-mini {
+    min-height: 44px;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row .metric-tooltip > summary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row .data-note__actions > a,
+  .dashboard-grid > .dashboard-widget.widget--row .row-target {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
   }
 }
 

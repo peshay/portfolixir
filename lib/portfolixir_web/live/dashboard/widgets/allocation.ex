@@ -623,7 +623,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
       </p>
 
       <div class="data-table-wrapper">
-        <table class="drift-table" aria-describedby={@prefix <> "tip-soll-ist"}>
+        <%!-- `data-rows`: in a dashboard section under 440 px each
+             category is a row (Sprint 41 N3; board
+             ux-design-2026-12-13-sprint41/02 A, rule 1): the name and its
+             drift on one line (its actual weight without a plan), its
+             value, actual and target weights as pairs. --%>
+        <table class="drift-table" aria-describedby={@prefix <> "tip-soll-ist"} data-rows>
           <thead>
             <tr>
               <th><%= gettext("Category") %></th>
@@ -717,25 +722,28 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
                        conflict and stale findings render as data notes
                        above the table (UX-DR17). --%>
                 </td>
-                <td class="num"><%= Format.money(row.market_value) %></td>
-                <td class="num"><%= Format.percent(row.actual_weight) %>%</td>
+                <td class="num" data-label={gettext("Value")}><%= Format.money(row.market_value) %></td>
+                <.actual_cell has_plan={@allocation.has_plan}><%= Format.percent(row.actual_weight) %>%</.actual_cell>
                 <%= if @allocation.has_plan do %>
                   <%!-- The row says whether it has a target and a
                        drift (ADR-0023, amendment of 2026-12-05): a
                        stored 0 % prints as a target with its drift, a
                        row the plan does not name a dash for each. --%>
-                  <td class="num">
+                  <td class="num" data-label={gettext("Target")}>
                     <%= if row.has_target do %>
                       <%= Format.percent(row.target_weight) %>%
                     <% else %>
                       <.no_target />
                     <% end %>
                   </td>
-                  <td class={[
-                    "num",
-                    "col-subject",
-                    drift_negative_class(row.drift_value)
-                  ]}>
+                  <td
+                    class={[
+                      "num",
+                      "col-subject",
+                      drift_negative_class(row.drift_value)
+                    ]}
+                    data-lead
+                  >
                     <%= if row.drift_value do %>
                       <%= Format.money(row.drift_value) %>
                       <%= @currency %>
@@ -762,21 +770,24 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
                       </span>
                       <.position_soll_chips position={position} />
                     </td>
-                    <td class="num"><%= Format.money(position.market_value) %></td>
-                    <td class="num"><%= Format.percent(position.weight) %>%</td>
+                    <td class="num" data-label={gettext("Value")}><%= Format.money(position.market_value) %></td>
+                    <.actual_cell has_plan={@allocation.has_plan}><%= Format.percent(position.weight) %>%</.actual_cell>
                     <%= if @allocation.has_plan do %>
-                      <td class="num">
+                      <td class="num" data-label={gettext("Target")}>
                         <%!-- The position's own SOLL (ADR-0030 slice 2a);
                              blank without one, as before. --%>
                         <%= if position.target_weight do %>
                           <%= Format.percent(position.target_weight) %>%
                         <% end %>
                       </td>
-                      <td class={[
-                        "num",
-                        "col-subject",
-                        drift_negative_class(position.drift_value)
-                      ]}>
+                      <td
+                        class={[
+                          "num",
+                          "col-subject",
+                          drift_negative_class(position.drift_value)
+                        ]}
+                        data-lead
+                      >
                         <%= if position.drift_value do %>
                           <%= Format.money(position.drift_value) %>
                           <%= @currency %>
@@ -807,21 +818,24 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
                   </span>
                   <%= gettext("Cash") %>
                 </td>
-                <td class="num"><%= Format.money(@allocation.cash.market_value) %></td>
-                <td class="num"><%= Format.percent(@allocation.cash.actual_weight) %>%</td>
+                <td class="num" data-label={gettext("Value")}><%= Format.money(@allocation.cash.market_value) %></td>
+                <.actual_cell has_plan={@allocation.has_plan}><%= Format.percent(@allocation.cash.actual_weight) %>%</.actual_cell>
                 <%= if @allocation.has_plan do %>
-                  <td class="num">
+                  <td class="num" data-label={gettext("Target")}>
                     <%= if @allocation.cash.has_target do %>
                       <%= Format.percent(@allocation.cash.target_weight) %>%
                     <% else %>
                       <.no_target />
                     <% end %>
                   </td>
-                  <td class={[
-                    "num",
-                    "col-subject",
-                    drift_negative_class(@allocation.cash.drift_value)
-                  ]}>
+                  <td
+                    class={[
+                      "num",
+                      "col-subject",
+                      drift_negative_class(@allocation.cash.drift_value)
+                    ]}
+                    data-lead
+                  >
                     <%= if @allocation.cash.drift_value do %>
                       <%= Format.money(@allocation.cash.drift_value) %>
                       <%= @currency %>
@@ -859,13 +873,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
                   </button>
                   <%= gettext("Unassigned") %>
                 </td>
-                <td class="num"><%= Format.money(@allocation.unassigned.market_value) %></td>
-                <td class="num">
+                <td class="num" data-label={gettext("Value")}><%= Format.money(@allocation.unassigned.market_value) %></td>
+                <.actual_cell has_plan={@allocation.has_plan}>
                   <%= Format.percent(@allocation.unassigned.actual_weight) %>%
-                </td>
+                </.actual_cell>
                 <%= if @allocation.has_plan do %>
-                  <td class="num">—</td>
-                  <td class="num">—</td>
+                  <td class="num" data-label={gettext("Target")}>—</td>
+                  <td class="num" data-lead>—</td>
                 <% end %>
               </tr>
               <%= if MapSet.member?(@expanded, :unassigned) do %>
@@ -875,21 +889,24 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
                       <span data-role="position-name"><%= position.security_name %><SecurityNames.twin_id tag={Map.get(position, :twin_id)} /></span>
                       <.position_soll_chips position={position} />
                     </td>
-                    <td class="num"><%= Format.money(position.market_value) %></td>
-                    <td class="num"><%= Format.percent(position.weight) %>%</td>
+                    <td class="num" data-label={gettext("Value")}><%= Format.money(position.market_value) %></td>
+                    <.actual_cell has_plan={@allocation.has_plan}><%= Format.percent(position.weight) %>%</.actual_cell>
                     <%= if @allocation.has_plan do %>
-                      <td class="num">
+                      <td class="num" data-label={gettext("Target")}>
                         <%= if position.target_weight do %>
                           <%= Format.percent(position.target_weight) %>%
                         <% else %>
                           —
                         <% end %>
                       </td>
-                      <td class={[
-                        "num",
-                        "col-subject",
-                        drift_negative_class(position.drift_value)
-                      ]}>
+                      <td
+                        class={[
+                          "num",
+                          "col-subject",
+                          drift_negative_class(position.drift_value)
+                        ]}
+                        data-lead
+                      >
                         <%= if position.drift_value do %>
                           <%= Format.money(position.drift_value) %>
                           <%= @currency %>
@@ -930,7 +947,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
            assignment). --%>
       <%= if @mode == :flat do %>
         <div class="data-table-wrapper">
-          <table class="drift-table" data-role="flat-positions">
+          <table class="drift-table" data-role="flat-positions" data-rows>
             <thead>
               <tr>
                 <th><%= gettext("Security") %></th>
@@ -994,7 +1011,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
                   </span>
                   <.position_soll_chips position={entry} />
                 </td>
-                <td>
+                <td data-label="">
                   <%!-- #875: cash is never "unassigned" — it has its own
                        target and its own drift; its cell is empty like any
                        cell without a value. --%>
@@ -1014,17 +1031,20 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
                       <span class="hint"><%= gettext("Unassigned") %></span>
                   <% end %>
                 </td>
-                <td class="num">
+                <td class="num" data-label={gettext("Value")}>
                   <%= Format.money(entry.market_value) %>
                   <AppShell.quote_stale :if={stale_flat_entry?(entry)} date={entry.price_date} />
                 </td>
-                <td class="num"><%= Format.percent(entry.weight) %>%</td>
+                <.actual_cell has_plan={@allocation.has_plan}><%= Format.percent(entry.weight) %>%</.actual_cell>
                 <%= if @allocation.has_plan do %>
-                  <td class={[
-                    "num",
-                    "col-subject",
-                    drift_negative_class(entry.drift_value)
-                  ]}>
+                  <td
+                    class={[
+                      "num",
+                      "col-subject",
+                      drift_negative_class(entry.drift_value)
+                    ]}
+                    data-lead
+                  >
                     <%= if entry.drift_value do %>
                       <%= Format.money(entry.drift_value) %>
                       <%= @currency %>
@@ -1654,6 +1674,18 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
   defp no_drift(assigns) do
     ~H"""
     <span aria-hidden="true">—</span><span class="visually-hidden"><%= gettext("No drift: the plan sets no target") %></span>
+    """
+  end
+
+  attr(:has_plan, :boolean, required: true)
+  slot(:inner_block, required: true)
+
+  # A row's actual weight: a pair beside the drift that leads it, or the
+  # row's leading figure where no plan sets a drift (Sprint 41 N3).
+  defp actual_cell(assigns) do
+    ~H"""
+    <td :if={@has_plan} class="num" data-label={gettext("Actual")}><%= render_slot(@inner_block) %></td>
+    <td :if={not @has_plan} class="num" data-lead><%= render_slot(@inner_block) %></td>
     """
   end
 

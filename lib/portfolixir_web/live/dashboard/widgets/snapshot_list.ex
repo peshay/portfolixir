@@ -19,8 +19,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotList do
   point 3): a snapshot is made with „Neuer Snapshot →“, which leads to the
   tab and its form, and deleted from its row's menu there.
 
-  Its compact form is the section's own narrow layout: the same table,
-  drawn once (`widget--single-form`).
+  It draws one form in every width class (ADR-0062's amendment of
+  2026-12-13, point 1; Sprint 41 N3): the same table, drawn once
+  (`widget--single-form`), rows under a tile of 440 px.
   """
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext
@@ -74,7 +75,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotList do
       <p class="hint"><%= gettext("No snapshots yet.") %></p>
     <% else %>
       <div class="data-table-wrapper">
-        <table class="drift-table" data-role="snapshot-list">
+        <%!-- `data-rows`: in a dashboard section under 440 px each
+             snapshot is a row (Sprint 41 N3; board
+             ux-design-2026-12-13-sprint41/02 A, rule 1): its name and its
+             as-of date on one line, its scope under them. --%>
+        <table class="drift-table" data-role="snapshot-list" data-rows>
           <thead>
             <tr>
               <th scope="col"><%= gettext("Name") %></th>
@@ -121,8 +126,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotList do
                     <%= gettext("In comparison") %>
                   </span>
                 </td>
-                <td><%= view_name(@views, snapshot.view_id) %></td>
-                <td><%= Format.date(snapshot.as_of) %></td>
+                <td data-label=""><%= view_name(@views, snapshot.view_id) %></td>
+                <td data-lead><%= Format.date(snapshot.as_of) %></td>
                 <td :if={@row_action != []} class="row-actions">
                   <%= render_slot(@row_action, snapshot) %>
                 </td>

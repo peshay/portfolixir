@@ -321,11 +321,11 @@ defmodule PortfolixirWeb.Portfolio.ContributionTable do
 
   # A column's name as a row's pair names it (board
   # ux-design-2026-12-13-sprint41/02 A: „Anfang 7.539,50“).
-  defp pair_label(:start), do: pgettext("contribution pair", "Start")
-  defp pair_label(:flows), do: pgettext("contribution pair", "Flows")
-  defp pair_label(:income), do: pgettext("contribution pair", "Income")
-  defp pair_label(:costs), do: pgettext("contribution pair", "Costs")
-  defp pair_label(:end), do: pgettext("contribution pair", "End")
+  defp pair_label(:start), do: pgettext("row pair", "Start")
+  defp pair_label(:flows), do: pgettext("row pair", "Flows")
+  defp pair_label(:income), do: pgettext("row pair", "Income")
+  defp pair_label(:costs), do: pgettext("row pair", "Costs")
+  defp pair_label(:end), do: pgettext("row pair", "End")
 
   attr(:f, :map, required: true)
   attr(:show_all?, :boolean, required: true)

@@ -16,11 +16,16 @@ defmodule PortfolixirWeb.DashboardSectionOneFormTest do
   import Phoenix.LiveViewTest
   import Portfolixir.WorldFixtures
 
+  import Ecto.Query, only: [from: 2]
+
   alias Portfolixir.Actor
   alias Portfolixir.Clock
   alias Portfolixir.Dashboards
+  alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.PolicyRules
+  alias Portfolixir.Repo
   alias PortfolixirWeb.Format
+  alias PortfolixirWeb.ReviewSeedBoard
 
   defp api(path) do
     build_conn()
@@ -48,9 +53,11 @@ defmodule PortfolixirWeb.DashboardSectionOneFormTest do
     dashboard
   end
 
+  # A board over the review seed waits as long as that fixture needs
+  # (#1606), and a board over a small world returns as soon as it landed.
   defp doc(conn, path \\ "/") do
     {:ok, view, _html} = live(conn, path)
-    render_async(view)
+    ReviewSeedBoard.render_board(view)
     view |> render() |> Floki.parse_document!()
   end
 
@@ -232,6 +239,134 @@ defmodule PortfolixirWeb.DashboardSectionOneFormTest do
       assert measured =~ Format.plain_decimal(Decimal.new(finding["value"]), 1)
       assert line =~ "5"
       assert Floki.find(row, ".policy-rule__line-sub") != []
+    end
+  end
+
+  describe "„Wertentwicklung“, „Allokation“ and the two snapshot sections on the review seed (Sprint 41 N3)" do
+    setup do
+      ReviewSeedBoard.load_seed!()
+
+      starters =
+        Map.new(~w(holdings allocation_targets snapshots), fn key ->
+          {:ok, dashboard} = Dashboards.copy_template(Actor.owner_ui(), key, %{})
+          {key, dashboard}
+        end)
+
+      benchmark =
+        Repo.one(
+          from(s in Portfolixir.Catalog.Security,
+            where: s.is_benchmark,
+            order_by: s.id,
+            limit: 1,
+            select: s.id
+          )
+        )
+
+      %{starters: starters, benchmark: benchmark}
+    end
+
+    # User story (Sprint 41 N3; board 02 A, rules 1 and 3; #1598's case of
+    # a narrow „Wertentwicklung“ without its benchmark):
+    # As the operator who compares the portfolio with a benchmark on a
+    # phone,
+    # I want the section „Wertentwicklung“ to draw its benchmark's line as
+    # at the desk and „Daten als Tabelle“ as rows,
+    # so that the phone shows the comparison the desk shows.
+    #
+    # Acceptance criteria:
+    # - With a benchmark chosen the section draws one chart, no compact
+    #   form, and that chart names the benchmark in its legend.
+    # - „Daten als Tabelle“ is a `data-rows` table: each period leads with
+    #   its return and names its start, end, flows and the benchmark's
+    #   return as pairs.
+    test "„Wertentwicklung“ draws its benchmark at every width and its table as rows",
+         %{conn: conn, starters: starters, benchmark: benchmark} do
+      query = URI.encode_query(%{"benchmark[]" => "security:#{benchmark}"})
+      doc = doc(conn, "/dashboards/#{starters["holdings"].id}?" <> query)
+      one_form!(doc, "dashboard-performance-section")
+      assert [figure] = Floki.find(doc, "#dashboard-performance-section .perf-figure")
+      legend = text(Floki.find(figure, "[data-role='benchmark-legend']"))
+      name = Repo.get!(Portfolixir.Catalog.Security, benchmark).name
+      assert legend =~ name
+
+      rows = Floki.find(figure, "table[data-rows][data-role='perf-summary-table'] tbody tr")
+      assert rows != []
+
+      for row <- rows do
+        assert Enum.map(pairs(row), &elem(&1, 0)) == ["Start", "End", "Flows", name]
+        assert lead(row) =~ "%"
+      end
+    end
+
+    # User story (Sprint 41 N3; board 02 A, rule 1):
+    # As the operator who checks the drift and the snapshots on a phone,
+    # I want the drift table of „Allokation“, „Vergleich gegen einen
+    # Snapshot“'s table and „Snapshot-Liste“ as rows,
+    # so that no table scrolls sideways in its tile.
+    #
+    # Acceptance criteria:
+    # - The drift table is a `data-rows` table: each category with a
+    #   target leads with its drift and names its value, actual and target
+    #   weights as pairs, each the figure GET
+    #   /api/v1/portfolios/:id/allocation answers for the classification
+    #   the section shows.
+    # - The comparison's weekly rows lead with the frozen value and name
+    #   both returns; the list's rows lead with the as-of date and name
+    #   the scope.
+    # - None of the three draws a compact form.
+    test "the drift table, the comparison and the snapshot list are rows, as the API answers",
+         %{conn: conn, starters: starters} do
+      doc = doc(conn, "/dashboards/#{starters["allocation_targets"].id}")
+      one_form!(doc, "dashboard-allocation")
+
+      [classification] =
+        Floki.attribute(doc, "#dashboard-allocation select option[selected]", "value")
+
+      portfolio = Portfolios.first_portfolio()
+
+      read =
+        api("/api/v1/portfolios/#{portfolio.id}/allocation?classification_id=#{classification}")
+
+      by_name = Map.new(read["categories"], &{&1["name"], &1})
+
+      rows =
+        Floki.find(
+          doc,
+          "#dashboard-allocation table[data-rows] [data-role='allocation-category']"
+        )
+
+      assert rows != []
+
+      for row <- rows do
+        category = by_name[hd(Floki.attribute(row, "data-name"))]
+        [{"Value", value}, {"Actual", actual}, {"Target", _target}] = pairs(row)
+        assert value == Format.money(Decimal.new(category["market_value"]))
+        assert actual == Format.percent(Decimal.new(category["actual_weight"])) <> "%"
+
+        if category["drift_value"],
+          do: assert(lead(row) =~ Format.money(Decimal.new(category["drift_value"])))
+      end
+
+      doc = doc(conn, "/dashboards/#{starters["snapshots"].id}")
+      one_form!(doc, "dashboard-snapshot-comparison")
+      one_form!(doc, "dashboard-snapshot-list")
+
+      weeks = Floki.find(doc, "#dashboard-snapshot-comparison table[data-rows] tbody tr")
+      assert weeks != []
+
+      assert Enum.all?(
+               weeks,
+               &(Enum.map(pairs(&1), fn {l, _} -> l end) == ["Frozen return", "Real return"])
+             )
+
+      assert Enum.all?(weeks, &(lead(&1) != ""))
+
+      snapshots = api("/api/v1/snapshots")["snapshots"]
+      listed = Floki.find(doc, "#dashboard-snapshot-list table[data-rows] tbody tr")
+      assert length(listed) == length(snapshots)
+
+      assert Enum.map(listed, &lead/1) ==
+               Enum.map(snapshots, &Format.date(Date.from_iso8601!(&1["as_of"])))
     end
   end
 end

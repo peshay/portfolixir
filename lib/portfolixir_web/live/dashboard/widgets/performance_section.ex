@@ -22,6 +22,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
   benchmarks. Its period is the top bar's (or the widget's pin), Wealth's
   custom range an own period (`saved:<id>`).
 
+  **One form in every width class** (ADR-0062's amendment of 2026-12-13,
+  point 1; Sprint 41 N3): on a phone the section draws what it draws at
+  the desk, its benchmark picker and its benchmarks' lines included, and
+  „Daten als Tabelle“ is rows under a tile of 440 px.
+
   **Its figures** are the performance family's for the widget's scope and
   period, as `GET /api/v1/performance` answers them
   (`Portfolixir.Portfolios.Performance`, summarised from the view's walk),
@@ -441,7 +446,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
           <%= gettext("Start/end value, return and flows per period — the chart, summarised.") %>
         </p>
         <div class="data-table-wrapper">
-          <table class="perf-data-table" data-role="perf-summary-table">
+          <%!-- `data-rows`: in a dashboard section under 440 px each
+               period is a row (Sprint 41 N3; board
+               ux-design-2026-12-13-sprint41/02 A, rule 3): the period and
+               its return on one line, the values, the flows and each
+               benchmark's return as pairs. --%>
+          <table class="perf-data-table" data-role="perf-summary-table" data-rows>
             <caption class="sr-only"><%= gettext("Performance by period") %></caption>
             <thead>
               <tr>
@@ -469,13 +479,13 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
             <tbody>
               <tr :for={{row, cells} <- @table_rows}>
                 <td><%= row.label %></td>
-                <td class="num"><%= Format.money(row.start_value) %></td>
-                <td class="num"><%= Format.money(row.end_value) %></td>
-                <td class="num">
+                <td class="num" data-label={pgettext("row pair", "Start")}><%= Format.money(row.start_value) %></td>
+                <td class="num" data-label={pgettext("row pair", "End")}><%= Format.money(row.end_value) %></td>
+                <td class="num" data-lead>
                   <%= if row.ttwror, do: "#{signed_percent(row.ttwror)}%", else: "—" %>
                 </td>
-                <td class="num"><%= Format.money(row.net_flows) %></td>
-                <td :for={cell <- cells} class="num"><.overlay_cell cell={cell} /></td>
+                <td class="num" data-label={pgettext("row pair", "Flows")}><%= Format.money(row.net_flows) %></td>
+                <td :for={{cell, label} <- Enum.zip(cells, @overlay_labels)} class="num" data-label={label}><.overlay_cell cell={cell} /></td>
               </tr>
             </tbody>
           </table>
@@ -877,20 +887,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
           <%= Format.date(@performance.start_date) %> – <%= Format.date(@performance.end_date) %>
         </p>
       <% end %>
-      <:compact>
-        <%= if @performance do %>
-          <.badge performance={@performance} period_label={Widget.period_label(@period)} />
-          <.chart
-            id={"dashboard-performance-figure-compact" <> @uid}
-            series={downsample(@performance.series)}
-            summary={table_summary(@performance.series, @performance.start_value)}
-            mode={@state.mode}
-            currency={@performance.base_currency}
-            overlays={[]}
-            axis={:gutter}
-          />
-        <% end %>
-      </:compact>
     </Widget.frame>
     """
   end
