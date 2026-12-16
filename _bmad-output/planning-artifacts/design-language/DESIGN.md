@@ -13149,8 +13149,15 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
      value in that column), is not drawn and is not counted.
 
   A row is at least 44 px high with a hairline under it. **The table's
-  head (`thead`) is hidden under 440 px**: each pair names its column
-  itself, as „Abstand zum Hoch“'s rows do since 2026-12-11. From 440 px a
+  head (`thead`) is hidden from sight under 440 px**, not from a screen
+  reader: each pair names its column itself, as „Abstand zum Hoch“'s rows
+  do since 2026-12-11. **A head that holds a control** (`data-controls`:
+  the flat worklist's sort controls „Kategorie“, „Wert“ and „Drift“ with
+  their ↑↓, the drift table's „Drift ⓘ“ with the drift basis' worked
+  figure) **is a strip of its controls above the rows**, at the right over
+  the leading figures, a hairline under it, each sort control a 44 px
+  target; the column names beside them are hidden from sight only (the
+  S41 closing act, group N, finding 1). From 440 px a
   section's table is a table again and fits its tile: its figures whole,
   a head wrapping between its words, never inside one („GE-WICH-T“,
   `hyphens: manual`).
@@ -13189,7 +13196,8 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
   Depot ansehen →“, „Fenster bearbeiten →“. Only the targets grow.
 - **The phone's floor of 12 px** reaches what a tab draws smaller: a late
   benchmark's „ab 13.08.2026“ in „Daten als Tabelle“, the contribution
-  table's marks and the head of its rows no position owns.
+  table's marks and the head of its rows no position owns, and the flat
+  worklist's rebalancing hint where it is a table (the S41 closing act).
 
 ### A plot runs across the width, its table under it *(board 04 A; ADR-0062's addition of 2026-12-15, point 6; Sprint 41 F3)*
 
@@ -13318,8 +13326,10 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
 - **The TTWROR lines** (the % series at a level) keep their drawn 3:1, a
   picture whose axis text scales with it: at 393 px they are 108 px high,
   under the narrow rule's 160 px.
-- **The table's head is hidden under 440 px**, not kept for a screen
-  reader: each pair's name is its generated label.
+- **The table's head is hidden from sight under 440 px**, kept for a
+  screen reader, and a head with a control is a strip of its controls
+  (the S41 closing act, group N, finding 1; board 02 draws no table with
+  a control in its head): each pair's name is its generated label.
 - **The leading cell of a table the board does not draw** is the figure
   the table exists for (a period's return, a category's drift, a week's
   frozen value, a snapshot's as-of date); the other columns follow as
@@ -13335,16 +13345,19 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
   mode „sections“: every section („Zeile“) of the five starters, stored
   as the boot stores them, at 393, 700 and 1200 px in Inter and in DejaVu
   Sans, every disclosure of its body opened, held against its read at
-  1200 px: the same slots, the same figures, the same rows and the same
-  cells per table column; at 393 and 700 px nothing scrolls sideways or
+  1200 px: the same slots, the same figures, the same rows, the same
+  cells per table column and every control of its body shown and visible
+  (the S41 closing act; „Allokation & Ziele“ read again with its flat
+  worklist); at 393 and 700 px nothing scrolls sideways or
   leaves its tile, no text under 12 px, every target 44 px, no head's word
   broken; at 834 px nothing in a tile scrolls sideways. 16 sections, none
   excused, no baseline. It reads „Bestände“ again at each level of
   „Wertentwicklung“ (the table under the plot, both the figure's width,
   the plot's height by its rule) at 393, 700, 834, 1200 and 1440 px, and
   counts „Vergrößern“ among a tile's 44 px targets in the narrow classes.
-  Its attacks hide a column, drop a row, scroll a table and set the
-  table beside its plot, and see each named.
+  Its attacks hide a column, drop a row, scroll a table, hide a control
+  of a section's body and set the table beside its plot, and see each
+  named.
 - **`test/browser/dashboard_widths.js`**, mode „full“ (Sprint 41 F5):
   every full size the five starters offer, eleven, opened from the address
   its „Vergrößern“ links to, at 393, 700, 834 and 1200 px in both fonts,

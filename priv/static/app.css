@@ -21623,6 +21623,13 @@ a.widget__menu-option {
   .dashboard-grid > .dashboard-widget.widget--row .contribution-table tr.contribution-table__rest-head td {
     font-size: 12px;
   }
+
+  /* The flat worklist's rebalancing hint (the tab's 0.85 em of a 13 px
+     cell, 11.05 px) at the floor too, where the table is a table (the
+     S41 closing act, group N: the walk reads the flat worklist since). */
+  .dashboard-grid > .dashboard-widget.widget--row .rebalance-hint {
+    font-size: max(12px, 0.85em);
+  }
 }
 
 /* A section's own controls are 44 px each way in both narrow classes, as
@@ -21685,9 +21692,14 @@ a.widget__menu-option {
    pair, its column's name before its value, on the lines under it; a
    cell that names none, a description, on a line of its own; a cell
    across the table („Alle n anzeigen“, a group's head) across the row.
-   The head gives way, as „Abstand zum Hoch“'s does under 440 px: each
-   pair names its column itself, in its generated label. A cell marked
-   `data-none` (a dash alone, the row has no value there) is not drawn. */
+   The head gives way to sight, as „Abstand zum Hoch“'s does under 440 px:
+   each pair names its column itself, in its generated label, and the
+   head stays for a screen reader. A head that holds a control (marked
+   `data-controls`: the flat worklist's sort controls, the drift's ⓘ) is
+   a strip of its controls above the rows, at the right over the leading
+   figures; the column names beside them are hidden from sight only (the
+   S41 closing act, group N, finding 1). A cell marked `data-none` (a
+   dash alone, the row has no value there) is not drawn. */
 @container dashboard (width < 442px) {
   .dashboard-grid > .dashboard-widget.widget--row .data-table-wrapper:has(> table[data-rows]) {
     overflow: visible;
@@ -21702,8 +21714,51 @@ a.widget__menu-option {
     background: none;
   }
 
-  .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > thead {
-    display: none;
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > thead,
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > thead[data-controls] > tr > th:not(:has(button, a[href], summary, input, select)) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > thead[data-controls] {
+    position: static;
+    display: block;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > thead[data-controls] > tr {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    column-gap: 12px;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > thead[data-controls] > tr > th {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: 15px;
+    white-space: nowrap;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > thead[data-controls] .table-sort {
+    min-width: 44px;
+    min-height: 44px;
   }
 
   .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr {
@@ -21864,8 +21919,51 @@ a.widget__menu-option {
     background: none;
   }
 
-  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > thead {
-    display: none;
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > thead,
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > thead[data-controls] > tr > th:not(:has(button, a[href], summary, input, select)) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > thead[data-controls] {
+    position: static;
+    display: block;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > thead[data-controls] > tr {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    column-gap: 12px;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > thead[data-controls] > tr > th {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: 15px;
+    white-space: nowrap;
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > thead[data-controls] .table-sort {
+    min-width: 44px;
+    min-height: 44px;
   }
 
   .dashboard-grid > .dashboard-widget.widget--row table[data-rows="wide"] > tbody > tr {

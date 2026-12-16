@@ -97,7 +97,9 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
       # „1d“: a day holds too few closes for the crash chart's line.
       states: ["/dashboards/#{states.id}?period=1d"],
       sized: length(starters) + Enum.sum(Enum.map(sizes, &length(&1.layout))),
-      sections: ["/" | Enum.map(sections, &section_path/1)] ++ performance_levels(sections),
+      sections:
+        ["/" | Enum.map(sections, &section_path/1)] ++
+          performance_levels(sections) ++ [allocation_flat(sections)],
       starters: ["/" | Enum.map(sections, &section_path/1)],
       # The items that offer their full size (Sprint 41 F2): every item on
       # the five starters that is not a „Zeile“; those whose full form is
@@ -110,6 +112,7 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
           do: Widgets.full_form(item["kind"])
         ),
       levels: length(performance_levels(sections)),
+      flat: length(Templates.fetch("allocation_targets") |> elem(1) |> Map.fetch!(:layout)),
       section_count:
         for(
           template <- Templates.starters(),
@@ -446,20 +449,26 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   700, 834, 1200 and 1440 px its table under its stacked plot, both
   #   across the figure's width, the plot 35 % of its width high, at least
   #   the narrow rule's height (56 %, 160 to 280 px) and at most 480 px.
+  # - The S41 closing act, group N, finding 1: every control of a
+  #   section's body shown at 1200 px (a sort control, a column's ⓘ, a
+  #   link, a disclosure) is shown and visible at 393 and 700 px, in both
+  #   fonts; „Allokation & Ziele“ is read again with its flat worklist,
+  #   whose head holds the sort controls.
   test "a section is one content in the one column, the two units and the grid", %{
     base_url: base_url,
     sections: sections,
     section_count: section_count,
-    levels: levels
+    levels: levels,
+    flat: flat
   } do
     result = run!(base_url, "sections", [], [], sections)
     measured = result["measured"]
     assert result["ok"] == true, result["error"] || inspect(result)
     holdings = length(Templates.fetch("holdings") |> elem(1) |> Map.fetch!(:layout))
-    assert measured["sections"] == section_count + levels * holdings
+    assert measured["sections"] == section_count + levels * holdings + flat
     assert measured["cells"] > 0
     assert measured["taps"] > 0
-    assert measured["grid_reads"] == 2 * (section_count + levels * holdings)
+    assert measured["grid_reads"] == 2 * (section_count + levels * holdings + flat)
     # The stacked plot at both levels, at the five widths in both fonts.
     assert measured["stacks"] == levels * 5 * 2
   end
@@ -478,13 +487,15 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   tile in a third: named as scrolling sideways.
   # - At 1200 px the stacked plot's table set beside it at each level
   #   (Sprint 41 F3): named, in both fonts.
+  # - At 393 px a control of a section's body hidden in a fourth (the S41
+  #   closing act, group N, finding 1): named, in both fonts.
   test "the walk names a hidden column, a dropped row and a table that scrolls sideways in a section",
        %{base_url: base_url, sections: sections} do
     result = run!(base_url, "sections_attack", [], [], sections)
     assert result["ok"] == true, inspect(result)
     %{"victims" => victims, "errors" => errors} = result["caught"]
 
-    for key <- ~w(column row scroll), do: assert(victims[key] not in [nil, []], key)
+    for key <- ~w(column row scroll control), do: assert(victims[key] not in [nil, []], key)
 
     for font <- ["Inter", "DejaVu Sans"], id <- victims["column"] do
       assert Enum.any?(
@@ -512,6 +523,16 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
                    &1 =~ "sets its table beside its plot")
              ),
              "beside #{victim} #{font}"
+    end
+
+    # The S41 closing act, group N, finding 1: a control of a section's
+    # body hidden at 393 px, in both fonts.
+    for font <- ["Inter", "DejaVu Sans"], id <- victims["control"] do
+      assert Enum.any?(
+               errors,
+               &(&1 =~ "393 px (#{font}): ##{id} " and &1 =~ "hides the control")
+             ),
+             "control #{id} #{font}"
     end
 
     for id <- victims["scroll"] do
@@ -695,6 +716,20 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
         ]
       }
     end
+  end
+
+  # „Allokation & Ziele“ again with its flat worklist (the S41 closing
+  # act, group N, finding 1): its head holds the sort controls, which the
+  # desk shows and the row form must keep.
+  defp allocation_flat(sections) do
+    {_key, allocation} = List.keyfind(sections, "allocation_targets", 0)
+    path = "/dashboards/#{allocation.id}"
+
+    %{
+      path: path,
+      label: path <> "#flat",
+      clicks: ["#dashboard-allocation [data-role='allocation-mode-flat']"]
+    }
   end
 
   # The starters after „Überblick“, each stored from its template as the

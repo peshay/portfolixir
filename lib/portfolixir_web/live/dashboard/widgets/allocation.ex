@@ -630,7 +630,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
              drift on one line (its actual weight without a plan), its
              value, actual and target weights as pairs. --%>
         <table class="drift-table" aria-describedby={@prefix <> "tip-soll-ist"} data-rows>
-          <thead>
+          <%!-- `data-controls`: a head that holds a control (the drift's
+               ⓘ) stays in the row form as a strip of its controls (the
+               S41 closing act, group N, finding 1). --%>
+          <thead data-controls={@allocation.has_plan}>
             <tr>
               <th><%= gettext("Category") %></th>
               <th class="num"><%= gettext("Value") %></th>
@@ -949,7 +952,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
       <%= if @mode == :flat do %>
         <div class="data-table-wrapper">
           <table class="drift-table" data-role="flat-positions" data-rows>
-            <thead>
+            <%!-- `data-controls`: its sort controls stay in the row form
+                 (the S41 closing act, group N, finding 1). --%>
+            <thead data-controls>
               <tr>
                 <th><%= gettext("Security") %></th>
                 <th>
