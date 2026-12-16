@@ -21848,6 +21848,17 @@ a.widget__menu-option {
     hyphens: manual;
   }
 
+  /* A cell's note („Handelspreis · 03.03.2025“, „kein Preis · nicht in der
+     Summe“) stands under its pair's figure, inside the row: the 9 rem the
+     table lets it reach left under its neighbour
+     (`.holdings-positions-table td.num .cell-note`) is the table's, not a
+     row's, and it wraps between its words (the S41 closing act, group N,
+     finding 2). */
+  .dashboard-grid > .dashboard-widget.widget--row table[data-rows] > tbody > tr > td .cell-note {
+    margin-left: 0;
+    white-space: normal;
+  }
+
   /* „Beitrag je Position“: the head of the rows no position owns keeps
      its small capitals, and the bar stands under the contribution at the
      row's right. */

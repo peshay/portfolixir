@@ -13144,7 +13144,10 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
      Einzelpositionen“, a crash window's kind, a snapshot's scope); a cell
      that names nothing, a description, takes a line of its own; a cell
      across the table (`colspan`: „Alle n anzeigen“, a group's head) runs
-     across the row;
+     across the row; a cell's note („Handelspreis · 03.03.2025“ under
+     „Kurs“, „ohne Wechselkurs · …“ under „Marktwert“) stands under its
+     pair's figure inside the row, wrapping between its words, never
+     reaching left as the table lets it (the S41 closing act);
   3. **a dash alone**, a cell marked `data-none` („—“, the row has no
      value in that column), is not drawn and is not counted.
 
@@ -13348,7 +13351,8 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
   1200 px: the same slots, the same figures, the same rows, the same
   cells per table column and every control of its body shown and visible
   (the S41 closing act; „Allokation & Ziele“ read again with its flat
-  worklist); at 393 and 700 px nothing scrolls sideways or
+  worklist, „Bestände“ with „Kurs“ and „Marktwert“ picked in
+  „Positionen“); at 393 and 700 px nothing scrolls sideways or
   leaves its tile, no text under 12 px, every target 44 px, no head's word
   broken; at 834 px nothing in a tile scrolls sideways. 16 sections, none
   excused, no baseline. It reads „Bestände“ again at each level of

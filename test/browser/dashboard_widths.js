@@ -2256,10 +2256,17 @@ async function sectionWalk(browser, starters, { hook = null } = {}) {
   for (const entry of starters) {
     // A starter's address, or a starter with clicks after it opened (a
     // level of „Wertentwicklung“, Sprint 41 F3), filed under its label.
-    const { path, clicks = [], label = path } = typeof entry === "string" ? { path: entry } : entry;
+    // A starter with a browser preference stored before it opens
+    // („Positionen“ with „Kurs“ and „Marktwert“ picked; the S41 closing
+    // act, group N, finding 2), taken away after it.
+    const { path, clicks = [], label = path, storage = {} } = typeof entry === "string" ? { path: entry } : entry;
     const where = label;
     await resize(page, SECTION_WIDTHS[0]);
     await open(page, path);
+    if (Object.keys(storage).length > 0) {
+      await page.evaluate((pairs) => Object.entries(pairs).forEach(([k, v]) => window.localStorage.setItem(k, v)), storage);
+      await open(page, path);
+    }
     for (const selector of clicks) {
       await page.click(selector);
       const state = await settle(page);
@@ -2288,6 +2295,9 @@ async function sectionWalk(browser, starters, { hook = null } = {}) {
         if (cls !== "grid") measured.taps += m.tiles.reduce((n, t) => n + t.taps.length, 0);
       });
       if (hook) await unattack(page);
+    }
+    if (Object.keys(storage).length > 0) {
+      await page.evaluate((keys) => keys.forEach((k) => window.localStorage.removeItem(k)), Object.keys(storage));
     }
   }
   await leave(ctx);
