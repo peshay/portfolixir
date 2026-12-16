@@ -757,7 +757,9 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
           {"halves", "834 x 1112", "sets its list beside its list"},
           {"bands", "834 x 1112", "beside its plot"},
           {"columns", "834 x 1112", "not its width"},
-          {"shares", "834 x 1112", "sets its table beside its plot"}
+          {"shares", "834 x 1112", "sets its table beside its plot"},
+          # UAT finding F-4: a text shortened with an ellipsis.
+          {"ellipsis", "1200 x 900", "cuts a text with an ellipsis"}
         ] do
       assert [victim] = victims[key], key
       [where, id] = String.split(victim, " #")
