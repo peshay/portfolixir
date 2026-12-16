@@ -152,6 +152,40 @@ defmodule PortfolixirWeb.Browser.SectionRowsTest do
     assert Enum.any?(attack["errors"], &(&1 =~ "draws a seam")), attack["error"]
   end
 
+  # User story (Sprint 41 closing act, design critic, finding 4):
+  # As the operator reading the flat worklist of „Allokation & Ziele“ on
+  # a tablet or a narrow desk,
+  # I want a category's swatch beside its name and a short name on one
+  # line,
+  # so that „Global Core“ and „Nicht zugeordnet“ read as one label, not
+  # a dot above a word or two lines in a 93 px column.
+  #
+  # Acceptance criteria:
+  # - At 700 and 834 px, in Inter and in DejaVu Sans, where the flat
+  #   worklist is a table: every category's swatch stands on its name's
+  #   first line, before it; on the grid (834 px) a name of one or two
+  #   words up to 16 characters lies on one line.
+  # - The walk names how many cells and swatches it read; a swatch set on
+  #   a line of its own and a squeezed column are named (the walk's own
+  #   check).
+  test "the flat worklist keeps a category's swatch and short name together", %{
+    base_url: base_url,
+    sections: sections
+  } do
+    flat = Enum.filter(sections, &match?(%{label: "/dashboards/" <> _}, &1))
+    flat = Enum.filter(flat, &String.ends_with?(&1.label, "#flat"))
+    assert flat != []
+
+    result = run!(base_url, "category", flat)
+    assert result["ok"] == true, result["error"] || inspect(result)
+    assert result["measured"]["swatches"] > 0
+
+    attack = run!(base_url, "category_attack", flat)
+    assert attack["ok"] == false, inspect(attack)
+    assert Enum.any?(attack["errors"], &(&1 =~ "stands off its name")), attack["error"]
+    assert Enum.any?(attack["errors"], &(&1 =~ "wraps to")), attack["error"]
+  end
+
   defp run!(base_url, mode, entries) do
     {output, status} =
       System.cmd(

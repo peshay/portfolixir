@@ -33,6 +33,15 @@
 // Mode "seams_attack" draws an inset line left of every lead; it must be
 // named.
 //
+// Mode "category" (finding 4): the flat worklist of „Allokation & Ziele“
+// where its table is a table, at 700 and 834 px, in the page's Inter and
+// in DejaVu Sans: a category's swatch stands on its name's first line;
+// on the grid (834 px) a name of one or two words up to 16 characters
+// („Global Core“, „Nicht zugeordnet“) lies on one line (at 700 px the
+// table's words fill the tile and a name wraps between its words).
+// Mode "category_attack" sets the swatch on a line of its own and
+// squeezes the column; both must be named.
+//
 // Prints one JSON object on stdout: {"ok": true, ...} or {"ok": false,
 // "error": "..."}; the exit status is 0 either way unless the browser
 // itself fails.
@@ -274,7 +283,88 @@ async function seams(browser, { attack = false } = {}) {
   return { errors, measured };
 }
 
-function report({ errors, measured }) {
+// The two units, and the grid at its narrowest, where a short name is whole.
+const TABLE_WIDTHS = [
+  { width: 700, height: 900 },
+  { width: 834, height: 1112, whole: true }
+];
+
+// The flat worklist's category cells (its second column), each with its
+// name's lines and where its swatch stands against the first of them.
+function categoryCells(page) {
+  return page.evaluate(() => {
+    const table = document.querySelector("[data-role='dashboard-grid'] table[data-role='flat-positions']");
+    if (!table || table.getClientRects().length === 0) return { table: false, cells: [] };
+    const cells = [];
+    for (const tr of table.querySelectorAll(":scope > tbody > tr")) {
+      const td = tr.children[1];
+      if (!td || td.getClientRects().length === 0) continue;
+      const texts = [];
+      const walker = document.createTreeWalker(td, NodeFilter.SHOW_TEXT);
+      let node;
+      while ((node = walker.nextNode())) if (node.data.trim() !== "") texts.push(node);
+      const rects = texts.flatMap((n) => {
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        return [...range.getClientRects()].filter((r) => r.width > 0.5);
+      });
+      if (rects.length === 0) continue;
+      const lines = new Set(rects.map((r) => Math.round(r.top))).size;
+      const swatch = td.querySelector(".cat-swatch");
+      const s = swatch && swatch.getBoundingClientRect();
+      cells.push({
+        name: td.innerText.trim(),
+        lines,
+        width: Math.round(td.getBoundingClientRect().width),
+        table: getComputedStyle(table).display === "table",
+        swatch: Boolean(s),
+        swatchOff: s ? !((s.top + s.bottom) / 2 >= rects[0].top && (s.top + s.bottom) / 2 <= rects[0].bottom && s.right <= rects[0].left + 0.5) : false
+      });
+    }
+    return { table: true, cells };
+  });
+}
+
+async function category(browser, { attack = false } = {}) {
+  const errors = [];
+  const measured = { cells: 0, swatches: 0 };
+  const ctx = await browser.newContext({ viewport: TABLE_WIDTHS[0], locale: "de-DE" });
+  const page = await ctx.newPage();
+  for (const entry of entries) {
+    const { label } = entryOf(entry);
+    await resize(page, TABLE_WIDTHS[0]);
+    await open(page, entry);
+    for (const size of TABLE_WIDTHS) {
+      await resize(page, size);
+      if (attack) {
+        await page.addStyleTag({
+          content:
+            "table[data-role='flat-positions'] :is(.cat-label, .cat-swatch) { display: block !important; } " +
+            "table[data-role='flat-positions'] > tbody > tr > td:nth-child(2) { min-width: 0 !important; width: 1px !important; }"
+        });
+      }
+      await eachFont(page, async (font) => {
+        const { table, cells } = await categoryCells(page);
+        const at = label + " " + size.width + " px (" + font.name + ")";
+        if (!table) return errors.push(at + ": the flat worklist is not drawn");
+        for (const c of cells) {
+          if (!c.table) return errors.push(at + ": the flat worklist is not a table");
+          measured.cells += 1;
+          if (c.swatch) measured.swatches += 1;
+          if (c.swatchOff) errors.push(at + ": the swatch of „" + c.name + "“ stands off its name's first line (" + c.width + " px)");
+          const short = c.name.length <= 16 && c.name.split(/\s+/).length <= 2;
+          if (size.whole && short && c.lines > 1) errors.push(at + ": „" + c.name + "“ wraps to " + c.lines + " lines in its " + c.width + " px");
+        }
+      });
+    }
+  }
+  await leave(ctx);
+  if (measured.cells === 0) errors.push("category: the walk read no category cell");
+  return { errors, measured };
+}
+
+function report({ errors: all, measured }) {
+  const errors = [...new Set(all)];
   return errors.length > 0 ? { ok: false, error: errors.join("\n"), errors, measured } : { ok: true, measured };
 }
 
@@ -288,6 +378,8 @@ function report({ errors, measured }) {
     else if (mode === "words_attack") result = report(await words(browser, { attack: true }));
     else if (mode === "seams") result = report(await seams(browser));
     else if (mode === "seams_attack") result = report(await seams(browser, { attack: true }));
+    else if (mode === "category") result = report(await category(browser));
+    else if (mode === "category_attack") result = report(await category(browser, { attack: true }));
     else throw new Error("unknown mode " + mode);
     process.stdout.write(JSON.stringify(result) + "\n");
   } catch (error) {

@@ -1023,7 +1023,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
                   </span>
                   <.position_soll_chips position={entry} />
                 </td>
-                <td data-label="" data-none={entry.cash?}>
+                <td class="flat-category" data-label="" data-none={entry.cash?}>
                   <%!-- #875: cash is never "unassigned" — it has its own
                        target and its own drift; its cell is empty like any
                        cell without a value. --%>
@@ -1031,14 +1031,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
                     <% entry.cash? -> %>
                       —
                     <% entry.category_name -> %>
-                      <span
-                        :if={entry.category_color}
-                        class="cat-swatch"
-                        style={"background:#{entry.category_color}"}
-                        aria-hidden="true"
-                      >
+                      <span class="cat-label">
+                        <span
+                          :if={entry.category_color}
+                          class="cat-swatch"
+                          style={"background:#{entry.category_color}"}
+                          aria-hidden="true"
+                        ></span><span><%= entry.category_name %></span>
                       </span>
-                      <%= entry.category_name %>
                     <% true -> %>
                       <span class="hint"><%= gettext("Unassigned") %></span>
                   <% end %>
