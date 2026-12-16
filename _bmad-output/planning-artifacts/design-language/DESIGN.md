@@ -13186,7 +13186,7 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
 | „Wertentwicklung“ (`performance`, „Zeile“) | „Daten als Tabelle“ | the period's return, named „TTWROR“ | „Anfang (EUR)“, „Ende (EUR)“, „Flüsse (EUR)“ in the base currency, as the head names them; each benchmark's return |
 | „Wertentwicklung“ at „Kategorien“ and „Wertpapiere“ | the stack's legend table | the band's value (its share in the privacy mode) | „Anteil“, „Veränd.“ |
 | „Wertentwicklung“, the % series at a level | the lines' legend | the line's return | — |
-| „Allokation“ (`allocation`) | the drift table; the flat worklist | the drift (the actual weight where no plan steers) | „Wert“, „Ist“, „Soll“ |
+| „Allokation“ (`allocation`) | the drift table; the flat worklist | the drift (the actual weight where no plan steers) | „Wert“, „Ist“, „Soll“; a position's empty „Soll“, „Nicht zugeordnet“'s dashes, a drift that is a lone dash and cash's category `data-none` (the S41 closing act); a „Soll“ that tells a screen reader „kein Ziel“ stays |
 | „Vergleich gegen einen Snapshot“ (`snapshot_comparison`) | the weekly table | the frozen value, named „Eingefrorener Wert“ | „Eingefrorene Rendite“, „Echte Rendite“ |
 | „Snapshot-Liste“ (`snapshot_list`) | the snapshots | the as-of date | the scope, without a name |
 | „Positionen“ (`positions`) | the positions | the market value, else the quantity where the value is not picked | the depot without a name, then every other picked column named by its head, in the picker's order |
