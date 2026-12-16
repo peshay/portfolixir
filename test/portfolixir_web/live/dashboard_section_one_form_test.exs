@@ -280,6 +280,10 @@ defmodule PortfolixirWeb.DashboardSectionOneFormTest do
     # - „Daten als Tabelle“ is a `data-rows` table: each period leads with
     #   its return and names its start, end, flows and the benchmark's
     #   return as pairs.
+    # - The S41 closing act, group N, finding 4: the pairs carry the unit
+    #   the hidden head carried, the base currency („Start (EUR)“, „End
+    #   (EUR)“, „Flows (EUR)“), and the leading return is named „TTWROR“
+    #   (`data-lead-label`), as its head names it.
     test "„Wertentwicklung“ draws its benchmark at every width and its table as rows",
          %{conn: conn, starters: starters, benchmark: benchmark} do
       query = URI.encode_query(%{"benchmark[]" => "security:#{benchmark}"})
@@ -293,9 +297,19 @@ defmodule PortfolixirWeb.DashboardSectionOneFormTest do
       rows = Floki.find(figure, "table[data-rows][data-role='perf-summary-table'] tbody tr")
       assert rows != []
 
+      [currency] =
+        Regex.run(
+          ~r/Start value \((\w{3})\)/,
+          text(Floki.find(figure, "table[data-role='perf-summary-table'] thead")),
+          capture: :all_but_first
+        )
+
       for row <- rows do
-        assert Enum.map(pairs(row), &elem(&1, 0)) == ["Start", "End", "Flows", name]
+        assert Enum.map(pairs(row), &elem(&1, 0)) ==
+                 ["Start (#{currency})", "End (#{currency})", "Flows (#{currency})", name]
+
         assert lead(row) =~ "%"
+        assert Floki.attribute(row, "[data-lead]", "data-lead-label") == ["TTWROR"]
       end
     end
 
@@ -314,6 +328,9 @@ defmodule PortfolixirWeb.DashboardSectionOneFormTest do
     # - The comparison's weekly rows lead with the frozen value and name
     #   both returns; the list's rows lead with the as-of date and name
     #   the scope.
+    # - The S41 closing act, group N, finding 4: the comparison's leading
+    #   figure is named „Frozen value“ (`data-lead-label`), as its head
+    #   names it; a date needs no name.
     # - None of the three draws a compact form.
     test "the drift table, the comparison and the snapshot list are rows, as the API answers",
          %{conn: conn, starters: starters} do
@@ -361,6 +378,11 @@ defmodule PortfolixirWeb.DashboardSectionOneFormTest do
              )
 
       assert Enum.all?(weeks, &(lead(&1) != ""))
+
+      assert Enum.all?(
+               weeks,
+               &(Floki.attribute(&1, "[data-lead]", "data-lead-label") == ["Frozen value"])
+             )
 
       snapshots = api("/api/v1/snapshots")["snapshots"]
       listed = Floki.find(doc, "#dashboard-snapshot-list table[data-rows] tbody tr")

@@ -267,7 +267,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotComparison do
               <%= for row <- table_rows(@comparison.series) do %>
                 <tr>
                   <td><%= Format.date(row.date) %></td>
-                  <td class="num" data-lead><%= Format.money(row.snapshot_value) %></td>
+                  <%!-- The leading figure named as its head names it (the
+                       S41 closing act, group N, finding 4). --%>
+                  <td class="num" data-lead data-lead-label={gettext("Frozen value")}><%= Format.money(row.snapshot_value) %></td>
                   <td class="num" data-label={gettext("Frozen return")}>
                     <%= if row.snapshot_indexed, do: signed_fraction(row.snapshot_indexed), else: "—" %>
                   </td>

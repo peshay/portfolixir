@@ -494,12 +494,15 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
             <tbody>
               <tr :for={{row, cells} <- @table_rows}>
                 <td><%= row.label %></td>
-                <td class="num" data-label={pgettext("row pair", "Start")}><%= Format.money(row.start_value) %></td>
-                <td class="num" data-label={pgettext("row pair", "End")}><%= Format.money(row.end_value) %></td>
-                <td class="num" data-lead>
+                <%!-- The pairs carry the unit the hidden head carries,
+                     and the leading return its head's name (the S41
+                     closing act, group N, finding 4). --%>
+                <td class="num" data-label={pgettext("row pair", "Start (%{currency})", currency: @currency)}><%= Format.money(row.start_value) %></td>
+                <td class="num" data-label={pgettext("row pair", "End (%{currency})", currency: @currency)}><%= Format.money(row.end_value) %></td>
+                <td class="num" data-lead data-lead-label={gettext("TTWROR")}>
                   <%= if row.ttwror, do: "#{signed_percent(row.ttwror)}%", else: "—" %>
                 </td>
-                <td class="num" data-label={pgettext("row pair", "Flows")}><%= Format.money(row.net_flows) %></td>
+                <td class="num" data-label={pgettext("row pair", "Flows (%{currency})", currency: @currency)}><%= Format.money(row.net_flows) %></td>
                 <td :for={{cell, label} <- Enum.zip(cells, @overlay_labels)} class="num" data-label={label}><.overlay_cell cell={cell} /></td>
               </tr>
             </tbody>
