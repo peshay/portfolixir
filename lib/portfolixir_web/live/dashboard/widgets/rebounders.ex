@@ -161,9 +161,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Rebounders do
       item={@item}
       title={Widgets.title("rebounders")}
       scope_label={gettext("Rise from the own low up to three months after · only what is in the catalogue today · no forecast")}
-      full_href="/risk"
-      full_label={gettext("All windows →")}
-      full_role="rebounders-all-windows"
       wide_slot="body"
     >
       <:info>

@@ -1105,9 +1105,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
       title={Widgets.title("allocation")}
       class="widget--single-form"
       scope_label={@scope_label}
-      full_href={full_href(@item.scope)}
-      full_label={gettext("Full view →")}
-      full_role="allocation-full-view"
     >
       <:info>
         <%= gettext(
@@ -1151,12 +1148,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
     </Widget.frame>
     """
   end
-
-  # Wealth's tab on the widget's scope.
-  defp full_href(nil), do: "/portfolio?tab=allocation"
-
-  defp full_href(view_id),
-    do: "/portfolio?" <> URI.encode_query([{"tab", "allocation"}, {"view", view_id}])
 
   # -- helpers moved from Wealth (Sprint 32 W2) ---------------------------------------
 

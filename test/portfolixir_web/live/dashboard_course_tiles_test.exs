@@ -174,8 +174,8 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
   #
   # Acceptance criteria:
   # - The footer's line shows the brief words „Not all in the total“, no
-  #   data note box and no link of its own (the footer's „In Wealth →“
-  #   opens the same page).
+  #   data note box and no link of its own (the total's link opens Wealth;
+  #   the footer's „In Wealth →“ went with Sprint 41 F4).
   # - The whole note — every group's count, the names with their native
   #   balances — is the line's tooltip and its text for a screen reader.
   test "„Gesamtwert“ L says its note in brief, the whole note in the tooltip", %{conn: conn} do
@@ -197,7 +197,9 @@ defmodule PortfolixirWeb.DashboardCourseTilesTest do
     assert Floki.find(doc, "#dashboard-wealth .data-note") == []
 
     assert ["/portfolio"] ==
-             doc |> Floki.find("#dashboard-wealth .widget__foot > a") |> Floki.attribute("href")
+             doc |> Floki.find("#dashboard-wealth-card") |> Floki.attribute("href")
+
+    assert Floki.find(doc, "#dashboard-wealth .widget__foot > a") == []
   end
 
   # User story (the plan's K2 row: an empty series and one point; D-4):

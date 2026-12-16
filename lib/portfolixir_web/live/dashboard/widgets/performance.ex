@@ -28,9 +28,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
       (`PortfolixirWeb.Portfolio.StackedChart.figure/1`), served from the
       memo when the warmup (Lane P) holds it, else read in the background.
 
-  „Ganze Ansicht →“ opens Wealth's chart on the same period (at XL on the
-  level „Kategorien“). The page loads; this module only draws, and turns
-  the dashboard's period into the source's.
+  Its foot leads nowhere else since Sprint 41 F4 (its „Ganze Ansicht →“
+  opened Wealth's chart on the same period): „Vergrößern“ opens the full
+  size in place. The page loads; this module only draws, and turns the
+  dashboard's period into the source's.
   """
   use Phoenix.Component
   use Gettext, backend: PortfolixirWeb.Gettext
@@ -138,9 +139,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Performance do
       item={@item}
       title={title(@item.size)}
       scope_label={@scope_label}
-      full_href={wealth_href(@period, @item.size)}
-      full_label={gettext("Full view →")}
-      full_role="performance-full-view"
     >
       <:info>
         <%= gettext("TTWROR — time-weighted return for the selected period (not annualized). Deposits and withdrawals are neutralised so only investment performance counts.") %>

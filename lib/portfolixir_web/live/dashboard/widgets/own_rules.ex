@@ -339,9 +339,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.OwnRules do
       title={Widgets.title("own_rules")}
       class="widget--single-form"
       scope_label={@scope_label}
-      full_href={full_href(@item.scope)}
-      full_label={gettext("Edit rules →")}
-      full_role="own-rules-edit"
+      action_href={full_href(@item.scope)}
+      action_label={gettext("Edit rules →")}
+      action_role="own-rules-edit"
     >
       <:info :for={line <- info()}><%= line %></:info>
       <:shared>

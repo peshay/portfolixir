@@ -255,7 +255,8 @@ defmodule PortfolixirWeb.DashboardAllocationWidgetsTest do
       assert [_] = Floki.find(widget, "svg.sunburst")
       assert Floki.find(widget, ".donut-legend li") != []
       assert text(Floki.find(widget, "[data-role='allocation-basis']")) =~ "Strategy"
-      assert [_] = Floki.find(widget, "a[href='/portfolio?tab=allocation']")
+      # Sprint 41 F4: no foot link; the full size shows more in place.
+      assert Floki.find(widget, ".widget__foot a") == []
 
       wealth = conn |> open("/portfolio?tab=allocation") |> doc()
 
@@ -600,9 +601,10 @@ defmodule PortfolixirWeb.DashboardAllocationWidgetsTest do
     # so that Wealth opens on the view the widget showed.
     #
     # Acceptance criteria:
-    # - On a dashboard scoped to a view, „Ganze Ansicht“ of the allocation
-    #   opens /portfolio?tab=allocation&view=<id>, and the summary line's
-    #   link /portfolio?view=<id>; the basis line names the view.
+    # - On a dashboard scoped to a view, the summary line's link opens
+    #   /portfolio?view=<id>; the basis line names the view. The
+    #   allocation's foot leads nowhere since Sprint 41 F4 (its „Ganze
+    #   Ansicht“ opened /portfolio?tab=allocation&view=<id>).
     test "on a view, the way to Wealth keeps the view", %{conn: conn} do
       world()
 
@@ -620,9 +622,7 @@ defmodule PortfolixirWeb.DashboardAllocationWidgetsTest do
         })
 
       page = conn |> open("/") |> doc()
-      query = URI.encode_query([{"tab", "allocation"}, {"view", scope.id}])
-
-      assert [_] = Floki.find(page, "#dashboard-allocation a[href='/portfolio?#{query}']")
+      assert Floki.find(page, "#dashboard-allocation .widget__foot a") == []
 
       assert [_] =
                Floki.find(page, "#dashboard-summary-line a[href='/portfolio?view=#{scope.id}']")

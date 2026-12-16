@@ -144,7 +144,8 @@ defmodule PortfolixirWeb.DashboardSnapshotWidgetsTest do
     #   the frozen return equal GET
     #   /api/v1/portfolios/:id/snapshots/:id/comparison's; the footer
     #   names the snapshot; the tab draws the same figures with the same
-    #   module; „Ganze Ansicht“ opens the tab on that snapshot.
+    #   module; since Sprint 41 F4 its foot leads nowhere (its „Ganze
+    #   Ansicht“ opened the tab on that snapshot).
     # - The list's rows are GET /api/v1/snapshots' in its order, each
     #   name, scope and as-of date as the tab lists them; the newest is
     #   marked „In comparison“. It carries no row menu and no form:
@@ -169,7 +170,7 @@ defmodule PortfolixirWeb.DashboardSnapshotWidgetsTest do
                Format.signed_percent(Decimal.new(newest["snapshot_return"])) <> "%"
 
       assert text(Floki.find(widget, "[data-role='comparison-scope']")) =~ "Nach dem Umbau"
-      assert [_] = Floki.find(widget, "a[href='/snapshots?snapshot=#{w.later.id}']")
+      assert Floki.find(widget, ".widget__foot a") == []
 
       tab = conn |> open("/snapshots") |> doc()
 

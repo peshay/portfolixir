@@ -17,8 +17,9 @@ defmodule PortfolixirWeb.DashboardTradesCardTest do
   #
   # Acceptance criteria:
   # - A "Closed trades" card (since Sprint 31 the widget "Sale review")
-  #   sits under the KPI strip, after "Off target" in the template's order,
-  #   with "All trades →" in its footer linking to /cashflow?tab=realized.
+  #   sits under the KPI strip, after "Off target" in the template's order;
+  #   since Sprint 41 F4 its footer links nowhere else (its "All trades →"
+  #   to /cashflow?tab=realized went: "Vergrößern" opens the full size).
   # - Its basis line says it shows the most recently closed (counted), the result
   #   currency, and that it covers every depot whatever the view.
   # - At most five rows, newest close first, each linking to its security's
@@ -86,9 +87,7 @@ defmodule PortfolixirWeb.DashboardTradesCardTest do
 
     assert text(Floki.find(doc, "#dashboard-trades h2")) == "Sale review"
 
-    assert [link] = Floki.find(doc, "#dashboard-trades .widget__foot a")
-    assert Floki.attribute(link, "href") == ["/cashflow?tab=realized"]
-    assert text(link) == "All trades →"
+    assert Floki.find(doc, "#dashboard-trades .widget__foot a") == []
 
     basis = text(Floki.find(doc, "#dashboard-trades [data-role='trades-card-basis']"))
     assert basis =~ "The 5 most recently closed"
@@ -253,7 +252,7 @@ defmodule PortfolixirWeb.DashboardTradesCardTest do
     doc = document(view)
 
     assert text(Floki.find(doc, "#dashboard-trades h2")) == "Verkaufsrückblick"
-    assert text(Floki.find(doc, "#dashboard-trades .widget__foot a")) == "Alle Trades →"
+    assert Floki.find(doc, "#dashboard-trades .widget__foot a") == []
 
     basis = text(Floki.find(doc, "#dashboard-trades [data-role='trades-card-basis']"))
     assert basis =~ "Die 5 zuletzt abgeschlossenen"

@@ -71,13 +71,16 @@ defmodule PortfolixirWeb.DashboardSSlotsTest do
     do: nodes |> Floki.text(sep: " ") |> String.replace(~r/\s+/u, " ") |> String.trim()
 
   # What every S holds to: one markup (no compact form beside it), no
-  # list, a figure and its line, and one link in its footer.
+  # list, a figure and its line, at most one link in its footer (since
+  # Sprint 41 F4 only a form's or a worklist's), and its full size
+  # offered (F2: „Vergrößern“, in its ⋯ where its head has no room).
   defp assert_short(s, kind) do
     assert s.compact == [], "#{kind}: an S draws one form"
     assert s.lists == [], "#{kind}: an S draws no list: #{inspect(Floki.raw_html(s.lists))}"
     assert s.figure not in [nil, ""], "#{kind}: no figure"
     assert s.line not in [nil, ""], "#{kind}: no line"
-    assert length(s.links) == 1, "#{kind}: #{length(s.links)} links in the footer"
+    assert length(s.links) <= 1, "#{kind}: #{length(s.links)} links in the footer"
+    assert Floki.find(s.section, "[data-role='menu-full']") != [], "#{kind}: no full size"
   end
 
   defp spark?(s), do: Floki.find(s.companions, "svg") != []
@@ -86,12 +89,13 @@ defmodule PortfolixirWeb.DashboardSSlotsTest do
   # „Gesamtwert“):
   # As the operator who reads „Gesamtwert“ at S,
   # I want the total and its currency, the period's TTWROR under it, the
-  # value's course in miniature and the link to Wealth, at every width,
+  # value's course in miniature, at every width,
   # so that the S says the same at the desk and on the unfolded phone.
   #
   # Acceptance criteria:
   # - The figure is the total with its currency; the line the period's
-  #   TTWROR; the companion the sparkline; the footer's one link Wealth's.
+  #   TTWROR; the companion the sparkline; no foot link since Sprint 41 F4
+  #   (its „In Vermögen →“ went: the full size shows more in place).
   # - One markup, no list.
   test "„Gesamtwert“ at S: the total, the TTWROR, the course and Wealth", %{doc: doc} do
     s = s(doc, "total_value")
@@ -99,7 +103,7 @@ defmodule PortfolixirWeb.DashboardSSlotsTest do
     assert s.figure =~ ~r/\d+,\d\d EUR/
     assert s.line =~ "TTWROR"
     assert spark?(s)
-    assert text(s.links) =~ "In Vermögen"
+    assert s.links == []
   end
 
   # User story (table row „Datenqualität“):
@@ -169,13 +173,14 @@ defmodule PortfolixirWeb.DashboardSSlotsTest do
   #
   # Acceptance criteria:
   # - The figure is the count of categories; the line the threshold; the
-  #   footer's one link Wealth's allocation; no list, drawn or hidden.
+  #   footer no link since Sprint 41 F4 (its „In Vermögen →“ went); no
+  #   list, drawn or hidden.
   test "„Abseits des Ziels“ at S: the count and the threshold", %{doc: doc} do
     s = s(doc, "off_target")
     assert_short(s, "off_target")
     assert s.figure =~ ~r/\A\d+ Kategorien?\z/
     assert s.line =~ "außerhalb ±5 pp"
-    assert text(s.links) =~ "In Vermögen"
+    assert s.links == []
   end
 
   # User story (table row „Wertentwicklung“):
@@ -185,14 +190,15 @@ defmodule PortfolixirWeb.DashboardSSlotsTest do
   #
   # Acceptance criteria:
   # - The figure is the period's TTWROR; the line its basis; the
-  #   companion the sparkline; the footer's one link the full view.
+  #   companion the sparkline; no foot link since Sprint 41 F4 (its
+  #   „Ganze Ansicht →“ went).
   test "„Wertentwicklung“ at S: the TTWROR, its basis and the course", %{doc: doc} do
     s = s(doc, "performance")
     assert_short(s, "performance")
     assert s.figure =~ ~r/%\z/
     assert s.line =~ "TTWROR"
     assert spark?(s)
-    assert text(s.links) =~ "Ganze Ansicht"
+    assert s.links == []
   end
 
   # User story (table row „Tops und Flops“):
@@ -203,14 +209,14 @@ defmodule PortfolixirWeb.DashboardSSlotsTest do
   #
   # Acceptance criteria:
   # - The figure is the highest price return; the line its name; the
-  #   companion the lowest, one row of name and figure; the footer's one
-  #   link Wealth's.
+  #   companion the lowest, one row of name and figure; no foot link since
+  #   Sprint 41 F4.
   test "„Tops und Flops“ at S: the highest, its name and the lowest", %{doc: doc} do
     s = s(doc, "movers")
     assert_short(s, "movers")
     assert s.figure =~ ~r/%\z/
     assert text(s.companions) =~ ~r/%/
-    assert text(s.links) =~ "In Vermögen"
+    assert s.links == []
   end
 
   # User story (table row „Snapshots“):
@@ -239,13 +245,13 @@ defmodule PortfolixirWeb.DashboardSSlotsTest do
   #
   # Acceptance criteria:
   # - The figure is the HHI; the line its band; the companion the track;
-  #   the footer's one link the risk tab.
+  #   no foot link since Sprint 41 F4 (its „Ganze Ansicht →“ went).
   test "„Klumpenrisiko“ at S: the HHI, its band and the track", %{doc: doc} do
     s = s(doc, "concentration")
     assert_short(s, "concentration")
     assert s.figure =~ ~r/\A[\d.]+\z/
     assert Floki.find(s.companions, ".risk-hhi__track") != []
-    assert text(s.links) =~ "Ganze Ansicht"
+    assert s.links == []
   end
 
   # User story (table row „Kennzahlen“):
@@ -255,13 +261,14 @@ defmodule PortfolixirWeb.DashboardSSlotsTest do
   #
   # Acceptance criteria:
   # - The figure is the total incl. cash; the line its split into the
-  #   securities and the cash; the footer's one link.
+  #   securities and the cash; no foot link since Sprint 41 F4.
   test "„Kennzahlen“ at S: the total and its split", %{doc: doc} do
     s = s(doc, "wealth_key_figures")
     assert_short(s, "wealth_key_figures")
     assert s.figure =~ ~r/\d+,\d\d EUR/
     assert s.line =~ "Wertpapiere"
     assert s.line =~ "Cash"
+    assert s.links == []
   end
 
   # User story (table row „Verrechnungskonten“):
@@ -271,7 +278,7 @@ defmodule PortfolixirWeb.DashboardSSlotsTest do
   #
   # Acceptance criteria:
   # - The head says „Cash“; the figure is the view's cash; the line how
-  #   many accounts and the cash quote; the footer's one link.
+  #   many accounts and the cash quote; no foot link since Sprint 41 F4.
   test "„Verrechnungskonten“ at S: the cash, the accounts and the quote", %{doc: doc} do
     s = s(doc, "cash_accounts")
     assert_short(s, "cash_accounts")
@@ -279,5 +286,6 @@ defmodule PortfolixirWeb.DashboardSSlotsTest do
     assert s.figure =~ ~r/\d+,\d\d EUR/
     assert s.line =~ ~r/Kont(o|en)/
     assert s.line =~ "Cashquote"
+    assert s.links == []
   end
 end

@@ -325,9 +325,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
       item={@item}
       title={Widgets.title("allocation_drift")}
       scope_label={foot_label(@ready, @plan?, @beyond, @scope_label)}
-      full_href="/portfolio?tab=allocation"
-      full_label={gettext("Edit targets →")}
-      full_role="allocation-edit-targets"
+      action_href="/portfolio?tab=allocation"
+      action_label={gettext("Edit targets →")}
+      action_role="allocation-edit-targets"
     >
       <%!-- Sprint 32 L2 (board 07 ③): the plan the drift is measured
            against is the footer's scope, before the count and the view. --%>

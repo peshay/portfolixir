@@ -84,9 +84,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Snapshots do
       id={"dashboard-snapshots" <> @uid}
       item={@item}
       title={Widgets.title("snapshots")}
-      full_href={compare_href(@latest)}
-      full_label={if @latest, do: gettext("Compare →"), else: gettext("To the snapshots →")}
-      full_role="snapshots-compare"
+      action_href={compare_href(@latest)}
+      action_label={if @latest, do: gettext("Compare →"), else: gettext("New snapshot →")}
+      action_role="snapshots-compare"
     >
       <:info>
         <%= gettext("A snapshot marks the holdings of a day; nothing is copied. “Since then” is the scope's real TTWROR from the snapshot's date to today, in the first portfolio, as the Snapshots page compares it.") %>

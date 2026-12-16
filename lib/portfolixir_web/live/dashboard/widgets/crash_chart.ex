@@ -166,9 +166,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChart do
       item={@item}
       title={Widgets.title("crash_chart")}
       scope_label={gettext("Prices, no verdict")}
-      full_href="/risk"
-      full_label={gettext("All windows →")}
-      full_role="crash-chart-all-windows"
       wide_slot="body"
     >
       <:info>

@@ -204,10 +204,10 @@ defmodule PortfolixirWeb.DashboardCrashesWidgetTest do
     # its table alone; no compact list repeats its windows under 720 px.
     refute has_element?(view, "#dashboard-crashes [data-form='compact']")
 
-    assert has_element?(
-             view,
-             "#dashboard-crashes [data-role='crashes-all-windows'][href='/risk']"
-           )
+    # Sprint 41 F4: the foot leads nowhere else; „Vergrößern“ opens its
+    # full size in place (dashboard_full_size_test.exs).
+    refute has_element?(view, "#dashboard-crashes .widget__foot a")
+    assert has_element?(view, "#widget-full-open-crashes")
   end
 
   # User story:

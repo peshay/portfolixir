@@ -116,9 +116,6 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
       title_id={"movers-title" <> @uid}
       class="movers"
       scope_label={@scope_label}
-      full_href={@f && @f.wealth_href}
-      full_label={gettext("In Wealth →")}
-      full_role="movers-wealth-link"
       data-window={@window}
     >
       <%!-- Sprint 32 L2 (board ux-design-2026-11-25-sprint32/07 ① 2; I1's
@@ -193,7 +190,8 @@ defmodule PortfolixirWeb.Dashboard.MoversCard do
            ux-design-2026-11-21-sprint31/02 ②): one ranking at a time, a
            two-way switch the browser holds; both rankings stay whole in
            the markup, and the drawing
-           shows four rows a half, the rest behind „In Vermögen →“. Since
+           shows four rows a half (until Sprint 41 F4 the rest stood
+           behind „In Vermögen →“). Since
            Sprint 32 L2 (board 07 ① 9; ③) the switch is the head's, as
            every widget's own switch is. S draws no switch. --%>
       <:switch :if={@f && not @f.empty? && @item.size == "L"}>

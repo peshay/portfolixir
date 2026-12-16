@@ -100,8 +100,8 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
   #   reads the board sentence word for word in German: the count, the
   #   names, each account's native balance, the groups separated by " · ";
   #   since Sprint 38 K2 for a screen reader and in the tooltip of the
-  #   footer's brief line, whose „In Vermögen →“ opens /portfolio, with no
-  #   control.
+  #   footer's brief line, with no control; the total's link opens
+  #   /portfolio (the footer's „In Vermögen →“ went with Sprint 41 F4).
   # - The card's section carries no `grid` class, so the card keeps its
   #   width and the note takes its own row.
   # - An account with no rate and a zero balance is not named.
@@ -136,7 +136,8 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
              "#{section} [data-role='wealth-card-excluded-short'][title^='Nicht in der Summe: 2 Verrechnungskonten']"
            )
 
-    assert has_element?(view, "#{section} .widget__foot > a[href='/portfolio']", "In Vermögen →")
+    assert has_element?(view, "#{section} a#dashboard-wealth-card[href='/portfolio']")
+    refute has_element?(view, "#{section} .widget__foot > a")
 
     # No remedy control and no link in the note.
     refute has_element?(view, "[data-role='wealth-card-excluded-short'] button")
@@ -555,7 +556,7 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
     render_async(ytd)
     assert has_element?(ytd, "a#dashboard-wealth-card[href='/portfolio?period=ytd']")
 
-    assert has_element?(ytd, "#dashboard-wealth .widget__foot > a[href='/portfolio?period=ytd']")
+    refute has_element?(ytd, "#dashboard-wealth .widget__foot > a")
 
     assert has_element?(
              view,

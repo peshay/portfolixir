@@ -184,9 +184,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Crashes do
       item={@item}
       title={Widgets.title("crashes")}
       scope_label={if @ready, do: gettext("Benchmark %{name} · prices, no verdict", name: @card.benchmark.name)}
-      full_href="/risk"
-      full_label={gettext("All windows →")}
-      full_role="crashes-all-windows"
       wide_slot="body"
     >
       <:info>

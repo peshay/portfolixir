@@ -205,17 +205,19 @@ defmodule PortfolixirWeb.SecurityCycleRangeTest do
   # User story (Sprint 31 closing act, DS5; board
   # ux-design-2026-11-21-sprint31/02 ⑤):
   # As the operator reading the widget „Bitcoin-Zyklus“ on the grid,
-  # I want its frame's title the only heading and its way to the chart in
-  # its footer, as every widget has it,
+  # I want its frame's title the only heading and its way to the chart on
+  # its security's name (its footer's, until Sprint 41 F4),
   # so that the page's headings run h1 → h2 and the widget reads like its
   # neighbours.
   #
   # Acceptance criteria:
   # - Inside the widget no heading but the frame's h2: the security's name
   #   is a sub-line, since Sprint 38 K5 on the figure's line.
-  # - The footer's „Ganze Ansicht →“ opens the chart with cycles on; the
-  #   card's own link is not drawn in the widget.
-  test "the cycle widget names its security in a sub-line, its link in the footer",
+  # - Since Sprint 41 F4 the security's name opens the chart with cycles
+  #   on, and the footer links nowhere (its „Ganze Ansicht →“ did, the
+  #   widget's one way to its security); the card's own link is not drawn
+  #   in the widget.
+  test "the cycle widget names its security in a sub-line, its link on the name",
        %{conn: conn} do
     world = base_world()
     deposit!(world, "1000", Date.add(Clock.today(), -30))
@@ -231,9 +233,10 @@ defmodule PortfolixirWeb.SecurityCycleRangeTest do
              ["Alpha Cycle Coin"]
 
     assert nodes(view, "#dashboard-cycles [data-role='cycle-card-open']") == []
-    [link] = nodes(view, "#dashboard-cycles .widget__foot a")
+    assert nodes(view, "#dashboard-cycles .widget__foot a") == []
+    [link] = nodes(view, "#dashboard-cycles a[data-role='cycle-security']")
     assert attr(link, "href") == "/securities/#{coin.id}?tab=chart&cycles=1"
-    assert text(link) == "Ganze Ansicht →"
+    assert text(link) == "Alpha Cycle Coin"
   end
 
   test "the dashboard card shows the bands as the API answers them and opens the chart",

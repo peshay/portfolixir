@@ -3370,8 +3370,6 @@ defmodule PortfolixirWeb.DashboardLive do
       item={@item}
       title={Widgets.title("total_value")}
       scope_label={scope_label(@item, @views)}
-      full_href={@wealth_href}
-      full_label={gettext("In Wealth →")}
     >
       <:info>
         <%= gettext("TTWROR — time-weighted return for the selected period (not annualized). Deposits and withdrawals are neutralised so only investment performance counts.") %>
@@ -3393,7 +3391,8 @@ defmodule PortfolixirWeb.DashboardLive do
         <%!-- Sprint 38 K2 (ADR-0062's amendment of 2026-12-08, point 2):
              L says its note in brief too, as S and M do; the whole note,
              every name, is the line's tooltip and its text for a screen
-             reader, and „In Vermögen →“ opens it on Wealth. --%>
+             reader; the total's link opens Wealth (the foot's „In
+             Vermögen →“ went with Sprint 41 F4). --%>
         <div id={"dashboard-wealth-card-status" <> @uid} role="status" class="wealth-card-status"><.wealth_card_excluded_short
             :if={@card}
             valuation={@card.valuation}
@@ -3476,8 +3475,8 @@ defmodule PortfolixirWeb.DashboardLive do
       id={"dashboard-data-quality" <> @item.uid}
       item={@item}
       title={Widgets.title("data_quality")}
-      full_href="/securities?holding=held"
-      full_label={gettext("Check securities →")}
+      action_href="/securities?holding=held"
+      action_label={gettext("Check securities →")}
     >
       <:info>
         <%= gettext("Each set is counted over the held securities, by the rule the list its link opens applies; the catalogue's count follows where it differs. The ledger's checks count bookings.") %>
@@ -3635,8 +3634,6 @@ defmodule PortfolixirWeb.DashboardLive do
       item={@item}
       title={Widgets.title("off_target")}
       scope_label={scope_label(@item, @views)}
-      full_href="/portfolio?tab=allocation"
-      full_label={gettext("In Wealth →")}
       wide_slot="body"
     >
       <:info>
@@ -4418,8 +4415,6 @@ defmodule PortfolixirWeb.DashboardLive do
       item={@item}
       title={Widgets.title("sale_review")}
       scope_label={gettext("Every depot, whatever the view")}
-      full_href="/cashflow?tab=realized"
-      full_label={gettext("All trades →")}
     >
       <%!-- I1 (#1351, board 01 ① ②): the p. a. rule in the heading's ⓘ;
            the set, the currency and the depots stay as the basis line. --%>
@@ -4743,7 +4738,7 @@ defmodule PortfolixirWeb.DashboardLive do
   # six names, then "+N"; the accounts with their native balances, the
   # positions with their native price), and where the session's view is
   # not the card's, the sentence that names both (#1122), so the reader
-  # knows „In Vermögen →“ opens another scope. Where the total leaves
+  # knows the total's link opens another scope. Where the total leaves
   # nothing out and the views differ, that sentence stands alone as a
   # quiet line (#1222).
   defp wealth_card_excluded_short(assigns) do

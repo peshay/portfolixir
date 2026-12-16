@@ -121,8 +121,8 @@ defmodule PortfolixirWeb.DashboardMCompanionsTest do
   # - Three companions: „Ergebnis · 1J“, the read's end value less its
   #   start value and net flows; „IRR · 1J“, its IRR; „Cashquote“, the
   #   valuation's cash quote. One markup, no compact form.
-  # - The footer: what the total leaves out in the S's brief words, and
-  #   the one link into Wealth.
+  # - The footer: what the total leaves out in the S's brief words; no
+  #   link since Sprint 41 F4 (its „In Vermögen →“ went).
   test "„Gesamtwert“ at M: the total, the TTWROR, the result, IRR and cash quote", %{doc: doc} do
     m = m(doc, "total_value")
     valuation = api("/api/v1/valuation")
@@ -151,8 +151,7 @@ defmodule PortfolixirWeb.DashboardMCompanionsTest do
              "Nicht alles enthalten"
 
     assert m.compact == [], "an M draws one form"
-    assert [link] = m.links
-    assert text(link) == "In Vermögen →"
+    assert m.links == []
   end
 
   # User story (table row „Snapshots“, M):
@@ -211,7 +210,7 @@ defmodule PortfolixirWeb.DashboardMCompanionsTest do
   #   the board's M draws it.
   # - Three companions from GET /api/v1/performance over 1J: „Ergebnis ·
   #   1J“, „TTWROR · 1J“, „IRR · 1J“. One markup, no compact form.
-  # - The footer's one link „Ganze Ansicht →“.
+  # - No foot link since Sprint 41 F4 (its „Ganze Ansicht →“ went).
   test "„Kennzahlen“ at M: the total, its split, and the result, TTWROR and IRR in their slots",
        %{doc: doc} do
     m = m(doc, "wealth_key_figures")
@@ -231,8 +230,7 @@ defmodule PortfolixirWeb.DashboardMCompanionsTest do
            }
 
     assert m.compact == [], "an M draws one form"
-    assert [link] = m.links
-    assert text(link) == "Ganze Ansicht →"
+    assert m.links == []
   end
 
   # User story (ADR-0062's amendment of 2026-12-08, point 2, table row
@@ -253,7 +251,8 @@ defmodule PortfolixirWeb.DashboardMCompanionsTest do
   # - Two companions, named as the tab names them: „Max. Rückgang“, the
   #   read's max_drawdown over 365d; „Risikoadjustierte Rendite“, its
   #   risk_adjusted_return over 365d.
-  # - One markup, no compact form; the footer's one link „Ganze Ansicht →“.
+  # - One markup, no compact form; no foot link since Sprint 41 F4 (its
+  #   „Ganze Ansicht →“ went).
   test "„Kennzahlen des Portfolios“ at M: the volatility leads, its basis on the line",
        %{doc: doc} do
     m = m(doc, "key_figures")
@@ -278,7 +277,6 @@ defmodule PortfolixirWeb.DashboardMCompanionsTest do
            }
 
     assert m.compact == [], "an M draws one form"
-    assert [link] = m.links
-    assert text(link) == "Ganze Ansicht →"
+    assert m.links == []
   end
 end

@@ -145,9 +145,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.DistanceToHigh do
       item={@item}
       title={Widgets.title("distance_to_high")}
       scope_label={@scope_label}
-      full_href="/securities"
-      full_label={gettext("Securities →")}
-      full_role="distance-securities"
       wide_slot="body"
     >
       <:info>

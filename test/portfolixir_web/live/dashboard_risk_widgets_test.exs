@@ -526,8 +526,9 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
     # never leaves a widget without figures.
     #
     # Acceptance criteria:
-    # - On a dashboard scoped to a view, „Ganze Ansicht“ of a lens widget
-    #   and of „Eigene Regeln“ opens /risk?view=<id>.
+    # - On a dashboard scoped to a view, „Regeln bearbeiten →“ of „Eigene
+    #   Regeln“ opens /risk?view=<id>; a lens widget's foot leads nowhere
+    #   since Sprint 41 F4 (its „Ganze Ansicht“ opened the same).
     # - The lens' and the rules' read for a view that no longer exists
     #   answer what they answer for Everything.
     test "the way to the tab keeps the view, and a deleted view reads Everything",
@@ -549,7 +550,7 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
 
       page = conn |> open("/") |> doc()
       href = "/risk?view=#{scope.id}"
-      assert [_] = Floki.find(page, "#dashboard-concentration a[href='#{href}']")
+      assert Floki.find(page, "#dashboard-concentration .widget__foot a") == []
       assert [_] = Floki.find(page, "#dashboard-own-rules a[href='#{href}']")
 
       {:ok, gone} = Buckets.create_view(Actor.owner_ui(), %{name: "Weg", include_all: true})

@@ -140,7 +140,9 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
   #   in GET /api/v1/performance/bands?level=category for the same period.
   # - Since Sprint 39 W1 the XL draws its one form at every width: the
   #   TTWROR above is a phone's too, and no compact form repeats it.
-  # - „Ganze Ansicht →“ opens Wealth's chart at „Kategorien“.
+  # - Since Sprint 41 F4 its foot leads nowhere else: „Vergrößern“ opens
+  #   its full size in place (until then „Ganze Ansicht →“ opened Wealth's
+  #   chart at „Kategorien“).
   test "„Wertentwicklung“ L draws the performance read and its bands", %{conn: conn} do
     world = seed()
     steer!(world)
@@ -169,12 +171,8 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
 
     assert compact(doc, "dashboard-performance") == []
 
-    assert [href] =
-             doc
-             |> Floki.find("#dashboard-performance [data-role='performance-full-view']")
-             |> Floki.attribute("href")
-
-    assert href == "/portfolio?level=category"
+    assert Floki.find(doc, "#dashboard-performance .widget__foot a") == []
+    assert [_open] = Floki.find(doc, "#widget-full-open-performance")
   end
 
   # User story:
@@ -296,7 +294,8 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
     day = "/portfolio?from=#{Date.to_iso8601(today)}&to=#{Date.to_iso8601(today)}"
     assert PerformanceWidget.wealth_href("1d", "S") == day
     assert Floki.attribute(Floki.find(doc, "#dashboard-wealth-card"), "href") == [day]
-    assert Floki.attribute(Floki.find(doc, "#dashboard-wealth .widget__foot a"), "href") == [day]
+    # Sprint 41 F4: the foot's „In Wealth →“ went; the total keeps its link.
+    assert Floki.find(doc, "#dashboard-wealth .widget__foot a") == []
   end
 
   # User story (Sprint 31 UAT, finding 5):
@@ -813,9 +812,12 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
 
     assert Floki.find(short, "a") == []
     # Wealth on the item's period, 1J here, the dashboard's default
-    # (Sprint 31 closing act, C2/MO1).
+    # (Sprint 31 closing act, C2/MO1): the total's link, since Sprint 41 F4
+    # took the foot's.
     assert ["/portfolio"] ==
-             doc |> Floki.find("#dashboard-wealth .widget__foot a") |> Floki.attribute("href")
+             doc |> Floki.find("#dashboard-wealth-card") |> Floki.attribute("href")
+
+    assert Floki.find(doc, "#dashboard-wealth .widget__foot a") == []
 
     assert Floki.find(doc, "#dashboard-wealth [data-role='wealth-card-excluded']") == []
     refute text(Floki.find(doc, "#dashboard-wealth")) =~ "USD Settlement"

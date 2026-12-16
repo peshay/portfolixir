@@ -569,9 +569,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Positions do
       item={@item}
       title={Portfolixir.Dashboards.Widgets.title("positions")}
       scope_label={@scope_label}
-      full_href="/portfolio"
-      full_label={gettext("Full view →")}
-      full_role="positions-full-view"
     >
       <:info>
         <%= gettext("One row per depot and security of the view: the holdings projection, GET /api/v1/portfolios/:id/holdings, its fields the picker's columns. The market value is the view valuation's for the same depot and security, GET /api/v1/valuation, in the base currency.") %>

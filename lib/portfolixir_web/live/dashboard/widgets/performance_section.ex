@@ -810,9 +810,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PerformanceSection do
       item={@item}
       title={Widgets.title("performance")}
       scope_label={@scope_label}
-      full_href="/portfolio"
-      full_label={gettext("Full view →")}
-      full_role="performance-section-full-view"
     >
       <:info>
         <%= gettext("TTWROR — time-weighted return for the selected period (not annualized). Deposits and withdrawals are neutralised so only investment performance counts.") %>

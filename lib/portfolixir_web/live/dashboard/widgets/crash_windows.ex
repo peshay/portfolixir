@@ -78,9 +78,6 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashWindows do
       title={Widgets.title("crash_section")}
       class="widget--single-form"
       scope_label={@scope_label}
-      full_href="/risk"
-      full_label={gettext("Full view →")}
-      full_role="crash-section-full-view"
     >
       <:info :for={line <- CrashSection.info_lines()}><%= line %></:info>
       <:switch>
