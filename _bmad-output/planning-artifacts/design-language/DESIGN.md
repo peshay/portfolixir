@@ -13408,7 +13408,13 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
   `strict`, `content`) or a `clip-path` (an `inset()` to its inset box) —
   and in the narrow classes no part leaves its tile above or below
   either; its attacks cap a section at 400 px, cut a table to 60 % by its
-  parent and move a row 900 px down.
+  parent and move a row 900 px down. It reads „Bestände“ at both levels
+  of „Wertentwicklung“ in the % series too (its lines and their table),
+  and holds the section's arrangement at every width (finding 2): no two
+  of its blocks — a plot (`.chart-plot`, `.chart-frame`,
+  `.stack-figure__chart`, `.widget-cycle__plot`, `.sunburst-figure`,
+  `.drift-shares`), a table, a list — share a line; its attacks set the
+  plot's table beside it at every level of both series.
 - **`test/browser/dashboard_widths.js`**, mode „full“ (Sprint 41 F5):
   every full size the five starters offer, eleven, opened from the address
   its „Vergrößern“ links to, at 393, 700, 834 and 1200 px in both fonts,
@@ -13423,7 +13429,14 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
   companions at 60 % by `transform` at 393 px, and clip a full size by
   `clip-path` and a list by `contain: paint` at 1200 px, and see each
   named; a text counts, the floor reads it and a cut is found as the
-  sections' walk does.
+  sections' walk does. Every full size is arranged as in the one column
+  at every width (finding 2): no two of its blocks share a line, and
+  each of its parts — the tile's drawn children in the flow and, in the
+  wide form, its children, the two levels a kind's full form puts its
+  slots on — spans its parent's content width and starts below the one
+  before; its attacks set „Tops und Flops“' halves, „Bitcoin-Zyklus“'
+  bands, „Gesamtwert“'s parts and „Allokation und Drift“'s bars beside
+  one another at 834 px.
 - **`test/browser/section_rows.js`** (`section_rows_test.exs`; the S41
   closing act, design critic): mode „colours“, on the four section
   starters, „Wertentwicklung“ at both levels (the section and the full
