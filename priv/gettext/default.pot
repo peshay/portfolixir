@@ -244,6 +244,7 @@ msgstr ""
 #: lib/portfolixir_web/live/classifications_live.ex:3998
 #: lib/portfolixir_web/live/dashboard/period_menu.ex:375
 #: lib/portfolixir_web/live/dashboard/widgets/snapshot_list.ex:85
+#: lib/portfolixir_web/live/dashboard_live.ex:2876
 #: lib/portfolixir_web/live/new_dashboard_live.ex:298
 #: lib/portfolixir_web/live/portfolio_accounts/rename_dialog.ex:94
 #: lib/portfolixir_web/live/portfolio_accounts_live.ex:119
@@ -257,7 +258,6 @@ msgstr ""
 #: lib/portfolixir_web/live/securities/merge_preview.ex:1069
 #: lib/portfolixir_web/live/securities/security_form_dialog.ex:417
 #: lib/portfolixir_web/live/snapshots_live.ex:316
-#: lib/portfolixir_web/live/dashboard_live.ex:2876
 #, elixir-autogen
 msgid "Name"
 msgstr ""
@@ -338,6 +338,7 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:301
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:896
 #: lib/portfolixir_web/live/dashboard/widgets/rebounders.ex:178
+#: lib/portfolixir_web/live/dashboard_live.ex:5608
 #: lib/portfolixir_web/live/imports_live.ex:365
 #: lib/portfolixir_web/live/imports_live.ex:1296
 #: lib/portfolixir_web/live/journal/row.ex:190
@@ -349,7 +350,6 @@ msgstr ""
 #: lib/portfolixir_web/live/risk/policy_rule_dialog.ex:572
 #: lib/portfolixir_web/live/securities_live.ex:541
 #: lib/portfolixir_web/live/securities_live.ex:936
-#: lib/portfolixir_web/live/dashboard_live.ex:5608
 #, elixir-autogen
 msgid "Securities"
 msgstr ""
@@ -1147,12 +1147,12 @@ msgstr ""
 msgid "Deleted %{name}"
 msgstr ""
 
+#: lib/portfolixir_web/live/dashboard_live.ex:2942
 #: lib/portfolixir_web/live/risk/crash_section.ex:1304
 #: lib/portfolixir_web/live/securities/row_context_menu.ex:44
 #: lib/portfolixir_web/live/securities_live.ex:1176
 #: lib/portfolixir_web/live/securities_live.ex:2189
 #: lib/portfolixir_web/live/transaction_management_live.ex:627
-#: lib/portfolixir_web/live/dashboard_live.ex:2942
 #, elixir-autogen, elixir-format
 msgid "Edit"
 msgstr ""
@@ -1928,10 +1928,10 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/widgets/cash_accounts.ex:147
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:242
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:302
+#: lib/portfolixir_web/live/dashboard_live.ex:5003
 #: lib/portfolixir_web/live/portfolio/stacked_chart.ex:862
 #: lib/portfolixir_web/live/portfolio_live.ex:1784
 #: lib/portfolixir_web/policy_rule_label.ex:30
-#: lib/portfolixir_web/live/dashboard_live.ex:5003
 #, elixir-autogen
 msgid "Cash"
 msgstr ""
@@ -2066,10 +2066,10 @@ msgid "YTD"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/movers_card.ex:570
+#: lib/portfolixir_web/live/dashboard/widget.ex:347
 #: lib/portfolixir_web/live/dashboard/widgets/risk_lens.ex:379
 #: lib/portfolixir_web/live/portfolio_live.ex:3392
 #: lib/portfolixir_web/live/securities_live.ex:8110
-#: lib/portfolixir_web/live/dashboard/widget.ex:347
 #, elixir-autogen
 msgid "1Y"
 msgstr ""
@@ -2597,8 +2597,8 @@ msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/performance.ex:146
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:818
-#: lib/portfolixir_web/live/portfolio_live.ex:1806
 #: lib/portfolixir_web/live/dashboard_live.ex:3367
+#: lib/portfolixir_web/live/portfolio_live.ex:1806
 #, elixir-autogen
 msgid "TTWROR — time-weighted return for the selected period (not annualized). Deposits and withdrawals are neutralised so only investment performance counts."
 msgstr ""
@@ -3308,9 +3308,6 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/widgets/snapshot_comparison.ex:321
 #: lib/portfolixir_web/live/dashboard/widgets/snapshot_list.ex:46
 #: lib/portfolixir_web/live/dashboard/widgets/snapshot_list.ex:50
-#: lib/portfolixir_web/live/portfolio_live.ex:2810
-#: lib/portfolixir_web/live/risk_live.ex:308
-#: lib/portfolixir_web/live/snapshots_live.ex:343
 #: lib/portfolixir_web/live/dashboard_live.ex:2774
 #: lib/portfolixir_web/live/dashboard_live.ex:3139
 #: lib/portfolixir_web/live/dashboard_live.ex:3144
@@ -3320,6 +3317,9 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard_live.ex:4833
 #: lib/portfolixir_web/live/dashboard_live.ex:4834
 #: lib/portfolixir_web/live/dashboard_live.ex:4989
+#: lib/portfolixir_web/live/portfolio_live.ex:2810
+#: lib/portfolixir_web/live/risk_live.ex:308
+#: lib/portfolixir_web/live/snapshots_live.ex:343
 #, elixir-autogen, elixir-format
 msgid "Everything"
 msgstr ""
@@ -3851,8 +3851,8 @@ msgid "Real (TTWROR)"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/snapshot_list.ex:86
-#: lib/portfolixir_web/live/snapshots_live.ex:341
 #: lib/portfolixir_web/live/dashboard_live.ex:2807
+#: lib/portfolixir_web/live/snapshots_live.ex:341
 #, elixir-autogen, elixir-format
 msgid "Scope"
 msgstr ""
@@ -4941,6 +4941,7 @@ msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/performance.ex:319
 #: lib/portfolixir_web/live/dashboard/widgets/summary_line.ex:133
+#: lib/portfolixir_web/live/dashboard_live.ex:4177
 #: lib/portfolixir_web/live/portfolio/contribution_table.ex:159
 #: lib/portfolixir_web/live/portfolio_live.ex:1822
 #: lib/portfolixir_web/live/portfolio_live.ex:1863
@@ -4949,7 +4950,6 @@ msgstr ""
 #: lib/portfolixir_web/live/portfolio_live.ex:2062
 #: lib/portfolixir_web/live/portfolio_live.ex:2370
 #: lib/portfolixir_web/live/portfolio_live.ex:2437
-#: lib/portfolixir_web/live/dashboard_live.ex:4177
 #, elixir-autogen, elixir-format
 msgid "computing"
 msgstr ""
@@ -5007,10 +5007,10 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/widgets/performance.ex:327
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:853
 #: lib/portfolixir_web/live/dashboard/widgets/performance_section.ex:870
+#: lib/portfolixir_web/live/dashboard_live.ex:4228
 #: lib/portfolixir_web/live/portfolio/contribution_table.ex:149
 #: lib/portfolixir_web/live/portfolio_live.ex:2327
 #: lib/portfolixir_web/live/portfolio_live.ex:2365
-#: lib/portfolixir_web/live/dashboard_live.ex:4228
 #, elixir-autogen, elixir-format
 msgid "Computation failed. Reload retries."
 msgstr ""
@@ -6626,8 +6626,8 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/widgets/cash_accounts.ex:177
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:302
 #: lib/portfolixir_web/live/dashboard/widgets/summary_line.ex:113
-#: lib/portfolixir_web/live/portfolio_live.ex:1898
 #: lib/portfolixir_web/live/dashboard_live.ex:4281
+#: lib/portfolixir_web/live/portfolio_live.ex:1898
 #, elixir-autogen, elixir-format
 msgid "Cash quote"
 msgstr ""
@@ -6891,13 +6891,13 @@ msgid "Transaction updated"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:308
+#: lib/portfolixir_web/live/dashboard_live.ex:4472
 #: lib/portfolixir_web/live/income_live.ex:597
 #: lib/portfolixir_web/live/income_live.ex:647
 #: lib/portfolixir_web/live/income_live.ex:732
 #: lib/portfolixir_web/live/portfolio/contribution_table.ex:584
 #: lib/portfolixir_web/live/portfolio/contribution_table.ex:601
 #: lib/portfolixir_web/live/securities_live.ex:2911
-#: lib/portfolixir_web/live/dashboard_live.ex:4472
 #, elixir-autogen, elixir-format
 msgid "%{count} day"
 msgid_plural "%{count} days"
