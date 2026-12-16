@@ -1,0 +1,203 @@
+defmodule PortfolixirWeb.Browser.SectionRowsTest do
+  # The design critic's findings of Sprint 41's closing act on a section's
+  # row form (ADR-0062's amendment of 2026-12-13, point 1; board
+  # ux-design-2026-12-13-sprint41/02 A, rule 1) and on the full size
+  # (board 04), in a real browser. LiveViewTest renders the server's
+  # markup and applies no CSS, so this test boots the endpoint on a free
+  # loopback port, seeds the review seed
+  # (priv/demo/finding_surfaces_seed.exs), stores the five starters as
+  # the boot stores them, and drives Chromium through `section_rows.js`
+  # with Playwright. The section's own walk, that a section is one content
+  # in every class, is dashboard_widths_test.exs.
+  #
+  # Excluded from the test job (test/test_helper.exs): it needs Node, the
+  # Playwright test/browser/package-lock.json pins and its Chromium, which
+  # CI's `browser` job installs. Run it with
+  #
+  #     mix test test/browser --only browser
+  #
+  # async: false -- the sandbox is shared, so the LiveView processes the
+  # browser's requests start read the world this test seeds. Synthetic data
+  # only, no external network: the browser talks to 127.0.0.1.
+  #
+  # group: :dashboards -- the dashboard tests share the advisory lock that
+  # counts the dashboards (`Portfolixir.LockTable`).
+  use PortfolixirWeb.ConnCase, async: false, group: :dashboards
+
+  import ExUnit.CaptureIO
+  import Ecto.Query
+
+  alias Ecto.Adapters.SQL.Sandbox
+  alias Portfolixir.Actor
+  alias Portfolixir.Dashboards
+  alias Portfolixir.Dashboards.Templates
+  alias Portfolixir.Repo
+
+  @moduletag :browser
+  @moduletag timeout: 600_000
+
+  @script Path.expand("section_rows.js", __DIR__)
+  @seed "priv/demo/finding_surfaces_seed.exs"
+
+  setup %{sandbox_owner: owner} do
+    # The seed and the walk hold the shared connection for longer than the
+    # sandbox's two-minute ownership timeout: a fresh owner with room for
+    # both replaces the case's.
+    Portfolixir.DataCase.stop_sandbox(owner)
+    long_owner = Sandbox.start_owner!(Repo, shared: true, ownership_timeout: 900_000)
+    on_exit(fn -> Portfolixir.DataCase.stop_sandbox(long_owner) end)
+
+    server =
+      PortfolixirWeb.TestListener.start!(
+        {Bandit,
+         plug: PortfolixirWeb.Endpoint,
+         scheme: :http,
+         ip: {127, 0, 0, 1},
+         port: 0,
+         startup_log: false}
+      )
+
+    {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
+    seed!()
+    # „Überblick“ stored first, so `/` opens it, as „Anpassen“ stores it;
+    # the other four starters after it, as the boot stores them.
+    {:ok, _overview} = Dashboards.copy_template(Actor.owner_ui(), "overview", %{})
+    sections = section_starters!()
+
+    # "localhost", the endpoint's configured host, so the LiveView socket's
+    # origin check passes.
+    %{
+      base_url: "http://localhost:#{port}",
+      sections:
+        Enum.map(sections, &section_path/1) ++
+          performance_levels(sections) ++ [allocation_flat(sections)],
+      full_levels: full_levels()
+    }
+  end
+
+  # User story (Sprint 41 closing act, design critic, finding 1):
+  # As the operator reading a section on a phone,
+  # I want a signed figure in a row drawn in its sign's colour, as on the
+  # desk,
+  # so that a loss reads as a loss at a glance in the row form too.
+  #
+  # Acceptance criteria:
+  # - On the four section starters, „Wertentwicklung“ at the levels
+  #   „Kategorien“ and „Wertpapiere“ (the section and the full size) and
+  #   the flat worklist of „Allokation & Ziele“: every cell of a row-form
+  #   table that carries a sign class (`is-positive`, `is-negative`,
+  #   `decimal-positive`, `decimal-negative`) has at 393 px the computed
+  #   colour it has at 1200 px.
+  # - The walk names how many cells it compared; a row drawn in the text
+  #   colour at 393 px is named (the walk's own check).
+  test "a signed figure keeps its colour in a section's rows", %{
+    base_url: base_url,
+    sections: sections,
+    full_levels: full_levels
+  } do
+    entries = sections ++ full_levels
+    result = run!(base_url, "colours", entries)
+    assert result["ok"] == true, result["error"] || inspect(result)
+    assert result["measured"]["cells"] > 0
+
+    attack = run!(base_url, "colours_attack", entries)
+    assert attack["ok"] == false, inspect(attack)
+    assert Enum.any?(attack["errors"], &(&1 =~ "is drawn in")), attack["error"]
+  end
+
+  defp run!(base_url, mode, entries) do
+    {output, status} =
+      System.cmd(
+        "node",
+        [@script, Jason.encode!(%{base_url: base_url, mode: mode, entries: entries})],
+        stderr_to_stdout: true
+      )
+
+    assert status == 0, "the browser run failed:\n" <> output
+
+    output
+    |> String.split("\n", trim: true)
+    |> List.last()
+    |> Jason.decode!()
+  end
+
+  # A starter's address; „Bestände“ with a benchmark chosen, as the
+  # sections' walk reads it.
+  defp section_path({"holdings", dashboard}) do
+    benchmark =
+      Repo.one(
+        from(s in Portfolixir.Catalog.Security,
+          where: s.is_benchmark,
+          order_by: s.id,
+          limit: 1,
+          select: s.id
+        )
+      )
+
+    "/dashboards/#{dashboard.id}?" <>
+      URI.encode_query(%{"benchmark[]" => "security:#{benchmark}"})
+  end
+
+  defp section_path({_key, dashboard}), do: "/dashboards/#{dashboard.id}"
+
+  # „Wertentwicklung“ at the levels „Kategorien“ and „Wertpapiere“ in the
+  # value series, the section on „Bestände“.
+  defp performance_levels(sections) do
+    {_key, holdings} = List.keyfind(sections, "holdings", 0)
+    path = "/dashboards/#{holdings.id}"
+    levels(path, "#dashboard-performance-section")
+  end
+
+  # The same at the full size of „Überblick“'s „Wertentwicklung“.
+  defp full_levels do
+    levels(
+      "/?full=performance",
+      "[data-role='dashboard-grid'] > .dashboard-widget[data-full='true']"
+    )
+  end
+
+  defp levels(path, tile) do
+    for {level, n} <- [{"Kategorien", 2}, {"Wertpapiere", 3}] do
+      %{
+        path: path,
+        label: path <> "#" <> level,
+        clicks: [
+          tile <> " [data-role='chart-series'] button:nth-child(2)",
+          tile <> " [data-role='performance-level'] button:nth-child(#{n})"
+        ]
+      }
+    end
+  end
+
+  # „Allokation & Ziele“ with its flat worklist.
+  defp allocation_flat(sections) do
+    {_key, allocation} = List.keyfind(sections, "allocation_targets", 0)
+    path = "/dashboards/#{allocation.id}"
+
+    %{
+      path: path,
+      label: path <> "#flat",
+      clicks: ["#dashboard-allocation [data-role='allocation-mode-flat']"]
+    }
+  end
+
+  # The starters after „Überblick“, each stored from its template as the
+  # boot stores it, in the registry's order.
+  defp section_starters! do
+    for template <- Templates.starters(), template.key != "overview" do
+      {:ok, dashboard} = Dashboards.copy_template(Actor.owner_ui(), template.key, %{})
+      {template.key, dashboard}
+    end
+  end
+
+  defp seed! do
+    conflicts = Code.get_compiler_option(:ignore_module_conflict)
+    Code.put_compiler_option(:ignore_module_conflict, true)
+
+    try do
+      capture_io(fn -> Code.eval_file(@seed) end)
+    after
+      Code.put_compiler_option(:ignore_module_conflict, conflicts)
+    end
+  end
+end
