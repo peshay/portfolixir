@@ -579,6 +579,22 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
       end
     end
 
+    # The S41 closing act, gate lens, finding 4: at 393 px a part of a
+    # section's body drawn at 60 % by `transform` and by `zoom`, and an
+    # `::after` of 7 px, each in a section of its own: named under the
+    # floor in both fonts.
+    for key <- ~w(scaled zoomed tiny) do
+      assert victims[key] not in [nil, []], key
+
+      for font <- ["Inter", "DejaVu Sans"], id <- victims[key] do
+        assert Enum.any?(
+                 errors,
+                 &(&1 =~ "393 x 852 (#{font}): ##{id} " and &1 =~ "holds a text under 12 px")
+               ),
+               "#{key} #{id} #{font}"
+      end
+    end
+
     for id <- victims["scroll"] do
       assert Enum.any?(errors, &(&1 =~ "##{id} " and &1 =~ "scrolls sideways inside its tile")),
              "scroll #{id}"
@@ -686,7 +702,9 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
           # The S41 closing act, gate lens, finding 3: text no reader sees.
           {"transparent", "700 px", "shows the figures"},
           {"faint", "834 px", " rows, at 393 px"},
-          {"stacked", "1200 px", " rows, at 393 px"}
+          {"stacked", "1200 px", " rows, at 393 px"},
+          # Finding 4: a part drawn at 60 % by `transform` at 393 px.
+          {"scaled", "393 x 852", "holds a text under 12 px"}
         ] do
       assert [victim] = victims[key], key
       [where, id] = String.split(victim, " #")

@@ -13397,7 +13397,11 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
   clipped away, covered, off the window or stacked under another); its
   attacks draw a column transparent, clipped, at 0 px and skipped, a
   list's rows faint and stacked, and figures under an `::after`, and see
-  each named.
+  each named. The floor reads a text at the size it is drawn (finding 4):
+  its font size times its effective `zoom` and every `transform` and
+  `scale` on it and its ancestors, and a generated `::before` or
+  `::after` that says something is held too; its attacks draw a part at
+  60 % by `transform` and by `zoom` and an `::after` of 7 px.
 - **`test/browser/dashboard_widths.js`**, mode „full“ (Sprint 41 F5):
   every full size the five starters offer, eleven, opened from the address
   its „Vergrößern“ links to, at 393, 700, 834 and 1200 px in both fonts,
@@ -13408,8 +13412,9 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
   44 px targets, „Verkleinern“ included. It names how many it opened and
   compared. Its attacks cap a full size's height, flatten a plot, set a
   table beside its plot and drop a figure at one width, and draw text no
-  reader sees (companions transparent, rows faint, rows stacked), and see
-  each named; a text counts as the sections' walk counts it.
+  reader sees (companions transparent, rows faint, rows stacked) and
+  companions at 60 % by `transform` at 393 px, and see each named; a text
+  counts, and the floor reads it, as the sections' walk does.
 - **`test/browser/section_rows.js`** (`section_rows_test.exs`; the S41
   closing act, design critic): mode „colours“, on the four section
   starters, „Wertentwicklung“ at both levels (the section and the full
