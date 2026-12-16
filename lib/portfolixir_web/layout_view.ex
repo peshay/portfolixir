@@ -2430,12 +2430,22 @@ defmodule PortfolixirWeb.LayoutView do
                 // the widget it acted on; after the focus moves, the note
                 // is scrolled into the window as far as it needs, so a
                 // click at the page's foot sees its answer.
+                // Sprint 41 closing act (design critic, finding 5): the
+                // full size's „Verkleinern“ keeps the focus the page gave
+                // it while the item's reads land. A read that adds a
+                // switch to the head („Tops und Flops“, „Datenqualität“)
+                // moves the link in the DOM, which drops its focus to the
+                // body; `updated` gives it back, until the operator
+                // presses a key or a pointer (never a focus they moved).
+                self._fullFocus = null;
                 this.handleEvent("dashboard-edit-focus", function (payload) {
                   var ids = (payload && payload.ids) || [];
+                  self._fullFocus = null;
                   for (var i = 0; i < ids.length; i++) {
                     var target = document.getElementById(ids[i]);
                     if (target && target.getClientRects().length > 0) {
                       target.focus({ preventScroll: true });
+                      if (/^widget-full-close-/.test(target.id)) self._fullFocus = target.id;
                       var note = target.closest("[data-widget-kind]");
                       note = note && note.querySelector(".widget__note.is-shown");
                       (note || target).scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -2443,6 +2453,9 @@ defmodule PortfolixirWeb.LayoutView do
                     }
                   }
                 });
+                this._onOperatorMove = function () { self._fullFocus = null; };
+                document.addEventListener("keydown", this._onOperatorMove, true);
+                document.addEventListener("pointerdown", this._onOperatorMove, true);
 
                 this._onKeydown = function (event) {
                   if (handleOf(event.target) && keys.indexOf(event.key) !== -1) event.preventDefault();
@@ -2531,9 +2544,20 @@ defmodule PortfolixirWeb.LayoutView do
                 el.addEventListener("pointerup", this._onPointerUp);
                 el.addEventListener("pointercancel", this._onPointerUp);
               },
+              updated: function () {
+                var id = this._fullFocus;
+                if (!id) return;
+                if (!this.el.dataset.full) { this._fullFocus = null; return; }
+                var active = document.activeElement;
+                if (active && active !== document.body && document.contains(active)) return;
+                var target = document.getElementById(id);
+                if (target && target.getClientRects().length > 0) target.focus({ preventScroll: true });
+              },
               destroyed: function () {
                 var el = this.el;
                 window.removeEventListener("keydown", this._onUndo);
+                document.removeEventListener("keydown", this._onOperatorMove, true);
+                document.removeEventListener("pointerdown", this._onOperatorMove, true);
                 el.removeEventListener("click", this._onSizeClick);
                 el.removeEventListener("keydown", this._onKeydown);
                 el.removeEventListener("pointerdown", this._onPointerDown);
