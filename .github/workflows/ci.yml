@@ -339,7 +339,16 @@ jobs:
     # the same 2,178 leaks named under attack); the job then ran in 21.5
     # to 29.5 minutes on all nine of the sprint PR's heads, its own new
     # walks in, so the limit is back at 35 (plan D-1, criterion 8).
-    timeout-minutes: 35
+    # Sprint 41 added a section's and a full size's walks with their
+    # attacks (`dashboard_widths.js` modes „sections“ 69 s and its attack
+    # 72 s, „full“ 31 s and its attack 32 s, one machine at rest; N1
+    # `58dff92`, F5 `220d2df` and the closing act's gate lens) and
+    # `section_rows.js` (the closing act's design critic, 237 s): the job
+    # took 34.4 minutes on `4401121` and was cancelled at 35 on `ca4adf3`.
+    # Each attack then walked only the starter holding its victim, which
+    # cut `section_rows.js` to 155 s; the rest is the sprint's new walks,
+    # so the limit is 40 (named in the sprint PR's „What you need to do“).
+    timeout-minutes: 40
 
     services:
       db:
