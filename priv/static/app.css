@@ -19659,7 +19659,11 @@ a.widget__menu-option {
 
   .dashboard-widget svg text,
   .dashboard-widget .chart-frame .security-chart .chart-axis-labels text,
-  .dashboard-widget .chart-frame[data-axis-inside] .security-chart text {
+  .dashboard-widget .chart-frame[data-axis-inside] .security-chart text,
+  /* „Wertentwicklung“'s lines at a level of the % series (the S41
+     closing act, gate lens, finding 2): the stack's 9 px rule outranked
+     the line above, so their axis read 9 px on a phone. */
+  .dashboard-widget .stack-chart .chart-axis-labels text {
     font-size: calc(12px * var(--chart-upx, 1));
   }
 }
