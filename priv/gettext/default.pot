@@ -18430,97 +18430,97 @@ msgstr ""
 msgid "only securities the view holds today."
 msgstr ""
 
-#: lib/portfolixir/dashboards/widgets.ex:1043
+#: lib/portfolixir/dashboards/widgets.ex:1069
 #, elixir-autogen, elixir-format
 msgctxt "widget group"
 msgid "Allocation"
 msgstr ""
 
-#: lib/portfolixir/dashboards/widgets.ex:1045
+#: lib/portfolixir/dashboards/widgets.ex:1071
 #, elixir-autogen, elixir-format
 msgctxt "widget group"
 msgid "Analyses"
 msgstr ""
 
-#: lib/portfolixir/dashboards/widgets.ex:1041
+#: lib/portfolixir/dashboards/widgets.ex:1067
 #, elixir-autogen, elixir-format
 msgctxt "widget group"
 msgid "Overview"
 msgstr ""
 
-#: lib/portfolixir/dashboards/widgets.ex:1042
+#: lib/portfolixir/dashboards/widgets.ex:1068
 #, elixir-autogen, elixir-format
 msgctxt "widget group"
 msgid "Performance"
 msgstr ""
 
-#: lib/portfolixir/dashboards/widgets.ex:1044
+#: lib/portfolixir/dashboards/widgets.ex:1070
 #, elixir-autogen, elixir-format
 msgctxt "widget group"
 msgid "Risk"
 msgstr ""
 
-#: lib/portfolixir/dashboards/widgets.ex:1007
+#: lib/portfolixir/dashboards/widgets.ex:1033
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Allocation and drift"
 msgstr ""
 
-#: lib/portfolixir/dashboards/widgets.ex:1009
+#: lib/portfolixir/dashboards/widgets.ex:1035
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Bitcoin cycle"
 msgstr ""
 
-#: lib/portfolixir/dashboards/widgets.ex:1008
+#: lib/portfolixir/dashboards/widgets.ex:1034
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Crashes compared"
 msgstr ""
 
-#: lib/portfolixir/dashboards/widgets.ex:1001
+#: lib/portfolixir/dashboards/widgets.ex:1027
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Data quality"
 msgstr ""
 
-#: lib/portfolixir/dashboards/widgets.ex:1002
+#: lib/portfolixir/dashboards/widgets.ex:1028
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Due"
 msgstr ""
 
-#: lib/portfolixir/dashboards/widgets.ex:1003
+#: lib/portfolixir/dashboards/widgets.ex:1029
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Off target"
 msgstr ""
 
-#: lib/portfolixir/dashboards/widgets.ex:1004
+#: lib/portfolixir/dashboards/widgets.ex:1030
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Performance"
 msgstr ""
 
-#: lib/portfolixir/dashboards/widgets.ex:1010
+#: lib/portfolixir/dashboards/widgets.ex:1036
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Sale review"
 msgstr ""
 
-#: lib/portfolixir/dashboards/widgets.ex:1006
+#: lib/portfolixir/dashboards/widgets.ex:1032
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Snapshots"
 msgstr ""
 
-#: lib/portfolixir/dashboards/widgets.ex:1005
+#: lib/portfolixir/dashboards/widgets.ex:1031
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Tops and flops"
 msgstr ""
 
-#: lib/portfolixir/dashboards/widgets.ex:1000
+#: lib/portfolixir/dashboards/widgets.ex:1026
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Total value"
@@ -19082,13 +19082,13 @@ msgctxt "widget group"
 msgid "Income and tax"
 msgstr ""
 
-#: lib/portfolixir/dashboards/widgets.ex:1016
+#: lib/portfolixir/dashboards/widgets.ex:1042
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Allocation"
 msgstr ""
 
-#: lib/portfolixir/dashboards/widgets.ex:1033
+#: lib/portfolixir/dashboards/widgets.ex:1059
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Contribution by position"
@@ -19833,7 +19833,7 @@ msgstr ""
 msgid "The securities the view holds today; a figure that needs more closes than are stored reads —. Sorted by the distance; it states where a price stands, nothing more."
 msgstr ""
 
-#: lib/portfolixir/dashboards/widgets.ex:1011
+#: lib/portfolixir/dashboards/widgets.ex:1037
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Distance to high"
@@ -19859,7 +19859,7 @@ msgstr ""
 msgid "Too few closes of the crash benchmark in this period to draw a line."
 msgstr ""
 
-#: lib/portfolixir/dashboards/widgets.ex:1012
+#: lib/portfolixir/dashboards/widgets.ex:1038
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Crash chart"
@@ -19905,7 +19905,7 @@ msgstr ""
 msgid "“several” marks a name that stands in more than one list, by its name only: nothing is added up or ranked across the crashes. Survivorship: a security that failed and was removed is in no list, so the lists read better than the market did."
 msgstr ""
 
-#: lib/portfolixir/dashboards/widgets.ex:1013
+#: lib/portfolixir/dashboards/widgets.ex:1039
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Rebounders after crashes"
@@ -20042,7 +20042,7 @@ msgctxt "dashboard template"
 msgid "as Wealth's tab today"
 msgstr ""
 
-#: lib/portfolixir/dashboards/widgets.ex:1015
+#: lib/portfolixir/dashboards/widgets.ex:1041
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Key figures line"
@@ -20064,13 +20064,13 @@ msgctxt "dashboard template"
 msgid "Snapshots"
 msgstr ""
 
-#: lib/portfolixir/dashboards/widgets.ex:1019
+#: lib/portfolixir/dashboards/widgets.ex:1045
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Comparison against a snapshot"
 msgstr ""
 
-#: lib/portfolixir/dashboards/widgets.ex:1020
+#: lib/portfolixir/dashboards/widgets.ex:1046
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Snapshot list"
@@ -20107,37 +20107,37 @@ msgctxt "dashboard template"
 msgid "Risk"
 msgstr ""
 
-#: lib/portfolixir/dashboards/widgets.ex:1028
+#: lib/portfolixir/dashboards/widgets.ex:1054
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Asset-class caps"
 msgstr ""
 
-#: lib/portfolixir/dashboards/widgets.ex:1027
+#: lib/portfolixir/dashboards/widgets.ex:1053
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Concentration risk"
 msgstr ""
 
-#: lib/portfolixir/dashboards/widgets.ex:1025
+#: lib/portfolixir/dashboards/widgets.ex:1051
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Crashes"
 msgstr ""
 
-#: lib/portfolixir/dashboards/widgets.ex:1026
+#: lib/portfolixir/dashboards/widgets.ex:1052
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Largest single names"
 msgstr ""
 
-#: lib/portfolixir/dashboards/widgets.ex:1023
+#: lib/portfolixir/dashboards/widgets.ex:1049
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Own rules"
 msgstr ""
 
-#: lib/portfolixir/dashboards/widgets.ex:1024
+#: lib/portfolixir/dashboards/widgets.ex:1050
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Portfolio metrics"
@@ -20153,7 +20153,7 @@ msgstr ""
 msgid "Each cash account of the view with its balance in its own currency, as Wealth lists them: the view valuation, GET /api/v1/valuation and GET /api/v1/views/:id/valuation, its cash_balances. A reserve or a credit line is muted: the cash quote leaves it out."
 msgstr ""
 
-#: lib/portfolixir/dashboards/widgets.ex:1035
+#: lib/portfolixir/dashboards/widgets.ex:1061
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Cash accounts"
@@ -20253,7 +20253,7 @@ msgstr ""
 msgid "The contribution read over the widget's period, GET /api/v1/performance/contribution with the period's parameters, in the base currency; Wealth's table. Positions and the remainder lines add up to the period's result."
 msgstr ""
 
-#: lib/portfolixir/dashboards/widgets.ex:1034
+#: lib/portfolixir/dashboards/widgets.ex:1060
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Positions"
@@ -20276,13 +20276,13 @@ msgstr ""
 msgid "Why the totals can differ from what is expected, as Wealth names it: positions without a price or an exchange rate, valued at a trade price or an old quote, cash without a rate, negative holdings, bonds on two scales, quotes that contradict their bookings, bookings dated before 1970. From the view valuation (GET /api/v1/valuation), the view's performance walk and the data-quality reads."
 msgstr ""
 
-#: lib/portfolixir/dashboards/widgets.ex:1032
+#: lib/portfolixir/dashboards/widgets.ex:1058
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Data notes"
 msgstr ""
 
-#: lib/portfolixir/dashboards/widgets.ex:1031
+#: lib/portfolixir/dashboards/widgets.ex:1057
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Key figures"

@@ -5,8 +5,9 @@ defmodule PortfolixirWeb.Api.V1.DashboardController do
   `PortfolixirWeb.Api.V1.DashboardJSON` from `Portfolixir.Dashboards`:
 
     * `GET /api/v1/widgets` — the catalogue: every widget kind with its
-      title, group, sizes, source routes, period rule, scope and compact
-      flag; the groups, the grid, the periods and the limits.
+      title, group, sizes, source routes, period rule, scope, compact
+      flag and full form (what its full size draws, Sprint 41 F1); the
+      groups, the grid, the periods and the limits.
     * `GET /api/v1/dashboards` — the stored dashboards in the menu's order,
       then the templates, each marked by `type`; a template is `in_menu`
       only while no dashboard is stored (§3).

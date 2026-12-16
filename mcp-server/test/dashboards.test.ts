@@ -313,6 +313,24 @@ describe("the dashboard tools", () => {
     assert.equal(putSchema.properties.dashboard.properties.layout.maxItems, 40);
   });
 
+  // User story (Sprint 41 F1; idea I67; ADR-0062's addition of 2026-12-15,
+  // point 6):
+  // As the agent the operator runs,
+  // I want list's description to name what each kind's full size draws,
+  // so that I know which form „Vergrößern“ opens without a second read.
+  //
+  // Acceptance criteria:
+  // - list's description names each kind's full_form beside its sizes.
+  // - put's size enum still lacks full: a layout never places it.
+  it("names each kind's full form in list's description", () => {
+    const description = tool(LIST)?.description ?? "";
+    assert.match(description, /sizes, full_form \(what its full size draws\)/);
+
+    const putSchema = tool(PUT)?.inputSchema as any;
+    const item = putSchema.properties.dashboard.properties.layout.items;
+    assert.ok(!item.properties.size.enum.includes("full"));
+  });
+
   // Acceptance criteria (ADR-0062 §2, §8):
   // - A stale lock_version's 409 reaches the agent as a tool error carrying
   //   the API's body: the code stale and the stored dashboard.

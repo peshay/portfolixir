@@ -93,7 +93,7 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     assert Widgets.fetch(%{"kind" => "movers"}) == :error
   end
 
-  test "the sizes are the grid's, and full is a page, not a grid size" do
+  test "the sizes are the grid's, and full is the full size, not a grid size" do
     assert Widgets.sizes() == ~w(S M L XL row full)
     assert Widgets.dimensions("S") == {:ok, {3, 2}}
     assert Widgets.dimensions("M") == {:ok, {6, 2}}
@@ -102,6 +102,53 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     assert Widgets.dimensions("full") == :error
     assert Widgets.dimensions("W") == :error
     assert Widgets.dimensions(nil) == :error
+  end
+
+  # User story (Sprint 41 F1; idea I67; ADR-0062's amendment of
+  # 2026-12-13, the addition of 2026-12-15, point 6; board 04 A):
+  # As the operator, or the agent I run, looking at a widget,
+  # I want the registry to name for every kind what its full size draws,
+  # so that „Vergrößern“ opens one known form and an agent reads which.
+  #
+  # Acceptance criteria:
+  # - Every kind has a full form, and it is one of its registered sizes:
+  #   its „Zeile“ (`row`) where it registers one, else its largest grid
+  #   size; never `full`, which stays in `sizes` for `performance` and
+  #   `bitcoin_cycle` as the catalogue answers it.
+  # - „Wertentwicklung“ opens its section, „Bitcoin-Zyklus“ its XL,
+  #   „Gesamtwert“ its L, „Fällig“ its M, „Kennzahlen des Portfolios“ its
+  #   section, „Crashes im Vergleich“ its one L.
+  # - An unknown key, an atom or another term has none.
+  test "every kind has a full form, one of its registered sizes" do
+    for kind <- Widgets.kinds() do
+      form = Widgets.full_form(kind.key)
+      assert form in kind.sizes, "#{kind.key}: #{inspect(form)} is not one of its sizes"
+      refute form == "full", kind.key
+
+      expected =
+        if "row" in kind.sizes,
+          do: "row",
+          else:
+            kind.sizes |> Enum.filter(&match?({:ok, _}, Widgets.dimensions(&1))) |> List.last()
+
+      assert form == expected, kind.key
+    end
+
+    assert Widgets.full_form("performance") == "row"
+    assert Widgets.full_form("bitcoin_cycle") == "XL"
+    assert Widgets.full_form("total_value") == "L"
+    assert Widgets.full_form("due") == "M"
+    assert Widgets.full_form("key_figures") == "row"
+    assert Widgets.full_form("crashes") == "L"
+
+    assert {:ok, %{sizes: performance}} = Widgets.fetch("performance")
+    assert {:ok, %{sizes: bitcoin_cycle}} = Widgets.fetch("bitcoin_cycle")
+    assert "full" in performance
+    assert "full" in bitcoin_cycle
+
+    assert Widgets.full_form("total_values") == nil
+    assert Widgets.full_form(:performance) == nil
+    assert Widgets.full_form(nil) == nil
   end
 
   test "the groups are the catalogue's five, in its order" do

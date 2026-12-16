@@ -22,9 +22,14 @@ defmodule Portfolixir.Dashboards.Widgets do
       section widget: the full width, 12 columns by 1 row in the stored
       grid, so validation and the arrangement treat it as any item, and
       drawn at its content's height (`height/1`), every row after it
-      starting below it. `full` is its own
-      page, reached through „Ganze Ansicht“, and never a size a layout item
-      may take.
+      starting below it. `full` is the widget's **full size**, opened in
+      place on its dashboard (ADR-0062's amendment of 2026-12-13, the
+      addition of 2026-12-15, point 6; Sprint 41 F1), no longer a page of
+      its own, and never a size a layout item may take. What the full size
+      draws is the kind's **full form** (`full_form/1`): its „Zeile“ where
+      it registers one, else its largest grid size. `full` stays in the
+      `sizes` of `performance` and `bitcoin_cycle` as the catalogue
+      answers it.
     * `source` — the one existing read it draws: the `/api/v1` route
       templates (`routes`, `GET` each), the context function behind them
       (`function`, `{module, name, arity}`) and, where the widget's figures
@@ -822,13 +827,34 @@ defmodule Portfolixir.Dashboards.Widgets do
   def fetch(key) when is_binary(key), do: Map.fetch(@by_key, key)
   def fetch(_key), do: :error
 
+  @doc """
+  What the kind `key`'s full size draws (ADR-0062's addition of
+  2026-12-15, point 6; Sprint 41 F1): its „Zeile“ (`row`) where it
+  registers one, else its largest grid size; always one of its registered
+  sizes, never `full`. `nil` for an unknown key and for anything that is
+  not a binary.
+  """
+  @spec full_form(term()) :: size() | nil
+  def full_form(key) do
+    case fetch(key) do
+      {:ok, %{sizes: sizes}} ->
+        if "row" in sizes,
+          do: "row",
+          else: sizes |> Enum.filter(&Map.has_key?(@dimensions, &1)) |> List.last()
+
+      :error ->
+        nil
+    end
+  end
+
   @doc "The sizes a kind may support: the four families, `row` and `full`."
   @spec sizes() :: [size()]
   def sizes, do: @sizes
 
   @doc """
   The width and height on the 12-column grid of a grid size, or `:error`
-  for `full` (a page, not a grid size) and anything else.
+  for `full` (the full size, opened in place, not a grid size) and
+  anything else.
   """
   @spec dimensions(term()) :: {:ok, {pos_integer(), pos_integer()}} | :error
   def dimensions(size) when is_binary(size), do: Map.fetch(@dimensions, size)

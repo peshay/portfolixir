@@ -45,6 +45,43 @@ defmodule PortfolixirWeb.Api.V1.Contract do
   # Newest first.
   @entries [
     %{
+      version: 39,
+      # Sprint 41's sprint PR. Each story of the sprint appends its own
+      # summary sentence and items between its own markers.
+      date: ~D[2026-12-16],
+      summary:
+        Enum.join(
+          [
+            # --- S41 F1 begin ---
+            "Sprint 41, F1 (idea I67; ADR-0062, amendment of 2026-12-13, the addition of " <>
+              "2026-12-15, point 6): the widget catalogue names per kind what its full " <>
+              "size draws, the full size now opening in place on the dashboard rather " <>
+              "than on a page of its own. Additive: no route changes and no field is " <>
+              "removed."
+            # --- S41 F1 end ---
+          ],
+          " "
+        ),
+      endpoints: [],
+      tools: [],
+      parameters: [
+        # --- S41 F1 begin ---
+        "GET /api/v1/widgets (portfolixir.dashboards.list), added: widgets[].full_form, " <>
+          "the size a kind's full size draws, always one of its sizes: its row where it " <>
+          "registers one (performance, contribution, key_figures, sale_review, …), else " <>
+          "its largest grid size (total_value L, bitcoin_cycle XL, due M); reworded: " <>
+          "grid.full, which said full is a page of its own, now says it is the full " <>
+          "size, opened in place and never placed on the grid. The size full stays in " <>
+          "the sizes of performance and bitcoin_cycle, and a layout still refuses it; no " <>
+          "field is removed"
+        # --- S41 F1 end ---
+      ],
+      removed_endpoints: [],
+      removed_tools: [],
+      prompts: [],
+      removed_prompts: []
+    },
+    %{
       version: 38,
       # Sprint 40's sprint PR. Each story of the sprint appends its own
       # summary sentence and items between its own markers.
