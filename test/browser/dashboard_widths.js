@@ -48,6 +48,15 @@
 //   whole, each tile its rows' height; the edit mode at 1200 and 1440 px;
 //   the short-wide window (844 x 390) with its rail.
 //
+// - the sections (Sprint 41 N1; ADR-0062's amendment of 2026-12-13, point
+//   1; board ux-design-2026-12-13-sprint41/02 A), mode "sections": on the
+//   five starters every section („Zeile“) shows the same slots, figures,
+//   rows and cells per table column at 393, 700 and 1200 px; off the grid
+//   nothing in its tile scrolls sideways or leaves it, the text floor and
+//   the 44 px targets hold, and no head's word breaks; on the grid at
+//   834 px nothing scrolls sideways. Mode "sections_attack" is its own
+//   check. The walk says how many sections and cells it compared.
+//
 // Every class in the page's own Inter and in DejaVu Sans (fonts.js): the
 // columns and the order do not depend on the font, but whether a tile
 // holds its content does.
@@ -81,6 +90,8 @@ const DASHBOARDS = args.dashboards || ["/"];
 // Lane W): „Abseits des Ziels“ L with every target inside the band, and
 // „Crash-Chart“ L and XL with too few closes in the period.
 const STATES = args.states || [];
+// The five starters, whose sections the walk holds (Sprint 41 N1).
+const SECTIONS = args.sections || [];
 
 // One column: a phone's window.
 const NARROW = [
@@ -1860,10 +1871,367 @@ async function attack(browser) {
   return caught;
 }
 
+// --- S41 N1 begin ---
+// The sections (ADR-0062's amendment of 2026-12-13, point 1; board
+// ux-design-2026-12-13-sprint41/02 A; Sprint 41 N1): a section („Zeile“)
+// is one content in every width class, as a size is. On the five starters
+// the walk reads every section tile at 393, 700 and 1200 px, in both
+// fonts, and holds that each shows the same slots, the same figures (every
+// decimal figure of its text outside a plot), the same rows and the same
+// cells per table column at the three widths. Off the grid nothing in a
+// section's tile scrolls sideways and nothing leaves it, every text is at
+// the floor and every target a thumb presses is 44 px each way (in the
+// one column every target in the tile, in the two units the tile's own);
+// on the grid at 834 px (its narrowest without the sidebar) nothing in a
+// tile scrolls sideways either. A disclosure in a section's body („Daten
+// als Tabelle“, the retired rules) is opened before each read, so what it
+// holds is held too. Every section on the five starters is compared: none
+// is excused, and the walk says how many sections and cells it compared.
+const SECTION_SIZES = ["row", "full"];
+const SECTION_WIDTHS = [
+  { width: 393, height: 852 },
+  { width: 700, height: 900 },
+  { width: 1200, height: 900 }
+];
+const SECTION_GRID = { width: 834, height: 1112 };
+// Every control a thumb presses inside a section's tile.
+const SECTION_TARGETS = "a[href], button, summary, select, input:not([type='hidden']), [role='button'], [role='tab']";
+
+// Opens every disclosure in a section's body (not the head's ⓘ and ⋯, and
+// not a column's ⓘ, a tooltip that lies over the table).
+function openSectionDetails(page) {
+  return page.evaluate((sizes) => {
+    let opened = 0;
+    for (const tile of document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget")) {
+      if (!sizes.includes(tile.dataset.size)) continue;
+      for (const d of tile.querySelectorAll("details")) {
+        if (d.closest(".widget__head, [data-role='section-info'], [data-role='widget-menu'], .metric-tooltip")) continue;
+        if (!d.open) {
+          d.open = true;
+          opened += 1;
+        }
+      }
+    }
+    return opened;
+  }, SECTION_SIZES);
+}
+
+// One read of every section tile on the page.
+function measureSections(page, { off = true } = {}) {
+  return page.evaluate(
+    ({ sizes, off, floor, targets }) => {
+      const shown = (e) => e.getClientRects().length > 0 && e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+      const clipped = (el) => {
+        for (let e = el; e && e.nodeType === 1; e = e.parentElement) {
+          const cs = getComputedStyle(e);
+          const r = e.getBoundingClientRect();
+          if (cs.overflow !== "visible" && (r.width <= 1 || r.height <= 1)) return true;
+          if (cs.clip && cs.clip !== "auto" && /rect\(\s*0(px)?[ ,]+0(px)?[ ,]+0(px)?[ ,]+0(px)?\s*\)/.test(cs.clip)) return true;
+        }
+        return false;
+      };
+      const path = (el) => {
+        const parts = [];
+        for (let e = el; e && e.nodeType === 1 && parts.length < 3; e = e.parentElement) {
+          const cls = typeof e.className === "string" && e.className.trim() ? "." + e.className.trim().split(/\s+/).slice(0, 2).join(".") : "";
+          parts.unshift(e.localName + (e.id ? "#" + e.id : "") + cls);
+          if (e.id) break;
+        }
+        return parts.join(" > ");
+      };
+      const words = (e) => (e.innerText || e.textContent || "").replace(/\s+/g, " ").trim();
+      // A cell that says something: a dash alone („—“, a column with no
+      // value for the row, as the remainder lines of „Beitrag je
+      // Position“) says nothing, at any width.
+      const said = (e) => shown(e) && words(e) !== "" && words(e) !== "—";
+      // A figure: a decimal number as the DE locale writes it (a comma and
+      // its decimals), with its sign; a plot's gutter and axis are left
+      // out, since how many of their ticks a plot draws follows its size.
+      const FIGURE = /[−+-]?\d{1,3}(?:\.\d{3})*,\d+/g;
+      const plotted = (el) => el.closest("svg, .chart-plot, .chart-frame, .chart-axis");
+      const vw = window.innerWidth;
+      const tiles = [];
+      for (const el of document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget")) {
+        if (!sizes.includes(el.dataset.size) || !shown(el)) continue;
+        const r = el.getBoundingClientRect();
+        const tile = { id: el.id, kind: el.dataset.widgetKind, size: el.dataset.size, width: r.width };
+        tile.slots = [...new Set([...el.querySelectorAll("[data-slot]")].filter(shown).map((e) => e.dataset.slot))].sort();
+        // The figures, in the order of the text.
+        const figures = [];
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const parent = node.parentElement;
+          if (!parent || !node.textContent.trim() || plotted(parent) || !shown(parent) || clipped(parent)) continue;
+          if (parent.closest(".widget__head, [data-role='widget-menu'], [data-role='section-info'], .widget__edit, .widget__sizes")) continue;
+          for (const f of node.textContent.replace(/\s+/g, " ").match(FIGURE) || []) figures.push(f.replace("−", "-"));
+        }
+        tile.figures = figures.sort();
+        tile.rows = [...el.querySelectorAll("li, tbody > tr, .widget-row:not(li)")].filter((e) => shown(e) && !e.closest(".widget__head")).length;
+        tile.cellCount = 0;
+        tile.cells = [...el.querySelectorAll("table")]
+          .filter(shown)
+          .map((table) => {
+            const counts = [];
+            for (const tr of table.querySelectorAll("tbody > tr")) {
+              if (!shown(tr)) continue;
+              [...tr.children].forEach((cell, i) => {
+                if (said(cell)) {
+                  counts[i] = (counts[i] || 0) + 1;
+                  tile.cellCount += 1;
+                }
+              });
+            }
+            return [...counts].map((n) => n || 0).join(" ");
+          })
+          .join(" | ");
+        // What scrolls sideways inside the tile: an element that keeps a
+        // sideways scroll and holds more than its width.
+        tile.scrolls = [];
+        for (const d of [el, ...el.querySelectorAll("*")]) {
+          if (d.ownerSVGElement || !shown(d)) continue;
+          const ox = getComputedStyle(d).overflowX;
+          if ((ox === "auto" || ox === "scroll") && d.scrollWidth > d.clientWidth + 1) {
+            tile.scrolls.push(path(d) + " " + d.scrollWidth + " > " + d.clientWidth + " (" + ox + ")");
+          }
+        }
+        // A table head's word broken over two lines („GE-WICH-T“): a
+        // head names its column whole, at every width.
+        tile.broken = [];
+        for (const th of el.querySelectorAll("th")) {
+          if (!shown(th) || clipped(th)) continue;
+          const walker = document.createTreeWalker(th, NodeFilter.SHOW_TEXT);
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            const text = node.textContent;
+            // A hard hyphen ends a word („All-|World“ may break there).
+            const re = /[^\s\-‐]+[-‐]?/g;
+            for (let w = re.exec(text); w; w = re.exec(text)) {
+              const range = document.createRange();
+              range.setStart(node, w.index);
+              range.setEnd(node, w.index + w[0].length);
+              const lines = new Set([...range.getClientRects()].filter((q) => q.width > 0.5).map((q) => Math.round(q.top)));
+              if (lines.size > 1) tile.broken.push(JSON.stringify(w[0]) + " in " + path(th));
+            }
+          }
+        }
+        if (off) {
+          tile.outside = [];
+          for (const d of el.querySelectorAll("*")) {
+            if (d.ownerSVGElement) continue;
+            const dr = d.getBoundingClientRect();
+            if (dr.width < 0.5 || dr.height < 0.5) continue;
+            const past = Math.max(r.left - dr.left, dr.right - r.right, dr.right - vw);
+            if (past <= 1 || !shown(d) || clipped(d)) continue;
+            if (tile.outside.length < 3) tile.outside.push(path(d) + " " + Math.round(past) + " px" + (words(d) ? " „" + words(d).slice(0, 30) + "“" : ""));
+            tile.outsideCount = (tile.outsideCount || 0) + 1;
+          }
+          tile.small = [];
+          const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+            const parent = node.parentElement;
+            const text = node.textContent.replace(/\s+/g, " ").trim();
+            if (!text || !parent || !shown(parent) || clipped(parent)) continue;
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            if ([...range.getClientRects()].every((q) => q.width <= 0.5 || q.height <= 0.5)) continue;
+            let scale = 1;
+            if (parent instanceof SVGElement && parent.getScreenCTM) {
+              const m = parent.getScreenCTM();
+              if (m) scale = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
+            }
+            const size = Math.round(parseFloat(getComputedStyle(parent).fontSize) * scale * 100) / 100;
+            if (size < floor) tile.small.push(size + " px " + JSON.stringify(text.slice(0, 30)) + " in " + path(parent));
+          }
+          tile.taps = [];
+          for (const control of el.querySelectorAll(targets)) {
+            if (control.closest(".widget__edit, .widget__sizes") || !shown(control)) continue;
+            // A control inside another (a link in a summary) is the outer's.
+            if (control.parentElement.closest(targets) && el.contains(control.parentElement.closest(targets))) continue;
+            // A box a label wraps is pressed through its label.
+            const t = control.matches("input") && control.closest("label") ? control.closest("label") : control;
+            // A link in a sentence (WCAG 2.5.8's inline exception): drawn
+            // inline in a block whose text says more than the link.
+            if (getComputedStyle(t).display === "inline") {
+              let block = t.parentElement;
+              while (block && getComputedStyle(block).display.startsWith("inline")) block = block.parentElement;
+              if (block && words(block).length > words(t).length + 1) continue;
+            }
+            const q = t.getBoundingClientRect();
+            if (q.width === 0 || q.height === 0) continue;
+            tile.taps.push({
+              own: !!t.closest(".widget__head, .widget__foot"),
+              text: (t.getAttribute("aria-label") || words(t)).slice(0, 30),
+              width: Math.round(q.width * 10) / 10,
+              height: Math.round(q.height * 10) / 10,
+              path: path(t)
+            });
+          }
+        }
+        tiles.push(tile);
+      }
+      return { vw, scrollWidth: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth), tiles };
+    },
+    { sizes: SECTION_SIZES, off, floor: FLOOR, targets: SECTION_TARGETS }
+  );
+}
+
+const sectionName = (t) => "#" + t.id + " (" + t.kind + " " + t.size + ")";
+
+// The rules off the grid (`cls`: "one column" or "two units") and on it.
+function sectionRules(m, at, cls) {
+  const errors = [];
+  if (cls !== "grid" && m.scrollWidth > m.vw + 0.5) errors.push(at + ": the page scrolls sideways (" + m.scrollWidth + " > " + m.vw + ")");
+  for (const t of m.tiles) {
+    const mine = (message) => errors.push(at + ": " + sectionName(t) + " " + message);
+    if (t.scrolls.length > 0) mine("scrolls sideways inside its tile: " + t.scrolls.slice(0, 2).join("; "));
+    if (t.broken.length > 0) mine("breaks a head's word: " + t.broken.slice(0, 2).join("; "));
+    if (cls === "grid") continue;
+    if (t.outsideCount > 0) mine("has " + t.outsideCount + " part(s) outside its tile: " + t.outside.join("; "));
+    for (const s of t.small.slice(0, 3)) mine("holds a text under " + FLOOR + " px, " + s);
+    for (const q of t.taps) {
+      if (cls === "two units" && !q.own) continue;
+      if (q.width < TAP - 0.5 || q.height < TAP - 0.5) mine("has a target under " + TAP + " px, " + q.width + " x " + q.height + ": " + JSON.stringify(q.text) + " (" + q.path + ")");
+    }
+  }
+  return errors;
+}
+
+// One content: each section's slots, figures, rows and cells, per font,
+// at the three widths; the read at 1200 px is the desk's, which the
+// others are held against. `sigs`: path → tile id → font → width → read.
+function compareSections(sigs) {
+  const errors = [];
+  let compared = 0;
+  let cells = 0;
+  const desk = SECTION_WIDTHS[SECTION_WIDTHS.length - 1].width;
+  for (const [where, tiles] of Object.entries(sigs)) {
+    for (const [id, fonts] of Object.entries(tiles)) {
+      let whole = true;
+      for (const [font, widths] of Object.entries(fonts)) {
+        const first = widths[desk];
+        if (!first || SECTION_WIDTHS.some((s) => !widths[s.width])) {
+          whole = false;
+          continue;
+        }
+        cells += first.cellCount;
+        for (const { width } of SECTION_WIDTHS) {
+          if (width === desk) continue;
+          const read = widths[width];
+          const at = where + " " + width + " px (" + font + "): #" + id + " (" + first.kind + " " + first.size + ")";
+          const then = desk + " px";
+          if (read.slots.join(" ") !== first.slots.join(" ")) errors.push(at + " shows the slots [" + read.slots.join(", ") + "], at " + then + " [" + first.slots.join(", ") + "]");
+          if (read.figures.join(" ") !== first.figures.join(" ")) {
+            const missing = first.figures.filter((f, i, all) => all.slice(0, i + 1).filter((g) => g === f).length > read.figures.filter((g) => g === f).length);
+            const extra = read.figures.filter((f, i, all) => all.slice(0, i + 1).filter((g) => g === f).length > first.figures.filter((g) => g === f).length);
+            errors.push(at + " shows " + read.figures.length + " figures, at " + then + " " + first.figures.length + " (missing " + JSON.stringify(missing.slice(0, 4)) + ", more " + JSON.stringify(extra.slice(0, 4)) + ")");
+          }
+          if (read.rows !== first.rows) errors.push(at + " shows " + read.rows + " rows, at " + then + " " + first.rows);
+          if (read.cells !== first.cells) errors.push(at + " shows the cells per column [" + read.cells + "], at " + then + " [" + first.cells + "]");
+        }
+      }
+      if (whole && Object.keys(fonts).length > 0) compared += 1;
+    }
+  }
+  return { errors, compared, cells };
+}
+
+function fileSections(sigs, where, font, width, m) {
+  for (const t of m.tiles) {
+    sigs[where] = sigs[where] || {};
+    sigs[where][t.id] = sigs[where][t.id] || {};
+    sigs[where][t.id][font] = sigs[where][t.id][font] || {};
+    sigs[where][t.id][font][width] = { kind: t.kind, size: t.size, slots: t.slots, figures: t.figures, rows: t.rows, cells: t.cells, cellCount: t.cellCount };
+  }
+}
+
+// Every starter at the three widths and on the grid at 834 px, in both
+// fonts. Answers {errors, measured}.
+async function sectionWalk(browser, starters, { hook = null } = {}) {
+  const errors = [];
+  const sigs = {};
+  const measured = { sections: 0, reads: 0, grid_reads: 0, taps: 0, texts: 0 };
+  const ctx = await browser.newContext({ viewport: SECTION_WIDTHS[0], hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  for (const where of starters) {
+    await resize(page, SECTION_WIDTHS[0]);
+    await open(page, where);
+    for (const size of [...SECTION_WIDTHS, SECTION_GRID]) {
+      await resize(page, size);
+      await openSectionDetails(page);
+      if (hook) await hook(page, size.width);
+      const cls = size.width < 600 ? "one column" : size.width < 760 ? "two units" : "grid";
+      await eachFont(page, async (font) => {
+        const m = await measureSections(page, { off: cls !== "grid" });
+        const at = where + " " + size.width + " x " + size.height + " (" + font.name + ")";
+        errors.push(...sectionRules(m, at, cls));
+        if (size !== SECTION_GRID) {
+          fileSections(sigs, where, font.name, size.width, m);
+          measured.reads += m.tiles.length;
+        } else {
+          measured.grid_reads += m.tiles.length;
+        }
+        if (cls !== "grid") measured.taps += m.tiles.reduce((n, t) => n + t.taps.length, 0);
+      });
+      if (hook) await unattack(page);
+    }
+  }
+  await leave(ctx);
+  const content = compareSections(sigs);
+  errors.push(...content.errors);
+  if (content.compared === 0) errors.push("sections: the walk compared no section");
+  measured.sections = content.compared;
+  measured.cells = content.cells;
+  return { errors, measured };
+}
+
+// The walk's own check for the sections: at 393 px a table's second column
+// hidden, a row dropped and a table given `overflow-x: auto` (drawn wider
+// than its tile), each in a section of its own; each must be named.
+async function sectionAttack(browser, starters) {
+  const victims = {};
+  const hook = async (page, width) => {
+    if (width !== 393) return;
+    const v = await attackStyle(
+      page,
+      "[data-walk-attack='column'] { display: none !important; } [data-walk-attack='row'] { display: none !important; } [data-walk-attack='scroll'] { display: block !important; overflow-x: auto !important; } [data-walk-attack='scroll'] > * { min-width: 900px !important; }",
+      (sizes) => {
+        const tiles = [...document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget")].filter((t) => sizes.includes(t.dataset.size));
+        const out = {};
+        const column = tiles.find((t) => [...t.querySelectorAll("tbody > tr > :nth-child(2)")].some((c) => c.textContent.trim()));
+        if (column) {
+          column.querySelectorAll("tbody > tr > :nth-child(2)").forEach((e) => e.setAttribute("data-walk-attack", "column"));
+          out.column = column.id;
+        }
+        const row = tiles.find((t) => t !== column && t.querySelector("li, tbody > tr, .widget-row:not(li)"));
+        if (row) {
+          row.querySelector("li, tbody > tr, .widget-row:not(li)").setAttribute("data-walk-attack", "row");
+          out.row = row.id;
+        }
+        const scroll = tiles.find((t) => t !== column && t !== row && t.querySelector("table"));
+        if (scroll) {
+          scroll.querySelector("table").setAttribute("data-walk-attack", "scroll");
+          out.scroll = scroll.id;
+        }
+        return out;
+      },
+      SECTION_SIZES
+    );
+    for (const [k, id] of Object.entries(v)) (victims[k] = victims[k] || []).push(id);
+  };
+  const result = await sectionWalk(browser, starters, { hook });
+  return { victims, errors: result.errors, measured: result.measured };
+}
+// --- S41 N1 end ---
+
 (async () => {
   const browser = await launchChromium();
   try {
-    if (mode === "attack") {
+    if (mode === "sections") {
+      const { errors, measured } = await sectionWalk(browser, SECTIONS);
+      process.stdout.write(JSON.stringify(errors.length > 0 ? { ok: false, error: errors.join("\n"), measured } : { ok: true, measured }) + "\n");
+    } else if (mode === "sections_attack") {
+      const caught = await sectionAttack(browser, SECTIONS);
+      process.stdout.write(JSON.stringify({ ok: true, caught }) + "\n");
+    } else if (mode === "attack") {
       const caught = await attack(browser);
       process.stdout.write(JSON.stringify({ ok: true, caught }) + "\n");
     } else {

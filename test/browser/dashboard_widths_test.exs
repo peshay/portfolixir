@@ -5,6 +5,10 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   # Amendment 2026-11-21, "The widget, its sizes, the compact type floor
   # and the width classes"; rewritten for ADR-0062's amendments of
   # 2026-12-08, point 3, and 2026-12-10 by Sprint 39 W1).
+  # Since Sprint 41 N1 it holds the sections of the five starters as well
+  # (ADR-0062's amendment of 2026-12-13, point 1): the other four starters
+  # are stored as the boot stores them, „Bestände“ opened with a benchmark
+  # chosen.
   # LiveViewTest renders the server's markup and applies no CSS, so the
   # class each window falls into is measured here: the test boots the
   # endpoint on a free loopback port, seeds the review seed
@@ -30,6 +34,7 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   # counts the dashboards (`Portfolixir.LockTable`).
   use PortfolixirWeb.ConnCase, async: false, group: :dashboards
 
+  import Ecto.Query, only: [from: 2]
   import ExUnit.CaptureIO
 
   alias Ecto.Adapters.SQL.Sandbox
@@ -70,6 +75,9 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     {:ok, _overview} = Dashboards.copy_template(Actor.owner_ui(), "overview", %{})
     sizes = size_dashboards!()
     states = states_dashboard!()
+    # The other four starters, stored as the boot stores them, for their
+    # sections (Sprint 41 N1).
+    sections = section_starters!()
 
     # The starters' sized tiles: „Überblick“'s, which `/` opens; the other
     # starters hold sections only.
@@ -88,7 +96,16 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
       dashboards: ["/" | Enum.map(sizes, &"/dashboards/#{&1.id}")],
       # „1d“: a day holds too few closes for the crash chart's line.
       states: ["/dashboards/#{states.id}?period=1d"],
-      sized: length(starters) + Enum.sum(Enum.map(sizes, &length(&1.layout)))
+      sized: length(starters) + Enum.sum(Enum.map(sizes, &length(&1.layout))),
+      sections: ["/" | Enum.map(sections, &section_path/1)],
+      section_count:
+        for(
+          template <- Templates.starters(),
+          item <- template.layout,
+          item["size"] in ~w(row full),
+          do: item
+        )
+        |> length()
     }
   end
 
@@ -390,7 +407,81 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     assert Enum.any?(fill["errors"], &(&1 =~ "a drift bar's fill paints")), inspect(fill)
   end
 
-  defp run!(base_url, mode, dashboards, states \\ []) do
+  # User story (ADR-0062's amendment of 2026-12-13, point 1; board
+  # ux-design-2026-12-13-sprint41/02 A; Sprint 41 N1, #1598):
+  # As the operator who reads a starter dashboard on a phone, a folding
+  # phone and the desk,
+  # I want every section to show on the phone every row, column and
+  # figure it shows at the desk, its tables as rows and nothing scrolling
+  # sideways,
+  # so that one dashboard shows the same figures on every display.
+  #
+  # Acceptance criteria:
+  # - On the five starters, every section („Zeile“) shows the same slots,
+  #   the same figures (each decimal figure of its text outside a plot),
+  #   the same rows and the same cells per table column at 393, 700 and
+  #   1200 px, in the page's Inter and in DejaVu Sans; a disclosure in its
+  #   body („Daten als Tabelle“) is opened before each read.
+  # - At 393 and 700 px nothing in a section's tile scrolls sideways and
+  #   nothing leaves it, every text is 12 px or more and every target a
+  #   thumb presses is 44 px each way (the tile's own in the two units);
+  #   at 834 px on the grid nothing in a tile scrolls sideways.
+  # - The walk says how many sections and cells it compared: every
+  #   section of the five starters, none excused.
+  test "a section is one content in the one column, the two units and the grid", %{
+    base_url: base_url,
+    sections: sections,
+    section_count: section_count
+  } do
+    result = run!(base_url, "sections", [], [], sections)
+    measured = result["measured"]
+    assert result["ok"] == true, result["error"] || inspect(result)
+    assert measured["sections"] == section_count
+    assert measured["cells"] > 0
+    assert measured["taps"] > 0
+    assert measured["grid_reads"] == 2 * section_count
+  end
+
+  # User story (the walk's own check for the sections, Sprint 41 N1):
+  # As the maintainer who trusts the walk to hold every section,
+  # I want a hidden column, a dropped row and a table that scrolls
+  # sideways drawn on the phone and seen named,
+  # so that a check that measures nothing cannot pass for one that does.
+  #
+  # Acceptance criteria:
+  # - At 393 px a table's second column hidden in one section: named
+  #   against 1200 px, in both fonts.
+  # - At 393 px a row dropped in another section: named, in both fonts.
+  # - At 393 px a table given `overflow-x: auto` and drawn wider than its
+  #   tile in a third: named as scrolling sideways.
+  test "the walk names a hidden column, a dropped row and a table that scrolls sideways in a section",
+       %{base_url: base_url, sections: sections} do
+    result = run!(base_url, "sections_attack", [], [], sections)
+    assert result["ok"] == true, inspect(result)
+    %{"victims" => victims, "errors" => errors} = result["caught"]
+
+    for key <- ~w(column row scroll), do: assert(victims[key] not in [nil, []], key)
+
+    for font <- ["Inter", "DejaVu Sans"], id <- victims["column"] do
+      assert Enum.any?(
+               errors,
+               &(&1 =~ "393 px (#{font}): ##{id} " and &1 =~ "shows the cells per column")
+             ),
+             "column #{id} #{font}"
+    end
+
+    for font <- ["Inter", "DejaVu Sans"], id <- victims["row"] do
+      assert Enum.any?(errors, &(&1 =~ "393 px (#{font}): ##{id} " and &1 =~ "rows, at 1200 px")),
+             "row #{id} #{font}"
+    end
+
+    for id <- victims["scroll"] do
+      assert Enum.any?(errors, &(&1 =~ "##{id} " and &1 =~ "scrolls sideways inside its tile")),
+             "scroll #{id}"
+    end
+  end
+
+  defp run!(base_url, mode, dashboards, states \\ [], sections \\ []) do
     {output, status} =
       System.cmd(
         "node",
@@ -400,7 +491,8 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
             base_url: base_url,
             mode: mode,
             dashboards: dashboards,
-            states: states
+            states: states,
+            sections: sections
           })
         ],
         stderr_to_stdout: true
@@ -412,6 +504,37 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     |> String.split("\n", trim: true)
     |> List.last()
     |> Jason.decode!()
+  end
+
+  # A starter's address; „Bestände“ with a benchmark chosen, so its
+  # „Wertentwicklung“ draws the benchmark's line and legend at every width
+  # (Sprint 41 N3, #1598's case of a narrow „Wertentwicklung“ without its
+  # benchmark).
+  defp section_path({"holdings", dashboard}) do
+    benchmark =
+      Repo.one(
+        from(s in Portfolixir.Catalog.Security,
+          where: s.is_benchmark,
+          order_by: s.id,
+          limit: 1,
+          select: s.id
+        )
+      )
+
+    "/dashboards/#{dashboard.id}?" <>
+      URI.encode_query(%{"benchmark[]" => "security:#{benchmark}"})
+  end
+
+  defp section_path({_key, dashboard}), do: "/dashboards/#{dashboard.id}"
+
+  # The starters after „Überblick“, each stored from its template as the
+  # boot stores it (`Portfolixir.Dashboards.Starters`), in the
+  # registry's order: their sections are the walk's (Sprint 41 N1).
+  defp section_starters! do
+    for template <- Templates.starters(), template.key != "overview" do
+      {:ok, dashboard} = Dashboards.copy_template(Actor.owner_ui(), template.key, %{})
+      {template.key, dashboard}
+    end
   end
 
   # Four size dashboards holding every registered kind in every grid size
