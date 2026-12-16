@@ -162,7 +162,7 @@ defmodule PortfolixirWeb.DashboardTradesCardCostTest do
              head: "Sale review",
              notes: [
                "Attention 1 sale with no stored rate on its close date is left out of the " <>
-                 "trades: Fernhill Energy plc. The rate backfill is under “All trades” in Cash flow."
+                 "trades: Fernhill Energy plc. The rate backfill is under “Trades” in Cash flow."
              ],
              # I1 (#1351, board ux-design-2026-11-01-sprint22/01-i1 ①): the
              # p. a. rule moved from the basis line into the heading's ⓘ.

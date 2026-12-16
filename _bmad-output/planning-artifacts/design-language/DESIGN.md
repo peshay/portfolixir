@@ -13307,8 +13307,9 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
   in both narrow classes.
 - **A note that pointed at a removed link names its page**:
   „Verkaufsrückblick“'s exclusion note ends „Das Nachladen der
-  Wechselkurse steht unter „Alle Trades“ im Cashflow“; „Tops und Flops“'
-  ⓘ line naming Wealth's other view stays.
+  Wechselkurse steht unter „Trades“ im Cashflow“, the facet's label
+  (corrected in the closing act: the facet says „Trades“, not „Alle
+  Trades“); „Tops und Flops“' ⓘ line naming Wealth's other view stays.
 
 ### Where the build differs from the boards *(each decided by its story, its reason in its commit; plan D-4)*
 
