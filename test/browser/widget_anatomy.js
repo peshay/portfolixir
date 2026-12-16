@@ -91,7 +91,8 @@ function measure(page) {
         const parts = head
           ? Array.from(
               head.querySelectorAll(
-                "[data-role='section-info'] > summary, [data-role='widget-period'], .widget__menu > summary" +
+                // Sprint 41 F2: „Vergrößern“ shares the line before ⋯.
+                "[data-role='section-info'] > summary, [data-role='widget-period'], [data-role='widget-full'], .widget__menu > summary" +
                   (wide ? ", [data-anatomy='switch']" : "")
               )
             ).filter(shown)

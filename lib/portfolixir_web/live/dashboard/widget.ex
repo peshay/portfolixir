@@ -72,6 +72,19 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   own (`:wide_slot`) or a subgrid whose children carry `figure`, `line`,
   `companions` or `body`. A part with no slot is body.
 
+  **The full size** (ADR-0062's amendment of 2026-12-13, the addition of
+  2026-12-15, point 6; board `ux-design-2026-12-13-sprint41/04` A;
+  Sprint 41 F2): „Vergrößern“ in the head of every item that is not a
+  „Zeile“, before ⋯, opens the dashboard's address with the item named
+  (`?full=<full_key>`), and the page draws that item alone
+  (`full_item/1`): over the grid's whole width, in its kind's full form
+  (`Portfolixir.Dashboards.Widgets.full_form/1`), under the period and
+  view its tile had, with „Verkleinern“ in the place of „Vergrößern“. The
+  page hands the frame both addresses on the item (`full_href`,
+  `close_href`); an item without them, in the edit mode or off a
+  dashboard, draws neither. Nothing is stored: the full size is a look,
+  not a layout.
+
   The frame draws no figure of its own: every figure is in the kind's body,
   from the kind's source read.
   """
@@ -141,6 +154,36 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   def units(["S", "S" | rest]), do: [1, 1 | units(rest)]
   def units([_size | rest]), do: [2 | units(rest)]
   def units([]), do: []
+
+  @doc """
+  The key the address names an item by at its full size (Sprint 41 F2):
+  its kind and its id suffix, `"performance"` for the first
+  „Wertentwicklung“ in the reading order, `"performance-2"` for the
+  second, as its frame's ids tell them apart.
+  """
+  @spec full_key(map()) :: String.t()
+  def full_key(%{kind: kind, uid: uid}), do: kind <> uid
+
+  @doc """
+  The item at its full size (ADR-0062's addition of 2026-12-15, point 6;
+  Sprint 41 F2): alone on the grid, at its first column and row, over the
+  12 columns, in its kind's full form (`Widgets.full_form/1`), its rows
+  that form's; its index, id suffix, scope and settings (a pinned period
+  too) kept, so it reads and draws what its tile read. `full: true` marks
+  it for the frame. `nil` for a „Zeile“, which is its full size already,
+  and for an item whose kind has no full form.
+  """
+  @spec full_item(map()) :: map() | nil
+  def full_item(%{size: "row"}), do: nil
+
+  def full_item(%{kind: kind} = item) do
+    with form when is_binary(form) <- Widgets.full_form(kind),
+         {:ok, {_w, h}} <- Widgets.dimensions(form) do
+      Map.merge(item, %{size: form, col: 1, row: 1, w: 12, h: h, units: 2, full: true})
+    else
+      _none -> nil
+    end
+  end
 
   defp registered(%{"kind" => kind, "size" => size, "col" => col, "row" => row} = item, index) do
     with {:ok, registered} <- Widgets.fetch(kind),
@@ -482,9 +525,11 @@ defmodule PortfolixirWeb.Dashboard.Widget do
         "widget--" <> String.downcase(@item.size),
         editing?(@item) && "is-editing",
         Map.get(@item, :moved) && "is-moved",
+        Map.get(@item, :full) && "is-full",
         @class
       ]}
       data-widget-kind={@item.kind}
+      data-full={if Map.get(@item, :full), do: "true"}
       data-moved={if Map.get(@item, :moved), do: "true"}
       data-size={@item.size}
       data-units={Map.get(@item, :units, 2)}
@@ -524,9 +569,17 @@ defmodule PortfolixirWeb.Dashboard.Widget do
         <div :if={@switch != []} class="widget__switch" data-anatomy="switch">
           <%= render_slot(@switch) %>
         </div>
+        <%!-- Sprint 41 F2 (board 04 A): „Vergrößern“, or at the full
+             size „Verkleinern“, before ⋯; never in the edit mode. --%>
+        <.full_control :if={not editing?(@item)} item={@item} title={@title} />
         <%!-- ADR-0062 §5: the ⋯ menu holds the pin (D5); in the edit
              mode (§7, D6) it gives way to the widget's edit controls. --%>
-        <.menu :if={not editing?(@item)} item={@item} title={@title} />
+        <.menu
+          :if={not editing?(@item)}
+          item={@item}
+          title={@title}
+          full_entry={@item.size == "S" or @switch != []}
+        />
       </div>
       <%= render_slot(@controls) %>
       <%= render_slot(@shared) %>
@@ -569,6 +622,46 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   end
 
   defp editing?(item), do: Map.get(item, :editing, false)
+
+  attr(:item, :map, required: true)
+  attr(:title, :string, required: true)
+
+  # „Vergrößern“ and „Verkleinern“ (Sprint 41 F2; board 04 A): the icon
+  # set's `:maximize` and `:minimize`, a link that patches the page to the
+  # address the page handed over on the item, named for its widget, a 44
+  # px target wherever ⋯ is one (`app.css`). Its id by the item's full key,
+  # so the page can give it the focus on the way back.
+  defp full_control(assigns) do
+    assigns =
+      assign(assigns,
+        key: Map.get(assigns.item, :uid) && full_key(assigns.item),
+        open: Map.get(assigns.item, :full_href),
+        close: Map.get(assigns.item, :close_href)
+      )
+
+    ~H"""
+    <.link
+      :if={@close}
+      patch={@close}
+      id={"widget-full-close-" <> @key}
+      class="widget__full"
+      data-role="widget-full"
+      data-full-action="close"
+      aria-label={gettext("Shrink “%{widget}”", widget: @title)}
+      title={gettext("Shrink “%{widget}”", widget: @title)}
+    ><AppShell.icon name={:minimize} size={16} /></.link>
+    <.link
+      :if={@open && is_nil(@close)}
+      patch={@open}
+      id={"widget-full-open-" <> @key}
+      class="widget__full"
+      data-role="widget-full"
+      data-full-action="open"
+      aria-label={gettext("Enlarge “%{widget}”", widget: @title)}
+      title={gettext("Enlarge “%{widget}”", widget: @title)}
+    ><AppShell.icon name={:maximize} size={16} /></.link>
+    """
+  end
 
   # In the edit mode, how many sizes the switch over the footer shows, so
   # the footer keeps room for it (the S32 closing act; board 01 ③).
@@ -712,6 +805,11 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   attr(:item, :map, required: true)
   attr(:title, :string, required: true)
 
+  attr(:full_entry, :boolean,
+    default: false,
+    doc: "„Vergrößern“ as the menu's first entry: an S tile, or a head with a switch"
+  )
+
   # The ⋯ menu (board 05 A; Sprint 32 T5, board 04 ③): whether the widget
   # follows the dashboard, and „Zeitraum festpinnen …“, which opens the top
   # bar's period menu for this widget, a pick there stored in the item's
@@ -723,12 +821,27 @@ defmodule PortfolixirWeb.Dashboard.Widget do
     ~H"""
     <details class="widget__menu" data-role="widget-menu">
       <summary
+        id={Map.get(@item, :full_href) && "widget-menu-" <> full_key(@item)}
         aria-label={gettext("Menu for “%{widget}”", widget: @title)}
         title={gettext("Menu for “%{widget}”", widget: @title)}
       >
         <span aria-hidden="true">⋯</span>
       </summary>
       <div class="widget__menu-panel">
+        <%!-- Sprint 41 F2: an S tile's head on the 12-column grid has no
+             room for „Vergrößern“ beside its title, ⓘ, mark and ⋯ (the
+             anatomy walk measured 141 px for a title's line that needs
+             155 to 185), nor has a head with a switch by touch for a
+             second 44 px target (the edit walk at 820 px: „Tops und
+             Flops“ L); there the icon yields (`app.css`) and the menu's
+             first entry opens the full size. Elsewhere both show. --%>
+        <.link
+          :if={@full_entry && Map.get(@item, :full_href)}
+          patch={@item.full_href}
+          id={"widget-full-menu-" <> full_key(@item)}
+          class="widget__menu-option"
+          data-role="menu-full"
+        ><%= gettext("Enlarge") %></.link>
         <%= cond do %>
           <% Map.get(@item, :period_state) in [nil, :none] -> %>
             <p class="widget__menu-note"><%= gettext("This widget has no period.") %></p>

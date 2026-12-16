@@ -158,6 +158,8 @@ const TAP_TARGETS = [
   "[data-role='edit-reset']",
   ".dashboard-widget [data-role='section-info'] > summary",
   ".dashboard-widget [data-role='widget-menu'] > summary",
+  // Sprint 41 F2: „Vergrößern“ in the head, a 44 px target as ⋯ is.
+  ".dashboard-widget [data-role='widget-full']",
   ".widget__foot a",
   // A widget's own switch in its head („Im Depot · Katalog“; the S39
   // closing act, finding 2 of Lane W): held in both narrow classes.
@@ -189,6 +191,7 @@ const BODY_TEXTS = [
 const TILE_TARGETS = [
   ".dashboard-widget [data-role='section-info'] > summary",
   ".dashboard-widget [data-role='widget-menu'] > summary",
+  ".dashboard-widget [data-role='widget-full']",
   ".widget__foot a",
   SWITCH_TARGET,
   ROW_LINK

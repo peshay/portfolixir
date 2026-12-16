@@ -554,7 +554,8 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
              "Result · 1Y IRR · 1Y Cash quote"
 
     assert compact(doc, "dashboard-wealth") == []
-    assert Floki.find(m, "svg") == []
+    # No chart: the head's „Vergrößern“ (Sprint 41 F2) is the one glyph.
+    assert m |> Floki.filter_out(".widget__head") |> Floki.find("svg") == []
     assert Floki.find(doc, "#dashboard-kpi-strip, [data-role^='kpi-']") == []
 
     l = wide(doc, "dashboard-wealth-2")
