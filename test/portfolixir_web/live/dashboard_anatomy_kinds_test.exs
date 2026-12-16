@@ -14,34 +14,14 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
   # dashboards share the count lock (LockTable row 30).
   use PortfolixirWeb.ConnCase, async: false, group: :dashboards
 
-  import ExUnit.CaptureIO
   import Phoenix.LiveViewTest
 
   alias Portfolixir.Actor
   alias Portfolixir.Dashboards
-
-  @seed "priv/demo/finding_surfaces_seed.exs"
-
-  # #1587: the board's reads are the reads of up to nine kinds over the
-  # whole review seed, which this file needs as it is (every kind filled).
-  # Measured on 2026-12-09 with nothing else running, `render_async`
-  # waited 0.42 to 0.68 s per board on a four-core machine; CI's runner
-  # took four of them past the two-second default at once (run
-  # 47454354725). The cause is the fixture's size, not a slow read, so the
-  # wait is sized to the fixture: fifteen times the measured worst.
-  @async_timeout 10_000
+  alias PortfolixirWeb.ReviewSeedBoard
 
   setup do
-    conflicts = Code.get_compiler_option(:ignore_module_conflict)
-    Code.put_compiler_option(:ignore_module_conflict, true)
-
-    try do
-      capture_io(fn -> Code.eval_file(@seed) end)
-    after
-      Code.put_compiler_option(:ignore_module_conflict, conflicts)
-    end
-
-    :ok
+    ReviewSeedBoard.load_seed!()
   end
 
   # The dashboard holding `items` ({kind, size}), one under the other,
@@ -57,7 +37,7 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
       Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => "Anatomie", "layout" => layout})
 
     {:ok, view, _html} = live(conn, "/dashboards/#{dashboard.id}?locale=de")
-    render_async(view, @async_timeout)
+    ReviewSeedBoard.render_board(view)
     {view, view |> render() |> Floki.parse_document!()}
   end
 
