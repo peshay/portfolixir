@@ -233,6 +233,36 @@ defmodule PortfolixirWeb.Browser.SectionRowsTest do
     assert Enum.any?(attack["errors"], &(&1 =~ "starts a line of its own")), attack["error"]
   end
 
+  # User story (Sprint 41 closing act, design critic, smaller findings c
+  # and d):
+  # As the operator reading „Bitcoin-Zyklus“ and „Allokation“,
+  # I want the cycle's security drawn as a link and the allocation's
+  # switch under its title on a phone,
+  # so that the one way to the security reads as one, and the section's
+  # switch stands where every section's does (board 02, rule 4).
+  #
+  # Acceptance criteria:
+  # - At 1200 and 393 px, on „Überblick“ and its full size of
+  #   „Bitcoin-Zyklus“, the security's link has the accent's colour and an
+  #   underline, as `.link-button`.
+  # - At 393 px, on the allocation starter, the switch's first part starts
+  #   within 1 px of the title's left edge.
+  # - The walk names how many it read; a link without its underline and a
+  #   switch set at the right are named (the walk's own check).
+  test "the cycle's security reads as a link, the allocation's switch starts under its title", %{
+    base_url: base_url,
+    sections: sections
+  } do
+    entries = ["/", "/?full=bitcoin_cycle" | sections]
+    result = run!(base_url, "lines", entries)
+    assert result["ok"] == true, result["error"] || inspect(result)
+
+    attack = run!(base_url, "lines_attack", entries)
+    assert attack["ok"] == false, inspect(attack)
+    assert Enum.any?(attack["errors"], &(&1 =~ "not drawn as an inline link")), attack["error"]
+    assert Enum.any?(attack["errors"], &(&1 =~ "px right of its title")), attack["error"]
+  end
+
   defp run!(base_url, mode, entries) do
     {output, status} =
       System.cmd(

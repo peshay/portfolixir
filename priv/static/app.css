@@ -16703,6 +16703,15 @@ a.widget__menu-option {
    link elsewhere went, and it was the widget's one way to its security):
    a target of 44 px in both narrow classes, as a tile's other body links
    are; on the grid the line keeps its height. */
+/* Drawn as the app's inline links are (`.link-button`: the accent,
+   underlined), not in its muted line's colour without a mark (the S41
+   closing act, design critic). */
+.dashboard-widget a[data-role="cycle-security"] {
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 @container dashboard (width < 720px) {
   .dashboard-widget a[data-role="cycle-security"] {
     display: inline-flex;
@@ -19155,6 +19164,16 @@ a.widget__menu-option {
   min-height: 28px;
   padding-block: 2px;
   font-size: 13px;
+}
+
+/* Under a 720 px dashboard the switch takes the line under the title, and
+   starts under it, as „Wertentwicklung“'s does (board
+   ux-design-2026-12-13-sprint41/02, rule 4; the S41 closing act, design
+   critic): at the right it stood apart from the title it belongs to. */
+@container dashboard (width < 720px) {
+  .widget-allocation-switch {
+    justify-content: flex-start;
+  }
 }
 /* --- S32 W2 end --- */
 

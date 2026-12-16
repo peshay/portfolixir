@@ -56,6 +56,14 @@
 // stands on the line of the word before it. Mode "agent_mark_attack"
 // sets every mark on a line of its own; it must be named.
 //
+// Mode "lines" (the critic's smaller findings c and d): at 1200 and
+// 393 px, „Bitcoin-Zyklus“' link to its security („Ferncoin“) is drawn as
+// the app's inline links are (`.link-button`: the accent, underlined),
+// and at 393 px „Allokation“'s switch starts under its title, as
+// „Wertentwicklung“'s does (board 02, rule 4). Mode "lines_attack" takes
+// the link's underline and sets the switch at the right; both must be
+// named.
+//
 // Prints one JSON object on stdout: {"ok": true, ...} or {"ok": false,
 // "error": "..."}; the exit status is 0 either way unless the browser
 // itself fails.
@@ -493,6 +501,70 @@ async function agentMark(browser, { attack = false } = {}) {
   return { errors, measured };
 }
 
+// „Bitcoin-Zyklus“' security links and „Allokation“'s switch, against
+// the app's inline link and the title the switch stands under.
+function lineParts(page) {
+  return page.evaluate(() => {
+    const probe = document.createElement("span");
+    probe.style.color = "var(--color-accent)";
+    document.body.appendChild(probe);
+    const accent = getComputedStyle(probe).color;
+    probe.remove();
+    const links = [...document.querySelectorAll("[data-role='dashboard-grid'] a[data-role='cycle-security']")]
+      .filter((a) => a.getClientRects().length > 0)
+      .map((a) => {
+        const style = getComputedStyle(a);
+        return { text: a.innerText.trim(), underline: style.textDecorationLine.includes("underline"), accent: style.color === accent, colour: style.color };
+      });
+    const switches = [...document.querySelectorAll("[data-role='dashboard-grid'] .widget-allocation-switch")]
+      .filter((s) => s.getClientRects().length > 0)
+      .map((s) => {
+        const first = [...s.children].find((c) => c.getClientRects().length > 0);
+        const title = s.closest(".widget__head").querySelector("h2");
+        return { tile: s.closest(".dashboard-widget").id, off: Math.round(first.getBoundingClientRect().left - title.getBoundingClientRect().left) };
+      });
+    return { links, switches };
+  });
+}
+
+async function lines(browser, { attack = false } = {}) {
+  const errors = [];
+  const measured = { links: 0, switches: 0 };
+  const ctx = await browser.newContext({ viewport: DESK, locale: "de-DE" });
+  const page = await ctx.newPage();
+  for (const entry of entries) {
+    const { label } = entryOf(entry);
+    await resize(page, DESK);
+    await open(page, entry);
+    for (const size of [DESK, PHONE]) {
+      await resize(page, size);
+      if (attack) {
+        await page.addStyleTag({
+          content:
+            "a[data-role='cycle-security'] { text-decoration: none !important; } " +
+            ".widget-allocation-switch { justify-content: flex-end !important; }"
+        });
+      }
+      const { links, switches } = await lineParts(page);
+      const at = label + " " + size.width + " px";
+      for (const l of links) {
+        measured.links += 1;
+        if (!l.underline || !l.accent) errors.push(at + ": „" + l.text + "“ (the cycle's security) is not drawn as an inline link (" + l.colour + ", underline " + l.underline + ")");
+      }
+      if (size === PHONE) {
+        for (const sw of switches) {
+          measured.switches += 1;
+          if (Math.abs(sw.off) > 1) errors.push(at + ": #" + sw.tile + "'s switch starts " + sw.off + " px right of its title");
+        }
+      }
+    }
+  }
+  await leave(ctx);
+  if (measured.links === 0) errors.push("lines: the walk read no cycle link");
+  if (measured.switches === 0) errors.push("lines: the walk read no allocation switch");
+  return { errors, measured };
+}
+
 function report({ errors: all, measured }) {
   const errors = [...new Set(all)];
   return errors.length > 0 ? { ok: false, error: errors.join("\n"), errors, measured } : { ok: true, measured };
@@ -514,6 +586,8 @@ function report({ errors: all, measured }) {
     else if (mode === "focus_attack") result = report(await focus(browser, { attack: true }));
     else if (mode === "agent_mark") result = report(await agentMark(browser));
     else if (mode === "agent_mark_attack") result = report(await agentMark(browser, { attack: true }));
+    else if (mode === "lines") result = report(await lines(browser));
+    else if (mode === "lines_attack") result = report(await lines(browser, { attack: true }));
     else throw new Error("unknown mode " + mode);
     process.stdout.write(JSON.stringify(result) + "\n");
   } catch (error) {
