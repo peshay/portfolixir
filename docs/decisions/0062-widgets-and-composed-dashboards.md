@@ -23,7 +23,11 @@ description: "Decision for idea I56 (FR-60). Every user-visible function becomes
   Amended on 2026-12-13 by the Sprint 41 planning PR (a section is one
   content in every width class; the starters „Steuern“ and „Prognosen“;
   with its additions of 2026-12-15: a widget's full size opens in place
-  and its foot leads to no other screen; see the last amendment).
+  and its foot leads to no other screen; see that amendment). Amended on
+  2026-12-17 by the Sprint 42 planning PR (what each page holds that no
+  widget draws; a form lives on its page and a widget's link opens it;
+  „Cashflow“ a sprint after „Steuern“ and „Prognosen“; see the last
+  amendment).
   To be built from Sprint 31, Lane D, the Overview first (the Sprint 31
   plan, D-4); the other screens follow screen by screen.
 - **Date:** 2026-11-21
@@ -1110,3 +1114,103 @@ widgets stand on the five starters, 25 carry a link in their foot, and
 | „Vergrößern“ opens the full size in place (6) | „ohne Vergrößern“ (board 04 B: the link goes with nothing in its place) |
 | The XL tile keeps its table beside its plot (6) | „XL auch“ |
 | „Steuern“ and „Prognosen“ in Sprint 42 (9) | „beides“ (they stay in Sprint 41, as a second stacked PR) |
+
+## Amendment: the pages listed, a form on its page, „Cashflow“ a sprint later (2026-12-17, Sprint 42 planning; idea I67, #1611)
+
+Adopted by the merge of the Sprint 42 planning PR. Point 8 of 2026-12-15
+asked for a list, per page, of what it holds that no widget draws, before
+one goes. The planning session read the seven tabs of „Vermögen“ on
+`main` (`6f1242a`, Sprint 41 merged) and opened each on the review seed
+at 393 and 1200 px. Board 01 of
+`design-language/mockups/ux-design-2026-12-17-sprint42/` draws points 3
+and 4.
+
+1. **The list.** A page holds three things a widget does not: a form or
+   another write, a remedy (a button that fetches and stores exchange
+   rates), and an address that carries a state, so that a link opens it.
+
+   | Page | Its sections | What it holds that no widget draws | So |
+   |---|---|---|---|
+   | `/portfolio`, „Bestände“ | six, each a widget kind; three the page still draws with its own markup (the key figures, „Performance“, the contribution table) | the remedy „Wechselkurse synchronisieren“, the view switcher's „Als Standard festlegen“ and the dismissal of the one-time migration notice; its address carries the period, the chart's level, tree and category, the benchmark and the view | goes, once each has a place and the address an answer |
+   | `/portfolio?tab=allocation` | two, both widget kinds | no write: targets are edited on the classification's page; its address carries the classification, the mode and the drift threshold | goes with „Bestände“, one page in the code |
+   | `/snapshots` | two, both widget kinds | the form „Neuer Snapshot“ and a snapshot's deletion; `snapshot` in its address | stays, as the form's page |
+   | `/risk` | six, all widget kinds | the rule dialog (create, a new version, rename, retire, delete), the crash benchmark, the crash windows (name, add, edit, delete); `crash`, `crash_list` and `crash_universe` in its address | stays, as the forms' page |
+   | `/tax` | two, widget kinds with Sprint 42 | the statement form (record, correct, delete), the allowance order (store, delete) and the list of stored orders; `holder` and `year` in its address | stays, as the forms' page |
+   | `/predictions` | two, widget kinds with Sprint 42 | no write; `author`, `model` and `status` in its address, a link the handbook documents | goes, once its address has an answer |
+   | `/cashflow` | eight in four facets, over five reads; none is a widget kind (`sale_review` draws the newest five trades of one of them) | the remedy „Historische Wechselkurse nachladen“ in its four exclusion notes; `tab` and the chooser of „Nach dem Verkauf“ in its address | goes after Sprint 43, once the remedy has a place and the address an answer |
+
+   The suite opens these pages from 76, 15, 25, 14, 6 and 29 test files
+   (`/portfolio` with both tabs first, then in the table's order); a file
+   may open several.
+2. **A page goes when it holds none of the three**: each section is a
+   widget, each write has its place, and its address has an answer. No
+   page does today, and **none goes with Sprint 42**. A page with a form
+   stays, as that form's page (3). `/predictions` holds no write once
+   its sections are widgets, and stays all the same: its filters are in
+   its address, the handbook documents the link
+   (`/predictions?author=agent&model=…`), and a widget's switch is
+   neither stored nor in a dashboard's address (point 2 of 2026-12-13),
+   so the link would open the report unfiltered.
+3. **A form lives on its page, and a widget's link opens it** (board
+   01 ②). ADR-0022's amendment of 2026-11-21, point 3, stands: a
+   dashboard is a reading screen and holds no form. The address names
+   the form, from a closed list: `/tax?form=statement`,
+   `/tax?form=order` and `/snapshots?form=new` open the page with that
+   form open and in view; opening writes nothing. „Ziele bearbeiten →“
+   leads to the plan's editor on the classification's page, for the tree
+   and the view the widget measures: Wealth's allocation tab, where
+   point 7 of 2026-12-15 sent it, holds no target form. „Regeln
+   bearbeiten →“ and „Vergleichen →“ arrive today and stay: the own
+   rules stand first on Risk, with „Regel anlegen“ 179 px down at
+   393 px, and the comparison is the first section of Snapshots.
+   „Erfasste Abrechnungen“ carries a link in its foot to the page for
+   its subject and year, where a statement is corrected and deleted and
+   the stored orders are listed.
+   *Why on the page:* a widget is one read (§1), and a form over a
+   dashboard would make a reading screen write, which needs a decision
+   of its own.
+4. **Point 2 of 2026-12-13: „Alle Prognosen“ carries the three filters
+   its read takes** (board 01 ①): the status, the author and the model,
+   each the widget's own and not stored, as „Kalibrierung“ carries
+   author and model. *Why:* the page filters both sections with one bar
+   above them; a widget stands for itself (points 6 and 7 of
+   2026-12-15), and with the status alone the list could not be
+   narrowed to an author as the page's can.
+5. **Point 9 of 2026-12-15 is replaced: „Steuern“ and „Prognosen“ are
+   built in Sprint 42, „Cashflow“ in Sprint 43**, and with „Cashflow“
+   „Vermögen“ leaves the menu (#1611). *Why:* counted by its lenses, as
+   the sprint workflow asks since this PR, the three tabs together come
+   to about 48 commits against the rule's about 40. And „Cashflow“ is
+   larger than #1611 says: five reads, not four („Nach dem Verkauf“ is
+   its own read, and `sale_review` draws only the newest five trades of
+   the realized read), eight sections, and a matrix of years by months in
+   four of them. On the review seed each of the four scrolls sideways in
+   its box at 393 px, and „Ein- und Auszahlungen je Periode“ at 1200 px
+   too (1,000 px of table in 922 px); „Je Position“, a table of eight
+   columns, scrolls at both. A section may not (point 1 of 2026-12-13),
+   so the matrix needs its board, which the Sprint 43 planning PR draws.
+6. **§8, the API and MCP.** Nothing beyond point 3 of 2026-12-13: the
+   catalogue lists the four kinds and the two templates. No route and no
+   payload changes.
+7. **The asks** (ADR-0043):
+
+   | Ask | Answer |
+   |---|---|
+   | The list per page (I67's second half; point 8 of 2026-12-15) | **Answered**: (1) |
+   | Where a form lives once its page's sections are widgets | **Answered**: on its page, opened by its address (3), board 01 ② |
+   | Which page goes | **Answered** by the rule (2): none with Sprint 42 |
+   | What a gone page's address answers, and whether a widget's switch can be named in a dashboard's address | **Deferred** to the planning PR of the sprint that removes the first page (Sprint 44 by the plan's order); filed as one issue after the merge, with the two asks below |
+   | Where the exchange-rate remedies and the default view live once „Vermögen“ and „Cashflow“ are gone | **Deferred**, the same issue |
+   | What a form's page sheds once its other sections are widgets | **Deferred**, the same issue; boarded before it is built |
+   | „Cashflow“ as a starter, and „Vermögen“ leaving the menu (#1611) | **Deferred** once more, to the Sprint 43 planning PR (5); the Sprint 42 plan carries the measurement |
+
+**Choices and how to flip them** (added):
+
+| Choice | Flip phrase |
+|---|---|
+| A form stays on its page, opened by its address (3) | „Formulare im Dashboard“ (a form opens over the dashboard; it needs a decision of its own and a plan) |
+| „Alle Prognosen“ with status, author and model (4) | „Liste nur mit Status“ (board 03 of 2026-12-13 as drawn) |
+| „Cashflow“ in Sprint 43 (5) | „alle drei“ (it stays in Sprint 42 as a second stacked PR, after a recut of the plan with its board) |
+| No page goes before its address has an answer (2) | „Prognosen-Seite weg“ (`/predictions` answers with the dashboard from Sprint 42 on, its filters dropped) |
+
+The flip phrase of 2026-12-15 for point 9, „beides“, is spent.

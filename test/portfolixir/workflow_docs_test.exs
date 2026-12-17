@@ -479,8 +479,8 @@ defmodule Portfolixir.WorkflowDocsTest do
   # Acceptance criteria:
   # - the sprint workflow says the session runs the gettext merge once
   #   after a lane's cherry-picks, not after each pick;
-  # - the story workflow, now twelve rules, says a change to the review
-  #   seed runs every test that loads it before its commit;
+  # - the story workflow, twelve rules with this one, says a change to the
+  #   review seed runs every test that loads it before its commit;
   # - the sprint workflow says a flaky test that cost a gate run has its
   #   fix named in its issue before the next plan, which schedules the fix
   #   for the whole class;
@@ -488,7 +488,7 @@ defmodule Portfolixir.WorkflowDocsTest do
   test "the rules Sprint 40's retrospective asked for are written with their reasons" do
     story = "docs/development/story-workflow.md" |> File.read!() |> String.replace(~r/\s+/, " ")
 
-    assert story =~ "Twelve rules for the story's own run"
+    assert story =~ "rules for the story's own run"
     assert story =~ "runs every test that loads it before its commit"
     assert story =~ "grep -l finding_surfaces_seed test/"
     assert story =~ "Sprint 40 retrospective, process finding 2"
@@ -504,6 +504,47 @@ defmodule Portfolixir.WorkflowDocsTest do
     assert workflow =~ "has its fix named in its issue before the next plan is written"
     assert workflow =~ "for the whole class of the flake"
     assert workflow =~ "Sprint 40 retrospective, process finding 3"
+  end
+
+  # User story (Sprint 42 plan, D-8):
+  # As the session that plans and builds a sprint,
+  # I want the three changes Sprint 41's retrospective asked for written
+  # into the workflows with their reasons,
+  # so that a failed gate step does not run into its own rerun on the
+  # shared test database, a walk that counts what is shown is attacked
+  # with a hidden element as well as a removed one, and a plan counts its
+  # closing act by the lenses it runs.
+  #
+  # Acceptance criteria:
+  # - the sprint workflow says the local gate run stops at its first
+  #   failing step, and a rerun starts only when no run of the session's
+  #   still uses the shared test database;
+  # - the story workflow, now thirteen rules, says a walk that counts what
+  #   is shown is attacked with an element that is hidden but present,
+  #   beside one that is removed;
+  # - the sprint workflow says the plan counts the closing act by its
+  #   lenses, one commit per expected finding and about five a lens, and
+  #   names them in their order, a gate lens before the design critic and
+  #   the UAT persona;
+  # - each names its process finding of the Sprint 41 retrospective.
+  test "the rules Sprint 41's retrospective asked for are written with their reasons" do
+    story = "docs/development/story-workflow.md" |> File.read!() |> String.replace(~r/\s+/, " ")
+
+    assert story =~ "Thirteen rules for the story's own run"
+    assert story =~ "is attacked with an element that is hidden but present"
+    assert story =~ "beside one that is removed"
+    assert story =~ "Sprint 41 retrospective, process finding 2"
+
+    workflow =
+      "docs/development/sprint-workflow.md" |> File.read!() |> String.replace(~r/\s+/, " ")
+
+    assert workflow =~ "The local gate run stops at its first failing step"
+    assert workflow =~ "no run of the session's still uses the shared test database"
+    assert workflow =~ "Sprint 41 retrospective, process finding 1"
+    assert workflow =~ "The plan counts the closing act by its lenses"
+    assert workflow =~ "one commit per expected finding, about five a lens"
+    assert workflow =~ "a gate lens before the design critic and the UAT persona"
+    assert workflow =~ "Sprint 41 retrospective, process finding 3"
   end
 
   # Acceptance criteria (ADR-0042, amendment of 2026-10-27):

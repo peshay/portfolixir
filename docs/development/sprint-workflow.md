@@ -70,6 +70,14 @@ which has no plan and no close-out.
   limit of 100 commits for "Rebase and merge" still bounds a single PR
   ([ADR-0026, amendment of 2026-11-30](../decisions/0026-epic-batch-workflow.html),
   which withdraws the owner's word of 2026-11-12 against a lower cap).
+- **The plan counts the closing act by its lenses**: one commit per
+  expected finding, about five a lens, and it names the lenses in the
+  order they run, a gate lens before the design critic and the UAT
+  persona.
+  *Why:* Sprint 41's plan counted 0.7 closing-act commits per build
+  commit and expected 17; the closing act took 27, because its lenses ran
+  after every lane was built and each batch of fixes changed what the
+  next lens saw (Sprint 41 retrospective, process finding 3).
 - **A surface a decision places is mocked on the planning PR** (see
   [UI changes are mocked first](#ui-changes-are-mocked-first)).
 - **After the merge, the planning session does the plan's registry
@@ -102,6 +110,14 @@ which has no plan and no close-out.
   retrospective records that only the tip was proven. A rule that is not
   kept protects nothing, and the push is where CI checks the same list
   (ADR-0026, amendment of 2026-11-30).
+- **The local gate run stops at its first failing step, and a rerun
+  starts only when no run of the session's still uses the shared test
+  database** (`pgrep` for the session's own `mix` runs before it starts).
+  *Why:* in Sprint 41 a gate script went on after its coveralls step had
+  failed, into the browser walks, and the rerun's coveralls started
+  beside them on the same test database: 89 and then 36 tests failed on
+  `query_canceled`, and two runs of most of an hour were lost (Sprint 41
+  retrospective, process finding 1).
 - **User-visible work is shown running after its first slice, and the
   look asks nothing.** When the first surface of a new screen or layout
   works end to end, the session posts screenshots of the running app on
