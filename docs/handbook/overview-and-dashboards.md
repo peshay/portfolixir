@@ -36,7 +36,7 @@ widget with nothing to report keeps its place with one quiet line.
 - [Copy the shipped template into a dashboard of your own, rename or delete one](#overview-page)
 - [Add, move, resize and remove widgets](/guides/widgets.html)
 - [Pin a period on a single widget, or create an own period](#overview-page)
-- [Show a widget at its full size, and back](#the-full-size)
+- [Show a widget at its full size, or open the form it links to, and back](#the-full-size)
 - [Follow a data-quality count to the securities or bookings it names](#overview-page)
 - [Ask your agent for the same figures](/guides/connect-agent.html)
 
@@ -661,7 +661,71 @@ full size already.
   the securities are gone. A link stays where it leads to what a widget
   cannot do, named for what is done there: "Edit targets →" (Allocation
   and drift), "Edit rules →" (Own rules), "New snapshot →" (Snapshot
-  list, and Snapshots while none exists), "Compare →" (Snapshots) and
-  "Check securities →" (Data quality). A row's name still opens its
+  list, and Snapshots while none exists), "Compare →" (Snapshots),
+  "Check securities →" (Data quality) and "Edit statements →" (Recorded
+  statements). Since Sprint 42 a link to a form opens that form on its
+  page, ready to fill in ([below](#the-dashboards-taxes-and-predictions-and-a-link-to-a-form)).
+  A row's name still opens its
   security, Bitcoin cycle's line names its security as a link to its
   chart, and Wealth, Risk, Snapshots and Cash flow stay in the menu.
+
+### The dashboards Taxes and Predictions, and a link to a form
+
+Sprint 42 ships two more starters (ADR-0062's amendments of 2026-12-13,
+point 2, and of 2026-12-17): Wealth's tabs Tax and Predictions as
+dashboards. The first start of the release stores each once, after
+"Risk" in the menu (Overview, Holdings, Allocation & targets, Snapshots,
+Risk, Taxes, Predictions, then yours), journaled under the system actor;
+deleted, it is not stored again. Wealth's tab bar leads "Tax" and
+"Predictions" to them. A dashboard holds no figure: nothing stored, no
+booking and no read changes with them.
+
+- **Taxes** holds **Tax-free trim budget** and **Recorded statements**,
+  **Predictions** holds **Calibration** and **All predictions**, each a
+  "Row" in the tab's order, drawn with the page's own code from the same
+  read, so its figures are the page's. Each can stand on any dashboard;
+  the [widget catalogue](/guides/widgets.html#tax-free-trim-budget) shows
+  them.
+- **A widget's own switches and filters.** The two tax widgets each carry
+  a taxpayer and a tax year in their head, opening where the Tax page
+  opens; the predictions widgets carry their filters — **Author** and
+  **Model** on Calibration, the status chips, **Author** and **Model** on
+  All predictions. A choice changes that widget alone, is kept while the
+  dashboard is open, and is never stored and not in the dashboard's
+  address. None of the four follows the dashboard's period or view: a tax
+  year is a statement's year, and a prediction belongs to no view; the
+  footer says so. The rules are on [Tax](/handbook/tax.html#the-dashboard-taxes-and-a-forms-address)
+  and [Predictions](/handbook/predictions.html#the-dashboard-predictions-and-the-pages-address).
+- **No page goes.** The Tax page stays for its forms and the stored
+  allowance orders, the Snapshots page for its form, and the Predictions
+  page for its address: the link `/predictions?author=agent&model=…` still
+  opens the report filtered, which a dashboard's address cannot carry.
+  `/tax` and `/predictions` answer as before.
+- **A link to a form opens it.** A dashboard is a reading screen and
+  holds no form, so the widget's link opens the form's page with that
+  form open:
+
+  | Link | Widget | Opens |
+  |---|---|---|
+  | "New snapshot →" | Snapshot list; Snapshots with no snapshot yet | `/snapshots?form=new`: "New snapshot" unfolded, the name field focused |
+  | "Edit targets →" | Allocation and drift | `/classifications/<tree>?view=<view>&form=plan` (`view=total` for Everything): the editor "Target plan" for the widget's tree and view, its heading focused; with no plan yet it offers "Create plan" |
+  | "Record a statement →", "Record a new statement →" | Recorded statements; Tax-free trim budget's stale note | `/tax?form=statement&holder=…&year=…`: "Record a statement" unfolded for the widget's taxpayer and year, its first field focused |
+  | "Record an allowance order →" | Recorded statements | `/tax?form=order&holder=…&year=…`: "Record an allowance order" unfolded, its first field focused |
+  | "Edit statements →" | Recorded statements | `/tax?holder=…&year=…`, where a statement is corrected or deleted from its row's menu |
+
+  On arrival the page brings the field, or the editor's heading, to the
+  top of the window below the top bar and focuses it, so the keyboard
+  starts in the form. Opening writes nothing; any other value of `form`
+  opens the page as it is.
+- **Back.** The browser's back returns to the dashboard, which reads
+  again, so what you just saved shows; a widget's own switch or filter
+  starts again where it starts. After a save the page stays where the
+  form is, as before: a statement saved shows its list (the first back
+  then reopens the empty form, the next returns to the dashboard), and a
+  snapshot made opens its comparison. The menu and the tab bar lead back
+  too.
+- **Your agent** reads the same: the catalogue (`GET /api/v1/widgets`,
+  and in `portfolixir.dashboards.list`) lists the four kinds `tax_budget`,
+  `tax_statements` (group `tax`), `prediction_calibration` and
+  `prediction_list` (group `analyses`), and the templates `taxes` and
+  `predictions`; see [API and MCP](/integration/api-and-mcp.html#dashboards-and-widgets-adr-0062).

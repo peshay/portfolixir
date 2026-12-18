@@ -1136,3 +1136,13 @@ beside the comparison's heading. Securities without a usable quote or
 exchange rate at the as-of date are **excluded and listed** in an attention
 note that leads with their count, rather than silently valued at zero. The same comparison is
 available over the [API and MCP](/integration/api-and-mcp.html).
+
+**The form has an address** (Sprint 42): `/snapshots?form=new` opens the
+page with the **New snapshot** disclosure open and its name field
+brought into view and focused, the comparison still on the newest
+snapshot. Opening writes nothing; any other value of `form` opens the
+page as it is. **New snapshot →** on the widgets **Snapshot list** and,
+while no snapshot exists, **Snapshots** leads there. Wealth's tab bar
+opens the dashboard **Snapshots**, which holds the comparison and the
+list as widgets; this page stays, as the form's page (see
+[Overview and dashboards](/handbook/overview-and-dashboards.html#the-dashboards-taxes-and-predictions-and-a-link-to-a-form)).

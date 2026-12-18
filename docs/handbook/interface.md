@@ -98,7 +98,7 @@ The full rules of this screen, as your agent and a reviewer read them. Open a se
   keeps working.
 - **All widgets** (`/widgets`, ADR-0062 §1) is the catalogue as a page:
   every widget the app has, by topic (Overview, Performance, Allocation,
-  Risk, Analyses), each with the sizes it takes as chips (S, M, L, XL,
+  Risk, Analyses, Taxes), each with the sizes it takes as chips (S, M, L, XL,
   and **Full**, the widget's full size, which opens in place on its
   dashboard) and **add ›**. **Search …** keeps the
   widgets whose name holds what you type. **add ›** asks which of your

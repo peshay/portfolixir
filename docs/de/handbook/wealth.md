@@ -1257,3 +1257,14 @@ Wertpapiere ohne verwendbaren Kurs oder Wechselkurs zum Stichtag werden in
 einem Achtung-Hinweis, der mit ihrer Anzahl beginnt, **ausgeschlossen und
 aufgeführt**, statt still mit null bewertet zu werden. Derselbe Vergleich steht über die
 [API und MCP](/integration/api-and-mcp.html) bereit.
+
+**Das Formular hat eine Adresse** (Sprint 42): `/snapshots?form=new`
+öffnet die Seite mit dem Aufklappen **Neuer Snapshot** offen und seinem
+Namensfeld im Blick und im Fokus, der Vergleich weiter auf dem neuesten
+Snapshot. Das Öffnen schreibt nichts; jeder andere Wert von `form` öffnet
+die Seite, wie sie ist. **Neuer Snapshot →** in den Widgets
+**Snapshot-Liste** und, solange es keinen Snapshot gibt, **Snapshots**
+führt dorthin. Die Tab-Leiste von Vermögen öffnet das Dashboard
+**Snapshots**, das den Vergleich und die Liste als Widgets hält; diese
+Seite bleibt, als Seite des Formulars (siehe
+[Überblick und Dashboards](/de/handbook/overview-and-dashboards.html#die-dashboards-steuern-und-prognosen-und-ein-link-zu-einem-formular)).

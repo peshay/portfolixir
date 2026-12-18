@@ -1499,3 +1499,80 @@ additions of 2026-12-15. Written from `PortfolixirWeb.DashboardLive` and
   Bestände“).
 - **No page goes** with this: „Vermögen“, „Risiko“, „Snapshots“ and
   „Cashflow“ stay in the menu, for what no widget draws.
+
+## Amendment 2026-12-18 — From a widget to its form and back *(Sprint 42 T1, T2, P1, L1 and L2, idea I67, #1358; ADR-0062's amendments of 2026-12-13, point 2, and of 2026-12-17, points 2 to 4; board 01 ① A and ② A of `mockups/ux-design-2026-12-17-sprint42/`, as adopted; plan D-6)*
+
+How a reader goes from a widget to the form it links to, and back, and
+how a widget's own switches and filters behave. The look — the links,
+the addresses, the focused element — is `DESIGN.md`'s amendment of the
+same day; the decision and its reasons are ADR-0062's amendment of
+2026-12-17, point 3. Written from `PortfolixirWeb.DashboardLive`,
+`TaxLive`, `SnapshotsLive` and `ClassificationsLive` on the sprint
+branch. It **amends** „Where a link to a form stays“ of 2026-12-16: a
+link to a form now opens the form, not only its page.
+
+### Following the link
+
+- **A dashboard holds no form.** A widget's link to one opens the form's
+  page with that form open: „Neuer Snapshot →“ opens Snapshots with
+  „Neuer Snapshot“ unfolded; „Abrechnung erfassen →“ and „Neue Abrechnung
+  erfassen →“ open Steuern with „Abrechnung erfassen“ unfolded, and
+  „Freistellungsauftrag hinterlegen →“ with that form unfolded, each for
+  the taxpayer and the year the widget shows; „Ziele bearbeiten →“ opens
+  the classification's page at the editor „Soll-Plan“ for the tree and
+  the view the widget measures.
+- **On arrival the page brings the form into the window and focuses
+  it**: its first field (the taxpayer, the institution, the snapshot's
+  name), or the editor's heading, scrolled to the top below the top bar,
+  so a keyboard or a screen reader starts in the form, not at the page's
+  top. Where the page is too short to scroll that far, the field stands
+  lower in the window, focused all the same.
+- **Opening writes nothing.** The form is empty, or prefilled as its own
+  button prefills it; nothing is stored until the operator submits it,
+  and the address alone never submits.
+- **The address names the form**, so the link can be copied, bookmarked
+  or opened in a new tab, and the browser's reload opens the form again.
+  An address naming no form the page knows opens the page as it is, with
+  no message.
+- **A page without its form in the address opens as it always did**:
+  `/tax`, `/snapshots` and the classification's page are unchanged for
+  every other way in.
+
+### Coming back
+
+- **The browser's back returns to the dashboard.** A widget's own switch
+  or filter is not stored, so the dashboard shows each where it starts;
+  its period and view come back from its address as before.
+- **After a submit the page stays where the form is**, as it always did:
+  a statement saved closes its form and shows the list for its taxpayer
+  and year (a new history entry, so the first back reopens the empty form
+  and the next returns to the dashboard); a snapshot made opens its
+  comparison with the form still unfolded (also a history entry); an
+  allowance order stored closes its form in place; a plan saved stays in
+  the editor.
+- **The menu and Wealth's tab bar lead back too**: „Steuern“ and
+  „Snapshots“ in the menu, and the tab bar's „Steuer“ and „Snapshots“,
+  open the dashboards; from the plan's editor, the menu's „Allokation &
+  Ziele“ opens the dashboard whose widget linked there.
+- **The dashboard reads again** when it opens, so a statement, a
+  snapshot or a plan just written shows in its widgets at once.
+
+### A widget's own switches and filters
+
+- **The tax widgets' taxpayer and tax year**, and **the predictions
+  widgets' status, author and model**, are each widget's own: a choice
+  changes that widget only, even beside another widget with the same
+  switch.
+- **Kept while the page is open, never stored or journaled**, and not in
+  the dashboard's address: a reload, a link or another device opens each
+  where it starts (the tax widgets where `/tax` opens, the predictions
+  widgets on every status, author and model).
+- **The widget keeps drawing its answer while a new one reads**, so the
+  chip or option just pressed stays under the pointer; a status chip
+  reads nothing, it narrows the rows already read.
+- **The tax widgets' links carry their choice**: a form opened from
+  „Erfasste Abrechnungen“ for 2024 opens for 2024.
+- **The pages keep their address**: `/predictions?author=…&model=…&status=…`
+  opens the report filtered, as the handbook documents; a dashboard
+  cannot say it, which is why the page stays (ADR-0062's amendment of
+  2026-12-17, point 2).

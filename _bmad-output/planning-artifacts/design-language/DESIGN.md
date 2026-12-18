@@ -13560,7 +13560,7 @@ are open, none resolved.
   page the same control is a pair of links that patch its address
   (`/tax?holder=…&year=…`).
 - **They open where the page opens**: the first taxpayer with a recorded
-  statement, or „Owner“ without one, and the year before today's, the
+  statement, or „Inhaber“ ("Owner" in English) without one, and the year before today's, the
   year a bank's statement covers once it is issued. The taxpayers offered
   are those with a statement; the years are the taxpayer's recorded ones,
   last year and this year.

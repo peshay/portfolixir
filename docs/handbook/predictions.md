@@ -11,7 +11,7 @@ order: 17
 
 ## What you see here
 
-The **Predictions** tab of Wealth shows how well the recorded predictions —
+The **Predictions** page shows how well the recorded predictions —
 your agent's and your own — have scored, across all securities and
 regardless of the active view. It measures how much weight a call deserves;
 it recommends nothing. Predictions are recorded over the API or MCP, not on
@@ -24,6 +24,10 @@ probability** splits the calls into five bands, **By author and model** sets
 the operator, the agent and each model side by side, and **All predictions**
 lists every call, newest first, with chips for its status.
 
+Wealth's tab "Predictions" opens the dashboard **Predictions**, which shows
+the calibration and the list as two widgets, each with its own filters.
+This page stays, so that a link to a filtered report keeps working.
+
 {% include screenshot.html name="lookup-predictions" alt="The Predictions tab with the author and model chips above the calibration figures and the list of all predictions." caption="The Brier score stands beside the reference 0.25; lower is better." %}
 
 ## What you can do
@@ -34,6 +38,7 @@ lists every call, newest first, with chips for its status.
 - [Compare the operator, the agent and each model](#predictions-how-the-recorded-calls-have-scored)
 - [Find the open calls whose resolution day has come](#predictions-how-the-recorded-calls-have-scored)
 - [Open a call's security on its Predictions tab](#predictions-how-the-recorded-calls-have-scored)
+- [Keep the calibration and the list on the dashboard Predictions](#the-dashboard-predictions-and-the-pages-address)
 
 ## How it is calculated
 
@@ -80,3 +85,30 @@ The same report is `GET /api/v1/predictions/calibration` (with `author`,
 `portfolixir.predictions.calibration`; the list is
 `GET /api/v1/predictions` and `portfolixir.predictions.list`. The page
 shows the figures those reads answer.
+
+### The dashboard Predictions, and the page's address
+
+Since Sprint 42 Wealth's tab bar leads "Predictions" to the starter
+dashboard **Predictions** (`predictions`). The first start of the release
+stores it once, after "Taxes" in the menu's Dashboards group, journaled;
+deleted, it is not stored again. It holds two widgets, each a "Row" drawn
+with this page's own code, so their figures are this page's:
+**Calibration** (`prediction_calibration`, the read
+`GET /api/v1/predictions/calibration`, its ⓘ and basis line the page's)
+and **All predictions** (`prediction_list`, `GET /api/v1/predictions`).
+They can stand on any dashboard (see the [widget
+catalogue](/guides/widgets.html#calibration)).
+
+- **Each widget has its own filters**, where this page has one bar above
+  both sections: **Calibration** carries **Author** and **Model**, **All
+  predictions** its status chips, **Author** and **Model**. A choice
+  changes that widget alone, is kept while the dashboard is open, and is
+  never stored and not in the dashboard's address; the dashboard opens
+  each widget on every author, model and status. Both take no period and
+  no view, as this page; their footer says "all securities · independent
+  of the view". The reads' `from` and `to` stay the agent's refinement.
+- **This page stays**, with its one bar and its address. The filters are
+  in the address, so the link `/predictions?author=agent&model=…` (with
+  `status=open`, `due`, `resolved` or `unresolved` for the list) still
+  opens the report filtered; a dashboard's address cannot carry a
+  widget's filter. The page writes nothing, as before.

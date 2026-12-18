@@ -11,13 +11,19 @@ order: 15
 
 ## Was du hier siehst
 
-Der Reiter **Steuern** unter Vermögen hält den Steuerteil der
+Die Seite **Steuern** hält den Steuerteil der
 Jahresabrechnung deiner Bank fest — die Verlustverrechnungstöpfe und den
 Freistellungsauftrag — und liest daraus den **steuerfreien
 Verkaufsspielraum** ab: wie viel realisierter Aktiengewinn bei dieser Bank
 noch frei von Kapitalertragsteuer ist. Die Zahlen werden aus der Abrechnung
 übernommen und nie aus deinen Buchungen berechnet; maßgeblich bleibt die
 Abrechnung, und nichts davon ist Steuerberatung.
+
+Der Reiter „Steuern“ unter Vermögen öffnet das Dashboard **Steuern**, das
+den Spielraum und die erfassten Abrechnungen als zwei Widgets zeigt, jedes
+mit seiner eigenen Person und seinem eigenen Steuerjahr. Diese Seite
+bleibt das Zuhause der Formulare: der Link eines Widgets öffnet sie mit
+dem Formular bereit zum Ausfüllen.
 
 Oben wählst du die steuerpflichtige Person und das Steuerjahr. Der
 Spielraum erscheint als Füllstandsanzeige mit dem verbleibenden Betrag,
@@ -36,6 +42,7 @@ Freistellungsauftrag hinterlegst.
 - [Den Verkaufsspielraum einer Person und eines Jahres ablesen](#steuern-erfasste-bankabrechnungen)
 - [Die Zahlen einer Abrechnung gegen ihre eigene Rechnung prüfen](#steuern-erfasste-bankabrechnungen)
 - [Eine erfasste Abrechnung korrigieren oder löschen](#steuern-erfasste-bankabrechnungen)
+- [Den Spielraum auf dem Dashboard Steuern ablesen und ein Formular von dort öffnen](#das-dashboard-steuern-und-die-adresse-eines-formulars)
 
 ## So wird gerechnet
 
@@ -161,3 +168,46 @@ Kirchensteuer wird abgelehnt.
 
 Alles auf dieser Seite ist auch über
 [API und MCP](/de/integration/api-and-mcp.html) verfügbar.
+
+### Das Dashboard Steuern, und die Adresse eines Formulars
+
+Seit Sprint 42 führt die Tab-Leiste von Vermögen „Steuern“ zum
+Start-Dashboard **Steuern** (`taxes`). Der erste Start der Version
+speichert es einmal, nach „Risiko“ in der Menügruppe Dashboards, im
+Journal; gelöscht, wird es nicht wieder gespeichert. Es hält zwei Widgets,
+jedes eine „Zeile“, gezeichnet mit dem Code dieser Seite, sodass ihre
+Zahlen die dieser Seite sind: **Steuerfreier Verkaufsspielraum**
+(`tax_budget`, die Lesung `GET /api/v1/tax/trim_budget`) und **Erfasste
+Abrechnungen** (`tax_statements`, `GET /api/v1/tax/statement_snapshots`).
+Sie können auf jedem Dashboard stehen (siehe den
+[Widget-Katalog](/de/guides/widgets.html#steuerfreier-verkaufsspielraum)).
+
+- **Jedes Widget hat seine eigene Person und sein eigenes Steuerjahr**,
+  zwei Segmentschalter in seinem Kopf, wie oben auf dieser Seite. Sie
+  öffnen, wo diese Seite ohne Adresse öffnet — die erste Person mit einer
+  erfassten Abrechnung, oder „Inhaber“ ohne eine, und das Vorjahr, das Jahr,
+  das die Abrechnung einer Bank abdeckt, sobald sie ausgestellt ist —, und
+  eine Wahl gilt, solange das Dashboard offen ist, nur für dieses Widget,
+  nie gespeichert und nicht in der Adresse des Dashboards. Der Fuß nennt
+  Jahr und Person („Steuerjahr 2025 · Owner“). Die Widgets nehmen weder
+  Zeitraum noch Ansicht: ein Steuerjahr ist das Jahr einer Abrechnung,
+  nicht der Zeitraum der oberen Leiste, der sie auf einem Jahr ohne
+  Abrechnung öffnen würde.
+- **Ein Dashboard hält kein Formular**, darum bleibt diese Seite: sie
+  erfasst, korrigiert und löscht eine Abrechnung, hinterlegt und löscht
+  einen Freistellungsauftrag und listet die hinterlegten. `/tax` und
+  `/tax?holder=…&year=…` öffnen sie wie bisher.
+- **Ihre Adresse öffnet ein Formular**: `/tax?form=statement` öffnet
+  „Abrechnung erfassen“ und `/tax?form=order` „Freistellungsauftrag
+  hinterlegen“, jeweils für `holder` und `year` der Adresse, das erste Feld
+  des Formulars unter der oberen Leiste im Blick und im Fokus. Das Öffnen
+  schreibt nichts; jeder andere Wert von `form` öffnet die Seite, wie sie
+  ist.
+- **Die Links der Widgets nutzen sie**: „Abrechnung erfassen →“ und
+  „Freistellungsauftrag hinterlegen →“ unter dem Kopf von „Erfasste
+  Abrechnungen“ und „Neue Abrechnung erfassen →“ im Hinweis des veralteten
+  Spielraums öffnen das Formular für Person und Jahr des Widgets;
+  „Abrechnungen bearbeiten →“ in seinem Fuß öffnet diese Seite für sie, wo
+  eine Abrechnung im Menü ihrer Zeile korrigiert oder gelöscht wird. Auf
+  dem Dashboard ist ein Prüfbefund seine Worte; sein Schalter ist der
+  dieser Seite.
