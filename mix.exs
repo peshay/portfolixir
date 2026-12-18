@@ -82,7 +82,7 @@ defmodule Portfolixir.MixProject do
       # SAX mode, no atom from a name, no DTD processed, and a handler that
       # stops at the first breach. Pinned exactly: a hostile-input surface
       # moves only through the maintenance lane's audit.
-      {:saxy, "== 1.7.0"},
+      {:saxy, "== 1.7.1"},
       {:telemetry_metrics, "~> 1.0"},
       {:telemetry_poller, "~> 1.0"}
     ]
