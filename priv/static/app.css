@@ -22632,6 +22632,24 @@ a.widget__menu-option {
   margin: 0;
 }
 
+/* On a dashboard a statement is no card inside the widget's card (board
+   10 D „Eine Fläche“; the anatomy walk): no frame and no rounding, the
+   statements parted by a hairline, as a list's rows are. The page keeps
+   its cards. */
+.dashboard-grid > .dashboard-widget .tax-statements {
+  gap: 0;
+}
+
+.dashboard-grid > .dashboard-widget .tax-statement {
+  border: 0;
+  border-radius: 0;
+  padding: var(--space-3) 0;
+}
+
+.dashboard-grid > .dashboard-widget .tax-statement + .tax-statement {
+  border-top: 1px solid var(--color-border);
+}
+
 /* Under a 720 px dashboard each is a 44 px target, as a section's own
    controls are (ADR-0062 §6; block „S41 N“). */
 @container dashboard (width < 720px) {
