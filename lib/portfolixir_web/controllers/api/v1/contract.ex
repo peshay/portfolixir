@@ -80,8 +80,19 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "revision's codec's order. A client that opens with the handshake (initialize, " <>
           "protocol version 2025-11-25) reads what it read before, to the byte " <>
           "(mcp-server/test/fixtures/stdio-surface.json is unchanged). The companion holds " <>
-          "no session in either revision"
+          "no session in either revision",
         # --- S42 R1 end ---
+        # --- S42 R2 begin ---
+        "GET /mcp and DELETE /mcp on the MCP companion's HTTP listener " <>
+          "(PORTFOLIXIR_MCP_TRANSPORT=http), no tool changed: answered 405 with the token, " <>
+          "where a GET held an event stream open that never carried a message and a DELETE " <>
+          "answered 200; the companion sends no message of its own and holds no session. A " <>
+          "client of the older revision reads 405 as \"no stream here\", which that revision " <>
+          "allows. The gate in front is unchanged and answers a request of either revision " <>
+          "alike, before a body is read and before a server is made: a foreign Host 403, a " <>
+          "foreign Origin 403, no or a wrong token 401, a locked source 429, a body over " <>
+          "1 MiB 413"
+        # --- S42 R2 end ---
       ],
       removed_endpoints: [],
       removed_tools: [],

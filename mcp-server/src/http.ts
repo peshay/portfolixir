@@ -1,9 +1,15 @@
 import { timingSafeEqual } from "node:crypto";
 import { STATUS_CODES } from "node:http";
 
-import express, { type Express, type NextFunction, type Request, type Response } from "express";
+import express, {
+  type Express,
+  type NextFunction,
+  type Request,
+  type RequestHandler,
+  type Response
+} from "express";
 import { toNodeHandler } from "@modelcontextprotocol/node";
-import { createMcpHandler } from "@modelcontextprotocol/server";
+import { createMcpHandler, type McpServer } from "@modelcontextprotocol/server";
 
 import { createPortfolixirMcpServer } from "./server.js";
 import type { ApiClient } from "./api-client.js";
@@ -536,6 +542,11 @@ export interface HttpAppOptions {
   allowedOrigins: string[];
   /** The tool profile (A1, #992); `full` when absent. */
   profile?: McpProfile;
+  /**
+   * Makes the server for one request; the companion's own when absent. Given
+   * only by the test that counts the servers a refused request makes.
+   */
+  serverFactory?: () => McpServer;
 }
 
 /**
@@ -581,22 +592,44 @@ function errorStatus(error: unknown): number {
   return 500;
 }
 
+/** One step of the companion's gate, named so a test can take it out. */
+export interface GateStep {
+  name: "host" | "origin" | "token" | "body";
+  handler: RequestHandler;
+}
+
 /**
- * The companion's HTTP app, without a listener. The Host guard runs first
- * (E25 S7, F22), then the Origin guard (#956), then the token gate, all
- * before any body is read (E25 S2, F19): an unauthenticated request is
- * refused without being parsed. Express runs in production mode whatever
- * NODE_ENV says, so its own last-resort handler never renders a stack trace
- * either.
+ * The gate in front of every path, in the order it runs (ADR-0002's
+ * amendment of 2026-12-18, point 2): the Host guard (E25 S7, F22), the
+ * Origin guard (#956) and the token gate with its throttle, all before any
+ * body is read (E25 S2, F19), then the body read under its limit. A request
+ * of either protocol revision meets it alike, and none reaches the MCP
+ * handler, which makes a server for it, until every step has passed it.
  */
-export function createHttpApp(options: HttpAppOptions): Express {
+export function mcpGate(options: Pick<HttpAppOptions, "allowedHosts" | "allowedOrigins" | "token">): GateStep[] {
+  return [
+    { name: "host", handler: hostGuard(options.allowedHosts) },
+    { name: "origin", handler: originGuard(options.allowedOrigins) },
+    { name: "token", handler: mcpAuthMiddleware(options.token) },
+    { name: "body", handler: express.json({ limit: MCP_BODY_LIMIT_BYTES }) }
+  ];
+}
+
+/**
+ * The companion's HTTP app, without a listener: the gate (`mcpGate`), then
+ * the MCP handler on /mcp. An unauthenticated request is refused without
+ * being parsed and without a server being made. Express runs in production
+ * mode whatever NODE_ENV says, so its own last-resort handler never renders
+ * a stack trace either. `gate` is the gate's steps, given only by the test
+ * that attacks it.
+ */
+export function createHttpApp(options: HttpAppOptions, gate: GateStep[] = mcpGate(options)): Express {
   const app = express();
   app.set("env", "production");
 
-  app.use(hostGuard(options.allowedHosts));
-  app.use(originGuard(options.allowedOrigins));
-  app.use(mcpAuthMiddleware(options.token));
-  app.use(express.json({ limit: MCP_BODY_LIMIT_BYTES }));
+  for (const step of gate) {
+    app.use(step.handler);
+  }
 
   // Both revisions from one definition (Sprint 42 R1; ADR-0002's amendment
   // of 2026-12-18, points 1 and 2): the SDK's handler answers a request of
@@ -604,8 +637,13 @@ export function createHttpApp(options: HttpAppOptions): Express {
   // statelessly, each with a server the factory makes for that request
   // alone, after the gate above has passed it. It checks no host, origin or
   // token itself; the transport's own host check went with the transport.
+  // A GET or a DELETE, which opened a stream or ended a session in the
+  // older revision, is answered 405: the companion sends no message of its
+  // own and holds no session (point 3).
+  const factory =
+    options.serverFactory ?? (() => createPortfolixirMcpServer(options.client, { profile: options.profile }));
   const handler = toNodeHandler(
-    createMcpHandler(() => createPortfolixirMcpServer(options.client, { profile: options.profile }), {
+    createMcpHandler(factory, {
       maxRequestBodySize: MCP_BODY_LIMIT_BYTES,
       logger: MCP_HANDLER_LOGGER
     }),

@@ -372,8 +372,9 @@ describe("MCP HTTP security helpers", () => {
     assert.equal(throttle.check("10.0.0.5", now).locked, true);
   });
 
-  // Issue #761: the SDK's DNS-rebinding protection is fed the names this
-  // listener actually answers under.
+  // Issue #761: the Host guard is fed the names this listener actually
+  // answers under (the SDK's own DNS-rebinding check, which read the same
+  // list, went with its transport in Sprint 42 R1).
   //
   // #956: exact by name and port, as the guides say. The loopback names (the
   // IPv6 one in brackets, as a Host header writes it) and the bound address
@@ -759,14 +760,15 @@ describe("MCP HTTP transport", () => {
   // As an operator who binds the companion to an IPv6 address,
   // I want a request under the Host of the URL the companion prints to reach
   // the MCP server,
-  // so that neither the companion's Host guard nor the SDK's refuses it.
+  // so that the companion's Host guard does not refuse it (the SDK's own
+  // check went in Sprint 42 R1).
   //
   // Acceptance criteria:
   // - With the lists of an IPv6 bind, a request under `[address]:port` with
   //   the matching origin and the token reaches the MCP server; the bare form
   //   `address:port` is refused 403. (The app listens on IPv4 loopback here;
   //   the lists are what is under test.)
-  it("lets a request under an IPv6 bind's own Host through both Host checks", async () => {
+  it("lets a request under an IPv6 bind's own Host through the Host guard", async () => {
     await withApp(
       async (_base, port) => {
         const headers = {
@@ -796,14 +798,14 @@ describe("MCP HTTP transport", () => {
   // PORTFOLIXIR_MCP_ALLOWED_HOSTS or PORTFOLIXIR_MCP_HOST (`MCP.Example.LAN`),
   // I want a browser's request under that name, which it sends in lower case,
   // to reach the MCP server,
-  // so that the companion's own Host guard, which ignores case, and the SDK's
-  // check, which compares exactly, give the same answer.
+  // so that the companion's own Host guard, which ignores case, lets it
+  // through (the SDK's check, which compared exactly, went in Sprint 42 R1).
   //
   // Acceptance criteria:
   // - The allowed hosts hold a configured name in lower case, a bare one and
   //   one with its own port alike, and so does a bound host name.
   // - A request under the lower-case name with its origin and the token is
-  //   answered 200 by the MCP server, through both Host checks.
+  //   answered 200 by the MCP server, through the Host guard.
   it("answers a configured name with capitals under its lower-case Host", async () => {
     await withApp(
       async (_base, port) => {
