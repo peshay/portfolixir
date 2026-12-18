@@ -22648,6 +22648,19 @@ a.widget__menu-option {
   margin: 0;
 }
 
+/* Drawn as the foot's links are, the accent and the weight, as board 01 ③
+   draws them (the first slice found them in the text's colour). */
+.tax-statements__forms > a {
+  color: var(--color-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.tax-statements__forms > a:hover,
+.tax-statements__forms > a:focus-visible {
+  text-decoration: underline;
+}
+
 /* On a dashboard a statement is no card inside the widget's card (board
    10 D „Eine Fläche“; the anatomy walk): no frame and no rounding, the
    statements parted by a hairline, as a list's rows are. The page keeps
