@@ -517,7 +517,9 @@ defmodule PortfolixirWeb.AppShell do
     "/portfolio" => "holdings",
     "/portfolio?tab=allocation" => "allocation_targets",
     "/snapshots" => "snapshots",
-    "/risk" => "risk"
+    "/risk" => "risk",
+    # Sprint 42 T3 (ADR-0062's amendment of 2026-12-13, point 2).
+    "/tax" => "taxes"
   }
 
   defp starter_tab(%{href: href} = tab, dashboards) do

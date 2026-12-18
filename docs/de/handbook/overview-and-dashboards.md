@@ -27,7 +27,8 @@ Widget folgt.
 
 Die Menügruppe „Dashboards“ führt zuerst den Überblick und die
 Start-Dashboards aus den Tabs von Vermögen — Bestände, Allokation & Ziele,
-Snapshots und Risiko —, danach deine eigenen Dashboards. Ein Widget, das
+Snapshots, Risiko und Steuern —, danach deine eigenen Dashboards. Ein
+Widget, das
 nichts zu melden hat, behält seinen Platz mit einer ruhigen Zeile.
 
 {% include screenshot.html name="lookup-overview-and-dashboards" alt="Das Dashboard „Überblick“: die Leiste mit Ansicht und Zeitraum über einem Raster von Widgets, oben Gesamtwert und Datenqualität, weiter unten Fällig und Snapshots" caption="Die Leiste oben legt die Ansicht und den Zeitraum fest, die jedes Widget liest." %}
@@ -341,11 +342,12 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   Releases, neben „Überblick“ (auch auf einer Instanz, die schon
   Dashboards hat), und gehört danach dir; gelöscht, wird es nicht wieder
   gespeichert. **Im Menü folgen die Start-Dashboards auf „Überblick“**:
-  Überblick, Bestände, Allokation & Ziele, Snapshots, Risiko, dann die
-  Dashboards, die du angelegt hast (Sprint 32 W5). **Die Tab-Leiste von
-  Vermögen** führt Bestände, Allokation & Ziele, Snapshots und Risiko zu
-  ihren Dashboards, sobald sie gespeichert sind; Cashflow, Steuer und
-  Prognosen behalten ihre Seiten, und Vermögen bleibt unter „Entdecken“
+  Überblick, Bestände, Allokation & Ziele, Snapshots, Risiko, Steuern
+  (Sprint 42), dann die Dashboards, die du angelegt hast (Sprint 32 W5).
+  **Die Tab-Leiste von Vermögen** führt Bestände, Allokation & Ziele,
+  Snapshots, Risiko und Steuer zu ihren Dashboards, sobald sie
+  gespeichert sind; Cashflow und Prognosen behalten ihre Seiten, und
+  Vermögen bleibt unter „Entdecken“
   für das, was kein Widget zeichnet; seit Sprint 41 führt der Fuß keines
   Widgets dorthin, denn die ganze Ansicht eines Widgets ist seine eigene
   [volle Größe](#die-volle-größe).

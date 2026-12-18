@@ -46,8 +46,9 @@ defmodule Portfolixir.LockRace.DashboardStartersRaceTest do
   defp seeds, do: Seed |> Repo.all() |> Enum.map(& &1.template_key) |> Enum.sort()
 
   # The starters of this release: „Überblick“ and, since Sprint 32 W2 to
-  # W4, „Bestände“, „Allokation & Ziele“, „Snapshots“ and „Risiko“.
-  @starters ~w(overview holdings allocation_targets snapshots risk)
+  # W4, „Bestände“, „Allokation & Ziele“, „Snapshots“ and „Risiko“; since
+  # Sprint 42 T3 „Steuern“.
+  @starters ~w(overview holdings allocation_targets snapshots risk taxes)
 
   # User story:
   # As the operator whose instance starts twice at once (a restart while

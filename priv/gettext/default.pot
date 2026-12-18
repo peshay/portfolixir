@@ -86,7 +86,7 @@ msgstr ""
 msgid "Currency"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:786
+#: lib/portfolixir_web/components/app_shell.ex:788
 #, elixir-autogen
 msgid "Dark"
 msgstr ""
@@ -142,8 +142,8 @@ msgstr ""
 msgid "Display preferences"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:927
-#: lib/portfolixir_web/components/app_shell.ex:928
+#: lib/portfolixir_web/components/app_shell.ex:929
+#: lib/portfolixir_web/components/app_shell.ex:930
 #: lib/portfolixir_web/live/portfolio_live.ex:2293
 #: lib/portfolixir_web/live/portfolio_live.ex:2294
 #: lib/portfolixir_web/live/securities_live.ex:1136
@@ -152,7 +152,7 @@ msgstr ""
 msgid "Dismiss"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:814
+#: lib/portfolixir_web/components/app_shell.ex:816
 #, elixir-autogen
 msgid "English"
 msgstr ""
@@ -173,7 +173,7 @@ msgstr ""
 msgid "Fees"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:813
+#: lib/portfolixir_web/components/app_shell.ex:815
 #, elixir-autogen
 msgid "German"
 msgstr ""
@@ -194,7 +194,7 @@ msgstr ""
 msgid "Language"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:785
+#: lib/portfolixir_web/components/app_shell.ex:787
 #, elixir-autogen
 msgid "Light"
 msgstr ""
@@ -212,7 +212,7 @@ msgstr ""
 msgid "Accent color"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:794
+#: lib/portfolixir_web/components/app_shell.ex:796
 #, elixir-autogen
 msgid "Coral"
 msgstr ""
@@ -227,12 +227,12 @@ msgstr ""
 msgid "Workflow path"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:793
+#: lib/portfolixir_web/components/app_shell.ex:795
 #, elixir-autogen
 msgid "Teal"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:792
+#: lib/portfolixir_web/components/app_shell.ex:794
 #, elixir-autogen
 msgid "Violet"
 msgstr ""
@@ -331,7 +331,7 @@ msgid "Review current holdings"
 msgstr ""
 
 #: lib/portfolixir_web/components/app_shell.ex:287
-#: lib/portfolixir_web/components/app_shell.ex:637
+#: lib/portfolixir_web/components/app_shell.ex:639
 #: lib/portfolixir_web/live/dashboard/widgets/crash_windows.ex:101
 #: lib/portfolixir_web/live/dashboard/widgets/crashes.ex:201
 #: lib/portfolixir_web/live/dashboard/widgets/key_figures.ex:238
@@ -394,7 +394,7 @@ msgstr ""
 msgid "Select security"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:784
+#: lib/portfolixir_web/components/app_shell.ex:786
 #: lib/portfolixir_web/live/journal/row.ex:71
 #, elixir-autogen
 msgid "System"
@@ -433,7 +433,7 @@ msgstr ""
 msgid "Transaction recorded"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:668
+#: lib/portfolixir_web/components/app_shell.ex:670
 #: lib/portfolixir_web/live/dashboard_live.ex:5968
 #: lib/portfolixir_web/live/securities/bond_strip.ex:332
 #: lib/portfolixir_web/live/securities_live.ex:1911
@@ -469,7 +469,7 @@ msgstr ""
 msgid "Asset class"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:692
+#: lib/portfolixir_web/components/app_shell.ex:694
 #: lib/portfolixir_web/live/classifications_live.ex:289
 #: lib/portfolixir_web/live/classifications_live.ex:651
 #: lib/portfolixir_web/live/classifications_live.ex:659
@@ -487,7 +487,7 @@ msgstr ""
 msgid "Dividends"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:546
+#: lib/portfolixir_web/components/app_shell.ex:548
 #: lib/portfolixir_web/live/securities_live.ex:4656
 #, elixir-autogen, elixir-format
 msgid "Holdings"
@@ -1167,7 +1167,7 @@ msgstr ""
 msgid "ISIN copied"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:1236
+#: lib/portfolixir_web/components/app_shell.ex:1238
 #: lib/portfolixir_web/live/portfolio_accounts_live.ex:606
 #, elixir-autogen, elixir-format
 msgid "Actions for %{row}"
@@ -1785,7 +1785,7 @@ msgstr ""
 msgid "Fee"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:569
+#: lib/portfolixir_web/components/app_shell.ex:571
 #: lib/portfolixir_web/live/income_live.ex:1402
 #: lib/portfolixir_web/live/tax_live.ex:451
 #: lib/portfolixir_web/transaction_kind_label.ex:24
@@ -3106,7 +3106,7 @@ msgstr ""
 msgid "Toggle the category's securities"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:675
+#: lib/portfolixir_web/components/app_shell.ex:677
 #: lib/portfolixir_web/live/buckets_live.ex:314
 #: lib/portfolixir_web/live/imports_live.ex:3155
 #: lib/portfolixir_web/live/imports_live.ex:3181
@@ -3115,17 +3115,17 @@ msgstr ""
 msgid "Accounts & depots"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:552
+#: lib/portfolixir_web/components/app_shell.ex:554
 #, elixir-autogen, elixir-format
 msgid "Allocation & targets"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:592
+#: lib/portfolixir_web/components/app_shell.ex:594
 #, elixir-autogen, elixir-format
 msgid "History"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:597
+#: lib/portfolixir_web/components/app_shell.ex:599
 #: lib/portfolixir_web/live/journal/row.ex:70
 #: lib/portfolixir_web/live/portfolio_accounts_live.ex:1660
 #, elixir-autogen, elixir-format
@@ -3137,7 +3137,7 @@ msgstr ""
 msgid "Section tabs"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:630
+#: lib/portfolixir_web/components/app_shell.ex:632
 #: lib/portfolixir_web/live/portfolio_live.ex:1638
 #: lib/portfolixir_web/live/portfolio_live.ex:1641
 #: lib/portfolixir_web/live/portfolio_live.ex:1654
@@ -3582,7 +3582,7 @@ msgstr ""
 msgid "The new tag could not be created."
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:685
+#: lib/portfolixir_web/components/app_shell.ex:687
 #: lib/portfolixir_web/components/view_switcher.ex:94
 #: lib/portfolixir_web/live/buckets_live.ex:65
 #: lib/portfolixir_web/live/buckets_live.ex:82
@@ -3858,7 +3858,7 @@ msgstr ""
 msgid "Scope"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:564
+#: lib/portfolixir_web/components/app_shell.ex:566
 #: lib/portfolixir_web/live/snapshots_live.ex:225
 #: lib/portfolixir_web/live/snapshots_live.ex:228
 #: lib/portfolixir_web/live/snapshots_live.ex:241
@@ -5053,19 +5053,19 @@ msgid_plural "%{count} without an asset class"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/components/app_shell.ex:1284
+#: lib/portfolixir_web/components/app_shell.ex:1286
 #, elixir-autogen, elixir-format
 msgctxt "data-note severity"
 msgid "Attention"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:1283
+#: lib/portfolixir_web/components/app_shell.ex:1285
 #, elixir-autogen, elixir-format
 msgctxt "data-note severity"
 msgid "Note"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:1285
+#: lib/portfolixir_web/components/app_shell.ex:1287
 #, elixir-autogen, elixir-format
 msgctxt "data-note severity"
 msgid "Problem"
@@ -5310,7 +5310,7 @@ msgstr ""
 msgid "Accumulated dividends and interest through %{year}"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:558
+#: lib/portfolixir_web/components/app_shell.ex:560
 #: lib/portfolixir_web/live/income_live.ex:266
 #: lib/portfolixir_web/live/income_live.ex:1803
 #, elixir-autogen, elixir-format
@@ -5739,7 +5739,7 @@ msgstr ""
 msgid "Retracts #%{id}"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:573
+#: lib/portfolixir_web/components/app_shell.ex:575
 #: lib/portfolixir_web/live/risk_live.ex:144
 #: lib/portfolixir_web/live/securities/predictions_tab.ex:203
 #: lib/portfolixir_web/live/securities_live.ex:3969
@@ -6222,7 +6222,7 @@ msgstr[1] ""
 msgid "no exchange rate"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:1270
+#: lib/portfolixir_web/components/app_shell.ex:1272
 #, elixir-autogen, elixir-format
 msgctxt "price freshness"
 msgid "stale"
@@ -9729,26 +9729,26 @@ msgstr ""
 msgid "%{field} contains invisible characters (%{characters})"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:1128
+#: lib/portfolixir_web/components/app_shell.ex:1130
 #, elixir-autogen, elixir-format
 msgid "The text contains %{count} invisible character."
 msgid_plural "The text contains %{count} invisible characters."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/components/app_shell.ex:1136
+#: lib/portfolixir_web/components/app_shell.ex:1138
 #, elixir-autogen, elixir-format
 msgid "The name contains %{count} invisible character."
 msgid_plural "The name contains %{count} invisible characters."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/components/app_shell.ex:1158
+#: lib/portfolixir_web/components/app_shell.ex:1160
 #, elixir-autogen, elixir-format
 msgid "Text with the characters made visible"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:1159
+#: lib/portfolixir_web/components/app_shell.ex:1161
 #, elixir-autogen, elixir-format
 msgid "Name with the characters made visible"
 msgstr ""
@@ -10826,7 +10826,7 @@ msgstr ""
 msgid "“%{name}” was merged into %{target} meanwhile; the list is reloaded."
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:1144
+#: lib/portfolixir_web/components/app_shell.ex:1146
 #, elixir-autogen, elixir-format
 msgid "A former name contains %{count} invisible character."
 msgid_plural "A former name contains %{count} invisible characters."
@@ -10847,14 +10847,14 @@ msgid_plural "An import that writes one of them exactly so keeps booking to this
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/components/app_shell.ex:1152
+#: lib/portfolixir_web/components/app_shell.ex:1154
 #, elixir-autogen, elixir-format
 msgid "Former names contain %{count} invisible character."
 msgid_plural "Former names contain %{count} invisible characters."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/components/app_shell.ex:1160
+#: lib/portfolixir_web/components/app_shell.ex:1162
 #, elixir-autogen, elixir-format
 msgid "Names with the characters made visible"
 msgstr ""
@@ -13865,30 +13865,30 @@ msgid_plural "%{count} securities match."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/components/app_shell.ex:954
+#: lib/portfolixir_web/components/app_shell.ex:956
 #: lib/portfolixir_web/live/sale_hindsight_section.ex:557
 #, elixir-autogen, elixir-format
 msgid "About this section"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:1025
+#: lib/portfolixir_web/components/app_shell.ex:1027
 #, elixir-autogen, elixir-format
 msgctxt "data-note clamp"
 msgid "less"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:1024
+#: lib/portfolixir_web/components/app_shell.ex:1026
 #, elixir-autogen, elixir-format
 msgctxt "data-note clamp"
 msgid "more"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:1072
+#: lib/portfolixir_web/components/app_shell.ex:1074
 #, elixir-autogen, elixir-format
 msgid "Show details"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:1062
+#: lib/portfolixir_web/components/app_shell.ex:1064
 #, elixir-autogen, elixir-format
 msgctxt "data-note fold"
 msgid "%{count} Attention"
@@ -13896,7 +13896,7 @@ msgid_plural "%{count} Attention"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/components/app_shell.ex:1067
+#: lib/portfolixir_web/components/app_shell.ex:1069
 #, elixir-autogen, elixir-format
 msgctxt "data-note fold"
 msgid "%{count} Note"
@@ -14039,7 +14039,7 @@ msgstr ""
 msgid "Not in the total: %{counts}."
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:1072
+#: lib/portfolixir_web/components/app_shell.ex:1074
 #, elixir-autogen, elixir-format
 msgid "Hide details"
 msgstr ""
@@ -14292,7 +14292,7 @@ msgstr[1] ""
 msgid "Actor"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:701
+#: lib/portfolixir_web/components/app_shell.ex:703
 #: lib/portfolixir_web/live/journal_live.ex:230
 #, elixir-autogen, elixir-format
 msgid "Audit journal"
@@ -14952,7 +14952,7 @@ msgstr ""
 msgid "Outperforms %{rate} a year by %{date}"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:579
+#: lib/portfolixir_web/components/app_shell.ex:581
 #: lib/portfolixir_web/live/predictions_live.ex:114
 #: lib/portfolixir_web/live/securities/predictions_tab.ex:95
 #: lib/portfolixir_web/live/securities_live.ex:4665
@@ -16331,7 +16331,7 @@ msgid "New per security"
 msgstr ""
 
 #: lib/portfolixir_web/components/app_shell.ex:296
-#: lib/portfolixir_web/components/app_shell.ex:646
+#: lib/portfolixir_web/components/app_shell.ex:648
 #: lib/portfolixir_web/live/news_live.ex:245
 #: lib/portfolixir_web/live/securities_live.ex:4661
 #, elixir-autogen, elixir-format
@@ -18530,7 +18530,7 @@ msgctxt "widget kind"
 msgid "Total value"
 msgstr ""
 
-#: lib/portfolixir/dashboards/templates.ex:272
+#: lib/portfolixir/dashboards/templates.ex:294
 #, elixir-autogen, elixir-format
 msgctxt "dashboard template"
 msgid "Overview"
@@ -18596,7 +18596,7 @@ msgstr ""
 msgid "Scope: %{name}"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:718
+#: lib/portfolixir_web/components/app_shell.ex:720
 #: lib/portfolixir_web/live/dashboard_live.ex:3265
 #, elixir-autogen, elixir-format
 msgid "Template"
@@ -18958,7 +18958,7 @@ msgstr ""
 msgid "Add %{widget} to a dashboard"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:654
+#: lib/portfolixir_web/components/app_shell.ex:656
 #: lib/portfolixir_web/live/dashboard_live.ex:3021
 #: lib/portfolixir_web/live/widgets_live.ex:161
 #, elixir-autogen, elixir-format
@@ -18990,7 +18990,7 @@ msgstr ""
 msgid "It is placed at the first free place; arrange it on the dashboard."
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:738
+#: lib/portfolixir_web/components/app_shell.ex:740
 #: lib/portfolixir_web/live/new_dashboard_live.ex:175
 #: lib/portfolixir_web/live/widgets_live.ex:286
 #, elixir-autogen, elixir-format
@@ -19107,17 +19107,17 @@ msgstr ""
 
 #: lib/portfolixir_web/components/app_shell.ex:278
 #: lib/portfolixir_web/components/app_shell.ex:354
-#: lib/portfolixir_web/components/app_shell.ex:620
+#: lib/portfolixir_web/components/app_shell.ex:622
 #, elixir-autogen, elixir-format
 msgid "Dashboards"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:625
+#: lib/portfolixir_web/components/app_shell.ex:627
 #, elixir-autogen, elixir-format
 msgid "Discover"
 msgstr ""
 
-#: lib/portfolixir_web/components/app_shell.ex:662
+#: lib/portfolixir_web/components/app_shell.ex:664
 #, elixir-autogen, elixir-format
 msgid "Maintenance"
 msgstr ""
@@ -19752,7 +19752,7 @@ msgstr ""
 msgid "Themes"
 msgstr ""
 
-#: lib/portfolixir/dashboards/templates.ex:294
+#: lib/portfolixir/dashboards/templates.ex:319
 #, elixir-autogen, elixir-format
 msgctxt "dashboard template"
 msgid "as today's start page"
@@ -19875,25 +19875,25 @@ msgctxt "widget kind"
 msgid "Rebounders after crashes"
 msgstr ""
 
-#: lib/portfolixir/dashboards/templates.ex:273
+#: lib/portfolixir/dashboards/templates.ex:295
 #, elixir-autogen, elixir-format
 msgctxt "dashboard template"
 msgid "Crypto Lover"
 msgstr ""
 
-#: lib/portfolixir/dashboards/templates.ex:274
+#: lib/portfolixir/dashboards/templates.ex:296
 #, elixir-autogen, elixir-format
 msgctxt "dashboard template"
 msgid "Pullbacks"
 msgstr ""
 
-#: lib/portfolixir/dashboards/templates.ex:300
+#: lib/portfolixir/dashboards/templates.ex:325
 #, elixir-autogen, elixir-format
 msgctxt "dashboard template"
 msgid "cycle, halving, a crypto view"
 msgstr ""
 
-#: lib/portfolixir/dashboards/templates.ex:303
+#: lib/portfolixir/dashboards/templates.ex:328
 #, elixir-autogen, elixir-format
 msgctxt "dashboard template"
 msgid "the falls compared, short tops and flops, rebounders"
@@ -19914,7 +19914,7 @@ msgstr ""
 msgid "column %{col}, row %{row}"
 msgstr ""
 
-#: lib/portfolixir/dashboards/templates.ex:334
+#: lib/portfolixir/dashboards/templates.ex:364
 #, elixir-autogen, elixir-format
 msgctxt "dashboard template scope"
 msgid "Crypto"
@@ -19992,15 +19992,16 @@ msgstr ""
 msgid "The total incl. cash and the cash quote of the view valuation, GET /api/v1/valuation; the TTWROR of the performance read over the widget's period, GET /api/v1/performance; both in the first portfolio's base currency."
 msgstr ""
 
-#: lib/portfolixir/dashboards/templates.ex:279
+#: lib/portfolixir/dashboards/templates.ex:301
 #, elixir-autogen, elixir-format
 msgctxt "dashboard template"
 msgid "Allocation & targets"
 msgstr ""
 
-#: lib/portfolixir/dashboards/templates.ex:307
-#: lib/portfolixir/dashboards/templates.ex:312
-#: lib/portfolixir/dashboards/templates.ex:317
+#: lib/portfolixir/dashboards/templates.ex:332
+#: lib/portfolixir/dashboards/templates.ex:337
+#: lib/portfolixir/dashboards/templates.ex:342
+#: lib/portfolixir/dashboards/templates.ex:347
 #, elixir-autogen, elixir-format
 msgctxt "dashboard template"
 msgid "as Wealth's tab today"
@@ -20023,7 +20024,7 @@ msgstr ""
 msgid "The snapshots of GET /api/v1/snapshots, newest as-of date first: each one's name, scope and as-of date. A name picks the snapshot this dashboard compares; a snapshot is made and deleted on the Snapshots page."
 msgstr ""
 
-#: lib/portfolixir/dashboards/templates.ex:282
+#: lib/portfolixir/dashboards/templates.ex:304
 #, elixir-autogen, elixir-format
 msgctxt "dashboard template"
 msgid "Snapshots"
@@ -20066,7 +20067,7 @@ msgstr ""
 msgid "The Herfindahl index of the single names' weights on the steerable basis, from 0 to 10,000, with the lens's bands."
 msgstr ""
 
-#: lib/portfolixir/dashboards/templates.ex:285
+#: lib/portfolixir/dashboards/templates.ex:307
 #, elixir-autogen, elixir-format
 msgctxt "dashboard template"
 msgid "Risk"
@@ -20256,13 +20257,13 @@ msgstr ""
 msgid "The view's daily walk over the widget's period, as Wealth's chart reads it: GET /api/v1/performance, at a level GET /api/v1/performance/bands, the benchmarks GET /api/v1/performance/benchmark (bought once, from the period's start or from its first close where that is later)."
 msgstr ""
 
-#: lib/portfolixir/dashboards/templates.ex:276
+#: lib/portfolixir/dashboards/templates.ex:298
 #, elixir-autogen, elixir-format
 msgctxt "dashboard template"
 msgid "Holdings"
 msgstr ""
 
-#: lib/portfolixir/dashboards/templates.ex:296
+#: lib/portfolixir/dashboards/templates.ex:321
 #, elixir-autogen, elixir-format
 msgctxt "dashboard template"
 msgid "as Wealth › Holdings"
@@ -21187,4 +21188,10 @@ msgstr ""
 #, elixir-autogen, elixir-format
 msgctxt "widget kind"
 msgid "Calibration"
+msgstr ""
+
+#: lib/portfolixir/dashboards/templates.ex:310
+#, elixir-autogen, elixir-format
+msgctxt "dashboard template"
+msgid "Taxes"
 msgstr ""

@@ -49,10 +49,50 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
     assert newest["endpoints"] != [] or newest["tools"] != [] or
              newest["parameters"] != []
 
-    # Sprint 42's first PR (version 40): the companion speaks the
-    # protocol's revision 2026-07-28 beside the older handshake (R1; ADR-0002,
-    # amendment of 2026-12-18, point 5). No endpoint and no tool, as entry
-    # 23 recorded the move to the SDK's v2.
+    # Sprint 42's second PR (version 41): the catalogue lists four kinds
+    # more, the group „Steuern“ and the starters' templates (ADR-0062,
+    # amendments of 2026-12-13, points 2 and 3, and of 2026-12-17, point
+    # 6). Additive: no endpoint, no tool, no field removed.
+    assert newest["version"] == 41
+    assert newest["date"] == "2026-12-18"
+    assert newest["endpoints"] == [] and newest["tools"] == []
+    assert newest["removed_endpoints"] == [] and newest["removed_tools"] == []
+
+    # --- S42 T3 begin ---
+    # T3: the starter „Steuern“ (`taxes`), the kinds it and „Prognosen“
+    # draw, and the group `tax`.
+    assert newest["summary"] =~ "Sprint 42, T3 (ADR-0062, amendments of 2026-12-13, "
+    assert newest["summary"] =~ "no field is removed"
+
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(
+                 &1,
+                 "GET /api/v1/widgets (portfolixir.dashboards.list), added: "
+               ) and
+                 Enum.all?(
+                   ~w(tax_budget tax_statements prediction_calibration prediction_list),
+                   fn kind -> &1 =~ kind end
+                 ) and &1 =~ "groups[] tax" and &1 =~ "no field is removed")
+           )
+
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(
+                 &1,
+                 "GET /api/v1/dashboards and GET /api/v1/dashboards/template:<key> " <>
+                   "(portfolixir.dashboards.list, portfolixir.dashboards.get), added: "
+               ) and &1 =~ "taxes" and &1 =~ "after risk")
+           )
+
+    # --- S42 T3 end ---
+
+    # Sprint 42's first PR (version 40), found by version from the second
+    # PR on: the companion speaks the protocol's revision 2026-07-28
+    # beside the older handshake (R1; ADR-0002, amendment of 2026-12-18,
+    # point 5). No endpoint and no tool, as entry 23 recorded the move to
+    # the SDK's v2.
+    newest = Enum.find(data["entries"], &(&1["version"] == 40))
     assert newest["version"] == 40
     assert newest["date"] == "2026-12-18"
     assert newest["endpoints"] == [] and newest["tools"] == []

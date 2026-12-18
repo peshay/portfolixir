@@ -140,6 +140,25 @@ defmodule Portfolixir.Dashboards.Templates do
 
   # --- S32 W4 end ---
 
+  # --- S42 T3 begin ---
+  # „Steuern“ (ADR-0062's amendment of 2026-12-13, point 2, and of
+  # 2026-12-17, point 5; board ux-design-2026-12-13-sprint41/03 A; Sprint
+  # 42 T3): Wealth's tab as a starter, after „Risiko“, its two sections in
+  # the tab's order, each in the size „Zeile“ — the tax-free sale
+  # headroom, then the recorded statements. The forms stay on the page.
+  @taxes %{
+    key: "taxes",
+    title: "Taxes",
+    starter: true,
+    asks_scope: false,
+    layout: [
+      %{"kind" => "tax_budget", "size" => "row", "col" => 1, "row" => 1, "settings" => %{}},
+      %{"kind" => "tax_statements", "size" => "row", "col" => 1, "row" => 2, "settings" => %{}}
+    ]
+  }
+
+  # --- S42 T3 end ---
+
   # --- S32 S5 begin ---
   # The themes (I61; board 03 ①; Sprint 32 S5), offered in the gallery
   # beside the starters, never stored by the boot.
@@ -215,6 +234,9 @@ defmodule Portfolixir.Dashboards.Templates do
     # --- S32 W4 begin ---
     @risk,
     # --- S32 W4 end ---
+    # --- S42 T3 begin ---
+    @taxes,
+    # --- S42 T3 end ---
     @krypto_lover,
     @pullbacks
   ]
@@ -284,6 +306,9 @@ defmodule Portfolixir.Dashboards.Templates do
   # --- S32 W4 begin ---
   def title("risk"), do: pgettext("dashboard template", "Risk")
   # --- S32 W4 end ---
+  # --- S42 T3 begin ---
+  def title("taxes"), do: pgettext("dashboard template", "Taxes")
+  # --- S42 T3 end ---
   def title(_key), do: nil
 
   @doc """
@@ -317,6 +342,11 @@ defmodule Portfolixir.Dashboards.Templates do
   def subtitle("risk"), do: pgettext("dashboard template", "as Wealth's tab today")
 
   # --- S32 W4 end ---
+
+  # --- S42 T3 begin ---
+  def subtitle("taxes"), do: pgettext("dashboard template", "as Wealth's tab today")
+
+  # --- S42 T3 end ---
 
   def subtitle(_key), do: nil
 
