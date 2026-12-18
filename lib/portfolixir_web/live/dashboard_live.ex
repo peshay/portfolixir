@@ -106,6 +106,10 @@ defmodule PortfolixirWeb.DashboardLive do
   alias PortfolixirWeb.Dashboard.Widgets.OwnRules, as: OwnRulesWidget
   alias PortfolixirWeb.Dashboard.Widgets.Performance, as: PerformanceWidget
   alias PortfolixirWeb.Dashboard.Widgets.PerformanceSection
+  # --- S42 P1 begin ---
+  alias PortfolixirWeb.Dashboard.Widgets.PredictionCalibration, as: PredictionCalibrationWidget
+  alias PortfolixirWeb.Dashboard.Widgets.PredictionList, as: PredictionListWidget
+  # --- S42 P1 end ---
   alias PortfolixirWeb.Dashboard.Widgets.Positions, as: PositionsWidget
   alias PortfolixirWeb.Dashboard.Widgets.Rebounders, as: ReboundersWidget
   alias PortfolixirWeb.Dashboard.Widgets.RiskLens, as: RiskLensWidget
@@ -1061,8 +1065,20 @@ defmodule PortfolixirWeb.DashboardLive do
         # --- S42 T1 end ---
         # --- S42 T2 begin ---
         # The statements by `%{holder, year}`.
-        tax_statements: %{}
+        tax_statements: %{},
         # --- S42 T2 end ---
+        # --- S42 P1 begin ---
+        # The predictions widgets' own filters by the item (its kind and id
+        # suffix, `Widget.full_key/1`), the page's state, never stored; the
+        # calibration reads by `{author, model}`, the lists by the same.
+        prediction_filters: %{},
+        prediction_calibrations: %{},
+        prediction_lists: %{},
+        # The filters each widget last drew an answer for, by the item: the
+        # answer it keeps drawing while the next one reads, so its chips,
+        # and the one just pressed, stay in place.
+        prediction_shown: %{}
+        # --- S42 P1 end ---
       )
 
   defp start_widget_reads(%{assigns: %{transactions_count: 0}} = socket), do: socket
@@ -1186,7 +1202,52 @@ defmodule PortfolixirWeb.DashboardLive do
     |> start_tax_sections(items)
 
     # --- S42 T1 end ---
+    # --- S42 P1 begin ---
+    |> start_prediction_sections(items)
+
+    # --- S42 P1 end ---
   end
+
+  # --- S42 P1 begin ---
+  # Sprint 42 P1 (ADR-0062's amendments of 2026-12-13, point 2, and
+  # 2026-12-17, point 4): the sections of Wealth's tab „Prognosen“. Each
+  # widget reads under its own author and model, so two widgets on the
+  # same filters draw one answer; a status narrows the list's answer
+  # without reading again (`PredictionList.select/3`).
+  @prediction_kinds ~w(prediction_calibration prediction_list)
+
+  defp start_prediction_sections(socket, items) do
+    subjects = fn kind, name ->
+      for item <- items, item.kind == kind, uniq: true do
+        filters = prediction_filters(socket.assigns, item)
+        key = {filters.author, filters.model}
+        {{name, key}, key}
+      end
+    end
+
+    socket
+    |> start_each(
+      subjects.("prediction_calibration", :prediction_calibration),
+      :prediction_calibrations,
+      fn {author, model} -> PredictionCalibrationWidget.read(%{author: author, model: model}) end
+    )
+    |> start_each(
+      subjects.("prediction_list", :prediction_list),
+      :prediction_lists,
+      fn {author, model} -> PredictionListWidget.read(%{author: author, model: model}) end
+    )
+  end
+
+  # A predictions widget's filters: as switched on this page, else none.
+  defp prediction_filters(assigns, item),
+    do:
+      Map.get(
+        assigns[:prediction_filters] || %{},
+        Widget.full_key(item),
+        PredictionListWidget.no_filters()
+      )
+
+  # --- S42 P1 end ---
 
   # --- S42 T1 begin ---
   # Sprint 42 T1 (ADR-0062's amendment of 2026-12-13, point 2, A): the
@@ -1676,6 +1737,15 @@ defmodule PortfolixirWeb.DashboardLive do
     do: update(socket, :tax_statements, &Map.put(&1, key, section_answer(result)))
 
   # --- S32 W4 end ---
+
+  # --- S42 P1 begin ---
+  defp land({:prediction_calibration, _key}, key, result, socket),
+    do: update(socket, :prediction_calibrations, &Map.put(&1, key, section_answer(result)))
+
+  defp land({:prediction_list, _key}, key, result, socket),
+    do: update(socket, :prediction_lists, &Map.put(&1, key, section_answer(result)))
+
+  # --- S42 P1 end ---
 
   # --- S32 W1 begin ---
   defp land({:section, _kind, _scope, _slot}, key, result, socket) do
@@ -2434,7 +2504,87 @@ defmodule PortfolixirWeb.DashboardLive do
 
   # --- S32 W1 end ---
 
+  # --- S42 P1 begin ---
+  # A filter of „Kalibrierung“ or „Alle Prognosen“, for the widget named by
+  # its kind and id suffix: the author, the model (a click on the pressed
+  # one clears it) or, in the list, the status. The page's state, read
+  # again where the author or the model changed, never stored; a widget
+  # the page does not hold, a field the kind has not, or a value outside
+  # the closed lists changes nothing.
+  def handle_event(
+        "prediction_filter",
+        %{"kind" => kind, "item" => uid, "field" => field, "value" => value},
+        socket
+      )
+      when kind in @prediction_kinds and is_binary(uid) and is_binary(value) do
+    with %{} = item <-
+           Enum.find(socket.assigns.items, &(&1.kind == kind and &1.uid == uid)),
+         shown = prediction_filters(socket.assigns, item),
+         {:ok, filters} <- put_prediction_filter(shown, kind, field, value) do
+      {:noreply,
+       socket
+       |> update(:prediction_shown, &keep_shown(&1, socket.assigns, item, shown))
+       |> update(:prediction_filters, &Map.put(&1, Widget.full_key(item), filters))
+       |> start_widget_reads()}
+    else
+      _none -> {:noreply, socket}
+    end
+  end
+
+  # --- S42 P1 end ---
+
   def handle_event(_event, _params, socket), do: {:noreply, socket}
+
+  # --- S42 P1 begin ---
+  defp put_prediction_filter(filters, _kind, "author", value),
+    do: {:ok, %{filters | author: PredictionCalibrationWidget.author(value)}}
+
+  defp put_prediction_filter(filters, _kind, "model", value) do
+    case PredictionCalibrationWidget.model(value) do
+      nil when value != "" -> :error
+      model when model == filters.model -> {:ok, %{filters | model: nil}}
+      model -> {:ok, %{filters | model: model}}
+    end
+  end
+
+  defp put_prediction_filter(filters, "prediction_list", "status", value) do
+    case PredictionListWidget.status(value) do
+      nil when value != "" -> :error
+      status -> {:ok, %{filters | status: status}}
+    end
+  end
+
+  defp put_prediction_filter(_filters, _kind, _field, _value), do: :error
+
+  # The filters whose answer the widget draws until its next one lands:
+  # those it drew, while their answer is in.
+  defp keep_shown(shown, assigns, item, filters) do
+    if is_map(Map.get(prediction_answers(assigns, item.kind), {filters.author, filters.model})),
+      do: Map.put(shown, Widget.full_key(item), filters),
+      else: shown
+  end
+
+  defp prediction_answers(assigns, "prediction_calibration"), do: assigns.prediction_calibrations
+  defp prediction_answers(assigns, "prediction_list"), do: assigns.prediction_lists
+
+  # The widget's answer for its filters, else, while that one reads, the
+  # one it drew before (`keep_shown/4`).
+  defp prediction_card(assigns, item, filters) do
+    answers = prediction_answers(assigns, item.kind)
+
+    case Map.fetch(answers, {filters.author, filters.model}) do
+      {:ok, card} ->
+        card
+
+      :error ->
+        case Map.get(assigns.prediction_shown, Widget.full_key(item)) do
+          %{author: author, model: model} -> Map.get(answers, {author, model})
+          nil -> nil
+        end
+    end
+  end
+
+  # --- S42 P1 end ---
 
   # --- S32 W2 begin ---
   # The „Allokation“ widget a control names by its id suffix, or nil.
@@ -3460,6 +3610,12 @@ defmodule PortfolixirWeb.DashboardLive do
       :holdings_columns,
       :column_picker_open?,
       :performance_sections,
+      # --- S42 P1 begin ---
+      :prediction_filters,
+      :prediction_calibrations,
+      :prediction_lists,
+      :prediction_shown,
+      # --- S42 P1 end ---
       # Sprint 42 T1.
       :tax_scopes,
       :tax_default,
@@ -4109,6 +4265,32 @@ defmodule PortfolixirWeb.DashboardLive do
   end
 
   # --- S32 W3 end ---
+
+  # --- S42 P1 begin ---
+  # The section widgets of Wealth's tab „Prognosen“ (Sprint 42 P1), each
+  # drawn by the module the page draws its section with, under its own
+  # filters.
+  defp widget(%{item: %{kind: "prediction_calibration"} = item} = assigns) do
+    filters = prediction_filters(assigns, item)
+
+    assigns = assign(assigns, filters: filters, card: prediction_card(assigns, item, filters))
+
+    ~H"""
+    <PredictionCalibrationWidget.widget item={@item} card={@card} filters={@filters} />
+    """
+  end
+
+  defp widget(%{item: %{kind: "prediction_list"} = item} = assigns) do
+    filters = prediction_filters(assigns, item)
+
+    assigns = assign(assigns, filters: filters, card: prediction_card(assigns, item, filters))
+
+    ~H"""
+    <PredictionListWidget.widget item={@item} card={@card} filters={@filters} />
+    """
+  end
+
+  # --- S42 P1 end ---
 
   # --- S32 W4 begin ---
   # The section widgets of Wealth's tab „Risiko“ (Sprint 32 W4), each

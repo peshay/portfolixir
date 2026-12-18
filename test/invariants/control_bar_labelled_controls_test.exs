@@ -126,9 +126,11 @@ defmodule Portfolixir.Invariants.ControlBarLabelledControlsTest do
       labelled: false,
       reason: @no_visible_label
     },
+    # Sprint 42 P1: the list's status chips moved with the page's section
+    # „Alle Prognosen“ to its section widget, which the page draws it with.
     %{
-      file: "live/predictions_live.ex",
-      match: ~s(id="prediction-status-chips"),
+      file: "live/dashboard/widgets/prediction_list.ex",
+      match: ~s(data-role="prediction-status-chips"),
       labelled: false,
       reason: @no_visible_label
     },

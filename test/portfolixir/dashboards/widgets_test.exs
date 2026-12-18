@@ -54,7 +54,10 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     # Sprint 42 T1: the sections of the tab „Steuern“, in a group of
     # their own.
     "tax_budget" => {~w(row), "tax", "Steuerfreier Verkaufsspielraum"},
-    "tax_statements" => {~w(row), "tax", "Erfasste Abrechnungen"}
+    "tax_statements" => {~w(row), "tax", "Erfasste Abrechnungen"},
+    # Sprint 42 P1: the sections of Wealth's tab „Prognosen“.
+    "prediction_calibration" => {~w(row), "analyses", "Kalibrierung"},
+    "prediction_list" => {~w(row), "analyses", "Alle Prognosen"}
   }
 
   # User story:
@@ -82,7 +85,7 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
                                 key_figures crash_section top_holdings concentration
                                 asset_class_limits wealth_key_figures data_notes
                                 contribution positions cash_accounts tax_budget
-                                tax_statements)
+                                tax_statements prediction_calibration prediction_list)
 
     for {key, {sizes, group, _german}} <- @slice do
       assert {:ok, kind} = Widgets.fetch(key)

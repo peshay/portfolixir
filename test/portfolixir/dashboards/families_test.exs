@@ -130,7 +130,10 @@ defmodule Portfolixir.Dashboards.FamiliesTest do
              "cash_accounts" => ~w(S row),
              # Sprint 42 T1: the sections of „Steuern“.
              "tax_budget" => ~w(row),
-             "tax_statements" => ~w(row)
+             "tax_statements" => ~w(row),
+             # Sprint 42 P1: the sections of „Prognosen“.
+             "prediction_calibration" => ~w(row),
+             "prediction_list" => ~w(row)
            } == Map.new(Widgets.kinds(), &{&1.key, &1.sizes})
 
     area = fn size ->
