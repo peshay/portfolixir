@@ -49,8 +49,33 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
     assert newest["endpoints"] != [] or newest["tools"] != [] or
              newest["parameters"] != []
 
-    # Sprint 41's sprint PR (version 39). Each story appends its own items
-    # between its own markers.
+    # Sprint 42's first PR (version 40): the companion speaks the
+    # protocol's revision 2026-07-28 beside the older handshake (R1; ADR-0002,
+    # amendment of 2026-12-18, point 5). No endpoint and no tool, as entry
+    # 23 recorded the move to the SDK's v2.
+    assert newest["version"] == 40
+    assert newest["date"] == "2026-12-18"
+    assert newest["endpoints"] == [] and newest["tools"] == []
+
+    # --- S42 R1 begin ---
+    assert newest["summary"] =~ "Sprint 42, R1 (ADR-0002, amendment of 2026-12-18): "
+    assert newest["summary"] =~ "2026-07-28"
+    assert newest["summary"] =~ "2025-11-25"
+
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(
+                 &1,
+                 "The MCP companion, over stdio and HTTP, no tool changed: "
+               ) and
+                 &1 =~ "server/discover" and &1 =~ "stdio-surface.json")
+           )
+
+    # --- S42 R1 end ---
+
+    # Sprint 41's sprint PR (version 39), found by version from Sprint 42
+    # on. Each story appended its own items between its own markers.
+    newest = Enum.find(data["entries"], &(&1["version"] == 39))
     assert newest["version"] == 39
     assert newest["date"] == "2026-12-16"
 

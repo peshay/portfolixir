@@ -429,17 +429,22 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
          "CallToolResult",
          "Tool",
          "GetPromptResult",
-         "Prompt"
+         "Prompt",
+         "createMcpHandler"
        ],
        "the MCP server object, which answers on a transport and dials nothing, and the " <>
          "protocol's result types and error type it answers with, the prompts' (Sprint 17 " <>
-         "A4) among them; SDK v2 (#1115)"},
+         "A4) among them; SDK v2 (#1115); and the handler that serves both protocol " <>
+         "revisions behind the companion's own inbound listener, answering requests and " <>
+         "dialling nothing (Sprint 42 R1)"},
     "@modelcontextprotocol/server/stdio" =>
-      {["StdioServerTransport"], "the stdio transport: the agent's own process pipes"},
+      {["serveStdio"],
+       "the stdio entry for both protocol revisions: the agent's own process pipes " <>
+         "(Sprint 42 R1)"},
     "@modelcontextprotocol/node" =>
-      {["NodeStreamableHTTPServerTransport"],
-       "the HTTP transport behind the companion's own inbound listener; SDK v2's Node " <>
-         "adapter (#1115)"},
+      {["toNodeHandler"],
+       "SDK v2's Node adapter, which hands the companion's own inbound listener's " <>
+         "requests to the MCP handler (#1115; Sprint 42 R1)"},
     "express" => {:all, "the companion's inbound HTTP listener (#761)"},
     "zod" => {:all, "the tools' input schemas"},
     "node:crypto" => {:all, "the constant-time bearer-token compare"},

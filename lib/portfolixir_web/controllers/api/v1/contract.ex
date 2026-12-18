@@ -45,6 +45,50 @@ defmodule PortfolixirWeb.Api.V1.Contract do
   # Newest first.
   @entries [
     %{
+      version: 40,
+      # Sprint 42's first PR: the companion speaks the protocol's current
+      # revision beside the older handshake (ADR-0002, amendment of
+      # 2026-12-18). No endpoint and no tool, as entry 23 recorded the move
+      # to the SDK's v2.
+      date: ~D[2026-12-18],
+      summary:
+        Enum.join(
+          [
+            # --- S42 R1 begin ---
+            "Sprint 42, R1 (ADR-0002, amendment of 2026-12-18): the MCP companion " <>
+              "speaks the Model Context Protocol's revision 2026-07-28 to a client that " <>
+              "negotiates it, beside the handshake of 2025-11-25, which a client that opens " <>
+              "with it reads as before, over stdio and over HTTP, from one definition of its " <>
+              "tools, prompts and instructions (MCP SDK server 2.6.0, node 2.1.3). No tool's " <>
+              "name, schema, hint or answer changes, and no route."
+            # --- S42 R1 end ---
+          ],
+          " "
+        ),
+      endpoints: [],
+      tools: [],
+      parameters: [
+        # --- S42 R1 begin ---
+        "The MCP companion, over stdio and HTTP, no tool changed: a client that " <>
+          "negotiates the protocol's revision 2026-07-28 (it asks server/discover first, " <>
+          "and every request carries the revision and the client's capabilities in its " <>
+          "_meta) is answered in it: server/discover names the revision, the capabilities " <>
+          "(tools, prompts), the instructions and the server's name, where it answered " <>
+          "\"Method not found\"; tools/list, prompts/list, tools/call and prompts/get " <>
+          "answer what the handshake answers under the same profile, each result carrying " <>
+          "the server's name in its _meta as the revision asks, a schema's keys in the " <>
+          "revision's codec's order. A client that opens with the handshake (initialize, " <>
+          "protocol version 2025-11-25) reads what it read before, to the byte " <>
+          "(mcp-server/test/fixtures/stdio-surface.json is unchanged). The companion holds " <>
+          "no session in either revision"
+        # --- S42 R1 end ---
+      ],
+      removed_endpoints: [],
+      removed_tools: [],
+      prompts: [],
+      removed_prompts: []
+    },
+    %{
       version: 39,
       # Sprint 41's sprint PR. Each story of the sprint appends its own
       # summary sentence and items between its own markers.
