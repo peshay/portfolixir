@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { StdioServerTransport } from "@modelcontextprotocol/server/stdio";
+import { serveStdio } from "@modelcontextprotocol/server/stdio";
 
 import { createApiClient } from "./api-client.js";
 import { apiLinkWarning } from "./api-link.js";
@@ -96,8 +96,14 @@ if (transport === "http") {
     process.exit(1);
   }
 } else if (transport === "stdio") {
-  const server = createPortfolixirMcpServer(client, { profile });
-  await server.connect(new StdioServerTransport());
+  // Both revisions from one definition (Sprint 42 R1; ADR-0002's amendment
+  // of 2026-12-18, point 1): the SDK's entry reads the client's opening, a
+  // handshake or the current revision's discover, and pins one server from
+  // the factory for the connection. stdout carries the protocol alone, so
+  // an error outside a request is named on stderr, by its message.
+  serveStdio(() => createPortfolixirMcpServer(client, { profile }), {
+    onerror: (error) => console.error(`Portfolixir MCP stdio: ${error.message}`)
+  });
 } else {
   console.error(`Unsupported PORTFOLIXIR_MCP_TRANSPORT: ${transport}`);
   process.exit(1);

@@ -2,7 +2,8 @@ import { timingSafeEqual } from "node:crypto";
 import { STATUS_CODES } from "node:http";
 
 import express, { type Express, type NextFunction, type Request, type Response } from "express";
-import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
+import { toNodeHandler } from "@modelcontextprotocol/node";
+import { createMcpHandler } from "@modelcontextprotocol/server";
 
 import { createPortfolixirMcpServer } from "./server.js";
 import type { ApiClient } from "./api-client.js";
@@ -356,8 +357,8 @@ export function mcpAuthMiddleware(
  * request meets: its Host must be one of the allowed values exactly, name and
  * port together (a name compared without its case), or it is answered 403
  * before its origin, its token or its body is read, and it counts no failed
- * token attempt. The SDK transport's Host check stays behind it as a second
- * layer.
+ * token attempt. It is the only Host check: the SDK's handler makes none
+ * (Sprint 42 R1; ADR-0002's amendment of 2026-12-18, point 2).
  */
 export function hostGuard(allowedHosts: string[]) {
   const allowed = new Set(allowedHosts.map((host) => host.toLowerCase()));
@@ -415,8 +416,8 @@ function bindAddress(host: string): string {
 // names, the IPv6 one in brackets as a Host header and a URL write it, and
 // the bound address, an IPv6 one in brackets too (#1137), unless it is a
 // wildcard, which no client sends. Each is answered under the listener's
-// port only. The bound name is listed in lower case, as a browser sends it:
-// the SDK's Host check compares exactly, where the companion's ignores case.
+// port only. The bound name is listed in lower case, as a browser sends it
+// (the companion's own guard ignores case either way).
 function listenerNames(host: string): string[] {
   const names = ["127.0.0.1", "localhost", "[::1]"];
   const bound = hostName(host).toLowerCase();
@@ -437,9 +438,8 @@ const HOST_WITH_PORT = /^(\[[^\]]*\]|[^:[\]]+):[0-9]+$/;
 // own port (`localhost:6274`, a published port `127.0.0.1:14001`) stands for
 // itself; a bare name, a bare IPv6 address in brackets (#1137), for itself
 // with the listener's port and without one, as a proxy on 80 or 443 passes
-// it. Lower case because a browser sends a name so and the SDK's Host check
-// compares exactly, where the companion's own guard ignores case: an entry
-// written `MCP.Example.LAN` passes both (#956).
+// it. Lower case because a browser sends a name so; the companion's own
+// guard ignores case, so an entry written `MCP.Example.LAN` passes (#956).
 function extraHostValues(port: number, extraHosts: string[]): string[] {
   return extraHosts
     .map((name) => name.trim().toLowerCase())
@@ -459,8 +459,9 @@ function extraHostValues(port: number, extraHosts: string[]): string[] {
  * loopback names and the bound address with the listener's port, plus the
  * names the operator adds for a reverse proxy, a published port of another
  * number or a browser client (`extraHostValues`). A wildcard bind (0.0.0.0)
- * is not itself a Host a browser sends, so it is not listed. Both the
- * companion's own guard and the SDK's check read this list.
+ * is not itself a Host a browser sends, so it is not listed. The
+ * companion's own guard reads this list; since Sprint 42 R1 it is the only
+ * Host check.
  */
 export function allowedHostsFor(host: string, port: number, ...extraHosts: string[]): string[] {
   return [
@@ -500,11 +501,36 @@ export function allowedOriginsFor(host: string, port: number, ...extraHosts: str
   return origins;
 }
 
+/**
+ * The largest body the companion reads, in bytes: the JSON parser's limit
+ * and the SDK handler's, so a body over it is answered 413 before anything
+ * is parsed or any server is made, in either revision.
+ */
+export const MCP_BODY_LIMIT_BYTES = 1024 * 1024;
+
+/**
+ * Where the SDK handler's own diagnostics go (Sprint 42 R1): its warnings to
+ * stderr, as every other line the companion writes for the operator, and
+ * its debug lines nowhere. A client's request the handler refuses (a method
+ * the protocol does not take, a revision it does not speak) is answered on
+ * the wire and not logged, as the transport before it did.
+ */
+const MCP_HANDLER_LOGGER = {
+  warn: (...args: unknown[]): void => console.error("Portfolixir MCP:", ...args)
+};
+
+// The adapter answered 500 because a request could not be converted or the
+// handler threw: logged by its stack, never with the request, as the
+// terminal error handler logs a 5xx (E25 S2, F19).
+function mcpAdapterError(error: Error): void {
+  console.error(error.stack ?? error.message);
+}
+
 export interface HttpAppOptions {
   client: ApiClient;
   /** A token `requireMcpToken` has accepted. */
   token: string;
-  /** The Host values the companion answers under (its guard and the SDK's). */
+  /** The Host values the companion answers under (its Host guard). */
   allowedHosts: string[];
   /** The origins a browser request may come from (#956). */
   allowedOrigins: string[];
@@ -518,8 +544,8 @@ export interface HttpAppOptions {
  * nothing of the error itself (no message, no stack, no path) reaches the
  * client. A 4xx is the client's own doing and is not logged; anything else
  * is logged by its stack, never with the request. The refusals the MCP SDK's
- * transport answers itself on /mcp (a Host outside the allow-list, a method
- * the protocol does not take) never reach it: they keep the protocol's
+ * handler answers itself on /mcp (a method the protocol does not take, a
+ * revision it does not speak) never reach it: they keep the protocol's
  * JSON-RPC error shape.
  */
 export function mcpErrorHandler(
@@ -570,24 +596,23 @@ export function createHttpApp(options: HttpAppOptions): Express {
   app.use(hostGuard(options.allowedHosts));
   app.use(originGuard(options.allowedOrigins));
   app.use(mcpAuthMiddleware(options.token));
-  app.use(express.json({ limit: "1mb" }));
+  app.use(express.json({ limit: MCP_BODY_LIMIT_BYTES }));
 
-  app.all("/mcp", async (req: Request, res: Response) => {
-    const server = createPortfolixirMcpServer(options.client, { profile: options.profile });
-    const transport = new NodeStreamableHTTPServerTransport({
-      sessionIdGenerator: undefined,
-      enableDnsRebindingProtection: true,
-      allowedHosts: options.allowedHosts
-    });
+  // Both revisions from one definition (Sprint 42 R1; ADR-0002's amendment
+  // of 2026-12-18, points 1 and 2): the SDK's handler answers a request of
+  // the current revision on its own path and one of the older handshake
+  // statelessly, each with a server the factory makes for that request
+  // alone, after the gate above has passed it. It checks no host, origin or
+  // token itself; the transport's own host check went with the transport.
+  const handler = toNodeHandler(
+    createMcpHandler(() => createPortfolixirMcpServer(options.client, { profile: options.profile }), {
+      maxRequestBodySize: MCP_BODY_LIMIT_BYTES,
+      logger: MCP_HANDLER_LOGGER
+    }),
+    { maxRequestBodySize: MCP_BODY_LIMIT_BYTES, onerror: mcpAdapterError }
+  );
 
-    res.on("close", () => {
-      void transport.close();
-      void server.close();
-    });
-
-    await server.connect(transport);
-    await transport.handleRequest(req, res, req.body);
-  });
+  app.all("/mcp", (req: Request, res: Response) => handler(req, res, req.body));
 
   // Any other path: Express's own 404 is an HTML page, so the companion
   // answers it in the same shape as its other errors.
