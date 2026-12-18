@@ -22538,8 +22538,11 @@ a.widget__menu-option {
   white-space: nowrap;
 }
 
-/* A figure and its standard error are each whole; in a tile of two units
-   the error goes under its figure, so the seven columns fit. */
+/* A figure and its standard error are each whole; on the grid's
+   narrowest tile the error goes under its figure, so the seven columns
+   fit. Under 820 px the groups are the section's rows
+   (`data-rows="wide"`, the block „S41 N“): at 700 px in DejaVu Sans they
+   took 655 px of 628 (Sprint 42 P2's width walk). */
 .prediction-figure {
   white-space: nowrap;
 }
@@ -22584,14 +22587,16 @@ a.widget__menu-option {
   .dashboard-grid > .dashboard-widget.widget--row .prediction-kpis {
     grid-template-columns: minmax(0, 1fr);
   }
+}
 
-  /* The Brier score with its error leads a group's row whole. */
+/* Where the groups are rows (under 820 px): the Brier score with its
+   error leads a group's row whole, and a model row, indented on the
+   grid, stands at the row's edge, as the operator's and the agent's do. */
+@container dashboard (width < 822px) {
   .dashboard-grid > .dashboard-widget.widget--row .prediction-groups-table td[data-lead] {
     white-space: nowrap;
   }
 
-  /* A model row is indented on the grid; as a row its name stands at the
-     row's edge, as the operator's and the agent's do. */
   .dashboard-grid > .dashboard-widget.widget--row .prediction-groups__model td:first-child {
     padding-left: 0;
   }
