@@ -5584,7 +5584,9 @@ without reading the code: `{"data": {"widgets", "groups", "grid",
   Risk, `own_rules`, `key_figures`, `crash_section`, `top_holdings`,
   `concentration` and `asset_class_limits`, and Holdings,
   `performance` at `row`, `wealth_key_figures`, `data_notes`, `contribution`, `positions` and
-  `cash_accounts`), `title`
+  `cash_accounts`, and since Sprint 42 the sections of Wealth's tabs Tax,
+  `tax_budget` and `tax_statements`, and Predictions,
+  `prediction_calibration` and `prediction_list`), `title`
   (English) and `title_key` (`{context, msgid}`, the message the screen
   translates), `group`, `sizes` (a subset of `S`, `M`, `L`, `XL`, `row`
   and `full`, smallest first; since Sprint 34 `data_quality`, `due`,
@@ -5609,7 +5611,32 @@ without reading the code: `{"data": {"widgets", "groups", "grid",
   too, its tables as rows on a narrow tile: no kind draws a compact form,
   and the field keeps its value).
 - `groups`: `{key, title}` in order (`overview`, `performance`,
-  `allocation`, `risk`, `analyses`).
+  `allocation`, `risk`, `analyses` and, since Sprint 42, `tax`, titled
+  "Taxes").
+
+**The four kinds of Sprint 42** (ADR-0062's amendments of 2026-12-13,
+point 2, and of 2026-12-17; the contract's entry 41, additive) each take
+`row` alone (so `full_form` is `row`), `period` `"none"` and `scope`
+`none`, and draw a read the agent already has:
+
+| `key` | `group` | `source.routes` | What the widget draws |
+|---|---|---|---|
+| `tax_budget` | `tax` | `GET /api/v1/tax/trim_budget` | the trim budget of one `holder` and `tax_year`, with its composition, `as_of`, institutions and staleness |
+| `tax_statements` | `tax` | `GET /api/v1/tax/statement_snapshots` | the statements of one `holder` and `tax_year`, newest first, each with its `tax_free_trim_budget` and findings |
+| `prediction_calibration` | `analyses` | `GET /api/v1/predictions/calibration` | the calibration report for an `author` and a `model`, with its `computation_basis` |
+| `prediction_list` | `analyses` | `GET /api/v1/predictions` | every prediction with its resolution for an `author` and a `model`, narrowed by a `status` (`due` is the read's `due_before` today) |
+
+On the screen the taxpayer and the tax year, and the author, the model
+and the status, are each widget's own switches: they open where the page
+opens (the tax widgets on the first holder with a statement and last
+year, the predictions widgets unfiltered), are kept while the screen is
+open, and are never stored, never journaled and never part of a layout,
+so a layout names these kinds with empty `settings` and an agent reads a
+choice of its own by calling the route with those parameters. The read's
+`from` and `to` stay the agent's. No route and no payload changed; the
+pages `/tax` and `/predictions` stay, and `/tax?form=statement`,
+`/tax?form=order` and `/snapshots?form=new` open a page with that form
+open, a screen address that no route serves and that writes nothing.
 - `grid`: `columns` (12), `max_row` (200), `max_items` (40), `sizes` (each
   grid size's `{columns, rows, family, height}`: `S` 3 × 2, `M` 6 × 2, `L`
   6 × 4, `XL` 12 × 4, Apple's widget families small, medium, large and
@@ -5663,7 +5690,11 @@ Sprint 32 the instance stores each **starter** template once, on the first
 start of the release that brings it (this release: `overview`,
 `holdings`, `allocation_targets`, `snapshots`, `risk` and, since
 Sprint 42, `taxes` and `predictions`, Wealth's tabs Holdings,
-Allocation & targets, Snapshots, Risk, Tax and Predictions), journaled
+Allocation & targets, Snapshots, Risk, Tax and Predictions; `taxes`
+holds `tax_budget` above `tax_statements` and `predictions`
+`prediction_calibration` above `prediction_list`, each `row` across the
+grid in the tab's order, both `starter`, `asks_scope` `false` and listed
+after `risk`), journaled
 under the system actor `dashboard_starters` (`resource_type`
 `dashboard_seed` records the key, so a starter deleted is never stored
 again); each copy answers its `template_key`. An instance that

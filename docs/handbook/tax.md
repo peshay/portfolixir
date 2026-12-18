@@ -11,12 +11,17 @@ order: 15
 
 ## What you see here
 
-The **Tax** tab of Wealth holds the tax section of your bank's annual
+The **Tax** page holds the tax section of your bank's annual
 statement — the loss pots and the allowance order — and reads off it the
 **tax-free trim budget**: how much realised equity gain is still free of
 capital-gains tax at that bank. The figures are copied from the statement,
 never worked out from your transactions; the statement stays the authority,
 and none of this is tax advice.
+
+Wealth's tab "Tax" opens the dashboard **Taxes**, which shows the budget
+and the recorded statements as two widgets, each with its own taxpayer
+and tax year. This page stays as the home of the forms: a widget's link
+opens it with the form ready to fill in.
 
 At the top you choose the taxpayer and the tax year. The budget is a meter
 with the remaining amount, its as-of date and the banks it covers, and its
@@ -33,6 +38,7 @@ record a statement or an allowance order.
 - [Read the trim budget of one taxpayer and year](#tax-recorded-broker-statements)
 - [Check a statement's figures against its own arithmetic](#tax-recorded-broker-statements)
 - [Correct or delete a recorded statement](#tax-recorded-broker-statements)
+- [Read the budget on the dashboard Taxes and open a form from it](#the-dashboard-taxes-and-a-forms-address)
 
 ## How it is calculated
 
@@ -148,3 +154,42 @@ beside a rate of 0 is refused.
 
 Everything on this page is available over the
 [API and MCP](/integration/api-and-mcp.html).
+
+### The dashboard Taxes, and a form's address
+
+Since Sprint 42 Wealth's tab bar leads "Tax" to the starter dashboard
+**Taxes** (`taxes`). The first start of the release stores it once, after
+"Risk" in the menu's Dashboards group, journaled; deleted, it is not
+stored again. It holds two widgets, each a "Row" drawn with this page's
+own code, so their figures are this page's: **Tax-free trim budget**
+(`tax_budget`, the read `GET /api/v1/tax/trim_budget`) and **Recorded
+statements** (`tax_statements`, `GET /api/v1/tax/statement_snapshots`).
+They can stand on any dashboard (see the [widget
+catalogue](/guides/widgets.html#tax-free-trim-budget)).
+
+- **Each widget has its own taxpayer and tax year**, two segmented
+  controls in its head, as at the top of this page. They open where this
+  page opens without an address — the first taxpayer with a recorded
+  statement, or "Owner" without one, and last year, the year a bank's
+  statement covers once it is issued — and a choice is kept while the
+  dashboard is open, for that widget alone, never stored and not in the
+  dashboard's address. The footer names the year and the taxpayer ("Tax
+  year 2025 · Owner"). The widgets take no period and no view: a tax year
+  is the year of a statement, not the top bar's period, which would open
+  them on a year with no statement yet.
+- **A dashboard holds no form**, so this page stays: it records,
+  corrects and deletes a statement, stores and deletes an allowance
+  order and lists the stored orders. `/tax` and `/tax?holder=…&year=…`
+  open it as before.
+- **Its address opens a form**: `/tax?form=statement` opens "Record a
+  statement" and `/tax?form=order` opens "Record an allowance order",
+  each for the `holder` and `year` the address names, with the form's
+  first field brought into view below the top bar and focused. Opening
+  writes nothing; any other value of `form` opens the page as it is.
+- **The widgets' links use it**: "Record a statement →" and "Record an
+  allowance order →" under the head of "Recorded statements", and "Record
+  a new statement →" in the budget's stale note, open the form for the
+  widget's taxpayer and year; "Edit statements →" in its footer opens
+  this page for them, where a statement is corrected or deleted from its
+  row's menu. On the dashboard a check finding is its words; its control
+  is this page's.

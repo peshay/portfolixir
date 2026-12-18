@@ -39,7 +39,7 @@ nichts zu melden hat, behält seinen Platz mit einer ruhigen Zeile.
 - [Die mitgelieferte Vorlage in ein eigenes Dashboard kopieren, eines umbenennen oder löschen](#übersichts-seite)
 - [Widgets hinzufügen, verschieben, in der Größe ändern und entfernen](/de/guides/widgets.html)
 - [Einen Zeitraum für ein einzelnes Widget festpinnen oder einen eigenen Zeitraum anlegen](#übersichts-seite)
-- [Ein Widget in seiner vollen Größe zeigen, und zurück](#die-volle-größe)
+- [Ein Widget in seiner vollen Größe zeigen oder das Formular öffnen, zu dem es führt, und zurück](#die-volle-größe)
 - [Einer Zahl der Datenqualität zu den Wertpapieren oder Buchungen folgen, die sie meint](#übersichts-seite)
 - [Deinen Agenten nach denselben Zahlen fragen](/de/guides/connect-agent.html)
 
@@ -346,9 +346,9 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   Überblick, Bestände, Allokation & Ziele, Snapshots, Risiko, Steuern,
   Prognosen (Sprint 42), dann die Dashboards, die du angelegt hast
   (Sprint 32 W5). **Die Tab-Leiste von Vermögen** führt Bestände,
-  Allokation & Ziele, Snapshots, Risiko, Steuer und Prognosen zu ihren
+  Allokation & Ziele, Snapshots, Risiko, Steuern und Prognosen zu ihren
   Dashboards, sobald sie gespeichert sind; Cashflow behält seine Seite,
-  die Seiten Steuer und Prognosen bleiben über ihre Adresse erreichbar,
+  die Seiten Steuern und Prognosen bleiben über ihre Adresse erreichbar,
   und Vermögen bleibt unter „Entdecken“
   für das, was kein Widget zeichnet; seit Sprint 41 führt der Fuß keines
   Widgets dorthin, denn die ganze Ansicht eines Widgets ist seine eigene
@@ -736,7 +736,78 @@ volle Größe.
   benannt nach dem, was dort getan wird: „Ziele bearbeiten →“ (Allokation
   und Drift), „Regeln bearbeiten →“ (Eigene Regeln), „Neuer Snapshot →“
   (Snapshot-Liste, und Snapshots, solange keiner existiert),
-  „Vergleichen →“ (Snapshots) und „Wertpapiere prüfen →“
-  (Datenqualität). Der Name einer Zeile öffnet weiter sein Wertpapier,
+  „Vergleichen →“ (Snapshots), „Wertpapiere prüfen →“ (Datenqualität)
+  und „Abrechnungen bearbeiten →“ (Erfasste Abrechnungen). Seit Sprint 42
+  öffnet ein Link zu einem Formular dieses Formular auf seiner Seite,
+  bereit zum Ausfüllen ([unten](#die-dashboards-steuern-und-prognosen-und-ein-link-zu-einem-formular)).
+  Der Name einer Zeile öffnet weiter sein Wertpapier,
   die Zeile von Bitcoin-Zyklus nennt ihr Wertpapier als Link zu seinem
   Chart, und Vermögen, Risiko, Snapshots und Cashflow bleiben im Menü.
+
+### Die Dashboards Steuern und Prognosen, und ein Link zu einem Formular
+
+Sprint 42 liefert zwei Start-Dashboards mehr (Ergänzungen von ADR-0062
+vom 13.12.2026, Punkt 2, und vom 17.12.2026): die Vermögens-Tabs Steuern
+und Prognosen als Dashboards. Der erste Start der Version speichert jedes
+einmal, nach „Risiko“ im Menü (Überblick, Bestände, Allokation & Ziele,
+Snapshots, Risiko, Steuern, Prognosen, dann deine), im Journal unter dem
+Systemakteur; gelöscht, wird es nicht wieder gespeichert. Die Tab-Leiste
+von Vermögen führt „Steuern“ und „Prognosen“ zu ihnen. Ein Dashboard hält
+keine Zahl: mit ihnen ändert sich nichts Gespeichertes, keine Buchung und
+keine Lesung.
+
+- **Steuern** hält **Steuerfreier Verkaufsspielraum** und **Erfasste
+  Abrechnungen**, **Prognosen** hält **Kalibrierung** und **Alle
+  Prognosen**, jedes eine „Zeile“ in der Reihenfolge des Tabs, gezeichnet
+  mit dem eigenen Code der Seite aus derselben Lesung, sodass seine Zahlen
+  die der Seite sind. Jedes kann auf jedem Dashboard stehen; der
+  [Widget-Katalog](/de/guides/widgets.html#steuerfreier-verkaufsspielraum)
+  zeigt sie.
+- **Die eigenen Schalter und Filter eines Widgets.** Die beiden
+  Steuer-Widgets tragen in ihrem Kopf je eine steuerpflichtige Person und
+  ein Steuerjahr und öffnen, wo die Seite Steuern öffnet; die
+  Prognose-Widgets tragen ihre Filter — **Urheber** und **Modell** in
+  Kalibrierung, die Stand-Chips, **Urheber** und **Modell** in Alle
+  Prognosen. Eine Wahl ändert nur dieses Widget, gilt, solange das
+  Dashboard offen ist, und wird nie gespeichert und steht nicht in der
+  Adresse des Dashboards. Keines der vier folgt dem Zeitraum oder der
+  Ansicht des Dashboards: ein Steuerjahr ist das Jahr einer Abrechnung,
+  und eine Prognose gehört zu keiner Ansicht; der Fuß sagt es. Die Regeln
+  stehen unter [Steuern](/de/handbook/tax.html#das-dashboard-steuern-und-die-adresse-eines-formulars)
+  und [Prognosen](/de/handbook/predictions.html#das-dashboard-prognosen-und-die-adresse-der-seite).
+- **Keine Seite geht.** Die Seite Steuern bleibt für ihre Formulare und
+  die hinterlegten Freistellungsaufträge, die Seite Snapshots für ihr
+  Formular und die Seite Prognosen für ihre Adresse: der Link
+  `/predictions?author=agent&model=…` öffnet den Bericht weiter gefiltert,
+  was die Adresse eines Dashboards nicht tragen kann. `/tax` und
+  `/predictions` antworten wie bisher.
+- **Ein Link zu einem Formular öffnet es.** Ein Dashboard ist ein
+  Lesebildschirm und hält kein Formular, darum öffnet der Link des
+  Widgets die Seite des Formulars mit diesem Formular offen:
+
+  | Link | Widget | Öffnet |
+  |---|---|---|
+  | „Neuer Snapshot →“ | Snapshot-Liste; Snapshots, solange es keinen Snapshot gibt | `/snapshots?form=new`: „Neuer Snapshot“ aufgeklappt, das Namensfeld im Fokus |
+  | „Ziele bearbeiten →“ | Allokation und Drift | `/classifications/<baum>?view=<ansicht>&form=plan` (`view=total` für Alles): den Editor „Soll-Plan“ für Baum und Ansicht des Widgets, seine Überschrift im Fokus; ohne Plan bietet er „Plan anlegen“ |
+  | „Abrechnung erfassen →“, „Neue Abrechnung erfassen →“ | Erfasste Abrechnungen; der Hinweis des veralteten Verkaufsspielraums | `/tax?form=statement&holder=…&year=…`: „Abrechnung erfassen“ aufgeklappt für Person und Jahr des Widgets, sein erstes Feld im Fokus |
+  | „Freistellungsauftrag hinterlegen →“ | Erfasste Abrechnungen | `/tax?form=order&holder=…&year=…`: „Freistellungsauftrag hinterlegen“ aufgeklappt, sein erstes Feld im Fokus |
+  | „Abrechnungen bearbeiten →“ | Erfasste Abrechnungen | `/tax?holder=…&year=…`, wo eine Abrechnung im Menü ihrer Zeile korrigiert oder gelöscht wird |
+
+  Beim Ankommen bringt die Seite das Feld, oder die Überschrift des
+  Editors, unter der oberen Leiste an den oberen Rand des Fensters und
+  setzt den Fokus darauf, sodass die Tastatur im Formular beginnt. Das
+  Öffnen schreibt nichts; jeder andere Wert von `form` öffnet die Seite,
+  wie sie ist.
+- **Zurück.** Das Zurück des Browsers führt zum Dashboard, das neu liest,
+  sodass das gerade Gespeicherte erscheint; der eigene Schalter oder
+  Filter eines Widgets beginnt wieder, wo er beginnt. Nach dem Speichern
+  bleibt die Seite, wo das Formular ist, wie bisher: eine gespeicherte
+  Abrechnung zeigt ihre Liste (das erste Zurück öffnet dann das leere
+  Formular wieder, das nächste führt zum Dashboard), und ein angelegter
+  Snapshot öffnet seinen Vergleich. Das Menü und die Tab-Leiste führen
+  auch zurück.
+- **Dein Agent** liest dasselbe: der Katalog (`GET /api/v1/widgets`, und
+  in `portfolixir.dashboards.list`) listet die vier Arten `tax_budget`,
+  `tax_statements` (Gruppe `tax`), `prediction_calibration` und
+  `prediction_list` (Gruppe `analyses`) und die Vorlagen `taxes` und
+  `predictions`; siehe [API und MCP](/de/integration/api-and-mcp.html#dashboards-und-widgets-adr-0062).

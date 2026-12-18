@@ -6115,7 +6115,9 @@ zusammenstellen lässt, ohne den Code zu lesen: `{"data": {"widgets",
   Risiko, `own_rules`, `key_figures`, `crash_section`, `top_holdings`,
   `concentration` und `asset_class_limits`, und Bestände,
   `performance` in `row`, `wealth_key_figures`, `data_notes`, `contribution`, `positions` und
-  `cash_accounts`), `title`
+  `cash_accounts`, und seit Sprint 42 die Abschnitte der Vermögens-Tabs
+  Steuern, `tax_budget` und `tax_statements`, und Prognosen,
+  `prediction_calibration` und `prediction_list`), `title`
   (englisch) und `title_key` (`{context, msgid}`, die Meldung, die der
   Bildschirm übersetzt), `group`, `sizes` (eine Teilmenge von `S`, `M`, `L`,
   `XL`, `row` und `full`, die kleinste zuerst; seit Sprint 34 nehmen
@@ -6141,7 +6143,35 @@ zusammenstellen lässt, ohne den Code zu lesen: `{"data": {"widgets",
   schmalen Kachel als Zeilen: Keine Art zeichnet eine kompakte Form, und
   das Feld behält seinen Wert).
 - `groups`: `{key, title}` in ihrer Reihenfolge (`overview`, `performance`,
-  `allocation`, `risk`, `analyses`).
+  `allocation`, `risk`, `analyses` und, seit Sprint 42, `tax` mit dem
+  Titel „Steuern“).
+
+**Die vier Arten von Sprint 42** (Ergänzungen von ADR-0062 vom
+13.12.2026, Punkt 2, und vom 17.12.2026; Eintrag 41 des Vertrags,
+additiv) nehmen jede nur `row` (also ist `full_form` `row`), `period`
+`"none"` und `scope` `none` und zeichnen eine Lesung, die der Agent schon
+hat:
+
+| `key` | `group` | `source.routes` | Was das Widget zeichnet |
+|---|---|---|---|
+| `tax_budget` | `tax` | `GET /api/v1/tax/trim_budget` | den Verkaufsspielraum eines `holder` und `tax_year`, mit Zusammensetzung, `as_of`, Instituten und Veralterung |
+| `tax_statements` | `tax` | `GET /api/v1/tax/statement_snapshots` | die Abrechnungen eines `holder` und `tax_year`, die neueste zuerst, jede mit ihrem `tax_free_trim_budget` und ihren Befunden |
+| `prediction_calibration` | `analyses` | `GET /api/v1/predictions/calibration` | den Kalibrierungsbericht für einen `author` und ein `model`, mit seiner `computation_basis` |
+| `prediction_list` | `analyses` | `GET /api/v1/predictions` | jede Prognose mit ihrer Auflösung für einen `author` und ein `model`, eingegrenzt durch einen `status` (`due` ist `due_before` heute der Lesung) |
+
+Auf dem Bildschirm sind die steuerpflichtige Person und das Steuerjahr,
+und Urheber, Modell und Stand, die eigenen Schalter jedes Widgets: sie
+öffnen, wo die Seite öffnet (die Steuer-Widgets bei der ersten Person mit
+einer Abrechnung und dem Vorjahr, die Prognose-Widgets ungefiltert),
+gelten, solange der Bildschirm offen ist, und werden nie gespeichert, nie
+ins Journal geschrieben und sind nie Teil eines Layouts; ein Layout nennt
+diese Arten also mit leeren `settings`, und ein Agent liest eine eigene
+Wahl, indem er die Route mit diesen Parametern aufruft. `from` und `to`
+der Lesung bleiben die des Agenten. Keine Route und keine Nutzlast hat
+sich geändert; die Seiten `/tax` und `/predictions` bleiben, und
+`/tax?form=statement`, `/tax?form=order` und `/snapshots?form=new`
+öffnen eine Seite mit diesem Formular offen, eine Bildschirmadresse, die
+keine Route bedient und die nichts schreibt.
 - `grid`: `columns` (12), `max_row` (200), `max_items` (40), `sizes` (je
   Rastergröße `{columns, rows, family, height}`: `S` 3 × 2, `M` 6 × 2, `L`
   6 × 4, `XL` 12 × 4, Apples Widget-Familien klein, mittel, groß und extra
@@ -6199,7 +6229,11 @@ nie. Seit Sprint 32 speichert die Instanz jede **Start**-Vorlage einmal,
 beim ersten Start der Version, die sie mitbringt (diese Version:
 `overview`, `holdings`, `allocation_targets`, `snapshots`, `risk` und, seit
 Sprint 42, `taxes` und `predictions`, die Vermögens-Tabs Bestände,
-Allokation & Ziele, Snapshots, Risiko, Steuer und Prognosen),
+Allokation & Ziele, Snapshots, Risiko, Steuern und Prognosen; `taxes`
+hält `tax_budget` über `tax_statements` und `predictions`
+`prediction_calibration` über `prediction_list`, jedes `row` über das
+Raster in der Reihenfolge des Tabs, beide `starter`, `asks_scope` `false`
+und nach `risk` gelistet),
 im Journal unter dem Systemakteur `dashboard_starters`
 (`resource_type` `dashboard_seed` hält den Schlüssel fest, sodass ein
 gelöschtes Start-Dashboard nie wieder gespeichert wird); jede Kopie

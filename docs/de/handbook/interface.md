@@ -100,7 +100,7 @@ Die vollständigen Regeln dieses Bildschirms, so wie dein Agent und ein Prüfer 
   Link in diesem Handbuch funktioniert.
 - **Alle Widgets** (`/widgets`, ADR-0062 §1) ist der Katalog als Seite:
   jedes Widget der App, nach Thema (Überblick, Performance, Allokation,
-  Risiko, Analysen), jedes mit den Größen, die es annimmt, als Chips (S, M,
+  Risiko, Analysen, Steuern), jedes mit den Größen, die es annimmt, als Chips (S, M,
   L, XL und **Voll**, die volle Größe des Widgets, die sich an Ort und
   Stelle auf seinem Dashboard öffnet) und **hinzufügen ›**.
   **Suchen …** behält die Widgets, deren Name den eingegebenen Text

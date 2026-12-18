@@ -11,7 +11,7 @@ order: 17
 
 ## Was du hier siehst
 
-Der Reiter **Prognosen** unter Vermögen zeigt, wie gut die festgehaltenen
+Die Seite **Prognosen** zeigt, wie gut die festgehaltenen
 Prognosen — die deines Agenten und deine eigenen — getroffen haben, über
 alle Wertpapiere und unabhängig von der aktiven Ansicht. Er misst, wie viel
 Gewicht eine Aussage verdient; er empfiehlt nichts. Festgehalten werden
@@ -25,6 +25,11 @@ Urheber und Modell** stellt Operator, Agent und jedes Modell nebeneinander,
 und **Alle Prognosen** listet jede Aussage, die neueste zuerst, mit Chips
 für ihren Stand.
 
+Der Reiter „Prognosen“ unter Vermögen öffnet das Dashboard **Prognosen**,
+das die Kalibrierung und die Liste als zwei Widgets zeigt, jedes mit
+seinen eigenen Filtern. Diese Seite bleibt, damit ein Link auf einen
+gefilterten Bericht weiter funktioniert.
+
 {% include screenshot.html name="lookup-predictions" alt="Der Reiter Prognosen mit den Chips für Urheber und Modell über den Zahlen der Kalibrierung und der Liste aller Prognosen." caption="Der Brier-Score steht neben der Referenz 0,25; niedriger ist besser." %}
 
 ## Was du tun kannst
@@ -35,6 +40,7 @@ für ihren Stand.
 - [Operator, Agent und jedes Modell vergleichen](#prognosen-wie-die-festgehaltenen-aussagen-getroffen-haben)
 - [Die offenen Prognosen finden, deren Auflösungstag gekommen ist](#prognosen-wie-die-festgehaltenen-aussagen-getroffen-haben)
 - [Das Wertpapier einer Prognose in seinem Reiter Prognosen öffnen](#prognosen-wie-die-festgehaltenen-aussagen-getroffen-haben)
+- [Kalibrierung und Liste auf dem Dashboard Prognosen behalten](#das-dashboard-prognosen-und-die-adresse-der-seite)
 
 ## So wird gerechnet
 
@@ -86,3 +92,34 @@ Derselbe Bericht ist `GET /api/v1/predictions/calibration` (mit
 `portfolixir.predictions.calibration`; die Liste ist
 `GET /api/v1/predictions` und `portfolixir.predictions.list`. Die Seite
 zeigt die Zahlen, die diese Lesezugriffe antworten.
+
+### Das Dashboard Prognosen, und die Adresse der Seite
+
+Seit Sprint 42 führt die Tab-Leiste von Vermögen „Prognosen“ zum
+Start-Dashboard **Prognosen** (`predictions`). Der erste Start der Version
+speichert es einmal, nach „Steuern“ in der Menügruppe Dashboards, im
+Journal; gelöscht, wird es nicht wieder gespeichert. Es hält zwei Widgets,
+jedes eine „Zeile“, gezeichnet mit dem Code dieser Seite, sodass ihre
+Zahlen die dieser Seite sind: **Kalibrierung**
+(`prediction_calibration`, die Lesung
+`GET /api/v1/predictions/calibration`, ihr ⓘ und ihre Basiszeile die der
+Seite) und **Alle Prognosen** (`prediction_list`,
+`GET /api/v1/predictions`). Sie können auf jedem Dashboard stehen (siehe
+den [Widget-Katalog](/de/guides/widgets.html#kalibrierung)).
+
+- **Jedes Widget hat seine eigenen Filter**, wo diese Seite eine Leiste
+  über beiden Abschnitten hat: **Kalibrierung** trägt **Urheber** und
+  **Modell**, **Alle Prognosen** seine Stand-Chips, **Urheber** und
+  **Modell**. Eine Wahl ändert nur dieses Widget, gilt, solange das
+  Dashboard offen ist, und wird nie gespeichert und steht nicht in der
+  Adresse des Dashboards; das Dashboard öffnet jedes Widget auf allen
+  Urhebern, Modellen und Ständen. Beide nehmen weder Zeitraum noch
+  Ansicht, wie diese Seite; ihr Fuß sagt „alle Wertpapiere · unabhängig
+  von der Ansicht“. `from` und `to` der Lesungen bleiben die Verfeinerung
+  des Agenten.
+- **Diese Seite bleibt**, mit ihrer einen Leiste und ihrer Adresse. Die
+  Filter stehen in der Adresse, darum öffnet der Link
+  `/predictions?author=agent&model=…` (für die Liste mit `status=open`,
+  `due`, `resolved` oder `unresolved`) den Bericht weiter gefiltert; die
+  Adresse eines Dashboards kann den Filter eines Widgets nicht tragen. Die
+  Seite schreibt nichts, wie bisher.
