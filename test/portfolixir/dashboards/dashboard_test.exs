@@ -162,6 +162,7 @@ defmodule Portfolixir.Dashboards.DashboardTest do
              %{key: "snapshots"},
              %{key: "risk"},
              %{key: "taxes"},
+             %{key: "predictions"},
              %{key: "krypto_lover"},
              %{key: "pullbacks"}
            ] = Dashboards.templates()

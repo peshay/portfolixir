@@ -61,8 +61,14 @@ defmodule PortfolixirWeb.Api.V1.Contract do
               "„Prognosen“'s prediction_calibration and prediction_list in the group " <>
               "analyses, and the dashboards list the starter template taxes after risk, " <>
               "which the first start of the release stores once. Additive: no route " <>
-              "changes and no field is removed."
+              "changes and no field is removed.",
             # --- S42 T3 end ---
+            # --- S42 P2 begin ---
+            "Sprint 42, P2 (ADR-0062, amendments of 2026-12-13, point 2, and of " <>
+              "2026-12-17, point 5): the dashboards list the starter template predictions " <>
+              "after taxes, which the first start of the release stores once. Additive: no " <>
+              "route changes and no field is removed."
+            # --- S42 P2 end ---
           ],
           " "
         ),
@@ -87,8 +93,19 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "before it, and records it in the seed table (resource_type dashboard_seed), so " <>
           "a copy the operator deleted is not stored again; POST /api/v1/dashboards copies " <>
           "it as template \"taxes\". A key that names no template lists it among the " <>
-          "offered; no field is removed"
+          "offered; no field is removed",
         # --- S42 T3 end ---
+        # --- S42 P2 begin ---
+        "GET /api/v1/dashboards and GET /api/v1/dashboards/template:<key> " <>
+          "(portfolixir.dashboards.list, portfolixir.dashboards.get), added: the template " <>
+          "predictions (group starter, starter true, title „Predictions“), listed after " <>
+          "taxes, the last starter: prediction_calibration then prediction_list, each a " <>
+          "row, neither taking a period or a view. The first start of the release stores " <>
+          "it once under the system actor dashboard_starters, after taxes, and records it " <>
+          "in the seed table, so a copy the operator deleted is not stored again; " <>
+          "POST /api/v1/dashboards copies it as template \"predictions\". A key that names " <>
+          "no template lists it among the offered; no field is removed"
+        # --- S42 P2 end ---
       ],
       removed_endpoints: [],
       removed_tools: [],

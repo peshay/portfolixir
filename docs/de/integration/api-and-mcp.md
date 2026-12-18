@@ -6198,8 +6198,8 @@ und `updated_at`. Eine Start-Vorlage ist nur
 nie. Seit Sprint 32 speichert die Instanz jede **Start**-Vorlage einmal,
 beim ersten Start der Version, die sie mitbringt (diese Version:
 `overview`, `holdings`, `allocation_targets`, `snapshots`, `risk` und, seit
-Sprint 42, `taxes`, die Vermögens-Tabs Bestände, Allokation & Ziele,
-Snapshots, Risiko und Steuer),
+Sprint 42, `taxes` und `predictions`, die Vermögens-Tabs Bestände,
+Allokation & Ziele, Snapshots, Risiko, Steuer und Prognosen),
 im Journal unter dem Systemakteur `dashboard_starters`
 (`resource_type` `dashboard_seed` hält den Schlüssel fest, sodass ein
 gelöschtes Start-Dashboard nie wieder gespeichert wird); jede Kopie
@@ -6227,7 +6227,7 @@ zurückgeschickt werden kann, wie es gelesen wurde. Eine unbekannte id, ein
 Schlüssel ohne Vorlage und eine id, die keines von beiden ist, liefern
 `404`; ein Schlüssel ohne Vorlage nennt die angebotenen Schlüssel (`"not
 found: names no template; offered: overview, holdings, allocation_targets,
-snapshots, risk, taxes, krypto_lover, pullbacks"`).
+snapshots, risk, taxes, predictions, krypto_lover, pullbacks"`).
 
 **`POST /api/v1/dashboards`** legt eines aus `{"dashboard": {"name",
 "layout", "view_id"}}` an (das Layout ist ohne Angabe leer, die Ansicht

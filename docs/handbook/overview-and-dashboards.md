@@ -24,8 +24,8 @@ names the view the dashboard reads, and the period bar, your quick choice
 beside Period ▾, sets the period every widget follows.
 
 The menu's Dashboards group lists Overview and the starters Holdings,
-Allocation & targets, Snapshots, Risk and Taxes, then the dashboards you
-made. A
+Allocation & targets, Snapshots, Risk, Taxes and Predictions, then the
+dashboards you made. A
 widget with nothing to report keeps its place with one quiet line.
 
 {% include screenshot.html name="lookup-overview-and-dashboards" alt="The Overview dashboard: the scope and period bar above a grid of widgets, from Total value and Data quality at the top to Due and Snapshots further down" caption="The bar at the top sets the view and the period that every widget reads." %}
@@ -308,11 +308,12 @@ loss, a warning as one line rather than a box, and a footer of one line.
   start of the release, beside "Overview" (also on an instance that
   already holds dashboards), and is yours from then on; deleted, it is not
   stored again. **In the menu the starters follow "Overview"**: Overview,
-  Holdings, Allocation & targets, Snapshots, Risk, Taxes (Sprint 42),
-  then the dashboards you made (Sprint 32 W5). **Wealth's tab bar** leads
-  Holdings, Allocation & targets, Snapshots, Risk and Tax to their
-  dashboards once they are stored; Cash flow and Predictions keep their
-  pages, and Wealth stays under
+  Holdings, Allocation & targets, Snapshots, Risk, Taxes, Predictions
+  (Sprint 42), then the dashboards you made (Sprint 32 W5). **Wealth's
+  tab bar** leads Holdings, Allocation & targets, Snapshots, Risk, Tax and
+  Predictions to their dashboards once they are stored; Cash flow keeps
+  its page, the pages of Tax and Predictions stay reachable by their
+  address, and Wealth stays under
   Discover for what no widget draws; since Sprint 41 no widget's footer
   leads there, since a widget's full view is its own [full
   size](#the-full-size).
