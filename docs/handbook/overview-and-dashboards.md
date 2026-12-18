@@ -394,7 +394,9 @@ loss, a warning as one line rather than a box, and a footer of one line.
   level down, at most three, each with its drift and its amount ("display
   only, no order"): the drift in money with its sign turned (ADR-0023),
   never an order; the plan it measures against is the footer's line;
-  "Edit targets →" opens Wealth's allocation tab. **Snapshots** shows the latest snapshot's date, how many there are
+  "Edit targets →" opens the plan editor on the classification's page,
+  for the tree and the view the widget measures, where the first plan is
+  made too. **Snapshots** shows the latest snapshot's date, how many there are
   and the real TTWROR since that date, with its daily line; "Compare →"
   opens its comparison. **Crashes compared** (L, its one size) shows
   the crash benchmark's return in the newest window as its figure, the

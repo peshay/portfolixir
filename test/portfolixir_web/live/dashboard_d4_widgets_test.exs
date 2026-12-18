@@ -345,7 +345,10 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
   # - „Rechnerisch zum Soll“ lists exactly the rows beyond ±5 pp, each
   #   with its drift_value, sign turned, in the base currency; no order
   #   word.
-  # - „Ziele bearbeiten →“ opens Wealth's „Allokation & Ziele“.
+  # - „Ziele bearbeiten →“ opens the plan editor on the classification's
+  #   page for the tree and the view it reads (Sprint 42 L2; until then
+  #   Wealth's „Allokation & Ziele“, which holds no target form;
+  #   allocation_drift_edit_link_test.exs).
   test "„Allokation und Drift“ draws the allocation read", %{conn: conn} do
     world = seed()
     tree = steer!(world)
@@ -404,7 +407,7 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
 
     assert compact(doc, "dashboard-allocation-drift") == []
 
-    assert ["/portfolio?tab=allocation"] ==
+    assert ["/classifications/#{tree.id}?view=total&form=plan"] ==
              doc
              |> Floki.find("#dashboard-allocation-drift [data-role='allocation-edit-targets']")
              |> Floki.attribute("href")
