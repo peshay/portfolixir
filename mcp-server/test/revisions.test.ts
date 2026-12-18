@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { createServer } from "node:http";
+import { createServer, request as httpRequest } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -234,5 +234,99 @@ describe("the companion speaks the protocol's current revision beside the handsh
         assertBothRevisions(negotiated, handshake, profile, "HTTP");
       });
     }
+  });
+});
+
+// One raw POST to the app's /mcp with the token, its JSON answer parsed.
+function rawPost(url: URL, headers: Record<string, string>, body: object): Promise<any> {
+  return new Promise((resolve, reject) => {
+    const request = httpRequest(
+      {
+        host: url.hostname,
+        port: url.port,
+        path: url.pathname,
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          authorization: `Bearer ${mcpToken}`,
+          ...headers
+        }
+      },
+      (response) => {
+        let text = "";
+        response.setEncoding("utf8");
+        response.on("data", (chunk: string) => (text += chunk));
+        // A JSON body, or one SSE event carrying it (the handshake's
+        // stateless answer).
+        response.on("end", () => {
+          const data = (response.headers["content-type"] ?? "").startsWith("text/event-stream")
+            ? text
+                .split(/\r?\n/)
+                .filter((line) => line.startsWith("data:"))
+                .map((line) => line.slice("data:".length).trimStart())
+                .join("\n")
+            : text;
+
+          try {
+            resolve(JSON.parse(data));
+          } catch {
+            reject(new Error(`${response.statusCode}: ${text}`));
+          }
+        });
+      }
+    );
+    request.on("error", reject);
+    request.end(JSON.stringify(body));
+  });
+}
+
+const currentMeta = {
+  "io.modelcontextprotocol/protocolVersion": currentRevision,
+  "io.modelcontextprotocol/clientInfo": { name: "portfolixir-revisions-test", version: "0.0.0" },
+  "io.modelcontextprotocol/clientCapabilities": {}
+};
+
+describe("a list answer says how long it holds", () => {
+  // User story (Sprint 42 R3; ADR-0002's amendment of 2026-12-18, point 4):
+  // As the agent's client, which reads the companion's tool list of about
+  // 245 kB at the start of a conversation,
+  // I want the list answers of the current revision to say how long they
+  // hold and for whom,
+  // so that I need not fetch the list twice in one conversation, and do not
+  // share a list that stands behind a token.
+  //
+  // Acceptance criteria:
+  // - tools/list and prompts/list of the current revision carry ttlMs
+  //   300000 (five minutes) and cacheScope "private".
+  // - The older handshake's answers carry neither.
+  // - Two reads list the tools in one order.
+  it("carries ttlMs of five minutes and cacheScope private on the current revision's lists", async () => {
+    await withHttp("full", async (url) => {
+      for (const method of ["tools/list", "prompts/list"]) {
+        const current = await rawPost(
+          url,
+          { "mcp-method": method, "mcp-protocol-version": currentRevision },
+          { jsonrpc: "2.0", id: 1, method, params: { _meta: currentMeta } }
+        );
+        assert.equal(current.result?.ttlMs, 300_000, `${method}: ${JSON.stringify(current).slice(0, 300)}`);
+        assert.equal(current.result?.cacheScope, "private", method);
+
+        const handshake = await rawPost(url, {}, { jsonrpc: "2.0", id: 1, method, params: {} });
+        assert.ok(handshake.result, `${method}: ${JSON.stringify(handshake).slice(0, 300)}`);
+        assert.equal("ttlMs" in handshake.result, false, `${method}: the handshake's answer carries no ttlMs`);
+        assert.equal("cacheScope" in handshake.result, false, `${method}: nor a cacheScope`);
+      }
+
+      const order = async () =>
+        (
+          await rawPost(
+            url,
+            { "mcp-method": "tools/list", "mcp-protocol-version": currentRevision },
+            { jsonrpc: "2.0", id: 2, method: "tools/list", params: { _meta: currentMeta } }
+          )
+        ).result.tools.map((tool: { name: string }) => tool.name);
+      assert.deepEqual(await order(), await order(), "two reads list the tools in one order");
+    });
   });
 });

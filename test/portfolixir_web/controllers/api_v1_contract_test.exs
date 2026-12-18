@@ -85,6 +85,18 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
 
     # --- S42 R2 end ---
 
+    # --- S42 R3 begin ---
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(
+                 &1,
+                 "tools/list and prompts/list of the protocol's revision 2026-07-28"
+               ) and
+                 &1 =~ "ttlMs 300000" and &1 =~ "cacheScope \"private\"")
+           )
+
+    # --- S42 R3 end ---
+
     # Sprint 41's sprint PR (version 39), found by version from Sprint 42
     # on. Each story appended its own items between its own markers.
     newest = Enum.find(data["entries"], &(&1["version"] == 39))
