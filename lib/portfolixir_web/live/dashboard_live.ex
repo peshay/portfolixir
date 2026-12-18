@@ -3703,7 +3703,6 @@ defmodule PortfolixirWeb.DashboardLive do
         <div id={"dashboard-wealth-card-status" <> @uid} role="status" class="wealth-card-status"><.wealth_card_excluded_short
             :if={@card}
             valuation={@card.valuation}
-            wealth_href={@wealth_href}
             brief={true}
             whole={@item.size == "L"}
             card={@card}
@@ -5051,7 +5050,6 @@ defmodule PortfolixirWeb.DashboardLive do
   end
 
   attr(:valuation, :map, required: true)
-  attr(:wealth_href, :string, required: true)
 
   attr(:brief, :boolean,
     default: false,
@@ -5068,8 +5066,11 @@ defmodule PortfolixirWeb.DashboardLive do
   attr(:active_view, :any, default: nil, doc: "with `whole`: the session's view")
 
   # Sprint 31 D4 (the orchestrator's follow-up 1; board ①): at S what the
-  # total leaves out in one line, each group's count and the link to
-  # Wealth's notes; the names stay on Wealth.
+  # total leaves out in one line, each group's count; the names stay on
+  # Wealth. Its link „Details →“ was drawn only without `brief`, which no
+  # caller passes since Sprint 38 K2: Sprint 42 L3's walk found it on no
+  # dashboard, and it went with its register entry (the total's figure
+  # opens Wealth).
   #
   # Since Sprint 38 K2 (ADR-0062's amendment of 2026-12-08, point 2) L
   # says its note in brief too, as S and M do: the note took a third of
@@ -5134,7 +5135,6 @@ defmodule PortfolixirWeb.DashboardLive do
            table: S, and its companions; Sprint 34 G2), and since Sprint 38
            K2 an L's. --%>
       <span :if={@brief} aria-hidden="true" data-role="wealth-card-excluded-brief"><%= gettext("Not all in the total") %></span>
-      <a :if={not @brief} href={@wealth_href} aria-label={gettext("Details in Wealth →")}><%= gettext("Details →") %></a>
     </p>
     <p
       :if={@counts == [] and @other_view?}

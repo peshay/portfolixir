@@ -480,11 +480,11 @@ ihrem Preis in der eigenen Währung, als Kurs bezeichnet („Harborline Freight
 (Kurs 12,40 USD)“) — „Nicht in der Summe: 2
 Verrechnungskonten ohne Wechselkurs zu EUR — USD Settlement (1.850,00 USD),
 US Broker (60,00 USD) · 1 gehaltene Position ohne Preis — Placeholder
-Anleihe 2031 3,25%. Details in Vermögen →". Jede Gruppe nennt höchstens
+Anleihe 2031 3,25%.“ Jede Gruppe nennt höchstens
 sechs Namen, dann „+N"; ein Konto mit Saldo null lässt nichts aus und wird
-nicht genannt; der Link öffnet das Vermögen, dessen Datenqualitäts-Abschnitt
-„Wechselkurse synchronisieren" anbietet. Der Link und die Karte selbst
-öffnen das Vermögen im Zeitraum der Karte, seit Jahresbeginn
+nicht genannt; der Datenqualitäts-Abschnitt des Vermögens bietet
+„Wechselkurse synchronisieren" an. Die Karte selbst
+öffnet das Vermögen im Zeitraum der Karte, seit Jahresbeginn
 (`/portfolio?period=ytd`, beim Ankommen gelesen; ein gewöhnlicher Besuch
 öffnet im Zeitraum, den Sie in diesem Browser zuletzt gewählt haben, sonst bei
 1J), und in der Ansicht, die
