@@ -499,7 +499,8 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
      "PortfolixirWeb.SecuritiesLive.display_basis_point/2"} =>
       "an average-cost point in display basis as the float y of the cost " <>
         "line",
-    {"lib/portfolixir_web/live/tax_live.ex", "PortfolixirWeb.TaxLive.utilisation/1"} =>
+    {"lib/portfolixir_web/live/dashboard/widgets/tax_budget.ex",
+     "PortfolixirWeb.Dashboard.Widgets.TaxBudget.utilisation/1"} =>
       "the allowance meter's fill width in whole percent, clamped to 0–100; the " <>
         "granted and used amounts are printed as the tax read answers them"
   }

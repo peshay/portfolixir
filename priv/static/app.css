@@ -22473,3 +22473,26 @@ a.widget__menu-option {
   }
 }
 /* --- S41 N end --- */
+
+/* --- S42 T1 begin --- */
+/* The tax widgets' own switches (Sprint 42 T1; ADR-0062's amendment of
+   2026-12-13, point 2, A; board ux-design-2026-12-13-sprint41/03): the
+   taxpayer and the tax year, two segmented controls side by side in the
+   head on the wide grid; under a 720 px dashboard they wrap under the
+   title, as every head's switch does, each option a 44 px target, and
+   the year's control follows the taxpayer's onto the next line where the
+   tile cannot hold both. The page's head draws the same pair in its
+   `.section-head-controls`, as before. */
+.widget__switch .tax-scope-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.widget__switch .tax-scope-switch .segmented-control {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+/* --- S42 T1 end --- */

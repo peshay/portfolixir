@@ -41,6 +41,8 @@ defmodule PortfolixirWeb.TaxLive do
   alias Portfolixir.Tax.Budget
   alias Portfolixir.Tax.StatementSnapshot
   alias PortfolixirWeb.AppShell
+  alias PortfolixirWeb.Dashboard.Widgets.TaxBudget, as: TaxBudgetWidget
+  alias PortfolixirWeb.Dashboard.Widgets.TaxScope
   alias PortfolixirWeb.DecimalInput
   alias PortfolixirWeb.FieldLabel
   alias PortfolixirWeb.Format
@@ -54,9 +56,6 @@ defmodule PortfolixirWeb.TaxLive do
                         allowance_used capital_gains_tax_withheld
                         solidarity_surcharge_withheld church_tax_withheld)a
 
-  # ADR-0031 records German broker statements; every figure is a euro amount.
-  @currency "EUR"
-
   @impl true
   def mount(_params, _session, socket) do
     today = Clock.today()
@@ -65,7 +64,6 @@ defmodule PortfolixirWeb.TaxLive do
       socket
       |> assign(:current_path, "/tax")
       |> assign(:today, today)
-      |> assign(:currency, @currency)
       |> assign(form_errors: nil, posted: nil)
       |> assign(:order_errors, nil)
       |> assign(:editing_id, nil)
@@ -79,12 +77,15 @@ defmodule PortfolixirWeb.TaxLive do
   # The scope is URL-addressable (issue 795): the segmented controls patch
   # `?holder=…&year=…`, and a patch to the current scope re-reads it.
   @impl true
+  # Where it opens without one is the scope's rule (`TaxScope`), which the
+  # tab's widgets open on too (Sprint 42 T1).
   def handle_params(params, _uri, socket) do
+    scope = TaxScope.from_params(params, socket.assigns.today)
+
     socket =
       socket
-      |> assign(:holder, scope_holder(params["holder"]))
-      # A year no calendar or `int4` column holds reads as absent (#868).
-      |> assign(:tax_year, LiveParam.year(params["year"]) || socket.assigns.today.year - 1)
+      |> assign(:holder, scope.holder)
+      |> assign(:tax_year, scope.year)
       |> assign(:editing_id, nil)
       |> assign(:row_menu, nil)
       |> load_year()
@@ -125,7 +126,7 @@ defmodule PortfolixirWeb.TaxLive do
         socket =
           socket
           |> assign(form_errors: nil, posted: nil, editing_id: nil, statement_form_open?: false)
-          |> push_patch(to: scope_path(snapshot.holder, snapshot.tax_year))
+          |> push_patch(to: TaxScope.path(snapshot.holder, snapshot.tax_year))
 
         {:noreply, socket}
 
@@ -300,23 +301,20 @@ defmodule PortfolixirWeb.TaxLive do
     if errors == %{}, do: {:ok, read}, else: {:error, errors}
   end
 
+  # The budget section's read is its widget's (Sprint 42 T1): the roll-up,
+  # its staleness, the meter's fill and the switch's taxpayers and years.
   defp load_year(socket) do
     %{holder: holder, tax_year: tax_year, today: today} = socket.assigns
 
     snapshots = Tax.list_snapshots(holder: holder, tax_year: tax_year)
-    summary = Tax.holder_summary(holder, tax_year)
+    budget = TaxBudgetWidget.read(%{holder: holder, year: tax_year}, today)
 
     socket
     |> assign(:snapshots, Enum.map(snapshots, &%{row: &1, findings: Tax.findings_for(&1)}))
-    |> assign(:summary, summary)
-    |> assign(:utilisation, utilisation(summary))
-    # Activity-aware staleness (issue #667): warns on age over the threshold
-    # OR tax-relevant bookings since the statement — never on the mere
-    # passage of a day.
-    |> assign(:staleness, Tax.staleness(summary.as_of, today))
+    |> assign(:budget, budget)
     |> assign(:orders, Tax.list_allowance_orders(holder: holder, tax_year: tax_year))
-    |> assign(:holders, holders(holder))
-    |> assign(:years, years(holder, tax_year, today))
+    |> assign(:holders, budget.holders)
+    |> assign(:years, budget.years)
     |> load_editing()
   end
 
@@ -330,37 +328,6 @@ defmodule PortfolixirWeb.TaxLive do
     assign(socket, :editing, editing)
   end
 
-  # The meter's fill: allowance used over allowance granted, in whole
-  # percent, clamped — no threshold colouring, the fill level is the fact.
-  defp utilisation(%{allowance_granted: granted, allowance_used: used}) do
-    if Decimal.compare(granted, 0) == :gt do
-      used
-      |> Decimal.div(granted)
-      |> Decimal.mult(100)
-      |> Decimal.round(0)
-      |> Decimal.to_integer()
-      |> max(0)
-      |> min(100)
-    else
-      0
-    end
-  end
-
-  # The taxpayers with a recorded statement, one entry per identity as the
-  # database folds it, with the one in scope in its identity's place (E25 S6,
-  # G22).
-  defp holders(holder), do: Tax.holder_choices(holder)
-
-  # The years with a recorded statement for the taxpayer, the two years a
-  # statement can currently arrive for, and the one in scope.
-  defp years(holder, tax_year, today) do
-    recorded = Tax.list_snapshots(holder: holder) |> Enum.map(& &1.tax_year)
-
-    ([tax_year, today.year - 1, today.year] ++ recorded)
-    |> Enum.uniq()
-    |> Enum.sort()
-  end
-
   # The form's taxpayer field: a blank one means "the scope's holder", which
   # the caller supplies — unlike the URL scope, which falls back to the
   # default holder.
@@ -372,41 +339,6 @@ defmodule PortfolixirWeb.TaxLive do
   end
 
   defp form_holder(_holder), do: nil
-
-  defp scope_holder(nil), do: default_holder()
-
-  defp scope_holder(holder) when is_binary(holder) do
-    case String.trim(holder) do
-      "" -> default_holder()
-      trimmed -> trimmed
-    end
-  end
-
-  defp scope_holder(_not_a_name), do: default_holder()
-
-  defp scope_path(holder, year), do: "/tax?holder=#{URI.encode_www_form(holder)}&year=#{year}"
-
-  # The warning names its reason: activity first (the substantive condition),
-  # age as the fallback.
-  defp staleness_message(%{activity_warning: true, activity_since_count: count}) do
-    ngettext(
-      "Stale — %{count} tax-relevant booking since the statement date consumes pots or allowance.",
-      "Stale — %{count} tax-relevant bookings since the statement date consume pots or allowance.",
-      count,
-      count: count
-    )
-  end
-
-  defp staleness_message(%{age_days: age_days}) do
-    gettext("Stale — the statement is %{days} days old.", days: age_days)
-  end
-
-  defp default_holder do
-    case Tax.list_snapshot_holders() do
-      [holder | _rest] -> holder
-      [] -> gettext("Owner")
-    end
-  end
 
   # Each message in the page's language through the errors domain (H36;
   # board 07): the problem note reads "<label>: <message>".
@@ -560,7 +492,7 @@ defmodule PortfolixirWeb.TaxLive do
 
   defp orders_summary(assigns) do
     ~H"""
-    <%= for {order, index} <- Enum.with_index(@orders) do %><%= if index > 0 do %> · <% end %><%= order.institution %> <%= Format.money(order.amount_granted) %><.paren_agent_mark :if={AllowanceOrder.agent_written?(order)} lead={gettext("Allowance order by:")} /><% end %>
+    <%= for {order, index} <- Enum.with_index(@orders) do %><%= if index > 0 do %> · <% end %><%= order.institution %> <%= Format.money(order.amount_granted) %><TaxBudgetWidget.paren_agent_mark :if={AllowanceOrder.agent_written?(order)} lead={gettext("Allowance order by:")} /><% end %>
     """
   end
 
@@ -606,17 +538,6 @@ defmodule PortfolixirWeb.TaxLive do
     """
   end
 
-  attr(:lead, :string, required: true, doc: "the hidden words before the mark, for a reader")
-
-  # The same mark in a comma list (Q3 = A, board 03): "(Agent)" right after
-  # the institution it covers, joined to it by a no-break space, so it never
-  # starts a line alone and never reads as a mark on the whole line.
-  defp paren_agent_mark(assigns) do
-    ~H"""
-    <span data-role="tax-author">&nbsp;(<span class="visually-hidden"><%= @lead %> </span><%= gettext("Agent") %>)</span>
-    """
-  end
-
   @impl true
   def render(assigns) do
     ~H"""
@@ -633,125 +554,17 @@ defmodule PortfolixirWeb.TaxLive do
             <h2><%= gettext("Tax-free trim budget") %></h2>
             <%!-- Taxpayer and year as segmented controls (UX-DR16 class 2,
                  issue 795); each option patches the URL-addressable scope. --%>
-            <div class="section-head-controls" data-role="tax-scope">
-              <nav class="segmented-control" data-role="tax-holders" aria-label={gettext("Taxpayer")}>
-                <.link
-                  :for={holder <- @holders}
-                  patch={scope_path(holder, @tax_year)}
-                  class={["segmented-control__option", holder == @holder && "is-active"]}
-                  aria-current={if holder == @holder, do: "true"}
-                >
-                  <%= holder %>
-                </.link>
-              </nav>
-              <nav class="segmented-control" data-role="tax-years" aria-label={gettext("Tax year")}>
-                <.link
-                  :for={year <- @years}
-                  patch={scope_path(@holder, year)}
-                  class={["segmented-control__option", year == @tax_year && "is-active"]}
-                  aria-current={if year == @tax_year, do: "true"}
-                >
-                  <%= year %>
-                </.link>
-              </nav>
-            </div>
+            <TaxScope.switch holder={@holder} year={@tax_year} holders={@holders} years={@years} />
           </header>
 
-          <div class="tax-budget-grid">
-            <%!-- The budget meter (DESIGN.md → components.budget-meter): the
-                 remaining amount as the value, the allowance fill level as a
-                 decorative track, the as-of and the institutions on the basis
-                 line. No threshold colouring — a used-up allowance is a tax
-                 year's normal end state, not a warning. --%>
-            <article class="stat tax-budget" data-role="budget-meter">
-              <span><%= gettext("Tax-free trim budget") %></span>
-              <strong data-role="budget-value">
-                <%= Format.money(@summary.tax_free_trim_budget) %>
-                <small class="value-suffix"><%= @currency %></small>
-              </strong>
-              <div class="budget-meter" aria-hidden="true">
-                <div class="budget-meter__fill" style={"width: #{@utilisation}%"}></div>
-              </div>
-              <p class="summary-basis" data-role="budget-basis">
-                <%= if @summary.as_of do %>
-                  <%= PrivacyMode.html(gettext("Allowance %{used} of %{granted} used",
-                    used: Format.money(@summary.allowance_used),
-                    granted: Format.money(@summary.allowance_granted)
-                  )) %>
-                  · <%= gettext("as of %{date}", date: Format.date(@summary.as_of)) %>
-                  <span :if={@summary.institutions != []}>
-                    · <%= for {institution, index} <- Enum.with_index(@summary.institutions) do %><%= if index > 0 do %>, <% end %><%= institution %><.paren_agent_mark :if={institution in @summary.agent_institutions} lead={gettext("Statement by:")} /><% end %>
-                  </span>
-                <% else %>
-                  <%= gettext("No statement recorded for this year.") %>
-                <% end %>
-              </p>
-              <%!-- What is wrong with the budget is a data note beside the
-                   meter with its remedy inside (UX-DR17); one status region
-                   for both. Each clamps, its button in its actions below the
-                   cut (I1, board ux-design-2026-11-03-sprint23-i1 ③). --%>
-              <div class="tax-budget__notes" role="status">
-                <AppShell.data_note
-                  :if={@staleness && @staleness.warning}
-                  severity={:attention}
-                  id="tax-budget-stale"
-                  clamp
-                  data-role="budget-stale"
-                >
-                  <%= staleness_message(@staleness) %>
-                  <:actions>
-                    <button type="button" class="link-button" phx-click="open_statement_form">
-                      <%= gettext("Record a new statement") %>
-                    </button>
-                  </:actions>
-                </AppShell.data_note>
-                <AppShell.data_note
-                  :if={not @summary.complete?}
-                  severity={:attention}
-                  id="tax-budget-incomplete"
-                  clamp
-                  data-role="budget-incomplete"
-                >
-                  <%= gettext(
-                    "Incomplete: no statement recorded for %{institutions}. The total covers the listed institutions only.",
-                    institutions: Enum.join(@summary.missing_institutions, ", ")
-                  ) %>
-                </AppShell.data_note>
-              </div>
-            </article>
-
-            <article class="stat tax-composition" data-role="budget-composition">
-              <span>
-                <%= gettext("Composition") %>
-                <details class="metric-tooltip metric-tooltip--inline" data-role="budget-info">
-                  <summary aria-label={gettext("About this figure")}>ⓘ</summary>
-                  <p role="tooltip">
-                    <%= gettext(
-                      "These pots are transcribed from the broker statement, never computed from the ledger. Not for want of FIFO — lots are matched FIFO already, on the trade list — but that yields a gross gain, and a gross gain is not a tax pot. Teilfreistellung, Vorabpauschale, chronological allowance consumption and prior-year carry-forward are absent from transaction data, and the pots are kept per institution. The statement remains the authority. This is not tax advice."
-                    ) %>
-                  </p>
-                </details>
-              </span>
-              <dl class="tax-composition__rows">
-                <div>
-                  <dt><%= gettext("Loss pot, equities") %></dt>
-                  <dd><%= Format.money(@summary.loss_pot_equities) %></dd>
-                </div>
-                <div>
-                  <dt><%= gettext("Remaining allowance") %></dt>
-                  <dd><%= Format.money(@summary.allowance_remaining) %></dd>
-                </div>
-                <div class="is-total">
-                  <dt><%= gettext("Trim budget") %></dt>
-                  <dd><%= Format.money(@summary.tax_free_trim_budget) %></dd>
-                </div>
-                <div :if={@summary.allowance_ceiling}>
-                  <dt><%= gettext("Statutory ceiling %{year}", year: @tax_year) %></dt>
-                  <dd><%= Format.money(@summary.allowance_ceiling) %></dd>
-                </div>
-              </dl>
-            </article>
-          </div>
+          <%!-- The section is its widget's body (Sprint 42 T1): one code path
+               draws it here and on a dashboard. --%>
+          <TaxBudgetWidget.body
+            summary={@budget.summary}
+            staleness={@budget.staleness}
+            utilisation={@budget.utilisation}
+            year={@tax_year}
+          />
         </section>
 
         <section class="workspace-section" id="tax-statements">

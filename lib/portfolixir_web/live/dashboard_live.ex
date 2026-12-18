@@ -113,6 +113,8 @@ defmodule PortfolixirWeb.DashboardLive do
   alias PortfolixirWeb.Dashboard.Widgets.SnapshotList, as: SnapshotListWidget
   alias PortfolixirWeb.Dashboard.Widgets.Snapshots, as: SnapshotsWidget
   alias PortfolixirWeb.Dashboard.Widgets.SummaryLine, as: SummaryLineWidget
+  alias PortfolixirWeb.Dashboard.Widgets.TaxBudget, as: TaxBudgetWidget
+  alias PortfolixirWeb.Dashboard.Widgets.TaxScope
   alias PortfolixirWeb.DateInput
   alias PortfolixirWeb.DeletePreviewDialog
   alias PortfolixirWeb.ExcludedSales
@@ -1043,14 +1045,25 @@ defmodule PortfolixirWeb.DashboardLive do
         column_picker_open?: false,
         # „Performance“ at „Zeile“: each widget's series and level, by its
         # id suffix, the page's state, never stored (`PerformanceSection`).
-        performance_sections: %{}
+        performance_sections: %{},
         # --- S32 W1 end ---
+        # --- S42 T1 begin ---
+        # The tax widgets' taxpayer and year, each widget's own switch by
+        # its id suffix, the page's state, never stored, as „Performance“
+        # keeps its level; where none is switched, where the page opens
+        # (`tax_default`, read once a tax widget asks). The budgets by
+        # `%{holder, year}`.
+        tax_scopes: %{},
+        tax_default: nil,
+        tax_budgets: %{}
+        # --- S42 T1 end ---
       )
 
   defp start_widget_reads(%{assigns: %{transactions_count: 0}} = socket), do: socket
 
   defp start_widget_reads(socket) do
-    socket = readable_period(socket)
+    # Sprint 42 T1: where a tax widget opens, before the first render.
+    socket = socket |> readable_period() |> ensure_tax_default()
     %{items: items, period: period} = socket.assigns
 
     socket
@@ -1163,7 +1176,66 @@ defmodule PortfolixirWeb.DashboardLive do
     |> start_sections(items, period)
 
     # --- S32 W1 end ---
+    # --- S42 T1 begin ---
+    |> start_tax_sections(items)
+
+    # --- S42 T1 end ---
   end
+
+  # --- S42 T1 begin ---
+  # Sprint 42 T1 (ADR-0062's amendment of 2026-12-13, point 2, A): the
+  # sections of the tab „Steuern“. Each reads its widget's taxpayer and
+  # year, its own switch, else where the page opens, which is read here,
+  # in the page's process, once: the default taxpayer without a statement
+  # is a translated word. Each answer lands under its scope, so two
+  # widgets on one scope draw the same answer.
+  @tax_kinds ~w(tax_budget)
+
+  defp start_tax_sections(socket, items) do
+    if Enum.any?(items, &(&1.kind in @tax_kinds)) do
+      today = Portfolixir.Clock.today()
+
+      budgets =
+        for item <- items, item.kind == "tax_budget", uniq: true do
+          scope = tax_scope(socket.assigns, item)
+          {{:tax_budget, scope}, scope}
+        end
+
+      start_each(socket, budgets, :tax_budgets, &TaxBudgetWidget.read(&1, today))
+    else
+      socket
+    end
+  end
+
+  defp ensure_tax_default(%{assigns: %{tax_default: nil, items: items}} = socket) do
+    if Enum.any?(items, &(&1.kind in @tax_kinds)),
+      do: assign(socket, :tax_default, TaxScope.default(Portfolixir.Clock.today())),
+      else: socket
+  end
+
+  defp ensure_tax_default(socket), do: socket
+
+  # A tax widget's taxpayer and year: as switched on this page, else
+  # where the page opens.
+  defp tax_scope(assigns, item), do: Map.get(assigns.tax_scopes, item.uid, assigns.tax_default)
+
+  # The scope a switch asks for: a taxpayer its switch offers, or a year
+  # the page's address would take (`LiveParam.year/1`); nil for anything
+  # else.
+  defp switched_tax_scope(%{} = scope, %{"holder" => holder}) when is_binary(holder) do
+    if holder in TaxScope.holders(scope.holder), do: %{scope | holder: holder}
+  end
+
+  defp switched_tax_scope(%{} = scope, %{"year" => year}) do
+    case LiveParam.year(year) do
+      year when is_integer(year) -> %{scope | year: year}
+      nil -> nil
+    end
+  end
+
+  defp switched_tax_scope(_scope, _params), do: nil
+
+  # --- S42 T1 end ---
 
   # --- S32 W4 begin ---
   # Sprint 32 W4 (I57; board 02 ②): the section widgets of Wealth's tab
@@ -1573,6 +1645,10 @@ defmodule PortfolixirWeb.DashboardLive do
 
   defp land({:own_rules, _scope}, key, result, socket),
     do: update(socket, :own_rules, &Map.put(&1, key, section_answer(result)))
+
+  # --- S42 T1 ---
+  defp land({:tax_budget, _scope}, key, result, socket),
+    do: update(socket, :tax_budgets, &Map.put(&1, key, section_answer(result)))
 
   # --- S32 W4 end ---
 
@@ -2289,6 +2365,25 @@ defmodule PortfolixirWeb.DashboardLive do
       do: {:noreply, performance_section(socket, uid, :level, level)},
       else: {:noreply, socket}
   end
+
+  # --- S42 T1 begin ---
+  # A tax widget's own switch (ADR-0062's amendment of 2026-12-13, point
+  # 2, A): its taxpayer, one its switch offers, or its year, a year by the
+  # page's rule; kept by the widget's id suffix for the page's life,
+  # never stored, and read again. Anything else changes nothing.
+  def handle_event("tax_scope", %{"item" => uid} = params, socket) when is_binary(uid) do
+    with %{} = item <- Enum.find(socket.assigns.items, &(&1.kind in @tax_kinds and &1.uid == uid)),
+         %{} = scope <- switched_tax_scope(tax_scope(socket.assigns, item), params) do
+      {:noreply,
+       socket
+       |> update(:tax_scopes, &Map.put(&1, uid, scope))
+       |> start_widget_reads()}
+    else
+      _none -> {:noreply, socket}
+    end
+  end
+
+  # --- S42 T1 end ---
 
   # „Positionen“'s column picker, as on Wealth: the pick, or the browser's
   # restore under Wealth's key (the ColumnPrefs hook), and the popover.
@@ -3339,6 +3434,10 @@ defmodule PortfolixirWeb.DashboardLive do
       :holdings_columns,
       :column_picker_open?,
       :performance_sections,
+      # Sprint 42 T1.
+      :tax_scopes,
+      :tax_default,
+      :tax_budgets,
       :page_address
     ])
   end
@@ -3986,6 +4085,20 @@ defmodule PortfolixirWeb.DashboardLive do
   # --- S32 W4 begin ---
   # The section widgets of Wealth's tab „Risiko“ (Sprint 32 W4), each
   # drawn by the module the tab draws its section with.
+  # --- S42 T1 begin ---
+  # The section of the tab „Steuern“ (Sprint 42 T1), drawn by the module
+  # the page draws its section with, under its own taxpayer and year.
+  defp widget(%{item: %{kind: "tax_budget"} = item} = assigns) do
+    scope = tax_scope(assigns, item)
+    assigns = assign(assigns, scope: scope, card: scope && Map.get(assigns.tax_budgets, scope))
+
+    ~H"""
+    <TaxBudgetWidget.widget :if={@scope} item={@item} scope={@scope} card={@card} />
+    """
+  end
+
+  # --- S42 T1 end ---
+
   defp widget(%{item: %{kind: "own_rules"} = item} = assigns) do
     assigns = assign(assigns, :card, Map.get(assigns.own_rules, item.scope))
 

@@ -165,9 +165,12 @@ defmodule PortfolixirWeb.WidgetCatalogueTest do
     refute has_element?(view, "[data-widget-kind='total_value']")
     refute has_element?(view, "[data-group='overview']")
 
+    # Sprint 42 T1: „Steuerfreier Verkaufsspielraum“ is the one registered
+    # kind whose title holds it.
     view |> form("#widget-search", %{"q" => "STEUER"}) |> render_change()
     assert has_element?(view, "[data-later-kind='fees_and_taxes']")
-    refute has_element?(view, "[data-widget-kind]")
+    assert has_element?(view, "[data-widget-kind='tax_budget']")
+    refute has_element?(view, "[data-widget-kind]:not([data-widget-kind='tax_budget'])")
 
     view |> form("#widget-search", %{"q" => ""}) |> render_change()
     assert has_element?(view, "[data-widget-kind='total_value']")
