@@ -38,23 +38,15 @@ defmodule PortfolixirWeb.TaxLive do
   alias Portfolixir.Clock
   alias Portfolixir.Tax
   alias Portfolixir.Tax.AllowanceOrder
-  alias Portfolixir.Tax.Budget
   alias Portfolixir.Tax.StatementSnapshot
   alias PortfolixirWeb.AppShell
   alias PortfolixirWeb.Dashboard.Widgets.TaxBudget, as: TaxBudgetWidget
   alias PortfolixirWeb.Dashboard.Widgets.TaxScope
+  alias PortfolixirWeb.Dashboard.Widgets.TaxStatements, as: TaxStatementsWidget
   alias PortfolixirWeb.DecimalInput
   alias PortfolixirWeb.FieldLabel
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.LiveParam
-  alias PortfolixirWeb.PrivacyMode
-
-  # Rendered with the statement's printed sign: the loss pots and the
-  # allowance-consumption figures appear as negatives on the paper even though
-  # they are stored as magnitudes.
-  @negative_on_paper ~w(loss_pot_equities loss_pot_other loss_carryforward_prior_years
-                        allowance_used capital_gains_tax_withheld
-                        solidarity_surcharge_withheld church_tax_withheld)a
 
   @impl true
   def mount(_params, _session, socket) do
@@ -75,10 +67,18 @@ defmodule PortfolixirWeb.TaxLive do
   end
 
   # The scope is URL-addressable (issue 795): the segmented controls patch
-  # `?holder=…&year=…`, and a patch to the current scope re-reads it.
+  # `?holder=…&year=…`, and a patch to the current scope re-reads it. Where
+  # it opens without one is the scope's rule (`TaxScope`), which the tab's
+  # widgets open on too (Sprint 42 T1).
+  #
+  # The address names a form too (Sprint 42 T2; ADR-0062's amendment of
+  # 2026-12-17, point 3): `form=statement` or `form=order`, read from that
+  # closed list, opens the page with that form open, its first field
+  # brought into the window below the sticky top bar and focused, as a
+  # widget's „Abrechnung erfassen →“ and „Freistellungsauftrag hinterlegen
+  # →“ ask. Opening writes nothing; any other value opens the page as it
+  # is.
   @impl true
-  # Where it opens without one is the scope's rule (`TaxScope`), which the
-  # tab's widgets open on too (Sprint 42 T1).
   def handle_params(params, _uri, socket) do
     scope = TaxScope.from_params(params, socket.assigns.today)
 
@@ -89,8 +89,36 @@ defmodule PortfolixirWeb.TaxLive do
       |> assign(:editing_id, nil)
       |> assign(:row_menu, nil)
       |> load_year()
+      |> open_form(form_param(params["form"]))
 
     {:noreply, socket}
+  end
+
+  defp form_param("statement"), do: :statement
+  defp form_param("order"), do: :order
+  defp form_param(_other), do: nil
+
+  # The form's disclosure opened, as its button opens it, and its first
+  # field brought into view and focused (the layout's
+  # `phx:focus-into-view`, which stops it below the top bar by the field's
+  # `scroll-margin-top`).
+  defp open_form(socket, :statement) do
+    socket
+    |> assign(statement_form_open?: true, editing_id: nil, form_errors: nil, posted: nil)
+    |> load_editing()
+    |> focus_into_view("tax-statement-holder")
+  end
+
+  defp open_form(socket, :order) do
+    socket
+    |> assign(order_form_open?: true, order_errors: nil)
+    |> focus_into_view("tax-order-institution")
+  end
+
+  defp open_form(socket, nil), do: socket
+
+  defp focus_into_view(socket, id) do
+    if connected?(socket), do: push_event(socket, "focus-into-view", %{id: id}), else: socket
   end
 
   @impl true
@@ -347,89 +375,6 @@ defmodule PortfolixirWeb.TaxLive do
 
   # -- display ---------------------------------------------------------------
 
-  defp printed(field, value) do
-    if field in @negative_on_paper and Decimal.compare(value, 0) == :gt do
-      Format.money(Decimal.negate(value))
-    else
-      Format.money(value)
-    end
-  end
-
-  # Several figures of one kind on one line, each with its printed sign.
-  defp printed_group(row, fields) do
-    Enum.map_join(fields, " / ", &printed(&1, Map.fetch!(row, &1)))
-  end
-
-  defp field_label(:taxable_income), do: gettext("Taxable investment income")
-  defp field_label(:allowance_granted), do: gettext("Allowance granted")
-  defp field_label(:allowance_used), do: gettext("Allowance used")
-  defp field_label(:loss_pot_equities), do: gettext("Loss pot, equities")
-  defp field_label(:loss_pot_other), do: gettext("Loss pot, other")
-  defp field_label(:loss_carryforward_prior_years), do: gettext("Loss carry-forward")
-  defp field_label(:withholding_tax_pot), do: gettext("Foreign withholding pot")
-  defp field_label(:withholding_tax_credited), do: gettext("Foreign withholding credited")
-  defp field_label(:capital_gains_tax_withheld), do: gettext("Capital-gains tax withheld")
-  defp field_label(:solidarity_surcharge_withheld), do: gettext("Solidarity surcharge withheld")
-  defp field_label(:church_tax_withheld), do: gettext("Church tax withheld")
-
-  # Every recorded source has a label; a raw value never reaches the row
-  # (Part 4 rule 7 of the 2026-09-12 review).
-  defp source_label("manual"), do: gettext("recorded manually")
-  defp source_label("pdf_import"), do: gettext("from a PDF import")
-  defp source_label(_other), do: gettext("recorded")
-
-  # Fact plus remedy, impersonal and terse: what disagrees, by how much, and
-  # what closes it. Never a proposed "corrected" value.
-  defp finding_text(%{code: :c3} = finding) do
-    gettext(
-      "Withheld capital-gains tax %{recorded} against %{expected} reconstructed from the statement — gap %{gap}. Re-check the figure against the statement.",
-      finding_bindings(finding)
-    )
-  end
-
-  defp finding_text(%{code: :c4} = finding) do
-    gettext(
-      "Solidarity surcharge %{recorded} against %{expected} expected — gap %{gap}. Re-check the figure against the statement.",
-      finding_bindings(finding)
-    )
-  end
-
-  defp finding_text(%{code: :c5} = finding) do
-    gettext(
-      "Church tax %{recorded} against %{expected} expected — gap %{gap}. Re-check the figure, or the church-tax rate of the profile in force.",
-      finding_bindings(finding)
-    )
-  end
-
-  defp finding_text(%{code: :c6} = finding) do
-    gettext(
-      "%{field} %{recorded} is below the %{expected} an earlier statement of this year already reported. Year-to-date figures do not fall — check whether this is the right statement.",
-      Map.put(finding_bindings(finding), :field, field_label(finding.field))
-    )
-  end
-
-  defp finding_text(%{code: :c7} = finding) do
-    gettext(
-      "Allowance granted %{recorded} against %{expected} configured for this institution. Either the instruction never landed at the bank, or the configured order is stale.",
-      finding_bindings(finding)
-    )
-  end
-
-  defp finding_text(%{code: :c8} = finding) do
-    gettext(
-      "Configured allowance orders total %{recorded} against the %{expected} ceiling for this year — %{gap} above. Redistribute the orders with the banks.",
-      finding_bindings(finding)
-    )
-  end
-
-  defp finding_bindings(finding) do
-    %{
-      recorded: Format.money(finding.recorded),
-      expected: Format.money(finding.expected),
-      gap: Format.money(finding.gap)
-    }
-  end
-
   # The remedy control inside a finding's note: the statement's own figures
   # are checked on the correction form; an order finding (c7, c8) is settled
   # on the orders form.
@@ -467,7 +412,9 @@ defmodule PortfolixirWeb.TaxLive do
   def form_error_label(:church_tax_rate), do: gettext("Church tax rate")
 
   def form_error_label(field) do
-    if field in StatementSnapshot.money_fields(), do: field_label(field), else: to_string(field)
+    if field in StatementSnapshot.money_fields(),
+      do: TaxStatementsWidget.field_label(field),
+      else: to_string(field)
   end
 
   # A posted value while a refusal stands, else the stored or default one.
@@ -493,48 +440,6 @@ defmodule PortfolixirWeb.TaxLive do
   defp orders_summary(assigns) do
     ~H"""
     <%= for {order, index} <- Enum.with_index(@orders) do %><%= if index > 0 do %> · <% end %><%= order.institution %> <%= Format.money(order.amount_granted) %><TaxBudgetWidget.paren_agent_mark :if={AllowanceOrder.agent_written?(order)} lead={gettext("Allowance order by:")} /><% end %>
-    """
-  end
-
-  attr(:row, :map, required: true)
-
-  # The statement head's last words (K12, T-16; board 03): the source, and
-  # the agent's mark where the agent recorded the statement or corrected it
-  # last. A statement the agent recorded no longer reads "recorded manually":
-  # the source stays the system's (F20), but a token's write is no manual
-  # transcription. The operator's own writes carry no word.
-  defp statement_source(%{row: %{author: :agent, source: "manual"}} = assigns) do
-    ~H"""
-    <%= gettext("recorded") %><.agent_mark lead={gettext("Recorded by:")} />
-    """
-  end
-
-  defp statement_source(%{row: %{author: :agent}} = assigns) do
-    ~H"""
-    <%= source_label(@row.source) %><.agent_mark lead={gettext("Recorded by:")} />
-    """
-  end
-
-  defp statement_source(%{row: %{corrected_by: :agent}} = assigns) do
-    ~H"""
-    <%= source_label(@row.source) %> · <%= gettext("corrected") %><.agent_mark lead={gettext("Last corrected by:")} />
-    """
-  end
-
-  defp statement_source(assigns) do
-    ~H"""
-    <%= source_label(@row.source) %>
-    """
-  end
-
-  attr(:lead, :string, required: true, doc: "the hidden words before the mark, for a reader")
-
-  # Rule versions' author mark (DESIGN.md, amendment 2026-09-26, pick
-  # G12.1-A), reused for tax rows (K12): "Agent" after a middle dot, in the
-  # line's muted text, a hidden lead before it, no badge and no colour.
-  defp agent_mark(assigns) do
-    ~H"""
-    <span data-role="tax-author"> · <span class="visually-hidden"><%= @lead %> </span><%= gettext("Agent") %></span>
     """
   end
 
@@ -607,6 +512,7 @@ defmodule PortfolixirWeb.TaxLive do
                 <%= gettext("Taxpayer") %>
                 <input
                   type="text"
+                  id="tax-statement-holder"
                   name="statement[holder]"
                   value={posted(@posted, "holder", (@editing && @editing.holder) || @holder)}
                   list="tax-holders"
@@ -671,7 +577,7 @@ defmodule PortfolixirWeb.TaxLive do
                   <%= gettext("Amounts without their sign; an empty field counts as zero.") %>
                 </p>
                 <label :for={field <- StatementSnapshot.money_fields()}>
-                  <%= field_label(field) %>
+                  <%= TaxStatementsWidget.field_label(field) %>
                   <input
                     type="text"
                     inputmode="decimal"
@@ -712,7 +618,7 @@ defmodule PortfolixirWeb.TaxLive do
             <form id="tax-order-form" phx-submit="put_allowance_order" class="tax-order-form">
               <label>
                 <%= gettext("Institution") %>
-                <input type="text" name="order[institution]" required />
+                <input type="text" id="tax-order-institution" name="order[institution]" required />
               </label>
               <label>
                 <%= gettext("Amount granted") %>
@@ -722,107 +628,37 @@ defmodule PortfolixirWeb.TaxLive do
             </form>
           </div>
 
-          <p :if={@snapshots == []} class="hint" data-role="statements-empty">
-            <%= gettext("No statement recorded for this taxpayer and year.") %>
-          </p>
-
-          <ul :if={@snapshots != []} class="tax-statements" role="list">
-            <li :for={entry <- @snapshots} class="tax-statement" id={"tax-statement-#{entry.row.id}"}>
-              <div class="tax-statement__head">
-                <h3><%= entry.row.institution %></h3>
-                <span class="hint">
-                  <%= Format.date(entry.row.as_of) %>
-                  · <%= gettext("Tax year %{year}", year: entry.row.tax_year) %>
-                  · <.statement_source row={entry.row} />
-                </span>
-                <AppShell.row_kebab
-                  id={"tax-row-kebab-statement-#{entry.row.id}"}
-                  row={AppShell.row_name([entry.row.institution, Format.date(entry.row.as_of)])}
-                  open={@row_menu == {:statement, entry.row.id}}
-                  phx-click="open_row_menu"
-                  phx-value-kind="statement"
-                  phx-value-id={entry.row.id}
-                />
-              </div>
-
-              <dl class="tax-statement__figures">
-                <div>
-                  <dt><%= field_label(:taxable_income) %></dt>
-                  <dd><%= printed(:taxable_income, entry.row.taxable_income) %></dd>
-                </div>
-                <div>
-                  <dt><%= gettext("Allowance granted / used") %></dt>
-                  <dd><%= PrivacyMode.html(printed_group(entry.row, [:allowance_granted, :allowance_used])) %></dd>
-                </div>
-                <div>
-                  <dt><%= gettext("Loss pots: equities / other / carry-forward") %></dt>
-                  <dd>
-                    <%= PrivacyMode.html(printed_group(entry.row, [
-                      :loss_pot_equities,
-                      :loss_pot_other,
-                      :loss_carryforward_prior_years
-                    ])) %>
-                  </dd>
-                </div>
-                <div>
-                  <dt><%= gettext("Foreign withholding: pot / credited") %></dt>
-                  <dd>
-                    <%= PrivacyMode.html(printed_group(entry.row, [:withholding_tax_pot, :withholding_tax_credited])) %>
-                  </dd>
-                </div>
-                <div>
-                  <dt><%= gettext("Withheld: capital-gains tax / solidarity surcharge / church tax") %></dt>
-                  <dd>
-                    <%= PrivacyMode.html(printed_group(entry.row, [
-                      :capital_gains_tax_withheld,
-                      :solidarity_surcharge_withheld,
-                      :church_tax_withheld
-                    ])) %>
-                  </dd>
-                </div>
-              </dl>
-
-              <p class="summary-basis">
-                <%= PrivacyMode.html(gettext("Tax-free trim budget at this institution: %{value}.",
-                  value: Format.money(Budget.tax_free_trim_budget(entry.row))
-                )) %>
-              </p>
-
-              <%!-- Each consistency finding is a data note with the check
-                   control inside (UX-DR17); one status region per row. It
-                   clamps, the control in its actions below the cut (I1,
-                   board ux-design-2026-11-03-sprint23-i1 ③). --%>
-              <div :if={entry.findings != []} class="tax-statement__notes" role="status">
-                <AppShell.data_note
-                  :for={{finding, index} <- Enum.with_index(entry.findings)}
-                  severity={:attention}
-                  id={"tax-statement-#{entry.row.id}-finding-#{index}"}
-                  clamp
-                  data-role="statement-finding"
+          <%!-- The list is its widget's (Sprint 42 T2): one code path draws
+               it here and on a dashboard; the page adds each row's menu and
+               each finding's remedy. --%>
+          <TaxStatementsWidget.list entries={@snapshots}>
+            <:row_action :let={row}>
+              <AppShell.row_kebab
+                id={"tax-row-kebab-statement-#{row.id}"}
+                row={AppShell.row_name([row.institution, Format.date(row.as_of)])}
+                open={@row_menu == {:statement, row.id}}
+                phx-click="open_row_menu"
+                phx-value-kind="statement"
+                phx-value-id={row.id}
+              />
+            </:row_action>
+            <:finding_action :let={{row, finding}}>
+              <%= if order_finding?(finding) do %>
+                <button type="button" class="link-button" phx-click="toggle_form" phx-value-form="order">
+                  <%= gettext("Adjust the allowance orders") %>
+                </button>
+              <% else %>
+                <button
+                  type="button"
+                  class="link-button"
+                  phx-click="edit_statement"
+                  phx-value-id={row.id}
                 >
-                  <%= PrivacyMode.html(finding_text(finding)) %>
-                  <:actions>
-                    <%= if order_finding?(finding) do %>
-                      <button type="button" class="link-button" phx-click="toggle_form" phx-value-form="order">
-                        <%= gettext("Adjust the allowance orders") %>
-                      </button>
-                    <% else %>
-                      <button
-                        type="button"
-                        class="link-button"
-                        phx-click="edit_statement"
-                        phx-value-id={entry.row.id}
-                      >
-                        <%= gettext("Check against the statement") %>
-                      </button>
-                    <% end %>
-                  </:actions>
-                </AppShell.data_note>
-              </div>
-
-              <p :if={entry.row.note} class="hint"><%= entry.row.note %></p>
-            </li>
-          </ul>
+                  <%= gettext("Check against the statement") %>
+                </button>
+              <% end %>
+            </:finding_action>
+          </TaxStatementsWidget.list>
 
           <%!-- The configured orders behind a disclosure carrying their
                purpose line (UX-DR11 inventory, tax_live.ex:502). --%>
@@ -841,7 +677,7 @@ defmodule PortfolixirWeb.TaxLive do
             </p>
             <ul :if={@orders != []} class="tax-orders" role="list">
               <li :for={order <- @orders} id={"tax-order-#{order.id}"}>
-                <span><%= order.institution %><.agent_mark :if={AllowanceOrder.agent_written?(order)} lead={gettext("Allowance order by:")} /></span>
+                <span><%= order.institution %><TaxStatementsWidget.agent_mark :if={AllowanceOrder.agent_written?(order)} lead={gettext("Allowance order by:")} /></span>
                 <span class="num"><%= Format.money(order.amount_granted) %></span>
                 <AppShell.row_kebab
                   id={"tax-row-kebab-order-#{order.id}"}

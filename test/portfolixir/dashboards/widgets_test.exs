@@ -53,7 +53,8 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     "cash_accounts" => {~w(S row), "overview", "Verrechnungskonten"},
     # Sprint 42 T1: the sections of the tab „Steuern“, in a group of
     # their own.
-    "tax_budget" => {~w(row), "tax", "Steuerfreier Verkaufsspielraum"}
+    "tax_budget" => {~w(row), "tax", "Steuerfreier Verkaufsspielraum"},
+    "tax_statements" => {~w(row), "tax", "Erfasste Abrechnungen"}
   }
 
   # User story:
@@ -80,7 +81,8 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
                                 allocation snapshot_comparison snapshot_list own_rules
                                 key_figures crash_section top_holdings concentration
                                 asset_class_limits wealth_key_figures data_notes
-                                contribution positions cash_accounts tax_budget)
+                                contribution positions cash_accounts tax_budget
+                                tax_statements)
 
     for {key, {sizes, group, _german}} <- @slice do
       assert {:ok, kind} = Widgets.fetch(key)

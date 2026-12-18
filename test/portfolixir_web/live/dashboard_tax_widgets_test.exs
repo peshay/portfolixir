@@ -343,4 +343,148 @@ defmodule PortfolixirWeb.DashboardTaxWidgetsTest do
       assert_route_figures(printed(doc, "#dashboard-tax-budget-2"), budget("Owner", before))
     end
   end
+
+  describe "Erfasste Abrechnungen" do
+    # The statement figures with the sign each prints with: the loss pots
+    # and the allowance's and the taxes' consumption as negatives, as on
+    # the paper (ADR-0031 §2), each a magnitude in the route.
+    @negative_on_paper ~w(loss_pot_equities loss_pot_other loss_carryforward_prior_years
+                          allowance_used capital_gains_tax_withheld
+                          solidarity_surcharge_withheld church_tax_withheld)
+
+    defp statements(holder, year),
+      do:
+        api(
+          "/api/v1/tax/statement_snapshots?" <>
+            URI.encode_query(holder: holder, tax_year: year)
+        )
+
+    defp printed_sign(field, value) do
+      value = Decimal.new(value)
+
+      if field in @negative_on_paper and Decimal.compare(value, 0) == :gt,
+        do: Format.money(Decimal.negate(value)),
+        else: Format.money(value)
+    end
+
+    # Every statement of the route for the scope is a row, in its order,
+    # and every figure the row prints is the route's: each group of
+    # figures, the institution's budget and the date.
+    defp assert_route_statements(doc, root, route) do
+      rows = Floki.find(doc, root <> " [data-role='tax-statement']")
+      assert length(rows) == length(route)
+
+      for {row, statement} <- Enum.zip(rows, route) do
+        assert Floki.attribute(row, "data-statement-id") == [Integer.to_string(statement["id"])]
+        assert row |> Floki.find("h3") |> text() == statement["institution"]
+        assert text(row) =~ Format.date(Date.from_iso8601!(statement["as_of"]))
+
+        groups = Floki.find(row, "[data-fields]")
+        assert length(groups) == 5
+
+        for {_tag, attrs, _children} = group <- groups do
+          {"data-fields", fields} = List.keyfind(attrs, "data-fields", 0)
+          fields = String.split(fields)
+
+          assert group |> Floki.find("dd") |> text() ==
+                   Enum.map_join(fields, " / ", &printed_sign(&1, statement[&1]))
+        end
+
+        assert row |> Floki.find("[data-role='statement-budget']") |> text() =~
+                 money(statement["tax_free_trim_budget"])
+      end
+    end
+
+    # User story:
+    # As the operator who keeps the tab „Steuern“ as a dashboard,
+    # I want the recorded statements of a taxpayer and a year as a widget,
+    # with the same two switches, and its links to the forms on the page,
+    # so that I read what each bank stated on my dashboard, each figure
+    # the API's, and reach the form that records or corrects one.
+    #
+    # Acceptance criteria:
+    # - `tax_statements` („Erfasste Abrechnungen“) is registered in the
+    #   group `tax`, „Zeile“ only, drawing GET
+    #   /api/v1/tax/statement_snapshots over `Tax.list_snapshots/1`; no
+    #   period, no view.
+    # - Each statement's figures equal the route's for the same taxpayer
+    #   and year, with the sign the paper prints; the page draws its list
+    #   with the widget's component.
+    # - A switch to another year lists the route's statements for it.
+    # - „Abrechnung erfassen →“ and „Freistellungsauftrag hinterlegen →“
+    #   lead to /tax?form=statement and /tax?form=order for the widget's
+    #   taxpayer and year, the foot's „Abrechnungen bearbeiten →“ to /tax
+    #   for them; the foot names the year and the taxpayer.
+    test "registers the statements with their size, group and route" do
+      assert {:ok, kind} = Widgets.fetch("tax_statements")
+      assert kind.sizes == ~w(row)
+      assert kind.group == "tax"
+      assert kind.period == :none
+      assert kind.scope == :none
+      assert kind.source.routes == ["GET /api/v1/tax/statement_snapshots"]
+      assert kind.source.function == {Portfolixir.Tax, :list_snapshots, 1}
+
+      Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn ->
+        assert Widgets.title("tax_statements") == "Erfasste Abrechnungen"
+      end)
+
+      assert Enum.any?(api("/api/v1/widgets")["widgets"], &(&1["key"] == "tax_statements"))
+    end
+
+    test "prints each statement as the route answers it, and links to the page's forms",
+         %{conn: conn} do
+      %{last: last, before: before} = world()
+      %{id: id} = dashboard!([{"tax_statements", "row"}, {"tax_budget", "row"}])
+      view = open(conn, "/dashboards/#{id}")
+      root = "#dashboard-tax-statements"
+      doc = doc(view)
+
+      assert active(doc, root, "tax-holders") == "Owner"
+      assert active(doc, root, "tax-years") == Integer.to_string(last)
+      route = statements("Owner", last)
+      assert length(route) == 2
+      assert_route_statements(doc, root, route)
+
+      page = conn |> open("/tax") |> doc()
+      assert_route_statements(page, "#tax-statements", route)
+
+      links =
+        for a <- Floki.find(doc, root <> " a"), into: %{} do
+          {text(a), a |> Floki.attribute("href") |> hd()}
+        end
+
+      assert links == %{
+               "Record a statement →" =>
+                 "/tax?" <> URI.encode_query(form: "statement", holder: "Owner", year: last),
+               "Record an allowance order →" =>
+                 "/tax?" <> URI.encode_query(form: "order", holder: "Owner", year: last),
+               "Edit statements →" => "/tax?" <> URI.encode_query(holder: "Owner", year: last)
+             }
+
+      assert doc |> Floki.find(root <> " [data-role='widget-foot'] a") |> text() ==
+               "Edit statements →"
+
+      assert text(Floki.find(doc, root <> " [data-role='widget-scope']")) ==
+               "Tax year #{last} · Owner"
+
+      # A switch on this widget moves its list, not the budget beside it
+      # (each kind keeps its switches by its own item).
+      view
+      |> element(root <> " [data-role='tax-years'] button[phx-value-year='#{before}']")
+      |> render_click()
+
+      render_async(view)
+      doc = doc(view)
+      assert active(doc, root, "tax-years") == Integer.to_string(before)
+      assert active(doc, "#dashboard-tax-budget", "tax-years") == Integer.to_string(last)
+      assert_route_statements(doc, root, statements("Owner", before))
+
+      [form] =
+        doc
+        |> Floki.find(root <> " a[href*='form=statement']")
+        |> Floki.attribute("href")
+
+      assert form == "/tax?" <> URI.encode_query(form: "statement", holder: "Owner", year: before)
+    end
+  end
 end

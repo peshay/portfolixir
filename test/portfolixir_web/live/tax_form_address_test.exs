@@ -1,0 +1,125 @@
+defmodule PortfolixirWeb.TaxFormAddressTest do
+  # Sprint 42 T2 (ADR-0062's amendment of 2026-12-17, point 3; board
+  # ux-design-2026-12-17-sprint42/01 ② A): a form lives on its page, and
+  # a widget's link opens it. `/tax?form=statement` and `/tax?form=order`
+  # open the page with that form open, its first field focused and
+  # brought into the window below the sticky top bar; `holder` and `year`
+  # beside it select as they always did. Opening writes nothing, and a
+  # value outside the closed list opens the page as it is. Synthetic data
+  # only.
+  use PortfolixirWeb.ConnCase, async: true
+
+  import Phoenix.LiveViewTest
+
+  alias Portfolixir.Actor
+  alias Portfolixir.Clock
+  alias Portfolixir.Repo
+  alias Portfolixir.Tax
+  alias Portfolixir.Tax.AllowanceOrder
+  alias Portfolixir.Tax.StatementSnapshot
+
+  defp statement! do
+    today = Clock.today()
+
+    {:ok, snapshot} =
+      Tax.create_snapshot(
+        Actor.owner_ui(),
+        %{
+          institution: "Musterbank",
+          holder: "Owner",
+          tax_year: today.year - 2,
+          as_of: Date.add(today, -400),
+          taxable_income: Decimal.new("120.00"),
+          allowance_granted: Decimal.new("500.00"),
+          allowance_used: Decimal.new("120.00")
+        },
+        today: today
+      )
+
+    snapshot
+  end
+
+  defp counts,
+    do: {Repo.aggregate(StatementSnapshot, :count), Repo.aggregate(AllowanceOrder, :count)}
+
+  defp hidden?(view, id),
+    do:
+      view
+      |> render()
+      |> Floki.parse_document!()
+      |> Floki.find("##{id}")
+      |> Floki.attribute("hidden") != []
+
+  # User story:
+  # As the operator who followed „Abrechnung erfassen →“ or
+  # „Freistellungsauftrag hinterlegen →“ from a dashboard,
+  # I want the Tax page to open with that form open and its first field
+  # focused in the window, for the taxpayer and year I came from,
+  # so that I start typing at once instead of finding the disclosure.
+  #
+  # Acceptance criteria:
+  # - `form=statement` opens the statement form (its disclosure
+  #   expanded), `form=order` the allowance-order form; the first field of
+  #   each is the one the page brings into view and focuses.
+  # - `holder` and `year` select the scope as without `form`.
+  # - Opening writes nothing.
+  # - An unknown `form` opens the page as it is: both forms closed, no
+  #   field focused.
+  test "form=statement opens the statement form for the scope, its first field focused",
+       %{conn: conn} do
+    snapshot = statement!()
+    year = snapshot.tax_year
+    before = counts()
+
+    {:ok, view, _html} = live(conn, "/tax?form=statement&holder=Owner&year=#{year}")
+
+    refute hidden?(view, "tax-statement-panel")
+    assert hidden?(view, "tax-order-panel")
+
+    assert has_element?(
+             view,
+             "button[aria-controls='tax-statement-panel'][aria-expanded='true']"
+           )
+
+    assert has_element?(view, "#tax-statement-panel #tax-statement-holder[value='Owner']")
+
+    assert has_element?(
+             view,
+             "#tax-statement-panel input[name='statement[tax_year]'][value='#{year}']"
+           )
+
+    assert has_element?(view, "[data-role='tax-years'] .is-active", Integer.to_string(year))
+    assert has_element?(view, "#tax-statement-#{snapshot.id}")
+    assert_push_event(view, "focus-into-view", %{id: "tax-statement-holder"})
+    assert counts() == before
+  end
+
+  test "form=order opens the allowance-order form, its first field focused", %{conn: conn} do
+    snapshot = statement!()
+    before = counts()
+
+    {:ok, view, _html} = live(conn, "/tax?form=order&holder=Owner&year=#{snapshot.tax_year}")
+
+    refute hidden?(view, "tax-order-panel")
+    assert hidden?(view, "tax-statement-panel")
+    assert has_element?(view, "button[aria-controls='tax-order-panel'][aria-expanded='true']")
+    assert has_element?(view, "#tax-order-panel #tax-order-institution")
+    assert_push_event(view, "focus-into-view", %{id: "tax-order-institution"})
+    assert counts() == before
+  end
+
+  test "an unknown form opens the page as it is", %{conn: conn} do
+    snapshot = statement!()
+    year = snapshot.tax_year
+
+    for form <- ["new", "Statement", "statement ", "", "order;statement"] do
+      {:ok, view, _html} =
+        live(conn, "/tax?" <> URI.encode_query(form: form, holder: "Owner", year: year))
+
+      assert hidden?(view, "tax-statement-panel"), form
+      assert hidden?(view, "tax-order-panel"), form
+      assert has_element?(view, "[data-role='tax-years'] .is-active", Integer.to_string(year))
+      refute_push_event(view, "focus-into-view", %{id: _id})
+    end
+  end
+end

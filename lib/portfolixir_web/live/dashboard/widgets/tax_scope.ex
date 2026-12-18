@@ -109,13 +109,15 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TaxScope do
 
   attr(:item, :string,
     default: nil,
-    doc: "nil on the page, whose options patch its address; a widget's id suffix on a dashboard"
+    doc:
+      "nil on the page, whose options patch its address; on a dashboard the widget's key " <>
+        "in the page's state, its kind and its id suffix (`tax_budget-2`)"
   )
 
   @doc """
   The taxpayer and the tax year as two segmented controls (UX-DR16 class
   2, issue 795): on the page each option patches the address, on a
-  dashboard each sends `tax_scope` with the widget's id suffix.
+  dashboard each sends `tax_scope` with the widget's key.
   """
   def switch(%{item: nil} = assigns) do
     ~H"""

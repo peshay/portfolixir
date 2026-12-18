@@ -22496,3 +22496,34 @@ a.widget__menu-option {
   max-width: 100%;
 }
 /* --- S42 T1 end --- */
+
+/* --- S42 T2 begin --- */
+/* The Tax page opened by a form's address (`/tax?form=statement`,
+   `/tax?form=order`; Sprint 42 T2; ADR-0062's amendment of 2026-12-17,
+   point 3): the form's first field is brought to the top of the window
+   and stops below the sticky top bar, as a result slot does. Under 600 px
+   the menu bar lies at the foot, so a field at the top is clear of it. */
+#tax-statement-holder,
+#tax-order-institution {
+  scroll-margin-top: calc(var(--topbar-height) + var(--space-3));
+}
+
+/* „Erfasste Abrechnungen“' two links to the page's forms, on one line
+   where they fit and one under the other where they do not. */
+.tax-statements__forms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: 0;
+}
+
+/* Under a 720 px dashboard each is a 44 px target, as a section's own
+   controls are (ADR-0062 §6; block „S41 N“). */
+@container dashboard (width < 720px) {
+  .dashboard-grid > .dashboard-widget.widget--row .tax-statements__forms > a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+/* --- S42 T2 end --- */

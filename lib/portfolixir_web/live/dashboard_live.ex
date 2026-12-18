@@ -115,6 +115,7 @@ defmodule PortfolixirWeb.DashboardLive do
   alias PortfolixirWeb.Dashboard.Widgets.SummaryLine, as: SummaryLineWidget
   alias PortfolixirWeb.Dashboard.Widgets.TaxBudget, as: TaxBudgetWidget
   alias PortfolixirWeb.Dashboard.Widgets.TaxScope
+  alias PortfolixirWeb.Dashboard.Widgets.TaxStatements, as: TaxStatementsWidget
   alias PortfolixirWeb.DateInput
   alias PortfolixirWeb.DeletePreviewDialog
   alias PortfolixirWeb.ExcludedSales
@@ -1049,14 +1050,19 @@ defmodule PortfolixirWeb.DashboardLive do
         # --- S32 W1 end ---
         # --- S42 T1 begin ---
         # The tax widgets' taxpayer and year, each widget's own switch by
-        # its id suffix, the page's state, never stored, as „Performance“
-        # keeps its level; where none is switched, where the page opens
-        # (`tax_default`, read once a tax widget asks). The budgets by
-        # `%{holder, year}`.
+        # its key (`tax_key/1`: its kind and id suffix, since S42 T2 two
+        # kinds share the switch), the page's state, never stored, as
+        # „Performance“ keeps its level; where none is switched, where the
+        # page opens (`tax_default`, read once a tax widget asks). The
+        # budgets by `%{holder, year}`.
         tax_scopes: %{},
         tax_default: nil,
-        tax_budgets: %{}
+        tax_budgets: %{},
         # --- S42 T1 end ---
+        # --- S42 T2 begin ---
+        # The statements by `%{holder, year}`.
+        tax_statements: %{}
+        # --- S42 T2 end ---
       )
 
   defp start_widget_reads(%{assigns: %{transactions_count: 0}} = socket), do: socket
@@ -1189,7 +1195,7 @@ defmodule PortfolixirWeb.DashboardLive do
   # in the page's process, once: the default taxpayer without a statement
   # is a translated word. Each answer lands under its scope, so two
   # widgets on one scope draw the same answer.
-  @tax_kinds ~w(tax_budget)
+  @tax_kinds ~w(tax_budget tax_statements)
 
   defp start_tax_sections(socket, items) do
     if Enum.any?(items, &(&1.kind in @tax_kinds)) do
@@ -1201,7 +1207,16 @@ defmodule PortfolixirWeb.DashboardLive do
           {{:tax_budget, scope}, scope}
         end
 
-      start_each(socket, budgets, :tax_budgets, &TaxBudgetWidget.read(&1, today))
+      # --- S42 T2 ---
+      statements =
+        for item <- items, item.kind == "tax_statements", uniq: true do
+          scope = tax_scope(socket.assigns, item)
+          {{:tax_statements, scope}, scope}
+        end
+
+      socket
+      |> start_each(budgets, :tax_budgets, &TaxBudgetWidget.read(&1, today))
+      |> start_each(statements, :tax_statements, &TaxStatementsWidget.read(&1, today))
     else
       socket
     end
@@ -1217,7 +1232,13 @@ defmodule PortfolixirWeb.DashboardLive do
 
   # A tax widget's taxpayer and year: as switched on this page, else
   # where the page opens.
-  defp tax_scope(assigns, item), do: Map.get(assigns.tax_scopes, item.uid, assigns.tax_default)
+  defp tax_scope(assigns, item),
+    do: Map.get(assigns.tax_scopes, tax_key(item), assigns.tax_default)
+
+  # A tax widget's key in the page's state: its kind and its id suffix, so
+  # „Steuerfreier Verkaufsspielraum“ and „Erfasste Abrechnungen“, whose
+  # first items share the suffix "", keep their own switches (S42 T2).
+  defp tax_key(item), do: item.kind <> item.uid
 
   # The scope a switch asks for: a taxpayer its switch offers, or a year
   # the page's address would take (`LiveParam.year/1`); nil for anything
@@ -1649,6 +1670,10 @@ defmodule PortfolixirWeb.DashboardLive do
   # --- S42 T1 ---
   defp land({:tax_budget, _scope}, key, result, socket),
     do: update(socket, :tax_budgets, &Map.put(&1, key, section_answer(result)))
+
+  # --- S42 T2 ---
+  defp land({:tax_statements, _scope}, key, result, socket),
+    do: update(socket, :tax_statements, &Map.put(&1, key, section_answer(result)))
 
   # --- S32 W4 end ---
 
@@ -2369,14 +2394,15 @@ defmodule PortfolixirWeb.DashboardLive do
   # --- S42 T1 begin ---
   # A tax widget's own switch (ADR-0062's amendment of 2026-12-13, point
   # 2, A): its taxpayer, one its switch offers, or its year, a year by the
-  # page's rule; kept by the widget's id suffix for the page's life,
+  # page's rule; kept by the widget's key (`tax_key/1`) for the page's life,
   # never stored, and read again. Anything else changes nothing.
-  def handle_event("tax_scope", %{"item" => uid} = params, socket) when is_binary(uid) do
-    with %{} = item <- Enum.find(socket.assigns.items, &(&1.kind in @tax_kinds and &1.uid == uid)),
+  def handle_event("tax_scope", %{"item" => key} = params, socket) when is_binary(key) do
+    with %{} = item <-
+           Enum.find(socket.assigns.items, &(&1.kind in @tax_kinds and tax_key(&1) == key)),
          %{} = scope <- switched_tax_scope(tax_scope(socket.assigns, item), params) do
       {:noreply,
        socket
-       |> update(:tax_scopes, &Map.put(&1, uid, scope))
+       |> update(:tax_scopes, &Map.put(&1, key, scope))
        |> start_widget_reads()}
     else
       _none -> {:noreply, socket}
@@ -3438,6 +3464,8 @@ defmodule PortfolixirWeb.DashboardLive do
       :tax_scopes,
       :tax_default,
       :tax_budgets,
+      # Sprint 42 T2.
+      :tax_statements,
       :page_address
     ])
   end
@@ -4093,7 +4121,19 @@ defmodule PortfolixirWeb.DashboardLive do
     assigns = assign(assigns, scope: scope, card: scope && Map.get(assigns.tax_budgets, scope))
 
     ~H"""
-    <TaxBudgetWidget.widget :if={@scope} item={@item} scope={@scope} card={@card} />
+    <TaxBudgetWidget.widget :if={@scope} item={@item} key={tax_key(@item)} scope={@scope} card={@card} />
+    """
+  end
+
+  # --- S42 T2 ---
+  defp widget(%{item: %{kind: "tax_statements"} = item} = assigns) do
+    scope = tax_scope(assigns, item)
+
+    assigns =
+      assign(assigns, scope: scope, card: scope && Map.get(assigns.tax_statements, scope))
+
+    ~H"""
+    <TaxStatementsWidget.widget :if={@scope} item={@item} key={tax_key(@item)} scope={@scope} card={@card} />
     """
   end
 

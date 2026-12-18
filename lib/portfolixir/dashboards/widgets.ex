@@ -807,8 +807,31 @@ defmodule Portfolixir.Dashboards.Widgets do
       period: :none,
       scope: :none,
       compact: true
-    }
+    },
     # --- S42 T1 end ---
+    # --- S42 T2 begin ---
+    # Sprint 42 T2 (ADR-0062's amendment of 2026-12-13, point 2, and of
+    # 2026-12-17, point 3): the tab's recorded statements, with the same
+    # two switches. The forms stay on the page, which the widget's links
+    # open with the form open (`/tax?form=statement`, `/tax?form=order`);
+    # a statement is corrected and deleted there.
+    %{
+      key: "tax_statements",
+      title: "Recorded statements",
+      group: "tax",
+      sizes: ~w(row),
+      source: %{
+        routes: ["GET /api/v1/tax/statement_snapshots"],
+        function: {Portfolixir.Tax, :list_snapshots, 1},
+        note:
+          "The statements of the widget's holder= and tax_year=, newest as_of first, " <>
+            "each with its tax_free_trim_budget and findings, as the Tax page lists them."
+      },
+      period: :none,
+      scope: :none,
+      compact: true
+    }
+    # --- S42 T2 end ---
   ]
 
   @by_key Map.new(@kinds, &{&1.key, &1})
@@ -1091,6 +1114,9 @@ defmodule Portfolixir.Dashboards.Widgets do
   # --- S42 T1 begin ---
   def title("tax_budget"), do: pgettext("widget kind", "Tax-free trim budget")
   # --- S42 T1 end ---
+  # --- S42 T2 begin ---
+  def title("tax_statements"), do: pgettext("widget kind", "Recorded statements")
+  # --- S42 T2 end ---
   def title(_key), do: nil
 
   @doc "The group's title in the current locale; `nil` for an unknown group."
