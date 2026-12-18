@@ -77,7 +77,7 @@ defmodule PortfolixirWeb.SnapshotsFormAddressTest do
     css = File.read!("priv/static/app.css")
 
     assert css =~
-             ~r/\n#snapshot-create-name \{\n  scroll-margin-top: calc\(var\(--topbar-height\) \+ var\(--space-3\)\);/
+             ~r/\n#snapshot-create-name \{\n  scroll-margin-top: calc\(var\(--topbar-height\) \+ var\(--space-3\) \+ 2\.5rem\);/
   end
 
   test "an unknown form opens the page as it is", %{conn: conn} do
