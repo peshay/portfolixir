@@ -64,12 +64,10 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
     {"lib/portfolixir_web/live/dashboard_live.ex", ["Check securities →"]} =>
       "the securities list filtered to the held ones: a worklist where each finding is fixed",
     # --- S42 T2 begin ---
-    # The links in a widget's body, read since Sprint 42 T2. The two that
-    # lead to Wealth were there before: the scan found them when it began
-    # to read a body.
-    {"lib/portfolixir_web/live/dashboard_live.ex", "body", ["Details in Wealth →", "Details →"]} =>
-      "Wealth's data notes for the positions the total leaves out, beside its remedy " <>
-        "„Wechselkurse synchronisieren“, which fetches and stores the missing rates",
+    # The links in a widget's body, read since Sprint 42 T2. The one that
+    # leads to Wealth was there before: the scan found it when it began to
+    # read a body. A second, the total's „Details →“, was drawn by no
+    # caller; Sprint 42 L3's walk found it on no dashboard, and it went.
     {"lib/portfolixir_web/live/dashboard/widgets/data_notes.ex", "body",
      ["Sync exchange rates on Wealth →"]} =>
       "Wealth's remedy „Wechselkurse synchronisieren“, a write that fetches and stores " <>

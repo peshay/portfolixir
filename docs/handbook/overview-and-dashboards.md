@@ -431,10 +431,10 @@ held positions with a price but no exchange rate, each with its price in its
 own currency and labelled as the price ("Harborline Freight (price 12.40
 USD)") — "Not in the total: 2 cash accounts with no exchange rate to
 EUR — USD Settlement (1,850.00 USD), US Broker (60.00 USD) · 1 held position
-with no price — Placeholder Anleihe 2031 3,25%. Details in Wealth →". Each
+with no price — Placeholder Anleihe 2031 3,25%." Each
 group names at most six, then "+N"; an account with a zero balance leaves
-nothing out and is not named; the link opens Wealth, whose data-quality
-section offers **Sync exchange rates**. The link and the card itself open
+nothing out and is not named; Wealth's data-quality section offers **Sync
+exchange rates**. The card itself opens
 Wealth on the card's period, year to date (`/portfolio?period=ytd`, read on
 arrival; a plain visit opens at the period you last picked in this browser,
 else 1Y), and on the
