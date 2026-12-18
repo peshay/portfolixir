@@ -51,6 +51,17 @@ export function serverInstructions(policy: ToolPolicy = {}): string {
 }
 
 /**
+ * How long a list answer of the protocol's current revision holds, and for
+ * whom (Sprint 42 R3; ADR-0002's amendment of 2026-12-18, point 4): five
+ * minutes, private. The list changes only when the companion is replaced by
+ * another release or started under another profile, and the full profile's
+ * list is about 245 kB, which a client need not read twice in a
+ * conversation; private because it stands behind a token. The older
+ * handshake's answers carry no hint: its codec writes none.
+ */
+export const LIST_CACHE_HINT = { ttlMs: 5 * 60 * 1000, cacheScope: "private" } as const;
+
+/**
  * The companion's MCP server. It publishes each tool's own definition (E25
  * S7, F21): the JSON Schema the tests pin, its property descriptions and
  * closed objects included, rather than the schema the SDK would derive from
@@ -70,7 +81,11 @@ export function createPortfolixirMcpServer(
 ): McpServer {
   const server = new McpServer(
     { name: "portfolixir", version: "0.1.0" },
-    { capabilities: { tools: {}, prompts: {} }, instructions: serverInstructions(policy) }
+    {
+      capabilities: { tools: {}, prompts: {} },
+      instructions: serverInstructions(policy),
+      cacheHints: { "tools/list": LIST_CACHE_HINT, "prompts/list": LIST_CACHE_HINT }
+    }
   );
 
   server.server.setRequestHandler("tools/list", () => ({
