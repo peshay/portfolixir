@@ -22569,6 +22569,15 @@ a.widget__menu-option {
   .dashboard-grid > .dashboard-widget.widget--row .prediction-widget-filters .filter-chip {
     min-height: 44px;
   }
+
+  /* A row's security is a thumb's target too, 44 px high, its name in
+     its middle (the width walk found it 22 px high at 393 px, once
+     „Prognosen“ stood as a starter; Sprint 42 P2). */
+  .dashboard-grid > .dashboard-widget.widget--row .prediction-list-table td.cell-name a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
 }
 
 @container dashboard (width < 442px) {
