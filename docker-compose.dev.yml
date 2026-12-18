@@ -24,7 +24,7 @@ services:
   db:
     # Pinned by tag and digest (ADR-0045 §2, E25 S2); Dependabot's
     # docker-compose ecosystem moves both, never across a PostgreSQL major.
-    image: postgres:18.7-alpine3.24@sha256:d181b40dbd2d6d5af883f0a682ecca747b475d0f995862004a92dbdb71f1e6c2
+    image: postgres:18.7-alpine3.24@sha256:35e905948140421ac0f2eb620a4c387d3d9de12d20e6654f14917dbd2851e0df
     environment:
       POSTGRES_DB: portfolixir_dev
       POSTGRES_USER: postgres
