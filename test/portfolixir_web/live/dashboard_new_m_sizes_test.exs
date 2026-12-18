@@ -28,6 +28,7 @@ defmodule PortfolixirWeb.DashboardNewMSizesTest do
 
   setup %{conn: conn} do
     ReviewSeedBoard.load_seed!()
+    month_event_due_on_every_day!()
 
     layout =
       @kinds
@@ -42,6 +43,27 @@ defmodule PortfolixirWeb.DashboardNewMSizesTest do
     {:ok, view, _html} = live(conn, "/dashboards/#{dashboard.id}?locale=de")
     ReviewSeedBoard.render_board(view)
     %{doc: view |> render() |> Floki.parse_document!()}
+  end
+
+  # The seed dates one event to a month, 45 days ahead. The calendar read
+  # counts a month's event as due while its month reaches into the next 30
+  # days (`Events.upcoming/1`), which it does on about every second day of a
+  # year: the catalogue then holds four due dates, and on the other days
+  # three. „Fällig“ at M lists the next date and three after it, so its test
+  # passed on 2026-12-17 and failed on 2026-12-18 with nothing changed. This
+  # file moves that event to the last day of the read's 30, whose month
+  # reaches in on every day; it stays the last of the four, as on the days
+  # the seed's own date made it due.
+  defp month_event_due_on_every_day! do
+    watch = Enum.find(Catalog.list_securities(), &(&1.name == "Helios Solar Systems SE"))
+    [event] = Enum.filter(Events.list_for_security(watch.id), &(&1.timing == :month))
+
+    {:ok, _event} =
+      Events.update_event(Actor.owner_ui(), event, %{
+        date: Date.add(Portfolixir.Clock.today(), 30)
+      })
+
+    :ok
   end
 
   # The M of `kind`: its slots' text (nil where it draws none), its
