@@ -22474,6 +22474,121 @@ a.widget__menu-option {
 }
 /* --- S41 N end --- */
 
+/* --- S42 P1 begin --- */
+/* „Kalibrierung“ and „Alle Prognosen“ as section widgets (Sprint 42 P1;
+   ADR-0062's amendments of 2026-12-13, points 1 and 2, and of
+   2026-12-17, point 4; boards ux-design-2026-12-13-sprint41/03 and
+   ux-design-2026-12-17-sprint42/01 ① A). One content in every width
+   class: the chips wrap under the title, never a sideways scroller; the
+   cards, the bands and the groups and the list fit the tile, and under
+   440 px each table is the section's rows (the block „S41 N“). */
+.prediction-widget-filters {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+}
+
+.prediction-widget-filters > .filter-chips,
+.prediction-widget-filters .control-bar__group > .filter-chips {
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+  margin: 0;
+  overflow: visible;
+  mask-image: none;
+}
+
+.prediction-widget-filters .prediction-filters {
+  margin: 0;
+}
+
+/* A model is the agent's free text: a chip longer than its line wraps
+   between its words, and a word longer than the line anywhere. */
+.prediction-widget-filters .filter-chip {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.widget-prediction-calibration__summary {
+  margin: 0 0 var(--space-2);
+}
+
+.widget-prediction-calibration__summary .section-head__meta {
+  margin: 0;
+}
+
+/* The tables fit their tile at every width, the grid's narrowest too: a
+   name, a model and a claim wrap in their cells, a figure stays whole and
+   a head wraps between its words. */
+.dashboard-grid > .dashboard-widget.widget--row .data-table-wrapper > :is(.prediction-bands-table, .prediction-groups-table, .prediction-list-table) {
+  min-width: 0;
+  width: 100%;
+}
+
+.dashboard-grid > .dashboard-widget.widget--row :is(.prediction-bands-table, .prediction-groups-table, .prediction-list-table) th {
+  white-space: normal;
+}
+
+.dashboard-grid > .dashboard-widget.widget--row :is(.prediction-groups-table, .prediction-list-table) td {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+.dashboard-grid > .dashboard-widget.widget--row .prediction-list-table td.num {
+  white-space: nowrap;
+}
+
+/* A figure and its standard error are each whole; in a tile of two units
+   the error goes under its figure, so the seven columns fit. */
+.prediction-figure {
+  white-space: nowrap;
+}
+
+.dashboard-grid > .dashboard-widget.widget--row .prediction-groups-table td.num {
+  white-space: normal;
+}
+
+/* The day made's author, a model's free text, wraps within its pair. */
+.dashboard-grid > .dashboard-widget.widget--row .prediction-list-table td .policy-rule__words {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-grid > .dashboard-widget.widget--row .prediction-list-table td.cell-name {
+  min-width: 0;
+}
+
+/* Under 720 px two cards abreast, under 440 px one under another (board
+   03 of 2026-12-13 at 393 px); a chip is a thumb's target, 44 px high in
+   both narrow classes (ADR-0062 §6). */
+@container dashboard (width < 720px) {
+  .dashboard-grid > .dashboard-widget.widget--row .prediction-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dashboard-grid > .dashboard-widget.widget--row .prediction-widget-filters .filter-chip {
+    min-height: 44px;
+  }
+}
+
+@container dashboard (width < 442px) {
+  .dashboard-grid > .dashboard-widget.widget--row .prediction-kpis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The Brier score with its error leads a group's row whole. */
+  .dashboard-grid > .dashboard-widget.widget--row .prediction-groups-table td[data-lead] {
+    white-space: nowrap;
+  }
+
+  /* A model row is indented on the grid; as a row its name stands at the
+     row's edge, as the operator's and the agent's do. */
+  .dashboard-grid > .dashboard-widget.widget--row .prediction-groups__model td:first-child {
+    padding-left: 0;
+  }
+}
+/* --- S42 P1 end --- */
+
 /* --- S42 T1 begin --- */
 /* The tax widgets' own switches (Sprint 42 T1; ADR-0062's amendment of
    2026-12-13, point 2, A; board ux-design-2026-12-13-sprint41/03): the

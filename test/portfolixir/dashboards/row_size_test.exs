@@ -58,7 +58,8 @@ defmodule Portfolixir.Dashboards.RowSizeTest do
              ~w(performance sale_review summary_line allocation snapshot_comparison
                 snapshot_list own_rules key_figures crash_section top_holdings concentration
                 asset_class_limits wealth_key_figures data_notes contribution positions
-                cash_accounts tax_budget tax_statements)
+                cash_accounts tax_budget tax_statements prediction_calibration
+                prediction_list)
 
     assert {:ok, [stored]} = Layout.validate([item("sale_review", "row", 1, 3)])
     assert stored == item("sale_review", "row", 1, 3)

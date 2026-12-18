@@ -830,8 +830,51 @@ defmodule Portfolixir.Dashboards.Widgets do
       period: :none,
       scope: :none,
       compact: true
-    }
+    },
     # --- S42 T2 end ---
+    # --- S42 P1 begin ---
+    # Sprint 42 P1 (ADR-0062's amendment of 2026-12-13, point 2, and of
+    # 2026-12-17, point 4; boards ux-design-2026-12-13-sprint41/03 and
+    # ux-design-2026-12-17-sprint42/01 ①): the two sections of Wealth's tab
+    # „Prognosen“, one read each. Their filters are each widget's own, for
+    # the page's life, never stored; a prediction belongs to no view and
+    # the page reads no period (ADR-0055 §4), so neither takes one. The
+    # read's `from`/`to` stays the agent's refinement.
+    %{
+      key: "prediction_calibration",
+      title: "Calibration",
+      group: "analyses",
+      sizes: ~w(row),
+      source: %{
+        routes: ["GET /api/v1/predictions/calibration"],
+        function: {Portfolixir.Predictions, :calibration_report, 2},
+        note:
+          "The calibration report over every security, filtered by the widget's own " <>
+            "author and model, as the Predictions page reads it; its computation_basis " <>
+            "stands in the widget's info."
+      },
+      period: :none,
+      scope: :none,
+      compact: true
+    },
+    %{
+      key: "prediction_list",
+      title: "All predictions",
+      group: "analyses",
+      sizes: ~w(row),
+      source: %{
+        routes: ["GET /api/v1/predictions"],
+        function: {Portfolixir.Predictions, :list_with_resolution, 2},
+        note:
+          "Every prediction with its resolution, newest first, filtered by the widget's " <>
+            "own status, author and model; Due is the read's due_before today, as the " <>
+            "Predictions page lists it."
+      },
+      period: :none,
+      scope: :none,
+      compact: true
+    }
+    # --- S42 P1 end ---
   ]
 
   @by_key Map.new(@kinds, &{&1.key, &1})
@@ -1117,6 +1160,10 @@ defmodule Portfolixir.Dashboards.Widgets do
   # --- S42 T2 begin ---
   def title("tax_statements"), do: pgettext("widget kind", "Recorded statements")
   # --- S42 T2 end ---
+  # --- S42 P1 begin ---
+  def title("prediction_calibration"), do: pgettext("widget kind", "Calibration")
+  def title("prediction_list"), do: pgettext("widget kind", "All predictions")
+  # --- S42 P1 end ---
   def title(_key), do: nil
 
   @doc "The group's title in the current locale; `nil` for an unknown group."
