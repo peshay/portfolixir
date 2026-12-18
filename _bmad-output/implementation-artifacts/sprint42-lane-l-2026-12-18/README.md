@@ -20,3 +20,15 @@ the widget's link from a dashboard, as the operator does.
   above the tab bar (at 393 px its top is at 515 px, the tab bar starts at
   796 px; at 1200 px at 730 of 900 px). The page is scrolled as far as it
   goes, so the field stands lower than the top bar's edge.
+
+## L2: „Ziele bearbeiten →“ leads to the plan's editor
+
+- `l2-before-393.png`, `l2-before-1200.png`: `/portfolio?tab=allocation`,
+  where the link led until now: Wealth's „Allokation & Ziele“, the drift
+  again, and no form that changes a target.
+- `l2-after-393.png`, `l2-after-1200.png`: the address „Ziele bearbeiten
+  →“ of „Allokation und Drift“ leads to on the seed,
+  `/classifications/<the steering tree>?view=total&form=plan` (the widget
+  reads the tree „Strategies“ in the view „Alles“). The editor „Soll-Plan“
+  stands at the window's top: its heading has the focus, at 64 to 87 px,
+  below the 52 px top bar, at both widths, with the plan's rows under it.

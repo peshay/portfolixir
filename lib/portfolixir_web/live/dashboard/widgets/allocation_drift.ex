@@ -42,7 +42,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   sentence in the note; the note says its one line.
 
   The footer counts the rows off target and leads to where the targets
-  are edited, Wealth's „Allokation & Ziele“. With several portfolios the
+  are edited (`edit_href/1`): the plan editor „Soll-Plan“ on the
+  classification's page, for the tree and the view the widget measures
+  (Sprint 42 L2; ADR-0062's amendment of 2026-12-17, point 3), where the
+  first plan is made too. With several portfolios the
   basis line names the one it reads, the first, as Wealth opens on it.
   Without a tree, a portfolio or an active plan the widget says so in
   one quiet line.
@@ -106,7 +109,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
             # Named on the widget only where another portfolio exists (MO4).
             portfolio_name: if(length(Portfolios.list_portfolios()) > 1, do: portfolio.name),
             view_id: view_id,
-            tree: %{key: tree.key, name: tree.name},
+            tree: %{id: tree.id, key: tree.key, name: tree.name},
             plan_names: plan_names(portfolio.id, tree.id, view_id)
           }
 
@@ -121,6 +124,24 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
       {:portfolio, nil} -> %{state: :no_portfolio}
     end
   end
+
+  @doc """
+  Where „Ziele bearbeiten →“ leads (Sprint 42 L2; ADR-0062's amendment of
+  2026-12-17, point 3): the classification's page for the tree the widget
+  read, in the view it read (`total` for Everything, the view switcher's
+  own `?view=`, as the portfolio page's no-plan hint deep-links), with
+  `form=plan`, which opens it with the plan editor's heading in the window
+  and focused. Before the read lands, and without a tree or a portfolio,
+  the classifications' list, where a tree is made.
+  """
+  @spec edit_href(map() | atom() | nil) :: String.t()
+  def edit_href(%{state: :ok, tree: %{id: tree_id}, view_id: view_id}),
+    do: "/classifications/#{tree_id}?view=#{view_param(view_id)}&form=plan"
+
+  def edit_href(_no_read), do: "/classifications"
+
+  defp view_param(nil), do: "total"
+  defp view_param(id) when is_integer(id), do: Integer.to_string(id)
 
   defp plan_names(portfolio_id, tree_id, view_id) do
     portfolio_id
@@ -325,7 +346,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
       item={@item}
       title={Widgets.title("allocation_drift")}
       scope_label={foot_label(@ready, @plan?, @beyond, @scope_label)}
-      action_href="/portfolio?tab=allocation"
+      action_href={edit_href(@card)}
       action_label={gettext("Edit targets →")}
       action_role="allocation-edit-targets"
     >

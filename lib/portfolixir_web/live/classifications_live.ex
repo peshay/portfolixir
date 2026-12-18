@@ -154,6 +154,13 @@ defmodule PortfolixirWeb.ClassificationsLive do
 
   defp start_reads(socket), do: socket
 
+  # The address names the plan editor too (Sprint 42 L2; ADR-0062's
+  # amendment of 2026-12-17, point 3): `form=plan`, read from that closed
+  # list, brings the editor „Soll-Plan“'s heading into the window below the
+  # sticky top bar and focuses it, as „Ziele bearbeiten →“ of „Allokation
+  # und Drift“ asks; `?view=` beside it picks the plan as it always did.
+  # Opening writes nothing; any other value, or a tree without an editor
+  # (a built-in one), opens the page as it is.
   @impl true
   def handle_params(params, _uri, socket) do
     action = socket.assigns.live_action
@@ -161,8 +168,18 @@ defmodule PortfolixirWeb.ClassificationsLive do
     {:noreply,
      socket
      |> assign(:current_path, current_path(action, params))
-     |> apply_action(action, params)}
+     |> apply_action(action, params)
+     |> open_form(action, form_param(params["form"]))}
   end
+
+  defp form_param("plan"), do: :plan
+  defp form_param(_other), do: nil
+
+  defp open_form(%{assigns: %{soll: %{}}} = socket, :show, :plan) do
+    if connected?(socket), do: focus_into_view(socket, "soll-editor-heading"), else: socket
+  end
+
+  defp open_form(socket, _action, _form), do: socket
 
   # The page's own path, derived from the route and never copied from the
   # request URI (H26): the locale and view links are built from it, and a raw

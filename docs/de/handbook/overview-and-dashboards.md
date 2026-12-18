@@ -440,7 +440,8 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   drei, jede mit Drift und Betrag („nur Anzeige, kein Auftrag“): die Drift
   in Geld mit umgekehrtem Vorzeichen (ADR-0023), nie ein Auftrag; der
   Plan, gegen den sie misst, steht im Fuß; „Ziele bearbeiten →“ öffnet
-  den Allokations-Tab in Vermögen. **Snapshots** zeigt das Datum des letzten Snapshots, wie viele
+  den Plan-Editor auf der Seite der Klassifizierung, für den Baum und die
+  Ansicht, die das Widget misst, wo auch der erste Plan entsteht. **Snapshots** zeigt das Datum des letzten Snapshots, wie viele
   es gibt und die echte TTWROR seit diesem Datum, mit ihrer Tageslinie;
   „Vergleichen →“ öffnet seinen Vergleich. **Crashes im Vergleich** (L,
   seine eine Größe) zeigt die Rendite des Crash-Benchmarks im neuesten

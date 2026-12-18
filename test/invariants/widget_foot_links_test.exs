@@ -49,7 +49,9 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
   # link in a widget's body as {file, "body", msgids} (Sprint 42 T2).
   @registered %{
     {"lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex", ["Edit targets →"]} =>
-      "Wealth's target editor: a form that changes the targets the drift is measured against",
+      "the plan editor „Soll-Plan“ on the classification's page, for the tree and the view " <>
+        "the widget measures (/classifications/:id?view=…&form=plan): the form that changes " <>
+        "the targets the drift is measured against, and makes the first plan",
     {"lib/portfolixir_web/live/dashboard/widgets/own_rules.ex", ["Edit rules →"]} =>
       "Risk's rule editor: a form that adds, changes and deletes the own rules the widget measures",
     {"lib/portfolixir_web/live/dashboard/widgets/snapshot_list.ex", ["New snapshot →"]} =>
