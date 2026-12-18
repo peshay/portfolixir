@@ -102,6 +102,14 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
         ["/" | Enum.map(sections, &section_entry/1)] ++
           [every_column(sections)] ++
           performance_levels(sections) ++ [allocation_flat(sections)],
+      # The sections attack's entries: „Bestände“ alone, read as the walk
+      # reads it (its default level twice, with „Kurs“ and „Marktwert“ and
+      # with every column picked, and its four levels), the starter that
+      # holds every victim the attack needs; the walk reads every starter
+      # (Sprint 42 M2), so the browser job keeps inside its time limit.
+      attack_sections:
+        [section_entry(List.keyfind(sections, "holdings", 0)), every_column(sections)] ++
+          performance_levels(sections),
       starters: ["/" | Enum.map(sections, &section_path/1)],
       # The items that offer their full size (Sprint 41 F2): every item on
       # the five starters that is not a „Zeile“; those whose full form is
@@ -509,8 +517,8 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   # - At 393 px a control of a section's body hidden in a fourth (the S41
   #   closing act, group N, finding 1): named, in both fonts.
   test "the walk names a hidden column, a dropped row and a table that scrolls sideways in a section",
-       %{base_url: base_url, sections: sections} do
-    result = run!(base_url, "sections_attack", [], [], sections)
+       %{base_url: base_url, attack_sections: attack_sections} do
+    result = run!(base_url, "sections_attack", [], [], attack_sections)
     assert result["ok"] == true, inspect(result)
     %{"victims" => victims, "errors" => errors} = result["caught"]
 
