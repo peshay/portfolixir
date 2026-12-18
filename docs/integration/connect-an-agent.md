@@ -101,12 +101,14 @@ host's loopback interface. Set the profile in `.env`
 ```
 
 The transport is MCP Streamable HTTP: each JSON-RPC message is a `POST` to
-`/mcp`, its `Accept` header must list both `application/json` and
-`text/event-stream` (a request that lists only one is answered `406`), and the
-answer comes back as an event stream. The companion runs it stateless: it
-issues no `Mcp-Session-Id`, builds a fresh server for every request, and sends
-no notification between requests. An MCP client handles all of this once the
-URL and the header are set.
+`/mcp`. In the older handshake its `Accept` header must list both
+`application/json` and `text/event-stream` (a request that lists only one is
+answered `406`), and the answer comes back as an event stream; in the
+protocol's current revision the answer is one JSON body. The companion runs
+it stateless in both: it issues no `Mcp-Session-Id`, builds a fresh server for
+every request, and sends no notification between requests, so a `GET` or a
+`DELETE` on `/mcp`, which would open a stream or end a session, is answered
+`405`. An MCP client handles all of this once the URL and the header are set.
 
 Every request carries the header
 `Authorization: Bearer <PORTFOLIXIR_MCP_TOKEN>`. A wrong token answers `401`,
@@ -121,6 +123,34 @@ under the loopback names with its port (`127.0.0.1:4001`, `localhost:4001`,
 reverse proxy, the address with its port when the companion is published on
 another host port (`127.0.0.1:14001`), or the host and port of a browser-based
 MCP client served from another origin (`localhost:6274`).
+
+## Protocol revisions
+
+The companion speaks two revisions of the Model Context Protocol, over stdio
+and over HTTP alike:
+
+- **2026-07-28, the current one**, to a client that negotiates it: the client
+  asks `server/discover` what the companion speaks, and every request carries
+  the revision and the client's capabilities itself. There is no handshake and
+  no session. `tools/list` and `prompts/list` say they hold for five minutes,
+  for this client alone (`ttlMs` 300000, `cacheScope` `private`): the list
+  changes only when the companion is replaced by another release or started
+  under another profile.
+- **2025-11-25, the handshake**, to a client that opens with `initialize`, as
+  every client did before. It reads what it read before, to the byte.
+
+Both are answered from one definition, so a client sees the same tools, the
+same prompts and the same instructions under the same profile whichever
+revision it speaks. A request naming a revision the companion does not speak
+is refused with the protocol's error `-32022`, which names the revision it
+does speak. The companion uses none of what the current revision deprecates
+(Roots, Sampling, Logging, the old HTTP+SSE transport, dynamic client
+registration). Its newer optional parts, a question to the operator inside a
+call, long calls as tasks, events, skills and widgets in the agent's window,
+are not built (ADR-0002, amendment of 2026-12-18).
+
+Most clients negotiate on their own, or will once they move; nothing in the
+configurations above changes for either revision.
 
 ## The companion's variables
 

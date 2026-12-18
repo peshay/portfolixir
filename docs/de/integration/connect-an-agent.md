@@ -108,12 +108,16 @@ der Loopback-Schnittstelle des Hosts. Setzen Sie das Profil in der `.env`
 ```
 
 Der Transport ist MCP Streamable HTTP: Jede JSON-RPC-Nachricht ist ein `POST`
-an `/mcp`, ihr `Accept`-Header muss `application/json` und `text/event-stream`
-nennen (eine Anfrage, die nur eines nennt, wird mit `406` beantwortet), und die
-Antwort kommt als Event-Stream zurück. Der Begleitdienst betreibt ihn
-zustandslos: Er vergibt keine `Mcp-Session-Id`, baut für jede Anfrage einen
-frischen Server und sendet zwischen Anfragen keine Benachrichtigung. Ein
-MCP-Client erledigt das alles, sobald URL und Header gesetzt sind.
+an `/mcp`. Im älteren Handshake muss ihr `Accept`-Header `application/json`
+und `text/event-stream` nennen (eine Anfrage, die nur eines nennt, wird mit
+`406` beantwortet), und die Antwort kommt als Event-Stream zurück; in der
+aktuellen Revision des Protokolls ist die Antwort ein JSON-Körper. Der
+Begleitdienst betreibt ihn in beiden zustandslos: Er vergibt keine
+`Mcp-Session-Id`, baut für jede Anfrage einen frischen Server und sendet
+zwischen Anfragen keine Benachrichtigung, darum wird ein `GET` oder ein
+`DELETE` auf `/mcp`, das einen Stream öffnen oder eine Sitzung beenden würde,
+mit `405` beantwortet. Ein MCP-Client erledigt das alles, sobald URL und
+Header gesetzt sind.
 
 Jede Anfrage trägt den Header
 `Authorization: Bearer <PORTFOLIXIR_MCP_TOKEN>`. Ein falsches Token ergibt
@@ -131,6 +135,38 @@ die Adresse mit ihrem Port, wenn der Begleitdienst auf einem anderen Host-Port
 veröffentlicht ist (`127.0.0.1:14001`), oder Host und Port eines MCP-Clients
 im Browser, der von einem anderen Origin ausgeliefert wird
 (`localhost:6274`).
+
+## Revisionen des Protokolls
+
+Der Begleitdienst spricht zwei Revisionen des Model Context Protocol, über
+stdio und über HTTP gleich:
+
+- **2026-07-28, die aktuelle**, mit einem Client, der sie aushandelt: Der
+  Client fragt mit `server/discover`, was der Begleitdienst spricht, und jede
+  Anfrage trägt die Revision und die Fähigkeiten des Clients selbst. Es gibt
+  keinen Handshake und keine Sitzung. `tools/list` und `prompts/list` sagen,
+  dass sie fünf Minuten gelten, für diesen Client allein (`ttlMs` 300000,
+  `cacheScope` `private`): Die Liste ändert sich nur, wenn der Begleitdienst
+  durch ein anderes Release ersetzt oder unter einem anderen Profil gestartet
+  wird.
+- **2025-11-25, der Handshake**, mit einem Client, der mit `initialize`
+  beginnt, wie es jeder Client bisher tat. Er liest, was er bisher las, Byte
+  für Byte.
+
+Beide werden aus einer Definition beantwortet: Ein Client sieht unter
+demselben Profil dieselben Tools, dieselben Prompts und dieselben Anweisungen,
+welche Revision er auch spricht. Eine Anfrage, die eine Revision nennt, die
+der Begleitdienst nicht spricht, wird mit dem Fehler `-32022` des Protokolls
+abgewiesen, der die Revision nennt, die er spricht. Der Begleitdienst nutzt
+nichts, was die aktuelle Revision abkündigt (Roots, Sampling, Logging, den
+alten HTTP+SSE-Transport, die dynamische Registrierung von Clients). Ihre
+neueren optionalen Teile, eine Rückfrage an den Betreiber mitten in einem
+Aufruf, lange Aufrufe als Tasks, Ereignisse, Skills und Widgets im Fenster
+des Agenten, sind nicht gebaut (ADR-0002, Ergänzung vom 2026-12-18).
+
+Die meisten Clients handeln selbst aus, oder werden es, sobald sie umziehen;
+an den Konfigurationen oben ändert sich für keine der beiden Revisionen
+etwas.
 
 ## Die Variablen des Begleitdienstes
 
