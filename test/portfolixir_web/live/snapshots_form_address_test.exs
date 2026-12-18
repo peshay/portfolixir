@@ -1,0 +1,95 @@
+defmodule PortfolixirWeb.SnapshotsFormAddressTest do
+  # Sprint 42 L1 (ADR-0062's amendment of 2026-12-17, point 3; board
+  # ux-design-2026-12-17-sprint42/01 ②; the line „„Neuer Snapshot →“ lands
+  # far above its form“ of the polish list #1358): a form lives on its
+  # page, and a widget's link opens it. `/snapshots?form=new` opens the
+  # page with the disclosure „Neuer Snapshot“ open, its first field
+  # focused and brought into the window below the sticky top bar, as the
+  # Tax page answers `?form=` since Sprint 42 T2. Opening writes nothing,
+  # and a value outside the closed list opens the page as it is.
+  # Synthetic data only.
+  use PortfolixirWeb.ConnCase, async: true
+
+  import Phoenix.LiveViewTest
+  import Portfolixir.WorldFixtures
+
+  alias Portfolixir.Actor
+  alias Portfolixir.Clock
+  alias Portfolixir.Portfolios.Snapshots
+
+  defp world! do
+    world = base_world(name: "Snapshot form")
+    deposit!(world, "1000", Date.add(Clock.today(), -30))
+
+    {:ok, snapshot} =
+      Snapshots.create_snapshot(Actor.owner_ui(), %{
+        name: "Vor dem Umbau",
+        as_of: Date.add(Clock.today(), -10)
+      })
+
+    Map.put(world, :snapshot, snapshot)
+  end
+
+  defp disclosure_open?(view) do
+    view
+    |> render()
+    |> Floki.parse_document!()
+    |> Floki.find("details.snapshot-create")
+    |> Floki.attribute("open") != []
+  end
+
+  # User story:
+  # As the operator who followed „Neuer Snapshot →“ from a dashboard,
+  # I want the Snapshots page to open with its form „Neuer Snapshot“ open
+  # and its first field focused in the window,
+  # so that I name the snapshot at once instead of finding the
+  # disclosure 1,283 px down the page.
+  #
+  # Acceptance criteria:
+  # - `form=new` opens the disclosure „Neuer Snapshot“; its first field,
+  #   the name (`#snapshot-create-name`), is the one the page brings into
+  #   view and focuses (the layout's `phx:focus-into-view`); the field
+  #   stops below the sticky top bar by its `scroll-margin-top`.
+  # - The comparison still opens on the newest snapshot, as without
+  #   `form`.
+  # - Opening writes nothing.
+  # - An unknown `form` opens the page as it is: the disclosure closed, no
+  #   field focused.
+  test "form=new opens the form „Neuer Snapshot“, its first field focused", %{conn: conn} do
+    w = world!()
+
+    {:ok, closed, _html} = live(conn, "/snapshots")
+    refute disclosure_open?(closed)
+
+    {:ok, view, _html} = live(conn, "/snapshots?form=new")
+
+    assert disclosure_open?(view)
+
+    assert has_element?(
+             view,
+             "details.snapshot-create #snapshot-create-form #snapshot-create-name"
+           )
+
+    assert has_element?(view, "[data-role='snapshot-row'].is-selected", w.snapshot.name)
+    assert_push_event(view, "focus-into-view", %{id: "snapshot-create-name"})
+    assert [_] = Snapshots.list_snapshots()
+
+    css = File.read!("priv/static/app.css")
+
+    assert css =~
+             ~r/\n#snapshot-create-name \{\n  scroll-margin-top: calc\(var\(--topbar-height\) \+ var\(--space-3\)\);/
+  end
+
+  test "an unknown form opens the page as it is", %{conn: conn} do
+    world!()
+
+    for form <- ["New", "new ", "", "statement", "new;order"] do
+      {:ok, view, _html} = live(conn, "/snapshots?" <> URI.encode_query(form: form))
+
+      refute disclosure_open?(view), form
+      refute_push_event(view, "focus-into-view", %{id: _id})
+    end
+
+    assert [_] = Snapshots.list_snapshots()
+  end
+end

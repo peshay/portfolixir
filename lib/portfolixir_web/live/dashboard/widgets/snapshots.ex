@@ -165,8 +165,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Snapshots do
     |> Enum.filter(&match?(%Decimal{}, &1))
   end
 
+  # „Vergleichen →“ opens the latest snapshot's comparison; „Neuer Snapshot
+  # →“, while there is none, the page with its form open (Sprint 42 L1).
   defp compare_href(%{id: id}), do: "/snapshots?snapshot=#{id}"
-  defp compare_href(_none), do: "/snapshots"
+  defp compare_href(_none), do: "/snapshots?form=new"
 
   defp percent(%Decimal{} = value), do: Format.signed_percent(value) <> "%"
   defp percent(_none), do: "—"

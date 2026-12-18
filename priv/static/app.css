@@ -22674,3 +22674,14 @@ a.widget__menu-option {
   }
 }
 /* --- S42 T2 end --- */
+
+/* --- S42 L1 begin --- */
+/* The Snapshots page opened by the form's address (`/snapshots?form=new`;
+   Sprint 42 L1; ADR-0062's amendment of 2026-12-17, point 3): the form's
+   first field is brought to the top of the window and stops below the
+   sticky top bar, as the Tax page's do (block „S42 T2“). Under 600 px
+   the menu bar lies at the foot, so a field at the top is clear of it. */
+#snapshot-create-name {
+  scroll-margin-top: calc(var(--topbar-height) + var(--space-3));
+}
+/* --- S42 L1 end --- */

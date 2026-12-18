@@ -198,7 +198,7 @@ defmodule PortfolixirWeb.DashboardSnapshotWidgetsTest do
 
       assert text(Floki.find(hd(rows), "[data-role='in-comparison']")) == "In comparison"
       assert Floki.find(list, "[data-role='snapshot-kebab'], .row-actions, form") == []
-      assert [_] = Floki.find(list, "a[href='/snapshots'][data-role='snapshot-new']")
+      assert [_] = Floki.find(list, "a[href='/snapshots?form=new'][data-role='snapshot-new']")
 
       view
       |> element("#dashboard-snapshot-list [data-role='snapshot-select']", "Vor dem Umbau")
@@ -258,16 +258,34 @@ defmodule PortfolixirWeb.DashboardSnapshotWidgetsTest do
     # As the operator who has made no snapshot yet,
     # I want both widgets to say so and lead to the tab's form,
     # so that neither waits for a comparison that cannot come.
+    #
+    # Acceptance criteria (since Sprint 42 L1, ADR-0062's amendment of
+    # 2026-12-17, point 3): „Neuer Snapshot →“ of „Snapshot-Liste“, and of
+    # „Snapshots“ while no snapshot exists, leads to `/snapshots?form=new`,
+    # the page with its form open (snapshots_form_address_test.exs).
     test "without a snapshot both say so and the list leads to the form", %{conn: conn} do
       world = base_world(name: "Leer")
       deposit!(world, "100", Date.add(Clock.today(), -10))
-      dashboard!([{"snapshot_comparison", "row"}, {"snapshot_list", "row"}])
+
+      dashboard!([
+        {"snapshot_comparison", "row"},
+        {"snapshot_list", "row"},
+        {"snapshots", "S"}
+      ])
 
       page = conn |> open("/") |> doc()
 
       assert text(Floki.find(page, "#dashboard-snapshot-comparison")) =~ "No snapshots yet."
       assert text(Floki.find(page, "#dashboard-snapshot-list")) =~ "No snapshots yet."
-      assert [_] = Floki.find(page, "#dashboard-snapshot-list a[href='/snapshots']")
+      assert [_] = Floki.find(page, "#dashboard-snapshot-list a[href='/snapshots?form=new']")
+
+      assert ["/snapshots?form=new"] ==
+               page
+               |> Floki.find("#dashboard-snapshots [data-role='snapshots-compare']")
+               |> Floki.attribute("href")
+
+      assert text(Floki.find(page, "#dashboard-snapshots [data-role='snapshots-compare']")) ==
+               "New snapshot →"
     end
   end
 
