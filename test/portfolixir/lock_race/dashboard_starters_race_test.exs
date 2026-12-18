@@ -47,8 +47,8 @@ defmodule Portfolixir.LockRace.DashboardStartersRaceTest do
 
   # The starters of this release: „Überblick“ and, since Sprint 32 W2 to
   # W4, „Bestände“, „Allokation & Ziele“, „Snapshots“ and „Risiko“; since
-  # Sprint 42 T3 „Steuern“.
-  @starters ~w(overview holdings allocation_targets snapshots risk taxes)
+  # Sprint 42 T3 and P2 „Steuern“ and „Prognosen“.
+  @starters ~w(overview holdings allocation_targets snapshots risk taxes predictions)
 
   # User story:
   # As the operator whose instance starts twice at once (a restart while

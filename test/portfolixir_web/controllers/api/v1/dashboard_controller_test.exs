@@ -233,6 +233,8 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
              {"risk", "starter", false},
              # Sprint 42 T3: the tab „Steuern“, after „Risiko“.
              {"taxes", "starter", false},
+             # Sprint 42 P2: the tab „Prognosen“, after „Steuern“.
+             {"predictions", "starter", false},
              {"krypto_lover", "theme", false},
              {"pullbacks", "theme", false}
            ]
@@ -363,7 +365,7 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
                %{
                  "errors" => %{
                    "detail" =>
-                     "not found: names no template; offered: overview, holdings, allocation_targets, snapshots, risk, taxes, krypto_lover, pullbacks"
+                     "not found: names no template; offered: overview, holdings, allocation_targets, snapshots, risk, taxes, predictions, krypto_lover, pullbacks"
                  }
                },
              path
@@ -548,7 +550,7 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
              %{
                "errors" => %{
                  "template" => [
-                   "names no template; offered: overview, holdings, allocation_targets, snapshots, risk, taxes, krypto_lover, pullbacks"
+                   "names no template; offered: overview, holdings, allocation_targets, snapshots, risk, taxes, predictions, krypto_lover, pullbacks"
                  ]
                }
              }

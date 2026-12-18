@@ -29,8 +29,9 @@ defmodule Portfolixir.Dashboards.StartersTest do
 
   # The starters of this release, in the menu's order: „Überblick“ and,
   # since Sprint 32 W2 to W4, „Bestände“, „Allokation & Ziele“,
-  # „Snapshots“ and „Risiko“; since Sprint 42 T3 „Steuern“.
-  @starters ~w(overview holdings allocation_targets snapshots risk taxes)
+  # „Snapshots“ and „Risiko“; since Sprint 42 T3 and P2 „Steuern“ and
+  # „Prognosen“.
+  @starters ~w(overview holdings allocation_targets snapshots risk taxes predictions)
 
   # The starters the releases up to Sprint 41 stored (Sprint 32 W1 to W4).
   @until_sprint41 ~w(overview holdings allocation_targets snapshots risk)
@@ -80,8 +81,8 @@ defmodule Portfolixir.Dashboards.StartersTest do
   # Acceptance criteria:
   # - The starters are the templates marked so; in this release
   #   „Überblick“, „Bestände“, „Allokation & Ziele“, „Snapshots“ and
-  #   „Risiko“ (Sprint 32 W1 to W4), and „Steuern“ after „Risiko“
-  #   (Sprint 42 T3).
+  #   „Risiko“ (Sprint 32 W1 to W4), and „Steuern“ and „Prognosen“
+  #   after „Risiko“ (Sprint 42 T3, P2).
   # - On an instance with no dashboard, a run stores each as a copy (its
   #   template_key recorded), journaled under the system actor
   #   „dashboard_starters“, and records each key in the seed table, the
@@ -402,7 +403,7 @@ defmodule Portfolixir.Dashboards.StartersTest do
     assert {:ok, %{stored: @starters, counted: []}} = Starters.seed()
 
     keys = Enum.map(Dashboards.list_dashboards(), & &1.template_key)
-    assert Enum.drop_while(keys, &(&1 != "risk")) == ["risk", "taxes"]
+    assert Enum.drop_while(keys, &(&1 != "risk")) == ["risk", "taxes", "predictions"]
     assert "taxes" in seeds()
 
     [create] =
@@ -432,17 +433,18 @@ defmodule Portfolixir.Dashboards.StartersTest do
   #
   # Acceptance criteria:
   # - With the five starters up to Sprint 41 stored and recorded and a
-  #   dashboard of the operator's own, the run stores „Steuern“ alone,
-  #   counts nothing, and records it.
+  #   dashboard of the operator's own, the run stores „Steuern“ and
+  #   „Prognosen“ (P2) alone, counts nothing, and records them.
   # - The dashboards read Überblick, Bestände, Allokation & Ziele,
-  #   Snapshots, Risiko, Steuern, then the operator's own.
+  #   Snapshots, Risiko, Steuern, Prognosen, then the operator's own.
   test "an instance with dashboards gets „Steuern“ at „Überblick“'s position, after the starters before it" do
     mine = stored_until_sprint41!()
 
-    assert {:ok, %{stored: ["taxes"], counted: []}} == Starters.seed()
+    assert {:ok, %{stored: ["taxes", "predictions"], counted: []}} == Starters.seed()
 
     assert Enum.map(Dashboards.list_dashboards(), &{&1.template_key, &1.id}) ==
-             Enum.map(@until_sprint41 ++ ["taxes"], &{&1, id_of(&1)}) ++ [{nil, mine.id}]
+             Enum.map(@until_sprint41 ++ ["taxes", "predictions"], &{&1, id_of(&1)}) ++
+               [{nil, mine.id}]
 
     assert seeds() == Enum.sort(@starters)
     assert {:ok, %{stored: [], counted: []}} == Starters.seed()
@@ -452,4 +454,105 @@ defmodule Portfolixir.Dashboards.StartersTest do
     do: Enum.find(Dashboards.list_dashboards(), &(&1.template_key == key)).id
 
   # --- S42 T3 end ---
+
+  # --- S42 P2 begin ---
+  # User story:
+  # As the operator updating to the release that brings the tab
+  # „Prognosen“ as a dashboard,
+  # I want it stored once, right after „Steuern“, and never brought back
+  # once I deleted it,
+  # so that the update gives me the report as a dashboard without undoing
+  # what I chose (ADR-0062, amendments of 2026-12-13, point 2, and of
+  # 2026-12-17, point 5; Sprint 42 P2).
+  #
+  # Acceptance criteria:
+  # - „Prognosen“ (`predictions`) is the last starter, after „Steuern“:
+  #   its template holds `prediction_calibration` and then
+  #   `prediction_list`, each a „Zeile“, one under the other, in the
+  #   tab's order; its title is „Prognosen“ in German.
+  # - On a fresh instance the run stores it after „Steuern“ under the
+  #   system actor, journaled, and records it; a second run stores
+  #   nothing.
+  # - Deleted by the operator, the next run does not store it again.
+  test "„Prognosen“ is stored once after „Steuern“, and a deleted one never again" do
+    assert {:ok, template} = Templates.fetch("predictions")
+    assert template.starter
+    refute template.asks_scope
+    assert template.title == "Predictions"
+
+    assert Enum.map(template.layout, &{&1["kind"], &1["size"], &1["col"], &1["row"]}) == [
+             {"prediction_calibration", "row", 1, 1},
+             {"prediction_list", "row", 1, 2}
+           ]
+
+    assert Templates.offered([template]) == [template]
+    assert List.last(Templates.starters()) == template
+
+    assert Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn ->
+             Templates.title("predictions")
+           end) == "Prognosen"
+
+    assert {:ok, %{stored: @starters, counted: []}} = Starters.seed()
+
+    keys = Enum.map(Dashboards.list_dashboards(), & &1.template_key)
+    assert Enum.drop_while(keys, &(&1 != "taxes")) == ["taxes", "predictions"]
+    assert "predictions" in seeds()
+
+    [create] =
+      Enum.filter(journaled("dashboard"), &(&1.after["template_key"] == "predictions"))
+
+    assert {create.operation, create.actor_type, create.actor_label} ==
+             {:create, :system_job, "dashboard_starters"}
+
+    assert Enum.any?(journaled("dashboard_seed"), &(&1.after["template_key"] == "predictions"))
+
+    assert {:ok, %{stored: [], counted: []}} = Starters.seed()
+
+    [predictions] =
+      Enum.filter(Dashboards.list_dashboards(), &(&1.template_key == "predictions"))
+
+    {:ok, _} = Dashboards.delete_dashboard(Actor.owner_ui(), predictions.id)
+
+    assert {:ok, %{stored: [], counted: []}} = Starters.seed()
+    refute "predictions" in Enum.map(Dashboards.list_dashboards(), & &1.template_key)
+  end
+
+  # User story:
+  # As the operator whose instance already stores „Steuern“ and my own
+  # dashboards,
+  # I want „Prognosen“ stored once beside them, after „Steuern“ and before
+  # mine,
+  # so that the menu reads like the tabs.
+  #
+  # Acceptance criteria:
+  # - On an instance as a release with „Steuern“ alone left it (the six
+  #   starters stored at „Überblick“'s position and recorded, the
+  #   operator's own after „Überblick“), the run stores „Prognosen“ alone,
+  #   counts nothing, and records it; the dashboards read the six
+  #   starters, „Prognosen“, then the operator's own.
+  test "an instance that stores „Steuern“ gets „Prognosen“ after it, before the operator's own" do
+    mine = stored_until_sprint41!()
+
+    # A start of a release with „Steuern“ alone: stored at „Überblick“'s
+    # position, as the boot stores it, and recorded.
+    actor = Actor.system_job("dashboard_starters")
+    position = Dashboards.get_dashboard(id_of("overview")).position
+    {:ok, _taxes} = Dashboards.copy_template(actor, "taxes", %{}, position: position)
+
+    {:ok, _} =
+      Repo.transaction(fn ->
+        Repo.query!("SELECT set_config('portfolixir.journal_actor', 'system_job:test', true)")
+        {:ok, _seed} = Repo.insert(Seed.changeset("taxes", DateTime.utc_now()))
+      end)
+
+    assert {:ok, %{stored: ["predictions"], counted: []}} == Starters.seed()
+
+    assert Enum.map(Dashboards.list_dashboards(), & &1.template_key) ==
+             @until_sprint41 ++ ["taxes", "predictions", nil]
+
+    assert List.last(Dashboards.list_dashboards()).id == mine.id
+    assert seeds() == Enum.sort(@starters)
+  end
+
+  # --- S42 P2 end ---
 end

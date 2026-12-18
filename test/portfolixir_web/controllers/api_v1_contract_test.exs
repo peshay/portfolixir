@@ -87,6 +87,25 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
 
     # --- S42 T3 end ---
 
+    # --- S42 P2 begin ---
+    # P2: the starter „Prognosen“ (`predictions`), after „Steuern“.
+    assert newest["summary"] =~ "Sprint 42, P2 (ADR-0062, amendments of 2026-12-13, "
+
+    assert Enum.any?(
+             newest["parameters"],
+             &(String.starts_with?(
+                 &1,
+                 "GET /api/v1/dashboards and GET /api/v1/dashboards/template:<key> " <>
+                   "(portfolixir.dashboards.list, portfolixir.dashboards.get), added: " <>
+                   "the template predictions"
+               ) and &1 =~ "after taxes" and
+                 &1 =~
+                   "prediction_calibration then " <>
+                     "prediction_list")
+           )
+
+    # --- S42 P2 end ---
+
     # Sprint 42's first PR (version 40), found by version from the second
     # PR on: the companion speaks the protocol's revision 2026-07-28
     # beside the older handshake (R1; ADR-0002, amendment of 2026-12-18,
