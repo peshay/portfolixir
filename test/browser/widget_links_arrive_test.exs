@@ -1,0 +1,385 @@
+defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
+  # Every link the widget link register excuses, followed in a real browser
+  # (Sprint 42 L3; plan D-1, point 4; ADR-0062's amendment of 2026-12-17,
+  # point 3; board ux-design-2026-12-17-sprint42/01 ②). The register
+  # (test/invariants/widget_foot_links_test.exs) lets a widget lead to
+  # another screen only where that screen holds a form or the editor or
+  # list its reason names; LiveViewTest holds each link's address and that
+  # the page answers it with its form open; this walk holds that the
+  # operator, clicking the link on a dashboard, sees the form's first field
+  # and its label in the window, clear of the fixed bars, drawn and focused,
+  # or the heading of the editor or list, at 393 and 1200 px, in Inter and
+  # in DejaVu Sans (widget_links_arrive.js).
+  #
+  # The links are followed from the starters, stored as the boot stores them
+  # (`Portfolixir.Dashboards.Starters.seed/1`), on the review seed
+  # (priv/demo/finding_surfaces_seed.exs), synthetic all the way down. Two
+  # need a state: „Neue Abrechnung erfassen →“ shows on a stale statement,
+  # which the seed's is; „Neuer Snapshot →“ of „Snapshots“ only while no
+  # snapshot exists, so the test deletes the seed's one snapshot and
+  # follows it in a second run.
+  #
+  # Excluded from the test job (test/test_helper.exs): run it with
+  #
+  #     mix test test/browser --only browser
+  #
+  # async: false -- the sandbox is shared, so the LiveView processes the
+  # browser's requests start read the world this test seeds.
+  # group: :dashboards -- a create takes the count lock (LockTable row 30).
+  use PortfolixirWeb.ConnCase, async: false, group: :dashboards
+
+  import ExUnit.CaptureIO
+
+  alias Ecto.Adapters.SQL.Sandbox
+  alias Portfolixir.Actor
+  alias Portfolixir.Dashboards
+  alias Portfolixir.Dashboards.Starters
+  alias Portfolixir.Portfolios.Snapshots
+  alias Portfolixir.Repo
+
+  @moduletag :browser
+  @moduletag timeout: 900_000
+
+  @script Path.expand("widget_links_arrive.js", __DIR__)
+  @seed "priv/demo/finding_surfaces_seed.exs"
+  @register "test/invariants/widget_foot_links_test.exs"
+
+  @overview "lib/portfolixir_web/live/dashboard_live.ex"
+  @widgets "lib/portfolixir_web/live/dashboard/widgets/"
+
+  # Each link the register excuses: the German label the operator clicks,
+  # the register's file and msgids, the starter and the kind that hold it,
+  # and what it arrives at: a form's first field (`form: true`), or the
+  # heading or first element of the editor or list its reason names.
+  # `state: :no_snapshot` follows it once the seed's snapshot is deleted.
+  @links [
+    %{
+      name: "Ziele bearbeiten →",
+      file: @widgets <> "allocation_drift.ex",
+      msgids: ["Edit targets →"],
+      starter: "overview",
+      kind: "allocation_drift",
+      # The plan editor „Soll-Plan“, which the page focuses (S42 L2).
+      target: "#soll-editor-heading",
+      focus: true
+    },
+    %{
+      name: "Regeln bearbeiten →",
+      file: @widgets <> "own_rules.ex",
+      msgids: ["Edit rules →"],
+      starter: "risk",
+      kind: "own_rules",
+      # Risk's section „Eigene Regeln“, where a rule is added and changed.
+      target: "#policy-rules-title"
+    },
+    %{
+      name: "Neuer Snapshot →",
+      file: @widgets <> "snapshot_list.ex",
+      msgids: ["New snapshot →"],
+      starter: "snapshots",
+      kind: "snapshot_list",
+      target: "#snapshot-create-name",
+      form: true
+    },
+    %{
+      name: "Vergleichen →",
+      file: @widgets <> "snapshots.ex",
+      msgids: ["Compare →"],
+      starter: "overview",
+      kind: "snapshots",
+      # The comparison with the latest snapshot picked.
+      target: "[data-role='snapshot-comparison'] h2"
+    },
+    %{
+      name: "Neuer Snapshot →",
+      file: @widgets <> "snapshots.ex",
+      msgids: ["New snapshot →"],
+      starter: "overview",
+      kind: "snapshots",
+      target: "#snapshot-create-name",
+      form: true,
+      state: :no_snapshot
+    },
+    %{
+      name: "Wertpapiere prüfen →",
+      file: @overview,
+      msgids: ["Check securities →"],
+      starter: "overview",
+      kind: "data_quality",
+      # The securities list's toolbar, the worklist's first element (its
+      # table gives way to rows under 560 px).
+      target: "#securities-panel > .toolbar"
+    },
+    %{
+      name: "Wechselkurse auf Vermögen abrufen →",
+      file: @widgets <> "data_notes.ex",
+      msgids: ["Sync exchange rates on Wealth →"],
+      starter: "holdings",
+      kind: "data_notes",
+      # Wealth, where the remedy „Wechselkurse synchronisieren“ stands: its
+      # first figure. The link landing on the remedy itself waits for the
+      # pages' sprint (the Sprint 42 plan, „Left out“: the link and the two
+      # exchange-rate remedies go with the pages, ADR-0062's amendment of
+      # 2026-12-17, point 7).
+      target: "#kpi-total"
+    },
+    %{
+      name: "Neue Abrechnung erfassen →",
+      file: @widgets <> "tax_budget.ex",
+      msgids: ["Record a new statement →"],
+      starter: "taxes",
+      kind: "tax_budget",
+      target: "#tax-statement-holder",
+      form: true
+    },
+    %{
+      name: "Abrechnung erfassen →",
+      file: @widgets <> "tax_statements.ex",
+      msgids: ["Record a statement →"],
+      starter: "taxes",
+      kind: "tax_statements",
+      target: "#tax-statement-holder",
+      form: true
+    },
+    %{
+      name: "Freistellungsauftrag hinterlegen →",
+      file: @widgets <> "tax_statements.ex",
+      msgids: ["Record an allowance order →"],
+      starter: "taxes",
+      kind: "tax_statements",
+      target: "#tax-order-institution",
+      form: true
+    },
+    %{
+      name: "Abrechnungen bearbeiten →",
+      file: @widgets <> "tax_statements.ex",
+      msgids: ["Edit statements →"],
+      starter: "taxes",
+      kind: "tax_statements",
+      # The page's list „Erfasste Abrechnungen“, where a statement is
+      # corrected and deleted.
+      target: "#tax-statements h2"
+    }
+  ]
+
+  setup %{sandbox_owner: owner} do
+    # The seed and the walk hold the shared connection for longer than the
+    # sandbox's two-minute ownership timeout.
+    Portfolixir.DataCase.stop_sandbox(owner)
+    long_owner = Sandbox.start_owner!(Repo, shared: true, ownership_timeout: 900_000)
+    on_exit(fn -> Portfolixir.DataCase.stop_sandbox(long_owner) end)
+
+    server =
+      PortfolixirWeb.TestListener.start!(
+        {Bandit,
+         plug: PortfolixirWeb.Endpoint,
+         scheme: :http,
+         ip: {127, 0, 0, 1},
+         port: 0,
+         startup_log: false}
+      )
+
+    {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
+    seed!()
+    # The starters as the boot stores them (Application.after_start/0).
+    {:ok, %{stored: stored}} = Starters.seed()
+    assert "taxes" in stored and "overview" in stored
+
+    paths =
+      Map.new(Dashboards.list_dashboards(), &{&1.template_key, "/dashboards/#{&1.id}"})
+
+    links = Enum.map(@links, &Map.put(&1, :dashboard, Map.fetch!(paths, &1.starter)))
+
+    # "localhost", the endpoint's configured host, so the LiveView socket's
+    # origin check passes.
+    %{base_url: "http://localhost:#{port}", links: links}
+  end
+
+  # User story (plan L3; D-1, point 4):
+  # As the operator who clicks a widget's link to do what the widget
+  # cannot,
+  # I want to land where the link says: the form open with its first field
+  # and its label in the window, clear of the bars, drawn and focused, or
+  # the editor or list it names in the window,
+  # so that I never scroll in search of what the link promised.
+  #
+  # Acceptance criteria:
+  # - Every link the register excuses is followed from a dashboard that
+  #   holds its widget, at 393 and 1200 px, in Inter and in DejaVu Sans,
+  #   and each arrives; a link that does not is named with what it found.
+  # - A link not found on its dashboard fails, named.
+  # - The walk says how many links it followed per width and font, and its
+  #   time.
+  test "every registered link arrives at its form or its heading", %{
+    base_url: base_url,
+    links: links
+  } do
+    {with_snapshot, no_snapshot} = Enum.split_with(links, &(Map.get(&1, :state) != :no_snapshot))
+
+    first = run!(base_url, "walk", with_snapshot)
+
+    for snapshot <- Snapshots.list_snapshots() do
+      {:ok, _deleted} = Snapshots.delete_snapshot(Actor.owner_ui(), snapshot)
+    end
+
+    second = run!(base_url, "walk", no_snapshot)
+
+    failures = first["failures"] ++ second["failures"]
+
+    followed =
+      Map.new(first["followed"], fn {key, count} -> {key, count + second["followed"][key]} end)
+
+    IO.puts(
+      "widget links: followed #{inspect(followed)} of #{length(links)} each, " <>
+        "in #{first["ms"] + second["ms"]} ms"
+    )
+
+    assert failures == [],
+           "Links that do not arrive where the register says:\n" <>
+             Enum.map_join(failures, "\n", fn f ->
+               "„#{f["link"]}“ (#{f["kind"]}) at #{f["width"]} px in #{f["font"]}" <>
+                 " → #{f["arrived"]}: " <> Enum.join(f["problems"], "; ")
+             end)
+
+    assert map_size(followed) == 4
+    assert Enum.all?(followed, fn {_key, count} -> count == length(links) end)
+  end
+
+  # User story (the story workflow's rules 5 and 13):
+  # As the maintainer who trusts the walk,
+  # I want a form or a heading that is not shown seen named,
+  # so that a walk counting markup cannot pass for one counting what is
+  # seen.
+  #
+  # Acceptance criteria:
+  # - On the arrived page, each attack is named for what it does: the
+  #   disclosure closed again (the statement panel and the snapshot
+  #   form's <details>), the form removed, transparent, in its ground's
+  #   colour, clipped away, pushed under the top bar and (at 393 px) under
+  #   the tab bar, its label pushed under the top bar (scroll-margin-top
+  #   back to the bar's height alone, the first slice's defect), the focus
+  #   taken away; and a heading removed, transparent, in its ground's
+  #   colour, clipped, under either bar. At 1200 px the bars' attacks
+  #   only.
+  # - A link stripped from its dashboard is named as not found.
+  test "a form or heading not shown, and a link not found, is named", %{
+    base_url: base_url,
+    links: links
+  } do
+    victims = [
+      link(links, "Abrechnung erfassen →"),
+      link(links, "Neuer Snapshot →", "snapshot_list") |> Map.put(:attacks, ["closed"]),
+      link(links, "Ziele bearbeiten →")
+    ]
+
+    result = run!(base_url, "attack", victims)
+    read = Map.new(result["attacks"], &{{&1["attack"], &1["link"], &1["width"]}, &1["problems"]})
+
+    IO.puts("widget links attack: #{length(result["attacks"])} cases in #{result["ms"]} ms")
+
+    # Each attack and the words the walk must name it by.
+    expected = %{
+      "closed" => "is not drawn (",
+      "removed" => "is not on the page",
+      "transparent" => "is transparent",
+      "ground colour" => "in its ground's colour",
+      "clipped" => "is clipped away (clip-path",
+      "under the top bar" => "lies under the top bar",
+      "under the tab bar" => "lies under the tab bar",
+      "label under the top bar" => "its label „",
+      "unfocused" => "does not have the focus",
+      "stale" => "is not found on its dashboard"
+    }
+
+    for {width, victim} <- Map.keys(read) |> Enum.map(&{elem(&1, 2), elem(&1, 1)}) |> Enum.uniq() do
+      assert read[{"none", victim, width}] == [],
+             "#{victim} at #{width} px did not arrive untouched: " <>
+               inspect(read[{"none", victim, width}])
+    end
+
+    cases =
+      for {{attack, name, width}, problems} <- read, attack != "none" do
+        words = Map.fetch!(expected, attack)
+
+        assert Enum.any?(problems, &String.contains?(&1, words)),
+               "the attack „#{attack}“ on „#{name}“ at #{width} px was not named " <>
+                 "(#{words}): #{inspect(problems)}"
+
+        if attack == "label under the top bar" do
+          assert Enum.any?(
+                   problems,
+                   &(&1 =~ ~r/its label „.*“ (lies under the top bar|is covered)/)
+                 )
+        end
+
+        attack
+      end
+
+    # Every attack ran. At 393 px: the form's nine, the disclosure on the
+    # snapshot form, the heading's six and the stale link; at 1200 px, what
+    # the width changes: the top bar over the form, its label and the
+    # heading, and the stale link (what hides an element hides it at any
+    # width).
+    assert cases |> Enum.uniq() |> Enum.sort() == expected |> Map.keys() |> Enum.sort()
+    assert length(cases) == 9 + 1 + 6 + 1 + (2 + 1 + 1)
+  end
+
+  # The walk follows every link the register excuses, and only those: a
+  # registered link no walk entry follows, or an entry for a link the
+  # register no longer holds, fails.
+  test "the walk's links are the register's" do
+    register = registered_links()
+    walked = for link <- @links, msgid <- link.msgids, uniq: true, do: {link.file, msgid}
+
+    assert Enum.sort(walked) == Enum.sort(register)
+  end
+
+  # {file, msgid} for each link `@registered` holds in the register's
+  # source, read as text: the walk runs apart from test/invariants.
+  defp registered_links do
+    [_before, block] = @register |> File.read!() |> String.split("@registered %{", parts: 2)
+    [block | _rest] = String.split(block, "\n  }\n", parts: 2)
+
+    for [file, list] <-
+          Regex.scan(~r/\{"(lib\/[^"]+)",\s*(?:"[^"]+",\s*)?\[([^\]]*)\]\}\s*=>/, block,
+            capture: :all_but_first
+          ),
+        [msgid] <- Regex.scan(~r/"((?:[^"\\]|\\.)*)"/, list, capture: :all_but_first),
+        uniq: true,
+        do: {file, msgid}
+  end
+
+  defp link(links, name, kind \\ nil) do
+    Enum.find(links, &(&1.name == name and (kind == nil or &1.kind == kind)))
+  end
+
+  defp run!(base_url, mode, links) do
+    payload =
+      Enum.map(links, fn link ->
+        Map.take(link, [:name, :kind, :dashboard, :target, :form, :focus, :attacks])
+      end)
+
+    {output, status} =
+      System.cmd(
+        "node",
+        [@script, Jason.encode!(%{base_url: base_url, mode: mode, links: payload})],
+        stderr_to_stdout: true
+      )
+
+    assert status == 0, "the browser run failed:\n" <> output
+    result = output |> String.split("\n", trim: true) |> List.last() |> Jason.decode!()
+    assert result["ok"] == true, result["error"] || inspect(result)
+    result
+  end
+
+  defp seed! do
+    conflicts = Code.get_compiler_option(:ignore_module_conflict)
+    Code.put_compiler_option(:ignore_module_conflict, true)
+
+    try do
+      capture_io(fn -> Code.eval_file(@seed) end)
+    after
+      Code.put_compiler_option(:ignore_module_conflict, conflicts)
+    end
+  end
+end
