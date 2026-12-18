@@ -109,8 +109,12 @@ its full size already.
 - **Shrink**, Esc or the browser's back return to the dashboard. Nothing
   is stored and nothing is written to the audit journal.
 - A footer leads only to a form or a worklist: "Edit targets →", "Edit
-  rules →", "New snapshot →", "Compare →" and "Check securities →". The
-  rules are in the
+  rules →", "New snapshot →", "Compare →", "Check securities →" and "Edit
+  statements →". A link to a form opens its page with the form open
+  (Sprint 42): "New snapshot →" the Snapshots page's form, "Edit targets
+  →" the plan editor of the classification, "Record a statement →" and
+  "Record an allowance order →" the Tax page's forms. The rules are in
+  the
   [handbook](/handbook/overview-and-dashboards.html#the-full-size).
 
 ## How a chart reads
@@ -756,7 +760,7 @@ Every snapshot, newest as-of date first, with its scope and as-of date;
 the one compared is marked "In comparison", and a name picks the one the
 dashboard compares, while the page is open, nothing stored. A snapshot is
 made and deleted on the Snapshots page: **New snapshot →** in the footer
-leads there.
+opens it with that form open and its first field focused.
 
 **Source:**
 
@@ -1095,3 +1099,119 @@ only the deployable share); **Row** the table.
 </picture>
 <figcaption>Row</figcaption>
 </figure>
+
+<!-- S42 begin -->
+
+## Tax-free trim budget
+
+`tax_budget` · sizes Row
+
+The budget section of the Tax page: how much you could realise in gains
+this tax year without tax, read from the recorded statements of one
+taxpayer and one tax year — the budget as a meter with the allowance used
+of granted, the as-of date and the institutions it covers, and beside it
+its composition: the equities loss pot, the remaining allowance, the
+budget and the statutory ceiling. It is recorded from a bank's statement,
+not derived, and it is a figure with its terms, not a recommendation to
+sell. **The taxpayer and the tax year are the widget's own switches** in
+its head: it opens where the Tax page opens (the first taxpayer with a
+statement and last year), a switch is kept while the page is open and
+never stored, and the footer names the year and the taxpayer. It takes no
+period and no view. A stale budget says so in a note whose **Record a new
+statement →** opens the Tax page with the statement form open. **Row**
+only; on a phone the meter stands over its composition.
+
+**Source:**
+
+- `GET /api/v1/tax/trim_budget`
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/tax_budget-row-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/tax_budget-row-light.png 2x" src="/assets/widgets/tax_budget-row-light.png" alt="Tax-free trim budget at Row" loading="lazy">
+</picture>
+<figcaption>Row</figcaption>
+</figure>
+
+## Recorded statements
+
+`tax_statements` · sizes Row
+
+The statements recorded for the taxpayer and tax year its own switches
+choose, as on "Tax-free trim budget", newest statement date first: the
+institution, the statement's date and source, the figures in five groups
+with the sign the statement prints, the institution's own budget, and
+what does not add up as a note. **Record a statement →** and **Record an
+allowance order →** under its head open the Tax page with that form open
+for the same taxpayer and year; **Edit statements →** in the footer leads
+to the Tax page, where a statement is corrected and deleted and the
+stored allowance orders are listed. It takes no period and no view.
+**Row** only; on a phone the groups stand one under the other.
+
+**Source:**
+
+- `GET /api/v1/tax/statement_snapshots`
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/tax_statements-row-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/tax_statements-row-light.png 2x" src="/assets/widgets/tax_statements-row-light.png" alt="Recorded statements at Row" loading="lazy">
+</picture>
+<figcaption>Row</figcaption>
+</figure>
+
+## Calibration
+
+`prediction_calibration` · sizes Row
+
+How your recorded predictions scored, over every security: the Brier
+score with its standard error beside the reference of always saying 50 %,
+the sharpness, the hit rate with its standard error beside the mean
+stated probability, and how many are resolved; then the bands by stated
+probability and a table by author and model. Its ⓘ and the line under
+the cards state the computation basis. **Author** and **Model** are the
+widget's own filters, kept while the page is open and never stored. A
+prediction belongs to no view and the report reads no period, as the
+footer says. A score says how calls scored, not which to follow. **Row**
+only; under 820 px of tile the table by author and model is rows. The
+picture shows dashes: the review seed holds two open predictions and none
+resolved.
+
+**Source:**
+
+- `GET /api/v1/predictions/calibration`
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/prediction_calibration-row-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/prediction_calibration-row-light.png 2x" src="/assets/widgets/prediction_calibration-row-light.png" alt="Calibration at Row" loading="lazy">
+</picture>
+<figcaption>Row</figcaption>
+</figure>
+
+## All predictions
+
+`prediction_list` · sizes Row
+
+Every prediction, newest first: the day it was made and its author, the
+security (a link to its Predictions tab) and the claim, the probability,
+the status, and the excess once it is resolved. The status chips count
+All, Open, Due, Resolved and Not resolved; **Author** and **Model** narrow
+the list as on the Predictions page. All three are the widget's own
+filters, kept while the page is open and never stored. It takes no
+period and no view. **Row** only; on a phone each call is a row, the
+security with its claim and the probability on its first line.
+
+**Source:**
+
+- `GET /api/v1/predictions`
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/prediction_list-row-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/prediction_list-row-light.png 2x" src="/assets/widgets/prediction_list-row-light.png" alt="All predictions at Row" loading="lazy">
+</picture>
+<figcaption>Row</figcaption>
+</figure>
+
+<!-- S42 end -->

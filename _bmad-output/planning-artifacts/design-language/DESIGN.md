@@ -12138,6 +12138,14 @@ The kinds drawn only at „Zeile“, each the section of its screen:
 | Anlageklassen-Obergrenzen (`asset_class_limits`) | Zeile |
 | Datenhinweise (`data_notes`) | Zeile |
 | Positionen (`positions`) | Zeile |
+| Steuerfreier Verkaufsspielraum (`tax_budget`) | Zeile |
+| Erfasste Abrechnungen (`tax_statements`) | Zeile |
+| Kalibrierung (`prediction_calibration`) | Zeile |
+| Alle Prognosen (`prediction_list`) | Zeile |
+
+*Added by the amendment of 2026-12-18: the last four rows, the sections of
+Wealth's tabs „Steuern“ and „Prognosen“ (Sprint 42), each drawn by its
+widget on the page too; what each draws is in that amendment.*
 
 **Where the build differs from board 02**, each the next widget pass's
 (the Sprint 34 plan, D-2 and „Why this cut“; ADR-0062's amendment of
@@ -13333,6 +13341,12 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
 | „Vergleichen →“ | „Snapshots“ (`snapshots`) | the Snapshots page at the latest snapshot (`/snapshots?snapshot=<id>`) |
 | „Wertpapiere prüfen →“ | „Datenqualität“ (`data_quality`) | the securities list of the held ones (`/securities?holding=held`) |
 
+*Replaced by the amendment of 2026-12-18 in two rows: „Ziele bearbeiten →“
+leads to the plan's editor on the classification's page
+(`/classifications/<tree>?view=<view|total>&form=plan`), and „Neuer Snapshot →“
+opens the Snapshots page with its form open (`/snapshots?form=new`); the
+Tax widgets add four links. The whole list is that amendment's.*
+
 - **Gone from every foot**: „Ganze Ansicht →“, „In Vermögen →“, „Alle
   Fenster →“, „Alle Trades →“, „Wertpapiere →“ and „Zu den Snapshots →“
   (which, with no snapshot yet, says „Neuer Snapshot →“, the form it led
@@ -13494,3 +13508,189 @@ It **amends** the anatomy's item 1 of 2026-11-26: the head holds
 - **`test/browser/widget_anatomy.js`** holds „Vergrößern“ on the title's
   line; **`dashboard_edit.js`**, **`dashboard_lines.js`** and
   **`cycle_card.js`** ran green on the changed heads and feet.
+
+## Amendment 2026-12-18 — „Steuern“ and „Prognosen“ as dashboards, a widget's own switches and filters, a link to a form opens it *(Sprint 42 T1 to T3, P1, P2, L1, L2 and D1, FR-60, idea I67, #1358; ADR-0062's amendments of 2026-12-13, point 2, and of 2026-12-17, points 1 to 5; board 03 of `mockups/ux-design-2026-12-13-sprint41/` and board 01 ① A, ② A and ③ of `mockups/ux-design-2026-12-17-sprint42/`, as adopted; plan D-6)*
+
+Sprint 42 drew the sections of Wealth's tabs „Steuern“ and „Prognosen“
+as four section widgets, stored the two tabs as starter dashboards, and
+made a widget's link to a form open that form on its page. This
+amendment says what the build draws, read from the code on the sprint
+branch: the widgets `TaxBudget`, `TaxStatements`, `TaxScope`,
+`PredictionCalibration` and `PredictionList` under
+`lib/portfolixir_web/live/dashboard/widgets/`, `PortfolixirWeb.DashboardLive`,
+`TaxLive`, `SnapshotsLive`, `ClassificationsLive`,
+`Portfolixir.Dashboards.Widgets` and `Templates`, and the blocks `S42 P1`,
+`S42 T1`, `S42 T2` and `S42 L1` of `priv/static/app.css`. How a reader
+goes from a widget to its form and back is EXPERIENCE.md's amendment of
+the same day. **Where the build and the boards differ, the build is named
+below and the code is the truth.** No figure moved: every figure is the
+kind's own read, the page draws each section with the widget's own
+component, nothing stored changed, and the API lists four kinds, a group
+and two templates more (plan D-6).
+
+**It replaces**, marked at its place: of 2026-12-16, the rows
+„Ziele bearbeiten →“ and „Neuer Snapshot →“ of „The foot leads nowhere
+else“ (below, the whole list). It **adds** four rows to the content
+table of 2026-12-03 (the kinds drawn only at „Zeile“).
+
+### The four kinds *(ADR-0062's amendment of 2026-12-13, point 2; `Portfolixir.Dashboards.Widgets`)*
+
+Each is a „Zeile“ only, `period: none` and `scope: none` (a tax year is
+a statement's year, not a period's window; a prediction belongs to no
+view, ADR-0055 §4), so its head shows no period mark and its footer says
+it reads no view. Its full form is its „Zeile“; it has no „Vergrößern“.
+
+| Kind (`key`) | Group | Read | Head | Body | Footer |
+|---|---|---|---|---|---|
+| Steuerfreier Verkaufsspielraum (`tax_budget`) | „Steuern“ (`tax`) | `GET /api/v1/tax/trim_budget` | the title, ⓘ, the taxpayer and the tax year | the budget meter (the remaining budget as its figure, the allowance's fill, „Freistellungsauftrag … von … verbraucht“, the as-of date and the institutions, an agent's statement marked „(Agent)“) beside its composition (loss pot equities, remaining allowance, the budget, the statutory ceiling); a stale or incomplete budget as a data note, the stale one with „Neue Abrechnung erfassen →“ | „Steuerjahr 2025 · Owner · unabhängig von der Ansicht“, no link |
+| Erfasste Abrechnungen (`tax_statements`) | „Steuern“ (`tax`) | `GET /api/v1/tax/statement_snapshots` | as above | „Abrechnung erfassen →“ and „Freistellungsauftrag hinterlegen →“ on one line, then each statement of the taxpayer and year, newest first: the institution, its date, the year, its source and an agent's mark, the figures in five groups with the sign the paper prints, the institution's own budget, its findings as words | „Steuerjahr 2025 · Owner“ and „Abrechnungen bearbeiten →“ |
+| Kalibrierung (`prediction_calibration`) | „Analysen“ (`analyses`) | `GET /api/v1/predictions/calibration` | the title, ⓘ (the route's computation basis) | the filters „Urheber“ and „Modell“, the counts line, the four cards (Brier score ± its error, sharpness, hit rate ± its error, resolved), the basis line, „Nach Wahrscheinlichkeit“ and „Nach Urheber und Modell“ | „alle Wertpapiere · unabhängig von der Ansicht“, no link |
+| Alle Prognosen (`prediction_list`) | „Analysen“ (`analyses`) | `GET /api/v1/predictions` | as above | the status chips with their counts („Alle“, „Offen“, „Fällig“, „Aufgelöst“, „Nicht aufgelöst“), the filters „Urheber“ and „Modell“, then each call newest first: the day made and its author, the security (a link to its Predictions tab) and the claim, the probability, the status, the excess once resolved | as „Kalibrierung“ |
+
+On the review seed „Kalibrierung“ prints dashes: its two predictions
+are open, none resolved.
+
+### A widget's own switches: a subject and a year *(the tax widgets' head; `TaxScope.switch/1`; the block `S42 T1`)*
+
+- **The head carries two segmented controls** after the title, in the
+  slot a section's switch takes: the taxpayer (`data-role="tax-holders"`,
+  labelled „Steuerpflichtige Person“) and the tax year
+  (`data-role="tax-years"`, labelled „Steuerjahr“), each a group of
+  buttons with `aria-pressed`, as „Wertentwicklung“'s level is. On the
+  page the same control is a pair of links that patch its address
+  (`/tax?holder=…&year=…`).
+- **They open where the page opens**: the first taxpayer with a recorded
+  statement, or „Owner“ without one, and the year before today's, the
+  year a bank's statement covers once it is issued. The taxpayers offered
+  are those with a statement; the years are the taxpayer's recorded ones,
+  last year and this year.
+- **Each widget keeps its own**: the dashboard holds the choice by the
+  item's kind and id suffix (`tax_key/1`), so a year switched in
+  „Erfasste Abrechnungen“ leaves the budget beside it where it was. It is
+  never stored, not journaled and not in the dashboard's address; a
+  reload opens where the page opens. A switch event naming a taxpayer
+  the switch does not offer, or no year, changes nothing.
+- **The footer names the scope** the switches chose, the year first:
+  „Steuerjahr 2025 · Owner“, with „· unabhängig von der Ansicht“ on the
+  budget.
+- **In the narrow classes** the two controls wrap under the title as
+  every section's switch does, each option a 44 px target.
+
+### A widget's own filters *(the predictions widgets; ADR-0062's amendment of 2026-12-17, point 4; board 01 ① A; the block `S42 P1`)*
+
+- **„Kalibrierung“ carries „Urheber“ and „Modell“; „Alle Prognosen“ the
+  status, „Urheber“ and „Modell“**, each as filter chips under the head
+  (the page's control bar, `ControlBar.bar/1`). „Alle“ is the author's
+  first chip; a model chip appears for each model a call names. The page
+  keeps its one bar of author and model above both sections, and its
+  address carries all three filters.
+- **Kept by the item, for the page's life** (`Widget.full_key/1`): never
+  stored, not in the dashboard's address. While a new filter reads, the
+  widget keeps drawing the answer it drew, so the chip just pressed stays
+  where it was. A status chip narrows the rows already read, so it reads
+  nothing; „Fällig“ is open calls whose day has come.
+- **At 393 px** each label stands above its chips and the status chips
+  wrap onto a second line (board 01 ① A).
+
+### A link to a form, and what its page does on arrival *(ADR-0062's amendment of 2026-12-17, point 3; board 01 ② A)*
+
+A dashboard holds no form (ADR-0022's amendment of 2026-11-21, point 3).
+A widget's link to a form opens the form's page with that form open: the
+page reads `form` from its address against a closed list (a string
+clause each, no atom made from input), opens the form as its own button
+would, and asks the layout's `phx:focus-into-view` for the form's first
+field, or for an editor's heading. The layout scrolls that element to
+the window's top and focuses it; its `scroll-margin-top` stops it below
+the sticky top bar. Under 600 px the menu bar lies at the foot, so the
+element at the top is clear of it. **Opening writes nothing**, and any
+other value of `form` (another case, a space, an empty value, two names)
+opens the page as it is.
+
+| Address | Opened by | What the page does on arrival |
+|---|---|---|
+| `/tax?form=statement&holder=…&year=…` | „Abrechnung erfassen →“ (`tax_statements`), „Neue Abrechnung erfassen →“ (the stale note of `tax_budget`) | „Abrechnung erfassen“ open for the taxpayer and year; its first field `#tax-statement-holder` focused at the window's top |
+| `/tax?form=order&holder=…&year=…` | „Freistellungsauftrag hinterlegen →“ (`tax_statements`) | „Freistellungsauftrag hinterlegen“ open; its first field `#tax-order-institution` focused at the window's top |
+| `/snapshots?form=new` | „Neuer Snapshot →“ (`snapshot_list`; `snapshots` with no snapshot yet) | the disclosure „Neuer Snapshot“ open, the comparison still on the newest snapshot; its first field `#snapshot-create-name` focused in the window (the page cannot scroll it to the top on the review seed: it stops at 515 px of 852 at 393 px, above the tab bar, and at 730 of 900 at 1200 px) |
+| `/classifications/<tree>?view=<view\|total>&form=plan` | „Ziele bearbeiten →“ (`allocation_drift`) | the editor „Soll-Plan“ for the widget's tree and view (`total` for „Alles“), its heading `#soll-editor-heading` focused, 64 to 87 px from the top at 393 and 1200 px; with no plan yet the editor offers „Plan anlegen“; a built-in tree, which has no editor, opens as it is |
+
+**Why a parameter and not a fragment** (L2): the link is followed by
+LiveView's live navigation, which does not reliably scroll to a fragment,
+and the page's reads land after the mount; a fragment would neither
+focus the heading nor be visible to LiveViewTest.
+
+### The links a widget keeps *(replaces the table of 2026-12-16, „The foot leads nowhere else“)*
+
+Each is registered with its reason in
+`test/invariants/widget_foot_links_test.exs`, which since Sprint 42 T2
+reads a widget's body as well as its foot: an `<a>` or `<.link>` whose
+label ends in „→“ outside the foot's slots.
+
+| Link | Kind | Where | Leads to |
+|---|---|---|---|
+| „Ziele bearbeiten →“ | „Allokation und Drift“ (`allocation_drift`) | foot | the plan's editor (above); before its read lands, `/classifications` |
+| „Regeln bearbeiten →“ | „Eigene Regeln“ (`own_rules`) | foot | the Risk tab in the widget's view (`/risk`) |
+| „Neuer Snapshot →“ | „Snapshot-Liste“ (`snapshot_list`); „Snapshots“ (`snapshots`) with no snapshot yet | foot | `/snapshots?form=new` (above) |
+| „Vergleichen →“ | „Snapshots“ (`snapshots`) | foot | `/snapshots?snapshot=<id>` |
+| „Wertpapiere prüfen →“ | „Datenqualität“ (`data_quality`) | foot | `/securities?holding=held` |
+| „Abrechnungen bearbeiten →“ | „Erfasste Abrechnungen“ (`tax_statements`) | foot | `/tax?holder=…&year=…`, where a statement is corrected and deleted from its row's menu and the stored allowance orders stand |
+| „Abrechnung erfassen →“, „Freistellungsauftrag hinterlegen →“ | „Erfasste Abrechnungen“ (`tax_statements`) | body, under the head | `/tax?form=statement…`, `/tax?form=order…` (above) |
+| „Neue Abrechnung erfassen →“ | „Steuerfreier Verkaufsspielraum“ (`tax_budget`) | body, in the stale note | `/tax?form=statement…` (above); on the page the note's button opens the form in place |
+
+A finding's remedy is the Tax page's control, so on a dashboard a
+statement's finding is its words alone.
+
+### The two starters *(ADR-0062's amendment of 2026-12-17, point 5; `Portfolixir.Dashboards.Templates`)*
+
+- **„Steuern“** (`taxes`): „Steuerfreier Verkaufsspielraum“ in row 1,
+  „Erfasste Abrechnungen“ in row 2, each a „Zeile“ across the grid.
+- **„Prognosen“** (`predictions`): „Kalibrierung“ in row 1, „Alle
+  Prognosen“ in row 2.
+- The first start of the release stores each once, journaled under the
+  system actor, after „Risiko“ in the menu („Überblick“, „Bestände“,
+  „Allokation & Ziele“, „Snapshots“, „Risiko“, „Steuern“, „Prognosen“,
+  then the operator's own); a deleted one is not stored again. Wealth's
+  tab bar leads „Steuer“ and „Prognosen“ to them. **No page goes**:
+  `/tax` keeps its forms and its list of stored allowance orders, and
+  `/predictions` keeps its filters in its address
+  (`/predictions?author=…&model=…&status=…`), each drawing its sections
+  with the widgets' components.
+
+### Where the build differs from the boards *(each decided by its story, its reason in its commit; plan D-4)*
+
+- **„Kalibrierung“'s table by author and model is rows under 820 px**
+  (`data-rows="wide"`, the class of „Beitrag je Position“; P2): its seven
+  columns took 655 px in a 628 px box at 700 px in DejaVu Sans. The
+  author and the model lead with the Brier score; the rest are pairs.
+  Board 03 draws the table at the desk only.
+- **„Alle Prognosen“' security is a 44 px target** under a 720 px
+  dashboard, its name in its middle (P2); on the grid it is a line of
+  text.
+- **A statement in „Erfasste Abrechnungen“ draws no card** on a
+  dashboard (T3, board 10 D „Eine Fläche“ of Sprint 32): no frame and no
+  rounding, the statements parted by a hairline. The Tax page keeps its
+  cards.
+- **The body's two form links** are drawn as the foot's link is, in the
+  accent and the weight 600, underlined on hover and focus, as board 01 ③
+  draws them (the first slice found them in the text colour).
+
+### The gates
+
+- **`test/portfolixir_web/live/dashboard_tax_widgets_test.exs`**: every
+  figure of both tax widgets equals its route's for the same taxpayer and
+  year, on the dashboard and on `/tax`; a switch reads the route's answer
+  for its choice and leaves the other widget's; the links carry the
+  widget's scope.
+- **`test/portfolixir_web/live/dashboard_prediction_widgets_test.exs`**:
+  both kinds registered, the filters each widget's own, the page's
+  address answering as before.
+- **`tax_form_address_test.exs`**, **`snapshots_form_address_test.exs`**
+  and **`allocation_drift_edit_link_test.exs`**: each address opens its
+  form, asks for the focus on its element and writes nothing; the
+  unknown values open the page as it is.
+- **`test/invariants/widget_foot_links_test.exs`**: every link above,
+  foot and body, registered with its reason.
+- **`test/browser/dashboard_widths.js`** (mode „sections“) walks the two
+  starters' sections at 393, 700 and 1200 px in Inter and DejaVu Sans;
+  **`widget_anatomy.js`** measures every registered kind, the four
+  included; **`wealth_starters_menu_test.exs`** holds the menu and the
+  tab bar.
