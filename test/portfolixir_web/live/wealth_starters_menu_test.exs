@@ -41,14 +41,15 @@ defmodule PortfolixirWeb.WealthStartersMenuTest do
   # Acceptance criteria:
   # - After the boot's run on an instance that holds „Überblick“ and
   #   „Mein Krypto“, the menu lists Überblick, Bestände, Allokation & Ziele,
-  #   Snapshots, Risiko, Mein Krypto, then „Neues Dashboard“; the API's
-  #   list is in the same order.
+  #   Snapshots, Risiko, Steuern (Sprint 42 T3), Mein Krypto, then „Neues
+  #   Dashboard“; the API's list is in the same order.
   # - „Vermögen“ stays under „Entdecken“.
   test "the starters follow „Überblick“ in the menu, before the operator's own", %{conn: conn} do
     base_world()
     upgraded!()
 
-    assert {:ok, %{stored: ~w(holdings allocation_targets snapshots risk), counted: ["overview"]}} =
+    assert {:ok,
+            %{stored: ~w(holdings allocation_targets snapshots risk taxes), counted: ["overview"]}} =
              Starters.seed()
 
     {:ok, _view, html} = conn |> german() |> live("/")
@@ -61,12 +62,13 @@ defmodule PortfolixirWeb.WealthStartersMenuTest do
                "Allokation & Ziele",
                "Snapshots",
                "Risiko",
+               "Steuern",
                "Mein Krypto",
                "Neues Dashboard"
              ]
 
     assert Enum.map(Dashboards.list_dashboards(), & &1.template_key) ==
-             ["overview", "holdings", "allocation_targets", "snapshots", "risk", nil]
+             ["overview", "holdings", "allocation_targets", "snapshots", "risk", "taxes", nil]
 
     assert texts(doc, ".nav-group--discover #nav-portfolio .nav-label") == ["Vermögen"]
   end
@@ -78,9 +80,9 @@ defmodule PortfolixirWeb.WealthStartersMenuTest do
   # so that one click leads to the screen I keep and change.
   #
   # Acceptance criteria:
-  # - With the starters stored, Bestände, Allokation & Ziele, Snapshots
-  #   and Risiko lead to their dashboards, on Wealth and on the tabs' pages;
-  #   Cashflow, Steuer and Prognosen to their pages.
+  # - With the starters stored, Bestände, Allokation & Ziele, Snapshots,
+  #   Risiko and Steuer (Sprint 42 T3) lead to their dashboards, on Wealth
+  #   and on the tabs' pages; Cashflow and Prognosen to their pages.
   # - Without a stored starter (a fresh instance shows the template), every
   #   tab leads to its page, as before.
   test "Wealth's tab bar leads each passed tab to its dashboard", %{conn: conn} do
@@ -94,7 +96,7 @@ defmodule PortfolixirWeb.WealthStartersMenuTest do
     {:ok, _report} = Starters.seed()
     ids = Map.new(Dashboards.list_dashboards(), &{&1.template_key, &1.id})
 
-    for path <- ["/portfolio", "/snapshots", "/risk"] do
+    for path <- ["/portfolio", "/snapshots", "/risk", "/tax"] do
       {:ok, _view, html} = conn |> german() |> live(path)
 
       assert html |> Floki.parse_document!() |> Floki.find("#area-tabs a") |> Enum.map(&href/1) ==
@@ -103,7 +105,7 @@ defmodule PortfolixirWeb.WealthStartersMenuTest do
                  "/dashboards/#{ids["allocation_targets"]}",
                  "/cashflow",
                  "/dashboards/#{ids["snapshots"]}",
-                 "/tax",
+                 "/dashboards/#{ids["taxes"]}",
                  "/dashboards/#{ids["risk"]}",
                  "/predictions"
                ],

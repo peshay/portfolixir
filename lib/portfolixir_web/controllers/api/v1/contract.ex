@@ -45,6 +45,57 @@ defmodule PortfolixirWeb.Api.V1.Contract do
   # Newest first.
   @entries [
     %{
+      version: 41,
+      # Sprint 42's second PR: the tabs „Steuern“ and „Prognosen“ as
+      # starter dashboards (ADR-0062, amendments of 2026-12-13, points 2
+      # and 3, and of 2026-12-17, points 5 and 6). Each story appends its
+      # own summary sentence and items between its own markers.
+      date: ~D[2026-12-18],
+      summary:
+        Enum.join(
+          [
+            # --- S42 T3 begin ---
+            "Sprint 42, T3 (ADR-0062, amendments of 2026-12-13, points 2 and 3, and of " <>
+              "2026-12-17, point 6): the widget catalogue lists four kinds more, the tab " <>
+              "„Steuern“'s tax_budget and tax_statements in a new group tax and the tab " <>
+              "„Prognosen“'s prediction_calibration and prediction_list in the group " <>
+              "analyses, and the dashboards list the starter template taxes after risk, " <>
+              "which the first start of the release stores once. Additive: no route " <>
+              "changes and no field is removed."
+            # --- S42 T3 end ---
+          ],
+          " "
+        ),
+      endpoints: [],
+      tools: [],
+      parameters: [
+        # --- S42 T3 begin ---
+        "GET /api/v1/widgets (portfolixir.dashboards.list), added: four kinds in widgets[], " <>
+          "each in the size row alone, with period none and scope none, its full_form row: " <>
+          "tax_budget (source GET /api/v1/tax/trim_budget) and tax_statements (source " <>
+          "GET /api/v1/tax/statement_snapshots) in the group tax, whose tax year and " <>
+          "taxpayer are each widget's own switches, never stored; prediction_calibration " <>
+          "(source GET /api/v1/predictions/calibration) and prediction_list (source " <>
+          "GET /api/v1/predictions) in the group analyses, whose author, model and status " <>
+          "are each widget's own, never stored; and groups[] tax („Taxes“) after " <>
+          "analyses. A layout may name each kind at row; no field is removed",
+        "GET /api/v1/dashboards and GET /api/v1/dashboards/template:<key> " <>
+          "(portfolixir.dashboards.list, portfolixir.dashboards.get), added: the template " <>
+          "taxes (group starter, starter true, title „Taxes“), listed after risk: " <>
+          "tax_budget then tax_statements, each a row. The first start of the release " <>
+          "stores it once under the system actor dashboard_starters, after the starters " <>
+          "before it, and records it in the seed table (resource_type dashboard_seed), so " <>
+          "a copy the operator deleted is not stored again; POST /api/v1/dashboards copies " <>
+          "it as template \"taxes\". A key that names no template lists it among the " <>
+          "offered; no field is removed"
+        # --- S42 T3 end ---
+      ],
+      removed_endpoints: [],
+      removed_tools: [],
+      prompts: [],
+      removed_prompts: []
+    },
+    %{
       version: 40,
       # Sprint 42's first PR: the companion speaks the protocol's current
       # revision beside the older handshake (ADR-0002, amendment of
