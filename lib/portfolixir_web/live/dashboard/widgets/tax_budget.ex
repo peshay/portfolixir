@@ -250,6 +250,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TaxBudget do
   # -- the widget ---------------------------------------------------------------------
 
   attr(:item, :map, required: true)
+  attr(:key, :string, required: true, doc: "the widget's key in the page's state, for its switch")
   attr(:scope, :map, required: true, doc: "the widget's taxpayer and year, `TaxScope.t()`")
   attr(:card, :any, required: true, doc: "nil while the read runs, :error, or `read/2`'s answer")
 
@@ -283,7 +284,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TaxBudget do
           year={@scope.year}
           holders={@holders}
           years={@years}
-          item={@item.uid}
+          item={@key}
         />
       </:switch>
       <:shared>

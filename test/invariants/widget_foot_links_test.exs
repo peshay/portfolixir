@@ -25,6 +25,12 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
   #   own tag only, and a link in the footer's warning line, inside a
   #   `<:foot>` or `<:scope>` block, or passed as an `action_href:`
   #   keyword is held to the same register.
+  # - Since Sprint 42 T2 (ADR-0062's amendment of 2026-12-17, point 3): a
+  #   link in a widget's body that is named for where it leads (an `<a>`
+  #   or a `<.link>` whose label is a msgid ending in „→“) is held to the
+  #   same register, as `{file, "body", msgids}`: „Abrechnung erfassen →“
+  #   stands in „Erfasste Abrechnungen“' body, not in its foot. A row's
+  #   link to its security, named by the security, is no such link.
   #
   # Source: the recut of the Sprint 41 plan (2026-12-15): 25 places passed
   # a foot link, 20 to another screen's view („Ganze Ansicht →“, „In
@@ -39,7 +45,8 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
   # worklist, what a widget, which is one read, cannot do (ADR-0062 §1).
   # A link in the footer's slots or passed as a keyword is registered as
   # {file, "<:warning" | "<:foot" | "<:scope" | "action_href:", msgids};
-  # none is today (the closing act's finding 4 found none in the code).
+  # none is today (the closing act's finding 4 found none in the code). A
+  # link in a widget's body as {file, "body", msgids} (Sprint 42 T2).
   @registered %{
     {"lib/portfolixir_web/live/dashboard/widgets/allocation_drift.ex", ["Edit targets →"]} =>
       "Wealth's target editor: a form that changes the targets the drift is measured against",
@@ -51,7 +58,35 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
       "Snapshots' comparison with the latest snapshot picked, a form that picks another to " <>
         "compare; with no snapshot yet, the form that stores the first",
     {"lib/portfolixir_web/live/dashboard_live.ex", ["Check securities →"]} =>
-      "the securities list filtered to the held ones: a worklist where each finding is fixed"
+      "the securities list filtered to the held ones: a worklist where each finding is fixed",
+    # --- S42 T2 begin ---
+    # The links in a widget's body, read since Sprint 42 T2. The two that
+    # lead to Wealth were there before: the scan found them when it began
+    # to read a body.
+    {"lib/portfolixir_web/live/dashboard_live.ex", "body", ["Details in Wealth →", "Details →"]} =>
+      "Wealth's data notes for the positions the total leaves out, beside its remedy " <>
+        "„Wechselkurse synchronisieren“, which fetches and stores the missing rates",
+    {"lib/portfolixir_web/live/dashboard/widgets/data_notes.ex", "body",
+     ["Sync exchange rates on Wealth →"]} =>
+      "Wealth's remedy „Wechselkurse synchronisieren“, a write that fetches and stores " <>
+        "exchange rates",
+    {"lib/portfolixir_web/live/dashboard/widgets/tax_budget.ex", "body",
+     ["Record a new statement →"]} =>
+      "the Tax page with its statement form open for the widget's taxpayer and year " <>
+        "(/tax?form=statement): the form that records the statement the stale budget lacks",
+    {"lib/portfolixir_web/live/dashboard/widgets/tax_statements.ex", "body",
+     ["Record a statement →"]} =>
+      "the Tax page with its statement form open for the widget's taxpayer and year " <>
+        "(/tax?form=statement): the form that records a statement",
+    {"lib/portfolixir_web/live/dashboard/widgets/tax_statements.ex", "body",
+     ["Record an allowance order →"]} =>
+      "the Tax page with its allowance-order form open for the widget's taxpayer and year " <>
+        "(/tax?form=order): the form that stores an allowance order",
+    {"lib/portfolixir_web/live/dashboard/widgets/tax_statements.ex", ["Edit statements →"]} =>
+      "the Tax page for the widget's taxpayer and year, where a statement is corrected and " <>
+        "deleted from its row's menu and the stored allowance orders stand: forms a widget, " <>
+        "one read, cannot hold"
+    # --- S42 T2 end ---
   }
 
   test "a widget passes a foot link only where it is registered with its reason" do
@@ -141,13 +176,51 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
     assert source |> links("x.ex") |> offenders() |> length() == 7
   end
 
+  # Sprint 42 T2: the scan reads a widget's body too.
+  # - An `<a href>` and a `<.link navigate>`/`patch` in the body whose
+  #   label is a msgid ending in „→“ are each found with their msgids
+  #   (the tag's own, an `aria-label`'s included, and its content's).
+  # - A link whose label is no such msgid (a row's link named by its
+  #   security, a „→“ in plain text) is not.
+  # - A link inside `<:warning>`, `<:foot>` or `<:scope>` is found once,
+  #   as the slot's, never again as the body's.
+  # - Each reaches the offenders unless registered.
+  test "the scan reads the links in a widget's body named for where they lead" do
+    source = ~S'''
+    <Widget.frame id="t" item={@item} title="x">
+      <p><a href="/tax?form=statement"><%= gettext("Record a statement →") %></a></p>
+      <.link
+        navigate={@href}
+        aria-label={gettext("Details in Wealth →")}
+      ><%= gettext("Details →") %></.link>
+      <.link patch="/tax?form=order">
+        <%= gettext("Record an allowance order →") %>
+      </.link>
+      <a href={"/securities/" <> to_string(@id)}><%= @security.name %></a>
+      <a href="/elsewhere">Plain →</a>
+      <.link navigate="/x"><%= gettext("A heading") %></.link>
+      <:foot><a href="/risk"><%= gettext("Full view →") %></a></:foot>
+    </Widget.frame>
+    '''
+
+    assert body_links(source) == [
+             ["Record a statement →"],
+             ["Details in Wealth →", "Details →"],
+             ["Record an allowance order →"]
+           ]
+
+    assert slot_links(source) == [{"<:foot", ["Full view →"]}]
+    assert source |> links("x.ex") |> offenders() |> length() == 4
+  end
+
   defp found, do: Enum.flat_map(@sources, &links(File.read!(&1), &1)) |> Enum.uniq()
 
   # A frame's link as `{file, labels}`, a slot's or a keyword's as
   # `{file, where, labels}`, the shapes `@registered` takes.
   defp links(source, path) do
     Enum.map(foot_links(source), &{path, &1}) ++
-      Enum.map(slot_links(source), fn {where, labels} -> {path, where, labels} end)
+      Enum.map(slot_links(source), fn {where, labels} -> {path, where, labels} end) ++
+      Enum.map(body_links(source), &{path, "body", &1})
   end
 
   defp offenders(links),
@@ -216,6 +289,29 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
       end
 
     (slots ++ keywords) |> Enum.sort_by(&elem(&1, 0)) |> Enum.map(&elem(&1, 1))
+  end
+
+  # The links in a widget's body named for where they lead (Sprint 42
+  # T2): each `<a>` or `<.link>` with a link attribute whose msgids (its
+  # tag's and its content's) hold one ending in „→“, outside the foot's
+  # slots, whose links `slot_links/1` reads. Each as its msgids.
+  @link_tag ~r/<(?:a|\.link)(?![\w.:-])/
+
+  defp body_links(source) do
+    slots =
+      for [{at, _length}, {name_at, name_length}] <- Regex.scan(@slot, source, return: :index) do
+        {start, block} = slot_block(source, at, binary_part(source, name_at, name_length))
+        start..(start + byte_size(block))
+      end
+
+    for [{at, _length}] <- Regex.scan(@link_tag, source, return: :index),
+        not Enum.any?(slots, &(at in &1)),
+        tag_end = tag_end(source, at),
+        is_integer(tag_end),
+        Regex.match?(@link_attribute, binary_part(source, at, tag_end - at)),
+        labels = tag_labels(source, at),
+        Enum.any?(labels, &String.ends_with?(&1, "→")),
+        do: labels
   end
 
   # A slot's block, from its `<:name` to its `</:name>` (or its own tag
