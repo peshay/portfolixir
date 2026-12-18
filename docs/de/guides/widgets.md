@@ -122,7 +122,12 @@ Menüs ⋯. Eine „Zeile“ ist schon ihre volle Größe.
   geschrieben.
 - Ein Fuß führt nur zu einem Formular oder einer Arbeitsliste: „Ziele
   bearbeiten →“, „Regeln bearbeiten →“, „Neuer Snapshot →“, „Vergleichen
-  →“ und „Wertpapiere prüfen →“. Die Regeln stehen im
+  →“, „Wertpapiere prüfen →“ und „Abrechnungen bearbeiten →“. Ein Link zu
+  einem Formular öffnet dessen Seite mit dem Formular offen (Sprint 42):
+  „Neuer Snapshot →“ das Formular der Seite Snapshots, „Ziele bearbeiten
+  →“ den Plan-Editor der Klassifizierung, „Abrechnung erfassen →“ und
+  „Freistellungsauftrag hinterlegen →“ die Formulare der Seite Steuern.
+  Die Regeln stehen im
   [Handbuch](/de/handbook/overview-and-dashboards.html#die-volle-größe).
 
 ## Wie ein Chart sich liest
@@ -786,7 +791,8 @@ Jeder Snapshot, der neueste Stichtag zuerst, mit Umfang und Stichtag; der
 verglichene ist „Im Vergleich“ markiert, und ein Name wählt den, den das
 Dashboard vergleicht, solange die Seite offen ist, gespeichert wird nichts.
 Angelegt und gelöscht wird ein Snapshot auf der Seite Snapshots: **Neuer
-Snapshot →** im Fuß führt dorthin.
+Snapshot →** im Fuß öffnet sie mit diesem Formular offen und seinem ersten
+Feld im Fokus.
 
 **Quelle:**
 
@@ -1131,3 +1137,128 @@ die Tabelle.
 </picture>
 <figcaption>Zeile</figcaption>
 </figure>
+
+<!-- S42 begin -->
+
+## Steuerfreier Verkaufsspielraum
+
+`tax_budget` · Größen Zeile
+
+Der Abschnitt der Seite Steuern zum Spielraum: wie viel Gewinn sich in
+diesem Steuerjahr steuerfrei realisieren ließe, gelesen aus den erfassten
+Abrechnungen einer steuerpflichtigen Person und eines Steuerjahrs — der
+Spielraum als Messbalken mit dem verbrauchten Teil des
+Freistellungsauftrags, dem Stand und den Instituten, die er umfasst, und
+daneben seine Zusammensetzung: der Verlustverrechnungstopf Aktien, der
+verbleibende Freistellungsauftrag, der Spielraum und der gesetzliche
+Höchstbetrag. Er ist aus der Abrechnung einer Bank erfasst, nicht
+abgeleitet, und er ist eine Zahl mit ihren Bestandteilen, keine
+Empfehlung zu verkaufen. **Die steuerpflichtige Person und das Steuerjahr
+sind die eigenen Schalter des Widgets** in seinem Kopf: es öffnet, wo die
+Seite Steuern öffnet (die erste Person mit einer Abrechnung und das
+Vorjahr), eine Wahl gilt, solange die Seite offen ist, und wird nie
+gespeichert, und der Fuß nennt Jahr und Person. Es nimmt weder Zeitraum
+noch Ansicht. Ein veralteter Spielraum sagt es in einem Hinweis, dessen
+**Neue Abrechnung erfassen →** die Seite Steuern mit dem
+Abrechnungsformular offen öffnet. Nur **Zeile**; auf einem Telefon steht
+der Messbalken über seiner Zusammensetzung.
+
+**Quelle:**
+
+- `GET /api/v1/tax/trim_budget`
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/tax_budget-row-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/tax_budget-row-light.png 2x" src="/assets/widgets/tax_budget-row-light.png" alt="Steuerfreier Verkaufsspielraum in Zeile" loading="lazy">
+</picture>
+<figcaption>Zeile</figcaption>
+</figure>
+
+## Erfasste Abrechnungen
+
+`tax_statements` · Größen Zeile
+
+Die Abrechnungen, die für die Person und das Steuerjahr erfasst sind,
+die seine eigenen Schalter wählen, wie bei „Steuerfreier
+Verkaufsspielraum“, der neueste Stichtag zuerst: das Institut, Stichtag
+und Quelle der Abrechnung, die Zahlen in fünf Gruppen mit dem Vorzeichen,
+das die Abrechnung druckt, der eigene Spielraum des Instituts und als
+Hinweis, was nicht aufgeht. **Abrechnung erfassen →** und
+**Freistellungsauftrag hinterlegen →** unter seinem Kopf öffnen die Seite
+Steuern mit diesem Formular offen, für dieselbe Person und dasselbe Jahr;
+**Abrechnungen bearbeiten →** im Fuß führt zur Seite Steuern, wo eine
+Abrechnung korrigiert und gelöscht wird und die hinterlegten
+Freistellungsaufträge stehen. Es nimmt weder Zeitraum noch Ansicht. Nur
+**Zeile**; auf einem Telefon stehen die Gruppen untereinander.
+
+**Quelle:**
+
+- `GET /api/v1/tax/statement_snapshots`
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/tax_statements-row-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/tax_statements-row-light.png 2x" src="/assets/widgets/tax_statements-row-light.png" alt="Erfasste Abrechnungen in Zeile" loading="lazy">
+</picture>
+<figcaption>Zeile</figcaption>
+</figure>
+
+## Kalibrierung
+
+`prediction_calibration` · Größen Zeile
+
+Wie die erfassten Prognosen abgeschnitten haben, über alle Wertpapiere:
+der Brier-Score mit seinem Standardfehler neben der Referenz „immer
+50 %“, die Schärfe, die Trefferquote mit ihrem Standardfehler neben der
+mittleren angegebenen Wahrscheinlichkeit und wie viele aufgelöst sind;
+dann die Bänder nach angegebener Wahrscheinlichkeit und eine Tabelle nach
+Urheber und Modell. Sein ⓘ und die Zeile unter den Karten nennen die
+Rechengrundlage. **Urheber** und **Modell** sind die eigenen Filter des
+Widgets, gültig, solange die Seite offen ist, und nie gespeichert. Eine
+Prognose gehört zu keiner Ansicht, und der Bericht liest keinen Zeitraum,
+wie der Fuß sagt. Ein Score sagt, wie Aussagen abgeschnitten haben, nicht,
+welcher zu folgen ist. Nur **Zeile**; unter 820 px Kachel ist die Tabelle
+nach Urheber und Modell Zeilen. Das Bild zeigt Striche: der Review-Seed
+hält zwei offene Prognosen und keine aufgelöste.
+
+**Quelle:**
+
+- `GET /api/v1/predictions/calibration`
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/prediction_calibration-row-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/prediction_calibration-row-light.png 2x" src="/assets/widgets/prediction_calibration-row-light.png" alt="Kalibrierung in Zeile" loading="lazy">
+</picture>
+<figcaption>Zeile</figcaption>
+</figure>
+
+## Alle Prognosen
+
+`prediction_list` · Größen Zeile
+
+Jede Prognose, die neueste zuerst: der Tag, an dem sie abgegeben wurde,
+und ihr Urheber, das Wertpapier (ein Link zu seinem Tab Prognosen) und
+die Aussage, die Wahrscheinlichkeit, der Stand und die Überrendite, sobald
+sie aufgelöst ist. Die Stand-Chips zählen Alle, Offen, Fällig, Aufgelöst
+und Nicht aufgelöst; **Urheber** und **Modell** grenzen die Liste ein wie
+auf der Seite Prognosen. Alle drei sind die eigenen Filter des Widgets,
+gültig, solange die Seite offen ist, und nie gespeichert. Es nimmt weder
+Zeitraum noch Ansicht. Nur **Zeile**; auf einem Telefon ist jede Prognose
+eine Zeile, das Wertpapier mit seiner Aussage und die Wahrscheinlichkeit
+auf ihrer ersten Zeile.
+
+**Quelle:**
+
+- `GET /api/v1/predictions`
+
+<figure class="widget-gallery">
+<picture>
+<source srcset="/assets/widgets/prediction_list-row-dark.png 2x" media="(prefers-color-scheme: dark)">
+<img srcset="/assets/widgets/prediction_list-row-light.png 2x" src="/assets/widgets/prediction_list-row-light.png" alt="Alle Prognosen in Zeile" loading="lazy">
+</picture>
+<figcaption>Zeile</figcaption>
+</figure>
+
+<!-- S42 end -->
