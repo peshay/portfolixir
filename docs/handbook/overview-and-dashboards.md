@@ -288,7 +288,8 @@ loss, a warning as one line rather than a box, and a footer of one line.
   list picks another. **Snapshot list** lists every snapshot with its
   scope and as-of date; a name picks the one the dashboard compares, while
   the page is open, nothing stored. A snapshot is made and deleted on the
-  Snapshots page: **New snapshot →** leads there. The starter dashboard
+  Snapshots page: **New snapshot →** opens it with that form open and its
+  first field focused (`/snapshots?form=new`). The starter dashboard
   **Snapshots** holds the two, in the tab's order.
 - **The sections of Wealth's tab Risk as widgets** (Sprint 32 W4), each
   drawn with the code the tab draws it with, in the size "Row": **Own

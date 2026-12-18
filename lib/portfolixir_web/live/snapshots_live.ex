@@ -14,7 +14,10 @@ defmodule PortfolixirWeb.SnapshotsLive do
   shared chart with its data-table disclosure and basis line — and the list
   beneath selects which snapshot is compared (`?snapshot=<id>` addresses it).
   The create form sits behind a closed disclosure, a snapshot's deletion in
-  its row menu, the explanation behind an ⓘ on the heading.
+  its row menu, the explanation behind an ⓘ on the heading. `?form=new`
+  opens the page with that disclosure open and its first field focused in
+  the window (Sprint 42 L1): the address a widget's „Neuer Snapshot →“
+  leads to.
 
   The comparison is gross and price-return only in v1 (ADR-0027) and says so
   as a data note (UX-DR17); securities the engine had to exclude are listed
@@ -61,6 +64,7 @@ defmodule PortfolixirWeb.SnapshotsLive do
           |> assign(:form_errors, nil)
           |> assign(:page_error, nil)
           |> assign(:row_menu_id, nil)
+          |> assign(:form_open?, false)
           |> load_snapshots()
 
         {:ok, socket}
@@ -74,8 +78,19 @@ defmodule PortfolixirWeb.SnapshotsLive do
     {:noreply, socket}
   end
 
+  #
+  # The address names the form too (Sprint 42 L1; ADR-0062's amendment of
+  # 2026-12-17, point 3): `form=new`, read from that closed list, opens the
+  # page with the disclosure „Neuer Snapshot“ open and its first field
+  # brought into the window below the sticky top bar and focused, as a
+  # widget's „Neuer Snapshot →“ asks. Opening writes nothing; any other
+  # value opens the page as it is, and an address without `form` leaves the
+  # disclosure as it stands.
   def handle_params(params, _uri, socket) do
-    socket = assign(socket, :row_menu_id, nil)
+    socket =
+      socket
+      |> assign(:row_menu_id, nil)
+      |> open_form(form_param(params["form"]))
 
     # An id no snapshot can carry reads as absent (#868): the newest opens.
     case LiveParam.id(params["snapshot"]) do
@@ -88,6 +103,24 @@ defmodule PortfolixirWeb.SnapshotsLive do
       id ->
         {:noreply, select_snapshot(socket, id)}
     end
+  end
+
+  defp form_param("new"), do: :new
+  defp form_param(_other), do: nil
+
+  # The disclosure opened, and its first field brought into view and
+  # focused (the layout's `phx:focus-into-view`, which stops it below the
+  # top bar by the field's `scroll-margin-top`).
+  defp open_form(socket, :new) do
+    socket
+    |> assign(:form_open?, true)
+    |> focus_into_view("snapshot-create-name")
+  end
+
+  defp open_form(socket, nil), do: socket
+
+  defp focus_into_view(socket, id) do
+    if connected?(socket), do: push_event(socket, "focus-into-view", %{id: id}), else: socket
   end
 
   @impl true
@@ -305,8 +338,9 @@ defmodule PortfolixirWeb.SnapshotsLive do
           </header>
 
           <%!-- Kept open while errors exist: a closed details would swallow
-               the error message after a failed submit (Steve UAT finding). --%>
-          <details class="snapshot-create" open={@form_errors != nil}>
+               the error message after a failed submit (Steve UAT finding);
+               open on `?form=new` (Sprint 42 L1). --%>
+          <details class="snapshot-create" open={@form_open? or @form_errors != nil}>
             <summary class="disclosure-summary">
               <AppShell.icon name={:chevron_right} size={12} class="disclosure-chevron" />
               <%= gettext("New snapshot") %>
@@ -315,6 +349,7 @@ defmodule PortfolixirWeb.SnapshotsLive do
               <label>
                 <%= gettext("Name") %>
                 <input
+                  id="snapshot-create-name"
                   type="text"
                   name="snapshot[name]"
                   required

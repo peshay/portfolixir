@@ -53,10 +53,12 @@ defmodule Portfolixir.Invariants.WidgetFootLinksTest do
     {"lib/portfolixir_web/live/dashboard/widgets/own_rules.ex", ["Edit rules →"]} =>
       "Risk's rule editor: a form that adds, changes and deletes the own rules the widget measures",
     {"lib/portfolixir_web/live/dashboard/widgets/snapshot_list.ex", ["New snapshot →"]} =>
-      "Snapshots' „Stand einfrieren“: the form that stores a new snapshot",
+      "the Snapshots page with its form „Neuer Snapshot“ open (/snapshots?form=new): the " <>
+        "form that stores a new snapshot",
     {"lib/portfolixir_web/live/dashboard/widgets/snapshots.ex", ["Compare →", "New snapshot →"]} =>
       "Snapshots' comparison with the latest snapshot picked, a form that picks another to " <>
-        "compare; with no snapshot yet, the form that stores the first",
+        "compare; with no snapshot yet, the page with its form „Neuer Snapshot“ open " <>
+        "(/snapshots?form=new), the form that stores the first",
     {"lib/portfolixir_web/live/dashboard_live.ex", ["Check securities →"]} =>
       "the securities list filtered to the held ones: a worklist where each finding is fixed",
     # --- S42 T2 begin ---

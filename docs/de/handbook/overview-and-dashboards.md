@@ -320,7 +320,8 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   jeden Snapshot mit Umfang und Stichtag; ein Name wählt den, den das
   Dashboard vergleicht, solange die Seite offen ist, gespeichert wird
   nichts. Angelegt und gelöscht wird ein Snapshot auf der Seite
-  Snapshots: **Neuer Snapshot →** führt dorthin. Das Start-Dashboard
+  Snapshots: **Neuer Snapshot →** öffnet sie mit diesem Formular offen
+  und seinem ersten Feld im Fokus (`/snapshots?form=new`). Das Start-Dashboard
   **Snapshots** hält die beiden, in der Reihenfolge des Tabs.
 - **Die Abschnitte des Vermögens-Tabs Risiko als Widgets** (Sprint 32 W4),
   jeder mit dem Code gezeichnet, mit dem der Tab ihn zeichnet, in der

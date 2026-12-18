@@ -16,8 +16,9 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotList do
   page's life, nothing stored.
 
   **Write forms stay on the tab** (ADR-0022's amendment of 2026-11-21,
-  point 3): a snapshot is made with „Neuer Snapshot →“, which leads to the
-  tab and its form, and deleted from its row's menu there.
+  point 3): a snapshot is made with „Neuer Snapshot →“, which opens the
+  tab with its form open (`/snapshots?form=new`; Sprint 42 L1, ADR-0062's
+  amendment of 2026-12-17, point 3), and deleted from its row's menu there.
 
   It draws one form in every width class (ADR-0062's amendment of
   2026-12-13, point 1; Sprint 41 N3): the same table, drawn once
@@ -156,7 +157,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotList do
       item={@item}
       title={Widgets.title("snapshot_list")}
       class="widget--single-form"
-      action_href="/snapshots"
+      action_href="/snapshots?form=new"
       action_label={gettext("New snapshot →")}
       action_role="snapshot-new"
     >
