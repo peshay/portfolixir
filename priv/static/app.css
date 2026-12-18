@@ -22634,7 +22634,9 @@ a.widget__menu-option {
    the menu bar lies at the foot, so a field at the top is clear of it. */
 #tax-statement-holder,
 #tax-order-institution {
-  scroll-margin-top: calc(var(--topbar-height) + var(--space-3));
+  /* The field's label stands above it, so the field stops a label's
+     height lower: the label stays in the window too (the first slice). */
+  scroll-margin-top: calc(var(--topbar-height) + var(--space-3) + 2.5rem);
 }
 
 /* „Erfasste Abrechnungen“' two links to the page's forms, on one line
@@ -22682,6 +22684,6 @@ a.widget__menu-option {
    sticky top bar, as the Tax page's do (block „S42 T2“). Under 600 px
    the menu bar lies at the foot, so a field at the top is clear of it. */
 #snapshot-create-name {
-  scroll-margin-top: calc(var(--topbar-height) + var(--space-3));
+  scroll-margin-top: calc(var(--topbar-height) + var(--space-3) + 2.5rem);
 }
 /* --- S42 L1 end --- */
