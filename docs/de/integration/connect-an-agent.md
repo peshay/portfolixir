@@ -116,7 +116,9 @@ Begleitdienst betreibt ihn in beiden zustandslos: Er vergibt keine
 `Mcp-Session-Id`, baut für jede Anfrage einen frischen Server und sendet
 zwischen Anfragen keine Benachrichtigung, darum wird ein `GET` oder ein
 `DELETE` auf `/mcp`, das einen Stream öffnen oder eine Sitzung beenden würde,
-mit `405` beantwortet. Ein MCP-Client erledigt das alles, sobald URL und
+mit `405` beantwortet. Auch `subscriptions/listen` der aktuellen Revision trägt
+nie eine Nachricht; der Begleitdienst hält höchstens acht solche Streams
+zugleich offen. Ein MCP-Client erledigt das alles, sobald URL und
 Header gesetzt sind.
 
 Jede Anfrage trägt den Header
