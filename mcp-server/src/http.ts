@@ -515,6 +515,18 @@ export function allowedOriginsFor(host: string, port: number, ...extraHosts: str
 export const MCP_BODY_LIMIT_BYTES = 1024 * 1024;
 
 /**
+ * How many listen streams of the current revision (`subscriptions/listen`)
+ * the companion holds open at once, for every client together; the next is
+ * refused with "Subscription limit reached". The companion publishes no
+ * change, so such a stream never carries a message, as a GET's did, which
+ * point 3 of ADR-0002's amendment of 2026-12-18 answers 405; the revision
+ * lets a client open one, and an agent needs one or two. The SDK's default,
+ * 1024, let a caller with the token hold a thousand open (the security pass
+ * of Sprint 42's first PR, finding 2).
+ */
+export const MCP_MAX_LISTEN_STREAMS = 8;
+
+/**
  * Where the SDK handler's own diagnostics go (Sprint 42 R1): its warnings to
  * stderr, as every other line the companion writes for the operator, and
  * its debug lines nowhere. A client's request the handler refuses (a method
@@ -529,6 +541,39 @@ const MCP_HANDLER_LOGGER = {
 // handler threw: logged by its stack, never with the request, as the
 // terminal error handler logs a 5xx (E25 S2, F19).
 function mcpAdapterError(error: Error): void {
+  console.error(error.stack ?? error.message);
+}
+
+// What the SDK's handler reports of a client's own request it refused,
+// answered on the wire in the protocol's shape: a header that disagrees
+// with the body, a revision it does not speak, a capability the client did
+// not declare, an Accept or Content-Type it does not take, a method it
+// does not serve, a body it cannot read. None is logged, as the transport
+// before R1 logged none and the terminal error handler logs no 4xx.
+const CLIENT_REFUSALS = [
+  /^Rejected /,
+  /^Unsupported protocol version/,
+  /^Missing required client capability/,
+  /^Not Acceptable/,
+  /^Unsupported Media Type/,
+  /^Method not allowed/,
+  /^Parse error/,
+  /^Invalid Request/,
+  /^Bad Request/,
+  /^Payload Too Large/
+];
+
+/**
+ * Everything else the SDK's handler reports, a server the factory could not
+ * make or a request it failed to serve, answered 500 without its text, is
+ * logged by its stack, never with the request (the security pass of Sprint
+ * 42's first PR, finding 1; E25 S2, F19).
+ */
+export function mcpHandlerError(error: Error): void {
+  if (CLIENT_REFUSALS.some((refusal) => refusal.test(error.message))) {
+    return;
+  }
+
   console.error(error.stack ?? error.message);
 }
 
@@ -557,7 +602,11 @@ export interface HttpAppOptions {
  * is logged by its stack, never with the request. The refusals the MCP SDK's
  * handler answers itself on /mcp (a method the protocol does not take, a
  * revision it does not speak) never reach it: they keep the protocol's
- * JSON-RPC error shape.
+ * JSON-RPC error shape. So a body over 1 MiB is answered in two shapes: as
+ * JSON, by the parser in front, here in the API's shape; in another
+ * Content-Type, which the parser leaves alone, by the handler, which reads
+ * it under the same bound, in the protocol's (the security pass of Sprint
+ * 42's first PR, finding 3).
  */
 export function mcpErrorHandler(
   error: unknown,
@@ -645,6 +694,8 @@ export function createHttpApp(options: HttpAppOptions, gate: GateStep[] = mcpGat
   const handler = toNodeHandler(
     createMcpHandler(factory, {
       maxRequestBodySize: MCP_BODY_LIMIT_BYTES,
+      maxSubscriptions: MCP_MAX_LISTEN_STREAMS,
+      onerror: mcpHandlerError,
       logger: MCP_HANDLER_LOGGER
     }),
     { maxRequestBodySize: MCP_BODY_LIMIT_BYTES, onerror: mcpAdapterError }

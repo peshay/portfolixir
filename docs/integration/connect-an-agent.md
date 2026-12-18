@@ -108,7 +108,8 @@ protocol's current revision the answer is one JSON body. The companion runs
 it stateless in both: it issues no `Mcp-Session-Id`, builds a fresh server for
 every request, and sends no notification between requests, so a `GET` or a
 `DELETE` on `/mcp`, which would open a stream or end a session, is answered
-`405`. An MCP client handles all of this once the URL and the header are set.
+`405`. The current revision's `subscriptions/listen` never carries a message
+either; the companion holds at most eight such streams open at once. An MCP client handles all of this once the URL and the header are set.
 
 Every request carries the header
 `Authorization: Bearer <PORTFOLIXIR_MCP_TOKEN>`. A wrong token answers `401`,

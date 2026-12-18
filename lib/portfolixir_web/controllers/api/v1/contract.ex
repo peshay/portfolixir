@@ -91,7 +91,9 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "allows. The gate in front is unchanged and answers a request of either revision " <>
           "alike, before a body is read and before a server is made: a foreign Host 403, a " <>
           "foreign Origin 403, no or a wrong token 401, a locked source 429, a body over " <>
-          "1 MiB 413",
+          "1 MiB 413. The current revision's subscriptions/listen, which never carries a " <>
+          "message here, holds at most 8 streams open at once for every client together; " <>
+          "the next is answered \"Subscription limit reached\"",
         # --- S42 R2 end ---
         # --- S42 R3 begin ---
         "tools/list and prompts/list of the protocol's revision 2026-07-28 (MCP only), no " <>
