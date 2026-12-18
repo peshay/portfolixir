@@ -150,7 +150,9 @@ defmodule PortfolixirWeb.Api.V1.DashboardControllerTest do
              %{"key" => "performance", "title" => "Performance"},
              %{"key" => "allocation", "title" => "Allocation"},
              %{"key" => "risk", "title" => "Risk"},
-             %{"key" => "analyses", "title" => "Analyses"}
+             %{"key" => "analyses", "title" => "Analyses"},
+             # Sprint 42 T1: the tab „Steuern“'s sections.
+             %{"key" => "tax", "title" => "Taxes"}
            ]
 
     assert data["grid"]["columns"] == 12

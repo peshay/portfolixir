@@ -50,7 +50,10 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     "data_notes" => {~w(row), "overview", "Datenhinweise"},
     "contribution" => {~w(L XL row), "performance", "Beitrag je Position"},
     "positions" => {~w(row), "overview", "Positionen"},
-    "cash_accounts" => {~w(S row), "overview", "Verrechnungskonten"}
+    "cash_accounts" => {~w(S row), "overview", "Verrechnungskonten"},
+    # Sprint 42 T1: the sections of the tab „Steuern“, in a group of
+    # their own.
+    "tax_budget" => {~w(row), "tax", "Steuerfreier Verkaufsspielraum"}
   }
 
   # User story:
@@ -63,8 +66,9 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
   # - The registry holds exactly the kinds: eleven of Sprint 31 and
   #   Sprint 32 S5's „Abstand zum Hoch“, „Crash-Chart“ and „Erholer nach
   #   Crashes“, and Sprint 32 W2's to W4's sections of „Allokation &
-  #   Ziele“, „Snapshots“ and „Risiko“ and W1's of „Bestände“, each with the
-  #   sizes and the group the board draws, in the catalogue's order.
+  #   Ziele“, „Snapshots“ and „Risiko“ and W1's of „Bestände“, and Sprint
+  #   42 T1's of „Steuern“, each with the sizes and the group the board
+  #   draws, in the catalogue's order.
   # - Every kind is registered as drawing on a phone (ADR-0062 §1; since
   #   the amendment of 2026-12-10 a sized kind draws its size's content).
   # - Lookup is by string key; an unknown string, an atom or another term
@@ -76,7 +80,7 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
                                 allocation snapshot_comparison snapshot_list own_rules
                                 key_figures crash_section top_holdings concentration
                                 asset_class_limits wealth_key_figures data_notes
-                                contribution positions cash_accounts)
+                                contribution positions cash_accounts tax_budget)
 
     for {key, {sizes, group, _german}} <- @slice do
       assert {:ok, kind} = Widgets.fetch(key)
@@ -151,8 +155,8 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
     assert Widgets.full_form(nil) == nil
   end
 
-  test "the groups are the catalogue's five, in its order" do
-    assert Widgets.groups() == ~w(overview performance allocation risk analyses)
+  test "the groups are the catalogue's six, in its order" do
+    assert Widgets.groups() == ~w(overview performance allocation risk analyses tax)
 
     for kind <- Widgets.kinds(), do: assert(kind.group in Widgets.groups())
   end
@@ -164,8 +168,8 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
   #
   # Acceptance criteria:
   # - The title is an English msgid; the screen's German is the board's name.
-  # - The group titles read Überblick, Performance, Allokation, Risiko and
-  #   Analysen.
+  # - The group titles read Überblick, Performance, Allokation, Risiko,
+  #   Analysen and, since Sprint 42 T1, Steuern.
   test "titles are English msgids translated to the boards' German" do
     for {key, {_sizes, _group, german}} <- @slice do
       {:ok, kind} = Widgets.fetch(key)
@@ -179,7 +183,7 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
 
     assert Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn ->
              Enum.map(Widgets.groups(), &Widgets.group_title/1)
-           end) == ["Überblick", "Performance", "Allokation", "Risiko", "Analysen"]
+           end) == ["Überblick", "Performance", "Allokation", "Risiko", "Analysen", "Steuern"]
   end
 
   # User story:

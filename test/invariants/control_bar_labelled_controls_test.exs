@@ -112,14 +112,16 @@ defmodule Portfolixir.Invariants.ControlBarLabelledControlsTest do
       labelled: false,
       reason: @no_visible_label
     },
+    # Sprint 42 T1: the Tax page's taxpayer and year moved with its scope
+    # into `TaxScope`, which the page and the tax widgets draw them with.
     %{
-      file: "live/tax_live.ex",
+      file: "live/dashboard/widgets/tax_scope.ex",
       match: ~s(data-role="tax-holders"),
       labelled: false,
       reason: @no_visible_label
     },
     %{
-      file: "live/tax_live.ex",
+      file: "live/dashboard/widgets/tax_scope.ex",
       match: ~s(data-role="tax-years"),
       labelled: false,
       reason: @no_visible_label
@@ -244,7 +246,8 @@ defmodule Portfolixir.Invariants.ControlBarLabelledControlsTest do
   #   exception names it with its reason.
   # - The bars the inventory found without a visible label (`income_live.ex`,
   #   `portfolio_live.ex`'s performance bars and the allocation bar it
-  #   draws from `dashboard/widgets/allocation.ex` (Sprint 32 W2), `tax_live.ex`,
+  #   draws from `dashboard/widgets/allocation.ex` (Sprint 32 W2), the Tax
+  #   page's scope from `dashboard/widgets/tax_scope.ex` (Sprint 42 T1),
   #   Prognosen' status) are registered with that reason, and each still has
   #   no visible label.
   # - Every exception carries a reason and matches at least one family of

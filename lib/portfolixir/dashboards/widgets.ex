@@ -78,7 +78,7 @@ defmodule Portfolixir.Dashboards.Widgets do
   @dimensions %{"S" => {3, 2}, "M" => {6, 2}, "L" => {6, 4}, "XL" => {12, 4}, "row" => {12, 1}}
   @families %{"S" => "small", "M" => "medium", "L" => "large", "XL" => "extra large"}
 
-  @groups ~w(overview performance allocation risk analyses)
+  @groups ~w(overview performance allocation risk analyses tax)
 
   # ADR-0061's windows: 1T to Tag, 1W to Woche, 1M to Monat, 3M to Quartal,
   # YTD to YTD, 1J, 3J and Max to 1J (ADR-0062 §5); by the amendment of
@@ -780,8 +780,35 @@ defmodule Portfolixir.Dashboards.Widgets do
       period: :none,
       scope: :view,
       compact: true
-    }
+    },
     # --- S32 W1 end ---
+    # --- S42 T1 begin ---
+    # Sprint 42 T1 (ADR-0062's amendment of 2026-12-13, point 2; board
+    # ux-design-2026-12-13-sprint41/03 A): the budget section of the tab
+    # „Steuern“ as a section widget in the group „Steuern“. The taxpayer
+    # and the tax year are the widget's own switches in its head, not
+    # stored, opening where the page opens: a tax year is the year of a
+    # bank's statement, not a period's window, and a statement carries no
+    # view.
+    %{
+      key: "tax_budget",
+      title: "Tax-free trim budget",
+      group: "tax",
+      sizes: ~w(row),
+      source: %{
+        routes: ["GET /api/v1/tax/trim_budget"],
+        function: {Portfolixir.Tax, :holder_summary, 2},
+        note:
+          "The roll-up of the latest recorded statement per institution for the " <>
+            "widget's holder= and tax_year=, as the Tax page reads it: the budget is " <>
+            "loss_pot_equities + allowance_remaining, stated with its as_of and its " <>
+            "staleness."
+      },
+      period: :none,
+      scope: :none,
+      compact: true
+    }
+    # --- S42 T1 end ---
   ]
 
   @by_key Map.new(@kinds, &{&1.key, &1})
@@ -1061,6 +1088,9 @@ defmodule Portfolixir.Dashboards.Widgets do
   def title("positions"), do: pgettext("widget kind", "Positions")
   def title("cash_accounts"), do: pgettext("widget kind", "Cash accounts")
   # --- S32 W1 end ---
+  # --- S42 T1 begin ---
+  def title("tax_budget"), do: pgettext("widget kind", "Tax-free trim budget")
+  # --- S42 T1 end ---
   def title(_key), do: nil
 
   @doc "The group's title in the current locale; `nil` for an unknown group."
@@ -1070,5 +1100,6 @@ defmodule Portfolixir.Dashboards.Widgets do
   def group_title("allocation"), do: pgettext("widget group", "Allocation")
   def group_title("risk"), do: pgettext("widget group", "Risk")
   def group_title("analyses"), do: pgettext("widget group", "Analyses")
+  def group_title("tax"), do: pgettext("widget group", "Taxes")
   def group_title(_group), do: nil
 end

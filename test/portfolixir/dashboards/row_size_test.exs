@@ -50,14 +50,15 @@ defmodule Portfolixir.Dashboards.RowSizeTest do
     assert sale_review.sizes == ~w(L row)
 
     # Sprint 32 W2 to W4 add the sections of „Allokation & Ziele“,
-    # „Snapshots“ and „Risiko“, W1 those of „Bestände“.
+    # „Snapshots“ and „Risiko“, W1 those of „Bestände“; Sprint 42 T1 that
+    # of „Steuern“.
     taking = for kind <- Widgets.kinds(), "row" in kind.sizes, do: kind.key
 
     assert taking ==
              ~w(performance sale_review summary_line allocation snapshot_comparison
                 snapshot_list own_rules key_figures crash_section top_holdings concentration
                 asset_class_limits wealth_key_figures data_notes contribution positions
-                cash_accounts)
+                cash_accounts tax_budget)
 
     assert {:ok, [stored]} = Layout.validate([item("sale_review", "row", 1, 3)])
     assert stored == item("sale_review", "row", 1, 3)
