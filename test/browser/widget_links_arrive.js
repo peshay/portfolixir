@@ -821,7 +821,14 @@ async function attack(page) {
       const held = { ...link, href: baseline.href };
       for (const one of mine) {
         // A fresh arrival at the same address for each attack (the one
-        // arrived at, not where an attack left the page).
+        // arrived at, not where an attack left the page). The same address
+        // straight again is a reload, which brings the last document's
+        // scroll back, at times after the page focused its form: the final
+        // gate run of 2026-12-19 failed so on „unfocused“, the label left
+        // under the bar where „label under the top bar“ had put it. A blank
+        // page between makes the arrival a new entry with nothing to
+        // restore, as a link followed is.
+        await visit(page, "about:blank");
         await visit(page, baseline.arrived);
         const fresh = await arrive(page, held);
         if (fresh.problems.length > 0) {
