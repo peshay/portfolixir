@@ -89,7 +89,9 @@ shows the figures those reads answer.
 ### The dashboard Predictions, and the page's address
 
 Since Sprint 42 Wealth's tab bar leads "Predictions" to the starter
-dashboard **Predictions** (`predictions`). The first start of the release
+dashboard **Predictions** (`predictions`), once a booking is recorded;
+before, it leads to this page, since a dashboard shows only the first
+steps while the ledger is empty. The first start of the release
 stores it once, after "Taxes" in the menu's Dashboards group, journaled;
 deleted, it is not stored again. It holds two widgets, each a "Row" drawn
 with this page's own code, so their figures are this page's:

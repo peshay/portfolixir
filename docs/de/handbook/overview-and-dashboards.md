@@ -347,7 +347,10 @@ Zeile statt als Kasten und eine Fußzeile aus einer Zeile.
   Prognosen (Sprint 42), dann die Dashboards, die du angelegt hast
   (Sprint 32 W5). **Die Tab-Leiste von Vermögen** führt Bestände,
   Allokation & Ziele, Snapshots, Risiko, Steuern und Prognosen zu ihren
-  Dashboards, sobald sie gespeichert sind; Cashflow behält seine Seite,
+  Dashboards, sobald sie gespeichert sind, und zu ihren Seiten, solange
+  keine Buchung erfasst ist (ein Dashboard zeigt dann nur die ersten
+  Schritte, und die Seiten Steuern, Prognosen und Risiko zeigen schon
+  Abrechnungen, Prognosen und Regeln); Cashflow behält seine Seite,
   die Seiten Steuern und Prognosen bleiben über ihre Adresse erreichbar,
   und Vermögen bleibt unter „Entdecken“
   für das, was kein Widget zeichnet; seit Sprint 41 führt der Fuß keines
@@ -752,7 +755,8 @@ und Prognosen als Dashboards. Der erste Start der Version speichert jedes
 einmal, nach „Risiko“ im Menü (Überblick, Bestände, Allokation & Ziele,
 Snapshots, Risiko, Steuern, Prognosen, dann deine), im Journal unter dem
 Systemakteur; gelöscht, wird es nicht wieder gespeichert. Die Tab-Leiste
-von Vermögen führt „Steuern“ und „Prognosen“ zu ihnen. Ein Dashboard hält
+von Vermögen führt „Steuern“ und „Prognosen“ zu ihnen, sobald eine
+Buchung erfasst ist, und vorher zu ihren Seiten. Ein Dashboard hält
 keine Zahl: mit ihnen ändert sich nichts Gespeichertes, keine Buchung und
 keine Lesung.
 

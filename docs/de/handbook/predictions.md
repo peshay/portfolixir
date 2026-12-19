@@ -96,7 +96,9 @@ zeigt die Zahlen, die diese Lesezugriffe antworten.
 ### Das Dashboard Prognosen, und die Adresse der Seite
 
 Seit Sprint 42 führt die Tab-Leiste von Vermögen „Prognosen“ zum
-Start-Dashboard **Prognosen** (`predictions`). Der erste Start der Version
+Start-Dashboard **Prognosen** (`predictions`), sobald eine Buchung
+erfasst ist; vorher führt sie zu dieser Seite, denn ein Dashboard zeigt
+bei leerem Buchungsjournal nur die ersten Schritte. Der erste Start der Version
 speichert es einmal, nach „Steuern“ in der Menügruppe Dashboards, im
 Journal; gelöscht, wird es nicht wieder gespeichert. Es hält zwei Widgets,
 jedes eine „Zeile“, gezeichnet mit dem Code dieser Seite, sodass ihre

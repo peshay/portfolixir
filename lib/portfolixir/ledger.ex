@@ -1858,6 +1858,16 @@ defmodule Portfolixir.Ledger do
   end
 
   @doc """
+  Whether the ledger holds any booking: the one fact Wealth's tab bar needs
+  to know whether a starter dashboard would draw its widgets or only the
+  first-run wizard (Sprint 42 closing act, lens 2 F2).
+  """
+  @spec any_transaction?() :: boolean()
+  def any_transaction? do
+    Repo.exists?(Transaction)
+  end
+
+  @doc """
   Whether any sell is booked: the one cheap fact the Overview needs to know
   whether its closed-trades card can appear at all (#984), before the
   matcher runs. Without a sell there is no closed trade, so the card is
