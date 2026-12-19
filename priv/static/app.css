@@ -22730,9 +22730,14 @@ a.widget__menu-option {
    the tree has no editor, so the note that says which door writes its
    plan is brought into the window and focused in the editor's place. It
    stops below the sticky top bar and draws the house ring, as the
-   editor's heading does. */
+   editor's heading does. Its padding keeps the ring clear of the text,
+   and its margin keeps it clear of the warning that follows (the S42
+   closing act, lens 4 F3: the ring hugged the text and touched the
+   warning's border). */
 #builtin-plan-note {
   scroll-margin-top: calc(var(--topbar-height) + var(--space-3));
+  padding: var(--space-1) var(--space-2);
+  margin-block-end: var(--space-2);
 }
 
 #builtin-plan-note:focus-visible {
