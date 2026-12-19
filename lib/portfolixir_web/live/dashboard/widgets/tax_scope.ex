@@ -89,6 +89,30 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TaxScope do
   end
 
   @doc """
+  A widget's switch options for `field` (`:holders` or `:years`): its
+  read's; else, while a switched read runs, those of the answer it drew
+  before (`kept`, which the dashboard keeps by the widget's key), with
+  the one in scope among them, so the switch never shrinks under the
+  pointer (Sprint 42 closing act, lens 1 F3); else, before any answer,
+  the scope's own.
+  """
+  @spec options(map() | :error | nil, map() | nil, :holders | :years, String.t() | integer()) ::
+          [String.t() | integer()]
+  def options(card, _kept, field, _own) when is_map(card), do: Map.fetch!(card, field)
+
+  def options(_card, %{} = kept, field, own) do
+    offered = Map.fetch!(kept, field)
+
+    cond do
+      own in offered -> offered
+      field == :years -> Enum.sort([own | offered])
+      true -> offered ++ [own]
+    end
+  end
+
+  def options(_card, nil, _field, own), do: [own]
+
+  @doc """
   The page's address for a taxpayer and a year, with the form it opens
   (`:statement`, `:order`) where one is named.
   """

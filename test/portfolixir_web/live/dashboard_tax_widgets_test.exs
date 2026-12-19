@@ -323,6 +323,58 @@ defmodule PortfolixirWeb.DashboardTaxWidgetsTest do
       assert active(doc, root, "tax-holders") == "Owner"
     end
 
+    # User story (S42 closing act, lens 1 F3):
+    # As the operator switching a tax widget's year or taxpayer,
+    # I want its switch to keep offering every year and taxpayer while
+    # the switched read runs,
+    # so that the buttons do not shrink to one under my pointer and grow
+    # back when the answer lands.
+    #
+    # Acceptance criteria:
+    # - In the HTML a click on a year, or on a taxpayer, answers, before
+    #   the read lands, the year and taxpayer buttons are the same set as
+    #   before the click, the clicked one pressed; for both tax kinds.
+    test "a switch keeps its years and taxpayers while the switched read runs",
+         %{conn: conn} do
+      %{before: before} = world()
+      %{id: id} = dashboard!([{"tax_budget", "row"}, {"tax_statements", "row"}])
+      view = open(conn, "/dashboards/#{id}")
+
+      offered = fn doc, root ->
+        for role <- ~w(tax-holders tax-years), into: %{} do
+          {role, doc |> Floki.find(root <> " [data-role='#{role}'] button") |> Enum.map(&text/1)}
+        end
+      end
+
+      for root <- ~w(#dashboard-tax-budget #dashboard-tax-statements) do
+        shown = offered.(doc(view), root)
+        assert length(shown["tax-years"]) > 1, root
+        assert length(shown["tax-holders"]) > 1, root
+
+        clicked =
+          view
+          |> element(root <> " [data-role='tax-years'] button[phx-value-year='#{before}']")
+          |> render_click()
+          |> Floki.parse_document!()
+
+        assert offered.(clicked, root) == shown, root
+        assert active(clicked, root, "tax-years") == Integer.to_string(before), root
+        render_async(view)
+
+        clicked =
+          view
+          |> element(
+            root <> " [data-role='tax-holders'] button[phx-value-holder='Second holder']"
+          )
+          |> render_click()
+          |> Floki.parse_document!()
+
+        assert offered.(clicked, root)["tax-holders"] == shown["tax-holders"], root
+        assert active(clicked, root, "tax-holders") == "Second holder", root
+        render_async(view)
+      end
+    end
+
     test "two items of the kind keep their own switches", %{conn: conn} do
       %{last: last, before: before} = world()
       %{id: id} = dashboard!([{"tax_budget", "row"}, {"tax_budget", "row"}])
