@@ -22714,3 +22714,19 @@ a.widget__menu-option {
   scroll-margin-top: calc(var(--topbar-height) + var(--space-3) + 2.5rem);
 }
 /* --- S42 L1 end --- */
+
+/* A built-in tree opened by the plan editor's address
+   (`/classifications/:id?form=plan`; Sprint 42 closing act, lens 2 F5):
+   the tree has no editor, so the note that says which door writes its
+   plan is brought into the window and focused in the editor's place. It
+   stops below the sticky top bar and draws the house ring, as the
+   editor's heading does. */
+#builtin-plan-note {
+  scroll-margin-top: calc(var(--topbar-height) + var(--space-3));
+}
+
+#builtin-plan-note:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}

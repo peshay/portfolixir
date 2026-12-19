@@ -131,8 +131,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDrift do
   read, in the view it read (`total` for Everything, the view switcher's
   own `?view=`, as the portfolio page's no-plan hint deep-links), with
   `form=plan`, which opens it with the plan editor's heading in the window
-  and focused. Before the read lands, and without a tree or a portfolio,
-  the classifications' list, where a tree is made.
+  and focused. A built-in tree, which the widget reads while the operator
+  has made none, has no editor: there `form=plan` brings the page's note
+  that a plan on a built-in tree is written over the API or by the agent
+  into the window and focuses it (Sprint 42 closing act, lens 2 F5).
+  Before the read lands, and without a tree or a portfolio, the
+  classifications' list, where a tree is made.
   """
   @spec edit_href(map() | atom() | nil) :: String.t()
   def edit_href(%{state: :ok, tree: %{id: tree_id}, view_id: view_id}),
