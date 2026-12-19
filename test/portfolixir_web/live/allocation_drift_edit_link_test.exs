@@ -203,6 +203,13 @@ defmodule PortfolixirWeb.AllocationDriftEditLinkTest do
     assert css =~
              ~r/
 #builtin-plan-note[,\s][^{]*\{\n  scroll-margin-top: calc\(var\(--topbar-height\)/
+
+    # The focused note's ring keeps clear of its text and of the warning
+    # under it (the S42 closing act, lens 4 F3: it hugged the text and
+    # touched the warning).
+    [_, note] = Regex.run(~r/\n#builtin-plan-note \{([^}]*)\}/, css)
+    assert note =~ "padding: var(--space-1) var(--space-2);"
+    assert note =~ "margin-block-end: var(--space-2);"
   end
 
   test "an unknown form opens the classification's page as it is", %{conn: conn} do
