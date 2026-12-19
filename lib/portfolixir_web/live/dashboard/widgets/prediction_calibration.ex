@@ -418,7 +418,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
           <tbody>
             <tr :for={row <- @rows} class={row.model? && "prediction-groups__model"}>
               <td><%= row.author %></td>
-              <td data-label=""><%= row.model %></td>
+              <%!-- `data-none`: the Operator has no model, a lone dash
+                   the section's rows do not draw (DESIGN.md, 2026-12-16,
+                   „A section in the narrow classes“, item 3). --%>
+              <td data-label="" data-none={is_nil(row.model)}><%= row.model || "—" %></td>
               <td class="num" data-label={pgettext("prediction status", "Resolved")}><%= row.block.counts.resolved %></td>
               <td class="num" data-lead data-lead-label={gettext("Brier score")}><.with_error figure={Format.plain_decimal(row.block.brier.score, 3)} error={Format.plain_decimal(row.block.brier.standard_error, 3)} /></td>
               <td class="num" data-label={gettext("Sharpness")}><%= Format.plain_decimal(row.block.sharpness, 2) %></td>
@@ -467,7 +470,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
     operator =
       for group <- groups.author,
           group.author == :operator,
-          do: %{author: gettext("Operator"), model: "—", model?: false, block: group}
+          do: %{author: gettext("Operator"), model: nil, model?: false, block: group}
 
     agent =
       for group <- groups.author,
