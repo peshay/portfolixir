@@ -15,6 +15,8 @@ defmodule PortfolixirWeb.WealthStartersMenuTest do
   alias Portfolixir.Actor
   alias Portfolixir.Dashboards
   alias Portfolixir.Dashboards.Starters
+  alias Portfolixir.Predictions
+  alias Portfolixir.Tax
 
   defp german(conn), do: put_preference_cookie(conn, "portfolixir_locale", "de")
 
@@ -99,7 +101,9 @@ defmodule PortfolixirWeb.WealthStartersMenuTest do
   # - Without a stored starter (a fresh instance shows the template), every
   #   tab leads to its page, as before.
   test "Wealth's tab bar leads each passed tab to its dashboard", %{conn: conn} do
-    base_world()
+    # A booking: with none, „Steuern“ and „Prognosen“ lead to their pages
+    # (the test below).
+    base_world() |> deposit!("100.00", Date.utc_today())
 
     {:ok, _view, fresh} = conn |> german() |> live("/portfolio")
 
@@ -124,6 +128,81 @@ defmodule PortfolixirWeb.WealthStartersMenuTest do
                ],
              path
     end
+  end
+
+  # User story (Sprint 42 closing act, lens 2 F2):
+  # As the operator who records tax statements and predictions before any
+  # booking,
+  # I want Wealth's tabs „Steuern“ and „Prognosen“ to show them,
+  # so that a tab does not open a dashboard that hides what its page shows.
+  #
+  # Acceptance criteria:
+  # - With the starters stored, a tax statement and a prediction on a
+  #   catalogue security, and no booking, the tab „Steuern“ leads to a
+  #   screen that names the statement's institution, and „Prognosen“ to
+  #   one that lists the prediction; neither shows the dashboard's wizard
+  #   (its count cards).
+  # - Every other tab leads to its page as well: a dashboard draws only
+  #   the wizard while the ledger holds no booking, and „Risiko“'s page
+  #   shows rules that need none.
+  # - Once a booking is recorded, a new visit leads the tabs to the
+  #   dashboards again.
+  test "with no booking, „Steuern“ and „Prognosen“ show what their pages hold", %{conn: conn} do
+    base_world()
+
+    {:ok, _statement} =
+      Tax.create_snapshot(
+        Actor.owner_ui(),
+        %{
+          institution: "Example Bank",
+          holder: "Owner",
+          # The year the page opens on, the last.
+          tax_year: Date.utc_today().year - 1,
+          as_of: Date.new!(Date.utc_today().year - 1, 12, 31),
+          taxable_income: Decimal.new("1200.00"),
+          allowance_granted: Decimal.new("1000.00"),
+          allowance_used: Decimal.new("1000.00")
+        }
+      )
+
+    security = create_security!(name: "Synthetic Gearworks AG", ticker: nil, currency: "EUR")
+
+    {:ok, prediction} =
+      Predictions.create_prediction(Actor.owner_ui(), %{
+        "security_id" => security.id,
+        "direction" => "outperform",
+        "probability" => "0.70",
+        "benchmark" => "rate:0",
+        "resolves_on" => Date.to_iso8601(Date.add(Date.utc_today(), 30))
+      })
+
+    {:ok, _report} = Starters.seed()
+    ids = Map.new(Dashboards.list_dashboards(), &{&1.template_key, &1.id})
+
+    {:ok, _view, html} = conn |> german() |> live("/portfolio")
+    tabs = html |> Floki.parse_document!() |> Floki.find("#area-tabs a")
+    tab = fn label -> Enum.find(tabs, &(Floki.text(&1) =~ label)) |> href() end
+
+    assert Enum.map(tabs, &href/1) ==
+             ~w(/portfolio /portfolio?tab=allocation /cashflow /snapshots /tax /risk /predictions)
+
+    {:ok, _view, taxes} = conn |> german() |> live(tab.("Steuern"))
+    refute taxes =~ "dashboard-transactions-count"
+    assert taxes =~ "Example Bank"
+
+    {:ok, _view, predictions} = conn |> german() |> live(tab.("Prognosen"))
+    refute predictions =~ "dashboard-transactions-count"
+
+    assert predictions
+           |> Floki.parse_document!()
+           |> Floki.find("[data-role='prediction-row'][data-prediction-id='#{prediction.id}']") !=
+             []
+
+    base_world(name: "Booked") |> deposit!("100.00", Date.utc_today())
+    {:ok, _view, html} = conn |> german() |> live("/tax")
+    hrefs = html |> Floki.parse_document!() |> Floki.find("#area-tabs a") |> Enum.map(&href/1)
+    assert "/dashboards/#{ids["taxes"]}" in hrefs
+    assert "/dashboards/#{ids["predictions"]}" in hrefs
   end
 
   defp href(link), do: link |> Floki.attribute("href") |> hd()

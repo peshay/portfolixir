@@ -505,6 +505,10 @@ defmodule PortfolixirWeb.AppShell do
   2026-11-25, point 7) leads to that dashboard where one is stored — the
   first in the menu's order that the boot copied from its template — and
   to its page otherwise; the tabs not yet passed lead to their pages.
+  While the ledger holds no booking every tab leads to its page: a
+  dashboard then draws only the first-run wizard, and the pages of
+  „Steuern“, „Prognosen“ and „Risiko“ show statements, predictions and
+  rules that need no booking (Sprint 42 closing act, lens 2 F2).
   """
   def wealth_tabs(current) do
     current
@@ -534,13 +538,18 @@ defmodule PortfolixirWeb.AppShell do
 
   # The stored dashboards copied from a starter, the first of each in the
   # menu's order, from the entries this process read once
-  # (`PortfolixirWeb.LiveMenu`), so a render reads nothing.
+  # (`PortfolixirWeb.LiveMenu`), so a render reads nothing; none while
+  # the ledger holds no booking, which the process reads once, and only
+  # where a starter is stored.
   defp starter_dashboards do
-    for %{type: :dashboard, dashboard: %{template_key: key, id: id}} <-
-          Enum.reverse(PortfolixirWeb.LiveMenu.entries()),
-        is_binary(key),
-        into: %{},
-        do: {key, id}
+    stored =
+      for %{type: :dashboard, dashboard: %{template_key: key, id: id}} <-
+            Enum.reverse(LiveMenu.entries()),
+          is_binary(key),
+          into: %{},
+          do: {key, id}
+
+    if stored != %{} and LiveMenu.ledger_booked?(), do: stored, else: %{}
   end
 
   defp page_tabs(current) do

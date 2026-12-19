@@ -158,7 +158,9 @@ Everything on this page is available over the
 ### The dashboard Taxes, and a form's address
 
 Since Sprint 42 Wealth's tab bar leads "Tax" to the starter dashboard
-**Taxes** (`taxes`). The first start of the release stores it once, after
+**Taxes** (`taxes`), once a booking is recorded; before, it leads to
+this page, since a dashboard shows only the first steps while the
+ledger is empty. The first start of the release stores it once, after
 "Risk" in the menu's Dashboards group, journaled; deleted, it is not
 stored again. It holds two widgets, each a "Row" drawn with this page's
 own code, so their figures are this page's: **Tax-free trim budget**

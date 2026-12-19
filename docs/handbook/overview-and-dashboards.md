@@ -312,7 +312,10 @@ loss, a warning as one line rather than a box, and a footer of one line.
   Holdings, Allocation & targets, Snapshots, Risk, Taxes, Predictions
   (Sprint 42), then the dashboards you made (Sprint 32 W5). **Wealth's
   tab bar** leads Holdings, Allocation & targets, Snapshots, Risk, Tax and
-  Predictions to their dashboards once they are stored; Cash flow keeps
+  Predictions to their dashboards once they are stored, and to their
+  pages while no booking is recorded (a dashboard then shows only the
+  first steps, and the pages of Tax, Predictions and Risk already show
+  statements, predictions and rules); Cash flow keeps
   its page, the pages of Tax and Predictions stay reachable by their
   address, and Wealth stays under
   Discover for what no widget draws; since Sprint 41 no widget's footer
@@ -677,7 +680,8 @@ dashboards. The first start of the release stores each once, after
 "Risk" in the menu (Overview, Holdings, Allocation & targets, Snapshots,
 Risk, Taxes, Predictions, then yours), journaled under the system actor;
 deleted, it is not stored again. Wealth's tab bar leads "Tax" and
-"Predictions" to them. A dashboard holds no figure: nothing stored, no
+"Predictions" to them once a booking is recorded, and to their pages
+before. A dashboard holds no figure: nothing stored, no
 booking and no read changes with them.
 
 - **Taxes** holds **Tax-free trim budget** and **Recorded statements**,
