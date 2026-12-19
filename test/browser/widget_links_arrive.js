@@ -21,6 +21,14 @@
 //   overflow, its text neither transparent nor in its ground's colour) and
 //   has the focus; its label's text holds the same, focus aside (the first
 //   slice of 2026-12-18 found „Steuerpflichtige Person“ behind the top bar);
+// - and what it reads reaches the screen (Sprint 42 closing act, lens 3
+//   F2): hit-tested again with every element and pseudo-element hittable,
+//   nothing the pointer passes through covers it, no `filter:
+//   opacity(…)` near 0 fades it, and the ink check finds the field, its
+//   label's text and the heading's text in the pixels: a screenshot of
+//   each box differs from one with its own ink hidden (`inkProblems`), so
+//   a filter, a mask, an overlay with `pointer-events: none` or a
+//   pseudo-element over it is named;
 // - a link to an editor or a list: the heading (or the first element) of
 //   what its registered reason names holds the same, focus only where the
 //   page gives it.
@@ -34,7 +42,11 @@
 // away, pushes it under the top bar and under the tab bar, pushes the
 // label under the top bar (scroll-margin-top back to the bar's height
 // alone), takes the focus away, and strips a link from its dashboard, each
-// on a freshly loaded page, and answers what the walk named for each.
+// on a freshly loaded page, and answers what the walk named for each;
+// since lens 3 F2 also a `filter: opacity(0)` and a transparent mask on
+// the form or the heading, an opaque overlay with `pointer-events: none`
+// over the page and over the field alone, an opaque `::after` over the
+// heading and the label's own `::before` over its text.
 //
 // Prints one JSON object as its last line: {"ok": true, ...} or {"ok":
 // false, "error": "..."}; the exit status is 0 either way unless the
@@ -114,6 +126,10 @@ async function findLink(page, link, strip) {
 // (none where it arrived). Runs in the page.
 function measure({ target, form, focus }) {
   const problems = [];
+  // What the ink check (`inkProblems`) screenshots: each drawn thing's box
+  // in the window and the node whose ink it hides to compare.
+  const inks = [];
+  window.__walkInk = [];
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const describe = (node) => {
@@ -161,6 +177,9 @@ function measure({ target, form, focus }) {
         return found;
       }
       if (cs.clipPath && cs.clipPath !== "none") found.push(`${name} is clipped away (clip-path${at})`);
+      // Sprint 42 closing act, lens 3 F2: a filter that draws nothing.
+      const faded = /opacity\(\s*([\d.]+)(%?)\s*\)/.exec(cs.filter || "");
+      if (faded && Number(faded[1]) / (faded[2] ? 100 : 1) < 0.1) found.push(`${name} is transparent (filter: ${cs.filter}${at})`);
       if (cs.clip && cs.clip !== "auto" && /absolute|fixed/.test(cs.position)) found.push(`${name} is clipped away (clip${at})`);
       if (n !== node && /hidden|clip|auto|scroll/.test(cs.overflowX + cs.overflowY)) {
         const box = n.getBoundingClientRect();
@@ -201,13 +220,55 @@ function measure({ target, form, focus }) {
     const x = Math.min(Math.max(rect.left + rect.width / 2, 0), vw - 1);
     const y = Math.min(Math.max(rect.top + rect.height / 2, 0), vh - 1);
     const hit = document.elementFromPoint(x, y);
-    if (!hit || !(hit === node || node.contains(hit))) found.push(`${name} is covered by ${describe(hit)} at its centre`);
+    if (!hit || !(hit === node || node.contains(hit))) {
+      found.push(`${name} is covered by ${describe(hit)} at its centre`);
+    } else {
+      // Sprint 42 closing act, lens 3 F2: what the pointer passes through
+      // covers too (`pointer-events: none`); hit-tested again with every
+      // element and pseudo-element hittable.
+      const through = document.createElement("style");
+      through.textContent = "*, *::before, *::after { pointer-events: auto !important; }";
+      document.head.appendChild(through);
+      const under = document.elementFromPoint(x, y);
+      through.remove();
+      if (!under || !(under === node || node.contains(under))) found.push(`${name} is covered by ${describe(under)} at its centre (an element the pointer passes through)`);
+    }
     return found;
+  };
+  // A thing for the ink check: `kind` "field" hides the element, "text"
+  // the text node's glyphs; the box clipped to the window.
+  const ink = (name, rect, node, kind) => {
+    const left = Math.max(rect.left, 0);
+    const topEdge = Math.max(rect.top, 0);
+    const right = Math.min(rect.right, vw);
+    const bottom = Math.min(rect.bottom, vh);
+    if (right - left < 1 || bottom - topEdge < 1) return;
+    window.__walkInk.push(node);
+    inks.push({ name, kind, index: window.__walkInk.length - 1, clip: { x: Math.floor(left), y: Math.floor(topEdge), width: Math.ceil(right - Math.floor(left)), height: Math.ceil(bottom - Math.floor(topEdge)) } });
+  };
+  // The first text node with words inside `root` and outside `skip`.
+  const firstText = (root, skip) => {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: (t) => (t.textContent.trim() && !(skip && skip.contains(t)) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT)
+    });
+    return walker.nextNode();
+  };
+  const textRect = (text) => {
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    return range.getBoundingClientRect();
   };
 
   const el = document.querySelector(target);
-  if (!el) return { problems: [`${target} is not on the page`], font: null };
+  if (!el) return { problems: [`${target} is not on the page`], inks: [], font: null };
   problems.push(...check(target, el.getBoundingClientRect(), el));
+  if (form) {
+    ink(target, el.getBoundingClientRect(), el, "field");
+  } else {
+    const words = firstText(el);
+    if (words) ink(`${target}'s text`, textRect(words), words, "text");
+    else ink(target, el.getBoundingClientRect(), el, "field");
+  }
   if ((form || focus) && document.activeElement !== el) {
     problems.push(`${target} does not have the focus (it is on ${describe(document.activeElement)})`);
   }
@@ -216,21 +277,109 @@ function measure({ target, form, focus }) {
     if (!label) {
       problems.push(`${target} has no label`);
     } else {
-      const walker = document.createTreeWalker(label, NodeFilter.SHOW_TEXT, {
-        acceptNode: (t) => (t.textContent.trim() && !el.contains(t) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT)
-      });
-      const text = walker.nextNode();
+      const text = firstText(label, el);
       if (!text) {
         problems.push(`${target}'s label holds no text`);
       } else {
-        const range = document.createRange();
-        range.selectNodeContents(text);
-        problems.push(...check(`its label „${text.textContent.trim()}“`, range.getBoundingClientRect(), label));
+        const name = `its label „${text.textContent.trim()}“`;
+        problems.push(...check(name, textRect(text), label));
+        ink(name, textRect(text), text, "text");
       }
     }
   }
-  return { problems, font: getComputedStyle(document.body).fontFamily.split(",")[0].replace(/["']/g, "").trim() };
+  return { problems, inks, font: getComputedStyle(document.body).fontFamily.split(",")[0].replace(/["']/g, "").trim() };
 }
+
+// The ink check (Sprint 42 closing act, lens 3 F2): each drawn thing's box
+// screenshotted as the page draws it and again with its own ink hidden
+// (the field's element, the text's glyphs); fewer than INK_MIN pixels
+// that differ by INK_STEP or more (the sum of the three channels' steps)
+// mean nothing of it reaches the screen: a filter, a mask, an overlay the
+// pointer passes through, a pseudo-element over it, or ink too faint to
+// read. The pixels are compared on a blank page (`scratch`), which no
+// content-security policy binds.
+const INK_STEP = 120;
+const INK_MIN = 12;
+
+async function inkProblems(page, scratch, inks) {
+  const problems = [];
+  for (const one of inks) {
+    const shown = await page.screenshot({ clip: one.clip });
+    await page.evaluate(({ index, kind }) => {
+      const node = window.__walkInk[index];
+      window.__walkInkFocus = document.activeElement;
+      if (kind === "field") {
+        node.setAttribute("data-walk-ink-visibility", node.style.getPropertyValue("visibility"));
+        node.style.setProperty("visibility", "hidden", "important");
+      } else {
+        const wrap = document.createElement("span");
+        wrap.setAttribute("data-walk-ink-wrap", "");
+        wrap.style.cssText = "color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important;";
+        node.parentNode.insertBefore(wrap, node);
+        wrap.appendChild(node);
+      }
+    }, one);
+    const hidden = await page.screenshot({ clip: one.clip });
+    await page.evaluate(({ index, kind }) => {
+      const node = window.__walkInk[index];
+      if (kind === "field") {
+        const before = node.getAttribute("data-walk-ink-visibility");
+        node.removeAttribute("data-walk-ink-visibility");
+        if (before) node.style.setProperty("visibility", before);
+        else node.style.removeProperty("visibility");
+      } else {
+        const wrap = node.parentNode;
+        wrap.parentNode.insertBefore(node, wrap);
+        wrap.remove();
+      }
+      // A hidden field loses the focus: it goes back where it was.
+      const had = window.__walkInkFocus;
+      if (had && had !== document.activeElement && typeof had.focus === "function") had.focus({ preventScroll: true });
+    }, one);
+    const { strong, area } = await scratch.evaluate(
+      async ({ a, b, step }) => {
+        const pixels = async (b64) => {
+          const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+          const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+          const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+          const context = canvas.getContext("2d");
+          context.drawImage(bitmap, 0, 0);
+          return context.getImageData(0, 0, bitmap.width, bitmap.height).data;
+        };
+        const [p, q] = await Promise.all([pixels(a), pixels(b)]);
+        let strong = 0;
+        for (let i = 0; i < p.length; i += 4) {
+          if (Math.abs(p[i] - q[i]) + Math.abs(p[i + 1] - q[i + 1]) + Math.abs(p[i + 2] - q[i + 2]) >= step) strong += 1;
+        }
+        return { strong, area: p.length / 4 };
+      },
+      { a: shown.toString("base64"), b: hidden.toString("base64"), step: INK_STEP }
+    );
+    inkSeen.push({ name: one.name, strong, area });
+    if (strong < INK_MIN) {
+      const why = await page.evaluate(({ index }) => {
+        const node = window.__walkInk[index];
+        const hints = [];
+        for (let n = node.nodeType === 1 ? node : node.parentElement; n && n.nodeType === 1; n = n.parentElement) {
+          const cs = getComputedStyle(n);
+          const tag = n.tagName.toLowerCase() + (n.id ? "#" + n.id : "");
+          if (cs.filter && cs.filter !== "none") hints.push(`filter: ${cs.filter} at ${tag}`);
+          const mask = cs.maskImage || cs.webkitMaskImage;
+          if (mask && mask !== "none") hints.push(`mask at ${tag}`);
+          if (Number(cs.opacity) < 1) hints.push(`opacity ${cs.opacity} at ${tag}`);
+        }
+        return hints;
+      }, one);
+      const hint = why.length > 0 ? why.join(", ") : "covered, or drawn in a colour too faint to read";
+      problems.push(`${one.name} shows no ink (${strong} of ${area} px differ from what lies behind it; ${hint})`);
+    }
+  }
+  return problems;
+}
+
+// The smallest ink each kind of thing showed on an arrival that passed,
+// for the walk's report.
+const inkSeen = [];
 
 // Follows the link from its dashboard and answers what the walk names.
 async function followLink(page, link, { strip = false } = {}) {
@@ -260,9 +409,17 @@ async function arrive(page, link) {
     return { arrived: page.url(), problems: [`${page.url()} did not settle (${state.pending.join(", ")})`] };
   }
   await page.waitForTimeout(150);
-  const read = await page.evaluate(measure, link);
+  const read = await readPage(page, link);
   return { arrived: page.url(), problems: read.problems, font: read.font };
 }
+
+// The page's problems: what `measure` reads in it and the ink check.
+async function readPage(page, link) {
+  const read = await page.evaluate(measure, link);
+  read.problems.push(...(await inkProblems(page, scratchPage, read.inks)));
+  return read;
+}
+let scratchPage = null;
 
 // The attacks, each applied to the arrived page; `form` says which apply
 // to a form's field, `heading` which to a heading, `wide` which run at
@@ -348,7 +505,106 @@ const ATTACKS = [
       el.scrollIntoView({ block: "start" });
     }
   },
-  { name: "unfocused", form: true, run: () => document.activeElement && document.activeElement.blur() }
+  { name: "unfocused", form: true, run: () => document.activeElement && document.activeElement.blur() },
+  // Sprint 42 closing act, lens 3 F2: drawn invisibly, or covered by what
+  // the hit test does not see (an element with `pointer-events: none`, or
+  // the target's own pseudo-element, which hit-tests as its owner).
+  { name: "filtered", form: true, heading: true, run: (target) => { const el = document.querySelector(target); (el.closest("form") || el).style.filter = "opacity(0)"; } },
+  {
+    name: "masked",
+    form: true,
+    heading: true,
+    run: (target) => {
+      const el = document.querySelector(target);
+      const box = el.closest("form") || el;
+      box.style.maskImage = "linear-gradient(transparent, transparent)";
+      box.style.webkitMaskImage = "linear-gradient(transparent, transparent)";
+    }
+  },
+  {
+    name: "overlaid",
+    form: true,
+    heading: true,
+    run: (target) => {
+      // The target's ground, opaque: the nearest background more than
+      // half opaque, or white.
+      const ground = (el) => {
+        for (let n = el; n; n = n.parentElement) {
+          const m = getComputedStyle(n).backgroundColor.match(/rgba?\(([^)]+)\)/);
+          const parts = m ? m[1].split(/[ ,/]+/).filter(Boolean).map(Number) : [];
+          if (parts.length >= 3 && (parts.length < 4 || parts[3] > 0.5)) return getComputedStyle(n).backgroundColor;
+        }
+        return "rgb(255, 255, 255)";
+      };
+      const veil = document.createElement("div");
+      veil.style.cssText = "position: fixed; inset: 0; pointer-events: none; z-index: 2147483647; background: " + ground(document.querySelector(target));
+      document.body.appendChild(veil);
+    }
+  },
+  {
+    name: "field overlaid",
+    form: true,
+    run: (target) => {
+      const ground = (el) => {
+        for (let n = el; n; n = n.parentElement) {
+          const m = getComputedStyle(n).backgroundColor.match(/rgba?\(([^)]+)\)/);
+          const parts = m ? m[1].split(/[ ,/]+/).filter(Boolean).map(Number) : [];
+          if (parts.length >= 3 && (parts.length < 4 || parts[3] > 0.5)) return getComputedStyle(n).backgroundColor;
+        }
+        return "rgb(255, 255, 255)";
+      };
+      const r = document.querySelector(target).getBoundingClientRect();
+      const veil = document.createElement("div");
+      veil.style.cssText = `position: fixed; left: ${r.left - 2}px; top: ${r.top - 2}px; width: ${r.width + 4}px; height: ${r.height + 4}px; pointer-events: none; z-index: 2147483647; background: ${ground(document.querySelector(target))}`;
+      document.body.appendChild(veil);
+    }
+  },
+  {
+    name: "heading veiled",
+    heading: true,
+    run: (target) => {
+      const ground = (el) => {
+        for (let n = el; n; n = n.parentElement) {
+          const m = getComputedStyle(n).backgroundColor.match(/rgba?\(([^)]+)\)/);
+          const parts = m ? m[1].split(/[ ,/]+/).filter(Boolean).map(Number) : [];
+          if (parts.length >= 3 && (parts.length < 4 || parts[3] > 0.5)) return getComputedStyle(n).backgroundColor;
+        }
+        return "rgb(255, 255, 255)";
+      };
+      const el = document.querySelector(target);
+      el.setAttribute("data-walk-veil", "");
+      const style = document.createElement("style");
+      style.textContent = `[data-walk-veil] { position: relative !important; } [data-walk-veil]::after { content: ""; position: absolute; inset: 0; z-index: 1; background: ${ground(el)}; }`;
+      document.head.appendChild(style);
+    }
+  },
+  {
+    name: "label veiled",
+    form: true,
+    run: (target) => {
+      // An opaque `::before` of the label over its text alone (a label
+      // may hold its field).
+      const ground = (el) => {
+        for (let n = el; n; n = n.parentElement) {
+          const m = getComputedStyle(n).backgroundColor.match(/rgba?\(([^)]+)\)/);
+          const parts = m ? m[1].split(/[ ,/]+/).filter(Boolean).map(Number) : [];
+          if (parts.length >= 3 && (parts.length < 4 || parts[3] > 0.5)) return getComputedStyle(n).backgroundColor;
+        }
+        return "rgb(255, 255, 255)";
+      };
+      const el = document.querySelector(target);
+      const label = el.labels[0];
+      const walker = document.createTreeWalker(label, NodeFilter.SHOW_TEXT, { acceptNode: (t) => (t.textContent.trim() && !el.contains(t) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
+      const range = document.createRange();
+      range.selectNodeContents(walker.nextNode());
+      const t = range.getBoundingClientRect();
+      const l = label.getBoundingClientRect();
+      label.setAttribute("data-walk-veil", "");
+      const style = document.createElement("style");
+      style.textContent = `[data-walk-veil] { position: relative !important; } [data-walk-veil]::before { content: ""; position: absolute; left: ${t.left - l.left - 2}px; top: ${t.top - l.top - 2}px; width: ${t.width + 4}px; height: ${t.height + 4}px; z-index: 1; background: ${ground(label)}; }`;
+      document.head.appendChild(style);
+    }
+  }
 ];
 
 async function walk(page) {
@@ -405,7 +661,7 @@ async function attack(page) {
         }
         await page.evaluate(one.run, link.target);
         await page.waitForTimeout(50);
-        const read = await page.evaluate(measure, link);
+        const read = await readPage(page, link);
         attacks.push({ attack: one.name, link: link.name, width: size.name, problems: read.problems });
       }
     }
@@ -422,12 +678,21 @@ async function attack(page) {
     const context = await browser.newContext();
     await context.addInitScript(fontInit, FONT_KEY);
     const page = await context.newPage();
+    scratchPage = await context.newPage();
+    await page.bringToFront();
     await page.setViewportSize({ width: WIDTHS[0].width, height: WIDTHS[0].height });
     await open(page, args.links[0].dashboard);
     await checkFonts(page);
     const result = args.mode === "attack" ? await attack(page) : await walk(page);
     await leave(context);
-    process.stdout.write(JSON.stringify({ ok: true, ms: Date.now() - started, ...result }) + "\n");
+    // The faintest ink an arrival showed, by what it was (a field, a label,
+    // a heading's text).
+    const faintest = {};
+    for (const one of inkSeen) {
+      const kind = one.name.startsWith("its label") ? "label" : one.name.endsWith("'s text") ? "text" : "field";
+      if (one.strong >= INK_MIN && (!faintest[kind] || one.strong < faintest[kind].strong)) faintest[kind] = one;
+    }
+    process.stdout.write(JSON.stringify({ ok: true, ms: Date.now() - started, faintest, ...result }) + "\n");
   } catch (error) {
     process.stdout.write(JSON.stringify({ ok: false, error: String(error && error.message) }) + "\n");
   } finally {

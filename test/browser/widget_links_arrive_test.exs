@@ -231,7 +231,8 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
 
     IO.puts(
       "widget links: followed #{inspect(followed)} of #{length(links)} each, " <>
-        "in #{first["ms"] + second["ms"]} ms"
+        "in #{first["ms"] + second["ms"]} ms; the faintest ink seen: " <>
+        inspect([first["faintest"], second["faintest"]])
     )
 
     assert failures == [],
@@ -261,6 +262,12 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
   #   taken away; and a heading removed, transparent, in its ground's
   #   colour, clipped, under either bar. At 1200 px the bars' attacks
   #   only.
+  # - Drawn so that nothing reaches the screen, each named as showing no
+  #   ink (Sprint 42 closing act, lens 3 F2): the form or the heading
+  #   under `filter: opacity(0)` or a transparent mask, under an opaque
+  #   overlay the pointer passes through (the page's, and the form's over
+  #   its field alone), the heading under its own opaque `::after`, the
+  #   label's text under the label's own `::before`.
   # - A link stripped from its dashboard is named as not found.
   test "a form or heading not shown, and a link not found, is named", %{
     base_url: base_url,
@@ -288,7 +295,15 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
       "under the tab bar" => "lies under the tab bar",
       "label under the top bar" => "its label „",
       "unfocused" => "does not have the focus",
-      "stale" => "is not found on its dashboard"
+      "stale" => "is not found on its dashboard",
+      # Sprint 42 closing act, lens 3 F2: drawn invisibly, or covered by
+      # what the hit test does not see.
+      "filtered" => "shows no ink",
+      "masked" => "shows no ink",
+      "overlaid" => "shows no ink",
+      "field overlaid" => "shows no ink",
+      "heading veiled" => "shows no ink",
+      "label veiled" => "shows no ink"
     }
 
     for {width, victim} <- Map.keys(read) |> Enum.map(&{elem(&1, 2), elem(&1, 1)}) |> Enum.uniq() do
@@ -297,31 +312,30 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
                inspect(read[{"none", victim, width}])
     end
 
-    cases =
-      for {{attack, name, width}, problems} <- read, attack != "none" do
-        words = Map.fetch!(expected, attack)
+    cases = for {{attack, _name, _width}, _problems} <- read, attack != "none", do: attack
 
-        assert Enum.any?(problems, &String.contains?(&1, words)),
-               "the attack „#{attack}“ on „#{name}“ at #{width} px was not named " <>
-                 "(#{words}): #{inspect(problems)}"
+    # Every attack not named by its words, listed at once.
+    unnamed =
+      for {{attack, name, width}, problems} <- read,
+          attack != "none",
+          words = Map.fetch!(expected, attack),
+          not Enum.any?(problems, &String.contains?(&1, words)),
+          do: "„#{attack}“ on „#{name}“ at #{width} px (#{words}): #{inspect(problems)}"
 
-        if attack == "label under the top bar" do
-          assert Enum.any?(
-                   problems,
-                   &(&1 =~ ~r/its label „.*“ (lies under the top bar|is covered)/)
-                 )
-        end
+    assert unnamed == [], "attacks the walk did not name:\n" <> Enum.join(unnamed, "\n")
 
-        attack
-      end
+    for {{"label under the top bar", _name, _width}, problems} <- read do
+      assert Enum.any?(problems, &(&1 =~ ~r/its label „.*“ (lies under the top bar|is covered)/))
+    end
 
-    # Every attack ran. At 393 px: the form's nine, the disclosure on the
-    # snapshot form, the heading's six and the stale link; at 1200 px, what
-    # the width changes: the top bar over the form, its label and the
-    # heading, and the stale link (what hides an element hides it at any
-    # width).
+    # Every attack ran. At 393 px: the form's fourteen (nine, and five
+    # since lens 3 F2), the disclosure on the snapshot form, the heading's
+    # ten (six, and four since lens 3 F2) and the stale link; at 1200 px,
+    # what the width changes: the top bar over the form, its label and
+    # the heading, and the stale link (what hides an element hides it at
+    # any width).
     assert cases |> Enum.uniq() |> Enum.sort() == expected |> Map.keys() |> Enum.sort()
-    assert length(cases) == 9 + 1 + 6 + 1 + (2 + 1 + 1)
+    assert length(cases) == 14 + 1 + 10 + 1 + (2 + 1 + 1)
   end
 
   # The walk follows every link the register excuses, and only those: a
