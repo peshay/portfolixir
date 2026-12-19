@@ -217,6 +217,41 @@ defmodule Portfolixir.Invariants.CssTouchAndFocusTest do
              ~r/@media \(pointer: coarse\) \{\s*a\.sidebar-version__text \{\s*padding-block: calc\(\(44px - 1lh\) \/ 2\);\s*margin-block: calc\(\(1lh - 44px\) \/ 2\);\s*\}\s*\}/
   end
 
+  # User story (the S42 closing act, lens 4, finding 4, S3):
+  # As the operator moving through a dashboard by keyboard,
+  # I want the links in a widget's body and foot to show the house focus
+  # ring,
+  # so that „Abrechnung erfassen →“, „Freistellungsauftrag hinterlegen →“,
+  # a call's security and „Abrechnungen bearbeiten →“ show where I am as
+  # every other control does, not the browser's `auto 1px` ring.
+  #
+  # Acceptance criteria:
+  # - `.tax-statements__forms > a:focus-visible`,
+  #   `.prediction-list-table td.cell-name a:focus-visible` and
+  #   `.widget__foot a:focus-visible` are in the shared text-like
+  #   controls' rule (2 px accent at a 2 px offset).
+  test "a widget's body links and foot link draw the house focus ring" do
+    [_, selectors, body] =
+      ~r/\n((?:[^{}\n]+,\n)*[^{}\n]+) \{([^}]*)\}/
+      |> Regex.scan(@css)
+      |> Enum.find(fn [_, selectors, _body] ->
+        selectors =~ ".stack-legend__drill:focus-visible"
+      end) || flunk("no shared focus rule")
+
+    selectors = String.split(selectors, ",\n")
+
+    for selector <- [
+          ".tax-statements__forms > a:focus-visible",
+          ".prediction-list-table td.cell-name a:focus-visible",
+          ".widget__foot a:focus-visible"
+        ] do
+      assert selector in selectors, selector
+    end
+
+    assert body =~ ~r/outline:\s*2px solid var\(--color-accent\);/
+    assert body =~ ~r/outline-offset:\s*2px;/
+  end
+
   # User story (#1033; board 06, H6.3, rule ③):
   # As the operator moving through the Overview by keyboard,
   # I want a row of "Abgeschlossene Trades", "Ziel-Abweichungen" or "Fällig"

@@ -10133,7 +10133,10 @@ select:disabled {
    too, which takes the focus after a drill (I23; the closing act's design
    critic, D5). The version link at the menu's foot too (Sprint 28's closing
    act, design critic D4), and the Transactions summary's not-summed link
-   (Sprint 35's closing act, accessibility lens A1). */
+   (Sprint 35's closing act, accessibility lens A1). A widget's links
+   too: „Erfasste Abrechnungen“' two form links, „Alle Prognosen“' security
+   and every widget foot's link (Sprint 42's closing act, design critic
+   F4). */
 .link-button:focus-visible,
 .data-note a:focus-visible,
 .stack-legend__drill:focus-visible,
@@ -10141,6 +10144,9 @@ select:disabled {
 .stack-crumbs [aria-current]:focus-visible,
 a.sidebar-version__text:focus-visible,
 .summary-left-out:focus-visible,
+.tax-statements__forms > a:focus-visible,
+.prediction-list-table td.cell-name a:focus-visible,
+.widget__foot a:focus-visible,
 .search-field:focus-within {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
