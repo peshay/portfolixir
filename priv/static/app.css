@@ -22654,6 +22654,14 @@ a.widget__menu-option {
   flex-wrap: wrap;
   max-width: 100%;
 }
+
+/* A lone taxpayer is no choice: a pale chip in the selected tint, so the
+   accent stays with the year, the one choice there is (board 01 ③ of
+   Sprint 42; the S42 closing act, lens 4 F5). */
+.widget__switch .tax-scope-switch .segmented-control--single .segmented-control__option.is-active {
+  background: var(--color-selected);
+  color: var(--color-text);
+}
 /* --- S42 T1 end --- */
 
 /* --- S42 T2 begin --- */

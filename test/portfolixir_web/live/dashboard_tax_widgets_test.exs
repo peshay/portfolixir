@@ -20,6 +20,7 @@ defmodule PortfolixirWeb.DashboardTaxWidgetsTest do
   alias Portfolixir.Dashboards
   alias Portfolixir.Dashboards.Widgets
   alias Portfolixir.Tax
+  alias PortfolixirWeb.Dashboard.Widgets.TaxScope
   alias PortfolixirWeb.Format
 
   defp api(path) do
@@ -395,6 +396,58 @@ defmodule PortfolixirWeb.DashboardTaxWidgetsTest do
       assert active(doc, "#dashboard-tax-budget-2", "tax-years") == Integer.to_string(before)
       assert_route_figures(printed(doc, "#dashboard-tax-budget"), budget("Owner", last))
       assert_route_figures(printed(doc, "#dashboard-tax-budget-2"), budget("Owner", before))
+    end
+  end
+
+  describe "the switch" do
+    # User story (the S42 closing act, lens 4, finding 5a, S3):
+    # As the operator with one taxpayer,
+    # I want the taxpayer in a tax widget's head drawn as a pale chip, not
+    # a pressed accent button beside the accent year,
+    # so that the one choice I can make, the year, is the one that stands
+    # out (board 01 ③ of Sprint 42 draws a lone „Owner“ as a pale chip).
+    #
+    # Acceptance criteria:
+    # - On a dashboard the taxpayers' group with one option carries
+    #   `segmented-control--single`; with two it does not, nor does the
+    #   years' group.
+    # - The block `S42 T1` draws that group's option in the selected
+    #   tint, not the accent.
+    test "a lone taxpayer is a muted control, two are a switch" do
+      groups = fn holders ->
+        (&TaxScope.switch/1)
+        |> render_component(
+          holder: "Owner",
+          year: 2025,
+          holders: holders,
+          years: [2025, 2026],
+          item: "tax_budget"
+        )
+        |> Floki.parse_fragment!()
+      end
+
+      single = fn doc, role ->
+        doc
+        |> Floki.find("[data-role='#{role}']")
+        |> Floki.attribute("class")
+        |> hd()
+        |> String.split()
+        |> Enum.member?("segmented-control--single")
+      end
+
+      one = groups.(["Owner"])
+      assert single.(one, "tax-holders")
+      refute single.(one, "tax-years")
+
+      two = groups.(["Owner", "Second holder"])
+      refute single.(two, "tax-holders")
+
+      css = File.read!("priv/static/app.css")
+      [_, block] = String.split(css, "/* --- S42 T1 begin --- */")
+      [block, _] = String.split(block, "/* --- S42 T1 end --- */")
+
+      assert block =~
+               ~r/\n\.widget__switch \.tax-scope-switch \.segmented-control--single \.segmented-control__option\.is-active \{[^}]*background: var\(--color-selected\);/
     end
   end
 
