@@ -62,6 +62,7 @@ defmodule PortfolixirWeb.SnapshotsLive do
           |> assign(:comparison, nil)
           |> assign(:selected_id, nil)
           |> assign(:form_errors, nil)
+          |> assign(:posted, nil)
           |> assign(:page_error, nil)
           |> assign(:row_menu_id, nil)
           |> assign(:form_open?, false)
@@ -140,14 +141,25 @@ defmodule PortfolixirWeb.SnapshotsLive do
         # nothing else would close it (Sprint 42 closing act, lens 1 F2).
         socket =
           socket
-          |> assign(form_errors: nil, form_open?: false)
+          |> assign(form_errors: nil, posted: nil, form_open?: false)
           |> load_snapshots()
           |> push_patch(to: snapshot_path(snapshot.id))
 
         {:noreply, socket}
 
+      # A refusal keeps what was typed beside its error, as the Tax page
+      # does (H36): the name, the date and the scope render as posted
+      # (Sprint 42 closing act, lens 2 F3).
       {:error, changeset} ->
-        {:noreply, assign(socket, :form_errors, changeset_errors(changeset))}
+        {:noreply,
+         assign(socket,
+           form_errors: changeset_errors(changeset),
+           posted: %{
+             name: params["name"] || "",
+             as_of: params["as_of"] || "",
+             view_id: params["view_id"] || ""
+           }
+         )}
     end
   end
 
@@ -357,6 +369,7 @@ defmodule PortfolixirWeb.SnapshotsLive do
                   name="snapshot[name]"
                   required
                   maxlength="120"
+                  value={@posted && @posted.name}
                   aria-invalid={invalid?(@form_errors, :name) && "true"}
                   aria-describedby={invalid?(@form_errors, :name) && "snapshot-form-error"}
                 />
@@ -369,7 +382,7 @@ defmodule PortfolixirWeb.SnapshotsLive do
                   pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}"
                   maxlength="10"
                   name="snapshot[as_of]"
-                  value={Date.to_iso8601(Clock.today())}
+                  value={if @posted, do: @posted.as_of, else: Date.to_iso8601(Clock.today())}
                   required
                   aria-invalid={invalid?(@form_errors, :as_of) && "true"}
                   aria-describedby={invalid?(@form_errors, :as_of) && "snapshot-form-error"}
@@ -380,7 +393,7 @@ defmodule PortfolixirWeb.SnapshotsLive do
                 <select name="snapshot[view_id]">
                   <option value=""><%= gettext("Everything") %></option>
                   <%= for view <- @views do %>
-                    <option value={view.id}><%= view.name %></option>
+                    <option value={view.id} selected={@posted && @posted.view_id == to_string(view.id)}><%= view.name %></option>
                   <% end %>
                 </select>
               </label>

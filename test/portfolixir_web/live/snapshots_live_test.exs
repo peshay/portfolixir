@@ -221,6 +221,48 @@ defmodule PortfolixirWeb.SnapshotsLiveTest do
     assert has_element?(view, "input[name='snapshot[name]'][aria-invalid='true']")
   end
 
+  # User story (Sprint 42 closing act, lens 2 F3):
+  # As the operator whose new snapshot is refused,
+  # I want the form to keep what I typed beside the error,
+  # so that I correct the one field instead of typing all of it again.
+  #
+  # Acceptance criteria:
+  # - A save from `?form=new` with a date in the future is refused with
+  #   its error, and the name, the date and the scope render as posted.
+  # - A duplicate name keeps them as well.
+  test "a refused save keeps the name, the date and the scope as typed", %{conn: conn} do
+    seeded_world()
+    {:ok, stocks} = Portfolixir.Buckets.create_view(Actor.owner_ui(), %{name: "Stocks"})
+
+    # A name is unique within its scope.
+    {:ok, _} =
+      Snapshots.create_snapshot(Actor.owner_ui(), %{
+        name: "Twice",
+        as_of: ~D[2026-02-15],
+        view_id: stocks.id
+      })
+
+    {:ok, view, _html} = live(conn, "/snapshots?form=new")
+
+    for {name, as_of} <- [{"Probe A", "2099-01-01"}, {"Twice", "2026-03-01"}] do
+      view
+      |> form("#snapshot-create-form", %{
+        "snapshot" => %{"name" => name, "as_of" => as_of, "view_id" => "#{stocks.id}"}
+      })
+      |> render_submit()
+
+      assert has_element?(view, "#snapshot-form-error"), name
+      assert has_element?(view, ~s(#snapshot-create-name[value="#{name}"])), name
+      assert has_element?(view, ~s(input[name="snapshot[as_of]"][value="#{as_of}"])), name
+
+      assert has_element?(
+               view,
+               ~s(select[name="snapshot[view_id]"] option[value="#{stocks.id}"][selected])
+             ),
+             name
+    end
+  end
+
   test "shows the empty state until accounts exist", %{conn: conn} do
     {:ok, _view, html} = live(conn, "/snapshots")
     assert html =~ "Snapshots need a depot with a cash account."
