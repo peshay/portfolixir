@@ -2339,22 +2339,22 @@ function sectionRules(m, at, cls) {
 // One content: each section's slots, figures, rows and cells, per font,
 // at the three widths; the read at 1200 px is the desk's, which the
 // others are held against. `sigs`: path → tile id → font → width → read.
-function compareSections(sigs) {
+function compareSections(sigs, widthsRead = SECTION_WIDTHS) {
   const errors = [];
   let compared = 0;
   let cells = 0;
-  const desk = SECTION_WIDTHS[SECTION_WIDTHS.length - 1].width;
+  const desk = widthsRead[widthsRead.length - 1].width;
   for (const [where, tiles] of Object.entries(sigs)) {
     for (const [id, fonts] of Object.entries(tiles)) {
       let whole = true;
       for (const [font, widths] of Object.entries(fonts)) {
         const first = widths[desk];
-        if (!first || SECTION_WIDTHS.some((s) => !widths[s.width])) {
+        if (!first || widthsRead.some((s) => !widths[s.width])) {
           whole = false;
           continue;
         }
         cells += first.cellCount;
-        for (const { width } of SECTION_WIDTHS) {
+        for (const { width } of widthsRead) {
           if (width === desk) continue;
           const read = widths[width];
           const at = where + " " + width + " px (" + font + "): #" + id + " (" + first.kind + " " + first.size + ")";
@@ -2579,7 +2579,10 @@ function longOverflow(page, at) {
 
 // Every starter at the three widths and on the grid at 834 px, in both
 // fonts. Answers {errors, measured}.
-async function sectionWalk(browser, starters, { hook = null } = {}) {
+// `widths` (the sections attack's meta case, Sprint 42 closing act, lens 3
+// F1): the widths of SECTION_WIDTHS read instead of all of them and the
+// grid's and the desk's, the widest the reference.
+async function sectionWalk(browser, starters, { hook = null, widths = null } = {}) {
   const errors = [];
   const sigs = {};
   const measured = { sections: 0, reads: 0, grid_reads: 0, taps: 0, texts: 0 };
@@ -2591,7 +2594,9 @@ async function sectionWalk(browser, starters, { hook = null } = {}) {
     // A starter with a browser preference stored before it opens
     // („Positionen“ with „Kurs“ and „Marktwert“ picked; the S41 closing
     // act, group N, finding 2), taken away after it.
-    const { path, clicks = [], label = path, storage = {} } = typeof entry === "string" ? { path: entry } : entry;
+    // An entry's `off` names a 393 px attack the sections attack leaves
+    // out on it (its meta case).
+    const { path, clicks = [], label = path, storage = {}, off = null } = typeof entry === "string" ? { path: entry } : entry;
     const where = label;
     await resize(page, SECTION_WIDTHS[0]);
     await open(page, path);
@@ -2606,10 +2611,11 @@ async function sectionWalk(browser, starters, { hook = null } = {}) {
     }
     // The wide desk for a level of „Wertentwicklung“ only: no other
     // section changes its arrangement past 1200 px.
-    for (const size of [...SECTION_WIDTHS, SECTION_GRID, ...(clicks.length > 0 ? [SECTION_DESK] : [])]) {
+    const sizes = widths || [...SECTION_WIDTHS, SECTION_GRID, ...(clicks.length > 0 ? [SECTION_DESK] : [])];
+    for (const size of sizes) {
       await resize(page, size);
       await openSectionDetails(page);
-      if (hook) await hook(page, size.width, label);
+      if (hook) await hook(page, size.width, label, off);
       const cls = size.width < 600 ? "one column" : size.width < 760 ? "two units" : "grid";
       await eachFont(page, async (font) => {
         const m = await measureSections(page, { off: cls !== "grid" });
@@ -2648,7 +2654,7 @@ async function sectionWalk(browser, starters, { hook = null } = {}) {
     }
   }
   await leave(ctx);
-  const content = compareSections(sigs);
+  const content = compareSections(sigs, widths || SECTION_WIDTHS);
   errors.push(...content.errors);
   if (content.compared === 0) errors.push("sections: the walk compared no section");
   measured.sections = content.compared;
@@ -2732,9 +2738,38 @@ function markUnseen(page, order) {
   );
 }
 
-async function sectionAttack(browser, starters) {
+// The 393 px attacks of the sections attack, by key: those of a section's
+// cells, rows and controls, and those of its parts' size and place. An
+// entry's `off` leaves its key's rule out while its victim is still
+// marked and named, so the attack test's assertions must fail for that
+// key (the meta case, Sprint 42 closing act, lens 3 F1).
+const SECTION_ATTACKS_393 = {
+  column: "[data-walk-attack='column'] { display: none !important; }",
+  row: "[data-walk-attack='row'] { display: none !important; }",
+  scroll: "[data-walk-attack='scroll'] { display: block !important; overflow-x: auto !important; } [data-walk-attack='scroll'] > * { min-width: 900px !important; }",
+  control: "[data-walk-attack='control'] { display: none !important; }",
+  inner: "[data-walk-attack='inner'] > * { display: none !important; }"
+};
+const SECTION_OWN_393 = {
+  scaled: "[data-walk-attack='scaled'] { transform: scale(0.6) !important; transform-origin: 0 0 !important; }",
+  zoomed: "[data-walk-attack='zoomed'] { zoom: 0.6 !important; }",
+  tiny: "[data-walk-attack='tiny']::after { content: 'Stand 16.12.2026, 08:00'; font-size: 7px; }",
+  capped: "[data-walk-attack='capped'] { max-height: 400px !important; overflow: hidden !important; }",
+  narrowed:
+    "[data-walk-attack='narrowed'] { overflow: hidden !important; width: 60% !important; max-width: 60% !important; }\n[data-walk-attack='narrowed'] > table { width: 166% !important; min-width: 166% !important; max-width: none !important; }",
+  moved: "[data-walk-attack='moved'] { position: relative !important; top: 900px !important; }"
+};
+const attackRules = (rules, off) =>
+  Object.entries(rules)
+    .filter(([key]) => key !== off)
+    .map(([, css]) => css)
+    .join("\n");
+
+async function sectionAttack(browser, starters, widths = null) {
   const victims = {};
-  const hook = async (page, width, label) => {
+  // The labels read, in order.
+  const reads = [];
+  const hook = async (page, width, label, off) => {
     // The S41 closing act, gate lens, finding 3: at 700 px text no reader
     // sees, each kind first where it has fewest victims yet.
     if (width === 700) {
@@ -2766,9 +2801,23 @@ async function sectionAttack(browser, starters) {
       return;
     }
     if (width !== 393) return;
+    // A read holds the attacks on a section's cells, rows and controls or
+    // those on its parts' size and place, by turns (the first read the
+    // former), never both: a cut, a cap or a moved row changes a section's
+    // cells per column, its rows and its controls too, so in a shared
+    // section a column shown again passed on the cuts' errors, and a row
+    // put back on a moved row's (Sprint 42 closing act, lens 3 F1; its
+    // meta case found the row's). An entry that leaves an attack out
+    // holds that attack's kind.
+    if (!reads.includes(label)) reads.push(label);
+    const cells = off ? off in SECTION_ATTACKS_393 : reads.indexOf(label) % 2 === 0;
+    if (cells) await cellAttacks(page, label, off);
+    else await partAttacks(page, label, off);
+  };
+  const cellAttacks = async (page, label, off) => {
     const v = await attackStyle(
       page,
-      "[data-walk-attack='column'] { display: none !important; } [data-walk-attack='row'] { display: none !important; } [data-walk-attack='scroll'] { display: block !important; overflow-x: auto !important; } [data-walk-attack='scroll'] > * { min-width: 900px !important; } [data-walk-attack='control'] { display: none !important; } [data-walk-attack='inner'] > * { display: none !important; }",
+      attackRules(SECTION_ATTACKS_393, off),
       (sizes) => {
         const tiles = [...document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget")].filter((t) => sizes.includes(t.dataset.size));
         const out = {};
@@ -2818,7 +2867,13 @@ async function sectionAttack(browser, starters) {
       },
       SECTION_SIZES
     );
-    for (const [k, id] of Object.entries(v)) (victims[k] = victims[k] || []).push(id);
+    // Each victim filed under its read's label (Sprint 42 closing act,
+    // lens 3 F1): by its id alone, another read's or another attack's
+    // error on the same section named it, and a column shown again
+    // passed.
+    for (const [k, id] of Object.entries(v)) (victims[k] = victims[k] || []).push(label + " #" + id);
+  };
+  const partAttacks = async (page, label, off) => {
     // The S41 closing act, gate lens, finding 4: at 393 px a part of a
     // section's body drawn at 60 % by `transform`, another by `zoom`, and
     // a third given an `::after` of 7 px; finding 1: a section capped at
@@ -2826,27 +2881,18 @@ async function sectionAttack(browser, starters) {
     // width by its parent, and its last row moved 900 px down out of its
     // tile.
     // Each in a section of its own, the kind with fewest victims first.
-    const order = ["narrowed", "capped", "moved", "scaled", "zoomed", "tiny"].sort((a, b) => (victims[a] || []).length - (victims[b] || []).length);
+    // The key an entry leaves out goes first, so it has a section.
+    const order = ["narrowed", "capped", "moved", "scaled", "zoomed", "tiny"]
+      .sort((a, b) => (victims[a] || []).length - (victims[b] || []).length)
+      .sort((a, b) => (b === off) - (a === off));
     const own = await attackStyle(
       page,
-      [
-        "[data-walk-attack='scaled'] { transform: scale(0.6) !important; transform-origin: 0 0 !important; }",
-        "[data-walk-attack='zoomed'] { zoom: 0.6 !important; }",
-        "[data-walk-attack='tiny']::after { content: 'Stand 16.12.2026, 08:00'; font-size: 7px; }",
-        "[data-walk-attack='capped'] { max-height: 400px !important; overflow: hidden !important; }",
-        "[data-walk-attack='narrowed'] { overflow: hidden !important; width: 60% !important; max-width: 60% !important; }",
-        "[data-walk-attack='narrowed'] > table { width: 166% !important; min-width: 166% !important; max-width: none !important; }",
-        "[data-walk-attack='moved'] { position: relative !important; top: 900px !important; }"
-      ].join("\n"),
-      ({ order, sizes, used, scroll }) => {
+      attackRules(SECTION_OWN_393, off),
+      ({ order, sizes }) => {
         const out = {};
-        // The attacks above name a section by other checks than these (its
-        // cells, rows and controls against 1200 px), except the scroll,
-        // which a cut would name too: these may share their sections, the
-        // least used first.
-        const tiles = [...document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget")]
-          .filter((t) => sizes.includes(t.dataset.size) && t.id !== scroll && t.getClientRects().length > 0)
-          .sort((a, b) => used.includes(a.id) - used.includes(b.id));
+        const tiles = [...document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget")].filter(
+          (t) => sizes.includes(t.dataset.size) && t.getClientRects().length > 0
+        );
         // A part with words drawn in it (not a screen reader's 1 px box).
         const drawnWords = (e) => {
           const walker = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
@@ -2888,11 +2934,11 @@ async function sectionAttack(browser, starters) {
         }
         return out;
       },
-      { order, sizes: SECTION_SIZES, used: Object.values(v), scroll: v.scroll }
+      { order, sizes: SECTION_SIZES }
     );
     for (const [k, id] of Object.entries(own)) (victims[k] = victims[k] || []).push(label + " #" + id);
   };
-  const result = await sectionWalk(browser, starters, { hook });
+  const result = await sectionWalk(browser, starters, { hook, widths });
   return { victims, errors: result.errors, measured: result.measured };
 }
 // --- S41 N1 end ---
@@ -3276,7 +3322,9 @@ function compareFull(sigs) {
       const { errors, measured } = await sectionWalk(browser, SECTIONS);
       process.stdout.write(JSON.stringify(errors.length > 0 ? { ok: false, error: errors.join("\n"), measured } : { ok: true, measured }) + "\n");
     } else if (mode === "sections_attack") {
-      const caught = await sectionAttack(browser, SECTIONS);
+      // The meta case reads only the widths it names (393 and 1200 px).
+      const widths = args.section_widths ? SECTION_WIDTHS.filter((s) => args.section_widths.includes(s.width)) : null;
+      const caught = await sectionAttack(browser, SECTIONS, widths);
       process.stdout.write(JSON.stringify({ ok: true, caught }) + "\n");
     } else if (mode === "attack") {
       const caught = await attack(browser);

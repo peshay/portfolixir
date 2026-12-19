@@ -500,6 +500,12 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     assert measured["arranged"] == (2 * 4 + levels * 5) * 2
   end
 
+  # Every key of the sections attack; those at 393 px, which its meta case
+  # leaves out in turn.
+  @section_attack_393 ~w(column row scroll control inner narrowed capped moved scaled zoomed tiny)
+  @section_attack_keys @section_attack_393 ++
+                         ~w(beside transparent clip fontzero skipped faint stacked veil whole)
+
   # User story (the walk's own check for the sections, Sprint 41 N1):
   # As the maintainer who trusts the walk to hold every section,
   # I want a hidden column, a dropped row and a table that scrolls
@@ -516,26 +522,19 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   (Sprint 41 F3): named, in both fonts.
   # - At 393 px a control of a section's body hidden in a fourth (the S41
   #   closing act, group N, finding 1): named, in both fonts.
+  # - Each victim is named on the read that attacked it, by its read's
+  #   label and its section's id; at 393 px a read holds the attacks on a
+  #   section's cells, rows and controls or those on its parts' size and
+  #   place, by turns, never both (Sprint 42 closing act, lens 3 F1: a
+  #   column shown again passed, named by the other reads and by the cuts
+  #   that shared its section). The next test leaves each out in turn.
   test "the walk names a hidden column, a dropped row and a table that scrolls sideways in a section",
        %{base_url: base_url, attack_sections: attack_sections} do
     result = run!(base_url, "sections_attack", [], [], attack_sections)
     assert result["ok"] == true, inspect(result)
     %{"victims" => victims, "errors" => errors} = result["caught"]
 
-    for key <- ~w(column row scroll control inner), do: assert(victims[key] not in [nil, []], key)
-
-    for font <- ["Inter", "DejaVu Sans"], id <- victims["column"] do
-      assert Enum.any?(
-               errors,
-               &(&1 =~ "393 px (#{font}): ##{id} " and &1 =~ "shows the cells per column")
-             ),
-             "column #{id} #{font}"
-    end
-
-    for font <- ["Inter", "DejaVu Sans"], id <- victims["row"] do
-      assert Enum.any?(errors, &(&1 =~ "393 px (#{font}): ##{id} " and &1 =~ "rows, at 1200 px")),
-             "row #{id} #{font}"
-    end
+    for key <- @section_attack_keys, do: assert(victims[key] not in [nil, []], key)
 
     # Sprint 41 F3: a stacked plot's table set beside it at 1200 px, at
     # each level, in both fonts; the S41 closing act, gate lens, finding 2:
@@ -544,111 +543,133 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     # read twice, „Bestände“ with every column of „Positionen“ picked too.
     assert length(victims["beside"]) == 6
 
-    for victim <- victims["beside"], font <- ["Inter", "DejaVu Sans"] do
-      [label, "#" <> id] = String.split(victim, " ")
+    assert section_attack_misses(victims, errors) == []
+  end
 
-      assert Enum.any?(
-               errors,
-               &(&1 =~ "#{label} 1200 x 900 (#{font}): ##{id} " and
-                   &1 =~ "sets its table beside its plot")
-             ),
-             "beside #{victim} #{font}"
-    end
+  # User story (the walk's own check for its own check, Sprint 42 closing
+  # act, lens 3 F1):
+  # As the maintainer who trusts the sections attack,
+  # I want each 393 px attack left out in turn and the attack test's
+  # assertions seen failing for it,
+  # so that no attack passes on another attack's error, or on another
+  # read's error for the same section.
+  #
+  # Acceptance criteria:
+  # - „Bestände“ is read once per 393 px attack, at 393 and 1200 px in both
+  #   fonts, with that attack's rule left out and its victim still marked
+  #   and named.
+  # - On that read, the attack test's assertions miss that attack's victim
+  #   in both fonts, and no other attack's.
+  # *Why:* with every victim of the 393 px pass filed by its id alone, a
+  # column shown again passed, named by the other reads of „Bestände“ and
+  # by the cuts that shared its section (Sprint 42 closing act, lens 3 F1).
+  test "the sections attack fails for each 393 px attack left out", %{
+    base_url: base_url,
+    attack_sections: [holdings | _rest]
+  } do
+    path = holdings.path
 
-    # The S41 closing act, group N, finding 1: a control of a section's
-    # body hidden at 393 px, in both fonts.
-    for font <- ["Inter", "DejaVu Sans"], id <- victims["control"] do
-      assert Enum.any?(
-               errors,
-               &(&1 =~ "393 px (#{font}): ##{id} " and &1 =~ "hides the control")
-             ),
-             "control #{id} #{font}"
-    end
+    entries =
+      for key <- @section_attack_393,
+          do: Map.merge(holdings, %{label: path <> "#off-" <> key, off: key})
 
-    # The S41 closing act, gate lens, finding 5: a column's cells whose
-    # words stand in child elements, those hidden at 393 px: the markup
-    # keeps the words, the reader sees none. Named in both fonts.
-    for font <- ["Inter", "DejaVu Sans"], id <- victims["inner"] do
-      assert Enum.any?(
-               errors,
-               &(&1 =~ "393 px (#{font}): ##{id} " and &1 =~ "shows the cells per column")
-             ),
-             "inner #{id} #{font}"
-    end
+    result =
+      run!(base_url, "sections_attack", [], [], entries, %{section_widths: [393, 1200]})
 
-    # The S41 closing act, gate lens, finding 3: at 700 px text no reader
-    # sees, each kind in a section of its own: a table's first column
-    # transparent, clipped to nothing, at 0 px or skipped; a list's rows
-    # after the first faint or stacked on one place; figures transparent
-    # under figures an `::after` draws. Named against 1200 px in both fonts.
-    for {key, says} <- [
-          {"transparent", "shows the cells per column"},
-          {"clip", "shows the cells per column"},
-          {"fontzero", "shows the cells per column"},
-          {"skipped", "shows the cells per column"},
-          {"faint", "rows, at 1200 px"},
-          {"stacked", "rows, at 1200 px"},
-          {"veil", "figures, at 1200 px"},
-          # The smaller finding: a figure without decimals hidden.
-          {"whole", "figures, at 1200 px"}
-        ] do
-      assert victims[key] not in [nil, []], key
+    assert result["ok"] == true, inspect(result)
+    %{"victims" => victims, "errors" => errors} = result["caught"]
+    misses = section_attack_misses(victims, errors)
 
-      for font <- ["Inter", "DejaVu Sans"], victim <- victims[key] do
-        [label, "#" <> id] = String.split(victim, " ")
+    failures =
+      Enum.flat_map(@section_attack_393, fn key ->
+        label = path <> "#off-" <> key
+        mine = Enum.filter(victims[key] || [], &String.starts_with?(&1, label <> " #"))
 
-        assert Enum.any?(errors, &(&1 =~ "#{label} 700 px (#{font}): ##{id} " and &1 =~ says)),
-               "#{key} #{victim} #{font}"
-      end
-    end
+        at_label =
+          Enum.filter(misses, fn {_key, victim, _font} ->
+            String.starts_with?(victim, label <> " #")
+          end)
 
-    # The S41 closing act, gate lens, finding 4: at 393 px a part of a
-    # section's body drawn at 60 % by `transform` and by `zoom`, and an
-    # `::after` of 7 px, each in a section of its own: named under the
-    # floor in both fonts.
-    for key <- ~w(scaled zoomed tiny) do
-      assert victims[key] not in [nil, []], key
+        missed =
+          for font <- ["Inter", "DejaVu Sans"],
+              not Enum.any?(at_label, &match?({^key, _victim, ^font}, &1)),
+              do:
+                "#{key} left out: the attack test still passes in #{font}, named by " <>
+                  inspect(named(errors, mine, font))
 
-      for font <- ["Inter", "DejaVu Sans"], victim <- victims[key] do
-        [label, "#" <> id] = String.split(victim, " ")
+        others =
+          for {other, victim, font} <- at_label,
+              other != key,
+              do: "#{key} left out: #{other} #{victim} missed in #{font}"
 
-        assert Enum.any?(
-                 errors,
-                 &(&1 =~ "#{label} 393 x 852 (#{font}): ##{id} " and
-                     &1 =~ "holds a text under 12 px")
-               ),
-               "#{key} #{victim} #{font}"
-      end
-    end
+        if mine == [], do: ["#{key} left out: no victim marked"], else: missed ++ others
+      end)
 
-    # The S41 closing act, gate lens, finding 1: at 393 px a section
-    # capped at 400 px with its overflow hidden, a table cut to 60 % by its
-    # parent and a row moved 900 px down, each in a section of its own:
-    # named as cut, holding more than its height, or outside its tile, in
-    # both fonts.
-    for {key, says} <- [
-          {"capped", " px in "},
-          {"capped", "cuts "},
-          {"narrowed", "cuts "},
-          {"moved", "outside its tile"}
-        ] do
-      assert victims[key] not in [nil, []], key
+    assert failures == []
+  end
 
-      for font <- ["Inter", "DejaVu Sans"], victim <- victims[key] do
-        [label, "#" <> id] = String.split(victim, " ")
+  # The errors that name a victim („<label> #<id>“) in a font, for the
+  # meta case's message.
+  defp named(errors, victims, font) do
+    for victim <- victims,
+        [label, id] <- [String.split(victim, " #", parts: 2)],
+        error <- errors,
+        String.starts_with?(error, label <> " ") and error =~ "(#{font}): ##{id} ",
+        do: String.slice(error, 0, 240)
+  end
 
-        assert Enum.any?(
-                 errors,
-                 &(&1 =~ "#{label} 393 x 852 (#{font}): ##{id} " and &1 =~ says)
-               ),
-               "#{key} #{says} #{victim} #{font}"
-      end
-    end
+  # The attack test's assertions: each victim of each attack, by its read's
+  # label and its section's id, named in both fonts by the words its attack
+  # must be named by. Answers the misses as {key, victim, font}.
+  defp section_attack_misses(victims, errors) do
+    # {key, the width as the error states it, the words}.
+    says = [
+      # At 393 px a table's second column hidden, a row dropped, a control
+      # of a section's body hidden (the S41 closing act, group N, finding
+      # 1), a column's words hidden in child elements (the S41 closing act,
+      # gate lens, finding 5): named against 1200 px.
+      {"column", "393 px", "shows the cells per column"},
+      {"row", "393 px", "rows, at 1200 px"},
+      {"control", "393 px", "hides the control"},
+      {"inner", "393 px", "shows the cells per column"},
+      # A table given `overflow-x: auto` and drawn wider than its tile.
+      {"scroll", "393 x 852", "scrolls sideways inside its tile"},
+      # Sprint 41 F3 and the S41 closing act, gate lens, finding 2: the
+      # stacked plot's table set beside it.
+      {"beside", "1200 x 900", "sets its table beside its plot"},
+      # The S41 closing act, gate lens, finding 3: at 700 px text no reader
+      # sees, each kind in a section of its own; the smaller finding: a
+      # figure without decimals hidden.
+      {"transparent", "700 px", "shows the cells per column"},
+      {"clip", "700 px", "shows the cells per column"},
+      {"fontzero", "700 px", "shows the cells per column"},
+      {"skipped", "700 px", "shows the cells per column"},
+      {"faint", "700 px", "rows, at 1200 px"},
+      {"stacked", "700 px", "rows, at 1200 px"},
+      {"veil", "700 px", "figures, at 1200 px"},
+      {"whole", "700 px", "figures, at 1200 px"},
+      # The S41 closing act, gate lens, finding 4: drawn at 60 % by
+      # `transform` and by `zoom`, an `::after` of 7 px: under the floor.
+      {"scaled", "393 x 852", "holds a text under 12 px"},
+      {"zoomed", "393 x 852", "holds a text under 12 px"},
+      {"tiny", "393 x 852", "holds a text under 12 px"},
+      # The S41 closing act, gate lens, finding 1: a section capped at
+      # 400 px with its overflow hidden, a table cut to 60 % by its parent,
+      # a row moved 900 px down.
+      {"capped", "393 x 852", " px in "},
+      {"capped", "393 x 852", "cuts "},
+      {"narrowed", "393 x 852", "cuts "},
+      {"moved", "393 x 852", "outside its tile"}
+    ]
 
-    for id <- victims["scroll"] do
-      assert Enum.any?(errors, &(&1 =~ "##{id} " and &1 =~ "scrolls sideways inside its tile")),
-             "scroll #{id}"
-    end
+    for {key, width, words} <- says,
+        victim <- victims[key] || [],
+        font <- ["Inter", "DejaVu Sans"],
+        [label, id] <- [String.split(victim, " #", parts: 2)],
+        prefix <- ["#{label} #{width} (#{font}): ##{id} "],
+        not Enum.any?(errors, &(String.starts_with?(&1, prefix) and &1 =~ words)),
+        uniq: true,
+        do: {key, victim, font}
   end
 
   # User story (Sprint 41 F3, the rest; plan Lane F: „A full form that is
@@ -782,19 +803,21 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
     end
   end
 
-  defp run!(base_url, mode, dashboards, states \\ [], sections \\ []) do
+  defp run!(base_url, mode, dashboards, states \\ [], sections \\ [], extra \\ %{}) do
     {output, status} =
       System.cmd(
         "node",
         [
           @script,
-          Jason.encode!(%{
-            base_url: base_url,
-            mode: mode,
-            dashboards: dashboards,
-            states: states,
-            sections: sections
-          })
+          Jason.encode!(
+            Map.merge(extra, %{
+              base_url: base_url,
+              mode: mode,
+              dashboards: dashboards,
+              states: states,
+              sections: sections
+            })
+          )
         ],
         stderr_to_stdout: true
       )
