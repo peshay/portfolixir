@@ -108,6 +108,42 @@ defmodule PortfolixirWeb.TaxFormAddressTest do
     assert counts() == before
   end
 
+  # User story (Sprint 42 closing act, lens 2 F4):
+  # As the operator who saved an allowance order from the address a
+  # widget's link opened,
+  # I want the address to drop `form=order` once it is saved,
+  # so that a reload or a link copied from the bar does not open the form
+  # again, as a statement's save already does.
+  #
+  # Acceptance criteria:
+  # - A valid order from `/tax?form=order&holder=Owner&year=Y` patches to
+  #   `/tax?holder=Owner&year=Y`, the form closed and the order stored.
+  # - A refused order keeps the address and the form open.
+  test "a saved allowance order leaves form=order", %{conn: conn} do
+    snapshot = statement!()
+    year = snapshot.tax_year
+
+    {:ok, view, _html} = live(conn, "/tax?form=order&holder=Owner&year=#{year}")
+
+    view
+    |> form("#tax-order-form", %{
+      "order" => %{"institution" => "Musterbank", "amount_granted" => "x"}
+    })
+    |> render_submit()
+
+    refute hidden?(view, "tax-order-panel")
+
+    view
+    |> form("#tax-order-form", %{
+      "order" => %{"institution" => "Musterbank", "amount_granted" => "800.00"}
+    })
+    |> render_submit()
+
+    assert_patch(view, "/tax?holder=Owner&year=#{year}")
+    assert hidden?(view, "tax-order-panel")
+    assert [%AllowanceOrder{institution: "Musterbank"}] = Repo.all(AllowanceOrder)
+  end
+
   test "an unknown form opens the page as it is", %{conn: conn} do
     snapshot = statement!()
     year = snapshot.tax_year
