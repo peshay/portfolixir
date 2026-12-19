@@ -207,11 +207,14 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
   button's `phx-value-value` is overwritten by its own DOM value, the
   empty string, before LiveView's client sends the event
   (test/invariants/phx_value_value_test.exs; Sprint 42 closing act,
-  lens 2 F1).
+  lens 2 F1). The page's key is named per field, never built from it, so
+  no field can make it `phx-value-value`, and a field outside the three
+  matches no clause (Sprint 42 closing act, lens 3 F5).
   """
   @spec click(map() | nil, String.t(), String.t()) :: [{String.t(), String.t()}]
-  def click(nil, field, value),
-    do: [{"phx-click", "filter_" <> field}, {"phx-value-" <> field, value}]
+  def click(nil, "author", value), do: page_click("filter_author", "phx-value-author", value)
+  def click(nil, "model", value), do: page_click("filter_model", "phx-value-model", value)
+  def click(nil, "status", value), do: page_click("filter_status", "phx-value-status", value)
 
   def click(%{kind: kind, item: item}, field, value),
     do: [
@@ -221,6 +224,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
       {"phx-value-field", field},
       {"phx-value-choice", value}
     ]
+
+  defp page_click(event, key, value), do: [{"phx-click", event}, {key, value}]
 
   # A model is the agent's free text; an id carries it only when it is
   # plain, otherwise its position.
