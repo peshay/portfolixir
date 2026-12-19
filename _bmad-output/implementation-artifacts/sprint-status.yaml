@@ -1,5 +1,5 @@
 # generated: 2026-07-25
-# last_updated: 2026-12-16 (Sprint 41 closed out; Sprint 32's note is in sprint-status-archive.yaml)
+# last_updated: 2026-12-19 (Sprint 42 closed out; Sprint 32's note is in sprint-status-archive.yaml)
 # project: portfolixir
 # project_key: NOKEY
 # tracking_system: file-system
@@ -42,7 +42,7 @@
 # requests, not assumed -- an issue's state lags the PR that fixes it.
 
 generated: 2026-07-25
-last_updated: 2026-12-16
+last_updated: 2026-12-19
 project: portfolixir
 project_key: NOKEY
 tracking_system: file-system
@@ -53,6 +53,27 @@ story_location: _bmad-output/implementation-artifacts
 # workflow §5). Entries up to Sprint 32 are in sprint-status-archive.yaml;
 # when this file passes 600 lines, its oldest entries move there too.
 # ---------------------------------------------------------------------------
+#
+# CLOSED OUT (2026-12-19, Sprint 42) -- a stack of two PRs (D-3): #1621
+# (M, R; 10 commits against about 11; merged 2026-12-19, release
+# 2026.12.11) and #1622 (T, P, L, D; 46 with this close-out against about
+# 39: 14 build, two slice fixes, 23 closing act, three gettext merges, two
+# picture records, two records); no shrink. OPEN at this record.
+# D-1: 1 PASS and 2 PASS (dashboard_tax_widgets_test.exs and
+# dashboard_prediction_widgets_test.exs: every figure equals its route's
+# for the widget's subject, year and filters; starters_test.exs); 3 PASS
+# (dashboard_widths.js holds the seven starters); 4 PASS
+# (widget_links_arrive: 11 links, two widths, both fonts, ink by pixels,
+# 52 attacks); 5 PASS (/tax, /predictions answer, the handbook's link
+# held); 6 PASS (CI's browser job 29-36 min, limit 40); 7 PASS
+# (revisions.test.ts); 8 PASS (gate.test.ts, each guard removed); 9 PASS:
+# every gate passes, no S1 at promotion (two S1 gate holes the gate lens
+# found are fixed). Regressions the sprint introduced, counted apart: 25
+# (two S1, seven S2, 16 S3), all fixed on the branch. Older: #1623 filed
+# (a render_async flake); lines on #1357, #1358, #1366.
+# API: contract 40 (the protocol), 41 (four kinds, two templates).
+# Retrospective: sprint-42-retro-2026-12-19.md; UAT:
+# uat-sprint42-2026-12-19/ (main fails two steps, the head none).
 #
 # CLOSED OUT (2026-12-16, Sprint 41) -- one sprint PR, #1615, branch
 # claude/upbeat-mccarthy-ieweqq; 59 commits with this close-out against
