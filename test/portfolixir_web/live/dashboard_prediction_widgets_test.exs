@@ -650,6 +650,38 @@ defmodule PortfolixirWeb.DashboardPredictionWidgetsTest do
       assert css =~ ".prediction-widget-filters"
     end
 
+    # User story (the S42 closing act, lens 4, finding 2, S3):
+    # As the operator reading „Alle Prognosen“ on a tablet,
+    # I want a call's status pill to stay on one line, and the list to
+    # fit its tile,
+    # so that „offen · noch 90 Tage“ reads as one pill, not two lines, and
+    # nothing scrolls sideways.
+    #
+    # Acceptance criteria:
+    # - The block `S42 P1` keeps the status pill of the widget's table
+    #   whole on the grid (`white-space: nowrap`); at 700 px it broke
+    #   after „noch“. The page's own table keeps its rule.
+    # - With the pill whole the five columns need up to 625 px, more than
+    #   a 700 px window's tile, so the list is the section's rows under
+    #   820 px (`data-rows="wide"`), as „Kalibrierung“'s groups are.
+    test "the list's status pill stays on one line, the list rows under 820 px", %{conn: conn} do
+      world()
+      page = conn |> open(dashboard!(["prediction_list"])) |> doc()
+
+      assert [_table] =
+               Floki.find(
+                 widget(page, "prediction_list"),
+                 ~s(table.prediction-list-table[data-rows="wide"])
+               )
+
+      css = File.read!("priv/static/app.css")
+      [_, block] = String.split(css, "/* --- S42 P1 begin --- */")
+      [block, _] = String.split(block, "/* --- S42 P1 end --- */")
+
+      assert block =~
+               ~r/\n\.dashboard-grid > \.dashboard-widget\.widget--row \.prediction-list-table \[data-role="prediction-status"\] \{\n  white-space: nowrap;\n\}/
+    end
+
     # User story (the S42 closing act, lens 4, finding 1, S3):
     # As the operator reading „Kalibrierung“ at 390 to 834 px,
     # I want the Operator's row to draw no lone dash for the model it has
