@@ -2536,7 +2536,7 @@ defmodule PortfolixirWeb.DashboardLive do
   # the closed lists changes nothing.
   def handle_event(
         "prediction_filter",
-        %{"kind" => kind, "item" => uid, "field" => field, "value" => value},
+        %{"kind" => kind, "item" => uid, "field" => field, "choice" => value},
         socket
       )
       when kind in @prediction_kinds and is_binary(uid) and is_binary(value) do

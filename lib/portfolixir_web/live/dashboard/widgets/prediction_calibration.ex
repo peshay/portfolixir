@@ -203,7 +203,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
   A chip's click: on the page its own event (`filter_author`,
   `filter_model`, `filter_status`) with the value under the field's name;
   on a dashboard `prediction_filter`, naming the widget by its kind and id
-  suffix, the field and the value.
+  suffix, the field and the value, the value as `phx-value-choice`: a
+  button's `phx-value-value` is overwritten by its own DOM value, the
+  empty string, before LiveView's client sends the event
+  (test/invariants/phx_value_value_test.exs; Sprint 42 closing act,
+  lens 2 F1).
   """
   @spec click(map() | nil, String.t(), String.t()) :: [{String.t(), String.t()}]
   def click(nil, field, value),
@@ -215,7 +219,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
       {"phx-value-kind", kind},
       {"phx-value-item", item},
       {"phx-value-field", field},
-      {"phx-value-value", value}
+      {"phx-value-choice", value}
     ]
 
   # A model is the agent's free text; an id carries it only when it is
