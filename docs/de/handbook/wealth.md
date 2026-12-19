@@ -1262,7 +1262,10 @@ aufgeführt**, statt still mit null bewertet zu werden. Derselbe Vergleich steht
 öffnet die Seite mit dem Aufklappen **Neuer Snapshot** offen und seinem
 Namensfeld im Blick und im Fokus, der Vergleich weiter auf dem neuesten
 Snapshot. Das Öffnen schreibt nichts; jeder andere Wert von `form` öffnet
-die Seite, wie sie ist. **Neuer Snapshot →** in den Widgets
+die Seite, wie sie ist. Ein Speichern verlässt diese Adresse für die des
+neuen Snapshots und ersetzt sie im Verlauf des Browsers, sodass „Zurück“
+zur Seite führt, von der der Link kam, nicht wieder zum leeren
+Formular. **Neuer Snapshot →** in den Widgets
 **Snapshot-Liste** und, solange es keinen Snapshot gibt, **Snapshots**
 führt dorthin. Die Tab-Leiste von Vermögen öffnet das Dashboard
 **Snapshots**, das den Vergleich und die Liste als Widgets hält; diese

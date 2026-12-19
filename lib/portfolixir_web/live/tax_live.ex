@@ -79,9 +79,14 @@ defmodule PortfolixirWeb.TaxLive do
   # widget's „Abrechnung erfassen →“ and „Freistellungsauftrag hinterlegen
   # →“ ask. Opening writes nothing; any other value opens the page as it
   # is.
+  #
+  # A save leaves that address by a patch that replaces it in the history
+  # (`form_address?`, `leave_after_save/2`): pushed, the first back
+  # reopened the empty form just saved (Sprint 42 closing act, UAT F-3).
   @impl true
   def handle_params(params, _uri, socket) do
     scope = TaxScope.from_params(params, socket.assigns.today)
+    form = form_param(params["form"])
 
     socket =
       socket
@@ -89,8 +94,9 @@ defmodule PortfolixirWeb.TaxLive do
       |> assign(:tax_year, scope.year)
       |> assign(:editing_id, nil)
       |> assign(:row_menu, nil)
+      |> assign(:form_address?, form != nil)
       |> load_year()
-      |> open_form(form_param(params["form"]))
+      |> open_form(form)
 
     {:noreply, socket}
   end
@@ -121,6 +127,15 @@ defmodule PortfolixirWeb.TaxLive do
   defp focus_into_view(socket, id) do
     if connected?(socket), do: push_event(socket, "focus-into-view", %{id: id}), else: socket
   end
+
+  # After a save the page patches to the scope's address. From an address
+  # that opened a form (`form=…`) the patch replaces that address in the
+  # history, so back leads where the link was followed from, not to the
+  # empty form again (UAT F-3); from a form opened by its button the
+  # patch is pushed as before, and a save under another scope stays a
+  # step back.
+  defp leave_after_save(socket, to),
+    do: push_patch(socket, to: to, replace: socket.assigns.form_address?)
 
   @impl true
   def handle_event("open_statement_form", _params, socket) do
@@ -155,7 +170,7 @@ defmodule PortfolixirWeb.TaxLive do
         socket =
           socket
           |> assign(form_errors: nil, posted: nil, editing_id: nil, statement_form_open?: false)
-          |> push_patch(to: TaxScope.path(snapshot.holder, snapshot.tax_year))
+          |> leave_after_save(TaxScope.path(snapshot.holder, snapshot.tax_year))
 
         {:noreply, socket}
 
@@ -228,7 +243,7 @@ defmodule PortfolixirWeb.TaxLive do
       {:noreply,
        socket
        |> assign(order_errors: nil, order_form_open?: false)
-       |> push_patch(to: TaxScope.path(socket.assigns.holder, socket.assigns.tax_year))}
+       |> leave_after_save(TaxScope.path(socket.assigns.holder, socket.assigns.tax_year))}
     else
       # The order being replaced was deleted in the meantime (E25 S6, F49):
       # the panel says so (review round, R5).

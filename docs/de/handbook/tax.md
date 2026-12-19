@@ -204,7 +204,10 @@ Sie können auf jedem Dashboard stehen (siehe den
   hinterlegen“, jeweils für `holder` und `year` der Adresse, das erste Feld
   des Formulars unter der oberen Leiste im Blick und im Fokus. Das Öffnen
   schreibt nichts; jeder andere Wert von `form` öffnet die Seite, wie sie
-  ist. Das Formular „Freistellungsauftrag hinterlegen“ nennt die
+  ist. Ein Speichern verlässt die Adresse für die des Bereichs ohne
+  `form` und ersetzt sie im Verlauf des Browsers, sodass „Zurück“
+  zur Seite führt, von der der Link kam, nicht wieder zum leeren
+  Formular. Das Formular „Freistellungsauftrag hinterlegen“ nennt die
   steuerpflichtige Person und das Steuerjahr, unter denen es den Auftrag
   speichert, in einer Zeile über seinen Feldern („Für Inhaber · Steuerjahr
   2025“), mit dem ersten Feld im Blick, denn auf dem Telefon liegt die
