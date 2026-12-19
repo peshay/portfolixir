@@ -22677,6 +22677,23 @@ a.widget__menu-option {
   scroll-margin-top: calc(var(--topbar-height) + var(--space-3) + 2.5rem);
 }
 
+/* The allowance-order form names the taxpayer and the year it stores the
+   order under in a line of its own above its fields (Sprint 42 closing
+   act, UAT F-1): on a phone the scope switch lies above the window when
+   the form opens. The institution stops a line and the form's row gap
+   lower, so the line stays in the window with the label. */
+.tax-order-form__scope {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5rem;
+  color: var(--color-text);
+}
+
+#tax-order-institution {
+  scroll-margin-top: calc(var(--topbar-height) + var(--space-3) + 2.5rem + 1.5rem + var(--space-4));
+}
+
 /* „Erfasste Abrechnungen“' two links to the page's forms, on one line
    where they fit and one under the other where they do not. */
 .tax-statements__forms {

@@ -108,6 +108,48 @@ defmodule PortfolixirWeb.TaxFormAddressTest do
     assert counts() == before
   end
 
+  # User story (Sprint 42 closing act, UAT F-1):
+  # As the operator who followed „Freistellungsauftrag hinterlegen →“ for
+  # one taxpayer and year,
+  # I want the allowance-order form to name the taxpayer and the tax year
+  # it stores the order under,
+  # so that I see for whom and which year I record it although the scope
+  # switch lies above the window on a phone.
+  #
+  # Acceptance criteria:
+  # - The order form opened at `/tax?form=order&holder=…&year=…` shows,
+  #   inside its own element, „For <taxpayer> · tax year <year>“ for the
+  #   address's taxpayer and year.
+  # - The taxpayer is stored text: escaped, and isolated in `<bdi>`.
+  # - The form's first field is still the institution.
+  test "the allowance-order form names its taxpayer and tax year", %{conn: conn} do
+    for {holder, year} <- [{"Guest", 2025}, {"Family", 2023}] do
+      {:ok, view, _html} =
+        live(conn, "/tax?" <> URI.encode_query(form: "order", holder: holder, year: year))
+
+      assert has_element?(view, "#tax-order-form #tax-order-scope bdi", holder)
+
+      assert view |> element("#tax-order-form #tax-order-scope") |> render() =~
+               "For <bdi>#{holder}</bdi> · tax year #{year}"
+    end
+
+    {:ok, view, _html} =
+      live(conn, "/tax?" <> URI.encode_query(form: "order", holder: "<i>Guest</i>", year: 2025))
+
+    scope = view |> element("#tax-order-scope") |> render()
+    assert scope =~ "&lt;i&gt;Guest&lt;/i&gt;"
+    refute has_element?(view, "#tax-order-scope i")
+
+    first_field =
+      view
+      |> render()
+      |> Floki.parse_document!()
+      |> Floki.find("#tax-order-form input, #tax-order-form select, #tax-order-form textarea")
+      |> List.first()
+
+    assert Floki.attribute(first_field, "id") == ["tax-order-institution"]
+  end
+
   # User story (Sprint 42 closing act, lens 2 F4):
   # As the operator who saved an allowance order from the address a
   # widget's link opened,
