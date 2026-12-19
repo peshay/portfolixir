@@ -636,14 +636,13 @@ msgid "Online source"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:173
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:473
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:478
 #: lib/portfolixir_web/live/journal/row.ex:68
 #: lib/portfolixir_web/live/portfolio_accounts/merge_records.ex:395
 #: lib/portfolixir_web/live/risk/policy_rule_dialog.ex:842
 #: lib/portfolixir_web/live/securities/filter_popover.ex:89
 #: lib/portfolixir_web/live/securities_live.ex:3992
 #: lib/portfolixir_web/prediction_label.ex:167
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:475
 #, elixir-autogen, elixir-format
 msgid "Operator"
 msgstr ""
@@ -5551,8 +5550,8 @@ msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/own_rules.ex:403
 #: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:173
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:479
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:489
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:484
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:494
 #: lib/portfolixir_web/live/dashboard/widgets/tax_budget.ex:246
 #: lib/portfolixir_web/live/dashboard/widgets/tax_statements.ex:311
 #: lib/portfolixir_web/live/journal/row.ex:69
@@ -5561,8 +5560,6 @@ msgstr ""
 #: lib/portfolixir_web/live/securities_live.ex:3993
 #: lib/portfolixir_web/prediction_label.ex:164
 #: lib/portfolixir_web/prediction_label.ex:166
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:481
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:491
 #, elixir-autogen, elixir-format
 msgid "Agent"
 msgstr ""
@@ -6921,15 +6918,13 @@ msgstr ""
 msgid "Bought → sold"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:428
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:450
-#: lib/portfolixir_web/live/income_live.ex:578
 #: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:294
 #: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:351
 #: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:359
 #: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:419
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:430
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:452
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:433
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:455
+#: lib/portfolixir_web/live/income_live.ex:578
 #, elixir-autogen, elixir-format
 msgid "Hit rate"
 msgstr ""
@@ -14882,10 +14877,9 @@ msgid_plural "the target is named by %{count} predictions, and a prediction is n
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:604
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:609
 #: lib/portfolixir_web/live/risk/crash_section.ex:865
 #: lib/portfolixir_web/prediction_label.ex:181
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:606
 #, elixir-autogen, elixir-format
 msgid "%{value} pp"
 msgstr ""
@@ -14961,10 +14955,9 @@ msgstr ""
 msgid "Predictions"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:580
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:585
 #: lib/portfolixir_web/live/securities/predictions_tab.ex:82
 #: lib/portfolixir_web/live/securities/predictions_tab.ex:89
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:582
 #, elixir-autogen, elixir-format
 msgid "Predictions are recorded over the API or MCP."
 msgstr ""
@@ -15083,8 +15076,7 @@ msgid_plural "%{count} days left"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:439
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:441
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:444
 #, elixir-autogen, elixir-format
 msgid "%{count} resolved · sharpness %{sharpness} · mean stated %{mean}"
 msgid_plural "%{count} resolved · sharpness %{sharpness} · mean stated %{mean}"
@@ -15117,10 +15109,9 @@ msgstr ""
 msgid "Basis: every resolved prediction once, its probability and outcome as on the security's Predictions tab."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:426
 #: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:276
 #: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:417
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:428
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:431
 #, elixir-autogen, elixir-format
 msgid "Brier score"
 msgstr ""
@@ -15170,11 +15161,10 @@ msgstr ""
 msgid "Made · author"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:429
 #: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:350
 #: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:358
 #: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:420
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:431
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:434
 #, elixir-autogen, elixir-format
 msgid "Mean stated"
 msgstr ""
@@ -15185,8 +15175,7 @@ msgstr ""
 msgid "Model"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:579
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:581
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:584
 #, elixir-autogen, elixir-format
 msgid "No prediction is recorded yet."
 msgstr ""
@@ -15226,10 +15215,9 @@ msgstr ""
 msgid "Security · claim"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:427
 #: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:287
 #: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:418
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:429
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:432
 #, elixir-autogen, elixir-format
 msgid "Sharpness"
 msgstr ""
@@ -15244,8 +15232,7 @@ msgstr ""
 msgid "Standard error: the sample standard deviation of the squared errors, divided by √n; for the hit rate, that of the hits."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:480
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:482
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:485
 #, elixir-autogen, elixir-format
 msgid "all models"
 msgstr ""
@@ -15283,13 +15270,12 @@ msgctxt "prediction status"
 msgid "Open"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:425
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_list.ex:149
 #: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:306
 #: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:349
 #: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:357
 #: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:416
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:427
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:430
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_list.ex:149
 #, elixir-autogen, elixir-format
 msgctxt "prediction status"
 msgid "Resolved"
@@ -21162,9 +21148,8 @@ msgstr ""
 msgid "%{resolved} resolved · %{open} open · %{unresolved} not resolved"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:544
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:549
 #: lib/portfolixir_web/live/dashboard/widgets/prediction_list.ex:380
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:546
 #, elixir-autogen, elixir-format
 msgid "Couldn't load the predictions."
 msgstr ""
@@ -21179,8 +21164,7 @@ msgstr ""
 msgid "The predictions of GET /api/v1/predictions, newest first, each resolved at read from stored closes: open, resolved as a hit or a miss with its excess over the benchmark, or not resolved with its reason. Due: open, its day on or before today."
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:573
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:575
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:578
 #, elixir-autogen, elixir-format
 msgid "all securities · independent of the view"
 msgstr ""
@@ -21209,8 +21193,7 @@ msgctxt "dashboard template"
 msgid "Predictions"
 msgstr ""
 
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:566
-#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:568
+#: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:571
 #, elixir-autogen, elixir-format
 msgid "figures of the previous filter · loading"
 msgstr ""
