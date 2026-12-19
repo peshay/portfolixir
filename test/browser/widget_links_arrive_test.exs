@@ -114,6 +114,7 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
       name: "Wechselkurse auf Vermögen abrufen →",
       file: @widgets <> "data_notes.ex",
       msgids: ["Sync exchange rates on Wealth →"],
+      place: "body",
       starter: "holdings",
       kind: "data_notes",
       # Wealth, where the remedy „Wechselkurse synchronisieren“ stands: its
@@ -127,6 +128,7 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
       name: "Neue Abrechnung erfassen →",
       file: @widgets <> "tax_budget.ex",
       msgids: ["Record a new statement →"],
+      place: "body",
       starter: "taxes",
       kind: "tax_budget",
       target: "#tax-statement-holder",
@@ -136,6 +138,7 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
       name: "Abrechnung erfassen →",
       file: @widgets <> "tax_statements.ex",
       msgids: ["Record a statement →"],
+      place: "body",
       starter: "taxes",
       kind: "tax_statements",
       target: "#tax-statement-holder",
@@ -145,6 +148,7 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
       name: "Freistellungsauftrag hinterlegen →",
       file: @widgets <> "tax_statements.ex",
       msgids: ["Record an allowance order →"],
+      place: "body",
       starter: "taxes",
       kind: "tax_statements",
       target: "#tax-order-institution",
@@ -273,6 +277,11 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
   #   a hidden span, named as not drawn or transparent; the heading at 12 %
   #   black and the form at 11 % opacity, named as showing no ink; the
   #   field scaled to 5 %, named as drawn too small.
+  # - Nothing taken on trust (lens 3 F4): a labelled field put first in the
+  #   form, named as the target not being its form's first field; a
+  #   look-alike with the target's id first in the page, named by how many
+  #   elements match; the address changed after the arrival, named against
+  #   the link's address; at 393 px the link twice in its widget, named.
   # - A link stripped from its dashboard is named as not found.
   test "a form or heading not shown, and a link not found, is named", %{
     base_url: base_url,
@@ -317,7 +326,13 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
       "heading text hidden" => "is not drawn (visibility: hidden",
       "heading faint" => "shows no ink",
       "form at 11 %" => "shows no ink",
-      "field scaled to 5 %" => "is drawn too small"
+      "field scaled to 5 %" => "is drawn too small",
+      # Sprint 42 closing act, lens 3 F4: another field first, a look-alike
+      # first, the address changed, the link twice in its widget.
+      "a field before it" => "is not its form's first field",
+      "look-alike first" => "elements match it",
+      "address changed" => "not at the link's address",
+      "twin link" => "links in its widget"
     }
 
     for {width, victim} <- Map.keys(read) |> Enum.map(&{elem(&1, 2), elem(&1, 1)}) |> Enum.uniq() do
@@ -342,41 +357,98 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
       assert Enum.any?(problems, &(&1 =~ ~r/its label „.*“ (lies under the top bar|is covered)/))
     end
 
-    # Every attack ran. At 393 px: the form's nineteen (nine, five since
-    # lens 3 F2 and five since F3), the disclosure on the snapshot form,
-    # the heading's twelve (six, four since F2 and two since F3) and the
-    # stale link; at 1200 px,
-    # what the width changes: the top bar over the form, its label and
-    # the heading, and the stale link (what hides an element hides it at
-    # any width).
+    # Every attack ran. At 393 px: the form's twenty-two (nine, five since
+    # lens 3 F2, five since F3 and three since F4), the disclosure on the
+    # snapshot form, the heading's fourteen (six, four since F2, two since
+    # F3 and two since F4), the stale link and the twin link (F4); at
+    # 1200 px, what the width changes: the top bar over the form, its
+    # label and the heading, and the stale link (what hides an element
+    # hides it at any width).
     assert cases |> Enum.uniq() |> Enum.sort() == expected |> Map.keys() |> Enum.sort()
-    assert length(cases) == 19 + 1 + 12 + 1 + (2 + 1 + 1)
+    assert length(cases) == 22 + 1 + 14 + 1 + 1 + (2 + 1 + 1)
   end
 
   # The walk follows every link the register excuses, and only those: a
   # registered link no walk entry follows, or an entry for a link the
-  # register no longer holds, fails.
+  # register no longer holds, fails. A link is its file, its place (the
+  # foot, or the body since Sprint 42 T2) and its msgid, each counted
+  # (Sprint 42 closing act, lens 3 F4: merged, a foot and a body entry
+  # with one label passed for one walk entry); and an entry's kind is the
+  # widget its file defines (the overview's card `data_quality` stands in
+  # the overview's own LiveView).
   test "the walk's links are the register's" do
     register = registered_links()
-    walked = for link <- @links, msgid <- link.msgids, uniq: true, do: {link.file, msgid}
+
+    walked =
+      for link <- @links,
+          msgid <- link.msgids,
+          do: {link.file, Map.get(link, :place, "foot"), msgid}
 
     assert Enum.sort(walked) == Enum.sort(register)
+
+    for link <- @links do
+      module = Module.concat(PortfolixirWeb.Dashboard.Widgets, Macro.camelize(link.kind))
+
+      if Code.ensure_loaded?(module) do
+        source = module.__info__(:compile)[:source] |> to_string()
+
+        assert String.ends_with?(source, link.file),
+               "#{link.kind} is defined in #{source}, not #{link.file}"
+      else
+        assert link.file == @overview,
+               "#{link.kind} has no widget module, and #{link.file} is not the overview"
+      end
+    end
   end
 
-  # {file, msgid} for each link `@registered` holds in the register's
-  # source, read as text: the walk runs apart from test/invariants.
-  defp registered_links do
-    [_before, block] = @register |> File.read!() |> String.split("@registered %{", parts: 2)
-    [block | _rest] = String.split(block, "\n  }\n", parts: 2)
+  # The register's reader (Sprint 42 closing act, lens 3 F4): a msgid that
+  # holds „]“ is read, and a file's foot and body entries with one label
+  # are two links.
+  test "the register's reader keeps every key" do
+    source = ~S"""
+    @registered %{
+      {"lib/a.ex", ["Edit [beta] →"]} => "why",
+      {"lib/a.ex", "body", ["Edit [beta] →"]} => "why " <> "too",
+      {"lib/b.ex", ["One →", "Two →"]} => "why"
+    }
+    """
 
-    for [file, list] <-
-          Regex.scan(~r/\{"(lib\/[^"]+)",\s*(?:"[^"]+",\s*)?\[([^\]]*)\]\}\s*=>/, block,
-            capture: :all_but_first
-          ),
-        [msgid] <- Regex.scan(~r/"((?:[^"\\]|\\.)*)"/, list, capture: :all_but_first),
-        uniq: true,
-        do: {file, msgid}
+    assert Enum.sort(registered_links(source)) ==
+             Enum.sort([
+               {"lib/a.ex", "foot", "Edit [beta] →"},
+               {"lib/a.ex", "body", "Edit [beta] →"},
+               {"lib/b.ex", "foot", "One →"},
+               {"lib/b.ex", "foot", "Two →"}
+             ])
   end
+
+  # {file, place, msgid} for each link `@registered` holds, read from the
+  # register's code (the walk runs apart from test/invariants): each key
+  # of its map, `{file, msgids}` for the foot or `{file, "body", msgids}`;
+  # a key of another shape fails here.
+  defp registered_links(source \\ File.read!(@register)) do
+    {_ast, keys} =
+      source
+      |> Code.string_to_quoted!()
+      |> Macro.prewalk([], fn
+        {:@, _, [{:registered, _, [{:%{}, _, pairs}]}]} = node, acc ->
+          {node, acc ++ Enum.map(pairs, &elem(&1, 0))}
+
+        node, acc ->
+          {node, acc}
+      end)
+
+    for key <- keys, {file, place, msgids} <- [register_key(key)], msgid <- msgids do
+      {file, place, msgid}
+    end
+  end
+
+  defp register_key({file, msgids}) when is_binary(file) and is_list(msgids),
+    do: {file, "foot", msgids}
+
+  defp register_key({:{}, _meta, [file, place, msgids]})
+       when is_binary(file) and is_binary(place) and is_list(msgids),
+       do: {file, place, msgids}
 
   defp link(links, name, kind \\ nil) do
     Enum.find(links, &(&1.name == name and (kind == nil or &1.kind == kind)))
