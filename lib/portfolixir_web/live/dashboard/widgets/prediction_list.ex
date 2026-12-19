@@ -324,6 +324,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionList do
   attr(:card, :any, required: true, doc: "nil while the read runs, :error, or `read/1`'s answer")
   attr(:filters, :map, required: true, doc: "the widget's own status, author and model")
 
+  attr(:reading, :boolean,
+    default: false,
+    doc:
+      "the card is the answer for the author and model drawn before, kept while the pressed filters' read runs (`PredictionCalibration.reading/1`)"
+  )
+
   @doc """
   The widget „Alle Prognosen“: the status chips and the author and model
   chips over the rows; its foot says it reads every security and no view,
@@ -339,6 +345,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionList do
       title={Widgets.title("prediction_list")}
       class="widget--single-form"
       scope_label={PredictionCalibration.no_view_label()}
+      aria-busy={@reading && "true"}
     >
       <:info>
         <%= gettext(
@@ -363,6 +370,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionList do
         </div>
       </:controls>
       <:shared>
+        <PredictionCalibration.reading :if={@reading} />
         <div :if={is_nil(@card)} class="section-skeleton" aria-busy="true" data-role="prediction-list-skeleton"></div>
         <p :if={@card == :error} class="hint" data-role="prediction-list-failed">
           <%= gettext("Couldn't load the predictions.") %>

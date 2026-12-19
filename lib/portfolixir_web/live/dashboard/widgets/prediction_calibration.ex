@@ -494,10 +494,17 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
   attr(:card, :any, required: true, doc: "nil while the read runs, :error, or `read/1`'s answer")
   attr(:filters, :map, required: true, doc: "the widget's own author and model")
 
+  attr(:reading, :boolean,
+    default: false,
+    doc:
+      "the card is the answer for the filters drawn before, kept while the pressed filters' read runs (`reading/1`)"
+  )
+
   @doc """
   The widget „Kalibrierung“: the page's report under the widget's own
   author and model chips; its foot says it reads every security and no
-  view, and leads nowhere.
+  view, and leads nowhere. While a pressed chip's read runs it keeps the
+  report it drew, busy and dimmed, and says it is loading.
   """
   def widget(assigns) do
     assigns = assign(assigns, :id, "dashboard-prediction-calibration" <> assigns.item.uid)
@@ -509,6 +516,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
       title={Widgets.title("prediction_calibration")}
       class="widget--single-form"
       scope_label={no_view_label()}
+      aria-busy={@reading && "true"}
     >
       <:info :for={line <- if(match?(%{state: :ok}, @card), do: info(@card.report), else: [])}><%= line %></:info>
       <:controls>
@@ -523,6 +531,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
         </div>
       </:controls>
       <:shared>
+        <.reading :if={@reading} />
         <div :if={is_nil(@card)} class="section-skeleton" aria-busy="true" data-role="prediction-calibration-skeleton"></div>
         <p :if={@card == :error} class="hint" data-role="prediction-calibration-failed">
           <%= gettext("Couldn't load the predictions.") %>
@@ -534,6 +543,21 @@ defmodule PortfolixirWeb.Dashboard.Widgets.PredictionCalibration do
         <% end %>
       </:shared>
     </Widget.frame>
+    """
+  end
+
+  @doc """
+  The cue of both predictions widgets while the pressed filters' read runs
+  (Sprint 42 closing act, lens 1 F1): the figures under it are the
+  previous filters' (the pending treatment, `.stale-value`, dims them),
+  so the chips, pressed as the operator pressed them, never label them
+  unsaid. Real text, as the shipped `.recomputing-cue` asks.
+  """
+  def reading(assigns) do
+    ~H"""
+    <p class="recomputing-cue prediction-reading" role="status" data-role="prediction-reading">
+      <span class="spinner"></span><%= gettext("figures of the previous filter · loading") %>
+    </p>
     """
   end
 

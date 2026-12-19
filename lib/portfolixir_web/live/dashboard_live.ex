@@ -2568,18 +2568,25 @@ defmodule PortfolixirWeb.DashboardLive do
   defp prediction_answers(assigns, "prediction_list"), do: assigns.prediction_lists
 
   # The widget's answer for its filters, else, while that one reads, the
-  # one it drew before (`keep_shown/4`).
+  # one it drew before (`keep_shown/4`), marked as read for other filters
+  # (Sprint 42 closing act, lens 1 F1): the chips stay pressed as the
+  # operator pressed them, so the widget says it is loading and dims the
+  # figures until the answer they label is in.
   defp prediction_card(assigns, item, filters) do
     answers = prediction_answers(assigns, item.kind)
 
     case Map.fetch(answers, {filters.author, filters.model}) do
       {:ok, card} ->
-        card
+        {card, false}
 
       :error ->
         case Map.get(assigns.prediction_shown, Widget.full_key(item)) do
-          %{author: author, model: model} -> Map.get(answers, {author, model})
-          nil -> nil
+          %{author: author, model: model} ->
+            shown = Map.get(answers, {author, model})
+            {shown, is_map(shown)}
+
+          nil ->
+            {nil, false}
         end
     end
   end
@@ -4271,21 +4278,21 @@ defmodule PortfolixirWeb.DashboardLive do
   # filters.
   defp widget(%{item: %{kind: "prediction_calibration"} = item} = assigns) do
     filters = prediction_filters(assigns, item)
-
-    assigns = assign(assigns, filters: filters, card: prediction_card(assigns, item, filters))
+    {card, reading?} = prediction_card(assigns, item, filters)
+    assigns = assign(assigns, filters: filters, card: card, reading: reading?)
 
     ~H"""
-    <PredictionCalibrationWidget.widget item={@item} card={@card} filters={@filters} />
+    <PredictionCalibrationWidget.widget item={@item} card={@card} filters={@filters} reading={@reading} />
     """
   end
 
   defp widget(%{item: %{kind: "prediction_list"} = item} = assigns) do
     filters = prediction_filters(assigns, item)
-
-    assigns = assign(assigns, filters: filters, card: prediction_card(assigns, item, filters))
+    {card, reading?} = prediction_card(assigns, item, filters)
+    assigns = assign(assigns, filters: filters, card: card, reading: reading?)
 
     ~H"""
-    <PredictionListWidget.widget item={@item} card={@card} filters={@filters} />
+    <PredictionListWidget.widget item={@item} card={@card} filters={@filters} reading={@reading} />
     """
   end
 
