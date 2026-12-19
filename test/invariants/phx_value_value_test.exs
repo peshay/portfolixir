@@ -31,6 +31,16 @@ defmodule Portfolixir.Invariants.PhxValueValueTest do
   # - No `phx-value-value` in any web template or LiveView.
   # - The check names the substitute (any other suffix, e.g.
   #   `phx-value-option`) so the fix is obvious from the failure.
+  # - The key is refused in every form that reaches the markup, not only
+  #   as a HEEx attribute: as a quoted string, so in a tuple of a dynamic
+  #   attribute list (`{"phx-value-value", value}`), in a keyword with a
+  #   quoted key (`"phx-value-value": value`) and in a script's
+  #   `setAttribute("phx-value-value", …)`. The name in prose, between
+  #   backticks, stays allowed. *Why:* the dashboard's prediction chips
+  #   built `{"phx-value-value", value}` in a helper, which the check's
+  #   `phx-value-value=` never saw, so every chip of „Kalibrierung“ and
+  #   „Alle Prognosen“ sent an empty value in a browser while the gate
+  #   said none could (Sprint 42 closing act, lens 2 F1).
 
   @roots ["lib/portfolixir_web"]
 
@@ -46,7 +56,7 @@ defmodule Portfolixir.Invariants.PhxValueValueTest do
         # The attribute, not the name in prose: the two call sites that
         # explain WHY the name is unusable must not trip the check that
         # enforces it.
-        |> Enum.filter(fn {line, _n} -> String.contains?(line, "phx-value-value=") end)
+        |> Enum.filter(fn {line, _n} -> clobbered_key?(line) end)
         |> Enum.map(fn {_line, n} -> "#{path}:#{n}" end)
       end)
 
@@ -60,4 +70,35 @@ defmodule Portfolixir.Invariants.PhxValueValueTest do
            #{Enum.join(offenders, "\n")}
            """
   end
+
+  # The gate's attack (story workflow, rule 5): each form the key reaches
+  # the markup in is refused, the name in prose and another suffix are
+  # not.
+  test "the check refuses the key as an attribute, a quoted string, a tuple and a keyword" do
+    for line <- [
+          ~S|<button phx-click="x" phx-value-value={@v}>|,
+          ~S|{"phx-value-value", value}|,
+          ~S|[{"phx-click", "x"}, {"phx-value-value", value}]|,
+          ~S|["phx-value-value": value]|,
+          ~S|{:"phx-value-value", value}|,
+          ~S|el.setAttribute("phx-value-value", "x");|
+        ] do
+      assert clobbered_key?(line), "not refused: " <> line
+    end
+
+    for line <- [
+          ~S|# `phx-value-value` on a button therefore always arrives empty --|,
+          ~S|overwrites a `phx-value-value` with the element's own DOM value, so|,
+          ~S|{"phx-value-choice", value}|,
+          ~S|<button phx-value-option={@v}>|
+        ] do
+      refute clobbered_key?(line), "refused: " <> line
+    end
+  end
+
+  # The key as markup or as a string that becomes markup: the HEEx
+  # attribute, or the name between double quotes (a tuple's or a keyword's
+  # key, an atom, a script's attribute name).
+  defp clobbered_key?(line),
+    do: String.contains?(line, ["phx-value-value=", ~s|"phx-value-value"|])
 end

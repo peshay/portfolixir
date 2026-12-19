@@ -502,21 +502,21 @@ defmodule PortfolixirWeb.DashboardPredictionWidgetsTest do
         "kind" => "prediction_list",
         "item" => "-3",
         "field" => "status",
-        "value" => "resolved"
+        "choice" => "resolved"
       })
 
       render_click(view, "prediction_filter", %{
         "kind" => "prediction_list",
         "item" => "",
         "field" => "status",
-        "value" => "won"
+        "choice" => "won"
       })
 
       render_click(view, "prediction_filter", %{
         "kind" => "prediction_list",
         "item" => "",
         "field" => "model",
-        "value" => "a\u0000b"
+        "choice" => "a\u0000b"
       })
 
       assert listed_ids(widget(doc(view), "prediction_list")) == api_ids(%{})
