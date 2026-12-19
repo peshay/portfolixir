@@ -159,8 +159,11 @@ defmodule PortfolixirWeb.ClassificationsLive do
   # list, brings the editor „Soll-Plan“'s heading into the window below the
   # sticky top bar and focuses it, as „Ziele bearbeiten →“ of „Allokation
   # und Drift“ asks; `?view=` beside it picks the plan as it always did.
-  # Opening writes nothing; any other value, or a tree without an editor
-  # (a built-in one), opens the page as it is.
+  # On a tree without an editor (a built-in one) it brings the note that
+  # says which door writes that tree's plan into the window instead and
+  # focuses it (Sprint 42 closing act, lens 2 F5): „Ziele bearbeiten →“
+  # leads there while the operator has no tree of their own. Opening
+  # writes nothing; any other value opens the page as it is.
   @impl true
   def handle_params(params, _uri, socket) do
     action = socket.assigns.live_action
@@ -177,6 +180,10 @@ defmodule PortfolixirWeb.ClassificationsLive do
 
   defp open_form(%{assigns: %{soll: %{}}} = socket, :show, :plan) do
     if connected?(socket), do: focus_into_view(socket, "soll-editor-heading"), else: socket
+  end
+
+  defp open_form(%{assigns: %{tree: %{editable: false}}} = socket, :show, :plan) do
+    if connected?(socket), do: focus_into_view(socket, "builtin-plan-note"), else: socket
   end
 
   defp open_form(socket, _action, _form), do: socket
@@ -406,8 +413,15 @@ defmodule PortfolixirWeb.ClassificationsLive do
 
         <%!-- #1532 (R-028): a built-in tree has no plan editor (pick
              J10 A); where it would stand, the page says which door
-             writes such a plan. --%>
-        <p :if={not @tree.editable} class="hint" data-role="builtin-plan-note">
+             writes such a plan. `form=plan` focuses it in the editor's
+             place (Sprint 42 closing act, lens 2 F5). --%>
+        <p
+          :if={not @tree.editable}
+          id="builtin-plan-note"
+          class="hint"
+          data-role="builtin-plan-note"
+          tabindex="-1"
+        >
           <%= ClassificationName.builtin_plan_note() %>
         </p>
 

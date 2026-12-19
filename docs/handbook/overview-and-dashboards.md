@@ -712,7 +712,7 @@ booking and no read changes with them.
   | Link | Widget | Opens |
   |---|---|---|
   | "New snapshot →" | Snapshot list; Snapshots with no snapshot yet | `/snapshots?form=new`: "New snapshot" unfolded, the name field focused |
-  | "Edit targets →" | Allocation and drift | `/classifications/<tree>?view=<view>&form=plan` (`view=total` for Everything): the editor "Target plan" for the widget's tree and view, its heading focused; with no plan yet it offers "Create plan" |
+  | "Edit targets →" | Allocation and drift | `/classifications/<tree>?view=<view>&form=plan` (`view=total` for Everything): the editor "Target plan" for the widget's tree and view, its heading focused; with no plan yet it offers "Create plan"; on a built-in tree, which has no editor, the note that a plan on it is written over the API or by the agent, focused |
   | "Record a statement →", "Record a new statement →" | Recorded statements; Tax-free trim budget's stale note | `/tax?form=statement&holder=…&year=…`: "Record a statement" unfolded for the widget's taxpayer and year, its first field focused |
   | "Record an allowance order →" | Recorded statements | `/tax?form=order&holder=…&year=…`: "Record an allowance order" unfolded, its first field focused |
   | "Edit statements →" | Recorded statements | `/tax?holder=…&year=…`, where a statement is corrected or deleted from its row's menu |

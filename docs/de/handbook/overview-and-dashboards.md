@@ -792,7 +792,7 @@ keine Lesung.
   | Link | Widget | Öffnet |
   |---|---|---|
   | „Neuer Snapshot →“ | Snapshot-Liste; Snapshots, solange es keinen Snapshot gibt | `/snapshots?form=new`: „Neuer Snapshot“ aufgeklappt, das Namensfeld im Fokus |
-  | „Ziele bearbeiten →“ | Allokation und Drift | `/classifications/<baum>?view=<ansicht>&form=plan` (`view=total` für Alles): den Editor „Soll-Plan“ für Baum und Ansicht des Widgets, seine Überschrift im Fokus; ohne Plan bietet er „Plan anlegen“ |
+  | „Ziele bearbeiten →“ | Allokation und Drift | `/classifications/<baum>?view=<ansicht>&form=plan` (`view=total` für Alles): den Editor „Soll-Plan“ für Baum und Ansicht des Widgets, seine Überschrift im Fokus; ohne Plan bietet er „Plan anlegen“; auf einem eingebauten Baum, der keinen Editor hat, den Hinweis, dass ein Plan darauf über die API oder vom Agenten geschrieben wird, im Fokus |
   | „Abrechnung erfassen →“, „Neue Abrechnung erfassen →“ | Erfasste Abrechnungen; der Hinweis des veralteten Verkaufsspielraums | `/tax?form=statement&holder=…&year=…`: „Abrechnung erfassen“ aufgeklappt für Person und Jahr des Widgets, sein erstes Feld im Fokus |
   | „Freistellungsauftrag hinterlegen →“ | Erfasste Abrechnungen | `/tax?form=order&holder=…&year=…`: „Freistellungsauftrag hinterlegen“ aufgeklappt, sein erstes Feld im Fokus |
   | „Abrechnungen bearbeiten →“ | Erfasste Abrechnungen | `/tax?holder=…&year=…`, wo eine Abrechnung im Menü ihrer Zeile korrigiert oder gelöscht wird |

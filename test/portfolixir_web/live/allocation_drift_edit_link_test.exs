@@ -152,6 +152,59 @@ defmodule PortfolixirWeb.AllocationDriftEditLinkTest do
     assert Targets.list_plans(w.portfolio.id, classification_id: w.tree.id) == []
   end
 
+  # User story (Sprint 42 closing act, lens 2 F5):
+  # As the operator whose drift is measured on a built-in tree, having
+  # made no tree of my own,
+  # I want „Ziele bearbeiten →“ to arrive where the page says how a plan on
+  # that tree is written,
+  # so that I do not land on a page with no editor and nothing in view
+  # that tells me why.
+  #
+  # Acceptance criteria:
+  # - With built-in trees only, the link leads to the built-in tree the
+  #   widget measures (`asset_class`), in its view, with `form=plan`.
+  # - That page holds no editor; it brings the note that names the API and
+  #   the agent (`#builtin-plan-note`, focusable by script) into the window
+  #   below the top bar and focuses it, and writes nothing.
+  test "on a built-in tree it arrives at the note that says how its plan is written",
+       %{conn: conn} do
+    world = base_world()
+    today = Clock.today()
+    alpha = create_security!(name: "Alpha Works", ticker: "ALW")
+    deposit!(world, "2000", Date.add(today, -40))
+    buy!(world, alpha, quantity: "10", price: "100", date: Date.add(today, -30))
+    put_quotes!(alpha, [{today, "100"}])
+
+    # The built-in trees, as the boot seeds them, and none of the operator's.
+    Classifications.ensure_builtins()
+    trees = Classifications.list_classifications()
+    assert trees != [] and Enum.all?(trees, & &1.built_in)
+    tree = Enum.find(Classifications.list_classifications(), &(&1.key == "asset_class"))
+
+    href = edit_href(conn, dashboard!(%{}))
+    assert href == "/classifications/#{tree.id}?view=total&form=plan"
+
+    {:ok, page, _html} = live(conn, href)
+    render_async(page)
+
+    refute has_element?(page, "#soll-editor")
+
+    assert has_element?(
+             page,
+             "#builtin-plan-note[tabindex='-1'][data-role='builtin-plan-note']",
+             "over the API or by the agent"
+           )
+
+    assert_push_event(page, "focus-into-view", %{id: "builtin-plan-note"})
+    assert Targets.list_plans(world.portfolio.id, classification_id: tree.id) == []
+
+    css = File.read!("priv/static/app.css")
+
+    assert css =~
+             ~r/
+#builtin-plan-note[,\s][^{]*\{\n  scroll-margin-top: calc\(var\(--topbar-height\)/
+  end
+
   test "an unknown form opens the classification's page as it is", %{conn: conn} do
     w = world!()
 
