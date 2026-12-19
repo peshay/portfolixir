@@ -319,6 +319,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TaxStatements do
   attr(:scope, :map, required: true, doc: "the widget's taxpayer and year, `TaxScope.t()`")
   attr(:card, :any, required: true, doc: "nil while the read runs, :error, or `read/2`'s answer")
 
+  attr(:kept, :map,
+    default: nil,
+    doc:
+      "the taxpayers and years of the answer the widget drew before, its switch's options while a switched read runs (`TaxScope.options/4`)"
+  )
+
   @doc """
   The widget „Erfasste Abrechnungen“: the page's list in its frame, the
   taxpayer and the year switched in its head, the page's two forms and
@@ -328,8 +334,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TaxStatements do
     assigns =
       assign(assigns,
         id: "dashboard-tax-statements" <> assigns.item.uid,
-        holders: switch_list(assigns.card, :holders, assigns.scope.holder),
-        years: switch_list(assigns.card, :years, assigns.scope.year)
+        holders: TaxScope.options(assigns.card, assigns.kept, :holders, assigns.scope.holder),
+        years: TaxScope.options(assigns.card, assigns.kept, :years, assigns.scope.year)
       )
 
     ~H"""
@@ -375,8 +381,4 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TaxStatements do
     </Widget.frame>
     """
   end
-
-  # The switch's options: the read's, else, while it runs, the scope's own.
-  defp switch_list(card, field, _own) when is_map(card), do: Map.fetch!(card, field)
-  defp switch_list(_card, _field, own), do: [own]
 end

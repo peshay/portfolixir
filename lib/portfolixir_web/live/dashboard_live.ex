@@ -1062,6 +1062,10 @@ defmodule PortfolixirWeb.DashboardLive do
         tax_scopes: %{},
         tax_default: nil,
         tax_budgets: %{},
+        # The taxpayers and years each tax widget's switch offered with
+        # the answer it drew before a switch, by its key: its options
+        # while the switched read runs (lens 1 F3 of the closing act).
+        tax_switches: %{},
         # --- S42 T1 end ---
         # --- S42 T2 begin ---
         # The statements by `%{holder, year}`.
@@ -1316,6 +1320,24 @@ defmodule PortfolixirWeb.DashboardLive do
   end
 
   defp switched_tax_scope(_scope, _params), do: nil
+
+  # The switch's options of the answer a tax widget draws, kept by its key
+  # before it switches; while that answer is still read, those kept before.
+  defp keep_tax_switch(switches, assigns, item) do
+    case tax_card(assigns, item) do
+      %{holders: holders, years: years} ->
+        Map.put(switches, tax_key(item), %{holders: holders, years: years})
+
+      _reading ->
+        switches
+    end
+  end
+
+  defp tax_card(assigns, %{kind: "tax_budget"} = item),
+    do: Map.get(assigns.tax_budgets, tax_scope(assigns, item))
+
+  defp tax_card(assigns, %{kind: "tax_statements"} = item),
+    do: Map.get(assigns.tax_statements, tax_scope(assigns, item))
 
   # --- S42 T1 end ---
 
@@ -2472,6 +2494,7 @@ defmodule PortfolixirWeb.DashboardLive do
          %{} = scope <- switched_tax_scope(tax_scope(socket.assigns, item), params) do
       {:noreply,
        socket
+       |> update(:tax_switches, &keep_tax_switch(&1, socket.assigns, item))
        |> update(:tax_scopes, &Map.put(&1, key, scope))
        |> start_widget_reads()}
     else
@@ -3627,6 +3650,7 @@ defmodule PortfolixirWeb.DashboardLive do
       :tax_scopes,
       :tax_default,
       :tax_budgets,
+      :tax_switches,
       # Sprint 42 T2.
       :tax_statements,
       :page_address
@@ -4309,7 +4333,14 @@ defmodule PortfolixirWeb.DashboardLive do
     assigns = assign(assigns, scope: scope, card: scope && Map.get(assigns.tax_budgets, scope))
 
     ~H"""
-    <TaxBudgetWidget.widget :if={@scope} item={@item} key={tax_key(@item)} scope={@scope} card={@card} />
+    <TaxBudgetWidget.widget
+      :if={@scope}
+      item={@item}
+      key={tax_key(@item)}
+      scope={@scope}
+      card={@card}
+      kept={@tax_switches[tax_key(@item)]}
+    />
     """
   end
 
@@ -4321,7 +4352,14 @@ defmodule PortfolixirWeb.DashboardLive do
       assign(assigns, scope: scope, card: scope && Map.get(assigns.tax_statements, scope))
 
     ~H"""
-    <TaxStatementsWidget.widget :if={@scope} item={@item} key={tax_key(@item)} scope={@scope} card={@card} />
+    <TaxStatementsWidget.widget
+      :if={@scope}
+      item={@item}
+      key={tax_key(@item)}
+      scope={@scope}
+      card={@card}
+      kept={@tax_switches[tax_key(@item)]}
+    />
     """
   end
 
