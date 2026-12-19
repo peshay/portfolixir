@@ -762,8 +762,12 @@ defmodule PortfolixirWeb.Browser.DashboardWidthsTest do
   #   fonts; at 700 px a figure dropped from the first full size that
   #   prints one: named against 393 px, in both fonts.
   test "the walk names a cut full size, a flat plot, a table beside its plot and a dropped figure",
-       %{base_url: base_url, starters: starters} do
-    result = run!(base_url, "full_attack", [], [], starters)
+       %{base_url: base_url} do
+    # „Überblick“ alone (`/`): every victim the attack picks stands on it,
+    # the full sizes of its sized tiles; the full walk still opens every
+    # starter's full sizes (Sprint 42, the browser job's time, as M2
+    # narrowed the sections attack).
+    result = run!(base_url, "full_attack", [], [], ["/"])
     assert result["ok"] == true, inspect(result)
     %{"victims" => victims, "errors" => errors} = result["caught"]
 
