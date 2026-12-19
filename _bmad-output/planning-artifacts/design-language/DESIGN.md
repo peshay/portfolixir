@@ -13575,6 +13575,10 @@ are open, none resolved.
   budget.
 - **In the narrow classes** the two controls wrap under the title as
   every section's switch does, each option a 44 px target.
+- **A lone taxpayer is no choice**: where the switch offers one, its
+  group carries `segmented-control--single` and its option is a pale chip
+  in the selected tint, so the accent stays with the year (board 01 ③;
+  the S42 closing act, lens 4 F5). The page's links keep the accent.
 
 ### A widget's own filters *(the predictions widgets; ADR-0062's amendment of 2026-12-17, point 4; board 01 ① A; the block `S42 P1`)*
 
@@ -13682,6 +13686,19 @@ statement's finding is its words alone.
 - **The body's two form links** are drawn as the foot's link is, in the
   accent and the weight 600, underlined on hover and focus, as board 01 ③
   draws them (the first slice found them in the text colour).
+- **„Neue Abrechnung erfassen →“ in the stale note is the warning's
+  own remedy**, drawn as every link in a data note is (`.data-note__body
+  a`): in the note's amber, underlined, on its own line under the text
+  in the note's actions (I1's anatomy: a remedy stands below the text,
+  outside the clamp). Board 01 ③ draws it inline in the accent. Kept (the
+  S42 closing act, lens 4 F5): every other link in a data note, in a
+  widget's body (the three of „Allokation“, „Datenhinweise“'s)
+  and on a page (the ledger checks, the bond strip, „Nicht zugeordnet“
+  on a classification), takes the note's ink; one accent link would make
+  this warning the odd one out, and recolouring them all is a house rule
+  for its own story. Only a foot's note (`.widget__foot
+  .data-note__actions a`) and a page's `.link-button` remedies draw the
+  accent.
 
 ### The gates
 

@@ -167,11 +167,19 @@ defmodule PortfolixirWeb.Dashboard.Widgets.TaxScope do
   end
 
   # On a dashboard: buttons in a group each, as „Wertentwicklung“'s level
-  # (Sprint 32 W1); the page's state, never stored.
+  # (Sprint 32 W1); the page's state, never stored. A lone taxpayer is no
+  # choice: `segmented-control--single` draws it as a pale chip beside the
+  # accent year, as board 01 ③ of Sprint 42 does (the S42 closing act,
+  # lens 4 F5).
   def switch(assigns) do
     ~H"""
     <div class="tax-scope-switch" data-role="tax-scope">
-      <div class="segmented-control" data-role="tax-holders" role="group" aria-label={gettext("Taxpayer")}>
+      <div
+        class={["segmented-control", match?([_], @holders) && "segmented-control--single"]}
+        data-role="tax-holders"
+        role="group"
+        aria-label={gettext("Taxpayer")}
+      >
         <button
           :for={holder <- @holders}
           type="button"
