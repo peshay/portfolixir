@@ -13665,6 +13665,16 @@ statement's finding is its words alone.
 - **„Alle Prognosen“' security is a 44 px target** under a 720 px
   dashboard, its name in its middle (P2); on the grid it is a line of
   text.
+- **„Alle Prognosen“ keeps the page's table on the grid from 820 px**
+  and turns to the section's rows under 820 px (`data-rows="wide"`, the
+  class of „Kalibrierung“'s groups; Sprint 41's table-then-rows rule);
+  board 01 ① A draws list rows at the desk too. A call's status pill
+  stays on one line (the S42 closing act, lens 4 F2: at 700 px „offen ·
+  noch 90 Tage“ broke into a pill of two lines). Rows under 820, not
+  440: with the pill whole the five columns need up to 625 px in Inter
+  („offen · wartet auf den Schlusskurs“), and the table scrolled
+  sideways in a 480 to 700 px window; as rows nothing does, at 390 to
+  1200 px.
 - **A statement in „Erfasste Abrechnungen“ draws no card** on a
   dashboard (T3, board 10 D „Eine Fläche“ of Sprint 32): no frame and no
   rounding, the statements parted by a hairline. The Tax page keeps its

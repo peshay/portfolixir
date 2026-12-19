@@ -22481,7 +22481,8 @@ a.widget__menu-option {
    ux-design-2026-12-17-sprint42/01 ① A). One content in every width
    class: the chips wrap under the title, never a sideways scroller; the
    cards, the bands and the groups and the list fit the tile, and under
-   440 px each table is the section's rows (the block „S41 N“). */
+   440 px each table is the section's rows, the groups and the list
+   under 820 px (the block „S41 N“). */
 .prediction-widget-filters {
   display: grid;
   gap: var(--space-2);
@@ -22573,6 +22574,15 @@ a.widget__menu-option {
 
 .dashboard-grid > .dashboard-widget.widget--row .prediction-list-table td.cell-name {
   min-width: 0;
+}
+
+/* A call's status pill is one pill, whole on its line (the S42 closing
+   act, lens 4 F2: at 700 px „offen · noch 90 Tage“ broke after „noch“
+   into a pill of two lines). With it whole the five columns need up to
+   625 px, so the list is the section's rows under 820 px
+   (`data-rows="wide"`). The page's table keeps its own rule. */
+.dashboard-grid > .dashboard-widget.widget--row .prediction-list-table [data-role="prediction-status"] {
+  white-space: nowrap;
 }
 
 /* Under 720 px two cards abreast, under 440 px one under another (board
