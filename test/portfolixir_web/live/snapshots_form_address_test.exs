@@ -30,6 +30,26 @@ defmodule PortfolixirWeb.SnapshotsFormAddressTest do
     Map.put(world, :snapshot, snapshot)
   end
 
+  # How a patch writes the history: `assert_patch/2` matches the client
+  # proxy's message on its address alone, and that message carries the
+  # patch's `kind` too (`:replace` for `push_patch(..., replace: true)`,
+  # `:push` otherwise), as the browser's LiveView client receives it.
+  defp patch_kind(view, to) do
+    %{proxy: {ref, topic, _}} = view
+    assert_receive {^ref, {:patch, ^topic, %{to: ^to, kind: kind}}}
+    kind
+  end
+
+  defp save_new!(view, name) do
+    view
+    |> form("#snapshot-create-form",
+      snapshot: %{name: name, as_of: Date.to_iso8601(Clock.today())}
+    )
+    |> render_submit()
+
+    Enum.find(Snapshots.list_snapshots(), &(&1.name == name))
+  end
+
   defp disclosure_open?(view) do
     view
     |> render()
@@ -104,6 +124,31 @@ defmodule PortfolixirWeb.SnapshotsFormAddressTest do
     assert [_, _] = Snapshots.list_snapshots()
     assert has_element?(view, "[data-role='snapshot-row'].is-selected", "Nach dem Umbau")
     refute disclosure_open?(view)
+  end
+
+  # User story (S42 closing act, UAT F-3):
+  # As the operator who saved a snapshot from `?form=new`,
+  # I want the browser's back to leave the page, not to reopen the empty
+  # form „Neuer Snapshot“ I just saved,
+  # so that the save is the end of the form's visit.
+  #
+  # Acceptance criteria:
+  # - A save from `/snapshots?form=new` patches to the new snapshot's
+  #   address, without `form`, replacing the form's address in the
+  #   history (`kind: :replace`).
+  # - A save from the disclosure opened by hand, on an address without
+  #   `form`, patches as before (`kind: :push`): the comparison it leaves
+  #   stays a step back.
+  test "a save from form=new replaces that address in the history", %{conn: conn} do
+    world = world!()
+
+    {:ok, view, _html} = live(conn, "/snapshots?form=new")
+    saved = save_new!(view, "Nach dem Umbau")
+    assert patch_kind(view, "/snapshots?snapshot=#{saved.id}") == :replace
+
+    {:ok, view, _html} = live(conn, "/snapshots?snapshot=#{world.snapshot.id}")
+    saved = save_new!(view, "Nach dem Ausbau")
+    assert patch_kind(view, "/snapshots?snapshot=#{saved.id}") == :push
   end
 
   test "an unknown form opens the page as it is", %{conn: conn} do

@@ -86,12 +86,17 @@ defmodule PortfolixirWeb.SnapshotsLive do
   # brought into the window below the sticky top bar and focused, as a
   # widget's „Neuer Snapshot →“ asks. Opening writes nothing; any other
   # value opens the page as it is, and an address without `form` leaves the
-  # disclosure as it stands.
+  # disclosure as it stands. A save leaves that address by a patch that
+  # replaces it in the history (`form_address?`): pushed, the first back
+  # reopened the empty form just saved (Sprint 42 closing act, UAT F-3).
   def handle_params(params, _uri, socket) do
+    form = form_param(params["form"])
+
     socket =
       socket
       |> assign(:row_menu_id, nil)
-      |> open_form(form_param(params["form"]))
+      |> assign(:form_address?, form != nil)
+      |> open_form(form)
 
     # An id no snapshot can carry reads as absent (#868): the newest opens.
     case LiveParam.id(params["snapshot"]) do
@@ -139,11 +144,15 @@ defmodule PortfolixirWeb.SnapshotsLive do
         # The form closes after a save, as the Tax page's does; the
         # address that opened it (`form=new`) is left by the patch, so
         # nothing else would close it (Sprint 42 closing act, lens 1 F2).
+        # From that address the patch replaces it in the history, so back
+        # leads where the link was followed from, not to the empty form
+        # again (UAT F-3); from the disclosure opened by hand it is pushed
+        # as before, and the comparison it leaves stays a step back.
         socket =
           socket
           |> assign(form_errors: nil, posted: nil, form_open?: false)
           |> load_snapshots()
-          |> push_patch(to: snapshot_path(snapshot.id))
+          |> push_patch(to: snapshot_path(snapshot.id), replace: socket.assigns.form_address?)
 
         {:noreply, socket}
 

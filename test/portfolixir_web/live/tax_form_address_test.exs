@@ -42,6 +42,29 @@ defmodule PortfolixirWeb.TaxFormAddressTest do
   defp counts,
     do: {Repo.aggregate(StatementSnapshot, :count), Repo.aggregate(AllowanceOrder, :count)}
 
+  # How a patch writes the history: `assert_patch/2` matches the client
+  # proxy's message on its address alone, and that message carries the
+  # patch's `kind` too (`:replace` for `push_patch(..., replace: true)`,
+  # `:push` otherwise), as the browser's LiveView client receives it.
+  defp patch_kind(view, to) do
+    %{proxy: {ref, topic, _}} = view
+    assert_receive {^ref, {:patch, ^topic, %{to: ^to, kind: kind}}}
+    kind
+  end
+
+  defp statement_params(year) do
+    %{
+      "statement" => %{
+        "institution" => "Beispielbank",
+        "tax_year" => Integer.to_string(year),
+        "as_of" => Date.to_iso8601(Clock.today()),
+        "taxable_income" => "80.00",
+        "allowance_granted" => "500.00",
+        "allowance_used" => "80.00"
+      }
+    }
+  end
+
   defp hidden?(view, id),
     do:
       view
@@ -181,9 +204,64 @@ defmodule PortfolixirWeb.TaxFormAddressTest do
     })
     |> render_submit()
 
-    assert_patch(view, "/tax?holder=Owner&year=#{year}")
+    assert patch_kind(view, "/tax?holder=Owner&year=#{year}") == :replace
     assert hidden?(view, "tax-order-panel")
     assert [%AllowanceOrder{institution: "Musterbank"}] = Repo.all(AllowanceOrder)
+  end
+
+  # User story (Sprint 42 closing act, UAT F-3):
+  # As the operator who saved a statement or an allowance order from the
+  # address a widget's link opened,
+  # I want the browser's back to leave the page, not to reopen the empty
+  # form I just saved,
+  # so that the save is the end of the form's visit.
+  #
+  # Acceptance criteria:
+  # - A save from `/tax?form=statement` or `/tax?form=order` patches to the
+  #   address without `form`, replacing the form's address in the history
+  #   (`kind: :replace`), so back leads where the link was followed from.
+  # - A save from a form opened by its button, on an address without
+  #   `form`, patches as before (`kind: :push`): no form address is left,
+  #   and an address it leaves for another scope stays a step back.
+  test "a save from a form's address replaces that address in the history", %{conn: conn} do
+    year = Clock.today().year - 1
+
+    {:ok, view, _html} = live(conn, "/tax?form=statement&holder=Owner&year=#{year}")
+
+    view |> form("#tax-statement-form", statement_params(year)) |> render_submit()
+
+    assert patch_kind(view, "/tax?holder=Owner&year=#{year}") == :replace
+    assert hidden?(view, "tax-statement-panel")
+
+    {:ok, view, _html} = live(conn, "/tax?form=order&holder=Owner&year=#{year}")
+
+    view
+    |> form("#tax-order-form", %{
+      "order" => %{"institution" => "Beispielbank", "amount_granted" => "500.00"}
+    })
+    |> render_submit()
+
+    assert patch_kind(view, "/tax?holder=Owner&year=#{year}") == :replace
+  end
+
+  test "a save from a form opened by its button patches as before", %{conn: conn} do
+    year = Clock.today().year - 1
+
+    {:ok, view, _html} = live(conn, "/tax?holder=Owner&year=#{year}")
+    view |> element("button[aria-controls='tax-statement-panel']") |> render_click()
+    view |> form("#tax-statement-form", statement_params(year)) |> render_submit()
+
+    assert patch_kind(view, "/tax?holder=Owner&year=#{year}") == :push
+
+    view |> element("button[aria-controls='tax-order-panel']") |> render_click()
+
+    view
+    |> form("#tax-order-form", %{
+      "order" => %{"institution" => "Beispielbank", "amount_granted" => "500.00"}
+    })
+    |> render_submit()
+
+    assert patch_kind(view, "/tax?holder=Owner&year=#{year}") == :push
   end
 
   test "an unknown form opens the page as it is", %{conn: conn} do

@@ -1141,7 +1141,9 @@ available over the [API and MCP](/integration/api-and-mcp.html).
 page with the **New snapshot** disclosure open and its name field
 brought into view and focused, the comparison still on the newest
 snapshot. Opening writes nothing; any other value of `form` opens the
-page as it is. **New snapshot →** on the widgets **Snapshot list** and,
+page as it is. A save leaves that address for the new snapshot's,
+replacing it in the browser's history, so back leads where the link was
+followed from, not to the empty form again. **New snapshot →** on the widgets **Snapshot list** and,
 while no snapshot exists, **Snapshots** leads there. Wealth's tab bar
 opens the dashboard **Snapshots**, which holds the comparison and the
 list as widgets; this page stays, as the form's page (see
