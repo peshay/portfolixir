@@ -221,7 +221,13 @@ defmodule PortfolixirWeb.TaxLive do
              tax_year: socket.assigns.tax_year,
              amount_granted: amount
            }) do
-      {:noreply, socket |> assign(order_errors: nil, order_form_open?: false) |> load_year()}
+      # As a statement's save: the patch leaves the address that opened the
+      # form (`form=order`) and re-reads the scope (Sprint 42 closing act,
+      # lens 2 F4).
+      {:noreply,
+       socket
+       |> assign(order_errors: nil, order_form_open?: false)
+       |> push_patch(to: TaxScope.path(socket.assigns.holder, socket.assigns.tax_year))}
     else
       # The order being replaced was deleted in the meantime (E25 S6, F49):
       # the panel says so (review round, R5).
