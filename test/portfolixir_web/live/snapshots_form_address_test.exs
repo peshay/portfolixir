@@ -80,6 +80,32 @@ defmodule PortfolixirWeb.SnapshotsFormAddressTest do
              ~r/\n#snapshot-create-name \{\n  scroll-margin-top: calc\(var\(--topbar-height\) \+ var\(--space-3\) \+ 2\.5rem\);/
   end
 
+  # User story (S42 closing act, lens 1 F2):
+  # As the operator who opened „Neuer Snapshot“ by `?form=new`,
+  # I want the form to close once the snapshot is saved, as the Tax
+  # page's form does after a save,
+  # so that the page shows the new snapshot's comparison, not the form
+  # again.
+  #
+  # Acceptance criteria:
+  # - After a valid save from `/snapshots?form=new` the disclosure „Neuer
+  #   Snapshot“ is closed, and the new snapshot is stored and compared.
+  test "a save from form=new closes the form", %{conn: conn} do
+    world!()
+    {:ok, view, _html} = live(conn, "/snapshots?form=new")
+    assert disclosure_open?(view)
+
+    view
+    |> form("#snapshot-create-form",
+      snapshot: %{name: "Nach dem Umbau", as_of: Date.to_iso8601(Clock.today())}
+    )
+    |> render_submit()
+
+    assert [_, _] = Snapshots.list_snapshots()
+    assert has_element?(view, "[data-role='snapshot-row'].is-selected", "Nach dem Umbau")
+    refute disclosure_open?(view)
+  end
+
   test "an unknown form opens the page as it is", %{conn: conn} do
     world!()
 

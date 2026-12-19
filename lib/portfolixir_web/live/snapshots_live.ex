@@ -135,9 +135,12 @@ defmodule PortfolixirWeb.SnapshotsLive do
 
     case Snapshots.create_snapshot(Actor.owner_ui(), attrs) do
       {:ok, snapshot} ->
+        # The form closes after a save, as the Tax page's does; the
+        # address that opened it (`form=new`) is left by the patch, so
+        # nothing else would close it (Sprint 42 closing act, lens 1 F2).
         socket =
           socket
-          |> assign(:form_errors, nil)
+          |> assign(form_errors: nil, form_open?: false)
           |> load_snapshots()
           |> push_patch(to: snapshot_path(snapshot.id))
 
