@@ -156,7 +156,9 @@ defmodule PortfolixirWeb.DashboardTaxWidgetsTest do
   # and year: the budget, its terms and the ceiling, the allowance used
   # of granted and the as-of date on the basis line, the institutions.
   defp assert_route_figures(printed, route) do
-    assert printed.value =~ money(route["tax_free_trim_budget"])
+    # The value's whole text, its figure and its currency: a match within
+    # it let „12,860.00“ pass for „2,860.00“ (S42 closing act, lens 1 F4).
+    assert printed.value == money(route["tax_free_trim_budget"]) <> " EUR"
     assert printed.figures["loss_pot_equities"] == money(route["loss_pot_equities"])
     assert printed.figures["allowance_remaining"] == money(route["allowance_remaining"])
     assert printed.figures["tax_free_trim_budget"] == money(route["tax_free_trim_budget"])
@@ -442,8 +444,11 @@ defmodule PortfolixirWeb.DashboardTaxWidgetsTest do
                    Enum.map_join(fields, " / ", &printed_sign(&1, statement[&1]))
         end
 
-        assert row |> Floki.find("[data-role='statement-budget']") |> text() =~
-                 money(statement["tax_free_trim_budget"])
+        # The whole sentence, so a wrong figure that ends in the right
+        # one („2,860.00“ for „0.00“) fails (S42 closing act, lens 1 F4).
+        assert row |> Floki.find("[data-role='statement-budget']") |> text() ==
+                 "Tax-free trim budget at this institution: " <>
+                   money(statement["tax_free_trim_budget"]) <> "."
       end
     end
 
