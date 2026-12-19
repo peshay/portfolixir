@@ -34,6 +34,11 @@
 //   not on the label's or the heading's box: a span that hides them is
 //   named; a text under 8 px high, or a field under 16 px, is drawn too
 //   small; ink too faint to read is caught by the ink check;
+// - and the walk trusts no name (Sprint 42 closing act, lens 3 F4): the
+//   target's selector names one element, a form's target is its form's
+//   first field (enabled, drawn, not hidden), the page stands at the
+//   link's address (path and query, after any redirect), and a label that
+//   matches more than one link in its widget is named;
 // - a link to an editor or a list: the heading (or the first element) of
 //   what its registered reason names holds the same, focus only where the
 //   page gives it.
@@ -54,7 +59,10 @@
 // heading and the label's own `::before` over its text; since lens 3 F3
 // the label's text in a span that is hidden, transparent or clear, the
 // heading's text in a hidden span or at 12 % black, the form at 11 %
-// opacity and the field scaled to 5 %.
+// opacity and the field scaled to 5 %; since lens 3 F4 a labelled field
+// put first in the form, a look-alike with the target's id first in the
+// page, the address changed after the arrival, and the link twice in its
+// widget.
 //
 // Prints one JSON object as its last line: {"ok": true, ...} or {"ok":
 // false, "error": "..."}; the exit status is 0 either way unless the
@@ -113,26 +121,43 @@ async function open(page, path) {
 }
 
 // The link on its dashboard: an <a> inside the widget of its kind whose
-// text is the label, drawn. `strip` (the attack) removes it first.
-async function findLink(page, link, strip) {
+// text is the label, drawn; {href} or {problem}. `strip` (the attack)
+// removes it first, `twin` (the attack „twin link“) puts it twice in its
+// widget. A label that matches more than one link in a widget is named
+// (Sprint 42 closing act, lens 3 F4): the walk would follow one of them
+// on trust.
+async function findLink(page, link, strip, twin = false) {
   return page.evaluate(
-    ({ kind, name, strip }) => {
-      const found = [...document.querySelectorAll(`[data-widget-kind="${kind}"] a[href]`)].filter(
-        (a) => a.textContent.replace(/\s+/g, " ").trim() === name && a.getClientRects().length > 0
-      );
+    ({ kind, name, strip, twin }) => {
+      const matching = () =>
+        [...document.querySelectorAll(`[data-widget-kind="${kind}"] a[href]`)].filter(
+          (a) => a.textContent.replace(/\s+/g, " ").trim() === name && a.getClientRects().length > 0
+        );
+      let found = matching();
       if (strip) found.forEach((a) => a.remove());
-      if (strip || found.length === 0) return null;
+      if (strip || found.length === 0) return { href: null };
+      if (twin) {
+        found[0].after(found[0].cloneNode(true));
+        found = matching();
+      }
+      const widgets = new Map();
+      for (const a of found) {
+        const widget = a.closest("[data-widget-kind]");
+        widgets.set(widget, (widgets.get(widget) || 0) + 1);
+      }
+      const most = Math.max(...widgets.values());
+      if (most > 1) return { href: null, problem: `„${name}“ matches ${most} links in its widget` };
       document.querySelectorAll("[data-walk-link]").forEach((a) => a.removeAttribute("data-walk-link"));
       found[0].setAttribute("data-walk-link", "");
-      return found[0].getAttribute("href");
+      return { href: found[0].getAttribute("href") };
     },
-    { kind: link.kind, name: link.name, strip: !!strip }
+    { kind: link.kind, name: link.name, strip: !!strip, twin }
   );
 }
 
 // What the page shows of the link's target, as a list of named problems
 // (none where it arrived). Runs in the page.
-function measure({ target, form, focus }) {
+function measure({ target, form, focus, href }) {
   const problems = [];
   // What the ink check (`inkProblems`) screenshots: each drawn thing's box
   // in the window and the node whose ink it hides to compare.
@@ -280,6 +305,28 @@ function measure({ target, form, focus }) {
 
   const el = document.querySelector(target);
   if (!el) return { problems: [`${target} is not on the page`], inks: [], font: null };
+  // Sprint 42 closing act, lens 3 F4: the target is the one element its
+  // selector names, the page stands at the link's address, and a form's
+  // target is its form's first field.
+  const all = document.querySelectorAll(target).length;
+  if (all > 1) problems.push(`${target}: ${all} elements match it`);
+  if (href) {
+    const address = (u) => u.pathname + "?" + [...new URLSearchParams(u.search)].map(([k, v]) => k + "=" + v).sort().join("&");
+    const want = new URL(href, location.href);
+    if (address(want) !== address(location)) {
+      problems.push(`the page is at ${location.pathname + location.search}, not at the link's address ${want.pathname + want.search}`);
+    }
+  }
+  if (form) {
+    const owner = el.form;
+    const first = owner
+      ? [...owner.elements].find(
+          (e) => /^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName) && e.type !== "hidden" && !e.disabled && e.getClientRects().length > 0 && e.checkVisibility({ visibilityProperty: true })
+        )
+      : null;
+    if (!owner) problems.push(`${target} stands in no form`);
+    else if (first !== el) problems.push(`${target} is not its form's first field (${describe(first)} is)`);
+  }
   problems.push(...check(target, el.getBoundingClientRect(), el, form ? 16 : 0));
   if (form) {
     ink(target, el.getBoundingClientRect(), el, "field");
@@ -412,9 +459,10 @@ async function inkProblems(page, scratch, inks) {
 const inkSeen = [];
 
 // Follows the link from its dashboard and answers what the walk names.
-async function followLink(page, link, { strip = false } = {}) {
+async function followLink(page, link, { strip = false, twin = false } = {}) {
   await open(page, link.dashboard);
-  const href = await findLink(page, link, strip);
+  const { href, problem } = await findLink(page, link, strip, twin);
+  if (problem) return { arrived: null, problems: [problem] };
   if (href === null) return { arrived: null, problems: [`„${link.name}“ is not found on its dashboard ${link.dashboard}`] };
   const before = page.url();
   try {
@@ -428,7 +476,9 @@ async function followLink(page, link, { strip = false } = {}) {
     const first = String(error && error.message).split("\n")[0];
     return { arrived: null, problems: [`„${link.name}“ (${href}) could not be followed: ${first}`] };
   }
-  return arrive(page, link);
+  // The page is held to the address the link names (Sprint 42 closing
+  // act, lens 3 F4), after any redirect.
+  return { href, ...(await arrive(page, { ...link, href })) };
 }
 
 // The arrived page once its loads have landed and its arrival has run
@@ -670,6 +720,31 @@ const ATTACKS = [
   },
   { name: "heading faint", heading: true, run: (target) => document.querySelector(target).style.setProperty("color", "rgba(0, 0, 0, 0.12)", "important") },
   { name: "form at 11 %", form: true, run: (target) => { const el = document.querySelector(target); (el.closest("form") || el).style.opacity = "0.11"; } },
+  // Sprint 42 closing act, lens 3 F4: another field first in the form, a
+  // look-alike with the same id first in the page, the address changed
+  // after the arrival.
+  {
+    name: "a field before it",
+    form: true,
+    run: (target) => {
+      const label = document.createElement("label");
+      label.textContent = "Weitere Angabe ";
+      const input = document.createElement("input");
+      input.name = "walk_extra";
+      label.appendChild(input);
+      document.querySelector(target).form.prepend(label);
+    }
+  },
+  {
+    name: "look-alike first",
+    form: true,
+    heading: true,
+    run: (target) => {
+      const el = document.querySelector(target);
+      document.querySelector("main, [data-phx-main]").prepend(el.cloneNode(true));
+    }
+  },
+  { name: "address changed", form: true, heading: true, run: () => history.replaceState(history.state, "", location.pathname) },
   {
     name: "field scaled to 5 %",
     form: true,
@@ -725,22 +800,28 @@ async function attack(page) {
       const baseline = await followLink(page, link);
       attacks.push({ attack: "none", link: link.name, width: size.name, problems: baseline.problems });
       if (baseline.problems.length > 0) continue;
+      const held = { ...link, href: baseline.href };
       for (const one of mine) {
-        // A fresh arrival at the same address for each attack.
-        await visit(page, page.url());
-        const fresh = await arrive(page, link);
+        // A fresh arrival at the same address for each attack (the one
+        // arrived at, not where an attack left the page).
+        await visit(page, baseline.arrived);
+        const fresh = await arrive(page, held);
         if (fresh.problems.length > 0) {
           attacks.push({ attack: one.name, link: link.name, width: size.name, problems: ["the reload did not arrive: " + fresh.problems.join("; ")] });
           continue;
         }
         await page.evaluate(one.run, link.target);
         await page.waitForTimeout(50);
-        const read = await readPage(page, link);
+        const read = await readPage(page, held);
         attacks.push({ attack: one.name, link: link.name, width: size.name, problems: read.problems });
       }
     }
     const stripped = await followLink(page, args.links[0], { strip: true });
     attacks.push({ attack: "stale", link: args.links[0].name, width: size.name, problems: stripped.problems });
+    if (size.width < 600) {
+      const twinned = await followLink(page, args.links[0], { twin: true });
+      attacks.push({ attack: "twin link", link: args.links[0].name, width: size.name, problems: twinned.problems });
+    }
   }
   return { attacks };
 }
