@@ -649,6 +649,52 @@ defmodule PortfolixirWeb.DashboardPredictionWidgetsTest do
       assert css =~ "/* --- S42 P1 begin --- */"
       assert css =~ ".prediction-widget-filters"
     end
+
+    # User story (the S42 closing act, lens 4, finding 1, S3):
+    # As the operator reading „Kalibrierung“ at 390 to 834 px,
+    # I want the Operator's row to draw no lone dash for the model it has
+    # none of,
+    # so that a pair always says something (DESIGN.md, 2026-12-16, „A
+    # section in the narrow classes“, item 3).
+    #
+    # Acceptance criteria:
+    # - In both widgets' tables, every pair or lead that reads nothing or
+    #   a dash alone is marked `data-none`, and every one marked reads
+    #   nothing or a dash alone; the Operator's model cell is one of them.
+    # - The desk table still reads the dash: the mark hides it only in
+    #   the section's row form.
+    test "a lone dash is marked data-none, the Operator's model among them", %{conn: conn} do
+      world()
+      page = conn |> open(dashboard!(@kinds)) |> doc()
+
+      for kind <- @kinds do
+        cells =
+          Floki.find(
+            widget(page, kind),
+            "table[data-rows] tbody td[data-label], table[data-rows] tbody td[data-lead]"
+          )
+
+        assert cells != [], kind
+
+        for cell <- cells do
+          empty = text(cell) in ["", "—"]
+          marked = Floki.attribute(cell, "data-none") != []
+
+          assert empty == marked,
+                 "#{kind}: a cell reading #{inspect(text(cell))}, data-none: #{marked}"
+        end
+      end
+
+      [operator_row] =
+        page
+        |> widget("prediction_calibration")
+        |> Floki.find(".prediction-groups-table tbody tr")
+        |> Enum.filter(&String.starts_with?(text(&1), "Operator"))
+
+      [model] = operator_row |> Floki.find("td") |> Enum.slice(1, 1)
+      assert text(model) == "—"
+      assert Floki.attribute(model, "data-none") != []
+    end
   end
 
   describe "the page" do
