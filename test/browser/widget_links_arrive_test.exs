@@ -268,6 +268,11 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
   #   overlay the pointer passes through (the page's, and the form's over
   #   its field alone), the heading under its own opaque `::after`, the
   #   label's text under the label's own `::before`.
+  # - The text read where its glyphs stand (lens 3 F3): the label's text in
+  #   a span that is hidden, transparent or clear and the heading's text in
+  #   a hidden span, named as not drawn or transparent; the heading at 12 %
+  #   black and the form at 11 % opacity, named as showing no ink; the
+  #   field scaled to 5 %, named as drawn too small.
   # - A link stripped from its dashboard is named as not found.
   test "a form or heading not shown, and a link not found, is named", %{
     base_url: base_url,
@@ -303,7 +308,16 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
       "overlaid" => "shows no ink",
       "field overlaid" => "shows no ink",
       "heading veiled" => "shows no ink",
-      "label veiled" => "shows no ink"
+      "label veiled" => "shows no ink",
+      # Sprint 42 closing act, lens 3 F3: the text hidden while its box
+      # stays, ink too faint to read, a field too small to see.
+      "label text in a hidden span" => "is not drawn (visibility: hidden",
+      "label text in a faded span" => "is transparent (opacity",
+      "label text in a clear span" => "is transparent (its text colour)",
+      "heading text hidden" => "is not drawn (visibility: hidden",
+      "heading faint" => "shows no ink",
+      "form at 11 %" => "shows no ink",
+      "field scaled to 5 %" => "is drawn too small"
     }
 
     for {width, victim} <- Map.keys(read) |> Enum.map(&{elem(&1, 2), elem(&1, 1)}) |> Enum.uniq() do
@@ -328,14 +342,15 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
       assert Enum.any?(problems, &(&1 =~ ~r/its label „.*“ (lies under the top bar|is covered)/))
     end
 
-    # Every attack ran. At 393 px: the form's fourteen (nine, and five
-    # since lens 3 F2), the disclosure on the snapshot form, the heading's
-    # ten (six, and four since lens 3 F2) and the stale link; at 1200 px,
+    # Every attack ran. At 393 px: the form's nineteen (nine, five since
+    # lens 3 F2 and five since F3), the disclosure on the snapshot form,
+    # the heading's twelve (six, four since F2 and two since F3) and the
+    # stale link; at 1200 px,
     # what the width changes: the top bar over the form, its label and
     # the heading, and the stale link (what hides an element hides it at
     # any width).
     assert cases |> Enum.uniq() |> Enum.sort() == expected |> Map.keys() |> Enum.sort()
-    assert length(cases) == 14 + 1 + 10 + 1 + (2 + 1 + 1)
+    assert length(cases) == 19 + 1 + 12 + 1 + (2 + 1 + 1)
   end
 
   # The walk follows every link the register excuses, and only those: a

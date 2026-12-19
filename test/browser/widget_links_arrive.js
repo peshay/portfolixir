@@ -29,6 +29,11 @@
 //   each box differs from one with its own ink hidden (`inkProblems`), so
 //   a filter, a mask, an overlay with `pointer-events: none` or a
 //   pseudo-element over it is named;
+// - the label's and the heading's text are read on the element that holds
+//   their glyphs, at their glyphs' box (Sprint 42 closing act, lens 3 F3),
+//   not on the label's or the heading's box: a span that hides them is
+//   named; a text under 8 px high, or a field under 16 px, is drawn too
+//   small; ink too faint to read is caught by the ink check;
 // - a link to an editor or a list: the heading (or the first element) of
 //   what its registered reason names holds the same, focus only where the
 //   page gives it.
@@ -46,7 +51,10 @@
 // since lens 3 F2 also a `filter: opacity(0)` and a transparent mask on
 // the form or the heading, an opaque overlay with `pointer-events: none`
 // over the page and over the field alone, an opaque `::after` over the
-// heading and the label's own `::before` over its text.
+// heading and the label's own `::before` over its text; since lens 3 F3
+// the label's text in a span that is hidden, transparent or clear, the
+// heading's text in a hidden span or at 12 % black, the form at 11 %
+// opacity and the field scaled to 5 %.
 //
 // Prints one JSON object as its last line: {"ok": true, ...} or {"ok":
 // false, "error": "..."}; the exit status is 0 either way unless the
@@ -161,8 +169,10 @@ function measure({ target, form, focus }) {
   const topLimit = top ? top.bottom : 0;
   const bottomLimit = tab ? tab.top : vh;
 
-  // One drawn thing: `rect` its box, `node` the element that draws it.
-  const check = (name, rect, node) => {
+  // One drawn thing: `rect` its box, `node` the element that draws it,
+  // `least` the height under which nobody reads it (Sprint 42 closing act,
+  // lens 3 F3: a field 16 px, a text 8 px).
+  const check = (name, rect, node, least = 0) => {
     const found = [];
     for (let n = node; n && n.nodeType === 1; n = n.parentElement) {
       const cs = getComputedStyle(n);
@@ -192,6 +202,7 @@ function measure({ target, form, focus }) {
       found.push(`${name} has no box (closed or empty)`);
       return found;
     }
+    if (rect.height < least) found.push(`${name} is drawn too small (${rect.height.toFixed(1)} px high, under ${least})`);
     const cs = getComputedStyle(node);
     if (cs.visibility !== "visible") found.push(`${name} is not drawn (visibility: ${cs.visibility})`);
     let opacity = 1;
@@ -246,12 +257,20 @@ function measure({ target, form, focus }) {
     window.__walkInk.push(node);
     inks.push({ name, kind, index: window.__walkInk.length - 1, clip: { x: Math.floor(left), y: Math.floor(topEdge), width: Math.ceil(right - Math.floor(left)), height: Math.ceil(bottom - Math.floor(topEdge)) } });
   };
-  // The first text node with words inside `root` and outside `skip`.
-  const firstText = (root, skip) => {
+  // The first text node with words inside `root` and outside `skip` that
+  // the page lays out (a text with a box, in no `display: none`: a
+  // toolbar's label for the phone alone is hidden at the desk, an icon's
+  // SVG <title> never drawn), or null; `{any: true}` the first with words.
+  const firstText = (root, skip, { any = false } = {}) => {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
       acceptNode: (t) => (t.textContent.trim() && !(skip && skip.contains(t)) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT)
     });
-    return walker.nextNode();
+    for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+      const range = document.createRange();
+      range.selectNodeContents(t);
+      if (any || (range.getClientRects().length > 0 && t.parentElement.checkVisibility())) return t;
+    }
+    return null;
   };
   const textRect = (text) => {
     const range = document.createRange();
@@ -261,13 +280,19 @@ function measure({ target, form, focus }) {
 
   const el = document.querySelector(target);
   if (!el) return { problems: [`${target} is not on the page`], inks: [], font: null };
-  problems.push(...check(target, el.getBoundingClientRect(), el));
+  problems.push(...check(target, el.getBoundingClientRect(), el, form ? 16 : 0));
   if (form) {
     ink(target, el.getBoundingClientRect(), el, "field");
   } else {
+    // The heading's text, not only its box (Sprint 42 closing act, lens 3
+    // F3): read where its glyphs stand, on the element that holds them.
     const words = firstText(el);
-    if (words) ink(`${target}'s text`, textRect(words), words, "text");
-    else ink(target, el.getBoundingClientRect(), el, "field");
+    if (words) {
+      problems.push(...check(`${target}'s text`, textRect(words), words.parentElement, 8));
+      ink(`${target}'s text`, textRect(words), words, "text");
+    } else {
+      ink(target, el.getBoundingClientRect(), el, "field");
+    }
   }
   if ((form || focus) && document.activeElement !== el) {
     problems.push(`${target} does not have the focus (it is on ${describe(document.activeElement)})`);
@@ -278,11 +303,16 @@ function measure({ target, form, focus }) {
       problems.push(`${target} has no label`);
     } else {
       const text = firstText(label, el);
-      if (!text) {
+      const words = firstText(label, el, { any: true });
+      if (!words) {
         problems.push(`${target}'s label holds no text`);
+      } else if (!text) {
+        problems.push(...check(`its label „${words.textContent.trim()}“`, textRect(words), words.parentElement, 8));
       } else {
         const name = `its label „${text.textContent.trim()}“`;
-        problems.push(...check(name, textRect(text), label));
+        // The element that holds the text, not the label's box (Sprint 42
+        // closing act, lens 3 F3).
+        problems.push(...check(name, textRect(text), text.parentElement, 8));
         ink(name, textRect(text), text, "text");
       }
     }
@@ -603,6 +633,50 @@ const ATTACKS = [
       const style = document.createElement("style");
       style.textContent = `[data-walk-veil] { position: relative !important; } [data-walk-veil]::before { content: ""; position: absolute; left: ${t.left - l.left - 2}px; top: ${t.top - l.top - 2}px; width: ${t.width + 4}px; height: ${t.height + 4}px; z-index: 1; background: ${ground(label)}; }`;
       document.head.appendChild(style);
+    }
+  },
+  // Sprint 42 closing act, lens 3 F3: the label's and the heading's text
+  // hidden while their boxes stay, ink too faint to read, a field too
+  // small to see.
+  ...[
+    ["label text in a hidden span", "visibility: hidden"],
+    ["label text in a faded span", "opacity: 0"],
+    ["label text in a clear span", "color: transparent"]
+  ].map(([name, css]) => ({
+    name,
+    form: true,
+    run: new Function(
+      "target",
+      `const el = document.querySelector(target);
+      const label = el.labels[0];
+      const walker = document.createTreeWalker(label, NodeFilter.SHOW_TEXT, { acceptNode: (t) => (t.textContent.trim() && !el.contains(t) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
+      const text = walker.nextNode();
+      const span = document.createElement("span");
+      span.style.cssText = "${css} !important";
+      text.parentNode.insertBefore(span, text);
+      span.appendChild(text);`
+    )
+  })),
+  {
+    name: "heading text hidden",
+    heading: true,
+    run: (target) => {
+      const el = document.querySelector(target);
+      const span = document.createElement("span");
+      span.style.setProperty("visibility", "hidden", "important");
+      while (el.firstChild) span.appendChild(el.firstChild);
+      el.appendChild(span);
+    }
+  },
+  { name: "heading faint", heading: true, run: (target) => document.querySelector(target).style.setProperty("color", "rgba(0, 0, 0, 0.12)", "important") },
+  { name: "form at 11 %", form: true, run: (target) => { const el = document.querySelector(target); (el.closest("form") || el).style.opacity = "0.11"; } },
+  {
+    name: "field scaled to 5 %",
+    form: true,
+    run: (target) => {
+      const el = document.querySelector(target);
+      el.style.transformOrigin = "0 0";
+      el.style.transform = "scale(0.05)";
     }
   }
 ];
