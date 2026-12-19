@@ -624,8 +624,8 @@ msgstr ""
 #: lib/portfolixir_web/live/securities_live.ex:2174
 #: lib/portfolixir_web/live/securities_live.ex:2197
 #: lib/portfolixir_web/live/securities_live.ex:2200
-#: lib/portfolixir_web/live/tax_live.ex:417
-#: lib/portfolixir_web/live/tax_live.ex:600
+#: lib/portfolixir_web/live/tax_live.ex:418
+#: lib/portfolixir_web/live/tax_live.ex:601
 #, elixir-autogen, elixir-format
 msgid "Note"
 msgstr ""
@@ -1089,7 +1089,7 @@ msgstr ""
 #: lib/portfolixir_web/live/securities_live.ex:1387
 #: lib/portfolixir_web/live/securities_live.ex:2215
 #: lib/portfolixir_web/live/securities_live.ex:3569
-#: lib/portfolixir_web/live/tax_live.ex:613
+#: lib/portfolixir_web/live/tax_live.ex:614
 #: lib/portfolixir_web/live/transaction_management_live.ex:2730
 #: lib/portfolixir_web/live/transaction_management_live.ex:3351
 #: lib/portfolixir_web/live/transaction_management_live.ex:3656
@@ -1136,8 +1136,8 @@ msgstr ""
 #: lib/portfolixir_web/live/risk/crash_section.ex:1315
 #: lib/portfolixir_web/live/securities/row_context_menu.ex:191
 #: lib/portfolixir_web/live/snapshots_live.ex:439
-#: lib/portfolixir_web/live/tax_live.ex:738
-#: lib/portfolixir_web/live/tax_live.ex:762
+#: lib/portfolixir_web/live/tax_live.ex:753
+#: lib/portfolixir_web/live/tax_live.ex:777
 #, elixir-autogen, elixir-format
 msgid "Delete"
 msgstr ""
@@ -1787,7 +1787,7 @@ msgstr ""
 
 #: lib/portfolixir_web/components/app_shell.ex:581
 #: lib/portfolixir_web/live/income_live.ex:1402
-#: lib/portfolixir_web/live/tax_live.ex:457
+#: lib/portfolixir_web/live/tax_live.ex:458
 #: lib/portfolixir_web/transaction_kind_label.ex:24
 #, elixir-autogen, elixir-format
 msgid "Tax"
@@ -4454,8 +4454,8 @@ msgstr ""
 msgid "Allowance used"
 msgstr ""
 
-#: lib/portfolixir_web/live/tax_live.ex:412
-#: lib/portfolixir_web/live/tax_live.ex:630
+#: lib/portfolixir_web/live/tax_live.ex:413
+#: lib/portfolixir_web/live/tax_live.ex:645
 #, elixir-autogen, elixir-format
 msgid "Amount granted"
 msgstr ""
@@ -4480,17 +4480,17 @@ msgstr ""
 msgid "Configured allowance orders total %{recorded} against the %{expected} ceiling for this year — %{gap} above. Redistribute the orders with the banks."
 msgstr ""
 
-#: lib/portfolixir_web/live/tax_live.ex:727
+#: lib/portfolixir_web/live/tax_live.ex:742
 #, elixir-autogen, elixir-format
 msgid "Correct"
 msgstr ""
 
-#: lib/portfolixir_web/live/tax_live.ex:495
+#: lib/portfolixir_web/live/tax_live.ex:496
 #, elixir-autogen, elixir-format
 msgid "Correct statement"
 msgstr ""
 
-#: lib/portfolixir_web/live/tax_live.ex:735
+#: lib/portfolixir_web/live/tax_live.ex:750
 #, elixir-autogen, elixir-format
 msgid "Delete this recorded statement?"
 msgstr ""
@@ -4510,9 +4510,9 @@ msgstr ""
 msgid "Incomplete: no statement recorded for %{institutions}. The total covers the listed institutions only."
 msgstr ""
 
-#: lib/portfolixir_web/live/tax_live.ex:414
-#: lib/portfolixir_web/live/tax_live.ex:545
-#: lib/portfolixir_web/live/tax_live.ex:626
+#: lib/portfolixir_web/live/tax_live.ex:415
+#: lib/portfolixir_web/live/tax_live.ex:546
+#: lib/portfolixir_web/live/tax_live.ex:641
 #, elixir-autogen, elixir-format
 msgid "Institution"
 msgstr ""
@@ -4548,27 +4548,27 @@ msgstr ""
 msgid "Owner"
 msgstr ""
 
-#: lib/portfolixir_web/live/tax_live.ex:495
+#: lib/portfolixir_web/live/tax_live.ex:496
 #, elixir-autogen, elixir-format
 msgid "Record a statement"
 msgstr ""
 
-#: lib/portfolixir_web/live/tax_live.ex:633
+#: lib/portfolixir_web/live/tax_live.ex:648
 #, elixir-autogen, elixir-format
 msgid "Record order"
 msgstr ""
 
-#: lib/portfolixir_web/live/tax_live.ex:610
+#: lib/portfolixir_web/live/tax_live.ex:611
 #, elixir-autogen, elixir-format
 msgid "Record statement"
 msgstr ""
 
-#: lib/portfolixir_web/live/tax_live.ex:169
+#: lib/portfolixir_web/live/tax_live.ex:170
 #, elixir-autogen, elixir-format
 msgid "This statement no longer exists: it was deleted after the form opened, so the correction was not saved. Record it again if it should stay."
 msgstr ""
 
-#: lib/portfolixir_web/live/tax_live.ex:239
+#: lib/portfolixir_web/live/tax_live.ex:240
 #, elixir-autogen, elixir-format
 msgid "This allowance order no longer exists: it was deleted while the new one was recorded, so nothing was saved. Record it again."
 msgstr ""
@@ -4578,17 +4578,17 @@ msgstr ""
 msgid "This security no longer exists: it was deleted after the dialog opened, so nothing was saved."
 msgstr ""
 
-#: lib/portfolixir_web/live/tax_live.ex:458
+#: lib/portfolixir_web/live/tax_live.ex:459
 #, elixir-autogen, elixir-format
 msgid "Recorded broker tax statements"
 msgstr ""
 
-#: lib/portfolixir_web/live/tax_live.ex:483
+#: lib/portfolixir_web/live/tax_live.ex:484
 #, elixir-autogen, elixir-format
 msgid "Recorded statements"
 msgstr ""
 
-#: lib/portfolixir_web/live/tax_live.ex:610
+#: lib/portfolixir_web/live/tax_live.ex:611
 #, elixir-autogen, elixir-format
 msgid "Save correction"
 msgstr ""
@@ -4603,22 +4603,22 @@ msgstr ""
 msgid "Solidarity surcharge withheld"
 msgstr ""
 
-#: lib/portfolixir_web/live/tax_live.ex:416
-#: lib/portfolixir_web/live/tax_live.ex:556
+#: lib/portfolixir_web/live/tax_live.ex:417
+#: lib/portfolixir_web/live/tax_live.ex:557
 #, elixir-autogen, elixir-format
 msgid "Statement date"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/tax_scope.ex:157
 #: lib/portfolixir_web/live/dashboard/widgets/tax_scope.ex:193
-#: lib/portfolixir_web/live/tax_live.ex:415
-#: lib/portfolixir_web/live/tax_live.ex:534
+#: lib/portfolixir_web/live/tax_live.ex:416
+#: lib/portfolixir_web/live/tax_live.ex:535
 #, elixir-autogen, elixir-format
 msgid "Tax year"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/tax_budget.ex:126
-#: lib/portfolixir_web/live/tax_live.ex:465
+#: lib/portfolixir_web/live/tax_live.ex:466
 #, elixir-autogen, elixir-format
 msgid "Tax-free trim budget"
 msgstr ""
@@ -4635,13 +4635,13 @@ msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/tax_scope.ex:149
 #: lib/portfolixir_web/live/dashboard/widgets/tax_scope.ex:181
-#: lib/portfolixir_web/live/tax_live.ex:413
-#: lib/portfolixir_web/live/tax_live.ex:518
+#: lib/portfolixir_web/live/tax_live.ex:414
+#: lib/portfolixir_web/live/tax_live.ex:519
 #, elixir-autogen, elixir-format
 msgid "Taxpayer"
 msgstr ""
 
-#: lib/portfolixir_web/live/tax_live.ex:680
+#: lib/portfolixir_web/live/tax_live.ex:695
 #, elixir-autogen, elixir-format
 msgid "What was instructed per institution, for comparison against what the bank applied."
 msgstr ""
@@ -5898,7 +5898,7 @@ msgstr ""
 msgid "Continue"
 msgstr ""
 
-#: lib/portfolixir_web/live/tax_live.ex:759
+#: lib/portfolixir_web/live/tax_live.ex:774
 #, elixir-autogen, elixir-format
 msgid "Delete this allowance order?"
 msgstr ""
@@ -6228,17 +6228,17 @@ msgctxt "price freshness"
 msgid "stale"
 msgstr ""
 
-#: lib/portfolixir_web/live/tax_live.ex:578
+#: lib/portfolixir_web/live/tax_live.ex:579
 #, elixir-autogen, elixir-format
 msgid "A loss pot is the volume of loss available for offsetting."
 msgstr ""
 
-#: lib/portfolixir_web/live/tax_live.ex:576
+#: lib/portfolixir_web/live/tax_live.ex:577
 #, elixir-autogen, elixir-format
 msgid "About loss pots"
 msgstr ""
 
-#: lib/portfolixir_web/live/tax_live.ex:654
+#: lib/portfolixir_web/live/tax_live.ex:669
 #, elixir-autogen, elixir-format
 msgid "Adjust the allowance orders"
 msgstr ""
@@ -6253,17 +6253,17 @@ msgstr ""
 msgid "Allowance granted / used"
 msgstr ""
 
-#: lib/portfolixir_web/live/tax_live.ex:751
+#: lib/portfolixir_web/live/tax_live.ex:766
 #, elixir-autogen, elixir-format
 msgid "Allowance order actions"
 msgstr ""
 
-#: lib/portfolixir_web/live/tax_live.ex:583
+#: lib/portfolixir_web/live/tax_live.ex:584
 #, elixir-autogen, elixir-format
 msgid "Amounts without their sign; an empty field counts as zero."
 msgstr ""
 
-#: lib/portfolixir_web/live/tax_live.ex:663
+#: lib/portfolixir_web/live/tax_live.ex:678
 #, elixir-autogen, elixir-format
 msgid "Check against the statement"
 msgstr ""
@@ -6273,12 +6273,12 @@ msgstr ""
 msgid "Composition"
 msgstr ""
 
-#: lib/portfolixir_web/live/tax_live.ex:677
+#: lib/portfolixir_web/live/tax_live.ex:692
 #, elixir-autogen, elixir-format
 msgid "Configured allowance orders"
 msgstr ""
 
-#: lib/portfolixir_web/live/tax_live.ex:574
+#: lib/portfolixir_web/live/tax_live.ex:575
 #, elixir-autogen, elixir-format
 msgid "Figures on the statement"
 msgstr ""
@@ -6298,7 +6298,7 @@ msgstr ""
 msgid "Record a new statement"
 msgstr ""
 
-#: lib/portfolixir_web/live/tax_live.ex:506
+#: lib/portfolixir_web/live/tax_live.ex:507
 #, elixir-autogen, elixir-format
 msgid "Record an allowance order"
 msgstr ""
@@ -6308,7 +6308,7 @@ msgstr ""
 msgid "Remaining allowance"
 msgstr ""
 
-#: lib/portfolixir_web/live/tax_live.ex:717
+#: lib/portfolixir_web/live/tax_live.ex:732
 #, elixir-autogen, elixir-format
 msgid "Statement actions"
 msgstr ""
@@ -6333,7 +6333,7 @@ msgstr ""
 msgid "Withheld: capital-gains tax / solidarity surcharge / church tax"
 msgstr ""
 
-#: lib/portfolixir_web/live/tax_live.ex:442
+#: lib/portfolixir_web/live/tax_live.ex:443
 #, elixir-autogen, elixir-format
 msgid "none configured"
 msgstr ""
@@ -12406,8 +12406,8 @@ msgstr ""
 msgid "Named by:"
 msgstr ""
 
-#: lib/portfolixir_web/live/tax_live.ex:448
-#: lib/portfolixir_web/live/tax_live.ex:686
+#: lib/portfolixir_web/live/tax_live.ex:449
+#: lib/portfolixir_web/live/tax_live.ex:701
 #, elixir-autogen, elixir-format
 msgid "Allowance order by:"
 msgstr ""
@@ -12433,7 +12433,7 @@ msgstr ""
 msgid "corrected"
 msgstr ""
 
-#: lib/portfolixir_web/live/tax_live.ex:418
+#: lib/portfolixir_web/live/tax_live.ex:419
 #, elixir-autogen, elixir-format
 msgid "Church tax rate"
 msgstr ""
@@ -21196,4 +21196,9 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/widgets/prediction_calibration.ex:571
 #, elixir-autogen, elixir-format
 msgid "figures of the previous filter · loading"
+msgstr ""
+
+#: lib/portfolixir_web/live/tax_live.ex:633
+#, elixir-autogen, elixir-format
+msgid "For %{holder} · tax year %{year}"
 msgstr ""

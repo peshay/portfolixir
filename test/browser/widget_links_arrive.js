@@ -39,6 +39,10 @@
 //   first field (enabled, drawn, not hidden), the page stands at the
 //   link's address (path and query, after any redirect), and a label that
 //   matches more than one link in its widget is named;
+// - a form that names its scope in a line of its own (`beside`, the
+//   allowance-order form's „Für … · Steuerjahr …“; Sprint 42 closing act,
+//   UAT F-1): that line holds the same, focus aside, so the operator reads
+//   for whom and which year the form stores without scrolling;
 // - a link to an editor or a list: the heading (or the first element) of
 //   what its registered reason names holds the same, focus only where the
 //   page gives it.
@@ -157,7 +161,7 @@ async function findLink(page, link, strip, twin = false) {
 
 // What the page shows of the link's target, as a list of named problems
 // (none where it arrived). Runs in the page.
-function measure({ target, form, focus, href }) {
+function measure({ target, form, focus, href, beside }) {
   const problems = [];
   // What the ink check (`inkProblems`) screenshots: each drawn thing's box
   // in the window and the node whose ink it hides to compare.
@@ -362,6 +366,20 @@ function measure({ target, form, focus, href }) {
         problems.push(...check(name, textRect(text), text.parentElement, 8));
         ink(name, textRect(text), text, "text");
       }
+    }
+  }
+  if (beside) {
+    // The line the form names its scope by (UAT F-1): its whole box, which
+    // may wrap, in the window and drawn, its first words in the pixels.
+    const line = document.querySelector(beside);
+    const words = line && firstText(line, null);
+    if (!line) {
+      problems.push(`${beside} is not on the page`);
+    } else if (!words) {
+      problems.push(`${beside} holds no drawn text`);
+    } else {
+      problems.push(...check(beside, line.getBoundingClientRect(), line, 8));
+      ink(`${beside}'s text`, textRect(words), words, "text");
     }
   }
   return { problems, inks, font: getComputedStyle(document.body).fontFamily.split(",")[0].replace(/["']/g, "").trim() };

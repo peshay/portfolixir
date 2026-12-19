@@ -47,6 +47,7 @@ defmodule PortfolixirWeb.TaxLive do
   alias PortfolixirWeb.FieldLabel
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.LiveParam
+  alias PortfolixirWeb.StoredText
 
   @impl true
   def mount(_params, _session, socket) do
@@ -622,6 +623,20 @@ defmodule PortfolixirWeb.TaxLive do
             </AppShell.data_note>
 
             <form id="tax-order-form" phx-submit="put_allowance_order" class="tax-order-form">
+              <%!-- The order is stored under the scope's taxpayer and year,
+                   which the form names in its own block: on a phone the
+                   scope switch lies above the window when the form opens
+                   (Sprint 42 closing act, UAT F-1). Text, not a field: the
+                   institution stays the form's first field. --%>
+              <p id="tax-order-scope" class="tax-order-form__scope">
+                <%= StoredText.isolate(
+                  gettext("For %{holder} · tax year %{year}",
+                    holder: StoredText.slot(:holder),
+                    year: @tax_year
+                  ),
+                  holder: @holder
+                ) %>
+              </p>
               <label>
                 <%= gettext("Institution") %>
                 <input type="text" id="tax-order-institution" name="order[institution]" required />

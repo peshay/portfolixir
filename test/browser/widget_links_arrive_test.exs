@@ -49,8 +49,9 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
 
   # Each link the register excuses: the German label the operator clicks,
   # the register's file and msgids, the starter and the kind that hold it,
-  # and what it arrives at: a form's first field (`form: true`), or the
-  # heading or first element of the editor or list its reason names.
+  # and what it arrives at: a form's first field (`form: true`), with the
+  # line the form names its scope by (`beside`), or the heading or first
+  # element of the editor or list its reason names.
   # `state: :no_snapshot` follows it once the seed's snapshot is deleted.
   @links [
     %{
@@ -152,7 +153,11 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
       starter: "taxes",
       kind: "tax_statements",
       target: "#tax-order-institution",
-      form: true
+      form: true,
+      # The line that names the taxpayer and the year the order is stored
+      # under, in the window with the field (Sprint 42 closing act, UAT
+      # F-1).
+      beside: "#tax-order-scope"
     },
     %{
       name: "Abrechnungen bearbeiten →",
@@ -290,7 +295,11 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
     victims = [
       link(links, "Abrechnung erfassen →"),
       link(links, "Neuer Snapshot →", "snapshot_list") |> Map.put(:attacks, ["closed"]),
-      link(links, "Ziele bearbeiten →")
+      link(links, "Ziele bearbeiten →"),
+      # The allowance-order form's scope line (UAT F-1), pushed above the
+      # window with the label.
+      link(links, "Freistellungsauftrag hinterlegen →")
+      |> Map.put(:attacks, ["label under the top bar"])
     ]
 
     result = run!(base_url, "attack", victims)
@@ -357,15 +366,27 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
       assert Enum.any?(problems, &(&1 =~ ~r/its label „.*“ (lies under the top bar|is covered)/))
     end
 
+    # The scope line goes with the label (Sprint 42 closing act, UAT F-1).
+    for {{"label under the top bar", "Freistellungsauftrag hinterlegen →", width}, problems} <-
+          read do
+      assert Enum.any?(
+               problems,
+               &(&1 =~
+                   ~r/^#tax-order-scope (lies under the top bar|lies (partly )?outside the window|is covered)/)
+             ),
+             "the scope line at #{width} px: #{inspect(problems)}"
+    end
+
     # Every attack ran. At 393 px: the form's twenty-two (nine, five since
     # lens 3 F2, five since F3 and three since F4), the disclosure on the
     # snapshot form, the heading's fourteen (six, four since F2, two since
     # F3 and two since F4), the stale link and the twin link (F4); at
     # 1200 px, what the width changes: the top bar over the form, its
     # label and the heading, and the stale link (what hides an element
-    # hides it at any width).
+    # hides it at any width); and the allowance-order form's label pushed
+    # under the top bar at both widths (UAT F-1).
     assert cases |> Enum.uniq() |> Enum.sort() == expected |> Map.keys() |> Enum.sort()
-    assert length(cases) == 22 + 1 + 14 + 1 + 1 + (2 + 1 + 1)
+    assert length(cases) == 22 + 1 + 14 + 1 + 1 + (2 + 1 + 1) + 2
   end
 
   # The walk follows every link the register excuses, and only those: a
@@ -457,7 +478,7 @@ defmodule PortfolixirWeb.Browser.WidgetLinksArriveTest do
   defp run!(base_url, mode, links) do
     payload =
       Enum.map(links, fn link ->
-        Map.take(link, [:name, :kind, :dashboard, :target, :form, :focus, :attacks])
+        Map.take(link, [:name, :kind, :dashboard, :target, :form, :focus, :beside, :attacks])
       end)
 
     {output, status} =

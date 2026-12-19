@@ -187,7 +187,11 @@ catalogue](/guides/widgets.html#tax-free-trim-budget)).
   statement" and `/tax?form=order` opens "Record an allowance order",
   each for the `holder` and `year` the address names, with the form's
   first field brought into view below the top bar and focused. Opening
-  writes nothing; any other value of `form` opens the page as it is.
+  writes nothing; any other value of `form` opens the page as it is. The
+  allowance-order form names the taxpayer and the tax year it stores the
+  order under in a line above its fields ("For Owner · tax year 2025"),
+  in the window with the first field, since on a phone the switch above
+  lies out of it.
 - **The widgets' links use it**: "Record a statement →" and "Record an
   allowance order →" under the head of "Recorded statements", and "Record
   a new statement →" in the budget's stale note, open the form for the

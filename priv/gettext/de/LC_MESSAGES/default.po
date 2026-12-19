@@ -624,8 +624,8 @@ msgstr "Noch keine Wertpapiere — auf + klicken, um eines anzulegen."
 #: lib/portfolixir_web/live/securities_live.ex:2174
 #: lib/portfolixir_web/live/securities_live.ex:2197
 #: lib/portfolixir_web/live/securities_live.ex:2200
-#: lib/portfolixir_web/live/tax_live.ex:417
-#: lib/portfolixir_web/live/tax_live.ex:600
+#: lib/portfolixir_web/live/tax_live.ex:418
+#: lib/portfolixir_web/live/tax_live.ex:601
 #, elixir-autogen, elixir-format
 msgid "Note"
 msgstr "Notiz"
@@ -1089,7 +1089,7 @@ msgstr "Kurse"
 #: lib/portfolixir_web/live/securities_live.ex:1387
 #: lib/portfolixir_web/live/securities_live.ex:2215
 #: lib/portfolixir_web/live/securities_live.ex:3569
-#: lib/portfolixir_web/live/tax_live.ex:613
+#: lib/portfolixir_web/live/tax_live.ex:614
 #: lib/portfolixir_web/live/transaction_management_live.ex:2730
 #: lib/portfolixir_web/live/transaction_management_live.ex:3351
 #: lib/portfolixir_web/live/transaction_management_live.ex:3656
@@ -1136,8 +1136,8 @@ msgstr "Status konnte nicht geändert werden."
 #: lib/portfolixir_web/live/risk/crash_section.ex:1315
 #: lib/portfolixir_web/live/securities/row_context_menu.ex:191
 #: lib/portfolixir_web/live/snapshots_live.ex:439
-#: lib/portfolixir_web/live/tax_live.ex:738
-#: lib/portfolixir_web/live/tax_live.ex:762
+#: lib/portfolixir_web/live/tax_live.ex:753
+#: lib/portfolixir_web/live/tax_live.ex:777
 #, elixir-autogen, elixir-format
 msgid "Delete"
 msgstr "Löschen"
@@ -1787,7 +1787,7 @@ msgstr "Gebühren"
 
 #: lib/portfolixir_web/components/app_shell.ex:581
 #: lib/portfolixir_web/live/income_live.ex:1402
-#: lib/portfolixir_web/live/tax_live.ex:457
+#: lib/portfolixir_web/live/tax_live.ex:458
 #: lib/portfolixir_web/transaction_kind_label.ex:24
 #, elixir-autogen, elixir-format
 msgid "Tax"
@@ -4455,8 +4455,8 @@ msgstr "Freistellungsauftrag erteilt %{recorded} gegen %{expected} hinterlegt f�
 msgid "Allowance used"
 msgstr "Freistellungsauftrag verbraucht"
 
-#: lib/portfolixir_web/live/tax_live.ex:412
-#: lib/portfolixir_web/live/tax_live.ex:630
+#: lib/portfolixir_web/live/tax_live.ex:413
+#: lib/portfolixir_web/live/tax_live.ex:645
 #, elixir-autogen, elixir-format
 msgid "Amount granted"
 msgstr "Betrag"
@@ -4481,17 +4481,17 @@ msgstr "Abgeführte Kirchensteuer"
 msgid "Configured allowance orders total %{recorded} against the %{expected} ceiling for this year — %{gap} above. Redistribute the orders with the banks."
 msgstr "Hinterlegte Freistellungsaufträge summieren sich auf %{recorded} gegen den Höchstbetrag %{expected} dieses Jahres — %{gap} darüber. Aufträge mit den Banken neu verteilen."
 
-#: lib/portfolixir_web/live/tax_live.ex:727
+#: lib/portfolixir_web/live/tax_live.ex:742
 #, elixir-autogen, elixir-format
 msgid "Correct"
 msgstr "Korrigieren"
 
-#: lib/portfolixir_web/live/tax_live.ex:495
+#: lib/portfolixir_web/live/tax_live.ex:496
 #, elixir-autogen, elixir-format
 msgid "Correct statement"
 msgstr "Abrechnung korrigieren"
 
-#: lib/portfolixir_web/live/tax_live.ex:735
+#: lib/portfolixir_web/live/tax_live.ex:750
 #, elixir-autogen, elixir-format
 msgid "Delete this recorded statement?"
 msgstr "Diese erfasste Abrechnung löschen?"
@@ -4511,9 +4511,9 @@ msgstr "Quellensteuertopf"
 msgid "Incomplete: no statement recorded for %{institutions}. The total covers the listed institutions only."
 msgstr "Unvollständig: für %{institutions} ist keine Abrechnung erfasst. Die Summe umfasst nur die genannten Institute."
 
-#: lib/portfolixir_web/live/tax_live.ex:414
-#: lib/portfolixir_web/live/tax_live.ex:545
-#: lib/portfolixir_web/live/tax_live.ex:626
+#: lib/portfolixir_web/live/tax_live.ex:415
+#: lib/portfolixir_web/live/tax_live.ex:546
+#: lib/portfolixir_web/live/tax_live.ex:641
 #, elixir-autogen, elixir-format
 msgid "Institution"
 msgstr "Institut"
@@ -4549,27 +4549,27 @@ msgstr "Für dieses Jahr ist keine Abrechnung erfasst."
 msgid "Owner"
 msgstr "Inhaber"
 
-#: lib/portfolixir_web/live/tax_live.ex:495
+#: lib/portfolixir_web/live/tax_live.ex:496
 #, elixir-autogen, elixir-format
 msgid "Record a statement"
 msgstr "Abrechnung erfassen"
 
-#: lib/portfolixir_web/live/tax_live.ex:633
+#: lib/portfolixir_web/live/tax_live.ex:648
 #, elixir-autogen, elixir-format
 msgid "Record order"
 msgstr "Auftrag hinterlegen"
 
-#: lib/portfolixir_web/live/tax_live.ex:610
+#: lib/portfolixir_web/live/tax_live.ex:611
 #, elixir-autogen, elixir-format
 msgid "Record statement"
 msgstr "Abrechnung erfassen"
 
-#: lib/portfolixir_web/live/tax_live.ex:169
+#: lib/portfolixir_web/live/tax_live.ex:170
 #, elixir-autogen, elixir-format
 msgid "This statement no longer exists: it was deleted after the form opened, so the correction was not saved. Record it again if it should stay."
 msgstr "Diese Abrechnung gibt es nicht mehr: Sie wurde nach dem Öffnen gelöscht, die Korrektur wurde daher nicht gespeichert. Soll sie bleiben, erneut erfassen."
 
-#: lib/portfolixir_web/live/tax_live.ex:239
+#: lib/portfolixir_web/live/tax_live.ex:240
 #, elixir-autogen, elixir-format
 msgid "This allowance order no longer exists: it was deleted while the new one was recorded, so nothing was saved. Record it again."
 msgstr "Diesen Freistellungsauftrag gibt es nicht mehr: Er wurde während des Hinterlegens gelöscht, es wurde nichts gespeichert. Bitte erneut hinterlegen."
@@ -4579,17 +4579,17 @@ msgstr "Diesen Freistellungsauftrag gibt es nicht mehr: Er wurde während des Hi
 msgid "This security no longer exists: it was deleted after the dialog opened, so nothing was saved."
 msgstr "Dieses Wertpapier gibt es nicht mehr: Es wurde nach dem Öffnen gelöscht, es wurde nichts gespeichert."
 
-#: lib/portfolixir_web/live/tax_live.ex:458
+#: lib/portfolixir_web/live/tax_live.ex:459
 #, elixir-autogen, elixir-format
 msgid "Recorded broker tax statements"
 msgstr "Erfasste Steuerabrechnungen der Bank"
 
-#: lib/portfolixir_web/live/tax_live.ex:483
+#: lib/portfolixir_web/live/tax_live.ex:484
 #, elixir-autogen, elixir-format
 msgid "Recorded statements"
 msgstr "Erfasste Abrechnungen"
 
-#: lib/portfolixir_web/live/tax_live.ex:610
+#: lib/portfolixir_web/live/tax_live.ex:611
 #, elixir-autogen, elixir-format
 msgid "Save correction"
 msgstr "Korrektur speichern"
@@ -4604,22 +4604,22 @@ msgstr "Solidaritätszuschlag %{recorded} gegen erwartete %{expected} — Abweic
 msgid "Solidarity surcharge withheld"
 msgstr "Abgeführter Solidaritätszuschlag"
 
-#: lib/portfolixir_web/live/tax_live.ex:416
-#: lib/portfolixir_web/live/tax_live.ex:556
+#: lib/portfolixir_web/live/tax_live.ex:417
+#: lib/portfolixir_web/live/tax_live.ex:557
 #, elixir-autogen, elixir-format
 msgid "Statement date"
 msgstr "Stichtag der Abrechnung"
 
 #: lib/portfolixir_web/live/dashboard/widgets/tax_scope.ex:157
 #: lib/portfolixir_web/live/dashboard/widgets/tax_scope.ex:193
-#: lib/portfolixir_web/live/tax_live.ex:415
-#: lib/portfolixir_web/live/tax_live.ex:534
+#: lib/portfolixir_web/live/tax_live.ex:416
+#: lib/portfolixir_web/live/tax_live.ex:535
 #, elixir-autogen, elixir-format
 msgid "Tax year"
 msgstr "Steuerjahr"
 
 #: lib/portfolixir_web/live/dashboard/widgets/tax_budget.ex:126
-#: lib/portfolixir_web/live/tax_live.ex:465
+#: lib/portfolixir_web/live/tax_live.ex:466
 #, elixir-autogen, elixir-format
 msgid "Tax-free trim budget"
 msgstr "Steuerfreier Verkaufsspielraum"
@@ -4636,13 +4636,13 @@ msgstr "Steuerpflichtige Kapitalerträge"
 
 #: lib/portfolixir_web/live/dashboard/widgets/tax_scope.ex:149
 #: lib/portfolixir_web/live/dashboard/widgets/tax_scope.ex:181
-#: lib/portfolixir_web/live/tax_live.ex:413
-#: lib/portfolixir_web/live/tax_live.ex:518
+#: lib/portfolixir_web/live/tax_live.ex:414
+#: lib/portfolixir_web/live/tax_live.ex:519
 #, elixir-autogen, elixir-format
 msgid "Taxpayer"
 msgstr "Steuerpflichtige Person"
 
-#: lib/portfolixir_web/live/tax_live.ex:680
+#: lib/portfolixir_web/live/tax_live.ex:695
 #, elixir-autogen, elixir-format
 msgid "What was instructed per institution, for comparison against what the bank applied."
 msgstr "Was je Institut beauftragt wurde — zum Vergleich mit dem, was die Bank angewendet hat."
@@ -5899,7 +5899,7 @@ msgstr "ungültige Position %{unit}"
 msgid "Continue"
 msgstr "Weiter"
 
-#: lib/portfolixir_web/live/tax_live.ex:759
+#: lib/portfolixir_web/live/tax_live.ex:774
 #, elixir-autogen, elixir-format
 msgid "Delete this allowance order?"
 msgstr "Diesen Freistellungsauftrag löschen?"
@@ -6229,17 +6229,17 @@ msgctxt "price freshness"
 msgid "stale"
 msgstr "veraltet"
 
-#: lib/portfolixir_web/live/tax_live.ex:578
+#: lib/portfolixir_web/live/tax_live.ex:579
 #, elixir-autogen, elixir-format
 msgid "A loss pot is the volume of loss available for offsetting."
 msgstr "Ein Verlusttopf ist das verrechenbare Verlustvolumen."
 
-#: lib/portfolixir_web/live/tax_live.ex:576
+#: lib/portfolixir_web/live/tax_live.ex:577
 #, elixir-autogen, elixir-format
 msgid "About loss pots"
 msgstr "Zu den Verlusttöpfen"
 
-#: lib/portfolixir_web/live/tax_live.ex:654
+#: lib/portfolixir_web/live/tax_live.ex:669
 #, elixir-autogen, elixir-format
 msgid "Adjust the allowance orders"
 msgstr "Freistellungsaufträge anpassen"
@@ -6254,17 +6254,17 @@ msgstr "Freistellungsauftrag %{used} von %{granted} verbraucht"
 msgid "Allowance granted / used"
 msgstr "Freistellungsauftrag erteilt / verbraucht"
 
-#: lib/portfolixir_web/live/tax_live.ex:751
+#: lib/portfolixir_web/live/tax_live.ex:766
 #, elixir-autogen, elixir-format
 msgid "Allowance order actions"
 msgstr "Aktionen zum Freistellungsauftrag"
 
-#: lib/portfolixir_web/live/tax_live.ex:583
+#: lib/portfolixir_web/live/tax_live.ex:584
 #, elixir-autogen, elixir-format
 msgid "Amounts without their sign; an empty field counts as zero."
 msgstr "Beträge ohne Vorzeichen; ein leeres Feld zählt als null."
 
-#: lib/portfolixir_web/live/tax_live.ex:663
+#: lib/portfolixir_web/live/tax_live.ex:678
 #, elixir-autogen, elixir-format
 msgid "Check against the statement"
 msgstr "Gegen die Abrechnung prüfen"
@@ -6274,12 +6274,12 @@ msgstr "Gegen die Abrechnung prüfen"
 msgid "Composition"
 msgstr "Zusammensetzung"
 
-#: lib/portfolixir_web/live/tax_live.ex:677
+#: lib/portfolixir_web/live/tax_live.ex:692
 #, elixir-autogen, elixir-format
 msgid "Configured allowance orders"
 msgstr "Hinterlegte Freistellungsaufträge"
 
-#: lib/portfolixir_web/live/tax_live.ex:574
+#: lib/portfolixir_web/live/tax_live.ex:575
 #, elixir-autogen, elixir-format
 msgid "Figures on the statement"
 msgstr "Zahlen der Abrechnung"
@@ -6299,7 +6299,7 @@ msgstr "Verlusttöpfe: Aktien / Sonstige / Verlustvortrag"
 msgid "Record a new statement"
 msgstr "Neue Abrechnung erfassen"
 
-#: lib/portfolixir_web/live/tax_live.ex:506
+#: lib/portfolixir_web/live/tax_live.ex:507
 #, elixir-autogen, elixir-format
 msgid "Record an allowance order"
 msgstr "Freistellungsauftrag hinterlegen"
@@ -6309,7 +6309,7 @@ msgstr "Freistellungsauftrag hinterlegen"
 msgid "Remaining allowance"
 msgstr "Verbleibender Freistellungsauftrag"
 
-#: lib/portfolixir_web/live/tax_live.ex:717
+#: lib/portfolixir_web/live/tax_live.ex:732
 #, elixir-autogen, elixir-format
 msgid "Statement actions"
 msgstr "Aktionen zur Abrechnung"
@@ -6334,7 +6334,7 @@ msgstr "Verkaufsspielraum"
 msgid "Withheld: capital-gains tax / solidarity surcharge / church tax"
 msgstr "Abgeführt: Kapitalertragsteuer / Solidaritätszuschlag / Kirchensteuer"
 
-#: lib/portfolixir_web/live/tax_live.ex:442
+#: lib/portfolixir_web/live/tax_live.ex:443
 #, elixir-autogen, elixir-format
 msgid "none configured"
 msgstr "keine hinterlegt"
@@ -12416,8 +12416,8 @@ msgstr "Eine Kursaktualisierung aller Wertpapiere läuft bereits; sie wurde nich
 msgid "Named by:"
 msgstr "Name von:"
 
-#: lib/portfolixir_web/live/tax_live.ex:448
-#: lib/portfolixir_web/live/tax_live.ex:686
+#: lib/portfolixir_web/live/tax_live.ex:449
+#: lib/portfolixir_web/live/tax_live.ex:701
 #, elixir-autogen, elixir-format
 msgid "Allowance order by:"
 msgstr "Freistellungsauftrag von:"
@@ -12443,7 +12443,7 @@ msgstr "Abrechnung von:"
 msgid "corrected"
 msgstr "korrigiert"
 
-#: lib/portfolixir_web/live/tax_live.ex:418
+#: lib/portfolixir_web/live/tax_live.ex:419
 #, elixir-autogen, elixir-format
 msgid "Church tax rate"
 msgstr "Kirchensteuersatz"
@@ -21209,3 +21209,8 @@ msgstr "Prognosen"
 #, elixir-autogen, elixir-format
 msgid "figures of the previous filter · loading"
 msgstr "Zahlen des vorigen Filters · wird geladen"
+
+#: lib/portfolixir_web/live/tax_live.ex:633
+#, elixir-autogen, elixir-format
+msgid "For %{holder} · tax year %{year}"
+msgstr "Für %{holder} · Steuerjahr %{year}"
