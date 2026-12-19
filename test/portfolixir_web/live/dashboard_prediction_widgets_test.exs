@@ -539,6 +539,68 @@ defmodule PortfolixirWeb.DashboardPredictionWidgetsTest do
     end
   end
 
+  describe "while a filter's read runs" do
+    # User story (S42 closing act, lens 1 F1):
+    # As the operator who presses a predictions widget's author chip,
+    # I want the widget to say it is loading while the figures for that
+    # author are read,
+    # so that a pressed chip never labels figures it does not cover.
+    #
+    # Acceptance criteria:
+    # - In the HTML the click answers, before the new read lands, either
+    #   the pressed author chip matches the drawn figures' author, or the
+    #   widget carries aria-busy="true" and says in words that it is
+    #   loading; for both kinds. The pressed chip stays pressed, so the
+    #   chips do not jump under the operator's focus.
+    # - Once the read lands, the figures are the route's for the new
+    #   filters and the widget is no longer busy.
+    test "a pressed author never labels figures it does not cover unless the widget is busy",
+         %{conn: conn} do
+      world()
+      view = open(conn, dashboard!(@kinds))
+
+      # The operator's counts line as the route answers it (one resolved
+      # call, so its standard errors are none and only the line is read).
+      operator = api("/api/v1/predictions/calibration", %{"author" => "operator"})["counts"]
+      unresolved = operator["unresolved"] |> Map.values() |> Enum.sum()
+
+      summary =
+        "#{operator["resolved"]} resolved · #{operator["open"]} open · #{unresolved} not resolved"
+
+      covers = %{
+        "prediction_calibration" => fn widget -> drawn_calibration(widget).summary == summary end,
+        "prediction_list" => fn widget ->
+          listed_ids(widget) == api_ids(%{"author" => "operator"})
+        end
+      }
+
+      for kind <- @kinds do
+        chip = "#dashboard-#{String.replace(kind, "_", "-")}-prediction-chip-author-operator"
+        html = view |> element(chip) |> render_click()
+        clicked = html |> Floki.parse_document!() |> widget(kind)
+
+        assert clicked |> Floki.find(chip) |> Floki.attribute("aria-pressed") == ["true"], kind
+
+        busy? = Floki.attribute(clicked, "aria-busy") == ["true"]
+
+        assert covers[kind].(clicked) or busy?,
+               "#{kind}: the pressed „Operator“ labels another filter's figures, not busy"
+
+        if busy? do
+          assert clicked |> Floki.find("[data-role='prediction-reading']") |> text() =~
+                   "loading",
+                 kind
+        end
+
+        render_async(view)
+        landed = widget(doc(view), kind)
+        assert covers[kind].(landed), kind
+        assert Floki.attribute(landed, "aria-busy") == [], kind
+        assert Floki.find(landed, "[data-role='prediction-reading']") == [], kind
+      end
+    end
+  end
+
   describe "one content in every width class" do
     # User story (S42 P1; ADR-0062's amendment of 2026-12-13, point 1):
     # As the operator reading „Prognosen“ on a phone and at the desk,

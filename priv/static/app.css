@@ -22517,6 +22517,20 @@ a.widget__menu-option {
   margin: 0;
 }
 
+/* While a pressed chip's read runs (Sprint 42 closing act, lens 1 F1):
+   the widget is busy and keeps the figures it drew under the cue, dimmed
+   as the pending treatment dims a prior value (.stale-value), so the
+   pressed chip never labels them unsaid; the head, the chips and the
+   foot keep their colour. */
+.dashboard-widget[data-widget-kind^="prediction_"][aria-busy="true"] > :not(.widget__head, .prediction-widget-filters, .widget__foot, .prediction-reading),
+.dashboard-widget[data-widget-kind^="prediction_"][aria-busy="true"] > :not(.widget__head, .prediction-widget-filters, .widget__foot, .prediction-reading) :is(th, td, strong, small, a, span) {
+  color: var(--color-text-muted);
+}
+
+.prediction-reading {
+  margin: 0;
+}
+
 /* The tables fit their tile at every width, the grid's narrowest too: a
    name, a model and a claim wrap in their cells, a figure stays whole and
    a head wraps between its words. */
