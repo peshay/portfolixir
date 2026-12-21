@@ -79,9 +79,10 @@ defines cases counts each), one case at a time on four copies in parallel.
   same rule by matching the script's source.
 - **`main` is stable**: one failure of CI's `test` job since 2026-11-04. The
   other seven red runs were advisories.
-
-**Still open: the three seeds (M7).** The runs of the whole suite under three
-seeds had not finished when this was written; their result is added here.
+- **No case is unstable under three seeds** (M7): `mix test` with the seeds 1, 2
+  and 3 ended with 8,167 tests, 18 properties and no failure each time (90
+  excluded, the browser walks among them). Three runs find a case that fails
+  often, not one that fails once in a hundred.
 
 ## 3. Calibration
 
