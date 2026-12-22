@@ -4,9 +4,17 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
   import Phoenix.LiveViewTest
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, buy!: 3, create_security!: 1, put_quote!: 3, sell!: 3]
+    only: [
+      base_world: 1,
+      buy!: 3,
+      create_security!: 1,
+      cross_trade!: 3,
+      put_quote!: 3,
+      sell!: 3
+    ]
 
   alias Portfolixir.Actor
+  alias Portfolixir.Fx
   alias Portfolixir.Ledger
   alias Portfolixir.Repo
   alias PortfolixirWeb.Format
@@ -42,16 +50,34 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
     |> render_change(%{"transaction" => Map.merge(base, params)})
   end
 
+  # EUR-hub rates, units of USD per 1 EUR.
+  defp usd_rates!(rates) do
+    {:ok, _} =
+      Fx.upsert_many(
+        for {date, rate} <- rates do
+          %{base_currency: "EUR", quote_currency: "USD", date: date, rate: rate, source: "manual"}
+        end
+      )
+  end
+
+  # Each lot row's cells, as the drawer shows them.
+  defp shown_rows(view) do
+    for row <-
+          view
+          |> render()
+          |> Floki.parse_document!()
+          |> Floki.find("#sell-lot-preview-table tbody tr"),
+        do: row |> Floki.find("td") |> Enum.map(&text/1)
+  end
+
   # The preview as the drawer shows it: each lot's open date, quantity used
   # and gross gain, the total, and the shortfall line (nil without one).
   defp shown_preview(view) do
     doc = view |> render() |> Floki.parse_document!() |> Floki.find("#sell-lot-preview")
 
     lots =
-      for row <- Floki.find(doc, "#sell-lot-preview-table tbody tr") do
-        [date, quantity, _buy_price, gain | _rest] = row |> Floki.find("td") |> Enum.map(&text/1)
-        {date, quantity, gain}
-      end
+      for [date, quantity, _buy_price, gain | _rest] <- shown_rows(view),
+          do: {date, quantity, gain}
 
     %{
       lots: lots,
@@ -512,5 +538,57 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
     assert html =~ "Price return"
     assert html =~ "Currency return"
     assert html =~ "+80.00"
+  end
+
+  # User story (issue #620; ADR-0015: a trade's rate is the one it settled at):
+  # As a maintainer correcting a dollar sale of last spring in the drawer,
+  # I want its currency return and base total at the sale's own rate,
+  # so that a rate that moved since does not turn its result around.
+  #
+  # Acceptance criteria:
+  # - 10 bought at 100 USD for 800 EUR, sold at 110 USD for 990 EUR: price
+  #   return +90.00, currency return +100.00, total +190.00 EUR, which is what
+  #   the two bookings moved, whatever rates are stored since.
+  # - Another settlement amount moves them with it: 880 EUR, the rate the lot
+  #   was bought at, leaves +80.00, 0.00 and +80.00.
+  # - While no settlement figure is typed, the rate stored on or before the
+  #   sale's date stands in (0.80 EUR a dollar, as for 880 EUR), never the
+  #   latest one.
+  test "a cross-currency sale is decomposed at its own rate, not at today's", %{conn: conn} do
+    w = base_world(name: "SF FX", cash_name: "SFF Cash", depot_name: "SFF Depot")
+    security = create_security!(name: "SF US Equity", ticker: "SFU", currency: "USD")
+
+    usd_rates!([{~D[2026-01-05], "1.25"}, {~D[2026-06-01], "2"}])
+
+    cross_trade!(
+      w,
+      security,
+      booking(~D[2026-01-05], "10", "100") ++ [settled: "800", gross: "800"]
+    )
+
+    sell =
+      cross_trade!(
+        w,
+        security,
+        booking(~D[2026-03-05], "10", "110") ++ [type: "sell", settled: "990", gross: "990"]
+      )
+
+    {:ok, view, _html} = live(conn, "/transactions")
+    render_click(view, "edit_transaction", %{"id" => to_string(sell.id)})
+
+    for {target, changes, decomposition} <- [
+          {"notes", %{"notes" => "checked"}, ["+90.00", "+100.00", "+190.00 EUR"]},
+          {"settlement_amount", %{"settlement_amount" => "880"},
+           ["+80.00", "0.00", "+80.00 EUR"]},
+          {"notes", %{"settlement_amount" => "", "settlement_fx_rate" => ""},
+           ["+80.00", "0.00", "+80.00 EUR"]}
+        ] do
+      view
+      |> form("#transaction-form", transaction: changes)
+      |> render_change(%{"_target" => ["transaction", target]})
+
+      assert [["2026-01-05", "10", "100.00 USD", "+100.00 USD" | ^decomposition]] =
+               shown_rows(view)
+    end
   end
 end

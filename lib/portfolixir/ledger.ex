@@ -585,16 +585,19 @@ defmodule Portfolixir.Ledger do
       (base.currency == nil or base.currency == base_currency)
   end
 
-  # The current rate converting one security-currency unit into the base
-  # currency: identity for same-currency rows (exactly 1, no lookup), an
-  # injected test override, or the stored EUR-hub triangulation (ADR-0007).
-  defp base_rate(nil, _base_currency, _fx_rates), do: {:error, :no_rate}
-  defp base_rate(currency, currency, _fx_rates), do: {:ok, @one}
+  # The rate converting one security-currency unit into the base currency:
+  # identity for same-currency rows (exactly 1, no lookup), a rate handed in
+  # (a sale's own, or a test's), or the stored EUR-hub triangulation
+  # (ADR-0007), the latest one or, for a figure of `date`, the one on or
+  # before it.
+  defp base_rate(security_currency, base_currency, fx_rates, date \\ nil)
+  defp base_rate(nil, _base_currency, _fx_rates, _date), do: {:error, :no_rate}
+  defp base_rate(currency, currency, _fx_rates, _date), do: {:ok, @one}
 
-  defp base_rate(security_currency, base_currency, fx_rates) do
+  defp base_rate(security_currency, base_currency, fx_rates, date) do
     case Map.get(fx_rates, security_currency) do
       %Decimal{} = rate -> {:ok, rate}
-      _none -> Fx.rate(security_currency, base_currency)
+      _none -> Fx.rate(security_currency, base_currency, date)
     end
   end
 
@@ -1685,8 +1688,9 @@ defmodule Portfolixir.Ledger do
   # each lot carries the same price/currency decomposition as the holdings —
   # against the EUR hub, since FIFO lots are matched per security across
   # portfolios. A lot without a derivable native leg, a hub-currency
-  # settlement leg or a current rate is honestly unavailable.
-  defp decorate_open_lot(lot, latest_price, security_currency, fx_rates) do
+  # settlement leg or a rate is honestly unavailable. The rate is the latest,
+  # or, for the lots of a sale on `date`, that day's (`base_rate/4`).
+  defp decorate_open_lot(lot, latest_price, security_currency, fx_rates, date \\ nil) do
     base_cost = lot.settlement_unit_price && Decimal.mult(lot.quantity, lot.settlement_unit_price)
 
     lot =
@@ -1715,16 +1719,16 @@ defmodule Portfolixir.Ledger do
         lot
         |> Map.merge(%{unrealized_pnl_abs: abs_pnl, unrealized_pnl_pct: return_on(abs_pnl, cost)})
         |> Map.merge(
-          open_lot_decomposition(lot, current_value, cost, security_currency, fx_rates)
+          open_lot_decomposition(lot, current_value, cost, security_currency, fx_rates, date)
         )
     end
   end
 
-  defp open_lot_decomposition(lot, current_value, cost, security_currency, fx_rates) do
+  defp open_lot_decomposition(lot, current_value, cost, security_currency, fx_rates, date) do
     if is_nil(lot.base_cost) or lot.settlement_currency != @hub do
       PnlDecomposition.unavailable(:missing_base_cost)
     else
-      case base_rate(security_currency, @hub, fx_rates) do
+      case base_rate(security_currency, @hub, fx_rates, date) do
         {:ok, rate} -> PnlDecomposition.decompose(current_value, cost, lot.base_cost, rate)
         {:error, :no_rate} -> PnlDecomposition.unavailable(:missing_fx)
       end
@@ -1746,7 +1750,9 @@ defmodule Portfolixir.Ledger do
   Lot figures adopt the ADR-0033 currency basis: `buy_price_native` and
   `gross_gain` are in the security's own currency, and each cross-currency
   tranche carries the same price/currency decomposition as the holdings and
-  lot surfaces (against the EUR hub), or is honestly unavailable.
+  lot surfaces (against the EUR hub), or is honestly unavailable. Its rate is
+  the sale's: the one it settles at where its cash account is in euros
+  (ADR-0015), else the stored rate on or before its date, never a later one.
 
   Options: `:price` (Decimal, the intended sale price in the security's own
   currency — the same currency a bookable manual sell is priced in; falls
@@ -1754,8 +1760,10 @@ defmodule Portfolixir.Ledger do
   latest quote close, else the last own trade price, #1369, in the shares of
   the sale's day: a split effective after it is taken back out),
   `:date` (the sale's date, today by default), `:transaction_id` (the stored
-  booking the sale corrects), `:latest_price` and `:fx_rates` (test
-  injection, as in `list_trades_for_security/2`).
+  booking the sale corrects), `:account_currency` (the currency of the sale's
+  cash account) with `:settlement_fx_rate` (Decimal, the rate the sale settles
+  at: account units per one unit of the security's currency), `:latest_price`
+  and `:fx_rates` (test injection, as in `list_trades_for_security/2`).
 
   The sale is matched at its own place in the replay order
   (`Projection.replay_key/1`), as the matcher will meet it once it is
@@ -1770,7 +1778,6 @@ defmodule Portfolixir.Ledger do
   """
   def sell_consumption_preview(security_id, %Decimal{} = quantity, opts \\ [])
       when is_integer(security_id) do
-    fx_rates = Keyword.get(opts, :fx_rates, %{})
     sale_date = opts |> Keyword.get(:date) |> counting_day()
 
     # #1369: without an entered price, the price the holdings and the open
@@ -1792,6 +1799,7 @@ defmodule Portfolixir.Ledger do
 
     security = Repo.get(Security, security_id)
     security_currency = security && security.currency_code
+    fx_rates = sale_fx_rates(opts, security_currency)
 
     open_lots =
       security_id
@@ -1803,7 +1811,11 @@ defmodule Portfolixir.Ledger do
       |> Map.fetch!(:open_lots)
 
     {consumed, shortfall} =
-      consume_preview_lots(open_lots, quantity, sell_price, security_currency, fx_rates)
+      consume_preview_lots(
+        open_lots,
+        quantity,
+        &decorate_open_lot(&1, sell_price, security_currency, fx_rates, sale_date)
+      )
 
     %{
       security_id: security_id,
@@ -1816,6 +1828,17 @@ defmodule Portfolixir.Ledger do
       total_gross_gain: preview_total(consumed, sell_price),
       shortfall: shortfall
     }
+  end
+
+  # The rate the sale itself settles at, where it leads into the hub; one into
+  # another account's currency says nothing about euros.
+  defp sale_fx_rates(opts, security_currency) do
+    fx_rates = Keyword.get(opts, :fx_rates, %{})
+    own_rate = Keyword.get(opts, :settlement_fx_rate)
+
+    if Keyword.get(opts, :account_currency) == @hub and positive_decimal?(own_rate),
+      do: Map.put(fx_rates, security_currency, own_rate),
+      else: fx_rates
   end
 
   # The bookings a sale of `date` finds: those before it in the replay order,
@@ -1834,23 +1857,16 @@ defmodule Portfolixir.Ledger do
     do: QuoteAdjustment.raw_close(price, date, :provider_mirror, Quotes.split_events(security_id))
 
   # FIFO walk over the open lots: each tranche is a slice of a lot, priced
-  # by decorating the slice exactly like an open lot — same math, same
-  # honesty rules, no second implementation to drift.
-  defp consume_preview_lots(open_lots, quantity, sell_price, security_currency, fx_rates) do
+  # by decorating the slice exactly like an open lot (`decorate`) — same math,
+  # same honesty rules, no second implementation to drift.
+  defp consume_preview_lots(open_lots, quantity, decorate) do
     {reversed, remaining} =
       Enum.reduce_while(open_lots, {[], quantity}, fn lot, {acc, remaining} ->
         if Decimal.compare(remaining, @zero) != :gt do
           {:halt, {acc, remaining}}
         else
           consumed_quantity = Decimal.min(lot.quantity, remaining)
-
-          slice =
-            decorate_open_lot(
-              %{lot | quantity: consumed_quantity},
-              sell_price,
-              security_currency,
-              fx_rates
-            )
+          slice = decorate.(%{lot | quantity: consumed_quantity})
 
           tranche = %{
             open_date: slice.open_date,

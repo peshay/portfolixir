@@ -2,9 +2,10 @@ defmodule Portfolixir.Ledger.SellConsumptionPreviewTest do
   use Portfolixir.DataCase, async: true
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, buy!: 3, create_security!: 1, put_quote!: 3]
+    only: [base_world: 1, buy!: 3, create_security!: 1, cross_trade!: 3, put_quote!: 3]
 
   alias Portfolixir.Actor
+  alias Portfolixir.Fx
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Splits
 
@@ -205,6 +206,66 @@ defmodule Portfolixir.Ledger.SellConsumptionPreviewTest do
     assert Decimal.equal?(lot.price_return_abs, Decimal.new("90.00"))
     assert Decimal.equal?(lot.currency_return_abs, Decimal.new("100.00"))
     assert Decimal.equal?(lot.total_return_base_abs, Decimal.new("190.00"))
+  end
+
+  # User story (#620, ADR-0007: the rate stored on or before a date):
+  # As a maintainer entering a cross-currency sale of an earlier day,
+  # I want its euros counted at that day's rate,
+  # so that the preview answers for the sale, not for a sale of today.
+  #
+  # Acceptance criteria (10 bought at 100 USD for 800 EUR, sold at 110 USD):
+  # - Dated between two stored rates, the earlier counts (0.80 EUR a dollar):
+  #   880 EUR less 800, +80.
+  # - Without a date it is a sale of today, at the latest rate (0.50): 550 EUR
+  #   less 800, -250.
+  # - Dated before the first stored rate it has none: no euro figure, though a
+  #   later rate is stored.
+  # - The sale's own rate (0.90) comes first where its cash account is in
+  #   euros; one of a franc account says nothing about euros and is not read.
+  test "a cross-currency sale counts at the rate of its day, or its own" do
+    w = base_world(name: "SP FX", cash_name: "SPF Cash", depot_name: "SPF Depot")
+    security = create_security!(name: "SP US Equity", ticker: "SPU", currency: "USD")
+
+    cross_trade!(w, security,
+      date: ~D[2026-01-05],
+      quantity: "10",
+      price: "100",
+      settled: "800",
+      gross: "800"
+    )
+
+    {:ok, _} =
+      Fx.upsert_many(
+        for {date, rate} <- [{~D[2026-02-01], "1.25"}, {~D[2026-06-01], "2"}] do
+          %{base_currency: "EUR", quote_currency: "USD", date: date, rate: rate, source: "manual"}
+        end
+      )
+
+    own = [date: ~D[2026-03-05], settlement_fx_rate: Decimal.new("0.90")]
+
+    for {opts, total} <- [
+          {[date: ~D[2026-03-05]], "80"},
+          {[], "-250"},
+          {[date: ~D[2026-01-20]], nil},
+          {[account_currency: "EUR"] ++ own, "190"},
+          {[account_currency: "CHF"] ++ own, "80"}
+        ] do
+      preview =
+        Ledger.sell_consumption_preview(
+          security.id,
+          Decimal.new("10"),
+          [price: Decimal.new("110")] ++ opts
+        )
+
+      assert [lot] = preview.lots
+      assert Decimal.equal?(lot.gross_gain, Decimal.new("100"))
+
+      if total do
+        assert Decimal.equal?(lot.total_return_base_abs, Decimal.new(total))
+      else
+        assert %{total_return_base_abs: nil, undecomposed_reason: :missing_fx} = lot
+      end
+    end
   end
 
   # User story (honesty over availability):

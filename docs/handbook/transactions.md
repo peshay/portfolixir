@@ -235,6 +235,9 @@ their moving-average basis, the trades tab keeps the FIFO matching). Lots
 are matched first-in, first-out across all depots, split-scaled like the
 trades view, and cross-currency tranches carry the same price/currency
 decomposition as the holdings — or an honest dash when it cannot be derived.
+Its rate is the sale's own: the settlement amount over the sale's value in
+the security's currency or, while neither figure is typed, the rate stored on
+or before the sale's date. A rate that moved since the sale changes nothing.
 The lots are those open **on the sale's own date** (today while no date is
 typed), after the bookings before it: a sale entered late, before one
 already stored, takes the older lot. While you correct a stored sell, that

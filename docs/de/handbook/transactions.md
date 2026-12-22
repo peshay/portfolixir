@@ -258,7 +258,11 @@ ihren gleitenden Durchschnitt, der Trades-Tab das FIFO-Matching). Lots
 werden first-in, first-out über alle Depots gematcht, wie in der
 Trades-Ansicht split-skaliert, und währungsübergreifende Tranchen tragen
 dieselbe Kurs-/Währungszerlegung wie die Bestände — oder einen ehrlichen
-Strich, wenn sie nicht ableitbar ist. Es zählen die Lots, die **am Datum
+Strich, wenn sie nicht ableitbar ist. Ihr Wechselkurs ist der des Verkaufs:
+der Abrechnungsbetrag geteilt durch den Verkaufswert in der Währung des
+Wertpapiers oder, solange keine der beiden Angaben getippt ist, der am
+Verkaufsdatum oder zuletzt davor gespeicherte Kurs. Ein Kurs, der sich seit
+dem Verkauf bewegt hat, ändert nichts. Es zählen die Lots, die **am Datum
 des Verkaufs** offen sind (heute, solange kein Datum getippt ist), nach den
 Buchungen davor: Ein nachgetragener Verkauf vor einem schon gespeicherten
 nimmt das ältere Lot. Beim Korrigieren eines gespeicherten Verkaufs bleibt

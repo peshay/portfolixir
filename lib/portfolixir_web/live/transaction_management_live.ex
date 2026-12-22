@@ -763,7 +763,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
      socket
      |> assign(:transaction_form, params)
      |> assign(:form_errors, %{})
-     |> assign(:sell_preview, compute_sell_preview(params, socket.assigns.editing_id))}
+     |> assign(:sell_preview, compute_sell_preview(params, socket.assigns))}
   end
 
   def handle_event("filter_changed", %{"filters" => filters}, socket) do
@@ -2326,13 +2326,21 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   # latest stored close). The entered price is read as the security's own
   # currency — the same currency a bookable manual sell is priced in. The
   # ledger matches the sale on its own date (today while none is typed; a
-  # half-typed one previews nothing) and without the stored booking it
-  # corrects, so the preview is the trade the save leaves.
-  defp compute_sell_preview(%{"type" => "sell"} = params, editing_id) do
+  # half-typed one previews nothing), at the rate its settlement figures give,
+  # and without the stored booking it corrects, so the preview is the trade
+  # the save leaves.
+  defp compute_sell_preview(%{"type" => "sell"} = params, assigns) do
     with {:ok, security_id} <- LiveParam.fetch_id(params["security_id"]),
          {:ok, quantity} <- parse_form_decimal(params["quantity"]),
          {:ok, date} <- parse_sale_date(params["date"]) do
-      opts = [date: date, transaction_id: editing_id]
+      pair = settlement_pair(params, assigns)
+
+      opts = [
+        date: date,
+        transaction_id: assigns.editing_id,
+        account_currency: pair && pair.account,
+        settlement_fx_rate: SettlementForm.rate(params, pair)
+      ]
 
       opts =
         case parse_form_decimal(params["price"]) do
@@ -2346,7 +2354,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
     end
   end
 
-  defp compute_sell_preview(_params, _editing_id), do: nil
+  defp compute_sell_preview(_params, _assigns), do: nil
 
   defp parse_sale_date(blank) when blank in ["", nil], do: {:ok, nil}
   defp parse_sale_date(value), do: BoundedDate.parse(value)

@@ -148,6 +148,20 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
 
   defp product(_security_amount, _rate), do: nil
 
+  @doc """
+  The rate a cross-currency trade under entry settles at, account units per
+  one security unit: the two amounts' own ratio, unrounded, as the ledger
+  derives it on save; the typed rate while the amounts do not give one; nil
+  without either.
+  """
+  @spec rate(map(), map() | nil) :: Decimal.t() | nil
+  def rate(_params, nil), do: nil
+
+  def rate(params, _pair) do
+    ratio(decimal(params["settlement_amount"]), security_amount(params)) ||
+      decimal(params["settlement_fx_rate"])
+  end
+
   defp prefill(params, pair, security_amount) do
     case stored_rate(pair, params["date"]) do
       {:ok, rate} ->
