@@ -60,8 +60,25 @@ defmodule PortfolixirWeb.Api.V1.Contract do
             # --- C-32 end ---
             # --- C-31 begin ---
             "Test review C-31: the risk read's note and its tool's description put the HHI " <>
-              "on 0-10000, where they named the weights' 0-100. No figure changes."
+              "on 0-10000, where they named the weights' 0-100. No figure changes.",
             # --- C-31 end ---
+            # --- C-16 begin ---
+            "Test review C-16: a refused cash balance names amount, the field the call " <>
+              "takes, where it named the booking's gross_amount.",
+            # --- C-16 end ---
+            # --- C-26 begin ---
+            "Test review C-26: a target entry without a category id is refused on " <>
+              "category_id, where a position entry named its security's assignment.",
+            # --- C-26 end ---
+            # --- C-27 begin ---
+            "Test review C-27 (with C-29): a null or a blank in a tax profile's or a tax " <>
+              "year's field is refused by name, where it could answer 500 or store the " <>
+              "default over the stored value.",
+            # --- C-27 end ---
+            # --- C-30 begin ---
+            "Test review C-30: a null or a blank amount on a tax statement is refused by " <>
+              "name, where a null answered 500 and a blank stored 0."
+            # --- C-30 end ---
           ],
           " "
         ),
@@ -83,8 +100,51 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "three on 0-100 beside an hhi.value of 10000 for one holding, and adds that " <>
           "a holding below zero counts with its negative value, so that a weight and the " <>
           "HHI can lie outside these ranges; hhi.value, its band and hhi_bands are on " <>
-          "0-10000 as before"
+          "0-10000 as before",
         # --- C-31 end ---
+        # --- C-16 begin ---
+        "POST /api/v1/cash_accounts/:id/balance (portfolixir.cash_accounts.set_balance, " <>
+          "unchanged): an amount that is missing, null, empty, no decimal or longer than 14 " <>
+          "digits before the decimal point answers 422 errors.amount, with the message as " <>
+          "before, where it answered errors.gross_amount, a field the call does not take",
+        # --- C-16 end ---
+        # --- C-26 begin ---
+        "PUT /api/v1/portfolios/:portfolio_id/targets (portfolixir.targets.set, unchanged: " <>
+          "its schema already types category_id as a positive integer): an entry, with a " <>
+          "security_id or without, whose category_id is missing, null or empty answers 422 " <>
+          "errors.category_id [\"can't be blank\"], and one that is no positive whole number " <>
+          "[\"is invalid\"], where it answered errors.detail: for a position entry that " <>
+          "its security is not under the category or already has a position target, for 0 " <>
+          "and below that the category does not belong to the classification. Nothing is " <>
+          "written, as before, and an id of another classification still answers " <>
+          "errors.detail",
+        # --- C-26 end ---
+        # --- C-27 begin ---
+        "POST /api/v1/tax/profiles and PATCH /api/v1/tax/profiles/:id " <>
+          "(portfolixir.tax_profiles.create, portfolixir.tax_profiles.update, unchanged): a " <>
+          "holder, jurisdiction, church_tax_liable, church_tax_rate or assessment_type sent " <>
+          "as null, empty or blank answers 422 naming the field and stores nothing, where a " <>
+          "null could answer 500 and an empty string stored the default, on a PATCH over the " <>
+          "stored value: church_tax_rate \"\" put 0 over 0.08. A liability that cannot be " <>
+          "read is the only error, no longer one on the rate beside it. Left out, a field " <>
+          "takes its default on a new profile and is kept on a PATCH, as before",
+        "PUT /api/v1/tax/parameters (portfolixir.tax_parameters.upsert, unchanged): a " <>
+          "church_tax_rates that is an empty string, or a list with a blank element, answers " <>
+          "422 errors.church_tax_rates and keeps the year's stored rates, where it emptied " <>
+          "them or dropped the element; left out it keeps them and [] still clears them. An " <>
+          "empty jurisdiction answers 422 errors.jurisdiction, where it was read as DE",
+        # --- C-27 end ---
+        # --- C-30 begin ---
+        "POST /api/v1/tax/statement_snapshots and PATCH " <>
+          "/api/v1/tax/statement_snapshots/:id (portfolixir.tax_snapshots.create, " <>
+          "portfolixir.tax_snapshots.update, unchanged): each of the eleven amounts, holder " <>
+          "or institution sent as null, empty or blank answers 422 naming the field and " <>
+          "stores nothing, where a null amount answered 500, as a null holder or institution " <>
+          "did on a PATCH, and an empty amount stored 0 over the recorded figure. A figure " <>
+          "that cannot be read is the only error, no longer one on the figure beside it. " <>
+          "Left out, an amount is 0 on a new statement and kept on a PATCH, and a " <>
+          "church_tax_rate sent as null or blank is still not supplied, as before"
+        # --- C-30 end ---
       ],
       removed_endpoints: [],
       removed_tools: [],
