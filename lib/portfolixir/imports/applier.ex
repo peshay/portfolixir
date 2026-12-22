@@ -1383,7 +1383,9 @@ defmodule Portfolixir.Imports.Applier do
   (`Entry.flatten/1`'s order) in `portfolio_id`, in file order: the hashes the
   apply's first check looks up (ADR-0050 §3) — a row's own hash and the one
   the Sprint 15 formula gave it (E25 S5, F36), a companion's hash with its
-  parent and the hashes it carried as a row of its own (F37). A transaction
+  parent and the hashes it carried as a row of its own (F37), and each of
+  them over the joined form of the security's name
+  (`ImportHash.identifying/2`). A transaction
   holding any of them is the row's stored booking: the apply skips the row
   as a hash hit, and the cash correction of ADR-0053 §6 compares it with
   the row. Computes; never reads the database.
@@ -1395,16 +1397,17 @@ defmodule Portfolixir.Imports.Applier do
   # Each row's content hash and every stored hash that identifies it; a
   # companion is hashed with the row before it.
   defp row_identities(flat_entries, portfolio_id) do
-    {identities, _parent_hash} =
+    {identities, _parent} =
       Enum.map_reduce(flat_entries, nil, fn
-        %Entry{companion_index: nil} = entry, _parent_hash ->
-          hash = ImportHash.compute(entry, portfolio_id)
-          hashes = Enum.reject([hash, ImportHash.legacy(entry, portfolio_id)], &is_nil/1)
-          {{hash, hashes}, hash}
+        %Entry{companion_index: nil} = entry, _parent ->
+          [hash | _] = hashes = ImportHash.identifying(entry, portfolio_id)
+          {{hash, hashes}, entry}
 
-        %Entry{companion_index: index} = entry, parent_hash ->
-          hash = ImportHash.companion(parent_hash, index, entry, portfolio_id)
-          {{hash, companion_hashes(hash, entry, portfolio_id)}, parent_hash}
+        %Entry{companion_index: index} = entry, parent ->
+          [hash | _] =
+            hashes = ImportHash.identifying_companion(parent, index, entry, portfolio_id)
+
+          {{hash, hashes}, parent}
       end)
 
     identities
@@ -1950,13 +1953,7 @@ defmodule Portfolixir.Imports.Applier do
   # and the insert leave the row's outcome in `state.outcome`.
   defp process_row(%Entry{companion_index: nil} = entry, state) do
     with {:ok, state} <- process_entry(entry, %{state | outcome: nil}) do
-      parent = %{
-        row: entry.source_row,
-        hash: ImportHash.compute(entry, state.portfolio_id),
-        outcome: state.outcome
-      }
-
-      {:ok, %{state | parent: parent}}
+      {:ok, %{state | parent: %{entry: entry, outcome: state.outcome}}}
     end
   end
 
@@ -1976,7 +1973,7 @@ defmodule Portfolixir.Imports.Applier do
   # parent collapsed onto that companion's parent; otherwise it books. A
   # companion of a row that is not imported (unimportable, an internal
   # transfer, an undecided security) is skipped with it.
-  defp process_companion(entry, index, %{parent: %{outcome: outcome, hash: parent_hash}} = state)
+  defp process_companion(entry, index, %{parent: %{outcome: outcome, entry: parent}} = state)
        when outcome in [:inserted, :collapsed] or
               (is_tuple(outcome) and elem(outcome, 0) == :duplicate) do
     case unimportable(entry) do
@@ -1984,9 +1981,10 @@ defmodule Portfolixir.Imports.Applier do
         {:ok, record_skip(state, entry, reason)}
 
       nil ->
-        import_hash = ImportHash.companion(parent_hash, index, entry, state.portfolio_id)
+        [import_hash | _] =
+          hashes = ImportHash.identifying_companion(parent, index, entry, state.portfolio_id)
 
-        case hash_layer(companion_hashes(import_hash, entry, state.portfolio_id), state) do
+        case hash_layer(hashes, state) do
           nil -> insert_companion(entry, import_hash, outcome == :collapsed, state)
           layer -> {:ok, record_duplicate(state, entry, layer)}
         end
@@ -2005,7 +2003,7 @@ defmodule Portfolixir.Imports.Applier do
     do: {:ok, record_held_back(state, entry, other_id)}
 
   defp process_companion(entry, _index, state) do
-    parent_row = state.parent && state.parent.row
+    parent_row = state.parent && state.parent.entry.source_row
 
     {:ok,
      record_skip(
@@ -2013,21 +2011,6 @@ defmodule Portfolixir.Imports.Applier do
        entry,
        "skipped: the row it was split from (row #{parent_row}) was not imported"
      )}
-  end
-
-  # Every hash that identifies a stored companion: its own, and the one the
-  # Sprint 15 formula gave it as a row of its own (a standalone refund row
-  # with the same fields holds that one too — the closed direction, as for
-  # F36's legacy hash).
-  defp companion_hashes(import_hash, %Entry{} = entry, portfolio_id) do
-    Enum.reject(
-      [
-        import_hash,
-        ImportHash.compute(entry, portfolio_id),
-        ImportHash.legacy(entry, portfolio_id)
-      ],
-      &is_nil/1
-    )
   end
 
   # A companion no stored hash holds: its accounts and security are its
@@ -2086,10 +2069,9 @@ defmodule Portfolixir.Imports.Applier do
         {:ok, record_skip(state, entry, reason)}
 
       nil ->
-        import_hash = ImportHash.compute(entry, state.portfolio_id)
-        legacy_hash = ImportHash.legacy(entry, state.portfolio_id)
+        [import_hash | _] = hashes = ImportHash.identifying(entry, state.portfolio_id)
 
-        case hash_layer(Enum.reject([import_hash, legacy_hash], &is_nil/1), state) do
+        case hash_layer(hashes, state) do
           nil -> do_process_entry(entry, import_hash, state)
           layer -> {:ok, record_duplicate(state, entry, layer)}
         end
@@ -2129,8 +2111,10 @@ defmodule Portfolixir.Imports.Applier do
   # inserts), `:retired` when a merge removed the row that held it (§3).
   #
   # A row whose fields carry the hash's separator is also looked up by the
-  # hash the Sprint 15 formula gave it (E25 S5, F36): a row stored before the
-  # hash became injective keeps being recognised, so nothing books twice.
+  # hash the Sprint 15 formula gave it (E25 S5, F36), and one whose security's
+  # name has a joined form by the hash over that form
+  # (`ImportHash.identifying/2`): a row stored under an earlier reading keeps
+  # being recognised, so nothing books twice.
   # The dry run (H53) stores nothing, so a row repeating one it would have
   # inserted is found in its own record first.
   defp hash_layer(hashes, state) do

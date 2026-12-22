@@ -53,6 +53,7 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
   alias Portfolixir.Imports.Entry
   alias Portfolixir.Imports.PortfolioPerformance
   alias Portfolixir.Imports.Preview
+  alias Portfolixir.Imports.SecurityName
   alias Portfolixir.Input.BoundedDate
 
   @kind_map %{
@@ -814,7 +815,7 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
 
       {:ok,
        %{
-         name: present_string(Map.get(sec, "name")) |> normalize_letter_spacing(),
+         name: present_string(Map.get(sec, "name")) |> SecurityName.read(),
          isin: present_string(Map.get(sec, "isin")) |> normalize_isin(),
          wkn: present_string(Map.get(sec, "wkn")),
          ticker: if(refused?, do: nil, else: ticker),
@@ -963,23 +964,6 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
   end
 
   defp security_error(%Entry{}), do: nil
-
-  # PP sometimes exports letter-spaced names: "I b e r d r o l a S . A . A c c i o n e s".
-  # When the strict majority of whitespace-separated tokens are single characters
-  # (at least 4 tokens to avoid collapsing short abbreviations like "A G"),
-  # collapse them by joining without spaces so heuristics can match legal suffixes.
-  defp normalize_letter_spacing(nil), do: nil
-
-  defp normalize_letter_spacing(name) when is_binary(name) do
-    tokens = String.split(name, ~r/\s+/, trim: true)
-    single_count = Enum.count(tokens, fn t -> String.length(t) == 1 end)
-
-    if length(tokens) >= 4 and single_count * 2 > length(tokens) do
-      Enum.join(tokens, "")
-    else
-      name
-    end
-  end
 
   # #948: a code is trimmed and upper-cased, and judged against the catalog's
   # list by `PortfolioPerformance.row_error/1`. An absent currency (no key,

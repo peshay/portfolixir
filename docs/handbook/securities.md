@@ -303,10 +303,21 @@ filters stay on the attribute columns.
 
 Portfolio Performance sometimes exports names with a space between every
 character — e.g. `I b e r d r o l a S . A . A c c i o n e s`. The JSON
-parser detects this pattern (majority of whitespace-separated tokens are
-single characters, minimum four tokens) and collapses the tokens before
-heuristics run, so legal-form suffixes are reliably detected even from such
-exports.
+parser detects this pattern (every whitespace-separated token is a single
+character, minimum four tokens) and collapses the tokens before heuristics
+run, so legal-form suffixes are reliably detected even from such exports. A
+name with a longer word in it stays as the file writes it, however many
+initials and signs it holds: `V + S AG` keeps its spaces and is read as an
+equity by its `AG`.
+
+An earlier version collapsed such a name too, when more than half of its
+tokens were single characters, so a JSON import may have stored `V + S AG` as
+`V+SAG`. Nothing renames it by itself; rename it on the security. Every
+import treats the two forms as one name, so neither the old name nor the
+corrected one makes it book anything twice or create a second security. Where
+a CSV and a JSON import left one security under each form, merge one into the
+other (see
+[Merging a duplicate security](#merging-a-duplicate-security-adr-0050-9)).
 
 #### ISIN changes (former-ISIN aliases)
 

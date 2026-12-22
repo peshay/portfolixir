@@ -127,6 +127,52 @@ defmodule Portfolixir.Imports.SecurityResolverTest do
       assert matched.id == security.id
     end
 
+    # User story:
+    # As the operator whose JSON imports used to join the words of a name such
+    # as "V + S AG" ("V+SAG"), and join a letter-spaced one still,
+    # I want such a name and its joined form to be one name to the matching,
+    # so that no import books on a second security.
+    #
+    # Acceptance criteria:
+    # - Either form in the file finds a security stored under either form.
+    # - Two securities stored under the two forms are an ambiguous name.
+    # - A name whose words are not mostly one character long matches only as
+    #   it is written.
+    test "tier 4: a name and its joined form are one name" do
+      for {written, joined} <- [
+            {"V + S AG", "V+SAG"},
+            {"B & L Brandt & Lund AB", "B&LBrandt&LundAB"},
+            {"V e n t i s c a S . A .", "VentiscaS.A."}
+          ] do
+        ref = &%{isin: nil, wkn: nil, ticker: nil, name: &1, currency: "EUR"}
+
+        first = security!(%{name: written})
+        assert {:match, %{id: id}, :name} = resolve(ref.(joined))
+        assert id == first.id
+
+        second = security!(%{name: joined})
+
+        for name <- [written, joined] do
+          assert {:conflict, %{type: :ambiguous, tier: :name}} = resolve(ref.(name)), name
+        end
+
+        {:ok, _} = Catalog.delete_security(Actor.owner_ui(), first)
+        assert {:match, %{id: id}, :name} = resolve(ref.(written))
+        assert id == second.id
+      end
+
+      _plain = security!(%{name: "Example Fund AG"})
+
+      assert :create =
+               resolve(%{
+                 isin: nil,
+                 wkn: nil,
+                 ticker: nil,
+                 name: "ExampleFundAG",
+                 currency: "EUR"
+               })
+    end
+
     test "an entry without a currency skips tiers 3-4 entirely" do
       _security = security!(%{name: "Bitcoin", ticker_symbol: "BTC"})
 
@@ -400,6 +446,40 @@ defmodule Portfolixir.Imports.SecurityResolverTest do
 
       assert {:match, %{id: id}, :name} = SecurityResolver.resolve(same_currency, index)
       assert id == security.id
+    end
+
+    # User story:
+    # As the operator who categorised a security an earlier JSON import stored
+    # as "V+SAG",
+    # I want a file that names it "V + S AG" in another currency to raise the
+    # configuration-at-risk warning, as it did when the import joined the name,
+    # so that no duplicate strands the category without a word.
+    #
+    # Acceptance criteria:
+    # - The written and the joined form of a name near-match each other,
+    #   whichever of them is stored.
+    test "a name and its joined form near-match for the warning" do
+      for {stored, in_file} <- [
+            {"V+SAG", "V + S AG"},
+            {"B & L Brandt & Lund AB", "b&lbrandt&lundab"}
+          ] do
+        security = security!(%{name: stored, currency_code: "USD"})
+        index = SecurityResolver.load_index()
+        flagged = %{index | assignment_ids: MapSet.new([security.id])}
+
+        ref =
+          SecurityResolver.normalize_ref(%{
+            isin: nil,
+            wkn: nil,
+            ticker: nil,
+            name: in_file,
+            currency: "EUR"
+          })
+
+        assert :create = SecurityResolver.resolve(ref, flagged), in_file
+        assert [at_risk] = SecurityResolver.config_at_risk(ref, flagged), in_file
+        assert at_risk.security.id == security.id
+      end
     end
 
     test "a creation near a security without config is not flagged" do

@@ -9,7 +9,9 @@ defmodule Portfolixir.Imports.SecurityResolver do
 
     * a tier applies only when its field is present on **both** sides, in the
       catalog normal form (trimmed, upcased ISIN/WKN/ticker; trimmed name
-      without format characters, E25 S5 G23);
+      without format characters, E25 S5 G23); a name and its joined form
+      (`Portfolixir.Imports.SecurityName.joined/1`: "V + S AG", "V+SAG") are
+      one name, whichever of them is stored;
     * a tier with zero candidates falls through to the next tier;
     * a tier matching **ambiguously** (>= 2 candidates) neither picks nor
       falls through — the entry becomes a surfaced decision;
@@ -44,6 +46,7 @@ defmodule Portfolixir.Imports.SecurityResolver do
   alias Portfolixir.Classifications
   alias Portfolixir.Imports.Entry
   alias Portfolixir.Imports.Preview
+  alias Portfolixir.Imports.SecurityName
   alias Portfolixir.Input.Text
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios.Targets
@@ -226,9 +229,9 @@ defmodule Portfolixir.Imports.SecurityResolver do
   defp ticker_ccy_key(%Security{ticker_symbol: ticker, currency_code: ccy}), do: {ticker, ccy}
 
   defp name_ccy_key(%Security{name: name, currency_code: ccy}) do
-    case normalize_name(name) do
+    case name |> normalize_name() |> SecurityName.joined() do
       nil -> nil
-      normalized -> {normalized, ccy}
+      joined -> {joined, ccy}
     end
   end
 
@@ -311,9 +314,10 @@ defmodule Portfolixir.Imports.SecurityResolver do
   (E25 S5, G23): a Hangul filler as the space it renders as, no
   default-ignorable characters (H12), compatibility-normalized (NFKC, so a
   full-width or styled letter is its plain one), lowercased, lookalike
-  Cyrillic and Greek letters folded onto the Latin letter they render as, and
-  every run of whitespace one space. Two names with one skeleton look alike
-  to a reader; `nil` for a name with nothing left.
+  Cyrillic and Greek letters folded onto the Latin letter they render as,
+  every run of whitespace one space, and the name in its joined form
+  (`Portfolixir.Imports.SecurityName.joined/1`). Two names with one skeleton
+  look alike to a reader; `nil` for a name with nothing left.
   """
   @spec skeleton(String.t() | nil) :: String.t() | nil
   def skeleton(name) when is_binary(name) do
@@ -327,6 +331,7 @@ defmodule Portfolixir.Imports.SecurityResolver do
       |> Enum.map_join(&Map.get(@confusables, &1, &1))
       |> String.split()
       |> Enum.join(" ")
+      |> SecurityName.joined()
       |> case do
         "" -> nil
         folded -> folded
@@ -413,7 +418,11 @@ defmodule Portfolixir.Imports.SecurityResolver do
       {:isin, isin_tier(ref, index)},
       {:wkn, grouped_tier(index.by_wkn, ref.wkn)},
       {:ticker, grouped_tier(index.by_ticker_ccy, currency_key(ref.ticker, ref.currency))},
-      {:name, grouped_tier(index.by_name_ccy, currency_key(ref.name, ref.currency))}
+      {:name,
+       grouped_tier(
+         index.by_name_ccy,
+         currency_key(SecurityName.joined(ref.name), ref.currency)
+       )}
     ]
   end
 

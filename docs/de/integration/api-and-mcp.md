@@ -4127,7 +4127,9 @@ Beispiel-Payloads für Konten:
   wird gegen WKN, Ticker+Währung und Name+Währung geprüft, mit der
   Genau-eine-Regel über die Vereinigung dieser Stufen — ein String, der die
   WKN des einen und den Ticker eines anderen Wertpapiers trifft, landet unter
-  `ambiguous` mit den Kandidaten, nie als stille Wahl, und eine Zeile ohne
+  `ambiguous` mit den Kandidaten, nie als stille Wahl; ein Name, dessen Wörter
+  überwiegend aus einem Zeichen bestehen, matcht mit und ohne seine
+  Leerzeichen (`V + S AG`, `V+SAG`), wie im Import; und eine Zeile ohne
   Währung kann nicht über Ticker oder Name matchen (`unmatched` mit Grund
   `currency_required`). Die Antwort ist selbstbeschreibend (`basis` mit
   `as_of`, `scope` und einer Delta-Notiz) und liefert: `matched`-Zeilen (eine

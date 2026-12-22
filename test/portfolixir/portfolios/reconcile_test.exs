@@ -173,6 +173,22 @@ defmodule Portfolixir.Portfolios.ReconcileTest do
       assert matched.caveat == @weak_caveat
       assert Decimal.eq?(matched.delta, Decimal.new("-0.5"))
     end
+
+    # The import's name tier reads a name and its joined form as one name, and
+    # this read matches through the same ladder (ADR-0029 §6): a security an
+    # earlier JSON import stored as "V+SAG" is the list's "V + S AG".
+    test "matches a name with one-character words stored in its joined form" do
+      accounts = accounts!("Joined")
+      security = security!(%{name: "V+SAG"})
+      buy!(accounts, security, "5")
+
+      result = Reconcile.run([row("V + S AG", "5", %{currency: "EUR"})])
+
+      assert [%{matched_via: :name} = matched] = result.matched
+      assert matched.security.id == security.id
+      assert Decimal.eq?(matched.delta, Decimal.new("0"))
+      assert result.missing_from_list == []
+    end
   end
 
   # User story:

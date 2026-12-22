@@ -7,6 +7,7 @@ defmodule Portfolixir.Imports.CsvHashPinTest do
   # before the change would book its rows a second time.
   use ExUnit.Case, async: true
 
+  alias Portfolixir.Imports.Applier
   alias Portfolixir.Imports.Entry
   alias Portfolixir.Imports.ImportHash
   alias Portfolixir.Imports.PortfolioPerformance
@@ -199,6 +200,76 @@ defmodule Portfolixir.Imports.CsvHashPinTest do
   test "a bond's coupon rows keep every content hash pinned before the importer kept their security" do
     assert digests("bond_invented.json") == @bond_invented_json
     assert digests("bond_coupon.json") == @bond_coupon_json
+  end
+
+  # Risk-tier: import idempotency (ADR-0036). Taken on b0995530, before the
+  # JSON parser keeps a name with one-character words as the file writes it:
+  # it joined the words of the first two names here, and joins the third's
+  # still. A row without an ISIN hashes its security's name, so the apply
+  # looks these rows up under the joined name too.
+  @joined_names_json [
+    {1, "2ce1030b06651f0a096483dfba45c8bdf7b5bedd827ee4ae992e890e62d7405a"},
+    {2, "6d110e459d689a8db3b3303ce80d77f1364ac5492ce104c08edc05eec45f69bc"},
+    {"2.tax_refund.1", "2b8363ed8b7735adb5398774fe7f2fc2e286bf71865c9016d92a7eef17d75aed"},
+    {3, "fa048278190a03867f6f5750cfbbba6fad7a7ffa5e0a86b91cb4e6dbfb0d3a2e"},
+    {4, "859ec93661b63a5fe219cfdff673b767df0978af896adf465fa1c1f1b5b72650"}
+  ]
+
+  # User story:
+  # As the operator of an instance that imported a JSON export naming
+  # securities such as "V + S AG" without an ISIN,
+  # I want every content hash stored for those rows to be found when the
+  # importer starts to keep such a name as written,
+  # so that dropping the same export again books nothing twice.
+  #
+  # Acceptance criteria:
+  # - The hashes the apply looks a row up by hold the digest pinned before the
+  #   change: for each row, the refund split off a sale included, for a name
+  #   with a space between every character and for a row that names its ISIN.
+  test "a JSON row whose name was joined is still looked up by the hash pinned before" do
+    row = fn type, date, amount, shares, name, more ->
+      {isin, more} = Map.pop(more, "isin")
+
+      Map.merge(
+        %{
+          "type" => type,
+          "account" => "Giro",
+          "portfolio" => "Depot",
+          "date" => date,
+          "currency" => "EUR",
+          "amount" => amount,
+          "shares" => shares,
+          "security" => %{"name" => name, "isin" => isin, "currency" => "EUR"}
+        },
+        more
+      )
+    end
+
+    refund = %{"time" => "11:00", "units" => [%{"type" => "TAX", "amount" => -20}]}
+    letters = "V e n t i s c a S . A . A c c i o n e s"
+
+    body =
+      Jason.encode!(%{
+        "version" => 1,
+        "transactions" => [
+          row.("PURCHASE", "2025-01-10", 500, 5, "V + S AG", %{"time" => "10:00"}),
+          row.("SALE", "2025-02-10", 120, 1, "B & L Brandt & Lund AB", refund),
+          row.("DIVIDEND", "2025-03-10", 12, 5, letters, %{}),
+          row.("DIVIDEND", "2025-04-10", 13, 5, "V + S AG", %{"isin" => "DE000EXMPL17"})
+        ]
+      })
+
+    {:ok, preview} = PortfolioPerformance.parse(body, filename: "joined_names.json")
+    assert preview.errors == []
+
+    entries = Entry.flatten(preview.entries)
+    looked_up = Applier.row_hashes(entries, @portfolio_id)
+
+    assert Enum.map(entries, & &1.source_row) == Enum.map(@joined_names_json, &elem(&1, 0))
+
+    for {hashes, {source_row, digest}} <- Enum.zip(looked_up, @joined_names_json) do
+      assert digest in hashes, "row #{source_row}"
+    end
   end
 
   # ADR-0053 K25 (the amendment of 2026-10-09; risk-tier: import

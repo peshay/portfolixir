@@ -1156,6 +1156,49 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParserTest do
            ]
   end
 
+  # User story (ADR-0012; the handbook's "Letter-spaced names from Portfolio
+  # Performance"):
+  # As the operator importing securities whose names hold initials, a "+" or
+  # an "&" set between spaces,
+  # I want each name kept as my export writes it,
+  # so that the security reads as I know it and its legal form still tells
+  # its asset class.
+  #
+  # Acceptance criteria:
+  # - A name with a word longer than one character keeps every space, however
+  #   many of its other words are one character long.
+  # - A name with a space between every character is joined, as before; one of
+  #   fewer than four characters is not.
+  # - A refund split off the row names the security as the row does.
+  describe "parse/2 a name with one-character words" do
+    for {written, read} <- [
+          {"V + S AG", "V + S AG"},
+          {"B & L Brandt & Lund AB", "B & L Brandt & Lund AB"},
+          {"B & L Brandt Lund AB", "B & L Brandt Lund AB"},
+          {"V e n t i s c a S . A . A c c i o n e s", "VentiscaS.A.Acciones"},
+          {"A G", "A G"},
+          {"Arbolia Inc.", "Arbolia Inc."}
+        ] do
+      test "#{written} is read as #{read}" do
+        row = %{
+          "type" => "SALE",
+          "date" => "2025-01-15",
+          "currency" => "EUR",
+          "amount" => Jason.Fragment.new("120.00"),
+          "shares" => Jason.Fragment.new("1"),
+          "security" => %{"name" => unquote(written), "currency" => "EUR"},
+          "units" => [%{"type" => "TAX", "amount" => Jason.Fragment.new("-20.00")}]
+        }
+
+        body = Jason.encode!(%{"version" => 1, "transactions" => [row]})
+
+        assert {:ok, %Preview{errors: [], entries: [sale]}} = JsonParser.parse(body)
+        assert sale.security.name == unquote(read)
+        assert [%Entry{security: %{name: unquote(read)}}] = sale.companion_entries
+      end
+    end
+  end
+
   test "an entry struct exposes the expected fields" do
     {:ok, %Preview{entries: [first | _]}} = JsonParser.parse(read!("sample.json"))
     assert %Entry{kind: "buy", source_row: 1} = first

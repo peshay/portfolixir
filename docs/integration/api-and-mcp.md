@@ -3758,8 +3758,10 @@ Example account payloads:
   WKN, ticker+currency and name+currency with the exactly-one rule applied
   across the union of those tiers — a string matching one security's WKN and
   another's ticker lands under `ambiguous` with the candidate securities,
-  never a silent pick, and a currency-less row cannot match by ticker or name
-  (`unmatched` with reason `currency_required`). The response is
+  never a silent pick; a name made mostly of one-character words matches
+  with and without its spaces (`V + S AG`, `V+SAG`), as in the import; and a
+  currency-less row cannot match by ticker or name (`unmatched` with reason
+  `currency_required`). The response is
   self-describing (`basis` with `as_of`, `scope`, and a delta note) and
   reports: `matched` rows (one per security — rows resolving to the same
   security are aggregated with their external quantities summed and the

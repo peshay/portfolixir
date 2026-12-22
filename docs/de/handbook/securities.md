@@ -193,10 +193,21 @@ Heuristik-Änderungen überlebt.
 
 Portfolio Performance exportiert Namen manchmal mit einem Leerzeichen zwischen
 jedem Zeichen — z. B. `I b e r d r o l a S . A . A c c i o n e s`. Der
-JSON-Parser erkennt dieses Muster (die Mehrheit der durch Leerzeichen getrennten
-Tokens sind einzelne Zeichen, mindestens vier Tokens) und führt die Tokens
-zusammen, bevor die Heuristiken laufen, sodass Rechtsform-Suffixe auch aus
-solchen Exporten zuverlässig erkannt werden.
+JSON-Parser erkennt dieses Muster (jedes durch Leerzeichen getrennte Token ist
+ein einzelnes Zeichen, mindestens vier Tokens) und führt die Tokens zusammen,
+bevor die Heuristiken laufen, sodass Rechtsform-Suffixe auch aus solchen
+Exporten zuverlässig erkannt werden. Ein Name mit einem längeren Wort bleibt,
+wie die Datei ihn schreibt, egal wie viele Initialen und Zeichen er enthält:
+`V + S AG` behält seine Leerzeichen und wird über sein `AG` als Aktie erkannt.
+
+Eine frühere Version führte auch einen solchen Namen zusammen, wenn mehr als
+die Hälfte seiner Tokens einzelne Zeichen waren; ein JSON-Import kann `V + S AG`
+deshalb als `V+SAG` gespeichert haben. Von selbst wird nichts umbenannt; benenne
+das Wertpapier um. Jeder Import behandelt beide Formen als einen Namen, also
+bucht er weder unter dem alten noch unter dem berichtigten Namen etwas doppelt
+und legt kein zweites Wertpapier an. Haben ein CSV- und ein JSON-Import je ein
+Wertpapier pro Form hinterlassen, führe das eine in das andere zusammen (siehe
+[Ein doppeltes Wertpapier zusammenführen](#ein-doppeltes-wertpapier-zusammenführen-adr-0050-9)).
 
 #### Verlinkbare Filter
 
