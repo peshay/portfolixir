@@ -88,6 +88,8 @@ defmodule Portfolixir.Portfolios.Target do
       :category_id,
       :target_weight
     ])
+    # An id is a positive whole number: 0 and below name no category.
+    |> validate_number(:category_id, greater_than: 0, message: "is invalid")
     |> validate_number(:target_weight,
       greater_than_or_equal_to: 0,
       less_than_or_equal_to: 1

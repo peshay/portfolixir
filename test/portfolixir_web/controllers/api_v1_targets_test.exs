@@ -942,7 +942,8 @@ defmodule PortfolixirWeb.ApiV1TargetsTest do
   # Acceptance criteria:
   # - A position entry whose category_id is missing, null, empty, sent under
   #   another name or no id answers 422 with errors.category_id and no other
-  #   key, exactly as a category entry of the same shape does.
+  #   key, exactly as a category entry of the same shape does. An id is a
+  #   positive whole number, so 0 and -1 are none.
   # - The answer is the same once the plan holds a row for that position.
   # - Nothing of the batch is written: no plan is created, and a stored
   #   weight stays.
@@ -967,7 +968,10 @@ defmodule PortfolixirWeb.ApiV1TargetsTest do
       {"empty", %{"category_id" => ""}, blank},
       {"under another name", %{"categoryId" => core.id}, blank},
       {"a name", %{"category_id" => "abc"}, invalid},
-      {"a fraction", %{"category_id" => 1.5}, invalid}
+      {"a fraction", %{"category_id" => 1.5}, invalid},
+      {"zero", %{"category_id" => 0}, invalid},
+      {"zero as text", %{"category_id" => "0"}, invalid},
+      {"below zero", %{"category_id" => -1}, invalid}
     ]
 
     refuse_each = fn state ->

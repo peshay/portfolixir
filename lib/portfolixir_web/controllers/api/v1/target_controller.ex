@@ -444,10 +444,11 @@ defmodule PortfolixirWeb.Api.V1.TargetController do
   # #1143 (#945's API half): a row of the batch refused by its changeset, a
   # weight out of range or too fine, is named beside the field error, read
   # off the changeset as the plan editor reads it: the position under its
-  # category, or the category row with security_id null.
+  # category, or the category row with security_id null. An entry whose
+  # category_id is no id names no row.
   defp put_refused_row(errors, %Ecto.Changeset{data: %Target{}} = changeset) do
     case Ecto.Changeset.get_field(changeset, :category_id) do
-      category_id when is_integer(category_id) ->
+      category_id when is_integer(category_id) and category_id > 0 ->
         Map.put(errors, :row, %{
           category_id: category_id,
           security_id: Ecto.Changeset.get_field(changeset, :security_id)
