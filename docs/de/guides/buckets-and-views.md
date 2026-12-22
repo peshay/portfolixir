@@ -36,34 +36,34 @@ Szenario: Einige Konten sind mit einem Partner geteilt, und zwei Zahlen sind
 gefragt: das eigene Vermögen und der ganze Haushalt — ohne dass ein
 Gemeinschaftskonto je doppelt zählt.
 
-1. Öffne **Konten & Depots** (Seitenleiste, Bereich Administration). Jede
-   Zeile zeigt ihre Bucket-Zugehörigkeiten als Chips.
+1. Öffne **Konten & Depots** (Seitenleiste, unter **Pflege**). Jede Zeile
+   zeigt ihre Bucket-Zugehörigkeiten als Chips.
    <!-- screenshot: accounts-depots-bucket-chips -->
-2. Klicke auf jeder ausschließlich eigenen Zeile den **+**-Chip (**Bucket
+2. Klicke auf jeder ausschließlich eigenen Zeile den Chip + (**Bucket
    hinzufügen**), tippe `Meins` in das Feld **Neuer Bucket** und klicke
    **Bucket anlegen**. Der Bucket wird in einem Schritt erstellt und zugewiesen.
 3. Markiere die Zeilen des Partners genauso mit einem neuen Tag
-   `Partner`. Gemeinsame Konten bekommen **beide** Tags — Buckets sind freie,
+   `Partner`. Gemeinsame Konten bekommen beide Tags — Buckets sind freie,
    überlappende Etiketten, ein Gemeinschaftskonto darf `Meins` und `Partner`
    zugleich tragen.
-4. Öffne **Ansichten** (Seitenleiste, Bereich Administration — dieselbe
-   Seite, die der Link **Ansichten** des Sicht-Umschalters öffnet; Issue
-   #720 hat ihn von „Verwalten…" umbenannt und die Auslassungspunkte
-   entfernt, die diese App für dialogöffnende Bedienelemente reserviert).
-   Tippe
-   unter **2. Ansichten** `Mein Vermögen` in **Neue Ansicht** und klicke
-   **Neu anlegen**.
-5. Klicke auf der neuen Zeile **Ansichts-Buckets bearbeiten**. Hake im Dialog
-   **Buckets für Mein Vermögen** den Bucket `Meins` unter **Buckets
-   einbeziehen** an und drücke **Speichern**.
+4. Öffne **Ansichten** (Seitenleiste, unter **Pflege**; der Link
+   **Ansichten** neben der Reihe der Ansichten auf der Vermögensseite öffnet
+   dieselbe Seite). Klicke **+ Ansicht**, tippe `Mein Vermögen` in **Neue
+   Ansicht** und klicke **Neu anlegen**.
+5. Öffne das ⋮-Menü am Ende der neuen Zeile (**Aktionen für Mein Vermögen**)
+   und wähle **Buckets bearbeiten**. Eine neue Ansicht bezieht jeden Bucket
+   ein: Entferne im Dialog **Buckets für Mein Vermögen** den Haken bei **Alle
+   Buckets einbeziehen** und hake dann `Meins` unter **Buckets einbeziehen**
+   an. Drücke **Speichern**.
    <!-- screenshot: views-page-edit-view-buckets -->
-6. Wiederhole das für eine zweite Ansicht `Haushalt`, die `Meins` **und**
-   `Partner` einbezieht (oder hake einfach **Alle Buckets einbeziehen** an).
+6. Wiederhole das für eine zweite Ansicht `Haushalt`, die `Meins` und
+   `Partner` einbezieht (oder lass einfach **Alle Buckets einbeziehen**
+   angehakt).
 7. Öffne **Vermögen**, wähle `Mein Vermögen` in der Reihe der Ansichten oben
-   auf der Seite und klicke **Als Standard festlegen** unter
-   **Standard-Ansicht**. Vermögensseite und Übersicht öffnen jetzt mit der
-   persönlichen Zahl; der Umschalter wechselt weiterhin jederzeit zu
-   `Haushalt` oder zur eingebauten Ansicht **Alles**.
+   auf der Seite und klicke **Als Standard festlegen** neben dieser Reihe; an
+   seine Stelle tritt der Vermerk **Standard-Ansicht**. Vermögensseite und
+   Übersicht öffnen jetzt mit der persönlichen Zahl; der Umschalter wechselt
+   weiterhin jederzeit zu `Haushalt` oder zur eingebauten Ansicht **Alles**.
    <!-- screenshot: wealth-view-switcher-set-default -->
 
 **Die Einmal-Zählung ist garantiert.** In der Summe einer Ansicht wird jedes
@@ -82,7 +82,7 @@ Brokern und braucht eine eigene Zielallokation samt Drift-Verfolgung —
 unabhängig von allem anderen im Bestand.
 
 1. Markiere auf **Konten & Depots** jedes Depot der Strategie mit einem neuen
-   Tag `Altersvorsorge` (der **+**-Chip → **Neuer Bucket** → **Bucket anlegen**),
+   Tag `Altersvorsorge` (der Chip + → **Neuer Bucket** → **Bucket anlegen**),
    egal bei welchem Broker es liegt.
 2. Lege auf **Ansichten** eine Ansicht `Altersvorsorge` an, die den Bucket
    `Altersvorsorge` einbezieht (Schritte 4–5 oben).
@@ -93,7 +93,7 @@ unabhängig von allem anderen im Bestand.
    Altersvorsorge**.
 4. Klicke **Plan anlegen** (oder **Aus anderer Ansicht übernehmen…**, um einen
    bestehenden Plan vorzubefüllen), trage je Kategorie ein **Soll %** ein,
-   bring die **Σ**-Fußzeile auf 100 % ✓ und drücke
+   bring die Σ-Fußzeile auf 100 % ✓ und drücke
    **Plan speichern**. Das Cash-Ziel der Ansicht hat über dem Plan eine
    eigene Zeile, **Cash-Ziel der Ansicht**, mit eigenem **Cash-Ziel
    speichern**; die Σ zählt es mit, sobald es gespeichert ist. Pläne sind an die Ansicht gebunden (ADR-0020):
@@ -113,13 +113,12 @@ Familienmitglied. Buckets und Ansichten ersetzen diese Gewohnheit, ohne die
 Buchhaltung aufzuspalten.
 
 - **Was die einmalige Migration angelegt hat.** Bei der Migration (ADR-0024)
-  wurde aus jedem früheren Portfolio **ein Bucket und eine gleichnamige
-  Ansicht**, sodass jede vorher sichtbare Zahl weiterhin eine
+  wurde aus jedem früheren Portfolio ein Bucket und eine gleichnamige
+  Ansicht, sodass jede vorher sichtbare Zahl weiterhin eine
   Ansicht hat, die sie zeigt. Die Vermögensseite hat das einmalig mit einem
   schließbaren Hinweis samt Liste der angelegten Ansichten angekündigt.
-  Benenne beides frei auf der Seite **Ansichten** um (**Bucket umbenennen** /
-  **Ansicht umbenennen**) — die Namen wurden nur übernommen, nichts hängt an
-  ihnen.
+  Benenne beides frei auf der Seite **Ansichten** um (**Umbenennen** im
+  ⋮-Menü der Zeile) — die Namen wurden nur übernommen, nichts hängt an ihnen.
 - **Leere Datenbank migriert, Daten erst danach eingespielt?** Die einmalige
   Migration konvertiert nur die Portfolios, die sie vorfindet. Nach einem
   Upgrade gegen eine leere Datenbank mit später wiederhergestellten Daten
@@ -156,7 +155,7 @@ verzerren — der Auslöser von ADR-0018 (siehe
 
 1. Markiere auf **Konten & Depots** das Depot (oder Konto) mit der Position
    mit einem neuen Tag, z. B. `Wertspeicher`.
-2. Klicke auf **Ansichten** bei der Strategie-Ansicht **Ansichts-Buckets
+2. Öffne auf **Ansichten** das ⋮-Menü der Strategie-Ansicht, wähle **Buckets
    bearbeiten** und hake `Wertspeicher` unter **Buckets ausschließen** an.
    Ausschluss gewinnt immer: Selbst wenn das Konto auch einen einbezogenen
    Bucket trägt, bleibt es draußen. Drücke **Speichern**.

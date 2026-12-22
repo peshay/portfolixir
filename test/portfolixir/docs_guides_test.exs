@@ -34,6 +34,51 @@ defmodule Portfolixir.DocsGuidesTest do
     end
   end
 
+  # User story:
+  # As an operator who follows the buckets-and-views guide click by click,
+  # I want every control it names in bold to read exactly as it does on my
+  # screen, in my language,
+  # so that I find the button, the menu and the dialog it sends me to.
+  #
+  # Acceptance criteria:
+  # - In the guide's numbered steps and bullets, bold names a control and
+  #   nothing else; only the bold sentence that opens a bullet is its heading.
+  # - Every such name is a string of the app's translation catalogue: the
+  #   English an msgid, the German an msgstr.
+  # - A name the guide makes up (in backticks) stands for the string's
+  #   variable ("Buckets for My wealth"), and the "+" the page draws before a
+  #   word is left aside ("+ View").
+  test "every control the buckets-and-views guide names in bold is the screen's own" do
+    {msgids, msgstrs} = catalogue()
+
+    for {lang, path, _pattern, known} <- variants("buckets-and-views", msgids, msgstrs) do
+      text = File.read!(path)
+      assert bold_controls(text) != [], "#{path}: the steps name no control in bold"
+
+      assert unknown_controls(text, known) == [],
+             "#{path}: #{lang} controls that are not in #{@po}: " <>
+               inspect(unknown_controls(text, known))
+    end
+  end
+
+  # The check above, attacked: a name the app does not have is refused in a
+  # step and in a bullet, broken over two lines or not, beside names it has.
+  test "a bold control the app does not have is refused" do
+    {msgids, _msgstrs} = catalogue()
+
+    guide = """
+    Under **No step**, nothing is read.
+
+    1. Under **2. Views**, click **+ View** and type `My wealth`. Click **Edit view
+       buckets**; the dialog **Buckets for My wealth** opens.
+
+    - **What a bullet is about.** Rename it on **Views** (**Rename
+      view**).
+    """
+
+    assert unknown_controls(guide, msgids) == ["2. Views", "Edit view buckets", "Rename view"]
+  end
+
   # Sprint 36's closing act ran the guides against a running app (the
   # correctness hunter) and had a newcomer follow them in German (the UAT
   # persona). Where a guide said something the app does not do, or left out
@@ -56,6 +101,11 @@ defmodule Portfolixir.DocsGuidesTest do
   #   targets, where the guide told the reader to type that sum because
   #   Wealth gave an empty parent no target; the cash target is typed in the
   #   view's own row, not at the plan's foot.
+  # - buckets-and-views: "New view" appears behind "+ View"; a view's buckets
+  #   are edited from its row's menu; a new view includes every bucket, so
+  #   "Include buckets" appears once "Include all buckets" is cleared; "Set
+  #   as default" stands beside the row of views, and "Default view" is the
+  #   mark that takes its place.
   # - The Wealth look-up page's first task names every figure of the band
   #   at the top, the wealth multiple among them.
   test "the guides say what the app does where the closing act found them wrong" do
@@ -102,6 +152,22 @@ defmodule Portfolixir.DocsGuidesTest do
              "Nur die Zeile Cash hat ein Soll",
              "Er öffnet das Dashboard dieses Namens"
            ]},
+          {"docs/guides/buckets-and-views.md",
+           [
+             "Click **+ View**, type `My wealth` into **New view**",
+             "Open the ⋮ menu at the end of the new row (**Actions for My wealth**)",
+             "clear **Include all buckets**, then check `Mine` under **Include buckets**",
+             "**Set as default** beside that row; the mark **Default view** takes its place",
+             "open the ⋮ menu of the strategy view, choose **Edit buckets**"
+           ]},
+          {"docs/de/guides/buckets-and-views.md",
+           [
+             "Klicke **+ Ansicht**, tippe `Mein Vermögen` in **Neue Ansicht**",
+             "Öffne das ⋮-Menü am Ende der neuen Zeile (**Aktionen für Mein Vermögen**)",
+             "**Alle Buckets einbeziehen** und hake dann `Meins` unter **Buckets einbeziehen** an",
+             "**Als Standard festlegen** neben dieser Reihe; an seine Stelle tritt der Vermerk **Standard-Ansicht**",
+             "das ⋮-Menü der Strategie-Ansicht, wähle **Buckets bearbeiten**"
+           ]},
           # The newcomer looked for the wealth multiple on the Wealth page
           # and found it only in the folded rules: the first task names
           # every figure of the band at the top.
@@ -134,6 +200,28 @@ defmodule Portfolixir.DocsGuidesTest do
     else
       _no_steps -> flunk("#{path}: no numbered steps marked {: .doc-steps}")
     end
+  end
+
+  defp unknown_controls(text, known) do
+    known = MapSet.new(known, &String.replace(&1, ~r/%\{\w+\}/, "…"))
+    names = ~r/`([^`\n]+)`/ |> Regex.scan(text, capture: :all_but_first) |> List.flatten()
+
+    Enum.reject(bold_controls(text), fn label ->
+      word = String.replace_prefix(label, "+ ", "")
+
+      MapSet.member?(known, word) or
+        Enum.any?(names, &MapSet.member?(known, String.replace(word, &1, "…")))
+    end)
+  end
+
+  # What the list items name in bold, without the sentence that opens a
+  # bullet as its heading.
+  defp bold_controls(text) do
+    for [item] <- Regex.scan(~r/^(?:\d+\.|-) .*(?:\n {2,}.*)*/m, text),
+        flat = String.replace(item, ~r/\s+/, " "),
+        body = String.replace(flat, ~r/\A- \*\*[^*]+[.?]\*\*/, ""),
+        [label] <- Regex.scan(~r/\*\*([^*]+)\*\*/, body, capture: :all_but_first),
+        do: label
   end
 
   defp catalogue do
