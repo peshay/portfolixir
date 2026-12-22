@@ -943,35 +943,105 @@ defmodule Portfolixir.CITest do
   # generated files never end up inside an image.
   #
   # Acceptance criteria:
-  # - Every pattern in .gitignore appears in .dockerignore.
+  # - Every pattern of every tracked .gitignore appears in .dockerignore, one
+  #   in a folder's own .gitignore with that folder before it.
   # - A pattern git matches at any depth (no slash but a trailing one) appears
   #   in its any-depth form, `**/<pattern>`, because .dockerignore anchors
   #   every pattern at the context root; a negation keeps its `!`.
+  # - .dockerignore takes nothing back that git leaves out: each `!` line
+  #   mirrors one of a .gitignore.
+  # - No Dockerfile has an ignore file of its own, which Docker would read
+  #   instead.
   test "the build context leaves out everything git leaves out" do
-    patterns = fn path ->
-      path
-      |> File.read!()
-      |> String.split("\n")
-      |> Enum.map(&String.trim/1)
-      |> Enum.reject(&(&1 == "" or String.starts_with?(&1, "#")))
-    end
+    ignores = for path <- tracked_files(), Path.basename(path) == ".gitignore", do: path
+    assert ".gitignore" in ignores and "_bmad/custom/.gitignore" in ignores
 
-    dockerignore = MapSet.new(patterns.(".dockerignore"))
+    gitignores = Map.new(ignores, &{&1, File.read!(&1)})
 
-    missing =
-      for pattern <- patterns.(".gitignore"),
-          expected = dockerignore_form(pattern),
-          not MapSet.member?(dockerignore, expected),
-          do: "#{pattern} (as #{expected})"
+    assert build_context_problems(gitignores, File.read!(".dockerignore")) == []
 
-    assert missing == [], ".dockerignore lacks .gitignore entries:\n" <> Enum.join(missing, "\n")
+    assert Enum.filter(tracked_files(), &String.ends_with?(&1, ".dockerignore")) ==
+             [".dockerignore", "mcp-server/.dockerignore"]
   end
 
-  defp dockerignore_form("!" <> pattern), do: "!" <> dockerignore_form(pattern)
+  test "a pattern the build context lacks, or takes back, is found" do
+    gitignores = %{
+      ".gitignore" => "# local\n/_build/\n.env\n!.env.example\n",
+      "tool/own/.gitignore" => "*.user.toml\n/state/\nnested/cache\n"
+    }
 
-  defp dockerignore_form(pattern) do
+    complete = [
+      "/_build/",
+      "**/.env",
+      "!**/.env.example",
+      "/tool/own/**/*.user.toml",
+      "/tool/own/state/",
+      "/tool/own/nested/cache",
+      "# the build's own",
+      "**/*.log"
+    ]
+
+    assert build_context_problems(gitignores, Enum.join(complete, "\n")) == []
+
+    for line <- Enum.take(complete, 6) do
+      lacking = Enum.join(complete -- [line], "\n")
+      assert [problem] = build_context_problems(gitignores, lacking)
+      assert problem =~ line
+    end
+
+    for back <- ["!tool/own/mine.user.toml", "!.env", "!**/.env"] do
+      assert [problem] =
+               build_context_problems(gitignores, Enum.join(complete ++ [back], "\n"))
+
+      assert problem =~ back
+    end
+  end
+
+  # What `dockerignore` lacks of the `.gitignore` files (`path => text`), and
+  # what it takes back that none of them does.
+  defp build_context_problems(gitignores, dockerignore) do
+    docker = patterns(dockerignore)
+
+    expected =
+      for {path, text} <- gitignores, pattern <- patterns(text) do
+        {path, pattern, dockerignore_form(Path.dirname(path), pattern)}
+      end
+
+    lacking =
+      for {path, pattern, form} <- expected,
+          form not in docker,
+          do: "lacks #{pattern} of #{path}, as #{form}"
+
+    mirrored = for {_path, _pattern, form} <- expected, do: form
+    taken_back = for "!" <> _ = line <- docker, line not in mirrored, do: "takes back #{line}"
+
+    lacking ++ taken_back
+  end
+
+  defp patterns(text) do
+    text
+    |> String.split("\n")
+    |> Enum.map(&String.trim/1)
+    |> Enum.reject(&(&1 == "" or String.starts_with?(&1, "#")))
+  end
+
+  defp dockerignore_form(folder, "!" <> pattern), do: "!" <> dockerignore_form(folder, pattern)
+
+  defp dockerignore_form(folder, pattern) do
     anchored? = pattern |> String.trim_trailing("/") |> String.contains?("/")
-    if anchored?, do: pattern, else: "**/" <> pattern
+
+    case {folder, anchored?} do
+      {".", true} -> pattern
+      {".", false} -> "**/" <> pattern
+      {folder, true} -> "/#{folder}/" <> String.trim_leading(pattern, "/")
+      {folder, false} -> "/#{folder}/**/" <> pattern
+    end
+  end
+
+  # Every path git holds.
+  defp tracked_files do
+    {tracked, 0} = System.cmd("git", ["ls-files"])
+    String.split(tracked, "\n", trim: true)
   end
 
   # User story (#772 — Sprint 11 Lane D; D-3 of the 2026-09-05 security triage):
