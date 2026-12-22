@@ -934,6 +934,71 @@ defmodule PortfolixirWeb.ApiV1TargetsTest do
   end
 
   # User story:
+  # As an API client whose position target carries no readable category_id,
+  # I want the refusal to name category_id,
+  # so that I correct my entry instead of assigning again a security that is
+  # assigned correctly.
+  #
+  # Acceptance criteria:
+  # - A position entry whose category_id is missing, null, empty, sent under
+  #   another name or no id answers 422 with errors.category_id and no other
+  #   key, exactly as a category entry of the same shape does.
+  # - The answer is the same once the plan holds a row for that position.
+  # - Nothing of the batch is written: no plan is created, and a stored
+  #   weight stays.
+  test "a position target without a readable category_id is refused on category_id",
+       %{conn: conn} do
+    %{portfolio: portfolio, classification: classification, core: core, security: security} =
+      setup_world()
+
+    path = "/api/v1/portfolios/#{portfolio.id}/targets"
+    category_row = %{"category_id" => core.id, "target_weight" => "0.6"}
+
+    put_batch = fn entries ->
+      put_json(conn, path, %{"classification_id" => classification.id, "targets" => entries})
+    end
+
+    blank = ["can't be blank"]
+    invalid = ["is invalid"]
+
+    refused = [
+      {"missing", %{}, blank},
+      {"null", %{"category_id" => nil}, blank},
+      {"empty", %{"category_id" => ""}, blank},
+      {"under another name", %{"categoryId" => core.id}, blank},
+      {"a name", %{"category_id" => "abc"}, invalid},
+      {"a fraction", %{"category_id" => 1.5}, invalid}
+    ]
+
+    refuse_each = fn state ->
+      for {shape, named, messages} <- refused,
+          {row, security} <- [{"category", %{}}, {"position", %{"security_id" => security.id}}] do
+        entry = named |> Map.merge(security) |> Map.put("target_weight", "0.25")
+        answer = put_batch.([category_row, entry]) |> json_response(422)
+
+        assert {state, row, shape, answer} ==
+                 {state, row, shape, %{"errors" => %{"category_id" => messages}}}
+      end
+    end
+
+    refuse_each.("no plan yet")
+    assert Targets.list_plans(portfolio.id) == []
+
+    position_row = %{
+      "category_id" => core.id,
+      "security_id" => security.id,
+      "target_weight" => "0.3"
+    }
+
+    assert put_batch.([position_row]) |> json_response(200)
+
+    refuse_each.("the position has a row")
+    assert Targets.list_targets(portfolio.id) == []
+    assert [stored] = Targets.list_position_targets(portfolio.id)
+    assert Decimal.equal?(stored.target_weight, Decimal.new("0.3"))
+  end
+
+  # User story:
   # As an API client (#481 fix round),
   # I want a present-but-garbage security_id to fail loudly with 422,
   # so that a malformed position write can never be silently coerced into a
