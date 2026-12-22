@@ -309,18 +309,19 @@ in der Zeile.
 
 **Eine Zeile, deren Wertpapier anderswo verschwand.** Hat der Agent, die API
 oder ein anderer Tab ein Wertpapier gelöscht oder zusammengeführt, nachdem die
-Liste geladen wurde, lädt eine Zeilenaktion auf dieser Zeile die Liste neu,
-statt nichts zu tun, schließt ein darauf geöffnetes Detail und sagt, warum
-die Zeile ging: „„…“ wurde inzwischen gelöscht; die Liste ist neu geladen.“
-oder „„…“ wurde inzwischen in … zusammengeführt; die Liste ist neu geladen.“,
-das Wertpapier, das die Historie jetzt trägt, verlinkt. Der Hinweis rückt an
-den oberen Fensterrand und erhält den Tastaturfokus, denn das Menü, das ihn
-hatte, ging mit der Zeile. Der Dialog für ein neues Wertpapier antwortet
-genauso (Issue #1072): Wurde das Wertpapier, das seine Suche gefunden hat
-(„Dieses Wertpapier existiert bereits“), gelöscht oder zusammengeführt, bevor
-**Online-Felder übernehmen** oder **Vorhandenes aktualisieren** gedrückt
-wurde, schließt sich der Dialog, die Liste lädt neu, und derselbe Hinweis
-nennt den Treffer.
+Liste geladen wurde, lädt eine Zeilenaktion auf dieser Zeile oder eine darin
+gewählte Anlageklasse die Liste neu, statt nichts zu tun, schließt ein darauf
+geöffnetes Detail und sagt, warum die Zeile ging: „„…“ wurde inzwischen
+gelöscht; die Liste ist neu geladen.“ oder „„…“ wurde inzwischen in …
+zusammengeführt; die Liste ist neu geladen.“, das Wertpapier, das die Historie
+jetzt trägt, verlinkt. Eine gewählte Klasse geht nicht auf dieses Wertpapier
+über. Der Hinweis rückt an den oberen Fensterrand und erhält den
+Tastaturfokus, denn das Menü oder die Auswahl, die ihn hatte, ging mit der
+Zeile. Der Dialog für ein neues Wertpapier antwortet genauso (Issue #1072):
+Wurde das Wertpapier, das seine Suche gefunden hat („Dieses Wertpapier
+existiert bereits“), gelöscht oder zusammengeführt, bevor **Online-Felder
+übernehmen** oder **Vorhandenes aktualisieren** gedrückt wurde, schließt sich
+der Dialog, die Liste lädt neu, und derselbe Hinweis nennt den Treffer.
 
 #### Klassifikations-Spalten
 
