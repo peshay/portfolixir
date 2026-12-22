@@ -861,7 +861,9 @@ can supply the missing buy.
 
 **After the sale** (Sprint 26, FR-50) follows the trades list: how each
 sold security moved afterwards, one row per **sale booking** — not per FIFO round trip, so a
-sale of delivered-in shares or one that closed two lots is one row. Each
+sale of delivered-in shares or one that closed two lots is one row. A sale
+dated after today is listed from its day on
+([a booking counts from its date](/handbook/transactions.html)). Each
 row shows the sale (date, quantity × booked price), the start close in EUR
 (the close of the sale day or the last one before it, at most 7 days
 older; the booked price enters no figure) and four spans from the sale
@@ -887,10 +889,12 @@ about whether a sale was right — it shows what the price did.
 The chooser's fourth option, **Follow-on purchase** (Sprint 26, ADR-0057),
 sets each sale against the buys its money went into. Nobody picks them: the
 buys from the sale's cash account on the sale day or up to 30 days after it
-take the proceeds in date order, the last one pro rata. The third column
-then reads **Invested** — what those buys took, and its share of the
-proceeds — and each span reads the difference **switched − kept** in EUR,
-with **kept** (the sold position scaled to the part invested) and
+take the proceeds in date order, the last one pro rata. A buy dated after
+today takes them only from its day on; until then its money has not
+switched. The third column then reads **Invested** — what those buys took,
+and its share of the proceeds — and each span reads the difference
+**switched − kept** in EUR, with **kept** (the sold position scaled to the
+part invested) and
 **switched** (the bought position; money not yet spent counts as cash)
 under it. The booked fees of the sale and the buys are inside the
 difference; the sale's taxes are added back to the switched side and shown

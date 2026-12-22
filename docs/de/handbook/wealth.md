@@ -953,7 +953,10 @@ liefern.
 **Nach dem Verkauf** (Sprint 26, FR-50) folgt der Trade-Liste: wie sich jedes
 verkaufte Wertpapier danach bewegt hat, eine Zeile je **Verkaufsbuchung** — nicht je
 FIFO-Rundlauf, ein Verkauf eingelieferter Stücke oder einer, der zwei Lots
-schließt, ist also eine Zeile. Jede Zeile zeigt den Verkauf (Datum, Stück ×
+schließt, ist also eine Zeile. Ein Verkauf mit Datum nach heute steht ab
+seinem Tag hier
+([eine Buchung zählt ab ihrem Datum](/de/handbook/transactions.html)).
+Jede Zeile zeigt den Verkauf (Datum, Stück ×
 gebuchter Kurs), den Startkurs in EUR (den Schlusskurs des Verkaufstags
 oder den letzten davor, höchstens 7 Tage älter; der gebuchte Kurs geht in
 keine Zahl ein) und vier Spannen ab dem Verkaufstag: **1M**, **3M**,
@@ -981,7 +984,9 @@ Die vierte Wahl der Auswahl, **Anschlusskauf** (Sprint 26, ADR-0057), stellt
 jeden Verkauf den Käufen gegenüber, in die sein Geld ging. Niemand wählt
 sie aus: Die Käufe vom Verrechnungskonto des Verkaufs, am Verkaufstag oder
 bis zu 30 Tage danach, verbrauchen den Erlös in Datumsfolge, der letzte
-anteilig. Die dritte Spalte heißt dann **Angelegt** — was diese Käufe
+anteilig. Ein Kauf mit Datum nach heute nimmt den Erlös erst ab seinem Tag;
+bis dahin ist das Geld nicht gewechselt. Die dritte Spalte heißt dann
+**Angelegt** — was diese Käufe
 genommen haben, und sein Anteil am Erlös —, und jede Spanne zeigt die
 Differenz **gewechselt − behalten** in EUR, darunter **behalten** (die
 verkaufte Position, auf den angelegten Teil skaliert) und **gewechselt**

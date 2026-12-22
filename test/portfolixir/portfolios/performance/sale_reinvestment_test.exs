@@ -306,6 +306,60 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestmentTest do
     assert %{status: :no_match, reason: :no_buy_within_30_days, buys: []} = block(sale)
   end
 
+  # User story (ADR-0004, amendment of 2026-12-03, point 1: a booking counts
+  # from its date):
+  # As the operator who sold and has already booked the buy that settles
+  # next week,
+  # I want that buy to take the sale's money only from its own day on,
+  # so that the switch is not compared before it happened.
+  #
+  # Acceptance criteria:
+  # - A buy dated after today takes no proceeds: alone, it leaves the sale
+  #   no_match, no_buy_within_30_days, the whole proceeds unallocated, up to
+  #   the day before it.
+  # - Beside a buy that counts, it leaves that buy's share as it is.
+  # - On its day it takes the proceeds.
+  # - The basis says so.
+  test "a buy dated after today takes no proceeds until its day" do
+    world = base_world(name: "Switch Ahead")
+    sold = security!("SAH")
+    put_quotes!(sold, [{~D[2026-03-07], "100"}, {~D[2026-03-10], "120"}])
+
+    # Sold for 10 x 100 = 1000 three days ago; the buy's 5 x 200 = 1000 are
+    # dated four days ahead.
+    sale = sell!(world, sold, quantity: "10", price: "100", date: ~D[2026-03-07])
+    buy = buy!(world, security!("BAH"), quantity: "5", price: "200", date: ~D[2026-03-14])
+
+    for today <- [@today, ~D[2026-03-13]] do
+      block = block(sale, today)
+
+      assert %{status: :no_match, reason: :no_buy_within_30_days, buys: [], spans: []} = block
+      assert_decimal(block.proceeds, "1000")
+      assert_decimal(block.unallocated, "1000")
+    end
+
+    on_its_day = block(sale, ~D[2026-03-14])
+    assert %{status: :matched, days_to_first_buy: 7, buys: [taken]} = on_its_day
+    assert taken.buy_id == buy.id
+    assert_decimal(on_its_day.share_of_proceeds_matched, "1")
+    assert_decimal(on_its_day.unallocated, "0")
+
+    # A buy of 4 x 100 = 400 dated today counts: a = 400 / 1000 = 0.4 and
+    # 600 wait. On 2026-03-14 the buy dated ahead takes those 600.
+    small = buy!(world, security!("BAT"), quantity: "4", price: "100", date: @today)
+
+    beside = block(sale)
+    assert Enum.map(beside.buys, & &1.buy_id) == [small.id]
+    assert_decimal(beside.share_of_proceeds_matched, "0.4")
+    assert_decimal(beside.unallocated, "600")
+
+    assert [_small, later] = block(sale, ~D[2026-03-14]).buys
+    assert_decimal(later.amount_taken, "600")
+
+    assert SaleReinvestment.computation_basis().window =~
+             "one dated after today is none until its day"
+  end
+
   # User story (R1, ADR-0057 §1.4: what is left over):
   # As the operator who spent part of the money and kept the rest,
   # I want the part no buy took within 30 days named unallocated and kept out

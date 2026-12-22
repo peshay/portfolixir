@@ -13,9 +13,11 @@ defmodule Portfolixir.Portfolios.Performance.SaleHindsight do
   security), not per FIFO lot: the decision was the sale. A sell with no buy
   before it (an orphan sell) is a sale too. An `outbound_delivery` is not: it
   moves shares out of a depot without a price, so it records no decision to
-  sell at a price. Rows come newest first (sale date, then id, descending),
-  narrowed by `:portfolio_id`, `:security_id` and the sale date (`:from`,
-  `:to`, both inclusive), and capped at `:limit`.
+  sell at a price. A sale dated after today is no row until its day: a
+  booking counts from its date (`Portfolixir.Ledger.counts_as_of/2`;
+  ADR-0004, amendment of 2026-12-03). Rows come newest first (sale date,
+  then id, descending), narrowed by `:portfolio_id`, `:security_id` and the
+  sale date (`:from`, `:to`, both inclusive), and capped at `:limit`.
 
   ## The spans
 
@@ -52,6 +54,7 @@ defmodule Portfolixir.Portfolios.Performance.SaleHindsight do
   alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Catalog.Security
   alias Portfolixir.Clock
+  alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Portfolios.Performance.SaleReinvestment
   alias Portfolixir.Portfolios.Performance.WindowReturn
@@ -136,7 +139,7 @@ defmodule Portfolixir.Portfolios.Performance.SaleHindsight do
     limit = Keyword.get(opts, :limit, @default_limit)
     include = Keyword.get(opts, :include, [])
 
-    {sales, rest} = opts |> sales(limit + 1) |> Enum.split(limit)
+    {sales, rest} = opts |> sales(limit + 1, today) |> Enum.split(limit)
     rows = Enum.map(sales, &row(&1, benchmark, today))
 
     %{
@@ -167,13 +170,14 @@ defmodule Portfolixir.Portfolios.Performance.SaleHindsight do
       else: basis
   end
 
-  defp sales(opts, fetch) do
+  defp sales(opts, fetch, today) do
     from(t in Transaction,
       where: t.type == "sell" and not is_nil(t.security_id),
       order_by: [desc: t.date, desc: t.id],
       limit: ^fetch,
       preload: [:security]
     )
+    |> Ledger.counts_as_of(today)
     |> narrow(:portfolio_id, opts[:portfolio_id])
     |> narrow(:security_id, opts[:security_id])
     |> narrow(:from, opts[:from])
@@ -354,7 +358,8 @@ defmodule Portfolixir.Portfolios.Performance.SaleHindsight do
       sales:
         "one row per sale booking (type sell with a security), not per FIFO lot; a sell " <>
           "with no buy before it counts. An outbound delivery is not a sale: it moves shares " <>
-          "without a price. Newest sale first",
+          "without a price. A booking counts from its date: a sale dated after today is no " <>
+          "row until its day. Newest sale first",
       booked_price:
         "price is the sale as booked, in currency_code, before fees and taxes and not " <>
           "split-adjusted; it is shown beside the start close and enters no figure, so both " <>

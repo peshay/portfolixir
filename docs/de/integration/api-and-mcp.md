@@ -3865,7 +3865,9 @@ Beispiel-Payloads für Konten:
   (Typ `sell`, ein Verkauf ohne vorherigen Kauf eingeschlossen; eine
   Auslieferung ist kein Verkauf, sie bewegt Stücke ohne Preis), neueste
   zuerst, mit der Kursrendite des verkauften Wertpapiers in EUR über vier
-  Spannen nach dem Verkauf. Nur lesend; nichts wird gespeichert, jeder
+  Spannen nach dem Verkauf. Ein Verkauf mit Datum nach heute ist bis zu
+  seinem Tag keine Zeile, denn eine Buchung zählt ab ihrem Datum (ADR-0004,
+  Ergänzung vom 03.12.2026). Nur lesend; nichts wird gespeichert, jeder
   Lesezugriff leitet die Zahlen aus den in diesem Moment gespeicherten
   Schlusskursen und Kursen ab. Optionale `portfolio_id`, `security_id`,
   `from` und `to` (das Verkaufsdatum, beide einschließlich) grenzen die
@@ -3918,8 +3920,11 @@ Beispiel-Payloads für Konten:
   Verkaufsdatum bis 30 Kalendertage danach, in ein anderes Wertpapier als
   das verkaufte; der älteste Erlös zuerst (nach Verkaufsdatum), jeder Kauf
   nimmt höchstens seine eigene Belastung, sodass ein größerer Kauf nur
-  teilweise finanziert ist. Verkäufe desselben Tages und Käufe desselben
-  Tages teilen **anteilig** (jeder Verkauf nach seinem verbleibenden Erlös,
+  teilweise finanziert ist. Ein Kauf mit Datum nach heute nimmt bis zu
+  seinem Tag nichts: Ein Verkauf über 1000 vor drei Tagen, dessen einziger
+  Kauf auf in vier Tagen datiert ist, liest bis dahin `no_match` mit
+  `no_buy_within_30_days` und `unallocated` `"1000"`. Verkäufe desselben
+  Tages und Käufe desselben Tages teilen **anteilig** (jeder Verkauf nach seinem verbleibenden Erlös,
   jeder Kauf nach seiner verbleibenden Belastung), nie nach Buchungs-ID:
   Eine Buchung, die gelöscht und unverändert neu gebucht wird, bewegt keine
   Zahl. Ein `tax_refund` des verkauften Wertpapiers am Verkaufsdatum auf

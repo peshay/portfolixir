@@ -25,7 +25,9 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestment do
     2. **Candidates** are `buy` bookings debiting the same cash account
        (a positive cash debit: a zero-price buy is none), dated on or after
        the sale's date and at most #{30} calendar days after it, of any
-       security other than the one sold.
+       security other than the one sold. A booking counts from its date
+       (`Portfolixir.Ledger.counts_as_of/2`; ADR-0004, amendment of
+       2026-12-03): a buy dated after today is no candidate until its day.
     3. **Order:** proceeds wait in date groups, one per sale date; buys take
        as date groups, in date order, from the oldest proceeds group first,
        each buy at most its own cash debit (`cash_amount/1` negated: price,
@@ -117,6 +119,7 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestment do
   alias Portfolixir.Catalog.QuoteAdjustment
   alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Catalog.Security
+  alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Positions
   alias Portfolixir.Ledger.Projection
   alias Portfolixir.Ledger.Transaction
@@ -190,7 +193,9 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestment do
           "gives the same answer",
       window:
         "a buy is a candidate from the sale's date to #{@window_days} calendar days after " <>
-          "it, both included, when its cash debit is positive (a zero-price buy is none); " <>
+          "it, both included, when its cash debit is positive (a zero-price buy is none) and " <>
+          "its date is not after today (a booking counts from its date: one dated after " <>
+          "today is none until its day); " <>
           "a sale less than #{@window_days} days old can still be matched by a buy booked " <>
           "later",
       order:
@@ -278,12 +283,12 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestment do
 
   @doc """
   Each sale's block, keyed by the sale's id. The ledger rows the rule reads
-  (every `buy`, `sell` and `tax_refund` of the sales' cash accounts) are
-  loaded once; nothing is written.
+  (every `buy`, `sell` and `tax_refund` of the sales' cash accounts, dated up
+  to `today`) are loaded once; nothing is written.
   """
   @spec blocks([Transaction.t()], Date.t()) :: %{optional(integer()) => block()}
   def blocks(sales, %Date{} = today) when is_list(sales) do
-    ledger = sales |> cash_account_ids() |> load_ledger()
+    ledger = sales |> cash_account_ids() |> load_ledger(today)
     matching = match(ledger)
     loaded = Map.new(ledger, &{&1.id, &1})
     context = %{today: today, splits: split_events(matching), income: income_rows(matching)}
@@ -330,15 +335,16 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestment do
     sales |> Enum.map(& &1.cash_account_id) |> Enum.reject(&is_nil/1) |> Enum.uniq()
   end
 
-  defp load_ledger([]), do: []
+  defp load_ledger([], _today), do: []
 
-  defp load_ledger(cash_account_ids) do
+  defp load_ledger(cash_account_ids, today) do
     from(t in Transaction,
       where:
         t.cash_account_id in ^cash_account_ids and
           (t.type in ["buy", "sell"] or (t.type == "tax_refund" and not is_nil(t.security_id))),
       preload: [:security, :cash_account]
     )
+    |> Ledger.counts_as_of(today)
     |> Repo.all()
   end
 

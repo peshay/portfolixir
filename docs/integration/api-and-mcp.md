@@ -3524,7 +3524,9 @@ Example account payloads:
   answers **what each sale missed**: one row per sale booking (type `sell`,
   an orphan sell included; an outbound delivery is no sale, it moves shares
   without a price), newest first, with the sold security's price return in
-  EUR over four spans after the sale. Read-only; nothing is stored, every
+  EUR over four spans after the sale. A sale dated after today is no row
+  until its day, because a booking counts from its date (ADR-0004,
+  amendment of 2026-12-03). Read-only; nothing is stored, every
   read derives the figures from the closes and rates stored at that moment.
   Optional `portfolio_id`, `security_id`, `from` and `to` (the sale date,
   both inclusive) narrow the rows; `limit` caps them (default 100, at most
@@ -3570,7 +3572,10 @@ Example account payloads:
   that debit the same cash account, dated from the sale's date to 30
   calendar days after it, of any security other than the one sold; oldest
   proceeds first (by sale date), each buy taking at most its own cash
-  debit, so a larger buy is funded in part. Same-day sales and same-day buys
+  debit, so a larger buy is funded in part. A buy dated after today takes
+  nothing until its day: a sale of 1000 three days ago whose only buy is
+  dated four days ahead reads `no_match` with `no_buy_within_30_days` and
+  `unallocated` `"1000"` until then. Same-day sales and same-day buys
   share **pro rata** (each sale by its remaining proceeds, each buy by its
   remaining debit), never by booking id: a booking deleted and booked again
   unchanged moves no figure. A `tax_refund` of the sold security on the
