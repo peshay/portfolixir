@@ -2093,6 +2093,9 @@ security and on listings and write responses:
 - `two_scales` — `null`, or the finding that the bond is **priced on two
   scales**: its `direction`, its `latest_quote`, the count of
   `unit_scale_bookings` and the `last_unit_scale_booking`, and the `rule`.
+  `latest_quote` is the latest stored quote, also while the `price` above is
+  a newer own booking, so the finding is the one `data_quality=two_scales`
+  lists the bond for.
   - `direction: "forward"` — a latest quote 20 to 500 times a booked price
     per unit (a buy's or a priced inbound delivery's): quotes near 100
     beside bookings near 1. Every money figure of such a bond is a hundred

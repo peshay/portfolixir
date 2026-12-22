@@ -29,7 +29,9 @@ defmodule Portfolixir.Portfolios.Bonds do
   The price is `Portfolixir.Portfolios.Valuation.security_status/3`'s, the
   price on today (ADR-0010): the newest of the latest stored quote and the
   last own booked price — so
-  the yields and the value beside them on the Overview use one price.
+  the yields and the value beside them on the Overview use one price. The
+  two-scales guard compares the latest stored quote with the booked prices,
+  whichever of them is the price.
 
   `two_scales_findings/1` is the guard over a set of securities, for the
   place a total is read (Wealth → Holdings → data quality), and
@@ -124,7 +126,10 @@ defmodule Portfolixir.Portfolios.Bonds do
       current_yield: Map.put(metrics.current_yield, :computation_basis, current_yield_basis()),
       yield_to_maturity:
         Map.put(metrics.yield_to_maturity, :computation_basis, yield_to_maturity_basis(as_of)),
-      two_scales: two_scales(latest_quote(status), bookings(transactions))
+      # The latest stored quote, not the price above: a booking newer than
+      # it is the price on today, and the guard compares the two.
+      two_scales:
+        two_scales(security.id |> Quotes.latest() |> quote_point(), bookings(transactions))
     }
   end
 
@@ -232,11 +237,6 @@ defmodule Portfolixir.Portfolios.Bonds do
     |> Repo.all()
     |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
   end
-
-  defp latest_quote(%{price_source: :quote, latest_price: %Decimal{} = close, price_date: date}),
-    do: %{close: close, date: date}
-
-  defp latest_quote(_status), do: nil
 
   defp quote_point(%{close: %Decimal{} = close, date: date}), do: %{close: close, date: date}
   defp quote_point(_none), do: nil

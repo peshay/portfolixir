@@ -786,14 +786,14 @@ fehlt, liest sich *nicht erfasst* oder *nicht berechenbar* mit dem Grund,
 nie als Zahl. Ganz ohne Stammdaten sagt ein Satz, was fehlt, und
 **Anleihedaten erfassen…** öffnet den Dialog.
 
-**Keine Rendite aus einem Preis je Stück.** Solange kein Kurs gespeichert
-ist und der letzte eigene Handelspreis **höchstens 5** beträgt, lesen sich
-beide Renditen *nicht berechenbar* mit dem Grund „Handelspreis … je Stück,
-keine Prozentnotiz“: Eine zu 0,984 je Stück gekaufte Anleihe wurde mit dem
+**Keine Rendite aus einem Preis je Stück.** Solange der Preis von heute ein
+eigener Buchungspreis von **höchstens 5** ist, lesen sich beide Renditen
+*nicht berechenbar* mit dem Grund „Handelspreis … je Stück, keine
+Prozentnotiz“: Eine zu 0,984 je Stück gekaufte Anleihe wurde mit dem
 Nominal als Stückzahl gebucht, und 2,5 ÷ 0,984 läse sich als Rendite von
 254 %. Die Grenze ist das Zwei-Skalen-Band unten gespiegelt, 100 ÷ 20. Ein
-gespeicherter Kurs ist in jeder Höhe ein Prozentkurs und wird immer
-verwendet.
+gespeicherter Kurs ist in jeder Höhe ein Prozentkurs: Solange er der Preis
+von heute ist, wird er immer verwendet.
 
 **Auf zwei Skalen bepreist.** Hat ein Export das Nominal einer Anleihe als
 Stückzahl gebucht, ist ab dem ersten Kurs jeder Geldbetrag der Anleihe —
@@ -805,8 +805,9 @@ einem **Problem**-Hinweis oben in ihrer Übersicht genannt, mit dem Kurs, der
 Buchung und einem Link auf ihren Tab **Transaktionen**, wo
 die Stückzahl gegen das Nominal der Abrechnung geprüft wird, und im
 **Datenqualitäts**-Panel unter Vermögen → Bestände, wo die Summe gelesen
-wird, die sie aufbläht. Umgerechnet wird nichts: Die Zahlen bleiben wie
-gebucht, bis die Buchungen korrigiert sind.
+wird, die sie aufbläht. Beide nennen sie auch dann, wenn eine Buchung nach
+diesem Kurs den Preis von heute stellt. Umgerechnet wird nichts: Die Zahlen
+bleiben wie gebucht, bis die Buchungen korrigiert sind.
 
 Auch der **umgekehrte Fall** wird genannt (Issue #1068): gespeicherte Kurse
 um 1 neben Buchungen um 100 — ein letzter Kurs von 1/500 bis 1/20 eines

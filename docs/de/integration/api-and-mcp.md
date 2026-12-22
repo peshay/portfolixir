@@ -2284,6 +2284,9 @@ andere Wertpapier und in Listen und Schreibantworten ist es `null`:
 - `two_scales` — `null` oder der Befund, dass die Anleihe **auf zwei Skalen
   bepreist** ist: ihre `direction`, ihr `latest_quote`, die Zahl der
   `unit_scale_bookings` und die `last_unit_scale_booking` sowie die `rule`.
+  `latest_quote` ist der letzte gespeicherte Kurs, auch solange der `price`
+  oben eine neuere eigene Buchung ist; der Befund ist also der, für den
+  `data_quality=two_scales` die Anleihe listet.
   - `direction: "forward"` — ein letzter Kurs vom 20- bis 500-Fachen eines
     gebuchten Preises je Stück (eines Kaufs oder einer mit Preis erfassten
     Einlieferung): Kurse um 100 neben Buchungen um 1. Jeder Geldbetrag
