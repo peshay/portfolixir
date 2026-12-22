@@ -11,14 +11,13 @@ defmodule Portfolixir.Dashboards.RowSizeTest do
   # list of five reads as one band across the page.
   use ExUnit.Case, async: true
 
+  import Portfolixir.DashboardFixtures, only: [item: 4]
+
   alias Portfolixir.Dashboards.Arrange
   alias Portfolixir.Dashboards.Grid
   alias Portfolixir.Dashboards.Layout
   alias Portfolixir.Dashboards.Widgets
   alias PortfolixirWeb.Api.V1.DashboardJSON
-
-  defp item(kind, size, col, row),
-    do: %{"kind" => kind, "size" => size, "col" => col, "row" => row, "settings" => %{}}
 
   # User story:
   # As the operator, or the agent I run, placing a section of a screen on a

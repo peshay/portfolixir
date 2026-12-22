@@ -7,11 +7,10 @@ defmodule Portfolixir.Dashboards.FirstFreeTest do
   # journaled replace.
   use ExUnit.Case, async: true
 
+  import Portfolixir.DashboardFixtures, only: [item: 4]
+
   alias Portfolixir.Dashboards.Layout
   alias Portfolixir.Dashboards.Templates
-
-  defp item(kind, size, col, row),
-    do: %{"kind" => kind, "size" => size, "col" => col, "row" => row, "settings" => %{}}
 
   # User story:
   # As the operator adding a widget from the catalogue to a dashboard,
