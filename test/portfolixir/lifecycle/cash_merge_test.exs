@@ -13,6 +13,11 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
   # Every name and amount is synthetic.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.DatabaseProbe, only: [entries_since: 1, fingerprint: 0, journal_mark: 0]
+
+  import Portfolixir.MergeWorlds,
+    only: [cash_example!: 2, cash_example!: 3, import_trade!: 5, stated_balance!: 3]
+
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Derived.DataVersion
@@ -64,7 +69,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     #   merged balance is 1702.50: the later collapsed interest is gone, the
     #   earlier one was absorbed by the source's anchor.
     test "the preview states both outcomes, and each apply lands on its figures", ctx do
-      rows = worked_example!(ctx)
+      rows = cash_example!(ctx.source, ctx.target)
 
       assert {:ok, preview} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
       assert "sha256:" <> _ = preview.plan_digest
@@ -131,7 +136,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
 
     test "with collapse, the key-equal source rows go and the balance is the collapse outcome",
          ctx do
-      rows = worked_example!(ctx)
+      rows = cash_example!(ctx.source, ctx.target)
       {:ok, preview} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
 
       assert {:ok, %MergeRecord{} = record, :applied} =
@@ -167,16 +172,16 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     #   holds the sum of both last anchors, and the others of that day are
     #   deleted.
     test "anchors on either side, on both sides on one day, and two on one day", ctx do
-      worked_example!(ctx)
+      cash_example!(ctx.source, ctx.target)
       book!(ctx, ctx.source, "deposit", "40.00", ~D[2025-09-01])
       book!(ctx, ctx.target, "deposit", "60.00", ~D[2025-09-02])
-      s_fold_first = anchor!(ctx.source, "250.00", ~D[2025-09-30])
-      s_fold_last = anchor!(ctx.source, "300.00", ~D[2025-09-30])
-      t_fold_first = anchor!(ctx.target, "650.00", ~D[2025-09-30])
-      t_fold_last = anchor!(ctx.target, "700.00", ~D[2025-09-30])
+      s_fold_first = stated_balance!(ctx.source, "250.00", ~D[2025-09-30])
+      s_fold_last = stated_balance!(ctx.source, "300.00", ~D[2025-09-30])
+      t_fold_first = stated_balance!(ctx.target, "650.00", ~D[2025-09-30])
+      t_fold_last = stated_balance!(ctx.target, "700.00", ~D[2025-09-30])
       book!(ctx, ctx.source, "interest", "3.00", ~D[2025-10-15])
-      t_two_a = anchor!(ctx.target, "400.00", ~D[2025-10-31])
-      t_two_b = anchor!(ctx.target, "450.00", ~D[2025-10-31])
+      t_two_a = stated_balance!(ctx.target, "400.00", ~D[2025-10-31])
+      t_two_b = stated_balance!(ctx.target, "450.00", ~D[2025-10-31])
       book!(ctx, ctx.target, "fee", "2.00", ~D[2025-11-03])
 
       oracle = daily_sums(ctx, [])
@@ -198,9 +203,9 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     end
 
     test "a collapse with an anchor of either side after a collapsed source row", ctx do
-      rows = worked_example!(ctx)
-      s_after = anchor!(ctx.source, "950.00", ~D[2025-08-31])
-      t_after = anchor!(ctx.target, "820.00", ~D[2025-08-15])
+      rows = cash_example!(ctx.source, ctx.target)
+      s_after = stated_balance!(ctx.source, "950.00", ~D[2025-08-31])
+      t_after = stated_balance!(ctx.target, "820.00", ~D[2025-08-15])
 
       collapsed = [rows.s_interest.id, rows.s_interest_late.id]
       oracle = daily_sums(ctx, collapsed)
@@ -227,14 +232,14 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     #   anchor's residual on the anchor's day; values differ by the
     #   collapsed rows until the source's anchor restates them.
     test "without collapse, flows per day and total value are unchanged", ctx do
-      worked_example!(ctx)
+      cash_example!(ctx.source, ctx.target)
       before = walk(ctx)
       merge!(ctx, false)
       assert walk(ctx) == before
     end
 
     test "with collapse, flows and values change by the collapsed rows alone", ctx do
-      rows = worked_example!(ctx)
+      rows = cash_example!(ctx.source, ctx.target)
       s_deposit = book!(ctx, ctx.source, "deposit", "25.00", ~D[2025-02-20])
       t_deposit = book!(ctx, ctx.target, "deposit", "25.00", ~D[2025-02-20])
       before = walk(ctx)
@@ -300,7 +305,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       book!(ctx, ctx.target, "deposit", "500.00", ~D[2025-01-02])
       s_transfer = transfer!(ctx, ctx.source, side, "50.00", ~D[2025-03-01], nil)
       transfer!(ctx, ctx.target, side, "50.00", ~D[2025-03-01], nil)
-      side_anchor = anchor!(side, "100.00", ~D[2025-04-01])
+      side_anchor = stated_balance!(side, "100.00", ~D[2025-04-01])
       before = walk(ctx)
 
       {:ok, preview} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
@@ -333,7 +338,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     end
 
     test "every flow change names the cash account it lands on", ctx do
-      rows = worked_example!(ctx)
+      rows = cash_example!(ctx.source, ctx.target)
       s_deposit = book!(ctx, ctx.source, "deposit", "25.00", ~D[2025-02-20])
       book!(ctx, ctx.target, "deposit", "25.00", ~D[2025-02-20])
 
@@ -365,7 +370,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       book!(ctx, ctx.target, "deposit", "500.00", ~D[2025-01-02])
 
       for cash <- [ctx.source, ctx.target], date <- [~D[2025-02-03], ~D[2025-02-10]] do
-        imported_buy!(ctx, {depot, cash}, security, date)
+        imported_buy!({depot, cash}, security, date)
       end
 
       {:ok, preview} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
@@ -414,7 +419,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       security = WorldFixtures.create_security!(name: "Synthetic Split ETF", ticker: "SSPL")
 
       for cash <- [ctx.source, ctx.target],
-          do: imported_buy!(ctx, {depot, cash}, security, ~D[2025-02-03])
+          do: imported_buy!({depot, cash}, security, ~D[2025-02-03])
 
       {:ok, _split} =
         Splits.book_split(Actor.owner_ui(), %{
@@ -463,7 +468,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       tomorrow = Date.add(Portfolixir.Clock.today(), 1)
 
       for cash <- [ctx.source, ctx.target],
-          do: imported_buy!(ctx, {depot, cash}, security, tomorrow)
+          do: imported_buy!({depot, cash}, security, tomorrow)
 
       {:ok, preview} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
 
@@ -497,9 +502,9 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       security = WorldFixtures.create_security!(name: "Synthetic Split ETF", ticker: "SSPL")
 
       for cash <- [ctx.source, ctx.target],
-          do: imported_buy!(ctx, {depot, cash}, security, ~D[2025-02-03])
+          do: imported_buy!({depot, cash}, security, ~D[2025-02-03])
 
-      side_buy = imported_buy!(ctx, {depot, side}, security, ~D[2025-02-20])
+      side_buy = imported_buy!({depot, side}, security, ~D[2025-02-20])
       {:ok, preview} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
 
       {:ok, _} = Ledger.update_transaction(agent(), side_buy, %{price: "41.00"})
@@ -536,9 +541,9 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       security = WorldFixtures.create_security!(name: "Synthetic View ETF", ticker: "SVEW")
 
       s_buy =
-        imported_trade!(ctx, "buy", {depot, ctx.source}, security, {"5", "88.00"}, ~D[2025-07-01])
+        import_trade!("buy", {depot, ctx.source}, security, {"5", "88.00"}, ~D[2025-07-01])
 
-      imported_trade!(ctx, "buy", {depot, ctx.target}, security, {"5", "88.00"}, ~D[2025-07-01])
+      import_trade!("buy", {depot, ctx.target}, security, {"5", "88.00"}, ~D[2025-07-01])
 
       before = view_flow(view, ~D[2025-07-01])
       {:ok, preview} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
@@ -634,7 +639,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     #   one retired_import_hash create — and nothing else is journaled.
     # - No row disappears that the manifest does not list.
     test "one entry per touched row, one per aggregate, nothing else", ctx do
-      rows = worked_example!(ctx)
+      rows = cash_example!(ctx.source, ctx.target)
 
       {:ok, bucket} =
         Buckets.create_bucket(Actor.owner_ui(), %{
@@ -712,7 +717,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     # Acceptance criteria:
     # - The portfolio's data version is higher after the merge.
     test "the merge bumps the portfolio's derived basis", ctx do
-      worked_example!(ctx)
+      cash_example!(ctx.source, ctx.target)
       basis = DataVersion.portfolio_basis(ctx.portfolio.id)
       before = DataVersion.current(basis)
 
@@ -782,7 +787,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     # - Ledger.create_transaction/3 with a retired hash answers a changeset
     #   error on import_hash.
     test "every removed row's hash is retired, and refused afterwards", ctx do
-      rows = worked_example!(ctx, hashed: true)
+      rows = cash_example!(ctx.source, ctx.target, hashes: true)
       held_before = held_or_retired()
 
       record = merge!(ctx, true)
@@ -836,7 +841,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     # - A merge of an already merged source into another target answers
     #   already_merged with the record, and writes nothing.
     test "a retry answers the original record; another target is already_merged", ctx do
-      worked_example!(ctx)
+      cash_example!(ctx.source, ctx.target)
       record = merge!(ctx, false)
       other = cash!(ctx.portfolio, "Other")
       mark = journal_mark()
@@ -919,7 +924,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     # - Each guard answers {:refused, guards} naming its code, on the preview
     #   and on the apply, and every table is unchanged.
     test "each guard refuses with its code and writes nothing", ctx do
-      worked_example!(ctx)
+      cash_example!(ctx.source, ctx.target)
       usd = cash!(ctx.portfolio, "Broker USD", currency_code: "USD")
       credit = cash!(ctx.portfolio, "Credit line", liquidity_role: "credit_line")
 
@@ -1014,7 +1019,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     #   key-equal pairs and no collapse_key_equal it answers
     #   {:choice_required, :collapse_key_equal, pairs}; neither writes anything.
     test "a stale digest answers plan_changed with the fresh preview, and writes nothing", ctx do
-      rows = worked_example!(ctx)
+      rows = cash_example!(ctx.source, ctx.target)
       {:ok, preview} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
 
       {:ok, _} = Ledger.update_transaction(agent(), rows.s_fee, %{gross_amount: "6.00"})
@@ -1089,7 +1094,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
           currency_code: "EUR"
         })
 
-      anchor = anchor!(ctx.target, "100.00", ~D[2025-02-01])
+      anchor = stated_balance!(ctx.target, "100.00", ~D[2025-02-01])
       before = fingerprint()
 
       assert {:error, {:refused, guards}} =
@@ -1147,8 +1152,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
         })
 
       buy! = fn account, date ->
-        imported_trade!(
-          ctx,
+        import_trade!(
           "buy",
           {depot, account},
           fund,
@@ -1158,14 +1162,14 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       end
 
       s_replaced = buy!.(ctx.source, ~D[2024-12-05])
-      anchor!(ctx.source, "500.00", ~D[2024-12-31])
+      stated_balance!(ctx.source, "500.00", ~D[2024-12-31])
       s_early = buy!.(ctx.source, ~D[2025-01-10])
       t_own = buy!.(ctx.target, ~D[2025-01-15])
       s_same_day = buy!.(ctx.source, ~D[2025-02-01])
-      t_anchor = anchor!(ctx.target, "100.00", ~D[2025-02-01])
+      t_anchor = stated_balance!(ctx.target, "100.00", ~D[2025-02-01])
       s_later = buy!.(ctx.source, ~D[2025-03-10])
       t_early = buy!.(ctx.target, ~D[2025-03-20])
-      s_anchor = anchor!(ctx.source, "50.00", ~D[2025-04-01])
+      s_anchor = stated_balance!(ctx.source, "50.00", ~D[2025-04-01])
       t_later = buy!.(ctx.target, ~D[2025-05-05])
 
       assert {:error, {:refused, guards}} =
@@ -1221,8 +1225,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
         })
 
       buy! = fn date ->
-        imported_trade!(
-          ctx,
+        import_trade!(
           "buy",
           {depot, ctx.source},
           fund,
@@ -1240,7 +1243,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       end
 
       deposit = book!(ctx, ctx.source, "deposit", "99999999999999.00", ~D[2025-01-02])
-      anchor = anchor!(ctx.target, "100.00", ~D[2025-02-01])
+      anchor = stated_balance!(ctx.target, "100.00", ~D[2025-02-01])
       buy!.(~D[2025-03-10])
 
       too_large = refused.()
@@ -1251,7 +1254,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       refute too_large.detail =~ "places"
       refute too_large.detail =~ "trade"
 
-      source_anchor = anchor!(ctx.source, "99999999999999.00", ~D[2025-02-01])
+      source_anchor = stated_balance!(ctx.source, "99999999999999.00", ~D[2025-02-01])
       folded = refused.()
       assert Enum.map(folded.anchors, & &1.id) == [anchor.id]
       assert {folded.bookings, folded.detail} == {[], too_large.detail}
@@ -1326,7 +1329,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     # - Two previews of an unchanged pair carry the same digest.
     # - A new booking on either side changes it.
     test "the digest is stable for one pair and moves with its rows", ctx do
-      worked_example!(ctx)
+      cash_example!(ctx.source, ctx.target)
       {:ok, first} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
       {:ok, again} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
       assert first.plan_digest == again.plan_digest
@@ -1375,37 +1378,6 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
 
       assert fingerprint() == before
     end
-  end
-
-  # --- the worked example ------------------------------------------------------
-
-  # Source "Savings (old)" and target "Savings": a deposit each, a transfer
-  # from source to target, two key-equal interest pairs, one anchor each,
-  # and a fee on the source.
-  #
-  #   source: 1000.00, -200.00, +12.40, anchor 900.00, -5.00, +7.50 => 902.50
-  #   target:  500.00, +200.00, +12.40, anchor 800.00, +7.50        => 807.50
-  defp worked_example!(ctx, opts \\ []) do
-    hashed? = Keyword.get(opts, :hashed, false)
-    hash = fn label -> if hashed?, do: "synthetic-hash-#{label}" end
-
-    %{
-      s_deposit: book!(ctx, ctx.source, "deposit", "1000.00", ~D[2025-01-02], hash.("s-deposit")),
-      t_deposit: book!(ctx, ctx.target, "deposit", "500.00", ~D[2025-01-03], hash.("t-deposit")),
-      transfer:
-        transfer!(ctx, ctx.source, ctx.target, "200.00", ~D[2025-02-01], hash.("transfer")),
-      s_interest:
-        book!(ctx, ctx.source, "interest", "12.40", ~D[2025-03-31], hash.("s-interest")),
-      t_interest:
-        book!(ctx, ctx.target, "interest", "12.40", ~D[2025-03-31], hash.("t-interest")),
-      s_anchor: anchor!(ctx.source, "900.00", ~D[2025-04-30]),
-      t_anchor: anchor!(ctx.target, "800.00", ~D[2025-05-31]),
-      s_fee: book!(ctx, ctx.source, "fee", "5.00", ~D[2025-06-15], hash.("s-fee")),
-      s_interest_late:
-        book!(ctx, ctx.source, "interest", "7.50", ~D[2025-07-31], hash.("s-interest-late")),
-      t_interest_late:
-        book!(ctx, ctx.target, "interest", "7.50", ~D[2025-07-31], hash.("t-interest-late"))
-    }
   end
 
   # --- world ------------------------------------------------------------------
@@ -1490,40 +1462,8 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
   # Written the way the Portfolio Performance importer writes a trade
   # (`Imports.Applier`): the file names the cash account it settled on, which
   # need not be the depot's linked one.
-  defp imported_buy!(ctx, {depot, cash}, security, date),
-    do: imported_trade!(ctx, "buy", {depot, cash}, security, {"3", "40.00"}, date)
-
-  defp imported_trade!(ctx, type, {depot, cash}, security, {quantity, price}, date) do
-    changeset =
-      Transaction.import_changeset(%Transaction{}, %{
-        portfolio_id: ctx.portfolio.id,
-        securities_account_id: depot.id,
-        cash_account_id: cash.id,
-        security_id: security.id,
-        type: type,
-        date: date,
-        quantity: quantity,
-        price: price,
-        currency_code: "EUR"
-      })
-
-    {:ok, %{transaction: tx}} =
-      Ecto.Multi.new()
-      |> Ecto.Multi.insert(:transaction, changeset)
-      |> Journal.record(Actor.import_session(),
-        resource_type: "transaction",
-        operation: :create,
-        source: :transaction
-      )
-      |> Repo.transaction()
-
-    tx
-  end
-
-  defp anchor!(account, amount, date) do
-    {:ok, tx} = Ledger.set_cash_balance(agent(), account, %{date: date, amount: amount})
-    tx
-  end
+  defp imported_buy!({depot, cash}, security, date),
+    do: import_trade!("buy", {depot, cash}, security, {"3", "40.00"}, date)
 
   defp merge!(ctx, collapse?, preview \\ nil) do
     {:ok, preview} =
@@ -1638,34 +1578,6 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     do: Repo.all(from(r in RetiredImportHash, where: r.merge_record_id == ^record.id))
 
   defp failed(guards), do: for(%{passed: false, code: code} <- guards, do: code)
-
-  defp journal_mark do
-    Repo.one(from(e in Journal.Entry, select: max(e.id))) || 0
-  end
-
-  defp entries_since(mark) do
-    Repo.all(from(e in Journal.Entry, where: e.id > ^mark, order_by: e.id))
-  end
-
-  # Every table's content, hashed: a refusal must leave each one as it was.
-  defp fingerprint do
-    %{rows: tables} =
-      Repo.query!("""
-      SELECT tablename FROM pg_tables
-      WHERE schemaname = 'public' AND tablename <> 'schema_migrations'
-      ORDER BY tablename
-      """)
-
-    Map.new(tables, fn [table] ->
-      %{rows: [[digest]]} =
-        Repo.query!(
-          "SELECT md5(coalesce(string_agg(t::text, '|' ORDER BY t::text), '')) " <>
-            ~s(FROM "#{table}" t)
-        )
-
-      {table, digest}
-    end)
-  end
 
   defp held(ctx, depot, security) do
     ctx.portfolio.id

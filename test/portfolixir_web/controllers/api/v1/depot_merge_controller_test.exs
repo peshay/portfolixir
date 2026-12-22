@@ -9,15 +9,15 @@ defmodule PortfolixirWeb.Api.V1.DepotMergeControllerTest do
   # quantity is synthetic.
   use PortfolixirWeb.ConnCase, async: true
 
-  import Ecto.Query, only: [from: 2]
+  import Portfolixir.DatabaseProbe, only: [journal_mark: 0]
+  import Portfolixir.MergeWorlds, only: [depot_example!: 3, import_row!: 1, import_trade!: 5]
+  import Portfolixir.WorldFixtures, only: [cash!: 2, depot!: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Catalog
   alias Portfolixir.Clock
-  alias Portfolixir.Journal
   alias Portfolixir.Ledger
-  alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Portfolios
 
   setup %{conn: conn} do
@@ -66,7 +66,13 @@ defmodule PortfolixirWeb.Api.V1.DepotMergeControllerTest do
   # - Every quantity and financial decimal is a string.
   # - It writes nothing.
   test "the preview answers every figure, decimals as strings, and writes nothing", ctx do
-    rows = example!(ctx)
+    rows =
+      depot_example!(
+        {ctx.source, ctx.cash_s},
+        {ctx.target, ctx.cash_t},
+        {ctx.meridian, ctx.kestrel}
+      )
+
     mark = journal_mark()
 
     assert %{"data" => preview} =
@@ -139,8 +145,8 @@ defmodule PortfolixirWeb.Api.V1.DepotMergeControllerTest do
   # - positions_basis names the case.
   test "a sale the depot's shares do not cover has a null realized_result, named in the basis",
        ctx do
-    row!(ctx, "buy", {ctx.target, ctx.cash_t}, ctx.kestrel, {"10", "60"}, ~D[2025-01-10])
-    row!(ctx, "sell", {ctx.source, ctx.cash_s}, ctx.kestrel, {"10", "70"}, ~D[2025-01-15])
+    import_trade!("buy", {ctx.target, ctx.cash_t}, ctx.kestrel, {"10", "60"}, ~D[2025-01-10])
+    import_trade!("sell", {ctx.source, ctx.cash_s}, ctx.kestrel, {"10", "70"}, ~D[2025-01-15])
 
     preview = preview!(ctx)
     [position] = preview["outcome_by_collapse_key_equal"]["false"]["positions"]
@@ -170,7 +176,7 @@ defmodule PortfolixirWeb.Api.V1.DepotMergeControllerTest do
   test "the preview lists a collapsed delivery's removed flow with its basis", ctx do
     delivery =
       for depot <- [ctx.source, ctx.target] do
-        insert!(%{
+        import_row!(%{
           portfolio_id: ctx.portfolio.id,
           securities_account_id: depot.id,
           security_id: ctx.meridian.id,
@@ -227,7 +233,12 @@ defmodule PortfolixirWeb.Api.V1.DepotMergeControllerTest do
   # - A retry of the same call answers 200 with the same record and journals
   #   nothing.
   test "the apply lands on the preview's figures, and a retry answers the record", ctx do
-    example!(ctx)
+    depot_example!(
+      {ctx.source, ctx.cash_s},
+      {ctx.target, ctx.cash_t},
+      {ctx.meridian, ctx.kestrel}
+    )
+
     preview = preview!(ctx)
     outcome = preview["outcome_by_collapse_key_equal"]["true"]
 
@@ -317,10 +328,10 @@ defmodule PortfolixirWeb.Api.V1.DepotMergeControllerTest do
     %{cash_t: cash_t, cash_s: cash_s, source: s, target: t} = ctx
     third = depot!(ctx.portfolio, cash_t, "Depot 3")
     heron = security!("Heron Bond Fund", "HRNB")
-    row!(ctx, "buy", {third, cash_t}, heron, {"10", "100.00"}, ~D[2025-01-05])
-    row!(ctx, "buy", {t, cash_t}, heron, {"6", "110.00"}, ~D[2025-01-10])
+    import_trade!("buy", {third, cash_t}, heron, {"10", "100.00"}, ~D[2025-01-05])
+    import_trade!("buy", {t, cash_t}, heron, {"6", "110.00"}, ~D[2025-01-10])
     transfer_row!(ctx, third, s, heron, "4", ~D[2025-02-01])
-    row!(ctx, "sell", {s, cash_s}, heron, {"1", "150.00"}, ~D[2025-03-01])
+    import_trade!("sell", {s, cash_s}, heron, {"1", "150.00"}, ~D[2025-03-01])
 
     position = preview_position!(ctx, heron)
     assert figures_of(position["source"]) == {"3", "300", "100"}
@@ -352,9 +363,9 @@ defmodule PortfolixirWeb.Api.V1.DepotMergeControllerTest do
   test "invariant 12 holds when a booking is dated after today", ctx do
     %{cash_t: cash_t, cash_s: cash_s, source: s, target: t} = ctx
     heron = security!("Heron Bond Fund", "HRNB")
-    row!(ctx, "buy", {s, cash_s}, heron, {"4", "100.00"}, ~D[2025-01-05])
-    row!(ctx, "buy", {s, cash_s}, heron, {"2", "130.00"}, Date.add(Clock.today(), 30))
-    row!(ctx, "buy", {t, cash_t}, heron, {"6", "110.00"}, ~D[2025-01-10])
+    import_trade!("buy", {s, cash_s}, heron, {"4", "100.00"}, ~D[2025-01-05])
+    import_trade!("buy", {s, cash_s}, heron, {"2", "130.00"}, Date.add(Clock.today(), 30))
+    import_trade!("buy", {t, cash_t}, heron, {"6", "110.00"}, ~D[2025-01-10])
 
     position = preview_position!(ctx, heron)
     assert figures_of(position["source"]) == {"4", "400", "100"}
@@ -391,14 +402,14 @@ defmodule PortfolixirWeb.Api.V1.DepotMergeControllerTest do
     third = depot!(ctx.portfolio, ct, "Depot 3")
     fourth = depot!(ctx.portfolio, ct, "Depot 4")
     heron = security!("Heron Bond Fund", "HRNB")
-    row!(ctx, "buy", {third, ct}, heron, {"10", "100.00"}, ~D[2025-01-05])
-    row!(ctx, "buy", {t, ct}, heron, {"10", "200.00"}, ~D[2025-01-06])
-    row!(ctx, "buy", {s, cs}, heron, {"10", "50.00"}, ~D[2025-01-07])
+    import_trade!("buy", {third, ct}, heron, {"10", "100.00"}, ~D[2025-01-05])
+    import_trade!("buy", {t, ct}, heron, {"10", "200.00"}, ~D[2025-01-06])
+    import_trade!("buy", {s, cs}, heron, {"10", "50.00"}, ~D[2025-01-07])
     transfer_row!(ctx, third, s, heron, "4", ~D[2025-02-01])
     transfer_row!(ctx, s, fourth, heron, "5", ~D[2025-02-10])
     transfer_row!(ctx, t, third, heron, "2", ~D[2025-02-11])
     transfer_row!(ctx, fourth, s, heron, "1", ~D[2025-02-12])
-    row!(ctx, "sell", {s, cs}, heron, {"3", "150.00"}, ~D[2025-03-01])
+    import_trade!("sell", {s, cs}, heron, {"3", "150.00"}, ~D[2025-03-01])
 
     lines = other_depots!(ctx)
 
@@ -425,9 +436,9 @@ defmodule PortfolixirWeb.Api.V1.DepotMergeControllerTest do
     %{cash_t: ct, cash_s: cs, source: s, target: t} = ctx
     third = depot!(ctx.portfolio, ct, "Depot 3")
     heron = security!("Heron Bond Fund", "HRNB")
-    row!(ctx, "buy", {third, ct}, heron, {"10", "100.00"}, ~D[2025-01-05])
-    row!(ctx, "buy", {t, ct}, heron, {"7", "110.00"}, ~D[2025-01-06])
-    row!(ctx, "buy", {s, cs}, heron, {"3", "130.00"}, ~D[2025-01-07])
+    import_trade!("buy", {third, ct}, heron, {"10", "100.00"}, ~D[2025-01-05])
+    import_trade!("buy", {t, ct}, heron, {"7", "110.00"}, ~D[2025-01-06])
+    import_trade!("buy", {s, cs}, heron, {"3", "130.00"}, ~D[2025-01-07])
     transfer_row!(ctx, s, third, heron, "2", ~D[2025-02-01])
 
     {:ok, _split} =
@@ -471,7 +482,12 @@ defmodule PortfolixirWeb.Api.V1.DepotMergeControllerTest do
   # - An unknown source answers 404; a source already merged into another
   #   depot answers 409 already_merged naming the survivor.
   test "each refusal answers its code and writes nothing", ctx do
-    rows = example!(ctx)
+    rows =
+      depot_example!(
+        {ctx.source, ctx.cash_s},
+        {ctx.target, ctx.cash_t},
+        {ctx.meridian, ctx.kestrel}
+      )
 
     {:ok, spec} =
       Buckets.create_bucket(Actor.owner_ui(), %{
@@ -599,10 +615,10 @@ defmodule PortfolixirWeb.Api.V1.DepotMergeControllerTest do
   #   difference (0.666667 combined, 0.666666 apart), as strings.
   test "the third depots and the rounding differences answer as strings", ctx do
     third = depot!(ctx.portfolio, ctx.cash_t, "Depot 3")
-    row!(ctx, "buy", {third, ctx.cash_t}, ctx.kestrel, {"10", "100.00"}, ~D[2025-01-05])
+    import_trade!("buy", {third, ctx.cash_t}, ctx.kestrel, {"10", "100.00"}, ~D[2025-01-05])
 
     for to <- [ctx.source, ctx.target] do
-      insert!(%{
+      import_row!(%{
         portfolio_id: ctx.portfolio.id,
         securities_account_id: third.id,
         counter_securities_account_id: to.id,
@@ -614,8 +630,8 @@ defmodule PortfolixirWeb.Api.V1.DepotMergeControllerTest do
       })
     end
 
-    row!(ctx, "buy", {ctx.target, ctx.cash_t}, ctx.meridian, {"1", "10.00"}, ~D[2025-01-10])
-    row!(ctx, "buy", {ctx.source, ctx.cash_s}, ctx.meridian, {"1", "10.00"}, ~D[2025-01-12])
+    import_trade!("buy", {ctx.target, ctx.cash_t}, ctx.meridian, {"1", "10.00"}, ~D[2025-01-10])
+    import_trade!("buy", {ctx.source, ctx.cash_s}, ctx.meridian, {"1", "10.00"}, ~D[2025-01-12])
 
     {:ok, [split]} =
       Ledger.Splits.book_split(Actor.owner_ui(), %{
@@ -668,38 +684,6 @@ defmodule PortfolixirWeb.Api.V1.DepotMergeControllerTest do
   end
 
   # --- world ------------------------------------------------------------------
-
-  # The worked example of the context test: Meridian held by both depots
-  # (the target sells between the buys), Kestrel by the source alone, a
-  # transfer between them, and two key-equal pairs booked on "Broker cash".
-  defp example!(ctx) do
-    %{cash_t: cash_t, cash_s: cash_s, source: s, target: t, meridian: meridian} = ctx
-    cash_book!(ctx, cash_t, "deposit", "10000.00", ~D[2025-01-02])
-    cash_book!(ctx, cash_s, "deposit", "5000.00", ~D[2025-01-02])
-
-    %{
-      t_buy_a: row!(ctx, "buy", {t, cash_t}, meridian, {"60", "80.00"}, ~D[2025-01-10]),
-      s_buy_a: row!(ctx, "buy", {s, cash_s}, meridian, {"40", "90.00"}, ~D[2025-02-10]),
-      s_buy_b: row!(ctx, "buy", {s, cash_s}, ctx.kestrel, {"25", "41.20"}, ~D[2025-02-15]),
-      t_sell_a: row!(ctx, "sell", {t, cash_t}, meridian, {"30", "100.00"}, ~D[2025-03-10]),
-      t_buy_a2: row!(ctx, "buy", {t, cash_t}, meridian, {"10", "95.00"}, ~D[2025-04-10]),
-      transfer:
-        insert!(%{
-          portfolio_id: ctx.portfolio.id,
-          securities_account_id: s.id,
-          counter_securities_account_id: t.id,
-          security_id: meridian.id,
-          type: "security_transfer",
-          date: ~D[2025-05-10],
-          quantity: "10",
-          currency_code: "EUR"
-        }),
-      s_div: dividend!(ctx, s, meridian),
-      t_div: dividend!(ctx, t, meridian),
-      s_pair: row!(ctx, "buy", {s, cash_t}, meridian, {"5", "88.00"}, ~D[2025-07-01]),
-      t_pair: row!(ctx, "buy", {t, cash_t}, meridian, {"5", "88.00"}, ~D[2025-07-01])
-    }
-  end
 
   defp preview!(ctx) do
     ctx.conn
@@ -792,7 +776,7 @@ defmodule PortfolixirWeb.Api.V1.DepotMergeControllerTest do
   end
 
   defp transfer_row!(ctx, from, to, security, quantity, date) do
-    insert!(%{
+    import_row!(%{
       portfolio_id: ctx.portfolio.id,
       securities_account_id: from.id,
       counter_securities_account_id: to.id,
@@ -802,28 +786,6 @@ defmodule PortfolixirWeb.Api.V1.DepotMergeControllerTest do
       quantity: quantity,
       currency_code: "EUR"
     })
-  end
-
-  defp cash!(portfolio, name) do
-    {:ok, cash} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: name,
-        currency_code: "EUR"
-      })
-
-    cash
-  end
-
-  defp depot!(portfolio, cash, name) do
-    {:ok, depot} =
-      Portfolios.create_securities_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        name: name
-      })
-
-    depot
   end
 
   defp security!(name, ticker) do
@@ -836,67 +798,5 @@ defmodule PortfolixirWeb.Api.V1.DepotMergeControllerTest do
       })
 
     security
-  end
-
-  defp cash_book!(ctx, cash, type, amount, date) do
-    {:ok, tx} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: ctx.portfolio.id,
-        cash_account_id: cash.id,
-        type: type,
-        date: date,
-        gross_amount: amount,
-        currency_code: "EUR"
-      })
-
-    tx
-  end
-
-  defp row!(ctx, type, {depot, cash}, security, {quantity, price}, date) do
-    insert!(%{
-      portfolio_id: ctx.portfolio.id,
-      securities_account_id: depot.id,
-      cash_account_id: cash.id,
-      security_id: security.id,
-      type: type,
-      date: date,
-      quantity: quantity,
-      price: price,
-      currency_code: "EUR"
-    })
-  end
-
-  defp dividend!(ctx, depot, security) do
-    insert!(%{
-      portfolio_id: ctx.portfolio.id,
-      securities_account_id: depot.id,
-      cash_account_id: ctx.cash_t.id,
-      security_id: security.id,
-      type: "dividend",
-      date: ~D[2025-06-30],
-      gross_amount: "50.00",
-      currency_code: "EUR"
-    })
-  end
-
-  # Written the way the Portfolio Performance importer writes a row: the
-  # file names the cash account a trade settled on, which need not be the
-  # depot's linked one.
-  defp insert!(attrs) do
-    {:ok, %{transaction: tx}} =
-      Ecto.Multi.new()
-      |> Ecto.Multi.insert(:transaction, Transaction.import_changeset(%Transaction{}, attrs))
-      |> Journal.record(Actor.import_session(),
-        resource_type: "transaction",
-        operation: :create,
-        source: :transaction
-      )
-      |> Portfolixir.Repo.transaction()
-
-    tx
-  end
-
-  defp journal_mark do
-    Portfolixir.Repo.one(from(e in Journal.Entry, select: max(e.id))) || 0
   end
 end

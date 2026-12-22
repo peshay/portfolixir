@@ -8,16 +8,16 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
   # are pinned here on the wire. Every name and amount is synthetic.
   use PortfolixirWeb.ConnCase, async: true
 
-  import Ecto.Query, only: [from: 2]
+  import Portfolixir.DatabaseProbe, only: [journal_mark: 0]
+  import Portfolixir.MergeWorlds, only: [cash_example!: 2, import_trade!: 5, stated_balance!: 3]
+  import Portfolixir.WorldFixtures, only: [cash!: 2, cash!: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Catalog
   alias Portfolixir.Clock
-  alias Portfolixir.Journal
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Splits
-  alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Portfolios
 
   setup %{conn: conn} do
@@ -56,7 +56,7 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
   # - Every financial decimal is a string.
   # - It writes nothing.
   test "the preview answers every figure, decimals as strings, and writes nothing", ctx do
-    rows = example!(ctx)
+    rows = cash_example!(ctx.source, ctx.target)
     mark = journal_mark()
 
     assert %{"data" => preview} =
@@ -113,7 +113,7 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
   # - A retry of the same call answers 200 with the same record and journals
   #   nothing.
   test "the apply lands on the preview's figures, and a retry answers the record", ctx do
-    example!(ctx)
+    cash_example!(ctx.source, ctx.target)
 
     {:ok, depot} =
       Portfolios.create_securities_account(Actor.owner_ui(), %{
@@ -203,7 +203,7 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
   # - An unknown source answers 404; a source already merged into another
   #   account answers 409 already_merged naming the survivor.
   test "each refusal answers its code and writes nothing", ctx do
-    rows = example!(ctx)
+    rows = cash_example!(ctx.source, ctx.target)
     usd = cash!(ctx.portfolio, "Broker USD", "USD")
     mark = journal_mark()
 
@@ -338,7 +338,7 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
         currency_code: "EUR"
       })
 
-    anchor = anchor!(ctx.target, "100.00", ~D[2025-02-01])
+    anchor = stated_balance!(ctx.target, "100.00", ~D[2025-02-01])
 
     assert %{"errors" => errors} =
              ctx.conn
@@ -377,7 +377,7 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
   #   digits an amount holds, and no errors.bookings.
   test "an anchor whose sum is too large answers 409 unstorable_anchor without bookings", ctx do
     book!(ctx, ctx.source, "deposit", "99999999999999.00", ~D[2025-01-02])
-    anchor = anchor!(ctx.target, "100.00", ~D[2025-02-01])
+    anchor = stated_balance!(ctx.target, "100.00", ~D[2025-02-01])
 
     assert %{"errors" => errors} =
              ctx.conn
@@ -433,7 +433,7 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
         currency_code: "EUR"
       })
 
-    for cash <- [ctx.source, ctx.target], do: imported_buy!(ctx, depot, cash, security)
+    for cash <- [ctx.source, ctx.target], do: imported_buy!(depot, cash, security)
 
     %{"false" => keep, "true" => collapse} = preview!(ctx)["outcome_by_collapse_key_equal"]
 
@@ -475,10 +475,10 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
   test "invariant 12 holds for a collapsed sale before a split", ctx do
     depot = depot!(ctx, "Depot 1")
     security = security!("Synthetic Split ETF")
-    imported_trade!(ctx, "buy", {depot, ctx.target}, security, {"10", "40.00"}, ~D[2025-01-10])
+    import_trade!("buy", {depot, ctx.target}, security, {"10", "40.00"}, ~D[2025-01-10])
 
     for cash <- [ctx.source, ctx.target],
-        do: imported_trade!(ctx, "sell", {depot, cash}, security, {"3", "50.00"}, ~D[2025-02-03])
+        do: import_trade!("sell", {depot, cash}, security, {"3", "50.00"}, ~D[2025-02-03])
 
     {:ok, _split} =
       Splits.book_split(Actor.owner_ui(), %{
@@ -520,11 +520,11 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
   test "a collapsed trade dated after today lists no position", ctx do
     depot = depot!(ctx, "Depot 1")
     security = security!("Synthetic Ahead ETF")
-    imported_trade!(ctx, "buy", {depot, ctx.target}, security, {"10", "40.00"}, ~D[2025-01-10])
+    import_trade!("buy", {depot, ctx.target}, security, {"10", "40.00"}, ~D[2025-01-10])
     tomorrow = Date.add(Clock.today(), 1)
 
     for cash <- [ctx.source, ctx.target],
-        do: imported_trade!(ctx, "buy", {depot, cash}, security, {"3", "50.00"}, tomorrow)
+        do: import_trade!("buy", {depot, cash}, security, {"3", "50.00"}, tomorrow)
 
     preview = preview!(ctx)
     assert preview["choice_required"]
@@ -556,9 +556,9 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
     :ok = Buckets.set_view_buckets(Actor.owner_ui(), view, [bucket.id], [], include_all: false)
 
     s_buy =
-      imported_trade!(ctx, "buy", {depot, ctx.source}, security, {"5", "88.00"}, ~D[2025-07-01])
+      import_trade!("buy", {depot, ctx.source}, security, {"5", "88.00"}, ~D[2025-07-01])
 
-    imported_trade!(ctx, "buy", {depot, ctx.target}, security, {"5", "88.00"}, ~D[2025-07-01])
+    import_trade!("buy", {depot, ctx.target}, security, {"5", "88.00"}, ~D[2025-07-01])
 
     %{"false" => keep, "true" => collapse} = preview!(ctx)["outcome_by_collapse_key_equal"]
 
@@ -582,39 +582,11 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
 
   # --- world ------------------------------------------------------------------
 
-  # The worked example of the context test: source 902.50 and target 807.50,
-  # a transfer between them, two key-equal interest pairs, an anchor each.
-  defp example!(ctx) do
-    %{
-      s_deposit: book!(ctx, ctx.source, "deposit", "1000.00", ~D[2025-01-02]),
-      t_deposit: book!(ctx, ctx.target, "deposit", "500.00", ~D[2025-01-03]),
-      transfer: transfer!(ctx, "200.00", ~D[2025-02-01]),
-      s_interest: book!(ctx, ctx.source, "interest", "12.40", ~D[2025-03-31]),
-      t_interest: book!(ctx, ctx.target, "interest", "12.40", ~D[2025-03-31]),
-      s_anchor: anchor!(ctx.source, "900.00", ~D[2025-04-30]),
-      t_anchor: anchor!(ctx.target, "800.00", ~D[2025-05-31]),
-      s_fee: book!(ctx, ctx.source, "fee", "5.00", ~D[2025-06-15]),
-      s_interest_late: book!(ctx, ctx.source, "interest", "7.50", ~D[2025-07-31]),
-      t_interest_late: book!(ctx, ctx.target, "interest", "7.50", ~D[2025-07-31])
-    }
-  end
-
   defp preview!(ctx) do
     ctx.conn
     |> get("/api/v1/cash_accounts/#{ctx.source.id}/merge_preview?target_id=#{ctx.target.id}")
     |> json_response(200)
     |> Map.fetch!("data")
-  end
-
-  defp cash!(portfolio, name, currency \\ "EUR") do
-    {:ok, cash} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: name,
-        currency_code: currency
-      })
-
-    cash
   end
 
   defp book!(ctx, account, type, amount, date) do
@@ -623,21 +595,6 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
         portfolio_id: ctx.portfolio.id,
         cash_account_id: account.id,
         type: type,
-        date: date,
-        gross_amount: amount,
-        currency_code: "EUR"
-      })
-
-    tx
-  end
-
-  defp transfer!(ctx, amount, date) do
-    {:ok, tx} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: ctx.portfolio.id,
-        cash_account_id: ctx.source.id,
-        counter_cash_account_id: ctx.target.id,
-        type: "cash_transfer",
         date: date,
         gross_amount: amount,
         currency_code: "EUR"
@@ -664,13 +621,8 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
   # Written the way the Portfolio Performance importer writes a trade: the
   # file names the cash account it settled on, which need not be the
   # depot's linked one.
-  defp imported_buy!(ctx, depot, cash, security),
-    do: imported_trade!(ctx, "buy", {depot, cash}, security, {"3", "40.00"}, ~D[2025-04-01])
-
-  defp anchor!(account, amount, date) do
-    {:ok, tx} = Ledger.set_cash_balance(Actor.owner_ui(), account, %{date: date, amount: amount})
-    tx
-  end
+  defp imported_buy!(depot, cash, security),
+    do: import_trade!("buy", {depot, cash}, security, {"3", "40.00"}, ~D[2025-04-01])
 
   defp depot!(ctx, name) do
     {:ok, depot} =
@@ -688,35 +640,6 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
       Catalog.create_security(Actor.owner_ui(), %{name: name, currency_code: "EUR"})
 
     security
-  end
-
-  # Written the way the Portfolio Performance importer writes a trade, as
-  # imported_buy!/4.
-  defp imported_trade!(ctx, type, {depot, cash}, security, {quantity, price}, date) do
-    changeset =
-      Transaction.import_changeset(%Transaction{}, %{
-        portfolio_id: ctx.portfolio.id,
-        securities_account_id: depot.id,
-        cash_account_id: cash.id,
-        security_id: security.id,
-        type: type,
-        date: date,
-        quantity: quantity,
-        price: price,
-        currency_code: "EUR"
-      })
-
-    {:ok, %{transaction: tx}} =
-      Ecto.Multi.new()
-      |> Ecto.Multi.insert(:transaction, changeset)
-      |> Journal.record(Actor.import_session(),
-        resource_type: "transaction",
-        operation: :create,
-        source: :transaction
-      )
-      |> Portfolixir.Repo.transaction()
-
-    tx
   end
 
   defp apply_merge!(ctx, preview, collapse?) do
@@ -741,8 +664,4 @@ defmodule PortfolixirWeb.Api.V1.CashMergeControllerTest do
   end
 
   defp dec(value), do: value |> Decimal.new() |> Decimal.normalize()
-
-  defp journal_mark do
-    Portfolixir.Repo.one(from(e in Journal.Entry, select: max(e.id))) || 0
-  end
 end
