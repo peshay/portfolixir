@@ -17,6 +17,7 @@ defmodule PortfolixirWeb.Browser.CycleCardTest do
   use PortfolixirWeb.ConnCase, async: false
 
   import Portfolixir.CycleFixtures, only: [synthetic_cycle_coin!: 1, recent_shift: 1]
+  import PortfolixirWeb.BrowserWalk, only: [run!: 2, serve!: 0]
 
   @moduletag :browser
   @moduletag timeout: 300_000
@@ -24,18 +25,7 @@ defmodule PortfolixirWeb.Browser.CycleCardTest do
   @script Path.expand("cycle_card.js", __DIR__)
 
   setup do
-    server =
-      PortfolixirWeb.TestListener.start!(
-        {Bandit,
-         plug: PortfolixirWeb.Endpoint,
-         scheme: :http,
-         ip: {127, 0, 0, 1},
-         port: 0,
-         startup_log: false}
-      )
-
-    {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
-    %{base_url: "http://localhost:#{port}"}
+    %{base_url: serve!()}
   end
 
   # User story (ADR-0060 §11; ADR-0059 §4, §11; plan row H8):
@@ -64,17 +54,7 @@ defmodule PortfolixirWeb.Browser.CycleCardTest do
         next_window_days: 25
       )
 
-    {output, status} =
-      System.cmd("node", [@script, base_url, Integer.to_string(coin.id)], stderr_to_stdout: true)
-
-    assert status == 0, "the browser run failed:\n" <> output
-
-    result =
-      output
-      |> String.split("\n", trim: true)
-      |> List.last()
-      |> Jason.decode!()
-
+    result = run!(@script, [base_url, Integer.to_string(coin.id)])
     assert result["ok"] == true, inspect(result)
   end
 end
