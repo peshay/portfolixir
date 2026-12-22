@@ -27,6 +27,7 @@ defmodule PortfolixirWeb.PortfolioAccountsLive do
   alias PortfolixirWeb.AccountNames
   alias PortfolixirWeb.AppShell
   alias PortfolixirWeb.DecimalInput
+  alias PortfolixirWeb.FieldLabel
   alias PortfolixirWeb.Format
   alias PortfolixirWeb.LiveParam
   alias PortfolixirWeb.PortfolioAccounts.AccountFormDialog
@@ -982,7 +983,7 @@ defmodule PortfolixirWeb.PortfolioAccountsLive do
           {:error, %Ecto.Changeset{} = changeset} ->
             {:noreply,
              assign(socket,
-               balance_error: changeset_error(changeset),
+               balance_error: balance_refusal(changeset),
                balance_invalid: balance_invalid(changeset)
              )}
 
@@ -1671,6 +1672,19 @@ defmodule PortfolixirWeb.PortfolioAccountsLive do
     |> Enum.map(fn {field, {message, _opts}} -> "#{field} #{message}" end)
     |> Enum.join(", ")
   end
+
+  # A refused balance in the dialog's own words: the snapshot is stored as a
+  # booking whose `gross_amount` is the field the dialog labels "Balance".
+  defp balance_refusal(changeset) do
+    changeset
+    |> Ecto.Changeset.traverse_errors(&FieldLabel.translate_error/1)
+    |> Enum.map_join("; ", fn {field, messages} ->
+      "#{balance_label(field)} #{Enum.join(messages, ", ")}"
+    end)
+  end
+
+  defp balance_label(:gross_amount), do: gettext("Balance")
+  defp balance_label(field), do: FieldLabel.label(field)
 
   # The balance dialog's fields a refused balance names (#869 review round,
   # UX-DR13): the one error paragraph is tied to each of them.

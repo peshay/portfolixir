@@ -1449,6 +1449,46 @@ defmodule PortfolixirWeb.PortfolioAccountsLiveTest do
 
       assert has_element?(view, "#balance-dialog [data-role='balance-error']")
     end
+
+    # User story:
+    # As the operator whose balance is refused,
+    # I want the dialog to name the field as the dialog labels it, in the
+    # page's language,
+    # so that I know which of its two fields to correct.
+    #
+    # Acceptance criteria:
+    # - A balance of 15 digits is refused as "Balance must have at most 14
+    #   digits ...", the figure filled in, never as gross_amount.
+    # - A refused date reads "Date ...", and the German page says both in
+    #   German.
+    test "a refused balance names the dialog's own fields", %{conn: conn} do
+      %{cash: cash} = world()
+
+      refusal = fn path, balance ->
+        {:ok, view, _html} = live(conn, path)
+        view |> element("#set-balance-#{cash.id}") |> render_click()
+        view |> form("#balance-dialog form", %{"balance" => balance}) |> render_submit()
+
+        view
+        |> element("#balance-dialog [data-role='balance-error']")
+        |> render()
+        |> Floki.parse_fragment!()
+        |> Floki.text()
+        |> String.trim()
+      end
+
+      too_long = %{"date" => "2026-06-01", "amount" => "123456789012345"}
+      half_date = %{"date" => "2026-06", "amount" => "500"}
+
+      assert refusal.("/portfolios", too_long) ==
+               "Balance must have at most 14 digits before the decimal point"
+
+      assert refusal.("/portfolios?locale=de", too_long) ==
+               "Saldo darf höchstens 14 Stellen vor dem Komma haben"
+
+      assert refusal.("/portfolios", half_date) =~ ~r/\ADate /
+      assert refusal.("/portfolios?locale=de", half_date) =~ ~r/\ADatum /
+    end
   end
 
   # Acceptance criteria (closing-act finding): a forged overflow event with
