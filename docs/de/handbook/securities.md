@@ -438,7 +438,9 @@ Kennzeichen. Was die Zusammenführung tut:
 ISIN, WKN oder Ticker. Ein Treffer, der die Historie des Duplikats nicht
 aufnehmen kann, bleibt in der Liste, gesperrt, mit seinem Grund: andere
 Währung, nur eines der beiden ein Benchmark, stillgelegt oder eine andere
-Kursbasis. Der zweite Schritt zeigt genau dieses Paar als Vorschau, zuerst als
+Kursbasis. Aufgeführt werden höchstens 25 Treffer, die ersten nach Name; passen
+mehr, sagt der Schritt das und wählt keinen vor, und eine engere Suche findet
+die übrigen. Der zweite Schritt zeigt genau dieses Paar als Vorschau, zuerst als
 zwei Karten — die Namen sind oft gleich, deshalb zeigt jede ihre ISIN, ihre
 Buchungen und den Tag, an dem sie angelegt wurde. Dann folgt die Wahl der ISIN
 als zwei Optionen, jede mit dem Satz, welche ISIN die frühere wird; keine ist

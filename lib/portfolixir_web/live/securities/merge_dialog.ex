@@ -10,7 +10,9 @@ defmodule PortfolixirWeb.Securities.MergeDialog do
   master data already rules out — another currency, one of the two a
   benchmark, a retired target of a live source, another "treat synced quotes
   as raw" while the source has quotes — is disabled and names each reason;
-  the rest the preview checks. The only legal candidate is chosen.
+  the rest the preview checks. The only legal candidate is chosen. Where
+  more securities match than the step lists, it says so (UX-DR26) and
+  chooses none: the only legal one listed need not be the only one.
 
   **Step 2** is the preview of exactly that pair, and so of exactly one plan
   digest (`Portfolixir.Lifecycle.preview_security_merge/2`); its anatomy is
@@ -58,7 +60,8 @@ defmodule PortfolixirWeb.Securities.MergeDialog do
     {:ok,
      socket
      |> LiveEventGuard.attach()
-     |> assign(source: nil, step: :target, query: "", candidates: [], target_id: nil)
+     |> assign(source: nil, step: :target, query: "", candidates: [], cut: false)
+     |> assign(target_id: nil, max_candidates: @max_candidates)
      |> assign(target: nil, totals: %{})
      |> assign(preview: nil, refused: nil, reverse: nil, stale: nil, problem: nil)
      |> assign(choices: blank_choices(), field_error: nil, applying: false)}
@@ -88,6 +91,7 @@ defmodule PortfolixirWeb.Securities.MergeDialog do
       step: :target,
       query: "",
       candidates: [],
+      cut: false,
       target_id: nil,
       preview: nil,
       refused: nil,
@@ -188,6 +192,12 @@ defmodule PortfolixirWeb.Securities.MergeDialog do
       </form>
       <p :if={@query != "" and @candidates == []} class="merge-empty">
         <%= gettext("No other security matches.") %>
+      </p>
+      <p :if={@cut} class="merge-basis" data-role="merge-cut">
+        <%= gettext(
+          "More than %{max} securities match; the first %{max} by name are shown, and a narrower search finds the rest.",
+          max: @max_candidates
+        ) %>
       </p>
       <form
         :if={@candidates != []}
@@ -371,17 +381,19 @@ defmodule PortfolixirWeb.Securities.MergeDialog do
   # -- step 1: the candidates ----------------------------------------------------
 
   defp search(socket, "") do
-    assign(socket, query: "", candidates: [], target_id: nil)
+    assign(socket, query: "", candidates: [], cut: false, target_id: nil)
   end
 
   defp search(socket, query) do
     %{source: source, source_quotes: quotes} = socket.assigns
 
-    found =
-      [query: query, limit: @max_candidates + 1]
+    # Two over the cap: the source, which is left out, and the one that says
+    # that more match.
+    {found, over} =
+      [query: query, limit: @max_candidates + 2]
       |> Catalog.list_securities()
       |> Enum.reject(&(&1.id == source.id))
-      |> Enum.take(@max_candidates)
+      |> Enum.split(@max_candidates)
 
     counts = Ledger.count_transactions_by_security(Enum.map(found, & &1.id))
 
@@ -401,14 +413,19 @@ defmodule PortfolixirWeb.Securities.MergeDialog do
         Enum.any?(legal, &(&1.security.id == socket.assigns.target_id)) ->
           socket.assigns.target_id
 
-        match?([_], legal) ->
+        over == [] and match?([_], legal) ->
           hd(legal).security.id
 
         true ->
           nil
       end
 
-    assign(socket, query: query, candidates: candidates, target_id: target_id)
+    assign(socket,
+      query: query,
+      candidates: candidates,
+      cut: over != [],
+      target_id: target_id
+    )
   end
 
   # The guards the master data already decides (ADR-0050 §9); the preview

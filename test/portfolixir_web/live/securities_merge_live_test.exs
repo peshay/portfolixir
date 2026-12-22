@@ -114,6 +114,59 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
     assert has_element?(view, "#security-merge-dialog", "Step 2 of 2 · Preview")
   end
 
+  # User story (UX-DR26, a cut list says so; the search's cap of 25):
+  # As the operator searching the target by a word that many securities
+  # carry,
+  # I want the first step to say that it lists only the first of them, and to
+  # choose nothing for me from a cut list,
+  # so that I do not take the 25 rows for all there is, nor a target for the
+  # only one that can take the history.
+  #
+  # Acceptance criteria:
+  # - Exactly 25 matches beside the source are 25 rows, with no word of a
+  #   cut; the only legal one is chosen.
+  # - With a 26th, the 25 rows stay and the step says "More than 25
+  #   securities match; the first 25 by name are shown, and a narrower search
+  #   finds the rest."
+  # - The 26th could take the history as well, so nothing is chosen, and
+  #   "Continue to preview" waits.
+  # - A search narrowed to the 26th lists and chooses it.
+  test "step 1 says that a search over the cap is cut, and chooses nothing from it", ctx do
+    for i <- 11..34, do: security!("Meridian Global Note #{i}", currency: "USD")
+
+    {:ok, view, _html} = live(ctx.conn, "/securities")
+    open_target_search(view, ctx.source)
+    search(view, "Meridian")
+
+    assert length(merge_targets(view)) == 25
+    refute has_element?(view, "#security-merge-dialog [data-role='merge-cut']")
+    assert has_element?(view, "#merge-target-#{ctx.target.id}[checked]")
+
+    last = security!("Meridian Global Zone ETF", isin: "XS0000000041")
+
+    {:ok, view, _html} = live(ctx.conn, "/securities")
+    open_target_search(view, ctx.source)
+    search(view, "Meridian")
+
+    assert length(merge_targets(view)) == 25
+    refute "#{last.id}" in merge_targets(view)
+
+    assert has_element?(
+             view,
+             "#security-merge-dialog [data-role='merge-cut']",
+             "More than 25 securities match; the first 25 by name are shown, " <>
+               "and a narrower search finds the rest."
+           )
+
+    refute has_element?(view, "#security-merge-dialog input[type='radio'][checked]")
+    assert has_element?(view, "#security-merge-dialog [data-role='merge-continue'][disabled]")
+
+    search(view, "Meridian Global Zone")
+    assert merge_targets(view) == ["#{last.id}"]
+    refute has_element?(view, "#security-merge-dialog [data-role='merge-cut']")
+    assert has_element?(view, "#merge-target-#{last.id}[checked]")
+  end
+
   # User story:
   # As the operator repairing a duplicate that carries a second ISIN and a
   # second copy of the history,
@@ -1385,6 +1438,20 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
     view
     |> element("#security-merge-dialog form[data-role='merge-search']")
     |> render_change(%{merge: %{q: query}})
+  end
+
+  defp open_target_search(view, source) do
+    open_menu(view, source)
+    view |> element("#row-menu-#{source.id} [data-role='menu-merge']") |> render_click()
+  end
+
+  # The ids of the securities step 1 lists, in the list's order.
+  defp merge_targets(view) do
+    view
+    |> render()
+    |> Floki.parse_document!()
+    |> Floki.find("#security-merge-dialog [data-role='merge-target']")
+    |> Enum.flat_map(&Floki.attribute(&1, "data-id"))
   end
 
   defp pick(view, target) do

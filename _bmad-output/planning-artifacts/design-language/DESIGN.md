@@ -8220,6 +8220,15 @@ page lands.
   a search with none puts the visible „Kein Wertpapier passt.“ into it. At
   rest, and while it holds only the count, the region leaves the picker's
   grid flow (`position: absolute`), so it adds no row and no gap.
+  *Amended 2026-12-22 (test review C-35; UX-DR26, a cut list says so):* the
+  cap of 25 is no count. Where more match, the region holds one visible line
+  instead (`p.mapping-remap__cut`, the basis line's type, a grid row): „Mehr
+  als 25 Wertpapiere passen; gezeigt werden die ersten 25 nach Name, und
+  eine engere Suche findet die übrigen.“ A decision row's own candidates
+  take no place in the 25. The security merge's first step, whose search has
+  the same cap, says the same sentence under its field (`p.merge-basis`)
+  and chooses no target from a cut list, since the single legal match shown
+  need not be the only one.
 - **① The section's ⓘ** (`AppShell.section_info/1`): one
   `details.metric-tooltip.metric-tooltip--inline.metric-tooltip--section`
   (`data-role="section-info"`) beside the section's heading, its summary

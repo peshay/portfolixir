@@ -5085,6 +5085,12 @@ input[pattern]:invalid:not(:placeholder-shown) {
   position: absolute;
 }
 
+/* The line that says the cap cut the list is visible, so it takes a row
+   like the empty state's. */
+.mapping-remap__status:has(.mapping-remap__cut) {
+  position: static;
+}
+
 .mapping-remap .merge-targets legend {
   font-size: 12px;
 }
@@ -5095,6 +5101,7 @@ input[pattern]:invalid:not(:placeholder-shown) {
 }
 
 .mapping-remap__basis,
+.mapping-remap__cut,
 .mapping-remap__empty {
   margin: 0;
   font-size: 12px;

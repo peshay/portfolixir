@@ -396,7 +396,9 @@ the merge does:
 **In the dialog**, the first step searches the security to keep by name,
 ISIN, WKN or ticker. A match that cannot take the duplicate's history stays in
 the list, disabled, with its reason: another currency, only one of the two a
-benchmark, retired, or another quote basis. The second step previews exactly
+benchmark, retired, or another quote basis. At most 25 matches are listed, the
+first by name; where more match, the step says so and chooses none for you, and
+a narrower search finds the rest. The second step previews exactly
 that pair, starting with two cards — the names are often equal, so each shows
 its ISIN, its bookings and the day it was created. The ISIN choice follows as
 two options, each saying which ISIN becomes the former one; neither is
