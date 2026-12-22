@@ -396,6 +396,50 @@ defmodule Portfolixir.Engines.CyclesTest do
   end
 
   # User story (ADR-0060 §1, §2):
+  # As the operator of a product listed long after its chain's last halving,
+  # I want the open window's top named and anchored like any other's,
+  # so that a cycle that has fallen by a third does not answer that it waits
+  # for a fall of 20 %.
+  #
+  # Acceptance criteria:
+  # - Only a closed window is partial: the open one is not, however late the
+  #   series starts, and neither is its low so far.
+  # - Closes from 2019-10-01 (264 days after the halving), 1500 falling to
+  #   1000: the top is 1500, not final, an anchor, with no reason of absence.
+  # - The relations that end on a top count it, provisional, and the band's
+  #   top_to_low part no longer waits for the top.
+  # - A fall short of 20 % still names the top without anchoring it.
+  test "an open window whose series starts after its halving names and anchors its top" do
+    late = Enum.filter(cycle_series(), &(Date.compare(&1.date, ~D[2019-10-01]) != :lt))
+    result = Cycles.compute(late, halvings())
+    open = window(result, ~D[2019-01-10])
+
+    # py: 1000/1500 − 1 = -0.333333; 1000 <= 0.80 × 1500 → True
+    assert_dec(open.max_drawdown, "-0.333333")
+    assert {point(open.top), open.top_reason} == {{~D[2019-10-01], "1500"}, nil}
+    assert {open.kind, open.partial, open.first_close} == {:open, false, ~D[2019-10-01]}
+    assert {open.top.final, open.top.anchor, open.anchor_reason} == {false, true, nil}
+    assert {point(open.low_so_far), open.low_so_far.partial} == {{~D[2020-05-01], "1000"}, false}
+    assert result.counts == %{cycles_complete: 0, cycles_partial: 0, cycle_open: true}
+
+    # py: 2019-10-01 − 2019-01-10 = 264 days
+    assert result.intervals.halving_to_top.reason == nil
+
+    assert Enum.map(result.intervals.halving_to_top.observations, &{&1.days, &1.provisional}) ==
+             [{264, true}]
+
+    top_to_low = Enum.find(result.projection.next_low.parts, &(&1.relation == :top_to_low))
+    assert top_to_low.reason == :too_few_observations
+    assert point(top_to_low.anchor) == {~D[2019-10-01], "1500"}
+
+    # py: 1201 <= 0.80 × 1500 → False
+    short = series([{~D[2019-10-01], "1500"}, {~D[2020-01-01], "1201"}])
+    open = short |> Cycles.compute(halvings()) |> window(~D[2019-01-10])
+    assert {point(open.top), open.top_reason} == {{~D[2019-10-01], "1500"}, nil}
+    assert {open.top.anchor, open.anchor_reason} == {false, :no_top_yet}
+  end
+
+  # User story (ADR-0060 §1, §2):
   # As the agent reading an incomplete series,
   # I want the edge windows named rather than guessed,
   # so that an absent figure is never a zero.

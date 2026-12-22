@@ -1871,8 +1871,9 @@ one value, `aligned`. `data` carries:
   day, the window can be older than them); or `null`.
 - `cycles` — one window per pair of confirmed halvings, oldest first, and
   the open one since the last: `start`, `end` (`null` for the open window),
-  `start_height`, `end_height`, `kind` (`complete`, `partial` when it starts
-  more than 7 days before the first stored close, `open`, or `no_closes`),
+  `start_height`, `end_height`, `kind` (`complete`, `partial` when it is
+  closed and starts more than 7 days before the first stored close, `open`
+  however late the closes start, or `no_closes`),
   `final` (`false` for the open window), `partial`, `closes` (how many),
   `first_close`, `last_close`, `max_gap_days` (the most calendar days
   between two consecutive closes; a day without a close is skipped, never

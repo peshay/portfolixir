@@ -2036,8 +2036,9 @@ einen Parameter, `include`, mit einem Wert, `aligned`. `data` trägt:
 - `cycles` — ein Fenster je Paar bestätigter Halvings, das älteste zuerst,
   und das offene seit dem letzten: `start`, `end` (`null` für das offene
   Fenster), `start_height`, `end_height`, `kind` (`complete`, `partial`,
-  wenn es mehr als 7 Tage vor dem ersten gespeicherten Schlusskurs beginnt,
-  `open` oder `no_closes`), `final` (`false` für das offene Fenster),
+  wenn es geschlossen ist und mehr als 7 Tage vor dem ersten gespeicherten
+  Schlusskurs beginnt, `open`, gleich wie spät die Schlusskurse beginnen,
+  oder `no_closes`), `final` (`false` für das offene Fenster),
   `partial`, `closes` (wie viele), `first_close`, `last_close`,
   `max_gap_days` (die meisten Kalendertage zwischen zwei aufeinander
   folgenden Schlusskursen; ein Tag ohne Schlusskurs wird übersprungen, nie
