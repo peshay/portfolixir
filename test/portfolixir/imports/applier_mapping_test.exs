@@ -19,12 +19,14 @@ defmodule Portfolixir.Imports.ApplierMappingTest do
   # needs the shared sandbox connection.
   use Portfolixir.DataCase, async: false
 
-  alias Ecto.Multi
+  import Portfolixir.PPExport, only: [deposit: 3, json: 1, num: 1, parse!: 1, purchase: 5]
+  import Portfolixir.StoredRows, only: [store_depot!: 3]
+  import Portfolixir.WorldFixtures, only: [cash!: 2, depot!: 3]
+
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Imports
   alias Portfolixir.Imports.Applier.Result
-  alias Portfolixir.Journal
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.SecuritiesAccount
@@ -51,7 +53,7 @@ defmodule Portfolixir.Imports.ApplierMappingTest do
   # - None of them writes anything.
   test "a foreign or malformed mapping is refused by name", %{portfolio: portfolio} do
     elsewhere = cash!(portfolio!("Elsewhere"), "Savings abroad")
-    preview = parse!(household())
+    preview = parse!(json(household()))
     before = counts()
 
     mapped = fn cash_choice, depot_spec ->
@@ -92,7 +94,7 @@ defmodule Portfolixir.Imports.ApplierMappingTest do
     main = cash!(portfolio, "Main cash")
 
     assert {:ok, %Result{created_cash_accounts: 0, created_securities_accounts: 1}} =
-             Imports.apply(parse!(household()), %{
+             Imports.apply(parse!(json(household())), %{
                portfolio: {:existing, portfolio.id},
                cash_accounts: %{"Giro" => {:existing, main.id}},
                depots: %{
@@ -120,14 +122,14 @@ defmodule Portfolixir.Imports.ApplierMappingTest do
 
     ids =
       Enum.sort([
-        legacy_depot!(portfolio, cash, "Depot").id,
-        legacy_depot!(portfolio, cash, "Depot").id
+        store_depot!(portfolio, cash, "Depot").id,
+        store_depot!(portfolio, cash, "Depot").id
       ])
 
     before = counts()
 
     assert {:error, {:ambiguous_account_name, :securities_account, "Depot", ^ids}} =
-             Imports.apply(parse!([purchase()]), %{portfolio_id: portfolio.id})
+             Imports.apply(parse!(json([purchase()])), %{portfolio_id: portfolio.id})
 
     assert counts() == before
   end
@@ -152,7 +154,7 @@ defmodule Portfolixir.Imports.ApplierMappingTest do
 
     assert {:ok, %Result{created_transactions: 2, created_securities_accounts: 1}} =
              Imports.apply(
-               parse!([inbound_delivery("Depot"), security_transfer("Depot", "Depot 2")]),
+               parse!(json([inbound_delivery("Depot"), security_transfer("Depot", "Depot 2")])),
                %{portfolio_id: portfolio.id}
              )
 
@@ -166,30 +168,13 @@ defmodule Portfolixir.Imports.ApplierMappingTest do
 
   defp household do
     [
-      %{
-        "type" => "DEPOSIT",
-        "account" => "Giro",
-        "date" => "2025-01-02",
-        "currency" => "EUR",
-        "amount" => num("1000.00")
-      },
+      deposit("Giro", "1000.00", "2025-01-02"),
       purchase()
     ]
   end
 
-  defp purchase do
-    %{
-      "type" => "PURCHASE",
-      "account" => "Giro",
-      "portfolio" => "Depot",
-      "date" => "2025-01-10",
-      "time" => "10:00",
-      "currency" => "EUR",
-      "amount" => num("500.00"),
-      "shares" => num("5"),
-      "security" => @fund
-    }
-  end
+  defp purchase,
+    do: purchase({"Depot", "Giro"}, @fund, {"5", "500.00"}, "2025-01-10", %{"time" => "10:00"})
 
   defp inbound_delivery(depot) do
     %{
@@ -216,15 +201,6 @@ defmodule Portfolixir.Imports.ApplierMappingTest do
     }
   end
 
-  defp parse!(rows) do
-    body = Jason.encode!(%{"version" => 1, "transactions" => rows})
-    {:ok, preview} = Imports.parse_portfolio_performance(body, filename: "synthetic.json")
-    preview
-  end
-
-  # A JSON number written as its literal digits, never through a float.
-  defp num(digits), do: Jason.Fragment.new(digits)
-
   # --- world --------------------------------------------------------------------
 
   defp portfolio!(name) do
@@ -232,51 +208,6 @@ defmodule Portfolixir.Imports.ApplierMappingTest do
       Portfolios.create_portfolio(Actor.owner_ui(), %{name: name, base_currency_code: "EUR"})
 
     portfolio
-  end
-
-  defp cash!(portfolio, name) do
-    {:ok, cash} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: name,
-        currency_code: "EUR"
-      })
-
-    cash
-  end
-
-  defp depot!(portfolio, cash, name) do
-    {:ok, depot} =
-      Portfolios.create_securities_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        name: name
-      })
-
-    depot
-  end
-
-  # A duplicate name from before the guard: inserted the way the old writer
-  # did, journaled, without the changeset's guard.
-  defp legacy_depot!(portfolio, cash, name) do
-    {:ok, %{account: account}} =
-      Multi.new()
-      |> Multi.insert(
-        :account,
-        Ecto.Changeset.change(%SecuritiesAccount{}, %{
-          portfolio_id: portfolio.id,
-          cash_account_id: cash.id,
-          name: name
-        })
-      )
-      |> Journal.record(Actor.owner_ui(),
-        resource_type: "securities_account",
-        operation: :create,
-        source: :account
-      )
-      |> Repo.transaction()
-
-    account
   end
 
   defp counts do
