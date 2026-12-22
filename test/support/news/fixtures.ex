@@ -18,6 +18,7 @@ defmodule Portfolixir.NewsFixtures do
   alias Portfolixir.News.Item
   alias Portfolixir.News.Parser.Item, as: Parsed
   alias Portfolixir.News.Sources
+  alias Portfolixir.News.Stories
   alias Portfolixir.Repo
   alias Portfolixir.WorldFixtures
 
@@ -58,6 +59,58 @@ defmodule Portfolixir.NewsFixtures do
       )
 
     %Feed{} |> Feed.changeset(attrs) |> Repo.insert!()
+  end
+
+  @doc "A watched security `name`, matched by the one alias `token` in any case."
+  def watched!(name, token) do
+    {:ok, security} =
+      Catalog.update_security(Actor.owner_ui(), security!(name), %{
+        news_watch: true,
+        news_aliases: [%{token: token, context: [], case: "insensitive"}]
+      })
+
+    security
+  end
+
+  @doc """
+  The item `title` of a new aggregator feed, stored through the ingest at
+  `at`, which files it with the securities it matches.
+  """
+  def aggregator_item!(title, at \\ DateTime.utc_now()) do
+    n = System.unique_integer([:positive])
+    feed = feed!(%{class: "aggregator", url: "https://search.example.com/rss-#{n}"})
+    link = "https://search.example.com/r?u=#{n}"
+    item = %Parsed{title: title, link: link, source_domain: "wire.example.com"}
+    {:ok, %{stored: 1}} = Ingest.ingest(feed, [item], at)
+    Repo.get_by!(Item, canonical_url: link)
+  end
+
+  @doc """
+  An item of `feed` past the ingest: no matcher and no story sees it. `attrs`
+  hold its `:title` and `:domain` and any other field of the item; without
+  them it is filed where the feed is bound, first seen now, under a link of
+  its own.
+  """
+  def stored_item!(%Feed{} = feed, %{title: title, domain: domain} = attrs) do
+    link = attrs[:canonical_url] || "https://#{domain}/r-#{System.unique_integer([:positive])}"
+    bound? = feed.security_id != nil or feed.category_id != nil
+
+    fields = %{
+      feed_id: feed.id,
+      class: feed.class,
+      security_id: feed.security_id,
+      category_id: feed.category_id,
+      assignment: if(bound?, do: :assigned, else: :unassigned),
+      first_seen_at: DateTime.utc_now(),
+      canonical_url: link,
+      tier: Sources.tier_for(domain, feed.class),
+      language: feed.language,
+      content_hash: :sha256 |> :crypto.hash(link) |> Base.encode16(case: :lower)
+    }
+
+    %Item{}
+    |> Item.changeset(title |> Stories.title_keys() |> Map.merge(fields) |> Map.merge(attrs))
+    |> Repo.insert!()
   end
 
   @doc """

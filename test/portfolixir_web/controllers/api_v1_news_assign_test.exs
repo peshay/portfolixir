@@ -4,11 +4,9 @@ defmodule PortfolixirWeb.ApiV1NewsAssignTest do
   # Synthetic names and hosts only, no socket.
   use PortfolixirWeb.ConnCase
 
-  import Portfolixir.NewsFixtures, only: [feed!: 1]
-  import Portfolixir.WorldFixtures, only: [create_security!: 1]
+  import Portfolixir.NewsFixtures, only: [aggregator_item!: 1, feed!: 1, watched!: 2]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Catalog
   alias Portfolixir.Journal
   alias Portfolixir.News.Ingest
   alias Portfolixir.News.Item
@@ -29,27 +27,6 @@ defmodule PortfolixirWeb.ApiV1NewsAssignTest do
       |> put_req_header("authorization", "Bearer " <> @agent_token)
 
     %{conn: conn}
-  end
-
-  defp watched!(name, token) do
-    security = create_security!(name: name, ticker: nil, asset_class: "equity")
-
-    {:ok, security} =
-      Catalog.update_security(Actor.owner_ui(), security, %{
-        news_watch: true,
-        news_aliases: [%{token: token, context: [], case: "insensitive"}]
-      })
-
-    security
-  end
-
-  defp aggregator_item!(title) do
-    n = System.unique_integer([:positive])
-    feed = feed!(%{class: "aggregator", url: "https://search.example.com/rss-#{n}"})
-    link = "https://search.example.com/r?u=#{n}"
-    item = struct!(Parsed, %{title: title, link: link, source_domain: "wire.example.com"})
-    {:ok, %{stored: 1}} = Ingest.ingest(feed, [item], DateTime.utc_now())
-    Repo.get_by!(Item, canonical_url: link)
   end
 
   defp put_assignment(conn, id, body),

@@ -7,7 +7,6 @@ defmodule Portfolixir.News.IngestTest do
   import Portfolixir.NewsFixtures
 
   alias Portfolixir.Actor
-  alias Portfolixir.Catalog
   alias Portfolixir.Clock
   alias Portfolixir.News
   alias Portfolixir.News.Cluster
@@ -232,16 +231,6 @@ defmodule Portfolixir.News.IngestTest do
       next_day = DateTime.add(@now, 25, :hour)
       assert {:ok, %{stored: 6}} = Ingest.ingest(feed, flood ++ [parsed(206)], next_day)
     end
-  end
-
-  defp watched!(name, token) do
-    {:ok, security} =
-      Catalog.update_security(Actor.owner_ui(), security!(name), %{
-        news_watch: true,
-        news_aliases: [%{token: token, context: [], case: "insensitive"}]
-      })
-
-    security
   end
 
   # User story:
