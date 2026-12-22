@@ -49,8 +49,8 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
     assert newest["endpoints"] != [] or newest["tools"] != [] or
              newest["parameters"] != []
 
-    # Corrections after Sprint 42 (version 42): what a read answers to a
-    # request it cannot use. No endpoint, no tool, no field removed. Each
+    # Corrections after Sprint 42 (version 42): what a read or a write answers
+    # to a request it cannot use. No endpoint, no tool, no field removed. Each
     # correction appends its own items between its own markers.
     assert newest["version"] == 42
     assert newest["date"] == "2026-12-22"
@@ -102,6 +102,42 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
         do: assert(risk_scale =~ part, part)
 
     # --- C-31 end ---
+
+    # The writes whose refusal moved to the field the caller sent (test review
+    # C-16, C-26), or answers where a 500 or a silent default stood (C-27 with
+    # C-29, C-30): the old answer beside the new one, so a client that read the
+    # old error key learns it here.
+    writes = [
+      {"C-16", "POST /api/v1/cash_accounts/:id/balance (portfolixir.cash_accounts.set_balance",
+       ["answers 422 errors.amount", "where it answered errors.gross_amount"]},
+      {"C-26", "PUT /api/v1/portfolios/:portfolio_id/targets (portfolixir.targets.set",
+       [
+         ~s(answers 422 errors.category_id ["can't be blank"]),
+         ~s(["is invalid"]),
+         "where it answered errors.detail"
+       ]},
+      {"C-27", "POST /api/v1/tax/profiles and PATCH /api/v1/tax/profiles/:id",
+       [
+         "holder, jurisdiction, church_tax_liable, church_tax_rate or assessment_type",
+         "answers 422 naming the field",
+         "where a null could answer 500"
+       ]},
+      {"C-27", "PUT /api/v1/tax/parameters (portfolixir.tax_parameters.upsert",
+       ["answers 422 errors.church_tax_rates", "[] still clears them"]},
+      {"C-30",
+       "POST /api/v1/tax/statement_snapshots and PATCH /api/v1/tax/statement_snapshots/:id",
+       [
+         "the eleven amounts, holder or institution",
+         "answers 422 naming the field",
+         "stored 0 over the recorded figure"
+       ]}
+    ]
+
+    for {item, start, parts} <- writes do
+      assert newest["summary"] =~ "Test review #{item}"
+      assert [said] = Enum.filter(newest["parameters"], &String.starts_with?(&1, start))
+      for part <- parts, do: assert(said =~ part, part)
+    end
 
     # Sprint 42's second PR (version 41), found by version from the
     # corrections after it on: the catalogue lists four kinds more, the group
