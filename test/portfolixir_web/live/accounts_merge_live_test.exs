@@ -843,6 +843,7 @@ defmodule PortfolixirWeb.AccountsMergeLiveTest do
 
       assert kestrel =~ "25 + 0"
       assert kestrel =~ "41.20 · —"
+      refute has_element?(view, "#merge-dialog .merge-basis", "A dash under")
 
       rounding = view |> element("#merge-dialog [data-role='merge-rounding']") |> render()
       assert rounding =~ "Heron Solar AG"
@@ -886,6 +887,64 @@ defmodule PortfolixirWeb.AccountsMergeLiveTest do
 
       refute has_element?(view, "#account-kebab-#{ctx.source.id}")
       assert has_element?(view, "#account-kebab-#{ctx.target.id}")
+    end
+
+    # User story:
+    # As the operator merging the depot that sold shares into the one that
+    # holds them, to repair a move nobody booked,
+    # I want the sale without shares to show a dash and the preview to say why,
+    # so that I do not read the proceeds as a gain.
+    #
+    # Acceptance criteria:
+    # - Depot 1 bought 10 at 60.00, Depot 2 sold 10 at 70.00: the realized
+    #   cell reads "— · 0.00" before and 100.00 after, in the table and in the
+    #   narrow lines.
+    # - The basis says what the dash means, in English and in German; a merge
+    #   whose sales are all covered does not carry the sentence.
+    test "step 2 shows a dash for a sale the depot's shares do not cover, and says why", ctx do
+      buy!(ctx, ctx.target, ctx.cash_t, ctx.heron, "10", "60.00", ~D[2025-01-10])
+
+      {:ok, _sale} =
+        Ledger.create_transaction(Actor.owner_ui(), %{
+          portfolio_id: ctx.portfolio.id,
+          securities_account_id: ctx.source.id,
+          cash_account_id: ctx.cash_s.id,
+          security_id: ctx.heron.id,
+          type: "sell",
+          date: ~D[2025-01-15],
+          quantity: "10",
+          price: "70.00",
+          currency_code: "EUR"
+        })
+
+      {:ok, view, _html} = live(ctx.conn, "/portfolios")
+      to_preview(view, ctx.source, ctx.target)
+
+      for role <- ["merge-position", "merge-position-line"] do
+        figures =
+          view
+          |> element("[data-role='#{role}'][data-id='#{ctx.heron.id}']")
+          |> render()
+          |> Floki.parse_fragment!()
+          |> Floki.text(sep: " ")
+          |> String.replace(~r/\s+/u, " ")
+
+        assert figures =~ "— · 0.00 →"
+        assert figures =~ "100.00"
+      end
+
+      assert has_element?(
+               view,
+               "#merge-dialog .merge-basis",
+               "A dash under “Realized (moving avg.)”: the depot has no booking of the " <>
+                 "security, or a price or cost is not derivable, as for a sale of more " <>
+                 "shares than the depot then held."
+             )
+
+      assert german_dialog_text(ctx, ctx.source, ctx.target) =~
+               "Ein Strich unter „Realisiert (gleit. Ø)“: Das Depot hat keine Buchung des " <>
+                 "Wertpapiers, oder ein Kurs oder Einstand ist nicht ableitbar, etwa bei einem " <>
+                 "Verkauf von mehr Anteilen, als das Depot zu dem Zeitpunkt hielt."
     end
 
     # User story (S35 closing act; ADR-0050 §7):

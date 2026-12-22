@@ -188,7 +188,9 @@ everything. It takes two steps in one dialog:
    portfolio, as Wealth's holdings do (since Sprint 35, issue #1511): shares
    transferred in from a third depot carry the cost they had there, where
    they used to stand at a cost of 0, and a booking dated after today is not
-   in the figure until its date. Every other depot whose position the
+   in the figure until its date. The realized result reads a dash where a
+   sale took out more shares than the depot then held, since those shares
+   have no purchase cost. Every other depot whose position the
    merge changes is listed as well, *security in depot* with its quantity
    and average cost before and after: shares a third depot received by a
    transfer from either depot carry that depot's average cost, which the

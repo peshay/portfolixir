@@ -450,6 +450,11 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreview do
           target: @names.target
         ) %>
       </p>
+      <p :if={realized_missing?(@outcome)} class="merge-basis">
+        <%= gettext(
+          "A dash under “Realized (moving avg.)”: the depot has no booking of the security, or a price or cost is not derivable, as for a sale of more shares than the depot then held."
+        ) %>
+      </p>
       <p :if={@outcome.other_depots != []} class="merge-basis">
         <%= gettext(
           "A row “in” another depot is a position the merge restates there: a transfer between %{source} and that depot then carries the cost of the merged position. Before above, after below.",
@@ -499,6 +504,15 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergePreview do
 
   defp quantity(nil), do: "0"
   defp quantity(figures), do: Format.exact(figures.quantity)
+
+  # Whether a figure the step lists states no realized result.
+  defp realized_missing?(outcome) do
+    listed =
+      Enum.flat_map(outcome.positions, &[&1.source, &1.target, &1.after]) ++
+        Enum.flat_map(outcome.other_depots, &[&1.before, &1.after])
+
+    Enum.any?(listed, &match?(%{realized_result: nil}, &1))
+  end
 
   defp money(nil, _field), do: "—"
   defp money(figures, field), do: Format.money(Map.get(figures, field))

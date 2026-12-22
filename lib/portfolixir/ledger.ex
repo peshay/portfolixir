@@ -816,7 +816,9 @@ defmodule Portfolixir.Ledger do
       quantity times its price in the security's currency less the cost the
       sale removed at the running average. Fees and taxes are not in it, as
       they are not in the cost basis. `nil` when a sale's security-currency
-      price or the cost it removed is not derivable.
+      price or the cost it removed is not derivable, and so for a sale of
+      more shares than the lot held: the shares beyond it have no cost, so
+      their proceeds are no result.
 
   A position's figures depend on its own bookings, its portfolio's split
   rows of the security and, for every `security_transfer` into it, the
@@ -939,20 +941,33 @@ defmodule Portfolixir.Ledger do
   # A sale's realized result under the moving average: its quantity times its
   # security-currency price, less the cost `remove_cost/3` takes out of the
   # lot as it stands before the sale — the same removal the cost fold makes.
+  # A sale the lot does not cover has no result: the shares beyond it have no
+  # cost to take off.
   defp realize(%{type: "sell"} = tx, lots, realized) do
     key = lot_key(tx)
     {_lots, removed} = remove_cost(lots, key, tx.quantity)
     price = native_unit_price(tx, transaction_security_currency(tx))
 
     result =
-      if removed.cost_known and match?(%Decimal{}, price),
-        do: tx.quantity |> Decimal.mult(price) |> Decimal.sub(removed.cost),
-        else: :unknown
+      if covers?(lot_for(lots, key), tx.quantity) and removed.cost_known and
+           match?(%Decimal{}, price),
+         do: tx.quantity |> Decimal.mult(price) |> Decimal.sub(removed.cost),
+         else: :unknown
 
     Map.update(realized, key, result, &add_realized(&1, result))
   end
 
   defp realize(_tx, _lots, realized), do: realized
+
+  # One unit of the volume scale is no shortage: a split rounds the position
+  # once, so the broker's own figure, or two depots' figures over the merged
+  # position, can ask for one unit more than the lot holds (ADR-0028 §3;
+  # ADR-0050 §7, "expected, not a check failure").
+  defp covers?(lot, quantity) do
+    quantity
+    |> Decimal.sub(lot.quantity)
+    |> Decimal.compare(Projection.volume_unit()) != :gt
+  end
 
   defp add_realized(:unknown, _result), do: :unknown
   defp add_realized(_sum, :unknown), do: :unknown

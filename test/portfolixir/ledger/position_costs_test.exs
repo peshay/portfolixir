@@ -12,6 +12,7 @@ defmodule Portfolixir.Ledger.PositionCostsTest do
   alias Portfolixir.Actor
   alias Portfolixir.Clock
   alias Portfolixir.Ledger
+  alias Portfolixir.Ledger.Splits
   alias Portfolixir.Ledger.Transaction
 
   # User story:
@@ -69,6 +70,95 @@ defmodule Portfolixir.Ledger.PositionCostsTest do
     assert n(costs[{world.depot.id, held.id}].realized_result) == dec("0")
     assert costs[{world.depot.id, foreign.id}].cost_basis == nil
     assert costs[{world.depot.id, foreign.id}].realized_result == nil
+  end
+
+  # User story:
+  # As the operator repairing a depot whose history sells more shares than it
+  # ever held, by merging it with the depot the shares lie in,
+  # I want the realized result of such a sale to read as not derivable,
+  # so that shares without a purchase cost never count as pure gain.
+  #
+  # Acceptance criteria:
+  # - A sale of what the depot holds has its result: 4 at 50, sold at 70: 80.
+  # - A sale larger than the depot holds has none, partly covered (10 of 4) or
+  #   with nothing held, and with it the position: a covered sale beside it
+  #   does not bring the figure back.
+  test "a sale of more shares than the depot held has no realized result" do
+    world = base_world(name: "Shortage World", depot_name: "Shortage Depot")
+    covered = create_security!(name: "Covered Fund", ticker: "CVRF")
+    partly = create_security!(name: "Partly Covered Fund", ticker: "PCVF")
+    nothing = create_security!(name: "Nothing Held Fund", ticker: "NTHF")
+    beside = create_security!(name: "Covered Beside Fund", ticker: "CBSF")
+
+    for {security, sold} <- [{covered, "4"}, {partly, "10"}] do
+      buy!(world, security, quantity: "4", price: "50", date: ~D[2025-01-02])
+      sell!(world, security, quantity: sold, price: "70", date: ~D[2025-01-03])
+    end
+
+    sell!(world, nothing, quantity: "10", price: "70", date: ~D[2025-01-03])
+
+    buy!(world, beside, quantity: "4", price: "50", date: ~D[2025-01-02])
+    sell!(world, beside, quantity: "1", price: "70", date: ~D[2025-01-03])
+    sell!(world, beside, quantity: "4", price: "70", date: ~D[2025-01-04])
+    buy!(world, beside, quantity: "2", price: "60", date: ~D[2025-01-05])
+    sell!(world, beside, quantity: "1", price: "70", date: ~D[2025-01-06])
+
+    costs = world.portfolio.id |> rows() |> Ledger.position_costs()
+
+    assert Map.new([covered, partly, nothing, beside], fn security ->
+             {security.name, realized(costs, world.depot, security)}
+           end) == %{
+             "Covered Fund" => dec("80"),
+             "Partly Covered Fund" => nil,
+             "Nothing Held Fund" => nil,
+             "Covered Beside Fund" => nil
+           }
+  end
+
+  # Acceptance criteria:
+  # - The sale the merge covers has its real result: 10 bought at 60 in one
+  #   depot and sold at 70 in the other read nil apart and 100 merged.
+  # - What a split's rounding leaves is no shortage (ADR-0050 §7: "expected,
+  #   not a check failure"): 2 at 30 in each depot, a 1:3 split, 0.666667 sold
+  #   at 120 in each: 20.00004 each, and 40.00008 merged, though the merged
+  #   depot then held 1.333333, one unit short of both sales.
+  test "a merge that covers the sale states its real result, a split's rounding included" do
+    world = base_world(name: "Repair World", depot_name: "Selling Depot")
+    other = add_depot(world.portfolio, depot_name: "Buying Depot", cash_name: "Buying Cash")
+    other = Map.put(other, :portfolio, world.portfolio)
+    moved = create_security!(name: "Unbooked Move Fund", ticker: "UBMF")
+    split = create_security!(name: "Split Fund", ticker: "SPLF")
+
+    buy!(other, moved, quantity: "10", price: "60", date: ~D[2025-01-02])
+    sell!(world, moved, quantity: "10", price: "70", date: ~D[2025-01-03])
+
+    for depot <- [world, other],
+        do: buy!(depot, split, quantity: "2", price: "30", date: ~D[2025-01-02])
+
+    {:ok, [_split]} =
+      Splits.book_split(Actor.owner_ui(), %{
+        security_id: split.id,
+        date: ~D[2025-03-01],
+        ratio_numerator: 1,
+        ratio_denominator: 3
+      })
+
+    for depot <- [world, other],
+        do: sell!(depot, split, quantity: "0.666667", price: "120", date: ~D[2025-03-02])
+
+    ids = [moved.id, split.id]
+    apart = Ledger.position_figures(world.portfolio.id, ids).figures
+
+    merged =
+      Ledger.position_figures(world.portfolio.id, ids, repoint: {world.depot.id, other.depot.id}).figures
+
+    assert realized(apart, world.depot, moved) == nil
+    assert realized(apart, other.depot, moved) == dec("0")
+    assert realized(merged, other.depot, moved) == dec("100")
+
+    assert realized(apart, world.depot, split) == dec("20.00004")
+    assert realized(apart, other.depot, split) == dec("20.00004")
+    assert realized(merged, other.depot, split) == dec("40.00008")
   end
 
   # User story (R-005, #1511):
@@ -135,6 +225,14 @@ defmodule Portfolixir.Ledger.PositionCostsTest do
 
     assert n(without[{world.depot.id, security.id}].quantity) == dec("4")
     assert Ledger.position_figures(world.portfolio.id, []) == %{figures: %{}, rows: []}
+  end
+
+  defp realized(costs, depot, security) do
+    case costs[{depot.id, security.id}].realized_result do
+      nil -> nil
+      # The moving average divides, so a sum may end in a 28th digit.
+      result -> result |> Decimal.round(10) |> n()
+    end
   end
 
   defp transfer!(world, from, to, security, quantity, date) do

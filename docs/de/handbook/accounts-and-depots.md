@@ -209,13 +209,15 @@ einem Dialog:
    Sprint 35, Issue #1511): Anteile, die aus einem dritten Depot umgebucht
    wurden, tragen den Einstand, den sie dort hatten, wo sie früher mit einem
    Einstand von 0 standen, und eine Buchung mit Datum nach heute steht erst
-   ab ihrem Datum in der Zahl. Jedes andere Depot, dessen Position die
-   Zusammenführung ändert, steht ebenfalls da, *Wertpapier in Depot* mit
-   Stückzahl und Durchschnittskosten vorher und nachher: Anteile, die ein
-   drittes Depot per Umbuchung aus einem der beiden erhielt, tragen dessen
-   Durchschnittskosten, die die Zusammenführung neu rechnet, und das
-   Entfernen einer doppelten Umbuchung ändert den Bestand des dritten
-   Depots. Ändert sich eine Buchung eines solchen
+   ab ihrem Datum in der Zahl. Das realisierte Ergebnis zeigt einen Strich,
+   wo ein Verkauf mehr Anteile entnahm, als das Depot zu dem Zeitpunkt
+   hielt, denn diese Anteile haben keinen Einstand. Jedes andere Depot,
+   dessen Position die Zusammenführung ändert, steht ebenfalls da,
+   *Wertpapier in Depot* mit Stückzahl und Durchschnittskosten vorher und
+   nachher: Anteile, die ein drittes Depot per Umbuchung aus einem der beiden
+   erhielt, tragen dessen Durchschnittskosten, die die Zusammenführung neu
+   rechnet, und das Entfernen einer doppelten Umbuchung ändert den Bestand
+   des dritten Depots. Ändert sich eine Buchung eines solchen
    Wertpapiers in irgendeinem Depot, während die Vorschau offen ist, hält
    das die Zusammenführung an, wie eine Änderung an den beiden Konten
    (unten). Die realisierten Gewinne nach FIFO (Cashflow →

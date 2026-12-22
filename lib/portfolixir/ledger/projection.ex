@@ -265,6 +265,14 @@ defmodule Portfolixir.Ledger.Projection do
   end
 
   @doc """
+  One unit of the volume scale `scale_quantity/2` rounds to: how far a
+  position rounded once through a split may lie from the broker's figure, or
+  from two positions rounded apart (ADR-0050 §7).
+  """
+  @spec volume_unit() :: Decimal.t()
+  def volume_unit, do: Decimal.new(1, 1, -@volume_scale)
+
+  @doc """
   `%{securities_account_id => portfolio_id}` derived from a transaction
   stream. Scale legs are scoped per portfolio while position folds key on
   `{account, security}`; every account was introduced to a fold by some
