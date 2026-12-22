@@ -20,6 +20,7 @@ defmodule Portfolixir.Tax.Profile do
   use Ecto.Schema
   import Ecto.Changeset
 
+  alias Portfolixir.Input.Blank
   alias Portfolixir.Input.BoundedDate
   alias Portfolixir.Input.BoundedDecimal
   alias Portfolixir.Input.Text
@@ -57,12 +58,14 @@ defmodule Portfolixir.Tax.Profile do
       :assessment_type,
       :note
     ])
+    |> Blank.as_null([:jurisdiction, :church_tax_liable, :church_tax_rate, :assessment_type])
     |> update_change(:holder, &Identity.normalize/1)
     # E25 S4 (G16, G17): rounded to its numeric(6,4) column and bounded by it
     # before the church-tax checks, so the rate checked is the rate stored.
     |> BoundedDecimal.bound_to_column(:church_tax_rate, {6, 4})
-    # A null jurisdiction or liability is a field error, not a failed write:
-    # left out, each takes its default.
+    # A null or a blank jurisdiction or liability is a field error, not a
+    # failed write or the default over the stored value: left out, each takes
+    # its default on a new profile and is kept on a correction.
     |> validate_required([
       :holder,
       :valid_from,

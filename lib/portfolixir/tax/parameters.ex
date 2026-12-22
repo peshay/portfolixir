@@ -19,6 +19,7 @@ defmodule Portfolixir.Tax.Parameters do
   use Ecto.Schema
   import Ecto.Changeset
 
+  alias Portfolixir.Input.Blank
   alias Portfolixir.Input.BoundedDecimal
 
   @type t :: %__MODULE__{}
@@ -56,9 +57,12 @@ defmodule Portfolixir.Tax.Parameters do
       :capital_gains_tax_rate,
       :solidarity_surcharge_rate,
       :saver_allowance_single,
-      :saver_allowance_joint,
-      :church_tax_rates
+      :saver_allowance_joint
     ])
+    |> Blank.as_null([:jurisdiction])
+    # A blank is no list and no rate (H30): read as an empty value it would
+    # clear the year's stored rates, or drop out of the list unseen.
+    |> cast(attrs, [:church_tax_rates], empty_values: [])
     |> validate_common()
   end
 

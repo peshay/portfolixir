@@ -5349,7 +5349,10 @@ beschrieben.)
   ein Jahr ohne Zeile fehlt schlicht — die API setzt nie den Höchstbetrag
   eines Nachbarjahres ein.
 - `PUT /api/v1/tax/parameters` legt die Parameter eines Jahres an oder
-  ersetzt sie (`{"parameters": {"tax_year": 2027, ...}}`).
+  ersetzt sie (`{"parameters": {"tax_year": 2027, ...}}`). Fehlt
+  `church_tax_rates`, bleiben die gespeicherten Sätze des Jahres, und `[]`
+  leert sie; ein `null`, eine leere Zeichenkette oder eine Liste mit einem
+  leeren Element liefert `422` mit dem Namen des Feldes.
 - `GET /api/v1/tax/profiles` listet die zeitlich gültigen Steuerprofile einer
   Person (Pflichtparameter `holder`; fehlt er, folgt `422 Unprocessable
   Entity`), das neueste `valid_from` zuerst. Für ein Datum gilt die Zeile mit
@@ -5359,9 +5362,11 @@ beschrieben.)
 - `POST /api/v1/tax/profiles` erfasst ein Profil ab einem Datum
   (`{"profile": {"holder": "...", "valid_from": "2024-01-01"}}`). Ein
   `church_tax_rate` ungleich null auf einem nicht pflichtigen Profil wird
-  abgelehnt. `jurisdiction` (derzeit nur `DE`) und `church_tax_liable` dürfen
-  fehlen; als `null` gesendet, hier oder beim `PATCH`, liefert jedes `422` mit
-  dem Namen des Feldes.
+  abgelehnt. `jurisdiction` (derzeit nur `DE`), `church_tax_liable`,
+  `church_tax_rate` und `assessment_type` dürfen fehlen: Ein neues Profil
+  nimmt den Standardwert, ein `PATCH` behält den gespeicherten Wert. Als
+  `null`, `""` oder nur mit Leerzeichen gesendet, liefert jedes bei beiden
+  `422` mit dem Namen des Feldes.
 - `PATCH /api/v1/tax/profiles/:id` korrigiert eine Profilzeile. Um eine
   *Änderung* der Situation festzuhalten, wird eine neue Zeile mit späterem
   `valid_from` angelegt — Bearbeiten schreibt die Geschichte um, Hinzufügen
@@ -5412,10 +5417,11 @@ beschrieben.)
   Eine Bescheinigung ohne Kirchensteuer behält ihre `0` auch bei einem
   pflichtigen Profil, und daneben einbehaltene Kirchensteuer wird abgelehnt
   (Sprint 33, #1492). Ein Betrag, den die Bescheinigung nicht nennt, wird
-  weggelassen: Er wird als `0` erfasst. Als `null` gesendet, hier oder beim
-  `PATCH`, liefert jeder der elf Beträge `422` mit seinem Namen. Dasselbe
-  `(institution, holder, tax_year, as_of)` erneut
-  zu erfassen ist ein `422`, kein stilles Duplikat. Die Quelle einer
+  weggelassen: Er wird als `0` erfasst, und ein `PATCH` behält die erfasste
+  Zahl. Als `null`, `""` oder nur mit Leerzeichen gesendet, liefert jeder der
+  elf Beträge bei beiden `422` mit seinem Namen. Dasselbe
+  `(institution, holder, tax_year, as_of)` erneut zu erfassen ist ein `422`,
+  kein stilles Duplikat. Die Quelle einer
   erfassten Steuerbescheinigung setzt das System (`manual`); eine `source` im
   Body einer Anlage oder einer Korrektur wird ignoriert. Wer sie geschrieben
   hat, ist ein eigenes Paar (Sicherheitsprüfung K12): `author` ist, wer sie

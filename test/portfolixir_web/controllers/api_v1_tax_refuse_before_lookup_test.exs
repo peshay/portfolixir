@@ -18,6 +18,9 @@ defmodule PortfolixirWeb.ApiV1TaxRefuseBeforeLookupTest do
     "saver_allowance_joint" => "2000"
   }
 
+  # What a client sends for a field it has no value for.
+  @not_a_value [{"null", nil}, {"empty", ""}, {"spaces", "  "}]
+
   defp api_conn do
     build_conn()
     |> put_req_header("accept", "application/json")
@@ -146,36 +149,54 @@ defmodule PortfolixirWeb.ApiV1TaxRefuseBeforeLookupTest do
 
   # User story:
   # As the agent recording or correcting a tax profile,
-  # I want a null in a field the profile cannot be without answered with an
-  # error on that field,
-  # so that I correct my request instead of meeting a bare 500.
+  # I want a null or a blank in a field the profile cannot be without answered
+  # with an error on that field,
+  # so that I correct my request instead of meeting a bare 500 or finding a
+  # default over the taxpayer's stored rate.
   #
   # Acceptance criteria:
-  # - A null holder, jurisdiction or church_tax_liable answers 422 naming the
-  #   field, on POST and on PATCH, of a stored profile that is liable and of
-  #   one that is not; an empty holder answers the same.
+  # - A null, an empty string or one of spaces in holder, jurisdiction,
+  #   church_tax_liable, church_tax_rate or assessment_type answers 422 naming
+  #   the field, on POST and on PATCH, of a stored profile that is liable and
+  #   of one that is not.
   # - A liability that could not be read is the only error: the rate beside it
   #   is not judged against a liability nobody sent.
   # - Nothing is stored, changed or journaled.
-  # - Left out, both fields still take their defaults, DE and not liable.
-  test "a tax profile with a null holder, jurisdiction or liability answers 422 naming it" do
+  # - Left out, a field still takes its default on a new profile and is kept on
+  #   a correction.
+  test "a tax profile with a null or blank field it needs answers 422 naming it" do
     path = "/api/v1/tax/profiles"
     new = %{"holder" => "Guest", "valid_from" => "2026-01-01"}
 
     plain = profile!(%{valid_from: ~D[2020-01-01]})
 
     liable =
-      profile!(%{valid_from: ~D[2023-01-01], church_tax_liable: true, church_tax_rate: "0.08"})
+      profile!(%{
+        valid_from: ~D[2023-01-01],
+        church_tax_liable: true,
+        church_tax_rate: "0.08",
+        assessment_type: "joint"
+      })
 
     blank = ["can't be blank"]
 
-    refused = [
-      {"holder null", %{"holder" => nil}, %{"holder" => blank}},
-      {"holder empty", %{"holder" => ""}, %{"holder" => blank}},
-      {"jurisdiction null", %{"jurisdiction" => nil}, %{"jurisdiction" => blank}},
-      {"church_tax_liable null", %{"church_tax_liable" => nil}, %{"church_tax_liable" => blank}},
+    alone =
+      for {field, messages} <- [
+            {"holder", blank},
+            {"jurisdiction", blank},
+            {"church_tax_liable", blank},
+            {"church_tax_rate", ["is required"]},
+            {"assessment_type", blank}
+          ],
+          {shape, value} <- @not_a_value,
+          do: {"#{field} #{shape}", %{field => value}, %{field => messages}}
+
+    beside = [
       {"church_tax_liable null beside a rate",
        %{"church_tax_liable" => nil, "church_tax_rate" => "0.09"},
+       %{"church_tax_liable" => blank}},
+      {"church_tax_liable empty beside a rate",
+       %{"church_tax_liable" => "", "church_tax_rate" => "0.09"},
        %{"church_tax_liable" => blank}},
       {"church_tax_liable no boolean beside a rate",
        %{"church_tax_liable" => "maybe", "church_tax_rate" => "0.09"},
@@ -183,6 +204,8 @@ defmodule PortfolixirWeb.ApiV1TaxRefuseBeforeLookupTest do
       {"both null", %{"jurisdiction" => nil, "church_tax_liable" => nil},
        %{"jurisdiction" => blank, "church_tax_liable" => blank}}
     ]
+
+    refused = alone ++ beside
 
     writes = [
       {"POST", :post, path, new},
@@ -192,17 +215,14 @@ defmodule PortfolixirWeb.ApiV1TaxRefuseBeforeLookupTest do
 
     journaled = length(Journal.list_entries(resource_type: "tax_profile"))
 
-    answers =
-      for {write, verb, to, attrs} <- writes, {shape, sent, _errors} <- refused do
-        {write, shape, outcome(verb, to, %{"profile" => Map.merge(attrs, sent)})}
-      end
+    otherwise =
+      for {write, verb, to, attrs} <- writes,
+          {shape, sent, errors} <- refused,
+          answer = outcome(verb, to, %{"profile" => Map.merge(attrs, sent)}),
+          answer != {:answered, 422, %{"errors" => errors}},
+          do: {write, shape, answer}
 
-    assert answers ==
-             for(
-               {write, _verb, _to, _attrs} <- writes,
-               {shape, _sent, errors} <- refused,
-               do: {write, shape, {:answered, 422, %{"errors" => errors}}}
-             )
+    assert otherwise == []
 
     assert Tax.list_profiles("Guest") == [liable, plain]
     assert Repo.aggregate(Profile, :count) == 2
@@ -213,7 +233,13 @@ defmodule PortfolixirWeb.ApiV1TaxRefuseBeforeLookupTest do
              outcome(:post, path, %{"profile" => new})
 
     assert {:answered, 200,
-            %{"data" => %{"church_tax_liable" => true, "church_tax_rate" => "0.09"}}} =
+            %{
+              "data" => %{
+                "church_tax_liable" => true,
+                "church_tax_rate" => "0.09",
+                "assessment_type" => "joint"
+              }
+            }} =
              outcome(:patch, "#{path}/#{liable.id}", %{
                "profile" => %{"church_tax_rate" => "0.09"}
              })
@@ -221,19 +247,20 @@ defmodule PortfolixirWeb.ApiV1TaxRefuseBeforeLookupTest do
 
   # User story:
   # As the agent transcribing a statement that leaves a figure out,
-  # I want a null for an amount answered with an error on that amount,
-  # so that I leave the key out instead of meeting a bare 500.
+  # I want a null or a blank for an amount answered with an error on it,
+  # so that I leave the key out instead of meeting a bare 500 or finding a 0
+  # over the recorded figure.
   #
   # Acceptance criteria:
-  # - A null in any of the eleven amounts answers 422 naming it, on POST and
-  #   on PATCH, alone and all at once.
-  # - A null or an empty holder or institution answers 422 naming it, on both.
+  # - A null, an empty string or one of spaces in any of the eleven amounts
+  #   answers 422 naming it, on POST and on PATCH, alone and all at once.
+  # - The same in holder or institution answers 422 naming it, on both.
   # - An amount or a rate that could not be read is the only error: the
   #   figure beside it is not judged against a value nobody sent.
   # - Nothing is stored, changed or journaled.
   # - Left out, an amount is still 0 on a new statement and kept on a
   #   correction.
-  test "a statement with a null amount, holder or institution answers 422 naming it" do
+  test "a statement with a null or blank field it needs answers 422 naming it" do
     path = "/api/v1/tax/statement_snapshots"
     amounts = Enum.map(StatementSnapshot.money_fields(), &Atom.to_string/1)
     assert length(amounts) == 11
@@ -250,12 +277,18 @@ defmodule PortfolixirWeb.ApiV1TaxRefuseBeforeLookupTest do
     blank = ["can't be blank"]
     invalid = ["is invalid"]
 
-    nulls = for amount <- amounts, do: {"#{amount} null", %{amount => nil}, %{amount => blank}}
+    alone =
+      for field <- ["holder", "institution" | amounts],
+          {shape, value} <- @not_a_value,
+          do: {"#{field} #{shape}", %{field => value}, %{field => blank}}
 
     beside = [
       {"every amount null", Map.new(amounts, &{&1, nil}), Map.new(amounts, &{&1, blank})},
+      {"every amount empty", Map.new(amounts, &{&1, ""}), Map.new(amounts, &{&1, blank})},
       {"allowance_granted null beside an allowance used",
        %{"allowance_granted" => nil, "allowance_used" => "400"}, %{"allowance_granted" => blank}},
+      {"allowance_granted empty beside an allowance used",
+       %{"allowance_granted" => "", "allowance_used" => "400"}, %{"allowance_granted" => blank}},
       {"allowance_granted no number beside an allowance used",
        %{"allowance_granted" => "n/a", "allowance_used" => "1400"},
        %{"allowance_granted" => invalid}},
@@ -267,12 +300,7 @@ defmodule PortfolixirWeb.ApiV1TaxRefuseBeforeLookupTest do
        %{"church_tax_rate" => invalid}}
     ]
 
-    identity =
-      for key <- ["holder", "institution"],
-          {shape, value} <- [{"null", nil}, {"empty", ""}],
-          do: {"#{key} #{shape}", %{key => value}, %{key => blank}}
-
-    refused = nulls ++ identity ++ beside
+    refused = alone ++ beside
 
     writes = [
       {"POST", :post, path, snapshot("Owner")["statement_snapshot"]},
