@@ -18,7 +18,9 @@ defmodule Portfolixir.Portfolios.Risk do
   share of the steerable basis.
 
   Weights and caps are on a **0–100 percentage scale**, the HHI on **0–10000**
-  (the squares of those percentages, summed):
+  (the squares of those percentages, summed). A holding below zero, which an
+  import can leave behind, counts with its negative value and takes a weight
+  and the HHI outside these ranges.
 
     * **Single-name Top-N** (`top_holdings`) — the largest single-name exposures,
       default `N = 10` (override with `:top_n`), each with its percentage weight

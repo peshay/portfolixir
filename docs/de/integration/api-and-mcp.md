@@ -5063,7 +5063,10 @@ Beispiel-Payloads für Konten:
   die Allocation-Drift). Ein über mehrere Depots gehaltenes Wertpapier wird zu
   einer Einzeltitel-Position zusammengeführt. Gewichte und Caps liegen auf
   einer **0-100-Prozentskala**, der HHI auf **0-10000** (Decimal-Strings, volle
-  Präzision, keine Rundung):
+  Präzision, keine Rundung). Ein Bestand unter null (`GET
+  /api/v1/holdings/negative`) zählt mit seinem negativen Wert, sodass ein
+  Gewicht und der HHI dann außerhalb dieser Bereiche liegen können, wie
+  `risk_note` sagt. Die Antwort enthält:
   - `steerable_basis` ist die Basis, deren Anteil die Gewichte sind, und
     `base_currency` die Basiswährung des Portfolios.
   - `top_holdings` sind die größten Einzeltitel-Positionen, größte zuerst,

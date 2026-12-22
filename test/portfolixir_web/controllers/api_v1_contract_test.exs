@@ -96,6 +96,7 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
 
     for part <- [
           "Weights and caps are on a 0-100 percentage scale, the HHI on 0-10000",
+          "a holding below zero counts with its negative value",
           "hhi.value, its band and hhi_bands are on 0-10000 as before"
         ],
         do: assert(risk_scale =~ part, part)
