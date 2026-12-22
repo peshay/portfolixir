@@ -106,7 +106,7 @@ defmodule PortfolixirWeb.ErrorViewTest do
           |> post("/login", oversized_json())
         end)
 
-      assert status_line(body) == "413 · Request Entity Too Large"
+      assert status_line(body) == "413 · Content Too Large"
       assert {"content-type", "text/html; charset=utf-8"} in headers
     end
 
@@ -267,7 +267,7 @@ defmodule PortfolixirWeb.ErrorViewTest do
           |> post("/api/v1/portfolios", oversized_json())
         end)
 
-      assert Jason.decode!(body) == %{"errors" => %{"detail" => "Request Entity Too Large"}}
+      assert Jason.decode!(body) == %{"errors" => %{"detail" => "Content Too Large"}}
     end
 
     test "an unknown API route answers 404 in the API's error shape", %{conn: conn} do

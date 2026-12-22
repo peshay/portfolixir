@@ -69,6 +69,19 @@ defmodule PortfolixirWeb.NoUploadBeforeAuthTest do
              "after the client closed the socket: #{inspect(after_close)}"
   end
 
+  # The two cases above count files; this one shows that the count sees one.
+  test "an upload that is held on disk is counted" do
+    path = Plug.Upload.random_file!("multipart")
+    File.write!(path, "held")
+
+    assert path in upload_files()
+    assert {count, bytes} = held_uploads()
+    assert count >= 1 and bytes >= 4
+
+    File.rm!(path)
+    refute path in upload_files()
+  end
+
   test "the endpoint parses no multipart body" do
     parsers = endpoint_parsers(File.read!("lib/portfolixir_web/endpoint.ex"))
 
@@ -144,17 +157,21 @@ defmodule PortfolixirWeb.NoUploadBeforeAuthTest do
   end
 
   # Plug.Upload's own files of this node, read from disk: every
-  # `multipart-*` file under the node's `plug-*-<suffix>` directories.
+  # `multipart-*` file under the folders it writes uploads into.
   defp held_uploads do
     files = upload_files()
     {length(files), files |> Enum.map(&File.stat!(&1).size) |> Enum.sum()}
   end
 
+  # The folder is asked of Plug.Upload through a probe file of its own, which
+  # is removed with the test process: how the folders are named is Plug's
+  # and changed in 1.21.0.
   defp upload_files do
-    {roots, suffix} = :persistent_term.get(Plug.Upload)
+    root = "probe" |> Plug.Upload.random_file!() |> Path.dirname() |> Path.dirname()
 
-    roots
-    |> Enum.flat_map(&Path.wildcard(Path.join([&1, "plug-*-" <> suffix, "multipart-*"])))
+    [root, "plug-*", "multipart-*"]
+    |> Path.join()
+    |> Path.wildcard()
     |> Enum.filter(&File.regular?/1)
   end
 
