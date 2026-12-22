@@ -9953,9 +9953,6 @@ select:disabled {
   display: grid;
   gap: var(--space-2);
 }
-.tax-budget__notes:empty {
-  display: none;
-}
 .tax-composition__rows {
   display: grid;
   gap: var(--space-2);
@@ -16092,8 +16089,12 @@ a.widget-row:hover .widget-row__label {
   font-size: 12px;
 }
 
+/* Out of the flow while empty, as the page's other status regions, and
+   never `display: none`: that takes the region out of the accessibility
+   tree, and the first sentence after a star would enter the tree with it,
+   unannounced (issue 1119's rule). */
 .dashboard-period-menu__say:empty {
-  display: none;
+  position: absolute;
 }
 
 .dashboard-period-menu__panel {
