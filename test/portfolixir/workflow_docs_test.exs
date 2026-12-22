@@ -547,6 +547,53 @@ defmodule Portfolixir.WorkflowDocsTest do
     assert workflow =~ "Sprint 41 retrospective, process finding 3"
   end
 
+  # User story (test review of 2026-12, decisions D-1, D-3 and D-5):
+  # As the session that writes a story's test,
+  # I want the workflow to say in which file and at which layer it goes,
+  # so that a rule has one place and the next story finds it.
+  #
+  # Acceptance criteria:
+  # - the story workflow has a section on where a test goes, with a table of
+  #   the layers and the rules on the file, the layer, the file's name and a
+  #   look that is measured;
+  # - a table of rows carries one story comment and a name per row;
+  # - a test that goes shows the test that holds its rule turning red;
+  # - CONTRIBUTING.md and the review checklist point there.
+  test "the workflow says where a test goes and what lets one go" do
+    [_, section] =
+      String.split(File.read!("docs/development/story-workflow.md"), "## Where a test goes",
+        parts: 2
+      )
+
+    [section | _] = String.split(section, "\n## ", parts: 2)
+
+    for layer <- ~w(Domain Component API Page Browser Gate) do
+      assert section =~ ~r/^\| #{layer} \|/m, "the layer table has no row for: #{layer}"
+    end
+
+    section = String.replace(section, ~r/\s+/, " ")
+
+    for rule <- [
+          "A story names the test file it extends",
+          "A rule is varied once, at the lowest layer that can show it",
+          "No test file is named after a story, a sprint, an issue or a review",
+          "A look is measured in the browser",
+          "one story comment, and each row a name",
+          "A test that goes shows its rule held"
+        ] do
+      assert section =~ rule, "the section does not state: #{rule}"
+    end
+
+    rules = Regex.scan(~r/- \*\*/, section)
+    reasons = Regex.scan(~r/\*Why:\*/, section)
+    assert length(rules) == length(reasons), "a rule of the section stands without its reason"
+
+    for page <- ["CONTRIBUTING.md", "docs/development/pr-review-checklist.md"] do
+      assert page |> File.read!() |> String.replace(~r/\s+/, " ") =~ "Where a test goes",
+             "#{page} does not point at the section"
+    end
+  end
+
   # Acceptance criteria (ADR-0042, amendment of 2026-10-27):
   # - the idea list exists as a planning artifact, before the registry;
   # - its statuses are the amendment's closed list;

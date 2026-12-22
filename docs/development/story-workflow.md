@@ -52,6 +52,49 @@ API and MCP coverage is part of the story contract. When a visible function is
 added or changed, update `/api/v1` and `mcp-server/` tests and behavior in the
 same story, or document why that surface is not applicable.
 
+## Where a test goes
+
+A test belongs to the thing it tests, not to the story that asked for it. The
+rules come from the test review of 2026-12
+(`_bmad-output/planning-artifacts/test-review-triage-2026-12-22.md`). The layers,
+and what each one pins:
+
+| Layer | Pins | Does not pin |
+|---|---|---|
+| Domain | every rule with its edges, as a table where only input and result differ | the wording or the place on a page |
+| Component | what a widget, dialog or row shows for given data: wording, sign, state, both languages | where the data came from |
+| API | per route: the shape, one refusal per parser, who may call it | the edges of the rule behind it |
+| Page | events, navigation, and one figure against its source | the variants of a figure or a sentence |
+| Browser | what needs layout, focus, a pointer or a script | what the page's HTML already shows |
+| Gate | one rule of the source, with a violation it must refuse in its own test | an effect that a walk or a domain test can measure |
+
+- **A story names the test file it extends**: the file of the module, page or
+  route it changes. A new file needs a new module, page or route; a file over
+  about 800 lines or 60 cases may be cut by behaviour, never by date. *Why:*
+  only 198 of 1,119 files carried the name of a module, so the next story did
+  not find the case it should extend, built the same world again and stated
+  the same rule again (the test review, section 1).
+- **A rule is varied once, at the lowest layer that can show it**; each layer
+  above proves once that it is wired to it. *Why:* 591 cases stood higher than
+  their rule needs, and the median one took four times as long as the median
+  domain case (the test review, section 3).
+- **No test file is named after a story, a sprint, an issue or a review.** A
+  review's finding is a row in the file that owns the rule. *Why:* nobody who
+  changes the rule finds such a file. A file whose subject is a sprint's
+  stored database (`test/portfolixir/seeded_upgrade/`) keeps its name.
+- **A look is measured in the browser**, never matched as text in a stylesheet
+  or a script. *Why:* 96 gaps in the gates were a text that was there and did
+  nothing, most of them of this kind (the test review, section 5).
+- **A table of rows carries one story comment, and each row a name** that shows
+  in the failure message. *Why:* a comment above every row repeats the same
+  sentence; the name says what the row is for (the test review, D-5).
+- **A test that goes shows its rule held**: break the rule once and name the
+  test that turns red, in the commit that removes or merges the test. A test
+  that runs no code of its own names the reading instead. *Why:* a test that
+  failed first stands in for the owner's read
+  ([ADR-0036](../decisions/0036-risk-tier-rides-the-batch.html)), and that
+  must hold for the test that is left (the test review, D-3).
+
 ## What a story's own tests do not cover
 
 Thirteen rules for the story's own run, before the orchestrating session

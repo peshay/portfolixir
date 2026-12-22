@@ -148,8 +148,9 @@ hint, but the commits themselves are authored by the human:
 
 ## Story And Test Format
 
-User-visible stories should start in the test file. Keep the story comment close
-to the test that proves it:
+User-visible stories should start in the test file: the file of the module, page
+or route the story changes ([Where a test goes](docs/development/story-workflow.md#where-a-test-goes)).
+Keep the story comment close to the test that proves it:
 
 ```elixir
 # User story:
