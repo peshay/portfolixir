@@ -6,43 +6,24 @@ defmodule PortfolixirWeb.TaxExplanationsLiveTest do
   use PortfolixirWeb.ConnCase, async: false
 
   import Phoenix.LiveViewTest
-
-  alias Portfolixir.Actor
-  alias Portfolixir.Tax
-
-  defp text(nodes),
-    do: nodes |> Floki.text(sep: " ") |> String.replace(~r/\s+/, " ") |> String.trim()
+  import Portfolixir.TaxFixtures, only: [allowance_order!: 4, statement!: 4]
+  import PortfolixirWeb.PageHelpers, only: [text: 1, text: 2]
 
   # A statement whose withheld tax does not match its reconstruction (a
   # finding), dated so it is stale, beside an order at an institution with
   # no statement (the roll-up is incomplete).
   defp seed! do
-    {:ok, _snapshot} =
-      Tax.create_snapshot(
-        Actor.owner_ui(),
-        %{
-          institution: "Example Bank",
-          holder: "Owner",
-          tax_year: 2025,
-          as_of: ~D[2025-12-31],
-          taxable_income: Decimal.new("12000.00"),
-          allowance_granted: Decimal.new("1000.00"),
-          allowance_used: Decimal.new("1000.00"),
-          loss_pot_equities: Decimal.new("2500.00"),
-          withholding_tax_credited: Decimal.new("200.00"),
-          capital_gains_tax_withheld: Decimal.new("2000.00"),
-          solidarity_surcharge_withheld: Decimal.new("140.25")
-        },
-        today: ~D[2026-01-15]
-      )
+    statement!("Owner", "Example Bank", ~D[2025-12-31], %{
+      taxable_income: "12000.00",
+      allowance_granted: "1000.00",
+      allowance_used: "1000.00",
+      loss_pot_equities: "2500.00",
+      withholding_tax_credited: "200.00",
+      capital_gains_tax_withheld: "2000.00",
+      solidarity_surcharge_withheld: "140.25"
+    })
 
-    {:ok, _} =
-      Tax.put_allowance_order(Actor.owner_ui(), %{
-        holder: "Owner",
-        institution: "Other Bank",
-        tax_year: 2025,
-        amount_granted: "500.00"
-      })
+    allowance_order!("Owner", "Other Bank", 2025, "500.00")
   end
 
   # User story (I1, board ③ on Steuern):
@@ -70,7 +51,7 @@ defmodule PortfolixirWeb.TaxExplanationsLiveTest do
     stale = Floki.find(doc, ~s([data-role="budget-stale"].data-note--clamped))
     assert [_] = stale
     assert [_] = Floki.attribute(stale, "id")
-    assert text(Floki.find(stale, ".data-note__text")) =~ ~r/^Stale — /
+    assert text(stale, ".data-note__text") =~ ~r/^Stale — /
     assert Floki.find(stale, ".data-note__text button") == []
 
     assert [_] =
@@ -89,12 +70,12 @@ defmodule PortfolixirWeb.TaxExplanationsLiveTest do
 
     for finding <- findings do
       assert Floki.attribute(finding, "class") |> List.first() =~ "data-note--clamped"
-      assert text(Floki.find(finding, ".data-note__text")) =~ "against the statement."
+      assert text(finding, ".data-note__text") =~ "against the statement."
       assert Floki.find(finding, ".data-note__text button") == []
       assert [_] = Floki.find(finding, ".data-note__actions button[phx-click]")
     end
 
-    basis = text(Floki.find(doc, ~s([data-role="budget-basis"])))
+    basis = text(doc, ~s([data-role="budget-basis"]))
     assert basis =~ "2025-12-31"
     assert basis =~ "Example Bank"
   end
