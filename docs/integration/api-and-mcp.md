@@ -3597,7 +3597,11 @@ Example account payloads:
   by about `−taxes_apart` × the bought security's return since the buy.
   A sale whose booked cash is not positive (a write-off at price 0) reads
   `no_cash_account`. It is **price only**: `income_apart` names the bought positions'
-  distributions and is never added. A span is `pending`, or `incomplete`
+  distributions and is never added. A buy's part of a distribution is its
+  shares still held the day before over the quantity held then; a sale in
+  between takes the shares that came in first, so the parts never exceed the
+  booked payment (20 bought, 15 sold, 10 paid on the 5 left reads `"10"`).
+  A span is `pending`, or `incomplete`
   with `side` (`kept` or `switched`) and its reason. A sale of 1000 whose
   money bought 5 at 200, the sold close moving from 100 to 110 and the
   bought one to 210, reads `kept` `"1100"`, `switched` `"1050"` and

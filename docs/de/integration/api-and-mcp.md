@@ -3948,7 +3948,12 @@ Beispiel-Payloads für Konten:
   gekauften Wertpapiers seit dem Kauf ab. Ein Verkauf, dessen gebuchter
   Geldbetrag nicht positiv ist (eine Ausbuchung zum Preis 0), ergibt
   `no_cash_account`. Es ist **nur Kurs**: `income_apart` nennt die Ausschüttungen
-  der gekauften Positionen und wird nie addiert. Eine Spanne ist `pending`
+  der gekauften Positionen und wird nie addiert. Der Teil eines Kaufs an
+  einer Ausschüttung sind seine am Vortag noch gehaltenen Stücke durch die
+  dann gehaltene Stückzahl; ein Verkauf dazwischen nimmt die zuerst
+  zugegangenen Stücke, sodass die Teile die gebuchte Zahlung nie
+  übersteigen (20 gekauft, 15 verkauft, 10 auf die übrigen 5 gezahlt ergibt
+  `"10"`). Eine Spanne ist `pending`
   oder `incomplete` mit `side` (`kept` oder `switched`) und ihrem Grund. Ein
   Verkauf über 1000, dessen Geld 5 Stück zu 200 kaufte, bei einem
   verkauften Schlusskurs von 100 auf 110 und einem gekauften auf 210, ergibt

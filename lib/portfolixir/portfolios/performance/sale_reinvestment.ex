@@ -99,8 +99,12 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestment do
     * **income_apart**: the bought positions' booked distributions (a
       `dividend`, or `interest` naming a bond) dated after each buy and on
       or before the end, before withholding tax (`gross_amount` + `taxes`),
-      each buy's part being the share this sale paid for × its quantity over
-      the quantity the portfolio held the day before, at the end's rate.
+      each buy's part being the share this sale paid for × its shares still
+      held the day before over the quantity the portfolio held then, at the
+      end's rate. A sale in between takes the shares that came in first (the
+      ledger's first in, first out), shares of one date in proportion to
+      their quantities, so no booking id decides and the parts of a
+      security's buys never exceed the booked payment.
       Named and **never added**: the kept side's distributions are not
       booked, so both sides are price only.
 
@@ -243,9 +247,12 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestment do
       price_only:
         "price only on both sides: the kept side's distributions after the sale are not " <>
           "booked, so income_apart names the bought positions' booked distributions after " <>
-          "each buy and up to the end (before withholding tax, each buy's part by its share " <>
-          "of the quantity held the day before) and is never added; this understates " <>
-          "whichever side paid more",
+          "each buy and up to the end (before withholding tax) and is never added; this " <>
+          "understates whichever side paid more. A buy's part of a distribution is its " <>
+          "share_of_buy x its shares still held the day before over the quantity the " <>
+          "portfolio held then: a sale in between takes the shares that came in first, " <>
+          "those of one date in proportion to their quantities, so the parts never exceed " <>
+          "the booked payment",
       fungible_money:
         "money is fungible: a deposit or a dividend that arrived in between could have paid " <>
           "for the buy instead; the rule assumes the sale's proceeds are spent first",
@@ -795,8 +802,9 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestment do
   # The bought positions' booked distributions (dividends, and interest on a
   # bond) dated after each buy and on or before the end, before withholding
   # tax (the cash credited plus the tax withheld): each buy's part is the
-  # share this sale paid for x the buy's quantity (in that day's basis) over
-  # the quantity the portfolio held the day before. Named, never added.
+  # share this sale paid for x the buy's shares still held the day before
+  # (`still_held/4`) over the quantity the portfolio held then. Named, never
+  # added.
   defp income_apart(switch, end_on, context) do
     switch.takes
     |> Enum.filter(&(Date.compare(&1.buy.date, end_on) != :gt))
@@ -829,8 +837,7 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestment do
 
       {:ok,
        amount
-       |> Fraction.mult(Fraction.new(buy.quantity))
-       |> Fraction.mult(splits_between(rows, buy.date, distribution.date))
+       |> Fraction.mult(still_held(rows, buy, held, distribution.date))
        |> Fraction.mult(Fraction.new(gross))
        |> Fraction.divide(
          debit_fraction(buy)
@@ -855,9 +862,46 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestment do
     end)
   end
 
+  # What is left of the buy in the `held` quantity of `held_before/3`. A sale
+  # takes the shares that came in first (first in, first out, as the lots of
+  # `Portfolixir.Ledger.TradeMatcher`), so what is held is what came in last:
+  # the buy's date keeps what the later dates do not fill, at most what came
+  # in on it, and its bookings share that by quantity, never by id. The parts
+  # of all buys therefore add up to at most `held`.
+  defp still_held(rows, buy, held, before) do
+    {same_day, later} =
+      rows
+      |> Enum.filter(fn row ->
+        Projection.security_quantity_sign(row.type) == 1 and
+          Date.compare(row.date, buy.date) != :lt and Date.compare(row.date, before) == :lt
+      end)
+      |> Enum.split_with(&(Date.compare(&1.date, buy.date) == :eq))
+
+    came_in = came_in(same_day, rows, before)
+    left = held |> Fraction.new() |> Fraction.sub(came_in(later, rows, before))
+
+    if Fraction.positive?(left) do
+      left
+      |> Fraction.min(came_in)
+      |> Fraction.mult(came_in([buy], rows, before))
+      |> Fraction.divide(came_in)
+    else
+      Fraction.zero()
+    end
+  end
+
+  # The bookings' quantities in the basis of the day before `before`.
+  defp came_in(bookings, rows, before) do
+    bookings
+    |> Enum.map(fn row ->
+      Fraction.mult(Fraction.new(row.quantity), splits_between(rows, row.date, before))
+    end)
+    |> Fraction.sum()
+  end
+
   # The ratio of the portfolio's split rows after `from` and before `to`:
   # the splits the held quantity of `held_before/3` has applied since the
-  # buy, as an exact fraction.
+  # booking of `from`, as an exact fraction.
   defp splits_between(rows, from, to) do
     rows
     |> Enum.filter(fn row ->
