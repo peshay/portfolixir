@@ -4,6 +4,7 @@ defmodule Portfolixir.News.SchedulerProcessTest do
   use Portfolixir.DataCase, async: false
 
   import Ecto.Query
+  import Portfolixir.Assertions, only: [wait_until: 1]
   import Portfolixir.NewsFixtures
 
   alias Portfolixir.Catalog.QuoteSync
@@ -128,12 +129,4 @@ defmodule Portfolixir.News.SchedulerProcessTest do
   end
 
   defp no_feed(conn), do: Plug.Conn.send_resp(conn, 200, rss([]))
-
-  defp wait_until(check, tries \\ 100) do
-    cond do
-      check.() -> :ok
-      tries == 0 -> flunk("condition never held")
-      true -> Process.sleep(20) && wait_until(check, tries - 1)
-    end
-  end
 end

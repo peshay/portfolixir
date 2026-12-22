@@ -12,6 +12,7 @@ defmodule Portfolixir.Predictions.CalibrationReportTest do
   # last on or before it. The report reads with today: 2026-11-05.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.Assertions, only: [assert_decimal: 2]
   import Portfolixir.WorldFixtures, only: [create_security!: 1, put_quotes!: 2]
 
   alias Portfolixir.Actor
@@ -19,13 +20,6 @@ defmodule Portfolixir.Predictions.CalibrationReportTest do
 
   @made_at ~U[2026-03-04 15:00:00.000000Z]
   @today ~D[2026-11-05]
-
-  defp d(value), do: Decimal.new(value)
-
-  defp assert_decimal(actual, expected) do
-    assert %Decimal{} = actual
-    assert Decimal.equal?(actual, d(expected)), "expected #{expected}, got #{inspect(actual)}"
-  end
 
   defp predict!(actor, security, direction, probability, resolves_on, model) do
     attrs =
