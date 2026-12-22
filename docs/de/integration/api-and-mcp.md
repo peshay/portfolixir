@@ -2995,12 +2995,17 @@ Beispiel-Antwort für Kurssynchronisierung:
   oder verschoben werden müsste, oder `unstorable_anchor` für einen gesetzten
   Saldo, dessen angepasster Betrag mehr als die 6 Nachkommastellen der
   Betragsspalte bräuchte — der Saldo des anderen Kontos trägt den Bruchteil
-  eines Kaufs, der ohne Betrag gebucht wurde; erst diesen Betrag erfassen,
-  dann die Vorschau erneut abrufen), `errors.detail` und `errors.guards`; bei
-  den letzten beiden nennt `errors.anchors` jeden gesetzten Saldo (`id`,
-  `date`, `cash_account_id`), und bei `unstorable_anchor` nennt
-  `errors.bookings` die Käufe, die ohne Betrag gebucht wurden. Eine
-  unbekannte Quelle antwortet `404`, eine bereits zusammengeführte `409`
+  eines Kaufs oder Verkaufs, der ohne Betrag gebucht wurde; erst diesen
+  Betrag erfassen, dann die Vorschau erneut abrufen — oder mehr als ihre 14
+  Stellen vor dem Komma, wenn die beiden Salden zusammen zu groß sind),
+  `errors.detail` und `errors.guards`; bei den letzten beiden nennt
+  `errors.anchors` jeden gesetzten Saldo (`id`, `date`, `cash_account_id`),
+  und bei `unstorable_anchor` nennt `errors.bookings` die ohne Betrag
+  gebuchten Käufe und Verkäufe, deren Bruchteil ein genannter gesetzter Saldo
+  aufnähme: die des anderen Kontos bis zum Tag des gesetzten Saldos und nach
+  dem letzten gesetzten Saldo, den jenes Konto davor selbst trägt. Ohne eine
+  solche Buchung ist die Summe zu groß, und `errors.bookings` fehlt.
+  Eine unbekannte Quelle antwortet `404`, eine bereits zusammengeführte `409`
   `already_merged` mit `errors.merged_into`, eine fehlende `target_id` `422`.
   Die `200`-Antwort trägt:
   - `plan_digest`, den Digest, den die Zusammenführung erwartet;

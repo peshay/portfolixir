@@ -1119,6 +1119,155 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       assert balance(ctx.target) == dec("98.89")
     end
 
+    # User story:
+    # As the operator told which bookings hold a merge back,
+    # I want only those named whose fraction is in the balance a refused
+    # anchor would take in,
+    # so that recording the amounts the refusal asks for lets the merge
+    # through.
+    #
+    # Acceptance criteria:
+    # - Seven buys without an amount, 1.111110999998888889 each. The
+    #   target's anchor of 2025-02-01 takes in the source's balance of that
+    #   day: the refusal names the source's buy of 2025-01-10 and the one of
+    #   the day itself. The source's anchor of 2025-04-01 takes in the
+    #   target's: it names the target's buy of 2025-03-20.
+    # - Neither errors.bookings nor the detail names a buy dated after the
+    #   anchor, one on the anchor's own account, or one an earlier anchor of
+    #   the other account already replaced.
+    # - With the amounts of those three recorded and no other, the pair
+    #   merges, and every day's balance is the sum of both accounts.
+    test "the refusal names only the bookings whose fraction the anchor would take in", ctx do
+      depot = depot!(ctx, ctx.source, "Savings plan depot")
+
+      {:ok, fund} =
+        Portfolixir.Catalog.create_security(Actor.owner_ui(), %{
+          name: "Synthetic Fraction Fund",
+          currency_code: "EUR"
+        })
+
+      buy! = fn account, date ->
+        imported_trade!(
+          ctx,
+          "buy",
+          {depot, account},
+          fund,
+          {"0.333333333333", "3.333333"},
+          date
+        )
+      end
+
+      s_replaced = buy!.(ctx.source, ~D[2024-12-05])
+      anchor!(ctx.source, "500.00", ~D[2024-12-31])
+      s_early = buy!.(ctx.source, ~D[2025-01-10])
+      t_own = buy!.(ctx.target, ~D[2025-01-15])
+      s_same_day = buy!.(ctx.source, ~D[2025-02-01])
+      t_anchor = anchor!(ctx.target, "100.00", ~D[2025-02-01])
+      s_later = buy!.(ctx.source, ~D[2025-03-10])
+      t_early = buy!.(ctx.target, ~D[2025-03-20])
+      s_anchor = anchor!(ctx.source, "50.00", ~D[2025-04-01])
+      t_later = buy!.(ctx.target, ~D[2025-05-05])
+
+      assert {:error, {:refused, guards}} =
+               Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
+
+      refused = Enum.find(guards, &(&1.code == :unstorable_anchor))
+      assert Enum.map(refused.anchors, & &1.id) == [t_anchor.id, s_anchor.id]
+
+      assert Enum.map(refused.bookings, &{&1.id, &1.date, &1.cash_account_id}) == [
+               {s_early.id, ~D[2025-01-10], ctx.source.id},
+               {s_same_day.id, ~D[2025-02-01], ctx.source.id},
+               {t_early.id, ~D[2025-03-20], ctx.target.id}
+             ]
+
+      for named <- [s_early, s_same_day, t_early],
+          do: assert(refused.detail =~ ~r/##{named.id}\b/, "#{named.date} is not named")
+
+      for other <- [s_replaced, t_own, s_later, t_later],
+          do: refute(refused.detail =~ ~r/##{other.id}\b/, "#{other.date} is named")
+
+      for named <- [s_early, s_same_day, t_early],
+          do: {:ok, _} = Ledger.update_transaction(agent(), named, %{gross_amount: "1.11"})
+
+      sums = daily_sums(ctx, [])
+      merge!(ctx, false)
+      assert merged_balances(ctx, Map.keys(sums)) == sums
+    end
+
+    # User story:
+    # As the operator merging two accounts whose balances add up to more
+    # than an amount can hold,
+    # I want the refusal to say the sum is too large,
+    # so that I look for the wrong balance and not for a trade without an
+    # amount that does not exist.
+    #
+    # Acceptance criteria:
+    # - 99,999,999,999,999.00 on the source and the target's anchor of
+    #   100.00 would make it 100,000,000,000,099.00, 15 digits before the
+    #   decimal point where the amount column holds 14: the detail names the
+    #   anchor, the sum and that limit, and blames neither decimal places
+    #   nor a trade; no booking is named, although the source also holds a
+    #   buy without its amount, dated after the anchor.
+    # - The same on a day both accounts carry an anchor.
+    # - With such a buy before the anchor too, the detail says both, and the
+    #   bookings name that buy alone.
+    test "a sum too large for the amount column is refused as too large", ctx do
+      depot = depot!(ctx, ctx.source, "Savings plan depot")
+
+      {:ok, fund} =
+        Portfolixir.Catalog.create_security(Actor.owner_ui(), %{
+          name: "Synthetic Fraction Fund",
+          currency_code: "EUR"
+        })
+
+      buy! = fn date ->
+        imported_trade!(
+          ctx,
+          "buy",
+          {depot, ctx.source},
+          fund,
+          {"0.333333333333", "3.333333"},
+          date
+        )
+      end
+
+      refused = fn ->
+        assert {:error, {:refused, guards}} =
+                 Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
+
+        assert failed(guards) == [:unstorable_anchor]
+        Enum.find(guards, &(&1.code == :unstorable_anchor))
+      end
+
+      deposit = book!(ctx, ctx.source, "deposit", "99999999999999.00", ~D[2025-01-02])
+      anchor = anchor!(ctx.target, "100.00", ~D[2025-02-01])
+      buy!.(~D[2025-03-10])
+
+      too_large = refused.()
+      assert Enum.map(too_large.anchors, & &1.id) == [anchor.id]
+      assert too_large.bookings == []
+      assert too_large.detail =~ "##{anchor.id} on 2025-02-01 would hold 100000000000099.00"
+      assert too_large.detail =~ "14 digits before the decimal point"
+      refute too_large.detail =~ "places"
+      refute too_large.detail =~ "trade"
+
+      source_anchor = anchor!(ctx.source, "99999999999999.00", ~D[2025-02-01])
+      folded = refused.()
+      assert Enum.map(folded.anchors, & &1.id) == [anchor.id]
+      assert {folded.bookings, folded.detail} == {[], too_large.detail}
+      {:ok, _} = Ledger.delete_transaction(agent(), source_anchor)
+
+      early = buy!.(~D[2025-01-10])
+      both = refused.()
+      assert Enum.map(both.bookings, & &1.id) == [early.id]
+      assert both.detail =~ "14 digits before the decimal point"
+      assert both.detail =~ "more places than the amount column's 6"
+
+      {:ok, _} = Ledger.update_transaction(agent(), deposit, %{gross_amount: "9999.00"})
+      {:ok, _} = Ledger.update_transaction(agent(), early, %{gross_amount: "1.11"})
+      assert {:ok, _preview} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
+    end
+
     test "without key-equal pairs, no choice is required", ctx do
       book!(ctx, ctx.source, "deposit", "10.00", ~D[2025-01-02])
       book!(ctx, ctx.target, "deposit", "20.00", ~D[2025-01-02])

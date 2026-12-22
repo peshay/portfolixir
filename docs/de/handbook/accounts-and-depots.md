@@ -274,10 +274,12 @@ verschiedenen Buckets halten, etwa —, wird schon in der Vorschau mit Grund
 und Abhilfe abgelehnt; **Erneut prüfen** liest sie nach dem Angleichen neu.
 Ebenso eine Geldkonto-Zusammenführung, die einen gesetzten Saldo mit mehr
 Nachkommastellen speichern müsste, als ein Betrag hält — ein Kauf oder
-Verkauf ohne Betrag, dessen Geld Stückzahl × Kurs ist, kann das auslösen —,
-und eine, deren gesetzter Saldo noch einen Import-Hash aus der Zeit vor der
-Import-Hash-Prüfung trägt: Der Dialog nennt jeden gesetzten Saldo und jede
-Buchung mit Konto, Datum und Nummer und sagt, was zu ändern ist.
+Verkauf ohne Betrag, dessen Geld Stückzahl × Kurs ist, kann das auslösen —
+oder mit mehr als 14 Stellen vor dem Komma, weil sich die beiden Salden
+addieren, und eine, deren gesetzter Saldo noch einen Import-Hash aus der Zeit
+vor der Import-Hash-Prüfung trägt: Der Dialog nennt jeden gesetzten Saldo und
+jede Buchung, deren Bruchteil er aufnähme, mit Konto, Datum und Nummer und
+sagt, was zu ändern ist.
 Ein Rückgängigmachen gibt es nicht; das Protokoll der Zusammenführung und das
 Audit-Journal zeigen, was sie getan hat, und **Zusammenführungen** weiter
 unten listet jede Zusammenführung.

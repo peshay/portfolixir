@@ -2186,19 +2186,19 @@ msgid "Liquidity role"
 msgstr ""
 
 #: lib/portfolixir_web/live/portfolio_accounts_live.ex:770
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1139
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1153
 #, elixir-autogen, elixir-format
 msgid "Free cash"
 msgstr ""
 
 #: lib/portfolixir_web/live/portfolio_accounts_live.ex:773
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1140
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1154
 #, elixir-autogen, elixir-format
 msgid "Credit line"
 msgstr ""
 
 #: lib/portfolixir_web/live/portfolio_accounts_live.ex:776
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1141
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1155
 #, elixir-autogen, elixir-format
 msgid "Reserve"
 msgstr ""
@@ -8512,44 +8512,44 @@ msgstr ""
 msgid "the two sit in different buckets, so the views would change retroactively."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1112
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1119
 #, elixir-autogen, elixir-format
 msgid "a set balance still carries an import hash from before the import-hash check and cannot be adjusted."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1116
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1123
 #: lib/portfolixir_web/live/securities/merge_preview.ex:1440
 #, elixir-autogen, elixir-format
 msgid "a check of the merge did not hold."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1119
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1126
 #, elixir-autogen, elixir-format
 msgid "Remedy: give the position the same buckets in both depots, then check again."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1123
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1130
 #, elixir-autogen, elixir-format
 msgid "Remedy: change that booking's kind back to the one it was imported as, or delete it, then check again."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1130
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1144
 #: lib/portfolixir_web/live/securities/merge_preview.ex:1667
 #, elixir-autogen, elixir-format
 msgid "Remedy: go back and choose another target."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1133
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1147
 #, elixir-autogen, elixir-format
 msgid "Remedy: align the two, or go back and choose another target, then check again."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1162
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1176
 #, elixir-autogen, elixir-format
 msgid "balance of %{name} %{before} → %{after} %{currency}"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1181
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1195
 #, elixir-autogen, elixir-format
 msgid "bookings of %{name} %{before} → %{after}"
 msgstr ""
@@ -9674,7 +9674,7 @@ msgstr ""
 msgid "Remedy: delete the split with the wrong ratio in the Transactions tab, then check again."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1128
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1141
 #, elixir-autogen, elixir-format
 msgid "Remedy: record that booking's amount in the Transactions tab, then check again."
 msgstr ""
@@ -9694,7 +9694,7 @@ msgstr ""
 msgid "Split on %{date} · no. %{id}"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1106
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1113
 #, elixir-autogen, elixir-format
 msgid "a set balance would need more decimal places than an amount can hold, because a trade was booked without its amount."
 msgstr ""
@@ -21343,4 +21343,14 @@ msgstr ""
 #: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:454
 #, elixir-autogen, elixir-format
 msgid "A dash under “Realized (moving avg.)”: the depot has no booking of the security, or a price or cost is not derivable, as for a sale of more shares than the depot then held."
+msgstr ""
+
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1136
+#, elixir-autogen, elixir-format
+msgid "Remedy: correct the set balance or the booking that is too large, then check again."
+msgstr ""
+
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1107
+#, elixir-autogen, elixir-format
+msgid "a set balance would be larger than an amount can hold (at most 14 digits before the decimal point), because the two accounts' balances add up."
 msgstr ""

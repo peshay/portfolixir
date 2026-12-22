@@ -2798,6 +2798,10 @@ describe("Portfolixir MCP tools", () => {
     assert.match(preview, /writes nothing/);
     assert.match(preview, /outcome_by_collapse_key_equal/);
     assert.match(preview, /plan_digest/);
+    // The two ways a restated anchor does not fit its column, and which
+    // bookings the refusal asks to complete.
+    assert.match(preview, /record the amount of each trade errors\.bookings names first/);
+    assert.match(preview, /with none named, the sum is too large/);
     assert.match(describe("portfolixir.cash_accounts.delete"), /portfolixir\.cash_accounts\.merge_preview/);
   });
 

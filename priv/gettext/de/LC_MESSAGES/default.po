@@ -2187,19 +2187,19 @@ msgid "Liquidity role"
 msgstr "Liquiditätsrolle"
 
 #: lib/portfolixir_web/live/portfolio_accounts_live.ex:770
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1139
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1153
 #, elixir-autogen, elixir-format
 msgid "Free cash"
 msgstr "Verfügbares Cash"
 
 #: lib/portfolixir_web/live/portfolio_accounts_live.ex:773
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1140
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1154
 #, elixir-autogen, elixir-format
 msgid "Credit line"
 msgstr "Kreditlinie"
 
 #: lib/portfolixir_web/live/portfolio_accounts_live.ex:776
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1141
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1155
 #, elixir-autogen, elixir-format
 msgid "Reserve"
 msgstr "Reserve"
@@ -8515,44 +8515,44 @@ msgstr "Die Konten haben verschiedene Liquiditätsrollen."
 msgid "the two sit in different buckets, so the views would change retroactively."
 msgstr "Die beiden liegen in verschiedenen Buckets, die Ansichten würden sich rückwirkend ändern."
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1112
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1119
 #, elixir-autogen, elixir-format
 msgid "a set balance still carries an import hash from before the import-hash check and cannot be adjusted."
 msgstr "Ein gesetzter Saldo trägt noch einen Import-Hash aus der Zeit vor der Import-Hash-Prüfung und kann nicht angepasst werden."
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1116
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1123
 #: lib/portfolixir_web/live/securities/merge_preview.ex:1440
 #, elixir-autogen, elixir-format
 msgid "a check of the merge did not hold."
 msgstr "Eine Prüfung der Zusammenführung ging nicht auf."
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1119
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1126
 #, elixir-autogen, elixir-format
 msgid "Remedy: give the position the same buckets in both depots, then check again."
 msgstr "Abhilfe: die Buckets der Position in beiden Depots angleichen, dann erneut prüfen."
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1123
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1130
 #, elixir-autogen, elixir-format
 msgid "Remedy: change that booking's kind back to the one it was imported as, or delete it, then check again."
 msgstr "Abhilfe: die Art dieser Buchung auf die zurücksetzen, mit der sie importiert wurde, oder sie löschen, dann erneut prüfen."
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1130
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1144
 #: lib/portfolixir_web/live/securities/merge_preview.ex:1667
 #, elixir-autogen, elixir-format
 msgid "Remedy: go back and choose another target."
 msgstr "Abhilfe: zurückgehen und ein anderes Ziel wählen."
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1133
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1147
 #, elixir-autogen, elixir-format
 msgid "Remedy: align the two, or go back and choose another target, then check again."
 msgstr "Abhilfe: die beiden angleichen oder zurückgehen und ein anderes Ziel wählen, dann erneut prüfen."
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1162
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1176
 #, elixir-autogen, elixir-format
 msgid "balance of %{name} %{before} → %{after} %{currency}"
 msgstr "Saldo %{name} %{before} → %{after} %{currency}"
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1181
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1195
 #, elixir-autogen, elixir-format
 msgid "bookings of %{name} %{before} → %{after}"
 msgstr "Buchungen %{name} %{before} → %{after}"
@@ -9682,7 +9682,7 @@ msgstr "Abhilfe: seine Art auf die zurücksetzen, als die er importiert wurde, o
 msgid "Remedy: delete the split with the wrong ratio in the Transactions tab, then check again."
 msgstr "Abhilfe: den Split mit dem falschen Verhältnis im Tab Transaktionen löschen, dann erneut prüfen."
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1128
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1141
 #, elixir-autogen, elixir-format
 msgid "Remedy: record that booking's amount in the Transactions tab, then check again."
 msgstr "Abhilfe: den Betrag dieser Buchung im Tab Transaktionen erfassen, dann erneut prüfen."
@@ -9702,7 +9702,7 @@ msgstr "Gesetzter Saldo von %{account} am %{date} · Nr. %{id}"
 msgid "Split on %{date} · no. %{id}"
 msgstr "Split am %{date} · Nr. %{id}"
 
-#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1106
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1113
 #, elixir-autogen, elixir-format
 msgid "a set balance would need more decimal places than an amount can hold, because a trade was booked without its amount."
 msgstr "Ein gesetzter Saldo bräuchte mehr Nachkommastellen, als ein Betrag halten kann, weil ein Kauf oder Verkauf ohne Betrag gebucht wurde."
@@ -21356,3 +21356,13 @@ msgstr "Bepreist zum zuletzt gespeicherten Preis, in den Stücken des Verkaufsta
 #, elixir-autogen, elixir-format
 msgid "A dash under “Realized (moving avg.)”: the depot has no booking of the security, or a price or cost is not derivable, as for a sale of more shares than the depot then held."
 msgstr "Ein Strich unter „Realisiert (gleit. Ø)“: Das Depot hat keine Buchung des Wertpapiers, oder ein Kurs oder Einstand ist nicht ableitbar, etwa bei einem Verkauf von mehr Anteilen, als das Depot zu dem Zeitpunkt hielt."
+
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1136
+#, elixir-autogen, elixir-format
+msgid "Remedy: correct the set balance or the booking that is too large, then check again."
+msgstr "Abhilfe: den zu großen gesetzten Saldo oder die zu große Buchung korrigieren, dann erneut prüfen."
+
+#: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1107
+#, elixir-autogen, elixir-format
+msgid "a set balance would be larger than an amount can hold (at most 14 digits before the decimal point), because the two accounts' balances add up."
+msgstr "Ein gesetzter Saldo wäre größer, als ein Betrag sein kann (höchstens 14 Stellen vor dem Komma), weil sich die Salden beider Konten addieren."
