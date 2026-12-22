@@ -391,3 +391,6 @@ msgstr "nennt keinen gespeicherten eigenen Zeitraum"
 #, elixir-autogen, elixir-format
 msgid "is not a size this widget kind takes: the sizes are the families S, M, L and XL, and row"
 msgstr "ist keine Größe, die diese Widget-Art kennt: die Größen sind die Familien S, M, L und XL sowie Zeile"
+
+msgid "does not exist"
+msgstr "existiert nicht"

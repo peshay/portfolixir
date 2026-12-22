@@ -6,6 +6,7 @@ defmodule PortfolixirWeb.TransactionManagementLiveTest do
   alias Portfolixir.Actor
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Splits
+  alias Portfolixir.Portfolios
   alias Portfolixir.WorldFixtures
 
   # User story (ADR-0024, supersedes #471):
@@ -419,6 +420,8 @@ defmodule PortfolixirWeb.TransactionManagementLiveTest do
   #   depot/security/date (and the negative costs) in German.
   # - The internal portfolio binding is simply absent when no depot matched —
   #   no crash, the changeset reports it.
+  # - The cash account is not named: a trade takes it from its depot, and the
+  #   drawer has no field for it.
   test "a submit without a depot names every missing field in German", %{conn: conn} do
     WorldFixtures.base_world(name: "Leer")
     _security = WorldFixtures.create_security!(name: "Leer Co", ticker: "LER")
@@ -447,12 +450,47 @@ defmodule PortfolixirWeb.TransactionManagementLiveTest do
     assert html =~ "Depot darf nicht leer sein"
     assert html =~ "Wertpapier darf nicht leer sein"
     assert html =~ "Datum darf nicht leer sein"
-    assert html =~ "Verrechnungskonto darf nicht leer sein"
+    refute html =~ "Verrechnungskonto darf nicht leer sein"
     refute html =~ "securities_account_id can&#39;t be blank"
 
     # Negative costs are rejected with the localized number message.
     assert html =~ "Gebühren muss größer oder gleich 0 sein"
     assert html =~ "Steuern muss größer oder gleich 0 sein"
+  end
+
+  # User story:
+  # As a German-speaking maintainer whose drawer still offers a depot deleted
+  # in another tab,
+  # I want the refusal to say that the depot does not exist,
+  # so that I choose another one instead of looking for a cash account.
+  #
+  # Acceptance criteria:
+  # - The buy is refused with "Depot existiert nicht" and names no cash account;
+  #   nothing is booked.
+  test "a buy on a depot deleted since names the depot in German", %{conn: conn} do
+    world = WorldFixtures.base_world(name: "Weg")
+    security = WorldFixtures.create_security!(name: "Weg Co", ticker: "WEG")
+
+    {:ok, view, _html} = live(conn, "/transactions?locale=de")
+    form = booking_form(view)
+
+    {:ok, _} = Portfolios.delete_securities_account(Actor.owner_ui(), world.depot)
+
+    html =
+      render_submit(form, %{
+        "transaction" => %{
+          "type" => "buy",
+          "date" => "2026-01-05",
+          "securities_account_id" => to_string(world.depot.id),
+          "security_id" => to_string(security.id),
+          "quantity" => "2",
+          "price" => "10"
+        }
+      })
+
+    assert Portfolixir.Ledger.list_transactions() == []
+    assert html =~ "Depot existiert nicht"
+    refute html =~ "Verrechnungskonto darf nicht leer sein"
   end
 
   # User story (fix round, robustness):

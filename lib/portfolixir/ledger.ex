@@ -53,6 +53,8 @@ defmodule Portfolixir.Ledger do
   # `update_transaction/3` share.
   @other_portfolio_depot "must belong to the selected portfolio"
   @other_depot_account "must match the selected depot"
+  # The foreign key's own message, as an update to such a depot answers it.
+  @unknown_depot "does not exist"
 
   def list_transactions(opts \\ []) when is_list(opts) do
     opts[:delta]
@@ -2106,7 +2108,9 @@ defmodule Portfolixir.Ledger do
 
   A **buy or a sell** books to its depot's cash account: `cash_account_id` is
   taken from the depot when `attrs` name none (absent, `nil` or `""`). Another
-  account, or a value that is no id, is a changeset error on that field.
+  account, or a value that is no id, is a changeset error on that field. A
+  depot that is missing, no id, unknown or another portfolio's is an error on
+  `securities_account_id`, and the account left out is none beside it.
 
   A **split** is refused here, an error on `:type`, unless the split flow
   (`Splits.book_split/2`) calls with `split_flow: true` (security review
@@ -2119,6 +2123,7 @@ defmodule Portfolixir.Ledger do
       changeset =
         %Transaction{}
         |> transaction_changeset(derive_settlement_fx_rate(attrs), opts)
+        |> leave_account_to_depot()
         |> refuse_split_outside_flow(opts)
 
       # #922: the currency check runs inside the write's transaction, against
@@ -2796,9 +2801,10 @@ defmodule Portfolixir.Ledger do
            Repo.get(SecuritiesAccount, securities_account_id) do
       validate_selected_portfolio(attrs, securities_account)
     else
+      # The changeset refuses a depot that is missing or no id.
       :missing -> {:ok, attrs}
       :invalid -> {:ok, attrs}
-      nil -> {:ok, attrs}
+      nil -> {:error, invalid_transaction(attrs, :securities_account_id, @unknown_depot)}
     end
   end
 
@@ -2828,8 +2834,24 @@ defmodule Portfolixir.Ledger do
     %Transaction{}
     |> Transaction.changeset(attrs)
     |> Ecto.Changeset.add_error(field, message)
+    |> leave_account_to_depot()
     |> Map.put(:action, :insert)
   end
+
+  # A trade takes its cash account from its depot, so while the depot is the
+  # one refused, an account the caller left out is no error of its own:
+  # "can't be blank" would ask for the field a trade leaves out.
+  defp leave_account_to_depot(%Ecto.Changeset{errors: errors} = changeset) do
+    if Ecto.Changeset.get_field(changeset, :type) in ["buy", "sell"] and
+         Keyword.has_key?(errors, :securities_account_id) do
+      %{changeset | errors: Enum.reject(errors, &blank_account?/1)}
+    else
+      changeset
+    end
+  end
+
+  defp blank_account?({:cash_account_id, {_message, opts}}), do: opts[:validation] == :required
+  defp blank_account?(_error), do: false
 
   defp fetch_integer(attrs, field) do
     value = get_attr(attrs, field)

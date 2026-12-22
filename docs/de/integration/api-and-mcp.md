@@ -3411,9 +3411,14 @@ Beispiel-Payloads für Konten:
   Depots: `cash_account_id` weglassen (`null` und `""` gelten als weggelassen).
   Ein anderes Konto antwortet mit 422 auf `errors.cash_account_id` („must match
   the selected depot“), ebenso ein Wert, der keine ID ist („is invalid“);
-  gebucht wird nichts. Buchungssemantik, die man vor dem ersten Schreiben
-  kennen sollte: `gross_amount` einer Dividende ist der NETTO-Geldzufluss auf dem
-  Konto — einbehaltene Steuern gehören in `taxes`, der Einnahmenbericht
+  gebucht wird nichts. Ein falsches Depot antwortet mit 422 auf
+  `errors.securities_account_id` und nennt kein weggelassenes Konto daneben:
+  „must belong to the selected portfolio“ beim Depot eines anderen Portfolios,
+  „does not exist“ bei einem unbekannten, „is invalid“ bei einem Wert, der
+  keine ID ist, und „can't be blank“ bei einem fehlenden. Buchungssemantik,
+  die man vor dem ersten Schreiben kennen sollte: `gross_amount` einer
+  Dividende ist der NETTO-Geldzufluss auf dem Konto — einbehaltene Steuern
+  gehören in `taxes`, der Einnahmenbericht
   rekonstruiert brutto als netto plus einbehaltene Steuer. Eine ohne `price`
   erfasste Einlieferung (`inbound_delivery`) geht mit Einstand null in die
   Kostenbasis ein — der Anschaffungskurs sollte mitgegeben werden, wenn er

@@ -3115,7 +3115,11 @@ Example account payloads:
   A buy or a sell books to its depot's cash account: leave `cash_account_id`
   out (`null` and `""` count as left out). Another account answers 422 on
   `errors.cash_account_id` ("must match the selected depot"), and so does a
-  value that is no id ("is invalid"); nothing is booked.
+  value that is no id ("is invalid"); nothing is booked. A wrong depot answers
+  422 on `errors.securities_account_id` and names no left-out account beside
+  it: "must belong to the selected portfolio" for another portfolio's depot,
+  "does not exist" for an unknown one, "is invalid" for a value that is no id
+  and "can't be blank" for a missing one.
   Booking semantics worth knowing before the first write: a dividend's
   `gross_amount` is the NET cash credited to the account — withheld taxes ride
   in `taxes`, and the income report reconstructs gross as net plus withheld

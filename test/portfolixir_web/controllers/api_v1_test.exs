@@ -1337,6 +1337,69 @@ defmodule PortfolixirWeb.ApiV1Test do
 
       assert cash_balances(conn, [world.cash]) == ["400"]
     end
+
+    # User story (docs/integration/api-and-mcp.md, `POST /api/v1/transactions`):
+    # As the agent booking a trade on a wrong depot,
+    # I want the refusal to name the depot and not the account I left out,
+    # so that I correct the depot instead of adding a field a trade never needs.
+    #
+    # Acceptance criteria:
+    # - A buy or a sell without `cash_account_id` whose depot is another
+    #   portfolio's, unknown, no id or missing answers 422 with
+    #   `securities_account_id` as the only key, and books nothing.
+    # - A second mistake is still named beside it: a missing quantity, and a
+    #   cash account that is no id.
+    test "names the depot alone when the depot is wrong",
+         %{conn: conn, world: world, trade: trade} do
+      other = base_world(name: "Trade 2", cash_name: "Trade Cash 2", depot_name: "Trade Depot 2")
+
+      depots = [
+        {other.depot.id, "must belong to the selected portfolio"},
+        {to_string(other.depot.id), "must belong to the selected portfolio"},
+        {other.depot.id + 1_000_000, "does not exist"},
+        {"Depot 2", "is invalid"},
+        {nil, "can't be blank"}
+      ]
+
+      attempts = for type <- ["buy", "sell"], {depot, error} <- depots, do: {type, depot, error}
+
+      errors = fn attrs ->
+        conn |> post_transaction(attrs) |> json_response(422) |> Map.fetch!("errors")
+      end
+
+      wrong_depot = fn type, depot ->
+        Map.merge(trade, %{"type" => type, "securities_account_id" => depot})
+      end
+
+      answers =
+        for {type, depot, _error} <- attempts,
+            do: {type, depot, errors.(wrong_depot.(type, depot))}
+
+      assert answers ==
+               for(
+                 {type, depot, error} <- attempts,
+                 do: {type, depot, %{"securities_account_id" => [error]}}
+               )
+
+      for {type, depot, error} <- attempts do
+        no_quantity = type |> wrong_depot.(depot) |> Map.delete("quantity")
+
+        assert errors.(no_quantity) == %{
+                 "securities_account_id" => [error],
+                 "quantity" => ["can't be blank"]
+               }
+
+        no_id = type |> wrong_depot.(depot) |> Map.put("cash_account_id", "Tagesgeld")
+
+        assert errors.(no_id) == %{
+                 "securities_account_id" => [error],
+                 "cash_account_id" => ["is invalid"]
+               }
+      end
+
+      assert length(Ledger.list_transactions_for_portfolio(world.portfolio.id)) == 2
+      assert Ledger.list_transactions_for_portfolio(other.portfolio.id) == []
+    end
   end
 
   # User story (docs/integration/api-and-mcp.md, `PATCH /api/v1/transactions/:id`):
