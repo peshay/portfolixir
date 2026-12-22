@@ -67,7 +67,10 @@ A guide has a lead paragraph, then "What you need", the steps, one note,
 numbered list followed by `{: .doc-steps}`; each step opens with its action
 in bold. A label a step quotes is written exactly as the screen shows it,
 "…" in English and „…“ in German, and `docs_guides_test.exs` holds every
-such label to the app's translation catalogue. The note is
+such label to the app's translation catalogue. The older buckets-and-views
+guide works through use cases and names its controls in bold instead; in its
+steps bold is a control's name and nothing else, and the same test holds
+those. The note is
 `{% raw %}{% include callout.html text="…" %}{% endraw %}`.
 
 The navigation (`docs/_data/navigation.yml` and `navigation_de.yml`) lists

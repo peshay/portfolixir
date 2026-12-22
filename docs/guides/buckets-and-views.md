@@ -34,30 +34,30 @@ Scenario: some accounts are shared with a partner, and two numbers are
 wanted: own wealth and the whole household — without a joint account ever
 counting twice.
 
-1. Open **Accounts & depots** (sidebar, Administration area). Every row shows
-   its bucket memberships as chips.
+1. Open **Accounts & depots** (sidebar, under **Maintenance**). Every row
+   shows its bucket memberships as chips.
    <!-- screenshot: accounts-depots-bucket-chips -->
-2. On each solely-owned row, click the **+** chip (**Add bucket**),
+2. On each solely-owned row, click the + chip (**Add bucket**),
    type `Mine` into the **New tag** field, and click **Create tag**. The tag
    is created and assigned in one step.
 3. Tag the partner's rows the same way with a new tag `Partner`. Tag shared
-   accounts with **both** — buckets are free overlapping labels, so a joint
+   accounts with both tags — buckets are free overlapping labels, so a joint
    account may carry `Mine` and `Partner` at once.
-4. Open **Views** (sidebar, Administration area — the same page the view
-   switcher's **Views** link opens; issue #720 renamed it from "Manage…" and
-   dropped the ellipsis, which this app reserves for dialog-opening
-   controls). Under **2. Views**, type `My wealth`
-   into **New view** and click **Add view**.
-5. Click **Edit view buckets** on the new row. In the **Buckets for My
-   wealth** dialog, check `Mine` under **Include buckets** and press
-   **Save view**.
+4. Open **Views** (sidebar, under **Maintenance**; the **Views** link beside
+   the row of views on the Wealth page opens the same page). Click
+   **+ View**, type `My wealth` into **New view** and click **Add view**.
+5. Open the ⋮ menu at the end of the new row (**Actions for My wealth**) and
+   choose **Edit buckets**. A new view includes every bucket: in the
+   **Buckets for My wealth** dialog, clear **Include all buckets**, then check
+   `Mine` under **Include buckets** and press **Save view**.
    <!-- screenshot: views-page-edit-view-buckets -->
-6. Repeat for a second view `Household` that includes `Mine` **and**
-   `Partner` (or simply check **Include all buckets**).
+6. Repeat for a second view `Household` that includes both `Mine` and
+   `Partner` (or simply leave **Include all buckets** checked).
 7. Open **Wealth**, pick `My wealth` in the row of views at the top of the
-   page, and click **Set as default** under **Default view**. The Wealth
-   page and the Overview page now open on the personal number; the switcher
-   still flips to `Household` or the built-in **Everything** at any time.
+   page, and click **Set as default** beside that row; the mark **Default
+   view** takes its place. The Wealth page and the Overview page now open on
+   the personal number; the switcher still flips to `Household` or the
+   built-in **Everything** at any time.
    <!-- screenshot: wealth-view-switcher-set-default -->
 
 **The counts-once guarantee.** In a view's total, every account is counted
@@ -75,7 +75,7 @@ needs its own target allocation and drift tracking — independent of
 everything else held.
 
 1. On **Accounts & depots**, tag every depot that belongs to the strategy
-   with a new tag `Retirement` (the **+** chip → **New tag** → **Create
+   with a new tag `Retirement` (the + chip → **New tag** → **Create
    tag**), regardless of which broker it sits at.
 2. On **Views**, create a view `Retirement` that includes the `Retirement`
    bucket (steps 4–5 above).
@@ -84,7 +84,7 @@ everything else held.
    detail pane now reads that view, and the head of its **Target plan**
    section says so: **for view Retirement**.
 4. Click **Create plan** (or **Copy from another view…** to prefill from an
-   existing plan), enter a **Target %** per category, watch the **Σ**
+   existing plan), enter a **Target %** per category, watch the Σ
    footer reach 100 % ✓, and press **Save plan**. The view's cash target
    has its own row above the plan, **Cash target of the view**, with its
    own **Save cash target**; the Σ counts it once it is saved.
@@ -102,11 +102,11 @@ categories — one "portfolio" per strategy, employer, or family member.
 Buckets and views replace that habit without the bookkeeping split.
 
 - **What the one-time migration created.** When the data was migrated
-  (ADR-0024), every former portfolio became **one bucket and one view of the
-  same name**, so every previously visible number still has a view that
+  (ADR-0024), every former portfolio became one bucket and one view of the
+  same name, so every previously visible number still has a view that
   shows it. The Wealth page announced this once with a dismissible notice
   listing the seeded views. Rename both freely on the **Views** page
-  (**Rename bucket** / **Rename view**) — the names were only carried over,
+  (**Rename** in the row's ⋮ menu) — the names were only carried over,
   nothing depends on them.
 - **Migrated an empty database, restored data afterwards?** The one-time
   migration only converts the portfolios it finds. After an upgrade run
@@ -142,10 +142,10 @@ the motivating case of ADR-0018 (see
 
 1. On **Accounts & depots**, tag the depot (or account) holding the position
    with a new tag, e.g. `Store of value`.
-2. On **Views**, click **Edit view buckets** on the strategy view and check
-   `Store of value` under **Exclude buckets**. Exclude always wins: even if
-   the account also carries an included bucket, it stays out. Press
-   **Save view**.
+2. On **Views**, open the ⋮ menu of the strategy view, choose **Edit
+   buckets** and check `Store of value` under **Exclude buckets**. Exclude
+   always wins: even if the account also carries an included bucket, it stays
+   out. Press **Save view**.
 3. Check the result on **Wealth**: under the built-in **Everything** view the
    position counts toward the total as before; under the strategy view it
    disappears from the 100 % basis and the drift table, so every other
