@@ -779,8 +779,10 @@ The preview's **Securities from the export** panel shows the outcome:
   *Created as new: \<name>*; **Map elsewhere…** opens a search in the row
   (name, ISIN, WKN or ticker; nothing is suggested before you search), and
   the hits are cards with the security's currency, ISIN, creation date and
-  bookings. A pick reads *Mapped to: \<name>* with **Change…**, and the
-  summary counts only the securities still to be created.
+  bookings. At most 25 are shown, the first by name; where more match, the
+  picker says so, and a narrower search finds the rest. A pick reads
+  *Mapped to: \<name>* with **Change…**, and the summary counts only the
+  securities still to be created.
 - **Decisions** are surfaced prominently and block the import until
   resolved: an ambiguous identifier (two securities share a WKN or a
   name+currency), or a candidate that contradicts a stronger identifier —

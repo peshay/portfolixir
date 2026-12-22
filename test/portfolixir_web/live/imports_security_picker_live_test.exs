@@ -23,6 +23,10 @@ defmodule PortfolixirWeb.ImportsSecurityPickerLiveTest do
   @holding %{"name" => "Larkspur Rail Holding AG", "isin" => "DE0007654329", "currency" => "EUR"}
   @brightwater %{"name" => "Brightwater Utilities SE", "wkn" => "BWU001", "currency" => "EUR"}
 
+  # What the picker says where more securities match than it lists.
+  @cut "More than 25 securities match; the first 25 by name are shown, " <>
+         "and a narrower search finds the rest."
+
   setup do
     {:ok, portfolio} =
       Portfolios.create_portfolio(Actor.owner_ui(), %{
@@ -205,6 +209,58 @@ defmodule PortfolixirWeb.ImportsSecurityPickerLiveTest do
     # At rest and with only the count, the region adds no grid row or gap.
     assert File.read!("priv/static/app.css") =~
              ~r/\.mapping-remap__status:not\(:has\(\.mapping-remap__empty\)\) \{\s*position: absolute;/
+  end
+
+  # User story (UX-DR26, a cut list says so; the picker's cap of 25, Q1 B):
+  # As the operator mapping a security elsewhere by a word that many
+  # securities carry,
+  # I want the picker to say that it shows only the first of them,
+  # so that I narrow the search instead of taking the 25 cards for all there
+  # is.
+  #
+  # Acceptance criteria:
+  # - Exactly 25 matches are 25 cards and "25 securities match.", the whole
+  #   answer, with no word of a cut.
+  # - With a 26th, the 25 cards stay and the status region holds one line,
+  #   visible as well as announced: "More than 25 securities match; the
+  #   first 25 by name are shown, and a narrower search finds the rest." The
+  #   cap is never announced as the count, and the line takes its row in the
+  #   picker (the region leaves the flow only at rest or with the count).
+  # - A search narrowed to the 26th finds it and counts one.
+  test "a search over the cap says that its list is cut and does not count the cap", %{
+    conn: conn
+  } do
+    for i <- 11..35, do: security!(%{name: "Quayside Fund #{i}"})
+
+    {:ok, view, _html} = live(conn, "/imports")
+    upload(view, [purchase(@holding, "2026-01-16")])
+
+    holding = row(view, "Larkspur Rail Holding AG")
+    view |> element(holding <> " button.link-button", "Map elsewhere…") |> render_click()
+
+    status = holding <> " .mapping-remap [data-role='remap-status']"
+    cards = holding <> " .mapping-remap .merge-target[data-id]"
+
+    search(view, "Larkspur Rail Holding AG", "Quayside")
+    assert length(ids(view, cards)) == 25
+    assert text(view, status) == "25 securities match."
+    refute has_element?(view, status <> " [data-role='remap-cut']")
+
+    last = security!(%{name: "Quayside Fund 36"})
+    search(view, "Larkspur Rail Holding AG", "Quayside Fund")
+
+    assert text(view, status) == @cut
+    assert text(view, status <> " > p[data-role='remap-cut']") == @cut
+    refute has_element?(view, status <> " .visually-hidden")
+    assert length(ids(view, cards)) == 25
+    refute "#{last.id}" in ids(view, cards)
+
+    search(view, "Larkspur Rail Holding AG", "Quayside Fund 36")
+    assert ids(view, cards) == ["#{last.id}"]
+    assert text(view, status) == "1 security matches."
+
+    assert File.read!("priv/static/app.css") =~
+             ~r/\.mapping-remap__status:has\(\.mapping-remap__cut\) \{\s*position: static;/
   end
 
   # User story (H45, Sprint 21 γ7, Q1 B; board 02, found while drawing 2):
@@ -394,6 +450,40 @@ defmodule PortfolixirWeb.ImportsSecurityPickerLiveTest do
     search(view, "Brightwater Utilities SE", "Brightwater Utilities")
     refute has_element?(view, decision <> " .mapping-remap .merge-target")
     assert has_element?(view, decision <> " .mapping-remap__empty", "No other security matches.")
+  end
+
+  # User story (UX-DR26, a cut list says so; design critic D, DD-S2):
+  # As the operator searching for another security on a decision row,
+  # I want the row's own candidates to take no place in the search's 25,
+  # so that no match goes missing because the cards above already show two.
+  #
+  # Acceptance criteria:
+  # - A word that the row's two candidates and 25 other securities carry
+  #   lists the 25 others and announces "25 securities match."
+  # - With a 26th other, the 25 stay and the picker says the list is cut.
+  test "a decision row's candidates take no place in the search's cap", %{conn: conn} do
+    for i <- 11..35, do: security!(%{name: "Brightwater Water Works #{i}"})
+
+    {:ok, view, _html} = live(conn, "/imports")
+    upload(view, [purchase(@brightwater, "2026-01-17")])
+
+    decision = "#import-security-mapping [data-role='security-decision']"
+    status = decision <> " .mapping-remap [data-role='remap-status']"
+    cards = decision <> " .mapping-remap .merge-target"
+
+    view
+    |> element(decision <> " button.link-button", "Search for another security…")
+    |> render_click()
+
+    search(view, "Brightwater Utilities SE", "Brightwater")
+    assert length(ids(view, cards)) == 25
+    assert text(view, status) == "25 securities match."
+
+    last = security!(%{name: "Brightwater Water Works 36"})
+    search(view, "Brightwater Utilities SE", "Brightwater")
+    assert length(ids(view, cards)) == 25
+    refute "#{last.id}" in ids(view, cards)
+    assert text(view, status) == @cut
   end
 
   # --- the file ----------------------------------------------------------------

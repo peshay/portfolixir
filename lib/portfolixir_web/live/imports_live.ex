@@ -35,7 +35,8 @@ defmodule PortfolixirWeb.ImportsLive do
   @recount_cue_after_ms 500
 
   # H45, Q1 B: a picker's search reads at most this much of a query and
-  # lists at most this many hits, as the merge dialog's does.
+  # lists at most this many hits, as the merge dialog's does; where more
+  # match, the picker says so (UX-DR26).
   @max_remap_query 100
   @max_remap_hits 25
 
@@ -2270,12 +2271,19 @@ defmodule PortfolixirWeb.ImportsLive do
     })
   end
 
+  # One hit over the cap says that more match, and the row's own cards, which
+  # the picker leaves out, take no place in it.
   defp remap_search(socket, key, query) do
     hits =
       if query == "",
         do: [],
         # A benchmark is not an import target (ADR-0046 §1).
-        else: Catalog.list_securities(query: query, is_benchmark: false, limit: @max_remap_hits)
+        else:
+          Catalog.list_securities(
+            query: query,
+            is_benchmark: false,
+            limit: @max_remap_hits + 1 + row_card_count(socket.assigns, key)
+          )
 
     counts = Ledger.count_transactions_by_security(Enum.map(hits, & &1.id))
 
@@ -2288,6 +2296,13 @@ defmodule PortfolixirWeb.ImportsLive do
           bookings: Map.merge(remap.bookings, counts)
       }
     end)
+  end
+
+  defp row_card_count(assigns, key) do
+    case Enum.find(assigns.security_resolutions, &(&1.key == key)) do
+      nil -> 0
+      res -> length(decision_cards(res, assigns.mapping, assigns.remap.known))
+    end
   end
 
   # A target the mapping names that no row has shown yet (a pushed id, say)
@@ -2395,13 +2410,18 @@ defmodule PortfolixirWeb.ImportsLive do
   defp security_remap(assigns) do
     key = assigns.res.key
 
+    {hits, over} =
+      assigns.remap.hits
+      |> Map.get(key, [])
+      |> Enum.reject(&(&1.id in (assigns.shown || [])))
+      |> Enum.split(@max_remap_hits)
+
     assigns =
       assign(assigns,
         query: Map.get(assigns.remap.query, key, ""),
-        hits:
-          assigns.remap.hits
-          |> Map.get(key, [])
-          |> Enum.reject(&(&1.id in (assigns.shown || []))),
+        hits: hits,
+        cut: over != [],
+        max_hits: @max_remap_hits,
         choice: security_choice(assigns.mapping, assigns.res)
       )
 
@@ -2431,14 +2451,22 @@ defmodule PortfolixirWeb.ImportsLive do
            row's one radio group. --%>
       <%!-- #1342 (board 01 ⑧): one status region, present before any
            search, announces the hit count (for assistive technology only;
-           the cards show the hits) or the visible empty state. --%>
+           the cards show the hits), the visible empty state, or, where the
+           cap cut the list, the visible line that says so (UX-DR26): the
+           cap is no count of what matches. --%>
       <div role="status" class="mapping-remap__status" data-role="remap-status">
         <p :if={@query != "" and @hits == []} class="mapping-remap__empty">
           <%= if @shown,
             do: gettext("No other security matches."),
             else: gettext("No security matches.") %>
         </p>
-        <span :if={@query != "" and @hits != []} class="visually-hidden">
+        <p :if={@cut} class="mapping-remap__cut" data-role="remap-cut">
+          <%= gettext(
+            "More than %{max} securities match; the first %{max} by name are shown, and a narrower search finds the rest.",
+            max: @max_hits
+          ) %>
+        </p>
+        <span :if={@query != "" and @hits != [] and not @cut} class="visually-hidden">
           <%= ngettext("%{count} security matches.", "%{count} securities match.", length(@hits)) %>
         </span>
       </div>

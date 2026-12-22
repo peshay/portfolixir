@@ -869,9 +869,11 @@ Das Vorschau-Panel **Wertpapiere aus dem Export** zeigt das Ergebnis:
   Wertpapier umzumappen. Jede Zeile lautet *Wird neu angelegt: \<Name>*;
   **Anders zuordnen…** öffnet in der Zeile eine Suche (Name, ISIN, WKN oder
   Ticker; vor einer Suche wird nichts vorgeschlagen), und die Treffer sind
-  Karten mit Währung, ISIN, Anlagedatum und Buchungen des Wertpapiers. Eine
-  Wahl lautet *Zugeordnet: \<Name>* mit **Ändern…**, und die Zusammenfassung
-  zählt nur die Wertpapiere, die noch angelegt werden.
+  Karten mit Währung, ISIN, Anlagedatum und Buchungen des Wertpapiers.
+  Gezeigt werden höchstens 25, die ersten nach Name; passen mehr, sagt die
+  Suche das, und eine engere findet die übrigen. Eine Wahl lautet
+  *Zugeordnet: \<Name>* mit **Ändern…**, und die Zusammenfassung zählt nur
+  die Wertpapiere, die noch angelegt werden.
 - **Entscheidungen** werden prominent angezeigt und blockieren den Import,
   bis sie aufgelöst sind: ein mehrdeutiger Identifikator (zwei Wertpapiere
   teilen eine WKN oder Name+Währung) oder ein Kandidat, der einem stärkeren
