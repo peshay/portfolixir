@@ -159,6 +159,49 @@ defmodule PortfolixirWeb.SecuritiesSplitWizardTest do
            )
   end
 
+  # User story (ADR-0028 §3, docs/handbook/interface.md):
+  # As a maintainer previewing a split on a German page,
+  # I want the preview's quantities in the page's number format, every digit
+  # kept,
+  # so that they read as the same holding does on the page behind the dialog.
+  #
+  # Acceptance criteria:
+  # - 1,234.5 shares under a 1:8 reverse split read "1.234,5" before and
+  #   "154,3125" after on a German page, "1,234.5" and "154.3125" on an
+  #   English one: the preview is never rounded to a display scale.
+  test "the preview's quantities read in the page's number format, unrounded", %{conn: conn} do
+    world = base_world(name: "Wizard World", cash_name: "Wizard Cash", depot_name: "Wizard Depot")
+    security = create_security!(name: "Wizard Co", ticker: "WIZ", asset_class: "equity")
+    buy!(world, security, quantity: "1234.5", price: "10", date: Date.add(Date.utc_today(), -40))
+
+    for {locale, before_split, after_split} <- [
+          {"de", "1.234,5", "154,3125"},
+          {"en", "1,234.5", "154.3125"}
+        ] do
+      view =
+        conn
+        |> PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
+          "portfolixir_locale",
+          locale
+        )
+        |> open_wizard(security)
+
+      wizard_change(view, "1", "8", Date.add(Date.utc_today(), -10))
+
+      figures =
+        for role <- ~w(qty-before qty-after qty-current) do
+          view
+          |> element("#split-wizard-preview td[data-role='#{role}']")
+          |> render()
+          |> Floki.parse_fragment!()
+          |> Floki.text()
+          |> String.trim()
+        end
+
+      assert figures == [before_split, after_split, after_split]
+    end
+  end
+
   # User story (ADR-0028 §1 PP-rewritten-history guard, issue #591):
   # As a maintainer whose imported history may already be post-split,
   # I want the preview to warn when the effective date predates the earliest

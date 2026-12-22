@@ -11,7 +11,14 @@ defmodule PortfolixirWeb.PrivacyOpenStatesTest do
   import PortfolixirWeb.PreferenceCookieHelpers
 
   import Portfolixir.WorldFixtures,
-    only: [add_depot: 2, base_world: 1, buy!: 3, create_security!: 1, deposit!: 3]
+    only: [
+      add_depot: 2,
+      base_world: 1,
+      buy!: 3,
+      create_security!: 1,
+      deposit!: 3,
+      put_quote!: 3
+    ]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -262,7 +269,7 @@ defmodule PortfolixirWeb.PrivacyOpenStatesTest do
       buy = buy!(world, security, quantity: "12", price: "75.50", date: ~D[2026-01-14])
       second = add_depot(world.portfolio, cash_name: "Tagesgeld", depot_name: "Depot 2")
       deposit!(%{world | cash: second.cash}, "1250", ~D[2026-01-03])
-      %{world: world, buy: buy, second: second}
+      %{world: world, buy: buy, second: second, security: security}
     end
 
     # User story (fix round of the Sprint 26 closing act, privacy lens, S3):
@@ -347,6 +354,51 @@ defmodule PortfolixirWeb.PrivacyOpenStatesTest do
       plain |> element("#set-balance-#{world.cash.id}") |> render_click()
       assert has_element?(plain, "#balance-dialog input[name='balance[amount]'][placeholder]")
     end
+
+    # User story (docs/handbook/interface.md, "Privacy mode"):
+    # As the operator who records a split with the privacy mode on,
+    # I want the preview's quantities and closes drawn as bars,
+    # so that the dialog does not print the holding the page behind it
+    # hides.
+    #
+    # Acceptance criteria:
+    # - "Quantity before", "Quantity after (at date)" and "Resulting position
+    #   (today)" each hold the bar and no digit at all: a whole holding has
+    #   no decimals and no unit word, so the patterns above do not see it.
+    # - The dialog names no other amount, the stored closes included; the
+    #   ratio and the dates stay.
+    # - With the mode off, the three cells print the figures.
+    test "the split wizard's preview draws every quantity as the bar", %{
+      conn: conn,
+      security: security
+    } do
+      put_quote!(security, ~D[2026-02-27], "151.20")
+      put_quote!(security, ~D[2026-03-03], "75.60")
+
+      view = preview_split(masked(conn), security, "2", "1", ~D[2026-03-02])
+
+      for role <- ~w(qty-before qty-after qty-current) do
+        cell = view |> element("#split-wizard-preview td[data-role='#{role}']") |> render()
+        refute text(cell) =~ ~r/\d/, "the split wizard's #{role} reads #{text(cell)}"
+        assert cell =~ "pf-mask"
+      end
+
+      dialog = view |> element("#split-wizard-dialog") |> render()
+      assert text(dialog) =~ "2:1"
+      assert text(dialog) =~ "27.02.2026"
+      refute_open_state("the split wizard", dialog)
+
+      plain = preview_split(conn, security, "2", "1", ~D[2026-03-02])
+
+      assert for(
+               role <- ~w(qty-before qty-after qty-current),
+               do:
+                 plain
+                 |> element("#split-wizard-preview td[data-role='#{role}']")
+                 |> render()
+                 |> text()
+             ) == ["12", "24", "24"]
+    end
   end
 
   # User story (fix round of the Sprint 26 closing act, privacy lens, S3):
@@ -430,6 +482,23 @@ defmodule PortfolixirWeb.PrivacyOpenStatesTest do
     {:ok, view, _html} = live(conn, "/transactions")
     view |> element("#tx-kebab-#{tx.id}") |> render_click()
     view |> element("#tx-edit-#{tx.id}") |> render_click()
+    view
+  end
+
+  defp preview_split(conn, security, numerator, denominator, date) do
+    {:ok, view, _html} = live(conn, "/securities/#{security.id}")
+    view |> element("#detail-record-split") |> render_click()
+
+    view
+    |> form("#split-wizard-form", %{
+      "split" => %{
+        "ratio_numerator" => numerator,
+        "ratio_denominator" => denominator,
+        "date" => Date.to_iso8601(date)
+      }
+    })
+    |> render_change()
+
     view
   end
 

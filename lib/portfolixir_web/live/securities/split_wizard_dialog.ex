@@ -538,9 +538,9 @@ defmodule PortfolixirWeb.Securities.SplitWizardDialog do
   defp existing_portfolio_suffix(_existing), do: ""
 
   # Exact quantities, not display-rounded: the scaled quantity is quantized
-  # once at volume scale 6 (ADR-0028 §3) and the preview must show it as-is.
-  defp quantity(%Decimal{} = value),
-    do: value |> Decimal.normalize() |> Decimal.to_string(:normal)
+  # once at volume scale 6 (ADR-0028 §3) and the preview must show it as-is, in
+  # the page's number format and as the bar in the privacy mode.
+  defp quantity(%Decimal{} = value), do: Format.exact(value)
 
   # Esc and the close/cancel buttons return focus to the trigger (UX-DR9)
   # before telling the server to drop the dialog.
