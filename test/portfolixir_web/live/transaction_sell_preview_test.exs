@@ -4,10 +4,12 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
   import Phoenix.LiveViewTest
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, buy!: 3, create_security!: 1, put_quote!: 3]
+    only: [base_world: 1, buy!: 3, create_security!: 1, put_quote!: 3, sell!: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Ledger
+  alias Portfolixir.Repo
+  alias PortfolixirWeb.Format
 
   # Synthetic figures only.
 
@@ -16,6 +18,8 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
     security = create_security!(name: "SF Equity", ticker: "SFE", asset_class: "equity")
     Map.put(world, :security, security)
   end
+
+  defp booking(date, quantity, price), do: [date: date, quantity: quantity, price: price]
 
   defp change_form(view, params) do
     base = %{
@@ -36,6 +40,46 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
     view
     |> element("#transaction-form")
     |> render_change(%{"transaction" => Map.merge(base, params)})
+  end
+
+  # The preview as the drawer shows it: each lot's open date, quantity used
+  # and gross gain, the total, and the shortfall line (nil without one).
+  defp shown_preview(view) do
+    doc = view |> render() |> Floki.parse_document!() |> Floki.find("#sell-lot-preview")
+
+    lots =
+      for row <- Floki.find(doc, "#sell-lot-preview-table tbody tr") do
+        [date, quantity, _buy_price, gain | _rest] = row |> Floki.find("td") |> Enum.map(&text/1)
+        {date, quantity, gain}
+      end
+
+    %{
+      lots: lots,
+      total: doc |> Floki.find(~s([data-role="preview-total"])) |> text(),
+      shortfall:
+        case Floki.find(doc, ~s([data-role="sell-shortfall"])) do
+          [] -> nil
+          line -> text(line)
+        end
+    }
+  end
+
+  defp text(node), do: node |> Floki.text() |> String.split() |> Enum.join(" ")
+
+  # The sell of `date` as the trades read states it once it is stored.
+  defp closed_trade(security, date) do
+    trades = Ledger.list_trades_for_security(security.id)
+    assert trades.orphan_sells == []
+    assert [trade] = Enum.filter(trades.closed_trades, &(&1.close_date == date))
+
+    %{
+      lots:
+        for lot <- trade.lots do
+          quantity = lot.quantity |> Decimal.normalize() |> Decimal.to_string(:normal)
+          {Date.to_iso8601(lot.open_date), quantity}
+        end,
+      total: Format.signed_decimal(trade.realized_pnl_abs, 2) <> " EUR"
+    }
   end
 
   # User story (issue #620):
@@ -263,6 +307,155 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
       })
 
     assert html =~ "not covered by open lots"
+  end
+
+  # User story (issues #620, #809):
+  # As a maintainer correcting a stored sell in the drawer,
+  # I want the preview to show the lots and the gain its closed trade has once
+  # I save,
+  # so that I correct a booking on the figures the correction leads to.
+  #
+  # Acceptance criteria:
+  # - The booking under correction is no part of its own match: its lots count
+  #   as open, no shortfall is named that the save does not leave, and a
+  #   security sold off completely still shows its lots.
+  # - The sale is matched at its place in the ledger's order: a sell booked
+  #   after it, or later on its day, takes the lots it leaves.
+  # - Moved behind another sell, it shows the lots that sell leaves.
+  # - Every preview equals the closed trade the trades read serves after the
+  #   save (no fees and no taxes here, so its result is the gross gain).
+  @first_buy {~D[2026-01-05], "5", "40"}
+  @second_buy {~D[2026-02-05], "5", "60"}
+
+  for {name, buys, other_sells, stored, changes, lots, total} <- [
+        {"with another lot still open", [@first_buy, @second_buy], [],
+         {~D[2026-03-05], "5", "50"}, %{"price" => "55"}, [{"2026-01-05", "5", "+75.00 EUR"}],
+         "+75.00 EUR"},
+        {"raised within the shares its lot holds", [{~D[2026-01-05], "10", "40"}], [],
+         {~D[2026-03-05], "6", "50"}, %{"quantity" => "7"}, [{"2026-01-05", "7", "+70.00 EUR"}],
+         "+70.00 EUR"},
+        {"that sold everything held", [@first_buy], [], {~D[2026-03-05], "5", "50"},
+         %{"price" => "55"}, [{"2026-01-05", "5", "+75.00 EUR"}], "+75.00 EUR"},
+        {"with a later sell stored", [@first_buy, @second_buy], [{~D[2026-04-05], "5", "70"}],
+         {~D[2026-03-05], "5", "50"}, %{"price" => "55"}, [{"2026-01-05", "5", "+75.00 EUR"}],
+         "+75.00 EUR"},
+        {"moved behind another sell", [@first_buy, @second_buy], [{~D[2026-04-05], "5", "70"}],
+         {~D[2026-03-05], "5", "50"}, %{"date" => "2026-05-05"},
+         [{"2026-02-05", "5", "-50.00 EUR"}], "-50.00 EUR"}
+      ] do
+    @buys buys
+    @other_sells other_sells
+    @stored stored
+    @changes changes
+    @lots lots
+    @total total
+
+    test "a stored sell #{name} previews the trade the save leaves", %{conn: conn} do
+      w = world()
+
+      for {date, quantity, price} <- @buys,
+          do: buy!(w, w.security, booking(date, quantity, price))
+
+      {date, quantity, price} = @stored
+      sell = sell!(w, w.security, booking(date, quantity, price))
+
+      for {date, quantity, price} <- @other_sells,
+          do: sell!(w, w.security, booking(date, quantity, price))
+
+      {:ok, view, _html} = live(conn, "/transactions")
+      render_click(view, "edit_transaction", %{"id" => to_string(sell.id)})
+      drawer = form(view, "#transaction-form", transaction: @changes)
+      render_change(drawer)
+
+      preview = shown_preview(view)
+      assert preview == %{lots: @lots, total: @total, shortfall: nil}
+
+      render_submit(drawer)
+
+      assert closed_trade(w.security, Repo.reload!(sell).date) == %{
+               lots: Enum.map(preview.lots, fn {date, quantity, _gain} -> {date, quantity} end),
+               total: preview.total
+             }
+    end
+  end
+
+  test "a stored sell keeps its place among the sells of its day", %{conn: conn} do
+    w = world()
+    buy!(w, w.security, booking(~D[2026-01-05], "5", "40"))
+    buy!(w, w.security, booking(~D[2026-02-05], "5", "60"))
+    first = sell!(w, w.security, booking(~D[2026-03-05], "5", "50"))
+    second = sell!(w, w.security, booking(~D[2026-03-05], "5", "50"))
+
+    {:ok, view, _html} = live(conn, "/transactions")
+
+    for {sell, lot} <- [
+          {first, {"2026-01-05", "5", "+75.00 EUR"}},
+          {second, {"2026-02-05", "5", "-25.00 EUR"}}
+        ] do
+      render_click(view, "edit_transaction", %{"id" => to_string(sell.id)})
+      view |> form("#transaction-form", transaction: %{"price" => "55"}) |> render_change()
+      assert %{lots: [^lot], shortfall: nil} = shown_preview(view)
+    end
+  end
+
+  # User story (issue #620):
+  # As a maintainer entering a forgotten sell after a later one is stored,
+  # I want the preview matched on the sell's own date,
+  # so that it names the lots the booked sale closes, not those the later
+  # sell left.
+  #
+  # Acceptance criteria:
+  # - Dated before the stored sell, the new one shows the first lot; the
+  #   closed trade has that lot and that gain once it is booked.
+  # - Dated before the first buy, it shows no lot and the whole quantity as
+  #   not covered.
+  # - A date not typed yet reads as today; a date that is none shows no
+  #   preview, as a quantity that is none does.
+  test "a sell entered with an earlier date previews the lots open on that date",
+       %{conn: conn} do
+    w = world()
+    buy!(w, w.security, booking(~D[2026-01-05], "5", "40"))
+    buy!(w, w.security, booking(~D[2026-02-05], "5", "60"))
+    sell!(w, w.security, booking(~D[2026-04-05], "5", "70"))
+
+    {:ok, view, _html} = live(conn, "/transactions")
+
+    entered = %{
+      "securities_account_id" => to_string(w.depot.id),
+      "security_id" => to_string(w.security.id),
+      "quantity" => "5",
+      "price" => "55"
+    }
+
+    change_form(view, Map.put(entered, "date", "2026-01-04"))
+
+    assert shown_preview(view) == %{
+             lots: [],
+             total: "",
+             shortfall: "5 of the entered quantity is not covered by open lots."
+           }
+
+    change_form(view, Map.put(entered, "date", ""))
+    assert %{lots: [{"2026-02-05", "5", "-25.00 EUR"}]} = shown_preview(view)
+
+    change_form(view, Map.put(entered, "date", "2026-03"))
+    refute has_element?(view, "#sell-lot-preview")
+
+    change_form(view, Map.put(entered, "date", "2026-03-05"))
+    preview = shown_preview(view)
+
+    assert preview == %{
+             lots: [{"2026-01-05", "5", "+75.00 EUR"}],
+             total: "+75.00 EUR",
+             shortfall: nil
+           }
+
+    view |> form("#transaction-form") |> render_submit()
+
+    assert closed_trade(w.security, ~D[2026-03-05]) == %{
+             lots: [{"2026-01-05", "5"}],
+             total: "+75.00 EUR"
+           }
   end
 
   # User story (#569/#620 agreement):

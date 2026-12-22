@@ -85,6 +85,47 @@ defmodule Portfolixir.Ledger.SellConsumptionPreviewTest do
     assert Decimal.equal?(preview.total_gross_gain, Decimal.new("100"))
   end
 
+  # User story (ADR-0028, a sale dated before a split):
+  # As a maintainer entering a forgotten sale from before a split,
+  # I want lots, quantity and price read in the shares of the sale's day,
+  # so that the gain is not off by the split's ratio.
+  #
+  # Acceptance criteria:
+  # - 10 bought at 100, split 2:1 on 2026-03-01, quoted at 55 since: a sale of
+  #   10 dated the day before closes the lot of 10 at 100, and without an
+  #   entered price it is priced at 110, the stored price in that day's
+  #   shares, so the gain is +100.
+  # - Dated on the split's day, the sale is in the new shares: 10 of the 20 at
+  #   50, priced at 55, +50.
+  test "a sale dated before a split is previewed in the shares of its day" do
+    w = world()
+    buy!(w, w.security, quantity: "10", price: "100", date: ~D[2026-01-02])
+
+    {:ok, _} =
+      Splits.book_split(Actor.owner_ui(), %{
+        security_id: w.security.id,
+        date: ~D[2026-03-01],
+        ratio_numerator: 2,
+        ratio_denominator: 1
+      })
+
+    put_quote!(w.security, ~D[2026-03-02], "55")
+
+    for {date, price, cost, gain} <- [
+          {~D[2026-02-28], "110", "100", "100"},
+          {~D[2026-03-01], "55", "50", "50"}
+        ] do
+      preview = Ledger.sell_consumption_preview(w.security.id, Decimal.new("10"), date: date)
+
+      assert [lot] = preview.lots
+      assert Decimal.equal?(lot.quantity, Decimal.new("10"))
+      assert Decimal.equal?(lot.buy_price_native, Decimal.new(cost))
+      assert Decimal.equal?(preview.sell_price, Decimal.new(price))
+      assert Decimal.equal?(preview.total_gross_gain, Decimal.new(gain))
+      assert Decimal.equal?(preview.shortfall, Decimal.new("0"))
+    end
+  end
+
   # User story (over-sell honesty):
   # As a maintainer entering more quantity than the open lots hold,
   # I want the preview to name the shortfall,

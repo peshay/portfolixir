@@ -763,7 +763,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
      socket
      |> assign(:transaction_form, params)
      |> assign(:form_errors, %{})
-     |> assign(:sell_preview, compute_sell_preview(params))}
+     |> assign(:sell_preview, compute_sell_preview(params, socket.assigns.editing_id))}
   end
 
   def handle_event("filter_changed", %{"filters" => filters}, socket) do
@@ -2324,14 +2324,20 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   # Computed on every form change once type=sell, a security and a positive
   # quantity are set; the price is optional (the ledger falls back to the
   # latest stored close). The entered price is read as the security's own
-  # currency — the same currency a bookable manual sell is priced in.
-  defp compute_sell_preview(%{"type" => "sell"} = params) do
+  # currency — the same currency a bookable manual sell is priced in. The
+  # ledger matches the sale on its own date (today while none is typed; a
+  # half-typed one previews nothing) and without the stored booking it
+  # corrects, so the preview is the trade the save leaves.
+  defp compute_sell_preview(%{"type" => "sell"} = params, editing_id) do
     with {:ok, security_id} <- LiveParam.fetch_id(params["security_id"]),
-         {:ok, quantity} <- parse_form_decimal(params["quantity"]) do
+         {:ok, quantity} <- parse_form_decimal(params["quantity"]),
+         {:ok, date} <- parse_sale_date(params["date"]) do
+      opts = [date: date, transaction_id: editing_id]
+
       opts =
         case parse_form_decimal(params["price"]) do
-          {:ok, price} -> [price: price]
-          _no_price -> []
+          {:ok, price} -> [{:price, price} | opts]
+          _no_price -> opts
         end
 
       Ledger.sell_consumption_preview(security_id, quantity, opts)
@@ -2340,7 +2346,10 @@ defmodule PortfolixirWeb.TransactionManagementLive do
     end
   end
 
-  defp compute_sell_preview(_params), do: nil
+  defp compute_sell_preview(_params, _editing_id), do: nil
+
+  defp parse_sale_date(blank) when blank in ["", nil], do: {:ok, nil}
+  defp parse_sale_date(value), do: BoundedDate.parse(value)
 
   # A finite decimal only (E25 S4, F17): `NaN` or `Infinity` typed into the
   # drawer is not a quantity, and would raise in the comparison below. Read by
@@ -3358,13 +3367,17 @@ defmodule PortfolixirWeb.TransactionManagementLive do
            on the ADR-0033 currency basis, so this panel and the
            trades surface cannot disagree. --%>
       <section
-        :if={not @cash? and @sell_preview && @sell_preview.lots != []}
+        :if={not @cash? and @sell_preview}
         id="sell-lot-preview"
         class="workspace-section"
         data-role="sell-lot-preview"
       >
         <h3><%= gettext("Lots consumed by this sale (FIFO)") %></h3>
-        <details class="metric-tooltip metric-tooltip--inline metric-tooltip--labelled" data-role="gross-gain-info">
+        <details
+          :if={@sell_preview.lots != []}
+          class="metric-tooltip metric-tooltip--inline metric-tooltip--labelled"
+          data-role="gross-gain-info"
+        >
           <summary aria-label={gettext("About the gross gain")}>ⓘ <%= gettext("Gross gain") %></summary>
           <p role="tooltip">
             <%= gettext(
@@ -3373,7 +3386,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
           </p>
         </details>
         <p
-          :if={@sell_preview.price_source == :quote}
+          :if={@sell_preview.lots != [] and @sell_preview.price_source == :quote}
           class="form-help"
           data-role="preview-price-hint"
         >
@@ -3384,7 +3397,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
         <%!-- #1369 (board 02 ①b): without a quote, the price the holdings
              value the position at, its source and date named. --%>
         <p
-          :if={@sell_preview.price_source == :trade}
+          :if={@sell_preview.lots != [] and @sell_preview.price_source == :trade}
           class="form-help"
           data-role="preview-price-hint"
         >
@@ -3393,7 +3406,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
             date: PortfolixirWeb.Format.date(@sell_preview.price_date)
           ) %>
         </p>
-        <div class="data-table-wrapper">
+        <div :if={@sell_preview.lots != []} class="data-table-wrapper">
           <table id="sell-lot-preview-table">
             <thead>
               <tr>

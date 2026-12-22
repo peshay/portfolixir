@@ -22,6 +22,8 @@ defmodule Portfolixir.Ledger do
 
   alias Ecto.Multi
   alias Portfolixir.Actor
+  alias Portfolixir.Catalog.QuoteAdjustment
+  alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Catalog.Security
   alias Portfolixir.Clock
   alias Portfolixir.DeltaCursor
@@ -1749,9 +1751,16 @@ defmodule Portfolixir.Ledger do
   Options: `:price` (Decimal, the intended sale price in the security's own
   currency — the same currency a bookable manual sell is priced in; falls
   back to the price the open lots read, `Valuation.price_points/2`: the
-  latest quote close, else the last own trade price, #1369),
-  `:latest_price` and `:fx_rates` (test injection, as in
-  `list_trades_for_security/2`).
+  latest quote close, else the last own trade price, #1369, in the shares of
+  the sale's day: a split effective after it is taken back out),
+  `:date` (the sale's date, today by default), `:transaction_id` (the stored
+  booking the sale corrects), `:latest_price` and `:fx_rates` (test
+  injection, as in `list_trades_for_security/2`).
+
+  The sale is matched at its own place in the replay order
+  (`Projection.replay_key/1`), as the matcher will meet it once it is
+  stored: only the bookings before it open and consume lots, and a booking
+  under correction is no part of its own match.
 
   Returns `%{security_id, requested_quantity, sell_price, price_source
   (:entered | :quote | :trade | nil), price_date (the quote's or the
@@ -1762,6 +1771,7 @@ defmodule Portfolixir.Ledger do
   def sell_consumption_preview(security_id, %Decimal{} = quantity, opts \\ [])
       when is_integer(security_id) do
     fx_rates = Keyword.get(opts, :fx_rates, %{})
+    sale_date = opts |> Keyword.get(:date) |> counting_day()
 
     # #1369: without an entered price, the price the holdings and the open
     # lots read, its source and date named.
@@ -1772,8 +1782,11 @@ defmodule Portfolixir.Ledger do
 
         _none ->
           case security_price_point(security_id, opts) do
-            %{price: %Decimal{}} = point -> point
-            _no_price -> @no_price_point
+            %{price: %Decimal{} = price} = point ->
+              %{point | price: in_shares_of(price, security_id, sale_date)}
+
+            _no_price ->
+              @no_price_point
           end
       end
 
@@ -1783,7 +1796,8 @@ defmodule Portfolixir.Ledger do
     open_lots =
       security_id
       |> list_transactions_for_security()
-      |> counts_as_of()
+      |> counts_as_of(sale_date)
+      |> before_sale(sale_date, Keyword.get(opts, :transaction_id))
       |> Enum.map(&transaction_for_matcher(&1, security_currency))
       |> TradeMatcher.match()
       |> Map.fetch!(:open_lots)
@@ -1803,6 +1817,21 @@ defmodule Portfolixir.Ledger do
       shortfall: shortfall
     }
   end
+
+  # The bookings a sale of `date` finds: those before it in the replay order,
+  # never the stored booking it corrects. A corrected booking keeps its id's
+  # place in its day; a sale not stored yet has none (nil) and comes after
+  # the whole day, as nil sorts after every number.
+  defp before_sale(rows, date, corrected_id) do
+    sale_key = Projection.replay_key(%{type: "sell", date: date, id: corrected_id})
+    Enum.filter(rows, &(&1.id != corrected_id and Projection.replay_key(&1) < sale_key))
+  end
+
+  # A served price is in today's shares (ADR-0028 §2), a sale's lots and
+  # quantity are in those of its day: the splits effective since are taken
+  # back out, as for a provider's back-adjusted close of that day.
+  defp in_shares_of(price, security_id, date),
+    do: QuoteAdjustment.raw_close(price, date, :provider_mirror, Quotes.split_events(security_id))
 
   # FIFO walk over the open lots: each tranche is a slice of a lot, priced
   # by decorating the slice exactly like an open lot — same math, same

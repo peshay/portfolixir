@@ -258,8 +258,16 @@ ihren gleitenden Durchschnitt, der Trades-Tab das FIFO-Matching). Lots
 werden first-in, first-out über alle Depots gematcht, wie in der
 Trades-Ansicht split-skaliert, und währungsübergreifende Tranchen tragen
 dieselbe Kurs-/Währungszerlegung wie die Bestände — oder einen ehrlichen
-Strich, wenn sie nicht ableitbar ist. Eine eingegebene Menge über den
-offenen Lots wird mit dem ungedeckten Fehlbetrag markiert.
+Strich, wenn sie nicht ableitbar ist. Es zählen die Lots, die **am Datum
+des Verkaufs** offen sind (heute, solange kein Datum getippt ist), nach den
+Buchungen davor: Ein nachgetragener Verkauf vor einem schon gespeicherten
+nimmt das ältere Lot. Beim Korrigieren eines gespeicherten Verkaufs bleibt
+dieser aus seinem eigenen Matching heraus, sodass die Vorschau die Lots
+nennt, die sein geschlossener Trade nach dem Speichern im Trades-Tab hat.
+Ein Verkauf mit Datum vor einem Split erscheint in den Stücken seines Tages:
+seine Lots und, solange kein Preis getippt ist, der gespeicherte Preis. Eine
+eingegebene Menge über den offenen Lots wird mit dem ungedeckten Fehlbetrag
+markiert, auch wenn am Datum kein Lot offen ist.
 
 #### Die Historie lesen
 

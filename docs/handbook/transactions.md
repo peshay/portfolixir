@@ -235,8 +235,15 @@ their moving-average basis, the trades tab keeps the FIFO matching). Lots
 are matched first-in, first-out across all depots, split-scaled like the
 trades view, and cross-currency tranches carry the same price/currency
 decomposition as the holdings — or an honest dash when it cannot be derived.
+The lots are those open **on the sale's own date** (today while no date is
+typed), after the bookings before it: a sale entered late, before one
+already stored, takes the older lot. While you correct a stored sell, that
+sell is left out of its own match, so the preview names the lots its closed
+trade has on the Trades tab once you save. A sale dated before a split is
+previewed in the shares of its day: its lots, and the stored price where
+none is typed.
 An entered quantity larger than the open lots is flagged with the uncovered
-shortfall.
+shortfall, also when no lot is open on the date.
 
 #### Reading the History
 
