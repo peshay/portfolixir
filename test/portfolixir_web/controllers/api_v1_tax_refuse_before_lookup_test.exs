@@ -151,14 +151,14 @@ defmodule PortfolixirWeb.ApiV1TaxRefuseBeforeLookupTest do
   # so that I correct my request instead of meeting a bare 500.
   #
   # Acceptance criteria:
-  # - A null jurisdiction and a null church_tax_liable answer 422 naming the
+  # - A null holder, jurisdiction or church_tax_liable answers 422 naming the
   #   field, on POST and on PATCH, of a stored profile that is liable and of
-  #   one that is not.
+  #   one that is not; an empty holder answers the same.
   # - A liability that could not be read is the only error: the rate beside it
   #   is not judged against a liability nobody sent.
   # - Nothing is stored, changed or journaled.
   # - Left out, both fields still take their defaults, DE and not liable.
-  test "a tax profile with a null jurisdiction or church_tax_liable answers 422 naming it" do
+  test "a tax profile with a null holder, jurisdiction or liability answers 422 naming it" do
     path = "/api/v1/tax/profiles"
     new = %{"holder" => "Guest", "valid_from" => "2026-01-01"}
 
@@ -170,6 +170,8 @@ defmodule PortfolixirWeb.ApiV1TaxRefuseBeforeLookupTest do
     blank = ["can't be blank"]
 
     refused = [
+      {"holder null", %{"holder" => nil}, %{"holder" => blank}},
+      {"holder empty", %{"holder" => ""}, %{"holder" => blank}},
       {"jurisdiction null", %{"jurisdiction" => nil}, %{"jurisdiction" => blank}},
       {"church_tax_liable null", %{"church_tax_liable" => nil}, %{"church_tax_liable" => blank}},
       {"church_tax_liable null beside a rate",
@@ -225,12 +227,13 @@ defmodule PortfolixirWeb.ApiV1TaxRefuseBeforeLookupTest do
   # Acceptance criteria:
   # - A null in any of the eleven amounts answers 422 naming it, on POST and
   #   on PATCH, alone and all at once.
+  # - A null or an empty holder or institution answers 422 naming it, on both.
   # - An amount or a rate that could not be read is the only error: the
   #   figure beside it is not judged against a value nobody sent.
   # - Nothing is stored, changed or journaled.
   # - Left out, an amount is still 0 on a new statement and kept on a
   #   correction.
-  test "a statement with a null amount answers 422 naming the amount" do
+  test "a statement with a null amount, holder or institution answers 422 naming it" do
     path = "/api/v1/tax/statement_snapshots"
     amounts = Enum.map(StatementSnapshot.money_fields(), &Atom.to_string/1)
     assert length(amounts) == 11
@@ -264,7 +267,12 @@ defmodule PortfolixirWeb.ApiV1TaxRefuseBeforeLookupTest do
        %{"church_tax_rate" => invalid}}
     ]
 
-    refused = nulls ++ beside
+    identity =
+      for key <- ["holder", "institution"],
+          {shape, value} <- [{"null", nil}, {"empty", ""}],
+          do: {"#{key} #{shape}", %{key => value}, %{key => blank}}
+
+    refused = nulls ++ identity ++ beside
 
     writes = [
       {"POST", :post, path, snapshot("Owner")["statement_snapshot"]},

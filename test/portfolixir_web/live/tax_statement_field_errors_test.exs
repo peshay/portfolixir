@@ -4,6 +4,7 @@ defmodule PortfolixirWeb.TaxStatementFieldErrorsTest do
   import ExUnit.CaptureLog, only: [with_log: 1]
   import Phoenix.LiveViewTest
 
+  alias Portfolixir.Actor
   alias Portfolixir.Tax
   alias Portfolixir.Tax.StatementSnapshot
   alias PortfolixirWeb.TaxLive
@@ -127,6 +128,47 @@ defmodule PortfolixirWeb.TaxStatementFieldErrorsTest do
     assert value.("note") == ["Synthetic note"]
     assert [holder] = value.("holder")
     assert String.starts_with?(holder, "Guest")
+  end
+
+  # User story:
+  # As the operator correcting a recorded statement,
+  # I want a bank left blank answered on the form,
+  # so that I fill the field in instead of losing the page.
+  #
+  # Acceptance criteria:
+  # - A correction whose bank is one space, which the browser's own required
+  #   check lets through, keeps the page alive and names the field in words.
+  # - The recorded statement is unchanged.
+  test "a correction with a blank bank is a field error on the form", %{conn: conn} do
+    Process.flag(:trap_exit, true)
+
+    {:ok, recorded} =
+      Tax.create_snapshot(
+        Actor.owner_ui(),
+        %{institution: "Sample Bank", holder: "Guest", tax_year: 2025, as_of: ~D[2025-12-31]},
+        today: ~D[2026-01-15]
+      )
+
+    {:ok, stored} = Tax.fetch_snapshot(recorded.id)
+
+    {:ok, view, _html} = live(conn, "/tax?holder=Guest&year=2025")
+    render_click(view, "edit_statement", %{"id" => to_string(stored.id)})
+
+    {refused, _log} =
+      with_log(fn ->
+        try do
+          view
+          |> form("#tax-statement-form", %{"statement" => %{"institution" => " "}})
+          |> render_submit()
+
+          note_text(view)
+        catch
+          :exit, {{reason, _stacktrace}, _call} -> {:page_stopped, reason}
+        end
+      end)
+
+    assert refused == "Institution: can't be blank"
+    assert Tax.list_snapshots(tax_year: 2025) == [stored]
   end
 
   test "every field the statement form can be refused on has a label, not its raw key" do

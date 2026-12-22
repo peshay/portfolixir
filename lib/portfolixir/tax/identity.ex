@@ -36,12 +36,17 @@ defmodule Portfolixir.Tax.Identity do
   only such characters becomes `""`, which the changesets' required check
   refuses as blank.
 
-  Only ever called from `update_change/3`, which runs after a successful cast —
-  a non-string never reaches here, it is already a changeset type error. A
+  From a changeset it is called by `update_change/3`, after a successful cast:
+  a value of another type never reaches here, it is already a changeset type
+  error, while a `nil` does, sent as a null or as an empty string over a
+  stored name. It stays `nil`, which the required check refuses as blank. A
   string that is not valid UTF-8 is returned unchanged for the text check to
   refuse.
   """
   @spec normalize(String.t()) :: String.t()
+  @spec normalize(nil) :: nil
+  def normalize(nil), do: nil
+
   def normalize(value) when is_binary(value) do
     if String.valid?(value) do
       value
