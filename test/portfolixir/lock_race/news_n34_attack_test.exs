@@ -98,11 +98,6 @@ defmodule Portfolixir.LockRace.NewsN34AttackTest do
 
   defp item_lock?(_metadata), do: false
 
-  defp securities_lock?(%{source: "securities", query: query}) when is_binary(query),
-    do: query =~ "FOR UPDATE"
-
-  defp securities_lock?(_metadata), do: false
-
   # User story (plan D-8 carry-forward 5, the order lens):
   # As the operator merging a security while my agent assigns one of its
   # news items by hand,
@@ -137,7 +132,7 @@ defmodule Portfolixir.LockRace.NewsN34AttackTest do
     {merged, assigned} =
       LockRace.race!(
         db,
-        {fn -> merge(w) end, &securities_lock?/1},
+        {fn -> merge(w) end, LockRace.locks?("securities")},
         fn -> News.assign_item(agent(), w.item.id, w.target.id) end
       )
 

@@ -105,11 +105,6 @@ defmodule Portfolixir.LockRace.NewsFetchMergeOrderTest do
 
   defp feed_lock?(_metadata), do: false
 
-  defp securities_lock?(%{source: "securities", query: query}) when is_binary(query),
-    do: query =~ "FOR UPDATE"
-
-  defp securities_lock?(_metadata), do: false
-
   # User story (#1457; ADR-0056 §4, D4; ADR-0050 §9):
   # As the operator merging a security while the fetcher stores the news of
   # its issuer feed,
@@ -169,7 +164,7 @@ defmodule Portfolixir.LockRace.NewsFetchMergeOrderTest do
       {merged, fetched} =
         LockRace.race!(
           db,
-          {fn -> merge(w) end, &securities_lock?/1},
+          {fn -> merge(w) end, LockRace.locks?("securities")},
           fn -> fetch(w.source_feed, item) end
         )
 
@@ -189,7 +184,7 @@ defmodule Portfolixir.LockRace.NewsFetchMergeOrderTest do
       {merged, fetched} =
         LockRace.race!(
           db,
-          {fn -> merge(w) end, &securities_lock?/1},
+          {fn -> merge(w) end, LockRace.locks?("securities")},
           fn -> fetch(w.target_feed, item) end
         )
 

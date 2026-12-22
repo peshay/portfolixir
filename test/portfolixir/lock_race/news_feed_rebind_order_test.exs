@@ -53,11 +53,6 @@ defmodule Portfolixir.LockRace.NewsFeedRebindOrderTest do
     })
   end
 
-  defp securities_lock?(%{source: "securities", query: query}) when is_binary(query),
-    do: query =~ "FOR UPDATE"
-
-  defp securities_lock?(_metadata), do: false
-
   defp feed_row_lock?(%{source: "news_feeds", query: query}) when is_binary(query),
     do: query =~ "FOR NO KEY UPDATE"
 
@@ -88,7 +83,7 @@ defmodule Portfolixir.LockRace.NewsFeedRebindOrderTest do
       {merged, rebound} =
         LockRace.race!(
           db,
-          {fn -> merge(source, target) end, &securities_lock?/1},
+          {fn -> merge(source, target) end, LockRace.locks?("securities")},
           fn -> News.put_feed(agent(), %{security_id: target.id}, id: feed.id) end
         )
 
@@ -111,7 +106,7 @@ defmodule Portfolixir.LockRace.NewsFeedRebindOrderTest do
       {merged, rebound} =
         LockRace.race!(
           db,
-          {fn -> merge(source, target) end, &securities_lock?/1},
+          {fn -> merge(source, target) end, LockRace.locks?("securities")},
           fn -> News.put_feed(agent(), %{security_id: third.id}, id: feed.id) end
         )
 
