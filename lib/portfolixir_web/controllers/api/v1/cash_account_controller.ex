@@ -102,7 +102,8 @@ defmodule PortfolixirWeb.Api.V1.CashAccountController do
   @doc """
   Records an absolute cash-balance snapshot for one account (ADR-0009): the
   current balance as of `date`, without mirroring every booking. Body:
-  `{"date": "2026-06-01", "amount": "4250.00"}` (`notes` optional).
+  `{"date": "2026-06-01", "amount": "4250.00"}` (`notes` optional). A refused
+  amount answers 422 on `errors.amount`.
   """
   def set_balance(conn, %{"id" => id} = params) do
     attrs = Map.take(params, ["date", "amount", "notes"])
@@ -116,7 +117,16 @@ defmodule PortfolixirWeb.Api.V1.CashAccountController do
     else
       nil -> not_found(conn)
       :error -> not_found(conn)
-      {:error, changeset} -> unprocessable(conn, JSON.errors(changeset))
+      {:error, changeset} -> unprocessable(conn, balance_errors(changeset))
+    end
+  end
+
+  # The snapshot is stored as a booking whose `gross_amount` is the body's
+  # `amount`: a refusal names the field the caller sends.
+  defp balance_errors(changeset) do
+    case changeset |> JSON.errors() |> Map.pop(:gross_amount) do
+      {nil, errors} -> errors
+      {messages, errors} -> Map.put(errors, :amount, messages)
     end
   end
 

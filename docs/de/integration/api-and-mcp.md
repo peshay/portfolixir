@@ -2907,7 +2907,9 @@ Beispiel-Antwort für Kurssynchronisierung:
   `balance_adjustment`-Transaktion und gibt sie zurück. Der Saldo verankert sich
   dann an diesem Betrag, und nur Buchungen mit einem Datum strikt nach dem Snapshot
   verändern ihn, sodass Geld zwischen eigenen Konten zu verschieben keine
-  Übertragungsbuchung braucht. Unbekannte Konten liefern `404 Not Found`.
+  Übertragungsbuchung braucht. Fehlt `amount`, ist es keine Dezimalzahl oder hat
+  es mehr als 14 Stellen vor dem Komma, antwortet die API mit `422` auf
+  `errors.amount`. Unbekannte Konten liefern `404 Not Found`.
 - `POST /api/v1/cash_accounts` legt ein Geldkonto mit einem `cash_account`-Objekt
   an. `portfolio_id` ist optional (ADR-0024): fehlt sie, wird das Konto an das
   deterministische interne Standard-Portfolio gebunden; eine explizite id

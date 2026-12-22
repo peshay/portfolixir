@@ -2654,7 +2654,9 @@ Example quote sync response:
   negative (an overdraft). It stores a `balance_adjustment` transaction and
   returns it. The balance then anchors to that amount and only bookings dated
   strictly after the snapshot change it, so moving money between own
-  accounts needs no transfer entry. Unknown accounts return `404 Not Found`.
+  accounts needs no transfer entry. An `amount` that is missing, no decimal or
+  longer than 14 digits before the decimal point answers `422` on
+  `errors.amount`. Unknown accounts return `404 Not Found`.
 - `POST /api/v1/cash_accounts` creates a cash account with a `cash_account`
   object. `portfolio_id` is optional (ADR-0024): when omitted, the account is
   bound to the deterministic internal default portfolio; an explicit id keeps

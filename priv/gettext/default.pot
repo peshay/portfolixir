@@ -9,7 +9,7 @@ msgid "Application navigation"
 msgstr ""
 
 #: lib/portfolixir_web/field_label.ex:85
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:339
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:340
 #, elixir-autogen
 msgid "Base currency"
 msgstr ""
@@ -21,7 +21,7 @@ msgstr ""
 
 #: lib/portfolixir_web/live/dashboard_live.ex:6005
 #: lib/portfolixir_web/live/journal/row.ex:188
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:343
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:344
 #: lib/portfolixir_web/live/portfolio_live.ex:2502
 #, elixir-autogen
 msgid "Cash accounts"
@@ -40,8 +40,8 @@ msgstr ""
 #: lib/portfolixir_web/live/portfolio_accounts/merge_dialog.ex:217
 #: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:118
 #: lib/portfolixir_web/live/portfolio_accounts/rename_dialog.ex:83
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:407
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:685
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:408
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:686
 #: lib/portfolixir_web/live/risk/policy_rule_dialog.ex:192
 #: lib/portfolixir_web/live/securities/logo_override_dialog.ex:60
 #: lib/portfolixir_web/live/securities/merge_dialog.ex:128
@@ -77,7 +77,7 @@ msgstr ""
 #: lib/portfolixir_web/live/income_live.ex:1404
 #: lib/portfolixir_web/live/income_live.ex:1477
 #: lib/portfolixir_web/live/portfolio_accounts/account_form_dialog.ex:162
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:120
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:121
 #: lib/portfolixir_web/live/securities/security_form_dialog.ex:442
 #: lib/portfolixir_web/live/securities_live.ex:5198
 #: lib/portfolixir_web/live/securities_live.ex:5228
@@ -101,7 +101,7 @@ msgstr ""
 #: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:547
 #: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:755
 #: lib/portfolixir_web/live/portfolio_accounts/merge_records.ex:267
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:425
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:426
 #: lib/portfolixir_web/live/securities/merge_preview.ex:711
 #: lib/portfolixir_web/live/securities/merge_preview.ex:789
 #: lib/portfolixir_web/live/securities/merge_preview.ex:960
@@ -120,7 +120,7 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard/widgets/positions.ex:267
 #: lib/portfolixir_web/live/journal/row.ex:94
 #: lib/portfolixir_web/live/portfolio_accounts/merge_records.ex:391
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1325
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1326
 #: lib/portfolixir_web/live/securities_live.ex:2436
 #: lib/portfolixir_web/live/securities_live.ex:3258
 #: lib/portfolixir_web/live/transaction_management_live.ex:2849
@@ -132,7 +132,7 @@ msgstr ""
 #: lib/portfolixir_web/live/imports_live.ex:375
 #: lib/portfolixir_web/live/imports_live.ex:1304
 #: lib/portfolixir_web/live/journal/row.ex:189
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:342
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:343
 #, elixir-autogen
 msgid "Depots"
 msgstr ""
@@ -247,8 +247,8 @@ msgstr ""
 #: lib/portfolixir_web/live/dashboard_live.ex:3209
 #: lib/portfolixir_web/live/new_dashboard_live.ex:298
 #: lib/portfolixir_web/live/portfolio_accounts/rename_dialog.ex:94
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:119
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:338
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:120
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:339
 #: lib/portfolixir_web/live/risk/crash_section.ex:438
 #: lib/portfolixir_web/live/risk/crash_section.ex:1100
 #: lib/portfolixir_web/live/risk/crash_section.ex:1215
@@ -1074,7 +1074,7 @@ msgstr ""
 #: lib/portfolixir_web/live/new_dashboard_live.ex:330
 #: lib/portfolixir_web/live/portfolio_accounts/merge_dialog.ex:217
 #: lib/portfolixir_web/live/portfolio_accounts/rename_dialog.ex:158
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:697
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:698
 #: lib/portfolixir_web/live/portfolio_live.ex:2240
 #: lib/portfolixir_web/live/risk/crash_section.ex:1391
 #: lib/portfolixir_web/live/risk/crash_section.ex:1456
@@ -1099,7 +1099,7 @@ msgid "Cancel"
 msgstr ""
 
 #: lib/portfolixir_web/live/delete_preview_dialog.ex:351
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:681
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:682
 #: lib/portfolixir_web/live/securities/row_context_menu.ex:229
 #, elixir-autogen, elixir-format
 msgid "Cannot delete"
@@ -1131,7 +1131,7 @@ msgstr ""
 #: lib/portfolixir_web/live/buckets_live.ex:586
 #: lib/portfolixir_web/live/classifications_live.ex:824
 #: lib/portfolixir_web/live/dashboard/period_menu.ex:443
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:658
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:659
 #: lib/portfolixir_web/live/risk/crash_section.ex:1246
 #: lib/portfolixir_web/live/risk/crash_section.ex:1315
 #: lib/portfolixir_web/live/securities/row_context_menu.ex:191
@@ -1168,7 +1168,7 @@ msgid "ISIN copied"
 msgstr ""
 
 #: lib/portfolixir_web/components/app_shell.ex:1248
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:606
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:607
 #, elixir-autogen, elixir-format
 msgid "Actions for %{row}"
 msgstr ""
@@ -1479,7 +1479,7 @@ msgid "Sell"
 msgstr ""
 
 #: lib/portfolixir_web/live/news_live.ex:378
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:341
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:342
 #: lib/portfolixir_web/live/securities/split_wizard_dialog.ex:278
 #: lib/portfolixir_web/live/securities/stories_tab.ex:105
 #: lib/portfolixir_web/live/securities_live.ex:1786
@@ -2043,17 +2043,18 @@ msgid "Account"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/cash_accounts.ex:85
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:128
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:439
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:992
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:129
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:440
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:993
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1686
 #: lib/portfolixir_web/live/transaction_management_live.ex:432
 #: lib/portfolixir_web/live/transaction_management_live.ex:572
 #, elixir-autogen
 msgid "Balance"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:456
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:505
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:457
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:506
 #, elixir-autogen
 msgid "Set balance"
 msgstr ""
@@ -2127,7 +2128,7 @@ msgstr ""
 msgid "Built-in classifications cannot be edited"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1017
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1018
 #, elixir-autogen, elixir-format
 msgid "Cash account updated"
 msgstr ""
@@ -2172,32 +2173,32 @@ msgstr ""
 msgid "Color"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1020
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1021
 #, elixir-autogen, elixir-format
 msgid "Could not update cash account"
 msgstr ""
 
 #: lib/portfolixir_web/field_label.ex:86
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:126
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:764
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:127
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:765
 #, elixir-autogen, elixir-format
 msgid "Liquidity role"
 msgstr ""
 
 #: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1125
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:769
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:770
 #, elixir-autogen, elixir-format
 msgid "Free cash"
 msgstr ""
 
 #: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1126
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:772
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:773
 #, elixir-autogen, elixir-format
 msgid "Credit line"
 msgstr ""
 
 #: lib/portfolixir_web/live/portfolio_accounts/merge_preview.ex:1127
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:775
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:776
 #, elixir-autogen, elixir-format
 msgid "Reserve"
 msgstr ""
@@ -2648,8 +2649,8 @@ msgid "Active view"
 msgstr ""
 
 #: lib/portfolixir_web/live/buckets_live.ex:245
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:863
 #: lib/portfolixir_web/live/portfolio_accounts_live.ex:864
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:865
 #, elixir-autogen, elixir-format
 msgid "Add bucket"
 msgstr ""
@@ -2685,8 +2686,8 @@ msgid "Bucket updated"
 msgstr ""
 
 #: lib/portfolixir_web/live/buckets_live.ex:209
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:130
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:826
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:131
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:827
 #: lib/portfolixir_web/live/securities_live.ex:3449
 #: lib/portfolixir_web/live/securities_live.ex:3489
 #, elixir-autogen, elixir-format
@@ -2791,7 +2792,7 @@ msgstr ""
 
 #: lib/portfolixir_web/live/buckets_live.ex:686
 #: lib/portfolixir_web/live/buckets_live.ex:850
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1475
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1476
 #: lib/portfolixir_web/live/securities_live.ex:6222
 #, elixir-autogen, elixir-format
 msgid "That bucket no longer exists. Refresh and try again."
@@ -2802,7 +2803,7 @@ msgstr ""
 msgid "The bucket could not be deleted. Nothing was changed."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1471
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1472
 #, elixir-autogen, elixir-format
 msgid "That account no longer exists. Refresh and try again."
 msgstr ""
@@ -3110,7 +3111,7 @@ msgstr ""
 #: lib/portfolixir_web/live/buckets_live.ex:314
 #: lib/portfolixir_web/live/imports_live.ex:3155
 #: lib/portfolixir_web/live/imports_live.ex:3181
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:85
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:86
 #, elixir-autogen, elixir-format
 msgid "Accounts & depots"
 msgstr ""
@@ -3127,7 +3128,7 @@ msgstr ""
 
 #: lib/portfolixir_web/components/app_shell.ex:609
 #: lib/portfolixir_web/live/journal/row.ex:70
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1660
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1661
 #, elixir-autogen, elixir-format
 msgid "Import"
 msgstr ""
@@ -3355,7 +3356,7 @@ msgstr ""
 msgid "the view's current bucket membership is applied to the whole history."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1659
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1660
 #, elixir-autogen, elixir-format
 msgid "API"
 msgstr ""
@@ -3379,7 +3380,7 @@ msgid "Create one cash account"
 msgstr ""
 
 #: lib/portfolixir_web/live/journal/row.ex:75
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:340
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:341
 #, elixir-autogen, elixir-format
 msgid "Created"
 msgstr ""
@@ -3389,17 +3390,17 @@ msgstr ""
 msgid "Delete this view's plan? The Wealth page falls back to actual-only for it."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:330
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:331
 #, elixir-autogen, elixir-format
 msgid "Internal compatibility records kept for the deprecated API surface. Grouping happens through buckets and views."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:327
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:328
 #, elixir-autogen, elixir-format
 msgid "Portfolio records (compatibility)"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1661
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1662
 #, elixir-autogen, elixir-format
 msgid "Seeded"
 msgstr ""
@@ -3409,7 +3410,7 @@ msgstr ""
 msgid "Setup counts"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1658
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1659
 #, elixir-autogen, elixir-format
 msgid "UI"
 msgstr ""
@@ -3451,7 +3452,7 @@ msgid "A standalone account for cash balances, e.g. a giro or call-money account
 msgstr ""
 
 #: lib/portfolixir_web/live/portfolio_accounts/account_form_dialog.ex:241
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:100
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:101
 #, elixir-autogen, elixir-format
 msgid "Add depot & account"
 msgstr ""
@@ -3460,8 +3461,8 @@ msgstr ""
 #: lib/portfolixir_web/live/journal/row.ex:93
 #: lib/portfolixir_web/live/portfolio_accounts/account_form_dialog.ex:135
 #: lib/portfolixir_web/live/portfolio_accounts/merge_records.ex:390
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:267
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1326
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:268
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1327
 #: lib/portfolixir_web/live/transaction_management_live.ex:2841
 #: lib/portfolixir_web/live/transaction_management_live.ex:2882
 #: lib/portfolixir_web/live/transaction_management_live.ex:3544
@@ -3489,7 +3490,7 @@ msgstr ""
 msgid "Create depot & account"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:916
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:917
 #, elixir-autogen, elixir-format
 msgid "Create tag"
 msgstr ""
@@ -3514,12 +3515,12 @@ msgstr ""
 msgid "Depot with cash account"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:92
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:93
 #, elixir-autogen, elixir-format
 msgid "Depots and cash accounts"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:86
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:87
 #, elixir-autogen, elixir-format
 msgid "Depots, cash accounts, and their buckets"
 msgstr ""
@@ -3539,8 +3540,8 @@ msgstr ""
 msgid "New depot with cash account"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:913
 #: lib/portfolixir_web/live/portfolio_accounts_live.ex:914
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:915
 #, elixir-autogen, elixir-format
 msgid "New tag"
 msgstr ""
@@ -3550,7 +3551,7 @@ msgstr ""
 msgid "New tag (optional)"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:252
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:253
 #, elixir-autogen, elixir-format
 msgid "No cash account linked"
 msgstr ""
@@ -3560,13 +3561,13 @@ msgstr ""
 msgid "Only one scope bucket per account — pick at most one."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1466
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1467
 #, elixir-autogen, elixir-format
 msgid "Only one scope bucket per account — remove its current scope bucket first."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:945
 #: lib/portfolixir_web/live/portfolio_accounts_live.ex:946
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:947
 #, elixir-autogen, elixir-format
 msgid "Remove bucket %{name}"
 msgstr ""
@@ -3688,7 +3689,7 @@ msgid "September"
 msgstr ""
 
 #: lib/portfolixir_web/live/portfolio_accounts/account_form_dialog.ex:324
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1184
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1185
 #, elixir-autogen, elixir-format
 msgid "That name belongs to a scope bucket — pick a different tag name."
 msgstr ""
@@ -3714,22 +3715,22 @@ msgstr ""
 msgid "matches no accounts"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1631
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1632
 #, elixir-autogen, elixir-format
 msgid "Applies to depot and cash account"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:633
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:634
 #, elixir-autogen, elixir-format
 msgid "Tag separately"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:170
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:171
 #, elixir-autogen, elixir-format
 msgid "Tags apply to depot & cash"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:240
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:241
 #, elixir-autogen, elixir-format
 msgid "shared — managed above"
 msgstr ""
@@ -3900,7 +3901,7 @@ msgstr ""
 #: lib/portfolixir_web/live/buckets_live.ex:571
 #: lib/portfolixir_web/live/classifications_live.ex:1454
 #: lib/portfolixir_web/live/portfolio_accounts/rename_dialog.ex:161
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:620
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:621
 #: lib/portfolixir_web/live/risk/crash_section.ex:1281
 #, elixir-autogen, elixir-format
 msgid "Rename"
@@ -4843,7 +4844,7 @@ msgstr ""
 msgid "Draft — the Wealth page keeps following the active plan until this one is activated."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:112
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:113
 #, elixir-autogen, elixir-format
 msgid "No accounts yet — add a first depot and cash account."
 msgstr ""
@@ -4873,7 +4874,7 @@ msgstr ""
 msgid "Search, filter and curate the investable universe."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:452
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:453
 #, elixir-autogen, elixir-format
 msgid "State the balance the bank shows; only later bookings adjust it."
 msgstr ""
@@ -5077,12 +5078,12 @@ msgstr ""
 msgid "Custom range…"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:455
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:456
 #, elixir-autogen, elixir-format
 msgid "Saving…"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:400
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:401
 #, elixir-autogen, elixir-format
 msgid "Set balance — %{name}"
 msgstr ""
@@ -6360,7 +6361,7 @@ msgid "About snapshots"
 msgstr ""
 
 #: lib/portfolixir_web/live/dashboard/widgets/snapshot_list.ex:90
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:136
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:137
 #: lib/portfolixir_web/live/risk/crash_section.ex:1107
 #: lib/portfolixir_web/live/risk/crash_section.ex:1218
 #: lib/portfolixir_web/live/transaction_management_live.ex:438
@@ -6487,7 +6488,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: lib/portfolixir_web/live/buckets_live.ex:211
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:734
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:735
 #, elixir-autogen, elixir-format
 msgid "About buckets"
 msgstr ""
@@ -6995,17 +6996,17 @@ msgstr ""
 msgid "Open"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1633
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1634
 #, elixir-autogen, elixir-format
 msgid "Applies to the cash account"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1632
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1633
 #, elixir-autogen, elixir-format
 msgid "Applies to the depot"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:829
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:830
 #, elixir-autogen, elixir-format
 msgid "No bucket"
 msgstr ""
@@ -7369,14 +7370,14 @@ msgid_plural "highest of %{count} pairs · 1 year"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:854
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:855
 #, elixir-autogen, elixir-format
 msgid "+%{count} more"
 msgid_plural "+%{count} more"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:851
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:852
 #, elixir-autogen, elixir-format
 msgid "Show fewer"
 msgstr ""
@@ -8026,61 +8027,61 @@ msgstr ""
 msgid "drift against the allocated portion"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:529
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:530
 #, elixir-autogen, elixir-format
 msgid "former: %{name}"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:555
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:556
 #, elixir-autogen, elixir-format
 msgid "merged from %{name} · %{date}"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:645
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:700
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:646
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:701
 #: lib/portfolixir_web/live/securities/row_context_menu.ex:172
 #: lib/portfolixir_web/live/securities/row_context_menu.ex:286
 #, elixir-autogen, elixir-format
 msgid "Merge into…"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1349
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1350
 #, elixir-autogen, elixir-format
 msgid "Delete “%{name}”? The account has no bookings and no linked depot."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1356
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1357
 #, elixir-autogen, elixir-format
 msgid "Delete “%{name}”? The depot has no bookings."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1360
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1361
 #, elixir-autogen, elixir-format
 msgid "Its bucket assignments are removed with it."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1381
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1382
 #: lib/portfolixir_web/reference_counts.ex:57
 #, elixir-autogen, elixir-format
 msgid "%{first} and %{second}"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1382
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1383
 #, elixir-autogen, elixir-format
 msgid "references"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1385
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1386
 #, elixir-autogen, elixir-format
 msgid "“%{name}” still has %{references} — merge it first."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1392
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1393
 #, elixir-autogen, elixir-format
 msgid "A merge moves the bookings and the depot into an account of the same currency, liquidity role and buckets; the name stays there as a former name."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1398
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1399
 #, elixir-autogen, elixir-format
 msgid "A merge moves the bookings into a depot with the same default buckets; the name stays there as a former name."
 msgstr ""
@@ -8556,7 +8557,7 @@ msgstr ""
 #: lib/portfolixir_web/live/imports_live.ex:2503
 #: lib/portfolixir_web/live/imports_live.ex:3820
 #: lib/portfolixir_web/live/portfolio_accounts/merge_dialog.ex:510
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1367
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1368
 #: lib/portfolixir_web/live/securities/merge_dialog.ex:658
 #: lib/portfolixir_web/live/securities/merge_preview.ex:158
 #: lib/portfolixir_web/reference_counts.ex:71
@@ -8566,7 +8567,7 @@ msgid_plural "%{count} bookings"
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1369
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1370
 #, elixir-autogen, elixir-format
 msgid "%{count} linked depot (%{names})"
 msgid_plural "%{count} linked depots (%{names})"
@@ -9861,7 +9862,7 @@ msgstr ""
 msgid "The file is not valid JSON. Remedy: export it again from Portfolio Performance."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1288
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1289
 #: lib/portfolixir_web/live/securities_live.ex:7795
 #, elixir-autogen, elixir-format
 msgid "%{name} changed while it was being deleted; nothing was deleted. Try again."
@@ -11674,12 +11675,12 @@ msgstr ""
 msgid "A split with a different ratio is already booked for this security on this date. Booking will be rejected, and the preview shows no quantity after it — delete the existing event first if it is wrong."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:733
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:734
 #, elixir-autogen, elixir-format
 msgid "About the liquidity role"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:744
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:745
 #, elixir-autogen, elixir-format
 msgid "Buckets — tags on depots and cash accounts. A view picks buckets and narrows every figure to their accounts; an account can carry several."
 msgstr ""
@@ -11706,7 +11707,7 @@ msgid_plural "Last known: %{ttwror}% year to date — %{count} bookings through 
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:738
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:739
 #, elixir-autogen, elixir-format
 msgid "Liquidity role — how a cash account counts: free cash enters the cash quote; reserve and credit line do not."
 msgstr ""
@@ -11828,7 +11829,7 @@ msgstr ""
 msgid "Booking note saved"
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:493
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:494
 #, elixir-autogen, elixir-format
 msgid "last booking %{date}"
 msgstr ""
@@ -12254,17 +12255,17 @@ msgstr ""
 msgid "That transaction changed while it was being saved, so nothing was saved. Try again."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1332
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1333
 #, elixir-autogen, elixir-format
 msgid "Delete “%{name}”? If the account still has bookings or a linked depot, the deletion is refused and nothing changes."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1339
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1340
 #, elixir-autogen, elixir-format
 msgid "Delete “%{name}”? If the depot still has bookings, the deletion is refused and nothing changes."
 msgstr ""
 
-#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1279
+#: lib/portfolixir_web/live/portfolio_accounts_live.ex:1280
 #, elixir-autogen, elixir-format
 msgid "“%{name}” deleted."
 msgstr ""
