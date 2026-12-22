@@ -81,6 +81,27 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
 
     # --- C-32 end ---
 
+    # --- C-31 begin ---
+    # Test review C-31: the risk read's note names the HHI's own scale.
+    assert newest["summary"] =~ "Test review C-31: the risk read's note"
+
+    assert [risk_scale] =
+             Enum.filter(
+               newest["parameters"],
+               &String.starts_with?(
+                 &1,
+                 "GET /api/v1/portfolios/:portfolio_id/risk (portfolixir.portfolios.risk, whose"
+               )
+             )
+
+    for part <- [
+          "Weights and caps are on a 0-100 percentage scale, the HHI on 0-10000",
+          "hhi.value, its band and hhi_bands are on 0-10000 as before"
+        ],
+        do: assert(risk_scale =~ part, part)
+
+    # --- C-31 end ---
+
     # Sprint 42's second PR (version 41), found by version from the
     # corrections after it on: the catalogue lists four kinds more, the group
     # „Steuern“ and the starters' templates (ADR-0062, amendments of

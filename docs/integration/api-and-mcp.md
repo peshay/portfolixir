@@ -4787,8 +4787,9 @@ church tax withheld at a zero church-tax rate.
   lens** for one portfolio over the **steerable basis** (the valued positions,
   scoped by the active `view`, the same
   basis the allocation drift uses). A security held across several depots is
-  merged into one single-name exposure. Weights, caps and the HHI are all on a
-  **0-100 percentage scale** (Decimal strings, full precision, no rounding):
+  merged into one single-name exposure. Weights and caps are on a
+  **0-100 percentage scale**, the HHI on **0-10000** (Decimal strings, full
+  precision, no rounding):
   - `steerable_basis` is the basis the weights are a share of, and
     `base_currency` the portfolio's base currency.
   - `top_holdings` is the largest single-name exposures, largest first, default

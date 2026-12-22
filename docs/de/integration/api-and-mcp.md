@@ -5061,9 +5061,9 @@ Beispiel-Payloads für Konten:
   Gesamtwert der bewerteten Positionen, eingeschränkt durch die aktive `view` —
   dieselbe Basis wie
   die Allocation-Drift). Ein über mehrere Depots gehaltenes Wertpapier wird zu
-  einer Einzeltitel-Position zusammengeführt. Gewichte, Caps und der HHI liegen
-  alle auf einer **0-100-Prozentskala** (Decimal-Strings, volle Präzision, keine
-  Rundung):
+  einer Einzeltitel-Position zusammengeführt. Gewichte und Caps liegen auf
+  einer **0-100-Prozentskala**, der HHI auf **0-10000** (Decimal-Strings, volle
+  Präzision, keine Rundung):
   - `steerable_basis` ist die Basis, deren Anteil die Gewichte sind, und
     `base_currency` die Basiswährung des Portfolios.
   - `top_holdings` sind die größten Einzeltitel-Positionen, größte zuerst,

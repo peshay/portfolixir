@@ -104,6 +104,51 @@ defmodule PortfolixirWeb.ApiV1RiskTest do
     assert data["asset_class_violations"] == []
   end
 
+  # User story (test review C-31):
+  # As the agent reading how concentrated a portfolio is,
+  # I want the read's note to name the scale of each figure beside it,
+  # so that an HHI of 5200 is not read against a scale that ends at 100.
+  #
+  # Acceptance criteria:
+  # - One holding is a weight of 100 and an HHI of 10000; 60 and 40 are an
+  #   HHI of 5200.
+  # - risk_note puts the weights and caps on 0-100 and the HHI on 0-10000,
+  #   the same words whatever the portfolio holds.
+  test "risk_note names the scale of the weights and that of the HHI", %{conn: conn} do
+    note =
+      "Weights and caps are on a 0-100 percentage scale, the HHI on 0-10000, over the " <>
+        "steerable basis"
+
+    world = base_world()
+    first = equity!("First Stock", "ONE")
+    second = equity!("Second Stock", "TWO")
+    deposit!(world, "2000", ~D[2026-01-01])
+
+    read = fn ->
+      conn
+      |> api_conn()
+      |> get("/api/v1/portfolios/#{world.portfolio.id}/risk")
+      |> json_response(200)
+      |> Map.fetch!("data")
+    end
+
+    buy!(world, first, quantity: "6", price: "100")
+    quote!(first, "100")
+    one = read.()
+
+    assert Enum.map(one["top_holdings"], & &1["weight"]) == ["100"]
+    assert one["hhi"] == %{"value" => "10000", "band" => "concentrated"}
+    assert String.starts_with?(one["risk_note"], note), one["risk_note"]
+
+    buy!(world, second, quantity: "4", price: "100")
+    quote!(second, "100")
+    two = read.()
+
+    assert Enum.map(two["top_holdings"], & &1["weight"]) == ["60", "40"]
+    assert two["hhi"] == %{"value" => "5200", "band" => "concentrated"}
+    assert two["risk_note"] == one["risk_note"]
+  end
+
   test "returns asset-class cap violations when caps are requested", %{conn: conn} do
     world = risk_world()
 
