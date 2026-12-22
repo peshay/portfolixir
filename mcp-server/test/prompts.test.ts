@@ -424,6 +424,8 @@ describe("the companion's prompts", () => {
   // - A transfer row names both sides, filled: in the CSV (Umbuchung
   //   (Ausgang) and Umbuchung (Wertpapier)) and in JSON v1 (otherAccount,
   //   otherPortfolio). A Kauf or Verkauf names its Gegenkonto.
+  // - Every CSV row names its Konto; a JSON v1 row names the account and the
+  //   portfolio its kind books on, and the prompt says which kinds need which.
   // - The prompt never calls one account on both sides a refusal: the
   //   preview takes such a transfer and the apply skips it as an internal
   //   transfer (ADR-0050 §5).
@@ -439,6 +441,11 @@ describe("the companion's prompts", () => {
     );
     assert.doesNotMatch(text, /never the same account/);
     assert.match(text, /a Kauf or Verkauf without a Gegenkonto is refused/);
+    assert.match(text, /every row needs its Konto filled/);
+    assert.match(
+      text,
+      /a row without the account or the portfolio it books on is refused: every type but the three share movements needs its account, and PURCHASE, SALE and the three share movements need their portfolio;/
+    );
     assert.match(
       text,
       /otherAccount \(where a CASH_TRANSFER's money arrives\), otherPortfolio \(where a SECURITY_TRANSFER's shares arrive\); a transfer without its other side is refused/

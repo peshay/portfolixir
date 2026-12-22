@@ -681,6 +681,49 @@ defmodule Portfolixir.Imports.PortfolioPerformance do
   def missing_date_message, do: gettext("no date — row not imported")
 
   @doc """
+  The row message for a booking of `kind` whose row names no account to book
+  it on (#1044): a CSV row with a blank `Konto`, a JSON row without its
+  `account`. A transfer reads "transfer" whether it moves cash or shares, as
+  the message for its missing counter account does.
+  """
+  @spec no_account_message(String.t()) :: String.t()
+  def no_account_message("buy"),
+    do: gettext("buy without an account — row not imported")
+
+  def no_account_message("sell"),
+    do: gettext("sell without an account — row not imported")
+
+  def no_account_message("dividend"),
+    do: gettext("dividend without an account — row not imported")
+
+  def no_account_message("interest"),
+    do: gettext("interest without an account — row not imported")
+
+  def no_account_message("deposit"),
+    do: gettext("deposit without an account — row not imported")
+
+  def no_account_message("removal"),
+    do: gettext("removal without an account — row not imported")
+
+  def no_account_message("fee"),
+    do: gettext("fee without an account — row not imported")
+
+  def no_account_message("tax"),
+    do: gettext("tax without an account — row not imported")
+
+  def no_account_message("tax_refund"),
+    do: gettext("tax refund without an account — row not imported")
+
+  def no_account_message("inbound_delivery"),
+    do: gettext("inbound delivery without an account — row not imported")
+
+  def no_account_message("outbound_delivery"),
+    do: gettext("outbound delivery without an account — row not imported")
+
+  def no_account_message(kind) when kind in ~w(cash_transfer security_transfer),
+    do: gettext("transfer without an account — row not imported")
+
+  @doc """
   A value from the file as a message names it: cut at 40 characters, the cut
   marked "…", every character the operator could not see spelled
   `[U+XXXX]` — the form `currency_message/2` uses. The Imports page names an

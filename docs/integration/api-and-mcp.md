@@ -6380,11 +6380,12 @@ executes them, and nothing places, proposes or sizes a trade.
   `Gegenkonto` per type, the EUR-only rule, and the JSON v1 variant for other
   currencies and for ISINs, with one synthetic example of each that a test
   takes through the real Imports page. It names the rows the preview refuses:
-  a transfer without both sides, a trade without its cash account, a CSV
-  number in any notation but the German one (a dot only between groups of
-  three digits, the first not starting with 0, a comma before the decimals:
-  `1.5`, `12.34`, `1,234.56` and `0.125` are refused, #1491), an ISIN without a valid check digit, and, in JSON
-  v1, a currency other than those the security dialog offers. It binds the
+  a transfer without both sides, a trade without its cash account, any row
+  without the account or depot it books on, a CSV number in any notation but
+  the German one (a dot only between groups of three digits, the first not
+  starting with 0, a comma before the decimals: `1.5`, `12.34`, `1,234.56`
+  and `0.125` are refused, #1491), an ISIN without a valid check digit, and,
+  in JSON v1, a currency other than those the security dialog offers. It binds the
   agent: no broker sync, no network call and no model call, synthetic examples
   only, and booking the converted rows one by one through
   `portfolixir.transactions.create` is not a substitute, because it skips the

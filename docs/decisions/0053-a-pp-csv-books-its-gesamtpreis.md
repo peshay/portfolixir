@@ -1137,6 +1137,29 @@ No booking that was correct changes, nothing is written, and no API or MCP
 surface changes: the import is an operator action, its preview without an
 `/api/v1` route or a tool (ADR-0029; the amendment of 2026-10-09).
 
+## Note (2026-12-22): the refusal list gains every row without its account or depot
+
+A note, not an amendment (the test review, C-11). The list named a transfer
+without one of its sides (#1044) and a CSV buy or sell without its
+`Gegenkonto`. Every other row that named no account or depot its kind books
+on previewed clean, and the apply then refused the whole file on "Cash
+account can't be blank".
+
+- **The refusal.** Such a row is now refused at the preview, and the rest of
+  the file previews and books. What a kind books on is what the ledger
+  requires of it (`Ledger.Transaction`). A CSV row needs its `Konto`, the
+  depot of a buy, a sell or a delivery and the cash account of any other
+  row: "deposit without an account — row not imported" ("Einlage ohne Konto
+  — Zeile nicht übernommen"), each kind in its own words. A JSON v1 row that
+  moves cash needs its `account` and reads the same; a trade or a delivery
+  needs its `portfolio`, "buy without a depot — row not imported"; a
+  security transfer without its `portfolio` reads "transfer without an
+  account", as the CSV's does.
+- **Its place** is that of a transfer without its other side, before a kind
+  that books on a security without one (#1305) and before `row_error/1`.
+- **No hash changes:** the ledger refuses such a booking, so no such row was
+  ever stored. A name the ledger does not ask for, a dividend's depot or a
+  delivery's account, may still be missing.
 
 ## References
 

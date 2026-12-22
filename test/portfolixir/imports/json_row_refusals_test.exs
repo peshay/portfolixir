@@ -161,6 +161,53 @@ defmodule Portfolixir.Imports.JsonRowRefusalsTest do
     assert Decimal.equal?(balance, Decimal.new("887.50"))
   end
 
+  # User story (#1044, every other kind):
+  # As the operator dropping a JSON v1 file a converter wrote,
+  # I want a row that names no account or no depot its kind books on named
+  # as that row's error,
+  # so that the confirm books the rest of the file instead of refusing all of
+  # it on "Cash account can't be blank".
+  #
+  # Acceptance criteria:
+  # - Of a deposit of 1000.00, a purchase of 10 Arbolia Inc. for 100.00 and
+  #   one row of every kind without the `account` or the `portfolio` it books
+  #   on, the deposit and the purchase book, Test-Cash ends at 900.00, and
+  #   each other row is a row error.
+  # - The apply skips nothing: every row it is given books.
+  test "a row that names no account or depot its kind books on leaves the rest to book" do
+    purchase =
+      ~s({"type": "PURCHASE", "account": "Test-Cash", "portfolio": "Test-Depot",
+        "date": "2025-03-02", "currency": "EUR", "amount": "100.00", "shares": "10",
+        #{@arbolia}})
+
+    incomplete = fn type, names ->
+      ~s({"type": "#{type}", #{names}, "date": "2025-03-04", "currency": "EUR",
+        "amount": "12.50", "shares": "1", #{@arbolia}})
+    end
+
+    without_account =
+      for type <- ~w(PURCHASE SALE DIVIDEND INTEREST DEPOSIT REMOVAL FEE TAX TAX_REFUND
+                     CASH_TRANSFER),
+          do: incomplete.(type, ~s("portfolio": "Test-Depot", "otherAccount": "Test-Savings"))
+
+    without_depot =
+      for type <- ~w(PURCHASE SALE INBOUND_DELIVERY OUTBOUND_DELIVERY SECURITY_TRANSFER),
+          do: incomplete.(type, ~s("account": "Test-Cash", "otherPortfolio": "Depot-2"))
+
+    preview = parse!([@deposit, purchase] ++ without_account ++ without_depot)
+
+    assert Enum.map(preview.entries, & &1.kind) == ~w(deposit buy)
+    assert Enum.map(preview.errors, & &1.row) == Enum.to_list(3..17)
+
+    portfolio = target("No account")
+    assert {:ok, result} = Imports.apply(preview, %{portfolio_id: portfolio.id})
+    assert result.skipped_entries == []
+
+    assert [cash] = Portfolios.list_cash_accounts_for_portfolio(portfolio.id)
+    balance = Ledger.cash_balances(portfolio_id: portfolio.id) |> Map.fetch!(cash.id)
+    assert Decimal.equal?(balance, Decimal.new("900.00"))
+  end
+
   # User story (#1307):
   # As the operator dropping a Portfolio Performance JSON export,
   # I want a cash row with a negative `amount` named at the preview with

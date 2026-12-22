@@ -1147,6 +1147,10 @@ defmodule Portfolixir.Imports.PortfolioPerformance.CsvParserTest do
   #   error "buy without a counter account — row not imported" / "sell
   #   without a counter account — row not imported" ("Kauf ohne Gegenkonto —
   #   Zeile nicht übernommen" / "Verkauf ohne Gegenkonto — …").
+  # - A row of any other kind with a blank Konto, and a Kauf or a Verkauf with
+  #   its Gegenkonto but a blank Konto, its depot, is the row error "deposit
+  #   without an account — row not imported" ("Einlage ohne Konto — Zeile
+  #   nicht übernommen"), each kind in its own words.
   # - The other rows preview.
   describe "parse/2 a row that names no account to book on (#1044)" do
     test "a transfer with a blank Konto is a row error, either side, cash or security" do
@@ -1209,6 +1213,42 @@ defmodule Portfolixir.Imports.PortfolioPerformance.CsvParserTest do
              ]
 
       assert Enum.map(preview.entries, & &1.source_row) == [4]
+    end
+
+    # Each row is complete but for its Konto, so nothing else refuses it.
+    @without_konto [
+      {"Kauf;Example Fund;10;150,00;1.500,00;;;1.500,00;;Cash-A;;", "buy", "Kauf"},
+      {"Verkauf;Example Fund;5;160,00;800,00;;;800,00;  ;Cash-A;;", "sell", "Verkauf"},
+      {"Dividende;Example Fund;10;;12,50;;;12,50;;;;", "dividend", "Dividende"},
+      {"Zinsen;;;;2,00;;;2,00;;;;", "interest", "Zinsen"},
+      {"Einlage;;;;250,00;;;250,00;;;;", "deposit", "Einlage"},
+      {"Entnahme;;;;25,00;;;25,00;  ;;;", "removal", "Entnahme"},
+      {"Gebühren;;;;5,00;;;5,00;;;;", "fee", "Gebühren"},
+      {"Steuern;;;;3,00;;;3,00;;;;", "tax", "Steuern"},
+      {"Steuerrückerstattung;;;;1,50;;;1,50;;;;", "tax refund", "Steuererstattung"},
+      {"Einlieferung;Example Fund;2;20,00;40,00;;;40,00;;;;", "inbound delivery", "Einlieferung"},
+      {"Auslieferung;Example Fund;2;20,00;40,00;;;40,00;;;;", "outbound delivery", "Auslieferung"}
+    ]
+
+    for {row, kind, german} <- @without_konto do
+      test "#{kind} with a blank Konto: a row error, and the deposit beside it previews" do
+        file = """
+        2024-08-01 00:00:00;Einlage;;;;500,00;;;500,00;Cash-A;;;
+        2024-08-02 00:00:00;#{unquote(row)}
+        """
+
+        assert %Preview{entries: [deposit], errors: errors} = transfers(file)
+        assert {deposit.kind, deposit.source_row} == {"deposit", 2}
+
+        assert errors == [
+                 %{row: 3, message: "#{unquote(kind)} without an account — row not imported"}
+               ]
+
+        Gettext.put_locale(PortfolixirWeb.Gettext, "de")
+
+        assert [%{message: message}] = transfers(file).errors
+        assert message == "#{unquote(german)} ohne Konto — Zeile nicht übernommen"
+      end
     end
 
     test "names each row in German" do

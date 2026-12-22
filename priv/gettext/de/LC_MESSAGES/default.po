@@ -4331,62 +4331,62 @@ msgstr "Unplausibles Datum %{date} (vor 1900) — die Buchung in der Quelle korr
 msgid "implausible date %{date} (after %{latest}) — fix the booking in the source and re-import"
 msgstr "Unplausibles Datum %{date} (nach %{latest}) — die Buchung in der Quelle korrigieren und erneut importieren"
 
-#: lib/portfolixir/imports/portfolio_performance.ex:854
+#: lib/portfolixir/imports/portfolio_performance.ex:897
 #, elixir-autogen, elixir-format
 msgid "security name"
 msgstr "Wertpapiername"
 
-#: lib/portfolixir/imports/portfolio_performance.ex:855
+#: lib/portfolixir/imports/portfolio_performance.ex:898
 #, elixir-autogen, elixir-format
 msgid "security ISIN"
 msgstr "ISIN des Wertpapiers"
 
-#: lib/portfolixir/imports/portfolio_performance.ex:856
+#: lib/portfolixir/imports/portfolio_performance.ex:899
 #, elixir-autogen, elixir-format
 msgid "security WKN"
 msgstr "WKN des Wertpapiers"
 
-#: lib/portfolixir/imports/portfolio_performance.ex:857
+#: lib/portfolixir/imports/portfolio_performance.ex:900
 #, elixir-autogen, elixir-format
 msgid "security ticker"
 msgstr "Ticker des Wertpapiers"
 
-#: lib/portfolixir/imports/portfolio_performance.ex:858
+#: lib/portfolixir/imports/portfolio_performance.ex:901
 #, elixir-autogen, elixir-format
 msgid "portfolio"
 msgstr "Depot"
 
-#: lib/portfolixir/imports/portfolio_performance.ex:859
+#: lib/portfolixir/imports/portfolio_performance.ex:902
 #, elixir-autogen, elixir-format
 msgid "account"
 msgstr "Konto"
 
-#: lib/portfolixir/imports/portfolio_performance.ex:860
+#: lib/portfolixir/imports/portfolio_performance.ex:903
 #, elixir-autogen, elixir-format
 msgid "counter portfolio"
 msgstr "Gegendepot"
 
-#: lib/portfolixir/imports/portfolio_performance.ex:861
+#: lib/portfolixir/imports/portfolio_performance.ex:904
 #, elixir-autogen, elixir-format
 msgid "counter account"
 msgstr "Gegenkonto"
 
-#: lib/portfolixir/imports/portfolio_performance.ex:862
+#: lib/portfolixir/imports/portfolio_performance.ex:905
 #, elixir-autogen, elixir-format
 msgid "note"
 msgstr "Notiz"
 
-#: lib/portfolixir/imports/portfolio_performance.ex:886
+#: lib/portfolixir/imports/portfolio_performance.ex:929
 #, elixir-autogen, elixir-format
 msgid "%{field} is longer than %{count} characters"
 msgstr "%{field} ist länger als %{count} Zeichen"
 
-#: lib/portfolixir/imports/portfolio_performance.ex:889
+#: lib/portfolixir/imports/portfolio_performance.ex:932
 #, elixir-autogen, elixir-format
 msgid "%{field} contains a control character"
 msgstr "%{field} enthält ein Steuerzeichen"
 
-#: lib/portfolixir/imports/portfolio_performance.ex:892
+#: lib/portfolixir/imports/portfolio_performance.ex:935
 #, elixir-autogen, elixir-format
 msgid "%{field} is not valid UTF-8 text"
 msgstr "%{field} ist kein gültiger UTF-8-Text"
@@ -7946,7 +7946,7 @@ msgstr "Der neue Name gilt für die Regel mit allen Versionen."
 msgid "The file is not UTF-8 encoded. Remedy: export it again from Portfolio Performance and drop the file without saving it in a spreadsheet first."
 msgstr "Die Datei ist nicht in UTF-8 kodiert. Abhilfe: in Portfolio Performance neu exportieren und die Datei ablegen, ohne sie vorher in einer Tabellenkalkulation zu speichern."
 
-#: lib/portfolixir/imports/portfolio_performance.ex:835
+#: lib/portfolixir/imports/portfolio_performance.ex:878
 #, elixir-autogen, elixir-format
 msgid "security without a name and without an ISIN — row not imported"
 msgstr "Wertpapier ohne Name und ohne ISIN — Zeile nicht übernommen"
@@ -7966,47 +7966,47 @@ msgstr "Die Datei ergibt %{n} Einträge (ihre Zeilen und die daraus abgespaltene
 msgid "more units (fees and taxes) than one booking carries"
 msgstr "mehr Positionen (Gebühren und Steuern), als eine Buchung trägt"
 
-#: lib/portfolixir/imports/portfolio_performance.ex:775
+#: lib/portfolixir/imports/portfolio_performance.ex:818
 #, elixir-autogen, elixir-format
 msgid "%{field} has more than %{digits} digits before the decimal point"
 msgstr "%{field} hat mehr als %{digits} Stellen vor dem Komma"
 
-#: lib/portfolixir/imports/portfolio_performance.ex:785
+#: lib/portfolixir/imports/portfolio_performance.ex:828
 #, elixir-autogen, elixir-format
 msgid "tax refund"
 msgstr "Steuererstattung"
 
-#: lib/portfolixir/imports/portfolio_performance.ex:787
+#: lib/portfolixir/imports/portfolio_performance.ex:830
 #, elixir-autogen, elixir-format
 msgid "gross amount"
 msgstr "Betrag"
 
-#: lib/portfolixir/imports/portfolio_performance.ex:788
+#: lib/portfolixir/imports/portfolio_performance.ex:831
 #, elixir-autogen, elixir-format
 msgid "quantity"
 msgstr "Stückzahl"
 
-#: lib/portfolixir/imports/portfolio_performance.ex:789
+#: lib/portfolixir/imports/portfolio_performance.ex:832
 #, elixir-autogen, elixir-format
 msgid "price"
 msgstr "Kurs"
 
-#: lib/portfolixir/imports/portfolio_performance.ex:790
+#: lib/portfolixir/imports/portfolio_performance.ex:833
 #, elixir-autogen, elixir-format
 msgid "fees"
 msgstr "Gebühren"
 
-#: lib/portfolixir/imports/portfolio_performance.ex:791
+#: lib/portfolixir/imports/portfolio_performance.ex:834
 #, elixir-autogen, elixir-format
 msgid "taxes"
 msgstr "Steuern"
 
-#: lib/portfolixir/imports/portfolio_performance.ex:801
+#: lib/portfolixir/imports/portfolio_performance.ex:844
 #, elixir-autogen, elixir-format
 msgid "number %{value} cannot be read or is out of range"
 msgstr "Zahl %{value} ist nicht lesbar oder außerhalb des Bereichs"
 
-#: lib/portfolixir/imports/portfolio_performance.ex:745
+#: lib/portfolixir/imports/portfolio_performance.ex:788
 #, elixir-autogen, elixir-format
 msgid "ISIN %{isin} is not a valid ISIN (shape or check digit) — row not imported"
 msgstr "ISIN %{isin} ist keine gültige ISIN (Form oder Prüfziffer) — Zeile nicht übernommen"
@@ -9733,7 +9733,7 @@ msgstr "Version in Kraft von:"
 msgid "Version by:"
 msgstr "Version von:"
 
-#: lib/portfolixir/imports/portfolio_performance.ex:880
+#: lib/portfolixir/imports/portfolio_performance.ex:923
 #, elixir-autogen, elixir-format
 msgid "%{field} contains invisible characters (%{characters})"
 msgstr "%{field} enthält unsichtbare Zeichen (%{characters})"
@@ -11631,7 +11631,7 @@ msgstr "Neue ISIN"
 msgid "Settlement amount"
 msgstr "Abrechnungsbetrag"
 
-#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:512
+#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:511
 #, elixir-autogen, elixir-format
 msgid "buy without a counter account — row not imported"
 msgstr "Kauf ohne Gegenkonto — Zeile nicht übernommen"
@@ -11646,19 +11646,19 @@ msgstr "Währung „%{currency}“ wird nicht unterstützt — Zeile nicht über
 msgid "security currency “%{currency}” is not supported — row not imported"
 msgstr "Wertpapierwährung „%{currency}“ wird nicht unterstützt — Zeile nicht übernommen"
 
-#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:515
+#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:514
 #, elixir-autogen, elixir-format
 msgid "sell without a counter account — row not imported"
 msgstr "Verkauf ohne Gegenkonto — Zeile nicht übernommen"
 
-#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:506
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:856
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:859
+#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:508
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:862
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:865
 #, elixir-autogen, elixir-format
 msgid "transfer without a counter account — row not imported"
 msgstr "Umbuchung ohne Gegenkonto — Zeile nicht übernommen"
 
-#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:509
+#: lib/portfolixir/imports/portfolio_performance.ex:724
 #, elixir-autogen, elixir-format
 msgid "transfer without an account — row not imported"
 msgstr "Umbuchung ohne Konto — Zeile nicht übernommen"
@@ -13618,82 +13618,82 @@ msgstr[1] "bucht die %{count} Einträge ein zweites Mal, in „%{target}“; „
 msgid "unreadable time “%{time}”: use HH:MM or HH:MM:SS — row not imported"
 msgstr "Uhrzeit „%{time}“ nicht lesbar: HH:MM oder HH:MM:SS angeben — Zeile nicht übernommen"
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:956
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:980
 #, elixir-autogen, elixir-format
 msgid "dividend without a security — row not imported"
 msgstr "Dividende ohne Wertpapier — Zeile nicht übernommen"
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:959
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:983
 #, elixir-autogen, elixir-format
 msgid "inbound delivery without a security — row not imported"
 msgstr "Einlieferung ohne Wertpapier — Zeile nicht übernommen"
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:960
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:984
 #, elixir-autogen, elixir-format
 msgid "outbound delivery without a security — row not imported"
 msgstr "Auslieferung ohne Wertpapier — Zeile nicht übernommen"
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:957
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:981
 #, elixir-autogen, elixir-format
 msgid "purchase without a security — row not imported"
 msgstr "Kauf ohne Wertpapier — Zeile nicht übernommen"
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:958
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:982
 #, elixir-autogen, elixir-format
 msgid "sale without a security — row not imported"
 msgstr "Verkauf ohne Wertpapier — Zeile nicht übernommen"
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:961
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:985
 #, elixir-autogen, elixir-format
 msgid "security transfer without a security — row not imported"
 msgstr "Wertpapierumbuchung ohne Wertpapier — Zeile nicht übernommen"
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:909
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:933
 #, elixir-autogen, elixir-format
 msgid "deposit with a negative amount (%{amount}): give the magnitude; the kind carries the sign — row not imported"
 msgstr "Einlage mit negativem Betrag (%{amount}): den Betrag ohne Vorzeichen angeben, die Art trägt es — Zeile nicht übernommen"
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:895
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:919
 #, elixir-autogen, elixir-format
 msgid "dividend with a negative amount (%{amount}): give the magnitude; the kind carries the sign — row not imported"
 msgstr "Dividende mit negativem Betrag (%{amount}): den Betrag ohne Vorzeichen angeben, die Art trägt es — Zeile nicht übernommen"
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:923
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:947
 #, elixir-autogen, elixir-format
 msgid "fee with a negative amount (%{amount}): give the magnitude; the kind carries the sign — row not imported"
 msgstr "Gebühren mit negativem Betrag (%{amount}): den Betrag ohne Vorzeichen angeben, die Art trägt es — Zeile nicht übernommen"
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:902
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:926
 #, elixir-autogen, elixir-format
 msgid "interest with a negative amount (%{amount}): give the magnitude; the kind carries the sign — row not imported"
 msgstr "Zinsen mit negativem Betrag (%{amount}): den Betrag ohne Vorzeichen angeben, die Art trägt es — Zeile nicht übernommen"
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:881
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:905
 #, elixir-autogen, elixir-format
 msgid "purchase with a negative amount (%{amount}): give the magnitude; the kind carries the sign — row not imported"
 msgstr "Kauf mit negativem Betrag (%{amount}): den Betrag ohne Vorzeichen angeben, die Art trägt es — Zeile nicht übernommen"
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:916
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:940
 #, elixir-autogen, elixir-format
 msgid "removal with a negative amount (%{amount}): give the magnitude; the kind carries the sign — row not imported"
 msgstr "Entnahme mit negativem Betrag (%{amount}): den Betrag ohne Vorzeichen angeben, die Art trägt es — Zeile nicht übernommen"
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:888
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:912
 #, elixir-autogen, elixir-format
 msgid "sale with a negative amount (%{amount}): give the magnitude; the kind carries the sign — row not imported"
 msgstr "Verkauf mit negativem Betrag (%{amount}): den Betrag ohne Vorzeichen angeben, die Art trägt es — Zeile nicht übernommen"
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:937
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:961
 #, elixir-autogen, elixir-format
 msgid "tax refund with a negative amount (%{amount}): give the magnitude; the kind carries the sign — row not imported"
 msgstr "Steuererstattung mit negativem Betrag (%{amount}): den Betrag ohne Vorzeichen angeben, die Art trägt es — Zeile nicht übernommen"
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:930
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:954
 #, elixir-autogen, elixir-format
 msgid "tax with a negative amount (%{amount}): give the magnitude; the kind carries the sign — row not imported"
 msgstr "Steuern mit negativem Betrag (%{amount}): den Betrag ohne Vorzeichen angeben, die Art trägt es — Zeile nicht übernommen"
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:944
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:968
 #, elixir-autogen, elixir-format
 msgid "transfer with a negative amount (%{amount}): give the magnitude; the kind carries the sign — row not imported"
 msgstr "Umbuchung mit negativem Betrag (%{amount}): den Betrag ohne Vorzeichen angeben, die Art trägt es — Zeile nicht übernommen"
@@ -21221,3 +21221,78 @@ msgstr "Für %{holder} · Steuerjahr %{year}"
 #, elixir-autogen, elixir-format
 msgid "More than %{max} securities match; the first %{max} by name are shown, and a narrower search finds the rest."
 msgstr "Mehr als %{max} Wertpapiere passen; gezeigt werden die ersten %{max} nach Name, und eine engere Suche findet die übrigen."
+
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:878
+#, elixir-autogen, elixir-format
+msgid "buy without a depot — row not imported"
+msgstr "Kauf ohne Depot — Zeile nicht übernommen"
+
+#: lib/portfolixir/imports/portfolio_performance.ex:691
+#, elixir-autogen, elixir-format
+msgid "buy without an account — row not imported"
+msgstr "Kauf ohne Konto — Zeile nicht übernommen"
+
+#: lib/portfolixir/imports/portfolio_performance.ex:703
+#, elixir-autogen, elixir-format
+msgid "deposit without an account — row not imported"
+msgstr "Einlage ohne Konto — Zeile nicht übernommen"
+
+#: lib/portfolixir/imports/portfolio_performance.ex:697
+#, elixir-autogen, elixir-format
+msgid "dividend without an account — row not imported"
+msgstr "Dividende ohne Konto — Zeile nicht übernommen"
+
+#: lib/portfolixir/imports/portfolio_performance.ex:709
+#, elixir-autogen, elixir-format
+msgid "fee without an account — row not imported"
+msgstr "Gebühren ohne Konto — Zeile nicht übernommen"
+
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:882
+#, elixir-autogen, elixir-format
+msgid "inbound delivery without a depot — row not imported"
+msgstr "Einlieferung ohne Depot — Zeile nicht übernommen"
+
+#: lib/portfolixir/imports/portfolio_performance.ex:718
+#, elixir-autogen, elixir-format
+msgid "inbound delivery without an account — row not imported"
+msgstr "Einlieferung ohne Konto — Zeile nicht übernommen"
+
+#: lib/portfolixir/imports/portfolio_performance.ex:700
+#, elixir-autogen, elixir-format
+msgid "interest without an account — row not imported"
+msgstr "Zinsen ohne Konto — Zeile nicht übernommen"
+
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:885
+#, elixir-autogen, elixir-format
+msgid "outbound delivery without a depot — row not imported"
+msgstr "Auslieferung ohne Depot — Zeile nicht übernommen"
+
+#: lib/portfolixir/imports/portfolio_performance.ex:721
+#, elixir-autogen, elixir-format
+msgid "outbound delivery without an account — row not imported"
+msgstr "Auslieferung ohne Konto — Zeile nicht übernommen"
+
+#: lib/portfolixir/imports/portfolio_performance.ex:706
+#, elixir-autogen, elixir-format
+msgid "removal without an account — row not imported"
+msgstr "Entnahme ohne Konto — Zeile nicht übernommen"
+
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:879
+#, elixir-autogen, elixir-format
+msgid "sell without a depot — row not imported"
+msgstr "Verkauf ohne Depot — Zeile nicht übernommen"
+
+#: lib/portfolixir/imports/portfolio_performance.ex:694
+#, elixir-autogen, elixir-format
+msgid "sell without an account — row not imported"
+msgstr "Verkauf ohne Konto — Zeile nicht übernommen"
+
+#: lib/portfolixir/imports/portfolio_performance.ex:715
+#, elixir-autogen, elixir-format
+msgid "tax refund without an account — row not imported"
+msgstr "Steuererstattung ohne Konto — Zeile nicht übernommen"
+
+#: lib/portfolixir/imports/portfolio_performance.ex:712
+#, elixir-autogen, elixir-format
+msgid "tax without an account — row not imported"
+msgstr "Steuern ohne Konto — Zeile nicht übernommen"

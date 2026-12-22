@@ -352,6 +352,19 @@ Zeilen bleiben ebenso draußen, jede mit ihrer Zeile benannt:
 - **Ein CSV-*Kauf* oder -*Verkauf* mit leerem `Gegenkonto`**, dem
   Verrechnungskonto, gegen das der Handel abgerechnet wird: *Kauf ohne
   Gegenkonto — Zeile nicht übernommen* oder *Verkauf …*.
+- **Jede andere Zeile, die das Konto oder das Depot weglässt, auf das sie
+  bucht.** Eine CSV-Zeile jeder Art braucht ihr `Konto`: bei *Kauf*,
+  *Verkauf*, *Einlieferung* und *Auslieferung* das Depot, bei jeder anderen
+  Zeile das Verrechnungskonto: *Einlage ohne Konto — Zeile nicht
+  übernommen*, jede Art in ihren eigenen Worten. In JSON v1 braucht eine
+  Zeile, die Geld bewegt, ihr `account` und liest sich ebenso; `PURCHASE`,
+  `SALE` und eine Lieferung brauchen ihr `portfolio`, das Depot: *Kauf ohne
+  Depot — Zeile nicht übernommen*. Ein `CASH_TRANSFER` ohne sein `account`
+  oder ein `SECURITY_TRANSFER` ohne sein `portfolio` ist eine *Umbuchung ohne
+  Konto*. Ein Name, den die Buchung nicht braucht, etwa das `portfolio` einer
+  Dividende oder das `account` einer Lieferung, darf fehlen. Bisher sah eine
+  solche Zeile in der Vorschau unauffällig aus, und das Bestätigen lehnte
+  dann die ganze Datei ab.
 - **Eine Gutschrift, die nichts oder weniger buchen würde**: ein Verkauf, eine
   Dividende, Zinsen, eine Einlage oder eine Steuerrückerstattung, deren Geld
   nach Abzug der abgespaltenen Steuererstattung (siehe „Eine negative Steuer

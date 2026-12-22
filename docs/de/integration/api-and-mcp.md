@@ -7003,13 +7003,13 @@ Trade.
   in EUR und die JSON-v1-Variante für andere Währungen und für ISINs, mit je
   einem synthetischen Beispiel, das ein Test durch die echte Import-Seite
   führt. Er nennt die Zeilen, die die Vorschau ablehnt: eine Umbuchung ohne
-  beide Seiten, einen Kauf oder Verkauf ohne sein Verrechnungskonto, eine
-  CSV-Zahl in einer anderen als der deutschen Schreibweise (ein Punkt nur
-  zwischen Gruppen von drei Ziffern, die erste nicht mit 0 beginnend, ein
-  Komma vor den Nachkommastellen: `1.5`, `12.34`, `1,234.56` und `0.125`
-  werden abgelehnt, #1491), eine
-  ISIN ohne gültige Prüfziffer und, in JSON
-  v1, eine Währung außer denen, die der Wertpapier-Dialog anbietet. Er bindet
+  beide Seiten, einen Kauf oder Verkauf ohne sein Verrechnungskonto, jede
+  Zeile ohne das Konto oder Depot, auf das sie bucht, eine CSV-Zahl in einer
+  anderen als der deutschen Schreibweise (ein Punkt nur zwischen Gruppen von
+  drei Ziffern, die erste nicht mit 0 beginnend, ein Komma vor den
+  Nachkommastellen: `1.5`, `12.34`, `1,234.56` und `0.125` werden abgelehnt,
+  #1491), eine ISIN ohne gültige Prüfziffer und, in JSON v1, eine Währung
+  außer denen, die der Wertpapier-Dialog anbietet. Er bindet
   den Agenten: kein Broker-Sync, kein Netzwerk- und kein Modellaufruf, nur
   synthetische Beispiele, und die umgewandelten Zeilen einzeln über
   `portfolixir.transactions.create` zu buchen, ist kein Ersatz, weil das die

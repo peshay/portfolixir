@@ -323,6 +323,17 @@ confirm. These rows are left out the same way, each named with its row:
 - **A CSV *Kauf* or *Verkauf* with an empty `Gegenkonto`**, the cash account
   the trade settles against: *buy without a counter account — row not
   imported*, or *sell …*.
+- **Any other row that leaves out the account or the depot it books on.** A
+  CSV row of any kind needs its `Konto`, the depot of a *Kauf*, a *Verkauf*
+  or a delivery and the cash account of every other row: *deposit without an
+  account — row not imported*, each kind in its own words. In JSON v1, a row
+  that moves cash needs its `account` and reads the same; a `PURCHASE`, a
+  `SALE` and a delivery need their `portfolio`, the depot: *buy without a
+  depot — row not imported*. A `CASH_TRANSFER` without its `account` or a
+  `SECURITY_TRANSFER` without its `portfolio` is a *transfer without an
+  account*. A name the booking does not need, such as a dividend's
+  `portfolio` or a delivery's `account`, may be missing. Before, such a row
+  previewed clean and the confirm then refused the whole file.
 - **A credit that would book nothing or less**: a sale, dividend, interest
   payment, deposit or tax refund whose cash is 0 or less once the tax refund
   split off it is taken out (see "A negative tax inside a row" above), or on

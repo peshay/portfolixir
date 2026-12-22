@@ -36,8 +36,8 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
   below zero (ADR-0053 A9, #1177), a delivery or a transfer with a negative
   TAX unit (A8, #1188), a credit whose own booking would move 0 or less
   (A5, #1118), a `time` the parser cannot read (#1306), a kind that
-  books on a security without one (#1305), and a negative `amount` on a row
-  that moves cash (#1307).
+  books on an account or a depot (#1044) or on a security (#1305) without
+  one, and a negative `amount` on a row that moves cash (#1307).
 
   A negative TAX unit is split off into a `tax_refund` companion, and the
   row's own booking leaves it out of its `amount`, which already holds it
@@ -355,15 +355,15 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
         companion_entries: companions
       }
 
-      # #1044: a transfer without its other side first; then a kind that
-      # books on a security without one (#1305); then E25 S4 (G24)
+      # #1044: a row without an account or a depot to book on first; then a
+      # kind that books on a security without one (#1305); then E25 S4 (G24)
       # and S5 (F33): a security that names nothing, and text the ledger would
       # refuse, are this row's error; so is a currency the catalog does not
       # list (#948); then a negative `amount` on a row that moves cash
       # (#1307); then a fee refund (ADR-0053 A9, #1177); then a refund
       # the row's own cash leg cannot carry (A8, #1188); then a credit that
       # would book 0 or less (A5, #1118).
-      case counter_error(entry) || security_error(entry) || PortfolioPerformance.row_error(entry) do
+      case account_error(entry) || security_error(entry) || PortfolioPerformance.row_error(entry) do
         nil ->
           negative_amount_error(kind, amount) ||
             fee_refusal(entry, amount, Map.get(raw, "units")) ||
@@ -849,16 +849,40 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
     Enum.reverse(warnings)
   end
 
-  # #1044: a transfer moves money or shares between two accounts or depots, so
-  # one without its other side has nothing to book against; the apply would
-  # otherwise refuse the whole file on the missing account.
-  defp counter_error(%Entry{kind: "cash_transfer", pp_counter_account_name: nil}),
+  # #1044: a row that names no account or depot its kind books on
+  # (`Ledger.Transaction`'s per-kind required fields) is the row's error, so
+  # the apply never refuses the whole file on it. A transfer needs both its
+  # sides, and its other side is named first, as in a CSV. A kind that moves
+  # cash books on its `account`; a trade, a delivery and a security transfer
+  # book on their `portfolio`. Any other name a row leaves out, a dividend's
+  # depot or a delivery's account, is none the ledger asks for.
+  @depot_kinds ~w(buy sell inbound_delivery outbound_delivery)
+
+  defp account_error(%Entry{kind: "cash_transfer", pp_counter_account_name: nil}),
     do: gettext("transfer without a counter account — row not imported")
 
-  defp counter_error(%Entry{kind: "security_transfer", pp_counter_portfolio_name: nil}),
+  defp account_error(%Entry{kind: "security_transfer", pp_counter_portfolio_name: nil}),
     do: gettext("transfer without a counter account — row not imported")
 
-  defp counter_error(%Entry{}), do: nil
+  defp account_error(%Entry{kind: "security_transfer" = kind, pp_portfolio_name: nil}),
+    do: PortfolioPerformance.no_account_message(kind)
+
+  defp account_error(%Entry{kind: kind, pp_account_name: nil}) when kind not in @no_cash_kinds,
+    do: PortfolioPerformance.no_account_message(kind)
+
+  defp account_error(%Entry{kind: kind, pp_portfolio_name: nil}) when kind in @depot_kinds,
+    do: no_depot_message(kind)
+
+  defp account_error(%Entry{}), do: nil
+
+  defp no_depot_message("buy"), do: gettext("buy without a depot — row not imported")
+  defp no_depot_message("sell"), do: gettext("sell without a depot — row not imported")
+
+  defp no_depot_message("inbound_delivery"),
+    do: gettext("inbound delivery without a depot — row not imported")
+
+  defp no_depot_message("outbound_delivery"),
+    do: gettext("outbound delivery without a depot — row not imported")
 
   # #1307: Portfolio Performance writes a row's `amount` as a magnitude and
   # its kind carries the sign. A negative one on a row that moves cash

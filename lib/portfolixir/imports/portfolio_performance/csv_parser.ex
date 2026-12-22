@@ -44,12 +44,12 @@ defmodule Portfolixir.Imports.PortfolioPerformance.CsvParser do
     account's or a security's own list writes the receiving side too, so a
     file assembled from such lists can carry both. Each transfer is booked
     once, from the sending row, and the receiving row it pairs with is a row
-    warning naming that row. A transfer row with a blank `Konto` or
-    `Gegenkonto`, either side, is a row error (#1044), and so is a Kauf or
-    Verkauf with a blank `Gegenkonto`, its cash account: the ledger has no
-    account to book it on. A transfer row with the same name in both is no
-    error here: its two legs are one account, and the apply skips it and
-    lists it under the internal transfers (ADR-0050 §5).
+    warning naming that row. A row of any kind with a blank `Konto`, and a
+    transfer, a Kauf or a Verkauf with a blank `Gegenkonto`, is a row error
+    (#1044): the ledger has no account or depot to book it on. A transfer
+    row with the same name in both is no error here: its two legs are one
+    account, and the apply skips it and lists it under the internal
+    transfers (ADR-0050 §5).
   - **A row is numbered as a spreadsheet shows the file** (#1128): the
     header is row 1 and the first booking row 2. The number names the row in
     a row error, the receiving side's warning, a split-off refund's id and
@@ -485,7 +485,9 @@ defmodule Portfolixir.Imports.PortfolioPerformance.CsvParser do
   end
 
   # #1044: a row that names no account the ledger could book it on is the
-  # row's error, so the apply never refuses the whole file on it. A transfer
+  # row's error, so the apply never refuses the whole file on it. Every kind
+  # books on its `Konto`: the depot of a buy, a sell or a delivery, the cash
+  # account of a dividend, a deposit and every other cash row. A transfer
   # moves money or shares between two accounts or depots, so it needs both
   # `Konto` and `Gegenkonto`, whichever side the row is (`own_and_other/3`
   # turns a receiving row's sides, so the apply would otherwise name the
@@ -505,15 +507,13 @@ defmodule Portfolixir.Imports.PortfolioPerformance.CsvParser do
   defp account_error(kind, _konto, nil) when kind in @transfer_kinds,
     do: gettext("transfer without a counter account — row not imported")
 
-  defp account_error(kind, nil, _gegenkonto) when kind in @transfer_kinds,
-    do: gettext("transfer without an account — row not imported")
-
   defp account_error("buy", _konto, nil),
     do: gettext("buy without a counter account — row not imported")
 
   defp account_error("sell", _konto, nil),
     do: gettext("sell without a counter account — row not imported")
 
+  defp account_error(kind, nil, _gegenkonto), do: PortfolioPerformance.no_account_message(kind)
   defp account_error(_kind, _konto, _gegenkonto), do: nil
 
   # ADR-0053 §1: the kinds without cash ignore every money cell, the
