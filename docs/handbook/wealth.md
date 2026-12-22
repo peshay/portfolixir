@@ -444,8 +444,8 @@ annualised rate that discounts the period's dated deposits, withdrawals and the
 terminal value back to zero, the figure Portfolio Performance shows beside
 TTWROR. Where TTWROR ignores the timing of cash flows, the IRR reflects it, so
 the two read differently when money moved at good or bad moments. The IRR shows
-`—` when there is no rate to compute (no flows of both signs, or the solver does
-not converge).
+`—` when there is no rate to compute (no flows of both signs, or the solver
+settles on none) and when it lies above 100,000 % a year.
 
 Because a max-period TTWROR in the thousands is *not* a wealth multiple (it
 says what one unit from day one would have become, not what the actual money
@@ -454,7 +454,10 @@ did), the same summary also carries the money-weighted companions
 capital** (period opening value plus net external flows), the **wealth
 multiple** (end value ÷ invested capital; `n/a` at zero or negative net
 invested — never a negative multiple) and the **period MWR**, the
-non-annualized form of the IRR that short windows display. Exactly four
+non-annualized form of the IRR that short windows display. A window of a few
+days has it too, however large the year's rate would be: a portfolio without
+flows that gains 2.5 % by 2 January reads an MWR of 2.5 % for the year to
+date. Exactly four
 transaction kinds count as external flows — deposit, removal, inbound and
 outbound delivery (at full transaction value) — plus the balance
 adjustment's jump; everything else (dividends, interest, fees, taxes,

@@ -224,6 +224,52 @@ defmodule PortfolixirWeb.ApiV1PerformanceTest do
     assert empty_data["invested_capital"] == "0"
   end
 
+  # User story:
+  # As an API client (and the LLM I connect over MCP),
+  # I want a two-day window to serve its money-weighted return,
+  # so that I never tell the operator that no rate solves a plain gain.
+  #
+  # Acceptance criteria (ADR-0034 §2):
+  # - 1000 deposited on 1 January and 20 of interest on 2 January, read over
+  #   those two days: mwr "0.02" beside ttwror "0.02".
+  # - irr is null, because a year at that pace lies above 1000 (100,000 %),
+  #   and computation_basis.gaps says so; it no longer says that no rate
+  #   solves the flows.
+  # - A flow pattern that several rates solve is named as its own null reason.
+  test "a two-day window serves its mwr and says why irr is null", %{conn: conn} do
+    world = base_world(name: "Two days", cash_name: "Two Cash", depot_name: "Two Depot")
+    deposit!(world, "1000", ~D[2025-01-01], [])
+
+    {:ok, _} =
+      Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
+        portfolio_id: world.portfolio.id,
+        cash_account_id: world.cash.id,
+        type: "interest",
+        date: ~D[2025-01-02],
+        gross_amount: "20",
+        currency_code: "EUR"
+      })
+
+    data =
+      conn
+      |> api_conn()
+      |> get("/api/v1/portfolios/#{world.portfolio.id}/performance", %{
+        "from" => "2025-01-01",
+        "to" => "2025-01-02"
+      })
+      |> json_response(200)
+      |> Map.fetch!("data")
+
+    assert data["ttwror"] == "0.02"
+    assert data["mwr"] == "0.02"
+    assert data["irr"] == nil
+
+    gaps = data["computation_basis"]["gaps"]
+    refute gaps =~ "no rate solves"
+    assert gaps =~ "irr alone is null when the year's rate lies above 1000"
+    assert gaps =~ "several rates"
+  end
+
   # User story (#563):
   # As an API client (and the LLM I connect over MCP),
   # I want a previous year or a custom from/to range as the performance

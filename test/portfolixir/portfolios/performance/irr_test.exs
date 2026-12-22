@@ -20,6 +20,14 @@ defmodule Portfolixir.Portfolios.Performance.IRRTest do
   defp dec(value), do: Decimal.new(value)
   defp cf(date, amount), do: {date, dec(amount)}
 
+  # The rate `solve/2` finds, nil where it names a reason instead.
+  defp compute(cashflows, opts \\ []) do
+    case IRR.solve(cashflows, opts) do
+      {:ok, rate} -> rate
+      {:error, _reason} -> nil
+    end
+  end
+
   test "solves a known multi-flow cashflow example to its expected IRR" do
     # Python-verified (bisection on Σ cf/(1+r)^(days/365)):
     #   -10000 @2024-01-01, -2000 @2024-03-01, +3000 @2024-07-01, +12000 @2025-01-01
@@ -31,7 +39,7 @@ defmodule Portfolixir.Portfolios.Performance.IRRTest do
       cf(~D[2025-01-01], "12000")
     ]
 
-    irr = IRR.compute(cashflows)
+    irr = compute(cashflows)
 
     assert %Decimal{} = irr
     assert Decimal.compare(Decimal.abs(Decimal.sub(irr, dec("0.292517"))), dec("0.000001")) != :gt
@@ -40,7 +48,7 @@ defmodule Portfolixir.Portfolios.Performance.IRRTest do
   test "an exact one-year double in value resolves to 10%" do
     cashflows = [cf(~D[2024-01-01], "-1000"), cf(~D[2024-12-31], "1100")]
 
-    assert IRR.compute(cashflows) |> Decimal.equal?(dec("0.1"))
+    assert compute(cashflows) |> Decimal.equal?(dec("0.1"))
   end
 
   # User story (#568, ADR-0034):
@@ -68,7 +76,7 @@ defmodule Portfolixir.Portfolios.Performance.IRRTest do
       cf(~D[2009-04-01], "2750")
     ]
 
-    irr = IRR.compute(cashflows)
+    irr = compute(cashflows)
 
     assert %Decimal{} = irr
     assert Decimal.compare(Decimal.abs(Decimal.sub(irr, dec("0.373363"))), dec("0.000001")) != :gt
@@ -84,7 +92,7 @@ defmodule Portfolixir.Portfolios.Performance.IRRTest do
       cf(~D[2024-12-31], "-1600")
     ]
 
-    irr = IRR.compute(cashflows)
+    irr = compute(cashflows)
 
     assert %Decimal{} = irr
     assert Decimal.compare(Decimal.abs(Decimal.sub(irr, dec("0.237339"))), dec("0.000001")) != :gt
@@ -95,20 +103,20 @@ defmodule Portfolixir.Portfolios.Performance.IRRTest do
     # beyond the +10 fallback bracket — reachable only through Newton.
     cashflows = [cf(~D[2024-01-01], "-100"), cf(~D[2024-12-31], "5000")]
 
-    irr = IRR.compute(cashflows)
+    irr = compute(cashflows)
 
     assert %Decimal{} = irr
     assert Decimal.compare(Decimal.abs(Decimal.sub(irr, dec("49"))), dec("0.000001")) != :gt
   end
 
   test "returns nil for fewer than two cashflows" do
-    assert IRR.compute([]) == nil
-    assert IRR.compute([cf(~D[2024-01-01], "-1000")]) == nil
+    assert compute([]) == nil
+    assert compute([cf(~D[2024-01-01], "-1000")]) == nil
   end
 
   test "returns nil when every flow has the same sign (no sign change)" do
-    assert IRR.compute([cf(~D[2024-01-01], "-1000"), cf(~D[2024-06-01], "-500")]) == nil
-    assert IRR.compute([cf(~D[2024-01-01], "1000"), cf(~D[2024-06-01], "500")]) == nil
+    assert compute([cf(~D[2024-01-01], "-1000"), cf(~D[2024-06-01], "-500")]) == nil
+    assert compute([cf(~D[2024-01-01], "1000"), cf(~D[2024-06-01], "500")]) == nil
   end
 
   test "invents no rate when every cashflow shares one date (review finding)" do
@@ -118,8 +126,8 @@ defmodule Portfolixir.Portfolios.Performance.IRRTest do
     # invented). A non-zero constant has no root at all.
     day = ~D[2024-06-01]
 
-    assert IRR.compute([cf(day, "-1000"), cf(day, "1000")]) == nil
-    assert IRR.compute([cf(day, "-1000"), cf(day, "1200")]) == nil
+    assert compute([cf(day, "-1000"), cf(day, "1000")]) == nil
+    assert compute([cf(day, "-1000"), cf(day, "1200")]) == nil
   end
 
   test "an underflowing fallback bracket yields nil, never a raise" do
@@ -129,7 +137,7 @@ defmodule Portfolixir.Portfolios.Performance.IRRTest do
     # a zero budget, forcing the bracketed path.
     cashflows = [cf(~D[1970-01-01], "-1000"), cf(~D[2030-01-01], "500")]
 
-    assert IRR.compute(cashflows, max_iterations: 0) == nil
+    assert compute(cashflows, max_iterations: 0) == nil
   end
 
   test "returns nil on non-convergence within the iteration budget" do
@@ -137,24 +145,118 @@ defmodule Portfolixir.Portfolios.Performance.IRRTest do
     # one-step budget can converge in neither Newton nor the fallback.
     cashflows = [cf(~D[2024-01-01], "-1000"), cf(~D[2024-12-31], "1200")]
 
-    assert IRR.compute(cashflows, max_iterations: 1, tolerance: 1.0e-12) == nil
+    assert compute(cashflows, max_iterations: 1, tolerance: 1.0e-12) == nil
   end
 
-  # The de-annualization lives here so float64 stays confined to this module
+  # A summary without flows: `start` at the open, `finish` after `days`.
+  defp held(start, finish, days) do
+    %{
+      start_date: ~D[2026-01-01],
+      end_date: Date.add(~D[2026-01-01], days),
+      start_value: dec(start),
+      end_value: dec(finish),
+      series: []
+    }
+  end
+
+  # Both figures are made here so float64 stays confined to this module
   # (ADR-0034 §2 — the single sanctioned float island, review finding).
-  test "period_rate/2 de-annualizes the solved rate for a window's day count" do
+  test "for_summary/2 restates the solved rate for a window's day count" do
     # 365 days: the period rate IS the annual rate.
-    assert IRR.period_rate(dec("0.1"), 365) |> Decimal.equal?(dec("0.1"))
+    assert IRR.for_summary(held("1000", "1100", 365)) == %{
+             irr: dec("0.100000"),
+             mwr: dec("0.100000")
+           }
 
-    # 90 days at the annualized rate that 5% over 90 days solves to: back to 5%
-    # (1.05^(365/90) − 1 = 0.218805 at 6 dp, independently verified).
-    annualized = IRR.period_rate(dec("0.218805"), 90)
-
-    assert Decimal.compare(Decimal.abs(Decimal.sub(annualized, dec("0.05"))), dec("0.000001")) !=
-             :gt
+    # 5% over 90 days is 21.8805% a year (1.05^(365/90) − 1 = 0.218805 at
+    # 6 dp, independently verified).
+    assert IRR.for_summary(held("1000", "1050", 90)) == %{
+             irr: dec("0.218805"),
+             mwr: dec("0.050000")
+           }
 
     # Degenerate inputs stay nil, never a crash.
-    assert IRR.period_rate(nil, 90) == nil
+    assert IRR.for_summary(held("0", "1050", 90)) == %{irr: nil, mwr: nil}
+  end
+
+  # User story:
+  # As the operator reading a window of a few days,
+  # I want its money-weighted return solved for those days,
+  # so that a year of such days, which no float or no reader can take, never
+  # costs me the figure the window has.
+  #
+  # Acceptance criteria (ADR-0034 §2):
+  # - Over 1 to 7 days without flows the MWR is the window's own move, to the
+  #   sixth decimal, for a gain and a loss, small and large amounts alike.
+  # - The irr is null above 1000 (100,000 % a year) and reads -0.999999 where
+  #   it rounds to -1 or below the bracket's floor; solve/2 says the same.
+  # - The MWR comes from the unrounded rate, over a long window too.
+  # - Flows that several rates can solve get no rate the annual solve did not
+  #   find: none is invented.
+  describe "a window's own rate" do
+    test "is the price move over one to seven days without flows" do
+      for days <- 1..7,
+          start <- ["1000", "900000", "250000000"],
+          move <- ~w(0.018 0.025 0.13 1 9 -0.036 -0.05 -0.1 -0.29 -0.8 -0.99) do
+        finish = start |> dec() |> Decimal.mult(Decimal.add(dec("1"), dec(move)))
+        summary = held(start, Decimal.to_string(finish, :normal), days)
+
+        assert {days, start, IRR.for_summary(summary).mwr} ==
+                 {days, start, Decimal.round(dec(move), 6)}
+      end
+    end
+
+    test "leaves the irr null above 1000 and at the floor below it" do
+      # 1.13^(365/6) − 1 = 1693.1 a year; 0.7^(365/7) − 1 = −0.9999999916.
+      assert IRR.for_summary(held("1000", "1130", 6)) == %{irr: nil, mwr: dec("0.130000")}
+
+      assert IRR.for_summary(held("1000", "700", 7)) == %{
+               irr: dec("-0.999999"),
+               mwr: dec("-0.300000")
+             }
+
+      day = ~D[2026-01-01]
+      gain = [cf(day, "-1000"), cf(Date.add(day, 6), "1130")]
+      loss = [cf(day, "-1000"), cf(Date.add(day, 7), "700")]
+      assert IRR.solve(gain) == {:error, :no_root}
+      assert IRR.solve(loss) == {:ok, dec("-0.999999")}
+
+      # Eightfold in a day is 8^365 a year, past what a float holds.
+      assert IRR.for_summary(held("1000", "8000", 1)) == %{irr: nil, mwr: dec("7.000000")}
+    end
+
+    test "weighs the window's flows" do
+      # 1000 for six days and 500 for the last two of them, at 13 % over the
+      # window: 1000 × 1.13 + 500 × 1.13^(2/6) = 1650.790218...
+      summary = %{
+        held("1000", "1650.790219", 6)
+        | series: [%{date: ~D[2026-01-05], flow: dec("500")}]
+      }
+
+      assert IRR.for_summary(summary) == %{irr: nil, mwr: dec("0.130000")}
+    end
+
+    test "is not derived from the rounded annual rate" do
+      # Doubled in ten years: 7.1773 % a year, which rounded and compounded
+      # again reads 0.999991.
+      assert IRR.for_summary(held("1000", "2000", 3650)) == %{
+               irr: dec("0.071773"),
+               mwr: dec("1.000000")
+             }
+    end
+
+    test "is null where several rates solve the flows" do
+      # 1000 in, 1750 out after ten days, 1750 in again, 900 left: -71.9 %
+      # and +734 % a year both solve it, and the annual solve finds neither.
+      flows = [
+        cf(~D[2025-01-01], "-1000"),
+        cf(~D[2025-01-11], "1750"),
+        cf(~D[2025-04-13], "-1750"),
+        cf(~D[2025-06-30], "900")
+      ]
+
+      assert IRR.solve(flows) == {:error, :no_root}
+    end
   end
 
   test "derives a cashflow vector from a summary with the series flow sign" do
@@ -176,18 +278,17 @@ defmodule Portfolixir.Portfolios.Performance.IRRTest do
              {~D[2024-12-31], dec("1100")}
            ]
 
-    assert IRR.for_summary(summary) |> Decimal.equal?(dec("0.1"))
+    assert IRR.for_summary(summary) == %{irr: dec("0.100000"), mwr: dec("0.100000")}
   end
 
   # Closing-act finding (risk-tier pass): a rate of exactly 0 % solved from
   # a float a hair below zero rounded to a signed zero and read "-0" on the
   # wire. A zero is a zero.
   test "a zero rate is never a signed zero" do
-    rate =
-      IRR.compute([{~D[2026-01-01], Decimal.new("-1000")}, {~D[2026-01-11], Decimal.new("1000")}])
+    rates = IRR.for_summary(held("1000", "1000", 10))
 
-    assert Decimal.to_string(rate, :normal) == "0.000000"
-    assert Decimal.to_string(IRR.period_rate(rate, 10), :normal) == "0.000000"
+    assert Decimal.to_string(rates.irr, :normal) == "0.000000"
+    assert Decimal.to_string(rates.mwr, :normal) == "0.000000"
   end
 
   # User story (E25 S4, G12):
@@ -197,8 +298,8 @@ defmodule Portfolixir.Portfolios.Performance.IRRTest do
   # so that every later performance read still renders.
   #
   # Acceptance criteria:
-  # - An amount past the float range, either way, yields nil from compute/2
-  #   and {:error, :amount_out_of_range} from solve/2, never a raise.
+  # - An amount past the float range, either way, yields
+  #   {:error, :amount_out_of_range} from solve/2, never a raise.
   # - Ordinary inputs solve as before, and the other degenerate cases name
   #   their own reason.
   test "an out-of-range amount yields nil with a reason, never a raise" do
@@ -206,7 +307,6 @@ defmodule Portfolixir.Portfolios.Performance.IRRTest do
     tiny = [cf(~D[2024-01-01], "-1e-400"), cf(~D[2025-01-01], "1000")]
 
     for cashflows <- [huge, tiny] do
-      assert IRR.compute(cashflows) == nil
       assert IRR.solve(cashflows) == {:error, :amount_out_of_range}
     end
 
@@ -280,11 +380,11 @@ defmodule Portfolixir.Portfolios.Performance.IRRTest do
       end
 
       small = IRR.for_summary(summary.("1"))
-      assert %Decimal{} = small
+      assert %{irr: %Decimal{}, mwr: %Decimal{}} = small
 
-      for factor <- ["100000", "1000000"] do
-        assert %Decimal{} = large = IRR.for_summary(summary.(factor)), "factor #{factor}"
-        assert within_rounding?(large, small), "factor #{factor}"
+      for factor <- ["100000", "1000000"], figure <- [:irr, :mwr] do
+        assert %Decimal{} = large = IRR.for_summary(summary.(factor))[figure], "factor #{factor}"
+        assert within_rounding?(large, small[figure]), "#{figure}, factor #{factor}"
       end
     end
 
@@ -331,14 +431,20 @@ defmodule Portfolixir.Portfolios.Performance.IRRTest do
     end
 
     test "no rate is ever at or below -1" do
-      # A ten-year window at the bracket's floor compounds to a period rate a
-      # hair above -1, which six decimals round to -1.000000.
-      assert IRR.period_rate(dec("-0.999999"), 3650) == dec("-0.999999")
+      # Two years at -99.99 % a year compound to a period rate a hair above
+      # -1, which six decimals round to -1.000000.
+      assert IRR.for_summary(held("1000", "0.00001", 730)) == %{
+               irr: dec("-0.999900"),
+               mwr: dec("-0.999999")
+             }
 
-      # Not only at the floor: a ten-year window at -80 % a year compounds to
-      # 0.2^10 - 1, which also rounds to -1.000000. The period figure reads
+      # Nor does it take a rate that low: a ten-year window at -80 % a year compounds
+      # to 0.2^10 - 1, which also rounds to -1.000000. The period figure reads
       # the floor, and the payload's computation basis says so.
-      assert IRR.period_rate(dec("-0.8"), 3650) == dec("-0.999999")
+      assert IRR.for_summary(held("1000", "0.0001024", 3650)) == %{
+               irr: dec("-0.800000"),
+               mwr: dec("-0.999999")
+             }
     end
   end
 end

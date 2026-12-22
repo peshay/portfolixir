@@ -3368,8 +3368,9 @@ Example account payloads:
   `holding_period_days` is
   below 365 (ADR-0034 §2 does not annualize a window under a year: 5 % in 14
   days would read as about 257 % a year), and `null` with the solver's
-  reason (`no_sign_change`, a total loss among them; `no_root`;
-  `amount_out_of_range`) when no rate solves the flows. Dividends and
+  reason (`no_sign_change`, a total loss among them; `no_root`, a rate above
+  1000, or 100,000 % a year, among them; `amount_out_of_range`) when it gives
+  no rate. Dividends and
   interest received while the trade was open are not included.
   `computation_basis.annualized_return` states the rule.
 
@@ -3909,12 +3910,17 @@ Example account payloads:
   **money-weighted return** `irr` — the single annualised rate that discounts
   the period's dated external flows and terminal value back to zero
   (`NPV(r) = Σ cf/(1+r)^(days/365) = 0`), the figure Portfolio Performance
-  shows next to TTWROR. It is a Decimal string, or `null` when no rate exists
-  (fewer than two flows, all flows the same sign, or the solver does not
-  converge) or when an amount lies outside the range the solver's one float
-  step carries, which only implausible stored data reaches; the read never
+  shows next to TTWROR. `mwr` is the same rate over the window's own days,
+  not annualized (ADR-0034): read it instead of `irr` in a window shorter
+  than a year. Both are Decimal strings, or `null` when the solver settles on
+  no rate (fewer than two flows, one shared date, all flows the same sign, or
+  no convergence, as can happen with flows that several rates solve) or when
+  an amount lies outside the range the solver's one float step carries, which
+  only implausible stored data reaches; the read never
   fails on such an amount, and `computation_basis.gaps` names these cases
-  (E25 S4). A security's price on each day is ADR-0010's one rule, the one
+  (E25 S4). `irr` alone is `null` when the year's rate lies above 1000
+  (100,000 % a year), as it does for a gain of 2 % in one day, where `mwr`
+  reads `"0.02"`. A security's price on each day is ADR-0010's one rule, the one
   the valuation reads for today (see the valuation endpoint), from the
   walked portfolio's own bookings; `computation_basis.gaps` states it.
   Unknown portfolios return

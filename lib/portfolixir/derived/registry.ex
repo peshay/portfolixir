@@ -152,7 +152,10 @@ defmodule Portfolixir.Derived.Registry do
     # so the walk no longer multiplies a provider-adjusted close back up by
     # a split dated after today; a v5 comparison read the walk that did.
     # --- S33 D5 end ---
-    benchmark_comparison: %{computation_version: 6, default_lifetime: :request},
+    # v7 (ADR-0034 §2): the MWR pair of a window of a few days is solved for
+    # its own days; a v6 comparison lacks it where the year's rate lies above
+    # 1000 or at -1, or read it off that rate already rounded.
+    benchmark_comparison: %{computation_version: 7, default_lifetime: :request},
     # The per-security derived metrics (ADR-0047 §8, Sprint 13 Lane A1).
     # `:none` is the DEFAULT WITH A REASON, not a placeholder. The portfolio
     # radius of a quote write is empty for a security no portfolio has ever

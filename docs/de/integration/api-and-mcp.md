@@ -3691,8 +3691,9 @@ Beispiel-Payloads für Konten:
   `holding_period_days` des Trades unter 365 liegen (ADR-0034 §2 annualisiert
   kein Fenster unter einem Jahr: 5 % in 14 Tagen wären rund 257 % im Jahr),
   und `null` mit dem Grund des Lösers (`no_sign_change`, darunter ein
-  Totalverlust; `no_root`; `amount_out_of_range`), wenn kein Satz die
-  Zahlungen löst. Dividenden und Zinsen während der Haltedauer sind nicht
+  Totalverlust; `no_root`, darunter ein Satz über 1000, also 100.000 % im
+  Jahr; `amount_out_of_range`), wenn er keinen Satz liefert. Dividenden und
+  Zinsen während der Haltedauer sind nicht
   enthalten. `computation_basis.annualized_return` nennt die Regel.
 
   Seit Issue #1142 liest ein Trade mit `basis` `"0"` — ein Kauf zu einem Kurs
@@ -4287,12 +4288,18 @@ Beispiel-Payloads für Konten:
   Antwort auch die **geldgewichtete Rendite** `irr` — die einzelne annualisierte
   Rate, die die datierten externen Flüsse und den Endwert des Zeitraums auf null
   abzinst (`NPV(r) = Σ cf/(1+r)^(days/365) = 0`), die Zahl, die Portfolio
-  Performance neben TTWROR zeigt. Es ist ein Decimal-String oder `null`, wenn keine
-  Rate existiert (weniger als zwei Flüsse, alle Flüsse mit gleichem Vorzeichen oder
-  der Solver konvergiert nicht) oder ein Betrag außerhalb des Bereichs liegt, den
+  Performance neben TTWROR zeigt. `mwr` ist dieselbe Rate über die Tage des
+  Fensters, nicht annualisiert (ADR-0034): in einem Fenster unter einem Jahr
+  ist sie statt `irr` zu lesen. Beide sind Decimal-Strings oder `null`, wenn
+  der Solver keine Rate findet (weniger als zwei Flüsse, ein gemeinsames Datum,
+  alle Flüsse mit gleichem Vorzeichen oder keine Konvergenz, wie es bei Flüssen
+  vorkommen kann, die mehrere Raten lösen) oder ein Betrag außerhalb des
+  Bereichs liegt, den
   der eine Gleitkommaschritt des Solvers trägt, was nur unplausible gespeicherte
   Daten erreichen; die Abfrage scheitert an einem solchen Betrag nie, und
-  `computation_basis.gaps` nennt diese Fälle (E25 S4). Der Preis eines
+  `computation_basis.gaps` nennt diese Fälle (E25 S4). Nur `irr` ist `null`,
+  wenn die Rate eines Jahres über 1000 (100.000 % im Jahr) liegt, wie bei einem
+  Gewinn von 2 % an einem Tag, wo `mwr` `"0.02"` liest. Der Preis eines
   Wertpapiers an jedem Tag ist die eine Regel von ADR-0010, die die
   Bewertung für heute liest (siehe den Bewertungs-Endpunkt), aus den
   eigenen Buchungen des gelaufenen Portfolios; `computation_basis.gaps`

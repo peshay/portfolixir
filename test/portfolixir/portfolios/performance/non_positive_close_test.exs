@@ -356,8 +356,9 @@ defmodule Portfolixir.Portfolios.Performance.NonPositiveCloseTest do
              performance_bands: 5,
              performance_view_bands: 5,
              # 5 and 3 by this move; 6 and 4 since a split counts from its
-             # date in the display basis (Sprint 33 closing act).
-             benchmark_comparison: 6,
+             # date in the display basis (Sprint 33 closing act); 7 since a
+             # short window's MWR pair is solved for its own days.
+             benchmark_comparison: 7,
              portfolio_metrics: 4,
              # 3 by this move; 4 since a booking counts from its date
              # (#1509); 5 since a position is valued at its price on

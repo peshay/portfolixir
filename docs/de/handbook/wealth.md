@@ -490,7 +490,8 @@ des Zeitraums auf null abzinst, die Zahl, die Portfolio Performance neben TTWROR
 zeigt. Wo TTWROR das Timing der Geldflüsse ignoriert, spiegelt der IRR es wider,
 sodass die beiden unterschiedlich ausfallen, wenn Geld zu guten oder schlechten
 Zeitpunkten bewegt wurde. Der IRR zeigt `—`, wenn es keine Rate zu berechnen gibt
-(keine Flüsse beider Vorzeichen oder der Solver konvergiert nicht).
+(keine Flüsse beider Vorzeichen oder der Solver findet keine) und wenn sie über
+100.000 % im Jahr liegt.
 
 Weil eine Max-Zeitraum-TTWROR in den Tausenden *kein* Vermögens-Multiplikator
 ist (sie sagt, was aus einer Einheit vom ersten Tag geworden wäre, nicht, was
@@ -501,7 +502,11 @@ Kapital** (Wert zum Periodenbeginn plus externe Nettoflüsse), den
 **Vermögens-Multiplikator** (Endwert ÷ eingesetztes Kapital; `n/a` bei
 eingesetztem Kapital von null oder darunter — nie ein negativer
 Multiplikator) und die **Perioden-MWR**, die nicht annualisierte Form des
-IRR, die kurze Fenster anzeigen. Genau vier Buchungsarten zählen als externe
+IRR, die kurze Fenster anzeigen. Auch ein Fenster von wenigen Tagen hat sie,
+wie groß die Rate eines ganzen Jahres auch wäre: ein Portfolio ohne Flüsse, das
+bis zum 2. Januar 2,5 % gewinnt, zeigt für das laufende Jahr eine MWR von
+2,5 %. Genau vier
+Buchungsarten zählen als externe
 Flüsse — Einzahlung, Entnahme, Ein- und Auslieferung (zum vollen
 Transaktionswert) — plus der Sprung einer Saldo-Anpassung; alles andere
 (Dividenden, Zinsen, Gebühren, Steuern, Käufe/Verkäufe, interne

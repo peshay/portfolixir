@@ -112,8 +112,9 @@ defmodule Portfolixir.Ledger.TradeReturn do
       "holding_period_under_365_days when holding_period_days (the quantity-weighted days " <>
       "the trade shows, not the span from its oldest lot) is below #{@min_holding_days}, " <>
       "because annualizing a short window explodes the figure; and null with the solver's " <>
-      "reason when no rate solves the flows: no_sign_change (proceeds or cost not positive, " <>
-      "a total loss among them), no_root (no convergence inside the solver's budget) or " <>
+      "reason when it gives no rate: no_sign_change (proceeds or cost not positive, " <>
+      "a total loss among them), no_root (no convergence inside the solver's budget, or a " <>
+      "rate above 1000, 100,000 % a year) or " <>
       "amount_out_of_range. It is null with missing_settlement_leg where the closed trade is " <>
       "unavailable, a lot it closes having no leg in its sell's currency, and with the " <>
       "trade's own reason where that is third_currency, other_account_currency or " <>
