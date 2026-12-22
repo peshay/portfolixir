@@ -763,7 +763,7 @@ defmodule Portfolixir.Portfolios.Targets do
       for entry <- entries,
           sid = normalize_id(entry["security_id"] || entry[:security_id]),
           not is_nil(sid),
-          cid = normalize_id(entry["category_id"] || entry[:category_id]),
+          cid = category_id(entry),
           not is_nil(cid),
           do: {sid, cid}
 
@@ -1554,7 +1554,7 @@ defmodule Portfolixir.Portfolios.Targets do
   defp ensure_unique_category_rows(entries) do
     entries
     |> Enum.reject(&position_entry?/1)
-    |> Enum.map(&normalize_id(&1["category_id"] || &1[:category_id]))
+    |> Enum.map(&category_id/1)
     |> Enum.reject(&is_nil/1)
     |> Enum.frequencies()
     |> Enum.find(fn {_category_id, count} -> count > 1 end)
@@ -1627,7 +1627,7 @@ defmodule Portfolixir.Portfolios.Targets do
   # A supplied category is foreign when it names a category id that is not part
   # of the target classification. A missing id is left for the changeset to flag.
   defp foreign_category?(entry, valid) do
-    case normalize_id(entry["category_id"] || entry[:category_id]) do
+    case category_id(entry) do
       nil -> false
       id -> not MapSet.member?(valid, id)
     end
@@ -1656,7 +1656,7 @@ defmodule Portfolixir.Portfolios.Targets do
 
         Enum.reduce_while(position_entries, :ok, fn entry, :ok ->
           security_id = normalize_id(entry["security_id"] || entry[:security_id])
-          category_id = normalize_id(entry["category_id"] || entry[:category_id])
+          category_id = category_id(entry)
 
           if is_nil(category_id) or
                position_under_category?(
@@ -1744,7 +1744,7 @@ defmodule Portfolixir.Portfolios.Targets do
     }
 
     {conflict_target, before} =
-      upsert_conflict(plan_id, normalize_id(attrs["category_id"]), security_id)
+      upsert_conflict(plan_id, category_id(entry), security_id)
 
     Multi.new()
     |> Multi.insert(:record, Target.changeset(%Target{}, attrs),
@@ -1787,6 +1787,16 @@ defmodule Portfolixir.Portfolios.Targets do
       Repo.get_by(Target, plan_id: plan_id, category_id: category_id, security_id: security_id)
 
     {@position_conflict, before}
+  end
+
+  # The category an entry names, nil when it names none: an id is a positive
+  # whole number, and what is no id is left for the changeset to refuse on
+  # `category_id`.
+  defp category_id(entry) do
+    case normalize_id(entry["category_id"] || entry[:category_id]) do
+      id when is_integer(id) and id > 0 -> id
+      _no_id -> nil
+    end
   end
 
   defp normalize_id(value) when is_integer(value), do: value
