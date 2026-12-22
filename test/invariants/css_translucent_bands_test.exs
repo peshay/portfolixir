@@ -1,23 +1,14 @@
 defmodule Portfolixir.Invariants.CssTranslucentBandsTest do
   use ExUnit.Case, async: true
 
+  import Portfolixir.Stylesheet, only: [rules: 0]
+
   # Sprint 29 P2 (idea I33; board ux-design-2026-11-12-sprint29/05): the
   # stacked chart's bands slightly translucent; since Sprint 38 K3 (board
   # ux-design-2026-12-08-sprint38/02 ②) a wash at the chart language's one
   # strength for a part with a full-colour edge. The rules are CSS only, so
   # the stylesheet is what these tests read; the board draws them in both
   # themes. test/browser/stacked_parts_test.exs measures them drawn.
-
-  @css File.read!("priv/static/app.css")
-
-  # Every rule of the stylesheet as {selector, body}, comments removed.
-  defp rules do
-    css = Regex.replace(~r{/\*.*?\*/}s, @css, "")
-
-    ~r/([^{}]+)\{([^{}]*)\}/
-    |> Regex.scan(css)
-    |> Enum.map(fn [_, selector, body] -> {String.trim(selector), body} end)
-  end
 
   defp rule!(selector) do
     case Enum.filter(rules(), fn {sel, _body} -> sel == selector end) do
