@@ -8,6 +8,7 @@ defmodule Portfolixir.PPExport do
 
   alias Portfolixir.Catalog.Isin
   alias Portfolixir.Imports
+  alias Portfolixir.Imports.Entry
   alias Portfolixir.Imports.Preview
 
   @csv_header "Datum;Typ;Wertpapier;Stück;Kurs;Betrag;Gebühren;Steuern;Gesamtpreis;Konto;Gegenkonto;Notiz;Quelle"
@@ -72,6 +73,19 @@ defmodule Portfolixir.PPExport do
       {:ok, %Preview{errors: []} = preview} -> preview
       other -> flunk("#{filename} is not read whole: #{inspect(other)}")
     end
+  end
+
+  @doc """
+  `preview` as the importer booked it before ADR-0053 and its amendment:
+  every row's cash cell whole, a JSON trade priced the old way.
+  """
+  @spec old_reading(Preview.t()) :: Preview.t()
+  def old_reading(%Preview{entries: entries} = preview) do
+    old =
+      for %Entry{} = entry <- entries,
+          do: %{entry | gross_amount: entry.hash_amount, price: entry.hash_price || entry.price}
+
+    %{preview | entries: old}
   end
 
   @doc "The valid ISIN of `prefix` (two letters, such as `\"XF\"`) and the number `n`."

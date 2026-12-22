@@ -58,6 +58,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `changes/1`, `uncovered/0,1`, `covered_versions/0,1`, `explain/1,2` | `Portfolixir.SeededUpgrade.Rule` | Which migrations owe a seeded case. |
 | **Import** | | |
 | `json/1`, `csv/1`, `parse!/1,2` | `Portfolixir.PPExport` | A Portfolio Performance export from its rows, and its preview. |
+| `old_reading/1` | `Portfolixir.PPExport` | A preview as the importer booked it before ADR-0053. |
 | `deposit/3,4`, `interest/3,4`, `purchase/4,5`, `num/1`, `isin/2` | `Portfolixir.PPExport` | The rows of an export, an exact number, a valid synthetic ISIN. |
 | `upload/3`, `choose_file/3`, `mapping_row/2`, `confirm/1,2` | `PortfolixirWeb.ImportsPage` | The import page used as the operator uses it. |
 | `hold_refine!/0`, `release_refine!/0,1` | `PortfolixirWeb.ImportsPage` | The preview's dry run held and let go. |

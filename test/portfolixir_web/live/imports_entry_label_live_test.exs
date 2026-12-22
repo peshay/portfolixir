@@ -8,12 +8,10 @@ defmodule PortfolixirWeb.ImportsEntryLabelLiveTest do
   use PortfolixirWeb.ConnCase
 
   import Phoenix.LiveViewTest
+  import Portfolixir.PPExport, only: [json: 1, num: 1, old_reading: 1, parse!: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Imports
-  alias Portfolixir.Imports.Entry
-  alias Portfolixir.Imports.PortfolioPerformance
-  alias Portfolixir.Imports.Preview
   alias Portfolixir.Portfolios
 
   @fund %{"name" => "Wrenfield Gardens AG", "isin" => "DE000EXMPL17", "currency" => "EUR"}
@@ -157,23 +155,9 @@ defmodule PortfolixirWeb.ImportsEntryLabelLiveTest do
     }
   end
 
-  defp num(digits), do: Jason.Fragment.new(digits)
-
-  defp json(rows), do: Jason.encode!(%{"version" => 1, "transactions" => rows})
-
-  # The file applied the way the importer booked it before ADR-0053 and its
-  # amendment: every row's cash cell whole, a JSON trade priced the old way.
   defp apply_old_reading!(portfolio, body) do
-    {:ok, %Preview{errors: []} = preview} =
-      PortfolioPerformance.parse(body, filename: "history.json")
-
-    old =
-      Enum.map(preview.entries, fn %Entry{} = entry ->
-        %{entry | gross_amount: entry.hash_amount, price: entry.hash_price || entry.price}
-      end)
-
-    {:ok, _result} = Imports.apply(%{preview | entries: old}, %{portfolio_id: portfolio.id})
-    :ok
+    {:ok, _result} =
+      body |> parse!() |> old_reading() |> Imports.apply(%{portfolio_id: portfolio.id})
   end
 
   defp upload(view, name, content, type \\ "application/json") do
