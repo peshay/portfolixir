@@ -1,16 +1,15 @@
 defmodule Portfolixir.News.StoriesBoundsTest do
   # ADR-0056 B3 and B4, amendment of 2026-11-24 (F2): what one recluster may
-  # cost. The window is read on both clocks, the feed's claim and the
-  # server's first sight, an item is compared with a bounded number of
-  # others, and a recluster reads what the server's clock puts near its
-  # seeds. Each bound is pinned on a small input: by the stories a lowered
-  # limit gives, or by the rows a recluster reads, counted through the
-  # repository's telemetry in this test's process. Synthetic items only.
+  # cost, beside `stories_test.exs`, which holds the rule. An item is
+  # compared with a bounded number of others, and a recluster reads what the
+  # server's clock puts near its seeds. Each bound is pinned on a small
+  # input: by the stories a lowered limit gives, or by the rows this test's
+  # process read. Synthetic items only.
   use Portfolixir.DataCase, async: true
   use ExUnitProperties
 
-  import Ecto.Query
-  import Portfolixir.NewsFixtures
+  import Portfolixir.DatabaseProbe, only: [capture_queries: 1]
+  import Portfolixir.NewsFixtures, only: [feed!: 1, security!: 0]
 
   alias Portfolixir.News.Cluster
   alias Portfolixir.News.Ingest
@@ -44,43 +43,18 @@ defmodule Portfolixir.News.StoriesBoundsTest do
 
   # User story:
   # As the operator whose agent reads stories,
-  # I want two items compared only when the server saw them within the
-  # window of each other, and each item compared with a bounded number of
-  # others,
+  # I want each item compared with a bounded number of others,
   # so that what a feed claims about its items' dates never decides how
   # much one recluster has to compare (N-12).
   #
   # Acceptance criteria:
-  # - Two items with the same title and the same claimed time are one story
-  #   when their first sights lie within the window of each other (72
-  #   hours, inclusive), and two stories a microsecond beyond it.
   # - An item is compared with at most `compare_max` items first seen after
   #   it (800 by default): with the limit lowered to 2, an item and the
   #   fifth after it are not compared, whatever their titles.
   # - For any small set of items the stories are the components of the
   #   rule, C1's anchoring included, as a plain pairwise reading of the
   #   rule gives them.
-  describe "cluster/2 under the server's clock" do
-    test "the same claim links only within the window of the first sights" do
-      a = item(:a, "Northwind Harbour names a new harbour master", 0, 0)
-      b = item(:b, "Northwind Harbour names a new harbour master", 0, 72 * @hour)
-      assert keys(Stories.cluster([a, b])) == MapSet.new([MapSet.new([:a, :b])])
-
-      late = item(:b, "Northwind Harbour names a new harbour master", 0, 72 * @hour + 1)
-
-      assert keys(Stories.cluster([a, late])) ==
-               MapSet.new([MapSet.new([:a]), MapSet.new([:b])])
-    end
-
-    test "a chain of first sights still makes one story" do
-      chain =
-        for n <- 0..5,
-            do: item(n, "Northwind Harbour names a new harbour master", 0, n * 60 * @hour)
-
-      assert [story] = Stories.cluster(chain)
-      assert length(story.members) == 6
-    end
-
+  describe "cluster/2" do
     test "an item is compared with at most compare_max items after it" do
       same = "Northwind Harbour opens a container terminal"
 
@@ -206,39 +180,13 @@ defmodule Portfolixir.News.StoriesBoundsTest do
     }
   end
 
-  # Runs `fun` and answers its value with the rows of `news_items` this
-  # process read meanwhile.
-  defp counting_item_rows(fun) do
-    test = self()
-    handler = "stories-bounds-#{System.unique_integer([:positive])}"
-
-    :ok =
-      :telemetry.attach(
-        handler,
-        [:portfolixir, :repo, :query],
-        fn _event, _measurements, metadata, _config ->
-          with true <- self() == test,
-               %{query: "SELECT" <> _ = query, result: {:ok, %{num_rows: rows}}} <- metadata,
-               true <- query =~ ~s(FROM "news_items") do
-            send(test, {handler, rows})
-          end
-        end,
-        nil
-      )
-
-    try do
-      {fun.(), read(handler, 0)}
-    after
-      :telemetry.detach(handler)
-    end
-  end
-
-  defp read(handler, sum) do
-    receive do
-      {^handler, rows} -> read(handler, sum + rows)
-    after
-      0 -> sum
-    end
+  # The rows of `news_items` that `queries` read.
+  defp item_rows(queries) do
+    Enum.sum(
+      for %{query: "SELECT" <> _ = query, rows: rows} <- queries,
+          query =~ ~s(FROM "news_items"),
+          do: rows
+    )
   end
 
   defp story_of(link), do: Repo.get_by!(Item, canonical_url: link).cluster_id
@@ -289,11 +237,12 @@ defmodule Portfolixir.News.StoriesBoundsTest do
       assert Repo.aggregate(from(c in Cluster, where: c.security_id == ^security.id), :count) ==
                33
 
-      {{:ok, _summary}, rows} = counting_item_rows(fn -> Stories.recluster(scope, "en", now) end)
+      {{:ok, _summary}, queries} =
+        capture_queries(fn -> Stories.recluster(scope, "en", now) end)
 
       # The three recent items, as seeds, as their own neighbours and as
       # their stories' members: never the thirty older ones.
-      assert rows <= 9
+      assert item_rows(queries) in 3..9
     end
 
     test "a retention run recomputes the stories that lost a member, not the scope" do
@@ -317,7 +266,7 @@ defmodule Portfolixir.News.StoriesBoundsTest do
 
       assert {:ok, %{stored: 30}} = Ingest.ingest(feed, others, recent)
 
-      {{:ok, summary}, rows} = counting_item_rows(fn -> Retention.run(now) end)
+      {{:ok, summary}, queries} = capture_queries(fn -> Retention.run(now) end)
 
       assert summary.items == 1
       refute Repo.get_by(Item, canonical_url: "https://newsroom.example.com/bounds/gone")
@@ -327,7 +276,7 @@ defmodule Portfolixir.News.StoriesBoundsTest do
 
       # The expired item and the story's one remaining member are read, a
       # few times over; the thirty other items of the scope are not.
-      assert rows < 30
+      assert item_rows(queries) in 2..29
     end
   end
 end
