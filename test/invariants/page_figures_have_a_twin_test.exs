@@ -398,7 +398,7 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
       "the cash slice's angular span on the sunburst, its weight as a " <>
         "float; its percent and value are printed from the allocation read",
     {"lib/portfolixir_web/live/dashboard/widgets/allocation.ex",
-     "PortfolixirWeb.Dashboard.Widgets.Allocation.layout_level/3"} =>
+     "PortfolixirWeb.Dashboard.Widgets.Allocation.layout_level/4"} =>
       "a ring's arcs on the sunburst, each category's weight as a float " <>
         "offset; percent and value are printed from the allocation read",
     {"lib/portfolixir_web/live/dashboard/widgets/allocation.ex",

@@ -4927,7 +4927,11 @@ Beispiel-Payloads für Konten:
   zugeordnete Position zählt zu
   diesem Kind **und jedem Vorfahren**, sodass eine übergeordnete Kategorie mit Ziel
   gegen ihren Teilbaum verglichen wird, statt 0 % zu zeigen; die Zeilen kommen in
-  Baumreihenfolge zurück (Eltern vor ihren Kindern). Da Eltern ihre Kinder
+  Baumreihenfolge zurück (Eltern vor ihren Kindern). Eine Kategorie ist eine
+  Zeile, solange sie oder eine Kategorie unter ihr eine Position zeigt, Wert
+  hält oder ein Ziel hat, und fehlt sonst: Eine, deren überverkaufter Bestand
+  ihren `market_value` auf null oder darunter drückt, bleibt mit allen ihren
+  `positions` stehen. Da Eltern ihre Kinder
   aggregieren, summieren sich die `actual_weight`-Werte je Kategorie bewusst nicht
   über die Ebenen zu 1 — nur die Blätter plus `unassigned` tun es. Jede Kategorie
   (und `unassigned`) trägt außerdem `positions`: die Aufschlüsselung je Wertpapier

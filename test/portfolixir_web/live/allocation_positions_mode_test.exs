@@ -8,6 +8,7 @@ defmodule PortfolixirWeb.AllocationPositionsModeTest do
 
   alias Portfolixir.Actor
   alias Portfolixir.Classifications
+  alias Portfolixir.Ledger
   alias Portfolixir.Portfolios.Allocation
   alias Portfolixir.Portfolios.Targets
 
@@ -527,6 +528,113 @@ defmodule PortfolixirWeb.AllocationPositionsModeTest do
       for name <- ["Core", "Legacy"] do
         assert Floki.attribute(segment(view, name), "data-target") == [], name
       end
+    end
+  end
+
+  # User story:
+  # As the operator reading an allocation that holds import debris,
+  # I want a category the plan does not name to stay in the table when an
+  # oversold holding takes its value below zero,
+  # so that I find the debris and the healthy holding beside it, while the
+  # sunburst stays a picture of what can be drawn.
+  #
+  # Acceptance criteria:
+  # - The table lists the category with its negative value, and expanded its
+  #   positions, the oversold one with its "negative quantity" chip.
+  # - The sunburst and its legend draw neither the category nor its holdings,
+  #   and the next category starts at twelve o'clock, as without it.
+  # - Where the whole total is below zero, no slice and no legend entry is
+  #   drawn: a share of it says nothing.
+  describe "a category an oversold holding takes below zero" do
+    # Satellites holds Sound Co., 10 at 50, beside `oversold` shares of
+    # Doomed Co. at 40 that left a depot which never held them; Core holds
+    # `core` at 100. The deposit leaves `cash`.
+    defp debris_world(oversold, core, cash) do
+      world = base_world(name: "Debris")
+      deposit!(world, Integer.to_string(500 + core * 100 + cash), ~D[2026-01-01])
+
+      sound = create_security!(name: "Sound Co.", ticker: "SND")
+      doomed = create_security!(name: "Doomed Co.", ticker: "DOOM")
+      fund = create_security!(name: "Core Test Fund", ticker: "CTF")
+      buy!(world, sound, quantity: "10", price: "50", date: ~D[2026-01-02])
+      buy!(world, fund, quantity: Integer.to_string(core), price: "100", date: ~D[2026-01-02])
+      put_quote!(sound, Date.utc_today(), "50")
+      put_quote!(doomed, Date.utc_today(), "40")
+      put_quote!(fund, Date.utc_today(), "100")
+
+      owner = Actor.owner_ui()
+
+      {:ok, _} =
+        Ledger.create_transaction(owner, %{
+          portfolio_id: world.portfolio.id,
+          securities_account_id: world.depot.id,
+          security_id: doomed.id,
+          type: "outbound_delivery",
+          date: ~D[2026-01-03],
+          quantity: Integer.to_string(oversold),
+          currency_code: "EUR"
+        })
+
+      {:ok, tree} = Classifications.create_classification(owner, %{name: "Steering"})
+
+      for {name, securities} <- [{"Satellites", [sound, doomed]}, {"Core", [fund]}] do
+        {:ok, category} =
+          Classifications.create_category(owner, %{classification_id: tree.id, name: name})
+
+        for security <- securities do
+          {:ok, _} = Classifications.assign_security(owner, security.id, tree.id, category.id)
+        end
+      end
+
+      Map.put(world, :tree, tree)
+    end
+
+    defp allocation_html(view) do
+      view |> element("#portfolio-allocation") |> render() |> Floki.parse_document!()
+    end
+
+    defp category_values(html) do
+      for row <- Floki.find(html, ~s(tr[data-role="allocation-category"])) do
+        {row |> Floki.attribute("data-name") |> hd(), row |> cells() |> Enum.at(1)}
+      end
+    end
+
+    defp drawn(html),
+      do: html |> Floki.find("path.sunburst-seg") |> Floki.attribute("data-label")
+
+    defp legend(html),
+      do: html |> Floki.find(".donut-legend .legend-name") |> Enum.map(&Floki.text/1)
+
+    test "stays in the table and out of the picture", %{conn: conn} do
+      # 500 − 520 = −20 beside 2 000 and 500 cash.
+      view = open(conn, debris_world(13, 20, 500))
+      view |> element(~s([data-role="toggle-all-categories"])) |> render_click()
+      html = allocation_html(view)
+
+      assert category_values(html) == [{"Satellites", "-20.00"}, {"Core", "2,000.00"}]
+
+      marked =
+        for row <- Floki.find(html, ~s(tr[data-role="allocation-position"])) do
+          {row |> Floki.find(~s([data-role="position-name"])) |> Floki.text(),
+           Floki.find(row, ~s([data-role="negative-holding"])) != []}
+        end
+
+      assert marked == [{"Sound Co.", false}, {"Doomed Co.", true}, {"Core Test Fund", false}]
+
+      assert drawn(html) == ["Core", "Cash", "Core Test Fund"]
+      assert legend(html) == ["Core", "Cash"]
+
+      # Twelve o'clock is the middle of the figure's 140 units.
+      assert ["M 70.0 " <> _] = view |> segment("Core") |> Floki.attribute("d")
+    end
+
+    test "draws nothing where the whole total is below zero", %{conn: conn} do
+      # 500 − 1 200 = −700 beside 400: the total is −300.
+      html = conn |> open(debris_world(30, 4, 0)) |> allocation_html()
+
+      assert category_values(html) == [{"Satellites", "-700.00"}, {"Core", "400.00"}]
+      assert drawn(html) == []
+      assert legend(html) == []
     end
   end
 end

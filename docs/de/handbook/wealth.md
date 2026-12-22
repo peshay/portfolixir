@@ -156,7 +156,10 @@ zurück. Der Chart skaliert auf die verfügbare Breite. Wähle einen beliebigen
 Klassifizierungsbaum aus dem Selektor. Die Drift-Tabelle darunter listet jede
 Kategorie in Baumreihenfolge mit **eingerückten Unterkategorien** unter ihren
 Eltern und vergleicht das aufgerollte Ist-Gewicht mit dem gespeicherten Ziel,
-wobei die Drift in der Basiswährung neu ausgewiesen wird. Der Baum startet eingeklappt auf der obersten Ebene; jede Zeile mit Kindern
+wobei die Drift in der Basiswährung neu ausgewiesen wird. Eine Kategorie ohne
+Bestand und ohne Ziel fehlt. Eine, deren Wert Positionen mit negativer Menge
+auf null oder darunter drücken, bleibt mit allen ihren Positionen stehen; im
+Sunburst ist sie kein Segment und in der Legende kein Eintrag. Der Baum startet eingeklappt auf der obersten Ebene; jede Zeile mit Kindern
 trägt einen **Aufklapp-Pfeil (▸)** — die ganze Namenszelle ist klickbar —, der
 ihre direkten Kinder zeigt — Unterkategorien wie Positionen (auch der graue
 Eimer *Nicht zugeordnet* klappt so in seine Wertpapiere auf) —, und ein

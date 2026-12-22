@@ -1754,7 +1754,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
   # ring scales them to its own circumference.
   defp sunburst_nodes(allocation) do
     by_parent = Enum.group_by(allocation.categories, & &1.parent_id)
-    roots = layout_level(Map.get(by_parent, nil, []), 0.0, 0)
+    roots = layout_level(Map.get(by_parent, nil, []), 0.0, 0, true)
     category_nodes = roots ++ layout_children(roots, by_parent)
     unassigned_node = unassigned_node(allocation.unassigned, roots)
     cash_node = cash_node(allocation.cash, roots ++ unassigned_node)
@@ -1836,10 +1836,15 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
     ]
   end
 
-  defp layout_level(rows, start_fraction, depth) do
+  # A category whose value is not positive takes no span of the turn (the
+  # unassigned pot's rule, #570 review fix), and neither does anything it
+  # holds: a negative span would set the next category's arc back over the
+  # one before, and the healthy members' arcs would cover it.
+  defp layout_level(rows, start_fraction, depth, parent_drawn?) do
     {nodes, _} =
       Enum.map_reduce(rows, start_fraction, fn row, offset ->
-        fraction = Decimal.to_float(row.actual_weight)
+        drawn? = parent_drawn? and drawable?(row)
+        fraction = if drawn?, do: Decimal.to_float(row.actual_weight), else: 0.0
 
         node = %{
           name: row.name,
@@ -1852,7 +1857,8 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
           target: if(row.has_target, do: Format.percent(row.target_weight)),
           depth: depth,
           category_id: row.category_id,
-          positions: row.positions,
+          positions: if(drawn?, do: row.positions, else: []),
+          drawn?: drawn?,
           fraction_start: offset,
           fraction_end: offset + fraction
         }
@@ -1863,10 +1869,18 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
     nodes
   end
 
+  # Both have to be positive: under a total below zero a negative value has a
+  # positive weight.
+  defp drawable?(row),
+    do: Decimal.gt?(row.market_value, 0) and Decimal.gt?(row.actual_weight, 0)
+
   defp layout_children(parent_nodes, by_parent) do
     Enum.flat_map(parent_nodes, fn parent ->
       children_rows = Map.get(by_parent, parent.category_id, [])
-      child_nodes = layout_level(children_rows, parent.fraction_start, parent.depth + 1)
+
+      child_nodes =
+        layout_level(children_rows, parent.fraction_start, parent.depth + 1, parent.drawn?)
+
       child_nodes ++ layout_children(child_nodes, by_parent)
     end)
   end
@@ -1976,11 +1990,12 @@ defmodule PortfolixirWeb.Dashboard.Widgets.Allocation do
   defp r2(value), do: Float.round(value * 1.0, 2)
 
   # The legend lists the top-level categories (plus unassigned) only, so it
-  # stays readable when a tree has many leaves.
+  # stays readable when a tree has many leaves. It names what the sunburst
+  # draws, so a category without a slice has no entry.
   defp legend_segments(allocation) do
     roots =
       allocation.categories
-      |> Enum.filter(&(&1.depth == 0 and Decimal.compare(&1.actual_weight, 0) == :gt))
+      |> Enum.filter(&(&1.depth == 0 and drawable?(&1)))
       |> Enum.map(fn row ->
         %{
           name: row.name,

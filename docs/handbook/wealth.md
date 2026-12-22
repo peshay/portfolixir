@@ -146,7 +146,10 @@ any classification tree from the selector. The drift table beneath it sits
 behind the **Data as table** disclosure every chart carries and lists every category in tree
 order with **sub-categories indented** under their parent, comparing the
 rolled-up actual weight against the stored target and restating the drift in
-the base currency. The tree starts collapsed at the
+the base currency. A category that holds nothing and has no target is left
+out. One whose positions with a negative quantity take its value to zero or
+below stays, with all its positions; it is no slice of the sunburst and no
+entry of the legend. The tree starts collapsed at the
 top level; every row with children carries a **toggle (▸)** — the whole
 category-name cell is clickable — that reveals its direct children —
 subcategories and positions alike (the grey *Unassigned* bucket expands the

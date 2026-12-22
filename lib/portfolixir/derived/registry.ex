@@ -235,7 +235,10 @@ defmodule Portfolixir.Derived.Registry do
     # target counts × (1 − cash target) / (sum − cash target), where a v5
     # finding divided it by the sum.
     # --- S37 A2 end ---
-    policy_findings: %{computation_version: 6, default_lifetime: :request}
+    # v7 (ADR-0049 §2): the weight of a category without a target is the
+    # allocation row's when an oversold holding takes it below zero; a v6
+    # finding read 0 %, as for a category that holds nothing.
+    policy_findings: %{computation_version: 7, default_lifetime: :request}
   }
 
   @doc "All registered analytic ids."

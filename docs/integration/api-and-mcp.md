@@ -4678,7 +4678,10 @@ church tax withheld at a zero church-tax rate.
   flag against the row's `target_weight`, which counts. A position assigned to a child counts toward that child
   **and every ancestor**, so a parent category with a target is compared
   against its subtree rather than showing 0%; the rows come back in tree order
-  (parent before its children). Because parents aggregate their children, the
+  (parent before its children). A category is a row while it, or a category
+  under it, shows a position, holds value or has a target, and is left out
+  otherwise: one whose oversold holding takes its `market_value` to zero or
+  below stays with all its `positions`. Because parents aggregate their children, the
   per-category `actual_weight` values intentionally do not sum to 1 across
   levels — only the leaves plus `unassigned` do. Each category (and
   `unassigned`) also carries `positions`: the per-security breakdown of its

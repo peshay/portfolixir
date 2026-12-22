@@ -15,7 +15,10 @@ defmodule Portfolixir.Portfolios.Allocation do
   showing 0%. Each row therefore carries both `own_market_value` (positions
   assigned directly to it) and `market_value` (the rolled-up subtree total);
   `actual_weight` uses the rolled-up value. Rows come back in tree order
-  (parent before its children) with a `depth`, so the table can indent.
+  (parent before its children) with a `depth`, so the table can indent. A
+  category is a row while it shows a position, holds value or has a target, or
+  a category under it does; its value may then be zero or negative (an oversold
+  holding), and only a category with none of the three is left out.
 
   Weights are shares of the **steering basis**: the (possibly view-scoped) valued
   positions' total market value *plus* the deployable cash (`free_cash` accounts
@@ -517,10 +520,6 @@ defmodule Portfolixir.Portfolios.Allocation do
     # are exactly the targets on securities with no in-scope holding at all.
     position_soll = position_soll(soll, held_security_ids(valuation))
 
-    children_by_parent = Enum.group_by(categories, & &1.parent_id)
-    rolled = rolled_values(categories, children_by_parent, own_value_by_category)
-    kept = kept_categories(categories, rolled, plan_sum)
-
     # ADR-0040: a plan may deliberately allocate less than 100%. The gap is the
     # unallocated remainder, and drift is measured against the portion actually
     # steered so the gap is not distributed across the targeted categories as
@@ -530,6 +529,16 @@ defmodule Portfolixir.Portfolios.Allocation do
     # points 4 and 5): the categories fill what it leaves.
     top_level_sum = plan_sum.sum
     drift_base = drift_base(plan_sum, cash_target, distribute_cash?)
+
+    entries_by_category =
+      Map.new(categories, fn %{id: id} ->
+        held = Map.get(positions_by_category, id, [])
+        {id, category_position_entries(held, id, position_soll, total, drift_base)}
+      end)
+
+    children_by_parent = Enum.group_by(categories, & &1.parent_id)
+    rolled = rolled_values(categories, children_by_parent, own_value_by_category)
+    kept = kept_categories(categories, rolled, entries_by_category, plan_sum)
 
     rows =
       children_by_parent
@@ -546,14 +555,7 @@ defmodule Portfolixir.Portfolios.Allocation do
             target_source: PlanSum.source(plan_sum, category.id),
             child_target_sum: Map.get(plan_sum.child_sums, category.id),
             flags: Map.get(category_flags, category.id),
-            positions:
-              category_position_entries(
-                Map.get(positions_by_category, category.id, []),
-                category.id,
-                position_soll,
-                total,
-                drift_base
-              )
+            positions: Map.fetch!(entries_by_category, category.id)
           },
           total,
           drift_base
@@ -912,14 +914,18 @@ defmodule Portfolixir.Portfolios.Allocation do
     end
   end
 
-  # A row survives when its subtree holds value or it carries a target; ancestors
-  # of any survivor are kept too, so the tree never shows an orphaned child.
-  defp kept_categories(categories, rolled, plan_sum) do
+  # A row survives when it shows a position, its subtree holds value (cash
+  # distributed into a currency included) or it carries a target; ancestors of
+  # any survivor are kept too, so the tree never shows an orphaned child. The
+  # value alone does not decide: beside an oversold holding it can be zero or
+  # negative, and the positions stay (#570's rule for the unassigned pot).
+  defp kept_categories(categories, rolled, entries_by_category, plan_sum) do
     parent_by_id = Map.new(categories, &{&1.id, &1.parent_id})
 
     directly_kept =
       for category <- categories,
-          positive?(Map.get(rolled, category.id, @zero)) or
+          Map.fetch!(entries_by_category, category.id) != [] or
+            positive?(Map.get(rolled, category.id, @zero)) or
             PlanSum.has_target?(plan_sum, category.id),
           into: MapSet.new(),
           do: category.id
