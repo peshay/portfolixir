@@ -5,8 +5,16 @@ defmodule Portfolixir.DevConfigTest do
   # created its database on one server and migrated against whatever listened
   # on 5432 — a different PostgreSQL than the one the plan requires.
   #
-  # async: false — the test sets DATABASE_PORT in the VM's environment.
+  # What development boots with is read from the merged configuration files
+  # (Portfolixir.DevBootConfig), under the variables a test names.
+  #
+  # async: false — the read sets variables in the VM's environment.
   use ExUnit.Case, async: false
+
+  alias Portfolixir.DevBootConfig
+  alias Portfolixir.RuntimeConfig
+
+  @sound_key String.duplicate("k7Qm", 16)
 
   # User story (closing-act finding UAT-15):
   # As a maintainer running a walkthrough instance against the PostgreSQL 18
@@ -16,22 +24,11 @@ defmodule Portfolixir.DevConfigTest do
   # so that every mix task of the recipe talks to the server I named.
   #
   # Acceptance criteria:
-  # - With DATABASE_PORT set, config/dev.exs gives the Repo that port.
+  # - With DATABASE_PORT set, development gives the Repo that port.
   # - Unset, the Repo keeps PostgreSQL's default port 5432.
   test "the development Repo takes its port from DATABASE_PORT" do
-    previous = System.get_env("DATABASE_PORT")
-
-    try do
-      System.put_env("DATABASE_PORT", "5433")
-      assert repo_port() == 5433
-
-      System.delete_env("DATABASE_PORT")
-      assert repo_port() == 5432
-    after
-      if previous,
-        do: System.put_env("DATABASE_PORT", previous),
-        else: System.delete_env("DATABASE_PORT")
-    end
+    assert repo_port(%{"DATABASE_PORT" => "5433"}) == 5433
+    assert repo_port(%{"DATABASE_PORT" => nil}) == 5432
   end
 
   # User story (#961):
@@ -82,42 +79,79 @@ defmodule Portfolixir.DevConfigTest do
   # no demo name leaves the machine without my choosing to send it.
   #
   # Acceptance criteria:
-  # - With PORTFOLIXIR_BACKGROUND_FETCH=off, config/dev.exs turns logo
+  # - With PORTFOLIXIR_BACKGROUND_FETCH=off, development boots with logo
   #   discovery, the quote sync and the FX sync off.
   # - Unset, all three stay on, as before.
-  # - Every documented `mix run priv/demo/...` command sets the switch.
+  # - Every script under priv/demo refuses to run while any of the three is
+  #   on, before it reads or writes a row.
+  # - Every documented command that runs one sets the switch, in every file of
+  #   the repository, because the application it boots fetches for what an
+  #   earlier run seeded; so does one after an `export` in the same block.
   test "the background-fetch switch turns logo discovery and the quote and FX sync off" do
-    previous = System.get_env("PORTFOLIXIR_BACKGROUND_FETCH")
+    assert background_fetch(%{"PORTFOLIXIR_BACKGROUND_FETCH" => "off"}) ==
+             %{logos: false, quotes: false, fx: false}
 
-    try do
-      System.put_env("PORTFOLIXIR_BACKGROUND_FETCH", "off")
-      assert background_fetch() == %{logos: false, quotes: false, fx: false}
+    assert background_fetch(%{"PORTFOLIXIR_BACKGROUND_FETCH" => nil}) ==
+             %{logos: true, quotes: true, fx: true}
+  end
 
-      System.delete_env("PORTFOLIXIR_BACKGROUND_FETCH")
-      assert background_fetch() == %{logos: true, quotes: true, fx: true}
-    after
-      if previous,
-        do: System.put_env("PORTFOLIXIR_BACKGROUND_FETCH", previous),
-        else: System.delete_env("PORTFOLIXIR_BACKGROUND_FETCH")
+  test "every demo seed refuses to run while a background fetch is on" do
+    seeds = Path.wildcard("priv/demo/**/*.exs") -- ["priv/demo/offline.exs"]
+    assert "priv/demo/finding_surfaces_seed.exs" in seeds and length(seeds) >= 3
+
+    for {key, on} <- [
+          {:enable_logo_discovery, true},
+          {Portfolixir.Catalog.QuoteSync, [enabled?: true]},
+          {Portfolixir.Fx.RateSync, [enabled?: true]}
+        ],
+        seed <- seeds do
+      saved = Application.fetch_env!(:portfolixir, key)
+      Application.put_env(:portfolixir, key, on)
+
+      try do
+        assert_raise RuntimeError, ~r/PORTFOLIXIR_BACKGROUND_FETCH=off/, fn ->
+          Code.eval_file(seed)
+        end
+      after
+        Application.put_env(:portfolixir, key, saved)
+      end
+    end
+  end
+
+  test "every documented command that runs a demo seed sets the switch" do
+    {listed, 0} =
+      System.cmd("git", ["grep", "-lI", "--untracked", "priv/demo/", "--", ".", ":!test"])
+
+    commands =
+      for path <- String.split(listed, "\n", trim: true),
+          {command, off?} <- seed_commands(File.read!(path)),
+          do: {path, command, off?}
+
+    documents = commands |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
+
+    for path <- ["priv/demo/README.md" | Path.wildcard("priv/demo/*_seed.exs")],
+        do: assert(path in documents, path)
+
+    assert for({path, command, false} <- commands, do: "#{path}: #{command}") == []
+  end
+
+  test "a seed command is read whole, with what its block exports" do
+    for {text, off?} <- [
+          {"PORT=4003 mix run priv/demo/quotes_seed.exs", false},
+          {"PORT=4003 \\\n  mix run priv/demo/quotes_seed.exs", false},
+          {"# PORT=4003 \\\n#   mix run priv/demo/quotes_seed.exs", false},
+          {"mix run --no-start priv/demo/quotes_seed.exs", false},
+          {"mix do ecto.migrate + run priv/demo/quotes_seed.exs", false},
+          {"mix run priv/demo/quotes_seed.exs # PORTFOLIXIR_BACKGROUND_FETCH=off", false},
+          {"export PORTFOLIXIR_BACKGROUND_FETCH=off\n\nmix run priv/demo/quotes_seed.exs", false},
+          {"PORTFOLIXIR_BACKGROUND_FETCH=off mix run priv/demo/quotes_seed.exs", true},
+          {"PORTFOLIXIR_BACKGROUND_FETCH=off \\\n  mix run priv/demo/quotes_seed.exs", true},
+          {"export PORTFOLIXIR_BACKGROUND_FETCH=off\nmix run priv/demo/quotes_seed.exs", true}
+        ] do
+      assert [{_command, ^off?}] = seed_commands(text), text
     end
 
-    documented =
-      for path <- [
-            "priv/demo/README.md",
-            "priv/demo/finding_surfaces_seed.exs",
-            "priv/demo/quotes_seed.exs",
-            "priv/demo/strategies_seed.exs",
-            "_bmad-output/planning-artifacts/design-language/review-rubric.md"
-          ],
-          line <- path |> File.read!() |> String.split("\n"),
-          line =~ "mix run priv/demo/",
-          do: {path, line}
-
-    assert length(documented) >= 5
-
-    for {path, line} <- documented do
-      assert line =~ "PORTFOLIXIR_BACKGROUND_FETCH=off ", "#{path}: #{line}"
-    end
+    assert seed_commands("`mix run` boots the application; priv/demo/ holds the seeds") == []
   end
 
   # User story (security review 2026-10-12, H06, closing act):
@@ -127,46 +161,71 @@ defmodule Portfolixir.DevConfigTest do
   # so that a switch means the same under `mix phx.server` as in a release.
   #
   # Acceptance criteria:
-  # - Every word of the vocabulary (1, true, yes, on; 0, false, no, off), in
-  #   any case and with spaces around it, gives development the state
+  # - Every word of the vocabulary (`Portfolixir.RuntimeConfig.switch_words/0`),
+  #   in any case and with spaces around it, gives development the state
   #   `Portfolixir.RuntimeConfig.switch/2` gives the release.
-  # - An unreadable value keeps each switch's default: loopback, fetching on.
+  # - A value the release cannot read keeps each switch's default in
+  #   development too: loopback, fetching on.
   test "development reads its two switches with the release's vocabulary" do
-    names = ["PHX_BIND_ALL", "PORTFOLIXIR_BACKGROUND_FETCH"]
-    previous = Map.new(names, &{&1, System.get_env(&1)})
+    %{on: on, off: off} = RuntimeConfig.switch_words()
+    assert "on" in on and "off" in off
 
-    try do
-      for word <- ~w(1 true yes on 0 false no off),
-          spelled <- [word, " " <> String.upcase(word) <> " "] do
-        {:ok, on?} = Portfolixir.RuntimeConfig.switch(spelled, false)
+    for word <- on ++ off, spelled <- [word, " " <> String.upcase(word) <> " "] do
+      {:ok, on?} = RuntimeConfig.switch(spelled, false)
+      assert development_reads(spelled) == {on?, on?}, inspect(spelled)
+    end
 
-        System.put_env("PHX_BIND_ALL", spelled)
-        System.put_env("PORTFOLIXIR_BACKGROUND_FETCH", spelled)
-
-        assert bind_ip() == if(on?, do: {0, 0, 0, 0}, else: {127, 0, 0, 1}), inspect(spelled)
-        assert background_fetch() == %{logos: on?, quotes: on?, fx: on?}, inspect(spelled)
-      end
-
-      System.put_env("PHX_BIND_ALL", "enabled")
-      System.put_env("PORTFOLIXIR_BACKGROUND_FETCH", "disabled")
-      assert bind_ip() == {127, 0, 0, 1}
-      assert background_fetch() == %{logos: true, quotes: true, fx: true}
-    after
-      for {name, value} <- previous do
-        if value, do: System.put_env(name, value), else: System.delete_env(name)
-      end
+    for word <- ~w(y n t f enabled disabled 2 -1) -- (on ++ off) do
+      assert {:error, _} = RuntimeConfig.switch(word, false)
+      assert development_reads(word) == {false, true}, inspect(word)
     end
   end
 
-  defp bind_ip do
-    dev_config()
+  # Whether development listens beyond loopback and fetches in the background
+  # with both switches written as `word`.
+  defp development_reads(word) do
+    env = %{"PHX_BIND_ALL" => word, "PORTFOLIXIR_BACKGROUND_FETCH" => word}
+
+    listens =
+      case bind_ip(env) do
+        {0, 0, 0, 0} -> true
+        {127, 0, 0, 1} -> false
+      end
+
+    %{logos: fetches, quotes: fetches, fx: fetches} = background_fetch(env)
+    {listens, fetches}
+  end
+
+  # The commands of `text` that run a script under priv/demo, a line continued
+  # with a backslash read as one, each with whether background fetching is off
+  # for it: by a variable before it, or by an `export` above it in its block.
+  defp seed_commands(text) do
+    for block <- text |> join_continued_lines() |> String.split(~r/\n[ \t]*\n/),
+        lines = String.split(block, "\n"),
+        {line, index} <- Enum.with_index(lines),
+        line =~ ~r{\bmix\b[^`]*\brun\b[^`]*\bpriv/demo/[\w./-]+\.exs} do
+      exported? =
+        lines
+        |> Enum.take(index)
+        |> Enum.any?(&(&1 =~ ~r/\bexport\b.*\bPORTFOLIXIR_BACKGROUND_FETCH=off\b/))
+
+      {String.trim(line), exported? or line =~ ~r/\bPORTFOLIXIR_BACKGROUND_FETCH=off\s.*\bmix\b/}
+    end
+  end
+
+  # A comment's marker at the start of the next line goes with the break.
+  defp join_continued_lines(text), do: String.replace(text, ~r/\\\n[ \t]*(?:#|\/\/)?[ \t]*/, " ")
+
+  defp bind_ip(env) do
+    env
+    |> dev_config()
     |> Keyword.fetch!(PortfolixirWeb.Endpoint)
     |> Keyword.fetch!(:http)
     |> Keyword.fetch!(:ip)
   end
 
-  defp background_fetch do
-    config = dev_config()
+  defp background_fetch(env) do
+    config = dev_config(env)
 
     %{
       logos: Keyword.fetch!(config, :enable_logo_discovery),
@@ -176,15 +235,13 @@ defmodule Portfolixir.DevConfigTest do
     }
   end
 
-  defp repo_port do
-    dev_config()
+  defp repo_port(env) do
+    env
+    |> dev_config()
     |> Keyword.fetch!(Portfolixir.Repo)
     |> Keyword.fetch!(:port)
   end
 
-  defp dev_config do
-    "config/dev.exs"
-    |> Config.Reader.read!(env: :dev, target: :host)
-    |> Keyword.fetch!(:portfolixir)
-  end
+  defp dev_config(env),
+    do: env |> Map.put_new("SECRET_KEY_BASE", @sound_key) |> DevBootConfig.read!()
 end

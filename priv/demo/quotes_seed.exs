@@ -4,9 +4,13 @@
 # Run after importing the demo dataset:
 #
 #   DATABASE_NAME=portfolixir_demo PORT=4003 PORTFOLIXIR_BACKGROUND_FETCH=off mix run priv/demo/quotes_seed.exs
+#
+# A run without the switch stops before it writes anything (offline.exs).
 alias Portfolixir.Actor
 alias Portfolixir.Catalog
 alias Portfolixir.Ledger
+
+Code.eval_file("offline.exs", __DIR__)
 
 :rand.seed(:exsss, {42, 42, 42})
 

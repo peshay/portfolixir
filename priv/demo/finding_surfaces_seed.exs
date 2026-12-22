@@ -81,20 +81,7 @@ alias Portfolixir.Portfolios.Snapshots
 alias Portfolixir.Ledger.Splits
 
 # No outbound calls (#963): see the header.
-background_fetch = [
-  Application.get_env(:portfolixir, :enable_logo_discovery, false),
-  :portfolixir
-  |> Application.get_env(Portfolixir.Catalog.QuoteSync, [])
-  |> Keyword.get(:enabled?, false),
-  :portfolixir
-  |> Application.get_env(Portfolixir.Fx.RateSync, [])
-  |> Keyword.get(:enabled?, false)
-]
-
-if Enum.any?(background_fetch) do
-  raise "the review seed makes no outbound calls: run it with " <>
-          "PORTFOLIXIR_BACKGROUND_FETCH=off (priv/demo/README.md)"
-end
+Code.eval_file("offline.exs", __DIR__)
 
 owner = Actor.owner_ui()
 today = Date.utc_today()
