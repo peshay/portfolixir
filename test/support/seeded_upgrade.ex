@@ -130,6 +130,27 @@ defmodule Portfolixir.SeededUpgrade do
   def query!(%__MODULE__{} = db, sql, params \\ []), do: ScratchDatabase.query!(db, sql, params)
 
   @doc """
+  Inserts one row into `table` as its columns stood at the seeded version,
+  stamped with the time of now, and answers its id:
+  `insert!(db, "portfolios", name: "Seeded", base_currency_code: "EUR")`.
+  """
+  @spec insert!(t(), String.t(), keyword()) :: integer()
+  def insert!(%__MODULE__{} = db, table, [_ | _] = fields) do
+    {columns, params} = Enum.unzip(fields)
+    placeholders = Enum.map_join(1..length(fields), ", ", &"$#{&1}")
+
+    %{rows: [[id]]} =
+      query!(
+        db,
+        "INSERT INTO #{table} (#{Enum.join(columns, ", ")}, inserted_at, updated_at) " <>
+          "VALUES (#{placeholders}, LOCALTIMESTAMP(0), LOCALTIMESTAMP(0)) RETURNING id",
+        params
+      )
+
+    id
+  end
+
+  @doc """
   Runs `fun` in one transaction on the scratch database with a journal actor
   set, as a seed runs: for a test that writes after the upgrade, such as one
   asserting that a new row is refused. Raises what `fun` raises.
