@@ -3,8 +3,12 @@ defmodule PortfolixirWeb.ApiV1TaxRefuseBeforeLookupTest do
 
   import ExUnit.CaptureLog, only: [with_log: 1]
 
+  alias Portfolixir.Actor
+  alias Portfolixir.Journal
   alias Portfolixir.Repo
+  alias Portfolixir.Tax
   alias Portfolixir.Tax.Parameters
+  alias Portfolixir.Tax.Profile
   alias Portfolixir.Tax.StatementSnapshot
 
   @parameters %{
@@ -75,6 +79,12 @@ defmodule PortfolixirWeb.ApiV1TaxRefuseBeforeLookupTest do
     }
   end
 
+  defp profile!(attrs) do
+    {:ok, profile} = Tax.create_profile(Actor.owner_ui(), Map.put(attrs, :holder, "Guest"))
+    {:ok, stored} = Tax.fetch_profile(profile.id)
+    stored
+  end
+
   # User story (security review 2026-10-12, H36):
   # As the agent recording tax parameters and statement snapshots,
   # I want a value the database cannot hold answered with a field error,
@@ -120,6 +130,79 @@ defmodule PortfolixirWeb.ApiV1TaxRefuseBeforeLookupTest do
              outcome(:post, "/api/v1/tax/statement_snapshots", snapshot("Guest\u0000"))
 
     assert Repo.aggregate(StatementSnapshot, :count) == before
+  end
+
+  # User story:
+  # As the agent recording or correcting a tax profile,
+  # I want a null in a field the profile cannot be without answered with an
+  # error on that field,
+  # so that I correct my request instead of meeting a bare 500.
+  #
+  # Acceptance criteria:
+  # - A null jurisdiction and a null church_tax_liable answer 422 naming the
+  #   field, on POST and on PATCH, of a stored profile that is liable and of
+  #   one that is not.
+  # - A liability that could not be read is the only error: the rate beside it
+  #   is not judged against a liability nobody sent.
+  # - Nothing is stored, changed or journaled.
+  # - Left out, both fields still take their defaults, DE and not liable.
+  test "a tax profile with a null jurisdiction or church_tax_liable answers 422 naming it" do
+    path = "/api/v1/tax/profiles"
+    new = %{"holder" => "Guest", "valid_from" => "2026-01-01"}
+
+    plain = profile!(%{valid_from: ~D[2020-01-01]})
+
+    liable =
+      profile!(%{valid_from: ~D[2023-01-01], church_tax_liable: true, church_tax_rate: "0.08"})
+
+    blank = ["can't be blank"]
+
+    refused = [
+      {"jurisdiction null", %{"jurisdiction" => nil}, %{"jurisdiction" => blank}},
+      {"church_tax_liable null", %{"church_tax_liable" => nil}, %{"church_tax_liable" => blank}},
+      {"church_tax_liable null beside a rate",
+       %{"church_tax_liable" => nil, "church_tax_rate" => "0.09"},
+       %{"church_tax_liable" => blank}},
+      {"church_tax_liable no boolean beside a rate",
+       %{"church_tax_liable" => "maybe", "church_tax_rate" => "0.09"},
+       %{"church_tax_liable" => ["is invalid"]}},
+      {"both null", %{"jurisdiction" => nil, "church_tax_liable" => nil},
+       %{"jurisdiction" => blank, "church_tax_liable" => blank}}
+    ]
+
+    writes = [
+      {"POST", :post, path, new},
+      {"PATCH of a not-liable profile", :patch, "#{path}/#{plain.id}", %{}},
+      {"PATCH of a liable profile", :patch, "#{path}/#{liable.id}", %{}}
+    ]
+
+    journaled = length(Journal.list_entries(resource_type: "tax_profile"))
+
+    answers =
+      for {write, verb, to, attrs} <- writes, {shape, sent, _errors} <- refused do
+        {write, shape, outcome(verb, to, %{"profile" => Map.merge(attrs, sent)})}
+      end
+
+    assert answers ==
+             for(
+               {write, _verb, _to, _attrs} <- writes,
+               {shape, _sent, errors} <- refused,
+               do: {write, shape, {:answered, 422, %{"errors" => errors}}}
+             )
+
+    assert Tax.list_profiles("Guest") == [liable, plain]
+    assert Repo.aggregate(Profile, :count) == 2
+    assert length(Journal.list_entries(resource_type: "tax_profile")) == journaled
+
+    # Left out, on a new profile and on a correction.
+    assert {:answered, 201, %{"data" => %{"jurisdiction" => "DE", "church_tax_liable" => false}}} =
+             outcome(:post, path, %{"profile" => new})
+
+    assert {:answered, 200,
+            %{"data" => %{"church_tax_liable" => true, "church_tax_rate" => "0.09"}}} =
+             outcome(:patch, "#{path}/#{liable.id}", %{
+               "profile" => %{"church_tax_rate" => "0.09"}
+             })
   end
 
   test "control: the sibling guards answer 422 and a plain snapshot is recorded" do

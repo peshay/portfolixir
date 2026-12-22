@@ -61,7 +61,15 @@ defmodule Portfolixir.Tax.Profile do
     # E25 S4 (G16, G17): rounded to its numeric(6,4) column and bounded by it
     # before the church-tax checks, so the rate checked is the rate stored.
     |> BoundedDecimal.bound_to_column(:church_tax_rate, {6, 4})
-    |> validate_required([:holder, :valid_from, :assessment_type])
+    # A null jurisdiction or liability is a field error, not a failed write:
+    # left out, each takes its default.
+    |> validate_required([
+      :holder,
+      :valid_from,
+      :jurisdiction,
+      :church_tax_liable,
+      :assessment_type
+    ])
     |> BoundedDate.validate([:valid_from])
     |> Text.validate(:holder, max: 255)
     |> Text.validate(:note, multiline: true, max: Text.free_text_max())
@@ -86,6 +94,11 @@ defmodule Portfolixir.Tax.Profile do
 
       not rate?(rate) ->
         add_error(changeset, :church_tax_rate, "must be a fraction between 0 and 1 (0.09, not 9)")
+
+      # A liability that could not be read is refused on its own field; the
+      # value left in its place says nothing about the rate.
+      Keyword.has_key?(changeset.errors, :church_tax_liable) ->
+        changeset
 
       not liable? and Decimal.compare(rate, 0) != :eq ->
         add_error(changeset, :church_tax_rate, "must be 0 when not liable for church tax")

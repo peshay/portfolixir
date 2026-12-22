@@ -5357,7 +5357,9 @@ beschrieben.)
 - `POST /api/v1/tax/profiles` erfasst ein Profil ab einem Datum
   (`{"profile": {"holder": "...", "valid_from": "2024-01-01"}}`). Ein
   `church_tax_rate` ungleich null auf einem nicht pflichtigen Profil wird
-  abgelehnt.
+  abgelehnt. `jurisdiction` (derzeit nur `DE`) und `church_tax_liable` dürfen
+  fehlen; als `null` gesendet, hier oder beim `PATCH`, liefert jedes `422` mit
+  dem Namen des Feldes.
 - `PATCH /api/v1/tax/profiles/:id` korrigiert eine Profilzeile. Um eine
   *Änderung* der Situation festzuhalten, wird eine neue Zeile mit späterem
   `valid_from` angelegt — Bearbeiten schreibt die Geschichte um, Hinzufügen
