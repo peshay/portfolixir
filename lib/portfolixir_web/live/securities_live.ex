@@ -6140,7 +6140,12 @@ defmodule PortfolixirWeb.SecuritiesLive do
        |> load_securities()
        |> put_action_result(:note, gettext("Asset class saved."))}
     else
-      _ -> {:noreply, socket}
+      # The row's security is gone, before the read or under the write (H8.6).
+      gone when gone in [nil, {:error, :not_found}] ->
+        {:noreply, vanished(socket, LiveParam.id(id_str))}
+
+      _ ->
+        {:noreply, socket}
     end
   end
 
@@ -6552,6 +6557,9 @@ defmodule PortfolixirWeb.SecuritiesLive do
          |> put_action_result(:note, StoredText.isolate(flash, name: sec.name))
          |> load_securities()}
 
+      {:error, :not_found} ->
+        {:noreply, vanished(socket, sec.id)}
+
       {:error, _changeset} ->
         {:noreply, put_action_result(socket, :problem, gettext("Could not change status."))}
     end
@@ -6570,6 +6578,9 @@ defmodule PortfolixirWeb.SecuritiesLive do
          |> put_action_result(:note, StoredText.isolate(flash, name: sec.name))
          |> assign(:delete_blocked, nil)
          |> load_securities()}
+
+      {:error, :not_found} ->
+        {:noreply, vanished(socket, sec.id)}
 
       {:error, _changeset} ->
         {:noreply,
@@ -7691,12 +7702,13 @@ defmodule PortfolixirWeb.SecuritiesLive do
   defp research_field_label(:tone), do: gettext("Tone")
   defp research_field_label(field), do: Atom.to_string(field)
 
-  # #920, pick H8.6 = A (board 08-dialogs-copy): a row action that finds its
-  # security gone — deleted or merged away by the API, MCP or another tab
-  # since the list loaded — reloads the list, drops whatever pointed at the
-  # security (a detail pane, a dialog, "Cannot delete") and says in one note
-  # why the row went. The names are the ones the stale list showed, twins
-  # told apart; a merge links the survivor (`Lifecycle.merged_into/2`'s
+  # #920, pick H8.6 = A (board 08-dialogs-copy): a row action, the row's
+  # asset-class select among them, that finds its security gone — deleted or
+  # merged away by the API, MCP or another tab since the list loaded, or
+  # under the action's own write — reloads the list, drops whatever pointed
+  # at the security (a detail pane, a dialog, "Cannot delete") and says in
+  # one note why the row went. The names are the ones the stale list showed,
+  # twins told apart; a merge links the survivor (`Lifecycle.merged_into/2`'s
   # chain), a chain that ends at a deleted row reads as deleted.
   defp vanished(socket, id, known \\ nil) do
     note = vanished_note(socket.assigns, id, known)

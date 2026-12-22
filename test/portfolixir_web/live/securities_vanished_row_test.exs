@@ -35,6 +35,38 @@ defmodule PortfolixirWeb.SecuritiesVanishedRowTest do
     security
   end
 
+  # No stored class and none to infer from the name, so its row offers the
+  # asset-class select.
+  defp unclassified!(name, isin \\ nil) do
+    {:ok, security} =
+      Catalog.create_security(Actor.owner_ui(), %{name: name, isin: isin, currency_code: "EUR"})
+
+    security
+  end
+
+  # Another writer deletes `security` right after the page's next read of a
+  # security, before the page writes to it: the handler runs in the page's
+  # own process, on the event of that read.
+  defp delete_after_next_read(view, security) do
+    page = view.pid
+    handler = "vanished-row-#{security.id}"
+
+    :ok =
+      :telemetry.attach(
+        handler,
+        [:portfolixir, :repo, :query],
+        fn _event, _measurements, %{source: source}, _config ->
+          if self() == page and source == "securities" do
+            :telemetry.detach(handler)
+            {:ok, _} = Catalog.delete_security(agent(), security)
+          end
+        end,
+        nil
+      )
+
+    on_exit(fn -> :telemetry.detach(handler) end)
+  end
+
   defp merge!(source, target) do
     {:ok, preview} = Lifecycle.preview_security_merge(source.id, target.id)
 
@@ -268,5 +300,83 @@ defmodule PortfolixirWeb.SecuritiesVanishedRowTest do
              ~s(#securities-action-result a[href^="/securities/#{survivor.id}"] bdi),
              "Halvorsen Shipping Bond 2031 (EUR)"
            )
+  end
+
+  # User story:
+  # As the operator picking an asset class in the row of a security another
+  # writer deleted or merged away since the list loaded,
+  # I want the list reloaded with one note saying why the row went,
+  # so that I do not take a class for stored that nothing holds.
+  #
+  # Acceptance criteria:
+  # - On a deleted security, the table's select drops the row and the note
+  #   says "“Tarnowbrook” was deleted meanwhile; the list is reloaded.";
+  #   the note is brought into view and takes the focus.
+  # - On a merged-away security, the phone row's select drops the row and the
+  #   note names the survivor and links it; the survivor keeps its class.
+  # - The select on a row whose security is still there saves as before.
+  test "picking an asset class on a vanished security reloads the list and says why",
+       %{conn: conn} do
+    deleted = unclassified!("Tarnowbrook")
+    source = unclassified!("Ferrumfield", "XS0000300029")
+    kept = unclassified!("Amblewick")
+    survivor = security!("Ferrumfield Holdings", "XS0000300011")
+
+    {:ok, view, _html} = live(conn, "/securities")
+
+    {:ok, _} = Catalog.delete_security(agent(), deleted)
+    view |> form("#quick-assign-#{deleted.id}", asset_class: "equity") |> render_change()
+
+    refute row?(view, deleted), "the row of the deleted security stays"
+
+    assert note_text(view) =~ "“Tarnowbrook” was deleted meanwhile; the list is reloaded."
+    assert_push_event(view, "focus-into-view", %{id: "securities-action-result"})
+
+    merge!(source, survivor)
+    view |> form("#phone-quick-assign-#{source.id}", asset_class: "equity") |> render_change()
+
+    refute row?(view, source)
+
+    assert note_text(view) =~
+             "“Ferrumfield” was merged into Ferrumfield Holdings meanwhile; the list is reloaded."
+
+    assert has_element?(view, ~s(#securities-action-result a[href^="/securities/#{survivor.id}"]))
+    assert Catalog.get_security(survivor.id).asset_class == "etf"
+
+    view |> form("#quick-assign-#{kept.id}", asset_class: "equity") |> render_change()
+
+    assert row?(view, kept)
+    assert note_text(view) =~ "Asset class saved."
+    assert Catalog.get_security(kept.id).asset_class == "equity"
+  end
+
+  # Acceptance criteria:
+  # - A security deleted after the action read it and before it wrote is gone
+  #   all the same: every action of the row that writes to the security drops
+  #   the row and says so, as the delete's own "not found" does.
+  for {name, action} <- [
+        {"the asset-class select", "asset class"},
+        {"Retire", "retire"},
+        {"the benchmark flag", "benchmark"}
+      ] do
+    test "#{name} on a security deleted under its write drops the row and says why",
+         %{conn: conn} do
+      security = unclassified!("Tarnowbrook")
+      {:ok, view, _html} = live(conn, "/securities")
+
+      case unquote(action) do
+        "asset class" ->
+          delete_after_next_read(view, security)
+          view |> form("#quick-assign-#{security.id}", asset_class: "equity") |> render_change()
+
+        action ->
+          open_menu(view, security)
+          delete_after_next_read(view, security)
+          click(view, security, action)
+      end
+
+      assert note_text(view) =~ "“Tarnowbrook” was deleted meanwhile; the list is reloaded."
+      refute row?(view, security)
+    end
   end
 end

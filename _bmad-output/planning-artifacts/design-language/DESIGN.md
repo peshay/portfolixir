@@ -5467,7 +5467,9 @@ Built in `securities_live.ex` (`vanished/2`); the API and MCP are unchanged.
   in … zusammengeführt; die Liste ist neu geladen."), or "“Helios Solar
   Systems SE” was deleted meanwhile; the list is reloaded." (de "„…“ wurde
   inzwischen gelöscht; die Liste ist neu geladen."). The delete's own "not
-  found" branch says the same.
+  found" branch says the same, and so do the row's other writes: its
+  asset-class select, Retire and the benchmark flag, also where the
+  security goes between the action's read and its write.
 - **The names are the stale list's**, twins told apart as its rows were
   (`SecurityNames.label/2`); each sits in `<bdi>` (H8.8). A merge links the
   survivor, the end of `Lifecycle.merge_chain_end/2`'s chain, to its detail

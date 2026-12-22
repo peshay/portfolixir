@@ -274,16 +274,17 @@ once, exactly as in the row.
 
 **A row whose security went elsewhere.** When the agent, the API or another
 tab deleted or merged a security after the list loaded, a row action on its
-row reloads the list instead of doing nothing, closes a detail pane open on
-it, and says why the row went: "“…” was deleted meanwhile; the list is
-reloaded." or "“…” was merged into … meanwhile; the list is reloaded.", the
-security that now carries the history linked. The note is brought to the top
-of the window and takes the keyboard focus, since the menu that had it went
-with the row. The new-security dialog answers the same way (issue #1072): when
-the security its search matched ("This security already exists") was deleted
-or merged away before **Merge online fields** or **Update existing** was
-pressed, the dialog closes, the list reloads, and the same note names the
-match.
+row, or an asset class picked in it, reloads the list instead of doing
+nothing, closes a detail pane open on it, and says why the row went: "“…” was
+deleted meanwhile; the list is reloaded." or "“…” was merged into … meanwhile;
+the list is reloaded.", the security that now carries the history linked. A
+picked class is not carried over to that security. The note is brought to the
+top of the window and takes the keyboard focus, since the menu or the select
+that had it went with the row. The new-security dialog answers the same way
+(issue #1072): when the security its search matched ("This security already
+exists") was deleted or merged away before **Merge online fields** or **Update
+existing** was pressed, the dialog closes, the list reloads, and the same note
+names the match.
 
 #### Classification columns
 
