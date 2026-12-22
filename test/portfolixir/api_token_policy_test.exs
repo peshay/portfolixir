@@ -1,6 +1,7 @@
 defmodule Portfolixir.ApiTokenPolicyTest do
   use ExUnit.Case, async: true
 
+  alias Portfolixir.ComposeFile
   alias Portfolixir.RuntimeConfig
 
   # User story:
@@ -224,31 +225,47 @@ defmodule Portfolixir.ApiTokenPolicyTest do
   # - With the environment that file gives the app, the placeholder
   #   .env.example prints and a token under 32 bytes are refused, naming the
   #   variable; a sound token is taken under the name `mcp`.
+  # - A named token of PORTFOLIXIR_API_TOKENS in `.env` is a principal beside
+  #   `mcp`, as in the deployment.
   # - CONTRIBUTING.md states the rule.
   test "the development stack holds its API token to the release's rules" do
-    [app] = Regex.run(~r/^  app:\n(?:    .*\n|\n)*/m, File.read!("docker-compose.dev.yml"))
+    app = ComposeFile.read!("docker-compose.dev.yml")["services"]["app"]
 
-    assert app =~
-             "PORTFOLIXIR_API_TOKEN: ${PORTFOLIXIR_API_TOKEN:?set PORTFOLIXIR_API_TOKEN in .env}"
+    # The app's principals with `dotenv` as the .env beside the file.
+    principals = fn dotenv ->
+      env = ComposeFile.environment(app, dotenv)
 
-    assert [_, principal] = Regex.run(~r/^      PORTFOLIXIR_API_PRINCIPAL: (\S+)$/m, app)
-    assert principal == "mcp"
+      RuntimeConfig.dev_api_tokens(
+        env["PORTFOLIXIR_API_TOKEN"],
+        env["PORTFOLIXIR_API_TOKENS"],
+        env["PORTFOLIXIR_API_PRINCIPAL"]
+      )
+    end
+
+    assert {:required, "set PORTFOLIXIR_API_TOKEN in .env"} =
+             ComposeFile.environment(app)["PORTFOLIXIR_API_TOKEN"]
 
     [_, placeholder] =
       Regex.run(~r/^PORTFOLIXIR_API_TOKEN=(\S+)$/m, File.read!(".env.example"))
 
     assert_raise ArgumentError, ~r/^PORTFOLIXIR_API_TOKEN is a placeholder/, fn ->
-      RuntimeConfig.dev_api_tokens(placeholder, nil, principal)
+      principals.(%{"PORTFOLIXIR_API_TOKEN" => placeholder})
     end
 
     for short <- ["x", String.duplicate("k7Qm", 7) <> "abc"] do
       assert_raise ArgumentError, ~r/^PORTFOLIXIR_API_TOKEN must be at least 32 bytes/, fn ->
-        RuntimeConfig.dev_api_tokens(short, nil, principal)
+        principals.(%{"PORTFOLIXIR_API_TOKEN" => short})
       end
     end
 
     sound = Base.encode64(:crypto.strong_rand_bytes(48))
-    assert RuntimeConfig.dev_api_tokens(sound, nil, principal) == [{"mcp", sound}]
+    script = Base.encode64(:crypto.strong_rand_bytes(48))
+    assert principals.(%{"PORTFOLIXIR_API_TOKEN" => sound}) == [{"mcp", sound}]
+
+    assert principals.(%{
+             "PORTFOLIXIR_API_TOKEN" => sound,
+             "PORTFOLIXIR_API_TOKENS" => "script=#{script}"
+           }) == [{"script", script}, {"mcp", sound}]
 
     contributing = "CONTRIBUTING.md" |> File.read!() |> String.replace(~r/\s+/, " ")
 
