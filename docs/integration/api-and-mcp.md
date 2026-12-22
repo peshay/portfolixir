@@ -4794,7 +4794,10 @@ church tax withheld at a zero church-tax rate.
   basis the allocation drift uses). A security held across several depots is
   merged into one single-name exposure. Weights and caps are on a
   **0-100 percentage scale**, the HHI on **0-10000** (Decimal strings, full
-  precision, no rounding):
+  precision, no rounding). A holding below zero (`GET
+  /api/v1/holdings/negative`) counts with its negative value, so a weight and
+  the HHI can then lie outside these ranges, as `risk_note` says. The answer
+  carries:
   - `steerable_basis` is the basis the weights are a share of, and
     `base_currency` the portfolio's base currency.
   - `top_holdings` is the largest single-name exposures, largest first, default

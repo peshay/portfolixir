@@ -1904,7 +1904,9 @@ defmodule PortfolixirWeb.Api.V1.JSON do
   defp risk_note do
     "Weights and caps are on a 0-100 percentage scale, the HHI on 0-10000, over the " <>
       "steerable basis (the valued positions, scoped by the active view); a security " <>
-      "held across depots is merged into one single-name exposure."
+      "held across depots is merged into one single-name exposure. A holding below zero " <>
+      "(GET /api/v1/holdings/negative) counts with its negative value; a weight and the " <>
+      "HHI can then lie outside these ranges."
   end
 
   defp risk_holding(holding) do

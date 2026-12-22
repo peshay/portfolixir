@@ -2,7 +2,7 @@ defmodule PortfolixirWeb.ApiV1RiskTest do
   use PortfolixirWeb.ConnCase
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 0, create_security!: 1, buy!: 3, deposit!: 3]
+    only: [base_world: 0, create_security!: 1, buy!: 3, sell!: 3, deposit!: 3]
 
   alias Portfolixir.Catalog.AssetClasses
   alias Portfolixir.Catalog.Quotes
@@ -114,6 +114,9 @@ defmodule PortfolixirWeb.ApiV1RiskTest do
   #   HHI of 5200.
   # - risk_note puts the weights and caps on 0-100 and the HHI on 0-10000,
   #   the same words whatever the portfolio holds.
+  # - A holding below zero counts with its negative value: 1000 beside -500 are
+  #   weights of 200 and -100 and an HHI of 50000, and the note says that a
+  #   figure can then lie outside its range, and where such a holding is listed.
   test "risk_note names the scale of the weights and that of the HHI", %{conn: conn} do
     note =
       "Weights and caps are on a 0-100 percentage scale, the HHI on 0-10000, over the " <>
@@ -124,7 +127,7 @@ defmodule PortfolixirWeb.ApiV1RiskTest do
     second = equity!("Second Stock", "TWO")
     deposit!(world, "2000", ~D[2026-01-01])
 
-    read = fn ->
+    read = fn world ->
       conn
       |> api_conn()
       |> get("/api/v1/portfolios/#{world.portfolio.id}/risk")
@@ -134,7 +137,7 @@ defmodule PortfolixirWeb.ApiV1RiskTest do
 
     buy!(world, first, quantity: "6", price: "100")
     quote!(first, "100")
-    one = read.()
+    one = read.(world)
 
     assert Enum.map(one["top_holdings"], & &1["weight"]) == ["100"]
     assert one["hhi"] == %{"value" => "10000", "band" => "concentrated"}
@@ -142,11 +145,33 @@ defmodule PortfolixirWeb.ApiV1RiskTest do
 
     buy!(world, second, quantity: "4", price: "100")
     quote!(second, "100")
-    two = read.()
+    two = read.(world)
 
     assert Enum.map(two["top_holdings"], & &1["weight"]) == ["60", "40"]
     assert two["hhi"] == %{"value" => "5200", "band" => "concentrated"}
     assert two["risk_note"] == one["risk_note"]
+
+    oversold = base_world()
+    held = equity!("Held Stock", "HLD")
+    sold = equity!("Sold Stock", "SLD")
+    deposit!(oversold, "2000", ~D[2026-01-01])
+    buy!(oversold, held, quantity: "10", price: "100")
+    sell!(oversold, sold, quantity: "5", price: "100")
+    quote!(held, "100")
+    quote!(sold, "100")
+    below_zero = read.(oversold)
+
+    assert below_zero["steerable_basis"] == "500"
+    assert Enum.map(below_zero["top_holdings"], & &1["weight"]) == ["200", "-100"]
+    assert below_zero["hhi"] == %{"value" => "50000", "band" => "concentrated"}
+    assert below_zero["risk_note"] == one["risk_note"]
+
+    assert String.ends_with?(
+             one["risk_note"],
+             " A holding below zero (GET /api/v1/holdings/negative) counts with its negative " <>
+               "value; a weight and the HHI can then lie outside these ranges."
+           ),
+           one["risk_note"]
   end
 
   test "returns asset-class cap violations when caps are requested", %{conn: conn} do

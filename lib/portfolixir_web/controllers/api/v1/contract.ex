@@ -80,8 +80,10 @@ defmodule PortfolixirWeb.Api.V1.Contract do
         "GET /api/v1/portfolios/:portfolio_id/risk (portfolixir.portfolios.risk, whose " <>
           "description says the same), no parameter added: risk_note reads \"Weights and " <>
           "caps are on a 0-100 percentage scale, the HHI on 0-10000\", where it put all " <>
-          "three on 0-100 beside an hhi.value of 10000 for one holding; hhi.value, its band " <>
-          "and hhi_bands are on 0-10000 as before"
+          "three on 0-100 beside an hhi.value of 10000 for one holding, and adds that " <>
+          "a holding below zero counts with its negative value, so that a weight and the " <>
+          "HHI can lie outside these ranges; hhi.value, its band and hhi_bands are on " <>
+          "0-10000 as before"
         # --- C-31 end ---
       ],
       removed_endpoints: [],
