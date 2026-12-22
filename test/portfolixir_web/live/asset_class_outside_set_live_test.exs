@@ -12,60 +12,18 @@ defmodule PortfolixirWeb.AssetClassOutsideSetLiveTest do
   # The Overview opens at the size that draws the line's full sentences.
   setup {Portfolixir.DashboardFixtures, :overview_at_m}
 
-  import Ecto.Query, only: [from: 2]
   import Phoenix.LiveViewTest
+  import Portfolixir.StoredRows, only: [overwrite!: 2]
 
   import Portfolixir.WorldFixtures,
     only: [base_world: 1, buy!: 3, create_security!: 1, put_quote!: 3]
 
-  alias Portfolixir.Actor
+  import PortfolixirWeb.ConnCase, only: [api_conn: 0]
+  import PortfolixirWeb.PageHelpers, only: [open: 2, text: 2]
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
+
   alias Portfolixir.Catalog.Security
   alias Portfolixir.Repo
-
-  defp german(conn),
-    do:
-      PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
-        conn,
-        "portfolixir_locale",
-        "de"
-      )
-
-  defp text(view, selector) do
-    view
-    |> element(selector)
-    |> render()
-    |> Floki.parse_fragment!()
-    |> Floki.text()
-    |> String.replace(~r/\s+/, " ")
-    |> String.trim()
-  end
-
-  # A row stored as the bulk move stored it before #1494: the group's key
-  # written past the changeset, under an actor, as the guard-armed table
-  # requires.
-  defp store_class!(security, code) do
-    {:ok, _} =
-      Repo.transaction(fn ->
-        {type, _label} = Actor.to_columns(Actor.owner_ui())
-        Repo.query!("SELECT set_config('portfolixir.journal_actor', $1, true)", [type])
-
-        Repo.update_all(
-          from(s in Security, where: s.id == ^security.id),
-          set: [asset_class: code]
-        )
-      end)
-
-    Repo.get!(Security, security.id)
-  end
-
-  defp api(conn, query) do
-    conn
-    |> Phoenix.ConnTest.recycle()
-    |> put_req_header("authorization", "Bearer test-api-token")
-    |> put_req_header("accept", "application/json")
-    |> get("/api/v1/securities?" <> query)
-    |> json_response(200)
-  end
 
   # User story (#1494):
   # As the operator reading the Overview, and as the agent reading the API,
@@ -94,16 +52,17 @@ defmodule PortfolixirWeb.AssetClassOutsideSetLiveTest do
     turbo = create_security!(name: "Kestrel Turbo", ticker: "KTB")
     buy!(world, turbo, quantity: "4", price: "12.50", date: ~D[2026-05-12])
     put_quote!(turbo, ~D[2026-05-12], "12.50")
-    turbo = store_class!(turbo, "leverage_products")
+    turbo = overwrite!(turbo, asset_class: "leverage_products")
 
-    store_class!(create_security!(name: "Ostsee Express", ticker: "OEX"), "investment_products")
+    overwrite!(create_security!(name: "Ostsee Express", ticker: "OEX"),
+      asset_class: "investment_products"
+    )
 
     fine = create_security!(name: "Arbolia Equity", ticker: "ARB")
     buy!(world, fine, quantity: "2", price: "40.00", date: ~D[2026-05-12])
     put_quote!(fine, ~D[2026-05-12], "40.00")
 
-    {:ok, view, _html} = live(german(conn), "/")
-    render_async(view)
+    view = conn |> german() |> open("/")
 
     assert text(view, ~s(#dashboard-dq-line a[data-role="dq-asset-class-outside-set"])) ==
              "ein gehaltenes Wertpapier, dessen gespeicherte Anlageklasse keine der Klassen ist"
@@ -122,11 +81,17 @@ defmodule PortfolixirWeb.AssetClassOutsideSetLiveTest do
     assert text(view, ~s(#dashboard-dq-line [data-effect-of="dq-asset-class-outside-set"])) ==
              "— die Aufteilung nach Anlageklasse ordnet es keiner Klasse zu"
 
-    held = api(conn, "data_quality=asset_class_outside_set&holding_status=held")
+    outside = fn params ->
+      api_conn()
+      |> get("/api/v1/securities", [data_quality: "asset_class_outside_set"] ++ params)
+      |> json_response(200)
+    end
+
+    held = outside.(holding_status: "held")
     assert Enum.map(held["data"], & &1["name"]) == ["Kestrel Turbo"]
     assert Enum.map(held["data"], & &1["asset_class"]) == ["leverage_products"]
 
-    catalogue = api(conn, "data_quality=asset_class_outside_set")
+    catalogue = outside.([])
 
     assert catalogue["data"] |> Enum.map(& &1["name"]) |> Enum.sort() ==
              ["Kestrel Turbo", "Ostsee Express"]

@@ -1,7 +1,10 @@
 defmodule Portfolixir.Ledger.LedgerDataQualityReadsTest do
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.WorldFixtures, only: [base_world: 1, buy!: 3, create_security!: 1]
+  import Portfolixir.StoredRows, only: [store_booking!: 3]
+
+  import Portfolixir.WorldFixtures,
+    only: [base_world: 1, buy!: 3, create_security!: 1, split_row!: 4]
 
   alias Portfolixir.Actor
   alias Portfolixir.Clock
@@ -14,25 +17,6 @@ defmodule Portfolixir.Ledger.LedgerDataQualityReadsTest do
   # Risk-tier (ADR-0036): both reads look at ledger derivation. They are
   # reads only (Sprint 22 plan, R6): no stored row changes, no automatic
   # repair. Every fixture is an exact Decimal.
-
-  defp split_row!(world, security, date, {p, q}) do
-    {:ok, row} =
-      Ledger.create_transaction(
-        Actor.owner_ui(),
-        %{
-          portfolio_id: world.portfolio.id,
-          security_id: security.id,
-          type: "split",
-          date: date,
-          currency_code: security.currency_code,
-          split_ratio_numerator: p,
-          split_ratio_denominator: q
-        },
-        split_flow: true
-      )
-
-    row
-  end
 
   defp transaction_count, do: Repo.aggregate(Transaction, :count)
 
@@ -66,10 +50,10 @@ defmodule Portfolixir.Ledger.LedgerDataQualityReadsTest do
       buy!(a, security, quantity: "10", price: "100", date: ~D[2026-01-02])
       buy!(b, security, quantity: "7.5", price: "100", date: ~D[2026-01-02])
       buy!(late, security, quantity: "3", price: "100", date: ~D[2026-03-01])
-      split_a = split_row!(a, security, ~D[2026-02-02], {2, 1})
+      split_a = split_row!(a.portfolio, security, ~D[2026-02-02], {2, 1})
 
       buy!(a, complete, quantity: "4", price: "50", date: ~D[2026-01-02])
-      split_row!(a, complete, ~D[2026-02-02], {3, 1})
+      split_row!(a.portfolio, complete, ~D[2026-02-02], {3, 1})
 
       %{security: security, a: a, b: b, split_a: split_a}
     end
@@ -143,8 +127,20 @@ defmodule Portfolixir.Ledger.LedgerDataQualityReadsTest do
       world = base_world(name: "Rate World", cash_name: "EUR Cash", depot_name: "Rate Depot")
       usd = create_security!(name: "US Rate Co", ticker: "URC", currency: "USD")
 
-      wide = insert_rate_only!(world, usd, ~D[2026-04-01], "0.90909")
-      narrow = insert_rate_only!(world, usd, ~D[2026-04-02], "1.000004")
+      # Two rows stored before the guard refused the shape (H35).
+      rate_only = %{
+        type: "buy",
+        quantity: Decimal.new("10"),
+        price: Decimal.new("200.00"),
+        fees: Decimal.new("4.90"),
+        currency_code: "USD"
+      }
+
+      [wide, narrow] =
+        for {date, rate} <- [{~D[2026-04-01], "0.90909"}, {~D[2026-04-02], "1.000004"}] do
+          attrs = Map.merge(rate_only, %{date: date, settlement_fx_rate: Decimal.new(rate)})
+          store_booking!(world, usd, attrs)
+        end
 
       {:ok, _with_cash} =
         Ledger.create_transaction(Actor.owner_ui(), %{
@@ -227,32 +223,5 @@ defmodule Portfolixir.Ledger.LedgerDataQualityReadsTest do
       assert [%{id: id}] = SettlementGuard.rate_only_report().rows
       assert id == narrow.id
     end
-  end
-
-  # A row stored before the guard refused the shape (H35), inserted below
-  # the ledger the way the guard's own test stores one.
-  defp insert_rate_only!(world, security, date, rate) do
-    {:ok, row} =
-      Repo.transaction(fn ->
-        {type, _label} = Actor.to_columns(Actor.owner_ui())
-        Repo.query!("SELECT set_config('portfolixir.journal_actor', $1, true)", [type])
-
-        Repo.insert!(%Transaction{
-          portfolio_id: world.portfolio.id,
-          securities_account_id: world.depot.id,
-          cash_account_id: world.cash.id,
-          security_id: security.id,
-          type: "buy",
-          date: date,
-          quantity: Decimal.new("10"),
-          price: Decimal.new("200.00"),
-          fees: Decimal.new("4.90"),
-          taxes: Decimal.new("0"),
-          currency_code: "USD",
-          settlement_fx_rate: Decimal.new(rate)
-        })
-      end)
-
-    row
   end
 end

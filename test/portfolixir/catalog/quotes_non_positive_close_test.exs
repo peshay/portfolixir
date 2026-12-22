@@ -6,29 +6,11 @@ defmodule Portfolixir.Catalog.QuotesNonPositiveCloseTest do
   #   11 - 10 = 1;  11 / 10 - 1 = 0.1;  12 / 10 - 1 = 0.2
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.StoredRows, only: [store_close!: 3]
   import Portfolixir.WorldFixtures
 
-  alias Portfolixir.Catalog.Quote, as: SecurityQuote
   alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Clock
-
-  defp legacy_close!(security, date, close) do
-    now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
-
-    {1, _rows} =
-      Repo.insert_all(SecurityQuote, [
-        %{
-          security_id: security.id,
-          date: date,
-          close: Decimal.new(close),
-          source: "manual",
-          inserted_at: now,
-          updated_at: now
-        }
-      ])
-
-    :ok
-  end
 
   defp days_ago(n), do: Date.add(Clock.today(), -n)
 
@@ -47,8 +29,8 @@ defmodule Portfolixir.Catalog.QuotesNonPositiveCloseTest do
   test "the change tiles skip a close of 0 or below" do
     fund = create_security!(name: "Tile Fund", ticker: nil)
     put_quotes!(fund, [{days_ago(40), "10"}, {days_ago(2), "11"}])
-    legacy_close!(fund, days_ago(1), "0")
-    legacy_close!(fund, days_ago(30), "-1")
+    store_close!(fund, days_ago(1), "0")
+    store_close!(fund, days_ago(30), "-1")
 
     [%{metrics: metrics}] = Quotes.attach_metrics([fund])
     assert Decimal.equal?(metrics.latest_price, Decimal.new("11"))
@@ -64,7 +46,7 @@ defmodule Portfolixir.Catalog.QuotesNonPositiveCloseTest do
   test "a security's price change reads its baseline from a positive close" do
     fund = create_security!(name: "Change Fund", ticker: nil)
     put_quotes!(fund, [{days_ago(40), "10"}, {days_ago(1), "12"}])
-    legacy_close!(fund, days_ago(30), "0")
+    store_close!(fund, days_ago(30), "0")
 
     [%{metrics: metrics}] = Quotes.attach_metrics([fund])
     assert Decimal.equal?(metrics.performance_1m, Decimal.new("0.2"))
