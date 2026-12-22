@@ -314,17 +314,20 @@ defmodule Portfolixir.Imports.Correction do
   # day moved, an ISIN added, an account renamed) of a row booked before
   # A1. The keys are the ones the apply's dry run reaches for the row, its
   # accounts and security resolved under the preview's prefill
-  # (`Applier.economic_keys/2`); a row the booked reading's key matches is
-  # booked as the file reads it, and is not listed. The line carries a
-  # confirm only when exactly one stored booking of the portfolio holds the
-  # old key and no other row of the file claims it: a row with a hash hit
-  # claims the booking it hits, and a row without one every booking either
-  # of its keys matches. Otherwise it is listed without one, with the count
-  # of the twins or the row that claims the booking: the economic key cannot
-  # tell two genuine twins apart, and correcting the wrong one is worse than
-  # correcting none. A row whose split-off refund is not stored beside it,
-  # by its hash or its economic key, is not listed (A6's rule); a stored
-  # refund found by its key counts for one row of the file only.
+  # (`Applier.economic_keys/2`), every one its pre-import check asks; a row
+  # the booked reading's key matches is booked as the file reads it, and is
+  # not listed. A coupon is looked up with its bond first and without one
+  # only when that finds no booking (`bond_first/3`): the importer stored it
+  # without its bond before ADR-0051's amendment of 2026-10-09. The line
+  # carries a confirm only when exactly one stored booking of the portfolio
+  # holds the old key and no other row of the file claims it: a row with a
+  # hash hit claims the booking it hits, and a row without one every booking
+  # any of these keys matches. Otherwise it is listed without one, with the
+  # count of the twins or the row that claims the booking: the economic key
+  # cannot tell two genuine twins apart, and correcting the wrong one is
+  # worse than correcting none. A row whose split-off refund is not stored
+  # beside it, by its hash or its economic key, is not listed (A6's rule); a
+  # stored refund found by its key counts for one row of the file only.
   defp figure_items(_flat, _hashes, _stored, :error, _context), do: []
 
   defp figure_items(flat_entries, hashes, stored, {:ok, keys}, context) do
@@ -335,13 +338,15 @@ defmodule Portfolixir.Imports.Correction do
 
     rows =
       for {%Entry{companion_index: nil} = entry, nil} <- hits,
-          %{} = row_keys <- [Map.get(keys, {entry.source_row, nil})],
-          do: {entry, row_keys}
+          is_map_key(keys, {entry.source_row, nil}),
+          do: entry
 
     if rows == [] do
       []
     else
       by_key = context |> portfolio_bookings() |> Enum.group_by(&DedupKey.of/1)
+      hash_claimed = for {_entry, %Transaction{id: id}} <- hits, into: MapSet.new(), do: id
+      keys = Map.new(keys, fn {row, keys} -> {row, bond_first(keys, by_key, hash_claimed)} end)
 
       claims =
         Enum.map(hits, fn
@@ -349,15 +354,14 @@ defmodule Portfolixir.Imports.Correction do
             {entry.source_row, MapSet.new([id])}
 
           {entry, nil} ->
-            row_keys = Map.get(keys, {entry.source_row, entry.companion_index}, %{})
+            readings = Map.get(keys, {entry.source_row, entry.companion_index}, [])
 
             {entry.source_row,
-             [row_keys[:booked], row_keys[:old]]
+             readings
+             |> Enum.flat_map(&[&1.booked, &1.old])
              |> Enum.flat_map(&Map.get(by_key, &1, []))
              |> MapSet.new(& &1.id)}
         end)
-
-      hash_claimed = for {_entry, %Transaction{id: id}} <- hits, into: MapSet.new(), do: id
 
       context =
         Map.merge(context, %{
@@ -369,18 +373,27 @@ defmodule Portfolixir.Imports.Correction do
           refunds_left: refunds_left(hits, keys, by_key, hash_claimed)
         })
 
-      Enum.flat_map(rows, fn {entry, row_keys} ->
-        booked =
-          by_key
-          |> Map.get(row_keys.booked, [])
-          |> Enum.reject(&MapSet.member?(hash_claimed, &1.id))
+      Enum.flat_map(rows, fn entry ->
+        readings = Map.fetch!(keys, {entry.source_row, nil})
 
-        if booked == [] and row_keys.old,
-          do:
-            figure_line(entry, Enum.sort_by(Map.get(by_key, row_keys.old, []), & &1.id), context),
-          else: []
+        if Enum.any?(readings, &(unclaimed(by_key, &1.booked, hash_claimed) > 0)) do
+          []
+        else
+          old = Enum.flat_map(readings, &Map.get(by_key, &1.old, []))
+          figure_line(entry, Enum.sort_by(old, & &1.id), context)
+        end
       end)
     end
+  end
+
+  # The readings a row is looked up by, and claims bookings by. A coupon's
+  # reading without its bond is left out when one with it finds a booking:
+  # interest without a security, credited that day in the coupon's own
+  # figures, is then neither taken for the coupon nor claimed by it.
+  defp bond_first([named | _without_bond] = readings, by_key, hash_claimed) do
+    if unclaimed(by_key, named.booked, hash_claimed) > 0 or Map.has_key?(by_key, named.old),
+      do: [named],
+      else: readings
   end
 
   defp figure_line(_entry, [], _context), do: []
@@ -430,7 +443,7 @@ defmodule Portfolixir.Imports.Correction do
 
       {entry, nil} ->
         case Map.get(context.keys, {entry.source_row, entry.companion_index}) do
-          %{booked: key} -> Map.get(context.refunds_left, key, 0) >= 0
+          [%{booked: key} | _] -> Map.get(context.refunds_left, key, 0) >= 0
           nil -> false
         end
     end)
@@ -457,7 +470,7 @@ defmodule Portfolixir.Imports.Correction do
   defp refunds_left(hits, keys, by_key, hash_claimed) do
     for {%Entry{companion_index: index} = entry, nil} <- hits,
         not is_nil(index),
-        %{booked: key} <- [Map.get(keys, {entry.source_row, index})],
+        [%{booked: key} | _] <- [Map.get(keys, {entry.source_row, index})],
         reduce: %{} do
       left ->
         Map.update(left, key, unclaimed(by_key, key, hash_claimed) - 1, &(&1 - 1))

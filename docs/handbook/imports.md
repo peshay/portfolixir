@@ -729,9 +729,12 @@ format it came from. It finds a booking by the content hash its row still
 carries and, since Sprint 21, also by its figures: a row that changed in
 Portfolio Performance since (a moved time of day, an added ISIN, a renamed
 account) matches no stored hash, but a booking stored under the old reading
-with the same date, security, quantity and figures is still found. Like the
-import, the correction is an operator action with no API route and no MCP
-tool; an agent reads the corrected bookings through every existing read.
+with the same date, security, quantity and figures is still found. So is a
+bond's coupon that an earlier import stored without its bond (it kept no
+security on an interest booking), when no booking that names the bond matches:
+its cash is corrected, and it still names no bond. Like the import, the
+correction is an operator action with no API route and no MCP tool; an agent
+reads the corrected bookings through every existing read.
 
 **Lines the correction leaves as they are** (ADR-0053's amendment of
 2026-10-09, #1193, #1194, #1205). Every listed booking is a line of the one
@@ -755,7 +758,8 @@ its *Corrected* column and says why under its booking:
   agent entered by hand, which a row's figures match, counts as made by hand
   too, with the date of its entry.
 - **N stored bookings match** — a row found by its figures that two stored
-  bookings match (two equal sales on one day): correct the right one by hand.
+  bookings match (two equal sales on one day, or two bonds' equal coupons
+  stored without their bonds): correct the right one by hand.
   A row whose booking another row of the file claims says so too.
 
 A line found by its figures that exactly one booking matches keeps its

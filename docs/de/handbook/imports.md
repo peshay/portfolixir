@@ -816,9 +816,13 @@ Zeile, die sich seither in Portfolio Performance geändert hat (eine
 verschobene Uhrzeit, eine ergänzte ISIN, ein umbenanntes Konto), trifft keinen
 gespeicherten Hash, doch eine unter der alten Lesart gespeicherte Buchung mit
 demselben Datum, Wertpapier, derselben Stückzahl und denselben Beträgen wird
-trotzdem gefunden. Wie der Import ist die Korrektur eine Handlung des
-Betreibers, ohne API-Route und ohne MCP-Tool; ein Agent liest die
-korrigierten Buchungen über jeden bestehenden Lesezugriff.
+trotzdem gefunden. Das gilt auch für den Kupon einer Anleihe, den ein früherer
+Import ohne die Anleihe gespeichert hat (er behielt an einer Zinsbuchung kein
+Wertpapier), wenn keine Buchung passt, die die Anleihe nennt: Korrigiert wird
+nur das Geld; die Buchung nennt die Anleihe auch danach nicht. Wie der
+Import ist die Korrektur eine Handlung des Betreibers, ohne API-Route und ohne
+MCP-Tool; ein Agent liest die korrigierten Buchungen über jeden bestehenden
+Lesezugriff.
 
 **Zeilen, die die Korrektur lässt, wie sie sind** (Nachtrag zu ADR-0053 vom
 2026-10-09, #1193, #1194, #1205). Jede aufgeführte Buchung ist eine Zeile der
@@ -847,8 +851,9 @@ Buchung, warum:
   ebenso als von Hand gemacht, mit dem Datum ihrer Erfassung.
 - **N gespeicherte Buchungen passen** — eine über ihre Zahlen gefundene Zeile,
   zu der zwei gespeicherte Buchungen passen (zwei gleiche Verkäufe an einem
-  Tag): die richtige von Hand korrigieren. Eine Zeile, deren Buchung eine
-  andere Zeile der Datei beansprucht, sagt das ebenso.
+  Tag oder gleiche Kupons zweier Anleihen, ohne ihre Anleihen gespeichert):
+  die richtige von Hand korrigieren. Eine Zeile, deren Buchung eine andere
+  Zeile der Datei beansprucht, sagt das ebenso.
 
 Eine über ihre Zahlen gefundene Zeile, zu der genau eine Buchung passt,
 behält ihre Bestätigung und sagt „Über Datum und Beträge gefunden“. Ein

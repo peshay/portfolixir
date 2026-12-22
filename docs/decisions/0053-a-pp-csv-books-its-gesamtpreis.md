@@ -1195,6 +1195,34 @@ below 0, previewed clean, and the apply then refused the whole file on
   the ledger bounded its price (#779); dropped again, its row is named here
   instead of being counted as already imported, and nothing books twice.
 
+## Note (2026-12-22): A12 reads every key the pre-import check asks
+
+A note, not an amendment (the test review, C-10). A12 judges a row "as the
+apply's dry run judges it", and lists it when the economic layer matches it
+under A4's old reading. That layer asks more than A4's key:
+[ADR-0051](0051-contribution-analysis.html)'s amendment of 2026-10-09 (point
+4) has it ask for an interest row that names a security with no security too,
+under each cash reading, because the importer stored a coupon without its bond
+before. The correction looked up A4's key alone. A coupon stored at its Betrag
+and without its bond, 400.00 where its Gesamtpreis is 300.00, whose time a
+re-export moved by a minute, counted as already booked, and nothing said that
+its cash is 100.00 too high.
+
+- **The lookup.** The correction now looks up every key the pre-import check
+  asks for the row (`Applier.economic_keys/2`, which records those very
+  keys): the row with the security it names and, for such a coupon, with none.
+  The keys without the bond are left out when one with it finds a booking, so
+  a coupon stored with its bond keeps its line and its confirm, whatever
+  interest without a security the account was credited that day. As signed, a
+  row that a booked reading's key matches is booked as the file reads it, and
+  nothing is listed.
+- **The twin rule holds as signed**, with every key a row is looked up by: a
+  row without a hash hit claims every booking one of them matches. Two bonds'
+  equal coupons stored without their bonds are listed without a confirm, and
+  so are two rows whose coupons an earlier import collapsed into one booking.
+- **The confirm** writes the coupon's cash and never its bond, as ADR-0051's
+  amendment states.
+
 ## References
 
 - [ADR-0029](0029-stable-identities-and-reimport-survival.html): the identity ladder, the content hash and its 2026-09-25 amendment

@@ -1400,6 +1400,221 @@ defmodule Portfolixir.Imports.CashCorrectionTest do
       assert corrections_journal() == []
     end
 
+    @larkspur "Larkspur Rail AG 4,00 % Anleihe 2031"
+    @wrenfield "Wrenfield Gardens AG 5,00 % Anleihe 2030"
+
+    defp coupon_csv(rows) do
+      """
+      Datum;Typ;Wertpapier;Stück;Kurs;Betrag;Gebühren;Steuern;Gesamtpreis;Konto;Gegenkonto;Notiz;Quelle
+      2025-03-02 00:00:00;Einlage;;;;10.000,00;;;10.000,00;Test-Cash;;;
+      """ <> Enum.map_join(rows, &(&1 <> "\n"))
+    end
+
+    # A coupon with withheld tax as a Portfolio Performance CSV writes it:
+    # Betrag 400,00, Steuern 100,00, Gesamtpreis 300,00 (the cash). Without
+    # a bond it is interest on the account itself.
+    defp taxed_coupon(time, bond),
+      do: "2026-04-15 #{time};Zinsen;#{bond};;;400,00;;100,00;300,00;Test-Cash;;;"
+
+    # The same coupon as a JSON export writes it, its tax refund of 5.00
+    # split off it: 400.00 on the account, 395.00 of it the coupon's.
+    defp refunded_coupon(time),
+      do: %{
+        "type" => "INTEREST",
+        "account" => "Test-Cash",
+        "date" => "2026-04-15",
+        "time" => time,
+        "currency" => "EUR",
+        "amount" => 400.0,
+        "security" => %{"name" => @larkspur, "isin" => "XSLARKSPUR33", "currency" => "EUR"},
+        "units" => [%{"type" => "TAX", "amount" => -5.0}]
+      }
+
+    # What the importer stored before ADR-0051's amendment of 2026-10-09: a
+    # coupon without its security (`old_reading/1` gives it the cash stored
+    # before ADR-0053). `linked` names the bonds whose coupons carry them
+    # all the same, as one named on its booking since does. Written below
+    # the ledger, so no actor's edit is journaled.
+    defp apply_before_coupon_links!(%Preview{} = preview, portfolio, linked \\ []) do
+      apply!(preview, portfolio)
+
+      {:ok, _cleared} =
+        Repo.transaction(fn ->
+          Repo.query!("SELECT set_config('portfolixir.journal_actor', 'import_session', true)")
+
+          for %Transaction{type: "interest"} = coupon <-
+                Ledger.list_transactions_for_portfolio(portfolio.id),
+              coupon = Repo.preload(coupon, :security),
+              coupon.security && coupon.security.name not in linked,
+              do: coupon |> Ecto.Changeset.change(security_id: nil) |> Repo.update!()
+        end)
+
+      :ok
+    end
+
+    # User story (ADR-0053 A12 with ADR-0051's amendment of 2026-10-09,
+    # point 4):
+    # As the operator whose instance imported a taxed coupon before the
+    # importer booked its Gesamtpreis and before it kept the coupon's bond,
+    # I want a re-export whose coupon moved its time of day to list that
+    # booking with its correction,
+    # so that a row the import counts as already booked does not stay too
+    # high without a word.
+    #
+    # Acceptance criteria:
+    # - A PP CSV's coupon (Betrag 400.00, Steuern 100.00, Gesamtpreis
+    #   300.00) stored at 400.00 without its bond: Test-Cash 10,400.00. A
+    #   JSON coupon of 400.00 with a refund of 5.00 split off it, stored at
+    #   400.00 beside that refund: Test-Cash 10,405.00.
+    # - The re-export (09:30 → 09:31) books nothing, and its coupon counts
+    #   as already booked by its figures.
+    # - It lists the coupon as matched by its figures, with a confirm: the
+    #   CSV's 400.00 → 300.00, the JSON's 400.00 → 395.00.
+    # - The confirm writes the cash alone, never the bond (ADR-0051):
+    #   Test-Cash 10,300.00 and 10,400.00. A second drop lists nothing.
+    test "A12: a coupon stored with its Betrag and without its bond is listed, with a confirm" do
+      csv = fn time -> parse!(coupon_csv([taxed_coupon(time <> ":00", @larkspur)]), "c.csv") end
+      json = fn time -> parse_rows([deposit("2025-03-02", 1.0e4), refunded_coupon(time)]) end
+
+      for {format, export, row, figures, before_after} <- [
+            {"CSV", csv, 3, {"400", "300", "-100"}, {"10400", "10300"}},
+            {"JSON", json, 2, {"400", "395", "-5"}, {"10405", "10400"}}
+          ] do
+        {stored, stated, difference} = figures
+        {too_high, right} = before_after
+
+        portfolio = portfolio!("Coupon without its bond, #{format}")
+        apply_before_coupon_links!(old_reading(export.("09:30")), portfolio)
+        assert balances(portfolio) == %{"Test-Cash" => too_high}, format
+
+        again = apply!(export.("09:31"), portfolio)
+        assert again.created_transactions == 0, format
+
+        assert [^row | _refund] =
+                 for(%{layer: :economics, row: r} <- again.duplicate_entries, do: r)
+
+        items = listed(export.("09:31"), portfolio)
+        assert {format, figures(items)} == {format, [{row, stored, stated, difference}]}
+        assert [%Item{state: :confirm, match: :figures, transaction: coupon}] = items
+        assert is_nil(coupon.security_id)
+
+        before = snapshot()
+        assert [_corrected] = correct!(export.("09:31"), portfolio)
+        assert changed_fields(before, snapshot()) == %{coupon.id => [:gross_amount]}
+        assert balances(portfolio) == %{"Test-Cash" => right}, format
+        assert listed(export.("09:31"), portfolio) == [], format
+      end
+    end
+
+    # User story (ADR-0053 A12's twin rule, with ADR-0051's amendment of
+    # 2026-10-09, point 4):
+    # As the operator whose two bonds paid an equal coupon on one day, both
+    # stored without their bond,
+    # I want such a coupon corrected only when one booking can be meant and
+    # no other row can mean it,
+    # so that no booking is corrected for another bond's row.
+    #
+    # Acceptance criteria:
+    # - Two bookings of 400.00 without a bond: the re-export that moved both
+    #   times lists both rows, two bookings matching each, without a
+    #   confirm.
+    # - One booking of 400.00, the second coupon collapsed onto the first by
+    #   the earlier import: each row is listed as claimed by the other,
+    #   without a confirm.
+    # - The confirm writes nothing in either.
+    test "A12: equal coupons stored without their bonds are listed without a confirm" do
+      export = fn [first, second] ->
+        parse!(
+          coupon_csv([taxed_coupon(first, @larkspur), taxed_coupon(second, @wrenfield)]),
+          "coupons.csv"
+        )
+      end
+
+      moved = export.(["09:31:00", "09:31:00"])
+
+      two = portfolio!("Two coupons without their bonds")
+      apply_before_coupon_links!(old_reading(export.(["09:30:00", "09:30:00"])), two)
+      items = listed(moved, two)
+      assert states(items) == [{3, :twin}, {4, :twin}]
+      assert Enum.all?(items, &(&1.matches == 2))
+      assert correct!(moved, two) == []
+      assert balances(two) == %{"Test-Cash" => "10800"}
+
+      one = portfolio!("Two coupons collapsed into one")
+      first = parse!(coupon_csv([taxed_coupon("09:30:00", @larkspur)]), "coupons.csv")
+      apply_before_coupon_links!(old_reading(first), one)
+      items = listed(moved, one)
+      assert states(items) == [{3, :claimed}, {4, :claimed}]
+      assert Enum.map(items, & &1.claimed_by) == [4, 3]
+      assert correct!(moved, one) == []
+      assert balances(one) == %{"Test-Cash" => "10400"}
+    end
+
+    # User story (ADR-0053 A12 with ADR-0051's amendment of 2026-10-09,
+    # point 4):
+    # As the operator whose account was credited taxed interest of its own on
+    # the day a bond paid a coupon in the same figures,
+    # I want the coupon's row matched to the booking that names its bond, and
+    # to one without a security only when none does,
+    # so that each of the two is corrected for its own row.
+    #
+    # Acceptance criteria:
+    # - The coupon stored at 400.00 with its bond, the account's interest at
+    #   400.00 (both Steuern 100.00): the re-export that moved both times
+    #   lists both with a confirm, each row its own booking, and the confirm
+    #   brings Test-Cash from 10,800.00 to 10,600.00.
+    # - The account's interest stored at the 300.00 it books today: the
+    #   coupon alone is listed.
+    # - The coupon stored without its bond at the 300.00 it books today, the
+    #   account's interest at 400.00: the re-export that moved the coupon's
+    #   time lists the interest alone, by its hash.
+    test "A12: a coupon stored with its bond is not mixed up with the account's interest" do
+      export = fn [coupon, interest] ->
+        parse!(
+          coupon_csv([taxed_coupon(coupon, @larkspur), taxed_coupon(interest, nil)]),
+          "interest.csv"
+        )
+      end
+
+      # The rows of `old` under the old reading, the others as they book now.
+      stored = fn %Preview{entries: entries} = preview, old ->
+        old_entries = old_reading(preview).entries
+
+        %{
+          preview
+          | entries:
+              Enum.zip_with(entries, old_entries, fn entry, old_entry ->
+                if entry.source_row in old, do: old_entry, else: entry
+              end)
+        }
+      end
+
+      then_ = export.(["09:30:00", "10:30:00"])
+      moved = export.(["09:31:00", "10:31:00"])
+
+      both = portfolio!("Coupon and interest at the Betrag")
+      apply_before_coupon_links!(stored.(then_, [3, 4]), both, [@larkspur])
+      assert balances(both) == %{"Test-Cash" => "10800"}
+      items = listed(moved, both)
+      assert states(items) == [{3, :confirm}, {4, :confirm}]
+
+      assert Enum.map(items, &(&1.transaction.security && &1.transaction.security.name)) ==
+               [@larkspur, nil]
+
+      assert [_coupon, _interest] = correct!(moved, both)
+      assert balances(both) == %{"Test-Cash" => "10600"}
+
+      coupon = portfolio!("The coupon alone at the Betrag")
+      apply_before_coupon_links!(stored.(then_, [3]), coupon, [@larkspur])
+      assert [%Item{row: 3, state: :confirm, match: :figures}] = listed(moved, coupon)
+
+      interest = portfolio!("The interest alone at the Betrag")
+      apply_before_coupon_links!(stored.(then_, [4]), interest)
+
+      assert [%Item{row: 4, state: :confirm, match: :hash}] =
+               listed(export.(["09:31:00", "10:30:00"]), interest)
+    end
+
     # The simulations the test process starts (each opens its read-only
     # transaction with this statement), counted while `fun` runs.
     defp simulations(fun) do

@@ -546,10 +546,15 @@ defmodule Portfolixir.Imports.Applier do
   @doc """
   The economic keys the apply would reach for each row of `preview` that no
   stored content hash holds, under the preview's prefill (ADR-0053 A12,
-  #1205): `%{{source_row, companion_index} => %{booked: key, old: key |
-  nil}}`, the key of the booking as the file reads it today and, where it
-  differs, the key under A4's old reading (the hash's amount as the cash,
-  a JSON trade's hash price as the price). Judged by the same rolled-back
+  #1205): `%{{source_row, companion_index} => [%{booked: key, old: key |
+  nil}, ...]}`, every key the apply's pre-import check asks for the row.
+  `booked` is the key of the booking as the file reads it today and, where
+  it differs, `old` the key under A4's old reading (the hash's amount as the
+  cash, a JSON trade's hash price as the price). The first element reads the
+  row with the security it names; an interest row that names one has a
+  second, the same two keys with no security, which a coupon imported before
+  the importer kept its bond holds (ADR-0051's amendment of 2026-10-09,
+  point 4). Judged by the same rolled-back
   run as the dry run of `reimport_counts/3`; a row whose account or
   security does not exist yet carries a placeholder that matches nothing.
   `:error` without a portfolio, or when the run stops. Writes nothing.
@@ -3051,8 +3056,8 @@ defmodule Portfolixir.Imports.Applier do
   # (E25 S5, F37): the in-run key would take two equal refunds of two
   # different rows for one.
   defp insert_transaction(entry, attrs, state, collapse? \\ true) do
-    key = DedupKey.of(attrs)
-    state = record_economic_keys(state, entry, key, attrs)
+    [%{booked: key} | _] = readings = economic_readings(entry, attrs)
+    state = record_economic_keys(state, entry, readings)
 
     # Two-layer idempotency (#533): the stored content `import_hash` skips exact
     # re-inserts (and exact within-file duplicates), and since ADR-0050 §3 it
@@ -3077,7 +3082,7 @@ defmodule Portfolixir.Imports.Applier do
     # booking stored before holds the file's amount and the old price, so
     # the pre-import set is also asked under that old reading.
     cond do
-      booked_before?(state.existing_dedup_keys, key, entry, attrs) ->
+      booked_before?(state.existing_dedup_keys, readings) ->
         {:ok, record_duplicate(state, entry, :economics)}
 
       collapse? and MapSet.member?(state.seen_run_keys, run_key(key, entry)) ->
@@ -3099,17 +3104,17 @@ defmodule Portfolixir.Imports.Applier do
     end
   end
 
-  # ADR-0053 A12 (#1205): the economic keys a row reached, under both its
+  # ADR-0053 A12 (#1205): the economic keys a row reached, under each of its
   # readings, for the import correction to find a drifted re-export's
-  # booking by its figures (`economic_keys/2`). Only a row past the hash
-  # layer gets here, its accounts and security resolved.
-  defp record_economic_keys(state, %Entry{} = entry, key, attrs) do
-    old = with %{} = old_attrs <- old_reading(entry, attrs), do: DedupKey.of(old_attrs)
-
+  # booking by its figures (`economic_keys/2`): the very keys
+  # `booked_before?/2` asks, so the correction can find every booking this
+  # check takes for the row's. Only a row past the hash layer gets here, its
+  # accounts and security resolved.
+  defp record_economic_keys(state, %Entry{} = entry, readings) do
     Map.update!(
       state,
       :economic_keys,
-      &Map.put(&1, {entry.source_row, entry.companion_index}, %{booked: key, old: old})
+      &Map.put(&1, {entry.source_row, entry.companion_index}, readings)
     )
   end
 
@@ -3131,28 +3136,27 @@ defmodule Portfolixir.Imports.Applier do
   # security before. A coupon stored then is recognised in a drifted
   # re-export and not booked twice; a pair of equal coupons of two bonds an
   # earlier import collapsed into one booking books nothing either.
-  defp booked_before?(existing_keys, key, %Entry{} = entry, attrs) do
-    MapSet.member?(existing_keys, key) or
-      Enum.any?(
-        earlier_readings(entry, attrs),
-        &MapSet.member?(existing_keys, DedupKey.of(&1))
-      )
+  defp booked_before?(existing_keys, readings) do
+    Enum.any?(readings, fn %{booked: booked, old: old} ->
+      MapSet.member?(existing_keys, booked) or MapSet.member?(existing_keys, old)
+    end)
   end
 
-  # The attrs of every reading a booking stored before could hold, other
-  # than the booked one: the hash's old reading, and each reading of a
-  # security-linked interest row without its security.
-  defp earlier_readings(%Entry{} = entry, attrs) do
-    old_readings = List.wrap(old_reading(entry, attrs))
-
-    case attrs do
-      %{type: "interest", security_id: security_id} when not is_nil(security_id) ->
-        old_readings ++ Enum.map([attrs | old_readings], &%{&1 | security_id: nil})
-
-      _other ->
-        old_readings
+  # The keys of every reading a stored booking of the row may hold, as
+  # `economic_keys/2` answers them: the booked one and the hash's old one,
+  # and both again without the security of an interest row that names one.
+  defp economic_readings(%Entry{} = entry, attrs) do
+    for reading <- [attrs | without_security(attrs)] do
+      old = with %{} = old_attrs <- old_reading(entry, reading), do: DedupKey.of(old_attrs)
+      %{booked: DedupKey.of(reading), old: old}
     end
   end
+
+  defp without_security(%{type: "interest", security_id: security_id} = attrs)
+       when not is_nil(security_id),
+       do: [%{attrs | security_id: nil}]
+
+  defp without_security(_attrs), do: []
 
   # The booking's attrs as the hash reads its row: the hash amount as its
   # cash and, on a JSON trade with a negative tax unit, the hash price as its
