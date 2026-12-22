@@ -622,7 +622,10 @@ defmodule PortfolixirWeb.ClassificationsLive do
               <%= length(@tree.unsorted_row.securities) %>
             </span>
             <span class="cat-value" data-role="unsorted-value">
-              <.figure value={unsorted_total(@tree.unsorted_row.securities)} />
+              <.priced_value
+                securities={@tree.unsorted_row.securities}
+                left_out_role="unsorted-value-left-out"
+              />
             </span>
             <span class="cat-invested" data-role="unsorted-invested"><.not_computable /></span>
             <span class="cat-result" data-role="unsorted-result"><.not_computable /></span>
@@ -1170,14 +1173,10 @@ defmodule PortfolixirWeb.ClassificationsLive do
           title={gettext("Visible positions in this category and its sub-categories")}
         ><%= total_count(@node) %></span>
         <span class="cat-value" data-role="category-value" title={gettext("EUR value of the visible positions")}>
-          <%= case visible_value(@node) do %>
-            <% {sum, 0} -> %>
-              <.figure value={sum} />
-            <% {sum, left_out} -> %>
-              <.figure value={sum} /><small class="cell-note" data-role="category-value-left-out"><%= ngettext("without %{count} position", "without %{count} positions", left_out) %></small>
-            <% nil -> %>
-              <.not_computable />
-          <% end %>
+          <.priced_value
+            securities={node_securities(@node)}
+            left_out_role="category-value-left-out"
+          />
         </span>
         <%!-- Per-category result (ADR-0041 slice one, #712). A dash until the
               async load lands and for a category with nothing invested: a
@@ -3051,22 +3050,26 @@ defmodule PortfolixirWeb.ClassificationsLive do
   # of PR γ; DESIGN.md's γ n12).
   defp result_percent(pct), do: Format.signed_percent(pct) <> "%"
 
-  # The Unsorted row's value: the visible unsorted positions, or nil.
-  defp unsorted_total([]), do: nil
+  # The "Value" of a category's row and of Unsorted's, one rule for both: the
+  # sum of the priced positions with how many it leaves out beneath, or the
+  # value slot's not-computable dash when none is priced. A count is always
+  # computable, so "Positions" prints its number, 0 included (the closing act
+  # of PR γ; it printed "—" since #805).
+  attr(:securities, :list, required: true)
+  attr(:left_out_role, :string, required: true)
 
-  defp unsorted_total(securities) do
-    if Enum.all?(securities, &match?(%Decimal{}, &1.market_value)) do
-      Enum.reduce(securities, @zero, &Decimal.add(&2, &1.market_value))
-    end
+  defp priced_value(assigns) do
+    ~H"""
+    <%= case visible_value(@securities) do %>
+      <% {sum, 0} -> %>
+        <%= Format.money(sum) %>
+      <% {sum, left_out} -> %>
+        <%= Format.money(sum) %><small class="cell-note" data-role={@left_out_role}><%= ngettext("without %{count} position", "without %{count} positions", left_out) %></small>
+      <% nil -> %>
+        <.not_computable />
+    <% end %>
+    """
   end
-
-  # A row's money figure, or the value slot's not-computable dash. A count is
-  # always computable, so "Positions" prints its number, 0 included (the
-  # closing act of PR γ; it printed "—" since #805).
-  attr(:value, :any, required: true)
-
-  defp figure(%{value: %Decimal{}} = assigns), do: ~H"<%= Format.money(@value) %>"
-  defp figure(assigns), do: ~H"<.not_computable />"
 
   # The value slot's not-computable dash (UX-DR20, DESIGN.md's
   # `value-slot.not-computable`): muted and at weight 400, never at the
@@ -3255,9 +3258,10 @@ defmodule PortfolixirWeb.ClassificationsLive do
     node.hidden + Enum.sum(Enum.map(node.children, &hidden_count/1))
   end
 
-  # EUR value of the VISIBLE securities directly in this node and below, as
-  # `{sum, left_out}`, or nil when no held row carries a value (#1362's S2
-  # line; board ux-design-2026-11-03-sprint23-i1 ⑨). A held position the app
+  # EUR value of a row's VISIBLE securities, a category's with everything
+  # below it or the unsorted ones, as `{sum, left_out}`, or nil when no held
+  # one carries a value (#1362's S2 line; board
+  # ux-design-2026-11-03-sprint23-i1 ⑨). A held position the app
   # cannot price is left out of the sum and counted, never folded in at zero
   # and never silently dropped: the row prints the sum of the priced members
   # and „ohne N Positionen“ beneath, the rule the category result's API read
@@ -3265,10 +3269,9 @@ defmodule PortfolixirWeb.ClassificationsLive do
   # rest named). A row no longer held (shown with "current positions only"
   # off) is worth nothing and is not left out. While the holdings are still
   # loading every value is nil, so the cell is a dash until they land.
-  defp visible_value(node) do
+  defp visible_value(securities) do
     {priced, unpriced} =
-      node
-      |> node_securities()
+      securities
       |> Enum.filter(& &1.held?)
       |> Enum.split_with(&match?(%Decimal{}, &1.market_value))
 

@@ -634,7 +634,8 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
   # - Under a view that includes every account the same data reads the same
   #   figures, its slot named "+N not in the view".
   # - With the toggle off both scopes list every unsorted security and show
-  #   no slot.
+  #   no slot. The value stays the held ones': a security no longer held is
+  #   worth nothing and leaves no figure out, as in a category.
   # - The slot's title is Unsorted's own (cascade layer 2): its securities
   #   are unassigned, and some were never held, so the categories' "Assigned
   #   securities no longer held" was wrong twice.
@@ -688,7 +689,7 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
 
     assert unsorted.(off) == %{
              positions: "2",
-             value: "—",
+             value: "300.00",
              hidden: "",
              rows: [{"Quillon Bond Fund", "3.00", "300.00"}, {"Sable Watch Co", "0.00", "—"}]
            }
@@ -713,7 +714,7 @@ defmodule PortfolixirWeb.ClassificationsViewScopeTest do
 
     assert unsorted.(off) == %{
              positions: "2",
-             value: "—",
+             value: "300.00",
              hidden: "",
              rows: [{"Quillon Bond Fund", "3.00", "300.00"}, {"Sable Watch Co", "0.00", "—"}]
            }

@@ -8434,7 +8434,9 @@ a page listed here conforms to the anatomy above without a deviation.
   members are not all priced reads the sum of the priced ones, with
   „ohne N Position(en)“ beneath it (`.cat-value .cell-note`, the member
   rows' cell-note voice, block below the figure); only a category with no
-  priced member keeps „—“ (⑨, #1362's S2 line).
+  priced member keeps „—“ (⑨, #1362's S2 line). *Amended 2026-12-22 (test
+  review C-34):* „Nicht zugeordnet“ reads its value by the same rule, note
+  included; it printed „—“ as soon as one of its rows had no price.
 - **Import (Vorschau)**: conformant. „Alle N Einträge sind bereits
   importiert …“ (`#nothing-to-import-note`) clamps; its pointer to the
   correction section is part of its sentence and stays in the text. The

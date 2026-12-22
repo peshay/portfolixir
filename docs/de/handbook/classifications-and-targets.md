@@ -213,7 +213,10 @@ neben seinem Namen. Wie die Kategorien folgt es in jedem Bereich dem
 Schalter „Nur aktuelle Positionen“: Unter Alles zählt und bewertet es die
 nicht zugeordneten Positionen, die noch gehalten werden, und zählt die
 übrigen neben seinem Namen als **+N ohne Bestand**; ist der Schalter aus,
-listet es jedes nicht zugeordnete Wertpapier. Eine Ansicht, deren Buckets
+listet es jedes nicht zugeordnete Wertpapier. Sein **Wert** folgt in jedem
+Bereich der Regel der Kategorien: Er ist die Summe der bewerteten Positionen,
+darunter steht, wie viele er auslässt, und „—“ steht nur da, wenn keine
+bewertet ist. Eine Ansicht, deren Buckets
 kein Konto treffen, sagt das über dem
 Baum, mit den Worten der Vermögensseite, statt jede Zeile bei „—“ zu lassen.
 Ein Chip ist eine Navigation wie auf der Vermögensseite: Die hier gewählte
