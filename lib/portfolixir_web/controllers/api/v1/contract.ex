@@ -56,8 +56,12 @@ defmodule PortfolixirWeb.Api.V1.Contract do
             # --- C-32 begin ---
             "Test review C-32 (R-019; #1301's rule): the plans read refuses a " <>
               "classification_id that is no id, naming it, where it dropped it. No endpoint " <>
-              "or tool is added."
+              "or tool is added.",
             # --- C-32 end ---
+            # --- C-31 begin ---
+            "Test review C-31: the risk read's note and its tool's description put the HHI " <>
+              "on 0-10000, where they named the weights' 0-100. No figure changes."
+            # --- C-31 end ---
           ],
           " "
         ),
@@ -70,8 +74,15 @@ defmodule PortfolixirWeb.Api.V1.Contract do
           "is not a positive integer id answers 422 errors.classification_id " <>
           "[\"is invalid\"], as the targets read does, where it was dropped and the read " <>
           "answered every plan of the portfolio with 200; an empty classification_id " <>
-          "stays absent"
+          "stays absent",
         # --- C-32 end ---
+        # --- C-31 begin ---
+        "GET /api/v1/portfolios/:portfolio_id/risk (portfolixir.portfolios.risk, whose " <>
+          "description says the same), no parameter added: risk_note reads \"Weights and " <>
+          "caps are on a 0-100 percentage scale, the HHI on 0-10000\", where it put all " <>
+          "three on 0-100 beside an hhi.value of 10000 for one holding; hhi.value, its band " <>
+          "and hhi_bands are on 0-10000 as before"
+        # --- C-31 end ---
       ],
       removed_endpoints: [],
       removed_tools: [],

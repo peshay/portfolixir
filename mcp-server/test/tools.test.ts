@@ -5145,6 +5145,17 @@ describe("Portfolixir MCP tools", () => {
     );
   });
 
+  // Test review C-31: the description names one scale for the HHI. It put the
+  // index on 0-10000 and, two sentences on, on the weights' 0-100.
+  it("puts the risk read's weights and caps on 0-100 and its HHI on 0-10000", () => {
+    const risk = listTools().find((tool) => tool.name === "portfolixir.portfolios.risk");
+    assert.match(
+      risk?.description ?? "",
+      /Weights and caps are 0-100 percentages, the HHI 0-10000, all Decimal strings\./
+    );
+    assert.doesNotMatch(risk?.description ?? "", /HHI are 0-100/);
+  });
+
   // ADR-0049 (FR-43): policy rules as versioned objects. The agent reads the
   // operator's standard from the instance instead of restating it from a
   // prompt, and an edit is a new version, never an overwrite.

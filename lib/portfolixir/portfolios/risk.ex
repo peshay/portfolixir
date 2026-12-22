@@ -17,8 +17,8 @@ defmodule Portfolixir.Portfolios.Risk do
   merged into one single-name exposure first; weights are the merged value as a
   share of the steerable basis.
 
-  Weights, caps and HHI all live on a **percentage scale (0–100)** so the three
-  read consistently in one response:
+  Weights and caps are on a **0–100 percentage scale**, the HHI on **0–10000**
+  (the squares of those percentages, summed):
 
     * **Single-name Top-N** (`top_holdings`) — the largest single-name exposures,
       default `N = 10` (override with `:top_n`), each with its percentage weight
