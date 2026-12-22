@@ -94,7 +94,7 @@ msgstr "Nicht gefunden"
 msgid "Not Acceptable"
 msgstr "Format nicht verfügbar"
 
-msgid "Request Entity Too Large"
+msgid "Content Too Large"
 msgstr "Anfrage zu groß"
 
 msgid "Internal Server Error"

@@ -98,7 +98,7 @@ msgstr ""
 msgid "Not Acceptable"
 msgstr ""
 
-msgid "Request Entity Too Large"
+msgid "Content Too Large"
 msgstr ""
 
 msgid "Internal Server Error"
