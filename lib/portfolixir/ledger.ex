@@ -1632,8 +1632,10 @@ defmodule Portfolixir.Ledger do
       "already in a closed trade's basis is in that trade's buy_fees and buy_taxes. A " <>
       "closed trade's basis includes the buy fees and taxes of the lots it closes, prorated " <>
       "by the quantity it closes (buy_fees, buy_taxes); its proceeds are net of the sell's " <>
-      "fees and taxes (sell_fees, sell_taxes); realized_pnl_abs, proceeds - basis, is after " <>
-      "all four. avg_buy_price and avg_sell_price are prices, without them."
+      "fees and taxes (sell_fees, sell_taxes), prorated by the quantity it closes where the " <>
+      "sell is larger than the shares bought (the rest goes with the quantity orphan_sells " <>
+      "names, in none of these figures); realized_pnl_abs, proceeds - basis, is after all four. " <>
+      "avg_buy_price and avg_sell_price are prices, without them."
   end
 
   defp native_unit_price(tx, security_currency) do

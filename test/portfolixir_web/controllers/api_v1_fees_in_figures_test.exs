@@ -245,7 +245,8 @@ defmodule PortfolixirWeb.ApiV1FeesInFiguresTest do
   #   buy_fees and buy_taxes are the whole buy's, for original_quantity (the
   #   open lot 15 of 20 carries buy_fees 2.00 while the closed trade's basis
   #   already holds 0.50 of them), a closed trade's basis includes the
-  #   buy's, prorated, its proceeds are net of the sell's, and
+  #   buy's, prorated, its proceeds are net of the sell's, prorated too
+  #   where the sell is larger than the shares bought, and
   #   realized_pnl_abs is after all four.
   # - Category result: basis_note says invested is the members' base_cost,
   #   without the buys' fees and taxes, so the result is before them.
@@ -291,6 +292,10 @@ defmodule PortfolixirWeb.ApiV1FeesInFiguresTest do
              "A closed trade's basis includes the buy fees and taxes of the lots it closes"
 
     assert traded =~ "proceeds are net of the sell's fees and taxes"
+
+    assert traded =~
+             "prorated by the quantity it closes where the sell is larger than the shares bought"
+
     assert traded =~ "realized_pnl_abs, proceeds - basis, is after all four"
 
     %{"data" => result} =

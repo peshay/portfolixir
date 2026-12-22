@@ -140,6 +140,67 @@ defmodule Portfolixir.Ledger.TradeMatcherTest do
       assert Decimal.equal?(orphan.quantity, Decimal.new("3"))
     end
 
+    # User story:
+    # As the operator with an imported history, where part of what I sold
+    # was delivered in and part was bought,
+    # I want the closed trade to carry the sale's fees and taxes for the
+    # shares it closes only,
+    # so that its result is not lowered by the costs of shares that are in
+    # none of the figures.
+    #
+    # Acceptance criteria:
+    # - 20 sold at 110 with fees 8 and taxes 32, 5 of them bought at 100:
+    #   the trade of 5 carries a quarter of each, 2 and 8, so its proceeds
+    #   are 540 and its result is 40, 8 % of the 500 paid.
+    # - A trade a lot of which has no leg in the sale's currency keeps its
+    #   sale's own figures for the shares it closes: the same 2, 8 and 540.
+    # - A trade read in the cash its bookings moved takes the same share of
+    #   the settlement leg's fees and taxes: 5 of 20 at 88 EUR less 1.60 and
+    #   6.40, less the 400 the lot settled, is 32.
+    # - The rest of the sale stays named as the quantity no lot covered.
+    test "a sale larger than the shares bought charges its trade the matched share of its costs" do
+      sale = sell(~D[2026-02-01], "20", "110.00", fees: "8.00", taxes: "32.00")
+
+      assert %{closed_trades: [trade], orphan_sells: [orphan]} =
+               TradeMatcher.match([buy(~D[2026-01-01], "5", "100.00"), sale])
+
+      assert Decimal.equal?(trade.quantity, Decimal.new("5"))
+      assert Decimal.equal?(trade.sell_fees, Decimal.new("2"))
+      assert Decimal.equal?(trade.sell_taxes, Decimal.new("8"))
+      assert Decimal.equal?(trade.basis, Decimal.new("500"))
+      assert Decimal.equal?(trade.proceeds, Decimal.new("540"))
+      assert Decimal.equal?(trade.realized_pnl_abs, Decimal.new("40"))
+      assert Decimal.equal?(trade.realized_pnl_pct, Decimal.new("0.08"))
+      assert Decimal.equal?(orphan.quantity, Decimal.new("15"))
+
+      legless = buy(~D[2026-01-01], "5", "80.00", currency_code: "EUR")
+
+      assert %{closed_trades: [unavailable]} = TradeMatcher.match([legless, sale])
+      assert unavailable.unavailable_reason == :missing_settlement_leg
+      assert Decimal.equal?(unavailable.sell_fees, Decimal.new("2"))
+      assert Decimal.equal?(unavailable.sell_taxes, Decimal.new("8"))
+      assert Decimal.equal?(unavailable.proceeds, Decimal.new("540"))
+
+      leg = fn price, fees, taxes ->
+        %{
+          unit_price: Decimal.new(price),
+          fees: Decimal.new(fees),
+          taxes: Decimal.new(taxes)
+        }
+      end
+
+      settled_lot =
+        Map.merge(legless, %{cash_currency: "EUR", legs: %{"USD" => leg.("100.00", "0", "0")}})
+
+      settled_sale =
+        Map.merge(sale, %{cash_currency: "EUR", legs: %{"EUR" => leg.("88.00", "6.40", "25.60")}})
+
+      assert %{closed_trades: [settled]} = TradeMatcher.match([settled_lot, settled_sale])
+      assert Decimal.equal?(settled.realized_pnl_abs, Decimal.new("40"))
+      assert %{currency_code: "EUR", realized: realized} = settled.cash_result
+      assert Decimal.equal?(realized, Decimal.new("32"))
+    end
+
     # User story (#984 rescoped, Sprint 17 T1):
     # As the operator asking whether a trade was worth it,
     # I want each closed round-trip to name the lots it consumed,

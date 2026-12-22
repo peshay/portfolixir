@@ -847,10 +847,13 @@ selling shares that arrived by a delivery, typical of an imported history,
 leaves a sell with nothing to pair, and a sell larger than the shares bought
 leaves its remainder. That unmatched quantity is no closed trade and is in
 none of the three figures, the list or the matrix; the matched part of the
-same sell is a trade like any other. An attention note after the currency
-note says how many sells have such a quantity, and its disclosure lists each
-as security · date · unmatched quantity ("1.0000 unit", "15.0000 units"). It carries no control, because nothing on the page can supply the
-missing buy.
+same sell is a trade like any other, and it carries the sell's fees and
+taxes for its own shares only: of 20 sold with 40.00 EUR in fees and taxes,
+5 of them bought, the trade of the 5 bears 10.00 EUR. An attention note
+after the currency note says how many sells have such a quantity, and its
+disclosure lists each as security · date · unmatched quantity ("1.0000
+unit", "15.0000 units"). It carries no control, because nothing on the page
+can supply the missing buy.
 
 {% include screenshot.html name="income" alt="The Trades facet of Cash flow: the note on a sale with no rate on its close date and its backfill control, the note on sells with no matched buy, the realised total, hit rate and average holding period, and four closed round-trips with their p. a. column" width="1440" height="1844" %}
 

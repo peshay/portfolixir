@@ -3387,7 +3387,12 @@ Example account payloads:
   their sale is no closed trade, and a sell larger than the shares bought
   closes what it can and leaves the rest here. Neither is in the figures, the
   list or the matrix; `computation_basis.unmatched_sells` says so. The
-  security's own trades read below lists the same sells as `orphan_sells`.
+  closed part of such a sell carries the sell's fees and taxes prorated by
+  the quantity it closes: 15 shares delivered in, 5 bought at 100 and 20
+  sold at 110 with fees 8 and taxes 32 read `proceeds` `"540"` and
+  `realized_pnl_abs` `"40"` for the 5, a quarter of the 40 charged to them.
+  The security's own trades read below lists the same sells as
+  `orphan_sells`.
 
   Since issue #1108 (the ADR-0015 amendment of 2026-10-07) a trade's fees
   and taxes are read in its cash account's currency, the currency of the
@@ -4985,7 +4990,10 @@ church tax withheld at a zero church-tax rate.
   round-trip's `buy_fees` and `buy_taxes`. A closed round-trip's `basis`
   includes the buy fees and taxes of the lots it closes, prorated, its
   `proceeds` are net of the sell's, and `realized_pnl_abs` is after all
-  four. No figure changed.
+  four. A sell larger than the shares bought charges its round-trip its fees
+  and taxes prorated by the quantity it closes (`sell_fees`, `sell_taxes`);
+  the rest goes with the quantity `orphan_sells` names and is in none of
+  these figures.
 
 ## Policy rules (ADR-0049)
 

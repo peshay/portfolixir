@@ -3709,8 +3709,13 @@ Beispiel-Payloads für Konten:
   Einlieferung eröffnen keinen Lot, ihr Verkauf ist also kein abgeschlossener
   Trade; ein Verkauf über die gekauften Stücke hinaus schließt, was er kann,
   und der Rest steht hier. Beides fehlt in den Kennzahlen, der Liste und der
-  Matrix; `computation_basis.unmatched_sells` sagt es. Der Trades-Read des
-  Wertpapiers unten führt dieselben Verkäufe als `orphan_sells`.
+  Matrix; `computation_basis.unmatched_sells` sagt es. Der abgeschlossene
+  Teil eines solchen Verkaufs trägt dessen Gebühren und Steuern anteilig zur
+  Stückzahl, die er schließt: 15 eingelieferte Stücke, 5 zu 100 gekaufte und
+  20 zu 110 mit 8 Gebühren und 32 Steuern verkaufte lesen für die 5
+  `proceeds` `"540"` und `realized_pnl_abs` `"40"`, ein Viertel der 40 geht
+  zu ihren Lasten. Der Trades-Read des Wertpapiers unten führt dieselben
+  Verkäufe als `orphan_sells`.
 
   Seit Issue #1108 (die Ergänzung von ADR-0015 vom 07.10.2026) werden die
   Gebühren und Steuern eines Trades in der Währung seines
@@ -5265,8 +5270,10 @@ Beispiel-Payloads für Konten:
   `buy_taxes`. Die `basis` eines geschlossenen Round-Trips enthält die
   Kaufgebühren und -steuern der Lots, die er schließt, anteilig, seine
   `proceeds` sind abzüglich der des Verkaufs, und `realized_pnl_abs` ist
-  nach allen vieren.
-  Keine Zahl hat sich geändert.
+  nach allen vieren. Ein Verkauf über die gekauften Stücke hinaus belastet
+  seinen Round-Trip mit seinen Gebühren und Steuern anteilig zur Stückzahl,
+  die er schließt (`sell_fees`, `sell_taxes`); der Rest gehört zu der
+  Stückzahl, die `orphan_sells` nennt, und steht in keiner dieser Zahlen.
 - `GET /api/v1/snapshots` listet Depot-**Snapshot-Marker** (ADR-0027): jeder
   ist ein `name`, ein Geltungsbereich (`view_id`, `null` = alles) und ein
   `as_of`-Datum. Ein Snapshot kopiert keine Finanzdaten — die Bestände, die er

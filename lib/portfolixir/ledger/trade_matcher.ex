@@ -14,7 +14,9 @@ defmodule Portfolixir.Ledger.TradeMatcher do
                       (#1142)
   - `:orphan_sells` — sell quantities with no preceding buy stock, so the
                       caller can surface them rather than silently losing
-                      data
+                      data; the closed trade of the same sell carries the
+                      sell's fees and taxes prorated by the quantity it
+                      closes, the rest going with the orphan quantity
 
   All math is `Decimal`. The matcher is pure and database-agnostic.
 
@@ -392,8 +394,7 @@ defmodule Portfolixir.Ledger.TradeMatcher do
       if Map.get(tx, :third_currency, false) do
         {nil, nil, nil}
       else
-        fees = fee(tx, :fees)
-        taxes = fee(tx, :taxes)
+        {fees, taxes} = sell_costs(tx, total_qty)
         {fees, taxes, proceeds(total_qty, tx.price, fees, taxes)}
       end
 
@@ -424,6 +425,18 @@ defmodule Portfolixir.Ledger.TradeMatcher do
         end),
       cash_result: nil
     }
+  end
+
+  # The sell's fees and taxes for the quantity its lots cover: as recorded,
+  # digit for digit, where they cover all of it, else prorated as a lot's
+  # are. The rest goes with the orphan quantity, which is in no figure.
+  defp sell_costs(tx, matched_qty) do
+    fees = fee(tx, :fees)
+    taxes = fee(tx, :taxes)
+
+    if Decimal.equal?(matched_qty, tx.quantity),
+      do: {fees, taxes},
+      else: {prorate(fees, matched_qty, tx.quantity), prorate(taxes, matched_qty, tx.quantity)}
   end
 
   defp proceeds(quantity, price, fees, taxes) do
@@ -465,8 +478,7 @@ defmodule Portfolixir.Ledger.TradeMatcher do
         Decimal.add(acc, prorate(lot.buy_taxes, lot.quantity, lot.original_quantity))
       end)
 
-    sell_fees = fee(tx, :fees)
-    sell_taxes = fee(tx, :taxes)
+    {sell_fees, sell_taxes} = sell_costs(tx, total_qty)
 
     basis =
       gross_basis

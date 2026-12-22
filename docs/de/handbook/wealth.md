@@ -937,7 +937,10 @@ Verkauf ohne Gegenstück, und ein Verkauf über die gekauften Stücke hinaus
 hinterlässt seinen Rest. Diese Stückzahl ohne Gegenstück ist kein
 abgeschlossener Trade und steht in keiner der drei Kennzahlen, keiner Zeile
 und nicht in der Matrix; der zugeordnete Teil desselben Verkaufs ist ein
-Trade wie jeder andere. Eine Achtung-Notiz nach dem Kurs-Hinweis nennt, wie
+Trade wie jeder andere, und er trägt die Gebühren und Steuern des Verkaufs
+nur für seine eigenen Stücke: Bei 20 mit 40,00 EUR Gebühren und Steuern
+verkauften Stücken, 5 davon gekauft, trägt der Trade der 5 davon
+10,00 EUR. Eine Achtung-Notiz nach dem Kurs-Hinweis nennt, wie
 viele Verkäufe eine solche Stückzahl haben, ihre Aufklappliste jeden als
 Wertpapier · Datum · Stückzahl ohne Gegenstück („15,0000 Stück“). Sie trägt
 keine Schaltfläche, denn nichts auf der Seite kann den fehlenden Kauf

@@ -78,7 +78,8 @@ defmodule Portfolixir.Portfolios.RealizedGains do
   arrived by an inbound delivery open no lot, so their sale is no trade and
   was missing from every figure. They are named now in `unmatched_sells`
   (count, and per sell the security, date and unmatched quantity), the
-  UX-DR25 shape of `excluded`, and stay out of every figure.
+  UX-DR25 shape of `excluded`, and stay out of every figure, the share of
+  the sell's fees and taxes that goes with that quantity included.
 
   ## The newest trades alone (#1030)
 
@@ -198,7 +199,9 @@ defmodule Portfolixir.Portfolios.RealizedGains do
             "none of the figures, the list or the matrix: the matcher keeps one queue per " <>
             "security across every depot, opened by buys only, and an inbound delivery opens " <>
             "no lot, so the sale of delivered-in shares has none; a sell larger than the " <>
-            "shares bought closes what it can and leaves the rest. unmatched_sells names each, " <>
+            "shares bought closes what it can and leaves the rest. The closed part carries " <>
+            "the sell's fees and taxes prorated by the quantity it closes, the rest of them " <>
+            "being in none of the figures either. unmatched_sells names each, " <>
             "newest first, with the quantity no lot covered."
       }
     }

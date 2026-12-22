@@ -410,6 +410,10 @@ defmodule Portfolixir.Ledger.LedgerPropertyTest do
   # walks compare exactly (`Decimal.equal?`).
   @split_ratios [{2, 1}, {4, 1}, {5, 1}, {1, 2}, {5, 2}, {4, 5}]
 
+  # What rounding a quotient that does not terminate may leave between two
+  # sums of these figures, far below any digit money is stored in.
+  @last_digits Decimal.new("1E-24")
+
   defp sale_history do
     gen all(
           buys <-
@@ -504,7 +508,9 @@ defmodule Portfolixir.Ledger.LedgerPropertyTest do
   #   quantity; a sale of nothing held closes no trade.
   # - Where the closed lots carry no buy fee, the booked trade's realized
   #   result is the preview's gross gain less the sale's fees and taxes,
-  #   which the preview leaves out by design (ADR-0031 correction 1).
+  #   which the preview leaves out by design (ADR-0031 correction 1): all of
+  #   them where lots cover the whole sale, their share by quantity on an
+  #   over-sell.
   property "the sale preview names the lots the booked sale closes" do
     check all(history <- sale_history(), max_runs: @runs) do
       Repo.transaction(fn ->
@@ -539,16 +545,26 @@ defmodule Portfolixir.Ledger.LedgerPropertyTest do
         # A lot's buy fees are prorated by `consumed / original`, which need
         # not terminate, so with them the two sums may part in the last of
         # Decimal's 28 digits (TradeMatcher's `consumed_lot/1` note); the
-        # result is compared exactly where no buy fee is prorated.
+        # result is compared exactly where no buy fee is prorated and no
+        # share of the sale's own fees and taxes is taken (an over-sell),
+        # which need not terminate either.
         if trade && Decimal.equal?(trade.buy_fees, 0) do
-          fees_and_taxes =
-            [trade.sell_fees, trade.sell_taxes, trade.buy_taxes]
-            |> Enum.reduce(@zero, &Decimal.add/2)
+          sale_costs = Decimal.add(history.sale_fees || @zero, history.sale_taxes || @zero)
 
-          assert Decimal.equal?(
-                   trade.realized_pnl_abs,
-                   Decimal.sub(preview.total_gross_gain, fees_and_taxes)
-                 )
+          {costs, allowance} =
+            if orphans == [],
+              do: {sale_costs, @zero},
+              else:
+                {sale_costs |> Decimal.mult(trade.quantity) |> Decimal.div(quantity),
+                 @last_digits}
+
+          expected =
+            preview.total_gross_gain |> Decimal.sub(costs) |> Decimal.sub(trade.buy_taxes)
+
+          difference = Decimal.abs(Decimal.sub(trade.realized_pnl_abs, expected))
+
+          assert Decimal.compare(difference, allowance) != :gt,
+                 "realized #{trade.realized_pnl_abs}, expected #{expected}"
         end
 
         Repo.rollback(:done)
