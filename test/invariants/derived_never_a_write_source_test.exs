@@ -1,6 +1,7 @@
 defmodule Portfolixir.Invariants.DerivedNeverAWriteSourceTest do
   use ExUnit.Case, async: true
 
+  alias Portfolixir.LibSource
   alias Portfolixir.SourceAliases
 
   # User story (ADR-0039 §5 I7):
@@ -92,7 +93,7 @@ defmodule Portfolixir.Invariants.DerivedNeverAWriteSourceTest do
     offenders =
       for path <- @sources,
           not derived_layer?(path),
-          reference <- derived_references(File.read!(path)),
+          reference <- derived_references(LibSource.read!(path)),
           reference not in Map.get(@allowed, path, []) do
         "#{path}: references #{Enum.join(reference, ".")}"
       end
@@ -126,14 +127,16 @@ defmodule Portfolixir.Invariants.DerivedNeverAWriteSourceTest do
     for path <- @merge_sources do
       assert path in @sources, "#{path} left the ADR-0039 I7 scan"
       refute Map.has_key?(@allowed, path), "#{path} may not be allowlisted"
-      assert derived_references(File.read!(path)) == [], "#{path} references the derived layer"
+
+      assert derived_references(LibSource.read!(path)) == [],
+             "#{path} references the derived layer"
     end
   end
 
   test "the write seams reference the announcer only, never the reading API" do
     for {path, allowed} <- @allowed,
         allowed == [[:Portfolixir, :Derived, :Invalidation]] do
-      references = derived_references(File.read!(path))
+      references = derived_references(LibSource.read!(path))
 
       assert Enum.all?(references, &(&1 == [:Portfolixir, :Derived, :Invalidation])),
              "#{path} may only announce writes via Derived.Invalidation, " <>

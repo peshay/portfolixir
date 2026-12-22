@@ -1,6 +1,8 @@
 defmodule Portfolixir.Invariants.ScopeB1NoStoredCredentialsTest do
   use Portfolixir.DataCase, async: true
 
+  alias Portfolixir.LibSource
+
   # NFR-9 backstop B1 (Sprint 16 Lane N, #885). The gates it backs, as
   # registered in scope_b7_gate_registry_test.exs:
   #   gate:nongoal.order_placing_connection
@@ -330,7 +332,7 @@ defmodule Portfolixir.Invariants.ScopeB1NoStoredCredentialsTest do
   defp lib_settings_keys do
     "lib/**/*.ex"
     |> Path.wildcard()
-    |> Enum.map(&settings_keys(File.read!(&1), &1))
+    |> Enum.map(&settings_keys(LibSource.read!(&1), &1))
     |> Enum.reduce({[], []}, fn {k, c}, {ks, cs} -> {ks ++ k, cs ++ c} end)
   end
 
@@ -343,7 +345,7 @@ defmodule Portfolixir.Invariants.ScopeB1NoStoredCredentialsTest do
   # any other key is returned in `computed_calls`, because the scan cannot read
   # what it stores.
   defp settings_keys(source, path) do
-    ast = source |> Code.string_to_quoted!() |> Macro.prewalk(&unpipe/1)
+    ast = source |> LibSource.parse!() |> Macro.prewalk(&LibSource.unpipe/1)
     attributes = string_attributes(ast)
 
     attribute_keys =
@@ -419,14 +421,6 @@ defmodule Portfolixir.Invariants.ScopeB1NoStoredCredentialsTest do
         []
     end)
   end
-
-  defp unpipe({:|>, _, [left, right]} = node) do
-    Macro.pipe(left, right, 0)
-  rescue
-    ArgumentError -> node
-  end
-
-  defp unpipe(node), do: node
 
   defp reject_allowlisted(names), do: Enum.reject(names, &Map.has_key?(@allowlist, &1))
 

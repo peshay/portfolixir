@@ -1,6 +1,8 @@
 defmodule Portfolixir.Invariants.PhxValueValueTest do
   use ExUnit.Case, async: true
 
+  alias Portfolixir.LibSource
+
   # User story (Sprint 7 UAT walkthrough, pr-review-checklist section G):
   # As a maintainer whose LiveView tests all pass,
   # I want a meta-test that fails when a clickable element carries
@@ -49,7 +51,7 @@ defmodule Portfolixir.Invariants.PhxValueValueTest do
       @roots
       |> Enum.flat_map(&Path.wildcard(Path.join(&1, "/**/*.{ex,heex}")))
       |> Enum.flat_map(fn path ->
-        path |> File.read!() |> offending_lines() |> Enum.map(&"#{path}:#{&1}")
+        path |> LibSource.read!() |> offending_lines() |> Enum.map(&"#{path}:#{&1}")
       end)
 
     assert offenders == [],
@@ -129,7 +131,7 @@ defmodule Portfolixir.Invariants.PhxValueValueTest do
   # joins with dashes into `phx-value-value`, read from the code, not the
   # text. A template, or a snippet that is not Elixir, has none.
   defp nested_keyword_lines(source) do
-    case Code.string_to_quoted(source, columns: false) do
+    case LibSource.parse(source) do
       {:ok, ast} ->
         {_, lines} = Macro.prewalk(ast, [], &collect_nested/2)
         lines

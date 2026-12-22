@@ -9,6 +9,8 @@ defmodule Portfolixir.Invariants.DisplayedDatesTest do
   # never counts.
   use ExUnit.Case, async: true
 
+  alias Portfolixir.LibSource
+
   # The API is the exchange format: its JSON keeps ISO by contract.
   @excluded_dirs ["lib/portfolixir_web/controllers/api/"]
 
@@ -72,7 +74,7 @@ defmodule Portfolixir.Invariants.DisplayedDatesTest do
   #   on the allow-list with its reason; the API directory is out of scope.
   # - Every allow-list entry still makes the call.
   test "no template or LiveView renders an ISO date outside the allow-list" do
-    calls = for path <- sources(), call <- iso_calls(File.read!(path)), do: {path, call}
+    calls = for path <- sources(), call <- iso_calls(LibSource.read!(path)), do: {path, call}
 
     offenders =
       for {path, call} <- calls, offender?(path, call) do
@@ -160,7 +162,7 @@ defmodule Portfolixir.Invariants.DisplayedDatesTest do
   # {:template, {:attribute, name}} inside one.
   defp iso_calls(source) do
     source
-    |> Code.string_to_quoted!(columns: false)
+    |> LibSource.parse!()
     |> walk(nil, [])
     |> Enum.reverse()
   end
