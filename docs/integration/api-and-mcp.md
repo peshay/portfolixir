@@ -4490,11 +4490,15 @@ under "Transactions and Holdings" above.)
   liability defaults to **not liable** with rate `0`.
 - `POST /api/v1/tax/profiles` records a profile from a date
   (`{"profile": {"holder": "...", "valid_from": "2024-01-01"}}`). A non-zero
-  `church_tax_rate` on a not-liable profile is rejected. `jurisdiction`
-  (currently only `DE`), `church_tax_liable`, `church_tax_rate` and
-  `assessment_type` may be left out: a new profile takes the default, a
-  `PATCH` keeps the stored value. Sent as `null`, `""` or blank, on either,
-  each answers `422` naming the field.
+  `church_tax_rate` on a not-liable profile is rejected. A liable profile needs
+  its rate: `church_tax_liable: true` without a `church_tax_rate` above `0`
+  (`"0.09"`) answers `422` on `church_tax_rate`, on a `PATCH` as well. A
+  profile stored as liable at `0` before this rule keeps its values until its
+  next `PATCH`, which names the rate or sets `church_tax_liable` to `false`.
+  `jurisdiction` (currently only `DE`), `church_tax_liable`,
+  `church_tax_rate` and `assessment_type` may be left out: a new profile takes
+  the default, a `PATCH` keeps the stored value. Sent as `null`, `""` or
+  blank, on either, each answers `422` naming the field.
 - `PATCH /api/v1/tax/profiles/:id` corrects one profile row. To record a
   *change* in the situation, create a new row with a later `valid_from` —
   editing rewrites history, adding does not.

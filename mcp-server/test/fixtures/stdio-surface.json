@@ -6429,7 +6429,7 @@
             {
               "name": "portfolixir.tax_profiles.create",
               "title": "Record a taxpayer profile from a date",
-              "description": "Record the taxpayer situation in force from valid_from: church-tax liability and rate, and single/joint assessment (which selects the Sparer-Pauschbetrag ceiling). Effective-dated on purpose - a new row never rewrites what an already-recorded statement reconstructs to. A non-zero church_tax_rate on a not-liable profile is rejected. Amounts and rates are rounded half up to their stored scale (6 decimal places for money, 4 for a rate) before they are checked, so the stored and answered value is the rounded one; a money value with more than 14 digits before the decimal point answers 422 naming the field. A timeout or lost connection answers outcome unknown (ApiOutcomeUnknownError): it may have committed, so re-read before retrying; a retry can duplicate it.",
+              "description": "Record the taxpayer situation in force from valid_from: church-tax liability and rate, and single/joint assessment (selects the Sparer-Pauschbetrag ceiling). Effective-dated: a new row never rewrites what a recorded statement reconstructs to. church_tax_rate must be above 0 on a liable profile and 0 otherwise. Amounts and rates are rounded half up to their stored scale (6 decimal places for money, 4 for a rate) before they are checked, so the stored and answered value is the rounded one; a money value with more than 14 digits before the decimal point answers 422 naming the field. A timeout or lost connection answers outcome unknown (ApiOutcomeUnknownError): it may have committed, so re-read before retrying; a retry can duplicate it.",
               "inputSchema": {
                 "type": "object",
                 "additionalProperties": false,
@@ -6451,7 +6451,7 @@
                   },
                   "church_tax_rate": {
                     "type": "string",
-                    "description": "Decimal string fraction; 0 when not liable"
+                    "description": "Decimal string fraction; required when liable"
                   },
                   "assessment_type": {
                     "type": "string",
@@ -6476,7 +6476,7 @@
             {
               "name": "portfolixir.tax_profiles.update",
               "title": "Correct a taxpayer profile",
-              "description": "Correct one profile row. To record a CHANGE in the taxpayer's situation, create a new row with a later valid_from instead - editing rewrites history, adding does not. Amounts and rates are rounded half up to their stored scale (6 decimal places for money, 4 for a rate) before they are checked, so the stored and answered value is the rounded one; a money value with more than 14 digits before the decimal point answers 422 naming the field.",
+              "description": "Correct one profile row. For a CHANGE in the situation, create a row with a later valid_from: editing rewrites history, adding does not. A liable profile needs church_tax_rate above 0. Amounts and rates are rounded half up to their stored scale (6 decimal places for money, 4 for a rate) before they are checked, so the stored and answered value is the rounded one; a money value with more than 14 digits before the decimal point answers 422 naming the field.",
               "inputSchema": {
                 "type": "object",
                 "additionalProperties": false,

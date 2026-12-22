@@ -15,6 +15,12 @@ defmodule Portfolixir.Tax.Profile do
   carries rate `0`. Both a DB CHECK and `validate_church_tax/1` enforce that: a
   stray non-zero rate on a not-liable profile would silently inflate every
   consistency finding for that holder.
+
+  A liable profile carries a rate above `0`, since `0` means not liable
+  (ADR-0031 §2, §4): frozen onto a statement, it refuses the church tax the
+  statement prints. `validate_church_tax/1` alone enforces that, so a row
+  stored before the rule may still hold `0`; its next correction names the
+  rate or turns the liability off.
   """
 
   use Ecto.Schema
@@ -105,6 +111,13 @@ defmodule Portfolixir.Tax.Profile do
 
       not liable? and Decimal.compare(rate, 0) != :eq ->
         add_error(changeset, :church_tax_rate, "must be 0 when not liable for church tax")
+
+      liable? and Decimal.compare(rate, 0) == :eq ->
+        add_error(
+          changeset,
+          :church_tax_rate,
+          "must be greater than 0 when liable for church tax"
+        )
 
       true ->
         changeset

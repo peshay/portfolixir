@@ -145,12 +145,12 @@ from 801/1.602 € to 1.000/2.000 € in 2023, so an older statement is checked
 against the law that actually applied to it. A year with no data is reported as
 missing rather than approximated from a neighbouring year. The personal
 situation is an **effective-dated profile** per taxpayer: church-tax liability (defaulting
-to *not liable*) and single or joint assessment. A snapshot freezes the
-church-tax rate in force at its statement date, so editing the profile later
-changes future entries and never rewrites a recorded one. A rate recorded over
-the API or MCP is kept as sent, a rate of 0 included, so a statement that
-prints no church tax is not given the profile's rate, and church tax withheld
-beside a rate of 0 is refused.
+to *not liable*; a liable profile names its rate) and single or joint assessment.
+A snapshot freezes the church-tax rate in force at its statement date, so editing
+the profile later changes future entries and never rewrites a recorded one. A
+rate recorded over the API or MCP is kept as sent, a rate of 0 included, so a
+statement that prints no church tax is not given the profile's rate, and church
+tax withheld beside a rate of 0 is refused.
 
 Everything on this page is available over the
 [API and MCP](/integration/api-and-mcp.html).

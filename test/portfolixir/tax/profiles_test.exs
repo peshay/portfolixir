@@ -81,6 +81,70 @@ defmodule Portfolixir.Tax.ProfilesTest do
     assert %{church_tax_rate: [_ | _]} = errors_on(changeset)
   end
 
+  # User story:
+  # As a local portfolio maintainer who pays church tax,
+  # I want a profile that says so without the rate refused,
+  # so that a correct statement of mine is not checked against a rate of 0.
+  #
+  # Acceptance criteria:
+  # - Liable without a rate, or with one of 0 as stored (0.00004 rounds to
+  #   0.0000), is refused on the rate alone and stores nothing.
+  # - A correction that turns liability on, or takes the rate of a liable
+  #   profile to 0, is refused the same way and leaves the row as it was.
+  # - Leaving the church takes both fields, liability off and the rate 0.
+  # - A profile stored as liable at 0 before this rule names its rate with its
+  #   next correction, whatever else that one changes.
+  test "a liable profile needs a church-tax rate above 0, on create and on a correction" do
+    owner = Actor.owner_ui()
+    liable = %{holder: "Owner", valid_from: ~D[2020-01-01], church_tax_liable: true}
+    refused = %{church_tax_rate: ["must be greater than 0 when liable for church tax"]}
+
+    for rate <- [%{}, %{church_tax_rate: "0"}, %{church_tax_rate: "0.00004"}] do
+      result = Tax.create_profile(owner, Map.merge(liable, rate))
+      assert {:error, changeset} = result, inspect(rate)
+      assert errors_on(changeset) == refused, inspect(rate)
+    end
+
+    assert Tax.list_profiles("Owner") == []
+
+    {:ok, plain} = Tax.create_profile(owner, %{holder: "Owner", valid_from: ~D[2020-01-01]})
+    result = Tax.update_profile(owner, plain, %{church_tax_liable: true})
+    assert {:error, changeset} = result
+    assert errors_on(changeset) == refused
+    assert [%{church_tax_liable: false}] = Tax.list_profiles("Owner")
+
+    {:ok, at_nine} =
+      Tax.update_profile(owner, plain, %{church_tax_liable: true, church_tax_rate: "0.09"})
+
+    assert {:error, changeset} = Tax.update_profile(owner, at_nine, %{church_tax_rate: "0"})
+    assert errors_on(changeset) == refused
+    assert [%{church_tax_liable: true, church_tax_rate: rate}] = Tax.list_profiles("Owner")
+    assert Decimal.equal?(rate, Decimal.new("0.09"))
+
+    {:ok, left} =
+      Tax.update_profile(owner, at_nine, %{church_tax_liable: false, church_tax_rate: "0"})
+
+    refute left.church_tax_liable
+    assert Decimal.equal?(left.church_tax_rate, Decimal.new("0"))
+
+    {:ok, earlier} =
+      Repo.transaction(fn ->
+        Repo.query!("SELECT set_config('portfolixir.journal_actor', 'test', true)")
+
+        Repo.insert!(%Tax.Profile{
+          holder: "Guest",
+          valid_from: ~D[2020-01-01],
+          church_tax_liable: true
+        })
+      end)
+
+    assert {:error, changeset} = Tax.update_profile(owner, earlier, %{note: "moved"})
+    assert errors_on(changeset) == refused
+
+    assert {:ok, %{note: "moved"}} =
+             Tax.update_profile(owner, earlier, %{note: "moved", church_tax_rate: "0.09"})
+  end
+
   # Identity.normalize/1 passes non-strings through so the cast reports the type
   # error rather than the normaliser masking it.
   test "a non-string holder is a type error, not a normalised value" do

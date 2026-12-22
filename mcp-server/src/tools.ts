@@ -2290,7 +2290,7 @@ const taxProfileCreateSchema = {
     holder: { type: "string", minLength: 1 },
     valid_from: { type: "string", description: boundedDate() },
     church_tax_liable: { type: "boolean" },
-    church_tax_rate: { type: "string", description: "Decimal string fraction; 0 when not liable" },
+    church_tax_rate: { type: "string", description: "Decimal string fraction; required when liable" },
     assessment_type: { type: "string", enum: ["single", "joint"] },
     note: { type: "string", maxLength: FREE_TEXT_MAX }
   }
@@ -5178,14 +5178,14 @@ const declaredTools: DeclaredTool[] = [
   tool(
     "portfolixir.tax_profiles.create",
     "Record a taxpayer profile from a date",
-    "Record the taxpayer situation in force from valid_from: church-tax liability and rate, and single/joint assessment (which selects the Sparer-Pauschbetrag ceiling). Effective-dated on purpose - a new row never rewrites what an already-recorded statement reconstructs to. A non-zero church_tax_rate on a not-liable profile is rejected." + TAX_AMOUNTS,
+    "Record the taxpayer situation in force from valid_from: church-tax liability and rate, and single/joint assessment (selects the Sparer-Pauschbetrag ceiling). Effective-dated: a new row never rewrites what a recorded statement reconstructs to. church_tax_rate must be above 0 on a liable profile and 0 otherwise." + TAX_AMOUNTS,
     taxProfileCreateSchema,
     taxProfileCreateZ
   ),
   tool(
     "portfolixir.tax_profiles.update",
     "Correct a taxpayer profile",
-    "Correct one profile row. To record a CHANGE in the taxpayer's situation, create a new row with a later valid_from instead - editing rewrites history, adding does not." + TAX_AMOUNTS,
+    "Correct one profile row. For a CHANGE in the situation, create a row with a later valid_from: editing rewrites history, adding does not. A liable profile needs church_tax_rate above 0." + TAX_AMOUNTS,
     taxProfileUpdateSchema,
     taxProfileUpdateZ
   ),

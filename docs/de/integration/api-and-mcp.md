@@ -5441,11 +5441,16 @@ beschrieben.)
 - `POST /api/v1/tax/profiles` erfasst ein Profil ab einem Datum
   (`{"profile": {"holder": "...", "valid_from": "2024-01-01"}}`). Ein
   `church_tax_rate` ungleich null auf einem nicht pflichtigen Profil wird
-  abgelehnt. `jurisdiction` (derzeit nur `DE`), `church_tax_liable`,
-  `church_tax_rate` und `assessment_type` dürfen fehlen: Ein neues Profil
-  nimmt den Standardwert, ein `PATCH` behält den gespeicherten Wert. Als
-  `null`, `""` oder nur mit Leerzeichen gesendet, liefert jedes bei beiden
-  `422` mit dem Namen des Feldes.
+  abgelehnt. Ein pflichtiges Profil braucht seinen Satz:
+  `church_tax_liable: true` ohne einen `church_tax_rate` über `0` (`"0.09"`)
+  liefert `422` auf `church_tax_rate`, auch bei einem `PATCH`. Ein Profil, das
+  vor dieser Regel als pflichtig mit `0` gespeichert wurde, behält seine Werte
+  bis zu seinem nächsten `PATCH`; der nennt den Satz oder setzt
+  `church_tax_liable` auf `false`. `jurisdiction` (derzeit nur `DE`),
+  `church_tax_liable`, `church_tax_rate` und `assessment_type` dürfen fehlen:
+  Ein neues Profil nimmt den Standardwert, ein `PATCH` behält den
+  gespeicherten Wert. Als `null`, `""` oder nur mit Leerzeichen gesendet,
+  liefert jedes bei beiden `422` mit dem Namen des Feldes.
 - `PATCH /api/v1/tax/profiles/:id` korrigiert eine Profilzeile. Um eine
   *Änderung* der Situation festzuhalten, wird eine neue Zeile mit späterem
   `valid_from` angelegt — Bearbeiten schreibt die Geschichte um, Hinzufügen

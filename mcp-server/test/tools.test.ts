@@ -4454,6 +4454,24 @@ describe("Portfolixir MCP tools", () => {
     assert.equal(requests[0].path, "/api/v1/securities/7/identifier_aliases/3");
   });
 
+  // User story:
+  // As the operating LLM agent,
+  // I want the profile tools to say that a taxpayer liable for church tax
+  // needs the rate, so that I send it instead of meeting the API's refusal.
+  it("the tax profile tools say that a liable profile needs its church-tax rate", () => {
+    const tool = (name: string) => listTools().find((candidate) => candidate.name === name);
+    const create = tool("portfolixir.tax_profiles.create");
+    const rate = (create?.inputSchema.properties as Record<string, { description?: string }>)
+      .church_tax_rate;
+
+    assert.match(create?.description ?? "", /must be above 0 on a liable profile and 0 otherwise/);
+    assert.match(rate.description ?? "", /required when liable/);
+    assert.match(
+      tool("portfolixir.tax_profiles.update")?.description ?? "",
+      /A liable profile needs church_tax_rate above 0/
+    );
+  });
+
   // User story (2026-07-25, ADR-0031, story 19.5):
   // As the operating LLM agent,
   // I want the recorded tax snapshots and the trim budget over MCP,
