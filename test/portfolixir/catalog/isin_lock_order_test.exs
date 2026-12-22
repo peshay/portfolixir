@@ -11,6 +11,8 @@ defmodule Portfolixir.Catalog.IsinLockOrderTest do
   # other lock tests of this batch do.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.DatabaseProbe, only: [capture_queries: 1]
+
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.IdentifierAliases
@@ -41,70 +43,32 @@ defmodule Portfolixir.Catalog.IsinLockOrderTest do
   test "an ISIN edit takes the ISIN write lock before the security's row lock" do
     security = security!()
 
-    edit =
-      capture_queries(fn ->
-        assert {:ok, _} = Catalog.update_security(owner(), security, %{isin: "DE00000000B1"})
-      end)
-
+    edit = fn -> Catalog.update_security(owner(), security, %{isin: "DE00000000B1"}) end
     assert_advisory_first(edit, "the security edit")
 
-    change =
-      capture_queries(fn ->
-        assert {:ok, _} =
-                 IdentifierAliases.record_isin_change(
-                   owner(),
-                   Catalog.get_security(security.id),
-                   "DE00000000A3"
-                 )
-      end)
+    change = fn ->
+      IdentifierAliases.record_isin_change(
+        owner(),
+        Catalog.get_security(security.id),
+        "DE00000000A3"
+      )
+    end
 
     assert_advisory_first(change, "the ISIN change")
 
-    rename =
-      capture_queries(fn ->
-        assert {:ok, _} = Catalog.update_security(owner(), security, %{name: "Renamed AG"})
-      end)
-
-    refute Enum.any?(rename, &(&1 =~ "pg_advisory_xact_lock"))
+    rename = fn -> Catalog.update_security(owner(), security, %{name: "Renamed AG"}) end
+    {{:ok, _}, queries} = capture_queries(rename)
+    refute Enum.any?(queries, &(&1.query =~ "pg_advisory_xact_lock"))
   end
 
-  defp assert_advisory_first(queries, writer) do
+  defp assert_advisory_first(write, writer) do
+    {{:ok, _}, captured} = capture_queries(write)
+    queries = Enum.map(captured, & &1.query)
     advisory = Enum.find_index(queries, &(&1 =~ "pg_advisory_xact_lock"))
     row = Enum.find_index(queries, &(&1 =~ ~r/FROM "securities".*FOR (NO KEY )?UPDATE/s))
 
     assert advisory, "#{writer} takes no ISIN write lock"
     assert row, "#{writer} reads no security under a lock"
     assert advisory < row, "#{writer} locks the security before the ISIN write lock"
-  end
-
-  defp capture_queries(fun) do
-    test_pid = self()
-    handler = "isin-lock-order-#{System.unique_integer([:positive])}"
-
-    :ok =
-      :telemetry.attach(
-        handler,
-        [:portfolixir, :repo, :query],
-        fn _event, _measurements, %{query: query}, _config ->
-          if self() == test_pid, do: send(test_pid, {:query, query})
-        end,
-        nil
-      )
-
-    try do
-      fun.()
-    after
-      :telemetry.detach(handler)
-    end
-
-    collect_queries([])
-  end
-
-  defp collect_queries(acc) do
-    receive do
-      {:query, query} -> collect_queries([query | acc])
-    after
-      0 -> Enum.reverse(acc)
-    end
   end
 end
