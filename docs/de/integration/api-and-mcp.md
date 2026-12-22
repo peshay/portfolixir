@@ -5409,8 +5409,11 @@ beschrieben.)
   gesendeter Satz wird so gespeichert, wie er kommt, `"0"` eingeschlossen:
   Eine Bescheinigung ohne Kirchensteuer behält ihre `0` auch bei einem
   pflichtigen Profil, und daneben einbehaltene Kirchensteuer wird abgelehnt
-  (Sprint 33, #1492). Dasselbe `(institution, holder, tax_year, as_of)`
-  erneut zu erfassen ist ein `422`, kein stilles Duplikat. Die Quelle einer
+  (Sprint 33, #1492). Ein Betrag, den die Bescheinigung nicht nennt, wird
+  weggelassen: Er wird als `0` erfasst. Als `null` gesendet, hier oder beim
+  `PATCH`, liefert jeder der elf Beträge `422` mit seinem Namen. Dasselbe
+  `(institution, holder, tax_year, as_of)` erneut
+  zu erfassen ist ein `422`, kein stilles Duplikat. Die Quelle einer
   erfassten Steuerbescheinigung setzt das System (`manual`); eine `source` im
   Body einer Anlage oder einer Korrektur wird ignoriert. Wer sie geschrieben
   hat, ist ein eigenes Paar (Sicherheitsprüfung K12): `author` ist, wer sie

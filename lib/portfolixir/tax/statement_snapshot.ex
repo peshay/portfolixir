@@ -152,6 +152,9 @@ defmodule Portfolixir.Tax.StatementSnapshot do
     |> update_change(:institution, &Identity.normalize/1)
     |> update_change(:holder, &Identity.normalize/1)
     |> validate_required([:institution, :holder, :tax_year, :as_of, :source, :church_tax_rate])
+    # A null amount is a field error, not a failed write: left out, it is 0 on
+    # a new statement and kept on a correction.
+    |> validate_required(@money_fields)
     |> BoundedDate.validate([:as_of])
     |> Text.validate([:institution, :holder], max: 255)
     |> Text.validate(:note, multiline: true, max: Text.free_text_max())
@@ -247,7 +250,8 @@ defmodule Portfolixir.Tax.StatementSnapshot do
     used = get_field(changeset, :allowance_used)
     granted = get_field(changeset, :allowance_granted)
 
-    if Decimal.compare(used, granted) == :gt do
+    if accepted?(changeset, [:allowance_used, :allowance_granted]) and
+         Decimal.compare(used, granted) == :gt do
       add_error(changeset, :allowance_used, "must not exceed the granted allowance")
     else
       changeset
@@ -260,12 +264,19 @@ defmodule Portfolixir.Tax.StatementSnapshot do
     rate = get_field(changeset, :church_tax_rate)
     withheld = get_field(changeset, :church_tax_withheld)
 
-    if Decimal.equal?(rate, 0) and Decimal.compare(withheld, 0) == :gt do
+    if accepted?(changeset, [:church_tax_rate, :church_tax_withheld]) and
+         Decimal.equal?(rate, 0) and Decimal.compare(withheld, 0) == :gt do
       add_error(changeset, :church_tax_withheld, "must be 0 when the church-tax rate is 0")
     else
       changeset
     end
   end
+
+  # The two rules above compare what was sent. A figure refused on its own
+  # field was not read, the changeset may hold the default or the stored value
+  # in its place, and that says nothing about the figure beside it.
+  defp accepted?(changeset, fields),
+    do: not Enum.any?(fields, &Keyword.has_key?(changeset.errors, &1))
 
   defp validate_church_tax_rate(changeset) do
     validate_change(changeset, :church_tax_rate, fn :church_tax_rate, rate ->

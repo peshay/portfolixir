@@ -4468,7 +4468,9 @@ under "Transactions and Holdings" above.)
   transcription. A rate
   you send is stored as sent, `"0"` included: a statement that prints no church
   tax keeps its `0` against a liable profile, and church tax withheld beside it
-  is refused (Sprint 33, #1492). Re-recording the same
+  is refused (Sprint 33, #1492). Leave out an amount the statement does not
+  print: it is recorded as `0`. Sent as `null`, here or on the `PATCH`, each of
+  the eleven amounts answers `422` naming it. Re-recording the same
   `(institution, holder, tax_year, as_of)` is a `422`, not a silent duplicate.
   A recorded statement's `source` is `manual`, set by the system: a `source`
   in the body of a create or a correction is ignored. Who wrote it is a

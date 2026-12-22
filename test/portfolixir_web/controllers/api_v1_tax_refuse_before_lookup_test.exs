@@ -85,6 +85,18 @@ defmodule PortfolixirWeb.ApiV1TaxRefuseBeforeLookupTest do
     stored
   end
 
+  defp snapshot!(attrs) do
+    attrs =
+      Map.merge(
+        %{institution: "Example Bank", holder: "Guest", tax_year: 2025, as_of: ~D[2025-12-31]},
+        attrs
+      )
+
+    {:ok, snapshot} = Tax.create_snapshot(Actor.owner_ui(), attrs, today: ~D[2026-01-15])
+    {:ok, stored} = Tax.fetch_snapshot(snapshot.id)
+    stored
+  end
+
   # User story (security review 2026-10-12, H36):
   # As the agent recording tax parameters and statement snapshots,
   # I want a value the database cannot hold answered with a field error,
@@ -202,6 +214,85 @@ defmodule PortfolixirWeb.ApiV1TaxRefuseBeforeLookupTest do
             %{"data" => %{"church_tax_liable" => true, "church_tax_rate" => "0.09"}}} =
              outcome(:patch, "#{path}/#{liable.id}", %{
                "profile" => %{"church_tax_rate" => "0.09"}
+             })
+  end
+
+  # User story:
+  # As the agent transcribing a statement that leaves a figure out,
+  # I want a null for an amount answered with an error on that amount,
+  # so that I leave the key out instead of meeting a bare 500.
+  #
+  # Acceptance criteria:
+  # - A null in any of the eleven amounts answers 422 naming it, on POST and
+  #   on PATCH, alone and all at once.
+  # - An amount or a rate that could not be read is the only error: the
+  #   figure beside it is not judged against a value nobody sent.
+  # - Nothing is stored, changed or journaled.
+  # - Left out, an amount is still 0 on a new statement and kept on a
+  #   correction.
+  test "a statement with a null amount answers 422 naming the amount" do
+    path = "/api/v1/tax/statement_snapshots"
+    amounts = Enum.map(StatementSnapshot.money_fields(), &Atom.to_string/1)
+    assert length(amounts) == 11
+
+    stored =
+      snapshot!(%{
+        allowance_granted: "1000",
+        allowance_used: "400",
+        loss_pot_equities: "2500",
+        church_tax_rate: "0.09",
+        church_tax_withheld: "72"
+      })
+
+    blank = ["can't be blank"]
+    invalid = ["is invalid"]
+
+    nulls = for amount <- amounts, do: {"#{amount} null", %{amount => nil}, %{amount => blank}}
+
+    beside = [
+      {"every amount null", Map.new(amounts, &{&1, nil}), Map.new(amounts, &{&1, blank})},
+      {"allowance_granted null beside an allowance used",
+       %{"allowance_granted" => nil, "allowance_used" => "400"}, %{"allowance_granted" => blank}},
+      {"allowance_granted no number beside an allowance used",
+       %{"allowance_granted" => "n/a", "allowance_used" => "1400"},
+       %{"allowance_granted" => invalid}},
+      {"church_tax_withheld null at rate 0",
+       %{"church_tax_withheld" => nil, "church_tax_rate" => "0"},
+       %{"church_tax_withheld" => blank}},
+      {"church_tax_rate no number beside church tax withheld",
+       %{"church_tax_rate" => "n/a", "church_tax_withheld" => "72"},
+       %{"church_tax_rate" => invalid}}
+    ]
+
+    refused = nulls ++ beside
+
+    writes = [
+      {"POST", :post, path, snapshot("Owner")["statement_snapshot"]},
+      {"PATCH", :patch, "#{path}/#{stored.id}", %{}}
+    ]
+
+    journaled = length(Journal.list_entries(resource_type: "tax_statement_snapshot"))
+
+    otherwise =
+      for {write, verb, to, attrs} <- writes,
+          {shape, sent, errors} <- refused,
+          answer = outcome(verb, to, %{"statement_snapshot" => Map.merge(attrs, sent)}),
+          answer != {:answered, 422, %{"errors" => errors}},
+          do: {write, shape, answer}
+
+    assert otherwise == []
+
+    assert Tax.list_snapshots() == [stored]
+    assert length(Journal.list_entries(resource_type: "tax_statement_snapshot")) == journaled
+
+    # Left out, on a new statement and on a correction.
+    assert {:answered, 201, %{"data" => created}} = outcome(:post, path, snapshot("Owner"))
+    assert Map.take(created, amounts) == Map.new(amounts, &{&1, "0"})
+
+    assert {:answered, 200,
+            %{"data" => %{"allowance_granted" => "1000", "allowance_used" => "500"}}} =
+             outcome(:patch, "#{path}/#{stored.id}", %{
+               "statement_snapshot" => %{"allowance_used" => "500"}
              })
   end
 
