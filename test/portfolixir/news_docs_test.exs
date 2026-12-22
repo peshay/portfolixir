@@ -1,7 +1,7 @@
 defmodule Portfolixir.NewsDocsTest do
   use ExUnit.Case, async: true
 
-  alias Portfolixir.DocsHandbook
+  import Portfolixir.DocsHandbook, only: [section!: 3, text!: 1]
 
   # User story (Sprint 28 N10, #1420; ADR-0056 §7, §10, A2; plan D-3):
   # As the operator who reads the handbook, or the agent that reads the API
@@ -28,15 +28,6 @@ defmodule Portfolixir.NewsDocsTest do
   # - The API references (EN, DE) describe news.registry among the MCP
   #   tools and the label profile beside the three agent profiles.
 
-  defp normalized(path), do: path |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ")
-
-  defp section(path, from, to) do
-    text = normalized(path)
-    [_, rest] = String.split(text, from, parts: 2)
-    [body | _] = String.split(rest, to, parts: 2)
-    body
-  end
-
   defp de(msgid) do
     Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn ->
       Gettext.gettext(PortfolixirWeb.Gettext, msgid)
@@ -50,8 +41,8 @@ defmodule Portfolixir.NewsDocsTest do
   end
 
   test "the handbooks describe the news page, the tab, the pins and the labeller, EN and DE" do
-    en = section("docs/product-documentation.md", "## News ", "## Imports")
-    de = section("docs/de/product-documentation.md", "## Nachrichten ", "## Imports")
+    en = section!("docs/product-documentation.md", "## News ", "## Imports")
+    de = section!("docs/de/product-documentation.md", "## Nachrichten ", "## Importe")
 
     labels = [
       {"News", de("News")},
@@ -104,11 +95,11 @@ defmodule Portfolixir.NewsDocsTest do
           {"docs/de/product-documentation.md", "News (für den Agenten, in diesem Sprint)"},
           {"docs/de/product-documentation.md", "die zehn Reiter"}
         ] do
-      refute normalized(path) =~ stale, "#{path}: #{stale}"
+      refute text!(path) =~ stale, "#{path}: #{stale}"
     end
 
-    assert normalized("docs/product-documentation.md") =~ "the eleven tabs"
-    assert normalized("docs/de/product-documentation.md") =~ "die elf Reiter"
+    assert text!("docs/product-documentation.md") =~ "the eleven tabs"
+    assert text!("docs/de/product-documentation.md") =~ "die elf Reiter"
   end
 
   test "the configuration and the agent pages name the labeller's profile" do
@@ -127,7 +118,7 @@ defmodule Portfolixir.NewsDocsTest do
           {"docs/integration/api-and-mcp.md", "- `portfolixir.news.registry` —"},
           {"docs/de/integration/api-and-mcp.md", "- `portfolixir.news.registry` —"}
         ] do
-      assert normalized(path) =~ fragment, "#{path}: #{fragment}"
+      assert text!(path) =~ fragment, "#{path}: #{fragment}"
     end
   end
 
@@ -143,7 +134,7 @@ defmodule Portfolixir.NewsDocsTest do
   #   `user_agent_missing`, the feed staying enabled, and no longer that the
   #   feed "stays disabled" (a wording fix, no rule changes).
   test "ADR-0056 §5 says a sec.gov feed without a user agent refuses every fetch" do
-    adr = normalized("docs/decisions/0056-news-layer-fetched-matched-stored-labelled-outside.md")
+    adr = text!("docs/decisions/0056-news-layer-fetched-matched-stored-labelled-outside.md")
     [_, section] = String.split(adr, "### 5. Fetching and failure", parts: 2)
     [section | _] = String.split(section, "### 6.", parts: 2)
 

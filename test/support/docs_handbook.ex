@@ -35,6 +35,24 @@ defmodule Portfolixir.DocsHandbook do
     end
   end
 
+  @doc "`read!/1` with every run of white space folded to one space, line breaks included."
+  @spec text!(Path.t()) :: String.t()
+  def text!(path), do: path |> read!() |> String.replace(~r/\s+/, " ")
+
+  @doc """
+  What `text!/1` holds of `path` between the first `from` and the next `to`,
+  usually two headings. Raises when either is missing.
+  """
+  @spec section!(Path.t(), String.t(), String.t()) :: String.t()
+  def section!(path, from, to) do
+    with [_before, rest] <- path |> text!() |> String.split(from, parts: 2),
+         [body, _after] <- String.split(rest, to, parts: 2) do
+      body
+    else
+      _missing -> raise ArgumentError, "#{path} has no section from #{from} to #{to}"
+    end
+  end
+
   defp order!(page) do
     with [_, front_matter] <- Regex.run(~r/\A---\r?\n(.*?)\r?\n---\r?\n/s, File.read!(page)),
          [_, order] <- Regex.run(~r/^order:[ \t]+(\d+)[ \t]*$/m, front_matter) do
