@@ -4,7 +4,16 @@ defmodule PortfolixirWeb.BucketsLiveViewSaveTest do
   import Phoenix.LiveViewTest
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, add_depot: 2, buy!: 3, create_security!: 1, deposit!: 3, put_quote!: 3]
+    only: [
+      add_depot: 2,
+      base_world: 1,
+      bucket!: 1,
+      buy!: 3,
+      create_security!: 1,
+      deposit!: 3,
+      put_quote!: 3,
+      unique: 1
+    ]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
@@ -13,12 +22,6 @@ defmodule PortfolixirWeb.BucketsLiveViewSaveTest do
   alias Portfolixir.Portfolios.PolicyRules
 
   defp owner, do: Actor.owner_ui()
-  defp unique(name), do: "#{name} #{System.unique_integer([:positive])}"
-
-  defp bucket!(name) do
-    {:ok, bucket} = Buckets.create_bucket(owner(), %{name: unique(name)})
-    bucket
-  end
 
   defp view_entries(view_id),
     do: Journal.list_entries(resource_type: "view", resource_id: to_string(view_id))

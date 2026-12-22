@@ -7,20 +7,11 @@ defmodule PortfolixirWeb.Api.V1.DashboardScopeTest do
   # (the create's count lock, `Portfolixir.LockTable` row 30).
   use PortfolixirWeb.ConnCase, async: true, group: :dashboards
 
+  import Portfolixir.WorldFixtures, only: [view!: 2]
+  import PortfolixirWeb.ConnCase, only: [api_conn: 1]
+
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
-
-  defp authed(conn) do
-    conn
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("content-type", "application/json")
-    |> put_req_header("authorization", "Bearer test-api-token")
-  end
-
-  defp view!(name) do
-    {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: name, include_all: true})
-    view
-  end
 
   # User story:
   # As the agent composing a dashboard for one part of the operator's
@@ -40,11 +31,11 @@ defmodule PortfolixirWeb.Api.V1.DashboardScopeTest do
   test "a dashboard's own view is written on create, copy and PATCH, and read back", %{
     conn: conn
   } do
-    krypto = view!("Krypto")
+    krypto = view!("Krypto", :all)
 
     created =
       conn
-      |> authed()
+      |> api_conn()
       |> post("/api/v1/dashboards", %{
         "dashboard" => %{"name" => "Eigenes", "layout" => [], "view_id" => krypto.id}
       })
@@ -56,7 +47,7 @@ defmodule PortfolixirWeb.Api.V1.DashboardScopeTest do
 
     copied =
       conn
-      |> authed()
+      |> api_conn()
       |> post("/api/v1/dashboards", %{
         "dashboard" => %{"template" => "overview", "view_id" => krypto.id}
       })
@@ -68,7 +59,7 @@ defmodule PortfolixirWeb.Api.V1.DashboardScopeTest do
 
     refused =
       conn
-      |> authed()
+      |> api_conn()
       |> post("/api/v1/dashboards", %{
         "dashboard" => %{"name" => "X", "layout" => [], "view_id" => 999_999_999}
       })
@@ -82,18 +73,18 @@ defmodule PortfolixirWeb.Api.V1.DashboardScopeTest do
         ] do
       answer =
         conn
-        |> authed()
+        |> api_conn()
         |> post("/api/v1/dashboards", %{"dashboard" => body})
         |> json_response(422)
 
       assert Map.has_key?(answer["errors"], "template_key")
     end
 
-    other = view!("Andere")
+    other = view!("Andere", :all)
 
     patched =
       conn
-      |> authed()
+      |> api_conn()
       |> patch("/api/v1/dashboards/#{created["id"]}", %{"dashboard" => %{"view_id" => other.id}})
       |> json_response(200)
       |> Map.fetch!("data")
@@ -102,17 +93,17 @@ defmodule PortfolixirWeb.Api.V1.DashboardScopeTest do
 
     {:ok, _} = Buckets.delete_view(Actor.owner_ui(), other)
 
-    read = conn |> authed() |> get("/api/v1/dashboards/#{created["id"]}") |> json_response(200)
+    read = conn |> api_conn() |> get("/api/v1/dashboards/#{created["id"]}") |> json_response(200)
     assert %{"view_id" => dangling, "view_dangling" => true} = read["data"]
     assert dangling == other.id
 
-    listed = conn |> authed() |> get("/api/v1/dashboards") |> json_response(200)
+    listed = conn |> api_conn() |> get("/api/v1/dashboards") |> json_response(200)
     entry = Enum.find(listed["data"], &(&1["id"] == created["id"]))
     assert {entry["view_id"], entry["view_dangling"]} == {other.id, true}
 
     cleared =
       conn
-      |> authed()
+      |> api_conn()
       |> patch("/api/v1/dashboards/#{created["id"]}", %{"dashboard" => %{"view_id" => nil}})
       |> json_response(200)
 
@@ -133,7 +124,7 @@ defmodule PortfolixirWeb.Api.V1.DashboardScopeTest do
   test "a template entry names its group, whether it asks for a scope, and its line", %{
     conn: conn
   } do
-    listed = conn |> authed() |> get("/api/v1/dashboards") |> json_response(200)
+    listed = conn |> api_conn() |> get("/api/v1/dashboards") |> json_response(200)
     templates = Enum.filter(listed["data"], &(&1["type"] == "template"))
 
     assert Enum.map(templates, & &1["key"]) ==
@@ -149,7 +140,7 @@ defmodule PortfolixirWeb.Api.V1.DashboardScopeTest do
            }
 
     read =
-      conn |> authed() |> get("/api/v1/dashboards/template:overview") |> json_response(200)
+      conn |> api_conn() |> get("/api/v1/dashboards/template:overview") |> json_response(200)
 
     assert read["data"]["group"] == "starter"
     assert read["data"]["asks_scope"] == false

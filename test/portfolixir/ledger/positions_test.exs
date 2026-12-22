@@ -1,10 +1,16 @@
 defmodule Portfolixir.Ledger.PositionsTest do
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.WorldFixtures, only: [base_world: 1, create_security!: 1]
+  import Portfolixir.WorldFixtures,
+    only: [
+      base_world: 1,
+      create_security!: 1,
+      delivery!: 5,
+      depot!: 3,
+      security_transfer!: 6
+    ]
 
   alias Portfolixir.Ledger
-  alias Portfolixir.Portfolios
 
   # User story:
   # As a local portfolio maintainer importing my Portfolio Performance history,
@@ -21,42 +27,22 @@ defmodule Portfolixir.Ledger.PositionsTest do
 
   defp setup_world do
     %{portfolio: portfolio, cash: cash, depot: depot_a} =
-      world = base_world(name: "P", cash_name: "Cash", depot_name: "Depot A")
+      world =
+      base_world(name: "P", cash_name: "Cash", depot_name: "Depot A")
 
     # A second depot sharing the same cash account, so a security transfer can
     # move quantity between two own depots without a cash leg.
-    {:ok, depot_b} =
-      Portfolios.create_securities_account(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        name: "Depot B"
-      })
-
+    depot_b = depot!(portfolio, cash, "Depot B")
     security = create_security!(name: "Moved Co.", ticker: "MOVE", asset_class: "equity")
 
-    world
-    |> Map.drop([:depot])
-    |> Map.merge(%{depot_a: depot_a, depot_b: depot_b, security: security})
-  end
-
-  defp delivery!(w, kind, depot, qty, date) do
-    {:ok, _} =
-      Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: w.portfolio.id,
-        securities_account_id: depot.id,
-        security_id: w.security.id,
-        type: kind,
-        date: date,
-        quantity: qty,
-        currency_code: "EUR"
-      })
+    Map.merge(world, %{depot_a: depot_a, depot_b: depot_b, security: security})
   end
 
   test "deliveries move quantity in and out of a depot" do
     w = setup_world()
 
-    delivery!(w, "inbound_delivery", w.depot_a, "10", ~D[2026-01-02])
-    delivery!(w, "outbound_delivery", w.depot_a, "4", ~D[2026-01-10])
+    delivery!(w, "inbound_delivery", w.security, "10", ~D[2026-01-02])
+    delivery!(w, "outbound_delivery", w.security, "4", ~D[2026-01-10])
 
     positions = Ledger.positions_for_portfolio(w.portfolio.id)
 
@@ -66,19 +52,9 @@ defmodule Portfolixir.Ledger.PositionsTest do
   test "a security transfer moves quantity between own depots, total unchanged" do
     w = setup_world()
 
-    delivery!(w, "inbound_delivery", w.depot_a, "10", ~D[2026-01-02])
+    delivery!(w, "inbound_delivery", w.security, "10", ~D[2026-01-02])
 
-    {:ok, _} =
-      Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: w.portfolio.id,
-        securities_account_id: w.depot_a.id,
-        counter_securities_account_id: w.depot_b.id,
-        security_id: w.security.id,
-        type: "security_transfer",
-        date: ~D[2026-01-05],
-        quantity: "3",
-        currency_code: "EUR"
-      })
+    security_transfer!(w, w.depot_a, w.depot_b, w.security, "3", ~D[2026-01-05])
 
     positions = Ledger.positions_for_portfolio(w.portfolio.id)
 

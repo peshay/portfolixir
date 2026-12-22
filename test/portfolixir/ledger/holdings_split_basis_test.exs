@@ -1,37 +1,11 @@
 defmodule Portfolixir.Ledger.HoldingsSplitBasisTest do
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.WorldFixtures, only: [base_world: 1, buy!: 3, create_security!: 1]
+  import Portfolixir.WorldFixtures,
+    only: [base_world: 1, buy!: 3, create_security!: 1, put_quote!: 3, split!: 3]
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Catalog.Quote, as: SecurityQuote
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.PriceOnDay
-  alias Portfolixir.Ledger.Splits
-
-  defp insert_quote!(security, date, close, source) do
-    {:ok, _} =
-      %SecurityQuote{}
-      |> SecurityQuote.changeset(%{
-        security_id: security.id,
-        date: date,
-        close: Decimal.new(close),
-        source: source
-      })
-      |> Repo.insert()
-  end
-
-  defp book_split!(security, date, {p, q}) do
-    {:ok, txs} =
-      Splits.book_split(Actor.owner_ui(), %{
-        security_id: security.id,
-        date: date,
-        ratio_numerator: p,
-        ratio_denominator: q
-      })
-
-    txs
-  end
 
   # User story (ADR-0028 §2 close-reading call sites, issue #590):
   # As a user of the holdings and trades views,
@@ -43,9 +17,9 @@ defmodule Portfolixir.Ledger.HoldingsSplitBasisTest do
     world = base_world(name: "HB World", cash_name: "HB Cash", depot_name: "HB Depot")
     security = create_security!(name: "HB Co", ticker: "HBB")
     buy!(world, security, quantity: "10", price: "100", date: ~D[2026-01-05])
-    book_split!(security, ~D[2026-02-01], {10, 1})
+    split!(security, ~D[2026-02-01], {10, 1})
     # Stale raw close from before the effective date: 110 as traded.
-    insert_quote!(security, ~D[2026-01-31], "110", "manual")
+    put_quote!(security, ~D[2026-01-31], "110")
 
     assert [holding] = Ledger.holdings_for_portfolio(world.portfolio.id)
     assert Decimal.equal?(holding.quantity, Decimal.new("100"))
@@ -77,7 +51,7 @@ defmodule Portfolixir.Ledger.HoldingsSplitBasisTest do
     world = base_world(name: "TP World", cash_name: "TP Cash", depot_name: "TP Depot")
     security = create_security!(name: "TP Co", ticker: "TPP")
     buy!(world, security, quantity: "10", price: "100", date: ~D[2026-01-05])
-    book_split!(security, ~D[2026-02-01], {10, 1})
+    split!(security, ~D[2026-02-01], {10, 1})
 
     price = fn day ->
       Map.fetch!(PriceOnDay.on_day([security.id], day, :instance), security.id)

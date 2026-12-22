@@ -22,77 +22,26 @@ defmodule Portfolixir.Lifecycle.FreezeTest do
   # and the seeds (`priv/repo/seeds.exs`) hold no data at all.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.WorldFixtures,
+    only: [cash!: 2, cash_transfer!: 5, depot!: 3, security_transfer!: 6]
+
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.Security
   alias Portfolixir.Catalog.SecuritySearch.Market
   alias Portfolixir.Catalog.SecuritySearch.SearchResult
   alias Portfolixir.Journal
-  alias Portfolixir.Ledger
   alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.CashAccount
   alias Portfolixir.WorldFixtures
 
   defp agent, do: Actor.api_token_rw("synthetic-agent")
 
-  defp cash_account!(portfolio, name, currency \\ "EUR") do
-    {:ok, account} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: name,
-        currency_code: currency
-      })
-
-    account
-  end
-
-  defp depot!(portfolio, cash, name) do
-    {:ok, depot} =
-      Portfolios.create_securities_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        name: name
-      })
-
-    depot
-  end
-
   defp portfolio!(name) do
     {:ok, portfolio} =
       Portfolios.create_portfolio(Actor.owner_ui(), %{name: name, base_currency_code: "EUR"})
 
     portfolio
-  end
-
-  defp cash_transfer!(world, from, to) do
-    {:ok, tx} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        cash_account_id: from.id,
-        counter_cash_account_id: to.id,
-        type: "cash_transfer",
-        date: ~D[2026-02-02],
-        gross_amount: "40",
-        currency_code: "EUR"
-      })
-
-    tx
-  end
-
-  defp security_transfer!(world, from, to, security) do
-    {:ok, tx} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        securities_account_id: from.id,
-        counter_securities_account_id: to.id,
-        security_id: security.id,
-        type: "security_transfer",
-        date: ~D[2026-02-02],
-        quantity: "2",
-        currency_code: "EUR"
-      })
-
-    tx
   end
 
   defp updates(resource_type, id) do
@@ -120,11 +69,11 @@ defmodule Portfolixir.Lifecycle.FreezeTest do
       WorldFixtures.deposit!(world, "100", ~D[2026-01-02])
 
       # Referenced only as the counter leg of a transfer, and by nothing else.
-      counter_only = cash_account!(world.portfolio, "Savings")
-      cash_transfer!(world, world.cash, counter_only)
+      counter_only = cash!(world.portfolio, "Savings")
+      cash_transfer!(world, world.cash, counter_only, "40", ~D[2026-02-02])
 
       # Referenced only by a linked depot.
-      depot_only = cash_account!(world.portfolio, "Broker Cash")
+      depot_only = cash!(world.portfolio, "Broker Cash")
       depot!(world.portfolio, depot_only, "Broker Depot")
 
       for {account, counts} <- [
@@ -147,7 +96,7 @@ defmodule Portfolixir.Lifecycle.FreezeTest do
     test "an unreferenced account's currency changes; a referenced one keeps its other fields editable" do
       world = WorldFixtures.base_world(cash_name: "Giro")
       WorldFixtures.deposit!(world, "100", ~D[2026-01-02])
-      spare = cash_account!(world.portfolio, "Spare")
+      spare = cash!(world.portfolio, "Spare")
 
       assert {:ok, %CashAccount{currency_code: "USD"}} =
                Portfolios.update_cash_account(agent(), spare, %{currency_code: "usd"})
@@ -182,13 +131,13 @@ defmodule Portfolixir.Lifecycle.FreezeTest do
     test "a referenced account or depot refuses a move" do
       world = WorldFixtures.base_world()
       other = portfolio!("Other")
-      other_cash = cash_account!(other, "Other Cash")
+      other_cash = cash!(other, "Other Cash")
       security = WorldFixtures.create_security!(name: "Transfer ETF", ticker: "TRF")
       WorldFixtures.buy!(world, security, quantity: "5")
 
       # A depot referenced only as the counter leg of a security transfer.
       second = depot!(world.portfolio, world.cash, "Second Depot")
-      security_transfer!(world, world.depot, second, security)
+      security_transfer!(world, world.depot, second, security, "2", ~D[2026-02-02])
 
       assert {:error, changeset} =
                Portfolios.update_cash_account(agent(), world.cash, %{portfolio_id: other.id})
@@ -214,8 +163,8 @@ defmodule Portfolixir.Lifecycle.FreezeTest do
     test "an unreferenced account and depot still move" do
       world = WorldFixtures.base_world()
       other = portfolio!("Other")
-      other_cash = cash_account!(other, "Other Cash")
-      spare = cash_account!(world.portfolio, "Spare")
+      other_cash = cash!(other, "Other Cash")
+      spare = cash!(world.portfolio, "Spare")
 
       assert {:ok, moved} =
                Portfolios.update_cash_account(agent(), spare, %{portfolio_id: other.id})
@@ -354,12 +303,12 @@ defmodule Portfolixir.Lifecycle.FreezeTest do
     #   when it is written after a booking has landed.
     test "a booking that lands after the changeset was built still freezes the write" do
       world = WorldFixtures.base_world(cash_name: "Giro")
-      spare = cash_account!(world.portfolio, "Spare")
+      spare = cash!(world.portfolio, "Spare")
 
       changeset = CashAccount.changeset(spare, %{currency_code: "USD"})
       assert changeset.valid?
 
-      cash_transfer!(world, world.cash, spare)
+      cash_transfer!(world, world.cash, spare, "40", ~D[2026-02-02])
 
       assert {:error, refused} =
                Repo.transaction(fn ->

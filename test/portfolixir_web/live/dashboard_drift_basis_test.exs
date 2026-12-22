@@ -25,17 +25,6 @@ defmodule PortfolixirWeb.DashboardDriftBasisTest do
     view |> render() |> Floki.parse_document!()
   end
 
-  defp category!(tree, name, parent \\ nil) do
-    {:ok, category} =
-      Classifications.create_category(Actor.owner_ui(), %{
-        classification_id: tree.id,
-        parent_id: parent && parent.id,
-        name: name
-      })
-
-    category
-  end
-
   # 3,000 deposited, 1,000 each in Alpha and Beta: a third each, a third
   # cash.
   defp two_thirds_invested do
@@ -73,16 +62,9 @@ defmodule PortfolixirWeb.DashboardDriftBasisTest do
     core = category!(world.tree, "Core")
     satellite = category!(world.tree, "Satellite")
 
-    {:ok, _} =
-      Classifications.assign_security(Actor.owner_ui(), world.alpha.id, world.tree.id, core.id)
+    assign!(world.alpha, core)
 
-    {:ok, _} =
-      Classifications.assign_security(
-        Actor.owner_ui(),
-        world.beta.id,
-        world.tree.id,
-        satellite.id
-      )
+    assign!(world.beta, satellite)
 
     {:ok, _} =
       Targets.set_targets(Actor.owner_ui(), world.portfolio.id, world.tree.id, [
@@ -139,16 +121,9 @@ defmodule PortfolixirWeb.DashboardDriftBasisTest do
     core = category!(world.tree, "Core")
     satellite = category!(world.tree, "Satellite")
 
-    {:ok, _} =
-      Classifications.assign_security(Actor.owner_ui(), world.alpha.id, world.tree.id, core.id)
+    assign!(world.alpha, core)
 
-    {:ok, _} =
-      Classifications.assign_security(
-        Actor.owner_ui(),
-        world.beta.id,
-        world.tree.id,
-        satellite.id
-      )
+    assign!(world.beta, satellite)
 
     {:ok, _} =
       Targets.set_targets(Actor.owner_ui(), world.portfolio.id, world.tree.id, [
@@ -257,19 +232,12 @@ defmodule PortfolixirWeb.DashboardDriftBasisTest do
        %{conn: conn} do
     world = two_thirds_invested()
     equity = category!(world.tree, "Equity")
-    core = category!(world.tree, "Core", equity)
-    satellite = category!(world.tree, "Satellite", equity)
+    core = category!(world.tree, "Core", parent_id: equity.id)
+    satellite = category!(world.tree, "Satellite", parent_id: equity.id)
 
-    {:ok, _} =
-      Classifications.assign_security(Actor.owner_ui(), world.alpha.id, world.tree.id, core.id)
+    assign!(world.alpha, core)
 
-    {:ok, _} =
-      Classifications.assign_security(
-        Actor.owner_ui(),
-        world.beta.id,
-        world.tree.id,
-        satellite.id
-      )
+    assign!(world.beta, satellite)
 
     {:ok, _} =
       Targets.set_targets(Actor.owner_ui(), world.portfolio.id, world.tree.id, [
@@ -314,7 +282,7 @@ defmodule PortfolixirWeb.DashboardDriftBasisTest do
     put_quotes!(alpha, [{today, "100"}])
     {:ok, tree} = Classifications.create_classification(Actor.owner_ui(), %{name: "Steering"})
     core = category!(tree, "Core")
-    {:ok, _} = Classifications.assign_security(Actor.owner_ui(), alpha.id, tree.id, core.id)
+    assign!(alpha, core)
 
     {:ok, _} =
       Targets.set_targets(Actor.owner_ui(), world.portfolio.id, tree.id, [

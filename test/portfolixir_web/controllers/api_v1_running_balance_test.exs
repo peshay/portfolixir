@@ -1,42 +1,17 @@
 defmodule PortfolixirWeb.ApiV1RunningBalanceTest do
   use PortfolixirWeb.ConnCase
 
-  import Portfolixir.WorldFixtures, only: [base_world: 1, create_security!: 1]
-
-  alias Portfolixir.Actor
-  alias Portfolixir.Ledger
-  alias Portfolixir.Portfolios
-
-  @auth {"authorization", "Bearer test-api-token"}
+  import Portfolixir.WorldFixtures, only: [base_world: 1, book_cash!: 4, cash!: 2]
+  import PortfolixirWeb.ConnCase, only: [api_conn: 1]
 
   defp get_json(conn, path) do
-    conn
-    |> put_req_header("accept", "application/json")
-    |> put_req_header(elem(@auth, 0), elem(@auth, 1))
-    |> get(path)
+    conn |> api_conn() |> get(path)
   end
 
   defp world do
     w = base_world(name: "Bal", cash_name: "Cash", depot_name: "Depot")
 
-    {:ok, other} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: w.portfolio.id,
-        name: "Other Cash",
-        currency_code: "EUR"
-      })
-
-    Map.merge(w, %{other: other, security: create_security!(name: "Bal AG", ticker: "BAL")})
-  end
-
-  defp book!(w, attrs) do
-    {:ok, tx} =
-      Ledger.create_transaction(
-        Actor.owner_ui(),
-        Map.merge(%{portfolio_id: w.portfolio.id, currency_code: "EUR"}, attrs)
-      )
-
-    tx
+    Map.put(w, :other, cash!(w.portfolio, "Other Cash"))
   end
 
   defp rows(response), do: response |> Map.fetch!("data")
@@ -64,28 +39,13 @@ defmodule PortfolixirWeb.ApiV1RunningBalanceTest do
     w = world()
 
     deposit =
-      book!(w, %{
-        cash_account_id: w.cash.id,
-        type: "deposit",
-        date: ~D[2026-01-01],
-        gross_amount: "1000"
-      })
+      book_cash!(w, "deposit", "1000", ~D[2026-01-01])
 
     fee =
-      book!(w, %{
-        cash_account_id: w.cash.id,
-        type: "fee",
-        date: ~D[2026-02-01],
-        gross_amount: "10"
-      })
+      book_cash!(w, "fee", "10", ~D[2026-02-01])
 
     theirs =
-      book!(w, %{
-        cash_account_id: w.other.id,
-        type: "deposit",
-        date: ~D[2026-03-01],
-        gross_amount: "500"
-      })
+      book_cash!(%{w | cash: w.other}, "deposit", "500", ~D[2026-03-01])
 
     response =
       get_json(conn, "/api/v1/transactions?running_balance_for=#{w.cash.id}")
@@ -105,20 +65,10 @@ defmodule PortfolixirWeb.ApiV1RunningBalanceTest do
   test "the fold covers the whole history even when the read is narrowed", %{conn: conn} do
     w = world()
 
-    book!(w, %{
-      cash_account_id: w.cash.id,
-      type: "deposit",
-      date: ~D[2026-01-01],
-      gross_amount: "1000"
-    })
+    book_cash!(w, "deposit", "1000", ~D[2026-01-01])
 
     fee =
-      book!(w, %{
-        cash_account_id: w.cash.id,
-        type: "fee",
-        date: ~D[2026-02-01],
-        gross_amount: "10"
-      })
+      book_cash!(w, "fee", "10", ~D[2026-02-01])
 
     # Narrowed by date to the fee alone: its balance must still be 990, not
     # -10. `from` is a filter the listing actually supports, which is the point
@@ -146,12 +96,7 @@ defmodule PortfolixirWeb.ApiV1RunningBalanceTest do
   test "without the parameter the rows are unchanged", %{conn: conn} do
     w = world()
 
-    book!(w, %{
-      cash_account_id: w.cash.id,
-      type: "deposit",
-      date: ~D[2026-01-01],
-      gross_amount: "1000"
-    })
+    book_cash!(w, "deposit", "1000", ~D[2026-01-01])
 
     response = get_json(conn, "/api/v1/transactions") |> json_response(200)
 

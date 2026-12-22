@@ -14,31 +14,11 @@ defmodule PortfolixirWeb.ClassificationsPartialValueTest do
 
   @auth {"authorization", "Bearer test-api-token"}
 
-  defp category!(classification, name) do
-    {:ok, category} =
-      Classifications.create_category(Actor.owner_ui(), %{
-        classification_id: classification.id,
-        name: name
-      })
-
-    category
-  end
-
-  defp file!(security, classification, category) do
-    {:ok, _} =
-      Classifications.assign_security(
-        Actor.owner_ui(),
-        security.id,
-        classification.id,
-        category.id
-      )
-  end
-
   # "Bond": one priced member (10 at 100, quoted 150.37) and one delivered
   # in, never traded or quoted, so no rule values it. "Equity": one priced
   # member and two such. "Dormant": only one such. "Cash-like": every
   # member priced.
-  defp tree! do
+  defp asset_mix! do
     world = base_world()
     deposit!(world, "100000", ~D[2026-01-01])
 
@@ -54,13 +34,13 @@ defmodule PortfolixirWeb.ClassificationsPartialValueTest do
       security = create_security!(name: name, ticker: ticker)
       buy!(world, security, quantity: quantity, price: price, date: ~D[2026-01-02])
       put_quote!(security, Date.utc_today(), quote)
-      file!(security, classification, category)
+      assign!(security, category)
     end
 
     unpriced = fn name, ticker, category ->
       security = create_security!(name: name, ticker: ticker)
       deliver_untraded!(world, security, "3")
-      file!(security, classification, category)
+      assign!(security, category)
     end
 
     priced.("Kestrel Treasury 2031", "KT31", bond, "10", "100", "150.37")
@@ -117,7 +97,7 @@ defmodule PortfolixirWeb.ClassificationsPartialValueTest do
   # - The note sits in the value cell in the cell-note's muted voice
   #   (`.cat-value .cell-note`, display: block).
   test "a category shows its priced members' sum and names what it leaves out", %{conn: conn} do
-    %{classification: classification, bond: bond} = tree!()
+    %{classification: classification, bond: bond} = asset_mix!()
 
     {:ok, view, _html} = live(conn, "/classifications/#{classification.id}")
     doc = view |> render_async() |> Floki.parse_document!()
@@ -224,12 +204,12 @@ defmodule PortfolixirWeb.ClassificationsPartialValueTest do
     {_view, german} = open.("?locale=de")
     assert value(german, "Nicht zugeordnet") == {"120,00", "ohne 1 Position"}
 
-    file!(priced, classification, bond)
+    assign!(priced, bond)
     {_view, html} = open.("?locale=en")
     assert value(html, "Bond") == {"120.00", nil}
     assert value(html, "Unsorted") == {"—", nil}
 
-    file!(unpriced, classification, bond)
+    assign!(unpriced, bond)
     {_view, html} = open.("")
     assert value(html, "Bond") == {"120.00", "without 1 position"}
     assert value(html, "Unsorted") == {"—", nil}

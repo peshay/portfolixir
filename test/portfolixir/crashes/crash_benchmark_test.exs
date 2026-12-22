@@ -10,13 +10,12 @@ defmodule Portfolixir.Crashes.CrashBenchmarkTest do
   # is the setting's, so no fixture of a test's own avoids it.
   use Portfolixir.DataCase, async: true, group: :crash_benchmark
 
-  import Portfolixir.WorldFixtures, only: [create_security!: 1, put_quote!: 3]
+  import Portfolixir.WorldFixtures, only: [create_security!: 1, merge_security!: 2, put_quote!: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Crashes
   alias Portfolixir.Journal
-  alias Portfolixir.Lifecycle
   alias Portfolixir.Settings
 
   defp bare!(name) do
@@ -24,15 +23,6 @@ defmodule Portfolixir.Crashes.CrashBenchmarkTest do
       Catalog.create_security(Actor.owner_ui(), %{name: name, currency_code: "EUR"})
 
     security
-  end
-
-  defp merge!(source, target) do
-    {:ok, preview} = Lifecycle.preview_security_merge(source.id, target.id)
-
-    {:ok, _record, :applied} =
-      Lifecycle.merge_security(Actor.owner_ui(), source.id, target.id, %{
-        plan_digest: preview.plan_digest
-      })
   end
 
   defp agent, do: Actor.api_token_rw("mcp")
@@ -83,7 +73,7 @@ defmodule Portfolixir.Crashes.CrashBenchmarkTest do
     target = bare!("Synthetic Harbour Fund")
     source = bare!("Synthetic Harbour Fund")
     put_quote!(target, ~D[2025-03-03], "20")
-    merge!(source, target)
+    merge_security!(source, target)
 
     before = Journal.list_entries(resource_type: "setting")
 
@@ -124,7 +114,7 @@ defmodule Portfolixir.Crashes.CrashBenchmarkTest do
     put_quote!(source, ~D[2025-03-03], "20")
     {:ok, _source} = Settings.set_crash_benchmark(agent(), source.id)
 
-    merge!(source, target)
+    merge_security!(source, target)
 
     assert %{benchmark: nil, detected: [], reason: "crash_benchmark_unavailable"} =
              Crashes.detected()

@@ -21,7 +21,6 @@ defmodule Portfolixir.Portfolios.Performance.NonPositiveCloseAttackTest do
   alias Portfolixir.Catalog.Quote, as: SecurityQuote
   alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Fx
-  alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Splits
   alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Portfolios.Performance.Bands
@@ -114,22 +113,6 @@ defmodule Portfolixir.Portfolios.Performance.NonPositiveCloseAttackTest do
            "start #{inspect(row.start_value)}"
 
     assert Decimal.equal?(row.end_value, Decimal.new(end_value)), "end #{inspect(row.end_value)}"
-  end
-
-  defp delivery!(world, security, type, quantity, date, price) do
-    {:ok, tx} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        securities_account_id: world.depot.id,
-        security_id: security.id,
-        type: type,
-        date: date,
-        quantity: quantity,
-        price: price,
-        currency_code: "EUR"
-      })
-
-    tx
   end
 
   @day {:range, ~D[2026-11-12], ~D[2026-11-12]}
@@ -245,7 +228,7 @@ defmodule Portfolixir.Portfolios.Performance.NonPositiveCloseAttackTest do
   test "a removal booked at 0 is a total loss of the day's value" do
     {world, fund} = held!("Removal", "1")
     put_quotes!(fund, [{~D[2026-11-10], "10"}, {~D[2026-11-11], "10"}])
-    delivery!(world, fund, "outbound_delivery", "1", ~D[2026-11-12], "0")
+    delivery!(world, "outbound_delivery", fund, "1", ~D[2026-11-12], price: "0")
 
     row = row!(world.portfolio.id, fund, @day)
     assert_row(row, "-10", "10", "0")

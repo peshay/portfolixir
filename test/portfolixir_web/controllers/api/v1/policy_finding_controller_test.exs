@@ -2,11 +2,18 @@ defmodule PortfolixirWeb.Api.V1.PolicyFindingControllerTest do
   use PortfolixirWeb.ConnCase, async: true
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, buy!: 3, create_security!: 1, deposit!: 3, put_quote!: 3]
+    only: [
+      base_world: 1,
+      buy!: 3,
+      create_security!: 1,
+      deposit!: 3,
+      policy_rule!: 3,
+      policy_rule!: 4,
+      put_quote!: 3
+    ]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
-  alias Portfolixir.Portfolios.PolicyRules
 
   defp today, do: Portfolixir.Clock.today()
 
@@ -24,18 +31,6 @@ defmodule PortfolixirWeb.Api.V1.PolicyFindingControllerTest do
     put_quote!(security, start, "100")
 
     %{conn: conn, world: world, security: security}
-  end
-
-  defp rule!(world, name, version, opts \\ []) do
-    {:ok, rule} =
-      PolicyRules.create_rule(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        view_id: Keyword.get(opts, :view_id),
-        name: name,
-        version: version
-      })
-
-    rule
   end
 
   # User story (FR-43, ADR-0049 §5):
@@ -57,7 +52,7 @@ defmodule PortfolixirWeb.Api.V1.PolicyFindingControllerTest do
     world: world,
     security: security
   } do
-    rule!(world, "Single name at most 10 %", %{
+    policy_rule!(world, "Single name at most 10 %", %{
       subject_type: "security",
       security_id: security.id,
       measure: "weight",
@@ -66,7 +61,7 @@ defmodule PortfolixirWeb.Api.V1.PolicyFindingControllerTest do
       severity: "hard"
     })
 
-    rule!(world, "Volatility under 15 %", %{
+    policy_rule!(world, "Volatility under 15 %", %{
       subject_type: "basis",
       measure: "volatility",
       window: "90d",
@@ -75,7 +70,7 @@ defmodule PortfolixirWeb.Api.V1.PolicyFindingControllerTest do
       severity: "warn"
     })
 
-    rule!(world, "Cash at least 50 %", %{
+    policy_rule!(world, "Cash at least 50 %", %{
       subject_type: "cash",
       measure: "weight",
       kind: "floor",
@@ -122,7 +117,7 @@ defmodule PortfolixirWeb.Api.V1.PolicyFindingControllerTest do
   #   422, an unknown one a 404; an unknown portfolio a 404.
   test "status= and view= narrow; the error contract holds",
        %{conn: conn, world: world, security: security} do
-    rule!(world, "Single name at most 10 %", %{
+    policy_rule!(world, "Single name at most 10 %", %{
       subject_type: "security",
       security_id: security.id,
       measure: "weight",
@@ -134,7 +129,7 @@ defmodule PortfolixirWeb.Api.V1.PolicyFindingControllerTest do
     {:ok, view} =
       Buckets.create_view(Actor.owner_ui(), %{name: "Kern #{System.unique_integer([:positive])}"})
 
-    rule!(
+    policy_rule!(
       world,
       "HHI in the core",
       %{subject_type: "basis", measure: "hhi", kind: "cap", threshold: "10000", severity: "warn"},
