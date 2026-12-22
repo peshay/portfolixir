@@ -1,10 +1,12 @@
 defmodule Portfolixir.Imports.JsonRowRefusalsTest do
-  # Sprint 22 R3 (risk tier: import idempotency, ADR-0036). Three JSON v1
-  # rows the parser used to let through, each now refused at the preview
-  # with its reason named, while the rest of the file previews and books:
-  # a `time` it cannot read (#1306), a kind that needs a security without
-  # one (#1305), and a cash row with a negative `amount` (#1307). ADR-0053's
-  # note of 2026-11-01 lists them among its refusals.
+  # Sprint 22 R3 (risk tier: import idempotency, ADR-0036). JSON v1 rows the
+  # parser used to let through, each now refused at the preview with its
+  # reason named, while the rest of the file previews and books: a `time` it
+  # cannot read (#1306), a kind that needs a security without one (#1305), a
+  # cash row with a negative `amount` (#1307), a row without the account or
+  # depot it books on (#1044), and a row that moves shares without a positive
+  # number of them, or at a price below 0. ADR-0053's notes of 2026-11-01 and
+  # 2026-12-22 list them among its refusals.
   #
   # Every name and amount is synthetic.
   #
@@ -206,6 +208,145 @@ defmodule Portfolixir.Imports.JsonRowRefusalsTest do
     assert [cash] = Portfolios.list_cash_accounts_for_portfolio(portfolio.id)
     balance = Ledger.cash_balances(portfolio_id: portfolio.id) |> Map.fetch!(cash.id)
     assert Decimal.equal?(balance, Decimal.new("900.00"))
+  end
+
+  # User story (a row's share count and price):
+  # As the operator dropping a JSON v1 file a converter wrote,
+  # I want a row that moves shares without a positive number of them, and a
+  # purchase whose `amount` is below its own fees and taxes, named as that
+  # row's error,
+  # so that the confirm books the rest of the file instead of refusing all of
+  # it on "quantity must be greater than 0" or "price must be greater than or
+  # equal to 0".
+  #
+  # Acceptance criteria:
+  # - A purchase, a sale, a delivery either way and a security transfer whose
+  #   `shares` are 0, below 0, absent, or 0 once rounded to the twelve
+  #   decimals the ledger keeps, are each "buy without a quantity above 0 —
+  #   row not imported", each kind in its own words, in German "Kauf ohne
+  #   Stückzahl über 0 — Zeile nicht übernommen".
+  # - A purchase of 5.00 with a fee of 9.90 is "purchase with an amount of
+  #   5.00, less than its fees and taxes of 9.90: the amount is the cash paid,
+  #   fees and taxes included — row not imported"; a tax refund inside the row
+  #   counts against them. A view that hides amounts hides both figures.
+  # - A purchase whose `amount` is its fee alone books at a price of 0, and a
+  #   dividend, which moves no shares, books without `shares`.
+  # - Of a deposit of 1000.00, a purchase of 10 Arbolia Inc. for 100.00, that
+  #   purchase of a fee of 3.00, a dividend of 12.50 and one of each refused
+  #   row, the four book: Test-Cash ends at 909.50, and the apply skips
+  #   nothing.
+  describe "a row that moves shares, but not a positive number of them at a price of 0 or more" do
+    defp share_row(type, fields) do
+      ~s({"type": "#{type}", "account": "Test-Cash", "portfolio": "Test-Depot",
+        "otherPortfolio": "Depot-2", "date": "2025-03-04", "currency": "EUR",
+        #{fields}, #{@arbolia}})
+    end
+
+    defp fee_and_tax(fee, tax),
+      do: ~s("units": [{"type": "FEE", "amount": "#{fee}"}, {"type": "TAX", "amount": "#{tax}"}])
+
+    @no_shares [
+      ~s("shares": "0"),
+      ~s("shares": "-5"),
+      ~s("shares": "0.0000000000004"),
+      ~s("note": "no shares at all")
+    ]
+
+    test "leaves the rest of the file to book" do
+      sound = [
+        @deposit,
+        share_row("PURCHASE", ~s("amount": "100.00", "shares": "10")),
+        share_row("PURCHASE", ~s("amount": "3.00", "shares": "1", #{fee_and_tax("3.00", "0")})),
+        share_row("DIVIDEND", ~s("amount": "12.50"))
+      ]
+
+      without_shares =
+        for type <- ~w(PURCHASE SALE INBOUND_DELIVERY OUTBOUND_DELIVERY SECURITY_TRANSFER),
+            shares <- @no_shares,
+            do: share_row(type, ~s("amount": "50.00", #{shares}))
+
+      below_its_fees =
+        share_row("PURCHASE", ~s("amount": "5.00", "shares": "1", #{fee_and_tax("9.90", "0")}))
+
+      preview = parse!(sound ++ without_shares ++ [below_its_fees])
+
+      portfolio = target("Shares")
+      assert {:ok, result} = Imports.apply(preview, %{portfolio_id: portfolio.id})
+      assert result.skipped_entries == []
+
+      assert Enum.map(preview.entries, & &1.kind) == ~w(deposit buy buy dividend)
+      assert Enum.map(preview.errors, & &1.row) == Enum.to_list(5..25)
+
+      assert [cash] = Portfolios.list_cash_accounts_for_portfolio(portfolio.id)
+      balance = Ledger.cash_balances(portfolio_id: portfolio.id) |> Map.fetch!(cash.id)
+      assert Decimal.equal?(balance, Decimal.new("909.50"))
+
+      buys = portfolio.id |> Ledger.list_transactions_for_portfolio() |> booked("buy")
+
+      assert buys |> Enum.map(&{Decimal.to_string(&1.quantity), &1.price}) |> Enum.sort() ==
+               [
+                 {"1.000000000000", Decimal.new("0.000000")},
+                 {"10.000000000000", Decimal.new("10.000000")}
+               ]
+    end
+
+    for {type, kind, german} <- [
+          {"PURCHASE", "buy", "Kauf"},
+          {"SALE", "sell", "Verkauf"},
+          {"INBOUND_DELIVERY", "inbound delivery", "Einlieferung"},
+          {"OUTBOUND_DELIVERY", "outbound delivery", "Auslieferung"},
+          {"SECURITY_TRANSFER", "transfer", "Umbuchung"}
+        ] do
+      test "names a #{type} without a quantity above 0 as its row's error" do
+        rows =
+          for shares <- @no_shares, do: share_row(unquote(type), ~s("amount": "50.00", #{shares}))
+
+        message = "#{unquote(kind)} without a quantity above 0 — row not imported"
+
+        assert %{entries: [], errors: errors} = parse!(rows)
+        assert errors == for(row <- 1..4, do: %{row: row, message: message})
+
+        german = Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn -> parse!(rows) end)
+
+        assert Enum.map(german.errors, & &1.message) ==
+                 List.duplicate(
+                   "#{unquote(german)} ohne Stückzahl über 0 — Zeile nicht übernommen",
+                   4
+                 )
+      end
+    end
+
+    test "names a purchase below its fees and taxes with both figures" do
+      rows = [
+        share_row("PURCHASE", ~s("amount": "5.00", "shares": "1", #{fee_and_tax("9.90", "0")})),
+        share_row("PURCHASE", ~s("amount": "1005", "shares": "2", #{fee_and_tax("1000", "7.5")})),
+        # A tax refund of 4.00 inside the row leaves 5.90 of the fee of 9.90.
+        share_row(
+          "PURCHASE",
+          ~s("amount": "5.00", "shares": "1", #{fee_and_tax("9.90", "-4.00")})
+        )
+      ]
+
+      preview = parse!(rows)
+      assert preview.entries == []
+
+      assert Enum.map(preview.errors, & &1.message) == [
+               "purchase with an amount of 5.00, less than its fees and taxes of 9.90: the amount is the cash paid, fees and taxes included — row not imported",
+               "purchase with an amount of 1,005.00, less than its fees and taxes of 1,007.50: the amount is the cash paid, fees and taxes included — row not imported",
+               "purchase with an amount of 5.00, less than its fees and taxes of 5.90: the amount is the cash paid, fees and taxes included — row not imported"
+             ]
+
+      assert preview.figures == %{
+               1 => ["5.00", "9.90"],
+               2 => ["1,005.00", "1,007.50"],
+               3 => ["5.00", "5.90"]
+             }
+
+      german = Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn -> parse!(rows) end)
+
+      assert Enum.at(german.errors, 1).message ==
+               "Kauf mit einem Betrag von 1.005,00, weniger als seine Gebühren und Steuern von 1.007,50: Der Betrag ist das gezahlte Geld einschließlich Gebühren und Steuern — Zeile nicht übernommen"
+    end
   end
 
   # User story (#1307):

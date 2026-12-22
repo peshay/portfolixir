@@ -53,6 +53,7 @@ defmodule Portfolixir.Imports.PortfolioPerformanceTest do
       %Entry{
         source_row: 1,
         kind: "buy",
+        quantity: Decimal.new("2"),
         currency_code: currency,
         security: %{
           name: "Example Fund",

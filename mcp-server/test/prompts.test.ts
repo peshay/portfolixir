@@ -460,6 +460,33 @@ describe("the companion's prompts", () => {
     );
   });
 
+  // User story (a row's share count and price):
+  // As the user's agent converting an export,
+  // I want the import_converter prompt to name the rows the preview refuses
+  // for their share count or their price,
+  // so that I write a file whose rows all book instead of meeting the refusals
+  // in the operator's preview.
+  //
+  // Acceptance criteria:
+  // - In the CSV, Stück is greater than zero on a trade or a share movement,
+  //   and Kurs, required on Kauf and Verkauf, is zero or more; the preview
+  //   refuses a row that breaks either.
+  // - In JSON v1, a PURCHASE, a SALE and the three share movements need shares
+  //   greater than zero, and a PURCHASE an amount no smaller than its fees and
+  //   taxes, or the row is refused.
+  it("import_converter names the refusals of a share count or a price", async () => {
+    const text = await promptText("import_converter");
+
+    assert.match(
+      text,
+      /Stück is the quantity, greater than zero on a trade or a share movement\. Kurs is the price per unit, zero or more, required on Kauf and Verkauf; give it on a delivery too, where it sets the cost basis\. The preview refuses a row whose Stück or Kurs breaks this\./
+    );
+    assert.match(
+      text,
+      /A PURCHASE, a SALE and the three share movements need shares greater than zero, and a PURCHASE an amount no smaller than its fees and taxes, or the row is refused\./
+    );
+  });
+
   // User story (#1216, Sprint 21 β1):
   // As the user's agent converting an export with the import_converter
   // prompt,

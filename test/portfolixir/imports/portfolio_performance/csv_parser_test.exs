@@ -1269,6 +1269,102 @@ defmodule Portfolixir.Imports.PortfolioPerformance.CsvParserTest do
     end
   end
 
+  # User story (a row's Stück and Kurs):
+  # As an operator importing a CSV a converter wrote, or I edited by hand,
+  # I want a row that moves shares without a positive Stück, and a trade
+  # without a Kurs the ledger could book, named in the preview and left out,
+  # so that one incomplete row never fails the whole file after I confirm.
+  #
+  # Acceptance criteria:
+  # - A Kauf, a Verkauf, an Einlieferung, an Auslieferung and a transfer of a
+  #   security, either side, whose Stück is blank, 0, below 0, or 0 once
+  #   rounded to the twelve decimals the ledger keeps, is the row error "buy
+  #   without a quantity above 0 — row not imported" ("Kauf ohne Stückzahl
+  #   über 0 — Zeile nicht übernommen"), each kind in its own words.
+  # - A Kauf or a Verkauf whose Kurs is blank or below 0 is "buy without a
+  #   Kurs of at least 0 — row not imported" ("Kauf ohne Kurs von mindestens
+  #   0 — …"); a delivery whose Kurs is below 0 is "inbound delivery with a
+  #   Kurs below 0 — …" ("Einlieferung mit einem Kurs unter 0 — …").
+  # - A trade at a Kurs of 0 (a free allotment, a worthless write-off) and a
+  #   delivery or a transfer without a Kurs preview, and so does a Dividende
+  #   without Stück.
+  describe "parse/2 a row that moves shares without a quantity or a price to book" do
+    for {type, kind, german} <- [
+          {"Kauf", "buy", "Kauf"},
+          {"Verkauf", "sell", "Verkauf"},
+          {"Einlieferung", "inbound delivery", "Einlieferung"},
+          {"Auslieferung", "outbound delivery", "Auslieferung"},
+          {"Umbuchung (Ausgang)", "transfer", "Umbuchung"},
+          {"Umbuchung (Eingang)", "transfer", "Umbuchung"},
+          {"Umbuchung (Wertpapier)", "transfer", "Umbuchung"}
+        ] do
+      test "#{type} without a Stück above 0: a row error, and the deposit beside it previews" do
+        rows =
+          for stueck <- ["", "0", "-5", "0,0000000000004"],
+              do:
+                "2024-08-02 00:00:00;#{unquote(type)};Example Fund;#{stueck};12,00;60,00;;;60,00;Depot-A;Gegen-B;;\n"
+
+        file = "2024-08-01 00:00:00;Einlage;;;;500,00;;;500,00;Cash-A;;;\n" <> Enum.join(rows)
+
+        assert %Preview{entries: [deposit], errors: errors} = transfers(file)
+        assert {deposit.kind, deposit.source_row} == {"deposit", 2}
+
+        message = "#{unquote(kind)} without a quantity above 0 — row not imported"
+        assert errors == for(row <- 3..6, do: %{row: row, message: message})
+
+        Gettext.put_locale(PortfolixirWeb.Gettext, "de")
+
+        assert transfers(file).errors |> Enum.map(& &1.message) |> Enum.uniq() ==
+                 ["#{unquote(german)} ohne Stückzahl über 0 — Zeile nicht übernommen"]
+      end
+    end
+
+    test "a trade without a Kurs of at least 0, and a delivery below 0, are row errors" do
+      file = """
+      2024-08-02 00:00:00;Kauf;Example Fund;5;;60,00;;;60,00;Depot-A;Cash-A;;
+      2024-08-02 00:00:00;Kauf;Example Fund;5;-12,00;60,00;;;60,00;Depot-A;Cash-A;;
+      2024-08-02 00:00:00;Verkauf;Example Fund;5;;60,00;;;60,00;Depot-A;Cash-A;;
+      2024-08-02 00:00:00;Verkauf;Example Fund;5;-12,00;60,00;;;60,00;Depot-A;Cash-A;;
+      2024-08-02 00:00:00;Einlieferung;Example Fund;5;-12,00;;;;;Depot-A;;;
+      2024-08-02 00:00:00;Auslieferung;Example Fund;5;-12,00;;;;;Depot-A;;;
+      """
+
+      assert %Preview{entries: [], errors: errors} = transfers(file)
+
+      assert Enum.map(errors, &{&1.row, &1.message}) == [
+               {2, "buy without a Kurs of at least 0 — row not imported"},
+               {3, "buy without a Kurs of at least 0 — row not imported"},
+               {4, "sell without a Kurs of at least 0 — row not imported"},
+               {5, "sell without a Kurs of at least 0 — row not imported"},
+               {6, "inbound delivery with a Kurs below 0 — row not imported"},
+               {7, "outbound delivery with a Kurs below 0 — row not imported"}
+             ]
+
+      Gettext.put_locale(PortfolixirWeb.Gettext, "de")
+
+      assert transfers(file).errors |> Enum.map(& &1.message) |> Enum.uniq() == [
+               "Kauf ohne Kurs von mindestens 0 — Zeile nicht übernommen",
+               "Verkauf ohne Kurs von mindestens 0 — Zeile nicht übernommen",
+               "Einlieferung mit einem Kurs unter 0 — Zeile nicht übernommen",
+               "Auslieferung mit einem Kurs unter 0 — Zeile nicht übernommen"
+             ]
+    end
+
+    test "a Kurs of 0, a share movement without a Kurs, and a Dividende without Stück preview" do
+      file = """
+      2024-08-02 00:00:00;Kauf;Example Fund;5;0,00;3,00;;;3,00;Depot-A;Cash-A;;
+      2024-08-03 00:00:00;Verkauf;Example Fund;5;0,00;3,00;;;3,00;Depot-A;Cash-A;;
+      2024-08-04 00:00:00;Einlieferung;Example Fund;5;;;;;;Depot-A;;;
+      2024-08-05 00:00:00;Auslieferung;Example Fund;5;;;;;;Depot-A;;;
+      2024-08-06 00:00:00;Umbuchung (Wertpapier);Example Fund;5;;;;;;Depot-A;Depot-B;;
+      2024-08-07 00:00:00;Dividende;Example Fund;;;12,50;;;12,50;Cash-A;;;
+      """
+
+      assert %Preview{entries: entries, errors: []} = transfers(file)
+      assert Enum.map(entries, & &1.source_row) == [2, 3, 4, 5, 6, 7]
+    end
+  end
+
   # User story (#1128; board ux-design-2026-10-07/01-import-preview ⑤):
   # As the operator who opens the file to find the row the preview names,
   # I want "Row N" to be the row a spreadsheet shows for that line, the header

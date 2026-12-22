@@ -1030,6 +1030,56 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParserTest do
                  "erfassen."
     end
 
+    # User story (a fee refund on a row without a currency): As the operator
+    # whose hand-written file leaves out `currency`, which books in EUR,
+    # I want the remedy to name what the booking drawer asks for a EUR trade,
+    # so that I can enter it: the drawer of a EUR security asks its price,
+    # not a settlement amount.
+    #
+    # Acceptance criteria:
+    # - A purchase of 4 shares of a EUR security for 50.00 with a FEE unit of
+    #   -3.00 and no `currency`, absent or blank: "… without a fee, at the
+    #   price 12.50 (Gesamtpreis 50.00 ÷ 4)."
+    # - The same purchase of a USD security books in EUR across currencies:
+    #   "… with the settlement amount 50.00 (the Gesamtpreis Portfolio
+    #   Performance shows)."
+    test "a fee refund on a row without a currency reads it as EUR" do
+      purchase = fn fields ->
+        %{
+          type: "PURCHASE",
+          amount: Jason.Fragment.new("50.00"),
+          shares: Jason.Fragment.new("4"),
+          units: [unit("FEE", "-3.00")]
+        }
+        |> tx()
+        |> Map.delete(:currency)
+        |> Map.merge(fields)
+      end
+
+      body =
+        Jason.encode!(%{
+          version: 1,
+          transactions: [
+            purchase.(%{}),
+            purchase.(%{currency: " "}),
+            purchase.(%{security: %{name: "Synthetic Corp", currency: "USD"}})
+          ]
+        })
+
+      assert {:ok, %Preview{entries: [], errors: errors}} = JsonParser.parse(body)
+
+      head =
+        "booking with a negative fee (-3.00): the import does not book a fee refund yet — " <>
+          "row not imported. Enter the booking by hand without a fee, "
+
+      assert Enum.map(errors, & &1.message) == [
+               head <> "at the price 12.50 (Gesamtpreis 50.00 ÷ 4).",
+               head <> "at the price 12.50 (Gesamtpreis 50.00 ÷ 4).",
+               head <>
+                 "with the settlement amount 50.00 (the Gesamtpreis Portfolio Performance shows)."
+             ]
+    end
+
     test "says it in German, its figures in the German notation" do
       Gettext.put_locale(PortfolixirWeb.Gettext, "de")
 

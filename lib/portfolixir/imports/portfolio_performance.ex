@@ -581,12 +581,61 @@ defmodule Portfolixir.Imports.PortfolioPerformance do
       (`Portfolixir.Catalog.Currencies.supported?/1`, #948), each with its
       own message (`currency_message/2`). An absent currency passes: the
       apply reads it as its default. The CSV parser books every row in EUR
-      and writes no security currency, so it never trips this check.
+      and writes no security currency, so it never trips this check;
+    * a kind that moves shares without a quantity above 0
+      (`Ledger.Transaction`'s per-kind rule), which the apply would refuse
+      with the whole file. The price has the same rule, and each parser
+      judges it in the terms of its own file (`negative_price?/1`).
   """
   @spec row_error(Entry.t()) :: String.t() | nil
   def row_error(%Entry{} = entry) do
     blank_security_error(entry) || isin_error(entry) || text_error(entry) ||
-      bounds_error(entry) || currency_error(entry)
+      quantity_error(entry) || bounds_error(entry) || currency_error(entry)
+  end
+
+  # The kinds the ledger books on a quantity above 0. A dividend may name the
+  # shares it was paid on, and books without them. The check comes before
+  # `bounds_error/1`, so a quantity the ledger rounds to 0 is named for
+  # itself, not for the price past its column that the JSON parser derives
+  # from it.
+  @share_kinds ~w(buy sell inbound_delivery outbound_delivery security_transfer)
+
+  defp quantity_error(%Entry{kind: kind, quantity: quantity}) when kind in @share_kinds do
+    unless quantity && Decimal.gt?(stored(:quantity, quantity), 0), do: quantity_message(kind)
+  end
+
+  defp quantity_error(%Entry{}), do: nil
+
+  defp quantity_message("buy"),
+    do: gettext("buy without a quantity above 0 — row not imported")
+
+  defp quantity_message("sell"),
+    do: gettext("sell without a quantity above 0 — row not imported")
+
+  defp quantity_message("inbound_delivery"),
+    do: gettext("inbound delivery without a quantity above 0 — row not imported")
+
+  defp quantity_message("outbound_delivery"),
+    do: gettext("outbound delivery without a quantity above 0 — row not imported")
+
+  defp quantity_message("security_transfer"),
+    do: gettext("transfer without a quantity above 0 — row not imported")
+
+  @doc """
+  Whether the ledger would keep `price` below 0, which it refuses on a trade
+  and on a delivery (0 is a free allotment or a worthless write-off). A CSV
+  row's price is its `Kurs`; a JSON v1 purchase's is derived from its
+  `amount`, so each parser names the row in its file's terms.
+  """
+  @spec negative_price?(Decimal.t() | nil) :: boolean()
+  def negative_price?(nil), do: false
+  def negative_price?(%Decimal{} = price), do: Decimal.lt?(stored(:price, price), 0)
+
+  # The value the ledger judges: rounded to its column's scale first, as the
+  # changeset rounds it before its sign checks (ADR-0016 §2).
+  defp stored(field, value) do
+    {_precision, scale} = Keyword.fetch!(Transaction.amount_columns(), field)
+    BoundedDecimal.round_to_scale(value, scale)
   end
 
   # #948: both currencies are judged by the catalog's one list, the rule the

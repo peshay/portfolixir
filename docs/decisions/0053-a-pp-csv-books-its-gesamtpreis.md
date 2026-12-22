@@ -1161,6 +1161,40 @@ account can't be blank".
   ever stored. A name the ledger does not ask for, a dividend's depot or a
   delivery's account, may still be missing.
 
+## Note (2026-12-22): the refusal list gains a row whose quantity or price the ledger refuses
+
+A note, not an amendment (the test review, C-12). A row that moves shares
+without a positive number of them, and a trade whose price is missing or
+below 0, previewed clean, and the apply then refused the whole file on
+"quantity must be greater than 0" or "price must be greater than or equal to
+0".
+
+- **The refusal.** Such a row is now refused at the preview, and the rest of
+  the file previews and books. The rule is the ledger's
+  (`Ledger.Transaction`), read on the value its column keeps, rounded first:
+  a buy, a sell, a delivery and a security transfer need a quantity above 0,
+  "buy without a quantity above 0 — row not imported" ("Kauf ohne Stückzahl
+  über 0 — Zeile nicht übernommen"), in both formats. A CSV buy or sell needs
+  a `Kurs` of at least 0, and a CSV delivery may have none, but not one below
+  0. A JSON v1 row states no price: a purchase's is its `amount` less its
+  fees and taxes, the taxes read with their sign (A2), so an `amount` below
+  them is refused with both figures. A sale's price falls below 0 only with
+  its cash, which A5 already refuses.
+- **Its place:** the quantity is checked in `row_error/1`, before the bounds
+  of the columns, so it is named before a price derived from it, and before
+  every check of the row's cash. The CSV's `Kurs` follows it, before §2's
+  check. The JSON purchase's price follows the fee refund (A9) and the refund
+  a row cannot carry (A8), so a row those name keeps their message.
+- **A remedy corrected beside it.** A9 names the price for a trade in its
+  security's currency and the settlement amount across currencies. A JSON row
+  without a `currency` books in EUR, and is now compared as EUR; before, it
+  counted as across currencies, whatever its security's.
+- **No hash changes.** The ledger, and the database behind it, refuse a
+  booking without a quantity above 0 and a trade below a price of 0, so no
+  such row was ever stored. A delivery priced below 0 could be stored before
+  the ledger bounded its price (#779); dropped again, its row is named here
+  instead of being counted as already imported, and nothing books twice.
+
 ## References
 
 - [ADR-0029](0029-stable-identities-and-reimport-survival.html): the identity ladder, the content hash and its 2026-09-25 amendment

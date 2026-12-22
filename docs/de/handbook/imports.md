@@ -262,9 +262,10 @@ Warnung sagt dann, was einzugeben ist, um den `amount`, den Gesamtpreis, ohne
 Gebühr zu buchen. Die Buchungsmaske bucht einen Kauf oder Verkauf in der
 Währung seines Wertpapiers als Stück × Kurs, die Warnung nennt also den Kurs,
 den Gesamtpreis geteilt durch die Stückzahl (1.003,00 für 10 Stück: der Kurs
-100,30); ein Kauf oder Verkauf über Währungen hinweg nimmt den Gesamtpreis als
-Abrechnungsbetrag; jede andere Buchung als ihren Geldbetrag. Bisher zählte der Import die erstattete Gebühr zu den Gebühren: ein
-solcher Kauf buchte seinen Geldbetrag richtig, aber eine zu hohe Gebühr und
+100,30); ein Kauf oder Verkauf über Währungen hinweg, wobei eine Zeile ohne
+`currency` als EUR zählt, nimmt den Gesamtpreis als Abrechnungsbetrag; jede
+andere Buchung als ihren Geldbetrag. Bisher zählte der Import die erstattete
+Gebühr zu den Gebühren: ein solcher Kauf buchte seinen Geldbetrag richtig, aber eine zu hohe Gebühr und
 einen zu niedrigen Kurs. Eine so früher importierte Zeile sagt, dass sie
 bereits importiert ist, und nennt ihre gespeicherten Gebühren, die vorerst
 bleiben, wie sie sind. Nur wenn dieselbe Zeile auch eine negative Steuer
@@ -411,6 +412,23 @@ Zeilen bleiben ebenso draußen, jede mit ihrer Zeile benannt:
   Vorzeichen angeben, die Art trägt es — Zeile nicht übernommen*, jede Art
   in ihren eigenen Worten. `10.00` schreiben und die Datei erneut ablegen.
   Sie wird vor den Gründen oben genannt.
+- **Eine Zeile, die Stücke bewegt, aber keine positive Zahl davon.** Ein
+  *Kauf*, ein *Verkauf*, eine Lieferung und eine Umbuchung eines Wertpapiers
+  brauchen ein `Stück` über 0, in JSON v1 `shares` über 0: *Kauf ohne
+  Stückzahl über 0 — Zeile nicht übernommen*, jede Art in ihren eigenen
+  Worten. Eine Dividende darf ihre Stückzahl weglassen.
+- **Ein Handel, dessen Kurs fehlt oder unter 0 läge.** In einer CSV braucht
+  ein *Kauf* oder *Verkauf* seinen `Kurs`: *Kauf ohne Kurs von mindestens 0 —
+  Zeile nicht übernommen*; eine Lieferung darf ihn weglassen, und einer unter
+  0 ist *Einlieferung mit einem Kurs unter 0 — Zeile nicht übernommen*. In
+  JSON v1 ergibt sich der Kurs eines Kaufs aus seinem `amount`, dem gezahlten
+  Geld samt Gebühren und Steuern; ein `amount` darunter wird also abgelehnt:
+  *Kauf mit einem Betrag von 5,00, weniger als seine Gebühren und Steuern von
+  9,90: Der Betrag ist das gezahlte Geld einschließlich Gebühren und Steuern —
+  Zeile nicht übernommen*. Ein Kurs von 0, eine Gratiszuteilung oder eine
+  wertlose Ausbuchung, wird importiert. Bisher sah eine Zeile mit einem der
+  beiden Fehler in der Vorschau unauffällig aus, und das Bestätigen lehnte
+  dann die ganze Datei ab.
 - **Eine JSON-Zeile, deren `time` der Parser nicht lesen kann** (Issue
   #1306): *Uhrzeit „9:15 AM“ nicht lesbar: HH:MM oder HH:MM:SS angeben —
   Zeile nicht übernommen*. Die Uhrzeit gehört zu dem, was zwei Buchungen

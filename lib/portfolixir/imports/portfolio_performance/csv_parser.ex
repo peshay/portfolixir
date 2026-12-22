@@ -50,6 +50,9 @@ defmodule Portfolixir.Imports.PortfolioPerformance.CsvParser do
     row with the same name in both is no error here: its two legs are one
     account, and the apply skips it and lists it under the internal
     transfers (ADR-0050 §5).
+  - A row that moves shares needs a `Stück` above 0, and a Kauf or a Verkauf
+    a `Kurs` of at least 0; a row without them, and a delivery whose `Kurs`
+    is below 0, is a row error: the ledger books none of them.
   - **A row is numbered as a spreadsheet shows the file** (#1128): the
     header is row 1 and the first booking row 2. The number names the row in
     a row error, the receiving side's warning, a split-off refund's id and
@@ -455,16 +458,18 @@ defmodule Portfolixir.Imports.PortfolioPerformance.CsvParser do
 
       # #1044: a row without an account to book on first; then E25 S4 (G24)
       # and S5 (F33): a security that names nothing, and text the ledger
-      # would refuse, are this row's error; then a Gesamtpreis that
-      # contradicts the Betrag (ADR-0053 §2), so a value no column holds is
-      # named first; then a refund the row's own cash leg cannot carry (A8,
-      # #1188); then a credit that would book 0 or less (A5, #1118).
+      # would refuse, are this row's error, and so is a row that moves shares
+      # without a quantity above 0; then a Kurs the ledger could not book;
+      # then a Gesamtpreis that contradicts the Betrag (ADR-0053 §2), so a
+      # value no column holds is named first; then a refund the row's own
+      # cash leg cannot carry (A8, #1188); then a credit that would book 0 or
+      # less (A5, #1118).
       readings = %{betrag: gross, total: total, fees: raw_fees, taxes: raw_taxes}
       direction = PortfolioPerformance.direction(kind, side)
 
       with nil <-
              account_error(kind, cells) || PortfolioPerformance.row_error(entry) ||
-               reading_error(direction, readings, cells),
+               kurs_error(entry) || reading_error(direction, readings, cells),
            nil <-
              PortfolioPerformance.refund_refusal(
                entry,
@@ -515,6 +520,30 @@ defmodule Portfolixir.Imports.PortfolioPerformance.CsvParser do
 
   defp account_error(kind, nil, _gegenkonto), do: PortfolioPerformance.no_account_message(kind)
   defp account_error(_kind, _konto, _gegenkonto), do: nil
+
+  # The ledger books a trade at a price of 0 or more and needs one, and
+  # refuses a delivery priced below 0, which may have none. A row whose Kurs
+  # breaks that is the row's error, so the apply never refuses the whole file
+  # on it. A security transfer's Kurs is never read.
+  defp kurs_error(%Entry{kind: kind, price: price}) when kind in ~w(buy sell) do
+    if is_nil(price) or PortfolioPerformance.negative_price?(price), do: kurs_message(kind)
+  end
+
+  defp kurs_error(%Entry{kind: kind, price: price})
+       when kind in ~w(inbound_delivery outbound_delivery) do
+    if PortfolioPerformance.negative_price?(price), do: kurs_message(kind)
+  end
+
+  defp kurs_error(%Entry{}), do: nil
+
+  defp kurs_message("buy"), do: gettext("buy without a Kurs of at least 0 — row not imported")
+  defp kurs_message("sell"), do: gettext("sell without a Kurs of at least 0 — row not imported")
+
+  defp kurs_message("inbound_delivery"),
+    do: gettext("inbound delivery with a Kurs below 0 — row not imported")
+
+  defp kurs_message("outbound_delivery"),
+    do: gettext("outbound delivery with a Kurs below 0 — row not imported")
 
   # ADR-0053 §1: the kinds without cash ignore every money cell, the
   # Gesamtpreis included, as they did before it was read.

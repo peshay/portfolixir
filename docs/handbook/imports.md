@@ -242,8 +242,8 @@ then says what to enter to book the `amount`, the Gesamtpreis, without a fee.
 The booking drawer books a buy or sell in its security's currency as quantity
 × price, so the warning names the price, the Gesamtpreis divided by the
 quantity (1,003.00 for 10 shares: the price 100.30); a buy or sell across
-currencies takes the Gesamtpreis as its settlement amount; any other booking
-takes it as its cash.
+currencies, a row without a `currency` counting as EUR, takes the Gesamtpreis
+as its settlement amount; any other booking takes it as its cash.
 Before, the import added the refunded fee to the fees: such a purchase booked
 its cash right, but too high a fee and too low a price. A row imported that
 way earlier says it is already imported, naming its fees as stored, which stay
@@ -377,6 +377,20 @@ confirm. These rows are left out the same way, each named with its row:
   the kind carries the sign — row not imported*, each kind in its own words.
   Write `10.00` and drop the file again. It is named before the reasons
   above.
+- **A row that moves shares without a positive number of them.** A *Kauf*, a
+  *Verkauf*, a delivery and a transfer of a security need a `Stück` above 0,
+  in JSON v1 `shares` above 0: *buy without a quantity above 0 — row not
+  imported*, each kind in its own words. A dividend may leave its shares out.
+- **A trade whose price would be missing or below 0.** In a CSV, a *Kauf* or
+  a *Verkauf* needs its `Kurs`: *buy without a Kurs of at least 0 — row not
+  imported*; a delivery may leave it out, and one below 0 is *inbound
+  delivery with a Kurs below 0 — row not imported*. In JSON v1 a purchase's
+  price comes from its `amount`, the cash paid with its fees and taxes
+  inside, so an `amount` below them is refused: *purchase with an amount of
+  5.00, less than its fees and taxes of 9.90: the amount is the cash paid,
+  fees and taxes included — row not imported*. A price of 0, a free allotment
+  or a worthless write-off, imports. Before, a row with either fault
+  previewed clean and the confirm then refused the whole file.
 - **A JSON row whose `time` the parser cannot read** (issue #1306): *unreadable
   time “9:15 AM”: use HH:MM or HH:MM:SS — row not imported*. The time of day
   is part of what tells two bookings apart, so a time read as none would let
