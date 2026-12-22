@@ -94,6 +94,11 @@ and what each one pins:
   failed first stands in for the owner's read
   ([ADR-0036](../decisions/0036-risk-tier-rides-the-batch.html)), and that
   must hold for the test that is left (the test review, D-3).
+- **What two files need stands once in `test/support`**, and the table in
+  `test/support/README.md` says what is there; a test imports it with `only:`.
+  *Why:* file after file had its own copy of the German page, the API
+  connection and the stored rate, and every copy is one more place to read and
+  to change (the test review, section 3).
 
 ## What a story's own tests do not cover
 
