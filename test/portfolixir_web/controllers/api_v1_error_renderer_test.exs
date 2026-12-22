@@ -1,6 +1,7 @@
 defmodule PortfolixirWeb.ApiV1ErrorRendererTest do
   use PortfolixirWeb.ConnCase, async: false
 
+  alias Portfolixir.Tax
   alias Portfolixir.Tax.Parameters
   alias PortfolixirWeb.Api.V1.JSON
 
@@ -76,6 +77,8 @@ defmodule PortfolixirWeb.ApiV1ErrorRendererTest do
   # - A church tax rate list whose element is no decimal, a value that is no
   #   list, a null element and a null answer 422 with the field named, on
   #   the insert and the update path.
+  # - A blank element, an empty string for the list and a blank jurisdiction
+  #   answer the same, and the year's stored rates stay.
   # - The API error renderer never raises on a changeset error: it fills in
   #   only the placeholders a message carries, and renders any value safely.
   # - A valid list still writes.
@@ -185,6 +188,27 @@ defmodule PortfolixirWeb.ApiV1ErrorRendererTest do
 
     test "a null value answers 422 naming the field", %{conn: conn} do
       conn |> put_parameters(nil) |> assert_field_error("church_tax_rates null")
+    end
+  end
+
+  describe "a blank answers 422" do
+    test "over a year's stored rates, naming the field and keeping them", %{conn: conn} do
+      assert {:ok, stored} = put_parameters(conn, ["0.08", "0.09"])
+      assert json_response(stored, 200)
+
+      for blank <- ["", " ", [""], ["", "0.08"]] do
+        conn |> put_parameters(blank) |> assert_field_error("church_tax_rates #{inspect(blank)}")
+      end
+
+      for blank <- ["", " "] do
+        body = Jason.encode!(%{"parameters" => Map.put(@valid, "jurisdiction", blank)})
+
+        assert conn |> api_conn() |> put("/api/v1/tax/parameters", body) |> json_response(422) ==
+                 %{"errors" => %{"jurisdiction" => ["can't be blank"]}}
+      end
+
+      assert {:ok, %Parameters{church_tax_rates: rates}} = Tax.fetch_parameters("DE", 2031)
+      assert Enum.map(rates, &Decimal.to_string/1) == ["0.08", "0.09"]
     end
   end
 

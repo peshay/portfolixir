@@ -35,6 +35,7 @@ defmodule Portfolixir.Tax.StatementSnapshot do
   use Ecto.Schema
   import Ecto.Changeset
 
+  alias Portfolixir.Input.Blank
   alias Portfolixir.Input.BoundedDate
   alias Portfolixir.Input.BoundedDecimal
   alias Portfolixir.Input.Text
@@ -146,14 +147,16 @@ defmodule Portfolixir.Tax.StatementSnapshot do
     # future PDF intake (ADR-0021) sets `pdf_import` on its own path.
     |> cast(attrs, [:institution, :holder, :tax_year, :as_of, :church_tax_rate, :note])
     |> cast(attrs, @money_fields)
+    |> Blank.as_null(@money_fields)
     |> keep_unsupplied_church_tax_rate()
     |> apply_default_church_tax_rate(Keyword.get(opts, :default_church_tax_rate))
     |> bound_to_columns()
     |> update_change(:institution, &Identity.normalize/1)
     |> update_change(:holder, &Identity.normalize/1)
     |> validate_required([:institution, :holder, :tax_year, :as_of, :source, :church_tax_rate])
-    # A null amount is a field error, not a failed write: left out, it is 0 on
-    # a new statement and kept on a correction.
+    # A null or a blank amount is a field error, not a failed write or a 0 over
+    # the recorded figure: left out, it is 0 on a new statement and kept on a
+    # correction.
     |> validate_required(@money_fields)
     |> BoundedDate.validate([:as_of])
     |> Text.validate([:institution, :holder], max: 255)
@@ -205,19 +208,15 @@ defmodule Portfolixir.Tax.StatementSnapshot do
   Whether the caller supplied a church-tax rate (S33 L3, #1492, N-04),
   decided from the caller's attributes, never from the changeset's changes:
   a sent `0` equals the column's default, so it is no change, yet it is the
-  rate the statement prints. The key is read from the cast's params, which
-  hold atom- and string-keyed attributes alike under string keys. An absent
-  key, `nil`, an empty string or a blank one (`" "`, a tab: cast's empty
-  values after the trim cast itself applies, `Ecto.Type.trim/2`) is not
-  supplied, and the profile in force prefills the rate as before.
+  rate the statement prints. An absent key, `nil` or a blank
+  (`Portfolixir.Input.Blank.sent?/2`) is not supplied, and the profile in
+  force prefills the rate as before.
   """
   @spec church_tax_rate_supplied?(Ecto.Changeset.t()) :: boolean()
   def church_tax_rate_supplied?(
         %Ecto.Changeset{params: %{"church_tax_rate" => rate}} = changeset
       ),
-      do:
-        not is_nil(rate) and
-          Ecto.Type.trim(:decimal, rate) not in changeset.empty_values
+      do: not is_nil(rate) and not Blank.sent?(changeset, :church_tax_rate)
 
   def church_tax_rate_supplied?(%Ecto.Changeset{}), do: false
 

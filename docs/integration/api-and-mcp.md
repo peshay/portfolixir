@@ -4418,7 +4418,9 @@ under "Transactions and Holdings" above.)
   (`"0.25"`, never `"25"`). Seeded 2009–2026; a year with no row is simply
   absent — the API never substitutes a neighbouring year's ceiling.
 - `PUT /api/v1/tax/parameters` inserts or replaces one year's parameters
-  (`{"parameters": {"tax_year": 2027, ...}}`).
+  (`{"parameters": {"tax_year": 2027, ...}}`). `church_tax_rates` left out
+  keeps the year's stored rates and `[]` clears them; a `null`, an empty
+  string or a list with a blank element answers `422` naming it.
 - `GET /api/v1/tax/profiles` lists a holder's effective-dated tax profiles
   (required `holder`; a missing one returns `422 Unprocessable Entity`), newest
   `valid_from` first. The profile in force for a date is the row with the
@@ -4427,8 +4429,10 @@ under "Transactions and Holdings" above.)
 - `POST /api/v1/tax/profiles` records a profile from a date
   (`{"profile": {"holder": "...", "valid_from": "2024-01-01"}}`). A non-zero
   `church_tax_rate` on a not-liable profile is rejected. `jurisdiction`
-  (currently only `DE`) and `church_tax_liable` may be left out; sent as
-  `null`, here or on the `PATCH`, each answers `422` naming the field.
+  (currently only `DE`), `church_tax_liable`, `church_tax_rate` and
+  `assessment_type` may be left out: a new profile takes the default, a
+  `PATCH` keeps the stored value. Sent as `null`, `""` or blank, on either,
+  each answers `422` naming the field.
 - `PATCH /api/v1/tax/profiles/:id` corrects one profile row. To record a
   *change* in the situation, create a new row with a later `valid_from` —
   editing rewrites history, adding does not.
@@ -4471,8 +4475,9 @@ under "Transactions and Holdings" above.)
   you send is stored as sent, `"0"` included: a statement that prints no church
   tax keeps its `0` against a liable profile, and church tax withheld beside it
   is refused (Sprint 33, #1492). Leave out an amount the statement does not
-  print: it is recorded as `0`. Sent as `null`, here or on the `PATCH`, each of
-  the eleven amounts answers `422` naming it. Re-recording the same
+  print: it is recorded as `0`, and a `PATCH` keeps the recorded figure. Sent
+  as `null`, `""` or blank, on either, each of the eleven amounts answers `422`
+  naming it. Re-recording the same
   `(institution, holder, tax_year, as_of)` is a `422`, not a silent duplicate.
   A recorded statement's `source` is `manual`, set by the system: a `source`
   in the body of a create or a correction is ignored. Who wrote it is a
