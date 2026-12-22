@@ -8,6 +8,7 @@ defmodule PortfolixirWeb.DashboardOwnScopeTest do
   # group: :dashboards -- a create takes the count lock (LockTable row 30).
   use PortfolixirWeb.ConnCase, async: true, group: :dashboards
 
+  import PortfolixirWeb.ConnCase, only: [api_data: 1]
   import Phoenix.LiveViewTest
   import Portfolixir.WorldFixtures, only: [base_world: 0, buy!: 3, put_quote!: 3]
 
@@ -15,15 +16,6 @@ defmodule PortfolixirWeb.DashboardOwnScopeTest do
   alias Portfolixir.Buckets
   alias Portfolixir.Dashboards
   alias PortfolixirWeb.Format
-
-  defp api(path) do
-    build_conn()
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("authorization", "Bearer test-api-token")
-    |> get(path)
-    |> json_response(200)
-    |> Map.fetch!("data")
-  end
 
   defp seed do
     world = base_world()
@@ -81,9 +73,9 @@ defmodule PortfolixirWeb.DashboardOwnScopeTest do
         "view_id" => empty.id
       })
 
-    own_total = api("/api/v1/views/#{empty.id}/valuation?include_positions=false")
-    everything = api("/api/v1/valuation?include_positions=false")
-    all_total = api("/api/v1/views/#{all.id}/valuation?include_positions=false")
+    own_total = api_data("/api/v1/views/#{empty.id}/valuation?include_positions=false")
+    everything = api_data("/api/v1/valuation?include_positions=false")
+    all_total = api_data("/api/v1/views/#{all.id}/valuation?include_positions=false")
     refute own_total["total_with_cash"] == everything["total_with_cash"]
 
     {:ok, view, _html} = live(conn, "/dashboards/#{board.id}?scope=total")
