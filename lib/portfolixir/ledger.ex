@@ -33,6 +33,7 @@ defmodule Portfolixir.Ledger do
   alias Portfolixir.Ledger.Positions
   alias Portfolixir.Ledger.PriceOnDay
   alias Portfolixir.Ledger.Projection
+  alias Portfolixir.Ledger.SettlementGuard
   alias Portfolixir.Ledger.StatedCash
   alias Portfolixir.Ledger.TradeMatcher
   alias Portfolixir.Ledger.TradeReturn
@@ -1136,6 +1137,7 @@ defmodule Portfolixir.Ledger do
   # security's own currency (manual ADR-0015 bookings and the same-currency
   # majority), else the stored ADR-0015 `security_amount`; a cross-currency
   # booking without one has no derivable native leg — flagged, never guessed.
+  # A booking at no cost needs none: 0 is 0 in every currency (`zero_cost?/2`).
   #
   # Settlement leg: the stored `settlement_amount` in the cash account's
   # currency, else `quantity * price` in the transaction currency (the
@@ -1149,7 +1151,7 @@ defmodule Portfolixir.Ledger do
       cond do
         is_nil(security_currency) or tx.currency_code == security_currency -> {gross, true}
         match?(%Decimal{}, tx.security_amount) -> {tx.security_amount, true}
-        true -> {@zero, false}
+        true -> {@zero, zero_cost?(tx, gross)}
       end
 
     base =
@@ -1165,6 +1167,18 @@ defmodule Portfolixir.Ledger do
       end
 
     %{cost: native_cost, cost_known: native_known, base: base}
+  end
+
+  # Shares that came at no cost: a delivery without a price, a spin-off, a
+  # free allotment bought at 0. A price of 0 beside money the row states is
+  # not one: a settlement amount, or a buy's cash net of its fees and taxes
+  # (1,000 shares at 0.004, their price stored as 0.00).
+  defp zero_cost?(tx, gross) do
+    stated =
+      tx.settlement_amount ||
+        SettlementGuard.trade_amount(tx.type, tx.gross_amount, tx.fees, tx.taxes) || @zero
+
+    Decimal.equal?(gross, @zero) and Decimal.equal?(stated, @zero)
   end
 
   defp transaction_security_currency(%{security: %Security{currency_code: currency}}),

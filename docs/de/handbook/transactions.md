@@ -476,8 +476,9 @@ der eigenen Währung des Wertpapiers. Der Einstandswert wandert mit den Anteilen
 Käufe (und mit Preis erfasste Einlieferungen) fügen Einstand hinzu, Verkäufe und
 Auslieferungen entnehmen ihn zum laufenden Durchschnitt, und eine
 Wertpapierübertragung nimmt den Einstand der bewegten Anteile mit ins Zieldepot.
-Eine ohne Preis erfasste Lieferung bewegt die Menge zum Einstand null, da für
-sie kein eigener Anschaffungswert bekannt ist.
+Eine ohne Preis erfasste Lieferung bewegt die Menge zum Einstand null, gleich in
+welcher Währung sie gebucht ist, da für sie kein eigener Anschaffungswert bekannt
+ist.
 
 **Eine Buchung zählt ab ihrem Datum** (#1509; ADR-0004, Ergänzung vom
 2026-12-03). Eine Buchung mit Datum nach heute — eine valutierte Einlage,

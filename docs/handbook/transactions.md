@@ -429,7 +429,8 @@ security's own currency. The cost basis follows the shares: buys (and inbound
 deliveries recorded with a price) add cost, sells and outbound deliveries take
 it out at the running average, and a security transfer carries the cost of the
 moved shares into the receiving depot. A delivery recorded without a price
-moves quantity at zero cost, since no own purchase cost is known for it.
+moves quantity at zero cost, in whatever currency it is booked, since no own
+purchase cost is known for it.
 
 **A booking counts from its date** (#1509; ADR-0004, amendment of
 2026-12-03). A booking dated after today — a value-dated deposit, a buy

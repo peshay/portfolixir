@@ -3124,9 +3124,9 @@ Example account payloads:
   `gross_amount` is the NET cash credited to the account — withheld taxes ride
   in `taxes`, and the income report reconstructs gross as net plus withheld
   tax. An inbound delivery recorded without a
-  `price` enters the cost basis at zero — supply the acquisition price when it
-  is known; an outbound delivery removes cost at the position's running
-  average, so its price is informational only. When reconciling a difference, prefer booking the missing transaction
+  `price` enters the cost basis at zero, in whatever currency it is booked —
+  supply the acquisition price when it is known; an outbound delivery removes
+  cost at the position's running average, so its price is informational only. When reconciling a difference, prefer booking the missing transaction
   of the correct kind — balance snapshots and unpriced inbound deliveries are last
   resorts that make numbers look right while distorting cost basis. Amounts
   are positive magnitudes — the kind implies the direction; only
@@ -3320,8 +3320,8 @@ Example account payloads:
   `total_return_base_abs`/`total_return_base_pct` — with
   `total = price + currency` holding Decimal-exactly. A row whose
   decomposition is not derivable reports `decomposed: false` with an
-  `undecomposed_reason` (`"missing_native_cost"` — no security-currency leg
-  in the recorded booking, in which case `cost_basis`/`avg_cost`/P&L are
+  `undecomposed_reason` (`"missing_native_cost"` — a booking with a cost
+  has no security-currency leg, in which case `cost_basis`/`avg_cost`/P&L are
   `null` too; `"missing_base_cost"` — the settlement leg is not in the base
   currency; `"missing_fx"` — no stored current rate; `"no_price"`), never a
   guessed number. The response is self-describing (FR-13): it carries

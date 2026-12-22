@@ -3420,8 +3420,9 @@ Beispiel-Payloads für Konten:
   Dividende ist der NETTO-Geldzufluss auf dem Konto — einbehaltene Steuern
   gehören in `taxes`, der Einnahmenbericht
   rekonstruiert brutto als netto plus einbehaltene Steuer. Eine ohne `price`
-  erfasste Einlieferung (`inbound_delivery`) geht mit Einstand null in die
-  Kostenbasis ein — der Anschaffungskurs sollte mitgegeben werden, wenn er
+  erfasste Einlieferung (`inbound_delivery`) geht, gleich in welcher Währung
+  sie gebucht ist, mit Einstand null in die Kostenbasis ein — der
+  Anschaffungskurs sollte mitgegeben werden, wenn er
   bekannt ist; eine Auslieferung (`outbound_delivery`) entnimmt den Einstand
   zum laufenden Durchschnitt, ihr Kurs ist rein informativ. Bei einer
   Abgleichdifferenz sollte die fehlende Buchung der richtigen Art nachgetragen
@@ -3646,8 +3647,8 @@ Beispiel-Payloads für Konten:
   `total_return_base_abs`/`total_return_base_pct` — wobei
   `total = price + currency` Decimal-exakt gilt. Eine Zeile, deren Zerlegung
   nicht ableitbar ist, meldet `decomposed: false` mit einem
-  `undecomposed_reason` (`"missing_native_cost"` — kein
-  Wertpapierwährungs-Leg in der erfassten Buchung, dann sind auch
+  `undecomposed_reason` (`"missing_native_cost"` — einer
+  Buchung mit Einstand fehlt das Wertpapierwährungs-Leg, dann sind auch
   `cost_basis`/`avg_cost`/G/V `null`; `"missing_base_cost"` — das
   Abrechnungs-Leg ist nicht in der Basiswährung; `"missing_fx"` — kein
   gespeicherter aktueller Kurs; `"no_price"`) und niemals eine geratene
