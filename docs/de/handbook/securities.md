@@ -1431,8 +1431,9 @@ und der Hinweis nennt die Depots trotzdem.
 öffnet einen geführten Assistenten: Verhältnis als neu:alt eingeben (2:1
 verdoppelt die Stückzahl, 1:10 ist ein Reverse Split) und den Stichtag
 wählen — der Dialog zeigt die Wirkung live als Vorschau: Stückzahl vor und
-nach dem Stichtag plus die resultierende aktuelle Position, eine Zeile je
-betroffenem Portfolio — zusammen mit jeder Warnung, bevor irgendetwas
+nach dem Stichtag plus die resultierende aktuelle Position (ein Kauf oder
+Verkauf mit Datum nach heute zählt ab seinem Tag), eine Zeile je betroffenem
+Portfolio — zusammen mit jeder Warnung, bevor irgendetwas
 geschrieben wird: ein Stichtag vor der importierten Historie (die
 Stückzahlen können bereits nach-Split sein) und die Kursbasis-Prüfung der
 gespeicherten Schlusskurse rund um den Stichtag (Widerspruch oder zu wenige

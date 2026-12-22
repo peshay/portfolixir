@@ -88,10 +88,11 @@ defmodule Portfolixir.Ledger.Splits do
   effective date or currently — each with `quantity_before` (entering the
   effective date), `quantity_after` (scaled, quantized once at volume scale
   6 like the fold, ADR-0028 §3), the `current_position` the booking would
-  result in, a `bookable` flag (false when `quantity_before` is zero, so
-  booking would create no row for it) and an `already_booked` flag (true when
-  the portfolio already carries the identical row, so booking would skip it,
-  E17 UX review finding 2). Errors: `:security_not_found`,
+  result in (the bookings dated up to today, `Ledger.counts_as_of/2`), a
+  `bookable` flag (false when `quantity_before` is zero, so booking would
+  create no row for it) and an `already_booked` flag (true when the portfolio
+  already carries the identical row, so booking would skip it, E17 UX review
+  finding 2). Errors: `:security_not_found`,
   `:invalid_date`, `:future_effective_date`, `:invalid_ratio`,
   `:identity_ratio`, `:cumulative_factor_out_of_range` (the security's
   splits, each by its own magnitude, would multiply past
@@ -602,7 +603,7 @@ defmodule Portfolixir.Ledger.Splits do
 
     current =
       simulate_current(
-        transactions,
+        Ledger.counts_as_of(transactions),
         params,
         positioned_ids(before) -- already_booked_ids,
         accounts
@@ -710,7 +711,9 @@ defmodule Portfolixir.Ledger.Splits do
   # The resulting current position replays the real transactions plus one
   # synthetic split row per portfolio the booking would create, so nested
   # cases (later trades, further splits) fold exactly like the ledger will
-  # after booking.
+  # after booking. Its caller hands it the bookings dated up to today
+  # (`Ledger.counts_as_of/2`), the cut the positions read takes, so a trade
+  # dated ahead is in neither (ADR-0004, amendment of 2026-12-03).
   defp simulate_current(transactions, params, booked_portfolio_ids, accounts) do
     synthetic = Enum.map(booked_portfolio_ids, &synthetic_split(params, &1))
 

@@ -3226,9 +3226,11 @@ Example account payloads:
   reverse; normalized to lowest terms, so `10:5` previews and books as
   `2:1`). The response shows, per portfolio holding the security, the
   quantity immediately before and after the effective date and the resulting
-  current position (all Decimal strings; the ratio parts stay integers),
-  plus `warnings`: `effective_date_before_history` means the effective date
-  predates the security's earliest recorded transaction — the stored
+  current position (all Decimal strings; the ratio parts stay integers). The
+  current position counts the bookings dated up to today, as the holdings do:
+  a trade dated after today is in it from its day on. The response also
+  carries `warnings`: `effective_date_before_history` means the effective
+  date predates the security's earliest recorded transaction — the stored
   quantities may already be post-split (Portfolio Performance's split wizard
   rewrites history destructively), so booking would double-adjust. Check the
   preview before booking. The preview also renders the stored closes around

@@ -3542,7 +3542,9 @@ Beispiel-Payloads für Konten:
   wird also als `2:1` gebucht). Die Antwort zeigt je Portfolio mit Bestand
   die Stückzahl unmittelbar vor und nach dem Wirksamkeitsdatum sowie den
   resultierenden aktuellen Bestand (alles Decimal-Strings; die
-  Verhältnis-Teile bleiben Ganzzahlen), plus `warnings`:
+  Verhältnis-Teile bleiben Ganzzahlen). Der aktuelle Bestand zählt, wie die
+  Bestände, die Buchungen mit Datum bis heute: Ein Kauf oder Verkauf mit
+  Datum nach heute steht ab seinem Tag darin. Dazu kommen die `warnings`:
   `effective_date_before_history` bedeutet, dass das Wirksamkeitsdatum vor
   der frühesten erfassten Transaktion des Wertpapiers liegt — die
   gespeicherten Stückzahlen können bereits post-split sein (der
