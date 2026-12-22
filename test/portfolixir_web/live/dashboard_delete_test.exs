@@ -42,8 +42,6 @@ defmodule PortfolixirWeb.DashboardDeleteTest do
     world
   end
 
-  defp german(conn), do: put_preference_cookie(conn, "portfolixir_locale", "de")
-
   defp dashboard!(name) do
     {:ok, dashboard} =
       Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => name, "layout" => @layout})
