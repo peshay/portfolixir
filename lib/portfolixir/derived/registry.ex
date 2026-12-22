@@ -128,8 +128,11 @@ defmodule Portfolixir.Derived.Registry do
     # its boundary flow less its fees and taxes, which the cash band now
     # carries, as for a trade wholly inside the view; a v3 band kept the
     # fee in the security's change.
-    performance_bands: %{computation_version: 4, default_lifetime: :request},
-    performance_view_bands: %{computation_version: 4, default_lifetime: :request},
+    # v5 (ADR-0010's amendment of 2026-09-15): on scale=ttwror a band written
+    # off whole at price 0 has its point of -100 % on that day; a v4 line
+    # stopped the day before, without the loss.
+    performance_bands: %{computation_version: 5, default_lifetime: :request},
+    performance_view_bands: %{computation_version: 5, default_lifetime: :request},
     # The benchmark comparison (ADR-0046 §5, Sprint 11 Lane B): a read model
     # over a walk and a benchmark's price series, keyed under the global
     # basis because a benchmark the portfolio never held is outside the

@@ -168,9 +168,10 @@ defmodule Portfolixir.Portfolios.Performance.BandsMemoTest do
   # Acceptance criteria:
   # - `performance_bands` (portfolio basis) and `performance_view_bands`
   #   (global basis) are registered with the default lifetime `:request`, at
-  #   computation version 4 since a trade whose shares are in a view and
-  #   whose cash account is not flows into its band less its fees and
-  #   taxes (#1510; 3 since the basis names a category and a
+  #   computation version 5 since a band written off whole at price 0 has
+  #   its point of −100 % on that day (4 since a trade whose shares are in a
+  #   view and whose cash account is not flows into its band less its fees
+  #   and taxes, #1510; 3 since the basis names a category and a
   #   classification by kind and id, N-10; 2 since the walk reads a close of
   #   0 or below as no price, #1473; 1 before), with no C3 activation.
   # - A fixed-period read is memoised under its analytic, keyed as the
@@ -180,8 +181,8 @@ defmodule Portfolixir.Portfolios.Performance.BandsMemoTest do
   # - A custom range, and a calendar year past today, are computed on every
   #   read and never remembered.
   test "the bands are their own request-lifetime analytic per scope, period and request" do
-    assert Registry.computation_version!(:performance_bands) == 4
-    assert Registry.computation_version!(:performance_view_bands) == 4
+    assert Registry.computation_version!(:performance_bands) == 5
+    assert Registry.computation_version!(:performance_view_bands) == 5
     assert Registry.lifetime(:performance_bands) == :request
     assert Registry.lifetime(:performance_view_bands) == :request
 

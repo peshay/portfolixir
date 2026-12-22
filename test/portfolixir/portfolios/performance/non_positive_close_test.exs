@@ -351,9 +351,10 @@ defmodule Portfolixir.Portfolios.Performance.NonPositiveCloseTest do
              performance_view_contribution: 8,
              # 2 by this move; 3 since the basis names a category and a
              # classification by kind and id (N-10); 4 since a view's trade
-             # costs follow its shares (#1510).
-             performance_bands: 4,
-             performance_view_bands: 4,
+             # costs follow its shares (#1510); 5 since a band written off
+             # whole at price 0 has its point on that day.
+             performance_bands: 5,
+             performance_view_bands: 5,
              # 5 and 3 by this move; 6 and 4 since a split counts from its
              # date in the display basis (Sprint 33 closing act).
              benchmark_comparison: 6,
