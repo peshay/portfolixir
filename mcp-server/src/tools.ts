@@ -1648,7 +1648,9 @@ const categoryResultZ = z.object({
 // (securities + counting cash, issue #335): a string fraction in [0, 1], or
 // null to stop steering a cash quote. Since ADR-0020 it belongs to a plan, so
 // these tools take an optional `view` (omitted = the Gesamt plan, which is also
-// what the legacy portfolio `cash_target_weight` field reads/writes).
+// what the legacy portfolio `cash_target_weight` field reads/writes). A set
+// names its weight or null: left out, it would clear the target unseen, so it
+// is refused, as the API refuses a body without it.
 const cashTargetGetSchema = {
   type: "object",
   additionalProperties: false,
@@ -1667,7 +1669,7 @@ const cashTargetGetZ = z.object({
 const cashTargetSchema = {
   type: "object",
   additionalProperties: false,
-  required: ["portfolio_id"],
+  required: ["portfolio_id", "cash_target_weight"],
   properties: {
     portfolio_id: { type: "integer", minimum: 1 },
     view: { type: "integer", minimum: 1 },
@@ -1678,7 +1680,7 @@ const cashTargetSchema = {
 const cashTargetZ = z.object({
   portfolio_id: z.number().int().positive(),
   view: z.number().int().positive().optional(),
-  cash_target_weight: z.union([z.string(), z.null()]).optional()
+  cash_target_weight: z.string().nullable()
 });
 
 const cashBalanceSchema = {
@@ -4840,7 +4842,7 @@ const declaredTools: DeclaredTool[] = [
   tool(
     "portfolixir.portfolios.set_cash_target",
     "Set cash target weight",
-    "Set (or clear with null) a plan's cash target weight, the SOLL cash share of the allocation's 100% basis (securities + counting cash). A string fraction in [0,1] with at most 6 decimal places (a finer one answers 422). Pass an optional view (a view id) to steer that view's plan; omitting it steers the portfolio-wide Gesamt plan (equivalent to the legacy portfolio cash_target_weight).",
+    "Set (or clear with null) a plan's cash target weight, the SOLL cash share of the allocation's 100% basis (securities + counting cash). A string fraction in [0,1] with at most 6 decimal places (a finer one answers 422). An optional view (a view id) steers that view's plan; omitting it steers the portfolio-wide Gesamt plan (the legacy portfolio cash_target_weight).",
     cashTargetSchema,
     cashTargetZ
   ),
@@ -6200,7 +6202,7 @@ async function apiCall(client: ApiClient, name: string, args: Record<string, any
     case "portfolixir.portfolios.set_cash_target":
       return client.request("PUT", `/api/v1/portfolios/${args.portfolio_id}/cash_target`, {
         ...(args.view !== undefined && args.view !== null ? { view: args.view } : {}),
-        cash_target_weight: args.cash_target_weight ?? null
+        cash_target_weight: args.cash_target_weight
       });
     case "portfolixir.cash_accounts.set_balance":
       return client.request("POST", `/api/v1/cash_accounts/${args.id}/balance`, {

@@ -469,6 +469,7 @@ describe("Portfolixir MCP tools", () => {
       "string",
       "null"
     ]);
+    assert.deepEqual(setCashTarget?.inputSchema.required, ["portfolio_id", "cash_target_weight"]);
     assert.equal(setCashTarget?.inputSchema.properties.view.type, "integer");
   });
 
@@ -3399,6 +3400,10 @@ describe("Portfolixir MCP tools", () => {
     });
   });
 
+  // User story:
+  // As the operating LLM agent steering a cash quote per view (ADR-0020),
+  // I want to read, set and clear a cash target, and a set that names no
+  // weight refused, so that a forgotten argument never clears the target.
   it("routes cash_target read/write to the /cash_target endpoint with a view scope", async () => {
     const { client, requests } = createRecordingClient({
       data: { cash_target_weight: "0.05" }
@@ -3415,8 +3420,15 @@ describe("Portfolixir MCP tools", () => {
       view: 7,
       cash_target_weight: "0.2"
     });
-    // Omitting the weight clears the cash target.
-    await callTool(client, "portfolixir.portfolios.set_cash_target", { portfolio_id: 3 });
+    // Null clears the cash target; a call that names no weight is refused.
+    await callTool(client, "portfolixir.portfolios.set_cash_target", {
+      portfolio_id: 3,
+      cash_target_weight: null
+    });
+    await assert.rejects(
+      callTool(client, "portfolixir.portfolios.set_cash_target", { portfolio_id: 3 }),
+      /cash_target_weight/
+    );
 
     assert.deepEqual(requests[0], {
       method: "GET",
@@ -3434,6 +3446,7 @@ describe("Portfolixir MCP tools", () => {
     });
     assert.deepEqual(requests[3].body, { view: 7, cash_target_weight: "0.2" });
     assert.deepEqual(requests[4].body, { cash_target_weight: null });
+    assert.equal(requests.length, 5);
   });
 
   it("issues a GET to /allocation for portfolixir.portfolios.allocation", async () => {

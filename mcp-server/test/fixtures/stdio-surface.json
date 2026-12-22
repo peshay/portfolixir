@@ -4927,12 +4927,13 @@
             {
               "name": "portfolixir.portfolios.set_cash_target",
               "title": "Set cash target weight",
-              "description": "Set (or clear with null) a plan's cash target weight, the SOLL cash share of the allocation's 100% basis (securities + counting cash). A string fraction in [0,1] with at most 6 decimal places (a finer one answers 422). Pass an optional view (a view id) to steer that view's plan; omitting it steers the portfolio-wide Gesamt plan (equivalent to the legacy portfolio cash_target_weight).",
+              "description": "Set (or clear with null) a plan's cash target weight, the SOLL cash share of the allocation's 100% basis (securities + counting cash). A string fraction in [0,1] with at most 6 decimal places (a finer one answers 422). An optional view (a view id) steers that view's plan; omitting it steers the portfolio-wide Gesamt plan (the legacy portfolio cash_target_weight).",
               "inputSchema": {
                 "type": "object",
                 "additionalProperties": false,
                 "required": [
-                  "portfolio_id"
+                  "portfolio_id",
+                  "cash_target_weight"
                 ],
                 "properties": {
                   "portfolio_id": {

@@ -4971,8 +4971,11 @@ church tax withheld at a zero church-tax rate.
 - `PUT /api/v1/portfolios/:portfolio_id/cash_target` sets (or clears with
   `null`) a view's cash target. The body is `{"cash_target_weight": "0.05"}` and
   may carry an optional `"view": id` (omitted = Gesamt). It echoes the stored
-  value back. Out-of-range weights, and weights with more than 6 decimal places,
-  return `422 Unprocessable Entity` on `cash_target_weight`, beside
+  value back. A blank text clears the target as `null` does. A body without
+  `cash_target_weight`, a misspelt key included, clears nothing: it returns
+  `422` on `cash_target_weight` ("is required") and leaves the target as stored.
+  Out-of-range weights, and weights with more than 6 decimal places,
+  return `422 Unprocessable Entity` on `cash_target_weight`. Each refusal of the weight carries
   `errors.row` `"cash"`, the row the plan editor names (issue #1143). The cash target feeds the allocation's `cash` row and the `top_level_target_sum` for the
   addressed view.
 - `PATCH /api/v1/portfolios/:portfolio_id` patches a portfolio's master data.
@@ -7004,7 +7007,8 @@ Since ADR-0020 the target tools (`portfolixir.targets.list`,
 tools (`portfolixir.portfolios.cash_target` to read,
 `portfolixir.portfolios.set_cash_target` to set or clear) also accept an optional
 `view` (a view id) that selects the target plan; omitting it addresses the
-portfolio-wide Gesamt plan. The cash target moved off the portfolio object onto
+portfolio-wide Gesamt plan. `portfolixir.portfolios.set_cash_target` requires
+`cash_target_weight`, a weight or `null` to clear. The cash target moved off the portfolio object onto
 the view (it is no part of a plan version; ADR-0027, note of 2026-12-05), but `portfolixir.portfolios.set_cash_target` without a `view` still
 steers the Gesamt cash target, so it keeps the same effect as the legacy
 portfolio `cash_target_weight` field. All cash targets and target weights are

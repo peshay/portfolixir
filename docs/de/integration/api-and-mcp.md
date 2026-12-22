@@ -5248,10 +5248,13 @@ Beispiel-Payloads für Konten:
 - `PUT /api/v1/portfolios/:portfolio_id/cash_target` setzt (oder löscht mit
   `null`) das Cash-Ziel einer View. Der Body ist `{"cash_target_weight":
   "0.05"}` und kann ein optionales `"view": id` tragen (weggelassen = Gesamt). Es
-  gibt den gespeicherten Wert zurück. Gewichte außerhalb des Bereichs und
+  gibt den gespeicherten Wert zurück. Ein leerer Text löscht das Ziel wie `null`.
+  Ein Body ohne `cash_target_weight`, auch mit falsch geschriebenem Schlüssel,
+  löscht nichts: Er liefert `422` auf `cash_target_weight` („is required“) und
+  lässt das Ziel, wie es gespeichert ist. Gewichte außerhalb des Bereichs und
   Gewichte mit mehr als 6 Nachkommastellen liefern `422 Unprocessable Entity`
-  auf `cash_target_weight`, neben `errors.row` `"cash"`, der Zeile, die der
-  Plan-Editor nennt (Issue #1143). Das Cash-Ziel speist die `cash`-Zeile der Allokation
+  auf `cash_target_weight`. Jede Ablehnung des Gewichts trägt `errors.row` `"cash"`, die
+  Zeile, die der Plan-Editor nennt (Issue #1143). Das Cash-Ziel speist die `cash`-Zeile der Allokation
   und den `top_level_target_sum` der adressierten View.
 - `PATCH /api/v1/portfolios/:portfolio_id` patcht die Stammdaten eines Portfolios.
   **Veraltet (ADR-0024)** — antwortet mit `Deprecation: true`; nur
@@ -7681,7 +7684,8 @@ Seit ADR-0020 akzeptieren auch die SOLL-Ziel-Tools (`portfolixir.targets.list`,
 (`portfolixir.portfolios.cash_target` zum Lesen,
 `portfolixir.portfolios.set_cash_target` zum Setzen oder Löschen) ein optionales
 `view` (eine View-id), das den SOLL-Plan wählt; ohne `view` wird der
-portfolioweite Gesamt-Plan adressiert. Das Cash-Ziel ist vom Portfolio-Objekt auf
+portfolioweite Gesamt-Plan adressiert. `portfolixir.portfolios.set_cash_target`
+verlangt `cash_target_weight`, ein Gewicht oder `null` zum Löschen. Das Cash-Ziel ist vom Portfolio-Objekt auf
 die View gewandert (es ist kein Teil einer Planversion; ADR-0027, Notiz vom
 2026-12-05), aber `portfolixir.portfolios.set_cash_target` ohne `view`
 steuert weiterhin das Gesamt-Cash-Ziel und hat damit dieselbe Wirkung wie das
