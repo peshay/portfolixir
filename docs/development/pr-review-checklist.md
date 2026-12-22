@@ -75,6 +75,8 @@ the diff; verify before reporting.
 ### E. TDD honesty (AGENTS.md "AI Authoring Contract", PR template)
 - A user-story comment exists in the touched test file with the functional test
   directly below it.
+- The test stands in the file and at the layer the story workflow's "Where a test
+  goes" names, and a test that went is named beside the one that holds its rule.
 - Tests were written first and failed-first for the expected reason. If the PR
   checklist claims this, spot-check the diff/commits actually reflect it — a
   checked box that the diff contradicts is a finding.
