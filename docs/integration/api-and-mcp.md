@@ -182,8 +182,9 @@ outside `1`–`9999` reads as a malformed year.
 
 **Filters.** A filter a read takes is applied or refused, never dropped. An
 optional id filter that is not an id (`security_id` and
-`securities_account_id` on the holdings read, as on the transactions read)
-and a `tax_year` that is not a whole year from `1` to `9999` (on
+`securities_account_id` on the holdings read, as on the transactions read;
+`classification_id` on a portfolio's plans, as on its targets) and a
+`tax_year` that is not a whole year from `1` to `9999` (on
 `GET /api/v1/tax/statement_snapshots`, `GET /api/v1/tax/allowance_orders` and
 `GET /api/v1/tax/trim_budget`) answer `422` naming the parameter,
 `{"errors": {"tax_year": ["is invalid"]}}`. An empty value is an absent
@@ -4358,9 +4359,10 @@ Example account payloads:
   cleared through `PUT /api/v1/portfolios/:portfolio_id/cash_target` alone,
   and the row goes with its view when the view is deleted.
   Optional
-  `classification_id` scopes to one tree; a value that is not an id is
-  ignored, and every plan is listed. Only the **active** plan of a scope
-  steers the allocation.
+  `classification_id` scopes to one tree; one that is not an id answers `422`
+  (`{"classification_id": ["is invalid"]}`), as on the targets read, and an
+  empty one lists every plan. Only the **active** plan of a scope steers the
+  allocation.
 - `POST /api/v1/plans/:id/duplicate` copies a plan version (its category and
   position targets, and no cash target) into a new **draft** of the same scope and
   returns it with `201 Created`. Optional body `{"name": "Plan 2027"}` names the

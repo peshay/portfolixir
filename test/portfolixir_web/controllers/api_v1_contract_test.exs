@@ -49,10 +49,44 @@ defmodule PortfolixirWeb.ApiV1ContractTest do
     assert newest["endpoints"] != [] or newest["tools"] != [] or
              newest["parameters"] != []
 
-    # Sprint 42's second PR (version 41): the catalogue lists four kinds
-    # more, the group „Steuern“ and the starters' templates (ADR-0062,
-    # amendments of 2026-12-13, points 2 and 3, and of 2026-12-17, point
-    # 6). Additive: no endpoint, no tool, no field removed.
+    # Corrections after Sprint 42 (version 42): what a read answers to a
+    # request it cannot use. No endpoint, no tool, no field removed. Each
+    # correction appends its own items between its own markers.
+    assert newest["version"] == 42
+    assert newest["date"] == "2026-12-22"
+    assert newest["endpoints"] == [] and newest["tools"] == []
+    assert newest["removed_endpoints"] == [] and newest["removed_tools"] == []
+
+    # --- C-32 begin ---
+    # Test review C-32 (R-019; #1301's rule): the plans read refuses a filter it
+    # cannot use, as the targets read does.
+    assert newest["summary"] =~ "Test review C-32 (R-019; #1301's rule): the plans read refuses"
+
+    assert [plans_filter] =
+             Enum.filter(
+               newest["parameters"],
+               &String.starts_with?(
+                 &1,
+                 "GET /api/v1/portfolios/:portfolio_id/plans (portfolixir.plans.list, unchanged"
+               )
+             )
+
+    for part <- [
+          "classification_id that is not a positive integer id answers 422",
+          ~s(errors.classification_id ["is invalid"]),
+          "answered every plan of the portfolio with 200",
+          "an empty classification_id stays absent"
+        ],
+        do: assert(plans_filter =~ part, part)
+
+    # --- C-32 end ---
+
+    # Sprint 42's second PR (version 41), found by version from the
+    # corrections after it on: the catalogue lists four kinds more, the group
+    # „Steuern“ and the starters' templates (ADR-0062, amendments of
+    # 2026-12-13, points 2 and 3, and of 2026-12-17, point 6). Additive: no
+    # endpoint, no tool, no field removed.
+    newest = Enum.find(data["entries"], &(&1["version"] == 41))
     assert newest["version"] == 41
     assert newest["date"] == "2026-12-18"
     assert newest["endpoints"] == [] and newest["tools"] == []

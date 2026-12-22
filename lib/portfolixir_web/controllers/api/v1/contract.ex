@@ -45,6 +45,40 @@ defmodule PortfolixirWeb.Api.V1.Contract do
   # Newest first.
   @entries [
     %{
+      version: 42,
+      # Corrections after Sprint 42: what a read or a write answers to a
+      # request it cannot use. Each appends its own summary sentence and
+      # items between its own markers.
+      date: ~D[2026-12-22],
+      summary:
+        Enum.join(
+          [
+            # --- C-32 begin ---
+            "Test review C-32 (R-019; #1301's rule): the plans read refuses a " <>
+              "classification_id that is no id, naming it, where it dropped it. No endpoint " <>
+              "or tool is added."
+            # --- C-32 end ---
+          ],
+          " "
+        ),
+      endpoints: [],
+      tools: [],
+      parameters: [
+        # --- C-32 begin ---
+        "GET /api/v1/portfolios/:portfolio_id/plans (portfolixir.plans.list, unchanged: " <>
+          "its schema already types it as a positive integer): a classification_id that " <>
+          "is not a positive integer id answers 422 errors.classification_id " <>
+          "[\"is invalid\"], as the targets read does, where it was dropped and the read " <>
+          "answered every plan of the portfolio with 200; an empty classification_id " <>
+          "stays absent"
+        # --- C-32 end ---
+      ],
+      removed_endpoints: [],
+      removed_tools: [],
+      prompts: [],
+      removed_prompts: []
+    },
+    %{
       version: 41,
       # Sprint 42's second PR: the tabs „Steuern“ and „Prognosen“ as
       # starter dashboards (ADR-0062, amendments of 2026-12-13, points 2

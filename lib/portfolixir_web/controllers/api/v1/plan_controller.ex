@@ -16,24 +16,16 @@ defmodule PortfolixirWeb.Api.V1.PlanController do
 
   def index(conn, %{"portfolio_id" => portfolio_id} = params) do
     with {:ok, pid} <- IdParam.parse(portfolio_id),
-         %Portfolio{} <- Portfolios.get_portfolio(pid) do
-      opts =
-        case params["classification_id"] do
-          nil ->
-            []
-
-          value ->
-            case IdParam.parse(value) do
-              {:ok, cid} -> [classification_id: cid]
-              :error -> []
-            end
-        end
-
+         %Portfolio{} <- Portfolios.get_portfolio(pid),
+         # R-019: a filter that is no id is refused by name, not dropped.
+         {:ok, classification_id} <- IdParam.optional(params, "classification_id") do
+      opts = if classification_id, do: [classification_id: classification_id], else: []
       plans = Targets.list_plans(pid, opts)
       json(conn, %{data: %{plans: Enum.map(plans, &JSON.plan/1)}})
     else
       :error -> not_found(conn)
       nil -> not_found(conn)
+      {:error, key} when is_binary(key) -> unprocessable(conn, %{key => ["is invalid"]})
     end
   end
 
