@@ -27,6 +27,7 @@ defmodule Portfolixir.LockRace.SameCurrencyTest do
   import Ecto.Query
 
   alias Portfolixir.Actor
+  alias Portfolixir.Catalog
   alias Portfolixir.Imports
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Transaction
@@ -385,5 +386,81 @@ defmodule Portfolixir.LockRace.SameCurrencyTest do
     assert %Transaction{cash_account_id: ^target_id, gross_amount: amount} = booking(w)
     assert Decimal.equal?(amount, Decimal.new("10"))
     refute Repo.get(CashAccount, w.source.id)
+  end
+
+  # -- an edit that moves a trade to the depot of the merge's target -------------
+
+  # A buy on the depot of `source`, a second depot on `target`, and the plan
+  # of merging `source` into `target` the operator approved.
+  defp trade_merge_world(name) do
+    %{portfolio: portfolio, accounts: [source, target]} =
+      world(name, ["#{name} Source", "#{name} Target"])
+
+    [source_depot, target_depot] =
+      for cash <- [source, target] do
+        {:ok, depot} =
+          Portfolios.create_securities_account(owner(), %{
+            portfolio_id: portfolio.id,
+            cash_account_id: cash.id,
+            name: "#{cash.name} Depot"
+          })
+
+        depot
+      end
+
+    {:ok, security} =
+      Catalog.create_security(owner(), %{name: "#{name} Co", currency_code: "EUR"})
+
+    {:ok, booking} =
+      Ledger.create_transaction(owner(), %{
+        type: "buy",
+        portfolio_id: portfolio.id,
+        securities_account_id: source_depot.id,
+        security_id: security.id,
+        currency_code: "EUR",
+        date: ~D[2026-01-05],
+        quantity: Decimal.new("4"),
+        price: Decimal.new("25")
+      })
+
+    {:ok, preview} = CashMerge.preview(source.id, target.id)
+
+    %{
+      source: source,
+      target: target,
+      target_depot: target_depot,
+      booking: booking,
+      digest: preview.plan_digest
+    }
+  end
+
+  # User story (#1214; ADR-0050 §10; ADR-0036, risk-tier):
+  # As the operator moving a trade to another depot while its cash account is
+  # merged into that depot's,
+  # I want the edit, which names the depot alone, to lock the account it
+  # moves the cash onto as an edit naming that account does,
+  # so that one waits for the other and neither is aborted by a deadlock.
+  #
+  # Acceptance criteria:
+  # - With the edit holding its booking, the merge waits for it; the edit
+  #   moves the trade to the depot and its cash account, and the merge
+  #   answers a fresh preview with nothing merged.
+  test "a cash merge waits for an edit moving its trade to the target's depot", %{db: db} do
+    w = trade_merge_world("Depot Move")
+    move = %{securities_account_id: w.target_depot.id}
+
+    {moved, merged} =
+      LockRace.race!(
+        db,
+        {fn -> Ledger.update_transaction(owner(), w.booking, move) end, row_lock()},
+        fn -> merge(w) end
+      )
+
+    target_id = w.target.id
+    assert {:ok, %Transaction{cash_account_id: ^target_id}} = moved
+    assert {:error, {:plan_changed, %{plan_digest: fresh}}} = merged
+    refute fresh == w.digest
+    assert %Transaction{cash_account_id: ^target_id} = booking(w)
+    assert Repo.get(CashAccount, w.source.id)
   end
 end

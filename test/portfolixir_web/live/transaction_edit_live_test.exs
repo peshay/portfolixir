@@ -4,8 +4,9 @@ defmodule PortfolixirWeb.TransactionEditLiveTest do
   import Phoenix.LiveViewTest
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, buy!: 3, create_security!: 1, deposit!: 3]
+    only: [add_depot: 2, base_world: 1, buy!: 3, create_security!: 1, deposit!: 3]
 
+  alias Portfolixir.Imports
   alias Portfolixir.Ledger
 
   # User story (#809; review C6 variant C; AGENTS.md → "API And MCP Coverage",
@@ -43,6 +44,17 @@ defmodule PortfolixirWeb.TransactionEditLiveTest do
       nil -> nil
       holding -> holding.quantity
     end
+  end
+
+  defp balance(cash), do: Map.fetch!(Ledger.cash_balances(), cash.id)
+
+  # The drawer's Edit on `tx`, saved with `changed` over its prefilled fields.
+  defp save_edit(conn, tx, changed) do
+    {:ok, view, _html} = live(conn, "/transactions")
+    view |> element("#tx-kebab-#{tx.id}") |> render_click()
+    view |> element("#tx-edit-#{tx.id}") |> render_click()
+    view |> form("#transaction-form", %{"transaction" => changed}) |> render_submit()
+    view
   end
 
   test "the row menu opens the booking drawer pre-filled and the save updates in place",
@@ -120,5 +132,92 @@ defmodule PortfolixirWeb.TransactionEditLiveTest do
     drawer = view |> element("#booking-drawer") |> render()
     assert drawer =~ "Record transaction"
     refute drawer =~ ~s(value="2026-01-05")
+  end
+
+  # User story (docs/handbook/transactions.md, "Recording a booking" and
+  # "Correcting a booking"):
+  # As a local portfolio maintainer who booked a trade to the wrong depot,
+  # I want its correction to move the cash with the depot, as a new booking
+  # takes the chosen depot's cash account,
+  # so that both cash balances are right without a field the drawer does not
+  # show.
+  #
+  # Acceptance criteria:
+  # - A buy of 10 at 100 moved to another depot of the portfolio books to
+  #   that depot's cash account: the first account has its 1,000 back, the
+  #   second pays them.
+  # - A depot of another portfolio is no different: the booking, its
+  #   portfolio and its cash move there.
+  # - An edit that leaves the depot as stored leaves the cash account as
+  #   stored: a row imported with another account than its depot's keeps it
+  #   when only its note changes.
+  test "a buy moved to another depot books to that depot's cash account",
+       %{conn: conn, world: world, transaction: tx} do
+    other = add_depot(world.portfolio, cash_name: "EW Cash 2", depot_name: "EW Depot 2")
+    deposit!(%{world | cash: other.cash}, "5000", ~D[2026-01-01])
+
+    view = save_edit(conn, tx, %{"securities_account_id" => to_string(other.depot.id)})
+
+    refute has_element?(view, "#booking-drawer")
+    stored = Ledger.get_transaction(tx.id)
+    assert stored.securities_account_id == other.depot.id
+    assert stored.cash_account_id == other.cash.id
+    assert Decimal.equal?(balance(world.cash), Decimal.new("10000"))
+    assert Decimal.equal?(balance(other.cash), Decimal.new("4000"))
+  end
+
+  test "a buy moved to a depot of another portfolio takes its portfolio and its cash account",
+       %{conn: conn, world: world, transaction: tx} do
+    other = base_world(name: "Edit World 2", cash_name: "EW Cash B", depot_name: "EW Depot B")
+    deposit!(other, "5000", ~D[2026-01-01])
+
+    view = save_edit(conn, tx, %{"securities_account_id" => to_string(other.depot.id)})
+
+    refute has_element?(view, "#booking-drawer")
+    stored = Ledger.get_transaction(tx.id)
+    assert stored.portfolio_id == other.portfolio.id
+    assert stored.securities_account_id == other.depot.id
+    assert stored.cash_account_id == other.cash.id
+    assert Decimal.equal?(balance(world.cash), Decimal.new("10000"))
+    assert Decimal.equal?(balance(other.cash), Decimal.new("4000"))
+  end
+
+  test "a note on an imported row paired with another account leaves the account as stored",
+       %{conn: conn, world: world} do
+    other = add_depot(world.portfolio, cash_name: "EW Cash 2", depot_name: "EW Depot 2")
+
+    # The file pays the buy on the first depot from the second one's account.
+    body =
+      Jason.encode!(%{
+        "version" => 1,
+        "transactions" => [
+          %{
+            "type" => "PURCHASE",
+            "account" => "EW Cash 2",
+            "portfolio" => "EW Depot",
+            "date" => "2026-01-16",
+            "currency" => "EUR",
+            "amount" => 100.0,
+            "shares" => 4,
+            "security" => %{"name" => "Arbolia Inc.", "currency" => "EUR"}
+          }
+        ]
+      })
+
+    {:ok, preview} = Imports.parse_portfolio_performance(body, filename: "synthetic.json")
+    assert {:ok, _result} = Imports.apply(preview, %{portfolio_id: world.portfolio.id})
+
+    assert [imported] = Enum.filter(Ledger.list_transactions(), &is_binary(&1.import_hash))
+    assert imported.securities_account_id == world.depot.id
+    assert imported.cash_account_id == other.cash.id
+
+    view = save_edit(conn, imported, %{"notes" => "paid from the second account"})
+
+    refute has_element?(view, "#booking-drawer")
+    stored = Ledger.get_transaction(imported.id)
+    assert stored.notes == "paid from the second account"
+    assert stored.securities_account_id == world.depot.id
+    assert stored.cash_account_id == other.cash.id
+    assert Decimal.equal?(balance(other.cash), Decimal.new("-100"))
   end
 end

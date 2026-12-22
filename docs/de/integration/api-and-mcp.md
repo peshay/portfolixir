@@ -3484,6 +3484,15 @@ Beispiel-Payloads für Konten:
 - `GET /api/v1/transactions/:id` liefert eine Transaktion.
 - `PATCH /api/v1/transactions/:id` aktualisiert eine Transaktion (z. B. um eine
   falsch importierte Buchung zu korrigieren); die Validierung je Art gilt weiter.
+  Ein Kauf oder Verkauf, der auf ein anderes Depot umzieht
+  (`securities_account_id`), bucht auf dessen Verrechnungskonto, wie ein neuer:
+  `cash_account_id` weglassen, denn ein anderes Konto neben dem neuen Depot
+  antwortet mit 422 auf `errors.cash_account_id` („must match the selected
+  depot“). Ein Depot eines anderen Portfolios braucht dessen `portfolio_id`
+  daneben, sonst antwortet die Änderung mit 422 auf
+  `errors.securities_account_id` („must belong to the selected portfolio“).
+  Bleibt das Depot, wie es gespeichert ist, bleibt auch das Verrechnungskonto,
+  selbst wo ein Import das Depot mit einem anderen verbunden hat.
   Eine importierte Zeile behält ihren Inhalts-Hash, und ein Saldo-Snapshot
   oder ein Split trägt nie einen (ADR-0050 §1): Wird der `type` einer
   importierten Zeile auf `balance_adjustment` oder `split` geändert, antwortet

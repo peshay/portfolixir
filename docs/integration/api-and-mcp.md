@@ -3179,7 +3179,15 @@ Example account payloads:
   flows.
 - `GET /api/v1/transactions/:id` returns one transaction.
 - `PATCH /api/v1/transactions/:id` updates a transaction (e.g. to fix a
-  mis-imported booking); the per-kind validation still applies. An imported
+  mis-imported booking); the per-kind validation still applies. A buy or a
+  sell moved to another depot (`securities_account_id`) books to that depot's
+  cash account, as a new one does: leave `cash_account_id` out, since another
+  account named beside the new depot answers 422 on `errors.cash_account_id`
+  ("must match the selected depot"). A depot of another portfolio needs its
+  `portfolio_id` beside it, or the update answers 422 on
+  `errors.securities_account_id` ("must belong to the selected portfolio").
+  While the depot stays as stored, so does the cash account, also where an
+  import paired the depot with another one. An imported
   row keeps its content hash, and a balance anchor or a split never carries
   one (ADR-0050 §1), so changing an imported row's `type` to
   `balance_adjustment` or `split` answers 422 on `errors.type`. A stored

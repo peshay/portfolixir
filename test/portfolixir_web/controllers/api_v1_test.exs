@@ -1,6 +1,9 @@
 defmodule PortfolixirWeb.ApiV1Test do
   use PortfolixirWeb.ConnCase
 
+  import Portfolixir.WorldFixtures,
+    only: [add_depot: 2, base_world: 1, buy!: 3, create_security!: 1, deposit!: 3, sell!: 3]
+
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Catalog.QuoteSync.Fake, as: QuoteSyncFake
@@ -1249,6 +1252,130 @@ defmodule PortfolixirWeb.ApiV1Test do
     deleted = conn |> api_conn() |> delete("/api/v1/transactions/#{buy.id}")
     assert response(deleted, 204) == ""
     assert Ledger.get_transaction(buy.id) == nil
+  end
+
+  # User story (docs/integration/api-and-mcp.md, `PATCH /api/v1/transactions/:id`):
+  # As the agent correcting a trade booked to the wrong depot,
+  # I want a PATCH of its depot to move its cash with it, under the checks a
+  # new trade meets,
+  # so that the shares and the cash never end up with two depots.
+  #
+  # Acceptance criteria:
+  # - A PATCH of `securities_account_id` alone moves a buy and a sell to that
+  #   depot's cash account; the answer names it and both balances follow.
+  # - A `cash_account_id` named beside the new depot that is not that depot's
+  #   answers 422 on `cash_account_id`; another portfolio's depot without its
+  #   `portfolio_id` answers 422 on `securities_account_id`. Neither writes.
+  # - With both named, the trade moves to that portfolio, depot and account.
+  # - A trade paired with another account than its depot's, as an import may
+  #   store it, keeps it under a PATCH that leaves the depot as stored, the
+  #   depot sent back unchanged included.
+  describe "a PATCH of a trade's depot" do
+    setup do
+      world = base_world(name: "Depot Move", cash_name: "Move Cash 1", depot_name: "Move Depot 1")
+      two = add_depot(world.portfolio, cash_name: "Move Cash 2", depot_name: "Move Depot 2")
+      security = create_security!(name: "Move Co", ticker: "MVE")
+      deposit!(world, "500", ~D[2026-01-01])
+      deposit!(%{world | cash: two.cash}, "500", ~D[2026-01-01])
+      buy = buy!(world, security, quantity: "4", price: "25", date: ~D[2026-01-05])
+
+      %{world: world, two: two, security: security, buy: buy}
+    end
+
+    defp cash_balances(conn, accounts) do
+      balances =
+        conn
+        |> api_conn()
+        |> get("/api/v1/cash_accounts")
+        |> json_response(200)
+        |> Map.fetch!("data")
+        |> Map.new(&{&1["id"], &1["balance"]})
+
+      Enum.map(accounts, &Map.fetch!(balances, &1.id))
+    end
+
+    defp patch_transaction(conn, id, attrs),
+      do: patch_json(conn, "/api/v1/transactions/#{id}", %{"transaction" => attrs})
+
+    test "moves a buy and a sell to that depot's cash account",
+         %{conn: conn, world: world, two: two, security: security, buy: buy} do
+      sell = sell!(world, security, quantity: "1", price: "30", date: ~D[2026-01-06])
+      assert cash_balances(conn, [world.cash, two.cash]) == ["430", "500"]
+
+      for tx <- [buy, sell] do
+        assert %{"data" => moved} =
+                 conn
+                 |> patch_transaction(tx.id, %{"securities_account_id" => two.depot.id})
+                 |> json_response(200)
+
+        assert moved["securities_account_id"] == two.depot.id
+        assert moved["cash_account_id"] == two.cash.id
+      end
+
+      assert cash_balances(conn, [world.cash, two.cash]) == ["500", "430"]
+    end
+
+    test "refuses another account than the depot's and another portfolio's depot alone",
+         %{conn: conn, world: world, two: two, buy: buy} do
+      other = base_world(name: "Move 3", cash_name: "Move Cash 3", depot_name: "Move Depot 3")
+
+      assert %{"errors" => %{"cash_account_id" => ["must match the selected depot"]}} =
+               conn
+               |> patch_transaction(buy.id, %{
+                 "securities_account_id" => two.depot.id,
+                 "cash_account_id" => world.cash.id
+               })
+               |> json_response(422)
+
+      assert %{
+               "errors" =>
+                 %{"securities_account_id" => ["must belong to the selected portfolio"]} = errors
+             } =
+               conn
+               |> patch_transaction(buy.id, %{"securities_account_id" => other.depot.id})
+               |> json_response(422)
+
+      assert Map.keys(errors) == ["securities_account_id"]
+
+      stored = Ledger.get_transaction(buy.id)
+      assert stored.securities_account_id == world.depot.id
+      assert stored.cash_account_id == world.cash.id
+      assert cash_balances(conn, [world.cash, two.cash, other.cash]) == ["400", "500", "0"]
+
+      assert %{"data" => moved} =
+               conn
+               |> patch_transaction(buy.id, %{
+                 "portfolio_id" => other.portfolio.id,
+                 "securities_account_id" => other.depot.id
+               })
+               |> json_response(200)
+
+      assert moved["portfolio_id"] == other.portfolio.id
+      assert moved["cash_account_id"] == other.cash.id
+      assert cash_balances(conn, [world.cash, two.cash, other.cash]) == ["500", "500", "-100"]
+    end
+
+    test "keeps the account of a trade paired with another one while its depot stays",
+         %{conn: conn, world: world, two: two, buy: buy} do
+      # The pairing an import may store: the first depot, the second account.
+      assert conn
+             |> patch_transaction(buy.id, %{"cash_account_id" => two.cash.id})
+             |> json_response(200)
+
+      for attrs <- [
+            %{"notes" => "paid from the second account"},
+            %{"securities_account_id" => world.depot.id, "notes" => "the depot sent back"}
+          ] do
+        assert %{"data" => kept} =
+                 conn |> patch_transaction(buy.id, attrs) |> json_response(200)
+
+        assert kept["notes"] == attrs["notes"]
+        assert kept["securities_account_id"] == world.depot.id
+        assert kept["cash_account_id"] == two.cash.id
+      end
+
+      assert cash_balances(conn, [world.cash, two.cash]) == ["500", "400"]
+    end
   end
 
   # User story:

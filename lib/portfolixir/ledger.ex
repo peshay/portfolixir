@@ -48,6 +48,12 @@ defmodule Portfolixir.Ledger do
   @no_price_point %{price: nil, price_source: nil, price_date: nil}
   @hub "EUR"
 
+  # A trade booked to a depot takes that depot's portfolio and cash account,
+  # recorded or moved there: the two refusals `create_transaction/3` and
+  # `update_transaction/3` share.
+  @other_portfolio_depot "must belong to the selected portfolio"
+  @other_depot_account "must match the selected depot"
+
   def list_transactions(opts \\ []) when is_list(opts) do
     opts[:delta]
     |> delta_or_ordered_transactions()
@@ -2184,6 +2190,13 @@ defmodule Portfolixir.Ledger do
   on that field, and a wrong split is deleted and booked again. For the same
   reason no other booking becomes a split here.
 
+  A **buy or a sell** moved to another depot books to that depot's cash
+  account, as `create_transaction/3` books a new one: its `cash_account_id`
+  is taken from the depot when `attrs` name none. Another account named
+  beside the new depot, or a depot of another portfolio than the booking's,
+  is a changeset error. While the depot stays as stored, so does the
+  account, whichever it is: an import may pair the two differently.
+
   An edit that moves the booking onto another cash account locks that
   account before the booking's row, in the cash merge's order (#1214). An
   update PostgreSQL aborts in a lock cycle all the same (40P01), or whose
@@ -2257,9 +2270,12 @@ defmodule Portfolixir.Ledger do
     # that locked row before the write (#1196).
     precondition
     |> Multi.update(:transaction, fn changes ->
-      changes
-      |> Journal.locked_row()
-      |> Transaction.changeset(attrs)
+      stored = Journal.locked_row(changes)
+      depot = trade_moved_to_depot(stored, attrs)
+
+      stored
+      |> Transaction.changeset(put_depot_cash_account(attrs, depot))
+      |> validate_moved_to_depot(depot)
       # ADR-0053, amendment of 2026-11-02 (#1371): an edit of a stored-cash
       # trade's quantity, price, fees or taxes states its cash, to the cent.
       |> StatedCash.validate(attrs)
@@ -2277,6 +2293,43 @@ defmodule Portfolixir.Ledger do
     |> transaction_write_result()
   end
 
+  # The depot an update moves a buy or a sell to, `nil` when it moves none:
+  # another kind, a depot left as `row` has it, or one that does not exist,
+  # which the foreign key refuses. The trade then follows the rule a new one
+  # does (`derive_linked_cash_account/1`): it books to that depot's cash
+  # account. With the depot left as it is the account is left too, since the
+  # importer stores the pair its file names.
+  defp trade_moved_to_depot(%Transaction{} = row, attrs) do
+    changeset = Ecto.Changeset.cast(row, attrs, [:type, :securities_account_id])
+    depot_id = Ecto.Changeset.get_change(changeset, :securities_account_id)
+
+    if is_integer(depot_id) and Ecto.Changeset.get_field(changeset, :type) in ["buy", "sell"],
+      do: Repo.get(SecuritiesAccount, depot_id)
+  end
+
+  defp put_depot_cash_account(attrs, nil), do: attrs
+
+  defp put_depot_cash_account(attrs, %SecuritiesAccount{cash_account_id: cash_account_id}) do
+    if get_attr(attrs, :cash_account_id) in [nil, ""],
+      do: put_attr(attrs, :cash_account_id, cash_account_id),
+      else: attrs
+  end
+
+  defp validate_moved_to_depot(changeset, nil), do: changeset
+
+  defp validate_moved_to_depot(changeset, %SecuritiesAccount{} = depot) do
+    cond do
+      Ecto.Changeset.get_field(changeset, :portfolio_id) != depot.portfolio_id ->
+        Ecto.Changeset.add_error(changeset, :securities_account_id, @other_portfolio_depot)
+
+      Ecto.Changeset.get_field(changeset, :cash_account_id) != depot.cash_account_id ->
+        Ecto.Changeset.add_error(changeset, :cash_account_id, @other_depot_account)
+
+      true ->
+        changeset
+    end
+  end
+
   # #1214: the cash accounts an edit moves its booking onto, read off the
   # caller's copy of the row, are key-share-locked in id order before the
   # booking's row lock: the order of the cash merge, which locks both
@@ -2286,8 +2339,10 @@ defmodule Portfolixir.Ledger do
   # A stale copy (the row moved since) misses an account the stored row does
   # not reference; the check after the row lock still locks it there
   # (`validate_cash_account_currency/1`), and the lock cycle that can close
-  # then is answered by `transact_update/1`.
+  # then is answered by `transact_update/1`. A trade moved to another depot
+  # moves onto that depot's account, named or not.
   defp lock_moved_onto(%Transaction{} = read, attrs) do
+    attrs = put_depot_cash_account(attrs, trade_moved_to_depot(read, attrs))
     referenced = [read.cash_account_id, read.counter_cash_account_id]
 
     moved_onto =
@@ -2746,12 +2801,7 @@ defmodule Portfolixir.Ledger do
   defp validate_selected_portfolio(attrs, securities_account) do
     case fetch_integer(attrs, :portfolio_id) do
       {:ok, portfolio_id} when portfolio_id != securities_account.portfolio_id ->
-        {:error,
-         invalid_transaction(
-           attrs,
-           :securities_account_id,
-           "must belong to the selected portfolio"
-         )}
+        {:error, invalid_transaction(attrs, :securities_account_id, @other_portfolio_depot)}
 
       _portfolio_ok ->
         validate_selected_cash_account(attrs, securities_account)
@@ -2761,7 +2811,7 @@ defmodule Portfolixir.Ledger do
   defp validate_selected_cash_account(attrs, securities_account) do
     case fetch_integer(attrs, :cash_account_id) do
       {:ok, cash_account_id} when cash_account_id != securities_account.cash_account_id ->
-        {:error, invalid_transaction(attrs, :cash_account_id, "must match the selected depot")}
+        {:error, invalid_transaction(attrs, :cash_account_id, @other_depot_account)}
 
       _missing_or_matching ->
         {:ok, put_attr(attrs, :cash_account_id, securities_account.cash_account_id)}

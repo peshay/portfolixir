@@ -89,7 +89,11 @@ corrects the row **in place**: no second booking is created, the derived
 holdings follow, and the change is recorded in the audit journal with the
 previous values as its before-image — the drawer says so under its title:
 "Corrects the booking in place; the derived holdings follow, and the journal
-records the change." This is the human view of a capability the API and the
+records the change." A buy or sell moved to another depot under **Books to
+depot** takes that depot's cash account with it, as a new booking does, so
+both balances follow; while the depot stays, so does the cash account the
+booking is stored with, also one an import paired with another depot. This is
+the human view of a capability the API and the
 MCP companion have had since before the two-way coverage
 rule; nothing new was added to either.
 

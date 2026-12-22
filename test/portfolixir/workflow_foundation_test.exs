@@ -157,6 +157,67 @@ defmodule Portfolixir.WorkflowFoundationTest do
       assert Decimal.equal?(quantity, Decimal.new("1.75"))
     end
 
+    # User story (E25 S6, F49: an update starts from the row as stored):
+    # As the operator saving an edit opened before another writer changed the
+    # same trade,
+    # I want the depot's change judged against the trade as it is stored now,
+    # so that my older copy never moves its cash.
+    #
+    # Acceptance criteria:
+    # - A trade moved to the depot and paired with another account since the
+    #   caller read it keeps that account when the caller names the depot:
+    #   the depot is the stored one, so nothing moves.
+    test "an edit built from an earlier read judges the depot by the stored trade" do
+      owner = Portfolixir.Actor.owner_ui()
+      {portfolio, security, cash_account, depot} = create_minimal_trade_setup("Read")
+
+      {:ok, other_cash} =
+        Portfolios.create_cash_account(owner, %{
+          portfolio_id: portfolio.id,
+          name: "Read Cash 2",
+          currency_code: "EUR"
+        })
+
+      {:ok, other_depot} =
+        Portfolios.create_securities_account(owner, %{
+          portfolio_id: portfolio.id,
+          cash_account_id: other_cash.id,
+          name: "Read Depot 2"
+        })
+
+      {:ok, read} =
+        Ledger.create_transaction(owner, %{
+          portfolio_id: portfolio.id,
+          securities_account_id: depot.id,
+          security_id: security.id,
+          type: "buy",
+          date: ~D[2026-03-04],
+          quantity: Decimal.new("4"),
+          price: Decimal.new("25.00"),
+          currency_code: "EUR"
+        })
+
+      move = %{securities_account_id: other_depot.id}
+      assert {:ok, moved} = Ledger.update_transaction(owner, read, move)
+      assert moved.cash_account_id == other_cash.id
+
+      assert {:ok, paired} =
+               Ledger.update_transaction(owner, moved, %{cash_account_id: cash_account.id})
+
+      assert paired.cash_account_id == cash_account.id
+
+      assert {:ok, saved} =
+               Ledger.update_transaction(
+                 owner,
+                 read,
+                 Map.put(move, :notes, "from the first read")
+               )
+
+      assert saved.notes == "from the first read"
+      assert saved.securities_account_id == other_depot.id
+      assert saved.cash_account_id == cash_account.id
+    end
+
     # User story:
     # As a local portfolio maintainer,
     # I want the ledger to accept only the known Portfolio Performance

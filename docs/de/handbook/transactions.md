@@ -94,7 +94,11 @@ zweite Buchung, die abgeleiteten Bestände folgen, und die Änderung wird mit
 den vorherigen Werten im Audit-Journal festgehalten — die Schublade sagt es
 unter ihrem Titel: „Korrigiert die Buchung an Ort und Stelle; die
 abgeleiteten Bestände folgen, und das Journal hält die Änderung fest.“ (Issue
-#1074). Das ist die menschliche
+#1074). Ein Kauf oder Verkauf, der unter **Bucht auf Depot** auf ein anderes
+Depot umzieht, nimmt dessen Verrechnungskonto mit, wie eine neue Buchung,
+beide Salden folgen also; bleibt das Depot, bleibt auch das Verrechnungskonto,
+mit dem die Buchung gespeichert ist, selbst eines, das ein Import mit einem
+anderen Depot verbunden hat. Das ist die menschliche
 Sicht auf eine Fähigkeit, die API und MCP-Begleiter schon vor der
 Zwei-Wege-Regel hatten; an beiden wurde nichts ergänzt.
 
