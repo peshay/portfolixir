@@ -74,6 +74,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `defs/1`, `attributes/1`, `found?/2`, `unpipe/1` | `Portfolixir.LibSource` | A syntax tree's functions and attributes, whether it holds a node, a pipe as the call it stands for. |
 | `references/1` | `Portfolixir.SourceAliases` | The modules a source names, its aliases resolved. |
 | `read!/1`, `parse!/1`, `paths/0`, `environment/1,2`, `variables/2` | `Portfolixir.ComposeFile` | A Compose file parsed, and the environment a service gets from the variables the operator sets. |
+| `read!/0,1,2` | `Portfolixir.DevBootConfig` | The configuration a server run from source boots with, `runtime.exs` merged over `dev.exs`. |
 | `rules/0`, `block!/1`, `tokens/1`, `token!/2`, `css/0` | `Portfolixir.Stylesheet` | The rules of the stylesheet and the design tokens of a theme. |
 | `text!/1`, `section!/3`, `read!/1,2` | `Portfolixir.DocsHandbook` | A page of the documentation, or one section of it, on one line. |
 | `run/2,3` | `Portfolixir.LoweredHeapCap` | A call under a lowered heap cap. |

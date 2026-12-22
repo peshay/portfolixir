@@ -5,6 +5,8 @@ defmodule PortfolixirWeb.DevEndpointConfigurationTest do
 
   import Plug.Conn, only: [put_req_header: 3]
 
+  alias Portfolixir.ComposeFile
+  alias Portfolixir.DevBootConfig
   alias Portfolixir.RuntimeConfig
 
   @endpoint_mod PortfolixirWeb.Endpoint
@@ -27,6 +29,8 @@ defmodule PortfolixirWeb.DevEndpointConfigurationTest do
   #   config/runtime.exs takes it, under :dev, from SECRET_KEY_BASE by the
   #   release's rules, or from a file generated per checkout that git does
   #   not track, and derives the LiveView salt from it.
+  # - What the endpoint boots with is read from the merged configuration, so
+  #   a value config/runtime.exs sets over config/dev.exs is the one checked.
   # - The README, SECURITY.md, llms.txt and the deployment guides say so.
   describe "debug pages" do
     test "config/dev.exs leaves them off unless the developer switch asks" do
@@ -66,8 +70,11 @@ defmodule PortfolixirWeb.DevEndpointConfigurationTest do
   end
 
   describe "the signing key" do
-    test "no configuration file gives the development endpoint one" do
-      dev = dev_endpoint(%{})
+    test "config/dev.exs gives the development endpoint none" do
+      dev =
+        "config/dev.exs"
+        |> Config.Reader.read!(env: :dev, target: :host)
+        |> get_in([:portfolixir, @endpoint_mod])
 
       refute Keyword.has_key?(dev, :secret_key_base)
       refute Keyword.has_key?(dev, :live_view)
@@ -80,8 +87,27 @@ defmodule PortfolixirWeb.DevEndpointConfigurationTest do
       end
     end
 
+    test "a server started without SECRET_KEY_BASE signs with its own checkout's generated key" do
+      keys =
+        for unset <- [nil, "", "  "], _checkout <- 1..2 do
+          checkout = tmp_dir!()
+          endpoint = DevBootConfig.read!(%{"SECRET_KEY_BASE" => unset}, checkout)[@endpoint_mod]
+          stored = File.read!(Path.join(checkout, RuntimeConfig.dev_secret_key_base_path()))
+
+          assert endpoint[:secret_key_base] == String.trim(stored)
+
+          assert endpoint[:live_view] == [
+                   signing_salt: RuntimeConfig.derived_salt(String.trim(stored), "live_view")
+                 ]
+
+          endpoint[:secret_key_base]
+        end
+
+      assert keys == Enum.uniq(keys), "two checkouts sign with one key"
+    end
+
     test "config/runtime.exs takes it under :dev from SECRET_KEY_BASE, by the release's rules" do
-      endpoint = runtime_dev_endpoint(%{"SECRET_KEY_BASE" => @sound_key})
+      endpoint = dev_endpoint(%{"SECRET_KEY_BASE" => @sound_key})
 
       assert endpoint[:secret_key_base] == @sound_key
 
@@ -95,12 +121,9 @@ defmodule PortfolixirWeb.DevEndpointConfigurationTest do
             "dev_secret_key_base_which_should_be_changed_in_production_and_is_long_enough_for_sessions"
           ] do
         assert_raise ArgumentError, ~r/SECRET_KEY_BASE/, fn ->
-          runtime_dev_endpoint(%{"SECRET_KEY_BASE" => refused})
+          dev_endpoint(%{"SECRET_KEY_BASE" => refused})
         end
       end
-
-      assert File.read!("config/runtime.exs") =~
-               ~s{RuntimeConfig.dev_secret_key_base!(System.get_env("SECRET_KEY_BASE"))}
     end
 
     test "without SECRET_KEY_BASE it is generated once per checkout, for its owner only" do
@@ -151,6 +174,64 @@ defmodule PortfolixirWeb.DevEndpointConfigurationTest do
     end
   end
 
+  # User story (security review 2026-11, N-01):
+  # As an operator who starts a Compose stack,
+  # I want every key, token and password it runs with to come from me,
+  # so that none of them stands in the public repository.
+  #
+  # Acceptance criteria, read from both parsed Compose files:
+  # - A variable or build argument named as a key, token, password or secret
+  #   holds the one value the operator sets, whole; without it the variable
+  #   is empty, or Compose refuses to start. The same holds for the password
+  #   in an address such as DATABASE_URL.
+  # - No service reads its variables from a file the repository could hold.
+  # - A public value is listed in @public_secrets with its reason, and
+  #   still is one.
+  describe "the secrets a Compose stack runs with" do
+    @public_secrets %{
+      {"docker-compose.dev.yml", "db", "POSTGRES_PASSWORD"} =>
+        "the development database's password, published on loopback only (SECURITY.md)"
+    }
+
+    test "come from the operator, in both files" do
+      stated =
+        for path <- ComposeFile.paths(),
+            {service, name} <- stated_secrets(ComposeFile.read!(path)),
+            do: {path, service, name}
+
+      assert Enum.sort(stated) == Enum.sort(Map.keys(@public_secrets))
+    end
+
+    test "are found where the file states one, however it is spelled" do
+      for {name, service} <- [
+            {"KEY_BASE", ~S(environment: {KEY_BASE: "k7Qmk7Qmk7Qm"})},
+            {"SECRET_KEY_BASE", ~S(environment: {SECRET_KEY_BASE: "${SECRET_KEY_BASE:-k7Qm}"})},
+            {"SECRET_KEY_BASE", ~S(environment: {SECRET_KEY_BASE: "${SECRET_KEY_BASE-k7Qm}"})},
+            {"API_TOKEN", ~S(environment: {API_TOKEN: "${API_TOKEN:-${OTHER:-k7Qm}}"})},
+            {"API_TOKEN", ~S(environment: {API_TOKEN: "${API_TOKEN:+k7Qm}"})},
+            {"API_TOKENS", ~S(environment: {API_TOKENS: "script=k7Qm,${API_TOKENS:-}"})},
+            {"UI_PASSWORD", ~S(environment: ["UI_PASSWORD=k7Qm"])},
+            {"SIGNING_SALT", "environment: {SIGNING_SALT: 12345678}"},
+            {"DATABASE_URL", ~S(environment: {DATABASE_URL: "postgres://app:k7Qm@db/app"})},
+            {"RELEASE_COOKIE", ~S(build: {context: ".", args: {RELEASE_COOKIE: "k7Qm"}})},
+            {"env_file", "env_file: docker/shared.env"}
+          ] do
+        assert stated_secrets(compose_app(service)) == [{"app", name}], service
+      end
+
+      for service <- [
+            ~S(environment: {SECRET_KEY_BASE: "${SECRET_KEY_BASE:?set it in .env}"}),
+            ~S(environment: {UI_PASSWORD: "${UI_PASSWORD:-}", API_TOKEN: "$API_TOKEN"}),
+            ~S(environment: [API_TOKEN]),
+            ~S(environment: {DATABASE_URL: "postgres://app:${DB_PASSWORD:?set it}@db/app"}),
+            ~S(environment: {PHX_HOST: "${PHX_HOST:-localhost}", API_PRINCIPAL: mcp}),
+            "env_file: .env"
+          ] do
+        assert stated_secrets(compose_app(service)) == [], service
+      end
+    end
+  end
+
   test "the documents say what the development configuration signs with and serves" do
     flat = fn path -> path |> File.read!() |> String.replace(~r/\s+/, " ") end
 
@@ -192,41 +273,60 @@ defmodule PortfolixirWeb.DevEndpointConfigurationTest do
     dir
   end
 
-  # What config/dev.exs evaluates to for the endpoint under the given
-  # environment (nil unsets a variable); the environment is restored.
+  # What a server run from source gives the endpoint under the given
+  # environment (nil unsets a variable).
   defp dev_endpoint(env) do
-    with_env(Map.put_new(env, @switch, nil), fn ->
-      "config/dev.exs"
-      |> Config.Reader.read!(env: :dev, target: :host)
-      |> Keyword.fetch!(:portfolixir)
-      |> Keyword.fetch!(@endpoint_mod)
-    end)
+    %{@switch => nil, "SECRET_KEY_BASE" => @sound_key}
+    |> Map.merge(env)
+    |> DevBootConfig.read!()
+    |> Keyword.fetch!(@endpoint_mod)
   end
 
-  defp runtime_dev_endpoint(env) do
-    with_env(env, fn ->
-      "config/runtime.exs"
-      |> Config.Reader.read!(env: :dev, target: :host)
-      |> Keyword.fetch!(:portfolixir)
-      |> Keyword.fetch!(@endpoint_mod)
-    end)
+  defp compose_app(service),
+    do: ComposeFile.parse!("services:\n  app:\n    " <> service)
+
+  @secret_name ~r/(^|_)(KEYS?|TOKENS?|SALT|COOKIE)(_|$)|PASSWORD|PASSPHRASE|SECRET|CREDENTIAL/
+
+  # The secrets a parsed Compose file states itself, as `{service, variable}`:
+  # each is evaluated once with nothing set by the operator, where it must be
+  # empty or refused, and once with every variable set, where it must be one
+  # of them, whole.
+  defp stated_secrets(compose) do
+    for {service, spec} <- compose["services"], name <- stated_by(spec), do: {service, name}
   end
 
-  defp with_env(env, fun) do
-    saved = for {name, _value} <- env, do: {name, System.get_env(name)}
+  defp stated_by(spec) do
+    build = if is_map(spec["build"]), do: spec["build"]["args"]
+    files = spec["env_file"] |> List.wrap() |> Enum.reject(&(&1 == ".env"))
 
-    try do
-      for {name, value} <- env do
-        if value, do: System.put_env(name, value), else: System.delete_env(name)
-      end
+    named =
+      for part <- [spec["environment"], build],
+          set = ComposeFile.variables(part, &"<#{&1}>"),
+          {name, unset} <- ComposeFile.variables(part, %{}),
+          not operators?(secret(name, unset), secret(name, set[name])),
+          do: name
 
-      fun.()
-    after
-      for {name, value} <- saved do
-        if value, do: System.put_env(name, value), else: System.delete_env(name)
+    named ++ if(files == [], do: [], else: ["env_file"])
+  end
+
+  # The secret in a variable's value: the value of one named as a secret, the
+  # password of an address, or nothing.
+  defp secret(_name, {:required, _message}), do: nil
+  defp secret(_name, nil), do: nil
+
+  defp secret(name, value) do
+    if name =~ @secret_name do
+      value
+    else
+      case Regex.run(~r{://[^/@]*?:([^/@]*)@}, value) do
+        [_address, password] -> password
+        nil -> nil
       end
     end
   end
+
+  defp operators?(unset, set),
+    do: unset in [nil, ""] and (is_nil(set) or set =~ ~r/\A(<\w+>)?\z/)
 
   # An endpoint compiled the way Phoenix compiles PortfolixirWeb.Endpoint: the
   # flag is read when the module is compiled, so the probe is compiled here,
