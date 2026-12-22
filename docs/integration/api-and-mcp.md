@@ -4243,7 +4243,9 @@ Example account payloads:
   `errors.target_weight` (issue #1143). Targets need not sum to
   `1`. Only the supplied categories are
   changed. A category from another tree returns `422 Unprocessable Entity`, and an
-  unknown classification returns `404 Not Found`. A batch names each category
+  unknown classification returns `404 Not Found`. An entry whose `category_id`
+  is missing or no id, with a `security_id` or without, answers `422` on
+  `errors.category_id` and writes nothing. A batch names each category
   row once and carries at most one row per category and one per security
   assigned in the classification, and never more than `10000` rows; a repeated
   category row or a larger batch answers `422` (`errors.detail` naming the

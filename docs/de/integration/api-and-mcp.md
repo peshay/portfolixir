@@ -4648,7 +4648,9 @@ Beispiel-Payloads für Konten:
   `{"category_id": id, "security_id": id}`, mit `security_id` `null` bei einer
   Kategoriezeile, neben `errors.target_weight` (Issue #1143). Ziele müssen sich nicht zu `1` summieren. Nur die übergebenen Kategorien werden geändert.
   Eine Kategorie aus einem anderen Baum liefert `422 Unprocessable Entity`, und
-  eine unbekannte Klassifizierung liefert `404 Not Found`. Ein Stapel nennt jede
+  eine unbekannte Klassifizierung liefert `404 Not Found`. Ein Eintrag, dessen
+  `category_id` fehlt oder keine id ist, mit oder ohne `security_id`, liefert
+  `422` auf `errors.category_id` und schreibt nichts. Ein Stapel nennt jede
   Kategoriezeile einmal und trägt höchstens eine Zeile je Kategorie und eine je
   in der Klassifizierung zugeordnetem Wertpapier, nie mehr als `10000` Zeilen;
   eine wiederholte Kategoriezeile oder ein größerer Stapel liefert `422`

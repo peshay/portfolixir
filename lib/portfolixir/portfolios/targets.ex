@@ -458,7 +458,9 @@ defmodule Portfolixir.Portfolios.Targets do
   security_id}}` (a second position row for one security), `{:error,
   :plan_mismatch}` (a `plan:` that does not belong to the addressed
   portfolio/classification), `{:error, :plan_archived}` (a `plan:` that names
-  an archived version, `writable_plan/1`), or `{:error, %Ecto.Changeset{}}`.
+  an archived version, `writable_plan/1`), or `{:error, %Ecto.Changeset{}}` (a
+  refused weight, or a category or position entry without a readable
+  `category_id`).
   """
   def set_targets(%Actor{} = actor, portfolio_id, classification_id, entries, opts \\ [])
       when is_integer(portfolio_id) and is_integer(classification_id) and is_list(entries) do
@@ -754,13 +756,16 @@ defmodule Portfolixir.Portfolios.Targets do
   # whose security already carries a position row under a DIFFERENT category of
   # the same plan is rejected; the same (category, security) pair stays a
   # legitimate upsert. Runs inside the batch transaction, after the plan is
-  # resolved (in-batch duplicates are rejected earlier, before any write).
+  # resolved (in-batch duplicates are rejected earlier, before any write). An
+  # entry without a readable category id is left for the changeset to refuse.
   defp ensure_single_position_per_security(plan_id, entries) do
     pairs =
       for entry <- entries,
           sid = normalize_id(entry["security_id"] || entry[:security_id]),
           not is_nil(sid),
-          do: {sid, normalize_id(entry["category_id"] || entry[:category_id])}
+          cid = normalize_id(entry["category_id"] || entry[:category_id]),
+          not is_nil(cid),
+          do: {sid, cid}
 
     if pairs == [] do
       :ok
@@ -1634,6 +1639,8 @@ defmodule Portfolixir.Portfolios.Targets do
   # or otherwise foreign security is rejected, so a position target can never be
   # filed against a category the security is not in. Category-only entries (no
   # `security_id`) skip this check entirely, keeping the legacy behaviour intact.
+  # An entry without a readable category id names no pair to check: the
+  # changeset refuses it on `category_id`, as it refuses a category row's.
   defp ensure_positions(classification_id, entries) do
     position_entries = Enum.filter(entries, &position_entry?/1)
 
@@ -1651,12 +1658,13 @@ defmodule Portfolixir.Portfolios.Targets do
           security_id = normalize_id(entry["security_id"] || entry[:security_id])
           category_id = normalize_id(entry["category_id"] || entry[:category_id])
 
-          if position_under_category?(
-               security_id,
-               category_id,
-               security_categories,
-               ancestor_sets
-             ) do
+          if is_nil(category_id) or
+               position_under_category?(
+                 security_id,
+                 category_id,
+                 security_categories,
+                 ancestor_sets
+               ) do
             {:cont, :ok}
           else
             {:halt, {:error, {:security_category_mismatch, security_id, category_id}}}
