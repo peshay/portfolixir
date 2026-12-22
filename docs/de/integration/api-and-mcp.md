@@ -3407,7 +3407,11 @@ Beispiel-Payloads für Konten:
   `cash_transfer`, `inbound_delivery`, `outbound_delivery` und
   `security_transfer` (`balance_adjustment` wird über den dedizierten
   Kontostand-Snapshot-Endpunkt geschrieben, `split` über die Split-Routen
-  weiter unten). Buchungssemantik, die man vor dem ersten Schreiben
+  weiter unten). Ein Kauf oder Verkauf bucht auf das Verrechnungskonto seines
+  Depots: `cash_account_id` weglassen (`null` und `""` gelten als weggelassen).
+  Ein anderes Konto antwortet mit 422 auf `errors.cash_account_id` („must match
+  the selected depot“), ebenso ein Wert, der keine ID ist („is invalid“);
+  gebucht wird nichts. Buchungssemantik, die man vor dem ersten Schreiben
   kennen sollte: `gross_amount` einer Dividende ist der NETTO-Geldzufluss auf dem
   Konto — einbehaltene Steuern gehören in `taxes`, der Einnahmenbericht
   rekonstruiert brutto als netto plus einbehaltene Steuer. Eine ohne `price`

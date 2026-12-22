@@ -3112,6 +3112,10 @@ Example account payloads:
   `inbound_delivery`, `outbound_delivery` and `security_transfer`
   (`balance_adjustment` is written through the dedicated balance-snapshot
   endpoint, `split` through the split routes below).
+  A buy or a sell books to its depot's cash account: leave `cash_account_id`
+  out (`null` and `""` count as left out). Another account answers 422 on
+  `errors.cash_account_id` ("must match the selected depot"), and so does a
+  value that is no id ("is invalid"); nothing is booked.
   Booking semantics worth knowing before the first write: a dividend's
   `gross_amount` is the NET cash credited to the account — withheld taxes ride
   in `taxes`, and the income report reconstructs gross as net plus withheld

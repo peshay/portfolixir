@@ -1254,6 +1254,91 @@ defmodule PortfolixirWeb.ApiV1Test do
     assert Ledger.get_transaction(buy.id) == nil
   end
 
+  # User story (docs/integration/api-and-mcp.md, "Ids"):
+  # As the agent booking a trade,
+  # I want a cash account that is no id refused by name,
+  # so that a trade never books quietly on an account I did not name.
+  #
+  # Acceptance criteria:
+  # - A buy or a sell whose `cash_account_id` is text, a fraction, a boolean, a
+  #   list or an object answers 422 with "is invalid" on `cash_account_id` alone,
+  #   as a deposit with the same value does, and books nothing.
+  # - An absent, `null` or empty `cash_account_id` takes the depot's account, and
+  #   the depot's own id books as a number and as a string.
+  describe "a POST of a trade's cash account" do
+    setup do
+      world = base_world(name: "Trade Cash", cash_name: "Trade Cash 1", depot_name: "Trade Depot")
+      security = create_security!(name: "Trade Co", ticker: "TRC")
+      deposit!(world, "500", ~D[2026-01-01])
+      buy!(world, security, quantity: "4", price: "25", date: ~D[2026-01-05])
+
+      trade = %{
+        "portfolio_id" => world.portfolio.id,
+        "securities_account_id" => world.depot.id,
+        "security_id" => security.id,
+        "date" => "2026-01-06",
+        "quantity" => "1",
+        "price" => "25",
+        "currency_code" => "EUR"
+      }
+
+      %{world: world, trade: trade}
+    end
+
+    defp post_transaction(conn, attrs),
+      do: post_json(conn, "/api/v1/transactions", %{"transaction" => attrs})
+
+    test "refuses a value that is no id and books nothing",
+         %{conn: conn, world: world, trade: trade} do
+      deposit =
+        trade
+        |> Map.take(["portfolio_id", "date", "currency_code"])
+        |> Map.put("gross_amount", "9")
+
+      attempts =
+        for {type, attrs} <- [{"buy", trade}, {"sell", trade}, {"deposit", deposit}],
+            value <- ["Tagesgeld", "12abc", 1.5, true, false, ["1"], %{"id" => 1}],
+            do: {type, value, Map.merge(attrs, %{"type" => type, "cash_account_id" => value})}
+
+      answers =
+        for {type, value, attrs} <- attempts do
+          answer = post_transaction(conn, attrs)
+          {type, value, answer.status, json_response(answer, answer.status)["errors"]}
+        end
+
+      assert answers ==
+               for(
+                 {type, value, _attrs} <- attempts,
+                 do: {type, value, 422, %{"cash_account_id" => ["is invalid"]}}
+               )
+
+      assert length(Ledger.list_transactions_for_portfolio(world.portfolio.id)) == 2
+      assert cash_balances(conn, [world.cash]) == ["400"]
+    end
+
+    test "books on the depot's account when none or that account is named",
+         %{conn: conn, world: world, trade: trade} do
+      named = [
+        %{},
+        %{"cash_account_id" => nil},
+        %{"cash_account_id" => ""},
+        %{"cash_account_id" => world.cash.id},
+        %{"cash_account_id" => to_string(world.cash.id)}
+      ]
+
+      for type <- ["buy", "sell"], cash <- named do
+        assert %{"data" => booked} =
+                 conn
+                 |> post_transaction(trade |> Map.put("type", type) |> Map.merge(cash))
+                 |> json_response(201)
+
+        assert {type, cash, booked["cash_account_id"]} == {type, cash, world.cash.id}
+      end
+
+      assert cash_balances(conn, [world.cash]) == ["400"]
+    end
+  end
+
   # User story (docs/integration/api-and-mcp.md, `PATCH /api/v1/transactions/:id`):
   # As the agent correcting a trade booked to the wrong depot,
   # I want a PATCH of its depot to move its cash with it, under the checks a

@@ -2104,6 +2104,10 @@ defmodule Portfolixir.Ledger do
   its audit-journal entry commit in one transaction (ADR-0017); the table is
   guard-armed, so every ledger write is attributable.
 
+  A **buy or a sell** books to its depot's cash account: `cash_account_id` is
+  taken from the depot when `attrs` name none (absent, `nil` or `""`). Another
+  account, or a value that is no id, is a changeset error on that field.
+
   A **split** is refused here, an error on `:type`, unless the split flow
   (`Splits.book_split/2`) calls with `split_flow: true` (security review
   2026-10-12, K10): the flow's checks — the effective date, the positions, a
@@ -2813,8 +2817,10 @@ defmodule Portfolixir.Ledger do
       {:ok, cash_account_id} when cash_account_id != securities_account.cash_account_id ->
         {:error, invalid_transaction(attrs, :cash_account_id, @other_depot_account)}
 
-      _missing_or_matching ->
-        {:ok, put_attr(attrs, :cash_account_id, securities_account.cash_account_id)}
+      # The depot's account, or the value left as sent: one that is no id is
+      # the changeset's to refuse, never a reason to book on the depot's.
+      _none_matching_or_no_id ->
+        {:ok, put_depot_cash_account(attrs, securities_account)}
     end
   end
 
