@@ -202,8 +202,9 @@ fehlerhaftes Jahr.
 **Filter.** Ein Filter, den eine Abfrage nimmt, wird angewendet oder
 abgelehnt, nie übergangen. Ein optionaler ID-Filter, der keine ID ist
 (`security_id` und `securities_account_id` auf der Bestandsabfrage, wie auf
-der Transaktionsabfrage), und ein `tax_year`, das kein ganzes Jahr von `1`
-bis `9999` ist (auf `GET /api/v1/tax/statement_snapshots`,
+der Transaktionsabfrage; `classification_id` auf den Planversionen eines
+Portfolios, wie auf seinen Zielgewichten), und ein `tax_year`, das kein
+ganzes Jahr von `1` bis `9999` ist (auf `GET /api/v1/tax/statement_snapshots`,
 `GET /api/v1/tax/allowance_orders` und `GET /api/v1/tax/trim_budget`), liefern
 `422` mit dem Namen des Parameters, `{"errors": {"tax_year": ["is invalid"]}}`.
 Ein leerer Wert ist ein fehlender Filter; das Trim-Budget, das das Jahr
@@ -4780,9 +4781,10 @@ Beispiel-Payloads für Konten:
   und gelöscht, und die Zeile geht mit ihrer Ansicht, wenn die Ansicht
   gelöscht wird. Optionales
   `classification_id`
-  schränkt auf einen Baum ein; ein Wert, der keine id ist, wird ignoriert,
-  und alle Pläne werden gelistet. Nur der **aktive** Plan eines Geltungsbereichs
-  steuert die Allokation.
+  schränkt auf einen Baum ein; eines, das keine ID ist, liefert `422`
+  (`{"classification_id": ["is invalid"]}`), wie auf der Abfrage der
+  Zielgewichte, und ein leeres listet alle Pläne. Nur der **aktive** Plan
+  eines Geltungsbereichs steuert die Allokation.
 - `POST /api/v1/plans/:id/duplicate` kopiert eine Planversion (ihre Kategorie- und
   Positionsziele, kein Cash-Ziel) in einen neuen **Entwurf** desselben
   Geltungsbereichs und liefert ihn mit `201 Created`. Ein optionaler Body
