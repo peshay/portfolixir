@@ -301,6 +301,73 @@ defmodule Portfolixir.Invariants.ScopeB3DependencyClassesTest do
     end
   end
 
+  # User story (PRD NFR-5):
+  # As an operator who backs up and restores one PostgreSQL database,
+  # I want it to stay the only store the instance keeps records in,
+  # so that a dump holds them all and no second service has to run beside it.
+  #
+  # Acceptance criteria:
+  # - No package of either tree, direct or transitive, belongs to a class of
+  #   @stores: a client of another database, cache server or search index, or
+  #   a database that runs inside the application.
+  # - In mix.lock only Ecto's SQL layer and the PostgreSQL driver build on
+  #   db_connection, the library a database driver of any name builds on.
+  # - The deployment's services are ci_test's "the deployment's three
+  #   services restart by themselves".
+  describe "PostgreSQL is the only store" do
+    @stores [
+      %{
+        category: "another database",
+        words: ~w(tds riak scylla xandra dynamo),
+        stems:
+          ~w(mysql myxql mariadb mariaex mongo cassandra couchdb couchbase dynamodb clickhouse
+             influx neo4j arangodb surrealdb firestore)
+      },
+      %{
+        category: "a cache server or a search index",
+        words: ~w(elastix meili),
+        stems: ~w(redis redix valkey memcache elasticsearch opensearch meilisearch typesense)
+      },
+      %{
+        category: "a database inside the application",
+        words: ~w(khepri),
+        stems: ~w(sqlite sqlean rocksdb leveldb lmdb cubdb duckdb mnesia)
+      }
+    ]
+
+    test "no locked package of either tree is another store" do
+      locked =
+        hex_packages(File.read!("mix.lock")) ++
+          npm_packages(File.read!("mcp-server/package-lock.json"))
+
+      assert classify(locked, @stores) == []
+      assert database_drivers(File.read!("mix.lock")) == ["ecto_sql", "postgrex"]
+    end
+
+    test "another store is found by its name or by what it builds on, neighbours are not" do
+      lock = ~S"""
+      %{
+        "redix": {:hex, :redix, "1.5.2", "abc", [:mix], [{:castore, "~> 1.0", [hex: :castore, repo: "hexpm", optional: true]}], "hexpm", "def"},
+        "ecto_sqlite3": {:hex, :ecto_sqlite3, "0.18.0", "abc", [:mix], [], "hexpm", "def"},
+        "postgrex": {:hex, :postgrex, "0.19.0", "abc", [:mix], [{:db_connection, "~> 2.1", [hex: :db_connection, repo: "hexpm", optional: false]}], "hexpm", "def"},
+        "ch": {:hex, :ch, "0.3.0", "abc", [:mix], [{:db_connection, "~> 2.0", [hex: :db_connection, repo: "hexpm", optional: false]}], "hexpm", "def"},
+        "telemetry": {:hex, :telemetry, "1.3.0", "abc", [:rebar3], [], "hexpm", "def"}
+      }
+      """
+
+      caught = for {package, _store} <- lock |> hex_packages() |> classify(@stores), do: package
+      assert Enum.sort(caught) == ["ecto_sqlite3", "redix"]
+      assert database_drivers(lock) == ["ch", "postgrex"]
+
+      for package <- ~w(eredis myxql mongodb_driver cubdb ioredis better-sqlite3 @redis/client
+                @elastic/elasticsearch memcachex),
+          do: assert([{^package, _store} | _] = classify([package], @stores), package)
+
+      for package <- ~w(postgrex ecto_sql decimal lazy_html express statuses),
+          do: assert(classify([package], @stores) == [], package)
+    end
+  end
+
   # User story (Sprint 27 N1; the plan's D-7):
   # As the operator who reads decisions rather than code,
   # I want every package taken for a gated capability an ADR opened listed
@@ -414,8 +481,8 @@ defmodule Portfolixir.Invariants.ScopeB3DependencyClassesTest do
   # --- matcher -------------------------------------------------------------
 
   # `[{package, %{class:, gate:, category:}}]` for every package of a class.
-  defp classify(packages) do
-    for package <- packages, class <- @classes, member?(package, class), do: {package, class}
+  defp classify(packages, classes \\ @classes) do
+    for package <- packages, class <- classes, member?(package, class), do: {package, class}
   end
 
   # The gate a class backs first, and any other it backs as well.
@@ -436,15 +503,31 @@ defmodule Portfolixir.Invariants.ScopeB3DependencyClassesTest do
   # and the Hex package name when it differs (a renamed dep) or the repository
   # name of a git dep.
   defp hex_packages(lock_source) do
+    lock_source
+    |> lock_entries()
+    |> Enum.flat_map(fn {key, spec} -> [key | spec_names(spec)] end)
+    |> Enum.uniq()
+  end
+
+  defp lock_entries(lock_source) do
     {:%{}, _, pairs} =
       Code.string_to_quoted!(lock_source,
         emit_warnings: false,
         static_atoms_encoder: fn token, _meta -> {:ok, token} end
       )
 
-    pairs
-    |> Enum.flat_map(fn {key, {:{}, _, spec}} -> [key | spec_names(spec)] end)
-    |> Enum.uniq()
+    Enum.map(pairs, fn {key, {:{}, _, spec}} -> {key, spec} end)
+  end
+
+  # The locked Hex packages that depend on db_connection, by name.
+  defp database_drivers(lock_source) do
+    drivers =
+      for {key, ["hex", _package, _version, _checksum, _managers, dependencies | _]} <-
+            lock_entries(lock_source),
+          Enum.any?(dependencies, &match?({:{}, _, ["db_connection" | _]}, &1)),
+          do: key
+
+    Enum.sort(drivers)
   end
 
   defp spec_names(["hex", package | _]) when is_binary(package), do: [package]
