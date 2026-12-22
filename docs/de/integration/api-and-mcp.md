@@ -3524,7 +3524,11 @@ Beispiel-Payloads für Konten:
   Währung die seines Verrechnungskontos und seines Wertpapiers ist —,
   fällt ebenfalls unter die Regel: Der Betrag, den sie behält oder angibt,
   muss zu seinen Zahlen passen, auch wenn sich keine Zahl ändert (der
-  Abschluss von Sprint 35). Eine Änderung von
+  Abschluss von Sprint 35). Dasselbe gilt für eine Änderung, die eine andere
+  Buchungsart zu einem solchen Kauf oder Verkauf macht: Eine Dividende mit
+  einem Betrag von 100,00, die zu einem Kauf von 10 zu 81,00 wird, antwortet
+  mit 422 auf `errors.gross_amount` und nennt 810,00, bis die Änderung einen
+  passenden Betrag angibt. Eine Änderung von
   `quantity`, `price`, `fees` oder `taxes` oder des `type` zwischen Kauf
   und Verkauf muss auch `gross_amount` angeben,
   sonst antwortet die API mit 422 auf `errors.gross_amount` ("is required

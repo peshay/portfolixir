@@ -3214,7 +3214,10 @@ Example account payloads:
   currency — a new `security_id` or `currency_code` that makes its
   currency its cash account's and its security's — falls under the rule
   too: the cash it keeps or states must agree with its figures, even when
-  no figure changes (Sprint 35's closing act). An update that changes its `quantity`, `price`, `fees` or
+  no figure changes (Sprint 35's closing act). So does an update that turns
+  another kind into such a buy or sell: a dividend with a cash of 100.00
+  patched to a buy of 10 at 81.00 answers 422 on `errors.gross_amount` naming
+  810.00, until the update states a cash that agrees. An update that changes its `quantity`, `price`, `fees` or
   `taxes`, or its `type` between buy and sell, must state `gross_amount` too, or it answers 422 on `errors.gross_amount`
   ("is required when quantity, price, fees, taxes or buy/sell change on a
   booking that stores its cash"); the stated cash must agree with quantity × price

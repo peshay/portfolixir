@@ -24,6 +24,9 @@ defmodule Portfolixir.Ledger.StatedCash do
     * an update that states a cash alone, different from the stored one,
       is checked against the stored figures the same way: the row keeps
       the relation on every write (the amendment's point 1);
+    * an update that turns another kind (a dividend, a delivery) into a buy
+      or a sell brings it under the relation in the same write: the cash it
+      keeps or states must agree with the trade's figures;
     * an update that states the cash null or blank, changing none of the
       figures, is refused on `gross_amount` ("can't be blank"): clearing
       the broker's cash would have the cash projection re-derive it;
@@ -232,13 +235,14 @@ defmodule Portfolixir.Ledger.StatedCash do
   exemption for a trade booked in one currency (#1493, N-05). An update
   that turns a cross-currency trade with its legs into one booked in one
   currency is checked in the same write: its kept or stated cash against
-  the new figures, a figure changed or not (Sprint 35's closing act).
+  the new figures, a figure changed or not (Sprint 35's closing act). So is
+  one that turns another kind into a buy or a sell the rule covers.
   """
   @spec validate(Ecto.Changeset.t(), map()) :: Ecto.Changeset.t()
   def validate(%Ecto.Changeset{data: %Transaction{} = stored} = changeset, attrs)
       when is_map(attrs) do
     cond do
-      entered?(stored, changeset) ->
+      entered?(stored, changeset) or retyped?(stored, changeset) ->
         check_kept(changeset)
 
       not (applies?(stored) and covered?(changeset)) ->
@@ -301,6 +305,16 @@ defmodule Portfolixir.Ledger.StatedCash do
   end
 
   # --- S35 closing act end ---
+
+  # Another kind that becomes a buy or a sell: a dividend's credit or a
+  # delivery's amount says nothing of what the trade cost, so the cash the
+  # row stores after the update, kept or stated, must agree with its figures.
+  # A cross-currency trade with its legs is the settlement guard's, whose
+  # triggers name the type; without a cash the ledger books the figures.
+  defp retyped?(%Transaction{type: type}, changeset) do
+    type not in @trade_types and get_field(changeset, :type) in @trade_types and
+      not is_nil(get_field(changeset, :gross_amount)) and covered?(changeset)
+  end
 
   # A cash stated null or blank, no figure changed, on a row that stays a
   # buy or a sell: the stored cash is the broker's, so clearing it would let

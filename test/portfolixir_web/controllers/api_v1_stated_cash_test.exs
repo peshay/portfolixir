@@ -502,4 +502,107 @@ defmodule PortfolixirWeb.ApiV1StatedCashTest do
   end
 
   # --- S35 closing act end ---
+
+  # User story:
+  # As the operator whose agent corrects a booking of the wrong kind over the
+  # API (and over MCP, whose portfolixir.transactions.update sends this
+  # PATCH),
+  # I want a dividend or a delivery turned into a buy to be refused while
+  # its cash misses the buy's figures,
+  # so that the cash balance and the open lot read one cost for the trade
+  # the PATCH makes of it.
+  #
+  # Acceptance criteria (ADR-0053, amendment of 2026-11-02, point 1):
+  # - A EUR dividend with a cash of 100.00: a PATCH to a buy of 10 at 81.00
+  #   answers 422 on gross_amount naming 810.00, with or without the 100.00
+  #   stated; the row and the balance (100) stay as they were and no lot
+  #   opens. With gross_amount 810.00 it is stored: the balance reads -810,
+  #   the open lot 810.00.
+  # - A delivery of 10 at 80.00 with a gross_amount of 500.00: a PATCH to a
+  #   buy answers 422 naming 800.00, and nothing moves.
+  # - A cross-currency dividend that becomes a buy with its legs is the
+  #   settlement guard's: its cash is related to its settlement, not to
+  #   quantity × price.
+  test "a dividend or a delivery turned into a buy states a cash its figures give",
+       %{conn: conn} do
+    world = base_world(name: "Retyped", cash_name: "RT Cash", depot_name: "RT Depot")
+    security = create_security!(name: "Retyped Co", ticker: "RTC", currency: "EUR")
+    dividend = book!(world, security, %{type: "dividend", gross_amount: "100.00"})
+    stored = figures(dividend.id)
+    as_buy = %{"type" => "buy", "quantity" => "10", "price" => "81.00"}
+
+    for attrs <- [as_buy, Map.put(as_buy, "gross_amount", "100.00")] do
+      assert %{"errors" => %{"gross_amount" => [mismatch]}} =
+               conn |> patch_tx(dividend.id, attrs) |> json_response(422)
+
+      assert mismatch == "does not match quantity × price, fees and taxes — expected 810.00"
+    end
+
+    assert figures(dividend.id) == stored
+    assert cash_balance(conn, world.cash.id) == "100"
+    assert trades(conn, security.id)["open_lots"] == []
+
+    assert %{"data" => %{"type" => "buy", "gross_amount" => "810"}} =
+             conn
+             |> patch_tx(dividend.id, Map.put(as_buy, "gross_amount", "810.00"))
+             |> json_response(200)
+
+    assert cash_balance(conn, world.cash.id) == "-810"
+    assert [open] = Ledger.list_trades_for_security(security.id).open_lots
+    assert Decimal.equal?(TradeMatcher.lot_cost(open), Decimal.new("810.00"))
+
+    delivery =
+      book!(world, security, %{
+        type: "inbound_delivery",
+        quantity: "10",
+        price: "80.00",
+        gross_amount: "500.00"
+      })
+
+    stored = figures(delivery.id)
+
+    assert %{"errors" => %{"gross_amount" => [delivered]}} =
+             conn |> patch_tx(delivery.id, %{"type" => "buy"}) |> json_response(422)
+
+    assert delivered == "does not match quantity × price, fees and taxes — expected 800.00"
+    assert figures(delivery.id) == stored
+    assert cash_balance(conn, world.cash.id) == "-810"
+
+    usd = create_security!(name: "Retyped Inc.", ticker: "RTI", currency: "USD")
+    abroad = book!(world, usd, %{type: "dividend", gross_amount: "806.00"})
+
+    assert %{"data" => %{"type" => "buy", "gross_amount" => "806"}} =
+             conn
+             |> patch_tx(abroad.id, %{
+               "type" => "buy",
+               "quantity" => "10",
+               "price" => "82.00",
+               "fees" => "5.00",
+               "taxes" => "1.00",
+               "settlement_amount" => "800.00",
+               "security_amount" => "880.00"
+             })
+             |> json_response(200)
+  end
+
+  # A EUR booking of `security` on the world's depot, dated as the buys.
+  defp book!(world, security, fields) do
+    {:ok, booking} =
+      Ledger.create_transaction(
+        Actor.owner_ui(),
+        Map.merge(
+          %{
+            portfolio_id: world.portfolio.id,
+            securities_account_id: world.depot.id,
+            cash_account_id: world.cash.id,
+            security_id: security.id,
+            date: ~D[2026-04-15],
+            currency_code: "EUR"
+          },
+          fields
+        )
+      )
+
+    booking
+  end
 end
