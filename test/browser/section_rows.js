@@ -32,9 +32,10 @@
 // pins to the scroller's right edge; a row has no scroller and no seam).
 // On the same pages every head cell of a row-form table is still in the
 // page's accessibility tree (no `display: none`, no `visibility: hidden`),
-// and one that holds a control is seen. Mode "seams_attack" draws an inset
-// line left of every lead, drops the plain heads and hides the strips from
-// sight; each must be named.
+// and one that holds a control is seen; each of the three values of
+// `data-rows` has a rule of its own, and the walk says which it read. Mode
+// "seams_attack" draws an inset line left of every lead, drops the plain
+// heads and hides the strips from sight; each must be named.
 //
 // Mode "category" (finding 4): the flat worklist of „Allokation & Ziele“
 // where its table is a table, at 700 and 834 px, in the page's Inter and
@@ -296,6 +297,7 @@ function headCells(page) {
         const clipped = [th, th.closest("thead")].some((el) => getComputedStyle(el).clip !== "auto");
         heads.push({
           tile: table.closest(".dashboard-widget").id,
+          rows: table.dataset.rows,
           text: th.textContent.trim().split("\n")[0],
           read: th.checkVisibility({ visibilityProperty: true }),
           control: control !== null,
@@ -309,7 +311,7 @@ function headCells(page) {
 
 async function seams(browser, { attack = false } = {}) {
   const errors = [];
-  const measured = { cells: 0, heads: 0, controls: 0 };
+  const measured = { cells: 0, heads: 0, controls: 0, rows: [] };
   const ctx = await browser.newContext({ viewport: PHONE, locale: "de-DE", hasTouch: true, isMobile: true });
   const page = await ctx.newPage();
   for (const entry of entries) {
@@ -327,7 +329,8 @@ async function seams(browser, { attack = false } = {}) {
     for (const h of await headCells(page)) {
       measured.heads += 1;
       if (h.control) measured.controls += 1;
-      if (!h.read) errors.push(label + " 393 px: #" + h.tile + "'s head „" + h.text + "“ is gone for a screen reader");
+      if (!measured.rows.includes(h.rows)) measured.rows.push(h.rows);
+      if (!h.read) errors.push(label + " 393 px: #" + h.tile + "'s head „" + h.text + "“ (data-rows=\"" + h.rows + "\") is gone for a screen reader");
       else if (h.control && !h.seen) errors.push(label + " 393 px: #" + h.tile + "'s head „" + h.text + "“ holds a control nobody sees");
     }
     const { found, cells } = await seamCells(page);

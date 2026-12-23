@@ -139,19 +139,22 @@ defmodule PortfolixirWeb.Browser.SectionRowsTest do
   #   one that holds a control (a sort control, the drift's ⓘ) is seen with
   #   it.
   # - The walk names how many cells and heads it read, and how many of the
-  #   heads hold a control; an inset line drawn left of every lead, a head
-  #   dropped and a strip hidden from sight are named (the walk's own check).
+  #   heads hold a control; it read a table of each value of `data-rows`,
+  #   „Positionen“ in eleven columns included. An inset line drawn left of
+  #   every lead, a head dropped and a strip hidden from sight are named (the
+  #   walk's own check).
   test "a row draws no pinned column's seam and keeps its table's head", %{
     base_url: base_url,
     sections: sections,
     starter: starter
   } do
-    result = run!(base_url, "seams", sections)
+    result = run!(base_url, "seams", sections ++ [all_columns(starter["holdings"])])
     assert result["ok"] == true, result["error"] || inspect(result)
     assert result["measured"]["cells"] > 0
     assert result["measured"]["heads"] > result["measured"]["controls"]
     # The drift's ⓘ and the flat worklist's three sort controls.
     assert result["measured"]["controls"] >= 4, inspect(result)
+    assert Enum.sort(result["measured"]["rows"]) == ["", "wide", "wider"]
 
     attack = run!(base_url, "seams_attack", [starter["allocation_targets"]])
     assert attack["ok"] == false, inspect(attack)
@@ -333,6 +336,22 @@ defmodule PortfolixirWeb.Browser.SectionRowsTest do
         ]
       }
     end
+  end
+
+  # „Positionen“ on „Bestände“ with every column picked. The browser keeps
+  # the pick, so this entry comes last.
+  defp all_columns(path) do
+    %{
+      path: path,
+      label: path <> "#columns",
+      clicks:
+        ["#dashboard-positions-column-toggle"] ++
+          for(
+            column <- ~w(isin wkn currency avg_cost latest_price market_value
+                         unrealized_pnl_abs unrealized_pnl_pct),
+            do: "#dashboard-positions-column-form input[value='#{column}']"
+          ) ++ ["#dashboard-positions-column-picker [data-role='column-picker-close']"]
+    }
   end
 
   # „Allokation & Ziele“ with its flat worklist.
