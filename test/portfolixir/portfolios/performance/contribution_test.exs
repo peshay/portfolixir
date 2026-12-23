@@ -308,7 +308,8 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
   # start value's day:
   # - `unvalued_days` counts the days, the start value's included, on which
   #   the position was held and counted zero; `unvalued_reason` is `:no_price`
-  #   without any price, `:no_rate` without a rate path to the base currency.
+  #   without any price, `:no_rate` without a rate path to the base currency,
+  #   for a position two portfolios hold as for one.
   # - `valued_days` counts the window days on which the walk gave it a value;
   #   a day held in two portfolios counts once.
   # - Its figures stay in the sum as the walk counts them, from a start value
@@ -323,15 +324,15 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
       create_security!(name: name, ticker: nil, currency: currency)
     end
 
-    never = security.("Never priced", "EUR")
-    delivery!(world, "inbound_delivery", never, "10", before)
+    never = security.("Never priced, in both portfolios", "EUR")
+    for w <- [world, other], do: delivery!(w, "inbound_delivery", never, "10", before)
 
     arrives = security.("Never priced, delivered on the 3rd", "EUR")
     delivery!(world, "inbound_delivery", arrives, "5", ~D[2026-06-03])
 
-    unrated = security.("Never rated", "JPY")
+    unrated = security.("Never rated, in both portfolios", "JPY")
     booked = [price: "1000", currency_code: "JPY"]
-    delivery!(world, "inbound_delivery", unrated, "100", before, booked)
+    for w <- [world, other], do: delivery!(w, "inbound_delivery", unrated, "100", before, booked)
 
     sold = security.("First priced on the 3rd, sold on the 5th", "EUR")
     delivery!(world, "inbound_delivery", sold, "4", before)
@@ -368,9 +369,9 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
              {"First priced on the 3rd, sold on the 5th", "0", "-124", "0", "0", "0", "124"},
              # 53 GBP / 0.8.
              {"First rated on the 1st", "0", "0", "0", "0", "66.25", "66.25"},
-             {"Never priced", "0", "0", "0", "0", "0", "0"},
              {"Never priced, delivered on the 3rd", "0", "0", "0", "0", "0", "0"},
-             {"Never rated", "0", "0", "0", "0", "0", "0"},
+             {"Never priced, in both portfolios", "0", "0", "0", "0", "0", "0"},
+             {"Never rated, in both portfolios", "0", "0", "0", "0", "0", "0"},
              {"Priced, in both portfolios", "200", "0", "0", "0", "202", "2"}
            ]
 
@@ -389,9 +390,9 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
       assert {scope, days(read)} ==
                {scope,
                 %{
-                  "Never priced" => {6, :no_price, 0},
+                  "Never priced, in both portfolios" => {6, :no_price, 0},
                   "Never priced, delivered on the 3rd" => {3, :no_price, 0},
-                  "Never rated" => {6, :no_rate, 0},
+                  "Never rated, in both portfolios" => {6, :no_rate, 0},
                   "First priced on the 3rd, sold on the 5th" => {3, :no_price, 2},
                   "First priced on the 1st" => {1, :no_price, 5},
                   "First rated on the 1st" => {1, :no_rate, 5},
@@ -401,7 +402,7 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
 
       # Held is what the ledger says, also where the walk counts zero.
       assert %{
-               "Never priced" => {true, true},
+               "Never priced, in both portfolios" => {true, true},
                "First priced on the 1st" => {true, true},
                "First priced on the 3rd, sold on the 5th" => {true, false},
                "Bought on the 2nd" => {false, true}
