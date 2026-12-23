@@ -537,7 +537,9 @@ defmodule Portfolixir.Ledger.ClosedTradeCurrencyTest do
   #   unavailable for that, whether its legs are stored or the sale's are
   #   derived by the backfill: no leg of it reaches the sale's currency.
   # - So does a free allotment, for its zero amount, which the backfill
-  #   counts and derives nothing for.
+  #   counts and derives nothing for. Its two amounts of 0 entered by hand, as
+  #   the reason advises, give it a result: nothing converts, so no rate is
+  #   needed, and the 600 USD of proceeds are the gain.
   # - A lot priced in a third currency is unavailable even where the sale is
   #   in that currency; beside a lot that only lacks its leg it leads, and
   #   each lot is named with its own reason, oldest first.
@@ -574,7 +576,7 @@ defmodule Portfolixir.Ledger.ClosedTradeCurrencyTest do
     sale = [quantity: "10", price: "96", fees: "3", gross_amount: "957"]
     account_trade!(world, paid_in_dollars, "sell", @sold, sale)
 
-    account_trade!(world, allotted, "buy", @bought, quantity: "5", price: "0")
+    allotment = account_trade!(world, allotted, "buy", @bought, quantity: "5", price: "0")
     form_sale.(allotted, quantity: "5", settled: "480", gross: "480")
 
     # The dollar-paid share's sale gets its legs, the allotment none.
@@ -654,6 +656,15 @@ defmodule Portfolixir.Ledger.ClosedTradeCurrencyTest do
                missing_settlement_leg: [],
                no_rate: []
              }
+
+    amounts = %{security_amount: "0", settlement_amount: "0"}
+    {:ok, entered} = Ledger.update_transaction(Actor.owner_ui(), allotment, amounts)
+    assert entered.settlement_fx_rate == nil
+
+    trade = closed(allotted)
+    assert trade.unavailable_reason == nil
+    assert_decimal(trade.basis, "0")
+    assert_decimal(trade.realized_pnl_abs, "600")
   end
 
   # User story (#1198, #1310; the ADR-0015 amendment of 2026-10-09, point 3):
