@@ -17,6 +17,7 @@ defmodule Portfolixir.Fx.HistoryGapsTest do
       buy!: 3,
       create_security!: 1,
       cross_trade!: 3,
+      delivery!: 6,
       deposit!: 4,
       put_rate!: 3
     ]
@@ -83,9 +84,14 @@ defmodule Portfolixir.Fx.HistoryGapsTest do
       dollar = base_world(name: "Dollar", currency: "USD", cash_currency: "EUR")
       deposit!(dollar, "100", ~D[2021-02-11], currency: "EUR")
 
+      # A euro share delivered at a price in kroner: the booking alone names them.
+      priced = [price: "1300", currency_code: "NOK"]
+      delivery!(euro, "inbound_delivery", share.("EUR"), "10", ~D[2021-02-12], priced)
+
       assert HistoryGaps.open() == %{
                "CHF" => ~D[2021-02-08],
                "GBP" => ~D[2021-02-09],
+               "NOK" => ~D[2021-02-12],
                "SEK" => ~D[2021-02-10],
                "USD" => ~D[2021-02-11]
              }
