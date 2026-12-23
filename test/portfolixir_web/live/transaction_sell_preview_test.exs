@@ -22,6 +22,9 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
       split!: 3
     ]
 
+  import PortfolixirWeb.BookingDrawer,
+    only: [change: 2, change: 3, edit: 2, input: 2, record: 1, save: 1]
+
   import PortfolixirWeb.PageHelpers, only: [classes: 2, document: 1, text: 2, texts: 2]
 
   alias Portfolixir.Ledger
@@ -64,7 +67,7 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
     buy!(world, security, booking(~D[2026-02-02], "10", "120"))
 
     {:ok, view, _html} = live(conn, "/transactions")
-    enter(view, world, security, %{"quantity" => "15", "price" => "150"})
+    enter(view, world, security, quantity: "15", price: "150")
 
     assert lot_rows(view) == [
              ["2026-01-02", "10", "100.00 EUR", "+500.00 EUR"],
@@ -79,11 +82,11 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
     assert preview =~ "Gross gain if the sale executes at the given price"
     assert preview =~ "before fees"
 
-    enter(view, world, security, %{"quantity" => "1", "price" => "100.004"})
+    enter(view, world, security, quantity: "1", price: "100.004")
     assert text(view, @total) == "0.00 EUR"
     refute Enum.any?(classes(view, @total), &(&1 in ["is-positive", "is-negative"]))
 
-    enter(view, world, security, %{"type" => "buy", "quantity" => "1", "price" => "110"})
+    enter(view, world, security, type: "buy", quantity: "1", price: "110")
     assert has_element?(view, "#booking-drawer #transaction-form")
     refute has_element?(view, "#sell-lot-preview")
   end
@@ -105,7 +108,7 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
 
     {:ok, view, _html} = live(conn, "/transactions?locale=de")
 
-    enter(view, world, security, %{"quantity" => "7,5", "price" => "30"})
+    enter(view, world, security, quantity: "7,5", price: "30")
     lots = lot_rows(view)
 
     assert lots == [
@@ -120,7 +123,7 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
 
     assert Enum.sort(history) == for([date, _quantity, price, _gain] <- lots, do: {date, price})
 
-    enter(view, world, security, %{"quantity" => "12,5", "price" => "30"})
+    enter(view, world, security, quantity: "12,5", price: "30")
 
     assert text(view, "[data-role='sell-shortfall']") ==
              "2,5 der eingegebenen Menge ist nicht durch offene Lots gedeckt."
@@ -184,7 +187,7 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
            "Bepreist zum zuletzt gespeicherten Preis: 56,00."}
         ] do
       row = "#{security.name} sold on #{date}"
-      sale = %{"quantity" => quantity, "date" => date}
+      sale = [quantity: quantity, date: date]
 
       enter(view, world, security, sale)
       assert text(view, @hint) == english, row
@@ -223,7 +226,7 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
            "No security-currency cost is derivable from the recorded booking (no settlement " <>
              "legs, no stored rate at the booking date)."}
         ] do
-      sale = %{"quantity" => "10", "price" => price, "date" => "2026-03-05"}
+      sale = [quantity: "10", price: price, date: "2026-03-05"]
       enter(view, world, security, sale)
 
       assert lot_rows(view) == [["2026-01-05", "10", cost, "—", "—", "—", "—"]], security.name
@@ -253,9 +256,9 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
     sell!(world, security, booking(~D[2026-04-05], "5", "70"))
 
     {:ok, view, _html} = live(conn, "/transactions")
-    sale = %{"quantity" => "5", "price" => "55"}
+    sale = [quantity: "5", price: "55"]
 
-    enter(view, world, security, Map.put(sale, "date", "2026-01-04"))
+    enter(view, world, security, [date: "2026-01-04"] ++ sale)
 
     assert shown_preview(view) == %{
              lots: [],
@@ -263,13 +266,13 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
              shortfall: "5 of the entered quantity is not covered by open lots."
            }
 
-    enter(view, world, security, Map.put(sale, "date", ""))
+    enter(view, world, security, [date: ""] ++ sale)
     assert %{lots: [{"2026-02-05", "5", "-25.00 EUR"}]} = shown_preview(view)
 
-    enter(view, world, security, Map.put(sale, "date", "2026-03"))
+    enter(view, world, security, [date: "2026-03"] ++ sale)
     refute has_element?(view, "#sell-lot-preview")
 
-    enter(view, world, security, Map.put(sale, "date", "2026-03-05"))
+    enter(view, world, security, [date: "2026-03-05"] ++ sale)
 
     assert shown_preview(view) == %{
              lots: [{"2026-01-05", "5", "+75.00 EUR"}],
@@ -277,7 +280,7 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
              shortfall: nil
            }
 
-    view |> form("#transaction-form") |> render_submit()
+    save(view)
 
     assert closed_trade(security, ~D[2026-03-05]) == %{
              lots: [{"2026-01-05", "5"}],
@@ -307,15 +310,15 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
     later = {~D[2026-04-05], "5", "70"}
 
     for {row, buys, sale, later_sells, changes, lot} <- [
-          {"another lot still open", [first, second], sale, [], %{"price" => "55"},
+          {"another lot still open", [first, second], sale, [], [price: "55"],
            {"2026-01-05", "5", "+75.00 EUR"}},
           {"raised within its lot", [{~D[2026-01-05], "10", "40"}], {~D[2026-03-05], "6", "50"},
-           [], %{"quantity" => "7"}, {"2026-01-05", "7", "+70.00 EUR"}},
-          {"everything held sold", [first], sale, [], %{"price" => "55"},
+           [], [quantity: "7"], {"2026-01-05", "7", "+70.00 EUR"}},
+          {"everything held sold", [first], sale, [], [price: "55"],
            {"2026-01-05", "5", "+75.00 EUR"}},
-          {"a later sell stored", [first, second], sale, [later], %{"price" => "55"},
+          {"a later sell stored", [first, second], sale, [later], [price: "55"],
            {"2026-01-05", "5", "+75.00 EUR"}},
-          {"moved behind another sell", [first, second], sale, [later], %{"date" => "2026-05-05"},
+          {"moved behind another sell", [first, second], sale, [later], [date: "2026-05-05"],
            {"2026-02-05", "5", "-50.00 EUR"}}
         ] do
       security = create_security!(name: "SF " <> row)
@@ -328,12 +331,12 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
             do: sell!(world, security, booking(date, quantity, price))
 
       {:ok, view, _html} = live(conn, "/transactions")
-      drawer = correct(view, sell, changes)
+      correct(view, sell, changes)
 
       {date, quantity, gain} = lot
       assert shown_preview(view) == %{lots: [lot], total: gain, shortfall: nil}, row
 
-      render_submit(drawer)
+      save(view)
 
       assert closed_trade(security, Repo.reload!(sell).date) ==
                %{lots: [{date, quantity}], total: gain},
@@ -356,7 +359,7 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
           {first, {"2026-01-05", "5", "+75.00 EUR"}},
           {second, {"2026-02-05", "5", "-25.00 EUR"}}
         ] do
-      correct(view, sell, %{"price" => "55"})
+      correct(view, sell, price: "55")
       assert %{lots: [^lot], shortfall: nil} = shown_preview(view)
     end
   end
@@ -387,7 +390,7 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
     at_the_buys_rate = ["+80.00", "0.00", "+80.00 EUR"]
 
     {:ok, view, _html} = live(conn, "/transactions")
-    sale = %{"quantity" => "10", "price" => "110", "date" => "2026-03-05"}
+    sale = [quantity: "10", price: "110", date: "2026-03-05"]
     enter(view, world, security, sale)
 
     assert texts(view, "#sell-lot-preview-table thead th") ==
@@ -403,19 +406,22 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
     sold = booking(~D[2026-03-05], "10", "110")
     sell = cross_trade!(world, security, sold ++ [type: "sell", settled: "990", gross: "990"])
     {:ok, view, _html} = live(conn, "/transactions")
-    render_click(view, "edit_transaction", %{"id" => to_string(sell.id)})
+    edit(view, sell)
 
-    for {target, changes, decomposition} <- [
-          {"notes", %{"notes" => "checked"}, ["+90.00", "+100.00", "+190.00 EUR"]},
-          {"settlement_amount", %{"settlement_amount" => "880"}, at_the_buys_rate},
-          {"notes", %{"settlement_amount" => "", "settlement_fx_rate" => ""}, at_the_buys_rate}
+    # 935 of 1,100 is 0.85, which counts until it is taken out too.
+    at_935 = ["+85.00", "+50.00", "+135.00 EUR"]
+
+    for {field, value, rate, decomposition} <- [
+          {:notes, "checked", "0.9", ["+90.00", "+100.00", "+190.00 EUR"]},
+          {:settlement_amount, "935", "0.85", at_935},
+          {:settlement_amount, "", "0.85", at_935},
+          {:settlement_fx_rate, "", nil, at_the_buys_rate}
         ] do
-      view
-      |> form("#transaction-form", transaction: changes)
-      |> render_change(%{"_target" => ["transaction", target]})
+      change(view, field, value)
+      assert input(view, :settlement_fx_rate) == rate, "#{field} #{value}"
 
       assert lot_rows(view) == [["2026-01-05", "10", "100.00 USD", "+100.00 USD" | decomposition]],
-             inspect(changes)
+             "#{field} #{value}"
     end
   end
 
@@ -450,25 +456,25 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
     }
 
     for {row, lot, usd, changes, cells, total} <- [
-          {"its lot imported", :imported, "1100", %{"notes" => "checked"},
+          {"its lot imported", :imported, "1100", [notes: "checked"],
            ["80.00 EUR", "+80.00 EUR", "+80.00", "0.00", "+80.00 EUR"], "+80.00 EUR"},
-          {"its price corrected", :imported, "1100", %{"price" => "90"},
+          {"its price corrected", :imported, "1100", [price: "90"],
            ["80.00 EUR", "+100.00 EUR", "+100.00", "0.00", "+100.00 EUR"], "+100.00 EUR"},
-          {"its lot booked in dollars", :booked, "1100", %{"notes" => "checked"},
+          {"its lot booked in dollars", :booked, "1100", [notes: "checked"],
            ["80.00 EUR", "+80.00 EUR", "+80.00", "0.00", "+80.00 EUR"], "+80.00 EUR"},
-          {"no worth in dollars", :imported, nil, %{"notes" => "checked"},
+          {"no worth in dollars", :imported, nil, [notes: "checked"],
            ["80.00 EUR", "+80.00 EUR", "—", "—", "—"], "+80.00 EUR"},
-          {"none, like its lot", :bare, nil, %{"notes" => "checked"},
+          {"none, like its lot", :bare, nil, [notes: "checked"],
            ["80.00 EUR", "+80.00 EUR", "—", "—", "—"], "+80.00 EUR"},
-          {"its lot paid in dollars", :paid_in_dollars, "1100", %{"notes" => "checked"},
-           ["—", "—"], "—"}
+          {"its lot paid in dollars", :paid_in_dollars, "1100", [notes: "checked"], ["—", "—"],
+           "—"}
         ] do
       security = create_security!(name: "SF " <> row, currency: "USD")
       lots[lot].(security)
       sell = in_euros!(world, "sell", security, ~D[2026-03-05], "88", usd)
 
       {:ok, view, _html} = live(conn, "/transactions")
-      drawer = correct(view, sell, changes)
+      correct(view, sell, changes)
 
       assert lot_rows(view) == [["2026-01-05", "10" | cells]], row
       assert %{total: ^total, shortfall: nil} = shown_preview(view)
@@ -476,7 +482,7 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
       why = ~s(#sell-lot-preview-table td[title^="Buy paid in another currency"])
       assert has_element?(view, why) == (total == "—"), row
 
-      render_submit(drawer)
+      save(view)
 
       assert closed_trade(security, ~D[2026-03-05]) ==
                %{lots: [{"2026-01-05", "10"}], total: total},
@@ -497,7 +503,7 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
     sell = in_euros!(world, "sell", security, ~D[2026-03-05], "88", "1100")
 
     {:ok, view, _html} = live(conn, "/transactions")
-    correct(view, sell, %{"securities_account_id" => to_string(dollar_depot.id)})
+    correct(view, sell, securities_account_id: dollar_depot.id)
 
     assert %{total: "—", lots: [{"2026-01-05", "10", "—"}]} = shown_preview(view)
     why = ExcludedSales.definition(:third_currency)
@@ -524,38 +530,19 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
     account_trade!(world, type, security, date, Map.merge(figures, legs))
   end
 
-  # Types a sale of `security` from `world`'s depot into the drawer the
-  # history's head opens (#803).
-  defp enter(view, world, security, params) do
-    sale = %{
-      "type" => "sell",
-      "date" => "2026-06-01",
-      "securities_account_id" => to_string(world.depot.id),
-      "security_id" => to_string(security.id),
-      "quantity" => "",
-      "price" => "",
-      "fees" => "0",
-      "taxes" => "0",
-      "notes" => ""
-    }
-
-    view |> element("#open-booking") |> render_click()
-
-    view
-    |> element("#transaction-form")
-    |> render_change(%{"transaction" => Map.merge(sale, params)})
-
+  # Types a sale of `security` from `world`'s depot into the drawer; what
+  # `fields` do not name is as the drawer opens with it.
+  defp enter(view, world, security, fields) do
+    accounts = [securities_account_id: world.depot.id, security_id: security.id]
+    sale = [type: "sell", date: "2026-06-01", quantity: "", price: ""] ++ accounts
+    view |> record() |> change(Keyword.merge(sale, fields))
     refute_tax_wording(view)
   end
 
-  # Opens the stored sale in the drawer and changes the fields given; answers
-  # the form, to be saved.
-  defp correct(view, sell, changes) do
-    render_click(view, "edit_transaction", %{"id" => to_string(sell.id)})
-    drawer = form(view, "#transaction-form", transaction: changes)
-    render_change(drawer)
+  # Opens the stored sale in the drawer and changes the fields given.
+  defp correct(view, sell, fields) do
+    view |> edit(sell) |> change(fields)
     refute_tax_wording(view)
-    drawer
   end
 
   # Neither the preview's text nor a tooltip of it, in either language.

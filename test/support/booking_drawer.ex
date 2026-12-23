@@ -29,10 +29,20 @@ defmodule PortfolixirWeb.BookingDrawer do
 
   @doc "Sets `field` to `value`; the form's change event names the field."
   @spec change(View.t(), atom(), term()) :: View.t()
-  def change(view, field, value) do
+  def change(view, field, value), do: change(view, [{field, value}])
+
+  @doc """
+  Sets several `fields` with one change event, which names the last of them.
+  For fields that do not follow each other: where one moves another, or the
+  form gains one, change them one after the other.
+  """
+  @spec change(View.t(), keyword()) :: View.t()
+  def change(view, fields) do
+    {last, _value} = List.last(fields)
+
     view
-    |> form(@form, transaction: values([{field, value}]))
-    |> render_change(%{"_target" => ["transaction", to_string(field)]})
+    |> form(@form, transaction: values(fields))
+    |> render_change(%{"_target" => ["transaction", to_string(last)]})
 
     view
   end
