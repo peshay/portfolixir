@@ -341,6 +341,19 @@ describe("Portfolixir MCP tools", () => {
       assert.match(description, /\bresult\b/);
     }
 
+    // ADR-0034 §2: the agent reads from the tool why a figure is null. irr has
+    // none above 1000 (100,000 % a year) although the flows have a rate, as
+    // in a window of a few days, and mwr then has none only where the window
+    // had a day without money, as computation_basis.gaps says.
+    assert.match(
+      performance?.description ?? "",
+      /null \(no sign change, no convergence, above 1000: 100,000 % a year\)/
+    );
+    assert.match(
+      performance?.description ?? "",
+      /mwr, the same rate not annualized: .*above irr's 1000 it is null only if a day held no money/
+    );
+
     // S40 P2 (#1604): the portfolio tool says what result is and that it is
     // the contribution read's totals.result.
     assert.match(
@@ -834,8 +847,9 @@ describe("Portfolixir MCP tools", () => {
   //
   // Acceptance criteria:
   // - cashflow.realized_gains and trades.list name annualized_return, its
-  //   reason field, the 365-day threshold, the trade currency and the
-  //   payload's computation_basis.
+  //   reason field, the 365-day threshold, the solver's limit of 1000
+  //   (100,000 % a year, above which the reason is no_root), the trade
+  //   currency and the payload's computation_basis.
   it("names the annualized return per trade on both trade tools", () => {
     const tools = listTools();
 
@@ -844,6 +858,7 @@ describe("Portfolixir MCP tools", () => {
       assert.match(description, /annualized_return\b/, name);
       assert.match(description, /annualized_return_reason/, name);
       assert.match(description, /365 days/, name);
+      assert.match(description, /no rate up to 1000/, name);
       assert.match(description, /trade currency/, name);
       assert.match(description, /computation_basis/, name);
     }
