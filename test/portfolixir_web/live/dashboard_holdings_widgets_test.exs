@@ -535,10 +535,13 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     assert Repo.reload!(dashboard).lock_version == dashboard.lock_version
   end
 
-  # Switches the „Performance“ row `id` to `level`; answers what it then draws.
+  # Switches the „Performance“ row `id` to `level`, by the button that says so;
+  # answers what it then draws.
   defp level!(view, id, level) do
+    word = Map.fetch!(%{"category" => "Categories", "security" => "Securities"}, level)
+
     view
-    |> element("##{id} [data-role='performance-level'] button[phx-value-level='#{level}']")
+    |> element("##{id} [data-role='performance-level'] button[phx-value-level='#{level}']", word)
     |> render_click()
 
     view |> settle() |> node!("##{id}")
