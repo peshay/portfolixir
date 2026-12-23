@@ -230,16 +230,25 @@ defmodule Portfolixir.Ledger.SettlementBackfillTest do
   # I want the backfill to leave a booking alone once it carries a leg, even
   # when it read it without one a moment earlier,
   # so that the broker's rate I typed is never replaced by the hub's.
+  #
+  # Acceptance criteria: all three figures entered, or any one of them alone,
+  # stay as entered; the row counts as changed, and only my edit is journaled.
   test "a leg stored after the candidate read is never overwritten", %{world: world} do
     put_rate!("USD", @day, "1.25")
-    buy = import_buy!(world, @cash)
     broker = %{settlement_amount: "800", security_amount: "1012.66", settlement_fx_rate: "0.79"}
 
-    assert {:ok, %{updated: 0, skipped_no_rate: 0, skipped_changed: 1}} =
-             across_edit(buy, broker, &run/0)
-
-    assert legs(buy) == ~w(800.000000 1012.660000 0.790000)
-    assert [%{actor_label: nil}] = updates([buy])
+    for {row, entered, kept} <- [
+          {"all three", broker, ~w(800.000000 1012.660000 0.790000)},
+          {"the security's amount", %{security_amount: "1012.66"}, [nil, "1012.660000", nil]},
+          {"the settlement", %{settlement_amount: "799.99"}, ["799.990000", nil, nil]},
+          {"the rate", %{settlement_fx_rate: "0.79"}, [nil, nil, "0.790000"]}
+        ] do
+      buy = import_buy!(world, @cash)
+      {:ok, summary} = across_edit(buy, entered, &run/0)
+      assert counts(summary) == {0, 0, 1}, row
+      assert legs(buy) == kept, row
+      assert [%{actor_label: nil}] = updates([buy]), row
+    end
   end
 
   # User story (#1196; the same point, the lock table's row 17):
