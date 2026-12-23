@@ -12,9 +12,11 @@ defmodule Portfolixir.DevConfigTest do
   use ExUnit.Case, async: false
 
   alias Portfolixir.BootConfig
+  alias Portfolixir.DocsHandbook
   alias Portfolixir.RuntimeConfig
 
-  @sound_key String.duplicate("k7Qm", 16)
+  @endpoint PortfolixirWeb.Endpoint
+  @key String.duplicate("k7Qm", 16)
 
   # User story (closing-act finding UAT-15):
   # As a maintainer running a walkthrough instance against the PostgreSQL 18
@@ -27,8 +29,9 @@ defmodule Portfolixir.DevConfigTest do
   # - With DATABASE_PORT set, development gives the Repo that port.
   # - Unset, the Repo keeps PostgreSQL's default port 5432.
   test "the development Repo takes its port from DATABASE_PORT" do
-    assert repo_port(%{"DATABASE_PORT" => "5433"}) == 5433
-    assert repo_port(%{"DATABASE_PORT" => nil}) == 5432
+    for {set, port} <- [{"5433", 5433}, {nil, 5432}] do
+      assert dev_config(%{"DATABASE_PORT" => set})[Portfolixir.Repo][:port] == port, inspect(set)
+    end
   end
 
   # User story (#961):
@@ -41,7 +44,8 @@ defmodule Portfolixir.DevConfigTest do
   #
   # Acceptance criteria:
   # - docs/development/guide.md names every environment variable
-  #   config/dev.exs reads.
+  #   config/dev.exs reads, and says everything the background-fetch switch
+  #   leaves off, the news feeds and the chain read included (#1450).
   # - The header of priv/demo/finding_surfaces_seed.exs names the database
   #   variables and the HTTP port its recipe takes.
   test "the development guide and the seed header name the dev variables" do
@@ -53,11 +57,17 @@ defmodule Portfolixir.DevConfigTest do
 
     assert "DATABASE_PORT" in read_by_dev
 
-    guide = File.read!("docs/development/guide.md")
+    guide = DocsHandbook.text!("docs/development/guide.md")
 
     for name <- read_by_dev do
       assert guide =~ "`#{name}`", "the development guide does not name #{name}"
     end
+
+    assert guide =~
+             "`PORTFOLIXIR_BACKGROUND_FETCH=off` leaves logo discovery, the quote and FX " <>
+               "sync, the news feeds' fetch and the chain read off"
+
+    refute guide =~ "leaves all three off"
 
     header =
       "priv/demo/finding_surfaces_seed.exs"
@@ -71,30 +81,54 @@ defmodule Portfolixir.DevConfigTest do
     end
   end
 
+  # User story (#963; security review 2026-10-12, H06):
+  # As a developer who starts the application or seeds a throwaway database,
+  # I want PHX_BIND_ALL and PORTFOLIXIR_BACKGROUND_FETCH read with the
+  # release's one switch vocabulary,
+  # so that a switch means the same under `mix phx.server` as in a release,
+  # and a seeded instance does not vary with provider availability.
+  #
+  # Acceptance criteria:
+  # - The words of `Portfolixir.RuntimeConfig.switch_words/0`, in any case and
+  #   with spaces around them, mean what `switch/2` reads in the release: on
+  #   listens on every interface, and runs logo discovery, the quote and the
+  #   FX sync.
+  # - Unset, or a word the release cannot read, each switch keeps its default
+  #   in development too: loopback, fetching on.
+  test "development's bind and background-fetch switches read the release's vocabulary" do
+    assert RuntimeConfig.switch_words() == %{on: ~w(1 true yes on), off: ~w(0 false no off)}
+
+    for {words, release_reads, ip, fetching?} <- [
+          {~w(1 true yes on), true, {0, 0, 0, 0}, true},
+          {~w(0 false no off), false, {127, 0, 0, 1}, false},
+          # Unset, or a word that is none of them: each switch's default.
+          {[nil, "" | ~w(y n t f enabled disabled 2 -1)], nil, {127, 0, 0, 1}, true}
+        ],
+        word <- words,
+        spelled <- [word, word && " #{String.upcase(word)} "] do
+      assert switches(spelled) ==
+               %{
+                 release: release_reads,
+                 ip: ip,
+                 logos: fetching?,
+                 quotes: fetching?,
+                 fx: fetching?
+               },
+             inspect(spelled)
+    end
+  end
+
   # User story (#963):
   # As a reviewer seeding a throwaway walkthrough database,
   # I want a seed run to leave logo discovery and the quote and FX sync off,
-  # while `mix phx.server` in development keeps them on,
-  # so that the seeded instance does not vary with provider availability and
-  # no demo name leaves the machine without my choosing to send it.
+  # so that no demo name leaves the machine without my choosing to send it.
   #
   # Acceptance criteria:
-  # - With PORTFOLIXIR_BACKGROUND_FETCH=off, development boots with logo
-  #   discovery, the quote sync and the FX sync off.
-  # - Unset, all three stay on, as before.
   # - Every script under priv/demo refuses to run while any of the three is
   #   on, before it reads or writes a row.
   # - Every documented command that runs one sets the switch, in every file of
   #   the repository, because the application it boots fetches for what an
   #   earlier run seeded; so does one after an `export` in the same block.
-  test "the background-fetch switch turns logo discovery and the quote and FX sync off" do
-    assert background_fetch(%{"PORTFOLIXIR_BACKGROUND_FETCH" => "off"}) ==
-             %{logos: false, quotes: false, fx: false}
-
-    assert background_fetch(%{"PORTFOLIXIR_BACKGROUND_FETCH" => nil}) ==
-             %{logos: true, quotes: true, fx: true}
-  end
-
   test "every demo seed refuses to run while a background fetch is on" do
     seeds = Path.wildcard("priv/demo/**/*.exs") -- ["priv/demo/offline.exs"]
     assert "priv/demo/finding_surfaces_seed.exs" in seeds and length(seeds) >= 3
@@ -154,46 +188,25 @@ defmodule Portfolixir.DevConfigTest do
     assert seed_commands("`mix run` boots the application; priv/demo/ holds the seeds") == []
   end
 
-  # User story (security review 2026-10-12, H06, closing act):
-  # As a developer who writes a switch the way Docker and systemd write it,
-  # I want development to read PHX_BIND_ALL and PORTFOLIXIR_BACKGROUND_FETCH
-  # with the release's one switch vocabulary,
-  # so that a switch means the same under `mix phx.server` as in a release.
-  #
-  # Acceptance criteria:
-  # - Every word of the vocabulary (`Portfolixir.RuntimeConfig.switch_words/0`),
-  #   in any case and with spaces around it, gives development the state
-  #   `Portfolixir.RuntimeConfig.switch/2` gives the release.
-  # - A value the release cannot read keeps each switch's default in
-  #   development too: loopback, fetching on.
-  test "development reads its two switches with the release's vocabulary" do
-    %{on: on, off: off} = RuntimeConfig.switch_words()
-    assert "on" in on and "off" in off
+  # What the release reads `word` as (nil: its default), and the address
+  # development listens on and what it fetches by itself with both switches
+  # set to `word` (nil: unset).
+  defp switches(word) do
+    config = dev_config(%{"PHX_BIND_ALL" => word, "PORTFOLIXIR_BACKGROUND_FETCH" => word})
 
-    for word <- on ++ off, spelled <- [word, " " <> String.upcase(word) <> " "] do
-      {:ok, on?} = RuntimeConfig.switch(spelled, false)
-      assert development_reads(spelled) == {on?, on?}, inspect(spelled)
-    end
-
-    for word <- ~w(y n t f enabled disabled 2 -1) -- (on ++ off) do
-      assert {:error, _} = RuntimeConfig.switch(word, false)
-      assert development_reads(word) == {false, true}, inspect(word)
-    end
-  end
-
-  # Whether development listens beyond loopback and fetches in the background
-  # with both switches written as `word`.
-  defp development_reads(word) do
-    env = %{"PHX_BIND_ALL" => word, "PORTFOLIXIR_BACKGROUND_FETCH" => word}
-
-    listens =
-      case bind_ip(env) do
-        {0, 0, 0, 0} -> true
-        {127, 0, 0, 1} -> false
+    release =
+      case RuntimeConfig.switch(word, nil) do
+        {:ok, on?} -> on?
+        {:error, ^word} -> nil
       end
 
-    %{logos: fetches, quotes: fetches, fx: fetches} = background_fetch(env)
-    {listens, fetches}
+    %{
+      release: release,
+      ip: config[@endpoint][:http][:ip],
+      logos: config[:enable_logo_discovery],
+      quotes: config[Portfolixir.Catalog.QuoteSync][:enabled?],
+      fx: config[Portfolixir.Fx.RateSync][:enabled?]
+    }
   end
 
   # The commands of `text` that run a script under priv/demo, a line continued
@@ -216,32 +229,7 @@ defmodule Portfolixir.DevConfigTest do
   # A comment's marker at the start of the next line goes with the break.
   defp join_continued_lines(text), do: String.replace(text, ~r/\\\n[ \t]*(?:#|\/\/)?[ \t]*/, " ")
 
-  defp bind_ip(env) do
-    env
-    |> dev_config()
-    |> Keyword.fetch!(PortfolixirWeb.Endpoint)
-    |> Keyword.fetch!(:http)
-    |> Keyword.fetch!(:ip)
-  end
-
-  defp background_fetch(env) do
-    config = dev_config(env)
-
-    %{
-      logos: Keyword.fetch!(config, :enable_logo_discovery),
-      quotes:
-        config |> Keyword.fetch!(Portfolixir.Catalog.QuoteSync) |> Keyword.fetch!(:enabled?),
-      fx: config |> Keyword.fetch!(Portfolixir.Fx.RateSync) |> Keyword.fetch!(:enabled?)
-    }
-  end
-
-  defp repo_port(env) do
-    env
-    |> dev_config()
-    |> Keyword.fetch!(Portfolixir.Repo)
-    |> Keyword.fetch!(:port)
-  end
-
+  # What development boots with under `env` (nil: the variable unset).
   defp dev_config(env),
-    do: env |> Map.put_new("SECRET_KEY_BASE", @sound_key) |> BootConfig.source_run!()
+    do: env |> Map.put_new("SECRET_KEY_BASE", @key) |> BootConfig.source_run!()
 end

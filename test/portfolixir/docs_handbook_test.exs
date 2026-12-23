@@ -129,6 +129,145 @@ defmodule Portfolixir.DocsHandbookTest do
            ]
   end
 
+  # User story (Sprint 29 H9, #1450; FR-58, ADR-0059 §11, ADR-0060 §11):
+  # As the operator who reads the handbook after the halving cycles were
+  # built,
+  # I want it to describe binding a chain, the health line, the chart, the
+  # band, the dashboard card and the privacy mode as the screen names them,
+  # in English and German,
+  # so that I can bind a security and read the band for what it is, an analog
+  # band with its n and both ends, never a forecast, without reading code.
+  #
+  # Acceptance criteria:
+  # - The handbooks describe the cycles on the chart with each label as the
+  #   screen spells it in that language, the own URL's rules, what rebinding
+  #   deletes, the dashboard card and the privacy mode, and link the API
+  #   section.
+  test "the handbooks describe the halving cycles as the screen names them" do
+    labels = [
+      "Edit",
+      "Halving chain",
+      "None",
+      "Read now",
+      "Cycles",
+      {"halving cycles", "Timeline"},
+      {"halving cycles", "Aligned"},
+      "Segments",
+      "Top ↔ low",
+      "Top – top",
+      "Low – low",
+      {"chart range", "Cycle"},
+      "both ways",
+      "Bands and their parts",
+      "Where the ways agree",
+      "Next low",
+      "Next top",
+      {"halving cycles", "open"},
+      {"halving cycles", "running"},
+      {"halving cycles", "reached"},
+      {"halving cycles", "missed"},
+      {"halving cycles", "provisional"},
+      "Open in chart →",
+      "Halving"
+    ]
+
+    en =
+      DocsHandbook.section!(
+        "docs/product-documentation.md",
+        "### Halving cycles on the chart (ADR-0059, ADR-0060)",
+        "### Bonds: master data"
+      )
+
+    de =
+      DocsHandbook.section!(
+        "docs/de/product-documentation.md",
+        "### Halving-Zyklen im Chart (ADR-0059, ADR-0060)",
+        "### Anleihen: Stammdaten"
+      )
+
+    assert missing(en, Enum.map(labels, &label("en", &1))) == []
+    assert missing(de, Enum.map(labels, &label("de", &1))) == []
+
+    assert missing(en, [
+             "`PORTFOLIXIR_BITCOIN_ESPLORA_URL`",
+             "`https`",
+             "replaces both",
+             "home network",
+             "deletes its halving events",
+             "The journal keeps every deleted row",
+             "once per 10 minutes",
+             "24 hours",
+             "maximum drawdown",
+             "not a forecast",
+             "never a single date or price",
+             "n and both ends",
+             "‹Name› cycle",
+             "**Privacy mode**",
+             "integration/api-and-mcp.html#halving-cycles-and-the-chain-source-fr-58-adr-0059-adr-0060",
+             "gives no advice"
+           ]) == []
+
+    assert missing(de, [
+             "`PORTFOLIXIR_BITCOIN_ESPLORA_URL`",
+             "`https`",
+             "ersetzt sie beide",
+             "Heimnetz",
+             "löscht seine Halving-Termine",
+             "Das Journal behält jede gelöschte Zeile",
+             "einmal je 10 Minuten",
+             "24 Stunden",
+             "maximalen Drawdowns",
+             "keine Prognose",
+             "nie ein einzelnes Datum oder ein einzelner Kurs",
+             "n und beiden Enden",
+             "‹Name›-Zyklus",
+             "**Privatsphäre-Modus**",
+             "integration/api-and-mcp.html#halving-zyklen-und-die-kettenquelle-fr-58-adr-0059-adr-0060",
+             "gibt keinen Rat"
+           ]) == []
+  end
+
+  # User story (Sprint 29 H9, #1450):
+  # As the operator who hides the amounts before showing the screen,
+  # I want the handbook's privacy-mode passage to name every surface that
+  # keeps its figures,
+  # so that I know what a guest still reads.
+  test "the privacy-mode passage names what the mode covers" do
+    names = %{en: ["halving cycles"], de: ["Halving-Zyklen"]}
+
+    en =
+      DocsHandbook.section!(
+        "docs/product-documentation.md",
+        "### Privacy mode",
+        "## Audit Journal"
+      )
+
+    de =
+      DocsHandbook.section!(
+        "docs/de/product-documentation.md",
+        "### Privatsphäre-Modus",
+        "## Audit-Journal"
+      )
+
+    assert missing(en, names.en) == []
+    assert missing(de, names.de) == []
+  end
+
+  defp missing(text, sentences), do: Enum.reject(sentences, &String.contains?(text, &1))
+
+  # A label as the screen spells it in `locale`, set in bold.
+  defp label(locale, label) do
+    Gettext.with_locale(PortfolixirWeb.Gettext, locale, fn ->
+      text =
+        case label do
+          {context, msgid} -> Gettext.pgettext(PortfolixirWeb.Gettext, context, msgid)
+          msgid -> Gettext.gettext(PortfolixirWeb.Gettext, msgid)
+        end
+
+      "**#{String.trim_trailing(text, " →")}**"
+    end)
+  end
+
   defp write(root, path, content) do
     full = Path.join(root, path)
     File.mkdir_p!(Path.dirname(full))
