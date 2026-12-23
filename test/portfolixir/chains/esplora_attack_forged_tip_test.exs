@@ -185,8 +185,9 @@ defmodule Portfolixir.Chains.EsploraAttackForgedTipTest do
     end
 
     test "the last tip + elapsed / 600 × 1.1 + 36 passes, one more is refused" do
-      last_at = DateTime.add(@now, -3600)
-      bound = @tip + 6 + 36
+      # 6,500 s are 10 blocks at the target, and 11.9 with the factor.
+      last_at = DateTime.add(@now, -6500)
+      bound = @tip + 11 + 36
 
       assert {:ok, %{tip: ^bound}} = read_at(bound, last_tip: @tip, last_tip_at: last_at)
 
