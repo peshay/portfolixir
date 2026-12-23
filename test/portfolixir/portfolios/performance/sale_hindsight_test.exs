@@ -25,8 +25,8 @@ defmodule Portfolixir.Portfolios.Performance.SaleHindsightTest do
 
   defp d(value), do: Decimal.new(value)
 
-  defp benchmark!(name, ticker) do
-    security = create_security!(name: name, ticker: ticker, currency: "EUR")
+  defp benchmark!(name, ticker, currency \\ "EUR") do
+    security = create_security!(name: name, ticker: ticker, currency: currency)
     {:ok, flagged} = Catalog.update_security(Actor.owner_ui(), security, %{is_benchmark: true})
     flagged
   end
@@ -199,7 +199,8 @@ defmodule Portfolixir.Portfolios.Performance.SaleHindsightTest do
   # - No close within 7 days before the sale day: every reached span is
   #   incomplete, no_start_close, and the row's start is nil with the reason.
   # - A benchmark security without a close for the span: incomplete,
-  #   no_benchmark_close, the security's own figure kept.
+  #   no_benchmark_close, the security's own figure kept; one with its closes
+  #   but no stored rate to EUR reads no_fx_rate instead.
   # - Orphan sells count: a sale with no buy before it is a row.
   test "a missing close reads incomplete with its reason" do
     world = base_world(name: "Gaps")
@@ -235,6 +236,19 @@ defmodule Portfolixir.Portfolios.Performance.SaleHindsightTest do
     assert_decimal(one.security.return, "0.2")
     assert one.benchmark == nil
     assert one.difference == nil
+
+    # An index in dollars, of which no rate is stored.
+    dollar = benchmark!("Dollar Index", "DIX", "USD")
+    put_quotes!(dollar, [{~D[2025-01-15], "10"}, {~D[2025-02-14], "11"}])
+
+    %{rows: [unconverted]} =
+      SaleHindsight.report(
+        today: @today,
+        benchmark: {:security, dollar},
+        security_id: gappy.id
+      )
+
+    assert span(unconverted, "1m") == %{one | reason: :no_fx_rate}
 
     three = span(gap_row, "3m")
     assert three.status == :incomplete
