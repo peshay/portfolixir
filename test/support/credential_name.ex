@@ -5,9 +5,14 @@ defmodule Portfolixir.CredentialName do
   column (`scope_b1_no_stored_credentials_test.exs`) and an environment variable
   (`scope_b2_outbound_chokepoint_test.exs`) are judged by one list.
 
+  An environment variable goes by the wider `secret_variable?/1`: a setting's
+  `key` is innocent in a table, a variable that calls itself a key holds one.
+
   It reads names; `scope_b1_no_stored_credentials_test.exs` says what keeps a
   value out.
   """
+
+  alias Portfolixir.ScopeVocabulary
 
   # A name matches when one of its snake_case or CamelCase words is in this list,
   # alone or in its plural, so `pinned` or `tangent` never match `pin` or `tan`.
@@ -15,7 +20,7 @@ defmodule Portfolixir.CredentialName do
     password passwd passphrase passcode pincode pwd pin tan otp totp hotp mfa
     secret token credential cred login logon username apikey privkey passkey
     mnemonic cookie bearer jwt oauth oauth2 auth authorization saml sso certificate
-    cert keystore truststore pem pfx p12 salt
+    cert keystore truststore pem pfx p12 salt pass
   )
 
   # What an unmistakable word fuses to without a break (`PGPASSWORD`,
@@ -49,7 +54,7 @@ defmodule Portfolixir.CredentialName do
   @doc "Whether `name`, a field, column, key, module or variable, names a credential."
   @spec credential?(String.t() | atom()) :: boolean()
   def credential?(name) do
-    words = words(name)
+    words = ScopeVocabulary.tokens(to_string(name))
 
     Enum.any?(words, &(&1 in @words or singular(&1) in @words or fused?(&1))) or
       words
@@ -59,19 +64,12 @@ defmodule Portfolixir.CredentialName do
       end)
   end
 
+  @doc "Whether an environment variable's name says that it holds a secret."
+  @spec secret_variable?(String.t()) :: boolean()
+  def secret_variable?(name),
+    do: credential?(name) or Enum.any?(ScopeVocabulary.tokens(name), &(singular(&1) == "key"))
+
   defp fused?(word), do: word =~ ~r/#{Enum.join(@stems, "|")}/ and not (word =~ @innocent)
 
   defp singular(word), do: String.replace_suffix(word, "s", "")
-
-  # `OnlineBankingPin`, `online_banking_pin` and `online-banking.pin` all read as
-  # ["online", "banking", "pin"]; an acronym fused to the next word splits off it
-  # (`APIToken` reads as ["api", "token"]), as Elixir spells acronyms.
-  defp words(name) do
-    name
-    |> to_string()
-    |> String.replace(~r/([A-Z]+)([A-Z][a-z])/, "\\1_\\2")
-    |> String.replace(~r/([a-z0-9])([A-Z])/, "\\1_\\2")
-    |> String.downcase()
-    |> String.split(~r/[^a-z0-9]+/, trim: true)
-  end
 end

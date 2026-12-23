@@ -5,6 +5,7 @@ defmodule Portfolixir.Invariants.ScopeB6IntakeFormatsTest do
 
   alias Portfolixir.Imports
   alias Portfolixir.LibSource
+  alias Portfolixir.ScopeVocabulary
   alias Portfolixir.SourceAliases
   alias PortfolixirWeb.LiveSource
 
@@ -598,17 +599,10 @@ defmodule Portfolixir.Invariants.ScopeB6IntakeFormatsTest do
   defp refused_parsers(parsers),
     do: Enum.reject(parsers, fn {_path, parser} -> parser in @allowed_parsers end)
 
-  # An acronym fused to the next word splits off it first (`XMLParser` reads
-  # as ["xml", "parser"]), as Elixir spells acronyms; `xml` is distinctive
-  # enough to match inside a token too (`PPXMLImport` reads as ["ppxml",
-  # "import"], two acronyms no tokenizer can part).
+  # `xml` is distinctive enough to match inside a token too (`PPXMLImport` reads
+  # as ["ppxml", "import"], two acronyms no tokenizer can part).
   defp xml_name?(name) do
-    name
-    |> String.replace(~r/([A-Z]+)([A-Z][a-z])/, "\\1_\\2")
-    |> String.replace(~r/([a-z0-9])([A-Z])/, "\\1_\\2")
-    |> String.downcase()
-    |> String.split(~r/[^a-z0-9]+/, trim: true)
-    |> Enum.any?(&String.contains?(&1, "xml"))
+    name |> ScopeVocabulary.tokens() |> Enum.any?(&String.contains?(&1, "xml"))
   end
 
   # --- sources -------------------------------------------------------------

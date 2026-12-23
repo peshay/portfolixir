@@ -5,6 +5,7 @@ defmodule Portfolixir.ApiTokenPolicyTest do
 
   alias Portfolixir.BootConfig
   alias Portfolixir.ComposeFile
+  alias Portfolixir.CredentialName
   alias Portfolixir.RuntimeConfig
 
   # One byte under the floor, and no part of it a word a message could hold.
@@ -89,7 +90,10 @@ defmodule Portfolixir.ApiTokenPolicyTest do
           {"SECRET_KEY_BASE", ~s(SECRET_KEY_BASE="#{String.duplicate("your-key", 8)}")},
           {"POSTGRES_PASSWORD", "POSTGRES_PASSWORD=#{String.duplicate("your-password", 3)}"},
           {"PORTFOLIXIR_UI_PASSWORD", "  PORTFOLIXIR_UI_PASSWORD: correct-horse-battery"},
-          {"PORTFOLIXIR_FEED_KEY", "PORTFOLIXIR_FEED_KEY=k7Qm"}
+          {"PORTFOLIXIR_FEED_KEY", "PORTFOLIXIR_FEED_KEY=k7Qm"},
+          {"SMTP_PWD", "SMTP_PWD=correct-horse-battery"},
+          {"DB_PASS", "DB_PASS=correct-horse-battery"},
+          {"SERVICE_PIN", "SERVICE_PIN=4711"}
         ] do
       assert secrets_taken(ComposeFile.dotenv(line)) == [name], line
     end
@@ -108,7 +112,7 @@ defmodule Portfolixir.ApiTokenPolicyTest do
   # The secrets `dotenv` gives a value that what reads them takes.
   defp secrets_taken(dotenv) do
     for {name, value} <- dotenv,
-        ComposeFile.secret_name?(name),
+        CredentialName.secret_variable?(name),
         value != "",
         taken?(name, value),
         do: name

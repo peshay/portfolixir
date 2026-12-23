@@ -7,6 +7,7 @@ defmodule PortfolixirWeb.DevEndpointConfigurationTest do
 
   alias Portfolixir.BootConfig
   alias Portfolixir.ComposeFile
+  alias Portfolixir.CredentialName
   alias Portfolixir.RuntimeConfig
 
   @endpoint_mod PortfolixirWeb.Endpoint
@@ -215,6 +216,8 @@ defmodule PortfolixirWeb.DevEndpointConfigurationTest do
             {"API_TOKENS", ~S(environment: {API_TOKENS: "script=k7Qm,${API_TOKENS:-}"})},
             {"UI_PASSWORD", ~S(environment: ["UI_PASSWORD=k7Qm"])},
             {"SIGNING_SALT", "environment: {SIGNING_SALT: 12345678}"},
+            {"SMTP_PWD", ~S(environment: {SMTP_PWD: "k7Qm"})},
+            {"SERVICE_PIN", "environment: {SERVICE_PIN: 4711}"},
             {"DATABASE_URL", ~S(environment: {DATABASE_URL: "postgres://app:k7Qm@db/app"})},
             {"RELEASE_COOKIE", ~S(build: {context: ".", args: {RELEASE_COOKIE: "k7Qm"}})},
             {"env_file", "env_file: docker/shared.env"}
@@ -316,7 +319,7 @@ defmodule PortfolixirWeb.DevEndpointConfigurationTest do
   defp secret(_name, nil), do: nil
 
   defp secret(name, value) do
-    if ComposeFile.secret_name?(name) do
+    if CredentialName.secret_variable?(name) do
       value
     else
       case Regex.run(~r{://[^/@]*?:([^/@]*)@}, value) do

@@ -64,12 +64,6 @@ defmodule Portfolixir.ComposeFile do
     end
   end
 
-  @doc "Whether a variable's name says that it holds a key, a token, a password or another secret."
-  @spec secret_name?(String.t()) :: boolean()
-  def secret_name?(name) do
-    name =~ ~r/(^|_)(KEYS?|TOKENS?|SALT|COOKIE)(_|$)|PASSWORD|PASSPHRASE|SECRET|CREDENTIAL/
-  end
-
   defp pairs(nil), do: []
   defp pairs(named) when is_map(named), do: named
 

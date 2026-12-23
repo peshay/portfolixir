@@ -1,7 +1,7 @@
 defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   use ExUnit.Case, async: true
 
-  import Portfolixir.CredentialName, only: [credential?: 1]
+  import Portfolixir.CredentialName, only: [credential?: 1, secret_variable?: 1]
 
   alias Ecto.Adapters.SQL.Sandbox
   alias Portfolixir.Chains.Esplora
@@ -861,7 +861,7 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
       for {name, {kind, _reason}} <- @env_names do
         assert kind in [:config, :credential], "#{name}: unknown kind #{inspect(kind)}"
 
-        if credential?(name) do
+        if secret_variable?(name) do
           assert kind == :credential,
                  "#{name} reads as a credential; list it as :credential and say what it " <>
                    "authenticates (NFR-9 B2)"
@@ -1646,13 +1646,14 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
 
     test "credential-shaped names are recognised, configuration names are not" do
       for name <- ~w(SECRET_KEY_BASE PGPASSWORD BROKER_PIN BANK_LOGIN LLM_API_KEY
-                     PORTFOLIXIR_MCP_TOKEN DATABASE_PASSWORD SIGNING_KEY) do
-        assert credential?(name), "#{name} should read as a credential"
+                     PORTFOLIXIR_MCP_TOKEN DATABASE_PASSWORD SIGNING_KEY KEY_BASE DB_PASS
+                     PORTFOLIXIR_FEED_KEY PORTFOLIXIR_FEED_KEYS) do
+        assert secret_variable?(name), "#{name} should read as a credential"
       end
 
       for name <- ~w(PHX_HOST PORTFOLIXIR_ALLOWED_HOSTS POOL_SIZE PORTFOLIXIR_SESSION_DAYS
-                     PORTFOLIXIR_API_BASE_URL SPINNER TANGENT) do
-        refute credential?(name), "#{name} should not read as a credential"
+                     PORTFOLIXIR_API_BASE_URL SPINNER TANGENT KEYBOARD_LAYOUT) do
+        refute secret_variable?(name), "#{name} should not read as a credential"
       end
     end
 
