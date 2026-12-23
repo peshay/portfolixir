@@ -38,4 +38,24 @@ defmodule Portfolixir.Invariants.LibSourceTest do
 
     assert LibSource.read!("mix.exs") == File.read!("mix.exs")
   end
+
+  # A head's own name is no call; a recursion ends; a call into another module,
+  # an operator and a variable of a function's name are none of the module's.
+  test "a function reaches what it calls, pipes to or captures, through any number of steps" do
+    tree =
+      LibSource.parse!("""
+      defmodule Sample do
+        def a(list), do: list |> b() |> Enum.map(&c/1)
+        defp b(list) when list != [], do: d(list)
+        defp b(list), do: b([list])
+        defp c(x), do: Other.d(x + 1)
+        defp d(list), do: list
+        def e(d), do: d
+      end
+      """)
+
+    assert LibSource.reaches(tree)
+           |> Map.new(fn {name, reached} -> {name, Enum.sort(reached)} end) ==
+             %{a: [:a, :b, :c, :d], b: [:b, :d], c: [:c], d: [:d], e: [:e]}
+  end
 end

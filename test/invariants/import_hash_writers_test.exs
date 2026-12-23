@@ -11,6 +11,7 @@ defmodule Portfolixir.Invariants.ImportHashWritersTest do
   use ExUnit.Case, async: true
 
   alias Portfolixir.LibSource
+  alias Portfolixir.SourceAliases
 
   @lib_sources Path.wildcard("lib/**/*.ex")
 
@@ -55,7 +56,9 @@ defmodule Portfolixir.Invariants.ImportHashWritersTest do
   # - No code writes `import_hash` through put_change/force_change/change,
   #   an insert_all/update_all, a `%Transaction{}` struct literal or update
   #   naming it, or a raw SQL INSERT or UPDATE; and no code bulk-writes the
-  #   transactions table at all (rows built elsewhere could carry a hash).
+  #   transactions table at all (rows built elsewhere could carry a hash): no
+  #   function runs a bulk write and names the table, itself or in the
+  #   functions of its module it calls, however the call is written.
   test "the writers of import_hash are exactly the two ADR-0050 §3 names and the retired table" do
     found = @lib_sources |> Enum.flat_map(&writers_in/1) |> MapSet.new()
 
@@ -109,6 +112,65 @@ defmodule Portfolixir.Invariants.ImportHashWritersTest do
     assert length(offenders) == 6, Enum.join(offenders, "\n")
     assert Enum.count(offenders, &(&1 =~ "struct")) == 2
     assert Enum.count(offenders, &(&1 =~ ~r/insert_all|update_all/)) == 2
+  end
+
+  test "a bulk write of the transactions table is found in each form it takes" do
+    for {form, functions} <- [
+          {"a journaled Multi",
+           """
+           def write(actor, rows),
+             do: Multi.new() |> Multi.insert_all(:rows, Transaction, rows) |> Journal.record(actor)
+           """},
+          {"a Multi's query and set",
+           """
+           def write(ids, set),
+             do: Multi.update_all(Multi.new(), :rows, from(t in Transaction, where: t.id in ^ids), set)
+           """},
+          {"a query piped into the write",
+           """
+           def write(ids, set),
+             do: from(t in Transaction, where: t.id in ^ids) |> Repo.update_all(set)
+           """},
+          {"a query in a variable",
+           """
+           def write(ids, set) do
+             query = where("transactions", [t], t.id in ^ids)
+             Repo.update_all(query, set)
+           end
+           """},
+          {"the repo a transaction hands on",
+           """
+           def write(rows),
+             do: Multi.run(Multi.new(), :rows, fn repo, _ -> {:ok, repo.insert_all(Transaction, rows)} end)
+           """},
+          {"a schema under another name",
+           """
+           alias Portfolixir.Ledger.Transaction, as: Row
+           def write(rows), do: Repo.insert_all(Row, rows)
+           """},
+          {"a query of the module's own",
+           """
+           def write(ids, set), do: ids |> of() |> Repo.update_all(set)
+           defp of(ids), do: from(t in Transaction, where: t.id in ^ids)
+           """},
+          {"a write of the module's own",
+           """
+           def write(rows), do: store(Transaction, rows)
+           defp store(schema, rows), do: Repo.insert_all(schema, rows)
+           """}
+        ] do
+      assert [_one] = side_writes_in_source("sample.ex", "defmodule Sample do\n#{functions}end"),
+             form
+    end
+
+    reading = """
+    defmodule Sample do
+      def count(ids), do: Repo.aggregate(from(t in Transaction, where: t.id in ^ids), :count)
+      def write(rows), do: Repo.insert_all(Quote, rows)
+    end
+    """
+
+    assert side_writes_in_source("sample.ex", reading) == []
   end
 
   # User story:
@@ -199,13 +261,13 @@ defmodule Portfolixir.Invariants.ImportHashWritersTest do
 
   defp side_writes_in(path), do: side_writes_in_source(path, LibSource.read!(path))
 
-  # A side write: put_change/force_change/change naming `import_hash`; any
-  # insert_all/update_all naming it, or on the transactions table at all
-  # (its rows or its set may be built elsewhere); a raw SQL INSERT or UPDATE
-  # naming it; or, inside a function body, a `%Transaction{}` literal or
+  # A side write: put_change/force_change/change naming `import_hash`; a
+  # function's insert_all/update_all naming it, or on the transactions table at
+  # all (its rows or its set may be built elsewhere); a raw SQL INSERT or
+  # UPDATE naming it; or, inside a function body, a `%Transaction{}` literal or
   # update naming it (a pattern in a function head reads, it does not write).
   defp side_writes_in_source(path, source) do
-    ast = LibSource.parse!(source)
+    ast = SourceAliases.resolve(source)
 
     {_ast, offenders} =
       Macro.prewalk(ast, [], fn
@@ -214,12 +276,6 @@ defmodule Portfolixir.Invariants.ImportHashWritersTest do
 
         {{:., _, [_mod, fun]}, meta, args} = node, acc when fun in @changeset_writes ->
           {node, maybe_offender(acc, mentions_import_hash?(args), path, meta, fun)}
-
-        {{:., _, [_mod, fun]}, meta, args} = node, acc when fun in @bulk_writes ->
-          {node, maybe_offender(acc, bulk_write?(args), path, meta, fun)}
-
-        {fun, meta, args} = node, acc when fun in @bulk_writes and is_list(args) ->
-          {node, maybe_offender(acc, bulk_write?(args), path, meta, fun)}
 
         binary = node, acc when is_binary(binary) ->
           {node, maybe_offender(acc, raw_sql_write?(binary), path, [], :raw_sql)}
@@ -233,18 +289,35 @@ defmodule Portfolixir.Invariants.ImportHashWritersTest do
           {line, :struct} <- transaction_structs(body),
           do: "#{path}:#{line} struct"
 
-    Enum.reverse(offenders) ++ struct_writes
+    Enum.reverse(offenders) ++ struct_writes ++ bulk_writes(path, ast)
   end
 
-  defp bulk_write?([]), do: false
+  # Every function that holds a bulk write and comes together with the
+  # transactions table, or with the hash, in a function of its module: in its
+  # own, in one it calls or in one that calls it.
+  defp bulk_writes(path, ast) do
+    defs = LibSource.defs(ast)
+    named = for {name, _, _} = function <- defs, names_a_booking?(function), uniq: true, do: name
 
-  defp bulk_write?([target | _] = args) do
-    mentions_import_hash?(args) or
-      LibSource.found?(target, fn
-        {:__aliases__, _, segments} -> List.last(segments) == :Transaction
-        "transactions" -> true
-        _other -> false
-      end)
+    together =
+      for {_, reached} <- LibSource.reaches(ast), Enum.any?(named, &(&1 in reached)), do: reached
+
+    for {name, _head, body} <- defs,
+        LibSource.found?(body, &bulk_write?/1),
+        Enum.any?(together, &(name in &1)),
+        uniq: true,
+        do: "#{path}: insert_all or update_all in #{name}"
+  end
+
+  defp bulk_write?({{:., _, [_repo, fun]}, _, _args}), do: fun in @bulk_writes
+  defp bulk_write?({fun, _, args}) when is_list(args), do: fun in @bulk_writes
+  defp bulk_write?(_node), do: false
+
+  defp names_a_booking?({_name, head, body}) do
+    LibSource.found?([head, body], fn
+      {:__aliases__, _, segments} -> List.last(segments) == :Transaction
+      node -> node in ["transactions", :import_hash]
+    end)
   end
 
   defp transaction_structs(body) do
