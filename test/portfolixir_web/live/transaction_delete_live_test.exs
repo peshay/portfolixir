@@ -8,6 +8,8 @@ defmodule PortfolixirWeb.TransactionDeleteLiveTest do
 
   import Phoenix.LiveViewTest
 
+  import Portfolixir.MergeWorlds, only: [stated_balance!: 3]
+
   import Portfolixir.WorldFixtures,
     only: [
       add_depot: 2,
@@ -15,6 +17,8 @@ defmodule PortfolixirWeb.TransactionDeleteLiveTest do
       buy!: 3,
       cash_transfer!: 5,
       create_security!: 1,
+      cross_trade!: 3,
+      security_transfer!: 6,
       split!: 3
     ]
 
@@ -99,6 +103,62 @@ defmodule PortfolixirWeb.TransactionDeleteLiveTest do
 
     assert [entry] = Journal.list_entries(resource_type: "transaction", operation: :delete)
     assert {entry.actor_type, entry.resource_id} == {:owner_ui, to_string(buy.id)}
+  end
+
+  # User story (#912; ADR-0009; ADR-0015):
+  # As the operator deleting one booking among those of several accounts,
+  # I want the dialog to read the page's own accounts and its whole history,
+  # so that it names both sides of a transfer, promises no balance a change
+  # that a balance I set later overrides, and states no euros as dollars.
+  #
+  # Acceptance criteria:
+  # - A cash transfer and a security transfer name both accounts, in the box
+  #   and in the sentence.
+  # - A balance set later on one account bounds that account's clause alone.
+  # - A trade in dollars paid in euros reads its amount in euros beside its
+  #   price in dollars.
+  test "the dialog knows the other account, a balance set later and the account's currency",
+       %{conn: conn, world: world, buy: buy} do
+    savings = add_depot(world.portfolio, cash_name: "Tagesgeld", depot_name: "Depot 2")
+    dollar = create_security!(name: "Kestrel Robotics Inc.", currency: "USD")
+    fund = %{id: buy.security_id}
+    stated_balance!(world.cash, "900", ~D[2026-10-01])
+
+    in_dollars =
+      cross_trade!(world, dollar,
+        quantity: "8",
+        price: "100",
+        settled: "800",
+        fees: "6",
+        gross: "806",
+        date: ~D[2026-10-08]
+      )
+
+    recomputed = " Holdings, balances, returns and trades are recomputed without this booking."
+
+    rows = [
+      {cash_transfer!(world, world.cash, savings.cash, "200", ~D[2026-09-10]),
+       "2026-09-10 · Cash transfer Girokonto → Tagesgeld -200.00 EUR",
+       "Afterwards Girokonto has 200.00 EUR more until 2026-09-30, and Tagesgeld has 200.00 " <>
+         "EUR less. From the balance set on 2026-10-01 on, the balance of Girokonto stays " <>
+         "unchanged."},
+      {security_transfer!(world, world.depot, savings.depot, fund, "3", ~D[2026-09-25]),
+       "2026-09-25 · Security transfer Global Aktien ETF · Depot 1 → Depot 2 — 3 units",
+       "Afterwards Depot 1 holds 3 more units of Global Aktien ETF, and Depot 2 holds 3 fewer " <>
+         "units of Global Aktien ETF."},
+      {in_dollars, "2026-10-08 · Buy Kestrel Robotics Inc. · Depot 1 -806.00 EUR 8 × 100.00 USD",
+       "Afterwards Depot 1 holds 8 fewer units of Kestrel Robotics Inc., and Girokonto has " <>
+         "806.00 EUR more."}
+    ]
+
+    {:ok, view, _html} = live(conn, "/transactions")
+
+    for {booking, subject, consequence} <- rows do
+      ask_delete(view, booking)
+      assert text(view, @subject) == subject
+      assert text(view, @consequence, sep: "") == consequence <> recomputed
+      view |> element("[data-role='booking-delete-cancel']") |> render_click()
+    end
   end
 
   # User story (#912; ADR-0028 §1):
