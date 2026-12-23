@@ -231,7 +231,7 @@ record's words reach further, and which tests now hold its claims.
   `ui_auth_test.exs`), not under `test/invariants/`. `mix test` runs both,
   so the guarantee is the same; only the location differs.
 - **Pinned since:** the LiveView signing salt a release derives from
-  `SECRET_KEY_BASE` (§2; `live_socket_origin_test.exs`), the password absent
+  `SECRET_KEY_BASE` (§2; `release_config_test.exs`), the password absent
   from the log at debug level on a right and a wrong login (§1), and the API
   refusing a logged-in session without a bearer token and the UI password as
   a bearer token (§1, §3; `ui_auth_boundaries_test.exs`).

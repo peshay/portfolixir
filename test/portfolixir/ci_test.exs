@@ -670,62 +670,6 @@ defmodule Portfolixir.CITest do
     assert File.read!("test/test_helper.exs") =~ "assert_receive_timeout"
   end
 
-  # User story (ADR-0045 §2, closing-act findings):
-  # As an operator starting the documented Compose deployment,
-  # I want the companion to reach the app under its Compose name, the socket
-  # handshake to accept every allowed Host, the release to find its static
-  # manifest, and the throttle's proxy list to be settable,
-  # so that the first `docker compose up` works instead of answering 421.
-  test "the Compose deployment agrees with the runtime perimeter" do
-    compose = File.read!("docker-compose.yml")
-    dev_compose = File.read!("docker-compose.dev.yml")
-    runtime = File.read!("config/runtime.exs")
-    env_example = File.read!(".env.example")
-
-    assert compose =~ ~s(PORTFOLIXIR_ALLOWED_HOSTS: app,)
-    assert dev_compose =~ ~s(PORTFOLIXIR_ALLOWED_HOSTS: app)
-    assert compose =~ "PORTFOLIXIR_TRUSTED_PROXIES:"
-    assert compose =~ "PORTFOLIXIR_MCP_ALLOWED_HOSTS:"
-    assert compose =~ "openssl rand -hex 32"
-
-    assert runtime =~ ~s(cache_static_manifest: "priv/static/cache_manifest.json")
-    refute runtime =~ "/opt/app/priv"
-    assert runtime =~ "check_origin: Enum.map(Portfolixir.RuntimeConfig.allowed_hosts()"
-    assert runtime =~ "Portfolixir.RuntimeConfig.trusted_proxies()"
-
-    # E25 S7, F23: with PHX_FORCE_SSL on, the companion's plain-HTTP calls
-    # under the Compose name are left unredirected; runtime.exs reads the
-    # variable through force_ssl_opts/0, which takes it as its second input.
-    assert compose =~ ~s(PORTFOLIXIR_FORCE_SSL_EXCLUDED_HOSTS: app)
-    assert compose =~ "PORTFOLIXIR_API_BASE_URL: http://app:4000"
-    assert runtime =~ "Portfolixir.RuntimeConfig.force_ssl_opts()"
-
-    assert File.read!("lib/portfolixir/runtime_config.ex") =~
-             ~s[System.get_env("PORTFOLIXIR_FORCE_SSL_EXCLUDED_HOSTS")]
-
-    # E25 S7, G26 and its review round (S7E-5): the app takes the
-    # companion's token whole through PORTFOLIXIR_API_TOKEN and names it
-    # "mcp", so the journal names the companion; the operator's further
-    # entries come from PORTFOLIXIR_API_TOKENS.
-    [app_service] = Regex.run(~r/^  app:\n(?:    .*\n|\n)*/m, compose)
-
-    assert app_service =~
-             "PORTFOLIXIR_API_TOKEN: ${PORTFOLIXIR_API_TOKEN:?set PORTFOLIXIR_API_TOKEN in .env}"
-
-    assert app_service =~ "PORTFOLIXIR_API_PRINCIPAL: mcp"
-    assert app_service =~ "PORTFOLIXIR_API_TOKENS: ${PORTFOLIXIR_API_TOKENS:-}"
-
-    for variable <-
-          ~w(PORTFOLIXIR_TRUSTED_PROXIES PORTFOLIXIR_MCP_ALLOWED_HOSTS POSTGRES_PASSWORD) do
-      assert env_example =~ variable <> "="
-    end
-
-    # H18 (security review 2026-10-12): the database password ships empty,
-    # so Compose refuses to start until it is set, with how to generate it.
-    assert env_example =~ ~r/^POSTGRES_PASSWORD=$/m
-    assert env_example =~ "openssl rand -hex 32"
-  end
-
   # User story (E25 S2, F08):
   # As an operator who starts the development stack on a machine in a network,
   # I want both Compose files to publish every port on loopback only,
@@ -1297,26 +1241,21 @@ defmodule Portfolixir.CITest do
   # As a maintainer whose security gate used to ignore two of its own findings,
   # I want Sobelow to run with no --ignore,
   # so that the CSP and the HTTPS posture are checked rather than waived.
+  # (That posture is release_config_test.exs's subject.)
   #
   # Acceptance criteria:
   # - The Sobelow step is `mix sobelow --skip --exit --no-config`, in full:
   #   no --ignore, and no configuration file read (N-80, the test below).
-  # - config/prod.exs states the HTTPS posture: the force_ssl key is present
-  #   and off by default, the runtime opt-in PHX_FORCE_SSL switching it on.
   # - The agents' project context says the same (the Sprint 20 γ closing
   #   act): Sobelow runs as `mix sobelow --skip --exit --no-config` with no
   #   --ignore, and the two findings no annotation can carry are skipped in
   #   .sobelow-skips.
-  test "sobelow runs with no ignore and prod.exs states the HTTPS posture" do
-    prod_config = File.read!("config/prod.exs")
-
+  test "sobelow runs with no ignore" do
     project_context =
       "_bmad-output/project-context.md" |> File.read!() |> String.replace(~r/\s+/, " ")
 
     assert gate_step!("quality", "mix sobelow --skip --exit --no-config")
     refute ci_workflow() =~ ~r/sobelow.*--ignore/
-    assert prod_config =~ "force_ssl: false"
-    assert prod_config =~ "PHX_FORCE_SSL"
 
     assert project_context =~
              "Sobelow runs as `mix sobelow --skip --exit --no-config`, with no `--ignore`"
@@ -1437,20 +1376,6 @@ defmodule Portfolixir.CITest do
     end
 
     assert File.read!(".github/pull_request_template.md") =~ "- `#{command}`:"
-  end
-
-  # User story (E25 S2, F66):
-  # As an operator reading my container's log,
-  # I want the production release to log at info,
-  # so that database query parameters, request and page-event parameters and
-  # session contents -- my financial figures among them -- never reach the log.
-  #
-  # Acceptance criteria:
-  # - Reading config/prod.exs yields the logger level :info.
-  test "the production release logs at info, not debug" do
-    prod = Config.Reader.read!("config/prod.exs", env: :prod)
-
-    assert get_in(prod, [:logger, :level]) == :info
   end
 
   # User story (Sprint 15 plan D-7):

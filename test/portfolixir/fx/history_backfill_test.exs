@@ -744,7 +744,7 @@ defmodule Portfolixir.Fx.HistoryBackfillTest do
   # - A currency the provider does not publish (TWD) is sought once: a
   #   second boot and a later import ask the provider for no history.
   # - With background fetches off (PORTFOLIXIR_BACKGROUND_FETCH=off sets
-  #   the scheduler's enabled? to false, release_background_fetch_test.exs),
+  #   the scheduler's enabled? to false, release_config_test.exs),
   #   neither the boot nor an import asks the provider anything, and the
   #   reads keep today's note and figures.
   # - Without a network the import still applies, the backfill fails

@@ -81,6 +81,21 @@ defmodule Portfolixir.DevConfigTest do
     end
   end
 
+  # User story (security review 2026-10-12, H18):
+  # As an operator who runs the instance from source,
+  # I want the database login that route uses, which config/dev.exs fixes
+  # (agent_entry_docs_test.exs), stated in SECURITY.md,
+  # so that I know what the route's posture is before I trust it with real
+  # records.
+  test "SECURITY.md states the from-source route's database password" do
+    paragraphs = "SECURITY.md" |> File.read!() |> String.split(~r/\n[ \t]*\n/)
+
+    assert Enum.any?(
+             paragraphs,
+             &(&1 =~ "password `postgres`" and &1 =~ ~r/run from source|mix phx\.server/i)
+           )
+  end
+
   # User story (#963; security review 2026-10-12, H06):
   # As a developer who starts the application or seeds a throwaway database,
   # I want PHX_BIND_ALL and PORTFOLIXIR_BACKGROUND_FETCH read with the
