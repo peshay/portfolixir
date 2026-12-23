@@ -53,7 +53,7 @@ defmodule Portfolixir.InvisibleUnicodeGateTest do
   setup do
     repo = File.cwd!()
     dir = Path.join(System.tmp_dir!(), "unicode-gate-#{System.unique_integer([:positive])}")
-    on_exit(fn -> File.rm_rf!(dir) end)
+    on_exit(fn -> {_, 0} = System.cmd("rm", ["-rf", dir]) end)
     %{repo: repo, dir: dir}
   end
 
@@ -63,16 +63,9 @@ defmodule Portfolixir.InvisibleUnicodeGateTest do
   # environment of the hook's entry alone.
   defp gate(%{dir: dir}, files, hook_env \\ []) do
     files = Map.merge(gate_files(), Map.new(files))
-
-    for folder <- files |> Map.keys() |> Enum.map(&Path.dirname/1) |> Enum.uniq() do
-      File.mkdir_p!(Path.join(dir, folder))
-    end
-
-    for {rel, bytes} <- files, do: File.write!(Path.join(dir, rel), bytes, [:raw])
-
+    File.mkdir_p!(dir)
     git!(dir, ["init", "-q", "-b", "main", "."])
-    git!(dir, ["add", "-A"])
-    git!(dir, ["commit", "-q", "-m", "synthetic"])
+    commit!(dir, files)
 
     # -z: the names as they are, not quoted and escaped for a terminal.
     {listed, 0} = System.cmd("git", ["ls-files", "-z"], cd: dir, env: @git_env)
@@ -80,6 +73,34 @@ defmodule Portfolixir.InvisibleUnicodeGateTest do
 
     [command | args] = OptionParser.split(hook_entry())
     System.cmd(command, args, cd: dir, env: @git_env ++ hook_env, stderr_to_stdout: true)
+  end
+
+  # The files as one commit, checked out. Git takes them in one stream and
+  # writes them itself: written one by one from here, thousands of files each
+  # wait for their turn on a busy machine.
+  defp commit!(dir, files) do
+    stream = Path.join(dir, ".git/synthetic")
+    message = "synthetic"
+
+    File.write!(stream, [
+      "commit refs/heads/main\n",
+      "committer synthetic <synthetic@example.org> 0 +0000\n",
+      "data #{byte_size(message)}\n#{message}\n",
+      for(
+        {path, bytes} <- files,
+        do: "M 100644 inline #{path}\ndata #{byte_size(bytes)}\n#{bytes}\n"
+      )
+    ])
+
+    {out, status} =
+      System.cmd("sh", ["-c", "git fast-import --quiet < .git/synthetic"],
+        cd: dir,
+        env: @git_env,
+        stderr_to_stdout: true
+      )
+
+    assert status == 0, "git fast-import failed: #{out}"
+    git!(dir, ["reset", "-q", "--hard"])
   end
 
   # What decides which characters of which file the gate reads: its scanner,
@@ -259,7 +280,7 @@ defmodule Portfolixir.InvisibleUnicodeGateTest do
     end
 
     test "each tracked text file would be read, whatever its name", ctx do
-      text = Enum.filter(RepositoryFiles.tracked(), &text?/1) -- Map.keys(gate_files())
+      text = Map.keys(RepositoryFiles.texts()) -- Map.keys(gate_files())
 
       # The formats an agent, a browser or a build reads as text, SVG with them.
       for name <- ~w(AGENTS.md lib/portfolixir/application.ex mcp-server/src/server.ts
@@ -297,13 +318,6 @@ defmodule Portfolixir.InvisibleUnicodeGateTest do
     sample = "note" <> tags("A") <> <<0xFF>> <> "\n"
     {out, _status} = gate(ctx, Enum.map(text, &{&1, sample}) ++ gate_files)
     text -- List.flatten(Regex.scan(~r/^(.+):1:5: U\+E0041 /m, out, capture: :all_but_first))
-  end
-
-  defp text?(path) do
-    case File.read(path) do
-      {:ok, bytes} -> String.valid?(bytes) and :binary.match(bytes, <<0>>) == :nomatch
-      {:error, _reason} -> false
-    end
   end
 
   describe "the allowlist" do

@@ -104,9 +104,7 @@ defmodule Portfolixir.WorkflowDocsTest do
   # - No prompt or copy target names a user at a machine with a path.
   test "no tracked file names a user, a machine or a private address" do
     found =
-      for file <- RepositoryFiles.tracked(),
-          {:ok, text} <- [File.read(file)],
-          not String.contains?(text, <<0>>),
+      for {file, text} <- RepositoryFiles.texts(),
           detail <- machine_details(text),
           do: "#{file}: #{detail}"
 

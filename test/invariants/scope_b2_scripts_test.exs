@@ -363,8 +363,12 @@ defmodule Portfolixir.Invariants.ScopeB2ScriptsTest do
         assert interpreter(line) == language, inspect(line)
       end
 
-      assert language("scripts/check_docs_links.py") == :python
-      assert language("README.md") == nil
+      assert language("scripts/check_docs_links.py", nil) == :python
+      assert language("README.md", nil) == nil
+
+      tracked = interpreters()
+      assert "#!" <> _ = tracked["docker/entrypoint.sh"]
+      refute Map.has_key?(tracked, "README.md")
     end
   end
 
@@ -404,32 +408,37 @@ defmodule Portfolixir.Invariants.ScopeB2ScriptsTest do
 
   # `path => language` for every script git knows, new ones not yet added too.
   defp scripts do
+    interpreters = interpreters()
+
     for path <- RepositoryFiles.known(),
         not String.starts_with?(path, ["lib/", "mcp-server/src/"]),
         Path.extname(path) not in [".ex", ".exs"],
+        language = language(path, interpreters[path]),
         File.regular?(path),
-        language = language(path),
         into: %{},
         do: {path, language}
   end
 
-  defp language(path) do
+  defp language(path, first_line) do
     extension = path |> Path.extname() |> String.downcase()
 
     cond do
       language = @languages[extension] -> language
       extension in @unread -> :unread
-      true -> path |> first_line() |> interpreter()
+      true -> interpreter(first_line)
     end
   end
 
-  defp first_line(path) do
-    File.open!(path, [:read], fn file ->
-      case IO.binread(file, 2) do
-        "#!" -> IO.binread(file, :line)
-        _text -> nil
-      end
-    end)
+  # The first line of each file that names an interpreter there. Git reads them
+  # in one go: opened one by one here, thousands of files each wait for their
+  # turn on a busy machine.
+  defp interpreters do
+    {found, 0} = System.cmd("git", ~w(grep --untracked -a -n -z -e ^#!))
+
+    for line <- String.split(found, "\n"),
+        [path, "1", interpreter] <- [String.split(line, <<0>>, parts: 3)],
+        into: %{},
+        do: {path, interpreter}
   end
 
   defp interpreter(nil), do: nil
