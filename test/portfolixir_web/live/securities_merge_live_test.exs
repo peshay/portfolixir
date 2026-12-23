@@ -8,6 +8,7 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
   use PortfolixirWeb.ConnCase
 
   import Phoenix.LiveViewTest
+  import PortfolixirWeb.PageHelpers, only: [document: 1, text: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
@@ -1032,7 +1033,8 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
              "the source&#39;s ISIN fails its check digit, and the merge would write it onto the target."
 
     # H11: the value stands as data on its own line, never in the sentence.
-    for lead <- leads(refusal), do: refute(lead =~ "XS0000004560")
+    for stored <- ["XS0000004560", "A1B2C", ctx.source.name],
+        do: refute(sentences(refusal) =~ stored)
 
     assert has_element?(
              view,
@@ -1145,7 +1147,7 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
     assert refusal =~
              "after the merge, 1 identifier of the two would no longer lead to the target:"
 
-    for lead <- leads(refusal), do: refute(lead =~ "Fund B")
+    for stored <- ["Fund A", "Fund B"], do: refute(sentences(refusal) =~ stored)
 
     # Each value is labelled by the side it belongs to on this page, in the
     # direct reason and in the reverse one alike (board 04: "Name des Ziels:").
@@ -1697,10 +1699,10 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
   end
 
   # The refusal's sentences, without the data lines under them (H11).
-  defp leads(refusal) do
-    ~r/<p class="merge-refusal__lead">(.*?)<\/p>/s
-    |> Regex.scan(refusal, capture: :all_but_first)
-    |> List.flatten()
+  defp sentences(refusal) do
+    sentences = refusal |> document() |> Floki.filter_out(".merge-refusal__position") |> text()
+    assert sentences =~ "Merging is not possible:"
+    sentences
   end
 
   # User story (Sprint 28 closing act, board 08's finding on QA1):
