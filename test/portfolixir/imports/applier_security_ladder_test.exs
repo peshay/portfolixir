@@ -310,13 +310,16 @@ defmodule Portfolixir.Imports.ApplierSecurityLadderTest do
       assert result.unresolved_entries == []
     end
 
+    # A row after the recorded change still books on its own security.
     test "a mapping can record the file's ISIN as an ISIN change and book there",
          %{portfolio: portfolio} do
       existing = security!(isin: isin("XL", 1), wkn: "WRG111")
-      file = file([buy(1, "X", wkn: "WRG111", isin: isin("XL", 2))])
-      mappings = %{key(file) => {:existing, existing.id, :record_isin_change}}
+      other = security!(name: "Other AG", wkn: "OTH222")
+      rows = [buy(1, "X", wkn: "WRG111", isin: isin("XL", 2)), buy(2, "Other AG", wkn: "OTH222")]
+      file = file(rows)
+      mappings = %{plan(file)[isin("XL", 2)].key => {:existing, existing.id, :record_isin_change}}
 
-      assert {{:ok, result}, %{bookings: 1} = wrote} =
+      assert {{:ok, result}, %{bookings: 2} = wrote} =
                attempt_on(file, portfolio, security_mappings: mappings)
 
       refute Map.has_key?(wrote, :securities)
@@ -330,7 +333,7 @@ defmodule Portfolixir.Imports.ApplierSecurityLadderTest do
       assert updated.isin == isin("XL", 2)
       assert [%{former_isin: former}] = Catalog.list_identifier_aliases(updated)
       assert former == isin("XL", 1)
-      assert Enum.map(booked(), & &1.security_id) == [existing.id]
+      assert Enum.map(booked(), & &1.security_id) == [existing.id, other.id]
     end
 
     # User story:
