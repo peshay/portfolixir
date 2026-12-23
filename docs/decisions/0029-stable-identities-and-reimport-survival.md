@@ -616,6 +616,11 @@ the joined form (`Portfolixir.Imports.SecurityName.joined/1`) is still found:
   recognised and books nothing twice; the split-off refund too. No stored
   hash moves, and a name the old rule left alone has the one form and the one
   hash it always had.
+- **A name with a space between every character** has two hashes: the JSON
+  parser joins it and hashes it joined, a CSV row hashes it as written. A
+  JSON row keeps the written name beside the joined one and is looked up by
+  both, as a CSV row is, so a history imported as CSV and dropped again as
+  JSON books nothing twice, whatever the security is called by then.
 
 ## References
 

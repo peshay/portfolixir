@@ -290,6 +290,7 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
          {:ok, security, ticker_refused?} <- parse_security(Map.get(raw, "security")) do
       pp_portfolio = present_string(Map.get(raw, "portfolio"))
       pp_account = present_string(Map.get(raw, "account"))
+      written_name = written_name(Map.get(raw, "security"), security)
 
       companions =
         refund_amounts
@@ -308,6 +309,7 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
             quantity: nil,
             price: nil,
             security: security,
+            written_name: written_name,
             pp_portfolio_name: pp_portfolio,
             pp_account_name: pp_account,
             note: "Auto-split tax refund from entry #{row}"
@@ -352,6 +354,7 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
         # input. `derive_price/5` gives nil for a kind without a price.
         hash_price: if(refund_amounts != [], do: old_price),
         security: security,
+        written_name: written_name,
         pp_portfolio_name: pp_portfolio,
         pp_account_name: pp_account,
         pp_counter_portfolio_name: present_string(Map.get(raw, "otherPortfolio")),
@@ -854,6 +857,15 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
 
   # Absent, or not a map at all (#768): no security on the row.
   defp parse_security(_other), do: {:ok, nil, false}
+
+  # The name as the file writes it, where `SecurityName.read/1` read another:
+  # a CSV of the same booking hashes it (`ImportHash.identifying/2`).
+  defp written_name(%{} = sec, %{name: read}) do
+    written = present_string(Map.get(sec, "name"))
+    if written != read, do: written
+  end
+
+  defp written_name(_other, _security), do: nil
 
   # H57: one warning per security whose ticker was not adopted, on its first
   # row that imports, naming the security and the remedy.

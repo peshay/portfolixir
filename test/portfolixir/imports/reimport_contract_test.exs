@@ -796,19 +796,37 @@ defmodule Portfolixir.Imports.ReimportContractTest do
       end
     end
 
-    # The content hash of a row without an ISIN reads the name the file
-    # writes, so it is one hash in both formats and holds whatever the
-    # security is called by now (§3).
-    test "a name with one-character words hashes alike in both formats", %{portfolio: portfolio} do
-      assert %Result{created_transactions: 1} = apply_auto!(parse_csv!("V + S AG"), portfolio)
-      [security] = Catalog.list_securities()
-      {:ok, _} = Catalog.update_security(Actor.owner_ui(), security, %{name: "Renamed"})
+    # User story:
+    # As the operator who renamed a security after importing its history,
+    # I want the same history in the other format found by its content hash,
+    # so that it books nothing a second time on a second security.
+    #
+    # Acceptance criteria:
+    # - A row without an ISIN is found by the name the file writes, whatever
+    #   the security is called by now (§3): a CSV, then the JSON, and the
+    #   other way round.
+    # - That holds for a name with a space between every character too, which
+    #   the JSON import joins and the CSV import keeps as written.
+    for name <- ["V + S AG", "V e n t i s c a S . A . A c c i o n e s"],
+        {order, row} <- [{"a CSV, then a JSON", 1}, {"a JSON, then a CSV", 2}] do
+      test "#{name}, renamed in between: #{order} is a hash hit", %{portfolio: portfolio} do
+        csv = parse_csv!(unquote(name))
 
-      ref = %{"name" => "V + S AG", "currency" => "EUR"}
-      second = apply_auto!(parse!([purchase(1, security: ref)]), portfolio)
+        json =
+          parse!([purchase(1, security: %{"name" => unquote(name), "currency" => "EUR"})])
 
-      assert %Result{created_securities: 0, created_transactions: 0} = second
-      assert [%{row: 1, layer: :hash}] = second.duplicate_entries
+        {first, second} = if unquote(row) == 1, do: {csv, json}, else: {json, csv}
+
+        assert %Result{created_transactions: 1} = apply_auto!(first, portfolio)
+        [security] = Catalog.list_securities()
+        {:ok, _} = Catalog.update_security(Actor.owner_ui(), security, %{name: "Renamed"})
+
+        result = apply_auto!(second, portfolio)
+
+        assert %Result{created_securities: 0, created_transactions: 0} = result
+        assert [%{row: unquote(row), layer: :hash}] = result.duplicate_entries
+        assert Ledger.count_transactions() == 1
+      end
     end
 
     # User story:

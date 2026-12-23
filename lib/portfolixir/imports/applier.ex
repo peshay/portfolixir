@@ -1389,8 +1389,8 @@ defmodule Portfolixir.Imports.Applier do
   apply's first check looks up (ADR-0050 §3) — a row's own hash and the one
   the Sprint 15 formula gave it (E25 S5, F36), a companion's hash with its
   parent and the hashes it carried as a row of its own (F37), and each of
-  them over the joined form of the security's name
-  (`ImportHash.identifying/2`). A transaction
+  them over the joined form of the security's name and over that name as the
+  file writes it (`ImportHash.identifying/2`). A transaction
   holding any of them is the row's stored booking: the apply skips the row
   as a hash hit, and the cash correction of ADR-0053 §6 compares it with
   the row. Computes; never reads the database.
@@ -2121,9 +2121,10 @@ defmodule Portfolixir.Imports.Applier do
   #
   # A row whose fields carry the hash's separator is also looked up by the
   # hash the Sprint 15 formula gave it (E25 S5, F36), and one whose security's
-  # name has a joined form by the hash over that form
-  # (`ImportHash.identifying/2`): a row stored under an earlier reading keeps
-  # being recognised, so nothing books twice.
+  # name has a joined form by the hash over that form, or over the name the
+  # file writes where the parser joined it (`ImportHash.identifying/2`): a row
+  # stored under an earlier reading, or from the other format, keeps being
+  # recognised, so nothing books twice.
   # The dry run (H53) stores nothing, so a row repeating one it would have
   # inserted is found in its own record first.
   defp hash_layer(hashes, state) do

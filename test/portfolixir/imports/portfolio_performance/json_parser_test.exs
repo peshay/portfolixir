@@ -1326,6 +1326,8 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParserTest do
   # - A name with a space between every character is joined, as before; one of
   #   fewer than four characters is not.
   # - A refund split off the row names the security as the row does.
+  # - The row and its refund are identified by the hashes of the name as the
+  #   file writes it too, behind their own, which stays the first.
   describe "parse/2 a name with one-character words" do
     for {written, read} <- [
           {"V + S AG", "V + S AG"},
@@ -1352,7 +1354,19 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParserTest do
 
         assert {:ok, %Preview{errors: [], entries: [sale]}} = JsonParser.parse(body)
         assert sale.security.name == unquote(read)
-        assert [%Entry{security: %{name: unquote(read)}}] = sale.companion_entries
+        assert [%Entry{security: %{name: unquote(read)}} = refund] = sale.companion_entries
+
+        named = fn entry -> put_in(entry.security.name, unquote(written)) end
+        [own | _] = hashes = ImportHash.identifying(sale, 42)
+
+        assert own == ImportHash.compute(sale, 42)
+        assert ImportHash.compute(named.(sale), 42) in hashes
+
+        [own | _] = hashes = ImportHash.identifying_companion(sale, 1, refund, 42)
+        hash = &(&1 |> ImportHash.compute(42) |> ImportHash.companion(1, &2, 42))
+
+        assert own == hash.(sale, refund)
+        assert hash.(named.(sale), named.(refund)) in hashes
       end
     end
   end

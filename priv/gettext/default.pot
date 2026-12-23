@@ -4318,74 +4318,74 @@ msgstr ""
 msgid "Row %{row}: %{message}"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:722
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:416
+#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:728
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:417
 #, elixir-autogen, elixir-format
 msgid "implausible date %{date} (before 1900) — fix the booking in the source and re-import"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:741
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:428
+#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:747
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:429
 #, elixir-autogen, elixir-format
 msgid "implausible date %{date} (after %{latest}) — fix the booking in the source and re-import"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:946
+#: lib/portfolixir/imports/portfolio_performance.ex:972
 #, elixir-autogen, elixir-format
 msgid "security name"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:947
+#: lib/portfolixir/imports/portfolio_performance.ex:973
 #, elixir-autogen, elixir-format
 msgid "security ISIN"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:948
+#: lib/portfolixir/imports/portfolio_performance.ex:974
 #, elixir-autogen, elixir-format
 msgid "security WKN"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:949
+#: lib/portfolixir/imports/portfolio_performance.ex:975
 #, elixir-autogen, elixir-format
 msgid "security ticker"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:950
+#: lib/portfolixir/imports/portfolio_performance.ex:976
 #, elixir-autogen, elixir-format
 msgid "portfolio"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:951
+#: lib/portfolixir/imports/portfolio_performance.ex:977
 #, elixir-autogen, elixir-format
 msgid "account"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:952
+#: lib/portfolixir/imports/portfolio_performance.ex:978
 #, elixir-autogen, elixir-format
 msgid "counter portfolio"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:953
+#: lib/portfolixir/imports/portfolio_performance.ex:979
 #, elixir-autogen, elixir-format
 msgid "counter account"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:954
+#: lib/portfolixir/imports/portfolio_performance.ex:980
 #, elixir-autogen, elixir-format
 msgid "note"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:978
+#: lib/portfolixir/imports/portfolio_performance.ex:1004
 #, elixir-autogen, elixir-format
 msgid "%{field} is longer than %{count} characters"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:981
+#: lib/portfolixir/imports/portfolio_performance.ex:1007
 #, elixir-autogen, elixir-format
 msgid "%{field} contains a control character"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:984
+#: lib/portfolixir/imports/portfolio_performance.ex:1010
 #, elixir-autogen, elixir-format
 msgid "%{field} is not valid UTF-8 text"
 msgstr ""
@@ -4395,7 +4395,7 @@ msgstr ""
 msgid "missing transaction type"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:285
+#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:286
 #, elixir-autogen, elixir-format
 msgid "unknown PP CSV type %{type}"
 msgstr ""
@@ -5884,12 +5884,12 @@ msgstr ""
 msgid "The file has %{n} rows; the import is sized for at most %{max}."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:442
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:443
 #, elixir-autogen, elixir-format
 msgid "invalid date %{date}"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:375
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:378
 #, elixir-autogen, elixir-format
 msgid "invalid unit %{unit}"
 msgstr ""
@@ -7945,7 +7945,7 @@ msgstr ""
 msgid "The file is not UTF-8 encoded. Remedy: export it again from Portfolio Performance and drop the file without saving it in a spreadsheet first."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:927
+#: lib/portfolixir/imports/portfolio_performance.ex:953
 #, elixir-autogen, elixir-format
 msgid "security without a name and without an ISIN — row not imported"
 msgstr ""
@@ -7960,52 +7960,52 @@ msgstr ""
 msgid "The file expands to %{n} entries (its rows and the tax refunds they split off); the import is sized for at most %{max}."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:484
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:485
 #, elixir-autogen, elixir-format
 msgid "more units (fees and taxes) than one booking carries"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:867
+#: lib/portfolixir/imports/portfolio_performance.ex:893
 #, elixir-autogen, elixir-format
 msgid "%{field} has more than %{digits} digits before the decimal point"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:877
+#: lib/portfolixir/imports/portfolio_performance.ex:903
 #, elixir-autogen, elixir-format
 msgid "tax refund"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:879
+#: lib/portfolixir/imports/portfolio_performance.ex:905
 #, elixir-autogen, elixir-format
 msgid "gross amount"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:880
+#: lib/portfolixir/imports/portfolio_performance.ex:906
 #, elixir-autogen, elixir-format
 msgid "quantity"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:881
+#: lib/portfolixir/imports/portfolio_performance.ex:907
 #, elixir-autogen, elixir-format
 msgid "price"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:882
+#: lib/portfolixir/imports/portfolio_performance.ex:908
 #, elixir-autogen, elixir-format
 msgid "fees"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:883
+#: lib/portfolixir/imports/portfolio_performance.ex:909
 #, elixir-autogen, elixir-format
 msgid "taxes"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:893
+#: lib/portfolixir/imports/portfolio_performance.ex:919
 #, elixir-autogen, elixir-format
 msgid "number %{value} cannot be read or is out of range"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:837
+#: lib/portfolixir/imports/portfolio_performance.ex:863
 #, elixir-autogen, elixir-format
 msgid "ISIN %{isin} is not a valid ISIN (shape or check digit) — row not imported"
 msgstr ""
@@ -9725,7 +9725,7 @@ msgstr ""
 msgid "Version by:"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:972
+#: lib/portfolixir/imports/portfolio_performance.ex:998
 #, elixir-autogen, elixir-format
 msgid "%{field} contains invisible characters (%{characters})"
 msgstr ""
@@ -10494,7 +10494,7 @@ msgid_plural "The merge the link names is not among the newest %{count} listed h
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:324
+#: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:325
 #, elixir-autogen, elixir-format
 msgid "receiving side of the transfer in row %{row} — booked once, from that row"
 msgstr ""
@@ -11628,12 +11628,12 @@ msgstr ""
 msgid "buy without a counter account — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:674
+#: lib/portfolixir/imports/portfolio_performance.ex:700
 #, elixir-autogen, elixir-format
 msgid "currency “%{currency}” is not supported — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:680
+#: lib/portfolixir/imports/portfolio_performance.ex:706
 #, elixir-autogen, elixir-format
 msgid "security currency “%{currency}” is not supported — row not imported"
 msgstr ""
@@ -11644,13 +11644,13 @@ msgid "sell without a counter account — row not imported"
 msgstr ""
 
 #: lib/portfolixir/imports/portfolio_performance/csv_parser.ex:513
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:890
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:893
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:902
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:905
 #, elixir-autogen, elixir-format
 msgid "transfer without a counter account — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:773
+#: lib/portfolixir/imports/portfolio_performance.ex:799
 #, elixir-autogen, elixir-format
 msgid "transfer without an account — row not imported"
 msgstr ""
@@ -12120,42 +12120,42 @@ msgid_plural "%{count} records could not be resolved to a security and were not 
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:243
+#: lib/portfolixir/imports/portfolio_performance.ex:245
 #, elixir-autogen, elixir-format
 msgid "booking with %{cell} %{total} and a tax refund of %{refund}: %{rest} would remain for the booking — already imported, and it cannot be corrected here. Do not enter the booking again; see “A negative tax inside a row” in the product documentation."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:556
+#: lib/portfolixir/imports/portfolio_performance.ex:558
 #, elixir-autogen, elixir-format
 msgid "booking with %{cell} %{total} and a tax refund of %{refund}: %{rest} would remain for the booking — row not imported. Enter the booking by hand, and the refund as a tax refund of its own."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:235
+#: lib/portfolixir/imports/portfolio_performance.ex:237
 #, elixir-autogen, elixir-format
 msgid "booking with %{cell} %{total}: nothing would remain for the booking — already imported, and it cannot be corrected here. Do not enter the booking again; see “A negative tax inside a row” in the product documentation."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:548
+#: lib/portfolixir/imports/portfolio_performance.ex:550
 #, elixir-autogen, elixir-format
 msgid "booking with %{cell} %{total}: nothing would remain for the booking — row not imported. Enter the booking by hand."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:225
+#: lib/portfolixir/imports/portfolio_performance.ex:227
 #, elixir-autogen, elixir-format
 msgid "sell with %{cell} %{total} and a tax refund of %{refund}: %{rest} would remain for the sale — already imported, and it cannot be corrected here. Do not book the sale again; see “A negative tax inside a row” in the product documentation."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:538
+#: lib/portfolixir/imports/portfolio_performance.ex:540
 #, elixir-autogen, elixir-format
 msgid "sell with %{cell} %{total} and a tax refund of %{refund}: %{rest} would remain for the sale — row not imported. Book the sale by hand, and the refund as a tax refund of its own."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:217
+#: lib/portfolixir/imports/portfolio_performance.ex:219
 #, elixir-autogen, elixir-format
 msgid "sell with %{cell} %{total}: nothing would remain for the sale — already imported, and it cannot be corrected here. Do not book the sale again; see “A negative tax inside a row” in the product documentation."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:530
+#: lib/portfolixir/imports/portfolio_performance.ex:532
 #, elixir-autogen, elixir-format
 msgid "sell with %{cell} %{total}: nothing would remain for the sale — row not imported. Book the sale by hand."
 msgstr ""
@@ -12270,7 +12270,7 @@ msgstr ""
 msgid "“%{name}” deleted."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:866
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:878
 #, elixir-autogen, elixir-format
 msgid "%{name}: the ticker in the file is not a valid ticker symbol and is not adopted; the security is created without a ticker. Record the ticker on the security afterwards."
 msgstr ""
@@ -12547,62 +12547,62 @@ msgstr ""
 msgid "Interest bookings that name no security: account interest, and coupons stored without their bond"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:472
+#: lib/portfolixir/imports/portfolio_performance.ex:474
 #, elixir-autogen, elixir-format
 msgid "inbound delivery with a tax refund of %{refund}: an inbound delivery moves no cash, so the refund would have no account — already imported, and it cannot be corrected here. Do not book the inbound delivery again; see “A negative tax inside a row” in the product documentation."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:441
+#: lib/portfolixir/imports/portfolio_performance.ex:443
 #, elixir-autogen, elixir-format
 msgid "inbound delivery with a tax refund of %{refund}: an inbound delivery moves no cash, so the refund would have no account — row not imported. Book the inbound delivery by hand without it; if money did move, book that as a tax refund of its own."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:479
+#: lib/portfolixir/imports/portfolio_performance.ex:481
 #, elixir-autogen, elixir-format
 msgid "outbound delivery with a tax refund of %{refund}: an outbound delivery moves no cash, so the refund would have no account — already imported, and it cannot be corrected here. Do not book the outbound delivery again; see “A negative tax inside a row” in the product documentation."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:448
+#: lib/portfolixir/imports/portfolio_performance.ex:450
 #, elixir-autogen, elixir-format
 msgid "outbound delivery with a tax refund of %{refund}: an outbound delivery moves no cash, so the refund would have no account — row not imported. Book the outbound delivery by hand without it; if money did move, book that as a tax refund of its own."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:486
+#: lib/portfolixir/imports/portfolio_performance.ex:488
 #, elixir-autogen, elixir-format
 msgid "security transfer with a tax refund of %{refund}: a security transfer moves no cash, so the refund would have no account — already imported, and it cannot be corrected here. Do not book the security transfer again; see “A negative tax inside a row” in the product documentation."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:455
+#: lib/portfolixir/imports/portfolio_performance.ex:457
 #, elixir-autogen, elixir-format
 msgid "security transfer with a tax refund of %{refund}: a security transfer moves no cash, so the refund would have no account — row not imported. Book the security transfer by hand without it; if money did move, book that as a tax refund of its own."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:493
+#: lib/portfolixir/imports/portfolio_performance.ex:495
 #, elixir-autogen, elixir-format
 msgid "transfer with a tax refund of %{refund}: a transfer moves cash between two accounts, and a refund split off it would land on one side only — already imported, and it cannot be corrected here. Do not book the transfer again; see “A negative tax inside a row” in the product documentation."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:462
+#: lib/portfolixir/imports/portfolio_performance.ex:464
 #, elixir-autogen, elixir-format
 msgid "transfer with a tax refund of %{refund}: a transfer moves cash between two accounts, and a refund split off it would land on one side only — row not imported. Book the transfer by hand without it; if money did move, book that as a tax refund of its own."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:746
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:747
 #, elixir-autogen, elixir-format
 msgid "booking with a negative fee (%{fee}): the import does not book a fee refund yet — already imported with fees of %{stored}, and it cannot be corrected here. Do not enter the booking again; see “A negative tax inside a row” in the product documentation."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:709
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:710
 #, elixir-autogen, elixir-format
 msgid "booking with a negative fee (%{fee}): the import does not book a fee refund yet — row not imported. Enter the booking by hand, with its fees less the refund (%{net})."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:738
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:739
 #, elixir-autogen, elixir-format
 msgid "sell with a negative fee (%{fee}): the import does not book a fee refund yet — already imported with fees of %{stored}, and it cannot be corrected here. Do not book the sale again; see “A negative tax inside a row” in the product documentation."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:701
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:702
 #, elixir-autogen, elixir-format
 msgid "sell with a negative fee (%{fee}): the import does not book a fee refund yet — row not imported. Book the sale by hand, with its fees less the refund (%{net})."
 msgstr ""
@@ -12863,17 +12863,17 @@ msgstr ""
 msgid "provisional · recomputing"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:693
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:694
 #, elixir-autogen, elixir-format
 msgid "booking with a negative fee (%{fee}): the import does not book a fee refund yet — row not imported. Enter the booking by hand at the cash Portfolio Performance shows, Gesamtpreis %{cash}, without a fee."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:668
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:669
 #, elixir-autogen, elixir-format
 msgid "booking with a negative fee (%{fee}): the import does not book a fee refund yet — row not imported. Enter the booking by hand without a fee."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:643
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:644
 #, elixir-autogen, elixir-format
 msgid "sell with a negative fee (%{fee}): the import does not book a fee refund yet — row not imported. Book the sale by hand without a fee."
 msgstr ""
@@ -12895,52 +12895,52 @@ msgstr ""
 msgid "stays as it is: the import does not book a fee refund yet, so the sale's fees stay as stored, %{fees}. Put it right by hand in the %{history}: change the sale to %{cash}; the tax refund is already booked."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:284
+#: lib/portfolixir/imports/portfolio_performance.ex:286
 #, elixir-autogen, elixir-format
 msgid "booking with %{cell} %{total} and a tax refund of %{refund}: %{rest} would remain for the booking — already imported; listed under “Already imported, with a different amount”."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:276
+#: lib/portfolixir/imports/portfolio_performance.ex:278
 #, elixir-autogen, elixir-format
 msgid "booking with %{cell} %{total}: nothing would remain for the booking — already imported; listed under “Already imported, with a different amount”."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:765
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:766
 #, elixir-autogen, elixir-format
 msgid "booking with a negative fee (%{fee}): the import does not book a fee refund yet — already imported with fees of %{stored}; listed under “Already imported, with a different amount”."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:502
+#: lib/portfolixir/imports/portfolio_performance.ex:504
 #, elixir-autogen, elixir-format
 msgid "inbound delivery with a tax refund of %{refund}: an inbound delivery moves no cash, so the refund would have no account — already imported; listed under “Already imported, with a different amount”."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:509
+#: lib/portfolixir/imports/portfolio_performance.ex:511
 #, elixir-autogen, elixir-format
 msgid "outbound delivery with a tax refund of %{refund}: an outbound delivery moves no cash, so the refund would have no account — already imported; listed under “Already imported, with a different amount”."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:516
+#: lib/portfolixir/imports/portfolio_performance.ex:518
 #, elixir-autogen, elixir-format
 msgid "security transfer with a tax refund of %{refund}: a security transfer moves no cash, so the refund would have no account — already imported; listed under “Already imported, with a different amount”."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:266
+#: lib/portfolixir/imports/portfolio_performance.ex:268
 #, elixir-autogen, elixir-format
 msgid "sell with %{cell} %{total} and a tax refund of %{refund}: %{rest} would remain for the sale — already imported; listed under “Already imported, with a different amount”."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:258
+#: lib/portfolixir/imports/portfolio_performance.ex:260
 #, elixir-autogen, elixir-format
 msgid "sell with %{cell} %{total}: nothing would remain for the sale — already imported; listed under “Already imported, with a different amount”."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:757
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:758
 #, elixir-autogen, elixir-format
 msgid "sell with a negative fee (%{fee}): the import does not book a fee refund yet — already imported with fees of %{stored}; listed under “Already imported, with a different amount”."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:523
+#: lib/portfolixir/imports/portfolio_performance.ex:525
 #, elixir-autogen, elixir-format
 msgid "transfer with a tax refund of %{refund}: a transfer moves cash between two accounts, and a refund split off it would land on one side only — already imported; listed under “Already imported, with a different amount”."
 msgstr ""
@@ -12984,22 +12984,22 @@ msgstr ""
 msgid "already imported, with a different amount — not corrected by this import"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:675
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:676
 #, elixir-autogen, elixir-format
 msgid "booking with a negative fee (%{fee}): the import does not book a fee refund yet — row not imported. Enter the booking by hand without a fee, at the price %{price} (Gesamtpreis %{cash} ÷ %{quantity})."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:685
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:686
 #, elixir-autogen, elixir-format
 msgid "booking with a negative fee (%{fee}): the import does not book a fee refund yet — row not imported. Enter the booking by hand without a fee, with the settlement amount %{settlement} (the Gesamtpreis Portfolio Performance shows)."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:650
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:651
 #, elixir-autogen, elixir-format
 msgid "sell with a negative fee (%{fee}): the import does not book a fee refund yet — row not imported. Book the sale by hand without a fee, at the price %{price} (Gesamtpreis %{cash} ÷ %{quantity})."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:660
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:661
 #, elixir-autogen, elixir-format
 msgid "sell with a negative fee (%{fee}): the import does not book a fee refund yet — row not imported. Book the sale by hand without a fee, with the settlement amount %{settlement} (the Gesamtpreis Portfolio Performance shows)."
 msgstr ""
@@ -13598,87 +13598,87 @@ msgid_plural "books the %{count} entries a second time, in “%{target}”; “%
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:694
+#: lib/portfolixir/imports/portfolio_performance.ex:720
 #, elixir-autogen, elixir-format
 msgid "unreadable time “%{time}”: use HH:MM or HH:MM:SS — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:1008
+#: lib/portfolixir/imports/portfolio_performance.ex:607
 #, elixir-autogen, elixir-format
 msgid "dividend without a security — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:1011
+#: lib/portfolixir/imports/portfolio_performance.ex:610
 #, elixir-autogen, elixir-format
 msgid "inbound delivery without a security — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:1012
+#: lib/portfolixir/imports/portfolio_performance.ex:611
 #, elixir-autogen, elixir-format
 msgid "outbound delivery without a security — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:1009
+#: lib/portfolixir/imports/portfolio_performance.ex:608
 #, elixir-autogen, elixir-format
 msgid "purchase without a security — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:1010
+#: lib/portfolixir/imports/portfolio_performance.ex:609
 #, elixir-autogen, elixir-format
 msgid "sale without a security — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:1013
+#: lib/portfolixir/imports/portfolio_performance.ex:612
 #, elixir-autogen, elixir-format
 msgid "security transfer without a security — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:961
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:973
 #, elixir-autogen, elixir-format
 msgid "deposit with a negative amount (%{amount}): give the magnitude; the kind carries the sign — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:947
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:959
 #, elixir-autogen, elixir-format
 msgid "dividend with a negative amount (%{amount}): give the magnitude; the kind carries the sign — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:975
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:987
 #, elixir-autogen, elixir-format
 msgid "fee with a negative amount (%{amount}): give the magnitude; the kind carries the sign — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:954
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:966
 #, elixir-autogen, elixir-format
 msgid "interest with a negative amount (%{amount}): give the magnitude; the kind carries the sign — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:933
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:945
 #, elixir-autogen, elixir-format
 msgid "purchase with a negative amount (%{amount}): give the magnitude; the kind carries the sign — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:968
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:980
 #, elixir-autogen, elixir-format
 msgid "removal with a negative amount (%{amount}): give the magnitude; the kind carries the sign — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:940
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:952
 #, elixir-autogen, elixir-format
 msgid "sale with a negative amount (%{amount}): give the magnitude; the kind carries the sign — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:989
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:1001
 #, elixir-autogen, elixir-format
 msgid "tax refund with a negative amount (%{amount}): give the magnitude; the kind carries the sign — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:982
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:994
 #, elixir-autogen, elixir-format
 msgid "tax with a negative amount (%{amount}): give the magnitude; the kind carries the sign — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:996
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:1008
 #, elixir-autogen, elixir-format
 msgid "transfer with a negative amount (%{amount}): give the magnitude; the kind carries the sign — row not imported"
 msgstr ""
@@ -13708,37 +13708,37 @@ msgstr ""
 msgid "%{kind} of %{date}"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:434
+#: lib/portfolixir/imports/portfolio_performance.ex:436
 #, elixir-autogen, elixir-format
 msgid "Do not book the inbound delivery again."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:435
+#: lib/portfolixir/imports/portfolio_performance.ex:437
 #, elixir-autogen, elixir-format
 msgid "Do not book the outbound delivery again."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:730
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:731
 #, elixir-autogen, elixir-format
 msgid "Do not book the sale again."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:436
+#: lib/portfolixir/imports/portfolio_performance.ex:438
 #, elixir-autogen, elixir-format
 msgid "Do not book the security transfer again."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:437
+#: lib/portfolixir/imports/portfolio_performance.ex:439
 #, elixir-autogen, elixir-format
 msgid "Do not book the transfer again."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:731
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:732
 #, elixir-autogen, elixir-format
 msgid "Do not enter the booking again."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:726
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:727
 #, elixir-autogen, elixir-format
 msgid "booking with a negative fee (%{fee}): the import does not book a fee refund yet"
 msgstr ""
@@ -13763,27 +13763,27 @@ msgstr ""
 msgid "in %{depot}"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:408
+#: lib/portfolixir/imports/portfolio_performance.ex:410
 #, elixir-autogen, elixir-format
 msgid "inbound delivery with a tax refund of %{refund}: an inbound delivery moves no cash, so the refund would have no account"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:415
+#: lib/portfolixir/imports/portfolio_performance.ex:417
 #, elixir-autogen, elixir-format
 msgid "outbound delivery with a tax refund of %{refund}: an outbound delivery moves no cash, so the refund would have no account"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:422
+#: lib/portfolixir/imports/portfolio_performance.ex:424
 #, elixir-autogen, elixir-format
 msgid "security transfer with a tax refund of %{refund}: a security transfer moves no cash, so the refund would have no account"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:720
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:721
 #, elixir-autogen, elixir-format
 msgid "sell with a negative fee (%{fee}): the import does not book a fee refund yet"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:429
+#: lib/portfolixir/imports/portfolio_performance.ex:431
 #, elixir-autogen, elixir-format
 msgid "transfer with a tax refund of %{refund}: a transfer moves cash between two accounts, and a refund split off it would land on one side only"
 msgstr ""
@@ -14040,7 +14040,7 @@ msgstr ""
 msgid "no exchange rate · not in the total"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:708
+#: lib/portfolixir/imports/portfolio_performance.ex:734
 #, elixir-autogen, elixir-format
 msgid "unreadable time “%{time}”: use HH:MM:SS — row not imported"
 msgstr ""
@@ -14789,12 +14789,12 @@ msgid_plural "%{count} securities were mapped manually."
 msgstr[0] ""
 msgstr[1] ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:730
+#: lib/portfolixir/imports/portfolio_performance.ex:756
 #, elixir-autogen, elixir-format
 msgid "no date — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:721
+#: lib/portfolixir/imports/portfolio_performance.ex:747
 #, elixir-autogen, elixir-format
 msgid "unreadable date “%{date}”: use YYYY-MM-DD — row not imported"
 msgstr ""
@@ -21205,77 +21205,77 @@ msgstr ""
 msgid "More than %{max} securities match; the first %{max} by name are shown, and a narrower search finds the rest."
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:906
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:918
 #, elixir-autogen, elixir-format
 msgid "buy without a depot — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:740
+#: lib/portfolixir/imports/portfolio_performance.ex:766
 #, elixir-autogen, elixir-format
 msgid "buy without an account — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:752
+#: lib/portfolixir/imports/portfolio_performance.ex:778
 #, elixir-autogen, elixir-format
 msgid "deposit without an account — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:746
+#: lib/portfolixir/imports/portfolio_performance.ex:772
 #, elixir-autogen, elixir-format
 msgid "dividend without an account — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:758
+#: lib/portfolixir/imports/portfolio_performance.ex:784
 #, elixir-autogen, elixir-format
 msgid "fee without an account — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:910
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:922
 #, elixir-autogen, elixir-format
 msgid "inbound delivery without a depot — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:767
+#: lib/portfolixir/imports/portfolio_performance.ex:793
 #, elixir-autogen, elixir-format
 msgid "inbound delivery without an account — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:749
+#: lib/portfolixir/imports/portfolio_performance.ex:775
 #, elixir-autogen, elixir-format
 msgid "interest without an account — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:913
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:925
 #, elixir-autogen, elixir-format
 msgid "outbound delivery without a depot — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:770
+#: lib/portfolixir/imports/portfolio_performance.ex:796
 #, elixir-autogen, elixir-format
 msgid "outbound delivery without an account — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:755
+#: lib/portfolixir/imports/portfolio_performance.ex:781
 #, elixir-autogen, elixir-format
 msgid "removal without an account — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:907
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:919
 #, elixir-autogen, elixir-format
 msgid "sell without a depot — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:743
+#: lib/portfolixir/imports/portfolio_performance.ex:769
 #, elixir-autogen, elixir-format
 msgid "sell without an account — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:764
+#: lib/portfolixir/imports/portfolio_performance.ex:790
 #, elixir-autogen, elixir-format
 msgid "tax refund without an account — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:761
+#: lib/portfolixir/imports/portfolio_performance.ex:787
 #, elixir-autogen, elixir-format
 msgid "tax without an account — row not imported"
 msgstr ""
@@ -21285,7 +21285,7 @@ msgstr ""
 msgid "buy without a Kurs of at least 0 — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:610
+#: lib/portfolixir/imports/portfolio_performance.ex:634
 #, elixir-autogen, elixir-format
 msgid "buy without a quantity above 0 — row not imported"
 msgstr ""
@@ -21295,7 +21295,7 @@ msgstr ""
 msgid "inbound delivery with a Kurs below 0 — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:616
+#: lib/portfolixir/imports/portfolio_performance.ex:640
 #, elixir-autogen, elixir-format
 msgid "inbound delivery without a quantity above 0 — row not imported"
 msgstr ""
@@ -21305,12 +21305,12 @@ msgstr ""
 msgid "outbound delivery with a Kurs below 0 — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:619
+#: lib/portfolixir/imports/portfolio_performance.ex:643
 #, elixir-autogen, elixir-format
 msgid "outbound delivery without a quantity above 0 — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:804
+#: lib/portfolixir/imports/portfolio_performance/json_parser.ex:805
 #, elixir-autogen, elixir-format
 msgid "purchase with an amount of %{amount}, less than its fees and taxes of %{costs}: the amount is the cash paid, fees and taxes included — row not imported"
 msgstr ""
@@ -21320,12 +21320,12 @@ msgstr ""
 msgid "sell without a Kurs of at least 0 — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:613
+#: lib/portfolixir/imports/portfolio_performance.ex:637
 #, elixir-autogen, elixir-format
 msgid "sell without a quantity above 0 — row not imported"
 msgstr ""
 
-#: lib/portfolixir/imports/portfolio_performance.ex:622
+#: lib/portfolixir/imports/portfolio_performance.ex:646
 #, elixir-autogen, elixir-format
 msgid "transfer without a quantity above 0 — row not imported"
 msgstr ""

@@ -13,7 +13,10 @@ defmodule Portfolixir.Imports.SecurityName do
   its legal form. `joined/1` is that reading: securities and content hashes
   stored under it are still found by it (`Portfolixir.Imports.ImportHash`,
   `Portfolixir.Imports.SecurityResolver`), and so is a letter-spaced name a
-  CSV import stored as written. A name it leaves alone has one form.
+  CSV import stored as written. A name it leaves alone has one form. The
+  other way, from the joined name back to a content hash over the written
+  one, a JSON row keeps the name as the file writes it
+  (`Portfolixir.Imports.Entry`, `written_name`).
   """
 
   # Fewer words than this are initials ("A G"), never a letter-spaced name.

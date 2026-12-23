@@ -46,12 +46,16 @@ defmodule Portfolixir.Imports.ImportHash do
       formula gave it, for the applier to recognise a row stored before this
       change.
 
-  **The security's name is the file's.** A JSON row naming "V + S AG" and no
-  ISIN used to hash the joined "V+SAG" the parser made of it; it hashes the
-  name as written now, as a CSV row of the same booking does. `identifying/2`
-  and `identifying_companion/4` name every hash a stored booking of a row may
-  hold, the one over the joined name (`SecurityName.joined/1`) among them, so
-  a row stored under it is still recognised.
+  **The security's name is the one the parser read.** A JSON row naming
+  "V + S AG" and no ISIN used to hash the joined "V+SAG" the parser made of
+  it; it hashes the name as written now, as a CSV row of the same booking
+  does. A name with a space between every character is still joined by the
+  JSON parser and hashed joined, while a CSV row hashes it as written.
+  `identifying/2` and `identifying_companion/4` name every hash a stored
+  booking of a row may hold, the ones over the joined name
+  (`SecurityName.joined/1`) and over the name as the file writes it (the
+  entry's `written_name`) among them, so a row stored under either is still
+  recognised, from either format.
 
   The legacy hash of a separator-bearing row is ambiguous by construction:
   a different row whose fields joined to the same string would be taken for
@@ -104,7 +108,8 @@ defmodule Portfolixir.Imports.ImportHash do
   @doc """
   Every hash that identifies a stored booking of the row `entry`, its own
   (`compute/2`) first: with it the one the Sprint 15 formula gave it
-  (`legacy/2`), and both over the joined form of its security's name.
+  (`legacy/2`), and both over the joined form of its security's name and over
+  that name as the file writes it.
   """
   @spec identifying(Entry.t(), integer()) :: nonempty_list(String.t())
   def identifying(%Entry{} = entry, portfolio_id) when is_integer(portfolio_id) do
@@ -118,16 +123,17 @@ defmodule Portfolixir.Imports.ImportHash do
   @doc """
   Every hash that identifies a stored booking of the `index`-th companion
   `entry` split off the row `parent`, its own (`companion/4`) first: with it
-  the one over the joined form of the security's name, and the hashes it
-  carried as a row of its own (`identifying/2`; a standalone refund row with
-  the same fields holds those too — the closed direction, as for the legacy
-  hash).
+  the ones over the joined form of the security's name and over that name as
+  the file writes it, and the hashes it carried as a row of its own
+  (`identifying/2`; a standalone refund row with the same fields holds those
+  too — the closed direction, as for the legacy hash).
   """
   @spec identifying_companion(Entry.t(), pos_integer(), Entry.t(), integer()) ::
           nonempty_list(String.t())
   def identifying_companion(%Entry{} = parent, index, %Entry{} = entry, portfolio_id)
       when is_integer(index) and is_integer(portfolio_id) do
-    # A companion carries its parent's security, so the readings pair up.
+    # A companion carries its parent's security and its written name, so the
+    # readings pair up.
     with_parent =
       Enum.zip_with(name_readings(parent), name_readings(entry), fn parent, entry ->
         parent |> compute(portfolio_id) |> companion(index, entry, portfolio_id)
@@ -136,13 +142,13 @@ defmodule Portfolixir.Imports.ImportHash do
     Enum.uniq(with_parent ++ identifying(entry, portfolio_id))
   end
 
-  # The entry as the file names its security, then with the joined form of
-  # that name when it has one.
+  # The entry as the parser read its security's name, then with the joined
+  # form of that name, then with the name as the file writes it, each where
+  # it differs.
   defp name_readings(%Entry{security: %{name: name} = security} = entry) when is_binary(name) do
-    case SecurityName.joined(name) do
-      ^name -> [entry]
-      joined -> [entry, %{entry | security: %{security | name: joined}}]
-    end
+    [name, SecurityName.joined(name), entry.written_name || name]
+    |> Enum.uniq()
+    |> Enum.map(&%{entry | security: %{security | name: &1}})
   end
 
   defp name_readings(%Entry{} = entry), do: [entry]
