@@ -15,10 +15,12 @@ defmodule PortfolixirWeb.ApiAuthThrottleTest do
   # from PORTFOLIXIR_API_TOKEN with no floor: 14 bytes.
   @short_token "test-api-token"
 
-  defp with_tokens(tokens) do
-    previous = Application.get_env(:portfolixir, :api_tokens)
-    Application.put_env(:portfolixir, :api_tokens, tokens)
-    on_exit(fn -> Application.put_env(:portfolixir, :api_tokens, previous) end)
+  defp with_tokens(tokens), do: put_env_for_test(:api_tokens, tokens)
+
+  defp put_env_for_test(key, value) do
+    previous = Application.get_env(:portfolixir, key)
+    Application.put_env(:portfolixir, key, value)
+    on_exit(fn -> Application.put_env(:portfolixir, key, previous) end)
   end
 
   defp locked_out_conn(conn) do
@@ -116,30 +118,62 @@ defmodule PortfolixirWeb.ApiAuthThrottleTest do
   # - One token of several below the floor is enough: the floor holds for
   #   every configured token, or every token meets the lock first.
   # - Another source, not locked, is answered 200 for the right token.
-  test "a token below the floor does not pass a locked source", %{conn: conn} do
+  test "with one token below the floor, a locked source is refused every token", %{conn: conn} do
     assert byte_size(@short_token) < RuntimeConfig.min_token_bytes()
-    {conn, key} = locked_out_conn(conn)
+    both = [{"mcp", @sound_token}, {nil, @short_token}]
 
-    locked = request(conn, @short_token)
+    for {name, configured, presented} <- [
+          {"the one token, short", nil, @short_token},
+          {"the short one of two", both, @short_token},
+          {"the sound one of two", both, @sound_token}
+        ] do
+      with_tokens(configured)
+      {conn, key} = locked_out_conn(conn)
 
-    assert json_response(locked, 429) == %{
-             "errors" => %{"detail" => "too many failed attempts; retry later"}
-           }
+      locked = request(conn, presented)
+      assert locked.status == 429, "#{name}: #{locked.status}"
 
-    assert [_retry] = get_resp_header(locked, "retry-after")
-    assert {:locked, _seconds} = Throttle.check(:api, key)
+      assert json_response(locked, 429) == %{
+               "errors" => %{"detail" => "too many failed attempts; retry later"}
+             }
 
-    assert %{conn | remote_ip: {10, 0, 1, 2}} |> request(@short_token) |> json_response(200)
+      assert [_retry] = get_resp_header(locked, "retry-after")
+      assert {:locked, _seconds} = Throttle.check(:api, key)
+
+      other = request(%{conn | remote_ip: {10, 0, 1, 2}}, presented)
+      assert other.status == 200, "#{name}, another source: #{other.status}"
+    end
   end
 
-  test "one configured token below the floor keeps every token lock-first", %{conn: conn} do
-    with_tokens([{"mcp", @sound_token}, {nil, @short_token}])
-    {conn, key} = locked_out_conn(conn)
+  # User story (security review 2026-10-12, H03):
+  # As the operator behind a reverse proxy that forwards IPv6 clients,
+  # I want every address of one IPv6 /64 counted as one source,
+  # so that one client's prefix cannot make the throttle remember it once per
+  # address.
+  #
+  # Acceptance criteria:
+  # - Wrong tokens from many addresses inside one /64, forwarded by the named
+  #   proxy, are answered as from one source (401 up to the lock, 429 past
+  #   it), and all of them stand in the one row of that /64.
+  test "addresses of one IPv6 /64 behind the named proxy are one source", %{conn: conn} do
+    gateway = {172, 18, 0, 1}
+    prefix = "2001:db8:1:2::"
+    with_tokens([{nil, @sound_token}])
+    put_env_for_test(:trusted_proxies, [{gateway, 32}])
+    on_exit(fn -> Throttle.success(:api, prefix) end)
 
-    for token <- [@sound_token, @short_token] do
-      assert conn |> request(token) |> json_response(429)
-    end
+    statuses =
+      for i <- 1..(Throttle.max_failures() + 2) do
+        %{conn | remote_ip: gateway}
+        |> put_req_header("x-forwarded-for", prefix <> Integer.to_string(i, 16))
+        |> request("wrong")
+        |> Map.fetch!(:status)
+      end
 
-    assert {:locked, _seconds} = Throttle.check(:api, key)
+    assert Enum.frequencies(statuses) == %{401 => Throttle.max_failures(), 429 => 2}
+    assert Enum.take(statuses, -2) == [429, 429]
+
+    failures = length(statuses)
+    assert [{_source, ^failures, _until, _seen}] = :ets.lookup(Throttle, {:api, prefix})
   end
 end
