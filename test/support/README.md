@@ -61,7 +61,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `refused!/3`, `books!/2` | `Portfolixir.PPExport` | A table of export rows, each read against its row error or the entry it becomes; every row that does not hold named. |
 | `preview!/1,2`, `outcome/1`, `facts/2` | `Portfolixir.PPExport` | The preview in a language, the entry or the error of a single row, the fields of an entry as a row writes them. |
 | `fixture!/1`, `old_reading/1` | `Portfolixir.PPExport` | A stored export; a preview as the importer booked it before ADR-0053. |
-| `apply!/2`, `apply_beside!/2`, `redrop!/2` | `Portfolixir.PPExport` | A preview applied; applied although another portfolio holds equal rows; applied again, which must book nothing, with the layer that recognised each row. |
+| `apply!/2`, `apply_beside!/2`, `attempt/2`, `redrop!/2` | `Portfolixir.PPExport` | A preview applied; applied although another portfolio holds equal rows; its answer, a refusal too, beside what it wrote; applied again, which must book nothing, with the layer that recognised each row. |
 | `deposit/3,4`, `interest/3,4`, `purchase/4,5`, `num/1`, `isin/2` | `Portfolixir.PPExport` | The rows of an export, an exact number, a valid synthetic ISIN. |
 | `upload/3`, `choose_file/3`, `mapping_row/2`, `confirm/1,2` | `PortfolixirWeb.ImportsPage` | The import page used as the operator uses it. |
 | `hold_refine!/0`, `release_refine!/0,1` | `PortfolixirWeb.ImportsPage` | The preview's dry run held and let go. |

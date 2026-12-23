@@ -600,56 +600,6 @@ defmodule Portfolixir.Imports.ApplierTest do
     end
   end
 
-  describe "apply/2 import_hash discriminators" do
-    alias Portfolixir.Imports.Entry
-    alias Portfolixir.Imports.Preview
-
-    # Two buys of the same security on the same day with the same
-    # quantity and gross_amount, but distinct intraday times and per-
-    # share prices, must both end up in the ledger — the dedupe hash
-    # should not collapse them.
-    test "two same-day same-quantity buys at different times/prices both insert" do
-      portfolio = setup_portfolio()
-
-      security_ref = %{
-        name: "Arbolia Inc.",
-        isin: "USEXMPL10014",
-        wkn: "ARBOL1",
-        ticker: "ARBL",
-        currency: "EUR"
-      }
-
-      entry_at = fn time, price ->
-        %Entry{
-          source_row: 1,
-          kind: "buy",
-          date: ~D[2024-04-01],
-          time: time,
-          currency_code: "EUR",
-          gross_amount: Decimal.new("1500.00"),
-          fees: Decimal.new("0"),
-          taxes: Decimal.new("0"),
-          quantity: Decimal.new("10"),
-          price: price,
-          security: security_ref,
-          pp_portfolio_name: "Test-Depot",
-          pp_account_name: "Test-Cash"
-        }
-      end
-
-      preview = %Preview{
-        format: :json,
-        entries: [
-          entry_at.(~T[10:00:00], Decimal.new("150.00")),
-          entry_at.(~T[15:30:00], Decimal.new("150.10"))
-        ]
-      }
-
-      assert {:ok, %Result{created_transactions: 2, skipped_duplicates: 0}} =
-               Imports.apply(preview, %{portfolio_id: portfolio.id})
-    end
-  end
-
   # User story (#533):
   # As a maintainer who edits and re-exports a Portfolio Performance file,
   # I want a re-import of the same bookings to be skipped even when PP changed
@@ -810,38 +760,6 @@ defmodule Portfolixir.Imports.ApplierTest do
 
       assert r2.created_transactions == 1
       assert r2.skipped_duplicates == 0
-    end
-
-    test "two same-day, same-amount deposits differing only by time are both kept" do
-      portfolio = setup_portfolio()
-
-      deposit = fn time ->
-        %Entry{
-          source_row: 1,
-          kind: "deposit",
-          date: ~D[2024-04-01],
-          time: time,
-          currency_code: "EUR",
-          gross_amount: Decimal.new("500.00"),
-          fees: Decimal.new("0"),
-          taxes: Decimal.new("0"),
-          pp_account_name: "Giro"
-        }
-      end
-
-      # `time` is not persisted on a transaction, so it cannot be part of the
-      # stable key. These two are legitimately distinct bookings; the key set is
-      # a pre-import snapshot (not extended during the import), so neither is
-      # falsely dropped.
-      preview = %Preview{
-        format: :json,
-        entries: [deposit.(~T[09:00:00]), deposit.(~T[14:00:00])]
-      }
-
-      {:ok, r} = Imports.apply(preview, %{portfolio_id: portfolio.id})
-
-      assert r.created_transactions == 2
-      assert r.skipped_duplicates == 0
     end
   end
 

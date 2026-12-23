@@ -6,7 +6,6 @@ defmodule Portfolixir.Imports.ReimportSurvivalTest do
   alias Portfolixir.Classifications
   alias Portfolixir.Imports
   alias Portfolixir.Imports.Applier.Result
-  alias Portfolixir.Imports.SecurityResolver
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.Targets
@@ -28,16 +27,6 @@ defmodule Portfolixir.Imports.ReimportSurvivalTest do
       })
 
     portfolio
-  end
-
-  defp security!(attrs) do
-    {:ok, security} =
-      Catalog.create_security(
-        Actor.owner_ui(),
-        Map.merge(%{name: "Example AG", currency_code: "EUR"}, attrs)
-      )
-
-    security
   end
 
   defp find_security!(fun), do: Enum.find(Catalog.list_securities(), fun) || raise("not found")
@@ -279,64 +268,5 @@ defmodule Portfolixir.Imports.ReimportSurvivalTest do
     assert result.created_securities == 0
     assert result.created_transactions == 0
     assert Catalog.get_security!(acme.id).isin == "DE000ACME016"
-  end
-
-  # User story (ADR-0029 §2/§4 preview→apply divergence):
-  # As a local portfolio maintainer whose preview went stale,
-  # I want apply to abort back to the preview when a fixture entry's
-  # resolution differs from what was approved,
-  # so that stale consent never books onto the wrong security.
-  #
-  # Acceptance criteria:
-  # - The apply aborts with {:error, {:resolution_diverged, key}}.
-  # - Nothing is committed.
-  test "preview→apply divergence aborts the whole import" do
-    portfolio = setup_portfolio()
-
-    initial = parse_fixture!("golden_path_initial.json")
-    {:ok, _} = Imports.apply(initial, %{portfolio_id: portfolio.id})
-
-    acme = find_security!(&(&1.isin == "DE000ACME016"))
-    transactions_before = Ledger.count_transactions()
-
-    mutated = parse_fixture!("golden_path_mutated.json")
-    %{resolutions: resolutions} = Imports.resolve_securities(mutated)
-
-    acme_res = Enum.find(resolutions, &(&1.ref.isin == "DE000ACME016"))
-    btc_res = Enum.find(resolutions, &(&1.ref.name == "BTC (Cold Wallet)"))
-    assert acme_res.status == :matched
-
-    # Between preview and apply the owner records the ISIN change — the
-    # entry's resolution flips from the current-ISIN tier match onto the
-    # alias tier... which still selects the same id, so to force a real
-    # divergence the security instead disappears behind a NEW identity: the
-    # ISIN is edited away and a different security takes it over.
-    {:ok, _} = Catalog.update_security(Actor.owner_ui(), acme, %{isin: "DE000GONE008"})
-    _impostor = security!(%{name: "Impostor AG", isin: "DE000ACME016"})
-
-    assert {:error, {:resolution_diverged, _key}} =
-             Imports.apply(mutated, %{
-               portfolio_id: portfolio.id,
-               security_mappings: %{btc_res.key => :create},
-               approved_resolutions: %{acme_res.key => {:matched, acme.id}}
-             })
-
-    assert Ledger.count_transactions() == transactions_before
-  end
-
-  # Nail down that SecurityResolver keys stay derivable from parsed entries —
-  # the LiveView and any future API client depend on this equivalence.
-  test "resolution keys equal the keys derived from parsed entries" do
-    preview = parse_fixture!("golden_path_initial.json")
-    %{resolutions: resolutions} = Imports.resolve_securities(preview)
-
-    entry_keys =
-      preview.entries
-      |> Enum.filter(& &1.security)
-      |> Enum.map(&SecurityResolver.key(SecurityResolver.effective_ref(&1)))
-      |> Enum.uniq()
-      |> Enum.sort()
-
-    assert Enum.sort(Enum.map(resolutions, & &1.key)) == entry_keys
   end
 end

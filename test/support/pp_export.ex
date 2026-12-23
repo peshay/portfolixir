@@ -217,6 +217,22 @@ defmodule Portfolixir.PPExport do
   end
 
   @doc """
+  Applies `preview` under `params`, the portfolio or the mapping the apply
+  takes, and answers what it said beside what it wrote: the portfolios, cash
+  accounts, depots, securities and bookings that came with it, by number,
+  without the kinds none came of. A refusal that wrote nothing answers
+  `{{:error, reason}, %{}}`.
+  """
+  @spec attempt(Preview.t(), map()) ::
+          {{:ok, Result.t()} | {:error, term()}, %{atom() => integer()}}
+  def attempt(%Preview{} = preview, params) do
+    before = stored()
+    answer = Imports.apply(preview, params)
+    came = Map.new(stored(), fn {kind, count} -> {kind, count - before[kind]} end)
+    {answer, Map.reject(came, fn {_kind, count} -> count == 0 end)}
+  end
+
+  @doc """
   Applies `preview` to a `portfolio` that already holds every row of it:
   nothing may be created and no balance move, and the result must name each
   row it skipped, as the preview counted them. Answers the layer that
@@ -245,13 +261,15 @@ defmodule Portfolixir.PPExport do
   defp source_rows(%Preview{entries: entries}),
     do: entries |> Entry.flatten() |> Enum.map(& &1.source_row)
 
-  defp held(portfolio) do
+  defp held(portfolio), do: {stored(), Ledger.cash_balances(portfolio_id: portfolio.id)}
+
+  defp stored do
     %{
+      portfolios: Portfolios.count_portfolios(),
       cash_accounts: Portfolios.count_cash_accounts(),
-      depots: length(Portfolios.list_securities_accounts()),
+      depots: Portfolios.count_securities_accounts(),
       securities: Catalog.count_securities(),
-      bookings: Ledger.count_transactions(),
-      balances: Ledger.cash_balances(portfolio_id: portfolio.id)
+      bookings: Ledger.count_transactions()
     }
   end
 
