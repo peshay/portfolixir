@@ -189,16 +189,27 @@ defmodule Portfolixir.News.SourcesTest do
     end
   end
 
-  describe "normalize_domain/1" do
-    test "trims, lower-cases, drops a trailing dot and one leading www." do
-      assert Sources.normalize_domain("  WWW.Example.COM. ") == "example.com"
-      assert Sources.normalize_domain("www.www.example.com") == "www.example.com"
-      assert Sources.normalize_domain("www") == "www"
-      assert Sources.normalize_domain("news.example.com") == "news.example.com"
-      # An international name stays as received, lower-cased: the table stores
-      # punycode only, so it matches no row and reads `awareness`.
-      assert Sources.normalize_domain("Bücher.example") == "bücher.example"
-      assert Sources.tier_for("Bücher.example", :aggregator) == :awareness
-    end
+  # User story (ADR-0056 §3):
+  # As the operator who rates a source once,
+  # I want the spellings a feed gives a host name read as the one name the
+  # table holds,
+  # so that a rating reaches every item of its source.
+  #
+  # Acceptance criteria:
+  # - A name is trimmed and lower-cased; a trailing dot and one leading `www.`
+  #   go, and no other part of it.
+  # - An international name stays in its own letters. The table stores punycode
+  #   only, so it matches no row and reads `awareness`.
+  test "normalize_domain/1 reads the spellings of a host name as one" do
+    for {spelling, stored} <- [
+          {"  WWW.Example.COM. ", "example.com"},
+          {"www.www.example.com", "www.example.com"},
+          {"www", "www"},
+          {"news.example.com", "news.example.com"},
+          {"Bücher.example", "bücher.example"}
+        ],
+        do: assert({spelling, Sources.normalize_domain(spelling)} == {spelling, stored})
+
+    assert Sources.tier_for("Bücher.example", :aggregator) == :awareness
   end
 end

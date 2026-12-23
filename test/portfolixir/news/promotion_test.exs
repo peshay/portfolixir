@@ -248,7 +248,8 @@ defmodule Portfolixir.News.PromotionTest do
   # - Two rated domains named by the items of one aggregator feed are that
   #   feed's claims: `unverified`.
   # - Without a rated domain a story is `awareness`.
-  # - The same holds for a story stored through the ingest.
+  # - The same holds for a story stored through the ingest: two sources of one
+  #   feed or of two, and one source under two names.
   describe "source quality counts sources, and one feed's claims once (F8)" do
     test "by the members' domains and the feeds that named them" do
       security = NewsFixtures.security!()
@@ -281,40 +282,37 @@ defmodule Portfolixir.News.PromotionTest do
     test "a story stored through the ingest is graded the same" do
       {wire, _} = domain!(:secondary)
       {press, _} = domain!(:secondary)
-      security = NewsFixtures.security!("Promowind Logistics AG")
-
-      {:ok, security} =
-        Portfolixir.Catalog.update_security(Actor.owner_ui(), security, %{
-          news_watch: true,
-          news_aliases: [%{token: "Promowind", context: [], case: "insensitive"}]
-        })
-
+      security = NewsFixtures.watched!("Promowind Logistics AG", "Promowind")
       now = DateTime.utc_now()
 
-      for {sources, expected} <- [
-            {[wire, "www." <> wire], :unverified},
-            {[wire, press], :unverified}
+      # The sources each feed names, and the grade.
+      for {name, feeds, expected} <- [
+            {"one source under two names", [[wire, "www." <> wire]], :unverified},
+            {"two sources of one feed", [[wire, press]], :unverified},
+            {"two sources of two feeds", [[wire], [press]], :secondary_multi}
           ] do
-        n = System.unique_integer([:positive])
-        feed = NewsFixtures.feed!(%{class: "aggregator"})
+        title = "Promowind: #{name}"
 
-        batch =
-          for {source, index} <- Enum.with_index(sources) do
-            %Parsed{
-              title: "Promowind reports results of run #{n}",
-              link: "https://search.example.com/r?u=#{n}-#{index}",
-              source_domain: source
-            }
-          end
+        for sources <- feeds do
+          feed = NewsFixtures.feed!(%{class: "aggregator"})
+          link = "https://search.example.com/r?u=#{feed.id}-"
 
-        assert {:ok, %{stored: 2}} = Ingest.ingest(feed, batch, now)
+          batch =
+            for source <- sources,
+                do: %Parsed{title: title, link: link <> source, source_domain: source}
+
+          assert {:ok, %{stored: stored}} = Ingest.ingest(feed, batch, now)
+          assert {name, stored} == {name, length(sources)}
+        end
 
         [story_id] =
-          from(i in Item, where: i.feed_id == ^feed.id, distinct: true, select: i.cluster_id)
-          |> Repo.all()
+          Repo.all(
+            from(i in Item, where: i.title == ^title, distinct: true, select: i.cluster_id)
+          )
 
-        assert is_integer(story_id)
-        assert quality(security, Repo.get!(Cluster, story_id)) == expected, inspect(sources)
+        story = Repo.get!(Cluster, story_id)
+        assert {name, length(members(story))} == {name, 2}
+        assert {name, quality(security, story)} == {name, expected}
       end
     end
   end
@@ -579,10 +577,13 @@ defmodule Portfolixir.News.PromotionTest do
       assert {:ok, %{stored: 2}} = Map.new(News.fetch_due(now))[feed.id]
       assert {:ok, _summary} = News.fetch_now(feed.id)
 
-      assert [%Item{assignment: :assigned, cluster_id: story_id}, %Item{security_id: nil} = other] =
+      assert [
+               %Item{assignment: :assigned, cluster_id: story_id},
+               %Item{assignment: :unassigned, security_id: nil} = other
+             ] =
                Repo.all(from(i in Item, where: i.feed_id == ^feed.id, order_by: i.canonical_url))
 
-      assert {:ok, _item} = News.assign_item(@agent, other.id, security.id)
+      assert {:ok, %{assignment: :assigned}} = News.assign_item(@agent, other.id, security.id)
       NewsFixtures.label!(story_id, materiality: 3, tone: 1)
 
       {:ok, _} = Reads.list({:security, security.id}, limit: 20, prompt_version: "v1")

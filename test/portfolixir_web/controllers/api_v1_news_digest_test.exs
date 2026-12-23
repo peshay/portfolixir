@@ -79,7 +79,7 @@ defmodule PortfolixirWeb.ApiV1NewsDigestTest do
   # - GET /api/v1/news/digest?since= answers one row per security with a story
   #   first seen after since: id, name (at most 20 characters), count and top
   #   {id, title, tier, at}; the top story is the best tier, then the newest;
-  #   its title is cut to 50 characters with an ellipsis (the whole title is
+  #   its title is cut to 45 characters with an ellipsis (the whole title is
   #   list's and get's).
   # - Issuer and regulatory stories always count; a story of aggregator
   #   items only, and a thematic story, only with include_unlabeled=true;

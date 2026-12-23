@@ -4,6 +4,9 @@ defmodule Portfolixir.News.TablesTest do
   # error, and refused by the database when a row bypasses the changeset —
   # so a later writer that skips the changeset still cannot store a row the
   # record forbids. Synthetic data only.
+  #
+  # One file although it is long: a describe per table, all of them over the
+  # same raw rows and the same reading of the constraint that refused one.
   use Portfolixir.DataCase, async: true
 
   import Portfolixir.NewsFixtures, only: [category!: 0, feed!: 1, security!: 0, security!: 1]
@@ -922,7 +925,10 @@ defmodule Portfolixir.News.TablesTest do
 
       assert %{id: ["is bound to a news feed or story"]} = errors_on(changeset)
 
-      assert_raise Ecto.ConstraintError, ~r/news_items_feed_id_fkey/, fn ->
+      # An item names its feed by its id and by its id and class. Which of the
+      # two keys PostgreSQL reports first follows the order they were created
+      # in, which a restored database does not keep.
+      assert_raise Ecto.ConstraintError, ~r/news_items_feed_(id|class)_fkey/, fn ->
         Repo.delete(feed)
       end
     end

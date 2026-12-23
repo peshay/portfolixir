@@ -63,6 +63,18 @@ defmodule Portfolixir.News.FeedWriteOrderTest do
     |> Enum.filter(&(&1.resource_id == to_string(feed.id) and &1.operation == :update))
   end
 
+  # User story (#1457):
+  # As the operator whose agent re-binds a feed while a security merge or
+  # another write moves it,
+  # I want the write to act on the feed as it is once it is locked, and to
+  # give up in words when the feed keeps moving,
+  # so that no feed is written under a parent the write does not hold.
+  #
+  # Acceptance criteria:
+  # - A feed moved between the read and the lock is written on the next of at
+  #   most three attempts, with one journal entry.
+  # - One moved at each of the three attempts answers an error on its binding;
+  #   the feed stays as it was and nothing is journaled.
   test "a feed moved once between the read and the lock is written as it is then" do
     first = NewsFixtures.security!("Moved Once Harbour AG")
     moved = NewsFixtures.security!("Moved Once Harbour Second AG")
