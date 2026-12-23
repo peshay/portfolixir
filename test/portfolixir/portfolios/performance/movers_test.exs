@@ -10,6 +10,7 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
   use Portfolixir.DataCase, async: true
 
   import Portfolixir.Assertions, only: [assert_decimal: 2, digits: 1]
+  import Portfolixir.StoredRows, only: [overwrite!: 2]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -241,6 +242,7 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
     assert [%{contribution: coin_day} = coin_row] = money.highest
     assert money.lowest == []
     assert money.unanswered == %{no_valuation: 0, zero_contribution: 1}
+    refute money.computation_basis.gaps =~ "there is no day D"
     assert coin_row.security.id == coin.id
     assert_decimal(coin_day, "-10")
 
@@ -507,8 +509,8 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
 
   # Eleven funds of one unit each, bought at 100 and closing 100 on the
   # Friday before the week; each closes at 100 + x on T, a price return of
-  # x / 100 and a contribution of x.
-  @moves [7, -3, 12, 0, -8, 5, 1, -1, 9, -12, 3]
+  # x / 100 and a contribution of x. Three of them fall by the same 3.
+  @moves [7, -3, 12, 0, -3, 5, 1, -3, 9, -12, 3]
 
   defp halves_world(moves) do
     world = base_world(name: "Halves World", cash_name: "Halves Cash", depot_name: "Halves Depot")
@@ -536,9 +538,10 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
   # Acceptance criteria:
   # - With n answered entries and a limit k, highest takes min(k, ceil(n/2))
   #   of the largest, descending, and lowest min(k, floor(n/2)) of the rest,
-  #   ascending: n = 11 and k = 5 read 5 and 5; k = 50 reads 6 and 5; n = 10
-  #   reads 5 and 5; n = 0 reads none. n = 1, one highest and no lowest, is
-  #   read below, where only one security has a figure.
+  #   ascending, also where some are equal: n = 11 and k = 5 read 5 and 5;
+  #   k = 50 reads 6 and 5; n = 10 reads 5 and 5; n = 0 reads none. n = 1, one
+  #   highest and no lowest, is read below, where only one security has a
+  #   figure.
   # - The money side's fund that ends where it started contributes exactly
   #   0 and is counted, not ranked (board 04 ②), so there n is 10, where the
   #   price side ranks its return of 0.
@@ -552,18 +555,18 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
     price = read.price_return
     assert price.answered == 11
     assert figures(price.highest, :return) == ~w(0.12 0.09 0.07 0.05 0.03)
-    assert figures(price.lowest, :return) == ~w(-0.12 -0.08 -0.03 -0.01 0)
+    assert figures(price.lowest, :return) == ~w(-0.12 -0.03 -0.03 -0.03 0)
     money = read.contribution
     assert money.answered == 10
     assert money.unanswered == %{no_valuation: 0, zero_contribution: 1}
     assert figures(money.highest, :contribution) == ~w(12 9 7 5 3)
-    assert figures(money.lowest, :contribution) == ~w(-12 -8 -3 -1 1)
+    assert figures(money.lowest, :contribution) == ~w(-12 -3 -3 -3 1)
 
     wide = read!(view.id, "week", today: today, limit: 50)
     assert figures(wide.price_return.highest, :return) == ~w(0.12 0.09 0.07 0.05 0.03 0.01)
-    assert figures(wide.price_return.lowest, :return) == ~w(-0.12 -0.08 -0.03 -0.01 0)
+    assert figures(wide.price_return.lowest, :return) == ~w(-0.12 -0.03 -0.03 -0.03 0)
     assert figures(wide.contribution.highest, :contribution) == ~w(12 9 7 5 3)
-    assert figures(wide.contribution.lowest, :contribution) == ~w(-12 -8 -3 -1 1)
+    assert figures(wide.contribution.lowest, :contribution) == ~w(-12 -3 -3 -3 1)
 
     for {ranking, n} <- [{wide.price_return, 11}, {wide.contribution, 10}] do
       ids = Enum.map(all_entries(ranking), & &1.security.id)
@@ -658,7 +661,8 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
   # so that one name never stands in both „Höchste“ and „Niedrigste“.
   #
   # Acceptance criteria:
-  # - n = 2 twins: both in the highest half, none in the lowest.
+  # - n = 2 twins: both in the highest half, none in the lowest, the one
+  #   created first before the other, whichever has the lower id.
   # - n = 4 with twins across the cut (5, 3, 3, 1): the cut moves past the
   #   twins while the half stays within the limit, so highest reads 5, 3, 3
   #   and lowest 1.
@@ -678,13 +682,23 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
     end
 
     [a, b] = [twin.("103"), twin.("103")]
+    earlier = ~N[2026-11-02 08:00:00]
+    later = ~N[2026-11-02 08:01:00]
 
-    read = read!(view.id, "week", today: today)
+    for {created, order} <- [
+          {{earlier, earlier}, [a.id, b.id]},
+          {{earlier, later}, [a.id, b.id]},
+          {{later, earlier}, [b.id, a.id]}
+        ] do
+      overwrite!(a, inserted_at: elem(created, 0))
+      overwrite!(b, inserted_at: elem(created, 1))
+      read = read!(view.id, "week", today: today)
 
-    for ranking <- [read.price_return, read.contribution] do
-      assert ranking.answered == 2
-      assert Enum.map(ranking.highest, & &1.security.id) == [a.id, b.id]
-      assert ranking.lowest == []
+      for ranking <- [read.price_return, read.contribution] do
+        assert ranking.answered == 2
+        assert {created, Enum.map(ranking.highest, & &1.security.id)} == {created, order}
+        assert ranking.lowest == []
+      end
     end
 
     narrow = read!(view.id, "week", today: today, limit: 1)
