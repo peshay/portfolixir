@@ -89,7 +89,7 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
 
   @spec parse(binary(), keyword()) :: {:ok, Preview.t()} | {:error, term()}
   def parse(body, opts \\ []) when is_binary(body) do
-    max_rows = PortfolioPerformance.max_rows()
+    max_rows = PortfolioPerformance.max_rows(opts)
 
     with :ok <- within_shape(body, max_rows), do: decode(body, max_rows, opts)
   end

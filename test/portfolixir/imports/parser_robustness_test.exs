@@ -4,17 +4,13 @@ defmodule Portfolixir.Imports.ParserRobustnessTest do
   # fixture below is a synthetic two-row export with one hostile field.
   use ExUnit.Case, async: true
 
+  import Portfolixir.PPExport, only: [csv: 1, json: 1]
+
+  alias Portfolixir.Imports.Entry
   alias Portfolixir.Imports.PortfolioPerformance
   alias Portfolixir.Imports.Preview
 
-  @csv_header "Datum;Typ;Wertpapier;Stück;Kurs;Betrag;Gebühren;Steuern;Gesamtpreis;Konto;Gegenkonto;Notiz;Quelle"
   @csv_ok "2024-01-15 10:01:00;Kauf;Synthetic AG;10;150,00;1.500,00;2,50;;1.502,50;Test-Depot;Test-Cash;;"
-
-  defp csv(rows), do: Enum.join([@csv_header | rows], "\n")
-
-  defp json(transactions) do
-    Jason.encode!(%{"version" => 1, "transactions" => transactions})
-  end
 
   defp base_tx do
     %{
@@ -103,25 +99,84 @@ defmodule Portfolixir.Imports.ParserRobustnessTest do
 
   # User story:
   # As an operator,
-  # I want an export with more rows than the importer is sized for refused up front,
+  # I want an export with more rows than the importer is sized for refused
+  # before any entry is built, the tax refunds its rows split off counted,
   # so that one file cannot hold a multiple of its size in memory for hours.
   #
   # Acceptance criteria:
-  # - Both parsers refuse a file over the row cap with {:error, {:too_many_rows, n}}.
-  test "refuses a file over the row cap" do
-    cap = PortfolioPerformance.max_rows()
+  # - A file at the cap previews; one past it is refused as
+  #   {:error, {:too_many_rows, n}}, `n` the rows it has, in both formats.
+  # - A file within the cap whose rows and split-off tax refunds together
+  #   pass it is refused as {:error, {:too_many_entries, n}}, each refund of
+  #   a row counted, up to the most units one booking carries.
+  # - With the tax column named twice, the count reads the cell the row is
+  #   built from, the last one, so a header cannot hide a refund (F38).
+  # - Without the option the configured cap holds.
+  test "a file past the row cap is refused, the refunds its rows split off counted" do
+    csv_refund =
+      "2024-01-16 10:01:00;Kauf;Synthetic AG;10;150,00;1.500,00;;-1,00;1.499,00;Test-Depot;Test-Cash;;"
 
-    rows = List.duplicate(@csv_ok, cap + 1)
+    json_refunds = fn count ->
+      Map.put(base_tx(), "units", List.duplicate(%{"type" => "TAX", "amount" => "-1.00"}, count))
+    end
 
-    assert {:error, {:too_many_rows, n}} =
-             PortfolioPerformance.parse(csv(rows), filename: "big.csv")
+    most = PortfolioPerformance.max_units()
 
-    assert n == cap + 1
+    two_tax_columns = fn rows ->
+      Enum.join(
+        [
+          "Datum;Typ;Wertpapier;Stück;Kurs;Betrag;Gebühren;Steuern;Konto;Steuern"
+          | List.duplicate("2024-01-02 00:00:00;Zinsen;;;;10,00;0,00;0,00;Cash;-1,00", rows)
+        ],
+        "\n"
+      )
+    end
 
-    txs = List.duplicate(base_tx(), cap + 1)
+    wrong =
+      for {name, body, expected} <- [
+            {"CSV, four rows", csv(List.duplicate(@csv_ok, 4)), {:entries, 4}},
+            {"CSV, five rows", csv(List.duplicate(@csv_ok, 5)), {:too_many_rows, 5}},
+            {"CSV, nine rows", csv(List.duplicate(@csv_ok, 9)), {:too_many_rows, 9}},
+            {"CSV, nine rows, no final line break", unbroken(csv(List.duplicate(@csv_ok, 9))),
+             {:too_many_rows, 9}},
+            {"JSON, four rows", json(List.duplicate(base_tx(), 4)), {:entries, 4}},
+            {"JSON, five rows", json(List.duplicate(base_tx(), 5)), {:too_many_rows, 5}},
+            {"CSV, two refunds", csv(List.duplicate(csv_refund, 2)), {:entries, 4}},
+            {"CSV, three refunds", csv(List.duplicate(csv_refund, 3)), {:too_many_entries, 6}},
+            {"JSON, two refunds", json(List.duplicate(json_refunds.(1), 2)), {:entries, 4}},
+            {"JSON, three refunds", json(List.duplicate(json_refunds.(1), 3)),
+             {:too_many_entries, 6}},
+            {"JSON, a row of three refunds", json([json_refunds.(3)]), {:entries, 4}},
+            {"JSON, a row of the most refunds", json([json_refunds.(most)]),
+             {:too_many_entries, most + 1}},
+            {"CSV, two tax columns, two refunds", two_tax_columns.(2), {:entries, 4}},
+            {"CSV, two tax columns, three refunds", two_tax_columns.(3), {:too_many_entries, 6}}
+          ],
+          answer = capped_at_four(body),
+          answer != expected do
+        "#{name}: #{inspect(answer)} instead of #{inspect(expected)}"
+      end
 
-    assert {:error, {:too_many_rows, _}} =
-             PortfolioPerformance.parse(json(txs), filename: "big.json")
+    assert wrong == [], Enum.join(wrong, "\n")
+  end
+
+  # The entries a body becomes under a cap of four rows, or its refusal.
+  defp capped_at_four(body) do
+    case PortfolioPerformance.parse(body, max_rows: 4) do
+      {:ok, %Preview{entries: entries, errors: []}} -> {:entries, length(Entry.flatten(entries))}
+      {:error, reason} -> reason
+    end
+  end
+
+  test "a file parsed without a cap of its own is held to the configured one" do
+    past = PortfolioPerformance.max_rows() + 1
+
+    # Rows no parser gets to: the cap refuses the file before it reads one.
+    assert PortfolioPerformance.parse(csv(List.duplicate("", past))) ==
+             {:error, {:too_many_rows, past}}
+
+    assert PortfolioPerformance.parse(json(List.duplicate(1, past))) ==
+             {:error, {:too_many_rows, past}}
   end
 
   # User story (E25 S5, F34):
@@ -233,93 +288,6 @@ defmodule Portfolixir.Imports.ParserRobustnessTest do
              PortfolioPerformance.parse(json(depots), filename: "d.json")
   end
 
-  # User story (E25 S5, F38):
-  # As an operator,
-  # I want the row cap to count the entries a file expands into,
-  # so that one transaction splitting into tax refunds cannot multiply what
-  # the preview holds.
-  #
-  # Acceptance criteria:
-  # - A file within the row cap whose rows and split-off tax refunds together
-  #   pass it is refused as {:error, {:too_many_entries, n}}, in both formats,
-  #   before any entry is built.
-  # - A row with more units than one booking carries is a row error, and the
-  #   sound row next to it survives. A row with exactly as many is read, and
-  #   each refund among them counts toward the cap.
-  test "the row cap counts the entries a file expands into" do
-    cap = PortfolioPerformance.max_rows()
-    rows = div(cap, 2) + 1
-
-    refund_tx =
-      Map.put(base_tx(), "units", [%{"type" => "TAX", "amount" => "-1.00"}])
-
-    assert {:error, {:too_many_entries, n}} =
-             PortfolioPerformance.parse(json(List.duplicate(refund_tx, rows)), filename: "r.json")
-
-    assert n == rows * 2
-
-    refund_row =
-      "2024-01-16 10:01:00;Kauf;Synthetic AG;10;150,00;1.500,00;;-1,00;1.499,00;Test-Depot;Test-Cash;;"
-
-    assert {:error, {:too_many_entries, ^n}} =
-             PortfolioPerformance.parse(csv(List.duplicate(refund_row, rows)), filename: "r.csv")
-
-    many_units =
-      Map.put(
-        base_tx(),
-        "units",
-        List.duplicate(
-          %{"type" => "TAX", "amount" => "-1.00"},
-          PortfolioPerformance.max_units() + 1
-        )
-      )
-
-    assert {:ok, %Preview{entries: [_sound], errors: [%{row: 2, message: message}]}} =
-             PortfolioPerformance.parse(json([base_tx(), many_units]), filename: "u.json")
-
-    assert message =~ "units"
-  end
-
-  test "a booking's largest units list is read, and its refunds count toward the cap" do
-    units = PortfolioPerformance.max_units()
-    refund = %{"type" => "TAX", "amount" => "-1.00"}
-    full = Map.put(base_tx(), "units", List.duplicate(refund, units))
-
-    assert {:ok, %Preview{entries: [%{kind: "buy"} = purchase], errors: []}} =
-             PortfolioPerformance.parse(json([full]), filename: "u.json")
-
-    assert length(purchase.companion_entries) == units
-    assert Enum.all?(purchase.companion_entries, &(&1.kind == "tax_refund"))
-
-    # Each row expands into itself and its refunds: this many are just past
-    # the cap, far within it as rows.
-    rows = div(PortfolioPerformance.max_rows(), units + 1) + 1
-    entries = rows * (units + 1)
-
-    assert {:error, {:too_many_entries, ^entries}} =
-             PortfolioPerformance.parse(json(List.duplicate(full, rows)), filename: "u.json")
-  end
-
-  # User story (E25 S5 review round, F38):
-  # As the operator of an instance with a row cap,
-  # I want the cap to count the refund cell the row is built from,
-  # so that a header naming a column twice cannot hide split-off refunds.
-  #
-  # Acceptance criteria:
-  # - With a repeated tax column, the pre-count reads the same cell as the
-  #   row builder, and a file expanding past the cap is refused.
-  test "the entry cap reads the tax cell the row is built from" do
-    cap = PortfolioPerformance.max_rows()
-    rows = div(cap, 2) + 1
-
-    header = "Datum;Typ;Wertpapier;Stück;Kurs;Betrag;Gebühren;Steuern;Konto;Steuern"
-    row = "2024-01-02 00:00:00;Zinsen;;;;10,00;0,00;0,00;Cash;-1,00"
-    body = Enum.join([header | List.duplicate(row, rows)], "\n")
-
-    assert {:error, {:too_many_entries, n}} = PortfolioPerformance.parse(body, filename: "t.csv")
-    assert n == rows * 2
-  end
-
   # User story (E25 S5, F39):
   # As an operator importing an export with a value no ledger column holds,
   # I want that row named as a row error in the preview,
@@ -415,6 +383,9 @@ defmodule Portfolixir.Imports.ParserRobustnessTest do
              PortfolioPerformance.parse("\uFEFF" <> csv([@csv_ok]), filename: "bom.csv")
   end
 
+  # A file whose last line ends without a line break.
+  defp unbroken(csv), do: String.trim_trailing(csv, "\n")
+
   # The longest line a booking row can be (the CSV parser's line bound).
   @max_line_bytes 262_144
 
@@ -444,57 +415,68 @@ defmodule Portfolixir.Imports.ParserRobustnessTest do
     at = deposit_line(@max_line_bytes)
 
     assert {:error, :malformed_payload} =
-             PortfolioPerformance.parse(csv([over, @csv_ok]) <> "\n", filename: "edge.csv")
+             PortfolioPerformance.parse(csv([over, @csv_ok]), filename: "edge.csv")
 
     assert {:error, :malformed_payload} =
-             PortfolioPerformance.parse(csv([@csv_ok, over]), filename: "edge.csv")
+             PortfolioPerformance.parse(unbroken(csv([@csv_ok, over])), filename: "edge.csv")
 
     assert {:ok, %Preview{}} =
-             PortfolioPerformance.parse(csv([at, @csv_ok]) <> "\n", filename: "edge.csv")
+             PortfolioPerformance.parse(csv([at, @csv_ok]), filename: "edge.csv")
 
     assert {:ok, %Preview{}} =
-             PortfolioPerformance.parse(csv([@csv_ok, at]), filename: "edge.csv")
+             PortfolioPerformance.parse(unbroken(csv([@csv_ok, at])), filename: "edge.csv")
 
     quoted =
       "2024-01-15 10:01:00;Einlage;;;;100,00;;;;Test-Cash;;\"first line\nsecond \"\"quoted\"\" line\";"
 
     assert {:ok, %Preview{entries: [_, deposit], errors: []}} =
-             PortfolioPerformance.parse(csv([@csv_ok, quoted]), filename: "q.csv")
+             PortfolioPerformance.parse(unbroken(csv([@csv_ok, quoted])), filename: "q.csv")
 
     assert deposit.note == "first line\nsecond \"quoted\" line"
 
-    crlf = Enum.join([@csv_header, @csv_ok, quoted], "\r\n") <> "\r\n"
+    crlf = String.replace(csv([@csv_ok]), "\n", "\r\n") <> quoted <> "\r\n"
 
     assert {:ok, %Preview{entries: [_, _], errors: []}} =
              PortfolioPerformance.parse(crlf, filename: "crlf.csv")
   end
 
-  # User story (security review 2026-10-12, H59):
+  # User story (E25 S5, F38; security review 2026-10-12, H59):
   # As an operator,
-  # I want a JSON array or object below the document's own keys bounded at a
-  # thousand elements before the file is decoded,
-  # so that one transaction cannot make the decoder build what no export
-  # holds.
+  # I want a transaction held to the units one booking carries, and a list
+  # far longer than that refused before the file is decoded,
+  # so that one transaction cannot make the preview, or the decoder, build
+  # what no export holds.
   #
   # Acceptance criteria:
-  # - A transaction's units list of 1,001 elements is a named file error.
-  # - One of 1,000 elements is decoded (and is its row's error, being past
-  #   the units one booking carries).
-  test "a nested JSON array is bounded at a thousand elements before decoding" do
-    units = fn count -> List.duplicate(%{"type" => "FEE", "amount" => "1.00"}, count) end
+  # - A row with exactly as many units as one booking carries is read, each
+  #   negative tax among them as a refund of its own. One with more is a row
+  #   error, and the sound row next to it survives.
+  # - A units list of 1,000 elements is still decoded, and is its row's
+  #   error; one of 1,001 is a named file error.
+  test "a transaction's units are bounded by the row, and before decoding by the file" do
+    max = PortfolioPerformance.max_units()
+    too_many = "more units (fees and taxes) than one booking carries"
 
-    assert {:error, :malformed_payload} =
-             PortfolioPerformance.parse(json([Map.put(base_tx(), "units", units.(1_001))]),
-               filename: "u.json"
-             )
+    for {count, expected} <- [
+          {max, {%{"buy" => 2, "tax_refund" => max}, []}},
+          {max + 1, {%{"buy" => 1}, [%{row: 2, message: too_many}]}},
+          {1_000, {%{"buy" => 1}, [%{row: 2, message: too_many}]}},
+          {1_001, :malformed_payload}
+        ] do
+      units = List.duplicate(%{"type" => "TAX", "amount" => "-1.00"}, count)
 
-    assert {:ok, %Preview{entries: [], errors: [%{row: 1, message: message}]}} =
-             PortfolioPerformance.parse(json([Map.put(base_tx(), "units", units.(1_000))]),
-               filename: "u.json"
-             )
+      answer =
+        case PortfolioPerformance.parse(json([base_tx(), Map.put(base_tx(), "units", units)])) do
+          {:ok, preview} -> {booked_kinds(preview.entries), preview.errors}
+          {:error, reason} -> reason
+        end
 
-    assert message =~ "units"
+      assert answer == expected, "#{count} units: #{inspect(answer)}"
+    end
   end
+
+  # How many bookings of each kind the entries become.
+  defp booked_kinds(entries), do: entries |> Entry.flatten() |> Enum.frequencies_by(& &1.kind)
 
   # User story:
   # As an operator,
