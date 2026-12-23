@@ -1710,7 +1710,7 @@ defmodule Portfolixir.DocsTest do
     assert guide == statements.("docs/de/home-deployment.md")
   end
 
-  test "a statement that gives the runtime role more is found, however it is written" do
+  test "a statement that gives the runtime role more is found, wherever a page writes it" do
     for {sql, rows_only} <- [
           {"GRANT ALL ON ALL TABLES IN SCHEMA public TO portfolixir_app;", false},
           {"grant all privileges on tables to portfolixir_app;", false},
@@ -1733,20 +1733,38 @@ defmodule Portfolixir.DocsTest do
       assert [statement] = runtime_role_statements(page), sql
       assert rows_only?(statement) == rows_only, sql
     end
+
+    for page <- [
+          "Run `GRANT TRUNCATE ON transactions TO portfolixir_app;` as the owner.",
+          "Run `grant truncate on transactions\nto portfolixir_app` as the owner.",
+          "Then GRANT TRUNCATE ON transactions TO portfolixir_app as the owner.",
+          "As the owner:\n\n    GRANT TRUNCATE ON transactions TO portfolixir_app;\n",
+          "~~~sql\nGRANT TRUNCATE ON transactions TO portfolixir_app;\n~~~",
+          "```sql\nBEGIN; GRANT TRUNCATE ON transactions TO portfolixir_app; COMMIT;\n```",
+          "<code>GRANT TRUNCATE ON transactions TO portfolixir_app;</code>"
+        ] do
+      assert [statement] = runtime_role_statements(page), page
+      refute rows_only?(statement), page
+    end
+
+    prose = "The owner creates `portfolixir_app`,\ngrants it rows; `portfolixir_app` signs in."
+    assert runtime_role_statements(prose) == []
+    assert [inline] = runtime_role_statements("`GRANT USAGE ON SCHEMA x TO portfolixir_app`")
+    assert rows_only?(inline)
   end
 
   # Every page of the documentation and every document at the root.
   defp documents, do: Path.wildcard("docs/**/*.md") ++ Path.wildcard("*.md")
 
-  # The SQL statements of a page's code blocks that name the runtime role or
-  # PUBLIC as who gets something, each on one line.
+  # The SQL statements of a page that name the runtime role, or PUBLIC as who gets
+  # something, each on one line: a statement begins a line, a code or a quote in
+  # any case, and anywhere else in capitals, and ends at its semicolon or its code.
   defp runtime_role_statements(page) do
-    for [block] <- Regex.scan(~r/^ *```.*?^ *```/ms, page),
-        part <- String.split(block, ";"),
-        [statement] <-
-          [Regex.run(~r/(?:^\s*|["'])\K(?:GRANT|REVOKE|CREATE|ALTER|REASSIGN)\b.*/msi, part)],
-        statement =~ ~r/\bportfolixir_app\b|\bTO PUBLIC\b/i,
-        do: statement |> String.replace(~r/\s+/, " ") |> String.trim()
+    ~r/(?:(?:^\s*|[;`"'>]\s*)\K(?i:grant|revoke|create|alter|reassign)|\b(?:GRANT|REVOKE|CREATE|ALTER|REASSIGN))\b[^;`]*/m
+    |> Regex.scan(page)
+    |> List.flatten()
+    |> Enum.filter(&(&1 =~ ~r/\bportfolixir_app\b|\bTO PUBLIC\b/i))
+    |> Enum.map(&(&1 |> String.replace(~r/\s+/, " ") |> String.trim()))
   end
 
   @row_privileges ~w(CONNECT USAGE SELECT INSERT UPDATE DELETE)
@@ -2000,7 +2018,7 @@ defmodule Portfolixir.DocsTest do
   #   a directory outside the checkout, and say to encrypt a copy that leaves
   #   the machine.
   # - The restore check passes the token to curl on standard input; no page
-  #   and no document at the root gives curl or wget a token as an argument.
+  #   and no document at the root gives a command a token as an argument.
   # - .gitignore covers dump files and the logo archives.
   test "secrets and backups are created private and the token stays off the command line" do
     for {path, encrypt} <- [
@@ -2042,7 +2060,17 @@ defmodule Portfolixir.DocsTest do
           ~S[curl --oauth2-bearer "$KEY" "$API/portfolios"],
           ~S[curl "$API/portfolios?token=$TOKEN"],
           ~S[wget --header "Authorization: Bearer $KEY" "$API/portfolios"],
-          ~S[PAGE=$(curl -sH"Authorization: Bearer $KEY" "$API/portfolios")]
+          ~S[PAGE=$(curl -sH"Authorization: Bearer $KEY" "$API/portfolios")],
+          ~S[get -H "Authorization: Bearer $KEY" "$API/portfolios"],
+          ~S[get "$API/portfolios?token=$TOKEN"],
+          ~S[AUTH="Authorization: Bearer $KEY"; curl -s -H "$AUTH" "$API/portfolios"],
+          ~S[AUTH='Authorization: Bearer <token>'],
+          ~S[curl -H "Accept: a; q=1" -H "Authorization: Bearer $KEY" "$API/portfolios"],
+          ~S[curl -s "$API/health" && curl -s -H "Authorization: Bearer $KEY" "$API/a" | jq .],
+          ~S[echo "$(curl -s -H "Authorization: Bearer $KEY" "$API/a")" | jq .],
+          ~S[jq . <(curl -s -H "Authorization: Bearer $KEY" "$API/portfolios")],
+          ~S[docker compose run -e PORTFOLIXIR_API_TOKEN=$TOKEN app],
+          ~S(healthcheck: [ "CMD", "curl", "-H", "Authorization: Bearer $KEY", "$API/a" ])
         ] do
       assert [_] = tokens_as_arguments("Text.\n\n```bash\n#{command}\n```\n"), command
     end
@@ -2052,23 +2080,45 @@ defmodule Portfolixir.DocsTest do
           ~S[curl -s -H @- "$API$1" <<< "Authorization: Bearer $TOKEN"],
           ~S[curl -s -H @<(printf 'Authorization: Bearer %s\n' "$TOKEN") "$API$1"],
           ~S[curl -s -H @token-header.txt -H "Accept: application/json" "$API$1"],
-          ~S[TOKEN=$(grep '^PORTFOLIXIR_API_TOKEN=' .env); curl -s "$API/health"]
+          ~S[TOKEN=$(grep '^PORTFOLIXIR_API_TOKEN=' .env); curl -s "$API/health"],
+          ~S[TOKEN="$PORTFOLIXIR_API_TOKEN"],
+          ~S([ -n "$TOKEN" ] || exit 1),
+          ~S[printf 'Authorization: Bearer %s\n' "$TOKEN" > token-header.txt],
+          ~S[- PORTFOLIXIR_API_TOKEN=${PORTFOLIXIR_API_TOKEN:?set it in .env}],
+          "      PORTFOLIXIR_API_TOKEN: ${PORTFOLIXIR_API_TOKEN:?set it in .env}",
+          ~S(  "Authorization": "Bearer <PORTFOLIXIR_MCP_TOKEN from .env>"),
+          "Authorization: Bearer <PORTFOLIXIR_API_TOKEN>"
         ] do
       assert tokens_as_arguments("Text.\n\n```bash\n#{command}\n```\n") == [], command
     end
+
+    inline = "Example: `curl -H \"Authorization: Bearer $KEY\" $API/portfolios`."
+    assert [^inline] = tokens_as_arguments(inline)
+    assert tokens_as_arguments("Send `Authorization: Bearer <PORTFOLIXIR_MCP_TOKEN>`.") == []
   end
 
-  # The curl and wget commands of a page that carry a token among their
-  # arguments, where every local user reads it in the process list. What a
-  # command reads from its input or a file is not among them.
-  defp tokens_as_arguments(page) do
-    page = String.replace(page, ~r/\\\n\s*/, " ")
+  # What keeps a token off a command line: `printf` and `echo` run in the shell
+  # and hand it on by a pipe or a file, a here-string is a command's input, and a
+  # test for an empty one, an assignment and a setting start no command.
+  @kept_off [
+    ~r/\b(?:printf|echo)\b(?:(?!\$\()[^|>;&`])*(?=[|>])/,
+    ~r/<\(\s*(?:printf|echo)\b[^()]*\)/,
+    ~r/<<<\s*(?:"[^"]*"|'[^']*'|\S+)/,
+    ~r/\[\s+-[nz]\s[^\]]*\]/,
+    ~r/^\s*(?:export\s+|-\s+)?\w+=(["']?)\$(?:\w+|\{[^}]*\})\1\s*$/,
+    ~r/^\s*(["']?)(?:authorization|\w*TOKENS?)\1:\s.*/i
+  ]
 
-    for [command] <- Regex.scan(~r/\b(?:curl|wget)\b(?:(?! \| |; |&&).)*/, page),
-        arguments =
-          String.replace(command, ~r/<<<\s*(?:"[^"]*"|'[^']*'|\S+)|<\((?:[^)]*)\)/, ""),
-        arguments =~ ~r/authorization|bearer|\$\{?\w*TOKEN/i,
-        do: command
+  # A token's variable, a header made of a variable, and the header as an option
+  # or kept for one.
+  @token_text ~r/\$\{?\w*TOKEN|(?:authorization|bearer)\b.*\$|(?:-\w*H|--header|=)[=\s]*["']?authorization|--oauth2-bearer/i
+
+  # The lines of a page that put a token among a command's arguments, where every
+  # local user reads it in the process list.
+  defp tokens_as_arguments(page) do
+    for line <- page |> String.replace(~r/\\\n\s*/, " ") |> String.split("\n"),
+        Enum.reduce(@kept_off, line, &String.replace(&2, &1, "")) =~ @token_text,
+        do: line
   end
 
   # User story:
