@@ -115,6 +115,71 @@ defmodule Portfolixir.Ledger.PositionCostsTest do
            }
   end
 
+  # User story:
+  # As the operator whose depot sold shares it had received by a transfer the
+  # sending depot could not cover,
+  # I want that sale to have no realized result either,
+  # so that a transfer booked before its buy does not turn a sale's proceeds
+  # into a gain.
+  #
+  # Acceptance criteria:
+  # - 10 sent on by a depot that held none or 4 at 50, sold at 70 in the
+  #   receiving one: no result, where it read 700 and 500. So through a
+  #   second transfer, and beside 5 bought there at 60.
+  # - A lot without shares starts over: once the 10 are out again, 2 bought at
+  #   60 and sold at 70 in a depot that sold none of the 10 have 20.
+  # - 10 sent by a depot that held them at 60 keep their result, 100.
+  test "a sale of shares a transfer brought without a cost has no realized result" do
+    world = base_world(name: "Transfer World", depot_name: "Receiving Depot")
+
+    [from, over] =
+      for name <- ["Sending", "Middle"] do
+        world.portfolio
+        |> add_depot(depot_name: "#{name} Depot", cash_name: "#{name} Cash")
+        |> Map.put(:portfolio, world.portfolio)
+      end
+
+    send_ten! = &transfer!(world, &1.depot, &2.depot, &3, "10", &4)
+    sell_ten! = &sell!(world, &1, quantity: "10", price: "70", date: ~D[2025-01-10])
+
+    late = create_security!(name: "Bought Late Fund", ticker: "BLTF")
+    send_ten!.(from, world, late, ~D[2025-01-02])
+    buy!(from, late, quantity: "10", price: "60", date: ~D[2025-01-04])
+    sell_ten!.(late)
+
+    partly = create_security!(name: "Bought Partly Fund", ticker: "BPTF")
+    buy!(from, partly, quantity: "4", price: "50", date: ~D[2025-01-02])
+    send_ten!.(from, world, partly, ~D[2025-01-03])
+    sell_ten!.(partly)
+
+    twice = create_security!(name: "Sent Twice Fund", ticker: "STWF")
+    send_ten!.(from, over, twice, ~D[2025-01-02])
+    send_ten!.(over, world, twice, ~D[2025-01-03])
+    buy!(world, twice, quantity: "5", price: "60", date: ~D[2025-01-04])
+    sell_ten!.(twice)
+
+    buy!(over, twice, quantity: "2", price: "60", date: ~D[2025-01-04])
+    sell!(over, twice, quantity: "2", price: "70", date: ~D[2025-01-05])
+
+    held = create_security!(name: "Bought In Time Fund", ticker: "BITF")
+    buy!(from, held, quantity: "10", price: "60", date: ~D[2025-01-02])
+    send_ten!.(from, world, held, ~D[2025-01-04])
+    sell_ten!.(held)
+
+    costs = world.portfolio.id |> rows() |> Ledger.position_costs()
+
+    assert Map.new([late, partly, twice, held], fn security ->
+             {security.name, realized(costs, world.depot, security)}
+           end) == %{
+             "Bought Late Fund" => nil,
+             "Bought Partly Fund" => nil,
+             "Sent Twice Fund" => nil,
+             "Bought In Time Fund" => dec("100")
+           }
+
+    assert realized(costs, over.depot, twice) == dec("20")
+  end
+
   # Acceptance criteria:
   # - The sale the merge covers has its real result: 10 bought at 60 in one
   #   depot and sold at 70 in the other read nil apart and 100 merged.

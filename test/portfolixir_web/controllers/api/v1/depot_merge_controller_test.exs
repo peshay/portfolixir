@@ -150,7 +150,8 @@ defmodule PortfolixirWeb.Api.V1.DepotMergeControllerTest do
     assert %{"quantity" => "0", "realized_result" => "100"} = position["after"]
 
     assert preview["positions_basis"] =~
-             "not derivable, as for a sale of more shares than the depot then held"
+             "not derivable, as for a sale of more shares than the depot then held, or of " <>
+               "shares a transfer brought in that the sending depot did not hold"
   end
 
   # User story:

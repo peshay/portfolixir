@@ -785,7 +785,8 @@ confirms with the same `plan_digest`, so both see the same plan.
     for the euro figure there, not for the preview's amount converted
     (since Sprint 40, #1523). `realized_result` in
     `positions` is the depot's moving-average result, not this figure, and
-    `null` for a sale of more shares than the depot then held.
+    `null` for a sale of more shares than the depot then held, or of shares
+    a transfer brought in that the sending depot did not hold.
 
   Every quantity, close, weight and decimal is a string. The digest covers
   both securities, every booking of either, their quotes, category
@@ -2969,7 +2970,8 @@ Example quote sync response:
     the position's sales, each sale's quantity times its price in the
     security's currency less the cost it removed at the running average, and
     `null` where that price or cost is not derivable, as for a sale of more
-    shares than the depot then held (beyond 0.000001, a split's rounding):
+    shares than the depot then held, or of shares a transfer brought in that
+    the sending depot did not hold (beyond 0.000001, a split's rounding):
     those shares have no cost. The FIFO realized gains
     (`GET /api/v1/realized_gains`, a security's trades) do not change in a
     depot merge unless equal bookings are removed as duplicates, which

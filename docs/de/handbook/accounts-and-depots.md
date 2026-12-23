@@ -211,7 +211,9 @@ einem Dialog:
    Einstand von 0 standen, und eine Buchung mit Datum nach heute steht erst
    ab ihrem Datum in der Zahl. Das realisierte Ergebnis zeigt einen Strich,
    wo ein Verkauf mehr Anteile entnahm, als das Depot zu dem Zeitpunkt
-   hielt, denn diese Anteile haben keinen Einstand. Jedes andere Depot,
+   hielt, oder Anteile, die eine Umbuchung brachte und das abgebende Depot
+   nicht hielt (etwa eine Umbuchung mit Datum vor dem Kauf), denn diese
+   Anteile haben keinen Einstand. Jedes andere Depot,
    dessen Position die Zusammenführung ändert, steht ebenfalls da,
    *Wertpapier in Depot* mit Stückzahl und Durchschnittskosten vorher und
    nachher: Anteile, die ein drittes Depot per Umbuchung aus einem der beiden

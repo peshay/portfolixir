@@ -818,7 +818,9 @@ defmodule Portfolixir.Ledger do
       they are not in the cost basis. `nil` when a sale's security-currency
       price or the cost it removed is not derivable, and so for a sale of
       more shares than the lot held: the shares beyond it have no cost, so
-      their proceeds are no result.
+      their proceeds are no result. Nor has a sale out of a lot a transfer
+      brought such shares to, until that lot is closed: the sending depot
+      did not hold them, so the transfer carried no cost for them.
 
   A position's figures depend on its own bookings, its portfolio's split
   rows of the security and, for every `security_transfer` into it, the
@@ -942,17 +944,16 @@ defmodule Portfolixir.Ledger do
   # security-currency price, less the cost `remove_cost/3` takes out of the
   # lot as it stands before the sale — the same removal the cost fold makes.
   # A sale the lot does not cover has no result: the shares beyond it have no
-  # cost to take off.
+  # cost to take off (`covered`, which a transfer carries on).
   defp realize(%{type: "sell"} = tx, lots, realized) do
     key = lot_key(tx)
     {_lots, removed} = remove_cost(lots, key, tx.quantity)
     price = native_unit_price(tx, transaction_security_currency(tx))
 
     result =
-      if covers?(lot_for(lots, key), tx.quantity) and removed.cost_known and
-           match?(%Decimal{}, price),
-         do: tx.quantity |> Decimal.mult(price) |> Decimal.sub(removed.cost),
-         else: :unknown
+      if removed.covered and removed.cost_known and match?(%Decimal{}, price),
+        do: tx.quantity |> Decimal.mult(price) |> Decimal.sub(removed.cost),
+        else: :unknown
 
     Map.update(realized, key, result, &add_realized(&1, result))
   end
@@ -1111,6 +1112,11 @@ defmodule Portfolixir.Ledger do
   # is pure: the legs come from transaction data (price, ADR-0015
   # `security_amount`/`settlement_amount`, the preloaded cash-account
   # currency) — rates are never looked up inside the reducer.
+  #
+  # `covered` is false where a transfer brought shares its sending lot did not
+  # hold: their cost is missing, not zero, so no sale out of the lot has a
+  # realized result (`realize/3`) until it is closed. The cost basis states
+  # what the bookings carry either way.
   defp cost_lots(transactions) do
     ordered = Projection.replay_sort(transactions)
     accounts = Projection.account_portfolios(ordered)
@@ -1181,7 +1187,7 @@ defmodule Portfolixir.Ledger do
           normalize_base(%{amount: gross, currency: tx.currency_code, known: true})
       end
 
-    %{cost: native_cost, cost_known: native_known, base: base}
+    %{cost: native_cost, cost_known: native_known, covered: true, base: base}
   end
 
   # Shares that came at no cost: a delivery without a price, a spin-off, a
@@ -1249,6 +1255,7 @@ defmodule Portfolixir.Ledger do
             quantity: new_quantity,
             cost: Decimal.add(lot.cost, legs.cost),
             cost_known: lot.cost_known and legs.cost_known,
+            covered: lot.covered and legs.covered,
             base: merge_base(lot.base, legs.base)
           }
 
@@ -1260,6 +1267,7 @@ defmodule Portfolixir.Ledger do
             quantity: new_quantity,
             cost: legs.cost |> Decimal.mult(new_quantity) |> Decimal.div(quantity),
             cost_known: legs.cost_known,
+            covered: legs.covered,
             base:
               normalize_base(%{
                 legs.base
@@ -1316,6 +1324,7 @@ defmodule Portfolixir.Ledger do
           quantity: new_quantity,
           cost: Decimal.sub(lot.cost, removed_cost),
           cost_known: lot.cost_known,
+          covered: lot.covered,
           base: normalize_base(%{lot.base | amount: Decimal.sub(lot.base.amount, removed_base)})
         }
       end
@@ -1323,6 +1332,7 @@ defmodule Portfolixir.Ledger do
     moved = %{
       cost: removed_cost,
       cost_known: lot.cost_known,
+      covered: lot.covered and covers?(lot, quantity),
       base:
         normalize_base(%{
           amount: removed_base,
@@ -1339,6 +1349,7 @@ defmodule Portfolixir.Ledger do
       quantity: @zero,
       cost: @zero,
       cost_known: true,
+      covered: true,
       base: %{amount: @zero, currency: nil, known: true}
     }
   end

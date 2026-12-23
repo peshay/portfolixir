@@ -145,7 +145,8 @@ defmodule PortfolixirWeb.Api.V1.SecurityMergeControllerTest do
     assert preview["positions_basis"] =~ "moving-average"
 
     assert preview["positions_basis"] =~
-             "not derivable, as for a sale of more shares than the depot then held"
+             "not derivable, as for a sale of more shares than the depot then held, or of " <>
+               "shares a transfer brought in that the sending depot did not hold"
 
     assert preview["flow_basis"] =~ "boundary_removed"
     assert preview["reimport_note"] =~ "former ISIN"

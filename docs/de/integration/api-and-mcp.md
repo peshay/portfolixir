@@ -881,7 +881,8 @@ demselben `plan_digest`, sodass beide denselben Plan sehen.
     Betrag der Vorschau (seit Sprint 40, #1523).
     `realized_result` in `positions` ist das Ergebnis des Depots nach
     gleitendem Durchschnitt, nicht diese Zahl, und `null` bei einem Verkauf
-    von mehr Anteilen, als das Depot zu dem Zeitpunkt hielt.
+    von mehr Anteilen, als das Depot zu dem Zeitpunkt hielt, oder von
+    Anteilen, die eine Umbuchung brachte und das abgebende Depot nicht hielt.
 
   Jede Stückzahl, jeder Kurs, jedes Gewicht und jede Dezimalzahl ist ein
   String. Der Digest deckt beide Wertpapiere, jede Buchung beider, ihre
@@ -3253,8 +3254,9 @@ Beispiel-Antwort für Kurssynchronisierung:
     des Wertpapiers, abzüglich der Kosten, die er zum laufenden Durchschnitt
     entnommen hat, und `null`, wo dieser Kurs oder diese Kosten nicht
     ableitbar sind, etwa bei einem Verkauf von mehr Anteilen, als das Depot
-    zu dem Zeitpunkt hielt (über 0,000001 hinaus, die Rundung eines Splits):
-    Diese Anteile haben keinen Einstand. Die realisierten Gewinne nach FIFO
+    zu dem Zeitpunkt hielt, oder von Anteilen, die eine Umbuchung brachte und
+    das abgebende Depot nicht hielt (über 0,000001 hinaus, die Rundung eines
+    Splits): Diese Anteile haben keinen Einstand. Die realisierten Gewinne nach FIFO
     (`GET /api/v1/realized_gains`, die Trades eines Wertpapiers) ändern sich
     bei einer Depot-Zusammenführung nicht, außer gleiche Buchungen werden als
     Duplikate entfernt, was sie aus der Reihe nimmt: Die FIFO-Reihe gehört
