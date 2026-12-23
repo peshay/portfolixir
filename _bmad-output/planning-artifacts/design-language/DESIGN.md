@@ -6761,7 +6761,8 @@ prescribed ISO for a date the page only shows (found while drawing 2).
   the light frame, a lighter one on the dark — where it should only
   have cut the line and the fill away. The buy/sell markers' halo (issue
   645, `.tx-marker`) had the same mismatch and takes the same token.
-  `css_chart_axis_test.exs` holds both halos to the frame's background.
+  `test/browser/chart_axis_test.exs` holds both halos to the colour under
+  them.
 - **The export keeps them** *(added 2026-10-07, the closing act's edge-case
   finding 1)*. The SVG and PNG export bakes the computed styles into the
   file, and its list (`_CHART_EXPORT_PROPS`) had none of rule ③'s

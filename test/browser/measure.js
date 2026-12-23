@@ -30,7 +30,8 @@ const HEIGHT = 844;
 
 // In the page: what a measurement asks of an element.
 function helpers() {
-  const drawn = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
+  // What a closed <details> holds has boxes, but is not drawn.
+  const drawn = (el) => el.getClientRects().length > 0 && el.checkVisibility({ visibilityProperty: true });
   const all = (selector, root = document) => Array.from(root.querySelectorAll(selector)).filter(drawn);
   const box = (el) => el.getBoundingClientRect();
   // The lines the text of an element stands on.
@@ -46,6 +47,8 @@ function helpers() {
     range.selectNodeContents(el);
     return range.getBoundingClientRect();
   };
+  // The words of an element, as many as it takes to name it in a finding.
+  const words = (el) => el.textContent.trim().replace(/\s+/g, " ").slice(0, 30);
   // The computed values of `el` that differ from `wanted`, each spelled as
   // the page computes it: a token becomes its colour or its length.
   const differs = (el, wanted) => {
@@ -74,7 +77,7 @@ function helpers() {
     return painted(["white", ...layers]).slice(0, 3).join(", ");
   };
   const opaque = (el) => painted([getComputedStyle(el).backgroundColor])[3] === 255;
-  window.layout = { drawn, all, box, lines, text, differs, painted, ground, opaque, one: (selector, root) => all(selector, root)[0] };
+  window.layout = { drawn, all, box, lines, text, words, differs, painted, ground, opaque, one: (selector, root) => all(selector, root)[0] };
 }
 
 // An error's first lines, which name the element a step waited for.

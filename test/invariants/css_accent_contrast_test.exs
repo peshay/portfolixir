@@ -114,7 +114,7 @@ defmodule Portfolixir.Invariants.CssAccentContrastTest do
       |> String.split("\n")
       |> Enum.filter(&String.starts_with?(&1, "| "))
 
-    # The chart frame paints the canvas in both themes (css_chart_axis_test.exs).
+    # The chart frame paints the canvas in both themes (test/browser/chart_axis_test.exs).
     frame = "color-bg"
     tint = {"color-warning-soft", @panel}
 

@@ -123,9 +123,10 @@ function token(page, name, property = "color") {
 }
 
 // The ring `drawer` draws while `selector` has the focus from the keyboard.
-// `inset` stands inside the control, where its group or its pill clips;
-// `bare` is a field whose frame draws the ring for it.
-async function ring(page, label, selector, { drawer, bare = false, inset = false, corner } = {}) {
+// `inset` is how many pixels it stands inside the control, where its group,
+// its pill or its row clips; `bare` is a field whose frame draws the ring for
+// it.
+async function ring(page, label, selector, { drawer, bare = false, inset = 0, corner } = {}) {
   await row("rings", label, async (report) => {
     // A key pressed last is what makes the browser show the focus.
     await page.keyboard.press("Shift");
@@ -138,7 +139,7 @@ async function ring(page, label, selector, { drawer, bare = false, inset = false
       return { line: s.outlineWidth + " " + s.outlineStyle, color: s.outlineColor, offset: parseFloat(s.outlineOffset), corner: s.borderTopLeftRadius };
     });
     if (seen.line !== "2px solid" || seen.color !== (await token(page, "--color-accent"))) report("it draws " + seen.line + " " + seen.color + ", not the accent ring");
-    else if (seen.offset !== (inset ? -2 : 2)) report("its ring stands at " + seen.offset + " px");
+    else if (seen.offset !== (inset ? -inset : 2)) report("its ring stands at " + seen.offset + " px");
     if (bare && (await control.evaluate((el) => getComputedStyle(el).outlineStyle !== "none"))) report("the field inside draws a second ring");
     if (corner && seen.corner !== (await token(page, corner, "borderTopLeftRadius"))) report("its corners are " + seen.corner);
   });
@@ -248,6 +249,7 @@ async function thumb(browser) {
     await target(page, "the pane's close", ".detail-pane-head .icon-button", { drawn: [44, 44] });
     await target(page, "the bond's remedy", ".bond-strip .detail-tab-empty .link-button", { wide: false, within: "line" });
     await ring(page, "an icon button", ".detail-pane-head .icon-button");
+    await ring(page, "a tab of the pane", ".detail-pane-tab", { inset: 6 });
   });
 
   await at(page, "/securities/" + ids.split_security + "?tab=chart", async () => {
@@ -268,7 +270,7 @@ async function thumb(browser) {
       });
       if (!near(off, 0, 1.5)) report("its words stand " + off.toFixed(1) + " px off its middle");
     });
-    await ring(page, "a chart's range", ".range-button", { inset: true });
+    await ring(page, "a chart's range", ".range-button", { inset: 2 });
     await ring(page, "a chart's switch", ".chart-toggle");
 
     await openSplit(page);
@@ -298,7 +300,9 @@ async function thumb(browser) {
     await target(page, "a balance's button", ".cash-balance__action");
     await target(page, "a role's tip", ".liquidity-role-field summary", { drawn: [28, 28] });
     await ring(page, "a chip's plus", ".bucket-chip-add");
-    await ring(page, "a chip's cross", ".bucket-chip__remove", { inset: true });
+    await ring(page, "a chip's cross", ".bucket-chip__remove", { inset: 2 });
+    await target(page, "an account's other buckets", ".bucket-chip--overflow");
+    await ring(page, "an account's other buckets", ".bucket-chip--overflow");
     await ring(page, "a page's main button", ".button-primary");
     await row("touch", "a chip's cross", async (report) => {
       const seen = await shown(page, ".bucket-chip__remove").evaluate((el) => {
@@ -323,7 +327,10 @@ async function thumb(browser) {
   });
 
   await at(page, "/transactions", async () => {
-    await stop(page, "a booking's kebab on the phone", "#transaction-phone-rows .row-actions__kebab");
+    const kebab = "#transaction-phone-rows .row-actions__kebab";
+    await stop(page, "a booking's kebab on the phone", kebab);
+    await target(page, "a booking's kebab on the phone", kebab);
+    await ring(page, "a booking's kebab on the phone", kebab);
     await openFixedBooking(page);
     const remedy = "#booking-edit-help .link-button";
     await target(page, "a help line's remedy", remedy, { wide: false, within: "line" });
@@ -386,6 +393,7 @@ async function thumb(browser) {
 // to delete it.
 async function openFixedBooking(page) {
   await page.tap("#tx-phone-kebab-" + ids.split_booking);
+  await ring(page, "a menu's item", "[role='menu'] [role='menuitem']:not([disabled])");
   await page.tap("[role='menu'] [phx-click='edit_transaction']");
   await page.waitForSelector("#booking-edit-help .link-button");
   await settle(page);

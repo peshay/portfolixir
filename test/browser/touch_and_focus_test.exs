@@ -19,10 +19,18 @@ defmodule PortfolixirWeb.Browser.TouchAndFocusTest do
   import Portfolixir.NewsFixtures, only: [aggregator_item!: 1]
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, buy!: 3, create_security!: 1, put_quotes!: 2, split!: 3]
+    only: [
+      base_world: 1,
+      bucket!: 1,
+      buy!: 3,
+      create_security!: 1,
+      put_quotes!: 2,
+      split!: 3
+    ]
 
   import PortfolixirWeb.BrowserWalk, only: [hold_sandbox!: 2, run!: 2, serve!: 0]
 
+  alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Catalog
   alias Portfolixir.Classifications
@@ -64,7 +72,7 @@ defmodule PortfolixirWeb.Browser.TouchAndFocusTest do
   #   close button keeps its size and 8 px.
   test "a thumb hits every control, and a mouse sees it at its size", %{found: found} do
     assert found["touch"] == []
-    assert found["rows"]["touch"] == 56
+    assert found["rows"]["touch"] == 58
   end
 
   # User story (#1062; the review of Sprint 19 U5):
@@ -92,14 +100,14 @@ defmodule PortfolixirWeb.Browser.TouchAndFocusTest do
   # Acceptance criteria:
   # - The ring is 2 px in the accent, 2 px outside the control; a chart's
   #   range and a chip's cross draw it 2 px inside, where their group and
-  #   their chip end.
+  #   their chip end, a tab of a security's page 6 px, where its row clips.
   # - The search field draws it around its glyph and its input, the logo
   #   dialog's chooser for the file input it stands for.
   # - A result's corners are the medium radius, a heading's and a finding's
   #   row the small one.
   test "every control reached by keyboard draws the accent ring", %{found: found} do
     assert found["rings"] == []
-    assert found["rows"]["rings"] == 36
+    assert found["rows"]["rings"] == 40
   end
 
   # User story (#912, #920, #1064, #1166; WCAG 2.4.11):
@@ -118,13 +126,17 @@ defmodule PortfolixirWeb.Browser.TouchAndFocusTest do
   end
 
   # What the seed does not hold: a dashboard with the largest drifts and the
-  # tax statements, a split booked on a security with a chart, and a news item
-  # to file.
+  # tax statements, a depot in five buckets, a split booked on a security with
+  # a chart, and a news item to file.
   defp world! do
     today = Date.utc_today()
 
     world =
       base_world(name: "Split Portfolio", cash_name: "Split Cash", depot_name: "Split Depot")
+
+    # One more than the four an account's cell shows.
+    buckets = for n <- 1..5, do: bucket!("Purpose #{n}").id
+    :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), world.depot, buckets)
 
     security = create_security!(name: "Quintessa Harbour Works AG")
     put_quotes!(security, for(day <- 0..30, do: {Date.add(today, -day), "#{40 + day}"}))

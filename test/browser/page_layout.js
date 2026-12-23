@@ -517,6 +517,7 @@ async function classification(page) {
 
 async function risk(page) {
   await open(page, "/risk");
+  await page.click("details:has(#crash-windows-table-wrapper) > summary");
   await shows(page, "the crash windows", ["#crash-windows-table-wrapper"], ["#crash-windows-phone-rows"]);
   await resize(page, PHONE);
   await shows(page, "the crash windows", ["#crash-windows-phone-rows"], ["#crash-windows-table-wrapper"]);
