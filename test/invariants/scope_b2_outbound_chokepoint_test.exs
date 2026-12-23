@@ -2457,7 +2457,7 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   # to one or encodes a query, `function` being the one it stands in.
   defp request_calls(tree) do
     for {_name, _head, body} = function <- LibSource.defs(tree),
-        {{:., _, [{:__aliases__, _, module}, name]}, meta, arguments} <- nodes(body),
+        {{:., _, [{:__aliases__, _, module}, name]}, meta, arguments} <- LibSource.nodes(body),
         position = options_position(module, name),
         do: {function, name, Enum.at(arguments, position, []), meta[:line]}
   end
@@ -2542,7 +2542,7 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   end
 
   defp credential_names(parameters) do
-    for {name, _value} <- nodes(parameters),
+    for {name, _value} <- LibSource.nodes(parameters),
         is_atom(name) or is_binary(name),
         credential?(name),
         do: "the parameter #{name}"
@@ -2641,11 +2641,6 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
       end)
 
     texts
-  end
-
-  defp nodes(tree) do
-    {_tree, nodes} = Macro.prewalk(tree, [], fn node, nodes -> {node, [node | nodes]} end)
-    Enum.reverse(nodes)
   end
 
   # `hosts_from: :stored_feed` (ADR-0056 B2): the allow-list is the one

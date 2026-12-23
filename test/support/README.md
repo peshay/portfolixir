@@ -71,7 +71,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `start!/0,1`, `migrate!/2,3`, `rollback!/3`, `query!/2,3`, `run/2` | `Portfolixir.ScratchDatabase` | A database of its own, outside the sandbox. |
 | **Gates** | | |
 | `read!/1`, `parse!/1`, `parse/1` | `Portfolixir.LibSource` | The sources of `lib/`, each read and parsed once a run. |
-| `defs/1`, `attributes/1`, `found?/2`, `unpipe/1` | `Portfolixir.LibSource` | A syntax tree's functions and attributes, whether it holds a node, a pipe as the call it stands for. |
+| `defs/1`, `attributes/1`, `nodes/1`, `found?/2`, `unpipe/1` | `Portfolixir.LibSource` | A syntax tree's functions, attributes and nodes, whether it holds a node, a pipe as the call it stands for. |
 | `references/1`, `resolve/1` | `Portfolixir.SourceAliases` | The modules a source names, its aliases resolved; its syntax tree with every module name written out. |
 | `of/3` | `Portfolixir.SourceValues` | What an expression of a source can come to: its branches, variables, attributes and the module's own functions followed. |
 | `entries/1`, `hits/2`, `gates/1`, `tokens/1` | `Portfolixir.ScopeVocabulary` | The words that name a permanent non-goal or a gated capability, and where a name uses one. |

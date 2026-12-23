@@ -5,6 +5,7 @@ defmodule Portfolixir.Invariants.ScopeB1NoStoredCredentialsTest do
 
   alias Portfolixir.LibSource
   alias Portfolixir.SourceAliases
+  alias Portfolixir.SourceValues
 
   # NFR-9 backstop B1 (Sprint 16 Lane N, #885). The gates it backs, as
   # registered in scope_b7_gate_registry_test.exs:
@@ -24,18 +25,21 @@ defmodule Portfolixir.Invariants.ScopeB1NoStoredCredentialsTest do
   # Acceptance criteria:
   # - No Ecto schema field, virtual field or redacted field names a credential.
   # - No table or column of the application's database schema names one.
-  # - No settings key names one, and every key is a literal or an attribute the
-  #   scan can read: a helper's key is followed to its callers, and a public
-  #   function that writes under a key it is handed is refused (a computed key
-  #   could store any name).
+  # - No settings key names one, written through the store's schema or by the
+  #   table's name, and every key is a literal or an attribute the scan can read:
+  #   a helper's key is followed to its callers, and a public function that
+  #   writes under a key it is handed is refused (a computed key could store any
+  #   name).
   # - Nor does any other `@*_key` constant of lib/, any name a session or a
   #   cookie is written under, or any name a script keeps a value under in the
-  #   browser's storage; one the scan cannot read is registered with its reason.
+  #   browser's storage. A write whose name the scan cannot read is registered
+  #   with its reason and the line its name comes from; where a script holds one,
+  #   every quoted name of its file is read as one it may keep.
   # - The UI password and the API tokens are environment configuration, never
   #   stored; `ui_auth_test.exs` reads what a login leaves in the browser. The
-  #   one allowlisted name is the session key that binds a login to the UI
-  #   password by a keyed HMAC of it (E25 S1, #886): not the password, and
-  #   nothing a cookie reader can test guesses against.
+  #   allowlisted session key binds a login to the UI password by a keyed HMAC
+  #   of it (E25 S1, #886): not the password, and nothing a cookie reader can
+  #   test guesses against.
   # - The matcher (`Portfolixir.CredentialName`, shared with B2) catches
   #   synthetic violations of each kind, so a clean tree cannot pass vacuously.
   # - An allowlist entry carries a reason and still excuses something real.
@@ -58,14 +62,32 @@ defmodule Portfolixir.Invariants.ScopeB1NoStoredCredentialsTest do
       "a signed session-cookie key, not a settings row: it holds a keyed HMAC of the " <>
         "environment's UI password (key derived from SECRET_KEY_BASE) so that changing " <>
         "the password ends every session (E25 S1 F02, #886); it is not the password, " <>
-        "cannot be tested against without the server's secret, and opens no bank or broker"
+        "cannot be tested against without the server's secret, and opens no bank or broker",
+    {:key, "csrf-token"} =>
+      "the page's meta tag that carries Phoenix's CSRF token to the live socket; the scripts " <>
+        "read it and keep nothing under it, and it opens no bank or broker"
   }
 
-  # `{path, function} => reason`: a value kept under a name the scan cannot read.
+  # `{path, write} => {lines, reason}`: the values a file keeps under a name the
+  # scan cannot read, with the line each write has its name from.
   @unread_names %{
     {"lib/portfolixir_web/preference_cookie.ex", "put_resp_cookie"} =>
-      "the one writer of the preference cookies: the name is its caller's, with the " <>
-        "`__Host-` prefix over HTTPS, and is read at every call of PreferenceCookie.put/3"
+      {["def put(%Plug.Conn{} = conn, base, value)"],
+       "the one writer of the preference cookies: the name is its caller's, with the " <>
+         "`__Host-` prefix over HTTPS, and is read at every call of PreferenceCookie.put/3"},
+    {"lib/portfolixir_web/layout_view.ex", "setItem(key"} =>
+      {[
+         ~s(var key = this.el.dataset.storageKey || "securities.columns";),
+         ~s(var key = this.el.dataset.storageKey || "wealth.period";),
+         "function store(key, value) {"
+       ],
+       "a table's columns, a page's period, the theme and its accent: the name is the " <>
+         "element's `data-storage-key`, read where a template writes it, or quoted beside " <>
+         "the write"},
+    {"lib/portfolixir_web/layout_view.ex", "setItem(this.key"} =>
+      {[~s(this.key = this.el.dataset.storageKey || "securities.detailSplitHeight";)],
+       "the height of a split pane, under the element's `data-storage-key` or the name " <>
+         "quoted beside the write"}
   }
 
   # The functions that keep a value under a name, and which argument the name is.
@@ -78,8 +100,9 @@ defmodule Portfolixir.Invariants.ScopeB1NoStoredCredentialsTest do
   @settings [:Portfolixir, :Settings]
   @setting [:Portfolixir, :Settings, :Setting]
 
-  # The one public function of the settings store that takes a key: it reads.
-  @public_reader {:get, 1}
+  # What takes a table by its name, in a repository, a transaction or a query.
+  @table_calls ~w(insert_all update_all delete_all all one one! exists? aggregate stream from
+                  join where select order_by put_source)a
 
   setup_all do
     {keys, unread} = lib_keys()
@@ -119,19 +142,14 @@ defmodule Portfolixir.Invariants.ScopeB1NoStoredCredentialsTest do
         assert key in keys, "the scan did not see #{key}; the extraction is broken"
       end
 
-      unregistered = Enum.reject(unread, &Map.has_key?(@unread_names, {&1.path, &1.what}))
+      misfits = misfits(unread, @unread_names, &LibSource.read!/1)
 
-      assert unregistered == [],
+      assert misfits == [],
              "Values kept under a name the scan cannot read (NFR-9 B1); write the name as a " <>
-               "literal or a `@*_key` attribute:\n" <>
-               Enum.map_join(unregistered, "\n", &"#{&1.path}:#{&1.line || "?"}: #{&1.what}")
+               "literal or a `@*_key` attribute:\n" <> Enum.join(misfits, "\n")
 
-      for {entry, reason} <- @unread_names do
-        assert String.length(reason) > 20, "#{inspect(entry)} needs a written reason"
-
-        assert Enum.any?(unread, &({&1.path, &1.what} == entry)),
-               "stale entry #{inspect(entry)}: remove it"
-      end
+      for {entry, {_lines, reason}} <- @unread_names,
+          do: assert(String.length(reason) > 20, "#{inspect(entry)} needs a written reason")
 
       offenders =
         keys |> Enum.filter(&credential?/1) |> Enum.map(&{:key, &1}) |> reject_allowlisted()
@@ -193,6 +211,7 @@ defmodule Portfolixir.Invariants.ScopeB1NoStoredCredentialsTest do
           alias Portfolixir.Settings.Setting
           @view_key "default_view_id"
           @pin_name "broker_pin"
+          @table "settings"
 
           def get(key) when is_binary(key),
             do: Repo.one(from(s in Setting, where: s.key == ^key, select: s.value))
@@ -206,6 +225,7 @@ defmodule Portfolixir.Invariants.ScopeB1NoStoredCredentialsTest do
           end
 
           defp lock_key(repo, key), do: repo.one(from(s in Setting, where: s.key == ^key))
+          def theme(actor), do: {put("theme", "dark"), put_journaled(actor, "theme", "dark")}
           #{functions}
         end
         """
@@ -224,19 +244,46 @@ defmodule Portfolixir.Invariants.ScopeB1NoStoredCredentialsTest do
              ["broker_pin"], []},
             {~s|defp save(n, v), do: put(n, v)\n def a(v), do: save("broker_pin", v)|,
              ["broker_pin"], []},
-            {"def set(name, value), do: put(name, value)", [], ["put"]},
-            {"def set(a, name, v), do: put_journaled(a, name, v)", [], ["put_journaled"]},
-            {~s|def set(a, n, v), do: put_journaled(a, "x_" <> n, v)|, [], ["put_journaled"]},
-            {~s|defp save(n, v) do\n n = "x_" <> n\n put(n, v)\n end|, [], ["put"]},
-            {"def set(rows), do: Enum.each(rows, fn {n, v} -> put(n, v) end)", [], ["put"]},
-            {"def set(rows), do: Enum.map(rows, &put/2)", [], ["put"]},
+            {~s|def set(v, pin?), do: put(if(pin?, do: "broker_pin", else: "theme"), v)|,
+             ["broker_pin"], []},
+            {"def set(name, value), do: put(name, value)", [], ["the key name"]},
+            {"def set(a, name, v), do: put_journaled(a, name, v)", [], ["the key name"]},
+            {~s|def set(a, n, v), do: put_journaled(a, "x_" <> n, v)|, [],
+             [~s|the key "x_" <> n|]},
+            {~s|defp save(n, v) do\n n = "x_" <> n\n put(n, v)\n end|, [],
+             [~s|the key "x_" <> n|]},
+            {"def set(rows), do: Enum.each(rows, fn {n, v} -> put(n, v) end)", [], ["the key n"]},
+            {"def set(rows), do: Enum.map(rows, &put/2)", [], ["the key key"]},
             {"def all(names), do: Repo.all(from(s in Setting, where: s.key in ^names))", [],
              ["a query of the settings without its key"]},
             {"def set(attrs), do: Repo.insert!(Setting.changeset(%Setting{}, attrs))", [],
              ["Setting.changeset"]},
             {"def all, do: Repo.all(Setting)", [], ["the settings' schema"]},
             {~s|def all, do: Repo.query!("UPDATE settings SET value = $1", [1])|, [],
-             ["the settings' table"]}
+             ["the settings' table"]},
+            {~s|def all, do: Repo.query!(~s[INSERT INTO public."settings" VALUES ($1)], [1])|, [],
+             ["the settings' table"]},
+            {~s|def set(v), do: Repo.insert_all("settings", [%{key: "broker_pin", value: v}])|,
+             ["broker_pin"], []},
+            {"def set(v), do: Repo.insert_all(@table, [[key: @pin_name, value: v]])",
+             ["broker_pin"], []},
+            {~s|def set(m, v), do: Multi.insert_all(m, :pin, "settings", [%{key: "broker_pin"}])|,
+             ["broker_pin"], []},
+            {~s|def set(v) do\n "settings"\n \|> where([s], s.key == "broker_pin")\n | <>
+               "\|> Repo.update_all(set: [value: v])\n end", ["broker_pin"], []},
+            {~s|def pin, do: Repo.one(from(s in "settings", where: s.key == "broker_pin"))|,
+             ["broker_pin"], []},
+            {"def all, do: Repo.all(from(s in @table, select: s.value))", [],
+             ["a query of the settings without its key"]},
+            {"defp save(name, row), do: Repo.insert_all(name, [row])\n" <>
+               ~s|def set(v), do: save("settings", %{key: @pin_name, value: v})|, [],
+             ["the settings' table"]},
+            {~s|def set(rows), do: Repo.insert_all("settings", rows)|, [],
+             ["the settings' table"]},
+            {~s|def set(n), do: Repo.insert_all("settings", [%{key: n}])|, [], ["the key n"]},
+            {~s|def all(q), do: join(q, :left, [r], s in "settings", on: true)|, [],
+             ["the settings' table"]},
+            {~s|def kept(item), do: Map.put(item, "settings", item["settings"])|, [], []}
           ] do
         {keys, computed} = keys(store.(functions), "settings.ex")
 
@@ -308,19 +355,18 @@ defmodule Portfolixir.Invariants.ScopeB1NoStoredCredentialsTest do
       for {script, names, unread} <- [
             {~s|localStorage.setItem("api_token", token);|, ["api_token"], []},
             {~s|window.sessionStorage.setItem('api_token', token);|, ["api_token"], []},
-            {~s|var key = "api_token"; localStorage.setItem(key, token);|, ["api_token"], []},
+            {~s|var key = "api_token"; localStorage.setItem(key, token);|, ["api_token"],
+             ["setItem(key"]},
             {~s|this.key = el.dataset.storageKey \|\| "api_token"; s.setItem(this.key, t);|,
-             ["api_token"], []},
+             ["api_token"], ["setItem(this.key"]},
             {~s|function store(key, v) { s.setItem(key, v); } store("api_token", t);|,
-             ["api_token"], []},
+             ["api_token"], ["setItem(key"]},
             {~s|<div data-storage-key="api_token">|, ["api_token"], []},
             {~s|<.table storage_key="api_token" />|, ["api_token"], []},
             {"<div data-storage-key={@name}>", [], ["data-storage-key={@name}"]},
-            {"var key = el.dataset.storageKey; s.setItem(key, t);", [], []},
-            {"var key = payload.name; s.setItem(key, t);", [], ["setItem(key"]},
             {"localStorage.setItem(prefix + name, t);", [], ["setItem(prefix + name"]},
-            {"items.forEach(function (key) { s.setItem(key, t); });", [], ["setItem(key"]},
             {"items.forEach((key) => s.setItem(key, t));", [], ["setItem(key"]},
+            {"var own = { setItem: function (k, v) { kept[k] = v; } };", [], []},
             {"var keep = localStorage.setItem.bind(localStorage);", [], ["setItem"]},
             {~s|localStorage["api_token"] = t;|, [], ["localStorage["]},
             {"localStorage.api_token = t;", [], ["localStorage.api_token"]},
@@ -331,6 +377,23 @@ defmodule Portfolixir.Invariants.ScopeB1NoStoredCredentialsTest do
 
         assert keys == names, script
         assert Enum.map(computed, & &1.what) == unread, script
+      end
+    end
+
+    test "a write under an unread name is registered once each, with the line it is named by" do
+      write = fn line -> %{path: "a.js", line: line, what: "setItem(key"} end
+      registry = %{{"a.js", "setItem(key"} => {[~s(var key = "theme";)], "a reason"}}
+      source = ~s(var key = "theme"; localStorage.setItem(key, value\);)
+
+      for {unread, read, misfits} <- [
+            {[write.(1)], source, []},
+            {[write.(1), write.(7)], source, ["a.js:1,7: setItem(key"]},
+            {[write.(1)], "var key = payload.name;",
+             [~s(a.js: setItem(key: no more named by var key = "theme";)]},
+            {[], source, ["a.js: setItem(key: registered and gone"]},
+            {[write.(1), %{write.(2) | what: "setItem(name"}], source, ["a.js:2: setItem(name"]}
+          ] do
+        assert misfits(unread, registry, fn "a.js" -> read end) == misfits
       end
     end
   end
@@ -427,6 +490,30 @@ defmodule Portfolixir.Invariants.ScopeB1NoStoredCredentialsTest do
     |> Enum.reduce({[], []}, fn {k, u}, {keys, unread} -> {keys ++ k, unread ++ u} end)
   end
 
+  # The unread writes that no entry of `registry` stands for, and the entries that
+  # stand for none: an entry holds one line of the file for each of its writes.
+  defp misfits(unread, registry, read) do
+    found = Enum.group_by(unread, &{&1.path, &1.what}, & &1.line)
+
+    Enum.flat_map(Enum.uniq(Map.keys(found) ++ Map.keys(registry)), fn {path, what} = entry ->
+      {named_by, _reason} = Map.get(registry, entry, {[], nil})
+      lines = Map.get(found, entry, [])
+
+      cond do
+        lines == [] ->
+          ["#{path}: #{what}: registered and gone"]
+
+        length(lines) != length(named_by) ->
+          ["#{path}:#{Enum.join(lines, ",")}: #{what}"]
+
+        true ->
+          for text <- named_by,
+              not (read.(path) =~ text),
+              do: "#{path}: #{what}: no more named by #{text}"
+      end
+    end)
+  end
+
   # `{keys, unread}` of one source: the names it keeps a value under, and as
   # `%{path, line, what}` each place that keeps one under a name not readable.
   defp keys(source, path) do
@@ -446,14 +533,14 @@ defmodule Portfolixir.Invariants.ScopeB1NoStoredCredentialsTest do
     attributes = LibSource.attributes(tree)
 
     named =
-      for {:@, _, [{name, _, [value]}]} <- nodes(tree),
+      for {:@, _, [{name, _, [value]}]} <- LibSource.nodes(tree),
           is_atom(name) and String.ends_with?(Atom.to_string(name), "_key"),
           {:ok, key} <- [literal(value, %{})],
           do: {:key, key}
 
     # A component's own name for its storage, where its caller gives none.
     defaults =
-      for {:attr, _, [:storage_key, _type, options]} <- nodes(tree),
+      for {:attr, _, [:storage_key, _type, options]} <- LibSource.nodes(tree),
           {:ok, key} <- [literal(options[:default], attributes)],
           do: {:key, key}
 
@@ -482,7 +569,9 @@ defmodule Portfolixir.Invariants.ScopeB1NoStoredCredentialsTest do
       end
 
     by_hand =
-      for node <- nodes(tree), node in @written_by_hand, do: {:unread, to_string(node), nil}
+      for node <- LibSource.nodes(tree),
+          node in @written_by_hand,
+          do: {:unread, to_string(node), nil}
 
     written ++ by_hand
   end
@@ -495,18 +584,17 @@ defmodule Portfolixir.Invariants.ScopeB1NoStoredCredentialsTest do
 
   # --- the settings store ----------------------------------------------------
 
-  # The settings' keys: each is read where the store's schema is used, and a
-  # function that takes the key from its caller hands the question on to its own
-  # calls. Only a private function may; a public one could store any name.
+  # The settings' keys: each is read where the store's schema or its table is
+  # used, followed to what it can come to in its module.
   defp setting_keys(tree, attributes) do
-    functions =
-      for {kind, _, [head, body]} <- nodes(tree), kind in [:def, :defp] do
-        {name, parameters} = signature(head)
-        {kind, name, parameters, body}
-      end
+    named? = LibSource.found?(tree, &(&1 == "settings"))
 
-    used =
-      for {_, _, _, body} = function <- functions, use <- schema_uses(body), do: {function, use}
+    inside =
+      for {_, _, body} = function <- LibSource.defs(tree),
+          table? = &(named? and settings?(&1, function, tree)),
+          {key, what, line} <- schema_uses(body, table?),
+          found <- if(key, do: followed(key, line, function, tree), else: [{:unread, what, line}]),
+          do: found
 
     outside =
       for {module, function, arguments, line} <- calls(tree),
@@ -519,72 +607,41 @@ defmodule Portfolixir.Invariants.ScopeB1NoStoredCredentialsTest do
         end
       end
 
-    follow(used, functions, attributes, MapSet.new()) ++ outside
+    Enum.uniq(inside) ++ outside
   end
 
-  defp signature({:when, _, [head | _guards]}), do: signature(head)
-  defp signature({name, _, parameters}) when is_list(parameters), do: {name, parameters}
-  defp signature({name, _, _none}), do: {name, []}
-
-  # Reads the key of each use; a key that is its function's own parameter is read
-  # at that function's calls, once for each function and parameter.
-  defp follow([], _functions, _attributes, _seen), do: []
-
-  defp follow([{function, {key, what, line}} | rest], functions, attributes, seen) do
-    {_kind, name, parameters, _body} = function
-
-    case {literal(key, attributes), parameter(key, function)} do
-      {{:ok, key}, _} ->
-        [{:key, key} | follow(rest, functions, attributes, seen)]
-
-      {:error, nil} ->
-        [{:unread, what, line} | follow(rest, functions, attributes, seen)]
-
-      {:error, position} ->
-        taker = {name, length(parameters), position}
-
-        if taker in seen,
-          do: follow(rest, functions, attributes, seen),
-          else:
-            follow(rest ++ hand(taker, functions), functions, attributes, MapSet.put(seen, taker))
+  defp followed(key, line, function, tree) do
+    for {value, taker} <- SourceValues.of(key, function, tree), not reader_key?(value, taker) do
+      case literal(value, %{}) do
+        {:ok, key} -> {:key, key}
+        :error -> {:unread, "the key #{Macro.to_string(value)}", line_of(value) || line}
+      end
     end
   end
 
-  # Every use of the parameter at `position` of `name`: its value at each call.
-  defp hand({name, arity, position}, functions) do
-    for {_, _, _, body} = function <- functions,
-        {module, ^name, arguments, line} <- calls(body),
-        module in [nil, @settings],
-        arguments == :named or (is_list(arguments) and length(arguments) == arity) do
-      key = if is_list(arguments), do: Enum.at(arguments, position)
-      {function, {key, Atom.to_string(name), line}}
-    end
-  end
+  defp settings?({:__aliases__, _, _}, _function, _tree), do: false
 
-  # Which parameter of `function` the key is, when it is one nothing in the body
-  # binds anew, and the function may take it from its caller.
-  defp parameter({name, _, context}, {kind, function, parameters, body}) when is_atom(context) do
-    private? = kind == :defp or {function, length(parameters)} == @public_reader
+  defp settings?(source, function, tree),
+    do: Enum.any?(SourceValues.of(source, function, tree), &match?({"settings", _}, &1))
 
-    if private? and not rebound?(body, name),
-      do: Enum.find_index(parameters, &match?({^name, _, _}, &1))
-  end
+  # The one public function of the settings store that takes a key: `get/1`, which
+  # reads.
+  defp reader_key?({name, _, context}, {:get, head, _body}) when is_atom(context),
+    do: match?([{^name, _, _}], parameters(head))
 
-  defp parameter(_key, _function), do: nil
+  defp reader_key?(_value, _function), do: false
 
-  defp rebound?(body, name) do
-    LibSource.found?(body, fn
-      {bind, _, [left, _right]} when bind in [:=, :<-, :->] ->
-        LibSource.found?(left, &match?({^name, _, context} when is_atom(context), &1))
+  defp parameters({:when, _, [head | _guards]}), do: parameters(head)
+  defp parameters({_name, _, parameters}), do: parameters
 
-      _node ->
-        false
-    end)
-  end
+  defp line_of({_, meta, _}), do: meta[:line]
+  defp line_of(_value), do: nil
 
   # `{key, what, line}` for every use of the settings' schema or table in a body:
-  # a changeset's `key:`, a struct's, or the key a query compares.
-  defp schema_uses(body) do
+  # a changeset's `key:`, a struct's or a row's, or the key a query compares; nil
+  # for one that shows none. `table?` says whether an expression is the table's
+  # name.
+  defp schema_uses(body, table?) do
     {_body, uses} =
       Macro.prewalk(body, [], fn
         {{:., _, [{:__aliases__, _, @setting}, :changeset]}, meta, arguments}, uses ->
@@ -596,22 +653,34 @@ defmodule Portfolixir.Invariants.ScopeB1NoStoredCredentialsTest do
             do: {fields, [{fields[:key], "%Setting{}", meta[:line]} | uses]},
             else: {fields, uses}
 
-        {:from, meta, [{:in, _, [_row, source]} | clauses]}, uses
-        when source == "settings" or (is_tuple(source) and elem(source, 2) == @setting) ->
-          what = "a query of the settings without its key"
-
-          case compared(clauses) do
-            [] -> {clauses, [{nil, what, meta[:line]} | uses]}
-            keys -> {clauses, for(key <- keys, do: {key, what, meta[:line]}) ++ uses}
+        {:from, meta, [{:in, _, [_row, source]} | clauses]} = node, uses ->
+          if match?({:__aliases__, _, @setting}, source) or table?.(source) do
+            what = "a query of the settings without its key"
+            {clauses, used(compared(clauses), what, meta[:line]) ++ uses}
+          else
+            {node, uses}
           end
+
+        {:in, meta, [_row, source]} = node, uses ->
+          if table?.(source),
+            do: {node, [{nil, "the settings' table", meta[:line]} | uses]},
+            else: {node, uses}
 
         {:__aliases__, meta, @setting} = node, uses ->
           {node, [{nil, "the settings' schema", meta[:line]} | uses]}
 
         text, uses when is_binary(text) ->
-          if text =~ ~r/\b(?:into|update)\s+"?settings\b/i,
+          if text =~ ~r/\b(?:into|update(?:\s+only)?|copy)\s+(?:"?\w+"?\.)?"?settings\b/i,
             do: {text, [{nil, "the settings' table", nil} | uses]},
             else: {text, uses}
+
+        {function, meta, arguments} = node, uses when is_list(arguments) ->
+          if called(function) in @table_calls and Enum.any?(arguments, table?) do
+            keys = for({:key, key} <- LibSource.nodes(arguments), do: key) ++ compared(arguments)
+            {node, used(keys, "the settings' table", meta[:line]) ++ uses}
+          else
+            {node, uses}
+          end
 
         node, uses ->
           {node, uses}
@@ -620,13 +689,19 @@ defmodule Portfolixir.Invariants.ScopeB1NoStoredCredentialsTest do
     Enum.reverse(uses)
   end
 
+  defp used([], what, line), do: [{nil, what, line}]
+  defp used(keys, what, line), do: for(key <- keys, do: {key, what, line})
+
+  defp called({:., _, [_module, function]}), do: function
+  defp called(function), do: function
+
   defp field({:%{}, _, fields}), do: field(fields)
   defp field(fields) when is_list(fields), do: if(Keyword.keyword?(fields), do: fields[:key])
   defp field(_computed), do: nil
 
   # What a query's clauses compare a row's key with.
   defp compared(clauses) do
-    for {:==, _, [{{:., _, [_row, :key]}, _, _}, value]} <- nodes(clauses) do
+    for {:==, _, [{{:., _, [_row, :key]}, _, _}, value]} <- LibSource.nodes(clauses) do
       case value do
         {:^, _, [pinned]} -> pinned
         value -> value
@@ -639,143 +714,55 @@ defmodule Portfolixir.Invariants.ScopeB1NoStoredCredentialsTest do
   # Writes to the browser past `setItem`, each under a name it does not show.
   @other_browser_stores ~r/\b(?:local|session)Storage\s*\[|\b(?:local|session)Storage\.(?!getItem\b|setItem\b|removeItem\b)[\w$]+|["']setItem["']|\bdocument\s*\.\s*cookie\b|\bcookieStore\b|\bindexedDB\b|\bcaches\s*\.\s*open\b/
 
+  # A write to the browser's storage up to the name it is given. A store a page
+  # keeps for itself defines `setItem` and writes nothing.
+  @browser_write ~r/\bsetItem\b(?!["']|\s*:\s*function\b)(?:\s*\(\s*[^,)]*)?/
+
   # The names a script, in a file of its own or inside a template, keeps a value
-  # under: `setItem`'s first argument, followed to what the variable holds, and
-  # the `data-storage-key` a hook reads its name from.
+  # under: `setItem`'s first argument, and the `data-storage-key` a hook reads its
+  # name from. Beside a write whose name is not quoted there, each quoted name of
+  # the source is one it may keep.
   defp script_keys(source) do
-    calls =
-      for [{at, length} | rest] <-
-            Regex.scan(~r/\bsetItem\b(?!["'])(?:\s*\(\s*([^,)]*)|(\s*:\s*function\b))?/, source,
-              return: :index
-            ),
-          # A store a page keeps for itself defines `setItem`; it writes nothing.
-          not match?([_, {start, _}] when start >= 0, rest) do
-        name =
-          case rest do
-            [{start, size} | _] -> source |> binary_part(start, size) |> String.trim()
-            [] -> nil
-          end
+    written =
+      for [{at, length}] <- Regex.scan(@browser_write, source, return: :index) do
+        write = source |> binary_part(at, length) |> String.trim()
 
-        {held(name, source, at), source |> binary_part(at, length) |> String.trim(), at}
+        case Regex.run(~r/\(\s*(["'`])([^"'`$]*)\1\z/, write) do
+          [_, _quote, name] -> {:key, name}
+          nil -> {:unread, write, line_at(source, at)}
+        end
       end
 
-    declared =
-      for [{at, length} | rest] <-
-            Regex.scan(~r/\b(?:data-storage-key|storage_key)=(?:"([^"]*)"|\{([^}]*)\})/, source,
-              return: :index
-            ) do
-        {start, size} = List.last(rest)
-        name = binary_part(source, start, size)
-
-        names =
-          case rest do
-            [_literal] -> [name]
-            # A component hands its own on: its caller's, or its default.
-            [_none, _expression] when name == "@storage_key" -> []
-            [_none, _expression] -> [:unread]
-          end
-
-        {names, binary_part(source, at, length), at}
-      end
+    quoted =
+      for [_, _quote, name] <- Regex.scan(~r/(["'`])([\w.:-]+)\1/, source),
+          Enum.any?(written, &match?({:unread, _, _}, &1)),
+          do: {:key, name}
 
     others =
       for [{at, length}] <- Regex.scan(@other_browser_stores, source, return: :index),
-          do: {[:unread], binary_part(source, at, length), at}
+          do: {:unread, binary_part(source, at, length), line_at(source, at)}
 
-    for {names, what, at} <- calls ++ declared ++ others, name <- names do
-      if name == :unread,
-        do: {:unread, what, source |> binary_part(0, at) |> String.split("\n") |> length()},
-        else: {:key, name}
+    written ++ quoted ++ declared_keys(source) ++ others
+  end
+
+  # The storage keys a template declares; a component hands its own on, which its
+  # caller or its default names.
+  defp declared_keys(source) do
+    for [{at, length} | groups] <-
+          Regex.scan(~r/\b(?:data-storage-key|storage_key)=(?:"([^"]*)"|\{([^}]*)\})/, source,
+            return: :index
+          ),
+        {start, size} = List.last(groups),
+        name = binary_part(source, start, size),
+        name != "@storage_key" do
+      if length(groups) == 1,
+        do: {:key, name},
+        else: {:unread, binary_part(source, at, length), line_at(source, at)}
     end
   end
 
-  # The names a script's expression may stand for at `at`.
-  defp held(nil, _source, _at), do: [:unread]
-
-  defp held(expression, source, at) do
-    cond do
-      name = quoted(expression) -> [name]
-      expression =~ ~r/\A[\w$.]+\z/ -> assigned(expression, source, binary_part(source, 0, at))
-      true -> [:unread]
-    end
-  end
-
-  # What a variable is assigned from its last declaration on; a function's
-  # parameter is what the calls of the function hand in.
-  defp assigned(variable, source, before) do
-    name = Regex.escape(variable)
-
-    declared =
-      ~r/\b(?:var|let|const)\s+#{name}\b|\bfunction\s*([\w$]*)\s*\(([^)]*)\)|\(([^()]*)\)\s*=>|(?<![\w$.])#{name}\s*=>/
-      |> Regex.scan(before, return: :index)
-      |> Enum.map(fn [{at, length} | groups] ->
-        groups = for {start, size} <- groups, start >= 0, do: binary_part(before, start, size)
-        {at, binary_part(before, at, length), groups}
-      end)
-      |> Enum.filter(fn {_at, text, groups} ->
-        position(groups, variable) != nil or not (text =~ "function" or text =~ ~r/\)\s*=>/)
-      end)
-      |> List.last()
-
-    case declared do
-      {_at, "function" <> _, [function, _parameters] = groups} when function != "" ->
-        handed_in(function, position(groups, variable), source)
-
-      {at, "var" <> _, _} ->
-        values(name, before, at)
-
-      {at, text, _} ->
-        if text =~ ~r/\A(?:let|const)\b/, do: values(name, before, at), else: [:unread]
-
-      nil ->
-        values(name, before, 0)
-    end
-  end
-
-  defp position([], _variable), do: nil
-
-  defp position(groups, variable) do
-    groups
-    |> List.last()
-    |> String.split(",")
-    |> Enum.find_index(&(String.trim(&1) == variable))
-  end
-
-  defp handed_in(function, position, source) do
-    ~r/(?<!function )\b#{Regex.escape(function)}\s*\(([^()]*)/
-    |> Regex.scan(source, capture: :all_but_first)
-    |> Enum.map(fn [arguments] ->
-      arguments |> String.split(",") |> Enum.at(position, "") |> quoted() || :unread
-    end)
-    |> case do
-      [] -> [:unread]
-      names -> names
-    end
-  end
-
-  defp values(name, before, from) do
-    ~r/(?<![\w$.])#{name}\s*=(?![=>])\s*([^;\n]+)/
-    |> Regex.scan(binary_part(before, from, byte_size(before) - from), capture: :all_but_first)
-    |> Enum.flat_map(fn [value] -> String.split(value, ~r/\|\||\?\?/) end)
-    |> Enum.map(&String.trim/1)
-    |> case do
-      [] ->
-        [:unread]
-
-      values ->
-        # The element's `data-storage-key` is read where a template writes it.
-        for value <- values,
-            not (value =~ ~r/\A[\w$.]+\.dataset\.storageKey\z/),
-            do: quoted(value) || :unread
-    end
-  end
-
-  defp quoted(expression) do
-    case Regex.run(~r/\A(["'`])([^"'`$]*)\1\z/, expression) do
-      [_, _quote, name] -> name
-      nil -> nil
-    end
-  end
+  defp line_at(source, at),
+    do: source |> binary_part(0, at) |> String.split("\n") |> length()
 
   # --- syntax ----------------------------------------------------------------
 
@@ -820,11 +807,6 @@ defmodule Portfolixir.Invariants.ScopeB1NoStoredCredentialsTest do
 
   defp segments({:__aliases__, _, segments}), do: segments
   defp segments(_computed), do: :computed
-
-  defp nodes(tree) do
-    {_tree, nodes} = Macro.prewalk(tree, [], fn node, nodes -> {node, [node | nodes]} end)
-    Enum.reverse(nodes)
-  end
 
   defp reject_allowlisted(names), do: Enum.reject(names, &Map.has_key?(@allowlist, &1))
 end
