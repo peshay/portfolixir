@@ -2367,6 +2367,10 @@ defmodule Portfolixir.Ledger do
       Ecto.Changeset.get_field(changeset, :portfolio_id) != depot.portfolio_id ->
         Ecto.Changeset.add_error(changeset, :securities_account_id, @other_portfolio_depot)
 
+      # An account that is no id or blank text names none to compare.
+      changeset.errors[:cash_account_id] ->
+        changeset
+
       Ecto.Changeset.get_field(changeset, :cash_account_id) != depot.cash_account_id ->
         Ecto.Changeset.add_error(changeset, :cash_account_id, @other_depot_account)
 

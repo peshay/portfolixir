@@ -1414,6 +1414,8 @@ defmodule PortfolixirWeb.ApiV1Test do
   # - A `cash_account_id` named beside the new depot that is not that depot's
   #   answers 422 on `cash_account_id`; another portfolio's depot without its
   #   `portfolio_id` answers 422 on `securities_account_id`. Neither writes.
+  # - A `cash_account_id` that is no id or blank text is refused as that
+  #   alone, as without a new depot: no account was named to compare.
   # - With both named, the trade moves to that portfolio, depot and account.
   # - A trade paired with another account than its depot's, as an import may
   #   store it, keeps it under a PATCH that leaves the depot as stored, the
@@ -1501,6 +1503,20 @@ defmodule PortfolixirWeb.ApiV1Test do
       assert moved["portfolio_id"] == other.portfolio.id
       assert moved["cash_account_id"] == other.cash.id
       assert cash_balances(conn, [world.cash, two.cash, other.cash]) == ["500", "500", "-100"]
+    end
+
+    test "refuses a cash account that is no id as that alone, a new depot beside it or not",
+         %{conn: conn, two: two, buy: buy} do
+      stored = Ledger.get_transaction(buy.id)
+
+      for {value, error} <- [{"Tagesgeld", "is invalid"}, {"  ", "can't be blank"}],
+          move <- [%{"securities_account_id" => two.depot.id}, %{}] do
+        assert conn
+               |> patch_transaction(buy.id, Map.put(move, "cash_account_id", value))
+               |> json_response(422) == %{"errors" => %{"cash_account_id" => [error]}}
+      end
+
+      assert Ledger.get_transaction(buy.id) == stored
     end
 
     test "keeps the account of a trade paired with another one while its depot stays",
