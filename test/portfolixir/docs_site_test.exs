@@ -330,7 +330,7 @@ defmodule Portfolixir.DocsSiteTest do
   # Acceptance criteria:
   # - Every page's front matter is YAML the site's parser reads, and no
   #   unquoted value holds " #", which would cut it there; it names the
-  #   layout. The one page read on GitHub only is registered.
+  #   layout. The one page without it is registered.
   # - A page under docs/de/ and its English twin each name their language and
   #   both addresses, which is what the switcher follows; an English page
   #   without a twin is one of the areas that have none.
@@ -350,7 +350,10 @@ defmodule Portfolixir.DocsSiteTest do
         end
       end)
 
-    # The review checklist is a tool's input, read in the repository.
+    # The review checklist is a tool's input, read in the repository. The site
+    # publishes it all the same, bare, which is an open finding (C-40 in
+    # _bmad-output/planning-artifacts/test-review-findings-2026-12-22.md): this
+    # list empties with it.
     assert for({page, front} <- fronts, not match?(%{"layout" => "docs"}, front), do: page) ==
              ["docs/development/pr-review-checklist.md"]
 
