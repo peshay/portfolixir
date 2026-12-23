@@ -7,11 +7,11 @@ defmodule Portfolixir.WriteActorTest do
   alias Portfolixir.SourceAliases
 
   # User story:
-  # As a maintainer rolling out the audit journal leaf-first,
+  # As the maintainer of the audit journal,
   # I want a mechanical gate that fails when a public context write function
-  # gains/keeps a Repo write without taking an `Actor` first argument, unless it
-  # is explicitly grandfathered (a list that only shrinks),
-  # so that no write path can bypass attribution as the refactor proceeds
+  # gains a Repo write without taking an `Actor` first argument, unless it
+  # stands in one of the exclusion classes below with its reason,
+  # so that no write path can bypass attribution
   # (P2, ADR-0017, architecture amendment 1).
   #
   # Scope: the classifier inspects each context's PUBLIC API module. Writers in
@@ -41,31 +41,8 @@ defmodule Portfolixir.WriteActorTest do
     Portfolixir.Periods => "lib/portfolixir/periods.ex"
   }
 
-  # Contexts whose actor-first refactor + table arming has landed (leaf-first:
-  # Catalog/Fx first). When a context is converted it carries NO grandfathered
-  # writers and its journaled tables are armed (amendment 1 coupling).
-  @converted_contexts [
-    Portfolixir.Catalog,
-    Portfolixir.Fx,
-    Portfolixir.Portfolios,
-    Portfolixir.Ledger,
-    Portfolixir.Classifications,
-    Portfolixir.Tax,
-    Portfolixir.Knowledge,
-    # ADR-0050: born actor-first, its two tables armed at creation.
-    Portfolixir.Lifecycle,
-    # ADR-0055: born actor-first, its table armed at creation.
-    Portfolixir.Predictions,
-    # ADR-0062 §2: born actor-first, its table armed at creation.
-    Portfolixir.Dashboards,
-    # ADR-0062's amendment, point 6 (Sprint 32 T2): born actor-first, its
-    # table armed at creation.
-    Portfolixir.Periods
-  ]
-
   # Migration-only data backfills: arity locked by immutable migrations (which run
-  # before the table is armed), so they cannot take an actor. Excluded by class,
-  # not grandfathered.
+  # before the table is armed), so they cannot take an actor.
   @migration_helpers MapSet.new([{Portfolixir.Catalog, :backfill_inferred_asset_classes, 0}])
 
   # Writers of allowlisted market-data tables (never journaled, ADR-0017).
@@ -74,11 +51,11 @@ defmodule Portfolixir.WriteActorTest do
   # System-job writers (#1269): writes no person or token asks for — the boot
   # seed of the built-in trees and the two background logo jobs. Each journals
   # under a fixed `Actor.system_job/1` inside its own body, because a job has
-  # no requester whose actor it could take. Excluded by class, not
-  # grandfathered, and held to that class below: no web-layer module (the
-  # pages, the JSON API the MCP companion calls) may call one, or a request
-  # would write under the job's identity instead of its own, and each entry
-  # must still reach an `Actor.system_job/1` call and still be a writer.
+  # no requester whose actor it could take. Held to that class below: no
+  # web-layer module (the pages, the JSON API the MCP companion calls) may
+  # call one, or a request would write under the job's identity instead of its
+  # own, and each entry must still be a writer whose only actor is
+  # `Actor.system_job/1`.
   @system_job_writers %{
     {Portfolixir.Catalog, :put_logo_attributes, 2} =>
       "the background logo discovery's write, journaled as system_job logo",
@@ -96,9 +73,8 @@ defmodule Portfolixir.WriteActorTest do
   # ("Bulk imports journal per-record entries … with actor
   # import_session"), whichever page or token started it. The classifier
   # reads `Imports.apply/2` as a writer since it follows `defdelegate` to
-  # `Imports.Applier`. Excluded by class, not grandfathered, and held to it
-  # below: each entry must still be a writer that reaches
-  # `Actor.import_session/0`.
+  # `Imports.Applier`. Held to that class below: each entry must still be a
+  # writer whose only actor is `Actor.import_session/0`.
   @import_session_writers %{
     {Portfolixir.Imports, :apply, 2} =>
       "the Portfolio Performance import's apply, journaled per record as import_session"
@@ -131,21 +107,7 @@ defmodule Portfolixir.WriteActorTest do
   # when writers are added, never lower it to make a red run pass.
   @writer_floor 93
 
-  # Pre-existing public context writers not yet actor-first (later leaf-first
-  # slices: Portfolios/Classifications → Ledger → Imports). SHRINK-ONLY: a stale
-  # entry (no longer a non-actor-first writer) fails this test, forcing removal as
-  # each context is converted.
-  # The leaf-first ADR-0017 rollout is COMPLETE: every context that writes
-  # financial data (Catalog/Fx, Portfolios, Ledger, Classifications) is converted
-  # — its public writers are actor-first (or, for built-in tree seeding, journal
-  # internally under a fixed `system_job` actor) and its tables are guard-armed.
-  # So the grandfather list of "not-yet-actor-first writers" is now empty; a new
-  # write path that forgets the actor is rejected by the per-table guard trigger
-  # at runtime and, where AST-detectable, by this gate. The list stays here
-  # (empty) so a future context's transitional writers can be parked deliberately.
-  @grandfathered MapSet.new([])
-
-  # Journaled tables currently guard-armed. Grows as contexts convert. `buckets`
+  # The journaled tables, each guard-armed by a migration of its own. `buckets`
   # is the root tag table of the born-actor-first Buckets context (ADR-0018). Its
   # assignment join tables stay un-armed as ADR-0018 §5 scope tables
   # (`Portfolixir.Journal.Allowlist.unarmed_scope_tables/0`): their writers journal
@@ -261,10 +223,21 @@ defmodule Portfolixir.WriteActorTest do
       "lib/portfolixir/catalog/logo_store.ex"
   }
 
+  # Each context's public writers, as `{name, arity, actor_first?}`, read once
+  # for every case.
+  setup_all do
+    %{
+      writers:
+        Map.new(@context_files, fn {module, file} ->
+          {module, writers_in(LibSource.read!(file))}
+        end)
+    }
+  end
+
   test "every pinned writer takes an Actor first in every clause" do
     violations =
       for {{module, name}, file} <- @pinned_actor_first,
-          clauses = file |> File.read!() |> Code.string_to_quoted!() |> collect_defs(),
+          clauses = file |> LibSource.read!() |> LibSource.parse!() |> collect_defs(),
           named = Enum.filter(clauses, &(&1.kind == :def and &1.name == name)),
           named == [] or not Enum.all?(named, &actor_first?(&1.args)) do
         {module, name, Enum.map(named, & &1.arity)}
@@ -275,65 +248,58 @@ defmodule Portfolixir.WriteActorTest do
              Enum.map_join(violations, "\n", &inspect/1)
   end
 
-  test "every public context writer is actor-first, excluded, or grandfathered" do
+  test "every public context writer is actor-first or excluded by class", %{writers: writers} do
     violations =
-      for {module, _file} <- @context_files,
-          {name, arity, actor_first?} <- writers(module),
-          not actor_first?,
-          not excluded?(module, name, arity),
-          not MapSet.member?(@grandfathered, {module, name, arity}) do
+      for {module, found} <- writers,
+          {name, arity, false} <- found,
+          not excluded?({module, name, arity}) do
         {module, name, arity}
       end
 
     assert violations == [],
            "public context writers missing an Actor first argument (P2/FR-28). " <>
-             "Make them actor-first or grandfather them deliberately:\n" <>
+             "Make them actor-first or name them in an exclusion class with a reason:\n" <>
              Enum.map_join(violations, "\n", &inspect/1)
   end
 
-  test "the classifier reads at least the known number of public writers" do
-    count = @context_files |> Map.keys() |> Enum.flat_map(&writers/1) |> length()
+  test "the classifier reads at least the known number of public writers", %{writers: writers} do
+    count = writers |> Map.values() |> List.flatten() |> length()
 
     assert count >= @writer_floor,
            "the classifier found #{count} public context writers, fewer than the " <>
              "#{@writer_floor} known — it stopped seeing writers (#1269)"
   end
 
-  test "every system-job writer is still a writer that journals under a system job" do
+  test "every writer excluded for its fixed actor still writes under that actor alone", %{
+    writers: writers
+  } do
+    classes = [
+      {"system job", @system_job_writers, :system_job},
+      {"import session", @import_session_writers, :import_session}
+    ]
+
     bad =
-      for {{module, name, arity} = entry, _reason} <- @system_job_writers,
-          not Enum.any?(writers(module), &match?({^name, ^arity, false}, &1)) or
-            not reaches_system_job?(module, name),
-          do: entry
+      for {class, entries, fixed} <- classes,
+          {{module, name, _arity} = entry, _reason} <- entries,
+          actors = @context_files |> Map.fetch!(module) |> LibSource.read!() |> own_actors(name),
+          not writes_without_actor?(writers, entry) or actors != [fixed] do
+        {class, entry, actors}
+      end
 
     assert bad == [],
-           "system-job entries that no longer write without an actor, or no longer " <>
-             "reach Actor.system_job/1 — remove or fix them:\n" <>
+           "excluded writers that no longer write without an actor argument, or whose own " <>
+             "actors (last) are not the one of their class — remove or fix them:\n" <>
              Enum.map_join(bad, "\n", &inspect/1)
   end
 
-  test "every import-session writer is still a writer that journals under the import session" do
+  test "no instance-state writer reaches the default-view key (#1272)", %{writers: writers} do
     bad =
-      for {{module, name, arity} = entry, _reason} <- @import_session_writers,
-          not Enum.any?(writers(module), &match?({^name, ^arity, false}, &1)) or
-            not reaches_actor?(
-              File.read!(Map.fetch!(@context_files, module)),
-              name,
-              :import_session
-            ),
-          do: entry
-
-    assert bad == [],
-           "import-session entries that no longer write without an actor, or no longer " <>
-             "reach Actor.import_session/0 — remove or fix them:\n" <>
-             Enum.map_join(bad, "\n", &inspect/1)
-  end
-
-  test "no instance-state writer reaches the default-view key (#1272)" do
-    bad =
-      for {{module, name, arity} = entry, _reason} <- @instance_state_writers,
-          not Enum.any?(writers(module), &match?({^name, ^arity, false}, &1)) or
-            module
+      for {{module, name, _arity} = entry, _reason} <- @instance_state_writers,
+          not writes_without_actor?(writers, entry) or
+            @context_files
+            |> Map.fetch!(module)
+            |> LibSource.read!()
+            |> LibSource.parse!()
             |> reachable_clauses(name)
             |> Enum.any?(&mentions_attribute?(&1.body, :default_view_key)),
           do: entry
@@ -350,7 +316,7 @@ defmodule Portfolixir.WriteActorTest do
 
     callers =
       for file <- Path.wildcard("lib/portfolixir_web/**/*.ex"),
-          call <- remote_calls(file |> File.read!() |> Code.string_to_quoted!()),
+          call <- file |> LibSource.read!() |> LibSource.parse!() |> remote_calls(),
           MapSet.member?(names, call),
           do: {file, call}
 
@@ -429,44 +395,16 @@ defmodule Portfolixir.WriteActorTest do
     end)
   end
 
-  test "no grandfather entry is stale (the list only shrinks)" do
-    current = current_non_actor_writers()
+  # A scope, market-data or derived-value write carries no actor, so a guard on
+  # one of their tables would refuse it.
+  test "exactly the journaled tables are guard-armed" do
+    armed = armed_tables_in_db()
 
-    stale =
-      for entry <- @grandfathered, not MapSet.member?(current, entry), do: entry
+    assert Enum.sort(MapSet.difference(@armed_tables, armed)) == [],
+           "journaled tables without the journal-actor guard"
 
-    assert stale == [],
-           "grandfather entries no longer match a non-actor-first writer — remove them:\n" <>
-             Enum.map_join(stale, "\n", &inspect/1)
-  end
-
-  test "converted contexts carry no grandfathered writers (armed ⟺ empty)" do
-    leftover =
-      for {module, _, _} = entry <- @grandfathered, module in @converted_contexts, do: entry
-
-    assert leftover == [],
-           "a converted context still has grandfathered writers:\n" <>
-             Enum.map_join(leftover, "\n", &inspect/1)
-  end
-
-  test "only converted contexts' journaled tables are guard-armed" do
-    assert armed_tables_in_db() == @armed_tables
-  end
-
-  test "derived-value tables exist and stay deliberately un-journaled (ADR-0039)" do
-    existing = tables_in_db()
-
-    for table <- @derived_tables do
-      assert MapSet.member?(existing, table),
-             "expected derived table #{table} to exist — did the ADR-0039 migration change?"
-    end
-
-    assert MapSet.disjoint?(@derived_tables, @armed_tables)
-
-    assert MapSet.disjoint?(@derived_tables, armed_tables_in_db()),
-           "a derived-value table gained a journal guard trigger — a materialization " <>
-             "write is not a financial write (ADR-0039); arming it would make every " <>
-             "read-path store fail for want of an actor"
+    assert Enum.sort(MapSet.difference(armed, @armed_tables)) == [],
+           "tables that carry the journal-actor guard and are not listed as journaled"
   end
 
   # User story (E25 S6, F52):
@@ -479,7 +417,8 @@ defmodule Portfolixir.WriteActorTest do
   # Acceptance criteria:
   # - The database's tables, minus the migration ledger and the journal, are
   #   the disjoint union of the four classification sets.
-  # - A table in none of them is named; a table in two of them is named.
+  # - A table in none of them is named, and so are a table in two of them and
+  #   a listed table that the database does not have.
   test "every database table is classified exactly once" do
     gaps = classification_gaps(tables_in_db())
 
@@ -490,16 +429,23 @@ defmodule Portfolixir.WriteActorTest do
     assert gaps.overlapping == [],
            "tables in more than one journal classification:\n" <>
              Enum.join(gaps.overlapping, "\n")
+
+    assert gaps.absent == [],
+           "classified tables that the database does not have:\n" <>
+             Enum.join(gaps.absent, "\n")
   end
 
-  # The classification must not pass vacuously: a table nobody listed is
-  # named, and so is one listed twice.
-  test "a table missing from every classification list is named" do
-    gaps = classification_gaps(MapSet.put(tables_in_db(), "an_unclassified_table"))
-    assert gaps.unclassified == ["an_unclassified_table"]
+  # The classification must not pass vacuously.
+  test "an unlisted, a doubly listed and an absent table are each named" do
+    tables = tables_in_db()
 
-    assert classification_gaps(tables_in_db(), [MapSet.new(["securities"])]).overlapping ==
-             ["securities"]
+    assert classification_gaps(MapSet.put(tables, "an_unclassified_table")).unclassified ==
+             ["an_unclassified_table"]
+
+    listed = MapSet.new(["securities", "an_absent_table"])
+    gaps = classification_gaps(tables, [listed])
+    assert gaps.overlapping == ["securities"]
+    assert gaps.absent == ["an_absent_table"]
   end
 
   # User story (#1269):
@@ -609,15 +555,14 @@ defmodule Portfolixir.WriteActorTest do
         |> MapSet.difference(@bookkeeping_tables)
         |> MapSet.difference(classified)
         |> Enum.sort(),
-      overlapping: for({table, count} <- counts, count > 1, do: table) |> Enum.sort()
+      overlapping: for({table, count} <- counts, count > 1, do: table) |> Enum.sort(),
+      absent: classified |> MapSet.difference(tables) |> Enum.sort()
     }
   end
 
   # -- AST classifier --------------------------------------------------------
 
-  defp excluded?(module, name, arity) do
-    key = {module, name, arity}
-
+  defp excluded?(key) do
     MapSet.member?(@migration_helpers, key) or MapSet.member?(@allowlisted_writers, key) or
       Map.has_key?(@system_job_writers, key) or Map.has_key?(@instance_state_writers, key) or
       Map.has_key?(@import_session_writers, key)
@@ -639,47 +584,34 @@ defmodule Portfolixir.WriteActorTest do
     calls
   end
 
-  # Whether `name` in `module`'s file reaches an `Actor.system_job/1` call,
-  # in its own body or through same-file helpers.
-  defp reaches_system_job?(module, name) do
-    module
-    |> reachable_clauses(name)
-    |> Enum.any?(&({:Actor, :system_job} in remote_calls(&1.body)))
+  defp writes_without_actor?(writers, {module, name, arity}) do
+    {name, arity, false} in Map.fetch!(writers, module)
   end
 
-  # Whether `name` in `source` reaches an `Actor.<fun>` call, in its own body,
-  # through same-file helpers, or through the target of its `defdelegate`.
-  defp reaches_actor?(source, name, fun) do
-    ast = Code.string_to_quoted!(source)
+  # The actors `name` in `source` takes by itself: every `Actor.<fun>` called
+  # in its own body, in the same-file functions it reaches, or behind the
+  # target of its `defdelegate`.
+  defp own_actors(source, name) do
+    ast = LibSource.parse!(source)
 
     case Enum.find(collect_delegates(ast), &(&1.name == name)) do
       %{target: target, as: as} ->
         case module_source(target) do
-          nil -> false
-          target_source -> reaches_actor?(target_source, as, fun)
+          nil -> []
+          target_source -> own_actors(target_source, as)
         end
 
       nil ->
-        clauses = collect_defs(ast)
-        defined = clauses |> Enum.map(& &1.name) |> MapSet.new()
-        reachable = reach(MapSet.new([name]), [name], Enum.group_by(clauses, & &1.name), defined)
-
-        clauses
-        |> Enum.filter(&MapSet.member?(reachable, &1.name))
-        |> Enum.any?(&({:Actor, fun} in remote_calls(&1.body)))
+        for clause <- reachable_clauses(ast, name),
+            {:Actor, fun} <- remote_calls(clause.body),
+            uniq: true,
+            do: fun
     end
   end
 
-  # The clauses of `name` in `module`'s file and of every same-file function
-  # it reaches.
-  defp reachable_clauses(module, name) do
-    clauses =
-      @context_files
-      |> Map.fetch!(module)
-      |> File.read!()
-      |> Code.string_to_quoted!()
-      |> collect_defs()
-
+  # The clauses of `name` in `ast` and of every same-file function it reaches.
+  defp reachable_clauses(ast, name) do
+    clauses = collect_defs(ast)
     defined = clauses |> Enum.map(& &1.name) |> MapSet.new()
     reachable = reach(MapSet.new([name]), [name], Enum.group_by(clauses, & &1.name), defined)
     Enum.filter(clauses, &MapSet.member?(reachable, &1.name))
@@ -708,25 +640,14 @@ defmodule Portfolixir.WriteActorTest do
     reach(Enum.into(new, seen), new ++ rest, by_name, defined)
   end
 
-  defp current_non_actor_writers do
-    for {module, _file} <- @context_files,
-        {name, arity, actor_first?} <- writers(module),
-        not actor_first?,
-        not excluded?(module, name, arity),
-        into: MapSet.new() do
-      {module, name, arity}
-    end
-  end
-
-  # Returns [{name, arity, actor_first?}] for every public function of `module`
+  # Returns [{name, arity, actor_first?}] for every public function of `source`
   # that transitively reaches a Repo/Multi write.
-  defp writers(module), do: @context_files |> Map.fetch!(module) |> File.read!() |> writers_in()
-
+  #
   # A delegate (`defdelegate`) is judged by its target (Sprint 22's closing
   # act): it writes when the function it names writes, and is actor-first by
   # its own head. `resolve` answers a target module's source, or nil.
   defp writers_in(source, resolve \\ &module_source/1) do
-    ast = Code.string_to_quoted!(source)
+    ast = LibSource.parse!(source)
     clauses = collect_defs(ast)
     delegates = collect_delegates(ast)
 
