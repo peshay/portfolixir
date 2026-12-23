@@ -1,20 +1,31 @@
 defmodule Portfolixir.Portfolios.Performance.ContributionTest do
+  # What each position and each remainder line contributes, on small worlds
+  # computable by hand (ADR-0051 I2 to I7, I12 and I13). I1, the sum of the
+  # table for every period and scope, stands in contribution_identity_test.exs.
   use Portfolixir.DataCase, async: true
+
+  import Portfolixir.Assertions, only: [digits: 1]
 
   import Portfolixir.WorldFixtures,
     only: [
       add_depot: 2,
+      base_world: 0,
       base_world: 1,
       book_cash!: 4,
       book_cash!: 5,
+      buy!: 3,
+      cash!: 3,
       cash_transfer!: 5,
       create_security!: 1,
+      cross_trade!: 3,
       delivery!: 5,
       delivery!: 6,
       deposit!: 3,
       deposit!: 4,
+      put_quotes!: 2,
       put_rate!: 3,
       security_transfer!: 6,
+      sell!: 3,
       split!: 3,
       view_over!: 2
     ]
@@ -22,53 +33,71 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
   alias Portfolixir.Clock
   alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Portfolios.Performance.Contribution
-  alias Portfolixir.WorldFixtures
 
   @today ~D[2026-06-30]
 
-  # The invariants of ADR-0051 one at a time, on small worlds; I1, the sum of
-  # the table, stands in contribution_identity_test.exs.
-
-  defp zero?(decimal), do: Decimal.equal?(decimal, Decimal.new("0"))
-  defp equal?(decimal, expected), do: Decimal.equal?(decimal, Decimal.new(expected))
-
-  defp row(result, security), do: Enum.find(result.positions, &(&1.security_id == security.id))
-
-  defp assert_remainder_zero(result) do
-    assert zero?(result.remainder.interest)
-    assert zero?(result.remainder.standalone_fees_and_taxes)
-    assert zero?(result.remainder.cash_currency_effect)
-    assert zero?(result.totals.remainder)
+  # The year to date unless `opts` name another window.
+  defp contribution!(world, opts \\ []) do
+    opts = Keyword.merge([period: "ytd", today: @today], opts)
+    {:ok, result} = Contribution.for_portfolio(world.portfolio.id, opts)
+    result
   end
 
-  # A EUR and a USD position bought before 2026, EUR/USD at 1.25 throughout.
+  # The table by name: start value, net flows, income, costs, end value,
+  # contribution (= end − start − net flows + income − costs).
+  defp rows(result) do
+    result.positions
+    |> Enum.map(fn p ->
+      {p.name, digits(p.start_value), digits(p.net_flows), digits(p.income), digits(p.costs),
+       digits(p.end_value), digits(p.contribution)}
+    end)
+    |> Enum.sort()
+  end
+
+  # Unvalued days, their reason, valued days, by name.
+  defp days(result),
+    do:
+      Map.new(
+        result.positions,
+        &{&1.name, {&1.unvalued_days, &1.unvalued_reason, &1.valued_days}}
+      )
+
+  # Held at the start and at the end, by name.
+  defp held(result), do: Map.new(result.positions, &{&1.name, {&1.held_at_start, &1.held_at_end}})
+
+  # The positions' sum; interest, standalone fees and taxes, currency effect
+  # on cash; the money result.
+  defp foot(%{totals: totals, remainder: remainder}) do
+    {digits(totals.positions),
+     {digits(remainder.interest), digits(remainder.standalone_fees_and_taxes),
+      digits(remainder.cash_currency_effect)}, digits(totals.result)}
+  end
+
+  @no_remainder {"0", "0", "0"}
+
+  # 10 Euro Fund at 100 EUR and 5 Dollar Fund at 80 USD bought before 2026,
+  # 2000 EUR and 600 USD left in cash, EUR/USD at 1.25.
   defp steady_world do
-    world = base_world(name: "Steady", cash_name: "Cash EUR", depot_name: "Depot EUR")
+    world = base_world(cash_name: "Cash EUR", depot_name: "Depot EUR")
 
     usd =
       world.portfolio
       |> add_depot(cash_currency: "USD", cash_name: "Cash USD", depot_name: "Depot USD")
       |> Map.put(:portfolio, world.portfolio)
 
-    eur_fund = create_security!(name: "Steady EUR", ticker: "STE")
-    usd_fund = create_security!(name: "Steady USD", ticker: "STU", currency: "USD")
+    euro = create_security!(name: "Euro Fund", ticker: nil)
+    dollar = create_security!(name: "Dollar Fund", ticker: nil, currency: "USD")
+    bought = ~D[2025-12-01]
 
-    put_rate!("USD", ~D[2025-12-01], "1.25")
-    deposit!(world, "3000", ~D[2025-12-01])
-    deposit!(usd, "1000", ~D[2025-12-01], currency: "USD")
-    WorldFixtures.buy!(world, eur_fund, quantity: "10", price: "100", date: ~D[2025-12-01])
+    put_rate!("USD", bought, "1.25")
+    deposit!(world, "3000", bought)
+    deposit!(usd, "1000", bought, currency: "USD")
+    buy!(world, euro, quantity: "10", price: "100", date: bought)
+    buy!(usd, dollar, quantity: "5", price: "80", date: bought, currency: "USD")
+    put_quotes!(euro, [{bought, "100"}])
+    put_quotes!(dollar, [{bought, "80"}])
 
-    WorldFixtures.buy!(usd, usd_fund,
-      quantity: "5",
-      price: "80",
-      date: ~D[2025-12-01],
-      currency: "USD"
-    )
-
-    WorldFixtures.put_quotes!(eur_fund, [{~D[2025-12-01], "100"}, {~D[2026-03-02], "100"}])
-    WorldFixtures.put_quotes!(usd_fund, [{~D[2025-12-01], "80"}, {~D[2026-03-02], "80"}])
-
-    %{world: world, usd: usd, eur_fund: eur_fund, usd_fund: usd_fund}
+    %{world: world, usd: usd, euro: euro, dollar: dollar}
   end
 
   # User story (FR-41, ADR-0051 §1):
@@ -81,49 +110,32 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
   #   window except deposits and removals, every position contributes exactly
   #   0, and so does every remainder line.
   # - Each position held across the window is listed with equal start and end
-  #   values (base currency, a USD position at the day's rate), held at both
-  #   ends, with no flows, income or costs.
+  #   values, in the base currency (a USD position at the day's rate).
   test "nothing moves: every position and every remainder line contributes 0 (I2)" do
-    %{world: world, usd: usd, eur_fund: eur_fund, usd_fund: usd_fund} = steady_world()
+    %{world: world, usd: usd, euro: euro, dollar: dollar} = steady_world()
 
-    # Inside the window: money in and out, in both currencies, and a rate
-    # point that restates the same rate.
+    # The same closes and the same rate again, and money in and out.
+    put_quotes!(euro, [{~D[2026-03-02], "100"}])
+    put_quotes!(dollar, [{~D[2026-03-02], "80"}])
+    put_rate!("USD", ~D[2026-03-02], "1.25")
     deposit!(world, "500", ~D[2026-02-02])
     book_cash!(world, "removal", "200", ~D[2026-03-02])
     deposit!(usd, "100", ~D[2026-04-01], currency: "USD")
     book_cash!(usd, "removal", "50", ~D[2026-05-04], currency_code: "USD")
-    put_rate!("USD", ~D[2026-03-02], "1.25")
 
-    {:ok, result} =
-      Contribution.for_portfolio(world.portfolio.id, period: "ytd", today: @today)
+    result = contribution!(world)
 
-    assert result.start_date == ~D[2026-01-01]
-    assert result.end_date == @today
+    assert {result.start_date, result.end_date} == {~D[2026-01-01], @today}
     assert result.base_currency == "EUR"
-    assert length(result.positions) == 2
 
-    eur_row = row(result, eur_fund)
-    usd_row = row(result, usd_fund)
-
-    assert eur_row.name == "Steady EUR"
-    assert equal?(eur_row.start_value, "1000")
-    assert equal?(eur_row.end_value, "1000")
     # 5 x 80 USD at 0.8 EUR per USD.
-    assert equal?(usd_row.start_value, "320")
-    assert equal?(usd_row.end_value, "320")
+    assert rows(result) == [
+             {"Dollar Fund", "320", "0", "0", "0", "320", "0"},
+             {"Euro Fund", "1000", "0", "0", "0", "1000", "0"}
+           ]
 
-    for position <- result.positions do
-      assert zero?(position.contribution)
-      assert zero?(position.net_flows)
-      assert zero?(position.income)
-      assert zero?(position.costs)
-      assert position.held_at_start
-      assert position.held_at_end
-    end
-
-    assert_remainder_zero(result)
-    assert zero?(result.totals.positions)
-    assert zero?(result.totals.result)
+    assert held(result) == %{"Dollar Fund" => {true, true}, "Euro Fund" => {true, true}}
+    assert foot(result) == {"0", @no_remainder, "0"}
   end
 
   # User story (FR-41, ADR-0051 §1, §4):
@@ -133,87 +145,72 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
   # so that a round trip is not lost just because I hold nothing at either end.
   #
   # Acceptance criteria (ADR-0051 I3):
-  # - A position in the base currency, bought and sold entirely inside the
-  #   window with no quote in between, contributes exactly
-  #   (sell price − buy price) × quantity − costs.
-  # - It appears in the table although it is held at neither end: start and
-  #   end value 0, net flows buy minus sell value, costs the fees and taxes
-  #   of both trades.
+  # - A position bought and sold inside the window with no quote in between
+  #   contributes (sell price − buy price) × quantity − costs, and stands in
+  #   the table although it is held at neither end.
   test "a round trip inside the window contributes its trade result (I3)" do
-    world = base_world(name: "Round", cash_name: "Cash", depot_name: "Depot")
-    share = create_security!(name: "Round Trip", ticker: "RTP")
-
+    world = base_world()
+    share = create_security!(name: "Round Trip", ticker: nil)
     deposit!(world, "1000", ~D[2026-01-05])
+    bought = [quantity: "10", price: "20", fees: "1.5", taxes: "0.5", date: ~D[2026-02-02]]
+    sold = [quantity: "10", price: "26", fees: "1.5", taxes: "0.75", date: ~D[2026-04-01]]
+    buy!(world, share, bought)
+    sell!(world, share, sold)
 
-    WorldFixtures.buy!(world, share,
-      quantity: "10",
-      price: "20",
-      fees: "1.5",
-      taxes: "0.5",
-      date: ~D[2026-02-02]
-    )
+    result = contribution!(world)
 
-    WorldFixtures.sell!(world, share,
-      quantity: "10",
-      price: "26",
-      fees: "1.5",
-      taxes: "0.75",
-      date: ~D[2026-04-01]
-    )
-
-    {:ok, result} = Contribution.for_portfolio(world.portfolio.id, period: "ytd", today: @today)
-
-    assert [position] = result.positions
-    assert position.security_id == share.id
-    refute position.held_at_start
-    refute position.held_at_end
-    assert zero?(position.start_value)
-    assert zero?(position.end_value)
-    # 10 x 20 bought, 10 x 26 sold.
-    assert equal?(position.net_flows, "-60")
-    assert equal?(position.costs, "4.25")
-    assert zero?(position.income)
-    # (26 - 20) x 10 - 4.25
-    assert equal?(position.contribution, "55.75")
-
-    assert_remainder_zero(result)
-    assert equal?(result.totals.result, "55.75")
+    # 200 bought less 260 sold; (26 - 20) x 10 - 4.25.
+    assert rows(result) == [{"Round Trip", "0", "-60", "0", "4.25", "0", "55.75"}]
+    assert held(result) == %{"Round Trip" => {false, false}}
+    assert foot(result) == {"55.75", @no_remainder, "55.75"}
   end
 
   # User story (FR-41, ADR-0051 §3):
   # As a local portfolio maintainer,
-  # I want money I pay in or take out to leave every position's contribution
-  # and every remainder line alone,
+  # I want money I pay in, take out or move between my own accounts to leave
+  # every position's contribution and every remainder line alone,
   # so that topping up my account never reads as a position earning money.
   #
   # Acceptance criteria (ADR-0051 I4):
-  # - A deposit or a removal changes no contribution and no remainder line,
-  #   with prices and exchange rates moving around it.
-  # - It leaves the money result alone too: it is an external flow.
-  # - A deposit into a foreign-currency account contributes nothing either
-  #   (booked after the window's last rate move, so no later revaluation of
-  #   the larger balance enters the comparison).
-  test "a deposit or a removal changes no contribution and no remainder line (I4)" do
-    %{world: world, usd: usd, eur_fund: eur_fund, usd_fund: usd_fund} = steady_world()
-    WorldFixtures.put_quote!(eur_fund, ~D[2026-03-02], "110")
-    WorldFixtures.put_quote!(usd_fund, ~D[2026-03-02], "90")
+  # - None of these changes a contribution, a remainder line or the money
+  #   result, in euros or in dollars, with prices and rates moving around it.
+  # - A deposit or removal in dollars is booked after the window's last rate
+  #   move: before it, the larger balance would be revalued with it.
+  test "money paid in, taken out or moved changes nothing in the table (I4)" do
+    %{world: world, usd: usd, euro: euro, dollar: dollar} = steady_world()
+    put_quotes!(euro, [{~D[2026-03-02], "110"}])
+    put_quotes!(dollar, [{~D[2026-03-02], "90"}])
     put_rate!("USD", ~D[2026-04-01], "1.6")
+    euros = cash!(world.portfolio, "Second EUR", "EUR")
+    dollars = cash!(world.portfolio, "Second USD", "USD")
+    in_dollars = [currency_code: "USD"]
 
-    {:ok, before} = Contribution.for_portfolio(world.portfolio.id, period: "ytd", today: @today)
+    unmoved = contribution!(world)
 
-    deposit!(world, "700", ~D[2026-02-02])
-    book_cash!(world, "removal", "300", ~D[2026-05-04])
-    deposit!(usd, "40", ~D[2026-04-15], currency: "USD")
-    book_cash!(usd, "removal", "25", ~D[2026-06-01], currency_code: "USD")
+    # 10 x (110 - 100); 5 x 90 x 0.625 - 5 x 80 x 0.8; 600 USD x (0.625 - 0.8).
+    assert rows(unmoved) == [
+             {"Dollar Fund", "320", "0", "0", "0", "281.25", "-38.75"},
+             {"Euro Fund", "1000", "0", "0", "0", "1100", "100"}
+           ]
 
-    {:ok, later} = Contribution.for_portfolio(world.portfolio.id, period: "ytd", today: @today)
+    assert foot(unmoved) == {"61.25", {"0", "0", "-105"}, "-43.75"}
 
-    assert later.positions == before.positions
-    assert later.remainder == before.remainder
-    assert later.totals == before.totals
-    # The prices did move: 10 x (110 - 100) and 5 x 90 x 0.625 - 5 x 80 x 0.8.
-    assert equal?(row(later, eur_fund).contribution, "100")
-    assert equal?(row(later, usd_fund).contribution, "-38.75")
+    for {name, book!} <- [
+          {"a deposit", &deposit!(&1, "700", ~D[2026-02-02])},
+          {"a removal", &book_cash!(&1, "removal", "300", ~D[2026-05-04])},
+          {"a deposit in dollars",
+           fn _ -> deposit!(usd, "40", ~D[2026-04-15], currency: "USD") end},
+          {"a removal in dollars",
+           fn _ -> book_cash!(usd, "removal", "25", ~D[2026-06-01], in_dollars) end},
+          {"a transfer", &cash_transfer!(&1, world.cash, euros, "300", ~D[2026-02-02])},
+          {"a transfer in dollars", &cash_transfer!(&1, usd.cash, dollars, "250", ~D[2026-03-02])}
+        ] do
+      book!.(world)
+      moved = contribution!(world)
+
+      assert {name, moved.positions, moved.remainder, moved.totals} ==
+               {name, unmoved.positions, unmoved.remainder, unmoved.totals}
+    end
   end
 
   # User story (FR-41, ADR-0051 §5, ADR-0028):
@@ -223,47 +220,32 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
   # so that doubling my share count never reads as a gain or a loss.
   #
   # Acceptance criteria (ADR-0051 I5):
-  # - A split inside the window changes no contribution: a position that
-  #   splits 2:1 contributes exactly what the same position without a split
-  #   contributes over the same prices.
-  # - The split is no flow: net flows stay 0, and the end value counts the
-  #   post-split units at the post-split price.
+  # - A position that splits 2:1 contributes what the same position without a
+  #   split contributes over the same prices; the split is no flow.
   test "a split inside the window changes no contribution (I5)" do
-    world = base_world(name: "Split", cash_name: "Cash", depot_name: "Depot")
-    plain = create_security!(name: "Plain Share", ticker: "PLN")
-    splitter = create_security!(name: "Split Share", ticker: "SPL")
-
+    world = base_world()
+    plain = create_security!(name: "Plain Share", ticker: nil)
+    splitter = create_security!(name: "Split Share", ticker: nil)
     deposit!(world, "3000", ~D[2025-12-01])
-    WorldFixtures.buy!(world, plain, quantity: "10", price: "100", date: ~D[2025-12-01])
-    WorldFixtures.buy!(world, splitter, quantity: "10", price: "100", date: ~D[2025-12-01])
 
-    WorldFixtures.put_quotes!(plain, [
-      {~D[2025-12-01], "100"},
-      {~D[2026-02-02], "110"},
-      {~D[2026-05-04], "120"}
-    ])
+    for share <- [plain, splitter],
+        do: buy!(world, share, quantity: "10", price: "100", date: ~D[2025-12-01])
 
-    # As-traded closes: 110 before the split, 60 after it (= 120 pre-split).
-    WorldFixtures.put_quotes!(splitter, [
-      {~D[2025-12-01], "100"},
-      {~D[2026-02-02], "110"},
-      {~D[2026-05-04], "60"}
-    ])
-
+    before_split = [{~D[2025-12-01], "100"}, {~D[2026-02-02], "110"}]
+    put_quotes!(plain, before_split ++ [{~D[2026-05-04], "120"}])
+    # As traded: 60 after the split is 120 before it.
+    put_quotes!(splitter, before_split ++ [{~D[2026-05-04], "60"}])
     split!(splitter, ~D[2026-03-02], {2, 1})
 
-    {:ok, result} = Contribution.for_portfolio(world.portfolio.id, period: "ytd", today: @today)
+    result = contribution!(world)
 
-    plain_row = row(result, plain)
-    split_row = row(result, splitter)
+    # 10 x 120, and 20 x 60.
+    assert rows(result) == [
+             {"Plain Share", "1000", "0", "0", "0", "1200", "200"},
+             {"Split Share", "1000", "0", "0", "0", "1200", "200"}
+           ]
 
-    assert equal?(plain_row.contribution, "200")
-    assert split_row.contribution == plain_row.contribution
-    assert zero?(split_row.net_flows)
-    assert equal?(split_row.start_value, "1000")
-    # 20 units at 60.
-    assert equal?(split_row.end_value, "1200")
-    assert equal?(result.totals.result, "400")
+    assert foot(result) == {"400", @no_remainder, "400"}
   end
 
   # User story (FR-41, ADR-0051 §6, ADR-0019):
@@ -279,492 +261,297 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
   #   sending depot's view, into the receiving one's.
   # - The two views' contributions add up to the portfolio's.
   test "a transfer between depots changes no contribution; a view sees a boundary flow (I6)" do
-    world = base_world(name: "Depots", cash_name: "Cash A", depot_name: "Depot A")
+    world = base_world(cash_name: "Cash A", depot_name: "Depot A")
     other = add_depot(world.portfolio, cash_name: "Cash B", depot_name: "Depot B")
-    mover = create_security!(name: "Mover", ticker: "MOV")
-
+    mover = create_security!(name: "Mover", ticker: nil)
     deposit!(world, "2000", ~D[2025-12-01])
-    WorldFixtures.buy!(world, mover, quantity: "10", price: "100", date: ~D[2025-12-01])
+    buy!(world, mover, quantity: "10", price: "100", date: ~D[2025-12-01])
 
-    WorldFixtures.put_quotes!(mover, [
+    put_quotes!(mover, [
       {~D[2025-12-01], "100"},
       {~D[2026-02-02], "110"},
       {~D[2026-05-04], "120"}
     ])
 
-    pid = world.portfolio.id
-    {:ok, before} = Contribution.for_portfolio(pid, period: "ytd", today: @today)
-
+    held_still = contribution!(world)
     security_transfer!(world, world.depot, other.depot, mover, "4", ~D[2026-03-02])
+    moved = contribution!(world)
 
-    {:ok, later} = Contribution.for_portfolio(pid, period: "ytd", today: @today)
+    assert rows(moved) == [{"Mover", "1000", "0", "0", "0", "1200", "200"}]
+    assert {moved.positions, moved.remainder} == {held_still.positions, held_still.remainder}
 
-    assert later.positions == before.positions
-    assert later.remainder == before.remainder
-    assert equal?(row(later, mover).contribution, "200")
+    # 4 leave at 110 and 6 end at 120: 720 - 1000 + 440.
+    sender = view_over!([world.depot], [world.cash])
+    in_sender = contribution!(world, view: sender.id)
+    assert rows(in_sender) == [{"Mover", "1000", "-440", "0", "0", "720", "160"}]
+    assert foot(in_sender) == {"160", @no_remainder, "160"}
+    assert in_sender.view_id == sender.id
 
-    view_a = view_over!([world.depot], [world.cash])
-    view_b = view_over!([other.depot], [])
-
-    {:ok, in_a} = Contribution.for_portfolio(pid, view: view_a.id, period: "ytd", today: @today)
-    {:ok, in_b} = Contribution.for_portfolio(pid, view: view_b.id, period: "ytd", today: @today)
-
-    # Depot A: 10 held at 100, 4 leave at 110 (a boundary outflow of 440),
-    # 6 end at 120.
-    sender = row(in_a, mover)
-    assert equal?(sender.start_value, "1000")
-    assert equal?(sender.net_flows, "-440")
-    assert equal?(sender.end_value, "720")
-    assert equal?(sender.contribution, "160")
-    assert equal?(in_a.totals.result, "160")
-    assert in_a.view_id == view_a.id
-
-    # Depot B: 4 arrive at 110 (a boundary inflow) and end at 120.
-    receiver = row(in_b, mover)
-    refute receiver.held_at_start
-    assert equal?(receiver.net_flows, "440")
-    assert equal?(receiver.end_value, "480")
-    assert equal?(receiver.contribution, "40")
-    assert equal?(in_b.totals.result, "40")
-
-    assert Decimal.equal?(
-             Decimal.add(sender.contribution, receiver.contribution),
-             row(later, mover).contribution
-           )
+    # 4 arrive at 110 and end at 120: 480 - 440.
+    receiver = view_over!([other.depot], [])
+    in_receiver = contribution!(world, view: receiver.id)
+    assert rows(in_receiver) == [{"Mover", "0", "440", "0", "0", "480", "40"}]
+    assert held(in_receiver) == %{"Mover" => {false, true}}
+    assert foot(in_receiver) == {"40", @no_remainder, "40"}
   end
 
-  # User story (FR-41, ADR-0051 §10):
-  # As a local portfolio maintainer,
-  # I want a position the walk could not value to stay in the table, named,
-  # with the number of days it counted zero and why,
-  # so that the sum still agrees with my money result and I know which price
-  # or rate to add.
+  # User story (FR-41, ADR-0051 §10 as amended 2026-11-19 (#1472); FR-59,
+  # ADR-0061 §4):
+  # As the operator and the agent reading which position made how much of a
+  # period's result,
+  # I want a position the walk could not value to stay in the table with the
+  # days it counted zero, why, and the days it was valued,
+  # so that the sum still agrees with my money result, a first price never
+  # reads as a clean gain, and I know which price or rate to add.
   #
-  # Acceptance criteria (ADR-0051 I7):
-  # - A position that counted zero keeps its place in the sum: the positions
-  #   plus the remainder still equal the money result.
-  # - It carries `unvalued_days`, the window days on which it was held and
-  #   counted zero, and `unvalued_reason`: `:no_price` without any price,
-  #   `:no_rate` without a rate path to the base currency.
-  # - A position unvalued for part of the window counts only those days; a
-  #   valued position carries 0 days and no reason.
+  # Acceptance criteria (ADR-0051 I7), over 1 to 5 June with 31 May as the
+  # start value's day:
+  # - `unvalued_days` counts the days, the start value's included, on which
+  #   the position was held and counted zero; `unvalued_reason` is `:no_price`
+  #   without any price, `:no_rate` without a rate path to the base currency.
+  # - `valued_days` counts the window days on which the walk gave it a value;
+  #   a day held in two portfolios counts once.
+  # - Its figures stay in the sum as the walk counts them, from a start value
+  #   of 0. The read of a view agrees with the portfolio's.
   test "a position that counted zero keeps its place and carries its days (I7)" do
-    world = base_world(name: "Gaps", cash_name: "Cash", depot_name: "Depot")
-    valued = create_security!(name: "Valued Fund", ticker: "VAL")
-    ghost = create_security!(name: "Ghost Fund", ticker: "GHO")
-    late = create_security!(name: "Late Quote", ticker: "LTQ")
-    yen = create_security!(name: "Yen Co", ticker: "YEN", currency: "JPY")
+    world = base_world(name: "First", cash_name: "First Cash", depot_name: "First Depot")
+    other = base_world(name: "Second", cash_name: "Second Cash", depot_name: "Second Depot")
+    before = ~D[2026-05-20]
+    for w <- [world, other], do: deposit!(w, "1000", before)
 
-    deposit!(world, "1000", ~D[2025-12-01])
-    WorldFixtures.buy!(world, valued, quantity: "5", price: "100", date: ~D[2025-12-01])
-    WorldFixtures.put_quotes!(valued, [{~D[2025-12-01], "100"}, {~D[2026-04-01], "110"}])
+    security = fn name, currency ->
+      create_security!(name: name, ticker: nil, currency: currency)
+    end
 
-    # Never priced: no booked price, no quote.
-    delivery!(world, "inbound_delivery", ghost, "5", ~D[2026-02-02])
-    # Unpriced until its first quote lands on 2026-04-01.
-    delivery!(world, "inbound_delivery", late, "10", ~D[2026-02-02])
-    WorldFixtures.put_quote!(late, ~D[2026-04-01], "20")
-    # Priced in JPY, but no JPY rate is stored.
-    delivery!(world, "inbound_delivery", yen, "100", ~D[2026-03-02],
-      price: "1000",
-      currency_code: "JPY"
-    )
+    never = security.("Never priced", "EUR")
+    delivery!(world, "inbound_delivery", never, "10", before)
 
-    {:ok, result} = Contribution.for_portfolio(world.portfolio.id, period: "ytd", today: @today)
+    arrives = security.("Never priced, delivered on the 3rd", "EUR")
+    delivery!(world, "inbound_delivery", arrives, "5", ~D[2026-06-03])
 
-    assert length(result.positions) == 4
+    unrated = security.("Never rated", "JPY")
+    booked = [price: "1000", currency_code: "JPY"]
+    delivery!(world, "inbound_delivery", unrated, "100", before, booked)
 
-    ghost_row = row(result, ghost)
-    assert ghost_row.held_at_end
-    assert zero?(ghost_row.end_value)
-    assert zero?(ghost_row.contribution)
-    # 2026-02-02 to 2026-06-30.
-    assert ghost_row.unvalued_days == 149
-    assert ghost_row.unvalued_reason == :no_price
+    sold = security.("First priced on the 3rd, sold on the 5th", "EUR")
+    delivery!(world, "inbound_delivery", sold, "4", before)
+    put_quotes!(sold, [{~D[2026-06-03], "30"}])
+    sell!(world, sold, quantity: "4", price: "31", date: ~D[2026-06-05])
 
-    yen_row = row(result, yen)
-    assert zero?(yen_row.contribution)
-    # 2026-03-02 to 2026-06-30.
-    assert yen_row.unvalued_days == 121
-    assert yen_row.unvalued_reason == :no_rate
+    priced = security.("First priced on the 1st", "EUR")
+    delivery!(world, "inbound_delivery", priced, "3", before)
+    put_quotes!(priced, [{~D[2026-06-01], "20"}, {~D[2026-06-05], "21"}])
 
-    late_row = row(result, late)
-    # 2026-02-02 to 2026-03-31; delivered at no value, it ends at 10 x 20.
-    assert late_row.unvalued_days == 58
-    assert late_row.unvalued_reason == :no_price
-    assert equal?(late_row.contribution, "200")
+    rated = security.("First rated on the 1st", "GBP")
+    delivery!(world, "inbound_delivery", rated, "1", before, currency_code: "GBP")
+    put_quotes!(rated, [{~D[2026-05-25], "50"}, {~D[2026-06-05], "53"}])
+    put_rate!("GBP", ~D[2026-06-01], "0.8")
 
-    valued_row = row(result, valued)
-    assert valued_row.unvalued_days == 0
-    assert valued_row.unvalued_reason == nil
-    assert equal?(valued_row.contribution, "50")
+    bought = security.("Bought on the 2nd", "EUR")
+    buy!(world, bought, quantity: "2", price: "10", date: ~D[2026-06-02])
+    put_quotes!(bought, [{~D[2026-06-02], "10"}, {~D[2026-06-05], "11"}])
 
-    assert equal?(result.totals.result, "250")
-    assert equal?(result.totals.positions, "250")
-    assert_remainder_zero(result)
+    shared = security.("Priced, in both portfolios", "EUR")
+    buy!(world, shared, quantity: "2", price: "100", date: before)
+    buy!(other, shared, quantity: "1", price: "100", date: before)
+    put_quotes!(shared, [{~D[2026-06-01], "101"}])
 
-    # Every balance was valued: no cash account is named (#1055).
-    assert result.unvalued_cash_accounts == []
+    window = [period: {:range, ~D[2026-06-01], ~D[2026-06-05]}, today: ~D[2026-06-05]]
+    view = view_over!([world.depot, other.depot], [world.cash, other.cash])
+    {:ok, in_view} = Contribution.for_view(view.id, window)
+    in_portfolio = contribution!(world, window)
+
+    assert rows(in_portfolio) == [
+             {"Bought on the 2nd", "0", "20", "0", "0", "22", "2"},
+             {"First priced on the 1st", "0", "0", "0", "0", "63", "63"},
+             # 4 x 31 sold; worth 0 at both ends.
+             {"First priced on the 3rd, sold on the 5th", "0", "-124", "0", "0", "0", "124"},
+             # 53 GBP / 0.8.
+             {"First rated on the 1st", "0", "0", "0", "0", "66.25", "66.25"},
+             {"Never priced", "0", "0", "0", "0", "0", "0"},
+             {"Never priced, delivered on the 3rd", "0", "0", "0", "0", "0", "0"},
+             {"Never rated", "0", "0", "0", "0", "0", "0"},
+             {"Priced, in both portfolios", "200", "0", "0", "0", "202", "2"}
+           ]
+
+    assert foot(in_portfolio) == {"257.25", @no_remainder, "257.25"}
+
+    assert rows(in_view) ==
+             List.replace_at(
+               rows(in_portfolio),
+               7,
+               {"Priced, in both portfolios", "300", "0", "0", "0", "303", "3"}
+             )
+
+    assert foot(in_view) == {"258.25", @no_remainder, "258.25"}
+
+    for {scope, read} <- [portfolio: in_portfolio, view: in_view] do
+      assert {scope, days(read)} ==
+               {scope,
+                %{
+                  "Never priced" => {6, :no_price, 0},
+                  "Never priced, delivered on the 3rd" => {3, :no_price, 0},
+                  "Never rated" => {6, :no_rate, 0},
+                  "First priced on the 3rd, sold on the 5th" => {3, :no_price, 2},
+                  "First priced on the 1st" => {1, :no_price, 5},
+                  "First rated on the 1st" => {1, :no_rate, 5},
+                  "Bought on the 2nd" => {0, nil, 4},
+                  "Priced, in both portfolios" => {0, nil, 5}
+                }}
+
+      # Held is what the ledger says, also where the walk counts zero.
+      assert %{
+               "Never priced" => {true, true},
+               "First priced on the 1st" => {true, true},
+               "First priced on the 3rd, sold on the 5th" => {true, false},
+               "Bought on the 2nd" => {false, true}
+             } = held(read)
+
+      # Every cash balance was valued: no account is named (#1055).
+      assert read.unvalued_cash_accounts == []
+    end
   end
 
-  # User story (FR-41 review round, ADR-0051 §5 and §10):
+  # User story (FR-41 review round, ADR-0051 §5 and §10; #1051, §1 and the
+  # 2026-10-03 amendment's no-rate row):
   # As a local portfolio maintainer who buys a security priced in a currency
   # the instance holds no rate for yet,
-  # I want the trade to bring its units in at the cash it cost,
+  # I want the trade to bring its units in at the cash it cost and its fees to
+  # be the position's costs, counted once,
   # so that the position is not credited with its whole value the day a rate
   # arrives, and the currency line does not book the purchase as a loss.
   #
   # Acceptance criteria:
-  # - A trade whose price currency has no rate path to the base on the
-  #   booking day is a flow into its position at its cash leg in the base
-  #   currency: the position's net flows are what it cost, and the currency
-  #   effect on cash holds no settlement difference for it.
+  # - Such a trade flows into its position at its cash leg less its fees and
+  #   taxes, and those, in the account's currency, are its costs, the walk's
+  #   trade costs that day; the currency line holds no settlement difference.
   # - Once the first rate arrives, the position contributes its value against
-  #   that cost; if none ever arrives, it contributes minus that cost, and it
-  #   is named as unvalued with its days (I7).
-  # - The positions plus the remainder lines still sum to the money result (I1).
+  #   that cost; if none ever arrives, it contributes minus what it cost, and
+  #   it is named as unvalued with its days (I7).
   test "a trade whose price currency has no rate yet flows in at its cash leg" do
-    world = base_world(name: "Rateless", cash_name: "Cash", depot_name: "Depot")
-    yen = create_security!(name: "Yen Late Co", ticker: "YLC", currency: "JPY")
-    franc = create_security!(name: "Franc Never AG", ticker: "FNA", currency: "CHF")
-
+    world = base_world()
     deposit!(world, "1000", ~D[2025-12-01])
 
-    # 10 @ 1000 JPY settled 62 EUR; the first JPY rate (160) arrives on
-    # 2026-04-01 and values the position at 10 x 1000 / 160 = 62.5.
-    WorldFixtures.cross_trade!(world, yen,
-      quantity: "10",
-      price: "1000",
-      settled: "62",
-      gross: "62",
-      date: ~D[2026-02-03]
-    )
+    for {name, currency, price, settled, paid, costs} <- [
+          {"Rated later", "JPY", "1000", "62", "62", []},
+          {"Never rated", "CHF", "50", "65", "65", []},
+          {"Never rated, with fees", "CHF", "50", "65", "68", [fees: "2", taxes: "1"]}
+        ] do
+      security = create_security!(name: name, ticker: nil, currency: currency)
 
-    WorldFixtures.put_quotes!(yen, [{~D[2026-02-03], "1000"}])
+      trade = [
+        quantity: "10",
+        price: price,
+        settled: settled,
+        gross: paid,
+        date: ~D[2026-02-03]
+      ]
+
+      cross_trade!(world, security, trade ++ costs)
+      put_quotes!(security, [{~D[2026-02-03], price}])
+    end
+
     put_rate!("JPY", ~D[2026-04-01], "160")
 
-    # 1 @ 50 CHF settled 65 EUR; no CHF rate ever arrives.
-    WorldFixtures.cross_trade!(world, franc,
-      quantity: "1",
-      price: "50",
-      settled: "65",
-      gross: "65",
-      date: ~D[2026-02-03]
-    )
+    result = contribution!(world)
 
-    WorldFixtures.put_quotes!(franc, [{~D[2026-02-03], "50"}])
+    assert rows(result) == [
+             {"Never rated", "0", "65", "0", "0", "0", "-65"},
+             {"Never rated, with fees", "0", "65", "0", "3", "0", "-68"},
+             # 10 x 1000 JPY / 160.
+             {"Rated later", "0", "62", "0", "0", "62.5", "0.5"}
+           ]
 
-    {:ok, result} = Contribution.for_portfolio(world.portfolio.id, period: "ytd", today: @today)
+    # To 30 June, and to 31 March.
+    assert days(result) == %{
+             "Never rated" => {148, :no_rate, 0},
+             "Never rated, with fees" => {148, :no_rate, 0},
+             "Rated later" => {57, :no_rate, 91}
+           }
 
-    yen_row = row(result, yen)
-    assert equal?(yen_row.net_flows, "62")
-    assert zero?(yen_row.costs)
-    assert equal?(yen_row.end_value, "62.5")
-    assert equal?(yen_row.contribution, "0.5")
-    # 2026-02-03 to 2026-03-31.
-    assert yen_row.unvalued_days == 57
-    assert yen_row.unvalued_reason == :no_rate
+    assert foot(result) == {"-132.5", @no_remainder, "-132.5"}
 
-    franc_row = row(result, franc)
-    assert equal?(franc_row.net_flows, "65")
-    assert zero?(franc_row.end_value)
-    assert equal?(franc_row.contribution, "-65")
-    # 2026-02-03 to 2026-06-30.
-    assert franc_row.unvalued_days == 148
-    assert franc_row.unvalued_reason == :no_rate
-
-    assert_remainder_zero(result)
-    # 873 cash + 62.5 - the 1000 held at the start.
-    assert equal?(result.totals.result, "-64.5")
-    assert equal?(result.totals.positions, "-64.5")
+    walk = Performance.analysis(world.portfolio.id, today: @today)
+    day = Enum.find(walk.daily, &(&1.date == ~D[2026-02-03]))
+    assert digits(Performance.trade_costs_of(day)) == "3"
   end
 
-  # User story (#1051, ADR-0051 §1 and the 2026-10-03 amendment's no-rate row):
-  # As a local portfolio maintainer who buys a security priced in a currency
-  # the instance holds no rate for, through my EUR account, and pays fees,
-  # I want those fees to be the position's costs, counted once,
-  # so that the costs column shows what the trade cost me in fees, exactly
-  # the trade costs the walk counts that day.
+  # User story (#928, ADR-0051 I12 and I13, the amendment of 2026-10-09):
+  # As the operator holding a bond,
+  # I want an interest booking that names it counted as the bond's income, as
+  # a dividend is, and the interest line to keep the interest that names no
+  # security,
+  # so that the bond's contribution reads its whole return, not its price
+  # move alone.
   #
   # Acceptance criteria:
-  # - A trade whose price currency has no rate path on its day flows into its
-  #   position at its cash leg less its fees and taxes, and those, read in
-  #   the account's currency, are its costs: the position's costs equal the
-  #   walk's trade costs that day (ADR-0051 §1).
-  # - The position's contribution is what the whole cash leg cost, as before.
-  # - No settlement difference is left on the currency effect on cash.
-  # - The positions plus the remainder lines still sum to the money result
-  #   (I1).
-  test "a trade with no rate flows in at its cash leg less its fees and taxes, its costs" do
-    world = base_world(name: "Rateless Fees", cash_name: "Cash", depot_name: "Depot")
-    franc = create_security!(name: "Franc Fee AG", ticker: "FFA", currency: "CHF")
+  # - A view keeps the coupon only where it holds the account the coupon was
+  #   credited to: with the account and without the depot, the bond stands in
+  #   the table with its income alone; with the depot and without the
+  #   account, with its price move alone.
+  # - The read across portfolios gives the figures of the portfolio's.
+  test "a coupon naming its bond is the bond's income, where the account is in the scope" do
+    world = base_world()
+    bond = create_security!(name: "Rail Bond 2031", ticker: nil, isin: "XSLARKSPUR33")
+    deposit!(world, "10000", ~D[2025-03-02])
+    buy!(world, bond, quantity: "100", price: "99.50", fees: "5", date: ~D[2025-03-10])
+    put_quotes!(bond, [{~D[2025-12-31], "99"}, {~D[2026-06-30], "100.25"}])
+    book_cash!(world, "interest", "1.10", ~D[2026-03-31])
+    book_cash!(world, "interest", "400", ~D[2026-04-15], security_id: bond.id)
 
-    deposit!(world, "1000", ~D[2025-12-01])
+    account = view_over!([], [world.cash])
+    depot = view_over!([world.depot], [])
 
-    # 1 @ 50 CHF settled 65 EUR, fees 2 and taxes 1 EUR: 68 EUR paid. No CHF
-    # rate ever arrives.
-    WorldFixtures.cross_trade!(world, franc,
-      quantity: "1",
-      price: "50",
-      settled: "65",
-      fees: "2",
-      taxes: "1",
-      gross: "68",
-      date: ~D[2026-02-03]
-    )
+    for {scope, view_id, row, foot} <- [
+          {"the portfolio", nil, {"9900", "0", "400", "0", "10025", "525"},
+           {"525", {"1.1", "0", "0"}, "526.1"}},
+          {"the account alone", account.id, {"0", "0", "400", "0", "0", "400"},
+           {"400", {"1.1", "0", "0"}, "401.1"}},
+          {"the depot alone", depot.id, {"9900", "0", "0", "0", "10025", "125"},
+           {"125", @no_remainder, "125"}}
+        ] do
+      {:ok, across} = Contribution.for_view(view_id, period: "ytd", today: @today)
 
-    WorldFixtures.put_quotes!(franc, [{~D[2026-02-03], "50"}])
-
-    {:ok, result} = Contribution.for_portfolio(world.portfolio.id, period: "ytd", today: @today)
-
-    position = row(result, franc)
-    # 68 EUR paid, less the 3 EUR of fees and taxes that are its costs.
-    assert equal?(position.net_flows, "65")
-    assert equal?(position.costs, "3")
-    assert zero?(position.end_value)
-    assert equal?(position.contribution, "-68")
-    assert position.unvalued_reason == :no_rate
-
-    %{daily: daily} = Performance.analysis(world.portfolio.id, today: @today)
-    assert Decimal.equal?(position.costs, costs_on(daily, ~D[2026-02-03]))
-
-    assert_remainder_zero(result)
-    # 932 cash - the 1000 held at the start.
-    assert equal?(result.totals.result, "-68")
-    assert equal?(result.totals.positions, "-68")
-  end
-
-  defp costs_on(daily, date) do
-    point =
-      Enum.find(daily, &(Date.compare(&1.date, date) == :eq)) ||
-        flunk("no walk point on #{date}")
-
-    Performance.trade_costs_of(point)
+      for read <- [contribution!(world, view: view_id), across] do
+        assert {scope, rows(read)} == {scope, [Tuple.insert_at(row, 0, bond.name)]}
+        assert {scope, foot(read)} == {scope, foot}
+        assert [%{isin: "XSLARKSPUR33"}] = read.positions
+      end
+    end
   end
 
   # -- the edges of the read ------------------------------------------------------
-
-  # User story (FR-41, ADR-0051 §3):
-  # As a local portfolio maintainer,
-  # I want money I move between my own cash accounts to contribute nothing,
-  # so that shifting cash from one account to another never reads as a
-  # position earning or losing money.
-  #
-  # Acceptance criteria (ADR-0051 §3):
-  # - A transfer between two accounts inside the scope, in EUR or in a
-  #   foreign currency, is no external flow and changes no position's
-  #   contribution.
-  # - Its two legs cancel in the base currency, so every remainder line and
-  #   the money result stay at 0, and the identity still holds.
-  test "a cash transfer between own accounts contributes nothing" do
-    %{world: world, usd: usd} = steady_world()
-
-    %{cash: second_eur} =
-      add_depot(world.portfolio, cash_name: "Cash EUR 2", depot_name: "Depot EUR 2")
-
-    %{cash: second_usd} =
-      add_depot(world.portfolio,
-        cash_currency: "USD",
-        cash_name: "Cash USD 2",
-        depot_name: "Depot USD 2"
-      )
-
-    {:ok, before} = Contribution.for_portfolio(world.portfolio.id, period: "ytd", today: @today)
-
-    cash_transfer!(world, world.cash, second_eur, "300", ~D[2026-02-02])
-    cash_transfer!(world, usd.cash, second_usd, "250", ~D[2026-03-02])
-
-    {:ok, moved} = Contribution.for_portfolio(world.portfolio.id, period: "ytd", today: @today)
-
-    assert moved.positions == before.positions
-    for position <- moved.positions, do: assert(zero?(position.contribution))
-    assert_remainder_zero(moved)
-    assert zero?(moved.totals.positions)
-    assert zero?(moved.totals.result)
-  end
 
   # User story (FR-41, ADR-0051 §6):
   # As the operator's agent asking about a view that was deleted meanwhile,
   # I want the contribution read to answer that the view is not found,
   # so that a stale view id costs me one round trip and never a crash.
-  #
-  # Acceptance criteria:
-  # - An unknown view narrowing a portfolio, and an unknown view across
-  #   every portfolio, are {:error, :view_not_found}.
-  test "an unknown view is a not-found in both forms" do
-    %{world: world} = steady_world()
+  test "an unknown view is a not-found, narrowing a portfolio or across them" do
+    world = base_world()
+    narrowed = Contribution.for_portfolio(world.portfolio.id, view: 9_999_999, today: @today)
 
-    assert {:error, :view_not_found} =
-             Contribution.for_portfolio(world.portfolio.id, view: 9_999_999, today: @today)
-
-    assert {:error, :view_not_found} = Contribution.for_view(9_999_999, today: @today)
+    assert narrowed == {:error, :view_not_found}
+    assert Contribution.for_view(9_999_999, today: @today) == {:error, :view_not_found}
   end
 
   # User story (FR-41, ADR-0051 §5):
   # As a local portfolio maintainer,
-  # I want the walk behind the contribution table to end today unless told
-  # otherwise, valued in EUR across portfolios,
+  # I want the contribution table to end today unless told otherwise, valued
+  # in EUR across portfolios,
   # so that the table and the performance badge beside it speak about the
   # same days.
-  #
-  # Acceptance criteria:
-  # - Without :today, the portfolio's and the view's windowed walks end on
-  #   the host's today, and the window of a period ending today ends there.
-  # - Without :base_currency, the walk across portfolios is valued in EUR.
-  test "without a today the windowed walks end on the host's today" do
-    %{world: world} = steady_world()
-
+  test "without a today the window ends on the host's today, in euros" do
+    world = base_world()
     first_day = Clock.today()
-    portfolio = Performance.contribution_analysis(world.portfolio.id, :unscoped, "ytd")
-    everything = Performance.view_contribution_analysis(nil, :unscoped, "ytd")
+    deposit!(world, "100", Date.add(first_day, -3))
+
+    {:ok, in_portfolio} = Contribution.for_portfolio(world.portfolio.id)
+    {:ok, across} = Contribution.for_view(nil)
     last_day = Clock.today()
 
-    for analysis <- [portfolio, everything] do
-      assert analysis.today in [first_day, last_day]
-      assert analysis.contribution.window.end == analysis.today
-      assert List.last(analysis.daily).date == analysis.today
-      assert analysis.base_currency == "EUR"
-    end
-  end
-
-  # User story (FR-59, ADR-0061 §4, Sprint 30 plan T1):
-  # As the agent ranking positions by what they did for the operator,
-  # I want each contribution row to say on how many window days the walk
-  # valued it,
-  # so that a position valued on no day of the window is told apart from
-  # one that moved and came back, without guessing from its end values.
-  #
-  # Acceptance criteria:
-  # - `valued_days` counts the window days on which the position was held
-  #   and the walk gave it a value; `unvalued_days` the held days it
-  #   counted zero, the baseline day included (#1472, ADR-0051's amendment
-  #   of 2026-11-19); their sum is the held window days, plus the baseline
-  #   day where it counted zero.
-  # - A position delivered without a price and never quoted is valued on no
-  #   day; one whose first quote arrives inside the window and that is sold
-  #   before the window ends is valued on the days after the quote, though
-  #   its start and end values are both 0.
-  # - Across portfolios a day counts once, held in either.
-  test "each row counts the window days the walk valued it" do
-    world = base_world(name: "Valued World", cash_name: "Valued Cash", depot_name: "Valued Depot")
-    other = base_world(name: "Valued Other", cash_name: "Other Cash", depot_name: "Other Depot")
-    view = view_over!([world.depot, other.depot], [world.cash, other.cash])
-    window = {:range, ~D[2026-06-01], ~D[2026-06-05]}
-    today = ~D[2026-06-05]
-
-    never = create_security!(name: "Unquoted Fund", ticker: "UQF")
-    late = create_security!(name: "Late Quote Fund", ticker: "LQF")
-    priced = create_security!(name: "Priced Fund", ticker: "PRF")
-
-    deposit!(world, "1000", ~D[2026-05-20])
-    deposit!(other, "1000", ~D[2026-05-20])
-    delivery!(world, "inbound_delivery", never, "10", ~D[2026-05-20])
-    delivery!(world, "inbound_delivery", late, "4", ~D[2026-05-20])
-    WorldFixtures.buy!(world, priced, quantity: "2", price: "100", date: ~D[2026-05-20])
-    WorldFixtures.buy!(other, priced, quantity: "1", price: "100", date: ~D[2026-05-20])
-    WorldFixtures.put_quotes!(late, [{~D[2026-06-03], "30"}])
-    WorldFixtures.put_quotes!(priced, [{~D[2026-06-01], "101"}])
-    WorldFixtures.sell!(world, late, quantity: "4", price: "31", date: ~D[2026-06-05])
-
-    {:ok, read} = Contribution.for_view(view.id, period: window, today: today)
-
-    # Held 31 May (the baseline) to 5 June, never priced: six unvalued
-    # days, none valued.
-    assert %{unvalued_days: 6, valued_days: 0, start_value: start, end_value: finish} =
-             row(read, never)
-
-    assert zero?(start) and zero?(finish)
-
-    # Held 31 May to 4 June (sold on the 5th), unpriced until the quote of
-    # the 3rd: unvalued on the baseline, the 1st and the 2nd, valued on the
-    # 3rd and 4th. Its start and end values are 0 all the same.
-    assert %{unvalued_days: 3, valued_days: 2, held_at_end: false} = late_row = row(read, late)
-    assert zero?(late_row.start_value) and zero?(late_row.end_value)
-
-    # Held in both portfolios on every window day: each day counts once.
-    assert %{unvalued_days: 0, valued_days: 5} = row(read, priced)
-
-    {:ok, narrowed} = Contribution.for_portfolio(world.portfolio.id, period: window, today: today)
-    assert %{unvalued_days: 6, valued_days: 0} = row(narrowed, never)
-    assert %{unvalued_days: 0, valued_days: 5} = row(narrowed, priced)
-  end
-
-  # User story (#1472, ADR-0051 §10 as amended 2026-11-19):
-  # As the operator and the agent reading which position made how much of a
-  # period's result,
-  # I want a position that counted zero at the start value's close named
-  # like one that counted zero inside the window,
-  # so that a position whose first price or first rate arrived on the
-  # window's first day never reads its whole value as a clean gain.
-  #
-  # Acceptance criteria:
-  # - A position held at the baseline day's close and valued at zero there
-  #   counts that day in `unvalued_days`, with `unvalued_reason` `:no_price`
-  #   or `:no_rate`; `valued_days` still counts window days only.
-  # - Its figures stay as the walk counts them: start value 0, its whole
-  #   end value as its contribution, in the sum (I1, I7).
-  # - A position bought inside the window, and one valued at the baseline
-  #   day's close, count no such day.
-  # - The view read across portfolios and the portfolio read agree.
-  #
-  # Independent figures (Python decimal, 34 digits): 3 x 21 = 63; 53 x
-  # (1 / 0.8) = 66.25; 2 x (11 - 10) = 2; 31 - 30 = 1; the positions 132.25;
-  # the result (80 + 63 + 66.25 + 22 + 31) - (100 + 30) = 132.25.
-  test "a position unvalued at the baseline day's close counts that day" do
-    world = base_world(name: "Base World", cash_name: "Base Cash", depot_name: "Base Depot")
-    view = view_over!([world.depot], [world.cash])
-    window = {:range, ~D[2026-06-01], ~D[2026-06-05]}
-    today = ~D[2026-06-05]
-
-    priced_late = create_security!(name: "First Close Fund", ticker: "FCF")
-    rated_late = create_security!(name: "First Rate Fund", ticker: "FRF", currency: "GBP")
-    bought = create_security!(name: "Window Buy Fund", ticker: "WBF")
-    steady = create_security!(name: "Steady Fund", ticker: "STF")
-
-    deposit!(world, "100", ~D[2026-05-20])
-    delivery!(world, "inbound_delivery", priced_late, "3", ~D[2026-05-20])
-    delivery!(world, "inbound_delivery", rated_late, "1", ~D[2026-05-20], currency_code: "GBP")
-    delivery!(world, "inbound_delivery", steady, "1", ~D[2026-05-20])
-
-    # The first close on the window's first day; none on the baseline day.
-    WorldFixtures.put_quotes!(priced_late, [{~D[2026-06-01], "20"}, {~D[2026-06-05], "21"}])
-    # A close before the window, but the first EUR/GBP rate on its first day.
-    WorldFixtures.put_quotes!(rated_late, [{~D[2026-05-25], "50"}, {~D[2026-06-05], "53"}])
-    put_rate!("GBP", ~D[2026-06-01], "0.8")
-    WorldFixtures.put_quotes!(bought, [{~D[2026-06-02], "10"}, {~D[2026-06-05], "11"}])
-    WorldFixtures.buy!(world, bought, quantity: "2", price: "10", date: ~D[2026-06-02])
-    WorldFixtures.put_quotes!(steady, [{~D[2026-05-29], "30"}, {~D[2026-06-05], "31"}])
-
-    {:ok, read} = Contribution.for_view(view.id, period: window, today: today)
-    {:ok, narrowed} = Contribution.for_portfolio(world.portfolio.id, period: window, today: today)
-
-    for result <- [read, narrowed] do
-      first_close = row(result, priced_late)
-      assert first_close.held_at_start and zero?(first_close.start_value)
-      assert equal?(first_close.contribution, "63")
-
-      assert {first_close.unvalued_days, first_close.unvalued_reason, first_close.valued_days} ==
-               {1, :no_price, 5}
-
-      first_rate = row(result, rated_late)
-      assert first_rate.held_at_start and zero?(first_rate.start_value)
-      assert equal?(first_rate.contribution, "66.25")
-
-      assert {first_rate.unvalued_days, first_rate.unvalued_reason, first_rate.valued_days} ==
-               {1, :no_rate, 5}
-
-      window_buy = row(result, bought)
-      refute window_buy.held_at_start
-      assert equal?(window_buy.contribution, "2")
-      assert {window_buy.unvalued_days, window_buy.unvalued_reason} == {0, nil}
-
-      valued = row(result, steady)
-      assert equal?(valued.start_value, "30") and equal?(valued.contribution, "1")
-      assert {valued.unvalued_days, valued.unvalued_reason, valued.valued_days} == {0, nil, 5}
-
-      assert equal?(result.totals.positions, "132.25")
-      assert equal?(result.totals.result, "132.25")
-      assert_remainder_zero(result)
+    for {scope, read} <- [portfolio: in_portfolio, across: across] do
+      assert read.end_date in [first_day, last_day], "#{scope}: #{read.end_date}"
+      assert {scope, read.base_currency} == {scope, "EUR"}
     end
   end
 end
