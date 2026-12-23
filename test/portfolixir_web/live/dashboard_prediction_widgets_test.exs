@@ -167,15 +167,14 @@ defmodule PortfolixirWeb.DashboardPredictionWidgetsTest do
     models = for %{"model" => model} <- groups["model"], is_binary(model), do: model
     assert length(rows) == length(groups["author"]) + length(models)
 
-    for %{"author" => "agent"} = agent <- groups["author"] do
-      %{"brier" => brier, "hit_rate" => hit} = agent
+    assert [agent] = Enum.filter(groups["author"], &(&1["author"] == "agent"))
+    %{"brier" => brier, "hit_rate" => hit} = agent
 
-      assert ("Agent all models #{agent["counts"]["resolved"]} " <>
-                "#{plain(brier["score"], 3)} ± #{plain(brier["standard_error"], 3)} " <>
-                "#{plain(agent["sharpness"], 2)} " <>
-                "#{percent(hit["rate"])} % ± #{percent(hit["standard_error"])} pp " <>
-                "#{percent(hit["mean_probability"])} %") in rows
-    end
+    assert ("Agent all models #{agent["counts"]["resolved"]} " <>
+              "#{plain(brier["score"], 3)} ± #{plain(brier["standard_error"], 3)} " <>
+              "#{plain(agent["sharpness"], 2)} " <>
+              "#{percent(hit["rate"])} % ± #{percent(hit["standard_error"])} pp " <>
+              "#{percent(hit["mean_probability"])} %") in rows
   end
 
   defp listed(page, widget \\ @list) do

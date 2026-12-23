@@ -235,9 +235,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashChartTest do
       dates = card |> draw(size, "max") |> texts(@chart <> ".chart-plot__date")
       assert length(dates) in 1..5, inspect(dates)
 
-      for date <- dates, year = Regex.run(~r/\d{4}/, date) do
-        assert String.to_integer(hd(year)) >= first.year, inspect(dates)
-      end
+      # „Jul“, „2026“, „Jul“: a month inside a year stands without it.
+      years = Regex.scan(~r/\d{4}/, Enum.join(dates, " ")) |> List.flatten()
+      assert years != [], inspect(dates)
+      assert Enum.all?(years, &(String.to_integer(&1) >= first.year)), inspect(dates)
     end
   end
 
