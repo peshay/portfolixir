@@ -28,4 +28,20 @@ defmodule Portfolixir.MemoProbe do
   @doc "`answer` without its mark."
   @spec unmarked(map()) :: map()
   def unmarked(answer), do: Map.delete(answer, __MODULE__)
+
+  @doc """
+  `answer` without what tells how it was served: its mark, the instant it was
+  computed at and its `stale` flag. Two reads of the same records agree on it
+  exactly, one from the memo and one computed with the layer off alike.
+  """
+  @spec figures(map()) :: map()
+  def figures(answer) do
+    case Map.drop(answer, [__MODULE__, :as_of, :stale]) do
+      %{basis: %{computed_at: _instant} = basis} = walk ->
+        %{walk | basis: Map.delete(basis, :computed_at)}
+
+      other ->
+        other
+    end
+  end
 end

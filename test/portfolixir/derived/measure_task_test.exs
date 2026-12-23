@@ -22,6 +22,7 @@ defmodule Portfolixir.Derived.MeasureTaskTest do
   # Acceptance criteria:
   # - The command seeds a synthetic ledger and reports one row per candidate,
   #   with the first and second call timed separately.
+  # - The derived layer's configuration is what it was before the run.
   # - The seed is deterministic, so two runs are comparable.
   # - Measuring an empty database says so rather than crashing.
 
@@ -44,7 +45,9 @@ defmodule Portfolixir.Derived.MeasureTaskTest do
     |> Enum.join("\n")
   end
 
-  test "it seeds a synthetic ledger and reports each candidate's first and second call" do
+  test "it seeds a synthetic ledger, times each candidate twice and leaves the layer's switch alone" do
+    configured = Application.get_env(:portfolixir, Derived, [])
+
     Measure.run(["--securities", "2", "--bookings", "4", "--years", "1"])
 
     out = output()
@@ -64,12 +67,6 @@ defmodule Portfolixir.Derived.MeasureTaskTest do
     assert [%Portfolio{name: "Measurement"}] = Portfolios.list_portfolios()
     assert length(Catalog.list_securities()) == 2
     assert length(Ledger.list_transactions()) == 5
-  end
-
-  test "measuring leaves the derived layer's switch exactly as it found it" do
-    configured = Application.get_env(:portfolixir, Derived, [])
-
-    Measure.run(["--securities", "1", "--bookings", "1", "--years", "1"])
 
     assert Application.get_env(:portfolixir, Derived, []) == configured
     refute Derived.enabled?()
