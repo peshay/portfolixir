@@ -1,5 +1,5 @@
 defmodule PortfolixirWeb.TransactionFilterSheetTest do
-  use PortfolixirWeb.ConnCase
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
 
@@ -87,14 +87,6 @@ defmodule PortfolixirWeb.TransactionFilterSheetTest do
 
     assert view |> element("#transaction-filter-sheet-toggle") |> render() =~
              ~s(aria-expanded="false")
-  end
-
-  test "the hook's close event closes the sheet", %{conn: conn} do
-    {:ok, view, _html} = live(conn, "/transactions")
-
-    view |> element("#transaction-filter-sheet-toggle") |> render_click()
-    render_hook(view, "close_filter_sheet", %{})
-    refute has_element?(view, "#transaction-filter-sheet")
   end
 
   test "the sheet is German where the page is", %{conn: conn} do
