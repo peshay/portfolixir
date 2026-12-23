@@ -4,16 +4,20 @@ defmodule Portfolixir.Derived.BlastRadiusTest do
   import Portfolixir.WorldFixtures,
     only: [
       base_world: 1,
+      book!: 3,
       buy!: 3,
       cash!: 2,
       cash!: 3,
       cash_transfer!: 5,
       create_security!: 1,
       delivery!: 6,
-      sell!: 3
+      depot!: 3,
+      sell!: 3,
+      split_row!: 4
     ]
 
   alias Portfolixir.Derived.BlastRadius
+  alias Portfolixir.Ledger.Transaction
 
   # User story (2026-07-29, ADR-0032 §3, issue #562):
   # As a local portfolio maintainer,
@@ -101,6 +105,72 @@ defmodule Portfolixir.Derived.BlastRadiusTest do
 
     assert BlastRadius.for_exchange_rate() ==
              Enum.map([account, security, booking], & &1.portfolio.id)
+  end
+
+  # User story (ADR-0032 §3; ADR-0039, amendment of 2026-12-03):
+  # As the operator's agent reading a portfolio's performance,
+  # I want a rate write to reach a portfolio through any booking of a foreign
+  # security, whatever its kind,
+  # so that no stored walk is served at a rate that was replaced.
+  #
+  # Acceptance criteria:
+  # - A EUR portfolio whose only foreign touch is one booking that names a USD
+  #   security, itself booked in EUR, is in the exchange-rate radius, for every
+  #   kind of booking there is.
+  # - The same booking of a EUR security keeps the portfolio out.
+  # - A new kind takes part as soon as `Transaction.kinds/0` names it: it fails
+  #   here until its fields are known.
+  test "a rate invalidates a portfolio by any kind of booking of a foreign security" do
+    [domestic, foreign] =
+      for currency <- ["EUR", "USD"], do: create_security!(ticker: nil, currency: currency)
+
+    reached =
+      for kind <- Transaction.kinds() do
+        [out, into] = for security <- [domestic, foreign], do: booked!(kind, security)
+        radius = BlastRadius.for_exchange_rate()
+        {kind, domestic: out in radius, foreign: into in radius}
+      end
+
+    assert reached == for(kind <- Transaction.kinds(), do: {kind, domestic: false, foreign: true})
+  end
+
+  # The id of a new EUR portfolio whose only booking is one of `kind`, in EUR,
+  # that names `security`.
+  defp booked!(kind, security) do
+    world = base_world(name: "#{kind} #{security.currency_code}")
+    book_one!(kind, world, security)
+    world.portfolio.id
+  end
+
+  # A split's row carries its security's currency.
+  defp book_one!("split", world, security),
+    do: split_row!(world.portfolio, security, ~D[2024-01-10], {2, 1})
+
+  defp book_one!(kind, world, security) do
+    trade = %{securities_account_id: world.depot.id, quantity: "10"}
+    cash = %{cash_account_id: world.cash.id, gross_amount: "100"}
+
+    fields =
+      case kind do
+        kind when kind in ~w(buy sell) ->
+          Map.merge(trade, %{cash_account_id: world.cash.id, price: "10"})
+
+        kind when kind in ~w(inbound_delivery outbound_delivery) ->
+          Map.put(trade, :price, "10")
+
+        "security_transfer" ->
+          counter = depot!(world.portfolio, world.cash, "Second depot")
+          Map.put(trade, :counter_securities_account_id, counter.id)
+
+        "cash_transfer" ->
+          Map.put(cash, :counter_cash_account_id, cash!(world.portfolio, "Second cash").id)
+
+        kind
+        when kind in ~w(dividend interest deposit removal fee tax tax_refund balance_adjustment) ->
+          cash
+      end
+
+    book!(world, kind, Map.merge(fields, %{security_id: security.id, date: ~D[2024-01-10]}))
   end
 
   # ADR-0032 §3.3, the safety net: widening is the only default.

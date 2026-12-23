@@ -21,7 +21,9 @@ defmodule Portfolixir.Invariants.BlastRadiusWideningTest do
   #
   # The exchange-rate resolver takes no argument, so it has no clause to fall
   # through: the three currency sets it reads are held by a portfolio of each
-  # in `test/portfolixir/portfolios/performance_blast_radius_test.exs`.
+  # in `test/portfolixir/portfolios/performance_blast_radius_test.exs`, and the
+  # foreign security's by any kind of booking in
+  # `test/portfolixir/derived/blast_radius_test.exs`.
 
   # Every function in the module that resolves a radius from a record. The
   # per-security resolvers (#825) are held to the same rule: a security write
