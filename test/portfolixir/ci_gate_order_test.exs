@@ -12,7 +12,7 @@ defmodule Portfolixir.CIGateOrderTest do
   # is ci_test's "every gate is the whole of a step that can fail the run".
   use ExUnit.Case, async: true
 
-  defp workflow_path, do: ".github/workflows/ci.yml"
+  alias Portfolixir.Workflows
 
   # Red with nobody pushing: they read a live advisory or retirement feed.
   # Each is named in full, so that a probe fails one step and no other.
@@ -39,7 +39,7 @@ defmodule Portfolixir.CIGateOrderTest do
   # `if: failure()` and `needs:` before it is trusted: with the command of the
   # first column red, a job or one of its steps ends as the last says.
   test "a red step skips the later default steps and the jobs that need its job" do
-    wf = workflow()
+    jobs = Workflows.jobs("ci.yml")
 
     for {red, part, outcome} <- [
           {"mix coveralls.json", "test", :failure},
@@ -54,7 +54,7 @@ defmodule Portfolixir.CIGateOrderTest do
           {"pre-commit run --all-files", "quality", :skipped},
           {"pre-commit run --all-files", "test", :skipped}
         ] do
-      ended = wf |> simulate(red) |> outcomes()
+      ended = jobs |> simulate(red) |> outcomes()
       assert ended[part] == outcome, "#{red} red: #{part} is #{inspect(ended[part])}"
     end
   end
@@ -73,12 +73,11 @@ defmodule Portfolixir.CIGateOrderTest do
   # - The red audit still fails the run: no `continue-on-error`, on its
   #   step or on its job (N-79).
   test "with any one live-feed audit red, every gate and every other audit still runs" do
-    wf = workflow()
+    jobs = Workflows.jobs("ci.yml")
 
     silent =
       for audit <- @live_feed_audits,
-          jobs = simulate(wf, audit),
-          ran = ran_scripts(jobs),
+          ran = jobs |> simulate(audit) |> ran_scripts(),
           command <- @deterministic_gates ++ (@live_feed_audits -- [audit]),
           not Enum.any?(ran, &String.contains?(&1, command)),
           do: "#{audit} red: #{command} does not run"
@@ -86,14 +85,12 @@ defmodule Portfolixir.CIGateOrderTest do
     assert silent == []
 
     for audit <- @live_feed_audits do
-      results = for {_name, job} <- simulate(wf, audit), do: job.result
+      results = for {_name, job} <- simulate(jobs, audit), do: job.result
       assert :failure in results, "#{audit} red does not fail the run, or no step runs it"
     end
   end
 
   # --- the model --------------------------------------------------------------
-
-  defp workflow, do: YamlElixir.read_from_file!(workflow_path())
 
   defp ran_scripts(jobs) do
     for {_name, job} <- jobs, {_step_name, script} <- job.ran, is_binary(script), do: script
@@ -115,10 +112,9 @@ defmodule Portfolixir.CIGateOrderTest do
         do: {"#{name} / #{step["name"]}", if(step["name"] in ran, do: :ran, else: :skipped)}
   end
 
-  # Every job of the workflow under GitHub Actions' status rules, with every
+  # Every one of the workflow's `jobs` under GitHub Actions' status rules, with every
   # step green except those whose run script contains `failing`.
-  defp simulate(wf, failing) do
-    jobs = wf["jobs"]
+  defp simulate(jobs, failing) do
     Enum.reduce(Map.keys(jobs), %{}, &run_job(&1, jobs, failing, &2))
   end
 

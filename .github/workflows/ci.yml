@@ -71,7 +71,7 @@ jobs:
         # An exact tag and its digest (E25 S8, F60): the digest is what gets
         # pulled, the tag says which release that is. Dependabot does not read
         # service images, so the maintenance lane's PostgreSQL review moves
-        # the pin, in both jobs at once -- ci_test holds them equal. Pulled
+        # the pin, in every job at once -- images_test holds them equal. Pulled
         # through Google's Docker Hub mirror (#1218): GitHub-hosted runners
         # share addresses, so Docker Hub's unauthenticated pull quota can be
         # spent by others and turn the job red before a step runs; the digest
@@ -510,7 +510,7 @@ jobs:
       # only change the gate lets through under priv/repo/migrations/ is a new
       # file. (F55: the former allow-list, --diff-filter=MD with rename
       # detection on, passed a renamed-and-edited migration as a rename.)
-      # ci_test runs this script against a scratch repository.
+      # workflow_scripts_test runs this script against a scratch repository.
       # The base is the pull request's base commit, an immutable SHA handed to
       # the script through env: a context expression inside `run:` is pasted
       # into the script as shell text before bash reads it (F61).
@@ -628,9 +628,9 @@ jobs:
       # action would be one more dependency on the runner, so git compares
       # the commits here. A pull request is compared with its base, a push
       # with the commit main moved from; where there is no such commit here
-      # (a new branch, a force push), the stack is built. ci_test runs this
-      # script against a scratch repository and holds the list equal to
-      # release.yml's.
+      # (a new branch, a force push), the stack is built.
+      # workflow_scripts_test runs this script against a scratch repository
+      # and holds the list equal to release.yml's.
       - name: Decide whether the change touches the build
         id: changes
         env:

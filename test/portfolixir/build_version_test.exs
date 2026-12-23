@@ -7,6 +7,7 @@ defmodule Portfolixir.BuildVersionTest do
   use ExUnit.Case, async: true
 
   alias Portfolixir.BuildVersion
+  alias Portfolixir.ScratchGit
 
   @commit "3cba116e0f4a5b6c7d8e9f00112233445566778a"
   @short "3cba116"
@@ -224,41 +225,25 @@ defmodule Portfolixir.BuildVersionTest do
   # - A directory with no repository answers nil, and resolve/2 unknown.
   # No skip: git is on every machine the suite runs on, CI included.
   test "the real git reader, in a repository made here" do
-    dir = Path.join(System.tmp_dir!(), "build-version-#{System.unique_integer([:positive])}")
-    File.mkdir_p!(dir)
-    on_exit(fn -> File.rm_rf!(dir) end)
-
-    git!(dir, ["init", "--quiet", "--initial-branch=main"])
-
-    git!(
-      dir,
-      ["commit", "--quiet", "--allow-empty", "--message=first"],
-      "2026-11-08T10:00:00+01:00"
-    )
-
-    git!(dir, ["tag", "--annotate", "2026.11.12", "--message=Portfolixir 2026.11.12"])
-
-    {short, 0} = System.cmd("git", ["rev-parse", "--short", "HEAD"], cd: dir)
+    dir = ScratchGit.repository!(%{})
+    commit!(dir, "2026-11-08T10:00:00+01:00")
+    ScratchGit.git!(dir, ["tag", "--annotate", "2026.11.12", "--message=Portfolixir 2026.11.12"])
+    short = dir |> ScratchGit.git!(["rev-parse", "--short", "HEAD"]) |> String.trim()
 
     facts = BuildVersion.Source.git(dir)
 
     assert facts == %{
              tag: "2026.11.12",
              branch: "main",
-             commit: String.trim(short),
+             commit: short,
              committed_on: ~D[2026-11-08]
            }
 
     assert %{kind: :release, value: "2026.11.12", source: :git} =
              BuildVersion.resolve(%{}, facts)
 
-    git!(
-      dir,
-      ["commit", "--quiet", "--allow-empty", "--message=second"],
-      "2026-11-09T23:30:00-02:00"
-    )
-
-    git!(dir, ["tag", "0.14.0"])
+    commit!(dir, "2026-11-09T23:30:00-02:00")
+    ScratchGit.git!(dir, ["tag", "0.14.0"])
 
     assert %{kind: :build, branch: "main", date: ~D[2026-11-09], tag: nil} =
              BuildVersion.resolve(%{}, BuildVersion.Source.git(dir))
@@ -270,20 +255,6 @@ defmodule Portfolixir.BuildVersionTest do
     assert BuildVersion.resolve(%{}, nil).kind == :unknown
   end
 
-  defp git!(dir, args, date \\ "2026-11-08T10:00:00+01:00") do
-    env = [
-      {"GIT_AUTHOR_DATE", date},
-      {"GIT_COMMITTER_DATE", date},
-      {"GIT_CONFIG_NOSYSTEM", "1"},
-      {"GIT_CONFIG_GLOBAL", "/dev/null"}
-    ]
-
-    identity = ["-c", "user.name=Synthetic", "-c", "user.email=synthetic@example.com"]
-    signing = ["-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false"]
-
-    {output, status} =
-      System.cmd("git", identity ++ signing ++ args, cd: dir, env: env, stderr_to_stdout: true)
-
-    assert status == 0, output
-  end
+  defp commit!(dir, date),
+    do: ScratchGit.commit!(dir, %{}, [{"GIT_AUTHOR_DATE", date}, {"GIT_COMMITTER_DATE", date}])
 end

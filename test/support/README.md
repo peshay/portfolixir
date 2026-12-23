@@ -102,6 +102,9 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `rules/0`, `block!/1`, `tokens/1`, `token!/2`, `css/0` | `Portfolixir.Stylesheet` | The rules of the stylesheet and the design tokens of a theme. |
 | `states!/1` | `Portfolixir.DocsHandbook` | A table of page, section and sentences read against the documentation, every sentence that does not hold named. |
 | `text!/1`, `section!/2,3`, `read!/1,2` | `Portfolixir.DocsHandbook` | A page of the documentation, or one section of it, on one line. |
+| `all/0`, `jobs/1`, `step!/2`, `run/3` | `Portfolixir.Workflows` | The workflows as the runner reads them, one job, one step, and a step's script run. |
+| `repository!/1`, `commit!/2,3`, `git!/2,3`, `env/0` | `Portfolixir.ScratchGit` | A git repository of the test's own, under a synthetic identity, and the environment a script reads it with. |
+| `path!/2`, `answers/1`, `calls/1` | `Portfolixir.StubCommands` | A script's commands replaced by stand-ins, and the calls they got. |
 | `run/2,3` | `Portfolixir.LoweredHeapCap` | A call under a lowered heap cap. |
 | `refused/0`, `cases/0` | `Portfolixir.InvisibleText` | The characters the text rule refuses as invisible, and texts with their count and spelling, shared with the companion's tests. |
 | `unload!/1` | `Portfolixir.LazyLoad` | A module unloaded, for a check that must load it. |

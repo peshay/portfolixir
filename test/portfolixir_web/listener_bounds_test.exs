@@ -43,9 +43,8 @@ defmodule PortfolixirWeb.ListenerBoundsTest do
   # - A flood of connections whose headers never complete meets the
   #   listener's own cap.
   # - A connection whose headers stop arriving is closed.
-  # - Both Compose files give the app a descriptor limit above the cap.
-  # - The deployment guide (EN, DE) says the port sits behind a reverse
-  #   proxy with header timeouts.
+  # - The descriptor limit above that cap, and what the deployment guide says of
+  #   a reverse proxy, are compose_test.exs's.
   test "the release's listener carries its bounds", %{http: http} do
     assert http[:thousand_island_options] == [
              num_acceptors: @num_acceptors,
@@ -160,38 +159,6 @@ defmodule PortfolixirWeb.ListenerBoundsTest do
 
     assert System.monotonic_time(:millisecond) - started >= 300
     hang_up(server, [sock])
-  end
-
-  test "both Compose files give the app a descriptor limit above the listener's cap" do
-    cap = @num_acceptors * @num_connections
-
-    for path <- ["docker-compose.yml", "docker-compose.dev.yml"] do
-      [app] = Regex.run(~r/^  app:\n(?:    .*\n|\n)*/m, File.read!(path))
-
-      nofile =
-        Regex.run(
-          ~r/^    ulimits:\n      nofile:\n        soft: (\d+)\n        hard: (\d+)$/m,
-          app
-        )
-
-      assert nofile, "#{path}: the app service sets no descriptor limit"
-      [_, soft, hard] = nofile
-
-      assert String.to_integer(soft) == 4_096, path
-      assert String.to_integer(hard) == 4_096, path
-      assert String.to_integer(soft) > cap, path
-    end
-  end
-
-  test "the deployment guide puts the port behind a reverse proxy with header timeouts" do
-    for {path, phrase} <- [
-          {"docs/home-deployment.md", "header timeouts"},
-          {"docs/de/home-deployment.md", "Header-Timeouts"}
-        ] do
-      guide = path |> File.read!() |> String.replace(~r/\s+/, " ")
-      assert guide =~ phrase, path
-      assert guide =~ "HTTP/2", path
-    end
   end
 
   # -- a second listener ------------------------------------------------------

@@ -67,8 +67,8 @@ jobs:
       # The next number: the highest `YYYY.M.N` of this month plus one,
       # starting at 1. The tag list comes from the API with each tag's peeled
       # commit, so a re-run on a commit that already carries this month's
-      # calendar tag creates nothing. The arithmetic between the markers is
-      # run as-is by test/portfolixir/ci_test.exs.
+      # calendar tag creates nothing. This job's scripts are run by
+      # test/portfolixir/workflow_scripts_test.exs, with gh and date replaced.
       - name: Compute the calendar version
         id: version
         env:
@@ -78,7 +78,6 @@ jobs:
           CALVER_TAGS="$(gh api --paginate "repos/$GITHUB_REPOSITORY/tags" --jq '.[] | [.name, .commit.sha] | @tsv')"
           export CALVER_PREFIX CALVER_TAGS
           result="$(bash <<'CALVER'
-          # calendar-version-begin
           max=0
           tagged=""
           while IFS=$'\t' read -r name sha; do
@@ -97,7 +96,6 @@ jobs:
           else
             echo "next=${CALVER_PREFIX}$((max + 1))"
           fi
-          # calendar-version-end
           CALVER
           )"
           echo "$result"

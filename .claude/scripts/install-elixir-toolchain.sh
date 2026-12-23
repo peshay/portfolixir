@@ -11,7 +11,7 @@
 # VERSIONS TRACK CI. CI (.github/workflows/ci.yml) is authoritative and runs
 # Elixir 1.19.7 / OTP 27.3.4.21, the exact patch the images ship (see
 # _bmad-output/project-context.md: "Do not use language features beyond the CI
-# version"). ci_test pins the defaults below to CI's `elixir-version` /
+# version"). toolchain_test pins the defaults below to CI's `elixir-version` /
 # `otp-version` and to both Dockerfiles, so a bump moves all of them at once.
 set -euo pipefail
 

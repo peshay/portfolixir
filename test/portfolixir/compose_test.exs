@@ -6,12 +6,274 @@ defmodule Portfolixir.ComposeTest do
   alias Portfolixir.ComposeFile
   alias Portfolixir.CredentialName
   alias Portfolixir.DocsHandbook
+  alias Portfolixir.RepositoryFiles
 
   @release "docker-compose.yml"
   @development "docker-compose.dev.yml"
 
   setup_all do
-    %{services: Map.new(ComposeFile.paths(), &{&1, ComposeFile.read!(&1)["services"]})}
+    files = Map.new(ComposeFile.paths(), &{&1, ComposeFile.read!(&1)})
+    %{files: files, services: Map.new(files, fn {path, file} -> {path, file["services"]} end)}
+  end
+
+  # User story (E25 S2, F08):
+  # As an operator who starts the development stack on a machine in a network,
+  # I want both Compose files to publish every port on loopback only,
+  # so that the development app and its database, which run on public
+  # development secrets, are never reachable from the rest of the network.
+  #
+  # Acceptance criteria, read from the parsed files:
+  # - Every entry of every service's `ports:` names 127.0.0.1, in the short
+  #   form or the long one; no service shares the host's network or stands in
+  #   one that gives it an address of its own; no part of a service is taken
+  #   from another file. The two files are the repository's only ones.
+  # - The deployment publishes no database port.
+  # - SECURITY.md names the development stack's public secrets.
+  test "every published port in both Compose files is on loopback", %{files: files} do
+    for {path, compose} <- files do
+      assert for({name, %{"ports" => _}} <- compose["services"], do: name) != [],
+             "#{path} publishes no port at all"
+
+      assert {path, beyond_loopback(compose)} == {path, []}
+    end
+
+    refute Map.has_key?(files[@release]["services"]["db"], "ports")
+
+    compose_files =
+      Enum.filter(
+        RepositoryFiles.tracked(),
+        &(&1 =~ ~r/(^|\/)(docker-)?compose(\.[\w.-]+)?\.ya?ml$/)
+      )
+
+    assert Enum.sort(compose_files) == Enum.sort(ComposeFile.paths())
+
+    security = DocsHandbook.text!("SECURITY.md")
+    assert security =~ "`docker-compose.dev.yml`"
+    assert security =~ "a public database password"
+  end
+
+  test "a port published beyond loopback is found in every form Compose reads" do
+    for {name, service} <- [
+          {"a comment line before the entry",
+           """
+           ports:
+             # the application
+             - "4000:4000"
+           """},
+          {"a second entry",
+           """
+           ports:
+             - "127.0.0.1:4000:4000"
+             - "4001:4001"
+           """},
+          {"the one-line form", ~s(ports: ["5432:5432"])},
+          {"every interface by name", ~s(ports: ["0.0.0.0:4000:4000"])},
+          {"every IPv6 interface", ~s(ports: ["[::]:4000:4000"])},
+          {"a port alone", "ports: [4000]"},
+          {"an address the operator's shell names", ~S(ports: ["${BIND:-127.0.0.1}:4000:4000"])},
+          {"the long form without an address",
+           """
+           ports:
+             - target: 4000
+               published: "4000"
+           """},
+          {"the long form on every interface",
+           """
+           ports:
+             - {target: 4000, published: "4000", host_ip: 0.0.0.0}
+           """},
+          {"the host's network", "network_mode: host"},
+          {"an address in the local network", "networks: [lan]"},
+          {"a part of another file", "extends: {file: other.yml, service: app}"}
+        ] do
+      compose =
+        ComposeFile.parse!("""
+        networks:
+          lan: {driver: macvlan}
+        services:
+          app:
+        #{indent(service, 4)}
+        """)
+
+      problems = beyond_loopback(compose)
+      assert Enum.any?(problems, &(&1 =~ "app")), "#{name}: #{inspect(problems)}"
+    end
+
+    merged = """
+    x-open: &open
+      ports: ["4000:4000"]
+    services:
+      app:
+        <<: *open
+    """
+
+    assert [_] = merged |> ComposeFile.parse!() |> beyond_loopback()
+    assert [_] = beyond_loopback(%{"include" => ["other.yml"], "services" => %{}})
+
+    loopback = """
+    services:
+      app:
+        ports:
+          # this machine only
+          - "127.0.0.1:4000:4000"
+          - "127.0.0.1:4001-4002:4001-4002/tcp"
+          - {target: 4003, published: "4003", host_ip: 127.0.0.1}
+      db:
+        expose: [5432]
+    """
+
+    assert loopback |> ComposeFile.parse!() |> beyond_loopback() == []
+  end
+
+  # User story (security review 2026-10-12, H09):
+  # As the operator whose instance answers on the network,
+  # I want the app's descriptor limit above the listener's own cap on
+  # connections,
+  # so that a flood of connections meets the listener's bound, which
+  # listener_bounds_test.exs holds, and never a process out of descriptors.
+  test "both Compose files give the app a descriptor limit above the listener's cap",
+       %{services: services} do
+    bounds = Application.fetch_env!(:portfolixir, PortfolixirWeb.Endpoint)[:http]
+    bounds = bounds[:thousand_island_options]
+    cap = bounds[:num_acceptors] * bounds[:num_connections]
+
+    for {path, services} <- services do
+      limits = services["app"]["ulimits"]["nofile"]
+      assert limits == %{"soft" => 4_096, "hard" => 4_096}, path
+      assert limits["soft"] > cap, path
+    end
+  end
+
+  # User story (#932):
+  # As an operator or contributor who runs the production stack and the
+  # development stack from one checkout,
+  # I want the development stack to be a Compose project of its own, with a
+  # database volume of its own,
+  # so that the documented development reset never deletes the production
+  # database, and neither stack replaces the other's containers.
+  #
+  # Acceptance criteria:
+  # - docker-compose.dev.yml names its own project, and declares no volume
+  #   docker-compose.yml declares, so the data stays apart even when one
+  #   project name is forced on both (COMPOSE_PROJECT_NAME, -p).
+  # - docker-compose.yml names no project and keeps the database volume
+  #   `portfolixir-postgres-data`, the one existing deployments hold: a
+  #   renamed one would come up empty on the next upgrade.
+  # - The deployment guide (EN, DE) and the development guide name the
+  #   development project, and the development reset is the development
+  #   file's `down -v`.
+  # - The move off the development stack (EN, DE) reaches an instance from
+  #   before #760 through the production stack's project, where its database
+  #   still lives, and never through the development file, whose project no
+  #   longer holds it.
+  test "the development stack's project and database volume are its own", %{files: files} do
+    %{@release => release, @development => development} = files
+
+    refute Map.has_key?(release, "name"), "a project name would rename every deployed volume"
+    assert Map.has_key?(release["volumes"], "portfolixir-postgres-data")
+
+    assert release["services"]["db"]["volumes"] ==
+             ["portfolixir-postgres-data:/var/lib/postgresql"]
+
+    assert development["name"] == "portfolixir-dev"
+
+    shared = Map.take(development["volumes"], Map.keys(release["volumes"]))
+    assert shared == %{}, "both stacks declare #{inspect(Map.keys(shared))}"
+
+    for {path, heading} <- [
+          {"docs/home-deployment.md", "### Moving off the development stack"},
+          {"docs/de/home-deployment.md", "### Umzug vom Entwicklungs-Stack"}
+        ] do
+      guide = File.read!(path)
+      assert guide =~ "`portfolixir-dev`", path
+      assert guide =~ "docker compose -f docker-compose.dev.yml down -v", path
+
+      move = section(guide, heading)
+      dump = "pg_dump -U postgres -d portfolixir_dev --format=custom"
+      assert move =~ "docker compose exec -T db \\\n  #{dump}", path
+      assert move =~ ~r/^docker compose down -v$/m, path
+      refute move =~ "docker-compose.dev.yml", path
+    end
+
+    guide = File.read!("docs/development/guide.md")
+    assert guide =~ "`portfolixir-dev`"
+    assert guide =~ "`docker compose -f docker-compose.dev.yml down -v`"
+  end
+
+  # User story (#1017):
+  # As a stranger following the README or the deployment guide to a reset,
+  # I want every command that deletes the production stack's volumes to come
+  # after a warning and a backup, and the contributor workflow to run and reset
+  # the development stack,
+  # so that no documented step deletes an instance's data without a copy.
+  #
+  # Acceptance criteria:
+  # - In every Markdown document at the root and under docs/, and in
+  #   llms.txt, each production `docker compose down -v` (the development
+  #   reset names its file) comes after a `pg_dump` and a `pg_restore --list`
+  #   of the file it wrote, in its own section.
+  # - The README's Compose section and the deployment guide's reset (EN, DE)
+  #   name the two volumes `down -v` deletes, and back both up with the
+  #   documented commands: the `pg_dump` of the production database and the
+  #   logos' `tar`.
+  # - CONTRIBUTING.md's Docker workflow starts and resets the development
+  #   stack, `portfolixir-dev`, and names no production `up` or `down`.
+  test "every documented production reset comes after a backup" do
+    production_reset = ~r/^docker compose down -v$/m
+    documents = Path.wildcard("*.md") ++ Path.wildcard("docs/**/*.md") ++ ["docs/llms.txt"]
+
+    for path <- documents,
+        text = File.read!(path),
+        text =~ production_reset,
+        part <- markdown_sections(text),
+        part =~ production_reset do
+      [before | _] = String.split(part, production_reset, parts: 2)
+      assert before =~ "pg_dump -U", "#{path}: a `down -v` with no backup before it"
+      assert before =~ "pg_restore --list <", "#{path}: a `down -v` before the backup is read"
+    end
+
+    for {path, heading} <- [
+          {"README.md", "### Run with Docker Compose"},
+          {"docs/home-deployment.md", "## Reset"},
+          {"docs/de/home-deployment.md", "## Zurücksetzen"}
+        ] do
+      [before, _after] =
+        path |> File.read!() |> section(heading) |> String.split(production_reset)
+
+      for backup <- [
+            "pg_dump -U portfolixir -d portfolixir_prod --format=custom",
+            "tar -C /var/lib/portfolixir/logos -cf - .",
+            "`portfolixir-postgres-data`",
+            "`portfolixir-logos`"
+          ] do
+        assert before =~ backup, "#{path}: #{backup}"
+      end
+    end
+
+    contributing = File.read!("CONTRIBUTING.md")
+    assert contributing =~ "docker compose -f docker-compose.dev.yml up --build"
+    assert contributing =~ "docker compose -f docker-compose.dev.yml down -v"
+    assert contributing =~ "`portfolixir-dev`"
+    refute contributing =~ ~r/^docker compose (up|down)\b/m
+  end
+
+  # User story (PRD NFR-5):
+  # As an operator who runs the documented deployment always on,
+  # I want the database, the application and the companion to come back by
+  # themselves after a crash or a reboot of the host, with PostgreSQL as the
+  # one store among them,
+  # so that the instance is there when I or my agent ask for it.
+  #
+  # Acceptance criteria:
+  # - docker-compose.yml has exactly these three services, each restarted
+  #   unless it was stopped by hand; the database is PostgreSQL's image.
+  test "the deployment's three services restart by themselves", %{services: services} do
+    services = services[@release]
+
+    assert Map.new(services, fn {name, service} -> {name, service["restart"]} end) ==
+             Map.new(~w(app db mcp), &{&1, "unless-stopped"})
+
+    assert services["db"]["image"] =~ ~r/^postgres:/
   end
 
   # User story (security review 2026-10-12, H70):
@@ -168,21 +430,84 @@ defmodule Portfolixir.ComposeTest do
     end
   end
 
-  # User story (security review 2026-10-12, H70, K03):
+  # User story (security review 2026-10-12, H09, H70, K03):
   # As the operator who follows the deployment guide,
   # I want it to say how the containers' logs are rotated, what a run outside
-  # Compose has to do itself, and how TLS to a database elsewhere is set,
-  # so that neither the disk nor the connection depends on what I did not
-  # know.
-  test "the deployment guide names log rotation and TLS to the database" do
+  # Compose has to do itself, that the port sits behind a reverse proxy with
+  # header timeouts, and how TLS to a database elsewhere is set,
+  # so that neither the disk nor a connection depends on what I did not know.
+  test "the deployment guide names log rotation, the proxy's timeouts and database TLS" do
     for {page, sentences} <- [
-          {"docs/home-deployment.md", ["`local` log driver", "outside Compose"]},
-          {"docs/de/home-deployment.md", ["`local`-Log-Treiber", "außerhalb von Compose"]}
+          {"docs/home-deployment.md",
+           ["`local` log driver", "outside Compose", "header timeouts"]},
+          {"docs/de/home-deployment.md",
+           ["`local`-Log-Treiber", "außerhalb von Compose", "Header-Timeouts"]}
         ] do
       guide = DocsHandbook.text!(page)
-      sentences = ["`DATABASE_SSL`", "`DATABASE_SSL_CA_FILE`", "sslmode" | sentences]
+      sentences = ["`DATABASE_SSL`", "`DATABASE_SSL_CA_FILE`", "sslmode", "HTTP/2" | sentences]
       assert Enum.reject(sentences, &String.contains?(guide, &1)) == [], page
     end
+  end
+
+  # A Markdown document's sections: a new one starts at every heading outside
+  # a code fence, where a line opening with `# ` is a shell comment.
+  defp markdown_sections(markdown) do
+    markdown
+    |> String.split("\n")
+    |> Enum.reduce({[[]], false}, fn line, {[current | done], fenced} ->
+      cond do
+        String.starts_with?(line, "```") -> {[[line | current] | done], not fenced}
+        not fenced and line =~ ~r/^\#{1,6} / -> {[[line], current | done], fenced}
+        true -> {[[line | current] | done], fenced}
+      end
+    end)
+    |> elem(0)
+    |> Enum.map(&(&1 |> Enum.reverse() |> Enum.join("\n")))
+  end
+
+  # A Markdown section: from its heading up to the next `##` or `###`
+  # heading (a `#` line inside a code block is a shell comment).
+  defp section(markdown, heading) do
+    [_before, rest] = String.split(markdown, heading, parts: 2)
+    rest |> String.split(~r/^\#{2,3} /m, parts: 2) |> hd()
+  end
+
+  # Where a parsed Compose file makes a service reachable from other machines,
+  # or leaves it to another file.
+  defp beyond_loopback(compose) do
+    own_address =
+      for {name, network} <- compose["networks"] || %{},
+          (network["driver"] || "bridge") != "bridge" or network["driver_opts"] != nil,
+          do: name
+
+    published =
+      for {name, service} <- compose["services"],
+          problem <- reachable(service, own_address),
+          do: "#{name}: #{problem}"
+
+    published ++ for(other <- List.wrap(compose["include"]), do: "includes #{inspect(other)}")
+  end
+
+  defp reachable(service, own_address) do
+    ports =
+      for port <- service["ports"] || [], not loopback?(port), do: "publishes #{inspect(port)}"
+
+    networks = service["networks"] || []
+    networks = if is_map(networks), do: Map.keys(networks), else: networks
+
+    ports ++
+      for(name <- networks, name in own_address, do: "has its own address in #{name}") ++
+      if(service["network_mode"] == "host", do: ["shares the host's network"], else: []) ++
+      if(service["extends"], do: ["extends #{inspect(service["extends"])}"], else: [])
+  end
+
+  defp loopback?(%{} = port), do: port["host_ip"] == "127.0.0.1"
+  defp loopback?(port), do: is_binary(port) and String.starts_with?(port, "127.0.0.1:")
+
+  defp indent(text, columns) do
+    text
+    |> String.split("\n", trim: true)
+    |> Enum.map_join("\n", &(String.duplicate(" ", columns) <> &1))
   end
 
   defp compose_app(service),

@@ -13,6 +13,7 @@ defmodule Portfolixir.InvisibleUnicodeGateTest do
 
   alias Portfolixir.Input.Text
   alias Portfolixir.RepositoryFiles
+  alias Portfolixir.ScratchGit
 
   @rlo "\u202E"
   @lri "\u2066"
@@ -20,16 +21,6 @@ defmodule Portfolixir.InvisibleUnicodeGateTest do
 
   @scanner "scripts/check_invisible_unicode.py"
   @allowlist ".unicode-allowlist.txt"
-
-  @git_env [
-    {"GIT_CONFIG_GLOBAL", "/dev/null"},
-    {"GIT_CONFIG_NOSYSTEM", "1"},
-    {"GIT_AUTHOR_NAME", "Synthetic Author"},
-    {"GIT_AUTHOR_EMAIL", "author@example.invalid"},
-    {"GIT_COMMITTER_NAME", "Synthetic Author"},
-    {"GIT_COMMITTER_EMAIL", "author@example.invalid"},
-    {"PYTHONDONTWRITEBYTECODE", "1"}
-  ]
 
   # The classic "commenting-out" Trojan Source shape (CVE-2021-42574), in
   # TypeScript: it renders as if the log line sat inside `if (isAdmin)`, but
@@ -52,55 +43,20 @@ defmodule Portfolixir.InvisibleUnicodeGateTest do
 
   defp entry_sh, do: "#!/bin/sh\n# #{@rlo}harmless#{@pdi} comment\necho ok\n"
 
-  setup do
-    dir = Path.join(System.tmp_dir!(), "unicode-gate-#{System.unique_integer([:positive])}")
-    on_exit(fn -> {_, 0} = System.cmd("rm", ["-rf", dir]) end)
-    %{dir: dir}
-  end
-
-  # Build a scratch repository holding the gate as the checkout has it and
-  # `files`, which stand in for the checkout's where they share a path; commit
-  # it, and run the hook's entry over it.
-  defp gate(%{dir: dir}, files) do
+  # Runs the hook's entry over a scratch repository that holds the gate as the
+  # checkout has it and `files`, which stand in for the checkout's where they
+  # share a path.
+  defp gate(files) do
     files = Map.merge(gate_files(), Map.new(files))
-    File.mkdir_p!(dir)
-    git!(dir, ["init", "-q", "-b", "main", "."])
-    commit!(dir, files)
+    dir = ScratchGit.repository!(files)
 
     # -z: the names as they are, not quoted and escaped for a terminal.
-    {listed, 0} = System.cmd("git", ["ls-files", "-z"], cd: dir, env: @git_env)
-    assert Map.keys(files) -- String.split(listed, <<0>>, trim: true) == [], "not tracked"
+    listed = dir |> ScratchGit.git!(["ls-files", "-z"]) |> String.split(<<0>>, trim: true)
+    assert Map.keys(files) -- listed == [], "not tracked"
 
     [command | args] = OptionParser.split(hook_entry())
-    System.cmd(command, args, cd: dir, env: @git_env, stderr_to_stdout: true)
-  end
-
-  # The files as one commit, checked out. Git takes them in one stream and
-  # writes them itself: written one by one from here, thousands of files each
-  # wait for their turn on a busy machine.
-  defp commit!(dir, files) do
-    stream = Path.join(dir, ".git/synthetic")
-    message = "synthetic"
-
-    File.write!(stream, [
-      "commit refs/heads/main\n",
-      "committer synthetic <synthetic@example.org> 0 +0000\n",
-      "data #{byte_size(message)}\n#{message}\n",
-      for(
-        {path, bytes} <- files,
-        do: "M 100644 inline #{path}\ndata #{byte_size(bytes)}\n#{bytes}\n"
-      )
-    ])
-
-    {out, status} =
-      System.cmd("sh", ["-c", "git fast-import --quiet < .git/synthetic"],
-        cd: dir,
-        env: @git_env,
-        stderr_to_stdout: true
-      )
-
-    assert status == 0, "git fast-import failed: #{out}"
-    git!(dir, ["reset", "-q", "--hard"])
+    env = [{"PYTHONDONTWRITEBYTECODE", "1"} | ScratchGit.env()]
+    System.cmd(command, args, cd: dir, env: env, stderr_to_stdout: true)
   end
 
   # What decides which characters of which file the gate reads: its scanner,
@@ -123,11 +79,6 @@ defmodule Portfolixir.InvisibleUnicodeGateTest do
 
   defp code(cp), do: "U+" <> (cp |> Integer.to_string(16) |> String.pad_leading(4, "0"))
 
-  defp git!(dir, args) do
-    {out, status} = System.cmd("git", args, cd: dir, env: @git_env, stderr_to_stdout: true)
-    assert status == 0, "git #{Enum.join(args, " ")} failed: #{out}"
-  end
-
   # User story (security review 2026-10-12, H64):
   # As the owner whose merge rests on green gates instead of a read of the code,
   # I want a bidi control and a hidden tag character refused in source, in a
@@ -137,12 +88,12 @@ defmodule Portfolixir.InvisibleUnicodeGateTest do
   # Acceptance criteria:
   # - The hook fails and names file, line, column and character of each.
   # - A tracked image named by the binary list stays skipped.
-  test "the hook refuses hidden characters in source, a script and agent rules", ctx do
+  test "the hook refuses hidden characters in source, a script and agent rules" do
     icon = File.read!("priv/static/favicon.ico")
     assert :binary.match(icon, <<0>>) != :nomatch
 
     {out, status} =
-      gate(ctx, [
+      gate([
         {"mcp-server/src/trojan.ts", trojan_ts()},
         {"AGENTS.md", agent_md()},
         {"docker/entry.sh", entry_sh()},
@@ -168,8 +119,7 @@ defmodule Portfolixir.InvisibleUnicodeGateTest do
   #   two letters is reported by the gate, each on its own line of a
   #   tracked file: the application's rule is the list, so the two cannot
   #   drift apart.
-  test "every character the application refuses as invisible is refused in a tracked file",
-       ctx do
+  test "every character the application refuses as invisible is refused in a tracked file" do
     refused =
       Enum.concat(0x20..0xD7FF, 0xE000..0x10FFFF)
       |> Enum.map_join(fn cp -> "a" <> <<cp::utf8>> <> "b" end)
@@ -185,7 +135,7 @@ defmodule Portfolixir.InvisibleUnicodeGateTest do
     end
 
     content = Enum.map_join(refused, fn cp -> "a" <> <<cp::utf8>> <> "b\n" end)
-    {out, status} = gate(ctx, [{"docs/sweep.md", content}])
+    {out, status} = gate([{"docs/sweep.md", content}])
     assert status == 1
 
     reported =
@@ -212,7 +162,7 @@ defmodule Portfolixir.InvisibleUnicodeGateTest do
   # - Neither the scanner's binary list nor a .gitattributes names a file that
   #   is text today: with a tag character and one byte that is not UTF-8 in it,
   #   each tracked text file is reported.
-  test "each tracked text file would be read, whatever its name", ctx do
+  test "each tracked text file would be read, whatever its name" do
     text = Map.keys(RepositoryFiles.texts()) -- Map.keys(gate_files())
 
     # The formats an agent, a browser or a build reads as text, SVG with them.
@@ -221,10 +171,10 @@ defmodule Portfolixir.InvisibleUnicodeGateTest do
       assert name in text, "#{name} is no tracked text file"
     end
 
-    assert passed_over(ctx, text) == []
+    assert passed_over(text) == []
   end
 
-  test "a text format or a folder of text that is named binary is found", ctx do
+  test "a text format or a folder of text that is named binary is found" do
     text = ~w(AGENTS.md docs/rules/agents.md docs/images/logo.svg lib/sample.ex)
     scanner = File.read!(@scanner)
     listed = String.replace(scanner, ~s({".gif",), ~s({".gif", ".svg",))
@@ -238,16 +188,15 @@ defmodule Portfolixir.InvisibleUnicodeGateTest do
            ~w(docs/rules/agents.md)},
           {"no text", {".gitattributes", "*.dat binary\n*.md text eol=lf\n"}, []}
         ] do
-      ctx = %{ctx | dir: Path.join(ctx.dir, name)}
-      assert passed_over(ctx, text, [gate_file]) == passed_over, name
+      assert passed_over(text, [gate_file]) == passed_over, name
     end
   end
 
   # The paths of `text` in which the gate does not report a tag character that
   # shares the file with one byte that is not UTF-8.
-  defp passed_over(ctx, text, gate_files \\ []) do
+  defp passed_over(text, gate_files \\ []) do
     sample = "note" <> tags("A") <> <<0xFF>> <> "\n"
-    {out, _status} = gate(ctx, Enum.map(text, &{&1, sample}) ++ gate_files)
+    {out, _status} = gate(Enum.map(text, &{&1, sample}) ++ gate_files)
     text -- List.flatten(Regex.scan(~r/^(.+):1:5: U\+E0041 /m, out, capture: :all_but_first))
   end
 
@@ -261,7 +210,7 @@ defmodule Portfolixir.InvisibleUnicodeGateTest do
   #   file.
   # - Every entry of the checkout names a tracked file that holds its
   #   character.
-  test "an entry exempts the one file it names, never a pattern's files", ctx do
+  test "an entry exempts the one file it names, never a pattern's files" do
     hidden = "ab" <> @rlo <> "c\n"
 
     for {name, path, status} <- [
@@ -273,9 +222,8 @@ defmodule Portfolixir.InvisibleUnicodeGateTest do
           {"the folder", "docs/", 1}
         ] do
       entry = "#{path} U+202E # synthetic: one file needs it\n"
-      ctx = %{ctx | dir: Path.join(ctx.dir, name)}
 
-      {out, exit_status} = gate(ctx, [{@allowlist, entry}, {"docs/notes.md", hidden}])
+      {out, exit_status} = gate([{@allowlist, entry}, {"docs/notes.md", hidden}])
 
       assert exit_status == status, "#{name}: #{out}"
       assert out =~ "docs/notes.md:1:3: U+202E" == (status == 1), name

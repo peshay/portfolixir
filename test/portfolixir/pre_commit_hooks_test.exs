@@ -4,6 +4,8 @@ defmodule Portfolixir.PreCommitHooksTest do
   # only.
   use ExUnit.Case, async: true
 
+  alias Portfolixir.Workflows
+
   # Languages for which pre-commit builds no environment: the hook runs what
   # is already on PATH or in the repository. (pre-commit 4.3 renamed system
   # and script to unsupported and unsupported_script; both spellings count.)
@@ -35,29 +37,6 @@ defmodule Portfolixir.PreCommitHooksTest do
   end
 
   defp config, do: YamlElixir.read_from_file!(".pre-commit-config.yaml")
-
-  defp ci_workflow, do: File.read!(".github/workflows/ci.yml")
-
-  defp requirements do
-    ".github/pre-commit/requirements.txt"
-    |> File.read!()
-    |> String.replace("\\\n", " ")
-    |> String.split("\n")
-    |> Enum.map(&(&1 |> String.split() |> Enum.join(" ")))
-    |> Enum.reject(&(&1 == "" or String.starts_with?(&1, "#")))
-  end
-
-  # PEP 503: ruamel.yaml, ruamel_yaml and ruamel-yaml name one distribution.
-  defp canonical(name), do: name |> String.downcase() |> String.replace(~r/[-_.]+/, "-")
-
-  defp hash_pinned?(requirements, distribution) do
-    Enum.any?(requirements, fn line ->
-      case Regex.run(~r/^([A-Za-z0-9._-]+)==\S+(?: --hash=sha256:[0-9a-f]{64})+$/, line) do
-        [_, name] -> canonical(name) == canonical(distribution)
-        nil -> false
-      end
-    end)
-  end
 
   # User story (security review 2026-10-12, H65; E25 S8, F60):
   # As the maintainer, and an agent, whose machines and CI run the pre-commit
@@ -97,32 +76,88 @@ defmodule Portfolixir.PreCommitHooksTest do
   end
 
   test "what runs the hooks installs in CI by version and sha256, wheels only" do
-    unpinned = Enum.reject(@runs_the_hooks, &hash_pinned?(requirements(), &1))
-    assert unpinned == [], "not pinned by version and sha256: #{inspect(unpinned)}"
+    # Every line of the file, continuations joined: the option --require-hashes
+    # refuses a distribution pre-commit pulls in and the file does not name.
+    requirements =
+      ".github/pre-commit/requirements.txt"
+      |> File.read!()
+      |> String.replace("\\\n", " ")
+      |> String.split("\n")
+      |> Enum.map(&(&1 |> String.split() |> Enum.join(" ")))
+      |> Enum.reject(&(&1 == "" or String.starts_with?(&1, "#")))
 
-    assert ci_workflow() =~
+    pinned =
+      for requirement <- requirements do
+        assert [_, name] =
+                 Regex.run(
+                   ~r/^([A-Za-z0-9._-]+)==\S+(?: --hash=sha256:[0-9a-f]{64})+$/,
+                   requirement
+                 ),
+               "not pinned by version and sha256: #{requirement}"
+
+        canonical(name)
+      end
+
+    assert Enum.map(@runs_the_hooks, &canonical/1) -- pinned == []
+
+    install = Workflows.step!(Workflows.jobs("ci.yml")["pre-commit"], "Install pre-commit")
+
+    assert String.trim(install["run"]) ==
              "python3 -m pip install --require-hashes --only-binary :all: -r .github/pre-commit/requirements.txt"
   end
 
   test "CI restores no pre-commit hook environment from a cache" do
-    # The only cache in ci.yml is dialyzer's PLT; pre-commit's own cache
+    # The only cache in the workflows is dialyzer's PLT; pre-commit's own cache
     # (~/.cache/pre-commit, where hook environments live) is not restored,
     # so nothing a cache holds runs as a hook.
-    ci = ci_workflow()
+    steps =
+      for {_path, workflow} <- Workflows.all(),
+          {job, spec} <- workflow["jobs"],
+          step <- spec["steps"],
+          do: {job, step}
 
-    cache_paths =
-      ci
-      |> String.split(~r/\n\s*- (?=name:|uses:|run:)/)
-      |> Enum.filter(&(&1 =~ "uses: actions/cache@"))
-      |> Enum.flat_map(&Regex.scan(~r/^\s+path: (\S+)$/m, &1, capture: :all_but_first))
-      |> List.flatten()
+    cached =
+      for {job, %{"uses" => "actions/cache" <> _} = step} <- steps,
+          do: {job, step["with"]["path"]}
 
-    assert cache_paths == ["priv/plts"]
+    assert cached == [{"quality", "priv/plts"}]
 
-    [pre_commit_job] = Regex.run(~r/^  pre-commit:\n(?:(?:    .*| *)\n)*/m, ci)
-    refute pre_commit_job =~ "cache"
-    refute ci =~ ".cache/pre-commit"
-    refute ci =~ "PRE_COMMIT_HOME"
+    # setup-python and setup-node cache too when they are told to.
+    for {job, step} <- steps, do: refute(Map.has_key?(step["with"] || %{}, "cache"), job)
+    refute File.read!(".github/workflows/ci.yml") =~ "PRE_COMMIT_HOME"
+  end
+
+  # User story (E25 S8 review round, F60 -- #893):
+  # As a contributor whose system Python is externally managed (PEP 668, as
+  # on current Debian, Ubuntu and Homebrew),
+  # I want the documented local pre-commit install to go into a virtual
+  # environment,
+  # so that the hash-pinned install CI runs works on my machine as well
+  # instead of being refused.
+  #
+  # Acceptance criteria:
+  # - CONTRIBUTING creates a virtual environment outside the checkout, so
+  #   neither git nor the image build context ever sees it.
+  # - The hash-pinned requirements file is installed with that environment's
+  #   pip, and no documented command installs into the global interpreter
+  #   with `python3 -m pip install`.
+  test "the documented local install goes into a virtual environment outside the checkout" do
+    contributing = File.read!("CONTRIBUTING.md")
+
+    assert [[venv]] =
+             Regex.scan(~r/^python3 -m venv (\S+)$/m, contributing, capture: :all_but_first)
+
+    assert venv =~ ~r/^(~|\$HOME)\//, "the virtual environment lies in the checkout: #{venv}"
+
+    assert contributing =~
+             """
+             python3 -m venv #{venv}
+             . #{venv}/bin/activate
+             python -m pip install --require-hashes --only-binary :all: -r .github/pre-commit/requirements.txt
+             pre-commit install --install-hooks
+             """
+
+    refute contributing =~ "python3 -m pip install", "installs into the global interpreter"
   end
 
   # User story:
@@ -234,4 +269,7 @@ defmodule Portfolixir.PreCommitHooksTest do
       Enum.map(hooks, &if(&1["id"] == id, do: change.(&1), else: &1))
     end)
   end
+
+  # PEP 503: ruamel.yaml, ruamel_yaml and ruamel-yaml name one distribution.
+  defp canonical(name), do: name |> String.downcase() |> String.replace(~r/[-_.]+/, "-")
 end
