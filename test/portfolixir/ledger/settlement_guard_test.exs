@@ -199,6 +199,8 @@ defmodule Portfolixir.Ledger.SettlementGuardTest do
   # - Refused on gross_amount: an edit of the fees, the taxes, the settlement,
   #   the cash, the type or the security; the row keeps its security.
   # - The repair, the cash the settlement implies, passes.
+  # - An old trade with a rate and neither amount takes its note, its date
+  #   and its cash the same way.
   test "an edit of what the guard reads is checked, a note or a date is not",
        %{world: world, dollar: dollar} do
     legacy = overwrite!(trade!(world, dollar, @cash), gross_amount: Decimal.new("1818.18"))
@@ -216,10 +218,14 @@ defmodule Portfolixir.Ledger.SettlementGuardTest do
 
     assert Repo.get!(Transaction, legacy.id).security_id == dollar.id
 
-    assert {:ok, noted} = edit(legacy, %{notes: "re-read the note"})
-    assert noted.notes == "re-read the note"
-    assert {:ok, dated} = edit(noted, %{date: ~D[2026-04-02]})
-    assert {:ok, _repaired} = edit(dated, @cash)
+    rate_only = store_booking!(world, dollar, trade_attrs(world, dollar, "buy", @rate_only))
+
+    for old <- [legacy, rate_only] do
+      assert {:ok, noted} = edit(old, %{notes: "re-read the note"})
+      assert noted.notes == "re-read the note"
+      assert {:ok, dated} = edit(noted, %{date: ~D[2026-04-02]})
+      assert {:ok, _repaired} = edit(dated, @cash)
+    end
   end
 
   # Acceptance criteria (#891, F71; D-5): without a cash amount a new price
