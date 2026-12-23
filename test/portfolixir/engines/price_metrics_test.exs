@@ -20,6 +20,11 @@ defmodule Portfolixir.Engines.PriceMetricsTest do
 
   defp flat(count, close \\ "100"), do: series(List.duplicate(close, count))
 
+  # A metric's answer beside its row's name, so that a failing comparison
+  # shows both: {name, value, observations, insufficient_data}.
+  defp answer(name, metric),
+    do: {name, metric.value, metric.observations, metric.insufficient_data}
+
   defp days_ago(nil), do: nil
   defp days_ago(days), do: Date.add(@as_of, -days)
 
@@ -207,7 +212,8 @@ defmodule Portfolixir.Engines.PriceMetricsTest do
   # Acceptance criteria:
   # - Below its stated minimum a metric is null, carries insufficient_data and
   #   still reports the observations it had, none at all included.
-  # - The refusal names the window that was asked for.
+  # - The refusal names the window that was asked for: 30, 90 and 365 days
+  #   back from the read day, and 364 for the 52-week range.
   test "I5: below its minimum a metric refuses with a gap marker and its observation count" do
     for {name, closes, count, returns} <- [
           {"ten closes", flat(10), 10, 9},
@@ -215,24 +221,40 @@ defmodule Portfolixir.Engines.PriceMetricsTest do
         ] do
       metrics = PriceMetrics.compute(closes, @as_of)
 
-      assert %{value: nil, insufficient_data: true, observations: ^count} = metrics.sma_50, name
-
-      assert %{value: nil, insufficient_data: true, observations: ^returns} =
-               metrics.volatility["30d"],
-             name
-
-      assert %{value: nil, insufficient_data: true} = metrics.momentum["12m"], name
+      assert answer(name, metrics.sma_50) == {name, nil, count, true}
+      assert answer(name, metrics.volatility["30d"]) == {name, nil, returns, true}
+      # Of momentum's two closes only the latest can be there.
+      assert answer(name, metrics.momentum["12m"]) == {name, nil, min(count, 1), true}
       assert metrics.momentum["12m"].window.start_date == Date.shift(@as_of, month: -12), name
 
-      assert %{high: nil, insufficient_data: true, observations: ^count} =
-               metrics.distance_to_extremes,
-             name
+      extremes = metrics.distance_to_extremes
+      assert {name, extremes.high, extremes.observations} == {name, nil, count}
+      assert extremes.insufficient_data, name
     end
 
-    # One close is enough for a latest close, two for a drawdown.
-    none = PriceMetrics.compute([], @as_of)
-    assert none.latest == nil
-    assert none.max_drawdown["365d"].insufficient_data
+    assert PriceMetrics.compute([], @as_of).latest == nil
+
+    for {name, closes, count} <- [{"one close", flat(1), 1}, {"no close", [], 0}] do
+      metrics = PriceMetrics.compute(closes, @as_of)
+
+      for {period, asked_from} <- [
+            {"30d", ~D[2026-08-20]},
+            {"90d", ~D[2026-06-21]},
+            {"365d", ~D[2025-09-19]}
+          ] do
+        asked = %{start_date: asked_from, end_date: @as_of}
+        row = "#{name}, #{period}"
+
+        assert answer(row, metrics.volatility[period]) == {row, nil, 0, true}
+        assert {row, metrics.volatility[period].window} == {row, asked}
+
+        assert answer(row, metrics.max_drawdown[period]) == {row, nil, count, true}
+        assert {row, metrics.max_drawdown[period].window} == {row, asked}
+      end
+
+      assert {name, metrics.distance_to_extremes.window} ==
+               {name, %{start_date: ~D[2025-09-20], end_date: @as_of}}
+    end
   end
 
   # User story (ADR-0047 §5):
@@ -310,17 +332,21 @@ defmodule Portfolixir.Engines.PriceMetricsTest do
   #
   # Acceptance criteria:
   # - High, low and both distances are reported with the dates they fell on.
+  # - The closes must reach back the whole 52 weeks: 365 daily closes do, and
+  #   without the oldest of them the range is refused.
   test "distance_to_extremes reports the 52-week high and low with their dates" do
-    closes = List.duplicate("100", 363) ++ ["200"] ++ ["150"]
-    metrics = PriceMetrics.compute(series(closes), @as_of)
+    points = series(List.duplicate("100", 363) ++ ["200"] ++ ["150"])
 
-    extremes = metrics.distance_to_extremes
+    extremes = PriceMetrics.compute(points, @as_of).distance_to_extremes
     assert_decimal(extremes.high.close, "200")
     assert extremes.high.date == Date.add(@as_of, -1)
     assert_decimal(extremes.low.close, "100")
     assert extremes.low.date == Date.add(@as_of, -364)
     assert_decimal(extremes.distance_to_high_pct, "-0.25")
     assert_decimal(extremes.distance_to_low_pct, "0.5")
+
+    assert %{high: nil, low: nil, insufficient_data: true, observations: 364} =
+             PriceMetrics.compute(tl(points), @as_of).distance_to_extremes
   end
 
   # Acceptance criteria (ADR-0047 §3):
@@ -367,6 +393,34 @@ defmodule Portfolixir.Engines.PriceMetricsTest do
     assert thin.sma_50.window == nil
     refute rich.volatility["30d"].insufficient_data
     assert thin.volatility["30d"].insufficient_data
+  end
+
+  # User story (ADR-0047 §5):
+  # As the operator watching a new security's history grow,
+  # I want each metric from the very day it has its stated minimum, and no
+  # day earlier,
+  # so that a figure never stands beside too few closes, nor a refusal beside
+  # enough of them.
+  #
+  # Acceptance criteria:
+  # - n closes compute sma_n, 21 closes (20 returns) a volatility, 2 closes a
+  #   maximum drawdown.
+  # - One close fewer refuses.
+  test "a metric computes from exactly its minimum of observations on" do
+    for {name, closes, observations, metric} <- [
+          {"sma_50", 50, 50, & &1.sma_50},
+          {"sma_200", 200, 200, & &1.sma_200},
+          {"volatility", 21, 20, & &1.volatility["30d"]},
+          {"max_drawdown", 2, 2, & &1.max_drawdown["30d"]}
+        ] do
+      enough = metric.(PriceMetrics.compute(flat(closes), @as_of))
+      assert {name, enough.observations, enough.required} == {name, observations, observations}
+      refute enough.insufficient_data, name
+      assert is_struct(enough.value, Decimal), name
+
+      one_fewer = metric.(PriceMetrics.compute(flat(closes - 1), @as_of))
+      assert answer(name, one_fewer) == {name, nil, observations - 1, true}
+    end
   end
 
   # User story (S40 S2, #1529, R-025; ADR-0047, amendment of 2026-12-12,
