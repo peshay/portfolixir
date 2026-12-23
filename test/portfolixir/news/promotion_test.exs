@@ -8,14 +8,19 @@ defmodule Portfolixir.News.PromotionTest do
   # domain this module's own (no row shared with another async module).
   use Portfolixir.DataCase, async: true
 
+  # Reads every lib/** file for the callers of the promotion's write.
+  @moduletag :sweep
+
   import Ecto.Query, only: [from: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Clock
+  alias Portfolixir.DatabaseProbe
   alias Portfolixir.Journal
   alias Portfolixir.Knowledge.Events
   alias Portfolixir.Knowledge.SecurityEvent
   alias Portfolixir.Knowledge.SecurityNote
+  alias Portfolixir.LibSource
   alias Portfolixir.News
   alias Portfolixir.News.Cluster
   alias Portfolixir.News.Ingest
@@ -28,6 +33,7 @@ defmodule Portfolixir.News.PromotionTest do
   alias Portfolixir.NewsFixtures
   alias Portfolixir.Predictions.Prediction
   alias Portfolixir.Repo
+  alias Portfolixir.SourceAliases
 
   @agent Actor.api_token_rw("agent")
 
@@ -632,6 +638,31 @@ defmodule Portfolixir.News.PromotionTest do
     end
   end
 
+  # What the news layer (news.ex and news/) takes of the research log, the
+  # events and the predictions, `{file, what} => reason`: a function called, a
+  # schema handed to a call, a struct built. Matching a stored entry is no use.
+  @knowledge_uses %{
+    {"promotion.ex", "Portfolixir.Knowledge.append_note"} =>
+      "the confirmed write: notes.append with a cluster_id, and the note form's save (§8)",
+    {"promotion.ex", "Portfolixir.Knowledge.SecurityNote.headline_max"} =>
+      "the width the pre-filled headline is cut to",
+    {"promotion.ex", "Portfolixir.Knowledge.SecurityNote.event_types"} =>
+      "whether an entry takes the label's event type",
+    {"labels.ex", "Portfolixir.Knowledge.thesis_state"} =>
+      "reads the thesis a label is written against (§7)",
+    {"labels.ex", "Portfolixir.Repo.get(Portfolixir.Knowledge.SecurityNote)"} =>
+      "reads the thesis entry a label names"
+  }
+
+  # The modules that hand a story to the research log, `module file => reason`.
+  @promoters %{
+    "lib/portfolixir/news.ex" => "the context's own function over the promotion",
+    "lib/portfolixir_web/controllers/api/v1/note_controller.ex" =>
+      "notes.append with a cluster_id, written by the caller's token",
+    "lib/portfolixir_web/live/securities_live.ex" =>
+      "the note form the operator opened from a story, on its save"
+  }
+
   # User story (ADR-0056 §8, NFR-10; Sprint 28 D-1 criterion 5):
   # As the operator who keeps what an outside model proposes a proposal,
   # I want nothing in the news layer to write a research-log entry, an
@@ -639,40 +670,231 @@ defmodule Portfolixir.News.PromotionTest do
   # so that a story becomes knowledge only by a confirmed write.
   #
   # Acceptance criteria:
-  # - Ingest, clustering, labels, the reads, health, an assignment and the
-  #   retention run leave the research log, the events and the predictions
-  #   empty.
-  # - In lib/portfolixir/news and news.ex only the promotion module calls
-  #   the research log's write, and no news module calls an event's or a
-  #   prediction's write.
+  # - A feed fetched by the scheduler's run, its items ingested, matched and
+  #   clustered, an item assigned by hand, a label, the reads, health and the
+  #   retention run change no table but the news layer's own and the journal,
+  #   and journal nothing but news.
+  # - In lib/portfolixir/news and news.ex the research log, the events and the
+  #   predictions are used only as registered above: the promotion calls the
+  #   log's write, and no news module builds an entry, an event or a
+  #   prediction or hands their schema to a write.
+  # - A story is handed to the research log only where the caller confirmed it:
+  #   by notes.append and by the note form's save.
   describe "NFR-10" do
-    test "the news layer's own work writes no note, event or prediction" do
-      security = NewsFixtures.security!()
-      story = story!(security, "Northwind left alone", [domain!(:primary), domain!(:secondary)])
-      NewsFixtures.label!(story.id, materiality: 3, tone: 1)
+    test "the news layer's own work changes nothing but the news and the journal" do
+      security = NewsFixtures.watched!("Promowind Harbour AG", "Promowind Harbour")
+      release = %{title: "Promowind Harbour reports its third quarter on 14 February 2027"}
+      wrap = %{title: "Synthetic market wrap naming no company"}
+      host = "promo-#{System.unique_integer([:positive])}.example.org"
+
+      body =
+        for {item, index} <- Enum.with_index([release, wrap]),
+            do: Map.merge(item, %{link: "https://#{host}/#{index}", source: "https://#{host}/"})
+
+      NewsFixtures.serve(&Plug.Conn.send_resp(&1, 200, NewsFixtures.rss(body)))
+      feed = NewsFixtures.feed!(%{class: "aggregator", url: "https://#{host}/feed.xml"})
+
+      {tables, mark} = {DatabaseProbe.fingerprint(), DatabaseProbe.journal_mark()}
       now = DateTime.utc_now()
 
+      assert {:ok, %{stored: 2}} = Map.new(News.fetch_due(now))[feed.id]
+      assert {:ok, _summary} = News.fetch_now(feed.id)
+
+      assert [%Item{assignment: :assigned, cluster_id: story_id}, %Item{security_id: nil} = other] =
+               Repo.all(from(i in Item, where: i.feed_id == ^feed.id, order_by: i.canonical_url))
+
+      assert {:ok, _item} = News.assign_item(@agent, other.id, security.id)
+      NewsFixtures.label!(story_id, materiality: 3, tone: 1)
+
       {:ok, _} = Reads.list({:security, security.id}, limit: 20, prompt_version: "v1")
-      {:ok, _} = Reads.story(story.id, "v1")
+      {:ok, _} = Reads.story(story_id, "v1")
       _digest = Reads.digest([security.id], DateTime.add(now, -86_400, :second), true, 12)
       _health = News.health(now)
       {:ok, _} = Retention.run(DateTime.add(now, 200, :day))
 
-      assert Repo.aggregate(SecurityNote, :count) == 0
-      assert Repo.aggregate(SecurityEvent, :count) == 0
-      assert Repo.aggregate(Prediction, :count) == 0
+      changed =
+        for {table, digest} <- DatabaseProbe.fingerprint(), tables[table] != digest, do: table
+
+      # The journal's entries move the derived layer's data version with them.
+      assert changed |> Enum.reject(&String.starts_with?(&1, "news_")) |> Enum.sort() ==
+               ["audit_journal", "derived_data_version_events"]
+
+      journaled = mark |> DatabaseProbe.entries_since() |> Enum.map(& &1.resource_type)
+      assert Enum.sort(Enum.uniq(journaled)) == ["news_item", "news_label"]
     end
 
-    test "only the promotion module calls the research log's write" do
+    test "the research log, the events and the predictions are used only as registered" do
       files = ["lib/portfolixir/news.ex" | Path.wildcard("lib/portfolixir/news/**/*.ex")]
 
-      for file <- files, source = File.read!(file) do
-        unless Path.basename(file) == "promotion.ex" do
-          refute source =~ ~r/Knowledge\.append_note|%SecurityNote\{\}/, file
+      found =
+        for file <- files, use <- knowledge_uses(LibSource.read!(file)), uniq: true do
+          {Path.basename(file), use}
         end
 
-        refute source =~ ~r/Events\.(create|update)_event|Predictions\.create/, file
-      end
+      assert Enum.sort(found) == @knowledge_uses |> Map.keys() |> Enum.sort()
     end
+
+    test "a story is handed to the research log only where its caller confirmed it" do
+      found =
+        for file <- Path.wildcard("lib/**/*.ex"), promotes?(LibSource.read!(file)), do: file
+
+      assert found == @promoters |> Map.keys() |> Enum.sort()
+    end
+
+    test "a write from foreign text is read however it is spelled" do
+      assert knowledge_uses("""
+             defmodule Portfolixir.News.SyntheticWriter do
+               alias Portfolixir.{Knowledge, Repo}
+               alias Portfolixir.Knowledge.{Events, SecurityEvent, SecurityNote}
+               alias Portfolixir.Predictions.Prediction, as: Forecast
+               @spec ok(SecurityNote.t()) :: Knowledge.SecurityNote.t()
+               def ok(%SecurityNote{id: id} = note), do: {id, note.kind}
+               def ok_case(value), do: (case value do %SecurityEvent{date: date} -> date end)
+               def a(actor, item), do: Events.create_event(actor, %{"date" => item.title})
+               def b(actor, item), do: %{"body" => item.title} |> then(&Knowledge.append_note(actor, &1))
+               def c(item), do: Repo.insert(%SecurityEvent{note: item.title})
+               def d(rows), do: Repo.insert_all(SecurityNote, rows)
+               def e(rows), do: Repo.insert_all("security_events", rows)
+               def f(actor, attrs), do: apply(Portfolixir.Predictions, :create, [actor, attrs])
+               def g(row), do: struct!(Forecast, row)
+               def h(writer \\\\ Events), do: writer
+               def i, do: &Events.update_event/3
+               import Portfolixir.Predictions
+             end
+             """) == [
+               "Portfolixir.Knowledge.Events.create_event",
+               "Portfolixir.Knowledge.append_note",
+               "%Portfolixir.Knowledge.SecurityEvent{}",
+               "Portfolixir.Repo.insert_all(Portfolixir.Knowledge.SecurityNote)",
+               "\"security_events\"",
+               "apply(Portfolixir.Predictions)",
+               "struct!(Portfolixir.Predictions.Prediction)",
+               "Portfolixir.Knowledge.Events",
+               "Portfolixir.Knowledge.Events.update_event",
+               "import(Portfolixir.Predictions)"
+             ]
+
+      for call <- [
+            "Portfolixir.News.append_note_from_story(actor, attrs, 1)",
+            "News.append_note_from_story(actor, attrs, 1)",
+            "attrs |> P.append_note(1)",
+            "apply(News, :append_note_from_story, [actor, attrs, 1])",
+            "Task.start(P, :append_note, [actor, attrs, 1])",
+            "(import P; append_note(actor, attrs, 1))"
+          ] do
+        assert promotes?("""
+               defmodule Portfolixir.SyntheticPromoter do
+                 alias Portfolixir.News
+                 alias Portfolixir.News.Promotion, as: P
+                 def run(actor, attrs), do: #{call}
+               end
+               """),
+               call
+      end
+
+      refute promotes?("""
+             defmodule Portfolixir.SyntheticReader do
+               alias Portfolixir.{Knowledge, News}
+               @doc "As `News.append_note_from_story/3`."
+               def a(id), do: News.story_proposal(id, 1)
+               def b(actor, attrs), do: Knowledge.append_note(actor, attrs)
+             end
+             """)
+    end
+  end
+
+  @knowledge [[:Portfolixir, :Knowledge], [:Portfolixir, :Predictions]]
+  @knowledge_tables for schema <- [SecurityEvent, SecurityNote, Prediction],
+                        do: schema.__schema__(:source)
+  @type_forms ~w(spec type typep opaque callback macrocallback)a
+
+  # What a source takes of the research log, the events and the predictions, in
+  # source order: `Module.function` for a call or a capture, `call(Module)` for
+  # a module handed to one, `%Module{}` for a struct built, the bare name for
+  # any other mention, and a table's name in a string. A type and a struct a
+  # head, a clause or a match takes apart are none.
+  defp knowledge_uses(source) do
+    {_tree, uses} = source |> SourceAliases.resolve() |> Macro.prewalk([], &knowledge_use/2)
+    uses |> Enum.reverse() |> Enum.uniq()
+  end
+
+  defp knowledge_use({:@, _, [{form, _, _}]}, uses) when form in @type_forms, do: {nil, uses}
+
+  defp knowledge_use({kind, meta, [head | rest]}, uses) when kind in [:def, :defp],
+    do: {{kind, meta, [matched(head) | rest]}, uses}
+
+  defp knowledge_use({form, meta, [left, right]}, uses) when form in [:->, :=, :<-],
+    do: {{form, meta, [matched(left), right]}, uses}
+
+  defp knowledge_use({:%, _, [{:__aliases__, _, path} = name, fields]}, uses) do
+    if knowledge?(path),
+      do: {fields, ["%#{Enum.join(path, ".")}{}" | uses]},
+      else: {[name, fields], uses}
+  end
+
+  defp knowledge_use({{:., _, [{:__aliases__, _, path}, function]}, _, arguments}, uses) do
+    call = Enum.join(path ++ [function], ".")
+    if knowledge?(path), do: {arguments, [call | uses]}, else: handed(call, arguments, uses)
+  end
+
+  defp knowledge_use({:__aliases__, _, path}, uses),
+    do: {nil, if(knowledge?(path), do: [Enum.join(path, ".") | uses], else: uses)}
+
+  defp knowledge_use({function, _, arguments} = node, uses)
+       when is_atom(function) and is_list(arguments) do
+    if Macro.classify_atom(function) == :identifier,
+      do: handed(function, arguments, uses),
+      else: {node, uses}
+  end
+
+  defp knowledge_use(table, uses) when table in @knowledge_tables,
+    do: {nil, [inspect(table) | uses]}
+
+  defp knowledge_use(node, uses), do: {node, uses}
+
+  defp handed(call, arguments, uses) do
+    {modules, others} = Enum.split_with(arguments, &match?({:__aliases__, _, _}, &1))
+
+    handed =
+      for {:__aliases__, _, path} <- modules,
+          knowledge?(path),
+          do: "#{call}(#{Enum.join(path, ".")})"
+
+    {others, Enum.reverse(handed, uses)}
+  end
+
+  defp knowledge?(path), do: Enum.any?(@knowledge, &List.starts_with?(path, &1))
+
+  # A pattern without the structs' names it matches.
+  defp matched(pattern) do
+    Macro.prewalk(pattern, fn
+      {:%, _, [_name, fields]} -> fields
+      node -> node
+    end)
+  end
+
+  # Whether a source hands a story to the research log: the context's function
+  # or the promotion's, called, captured, named beside its module or imported.
+  defp promotes?(source) do
+    writes = [
+      {[:Portfolixir, :News], :append_note_from_story},
+      {[:Portfolixir, :News, :Promotion], :append_note}
+    ]
+
+    tree = SourceAliases.resolve(source)
+
+    LibSource.found?(tree, fn
+      {:., _, [{:__aliases__, _, path}, function]} ->
+        {path, function} in writes
+
+      {_call, _, [{:__aliases__, _, path}, function | _]} when is_atom(function) ->
+        {path, function} in writes
+
+      {:import, _, [{:__aliases__, _, path} | _]} ->
+        List.keymember?(writes, path, 0)
+
+      _node ->
+        false
+    end)
   end
 end
