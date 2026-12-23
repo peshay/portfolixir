@@ -35,7 +35,8 @@ defmodule Portfolixir.Periods.QuickChoiceTest do
   #   the writer; none at all is a choice too.
   # - Refused, each writing nothing: a seventh key, a key twice, a key that
   #   is none, a saved key that names no stored period, a list that is no
-  #   list of strings.
+  #   list of strings. The message names the key that is none, not a valid
+  #   one beside it.
   test "the default, a stored choice, and every refusal" do
     assert Periods.quick_choice() == %{keys: ~w(1w mtd ytd 1y max), default: true, dropped: []}
     assert Periods.default_quick_choice() == ~w(1w mtd ytd 1y max)
@@ -56,16 +57,18 @@ defmodule Portfolixir.Periods.QuickChoiceTest do
     assert entry.actor_type == :api_token_rw
     assert entry.operation == :upsert
 
-    for {refused, why} <- [
-          {~w(1d 1w 1m 3m 6m 1y 3y), :too_many},
-          {~w(1w 1w), :duplicate},
-          {~w(1w week), :unknown_key},
-          {["saved:#{own.id + 1000}"], :unknown_key},
-          {[:"1w"], :unknown_key},
-          {"1w,mtd", :not_a_list}
+    missing = "saved:#{own.id + 1000}"
+
+    for {refused, refusal} <- [
+          {~w(1d 1w 1m 3m 6m 1y 3y), {:too_many, "holds at most 6 keys"}},
+          {~w(1w 1w), {:duplicate, "names a key twice"}},
+          {~w(1w week ytd), {:unknown_key, ~s("week" is no period key)}},
+          {["saved:#{own.id}", missing], {:unknown_key, "#{missing} names no stored period"}},
+          {[:"1w"], {:unknown_key, ~s(:"1w" is no period key)}},
+          {"1w,mtd", {:not_a_list, "must be a list of period keys"}}
         ] do
-      assert {:error, {^why, _message}} = Periods.put_quick_choice(agent(), refused),
-             inspect(refused)
+      assert {refused, Periods.put_quick_choice(agent(), refused)} ==
+               {refused, {:error, refusal}}
     end
 
     assert Periods.quick_choice().keys == keys
