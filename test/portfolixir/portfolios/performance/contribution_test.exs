@@ -11,6 +11,7 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
       add_depot: 2,
       base_world: 0,
       base_world: 1,
+      book!: 3,
       book_cash!: 4,
       book_cash!: 5,
       buy!: 3,
@@ -24,7 +25,6 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
       deposit!: 4,
       put_quotes!: 2,
       put_rate!: 3,
-      security_transfer!: 6,
       sell!: 3,
       split!: 3,
       view_over!: 2
@@ -258,41 +258,59 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
   # - A transfer between two depots of one portfolio changes no contribution.
   # - In a view that sees only one of the two depots, the moved value is a
   #   boundary flow of that position, at the day's price: out of the
-  #   sending depot's view, into the receiving one's.
+  #   sending depot's view, into the receiving one's. A price the booking
+  #   states changes nothing.
   # - The two views' contributions add up to the portfolio's.
   test "a transfer between depots changes no contribution; a view sees a boundary flow (I6)" do
-    world = base_world(cash_name: "Cash A", depot_name: "Depot A")
-    other = add_depot(world.portfolio, cash_name: "Cash B", depot_name: "Depot B")
-    mover = create_security!(name: "Mover", ticker: nil)
-    deposit!(world, "2000", ~D[2025-12-01])
-    buy!(world, mover, quantity: "10", price: "100", date: ~D[2025-12-01])
+    for stated <- [nil, "90"] do
+      world = base_world(cash_name: "Cash A", depot_name: "Depot A")
+      other = add_depot(world.portfolio, cash_name: "Cash B", depot_name: "Depot B")
+      mover = create_security!(name: "Mover", ticker: nil)
+      deposit!(world, "2000", ~D[2025-12-01])
+      buy!(world, mover, quantity: "10", price: "100", date: ~D[2025-12-01])
 
-    put_quotes!(mover, [
-      {~D[2025-12-01], "100"},
-      {~D[2026-02-02], "110"},
-      {~D[2026-05-04], "120"}
-    ])
+      put_quotes!(mover, [
+        {~D[2025-12-01], "100"},
+        {~D[2026-02-02], "110"},
+        {~D[2026-05-04], "120"}
+      ])
 
-    held_still = contribution!(world)
-    security_transfer!(world, world.depot, other.depot, mover, "4", ~D[2026-03-02])
-    moved = contribution!(world)
+      held_still = contribution!(world)
 
-    assert rows(moved) == [{"Mover", "1000", "0", "0", "0", "1200", "200"}]
-    assert {moved.positions, moved.remainder} == {held_still.positions, held_still.remainder}
+      book!(world, "security_transfer", %{
+        securities_account_id: world.depot.id,
+        counter_securities_account_id: other.depot.id,
+        security_id: mover.id,
+        quantity: "4",
+        price: stated,
+        date: ~D[2026-03-02]
+      })
 
-    # 4 leave at 110 and 6 end at 120: 720 - 1000 + 440.
-    sender = view_over!([world.depot], [world.cash])
-    in_sender = contribution!(world, view: sender.id)
-    assert rows(in_sender) == [{"Mover", "1000", "-440", "0", "0", "720", "160"}]
-    assert foot(in_sender) == {"160", @no_remainder, "160"}
-    assert in_sender.view_id == sender.id
+      moved = contribution!(world)
 
-    # 4 arrive at 110 and end at 120: 480 - 440.
-    receiver = view_over!([other.depot], [])
-    in_receiver = contribution!(world, view: receiver.id)
-    assert rows(in_receiver) == [{"Mover", "0", "440", "0", "0", "480", "40"}]
-    assert held(in_receiver) == %{"Mover" => {false, true}}
-    assert foot(in_receiver) == {"40", @no_remainder, "40"}
+      assert rows(moved) == [{"Mover", "1000", "0", "0", "0", "1200", "200"}]
+      assert {moved.positions, moved.remainder} == {held_still.positions, held_still.remainder}
+
+      # 4 leave at 110 and 6 end at 120: 720 - 1000 + 440.
+      sender = view_over!([world.depot], [world.cash])
+      in_sender = contribution!(world, view: sender.id)
+
+      assert {stated, rows(in_sender)} ==
+               {stated, [{"Mover", "1000", "-440", "0", "0", "720", "160"}]}
+
+      assert foot(in_sender) == {"160", @no_remainder, "160"}
+      assert in_sender.view_id == sender.id
+
+      # 4 arrive at 110 and end at 120: 480 - 440.
+      receiver = view_over!([other.depot], [])
+      in_receiver = contribution!(world, view: receiver.id)
+
+      assert {stated, rows(in_receiver)} ==
+               {stated, [{"Mover", "0", "440", "0", "0", "480", "40"}]}
+
+      assert held(in_receiver) == %{"Mover" => {false, true}}
+      assert foot(in_receiver) == {"40", @no_remainder, "40"}
+    end
   end
 
   # User story (FR-41, ADR-0051 §10 as amended 2026-11-19 (#1472); FR-59,
