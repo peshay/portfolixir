@@ -310,30 +310,67 @@ defmodule Portfolixir.Imports.ApplierSecurityLadderTest do
       assert result.unresolved_entries == []
     end
 
-    # A row after the recorded change still books on its own security.
+    # A row after the recorded change still books on its own security, and a
+    # second name of the new ISIN, mapped alike, finds the change made.
     test "a mapping can record the file's ISIN as an ISIN change and book there",
          %{portfolio: portfolio} do
       existing = security!(isin: isin("XL", 1), wkn: "WRG111")
       other = security!(name: "Other AG", wkn: "OTH222")
-      rows = [buy(1, "X", wkn: "WRG111", isin: isin("XL", 2)), buy(2, "Other AG", wkn: "OTH222")]
-      file = file(rows)
-      mappings = %{plan(file)[isin("XL", 2)].key => {:existing, existing.id, :record_isin_change}}
+      changed = [wkn: "WRG111", isin: isin("XL", 2)]
 
-      assert {{:ok, result}, %{bookings: 2} = wrote} =
+      file =
+        file([
+          buy(1, "X", changed),
+          buy(2, "Other AG", wkn: "OTH222"),
+          buy(3, "X Holding", changed)
+        ])
+
+      %{resolutions: resolutions} = Imports.resolve_securities(file)
+      assert [first, second] = for(%{status: :needs_decision} = row <- resolutions, do: row.key)
+      choice = {:existing, existing.id, :record_isin_change}
+      mappings = %{first => choice, second => choice}
+
+      assert {{:ok, result}, %{bookings: 3} = wrote} =
                attempt_on(file, portfolio, security_mappings: mappings)
 
       refute Map.has_key?(wrote, :securities)
       assert result.unresolved_entries == []
 
       assert result.security_overrides == [
-               %{key: key_of(result), security_id: existing.id, recorded_isin_change: true}
+               %{key: first, security_id: existing.id, recorded_isin_change: true},
+               %{key: second, security_id: existing.id, recorded_isin_change: false}
              ]
 
       updated = Catalog.get_security!(existing.id)
       assert updated.isin == isin("XL", 2)
       assert [%{former_isin: former}] = Catalog.list_identifier_aliases(updated)
       assert former == isin("XL", 1)
-      assert Enum.map(booked(), & &1.security_id) == [existing.id, other.id]
+      assert Enum.map(booked(), & &1.security_id) == [existing.id, other.id, existing.id]
+    end
+
+    # User story (ADR-0029 §3):
+    # As the operator mapping a row of an old export, which carries the former
+    # ISIN of the security I choose,
+    # I want the ISIN change I ask for left out where it is recorded already,
+    # so that no old export turns the stored ISIN back.
+    test "a mapping by a security's own former ISIN leaves its stored ISIN",
+         %{portfolio: portfolio} do
+      changed = isin_changed!(security!(isin: isin("XL", 1)), isin("XL", 2))
+      security!(name: "Other AG", wkn: "OTH222")
+      file = file([buy(1, "Example AG", wkn: "OTH222", isin: isin("XL", 1))])
+      mappings = %{key(file) => {:existing, changed.id, :record_isin_change}}
+
+      assert {{:ok, result}, %{bookings: 1}} =
+               attempt_on(file, portfolio, security_mappings: mappings)
+
+      assert result.security_overrides == [
+               %{key: key(file), security_id: changed.id, recorded_isin_change: false}
+             ]
+
+      stored = Catalog.get_security!(changed.id)
+      assert stored.isin == isin("XL", 2)
+      assert [%{former_isin: former}] = Catalog.list_identifier_aliases(stored)
+      assert former == isin("XL", 1)
     end
 
     # User story:
@@ -502,8 +539,6 @@ defmodule Portfolixir.Imports.ApplierSecurityLadderTest do
       assert creation != stored.id
     end
   end
-
-  defp key_of(%{security_overrides: [%{key: key}]}), do: key
 
   # A resolution as the preview shows it: `:create`, the rung and name it is
   # matched by, or the kind of conflict and the names it lies between.
