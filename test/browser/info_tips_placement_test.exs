@@ -58,7 +58,8 @@ defmodule PortfolixirWeb.Browser.InfoTipsPlacementTest do
   #   panel lies inside the dialog's scrolling body.
   # - A heading's ⓘ near the top of the page (Snapshots at 1280 px, Risk's
   #   "Own rules" at 390 px) opens below the sticky top bar, never over it.
-  # - Each stays within the viewport's width.
+  # - Each stays within the viewport's width. A section's ⓘ stands beside its
+  #   heading, and its panel is 26 rem wide where the screen has the room.
   # - PR 2's closing act (board 06 ⑬): a section's ⓘ on its basis line
   #   (Wealth's positions at 390 px) opens under its line; with no room
   #   under the line it opens above.

@@ -1,22 +1,15 @@
 defmodule PortfolixirWeb.Components.SectionInfoTest do
   # `AppShell.section_info/1`, the section's ⓘ of board
   # `ux-design-2026-11-01-sprint22/01-i1` ① (I1, #1351): a section's method
-  # sentences leave the page and sit in one ⓘ beside its heading.
+  # sentences leave the page and sit in one ⓘ beside its heading. Where it
+  # stands and how wide it opens is measured in
+  # `test/browser/info_tips_placement_test.exs`.
   use ExUnit.Case, async: true
 
   import Phoenix.Component, only: [sigil_H: 2]
   import Phoenix.LiveViewTest
 
   alias PortfolixirWeb.AppShell
-
-  @css File.read!("priv/static/app.css")
-
-  defp rule(selector) do
-    case Regex.run(~r/(?:^|\n)#{Regex.escape(selector)} \{([^}]*)\}/, @css) do
-      [_, body] -> body
-      nil -> flunk("no rule for #{selector}")
-    end
-  end
 
   # User story (#1351, board 01 ①):
   # As the operator reading a section,
@@ -29,9 +22,6 @@ defmodule PortfolixirWeb.Components.SectionInfoTest do
   #   modifier: a summary "ⓘ" named "About this section" and one
   #   `p[role="tooltip"]` holding one method sentence per line (`<br>`
   #   between lines, none before the first).
-  # - `.section-title` keeps the heading a pure heading beside its ⓘ (a
-  #   flex row); the section's panel is 26 rem wide, still 1 rem inside a
-  #   phone screen.
   test "a section's ⓘ holds its method sentences, one per line" do
     assigns = %{}
 
@@ -61,9 +51,5 @@ defmodule PortfolixirWeb.Components.SectionInfoTest do
     # The <br> is the line break; text() joins the lines without one.
     assert panel |> LazyHTML.text() |> String.replace(~r/\s+/u, " ") |> String.trim() ==
              "Contribution = end value − start valuestart value: the close of the day before the period"
-
-    assert rule(".section-title") =~ ~r/display:\s*flex;/
-    assert rule(".metric-tooltip--section p") =~ ~r/width:\s*26rem;/
-    assert rule(".metric-tooltip--section p") =~ ~r/max-width:\s*calc\(100vw - 2rem\);/
   end
 end

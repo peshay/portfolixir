@@ -18,7 +18,35 @@ defmodule PortfolixirWeb.Browser.WealthPolishTest do
 
   alias Portfolixir.Derived.Memo
   alias Portfolixir.DerivedConfig
+  alias Portfolixir.Fx
+  alias Portfolixir.Fx.RateSync
   alias PortfolixirWeb.PreferenceCookieHelpers
+
+  # Moves the franc's rate at each sync, so the totals change, and leaves the
+  # dollar without one, so the note that offers the sync stays.
+  defmodule MovingRates do
+    @moduledoc false
+    @behaviour Portfolixir.Fx.RateSync.Provider
+
+    @impl true
+    def id, do: :fake
+
+    @impl true
+    def fetch(_opts) do
+      %{rate: rate} = Fx.latest("EUR", "CHF")
+
+      {:ok,
+       [
+         %{
+           base_currency: "EUR",
+           quote_currency: "CHF",
+           date: Portfolixir.Clock.today(),
+           rate: Decimal.mult(rate, "1.5"),
+           source: "auto"
+         }
+       ]}
+    end
+  end
 
   @moduletag :browser
   @moduletag timeout: 180_000
@@ -159,5 +187,54 @@ defmodule PortfolixirWeb.Browser.WealthPolishTest do
     seed!()
     {result, output} = run!("warm_switch", base_url)
     assert result == %{"ok" => true}, output
+  end
+
+  # User story (I1, #1351; board ux-design-2026-11-01-sprint22/01-i1 ③, pick
+  # Q1):
+  # As the operator reading a page's data notes,
+  # I want each note cut to two lines with "more" where it is cut, and what
+  # fixes it still in view,
+  # so that the notes do not fill the page while what they count stays
+  # visible.
+  #
+  # Acceptance criteria (the review seed, /portfolio):
+  # - A note shows at most two lines at 1200 px and three at 390 px; one that
+  #   holds more says "more" in its own ink, one that does not says nothing.
+  #   What fixes it stands below the text.
+  # - "more" shows the text whole and becomes "less", which cuts it again.
+  # - A note is measured anew when the fold around it opens and when its box
+  #   narrows; one left open stays open when the server redraws it.
+  # - The folded notes' line wears its severity's ground and reads "Show
+  #   details", open "Hide details".
+  test "a data note is cut where it is long, and says so", %{base_url: base_url} do
+    seed!()
+    move_rates!()
+    {result, output} = run!("note_clamp", base_url)
+    assert result == %{"ok" => true}, output
+  end
+
+  # User story (#1169, Sprint 21 γ1; board 01 ①, pick N1 B):
+  # As the operator opening Wealth,
+  # I want the total to appear at once as the figure it is, and to count
+  # only from one received figure to the next,
+  # so that no frame on my screen shows a figure the ledger never produced.
+  #
+  # Acceptance criteria (the review seed, /portfolio, an exchange-rate sync
+  # that changes the total):
+  # - The first total is drawn once, as the figure received.
+  # - After the sync it counts from the old figure to the new one, through
+  #   nothing outside the two, and ends on the figure received.
+  # - Under reduced motion the new figure stands there at once.
+  test "a total counts only between two received figures", %{base_url: base_url} do
+    seed!()
+    move_rates!()
+    {result, output} = run!("count_up", base_url)
+    assert result == %{"ok" => true}, output
+  end
+
+  defp move_rates! do
+    previous = Application.fetch_env!(:portfolixir, RateSync)
+    Application.put_env(:portfolixir, RateSync, Keyword.put(previous, :provider, MovingRates))
+    on_exit(fn -> Application.put_env(:portfolixir, RateSync, previous) end)
   end
 end

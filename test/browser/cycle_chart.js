@@ -7,7 +7,9 @@
 // ihre Teile“, and checks after each step that the page does not scroll
 // sideways, that the bar's labels stand over their controls at 390 px, that
 // the cycle labels keep a legible size, and that the privacy mode shows no
-// price. CYCLE_CHART_SHOTS=<dir> also writes a screenshot of each run.
+// price. The chain is read a moment ago, so „Jetzt lesen“ waits: in the bar
+// and in „Bearbeiten“ it looks disabled and follows the health line.
+// CYCLE_CHART_SHOTS=<dir> also writes a screenshot of each run.
 //
 // The cycle bar's labelled controls are the shared control bar
 // (`PortfolixirWeb.ControlBar.bar/1`, issue 1435), so each layout check
@@ -117,6 +119,40 @@ async function checkFonts(page, tag, viewport, privacy, errors) {
   return own;
 }
 
+// The waiting „Jetzt lesen“ in `place`: its ink and cursor, and where it
+// stands from the health line it belongs to, which is as wide as its text:
+// right behind it, or at the start of the next line where the sentence that
+// says when it is ready again leaves no room.
+async function checkRead(page, tag, place, errors) {
+  const seen = await page.evaluate((selector) => {
+    const root = document.querySelector(selector);
+    const button = root && root.querySelector("button[data-role='chain-read-now']");
+    const health = root && root.querySelector("[data-role='cycle-health']");
+    if (!button || !health) return null;
+    const probe = document.createElement("span");
+    probe.style.color = "var(--color-text-muted)";
+    document.body.appendChild(probe);
+    const muted = getComputedStyle(probe).color;
+    probe.remove();
+    const style = getComputedStyle(button);
+    const text = document.createRange();
+    text.selectNodeContents(health);
+    const [line, at] = [text.getBoundingClientRect(), button.getBoundingClientRect()];
+    return {
+      disabled: button.disabled,
+      muted: style.color === muted,
+      cursor: style.cursor,
+      spare: Math.round(health.getBoundingClientRect().right - line.right),
+      gap: Math.round(at.top < line.bottom ? at.left - line.right : at.left - line.left)
+    };
+  }, place);
+  if (!seen) errors.push(tag + ": no „Jetzt lesen“ beside a health line");
+  else {
+    if (!seen.disabled || !seen.muted || seen.cursor !== "not-allowed") errors.push(tag + ": the waiting „Jetzt lesen“ looks ready, " + JSON.stringify(seen));
+    if (seen.spare > 1 || seen.gap < 0 || seen.gap > 24) errors.push(tag + ": „Jetzt lesen“ stands apart from its health line, " + JSON.stringify(seen));
+  }
+}
+
 async function walk(browser, theme, viewport, privacy, errors) {
   const tag = theme + " " + viewport.width + (privacy ? " privacy" : "");
   const context = await browser.newContext({ viewport, locale: "de-DE" });
@@ -144,6 +180,9 @@ async function walk(browser, theme, viewport, privacy, errors) {
   if (timeline.halvings !== 4) errors.push(tag + ": expected 4 halvings, saw " + timeline.halvings);
   if (!timeline.band || timeline.band.width < 2 || timeline.band.height < 2) errors.push(tag + ": the band is not drawn");
   if (privacy && !timeline.axis.every((value) => value.includes("%"))) errors.push(tag + ": the axis is not in percent");
+  // Board 07 ⑨ item 4, on the desk.
+  const desk = viewport.width >= 1200 && !privacy;
+  if (desk) await checkRead(page, tag + " bar", "[data-role='cycle-bar']", errors);
 
   await click(page, "#cycle-line-top_top");
   await page.waitForSelector(PANEL + " g.cycle-cone[data-line='top_top']");
@@ -173,14 +212,31 @@ async function walk(browser, theme, viewport, privacy, errors) {
       if (line) line.querySelectorAll("details").forEach((d) => d.remove());
       return {
         excess: table && wrapper ? table.scrollWidth - wrapper.clientWidth : null,
+        broken: Array.from(document.querySelectorAll(panel + " .cycle-intervals-table td, " + panel + " .cycle-bands-table td.num"))
+          .filter((cell) => {
+            const text = document.createRange();
+            text.selectNodeContents(cell);
+            const tops = Array.from(text.getClientRects()).filter((r) => r.width > 0).map((r) => r.bottom);
+            return Math.max(...tops) - Math.min(...tops) > 8;
+          })
+          .map((cell) => cell.textContent.replace(/\s+/g, " ").trim()),
         basis: line && line.textContent.replace(/\s+/g, " ").trim()
       };
     }, PANEL);
     const where = tag + " " + font.name;
     if (viewport.width >= 1200 && fit.excess > 1) errors.push(where + ": the bands table is " + fit.excess + " px wider than its frame");
     if (!fit.basis || !/keine Prognose\.$/.test(fit.basis)) errors.push(where + ": no basis line ending „keine Prognose“ under the chart");
+    // Board 07 ⑨ item 5: a figure keeps its line, in both tables.
+    if (fit.broken.length > 0) errors.push(where + ": broken over two lines: " + fit.broken.join(", "));
   });
   if (shots) await page.screenshot({ path: path.join(shots, tag.replace(/ /g, "-") + "-bands.png"), fullPage: true });
+
+  if (desk) {
+    await click(page, "#detail-edit");
+    await page.waitForSelector("#security-dialog-form");
+    await settle(page);
+    await checkRead(page, tag + " Bearbeiten", ".halving-chain__health", errors);
+  }
 
   await leave(context);
 }

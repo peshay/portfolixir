@@ -3,22 +3,15 @@ defmodule PortfolixirWeb.Components.DataNoteFoldTest do
   # #1351): two or more attention or note items in one block fold into one
   # line with their counts, at the highest folded severity. Problems and
   # notes that name rows left out of a total are never passed to it (Q1,
-  # correction 1); the page decides which notes fold.
+  # correction 1); the page decides which notes fold. Here is the markup;
+  # what the open line reads is measured in
+  # `test/browser/wealth_polish_test.exs`.
   use ExUnit.Case, async: true
 
   import Phoenix.Component, only: [sigil_H: 2]
   import Phoenix.LiveViewTest
 
   alias PortfolixirWeb.AppShell
-
-  @css File.read!("priv/static/app.css")
-
-  defp rule(selector) do
-    case Regex.run(~r/(?:^|\n)#{Regex.escape(selector)} \{([^}]*)\}/, @css) do
-      [_, body] -> body
-      nil -> flunk("no rule for #{selector}")
-    end
-  end
 
   defp query(html, selector), do: html |> LazyHTML.from_fragment() |> LazyHTML.query(selector)
 
@@ -53,7 +46,9 @@ defmodule PortfolixirWeb.Components.DataNoteFoldTest do
   #   (aria-hidden) and word; the notes sit in `.data-note-group__body`.
   # - Notes only: the group is `--note` and the count reads "2 Notes".
   # - One item does not fold: the note renders on its own.
-  # - The stylesheet draws the fold line in the attention note's tokens.
+  # - The toggle carries the label of an open fold for the stylesheet
+  #   (`data-hide`), "Hide details" in English and „Details ausblenden“ in
+  #   German.
   test "two or more notes fold into one line with their counts" do
     html = fold(1, 1)
 
@@ -92,39 +87,12 @@ defmodule PortfolixirWeb.Components.DataNoteFoldTest do
     assert Enum.empty?(query(single, "details"))
     assert Enum.count(query(single, ".data-note--attention")) == 1
 
-    assert rule(".data-note-group--attention") =~ ~r/background:\s*var\(--color-warning-soft\);/
-    assert rule(".data-note-group > summary") =~ ~r/list-style:\s*none;/
+    assert open_label(fold(1, 1)) == ["Hide details"]
+
+    assert Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn -> open_label(fold(1, 1)) end) ==
+             ["Details ausblenden"]
   end
 
-  # User story (#1351 closing act, S3):
-  # As the operator who opened a fold of notes,
-  # I want its line to read "— Hide details" while it is open,
-  # so that the line says what a tap on it does now.
-  #
-  # Acceptance criteria:
-  # - The toggle carries the open label for the stylesheet,
-  #   `data-hide="Hide details"` (German „Details ausblenden“), beside its
-  #   "Show details" span; no script is needed.
-  # - The stylesheet hides "Show details" under `[open]` and writes the
-  #   open label in its place.
-  test "an open fold reads Hide details" do
-    html = fold(1, 1)
-
-    toggle = query(html, "summary .data-note-group__toggle[data-hide='Hide details']")
-    assert Enum.count(toggle) == 1
-    assert squish(LazyHTML.query(toggle, ".data-note-group__show")) == "Show details"
-
-    assert rule(".data-note-group[open] .data-note-group__show") =~ ~r/display:\s*none;/
-
-    assert rule(".data-note-group[open] .data-note-group__toggle::after") =~
-             ~r/content:\s*attr\(data-hide\);/
-
-    Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn ->
-      de = fold(1, 1)
-
-      assert Enum.count(
-               query(de, "summary .data-note-group__toggle[data-hide='Details ausblenden']")
-             ) == 1
-    end)
-  end
+  defp open_label(html),
+    do: html |> query("summary .data-note-group__toggle") |> LazyHTML.attribute("data-hide")
 end

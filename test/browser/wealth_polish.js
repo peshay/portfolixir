@@ -17,6 +17,11 @@
 // - `warm_switch` (I34 step 2, Sprint 31 P2): a switch to a period whose
 //   stack the memo holds draws the chart without the "computing"
 //   skeleton; a switch to one it does not hold still shows it.
+// - `note_clamp` (I1, #1351): a data note is cut to two lines, three on a
+//   phone, says "more" only where it is cut and stays as the operator left
+//   it.
+// - `count_up` (#1169): a figure counts from one received value to the next,
+//   never up to its first one and never under reduced motion.
 //
 // Prints one JSON object on stdout: {"ok": true} or {"ok": false, "error":
 // "..."}; the exit status is 0 either way unless the browser itself fails.
@@ -324,7 +329,213 @@ async function warmSwitch(browser) {
   if (errors.length > 0) throw new Error(errors.join("; "));
 }
 
-const CASES = { holdings, stack_gutter: stackGutter, touch_tooltip: touchTooltip, warm_switch: warmSwitch };
+const QUALITY = "#portfolio-data-quality";
+const SYNC = QUALITY + " button[phx-click='sync_rates']";
+
+// The clamped notes in view: the lines each shows and holds, its "more"
+// button, and whether what fixes it stands in view under the text.
+function measureNotes(page) {
+  return page.evaluate(() =>
+    Array.from(document.querySelectorAll(".data-note--clamped"))
+      .filter((note) => note.getClientRects().length > 0)
+      .map((note) => {
+        const text = note.querySelector(".data-note__text");
+        const more = note.querySelector(".data-note__more");
+        const actions = note.querySelector(".data-note__actions");
+        const line = parseFloat(getComputedStyle(text).lineHeight);
+        const shown = more.getClientRects().length > 0;
+        return {
+          id: note.id,
+          lines: Math.round(text.clientHeight / line),
+          whole: Math.round(text.scrollHeight / line),
+          more: shown && more.textContent.trim(),
+          expanded: more.getAttribute("aria-expanded"),
+          inks: [getComputedStyle(note).color, getComputedStyle(more).color],
+          remedy:
+            !actions ||
+            (actions.getBoundingClientRect().top >= text.getBoundingClientRect().bottom &&
+              actions.getBoundingClientRect().bottom <= note.getBoundingClientRect().bottom)
+        };
+      })
+  );
+}
+
+// The folded notes' line: what its toggle reads, and whether it stands on its
+// severity's ground without the browser's own marker.
+function measureFold(page) {
+  return page.$eval(QUALITY + " .data-note-group", (group) => {
+    const summary = group.querySelector("summary");
+    const toggle = summary.querySelector(".data-note-group__toggle");
+    const show = toggle.querySelector(".data-note-group__show");
+    const after = getComputedStyle(toggle, "::after").content;
+    const probe = document.createElement("span");
+    const attention = group.classList.contains("data-note-group--attention");
+    probe.style.backgroundColor = attention ? "var(--color-warning-soft)" : "var(--color-bg-muted)";
+    document.body.appendChild(probe);
+    const ground = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return {
+      reads: (show.getClientRects().length > 0 ? show.textContent.trim() : "") + (after === "none" ? "" : after.replace(/"/g, "")),
+      ground: getComputedStyle(group).backgroundColor === ground,
+      marker: getComputedStyle(summary).listStyleType
+    };
+  });
+}
+
+// Each note against its limit: what is longer is cut there and says "more",
+// what is not is whole and says nothing.
+function expectNotes(errors, label, notes, limit) {
+  if (notes.length === 0) errors.push(label + "no clamped note in view");
+  for (const note of notes) {
+    const at = label + note.id + " ";
+    const cut = note.whole > limit;
+    if (note.lines !== Math.min(note.whole, limit)) errors.push(at + "shows " + note.lines + " of " + note.whole + " lines");
+    if (note.more !== (cut && "more")) errors.push(at + (cut ? "is cut and says " + note.more : "is whole and says " + note.more));
+    if (cut && note.inks[0] !== note.inks[1]) errors.push(at + "says more in " + note.inks[1] + ", not in its ink " + note.inks[0]);
+    if (!note.remedy) errors.push(at + "hides what fixes it");
+  }
+}
+
+// The page asks the test's provider, which moves the rate it stores.
+async function syncRates(page) {
+  await page.click(SYNC);
+  await page.waitForSelector("[data-role='fx-sync-result']");
+  await settle(page);
+}
+
+// The window at another width, once the menu has slid to its place there and
+// the notes beside it have their box.
+async function resize(page, width) {
+  await page.setViewportSize({ width, height: 900 });
+  await page.evaluate(async () => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const sliding = document.getAnimations().filter((a) => a instanceof CSSTransition);
+    await Promise.all(sliding.map((a) => a.finished.catch(() => {})));
+  });
+  await settle(page);
+}
+
+async function noteClamp(browser) {
+  const errors = [];
+  for (const [width, limit] of [
+    [1200, 2],
+    [390, 3]
+  ]) {
+    const ctx = await context(browser, width, "en");
+    const page = await ctx.newPage();
+    await open(page, "/portfolio");
+    const label = width + " px: ";
+    // A folded note has no box until its fold opens; it is measured then.
+    const closed = await measureFold(page);
+    await page.click(QUALITY + " .data-note-group > summary");
+    await settle(page);
+    const fold = await measureFold(page);
+    if (closed.reads !== "Show details" || fold.reads !== "Hide details") errors.push(label + "the fold reads " + closed.reads + ", open " + fold.reads);
+    if (!fold.ground || fold.marker !== "none") errors.push(label + "the fold is drawn as " + JSON.stringify(fold));
+    const notes = await measureNotes(page);
+    console.error(label + JSON.stringify(notes));
+    expectNotes(errors, label, notes, limit);
+    if (width === 1200 && notes.every((note) => note.whole > limit)) errors.push(label + "every note is cut");
+
+    const cut = notes.find((note) => note.whole > limit);
+    if (!cut) {
+      errors.push(label + "no note is cut");
+    } else {
+      const toggle = async () => {
+        await page.click("#" + cut.id + " .data-note__more");
+        await settle(page);
+        return (await measureNotes(page)).find((note) => note.id === cut.id);
+      };
+      const open = await toggle();
+      if (open.lines <= limit || open.lines !== open.whole || open.more !== "less" || open.expanded !== "true") errors.push(label + "more shows " + JSON.stringify(open));
+      const shut = await toggle();
+      if (shut.lines !== limit || shut.more !== "more" || shut.expanded !== "false") errors.push(label + "less shows " + JSON.stringify(shut));
+    }
+
+    if (width === 1200) {
+      // The box narrows without a reload: what no longer fits says so.
+      await resize(page, 700);
+      const narrow = await measureNotes(page);
+      expectNotes(errors, "narrowed to 700 px: ", narrow, limit);
+      if (narrow.filter((note) => note.more).length <= notes.filter((note) => note.more).length) errors.push("no further note is cut at 700 px");
+
+      // The server redraws an open note (its button says how the sync went):
+      // it stays open.
+      const holder = await page.$eval(SYNC, (el) => el.closest(".data-note").id);
+      await resize(page, 420);
+      await page.click("#" + holder + " .data-note__more");
+      await syncRates(page);
+      const after = (await measureNotes(page)).find((note) => note.id === holder);
+      if (!after || after.more !== "less" || after.lines !== after.whole) errors.push("the open note is redrawn as " + JSON.stringify(after));
+    }
+    await leave(ctx);
+  }
+  if (errors.length > 0) throw new Error(errors.slice(0, 12).join("; "));
+}
+
+const TOTAL = "#count-kpi-total";
+
+function amount(text) {
+  return parseFloat(text.replace(/[^0-9.-]/g, ""));
+}
+
+async function countUp(browser) {
+  const errors = [];
+  for (const motion of ["no-preference", "reduce"]) {
+    const ctx = await context(browser, 1200, "en", { reducedMotion: motion });
+    const page = await ctx.newPage();
+    // Every text the total's digits ever hold, from its first frame on.
+    await page.addInitScript((total) => {
+      window.__digits = [];
+      window.__counted = 0;
+      const note = () => {
+        const digits = document.querySelector(total + " [data-count-digits]");
+        const text = digits && digits.textContent;
+        if (!text || text === window.__digits[window.__digits.length - 1]) return;
+        window.__digits.push(text);
+        window.__counted = performance.now();
+      };
+      new MutationObserver(note).observe(document, { subtree: true, childList: true, characterData: true });
+    }, TOTAL);
+    await open(page, "/portfolio");
+    await page.waitForSelector(TOTAL);
+    const digits = () => page.evaluate(() => window.__digits);
+    const received = () => page.$eval(TOTAL, (el) => parseFloat(el.getAttribute("data-count-to")));
+
+    const label = "motion " + motion + ": ";
+    const first = await digits();
+    const from = await received();
+    if (first.length !== 1 || Math.abs(amount(first[0]) - from) > 0.005) errors.push(label + "the first total was drawn as " + first.slice(0, 4).join(", "));
+
+    await syncRates(page);
+    // The count is over once the digits have stood still for a second.
+    await page.waitForFunction(
+      ([total, old]) => parseFloat(document.querySelector(total).getAttribute("data-count-to")) !== old && performance.now() - window.__counted > 1000,
+      [TOTAL, from]
+    );
+    const to = await received();
+    const counted = (await digits()).slice(1).map(amount);
+    console.error(label + JSON.stringify({ from, to, frames: counted.length }));
+    if (Math.abs(counted[counted.length - 1] - to) > 0.005) errors.push(label + "the count ended at " + counted[counted.length - 1] + ", not at " + to);
+    // The server's digits stand for the frame before the first counted one.
+    const between = counted.filter((value) => Math.abs(value - to) > 0.005);
+    if (motion === "reduce" && between.length > 0) errors.push(label + "the total counted through " + between.length + " figures");
+    if (motion !== "reduce" && between.length < 3) errors.push(label + "the total did not count");
+    const [low, high] = [Math.min(from, to) - 0.005, Math.max(from, to) + 0.005];
+    for (const value of between) if (value < low || value > high) errors.push(label + value + " is no figure between " + from + " and " + to);
+    await leave(ctx);
+  }
+  if (errors.length > 0) throw new Error(errors.slice(0, 12).join("; "));
+}
+
+const CASES = {
+  holdings,
+  stack_gutter: stackGutter,
+  touch_tooltip: touchTooltip,
+  warm_switch: warmSwitch,
+  note_clamp: noteClamp,
+  count_up: countUp
+};
 
 (async () => {
   const browser = await launchChromium();

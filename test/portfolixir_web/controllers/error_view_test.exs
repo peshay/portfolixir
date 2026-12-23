@@ -166,7 +166,8 @@ defmodule PortfolixirWeb.ErrorViewTest do
   # - The HTML error body is a document in the page's language that declares
   #   both colour schemes and loads the app's stylesheet, whose theme tokens
   #   give it its background, text colour and font; the status line is one
-  #   element on the page's side gutter, and nothing else is added.
+  #   element, and nothing else is added (its gutter is measured in
+  #   `test/browser/control_states_test.exs`).
   # - It applies the operator's stored light, dark and accent choice through
   #   a script the page's policy admits: served by the instance without a
   #   session, never inline, and the very code the root layout runs inline.
@@ -189,9 +190,6 @@ defmodule PortfolixirWeb.ErrorViewTest do
       assert Floki.find(doc, "script:not([src])") == []
       assert doc |> Floki.find("title") |> Floki.text() == "403 · Zugriff verweigert"
       assert [_one] = Floki.find(doc, ~s(body > .error-page[data-role="error-status"]))
-
-      css = File.read!("priv/static/app.css")
-      assert css =~ ~r/\.error-page\s*\{[^}]*padding:\s*var\(--space-4\)/
     end
 
     test "the theme script is served without a session and is the root layout's own", %{
