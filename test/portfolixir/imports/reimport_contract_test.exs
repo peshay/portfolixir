@@ -1,479 +1,382 @@
 defmodule Portfolixir.Imports.ReimportContractTest do
-  # ADR-0050 §2–§6 and the §16 invariants of its importer half (L2, #884;
-  # risk-tier: import idempotency, ADR-0036). Each describe block names the
-  # invariant it pins. Written before the applier changed, so each shows red
-  # against the resolve-then-hash order, the up-front account creation, the
-  # whole-import rollback on an internal transfer and the unscoped in-run key.
-  #
-  # The exports are synthetic Portfolio Performance JSON; every name, amount
-  # and identifier is invented.
-  #
-  # async: false — the applier's after-commit enrichment runs in a task that
-  # needs the shared sandbox connection.
-  use Portfolixir.DataCase, async: false
+  # ADR-0050 §2 to §6 and the §16 invariants of its importer half (L2, #884;
+  # risk-tier: import idempotency, ADR-0036): what importing again skips,
+  # counts and creates. The exports are synthetic; every name, amount and
+  # identifier is invented.
+  use Portfolixir.DataCase, async: true
+
+  import Portfolixir.DatabaseProbe, only: [capture_queries: 1, fingerprint: 0]
+  import Portfolixir.PPExport
+
+  import Portfolixir.WorldFixtures,
+    only: [base_world: 1, cash!: 2, create_security!: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Catalog
   alias Portfolixir.Imports
   alias Portfolixir.Imports.Applier.Result
-  alias Portfolixir.Imports.Mapping
+  alias Portfolixir.Imports.Preview
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Lifecycle
   alias Portfolixir.Portfolios
-
-  @fund %{
-    "name" => "Example Fund",
-    "isin" => "DE000EXMPL17",
-    "wkn" => "EXF001",
-    "currency" => "EUR"
-  }
+  alias Portfolixir.Portfolios.CashAccount
 
   setup do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{
-        name: "Import target",
-        base_currency_code: "EUR"
-      })
+    %{portfolio: portfolio!("Import target")}
+  end
 
-    %{portfolio: portfolio}
+  # --- the exports ----------------------------------------------------------------
+
+  defp fund, do: eur(%{"name" => "Contract Fund", "isin" => isin("XC", 1), "wkn" => "CTR001"})
+
+  defp eur(security), do: Map.put(security, "currency", "EUR")
+
+  # Four rows: "Giro", "Savings", "Depot" and the fund.
+  defp household do
+    [
+      deposit("Giro", "1000.00", "2025-01-02"),
+      buy(fund()),
+      transfer("Giro", "Savings", "200.00"),
+      interest("Savings", "1.25", "2025-03-31")
+    ]
+  end
+
+  defp buy(security, date \\ "2025-01-10", accounts \\ {"Depot", "Giro"}),
+    do: purchase(accounts, security, {"5", "500.00"}, date, %{"time" => "10:00"})
+
+  defp transfer(from, to, amount) do
+    deposit(from, amount, "2025-02-01", %{"type" => "CASH_TRANSFER", "otherAccount" => to})
+  end
+
+  # A tax of nothing, which no import books.
+  defp nothing(account, fields \\ %{}),
+    do: deposit(account, "0", "2025-05-02", Map.put(fields, "type", "TAX"))
+
+  defp export(rows), do: parse!(json(rows))
+
+  # --- what a result and a count say ------------------------------------------------
+
+  defp layers(%Result{duplicate_entries: rows}), do: Enum.map(rows, &{&1.row, &1.layer})
+
+  # The preview's counts by layer: `counted` names the layers above zero.
+  defp count(counted) do
+    none = [:hash, :retired, :unimportable, :economics, :internal_transfer, :held_back, :new]
+    Map.merge(Map.new(none, &{&1, 0}), Map.new(counted))
   end
 
   describe "a held or retired hash triggers no resolution, creation or insert (§3, §16 inv 2 and 3)" do
     # User story:
     # As the operator re-importing an export I already imported,
-    # I want every row the database already holds to be recognised before
-    # anything is resolved or created,
+    # I want every row the database already holds recognised before anything
+    # is resolved or created,
     # so that a re-import after a rename, a deleted account or a changed
     # security creates nothing and books nothing.
     #
     # Acceptance criteria:
-    # - A byte-identical re-import whose mapping says "create" for every
-    #   account creates no cash account, no depot, no security and no
-    #   transaction; every row is reported as a duplicate with layer `hash`.
-    # - The result counts the already-imported rows per layer.
-    # - A bucket tag given with such an import creates no bucket.
-    test "a byte-identical re-import creates nothing, even where the mapping says create" do
-      preview = parse!(household())
+    # - An export imported again, its mapping asking for a new account under
+    #   every name and for a bucket tag, creates nothing, no bucket either,
+    #   and reports every row as a duplicate on layer `hash`.
+    test "importing the same export again creates nothing, whatever the mapping says" do
+      preview = export(household())
 
-      assert {:ok, %Result{created_transactions: 4}} =
-               Imports.apply(preview, create_everything(preview))
+      # Nothing is stored yet, so the page prefills "+ Create new" for every name.
+      create = prefilled(preview)
 
-      counts = counts()
+      assert {{:ok, _first}, %{cash_accounts: 2, depots: 1, securities: 1, bookings: 4}} =
+               attempt(preview, create)
 
-      assert {:ok, %Result{} = again} =
-               Imports.apply(parse!(household()), create_everything(preview, "PP Import"))
+      {{:ok, again}, written} = attempt(preview, Map.put(create, :bucket_tag, "Contract import"))
 
-      assert again.created_transactions == 0
-      assert again.created_cash_accounts == 0
-      assert again.created_securities_accounts == 0
-      assert again.created_securities == 0
-      assert again.created_cash_account_ids == []
-      assert again.created_securities_account_ids == []
-      assert counts() == counts
+      assert written == %{}
       assert Buckets.list_buckets() == []
+      assert layers(again) == for(row <- 1..4, do: {row, :hash})
 
-      assert again.already_imported == %{hash: 4, retired: 0, economics: 0}
-
-      assert Enum.map(again.duplicate_entries, &{&1.row, &1.layer}) ==
-               Enum.map(1..4, &{&1, :hash})
+      # Nothing else is reported, and no count is off zero.
+      assert again == %Result{
+               skipped_duplicates: 4,
+               already_imported: %{hash: 4, retired: 0, economics: 0},
+               duplicate_entries: again.duplicate_entries
+             }
     end
 
     # User story:
     # As the operator whose export names a security the catalog can no
     # longer resolve on its own,
-    # I want the rows I already imported to be skipped before the identity
-    # ladder runs,
+    # I want the rows I already imported skipped before the identity ladder
+    # runs,
     # so that an ambiguity or a changed identity that arose since the first
     # import neither blocks the re-import nor creates a duplicate security.
     #
     # Acceptance criteria:
-    # - With the security's identifiers changed so that the ladder would create
-    #   a new one, a re-import creates no security.
+    # - With the security's identifiers changed so that the ladder would
+    #   create a new one, a re-import creates none.
     # - With two other securities sharing the file's WKN, a re-import reports
-    #   no unresolved entry and no divergence from an empty approved baseline.
-    test "a hash hit never reaches the security ladder" do
-      ref = Map.delete(@fund, "isin")
-      rows = [purchase(1, security: ref)]
-      preview = parse!(rows)
-
-      assert {:ok, %Result{created_transactions: 1, created_securities: 1}} =
-               Imports.apply(preview, create_everything(preview))
-
+    #   no unresolved row and no divergence from an empty approved baseline.
+    test "a hash hit never reaches the security ladder", %{portfolio: portfolio} do
+      preview = export([buy(Map.delete(fund(), "isin"))])
+      apply!(preview, portfolio)
       [imported] = Catalog.list_securities()
 
       {:ok, _} =
-        Catalog.update_security(Actor.owner_ui(), imported, %{name: "Renamed", wkn: "EXF999"})
+        Catalog.update_security(Actor.owner_ui(), imported, %{name: "Renamed", wkn: "CTR999"})
 
-      assert {:ok, %Result{} = changed} = Imports.apply(parse!(rows), prefilled_mapping(preview))
-
-      assert changed.created_securities == 0
-      assert changed.created_transactions == 0
+      {{:ok, changed}, written} = attempt(preview, prefilled(preview))
+      assert {written, layers(changed)} == {%{}, [{1, :hash}]}
       assert changed.resolved_security_ids == []
-      assert [%{row: 1, layer: :hash}] = changed.duplicate_entries
-      assert Catalog.count_securities() == 1
 
-      _twin_a = security!(%{name: "Twin A", wkn: "EXF001"})
-      _twin_b = security!(%{name: "Twin B", wkn: "EXF001"})
+      for name <- ["Twin A", "Twin B"] do
+        {:ok, _} =
+          Catalog.create_security(Actor.owner_ui(), %{
+            name: name,
+            wkn: "CTR001",
+            currency_code: "EUR"
+          })
+      end
 
-      assert {:ok, %Result{} = ambiguous} =
-               Imports.apply(
-                 parse!(rows),
-                 Map.put(prefilled_mapping(preview), :approved_resolutions, %{})
-               )
-
+      none_approved = Map.put(prefilled(preview), :approved_resolutions, %{})
+      {{:ok, ambiguous}, written} = attempt(preview, none_approved)
+      assert {written, layers(ambiguous)} == {%{}, [{1, :hash}]}
       assert ambiguous.unresolved_entries == []
-      assert ambiguous.created_securities == 0
-      assert [%{row: 1, layer: :hash}] = ambiguous.duplicate_entries
-      assert Catalog.count_securities() == 3
     end
 
     # User story:
     # As the operator who merged an obsolete account into its successor,
-    # I want a row the merge removed to be recognised by its retired hash,
+    # I want a row the merge removed recognised by its retired hash,
     # so that re-importing the export that still names the obsolete account
     # neither re-creates that account nor books the row, and never fails.
-    #
-    # Acceptance criteria:
-    # - A re-import whose only row carries a retired hash reports it as a
-    #   duplicate with layer `retired`, and creates no account for its names.
-    # - The result counts it under `retired`.
-    test "a retired hash is a reported skip that creates no zombie account", %{
-      portfolio: portfolio
-    } do
-      rows = [transfer(1, "Savings (old)", "Savings", "250.00")]
-      preview = parse!(rows)
-
-      assert {:ok, %Result{created_transactions: 1}} =
-               Imports.apply(preview, create_everything(preview))
+    test "a retired hash is a reported skip that creates no account", %{portfolio: portfolio} do
+      preview = export([transfer("Savings (old)", "Savings", "250.00")])
+      apply!(preview, portfolio)
 
       # What a merge of "Savings (old)" into "Savings" leaves behind (§5, §7
-      # step 2, §11): the internal transfer deleted with its hash retired, and
-      # the emptied source deleted.
-      [transfer] = Repo.all(from(t in Transaction, where: t.type == "cash_transfer"))
-      old = Enum.find(Portfolios.list_cash_accounts(), &(&1.name == "Savings (old)"))
-      retire_as_merge!(portfolio, transfer, old.id)
+      # step 2, §11): the transfer between them deleted with its hash retired,
+      # and the emptied source deleted.
+      old = Repo.get_by!(CashAccount, name: "Savings (old)")
+      retire_as_merge!(portfolio, Repo.one!(Transaction), old.id)
       {:ok, _} = Portfolios.delete_cash_account(Actor.owner_ui(), old)
 
-      preview = parse!(rows)
-      assert {:ok, %Result{} = result} = Imports.apply(preview, prefilled_mapping(preview))
+      {{:ok, result}, written} = attempt(preview, prefilled(preview))
 
-      assert result.created_transactions == 0
-      assert result.created_cash_accounts == 0
-      assert [%{row: 1, layer: :retired}] = result.duplicate_entries
+      assert {written, layers(result)} == {%{}, [{1, :retired}]}
       assert result.already_imported == %{hash: 0, retired: 1, economics: 0}
-      assert Enum.map(Portfolios.list_cash_accounts(), & &1.name) == ["Savings"]
-      refute Repo.exists?(from(t in Transaction, where: t.import_hash == ^transfer.import_hash))
     end
   end
 
-  describe "preview decisions run from the mapping at apply start (§3, §16 inv 2)" do
-    # User story:
-    # As the operator who remaps a security in the preview and records the
-    # file's ISIN as an ISIN change,
-    # I want that decision to take effect even when every row of that
-    # security is already imported,
-    # so that the change I confirmed is not silently dropped by the
-    # duplicate check.
-    #
-    # Acceptance criteria:
-    # - A re-import whose rows are all hash hits still records the ISIN change
-    #   the mapping asks for, and reports the override.
-    test "an ISIN-change override takes effect when all its rows are hash hits" do
-      existing = security!(%{name: "Example Fund", isin: "DE000OLD0006"})
-      new_identity = Map.put(@fund, "isin", "DE000NEW0003")
+  # User story (§3, §16 inv 2):
+  # As the operator who remaps a security in the preview and records the
+  # file's ISIN as an ISIN change,
+  # I want that decision to take effect even when every row of that security
+  # is already imported,
+  # so that the change I confirmed is not silently dropped by the duplicate
+  # check.
+  test "a recorded ISIN change takes effect when all its rows are hash hits" do
+    [old, new] = [isin("XC", 2), isin("XC", 3)]
+    stored = create_security!(name: "Contract Fund", ticker: nil, isin: old)
+    file = export(for date <- ["2025-01-10", "2025-01-17"], do: buy(changed_isin(new), date))
+    [%{key: key}] = Imports.resolve_securities(file).resolutions
 
-      rows = [
-        purchase(1, security: new_identity),
-        purchase(2, security: new_identity, date: "2025-01-17")
-      ]
+    onto = fn choice -> Map.put(prefilled(file), :security_mappings, %{key => choice}) end
 
-      preview = parse!(rows)
-      key = security_key(preview)
+    # The first import remapped the rows without recording the change.
+    assert {{:ok, _}, %{bookings: 2}} = attempt(file, onto.({:existing, stored.id}))
+    assert Repo.reload!(stored).isin == old
 
-      # The first import remapped the rows without recording the change.
-      assert {:ok, %Result{created_transactions: 2}} =
-               Imports.apply(
-                 preview,
-                 preview
-                 |> create_everything()
-                 |> Map.put(:security_mappings, %{key => {:existing, existing.id}})
-               )
+    {{:ok, result}, written} = attempt(file, onto.({:existing, stored.id, :record_isin_change}))
 
-      assert {:ok, %Result{} = result} =
-               Imports.apply(
-                 parse!(rows),
-                 preview
-                 |> prefilled_mapping()
-                 |> Map.put(:security_mappings, %{
-                   key => {:existing, existing.id, :record_isin_change}
-                 })
-               )
+    assert {written, layers(result)} == {%{}, [{1, :hash}, {2, :hash}]}
 
-      assert result.created_transactions == 0
-      assert result.already_imported == %{hash: 2, retired: 0, economics: 0}
-
-      assert [%{security_id: id, recorded_isin_change: true}] = result.security_overrides
-      assert id == existing.id
-
-      updated = Catalog.get_security!(existing.id)
-      assert updated.isin == "DE000NEW0003"
-      assert [%{former_isin: "DE000OLD0006"}] = Catalog.list_identifier_aliases(updated)
-    end
+    assert [%{security_id: id, recorded_isin_change: true}] = result.security_overrides
+    assert id == stored.id
+    assert Repo.reload!(stored).isin == new
+    assert [%{former_isin: ^old}] = Catalog.list_identifier_aliases(stored)
   end
 
-  describe "accounts are created with their first inserted row (§4, §16 inv 3)" do
-    # User story:
-    # As the operator importing a file that names a new account beside ones I
-    # already imported,
-    # I want exactly the accounts that receive a new booking to be created and
-    # tagged,
-    # so that a "create" choice whose rows are all skipped leaves no empty
-    # account and no stray tag behind.
-    #
-    # Acceptance criteria:
-    # - Of three create-mapped names, only the one with a new row is created,
-    #   once, and only it carries the import's bucket tag.
-    # - A create-mapped account or depot whose rows are all skipped (already
-    #   imported, unimportable, or an internal transfer) is not created.
-    test "only the account with a new row is created, and only it is tagged" do
-      preview = parse!(household())
-      assert {:ok, _} = Imports.apply(preview, create_everything(preview))
+  defp changed_isin(isin), do: Map.put(fund(), "isin", isin)
 
-      grown =
-        parse!(
-          household() ++
-            [
-              deposit(5, "Holiday", "300.00", "2025-04-01"),
-              tax(6, "Ghost", "0.00"),
-              transfer(7, "Echo", "Echo", "10.00")
-            ]
-        )
+  # User story (§4, §16 inv 3):
+  # As the operator importing a file that names a new account beside ones I
+  # already imported,
+  # I want exactly the accounts that receive a new booking created and tagged,
+  # so that a "create" choice whose rows are all skipped leaves no empty
+  # account and no stray tag behind.
+  #
+  # Acceptance criteria:
+  # - A depot is created with its first row, on the cash account its rows
+  #   name.
+  # - Of the names mapped to "create" only the one with a new row is created,
+  #   once, and only it carries the import's bucket: not one whose rows are
+  #   already imported, not one whose only row books nothing, and not one
+  #   whose only row is a transfer onto itself.
+  test "an account is created with its first new row, and only then tagged" do
+    grown =
+      export(
+        household() ++
+          [
+            deposit("Holiday", "300.00", "2025-04-01"),
+            nothing("Ghost"),
+            transfer("Echo", "Echo", "10.00")
+          ]
+      )
 
-      assert {:ok, %Result{} = result} = Imports.apply(grown, create_everything(grown, "Tag"))
+    # Prefilled while nothing is stored: "+ Create new" for every name.
+    create = prefilled(grown)
 
-      assert result.created_transactions == 1
-      assert result.created_cash_accounts == 1
-      assert result.created_securities_accounts == 0
+    {{:ok, first}, written} =
+      attempt(export(household()), Map.take(create, [:cash_accounts, :depots]))
 
-      names = Enum.map(Portfolios.list_cash_accounts(), & &1.name)
-      assert Enum.sort(names) == ["Giro", "Holiday", "Savings"]
-      assert Enum.map(Portfolios.list_securities_accounts(), & &1.name) == ["Depot"]
+    assert written == %{cash_accounts: 2, depots: 1, securities: 1, bookings: 4}
+    assert {first.created_cash_accounts, first.created_securities_accounts} == {2, 1}
 
-      [bucket] = Buckets.list_buckets()
-      holiday = Enum.find(Portfolios.list_cash_accounts(), &(&1.name == "Holiday"))
-      assert result.created_cash_account_ids == [holiday.id]
-      assert Buckets.cash_account_bucket_ids(holiday.id) == [bucket.id]
+    assert [%{name: "Depot", cash_account: %{name: "Giro"}} = depot] =
+             Portfolios.list_securities_accounts()
 
-      for account <- Portfolios.list_cash_accounts(), account.id != holiday.id do
-        assert Buckets.cash_account_bucket_ids(account.id) == []
-      end
+    {{:ok, result}, written} = attempt(grown, Map.put(create, :bucket_tag, "Contract tag"))
 
-      for depot <- Portfolios.list_securities_accounts() do
-        assert Buckets.depot_default_bucket_ids(depot.id) == []
-      end
-    end
+    assert written == %{cash_accounts: 1, bookings: 1}
+    assert {result.created_cash_accounts, result.created_securities_accounts} == {1, 0}
 
-    test "a create-mapped depot is created with its first inserted row, and its cash with it" do
-      preview = parse!([purchase(1)])
-      params = create_everything(preview, "Tag")
+    assert %{"Giro" => giro, "Savings" => savings, "Holiday" => holiday} =
+             Map.new(Portfolios.list_cash_accounts(), &{&1.name, &1.id})
 
-      assert {:ok, %Result{} = result} = Imports.apply(preview, params)
+    assert result.created_cash_account_ids == [holiday]
+    assert [bucket] = Buckets.list_buckets()
 
-      assert result.created_cash_accounts == 1
-      assert result.created_securities_accounts == 1
+    assert for(id <- [giro, savings, holiday], do: Buckets.cash_account_bucket_ids(id)) ==
+             [[], [], [bucket.id]]
 
-      assert [%{name: "Depot", cash_account: %{name: "Giro"}}] =
-               Portfolios.list_securities_accounts()
-    end
+    assert Buckets.depot_default_bucket_ids(depot.id) == []
   end
 
   describe "an internal transfer is skipped and reported (§5, §16 inv 7)" do
     # User story:
-    # As the operator whose two Portfolio Performance accounts both map onto
-    # one Portfolixir account,
+    # As the operator whose two Portfolio Performance accounts, or two depots,
+    # map onto one of mine,
     # I want a transfer between them skipped and listed,
     # so that one void row never rolls back the whole import, today or at any
     # later re-import of the same export.
-    #
-    # Acceptance criteria:
-    # - A cash transfer whose legs map to one account is not inserted and is
-    #   listed in `internal_transfers` with its row, kind, date, amount and
-    #   both file names; the other rows import.
-    # - The same holds for a security transfer between two file depots mapped
-    #   onto one depot.
-    # - A re-import skips it again, still without an error.
-    test "a cash transfer whose legs map to one account is listed, never booked", %{
-      portfolio: portfolio
-    } do
-      main = cash!(portfolio, "Main account")
+    test "a transfer whose two legs map onto one account is listed, never booked, every time" do
+      world = base_world(name: "Both names on one")
+      main = {:existing, world.cash.id}
+      depot = %{target: {:existing, world.depot.id}, cash: main}
 
-      rows = [
-        deposit(1, "Giro", "100.00", "2025-01-02"),
-        transfer(2, "Giro", "Tagesgeld", "40.00")
-      ]
+      file =
+        export([
+          deposit("Giro", "1000.00", "2025-01-02"),
+          transfer("Giro", "Tagesgeld", "40.00"),
+          buy(fund(), "2025-01-10", {"Depot 1", "Giro"}),
+          %{
+            "type" => "SECURITY_TRANSFER",
+            "portfolio" => "Depot 1",
+            "otherPortfolio" => "Depot 2",
+            "date" => "2025-02-15",
+            "currency" => "EUR",
+            "amount" => num("300.00"),
+            "shares" => num("3"),
+            "security" => fund()
+          }
+        ])
 
       params = %{
-        cash_accounts: %{"Giro" => {:existing, main.id}, "Tagesgeld" => {:existing, main.id}},
-        depots: %{}
+        portfolio: {:existing, world.portfolio.id},
+        cash_accounts: %{"Giro" => main, "Tagesgeld" => main},
+        depots: %{"Depot 1" => depot, "Depot 2" => depot}
       }
 
-      assert {:ok, %Result{} = result} = Imports.apply(parse!(rows), params)
+      {{:ok, first}, written} = attempt(file, params)
+      assert written == %{securities: 1, bookings: 2}
+      assert first.skipped_duplicates == 0
 
-      assert result.created_transactions == 1
-      assert result.skipped_duplicates == 0
+      listed =
+        [:row, :kind, :date, :gross_amount, :quantity, :currency_code] ++
+          [:security_name, :pp_name, :pp_counter_name]
 
-      assert [
+      assert Enum.map(first.internal_transfers, &Map.take(&1, listed)) == [
                %{
                  row: 2,
                  kind: "cash_transfer",
                  date: ~D[2025-02-01],
-                 gross_amount: amount,
+                 gross_amount: Decimal.new("40.00"),
+                 quantity: nil,
                  currency_code: "EUR",
+                 security_name: nil,
                  pp_name: "Giro",
                  pp_counter_name: "Tagesgeld"
-               }
-             ] = result.internal_transfers
-
-      assert Decimal.equal?(amount, Decimal.new("40.00"))
-      refute Repo.exists?(from(t in Transaction, where: t.type == "cash_transfer"))
-
-      assert {:ok, %Result{} = again} = Imports.apply(parse!(rows), params)
-      assert again.created_transactions == 0
-      assert [%{row: 2}] = again.internal_transfers
-    end
-
-    test "a security transfer between two file depots mapped onto one depot is listed", %{
-      portfolio: portfolio
-    } do
-      main = cash!(portfolio, "Main account")
-
-      {:ok, depot} =
-        Portfolios.create_securities_account(Actor.owner_ui(), %{
-          portfolio_id: portfolio.id,
-          cash_account_id: main.id,
-          name: "Broker depot"
-        })
-
-      rows = [
-        purchase(1, account: "Giro", portfolio: "Depot 1"),
-        security_transfer(2, "Depot 1", "Depot 2", "3")
-      ]
-
-      params = %{
-        cash_accounts: %{"Giro" => {:existing, main.id}},
-        depots: %{
-          "Depot 1" => %{target: {:existing, depot.id}, cash: {:existing, main.id}},
-          "Depot 2" => %{target: {:existing, depot.id}, cash: {:existing, main.id}}
-        }
-      }
-
-      assert {:ok, %Result{} = result} = Imports.apply(parse!(rows), params)
-
-      assert result.created_transactions == 1
-
-      assert [
+               },
                %{
-                 row: 2,
+                 row: 4,
                  kind: "security_transfer",
-                 quantity: quantity,
-                 security_name: "Example Fund",
+                 date: ~D[2025-02-15],
+                 gross_amount: nil,
+                 quantity: Decimal.new("3"),
+                 currency_code: "EUR",
+                 security_name: "Contract Fund",
                  pp_name: "Depot 1",
                  pp_counter_name: "Depot 2"
                }
-             ] = result.internal_transfers
+             ]
 
-      assert Decimal.equal?(quantity, Decimal.new("3"))
-      refute Repo.exists?(from(t in Transaction, where: t.type == "security_transfer"))
+      {{:ok, again}, written} = attempt(file, params)
+      assert written == %{}
+      assert again.internal_transfers == first.internal_transfers
     end
 
-    test "on the name-matching path a transfer naming one account twice creates nothing", %{
-      portfolio: portfolio
-    } do
-      rows = [transfer(1, "Echo", "Echo", "10.00"), deposit(2, "Giro", "5.00", "2025-01-03")]
+    # User story:
+    # As the operator whose export carries a transfer from an account to
+    # itself,
+    # I want it listed without an account being created for it,
+    # so that the file's other rows import whatever its format.
+    test "a transfer naming one unknown account twice creates nothing, as JSON and as CSV" do
+      files = [
+        {"JSON", json([transfer("Echo", "Echo", "10.00"), deposit("Giro", "5.00", "2025-01-03")]),
+         1},
+        {"CSV",
+         csv([
+           "2025-02-01 10:00:00;Umbuchung (Ausgang);;;;40,00;;;40,00;Echo;Echo;;",
+           "2025-01-02 10:00:00;Einlage;;;;100,00;;;100,00;Giro;;;"
+         ]), 2}
+      ]
 
-      assert {:ok, %Result{} = result} =
-               Imports.apply(parse!(rows), %{portfolio_id: portfolio.id})
+      for {format, body, row} <- files do
+        portfolio = portfolio!(format)
 
-      assert result.created_transactions == 1
-      assert result.created_cash_accounts == 1
-      assert [%{row: 1, pp_name: "Echo", pp_counter_name: "Echo"}] = result.internal_transfers
-      assert Enum.map(Portfolios.list_cash_accounts(), & &1.name) == ["Giro"]
-    end
+        {{:ok, result}, written} =
+          attempt(parse!(body, "self.#{String.downcase(format)}"), %{portfolio_id: portfolio.id})
 
-    # The CSV path takes the same way: a transfer row whose Konto and
-    # Gegenkonto are one name previews without an error, and the apply skips
-    # and lists it.
-    test "a CSV transfer naming one account as Konto and Gegenkonto is listed, never booked", %{
-      portfolio: portfolio
-    } do
-      body =
-        "Datum;Typ;Wertpapier;Stück;Kurs;Betrag;Gebühren;Steuern;Gesamtpreis;Konto;Gegenkonto;Notiz;Quelle\n" <>
-          "2025-01-02 10:00:00;Einlage;;;;100,00;;;100,00;Giro;;;\n" <>
-          "2025-02-01 10:00:00;Umbuchung (Ausgang);;;;40,00;;;40,00;Giro;Giro;;\n"
+        assert {format, written} == {format, %{cash_accounts: 1, bookings: 1}}
 
-      {:ok, preview} = Imports.parse_portfolio_performance(body, filename: "synthetic.csv")
-      assert preview.errors == []
+        assert [%{row: ^row, kind: "cash_transfer", pp_name: "Echo", pp_counter_name: "Echo"}] =
+                 result.internal_transfers
 
-      assert {:ok, %Result{} = result} = Imports.apply(preview, %{portfolio_id: portfolio.id})
-
-      assert result.created_transactions == 1
-
-      assert [%{row: 3, kind: "cash_transfer", pp_name: "Giro", pp_counter_name: "Giro"}] =
-               result.internal_transfers
-
-      refute Repo.exists?(from(t in Transaction, where: t.type == "cash_transfer"))
+        assert [%{name: "Giro"}] = Portfolios.list_cash_accounts_for_portfolio(portfolio.id)
+      end
     end
   end
 
-  describe "the in-run collapse key is scoped by the file's account names (§6, §16 inv 8)" do
-    # User story:
-    # As the operator whose two Portfolio Performance accounts map onto one
-    # Portfolixir account,
-    # I want two equal same-day bookings, one from each file account, both
-    # imported,
-    # so that twin fees or twin savings plans are never silently merged into
-    # one, while one paper listed under its old and its new ISIN still
-    # collapses.
-    #
-    # Acceptance criteria:
-    # - Two fee rows with equal amount and date from different file accounts,
-    #   mapped onto one account, are both inserted and neither is collapsed.
-    # - Two rows of one booking under one file account, carrying the old and
-    #   the new ISIN of one security, collapse to one insert, reported.
-    test "twin rows from different file accounts are both inserted", %{portfolio: portfolio} do
-      main = cash!(portfolio, "Main account")
+  # User story (§6, §16 inv 8):
+  # As the operator whose two Portfolio Performance accounts map onto one of
+  # mine,
+  # I want two equal same-day bookings, one from each file account, both
+  # imported,
+  # so that twin fees or twin savings plans are never silently merged into
+  # one. (One paper listed under its old and its new ISIN still collapses:
+  # `ApplierSecurityLadderTest`.)
+  test "twin rows from different file accounts are both booked", %{portfolio: portfolio} do
+    main = {:existing, cash!(portfolio, "Main account").id}
 
-      rows = [fee(1, "Broker A", "4.90"), fee(2, "Broker B", "4.90")]
+    fees =
+      for broker <- ["Broker A", "Broker B"],
+          do: deposit(broker, "4.90", "2025-06-30", %{"type" => "FEE"})
 
-      params = %{
-        cash_accounts: %{"Broker A" => {:existing, main.id}, "Broker B" => {:existing, main.id}},
+    {{:ok, result}, written} =
+      attempt(export(fees), %{
+        cash_accounts: %{"Broker A" => main, "Broker B" => main},
         depots: %{}
-      }
+      })
 
-      assert {:ok, %Result{} = result} = Imports.apply(parse!(rows), params)
-
-      assert result.created_transactions == 2
-      assert result.collapsed_duplicates == []
-      assert Ledger.count_transactions() == 2
-    end
-
-    test "old and new ISIN of one booking under one account still collapse" do
-      security = security!(%{name: "Example Fund", isin: "DE00000000A3"})
-      {:ok, _} = Catalog.record_isin_change(Actor.owner_ui(), security, "DE00000000B1")
-
-      rows = [
-        purchase(1, security: Map.put(@fund, "isin", "DE00000000A3")),
-        purchase(2, security: Map.put(@fund, "isin", "DE00000000B1"))
-      ]
-
-      preview = parse!(rows)
-      assert {:ok, %Result{} = result} = Imports.apply(preview, create_everything(preview))
-
-      assert result.created_transactions == 1
-      assert [%{row: 2}] = result.collapsed_duplicates
-    end
+    assert written == %{bookings: 2}
+    assert result.collapsed_duplicates == []
   end
 
   describe "the already-imported counts before the apply (§3)" do
@@ -485,135 +388,97 @@ defmodule Portfolixir.Imports.ReimportContractTest do
     # row will create nothing.
     #
     # Acceptance criteria:
-    # - The read counts each row once in the total, by layer: `hash`,
-    #   `retired`, `unimportable`, `economics`, `internal_transfer` or `new`.
-    # - Per file account and depot name it counts every row naming it, on
-    #   either leg.
-    # - It writes nothing.
+    # - Each row counts once in the total, by layer.
+    # - Per file account and depot name every row naming it counts, on either
+    #   leg.
     test "counts the rows the database already holds, per layer and per name", %{
       portfolio: portfolio
     } do
-      assert Imports.reimport_counts(parse!(household())).total ==
-               %{
-                 hash: 0,
-                 retired: 0,
-                 unimportable: 0,
-                 economics: 0,
-                 internal_transfer: 0,
-                 held_back: 0,
-                 new: 4
-               }
+      assert Imports.reimport_counts(export(household())).total == count(new: 4)
 
-      preview = parse!(household())
-      assert {:ok, _} = Imports.apply(preview, create_everything(preview))
-
-      [transfer] = Repo.all(from(t in Transaction, where: t.type == "cash_transfer"))
+      apply!(export(household()), portfolio)
+      transfer = Repo.get_by!(Transaction, type: "cash_transfer")
       retire_as_merge!(portfolio, transfer, transfer.counter_cash_account_id)
 
       grown =
-        parse!(
-          household() ++ [deposit(5, "Holiday", "300.00", "2025-04-01"), tax(6, "Giro", "0")]
-        )
+        export(household() ++ [deposit("Holiday", "300.00", "2025-04-01"), nothing("Giro")])
 
-      before = counts()
       counts = Imports.reimport_counts(grown)
-      assert counts() == before
 
-      assert counts.total == %{
-               hash: 3,
-               retired: 1,
-               unimportable: 1,
-               economics: 0,
-               internal_transfer: 0,
-               held_back: 0,
-               new: 1
-             }
+      assert counts.total == count(hash: 3, retired: 1, unimportable: 1, new: 1)
 
       assert counts.cash_accounts == %{
-               "Giro" => %{
-                 hash: 2,
-                 retired: 1,
-                 unimportable: 1,
-                 economics: 0,
-                 internal_transfer: 0,
-                 held_back: 0,
-                 new: 0
-               },
-               "Savings" => %{
-                 hash: 1,
-                 retired: 1,
-                 unimportable: 0,
-                 economics: 0,
-                 internal_transfer: 0,
-                 held_back: 0,
-                 new: 0
-               },
-               "Holiday" => %{
-                 hash: 0,
-                 retired: 0,
-                 unimportable: 0,
-                 economics: 0,
-                 internal_transfer: 0,
-                 held_back: 0,
-                 new: 1
-               }
+               "Giro" => count(hash: 2, retired: 1, unimportable: 1),
+               "Savings" => count(hash: 1, retired: 1),
+               "Holiday" => count(new: 1)
              }
 
-      assert counts.depots == %{
-               "Depot" => %{
-                 hash: 1,
-                 retired: 0,
-                 unimportable: 0,
-                 economics: 0,
-                 internal_transfer: 0,
-                 held_back: 0,
-                 new: 0
-               }
-             }
+      assert counts.depots == %{"Depot" => count(hash: 1)}
+    end
+
+    # User story (#1180, Sprint 21 γ7, pick N20 A):
+    # As the operator who maps a file name onto an existing account in the
+    # preview,
+    # I want the dry run to count the file under my mapping,
+    # so that the count a row shows is what the confirm then skips and books.
+    #
+    # Acceptance criteria:
+    # - "Tagesgeld Extra" has four new rows under the prefill. Mapped onto
+    #   Tagesgeld, three are counted as already imported, by their figures,
+    #   and one interest payment as new.
+    # - The dry run writes nothing, and the apply under the same mapping skips
+    #   and books exactly the rows it counted, in total and under the name.
+    test "the dry run under the operator's mapping counts what the apply then skips and books", %{
+      portfolio: portfolio
+    } do
+      apply!(export(savings_history("Tagesgeld")), portfolio)
+      tagesgeld = Repo.get_by!(CashAccount, name: "Tagesgeld")
+
+      renamed = savings_history("Tagesgeld Extra")
+      file = export(renamed ++ [interest("Tagesgeld Extra", "1.40", "2026-03-31")])
+
+      prefilled = Imports.reimport_counts(file, portfolio_id: portfolio.id)
+      assert prefilled.cash_accounts["Tagesgeld Extra"] == count(new: 4)
+
+      mapping =
+        file
+        |> prefilled()
+        |> put_in([:cash_accounts, "Tagesgeld Extra"], {:existing, tagesgeld.id})
+
+      before = fingerprint()
+      counted = Imports.reimport_counts(file, portfolio_id: portfolio.id, mapping: mapping)
+      assert fingerprint() == before
+
+      assert counted.total == count(hash: 2, economics: 3, new: 1)
+      assert counted.cash_accounts["Tagesgeld Extra"] == count(economics: 3, new: 1)
+
+      {{:ok, result}, written} = attempt(file, mapping)
+
+      assert written == %{bookings: 1}
+      assert result.already_imported == %{hash: 2, retired: 0, economics: 3}
+      # Rows 2, 4 and 5 name the account; 1 and 3 do not.
+      assert layers(result) ==
+               [{1, :hash}, {2, :economics}, {3, :hash}, {4, :economics}, {5, :economics}]
     end
 
     # Acceptance criteria (review round):
     # - A row repeating an earlier row of the same file exactly (the same
-    #   content hash) counts `hash`, the layer that skips it at the apply
-    #   once the first copy is booked; only the first copy counts `new`.
+    #   content hash) counts `hash`, the layer that skips it at the apply once
+    #   the first copy is booked; only the first copy counts `new`.
     test "a repeat of an earlier row in the same file counts as held, as the apply skips it", %{
       portfolio: portfolio
     } do
-      rows = [
-        deposit(1, "Giro", "40.00", "2025-07-01"),
-        deposit(2, "Giro", "40.00", "2025-07-01"),
-        deposit(3, "Giro", "41.00", "2025-07-01")
-      ]
+      file =
+        export(
+          for amount <- ["40.00", "40.00", "41.00"], do: deposit("Giro", amount, "2025-07-01")
+        )
 
-      counts = Imports.reimport_counts(parse!(rows), portfolio_id: portfolio.id)
+      counts = Imports.reimport_counts(file, portfolio_id: portfolio.id)
+      assert counts.total == count(hash: 1, new: 2)
+      assert counts.cash_accounts == %{"Giro" => count(hash: 1, new: 2)}
 
-      assert counts.total == %{
-               hash: 1,
-               retired: 0,
-               unimportable: 0,
-               economics: 0,
-               internal_transfer: 0,
-               held_back: 0,
-               new: 2
-             }
-
-      assert counts.cash_accounts == %{
-               "Giro" => %{
-                 hash: 1,
-                 retired: 0,
-                 unimportable: 0,
-                 economics: 0,
-                 internal_transfer: 0,
-                 held_back: 0,
-                 new: 2
-               }
-             }
-
-      assert {:ok, %Result{} = result} =
-               Imports.apply(parse!(rows), %{portfolio_id: portfolio.id})
-
-      assert result.created_transactions == 2
-      assert Enum.map(result.duplicate_entries, &{&1.row, &1.layer}) == [{2, :hash}]
+      result = apply!(file, portfolio)
+      assert {result.created_transactions, layers(result)} == {2, [{2, :hash}]}
     end
 
     # User story (#923):
@@ -624,126 +489,82 @@ defmodule Portfolixir.Imports.ReimportContractTest do
     #
     # Acceptance criteria:
     # - Per security reference of the file, keyed as the resolution plan keys
-    #   it, every row naming it counts on the hash layers: a held hash
-    #   `hash`, a retired one `retired`, a repeat of an earlier new row of the
-    #   file `hash`, and otherwise `new` or `unimportable`.
-    # - Nothing else counts as imported there: a row the dry run would skip
-    #   by its economics stays `new` under its security, as it is
-    #   `economics` in the total.
+    #   it, every row naming it counts on the hash layers: a held hash `hash`,
+    #   a retired one `retired`, a repeat of an earlier new row of the file
+    #   `hash`, and otherwise `new` or `unimportable`.
+    # - A row the dry run would skip by its economics stays `new` under its
+    #   security, as it is `economics` in the total.
+    # - The first pass, without the dry run, counts them alike.
     test "counts each security's rows on the hash layers, keyed as the resolution plan", %{
       portfolio: portfolio
     } do
-      other = %{"name" => "Other Fund", "wkn" => "OTH001", "currency" => "EUR"}
+      other = eur(%{"name" => "Other Fund", "wkn" => "CTR002"})
+      stored = [buy(fund()), buy(fund(), "2025-01-17")]
+      apply!(export(stored), portfolio)
 
-      first = parse!([purchase(1), purchase(2, date: "2025-01-17")])
-
-      assert {:ok, %Result{created_transactions: 2}} =
-               Imports.apply(first, create_everything(first))
-
-      removed = Repo.one!(from(t in Transaction, where: t.date == ^~D[2025-01-17]))
+      removed = Repo.get_by!(Transaction, date: ~D[2025-01-17])
       retire_as_merge!(portfolio, removed, removed.cash_account_id)
 
       file =
-        parse!([
-          purchase(1),
-          purchase(2, date: "2025-01-17"),
-          # The first purchase again, in another decimal precision: no hash
-          # holds it, and its economics equal the stored booking's.
-          Map.put(purchase(3), "amount", num("500.000")),
-          purchase(4, security: other, date: "2025-02-03"),
-          purchase(5, security: other, date: "2025-02-03"),
-          # A fee of 0 under the security: unimportable at the apply. (A
-          # credit of 0 is a row error of the preview since ADR-0053 A5, so
-          # it would be no entry to count.)
-          %{
-            "type" => "FEE",
-            "account" => "Giro",
-            "date" => "2025-03-02",
-            "currency" => "EUR",
-            "amount" => num("0"),
-            "security" => other,
-            "row" => 6
-          }
-        ])
+        export(
+          stored ++
+            [
+              # The first purchase in another precision: no hash holds it, and
+              # its economics equal the stored booking's.
+              Map.put(buy(fund()), "amount", num("500.000")),
+              buy(other, "2025-02-03"),
+              buy(other, "2025-02-03"),
+              nothing("Giro", %{"security" => other})
+            ]
+        )
 
-      keys =
-        Map.new(Imports.resolve_securities(file).resolutions, &{&1.label, &1.key})
-
+      %{resolutions: resolutions} = Imports.resolve_securities(file)
+      keys = Map.new(resolutions, &{&1.label, &1.key})
       counts = Imports.reimport_counts(file, portfolio_id: portfolio.id)
 
-      assert counts.total.economics == 1
+      assert counts.total == count(hash: 2, retired: 1, economics: 1, unimportable: 1, new: 1)
 
       assert counts.securities == %{
-               keys["Example Fund"] => %{
-                 hash: 1,
-                 retired: 1,
-                 unimportable: 0,
-                 economics: 0,
-                 internal_transfer: 0,
-                 held_back: 0,
-                 new: 1
-               },
-               keys["Other Fund"] => %{
-                 hash: 1,
-                 retired: 0,
-                 unimportable: 1,
-                 economics: 0,
-                 internal_transfer: 0,
-                 held_back: 0,
-                 new: 1
-               }
+               keys["Contract Fund"] => count(hash: 1, retired: 1, new: 1),
+               keys["Other Fund"] => count(hash: 1, unimportable: 1, new: 1)
              }
 
-      # The first pass the Imports view renders at once counts them alike.
-      assert Imports.reimport_counts(file, portfolio_id: portfolio.id, dry_run: false).securities ==
-               counts.securities
+      first_pass = Imports.reimport_counts(file, portfolio_id: portfolio.id, dry_run: false)
+      assert first_pass.securities == counts.securities
     end
 
     # Acceptance criteria (#923 review round):
     # - A row repeating an earlier row's content hash counts as a hit under
-    #   its security only when that earlier row carries the same security
-    #   key. The hash names a security by its ISIN, the key by every
-    #   identifier, so a repeat whose first copy names the security with one
-    #   identifier fewer counts `new` under its own key: the apply may skip
-    #   that first copy on a later layer and then resolve the repeat.
+    #   its security only when that earlier row carries the same security key.
+    #   The hash names a security by its ISIN, the key by every identifier, so
+    #   a repeat whose first copy names the security with one identifier fewer
+    #   counts `new` under its own key: the apply may skip that first copy on a
+    #   later layer and then resolve the repeat.
     test "an in-file repeat is a hit under its security only after a copy under the same key", %{
       portfolio: portfolio
     } do
-      isin_only = Map.delete(@fund, "wkn")
+      file = export([buy(Map.delete(fund(), "wkn")), buy(fund()), buy(fund())])
 
-      file =
-        parse!([
-          purchase(1, security: isin_only),
-          purchase(2, security: @fund),
-          purchase(3, security: @fund)
-        ])
-
-      keys = Map.new(Imports.resolve_securities(file).resolutions, &{&1.ref.wkn, &1.key})
+      %{resolutions: resolutions} = Imports.resolve_securities(file)
+      keys = Map.new(resolutions, &{&1.ref.wkn, &1.key})
       counts = Imports.reimport_counts(file, portfolio_id: portfolio.id)
 
-      assert %{hash: 2, new: 1} = counts.total
+      assert counts.total == count(hash: 2, new: 1)
 
-      assert counts.securities == %{
-               keys[nil] => %{
-                 hash: 0,
-                 retired: 0,
-                 unimportable: 0,
-                 economics: 0,
-                 internal_transfer: 0,
-                 held_back: 0,
-                 new: 1
-               },
-               keys["EXF001"] => %{
-                 hash: 1,
-                 retired: 0,
-                 unimportable: 0,
-                 economics: 0,
-                 internal_transfer: 0,
-                 held_back: 0,
-                 new: 1
-               }
-             }
+      assert counts.securities ==
+               %{keys[nil] => count(new: 1), keys["CTR001"] => count(hash: 1, new: 1)}
     end
+  end
+
+  # Five rows; three name `savings`.
+  defp savings_history(savings) do
+    [
+      deposit("Giro", "2000.00", "2026-01-02"),
+      transfer("Giro", savings, "500.00"),
+      buy(fund(), "2026-01-15"),
+      interest(savings, "1.25", "2026-01-31"),
+      interest(savings, "1.30", "2026-02-28")
+    ]
   end
 
   describe "one history as CSV and as JSON books once (§2, ADR-0029 §2)" do
@@ -753,46 +574,30 @@ defmodule Portfolixir.Imports.ReimportContractTest do
     # so that a purchase never books twice on a second security.
     #
     # Acceptance criteria:
-    # - A purchase imported as CSV, then as JSON, and the other way round,
-    #   books once on one security: for an ordinary name, a name with
-    #   one-character words and a name with a space between every character,
-    #   whether or not the JSON row names the ISIN.
+    # - A purchase imported in one format, then in the other, books once on one
+    #   security: for an ordinary name, a name with one-character words and a
+    #   name with a space between every character, whether or not the JSON row
+    #   names the ISIN.
     # - A name with one-character words is stored as the file writes it, and
-    #   its legal form gives it its asset class.
-    for {name, read_from_json} <- [
-          {"Example Fund AG", "Example Fund AG"},
-          {"V + S AG", "V + S AG"},
-          {"B & L Brandt & Lund AG", "B & L Brandt & Lund AG"},
-          {"V e n t i s c a S . A . A c c i o n e s", "VentiscaS.A.Acciones"}
-        ],
-        {identity, isin} <- [{"no ISIN", nil}, {"its ISIN", "DE000EXMPL17"}] do
-      @tag security: %{"name" => name, "isin" => isin, "currency" => "EUR"}
-      test "#{name}: a CSV, then a JSON naming #{identity}", %{portfolio: portfolio} = ctx do
-        name = ctx.security["name"]
-        assert %Result{created_transactions: 1} = apply_auto!(parse_csv!(name), portfolio)
+    #   its legal form gives it its asset class. One with a space between every
+    #   character is joined by the JSON import; a CSV import keeps it, and
+    #   reads no legal form from it.
+    test "a purchase imported in both formats, in either order, books once" do
+      for {name, from_csv, from_json} <- both_formats(),
+          {isin, layer} <- [{nil, :hash}, {isin("XC", 4), :economics}],
+          {order, first, second, stored} <- [
+            {"CSV, then JSON", csv_purchase(name), json_purchase(name, isin), from_csv},
+            {"JSON, then CSV", json_purchase(name, isin), csv_purchase(name), from_json}
+          ] do
+        answer =
+          taken_back(fn portfolio ->
+            apply!(first, portfolio)
+            [security] = Catalog.list_securities()
+            {{security.name, security.asset_class}, redrop!(second, portfolio)}
+          end)
 
-        second = apply_auto!(parse!([purchase(1, security: ctx.security)]), portfolio)
-
-        assert %Result{created_securities: 0, created_transactions: 0} = second
-        assert [%{row: 1}] = second.duplicate_entries
-        assert [%{name: ^name}] = Catalog.list_securities()
-        assert Ledger.count_transactions() == 1
-      end
-
-      @tag security: %{"name" => name, "isin" => isin, "currency" => "EUR"}
-      test "#{name}: a JSON naming #{identity}, then a CSV", %{portfolio: portfolio} = ctx do
-        json = parse!([purchase(1, security: ctx.security)])
-        assert %Result{created_transactions: 1} = apply_auto!(json, portfolio)
-
-        assert [%{name: unquote(read_from_json), asset_class: "equity"}] =
-                 Catalog.list_securities()
-
-        second = apply_auto!(parse_csv!(ctx.security["name"]), portfolio)
-
-        assert %Result{created_securities: 0, created_transactions: 0} = second
-        assert [%{row: 2}] = second.duplicate_entries
-        assert Catalog.count_securities() == 1
-        assert Ledger.count_transactions() == 1
+        assert {name, isin, order, answer} ==
+                 {name, isin, order, {stored, %{hd(second.entries).source_row => layer}}}
       end
     end
 
@@ -804,28 +609,23 @@ defmodule Portfolixir.Imports.ReimportContractTest do
     # Acceptance criteria:
     # - A row without an ISIN is found by the name the file writes, whatever
     #   the security is called by now (§3): a CSV, then the JSON, and the
-    #   other way round.
-    # - That holds for a name with a space between every character too, which
-    #   the JSON import joins and the CSV import keeps as written.
-    for name <- ["V + S AG", "V e n t i s c a S . A . A c c i o n e s"],
-        {order, row} <- [{"a CSV, then a JSON", 1}, {"a JSON, then a CSV", 2}] do
-      test "#{name}, renamed in between: #{order} is a hash hit", %{portfolio: portfolio} do
-        csv = parse_csv!(unquote(name))
+    #   other way round; also for a name with a space between every character,
+    #   which the JSON import joins and the CSV import keeps as written.
+    test "a purchase in the other format is a hash hit after the security was renamed" do
+      for {name, _from_csv, _from_json} <- both_formats(),
+          {order, first, second} <- [
+            {"CSV, then JSON", csv_purchase(name), json_purchase(name, nil)},
+            {"JSON, then CSV", json_purchase(name, nil), csv_purchase(name)}
+          ] do
+        answer =
+          taken_back(fn portfolio ->
+            apply!(first, portfolio)
+            [security] = Catalog.list_securities()
+            {:ok, _} = Catalog.update_security(Actor.owner_ui(), security, %{name: "Renamed"})
+            redrop!(second, portfolio)
+          end)
 
-        json =
-          parse!([purchase(1, security: %{"name" => unquote(name), "currency" => "EUR"})])
-
-        {first, second} = if unquote(row) == 1, do: {csv, json}, else: {json, csv}
-
-        assert %Result{created_transactions: 1} = apply_auto!(first, portfolio)
-        [security] = Catalog.list_securities()
-        {:ok, _} = Catalog.update_security(Actor.owner_ui(), security, %{name: "Renamed"})
-
-        result = apply_auto!(second, portfolio)
-
-        assert %Result{created_securities: 0, created_transactions: 0} = result
-        assert [%{row: unquote(row), layer: :hash}] = result.duplicate_entries
-        assert Ledger.count_transactions() == 1
+        assert {name, order, answer} == {name, order, %{hd(second.entries).source_row => :hash}}
       end
     end
 
@@ -838,49 +638,38 @@ defmodule Portfolixir.Imports.ReimportContractTest do
     #
     # Acceptance criteria:
     # - The export dropped again is a hash hit on every row, the tax refund
-    #   split off its sale included.
-    # - A longer export books its new row on the stored security, and a
-    #   re-export whose time of day moved books nothing.
-    # - The preview shows the security as matched by name, and names the
-    #   file's name beside the stored one, which stays.
+    #   split off its sale included; a re-export whose time of day moved and
+    #   the CSV book nothing.
+    # - A longer export books its new row on the stored security. The preview
+    #   shows it as matched by name and names the file's name beside the
+    #   stored one, which stays.
     test "a security stored under its joined name keeps being found", %{portfolio: portfolio} do
-      ref = %{"name" => "V + S AG", "currency" => "EUR"}
+      ref = eur(%{"name" => "V + S AG"})
 
       sale =
-        purchase(2, security: ref, date: "2025-01-13")
-        |> Map.merge(%{
+        Map.merge(buy(ref, "2025-01-13"), %{
           "type" => "SALE",
           "shares" => num("1"),
           "units" => [%{"type" => "TAX", "amount" => num("-20.00")}]
         })
 
-      rows = [purchase(1, security: ref), sale]
-
-      assert %Result{created_transactions: 3} =
-               apply_auto!(joined_reading(parse!(rows)), portfolio)
-
+      kept = export([buy(ref), sale])
+      assert apply!(joined_reading(kept), portfolio).created_transactions == 3
       assert [%{id: id, name: "V+SAG"}] = Catalog.list_securities()
 
-      assert %Result{created_transactions: 0, already_imported: %{hash: 3}} =
-               apply_auto!(parse!(rows), portfolio)
+      assert redrop!(kept, portfolio) == %{1 => :hash, 2 => :hash, "2.tax_refund.1" => :hash}
 
-      grown = parse!(rows ++ [purchase(3, security: ref, date: "2025-01-17")])
-
+      grown = export([buy(ref), sale, buy(ref, "2025-01-17")])
       assert %{resolutions: [row]} = Imports.resolve_securities(grown)
       assert %{status: :matched, matched: %{security_id: ^id, tier: :name}} = row
       assert row.name_differs == "V + S AG"
 
-      assert %Result{created_transactions: 1, created_securities: 0} =
-               apply_auto!(grown, portfolio)
+      {{:ok, _result}, written} = attempt(grown, %{portfolio_id: portfolio.id})
+      assert written == %{bookings: 1}
 
-      moved = parse!([Map.put(purchase(1, security: ref), "time", "10:01")])
-
-      assert %Result{created_transactions: 0, already_imported: %{economics: 1}} =
-               apply_auto!(moved, portfolio)
-
-      assert %Result{created_transactions: 0, created_securities: 0} =
-               apply_auto!(parse_csv!("V + S AG"), portfolio)
-
+      moved = export([Map.put(buy(ref), "time", "10:01")])
+      assert redrop!(moved, portfolio) == %{1 => :economics}
+      assert Map.keys(redrop!(csv_purchase("V + S AG"), portfolio)) == [2]
       assert [%{id: ^id, name: "V+SAG"}] = Catalog.list_securities()
     end
 
@@ -898,340 +687,129 @@ defmodule Portfolixir.Imports.ReimportContractTest do
     test "two securities one name was stored as are a decision, and can be merged", %{
       portfolio: portfolio
     } do
-      ref = %{"name" => "V + S AG", "currency" => "EUR"}
-      kept = security!(%{name: "V + S AG"})
+      ref = eur(%{"name" => "V + S AG"})
+      kept = create_security!(name: "V + S AG", ticker: nil)
 
-      joined = parse!([purchase(1, security: ref)]) |> joined_reading()
-      key = security_key(joined)
+      joined = joined_reading(export([buy(ref)]))
+      [%{key: key}] = Imports.resolve_securities(joined).resolutions
 
-      assert {:ok, %Result{created_securities: 1}} =
-               Imports.apply(joined, %{
+      assert {{:ok, %{created_security_ids: [second]}}, _came} =
+               attempt(joined, %{
                  portfolio_id: portfolio.id,
                  security_mappings: %{key => :create}
                })
 
-      assert [second] = Enum.reject(Catalog.list_securities(), &(&1.id == kept.id))
-
-      grown = parse!([purchase(1, security: ref, date: "2025-01-17")])
-      assert %{resolutions: [row]} = Imports.resolve_securities(grown)
+      assert %{resolutions: [row]} = Imports.resolve_securities(export([buy(ref, "2025-01-17")]))
       assert %{status: :needs_decision, conflict: %{type: :ambiguous, tier: :name}} = row
-      assert Enum.sort(Enum.map(row.candidates, & &1.id)) == Enum.sort([kept.id, second.id])
+      assert Enum.sort(Enum.map(row.candidates, & &1.id)) == Enum.sort([kept.id, second])
 
-      assert {:ok, plan} = Lifecycle.preview_security_merge(second.id, kept.id)
+      assert {:ok, plan} = Lifecycle.preview_security_merge(second, kept.id)
       assert %{passed: true} = Enum.find(plan.guards, &(&1.code == :identity_unresolvable))
     end
   end
 
-  describe "the import takes the account-identity lock before any row lock (§4, §10)" do
-    # User story:
-    # As the operator renaming an account while an import runs,
-    # I want the import to take the account-identity lock before it books
-    # onto an existing account,
-    # so that the rename and the import queue in one order and neither ends
-    # in a deadlock.
-    #
-    # Acceptance criteria:
-    # - On both apply paths, the portfolio's account-identity lock is taken
-    #   before the first transaction is inserted, also when the first row
-    #   books onto an existing account and a later row creates one, and when
-    #   nothing is remembered.
-    test "on both apply paths the identity lock precedes the first booking", %{
-      portfolio: portfolio
-    } do
-      giro = cash!(portfolio, "Giro")
+  # A security's name as both files write it, and the name and the asset class
+  # stored from the CSV and from the JSON.
+  defp both_formats do
+    spaced = "V e n t i s c a S . A . A c c i o n e s"
 
-      auto = [
-        deposit(1, "Giro", "100.00", "2025-01-02"),
-        deposit(2, "New", "50.00", "2025-01-03")
-      ]
-
-      queries =
-        capture_queries(fn ->
-          assert {:ok, %Result{created_transactions: 2}} =
-                   Imports.apply(parse!(auto), %{portfolio_id: portfolio.id})
-        end)
-
-      assert_identity_lock_first(queries, portfolio.id)
-
-      mapped = [
-        deposit(1, "Giro", "300.00", "2025-02-02"),
-        deposit(2, "Other", "70.00", "2025-02-03")
-      ]
-
-      queries =
-        capture_queries(fn ->
-          assert {:ok, %Result{created_transactions: 2}} =
-                   Imports.apply(parse!(mapped), %{
-                     portfolio: {:existing, portfolio.id},
-                     cash_accounts: %{
-                       "Giro" => {:existing, giro.id},
-                       "Other" => {:create, "Other"}
-                     },
-                     depots: %{},
-                     remember: %{cash_accounts: %{"Giro" => false}}
-                   })
-        end)
-
-      assert_identity_lock_first(queries, portfolio.id)
-    end
+    [{spaced, {spaced, nil}, {"VentiscaS.A.Acciones", "equity"}}] ++
+      for name <- ["Example Fund AG", "V + S AG", "B & L Brandt & Lund AG"],
+          do: {name, {name, "equity"}, {name, "equity"}}
   end
 
-  defp assert_identity_lock_first(queries, portfolio_id) do
-    lock_params = [Lifecycle.AccountNames.lock_key(), portfolio_id]
+  # One purchase of a security called `name`, as each export writes it.
+  defp json_purchase(name, isin),
+    do: parse!(json([buy(eur(%{"name" => name, "isin" => isin}))]), "#{name}.json")
 
-    lock =
-      Enum.find_index(queries, fn {query, params} ->
-        query =~ "pg_advisory_xact_lock" and params == lock_params
-      end)
-
-    insert =
-      Enum.find_index(queries, fn {query, _} -> query =~ ~s(INSERT INTO "transactions") end)
-
-    assert lock, "the import never took the account-identity lock"
-    assert insert, "the import inserted no transaction"
-
-    assert lock < insert,
-           "the identity lock came after the first booking (query #{lock} > #{insert})"
+  defp csv_purchase(name) do
+    parse!(
+      csv(["2025-01-10 10:00:00;Kauf;#{name};5;100,00;500,00;;;500,00;Depot;Giro;;"]),
+      "#{name}.csv"
+    )
   end
 
-  defp capture_queries(fun) do
-    test_pid = self()
-    handler = "reimport-identity-lock-#{System.unique_integer([:positive])}"
+  # Runs `fun` with a portfolio of its own and takes back what it wrote, so
+  # that every row of a table meets the same instance. By a savepoint, since
+  # the dry run in `fun` rolls back a transaction of its own, and one inside
+  # another ends both.
+  defp taken_back(fun) do
+    query = &Repo.query!(&1, [], sandbox_subtransaction: false)
 
-    :ok =
-      :telemetry.attach(
-        handler,
-        [:portfolixir, :repo, :query],
-        fn _event, _measurements, %{query: query, params: params}, _config ->
-          if self() == test_pid, do: send(test_pid, {:query, query, params})
-        end,
-        nil
-      )
-
-    try do
-      fun.()
-    after
-      :telemetry.detach(handler)
-    end
-
-    collect_queries([])
-  end
-
-  defp collect_queries(acc) do
-    receive do
-      {:query, query, params} -> collect_queries([{query, params} | acc])
-    after
-      0 -> Enum.reverse(acc)
-    end
-  end
-
-  # --- the synthetic export ---------------------------------------------------
-
-  defp household do
-    [
-      deposit(1, "Giro", "1000.00", "2025-01-02"),
-      purchase(2),
-      transfer(3, "Giro", "Savings", "200.00"),
-      %{
-        "type" => "INTEREST",
-        "account" => "Savings",
-        "date" => "2025-03-31",
-        "currency" => "EUR",
-        "amount" => num("1.25"),
-        "row" => 4
-      }
-    ]
-  end
-
-  defp deposit(row, account, amount, date) do
-    %{
-      "type" => "DEPOSIT",
-      "account" => account,
-      "date" => date,
-      "currency" => "EUR",
-      "amount" => num(amount),
-      "row" => row
-    }
-  end
-
-  defp tax(row, account, amount) do
-    %{
-      "type" => "TAX",
-      "account" => account,
-      "date" => "2025-05-02",
-      "currency" => "EUR",
-      "amount" => num(amount),
-      "row" => row
-    }
-  end
-
-  defp fee(row, account, amount) do
-    %{
-      "type" => "FEE",
-      "account" => account,
-      "date" => "2025-06-30",
-      "currency" => "EUR",
-      "amount" => num(amount),
-      "row" => row
-    }
-  end
-
-  defp transfer(row, from, to, amount) do
-    %{
-      "type" => "CASH_TRANSFER",
-      "account" => from,
-      "otherAccount" => to,
-      "date" => "2025-02-01",
-      "currency" => "EUR",
-      "amount" => num(amount),
-      "row" => row
-    }
-  end
-
-  defp purchase(row, opts \\ []) do
-    %{
-      "type" => "PURCHASE",
-      "account" => Keyword.get(opts, :account, "Giro"),
-      "portfolio" => Keyword.get(opts, :portfolio, "Depot"),
-      "date" => Keyword.get(opts, :date, "2025-01-10"),
-      "time" => "10:00",
-      "currency" => "EUR",
-      "amount" => num("500.00"),
-      "shares" => num("5"),
-      "security" => Keyword.get(opts, :security, @fund),
-      "row" => row
-    }
-  end
-
-  defp security_transfer(row, from, to, shares) do
-    %{
-      "type" => "SECURITY_TRANSFER",
-      "portfolio" => from,
-      "otherPortfolio" => to,
-      "date" => "2025-02-15",
-      "currency" => "EUR",
-      "amount" => num("300.00"),
-      "shares" => num(shares),
-      "security" => @fund,
-      "row" => row
-    }
-  end
-
-  # A JSON number written as its literal digits, never through a float.
-  defp num(digits), do: Jason.Fragment.new(digits)
-
-  # The parser numbers rows by their position in the file; the "row" key only
-  # documents the intended position and is dropped before encoding.
-  defp parse!(rows) do
-    body =
-      Jason.encode!(%{"version" => 1, "transactions" => Enum.map(rows, &Map.delete(&1, "row"))})
-
-    {:ok, preview} = Imports.parse_portfolio_performance(body, filename: "synthetic.json")
-    preview
-  end
-
-  # `purchase/2` as the CSV export of the same history writes it.
-  defp parse_csv!(security_name) do
-    body =
-      "Datum;Typ;Wertpapier;Stück;Kurs;Betrag;Gebühren;Steuern;Gesamtpreis;Konto;Gegenkonto;Notiz;Quelle\n" <>
-        "2025-01-10 10:00:00;Kauf;#{security_name};5;100,00;500,00;;;500,00;Depot;Giro;;\n"
-
-    {:ok, preview} = Imports.parse_portfolio_performance(body, filename: "synthetic.csv")
-    assert preview.errors == []
-    preview
+    query.("SAVEPOINT table_row")
+    answer = fun.(portfolio!("Both formats"))
+    query.("ROLLBACK TO SAVEPOINT table_row")
+    answer
   end
 
   # The entries as the JSON import read them while it joined every name most
   # of whose words were one character long.
-  defp joined_reading(preview) do
+  defp joined_reading(%Preview{entries: entries} = preview) do
     joined = fn entry ->
       %{entry | security: Map.update!(entry.security, :name, &String.replace(&1, " ", ""))}
     end
 
-    entries =
-      Enum.map(preview.entries, fn entry ->
-        %{joined.(entry) | companion_entries: Enum.map(entry.companion_entries, joined)}
-      end)
+    whole = fn entry ->
+      %{joined.(entry) | companion_entries: Enum.map(entry.companion_entries, joined)}
+    end
 
-    %{preview | entries: entries}
+    %{preview | entries: Enum.map(entries, whole)}
   end
 
-  defp apply_auto!(preview, portfolio) do
-    assert {:ok, %Result{} = result} = Imports.apply(preview, %{portfolio_id: portfolio.id})
-    result
-  end
+  # User story (§4, §10):
+  # As the operator renaming an account while an import runs,
+  # I want the import to take the account-identity lock before it books onto
+  # an existing account,
+  # so that the rename and the import queue in one order and neither ends in a
+  # deadlock.
+  test "on both apply paths the identity lock precedes the first booking", %{
+    portfolio: portfolio
+  } do
+    giro = cash!(portfolio, "Giro")
 
-  # --- mappings ----------------------------------------------------------------
+    auto =
+      export([deposit("Giro", "100.00", "2025-01-02"), deposit("New", "50.00", "2025-01-03")])
 
-  # Every file name mapped to "+ Create new", as the preview prefills a name
-  # the database does not carry (for example after a rename).
-  defp create_everything(preview, bucket_tag \\ nil) do
-    cash_names = Mapping.unique_cash_pp_names(preview)
+    mapped =
+      export([deposit("Giro", "300.00", "2025-02-02"), deposit("Other", "70.00", "2025-02-03")])
 
-    %{
-      cash_accounts: Map.new(cash_names, &{&1, {:create, &1}}),
-      depots:
-        Map.new(Mapping.unique_depot_pp_names(preview), fn name ->
-          {name, %{target: {:create, name}, cash: default_cash(preview, name, cash_names)}}
-        end),
-      bucket_tag: bucket_tag
-    }
-  end
+    for {file, params} <- [
+          {auto, %{portfolio_id: portfolio.id}},
+          {mapped,
+           %{
+             portfolio: {:existing, portfolio.id},
+             cash_accounts: %{"Giro" => {:existing, giro.id}, "Other" => {:create, "Other"}},
+             depots: %{},
+             remember: %{cash_accounts: %{"Giro" => false}}
+           }}
+        ] do
+      {{:ok, %Result{created_transactions: 2}}, queries} =
+        capture_queries(fn -> Imports.apply(file, params) end)
 
-  # The preview's prefill (`ImportsLive`): the shared resolution
-  # (`Imports.resolve_accounts/2`, ADR-0050 §4) maps an exact live name, then
-  # a former name, to its account, and any other name to "+ Create new".
-  defp prefilled_mapping(preview) do
-    %{cash_accounts: cash, depots: depots} = Imports.resolve_accounts(preview)
-    cash_names = Mapping.unique_cash_pp_names(preview)
-
-    %{
-      cash_accounts: Map.new(cash, fn {name, resolution} -> {name, choice(resolution, name)} end),
-      depots:
-        Map.new(depots, fn {name, resolution} ->
-          {name,
-           %{target: choice(resolution, name), cash: default_cash(preview, name, cash_names)}}
+      lock =
+        Enum.find_index(queries, fn %{query: query, params: params} ->
+          query =~ "pg_advisory_xact_lock" and
+            params == [Lifecycle.AccountNames.lock_key(), portfolio.id]
         end)
-    }
+
+      insert = Enum.find_index(queries, &(&1.query =~ ~s(INSERT INTO "transactions")))
+      assert is_integer(lock) and is_integer(insert) and lock < insert
+    end
   end
 
-  defp choice({:ok, id, _tier}, _name), do: {:existing, id}
-  defp choice(:none, name), do: {:create, name}
+  # --- the world ------------------------------------------------------------------
 
-  defp default_cash(preview, depot_name, cash_names) do
-    cash = Mapping.default_cash_for_depot(preview, depot_name)
-    if cash in cash_names, do: cash, else: nil
+  defp portfolio!(name) do
+    {:ok, portfolio} =
+      Portfolios.create_portfolio(Actor.owner_ui(), %{name: name, base_currency_code: "EUR"})
+
+    portfolio
   end
 
-  defp security_key(preview) do
-    [key] = Enum.map(Imports.resolve_securities(preview).resolutions, & &1.key)
-    key
-  end
-
-  # --- world ------------------------------------------------------------------
-
-  defp cash!(portfolio, name) do
-    {:ok, cash} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: name,
-        currency_code: "EUR"
-      })
-
-    cash
-  end
-
-  defp security!(attrs) do
-    {:ok, security} =
-      Catalog.create_security(Actor.owner_ui(), Map.merge(%{currency_code: "EUR"}, attrs))
-
-    security
-  end
-
-  # Deletes the transfer, journaled, and retires its hash under a merge record:
-  # the two writes a merge makes for an internal transfer (§5, §7 step 2).
-  defp retire_as_merge!(portfolio, transfer, source_id) do
-    {:ok, _} = Ledger.delete_transaction(Actor.owner_ui(), transfer)
+  # Deletes `booking` and retires its hash under a merge record: the two
+  # writes a merge makes for a booking it drops (§5, §7 step 2).
+  defp retire_as_merge!(portfolio, booking, source_id) do
+    {:ok, _} = Ledger.delete_transaction(Actor.owner_ui(), booking)
 
     {:ok, record} =
       Lifecycle.record_merge(Actor.owner_ui(), %{
@@ -1246,21 +824,10 @@ defmodule Portfolixir.Imports.ReimportContractTest do
 
     {:ok, _} =
       Lifecycle.retire_import_hash(Actor.owner_ui(), %{
-        import_hash: transfer.import_hash,
-        former_transaction_id: transfer.id,
+        import_hash: booking.import_hash,
+        former_transaction_id: booking.id,
         merge_record_id: record.id,
         reason: "internal_transfer"
       })
-
-    record
-  end
-
-  defp counts do
-    %{
-      cash: Portfolios.count_cash_accounts(),
-      depots: length(Portfolios.list_securities_accounts()),
-      securities: Catalog.count_securities(),
-      transactions: Ledger.count_transactions()
-    }
   end
 end

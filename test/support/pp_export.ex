@@ -12,6 +12,7 @@ defmodule Portfolixir.PPExport do
   alias Portfolixir.Imports
   alias Portfolixir.Imports.Applier.Result
   alias Portfolixir.Imports.Entry
+  alias Portfolixir.Imports.Mapping
   alias Portfolixir.Imports.PortfolioPerformance
   alias Portfolixir.Imports.Preview
   alias Portfolixir.Ledger
@@ -194,6 +195,29 @@ defmodule Portfolixir.PPExport do
 
     %{preview | entries: old}
   end
+
+  @doc """
+  The mapping the import page prefills for `preview` in the default
+  portfolio: a name the instance knows, by a former name too, on its account,
+  any other on "+ Create new"; a depot settles on the cash account its rows
+  name.
+  """
+  @spec prefilled(Preview.t()) :: %{cash_accounts: map(), depots: map()}
+  def prefilled(%Preview{} = preview) do
+    %{cash_accounts: cash, depots: depots} = Imports.resolve_accounts(preview)
+
+    %{
+      cash_accounts: Map.new(cash, fn {name, known} -> {name, choice(known, name)} end),
+      depots:
+        Map.new(depots, fn {name, known} ->
+          settles = Mapping.default_cash_for_depot(preview, name)
+          {name, %{target: choice(known, name), cash: settles}}
+        end)
+    }
+  end
+
+  defp choice({:ok, id, _tier}, _name), do: {:existing, id}
+  defp choice(:none, name), do: {:create, name}
 
   @doc "Applies `preview` to `portfolio`, which must take the file; answers the apply's result."
   @spec apply!(Preview.t(), struct()) :: Result.t()
