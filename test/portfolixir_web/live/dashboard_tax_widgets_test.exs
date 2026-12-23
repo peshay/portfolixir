@@ -17,10 +17,12 @@ defmodule PortfolixirWeb.DashboardTaxWidgetsTest do
   import PortfolixirWeb.PageHelpers
 
   alias Portfolixir.Clock
+  alias Portfolixir.Tax.StatementSnapshot
   alias PortfolixirWeb.Format
 
   @budget "#dashboard-tax-budget"
   @statements "#dashboard-tax-statements"
+  @money_fields Enum.map(StatementSnapshot.money_fields(), &Atom.to_string/1)
 
   defp day(offset), do: Date.add(Clock.today(), offset)
   defp money(value), do: value |> Decimal.new() |> Format.money()
@@ -29,7 +31,9 @@ defmodule PortfolixirWeb.DashboardTaxWidgetsTest do
   # one), and statements of the taxpayer „Owner“ in two tax years: the
   # year the page opens on (last year) at two banks, the year before at
   # one; and a second taxpayer with a statement in last year alone. Every
-  # figure differs between the years. Each statement is older than the age
+  # figure differs between the years. The first statement gives every money
+  # field an amount of its own, so a figure left out, one in another's place
+  # and one with the wrong sign shows. Each statement is older than the age
   # threshold, so the budget is stale.
   defp world! do
     deposit!(base_world(), "1000", day(-300))
@@ -42,8 +46,13 @@ defmodule PortfolixirWeb.DashboardTaxWidgetsTest do
       allowance_used: "640.00",
       loss_pot_equities: "2500.00",
       loss_pot_other: "300.00",
+      loss_carryforward_prior_years: "70.00",
+      withholding_tax_pot: "36.00",
+      withholding_tax_credited: "21.50",
       capital_gains_tax_withheld: "800.00",
-      solidarity_surcharge_withheld: "44.00"
+      solidarity_surcharge_withheld: "44.00",
+      church_tax_rate: "0.09",
+      church_tax_withheld: "72.00"
     })
 
     statement!("Owner", "Beispielbank", day(-150), %{
@@ -119,10 +128,12 @@ defmodule PortfolixirWeb.DashboardTaxWidgetsTest do
     stale = Floki.find(body, "[data-role='budget-stale']") != []
 
     if route["as_of"] do
+      used = money(route["allowance_used"])
+      granted = money(route["allowance_granted"])
+
       said =
         [
-          money(route["allowance_used"]),
-          money(route["allowance_granted"]),
+          "Allowance #{used} of #{granted} used",
           Format.date(Date.from_iso8601!(route["as_of"]))
         ] ++ route["institutions"]
 
@@ -253,9 +264,10 @@ defmodule PortfolixirWeb.DashboardTaxWidgetsTest do
       else: Format.money(value)
   end
 
-  # Every statement of the route for the scope is a row, in its order, and
-  # every figure the row prints is the route's: each group of figures, the
-  # institution's budget in its whole sentence and the date.
+  # Every statement of the route for the scope is a row, in its order. The
+  # row prints every money field a statement holds, in five groups, and every
+  # figure it prints is the route's: each group, the institution's budget in
+  # its whole sentence and the date.
   defp assert_statements(page, root, {holder, year}) do
     route = api_data("/api/v1/tax/statement_snapshots", %{holder: holder, tax_year: year})
     rows = page |> document() |> Floki.find(root <> " [data-role='tax-statement']")
@@ -267,6 +279,9 @@ defmodule PortfolixirWeb.DashboardTaxWidgetsTest do
       assert text(row) =~ Format.date(Date.from_iso8601!(statement["as_of"]))
       groups = Floki.find(row, "[data-fields]")
       assert length(groups) == 5
+
+      assert groups |> Floki.attribute("data-fields") |> Enum.flat_map(&String.split/1) ==
+               @money_fields
 
       for group <- groups, [fields] = Floki.attribute(group, "data-fields") do
         assert group |> texts("dd") |> Enum.join(" ") ==
@@ -291,9 +306,10 @@ defmodule PortfolixirWeb.DashboardTaxWidgetsTest do
   # the API's, and reach the form that records or corrects one.
   #
   # Acceptance criteria:
-  # - Each statement's figures equal GET /api/v1/tax/statement_snapshots'
-  #   for the same taxpayer and year, with the sign the paper prints; the
-  #   page draws its list with the widget's component.
+  # - Each statement prints every money field it holds, each figure GET
+  #   /api/v1/tax/statement_snapshots' for the same taxpayer and year, with
+  #   the sign the paper prints; the page draws its list with the widget's
+  #   component.
   # - „Abrechnung erfassen →“ and „Freistellungsauftrag hinterlegen →“
   #   lead to /tax?form=statement and /tax?form=order for the widget's
   #   taxpayer and year, the foot's „Abrechnungen bearbeiten →“ to /tax
@@ -305,7 +321,9 @@ defmodule PortfolixirWeb.DashboardTaxWidgetsTest do
     view = open(conn, "/")
 
     assert scope(view, @statements) == {"Owner", last}
-    assert length(assert_statements(view, @statements, {"Owner", last})) == 2
+    assert [_newest, full] = assert_statements(view, @statements, {"Owner", last})
+    amounts = Enum.map(@money_fields, &Decimal.new(full[&1]))
+    assert Enum.all?(amounts, &Decimal.positive?/1) and Enum.uniq(amounts) == amounts
     assert_statements(open(conn, "/tax"), "#tax-statements", {"Owner", last})
 
     links = fn ->
