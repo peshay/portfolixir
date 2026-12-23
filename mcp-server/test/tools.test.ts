@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 import { createApiClient } from "../src/api-client.js";
 import { getPrompt } from "../src/prompts.js";
 import { callTool, listTools } from "../src/tools.js";
+import { assertSent } from "./support/calls.js";
 import { createRecordingClient } from "./support/recording-client.js";
 
 describe("Portfolixir MCP tools", () => {
@@ -2592,7 +2593,13 @@ describe("Portfolixir MCP tools", () => {
   // three lifecycle deletes say what a referenced row answers — the counted
   // referenced_by, the remedy and its route — and that the memberships an
   // unreferenced row carries are removed journaled, never by a cascade.
-  it("states the hardened delete answer on the three lifecycle delete tools", () => {
+  it("states the hardened delete answer on the three lifecycle delete tools", async () => {
+    await assertSent([
+      ["a cash account", "portfolixir.cash_accounts.delete", { id: 3 }, "DELETE /api/v1/cash_accounts/3"],
+      ["a depot", "portfolixir.securities_accounts.delete", { id: 3 }, "DELETE /api/v1/securities_accounts/3"],
+      ["a security", "portfolixir.securities.delete", { id: 3 }, "DELETE /api/v1/securities/3"]
+    ]);
+
     const tools = listTools();
     const describe = (name: string) => tools.find((tool) => tool.name === name)?.description ?? "";
 
