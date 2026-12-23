@@ -350,7 +350,9 @@ retrospective). A machine that brings its own browser names it in
 `PLAYWRIGHT_CHROMIUM_EXECUTABLE`; the walks then measure in that browser,
 not in CI's. The first launch of a walk logs which one it was, for example
 `launch.js: launched chromium-headless-shell of Playwright 1.65.0, Chromium
-158.0.8127.18`. The layout walks measure
+158.0.8127.18`. A walk that asks how the app is drawn takes `measuring` from
+`test/browser/measure.js`: it opens each page once and files every row under
+the question it answers. The layout walks measure
 every bar in Inter, the app's font, and in DejaVu Sans, the fallback a device
 draws in when the font file cannot load (`test/browser/fonts.js`). The app
 ships Inter (`priv/static/fonts/`), and a walk fails unless the page loaded

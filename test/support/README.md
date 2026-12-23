@@ -120,4 +120,4 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `install/0` | `Portfolixir.LogNoise` | Fails a run whose log carries a warning no test captured. |
 | **Browser** | | |
 | `serve!/0`, `hold_sandbox!/2`, `locales/0`, `run!/2` | `PortfolixirWeb.BrowserWalk` | The app served to a browser, the language cookies it may be given, and the Node script that drives it. |
-| `launch.js`, `settle.js`, `fonts.js`, `walk.js` | [`test/browser`](../browser) | The browser started, a page waited for, the page's font checked; a window with its language, a page opened, findings by case. |
+| `launch.js`, `settle.js`, `fonts.js`, `walk.js`, `measure.js` | [`test/browser`](../browser) | The browser started, a page waited for, the page's font checked; a window with its language, a page opened, findings by case; and for a walk that measures how the app is drawn, its pages opened and its rows filed by question. |

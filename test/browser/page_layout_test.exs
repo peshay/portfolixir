@@ -221,7 +221,7 @@ defmodule PortfolixirWeb.Browser.PageLayoutTest do
   #   the name's space and unbroken; a twin account's portfolio is a word in
   #   the text's font.
   test "small type has its size", %{found: found} do
-    assert_answers(found, "small", 9)
+    assert_answers(found, "small", 8)
   end
 
   # User story (#784, #1086; DESIGN.md → Top bar title):

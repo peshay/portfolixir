@@ -1,9 +1,9 @@
 defmodule PortfolixirWeb.Components.InlineResultTest do
   # `AppShell.inline_result/1` ({components.inline-result}) is rendered by
-  # every page that answers an action in flow; these tests pin its markup,
-  # the structure the stylesheet rules of
-  # `test/invariants/css_shared_components_test.exs` select. Where its hook
-  # puts the focus is walked in `test/browser/control_states_test.exs`.
+  # every page that answers an action in flow; these tests pin its markup.
+  # `test/browser/shared_components_test.exs` measures that an empty one
+  # takes no room, `test/browser/control_states_test.exs` walks where its hook
+  # puts the focus.
   use ExUnit.Case, async: true
 
   import Phoenix.LiveViewTest

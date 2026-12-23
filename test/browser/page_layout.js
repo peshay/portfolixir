@@ -7,75 +7,29 @@
 //
 // One walk in German, whose words are the longest. Each page is opened once
 // at 1200 px, measured, and measured again at each narrower width; a finding
-// is filed under the question it answers wrongly (the keys of `found`).
+// is filed under the question it answers wrongly (`measuring`, measure.js).
 //
 // Prints one JSON object on stdout: a list of findings per question, all
 // empty when everything holds, and how many rows each question measured.
 "use strict";
 
-const { launchChromium } = require("./launch");
-const { settle, visit, leave } = require("./settle");
+const { settle } = require("./settle");
+const { PHONE, DESKTOP, measuring } = require("./measure");
 
-const args = JSON.parse(process.argv[2]);
-const { base_url: base, ids } = args;
-const QUESTIONS = ["gutters", "width", "shown", "phone_rows", "names", "one_line", "tabs", "category", "drawer", "placed", "small", "title"];
-const found = { rows: {} };
-for (const question of QUESTIONS) [found[question], found.rows[question]] = [[], 0];
-
-const PHONE = 390;
-const DESKTOP = 1200;
-const HEIGHT = 844;
-
-// In the page: what every measurement below asks of an element.
-function helpers() {
-  const drawn = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
-  const all = (selector, root = document) => Array.from(root.querySelectorAll(selector)).filter(drawn);
-  const box = (el) => el.getBoundingClientRect();
-  // The lines the text of an element stands on.
-  const lines = (el) => {
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    const tops = Array.from(range.getClientRects()).filter((r) => r.width > 0).map((r) => r.bottom);
-    return tops.sort((a, b) => a - b).filter((top, i) => i === 0 || top - tops[i - 1] > 6).length;
-  };
-  // The box of an element's text, which overflows a box too small for it.
-  const text = (el) => {
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    return range.getBoundingClientRect();
-  };
-  window.layout = { drawn, all, box, lines, text, one: (selector, root) => all(selector, root)[0] };
-}
-
-async function open(page, path) {
-  await page.setViewportSize({ width: DESKTOP, height: HEIGHT });
-  await visit(page, base + path);
-  await page.waitForSelector("[data-phx-main].phx-connected");
-  await settle(page);
-}
-
-async function resize(page, width, height = HEIGHT) {
-  await page.setViewportSize({ width, height });
-  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-  await settle(page);
-}
-
-// An error's first lines, which name the element a step waited for.
-function said(error) {
-  return String(error && error.message).split("\n").slice(0, 4).join(" ");
-}
-
-// Runs one row: `run` answers its findings, in the page when it is given
-// an argument to take there. One that breaks off is a finding too.
-async function row(page, question, label, run, argument) {
-  found.rows[question] += 1;
-  const name = label + " at " + page.viewportSize().width + " px";
-  try {
-    for (const finding of new Set(await page.evaluate(run, argument))) found[question].push(name + ": " + finding);
-  } catch (error) {
-    found[question].push(name + ": " + said(error));
-  }
-}
+const { ids, export: statement, open, resize, row, style, survey } = measuring([
+  "gutters",
+  "width",
+  "shown",
+  "phone_rows",
+  "names",
+  "one_line",
+  "tabs",
+  "category",
+  "drawer",
+  "placed",
+  "small",
+  "title"
+]);
 
 // Which of two forms shows: every selector of `shown` is drawn, none of
 // `hidden` is.
@@ -174,16 +128,6 @@ function gutter(page, label, selector, least) {
       return Math.abs(left - least) > 1 || right < least - 1 ? [named + " stands " + left.toFixed(1) + " and " + right.toFixed(1) + " px from the edges"] : [];
     });
   }, { selector, least });
-}
-
-// A computed value of the first element `selector` matches.
-function style(page, question, label, selector, wanted) {
-  return row(page, question, label, ({ selector, wanted }) => {
-    const el = layout.one(selector);
-    if (!el) return ["it is not shown"];
-    const s = getComputedStyle(el);
-    return Object.entries(wanted).filter(([name, value]) => s[name] !== value).map(([name, value]) => name + " is " + s[name] + ", not " + value);
-  }, { selector, wanted });
 }
 
 // A row of tabs: as much of it as fits, the rest behind a fade at each side
@@ -315,17 +259,10 @@ async function wealth(page) {
   await style(page, "small", "a twin's identifier", ".twin-id:not(.twin-id--portfolio)", {
     fontSize: "12px",
     fontWeight: "400",
+    fontFamily: "var(--font-mono)",
+    color: "var(--color-text-muted)",
     whiteSpace: "nowrap",
     marginLeft: "2px"
-  });
-  await row(page, "small", "a twin's identifier", () => {
-    const [tag, probe] = [layout.one(".twin-id:not(.twin-id--portfolio)"), document.createElement("span")];
-    probe.style.cssText = "color: var(--color-text-muted); font-family: var(--font-mono)";
-    document.body.append(probe);
-    const [a, b] = [getComputedStyle(tag), getComputedStyle(probe)];
-    const findings = ["color", "fontFamily"].filter((name) => a[name] !== b[name]).map((name) => name + " is " + a[name]);
-    probe.remove();
-    return findings;
   });
   await page.click("#holdings-column-toggle");
   await page.waitForSelector("#holdings-column-picker");
@@ -626,7 +563,7 @@ async function imports(page) {
       return Math.abs(off) > 1 ? ["it stands " + off.toFixed(1) + " px off the middle"] : [];
     });
   }
-  await page.setInputFiles("#pp-import-form input[type=file]", { name: "export.json", mimeType: "application/json", buffer: Buffer.from(args.export) });
+  await page.setInputFiles("#pp-import-form input[type=file]", { name: "export.json", mimeType: "application/json", buffer: Buffer.from(statement) });
   await page.waitForSelector(".import-stat-card");
   await settle(page);
   // A label no soft hyphen helps, as any language may bring one.
@@ -645,25 +582,4 @@ async function language(page) {
   }
 }
 
-(async () => {
-  const browser = await launchChromium();
-  try {
-    const ctx = await browser.newContext({ viewport: { width: DESKTOP, height: HEIGHT } });
-    await ctx.addCookies([{ name: "portfolixir_locale", value: args.locale, domain: new URL(base).hostname, path: "/" }]);
-    await ctx.addInitScript(helpers);
-    const page = await ctx.newPage();
-    for (const walk of [securities, security, wealth, accounts, classification, risk, lists, snapshots, imports, language, bookings]) {
-      try {
-        await walk(page);
-      } catch (error) {
-        found.width.push(walk.name + " broke off: " + said(error));
-      }
-    }
-    process.stdout.write(JSON.stringify(found) + "\n");
-  } finally {
-    await leave(browser);
-  }
-})().catch((error) => {
-  process.stderr.write(String(error && error.stack) + "\n");
-  process.exit(2);
-});
+survey([securities, security, wealth, accounts, classification, risk, lists, snapshots, imports, language, bookings]);

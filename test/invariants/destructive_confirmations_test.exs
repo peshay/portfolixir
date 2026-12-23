@@ -1,7 +1,9 @@
 defmodule Portfolixir.Invariants.DestructiveConfirmationsTest do
   # Issue #765: every destructive click in the UI carries a confirmation, the
   # way the seven that already had one do. Pinned at the source so a new
-  # destructive control without one fails the build.
+  # destructive control without one fails the build. That the question is
+  # asked, and that "no" stops the click, is measured in
+  # `test/browser/shared_components_test.exs`.
   use ExUnit.Case, async: true
 
   @sites [
@@ -52,29 +54,5 @@ defmodule Portfolixir.Invariants.DestructiveConfirmationsTest do
       refute code =~ ~r/data-confirm=\{[^}]*(&&|\|\||\band\b|\bor\b)/,
              "#{file}: #{marker} asks only under a condition"
     end
-  end
-
-  # User story:
-  # As the operator,
-  # I want data-confirm to be honoured on a phx-click, not just present,
-  # so that the attribute is a prompt and not a decoration.
-  #
-  # Acceptance criteria:
-  # - The page loads no phoenix_html script, so the root layout's own script
-  #   carries one capture-phase click listener that asks before any
-  #   [data-confirm] and cancels the click on "cancel".
-  # - No hook keeps a second prompt of its own for the same control.
-  test "the root layout honours data-confirm ahead of LiveView" do
-    layout = File.read!("lib/portfolixir_web/layout_view.ex")
-    refute layout =~ "phoenix_html.js"
-
-    [_, listener] = String.split(layout, ~s|closest("[data-confirm]")|, parts: 2)
-    assert listener =~ "window.confirm(target.getAttribute(\"data-confirm\"))"
-    assert listener =~ "event.preventDefault();"
-    assert listener =~ "event.stopImmediatePropagation();"
-    assert String.slice(listener, 0, 400) =~ "}, true);"
-
-    # The classifications hook no longer prompts by itself.
-    assert length(String.split(layout, "window.confirm(")) == 2
   end
 end
