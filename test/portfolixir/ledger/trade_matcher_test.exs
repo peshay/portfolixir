@@ -308,6 +308,64 @@ defmodule Portfolixir.Ledger.TradeMatcherTest do
     }
   end
 
+  # User story (ADR-0028 §3: a split rounds each lot once and the position
+  # once, so the lots can sum to a hair less than the shares held):
+  # As the operator who sells a whole position after a split,
+  # I want the closed trade to carry the sale's fees and taxes as I booked
+  # them,
+  # so that the last digits of a rounding never restate my booking.
+  #
+  # Acceptance criteria:
+  # - Three buys of 10 and a 1:7 split leave lots of 1.428571 and a position
+  #   of 4.285714. Selling it with fees 8 and taxes 32 reads 8.00 and 32.00,
+  #   on an available trade and on one whose lots lack a leg.
+  # - Ten such buys, 13 of the 14.285714 sold first: the 1.285714 left meet
+  #   one lot of 1.28571. The rounding of the nine lots sold before is in
+  #   that gap, and the costs stay as booked too.
+  # - A sale of more than the split left is still an over-sell: of 5 sold,
+  #   4.285713 are closed, and the trade carries their share.
+  test "a sale of all a split left carries the costs as booked" do
+    history = fn count, opts ->
+      buys = for n <- 1..count, do: buy(Date.new!(2026, 1, n), "10", "100.00", opts)
+
+      Enum.map(Enum.with_index(buys, 1), fn {buy, id} -> in_portfolio(buy, :a, id) end) ++
+        [split(~D[2026-02-02], 1, 7, :a, 100)]
+    end
+
+    sale = fn date, quantity, id ->
+      date |> sell(quantity, "710.00", fees: "8.00", taxes: "32.00") |> in_portfolio(:a, id)
+    end
+
+    whole = sale.(~D[2026-03-02], "4.285714", 101)
+
+    assert %{closed_trades: [trade]} = TradeMatcher.match(history.(3, []) ++ [whole])
+    assert Decimal.equal?(trade.quantity, Decimal.new("4.285713"))
+    assert {trade.sell_fees, trade.sell_taxes} == {Decimal.new("8.00"), Decimal.new("32.00")}
+
+    assert %{closed_trades: [unavailable]} =
+             TradeMatcher.match(history.(3, currency_code: "EUR") ++ [whole])
+
+    assert unavailable.unavailable_reason == :missing_settlement_leg
+
+    assert {unavailable.sell_fees, unavailable.sell_taxes} ==
+             {Decimal.new("8.00"), Decimal.new("32.00")}
+
+    in_two = [
+      sale.(~D[2026-03-02], "13", 101),
+      sale.(~D[2026-03-03], "1.285714", 102)
+    ]
+
+    assert %{closed_trades: [_first, last]} = TradeMatcher.match(history.(10, []) ++ in_two)
+    assert Decimal.equal?(last.quantity, Decimal.new("1.28571"))
+    assert {last.sell_fees, last.sell_taxes} == {Decimal.new("8.00"), Decimal.new("32.00")}
+
+    over = sale.(~D[2026-03-02], "5", 101)
+    assert %{closed_trades: [part]} = TradeMatcher.match(history.(3, []) ++ [over])
+    # 8 x 4.285713 / 5 and 32 x 4.285713 / 5.
+    assert Decimal.equal?(part.sell_fees, Decimal.new("6.8571408"))
+    assert Decimal.equal?(part.sell_taxes, Decimal.new("27.4285632"))
+  end
+
   # User story (security review 2026-10-12, K09):
   # As the operator holding one security in two portfolios,
   # I want a split to scale every open lot of the security's FIFO queue once,
