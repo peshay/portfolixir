@@ -1,4 +1,4 @@
-defmodule Portfolixir.Invariants.TooltipDomConstructionTest do
+defmodule Portfolixir.Invariants.ClientParsesNoHtmlTest do
   # Issue #770: the client builds a tooltip, and everything else it draws,
   # through the DOM API (createElement / textContent), never by handing the
   # browser a string to parse as HTML. A category's name or a research note's

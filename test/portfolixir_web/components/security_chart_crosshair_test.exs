@@ -289,7 +289,7 @@ defmodule PortfolixirWeb.Components.SecurityChartCrosshairTest do
   #   carries the currency where one belongs, so a label that already names
   #   it ("… 83.281,47 EUR") never reads "EUR EUR" (the review of γ2, S2).
   # - Every value still goes in through `textContent` (#770); that no script of
-  #   the client parses one as HTML is tooltip_dom_construction_test.exs's rule.
+  #   the client parses one as HTML is client_parses_no_html_test.exs's rule.
   test "the crosshair hook prints the server's display strings through textContent" do
     move = hook_function("handleMove")
     assert move =~ "point[4]"
