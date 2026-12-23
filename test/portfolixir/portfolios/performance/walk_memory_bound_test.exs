@@ -39,6 +39,11 @@ defmodule Portfolixir.Portfolios.Performance.WalkMemoryBoundTest do
         timeout: :infinity
       )
 
+    # The connection remembers its plans from tests that read the table empty,
+    # "scan it whole" among them. With a million rows in it, and nothing
+    # committed that would make the database plan anew, every read would scan
+    # them all.
+    Repo.query!("DISCARD PLANS")
     n
   end
 
