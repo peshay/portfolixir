@@ -56,8 +56,9 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   #   another method or a payload, or redirected by a method-preserving
   #   status, still arrives as a GET with no body.
   # - An adapter merges into a request only what names it (`url`, `params`) and
-  #   a test's plug, and names no credential, a header's or an option's, outside
-  #   the registry.
+  #   a test's plug, and names no credential outside the registry: in a header, a
+  #   parameter or its address. Headers and parameters are followed to where they
+  #   are written, and one the source does not show is refused.
   # - Every module that calls `Net.Http` is registered with its purpose, and
   #   every host its allow-list declares — a literal list, a module
   #   attribute, or the application config it reads — is registered for it:
@@ -1211,7 +1212,10 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
           alias Portfolixir.Net.Http
           @own {"cookie", "session=1"}
           #{body}
+          @base "https://a.test/q"
           defp login, do: [{"authorization", "Bearer x"}]
+          defp account, do: [q: 1, pin: 2]
+          defp key(t), do: %{auth: t}
           defp language(nil), do: []
           defp language(code), do: [{"accept-language", code}]
         end
@@ -1234,6 +1238,29 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
              [:auth]},
             {"a key among the parameters",
              ~s|def a(r, t), do: Http.get(r, url: "x", params: [api_key: t])|, [:api_key]},
+            {"a key named by a string",
+             ~s|def a(r, t), do: Http.get(r, url: "x", params: %{"apikey" => t})|, [:apikey]},
+            {"a key in a list in a variable",
+             ~s|def a(r, t) do\nlist = [q: 1] ++ [{"token", t}]\nHttp.get(r, params: list)\nend|,
+             [:token]},
+            {"a key inside a parameter",
+             ~s|def a(r, t), do: Http.get(r, params: [filter: [api_key: t]])|, [:api_key]},
+            {"parameters from a helper", "def a(r), do: Http.get(r, params: account())", [:pin]},
+            {"parameters another module builds",
+             ~s|def a(r, t), do: Http.get(r, params: Keyword.put([q: 1], :api_key, t))|,
+             [:unread]},
+            {"a caller's parameters", "def a(r, list), do: Http.get(r, params: list)", [:unread]},
+            {"a key in the address",
+             ~S|def a(r, t), do: Http.get(r, url: "https://a.test/q?a=1&apikey=#{t}")|,
+             [:apikey]},
+            {"a key joined to the address",
+             ~s|def a(r, t), do: Http.get(r, url: @base <> "?" <> "access_token=" <> t)|,
+             [:access_token]},
+            {"a key in a query encoded by hand",
+             ~s|def a(r, t), do: Http.get(r, url: @base <> "?" <> URI.encode_query(key(t)))|,
+             [:auth]},
+            {"parameters by branch",
+             ~s|def a(r, q), do: Http.get(r, url: @base, params: if(q, do: %{"q" => q}))|, []},
             {"options from elsewhere", ~s|def a(r, o), do: r \|> Http.get(o)|, [:unread]},
             {"the address and its query",
              ~s|def a(r, q), do: Http.get(r, url: "x", params: [q: q])|, []}
@@ -2425,8 +2452,8 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   defp plain_tree(source),
     do: source |> SourceAliases.resolve() |> Macro.prewalk(&LibSource.unpipe/1)
 
-  # `{function, name, options, line}` for every call that builds a request or
-  # adds to one, `function` being the one it stands in.
+  # `{function, name, options, line}` for every call that builds a request, adds
+  # to one or encodes a query, `function` being the one it stands in.
   defp request_calls(tree) do
     for {_name, _head, body} = function <- LibSource.defs(tree),
         {{:., _, [{:__aliases__, _, module}, name]}, meta, arguments} <- nodes(body),
@@ -2437,6 +2464,7 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   defp options_position([:Portfolixir, :Net, :Http], :new), do: 0
   defp options_position([:Portfolixir, :Net, :Http], :get), do: 1
   defp options_position([:Req], :merge), do: 1
+  defp options_position([:URI], :encode_query), do: 0
   defp options_position(_module, _name), do: nil
 
   # `{headers, offenders}`: the names of the headers a source's requests carry,
@@ -2445,15 +2473,22 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
     if source =~ ~r/\b(?:Http|Req)\b/ and
          not String.ends_with?(path, "lib/portfolixir/net/http.ex") do
       tree = plain_tree(source)
+      calls = request_calls(tree)
+      requests? = Enum.any?(calls, fn {_, name, _, _} -> name != :encode_query end)
 
       parts =
-        for {function, name, options, line} <- request_calls(tree),
+        for {function, name, options, line} <- calls,
+            requests?,
             part <- parts(name, options, function, tree),
             do: {part, line}
 
       headers = for {{:header, name}, _line} <- parts, uniq: true, do: name
       offenders = for {{:refused, what}, line} <- parts, do: "#{path}:#{line}: #{what}"
-      {headers, offenders}
+
+      addressed =
+        for name <- address_names(tree), requests?, do: "#{path}: the address's #{name}="
+
+      {headers, offenders ++ addressed}
     else
       {[], []}
     end
@@ -2475,16 +2510,50 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
     end
   end
 
-  defp parts(_adds, options, _function, _tree) do
-    if Keyword.keyword?(options) do
-      foreign = Keyword.keys(options) -- @request_options
-      own = Keyword.take(options, @request_options)
-      named = for {key, _} <- nodes(own), is_atom(key), credential?(to_string(key)), do: key
+  defp parts(:encode_query, query, function, tree), do: query_parts(query, function, tree)
 
-      for key <- Enum.uniq(foreign ++ named), do: {:refused, "the option #{key}:"}
+  defp parts(_adds, options, function, tree) do
+    if Keyword.keyword?(options) do
+      foreign = Enum.uniq(Keyword.keys(options) -- @request_options)
+
+      for(key <- foreign, do: {:refused, "the option #{key}:"}) ++
+        query_parts(options[:params], function, tree)
     else
       [{:refused, "options unread: #{Macro.to_string(options)}"}]
     end
+  end
+
+  # The parameters of a query: a list or a map whose every name is written out
+  # and none of them, nor a name inside one, a credential's.
+  defp query_parts(query, function, tree) do
+    for {value, _function} <- SourceValues.of(query, function, tree),
+        what <- unread_parameters(value) ++ credential_names(value),
+        do: {:refused, what}
+  end
+
+  defp unread_parameters(nil), do: []
+  defp unread_parameters({:%{}, _, parameters}), do: unread_parameters(parameters)
+
+  defp unread_parameters(parameters) do
+    for parameter <- List.wrap(parameters),
+        not match?({name, _value} when is_atom(name) or is_binary(name), parameter),
+        do: "an unread parameter: #{Macro.to_string(parameter)}"
+  end
+
+  defp credential_names(parameters) do
+    for {name, _value} <- nodes(parameters),
+        is_atom(name) or is_binary(name),
+        credential?(name),
+        do: "the parameter #{name}"
+  end
+
+  # The names of a query's parameters in a module's texts that are a credential's.
+  defp address_names(tree) do
+    for text <- texts(tree),
+        [name] <- Regex.scan(~r/(?:\A|[?&])([^?&=#\/\s]+)=/, text, capture: :all_but_first),
+        credential?(name),
+        uniq: true,
+        do: name
   end
 
   # What a module that computes its allow-list may not do: name a host, or take
@@ -2551,20 +2620,26 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   defp empty?({:%{}, _, []}), do: true
   defp empty?(_value), do: false
 
-  # Host names and addresses among a module's literals, its docs left out.
+  # Host names and addresses among a module's literals.
   defp named_hosts(tree) do
-    {_tree, words} =
-      Macro.prewalk(tree, [], fn
-        {:@, _, [{doc, _, _}]}, words when doc in [:moduledoc, :doc, :typedoc] -> {nil, words}
-        {:sigil_w, _, [{:<<>>, _, [text]}, _]}, words -> {nil, String.split(text) ++ words}
-        text, words when is_binary(text) -> {text, [text | words]}
-        node, words -> {node, words}
-      end)
-
     Enum.filter(
-      words,
+      texts(tree),
       &(&1 =~ ~r/\A(?:[a-z][a-z0-9+.-]*:\/\/|\.?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[:\/]|\z))/i)
     )
+  end
+
+  # A module's strings, the parts of one that is put together and the words of a
+  # list among them, its docs left out.
+  defp texts(tree) do
+    {_tree, texts} =
+      Macro.prewalk(tree, [], fn
+        {:@, _, [{doc, _, _}]}, texts when doc in [:moduledoc, :doc, :typedoc] -> {nil, texts}
+        {:sigil_w, _, [{:<<>>, _, [text]}, _]}, texts -> {nil, String.split(text) ++ texts}
+        text, texts when is_binary(text) -> {text, [text | texts]}
+        node, texts -> {node, texts}
+      end)
+
+    texts
   end
 
   defp nodes(tree) do
