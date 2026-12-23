@@ -99,7 +99,7 @@ describe("the news labeller's tools", () => {
   // nor an agent the labeller's.
   //
   // Acceptance criteria:
-  // - Under label, news.list, news.feeds_put, securities.update and
+  // - Under label, two news reads, two news writes, securities.update and
   //   notes.append are refused naming the label profile.
   // - Under read, book and full, news.label_put and news.unlabeled are
   //   refused naming the label profile; no request is made.
@@ -109,6 +109,8 @@ describe("the news labeller's tools", () => {
 
     for (const name of [
       "portfolixir.news.list",
+      "portfolixir.news.digest",
+      "portfolixir.news.assign",
       "portfolixir.news.feeds_put",
       "portfolixir.securities.update",
       "portfolixir.notes.append"
