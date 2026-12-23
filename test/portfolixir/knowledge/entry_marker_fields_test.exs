@@ -100,6 +100,8 @@ defmodule Portfolixir.Knowledge.EntryMarkerFieldsTest do
       for headline <- [
             String.duplicate("x", 81),
             "two\nlines",
+            "a line" <> <<0x2028::utf8>> <> "separator",
+            "a paragraph" <> <<0x2029::utf8>> <> "separator",
             "zero" <> <<0x200B::utf8>> <> "width"
           ] do
         assert {:error, changeset} = append(attrs(security, %{"headline" => headline}))

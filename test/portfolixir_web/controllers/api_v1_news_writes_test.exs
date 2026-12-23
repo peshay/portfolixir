@@ -1,14 +1,25 @@
 defmodule PortfolixirWeb.ApiV1NewsWritesTest do
   # ADR-0056 §9, B1, B2, B7 (Sprint 27, N8): the news layer's upkeep writes
   # over the API — a feed registered, changed and removed, a source rated by
-  # hand, and a security's news identity and watch flag. Every name resolves
-  # through the test resolver; no test opens a socket. The domain it rates
-  # is this module's own (`*.writes-test.example.com`), so no other async
-  # module's uncommitted rating blocks it (Sprint 28, #1424).
+  # hand, an item assigned by hand, and a security's news identity and watch
+  # flag. Every name resolves through the test resolver; no test opens a
+  # socket. The domain it rates is this module's own
+  # (`*.writes-test.example.com`), so no other async module's uncommitted
+  # rating blocks it (Sprint 28, #1424).
   use PortfolixirWeb.ConnCase
 
   import Ecto.Query
-  import Portfolixir.NewsFixtures, only: [category!: 0, feed!: 1, security!: 0, security!: 1]
+
+  import Portfolixir.NewsFixtures,
+    only: [
+      aggregator_item!: 1,
+      category!: 0,
+      feed!: 1,
+      security!: 0,
+      security!: 1,
+      story!: 1,
+      watched!: 2
+    ]
 
   alias Portfolixir.Clock
   alias Portfolixir.Journal
@@ -493,6 +504,72 @@ defmodule PortfolixirWeb.ApiV1NewsWritesTest do
 
       assert Repo.aggregate(Source, :count) == 0
       assert entries("news_source") == []
+    end
+  end
+
+  # User story (ADR-0056 §9):
+  # As the operator's agent working the queue of items no security, or
+  # several, claim,
+  # I want to assign one by hand, or give it back to the matcher, through
+  # the API,
+  # so that it reads in the right security's stories, journaled under my
+  # token.
+  #
+  # Acceptance criteria:
+  # - PUT /api/v1/news/items/:id/assignment with {"assignment":
+  #   {"security_id": id}} assigns the item and answers it: id, story_id,
+  #   assignment, security_id; with null the matcher's answer now, an
+  #   ambiguous item with its candidates.
+  # - The write is journaled under the token's name.
+  # - Closed: a key beside or inside assignment, a missing security_id, a
+  #   security_id of the wrong type, an issuer item and a security that does
+  #   not exist answer 422 naming the field; an unknown item answers 404.
+  describe "PUT /api/v1/news/items/:id/assignment" do
+    test "assigns an item by hand and gives it back to the matcher", %{conn: conn} do
+      northwind = watched!("Northwind Harbour Logistics AG", "Northwind Harbour")
+      harbourline = watched!("Harbourline Shipping AG", "Harbourline")
+      item = aggregator_item!("Northwind Harbour and Harbourline agree on a joint venture")
+      assert item.assignment == :ambiguous
+
+      put_assignment = fn id, body ->
+        put(conn, "/api/v1/news/items/#{id}/assignment", Jason.encode!(body))
+      end
+
+      to = &%{assignment: %{security_id: &1}}
+
+      %{"data" => assigned} = put_assignment.(item.id, to.(northwind.id)) |> json_response(200)
+      assert %{"assignment" => "assigned", "story_id" => story_id} = assigned
+      assert {assigned["id"], assigned["security_id"]} == {item.id, northwind.id}
+      assert story_id == Repo.get!(Item, item.id).cluster_id
+
+      %{"data" => back} = put_assignment.(item.id, to.(nil)) |> json_response(200)
+      assert back["assignment"] == "ambiguous"
+      assert back["candidates"] == Enum.sort([northwind.id, harbourline.id])
+      refute Map.has_key?(back, "story_id")
+
+      assert Enum.map(entries("news_item"), & &1.actor_label) == ["mcp", "mcp"]
+
+      issuer_item = Repo.get_by!(Item, cluster_id: story!(northwind).id)
+
+      for {id, body, key} <- [
+            {item.id, %{assignment: %{security_id: northwind.id, tier: "primary"}}, "tier"},
+            {item.id, Map.put(to.(northwind.id), :status, "promoted"), "status"},
+            {item.id, %{assignment: %{}}, "security_id"},
+            {item.id, to.("1"), "security_id"},
+            {item.id, to.(1.5), "security_id"},
+            {item.id, to.(2_000_000_000), "security_id"},
+            {item.id, %{}, "assignment"},
+            {item.id, %{assignment: "northwind"}, "assignment"},
+            {issuer_item.id, to.(harbourline.id), "news_id"}
+          ] do
+        %{"errors" => errors} = put_assignment.(id, body) |> json_response(422)
+        assert {body, Map.keys(errors)} == {body, [key]}
+      end
+
+      for unknown <- [2_000_000_000, "x"],
+          do: assert(put_assignment.(unknown, to.(northwind.id)) |> json_response(404))
+
+      assert length(entries("news_item")) == 2
     end
   end
 

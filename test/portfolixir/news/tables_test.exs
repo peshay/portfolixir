@@ -427,6 +427,8 @@ defmodule Portfolixir.News.TablesTest do
     # - The claim is kept as the feed stated it.
     # - A row whose `published_at` is not the clamped claim is refused by the
     #   database, a future one included.
+    # - So is one that enters its scope before its first sight (`scope_at`,
+    #   amendment of 2026-11-08, C3).
     test "published_at is the claim clamped to first_seen_at" do
       feed = issuer_feed!(security!())
 
@@ -453,6 +455,9 @@ defmodule Portfolixir.News.TablesTest do
                "news_items",
                raw_item(feed, %{published_at_claimed: nil, published_at: ~U[2026-11-07 08:00:00Z]})
              ) == "news_items_published_at_check"
+
+      assert raw_insert("news_items", raw_item(feed, %{scope_at: ~U[2026-11-07 09:59:59Z]})) ==
+               "news_items_scope_at_check"
     end
 
     # User story (ADR-0056 §4, §9; plan D-6):

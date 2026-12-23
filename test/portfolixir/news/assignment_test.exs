@@ -15,6 +15,7 @@ defmodule Portfolixir.News.AssignmentTest do
   alias Portfolixir.News
   alias Portfolixir.News.Alias
   alias Portfolixir.News.Item
+  alias Portfolixir.News.Reads
   alias Portfolixir.PPExport
   alias Portfolixir.Repo
   alias Portfolixir.WorldFixtures
@@ -143,6 +144,10 @@ defmodule Portfolixir.News.AssignmentTest do
   #   not.
   # - An ambiguous item listing a security that no longer exists is matched
   #   afresh, the unknown id dropped.
+  # - An item filed at the ingest enters its scope at its first sight; one
+  #   matched late enters it at the assignment (`scope_at`, ADR-0056 amendment
+  #   of 2026-11-08, C3) and keeps its first sight: a list and a digest since a
+  #   moment between the two show it as new.
   describe "re-matching the last 7 days" do
     test "rematch_recent/1 reaches 7 days back by first sight, not 8", ctx do
       recent = item!(ctx.aggregator, "Tidewater orders trains", %{first_seen_at: days_ago(6)})
@@ -222,6 +227,29 @@ defmodule Portfolixir.News.AssignmentTest do
 
       assert {:ok, %{assigned: 1}} = News.rematch_recent(DateTime.utc_now())
       assert filed(item) == {:assigned, quiet.id, []}
+    end
+
+    test "an item matched late reads as new to its security from the assignment on", ctx do
+      first_sight = DateTime.add(DateTime.utc_now(), -2, :hour)
+      since = DateTime.add(first_sight, 30, :minute)
+      title = "Kestrel line wins a tender"
+      item = item!(ctx.aggregator, title, %{first_seen_at: first_sight})
+
+      security = identity!(security!("Epsilon Rail AG"), %{news_watch: true})
+      depot = story!(security, title: "Epsilon Rail opens a depot", at: first_sight)
+      assert Repo.get_by!(Item, cluster_id: depot.id).scope_at == first_sight
+
+      identity!(security, %{news_aliases: [token("Kestrel")]})
+
+      assert filed(item) == {:assigned, security.id, []}
+      assert reload(item).first_seen_at == first_sight
+      assert DateTime.compare(reload(item).scope_at, since) == :gt
+
+      assert {:ok, %{rows: [%{title: ^title}]}} =
+               Reads.list({:security, security.id}, limit: 20, since: since)
+
+      assert %{rows: [%{count: 1, top: %{title: ^title}}]} =
+               Reads.digest([security.id], since, true, 12)
     end
 
     test "a candidate that no longer exists is dropped on the re-match", ctx do

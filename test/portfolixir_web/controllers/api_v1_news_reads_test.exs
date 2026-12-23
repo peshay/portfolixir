@@ -251,6 +251,8 @@ defmodule PortfolixirWeb.ApiV1NewsReadsTest do
   #   kind "items": id, title, tier, at and domain, no candidates.
   # - assignment=ambiguous lists those several securities claim, each with
   #   its candidates (security ids, ascending).
+  # - Neither is in a story, so no label reaches it: a row carries no
+  #   suggested_security_id.
   # - category_id= lists a thematic feed's stories; cluster_id= lists the
   #   story's member items.
   describe "GET /api/v1/news/stories (the remainder, a category, a story)" do
@@ -286,10 +288,15 @@ defmodule PortfolixirWeb.ApiV1NewsReadsTest do
       assert unassigned_id == item_id!("https://agg.example.com/u")
       refute Map.has_key?(row, "candidates")
 
-      assert [%{"title" => "Harbour strike enters day two", "candidates" => candidates}] =
+      assert [%{"title" => "Harbour strike enters day two", "candidates" => candidates} = claimed] =
                list(assignment: "ambiguous")["rows"]
 
       assert candidates == Enum.sort([north.id, south.id])
+
+      for %{"id" => id} = row <- [row, claimed] do
+        assert Repo.get!(Item, id).cluster_id == nil
+        refute Map.has_key?(row, "suggested_security_id")
+      end
     end
 
     test "a category's stories and a story's members", %{now: now} do

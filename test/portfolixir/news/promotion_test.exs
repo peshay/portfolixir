@@ -233,9 +233,9 @@ defmodule Portfolixir.News.PromotionTest do
       security = NewsFixtures.security!()
       story = story!(security, "Northwind synthetic refusal", [domain!(:primary)])
 
-      assert ["kind"] = errors(promote(security, story, %{"kind" => "thesis"}))
-
       for {field, value} <- [
+            {"kind", "thesis"},
+            {"kind", %{"evidence" => true}},
             {"as_of", "2026-01-01"},
             {"source_url", "https://elsewhere.example.org/x"},
             {"source_quality", "primary"}

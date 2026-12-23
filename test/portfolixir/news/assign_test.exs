@@ -1,15 +1,13 @@
 defmodule Portfolixir.News.AssignTest do
-  # ADR-0056 §9 (Sprint 28, N4): news.assign, an aggregator item assigned by
-  # hand or given back to the matcher, journaled under its actor, its
-  # stories re-clustered in its transaction; and the order lens of plan D-8
-  # (carry-forward 5): an assignment racing the matcher and retention, the
-  # other writer at the exact point through `Portfolixir.Interleave`.
+  # ADR-0056 §9: news.assign, an aggregator item assigned by hand or given
+  # back to the matcher, journaled under its actor, its stories re-clustered in
+  # its transaction, also when the matcher or retention is at work on it: the
+  # other writer runs at the exact point through `Portfolixir.Interleave`.
   # Synthetic names and hosts only, no socket.
   use Portfolixir.DataCase, async: true
 
   import Ecto.Query
-  import Portfolixir.NewsFixtures, only: [feed!: 1, label!: 2]
-  import Portfolixir.WorldFixtures, only: [create_security!: 1]
+  import Portfolixir.NewsFixtures
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -18,59 +16,34 @@ defmodule Portfolixir.News.AssignTest do
   alias Portfolixir.Journal
   alias Portfolixir.News
   alias Portfolixir.News.Cluster
-  alias Portfolixir.News.Ingest
   alias Portfolixir.News.Item
-  alias Portfolixir.News.Parser.Item, as: Parsed
+  alias Portfolixir.News.Label
+  alias Portfolixir.News.Reads
   alias Portfolixir.News.Stories
+  alias Portfolixir.News.Universe
   alias Portfolixir.Repo
 
   @agent Actor.api_token_rw("synthetic-agent")
   @title "Northwind Harbour reports third quarter results"
 
-  defp watched!(name, token) do
-    security = create_security!(name: name, ticker: nil, asset_class: "equity")
-
-    {:ok, security} =
-      Catalog.update_security(Actor.owner_ui(), security, %{
-        news_watch: true,
-        news_aliases: [%{token: token, context: [], case: "insensitive"}]
-      })
-
-    security
-  end
-
-  defp now, do: DateTime.utc_now()
-
-  defp ingest!(feed, title, link, attrs \\ %{}) do
-    item = struct!(Parsed, Map.merge(%{title: title, link: link}, attrs))
-    {:ok, %{stored: 1}} = Ingest.ingest(feed, [item], now())
-    Repo.get_by!(Item, canonical_url: link)
-  end
-
-  defp aggregator_item!(title) do
-    n = System.unique_integer([:positive])
-    feed = feed!(%{class: "aggregator", url: "https://search.example.com/rss-#{n}"})
-
-    ingest!(feed, title, "https://search.example.com/r?u=#{n}", %{
-      source_domain: "wire.example.com"
-    })
-  end
-
-  defp issuer_item!(security, title) do
-    n = System.unique_integer([:positive])
-
-    ingest!(
-      feed!(%{class: "issuer", security_id: security.id}),
-      title,
-      "https://ir.example.com/#{n}"
-    )
-  end
+  defp ago(amount, unit), do: DateTime.add(DateTime.utc_now(), -amount, unit)
 
   defp reload(item), do: Repo.get!(Item, item.id)
 
   defp story(item), do: Repo.get!(Cluster, reload(item).cluster_id)
 
   defp entries, do: Journal.list_entries(resource_type: "news_item", order: :asc)
+
+  # The securities with a row in the digest of what is new since `position`.
+  defp new_since(position) do
+    {:ok, ids} = Reads.digest_securities(nil)
+    Enum.map(Reads.digest(ids, position, false, 10).rows, & &1.id)
+  end
+
+  defp story_rows(security) do
+    {:ok, page} = Reads.list({:security, security.id}, limit: 20)
+    page.rows
+  end
 
   setup do
     northwind = watched!("Northwind Harbour Logistics AG", "Northwind Harbour")
@@ -95,30 +68,36 @@ defmodule Portfolixir.News.AssignTest do
   # - Each move is one journal entry, `news_item` update, under the actor,
   #   with the item before and after; assigning what the item already has
   #   writes and journals nothing.
-  # - The item enters the target's scope at the assignment (`scope_at`, C3),
-  #   never before its first sight.
+  # - The item enters the target's scope at the assignment (`scope_at`, C3): a
+  #   reader that confirmed its position before the assignment, hours after the
+  #   item's first sight, reads the target's story as new.
   # - An issuer item, an unknown item and a security that does not exist
   #   are refused, and nothing is written.
+  # - A retired security is accepted, though no universe holds it
+  #   (characterised).
   test "an item assigned by hand moves between stories in one journaled write", %{
     northwind: northwind,
     harbourline: harbourline
   } do
-    release = issuer_item!(northwind, @title)
-    other = issuer_item!(harbourline, @title)
-    item = aggregator_item!(@title)
+    release = story!(northwind, title: @title, at: ago(30, :hour))
+    other = story!(harbourline, title: @title, at: ago(30, :hour))
+    item = aggregator_item!(@title, ago(2, :hour))
 
-    assert %Item{assignment: :assigned, security_id: id} = reload(item)
-    assert id == northwind.id
-    assert story(item).id == story(release).id
-    assert story(release).member_count == 2
+    assert {item.assignment, item.security_id} == {:assigned, northwind.id}
+    assert %{id: story_id, member_count: 2} = story(item)
+    assert story_id == release.id
+
+    position = Reads.as_of()
+    assert new_since(position) == []
 
     assert {:ok, moved} = News.assign_item(@agent, item.id, harbourline.id)
     assert %Item{assignment: :assigned, candidates: []} = moved
     assert moved.security_id == harbourline.id
-    assert story(item).id == story(other).id
-    assert story(other).member_count == 2
-    assert story(release).member_count == 1
-    assert DateTime.compare(moved.scope_at, item.scope_at) == :gt
+    assert %{id: story_id, member_count: 2} = story(item)
+    assert story_id == other.id
+    assert Repo.reload!(release).member_count == 1
+    assert DateTime.compare(moved.scope_at, position) == :gt
+    assert new_since(position) == [harbourline.id]
 
     # The same assignment again changes nothing and records nothing.
     assert {:ok, _same} = News.assign_item(@agent, item.id, harbourline.id)
@@ -134,13 +113,15 @@ defmodule Portfolixir.News.AssignTest do
     # Back to the matcher: the title names Northwind Harbour.
     assert {:ok, back} = News.assign_item(@agent, item.id, nil)
     assert back.security_id == northwind.id
-    assert story(item).id == story(release).id
-    assert story(release).member_count == 2
-    assert story(other).member_count == 1
+    assert %{id: story_id, member_count: 2} = story(item)
+    assert story_id == release.id
+    assert Repo.reload!(other).member_count == 1
     assert length(entries()) == 2
 
+    issuer_item = Repo.get_by!(Item, cluster_id: release.id, class: :issuer)
+
     assert {:error, %{"news_id" => [message]}} =
-             News.assign_item(@agent, release.id, harbourline.id)
+             News.assign_item(@agent, issuer_item.id, harbourline.id)
 
     assert message =~ "issuer"
     assert {:error, %{"security_id" => [_]}} = News.assign_item(@agent, item.id, 2_000_000_000)
@@ -153,7 +134,7 @@ defmodule Portfolixir.News.AssignTest do
     harbourline: harbourline
   } do
     item = aggregator_item!("Northwind Harbour and Harbourline agree on a joint venture")
-    assert %Item{assignment: :ambiguous, cluster_id: nil} = reload(item)
+    assert %Item{assignment: :ambiguous, cluster_id: nil} = item
 
     {:ok, assigned} = News.assign_item(@agent, item.id, harbourline.id)
     assert %Item{assignment: :assigned, cluster_id: cluster_id} = assigned
@@ -165,17 +146,125 @@ defmodule Portfolixir.News.AssignTest do
     refute Repo.get(Cluster, cluster_id)
   end
 
-  # User story (ADR-0056 §7, §9): a label's suggestion is a proposal.
-  # As the operator whose labeller suggests another security for a story,
-  # I want the suggestion never to move an item by itself,
-  # so that only news.assign assigns.
+  test "null on an item the matcher still leaves unassigned writes and journals nothing" do
+    item = aggregator_item!("A harbour somewhere reports results")
+    assert item.assignment == :unassigned
+
+    assert {:ok, after_null} = News.assign_item(@agent, item.id, nil)
+    assert after_null == item
+    assert reload(item) == item
+    assert entries() == []
+  end
+
+  # User story (ADR-0056 C3, §9):
+  # As the operator whose agent gives an ambiguous item back to the matcher
+  # after a third security started naming it,
+  # I want the item to enter the new candidate's remainder now,
+  # so that a view holding that security reads it as new.
+  #
+  # Acceptance criteria:
+  # - null on an item ambiguous between two securities, which a third now also
+  #   names (first seen 8 days ago, outside the re-match's window), keeps it
+  #   ambiguous with three candidates and stamps `scope_at` with the time of
+  #   the write.
+  test "null on an ambiguous item whose candidates change stamps scope_at anew" do
+    before = DateTime.utc_now()
+    item = aggregator_item!("Northwind Harbour and Harbourline at Quayside", ago(8, :day))
+    assert %Item{assignment: :ambiguous, candidates: [_, _]} = item
+
+    watched!("Quayside Terminals AG", "Quayside")
+    assert reload(item).candidates == item.candidates
+
+    assert {:ok, moved} = News.assign_item(@agent, item.id, nil)
+    assert %Item{assignment: :ambiguous, candidates: [_, _, _]} = moved
+    assert DateTime.compare(moved.scope_at, before) == :gt
+  end
+
+  test "an item assigned to a retired security is accepted, out of the universe" do
+    {:ok, retired} =
+      Catalog.update_security(Actor.owner_ui(), security!("Retired Harbour AG"), %{
+        is_retired: true
+      })
+
+    item = aggregator_item!(@title)
+
+    assert {:ok, moved} = News.assign_item(@agent, item.id, retired.id)
+    assert moved.security_id == retired.id
+    refute retired.id in Enum.map(Universe.members(), & &1.id)
+  end
+
+  # User story (ADR-0056 §8: the story becomes promoted and links the note;
+  # §12: a promoted item is kept as the note's source):
+  # As the operator's agent assigning items by hand,
+  # I want an item kept in a security's research log refused by news.assign,
+  # so that a note's source never moves to another security, nor into the
+  # queue, and „kept“ never claims another security's entry.
+  #
+  # Acceptance criteria:
+  # - An aggregator item promoted to a note is refused naming news_id, both for
+  #   another security and for null; the item stays as it was and nothing is
+  #   journaled for it.
+  # - The note is named by a story of its own security and by none of the
+  #   other's.
+  test "an item kept in the research log is not assigned", %{
+    northwind: northwind,
+    harbourline: harbourline
+  } do
+    item = aggregator_item!("Northwind Harbour wins a synthetic terminal contract")
+    assert item.security_id == northwind.id
+
+    {:ok, note} =
+      News.append_note_from_story(
+        @agent,
+        %{"security_id" => northwind.id, "author" => "agent", "body" => "Kept."},
+        item.cluster_id
+      )
+
+    assert %Item{status: :promoted} = kept = reload(item)
+
+    for target <- [harbourline.id, nil],
+        do: assert({:error, %{"news_id" => [_]}} = News.assign_item(@agent, item.id, target))
+
+    assert reload(item) == kept
+    assert entries() == []
+    assert [%{note_ids: [note_id]}] = story_rows(northwind)
+    assert note_id == note.id
+    assert story_rows(harbourline) == []
+  end
+
+  # User story (ADR-0056 §7, §9):
+  # As the operator whose labeller rates stories and suggests securities,
+  # I want a label to stay with its story, and its suggestion never to move an
+  # item by itself,
+  # so that only news.assign assigns, and no label ends on another event.
   #
   # Acceptance criteria:
   # - A label with suggested_security_id leaves every item where it was.
+  # - An item leaving a labelled story leaves the label on the story the
+  #   remaining member holds; the story it joins keeps its own.
   test "a label's suggestion moves nothing", %{northwind: northwind, harbourline: harbourline} do
     item = aggregator_item!(@title)
-    label!(reload(item).cluster_id, suggested_security_id: harbourline.id)
-    assert reload(item).security_id == northwind.id
+    label!(item.cluster_id, suggested_security_id: harbourline.id)
+    assert {reload(item), item.security_id} == {item, northwind.id}
+  end
+
+  test "a labelled story keeps its label when one member leaves; the target keeps its own", %{
+    harbourline: harbourline
+  } do
+    stays = aggregator_item!(@title)
+    leaves = aggregator_item!(@title)
+    assert reload(leaves).cluster_id == stays.cluster_id
+    label = label!(stays.cluster_id, materiality: 3)
+
+    target = story!(harbourline, title: "Harbourline reports third quarter results")
+    target_label = label!(target.id, materiality: 1, model: "synthetic-model-2")
+
+    assert {:ok, _moved} = News.assign_item(@agent, leaves.id, harbourline.id)
+
+    assert reload(stays).cluster_id == stays.cluster_id
+    assert story(leaves).security_id == harbourline.id
+    assert Repo.get!(Label, label.id).cluster_id == stays.cluster_id
+    assert Repo.get!(Label, target_label.id).cluster_id == target.id
   end
 
   # User story (plan D-8 carry-forward 5, the order lens):
@@ -197,9 +286,9 @@ defmodule Portfolixir.News.AssignTest do
     northwind: northwind,
     harbourline: harbourline
   } do
-    issuer_item!(harbourline, @title)
+    story!(harbourline, title: @title)
     item = aggregator_item!("Northwind Harbur reports third quarter results")
-    assert %Item{assignment: :unassigned, cluster_id: nil} = reload(item)
+    assert %Item{assignment: :unassigned, cluster_id: nil} = item
 
     first_read? = fn %{query: query, params: params} ->
       query =~ ~s(FROM "news_items") and params == [item.id]
@@ -246,7 +335,7 @@ defmodule Portfolixir.News.AssignTest do
     harbourline: harbourline
   } do
     item = aggregator_item!(@title)
-    assert reload(item).security_id == northwind.id
+    assert item.security_id == northwind.id
 
     first_read? = fn %{query: query, params: params} ->
       query =~ ~s(FROM "news_items") and params == [item.id]
@@ -257,7 +346,7 @@ defmodule Portfolixir.News.AssignTest do
         {:security, northwind.id},
         "en",
         from(i in Item, where: i.id == ^item.id),
-        now()
+        DateTime.utc_now()
       )
     end
 
