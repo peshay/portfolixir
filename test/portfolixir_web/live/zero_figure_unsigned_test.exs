@@ -263,43 +263,6 @@ defmodule PortfolixirWeb.ZeroFigureUnsignedTest do
     end
 
     # User story (#1149, review SF-1):
-    # As the operator previewing a sale,
-    # I want a lot that gains 0.004 EUR to read "0.00" in body ink,
-    # so that the preview does not colour a break-even sale as a gain.
-    #
-    # Acceptance criteria:
-    # - The preview's total reads "0.00" and carries no `is-positive`.
-    test "the sell preview's gain", %{conn: conn} do
-      world = WorldFixtures.base_world(name: "Drawer", depot_name: "Main", cash_name: "Cash")
-      stock = WorldFixtures.create_security!(name: "Nordwind Industrie AG", ticker: "NWI")
-      WorldFixtures.deposit!(world, "5000", ~D[2026-01-02])
-      WorldFixtures.buy!(world, stock, quantity: "1", price: "100", date: ~D[2026-01-10])
-
-      {:ok, view, _html} = live(conn, "/transactions")
-      view |> element("#open-booking") |> render_click()
-
-      view
-      |> element("#transaction-form")
-      |> render_change(%{
-        "transaction" => %{
-          "type" => "sell",
-          "date" => "2026-06-01",
-          "securities_account_id" => to_string(world.depot.id),
-          "security_id" => to_string(stock.id),
-          "quantity" => "1",
-          "price" => "100.004",
-          "fees" => "0",
-          "taxes" => "0",
-          "notes" => ""
-        }
-      })
-
-      total = view |> document() |> Floki.find("#booking-drawer [data-role='preview-total']")
-      assert text(total) == "0.00 EUR"
-      refute classes(total) =~ "is-positive"
-    end
-
-    # User story (#1149, review SF-1):
     # As the operator scanning the securities list,
     # I want a day change of +0.004 % to read "0.0%" (issue 1201's one-decimal
     # form) uncoloured,

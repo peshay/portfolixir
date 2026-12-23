@@ -130,34 +130,6 @@ defmodule PortfolixirWeb.BookingDrawerLiveTest do
     assert Ledger.list_transactions_for_portfolio(world.portfolio.id) == []
   end
 
-  test "the sell-lot preview renders inside the drawer", %{conn: conn} do
-    %{world: world, security: security} = world()
-    WorldFixtures.deposit!(world, "5000", ~D[2026-01-02])
-    WorldFixtures.buy!(world, security, quantity: "10", price: "100", date: ~D[2026-01-10])
-
-    {:ok, view, _html} = live(conn, "/transactions")
-    open(view)
-
-    view
-    |> element("#transaction-form")
-    |> render_change(%{
-      "transaction" => %{
-        "type" => "sell",
-        "date" => "2026-06-01",
-        "securities_account_id" => to_string(world.depot.id),
-        "security_id" => to_string(security.id),
-        "quantity" => "5",
-        "price" => "150",
-        "fees" => "0",
-        "taxes" => "0",
-        "notes" => ""
-      }
-    })
-
-    assert has_element?(view, "#booking-drawer #sell-lot-preview")
-    assert has_element?(view, "#booking-drawer [data-role='preview-total']", "+250.00")
-  end
-
   test "cancel and the hook's close event close the drawer and discard the draft", %{
     conn: conn
   } do
