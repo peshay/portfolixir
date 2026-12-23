@@ -7,7 +7,9 @@ defmodule PortfolixirWeb.SecuritiesVanishedRowTest do
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
+  import Portfolixir.StoredRows, only: [overwrite!: 2]
   import Portfolixir.WorldFixtures, only: [put_quotes!: 2]
+  import PortfolixirWeb.PageHelpers, only: [node!: 2, open: 2, text: 2, texts: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -378,5 +380,49 @@ defmodule PortfolixirWeb.SecuritiesVanishedRowTest do
       assert note_text(view) =~ "“Tarnowbrook” was deleted meanwhile; the list is reloaded."
       refute row?(view, security)
     end
+  end
+
+  # User story (#920; the closing act, H11):
+  # As the operator reading why a row went,
+  # I want each name in the note set apart from its sentence,
+  # so that a name an earlier release stored with a direction override turns
+  # none of the words around it.
+  #
+  # Acceptance criteria:
+  # - The note of a merged row holds the row's name and the survivor's each in
+  #   a <bdi>, the note of a deleted row its name; outside them the sentence
+  #   holds no part of a name.
+  test "each name in the note stands in an element of its own", %{conn: conn} do
+    [merged, survivor, deleted] =
+      for {name, isin} <- [
+            {"Helios", "XS0000300029"},
+            {"Meridian", "XS0000300011"},
+            {"Nordic", nil}
+          ] do
+        overwrite!(security!(name, isin), name: name <> " \u202EDNUF")
+      end
+
+    view = open(conn, "/securities")
+
+    open_menu(view, merged)
+    merge!(merged, survivor)
+    click(view, merged, "edit")
+
+    assert names_and_sentence(view) ==
+             {[merged.name, survivor.name],
+              "Note “” was merged into meanwhile; the list is reloaded."}
+
+    open_menu(view, deleted)
+    {:ok, _} = Catalog.delete_security(agent(), deleted)
+    click(view, deleted, "retire")
+
+    assert names_and_sentence(view) ==
+             {[deleted.name], "Note “” was deleted meanwhile; the list is reloaded."}
+  end
+
+  # The note's names, and what is left of its sentence without them.
+  defp names_and_sentence(view) do
+    note = node!(view, "#securities-action-result [role=status]")
+    {texts(note, "bdi", sep: ""), note |> Floki.filter_out("bdi, button") |> text(sep: "")}
   end
 end
