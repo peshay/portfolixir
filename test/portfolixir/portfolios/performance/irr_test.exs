@@ -60,6 +60,13 @@ defmodule Portfolixir.Portfolios.Performance.IRRTest do
           # again only Newton reaches it.
           {"a root far above the bracket", [{~D[2024-01-01], "-100"}, {~D[2024-12-31], "5000"}],
            "49.000000"},
+          # 8208.20 / 8.20 - 1: the highest rate that is still a return.
+          {"a yearly rate of 1000", [{~D[2025-01-01], "-8.20"}, {~D[2026-01-01], "8208.20"}],
+           "1000.000000"},
+          # Newton's first step from 0.1 leaves the range: only the bisection
+          # reaches the rate.
+          {"nine tenths lost in a year", [{~D[2025-01-01], "-1000"}, {~D[2026-01-01], "100"}],
+           "-0.900000"},
           # 0.7^(365/7) - 1 = -0.9999999916, which six decimals round to -1.
           {"a year's rate at the floor", [{~D[2026-01-01], "-1000"}, {~D[2026-01-08], "700"}],
            "-0.999999"}
@@ -97,8 +104,12 @@ defmodule Portfolixir.Portfolios.Performance.IRRTest do
           # middle, so one step reaches it in neither.
           {"a budget too small", [{~D[2024-01-01], "-1000"}, {~D[2024-12-31], "1200"}],
            [max_iterations: 1, tolerance: 1.0e-12], :no_root},
-          # 1.13^(365/6) - 1 = 1693.1 a year.
-          {"a yearly rate above 1000", [{~D[2026-01-01], "-1000"}, {~D[2026-01-07], "1130"}], [],
+          # The bisection reaches -0.9 in 38 steps, 23 into the lower half and 15
+          # into the upper: the budget counts both.
+          {"a budget the bisection uses up", [{~D[2025-01-01], "-1000"}, {~D[2026-01-01], "100"}],
+           [max_iterations: 30], :no_root},
+          # 1.01911^365 - 1 = 1000.6 a year.
+          {"a yearly rate just above 1000", [{day, "-1000"}, {~D[2024-06-02], "1019.11"}], [],
            :no_root},
           # -71.9 % and +734 % a year both solve these; the annual solve
           # finds neither.
