@@ -5,6 +5,8 @@ defmodule Portfolixir.Portfolios.Performance.RetiredSecuritiesTest do
   # below is an exact Decimal, derived by hand in the comments.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.Assertions, only: [digits: 1]
+
   import Portfolixir.WorldFixtures,
     only: [base_world: 1, buy!: 3, create_security!: 1, deposit!: 3, put_quote!: 3, sell!: 3]
 
@@ -12,6 +14,7 @@ defmodule Portfolixir.Portfolios.Performance.RetiredSecuritiesTest do
   alias Portfolixir.Catalog
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios.Performance
+  alias Portfolixir.Portfolios.Performance.Contribution
 
   defp r6(decimal), do: Decimal.round(decimal, 6)
 
@@ -55,6 +58,7 @@ defmodule Portfolixir.Portfolios.Performance.RetiredSecuritiesTest do
   # Acceptance criteria:
   # - A delivery carrying a booked price enters the day's external flow at that
   #   price: booked out at 0, the flow is 0 and the day's return is -100 %.
+  # - The position's contribution on that day is the whole value it lost.
   # - The same booking without a price keeps the day's-quote rule: the stale
   #   quote values the outflow, the return base collapses to zero and the day
   #   reads flat, exactly as before this change.
@@ -78,6 +82,15 @@ defmodule Portfolixir.Portfolios.Performance.RetiredSecuritiesTest do
     assert Decimal.equal?(result.end_value, Decimal.new("0"))
     # The money facts: the deposit is the only external money.
     assert Decimal.equal?(result.net_external_flows, Decimal.new("1000"))
+
+    # 0 - 1000 - (-0) = -1000, the day's contribution.
+    day = {:range, ~D[2026-01-20], ~D[2026-01-20]}
+
+    {:ok, %{positions: [row]}} =
+      Contribution.for_portfolio(world.portfolio.id, period: day, today: ~D[2026-01-21])
+
+    assert Enum.map([row.start_value, row.end_value, row.net_flows, row.contribution], &digits/1) ==
+             ~w(1000 0 0 -1000)
   end
 
   test "the same write-off without a booked price stays as today: flat, at the stale quote" do
