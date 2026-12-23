@@ -75,6 +75,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `references/1`, `resolve/1` | `Portfolixir.SourceAliases` | The modules a source names, its aliases resolved; its syntax tree with every module name written out. |
 | `of/3` | `Portfolixir.SourceValues` | What an expression of a source can come to: its branches, variables, attributes and the module's own functions followed. |
 | `entries/1`, `hits/2`, `gates/1`, `tokens/1` | `Portfolixir.ScopeVocabulary` | The words that name a permanent non-goal or a gated capability, and where a name uses one. |
+| `tracked/0`, `known/0` | `Portfolixir.RepositoryFiles` | The files git tracks; those and the new ones it does not ignore. |
 | `credential?/1` | `Portfolixir.CredentialName` | Whether a field, a column, a key or a variable is named as a password, a key, a token or a login. |
 | `read!/1`, `parse!/1`, `paths/0`, `environment/1,2`, `variables/2`, `dotenv/1`, `secret_name?/1` | `Portfolixir.ComposeFile` | A Compose file parsed, the environment a service gets from the variables the operator sets, the variables a `.env` file sets, and whether one is named as a secret. |
 | `source_run!/0,1,2`, `release!/0,1`, `release_env/0`, `with_env/2` | `Portfolixir.BootConfig` | The configuration a server run from source or a release boots with under given variables, `runtime.exs` merged over `dev.exs` or `prod.exs`; a call under given variables. |

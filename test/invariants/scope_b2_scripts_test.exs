@@ -1,6 +1,8 @@
 defmodule Portfolixir.Invariants.ScopeB2ScriptsTest do
   use ExUnit.Case, async: true
 
+  alias Portfolixir.RepositoryFiles
+
   # NFR-9 backstop B2 for the scripts (ADR-0025). The gates it backs, as
   # registered in scope_b7_gate_registry_test.exs:
   #   gate:nongoal.order_placing_connection
@@ -325,9 +327,7 @@ defmodule Portfolixir.Invariants.ScopeB2ScriptsTest do
 
   # `path => language` for every script git knows, new ones not yet added too.
   defp scripts do
-    {listed, 0} = System.cmd("git", ~w(ls-files -z --cached --others --exclude-standard))
-
-    for path <- String.split(listed, <<0>>, trim: true),
+    for path <- RepositoryFiles.known(),
         not String.starts_with?(path, ["lib/", "mcp-server/src/"]),
         Path.extname(path) not in [".ex", ".exs"],
         File.regular?(path),

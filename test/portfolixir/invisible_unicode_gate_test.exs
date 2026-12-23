@@ -10,6 +10,7 @@ defmodule Portfolixir.InvisibleUnicodeGateTest do
   use ExUnit.Case, async: true
 
   alias Portfolixir.Input.Text
+  alias Portfolixir.RepositoryFiles
 
   @rlo "\u202E"
   @lri "\u2066"
@@ -84,7 +85,7 @@ defmodule Portfolixir.InvisibleUnicodeGateTest do
   # What decides which characters of which file the gate reads: its scanner,
   # its allowlist, and every .gitattributes, which may mark a file binary.
   defp gate_files do
-    attributes = Enum.filter(tracked_files(), &(Path.basename(&1) == ".gitattributes"))
+    attributes = Enum.filter(RepositoryFiles.tracked(), &(Path.basename(&1) == ".gitattributes"))
     Map.new([@scanner, @allowlist | attributes], &{&1, File.read!(&1)})
   end
 
@@ -97,12 +98,6 @@ defmodule Portfolixir.InvisibleUnicodeGateTest do
           do: entry
 
     entry
-  end
-
-  # The checkout's own tracked files.
-  defp tracked_files do
-    {listed, 0} = System.cmd("git", ["ls-files", "-z"])
-    String.split(listed, <<0>>, trim: true)
   end
 
   defp code(cp), do: "U+" <> (cp |> Integer.to_string(16) |> String.pad_leading(4, "0"))
@@ -264,7 +259,7 @@ defmodule Portfolixir.InvisibleUnicodeGateTest do
     end
 
     test "each tracked text file would be read, whatever its name", ctx do
-      text = Enum.filter(tracked_files(), &text?/1) -- Map.keys(gate_files())
+      text = Enum.filter(RepositoryFiles.tracked(), &text?/1) -- Map.keys(gate_files())
 
       # The formats an agent, a browser or a build reads as text, SVG with them.
       for name <- ~w(AGENTS.md lib/portfolixir/application.ex mcp-server/src/server.ts
@@ -354,7 +349,7 @@ defmodule Portfolixir.InvisibleUnicodeGateTest do
 
       assert [_ | _] = entries
 
-      tracked = tracked_files()
+      tracked = RepositoryFiles.tracked()
 
       unneeded =
         for {path, cp} <- entries,

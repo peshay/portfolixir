@@ -11,6 +11,7 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   alias Portfolixir.News.Feed
   alias Portfolixir.News.Fetcher
   alias Portfolixir.NewsFixtures
+  alias Portfolixir.RepositoryFiles
   alias Portfolixir.SourceAliases
   alias Portfolixir.SourceValues
 
@@ -1975,13 +1976,8 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
 
   # The Elixir files the repository holds outside its tests, scripts included.
   defp elixir_sources do
-    {listed, 0} = System.cmd("git", ~w(ls-files -z --cached --others --exclude-standard))
-
-    listed
-    |> String.split(<<0>>, trim: true)
-    |> Enum.filter(&elixir_source?/1)
-    |> Enum.filter(&File.regular?/1)
-    |> Enum.uniq()
+    RepositoryFiles.known()
+    |> Enum.filter(&(elixir_source?(&1) and File.regular?(&1)))
     |> Enum.sort()
   end
 

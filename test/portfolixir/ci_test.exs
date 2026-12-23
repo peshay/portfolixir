@@ -2,6 +2,7 @@ defmodule Portfolixir.CITest do
   use ExUnit.Case, async: true
 
   alias Portfolixir.ComposeFile
+  alias Portfolixir.RepositoryFiles
 
   @migration_gate "Reject any change to an existing migration"
 
@@ -753,7 +754,10 @@ defmodule Portfolixir.CITest do
     refute Map.has_key?(ComposeFile.read!("docker-compose.yml")["services"]["db"], "ports")
 
     compose_files =
-      Enum.filter(tracked_files(), &(&1 =~ ~r/(^|\/)(docker-)?compose(\.[\w.-]+)?\.ya?ml$/))
+      Enum.filter(
+        RepositoryFiles.tracked(),
+        &(&1 =~ ~r/(^|\/)(docker-)?compose(\.[\w.-]+)?\.ya?ml$/)
+      )
 
     assert Enum.sort(compose_files) == Enum.sort(ComposeFile.paths())
 
@@ -1123,14 +1127,14 @@ defmodule Portfolixir.CITest do
   # - No Dockerfile has an ignore file of its own, which Docker would read
   #   instead.
   test "the build context leaves out everything git leaves out" do
-    ignores = for path <- tracked_files(), Path.basename(path) == ".gitignore", do: path
+    ignores = for path <- RepositoryFiles.tracked(), Path.basename(path) == ".gitignore", do: path
     assert ".gitignore" in ignores and "_bmad/custom/.gitignore" in ignores
 
     gitignores = Map.new(ignores, &{&1, File.read!(&1)})
 
     assert build_context_problems(gitignores, File.read!(".dockerignore")) == []
 
-    assert Enum.filter(tracked_files(), &String.ends_with?(&1, ".dockerignore")) ==
+    assert Enum.filter(RepositoryFiles.tracked(), &String.ends_with?(&1, ".dockerignore")) ==
              [".dockerignore", "mcp-server/.dockerignore"]
   end
 
@@ -1206,12 +1210,6 @@ defmodule Portfolixir.CITest do
       {folder, true} -> "/#{folder}/" <> String.trim_leading(pattern, "/")
       {folder, false} -> "/#{folder}/**/" <> pattern
     end
-  end
-
-  # Every path git holds.
-  defp tracked_files do
-    {tracked, 0} = System.cmd("git", ["ls-files"])
-    String.split(tracked, "\n", trim: true)
   end
 
   # User story (#772 — Sprint 11 Lane D; D-3 of the 2026-09-05 security triage):

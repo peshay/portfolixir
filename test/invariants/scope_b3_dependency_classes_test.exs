@@ -1,6 +1,7 @@
 defmodule Portfolixir.Invariants.ScopeB3DependencyClassesTest do
   use ExUnit.Case, async: true
 
+  alias Portfolixir.RepositoryFiles
   alias Portfolixir.ScopeVocabulary
 
   # NFR-9 backstop B3 (Sprint 16 Lane N, #885). The gates it backs, as
@@ -508,12 +509,7 @@ defmodule Portfolixir.Invariants.ScopeB3DependencyClassesTest do
     assert header =~ "none reaches the release image"
     assert header =~ "binds the app"
 
-    {tracked, 0} = System.cmd("git", ["ls-files"])
-
-    manifests =
-      for path <- String.split(tracked, "\n", trim: true),
-          python_manifest?(path),
-          do: path
+    manifests = Enum.filter(RepositoryFiles.tracked(), &python_manifest?/1)
 
     assert ".github/pre-commit/requirements.in" in manifests
     assert ".github/pre-commit/requirements.txt" in manifests

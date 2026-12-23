@@ -1,6 +1,8 @@
 defmodule Portfolixir.WorkflowDocsTest do
   use ExUnit.Case, async: true
 
+  alias Portfolixir.RepositoryFiles
+
   @workflow_docs [
     "README.md",
     "CONTRIBUTING.md",
@@ -101,10 +103,8 @@ defmodule Portfolixir.WorkflowDocsTest do
   #   own (`fd00::7`).
   # - No prompt or copy target names a user at a machine with a path.
   test "no tracked file names a user, a machine or a private address" do
-    {listed, 0} = System.cmd("git", ["ls-files", "-z"])
-
     found =
-      for file <- String.split(listed, <<0>>, trim: true),
+      for file <- RepositoryFiles.tracked(),
           {:ok, text} <- [File.read(file)],
           not String.contains?(text, <<0>>),
           detail <- machine_details(text),
