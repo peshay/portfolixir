@@ -1422,7 +1422,7 @@ the app's two tab rows disagree about what a tab row is.
 **The rule: a new tab row is added to the sweep in the same commit that adds
 it.** The five declarations above are what a reader has to be told; what a
 diff has to be held to is that no tab row exists outside
-`css_layout_sweep_test.exs`, which today enumerates `.area-tabs` and
+`test/browser/page_layout_test.exs`, which today measures `.area-tabs` and
 `.detail-pane-tabs` by name and will enumerate the next one only if someone
 puts it there. `.detail-pane-tabs` is why the rule is written this way: it
 carried `overflow-x: auto` and the forbidden `border-bottom` and none of the
@@ -5089,7 +5089,7 @@ tall and grown only vertically, so they do not overlap. Front matter:
 Board `mockups/ux-design-2026-10-02/07-phone-390`, "after" and picks
 H7.1 = A and H7.5 = A (plan D-8, silence adopts the recommendations); the
 security Overview's figures are board `03-bond-master-data`'s rule ④. The
-CSS rules are pinned in `test/invariants/css_layout_sweep_test.exs`.
+CSS rules are measured in `test/browser/page_layout_test.exs`.
 
 ### The quote phone row *(H7.1, pick A, rule ①; issue 1012)*
 

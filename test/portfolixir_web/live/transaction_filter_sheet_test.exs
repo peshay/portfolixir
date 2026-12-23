@@ -23,7 +23,7 @@ defmodule PortfolixirWeb.TransactionFilterSheetTest do
   # - A chip in the sheet applies at once and the control counts the active
   #   chips; Reset clears every family; Done closes the sheet.
   # - Above 560 px the control is hidden and the chip row is unchanged
-  #   (pinned in css_layout_sweep_test.exs).
+  #   (measured in test/browser/page_layout_test.exs).
 
   setup do
     world = base_world(name: "Filter World", cash_name: "FW Cash", depot_name: "FW Depot")

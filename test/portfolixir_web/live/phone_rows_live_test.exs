@@ -29,7 +29,7 @@ defmodule PortfolixirWeb.PhoneRowsLiveTest do
   #   booking: date · kind label over the subject, the signed amount with its
   #   currency over the size (quantity × price, or the quantity alone).
   # - Above 560 px nothing changes: the tables stay, the phone rows are
-  #   hidden by CSS (pinned in css_layout_sweep_test.exs).
+  #   hidden by CSS (measured in test/browser/page_layout_test.exs).
 
   defp world do
     Classifications.ensure_builtins()

@@ -17,8 +17,9 @@ defmodule PortfolixirWeb.CustomRangePopoverTest do
   #
   # Acceptance criteria:
   # - The disclosure is a popover: its body is positioned on the trigger
-  #   (pinned in css_layout_sweep_test.exs) and carries the PopoverDisclosure
-  #   hook (Esc closes, focus returns, a server "close-popover" event closes).
+  #   (measured in test/browser/page_layout_test.exs) and carries the
+  #   PopoverDisclosure hook (Esc closes, focus returns, a server
+  #   "close-popover" event closes).
   # - The year presets are chips that apply on click; from/to sit in one row
   #   with Cancel and Apply.
   # - An applied year or range pushes the close event; a refused range keeps
