@@ -244,7 +244,8 @@ defmodule Portfolixir.Imports.ParserRobustnessTest do
   #   pass it is refused as {:error, {:too_many_entries, n}}, in both formats,
   #   before any entry is built.
   # - A row with more units than one booking carries is a row error, and the
-  #   sound row next to it survives.
+  #   sound row next to it survives. A row with exactly as many is read, and
+  #   each refund among them counts toward the cap.
   test "the row cap counts the entries a file expands into" do
     cap = PortfolioPerformance.max_rows()
     rows = div(cap, 2) + 1
@@ -277,6 +278,26 @@ defmodule Portfolixir.Imports.ParserRobustnessTest do
              PortfolioPerformance.parse(json([base_tx(), many_units]), filename: "u.json")
 
     assert message =~ "units"
+  end
+
+  test "a booking's largest units list is read, and its refunds count toward the cap" do
+    units = PortfolioPerformance.max_units()
+    refund = %{"type" => "TAX", "amount" => "-1.00"}
+    full = Map.put(base_tx(), "units", List.duplicate(refund, units))
+
+    assert {:ok, %Preview{entries: [%{kind: "buy"} = purchase], errors: []}} =
+             PortfolioPerformance.parse(json([full]), filename: "u.json")
+
+    assert length(purchase.companion_entries) == units
+    assert Enum.all?(purchase.companion_entries, &(&1.kind == "tax_refund"))
+
+    # Each row expands into itself and its refunds: this many are just past
+    # the cap, far within it as rows.
+    rows = div(PortfolioPerformance.max_rows(), units + 1) + 1
+    entries = rows * (units + 1)
+
+    assert {:error, {:too_many_entries, ^entries}} =
+             PortfolioPerformance.parse(json(List.duplicate(full, rows)), filename: "u.json")
   end
 
   # User story (E25 S5 review round, F38):
@@ -473,5 +494,39 @@ defmodule Portfolixir.Imports.ParserRobustnessTest do
              )
 
     assert message =~ "units"
+  end
+
+  # User story:
+  # As an operator,
+  # I want a JSON body nested deeper than any export refused before the file is
+  # decoded,
+  # so that no file makes the decoder build a tree no export holds.
+  #
+  # Acceptance criteria:
+  # - A body 32 levels deep is decoded and previews, its row judged like any
+  #   other. One level more is a named file error.
+  # - A bracket inside a text is no level.
+  test "a JSON body is read to 32 levels and refused past them before decoding" do
+    # The document, its transactions and the transaction are three levels.
+    body = fn levels ->
+      note = String.duplicate("[", levels - 3) <> String.duplicate("]", levels - 3)
+
+      [base_tx(), Map.put(base_tx(), "note", "NOTE")]
+      |> json()
+      |> String.replace(~s("NOTE"), note)
+    end
+
+    assert {:ok, %Preview{entries: [_ | _] = entries, errors: errors}} =
+             PortfolioPerformance.parse(body.(32), filename: "deep.json")
+
+    assert length(entries) + length(errors) == 2
+
+    assert {:error, :malformed_payload} =
+             PortfolioPerformance.parse(body.(33), filename: "deep.json")
+
+    brackets = Map.put(base_tx(), "note", String.duplicate("[{", 100))
+
+    assert {:ok, %Preview{entries: [%{note: "[{" <> _}], errors: []}} =
+             PortfolioPerformance.parse(json([brackets]), filename: "brackets.json")
   end
 end
