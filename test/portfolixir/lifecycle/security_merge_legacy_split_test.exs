@@ -17,6 +17,7 @@ defmodule Portfolixir.Lifecycle.SecurityMergeLegacySplitTest do
   use Portfolixir.DataCase, async: false
 
   import ExUnit.CaptureLog
+  import Portfolixir.StoredRows, only: [overwrite!: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -77,10 +78,20 @@ defmodule Portfolixir.Lifecycle.SecurityMergeLegacySplitTest do
   # - The preview and the apply answer {:refused, guards} with
   #   legacy_hashed_split failed, naming the row in its detail and, as
   #   data, its id and date.
+  # - The detail holds neither the source's name nor an identifier of it, which
+  #   an earlier session wrote (ADR-0054 §4; H11).
   # - Nothing is written.
   test "a legacy split the merge would have to move refuses it by name", ctx do
     buy!(ctx, ctx.source, "10", ~D[2025-01-10])
     legacy = legacy_split!(ctx, ctx.source, ~D[2025-03-01], "synthetic-legacy-split-move")
+
+    overwrite!(ctx.source,
+      name: "PLANTED name",
+      isin: "PLANTED ISIN",
+      wkn: "PLANTED WKN",
+      ticker_symbol: "PLANTED ticker"
+    )
+
     buy!(ctx, ctx.target, "4", ~D[2025-04-01])
 
     assert {:error, {:refused, guards}} =
@@ -90,6 +101,7 @@ defmodule Portfolixir.Lifecycle.SecurityMergeLegacySplitTest do
              Enum.find(guards, &(&1.code == :legacy_hashed_split))
 
     assert detail =~ "##{legacy.id}"
+    refute detail =~ "PLANTED"
     assert splits == [%{id: legacy.id, date: ~D[2025-03-01]}]
 
     # On the wire, errors.splits names it beside errors.guards.
