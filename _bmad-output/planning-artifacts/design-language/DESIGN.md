@@ -13520,8 +13520,9 @@ Tax widgets add four links. The whole list is that amendment's.*
   takes the underline and sets the switch at the right, and sees both
   named.
 - **`test/invariants/widget_one_form_own_ids_test.exs`**: no registered kind, in
-  any size a layout takes, draws a compact form; no file of the web layer
-  hands the frame a `<:compact` slot; no rule of `app.css` names one.
+  any size a layout takes, draws a compact form.
+- **`test/invariants/css_unused_rules_test.exs`**: no file of the web
+  layer and no rule of `app.css` names one.
 - **`test/invariants/widget_foot_links_test.exs`**: every foot link the
   web layer passes is registered with its reason, and every registered
   one is still passed.

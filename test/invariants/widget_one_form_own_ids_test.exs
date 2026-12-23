@@ -8,8 +8,9 @@ defmodule Portfolixir.Invariants.WidgetOneFormOwnIdsTest do
   #   the width only its arrangement, so a sized tile (S, M, L, XL) and a
   #   section („Zeile“, „Ganz“) draw their one form in every width class, and
   #   no kind keeps a second, compact design for a narrow screen.
-  #   `Widget.frame/1` has no compact slot; the kinds' sources are read for
-  #   one handed to it, the stylesheet for a rule that styles it.
+  #   `Widget.frame/1` has no compact slot. What no data here draws,
+  #   css_unused_rules_test.exs reads from the sources: no template and no
+  #   rule of the stylesheet names a compact form.
   # - Ids of its own: no DOM id stands twice on a page, nor is drawn by two
   #   kinds, since a page that draws one id twice cannot be patched (Wealth's
   #   „Kennzahlen“ and Risk's once drew the same).
@@ -37,13 +38,6 @@ defmodule Portfolixir.Invariants.WidgetOneFormOwnIdsTest do
   alias Portfolixir.Clock
   alias Portfolixir.Dashboards.Layout
   alias Portfolixir.Dashboards.Widgets
-
-  @css_path "priv/static/app.css"
-  @sources ["lib/**/*.ex", "lib/**/*.heex", "priv/static/**/*.js"]
-  @web "lib/portfolixir_web/**/*.{ex,heex}"
-
-  # The frame's compact form, by its class and by its form's name.
-  @compact [".widget__compact", ~s([data-form="compact"]), "[data-form='compact']"]
 
   # A portfolio with cash, a security bought and a dollar account without
   # a rate, so the kinds draw their figures and their notes, not only
@@ -149,6 +143,8 @@ defmodule Portfolixir.Invariants.WidgetOneFormOwnIdsTest do
   #   the sections among them.
   # - No id stands twice on a page, and none is drawn by two kinds on any of
   #   the pages.
+  # - A size draws its own form: the band of „Kennzahlen“ stands at „Zeile“
+  #   only.
   test "every kind in every size draws one form, under ids of its own", %{conn: conn} do
     seed()
 
@@ -166,6 +162,9 @@ defmodule Portfolixir.Invariants.WidgetOneFormOwnIdsTest do
     assert Enum.flat_map(docs, &compact_in_sized/1) == []
     assert Enum.map(docs, &repeated_ids/1) == Enum.map(docs, fn _page -> [] end)
     assert ids_of_two_kinds(docs) == []
+
+    band = Enum.filter(tiles, &(Floki.find(&1, ".key-figures") != []))
+    assert Enum.flat_map(band, &Floki.attribute(&1, "data-size")) == ["row"]
   end
 
   # The attack: the checks see an id repeated on a page, one that two kinds
@@ -184,150 +183,5 @@ defmodule Portfolixir.Invariants.WidgetOneFormOwnIdsTest do
     assert ids_of_two_kinds([twice, page.("movers", ~w(list))]) == []
     assert ids_of_two_kinds([twice, page.("due", ~w(row other))]) == ["row"]
     assert ids_of_two_kinds([twice, page.("due", ~w(list))]) == ["list-frame", "list"]
-  end
-
-  # The attack: the check sees a compact form in a sized tile and in a
-  # section.
-  test "the check names a tile that draws a compact form" do
-    doc =
-      Floki.parse_document!("""
-      <section data-widget-kind="movers" data-size="L">
-        <div class="widget__wide" data-form="wide"></div>
-        <div class="widget__compact" data-form="compact"><p>Höchste</p></div>
-      </section>
-      <section data-widget-kind="positions" data-size="row">
-        <div class="widget__compact" data-form="compact"></div>
-      </section>
-      <section data-widget-kind="total_value" data-size="S">
-        <div class="widget__wide" data-form="wide"></div>
-      </section>
-      """)
-
-    assert length(sized_tiles(doc)) == 3
-    assert compact_in_sized(doc) == ["movers L", "positions row"]
-  end
-
-  # User story (Sprint 41 N5):
-  # As the maintainer reading a kind's source,
-  # I want no kind to hand the frame a compact slot,
-  # so that a section's second design cannot come back through a kind the
-  # rendering check holds no data for.
-  #
-  # Acceptance criteria:
-  # - No file of the web layer passes a `:compact` slot (`<:compact`).
-  test "no file of the web layer hands the frame a compact slot" do
-    files = Path.wildcard(@web)
-    assert length(files) > 100
-
-    assert compact_slots(Enum.map(files, &{&1, File.read!(&1)})) == []
-  end
-
-  test "the check names a file that hands over a compact slot" do
-    sources = [
-      {"lib/a.ex", "<Widget.frame>\n  <:compact :if={@item.size == \"row\"}>\n  </:compact>"},
-      {"lib/b.ex", "<Widget.frame><:shared></:shared></Widget.frame>"},
-      {"lib/c.ex", "<:compact>x</:compact>"}
-    ]
-
-    assert compact_slots(sources) == ["lib/a.ex", "lib/c.ex"]
-  end
-
-  defp compact_slots(sources),
-    do: for({path, source} <- sources, source =~ ~r/<:compact[\s>]/, do: path)
-
-  # User story (the plan's row W6; Sprint 41 N5):
-  # As the maintainer reading the stylesheet,
-  # I want no rule that styles a compact form, a section's included, and
-  # no class of a compact form that nothing draws,
-  # so that the stylesheet keeps no second design nothing draws.
-  #
-  # Acceptance criteria:
-  # - No selector names the frame's compact form (`.widget__compact`,
-  #   `[data-form="compact"]`); the check reads the stylesheet's rules
-  #   (it names how many selectors it read).
-  # - Every class in app.css whose name says „compact“ is drawn by a
-  #   template or a script.
-  test "no rule in app.css selects a compact form" do
-    css = File.read!(@css_path)
-    assert length(selectors(css)) > 1000
-
-    assert compact_selectors(css) == []
-  end
-
-  test "every class in app.css named for a compact form is drawn" do
-    assert undrawn(compact_classes(File.read!(@css_path)), sources()) == []
-  end
-
-  test "the checks name a rule of a compact form and a class nothing draws" do
-    css = """
-    .widget__wide { display: grid; }
-    .widget__wide, .widget__compact { gap: 8px; }
-    .widget--row > .widget__compact h3 { font-size: 13px; }
-    @container dashboard (width >= 720px) { .widget--row [data-form="compact"] { display: none; } }
-    .stat--compact strong { font-size: 13px; }
-    .movers-compact__switch { display: grid; }
-    """
-
-    assert compact_selectors(css) == [
-             ".widget__compact",
-             ".widget--row > .widget__compact h3",
-             ~s(.widget--row [data-form="compact"])
-           ]
-
-    assert undrawn(compact_classes(css), [~s(<div class="stat--compact">)]) == [
-             "movers-compact__switch",
-             "widget__compact"
-           ]
-  end
-
-  # Every selector of the stylesheet, one per entry of a selector list,
-  # without comments; and of them those that name the compact form.
-  defp selectors(css) do
-    css
-    |> String.replace(~r{/\*.*?\*/}s, "")
-    |> then(&Regex.scan(~r/([^{}@;]+)\{[^{}]*\}/, &1, capture: :all_but_first))
-    |> Enum.flat_map(fn [selector] -> split_selectors(selector) end)
-  end
-
-  defp compact_selectors(css) do
-    css
-    |> selectors()
-    |> Enum.filter(&String.contains?(&1, @compact))
-    |> Enum.uniq()
-  end
-
-  # A selector list split at its top-level commas (a comma inside `:is()`
-  # or `:not()` stays).
-  defp split_selectors(selector) do
-    selector
-    |> String.graphemes()
-    |> Enum.reduce({[""], 0}, fn
-      ",", {[current | done], 0} -> {["", current | done], 0}
-      "(", {[current | done], depth} -> {[current <> "(" | done], depth + 1}
-      ")", {[current | done], depth} -> {[current <> ")" | done], depth - 1}
-      char, {[current | done], depth} -> {[current <> char | done], depth}
-    end)
-    |> elem(0)
-    |> Enum.map(&(&1 |> String.trim() |> String.replace(~r/\s+/, " ")))
-    |> Enum.reject(&(&1 == ""))
-    |> Enum.reverse()
-  end
-
-  defp compact_classes(css) do
-    css
-    |> String.replace(~r{/\*.*?\*/}s, "")
-    |> then(&Regex.scan(~r/\.(-?[A-Za-z_][\w-]*compact[\w-]*)/, &1, capture: :all_but_first))
-    |> List.flatten()
-    |> Enum.uniq()
-    |> Enum.sort()
-  end
-
-  defp sources, do: @sources |> Enum.flat_map(&Path.wildcard/1) |> Enum.map(&File.read!/1)
-
-  defp undrawn(classes, sources) do
-    Enum.reject(classes, fn class ->
-      pattern = ~r/(?<![\w-])#{Regex.escape(class)}(?![\w-])/
-      Enum.any?(sources, &(&1 =~ pattern))
-    end)
   end
 end

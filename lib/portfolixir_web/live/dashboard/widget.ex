@@ -32,9 +32,9 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   scrolls sideways, arranged by CSS by the dashboard's width, never the
   device's (nothing of the device is read, which an invariant under
   `test/invariants/` holds). **No kind draws a compact form now**: the
-  frame has no compact slot, and
-  `test/invariants/widget_one_form_own_ids_test.exs` renders every registered
-  kind in every size and reads the kinds' sources and the stylesheet. A
+  frame has no compact slot, `test/invariants/widget_one_form_own_ids_test.exs`
+  renders every registered kind in every size, and
+  `css_unused_rules_test.exs` reads the sources and the stylesheet. A
   part a kind keeps outside its form — a note, a status region, a control
   — stands in `:shared` or `:controls`.
 
