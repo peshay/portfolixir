@@ -76,6 +76,8 @@ defmodule PortfolixirWeb.Browser.WidgetAnatomyTest do
   # - Sprint 32 L2 and L3: at 1200 and 834 px no title cut either (each kind's
   #   title fits its smallest tile), and no tile cuts a row of its body
   #   or its footer: a fixed tile shows what fits.
+  # - „Datenqualität“'s catalogue count, "(im Katalog 27)", on one line at
+  #   every width.
   # - The grid one frame of 1 px with a 16 px corner; no widget with a card
   #   border, a corner of its own or a shadow; at 1200 px neighbours 1 px
   #   apart.
@@ -128,6 +130,7 @@ defmodule PortfolixirWeb.Browser.WidgetAnatomyTest do
   #   half the width: each
   #   named (the S32 closing act's UAT).
   # - A headline at 31 px: named as off its kind's size.
+  # - A catalogue count free to break, at 1200 px in both fonts: named.
   # - A 12 px gap in the wide grid: named as not the hairline.
   # - The handle drawn above its cell in the edit mode: named.
   test "the walk names a wrapped head, a cut figure, a warning box, a card border, a gap and a handle outside its cell",
@@ -177,6 +180,11 @@ defmodule PortfolixirWeb.Browser.WidgetAnatomyTest do
 
     assert Enum.any?(wide, &(&1 =~ "sets its headline at 31 px, not")), inspect(wide)
     assert Enum.any?(wide, &(&1 =~ "not the hairline")), inspect(wide)
+
+    for font <- ["Inter", "DejaVu Sans"] do
+      assert Enum.any?(wide, &(&1 =~ font <> ": data_quality L breaks a count")), inspect(wide)
+    end
+
     # A title too long for its tile wraps between its words since
     # 2026-12-02 (never cut, never inside a word): at 1200 px it is named
     # as wrapping, beside the first widget's.

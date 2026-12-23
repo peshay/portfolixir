@@ -387,6 +387,19 @@ function measure(page) {
           }
         }
 
+        // „Datenqualität“'s catalogue count, "(im Katalog 27)", wraps with
+        // its finding and never inside itself (board
+        // ux-design-2026-11-12-sprint29/04 ④): at 1200 px it stands at a
+        // line's end in both fonts.
+        const splitCounts = [];
+        for (const count of w.querySelectorAll(".dq-catalog")) {
+          if (!shown(count)) continue;
+          const range = document.createRange();
+          range.selectNodeContents(count);
+          const middles = [...range.getClientRects()].filter((r) => r.width > 0.5).map((r) => (r.top + r.bottom) / 2);
+          if (Math.max(...middles) - Math.min(...middles) > 8) splitCounts.push(count.textContent.trim());
+        }
+
         // The footer whole or wrapped, never cut, in the compact forms
         // (the S32 closing act: „Ans…“ and „Nicht i…“ at 393 px).
         const footCut = [];
@@ -456,6 +469,7 @@ function measure(page) {
           offSizes,
           headlineSize,
           footCut,
+          splitCounts,
           smallText,
           headCut,
           narrowWarning,
@@ -496,6 +510,7 @@ function check(tag, viewport, m, errors) {
     }
     for (const s of w.offSizes) errors.push(tag + ": " + w.name + " sets a figure off the anatomy's sizes: " + s);
     for (const f of w.footCut) errors.push(tag + ": " + w.name + "'s footer is cut: " + f);
+    for (const c of w.splitCounts) errors.push(tag + ": " + w.name + " breaks a count across two lines: " + c);
     for (const n of w.narrowWarning) errors.push(tag + ": " + w.name + " wraps its warning in a narrow column: " + n);
     for (const t of w.tinyText) errors.push(tag + ": " + w.name + " draws text under 12 px: " + t);
     for (const c of w.tableOver) errors.push(tag + ": " + w.name + "'s table runs past the widget: " + c);
@@ -641,6 +656,8 @@ function breakEach(page, viewport) {
       const row = body.querySelector("li").getBoundingClientRect();
       body.style.flex = "none";
       body.style.height = row.top - body.getBoundingClientRect().top + row.height / 2 + "px";
+      // The catalogue's counts free to break.
+      for (const count of document.querySelectorAll(".dq-catalog")) count.style.whiteSpace = "normal";
       // A headline off its kind's size.
       document.querySelector("[data-slot='figure'] .widget-figure__value").style.fontSize = "31px";
     }

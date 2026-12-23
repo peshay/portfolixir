@@ -32,7 +32,6 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
-  alias Portfolixir.Catalog
   alias Portfolixir.Clock
   alias Portfolixir.Knowledge.Events
   alias Portfolixir.Ledger
@@ -42,7 +41,7 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
 
   # The widgets this file reads, alone on the dashboard `/` opens.
   setup do
-    dashboard!("Overview", stacked([{"total_value", "L"}, {"data_quality", "L"}, {"due", "S"}]))
+    dashboard!("Overview", stacked([{"total_value", "L"}, {"due", "S"}]))
     :ok
   end
 
@@ -279,126 +278,6 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
              "Not in the total: 3 held positions with no price — " <>
                "Twin Fonds · ISIN DE0000000201, Twin Fonds · ISIN DE0000000202, " <>
                "Placeholder Anleihe 2031 3,25%."
-  end
-
-  # User story (#1081, D-3; since issue 1417, board
-  # ux-design-2026-11-12-sprint29/04 ② A, the reverse of pick J1.2 A):
-  # As a reader of the strip, whose basis line speaks of held positions,
-  # I want the stale count to count the held securities and say so, the
-  # catalogue's count beside it on the line,
-  # so that the cell and its basis line speak of one set.
-  #
-  # Acceptance criteria (the quotes cell went with the strip in Sprint 32
-  # E4, board ux-design-2026-11-25-sprint32/01 ④):
-  # - The data-quality line reads "%{count} gehaltene Wertpapiere ohne Kurs
-  #   seit 7 Tagen (im Katalog n)".
-  # - The parenthesis wraps with its clause, never inside it ("(im Katalog"
-  #   and "47)" on two lines at 390 px; board 04 ④, PR 2's closing act).
-  test "the stale count says it counts the held, on the line",
-       %{conn: conn} do
-    world = world()
-
-    for {name, ticker} <- [{"Watch One", "WO1"}, {"Watch Two", "WO2"}] do
-      security = create_security!(name: name, ticker: ticker)
-      buy!(world, security, quantity: "1", price: "10", date: days_ago(20))
-    end
-
-    create_security!(name: "Watch Three", ticker: "WO3")
-
-    view = conn |> german() |> open("/")
-
-    assert text(view, "[data-role='dq-quotes']") ==
-             "2 gehaltene Wertpapiere ohne Kurs seit 7 Tagen"
-
-    assert text(view, "[data-catalog-of='dq-quotes']", sep: "") == "(im Katalog 3)"
-
-    assert File.read!("priv/static/app.css") =~ ~r/\n\.dq-catalog \{[^}]*white-space:\s*nowrap;/
-  end
-
-  # User story (#1081, board 01 "found while drawing" 3):
-  # As a reader of the data-quality line,
-  # I want its first finding to carry its noun,
-  # so that a line with no stale quote does not open "4 ohne Anlageklasse".
-  #
-  # Acceptance criteria:
-  # - With no stale quote, the class finding that opens the line reads
-  #   "%{count} gehaltene Wertpapiere ohne Anlageklasse", and the logo
-  #   finding after it keeps its short form.
-  # - With neither a stale quote nor a missing class, the logo finding opens
-  #   the line with its noun.
-  test "the line's first finding carries its noun", %{conn: conn} do
-    world = world()
-
-    unclassed =
-      for n <- 1..4 do
-        security = create_security!(name: "Lumen #{n}", ticker: "LM#{n}", asset_class: nil)
-        buy!(world, security, quantity: "1", price: "10", date: days_ago(20))
-        put_quote!(security, Clock.today(), "10")
-        security
-      end
-
-    view = conn |> german() |> open("/")
-
-    # Every quote is fresh; no security carries a logo, the fund included.
-    refute has_element?(view, "[data-role='dq-quotes']")
-
-    assert text(view, "[data-role='dq-class']") ==
-             "4 gehaltene Wertpapiere ohne Anlageklasse"
-
-    assert text(view, "[data-role='dq-logo']") == "5 ohne Logo"
-
-    for security <- unclassed do
-      {:ok, _} = Catalog.update_security(Actor.owner_ui(), security, %{asset_class: "equity"})
-    end
-
-    view = conn |> german() |> open("/")
-
-    refute has_element?(view, "[data-role='dq-class']")
-
-    assert text(view, "[data-role='dq-logo']") ==
-             "5 gehaltene Wertpapiere ohne Logo"
-  end
-
-  # User story (#1081, D-3; PR #1102 built the agreement):
-  # As a reader following a count on the Overview,
-  # I want the list it opens to hold as many rows as the count says,
-  # so that a benchmark or a retired security never makes the two differ.
-  #
-  # Acceptance criteria:
-  # - With a benchmark and a retired security among the unquoted, logo-less,
-  #   unclassed held securities, each Overview count equals the rows of the
-  #   list its link opens: stale quotes and logos leave both out, the
-  #   asset-class finding leaves out the retired one and keeps the
-  #   benchmark. Since issue 1417 the counts are the held ones' and the
-  #   links carry the Held chip.
-  test "the Overview's counts equal the rows of the lists they link to", %{conn: conn} do
-    world = world()
-    watch = create_security!(name: "Watch One", ticker: "WO1", asset_class: nil)
-    retired = create_security!(name: "Closed Two", ticker: "CL2", asset_class: nil)
-    bench = create_security!(name: "Index Three", ticker: "IX3", asset_class: nil)
-
-    for security <- [watch, retired, bench] do
-      buy!(world, security, quantity: "1", price: "10", date: days_ago(20))
-    end
-
-    {:ok, _} = Catalog.update_security(Actor.owner_ui(), retired, %{is_retired: true})
-    {:ok, _} = Catalog.update_security(Actor.owner_ui(), bench, %{is_benchmark: true})
-
-    view = open(conn, "/")
-
-    # Watch One is stale; the fund and Watch One have no logo; Watch One and
-    # the benchmark have no class.
-    for {role, expected} <- [{"dq-quotes", 1}, {"dq-logo", 2}, {"dq-class", 2}] do
-      finding = "[data-role='#{role}']"
-
-      {count, _rest} =
-        view |> text(finding) |> String.replace_prefix("one ", "1 ") |> Integer.parse()
-
-      assert count == expected, role
-
-      {:ok, list, _html} = live(conn, attribute(view, finding, "href"))
-      assert length(texts(list, "tr[id^='security-row-']")) == count, role
-    end
   end
 
   # User story (#1087's Overview half, board 01):

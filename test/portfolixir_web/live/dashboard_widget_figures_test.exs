@@ -128,15 +128,10 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
   #   item's period's TTWROR (1J) of GET /api/v1/performance?period=1y;
   #   Sprint 31's strip of four rows (TTWROR, Cashquote, Letzte Buchung,
   #   Kurse) is gone, as Sprint 32 E4 removed it from the wide form.
-  # - „Datenqualität“ at S: how many findings there are as the figure (as
-  #   many as L lists), the most severe one's short line under it (its
-  #   link the list's; until Sprint 34 the S listed three findings and
-  #   „+n more“).
   # - „Fällig“ at S: the next date of GET /api/v1/events/upcoming as the
   #   figure, its security as the line, how many more in the footer (until
   #   Sprint 34 the rest unfolded behind „+n more“ in the compact form).
-  # - No compact form and no list row (`.widget-row`, `ul`) in any of the
-  #   three.
+  # - No compact form and no list row (`.widget-row`, `ul`) in either.
   test "an S is a figure and one line at every width", %{conn: conn} do
     world = seed()
     # „Gesamtwert“ and „Fällig“ at S, as a copy stored up to Sprint 33 holds
@@ -168,20 +163,6 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
       assert Floki.find(doc, "#dashboard-wealth [data-compact-role='#{role}']") == []
     end
 
-    count =
-      conn
-      |> loaded_at([{"data_quality", "L"}])
-      |> wide("dashboard-data-quality")
-      |> Floki.find("[data-role^='dq-']")
-      |> length()
-
-    assert text(slot(doc, "dashboard-data-quality", "figure")) == ngettext_open_points(count)
-    # The world's one stale quote is its most severe finding (an
-    # attention; the rest are notes).
-    [first] = Floki.find(slot(doc, "dashboard-data-quality", "line"), "a")
-    assert hd(Floki.attribute(first, "class")) =~ "is-attention"
-    assert Floki.attribute(first, "data-role") == ["dq-quotes"]
-
     assert text(slot(doc, "dashboard-upcoming", "figure")) ==
              Format.date(Date.from_iso8601!(next["date"]))
 
@@ -190,50 +171,10 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
     assert text(Floki.find(doc, "#dashboard-upcoming [data-role='upcoming-more']")) ==
              "+#{length(rest)} more"
 
-    for widget <- ~w(dashboard-wealth dashboard-data-quality dashboard-upcoming) do
+    for widget <- ~w(dashboard-wealth dashboard-upcoming) do
       assert compact(doc, widget) == [], widget
       assert Floki.find(doc, "##{widget} .widget-row, ##{widget} ul") == [], widget
     end
-  end
-
-  defp ngettext_open_points(1), do: "1 open point"
-  defp ngettext_open_points(count), do: "#{count} open points"
-
-  # User story:
-  # As the operator reading „Datenqualität“,
-  # I want each count to be the length of the list its link opens, as the
-  # agent reads it,
-  # so that a count never promises a list of another size.
-  #
-  # Acceptance criteria:
-  # - At S (the template's): the line is the most severe finding's short
-  #   counted line, here the stale quotes (until Sprint 34 C2 the S's wide
-  #   form drew one short line per finding, the missing logos' included).
-  # - At L (a line per finding, in the one form every width draws since
-  #   Sprint 39 W1; until then a compact form drew a row per finding under
-  #   720 px): the stale-quote and the missing-logo counts equal the
-  #   lengths of GET /api/v1/securities?data_quality=<set> over the held
-  #   securities.
-  test "„Datenqualität“ counts what GET /api/v1/securities lists", %{conn: conn} do
-    seed()
-    doc = loaded(conn)
-
-    stale = length(api_data("/api/v1/securities?data_quality=stale_quote&holding_status=held"))
-    logo = length(api_data("/api/v1/securities?data_quality=missing_logo&holding_status=held"))
-    assert stale == 1
-    assert logo == 2
-
-    line = slot(doc, "dashboard-data-quality", "line")
-    assert text(Floki.find(line, "[data-role='dq-quotes']")) == "#{stale} quote older than 7 days"
-
-    large = loaded_at(conn, [{"data_quality", "L"}])
-    wide = wide(large, "dashboard-data-quality")
-
-    assert text(Floki.find(wide, "[data-role='dq-quotes']")) ==
-             "one held security without a quote in 7 days"
-
-    assert text(Floki.find(wide, "[data-role='dq-logo']")) =~ "#{logo} without a logo"
-    assert compact(large, "dashboard-data-quality") == []
   end
 
   # User story:

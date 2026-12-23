@@ -5499,9 +5499,13 @@ defmodule PortfolixirWeb.DashboardLive do
   # direction, close the securities' part with their own noun; #1101 (D-7,
   # board 02 L2 A) the securities whose quotes contradict their bookings,
   # and #1415 those whose provider reports another currency, follow.
-  defp dq_findings(nil), do: []
+  #
+  # Public for the table of its wordings
+  # (test/portfolixir_web/dashboard/data_quality_findings_test.exs).
+  @doc false
+  def dq_findings(nil), do: []
 
-  defp dq_findings(dq) do
+  def dq_findings(dq) do
     # Each finding with its count, in the line's order; a count of zero adds
     # no clause (S35 L2: a keyword list, so a new finding adds a row, not a
     # branch).
