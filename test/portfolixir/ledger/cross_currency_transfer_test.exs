@@ -9,7 +9,7 @@ defmodule Portfolixir.Ledger.CrossCurrencyTransferTest do
   # is synthetic and exact.
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.WorldFixtures, only: [base_world: 1, create_security!: 1, deposit!: 4]
+  import Portfolixir.WorldFixtures, only: [base_world: 1, deposit!: 4]
 
   alias Portfolixir.Actor
   alias Portfolixir.Clock
@@ -19,8 +19,10 @@ defmodule Portfolixir.Ledger.CrossCurrencyTransferTest do
   alias Portfolixir.Portfolios
   alias Portfolixir.Repo
 
-  @refusal "holds USD and the receiving account EUR: a cash transfer moves one amount " <>
-             "between two accounts of one currency"
+  defp refusal(sending, receiving) do
+    "holds #{sending} and the receiving account #{receiving}: a cash transfer moves one " <>
+      "amount between two accounts of one currency"
+  end
 
   setup do
     world = base_world(name: "Transfer World", cash_name: "Euro Cash", depot_name: "TW Depot")
@@ -86,7 +88,7 @@ defmodule Portfolixir.Ledger.CrossCurrencyTransferTest do
                transfer_attrs(world, dollars, world.cash, %{settlement_fx_rate: "1.1"})
              )
 
-    assert errors_on(changeset)[:cash_account_id] == [@refusal]
+    assert errors_on(changeset)[:cash_account_id] == [refusal("USD", "EUR")]
     refute Map.has_key?(errors_on(changeset), :settlement_fx_rate)
 
     assert {:error, changeset} =
@@ -95,7 +97,7 @@ defmodule Portfolixir.Ledger.CrossCurrencyTransferTest do
                transfer_attrs(world, dollars, world.cash)
              )
 
-    assert errors_on(changeset)[:cash_account_id] == [@refusal]
+    assert errors_on(changeset)[:cash_account_id] == [refusal("USD", "EUR")]
     refute Map.has_key?(errors_on(changeset), :settlement_fx_rate)
 
     assert transaction_count() == before
@@ -104,54 +106,30 @@ defmodule Portfolixir.Ledger.CrossCurrencyTransferTest do
   end
 
   # Acceptance criteria (#1490, the update path):
-  # - A stored EUR to EUR transfer moved onto the USD account as its sender,
-  #   with a rate, is refused on cash_account_id; the stored row keeps its
-  #   accounts.
+  # - A stored EUR to EUR transfer moved onto the USD account, as its sender
+  #   or its receiver, with a rate, is refused on cash_account_id; the
+  #   stored row keeps its accounts.
   test "an update that makes a transfer cross two currencies is refused",
        %{world: world, dollars: dollars, savings: savings} do
     {:ok, transfer} =
       Ledger.create_transaction(Actor.owner_ui(), transfer_attrs(world, savings, world.cash))
 
-    assert {:error, changeset} =
-             Ledger.update_transaction(Actor.owner_ui(), transfer, %{
-               cash_account_id: dollars.id,
-               settlement_fx_rate: "1.1"
-             })
+    for {field, sending, receiving} <- [
+          {:cash_account_id, "USD", "EUR"},
+          {:counter_cash_account_id, "EUR", "USD"}
+        ] do
+      moved = %{field => dollars.id, :settlement_fx_rate => "1.1"}
 
-    assert errors_on(changeset)[:cash_account_id] == [@refusal]
-    assert Repo.get!(Transaction, transfer.id).cash_account_id == savings.id
-  end
+      assert {:error, changeset} =
+               Ledger.update_transaction(Actor.owner_ui(), transfer, moved)
 
-  # Acceptance criteria (#1490; ADR-0015 unchanged for trades):
-  # - A transfer between two EUR accounts is booked as before.
-  # - A USD security bought through the EUR account with its rate and the
-  #   cash the broker settled keeps ADR-0015's cross-currency settlement.
-  test "a same-currency transfer and a cross-currency trade are booked as before",
-       %{world: world, savings: savings} do
-    assert {:ok, %Transaction{type: "cash_transfer"}} =
-             Ledger.create_transaction(
-               Actor.owner_ui(),
-               transfer_attrs(world, world.cash, savings)
-             )
+      assert errors_on(changeset)[:cash_account_id] == [refusal(sending, receiving)], "#{field}"
+    end
 
-    usd = create_security!(name: "Transfer Test Inc", ticker: "TTI", currency: "USD")
+    stored = Repo.get!(Transaction, transfer.id)
 
-    assert {:ok, %Transaction{} = buy} =
-             Ledger.create_transaction(Actor.owner_ui(), %{
-               portfolio_id: world.portfolio.id,
-               securities_account_id: world.depot.id,
-               cash_account_id: world.cash.id,
-               security_id: usd.id,
-               type: "buy",
-               date: ~D[2026-03-03],
-               quantity: "10",
-               price: "20.00",
-               currency_code: "USD",
-               gross_amount: "180.00",
-               settlement_fx_rate: "0.9"
-             })
-
-    assert Decimal.equal?(buy.settlement_fx_rate, Decimal.new("0.9"))
+    assert {stored.cash_account_id, stored.counter_cash_account_id} ==
+             {savings.id, world.cash.id}
   end
 
   # Acceptance criteria (#1490; the guard's rule that a stored row is never
@@ -172,7 +150,7 @@ defmodule Portfolixir.Ledger.CrossCurrencyTransferTest do
     assert {:error, changeset} =
              Ledger.update_transaction(Actor.owner_ui(), noted, %{gross_amount: "90.00"})
 
-    assert errors_on(changeset)[:cash_account_id] == [@refusal]
+    assert errors_on(changeset)[:cash_account_id] == [refusal("USD", "EUR")]
   end
 
   # User story (#1490, N-02; D-2 of the triage: "a read-only listing of

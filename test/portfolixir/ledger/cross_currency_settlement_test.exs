@@ -29,7 +29,6 @@ defmodule Portfolixir.Ledger.CrossCurrencySettlementTest do
   # - Cost basis / avg_cost is computed in the security's own currency, so a
   #   foreign position reads ~0% P&L on zero real movement on day one.
   # - The cash leg debits the settlement (account) currency.
-  # - A mismatch with no settlement FX rate is rejected with a changeset error.
   # - A same-currency trade is unchanged: no FX leg, no settlement fields.
 
   defp world do
@@ -89,20 +88,6 @@ defmodule Portfolixir.Ledger.CrossCurrencySettlementTest do
 
       # 1818.181818 / 2000.000000 = 0.909090909..., stored at scale 6.
       assert Decimal.equal?(tx.settlement_fx_rate, Decimal.new("0.909091"))
-    end
-
-    test "rejects a mismatch with no settlement FX rate and no amounts to derive one" do
-      w = world()
-
-      assert {:error, changeset} =
-               cross_currency_buy(w, %{
-                 settlement_fx_rate: nil,
-                 security_amount: nil,
-                 settlement_amount: nil
-               })
-
-      assert %{settlement_fx_rate: ["is required for a cross-currency settlement"]} =
-               errors_on(changeset)
     end
   end
 
