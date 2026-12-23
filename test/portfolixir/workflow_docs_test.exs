@@ -1,6 +1,7 @@
 defmodule Portfolixir.WorkflowDocsTest do
   use ExUnit.Case, async: true
 
+  alias Portfolixir.DocsHandbook
   alias Portfolixir.RepositoryFiles
 
   @workflow_docs [
@@ -714,5 +715,40 @@ defmodule Portfolixir.WorkflowDocsTest do
 
     assert File.read!("docs/decisions/0042-one-planning-structure.md") =~
              "## Amendment (2026-10-27): the idea list"
+  end
+
+  # User story (Sprint 36 W1):
+  # As the next agent or contributor who documents a change,
+  # I want one page that says who reads which part of the documentation,
+  # what a page looks like, how pictures are made and where a new rule goes,
+  # and the story workflow to send me there,
+  # so that the site keeps its shape.
+  test "a page says how the documentation is written, and the story workflow points to it" do
+    DocsHandbook.states!([
+      {"docs/development/writing-docs.md",
+       says: [
+         "## Who reads which part",
+         "What you see here",
+         "What you can do",
+         "How it is calculated",
+         "So wird gerechnet",
+         "the agent and a reviewer",
+         "`kind: guide`",
+         "`kind: lookup`",
+         "`{: .doc-steps}`",
+         "docs_guides_test.exs",
+         "docs_lookup_pages_test.exs",
+         "synthetic demo dataset",
+         "`<name>.<lang>.<theme>.png`",
+         "256 colours",
+         "include screenshot.html",
+         "## Where a story writes what it changes",
+         "writes the new rule under \"How it is calculated\" of that screen's look-up page"
+       ]},
+      {"docs/development/story-workflow.md",
+       says: [
+         ~r/7\. User documentation reviewed and updated when visible behavior changed[^.]*\(writing-docs\.html\)/
+       ]}
+    ])
   end
 end

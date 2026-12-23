@@ -33,10 +33,24 @@ defmodule Portfolixir.DocsHandbook do
   def read!(path, "."), do: once({:raw, path}, fn -> read_from(path, ".") end)
   def read!(path, root), do: read_from(path, root)
 
-  @doc "`read!/1` with every run of white space folded to one space, line breaks included."
+  @doc """
+  `read!/1` on one line: every run of white space is one space, and neither
+  the `>` before each line of a quoted note nor the `\\` that continues a
+  command on its next line is left in the sentence.
+  """
   @spec text!(Path.t()) :: String.t()
-  def text!(path),
-    do: once({:folded, path}, fn -> path |> read!() |> String.replace(~r/\s+/, " ") end)
+  def text!(path), do: once({:folded, path}, fn -> path |> read!() |> fold() end)
+
+  @doc """
+  The section `heading` opens, on one line as `text!/1` folds it, up to the
+  next heading of its level or above. `heading` is the whole line, its `#`s
+  included. Raises when the page has no such line.
+  """
+  @spec section!(Path.t(), String.t()) :: String.t()
+  def section!(path, heading) do
+    with :error <- section(path, heading),
+         do: raise(ArgumentError, "#{path} has no heading #{heading}")
+  end
 
   @doc """
   What `text!/1` holds of `path` between the first `from` and the next `to`,
@@ -50,6 +64,64 @@ defmodule Portfolixir.DocsHandbook do
     else
       _missing -> raise ArgumentError, "#{path} has no section from #{from} to #{to}"
     end
+  end
+
+  @doc """
+  Reads a table of statements against the pages and raises with one line per
+  sentence that does not hold, so a run names everything a rewritten page
+  lost:
+
+      DocsHandbook.states!([
+        {"docs/features.md", says: ["no advice"], gone: ["trading bot"]},
+        {"docs/features.md", under: "### Non-goals today", says: ["No payment"]}
+      ])
+
+  A row names a page and the sentences it `says` and those that are `gone`
+  from it, each a string or a regex met by the page's text on one line; with
+  `under`, by the section of that heading (`section!/2`).
+  """
+  @spec states!([{Path.t(), keyword()}]) :: :ok
+  def states!(rows) do
+    case Enum.flat_map(rows, fn {path, row} -> gaps(path, row) end) do
+      [] -> :ok
+      gaps -> raise ExUnit.AssertionError, message: Enum.join(gaps, "\n")
+    end
+  end
+
+  defp gaps(path, row) do
+    row = Keyword.validate!(row, [:under, says: [], gone: []])
+
+    case row[:under] && section(path, row[:under]) do
+      nil -> gaps(text!(path), path, row)
+      :error -> ["#{path} has no heading #{row[:under]}"]
+      section -> gaps(section, "#{path}, #{row[:under]},", row)
+    end
+  end
+
+  defp gaps(text, place, row) do
+    unsaid = for sentence <- row[:says], not (text =~ sentence), do: {"does not say", sentence}
+    kept = for sentence <- row[:gone], text =~ sentence, do: {"still says", sentence}
+
+    for {verb, sentence} <- unsaid ++ kept,
+        do: "#{place} #{verb}: #{if is_binary(sentence), do: sentence, else: inspect(sentence)}"
+  end
+
+  defp section(path, heading) do
+    [marks, _title] = String.split(heading, " ", parts: 2)
+    # A single # may be a comment in a block of commands, so it ends nothing.
+    next = Regex.compile!("^\#{2,#{byte_size(marks)}} ", "m")
+
+    case String.split("\n" <> read!(path), "\n#{heading}\n", parts: 2) do
+      [_before, rest] -> rest |> String.split(next, parts: 2) |> hd() |> fold()
+      _missing -> :error
+    end
+  end
+
+  defp fold(text) do
+    text
+    |> String.replace(~r/^> ?/m, "")
+    |> String.replace(~r/\\$/m, "")
+    |> String.replace(~r/\s+/, " ")
   end
 
   # Two cases that ask at once both read, and store the same text.
