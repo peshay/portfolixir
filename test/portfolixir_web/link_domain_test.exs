@@ -34,6 +34,46 @@ defmodule PortfolixirWeb.LinkDomainTest do
     assert LinkDomain.of("https://ir.example/report") == "ir.example"
   end
 
+  # User story (ADR-0056 E2):
+  # As the operator reading an entry's or a story's source,
+  # I want a link's domain shown only when a browser opens it as written,
+  # so that the text beside a finding is the place the link leads to.
+  #
+  # Acceptance criteria:
+  # - A host of letters, digits, dots, hyphens and underscores, or an IPv6
+  #   address, is shown, lower-cased.
+  # - Any other host reads „link“: a browser decodes `%2E` to a dot, reads
+  #   `。` as one, drops a soft hyphen and writes an accented name in its
+  #   punycode form, so the host it opens is spelled otherwise.
+  test "a host a browser spells otherwise reads „link“" do
+    for {what, host} <- [
+          {"a percent-encoded dot", "ir%2Eexample"},
+          {"a percent-encoded letter", "%61ttacker.example"},
+          {"a percent-encoded slash", "ir.example%2F.attacker.example"},
+          {"an ideographic full stop", "ir\u3002example"},
+          {"a full-width full stop", "ir\uFF0Eexample"},
+          {"full-width letters", "\uFF49\uFF52.example"},
+          {"a soft hyphen", "i\u00ADr.example"},
+          {"a direction override", "ir\u202E.example"},
+          {"a letter of another alphabet", "\u0456r.example"},
+          {"an accented name", "b\u00FCcher.example"},
+          {"a tab", "ir\t.example"},
+          {"a character no host holds", "ir.example;attacker.example"}
+        ] do
+      assert LinkDomain.of("https://#{host}/report") == "link", what
+    end
+
+    for {host, shown} <- [
+          {"xn--bcher-kva.example", "xn--bcher-kva.example"},
+          {"Files_1.IR-7.example", "files_1.ir-7.example"},
+          {"192.0.2.7", "192.0.2.7"},
+          {"[2001:DB8::1]:8443", "2001:db8::1"},
+          {"[::ffff:192.0.2.7]", "::ffff:192.0.2.7"}
+        ] do
+      assert LinkDomain.of("https://#{host}/report") == shown, host
+    end
+  end
+
   # User story (the Shell polish list #1357, Sprint 29 closing act #1458;
   # Sprint 30 plan, F2):
   # As the maintainer reading LinkDomain,
