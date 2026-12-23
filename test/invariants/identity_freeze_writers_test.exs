@@ -19,7 +19,10 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
   # them.
   use ExUnit.Case, async: true
 
+  import Portfolixir.RegistryAssertions, only: [assert_registry: 3]
+
   alias Portfolixir.LibSource
+  alias Portfolixir.SourceAliases
 
   @lib_sources Path.wildcard("lib/**/*.ex")
 
@@ -36,7 +39,7 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
 
   @schemas ~w(CashAccount SecuritiesAccount Security)a
   @tables ~w(cash_accounts securities_accounts securities)
-  @frozen ~w(currency_code portfolio_id)a
+  @frozen ~w(currency_code portfolio_id)
 
   # Every function outside the schemas that builds a changeset of one of the
   # three, and why the freeze holds on it:
@@ -113,7 +116,44 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
       :check_no_write
   }
 
+  # Every other function that writes a row or many and names one of the three
+  # schemas or tables, or builds its bulk write from a query of its module that
+  # does: what it writes instead of a frozen field or a name.
+  @other_writers %{
+    {"lib/portfolixir/buckets.ex", :write_position_override} =>
+      "the override's own rows, for the depot and the security it is handed",
+    {"lib/portfolixir/catalog.ex", :backfill_inferred_asset_classes} =>
+      "a security's asset_class alone, for two historical migrations (#1042)",
+    {"lib/portfolixir/catalog.ex", :write_asset_class} =>
+      "the securities' asset_class and updated_at, the bulk change of the class",
+    {"lib/portfolixir/catalog/identifier_aliases.ex", :insert_alias} =>
+      "the former ISIN's own row, for the security it is handed (ADR-0029 §3)"
+  }
+
+  # Every function that changes a row by fields its source does not show: a
+  # frozen field or a name could be among them, so each says whose fields come.
+  @changes_handed_in %{
+    {"lib/portfolixir/input/blank.ex", :as_null} =>
+      "null into fields a tax record's changeset lists, sent as a blank",
+    {"lib/portfolixir/knowledge/security_event.ex", :put_closed_set_atom} =>
+      "a security event's own closed-set fields",
+    {"lib/portfolixir/knowledge/security_event.ex", :put_closed_set_string} =>
+      "a security event's own closed-set fields",
+    {"lib/portfolixir/knowledge/security_note.ex", :put_closed_set_atom} =>
+      "a security note's own closed-set fields",
+    {"lib/portfolixir/knowledge/security_note.ex", :put_closed_set_string} =>
+      "a security note's own closed-set fields",
+    {"lib/portfolixir/ledger/transaction.ex", :put_decimal_default} =>
+      "a booking's fees and taxes, zero where none are given",
+    {"lib/portfolixir/news/ingest.ex", :add_to_day} => "a feed's counters of one day",
+    {"lib/portfolixir/portfolios/policy_rule_version.ex", :put_closed_set_atom} =>
+      "a rule version's own closed-set fields",
+    {"lib/portfolixir/portfolios/policy_rule_version.ex", :put_closed_set_string} =>
+      "a rule version's own closed-set fields"
+  }
+
   @changeset_writes ~w(put_change force_change change)a
+  @row_writes ~w(insert insert! insert_or_update insert_or_update! update update!)a
   @bulk_writes ~w(insert_all update_all)a
   @upserts ~w(insert insert! insert_all insert_or_update insert_or_update!)a
   @field_writes ~w(cast put_change force_change change insert_all update_all)a
@@ -160,6 +200,10 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
   #   changeset builders are exactly the expected set.
   # - Every update among them goes through `changeset/2`, which carries the
   #   freeze; the only other builder is the logo changeset.
+  # - Any other function that writes a row and names one of the three is listed
+  #   with what it writes instead, whatever stands in the call.
+  # - A function that changes a row by fields its source does not show is
+  #   listed with whose they are.
   test "the writers of the three tables are exactly the known, classified set" do
     found =
       @lib_sources
@@ -183,6 +227,19 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
     for {{_path, _fun, builder}, :update} <- @expected_writers do
       assert builder =~ ~r/\.changeset$/, "#{builder} is an update without the freeze"
     end
+  end
+
+  test "every other write beside the three, and every change by fields handed in, is known" do
+    builders = for {path, name, _builder} <- Map.keys(@expected_writers), do: {path, name}
+
+    (@lib_sources -- @schema_sources)
+    |> Enum.flat_map(&writers_in_source(&1, LibSource.read!(&1)))
+    |> Enum.reject(&(&1 in builders))
+    |> assert_registry(@other_writers, "writers that name a cash account, a depot or a security")
+
+    @lib_sources
+    |> Enum.flat_map(&changes_handed_in(&1, LibSource.read!(&1)))
+    |> assert_registry(@changes_handed_in, "changes by fields the source does not show")
   end
 
   # User story:
@@ -234,6 +291,8 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
       def g(id), do: from(a in "cash_accounts", where: a.id == ^id) |> Repo.update_all(set: [currency_code: "USD"])
       def h(rows), do: Repo.insert_all(Security, rows, on_conflict: :replace_all)
       def i(cs), do: Repo.insert(cs, on_conflict: {:replace_all_except, [:id]}, conflict_target: :id, into: SecuritiesAccount)
+      @currency ~w(currency_code)a
+      def j(%Security{} = row, attrs), do: row |> cast(attrs, [:notes | @currency]) |> Repo.update()
     end
     """
 
@@ -242,11 +301,49 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
 
     offenders = side_writes_in_source("sample.ex", sample)
 
-    # b's change, c's update_all, d's raw SQL, e's upsert; f's cast outside
-    # the schemas, g's schemaless update_all, h's and i's replace-all upserts.
-    assert length(offenders) == 8, Enum.join(offenders, "\n")
+    # b's change, c's update_all, d's raw SQL, e's upsert; f's and j's casts
+    # outside the schemas, g's schemaless update_all, h's and i's replace-all
+    # upserts.
+    assert length(offenders) == 9, Enum.join(offenders, "\n")
     assert Enum.any?(offenders, &(&1 =~ "cast"))
     assert Enum.count(offenders, &(&1 =~ "replace_all")) == 2
+  end
+
+  # What the two lists above are read by: each write of a stored account,
+  # depot or security around its changeset, and the reads and the other
+  # tables' writes beside them.
+  test "a write beside the three and a change by fields handed in are found in a sample" do
+    sample = """
+    defmodule Sample do
+      alias Portfolixir.Catalog.Security, as: Paper
+
+      def a(actor, %CashAccount{} = account, changes),
+        do: Multi.new() |> Multi.update(:account, Ecto.Changeset.change(account, changes)) |> Journal.record(actor)
+
+      def b(id, code),
+        do: from(a in CashAccount, where: a.id == ^id, update: [set: [currency_code: ^code]]) |> Repo.update_all([])
+
+      def c(id, changes), do: id |> depot() |> Repo.update_all(changes)
+      defp depot(id), do: from(a in "securities_accounts", where: a.id == ^id)
+      def d(row), do: Repo.insert_all(Paper, [row], on_conflict: {:replace, Map.keys(row)}, conflict_target: :id)
+      def e(row, field, value), do: row |> Changeset.put_change(field, value) |> Repo.update()
+      def f(row, attrs, fields), do: row |> cast(attrs, fields) |> Repo.update()
+      def g(id), do: Repo.get(CashAccount, id)
+      def h(actor, attrs), do: Multi.new() |> Multi.insert(:note, Note.changeset(%Note{}, attrs)) |> Journal.record(actor)
+      def i(row), do: row |> Ecto.Changeset.change(%{notes: nil}) |> Ecto.Changeset.change()
+      def j(row, attrs), do: cast(row, attrs, [:notes | @more])
+      @more ~w(comment)a
+      def k(%Paper{} = row), do: Repo.transaction(fn repo -> repo.update!(renamed(row)) end)
+    end
+    """
+
+    assert writers_in_source("sample.ex", sample) ==
+             for(name <- ~w(a b c d k)a, do: {"sample.ex", name})
+
+    assert changes_handed_in("sample.ex", sample) ==
+             for(name <- ~w(a e f)a, do: {"sample.ex", name})
+
+    assert ["sample.ex:8 update_all"] = side_writes_in_source("sample.ex", sample)
   end
 
   # --- Sprint 28 Q begin ---
@@ -429,22 +526,84 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
     Enum.reverse(builders)
   end
 
+  # The functions that hold a write of the repository, for one row or many, and
+  # name one of the three schemas or tables in their head or body; a bulk write
+  # also where a function it calls names one, for its query may come from there.
+  defp writers_in_source(path, source) do
+    tree = SourceAliases.resolve(source)
+    naming = naming_functions(tree)
+    reaches = LibSource.reaches(tree)
+
+    for {name, _head, body} <- LibSource.defs(tree),
+        (name in naming and writes?(body, @row_writes ++ @bulk_writes)) or
+          (Enum.any?(reaches[name], &(&1 in naming)) and writes?(body, @bulk_writes)),
+        uniq: true,
+        do: {path, name}
+  end
+
+  defp naming_functions(tree) do
+    for {name, head, body} <- LibSource.defs(tree),
+        names_a_schema?([head, body]),
+        uniq: true,
+        do: name
+  end
+
+  defp writes?(body, writes), do: LibSource.found?(body, &LibSource.repo_call?(&1, writes))
+
+  # The functions that hand change, put_change, force_change or cast fields
+  # that are no literal, no word list and no attribute of the module.
+  defp changes_handed_in(path, source) do
+    tree = source |> LibSource.parse!() |> Macro.prewalk(&LibSource.unpipe/1)
+    attributes = LibSource.attributes(tree)
+
+    for {name, _head, body} <- LibSource.defs(tree),
+        LibSource.found?(
+          body,
+          &(fields_changed(&1) |> Enum.any?(fn f -> not shown?(f, attributes) end))
+        ),
+        uniq: true,
+        do: {path, name}
+  end
+
+  defp fields_changed({{:., _, [{:__aliases__, _, segments}, fun]}, meta, args}),
+    do: if(List.last(segments) == :Changeset, do: fields_changed({fun, meta, args}), else: [])
+
+  defp fields_changed({:change, _, [_row, fields]}), do: [fields]
+
+  defp fields_changed({fun, _, [_row, field, _]}) when fun in [:put_change, :force_change],
+    do: [field]
+
+  defp fields_changed({:cast, _, [_row, _params, fields | _opts]}), do: [fields]
+  defp fields_changed(_node), do: []
+
+  defp shown?({:%{}, _, pairs}, attributes), do: shown?(pairs, attributes)
+  defp shown?({:sigil_w, _, _words}, _attributes), do: true
+  defp shown?({:|, _, [first, rest]}, attributes), do: shown?([first, rest], attributes)
+  defp shown?({:@, _, [{name, _, _}]}, attributes), do: is_map_key(attributes, name)
+  defp shown?({field, _value}, _attributes), do: is_atom(field)
+
+  defp shown?(fields, attributes) when is_list(fields),
+    do: Enum.all?(fields, &shown?(&1, attributes))
+
+  defp shown?(field, _attributes), do: is_atom(field)
+
   defp side_writes_in(path), do: side_writes_in_source(path, LibSource.read!(path))
 
   # A side write is a frozen field written without `changeset/2`: a
   # put_change/force_change/change naming `currency_code` or `portfolio_id`
   # anywhere (the struct it changes cannot be told from the source); a cast,
   # an update_all or an insert_all naming one (an upsert's on_conflict replace
-  # included) in a function that names one of the three schemas or tables; an
-  # insert or insert_all there that replaces every column on conflict
-  # (`:replace_all`, `{:replace_all_except, _}`), which names no field; or a
-  # raw SQL UPDATE of one of the three tables.
+  # and a query's update clause included) in a function that names one of the
+  # three schemas or tables; an insert or insert_all there that replaces every
+  # column on conflict (`:replace_all`, `{:replace_all_except, _}`), which names
+  # no field; or a raw SQL UPDATE of one of the three tables.
   defp side_writes_in_source(path, source) do
-    ast = LibSource.parse!(source)
+    ast = source |> LibSource.parse!() |> Macro.prewalk(&LibSource.unpipe/1)
+    attributes = LibSource.attributes(ast)
 
     in_defs =
-      for {_name, _head, body} <- LibSource.defs(ast),
-          offender <- frozen_writes(body, path, names_a_schema?(body)),
+      for {_name, head, body} <- LibSource.defs(ast),
+          offender <- frozen_writes(body, path, names_a_schema?([head, body]), attributes),
           do: offender
 
     raw_sql =
@@ -456,31 +615,39 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
     in_defs ++ raw_sql
   end
 
-  defp frozen_writes(body, path, names_a_schema?) do
+  # Of each write, what it writes: without the row, the changeset or the Multi
+  # it is handed first, whose earlier steps have their own node.
+  defp frozen_writes(body, path, names_a_schema?, attributes) do
+    frozen? = &names_field?(&1, @frozen, attributes)
+
     {_ast, offenders} =
       Macro.prewalk(body, [], fn
-        {fun, meta, args} = node, acc when fun in @changeset_writes and is_list(args) ->
-          {node, maybe_offender(acc, mentions_frozen?(args), path, meta, fun)}
+        {fun, meta, [_row | written]} = node, acc when fun in @changeset_writes ->
+          {node, maybe_offender(acc, frozen?.(written), path, meta, fun)}
 
-        {{:., _, [_mod, fun]}, meta, args} = node, acc when fun in @changeset_writes ->
-          {node, maybe_offender(acc, mentions_frozen?(args), path, meta, fun)}
+        {{:., _, [_mod, fun]}, meta, [_row | written]} = node, acc
+        when fun in @changeset_writes ->
+          {node, maybe_offender(acc, frozen?.(written), path, meta, fun)}
 
-        {:cast, meta, args} = node, acc when is_list(args) ->
-          {node,
-           maybe_offender(acc, names_a_schema? and mentions_frozen?(args), path, meta, :cast)}
+        {:cast, meta, [_row | written]} = node, acc ->
+          offends? = names_a_schema? and frozen?.(written)
+          {node, maybe_offender(acc, offends?, path, meta, :cast)}
 
-        {{:., _, [_mod, :cast]}, meta, args} = node, acc ->
-          {node,
-           maybe_offender(acc, names_a_schema? and mentions_frozen?(args), path, meta, :cast)}
+        {{:., _, [_mod, :cast]}, meta, [_row | written]} = node, acc ->
+          offends? = names_a_schema? and frozen?.(written)
+          {node, maybe_offender(acc, offends?, path, meta, :cast)}
 
-        {{:., _, [_mod, fun]}, meta, args} = node, acc when fun in @upserts ->
-          {node, upsert_offender(acc, names_a_schema?, args, path, meta, fun)}
+        {{:., _, [{:__aliases__, _, segments}, fun]}, meta, args} = node, acc
+        when fun in @upserts or fun in @bulk_writes ->
+          written = if List.last(segments) == :Multi, do: Enum.drop(args, 1), else: args
+          {node, upsert_offender(acc, names_a_schema?, frozen?, written, path, meta, fun)}
+
+        {{:., _, [_repo, fun]}, meta, args} = node, acc
+        when fun in @upserts or fun in @bulk_writes ->
+          {node, upsert_offender(acc, names_a_schema?, frozen?, args, path, meta, fun)}
 
         {fun, meta, args} = node, acc when fun in @bulk_writes and is_list(args) ->
-          {node, upsert_offender(acc, names_a_schema?, args, path, meta, fun)}
-
-        {{:., _, [_mod, fun]}, meta, args} = node, acc when fun in @bulk_writes ->
-          {node, upsert_offender(acc, names_a_schema?, args, path, meta, fun)}
+          {node, upsert_offender(acc, names_a_schema?, frozen?, args, path, meta, fun)}
 
         node, acc ->
           {node, acc}
@@ -489,11 +656,11 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
     Enum.reverse(offenders)
   end
 
-  defp upsert_offender(acc, names_a_schema?, args, path, meta, fun) do
+  defp upsert_offender(acc, names_a_schema?, frozen?, args, path, meta, fun) do
     cond do
       not names_a_schema? -> acc
       replaces_all?(args) -> maybe_offender(acc, true, path, meta, "#{fun} replace_all")
-      fun in @bulk_writes -> maybe_offender(acc, mentions_frozen?(args), path, meta, fun)
+      fun in @bulk_writes -> maybe_offender(acc, frozen?.(args), path, meta, fun)
       true -> acc
     end
   end
@@ -520,8 +687,6 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
       _other -> false
     end)
   end
-
-  defp mentions_frozen?(ast), do: LibSource.found?(ast, &(&1 in @frozen))
 
   # SQL syntax, not prose.
   defp raw_sql_write?(string) do
