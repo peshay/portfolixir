@@ -13,7 +13,9 @@
 //   - whether the tab's section roots stand in the same order;
 //   - each part's text, in the widget and in the tab's section, its
 //     whitespace collapsed (a part found in neither is reported missing);
-//     a part "all:<selector>" reads every match, in order.
+//     a part "all:<selector>" reads every match, in order;
+//   - at 393 px each finding of „Eigene Regeln“, in the widget and on the
+//     tab: its line, and every place a reader sees it in.
 //
 // With `tamper` set it changes the first part's text on the tab before
 // reading it, so the test sees its comparison name a difference.
@@ -28,6 +30,7 @@ const { settle, visit, leave } = require("./settle");
 
 const { base_url: base, starters, tamper } = JSON.parse(process.argv[2]);
 const VIEWPORT = { width: 1200, height: 900 };
+const PHONE = { width: 393, height: 852 };
 
 // Each part's text inside `rootSelector` (the element itself where it
 // matches), whitespace collapsed; null where the root or the part is
@@ -73,7 +76,27 @@ async function inOrder(page, roots) {
   }, roots);
 }
 
+// Of each finding of „Eigene Regeln“ inside `rootSelector` at a phone's
+// width: its line, and the text of every place it is seen in, the column
+// „Grenze“ or the words under the measured figure.
+async function findingLines(page, rootSelector) {
+  await page.setViewportSize(PHONE);
+  const findings = await page.evaluate((rootSel) => {
+    const clean = (node) => node.textContent.replace(/\s+/g, " ").trim();
+    return Array.from(document.querySelectorAll(rootSel + " table.policy-findings-table tbody tr")).map((row) => ({
+      line: clean(row.querySelector(".policy-col-line")),
+      seen: Array.from(row.querySelectorAll(".policy-col-line, .policy-rule__line-sub"))
+        .filter((node) => node.getClientRects().length > 0)
+        .map(clean)
+    }));
+  }, rootSelector);
+  await page.setViewportSize(VIEWPORT);
+  return findings;
+}
+
 async function compare(page, starter) {
+  const rules = starter.sections.find((s) => s.kind === "own_rules");
+  const lines = {};
   await visit(page, base + "/dashboards/" + starter.id + "?locale=de");
   await settle(page);
   const kinds = await page
@@ -83,6 +106,7 @@ async function compare(page, starter) {
   for (const section of starter.sections) {
     widgets.push(await read(page, "[data-widget-kind='" + section.kind + "']", section.parts, false));
   }
+  if (rules) lines.widget = await findingLines(page, "[data-widget-kind='own_rules']");
 
   await visit(page, base + starter.wealth + (starter.wealth.includes("?") ? "&" : "?") + "locale=de");
   await settle(page);
@@ -92,8 +116,9 @@ async function compare(page, starter) {
     const section = starter.sections[i];
     wealth.push(await read(page, section.wealth_root, section.parts, Boolean(tamper) && i === 0));
   }
+  if (rules) lines.tab = await findingLines(page, rules.wealth_root);
 
-  return { key: starter.key, kinds, ordered, widgets, wealth };
+  return { key: starter.key, kinds, ordered, widgets, wealth, lines };
 }
 
 (async () => {

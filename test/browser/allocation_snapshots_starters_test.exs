@@ -178,6 +178,9 @@ defmodule PortfolixirWeb.Browser.AllocationSnapshotsStartersTest do
   # - Each compared part reads the same, letter for letter, on the
   #   dashboard and on the tab, in German at 1200 px; none is missing or
   #   empty.
+  # - At 393 px each finding of „Eigene Regeln“ names its line once: in its
+  #   own pair on the dashboard, under the measured figure on the tab, whose
+  #   column „Grenze“ steps aside there.
   test "each starter draws the tab's sections, in order, as the tab draws them", %{
     base_url: base_url,
     starters: starters
@@ -196,6 +199,14 @@ defmodule PortfolixirWeb.Browser.AllocationSnapshotsStartersTest do
       assert mismatches(starter, read) == [],
              "#{starter.key}: #{inspect(mismatches(starter, read))}"
     end
+
+    %{"lines" => %{"widget" => widget, "tab" => tab}} =
+      Enum.find(result["starters"], &(&1["key"] == "risk"))
+
+    assert widget != []
+    assert Enum.map(widget, & &1["line"]) == Enum.map(tab, & &1["line"])
+    for %{"line" => line, "seen" => seen} <- widget, do: assert(seen == [line])
+    for %{"line" => line, "seen" => seen} <- tab, do: assert(seen == ["Grenze " <> line])
   end
 
   # User story (the walk's own check):

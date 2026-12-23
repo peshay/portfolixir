@@ -577,6 +577,9 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
     # - Under a tile of 440 px a finding is a row (`data-rows`) led by its
     #   state, the measured figure and the line its two named pairs, as the
     #   read answers them.
+    # - On the tab a breached finding says its line under its measured figure
+    #   too, which a phone draws instead of the column „Line“
+    #   (test/browser/allocation_snapshots_starters_test.exs measures it).
     # - On the dashboard a rule's name opens no dialog (no edit event);
     #   „Regeln bearbeiten →“ leads to the tab.
     # - The S32 closing act (PR 2's design critic): the counts' line starts
@@ -604,6 +607,9 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
       assert [_] = Floki.find(widget, "a[href='/risk'][data-role='own-rules-edit']")
 
       tab = conn |> open("/risk") |> document()
+
+      assert text(tab, "#policy-findings tbody tr .policy-rule__line-sub") ==
+               "Line " <> Format.plain_decimal(Decimal.new(finding["threshold"]), 1) <> "\u00A0%"
 
       assert Enum.map(
                Floki.find(tab, "#policy-findings tbody tr"),
