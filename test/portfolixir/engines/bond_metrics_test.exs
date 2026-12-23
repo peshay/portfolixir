@@ -60,6 +60,24 @@ defmodule Portfolixir.Engines.BondMetricsTest do
     end
   end
 
+  # User story (#330, ADR-0052 §3; board A4):
+  # As the operator reading a bond's remaining term in years and months,
+  # I want a month counted from the day its day of the month is reached,
+  # so that the term is not a month too long or too short.
+  #
+  # Acceptance criteria:
+  # - Five years before the maturity to the day are 5 years and 0 months; a
+  #   day later they are 4 years and 11 months.
+  test "counts a month of the remaining term once its day is reached, not before" do
+    for {as_of, whole_years, whole_months} <- [
+          {~D[2026-06-15], 5, 0},
+          {~D[2026-06-16], 4, 11}
+        ] do
+      term = BondMetrics.remaining_term(~D[2031-06-15], as_of)
+      assert {as_of, term.whole_years, term.whole_months} == {as_of, whole_years, whole_months}
+    end
+  end
+
   # User story (#330, board A2 and A3):
   # As the operator reading a bond whose master data is partly entered, or
   # that has matured,
@@ -192,8 +210,10 @@ defmodule Portfolixir.Engines.BondMetricsTest do
     assert BondMetrics.two_scales(latest, [%{price: dec("98.50"), date: ~D[2026-03-12]}]) == nil
     assert BondMetrics.two_scales(nil, bookings) == nil
     assert BondMetrics.two_scales(latest, []) == nil
-    # A booking with no price per unit has no scale to compare.
+    # A booking with no price per unit, or at 0 (a free allotment, which the
+    # ledger accepts), has no scale to compare.
     assert BondMetrics.two_scales(latest, [%{price: nil, date: ~D[2026-03-12]}]) == nil
+    assert BondMetrics.two_scales(latest, [%{price: dec("0"), date: ~D[2026-03-12]}]) == nil
 
     at = fn close, price ->
       BondMetrics.two_scales(%{close: dec(close), date: @as_of}, [
@@ -220,7 +240,8 @@ defmodule Portfolixir.Engines.BondMetricsTest do
   #   last of them; a forward finding says it is forward.
   # - The reverse band is the forward band inverted: a ratio of quote to
   #   booked price per unit from 1/500 to 1/20, both ends included; 1/501
-  #   and a ratio just over 1/20 are not named.
+  #   and a ratio just over 1/20 are not named. A distressed bond bought at
+  #   10 and quoted 4 fell to two fifths, which is one scale.
   # - The band's ends stay 20 and 500, and nothing is converted: the
   #   finding carries the quote and the booking as given.
   # - Where both directions occur among a bond's bookings, the forward
@@ -257,6 +278,9 @@ defmodule Portfolixir.Engines.BondMetricsTest do
     refute at.("1", "19.99")
     refute at.("98.5", "4925")
     refute at.("5.01", "250")
+    # 2.5 times and 22.2 times: the booked price divided by the quote.
+    refute at.("4", "10")
+    assert %{direction: :reverse} = at.("0.9", "20")
 
     both =
       BondMetrics.two_scales(%{close: dec("10"), date: @as_of}, [
