@@ -231,24 +231,28 @@ defmodule Portfolixir.Imports.ApplierTest do
     # User story (#369):
     # As a maintainer importing an export that holds a foreign-currency cash
     # account,
-    # I want that account created in its own currency,
+    # I want that account created in its own currency, and one whose rows name
+    # none in EUR,
     # so that its bookings are not refused by the account's currency check.
     test "a created cash account takes the currency of the file's bookings on it" do
       rows = [
         deposit("Example Savings USD", "19235.74", "2025-06-08", %{"currency" => "USD"}),
-        deposit("Giro EUR", "100.00", "2025-06-08")
+        deposit("Giro EUR", "100.00", "2025-06-08"),
+        deposit("No currency", "50.00", "2025-06-08", %{"currency" => nil})
       ]
+
+      names = ["Example Savings USD", "Giro EUR", "No currency"]
 
       params = %{
         portfolio: {:existing, portfolio!().id},
-        cash_accounts: Map.new(["Example Savings USD", "Giro EUR"], &{&1, {:create, &1}}),
+        cash_accounts: Map.new(names, &{&1, {:create, &1}}),
         depots: %{}
       }
 
-      assert {{:ok, _result}, %{bookings: 2, cash_accounts: 2}} = attempt(file(rows), params)
+      assert {{:ok, _result}, %{bookings: 3, cash_accounts: 3}} = attempt(file(rows), params)
 
       currencies = Map.new(Portfolios.list_cash_accounts(), &{&1.name, &1.currency_code})
-      assert %{"Example Savings USD" => "USD", "Giro EUR" => "EUR"} = currencies
+      assert Enum.map(names, &currencies[&1]) == ["USD", "EUR", "EUR"]
     end
 
     # User story (ADR-0024, epic story 5):
@@ -369,8 +373,8 @@ defmodule Portfolixir.Imports.ApplierTest do
   # row among thousands of good ones,
   # I want that row skipped and reported,
   # so that one degenerate row does not block my whole history. An amount is
-  # judged as its column keeps it, at six places, and an outbound delivery
-  # needs none.
+  # judged as its column keeps it, at six places, a trade without one counts
+  # as a cash row, and an outbound delivery needs none.
   test "a cash row whose amount is nothing is skipped by name, the rows beside it book" do
     portfolio = portfolio!()
 
@@ -390,17 +394,19 @@ defmodule Portfolixir.Imports.ApplierTest do
         delivery,
         fee("Cash", "0.0000004", "2024-01-05"),
         fee("Cash", "0.0000005", "2024-01-06"),
-        fee("Cash", "0.000001", "2024-01-07")
+        fee("Cash", "0.000001", "2024-01-07"),
+        purchase({"Depot", "Cash"}, @arbolia, {"10", "0"}, "2024-01-08", %{"amount" => nil})
       ])
 
-    assert %{total: %{unimportable: 2, new: 4}} =
+    assert %{total: %{unimportable: 3, new: 4}} =
              Imports.reimport_counts(preview, portfolio_id: portfolio.id)
 
     result = apply!(preview, portfolio)
 
     assert result.skipped_entries == [
              %{row: 2, reason: "skipped: zero or missing gross_amount for tax"},
-             %{row: 4, reason: "skipped: zero or missing gross_amount for fee"}
+             %{row: 4, reason: "skipped: zero or missing gross_amount for fee"},
+             %{row: 7, reason: "skipped: zero or missing gross_amount for buy"}
            ]
 
     assert Enum.map(booked(portfolio), &{&1.type, digits(&1.gross_amount)}) == [

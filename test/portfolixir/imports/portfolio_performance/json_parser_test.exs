@@ -105,6 +105,9 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParserTest do
        hash_price: nil,
        fees: "2.5",
        taxes: "12.0"},
+      # Without an amount a trade has no price; the apply skips it by name.
+      {"PURCHASE", [amount: nil], gross_amount: nil, hash_amount: nil, price: nil},
+      {"SALE", [amount: nil], gross_amount: nil, hash_amount: nil, price: nil},
       {"DIVIDEND", [amount: num("9.13"), units: units(TAX: "2.41")],
        gross_amount: "9.13", hash_amount: "9.13", price: nil, fees: "0", taxes: "2.41"},
       {"INTEREST", [units: units(TAX: "1.2", TAX: "0.3")],
