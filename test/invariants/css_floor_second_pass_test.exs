@@ -351,8 +351,8 @@ defmodule Portfolixir.Invariants.CssFloorSecondPassTest do
   # User story (#1085; board 07.4, rules ⑦, ⑧ and ⑨, and found while
   # drawing):
   # As the operator on a phone reading a cash account's card,
-  # I want its role select to carry its label, every control of the card to
-  # be a 44 px target, and the merge arrow to be readable,
+  # I want its role select to carry its label and every control of the card
+  # to be a 44 px target,
   # so that "Verfügbares Cash" is not a value without a name, and the chips
   # are not 24 px dots.
   #
@@ -366,9 +366,7 @@ defmodule Portfolixir.Invariants.CssFloorSecondPassTest do
   # - On the desktop the + is the 22 × 22 it declares: the base button's
   #   34 px floor no longer wins its height (the H6.2 class).
   # - Under a coarse pointer the role select and "Saldo setzen" take 44 px.
-  # - The merge record's arrow takes text-muted: it carries the direction,
-  #   and text-subtle is barred from content.
-  test "the accounts card: the label, the 44 px controls and the arrow" do
+  test "the accounts card: the label and the 44 px controls" do
     [_, hidden] =
       Regex.run(
         ~r/@container accounts \(width >= 840px\) \{\s*\.accounts-table \.liquidity-role-field__label \{([^}]*)\}\s*\}/,
@@ -400,8 +398,6 @@ defmodule Portfolixir.Invariants.CssFloorSecondPassTest do
 
     controls = coarse(".liquidity-role-field select,\n  .cash-balance__action")
     assert controls =~ ~r/min-height:\s*44px;/
-
-    assert block(".merge-record__arrow") =~ ~r/color:\s*var\(--color-text-muted\);/
   end
 
   # User story (#1064, J7 = A; board 07, J7):

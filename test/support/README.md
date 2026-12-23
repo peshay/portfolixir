@@ -106,7 +106,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `credential?/1`, `secret_variable?/1` | `Portfolixir.CredentialName` | Whether a field, a column or a key is named as a password, a key, a token or a login, and whether an environment variable is. |
 | `read!/1`, `parse!/1`, `paths/0`, `environment/1,2`, `variables/2`, `dotenv/1` | `Portfolixir.ComposeFile` | A Compose file parsed, the environment a service gets from the variables the operator sets, and the variables a `.env` file sets. |
 | `source_run!/0,1,2`, `release!/0,1`, `release_env/0`, `with_env/2` | `Portfolixir.BootConfig` | The configuration a server run from source or a release boots with under given variables, `runtime.exs` merged over `dev.exs` or `prod.exs`; a call under given variables. |
-| `rules/0,1`, `block!/1`, `tokens/1`, `token!/2`, `css/0` | `Portfolixir.Stylesheet` | The rules of the stylesheet and the design tokens of a theme. |
+| `rules/0,1`, `declarations/0,1`, `block!/1`, `tokens/1`, `token!/2,3`, `accents/0`, `css/0` | `Portfolixir.Stylesheet` | The rules of the stylesheet, their declarations, and the design tokens of a theme and an accent; read once a run. |
 | `states!/1` | `Portfolixir.DocsHandbook` | A table of page, section and sentences read against the documentation, every sentence that does not hold named. |
 | `text!/1`, `section!/2,3`, `read!/1,2` | `Portfolixir.DocsHandbook` | A page of the documentation, or one section of it, on one line. |
 | `all/0`, `jobs/1`, `step!/2`, `run/3` | `Portfolixir.Workflows` | The workflows as the runner reads them, one job, one step, and a step's script run. |
