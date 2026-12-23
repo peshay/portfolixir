@@ -3,6 +3,8 @@ defmodule Portfolixir.WriteActorTest do
   @moduletag :sweep
 
   alias Portfolixir.Journal.Allowlist
+  alias Portfolixir.LibSource
+  alias Portfolixir.SourceAliases
 
   # User story:
   # As a maintainer rolling out the audit journal leaf-first,
@@ -358,6 +360,73 @@ defmodule Portfolixir.WriteActorTest do
              "another module is not seen here) — route the request through an " <>
              "actor-first writer:\n" <>
              Enum.map_join(callers, "\n", &inspect/1)
+  end
+
+  # User story (FR-14, FR-28):
+  # As an operator who reads in the journal which token wrote,
+  # I want no API controller to write under an actor it made itself,
+  # so that a write the agent sent never stands in the journal as mine.
+  #
+  # Acceptance criteria:
+  # - PortfolixirWeb.ApiAuthPlug makes the request's actor from the token's
+  #   entry; no module under controllers/api makes one, by a function of
+  #   Portfolixir.Actor or as a struct, under whatever alias.
+  # - Reading an actor (its types, its author, a pattern in a function's head)
+  #   is no write and passes.
+  test "no API controller makes an actor of its own" do
+    files = Path.wildcard("lib/portfolixir_web/controllers/api/**/*.ex")
+    assert length(files) > 50
+
+    assert for(file <- files, makes_an_actor?(LibSource.read!(file)), do: file) == []
+  end
+
+  test "an actor made in a controller is found, however it is written" do
+    for {source, made?} <- [
+          {"def a(c, t), do: Ledger.delete(Portfolixir.Actor.owner_ui(), t)", true},
+          {"alias Portfolixir.Actor\ndef a(c), do: Ledger.b(Actor.system_job(\"x\"))", true},
+          {"alias Portfolixir.Actor, as: Who\ndef a(c), do: Who.new(:owner_ui)", true},
+          {"import Portfolixir.Actor\ndef a(c), do: Ledger.b(owner_ui())", true},
+          {"alias Portfolixir.{Actor, Ledger}\n@me Actor.owner_ui()", true},
+          {"alias Portfolixir.Actor\ndef a(c, who \\\\ Actor.owner_ui()), do: who", true},
+          {"alias Portfolixir.Actor\ndef a(c), do: Ledger.b(%Actor{type: :owner_ui})", true},
+          {"def a(c), do: Ledger.b(apply(Portfolixir.Actor, :owner_ui, []))", true},
+          {"def a(c), do: Ledger.b(c.assigns.actor)", false},
+          {"alias Portfolixir.Actor\ndef a, do: Actor.types()", false},
+          {"alias Portfolixir.Actor\ndef a(%Actor{type: :owner_ui}), do: 1", false},
+          {"def a(c), do: MapSet.new(c)", false}
+        ] do
+      assert makes_an_actor?(source) == made?, source
+    end
+  end
+
+  # What Portfolixir.Actor answers about an actor; every other function of it
+  # makes one.
+  @actor_readers ~w(types author to_columns)a
+
+  defp makes_an_actor?(source) do
+    makers = Keyword.keys(Portfolixir.Actor.__info__(:functions)) -- @actor_readers
+
+    [:Portfolixir, :Actor] in SourceAliases.references(source) and
+      source
+      |> LibSource.parse!()
+      |> without_head_patterns()
+      |> LibSource.found?(fn
+        {:%, _meta, [_name, {:%{}, _, fields}]} -> Keyword.has_key?(fields, :type)
+        {name, _meta, args} when is_atom(name) and is_list(args) -> name in makers
+        node -> node in makers
+      end)
+  end
+
+  # A struct in a function's head is a pattern, read and not made.
+  defp without_head_patterns(tree) do
+    Macro.prewalk(tree, fn
+      {kind, meta, [head | body]} when kind in [:def, :defp] ->
+        head = Macro.prewalk(head, &if(match?({:%, _, _}, &1), do: :pattern, else: &1))
+        {kind, meta, [head | body]}
+
+      node ->
+        node
+    end)
   end
 
   test "no grandfather entry is stale (the list only shrinks)" do
