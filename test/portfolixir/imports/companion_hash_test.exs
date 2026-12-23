@@ -146,6 +146,10 @@ defmodule Portfolixir.Imports.CompanionHashTest do
   # I want the next import to book that refund,
   # so that a refund is never reported as already booked when nothing holds
   # it.
+  #
+  # Acceptance criteria:
+  # - Its security no longer the one the preview showed, the import is refused
+  #   as changed since then, and books nothing.
   test "a refund added to a sale already imported books on the next import", %{
     portfolio: portfolio
   } do
@@ -153,6 +157,12 @@ defmodule Portfolixir.Imports.CompanionHashTest do
     apply!(changed(preview, 2, &without_refund/1), portfolio)
 
     assert counted(preview, portfolio) == %{hash: 2, new: 1}
+
+    assert %{resolutions: [%{key: key}]} = Imports.resolve_securities(preview)
+
+    assert attempt(preview, %{portfolio_id: portfolio.id, approved_resolutions: %{}}) ==
+             {{:error, {:resolution_diverged, key}}, %{}}
+
     result = apply!(preview, portfolio)
     assert result.created_transactions == 1
     assert layers(result) == %{1 => :hash, 2 => :hash}
