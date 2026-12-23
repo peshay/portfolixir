@@ -1,11 +1,10 @@
 defmodule Portfolixir.News.FetcherTest do
-  # ADR-0056 §5, A1, A3, B2 (Sprint 27, N3): one feed's fetch. Every
-  # answer comes from a plug through Req's test path and every name from
-  # the test resolver; no test opens a socket or resolves a real name.
+  # ADR-0056 §5, A1, A3, B2: one feed's fetch. Every answer comes from a
+  # plug through Req's test path and every name from the test resolver; no
+  # test opens a socket or resolves a real name.
   use Portfolixir.DataCase, async: true
 
-  import Ecto.Query
-  import Portfolixir.NewsFixtures
+  import Portfolixir.NewsFixtures, only: [feed!: 1, rss: 1, security!: 0, serve: 1]
 
   alias Portfolixir.Clock
   alias Portfolixir.Net.Http
@@ -18,6 +17,7 @@ defmodule Portfolixir.News.FetcherTest do
   alias Portfolixir.Repo
 
   @now ~U[2026-11-07 10:00:00.000000Z]
+  @operator "Example Operator ops@example.com"
 
   defp serving(body, status \\ 200) do
     test_pid = self()
@@ -48,6 +48,24 @@ defmodule Portfolixir.News.FetcherTest do
     serve(plug)
     Fetcher.fetch(feed, Keyword.merge([now: @now], opts))
   end
+
+  # What the fetches left in the mailbox since the last look: the paces
+  # waited for, and whose contact each request carried.
+  defp left do
+    receive do
+      {:paced, key} ->
+        [{:paced, key} | left()]
+
+      {:requested, _host, _path, headers} ->
+        {"user-agent", agent} = List.keyfind(headers, "user-agent", 0)
+        [{:sent, contact(agent)} | left()]
+    after
+      0 -> []
+    end
+  end
+
+  defp contact(@operator), do: :operator
+  defp contact("portfolixir/" <> _version), do: :app
 
   defp reload(feed), do: Repo.get!(Feed, feed.id)
 
@@ -95,17 +113,6 @@ defmodule Portfolixir.News.FetcherTest do
 
       assert Repo.aggregate(from(i in Item, where: i.feed_id == ^feed.id), :count) == 2
     end
-
-    # Closing act, C6: the operator's contact goes to sec.gov only.
-    test "the operator's user agent is not sent to a host other than sec.gov" do
-      feed = issuer_feed!()
-      fetch(feed, serving(rss([])), user_agent: "Example Operator ops@example.com")
-
-      assert_received {:requested, _host, _path, headers}
-      assert {"user-agent", agent} = List.keyfind(headers, "user-agent", 0)
-      assert agent =~ "portfolixir"
-      refute agent =~ "ops@example.com"
-    end
   end
 
   # User story:
@@ -144,19 +151,6 @@ defmodule Portfolixir.News.FetcherTest do
       end
     end
 
-    test "check_url/1 refuses what the registration must refuse" do
-      assert :ok = Fetcher.check_url("https://newsroom.example.com/feed.xml")
-
-      assert {:error, {:url_not_allowed, :private_address}} =
-               Fetcher.check_url("https://lan.test/feed.xml")
-
-      assert {:error, {:url_not_allowed, :scheme}} =
-               Fetcher.check_url("http://newsroom.example.com/feed.xml")
-
-      assert {:error, {:url_not_allowed, :userinfo}} =
-               Fetcher.check_url("https://u:p@newsroom.example.com/feed.xml")
-    end
-
     test "a redirect to another host makes no request; one on the same host is followed" do
       feed = issuer_feed!(%{url: "https://newsroom.example.com/start.xml"})
 
@@ -184,7 +178,7 @@ defmodule Portfolixir.News.FetcherTest do
             {"https://" <> String.duplicate("a", 254) <> ".example.com/",
              "url_not_allowed:host_not_allowed"}
           ] do
-        assert {:error, ^code} = fetch(feed, redirecting(location)), location
+        assert fetch(feed, redirecting(location)) == {:error, code}, location
         assert_received {:requested, "newsroom.example.com", "/start.xml", _}
         refute_received {:requested, _, _, _}
       end
@@ -204,9 +198,10 @@ defmodule Portfolixir.News.FetcherTest do
   # Acceptance criteria:
   # - 429 and 5xx count `failures` and set `retry_at` exponentially from the
   #   feed's interval; a success resets both.
-  # - Another status, a timeout, a body over the cap and a parser refusal
-  #   are recorded as their code, counted in the day's errors, without
-  #   backoff; a parser refusal is `parse_refused:<reason>` (A1).
+  # - Another status, a timeout, a failed connection, an exception, a body
+  #   over the cap and a parser refusal are recorded as their code, counted
+  #   in the day's errors, without backoff; a parser refusal is
+  #   `parse_refused:<reason>` (A1).
   describe "failures and backoff (§5)" do
     test "429 and 5xx back off exponentially and a success resets" do
       feed = issuer_feed!(%{interval_minutes: 15})
@@ -242,32 +237,32 @@ defmodule Portfolixir.News.FetcherTest do
         Plug.Conn.send_resp(conn, 200, :binary.copy("a", Parser.max_bytes() + 1))
       end
 
-      stalled = fn conn ->
-        Process.sleep(500)
-        Plug.Conn.send_resp(conn, 200, rss([]))
-      end
+      dtd = ~s(<?xml version="1.0"?><!DOCTYPE rss [<!ENTITY a "b">]><rss/>)
 
-      cases = [
-        {serving("", 404), [], "http_404"},
-        {fn conn -> Req.Test.transport_error(conn, :timeout) end, [], "timeout"},
-        {stalled, [deadline_ms: 50], "timeout"},
-        {fn conn -> Req.Test.transport_error(conn, :econnrefused) end, [], "transport_error"},
-        {too_large, [], "body_too_large"},
-        {serving(~s(<?xml version="1.0"?><!DOCTYPE rss [<!ENTITY a "b">]><rss/>)), [],
-         "parse_refused:dtd"},
-        {serving("<html><body>not a feed</body></html>"), [], "parse_refused:not_a_feed"}
+      # {row, the host's answer, the fetch's options, the code}
+      rows = [
+        {"another status", serving("", 404), [], "http_404"},
+        {"no answer in time", &Req.Test.transport_error(&1, :timeout), [], "timeout"},
+        {"stalled past the deadline", fn _conn -> Process.sleep(:infinity) end, [deadline_ms: 50],
+         "timeout"},
+        {"refused", &Req.Test.transport_error(&1, :econnrefused), [], "transport_error"},
+        {"an exception while requesting", fn _conn -> raise "synthetic host failure" end, [],
+         "fetch_failed"},
+        {"a body over the cap", too_large, [], "body_too_large"},
+        {"a DTD", serving(dtd), [], "parse_refused:dtd"},
+        {"no feed", serving("<html><body>not a feed</body></html>"), [],
+         "parse_refused:not_a_feed"}
       ]
 
-      for {plug, opts, code} <- cases do
-        feed = issuer_feed!()
-        assert {:error, ^code} = fetch(feed, plug, opts)
+      found =
+        for {row, plug, opts, _code} <- rows do
+          feed = issuer_feed!()
+          {:error, code} = fetch(feed, plug, opts)
+          feed = reload(feed)
+          {row, code, {feed.last_error, feed.failures, feed.retry_at, errors(feed)}}
+        end
 
-        feed = reload(feed)
-        assert feed.last_error == code
-        assert feed.failures == 0
-        assert feed.retry_at == nil
-        assert errors(feed) == 1
-      end
+      assert found == for({row, _plug, _opts, code} <- rows, do: {row, code, {code, 0, nil, 1}})
     end
   end
 
@@ -304,21 +299,9 @@ defmodule Portfolixir.News.FetcherTest do
                fetch(feed, serving(rss([])), user_agent: nil, pace: fn _ -> :ok end)
 
       refute_received {:requested, _, _, _}
-
-      assert {:ok, _} =
-               fetch(feed, serving(rss([])),
-                 user_agent: "Example Operator ops@example.com",
-                 pace: fn _ -> :ok end
-               )
-
-      assert_received {:requested, "www.sec.gov", _, headers}
-      assert {"user-agent", "Example Operator ops@example.com"} in headers
     end
 
-    # The request is private (closing act, SEC1), so this reads what builds
-    # it: the bounded client sets no `inet6` by default, and the fetcher's
-    # source names none.
-    # User story (closing act, SEC3 and C6):
+    # User story:
     # As the operator,
     # I want sec.gov recognised however its name is spelled, and my contact
     # sent to it and its subdomains only,
@@ -326,55 +309,51 @@ defmodule Portfolixir.News.FetcherTest do
     # learns who I am.
     #
     # Acceptance criteria:
-    # - `www.sec.gov.` (a trailing dot) and `WWW.SEC.GOV` without the
-    #   operator's user agent make no request and record
-    #   `user_agent_missing`; with it, they are paced and sent it.
-    # - Every host but sec.gov and its subdomains receives the app's own
-    #   user agent, the operator's set or not.
-    test "a trailing dot or capitals do not skip the user agent or the pace" do
+    # - `sec.gov` and its subdomains, with a trailing dot or in capitals too,
+    #   without the operator's user agent make no request, wait for no pace
+    #   and answer `user_agent_missing`; with it, they are paced and sent it.
+    # - Every other host, one that only looks like it included, receives the
+    #   app's own user agent, the operator's set or not, and is not paced.
+    test "sec.gov in any spelling is paced and sent the operator's contact, no other host is" do
+      sec = [
+        without_contact: {"user_agent_missing", []},
+        with_contact: {:ok, [paced: "sec.gov", sent: :operator]}
+      ]
+
+      other = [without_contact: {:ok, [sent: :app]}, with_contact: {:ok, [sent: :app]}]
+
+      rows = [
+        {sec_url(), sec},
+        {"https://www.sec.gov./cgi-bin/browse-edgar?action=getcurrent", sec},
+        {"https://WWW.SEC.GOV/cgi-bin/browse-edgar?action=getcurrent", sec},
+        {"https://sec.gov./x", sec},
+        {"https://newsroom.example.com/x", other},
+        {"https://notsec.gov/x", other},
+        {"https://sec.gov.example.com/x", other}
+      ]
+
       test_pid = self()
       pace = fn key -> send(test_pid, {:paced, key}) && :ok end
 
-      for url <- [
-            "https://www.sec.gov./cgi-bin/browse-edgar?action=getcurrent",
-            "https://WWW.SEC.GOV/cgi-bin/browse-edgar?action=getcurrent",
-            "https://sec.gov./x"
-          ] do
-        feed = feed!(%{class: "regulatory", security_id: security!().id, url: url})
+      found =
+        for {url, _expected} <- rows do
+          feed = issuer_feed!(%{url: url})
 
-        assert {:error, "user_agent_missing"} =
-                 fetch(feed, serving(rss([])), user_agent: nil, pace: pace),
-               url
+          outcome = fn contact ->
+            case fetch(feed, serving(rss([])), user_agent: contact, pace: pace) do
+              {:ok, _summary} -> {:ok, left()}
+              {:error, code} -> {code, left()}
+            end
+          end
 
-        refute_received {:requested, _, _, _}
-        refute_received {:paced, _}
+          {url, [without_contact: outcome.(nil), with_contact: outcome.(@operator)]}
+        end
 
-        assert {:ok, _} =
-                 fetch(feed, serving(rss([])),
-                   user_agent: "Example Operator ops@example.com",
-                   pace: pace
-                 )
-
-        assert_received {:paced, "sec.gov"}
-        assert_received {:requested, _host, _path, headers}
-        assert {"user-agent", "Example Operator ops@example.com"} in headers
-      end
+      assert found == rows
     end
 
-    test "a look-alike of sec.gov is neither paced nor sent the operator's user agent" do
-      test_pid = self()
-      pace = fn key -> send(test_pid, {:paced, key}) && :ok end
-
-      for url <- ["https://notsec.gov/x", "https://sec.gov.example.com/x"] do
-        feed = issuer_feed!(%{url: url})
-        fetch(feed, serving(rss([])), user_agent: "Example Operator ops@example.com", pace: pace)
-
-        refute_received {:paced, _}
-        assert_received {:requested, _host, _path, headers}
-        refute {"user-agent", "Example Operator ops@example.com"} in headers
-      end
-    end
-
+    # The request is private, so this reads what builds it: the bounded
+    # client sets no `inet6` by default, and the fetcher's source names none.
     test "the request does not ask for IPv6" do
       req = Http.new(max_bytes: 1_000, allowed_hosts: ["www.sec.gov"])
 
@@ -384,19 +363,6 @@ defmodule Portfolixir.News.FetcherTest do
       refute Map.has_key?(req.options, :inet6)
 
       refute File.read!("lib/portfolixir/news/fetcher.ex") =~ ~r/[^`]inet6\s*:/
-    end
-
-    test "every sec.gov request goes through the pace, other hosts do not" do
-      test_pid = self()
-      pace = fn key -> send(test_pid, {:paced, key}) && :ok end
-      agent = [user_agent: "Example Operator ops@example.com", pace: pace]
-
-      feed = feed!(%{class: "regulatory", security_id: security!().id, url: sec_url()})
-      fetch(feed, serving(rss([])), agent)
-      assert_received {:paced, "sec.gov"}
-
-      fetch(issuer_feed!(), serving(rss([])), agent)
-      refute_received {:paced, _}
     end
 
     test "a request leaves when its slot on the node's pace comes, not before" do
@@ -413,7 +379,7 @@ defmodule Portfolixir.News.FetcherTest do
       slot = now + Pace.reserve("sec.gov")
 
       assert {:ok, _summary} =
-               Fetcher.fetch(feed, now: @now, user_agent: "Example Operator ops@example.com")
+               Fetcher.fetch(feed, now: @now, user_agent: @operator)
 
       assert_received {:left_at, left_at}
       assert left_at >= slot + 100
@@ -432,9 +398,7 @@ defmodule Portfolixir.News.FetcherTest do
     end
   end
 
-  # --- closing act, Fix-1 ---------------------------------------------------
-
-  # User story (closing act, SEC1):
+  # User story:
   # As the operator whose instance may reach only the feeds registered in it,
   # I want the fetcher to fetch a stored feed's row and nothing a caller
   # hands it,
@@ -450,7 +414,7 @@ defmodule Portfolixir.News.FetcherTest do
   # - The module's functions are the ones listed, and of those that take a URL
   #   or a feed only `fetch` sends a request: the check of a URL and the
   #   record of a failure send none.
-  describe "only a stored feed is fetched (closing act, SEC1)" do
+  describe "only a stored feed is fetched" do
     test "an unstored feed, whatever its URL, reaches nothing" do
       serve(serving(rss([])))
 
@@ -519,7 +483,7 @@ defmodule Portfolixir.News.FetcherTest do
     end
   end
 
-  # User story (closing act, KNOWN first_seen_at):
+  # User story:
   # As the agent that reads what is new since my last read,
   # I want an item's `first_seen_at` to be the moment its answer arrived,
   # not the moment its fetch began,
@@ -532,7 +496,7 @@ defmodule Portfolixir.News.FetcherTest do
   #   clock read after the body arrived.
   # - The scheduler's tick decides only which feeds are due: a feed it
   #   fetches stamps the server's clock read after the answer, not the tick.
-  describe "the clock is read after the answer (closing act, KNOWN)" do
+  describe "the clock is read after the answer" do
     test "first_seen_at is the time the body arrived" do
       feed = issuer_feed!()
       later = DateTime.add(@now, 40, :second)
@@ -569,7 +533,7 @@ defmodule Portfolixir.News.FetcherTest do
     end
   end
 
-  # User story (closing act, EDGE4):
+  # User story:
   # As the operator reading a feed's health,
   # I want a failed fetch recorded on the feed even when a later fetch of
   # the same feed finished first,
@@ -581,30 +545,34 @@ defmodule Portfolixir.News.FetcherTest do
   #   counts in the day's errors.
   # - A success whose clock is earlier never moves `last_fetch_at` or
   #   `last_ok_at` back.
-  describe "overlapping fetches (closing act, EDGE4)" do
-    test "an earlier failure is recorded after a later success" do
-      feed = issuer_feed!()
+  describe "overlapping fetches" do
+    test "a fetch with an earlier clock is recorded without moving the times back" do
       later = DateTime.add(@now, 2, :minute)
+      ok = serving(rss([]))
+      missing = serving("", 404)
 
-      assert {:ok, _} = fetch(feed, serving(rss([])), now: later)
-      assert {:error, "http_404"} = fetch(feed, serving("", 404), now: @now)
+      # {row, the answer to the fetch at `later`, which finishes first, the
+      # answer to the one at @now, the feed's record, the day's errors}
+      rows = [
+        {"a failure after a success", ok, missing,
+         %{last_error: "http_404", last_fetch_at: later, last_ok_at: later}, 1},
+        {"a success after a failure", missing, ok,
+         %{last_error: nil, last_fetch_at: later, last_ok_at: @now}, 1},
+        {"a success after a success", ok, ok,
+         %{last_error: nil, last_fetch_at: later, last_ok_at: later}, 0}
+      ]
 
-      assert %{last_error: "http_404", last_fetch_at: ^later, last_ok_at: ^later} = reload(feed)
-      assert errors(feed) == 1
-    end
+      found =
+        for {row, first, second, record, _errors} <- rows do
+          feed = issuer_feed!()
+          fetch(feed, first, now: later)
+          fetch(feed, second, now: @now)
+          {row, Map.take(reload(feed), Map.keys(record)), errors(feed)}
+        end
 
-    test "an earlier success never moves the record back" do
-      feed = issuer_feed!()
-      later = DateTime.add(@now, 2, :minute)
-
-      assert {:error, "http_404"} = fetch(feed, serving("", 404), now: later)
-      assert {:ok, _} = fetch(feed, serving(rss([])), now: @now)
-
-      assert %{last_error: nil, last_fetch_at: ^later, last_ok_at: @now} = reload(feed)
+      assert found == for({row, _, _, record, errors} <- rows, do: {row, record, errors})
     end
   end
-
-  # --- end closing act, Fix-1 -----------------------------------------------
 
   defp sec_url,
     do: "https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&CIK=0000000001&output=atom"

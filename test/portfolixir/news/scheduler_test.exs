@@ -1,12 +1,13 @@
 defmodule Portfolixir.News.SchedulerTest do
-  # ADR-0056 §5, §14 item 4, B6 (Sprint 27, N3): which feeds are due, the
+  # ADR-0056 §5, §14 item 4, B6: which feeds are due, the
   # fixture clock's freshness bound, and one feed's crash or timeout never
   # stopping another. Fake answers through Req's plug path only.
   use Portfolixir.DataCase, async: true
 
-  import Ecto.Query
   import ExUnit.CaptureLog
-  import Portfolixir.NewsFixtures
+
+  import Portfolixir.NewsFixtures,
+    only: [category!: 0, feed!: 1, rss: 1, security!: 0, serve: 1]
 
   alias Portfolixir.News
   alias Portfolixir.News.Feed
@@ -172,8 +173,8 @@ defmodule Portfolixir.News.SchedulerTest do
   #   task's time do not stop the third from being stored.
   # - The crashed feed records `fetch_failed`, the stalled one `timeout`,
   #   each counted in its day's errors.
-  # - On the real path, a plug that raises and one that stalls past the
-  #   deadline are recorded on their own feeds and nowhere else.
+  # - A host that raises or stalls inside the request never reaches the
+  #   task: the fetch answers its code (`fetcher_test.exs`, failures).
   describe "isolation (§5)" do
     # Closing act (KNOWN, flaky): the healthy feed shared a 300 ms task time
     # with the stalled one and lost it under load. No wall clock decides
@@ -210,7 +211,7 @@ defmodule Portfolixir.News.SchedulerTest do
       assert {:error, "timeout"} = results[stalled.id]
 
       assert [_item] = items(healthy)
-      assert reload(healthy).last_ok_at == @t0
+      assert %{last_error: nil, last_ok_at: @t0} = reload(healthy)
       assert %{last_error: "fetch_failed", last_ok_at: nil} = reload(crashing)
       assert %{last_error: "timeout", last_ok_at: nil} = reload(stalled)
     end
@@ -232,77 +233,6 @@ defmodule Portfolixir.News.SchedulerTest do
       assert log =~ "news feed #{stalled.id}: timeout"
       assert {:error, "timeout"} = results[stalled.id]
       assert %{last_error: "timeout", last_ok_at: nil} = reload(stalled)
-    end
-
-    # #1460 (flaky): the three feeds once shared one `deadline_ms: 2_000`,
-    # the bound the stalled feed must outlive and the healthy one must beat.
-    # Measured under load (eight CPU burners, four cold test VMs at once),
-    # the healthy request spent 0.3 to 1.8 s before its plug was even
-    # entered (the three requests entered their plugs in the same
-    # millisecond, as processes do that the code server releases together
-    # once the plug path is loaded on first use), and past 2 s it read
-    # `timeout`. The deadline is the
-    # request's own (`Portfolixir.Net.Http`), so the stalled feed alone gets
-    # the short one and the others keep the fetcher's default.
-    #
-    # The feeds also take turns, healthy, raising, stalling: the three tasks
-    # share this test's one sandbox connection, and a record queued behind
-    # the healthy feed's ingest past the queue's poll was dropped and logged
-    # `fetch_failed`. The turns are this test's, not the scheduler's: each
-    # fetch still runs in its own task on the real path, and the healthy
-    # feed's record is read after both failures were recorded. That
-    # concurrent feeds do not stop each other is the test above's.
-    test "on the real path a raising and a stalling host are each their own feed's error" do
-      raising = issuer_feed!(%{url: "https://raising.example.com/feed.xml"})
-      stalling = issuer_feed!(%{url: "https://stalling.example.com/feed.xml"})
-      healthy = issuer_feed!(%{url: "https://healthy.example.com/feed.xml"})
-
-      plug = fn conn ->
-        case conn.host do
-          "raising.example.com" ->
-            raise "synthetic host failure"
-
-          "stalling.example.com" ->
-            Process.sleep(30_000)
-            Plug.Conn.send_resp(conn, 200, rss([]))
-
-          _healthy ->
-            Plug.Conn.send_resp(
-              conn,
-              200,
-              rss([%{title: "Northwind ships", link: "https://healthy.example.com/s/1"}])
-            )
-        end
-      end
-
-      serve(plug)
-
-      turns =
-        spawn_link(fn ->
-          for id <- [healthy.id, raising.id, stalling.id] do
-            receive do: ({:turn, ^id, task} -> send(task, :go))
-            receive do: ({:done, ^id} -> :ok)
-          end
-        end)
-
-      fetch = fn feed, opts ->
-        send(turns, {:turn, feed.id, self()})
-        receive do: (:go -> :ok)
-        opts = if feed.id == stalling.id, do: Keyword.put(opts, :deadline_ms, 2_000), else: opts
-
-        try do
-          News.Fetcher.fetch(feed, opts)
-        after
-          send(turns, {:done, feed.id})
-        end
-      end
-
-      results = @t0 |> News.fetch_due(fetch: fetch) |> Map.new()
-
-      assert {:ok, %{stored: 1}} = results[healthy.id]
-      assert {:error, "fetch_failed"} = results[raising.id]
-      assert {:error, "timeout"} = results[stalling.id]
-      assert reload(healthy).last_error == nil
     end
 
     # N-11: the fetch's task carries the heap cap every request and page

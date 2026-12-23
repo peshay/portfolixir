@@ -38,7 +38,7 @@ defmodule Portfolixir.Net.UrlPolicyTest do
           "images.example.com/logo.png",
           ""
         ] do
-      assert {:error, {:url_not_allowed, _}} = UrlPolicy.check(url, @opts), url
+      assert UrlPolicy.check(url, @opts) == {:error, {:url_not_allowed, :scheme}}, url
     end
   end
 
