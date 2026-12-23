@@ -662,6 +662,8 @@ defmodule Portfolixir.News.TablesTest do
       for {attrs, constraint} <- [
             {%{canonical_url: "ftp://a.example/x"}, "news_items_canonical_url_check"},
             {%{canonical_url: "https://a.example/a b"}, "news_items_canonical_url_check"},
+            {%{canonical_url: "https://a.example/" <> String.duplicate("p", 2031)},
+             "news_items_canonical_url_check"},
             {%{domain: "News.example.com"}, "news_items_domain_check"},
             {%{language: "EN"}, "news_items_language_check"},
             {%{content_hash: String.duplicate("A", 64)}, "news_items_content_hash_check"},

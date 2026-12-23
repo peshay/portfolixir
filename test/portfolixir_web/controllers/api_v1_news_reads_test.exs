@@ -153,17 +153,18 @@ defmodule PortfolixirWeb.ApiV1NewsReadsTest do
                list(security_id: security.id, fields: "std")["rows"] |> Enum.at(1)
     end
 
+    # The page ends between two stories of one tick and one publication, so
+    # the cursor's every part is read back (the order's rule: reads_test).
     test "a capped page is truncated, and its cursor continues it", %{now: now} do
       security = security!("Northwind Harbour Logistics AG")
       feed = issuer_feed!(security)
+      tied = ["https://ir.example.com/1", "https://ir.example.com/2"]
+      [second, third] = Enum.sort_by(tied, &:crypto.hash(:md5, &1))
+      newest = "https://ir.example.com/newest"
 
-      for n <- 1..3 do
-        ingest!(
-          feed,
-          [item("Distinct release number #{n} about cranes #{n}", "https://ir.example.com/#{n}")],
-          hours_ago(now, 10 - n)
-        )
-      end
+      ingest!(feed, [item("Harbour tariffs rise", second)], hours_ago(now, 8))
+      ingest!(feed, [item("A synthetic pier opens", third)], hours_ago(now, 8))
+      ingest!(feed, [item("Two cranes ordered", newest)], hours_ago(now, 7))
 
       first = list(security_id: security.id, limit: 2)
       assert %{"limit" => 2, "truncated" => true, "cursor" => cursor} = first
@@ -174,69 +175,9 @@ defmodule PortfolixirWeb.ApiV1NewsReadsTest do
       refute Map.has_key?(rest, "cursor")
 
       ids = Enum.map(first["rows"] ++ [last], & &1["id"])
-      assert ids == Enum.map(3..1//-1, &story_of!("https://ir.example.com/#{&1}"))
+      assert ids == Enum.map([newest, second, third], &story_of!/1)
 
       assert list(security_id: security.id, limit: 500)["limit"] == 100
-    end
-
-    # User story (Sprint 27 closing act, ORD4; ADR-0056 B3):
-    # As the agent reading the first page of a security's stories,
-    # I want stories that entered their scope in the same tick ordered by
-    # tier, then publication, then link — never by id —
-    # so that an aggregator's flood stored after an issuer's release in the
-    # same tick cannot push the release off the first page.
-    #
-    # Acceptance criteria:
-    # - One issuer story and four aggregator stories of one tick: the
-    #   issuer's is the first row of a page of two.
-    # - Paged one row at a time by the cursor, the pages are the same rows
-    #   in the same order as one page of all, each once.
-    test "within one tick stories come by tier, publication and link, and the cursor follows",
-         %{now: now} do
-      security = watched!("Northwind Harbour Logistics AG", "Northwind")
-
-      ingest!(
-        issuer_feed!(security),
-        [item("Northwind annual report", "https://ir.example.com/a")],
-        now
-      )
-
-      ingest!(
-        aggregator_feed!(),
-        for n <- 1..4 do
-          item(
-            "Northwind flood #{n} item#{n}x item#{n}y",
-            "https://flood-#{n}.example.com/#{n}",
-            %{
-              published_at: if(n <= 2, do: hours_ago(now, 1)),
-              source_domain: "wire.example.com"
-            }
-          )
-        end,
-        now
-      )
-
-      first = list(security_id: security.id, limit: 2)
-      assert [%{"tier" => "primary"}, _second] = first["rows"]
-
-      all = list(security_id: security.id)["rows"]
-      assert length(all) == 5
-
-      paged =
-        Stream.unfold(nil, fn
-          :done ->
-            nil
-
-          cursor ->
-            query =
-              [security_id: security.id, limit: 1] ++ if(cursor, do: [cursor: cursor], else: [])
-
-            data = list(query)
-            {data["rows"], Map.get(data, "cursor", :done)}
-        end)
-        |> Enum.concat()
-
-      assert Enum.map(paged, & &1["id"]) == Enum.map(all, & &1["id"])
     end
   end
 

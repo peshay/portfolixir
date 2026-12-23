@@ -46,26 +46,28 @@ defmodule Portfolixir.News.PromotionTest do
     {domain, if(tier == :primary, do: :issuer, else: :aggregator)}
   end
 
-  # One story of `security`: one item per `{domain, class}` (or `{domain,
-  # class, link}`) of `members`, all titled `title`, stored a second apart
-  # in that order and clustered.
+  # One story of `security`: one item per `{domain, from}` or `{domain, from,
+  # link}` of `members`, all titled `title`, stored a second apart in that
+  # order and clustered. `from` is the feed that names the domain, or the class
+  # of a new one.
   defp story!(security, title, members) do
     at = DateTime.add(DateTime.utc_now(), -3600, :second)
 
     items =
-      members
-      |> Enum.with_index()
-      |> Enum.map(fn {member, index} ->
-        {domain, class, link} =
-          case member do
-            {domain, class} -> {domain, class, "https://#{domain}/release-#{index}"}
-            {_domain, _class, _link} = given -> given
-          end
+      for {member, index} <- Enum.with_index(members) do
+        domain = elem(member, 0)
 
         feed =
-          if class == :issuer,
-            do: NewsFixtures.feed!(%{class: "issuer", security_id: security.id}),
-            else: NewsFixtures.feed!(%{class: "aggregator"})
+          case elem(member, 1) do
+            :issuer -> NewsFixtures.feed!(%{class: "issuer", security_id: security.id})
+            :aggregator -> NewsFixtures.feed!(%{class: "aggregator"})
+            feed -> feed
+          end
+
+        link =
+          if tuple_size(member) == 3,
+            do: elem(member, 2),
+            else: "https://#{domain}/release-#{System.unique_integer([:positive])}"
 
         NewsFixtures.stored_item!(feed, %{
           title: title,
@@ -75,7 +77,7 @@ defmodule Portfolixir.News.PromotionTest do
           assignment: :assigned,
           first_seen_at: DateTime.add(at, index, :second)
         })
-      end)
+      end
 
     {:ok, _} = Stories.recluster({:security, security.id}, "en", DateTime.utc_now())
     Repo.get!(Cluster, Repo.get!(Item, hd(items).id).cluster_id)
@@ -111,7 +113,8 @@ defmodule Portfolixir.News.PromotionTest do
   # Acceptance criteria:
   # - The entry is an evidence entry: as_of is the story's publication day,
   #   source_url its best-tier member's link, source_quality by §3's rule,
-  #   headline its title, event type and tone its active label's (newest
+  #   headline its title cut as `Reads.clip_spelled_words/2` cuts (its edges
+  #   in reads_test), event type and tone its active label's (newest
   #   prompt version), news_label_id that label's id; the body is the
   #   agent's, the author the credential's, the write journaled.
   # - Every member of the story is promoted and names the note.
@@ -119,7 +122,8 @@ defmodule Portfolixir.News.PromotionTest do
     test "pre-fills the entry from the story and its active label, and promotes the story" do
       security = NewsFixtures.security!()
       primary = domain!(:primary)
-      story = story!(security, "Northwind raises its outlook", [primary, domain!(:secondary)])
+      title = "Northwind raises its outlook " <> String.duplicate("for one more year ", 4)
+      story = story!(security, title, [primary, domain!(:secondary)])
       _old = NewsFixtures.label!(story.id, event_type: "earnings", tone: -1, prompt_version: "a1")
       label = NewsFixtures.label!(story.id, event_type: "guidance", tone: 1, prompt_version: "a2")
 
@@ -133,7 +137,10 @@ defmodule Portfolixir.News.PromotionTest do
       assert note.as_of == Clock.local_date(representative.published_at)
       assert note.source_url == representative.canonical_url
       assert note.source_quality == :primary
-      assert note.headline == "Northwind raises its outlook"
+
+      assert note.headline ==
+               "Northwind raises its outlook for one more year for one more year for one more…"
+
       assert {note.event_type, note.tone, note.news_label_id} == {:guidance, 1, label.id}
 
       for item <- members(story) do
@@ -142,47 +149,6 @@ defmodule Portfolixir.News.PromotionTest do
 
       assert [%{actor_label: "agent", operation: :create}] =
                Journal.list_entries(resource_type: "security_note", resource_id: "#{note.id}")
-    end
-
-    test "source_quality follows §3: two secondary domains, one, awareness only" do
-      security = NewsFixtures.security!()
-      [s1, s2] = [domain!(:secondary), domain!(:secondary)]
-
-      for {domains, expected} <- [
-            {[s1, s2], :secondary_multi},
-            {[s1, s1], :unverified},
-            {[domain!(nil), domain!(:awareness)], :awareness}
-          ] do
-        title = "Northwind story #{System.unique_integer([:positive])}"
-        story = story!(security, title, domains)
-        assert {:ok, note} = promote(security, story)
-        assert note.source_quality == expected, inspect(domains)
-      end
-    end
-
-    test "a title over 80 is cut on a word boundary by its spelled width" do
-      security = NewsFixtures.security!()
-      words = ~s(Northwind "Harbour" \\ Logistics announces a long synthetic headline about)
-      title = words <> " its quarterly figures and the outlook for the coming year"
-      story = story!(security, title, [domain!(:primary)])
-
-      assert {:ok, note} = promote(security, story)
-      assert String.ends_with?(note.headline, "…")
-      prefix = String.trim_trailing(note.headline, "…")
-      assert String.starts_with?(title, prefix)
-      # The cut falls between two words, and the headline spelled for the
-      # agent (quotes and backslashes escaped) fits 80.
-      assert String.at(title, String.length(prefix)) == " "
-      refute String.ends_with?(prefix, " ")
-      assert Reads.spelled_width(note.headline) <= 80
-      # ... and it is the longest such cut: the next word would not fit.
-      [next | _] = title |> String.slice(String.length(prefix) + 1, 200) |> String.split(" ")
-      assert Reads.spelled_width(prefix <> " " <> next <> "…") > 80
-
-      long_word = String.duplicate("N", 120)
-      story = story!(security, long_word, [domain!(:primary)])
-      assert {:ok, note} = promote(security, story)
-      assert note.headline == String.duplicate("N", 79) <> "…"
     end
   end
 
@@ -261,29 +227,6 @@ defmodule Portfolixir.News.PromotionTest do
     end
   end
 
-  # One story of `security` whose members are one item per `{domain, feed}`
-  # of an existing aggregator feed, all titled `title`, clustered.
-  defp feed_story!(security, title, members) do
-    at = DateTime.add(DateTime.utc_now(), -3600, :second)
-
-    items =
-      for {{domain, feed}, index} <- Enum.with_index(members) do
-        link = "https://#{domain}/claimed-#{System.unique_integer([:positive])}"
-
-        NewsFixtures.stored_item!(feed, %{
-          title: title,
-          domain: domain,
-          canonical_url: link,
-          security_id: security.id,
-          assignment: :assigned,
-          first_seen_at: DateTime.add(at, index, :second)
-        })
-      end
-
-    {:ok, _} = Stories.recluster({:security, security.id}, "en", DateTime.utc_now())
-    Repo.get!(Cluster, Repo.get!(Item, hd(items).id).cluster_id)
-  end
-
   defp quality(security, story) do
     assert {:ok, note} = promote(security, story)
     note.source_quality
@@ -298,43 +241,41 @@ defmodule Portfolixir.News.PromotionTest do
   # sources, is never recorded as several sources agreeing.
   #
   # Acceptance criteria:
+  # - Two rated domains named by the items of two feeds are
+  #   `secondary_multi`; one domain named by two feeds is `unverified`.
   # - Two host names the tier table reads as one row (a name with `www.`,
   #   a name and its subdomain) are one source: `unverified`.
   # - Two rated domains named by the items of one aggregator feed are that
   #   feed's claims: `unverified`.
-  # - Two rated domains named by the items of two feeds are
-  #   `secondary_multi`; one domain named by two feeds is `unverified`.
+  # - Without a rated domain a story is `awareness`.
   # - The same holds for a story stored through the ingest.
   describe "source quality counts sources, and one feed's claims once (F8)" do
-    test "two host names of one rated row are one source" do
+    test "by the members' domains and the feeds that named them" do
       security = NewsFixtures.security!()
-      {wire, :aggregator} = domain!(:secondary)
+      [{wire, _}, {press, _}] = [domain!(:secondary), domain!(:secondary)]
+      [{unrated, _}, {aware, _}] = [domain!(nil), domain!(:awareness)]
+      [one, other] = for _ <- 1..2, do: NewsFixtures.feed!(%{class: "aggregator"})
 
-      for other <- ["www." <> wire, "markets." <> wire] do
-        title = "Northwind story #{System.unique_integer([:positive])}"
-        story = story!(security, title, [{wire, :aggregator}, {other, :aggregator}])
+      rows = [
+        {"two sources, two feeds", [{wire, one}, {press, other}], :secondary, :secondary_multi},
+        {"one source, two feeds", [{wire, one}, {wire, other}], :secondary, :unverified},
+        {"a name and its www.", [{wire, one}, {"www." <> wire, other}], :secondary, :unverified},
+        {"a name and its subdomain", [{wire, one}, {"markets." <> wire, other}], :secondary,
+         :unverified},
+        {"two sources, one feed", [{wire, one}, {press, one}], :secondary, :unverified},
+        {"two sources, one of them by a second feed", [{wire, one}, {press, one}, {wire, other}],
+         :secondary, :secondary_multi},
+        {"no rated source", [{unrated, one}, {aware, other}], :awareness, :awareness}
+      ]
 
-        assert Enum.map(members(story), & &1.tier) == [:secondary, :secondary]
-        assert quality(security, story) == :unverified, other
-      end
-    end
+      graded =
+        for {name, members, tier, _quality} <- rows do
+          story = story!(security, "Northwind: #{name}", members)
+          assert Enum.map(members(story), & &1.tier) == Enum.map(members, fn _ -> tier end), name
+          {name, quality(security, story)}
+        end
 
-    test "one feed naming two rated domains is one feed's claims" do
-      security = NewsFixtures.security!()
-      [{first, _}, {second, _}] = [domain!(:secondary), domain!(:secondary)]
-      feed = NewsFixtures.feed!(%{class: "aggregator"})
-      other = NewsFixtures.feed!(%{class: "aggregator"})
-
-      for {members, expected} <- [
-            {[{first, feed}, {second, feed}], :unverified},
-            {[{first, feed}, {second, other}], :secondary_multi},
-            {[{first, feed}, {first, other}], :unverified},
-            {[{first, feed}, {second, feed}, {first, other}], :secondary_multi}
-          ] do
-        title = "Northwind claims #{System.unique_integer([:positive])}"
-        story = feed_story!(security, title, members)
-        assert quality(security, story) == expected, inspect(members, limit: 3)
-      end
+      assert graded == for({name, _members, _tier, quality} <- rows, do: {name, quality})
     end
 
     test "a story stored through the ingest is graded the same" do
@@ -389,10 +330,6 @@ defmodule Portfolixir.News.PromotionTest do
   # - A second promotion appends another entry; every member names both.
   # - A story of another security, a category's story and an id naming no
   #   story answer naming cluster_id, and nothing is written.
-  # - A story whose every link is 300 characters, as an aggregator's
-  #   redirect links often are, is promoted with its representative's link
-  #   (ADR-0056 E2: an entry's link holds the 2,048 characters the parser
-  #   accepts, so no member's link is too long for it).
   describe "which story" do
     test "a second promotion appends another entry, and the story links both" do
       security = NewsFixtures.security!()
@@ -421,27 +358,6 @@ defmodule Portfolixir.News.PromotionTest do
 
       assert ["cluster_id"] = errors(promote(security, %{id: themed}))
       assert Repo.aggregate(SecurityNote, :count) == 0
-    end
-
-    test "a story whose every link is 300 characters is promoted with its representative's" do
-      security = NewsFixtures.security!()
-      {first, :issuer} = domain!(:primary)
-      {second, :aggregator} = domain!(:secondary)
-      first_link = "https://#{first}/" <> String.duplicate("a", 300 - String.length(first) - 9)
-      second_link = "https://#{second}/" <> String.duplicate("b", 300 - String.length(second) - 9)
-      assert String.length(first_link) == 300 and String.length(second_link) == 300
-
-      story =
-        story!(security, "Northwind long links", [
-          {first, :issuer, first_link},
-          {second, :aggregator, second_link}
-        ])
-
-      assert Repo.get!(Item, story.representative_item_id).canonical_url == first_link
-      assert {:ok, note} = promote(security, story)
-      assert note.source_url == first_link
-      assert note.source_quality == :primary
-      assert Enum.all?(members(story), &(&1.status == :promoted and &1.note_ids == [note.id]))
     end
   end
 
@@ -546,7 +462,6 @@ defmodule Portfolixir.News.PromotionTest do
   #   quality (primary, secondary as unverified, awareness).
   # - An item of another security, and an id naming none, answer naming
   #   news_id.
-  # - An item whose link is 300 characters gives it whole (ADR-0056 E2).
   describe "events.create with a news_id" do
     test "an item gives its link and source quality; another security's is refused" do
       security = NewsFixtures.security!()
@@ -567,74 +482,38 @@ defmodule Portfolixir.News.PromotionTest do
       assert {:error, %{"news_id" => _}} = News.event_source(security.id, theirs.id)
       assert {:error, %{"news_id" => _}} = News.event_source(security.id, 9_000_000_000)
     end
-
-    test "an item whose link is 300 characters gives it whole" do
-      security = NewsFixtures.security!()
-      {domain, :aggregator} = domain!(:secondary)
-      link = "https://#{domain}/" <> String.duplicate("c", 300 - String.length(domain) - 9)
-      assert String.length(link) == 300
-
-      [item] = members(story!(security, "Northwind dated long", [{domain, :aggregator, link}]))
-
-      assert {:ok, %{"source_url" => ^link, "source_quality" => :unverified}} =
-               News.event_source(security.id, item.id)
-
-      assert {:ok, %SecurityEvent{source_url: ^link}} =
-               Events.create_event(@agent, %{
-                 "security_id" => security.id,
-                 "kind" => "earnings",
-                 "date" => "2026-11-20",
-                 "timing" => "exact",
-                 "source_url" => link,
-                 "source_quality" => "unverified"
-               })
-    end
   end
 
-  # User story (ADR-0056 E2; #1356, Sprint 29 N2's line):
+  # User story (ADR-0056 E2; #1356):
   # As the owner who reads the promotion's rules, not its code,
-  # I want no refusal kept that no stored story can reach,
-  # so that every branch the module carries is one a story can take.
+  # I want every link a story can hold taken whole by its entry and by an
+  # event,
+  # so that no story is refused, and no link cut or passed over, because it
+  # is long (tables_test holds the database's 2,048 characters).
   #
   # Acceptance criteria:
-  # - The database holds every item's link to 2,048 characters, an entry's
-  #   and an event's source_url width (E2): a longer one is refused.
-  # - A story whose representative's link is 2,048 characters is promoted
-  #   with it whole, and an event takes it whole.
-  # - The promotion keeps no fallback by length and neither of its two
-  #   422s for a link longer than an entry's or an event's source_url; a
-  #   blocked representative still gives way to the next member (E1 rule 5).
-  describe "every stored link fits an entry (E2)" do
-    test "the database refuses a link over 2,048 characters" do
-      security = NewsFixtures.security!()
-      [item] = members(story!(security, "Northwind width", [domain!(:primary)]))
-      long = "https://" <> elem(domain!(nil), 0) <> "/" <> String.duplicate("w", 2_048)
+  # - A story whose two links are 2,048 characters is promoted with its
+  #   representative's, and both members name the entry.
+  # - An event of either item stores the item's link whole.
+  test "links of 2,048 characters become the entry's and the event's whole" do
+    security = NewsFixtures.security!()
 
-      assert_raise Postgrex.Error, ~r/news_items_canonical_url_check/, fn ->
-        Repo.update_all(from(i in Item, where: i.id == ^item.id), set: [canonical_url: long])
-      end
-    end
+    members =
+      for {domain, class} <- [domain!(:primary), domain!(:secondary)],
+          do: {domain, class, String.pad_trailing("https://#{domain}/", 2_048, "d")}
 
-    test "a link of 2,048 characters becomes the entry's and the event's whole" do
-      security = NewsFixtures.security!()
-      {domain, :issuer} = domain!(:primary)
-      prefix = "https://#{domain}/"
-      link = prefix <> String.duplicate("d", 2_048 - String.length(prefix))
-      assert String.length(link) == 2_048
+    [{_, _, first}, {_, _, second}] = members
+    story = story!(security, "Northwind widest links", members)
 
-      story = story!(security, "Northwind widest link", [{domain, :issuer, link}])
-      [item] = members(story)
+    assert {:ok, %SecurityNote{source_url: ^first} = note} = promote(security, story)
+    assert Enum.map(members(story), & &1.note_ids) == [[note.id], [note.id]]
 
-      assert {:ok, %SecurityNote{source_url: ^link}} = promote(security, story)
-      assert {:ok, %{"source_url" => ^link}} = News.event_source(security.id, item.id)
-    end
+    for {item, link} <- Enum.zip(members(story), [first, second]) do
+      assert {:ok, %{"source_url" => ^link} = source} = News.event_source(security.id, item.id)
 
-    test "the promotion carries no refusal by a link's length" do
-      source = File.read!("lib/portfolixir/news/promotion.ex")
-
-      refute source =~ "no member's link fits"
-      refute source =~ "longer than an event's source_url"
-      refute source =~ "fits?("
+      event = %{"kind" => "earnings", "date" => "2026-11-20", "timing" => "exact"}
+      attrs = event |> Map.merge(source) |> Map.put("security_id", security.id)
+      assert {:ok, %SecurityEvent{source_url: ^link}} = Events.create_event(@agent, attrs)
     end
   end
 
