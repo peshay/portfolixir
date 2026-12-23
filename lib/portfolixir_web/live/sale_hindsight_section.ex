@@ -183,13 +183,13 @@ defmodule PortfolixirWeb.SaleHindsightSection do
 
   defp base(mode), do: %{mode: mode, benchmark: nil, rate_input: nil, rate_error: false}
 
-  # A typed rate is read as every decimal field reads one
-  # (`PortfolixirWeb.DecimalInput`: the page's separator, the other one
-  # where it cannot be a thousands group) and bounded by the Wealth page's
-  # rate field's one bound (E25 S4; the engine's -99.9999 % to 1000 % p.a.,
-  # exact at its scale), so the screen computes exactly what
-  # `benchmark=rate:<fraction>` computes.
-  defp parse_rate(raw) do
+  @doc """
+  A typed percentage as the fraction `benchmark=rate:<fraction>` takes: read
+  by `PortfolixirWeb.DecimalInput` without its one trailing percent sign, and
+  bounded as the Wealth page's rate field is (E25 S4; -99.9999 % to 1000 %).
+  """
+  @spec parse_rate(String.t()) :: {:ok, Decimal.t()} | :error
+  def parse_rate(raw) do
     case raw |> without_percent_sign() |> DecimalInput.parse() do
       {:ok, percent} -> BenchmarkScope.rate_from_percent(percent)
       _blank_or_invalid -> :error
