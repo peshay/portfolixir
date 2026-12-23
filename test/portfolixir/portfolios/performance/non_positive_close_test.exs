@@ -10,11 +10,10 @@ defmodule Portfolixir.Portfolios.Performance.NonPositiveCloseTest do
   #   0                            (a position whose only close is 0)
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.StoredRows, only: [store_close!: 3]
   import Portfolixir.WorldFixtures
 
   alias Portfolixir.Actor
-  alias Portfolixir.Catalog.Quote, as: SecurityQuote
-  alias Portfolixir.Derived.Registry
   alias Portfolixir.Ledger.Splits
   alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Portfolios.Performance.Bands
@@ -23,26 +22,6 @@ defmodule Portfolixir.Portfolios.Performance.NonPositiveCloseTest do
   alias Portfolixir.Portfolios.RiskMetrics
 
   @today ~D[2026-11-12]
-
-  # A close a release before the plausibility bounds could store, written
-  # past the changeset as such a legacy row sits in the table.
-  defp legacy_close!(security, date, close) do
-    now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
-
-    {1, _rows} =
-      Repo.insert_all(SecurityQuote, [
-        %{
-          security_id: security.id,
-          date: date,
-          close: Decimal.new(close),
-          source: "manual",
-          inserted_at: now,
-          updated_at: now
-        }
-      ])
-
-    :ok
-  end
 
   defp held!(name, quantity, opts \\ []) do
     world = base_world(name: name, cash_name: "#{name} Cash", depot_name: "#{name} Depot")
@@ -130,7 +109,7 @@ defmodule Portfolixir.Portfolios.Performance.NonPositiveCloseTest do
     put_quotes!(fund, [{~D[2026-11-10], "10"}, {~D[2026-11-11], "12"}])
 
     assert_unmoved!(world.portfolio.id, @periods, fn ->
-      legacy_close!(fund, ~D[2026-11-12], "0")
+      store_close!(fund, ~D[2026-11-12], "0")
     end)
 
     row = row!(world.portfolio.id, fund, @range)
@@ -143,7 +122,7 @@ defmodule Portfolixir.Portfolios.Performance.NonPositiveCloseTest do
     put_quotes!(fund, [{~D[2026-11-10], "10"}, {~D[2026-11-12], "11"}])
 
     assert_unmoved!(world.portfolio.id, @periods, fn ->
-      legacy_close!(fund, ~D[2026-11-11], "-5")
+      store_close!(fund, ~D[2026-11-11], "-5")
     end)
 
     row = row!(world.portfolio.id, fund, @range)
@@ -159,7 +138,7 @@ defmodule Portfolixir.Portfolios.Performance.NonPositiveCloseTest do
     day = {:range, ~D[2026-11-12], ~D[2026-11-12]}
 
     assert_unmoved!(world.portfolio.id, [day, "max"], fn ->
-      legacy_close!(fund, ~D[2026-11-10], "0")
+      store_close!(fund, ~D[2026-11-10], "0")
     end)
 
     row = row!(world.portfolio.id, fund, day)
@@ -182,7 +161,7 @@ defmodule Portfolixir.Portfolios.Performance.NonPositiveCloseTest do
       })
 
     assert_unmoved!(world.portfolio.id, @periods, fn ->
-      legacy_close!(fund, ~D[2026-11-11], "0")
+      store_close!(fund, ~D[2026-11-11], "0")
     end)
 
     row = row!(world.portfolio.id, fund, @range)
@@ -207,7 +186,7 @@ defmodule Portfolixir.Portfolios.Performance.NonPositiveCloseTest do
       Portfolixir.Catalog.update_security(Actor.owner_ui(), fund, %{is_retired: true})
 
     assert_unmoved!(world.portfolio.id, ["max", {:range, ~D[2026-11-01], ~D[2026-11-12]}], fn ->
-      legacy_close!(fund, ~D[2026-11-10], "0")
+      store_close!(fund, ~D[2026-11-10], "0")
     end)
   end
 
@@ -224,7 +203,7 @@ defmodule Portfolixir.Portfolios.Performance.NonPositiveCloseTest do
   test "a position whose only close is 0 counts zero with no_price" do
     for {name, currency} <- [{"Only", "EUR"}, {"Rateless", "USD"}] do
       {world, fund} = held!(name, "1", currency: currency)
-      legacy_close!(fund, ~D[2026-11-11], "0")
+      store_close!(fund, ~D[2026-11-11], "0")
 
       row = row!(world.portfolio.id, fund, @range)
       assert_row(row, "0", "0", "0")
@@ -309,67 +288,5 @@ defmodule Portfolixir.Portfolios.Performance.NonPositiveCloseTest do
         ] do
       assert basis.gaps =~ "a stored close of 0 or below is not a price", "#{name}"
     end
-  end
-
-  # User story (#1473, ADR-0051's amendment of 2026-11-21, item 3; ADR-0039
-  # §5):
-  # As the operator reading any figure the walk feeds,
-  # I want no value computed while the walk read a close of 0 or below as a
-  # price served after the change,
-  # so that a remembered figure never disagrees with a fresh one.
-  #
-  # Acceptance criteria:
-  # - Every analytic the registry derives from the walk is one computation
-  #   version up: the two walks, the two contribution tables, the two band
-  #   reads, the benchmark comparison (built from the walk), the portfolio
-  #   metrics (the walk's daily series) and the policy findings (volatility
-  #   and drawdown read off those metrics).
-  # - The security reads, which read a security's own closes and never the
-  #   walk, keep theirs.
-  test "every analytic the registry derives from the walk moves one computation version" do
-    assert Map.new(
-             [
-               :performance_analysis,
-               :performance_view_analysis,
-               :performance_contribution,
-               :performance_view_contribution,
-               :performance_bands,
-               :performance_view_bands,
-               :benchmark_comparison,
-               :portfolio_metrics,
-               :policy_findings,
-               :security_metrics,
-               :security_cycles
-             ],
-             &{&1, Registry.computation_version!(&1)}
-           ) == %{
-             # 5 and 7 by this move; 6 and 8 since a view's trade costs
-             # follow its shares (#1510).
-             performance_analysis: 6,
-             performance_view_analysis: 6,
-             performance_contribution: 8,
-             performance_view_contribution: 8,
-             # 2 by this move; 3 since the basis names a category and a
-             # classification by kind and id (N-10); 4 since a view's trade
-             # costs follow its shares (#1510); 5 since a band written off
-             # whole at price 0 has its point on that day.
-             performance_bands: 5,
-             performance_view_bands: 5,
-             # 5 and 3 by this move; 6 and 4 since a split counts from its
-             # date in the display basis (Sprint 33 closing act); 7 since a
-             # short window's MWR pair is solved for its own days.
-             benchmark_comparison: 7,
-             portfolio_metrics: 4,
-             # 3 by this move; 4 since a booking counts from its date
-             # (#1509); 5 since a position is valued at its price on
-             # today (#1508); 6 since a plan has one sum and the cash
-             # target is a share of the whole (#1484, Sprint 37 A1 and A2); 7
-             # since a category below zero has the weight of its row.
-             policy_findings: 7,
-             security_metrics: 1,
-             security_cycles: 1
-           }
-
-    assert length(Registry.analytics()) == 11
   end
 end

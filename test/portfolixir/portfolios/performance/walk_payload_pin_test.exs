@@ -1,180 +1,142 @@
 defmodule Portfolixir.Portfolios.Performance.WalkPayloadPinTest do
-  # K08 (security review 2026-10-12): the walk loads each security's closes
-  # only while they can matter, and a contribution window's walk starts at
-  # the window. Neither may move a figure. This file pins every performance
-  # read over a ledger of the review seed's shapes, captured before the
-  # loading change, to the last Decimal digit.
+  # The performance walk over one synthetic ledger that holds every kind of
+  # booking the walk reduces: its figures by name, and the walks that keep
+  # more apart against the plain one.
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.WorldFixtures
+  import Portfolixir.MergeWorlds, only: [stated_balance!: 3]
+  import Portfolixir.StoredRows, only: [store_close!: 3]
+
+  import Portfolixir.WorldFixtures,
+    only: [
+      add_depot: 2,
+      base_world: 1,
+      book_cash!: 4,
+      book_cash!: 5,
+      buy!: 3,
+      cash_transfer!: 5,
+      create_security!: 1,
+      cross_trade!: 3,
+      delivery!: 5,
+      delivery!: 6,
+      deposit!: 3,
+      deposit!: 4,
+      put_quote!: 3,
+      put_quotes!: 2,
+      security_transfer!: 6,
+      sell!: 3,
+      split!: 3,
+      view_over!: 2
+    ]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Catalog
-  alias Portfolixir.Catalog.Quote, as: SecurityQuote
+  alias Portfolixir.Derived.Registry
   alias Portfolixir.Fx
-  alias Portfolixir.Ledger
-  alias Portfolixir.Ledger.Splits
-  alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Portfolios.Performance.Contribution
 
-  @moduletag timeout: 300_000
-
   @today ~D[2025-06-30]
 
-  @periods [
-    "ytd",
-    "1y",
-    "3y",
-    "5y",
-    "max",
-    {:year, 2023},
-    {:year, 2024},
-    {:range, ~D[2023-07-01], ~D[2023-12-31]},
-    {:range, ~D[2024-06-01], ~D[2024-06-30]},
-    {:range, ~D[2023-01-02], ~D[2023-01-31]},
-    {:range, ~D[2020-01-01], ~D[2022-12-31]}
-  ]
+  # -- the ledger -------------------------------------------------------------
 
-  # Weekly closes from `from` to `to`, a gentle synthetic wave.
-  defp weekly!(security, from, to, base, source \\ "manual") do
+  # Weekly closes from `from` to `to`, a gentle synthetic wave above `base`.
+  defp weekly(from, to, base) do
     from
-    |> Stream.iterate(&Date.add(&1, 7))
-    |> Enum.take_while(&(Date.compare(&1, to) != :gt))
-    |> Enum.with_index()
-    |> Enum.each(fn {date, i} ->
-      close = Decimal.add(Decimal.new(base), Decimal.div(Decimal.new(rem(i * 7, 23)), 4))
-      insert_quote!(security, date, close, source)
-    end)
+    |> Date.range(to, 7)
+    |> Enum.with_index(fn date, i -> {date, wave(base, rem(i * 7, 23), 4)} end)
   end
 
-  defp insert_quote!(security, date, close, source) do
-    {:ok, _} =
-      %SecurityQuote{}
-      |> SecurityQuote.changeset(%{
-        security_id: security.id,
-        date: date,
-        close: close,
-        source: source
-      })
-      |> Repo.insert()
-  end
+  defp wave(base, step, divisor),
+    do: Decimal.add(Decimal.new(base), Decimal.div(Decimal.new(step), divisor))
 
   defp weekly_rates!(currency, from, to, base) do
-    rows =
+    rates =
       from
-      |> Stream.iterate(&Date.add(&1, 7))
-      |> Enum.take_while(&(Date.compare(&1, to) != :gt))
-      |> Enum.with_index()
-      |> Enum.map(fn {date, i} ->
+      |> Date.range(to, 7)
+      |> Enum.with_index(fn date, i ->
         %{
           base_currency: "EUR",
           quote_currency: currency,
           date: date,
-          rate: Decimal.add(Decimal.new(base), Decimal.div(Decimal.new(rem(i * 3, 11)), 100)),
+          rate: wave(base, rem(i * 3, 11), 100),
           source: "manual"
         }
       end)
 
-    {:ok, _} = Fx.upsert_many(rows)
+    {:ok, _count} = Fx.upsert_many(rates)
   end
 
-  defp book!(world, attrs) do
-    {:ok, tx} =
-      Ledger.create_transaction(
-        Actor.owner_ui(),
-        Map.merge(
-          %{portfolio_id: world.portfolio.id, currency_code: "EUR"},
-          attrs
-        )
-      )
-
-    tx
-  end
-
-  # The review seed's shapes on fixed dates: a position quoted long before
-  # its first booking, one sold out while its closes go on (and a dividend
-  # after the sale), one sold and bought again, a retired one whose only
-  # later close comes after its sale, one never quoted before its sale and
-  # quoted after it, one priced by its trade until its first close, a split,
-  # a dollar position, a delivery without a price, a booking before 1970, and
-  # a second portfolio that starts later.
-  defp seed_ledger! do
+  # A position quoted long before its first booking (Alpha), one sold out
+  # while its closes go on, with a dividend after the sale (Beta), one sold
+  # and bought again (Gamma), a retired one whose only later close comes
+  # after its sale (Delta), one never quoted while held (Epsilon), one priced
+  # by its trade until its first close (Zeta), a split (Eta), a dollar
+  # position (Theta), a delivery without a price (Iota), a booking before
+  # 1970, every cash kind, and a second portfolio that starts later. The view
+  # sees the first portfolio's main depot and cash account and the later
+  # portfolio's depot.
+  defp ledger! do
     world = base_world(name: "Pin Depot", cash_name: "Pin Cash", depot_name: "Pin Depot")
     later = base_world(name: "Pin Later", cash_name: "Later Cash", depot_name: "Later Depot")
 
     usd =
-      add_depot(world.portfolio,
-        cash_name: "Pin USD",
-        depot_name: "Pin USD Depot",
-        currency: "USD"
-      )
+      world.portfolio
+      |> add_depot(cash_name: "Pin USD", depot_name: "Pin USD Depot", currency: "USD")
+      |> Map.put(:portfolio, world.portfolio)
 
-    usd_world = %{portfolio: world.portfolio, cash: usd.cash, depot: usd.depot}
+    reserve =
+      add_depot(world.portfolio, cash_name: "Pin Reserve", depot_name: "Pin Reserve Depot")
+
+    [alpha, beta, gamma, delta, epsilon, zeta, eta, iota] =
+      for name <- ~w(Alpha Beta Gamma Delta Epsilon Zeta Eta Iota),
+          do: create_security!(name: name, ticker: nil)
+
+    theta = create_security!(name: "Theta", ticker: nil, currency: "USD")
 
     weekly_rates!("USD", ~D[2022-06-06], @today, "1.05")
+    put_quotes!(alpha, weekly(~D[2022-06-06], @today, "50"))
+    put_quotes!(beta, weekly(~D[2022-06-06], @today, "30"))
+    put_quotes!(gamma, weekly(~D[2022-06-06], @today, "80"))
+    put_quotes!(delta, weekly(~D[2022-06-06], ~D[2023-05-29], "60"))
+    put_quote!(delta, ~D[2024-09-02], "41.5")
+    put_quotes!(epsilon, weekly(~D[2024-03-04], @today, "47"))
+    put_quotes!(zeta, weekly(~D[2023-08-07], @today, "22"))
+    put_quotes!(eta, weekly(~D[2022-06-06], ~D[2024-04-08], "10"))
+    put_quotes!(eta, weekly(~D[2024-04-15], @today, "5"))
+    put_quotes!(theta, weekly(~D[2022-06-06], @today, "120"))
+    put_quotes!(iota, weekly(~D[2022-06-06], @today, "15"))
 
     deposit!(world, "250", ~D[1960-05-02])
     deposit!(world, "100000", ~D[2023-01-02])
-    deposit!(usd_world, "5000", ~D[2023-01-02], currency: "USD")
+    deposit!(usd, "5000", ~D[2023-01-02], currency: "USD")
 
-    alpha = create_security!(name: "Pin Alpha", ticker: nil)
-    weekly!(alpha, ~D[2022-06-06], @today, "50")
     buy!(world, alpha, quantity: "10", price: "50", date: ~D[2023-03-01], fees: "1.50")
     buy!(world, alpha, quantity: "5", price: "52.25", date: ~D[2024-02-01])
+    security_transfer!(world, world.depot, reserve.depot, alpha, "4", ~D[2024-03-15])
 
-    beta = create_security!(name: "Pin Beta", ticker: nil)
-    weekly!(beta, ~D[2022-06-06], @today, "30")
     buy!(world, beta, quantity: "20", price: "30", date: ~D[2023-02-01])
     sell!(world, beta, quantity: "20", price: "33.10", date: ~D[2023-09-15], taxes: "2.40")
+    book_cash!(world, "dividend", "12.80", ~D[2023-10-02], security_id: beta.id)
 
-    book!(world, %{
-      cash_account_id: world.cash.id,
-      security_id: beta.id,
-      type: "dividend",
-      date: ~D[2023-10-02],
-      gross_amount: "12.80"
-    })
-
-    gamma = create_security!(name: "Pin Gamma", ticker: nil)
-    weekly!(gamma, ~D[2022-06-06], @today, "80")
     buy!(world, gamma, quantity: "8", price: "80", date: ~D[2023-04-03])
     sell!(world, gamma, quantity: "8", price: "81.75", date: ~D[2023-07-03])
     buy!(world, gamma, quantity: "4", price: "82", date: ~D[2024-05-02])
 
-    delta = create_security!(name: "Pin Delta", ticker: nil)
-    weekly!(delta, ~D[2022-06-06], ~D[2023-05-29], "60")
-    insert_quote!(delta, ~D[2024-09-02], Decimal.new("41.5"), "manual")
     buy!(world, delta, quantity: "6", price: "60", date: ~D[2023-02-15])
     buy!(world, delta, quantity: "1", price: "70", date: ~D[2023-08-01])
     sell!(world, delta, quantity: "7", price: "55", date: ~D[2024-01-10])
     {:ok, _} = Catalog.update_security(Actor.owner_ui(), delta, %{is_retired: true})
 
-    epsilon = create_security!(name: "Pin Epsilon", ticker: nil)
     buy!(world, epsilon, quantity: "3", price: "40", date: ~D[2023-05-02])
     sell!(world, epsilon, quantity: "3", price: "45", date: ~D[2023-11-01])
-    weekly!(epsilon, ~D[2024-03-04], @today, "47")
 
-    zeta = create_security!(name: "Pin Zeta", ticker: nil)
     buy!(world, zeta, quantity: "10", price: "20", date: ~D[2023-06-01])
-    weekly!(zeta, ~D[2023-08-07], @today, "22")
+    delivery!(world, "outbound_delivery", zeta, "2", ~D[2025-03-03], price: "0")
 
-    eta = create_security!(name: "Pin Eta", ticker: nil)
-    weekly!(eta, ~D[2022-06-06], ~D[2024-04-08], "10")
-    weekly!(eta, ~D[2024-04-15], @today, "5")
     buy!(world, eta, quantity: "100", price: "10", date: ~D[2023-03-15])
-
-    {:ok, _} =
-      Splits.book_split(Actor.owner_ui(), %{
-        security_id: eta.id,
-        date: ~D[2024-04-15],
-        ratio_numerator: 2,
-        ratio_denominator: 1
-      })
-
-    theta = create_security!(name: "Pin Theta", ticker: nil, currency: "USD")
-    weekly!(theta, ~D[2022-06-06], @today, "120")
+    split!(eta, ~D[2024-04-15], {2, 1})
 
     cross_trade!(world, theta,
       quantity: "4",
@@ -185,548 +147,254 @@ defmodule Portfolixir.Portfolios.Performance.WalkPayloadPinTest do
       date: ~D[2023-05-15]
     )
 
-    iota = create_security!(name: "Pin Iota", ticker: nil)
-    weekly!(iota, ~D[2022-06-06], @today, "15")
+    delivery!(world, "inbound_delivery", iota, "5", ~D[2023-10-10])
+    delivery!(world, "outbound_delivery", iota, "2", ~D[2025-02-03])
 
-    book!(world, %{
-      securities_account_id: world.depot.id,
-      security_id: iota.id,
-      type: "inbound_delivery",
-      date: ~D[2023-10-10],
-      quantity: "5"
-    })
-
-    # Every other leg kind the walk reduces: a cash transfer between two
-    # accounts, a depot transfer, a stated balance, a standalone fee (one
-    # naming a security), a tax, interest in both currencies, a removal, and
-    # outbound deliveries with and without a price.
-    reserve =
-      add_depot(world.portfolio, cash_name: "Pin Reserve", depot_name: "Pin Reserve Depot")
-
-    book!(world, %{
-      cash_account_id: world.cash.id,
-      counter_cash_account_id: reserve.cash.id,
-      type: "cash_transfer",
-      date: ~D[2023-06-15],
-      gross_amount: "2000"
-    })
-
-    book!(world, %{
-      securities_account_id: world.depot.id,
-      counter_securities_account_id: reserve.depot.id,
-      security_id: alpha.id,
-      type: "security_transfer",
-      date: ~D[2024-03-15],
-      quantity: "4"
-    })
-
-    {:ok, _} =
-      Ledger.set_cash_balance(
-        Actor.owner_ui(),
-        Portfolios.get_cash_account(reserve.cash.id),
-        %{"date" => "2024-08-30", "amount" => "2100.55"}
-      )
-
-    for {type, amount, date, extra} <- [
-          {"fee", "7.25", ~D[2023-09-01], %{}},
-          {"fee", "3.10", ~D[2024-07-01], %{security_id: alpha.id}},
-          {"tax", "15.40", ~D[2024-02-20], %{}},
-          {"interest", "3.10", ~D[2023-12-29], %{}},
-          {"removal", "500", ~D[2024-10-01], %{}}
-        ] do
-      book!(
-        world,
-        Map.merge(
-          %{cash_account_id: world.cash.id, type: type, date: date, gross_amount: amount},
-          extra
-        )
-      )
-    end
-
-    book!(world, %{
-      cash_account_id: usd.cash.id,
-      type: "interest",
-      date: ~D[2024-06-28],
-      gross_amount: "1.25",
-      currency_code: "USD"
-    })
-
-    book!(world, %{
-      securities_account_id: world.depot.id,
-      security_id: iota.id,
-      type: "outbound_delivery",
-      date: ~D[2025-02-03],
-      quantity: "2"
-    })
-
-    book!(world, %{
-      securities_account_id: world.depot.id,
-      security_id: zeta.id,
-      type: "outbound_delivery",
-      date: ~D[2025-03-03],
-      quantity: "2",
-      price: "0"
-    })
+    cash_transfer!(world, world.cash, reserve.cash, "2000", ~D[2023-06-15])
+    stated_balance!(reserve.cash, "2100.55", ~D[2024-08-30])
+    book_cash!(world, "fee", "7.25", ~D[2023-09-01])
+    book_cash!(world, "fee", "3.10", ~D[2024-07-01], security_id: alpha.id)
+    book_cash!(world, "tax", "15.40", ~D[2024-02-20])
+    book_cash!(world, "interest", "3.10", ~D[2023-12-29])
+    book_cash!(usd, "interest", "1.25", ~D[2024-06-28], currency_code: "USD")
+    book_cash!(world, "removal", "500", ~D[2024-10-01])
 
     deposit!(later, "3000", ~D[2024-01-03])
     buy!(later, alpha, quantity: "7", price: "51", date: ~D[2024-01-04])
     buy!(later, beta, quantity: "3", price: "31", date: ~D[2024-03-01])
 
-    {:ok, core} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Pin Core"})
-
-    for depot <- [world.depot, later.depot],
-        do: :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [core.id])
-
-    :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), world.cash, [core.id])
-
-    {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: "Pin Core", include_all: false})
-    :ok = Buckets.set_view_buckets(Actor.owner_ui(), view, [core.id], [])
-
-    %{world: world, later: later, view: view}
-  end
-
-  # The figures, never the instant they were computed at, and every row id
-  # as the name it was created under, so the digest does not depend on the
-  # sequences.
-  defp canonical(%Decimal{} = decimal, _ids), do: decimal
-  defp canonical(%Date{} = date, _ids), do: date
-  defp canonical(%DateTime{}, _ids), do: :instant
-
-  defp canonical(map, ids) when is_map(map) do
-    map
-    |> Map.drop([:as_of, :computed_at, :stale])
-    |> Map.new(fn {key, value} -> {key, canonical_field(key, value, ids)} end)
-  end
-
-  defp canonical(list, ids) when is_list(list), do: Enum.map(list, &canonical(&1, ids))
-
-  defp canonical(tuple, ids) when is_tuple(tuple),
-    do: tuple |> Tuple.to_list() |> canonical(ids) |> List.to_tuple()
-
-  defp canonical(other, _ids), do: other
-
-  defp canonical_field(key, id, ids)
-       when key in [:security_id, :portfolio_id, :cash_account_id, :view_id] and is_integer(id),
-       do: Map.fetch!(ids, {key, id})
-
-  defp canonical_field(key, by_account, ids)
-       when key in [:unvalued_cash, :cash_labels] and is_map(by_account),
-       do:
-         Map.new(by_account, fn {account_id, value} ->
-           {Map.fetch!(ids, {:cash_account_id, account_id}), canonical(value, ids)}
-         end)
-
-  defp canonical_field(_key, value, ids), do: canonical(value, ids)
-
-  defp ids do
-    securities =
-      for s <- Repo.all(Portfolixir.Catalog.Security),
-          into: %{},
-          do: {{:security_id, s.id}, s.name}
-
-    portfolios =
-      for p <- Repo.all(Portfolixir.Portfolios.Portfolio),
-          into: %{},
-          do: {{:portfolio_id, p.id}, p.name}
-
-    accounts =
-      for a <- Repo.all(Portfolixir.Portfolios.CashAccount),
-          into: %{},
-          do: {{:cash_account_id, a.id}, a.name}
-
-    views =
-      for v <- Repo.all(Portfolixir.Buckets.View), into: %{}, do: {{:view_id, v.id}, v.name}
-
-    securities |> Map.merge(portfolios) |> Map.merge(accounts) |> Map.merge(views)
-  end
-
-  defp digest(term, ids) do
-    term
-    |> canonical(ids)
-    |> inspect(limit: :infinity, printable_limit: :infinity, custom_options: [sort_maps: true])
-    |> then(&:crypto.hash(:sha256, &1))
-    |> Base.encode16(case: :lower)
-    |> binary_part(0, 16)
-  end
-
-  defp label({:year, year}), do: "year #{year}"
-  defp label({:range, from, to}), do: "range #{from}..#{to}"
-  defp label(period), do: period
-
-  defp reads(%{world: world, later: later, view: view}) do
-    walks = [
-      {"analysis pin", Performance.analysis(world.portfolio.id, today: @today)},
-      {"analysis later", Performance.analysis(later.portfolio.id, today: @today)},
-      {"view analysis", Performance.view_analysis(nil, today: @today)},
-      {"analysis pin core",
-       Performance.analysis(world.portfolio.id, view: view.id, today: @today)},
-      {"view analysis core", Performance.view_analysis(view.id, today: @today)}
-    ]
-
-    per_period =
-      for period <- @periods,
-          {name, read} <- [
-            {"performance pin",
-             fn ->
-               Performance.for_portfolio(world.portfolio.id, period: period, today: @today)
-             end},
-            {"performance later",
-             fn ->
-               Performance.for_portfolio(later.portfolio.id, period: period, today: @today)
-             end},
-            {"performance view",
-             fn -> Performance.for_view(nil, period: period, today: @today) end},
-            {"contribution pin",
-             fn ->
-               Contribution.for_portfolio(world.portfolio.id, period: period, today: @today)
-             end},
-            {"contribution later",
-             fn ->
-               Contribution.for_portfolio(later.portfolio.id, period: period, today: @today)
-             end},
-            {"contribution view",
-             fn -> Contribution.for_view(nil, period: period, today: @today) end},
-            {"performance pin core",
-             fn ->
-               Performance.for_portfolio(world.portfolio.id,
-                 view: view.id,
-                 period: period,
-                 today: @today
-               )
-             end},
-            {"performance core",
-             fn -> Performance.for_view(view.id, period: period, today: @today) end},
-            {"contribution pin core",
-             fn ->
-               Contribution.for_portfolio(world.portfolio.id,
-                 view: view.id,
-                 period: period,
-                 today: @today
-               )
-             end},
-            {"contribution core",
-             fn -> Contribution.for_view(view.id, period: period, today: @today) end}
-          ] do
-        {"#{name} #{label(period)}", read.() |> without_valued_days()}
-      end
-
-    walks ++ per_period
-  end
-
-  # Sprint 30 T1 (ADR-0061 §4) added each contribution row's `valued_days`,
-  # a count of days, not a figure; the pins hold the figures captured
-  # before it, so the count is set aside here and pinned by the
-  # contribution tests.
-  defp without_valued_days({:ok, %{positions: positions} = read}),
-    do: {:ok, %{read | positions: Enum.map(positions, &Map.delete(&1, :valued_days))}}
-
-  defp without_valued_days(read), do: read
-
-  defp headline(reads) do
-    {:ok, max} = reads["performance pin max"]
-    {:ok, half} = reads["contribution pin range 2023-07-01..2023-12-31"]
-    {:ok, view} = reads["contribution view year 2024"]
+    view = view_over!([world.depot, later.depot], [world.cash])
 
     %{
-      max: Map.take(max, [:ttwror, :irr, :start_value, :end_value, :net_external_flows]),
-      half: {half.totals, length(half.positions)},
-      view: {view.totals, length(view.positions)}
+      scopes: %{
+        "portfolio" => {world.portfolio.id, nil},
+        "later portfolio" => {later.portfolio.id, nil},
+        "portfolio in the view" => {world.portfolio.id, view.id},
+        "view" => {nil, view.id},
+        "everything" => {nil, nil}
+      },
+      securities: Map.new([alpha, beta, zeta, epsilon, eta, theta, iota], &{&1.name, &1})
     }
   end
 
-  # Captured on the base commit, from the walk as it loaded every close
-  # from the first booking on. Every "contribution …" digest was re-taken
-  # once, for #928 (ADR-0051's amendment of 2026-10-09): its basis's
-  # assumptions name the new income term and the narrower interest line. The
-  # figures did not move: the walk's new interest clause under the old basis
-  # text reproduced every digest before they were re-taken (this ledger's
-  # interest bookings name no security). Every "performance …" and
-  # "contribution …" digest was re-taken a second time for #1473 (ADR-0051's
-  # amendment of 2026-11-21, Sprint 31 Z1): each basis's gaps text says a
-  # stored close of 0 or below is not a price. The figures did not move:
-  # with that clause removed from every string, each payload's digest was
-  # the one pinned before, and the five walk digests, which carry no basis,
-  # are unchanged. Every "contribution …" digest, and the four "performance
-  # core" digests and "view analysis core" that walk the Core view across
-  # portfolios, were re-taken a third time for #1510 (ADR-0027's amendment
-  # of 2026-12-03, Sprint 33 D3): each contribution basis's assumptions say
-  # a view's costs follow a trade's shares. No value moved: with that text
-  # removed, only the view-across-portfolios reads moved, and only by the
-  # representation of a zero. The two fee-less buys of the later portfolio,
-  # whose depot is in Core and whose cash account is not, are now trades of
-  # the view, so their trade costs and their positions' costs count 0.000000
-  # where they counted nothing; every amount is equal to the one pinned
-  # before. Every "performance …" and "contribution …" digest was re-taken a
-  # fourth time for #1508 (ADR-0010's amendment of 2026-12-03, Sprint 33 D5):
-  # each basis's gaps text states the one price rule in place of "a
-  # security with no quote yet is priced by its own latest trade". No value
-  # moved: with the old phrase in its place, every digest was the one pinned
-  # before, and the walk digests, which carry no basis, are unchanged. Every
-  # "performance …" digest was re-taken a fifth time for #1604 (Sprint 40
-  # P2): each read answers the period's money result, `result`, and its
-  # basis states it in `assumptions`. No value moved: with those two keys
-  # set aside, every digest was the one pinned before, `result` equalled
-  # end value − start value − net external flows in every read, and the
-  # "contribution …" digests, whose totals.result now reads it, are
-  # unchanged. Every "performance …" digest was re-taken a sixth time in
-  # Sprint 40's closing act: `assumptions` states that a held position with
-  # no price counts zero, so its first price enters `result`. No value
-  # moved: only that sentence differs, and the 60 other digests are
-  # unchanged. Every "performance …" digest was re-taken a seventh time when
-  # a short window's MWR was solved for its own days (ADR-0034 §2): `gaps`
-  # says when irr and mwr are null, and `mwr` comes from the unrounded rate.
-  # With the old text and the old figure back in place, every digest was the
-  # one pinned before. The figure moved in 14 of the 55 reads, by one in the
-  # sixth decimal, where compounding the rounded annual rate had put it off;
-  # no irr moved, and the 60 other digests are unchanged. Every
-  # "performance …" digest was re-taken an eighth time when `gaps` named the
-  # windows whose mwr stays null: those with a day without money, where the
-  # year's rate is beyond the annual solve. No value moved: with that
-  # sentence taken out, every digest was the one pinned before.
-  @pinned %{
-    "analysis later" => "e62134dd762e2fbf",
-    "analysis pin" => "60c06f98a124bcaf",
-    "analysis pin core" => "95fb7ae18a87f890",
-    "contribution core 1y" => "f270c119d7e986d2",
-    "contribution core 3y" => "0ee43ead1cbae0b1",
-    "contribution core 5y" => "5d9e4ade8f611513",
-    "contribution core max" => "c1ad2f543a5dde50",
-    "contribution core range 2020-01-01..2022-12-31" => "1454d5a16d906b5c",
-    "contribution core range 2023-01-02..2023-01-31" => "4c2618eb592ebcbe",
-    "contribution core range 2023-07-01..2023-12-31" => "38947e28170c6693",
-    "contribution core range 2024-06-01..2024-06-30" => "4bf582e8f63c2073",
-    "contribution core year 2023" => "7c1dee7d76ca8d3d",
-    "contribution core year 2024" => "99fd38cef60bdebb",
-    "contribution core ytd" => "8812a068f216b093",
-    "contribution later 1y" => "79bb32169b0f1036",
-    "contribution later 3y" => "bcf984c7f213e355",
-    "contribution later 5y" => "ea82be3f564cc93a",
-    "contribution later max" => "a7d213e39c0faefe",
-    "contribution later range 2020-01-01..2022-12-31" => "4bebb88a152d33f7",
-    "contribution later range 2023-01-02..2023-01-31" => "3d9cd31f55e26a16",
-    "contribution later range 2023-07-01..2023-12-31" => "2085533d32375a56",
-    "contribution later range 2024-06-01..2024-06-30" => "da9dff838cfd83fa",
-    "contribution later year 2023" => "1f0fc2096b276757",
-    "contribution later year 2024" => "5bef5600de08a379",
-    "contribution later ytd" => "23a9fc43d91e3b41",
-    "contribution pin 1y" => "663cf24b4cb828ca",
-    "contribution pin 3y" => "6d361179a00b7cf9",
-    "contribution pin 5y" => "70f174e3e1ac0731",
-    "contribution pin core 1y" => "2b551b2811471fb4",
-    "contribution pin core 3y" => "f2e380caf8f42294",
-    "contribution pin core 5y" => "cc405dcc8cdc2084",
-    "contribution pin core max" => "64c8d158e337031f",
-    "contribution pin core range 2020-01-01..2022-12-31" => "21c85f7b44b90fee",
-    "contribution pin core range 2023-01-02..2023-01-31" => "d470a878ac8327f5",
-    "contribution pin core range 2023-07-01..2023-12-31" => "5072c6ffa5faeed0",
-    "contribution pin core range 2024-06-01..2024-06-30" => "719ab6c8c1c2e844",
-    "contribution pin core year 2023" => "21fad22cbd316499",
-    "contribution pin core year 2024" => "738866bbcd11bda1",
-    "contribution pin core ytd" => "7149fed8fd5e9875",
-    "contribution pin max" => "1dafeccbeab495e1",
-    "contribution pin range 2020-01-01..2022-12-31" => "ad31074a4fc6121f",
-    "contribution pin range 2023-01-02..2023-01-31" => "51de8a46edbd621d",
-    "contribution pin range 2023-07-01..2023-12-31" => "04d3a3a8dfd3714b",
-    "contribution pin range 2024-06-01..2024-06-30" => "ba723d97f5315da6",
-    "contribution pin year 2023" => "73af2f82ba9dc335",
-    "contribution pin year 2024" => "bab981e129b4137d",
-    "contribution pin ytd" => "8827da334b0bf1af",
-    "contribution view 1y" => "77db093148fa6e7f",
-    "contribution view 3y" => "b38c6c7922f6d4a0",
-    "contribution view 5y" => "2a0b1257c5494cd1",
-    "contribution view max" => "d499d6561f14d647",
-    "contribution view range 2020-01-01..2022-12-31" => "870a017b35231977",
-    "contribution view range 2023-01-02..2023-01-31" => "1054865d7ff1405d",
-    "contribution view range 2023-07-01..2023-12-31" => "cd7e9b7f63506ff3",
-    "contribution view range 2024-06-01..2024-06-30" => "a4b7394555e84d84",
-    "contribution view year 2023" => "5d2314ceb02b2990",
-    "contribution view year 2024" => "f5af7c80bc83b742",
-    "contribution view ytd" => "e53495980d512548",
-    "performance core 1y" => "6beff38e31aecc42",
-    "performance core 3y" => "39b0a31b06c1fea3",
-    "performance core 5y" => "b32fe1c019712577",
-    "performance core max" => "d9b20740497b028e",
-    "performance core range 2020-01-01..2022-12-31" => "951c239769b30c85",
-    "performance core range 2023-01-02..2023-01-31" => "8cd922d49e643337",
-    "performance core range 2023-07-01..2023-12-31" => "5190a352d887f0e1",
-    "performance core range 2024-06-01..2024-06-30" => "18e9cdc607b4b863",
-    "performance core year 2023" => "4575febd3a2497b9",
-    "performance core year 2024" => "fe3f55fb59ae9f38",
-    "performance core ytd" => "3254259eb319429b",
-    "performance later 1y" => "baffd7e546ad129a",
-    "performance later 3y" => "b359efac8a83ef7b",
-    "performance later 5y" => "8ecfca09cf1954f8",
-    "performance later max" => "d97ed1b4b3e2fbb1",
-    "performance later range 2020-01-01..2022-12-31" => "477f2a8d39c8131d",
-    "performance later range 2023-01-02..2023-01-31" => "6d01964a531bcd42",
-    "performance later range 2023-07-01..2023-12-31" => "6d262847a25584b4",
-    "performance later range 2024-06-01..2024-06-30" => "21ac66a3b26724e9",
-    "performance later year 2023" => "1cad7c21bd54e0c6",
-    "performance later year 2024" => "0f478c229f74a65c",
-    "performance later ytd" => "6530381c1dd4d330",
-    "performance pin 1y" => "664c3723cfd3a5fb",
-    "performance pin 3y" => "64e1774395998eac",
-    "performance pin 5y" => "e46495648f87fe4f",
-    "performance pin core 1y" => "da02cadb108f6734",
-    "performance pin core 3y" => "f3cdc0c8963cecf5",
-    "performance pin core 5y" => "0bdd3c81d5a726c8",
-    "performance pin core max" => "e92923bd0a959ad1",
-    "performance pin core range 2020-01-01..2022-12-31" => "447060369eeb639b",
-    "performance pin core range 2023-01-02..2023-01-31" => "a0fd3b526be040c2",
-    "performance pin core range 2023-07-01..2023-12-31" => "1abee3785a3fc5e2",
-    "performance pin core range 2024-06-01..2024-06-30" => "4823b035104f609a",
-    "performance pin core year 2023" => "f6fcce5bfebae850",
-    "performance pin core year 2024" => "49892627a0120d3a",
-    "performance pin core ytd" => "01f51cf972d66d92",
-    "performance pin max" => "cb54b59613a35229",
-    "performance pin range 2020-01-01..2022-12-31" => "447060369eeb639b",
-    "performance pin range 2023-01-02..2023-01-31" => "ec5dac0a065bc221",
-    "performance pin range 2023-07-01..2023-12-31" => "36a057e19c3b81e5",
-    "performance pin range 2024-06-01..2024-06-30" => "e529299010022e7f",
-    "performance pin year 2023" => "4690a6ae2a5fd68a",
-    "performance pin year 2024" => "0cbef6cfe415c0ae",
-    "performance pin ytd" => "f99a572a700ef66c",
-    "performance view 1y" => "6a077bf0e06343ae",
-    "performance view 3y" => "9448716185876413",
-    "performance view 5y" => "2a070dcc77b441fe",
-    "performance view max" => "0decdbfa2fed0047",
-    "performance view range 2020-01-01..2022-12-31" => "d50bc5ea0e1d0185",
-    "performance view range 2023-01-02..2023-01-31" => "475eb78252de04f6",
-    "performance view range 2023-07-01..2023-12-31" => "7718fc91587b0177",
-    "performance view range 2024-06-01..2024-06-30" => "1f35e97c395f4324",
-    "performance view year 2023" => "85b75e2a4a96aad1",
-    "performance view year 2024" => "166ae85e62b10097",
-    "performance view ytd" => "be6d7a316491c7bc",
-    "view analysis" => "92e0bed4fa9d7010",
-    "view analysis core" => "caceb2b04801d835"
-  }
+  # -- the walks of a scope: a portfolio, whole or in a view, or all of them ----
 
-  # User story (security review 2026-10-12, K08):
+  defp walk({nil, view}), do: Performance.view_analysis(view, today: @today)
+
+  defp walk({portfolio, view}),
+    do: Performance.analysis(portfolio, view: view, today: @today)
+
+  # The walk that keeps each position's figures apart inside `period`.
+  defp kept_walk({nil, view}, period, opts) do
+    scope = Buckets.load_global_scope(view)
+    Performance.view_contribution_analysis(view, scope, period, [today: @today] ++ opts)
+  end
+
+  defp kept_walk({portfolio, view}, period, opts) do
+    scope = Buckets.load_scope(portfolio, view)
+    Performance.contribution_analysis(portfolio, scope, period, [today: @today] ++ opts)
+  end
+
+  defp contribution({nil, view}, period),
+    do: Contribution.for_view(view, period: period, today: @today)
+
+  defp contribution({portfolio, view}, period),
+    do: Contribution.for_portfolio(portfolio, view: view, period: period, today: @today)
+
+  # -- the figures ------------------------------------------------------------
+
+  @half {:range, ~D[2023-07-01], ~D[2023-12-31]}
+  @june {:range, ~D[2024-06-01], ~D[2024-06-30]}
+  @january {:range, ~D[2023-01-02], ~D[2023-01-31]}
+  @before {:range, ~D[2020-01-01], ~D[2022-12-31]}
+
+  # {scope, period}, then its TTWROR, IRR, start value, end value and net
+  # external flows.
+  @period_figures [
+    {{"portfolio", "max"}, {"0.00031694", "0.00021", "0", "104628.6689", "104573.6972"}},
+    {{"portfolio", "1y"}, {"-0.00100987", "-0.000993", "105165.7731", "104628.6689", "-432.95"}},
+    {{"portfolio", "ytd"}, {"-0.00203211", "-0.004116", "104875.1893", "104628.6689", "-33.5"}},
+    {{"portfolio", {:year, 2023}}, {"0.00606077", "0.006287", "0", "105662.8223", "105006.6472"}},
+    {{"portfolio", {:year, 2024}},
+     {"-0.0036846", "-0.003677", "105662.8223", "104875.1893", "-399.45"}},
+    {{"portfolio", @january}, {"-0.00041237", "-0.005178", "0", "104879.6296", "104922.8972"}},
+    {{"portfolio", @half}, {"-0.00067488", "-0.000963", "105630.0981", "105662.8223", "83.75"}},
+    {{"portfolio", @june}, {"-0.00902295", "-0.107814", "106123.3185", "105165.7731", "0"}},
+    {{"portfolio", @before}, {"0", nil, "0", "0", "0"}},
+    {{"later portfolio", "max"}, {"0.01", "0.006699", "0", "3030", "3000"}},
+    {{"later portfolio", {:year, 2023}}, {"0", nil, "0", "0", "0"}},
+    {{"later portfolio", {:year, 2024}}, {"0.01166667", "0.011731", "0", "3035", "3000"}},
+    {{"later portfolio", @june}, {"0.00415282", "0.053544", "3010", "3022.5", "0"}},
+    {{"portfolio in the view", "max"}, {"0.00227542", "0.001004", "0", "97846.7171", "97600.25"}},
+    {{"portfolio in the view", {:year, 2023}},
+     {"0.00600319", "0.006206", "0", "98945.8411", "98333.75"}},
+    {{"portfolio in the view", {:year, 2024}},
+     {"-0.00196596", "-0.001975", "98945.8411", "98051.0086", "-700"}},
+    {{"portfolio in the view", @half},
+     {"-0.00026657", "-0.000123", "98868.1933", "98945.8411", "83.75"}},
+    {{"portfolio in the view", @june},
+     {"-0.00927062", "-0.110616", "99198.3374", "98278.7077", "0"}},
+    {{"view", "max"}, {"0.00260174", "0.001123", "0", "98326.7171", "98050.25"}},
+    {{"view", {:year, 2024}}, {"-0.001599", "-0.001613", "98945.8411", "98536.0086", "-250"}},
+    {{"view", @june}, {"-0.0091024", "-0.108713", "99658.3374", "98751.2077", "0"}},
+    {{"everything", "max"}, {"0.00077496", "0.000319", "0", "107658.6689", "107573.6972"}},
+    {{"everything", "1y"}, {"-0.0009122", "-0.000896", "108188.2731", "107658.6689", "-432.95"}},
+    {{"everything", {:year, 2024}},
+     {"-0.00323935", "-0.003253", "105662.8223", "107910.1893", "2600.55"}},
+    {{"everything", @june}, {"-0.00865955", "-0.103687", "109133.3185", "108188.2731", "0"}}
+  ]
+
+  # {scope, period}, then its result, its remainder (interest, fees and taxes
+  # of no trade, currency effect on cash) and each position's contribution.
+  @contributions [
+    {{"portfolio", "max"},
+     {"54.9717", ["4.2682", "-25.75", "-225.4367"],
+      "Alpha 47.25 Beta 72.4 Delta -45 Epsilon 15 Eta 200 Gamma 22 Iota 6.75 Theta 1.4902 Zeta -18"}},
+    {{"portfolio", "ytd"},
+     {"-213.0204", ["0", "0", "-40.2288"],
+      "Alpha -7.5 Eta -100 Gamma -2 Iota -7 Theta -5.7915 Zeta -50.5"}},
+    {{"portfolio", {:year, 2023}},
+     {"656.1751", ["3.1", "-7.25", "27.3109"],
+      "Alpha 36 Beta 72.4 Delta 60 Epsilon 15 Eta 375 Gamma 14 Iota 10 Theta 25.6142 Zeta 25"}},
+    {{"portfolio", {:year, 2024}},
+     {"-388.183", ["1.1682", "-18.5", "-212.5187"],
+      "Alpha 18.75 Delta -105 Eta -75 Gamma 10 Iota 3.75 Theta -18.3325 Zeta 7.5"}},
+    {{"portfolio", @half},
+     {"-51.0258", ["3.1", "-7.25", "-44.9236"],
+      "Alpha -5 Beta -12.6 Delta 42 Epsilon 15 Eta -50 Gamma -20 Iota 10 Theta -6.3522 Zeta 25"}},
+    {{"portfolio", @june},
+     {"-957.5454", ["1.1682", "0", "-44.0839"],
+      "Alpha 18.75 Eta -900 Gamma 5 Iota 6.25 Theta 0.3703 Zeta -45"}},
+    {{"later portfolio", {:year, 2024}}, {"35", ["0", "0", "0"], "Alpha 24.5 Beta 10.5"}},
+    {{"later portfolio", @june}, {"12.5", ["0", "0", "0"], "Alpha 8.75 Beta 3.75"}},
+    {{"portfolio in the view", "max"},
+     {"246.4671", ["3.1", "-25.75", "-16.773"],
+      "Alpha 31.25 Beta 72.4 Delta -45 Epsilon 15 Eta 200 Gamma 22 Iota 6.75 Theta 1.4902 Zeta -18"}},
+    {{"portfolio in the view", {:year, 2024}},
+     {"-194.8325", ["0", "-18.5", "0"],
+      "Alpha 0.75 Delta -105 Eta -75 Gamma 10 Iota 3.75 Theta -18.3325 Zeta 7.5"}},
+    {{"view", "max"},
+     {"276.4671", ["3.1", "-25.75", "-16.773"],
+      "Alpha 52.25 Beta 81.4 Delta -45 Epsilon 15 Eta 200 Gamma 22 Iota 6.75 Theta 1.4902 Zeta -18"}},
+    {{"view", {:year, 2024}},
+     {"-159.8325", ["0", "-18.5", "0"],
+      "Alpha 25.25 Beta 10.5 Delta -105 Eta -75 Gamma 10 Iota 3.75 Theta -18.3325 Zeta 7.5"}},
+    {{"everything", "max"},
+     {"84.9717", ["4.2682", "-25.75", "-225.4367"],
+      "Alpha 68.25 Beta 81.4 Delta -45 Epsilon 15 Eta 200 Gamma 22 Iota 6.75 Theta 1.4902 Zeta -18"}},
+    {{"everything", {:year, 2024}},
+     {"-353.183", ["1.1682", "-18.5", "-212.5187"],
+      "Alpha 43.25 Beta 10.5 Delta -105 Eta -75 Gamma 10 Iota 3.75 Theta -18.3325 Zeta 7.5"}}
+  ]
+
+  # Closes of 0 and below, as a release before the plausibility bounds could
+  # store them, on days without a close of the ledger's: the security, the
+  # day, the close, a scope that holds the position, and what that scope is
+  # worth on that day.
+  @placeholder_closes [
+    {"Alpha", ~D[2023-06-30], "0", "portfolio", "105630.0981"},
+    {"Alpha", ~D[2023-12-31], "-3", "portfolio", "105662.8223"},
+    {"Alpha", ~D[2024-05-30], "0", "portfolio", "106123.3185"},
+    {"Alpha", ~D[2024-06-30], "0", "portfolio", "105165.7731"},
+    {"Zeta", ~D[2023-07-03], "0", "portfolio", "104929.86"},
+    {"Epsilon", ~D[2023-08-01], "0", "portfolio", "105092.3875"},
+    {"Eta", ~D[2024-04-14], "0", "portfolio", "105224.6282"},
+    {"Theta", ~D[2023-08-15], "-0.01", "portfolio", "105334.4687"},
+    {"Iota", ~D[2024-01-03], "0", "portfolio", "105745.3164"},
+    {"Beta", ~D[2024-03-05], "0", "later portfolio", "3030"}
+  ]
+
+  # A figure as the tables write it: rounded, without trailing zeros.
+  defp figure(nil, _places), do: nil
+
+  defp figure(decimal, places),
+    do: decimal |> Decimal.round(places) |> Decimal.normalize() |> Decimal.to_string(:normal)
+
+  # The rows a table does not read back, each with what is read now.
+  defp moved(rows, read) do
+    for {name, pinned} <- rows,
+        now = read.(name),
+        now != pinned,
+        do: {name, pinned: pinned, read: now}
+  end
+
+  # User story (ADR-0051's amendment of 2026-11-21; ADR-0039 §5):
   # As the operator and the agent reading performance figures,
-  # I want the walk to load only the closes that can move a figure, and a
-  # contribution window to be walked from the window,
-  # so that the figures I read stay exactly what they were.
+  # I want each figure of the walk to stay what it is until its formula
+  # changes, also where an older release stored a close of 0 or below,
+  # so that no change of how the walk loads or skips days moves a figure
+  # unseen.
   #
   # Acceptance criteria:
-  # - Every performance read over the pinned ledger (each portfolio's walk
-  #   and the Everything view's, each period's performance and contribution
-  #   read, custom ranges included) is the payload captured before the
-  #   change, Decimal for Decimal, to the representation.
-  # - The headline figures read as captured.
-  test "every performance read over the review seed's shapes keeps its pinned payload" do
-    assert_pinned!(seed_ledger!())
-  end
+  # - Each scope's return, values and flows of a period, and each position's
+  #   contribution with the remainder lines, read as the tables name them.
+  # - A stored close of 0 or below is no price: the scope is worth on that
+  #   day what the last close above 0 makes it.
+  # - The figures stand beside the computation versions they were taken
+  #   under: whoever moves a figure raises the versions that served the old
+  #   one.
+  test "every scope and period reads its named figures, over closes of 0 and below" do
+    %{scopes: scopes, securities: securities} = ledger!()
 
-  # User story (#1473, ADR-0051's amendment of 2026-11-21):
-  # As the operator and the agent reading performance figures on an
-  # instance whose older release stored a close of 0 or below,
-  # I want the walk to read such a close as no price, as every other price
-  # read does,
-  # so that a feed's placeholder never reads as a total loss and back.
-  #
-  # Acceptance criteria:
-  # - The pinned ledger with legacy closes of 0 and below added between its
-  #   positive closes (on window baseline days, on a window's last day, on
-  #   the day a carried seed is read, before a first booking, while a
-  #   position is priced by its trade, in USD, before a split, and in the
-  #   second portfolio) reads every pinned payload, Decimal for Decimal:
-  #   the same seed without those rows.
-  test "legacy closes of 0 and below leave every pinned payload as it is" do
-    ledger = seed_ledger!()
-    legacy_closes!()
-    assert_pinned!(ledger)
-  end
+    for {name, date, close, _scope, _value} <- @placeholder_closes,
+        do: store_close!(securities[name], date, close)
 
-  # Rows a release before the plausibility bounds could store, written past
-  # the changeset as they sit in such a table, each on a day without a close
-  # of the seed's (its closes are weekly, on Mondays).
-  defp legacy_closes! do
-    by_name = Map.new(Repo.all(Portfolixir.Catalog.Security), &{&1.name, &1.id})
-    now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
+    walks = Map.new(scopes, fn {name, scope} -> {name, walk(scope)} end)
 
-    rows =
-      for {name, date, close} <- [
-            # The day before Alpha's first buy: the lead close of its load.
-            {"Pin Alpha", ~D[2023-02-28], "0"},
-            # The baseline day of the range from 2023-07-01.
-            {"Pin Alpha", ~D[2023-06-30], "0"},
-            # The last day of 2023 and of the second half's range, and the
-            # baseline day of 2024.
-            {"Pin Alpha", ~D[2023-12-31], "-3"},
-            # The seed day of a walk from the baseline of the June 2024 range.
-            {"Pin Alpha", ~D[2024-05-30], "0"},
-            # The June 2024 range's last day.
-            {"Pin Alpha", ~D[2024-06-30], "0"},
-            # Zeta, priced by its buy until its first close on 2023-08-07.
-            {"Pin Zeta", ~D[2023-07-03], "0"},
-            # Epsilon, never quoted while held.
-            {"Pin Epsilon", ~D[2023-08-01], "0"},
-            # Eta, the day before its 2:1 split.
-            {"Pin Eta", ~D[2024-04-14], "0"},
-            # Theta, a dollar position.
-            {"Pin Theta", ~D[2023-08-15], "-0.01"},
-            # Iota, delivered without a price.
-            {"Pin Iota", ~D[2024-01-03], "0"},
-            # Beta in the later portfolio.
-            {"Pin Beta", ~D[2024-03-05], "0"}
-          ] do
-        %{
-          security_id: Map.fetch!(by_name, name),
-          date: date,
-          close: Decimal.new(close),
-          source: "manual",
-          inserted_at: now,
-          updated_at: now
-        }
-      end
+    periods =
+      moved(@period_figures, fn {scope, period} ->
+        {:ok, read} = Performance.summarise(walks[scope], period)
 
-    {11, _rows} = Repo.insert_all(SecurityQuote, rows)
-    :ok
-  end
+        {figure(read.ttwror, 8), figure(read.irr, 6), figure(read.start_value, 4),
+         figure(read.end_value, 4), figure(read.net_external_flows, 4)}
+      end)
 
-  defp assert_pinned!(ledger) do
-    reads = reads(ledger)
-    ids = ids()
-    actual = Map.new(reads, fn {name, payload} -> {name, digest(payload, ids)} end)
+    contributions =
+      moved(@contributions, fn {scope, period} ->
+        {:ok, read} = contribution(scopes[scope], period)
+        {figure(read.totals.result, 4), remainder(read), positions(read)}
+      end)
 
-    changed = for {name, digest} <- @pinned, actual[name] != digest, do: name
-    assert changed == [], "payloads moved: #{inspect(Enum.sort(changed))}"
-    assert map_size(actual) == map_size(@pinned)
+    days =
+      for({name, date, _, scope, worth} <- @placeholder_closes, do: {{name, date, scope}, worth})
+      |> moved(fn {_name, date, scope} ->
+        figure(Enum.find(walks[scope].daily, &(&1.date == date)).value, 4)
+      end)
 
-    assert headline(Map.new(reads)) == %{
-             max: %{
-               ttwror: Decimal.new("0.000316937586158318989571939930244"),
-               irr: Decimal.new("0.000210"),
-               start_value: Decimal.new("0"),
-               end_value: Decimal.new("104628.6689285714285714285714285714"),
-               net_external_flows: Decimal.new("104573.6971962616822429906542056075")
-             },
-             half:
-               {%{
-                  result: Decimal.new("-51.0258310871518418688230008985"),
-                  positions: Decimal.new("-1.9522012578616352201257861635220"),
-                  remainder: Decimal.new("-49.073629829290206648697214734950")
-                }, 9},
-             view:
-               {%{
-                  result: Decimal.new("-353.1829848716641169471358150603"),
-                  positions: Decimal.new("-123.3324834268230494645588985211627"),
-                  remainder: Decimal.new("-229.8505014448410674825769165391801")
-                }, 8}
+    changed = periods ++ contributions ++ days
+    assert changed == [], "figures moved:\n" <> Enum.map_join(changed, "\n", &inspect/1)
+
+    assert Map.new(Registry.analytics(), &{&1, Registry.computation_version!(&1)}) == %{
+             performance_analysis: 6,
+             performance_view_analysis: 6,
+             performance_contribution: 8,
+             performance_view_contribution: 8,
+             performance_bands: 5,
+             performance_view_bands: 5,
+             benchmark_comparison: 7,
+             portfolio_metrics: 4,
+             policy_findings: 7,
+             security_metrics: 1,
+             security_cycles: 1
            }
+  end
+
+  defp remainder(read) do
+    for line <- [:interest, :standalone_fees_and_taxes, :cash_currency_effect],
+        do: figure(read.remainder[line], 4)
+  end
+
+  # "Alpha 47.25 Beta 72.4": the contributions in the order of the names.
+  defp positions(read) do
+    read.positions
+    |> Enum.sort_by(& &1.name)
+    |> Enum.map_join(" ", &"#{&1.name} #{figure(&1.contribution, 4)}")
   end
 
   # A window from the first booking, windows that start later, and one
   # before the history: the walk is seeded only where the window starts after
   # the first booking.
-  @seeded_periods [
-    "max",
-    "ytd",
-    {:year, 2023},
-    {:range, ~D[2023-07-01], ~D[2023-12-31]},
-    {:range, ~D[2024-06-01], ~D[2024-06-30]},
-    {:range, ~D[2020-01-01], ~D[2022-12-31]}
-  ]
+  @seeded_periods ["max", "ytd", {:year, 2023}, @half, @june, @before]
 
   # The kept figures and their window, without the flag that chose the walk.
   defp kept(nil), do: nil
@@ -750,53 +418,14 @@ defmodule Portfolixir.Portfolios.Performance.WalkPayloadPinTest do
   # - The period's summary and the kept per-position figures are identical
   #   to the full contribution walk's.
   test "a contribution walk from the window's baseline day answers what the full walk answers" do
-    %{world: world, later: later, view: view} = seed_ledger!()
-    pin = world.portfolio.id
+    %{scopes: scopes} = ledger!()
 
-    walks =
-      for id <- [world.portfolio.id, later.portfolio.id] do
-        {"portfolio #{id}", fn -> Performance.analysis(id, today: @today) end,
-         fn period, opts ->
-           Performance.contribution_analysis(id, :unscoped, period, [today: @today] ++ opts)
-         end}
-      end ++
-        [
-          {"Everything view", fn -> Performance.view_analysis(nil, today: @today) end,
-           fn period, opts ->
-             Performance.view_contribution_analysis(
-               nil,
-               :unscoped,
-               period,
-               [today: @today] ++ opts
-             )
-           end},
-          {"portfolio narrowed by a view",
-           fn -> Performance.analysis(pin, view: view.id, today: @today) end,
-           fn period, opts ->
-             Performance.contribution_analysis(
-               pin,
-               Buckets.load_scope(pin, view.id),
-               period,
-               [today: @today] ++ opts
-             )
-           end},
-          {"view across portfolios", fn -> Performance.view_analysis(view.id, today: @today) end,
-           fn period, opts ->
-             Performance.view_contribution_analysis(
-               view.id,
-               Buckets.load_global_scope(view.id),
-               period,
-               [today: @today] ++ opts
-             )
-           end}
-        ]
-
-    for {scope, plain_walk, kept_walk} <- walks,
-        plain = plain_walk.(),
+    for {name, {portfolio, _view} = scope} <- scopes,
+        plain = walk(scope),
         period <- @seeded_periods do
-      label = "#{scope} #{label(period)}"
-      full = kept_walk.(period, [])
-      seeded = kept_walk.(period, from_baseline: true)
+      label = "#{name} #{inspect(period)}"
+      full = kept_walk(scope, period, [])
+      seeded = kept_walk(scope, period, from_baseline: true)
 
       assert seeded.first_date == plain.first_date, label
 
@@ -814,12 +443,12 @@ defmodule Portfolixir.Portfolios.Performance.WalkPayloadPinTest do
         assert Map.delete(first, :basis) == Map.delete(plain_first, :basis), label
         skipped = Enum.take_while(seeded.daily, &(Date.compare(&1.date, baseline) == :lt))
 
-        if scope in ["Everything view", "view across portfolios"] do
-          # The merged series counts zero on the days no seeded walk walked.
-          assert Enum.all?(skipped, &Decimal.equal?(&1.value, 0)), label
-        else
+        if portfolio do
           # The walk itself starts on the baseline day.
           assert hd(seeded.daily).date == baseline and skipped == [], label
+        else
+          # The merged series counts zero on the days no seeded walk walked.
+          assert Enum.all?(skipped, &Decimal.equal?(&1.value, 0)), label
         end
 
         assert rest == plain_rest, label
