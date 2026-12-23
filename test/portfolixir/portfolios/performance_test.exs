@@ -106,7 +106,7 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
     day = &Date.new!(2024, 5, &1)
 
     # One euro in dollars, in pounds.
-    put_rate!("USD", day.(6), "1.25")
+    put_rate!("USD", day.(7), "1.25")
     put_rate!("USD", day.(25), "1.20")
     put_rate!("GBP", day.(5), "0.80")
 
@@ -114,12 +114,12 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
     # then the flows, the end value and the return.
     table = [
       # 800 EUR in; 960 after the price, 1000 after the rate.
-      {"dollars", "USD", "1000", {"10", "100"}, [{day.(6), "100"}, {day.(15), "120"}],
+      {"dollars", "USD", "1000", {"10", "100"}, [{day.(7), "100"}, {day.(15), "120"}],
        {"800", "1000", "0.25"}},
       # 100,000 pence are 1250 EUR; 60,000 and 50,000 in cash are 1375.
-      {"pence", "GBX", "100000", {"100", "500"}, [{day.(6), "500"}, {day.(10), "600"}],
+      {"pence", "GBX", "100000", {"100", "500"}, [{day.(7), "500"}, {day.(10), "600"}],
        {"1250", "1375", "0.1"}},
-      {"francs, without a rate", "CHF", "1000", {"10", "100"}, [{day.(6), "100"}],
+      {"francs, without a rate", "CHF", "1000", {"10", "100"}, [{day.(7), "100"}],
        {"0", "0", "0"}}
     ]
 
@@ -128,9 +128,9 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
         world = base_world(cash_currency: currency)
         fund = create_security!(currency: currency)
         put_quotes!(fund, closes)
-        deposit!(world, paid_in, day.(6), currency: currency)
+        deposit!(world, paid_in, day.(7), currency: currency)
 
-        buy!(world, fund, quantity: quantity, price: price, date: day.(6), currency: currency)
+        buy!(world, fund, quantity: quantity, price: price, date: day.(7), currency: currency)
 
         result = performance!(world, today: day.(25))
 
