@@ -140,9 +140,11 @@ defmodule Portfolixir.Imports.PortfolioPerformance.CsvParserTest do
        gross_amount: "1002.50", hash_amount: "1001.50", refund: "1.00"},
       {"2024-06-14 15:30:00;Verkauf;Synthetic AG;10;10,00;120,00;5,00;-25,00;;Depot;Cash;;",
        gross_amount: "95.00", hash_amount: "120.00", refund: "25.00"},
-      # Four thousandths of a cent contradict nothing.
+      # Four tenths of a cent contradict nothing, in either cell.
       {"2024-01-15 10:01:00;Kauf;Synthetic AG;10;150,00;1.500,004;2,50;;1.502,50;Depot;Cash;;",
        gross_amount: "1502.50"},
+      {"2024-01-15 10:01:00;Kauf;Synthetic AG;10;150,00;1.500,00;2,50;;1.502,504;Depot;Cash;;",
+       gross_amount: "1502.504"},
       {"2024-01-15 10:01:00;Kauf;Synthetic AG;10;100,00;1.000,00;-2,50;;1.002,50;Depot;Cash;;",
        gross_amount: "1002.50", fees: "2.50"},
       {"2026-03-03 00:00:00;Kauf;Synthetic AG;10;100,00;1.002,50;-2,50;;;Depot;Cash;;",

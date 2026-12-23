@@ -155,7 +155,8 @@ defmodule Portfolixir.Imports.SecurityResolverTest do
       end
 
       assert_outcomes([
-        {"whole words", [[name: "Example Fund AG"]], [name: "ExampleFundAG"], :create}
+        {"whole words", [[name: "Example Fund AG"]], [name: "ExampleFundAG"], :create},
+        {"half its words", [[name: "U S Synthetic Corp"]], [name: "USSyntheticCorp"], :create}
       ])
     end
 

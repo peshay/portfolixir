@@ -190,6 +190,10 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParserTest do
        "implausible date 0219-03-07 (before 1900) — fix the booking in the source and re-import",
        "Unplausibles Datum 0219-03-07 (vor 1900) — die Buchung in der Quelle korrigieren und " <>
          "erneut importieren"},
+      {"DEPOSIT", [date: "1899-12-31"],
+       "implausible date 1899-12-31 (before 1900) — fix the booking in the source and re-import",
+       "Unplausibles Datum 1899-12-31 (vor 1900) — die Buchung in der Quelle korrigieren und " <>
+         "erneut importieren"},
       {"DEPOSIT", [date: "3019-03-07"],
        "implausible date 3019-03-07 (after #{latest}) — fix the booking in the source and re-import",
        "Unplausibles Datum 3019-03-07 (nach #{latest}) — die Buchung in der Quelle korrigieren " <>
@@ -466,6 +470,7 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParserTest do
   # Acceptance criteria:
   # - It is named for its sign, never as a credit that nets to nothing, so
   #   the preview keeps no booking to match it with.
+  # - A kind that moves no cash ignores its amount, a negative one too.
   test "a negative amount is the row's error" do
     rows =
       for {type, english, german} <- [
@@ -485,6 +490,11 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParserTest do
 
     file = json(for {type, changes, _english, _german} <- rows, do: row(type, changes))
     assert preview!(file).refused_credits == []
+
+    books!(
+      for type <- ["INBOUND_DELIVERY", "OUTBOUND_DELIVERY", "SECURITY_TRANSFER"],
+          do: {type, [amount: num("-999.60")], gross_amount: nil, quantity: "10"}
+    )
   end
 
   # User story (ADR-0053 A5, K14, #1118; risk-tier: money):
@@ -623,11 +633,11 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParserTest do
              "Book the sale by hand, with its fees less the refund (0.00).",
              "Den Verkauf von Hand buchen, mit den Gebühren abzüglich der Erstattung (0,00)."},
             # Below zero: the price, the settlement amount or the cash.
-            {"PURCHASE", [amount: num("1003.00"), units: over], "2.00",
-             "Enter the booking by hand without a fee, at the price 100.30 " <>
-               "(Gesamtpreis 1,003.00 ÷ 10).",
-             "Die Buchung von Hand ohne Gebühr erfassen, zum Kurs 100,30 " <>
-               "(Gesamtpreis 1.003,00 ÷ 10)."},
+            {"PURCHASE", [amount: num("1235117.25"), shares: num("1000.5"), units: over], "2.00",
+             "Enter the booking by hand without a fee, at the price 1,234.50 " <>
+               "(Gesamtpreis 1,235,117.25 ÷ 1,000.5).",
+             "Die Buchung von Hand ohne Gebühr erfassen, zum Kurs 1.234,50 " <>
+               "(Gesamtpreis 1.235.117,25 ÷ 1.000,5)."},
             {"SALE", [amount: num("20.10"), shares: num("100"), units: over], "2.00",
              "Book the sale by hand without a fee, at the price 0.201 (Gesamtpreis 20.10 ÷ 100).",
              "Den Verkauf von Hand ohne Gebühr buchen, zum Kurs 0,201 (Gesamtpreis 20,10 ÷ 100)."},
@@ -709,7 +719,8 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParserTest do
           {"B & L Brandt & Lund AB", "B & L Brandt & Lund AB"},
           {"B & L Brandt Lund AB", "B & L Brandt Lund AB"},
           {"V e n t i s c a S . A . A c c i o n e s", "VentiscaS.A.Acciones"},
-          {"A G", "A G"},
+          {"N O V A", "NOVA"},
+          {"A G X", "A G X"},
           {"Arbolia Inc.", "Arbolia Inc."}
         ] do
       # Without an ISIN, so that the hash reads the name.

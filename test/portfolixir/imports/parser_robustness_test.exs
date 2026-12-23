@@ -87,10 +87,15 @@ defmodule Portfolixir.Imports.ParserRobustnessTest do
   # - A number for a date, a text for a security, a bare value for a unit and
   #   a number that is none (NaN, Infinity) are each the row's error; the
   #   sound row beside it previews. A CSV's cells are in csv_parser_test.exs.
-  # - A `units` that is no list and a `note` that is no text are left out of
-  #   the row, which previews without them.
+  # - A `units` that is no list, a unit without an amount and a `note` that
+  #   is no text are left out of the row, which previews without them.
   test "a JSON field of the wrong type is its row's error, never an exception" do
     unit = &%{"units" => [%{"type" => "TAX", "amount" => &1}]}
+
+    empty =
+      for {type, amount} <- [{"FEE", nil}, {"TAX", nil}, {"FEE", "2.50"}],
+          do: %{"type" => type, "amount" => amount}
+
     unread = &"number #{&1} cannot be read or is out of range"
 
     refused!([
@@ -109,6 +114,7 @@ defmodule Portfolixir.Imports.ParserRobustnessTest do
 
     books!([
       {%{"units" => %{"type" => "TAX", "amount" => "1.00"}}, kind: "buy", taxes: "0"},
+      {%{"units" => empty}, kind: "buy", fees: "2.50", taxes: "0", refund: nil},
       {%{"note" => %{"a" => 1}}, kind: "buy", note: nil}
     ])
   end
