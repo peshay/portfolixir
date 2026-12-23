@@ -13,28 +13,32 @@ defmodule PortfolixirWeb.MenuTest do
   use PortfolixirWeb.ConnCase, async: true, group: :dashboards
 
   import Phoenix.LiveViewTest
+  import PortfolixirWeb.PageHelpers, only: [document: 1, texts: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Dashboards
 
   defp groups(view) do
     view
-    |> render()
-    |> Floki.parse_document!()
+    |> document()
     |> Floki.find("#app-sidebar .nav-group")
     |> Enum.map(fn group ->
       {group |> Floki.find(".nav-group-head") |> Floki.text() |> String.trim(),
-       group |> Floki.find("a.nav-link") |> Enum.flat_map(&Floki.attribute(&1, "id"))}
+       ids(group, "a.nav-link")}
     end)
   end
 
+  # The entries the menu marks. What the eye reads (`is-active`) and what a
+  # screen reader does (`aria-current`) are the same ones.
   defp active(view) do
-    view
-    |> render()
-    |> Floki.parse_document!()
-    |> Floki.find("#app-sidebar a.nav-link[aria-current='page']")
-    |> Enum.flat_map(&Floki.attribute(&1, "id"))
+    doc = document(view)
+    marked = ids(doc, "#app-sidebar a.nav-link.is-active")
+    assert ids(doc, "#app-sidebar a.nav-link[aria-current='page']") == marked
+    marked
   end
+
+  defp ids(nodes, selector),
+    do: nodes |> Floki.find(selector) |> Enum.flat_map(&Floki.attribute(&1, "id"))
 
   @discover ~w(nav-portfolio nav-securities nav-news nav-widgets)
   @maintenance ~w(nav-transactions nav-portfolios nav-buckets nav-classifications nav-journal)
@@ -67,15 +71,14 @@ defmodule PortfolixirWeb.MenuTest do
     assert has_element?(view, "#nav-new-dashboard[href='/dashboards/new']", "Neues Dashboard")
     assert has_element?(view, "#nav-portfolio[href='/portfolio']", "Vermögen")
     assert has_element?(view, "#nav-widgets[href='/widgets']", "Alle Widgets")
+    assert has_element?(view, "#nav-journal[href='/journal']", "Audit-Journal")
     assert has_element?(view, "#app-sidebar .nav-group--quiet #nav-journal")
     refute has_element?(view, "#app-sidebar .nav-group--quiet #nav-securities")
     assert active(view) == ["nav-dashboard"]
 
     # Each group is a group named by its title, so a screen reader says
     # which group a link is in (Sprint 31 closing act, the a11y lens).
-    doc = view |> render() |> Floki.parse_document!()
-
-    for group <- Floki.find(doc, "#app-sidebar .nav-group") do
+    for group <- view |> document() |> Floki.find("#app-sidebar .nav-group") do
       assert Floki.attribute(group, "role") == ["group"]
       [labelled_by] = Floki.attribute(group, "aria-labelledby")
       assert [_head] = Floki.find(group, ".nav-group-head ##{labelled_by}")
@@ -115,51 +118,46 @@ defmodule PortfolixirWeb.MenuTest do
   end
 
   # User story:
-  # As the operator on any page,
-  # I want the menu to mark the entry the page belongs to, as before,
-  # so that I always see where I am.
+  # As the operator on any page, opened from the menu, a bookmark or a link
+  # to a page of the old menu,
+  # I want the menu, and on a phone the tab bar, to mark the one entry the
+  # page belongs to,
+  # so that I always see where I am, and the menu of three groups broke no
+  # link (ADR-0022's amendment, D-7).
   #
   # Acceptance criteria:
-  # - „Alle Widgets“ on /widgets, „Neues Dashboard“ on /dashboards/new,
-  #   Vermögen on its tabs (/cashflow, /snapshots, /tax, /risk,
-  #   /predictions), Transaktionen on /imports, each the one current entry.
-  test "the entry a page belongs to is the one marked", %{conn: conn} do
-    for {path, id} <- [
-          {"/widgets", "nav-widgets"},
-          {"/dashboards/new", "nav-new-dashboard"},
-          {"/portfolio", "nav-portfolio"},
-          {"/cashflow", "nav-portfolio"},
-          {"/snapshots", "nav-portfolio"},
-          {"/tax", "nav-portfolio"},
-          {"/risk", "nav-portfolio"},
-          {"/predictions", "nav-portfolio"},
-          {"/securities", "nav-securities"},
-          {"/news", "nav-news"},
-          {"/transactions", "nav-transactions"},
-          {"/imports", "nav-transactions"},
-          {"/portfolios", "nav-portfolios"},
-          {"/buckets", "nav-buckets"},
-          {"/classifications", "nav-classifications"},
-          {"/journal", "nav-journal"}
-        ] do
-      {:ok, view, _html} = live(conn, path)
-      assert active(view) == [id], "#{path} marks #{inspect(active(view))}"
-    end
-  end
+  # - Every address of the menu, of its areas' tabs and of the old menu
+  #   opens a page that marks exactly one entry and exactly one tab.
+  # - The renamed /income redirects to /cashflow.
+  test "every page opens and marks the entry and the tab it belongs to", %{conn: conn} do
+    pages = [
+      {"/", "nav-dashboard", "tab-dashboards"},
+      {"/dashboards/new", "nav-new-dashboard", "tab-dashboards"},
+      {"/portfolio", "nav-portfolio", "tab-more"},
+      {"/portfolio?tab=allocation", "nav-portfolio", "tab-more"},
+      {"/cashflow", "nav-portfolio", "tab-more"},
+      {"/snapshots", "nav-portfolio", "tab-more"},
+      {"/tax", "nav-portfolio", "tab-more"},
+      {"/risk", "nav-portfolio", "tab-more"},
+      {"/predictions", "nav-portfolio", "tab-more"},
+      {"/securities", "nav-securities", "tab-securities"},
+      {"/news", "nav-news", "tab-news"},
+      {"/widgets", "nav-widgets", "tab-more"},
+      {"/transactions", "nav-transactions", "tab-more"},
+      {"/imports", "nav-transactions", "tab-more"},
+      {"/portfolios", "nav-portfolios", "tab-more"},
+      {"/buckets", "nav-buckets", "tab-more"},
+      {"/classifications", "nav-classifications", "tab-more"},
+      {"/classifications/new", "nav-classifications", "tab-more"},
+      {"/journal", "nav-journal", "tab-more"}
+    ]
 
-  # User story:
-  # As the operator with a bookmark or a docs link to a page of the old
-  # menu,
-  # I want every one of them to answer as before,
-  # so that the new menu breaks no link (ADR-0022's amendment, D-7).
-  #
-  # Acceptance criteria:
-  # - Every route the old menu and its area tabs opened answers 200; the
-  #   renamed /income still redirects to /cashflow.
-  test "every route of the old menu still answers", %{conn: conn} do
-    for path <-
-          ~w(/ /portfolio /portfolio?tab=allocation /cashflow /snapshots /tax /risk /predictions /securities /news /transactions /imports /portfolios /buckets /classifications /classifications/new /journal) do
-      assert conn |> get(path) |> html_response(200), "#{path} did not answer"
+    for {path, entry, tab} <- pages do
+      {:ok, view, _html} = live(conn, path)
+      assert active(view) == [entry], "#{path} marks #{inspect(active(view))}"
+
+      tabs = view |> document() |> ids("#app-tabbar .is-active")
+      assert tabs == [tab], "#{path} marks the tabs #{inspect(tabs)}"
     end
 
     assert conn |> get("/income") |> redirected_to() == "/cashflow"
@@ -176,56 +174,26 @@ defmodule PortfolixirWeb.MenuTest do
   #   „Nachrichten“ and „Mehr“, a button opening the sheet #app-more.
   # - The sheet holds the rest of „Entdecken“ (Vermögen, „Alle Widgets“)
   #   and all of „Pflege“, under their group names.
-  # - The tab the page belongs to is current: Dashboards on a dashboard
-  #   and on „Neues Dashboard“, Wertpapiere on a security, „Mehr“ on a
-  #   page of the sheet.
   test "the compact tab bar and its „Mehr“ sheet", %{conn: conn} do
     {:ok, view, _html} = live(conn, "/?locale=de")
 
-    tabs =
-      view
-      |> render()
-      |> Floki.parse_document!()
-      |> Floki.find("#app-tabbar .app-tab")
-      |> Enum.map(&String.trim(Floki.text(&1)))
+    assert texts(view, "#app-tabbar .app-tab") == [
+             "Dashboards",
+             "Wertpapiere",
+             "Nachrichten",
+             "Mehr"
+           ]
 
-    assert tabs == ["Dashboards", "Wertpapiere", "Nachrichten", "Mehr"]
     assert has_element?(view, "#app-tabbar a#tab-dashboards[href='/'][aria-current='page']")
     assert has_element?(view, "#app-tabbar a#tab-securities[href='/securities']")
     assert has_element?(view, "#app-tabbar a#tab-news[href='/news']")
     assert has_element?(view, "#app-tabbar button#tab-more[popovertarget='app-more']")
 
-    sheet =
-      view
-      |> render()
-      |> Floki.parse_document!()
-      |> Floki.find("#app-more[popover]")
-
-    assert sheet |> Floki.find("h3") |> Enum.map(&String.trim(Floki.text(&1))) == [
-             "Entdecken",
-             "Pflege"
-           ]
+    sheet = view |> document() |> Floki.find("#app-more[popover]")
+    assert texts(sheet, "h3") == ["Entdecken", "Pflege"]
 
     assert sheet |> Floki.find("a") |> Enum.flat_map(&Floki.attribute(&1, "href")) ==
              ~w(/portfolio /widgets /transactions /portfolios /buckets /classifications /journal)
-
-    for {path, tab} <- [
-          {"/dashboards/new", "tab-dashboards"},
-          {"/securities", "tab-securities"},
-          {"/news", "tab-news"},
-          {"/widgets", "tab-more"},
-          {"/cashflow", "tab-more"},
-          {"/journal", "tab-more"}
-        ] do
-      {:ok, view, _html} = live(conn, path)
-      assert has_element?(view, "#app-tabbar ##{tab}.is-active"), "#{path} marks no #{tab}"
-
-      assert view
-             |> render()
-             |> Floki.parse_document!()
-             |> Floki.find("#app-tabbar .is-active")
-             |> length() == 1
-    end
   end
 
   # User story:
@@ -250,11 +218,7 @@ defmodule PortfolixirWeb.MenuTest do
              "Beta"
            )
 
-    links =
-      view
-      |> render()
-      |> Floki.parse_document!()
-      |> Floki.find("#dashboard-switcher[popover] a")
+    links = view |> document() |> Floki.find("#dashboard-switcher[popover] a")
 
     assert Enum.flat_map(links, &Floki.attribute(&1, "href")) ==
              ["/dashboards/#{alpha.id}", "/dashboards/#{beta.id}", "/dashboards/new"]

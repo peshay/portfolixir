@@ -1,21 +1,31 @@
 defmodule PortfolixirWeb.JournalLiveTest do
-  # Sprint 23 V3, idea U2 (board ux-design-2026-11-02-sprint23/03-journal,
-  # picks Q5 = A and Q6): the audit journal gets its human page, the
-  # operator's view of GET /api/v1/journal. Both read
-  # PortfolixirWeb.Api.V1.JournalQuery, so a page and the API answer the
-  # same rows for the same parameters. Every name and figure is synthetic.
-  use PortfolixirWeb.ConnCase
+  # The operator's view of GET /api/v1/journal. Both read
+  # PortfolixirWeb.Api.V1.JournalQuery, so the page and the API answer the
+  # same rows for the same parameters. What a row says of an entry is
+  # journal/row_test.exs, the cut „Seit“ journal_since_live_test.exs. Every
+  # name and figure is synthetic.
+  use PortfolixirWeb.ConnCase, async: true
 
+  import Ecto.Query, only: [from: 2]
   import Phoenix.LiveViewTest
+
+  import Portfolixir.WorldFixtures,
+    only: [base_world: 1, buy!: 3, create_security!: 1, deposit!: 3]
+
+  import PortfolixirWeb.ConnCase, only: [api_data: 2]
+  import PortfolixirWeb.PageHelpers, only: [document: 1, text: 1, text: 2, texts: 2, texts: 3]
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1, put_preference_cookie: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
+  alias Portfolixir.Clock
   alias Portfolixir.Journal.Entry
+  alias Portfolixir.Knowledge
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios
+  alias Portfolixir.Predictions
   alias Portfolixir.Repo
-
-  @auth {"authorization", "Bearer test-api-token"}
+  alias PortfolixirWeb.Journal.Row
 
   # User story:
   # As the operator who lets an agent write,
@@ -54,7 +64,7 @@ defmodule PortfolixirWeb.JournalLiveTest do
 
     assert has_element?(view, "#journal-panel h2", "Einträge")
 
-    api_ids = api_ids(conn, %{})
+    api_ids = api_ids(%{})
     assert page_ids(view) == api_ids
     assert api_ids == Enum.sort(api_ids, :desc)
 
@@ -68,7 +78,7 @@ defmodule PortfolixirWeb.JournalLiveTest do
     assert row_text(view, create) =~ "Operator"
     assert row_text(view, create) =~ "Angelegt"
 
-    assert view |> element("[data-role='journal-basis']") |> render() |> text() ==
+    assert basis(view) ==
              "Neueste zuerst · #{length(api_ids)} Einträge · ohne Was-wäre-wenn-Szenarien · Zeiten in UTC"
   end
 
@@ -81,11 +91,14 @@ defmodule PortfolixirWeb.JournalLiveTest do
   # - With no entry for the parameters the API answers an empty list and
   #   the page shows „Kein Eintrag passt zu diesen Filtern.“, no table.
   # - „Alle Einträge zeigen“ leads back to /journal.
+  # - A kind that no label knows stands in the kind select as the URL names
+  #   it, so the select shows what the list is filtered by.
   test "an empty answer reads as one sentence", %{conn: conn} do
-    params = %{"actor_type" => "import_session"}
-    assert api_ids(conn, params) == []
+    params = %{"resource_type" => "a_later_kind"}
+    assert api_ids(params) == []
 
-    {:ok, view, _html} = live(conn, "/journal?locale=de&actor_type=import_session")
+    {:ok, view, _html} = live(conn, "/journal?locale=de&resource_type=a_later_kind")
+    assert has_element?(view, "#journal-kind option[selected]", "a_later_kind")
 
     assert has_element?(view, "#journal-empty", "Kein Eintrag passt zu diesen Filtern.")
     assert has_element?(view, "#journal-empty a[href='/journal']", "Alle Einträge zeigen")
@@ -99,49 +112,33 @@ defmodule PortfolixirWeb.JournalLiveTest do
   # see is what it saw (two-way coverage, board 03 ②).
   #
   # Acceptance criteria:
-  # - For actor_type, operation, resource_type and include_scenarios, alone
-  #   and combined, the page lists exactly the ids GET /api/v1/journal
-  #   answers for the same parameters, in its order.
-  # - The basis line names each filter in words: „Akteur Agent“, „Vorgang
-  #   Gelöscht“, „Art Wertpapier“, „mit Was-wäre-wenn-Szenarien“.
-  test "each filter narrows to what the API answers for the same parameters", %{conn: conn} do
-    write_some_history!()
+  # - With actor_type, operation, resource_type and include_scenarios set at
+  #   once, the page lists exactly what GET /api/v1/journal answers for
+  #   them. The history holds one entry that each filter alone keeps out.
+  # - The basis line names each filter in words.
+  # - A what-if scenario's entry leaves the list with its checkbox.
+  test "the filters of a link are the API's, all at once", %{conn: conn} do
+    wanted = %{actor_type: :api_token_rw, operation: :delete, resource_type: "security"}
+    deleted = entry!(wanted)
+    what_if = entry!(Map.put(wanted, :scenario_id, 7))
+    entry!(%{wanted | actor_type: :owner_ui})
+    entry!(%{wanted | operation: :update})
+    entry!(%{wanted | resource_type: "cash_account"})
 
-    for params <- [
-          %{"actor_type" => "api_token_rw"},
-          %{"actor_type" => "owner_ui"},
-          %{"operation" => "delete"},
-          %{"operation" => "update"},
-          %{"resource_type" => "security"},
-          %{"resource_type" => "cash_account"},
-          %{"include_scenarios" => "true"},
-          %{
-            "actor_type" => "api_token_rw",
-            "operation" => "delete",
-            "resource_type" => "security"
-          }
-        ] do
-      expected = api_ids(conn, params)
-      assert expected != [], inspect(params)
-
-      {:ok, view, _html} =
-        live(conn, "/journal?" <> URI.encode_query(Map.put(params, "locale", "de")))
-
-      assert page_ids(view) == expected, inspect(params)
-    end
+    params = Map.put(Map.delete(wanted, :scenario_id), :include_scenarios, "true")
 
     {:ok, view, _html} =
-      live(
-        conn,
-        "/journal?locale=de&actor_type=api_token_rw&operation=delete&resource_type=security&include_scenarios=true"
-      )
+      live(conn, "/journal?" <> URI.encode_query(Map.put(params, :locale, "de")))
 
-    count = length(page_ids(view))
+    assert page_ids(view) == [what_if.id, deleted.id]
+    assert api_ids(params) == [what_if.id, deleted.id]
 
-    assert view |> element("[data-role='journal-basis']") |> render() |> text() ==
-             "Neueste zuerst · #{count} #{if count == 1, do: "Eintrag", else: "Einträge"} · " <>
-               "Akteur Agent · Vorgang Gelöscht · Art Wertpapier · " <>
-               "mit Was-wäre-wenn-Szenarien · Zeiten in UTC"
+    assert basis(view) ==
+             "Neueste zuerst · 2 Einträge · Akteur Agent · Vorgang Gelöscht · " <>
+               "Art Wertpapier · mit Was-wäre-wenn-Szenarien · Zeiten in UTC"
+
+    view |> form("#journal-filters", %{"include_scenarios" => "false"}) |> render_change()
+    assert page_ids(view) == [deleted.id]
   end
 
   # User story:
@@ -160,7 +157,6 @@ defmodule PortfolixirWeb.JournalLiveTest do
   #   einbeziehen“ patch the URL too.
   test "the chips, the select and the checkbox write the API's parameters into the URL",
        %{conn: conn} do
-    write_some_history!()
     {:ok, view, _html} = live(conn, "/journal?locale=de")
 
     assert has_element?(view, "#journal-chip-actor-all[aria-pressed='true']", "Alle")
@@ -208,6 +204,7 @@ defmodule PortfolixirWeb.JournalLiveTest do
     )
 
     assert has_element?(view, "#journal-kind option[value='security'][selected]")
+    assert Floki.attribute(document(view), "#journal-kind option", "value") == ["" | Row.kinds()]
     assert has_element?(view, "#journal-scenarios[checked]")
 
     view |> element("#journal-chip-actor-all") |> render_click()
@@ -232,7 +229,7 @@ defmodule PortfolixirWeb.JournalLiveTest do
     {:ok, view, _html} = live(conn, "/journal?locale=de")
 
     href = "/journal?resource_type=security&resource_id=#{kept.id}"
-    [update | _] = api_ids(conn, %{"resource_type" => "security", "resource_id" => "#{kept.id}"})
+    [update | _] = api_ids(%{"resource_type" => "security", "resource_id" => "#{kept.id}"})
 
     view
     |> element("#journal-entry-#{update} a[href='#{href}']", "Nur dieser Eintrag")
@@ -240,12 +237,11 @@ defmodule PortfolixirWeb.JournalLiveTest do
 
     assert_patch(view, href)
 
-    expected = api_ids(conn, %{"resource_type" => "security", "resource_id" => "#{kept.id}"})
+    expected = api_ids(%{"resource_type" => "security", "resource_id" => "#{kept.id}"})
     assert length(expected) == 2
     assert page_ids(view) == expected
 
-    assert view |> element("[data-role='journal-basis']") |> render() |> text() =~
-             "· nur Wertpapier #{kept.id} ·"
+    assert basis(view) =~ "· nur Wertpapier #{kept.id} ·"
 
     assert has_element?(
              view,
@@ -254,152 +250,86 @@ defmodule PortfolixirWeb.JournalLiveTest do
            )
 
     {:ok, view, _html} = live(conn, "/journal?locale=de&resource_id=#{kept.id}")
-    assert page_ids(view) == api_ids(conn, %{"resource_id" => "#{kept.id}"})
+    assert page_ids(view) == api_ids(%{"resource_id" => "#{kept.id}"})
 
-    assert view |> element("[data-role='journal-basis']") |> render() |> text() =~
-             "· nur #{kept.id} ·"
+    assert basis(view) =~ "· nur #{kept.id} ·"
   end
 
   # User story:
   # As the operator reading what an agent changed,
   # I want each change said in one line per changed field, with its stored
   # before and after values folded beneath, reduced to the fields that
-  # changed,
+  # changed, and a deletion said as one, with every value the record held,
   # so that I see what changed without reading the whole record twice
   # (board 03 ③).
   #
   # Acceptance criteria:
   # - The column „Änderung“ reads „name: Festgeld → Festgeld Plus“, the old
-  #   value struck and muted.
+  #   value struck and muted; the timestamps stay in the fold.
   # - The fold „Gespeicherte Werte“ is closed and holds a table Feld ·
   #   Vorher · Danach whose fields are exactly the keys whose stored before
-  #   and after differ in the API's entry; an unchanged field is not there.
+  #   and after differ in the API's entry.
   # - A created entry folds every stored value, its „Vorher“ „—“.
-  # - The entry links its page where it has one: a security its own page, a
-  #   cash account Accounts & depots, a booking (no page of its own) the
-  #   history, named by its kind and date.
-  test "the fold shows only the changed fields", %{conn: conn} do
-    %{cash: cash, kept: kept, deposit: deposit} = write_some_history!()
+  # - A deletion reads „gelöscht, mit allen Werten“ and folds every value of
+  #   the before-image, its „Danach“ „—“, whatever the after-image holds.
+  # - An entry links its page where it has one (a booking, which has none of
+  #   its own, the history); a deleted one is text.
+  test "a change folds what changed, a creation and a deletion every value", %{conn: conn} do
+    %{cash: cash, kept: kept, gone: gone, deposit: deposit} = write_some_history!()
+    [change] = api_entries(cash, "cash_account", "update")
+    [creation] = api_entries(kept, "security", "create")
+    [deletion] = api_entries(gone, "security", "delete")
+    [booking] = api_entries(deposit, "transaction", "create")
 
-    [entry | _] =
-      api_entries(conn, %{"resource_type" => "cash_account", "operation" => "update"})
+    {:ok, view, _html} = live(conn, "/journal?locale=de")
 
     changed =
-      entry["after"]
+      change["after"]
       |> Map.keys()
-      |> Enum.filter(&(entry["before"][&1] != entry["after"][&1]))
+      |> Enum.filter(&(change["before"][&1] != change["after"][&1]))
       |> Enum.sort()
 
     assert "name" in changed
     refute "currency_code" in changed
 
-    {:ok, view, _html} = live(conn, "/journal?locale=de")
-
-    row = "#journal-entry-#{entry["id"]}"
+    row = "#journal-entry-#{change["id"]}"
     assert has_element?(view, "table.journal-table th", "Änderung")
     assert has_element?(view, "#{row} a[href='/portfolios']", "Verrechnungskonto #{cash.id}")
 
-    # A booking has no page of its own: it reads its kind and date and
-    # links the history.
-    [booking] =
-      api_entries(conn, %{"resource_type" => "transaction", "resource_id" => "#{deposit.id}"})
+    lines = change_lines(view, row)
+    assert length(lines) == length(changed -- ["inserted_at", "updated_at"])
+    assert "name: Festgeld → Festgeld Plus" in lines
+    assert has_element?(view, "#{row} .journal-change__from", "Festgeld")
+
+    fold = element(view, "#{row} details.journal-values:not([open])")
+    assert text(fold, "summary") == "Gespeicherte Werte"
+    assert texts(fold, "th") == ["Feld", "Vorher", "Danach"]
+    assert Enum.map(folded(view, row), &hd/1) == changed
+    assert ["name", "Festgeld", "Festgeld Plus"] in folded(view, row)
+
+    row = "#journal-entry-#{creation["id"]}"
+    assert has_element?(view, "#{row} a[href='/securities/#{kept.id}']")
+    assert change_lines(view, row) == []
+    cells = folded(view, row)
+    assert Enum.map(cells, &hd/1) == creation["after"] |> Map.keys() |> Enum.sort()
+    assert Enum.all?(cells, fn [_field, before, _after] -> before == "—" end)
+    assert ["name", "—", "Alder Creek Fund"] in cells
+
+    row = "#journal-entry-#{deletion["id"]}"
+    assert text(view, "#{row} .cell-kind") == "Gelöscht"
+    assert change_lines(view, row) == ["gelöscht, mit allen Werten"]
+    assert has_element?(view, "#{row} .cell-name", "Wertpapier #{gone.id} · Brookfield Note")
+    refute has_element?(view, "#{row} .cell-name a[href^='/securities']")
+    cells = folded(view, row)
+    assert Enum.map(cells, &hd/1) == deletion["before"] |> Map.keys() |> Enum.sort()
+    assert Enum.all?(cells, fn [_field, _before, after_value] -> after_value == "—" end)
+    assert ["name", "Brookfield Note", "—"] in cells
 
     assert has_element?(
              view,
              "#journal-entry-#{booking["id"]} a[href='/transactions']",
              "Transaktion #{deposit.id} · Einlage 05.05.2025"
            )
-
-    # One line per changed field; the timestamps stay in the fold.
-    lines = change_lines(view, row)
-    assert length(lines) == length(changed -- ["inserted_at", "updated_at"])
-    assert "name: Festgeld → Festgeld Plus" in lines
-
-    assert has_element?(view, "#{row} .journal-change__from", "Festgeld")
-
-    fold = view |> element("#{row} details.journal-values") |> render() |> Floki.parse_fragment!()
-    assert Floki.attribute(fold, "open") == []
-    assert fold |> Floki.find("summary") |> Floki.text() |> String.trim() == "Gespeicherte Werte"
-
-    assert fold |> Floki.find("th") |> Enum.map(&String.trim(Floki.text(&1))) ==
-             ["Feld", "Vorher", "Danach"]
-
-    assert fold
-           |> Floki.find("tbody tr td:first-child")
-           |> Enum.map(&String.trim(Floki.text(&1))) == changed
-
-    assert fold
-           |> Floki.find("tbody tr")
-           |> Enum.map(&row_cells/1)
-           |> Enum.find(&(hd(&1) == "name")) ==
-             ["name", "Festgeld", "Festgeld Plus"]
-
-    [create | _] =
-      api_entries(conn, %{
-        "resource_type" => "security",
-        "resource_id" => "#{kept.id}",
-        "operation" => "create"
-      })
-
-    create_row = "#journal-entry-#{create["id"]}"
-    assert has_element?(view, "#{create_row} a[href='/securities/#{kept.id}']")
-
-    create_fold =
-      view
-      |> element("#{create_row} details.journal-values")
-      |> render()
-      |> Floki.parse_fragment!()
-
-    cells = create_fold |> Floki.find("tbody tr") |> Enum.map(&row_cells/1)
-    assert Enum.map(cells, &hd/1) == create["after"] |> Map.keys() |> Enum.sort()
-    assert Enum.all?(cells, fn [_field, before, _after] -> before == "—" end)
-    assert ["name", "—", "Alder Creek Fund"] in cells
-  end
-
-  # User story:
-  # As the operator reading a deletion,
-  # I want it said as „gelöscht, mit allen Werten“, every value the record
-  # held folded beneath, and no link to a page that is gone,
-  # so that the page reads the operation and not a before/after comparison
-  # of a record that no longer exists (board 03; found while drawing 7).
-  #
-  # Acceptance criteria:
-  # - The operation reads „Gelöscht“, the change „gelöscht, mit allen
-  #   Werten“.
-  # - The fold lists every field of the stored before-image, each „Danach“
-  #   „—“, whatever the entry's after-image holds.
-  # - The entry is text, not a link.
-  test "a delete reads „gelöscht, mit allen Werten“", %{conn: conn} do
-    %{gone: gone} = write_some_history!()
-
-    [entry] =
-      api_entries(conn, %{
-        "resource_type" => "security",
-        "resource_id" => "#{gone.id}",
-        "operation" => "delete"
-      })
-
-    {:ok, view, _html} = live(conn, "/journal?locale=de")
-    row = "#journal-entry-#{entry["id"]}"
-
-    assert row_text(view, entry["id"]) =~ "Gelöscht"
-
-    assert change_lines(view, row) == ["gelöscht, mit allen Werten"]
-
-    assert has_element?(view, "#{row} .cell-name", "Wertpapier #{gone.id} · Brookfield Note")
-    refute has_element?(view, "#{row} .cell-name a[href^='/securities']")
-
-    cells =
-      view
-      |> element("#{row} details.journal-values")
-      |> render()
-      |> Floki.parse_fragment!()
-      |> Floki.find("tbody tr")
-      |> Enum.map(&row_cells/1)
-
-    assert Enum.map(cells, &hd/1) == entry["before"] |> Map.keys() |> Enum.sort()
-    assert Enum.all?(cells, fn [_field, _before, after_value] -> after_value == "—" end)
-    assert ["name", "Brookfield Note", "—"] in cells
   end
 
   # User story:
@@ -417,92 +347,33 @@ defmodule PortfolixirWeb.JournalLiveTest do
   # - At the API's maximum (1000) no further page exists: the page says so
   #   and that a filter reaches older entries.
   test "the page pages like the API", %{conn: conn} do
-    write_some_history!()
+    for _entry <- 1..3, do: entry!(%{})
 
     {:ok, view, _html} = live(conn, "/journal?locale=de&limit=2")
 
-    assert page_ids(view) == api_ids(conn, %{"limit" => "2"})
+    assert page_ids(view) == api_ids(%{"limit" => "2"})
 
-    assert view |> element("[data-role='journal-basis']") |> render() |> text() ==
+    assert basis(view) ==
              "Neueste zuerst · die neuesten 2 Einträge · ohne Was-wäre-wenn-Szenarien · Zeiten in UTC"
 
     view |> element("a[data-role='journal-more']", "Ältere Einträge zeigen") |> render_click()
     assert_patch(view, "/journal?limit=102")
 
-    assert page_ids(view) == api_ids(conn, %{"limit" => "102"})
+    assert page_ids(view) == api_ids(%{"limit" => "102"})
     refute has_element?(view, "[data-role='journal-more']")
 
-    # The API's maximum: 1001 synthetic entries, written as rows (inserts are
-    # what the append-only journal allows).
+    # The API's maximum, over entries written as rows (inserts are what the
+    # append-only journal allows).
+    row = %{actor_type: :system_job, operation: :create, resource_type: "setting"}
     now = DateTime.utc_now()
+    Repo.insert_all(Entry, for(_entry <- 1..1000, do: Map.put(row, :inserted_at, now)))
 
-    rows =
-      for n <- 1..1001 do
-        %{
-          actor_type: :system_job,
-          actor_label: "synthetic",
-          operation: :create,
-          resource_type: "setting",
-          resource_id: "page-#{n}",
-          after: %{"key" => "page-#{n}"},
-          inserted_at: now
-        }
-      end
+    html = conn |> get("/journal?locale=de&limit=1000") |> html_response(200)
+    assert length(Regex.scan(~r/<tr id="journal-entry-/, html)) == 1000
+    refute html =~ "journal-more\""
 
-    Repo.insert_all(Entry, rows)
-
-    {:ok, view, _html} = live(conn, "/journal?locale=de&limit=1000")
-    assert length(page_ids(view)) == 1000
-    refute has_element?(view, "[data-role='journal-more']")
-
-    assert has_element?(
-             view,
-             "[data-role='journal-at-max']",
+    assert html =~
              "Hier stehen die neuesten 1000, mehr fasst eine Seite nicht; ein Filter erreicht ältere Einträge."
-           )
-  end
-
-  # User story:
-  # As the operator looking for the journal,
-  # I want its entry in the sidebar's „Pflege“ group („Verwaltung“ until
-  # Sprint 31), after „Klassifizierungen“, where the other record-keeping
-  # pages are,
-  # so that the journal is one click from every page and does not claim to
-  # be about bookings only (board 03, pick Q6).
-  #
-  # Acceptance criteria:
-  # - #nav-journal links /journal, reads „Audit-Journal“ and is the last
-  #   link of the group, right after #nav-classifications.
-  # - On /journal it is the current entry and no other is.
-  test "the sidebar's „Pflege“ group ends with the journal", %{conn: conn} do
-    {:ok, view, _html} = live(conn, "/?locale=de")
-
-    assert has_element?(view, "#nav-journal[href='/journal']", "Audit-Journal")
-
-    group =
-      view
-      |> element("#app-sidebar .nav-group:has(#nav-journal)")
-      |> render()
-      |> Floki.parse_fragment!()
-
-    # Sprint 31 D7: the group is „Pflege“ since ADR-0022's amendment of
-    # 2026-11-21.
-    assert group |> Floki.find(".nav-group-head") |> Floki.text() |> String.trim() == "Pflege"
-
-    assert group
-           |> Floki.find("a.nav-link")
-           |> Enum.flat_map(&Floki.attribute(&1, "id"))
-           |> Enum.take(-2) ==
-             ["nav-classifications", "nav-journal"]
-
-    {:ok, view, _html} = live(conn, "/journal?locale=de")
-    assert has_element?(view, "#nav-journal.is-active[aria-current='page']")
-
-    assert [_one] =
-             view
-             |> render()
-             |> Floki.parse_document!()
-             |> Floki.find("#app-sidebar .nav-link.is-active")
   end
 
   # User story:
@@ -522,33 +393,22 @@ defmodule PortfolixirWeb.JournalLiveTest do
   test "under 560 px the entries are two-line rows", %{conn: conn} do
     %{cash: cash} = write_some_history!()
 
-    [entry | _] =
-      api_entries(conn, %{"resource_type" => "cash_account", "operation" => "update"})
+    [entry] = api_entries(cash, "cash_account", "update")
 
-    {:ok, view, _html} = live(conn, "/journal?locale=de")
+    doc = conn |> get("/journal?locale=de") |> html_response(200) |> document()
 
-    doc = view |> render() |> Floki.parse_document!()
+    assert ids(doc, "ul.phone-rows.journal-rows > li.phone-row[data-entry]") ==
+             ids(doc, "table.journal-table tbody tr[data-entry]")
 
-    phone_ids =
-      doc
-      |> Floki.find("ul.phone-rows.journal-rows > li.phone-row[data-entry]")
-      |> Enum.flat_map(&Floki.attribute(&1, "data-entry"))
-      |> Enum.map(&String.to_integer/1)
+    row = Floki.find(doc, "ul.journal-rows > li[data-entry='#{entry["id"]}']")
 
-    assert phone_ids == page_ids(view)
+    assert text(row, ".phone-row__name") =~
+             ~r/^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}:\d{2} · Geändert · Agent \( ?review seed ?\)$/
 
-    [row] = Floki.find(doc, "ul.journal-rows > li[data-entry='#{entry["id"]}']")
+    assert text(row, "a[href='/portfolios']") =~ "Verrechnungskonto #{cash.id}"
 
-    name =
-      row |> Floki.find(".phone-row__name") |> Floki.text() |> String.split() |> Enum.join(" ")
-
-    assert name =~ ~r/^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}:\d{2} · Geändert · Agent \(review seed\)$/
-
-    assert Floki.find(row, "a[href='/portfolios']") |> Floki.text() =~
-             "Verrechnungskonto #{cash.id}"
-
-    assert Floki.find(row, "a[href='/journal?resource_type=cash_account&resource_id=#{cash.id}']") !=
-             []
+    assert text(row, "a[href='/journal?resource_type=cash_account&resource_id=#{cash.id}']") ==
+             "Nur dieser Eintrag"
 
     assert Floki.find(row, ".journal-change__line") != []
     assert Floki.find(row, "details.journal-values") != []
@@ -561,18 +421,123 @@ defmodule PortfolixirWeb.JournalLiveTest do
     assert css =~ ~r/\.journal-rows \.phone-row\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\)/
   end
 
-  # -- helpers ------------------------------------------------------------------
+  # User story (ADR-0062 §8):
+  # As the operator reading the audit journal,
+  # I want a name an agent gave drawn as text,
+  # so that a name cannot turn into markup on my screen.
+  #
+  # Acceptance criteria:
+  # - A security created with markup in its name reads that name as text, and
+  #   no element the name spells is in the page.
+  # - A research note, whose image names its security by id alone, reads the
+  #   same name, looked up by the page.
+  test "a stored name is drawn as text, a note's its security's", %{conn: conn} do
+    name = ~s[<img src=x onerror="alert(1)"> Kurzfristig]
+    agent = Actor.api_token_rw("review seed")
+    {:ok, security} = Catalog.create_security(agent, %{name: name, currency_code: "EUR"})
 
-  defp row_cells(tr), do: tr |> Floki.find("td") |> Enum.map(&String.trim(Floki.text(&1)))
+    {:ok, note} =
+      Knowledge.append_note(agent, %{
+        security_id: security.id,
+        author: "agent",
+        kind: "evidence",
+        body: "A synthetic finding.",
+        source_quality: "primary",
+        as_of: ~D[2026-08-01]
+      })
 
-  defp api_entries(conn, params) do
-    conn
-    |> put_req_header("accept", "application/json")
-    |> put_req_header(elem(@auth, 0), elem(@auth, 1))
-    |> get("/api/v1/journal", params)
-    |> json_response(200)
-    |> Map.fetch!("data")
+    {:ok, view, html} = live(conn, "/journal?locale=de")
+
+    assert texts(view, "table.journal-table a[href='/securities/#{security.id}']") == [
+             "Research-Notiz #{note.id} · #{name}",
+             "Wertpapier #{security.id} · #{name}"
+           ]
+
+    refute html =~ "<img src=x"
+    refute has_element?(view, "img[src=x]")
   end
+
+  # The stored figures the next case books, and an ISO timestamp, whose
+  # seconds may read like one of them (#1593) and are no amount.
+  @figures ["123.45", "124.5", "17.5", "4.95", "1234.56"]
+  @timestamp ~r/\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?/
+
+  # User story (Sprint 26 P1, I22, FR-51):
+  # As the operator who switched the privacy mode on before sharing my
+  # screen,
+  # I want the audit journal to hide every stored amount, price and
+  # quantity as the bar, in its change lines and in „Gespeicherte Werte“,
+  # so that opening the journal shows no figure the rest of the app hides.
+  #
+  # Acceptance criteria:
+  # - With the mode on, a buy's price, quantity and fees and a deposit's
+  #   amount appear nowhere in the page's HTML, neither on the first render
+  #   nor on the connected one; the bar stands in their place and no
+  #   „••••“ is drawn as text.
+  # - An update's change line „price: … → …“ keeps its field name and
+  #   draws both values as the bar.
+  # - Ids, dates, kinds and ratios stay: the booking's date, the type
+  #   „buy“ and a prediction's probability 0.70 read as stored.
+  # - With the mode off, the same search finds every one of the figures.
+  test "the privacy mode hides stored amounts, prices and quantities", %{conn: conn} do
+    world = base_world(name: "Masked Journal")
+    deposit!(world, "1234.56", ~D[2026-01-02])
+    security = create_security!(name: "Synthetic Journal Fund")
+
+    buy =
+      buy!(world, security, quantity: "17.5", price: "123.45", fees: "4.95", date: ~D[2026-01-05])
+
+    {:ok, _changed} = Ledger.update_transaction(Actor.owner_ui(), buy, %{price: "124.5"})
+
+    {:ok, _prediction} =
+      Predictions.create_prediction(Actor.owner_ui(), %{
+        "security_id" => security.id,
+        "direction" => "outperform",
+        "probability" => "0.70",
+        "benchmark" => "rate:0",
+        "resolves_on" => Date.to_iso8601(Date.add(Clock.today(), 60))
+      })
+
+    masked = conn |> german() |> put_preference_cookie("portfolixir_privacy", "on")
+    static = masked |> get("/journal") |> html_response(200)
+    {:ok, view, _html} = live(masked, "/journal")
+
+    for html <- [static, render(view)] do
+      assert figures_in(html) == [], "the journal shows a figure with the privacy mode on"
+
+      # The page's own text; the layout's script names the stand-in text.
+      main = html |> document() |> Floki.find("main") |> Floki.raw_html()
+      assert main =~ ~r/class="?pf-mask/
+      refute main =~ "••••"
+      assert html =~ "2026-01-05"
+      assert html =~ ">buy<"
+      assert html =~ "0.70"
+    end
+
+    update_id =
+      Repo.one!(
+        from(e in Entry,
+          where:
+            e.resource_type == "transaction" and e.resource_id == ^to_string(buy.id) and
+              e.operation == :update,
+          select: e.id
+        )
+      )
+
+    line = view |> element("#journal-entry-#{update_id} .journal-change__line") |> render()
+    assert line =~ "price"
+    assert length(Regex.scan(~r/class="?pf-mask/, line)) == 2
+
+    plain = conn |> get("/journal") |> html_response(200)
+    assert figures_in(plain) == @figures
+  end
+
+  defp figures_in(html) do
+    text = String.replace(html, @timestamp, "")
+    Enum.filter(@figures, &String.contains?(text, &1))
+  end
+
+  # -- helpers ------------------------------------------------------------------
 
   # A short synthetic history: the operator creates two securities and a
   # cash account, the agent renames one security, deletes the other and
@@ -613,44 +578,55 @@ defmodule PortfolixirWeb.JournalLiveTest do
     %{kept: kept, gone: gone, cash: cash, deposit: deposit}
   end
 
-  defp api_ids(conn, params) do
-    conn
-    |> put_req_header("accept", "application/json")
-    |> put_req_header(elem(@auth, 0), elem(@auth, 1))
-    |> get("/api/v1/journal", params)
-    |> json_response(200)
-    |> Map.fetch!("data")
-    |> Enum.map(& &1["id"])
+  # One stored entry, past the writers.
+  defp entry!(fields) do
+    Repo.insert!(
+      struct!(
+        %Entry{actor_type: :owner_ui, operation: :create, resource_type: "setting"},
+        fields
+      )
+    )
   end
 
-  defp page_ids(view) do
-    view
-    |> render()
-    |> Floki.parse_document!()
-    |> Floki.find("table.journal-table tbody tr[data-entry]")
+  defp api_entries(%{id: id}, kind, operation) do
+    api_data("/api/v1/journal", %{
+      "resource_type" => kind,
+      "resource_id" => "#{id}",
+      "operation" => operation
+    })
+  end
+
+  defp api_ids(params), do: Enum.map(api_data("/api/v1/journal", params), & &1["id"])
+
+  defp page_ids(view), do: view |> document() |> ids("table.journal-table tbody tr[data-entry]")
+
+  defp ids(doc, selector) do
+    doc
+    |> Floki.find(selector)
     |> Enum.flat_map(&Floki.attribute(&1, "data-entry"))
     |> Enum.map(&String.to_integer/1)
   end
 
-  defp row_text(view, id), do: view |> element("#journal-entry-#{id}") |> render() |> text()
+  defp basis(view), do: text(view, "[data-role='journal-basis']")
+
+  defp row_text(view, id), do: view |> element("#journal-entry-#{id}") |> text()
 
   # The change lines as they read on screen; the arrow's spoken words
   # („geändert in“) are for a screen reader only.
   defp change_lines(view, row) do
     view
     |> element(row)
-    |> render()
-    |> Floki.parse_fragment!()
-    |> Floki.find(".journal-change__line")
-    |> Enum.map(fn line ->
-      line
-      |> Floki.filter_out(".visually-hidden")
-      |> Floki.text()
-      |> String.split()
-      |> Enum.join(" ")
-    end)
+    |> document()
+    |> Floki.filter_out(".visually-hidden")
+    |> texts(".journal-change__line", sep: "")
   end
 
-  defp text(html),
-    do: html |> Floki.parse_fragment!() |> Floki.text() |> String.split() |> Enum.join(" ")
+  # The fold of stored values, `[field, before, after]` per row.
+  defp folded(view, row) do
+    view
+    |> element("#{row} details.journal-values")
+    |> document()
+    |> Floki.find("tbody tr")
+    |> Enum.map(&texts(&1, "td"))
+  end
 end
