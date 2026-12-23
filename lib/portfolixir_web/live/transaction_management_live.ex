@@ -992,12 +992,14 @@ defmodule PortfolixirWeb.TransactionManagementLive do
       |> put_portfolio_from_depot(socket.assigns.securities_accounts)
       |> maybe_put_currency(currency)
 
+    pair = settlement_pair(params, socket.assigns)
+    params = SettlementForm.in_account_currency(params, pair)
+
     # #869: the figures are read by the one decimal-input rule; the form keeps
     # them exactly as typed, so a refusal never rewrites "2,5" into "2.5".
     # #395: a cross-currency trade is booked in the security's currency with
     # its settlement; a missing settlement amount is named on its field.
     with {:figures, {:ok, figures}} <- {:figures, DecimalInput.cast(params, @decimal_fields)},
-         pair = settlement_pair(params, socket.assigns),
          {:ok, prepared} <- SettlementForm.prepare(figures, pair) do
       prepared = keep_stated_cash(prepared, figures, cash_field(params, pair, socket.assigns))
       save_booking(socket, params, book_trade(socket.assigns.editing_id, prepared))

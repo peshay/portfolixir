@@ -1533,6 +1533,16 @@ describe("Portfolixir MCP tools", () => {
     assert.match(update?.description ?? "", /On a trade with gross_amount, no cross-currency settlement_amount, a patch/);
   });
 
+  // User story (ADR-0015):
+  // As the operating LLM agent moving a trade to a depot whose cash account is
+  // in another currency,
+  // I want the update tool to say that it restates the stored amounts,
+  // so that I send them with the first patch.
+  it("says on portfolixir.transactions.update that a move to another currency restates the amounts", () => {
+    const update = listTools().find((tool) => tool.name === "portfolixir.transactions.update");
+    assert.match(update?.description ?? "", /A patch onto an account in another currency restates its amounts \(else 422\)/);
+  });
+
   // User story:
   // As the operating LLM agent holding an external broker position list,
   // I want a read-only reconcile tool whose description steers me toward

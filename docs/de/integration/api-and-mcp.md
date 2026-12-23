@@ -3509,6 +3509,16 @@ Beispiel-Payloads für Konten:
   depot“). Ein Depot eines anderen Portfolios braucht dessen `portfolio_id`
   daneben, sonst antwortet die Änderung mit 422 auf
   `errors.securities_account_id` („must belong to the selected portfolio“).
+  Eine Änderung, die eine Buchung auf ein Verrechnungskonto in einer anderen
+  Währung umzieht, über ihr Depot oder über `cash_account_id`, gibt jeden
+  Betrag neu an, den die Zeile in der Währung des alten Kontos speichert
+  (ADR-0015): `gross_amount`, `settlement_amount`, `settlement_fx_rate`,
+  `fees` und `taxes`, und auch den `price`, wenn sich der `currency_code`
+  ändert, in dem sie gebucht war, `null` für einen, den sie nicht mehr hat.
+  Jeder fehlende antwortet mit 422 auf seinem Feld („is stored in EUR: state
+  it in GBP“), und nichts wird gespeichert; kein Kurs rechnet einen
+  gespeicherten Betrag um. Eine Zahl von `"0"` braucht keine Angabe, und eine
+  Umbuchung trägt einen Betrag in der Währung, die die Änderung nennt.
   Bleibt das Depot, wie es gespeichert ist, bleibt auch das Verrechnungskonto,
   selbst wo ein Import das Depot mit einem anderen verbunden hat. Eine
   Änderung, die eine andere Buchungsart zu einem Kauf oder Verkauf macht,

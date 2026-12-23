@@ -2,7 +2,15 @@ defmodule PortfolixirWeb.ApiV1Test do
   use PortfolixirWeb.ConnCase
 
   import Portfolixir.WorldFixtures,
-    only: [add_depot: 2, base_world: 1, buy!: 3, create_security!: 1, deposit!: 3, sell!: 3]
+    only: [
+      add_depot: 2,
+      base_world: 1,
+      buy!: 3,
+      create_security!: 1,
+      cross_trade!: 3,
+      deposit!: 3,
+      sell!: 3
+    ]
 
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.Quotes
@@ -1539,6 +1547,152 @@ defmodule PortfolixirWeb.ApiV1Test do
       end
 
       assert cash_balances(conn, [world.cash, two.cash]) == ["500", "400"]
+    end
+  end
+
+  # User story (docs/integration/api-and-mcp.md, `PATCH /api/v1/transactions/:id`;
+  # ADR-0015: a settlement amount is in the cash account's currency):
+  # As the agent moving a USD trade from my EUR account's depot to my GBP
+  # account's,
+  # I want the PATCH refused until it states the amounts in GBP,
+  # so that the 750 euros the broker settled never become 750 pounds.
+  #
+  # Acceptance criteria:
+  # - A buy of 10 at 81.00 USD, settled 750.00 EUR with fees of 5.00, moved by
+  #   its depot or by its cash account alone, answers 422 on each amount it
+  #   stores in EUR, naming both currencies; the row and the balances stay.
+  # - A trade of the USD security booked in EUR is refused on its currency
+  #   first; called GBP by the PATCH, it owes its price too. The cash of a EUR
+  #   security's buy is no different.
+  # - With the amounts stated, the same number included, the trade moves and
+  #   the GBP account pays them.
+  # - A move between two EUR accounts states nothing.
+  describe "a PATCH that moves a trade to a cash account in another currency" do
+    setup do
+      world = base_world(name: "FX Move", cash_name: "FXM EUR", depot_name: "FXM EUR Depot")
+      usd = create_security!(name: "FX Move Inc.", ticker: "FXM", currency: "USD")
+      eur = create_security!(name: "FX Move AG", ticker: "FXA", currency: "EUR")
+
+      gbp =
+        add_depot(world.portfolio,
+          cash_name: "FXM GBP",
+          depot_name: "FXM GBP Depot",
+          cash_currency: "GBP"
+        )
+
+      trade =
+        cross_trade!(world, usd,
+          quantity: "10",
+          price: "81",
+          settled: "750",
+          fees: "5",
+          gross: "755",
+          date: ~D[2026-01-07]
+        )
+
+      %{world: world, usd: usd, eur: eur, gbp: gbp, trade: trade}
+    end
+
+    @restate "is stored in EUR: state it in GBP"
+
+    defp refused_fields(conn, id, attrs) do
+      %{"errors" => errors} = conn |> patch_transaction(id, attrs) |> json_response(422)
+      assert errors |> Map.values() |> Enum.uniq() == [[@restate]]
+      errors |> Map.keys() |> Enum.sort()
+    end
+
+    test "names each amount to state and stores nothing",
+         %{conn: conn, world: world, usd: usd, eur: eur, gbp: gbp, trade: trade} do
+      stored = Ledger.get_transaction(trade.id)
+      amounts = ["fees", "gross_amount", "settlement_amount", "settlement_fx_rate"]
+
+      for move <- [
+            %{"securities_account_id" => gbp.depot.id},
+            %{"cash_account_id" => gbp.cash.id}
+          ] do
+        assert refused_fields(conn, trade.id, move) == amounts
+
+        assert refused_fields(conn, trade.id, Map.put(move, "gross_amount", "640")) ==
+                 amounts -- ["gross_amount"]
+      end
+
+      all_but_fees = %{
+        "securities_account_id" => gbp.depot.id,
+        "security_amount" => "810",
+        "settlement_amount" => "640",
+        "gross_amount" => "645"
+      }
+
+      assert refused_fields(conn, trade.id, all_but_fees) == ["fees"]
+      assert Ledger.get_transaction(trade.id) == stored
+
+      booked_in_eur = fn security, legs ->
+        {:ok, tx} =
+          Ledger.create_transaction(
+            Portfolixir.Actor.owner_ui(),
+            Map.merge(
+              %{
+                portfolio_id: world.portfolio.id,
+                securities_account_id: world.depot.id,
+                security_id: security.id,
+                type: "buy",
+                date: ~D[2026-01-08],
+                quantity: "10",
+                price: "75",
+                currency_code: "EUR",
+                gross_amount: "750"
+              },
+              legs
+            )
+          )
+
+        tx
+      end
+
+      imported = booked_in_eur.(usd, %{settlement_amount: "750", security_amount: "810"})
+      move = %{"securities_account_id" => gbp.depot.id}
+
+      assert %{"errors" => %{"currency_code" => [_neither_currency]} = errors} =
+               conn |> patch_transaction(imported.id, move) |> json_response(422)
+
+      assert map_size(errors) == 1
+      move = Map.put(move, "currency_code", "GBP")
+
+      assert refused_fields(conn, imported.id, move) ==
+               ["gross_amount", "price", "settlement_amount", "settlement_fx_rate"]
+
+      plain = booked_in_eur.(eur, %{})
+      move = %{"securities_account_id" => gbp.depot.id, "settlement_fx_rate" => "0.85"}
+      assert refused_fields(conn, plain.id, move) == ["gross_amount"]
+
+      assert cash_balances(conn, [world.cash, gbp.cash]) == ["-2255", "0"]
+    end
+
+    test "books the amounts it states, and none is owed within one currency",
+         %{conn: conn, world: world, gbp: gbp, trade: trade} do
+      euro = add_depot(world.portfolio, cash_name: "FXM EUR 2", depot_name: "FXM EUR Depot 2")
+
+      assert %{"data" => %{"gross_amount" => "755", "settlement_amount" => "750"}} =
+               conn
+               |> patch_transaction(trade.id, %{"securities_account_id" => euro.depot.id})
+               |> json_response(200)
+
+      assert cash_balances(conn, [world.cash, euro.cash, gbp.cash]) == ["0", "-755", "0"]
+
+      assert %{"data" => moved} =
+               conn
+               |> patch_transaction(trade.id, %{
+                 "securities_account_id" => gbp.depot.id,
+                 "security_amount" => "810",
+                 "settlement_amount" => "640",
+                 "fees" => "5",
+                 "gross_amount" => "645"
+               })
+               |> json_response(200)
+
+      assert moved["cash_account_id"] == gbp.cash.id
+      assert moved["settlement_fx_rate"] == "0.790123"
+      assert cash_balances(conn, [world.cash, euro.cash, gbp.cash]) == ["0", "0", "-645"]
     end
   end
 

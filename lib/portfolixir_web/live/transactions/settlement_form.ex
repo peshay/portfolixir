@@ -19,7 +19,11 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
       own arithmetic (`Ledger.SettlementGuard.expected_cash/4`: plus fees and
       taxes on a buy, less them on a sell), so the form cannot produce a
       booking the guard refuses. The rate itself is not sent: the ledger
-      derives it from the two amounts (the broker's actual rate, ADR-0015).
+      derives it from the two amounts (the broker's actual rate, ADR-0015);
+    * a depot whose account is in another currency empties both figures and
+      suggests them anew: an amount typed or stored in euros is no amount in
+      pounds (`in_account_currency/2`, also run on a save sent before the
+      page answered the change).
 
   Fees and taxes are in the account currency, the currency of the cash leg
   they are part of.
@@ -51,7 +55,13 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
   alias PortfolixirWeb.Format
 
   @trade_types ["buy", "sell"]
-  @fields ["settlement_amount", "settlement_fx_rate", "settlement_source", "settlement_mode"]
+  @fields [
+    "settlement_amount",
+    "settlement_fx_rate",
+    "settlement_source",
+    "settlement_mode",
+    "settlement_currency"
+  ]
   @reprefill_targets ["security_id", "securities_account_id", "date", "type"]
   @trade_fields ["quantity", "price"]
   @typed_sources ["amount", "rate"]
@@ -82,6 +92,21 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
   defp find_by_id(_list, _id), do: nil
 
   @doc """
+  The form with its settlement emptied where the fields that sent it asked
+  for another currency than the pair's account (`settlement_currency`, the
+  fieldset's hidden field); any other form as it is.
+  """
+  @spec in_account_currency(map(), map() | nil) :: map()
+  def in_account_currency(%{"settlement_currency" => asked} = params, %{account: account})
+      when asked != account do
+    params
+    |> Map.drop(["settlement_source", "settlement_currency"])
+    |> Map.merge(%{"settlement_amount" => "", "settlement_fx_rate" => ""})
+  end
+
+  def in_account_currency(params, _pair), do: params
+
+  @doc """
   The form's derivation on a change event. `target` is the field the
   operator just edited (the event's `_target`).
   """
@@ -98,6 +123,7 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
   # amount follow it; nothing else re-derives a typed figure. Only a
   # suggestion (the stored rate) is refreshed when the pair or date changes.
   def derive(params, target, pair) do
+    params = in_account_currency(params, pair)
     security_amount = security_amount(params)
     amount = decimal(params["settlement_amount"])
     rate = decimal(params["settlement_fx_rate"])
@@ -439,6 +465,7 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
         </span>
       </legend>
       <input type="hidden" name="transaction[settlement_source]" value={@form["settlement_source"]} />
+      <input type="hidden" name="transaction[settlement_currency]" value={@pair.account} />
       <div class="form-grid">
         <label>
           <span><%= gettext("Settlement amount (%{account})", account: @pair.account) %></span>

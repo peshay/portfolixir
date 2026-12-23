@@ -394,3 +394,6 @@ msgstr "ist keine Größe, die diese Widget-Art kennt: die Größen sind die Fam
 
 msgid "does not exist"
 msgstr "existiert nicht"
+
+msgid "is stored in %{stored_currency}: state it in %{currency}"
+msgstr "ist in %{stored_currency} gespeichert: in %{currency} angeben"

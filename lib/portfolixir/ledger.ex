@@ -2236,6 +2236,10 @@ defmodule Portfolixir.Ledger do
   changeset error. While a stored trade's depot stays, so does its account,
   whichever it is: an import may pair the two differently.
 
+  A booking moved onto a cash account in another currency states anew each
+  amount it stores in the old one's (`StatedCash.validate_new_currency/2`):
+  nothing is converted, and nothing is kept as an amount of the new currency.
+
   An edit that moves the booking onto another cash account locks that
   account before the booking's row, in the cash merge's order (#1214). An
   update PostgreSQL aborts in a lock cycle all the same (40P01), or whose
@@ -2320,6 +2324,8 @@ defmodule Portfolixir.Ledger do
       |> StatedCash.validate(attrs)
       |> keep_split_facts()
       |> validate_cash_account_currency()
+      # ADR-0015: a stored amount never changes its currency unsaid.
+      |> StatedCash.validate_new_currency(attrs)
     end)
     |> Journal.record(actor,
       resource_type: "transaction",

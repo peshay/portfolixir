@@ -402,3 +402,6 @@ msgstr ""
 
 msgid "does not exist"
 msgstr ""
+
+msgid "is stored in %{stored_currency}: state it in %{currency}"
+msgstr ""

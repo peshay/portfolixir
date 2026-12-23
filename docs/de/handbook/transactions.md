@@ -524,7 +524,11 @@ keines von beiden. Beide sind aus den gespeicherten Wechselkursen
 am oder vor dem Buchungstag vorbelegt und sagen das — ein Vorschlag, die
 Abrechnung des Brokers gilt; ohne gespeicherten Kurs sagt der Block auch das und
 wartet auf den Betrag der Abrechnung. Der Preis wird in der Wertpapierwährung
-eingegeben, Gebühren und Steuern in der Kontowährung. Gespeichert ist die
+eingegeben, Gebühren und Steuern in der Kontowährung. Wer ein Depot mit einem
+Konto in anderer Währung wählt, dem leert das Formular die Abrechnung und
+schlägt sie in dieser Währung neu vor, denn ein in Euro abgerechneter Betrag ist
+keiner in Pfund; Gebühren und Steuern bleiben, wie sie eingetragen sind, und
+sind an der Abrechnung des Brokers zu prüfen. Gespeichert ist die
 Buchung in der Wertpapierwährung, und ihr Geldbetrag wird aus Abrechnung,
 Gebühren und Steuern berechnet — das Formular erzeugt also nie eine Buchung, die
 die folgende Regel ablehnt. Ein Handel ohne Wert (eine Gratiszuteilung zum Preis

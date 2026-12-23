@@ -73,6 +73,13 @@ defmodule Portfolixir.Ledger.StatedCash do
   (ADR-0015, amendment of 2026-11-01) follows this rule in the currency it
   is stored in; no exchange rate enters the relation.
 
+  **A cash account in another currency** (ADR-0015: the settlement amount,
+  the cash, the fees and the taxes are in the cash account's currency). An
+  update that moves a booking onto one states each of these it stores anew,
+  or it is refused on every one it leaves out (`validate_new_currency/2`):
+  no rate converts a stored amount, and kept it would be read as that many
+  units of the new account's currency.
+
   **Risk tier (ADR-0036):** how a stored booking is corrected. Nothing here
   rewrites a stored row; `report/0` is read-only.
   """
@@ -94,6 +101,16 @@ defmodule Portfolixir.Ledger.StatedCash do
   @required_message "is required when quantity, price, fees, taxes or buy/sell change on a " <>
                       "booking that stores its cash"
   @mismatch_message "does not match quantity × price, fees and taxes — expected %{expected}"
+  @restate_message "is stored in %{stored_currency}: state it in %{currency}"
+
+  # What a booking stores in its cash account's currency (ADR-0015).
+  @account_currency_fields [
+    :gross_amount,
+    :settlement_amount,
+    :settlement_fx_rate,
+    :fees,
+    :taxes
+  ]
 
   @doc "The four fields whose change requires the cash to be stated."
   @spec figure_fields() :: [atom()]
@@ -254,13 +271,13 @@ defmodule Portfolixir.Ledger.StatedCash do
       retyped?(stored, changeset) ->
         if settled_in_account_currency?(changeset),
           do: check_kept(changeset),
-          else: check_stated(changeset, stated?(attrs))
+          else: check_stated(changeset, stated?(attrs, :gross_amount))
 
       not (applies?(stored) and covered?(changeset)) ->
         changeset
 
       triggered?(changeset) ->
-        check(changeset, stated?(attrs))
+        check(changeset, stated?(attrs, :gross_amount))
 
       cleared?(changeset) ->
         add_error(changeset, :gross_amount, "can't be blank", validation: :required)
@@ -360,8 +377,8 @@ defmodule Portfolixir.Ledger.StatedCash do
       (changed?(changeset, :gross_amount) and not is_nil(get_field(changeset, :gross_amount)))
   end
 
-  defp stated?(attrs),
-    do: Map.has_key?(attrs, :gross_amount) or Map.has_key?(attrs, "gross_amount")
+  defp stated?(attrs, field),
+    do: Map.has_key?(attrs, field) or Map.has_key?(attrs, Atom.to_string(field))
 
   defp check(changeset, stated?) do
     cash = get_field(changeset, :gross_amount)
@@ -400,6 +417,87 @@ defmodule Portfolixir.Ledger.StatedCash do
         validation: :stated_cash
       )
     end
+  end
+
+  @doc """
+  The step of an update that moves a booking to a cash account in another
+  currency: refuses each amount the row stores in the old account's currency
+  (`@account_currency_fields`, and the price of a trade that was booked in it
+  and is no longer) that `attrs` do not state, a stated null included, on the
+  field and naming both currencies. A figure of 0 is 0 in every currency.
+
+  The comparison of the cash with the settlement or the figures gives way to
+  it: with an amount left out it compared two currencies. A cash transfer is
+  left to its own check (#1490): it moves one amount in the currency the
+  update names, between two accounts of that currency. A booking currency
+  already refused is said alone, since the price's follows it.
+  """
+  @spec validate_new_currency(Ecto.Changeset.t(), map()) :: Ecto.Changeset.t()
+  def validate_new_currency(%Ecto.Changeset{data: %Transaction{} = stored} = changeset, attrs)
+      when is_map(attrs) do
+    with true <- changed?(changeset, :cash_account_id),
+         false <- get_field(changeset, :type) == "cash_transfer",
+         nil <- changeset.errors[:currency_code],
+         {from, to} when from != to <- account_currencies(stored, changeset),
+         [_ | _] = left_out <- left_out(stored, changeset, attrs, from) do
+      Enum.reduce(left_out, without_comparison(changeset, left_out), fn field, acc ->
+        currency = if field == :price, do: get_field(changeset, :currency_code), else: to
+        refuse_kept(acc, field, stored_currency: from, currency: currency)
+      end)
+    else
+      _nothing_left_out -> changeset
+    end
+  end
+
+  # The currencies of the stored and the new cash account; `nil` where one
+  # of them is missing.
+  defp account_currencies(stored, changeset) do
+    ids = [stored.cash_account_id, get_field(changeset, :cash_account_id)]
+
+    if Enum.all?(ids, &is_integer/1) do
+      currencies =
+        from(c in CashAccount, where: c.id in ^ids, select: {c.id, c.currency_code})
+        |> Repo.all()
+        |> Map.new()
+
+      with [from, to] when is_binary(from) and is_binary(to) <-
+             Enum.map(ids, &Map.get(currencies, &1)),
+           do: {from, to}
+    end
+  end
+
+  defp left_out(stored, changeset, attrs, from) do
+    price =
+      if stored.currency_code == from and changed?(changeset, :currency_code),
+        do: [:price],
+        else: []
+
+    Enum.filter(@account_currency_fields ++ price, fn field ->
+      amount?(Map.fetch!(stored, field)) and not stated?(attrs, field)
+    end)
+  end
+
+  defp amount?(%Decimal{} = amount), do: not Decimal.equal?(amount, 0)
+  defp amount?(nil), do: false
+
+  defp without_comparison(changeset, left_out) do
+    if Enum.any?([:gross_amount, :settlement_amount], &(&1 in left_out)) do
+      errors =
+        Enum.reject(changeset.errors, fn {_field, {_message, opts}} ->
+          opts[:validation] in [:settlement_guard, :stated_cash]
+        end)
+
+      %{changeset | errors: errors}
+    else
+      changeset
+    end
+  end
+
+  defp refuse_kept(changeset, field, currencies) do
+    if changeset.errors[field],
+      do: changeset,
+      else:
+        add_error(changeset, field, @restate_message, [validation: :stated_cash] ++ currencies)
   end
 
   @doc """

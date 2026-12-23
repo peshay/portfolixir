@@ -3201,7 +3201,15 @@ Example account payloads:
   ("must match the selected depot"). A depot of another portfolio needs its
   `portfolio_id` beside it, or the update answers 422 on
   `errors.securities_account_id` ("must belong to the selected portfolio").
-  While the depot stays as stored, so does the cash account, also where an
+  An update that moves a booking to a cash account in another currency, by its
+  depot or by `cash_account_id`, states anew every amount the row stores in
+  the old account's currency (ADR-0015): `gross_amount`, `settlement_amount`,
+  `settlement_fx_rate`, `fees` and `taxes`, and the `price` too when the
+  `currency_code` it was booked in changes with it, `null` for one the booking
+  no longer has. Each one left out answers 422 on its field ("is stored in
+  EUR: state it in GBP") and nothing is saved; no rate converts a stored
+  amount. A figure of `"0"` need not be stated, and a cash transfer carries
+  one amount in the currency the update names. While the depot stays as stored, so does the cash account, also where an
   import paired the depot with another one. An update that turns another kind
   into a buy or a sell books it as a new one too, its depot changed or not: a
   dividend credited to another account leaves it for the depot's. An imported

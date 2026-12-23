@@ -471,6 +471,9 @@ the amount; a note, a fee or a date changes neither. Both are prefilled from the
 booking date and say so — a suggestion, the broker statement wins; with no
 stored rate the block says that too and waits for the statement's figure. The
 price is entered in the security's currency, fees and taxes in the account's.
+Choosing a depot whose account is in another currency empties the settlement
+and suggests it in that currency, since an amount settled in euros is none in
+pounds; the fees and taxes stay as typed, so check them against the statement.
 Saved, the booking is in the security's currency, and its cash amount is
 computed from the settlement, fees and taxes, so the form never produces a
 booking the rule below refuses. A trade worth nothing (a free allotment at

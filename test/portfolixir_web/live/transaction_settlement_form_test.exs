@@ -3,7 +3,8 @@ defmodule PortfolixirWeb.TransactionSettlementFormTest do
 
   import Phoenix.LiveViewTest
 
-  import Portfolixir.WorldFixtures, only: [base_world: 1, create_security!: 1]
+  import Portfolixir.WorldFixtures,
+    only: [add_depot: 2, base_world: 1, create_security!: 1, cross_trade!: 3]
 
   alias Portfolixir.Fx
   alias Portfolixir.Ledger
@@ -432,6 +433,100 @@ defmodule PortfolixirWeb.TransactionSettlementFormTest do
     assert has_element?(view, "#settlement-fieldset")
     assert input_value(view, "settlement_amount") == "1818.18"
     assert input_value(view, "settlement_fx_rate") == "0.90909"
+  end
+
+  # User story (docs/handbook/transactions.md, "Correcting a booking"; ADR-0015:
+  # the settlement amount is in the cash account's currency):
+  # As the operator moving a USD buy from my EUR depot to my GBP depot,
+  # I want the drawer to ask for the settlement in GBP,
+  # so that the 1,818.18 euros it was settled in are never saved as pounds.
+  #
+  # Acceptance criteria:
+  # - The GBP depot chosen, the amount and the rate stored in EUR leave the
+  #   fields: without a stored GBP rate they are empty and a save is refused
+  #   on the amount, with one they are its suggestion, 1,545.45.
+  # - A save sent before the page has answered the change of the depot is
+  #   refused the same way. Nothing is stored either time.
+  # - The amount typed in GBP is saved and the GBP account pays it.
+  # - A second EUR depot keeps the amount as stored.
+  test "a depot in another currency asks for the settlement in it",
+       %{conn: conn, world: w, usd: usd} do
+    gbp = add_depot(w.portfolio, cash_name: "SF GBP", depot_name: "SF 2", cash_currency: "GBP")
+    euro = add_depot(w.portfolio, cash_name: "SF EUR 2", depot_name: "SF 3")
+
+    tx =
+      cross_trade!(w, usd,
+        quantity: "10",
+        price: "200",
+        settled: "1818.18",
+        gross: "1818.18",
+        date: ~D[2026-04-01]
+      )
+
+    stored = Repo.get!(Transaction, tx.id)
+
+    to_depot = fn view, depot, fields ->
+      depot = %{"securities_account_id" => to_string(depot.id)}
+      form(view, "#transaction-form", %{"transaction" => Map.merge(depot, fields)})
+    end
+
+    choose = fn view, depot ->
+      view
+      |> to_depot.(depot, %{})
+      |> render_change(%{"_target" => ["transaction", "securities_account_id"]})
+    end
+
+    edit = fn ->
+      {:ok, view, _html} = live(conn, "/transactions")
+      render_click(view, "edit_transaction", %{"id" => to_string(tx.id)})
+      view
+    end
+
+    view = edit.()
+    choose.(view, gbp.depot)
+
+    assert has_element?(view, "#settlement-fieldset legend", "Settlement in GBP")
+    assert input_value(view, "settlement_amount") in [nil, ""]
+    assert input_value(view, "settlement_fx_rate") in [nil, ""]
+
+    for unanswered <- [view, edit.()] do
+      unanswered |> to_depot.(gbp.depot, %{}) |> render_submit()
+      assert has_element?(unanswered, "#tx-error-settlement_amount")
+      assert Repo.get!(Transaction, tx.id) == stored
+    end
+
+    {:ok, _} =
+      Fx.upsert_many([
+        %{
+          base_currency: "EUR",
+          quote_currency: "GBP",
+          date: ~D[2026-04-01],
+          rate: "0.85",
+          source: "manual"
+        }
+      ])
+
+    view = edit.()
+    choose.(view, gbp.depot)
+    assert input_value(view, "settlement_amount") == "1545.45"
+    assert has_element?(view, "#settlement-help", "Rate suggested from the stored exchange rates")
+
+    view = edit.()
+    choose.(view, euro.depot)
+    assert input_value(view, "settlement_amount") == "1818.18"
+
+    choose.(view, gbp.depot)
+
+    view
+    |> to_depot.(gbp.depot, %{"settlement_amount" => "1540.00"})
+    |> render_submit()
+
+    refute has_element?(view, "#booking-drawer")
+    saved = Repo.get!(Transaction, tx.id)
+    assert saved.cash_account_id == gbp.cash.id
+    assert Decimal.equal?(saved.settlement_amount, Decimal.new("1540.00"))
+    assert Decimal.equal?(saved.gross_amount, Decimal.new("1540.00"))
+    assert Decimal.equal?(saved.settlement_fx_rate, Decimal.new("0.77"))
   end
 
   # User story (#395, the importer's account-currency form):
