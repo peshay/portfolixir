@@ -35,9 +35,18 @@ defmodule PortfolixirWeb.ReviewSeedBoard do
   @doc "Loads the review seed into the test's sandbox, silently."
   @spec load_seed!() :: :ok
   def load_seed! do
+    seed_output!()
+    :ok
+  end
+
+  @doc "Loads the review seed into the test's sandbox and answers what it printed."
+  @spec seed_output!() :: String.t()
+  def seed_output! do
     {_day, time} = :calendar.local_time()
     time |> wait_for_the_day() |> Process.sleep()
 
+    # The seed defines a module; a second run redefines it, as a second
+    # `mix run` would in a fresh VM without the warning.
     conflicts = Code.get_compiler_option(:ignore_module_conflict)
     Code.put_compiler_option(:ignore_module_conflict, true)
 
@@ -46,8 +55,6 @@ defmodule PortfolixirWeb.ReviewSeedBoard do
     after
       Code.put_compiler_option(:ignore_module_conflict, conflicts)
     end
-
-    :ok
   end
 
   @doc "The milliseconds `load_seed!/0` waits at `time`, the host's: 0 but in a day's last seconds."

@@ -1,13 +1,17 @@
 defmodule Portfolixir.ReviewSeedTest do
   # The review seed (priv/demo/finding_surfaces_seed.exs), run as the README
-  # runs it, twice, on the test database. Synchronous: it writes names that
-  # are unique instance-wide (views, buckets, classifications), which async
-  # modules write too. It makes no outbound call: the test configuration
-  # keeps logo discovery and the quote and FX sync off, as the seed demands.
-  use Portfolixir.DataCase, async: false
+  # runs it. Synchronous: it writes names that are unique instance-wide
+  # (views, buckets, classifications), which async modules write too. It makes
+  # no outbound call: the test configuration keeps logo discovery and the
+  # quote and FX sync off, as the seed demands.
+  #
+  # The seed runs once, before the first case, on one sandboxed connection the
+  # whole module shares. Every case reads what that first run left, and a
+  # case that writes undoes it.
+  use ExUnit.Case, async: false
 
   import Ecto.Query
-  import ExUnit.CaptureIO
+  import Portfolixir.DatabaseProbe, only: [fingerprint: 0]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog.DataQuality
@@ -15,6 +19,7 @@ defmodule Portfolixir.ReviewSeedTest do
   alias Portfolixir.Catalog.Security
   alias Portfolixir.Classifications
   alias Portfolixir.Crashes
+  alias Portfolixir.DataCase
   alias Portfolixir.Imports
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Transaction
@@ -26,40 +31,72 @@ defmodule Portfolixir.ReviewSeedTest do
   alias Portfolixir.Portfolios.Performance.SaleHindsight
   alias Portfolixir.Portfolios.PolicyRule
   alias Portfolixir.Portfolios.PolicyRules
-  alias Portfolixir.Portfolios.Portfolio
   alias Portfolixir.Portfolios.RealizedGains
   alias Portfolixir.Portfolios.Targets
+  alias Portfolixir.Repo
   alias Portfolixir.Settings
   alias Portfolixir.Tax
-  alias Portfolixir.Tax.StatementSnapshot
+  alias PortfolixirWeb.ReviewSeedBoard
 
   @seed "priv/demo/finding_surfaces_seed.exs"
+
+  setup_all tags do
+    DataCase.setup_sandbox(tags)
+    %{printed: ReviewSeedBoard.seed_output!()}
+  end
 
   # User story (#1126):
   # As the reviewer re-running the review seed on a seeded database, after
   # a migration, as its header advises,
-  # I want the second run to leave the quotes alone,
+  # I want the second run to leave the database as it is,
   # so that the screenshots and walkthroughs show the figures a fresh
   # database shows.
   #
   # Acceptance criteria:
-  # - A second run writes no quote: every security's quotes, date and
-  #   close, are those of the first run, also for the securities the
-  #   seed's later steps create after its quote step ran.
-  # - It adds no security and no booking either, as the README says.
-  test "a second run of the review seed leaves the quotes alone" do
-    seed!()
-    first = quotes()
-    rows = row_counts()
-    assert first != []
+  # - A second run leaves every table saying what it said: every quote, date
+  #   and close, is that of the first run, also for the securities the seed's
+  #   later steps create after its quote step ran; no security, booking,
+  #   account, rule, statement or plan version is added, no choice changed.
+  # - It may write a row again as it is, so ids and times are not compared,
+  #   and the journal and the data versions record that it ran.
+  test "a second run of the review seed adds and changes nothing" do
+    first = contents()
+    # There is something to leave alone.
+    assert Repo.exists?(Quote) and Repo.exists?(Transaction)
 
-    seed!()
-    second = quotes()
+    # Undone afterwards: what only the second run gets right would otherwise
+    # be read as the first run's by the cases after this one.
+    savepoint!("SAVEPOINT first_run")
 
-    assert row_counts() == rows
-    # Written by the second run: none; changed or removed by it: none.
-    assert {length(second -- first), length(first -- second)} == {0, 0}
+    second =
+      try do
+        ReviewSeedBoard.load_seed!()
+        contents()
+      after
+        savepoint!("ROLLBACK TO SAVEPOINT first_run")
+      end
+
+    assert for({table, rows} <- second, rows != first[table], do: table) == []
   end
+
+  # Each table's rows without what every write stamps anew, as one digest.
+  defp contents do
+    for table <- Map.keys(fingerprint()) -- ~w(audit_journal derived_data_version_events),
+        into: %{} do
+      %{rows: [[digest]]} =
+        Repo.query!("""
+        SELECT md5(string_agg(said, '|' ORDER BY said))
+        FROM (SELECT (to_jsonb(t) - '{id,inserted_at,updated_at}'::text[])::text AS said
+              FROM "#{table}" t) rows
+        """)
+
+      {table, digest}
+    end
+  end
+
+  # The sandbox puts a savepoint of its own around every statement, which
+  # would end this one with it.
+  defp savepoint!(statement), do: Repo.query!(statement, [], sandbox_subtransaction: false)
 
   # User story (#1127, Sprint 20 γ closing act, the correctness hunter):
   # As the reviewer walking the review instance's data-quality surfaces,
@@ -75,8 +112,6 @@ defmodule Portfolixir.ReviewSeedTest do
   #   class and no longer says the delivered position has none; the seed's
   #   step 2 says the same.
   test "the README names the held security that stores no asset class" do
-    seed!()
-
     assert stored_class("Placeholder Anleihe 2031 3,25%") == "bond"
     assert stored_class("Ostsee Logistik 4,10% 2028/2033") == nil
 
@@ -109,10 +144,7 @@ defmodule Portfolixir.ReviewSeedTest do
   #   excluded from the Demo Depot's income and named with its security.
   # - K09: a split of a security held in two portfolios booked one row in
   #   each and scaled both holdings.
-  # - A second run adds no rule, statement, portfolio, security or booking
-  #   (the first test pins the securities and the bookings).
   test "the review seed carries the Sprint 21 security shapes (D-12)" do
-    seed!()
     demo = Enum.find(Portfolios.list_portfolios(), &(&1.name == "Demo Depot"))
 
     # H14: renamed by the agent, the version still the operator's.
@@ -166,10 +198,6 @@ defmodule Portfolixir.ReviewSeedTest do
 
     assert map_size(held) == 2
     assert held |> Map.values() |> Enum.reduce(&Decimal.add/2) |> Decimal.equal?(32)
-
-    rows = row_counts()
-    seed!()
-    assert row_counts() == rows
   end
 
   # User story (#1112, Sprint 21 γ2; board 02, pick N7 A; plan D-14):
@@ -185,9 +213,7 @@ defmodule Portfolixir.ReviewSeedTest do
   #   price typed a place off): the implausible_quote predicate names it,
   #   one booking outside, ratio 10. The quotes are right so that no stored
   #   close moves the Demo Depot's value history (the review of γ2, S3).
-  # - A second run adds no security or booking.
   test "the review seed carries a held security whose quote does not match its booking" do
-    seed!()
     tamarisk = Repo.one!(from(s in Security, where: s.name == "Tamarisk Systems Inc."))
 
     assert %{kind: "buy", bookings_outside: 1, ratio: ratio, price: price, close: close} =
@@ -196,10 +222,6 @@ defmodule Portfolixir.ReviewSeedTest do
     assert Decimal.equal?(ratio, 10)
     assert Decimal.equal?(price, Decimal.new("4.12"))
     assert Decimal.equal?(close, Decimal.new("41.20"))
-
-    rows = row_counts()
-    seed!()
-    assert row_counts() == rows
   end
 
   # User story (#928, Sprint 21 α4; plan D-1 round trip 2, D-14):
@@ -216,13 +238,11 @@ defmodule Portfolixir.ReviewSeedTest do
   #   2026-06-30 the bond "Larkspur Rail AG 4,00 % Anleihe 2031" contributes
   #   525.00 with income 400.00, the interest line is 1.10, and the result
   #   526.10.
-  # - Dropping the same file again books nothing (every row a hash hit), and
+  # - Dropping the same file again writes nothing (every row a hash hit), and
   #   neither does its re-export with the coupon's time moved
   #   (priv/demo/pp_json_bond_coupon_reexport_demo.json; the coupon is found
   #   by its figures, under economics).
-  # - A second run of the seed adds nothing.
   test "the review seed carries round trip 2, a bond with a coupon (D-14)" do
-    seed!()
     anleihen = Enum.find(Portfolios.list_portfolios(), &(&1.name == "Anleihen"))
     assert anleihen, "no portfolio Anleihen"
 
@@ -241,7 +261,7 @@ defmodule Portfolixir.ReviewSeedTest do
     assert Decimal.equal?(contribution.remainder.interest, Decimal.new("1.10"))
     assert Decimal.equal?(contribution.totals.result, Decimal.new("526.10"))
 
-    rows = row_counts()
+    seeded = fingerprint()
 
     for {file, layers} <- [
           {"priv/demo/pp_json_bond_coupon_demo.json", %{hash: 4, retired: 0, economics: 0}},
@@ -254,10 +274,8 @@ defmodule Portfolixir.ReviewSeedTest do
       assert {:ok, result} = Imports.apply(preview, %{portfolio_id: anleihen.id})
       assert result.created_transactions == 0, file
       assert result.already_imported == layers, file
+      assert fingerprint() == seeded, file
     end
-
-    seed!()
-    assert row_counts() == rows
   end
 
   # User story (#1198, Sprint 21 α3; the plan's D-14 and D-1 round trip 1):
@@ -274,10 +292,7 @@ defmodule Portfolixir.ReviewSeedTest do
   #   realized-gains read, the 957.00 − 806.00 its two bookings moved.
   # - "Arbolia Inc." (USD, imported with no rate, so no legs) reads one
   #   closed trade unavailable, missing_settlement_leg, named in excluded.
-  # - A second run adds no security, booking or portfolio.
   test "the seed carries round trip 1 and an unavailable trade" do
-    seed!()
-
     kestrel = Repo.one!(from(s in Security, where: s.name == "Kestrel Bay Resources Inc."))
     arbolia = Repo.one!(from(s in Security, where: s.name == "Arbolia Inc."))
 
@@ -292,10 +307,6 @@ defmodule Portfolixir.ReviewSeedTest do
     assert [unavailable] = Ledger.list_trades_for_security(arbolia.id).closed_trades
     assert unavailable.unavailable_reason == :missing_settlement_leg
     assert "Arbolia Inc." in report.excluded.by_reason.missing_settlement_leg.securities
-
-    rows = row_counts()
-    seed!()
-    assert row_counts() == rows
   end
 
   # User story (#1188, Sprint 21 α5; the plan's D-14 and round trip 4):
@@ -313,8 +324,8 @@ defmodule Portfolixir.ReviewSeedTest do
   # - Applied, "Girokonto Lieferung" reads 499.00 and "Depot Lieferung"
   #   holds 5 "Quillmere Optics AG" (a name of its own: the seed's "Arbolia
   #   Inc." is a USD security, and a twin name in EUR read as the same one).
-  # - The seed does not import it, so a second run adds nothing for it (the
-  #   first test pins the bookings across two runs).
+  # - The seed does not import it: the seeded database holds none of the two
+  #   accounts and not the security.
   test "the seed names a delivery with a negative tax that previews with one row error" do
     file = "priv/demo/pp_json_delivery_negative_tax_demo.json"
 
@@ -329,28 +340,33 @@ defmodule Portfolixir.ReviewSeedTest do
 
     assert Enum.map(preview.entries, & &1.kind) == ["deposit", "buy"]
 
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{
-        name: "Round trip 4",
-        base_currency_code: "EUR"
-      })
-
-    assert {:ok, _result} = Imports.apply(preview, %{portfolio_id: portfolio.id})
-
-    %{id: giro} =
-      portfolio.id
-      |> Portfolios.list_cash_accounts_for_portfolio()
-      |> Enum.find(&(&1.name == "Girokonto Lieferung"))
-
-    balance = [portfolio_id: portfolio.id] |> Ledger.cash_balances() |> Map.fetch!(giro)
-    assert Decimal.equal?(balance, Decimal.new("499.00"))
-
-    assert [%{security_name: "Quillmere Optics AG", quantity: quantity}] =
-             Ledger.holdings_for_portfolio(portfolio.id)
-
     refute File.read!(file) =~ "Arbolia"
+    refute "Girokonto Lieferung" in Enum.map(Portfolios.list_cash_accounts(), & &1.name)
+    refute Repo.exists?(from(s in Security, where: s.name == "Quillmere Optics AG"))
 
-    assert Decimal.equal?(quantity, 5)
+    Repo.transaction(fn ->
+      {:ok, portfolio} =
+        Portfolios.create_portfolio(Actor.owner_ui(), %{
+          name: "Round trip 4",
+          base_currency_code: "EUR"
+        })
+
+      assert {:ok, _result} = Imports.apply(preview, %{portfolio_id: portfolio.id})
+
+      %{id: giro} =
+        portfolio.id
+        |> Portfolios.list_cash_accounts_for_portfolio()
+        |> Enum.find(&(&1.name == "Girokonto Lieferung"))
+
+      balance = [portfolio_id: portfolio.id] |> Ledger.cash_balances() |> Map.fetch!(giro)
+      assert Decimal.equal?(balance, Decimal.new("499.00"))
+
+      assert [%{security_name: "Quillmere Optics AG", quantity: quantity}] =
+               Ledger.holdings_for_portfolio(portfolio.id)
+
+      assert Decimal.equal?(quantity, 5)
+      Repo.rollback(:the_other_cases_read_the_seed_alone)
+    end)
   end
 
   # User story (#1185, Sprint 21 β2; plan D-14):
@@ -363,21 +379,15 @@ defmodule Portfolixir.ReviewSeedTest do
   # - The Demo Depot's Gesamt plan of the Strategies tree has exactly one
   #   archived version beside its active one, and its targets differ from
   #   the active plan's.
-  # - A second run adds no plan version and keeps the active plan.
   test "the review seed carries an archived plan version (D-14)" do
-    seed!()
     demo = Enum.find(Portfolios.list_portfolios(), &(&1.name == "Demo Depot"))
     strategies = Enum.find(Classifications.list_classifications(), &(&1.name == "Strategies"))
-    plans = fn -> Targets.list_plans(demo.id, classification_id: strategies.id, view: nil) end
+    plans = Targets.list_plans(demo.id, classification_id: strategies.id, view: nil)
     weights = fn plan -> plan.id |> plan_rows(demo.id) end
 
-    first = plans.()
-    assert [active] = Enum.filter(first, &(&1.status == "active"))
-    assert [archived] = Enum.filter(first, &(&1.status == "archived"))
+    assert [active] = Enum.filter(plans, &(&1.status == "active"))
+    assert [archived] = Enum.filter(plans, &(&1.status == "archived"))
     assert weights.(archived) != [] and weights.(archived) != weights.(active)
-
-    seed!()
-    assert Enum.map(plans.(), &{&1.id, &1.status}) == Enum.map(first, &{&1.id, &1.status})
   end
 
   defp plan_rows(plan_id, portfolio_id) do
@@ -399,10 +409,7 @@ defmodule Portfolixir.ReviewSeedTest do
   #   whose names differ only in letter case; "Rücklage" and "Rücklage
   #   Giro" carry the imported bookings (an import hash each), "RÜCKLAGE"
   #   none.
-  # - A second run adds no account and no booking.
   test "the review seed holds twin account names" do
-    seed!()
-
     twins =
       Portfolios.list_cash_accounts()
       |> Enum.filter(&(&1.name in ["Rücklage", "RÜCKLAGE", "Rücklage Giro"]))
@@ -424,10 +431,6 @@ defmodule Portfolixir.ReviewSeedTest do
 
     assert {imported.(twins["Rücklage"]), imported.(twins["Rücklage Giro"]),
             imported.(twins["RÜCKLAGE"])} == {2, 2, 0}
-
-    rows = Map.put(row_counts(), :cash_accounts, length(Portfolios.list_cash_accounts()))
-    seed!()
-    assert Map.put(row_counts(), :cash_accounts, length(Portfolios.list_cash_accounts())) == rows
   end
 
   # User story (Sprint 26 V3, I18 modes 1 and 2; plan row V3: "the review
@@ -446,10 +449,7 @@ defmodule Portfolixir.ReviewSeedTest do
   #   with a difference, and at least one pending span.
   # - Tamarisk Mining Ltd's sale keeps the read's own reason, no start
   #   close.
-  # - A second run writes no quote (the first test pins the quotes).
   test "three of the seed's sales carry closes for After the sale (V3)" do
-    seed!()
-
     index =
       Repo.one!(from(s in Security, where: s.name == "Kestrel Industrial Group NV Index"))
 
@@ -486,8 +486,6 @@ defmodule Portfolixir.ReviewSeedTest do
   #   dates are relative to the seed's today, so the match holds on any day.
   # - Saltmarsh Logistics SE's sale reads no_match, no buy within 30 days.
   test "a seed sale reads a follow-on purchase for Anschlusskauf (R3)" do
-    seed!()
-
     rows =
       [include: [:reinvestment]]
       |> SaleHindsight.report()
@@ -524,10 +522,7 @@ defmodule Portfolixir.ReviewSeedTest do
   #   bands read the API answers), and the money is back on the third.
   # - A crash benchmark is chosen, a security the seed holds closes for,
   #   and its rule detects at least one window.
-  # - A second run adds no booking and keeps the choice.
   test "the review seed carries a negative cash day and a crash benchmark (W2)" do
-    seed!()
-
     {:ok, bands} =
       Bands.for_view(nil, period: "1y", level: :category)
 
@@ -547,14 +542,8 @@ defmodule Portfolixir.ReviewSeedTest do
     # Shallower than a fifth of the top: less than one round step.
     assert Decimal.lt?(Decimal.abs(lowest), Decimal.div(top, 5))
 
-    benchmark = Settings.crash_benchmark_security_id()
-    assert is_integer(benchmark), "no crash benchmark chosen"
+    assert is_integer(Settings.crash_benchmark_security_id()), "no crash benchmark chosen"
     assert Crashes.list_windows().detected != []
-
-    rows = row_counts()
-    seed!()
-    assert row_counts() == rows
-    assert Settings.crash_benchmark_security_id() == benchmark
   end
 
   # --- Sprint 30 W2 end ---
@@ -570,10 +559,7 @@ defmodule Portfolixir.ReviewSeedTest do
   #   in Depot Süd without one; its total, today, counts the value of both
   #   (2,200.00) and the result of Depot Nord alone (+100.00, 10 %), and
   #   names Depot Süd.
-  # - A second run adds no booking.
   test "the review seed carries board 02's two-depot world (S40 S3)" do
-    seed!()
-
     northwind = Repo.one!(from(s in Security, where: s.name == "Northwind Example Inc."))
     %{total: total} = Ledger.security_holdings(northwind.id)
 
@@ -581,10 +567,6 @@ defmodule Portfolixir.ReviewSeedTest do
     assert Decimal.equal?(total.unrealized_pnl_abs, "100")
     assert Decimal.equal?(total.unrealized_pnl_pct, "0.1")
     assert Enum.map(total.left_out.unrealized_pnl, & &1.depot.name) == ["Depot Süd"]
-
-    rows = row_counts()
-    seed!()
-    assert row_counts() == rows
   end
 
   # Sprint 30, CI test job (review_seed_test.exs:528): quotes_seed.exs draws
@@ -595,9 +577,11 @@ defmodule Portfolixir.ReviewSeedTest do
   # CI's en_US one ("iShares …" before it), and on the latter the crash
   # benchmark's closes never fell 10 %. The seed visits the securities in
   # the byte order of their names, whatever the database's collation.
-  test "the quote seed visits the securities in the byte order of their names" do
+  test "the quote seed visits the securities in the byte order of their names", %{
+    printed: printed
+  } do
     visited =
-      seed!()
+      printed
       |> String.split("\n")
       |> Enum.flat_map(fn
         "quotes seeded: " <> name -> [name]
@@ -610,36 +594,5 @@ defmodule Portfolixir.ReviewSeedTest do
 
   defp stored_class(name) do
     Repo.one!(from(s in Security, where: s.name == ^name, select: s.asset_class))
-  end
-
-  defp row_counts,
-    do: %{
-      securities: Repo.aggregate(Security, :count),
-      bookings: Repo.aggregate(Transaction, :count),
-      portfolios: Repo.aggregate(Portfolio, :count),
-      rules: Repo.aggregate(PolicyRule, :count),
-      statements: Repo.aggregate(StatementSnapshot, :count)
-    }
-
-  # The seed defines a module; a second run redefines it, as a second
-  # `mix run` would in a fresh VM without the warning.
-  defp seed! do
-    conflicts = Code.get_compiler_option(:ignore_module_conflict)
-    Code.put_compiler_option(:ignore_module_conflict, true)
-
-    try do
-      capture_io(fn -> Code.eval_file(@seed) end)
-    after
-      Code.put_compiler_option(:ignore_module_conflict, conflicts)
-    end
-  end
-
-  defp quotes do
-    Repo.all(
-      from(q in Quote,
-        select: {q.security_id, q.date, q.close},
-        order_by: [q.security_id, q.date]
-      )
-    )
   end
 end
