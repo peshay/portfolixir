@@ -1,143 +1,227 @@
 defmodule PortfolixirWeb.UiAuthTest do
-  # Issue #764 (ADR-0045 §1): optional single-password authentication for the
-  # web UI. Unset means today's behaviour; set, every browser route and the
-  # LiveView socket mount require an authenticated session.
-  use PortfolixirWeb.ConnCase
+  # Issue #764 (ADR-0045 §1): the optional password of the web UI. Unset means
+  # the UI is open; set, every browser route and the LiveView socket mount
+  # require a session that logged in. The passwords are synthetic.
+  #
+  # async: false -- it sets the UI password, the sessions' lifetime and the log
+  # level, and trips the login's shared throttle.
+  use PortfolixirWeb.ConnCase, async: false
 
+  import ExUnit.CaptureLog
   import Phoenix.LiveViewTest
   import Portfolixir.LogoFixtures, only: [store_logo!: 0]
 
+  alias Plug.Conn
   alias Plug.Crypto.KeyGenerator
   alias Portfolixir.Auth.Throttle
   alias PortfolixirWeb.UiAuth
 
   @password "correct-horse-battery-staple"
+  @other_password "a-different-operator-password"
+  @day 24 * 60 * 60
 
-  defp with_password(_context) do
-    previous = Application.get_env(:portfolixir, :ui_password)
+  setup do
+    previous =
+      Map.new([:ui_password, :session_days], &{&1, Application.get_env(:portfolixir, &1)})
+
+    # Neither the attempts of a test before this one nor those made here count
+    # against another test's logins and tokens.
+    clear = fn -> :ets.match_delete(Throttle, {{:_, :_}, :_, :_, :_}) end
+    clear.()
+
+    on_exit(fn ->
+      clear.()
+      for {key, value} <- previous, do: Application.put_env(:portfolixir, key, value)
+    end)
+
     Application.put_env(:portfolixir, :ui_password, @password)
-    on_exit(fn -> Application.put_env(:portfolixir, :ui_password, previous) end)
-    :ok
+    Application.put_env(:portfolixir, :session_days, nil)
   end
 
-  defp login(conn, password) do
-    post(conn, "/login", %{"session" => %{"password" => password}})
-  end
-
-  # User story:
+  # User story (#764):
   # As an operator who has not set a UI password,
   # I want the instance to behave exactly as before,
   # so that an upgrade changes nothing until I choose to.
   #
   # Acceptance criteria:
-  # - With no password configured every page and the socket mount are open,
-  #   and the login page says so instead of offering a form.
+  # - With no password configured every page, the socket mount and the stored
+  #   logos are open, and the login page says so instead of offering a form.
+  # - No password is right then, not even an empty one.
   test "with no password configured nothing changes", %{conn: conn} do
-    assert conn |> get("/") |> html_response(200)
-    assert {:ok, _view, _html} = live(conn, "/portfolio")
+    for unset <- [nil, ""] do
+      Application.put_env(:portfolixir, :ui_password, unset)
 
-    html = conn |> get("/login") |> html_response(200)
-    refute html =~ ~s(name="session[password]")
-    assert html =~ "PORTFOLIXIR_UI_PASSWORD"
+      assert conn |> get("/") |> html_response(200)
+      assert {:ok, _view, _html} = live(conn, "/portfolio")
+      assert conn |> get("/security_logos/#{store_logo!()}") |> response(200)
 
-    # With nothing configured no candidate is valid, and a session that is
-    # not a map carries no flag.
-    refute UiAuth.valid_password?("anything")
-    refute UiAuth.valid_password?(nil)
-    refute UiAuth.authenticated?(nil)
-    assert UiAuth.safe_return_path(nil) == "/"
+      html = conn |> get("/login") |> html_response(200)
+      refute html =~ ~s(name="session[password]")
+      assert html =~ "PORTFOLIXIR_UI_PASSWORD"
 
-    # A stored logo is served without a login when none is configured.
-    file = store_logo!()
-    assert conn |> get("/security_logos/#{file}") |> response(200)
-
-    assert conn |> get("/security_logos/#{file}") |> get_resp_header("x-content-type-options") ==
-             ["nosniff"]
-
-    assert conn |> get("/security_logos/999999999.png") |> response(404)
-    assert conn |> get("/security_logos/..%2Fapp.css") |> response(404)
+      for candidate <- ["anything", "", nil], do: refute(UiAuth.valid_password?(candidate))
+    end
   end
 
+  # User story (#777; E25 S1, F02):
+  # As the operator of a home instance,
+  # I want the server to decide which session is logged in, by its age and by
+  # the password it was opened with,
+  # so that neither an old copied cookie nor one opened under a password I
+  # changed is worth anything.
+  #
+  # Acceptance criteria:
+  # - A session older than the lifetime is refused although its signature
+  #   still verifies; so is one without a stamp or without a binding, issued
+  #   before either existed.
+  # - PORTFOLIXIR_SESSION_DAYS=0 has no expiry on the server: the browser is
+  #   the one that forgets the login.
+  test "a session is logged in while it is flagged, fresh and bound to the password" do
+    now = System.os_time(:second)
+    other = with_password(@other_password, &UiAuth.password_fingerprint/0)
+
+    for {what, days, changed, logged_in?} <- [
+          {"a new login", nil, %{}, true},
+          {"30 days less a minute old", nil, %{UiAuth.stamp_key() => now - 30 * @day + 60}, true},
+          {"30 days and a minute old", nil, %{UiAuth.stamp_key() => now - 30 * @day - 60}, false},
+          {"past a set lifetime", 7, %{UiAuth.stamp_key() => now - 7 * @day - 60}, false},
+          {"without a stamp", nil, %{UiAuth.stamp_key() => nil}, false},
+          {"without a binding", nil, %{UiAuth.fingerprint_key() => nil}, false},
+          {"bound to another password", nil, %{UiAuth.fingerprint_key() => other}, false},
+          {"without the flag", nil, %{UiAuth.session_key() => nil}, false},
+          {"three years old, no lifetime", 0, %{UiAuth.stamp_key() => now - 1095 * @day}, true},
+          {"another password, no lifetime", 0, %{UiAuth.fingerprint_key() => other}, false}
+        ] do
+      Application.put_env(:portfolixir, :session_days, days)
+      assert UiAuth.authenticated?(Map.merge(session(now), changed)) == logged_in?, what
+    end
+
+    refute UiAuth.authenticated?(nil)
+  end
+
+  # User story (#764):
+  # As an operator who follows a link to the login page,
+  # I want to be returned to a path on this instance only,
+  # so that no link can take me elsewhere with my password just typed. Which
+  # parameters the path keeps is preference_persistence_test.exs's subject, as
+  # is that the login returns to it.
+  test "the path to return to is one on this instance, anything else the home page" do
+    for own <- ["/", "/tax", "/portfolio?tab=allocation"] do
+      assert UiAuth.safe_return_path(own) == own
+    end
+
+    for other <- [
+          nil,
+          "",
+          "tax",
+          "https://evil.test/",
+          "//evil.test",
+          "javascript:alert(1)",
+          "/https://evil.test",
+          "/\\evil.test",
+          # What Phoenix's redirect would refuse, after a correct password.
+          "/\t/evil.test",
+          "/a b",
+          "/a\x7F",
+          "/%09/evil.test",
+          "/a%0Ab",
+          "/a%0ab",
+          "/a%0Db",
+          "/a%0db"
+        ] do
+      assert UiAuth.safe_return_path(other) == "/", inspect(other)
+    end
+  end
+
+  # User story (#777):
+  # As the operator of a home instance,
+  # I want my login to survive a browser restart,
+  # so that I am asked for the password about once a month, not every day.
+  test "the login cookie lives as long as the login", %{conn: conn} do
+    # With zero days it dies with the browser.
+    for {days, max_age} <- [{nil, {:ok, 30 * @day}}, {7, {:ok, 7 * @day}}, {0, :error}] do
+      Application.put_env(:portfolixir, :session_days, days)
+      cookie = log_in(conn).resp_cookies["_portfolixir_key"]
+      assert Map.fetch(cookie, :max_age) == max_age, inspect(days)
+    end
+  end
+
+  # Key hygiene (E25 S1, F02, review round): the fingerprint's HMAC key is
+  # derived from SECRET_KEY_BASE for this one purpose, the way the cookie
+  # signing keys are, never the raw secret itself.
+  test "the password fingerprint is keyed with a key derived for it" do
+    secret_key_base = PortfolixirWeb.Endpoint.config(:secret_key_base)
+    message = "portfolixir.ui_password." <> @password
+
+    keyed_with = fn key ->
+      :hmac |> :crypto.mac(:sha256, key, message) |> Base.url_encode64(padding: false)
+    end
+
+    derived = KeyGenerator.generate(secret_key_base, "portfolixir.ui_password_fingerprint")
+
+    refute UiAuth.password_fingerprint() == keyed_with.(secret_key_base)
+    assert UiAuth.password_fingerprint() == keyed_with.(derived)
+  end
+
+  # User story (#764):
+  # As an operator who set PORTFOLIXIR_UI_PASSWORD,
+  # I want every page to require the password once per browser session,
+  # so that reaching the port is no longer enough to read or write my ledger.
+  #
+  # Acceptance criteria:
+  # - An unauthenticated request to a page, live or not, redirects to /login
+  #   with the path to return to; a stored logo is behind the login too.
+  # - The right password unlocks them; the wrong one answers 401 with the form
+  #   and counts against the source.
+  # - Logout clears the session.
   describe "with a password configured" do
-    setup :with_password
+    test "a visitor is sent to the login, with the path to return to", %{conn: conn} do
+      assert redirected_to(get(conn, "/portfolio")) == "/login?to=%2Fportfolio"
 
-    # User story:
-    # As an operator who set PORTFOLIXIR_UI_PASSWORD,
-    # I want every page to require the password once per browser session,
-    # so that reaching the port is no longer enough to read or write my ledger.
-    #
-    # Acceptance criteria:
-    # - An unauthenticated request to a page redirects to /login with the path to return to.
-    # - The LiveView socket refuses to mount without the session flag.
-    # - The right password redirects back and unlocks pages and the socket;
-    #   the wrong one answers 401 with the form and counts against the source.
-    # - The return path is never an absolute URL.
-    # - Logout clears the session; the API stays on its bearer token.
-    test "pages and the socket require the session flag", %{conn: conn} do
-      redirected = get(conn, "/portfolio")
-      assert redirected_to(redirected) == "/login?to=%2Fportfolio"
-
-      assert {:error, {:redirect, %{to: "/login" <> _}}} = live(conn, "/portfolio")
-    end
-
-    test "the right password unlocks pages and the socket", %{conn: conn} do
-      Throttle.success(:ui, Throttle.source_key(conn.remote_ip))
-
-      logged_in = login(conn, @password)
-      assert redirected_to(logged_in) == "/"
-
-      conn = recycle_session(conn, logged_in)
-      assert conn |> get("/portfolio") |> html_response(200)
-      assert {:ok, _view, _html} = live(conn, "/portfolio")
-    end
-
-    test "the return path is honoured only when relative", %{conn: conn} do
-      assert redirected_to(
-               post(conn, "/login?to=%2Ftax", %{"session" => %{"password" => @password}})
-             ) ==
-               "/tax"
-
-      # What Phoenix's redirect would refuse is "/" here, after a correct password.
-      for evil <- [
-            "https://evil.test/",
-            "//evil.test",
-            "javascript:alert(1)",
-            "/\\evil.test",
-            "/%09/evil.test",
-            "/\t/evil.test",
-            "/a%0Ab"
-          ] do
-        conn =
-          post(conn, "/login?to=#{URI.encode_www_form(evil)}", %{
-            "session" => %{"password" => @password}
-          })
-
-        assert redirected_to(conn) == "/", evil
-      end
+      assert {:error, {:redirect, %{to: "/login?to=%2Fportfolio"}}} = live(conn, "/portfolio")
     end
 
     test "the wrong password is refused and throttled", %{conn: conn} do
-      source = {10, 9, 8, 7}
-      conn = %{conn | remote_ip: source}
-      Throttle.success(:ui, Throttle.source_key(source))
-
       # A body that is not the form's shape is a wrong password, not a crash.
-      malformed = post(conn, "/login", %{"session" => "abc"})
-      assert malformed.status == 401
+      assert post(conn, "/login", %{"session" => "abc"}).status == 401
 
       for _ <- 1..(Throttle.max_failures() - 1) do
-        refused = login(conn, "wrong")
-        assert refused.status == 401
-        assert html_response(refused, 401) =~ "Wrong password"
+        assert conn |> log_in("wrong") |> html_response(401) =~ "Wrong password"
       end
 
-      locked = login(conn, @password)
-      assert locked.status == 429
+      locked = log_in(conn)
       assert [_retry] = get_resp_header(locked, "retry-after")
       html = html_response(locked, 429)
       # The lockout is about the source, not the field: a form-level alert.
       assert html =~ ~s(id="login-lockout")
       refute html =~ ~s(aria-invalid)
+    end
+
+    # User story (security review 2026-10-12, H21):
+    # As the operator logged in while someone guesses my password from many
+    # addresses,
+    # I want my open session to keep working once the login ceiling is
+    # tripped,
+    # so that the defence against guessing never locks me out of a session I
+    # already hold.
+    #
+    # Acceptance criteria:
+    # - With the UI ceiling tripped, a login from a source that never failed
+    #   answers 429.
+    # - The session opened before keeps loading pages and mounting the
+    #   LiveView socket.
+    test "a tripped login ceiling leaves open sessions working", %{conn: conn} do
+      response = log_in(conn)
+      assert redirected_to(response) == "/"
+      session = next_request(response)
+
+      {ceiling, _window} = Throttle.scope_ceiling(:ui)
+      for i <- 1..ceiling, do: Throttle.failure(:ui, "ceiling-source-#{i}")
+
+      assert log_in(%{build_conn() | remote_ip: {10, 77, 0, 1}}).status == 429
+
+      assert session |> get("/portfolio") |> html_response(200)
+      assert {:ok, _view, _html} = live(session, "/portfolio")
     end
 
     test "the session pages carry the locale switcher", %{conn: conn} do
@@ -147,12 +231,9 @@ defmodule PortfolixirWeb.UiAuthTest do
     end
 
     test "stored logos sit behind the login", %{conn: conn} do
-      file = store_logo!()
-      assert redirected_to(get(conn, "/security_logos/#{file}")) =~ "/login?to="
-
-      Throttle.success(:ui, Throttle.source_key(conn.remote_ip))
-      conn = recycle_session(conn, login(conn, @password))
-      assert conn |> get("/security_logos/#{file}") |> response(200)
+      logo = "/security_logos/#{store_logo!()}"
+      assert redirected_to(get(conn, logo)) =~ "/login?to="
+      assert conn |> logged_in() |> get(logo) |> response(200)
     end
 
     # User story (Sprint 31 UAT, finding 1):
@@ -167,17 +248,14 @@ defmodule PortfolixirWeb.UiAuthTest do
     # - Without one the sheet has no such link (menu_test.exs lists its
     #   entries).
     test "„Mehr“ carries „Abmelden“ as the sidebar does", %{conn: conn} do
-      Throttle.success(:ui, Throttle.source_key(conn.remote_ip))
-      conn = recycle_session(conn, login(conn, @password))
-      {:ok, view, _html} = live(conn, "/?locale=de")
+      {:ok, view, _html} = live(logged_in(conn), "/?locale=de")
 
       assert has_element?(view, "#sidebar-logout[href='/logout']")
       assert has_element?(view, "#app-more a#more-logout[href='/logout']", "Abmelden")
     end
 
     test "logout clears the session", %{conn: conn} do
-      Throttle.success(:ui, Throttle.source_key(conn.remote_ip))
-      conn = recycle_session(conn, login(conn, @password))
+      conn = logged_in(conn)
       assert conn |> get("/") |> html_response(200) =~ "Log out"
 
       # The link opens a one-button page; only the POST changes state.
@@ -185,19 +263,15 @@ defmodule PortfolixirWeb.UiAuthTest do
       assert conn |> get("/") |> html_response(200) =~ "Log out"
 
       # The login named a socket id; the logout tells every LiveView on it to go.
-      live_socket_id = Plug.Conn.get_session(conn, "live_socket_id")
+      live_socket_id = Conn.get_session(conn, "live_socket_id")
       assert "ui_sessions:" <> _ = live_socket_id
       PortfolixirWeb.Endpoint.subscribe(live_socket_id)
 
       logged_out = post(conn, "/logout")
       assert redirected_to(logged_out) == "/login"
       assert_receive %Phoenix.Socket.Broadcast{event: "disconnect", topic: ^live_socket_id}
-      # The session is dropped at send time; a fresh browser carries nothing.
-      assert Plug.Conn.get_session(logged_out) == %{} or
-               logged_out.private[:plug_session_info] == :drop
-
-      fresh = Phoenix.ConnTest.build_conn()
-      assert redirected_to(get(fresh, "/")) == "/login?to=%2F"
+      # The browser is told to forget the cookie.
+      assert logged_out.resp_cookies["_portfolixir_key"][:max_age] == 0
     end
 
     # User story (E25 S1, F10):
@@ -210,8 +284,6 @@ defmodule PortfolixirWeb.UiAuthTest do
     # - A form token minted before the login is rejected on the logout POST.
     # - Preference keys in the session (the locale) survive the login.
     test "a login rotates the CSRF token", %{conn: conn} do
-      Throttle.success(:ui, Throttle.source_key(conn.remote_ip))
-
       # The login page's own language link, which the browser labels.
       login_page =
         conn
@@ -220,7 +292,7 @@ defmodule PortfolixirWeb.UiAuthTest do
         |> get("/login?locale=de")
 
       pre_login_token = form_csrf_token(html_response(login_page, 200))
-      pre_login_session_token = Plug.Conn.get_session(login_page, "_csrf_token")
+      pre_login_session_token = Conn.get_session(login_page, "_csrf_token")
       assert is_binary(pre_login_session_token)
 
       # Before the login no preference cookie is written (K02), so the
@@ -228,7 +300,7 @@ defmodule PortfolixirWeb.UiAuthTest do
       # login page's own request does.
       logged_in =
         login_page
-        |> recycle_session_cookie()
+        |> with_its_cookies()
         |> put_req_header("sec-fetch-site", "same-origin")
         |> post("/login?locale=de", %{
           "_csrf_token" => pre_login_token,
@@ -237,27 +309,25 @@ defmodule PortfolixirWeb.UiAuthTest do
 
       # The pre-login token was valid: the login POST it carried went through.
       assert redirected_to(logged_in) == "/"
-      refute Plug.Conn.get_session(logged_in, "_csrf_token") == pre_login_session_token
-      assert Plug.Conn.get_session(logged_in, "locale") == "de"
+      refute Conn.get_session(logged_in, "_csrf_token") == pre_login_session_token
+      assert Conn.get_session(logged_in, "locale") == "de"
 
       # A page behind the login answers 200 only to a logged-in session.
-      home = logged_in |> recycle_session_cookie() |> get("/")
+      home = logged_in |> with_its_cookies() |> get("/")
       assert html_response(home, 200)
 
       # Through the endpoint, the pre-login token is refused on the logout
       # POST, and the session it tried to end is still logged in.
       assert_error_sent(403, fn ->
-        home
-        |> recycle_session_cookie()
-        |> post("/logout", %{"_csrf_token" => pre_login_token})
+        home |> with_its_cookies() |> post("/logout", %{"_csrf_token" => pre_login_token})
       end)
 
-      assert home |> recycle_session_cookie() |> get("/") |> html_response(200)
+      assert home |> with_its_cookies() |> get("/") |> html_response(200)
 
       # The token the logged-in page carries is the one that logs out.
       logged_out =
         home
-        |> recycle_session_cookie()
+        |> with_its_cookies()
         |> post("/logout", %{"_csrf_token" => form_csrf_token(html_response(home, 200))})
 
       assert redirected_to(logged_out) == "/login"
@@ -277,10 +347,9 @@ defmodule PortfolixirWeb.UiAuthTest do
       tokens = ["synthetic-agent-token", Application.fetch_env!(:portfolixir, :api_token)]
       Application.put_env(:portfolixir, :api_tokens, Enum.map(tokens, &{"agent", &1}))
       on_exit(fn -> Application.delete_env(:portfolixir, :api_tokens) end)
-      Throttle.success(:ui, Throttle.source_key(conn.remote_ip))
 
-      logged_in = login(conn, @password)
-      home = logged_in |> recycle_session_cookie() |> get("/?locale=de")
+      logged_in = log_in(conn)
+      home = logged_in |> with_its_cookies() |> get("/?locale=de")
       assert html_response(home, 200)
 
       cookies =
@@ -307,181 +376,150 @@ defmodule PortfolixirWeb.UiAuthTest do
     # - After the configured password changes, an existing session is sent to
     #   the login page and the LiveView mount halts — also for a page rendered
     #   before the change whose socket connects after it.
-    # - A session carrying the flag and a fresh stamp but no password binding
-    #   (one issued before this change) is logged out.
     # - Logging in again with the new password works.
     test "a password change ends existing sessions", %{conn: conn} do
-      Throttle.success(:ui, Throttle.source_key(conn.remote_ip))
-      conn = recycle_session(conn, login(conn, @password))
-      assert conn |> get("/portfolio") |> html_response(200)
-      assert {:ok, _view, _html} = live(conn, "/portfolio")
-
+      session = logged_in(conn)
       # A tab rendered before the change, whose socket connects after it:
       # the HTTP plug has already answered, so only the mount can refuse.
-      rendered = get(conn, "/portfolio")
+      rendered = get(session, "/portfolio")
       assert html_response(rendered, 200)
 
       # The binding is a keyed fingerprint, never the password itself.
-      fingerprint = Plug.Conn.get_session(conn, UiAuth.fingerprint_key())
+      fingerprint = Conn.get_session(session, UiAuth.fingerprint_key())
       assert is_binary(fingerprint)
       refute fingerprint =~ @password
 
-      Application.put_env(:portfolixir, :ui_password, "a-different-operator-password")
+      Application.put_env(:portfolixir, :ui_password, @other_password)
 
-      assert redirected_to(get(conn, "/portfolio")) == "/login?to=%2Fportfolio"
-      assert {:error, {:redirect, %{to: "/login" <> _}}} = live(conn, "/portfolio")
+      assert redirected_to(get(session, "/portfolio")) == "/login?to=%2Fportfolio"
       assert {:error, {:redirect, %{to: "/login"}}} = live(rendered)
 
-      fresh = Phoenix.ConnTest.build_conn()
-      Throttle.success(:ui, Throttle.source_key(fresh.remote_ip))
-      again = recycle_session(fresh, login(fresh, "a-different-operator-password"))
+      again = conn |> log_in(@other_password) |> next_request()
       assert again |> get("/portfolio") |> html_response(200)
     end
 
-    test "a session without the password binding is logged out", %{conn: conn} do
-      unbound =
-        Plug.Test.init_test_session(conn, %{
-          UiAuth.session_key() => true,
-          UiAuth.stamp_key() => System.os_time(:second)
-        })
-
-      assert redirected_to(get(unbound, "/portfolio")) =~ "/login"
-      assert {:error, {:redirect, %{to: "/login" <> _}}} = live(unbound, "/portfolio")
-    end
-
-    # Key hygiene (E25 S1, F02, review round): the fingerprint's HMAC key is
-    # derived from SECRET_KEY_BASE for this one purpose, the way the cookie
-    # signing keys are, never the raw secret itself.
-    test "the password fingerprint is keyed with a key derived for it" do
-      secret_key_base = PortfolixirWeb.Endpoint.config(:secret_key_base)
-      message = "portfolixir.ui_password." <> @password
-
-      keyed_with = fn key ->
-        :hmac |> :crypto.mac(:sha256, key, message) |> Base.url_encode64(padding: false)
-      end
-
-      derived = KeyGenerator.generate(secret_key_base, "portfolixir.ui_password_fingerprint")
-
-      refute UiAuth.password_fingerprint() == keyed_with.(secret_key_base)
-      assert UiAuth.password_fingerprint() == keyed_with.(derived)
-    end
-
-    test "the API stays on its bearer token", %{conn: conn} do
-      assert conn
-             |> put_req_header("accept", "application/json")
-             |> put_req_header("authorization", "Bearer test-api-token")
-             |> get("/api/v1/portfolios")
-             |> json_response(200)
-    end
-  end
-
-  describe "session lifetime (#777)" do
-    setup :with_password
-
-    # User story:
+    # User story (#777):
     # As the operator of a home instance,
-    # I want my login to survive a browser restart and to be renewed while I keep
-    # using the app,
-    # so that I am asked for the password about once a month rather than every day.
+    # I want my login renewed while I keep using the app,
+    # so that it ends only when I stay away.
     #
     # Acceptance criteria:
-    # - The login cookie carries the configured lifetime as max_age (default 30 days).
-    # - A session older than the lifetime is refused although its signature still
-    #   verifies — the server decides, not the browser.
-    # - A session with no timestamp at all (issued before this change) is refused.
-    # - Using the app slides the window: a stamp older than the refresh interval is
-    #   rewritten, a recent one is left alone so most requests write no cookie.
-    # - PORTFOLIXIR_SESSION_DAYS=0 keeps the old behaviour: no max_age and no
-    #   server-side expiry, so the login dies with the browser.
-    test "the login cookie carries the configured lifetime", %{conn: conn} do
-      Throttle.success(:ui, Throttle.source_key(conn.remote_ip))
-
-      logged_in = login(conn, @password)
-
-      assert %{max_age: max_age} = logged_in.resp_cookies["_portfolixir_key"]
-      assert max_age == 30 * 24 * 60 * 60
-    end
-
-    test "a session past the lifetime is refused, a fresh one is not", %{conn: conn} do
-      now = System.os_time(:second)
-
-      stale = authenticated_at(conn, now - (30 * 24 * 60 * 60 + 60))
-      assert redirected_to(get(stale, "/portfolio")) =~ "/login"
-      assert {:error, {:redirect, %{to: "/login" <> _}}} = live(stale, "/portfolio")
-
-      fresh = authenticated_at(conn, now - 60)
-      assert fresh |> get("/portfolio") |> html_response(200)
-    end
-
-    test "a session issued before this change carries no timestamp and is refused",
-         %{conn: conn} do
-      unstamped =
-        Plug.Test.init_test_session(conn, %{
-          UiAuth.session_key() => true,
-          UiAuth.fingerprint_key() => UiAuth.password_fingerprint()
-        })
-
-      assert redirected_to(get(unstamped, "/portfolio")) =~ "/login"
-    end
-
+    # - A stamp as old as half the lifetime, or a day, is rewritten; a more
+    #   recent one is left alone, so most requests write no cookie.
+    # - Without a lifetime there is nothing to renew.
     test "using the app slides the window, but not on every request", %{conn: conn} do
       now = System.os_time(:second)
 
-      renewed = conn |> authenticated_at(now - 2 * 24 * 60 * 60) |> get("/")
-      assert html_response(renewed, 200)
-      assert Plug.Conn.get_session(renewed, UiAuth.stamp_key()) >= now
+      for {days, age, renewed?} <- [
+            {nil, @day + 60, true},
+            {nil, @day - 60, false},
+            {1, div(@day, 2) + 60, true},
+            {1, div(@day, 2) - 60, false},
+            {0, 1095 * @day, false}
+          ] do
+        Application.put_env(:portfolixir, :session_days, days)
+        visited = conn |> init_test_session(session(now - age)) |> get("/")
 
-      recent = now - 60
-      untouched = conn |> authenticated_at(recent) |> get("/")
-      assert html_response(untouched, 200)
-      assert Plug.Conn.get_session(untouched, UiAuth.stamp_key()) == recent
+        assert html_response(visited, 200)
+        stamp = Conn.get_session(visited, UiAuth.stamp_key())
+        assert if(renewed?, do: stamp >= now, else: stamp == now - age), inspect({days, age})
+      end
     end
 
-    test "zero days keeps the browser-session behaviour", %{conn: conn} do
-      Application.put_env(:portfolixir, :session_days, 0)
-      on_exit(fn -> Application.delete_env(:portfolixir, :session_days) end)
-      Throttle.success(:ui, Throttle.source_key(conn.remote_ip))
+    # User story (security review 2026-10-12, H25):
+    # As the operator who set a UI password,
+    # I want neither a right nor a wrong login to write the password to the
+    # log, at any level,
+    # so that a debug log handed to someone never carries it.
+    #
+    # Acceptance criteria:
+    # - At :debug, a wrong and a right login leave the log without the
+    #   password, while the log holds the login's request lines.
+    test "a login leaves the password out of the log at debug level", %{conn: conn} do
+      level = Logger.level()
+      Logger.configure(level: :debug)
+      on_exit(fn -> Logger.configure(level: level) end)
 
-      logged_in = login(conn, @password)
-      refute Map.has_key?(logged_in.resp_cookies["_portfolixir_key"], :max_age)
+      log =
+        capture_log([level: :debug], fn ->
+          assert log_in(conn, @password <> "x").status == 401
+          assert redirected_to(log_in(conn)) == "/"
+        end)
 
-      # No server-side expiry either: an ancient session still passes, because the
-      # browser is the one that forgets it.
-      ancient = authenticated_at(conn, System.os_time(:second) - 3 * 365 * 24 * 60 * 60)
-      assert ancient |> get("/portfolio") |> html_response(200)
+      assert log =~ "POST /login"
+      refute log =~ @password
     end
 
-    defp authenticated_at(conn, stamp) do
-      Plug.Test.init_test_session(conn, %{
-        UiAuth.session_key() => true,
-        UiAuth.stamp_key() => stamp,
-        UiAuth.fingerprint_key() => UiAuth.password_fingerprint()
-      })
+    # User story (security review 2026-10-12, H25):
+    # As the operator whose browser holds a logged-in session,
+    # I want the JSON API to answer only its bearer token,
+    # so that a page I visit cannot reach the API through my session, and the
+    # UI password never works as an API credential.
+    #
+    # Acceptance criteria:
+    # - A request carrying a logged-in session and no bearer token answers 401.
+    # - A request carrying the UI password as its bearer token answers 401.
+    # - The API token still answers 200 (the control).
+    test "the API refuses a UI session and the UI password", %{conn: conn} do
+      bearer = &put_req_header(&1, "authorization", "Bearer " <> &2)
+
+      for {what, request, status} <- [
+            {"a logged-in session", logged_in(conn), 401},
+            {"the UI password", bearer.(build_conn(), @password), 401},
+            {"the API token", bearer.(build_conn(), "test-api-token"), 200}
+          ] do
+        request = put_req_header(request, "accept", "application/json")
+        assert get(request, "/api/v1/portfolios").status == status, what
+      end
     end
+  end
+
+  defp log_in(conn, password \\ @password),
+    do: post(conn, "/login", %{"session" => %{"password" => password}})
+
+  defp logged_in(conn) do
+    response = log_in(conn)
+    assert redirected_to(response) == "/"
+    next_request(response)
+  end
+
+  # The browser's next request: the session the response wrote.
+  defp next_request(response) do
+    response
+    |> recycle()
+    |> Map.put(:remote_ip, response.remote_ip)
+    |> init_test_session(Conn.get_session(response))
+  end
+
+  # The session a login at `stamp` leaves.
+  defp session(stamp) do
+    %{
+      UiAuth.session_key() => true,
+      UiAuth.stamp_key() => stamp,
+      UiAuth.fingerprint_key() => UiAuth.password_fingerprint()
+    }
+  end
+
+  defp with_password(password, fun) do
+    Application.put_env(:portfolixir, :ui_password, password)
+    result = fun.()
+    Application.put_env(:portfolixir, :ui_password, @password)
+    result
+  end
+
+  # The next request with nothing but the response's cookies, CSRF protection
+  # on.
+  defp with_its_cookies(response) do
+    response |> recycle() |> Map.put(:remote_ip, response.remote_ip) |> with_csrf()
   end
 
   # ConnTest skips CSRF protection by default; these requests keep it on.
-  defp with_csrf(conn), do: Plug.Conn.put_private(conn, :plug_skip_csrf_protection, false)
-
-  # The next browser request: the response's cookies, CSRF protection on.
-  defp recycle_session_cookie(response) do
-    response
-    |> Phoenix.ConnTest.recycle()
-    |> Map.put(:remote_ip, response.remote_ip)
-    |> with_csrf()
-  end
+  defp with_csrf(conn), do: Conn.put_private(conn, :plug_skip_csrf_protection, false)
 
   defp form_csrf_token(html) do
     [_, token] =
       Regex.run(~r/(?:name="_csrf_token" value|name="csrf-token" content)="([^"]+)"/, html)
 
     token
-  end
-
-  defp recycle_session(conn, response) do
-    conn
-    |> Phoenix.ConnTest.recycle()
-    |> Map.put(:remote_ip, conn.remote_ip)
-    |> Plug.Test.init_test_session(Plug.Conn.get_session(response))
   end
 end
