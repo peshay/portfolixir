@@ -5,23 +5,18 @@ defmodule Portfolixir.Portfolios.Performance.SaleHindsightTest do
   # computation. Risk tier (ADR-0036): every figure below is an exact
   # Decimal derived by hand in the comments, at Decimal's default context
   # (34 significant digits, half-up), for no benchmark, a rate benchmark and
-  # a security benchmark (the plan's D-1.2), and a USD security is measured
-  # at a moving rate (D-8.3).
+  # a security benchmark (the plan's D-1.2). How a close in another currency
+  # converts is `WindowReturnTest`'s.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.Assertions, only: [assert_decimal: 2, digits: 1]
+  import Portfolixir.StoredRows, only: [store_close!: 3]
+
   import Portfolixir.WorldFixtures,
-    only: [
-      base_world: 1,
-      buy!: 3,
-      create_security!: 1,
-      cross_trade!: 3,
-      put_quotes!: 2,
-      sell!: 3
-    ]
+    only: [base_world: 1, buy!: 3, create_security!: 1, put_quotes!: 2, sell!: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
-  alias Portfolixir.Fx
   alias Portfolixir.Portfolios.Performance.SaleHindsight
 
   # The clock of every test below: the spans of a sale on 2025-01-15 all end
@@ -30,22 +25,10 @@ defmodule Portfolixir.Portfolios.Performance.SaleHindsightTest do
 
   defp d(value), do: Decimal.new(value)
 
-  defp assert_decimal(actual, expected) do
-    assert %Decimal{} = actual
-    assert Decimal.equal?(actual, d(expected)), "expected #{expected}, got #{inspect(actual)}"
-  end
-
   defp benchmark!(name, ticker) do
     security = create_security!(name: name, ticker: ticker, currency: "EUR")
     {:ok, flagged} = Catalog.update_security(Actor.owner_ui(), security, %{is_benchmark: true})
     flagged
-  end
-
-  defp rate!(date, rate) do
-    {:ok, 1} =
-      Fx.upsert_many([
-        %{base_currency: "EUR", quote_currency: "USD", date: date, rate: rate, source: "manual"}
-      ])
   end
 
   defp span(row, label), do: Enum.find(row.spans, &(&1.span == label))
@@ -72,11 +55,13 @@ defmodule Portfolixir.Portfolios.Performance.SaleHindsightTest do
     %{world: world, security: security, sale: sale}
   end
 
-  # User story (S2, I18 mode 1 without a comparison; D-3):
+  # User story (S2, I18 modes 1 and 2; D-3; ADR-0046's rate:):
   # As the operator looking back at a sale,
   # I want the sold security's move after the sale over 1, 3 and 12 months
-  # and to the latest close, measured from its close on the sale day,
-  # so that I see what the position did after I let it go.
+  # and to the latest close, measured from its close on the sale day, alone
+  # or beside a fixed rate or an index I could have held,
+  # so that I see what the position did after I let it go and what the sale
+  # missed.
   #
   # Acceptance criteria:
   # - One row per sale booking, naming the transaction, the date, the
@@ -85,112 +70,21 @@ defmodule Portfolixir.Portfolios.Performance.SaleHindsightTest do
   #   price is beside it, not used.
   # - Four spans, 1m, 3m, 12m (Date.shift/2 by calendar months) and latest
   #   (the security's latest close), each with its end date, the closes used
-  #   and the security's return; without a benchmark the benchmark side and
-  #   the difference are nil.
-  test "without a benchmark each span answers the security's own return" do
-    %{security: security, sale: sale} = sold_world()
-
-    assert %{rows: [row], truncated: false} = SaleHindsight.report(today: @today)
-
-    assert row.sale_id == sale.id
-    assert row.date == ~D[2025-01-15]
-    assert row.security.id == security.id
-    assert_decimal(row.quantity, "10")
-    assert_decimal(row.price, "101")
-    assert row.currency_code == "EUR"
-
-    assert row.start.date == ~D[2025-01-15]
-    assert_decimal(row.start.close, "100")
-    assert_decimal(row.start.eur_value, "100")
-    assert row.start_reason == nil
-
-    assert Enum.map(row.spans, & &1.span) == ["1m", "3m", "12m", "latest"]
-
-    # 1m: 110 / 100 - 1 = 0.1, Friday 2025-02-14's close standing for
-    # Saturday 2025-02-15.
-    one = span(row, "1m")
-    assert one.status == :complete
-    assert one.end_on == ~D[2025-02-15]
-    assert one.days == 31
-    assert one.security.end.date == ~D[2025-02-14]
-    assert_decimal(one.security.return, "0.1")
-    assert one.benchmark == nil
-    assert one.difference == nil
-
-    # 3m: 90 / 100 - 1 = -0.1; 12m: 130 / 100 - 1 = 0.3; latest (the
-    # close of 2026-03-02): 150 / 100 - 1 = 0.5.
-    assert span(row, "3m").end_on == ~D[2025-04-15]
-    assert_decimal(span(row, "3m").security.return, "-0.1")
-    assert span(row, "12m").end_on == ~D[2026-01-15]
-    assert_decimal(span(row, "12m").security.return, "0.3")
-    assert span(row, "latest").end_on == ~D[2026-03-02]
-    assert span(row, "latest").days == 411
-    assert_decimal(span(row, "latest").security.return, "0.5")
-  end
-
-  # User story (S2, I18 mode 1: a fixed percentage; ADR-0046's rate:):
-  # As the operator who would have parked the proceeds at a fixed rate,
-  # I want each span's rate return beside the security's and the difference,
-  # so that I see what the sale missed against that rate.
-  #
-  # Acceptance criteria:
-  # - The rate compounds daily over the span's calendar days, from the sale
-  #   day to the date the end close stands for (WindowReturn's
-  #   fixed_rate_return/3).
+  #   and the security's return.
+  # - Without a benchmark its side and the difference are nil.
+  # - A rate compounds daily over the span's calendar days, from the sale day
+  #   to the date the end close stands for (WindowReturn.fixed_rate_return/3).
+  # - A security's closes are found by the same rule as the sold one's (the
+  #   last close on or before the date, within 7 days) and named with their
+  #   dates.
   # - difference = security return - benchmark return, unrounded.
-  test "a rate benchmark: each span's three figures equal the hand computation" do
-    sold_world()
-
-    %{rows: [row]} = SaleHindsight.report(today: @today, benchmark: {:rate, d("0.05")})
-
-    # The daily factor of 5 % p.a. is 1.0001336806171135 (S1's test), and
-    # the rate return over n days is that factor multiplied into 1 n times,
-    # each product at 34 significant digits half-up, minus 1:
-    #   1m, 31 days:      0.004152419664798823558111758969043
-    #     difference 0.1 - that  =  0.095847580335201176441888241030957
-    #   3m, 90 days:      0.012103108392936760036609980125266
-    #     difference -0.1 - that = -0.112103108392936760036609980125266
-    #   12m, 365 days:    0.050000000000022857612005448692235
-    #     difference 0.3 - that  =  0.249999999999977142387994551307765
-    #   latest, 411 days: 0.056476232712616220647913357381662
-    #     difference 0.5 - that  =  0.443523767287383779352086642618338
-    expected = [
-      {"1m", "0.1", "0.004152419664798823558111758969043", "0.095847580335201176441888241030957"},
-      {"3m", "-0.1", "0.012103108392936760036609980125266",
-       "-0.112103108392936760036609980125266"},
-      {"12m", "0.3", "0.050000000000022857612005448692235",
-       "0.249999999999977142387994551307765"},
-      {"latest", "0.5", "0.056476232712616220647913357381662",
-       "0.443523767287383779352086642618338"}
-    ]
-
-    for {label, own, rate, difference} <- expected do
-      span = span(row, label)
-      assert span.status == :complete, label
-      assert_decimal(span.security.return, own)
-      assert Decimal.to_string(span.benchmark.return) == rate, label
-      assert Decimal.to_string(span.difference) == difference, label
-      assert span.benchmark.start == nil
-      assert span.benchmark.end == nil
-    end
-  end
-
-  # User story (S2, I18 mode 2: another security, price only; D-3):
-  # As the operator comparing a sale with an index I could have held,
-  # I want the benchmark security measured from its own close standing for
-  # the sale day to its close standing for each span's end,
-  # so that both are measured alike and the difference is fair.
-  #
-  # Acceptance criteria:
-  # - The benchmark's closes are found by the same rule (the last close on or
-  #   before the date, within 7 days) and named with their dates.
-  test "a security benchmark: each span's three figures equal the hand computation" do
-    sold_world()
-    bench = benchmark!("Bench Index", "BIX")
+  test "each span's return stands beside the benchmark's" do
+    %{security: security, sale: sale} = sold_world()
+    index = benchmark!("Bench Index", "BIX")
 
     # The sale day has no benchmark close: Tuesday 2025-01-14's 200 stands
     # for it.
-    put_quotes!(bench, [
+    put_quotes!(index, [
       {~D[2025-01-14], "200"},
       {~D[2025-02-14], "210"},
       {~D[2025-04-15], "220"},
@@ -198,30 +92,68 @@ defmodule Portfolixir.Portfolios.Performance.SaleHindsightTest do
       {~D[2026-03-02], "250"}
     ])
 
-    %{rows: [row]} = SaleHindsight.report(today: @today, benchmark: {:security, bench})
+    # 110 / 100 - 1 on Friday 2025-02-14, whose close stands for Saturday
+    # 2025-02-15; 90, 130 and 150 / 100 - 1.
+    own = %{"1m" => "0.1", "3m" => "-0.1", "12m" => "0.3", "latest" => "0.5"}
 
-    # 1m: 210 / 200 - 1 = 0.05, difference 0.1 - 0.05 = 0.05;
-    # 3m: 220 / 200 - 1 = 0.1, difference -0.1 - 0.1 = -0.2;
-    # 12m: 180 / 200 - 1 = -0.1, difference 0.3 - (-0.1) = 0.4;
-    # latest: 250 / 200 - 1 = 0.25, difference 0.5 - 0.25 = 0.25.
-    expected = [
-      {"1m", "0.1", "0.05", "0.05"},
-      {"3m", "-0.1", "0.1", "-0.2"},
-      {"12m", "0.3", "-0.1", "0.4"},
-      {"latest", "0.5", "0.25", "0.25"}
-    ]
+    for {benchmark, closes, sides} <- [
+          {nil, {nil, nil}, Map.new(own, fn {label, _return} -> {label, {nil, nil}} end)},
+          # The daily factor of 5 % p.a. is 1.0001336806171135
+          # (`WindowReturnTest`), and the rate return over n days is that
+          # factor multiplied into 1 n times, each product at 34 significant
+          # digits half-up, minus 1: n = 31, 90, 365 and 411.
+          {{:rate, d("0.05")}, {nil, nil},
+           %{
+             "1m" =>
+               {"0.004152419664798823558111758969043", "0.095847580335201176441888241030957"},
+             "3m" =>
+               {"0.012103108392936760036609980125266", "-0.112103108392936760036609980125266"},
+             "12m" =>
+               {"0.050000000000022857612005448692235", "0.249999999999977142387994551307765"},
+             "latest" =>
+               {"0.056476232712616220647913357381662", "0.443523767287383779352086642618338"}
+           }},
+          # 210, 220, 180 and 250 / 200 - 1.
+          {{:security, index},
+           {{~D[2025-01-14], ~D[2025-01-15]}, {~D[2025-02-14], ~D[2025-02-15]}},
+           %{
+             "1m" => {"0.05", "0.05"},
+             "3m" => {"0.1", "-0.2"},
+             "12m" => {"-0.1", "0.4"},
+             "latest" => {"0.25", "0.25"}
+           }}
+        ] do
+      assert %{rows: [row], truncated: false} =
+               SaleHindsight.report(today: @today, benchmark: benchmark)
 
-    for {label, own, benchmark, difference} <- expected do
-      span = span(row, label)
-      assert span.status == :complete, label
-      assert_decimal(span.security.return, own)
-      assert_decimal(span.benchmark.return, benchmark)
-      assert_decimal(span.difference, difference)
-      assert span.benchmark.start.date == ~D[2025-01-14]
-      assert span.benchmark.start.stands_for == ~D[2025-01-15]
+      assert {row.sale_id, row.date, row.security.id} == {sale.id, ~D[2025-01-15], security.id}
+      assert {digits(row.quantity), digits(row.price), row.currency_code} == {"10", "101", "EUR"}
+
+      assert {row.start.date, digits(row.start.close), digits(row.start.eur_value)} ==
+               {~D[2025-01-15], "100", "100"}
+
+      assert row.start_reason == nil
+
+      assert Enum.map(row.spans, &{&1.span, &1.end_on, &1.days, &1.status}) == [
+               {"1m", ~D[2025-02-15], 31, :complete},
+               {"3m", ~D[2025-04-15], 90, :complete},
+               {"12m", ~D[2026-01-15], 365, :complete},
+               {"latest", ~D[2026-03-02], 411, :complete}
+             ]
+
+      assert span(row, "1m").security.end.date == ~D[2025-02-14]
+      assert Map.new(row.spans, &{&1.span, digits(&1.security.return)}) == own
+
+      assert Map.new(row.spans, fn span ->
+               {span.span,
+                {span.benchmark && digits(span.benchmark.return), digits(span.difference)}}
+             end) == sides,
+             inspect(benchmark)
+
+      close = &(&1 && {&1.date, &1.stands_for})
+      %{benchmark: one} = span(row, "1m")
+      assert {one && close.(one.start), one && close.(one.end)} == closes
     end
-
-    assert span(row, "1m").benchmark.end.date == ~D[2025-02-14]
   end
 
   # User story (S2, D-3: a span whose end is after today is pending):
@@ -329,49 +261,6 @@ defmodule Portfolixir.Portfolios.Performance.SaleHindsightTest do
     end
   end
 
-  # User story (S2, D-8.3: every money identity at a moving rate):
-  # As the operator who holds in EUR,
-  # I want a USD security's span measured in EUR at each close's own rate,
-  # so that a rising euro shows in what the sale missed.
-  #
-  # Acceptance criteria:
-  # - The start close converts at the sale day's rate, the end close at its
-  #   own date's rate (S1's rule); the booked USD price is shown as booked.
-  test "a USD security is measured in EUR at a moving rate" do
-    world = base_world(name: "Dollar")
-    security = create_security!(name: "US Fund", ticker: "USF", currency: "USD")
-    put_quotes!(security, [{~D[2025-01-15], "110"}, {~D[2025-02-14], "132"}])
-    rate!(~D[2025-01-15], "1.1")
-    rate!(~D[2025-02-14], "1.2")
-
-    cross_trade!(world, security,
-      type: "sell",
-      quantity: "1",
-      price: "111",
-      settled: "100.9",
-      gross: "100.9",
-      date: ~D[2025-01-15]
-    )
-
-    %{rows: [row]} = SaleHindsight.report(today: @today)
-
-    assert_decimal(row.price, "111")
-    assert row.currency_code == "USD"
-
-    # Start: 110 x (1 / 1.1) = 110 x 0.9090909090909090909090909090909091
-    # = 100.0000000000000000000000000000000 at 34 digits; end: 132 x (1 / 1.2)
-    # = 132 x 0.8333333333333333333333333333333333
-    # = 110.0000000000000000000000000000000 at 34 digits; 110 / 100 - 1 =
-    # 0.1 in EUR, where the USD closes moved 132 / 110 - 1 = 0.2.
-    one = span(row, "1m")
-    assert one.status == :complete
-    assert Decimal.to_string(one.security.start.fx_rate) == "0.9090909090909090909090909090909091"
-    assert Decimal.to_string(one.security.end.fx_rate) == "0.8333333333333333333333333333333333"
-    assert_decimal(one.security.start.eur_value, "100")
-    assert_decimal(one.security.end.eur_value, "110")
-    assert_decimal(one.security.return, "0.1")
-  end
-
   # User story (S2, D-3: one row per sale booking, filtered):
   # As the agent reading the sales of one portfolio, security or period,
   # I want the rows narrowed by portfolio, security and sale date, newest
@@ -467,19 +356,7 @@ defmodule Portfolixir.Portfolios.Performance.SaleHindsightTest do
   # decimal, prec 34).
   test "a legacy 0 after the latest close does not end the latest span" do
     %{security: security} = sold_world()
-    now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
-
-    {1, _rows} =
-      Repo.insert_all(Portfolixir.Catalog.Quote, [
-        %{
-          security_id: security.id,
-          date: ~D[2026-03-06],
-          close: d("0"),
-          source: "manual",
-          inserted_at: now,
-          updated_at: now
-        }
-      ])
+    store_close!(security, ~D[2026-03-06], "0")
 
     %{rows: [row]} = SaleHindsight.report(today: @today)
     latest = span(row, "latest")

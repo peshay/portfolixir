@@ -165,7 +165,8 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
   #   close), each close converts at its own date's EUR-hub rate, one
   #   division.
   # - Sale hindsight's span over the same two dates (a sale on S, its latest
-  #   close on T) answers the same Decimal to the last digit.
+  #   close on T) answers the same Decimal to the last digit, beside the
+  #   price as booked, in USD.
   # - The row names both closes, their dates and their EUR values.
   test "a security's week equals sale hindsight's WindowReturn over the same dates" do
     world =
@@ -208,6 +209,8 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
     assert row.start == direct.start and row.end == direct.end
 
     %{rows: [sale]} = SaleHindsight.report(today: today)
+    assert_decimal(sale.price, "121")
+    assert sale.currency_code == "USD"
     latest = Enum.find(sale.spans, &(&1.span == "latest"))
     assert latest.end_on == today
     assert Decimal.to_string(latest.security.return) == Decimal.to_string(row.return)

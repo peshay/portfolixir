@@ -6,13 +6,28 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkTest do
   # exact Decimal derived by hand in the comments.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.Assertions, only: [assert_decimal: 2, digits: 1]
+  import Portfolixir.StoredRows, only: [store_close!: 3]
+
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, buy!: 3, create_security!: 1, deposit!: 3, put_quotes!: 2, sell!: 3]
+    only: [
+      add_depot: 2,
+      base_world: 1,
+      book_cash!: 4,
+      bucket!: 1,
+      buy!: 3,
+      create_security!: 1,
+      deposit!: 3,
+      put_quotes!: 2,
+      put_rate!: 3,
+      sell!: 3,
+      view!: 2
+    ]
 
   alias Portfolixir.Actor
+  alias Portfolixir.Buckets
   alias Portfolixir.Catalog
-  alias Portfolixir.Fx
-  alias Portfolixir.Ledger
+  alias Portfolixir.Portfolios.Costs
   alias Portfolixir.Portfolios.Performance.Benchmark
 
   defp d(value), do: Decimal.new(value)
@@ -23,32 +38,20 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkTest do
     flagged
   end
 
-  defp removal!(world, amount, date) do
-    {:ok, tx} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        cash_account_id: world.cash.id,
-        type: "removal",
-        date: date,
-        gross_amount: amount,
-        currency_code: "EUR"
-      })
-
-    tx
+  # A portfolio with `amount` deposited on 2026-01-01.
+  defp funded!(name, amount \\ "1000") do
+    world = base_world(name: name, cash_name: "#{name} Cash", depot_name: "#{name} Depot")
+    deposit!(world, amount, ~D[2026-01-01])
+    world
   end
 
-  defp rate!(date, rate, quote_currency \\ "USD") do
-    {:ok, 1} =
-      Fx.upsert_many([
-        %{
-          base_currency: "EUR",
-          quote_currency: quote_currency,
-          date: date,
-          rate: rate,
-          source: "manual"
-        }
-      ])
+  defp compare!(world, benchmark, opts) do
+    {:ok, cmp} = Benchmark.for_portfolio(world.portfolio.id, benchmark, opts)
+    cmp
   end
+
+  defp window(start_date, end_date, rebase_day),
+    do: %{start_date: start_date, end_date: end_date, rebase_day: rebase_day}
 
   # User story (#572, ADR-0046 identity 1):
   # As a local portfolio maintainer asking whether the effort was worth it,
@@ -62,8 +65,9 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkTest do
   # - end_value_delta is the real end value minus that; the bought-once
   #   return of a 0 % rate is 0 and its IRR is 0.
   # - The comparison carries the window, the freshness pair and the basis.
+  # - The view scope compares the cross-portfolio walk under the same rules.
   test "a 0 % fixed-rate savings plan ends at exactly the net invested capital" do
-    world = base_world(name: "B1", cash_name: "B1 Cash", depot_name: "B1 Depot")
+    world = funded!("Identity One")
     security = create_security!(name: "World ETF", ticker: "WLD")
 
     put_quotes!(security, [
@@ -72,12 +76,10 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkTest do
       {~D[2026-01-20], "120"}
     ])
 
-    deposit!(world, "1000", ~D[2026-01-01])
     buy!(world, security, quantity: "10", price: "100", date: ~D[2026-01-01])
     deposit!(world, "500", ~D[2026-01-10])
 
-    {:ok, cmp} =
-      Benchmark.for_portfolio(world.portfolio.id, {:rate, d("0")}, today: ~D[2026-01-21])
+    cmp = compare!(world, {:rate, d("0")}, today: ~D[2026-01-21])
 
     # Invested capital: 0 opening value + 1000 + 500 = 1500. The real end
     # value is 10 x 120 + 500 cash = 1700, so the delta is 200.
@@ -85,27 +87,30 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkTest do
     assert cmp.portfolio_id == world.portfolio.id
     assert cmp.base_currency == "EUR"
 
-    assert cmp.window == %{
-             start_date: ~D[2026-01-01],
-             end_date: ~D[2026-01-21],
-             rebase_day: ~D[2026-01-01]
-           }
+    assert cmp.window == window(~D[2026-01-01], ~D[2026-01-21], ~D[2026-01-01])
 
     assert cmp.requested_window == %{start_date: ~D[2026-01-01], end_date: ~D[2026-01-21]}
     assert cmp.excluded_flows == []
-    assert Decimal.equal?(cmp.savings_plan.invested_capital, d("1500"))
-    assert Decimal.equal?(cmp.savings_plan.benchmark_end_value, d("1500"))
-    assert Decimal.equal?(cmp.savings_plan.portfolio_end_value, d("1700"))
-    assert Decimal.equal?(cmp.savings_plan.end_value_delta, d("200"))
-    assert Decimal.equal?(cmp.bought_once.benchmark_return, d("0"))
-    assert Decimal.equal?(cmp.savings_plan.benchmark_irr, d("0"))
+    assert_decimal(cmp.savings_plan.invested_capital, "1500")
+    assert_decimal(cmp.savings_plan.benchmark_end_value, "1500")
+    assert_decimal(cmp.savings_plan.portfolio_end_value, "1700")
+    assert_decimal(cmp.savings_plan.end_value_delta, "200")
+    assert_decimal(cmp.bought_once.benchmark_return, "0")
+    assert_decimal(cmp.savings_plan.benchmark_irr, "0")
     assert %Decimal{} = cmp.savings_plan.portfolio_irr
     assert %{kind: :rate, annual_rate: rate} = cmp.benchmark
-    assert Decimal.equal?(rate, d("0"))
+    assert_decimal(rate, "0")
     assert %DateTime{} = cmp.as_of
     assert cmp.stale == false
     assert cmp.computation_basis.window == cmp.window
     assert cmp.computation_basis.frictionless == true
+
+    {:ok, total} = Benchmark.for_view(nil, {:rate, d("0")}, today: ~D[2026-01-21])
+
+    assert {total.portfolio_id, total.view_id, total.base_currency} == {nil, nil, "EUR"}
+    assert_decimal(total.savings_plan.invested_capital, "1500")
+    assert_decimal(total.savings_plan.benchmark_end_value, "1500")
+    assert_decimal(total.savings_plan.end_value_delta, "200")
   end
 
   # User story (#572, ADR-0046 identity 2):
@@ -118,7 +123,7 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkTest do
   # - The same flows at the same prices give the same units, so the end-value
   #   delta is exactly 0 and the two IRRs are equal.
   test "a benchmark that is the portfolio's single holding with the same flows yields a zero delta and equal IRRs" do
-    world = base_world(name: "B2", cash_name: "B2 Cash", depot_name: "B2 Depot")
+    world = funded!("Identity Two")
     bench = benchmark_security!(name: "Bench ETF", ticker: "BNCH")
 
     put_quotes!(bench, [
@@ -129,26 +134,24 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkTest do
       {~D[2026-01-20], "120"}
     ])
 
-    deposit!(world, "1000", ~D[2026-01-01])
     buy!(world, bench, quantity: "10", price: "100", date: ~D[2026-01-01])
     deposit!(world, "550", ~D[2026-01-10])
     buy!(world, bench, quantity: "5", price: "110", date: ~D[2026-01-10])
     sell!(world, bench, quantity: "3", price: "99", date: ~D[2026-01-15])
-    removal!(world, "297", ~D[2026-01-15])
+    book_cash!(world, "removal", "297", ~D[2026-01-15])
 
-    {:ok, cmp} =
-      Benchmark.for_portfolio(world.portfolio.id, {:security, bench}, today: ~D[2026-01-21])
+    cmp = compare!(world, {:security, bench}, today: ~D[2026-01-21])
 
     # Units: 1000/100 + 550/110 - 297/99 = 10 + 5 - 3 = 12, the depot's own
     # count; end value 12 x 120 = 1440 on both sides, cash is 0 throughout.
-    assert Decimal.equal?(cmp.savings_plan.benchmark_units, d("12"))
-    assert Decimal.equal?(cmp.savings_plan.benchmark_end_value, d("1440"))
-    assert Decimal.equal?(cmp.savings_plan.portfolio_end_value, d("1440"))
-    assert Decimal.equal?(cmp.savings_plan.end_value_delta, d("0"))
+    assert_decimal(cmp.savings_plan.benchmark_units, "12")
+    assert_decimal(cmp.savings_plan.benchmark_end_value, "1440")
+    assert_decimal(cmp.savings_plan.portfolio_end_value, "1440")
+    assert_decimal(cmp.savings_plan.end_value_delta, "0")
     assert %Decimal{} = cmp.savings_plan.portfolio_irr
     assert Decimal.equal?(cmp.savings_plan.portfolio_irr, cmp.savings_plan.benchmark_irr)
     # Bought once: 120/100 - 1.
-    assert Decimal.equal?(cmp.bought_once.benchmark_return, d("0.2"))
+    assert_decimal(cmp.bought_once.benchmark_return, "0.2")
 
     assert %{kind: :security, security_id: id, name: "Bench ETF", currency_code: "EUR"} =
              cmp.benchmark
@@ -168,43 +171,39 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkTest do
   #   figures are re-chained over it, the earlier flows are listed.
   # - The computation basis names the window, the reference and the
   #   exclusion rule.
+  # - A flow dated on the rebase day is invested at that day's close, so it is
+  #   not listed (a finding of the closing act's risk-tier pass).
   test "a flow dated before the benchmark's first quote is excluded and named, and the window it covers is stated" do
-    world = base_world(name: "B3", cash_name: "B3 Cash", depot_name: "B3 Depot")
+    world = funded!("Identity Three")
     held = create_security!(name: "World ETF", ticker: "WLD")
     put_quotes!(held, [{~D[2026-01-01], "100"}, {~D[2026-01-20], "120"}])
     bench = benchmark_security!(name: "Late Bench", ticker: "LATE")
     put_quotes!(bench, [{~D[2026-01-10], "50"}, {~D[2026-01-20], "55"}])
 
-    deposit!(world, "1000", ~D[2026-01-01])
     buy!(world, held, quantity: "10", price: "100", date: ~D[2026-01-01])
     deposit!(world, "200", ~D[2026-01-05])
     deposit!(world, "300", ~D[2026-01-12])
 
-    {:ok, cmp} =
-      Benchmark.for_portfolio(world.portfolio.id, {:security, bench}, today: ~D[2026-01-21])
+    cmp = compare!(world, {:security, bench}, today: ~D[2026-01-21])
 
     assert cmp.requested_window == %{start_date: ~D[2026-01-01], end_date: ~D[2026-01-21]}
 
-    assert cmp.window == %{
-             start_date: ~D[2026-01-11],
-             end_date: ~D[2026-01-21],
-             rebase_day: ~D[2026-01-10]
-           }
+    assert cmp.window == window(~D[2026-01-11], ~D[2026-01-21], ~D[2026-01-10])
 
     assert [%{date: ~D[2026-01-01], flow: f1}, %{date: ~D[2026-01-05], flow: f2}] =
              cmp.excluded_flows
 
-    assert Decimal.equal?(f1, d("1000"))
-    assert Decimal.equal?(f2, d("200"))
+    assert_decimal(f1, "1000")
+    assert_decimal(f2, "200")
 
     # The covered window opens on V(01-10) = 10 x 100 + 200 = 1200, struck at
     # the benchmark's 50; the 300 of 01-12 buys at 50 too: 24 + 6 = 30 units,
     # 30 x 55 = 1650 at the end against the real 10 x 120 + 500 = 1700.
-    assert Decimal.equal?(cmp.savings_plan.invested_capital, d("1500"))
-    assert Decimal.equal?(cmp.savings_plan.benchmark_units, d("30"))
-    assert Decimal.equal?(cmp.savings_plan.benchmark_end_value, d("1650"))
-    assert Decimal.equal?(cmp.savings_plan.end_value_delta, d("50"))
-    assert Decimal.equal?(cmp.bought_once.benchmark_return, d("0.1"))
+    assert_decimal(cmp.savings_plan.invested_capital, "1500")
+    assert_decimal(cmp.savings_plan.benchmark_units, "30")
+    assert_decimal(cmp.savings_plan.benchmark_end_value, "1650")
+    assert_decimal(cmp.savings_plan.end_value_delta, "50")
+    assert_decimal(cmp.bought_once.benchmark_return, "0.1")
     # Portfolio TTWROR over the covered window: 01-12 is 1500/(1200+300) - 1
     # = 0, 01-20 is 1700/1500 - 1 = 2/15.
     assert Decimal.equal?(Decimal.round(cmp.bought_once.portfolio_ttwror, 6), d("0.133333"))
@@ -221,6 +220,17 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkTest do
     assert cmp.computation_basis.gaps =~ "rate path"
     assert cmp.computation_basis.gaps =~ "opening value"
     assert cmp.computation_basis.gaps =~ "rebase_day"
+
+    # 400 more on the rebase day itself: V(01-10) = 1000 + 200 + 400 = 1600
+    # at 50 is 32 units, + 300/50 = 6: 38 units, 38 x 55 = 2090 against the
+    # real 10 x 120 + 900 = 2100.
+    deposit!(world, "400", ~D[2026-01-10])
+    on_the_day = compare!(world, {:security, bench}, today: ~D[2026-01-21])
+
+    assert on_the_day.window == cmp.window
+    assert on_the_day.excluded_flows == cmp.excluded_flows
+    assert_decimal(on_the_day.savings_plan.benchmark_units, "38")
+    assert_decimal(on_the_day.savings_plan.end_value_delta, "10")
   end
 
   # User story (#572, ADR-0046 §1 "compounding daily from a base of 1"):
@@ -233,19 +243,14 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkTest do
   #   deposit held 365 days grows by exactly the rate.
   # - The rate series has a point on every day of the window.
   test "a fixed rate compounds daily to its effective annual rate over 365 days" do
-    world = base_world(name: "B4", cash_name: "B4 Cash", depot_name: "B4 Depot")
+    world = base_world(name: "Two Percent")
     deposit!(world, "1000", ~D[2025-01-01])
 
-    {:ok, cmp} =
-      Benchmark.for_portfolio(world.portfolio.id, {:rate, d("0.02")}, today: ~D[2026-01-01])
+    cmp = compare!(world, {:rate, d("0.02")}, today: ~D[2026-01-01])
 
-    assert cmp.window == %{
-             start_date: ~D[2025-01-01],
-             end_date: ~D[2026-01-01],
-             rebase_day: ~D[2025-01-01]
-           }
+    assert cmp.window == window(~D[2025-01-01], ~D[2026-01-01], ~D[2025-01-01])
 
-    assert Decimal.equal?(cmp.savings_plan.benchmark_units, d("1000"))
+    assert_decimal(cmp.savings_plan.benchmark_units, "1000")
     # The period money-weighted pair rides along (ADR-0034 §2): over 365
     # days the period rate is the annual rate.
     assert Decimal.equal?(Decimal.round(cmp.savings_plan.benchmark_mwr, 4), d("0.02"))
@@ -258,10 +263,17 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkTest do
     assert Decimal.equal?(hd(cmp.bought_once.series).cumulative_return, d("0"))
   end
 
-  # A window that does not open the history rebases at the close before it —
-  # the same convention as the TTWROR chain, whose start value is that close.
-  test "a bounded window rebases the benchmark at the close before the window" do
-    world = base_world(name: "B4b", cash_name: "B4b Cash", depot_name: "B4b Depot")
+  # User story (ADR-0046; #563):
+  # As the operator comparing a part of the history,
+  # I want the benchmark struck at the close before the window, as the TTWROR
+  # chain's start value is that close,
+  # so that both sides cover the same days.
+  #
+  # Acceptance criteria:
+  # - A calendar-year period, the one the API's ?year= resolves to, reads as
+  #   the range it spans.
+  test "a bounded window rebases the benchmark at the close before it" do
+    world = funded!("Bounded")
     bench = benchmark_security!(name: "Bench ETF", ticker: "BNCH")
 
     put_quotes!(bench, [
@@ -270,70 +282,113 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkTest do
       {~D[2026-01-20], "121"}
     ])
 
-    deposit!(world, "1000", ~D[2026-01-01])
     buy!(world, bench, quantity: "10", price: "100", date: ~D[2026-01-01])
 
-    {:ok, cmp} =
-      Benchmark.for_portfolio(world.portfolio.id, {:security, bench},
-        today: ~D[2026-01-21],
-        period: {:range, ~D[2026-01-11], ~D[2026-01-21]}
-      )
+    for {period, window, return} <- [
+          # Opening value V(01-10) = 1100 at the benchmark's 110: 10 units,
+          # 1210 at the end on both sides; 121/110 - 1 bought once, as is the
+          # chain 1210/1100 - 1.
+          {{:range, ~D[2026-01-11], ~D[2026-01-21]},
+           window(~D[2026-01-11], ~D[2026-01-21], ~D[2026-01-10]), "0.1"},
+          # The first day has no close before it: struck at its own.
+          {{:range, ~D[2026-01-01], ~D[2026-01-21]},
+           window(~D[2026-01-01], ~D[2026-01-21], ~D[2026-01-01]), "0.21"},
+          {{:year, 2026}, window(~D[2026-01-01], ~D[2026-01-21], ~D[2026-01-01]), "0.21"}
+        ] do
+      cmp = compare!(world, {:security, bench}, today: ~D[2026-01-21], period: period)
 
-    # Opening value V(01-10) = 1100 at the benchmark's 110: 10 units, 1210
-    # at the end on both sides; bought once 121/110 - 1 = 0.1, as is the
-    # chain 1210/1100 - 1.
-    assert cmp.period == {:range, ~D[2026-01-11], ~D[2026-01-21]}
+      assert {cmp.period, cmp.window} == {period, window}
 
-    assert cmp.window == %{
-             start_date: ~D[2026-01-11],
-             end_date: ~D[2026-01-21],
-             rebase_day: ~D[2026-01-10]
-           }
+      assert %{
+               units: digits(cmp.savings_plan.benchmark_units),
+               delta: digits(cmp.savings_plan.end_value_delta),
+               benchmark: digits(cmp.bought_once.benchmark_return),
+               portfolio: digits(cmp.bought_once.portfolio_ttwror)
+             } == %{units: "10", delta: "0", benchmark: return, portfolio: return},
+             inspect(period)
 
-    assert Decimal.equal?(cmp.savings_plan.benchmark_units, d("10"))
-    assert Decimal.equal?(cmp.savings_plan.end_value_delta, d("0"))
-    assert Decimal.equal?(cmp.bought_once.benchmark_return, d("0.1"))
-    assert Decimal.equal?(cmp.bought_once.portfolio_ttwror, d("0.1"))
-    assert [%{date: ~D[2026-01-11], cumulative_return: first} | _] = cmp.bought_once.series
-    assert Decimal.equal?(first, d("0"))
+      assert [%{date: first_day, cumulative_return: first} | _] = cmp.bought_once.series
+      assert {first_day, digits(first)} == {window.start_date, "0"}
+    end
   end
 
-  # A benchmark quoted in another currency is a base-currency price series:
-  # the FX move is part of what a base-currency investor would have earned.
-  test "a foreign-currency benchmark is priced in the base currency at each day's stored rate" do
-    world = base_world(name: "B5", cash_name: "B5 Cash", depot_name: "B5 Depot")
-    deposit!(world, "1000", ~D[2026-01-01])
-    # CAD, a currency no other async module stores a rate for (#1018).
-    bench = benchmark_security!(name: "CA Bench", ticker: "CAB", currency: "CAD")
-    put_quotes!(bench, [{~D[2026-01-01], "100"}, {~D[2026-01-11], "100"}])
-    rate!(~D[2026-01-01], "1.0", "CAD")
-    rate!(~D[2026-01-11], "1.25", "CAD")
+  # User story (ADR-0046):
+  # As a EUR investor comparing against an index quoted in another currency,
+  # I want it read as a price series in my base currency at each day's stored
+  # rate,
+  # so that the move of the currency is part of what I would have earned.
+  #
+  # Acceptance criteria:
+  # - A pence quote follows the walk's own rule, GBX is GBP / 100, and a rate
+  #   stored before the window carries into it like a close does.
+  # - A day without a stored rate is a day without a price: the window opens
+  #   after the first rate, and the earlier flow enters through the opening
+  #   value, named.
+  test "a benchmark in another currency is priced in the base currency" do
+    for {name, currency, closes, {hub_currency, rates}, read} <- [
+          # 100 CAD is 100 EUR at 1.0 and 80 EUR at 1.25: 1000 buys 10 units,
+          # 800 at the end against 1000 in cash.
+          {"a rate that moves", "CAD", {"100", "100"},
+           {"CAD", [{~D[2026-01-01], "1.0"}, {~D[2026-01-11], "1.25"}]},
+           %{
+             window: window(~D[2026-01-01], ~D[2026-01-11], ~D[2026-01-01]),
+             excluded: [],
+             units: "10",
+             end_value: "800",
+             delta: "200",
+             return: "-0.2"
+           }},
+          # 1 EUR = 0.8 GBP = 80 GBX: 1000 GBX is 12.5 EUR and 1200 GBX is 15
+          # EUR. 1000 EUR at 12.5 is 80 units; 80 x 15 = 1200.
+          {"pence at a rate from before", "GBX", {"1000", "1200"},
+           {"GBP", [{~D[2025-12-20], "0.8"}]},
+           %{
+             window: window(~D[2026-01-01], ~D[2026-01-11], ~D[2026-01-01]),
+             excluded: [],
+             units: "80",
+             end_value: "1200",
+             delta: "-200",
+             return: "0.2"
+           }},
+          # V(01-06) = 1000 at 100 USD = 100 EUR: 10 units; 100 USD is 80 EUR
+          # at 1.25.
+          {"no rate before the sixth", "USD", {"100", "100"},
+           {"USD", [{~D[2026-01-06], "1.0"}, {~D[2026-01-11], "1.25"}]},
+           %{
+             window: window(~D[2026-01-07], ~D[2026-01-11], ~D[2026-01-06]),
+             excluded: [{~D[2026-01-01], "1000"}],
+             units: "10",
+             end_value: "800",
+             delta: "200",
+             return: "-0.2"
+           }}
+        ] do
+      {first_close, last_close} = closes
+      for {date, rate} <- rates, do: put_rate!(hub_currency, date, rate)
+      bench = benchmark_security!(name: name, ticker: nil, currency: currency)
+      put_quotes!(bench, [{~D[2026-01-01], first_close}, {~D[2026-01-11], last_close}])
 
-    {:ok, cmp} =
-      Benchmark.for_portfolio(world.portfolio.id, {:security, bench}, today: ~D[2026-01-11])
+      cmp = compare!(funded!(name), {:security, bench}, today: ~D[2026-01-11])
 
-    # 100 CAD is 100 EUR at 1.0 and 80 EUR at 1.25: -20 % for a EUR holder.
-    assert Decimal.equal?(cmp.bought_once.benchmark_return, d("-0.2"))
-    assert Decimal.equal?(cmp.savings_plan.benchmark_units, d("10"))
-    assert Decimal.equal?(cmp.savings_plan.benchmark_end_value, d("800"))
-    assert Decimal.equal?(cmp.savings_plan.end_value_delta, d("200"))
+      assert %{
+               window: cmp.window,
+               excluded: Enum.map(cmp.excluded_flows, &{&1.date, digits(&1.flow)}),
+               units: digits(cmp.savings_plan.benchmark_units),
+               end_value: digits(cmp.savings_plan.benchmark_end_value),
+               delta: digits(cmp.savings_plan.end_value_delta),
+               return: digits(cmp.bought_once.benchmark_return)
+             } == read,
+             name
+    end
   end
 
   test "days without a benchmark close carry the most recent close forward" do
-    world = base_world(name: "B6", cash_name: "B6 Cash", depot_name: "B6 Depot")
-    deposit!(world, "1000", ~D[2026-01-01])
     bench = benchmark_security!(name: "Gappy", ticker: "GAP")
     put_quotes!(bench, [{~D[2026-01-01], "100"}, {~D[2026-01-05], "110"}])
 
-    {:ok, cmp} =
-      Benchmark.for_portfolio(world.portfolio.id, {:security, bench}, today: ~D[2026-01-07])
+    cmp = compare!(funded!("Carried"), {:security, bench}, today: ~D[2026-01-07])
 
-    returns =
-      Enum.map(cmp.bought_once.series, fn point ->
-        {point.date, point.cumulative_return |> Decimal.normalize() |> Decimal.to_string()}
-      end)
-
-    assert returns == [
+    assert Enum.map(cmp.bought_once.series, &{&1.date, digits(&1.cumulative_return)}) == [
              {~D[2026-01-01], "0"},
              {~D[2026-01-02], "0"},
              {~D[2026-01-03], "0"},
@@ -354,7 +409,7 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkTest do
   #   +2.5 %: the pair reads -0.1 and 0.025, whatever a year of such days
   #   would come to.
   test "the MWR pair of a one-day window reads the two moves" do
-    world = base_world(name: "B9", cash_name: "B9 Cash", depot_name: "B9 Depot")
+    world = base_world(name: "First Days")
     held = create_security!(name: "Held", ticker: "HLD")
     bench = benchmark_security!(name: "Index", ticker: "IDX")
 
@@ -363,21 +418,16 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkTest do
     put_quotes!(held, [{~D[2025-12-01], "100"}, {~D[2026-01-02], "90"}])
     put_quotes!(bench, [{~D[2025-12-01], "200"}, {~D[2026-01-02], "205"}])
 
-    {:ok, cmp} =
-      Benchmark.for_portfolio(world.portfolio.id, {:security, bench},
-        period: "ytd",
-        today: ~D[2026-01-02]
-      )
+    cmp = compare!(world, {:security, bench}, period: "ytd", today: ~D[2026-01-02])
 
     assert cmp.savings_plan.portfolio_mwr == d("-0.100000")
     assert cmp.savings_plan.benchmark_mwr == d("0.025000")
   end
 
   test "a portfolio with nothing to walk yields an empty comparison, never an inverted one" do
-    world = base_world(name: "B7", cash_name: "B7 Cash", depot_name: "B7 Depot")
+    world = base_world(name: "Nothing Walked")
 
-    {:ok, cmp} =
-      Benchmark.for_portfolio(world.portfolio.id, {:rate, d("0.02")}, today: ~D[2026-01-21])
+    cmp = compare!(world, {:rate, d("0.02")}, today: ~D[2026-01-21])
 
     assert cmp.window == %{start_date: nil, end_date: ~D[2026-01-21], rebase_day: nil}
     assert cmp.bought_once.series == []
@@ -389,13 +439,11 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkTest do
   end
 
   test "a benchmark without a quote in the window covers nothing and names every flow" do
-    world = base_world(name: "B8", cash_name: "B8 Cash", depot_name: "B8 Depot")
-    deposit!(world, "1000", ~D[2026-01-01])
+    world = funded!("No Quote")
     deposit!(world, "500", ~D[2026-01-10])
     bench = benchmark_security!(name: "Silent", ticker: "SIL")
 
-    {:ok, cmp} =
-      Benchmark.for_portfolio(world.portfolio.id, {:security, bench}, today: ~D[2026-01-21])
+    cmp = compare!(world, {:security, bench}, today: ~D[2026-01-21])
 
     assert cmp.requested_window == %{start_date: ~D[2026-01-01], end_date: ~D[2026-01-21]}
     assert cmp.window == %{start_date: nil, end_date: ~D[2026-01-21], rebase_day: nil}
@@ -405,257 +453,198 @@ defmodule Portfolixir.Portfolios.Performance.BenchmarkTest do
     assert cmp.bought_once.series == []
   end
 
-  test "the view scope compares the cross-portfolio walk under the same rules" do
-    world = base_world(name: "B10", cash_name: "B10 Cash", depot_name: "B10 Depot")
-    deposit!(world, "1000", ~D[2026-01-01])
+  # User story (#1473; ADR-0051's amendment of 2026-11-21, "one rule for every
+  # price read"):
+  # As the agent reading a comparison across a close of 0 a release before the
+  # plausibility bounds stored,
+  # I want that close treated as no price, on the day the series is seeded
+  # from and inside the window alike,
+  # so that the positive close before it carries and no figure moves.
+  test "a stored close that is not positive moves no figure of the comparison" do
+    for {name, closes, zeros, window, excluded} <- [
+          # 1000 on 01-01 and 500 on 01-08, both at 50: 30 units.
+          {"before the window", [{~D[2025-12-28], "50"}, {~D[2026-01-10], "55"}],
+           [~D[2025-12-30]], window(~D[2026-01-01], ~D[2026-01-11], ~D[2026-01-01]), []},
+          # The first real close is 01-05: the window opens the day after and
+          # the 01-01 flow is named. The 0 on 01-08 carries 50 forward, so
+          # the 500 buys 10 units beside the opening value's 20.
+          {"inside it", [{~D[2026-01-05], "50"}, {~D[2026-01-10], "55"}],
+           [~D[2026-01-01], ~D[2026-01-08]],
+           window(~D[2026-01-06], ~D[2026-01-11], ~D[2026-01-05]), [~D[2026-01-01]]}
+        ] do
+      world = funded!("Zero #{name}")
+      deposit!(world, "500", ~D[2026-01-08])
+      bench = benchmark_security!(name: "Zero #{name}", ticker: nil)
+      put_quotes!(bench, closes)
 
-    {:ok, cmp} = Benchmark.for_view(nil, {:rate, d("0")}, today: ~D[2026-01-21])
-
-    assert cmp.portfolio_id == nil
-    assert cmp.view_id == nil
-    assert cmp.base_currency == "EUR"
-    assert Decimal.equal?(cmp.savings_plan.invested_capital, d("1000"))
-    assert Decimal.equal?(cmp.savings_plan.benchmark_end_value, d("1000"))
-  end
-
-  # Closing-act findings (risk-tier pass, both hunters): the rebase day is
-  # part of the payload, a flow dated on it is invested at its close and so
-  # not listed, and a stored close of 0 is not a price.
-  test "a flow dated on the rebase day is replayed at that day's close, not listed as excluded" do
-    world = base_world(name: "B3b", cash_name: "B3b Cash", depot_name: "B3b Depot")
-    held = create_security!(name: "World ETF", ticker: "WLD")
-    put_quotes!(held, [{~D[2026-01-01], "100"}, {~D[2026-01-20], "120"}])
-    bench = benchmark_security!(name: "Late Bench", ticker: "LATE")
-    put_quotes!(bench, [{~D[2026-01-10], "50"}, {~D[2026-01-20], "55"}])
-
-    deposit!(world, "1000", ~D[2026-01-01])
-    buy!(world, held, quantity: "10", price: "100", date: ~D[2026-01-01])
-    deposit!(world, "200", ~D[2026-01-05])
-    deposit!(world, "400", ~D[2026-01-10])
-    deposit!(world, "300", ~D[2026-01-12])
-
-    {:ok, cmp} =
-      Benchmark.for_portfolio(world.portfolio.id, {:security, bench}, today: ~D[2026-01-21])
-
-    assert cmp.window.rebase_day == ~D[2026-01-10]
-    assert [%{date: ~D[2026-01-01]}, %{date: ~D[2026-01-05]}] = cmp.excluded_flows
-    # V(01-10) = 1000 + 200 + 400 = 1600 at 50 → 32 units, + 300/50 = 6: 38
-    # units, 38 x 55 = 2090 against the real 10 x 120 + 900 = 2100.
-    assert Decimal.equal?(cmp.savings_plan.benchmark_units, d("38"))
-    assert Decimal.equal?(cmp.savings_plan.end_value_delta, d("10"))
-  end
-
-  # #1473 (ADR-0051's amendment of 2026-11-21, "one rule for every price
-  # read"): the series' seed is the last positive close before the window,
-  # so a legacy 0 there never hides the close before it.
-  test "a stored close of 0 on the seed's day: the positive close before it carries in" do
-    world = base_world(name: "BS", cash_name: "BS Cash", depot_name: "BS Depot")
-    deposit!(world, "1000", ~D[2026-01-01])
-    deposit!(world, "500", ~D[2026-01-08])
-    bench = benchmark_security!(name: "Zero Seed", ticker: "ZSD")
-    put_quotes!(bench, [{~D[2025-12-28], "50"}, {~D[2026-01-10], "55"}])
-
-    compare = fn ->
-      {:ok, cmp} =
-        Benchmark.for_portfolio(world.portfolio.id, {:security, bench}, today: ~D[2026-01-11])
-
-      Map.drop(cmp, [:as_of])
-    end
-
-    before = compare.()
-    assert before.window.rebase_day == ~D[2026-01-01]
-    assert before.excluded_flows == []
-
-    # Worded as every other basis (Sprint 31 closing act, A3): the rule is
-    # a close of 0 or below, not of 0 alone.
-    assert before.computation_basis.gaps =~ "(a stored close of 0 or below is not a price)"
-
-    now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
-
-    {1, _rows} =
-      Portfolixir.Repo.insert_all(Portfolixir.Catalog.Quote, [
-        %{
-          security_id: bench.id,
-          date: ~D[2025-12-30],
-          close: d("0"),
-          source: "manual",
-          inserted_at: now,
-          updated_at: now
-        }
-      ])
-
-    assert compare.() == before
-  end
-
-  test "a stored close of 0 is not a price: the day is unpriced and the previous close carries" do
-    world = base_world(name: "B0", cash_name: "B0 Cash", depot_name: "B0 Depot")
-    deposit!(world, "1000", ~D[2026-01-01])
-    deposit!(world, "500", ~D[2026-01-08])
-    bench = benchmark_security!(name: "Zero Close", ticker: "ZRO")
-
-    put_quotes!(bench, [{~D[2026-01-05], "50"}, {~D[2026-01-10], "55"}])
-
-    # Since E25 S3 (F26) no writer stores a close of 0; the read-side rule
-    # still holds for a row stored before that bound, inserted here directly.
-    now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
-
-    Portfolixir.Repo.insert_all(
-      Portfolixir.Catalog.Quote,
-      for date <- [~D[2026-01-01], ~D[2026-01-08]] do
-        %{
-          security_id: bench.id,
-          date: date,
-          close: d("0"),
-          source: "manual",
-          inserted_at: now,
-          updated_at: now
-        }
+      read = fn ->
+        world |> compare!({:security, bench}, today: ~D[2026-01-11]) |> Map.delete(:as_of)
       end
-    )
 
-    {:ok, cmp} =
-      Benchmark.for_portfolio(world.portfolio.id, {:security, bench}, today: ~D[2026-01-11])
+      without = read.()
+      assert {name, without.window} == {name, window}
+      assert {name, Enum.map(without.excluded_flows, & &1.date)} == {name, excluded}
+      assert_decimal(without.savings_plan.benchmark_units, "30")
+      assert_decimal(without.savings_plan.benchmark_end_value, "1650")
+      assert without.computation_basis.gaps =~ "(a stored close of 0 or below is not a price)"
 
-    # The first real close is 01-05: the window opens the day after, the
-    # 01-01 flow is named; the 0 on 01-08 carries 50 forward, so the 500
-    # buys 10 units there: 20 + 10 = 30 units, 30 x 55 = 1650.
-    assert cmp.window == %{
-             start_date: ~D[2026-01-06],
-             end_date: ~D[2026-01-11],
-             rebase_day: ~D[2026-01-05]
-           }
-
-    assert [%{date: ~D[2026-01-01]}] = cmp.excluded_flows
-    assert Decimal.equal?(cmp.savings_plan.benchmark_units, d("30"))
-    assert Decimal.equal?(cmp.savings_plan.benchmark_end_value, d("1650"))
+      for date <- zeros, do: store_close!(bench, date, "0")
+      assert read.() == without, name
+    end
   end
 
-  # The rate stays inside the solver's own domain (ADR-0034 §2): a rate a
-  # hair above -100 % or beyond DBL_MAX crashed the arithmetic (closing-act
-  # finding of both hunters); one bound, shared by the API parser and the
-  # page's plug.
-  test "a rate outside -99.9999 % .. 1000 % is refused, the bounds themselves are accepted" do
-    world = base_world(name: "B11", cash_name: "B11 Cash", depot_name: "B11 Depot")
-    deposit!(world, "1000", ~D[2026-01-01])
+  # User story (ADR-0034 §2, ADR-0046):
+  # As an Elixir caller of the engine, which its API parser and the page's
+  # plug stand before,
+  # I want a benchmark it cannot price refused by one bound,
+  # so that a rate a hair above -100 % or beyond what a float holds never
+  # crashes the arithmetic.
+  #
+  # Acceptance criteria:
+  # - A rate from -99.9999 % to 1000 % is taken, the bounds included.
+  # - A term that is neither a rate nor a security is refused, and so is an
+  #   unknown period.
+  test "the engine refuses what it cannot price" do
+    world = funded!("Refusals")
 
-    for rate <- ["-1", "-0.99999999999999999999", "-0.9999995", "10.000001", "1e309", "1e100"] do
-      assert {:error, :invalid_benchmark} =
-               Benchmark.for_portfolio(world.portfolio.id, {:rate, d(rate)},
-                 today: ~D[2026-01-21]
-               ),
-             rate
-    end
-
-    for rate <- ["-0.999999", "10", "0", "0.02"] do
-      assert {:ok, _} =
-               Benchmark.for_portfolio(world.portfolio.id, {:rate, d(rate)},
-                 today: ~D[2026-01-21]
-               ),
-             rate
-    end
-
-    assert Benchmark.valid_rate?(d("10"))
-    refute Benchmark.valid_rate?(d("10.5"))
-
-    assert {:error, :invalid_period} =
-             Benchmark.for_portfolio(world.portfolio.id, {:rate, d("0")},
+    for {benchmark, period, answer} <- [
+          {{:rate, d("-0.999999")}, "max", :ok},
+          {{:rate, d("0")}, "max", :ok},
+          {{:rate, d("0.02")}, "max", :ok},
+          {{:rate, d("10")}, "max", :ok},
+          {{:rate, d("-1")}, "max", :invalid_benchmark},
+          {{:rate, d("-0.9999995")}, "max", :invalid_benchmark},
+          {{:rate, d("-0.99999999999999999999")}, "max", :invalid_benchmark},
+          {{:rate, d("10.000001")}, "max", :invalid_benchmark},
+          {{:rate, d("1e100")}, "max", :invalid_benchmark},
+          {{:rate, d("1e309")}, "max", :invalid_benchmark},
+          {{:rate, "0.02"}, "max", :invalid_benchmark},
+          {{:rate, 0.02}, "max", :invalid_benchmark},
+          {{:security, nil}, "max", :invalid_benchmark},
+          {:bogus, "max", :invalid_benchmark},
+          {{:rate, d("0")}, "bogus", :invalid_period}
+        ] do
+      read =
+        case Benchmark.for_portfolio(world.portfolio.id, benchmark,
                today: ~D[2026-01-21],
-               period: "bogus"
-             )
+               period: period
+             ) do
+          {:ok, _cmp} -> :ok
+          {:error, reason} -> reason
+        end
+
+      assert {benchmark, period, read} == {benchmark, period, answer}
+
+      with {{:rate, rate}, "max"} <- {benchmark, period},
+           do: assert({rate, Benchmark.valid_rate?(rate)} == {rate, answer == :ok})
+    end
   end
 
-  # A benchmark quoted in pence follows the walk's own rule: GBX is GBP / 100,
-  # and a GBP rate stored before the window carries into it like a close does.
-  test "a pence-quoted benchmark is priced through GBP at the carried rate" do
-    world = base_world(name: "B5g", cash_name: "B5g Cash", depot_name: "B5g Depot")
-    deposit!(world, "1000", ~D[2026-01-01])
-    bench = benchmark_security!(name: "UK Bench", ticker: "UKB", currency: "GBX")
-    put_quotes!(bench, [{~D[2026-01-01], "1000"}, {~D[2026-01-11], "1200"}])
-    rate!(~D[2025-12-20], "0.8", "GBP")
+  # What the real portfolio paid beside the comparison, `Costs.paid/4`'s answer
+  # over the requested window (Sprint 24 Lane B, B1; ADR-0046, amended
+  # 2026-11-04; idea I17). What counts as a cost, and at which rate, is
+  # `Portfolixir.Portfolios.CostsTest`'s.
+  describe "costs_paid" do
+    # February 2026, read a month later.
+    @window {:range, ~D[2026-02-01], ~D[2026-02-28]}
+    @read [period: @window, today: ~D[2026-03-31]]
 
-    {:ok, cmp} =
-      Benchmark.for_portfolio(world.portfolio.id, {:security, bench}, today: ~D[2026-01-11])
+    # User story (I17; ADR-0046, amended 2026-11-04, point 3):
+    # As the owner comparing one portfolio, one view or everything,
+    # I want a cost counted where the cash account that paid it counts,
+    # so that the figure speaks about the same money as the gap beside it.
+    #
+    # Acceptance criteria (exact Decimal expectations):
+    # - Portfolio A pays a 5.00 fee on a buy from its view's cash account and
+    #   a 2.00 tax from a second account outside the view; portfolio B pays a
+    #   3.00 fee whose buy's depot is in the view and whose cash account is
+    #   not: B's fee is outside the view, as the cash it moved is.
+    # - Over max the total reads every booking, as the facet's own sum does:
+    #   one rule, two windows.
+    test "count where the paying cash account counts" do
+      security = create_security!(name: "Scope ETF", ticker: "SCP")
+      put_quotes!(security, [{~D[2026-01-01], "100"}, {~D[2026-03-01], "110"}])
+      [a, b] = [funded!("Scope A", "2000"), funded!("Scope B", "2000")]
+      second = add_depot(a.portfolio, cash_name: "A Second", depot_name: "A Second Depot")
 
-    # 1 EUR = 0.8 GBP = 80 GBX: 1000 GBX is 12.5 EUR and 1200 GBX is 15 EUR,
-    # +20 %. 1000 EUR at 12.5 is 80 units; 80 x 15 = 1200 against 1000 in cash.
-    assert Decimal.equal?(cmp.bought_once.benchmark_return, d("0.2"))
-    assert Decimal.equal?(cmp.savings_plan.benchmark_units, d("80"))
-    assert Decimal.equal?(cmp.savings_plan.benchmark_end_value, d("1200"))
-    assert Decimal.equal?(cmp.savings_plan.end_value_delta, d("-200"))
-  end
+      buy!(a, security, quantity: "5", fees: "5.00", date: ~D[2026-02-03])
+      book_cash!(%{a | cash: second.cash}, "tax", "2.00", ~D[2026-02-04])
+      buy!(b, security, quantity: "5", fees: "3.00", date: ~D[2026-02-05])
 
-  # A day without a stored rate is a day without a price: the foreign
-  # benchmark is unpriced until its first rate, the window opens after that
-  # day and the earlier flow enters through the opening value, named.
-  test "a foreign benchmark without a stored rate is unpriced until its first rate" do
-    world = base_world(name: "B5x", cash_name: "B5x Cash", depot_name: "B5x Depot")
-    deposit!(world, "1000", ~D[2026-01-01])
-    bench = benchmark_security!(name: "Late Rate", ticker: "LTR", currency: "USD")
-    put_quotes!(bench, [{~D[2026-01-01], "100"}, {~D[2026-01-11], "100"}])
-    rate!(~D[2026-01-06], "1.0")
-    rate!(~D[2026-01-11], "1.25")
+      filed = bucket!("Costs In")
+      :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), a.cash, [filed.id])
 
-    {:ok, cmp} =
-      Benchmark.for_portfolio(world.portfolio.id, {:security, bench}, today: ~D[2026-01-11])
+      for %{depot: depot} <- [a, b],
+          do: :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [filed.id])
 
-    assert cmp.window == %{
-             start_date: ~D[2026-01-07],
-             end_date: ~D[2026-01-11],
-             rebase_day: ~D[2026-01-06]
-           }
+      view = view!("Costs View", [filed])
+      free = {:rate, d("0")}
 
-    assert [%{date: ~D[2026-01-01], flow: flow}] = cmp.excluded_flows
-    assert Decimal.equal?(flow, d("1000"))
-    # V(01-06) = 1000 at 100 USD = 100 EUR: 10 units; 100 USD is 80 EUR at 1.25.
-    assert Decimal.equal?(cmp.savings_plan.benchmark_units, d("10"))
-    assert Decimal.equal?(cmp.savings_plan.benchmark_end_value, d("800"))
-    assert Decimal.equal?(cmp.savings_plan.end_value_delta, d("200"))
-    assert Decimal.equal?(cmp.bought_once.benchmark_return, d("-0.2"))
-  end
+      for {name, read, paid} <- [
+            {"portfolio A", Benchmark.for_portfolio(a.portfolio.id, free, @read), {"5", "2"}},
+            {"portfolio B", Benchmark.for_portfolio(b.portfolio.id, free, @read), {"3", "0"}},
+            {"portfolio A in the view",
+             Benchmark.for_portfolio(a.portfolio.id, free, [view: view.id] ++ @read), {"5", "0"}},
+            {"the view", Benchmark.for_view(view.id, free, @read), {"5", "0"}},
+            {"everything", Benchmark.for_view(nil, free, @read), {"8", "2"}}
+          ] do
+        assert {:ok, %{costs_paid: costs}} = read, name
+        assert {name, {digits(costs.fees), digits(costs.taxes)}} == {name, paid}
+        assert costs.computation_basis.scope =~ "cash account"
+      end
 
-  # The calendar-year period the API's ?year= resolves to (#563) bounds the
-  # comparison like the range it spans.
-  test "a calendar-year period bounds the comparison like the range it spans" do
-    world = base_world(name: "B4y", cash_name: "B4y Cash", depot_name: "B4y Depot")
-    bench = benchmark_security!(name: "Year Bench", ticker: "YRB")
-    put_quotes!(bench, [{~D[2026-01-01], "100"}, {~D[2026-01-20], "121"}])
-    deposit!(world, "1000", ~D[2026-01-01])
-    buy!(world, bench, quantity: "10", price: "100", date: ~D[2026-01-01])
+      {:ok, all} = Benchmark.for_view(nil, free, period: "max", today: ~D[2026-03-31])
+      [year] = Costs.report(base_currency: "EUR").annual
 
-    {:ok, by_year} =
-      Benchmark.for_portfolio(world.portfolio.id, {:security, bench},
-        today: ~D[2026-01-21],
-        period: {:year, 2026}
-      )
-
-    {:ok, by_range} =
-      Benchmark.for_portfolio(world.portfolio.id, {:security, bench},
-        today: ~D[2026-01-21],
-        period: {:range, ~D[2026-01-01], ~D[2026-01-21]}
-      )
-
-    assert by_year.period == {:year, 2026}
-    assert by_year.window == by_range.window
-    assert Decimal.equal?(by_year.bought_once.benchmark_return, d("0.21"))
-
-    assert Decimal.equal?(
-             by_year.savings_plan.end_value_delta,
-             by_range.savings_plan.end_value_delta
-           )
-  end
-
-  # The engine's own refusal: its API parser and the page's plug refuse
-  # earlier, but the engine is what an Elixir caller reaches.
-  test "the engine refuses a benchmark term that is neither a rate nor a security" do
-    world = base_world(name: "B9", cash_name: "B9 Cash", depot_name: "B9 Depot")
-    deposit!(world, "1000", ~D[2026-01-01])
-
-    for term <- [:bogus, {:rate, "0.02"}, {:rate, 0.02}, {:security, nil}] do
-      assert {:error, :invalid_benchmark} =
-               Benchmark.for_portfolio(world.portfolio.id, term, today: ~D[2026-01-11])
+      assert {digits(all.costs_paid.fees), digits(all.costs_paid.taxes)} ==
+               {digits(year.fees_total), digits(year.taxes_total)}
     end
 
-    refute Benchmark.valid_rate?("0.02")
-    refute Benchmark.valid_rate?(0.02)
+    # User story (I17; ADR-0046, amended 2026-11-04, points 1 and 4):
+    # As the owner who compares against two benchmarks at once,
+    # I want one costs figure for both, with a basis that says what it is
+    # and what it is not,
+    # so that the screen shows it once and nobody reads it as the gap's
+    # explanation.
+    #
+    # Acceptance criteria:
+    # - A fixed rate and a security whose quotes start inside the window (its
+    #   covered window is shorter) read the same costs_paid over the
+    #   requested window.
+    # - computation_basis states the series rule, the conversion, the scope,
+    #   the window, the reference and the gaps, and says the figure is not
+    #   subtracted from the gap and names no residual; it never calls
+    #   anything "selection and timing".
+    test "are the same for every benchmark of a request, and say what they leave out" do
+      world = funded!("Two Benchmarks", "2000")
+      security = create_security!(name: "Held ETF", ticker: "HLD")
+      put_quotes!(security, [{~D[2026-01-01], "100"}, {~D[2026-03-01], "110"}])
+      buy!(world, security, quantity: "5", fees: "5.00", taxes: "1.00", date: ~D[2026-02-03])
+
+      late = benchmark_security!(name: "Late Index", ticker: "LATE")
+      put_quotes!(late, [{~D[2026-02-10], "50"}, {~D[2026-02-20], "55"}])
+
+      by_rate = compare!(world, {:rate, d("0.02")}, @read)
+      by_index = compare!(world, {:security, late}, @read)
+
+      assert by_index.window.start_date != by_rate.window.start_date
+      assert by_index.costs_paid == by_rate.costs_paid
+      assert_decimal(by_rate.costs_paid.fees, "5.00")
+      assert_decimal(by_rate.costs_paid.taxes, "1.00")
+
+      basis = by_rate.costs_paid.computation_basis
+      assert basis.input_series =~ "tax_refund"
+      assert basis.currency =~ "cash account's currency"
+      assert basis.scope =~ "cash account"
+      assert basis.window == %{start_date: ~D[2026-02-01], end_date: ~D[2026-02-28]}
+      assert basis.reference =~ "booking date"
+      assert basis.not_included =~ "not subtracted"
+      assert basis.not_included =~ "compounded"
+
+      refute basis
+             |> Map.values()
+             |> Enum.filter(&is_binary/1)
+             |> Enum.any?(&(&1 =~ ~r/selection and timing/i))
+    end
   end
 end
