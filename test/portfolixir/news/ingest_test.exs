@@ -22,6 +22,7 @@ defmodule Portfolixir.News.IngestTest do
   alias Portfolixir.News.Ingest
   alias Portfolixir.News.Item
   alias Portfolixir.News.Parser.Item, as: Parsed
+  alias Portfolixir.News.Reads
   alias Portfolixir.News.Sources
   alias Portfolixir.News.Stories
   alias Portfolixir.Repo
@@ -411,6 +412,9 @@ defmodule Portfolixir.News.IngestTest do
   #   an unrelated item is its own story. No item is left without a story.
   # - An item the re-match of an identity change assigns is folded into the
   #   security's stories at once.
+  # - An item left without a story (its story could not be written, F5) joins
+  #   one at the feed's next fetch and enters its scope then: a list since a
+  #   moment between the two fetches holds it beside the new one.
   describe "stories at ingest" do
     test "the same release from several domains is one story per language" do
       northwind = watched!("Northwind Harbour Logistics AG", "Northwind Harbour")
@@ -462,6 +466,26 @@ defmodule Portfolixir.News.IngestTest do
 
       assert [%{member_count: 1, items: [filed]}] = stories(larkspur.id, "en")
       assert filed.id == item.id
+    end
+
+    test "an item left without a story joins one at the next fetch, new since then" do
+      feed = issuer_feed!()
+      warning = parsed(1, %{title: "Northwind Harbour issues a warning"})
+      {:ok, %{stored: 1}} = Ingest.ingest(feed, [warning], @now)
+      :ok = feed |> items() |> hd() |> Stories.detach()
+
+      next = later(10, :minute)
+      release = parsed(2, %{title: "A new harbour master is named"})
+      assert {:ok, %{stored: 1, known: 1}} = Ingest.ingest(feed, [warning, release], next)
+
+      assert [filed, stored] = items(feed)
+      assert {filed.first_seen_at, filed.scope_at} == {@now, next}
+
+      {:ok, page} =
+        Reads.list({:security, feed.security_id}, since: later(5, :minute), limit: 20)
+
+      assert Enum.sort(Enum.map(page.rows, & &1.id)) ==
+               Enum.sort([filed.cluster_id, stored.cluster_id])
     end
 
     defp stories(security_id, language) do

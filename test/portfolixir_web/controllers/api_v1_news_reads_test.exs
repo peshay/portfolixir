@@ -18,6 +18,7 @@ defmodule PortfolixirWeb.ApiV1NewsReadsTest do
   alias Portfolixir.News.Ingest
   alias Portfolixir.News.Item
   alias Portfolixir.News.Parser.Item, as: Parsed
+  alias Portfolixir.News.Stories
   alias Portfolixir.Repo
 
   @stories "/api/v1/news/stories"
@@ -489,6 +490,8 @@ defmodule PortfolixirWeb.ApiV1NewsReadsTest do
   # - `failures` counts a feed's consecutive 429 and 5xx answers; a feed in
   #   backoff adds `retry_at`, to the second in UTC (#1356), so I can tell one
   #   waiting out a 429 from one that failed once.
+  # - `unfiled` counts the assigned items in no story (F5; its rule in
+  #   health_test).
   # - A field without a value (last_error, retry_at) is left out; an unknown
   #   parameter answers 422.
   test "GET /api/v1/news/health answers each feed's state and the day's counts", %{now: now} do
@@ -497,6 +500,7 @@ defmodule PortfolixirWeb.ApiV1NewsReadsTest do
     retry_at = hours_ago(now, -24)
 
     ingest!(fresh, [item("Fresh release", "https://ir.example.com/f")], hours_ago(now, 1))
+    :ok = Item |> Repo.get_by!(feed_id: fresh.id) |> Stories.detach()
 
     for {feed, state} <- [
           {fresh, %{last_fetch_at: hours_ago(now, 1), last_ok_at: hours_ago(now, 1)}},
@@ -516,6 +520,7 @@ defmodule PortfolixirWeb.ApiV1NewsReadsTest do
     assert {:ok, _as_of, 0} = DateTime.from_iso8601(data["as_of"])
     assert %{"date" => _, "unassigned" => 0, "ambiguous" => 0, "blocked" => 0} = data["day"]
     assert data["day"]["dropped"] == %{"cap" => 0, "no_source" => 0, "old" => 0}
+    assert data["unfiled"] == 1
 
     by_id = Map.new(data["feeds"], &{&1["id"], &1})
 

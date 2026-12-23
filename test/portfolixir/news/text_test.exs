@@ -133,6 +133,7 @@ defmodule Portfolixir.News.TextTest do
     ])
 
     assert Text.excerpt(long.("b", 601)) == long.("b", 600)
+    assert Text.excerpt(long.("é word ", 300)) == long.("é word ", 85) <> "é wor"
   end
 
   test "the cleaning's work grows with the text, whatever the text repeats" do

@@ -5,8 +5,8 @@ defmodule Portfolixir.News.HealthTest do
   # items and hosts only.
   use Portfolixir.DataCase, async: true
 
-  import Ecto.Query
   import Portfolixir.NewsFixtures
+  import Portfolixir.StoredRows, only: [overwrite!: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -17,6 +17,7 @@ defmodule Portfolixir.News.HealthTest do
   alias Portfolixir.News.Ingest
   alias Portfolixir.News.Item
   alias Portfolixir.News.Parser.Item, as: Parsed
+  alias Portfolixir.News.Stories
   alias Portfolixir.Repo
 
   @now ~U[2026-11-07 10:00:00.000000Z]
@@ -34,17 +35,6 @@ defmodule Portfolixir.News.HealthTest do
   defp ingest!(feed, items, at) do
     {:ok, %{stored: stored}} = Ingest.ingest(feed, items, at)
     assert stored == length(items)
-  end
-
-  defp fetched_ok!(feed, at) do
-    feed
-    |> Feed.health_changeset(%{last_fetch_at: at, last_ok_at: at})
-    |> Repo.update!()
-  end
-
-  defp created_at!(feed, at) do
-    Repo.update_all(from(f in Feed, where: f.id == ^feed.id), set: [inserted_at: at])
-    feed
   end
 
   defp promote!(url, note_id) do
@@ -70,38 +60,32 @@ defmodule Portfolixir.News.HealthTest do
   # - `stale` is false 1 µs before 24 hours after `last_ok_at` and true at
   #   exactly 24 hours.
   # - A feed never fetched is stale once it was created 24 hours ago or
-  #   more, and not when it was created 1 hour ago.
+  #   more, and not before.
   # - A disabled feed is never stale: nobody asked it to fetch.
-  # - `last_ok_at` and `last_error` are reported as stored.
-  describe "stale (§6, §14 item 5)" do
-    test "flips at exactly 24 hours after the last successful fetch" do
-      feed = issuer_feed!() |> fetched_ok!(@now)
-      day_later = DateTime.add(@now, 24, :hour)
+  # - `enabled`, `last_ok_at` and `last_error` are reported as stored.
+  test "a feed is stale 24 hours after its last successful fetch, or its creation" do
+    day_ago = DateTime.add(@now, -24, :hour)
+    within = DateTime.add(day_ago, 1, :microsecond)
 
-      before = health(feed, DateTime.add(day_later, -1, :microsecond))
-      assert before.stale == false
-      assert before.last_ok_at == @now
-      assert before.last_error == nil
+    rows =
+      for {name, fields, stale} <- [
+            {"fetched 24 hours ago", [last_ok_at: day_ago, last_fetch_at: day_ago], true},
+            {"fetched within them",
+             [last_ok_at: within, last_fetch_at: @now, last_error: "timeout"], false},
+            {"never fetched, created 24 hours ago", [inserted_at: day_ago], true},
+            {"never fetched, created within them", [inserted_at: within], false},
+            {"disabled", [inserted_at: day_ago, enabled: false], false}
+          ],
+          do: {name, overwrite!(issuer_feed!(), fields), stale}
 
-      assert health(feed, day_later).stale == true
-    end
+    feeds = News.health(@now).feeds
 
-    test "a feed never fetched is stale 24 hours after its creation, not before" do
-      old = issuer_feed!() |> created_at!(DateTime.add(@now, -24, :hour))
-      young = issuer_feed!() |> created_at!(DateTime.add(@now, -1, :hour))
+    for {name, stored, stale} <- rows do
+      told = by_id(feeds, stored)
+      assert {name, told.stale} == {name, stale}
 
-      assert health(old, @now).stale == true
-      assert health(old, @now).last_ok_at == nil
-      assert health(young, @now).stale == false
-    end
-
-    test "a disabled feed is never stale" do
-      feed = issuer_feed!() |> created_at!(DateTime.add(@now, -48, :hour))
-
-      Repo.query!("SELECT set_config('portfolixir.journal_actor', 'synthetic-health-test', true)")
-      feed |> Feed.changeset(%{enabled: false}) |> Repo.update!()
-
-      assert %{stale: false, enabled: false} = health(feed, @now)
+      for field <- [:enabled, :last_ok_at, :last_error],
+          do: assert({name, field, told[field]} == {name, field, Map.fetch!(stored, field)})
     end
   end
 
@@ -120,7 +104,7 @@ defmodule Portfolixir.News.HealthTest do
   # - At the very instant of `retry_at` the backoff is over: nil.
   describe "the backoff (§5)" do
     test "retry_at is answered only while it is in the future" do
-      feed = issuer_feed!() |> fetched_ok!(@now)
+      feed = issuer_feed!()
 
       serve(fn conn -> Plug.Conn.send_resp(conn, 429, "") end)
       assert {:error, "http_429"} = Fetcher.fetch(feed, now: @now)
@@ -324,5 +308,27 @@ defmodule Portfolixir.News.HealthTest do
                blocked: 4
              } = News.health(@now).day
     end
+  end
+
+  # User story (N-15; ADR-0056 F5):
+  # As the operator's agent watching the collector,
+  # I want the health read to count the assigned items that sit in no story,
+  # so that a stored item no read shows is visible as a number.
+  #
+  # Acceptance criteria:
+  # - `unfiled` counts the assigned items in no story from 120 seconds after
+  #   they entered their scope, the time a fetch may take to write a story;
+  #   0 once they are filed.
+  test "unfiled counts the assigned items left without a story" do
+    story = story!(security!(), at: @now)
+    settled = DateTime.add(@now, 120, :second)
+    assert News.health(settled).unfiled == 0
+
+    :ok = Item |> Repo.get!(story.representative_item_id) |> Stories.detach()
+    assert News.health(DateTime.add(settled, -1, :microsecond)).unfiled == 0
+    assert News.health(settled).unfiled == 1
+
+    Stories.recluster_unfiled(settled)
+    assert News.health(DateTime.add(settled, 1, :day)).unfiled == 0
   end
 end

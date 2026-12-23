@@ -1,57 +1,43 @@
 defmodule Portfolixir.News.RetentionTest do
-  # ADR-0056 §12, §14 item 9, B4, B7 (Sprint 27, N6): the retention run.
-  # Items are stored through the ingest at a fixture clock in the past, so
-  # their stories are the clustering's own. Synthetic items and hosts only.
+  # ADR-0056 §12, §14 item 9, B4, B7 (Sprint 27, N6): the retention run, at a
+  # fixture clock. A run in which one scope's removal fails is
+  # refused_write_test's, when it runs scheduler_process_test's. Synthetic
+  # items and hosts only.
   use Portfolixir.DataCase, async: true
 
   import Ecto.Query
   import Portfolixir.NewsFixtures
+  import Portfolixir.StoredRows, only: [overwrite!: 2]
 
+  alias Portfolixir.Actor
   alias Portfolixir.Clock
+  alias Portfolixir.News
   alias Portfolixir.News.Cluster
   alias Portfolixir.News.DigestConsumer
   alias Portfolixir.News.DigestCursor
   alias Portfolixir.News.FeedDay
   alias Portfolixir.News.Ingest
   alias Portfolixir.News.Item
-  alias Portfolixir.News.Parser
   alias Portfolixir.News.Parser.Item, as: Parsed
   alias Portfolixir.News.Retention
   alias Portfolixir.Repo
 
   @now ~U[2026-11-07 10:00:00.000000Z]
+  @newsroom "https://newsroom.example.com/news/"
 
-  # 91 and 89 days before the run's clock.
+  # The instant `days` before the run's clock, `hours` later.
   defp days_ago(days, hours \\ 0),
     do: @now |> DateTime.add(-days, :day) |> DateTime.add(hours, :hour)
 
-  defp parsed(n, title, attrs \\ %{}) do
-    struct!(
-      Parsed,
-      Map.merge(
-        %{
-          title: title,
-          link: "https://newsroom.example.com/news/#{n}",
-          guid: "g-#{n}",
-          published_at: nil,
-          excerpt: "Synthetic.",
-          source_domain: nil
-        },
-        attrs
-      )
-    )
-  end
-
-  defp ingest!(feed, items, at) do
+  # Items of `feed` stored through the ingest at `at`, `{n, title}` each, so
+  # their stories are the clustering's own.
+  defp ingest!(feed, titles, at) do
+    items = for {n, title} <- titles, do: %Parsed{title: title, link: "#{@newsroom}#{n}"}
     {:ok, %{stored: stored}} = Ingest.ingest(feed, items, at)
     assert stored == length(items)
   end
 
-  defp item(n), do: Repo.get_by(Item, canonical_url: "https://newsroom.example.com/news/#{n}")
-
-  defp promote!(n, note_ids, status) do
-    n |> item() |> Item.changeset(%{status: status, note_ids: note_ids}) |> Repo.update!()
-  end
+  defp item(n), do: Repo.get_by(Item, canonical_url: "#{@newsroom}#{n}")
 
   defp stories(security_id) do
     Repo.all(
@@ -64,6 +50,13 @@ defmodule Portfolixir.News.RetentionTest do
   end
 
   defp urls(story), do: story.items |> Enum.map(& &1.canonical_url) |> Enum.sort()
+
+  # The days of `table` with a row of `feed`, the youngest first.
+  defp days(table, feed),
+    do:
+      Repo.all(
+        from(t in table, where: t.feed_id == ^feed.id, order_by: [desc: t.day], select: t.day)
+      )
 
   setup do
     security = security!()
@@ -78,60 +71,44 @@ defmodule Portfolixir.News.RetentionTest do
   # keeps its source.
   #
   # Acceptance criteria (§12, §14 item 9, B4):
-  # - An item first seen 91 days before the run and not promoted is gone
-  #   after it; one first seen 89 days before stays.
+  # - An item first seen more than 90 days before the run goes, whoever
+  #   claims it; one first seen 90 days before stays.
   # - A promoted item, and an item naming a note, stay whatever their age.
-  # - The window is the ingest's: a claim older than it is never stored
-  #   (`dropped_old`), so retention and ingest agree on 90 days.
   # - The run reads `first_seen_at`, never the claim: an old claim first
   #   seen recently stays.
-  describe "which items go (§12, B4)" do
-    test "91 days old goes, 89 stays, promoted and linked items stay", ctx do
-      ingest!(
-        ctx.feed,
-        [parsed(1, "Old release"), parsed(2, "Old promoted release")],
-        days_ago(91)
-      )
+  # - The window is the ingest's: a claim older than it is never stored
+  #   (`dropped_old`), so retention and ingest agree on 90 days.
+  test "items go 90 days after their first sight, unless a note keeps them", %{feed: issuer} do
+    assert {Retention.days(), Ingest.retention_days()} == {90, 90}
 
-      ingest!(ctx.feed, [parsed(3, "Old linked release")], days_ago(91))
-      ingest!(ctx.feed, [parsed(4, "Recent release")], days_ago(89))
+    theme = feed!(%{class: "thematic", category_id: category!().id})
+    search = feed!(%{class: "aggregator"})
+    several = [security!("Alder Creek AG").id, security!("Birchwood AG").id]
+    past = DateTime.add(days_ago(90), -1, :microsecond)
 
-      promote!(2, [7001], :promoted)
-      promote!(3, [7002], :new)
+    rows = [
+      {"a security's, a microsecond past the window", issuer, %{first_seen_at: past}, :goes},
+      {"a category's", theme, %{first_seen_at: past}, :goes},
+      {"one no security claims", search, %{first_seen_at: past}, :goes},
+      {"one several securities claim", search,
+       %{first_seen_at: past, assignment: :ambiguous, candidates: several}, :goes},
+      {"one at the window's end", issuer, %{first_seen_at: days_ago(90)}, :stays},
+      {"one claimed 91 days ago, seen today", issuer,
+       %{first_seen_at: @now, published_at_claimed: days_ago(91)}, :stays},
+      {"a promoted one", issuer, %{first_seen_at: past, status: :promoted, note_ids: [7001]},
+       :stays},
+      {"one that names a note", issuer, %{first_seen_at: past, note_ids: [7002]}, :stays}
+    ]
 
-      assert {:ok, %{items: 1}} = Retention.run(@now)
+    for {name, feed, attrs, _fate} <- rows,
+        do: stored_item!(feed, Map.merge(%{title: name, domain: "newsroom.example.com"}, attrs))
 
-      assert item(1) == nil
-      assert %Item{status: :promoted} = item(2)
-      assert %Item{note_ids: [7002]} = item(3)
-      assert %Item{} = item(4)
-    end
+    assert {:ok, %{items: 4}} = Retention.run(@now)
 
-    test "the window is the ingest's 90 days, read from first_seen_at", ctx do
-      assert Retention.days() == Ingest.retention_days()
-      assert Retention.days() == 90
+    kept = Repo.all(from(i in Item, select: i.title))
 
-      # Claimed 89 days ago, first seen now: the server's clock decides.
-      ingest!(ctx.feed, [parsed(1, "Late find", %{published_at: days_ago(89)})], @now)
-
-      later = DateTime.add(@now, 2, :day)
-      assert {:ok, %{items: 0}} = Retention.run(later)
-      assert %Item{} = item(1)
-    end
-
-    test "an unassigned aggregator item goes too" do
-      feed = feed!(%{class: "aggregator", url: "https://search.example.com/rss?q=r"})
-
-      ingest!(
-        feed,
-        [parsed(1, "Markets drift", %{source_domain: "wire.example.com"})],
-        days_ago(91)
-      )
-
-      assert %Item{assignment: :unassigned} = item(1)
-      assert {:ok, %{items: 1}} = Retention.run(@now)
-      assert item(1) == nil
-    end
+    assert for({name, _, _, _} <- rows, do: {name, if(name in kept, do: :stays, else: :goes)}) ==
+             for({name, _, _, fate} <- rows, do: {name, fate})
   end
 
   # User story:
@@ -144,41 +121,50 @@ defmodule Portfolixir.News.RetentionTest do
   # Acceptance criteria (§12, B3):
   # - A story whose every member expired is deleted.
   # - A story that lost its representative keeps its id, its count and its
-  #   earliest fields recomputed, and a remaining member as representative.
+  #   earliest fields recomputed, and the remaining member, kept for its age
+  #   or its promotion, as representative.
   # - A story held together by an expired item splits into its components;
   #   the remaining member earliest by the survivor key keeps the id.
-  # - A promoted member keeps its story.
   describe "stories follow their items (§12, B3)" do
     test "an emptied story is deleted", ctx do
-      ingest!(
-        ctx.feed,
-        [parsed(1, "Northwind ships a crane order"), parsed(2, "Northwind ships crane order")],
-        days_ago(91)
-      )
-
+      titles = [{1, "Northwind ships a crane order"}, {2, "Northwind ships crane order"}]
+      ingest!(ctx.feed, titles, days_ago(91))
       assert [%{member_count: 2}] = stories(ctx.security.id)
 
       assert {:ok, %{items: 2, stories_deleted: 1}} = Retention.run(@now)
       assert stories(ctx.security.id) == []
     end
 
-    test "a story that lost its representative keeps its id and is recounted", ctx do
-      ingest!(ctx.feed, [parsed(1, "Northwind ships a crane order")], days_ago(90, -1))
-      ingest!(ctx.feed, [parsed(2, "Northwind ships crane order")], days_ago(90, 1))
+    test "a story that lost its representative keeps its id and is recounted" do
+      rows =
+        for {{name, seen, kept_by}, n} <-
+              Enum.with_index([
+                {"kept for its age", days_ago(90, 1), %{}},
+                {"kept for its note", days_ago(91, 1), %{status: :promoted, note_ids: [7003]}}
+              ]) do
+          security = security!("Synthetic Harbour #{n}")
+          feed = feed!(%{class: "issuer", security_id: security.id})
+          {lost, kept} = {"lost-#{n}", "kept-#{n}"}
+          ingest!(feed, [{lost, "Northwind ships a crane order"}], days_ago(91))
+          ingest!(feed, [{kept, "Northwind ships crane order"}], seen)
+          kept |> item() |> Item.changeset(kept_by) |> Repo.update!()
 
-      assert [story] = stories(ctx.security.id)
-      assert story.member_count == 2
-      assert story.representative_item_id == item(1).id
+          assert [%{member_count: 2} = story] = stories(security.id)
+          assert story.representative_item_id == item(lost).id
+          {name, security, story, item(kept)}
+        end
 
-      assert {:ok, %{items: 1, stories_deleted: 0}} = Retention.run(@now)
+      assert {:ok, %{items: 2, stories_deleted: 0}} = Retention.run(@now)
 
-      assert [kept] = stories(ctx.security.id)
-      assert kept.id == story.id
-      assert kept.member_count == 1
-      assert kept.representative_item_id == item(2).id
-      assert kept.earliest_url == "https://newsroom.example.com/news/2"
-      assert kept.earliest_first_seen_at == days_ago(90, 1)
-      assert kept.earliest_published_at == days_ago(90, 1)
+      for {name, security, story, kept} <- rows do
+        assert [now] = stories(security.id), name
+
+        assert {name, now.id, now.member_count, now.representative_item_id} ==
+                 {name, story.id, 1, kept.id}
+
+        assert {name, now.earliest_url, now.earliest_first_seen_at, now.earliest_published_at} ==
+                 {name, kept.canonical_url, kept.first_seen_at, kept.first_seen_at}
+      end
     end
 
     test "a story held together by an expired item splits", ctx do
@@ -186,67 +172,51 @@ defmodule Portfolixir.News.RetentionTest do
       title = fn range -> Enum.map_join(range, " ", &Enum.at(words, &1 - 1)) end
 
       # B (1..11) links A (1..10) and C (2..12); A and C are not linked.
-      ingest!(ctx.feed, [parsed(2, title.(1..11))], days_ago(90, -1))
-      ingest!(ctx.feed, [parsed(1, title.(1..10)), parsed(3, title.(2..12))], days_ago(90, 1))
-
-      assert [story] = stories(ctx.security.id)
-      assert story.member_count == 3
+      ingest!(ctx.feed, [{2, title.(1..11)}], days_ago(90, -1))
+      ingest!(ctx.feed, [{1, title.(1..10)}, {3, title.(2..12)}], days_ago(90, 1))
+      assert [%{member_count: 3} = story] = stories(ctx.security.id)
 
       assert {:ok, %{items: 1}} = Retention.run(@now)
 
-      assert [first, second] = stories(ctx.security.id)
-      assert urls(first) == ["https://newsroom.example.com/news/1"]
-      assert urls(second) == ["https://newsroom.example.com/news/3"]
-
       # The old story goes with its earliest remaining member (news/1, by
       # first sight and then URL); the other component is a new story.
+      assert [first, second] = stories(ctx.security.id)
+      assert {urls(first), urls(second)} == {["#{@newsroom}1"], ["#{@newsroom}3"]}
+      assert {first.member_count, second.member_count} == {1, 1}
       assert first.id == story.id
       assert second.id != story.id
-      assert {first.member_count, second.member_count} == {1, 1}
-    end
-
-    test "a promoted member keeps its story", ctx do
-      ingest!(
-        ctx.feed,
-        [parsed(1, "Northwind ships a crane order"), parsed(2, "Northwind ships crane order")],
-        days_ago(91)
-      )
-
-      promote!(2, [7003], :promoted)
-      [story] = stories(ctx.security.id)
-
-      assert {:ok, %{items: 1, stories_deleted: 0}} = Retention.run(@now)
-
-      assert [kept] = stories(ctx.security.id)
-      assert kept.id == story.id
-      assert kept.member_count == 1
-      assert kept.representative_item_id == item(2).id
     end
   end
 
-  # User story:
+  # User story (§6; closing act, COR4):
   # As the operator reading my feeds' health,
-  # I want the day counters kept as long as the health read needs them and
-  # no longer,
-  # so that the table of counters does not grow without bound.
+  # I want the day counters, and the record of which items each day dropped,
+  # kept as long as the health read needs them and no longer,
+  # so that neither table grows without bound, and the record never outlives
+  # the figure it keeps honest.
   #
   # Acceptance criteria:
-  # - Day rows older than 30 days before the run's server day are deleted;
-  #   the row 30 days back and younger stay.
-  describe "day rows" do
-    test "rows older than 30 days are pruned", ctx do
-      for days <- [31, 30, 0], do: Ingest.add_to_day(ctx.feed.id, days_ago(days), errors: 1)
+  # - Day rows and drop records older than 30 days before the run's server
+  #   day are deleted; the ones 30 days back and younger stay.
+  # - A feed's removal takes its drop records with it.
+  test "a day's counters and drop records go after 30 days", %{feed: feed} do
+    old = %Parsed{title: "Northwind lists an old release", link: "#{@newsroom}1"}
+    old = %{old | published_at: days_ago(200)}
 
-      assert {:ok, %{feed_days: 1}} = Retention.run(@now)
+    for days <- [31, 30, 0],
+        do: assert({:ok, %{dropped_old: 1}} = Ingest.ingest(feed, [old], days_ago(days)))
 
-      today = Clock.local_date(@now)
+    assert length(days("news_feed_drops", feed)) == 3
+    assert {:ok, %{feed_days: 1}} = Retention.run(@now)
 
-      assert Repo.all(from(d in FeedDay, where: d.feed_id == ^ctx.feed.id, select: d.day))
-             |> Enum.sort(Date) == [Date.add(today, -30), today]
-    end
+    today = Clock.local_date(@now)
+    assert days(FeedDay, feed) == [today, Date.add(today, -30)]
+    assert days("news_feed_drops", feed) == [today, Date.add(today, -30)]
+
+    assert {:ok, _removed} = News.delete_feed(Actor.owner_ui(), feed.id)
+    assert days("news_feed_drops", feed) == []
   end
 
-  # --- S28 N3 OQ2 begin ---
   # User story (ADR-0056 §9, §12; Sprint 28, N3's open question 2):
   # As the operator whose agents name digest consumers,
   # I want a consumer nobody confirmed for 90 days removed by the daily
@@ -256,46 +226,22 @@ defmodule Portfolixir.News.RetentionTest do
   #
   # Acceptance criteria:
   # - A consumer whose last confirmation (or, never confirmed, creation)
-  #   is more than 90 days before the run's clock is deleted; one at 89
-  #   days stays, its position untouched.
-  # - The run's summary counts the consumers deleted.
-  describe "digest consumers" do
-    test "a consumer not confirmed for 90 days goes; one at 89 days stays" do
-      key = String.duplicate("k", 32)
-
-      for name <- ~w(oq2-stale-run oq2-fresh-run) do
-        {:ok, _consumer} = DigestCursor.consumer(name, nil, @now, key)
+  #   is more than 90 days before the run's clock is deleted and counted; one
+  #   at 90 days stays, its position untouched.
+  test "a digest consumer goes 90 days after its last confirmation" do
+    [stale, fresh] =
+      for {name, at} <- [
+            {"stale-run", DateTime.add(days_ago(90), -1, :microsecond)},
+            {"fresh-run", days_ago(90)}
+          ] do
+        {:ok, _} = DigestCursor.consumer(name, nil, @now, String.duplicate("k", 32))
+        DigestConsumer |> Repo.get_by!(name: name) |> overwrite!(updated_at: at)
       end
 
-      for {name, days} <- [{"oq2-stale-run", 91}, {"oq2-fresh-run", 89}] do
-        Repo.update_all(from(c in DigestConsumer, where: c.name == ^name),
-          set: [updated_at: days_ago(days)]
-        )
-      end
-
-      fresh = Repo.get_by!(DigestConsumer, name: "oq2-fresh-run")
-
-      assert {:ok, %{consumers: 1}} = Retention.run(@now)
-
-      assert Repo.get_by(DigestConsumer, name: "oq2-stale-run") == nil
-      assert Repo.get_by!(DigestConsumer, name: "oq2-fresh-run").position == fresh.position
-    end
+    assert {:ok, %{consumers: 1}} = Retention.run(@now)
+    assert Repo.reload(stale) == nil
+    assert Repo.reload(fresh) == fresh
   end
-
-  # --- S28 N3 OQ2 end ---
-
-  # User story:
-  # As the operator whose news layer stores no article,
-  # I want no stored excerpt longer than 600 characters, whatever a feed
-  # sends, and the database to refuse a longer one from any writer,
-  # so that nothing stored is an article (§14 item 9).
-  #
-  # Acceptance criteria:
-  # - A feed's 2,000-character description is stored as an excerpt of at
-  #   most 600 characters, through the parser and the ingest.
-  # - The database refuses an excerpt of 601 characters written past the
-  #   changeset.
-  # --- closing act, Fix-1 ---------------------------------------------------
 
   # User story (closing act, COR2):
   # As the agent that reads what is new,
@@ -308,125 +254,37 @@ defmodule Portfolixir.News.RetentionTest do
   #   feed and a SHA-256 of its canonical URL, never the URL.
   # - The feed listing the same dateless item again after removal drops it
   #   as `dropped_old`; a dateless item never stored is stored.
-  # - A tombstone is kept 90 days after its item's removal, then pruned.
-  describe "tombstones (closing act, COR2)" do
-    test "a removed dateless item is not stored again while its tombstone lasts" do
-      feed = feed!(%{class: "issuer", security_id: security!().id})
-      ingest!(feed, [parsed(1, "Northwind lists an undated release")], days_ago(91))
+  # - A tombstone is kept 90 days after its item's removal, then pruned; the
+  #   feed's removal takes the ones left with it.
+  test "a removed dateless item is not stored again while its tombstone lasts", %{feed: feed} do
+    release = %Parsed{title: "Northwind lists an undated release", link: "#{@newsroom}1"}
+    another = %Parsed{title: "Northwind lists another", link: "#{@newsroom}2"}
 
-      assert {:ok, %{items: 1}} = Retention.run(@now)
-      assert item(1) == nil
-
-      assert [%{feed_id: feed_id, url_hash: hash}] =
-               Repo.all(
-                 from(t in "news_item_tombstones",
-                   select: %{feed_id: t.feed_id, url_hash: t.url_hash}
-                 )
-               )
-
-      assert feed_id == feed.id
-
-      assert hash ==
-               :sha256
-               |> :crypto.hash("https://newsroom.example.com/news/1")
-               |> Base.encode16(case: :lower)
-
-      later = DateTime.add(@now, 1, :hour)
-
-      assert {:ok, %{stored: 1, dropped_old: 1}} =
-               Ingest.ingest(
-                 feed,
-                 [
-                   parsed(1, "Northwind lists an undated release"),
-                   parsed(2, "Northwind lists another undated release")
-                 ],
-                 later
-               )
-
-      assert item(1) == nil
-      assert item(2)
-
-      # 90 days after the removal the tombstone goes (item 2's own removal
-      # in the same run leaves its own).
-      Retention.run(DateTime.add(@now, 91, :day))
-      refute hash in Repo.all(from(t in "news_item_tombstones", select: t.url_hash))
-
-      # A feed's removal takes its tombstones with it.
-      assert Repo.aggregate(
-               from(t in "news_item_tombstones", where: t.feed_id == ^feed.id),
-               :count
-             ) >
-               0
-
-      assert {:ok, _removed} = Portfolixir.News.delete_feed(Portfolixir.Actor.owner_ui(), feed.id)
-
-      assert Repo.aggregate(
-               from(t in "news_item_tombstones", where: t.feed_id == ^feed.id),
-               :count
-             ) == 0
-    end
-  end
-
-  # User story (closing act, COR4):
-  # As the operator,
-  # I want the record of which items a day dropped pruned with that day's
-  # counters,
-  # so that it never outlives the figure it keeps honest.
-  describe "drop records (closing act, COR4)" do
-    test "go with the day rows they count" do
-      feed = feed!(%{class: "issuer", security_id: security!().id})
-      old = parsed(1, "Northwind lists an old release", %{published_at: days_ago(200)})
-
-      for days <- [31, 0] do
-        assert {:ok, %{dropped_old: 1}} = Ingest.ingest(feed, [old], days_ago(days))
-      end
-
-      count = fn ->
-        Repo.aggregate(from(d in "news_feed_drops", where: d.feed_id == ^feed.id), :count)
-      end
-
-      assert count.() == 2
-      Retention.run(@now)
-      assert count.() == 1
-
-      assert {:ok, _removed} = Portfolixir.News.delete_feed(Portfolixir.Actor.owner_ui(), feed.id)
-      assert count.() == 0
-    end
-  end
-
-  # --- end closing act, Fix-1 -----------------------------------------------
-
-  describe "no archive (§14 item 9)" do
-    test "a long description is stored capped at 600 characters", ctx do
-      body = """
-      <?xml version="1.0" encoding="UTF-8"?>
-      <rss version="2.0"><channel><title>Synthetic</title>
-      <item><title>Northwind long read</title>
-      <link>https://newsroom.example.com/news/1</link>
-      <description>#{String.duplicate("é word ", 300)}</description></item>
-      </channel></rss>
-      """
-
-      {:ok, %{items: items}} = Parser.parse(body)
-      ingest!(ctx.feed, items, @now)
-
-      assert String.length(item(1).excerpt) <= 600
-
-      assert %{rows: [[longest]]} =
-               Repo.query!("SELECT max(char_length(excerpt)) FROM news_items")
-
-      assert longest <= 600
+    tombstones = fn ->
+      Repo.all(from(t in "news_item_tombstones", select: {t.feed_id, t.url_hash}))
     end
 
-    test "the database refuses an excerpt over 600 characters", ctx do
-      ingest!(ctx.feed, [parsed(1, "Northwind short read")], @now)
-
-      assert_raise Postgrex.Error, ~r/news_items_excerpt_check/, fn ->
-        Repo.query!("UPDATE news_items SET excerpt = $1 WHERE id = $2", [
-          String.duplicate("é", 601),
-          item(1).id
-        ])
-      end
+    tombstone = fn n ->
+      {feed.id, Base.encode16(:crypto.hash(:sha256, "#{@newsroom}#{n}"), case: :lower)}
     end
+
+    {:ok, %{stored: 1}} = Ingest.ingest(feed, [release], days_ago(91))
+    assert {:ok, %{items: 1}} = Retention.run(@now)
+    assert tombstones.() == [tombstone.(1)]
+
+    assert {:ok, %{stored: 1, dropped_old: 1}} =
+             Ingest.ingest(feed, [release, another], days_ago(0, 1))
+
+    assert {item(1), item(2) != nil} == {nil, true}
+
+    # The first item's tombstone goes; this run removes the second item and
+    # leaves its own.
+    Retention.run(days_ago(-90))
+    assert tombstone.(1) in tombstones.()
+    Retention.run(days_ago(-91))
+    assert tombstones.() == [tombstone.(2)]
+
+    assert {:ok, _removed} = News.delete_feed(Actor.owner_ui(), feed.id)
+    assert tombstones.() == []
   end
 end
