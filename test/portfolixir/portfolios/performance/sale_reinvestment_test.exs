@@ -18,6 +18,7 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestmentTest do
       book_cash!: 5,
       buy!: 3,
       create_security!: 1,
+      cross_trade!: 3,
       deliver_untraded!: 4,
       delivery!: 6,
       put_quotes!: 2,
@@ -179,7 +180,8 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestmentTest do
   # - The earlier sale's proceeds are taken first, even when that sale was
   #   booked later (a higher id).
   # - A sale whose candidate buys were all funded by earlier proceeds reads
-  #   no_match with proceeds_taken_by_earlier_sale.
+  #   no_match with proceeds_taken_by_earlier_sale, also where the only one
+  #   stands on the sale's own date.
   test "two sales compete for one buy: the oldest proceeds go first" do
     world = base_world(name: "Switch Queue")
     bought = security!("BYQ")
@@ -188,13 +190,14 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestmentTest do
     later = sell!(world, security!("SQ2"), quantity: "4", price: "100", date: ~D[2025-01-12])
     earlier = sell!(world, security!("SQ1"), quantity: "6", price: "100", date: ~D[2025-01-10])
     last = sell!(world, security!("SQ3"), quantity: "5", price: "100", date: ~D[2025-01-14])
+    same_day = sell!(world, security!("SQ4"), quantity: "5", price: "100", date: ~D[2025-01-15])
     buy = buy!(world, bought, quantity: "10", price: "100", date: ~D[2025-01-15])
     assert later.id < earlier.id
 
-    blocks = SaleReinvestment.blocks([later, earlier, last], @today)
+    blocks = SaleReinvestment.blocks([later, earlier, last, same_day], @today)
 
     # The buy's debit is 10 x 100 = 1000: 600 from the sale of 2025-01-10,
-    # then 400 from the sale of 2025-01-12, nothing left for 2025-01-14.
+    # then 400 from the sale of 2025-01-12, nothing left for the two after them.
     first = Map.fetch!(blocks, earlier.id)
     assert [%{buy_id: buy_id} = taken] = first.buys
     assert buy_id == buy.id
@@ -210,12 +213,15 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestmentTest do
     # 400 / 400 = 1
     assert_decimal(second.share_of_proceeds_matched, "1")
 
-    third = Map.fetch!(blocks, last.id)
-    assert third.status == :no_match
-    assert third.reason == :proceeds_taken_by_earlier_sale
-    assert third.buys == []
-    assert_decimal(third.proceeds, "500")
-    assert_decimal(third.unallocated, "500")
+    for sale <- [last, same_day] do
+      block = Map.fetch!(blocks, sale.id)
+
+      assert {sale.date, block.status, block.reason, block.buys} ==
+               {sale.date, :no_match, :proceeds_taken_by_earlier_sale, []}
+
+      assert_decimal(block.proceeds, "500")
+      assert_decimal(block.unallocated, "500")
+    end
   end
 
   # User story (R1, ADR-0057 §1.2; closing act A1):
@@ -679,6 +685,8 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestmentTest do
   # - A span whose end is after today is pending, with no figure.
   # - Without a close of the sold security at the end: incomplete, side
   #   kept, no_end_close; without one of a bought security: side switched.
+  # - With a close of a bought security and no stored rate for its currency:
+  #   side switched, no_fx_rate.
   test "a pending span, and incomplete spans with their side and reason" do
     world = base_world(name: "Sides Gaps")
     sold = security!("SDG")
@@ -719,6 +727,23 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestmentTest do
     # No close after the sale: the latest span has no end, as in FR-50.
     assert %{status: :incomplete, side: :kept, reason: :no_end_close, end_on: nil} =
              gap_spans["latest"]
+
+    # Yen quoted at 5250 on 2025-02-14, and no rate for the yen.
+    unrated = base_world(name: "Sides Rate Gap")
+    yen = security!("BDJ", "JPY")
+    put_quotes!(yen, [{~D[2025-02-14], "5250"}])
+    yen_sale = sell!(unrated, sold, quantity: "10", price: "100", date: ~D[2025-01-15])
+
+    cross_trade!(unrated, yen,
+      quantity: "30",
+      price: "5000",
+      settled: "1000",
+      gross: "1000",
+      date: ~D[2025-01-20]
+    )
+
+    assert %{status: :incomplete, side: :switched, reason: :no_fx_rate, kept: nil} =
+             span(block(yen_sale), "1m")
   end
 
   # User story (R1, ADR-0057 §2: split-adjusted closes, ADR-0028):
@@ -992,6 +1017,8 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestmentTest do
   # Acceptance criteria:
   # - A sale takes the shares bought first; the buy's part is what is left of
   #   it over the quantity held the day before the payment.
+  # - A payment that comes after the last share was sold is none of its income,
+  #   and the span reads as any other.
   # - The buys of one day are left in proportion to their quantities, so
   #   deleting the buy and booking it again moves nothing.
   test "a buy's part of a distribution is its shares still held, the oldest sold first" do
@@ -1033,6 +1060,16 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestmentTest do
     deliver_out!(out.world, out.bought, "10")
     ten_paid!(out.world, out.bought)
     assert_decimal(income_1m(out.sale), "10")
+
+    # All 20 sold after the ex-date, the payment a week later: nothing is held.
+    gone = switch_into_twenty!("O5")
+    sell!(gone.world, gone.bought, quantity: "20", price: "50", date: ~D[2025-02-03])
+    ten_paid!(gone.world, gone.bought)
+
+    assert %{status: :complete, income_apart: income, difference: difference} =
+             span(block(gone.sale), "1m")
+
+    assert {digits(income), digits(difference)} == {"0", "0"}
 
     assert SaleReinvestment.computation_basis().price_only =~
              "a sale in between takes the shares bought first"
