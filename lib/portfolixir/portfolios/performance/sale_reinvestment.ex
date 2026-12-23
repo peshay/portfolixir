@@ -103,10 +103,15 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestment do
       or before the end, before withholding tax (`gross_amount` + `taxes`),
       each buy's part being the share this sale paid for × its shares still
       held the day before over the quantity the portfolio held then, at the
-      end's rate. A sale in between takes the shares that came in first (the
-      ledger's first in, first out), shares of one date in proportion to
-      their quantities, so no booking id decides and the parts of a
-      security's buys never exceed the booked payment.
+      end's rate. Its shares still held are what is open of its lot (first
+      in, first out over the portfolio's own bookings, as
+      `Ledger.TradeMatcher`): a sale takes the shares bought first, and a
+      delivery in opens no lot. A move to another depot, booked as a delivery
+      out and one in, therefore leaves the lot as it is; where fewer shares
+      are held than the lots hold, the oldest are gone. The buys of one date
+      share by quantity and come before that date's sales, so no booking id
+      decides, and the parts of a security's buys never exceed the booked
+      payment.
       Named and **never added**: the kept side's distributions are not
       booked, so both sides are price only.
 
@@ -255,9 +260,13 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestment do
           "each buy and up to the end (before withholding tax) and is never added; this " <>
           "understates whichever side paid more. A buy's part of a distribution is its " <>
           "share_of_buy x its shares still held the day before over the quantity the " <>
-          "portfolio held then: a sale in between takes the shares that came in first, " <>
-          "those of one date in proportion to their quantities, so the parts never exceed " <>
-          "the booked payment",
+          "portfolio held then: a sale in between takes the shares bought first (the first " <>
+          "in, first out of the trades read, over the portfolio's own bookings), those " <>
+          "bought on one date in proportion to their quantities and before that date's " <>
+          "sales; a delivery in is no buy: it opens no lot, so shares moved to another depot " <>
+          "stay the buy's and a sale of shares delivered in still closes the oldest buy; " <>
+          "where fewer shares are held than bought and not sold, the oldest are gone. The " <>
+          "parts never exceed the booked payment",
       fungible_money:
         "money is fungible: a deposit or a dividend that arrived in between could have paid " <>
           "for the buy instead; the rule assumes the sale's proceeds are spent first",
@@ -868,37 +877,68 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestment do
     end)
   end
 
-  # What is left of the buy in the `held` quantity of `held_before/3`. A sale
-  # takes the shares that came in first (first in, first out, as the lots of
-  # `Portfolixir.Ledger.TradeMatcher`), so what is held is what came in last:
-  # the buy's date keeps what the later dates do not fill, at most what came
-  # in on it, and its bookings share that by quantity, never by id. The parts
-  # of all buys therefore add up to at most `held`.
+  # What is left of the buy in the `held` quantity of `held_before/3`: what is
+  # open of its lot in the ledger's one first in, first out queue, whose
+  # latest buys are the open ones. So the buy's date keeps what the later
+  # buys leave of `open_before/2`, at most what was bought on it, and its
+  # buys share that by quantity, never by id. No more than `held` is shared:
+  # where shares were delivered out, the oldest are gone, and the parts of
+  # all buys add up to at most `held`.
   defp still_held(rows, buy, held, before) do
     {same_day, later} =
       rows
       |> Enum.filter(fn row ->
-        Projection.security_quantity_sign(row.type) == 1 and
-          Date.compare(row.date, buy.date) != :lt and Date.compare(row.date, before) == :lt
+        row.type == "buy" and Date.compare(row.date, buy.date) != :lt and
+          Date.compare(row.date, before) == :lt
       end)
       |> Enum.split_with(&(Date.compare(&1.date, buy.date) == :eq))
 
-    came_in = came_in(same_day, rows, before)
-    left = held |> Fraction.new() |> Fraction.sub(came_in(later, rows, before))
+    bought = bought(same_day, rows, before)
+
+    left =
+      held
+      |> Decimal.min(open_before(rows, before))
+      |> Fraction.new()
+      |> Fraction.sub(bought(later, rows, before))
 
     if Fraction.positive?(left) do
       left
-      |> Fraction.min(came_in)
-      |> Fraction.mult(came_in([buy], rows, before))
-      |> Fraction.divide(came_in)
+      |> Fraction.min(bought)
+      |> Fraction.mult(bought([buy], rows, before))
+      |> Fraction.divide(bought)
     else
       Fraction.zero()
     end
   end
 
-  # The bookings' quantities in the basis of the day before `before`.
-  defp came_in(bookings, rows, before) do
-    bookings
+  # The shares bought and not sold again before `before`: the total of the
+  # lots `Portfolixir.Ledger.TradeMatcher` holds open over the portfolio's
+  # rows. Only a buy opens a lot and only a sale closes one, what a sale
+  # finds no lot for closes none, and a split scales the total, rounded once
+  # as the position is (the matcher rounds each lot, ADR-0028 §3). A date's
+  # buys come before its sales, whichever was booked first.
+  defp open_before(rows, before) do
+    rows
+    |> Enum.filter(&(Date.compare(&1.date, before) == :lt))
+    |> Enum.sort_by(&{Date.to_erl(&1.date), Projection.intra_day_order(&1), &1.type == "sell"})
+    |> Enum.reduce(@zero, fn
+      %{type: "buy"} = row, open ->
+        Decimal.add(open, row.quantity)
+
+      %{type: "sell"} = row, open ->
+        open |> Decimal.sub(row.quantity) |> Decimal.max(@zero)
+
+      %{type: "split"} = row, open ->
+        Projection.scale_quantity(open, {row.split_ratio_numerator, row.split_ratio_denominator})
+
+      _moves_no_lot, open ->
+        open
+    end)
+  end
+
+  # The buys' quantities in the basis of the day before `before`.
+  defp bought(buys, rows, before) do
+    buys
     |> Enum.map(fn row ->
       Fraction.mult(Fraction.new(row.quantity), splits_between(rows, row.date, before))
     end)

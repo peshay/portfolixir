@@ -967,6 +967,22 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestmentTest do
     sell!(third.world, third.bought, quantity: "3.333334", price: "150", date: ~D[2025-02-03])
     ten_paid!(third.world, third.bought)
     assert_decimal(income_1m(third.sale), "10")
+
+    # Three buys of 10 and a 1:7 split: each lot rounds to 1.428571 and the
+    # position, rounded as one, to 4.285714. The parts still sum to 10.
+    lots = base_world(name: "Trimmed T6")
+    sold = security!("ST6")
+    bought = security!("BT6")
+    put_quotes!(sold, [{~D[2025-01-15], "50"}, {~D[2025-02-14], "50"}])
+    put_quotes!(bought, [{~D[2025-02-14], "350"}])
+    sale = sell!(lots, sold, quantity: "30", price: "50", date: ~D[2025-01-15])
+
+    for date <- [~D[2025-01-20], ~D[2025-01-21], ~D[2025-01-22]],
+        do: buy!(lots, bought, quantity: "10", price: "50", date: date)
+
+    split!(bought, 1, 7)
+    ten_paid!(lots, bought)
+    assert_decimal(income_1m(sale), "10")
   end
 
   # User story (ADR-0057 §3; which shares a sale takes is the ledger's
@@ -977,10 +993,10 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestmentTest do
   # so that a payment on other shares is not counted as the switch's income.
   #
   # Acceptance criteria:
-  # - A sale takes the shares that came in first; the buy's part is what is
-  #   left of it over the quantity held the day before the payment.
-  # - Shares that came in on one day are left in proportion to their
-  #   quantities, so deleting the buy and booking it again moves nothing.
+  # - A sale takes the shares bought first; the buy's part is what is left of
+  #   it over the quantity held the day before the payment.
+  # - The buys of one day are left in proportion to their quantities, so
+  #   deleting the buy and booking it again moves nothing.
   test "a buy's part of a distribution is its shares still held, the oldest sold first" do
     # 10 held since December, 20 bought, 14 sold: the 10 and 4 of the 20.
     # The 16 left are the buy's: 16 / 16 x 10 = 10.
@@ -998,19 +1014,112 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestmentTest do
     ten_paid!(later.world, later.bought)
     assert_decimal(income_1m(later.sale), "2.5")
 
-    # 20 delivered in on the day of the buy, 30 of the 40 sold: the 10 left
-    # are half the buy's, 5 / 10 x 10 = 5, whichever was booked first.
+    # 20 more bought on the day of the buy in a second depot, whose account
+    # had no sale; 30 of the 40 sold, 20 there and 10 here. The 10 left are
+    # half the buy's, 5 / 10 x 10 = 5, whichever was booked first.
     same_day = switch_into_twenty!("O3")
-    deliver_untraded!(same_day.world, same_day.bought, "20", date: ~D[2025-01-20])
-    sell!(same_day.world, same_day.bought, quantity: "30", price: "50", date: ~D[2025-02-03])
+    second = add_depot(same_day.world.portfolio, cash_name: "Cash 2", depot_name: "Depot 2")
+    second_world = %{same_day.world | cash: second.cash, depot: second.depot}
+    buy!(second_world, same_day.bought, quantity: "20", price: "50", date: ~D[2025-01-20])
+    sell!(second_world, same_day.bought, quantity: "20", price: "50", date: ~D[2025-02-03])
+    sell!(same_day.world, same_day.bought, quantity: "10", price: "50", date: ~D[2025-02-03])
     ten_paid!(same_day.world, same_day.bought)
     assert_decimal(income_1m(same_day.sale), "5")
 
     rebook!(same_day.world, same_day.buy, same_day.bought)
     assert_decimal(income_1m(same_day.sale), "5")
 
+    # 10 held since December, 20 bought, 10 delivered out: a delivery out
+    # takes the oldest first too, so the 20 left are the buy's.
+    out = switch_into_twenty!("O4")
+    buy!(out.world, out.bought, quantity: "10", price: "45", date: ~D[2024-12-02])
+    deliver_out!(out.world, out.bought, "10")
+    ten_paid!(out.world, out.bought)
+    assert_decimal(income_1m(out.sale), "10")
+
     assert SaleReinvestment.computation_basis().price_only =~
-             "a sale in between takes the shares that came in first"
+             "a sale in between takes the shares bought first"
+  end
+
+  defp deliver_out!(world, security, quantity) do
+    {:ok, _delivery} =
+      Ledger.create_transaction(Actor.owner_ui(), %{
+        portfolio_id: world.portfolio.id,
+        securities_account_id: world.depot.id,
+        security_id: security.id,
+        type: "outbound_delivery",
+        date: ~D[2025-02-03],
+        quantity: quantity,
+        price: "50",
+        currency_code: "EUR"
+      })
+  end
+
+  # What the trades read leaves open of the buy of 2025-01-20.
+  defp open_of_the_buy(security) do
+    Ledger.list_trades_for_security(security.id).open_lots
+    |> Enum.filter(&(&1.open_date == ~D[2025-01-20]))
+    |> Enum.reduce(Decimal.new(0), &Decimal.add(&1.quantity, &2))
+  end
+
+  # User story (ADR-0057 §3, ADR-0011: a delivery moves shares, it buys and
+  # sells none):
+  # As the operator who moved a bought position to another depot, or had
+  # shares of it delivered in,
+  # I want the buy's income read off the lot the trades read shows for it,
+  # so that a move never costs the switch its income and a buy the trades
+  # show as sold never has any.
+  #
+  # Acceptance criteria:
+  # - The 20 bought are moved to a second depot of the portfolio, booked as
+  #   one delivery out and one in, or as a security transfer: the lot stays
+  #   open with its 20, and the payment of 10 on them is named whole.
+  # - A delivery in opens no lot: where 20 delivered in are held beside the
+  #   20 bought and 20 are sold, the trades read shows the buy sold, and the
+  #   payment on the 20 left is none of its income, whether they came in
+  #   before the buy or on its day.
+  test "a delivery neither closes nor opens the lot a buy's income is read from" do
+    moved = switch_into_twenty!("D1")
+    second = add_depot(moved.world.portfolio, cash_name: "Cash 2", depot_name: "Depot 2")
+    deliver_out!(moved.world, moved.bought, "20")
+
+    deliver_untraded!(%{moved.world | depot: second.depot}, moved.bought, "20",
+      date: ~D[2025-02-03]
+    )
+
+    ten_paid!(moved.world, moved.bought)
+    assert_decimal(open_of_the_buy(moved.bought), "20")
+    assert_decimal(income_1m(moved.sale), "10")
+
+    transferred = switch_into_twenty!("D2")
+    second = add_depot(transferred.world.portfolio, cash_name: "Cash 2", depot_name: "Depot 2")
+
+    {:ok, _transfer} =
+      Ledger.create_transaction(Actor.owner_ui(), %{
+        portfolio_id: transferred.world.portfolio.id,
+        securities_account_id: transferred.world.depot.id,
+        counter_securities_account_id: second.depot.id,
+        security_id: transferred.bought.id,
+        type: "security_transfer",
+        date: ~D[2025-02-03],
+        quantity: "20",
+        currency_code: "EUR"
+      })
+
+    ten_paid!(transferred.world, transferred.bought)
+    assert_decimal(open_of_the_buy(transferred.bought), "20")
+    assert_decimal(income_1m(transferred.sale), "10")
+
+    for {code, delivered_on} <- [{"D3", ~D[2024-12-02]}, {"D4", ~D[2025-01-20]}] do
+      sold = switch_into_twenty!(code)
+      deliver_untraded!(sold.world, sold.bought, "20", date: delivered_on)
+      sell!(sold.world, sold.bought, quantity: "20", price: "50", date: ~D[2025-02-03])
+      ten_paid!(sold.world, sold.bought)
+      assert_decimal(open_of_the_buy(sold.bought), "0")
+      assert_decimal(income_1m(sold.sale), "0")
+    end
+
+    assert SaleReinvestment.computation_basis().price_only =~ "a delivery in is no buy"
   end
 
   # --- Sprint 26 closing act, M1 (ADR-0057 as amended on 2026-11-06) ---

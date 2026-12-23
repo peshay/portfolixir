@@ -3611,8 +3611,11 @@ Example account payloads:
   `no_cash_account`. It is **price only**: `income_apart` names the bought positions'
   distributions and is never added. A buy's part of a distribution is its
   shares still held the day before over the quantity held then; a sale in
-  between takes the shares that came in first, so the parts never exceed the
-  booked payment (20 bought, 15 sold, 10 paid on the 5 left reads `"10"`).
+  between takes the shares bought first, as in the trades read, so the parts
+  never exceed the booked payment (20 bought, 15 sold, 10 paid on the 5 left
+  reads `"10"`). A delivery in is no buy: a position moved to another depot by
+  a delivery out and one in keeps its income, and a sale of shares delivered in
+  still closes the oldest buy.
   A span is `pending`, or `incomplete`
   with `side` (`kept` or `switched`) and its reason. A sale of 1000 whose
   money bought 5 at 200, the sold close moving from 100 to 110 and the
