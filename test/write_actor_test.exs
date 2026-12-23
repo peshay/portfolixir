@@ -270,6 +270,19 @@ defmodule Portfolixir.WriteActorTest do
     assert Enum.sort(named) == Enum.sort(Map.keys(@names_the_operator))
   end
 
+  # An import's entry allows the job, which fetches the rates the import then
+  # lacks. What the import itself creates is the import's.
+  test "no module of the import names the job as the actor", %{functions: functions} do
+    named =
+      for {{module, _name, _arity} = function, read} <- functions,
+          match?(["Portfolixir", "Imports" | _], Module.split(module)),
+          :system_job in read.actors,
+          do: function
+
+    assert named == [],
+           "journal an import's records as a job's (ADR-0017):\n#{lines(named)}"
+  end
+
   # The default view is the operator's choice, journaled by `set_default_view/2`.
   test "no instance-state writer reaches the default-view key (#1272)", context do
     key =
