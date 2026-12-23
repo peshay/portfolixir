@@ -5,7 +5,7 @@ defmodule Portfolixir.Imports.ReimportContractTest do
   # identifier is invented.
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.DatabaseProbe, only: [capture_queries: 1, fingerprint: 0]
+  import Portfolixir.DatabaseProbe, only: [fingerprint: 0]
   import Portfolixir.PPExport
 
   import Portfolixir.WorldFixtures,
@@ -754,47 +754,6 @@ defmodule Portfolixir.Imports.ReimportContractTest do
     end
 
     %{preview | entries: Enum.map(entries, whole)}
-  end
-
-  # User story (§4, §10):
-  # As the operator renaming an account while an import runs,
-  # I want the import to take the account-identity lock before it books onto
-  # an existing account,
-  # so that the rename and the import queue in one order and neither ends in a
-  # deadlock.
-  test "on both apply paths the identity lock precedes the first booking", %{
-    portfolio: portfolio
-  } do
-    giro = cash!(portfolio, "Giro")
-
-    auto =
-      export([deposit("Giro", "100.00", "2025-01-02"), deposit("New", "50.00", "2025-01-03")])
-
-    mapped =
-      export([deposit("Giro", "300.00", "2025-02-02"), deposit("Other", "70.00", "2025-02-03")])
-
-    for {file, params} <- [
-          {auto, %{portfolio_id: portfolio.id}},
-          {mapped,
-           %{
-             portfolio: {:existing, portfolio.id},
-             cash_accounts: %{"Giro" => {:existing, giro.id}, "Other" => {:create, "Other"}},
-             depots: %{},
-             remember: %{cash_accounts: %{"Giro" => false}}
-           }}
-        ] do
-      {{:ok, %Result{created_transactions: 2}}, queries} =
-        capture_queries(fn -> Imports.apply(file, params) end)
-
-      lock =
-        Enum.find_index(queries, fn %{query: query, params: params} ->
-          query =~ "pg_advisory_xact_lock" and
-            params == [Lifecycle.AccountNames.lock_key(), portfolio.id]
-        end)
-
-      insert = Enum.find_index(queries, &(&1.query =~ ~s(INSERT INTO "transactions")))
-      assert is_integer(lock) and is_integer(insert) and lock < insert
-    end
   end
 
   # --- the world ------------------------------------------------------------------

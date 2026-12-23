@@ -18,6 +18,7 @@ defmodule Portfolixir.LockRace.SecurityDeleteCandidatesOrderTest do
   use ExUnit.Case, async: false
 
   alias Portfolixir.Actor
+  alias Portfolixir.Buckets
   alias Portfolixir.Catalog
   alias Portfolixir.Lifecycle
   alias Portfolixir.LockRace
@@ -174,5 +175,35 @@ defmodule Portfolixir.LockRace.SecurityDeleteCandidatesOrderTest do
       assert Catalog.get_security(first.id)
       assigned_to!(item.id, first)
     end
+  end
+
+  # User story (#417, #919, #954; ADR-0050 §4 and §10):
+  # As the operator deleting a security while a position override for it is
+  # cleared on one of my depots,
+  # I want the delete and the override writer to take the depot before the
+  # security,
+  # so that one waits for the other and neither is aborted by a deadlock.
+  #
+  # Acceptance criteria:
+  # - With the delete held right after its first lock and the clear run into
+  #   it, neither writer deadlocks.
+  # - The delete removes the security and its override; the clear, which
+  #   finds the security gone, answers not found and writes nothing.
+  test "a security's delete and a clear of its position override do not deadlock", %{db: db} do
+    world = WorldFixtures.base_world(name: "Lock Order Delete", depot_name: "Override Depot")
+    security = security!("Doomed Override Quay AG")
+    :ok = Buckets.set_position_override(Actor.owner_ui(), world.depot, security, [])
+
+    {deleted, cleared} =
+      LockRace.race!(
+        db,
+        {fn -> delete(security) end, &LockRace.lock?/1},
+        fn -> Buckets.clear_position_override(Actor.owner_ui(), world.depot, security) end
+      )
+
+    assert {:ok, _deleted} = deleted
+    assert {:error, :not_found} = cleared
+    assert Catalog.get_security(security.id) == nil
+    assert Buckets.position_override(world.depot.id, security.id) == :inherit
   end
 end

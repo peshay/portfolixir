@@ -524,6 +524,41 @@ defmodule Portfolixir.Ledger.SettlementBackfillTest do
              journal_entries([tx.id]) |> Enum.filter(&(&1.operation == :update))
   end
 
+  # User story (#1196, Sprint 21 α2; ADR-0015's amendment of 2026-10-09,
+  # point 6):
+  # As the operator who deletes an imported booking while a history backfill
+  # runs,
+  # I want the backfill to pass over the booking that is gone and derive the
+  # rest,
+  # so that the run answers its counts instead of failing on it.
+  #
+  # Acceptance criteria:
+  # - Of two legless buys, one deleted right after the backfill read its
+  #   candidates is counted in skipped_changed; the other gains its legs.
+  test "a booking deleted after the candidate read is passed over, the rest derived" do
+    w = world()
+    deleted = legacy_import_buy!(w)
+    kept = legacy_import_buy!(w)
+    seed_rate!(~D[2026-01-16], "1.25")
+
+    {result, {:ok, _deleted}} =
+      Interleave.run(
+        &candidate_read?/1,
+        fn -> Ledger.delete_transaction(Actor.owner_ui(), deleted) end,
+        fn -> SettlementBackfill.run(Actor.system_job("settlement_backfill")) end
+      )
+
+    assert {:ok, %{updated: 1, skipped_no_rate: 0, skipped_changed: 1}} = result
+
+    assert stored_legs(Ledger.get_transaction(kept.id)) == [
+             "800.000000",
+             "1000.000000",
+             "0.800000"
+           ]
+
+    assert Ledger.get_transaction(deleted.id) == nil
+  end
+
   # The cross-currency buy the cash-edit races start from: 806.00 EUR cash,
   # 5.00 fees and 1.00 taxes, so its settlement reads 800.00 EUR, no leg
   # stored, the hub rate 1.25 at its date.
