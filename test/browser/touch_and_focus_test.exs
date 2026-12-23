@@ -1,0 +1,155 @@
+defmodule PortfolixirWeb.Browser.TouchAndFocusTest do
+  # How large a control's target is, how the focus is drawn and what the
+  # sticky top bar leaves in view, measured in a real browser. LiveViewTest
+  # applies no CSS and runs no client script, so the file boots the endpoint
+  # once on the review seed and opens each page once in Chromium through
+  # `touch_and_focus.js` with Playwright; each case reads its own findings.
+  # What the pages say is the live tests'.
+  #
+  # Excluded from the test job (test/test_helper.exs); run it with
+  #
+  #     mix test test/browser --only browser
+  #
+  # async: false -- the sandbox is shared with the LiveView processes the
+  # browser's requests start. Synthetic data only, no external network.
+  use ExUnit.Case, async: false
+
+  import Portfolixir.DataCase, only: [setup_sandbox: 1]
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 4]
+  import Portfolixir.NewsFixtures, only: [aggregator_item!: 1]
+
+  import Portfolixir.WorldFixtures,
+    only: [base_world: 1, buy!: 3, create_security!: 1, put_quotes!: 2, split!: 3]
+
+  import PortfolixirWeb.BrowserWalk, only: [hold_sandbox!: 2, run!: 2, serve!: 0]
+
+  alias Portfolixir.Buckets
+  alias Portfolixir.Catalog
+  alias Portfolixir.Classifications
+  alias PortfolixirWeb.PreferenceCookieHelpers
+  alias PortfolixirWeb.ReviewSeedBoard
+
+  @moduletag :browser
+  @moduletag timeout: 240_000
+
+  @script Path.expand("touch_and_focus.js", __DIR__)
+
+  setup_all do
+    hold_sandbox!(setup_sandbox(%{async: false}), 240_000)
+    base_url = serve!()
+    ReviewSeedBoard.load_seed!()
+
+    %{found: run!(@script, %{base_url: base_url, locale: locale(), ids: world!()})}
+  end
+
+  # User story (UX-DR6; #1013, #1033, #1062, #1085, #1164, FR-55; boards
+  # 06-touch-focus and 07-floor):
+  # As the operator on a phone or a tablet,
+  # I want every control to answer a tap within 44 px,
+  # so that I hit it with a thumb, and the text around it does not make room
+  # for it.
+  #
+  # Acceptance criteria:
+  # - On a touch screen at least 44 x 44 px answer a tap at an icon button, a
+  #   chart's range, a chip's plus and cross, an ⓘ and a result's cross, and
+  #   44 px of height at a word: a chart's switch, a rule's name, the views'
+  #   link, the version, the remedy inside a note, a bond's, a help line, a
+  #   warning or a refusal. No neighbour answers inside the box drawn.
+  # - Where the control stands in a sentence, the line keeps its height; an
+  #   ⓘ keeps its 28 px picture; the chart's eight ranges stand on one line
+  #   at 390 px, a switch's words in its middle, a chip's cross fills the
+  #   chip's end.
+  # - With a mouse an icon button is 30 x 30 px, a chip's plus 22 x 22, a
+  #   result's cross 22.4 x 16. Beside a title of several lines a dialog's
+  #   close button keeps its size and 8 px.
+  test "a thumb hits every control, and a mouse sees it at its size", %{found: found} do
+    assert found["touch"] == []
+    assert found["rows"]["touch"] == 56
+  end
+
+  # User story (#1062; the review of Sprint 19 U5):
+  # As the operator on a phone held sideways,
+  # I want a row's menu beside the control that opened it and all of it
+  # within reach,
+  # so that the taller items do not push the last one off the screen.
+  #
+  # Acceptance criteria (a window 400 px high, a row at its top and its foot
+  # and on either side of its middle):
+  # - The menu leaves its kebab free and keeps 8 px from the window's edges.
+  # - Its items are 44 px tall, and the last one can be scrolled into it.
+  test "a row's menu never covers its kebab and stays within reach", %{found: found} do
+    assert found["menu"] == []
+    assert found["rows"]["menu"] == 4
+  end
+
+  # User story (DESIGN.md → Colors; #912, #1033, #1062, #1085, #1166, I23,
+  # D4 and the closing acts of Sprints 15, 21, 28 and 42):
+  # As the operator moving by keyboard,
+  # I want every control and every heading or result that takes the focus to
+  # draw one ring,
+  # so that I see where I am, in either theme.
+  #
+  # Acceptance criteria:
+  # - The ring is 2 px in the accent, 2 px outside the control; a chart's
+  #   range and a chip's cross draw it 2 px inside, where their group and
+  #   their chip end.
+  # - The search field draws it around its glyph and its input, the logo
+  #   dialog's chooser for the file input it stands for.
+  # - A result's corners are the medium radius, a heading's and a finding's
+  #   row the small one.
+  test "every control reached by keyboard draws the accent ring", %{found: found} do
+    assert found["rings"] == []
+    assert found["rows"]["rings"] == 36
+  end
+
+  # User story (#912, #920, #1064, #1166; WCAG 2.4.11):
+  # As the operator whose action brings an answer or a heading into view,
+  # I want it to stop below the sticky top bar,
+  # so that I read it and see the focus on it.
+  #
+  # Acceptance criteria:
+  # - The securities', the classification's and a correction's result, the
+  #   history's heading and result, a section's heading and a booking's
+  #   kebab, at 1200 and at 390 px, stop 8 to 24 px below the bar; those the
+  #   page focuses have the focus.
+  test "what an action brings into view stops below the top bar", %{found: found} do
+    assert found["stops"] == []
+    assert found["rows"]["stops"] == 8
+  end
+
+  # What the seed does not hold: a dashboard with the largest drifts and the
+  # tax statements, a split booked on a security with a chart, and a news item
+  # to file.
+  defp world! do
+    today = Date.utc_today()
+
+    world =
+      base_world(name: "Split Portfolio", cash_name: "Split Cash", depot_name: "Split Depot")
+
+    security = create_security!(name: "Quintessa Harbour Works AG")
+    put_quotes!(security, for(day <- 0..30, do: {Date.add(today, -day), "#{40 + day}"}))
+    buy!(world, security, quantity: "10", price: "40", date: Date.add(today, -20))
+    [split | _] = split!(security, today, {2, 1})
+    aggregator_item!("Harbour works leave the rates unchanged")
+
+    board =
+      dashboard!("Tax", [item("off_target", "L", 1, 1), item("tax_statements", "row", 1, 9)])
+
+    %{
+      board: board.id,
+      view: Enum.find(Buckets.list_views(), &(&1.name == "Ohne Krypto")).id,
+      bond: Enum.find(Catalog.list_securities(), &(&1.name =~ "Placeholder Anleihe")).id,
+      tree: hd(Classifications.list_classifications()).id,
+      split_security: security.id,
+      split_booking: split.id,
+      split_date: Date.to_iso8601(today)
+    }
+  end
+
+  defp locale do
+    "portfolixir_locale"
+    |> PreferenceCookieHelpers.cookie_pair("en")
+    |> String.split("=", parts: 2)
+    |> List.last()
+  end
+end

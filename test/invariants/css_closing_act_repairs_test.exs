@@ -7,13 +7,12 @@ defmodule Portfolixir.Invariants.CssClosingActRepairsTest do
   # ux-design-2026-09-23/07-closing-act-repairs):
   # As the operator reading the Risk tab and its dialogs on any device,
   # I want the controls Sprint 15 added to look as their boards drew them,
-  # so that a rule's name reads as text, focus is always visible, and no
-  # button sits against a dialog's edge.
+  # so that a rule's name reads as text, and no button sits against a
+  # dialog's edge.
   #
   # Acceptance criteria:
   # - F26: `.link-button` carries no button chrome — no shadow, no radius, no
-  #   34 px floor — while a rule's name keeps its 44 px under a coarse pointer.
-  # - F25: the position-targets toggle draws the 2 px accent focus outline.
+  #   34 px floor.
   # - F27: the blocked-delete dialog's footer sits inside the body's padding.
   # - F29: below 480 px the rule dialog's footer wraps, "Retire rule" on a row
   #   of its own at the start, instead of setting every label on two lines.
@@ -24,11 +23,6 @@ defmodule Portfolixir.Invariants.CssClosingActRepairsTest do
     assert link =~ ~r/box-shadow:\s*none;/
     assert link =~ ~r/min-height:\s*0;/
     assert link =~ ~r/border-radius:\s*0;/
-    assert @css =~ ~r/@media \(pointer: coarse\) \{\s*\.policy-rule__name \{\s*min-height: 44px;/
-
-    focus = block(".soll-positions-toggle:focus-visible")
-    assert focus =~ ~r/outline:\s*2px solid var\(--color-accent\);/
-    assert focus =~ ~r/outline-offset:\s*2px;/
 
     # F27's scoped rule became the rule for every dialog's own footer (#1138,
     # Sprint 21 γ8): the blocked-delete dialogs' footer is the dialog's child.
@@ -67,16 +61,14 @@ defmodule Portfolixir.Invariants.CssClosingActRepairsTest do
   #   underline, so the name reads as a link at rest, and it stays bold — the
   #   treatment the scheduled and retired names below it already carry.
   # - The hover rule that would change nothing is gone; the focus ring and
-  #   the 44 px under a coarse pointer (asserted above) stay.
+  #   the 44 px under a coarse pointer stay (measured in
+  #   test/browser/touch_and_focus_test.exs).
   test "a rule's name reads as a link at rest" do
     name = block(".policy-rule__name")
     assert name =~ ~r/font-weight:\s*700;/
     refute name =~ "color:"
     refute name =~ "text-decoration"
     refute @css =~ ".policy-rule__name:hover"
-
-    assert block(".policy-rule__name:focus-visible") =~
-             ~r/outline:\s*2px solid var\(--color-accent\);/
   end
 
   # User story (#871, pick G6-A, board ux-design-2026-09-24/06-view-rule-reach):

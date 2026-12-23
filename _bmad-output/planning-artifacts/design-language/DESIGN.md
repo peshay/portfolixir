@@ -5004,8 +5004,8 @@ was body-size text the spec itself barred.
 
 Board `mockups/ux-design-2026-10-02/06-touch-focus`, "after" and pick
 H6.1 = A (plan D-8, silence adopts the recommendations). Each rule is in
-`app.css` beside the class it repairs; `test/invariants/css_touch_and_focus_test.exs`
-pins them.
+`app.css` beside the class it repairs; `test/browser/touch_and_focus_test.exs`
+measures them.
 
 ### The icon button *(H6.2 and H6.2b, rule ②, on the class)*
 
@@ -6809,7 +6809,7 @@ Board `mockups/ux-design-2026-10-04/07-floor` (the design pass's Part 7):
 before/after with two picks, both taken as recommended (A). Built under the
 real `@media (pointer: coarse)`, which the board's `.as-coarse` frames could
 only simulate, and measured in Chromium with touch emulation at 390, 768 and
-1200 px. `test/invariants/css_floor_second_pass_test.exs` pins the rules;
+1200 px. `test/browser/touch_and_focus_test.exs` measures the rules;
 `test/portfolixir_web/live/floor_second_pass_live_test.exs` the markup.
 Issue 933, on the same board, shipped with PR β (Amendment 2026-10-06 — The
 logo dialog for a logo whose file is gone; the last part below).
