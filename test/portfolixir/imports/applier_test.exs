@@ -12,7 +12,7 @@ defmodule Portfolixir.Imports.ApplierTest do
   import Portfolixir.LogoFixtures, only: [png: 0, stub_logo_lookup!: 1]
   import Portfolixir.PPExport
   import Portfolixir.StubPlug, only: [recorded: 1, send_as: 3, send_json: 2]
-  import Portfolixir.WorldFixtures, only: [base_world: 0, base_world: 1]
+  import Portfolixir.WorldFixtures, only: [base_world: 0, base_world: 1, bucket!: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
@@ -282,6 +282,36 @@ defmodule Portfolixir.Imports.ApplierTest do
       assert wrote == %{}
       assert Enum.map(Buckets.list_buckets(), & &1.id) == [bucket]
       assert tags() == tagged
+    end
+
+    # User story (ADR-0024, epic story 5):
+    # As the operator who filed my accounts in buckets of my own,
+    # I want the import's bucket on the accounts it creates alone,
+    # so that an import into an account never changes where I filed it.
+    test "a mapped account keeps its own buckets, a created one gets the import's" do
+      world = base_world(cash_name: "Test-Cash", depot_name: "Test-Depot")
+      [own, imported] = [bucket!("Own"), bucket!("PP Import")]
+      :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), world.cash, [own.id])
+      :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), world.depot, [own.id])
+
+      stored = fn name, account ->
+        if name == account.name, do: {:existing, account.id}, else: {:create, name}
+      end
+
+      params =
+        mapping(&stored.(&1, world.cash), &stored.(&1, world.depot))
+        |> Map.merge(%{portfolio: {:existing, world.portfolio.id}, bucket_tag: imported.name})
+
+      assert {{:ok, _result}, %{cash_accounts: 1, depots: 1, bookings: 13}} =
+               attempt(sample(), params)
+
+      assert tags() == %{
+               depots: %{"Test-Depot" => [own.id], "Test-Depot-2" => [imported.id]},
+               cash_accounts: %{"Test-Cash" => [own.id], "Test-Cash-2" => [imported.id]}
+             }
+
+      # A tag that names a stored bucket is that bucket.
+      assert length(Buckets.list_buckets()) == 2
     end
 
     test "no bucket is created without a tag, nor when the import creates no account" do
