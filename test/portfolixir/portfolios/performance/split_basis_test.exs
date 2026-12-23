@@ -13,14 +13,15 @@ defmodule Portfolixir.Portfolios.Performance.SplitBasisTest do
       book_days!: 3,
       create_security!: 1,
       put_quote!: 4,
-      split!: 3
+      split!: 3,
+      view_over!: 2
     ]
 
   alias Portfolixir.Portfolios.Performance
 
   # The walk's end values and the return chained up to each day.
-  defp series(world, today) do
-    {:ok, walk} = Performance.for_portfolio(world.portfolio.id, today: today)
+  defp series(world, today, opts \\ []) do
+    {:ok, walk} = Performance.for_portfolio(world.portfolio.id, [today: today] ++ opts)
 
     {Enum.map(walk.series, &digits(&1.value)),
      Enum.map(walk.series, &digits(&1.cumulative_ttwror)), digits(walk.net_external_flows)}
@@ -92,5 +93,33 @@ defmodule Portfolixir.Portfolios.Performance.SplitBasisTest do
     assert Enum.map(rows, & &1.portfolio_id) == [held.portfolio.id]
 
     assert {~w(1000 1000 1100), _returns, _flows} = series(sold, ~D[2026-01-07])
+  end
+
+  # User story (ADR-0028, ADR-0019):
+  # As a maintainer who reads a view of the cash alone, or books a full sale
+  # after the split that followed it,
+  # I want the split to leave what does not hold the security as it is,
+  # so that a split elsewhere never costs me the read.
+  test "a split moves nothing where no unit is held" do
+    # 1000 of 2000 go into 10 units on the 5th; the split is of the 7th.
+    booked = fn ->
+      world = base_world()
+      security = create_security!(ticker: nil)
+      book_days!(world, security, [{~D[2026-01-05], deposit: "2000", buy: {"10", "100"}}])
+      split!(security, ~D[2026-01-07], {2, 1})
+      Map.put(world, :security, security)
+    end
+
+    world = booked.()
+    cash_alone = view_over!([], [world.cash])
+
+    assert {~w(1000 1000 1000 1000), ~w(0 0 0 0), "1000"} ==
+             series(world, ~D[2026-01-08], view: cash_alone.id)
+
+    late = booked.()
+    book_days!(late, late.security, [{~D[2026-01-06], sell: {"10", "110"}}])
+
+    assert {~w(2000 2100 2100 2100), ~w(0 0.05 0.05 0.05), "2000"} ==
+             series(late, ~D[2026-01-08])
   end
 end

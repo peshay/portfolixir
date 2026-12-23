@@ -163,7 +163,14 @@ defmodule Portfolixir.Portfolios.Performance.RetiredSecuritiesTest do
       # The same, then 50 to 60.
       {"a buy at 50 and a later quote", :retired,
        [{@day, deposit: "50", buy: {"1", "50"}}, {~D[2026-01-20], close: "60"}],
-       {"550", "50", "0", "-0.371429", "660"}}
+       {"550", "50", "0", "-0.371429", "660"}},
+      # The quote comes the day after the last unit went.
+      {"a buy at 50, all sold, a quote the day after", :retired,
+       [
+         {@day, deposit: "50", buy: {"1", "50"}},
+         {~D[2026-01-20], sell: {"11", "50"}},
+         {~D[2026-01-21], close: "60"}
+       ], {"550", "50", "0", "-0.47619", "550"}}
     ]
 
     read =

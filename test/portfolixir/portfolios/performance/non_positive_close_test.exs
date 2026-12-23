@@ -208,8 +208,9 @@ defmodule Portfolixir.Portfolios.Performance.NonPositiveCloseTest do
   #   among the unvalued days.
   # - No price comes before no rate; a close above 0 without a rate is
   #   no_rate, also with a 0 stored after it.
-  # - A booked price of 0 is the ledger's figure (ADR-0010): it values the
-  #   holding at 0 and keeps the mark until the first close.
+  # - An acquisition booked at 0 is no price; a sale at 0, a write-off, is one
+  #   and values the units kept at 0 (ADR-0010). Both keep the mark until the
+  #   first close.
   # - The read of a view agrees with the portfolio's.
   test "the days without a price above 0 are counted by their reason" do
     table = [
@@ -228,7 +229,14 @@ defmodule Portfolixir.Portfolios.Performance.NonPositiveCloseTest do
        placeholder: ~D[2026-11-11],
        row: {"5", "0", "5", 2, :no_rate, 1}},
       {"booked at 0 until its first close",
-       booked_at: "0", closes: [{~D[2026-11-12], "10"}], row: {"10", "0", "10", 2, :no_price, 1}}
+       booked_at: "0", closes: [{~D[2026-11-12], "10"}], row: {"10", "0", "10", 2, :no_price, 1}},
+      # 6 of 10 units are kept.
+      {"4 written off at 0 until its first close",
+       units: "10",
+       booked_at: "100",
+       written_off: "4",
+       closes: [{~D[2026-11-12], "10"}],
+       row: {"60", "0", "60", 2, :no_price, 1}}
     ]
 
     world = base_world()
@@ -236,6 +244,9 @@ defmodule Portfolixir.Portfolios.Performance.NonPositiveCloseTest do
     for {name, row} <- table do
       fund = held!(world, name, row)
       if row[:placeholder], do: store_close!(fund, row[:placeholder], "0")
+
+      if row[:written_off],
+        do: sell!(world, fund, quantity: row[:written_off], price: "0", date: ~D[2026-11-02])
     end
 
     put_rate!("SEK", ~D[2026-11-12], "2")
@@ -251,9 +262,10 @@ defmodule Portfolixir.Portfolios.Performance.NonPositiveCloseTest do
                {scope, Map.new(table, fn {name, row} -> {name, row[:row]} end)}
     end
 
-    # What the walk counts for the unvalued days is 0: 5 + 10 on the 12th alone.
+    # What the walk counts for the unvalued days is 0: 5 + 10 + 60 on the 12th
+    # alone.
     walk = Performance.analysis(world.portfolio.id, today: @today)
-    assert walk.daily |> Enum.take(-3) |> Enum.map(&digits(&1.value)) == ~w(0 0 15)
+    assert walk.daily |> Enum.take(-3) |> Enum.map(&digits(&1.value)) == ~w(0 0 75)
   end
 
   # User story (AGENTS.md, "Every metric … must state its computation basis",
