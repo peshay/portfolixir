@@ -1,0 +1,107 @@
+defmodule PortfolixirWeb.Dashboard.Widgets.CashAccountsTest do
+  # The module of the section „Verrechnungskonten“, drawn without a page from
+  # a valuation as the read gives it. Its rows and its total against Wealth's
+  # and the API's are test/portfolixir_web/live/dashboard_holdings_widgets_test.exs.
+  use ExUnit.Case, async: true
+
+  import Phoenix.LiveViewTest, only: [render_component: 2]
+  import Portfolixir.DashboardFixtures, only: [item: 4]
+  import PortfolixirWeb.PageHelpers
+
+  alias PortfolixirWeb.Dashboard.Widget
+  alias PortfolixirWeb.Dashboard.Widgets.CashAccounts
+
+  @no_tags %{cash: %{}, depot: %{}}
+
+  # €1,000 free and a €5,000 reserve beside €4,000 in securities, a credit
+  # line not drawn, an account the cash quote leaves out without a role, and a
+  # dollar account no rate converts: the cash of the valued accounts is 6,000,
+  # the quote's deployable cash 1,000 of 5,000.
+  defp valuation do
+    %{
+      base_currency: "EUR",
+      total_cash: Decimal.new("6000"),
+      cash_quote: Decimal.new("0.2"),
+      cash_balances: [
+        account(1, "Free Cash", "1000"),
+        account(2, "Reserve Cash", "5000", deployable: false, liquidity_role: "reserve"),
+        account(3, "Lombard", "0", deployable: false, liquidity_role: "credit_line"),
+        account(4, "Escrow", "0", deployable: false),
+        account(5, "Dollar Cash", "250", currency: "USD", valued: false)
+      ]
+    }
+  end
+
+  defp account(id, name, balance, opts \\ []) do
+    %{
+      cash_account_id: id,
+      name: name,
+      balance: Decimal.new(balance),
+      currency: Keyword.get(opts, :currency, "EUR"),
+      deployable: Keyword.get(opts, :deployable, true),
+      liquidity_role: opts[:liquidity_role],
+      valued: Keyword.get(opts, :valued, true)
+    }
+  end
+
+  # User story (Sprint 32 closing act, PR 2, the correctness lens):
+  # As the operator who reads „Cash“ at S beside a reserve,
+  # I want its ⓘ to name the basis the figure really has, and its count
+  # to count the accounts the figure sums,
+  # so that a reserve inside the figure is not read as deployable cash.
+  #
+  # Acceptance criteria:
+  # - The figure is the valuation's total_cash with its currency; the line
+  #   under it counts the accounts it sums, the one without a rate left out,
+  #   and names the cash quote.
+  # - Its ⓘ says so: all valued cash accounts, reserves and credit lines
+  #   included, and that the cash quote counts only the deployable share;
+  #   it never calls the figure deployable cash.
+  test "at S the cash figure states its true basis and counts the accounts it sums" do
+    [item] = Widget.items([item("cash_accounts", "S", 1, 1)], nil, [])
+
+    widget =
+      render_component(&CashAccounts.widget/1,
+        item: item,
+        card: %{valuation: valuation(), tags: @no_tags}
+      )
+
+    assert text(widget, "[data-slot='figure'][data-role='cash-total']") == "6,000.00 EUR"
+    assert text(widget, "[data-slot='line']") == "4 accounts · Cash quote 20.0 %"
+
+    info = text(widget, "[data-role='section-info']")
+    assert info =~ "reserves and credit lines included"
+    assert info =~ "The cash quote counts only the deployable share"
+    refute info =~ "deployable cash in the base currency"
+  end
+
+  # User story (Sprint 32 closing act, PR 2, the edge-case lens):
+  # As the operator who reads the cash accounts on a phone,
+  # I want an account no rate converts, and one the cash quote leaves out,
+  # marked there as at the desk,
+  # so that its balance is not read as part of the totals.
+  #
+  # Acceptance criteria:
+  # - Each account is a row of the one table (`data-rows`), its balance in its
+  #   own currency leading.
+  # - The account without a rate says „⚠ no exchange rate“ beside its balance;
+  #   the others do not.
+  # - An account outside the cash quote is muted and named by its role.
+  test "a row marks an account without a rate and one outside the cash quote" do
+    table = render_component(&CashAccounts.table/1, valuation: valuation(), tags: @no_tags)
+
+    rows =
+      for row <- Floki.find(document(table), "table[data-rows] [data-role='cash-account']"),
+          do:
+            {text(row, "td:first-child"), text(row, "[data-lead]"),
+             Floki.attribute(row, "class") == ["is-muted"]}
+
+    assert rows == [
+             {"Free Cash", "1,000.00 EUR", false},
+             {"Reserve Cash reserve", "5,000.00 EUR", true},
+             {"Lombard credit line", "0.00 EUR", true},
+             {"Escrow not in cash quote", "0.00 EUR", true},
+             {"Dollar Cash", "250.00 USD ⚠ no exchange rate", false}
+           ]
+  end
+end

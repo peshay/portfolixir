@@ -10,17 +10,19 @@ defmodule Portfolixir.Invariants.NoCompactFormTest do
   # registered kind in every size it takes, through the registry, so a kind
   # registered later is held with no change here; it reads the kinds'
   # sources for a compact slot handed to the frame and the stylesheet for a
-  # rule that styles a compact form. Synthetic data only.
+  # rule that styles a compact form. On the same pages it holds that no DOM
+  # id stands twice, nor is drawn by two kinds (the S32 closing act: Wealth's
+  # „Kennzahlen“ and Risk's drew one id, and the page could not be patched).
+  # Synthetic data only.
   #
   # group: :dashboards -- a create takes the count lock (LockTable row 30).
   use PortfolixirWeb.ConnCase, async: true, group: :dashboards
 
-  import Phoenix.LiveViewTest
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 4]
   import Portfolixir.WorldFixtures
+  import PortfolixirWeb.PageHelpers
 
-  alias Portfolixir.Actor
   alias Portfolixir.Clock
-  alias Portfolixir.Dashboards
   alias Portfolixir.Dashboards.Layout
   alias Portfolixir.Dashboards.Widgets
 
@@ -33,7 +35,7 @@ defmodule Portfolixir.Invariants.NoCompactFormTest do
 
   # A portfolio with cash, a security bought and a dollar account without
   # a rate, so the kinds draw their figures and their notes, not only
-  # their empty states (as `dashboard_dom_ids_test.exs` seeds it).
+  # their empty states.
   defp seed do
     today = Clock.today()
     home = base_world(name: "Home", cash_name: "Home Cash", depot_name: "Home Depot")
@@ -71,7 +73,7 @@ defmodule Portfolixir.Invariants.NoCompactFormTest do
       {[], 1},
       fn {kind, size}, {acc, row} ->
         {:ok, {_w, h}} = Widgets.dimensions(size)
-        item = %{"kind" => kind, "size" => size, "col" => 1, "row" => row}
+        item = item(kind, size, 1, row)
 
         if length(acc) < Layout.max_items() and row + h - 1 <= Layout.max_row() do
           {:cont, {[item | acc], row + h}}
@@ -83,14 +85,8 @@ defmodule Portfolixir.Invariants.NoCompactFormTest do
     )
   end
 
-  defp page(conn, n, layout) do
-    {:ok, dashboard} =
-      Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => "Alle #{n}", "layout" => layout})
-
-    {:ok, view, _html} = live(conn, "/dashboards/#{dashboard.id}")
-    render_async(view)
-    view |> render() |> Floki.parse_document!()
-  end
+  defp page(conn, n, layout),
+    do: conn |> open("/dashboards/#{dashboard!("Alle #{n}", layout).id}") |> document()
 
   # The tiles of a page, and of them those that draw a compact form, each
   # named by its kind and size.
@@ -103,6 +99,28 @@ defmodule Portfolixir.Invariants.NoCompactFormTest do
           "#{hd(Floki.attribute(tile, "data-widget-kind"))} #{hd(Floki.attribute(tile, "data-size"))}"
   end
 
+  # The ids that stand twice on a page, and those two kinds draw, on any of
+  # the pages: a dashboard may hold both.
+  defp repeated_ids(doc) do
+    ids = doc |> Floki.find("[id]") |> Floki.attribute("id")
+    Enum.uniq(ids -- Enum.uniq(ids))
+  end
+
+  defp ids_of_two_kinds(docs) do
+    owners =
+      for tile <- Enum.flat_map(docs, &sized_tiles/1),
+          kind <- Floki.attribute(tile, "data-widget-kind"),
+          id <- Floki.attribute([tile], "id") ++ ids_inside(tile),
+          uniq: true,
+          do: {id, kind}
+
+    ids = Enum.map(owners, &elem(&1, 0))
+    Enum.uniq(ids -- Enum.uniq(ids))
+  end
+
+  defp ids_inside({_tag, _attrs, children}),
+    do: children |> Floki.find("[id]") |> Floki.attribute("id")
+
   # User story (the amendment of 2026-12-08, point 3; of 2026-12-13,
   # point 1, Sprint 41 N5):
   # As the operator who reads a dashboard on a phone and on a folding one,
@@ -110,6 +128,9 @@ defmodule Portfolixir.Invariants.NoCompactFormTest do
   # gives,
   # so that a kind carries one design per size, not a second one for
   # narrow screens, and a new kind cannot bring one back.
+  # As the operator who composes a dashboard from any kinds,
+  # I want every widget's ids to stay its own,
+  # so that any two of them draw and update side by side.
   #
   # Acceptance criteria:
   # - Every registered kind in every size it takes (S, M, L, XL and
@@ -117,7 +138,9 @@ defmodule Portfolixir.Invariants.NoCompactFormTest do
   #   (`data-form="compact"`).
   # - The check names how many tiles it read: every one of them drawn,
   #   the sections among them.
-  test "no kind draws a compact form in any tile", %{conn: conn} do
+  # - No id stands twice on a page, and none is drawn by two kinds on any of
+  #   the pages.
+  test "every kind in every size draws one form, under ids of its own", %{conn: conn} do
     seed()
 
     docs =
@@ -132,6 +155,26 @@ defmodule Portfolixir.Invariants.NoCompactFormTest do
     assert Enum.count(tiles, &(Floki.attribute(&1, "data-size") == ["row"])) > 15
 
     assert Enum.flat_map(docs, &compact_in_sized/1) == []
+    assert Enum.map(docs, &repeated_ids/1) == Enum.map(docs, fn _page -> [] end)
+    assert ids_of_two_kinds(docs) == []
+  end
+
+  # The attack: the checks see an id repeated on a page, one that two kinds
+  # draw on two pages, and none in a second widget of the same kind on
+  # another page.
+  test "the checks name an id that stands twice and one two kinds draw" do
+    page = fn kind, ids ->
+      inner = Enum.map_join(ids, &~s(<p id="#{&1}"></p>))
+      document(~s(<section id="#{hd(ids)}-frame" data-widget-kind="#{kind}">#{inner}</section>))
+    end
+
+    twice = page.("movers", ~w(list list row))
+    assert repeated_ids(twice) == ["list"]
+    assert repeated_ids(page.("movers", ~w(list row))) == []
+
+    assert ids_of_two_kinds([twice, page.("movers", ~w(list))]) == []
+    assert ids_of_two_kinds([twice, page.("due", ~w(row other))]) == ["row"]
+    assert ids_of_two_kinds([twice, page.("due", ~w(list))]) == ["list-frame", "list"]
   end
 
   # The attack: the check sees a compact form in a sized tile and in a

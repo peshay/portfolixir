@@ -1,0 +1,132 @@
+defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
+  # The module of the section „Kennzahlen“, drawn without a page from a
+  # valuation and a performance as the reads give them. Its figures against
+  # the API's and Wealth's are
+  # test/portfolixir_web/live/dashboard_holdings_widgets_test.exs.
+  use ExUnit.Case, async: true
+
+  import Phoenix.LiveViewTest, only: [render_component: 2]
+  import Portfolixir.DashboardFixtures, only: [item: 4]
+  import PortfolixirWeb.PageHelpers
+
+  alias Portfolixir.Clock
+  alias PortfolixirWeb.Dashboard.Widget
+  alias PortfolixirWeb.Dashboard.Widgets.KeyFigures
+
+  # „Kennzahlen“ at `size` over a year, its figures replaced by `changes`.
+  defp draw(size, changes) do
+    [item] = Widget.items([item("wealth_key_figures", size, 1, 1)], nil, [])
+    today = Clock.today()
+
+    card = %{
+      valuation: %{
+        total_with_cash: Decimal.new("10000"),
+        total_value: Decimal.new("4000"),
+        total_cash: Decimal.new("6000"),
+        cash_quote: Decimal.new("0.2"),
+        base_currency: "EUR"
+      },
+      performance:
+        Map.merge(
+          %{
+            start_value: Decimal.new("9990"),
+            end_value: Decimal.new("10000"),
+            net_external_flows: Decimal.new("0"),
+            result: Decimal.new("10"),
+            ttwror: Decimal.new("0.004"),
+            irr: Decimal.new("0.004"),
+            mwr: Decimal.new("0.004"),
+            start_date: Date.add(today, -400),
+            end_date: today,
+            base_currency: "EUR",
+            wealth_multiple: nil
+          },
+          changes
+        )
+    }
+
+    document(render_component(&KeyFigures.widget/1, item: item, period: "1y", card: card))
+  end
+
+  # User story (Sprint 32 closing act, PR 2, the correctness lens):
+  # As the operator who reads the total's split beside a reserve,
+  # I want the percentage after the cash named as the cash quote,
+  # so that 20 % of deployable cash is not read as the share of the
+  # 6,000 the legend names.
+  #
+  # Acceptance criteria:
+  # - At S and in the „Zeile“ the split names the securities, the cash every
+  #   valued account sums, and after it the cash quote by its name.
+  test "the split names its percentage the cash quote, apart from the cash it sums" do
+    for size <- ~w(S row) do
+      page = draw(size, %{})
+      assert text(page, "[data-role='kf-securities']") == "Securities 4,000.00", size
+      assert text(page, "[data-role='kf-cash']") == "Cash 6,000.00 · Cash quote 20.0 %", size
+    end
+  end
+
+  # User story:
+  # As the operator who trusts the bridge to add up,
+  # I want a bridge whose rounded figures do not add up to say so,
+  # so that a cent is never moved from one figure to another to hide it.
+  #
+  # Acceptance criteria:
+  # - Figures that each round up (1.005 + 0 + 1.005 = 2.01) read as they
+  #   round, 1.01 + 0.00 + 1.01 = 2.01, and the bridge says the gap −0.01;
+  #   nothing is adjusted.
+  # - Figures that add up say no gap.
+  test "a bridge whose rounded figures do not add up shows the gap, never a fudged figure" do
+    bridge = "[data-role='key-figures-bridge']"
+
+    for {start_value, end_value, result, figures, gap} <- [
+          {"1.005", "2.01", "1.005", ["1.01", "0.00", "+1.01", "2.01"],
+           ["⚠ rounding gap -0.01: each figure is rounded to the cent, none is changed"]},
+          {"1.00", "2.50", "1.50", ["1.00", "0.00", "+1.50", "2.50"], []}
+        ] do
+      page =
+        draw("row", %{
+          start_value: Decimal.new(start_value),
+          end_value: Decimal.new(end_value),
+          result: Decimal.new(result)
+        })
+
+      assert texts(page, bridge <> " b.num") == figures
+      assert texts(page, bridge <> " [data-role='bridge-gap']") == gap
+    end
+  end
+
+  # User story (Sprint 34 closing act, correctness lens, finding 3; #1149's
+  # rule; Sprint 41 N4 for the „Zeile“):
+  # As the operator who reads „Kennzahlen“ at M or as a „Zeile“,
+  # I want TTWROR and IRR coloured by the percent as it is displayed,
+  # so that a „+0.4%“ is a gain in colour too, as „Gesamtwert“ draws it, and
+  # a „0.0%“ is neither.
+  #
+  # Acceptance criteria:
+  # - 0.004 („+0.4%“) is a gain, −0.003 („−0.3%“) a loss; 0.0004 and −0.0004,
+  #   displayed as zero, stay uncoloured, in both returns and at both sizes.
+  test "TTWROR and IRR are coloured by the percent as displayed" do
+    colours = fn page, role ->
+      page
+      |> Floki.find("[data-role='#{role}'] dd span, [data-role='#{role}'] .widget-figure__value")
+      |> Floki.attribute("class")
+      |> Enum.flat_map(&String.split/1)
+      |> Enum.filter(&String.starts_with?(&1, "is-"))
+    end
+
+    rows =
+      for size <- ~w(M row),
+          {value, colour} <- [
+            {"0.004", ["is-positive"]},
+            {"-0.003", ["is-negative"]},
+            {"0.0004", []},
+            {"-0.0004", []}
+          ],
+          return <- [:ttwror, :irr] do
+        page = draw(size, %{return => Decimal.new(value)})
+        {{size, return, value, colour}, colours.(page, "kf-#{return}")}
+      end
+
+    assert for({{_, _, _, colour} = row, drawn} <- rows, drawn != colour, do: {row, drawn}) == []
+  end
+end
