@@ -207,7 +207,8 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
   #   external flows.
   # - The share is the band's value over the bands' sum on the last day.
   # - Sorted by change, the largest change comes first and a band without one
-  #   last, those by name.
+  #   last, those by name; also the cash, the first band of all, where the
+  #   window opened with none.
   test "a buy is a step in its band, and a band's change leaves its flows out" do
     %{world: world} = bands_world()
     result = bands!(world, level: :security, sort: :change)
@@ -252,6 +253,18 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
 
     first = bands!(world, period: {:range, ~D[2025-12-01], ~D[2025-12-31]}, level: :security)
     assert Enum.map(first.bands, & &1.change) == [nil, nil, nil]
+
+    # 1000 paid in and spent before the window, 10 x 125 at its end.
+    spent = base_world(name: "Spent")
+    share = create_security!(name: "Share", ticker: nil)
+    deposit!(spent, "1000", ~D[2025-12-01])
+    buy!(spent, share, quantity: "10", price: "100", date: ~D[2025-12-01])
+    put_quotes!(share, [{~D[2025-12-01], "100"}, {~D[2026-03-02], "125"}])
+
+    assert Enum.map(bands!(spent, level: :security, sort: :change).bands, &figures/1) == [
+             {"Share", "1000", "0", "1250", "0.25"},
+             {"Cash", "0", "0", "0", nil}
+           ]
   end
 
   defp figures(band) do
@@ -306,6 +319,7 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
   # band belongs, and the same data always draws the same bands.
   #
   # Acceptance criteria:
+  # - Seven securities and the cash are eight bands, each under its own name.
   # - Nine securities and the cash are ten bands: the cash keeps its own, the
   #   six largest securities by value on the window's last day keep theirs,
   #   and the other three merge into other, eight bands in all.
@@ -326,6 +340,8 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
       put_quote!(security, ~D[2025-12-01], price)
     end
 
+    names = fn result -> Enum.map(result.bands, & &1.name) end
+
     for {name, price} <- [
           {"Zulu", "100"},
           {"Able", "100"},
@@ -333,13 +349,15 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
           {"Big 2", "800"},
           {"Big 3", "700"},
           {"Big 4", "600"},
-          {"Quill", "500"},
-          {"Tiny 2", "20"},
-          {"Tiny 1", "10"}
+          {"Quill", "500"}
         ],
         do: hold!.(name, price)
 
-    names = fn result -> Enum.map(result.bands, & &1.name) end
+    assert names.(bands!(world, level: :security)) ==
+             ["Cash", "Big 1", "Big 2", "Big 3", "Big 4", "Quill", "Able", "Zulu"]
+
+    hold!.("Tiny 2", "20")
+    hold!.("Tiny 1", "10")
     result = bands!(world, level: :security)
 
     assert names.(result) ==
@@ -377,7 +395,8 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
   #   the first custom classification (chosen_by default); a view's own plan
   #   is another scope than the portfolio's.
   # - A requested tree is used as asked (chosen_by requested).
-  # - The basis states the rule.
+  # - The basis states the rule. At the total and the security level it says
+  #   that the level groups by no classification, in both scales.
   test "the default classification is the one the allocation targets use, else the first tree" do
     world = base_world()
     first = tree!("First")
@@ -398,6 +417,14 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
 
     assert bands!(world, level: :category).computation_basis.classification =~
              "allocation targets"
+
+    for level <- [:total, :security], scale <- [:value, :ttwror] do
+      result = bands!(world, level: level, scale: scale)
+
+      assert result.computation_basis.classification =~
+               "none: this level groups by no classification",
+             "#{level}, #{scale}"
+    end
   end
 
   # User story (I23, FR-53, FR-56, FR-57):

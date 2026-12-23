@@ -309,6 +309,56 @@ defmodule Portfolixir.Portfolios.Performance.BandsReturnsTest do
     assert returns(lines!(world, level: :security, category_id: lost.id).parent) == of_relic
   end
 
+  # User story (FR-57, I28):
+  # As the operator who sold what a band had of value and still holds
+  # something in it that counts zero,
+  # I want the line to go on at the return it had,
+  # so that a line ends only where the band holds nothing any more.
+  #
+  # Acceptance criteria (by hand, on the window of the first story):
+  # - Exit holds Delta, 5 @ 200 at the baseline, sold whole at 275 on D2, and
+  #   Ghost, 5 delivered in on D2 and never quoted: 1250 / 1000 = 1.25, 1375 /
+  #   1250 = 1.1, so 0.25, 0.375 and 0.375 on each day after; Delta's own line
+  #   ends on D2.
+  # - Shard, never quoted, 10 @ 30 in each of two depots at the baseline, is
+  #   written off at 0 in one of them on D2: 0, −1 and −1 on each day after.
+  test "a line goes on while its band holds something worth zero" do
+    world = base_world(name: "Zeros", cash_name: "Cash", depot_name: "Depot")
+    second = Map.merge(world, add_depot(world.portfolio, cash_name: "Cash 2", depot_name: "Two"))
+    start = ~D[2026-04-01]
+    for w <- [world, second], do: deposit!(w, "5000", start)
+    [delta, ghost, shard] = Enum.map(~w(Delta Ghost Shard), &create_security!(name: &1))
+
+    buy!(world, delta, quantity: "5", price: "200", date: start)
+    sell!(world, delta, quantity: "5", price: "275", date: ~D[2026-04-29])
+    put_quotes!(delta, [{start, "200"}, {~D[2026-04-28], "250"}, {~D[2026-04-29], "275"}])
+    delivery!(world, "inbound_delivery", ghost, "5", ~D[2026-04-29])
+
+    for w <- [world, second], do: buy!(w, shard, quantity: "10", price: "30", date: start)
+    sell!(world, shard, quantity: "10", price: "0", date: ~D[2026-04-29])
+
+    tree = tree!("Ends")
+    category = category!(tree, "Exit")
+    for security <- [delta, ghost], do: assign!(security, category)
+
+    by_category = lines!(world, level: :category, classification_id: tree.id)
+    by_security = lines!(world, level: :security)
+
+    read =
+      for {result, name} <- [
+            {by_category, "Exit"},
+            {by_security, "Delta"},
+            {by_security, "Shard"}
+          ],
+          do: {name, returns(band(result, name))}
+
+    assert read == [
+             {"Exit", ["0.25", "0.375", "0.375", "0.375", "0.375", "0.375"]},
+             {"Delta", ["0.25", "0.375", nil, nil, nil, nil]},
+             {"Shard", ["0", "-1", "-1", "-1", "-1", "-1"]}
+           ]
+  end
+
   # User story (FR-57; issue #545, ADR-0010):
   # As the operator who bought a security before it had a quote,
   # I want its first quote, and a later buy at another price, to restate what I
