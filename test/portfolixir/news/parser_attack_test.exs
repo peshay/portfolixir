@@ -122,23 +122,21 @@ defmodule Portfolixir.News.ParserAttackTest do
       assert Parser.parse(body) == {:error, {:parse_refused, :too_deep}}
       assert {:refused, :too_deep, stats} = Parser.scan(body)
 
-      assert stats.depth == Parser.max_depth() + 1
-      assert stats.elements == Parser.max_depth() + 1
-
-      assert consumed(body, stats) ==
-               byte_size(opening <> String.duplicate("<x>", Parser.max_depth() - 1))
+      assert stats.depth == 65
+      assert stats.elements == 65
+      assert consumed(body, stats) == byte_size(opening <> String.duplicate("<x>", 63))
     end
 
     test "a document exactly 64 levels deep is read" do
       body =
         @rss_open <>
           "<item><title>Deep</title>" <>
-          String.duplicate("<x>", Parser.max_depth() - 3) <>
-          String.duplicate("</x>", Parser.max_depth() - 3) <> "</item>" <> @rss_close
+          String.duplicate("<x>", 61) <>
+          String.duplicate("</x>", 61) <> "</item>" <> @rss_close
 
       assert {:ok, %{items: [%{title: "Deep"}]}} = Parser.parse(body)
       assert {:ok, _feed, stats} = Parser.scan(body)
-      assert stats.depth == Parser.max_depth()
+      assert stats.depth == 64
     end
   end
 
@@ -151,11 +149,13 @@ defmodule Portfolixir.News.ParserAttackTest do
   # Acceptance criteria:
   # - 5,001 items are refused as `:too_many_items` at the 5,001st item's
   #   start tag, the rest unread; 5,000 are read.
-  # - A body one byte over the cap is refused as `:too_large` before the
-  #   XML parser sees it; a body exactly at the cap is read.
+  # - A body one byte over 8 MiB is refused as `:too_large` before the XML
+  #   parser sees it; a body of 8 MiB is read.
   describe "size" do
+    @cap 8 * 1024 * 1024
+
     test "5,001 items are refused at the 5,001st" do
-      max = Parser.max_items()
+      max = 5_000
       body = feed(1..(max + 1))
 
       assert Parser.parse(body) == {:error, {:parse_refused, :too_many_items}}
@@ -168,25 +168,23 @@ defmodule Portfolixir.News.ParserAttackTest do
     end
 
     test "5,000 items are read" do
-      max = Parser.max_items()
-
-      assert {:ok, %{items: items}} = Parser.parse(feed(1..max))
-      assert length(items) == max
+      assert {:ok, %{items: items}} = Parser.parse(feed(1..5_000))
+      assert length(items) == 5_000
     end
 
     test "a body one byte over the cap is refused unread" do
       base = feed([1])
-      body = base <> String.duplicate(" ", Parser.max_bytes() + 1 - byte_size(base))
+      body = base <> String.duplicate(" ", @cap + 1 - byte_size(base))
 
-      assert byte_size(body) == Parser.max_bytes() + 1
+      assert byte_size(body) == @cap + 1
       assert_refused_unread(body, :too_large)
     end
 
     test "a body exactly at the cap is read" do
       base = feed([1])
-      body = base <> String.duplicate(" ", Parser.max_bytes() - byte_size(base))
+      body = base <> String.duplicate(" ", @cap - byte_size(base))
 
-      assert byte_size(body) == Parser.max_bytes()
+      assert byte_size(body) == @cap
       assert {:ok, %{items: [_item]}} = Parser.parse(body)
     end
   end
