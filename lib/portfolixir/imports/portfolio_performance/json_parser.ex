@@ -384,17 +384,15 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
   end
 
   # The row's checks, the first that refuses it naming it. #1044: a row
-  # without an account or a depot to book on first; then a kind that books on
-  # a security without one (#1305); then E25 S4 (G24)
-  # and S5 (F33): a security that names nothing, and text the ledger would
-  # refuse, are this row's error; so is a row that moves shares without a
-  # quantity above 0, and a currency the catalog does not list (#948);
-  # then a negative `amount` on a row that moves cash (#1307); then a fee
-  # refund (ADR-0053 A9, #1177); then a refund the row's own cash leg
-  # cannot carry (A8, #1188); then a purchase its own fees and taxes would
-  # price below 0; then a credit that would book 0 or less (A5, #1118).
+  # without an account or a depot to book on first; then what
+  # `PortfolioPerformance.row_error/1` names in both formats, a kind that
+  # books on a security without one (#1305) first; then a negative `amount`
+  # on a row that moves cash (#1307); then a fee refund (ADR-0053 A9, #1177);
+  # then a refund the row's own cash leg cannot carry (A8, #1188); then a
+  # purchase its own fees and taxes would price below 0; then a credit that
+  # would book 0 or less (A5, #1118).
   defp check_entry(%Entry{kind: kind} = entry, amount, refund_amounts, units) do
-    case account_error(entry) || security_error(entry) || PortfolioPerformance.row_error(entry) do
+    case account_error(entry) || PortfolioPerformance.row_error(entry) do
       nil ->
         negative_amount_error(kind, amount) ||
           fee_refusal(entry, amount, units) ||
@@ -997,25 +995,6 @@ defmodule Portfolixir.Imports.PortfolioPerformance.JsonParser do
         "transfer with a negative amount (%{amount}): give the magnitude; the kind carries the sign — row not imported",
         amount: amount
       )
-
-  # #1305: the ledger books these kinds on a security
-  # (`Ledger.Transaction`'s per-kind required fields), so a row naming none
-  # would preview clean and then fail the whole file at the apply on
-  # "Security can't be blank"; it is the row's error instead. An interest
-  # payment, a fee or a tax books with or without one.
-  defp security_error(%Entry{security: nil, kind: kind}) do
-    case kind do
-      "dividend" -> gettext("dividend without a security — row not imported")
-      "buy" -> gettext("purchase without a security — row not imported")
-      "sell" -> gettext("sale without a security — row not imported")
-      "inbound_delivery" -> gettext("inbound delivery without a security — row not imported")
-      "outbound_delivery" -> gettext("outbound delivery without a security — row not imported")
-      "security_transfer" -> gettext("security transfer without a security — row not imported")
-      _books_without_one -> nil
-    end
-  end
-
-  defp security_error(%Entry{}), do: nil
 
   # #948: a code is trimmed and upper-cased, and judged against the catalog's
   # list by `PortfolioPerformance.row_error/1`. An absent currency (no key,

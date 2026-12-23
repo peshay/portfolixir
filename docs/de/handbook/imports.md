@@ -399,13 +399,15 @@ Zeilen bleiben ebenso draußen, jede mit ihrer Zeile benannt:
   erfassen, mit den Gebühren abzüglich der Erstattung (3,00).* Ein Verkauf
   lautet *Verkauf … Den Verkauf von Hand buchen, …*. Sie wird vor den
   Gründen oben genannt.
-- **Eine JSON-Zeile einer Art, die auf ein Wertpapier bucht, ohne eines**
-  (Issue #1305): ein `DIVIDEND`, `PURCHASE`, `SALE`, `INBOUND_DELIVERY`,
-  `OUTBOUND_DELIVERY` oder `SECURITY_TRANSFER` ohne `security`, *Dividende
-  ohne Wertpapier — Zeile nicht übernommen*, jede Art in ihren eigenen
-  Worten. Bisher sah eine solche Zeile in der Vorschau unauffällig aus, und
-  das Bestätigen lehnte dann die ganze Datei ab. Zinsen, Gebühren und
-  Steuern buchen mit oder ohne Wertpapier.
+- **Eine Zeile einer Art, die auf ein Wertpapier bucht, ohne eines** (Issue
+  #1305): eine *Dividende*, ein *Kauf*, ein *Verkauf*, eine Lieferung oder
+  eine *Umbuchung (Wertpapier)* mit leerem `Wertpapier`, in JSON v1 ein
+  `DIVIDEND`, `PURCHASE`, `SALE`, `INBOUND_DELIVERY`, `OUTBOUND_DELIVERY`
+  oder `SECURITY_TRANSFER` ohne `security`: *Dividende ohne Wertpapier —
+  Zeile nicht übernommen*, jede Art in ihren eigenen Worten. Bisher sah eine
+  solche Zeile in der Vorschau unauffällig aus, und das Bestätigen lehnte
+  dann die ganze Datei ab. Zinsen, Gebühren und Steuern buchen mit oder ohne
+  Wertpapier.
 - **Eine JSON-Zeile, die Geld bewegt, mit negativem `amount`** (Issue
   #1307): Portfolio Performance schreibt den Betrag ohne Vorzeichen, die Art
   trägt es. *Entnahme mit negativem Betrag (-10,00): den Betrag ohne

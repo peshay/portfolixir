@@ -1269,6 +1269,78 @@ defmodule Portfolixir.Imports.PortfolioPerformance.CsvParserTest do
     end
   end
 
+  # User story (a row's Wertpapier):
+  # As an operator importing a CSV a converter wrote, or I edited by hand,
+  # I want a row of a kind that books on a security, but names none, named in
+  # the preview and left out,
+  # so that one incomplete row never fails the whole file after I confirm.
+  #
+  # Acceptance criteria:
+  # - A Dividende, a Kauf, a Verkauf, an Einlieferung, an Auslieferung and an
+  #   "Umbuchung (Wertpapier)" with a blank Wertpapier is the row error
+  #   "dividend without a security — row not imported" ("Dividende ohne
+  #   Wertpapier — Zeile nicht übernommen"), each kind in the words a JSON v1
+  #   row reads, and the deposit beside it previews.
+  # - It is named after a blank Konto and before a blank Stück.
+  # - Zinsen, Gebühren, Steuern and a Steuerrückerstattung without a
+  #   Wertpapier preview, and so does an "Umbuchung (Ausgang)": without one it
+  #   is a cash account's.
+  describe "parse/2 a row of a kind that books on a security, but names none" do
+    for {row, kind, german} <- [
+          {"Dividende;;10;;12,50;;;12,50;Cash-A;;;", "dividend", "Dividende"},
+          {"Kauf;  ;5;12,00;60,00;;;60,00;Depot-A;Cash-A;;", "purchase", "Kauf"},
+          {"Verkauf;;5;12,00;60,00;;;60,00;Depot-A;Cash-A;;", "sale", "Verkauf"},
+          {"Einlieferung;;5;12,00;;;;;Depot-A;;;", "inbound delivery", "Einlieferung"},
+          {"Auslieferung;;5;12,00;;;;;Depot-A;;;", "outbound delivery", "Auslieferung"},
+          {"Umbuchung (Wertpapier);;5;;;;;;Depot-A;Depot-B;;", "security transfer",
+           "Wertpapierumbuchung"}
+        ] do
+      test "#{kind}: a row error, and the deposit beside it previews" do
+        file = """
+        2024-08-01 00:00:00;Einlage;;;;500,00;;;500,00;Cash-A;;;
+        2024-08-02 00:00:00;#{unquote(row)}
+        """
+
+        assert %Preview{entries: [deposit], errors: errors} = transfers(file)
+        assert {deposit.kind, deposit.source_row} == {"deposit", 2}
+
+        assert errors == [
+                 %{row: 3, message: "#{unquote(kind)} without a security — row not imported"}
+               ]
+
+        Gettext.put_locale(PortfolixirWeb.Gettext, "de")
+
+        assert [%{message: message}] = transfers(file).errors
+        assert message == "#{unquote(german)} ohne Wertpapier — Zeile nicht übernommen"
+      end
+    end
+
+    test "is named after a blank Konto and before a blank Stück" do
+      file = """
+      2024-08-02 00:00:00;Kauf;;;12,00;60,00;;;60,00;;Cash-A;;
+      2024-08-02 00:00:00;Kauf;;;;60,00;;;60,00;Depot-A;Cash-A;;
+      """
+
+      assert Enum.map(transfers(file).errors, & &1.message) == [
+               "buy without an account — row not imported",
+               "purchase without a security — row not imported"
+             ]
+    end
+
+    test "a cash row without a Wertpapier previews" do
+      file = """
+      2024-08-02 00:00:00;Zinsen;;;;2,00;;;2,00;Cash-A;;;
+      2024-08-02 00:00:00;Gebühren;;;;5,00;;;5,00;Cash-A;;;
+      2024-08-02 00:00:00;Steuern;;;;3,00;;;3,00;Cash-A;;;
+      2024-08-02 00:00:00;Steuerrückerstattung;;;;1,50;;;1,50;Cash-A;;;
+      2024-08-02 00:00:00;Umbuchung (Ausgang);;;;50,00;;;50,00;Cash-A;Cash-B;;
+      """
+
+      assert %Preview{entries: entries, errors: []} = transfers(file)
+      assert Enum.map(entries, & &1.kind) == ~w(interest fee tax tax_refund cash_transfer)
+    end
+  end
+
   # User story (a row's Stück and Kurs):
   # As an operator importing a CSV a converter wrote, or I edited by hand,
   # I want a row that moves shares without a positive Stück, and a trade

@@ -364,13 +364,14 @@ confirm. These rows are left out the same way, each named with its row:
   imported. Enter the booking by hand, with its fees less the refund
   (3.00).* A sale reads *sell … Book the sale by hand, …*. It is named before
   the reasons above.
-- **A JSON row of a kind that books on a security, without one** (issue
-  #1305): a `DIVIDEND`, `PURCHASE`, `SALE`, `INBOUND_DELIVERY`,
-  `OUTBOUND_DELIVERY` or `SECURITY_TRANSFER` with no `security`, *dividend
-  without a security — row not imported*, each kind in its own words.
-  Before, such a row previewed clean and the confirm then refused the whole
-  file. An interest payment, a fee or a tax books with or without a
-  security.
+- **A row of a kind that books on a security, without one** (issue #1305):
+  a *Dividende*, a *Kauf*, a *Verkauf*, a delivery or an *Umbuchung
+  (Wertpapier)* with an empty `Wertpapier`, in JSON v1 a `DIVIDEND`,
+  `PURCHASE`, `SALE`, `INBOUND_DELIVERY`, `OUTBOUND_DELIVERY` or
+  `SECURITY_TRANSFER` with no `security`: *dividend without a security — row
+  not imported*, each kind in its own words. Before, such a row previewed
+  clean and the confirm then refused the whole file. An interest payment, a
+  fee or a tax books with or without a security.
 - **A JSON row that moves cash with a negative `amount`** (issue #1307):
   Portfolio Performance writes the amount without its sign, and the kind
   carries it. *removal with a negative amount (-10.00): give the magnitude;

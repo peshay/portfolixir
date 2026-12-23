@@ -460,26 +460,31 @@ describe("the companion's prompts", () => {
     );
   });
 
-  // User story (a row's share count and price):
+  // User story (a row's security, share count and price):
   // As the user's agent converting an export,
   // I want the import_converter prompt to name the rows the preview refuses
-  // for their share count or their price,
+  // for their security, their share count or their price,
   // so that I write a file whose rows all book instead of meeting the refusals
   // in the operator's preview.
   //
   // Acceptance criteria:
-  // - In the CSV, Stück is greater than zero on a trade or a share movement,
+  // - In the CSV, Wertpapier is filled on a trade, a Dividende or a share
+  //   movement, Stück is greater than zero on a trade or a share movement,
   //   and Kurs, required on Kauf and Verkauf, is zero or more; the preview
-  //   refuses a row that breaks either.
+  //   refuses a row that breaks any of them.
   // - In JSON v1, a PURCHASE, a SALE and the three share movements need shares
   //   greater than zero, and a PURCHASE an amount no smaller than its fees and
   //   taxes, or the row is refused.
-  it("import_converter names the refusals of a share count or a price", async () => {
+  it("import_converter names the refusals of a security, a share count or a price", async () => {
     const text = await promptText("import_converter");
 
     assert.match(
       text,
-      /Stück is the quantity, greater than zero on a trade or a share movement\. Kurs is the price per unit, zero or more, required on Kauf and Verkauf; give it on a delivery too, where it sets the cost basis\. The preview refuses a row whose Stück or Kurs breaks this\./
+      /Wertpapier is the security's name, required on Kauf, Verkauf, Dividende and the three share movements\./
+    );
+    assert.match(
+      text,
+      /Stück is the quantity, greater than zero on a trade or a share movement\. Kurs is the price per unit, zero or more, required on Kauf and Verkauf; give it on a delivery too, where it sets the cost basis\. The preview refuses a row whose Wertpapier, Stück or Kurs breaks this\./
     );
     assert.match(
       text,

@@ -1157,6 +1157,11 @@ account can't be blank".
   account", as the CSV's does.
 - **Its place** is that of a transfer without its other side, before a kind
   that books on a security without one (#1305) and before `row_error/1`.
+- **A CSV row without its security.** #1305 named a JSON v1 row of a kind
+  that books on a security, without one; a CSV row of these kinds with a
+  blank `Wertpapier` still previewed clean and failed the whole file on
+  "Security can't be blank". Both formats now read "dividend without a
+  security — row not imported", in the place #1305 gives it.
 - **No hash changes:** the ledger refuses such a booking, so no such row was
   ever stored. A name the ledger does not ask for, a dividend's depot or a
   delivery's account, may still be missing.

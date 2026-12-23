@@ -572,6 +572,8 @@ defmodule Portfolixir.Imports.PortfolioPerformance do
   `nil`. Both parsers run it on every entry they build, so a row the apply
   could never book is named in the preview instead:
 
+    * a kind the ledger books on a security, without one (#1305): a CSV row
+      with a blank `Wertpapier`, a JSON v1 row without its `security`;
     * a security reference that names nothing — no name, ISIN, WKN or ticker
       in catalog normal form — is not a security (E25 S5, F33);
     * an ISIN that fails the catalog's predicate (`Portfolixir.Catalog.Isin`,
@@ -589,9 +591,28 @@ defmodule Portfolixir.Imports.PortfolioPerformance do
   """
   @spec row_error(Entry.t()) :: String.t() | nil
   def row_error(%Entry{} = entry) do
-    blank_security_error(entry) || isin_error(entry) || text_error(entry) ||
-      quantity_error(entry) || bounds_error(entry) || currency_error(entry)
+    security_error(entry) || blank_security_error(entry) || isin_error(entry) ||
+      text_error(entry) || quantity_error(entry) || bounds_error(entry) || currency_error(entry)
   end
+
+  # #1305: the ledger books these kinds on a security
+  # (`Ledger.Transaction`'s per-kind required fields), so a row naming none
+  # would preview clean and then fail the whole file at the apply on
+  # "Security can't be blank"; it is the row's error instead. An interest
+  # payment, a fee or a tax books with or without one.
+  defp security_error(%Entry{security: nil, kind: kind}) do
+    case kind do
+      "dividend" -> gettext("dividend without a security — row not imported")
+      "buy" -> gettext("purchase without a security — row not imported")
+      "sell" -> gettext("sale without a security — row not imported")
+      "inbound_delivery" -> gettext("inbound delivery without a security — row not imported")
+      "outbound_delivery" -> gettext("outbound delivery without a security — row not imported")
+      "security_transfer" -> gettext("security transfer without a security — row not imported")
+      _books_without_one -> nil
+    end
+  end
+
+  defp security_error(%Entry{}), do: nil
 
   # The kinds the ledger books on a quantity above 0. A dividend may name the
   # shares it was paid on, and books without them. The check comes before

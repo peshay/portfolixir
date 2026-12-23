@@ -50,9 +50,10 @@ defmodule Portfolixir.Imports.PortfolioPerformance.CsvParser do
     row with the same name in both is no error here: its two legs are one
     account, and the apply skips it and lists it under the internal
     transfers (ADR-0050 §5).
-  - A row that moves shares needs a `Stück` above 0, and a Kauf or a Verkauf
-    a `Kurs` of at least 0; a row without them, and a delivery whose `Kurs`
-    is below 0, is a row error: the ledger books none of them.
+  - A trade, a dividend and a share movement need their `Wertpapier`, a row
+    that moves shares a `Stück` above 0, and a Kauf or a Verkauf a `Kurs` of
+    at least 0; a row without them, and a delivery whose `Kurs` is below 0,
+    is a row error: the ledger books none of them.
   - **A row is numbered as a spreadsheet shows the file** (#1128): the
     header is row 1 and the first booking row 2. The number names the row in
     a row error, the receiving side's warning, a split-off refund's id and
@@ -456,14 +457,13 @@ defmodule Portfolixir.Imports.PortfolioPerformance.CsvParser do
         companion_entries: companions
       }
 
-      # #1044: a row without an account to book on first; then E25 S4 (G24)
-      # and S5 (F33): a security that names nothing, and text the ledger
-      # would refuse, are this row's error, and so is a row that moves shares
-      # without a quantity above 0; then a Kurs the ledger could not book;
-      # then a Gesamtpreis that contradicts the Betrag (ADR-0053 §2), so a
-      # value no column holds is named first; then a refund the row's own
-      # cash leg cannot carry (A8, #1188); then a credit that would book 0 or
-      # less (A5, #1118).
+      # #1044: a row without an account to book on first; then what
+      # `PortfolioPerformance.row_error/1` names in both formats, a kind that
+      # books on a security without one first; then a Kurs the ledger could
+      # not book; then a Gesamtpreis that contradicts the Betrag (ADR-0053
+      # §2), so a value no column holds is named first; then a refund the
+      # row's own cash leg cannot carry (A8, #1188); then a credit that would
+      # book 0 or less (A5, #1118).
       readings = %{betrag: gross, total: total, fees: raw_fees, taxes: raw_taxes}
       direction = PortfolioPerformance.direction(kind, side)
 
