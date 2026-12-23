@@ -3,6 +3,7 @@ defmodule PortfolixirWeb.PortfolioLiveTest do
 
   import ExUnit.CaptureLog
   import Phoenix.LiveViewTest
+  import PortfolixirWeb.PageHelpers, only: [node!: 2, open: 2, text: 1, texts: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
@@ -1840,7 +1841,8 @@ defmodule PortfolixirWeb.PortfolioLiveTest do
   # account is never re-picked in a form when the row already knows it.
   #
   # Acceptance criteria:
-  # - Wealth — Holdings keeps its read-only cash table.
+  # - Wealth — Holdings keeps its read-only cash table: the section holds no
+  #   control but the pointer.
   # - The inline balance form is gone; a pointer links to Accounts & depots,
   #   where the per-row set-balance dialog lives.
   test "the Wealth cash section is read-only with a pointer to Accounts & depots",
@@ -1851,8 +1853,7 @@ defmodule PortfolixirWeb.PortfolioLiveTest do
     render_async(view)
 
     assert has_element?(view, "#portfolio-cash .cash-table")
-    refute has_element?(view, "#portfolio-cash form.balance-form")
-    refute has_element?(view, ~s(#portfolio-cash select[name="balance[cash_account_id]"]))
+    assert view |> node!("#portfolio-cash") |> controls() == [{"a", ["/portfolios"]}]
 
     assert has_element?(
              view,
@@ -2041,6 +2042,93 @@ defmodule PortfolixirWeb.PortfolioLiveTest do
 
     refute has_element?(view, ~s([data-role="allocation-position"]))
   end
+
+  # User story (ADR-0023, point 3):
+  # As the operator reading what a corrective trade would look like,
+  # I want nothing beside the hint that could carry it out,
+  # so that a quantity I read never becomes a booking or an order.
+  #
+  # Acceptance criteria:
+  # - With every row shown, a held position's hint, one not yet held and an
+  #   unassigned position among them, the section's controls are those that
+  #   choose what is shown: the tree, the mode, the threshold, the rows, their
+  #   order and a note's length, and the way to the Classifications page. No
+  #   other button, link, field or event stands in it, in the tree and in the
+  #   flat list.
+  test "no control of the allocation section acts on a rebalancing hint", %{conn: conn} do
+    world = seed_world()
+    moon = WorldFixtures.create_security!(name: "Moon ETF", ticker: "MOON")
+    WorldFixtures.put_quote!(moon, Date.utc_today(), "50")
+    loose = WorldFixtures.create_security!(name: "Loose ETF", ticker: "LOOSE")
+    WorldFixtures.buy!(world, loose, quantity: "1", price: "50", date: Date.utc_today())
+
+    {:ok, _} =
+      Classifications.assign_security(
+        Actor.owner_ui(),
+        moon.id,
+        world.classification.id,
+        world.core.id
+      )
+
+    {:ok, _} =
+      Targets.set_targets(Actor.owner_ui(), world.portfolio.id, world.classification.id, [
+        %{
+          "category_id" => world.core.id,
+          "security_id" => world.security.id,
+          "target_weight" => "0.5"
+        },
+        %{"category_id" => world.core.id, "security_id" => moon.id, "target_weight" => "0.2"}
+      ])
+
+    tree = open(conn, "/portfolio?tab=allocation")
+    tree |> element(~s([data-role="toggle-all-categories"])) |> render_click()
+    flat = open(conn, "/portfolio?tab=allocation&alloc=positions")
+
+    shown = [
+      {"button", ["click:set_allocation_mode", "button"]},
+      {"form", ["change:select_classification"]},
+      {"select", []},
+      {"option", []},
+      {"a", ["/classifications"]},
+      {"a", ["/classifications/#{world.classification.id}"]},
+      # A clamped note and the button that opens it, in the browser alone.
+      {"div", ["hook:NoteClamp"]},
+      {"button", ["button"]}
+    ]
+
+    rows = [
+      {"svg", ["hook:SunburstTooltip"]},
+      {"path", ["click:select_segment"]},
+      {"details", ["hook:DisclosureState"]},
+      {"button", ["click:toggle_all_categories", "button"]},
+      {"button", ["click:set_drift_threshold", "button"]},
+      {"button", ["click:toggle_category_positions", "button"]},
+      {"td", ["click:toggle_category_positions"]}
+    ]
+
+    order = [{"button", ["click:sort_flat_positions", "button"]}]
+
+    for {view, allowed} <- [{tree, shown ++ rows}, {flat, shown ++ order}] do
+      section = node!(view, "#portfolio-allocation")
+      assert text(section) =~ "Loose ETF"
+      assert length(texts(section, "[data-role='rebalance-hint']", [])) == 2
+      assert controls(section) -- allowed == []
+    end
+  end
+
+  # What a reader can set off inside `node`: each control and each element with
+  # an event, as `{tag, what it sends or opens}`.
+  defp controls(node) do
+    for {tag, attributes, _children} <- Floki.find(node, "*"),
+        events = for({"phx-" <> name, event} <- attributes, acting?(name), do: "#{name}:#{event}"),
+        targets = for({name, to} <- attributes, name in ~w(href action type), do: to),
+        tag in ~w(a button form input select textarea option object iframe) or events != [],
+        uniq: true,
+        do: {tag, events ++ targets}
+  end
+
+  # `phx-value-*` says what an event carries, not that there is one.
+  defp acting?(name), do: not String.starts_with?(name, "value-")
 
   # User story (#481 slice 2a, ADR-0030 — the owner's own words):
   # As the portfolio owner steering per position,
@@ -3150,7 +3238,7 @@ defmodule PortfolixirWeb.PortfolioLiveTest do
         aggressive.id
       )
 
-    WorldFixtures.buy!(world, small_security, quantity: "1", price: "50", date: ~D[2026-01-02])
+    WorldFixtures.buy!(world, small_security, quantity: "1", price: "50", date: Date.utc_today())
     WorldFixtures.put_quote!(small_security, Date.utc_today(), "50")
 
     # Basis 1080 (880 World + 100 Minor + 50 Small + 50 cash):
