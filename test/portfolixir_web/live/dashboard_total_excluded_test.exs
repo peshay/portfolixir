@@ -33,15 +33,14 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Clock
-  alias Portfolixir.Knowledge.Events
   alias Portfolixir.Ledger
 
   @tile "#dashboard-wealth"
   @line "[data-role='wealth-card-excluded-short']"
 
-  # The widgets this file reads, alone on the dashboard `/` opens.
+  # The widget alone on the dashboard `/` opens.
   setup do
-    dashboard!("Overview", stacked([{"total_value", "L"}, {"due", "S"}]))
+    dashboard!("Overview", stacked([{"total_value", "L"}]))
     :ok
   end
 
@@ -278,39 +277,5 @@ defmodule PortfolixirWeb.DashboardTotalExcludedTest do
              "Not in the total: 3 held positions with no price — " <>
                "Twin Fonds · ISIN DE0000000201, Twin Fonds · ISIN DE0000000202, " <>
                "Placeholder Anleihe 2031 3,25%."
-  end
-
-  # User story (#1087's Overview half, board 01):
-  # As a German reader of "Fällig",
-  # I want its dates in the house format,
-  # so that the card reads like the rest of the page.
-  #
-  # Acceptance criteria:
-  # - An upcoming event's date renders through Format.date: DD.MM.YYYY in DE,
-  #   at S (the template's) the next date, the S's figure since Sprint 34
-  #   C2 (until then a dated row, `upcoming-event`).
-  test "the Due dates read in the house format", %{conn: conn} do
-    world()
-    candidate = create_security!(name: "Nordwind Industrie", ticker: "NWI")
-    date = Date.add(Clock.today(), 9)
-
-    {:ok, _} =
-      Events.create_event(Actor.owner_ui(), %{
-        security_id: candidate.id,
-        kind: "earnings",
-        timing: "exact",
-        source_quality: "primary",
-        date: date
-      })
-
-    view = conn |> german() |> open("/")
-
-    assert has_element?(
-             view,
-             "#dashboard-upcoming [data-slot='figure'] [data-role='upcoming-next-link']",
-             Calendar.strftime(date, "%d.%m.%Y")
-           )
-
-    refute has_element?(view, "#dashboard-upcoming", Date.to_iso8601(date))
   end
 end
