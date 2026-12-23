@@ -34,10 +34,12 @@ defmodule Portfolixir.Invariants.ScopeB7GateRegistryTest do
   # redirect handling. It backs every gate whose capability needs a new
   # outbound connection: a write to an external endpoint (an order, a push),
   # a new host (an LLM API, a data source beyond quotes and FX, a bank), or a
-  # new credential in the environment.
+  # new credential in the environment. Its half for the scripts outside the app
+  # (ADR-0025) stands in a file of its own.
 
   @b1 "test/invariants/scope_b1_no_stored_credentials_test.exs"
   @b2 "test/invariants/scope_b2_outbound_chokepoint_test.exs"
+  @b2_scripts "test/invariants/scope_b2_scripts_test.exs"
   @b3 "test/invariants/scope_b3_dependency_classes_test.exs"
   @b4 "test/invariants/scope_b4_non_goal_names_test.exs"
   @b5 "test/invariants/scope_b5_system_writers_and_schedulers_test.exs"
@@ -56,7 +58,7 @@ defmodule Portfolixir.Invariants.ScopeB7GateRegistryTest do
     %{
       id: "nongoal.order_placing_connection",
       sentence: {:non_goal, "no order-placing broker connection"},
-      backstops: [@b1, @b2, @b3, @b4]
+      backstops: [@b1, @b2, @b2_scripts, @b3, @b4]
     },
     %{
       id: "nongoal.order_creation",
@@ -117,7 +119,7 @@ defmodule Portfolixir.Invariants.ScopeB7GateRegistryTest do
          "read-only acquisition stays permitted in principle and gated in practice " <>
            "(Phase 3, still forbidden here until its ADR lands)"},
       hard_rule: ["broker sync", "bank sync"],
-      backstops: [@b1, @b2, @b3, @b4, @b5]
+      backstops: [@b1, @b2, @b2_scripts, @b3, @b4, @b5]
     },
     %{
       id: "gated.document_intake",
