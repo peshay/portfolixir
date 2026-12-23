@@ -4,8 +4,9 @@ defmodule Portfolixir.SeededUpgrade.Rule do
   #995): every migration newer than `since/0` that adds a CHECK, a NOT NULL,
   a backfill, a UNIQUE index, a foreign key or an exclusion constraint has a
   seeded case -- a test tagged `@tag seeded_upgrade: <its version>` that
-  seeds the rows an older instance holds and migrates over them with
-  `Portfolixir.SeededUpgrade`. The last three joined with #1016 (the Sprint
+  seeds the rows an older instance holds, migrates over them with
+  `Portfolixir.SeededUpgrade` and asserts that the tagged migration ran
+  after the seed. The last three joined with #1016 (the Sprint
   18 plan's D-7): a legacy duplicate or orphan stops an upgrade exactly as a
   row a CHECK refuses does.
 
@@ -79,6 +80,7 @@ defmodule Portfolixir.SeededUpgrade.Rule do
   name defeat.
   """
 
+  alias Portfolixir.LibSource
   alias Portfolixir.ScratchDatabase
 
   # The latest migration on the branch the rule landed on. A migration after
@@ -166,9 +168,15 @@ defmodule Portfolixir.SeededUpgrade.Rule do
   end
 
   @doc """
-  The versions the seeded cases cover: every `@tag seeded_upgrade: <version>`
-  (or a list of versions) in the test files `glob` matches. Read from the
-  parsed source, so a tag named in a comment or a string covers nothing
+  The versions the seeded cases cover: the `@tag seeded_upgrade: <version>`
+  (or a list of versions) of every test in the files `glob` matches that runs
+  and holds its upgrade to the tag. It takes the tag from its context and
+  asserts that the harness ran the migration after the seed: `migration in
+  upgrade.migrated`, `upgrade.migrated ==` the tag, or for a list of versions
+  `migrations -- upgrade.migrated == []`. So a case that seeds at the
+  migration's own version, where its rows meet nothing, fails; one that does
+  not ask covers nothing, and neither does a skipped one. Read from the parsed
+  source, so a tag named in a comment or a string covers nothing either
   (#1022).
   """
   @spec covered_versions(String.t()) :: MapSet.t(pos_integer())
@@ -177,18 +185,22 @@ defmodule Portfolixir.SeededUpgrade.Rule do
         source = File.read!(file),
         # Parsing every test file costs seconds, and few name a version.
         source =~ "seeded_upgrade",
-        version <- tagged_versions(source),
+        version <- covering_versions(source),
         into: MapSet.new(),
         do: version
   end
 
-  defp tagged_versions(source) do
+  # Block by block, the module's and each describe's: a skipped one is not
+  # read further.
+  defp covering_versions(source) do
     {_ast, versions} =
       source
       |> Code.string_to_quoted!()
       |> Macro.prewalk([], fn
-        {:@, _meta, [{:tag, _tag_meta, [tags]}]} = node, acc when is_list(tags) ->
-          {node, acc ++ (tags |> Keyword.get_values(:seeded_upgrade) |> List.flatten())}
+        {:__block__, _meta, statements} = block, acc ->
+          if skipped_block?(statements),
+            do: {nil, acc},
+            else: {block, acc ++ covering(statements)}
 
         node, acc ->
           {node, acc}
@@ -196,6 +208,65 @@ defmodule Portfolixir.SeededUpgrade.Rule do
 
     Enum.filter(versions, &is_integer/1)
   end
+
+  defp skipped_block?(statements) do
+    Enum.any?(statements, fn
+      {:@, _meta, [{kind, _, [tags]}]} when kind in [:moduletag, :describetag] ->
+        skipped?(tag_list(tags))
+
+      _statement ->
+        false
+    end)
+  end
+
+  # The tags before a test are the test's.
+  defp covering(statements) do
+    {versions, _tags} =
+      Enum.reduce(statements, {[], []}, fn
+        {:@, _meta, [{:tag, _, [tags]}]}, {versions, pending} ->
+          {versions, tag_list(tags) ++ pending}
+
+        {:test, _meta, [_name, context, [{:do, body} | _]]}, {versions, pending} ->
+          if skipped?(pending) or not held_to_tag?(context, body),
+            do: {versions, []},
+            else: {versions ++ List.wrap(pending[:seeded_upgrade]), []}
+
+        {:test, _meta, _args}, {versions, _pending} ->
+          {versions, []}
+
+        _statement, acc ->
+          acc
+      end)
+
+    versions
+  end
+
+  defp tag_list(tag) when is_atom(tag), do: [{tag, true}]
+  defp tag_list(tags) when is_list(tags), do: tags
+  defp tag_list(_computed), do: []
+
+  defp skipped?(tags), do: Keyword.get(tags, :skip, false) != false
+
+  # Whether the test asserts of the tag, by the name its context gives it,
+  # that the upgrade migrated it.
+  defp held_to_tag?(context, body) do
+    name =
+      Enum.find_value(Macro.prewalker(context), fn
+        {:seeded_upgrade, {name, _meta, context}} when is_atom(context) -> name
+        _node -> nil
+      end)
+
+    LibSource.found?(body, fn
+      {:assert, _, [{:in, _, [{^name, _, _}, migrated]} | _]} -> migrated?(migrated)
+      {:assert, _, [{:==, _, [migrated, {^name, _, _}]} | _]} -> migrated?(migrated)
+      {:assert, _, [{:==, _, [migrated, [{^name, _, _}]]} | _]} -> migrated?(migrated)
+      {:assert, _, [{:==, _, [{:--, _, [{^name, _, _}, ran]}, []]} | _]} -> migrated?(ran)
+      _node -> false
+    end)
+  end
+
+  defp migrated?({{:., _, [_upgrade, :migrated]}, _, []}), do: true
+  defp migrated?(_node), do: false
 
   @doc "What a migration's source adds that legacy rows can break, by the heuristic above."
   @spec changes(String.t()) :: [change()]
@@ -241,10 +312,15 @@ defmodule Portfolixir.SeededUpgrade.Rule do
     `@moduletag :seeded_upgrade`:
 
         @tag seeded_upgrade: <the migration's version>
-        test "<the migration> does not stop the upgrade over <the legacy rows>" do
+        test "<the migration> does not stop the upgrade over <the legacy rows>",
+             %{seeded_upgrade: migration} do
           upgrade = Portfolixir.SeededUpgrade.upgrade!(from: <the version before it>, seed: &seed/1)
+          assert migration in upgrade.migrated
           # assert the migrated shape with Portfolixir.SeededUpgrade.query!/3
         end
+
+    A case counts when it runs and asserts of its tag that the migration ran
+    after the seed, as this one does.
 
     test/portfolixir/seeded_upgrade/sprint16_test.exs has two, and
     docs/development/guide.md ("Upgrade migrations over legacy rows") says when

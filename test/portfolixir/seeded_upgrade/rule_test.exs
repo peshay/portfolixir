@@ -21,8 +21,8 @@ defmodule Portfolixir.SeededUpgrade.RuleTest do
   # Acceptance criteria:
   # - A migration newer than the rule's cutoff that adds a CHECK, a NOT NULL,
   #   a backfill, a UNIQUE index, a foreign key or an exclusion constraint and
-  #   that no `seeded_upgrade:` tag names fails this test, which names the
-  #   migration, what it adds and how to add its case.
+  #   that no seeded case covers fails this test, which names the migration,
+  #   what it adds and how to add its case.
   # - Migrations up to the cutoff are not listed anywhere; they are older
   #   than the rule.
   test "every migration since the rule that can trip over a legacy row has a seeded case" do
@@ -73,6 +73,7 @@ defmodule Portfolixir.SeededUpgrade.RuleTest do
                "constraint"
 
     assert message =~ "@tag seeded_upgrade: <the migration's version>"
+    assert message =~ "assert migration in upgrade.migrated"
     assert message =~ "Portfolixir.SeededUpgrade.upgrade!"
 
     # The two places the message sends a reader exist.
@@ -267,54 +268,73 @@ defmodule Portfolixir.SeededUpgrade.RuleTest do
     assert Rule.changes(documented) == []
   end
 
-  # #1022: a tag named in a comment is no seeded case.
-  test "a seeded_upgrade tag inside a comment covers nothing" do
-    dir = Path.join(System.tmp_dir!(), "rule-comment-#{System.unique_integer([:positive])}")
-    File.mkdir_p!(dir)
-    on_exit(fn -> File.rm_rf!(dir) end)
+  # A tag covers its migration only on a test that runs and asserts that the
+  # migration ran over its seed: not in a comment (#1022), not on a skipped
+  # test, and not where nothing asks whether the upgrade reached it (the test
+  # review, G-127).
+  test "a tag counts only on a test that runs and holds its upgrade to it" do
+    held = "assert migration in upgrade.migrated"
 
-    File.write!(Path.join(dir, "commented_test.exs"), """
-    # @tag seeded_upgrade: 20_990_101_000_007
-    @tag seeded_upgrade: [20_990_101_000_008]
-    test "covers one" do
-      # once tagged seeded_upgrade: 20_990_101_000_009
-      :ok
+    for {what, source, versions} <- [
+          {"asserted in the migrated ones", tagged("@tag seeded_upgrade: 7", held), [7]},
+          {"asserted as the one",
+           tagged("@tag seeded_upgrade: 7", "assert upgrade.migrated == [migration]"), [7]},
+          {"asserted as the list",
+           tagged("@tag seeded_upgrade: [7, 8]", "assert upgrade.migrated == migration"), [7, 8]},
+          {"asserted of each in the list",
+           tagged("@tag seeded_upgrade: [7, 8]", "assert migration -- upgrade.migrated == []"),
+           [7, 8]},
+          {"asserted that some of the list are missing",
+           tagged("@tag seeded_upgrade: [7, 8]", "assert migration -- upgrade.migrated == [8]"),
+           []},
+          {"in a describe block",
+           "describe \"the upgrade\" do\n#{tagged("@tag seeded_upgrade: 7", held)}\nend", [7]},
+          {"after a tag of another test",
+           "@tag seeded_upgrade: 6\ntest \"six\" do\n:ok\nend\n" <>
+             tagged("@tag seeded_upgrade: 7", held), [7]},
+          {"not asserted", tagged("@tag seeded_upgrade: 7", "assert upgrade.log == \"\""), []},
+          {"asserted of a version written there",
+           tagged("@tag seeded_upgrade: 7", "assert 8 in upgrade.migrated"), []},
+          {"asserted in a comment", tagged("@tag seeded_upgrade: 7", "# #{held}\n:ok"), []},
+          {"tagged in a comment", tagged("# @tag seeded_upgrade: 7", held), []},
+          {"skipped", tagged("@tag :skip\n@tag seeded_upgrade: 7", held), []},
+          {"skipped with a reason", tagged("@tag seeded_upgrade: 7, skip: \"slow\"", held), []},
+          {"skipped with its module",
+           "@moduletag :skip\ndescribe \"the upgrade\" do\n#{tagged("@tag seeded_upgrade: 7", held)}\nend",
+           []},
+          {"skipped with its describe block",
+           "describe \"the upgrade\" do\n@describetag :skip\n#{tagged("@tag seeded_upgrade: 7", held)}\nend",
+           []}
+        ] do
+      dir =
+        folder!(%{"case_test.exs" => "defmodule CaseTest do\nuse ExUnit.Case\n#{source}\nend"})
+
+      assert {what, Rule.covered_versions(Path.join(dir, "*_test.exs"))} ==
+               {what, MapSet.new(versions)}
     end
-    """)
-
-    assert Rule.covered_versions(Path.join(dir, "*_test.exs")) == MapSet.new([20_990_101_000_008])
   end
 
   describe "the rule over a migrations directory of its own" do
     setup do
-      dir =
-        Path.join(System.tmp_dir!(), "seeded-upgrade-rule-#{System.unique_integer([:positive])}")
+      migrations =
+        for {file, body} <- [
+              {"20990101000001_create_rule_widgets.exs",
+               "create table(:rule_widgets) do\nadd :size, :integer, null: false\nend"},
+              {"20990101000002_bound_rule_widgets.exs",
+               "create constraint(:rule_widgets, :size_check, check: \"size > 0\")\n" <>
+                 "alter table(:rule_widgets) do\nmodify :size, :integer, null: false\nend"},
+              {"20990101000003_fill_rule_widgets.exs",
+               ~s|execute("UPDATE rule_widgets SET size = 1 WHERE size IS NULL")|},
+              {"20990101000004_index_rule_widgets.exs", "create index(:rule_widgets, [:size])"}
+            ],
+            into: %{},
+            do: {file, migration(body)}
 
-      File.mkdir_p!(dir)
-      on_exit(fn -> File.rm_rf!(dir) end)
+      # A seeded case that names the backfill.
+      seeded =
+        tagged("@tag seeded_upgrade: 20_990_101_000_003", "assert migration in upgrade.migrated")
 
-      for {file, body} <- [
-            {"20990101000001_create_rule_widgets.exs",
-             "create table(:rule_widgets) do\nadd :size, :integer, null: false\nend"},
-            {"20990101000002_bound_rule_widgets.exs",
-             "create constraint(:rule_widgets, :size_check, check: \"size > 0\")\n" <>
-               "alter table(:rule_widgets) do\nmodify :size, :integer, null: false\nend"},
-            {"20990101000003_fill_rule_widgets.exs",
-             ~s|execute("UPDATE rule_widgets SET size = 1 WHERE size IS NULL")|},
-            {"20990101000004_index_rule_widgets.exs", "create index(:rule_widgets, [:size])"}
-          ] do
-        File.write!(Path.join(dir, file), migration(body))
-      end
-
-      # A seeded case's tag in the list form, naming the backfill.
-      File.mkdir_p!(Path.join(dir, "test"))
-
-      File.write!(
-        Path.join(dir, "test/rule_widgets_test.exs"),
-        "@tag seeded_upgrade: [20_990_101_000_003]\ntest \"fills the widgets\""
-      )
-
-      %{dir: dir}
+      %{dir: folder!(Map.put(migrations, "test/rule_widgets_test.exs", seeded))}
     end
 
     test "it lists each newer risky migration no tag names, and nothing else", %{dir: dir} do
@@ -350,6 +370,24 @@ defmodule Portfolixir.SeededUpgrade.RuleTest do
       assert message =~ "adds a CHECK; seed an empty database, as it is the first migration"
     end
   end
+
+  # A folder with `files`, by their paths in it, removed with the test.
+  defp folder!(files) do
+    dir =
+      Path.join(System.tmp_dir!(), "seeded-upgrade-rule-#{System.unique_integer([:positive])}")
+
+    on_exit(fn -> File.rm_rf!(dir) end)
+
+    for {path, text} <- files do
+      File.mkdir_p!(Path.dirname(Path.join(dir, path)))
+      File.write!(Path.join(dir, path), text)
+    end
+
+    dir
+  end
+
+  defp tagged(tag, body),
+    do: "#{tag}\ntest \"a case\", %{seeded_upgrade: migration} do\n#{body}\nend"
 
   # The bodies the rule does not read as `changes`, each with what it reads.
   defp misread(bodies, changes) do

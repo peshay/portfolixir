@@ -35,9 +35,10 @@ defmodule Portfolixir.SeededUpgrade do
   ## Where the cases run
 
   A module of seeded cases carries `@moduletag :seeded_upgrade`, and each
-  case names the migration it covers with `@tag seeded_upgrade: <version>`;
-  `Portfolixir.SeededUpgrade.Rule` reads that tag to require a case for every
-  new migration that adds a CHECK, a NOT NULL or a backfill.
+  case names the migration it covers with `@tag seeded_upgrade: <version>`
+  and asserts of the tag that the upgrade migrated it;
+  `Portfolixir.SeededUpgrade.Rule` reads both to require a case for every new
+  migration that adds a CHECK, a NOT NULL or a backfill.
 
   The cases are part of the default `mix test` run, and the
   `migration-roundtrip` CI job runs them again on their own

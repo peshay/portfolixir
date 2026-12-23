@@ -14,15 +14,12 @@ defmodule Portfolixir.SeededUpgrade.HalvingTest do
 
   @moduletag :seeded_upgrade
 
-  # The migration before the binding, the binding, and the halving kind.
+  # The migration before the binding, and the halving kind after it.
   @before_binding 20_261_112_153_000
-  @binding 20_261_112_200_000
   @halving_kind 20_261_112_200_100
 
   setup_all do
-    upgrade = SeededUpgrade.upgrade!(from: @before_binding, to: @halving_kind, seed: &seed/1)
-    assert upgrade.migrated == [@binding, @halving_kind]
-    %{upgrade: upgrade}
+    %{upgrade: SeededUpgrade.upgrade!(from: @before_binding, to: @halving_kind, seed: &seed/1)}
   end
 
   # User story (ADR-0059 §4):
@@ -38,7 +35,9 @@ defmodule Portfolixir.SeededUpgrade.HalvingTest do
   #   database's check.
   @tag seeded_upgrade: 20_261_112_200_000
   test "the binding adds an unbound column and checks the registry's names",
-       %{upgrade: upgrade} do
+       %{seeded_upgrade: migration, upgrade: upgrade} do
+    assert migration in upgrade.migrated
+
     assert %{rows: [[nil], [nil]]} =
              SeededUpgrade.query!(upgrade, "SELECT halving_chain FROM securities ORDER BY id")
 
@@ -71,7 +70,9 @@ defmodule Portfolixir.SeededUpgrade.HalvingTest do
   #   earnings event with one are refused by the database.
   @tag seeded_upgrade: 20_261_112_200_100
   test "the halving kind keeps every stored event and holds one row per height",
-       %{upgrade: upgrade} do
+       %{seeded_upgrade: migration, upgrade: upgrade} do
+    assert migration in upgrade.migrated
+
     assert %{rows: [["earnings", nil], ["guidance_update", nil]]} =
              SeededUpgrade.query!(
                upgrade,

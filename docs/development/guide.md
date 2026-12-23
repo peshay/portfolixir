@@ -259,13 +259,17 @@ until the case exists.
 A case uses `Portfolixir.SeededUpgrade`. `from:` is the version the scratch
 database is migrated to before the seed (the last migration of the release
 whose rows you seed), the seed runs in one transaction with a journal actor
-set, and the tag names the migration the case covers:
+set, and the tag names the migration the case covers. The case takes the tag
+from its context and asserts that the upgrade ran that migration, so one that
+seeds at the migration's own version fails, and the rule counts no case
+without the assertion and none that is skipped:
 
 ```elixir
 @moduletag :seeded_upgrade
 
 @tag seeded_upgrade: 20_261_002_120_000
-test "the new check does not stop the upgrade over a legacy row" do
+test "the new check does not stop the upgrade over a legacy row",
+     %{seeded_upgrade: migration} do
   upgrade =
     SeededUpgrade.upgrade!(
       from: 20_260_926_121_500,
@@ -274,6 +278,8 @@ test "the new check does not stop the upgrade over a legacy row" do
         id
       end
     )
+
+  assert migration in upgrade.migrated
 
   assert %{rows: [[_value]]} =
            SeededUpgrade.query!(upgrade, "SELECT ... WHERE id = $1", [upgrade.seeded])
