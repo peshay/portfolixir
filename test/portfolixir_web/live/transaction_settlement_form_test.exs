@@ -591,6 +591,88 @@ defmodule PortfolixirWeb.TransactionSettlementFormTest do
     assert Decimal.equal?(saved.security_amount, Decimal.new("2000"))
   end
 
+  # User story (docs/handbook/transactions.md, "Correcting a booking"):
+  # As the operator moving an imported buy of a USD security, booked in EUR,
+  # to another depot,
+  # I want a depot in another currency refused,
+  # so that the price of 181.818 euros and the cash are never saved as pounds
+  # or dollars.
+  #
+  # Acceptance criteria:
+  # - A GBP or a USD depot chosen, the drawer keeps saying EUR; the save is
+  #   refused, naming the currencies the trade could be booked in, and
+  #   nothing is stored, as the API's PATCH answers.
+  # - Another EUR depot takes the trade with every figure as stored.
+  test "an imported account-currency row moves only to a depot in its currency",
+       %{conn: conn, world: w, usd: usd} do
+    {:ok, tx} =
+      Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
+        portfolio_id: w.portfolio.id,
+        securities_account_id: w.depot.id,
+        cash_account_id: w.cash.id,
+        security_id: usd.id,
+        type: "buy",
+        date: ~D[2026-04-01],
+        quantity: "10",
+        price: "181.818",
+        currency_code: "EUR",
+        security_amount: "2000",
+        settlement_amount: "1818.18",
+        gross_amount: "1818.18"
+      })
+
+    stored = Repo.get!(Transaction, tx.id)
+
+    save_on = fn currency ->
+      depot =
+        add_depot(w.portfolio,
+          cash_name: "SF Move #{currency}",
+          depot_name: "SF Move Depot #{currency}",
+          cash_currency: currency
+        )
+
+      {:ok, view, _html} = live(conn, "/transactions")
+      render_click(view, "edit_transaction", %{"id" => to_string(tx.id)})
+      chosen = %{"transaction" => %{"securities_account_id" => to_string(depot.depot.id)}}
+
+      view
+      |> form("#transaction-form", chosen)
+      |> render_change(%{"_target" => ["transaction", "securities_account_id"]})
+
+      assert has_element?(view, ~s([data-role="derived-currency"]), "Currency: EUR")
+      view |> form("#transaction-form", chosen) |> render_submit()
+      {view, depot}
+    end
+
+    for {currency, refusal} <- [
+          {"GBP", "must be USD (the security's currency) or GBP (the cash account's)"},
+          {"USD", "must be USD (the currency of the security and of its cash account)"}
+        ] do
+      {view, _depot} = save_on.(currency)
+      assert has_element?(view, "#booking-drawer")
+      assert view |> render() |> String.replace("&#39;", "'") =~ refusal
+      assert Repo.get!(Transaction, tx.id) == stored
+    end
+
+    {view, euro} = save_on.("EUR")
+    refute has_element?(view, "#booking-drawer")
+
+    moved = Repo.get!(Transaction, tx.id)
+    assert moved.securities_account_id == euro.depot.id
+    assert moved.cash_account_id == euro.cash.id
+
+    for field <- [
+          :currency_code,
+          :quantity,
+          :price,
+          :gross_amount,
+          :settlement_amount,
+          :security_amount,
+          :settlement_fx_rate
+        ],
+        do: assert(Map.fetch!(moved, field) == Map.fetch!(stored, field))
+  end
+
   # Acceptance criteria (closing act, correctness and edge-case hunters —
   # risk-tier: each of these moved money without a word):
   # - Typing the settlement amount before quantity and price does not crash

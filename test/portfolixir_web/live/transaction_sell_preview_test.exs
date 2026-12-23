@@ -19,6 +19,7 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Splits
   alias Portfolixir.Repo
+  alias PortfolixirWeb.ExcludedSales
   alias PortfolixirWeb.Format
 
   # Synthetic figures only.
@@ -711,6 +712,29 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
                total: @total
              }
     end
+  end
+
+  # User story (issue #1625 beside #1369):
+  # As a maintainer who picks a dollar depot for a sale imported in euros, which
+  # the save refuses,
+  # I want the preview to state no gain and say why,
+  # so that it never reads the price of 88 euros as 88 dollars.
+  test "a sale imported in euros has no gain on a dollar depot", %{conn: conn} do
+    w = base_world(name: "SF FX", cash_name: "SFF Cash", depot_name: "SFF Depot")
+    security = create_security!(name: "SF US Equity", ticker: "SFU", currency: "USD")
+    accounts = [currency: "USD", cash_name: "SFF Dollars", depot_name: "SFF Dollar Depot"]
+    dollars = add_depot(w.portfolio, accounts)
+    import_trade!(w, security, "buy", ~D[2026-01-05], "80", "1000")
+    sell = import_trade!(w, security, "sell", ~D[2026-03-05], "88", "1100")
+
+    {:ok, view, _html} = live(conn, "/transactions")
+    render_click(view, "edit_transaction", %{"id" => to_string(sell.id)})
+    chosen = %{"securities_account_id" => to_string(dollars.depot.id)}
+    view |> form("#transaction-form", transaction: chosen) |> render_change()
+
+    assert %{total: "—", lots: [{"2026-01-05", "10", "—"}]} = shown_preview(view)
+    why = ExcludedSales.definition(:third_currency)
+    assert has_element?(view, ~s(#sell-lot-preview-table td[title="#{why}"]))
   end
 
   # User story (issue #1369; ADR-0028, a sale dated before a split):

@@ -33,7 +33,9 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
   two settlement legs stored beside it). Editing such a row keeps that form:
   it opens with `settlement_mode = "account"`, which suppresses the fieldset,
   and a save sends none of the settlement fields, so its figures are never
-  re-read as a booking in the security's currency.
+  re-read as a booking in the security's currency. Nor in another account's:
+  the row keeps its currency whatever depot is chosen (`kept_currency/2`),
+  and the ledger refuses one whose cash account is in another.
 
   **A row without its legs keeps its stored currency** (ADR-0015, amendment
   of 2026-11-01, #1335). A buy or sell stored in another currency than its
@@ -373,6 +375,17 @@ defmodule PortfolixirWeb.Transactions.SettlementForm do
       true ->
         %{}
     end
+  end
+
+  @doc """
+  The currency a stored booking keeps whatever depot its correction names:
+  its own, where it opens in the importer's account-currency form or without
+  its legs; `nil` where the depot's cash account sets it.
+  """
+  @spec kept_currency(%Transaction{}, [map()]) :: String.t() | nil
+  def kept_currency(%Transaction{} = transaction, securities) do
+    if from_transaction(transaction, securities)["settlement_mode"] in ["account", "stored"],
+      do: transaction.currency_code
   end
 
   @doc """

@@ -538,6 +538,15 @@ folgt der neuen Stückzahl, dem Preis und den Gebühren. Vor Sprint 15 buchte da
 Handel in der Kontowährung und las den Preis des Wertpapiers, als wäre er in
 Euro.
 
+**Einen importierten Handel über zwei Währungen korrigieren.** Der Import aus
+Portfolio Performance bucht ein USD-Wertpapier, das von einem EUR-Konto gekauft
+wurde, in EUR und die Abrechnungsangaben daneben. Die Buchungsleiste lässt einer
+solchen Buchung ihre Währung („Währung: EUR“) und kann sie auf ein anderes
+EUR-Depot umziehen. Ein Depot mit einem Konto in anderer Währung wird abgelehnt,
+und die Meldung nennt die Währungen, in denen der Handel gebucht sein könnte,
+denn Preis und Geldbetrag würden unverändert zu Pfund oder Dollar: die Buchung
+löschen und auf jenem Depot mit den Zahlen der Abrechnung neu erfassen.
+
 **Eine Buchung ohne Abrechnungsangaben korrigieren** (Issue #1335). Ein
 Import, der vor der Ableitung der Abrechnungsangaben durch das Nachladen der
 Wechselkurse lief, kann einen Kauf oder Verkauf eines USD-Wertpapiers von einem

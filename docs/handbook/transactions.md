@@ -483,6 +483,14 @@ the new quantity, price and fees. Before Sprint 15 the form booked such a trade
 in the account's currency, reading the security's price as if it were in
 euros.
 
+**Correcting an imported trade across currencies.** The Portfolio Performance
+import books a USD security bought from a EUR account in EUR, with the
+settlement figures beside it. The drawer keeps such a booking in its currency
+("Currency: EUR") and can move it to another EUR depot. A depot whose account
+is in another currency is refused with the currencies the trade could be booked
+in, because the price and the cash would become pounds or dollars unchanged:
+delete the booking and record it on that depot with its statement's figures.
+
 **Correcting a trade stored without its legs** (issue #1335). An import made
 before the history backfill could derive settlement legs may have stored a
 buy or sell of a USD security, paid from a EUR account, in EUR with no

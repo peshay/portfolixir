@@ -103,6 +103,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
      |> assign(:editing_fixed, nil)
      |> assign(:editing_cash, nil)
      |> assign(:editing_legless, nil)
+     |> assign(:editing_currency, nil)
      |> assign(:editing_stored_cash, nil)
      |> assign(:deleting, nil)
      |> assign(:row_menu_id, nil)
@@ -659,6 +660,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
           editing?={@editing_id != nil}
           editing_cash={@editing_cash}
           editing_legless={@editing_legless}
+          editing_currency={@editing_currency}
           editing_stored_cash={@editing_stored_cash}
           transaction_form={@transaction_form}
           form_errors={@form_errors}
@@ -718,6 +720,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
      |> assign(:editing_fixed, nil)
      |> assign(:editing_cash, nil)
      |> assign(:editing_legless, nil)
+     |> assign(:editing_currency, nil)
      |> assign(:editing_stored_cash, nil)
      |> assign(:transaction_form, @transaction_form)
      |> assign(:form_errors, %{})
@@ -839,6 +842,12 @@ defmodule PortfolixirWeb.TransactionManagementLive do
        # stored without its legs is corrected in the currency it is stored
        # in; the server holds that fact, not the form's hidden field.
        |> assign(:editing_legless, legless_booking(transaction, socket.assigns))
+       # An imported trade booked in its account's currency is corrected in
+       # that currency too: another depot never relabels its price and cash.
+       |> assign(
+         :editing_currency,
+         SettlementForm.kept_currency(transaction, socket.assigns.securities)
+       )
        # ADR-0053, amendment of 2026-11-02 (#1371, board 02 ①a): a buy or
        # sell that stores its cash and no settlement legs shows that cash,
        # and an edit of its figures states it.
@@ -976,15 +985,11 @@ defmodule PortfolixirWeb.TransactionManagementLive do
     # free-text field the user could mistype (#473).
     # ADR-0015, amendment of 2026-11-01 (#1335): a cross-currency trade
     # stored without its legs keeps the currency it is stored in; no edit in
-    # the drawer turns it into a cross-currency booking.
+    # the drawer turns it into a cross-currency booking. So does one in the
+    # importer's account-currency form.
     currency =
-      case socket.assigns.editing_legless do
-        %{booking: booking} ->
-          booking
-
-        nil ->
-          derived_currency(socket.assigns.securities_accounts, params["securities_account_id"])
-      end
+      socket.assigns.editing_currency ||
+        derived_currency(socket.assigns.securities_accounts, params["securities_account_id"])
 
     params =
       params
@@ -1056,6 +1061,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
     |> assign(:editing_fixed, nil)
     |> assign(:editing_cash, nil)
     |> assign(:editing_legless, nil)
+    |> assign(:editing_currency, nil)
     |> assign(:editing_stored_cash, nil)
   end
 
@@ -1260,6 +1266,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
          |> assign(:editing_fixed, nil)
          |> assign(:editing_cash, nil)
          |> assign(:editing_legless, nil)
+         |> assign(:editing_currency, nil)
          |> assign(:editing_stored_cash, nil)
          |> load_state()}
 
@@ -1382,12 +1389,16 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   # the ledger then checks against the new figures (StatedCash.validate/2,
   # the L-lane lens of the closing act). Its account-mode form (the
   # importer's) names no pair whatever its security, so the currencies are
-  # read here.
+  # read here; it keeps its stored currency, so no other depot's and
+  # security's shared one is what the form books it in.
   defp cash_field(_form, _pair, %{editing_stored_cash: nil}), do: nil
   defp cash_field(_form, %{} = _pair, _assigns), do: nil
 
   defp cash_field(form, nil, %{editing_stored_cash: %{cross?: true} = stored} = assigns) do
-    if currency = one_currency(form, assigns), do: %{stored | currency: currency}
+    currency = one_currency(form, assigns)
+
+    if currency && assigns.editing_currency in [nil, currency],
+      do: %{stored | currency: currency}
   end
 
   defp cash_field(_form, nil, %{editing_stored_cash: stored}), do: stored
@@ -2337,15 +2348,13 @@ defmodule PortfolixirWeb.TransactionManagementLive do
          {:ok, quantity} <- parse_form_decimal(params["quantity"]),
          {:ok, date} <- parse_sale_date(params["date"]) do
       pair = settlement_pair(params, assigns)
-      %{securities_accounts: depots, editing_legless: legless} = assigns
-      depot_id = params["securities_account_id"]
+      account = derived_currency(assigns.securities_accounts, params["securities_account_id"])
 
       opts = [
         date: date,
         transaction_id: assigns.editing_id,
-        currency_code:
-          if(pair, do: pair.security, else: stored_or_derived_currency(legless, depots, depot_id)),
-        account_currency: derived_currency(depots, depot_id),
+        currency_code: if(pair, do: pair.security, else: assigns.editing_currency || account),
+        account_currency: account,
         settlement_fx_rate: SettlementForm.rate(params, pair)
       ]
 
@@ -2612,11 +2621,6 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   end
 
   defp derived_currency(_accounts, _depot_id), do: nil
-
-  defp stored_or_derived_currency(%{booking: booking}, _accounts, _depot_id), do: booking
-
-  defp stored_or_derived_currency(nil, accounts, depot_id),
-    do: derived_currency(accounts, depot_id)
 
   defp maybe_put_currency(params, nil), do: params
   defp maybe_put_currency(params, currency), do: Map.put(params, "currency_code", currency)
@@ -3004,6 +3008,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
   attr(:editing?, :boolean, default: false)
   attr(:editing_cash, :any, default: nil)
   attr(:editing_legless, :any, default: nil)
+  attr(:editing_currency, :string, default: nil)
   attr(:editing_stored_cash, :any, default: nil)
   attr(:cash_accounts, :list, default: [])
   attr(:portfolio_tags, :map, default: %{cash: %{}, depot: %{}})
@@ -3281,7 +3286,7 @@ defmodule PortfolixirWeb.TransactionManagementLive do
         />
 
         <p class="form-help" data-role="derived-currency">
-          <%= case {@settlement_pair, stored_or_derived_currency(@editing_legless, @securities_accounts, @transaction_form["securities_account_id"])} do %>
+          <%= case {@settlement_pair, @editing_currency || derived_currency(@securities_accounts, @transaction_form["securities_account_id"])} do %>
             <% {%{security: security, account: account}, _currency} -> %>
               <%= gettext("Price in %{security} · cash in %{account}",
                 security: security,
