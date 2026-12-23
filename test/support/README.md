@@ -113,6 +113,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `repository!/1`, `commit!/2,3`, `git!/2,3`, `env/0` | `Portfolixir.ScratchGit` | A git repository of the test's own, under a synthetic identity, and the environment a script reads it with. |
 | `path!/2`, `answers/1`, `calls/1` | `Portfolixir.StubCommands` | A script's commands replaced by stand-ins, and the calls they got. |
 | `run/2,3` | `Portfolixir.LoweredHeapCap` | A call under a lowered heap cap. |
+| `assert_registry/3` | `Portfolixir.RegistryAssertions` | A gate's register against what its scan found: nothing unregistered, no entry gone, a reason for each. |
 | `all/0`, `assert_declared/3` | `Portfolixir.ForeignKeyCatalog` | The foreign keys the database holds, and a declared list of them compared with it. |
 | `refused/0`, `cases/0` | `Portfolixir.InvisibleText` | The characters the text rule refuses as invisible, and texts with their count and spelling, shared with the companion's tests. |
 | `unload!/1` | `Portfolixir.LazyLoad` | A module unloaded, for a check that must load it. |

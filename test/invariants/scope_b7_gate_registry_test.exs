@@ -46,11 +46,12 @@ defmodule Portfolixir.Invariants.ScopeB7GateRegistryTest do
   # redirect handling. It backs every gate whose capability needs a new
   # outbound connection: a write to an external endpoint (an order, a push),
   # a new host (an LLM API, a data source beyond quotes and FX, a bank), or a
-  # new credential in the environment. Its half for the scripts outside the app
-  # (ADR-0025) stands in a file of its own.
+  # new credential in the environment. Its halves for the MCP companion and for
+  # the scripts outside the app (ADR-0025) each stand in a file of their own.
 
   @b1 "test/invariants/scope_b1_no_stored_credentials_test.exs"
   @b2 "test/invariants/scope_b2_outbound_chokepoint_test.exs"
+  @b2_companion "test/invariants/scope_b2_companion_egress_test.exs"
   @b2_scripts "test/invariants/scope_b2_scripts_test.exs"
   @b3 "test/invariants/scope_b3_dependency_classes_test.exs"
   @b4 "test/invariants/scope_b4_non_goal_names_test.exs"
@@ -91,7 +92,7 @@ defmodule Portfolixir.Invariants.ScopeB7GateRegistryTest do
     %{
       id: "nongoal.order_placing_connection",
       sentence: {:non_goal, "no order-placing broker connection"},
-      backstops: [@b1, @b2, @b2_scripts, @b3, @b4]
+      backstops: [@b1, @b2, @b2_companion, @b2_scripts, @b3, @b4]
     },
     %{
       id: "nongoal.order_creation",
@@ -131,7 +132,7 @@ defmodule Portfolixir.Invariants.ScopeB7GateRegistryTest do
       id: "nongoal.external_llm_calls",
       sentence: {:non_goal, "no external LLM calls from the app"},
       hard_rule: ["LLM behavior"],
-      backstops: [@b2, @b3, @b4]
+      backstops: [@b2, @b2_companion, @b3, @b4]
     },
     %{
       id: "gated.level_d_backtesting",
@@ -166,12 +167,12 @@ defmodule Portfolixir.Invariants.ScopeB7GateRegistryTest do
         {:gated,
          "data acquisition beyond quotes, FX, ADR-0056's news feeds and ADR-0059's chain " <>
            "source (B3.3)"},
-      backstops: [@b2, @b3, @b4, @b5]
+      backstops: [@b2, @b2_companion, @b3, @b4, @b5]
     },
     %{
       id: "gated.b3_7_push_delivery",
       sentence: {:gated, "push delivery to external endpoints (B3.7)"},
-      backstops: [@b2, @b3, @b4, @b5]
+      backstops: [@b2, @b2_companion, @b3, @b4, @b5]
     },
     %{
       id: "gated.b3_8_local_model",
@@ -193,7 +194,7 @@ defmodule Portfolixir.Invariants.ScopeB7GateRegistryTest do
           "ADR-0023's display-only rebalancing hints, which are arithmetic beside a drift figure."
       ],
       hard_rule: ["broker sync", "bank sync"],
-      backstops: [@b1, @b2, @b2_scripts, @b3, @b4, @b5]
+      backstops: [@b1, @b2, @b2_companion, @b2_scripts, @b3, @b4, @b5]
     },
     %{
       id: "gated.document_intake",

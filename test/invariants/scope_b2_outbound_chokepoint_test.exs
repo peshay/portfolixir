@@ -2,15 +2,10 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   use ExUnit.Case, async: true
 
   import Portfolixir.CredentialName, only: [credential?: 1, secret_variable?: 1]
+  import Portfolixir.RegistryAssertions, only: [assert_registry: 3]
 
-  alias Ecto.Adapters.SQL.Sandbox
-  alias Portfolixir.Chains.Esplora
-  alias Portfolixir.EsploraFixtures
   alias Portfolixir.LibSource
   alias Portfolixir.Net.Http
-  alias Portfolixir.News.Feed
-  alias Portfolixir.News.Fetcher
-  alias Portfolixir.NewsFixtures
   alias Portfolixir.RepositoryFiles
   alias Portfolixir.SourceAliases
   alias Portfolixir.SourceValues
@@ -28,9 +23,8 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   # logos from a few public hosts and acts on none of them,
   # I want a meta-test that fails when anything but one bounded, GET-only
   # client opens an outbound connection, when that client gains a caller or a
-  # host nobody registered, when the app starts reading an environment
-  # variable nobody listed, or when the MCP companion talks to anything but
-  # the API base it is configured with,
+  # host nobody registered, or when the app or its companion starts reading an
+  # environment variable nobody listed,
   # so that an order-placing connection, an LLM call, a push to an external
   # endpoint, a new data source or a bank sync cannot arrive as one more HTTP
   # call and one more secret in the environment before its ADR exists.
@@ -63,21 +57,14 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   #   every host its allow-list declares — a literal list, a module
   #   attribute, or the application config it reads — is registered for it:
   #   an unregistered host fails by name, a registered one no longer declared
-  #   fails as stale, and `:any` needs its own reason. `Net.Http` refuses a
-  #   client without an allow-list and a first request outside it, so the
-  #   declared list is the reach. A module whose list the source does not spell
-  #   out takes it from its own configuration alone and names no host itself.
+  #   fails as stale, and `:any` needs its own reason. The declared list is the
+  #   reach, because `Net.Http` refuses a client without one, and a request
+  #   outside it (`net/http_redirect_test.exs`). A module whose list the source
+  #   does not spell out takes it from its own configuration alone and names no
+  #   host itself.
   # - Every environment variable the app and the MCP companion read is listed
   #   with its reason, a name the scan cannot read fails, and a
   #   credential-shaped name must be listed as a credential.
-  # - The MCP companion imports only registered modules (no outbound client)
-  #   and takes no module another way: it reads only registered members of
-  #   Node's `process`, by a plain dotted access, names no loader and builds
-  #   no code at run time (R-146). It
-  #   names fetch in one binding, calls it at one site with the configured base
-  #   plus a path and hands it to nothing else, builds
-  #   that client once from PORTFOLIXIR_API_BASE_URL, and every tool's path is
-  #   an /api/v1/ path, so no argument can move the host.
   # - Each matcher catches synthetic violations, so a clean tree cannot pass
   #   vacuously; every registry entry carries a reason and still names
   #   something real.
@@ -87,7 +74,11 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   # Postgrex's socket to the operator's database) is B3's to class, and
   # config/test.exs is left out of the host scan because it confines every
   # source to fake names the stubs answer for; no test reaches the network.
-  # The scripts in other languages are `scope_b2_scripts_test.exs`'s.
+  # The MCP companion's own requests are `scope_b2_companion_egress_test.exs`'s,
+  # the scripts in other languages `scope_b2_scripts_test.exs`'s. What a source
+  # refuses while it runs stands with it: the news fetcher's in
+  # `news/fetcher_test.exs`, the chain source's in `chains/esplora_test.exs` and
+  # `chains/esplora_own_url_test.exs`.
 
   @chokepoint "Portfolixir.Net.Http"
 
@@ -471,64 +462,6 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
 
   @resolver_calls %{inet: ~w(getaddr getaddrs gethostbyname gethostbyaddr)a, inet_res: :all}
 
-  # `specifier => {:all | [names], reason}`: what the MCP companion may import.
-  # Its own relative modules are scanned in their turn.
-  @mcp_imports %{
-    "@modelcontextprotocol/server" =>
-      {[
-         "McpServer",
-         "ProtocolError",
-         "ProtocolErrorCode",
-         "CallToolResult",
-         "Tool",
-         "GetPromptResult",
-         "Prompt",
-         "createMcpHandler"
-       ],
-       "the MCP server object, which answers on a transport and dials nothing, and the " <>
-         "protocol's result types and error type it answers with, the prompts' (Sprint 17 " <>
-         "A4) among them; SDK v2 (#1115); and the handler that serves both protocol " <>
-         "revisions behind the companion's own inbound listener, answering requests and " <>
-         "dialling nothing (Sprint 42 R1)"},
-    "@modelcontextprotocol/server/stdio" =>
-      {["serveStdio"],
-       "the stdio entry for both protocol revisions: the agent's own process pipes " <>
-         "(Sprint 42 R1)"},
-    "@modelcontextprotocol/node" =>
-      {["toNodeHandler"],
-       "SDK v2's Node adapter, which hands the companion's own inbound listener's " <>
-         "requests to the MCP handler (#1115; Sprint 42 R1)"},
-    "express" => {:all, "the companion's inbound HTTP listener (#761)"},
-    "zod" => {:all, "the tools' input schemas"},
-    "node:crypto" => {:all, "the constant-time bearer-token compare"},
-    "node:http" =>
-      {["STATUS_CODES", "globalAgent"],
-       "status texts for the listener's error bodies, and Node's global agent, whose " <>
-         "options api-proxy.ts reads to see whether Node's environment proxy is on (N-09); " <>
-         "nothing here dials, and the agent is named in that one read only"}
-  }
-
-  # `member => reason`: what the MCP companion reads from Node's `process`
-  # global. `process` hands out every built-in module with no import
-  # statement, so what the companion takes from it is registered as its
-  # imports are (R-146).
-  @mcp_process_members %{
-    "env" =>
-      "the companion's configuration; every variable it reads is in the environment " <>
-        "registry above",
-    "execArgv" =>
-      "the runtime's own flags, read once to see whether Node's environment proxy is on " <>
-        "(api-proxy.ts); nothing is started with them",
-    "exit" => "stops the companion on a configuration it refuses to start with"
-  }
-
-  # `helper => reason`: functions a tool may build its API path with. Each is
-  # checked to keep the path's `/api/v1/` prefix.
-  @mcp_path_helpers %{
-    "withQuery" => "appends a query string to the /api/v1/ path it is handed",
-    "riskPath" => "builds the risk lens's /api/v1/portfolios/<id>/risk path and its query"
-  }
-
   # The Elixir sources read once, and what each registry is compared with.
   setup_all do
     scans =
@@ -612,8 +545,9 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   end
 
   describe "the chokepoint issues only GET" do
-    test "its public surface is the builder and the GET" do
+    test "its public surface is the builder, which needs an allow-list, and the GET" do
       assert Enum.sort(Http.__info__(:functions)) == [get: 1, get: 2, new: 1]
+      assert_raise KeyError, ~r/:allowed_hosts/, fn -> Http.new(max_bytes: 1_000) end
     end
 
     # User story (#938):
@@ -779,24 +713,6 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
                  "#{@stored_feed_module} may (closing act, SEC1)"
       end
     end
-
-    test "a client without an allow-list is refused, and a first request outside it makes none" do
-      assert_raise KeyError, fn -> Http.new(max_bytes: 1_000) end
-
-      test_pid = self()
-
-      plug = fn conn ->
-        send(test_pid, :requested)
-        Plug.Conn.send_resp(conn, 200, "")
-      end
-
-      req = Http.new(max_bytes: 1_000, allowed_hosts: ["b2.example.com"])
-
-      assert {:error, {:url_not_allowed, :host_not_allowed}} =
-               Http.get(req, url: "https://elsewhere.example.com/", plug: plug)
-
-      refute_received :requested
-    end
   end
 
   describe "the environment-name allow-list" do
@@ -823,64 +739,6 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
                    "authenticates (NFR-9 B2)"
         end
       end
-    end
-  end
-
-  describe "the MCP companion's single egress" do
-    test "it imports no outbound client" do
-      offenders =
-        Enum.flat_map(mcp_sources(), fn path -> import_violations(File.read!(path), path) end)
-
-      assert offenders == [],
-             "MCP companion imports outside the registry (NFR-9 B2):\n" <>
-               Enum.join(offenders, "\n")
-
-      used =
-        mcp_sources()
-        |> Enum.flat_map(&(&1 |> File.read!() |> imports() |> Enum.map(fn {spec, _} -> spec end)))
-        |> Enum.reject(&relative?/1)
-        |> MapSet.new()
-
-      assert_registry(
-        used,
-        Map.new(@mcp_imports, fn {spec, {_, reason}} -> {spec, reason} end),
-        "MCP imports"
-      )
-
-      # What it reads from `process`, which could hand out a module with no
-      # import at all (R-146).
-      members =
-        mcp_sources() |> Enum.flat_map(&(&1 |> File.read!() |> process_members())) |> MapSet.new()
-
-      assert_registry(members, @mcp_process_members, "members of process the MCP companion reads")
-    end
-
-    test "it reaches only the configured API base" do
-      sources = for path <- mcp_sources(), do: {path, File.read!(path)}
-
-      assert Enum.any?(sources, fn {path, _} -> Path.basename(path) == "api-client.ts" end),
-             "the scan did not see the API client"
-
-      offenders =
-        Enum.flat_map(sources, fn {path, source} -> egress_violations(source, path) end) ++
-          construction_violations(sources)
-
-      assert offenders == [],
-             "MCP companion egress outside the configured API base (NFR-9 B2):\n" <>
-               Enum.join(offenders, "\n")
-    end
-
-    test "every tool's path keeps the API base's host" do
-      source = File.read!("mcp-server/src/tools.ts")
-
-      {count, offenders, helpers} = tool_path_violations(source)
-
-      assert count > 100, "the path scan found too few tool calls: #{count}"
-
-      assert offenders == [],
-             "Tool paths that could move the API host (NFR-9 B2):\n" <> Enum.join(offenders, "\n")
-
-      assert_registry(MapSet.new(helpers), @mcp_path_helpers, "MCP path helpers")
     end
   end
 
@@ -1161,6 +1019,18 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
                "Portfolixir.SyntheticStore" => ["feed.example.com", :any],
                "Portfolixir.SyntheticOther" => :computed
              }
+
+      # The news fetcher takes its list from the one stored feed it reads, so it
+      # reads as `:any` and needs its entry's reason (closing act, SEC1).
+      # Another module that says the same, or nothing, stays computed.
+      for {name, module, entry, hosts} <- [
+            {"the fetcher", @stored_feed_module, %{hosts: [], hosts_from: :stored_feed}, [:any]},
+            {"another module", "Portfolixir.SyntheticFeeds",
+             %{hosts: [], hosts_from: :stored_feed}, :computed},
+            {"no word of it", "Portfolixir.SyntheticFeeds", %{hosts: []}, :computed}
+          ] do
+        assert hosts_for(module, %{module => :computed}, entry) == hosts, name
+      end
     end
 
     test "a header or an option nobody registered is caught at whatever call adds it" do
@@ -1322,75 +1192,6 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
       assert offender =~ "hosts"
     end
 
-    # --- Sprint 27 N3: the news fetcher's stored-feed allow-list (B2) ------
-    # Sprint 26's carry-forward 3: the self-test includes a broken input — a
-    # feed URL whose name resolves privately, and one that redirects away.
-    # Closing act, SEC1: `hosts_from: :stored_feed` reads as `:any` for the
-    # fetcher alone, and the fetcher fetches stored feeds only.
-    test "a stored feed's allow-list is its own host: a private name or a redirect makes no request" do
-      assert hosts_for(
-               @stored_feed_module,
-               %{@stored_feed_module => :computed},
-               %{hosts: [], hosts_from: :stored_feed}
-             ) == [:any]
-
-      # Another module declaring the fetcher's allow-list gains nothing.
-      assert hosts_for(
-               "Portfolixir.SyntheticFeeds",
-               %{"Portfolixir.SyntheticFeeds" => :computed},
-               %{hosts: [], hosts_from: :stored_feed}
-             ) == :computed
-
-      assert hosts_for(
-               "Portfolixir.SyntheticFeeds",
-               %{"Portfolixir.SyntheticFeeds" => :computed},
-               %{hosts: []}
-             ) == :computed
-
-      :ok = Sandbox.checkout(Portfolixir.Repo)
-      test_pid = self()
-
-      NewsFixtures.serve(fn conn ->
-        send(test_pid, {:requested, conn.host, conn.request_path})
-
-        case conn.request_path do
-          "/start.xml" ->
-            conn
-            |> Plug.Conn.put_resp_header("location", "https://elsewhere.example.com/feed.xml")
-            |> Plug.Conn.send_resp(302, "")
-
-          _other ->
-            Plug.Conn.send_resp(conn, 200, "")
-        end
-      end)
-
-      feed = fn url -> NewsFixtures.feed!(%{class: "aggregator", url: url}) end
-
-      for url <- ["https://internal.test/feed.xml", "https://v6local.test/feed.xml"] do
-        assert {:error, "url_not_allowed:private_address"} = Fetcher.fetch(feed.(url)), url
-        refute_received {:requested, _, _}
-      end
-
-      # #1356 (Sprint 30, A2): the refused hop's host is named, normalized.
-      assert {:error, "url_not_allowed:host_not_allowed:elsewhere.example.com"} =
-               Fetcher.fetch(feed.("https://news.example.com/start.xml"))
-
-      assert_received {:requested, "news.example.com", "/start.xml"}
-      refute_received {:requested, _, _}
-
-      # The SEC1 attack: an unstored feed and a caller's header reach nothing.
-      assert {:error, "feed_not_found"} =
-               Fetcher.fetch(%Feed{url: "https://api.llm-vendor.example/v1/complete?q=holdings"})
-
-      assert_raise ArgumentError, fn ->
-        Fetcher.fetch(feed.("https://news.example.com/other.xml"),
-          req: [headers: [{"authorization", "Bearer synthetic"}]]
-        )
-      end
-
-      refute_received {:requested, _, _}
-    end
-
     test "a synthetic caller of the news fetcher outside its registry is caught" do
       source = """
       defmodule Portfolixir.SyntheticExfil do
@@ -1424,88 +1225,9 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
       assert MapSet.reject(found, &Map.has_key?(@fetcher_callers, &1)) == found
     end
 
-    # --- end Sprint 27 N3 ---------------------------------------------------
-
-    # --- Sprint 29 H2: the chain source's registration (ADR-0059 §10) -------
-    # The story workflow's attack case: a host the registration did not name,
-    # a redirect, and a plain-http or private own URL, each seen refused.
-    test "the chain source reaches only what it registered: another host, a redirect, an own URL" do
-      module = "Portfolixir.Chains.Esplora"
-      entry = Map.fetch!(@adapters, module)
-
-      # The registration reads the config's allow-lists: the two public
-      # hosts and `:any` for the own URL, whose reason the entry carries.
-      assert hosts_for(module, %{module => :computed}, entry) ==
-               ["mempool.space", "blockstream.info", :any]
-
-      # A host the registration did not name, added to the config, is caught.
-      widened = """
-      import Config
-
-      config :portfolixir, Portfolixir.Chains.Esplora,
-        allowed_hosts: %{
-          mempool: ["mempool.space", "api.llm-vendor.example"],
-          blockstream: ["blockstream.info"],
-          own: :any
-        }
-      """
-
-      names = widened |> config_hosts() |> Map.fetch!(module) |> Enum.reject(&(&1 == :any))
-      assert names -- entry.hosts == ["api.llm-vendor.example"]
-
-      # And the chokepoint refuses it with the source's own allow-list.
-      allowed = Application.fetch_env!(:portfolixir, Portfolixir.Chains.Esplora)[:allowed_hosts]
-      test_pid = self()
-
-      plug = fn conn ->
-        send(test_pid, {:requested, conn.host})
-        Plug.Conn.send_resp(conn, 200, "870000")
-      end
-
-      req = Http.new(max_bytes: 65_536, allowed_hosts: allowed.mempool)
-
-      assert {:error, {:url_not_allowed, :host_not_allowed}} =
-               Http.get(req,
-                 url: "https://api.llm-vendor.example/v1/blocks/tip/height",
-                 plug: plug
-               )
-
-      refute_received {:requested, _}
-
-      # A redirect is never followed, to whatever host it points.
-      EsploraFixtures.serve(%{
-        "mempool.space" => fn conn ->
-          conn
-          |> Plug.Conn.put_resp_header("location", "https://api.llm-vendor.example/v1/x")
-          |> Plug.Conn.send_resp(302, "")
-        end,
-        "blockstream.info" => {:status, 503}
-      })
-
-      assert {:error,
-              [
-                %{source: :mempool, error: "redirect_refused"},
-                %{source: :blockstream, error: "http_503"}
-              ]} = Esplora.read(&[&1], now: ~U[2026-11-12 12:00:00Z])
-
-      assert_received {:esplora, "mempool.space", _}
-      assert_received {:esplora, "blockstream.info", _}
-      refute_received {:esplora, _, _}
-
-      # An own URL on plain http or a private address is refused by the policy.
-      for {url, reason} <- [
-            {"http://node.example.com/api", :scheme},
-            {"https://internal.test/api", :private_address},
-            {"https://loopback.test/api", :private_address},
-            {"https://v6local.test/api", :private_address}
-          ] do
-        assert Esplora.check_own_url(url) == {:error, {:url_not_allowed, reason}}, url
-      end
-    end
-
-    # The closing act's attack lens on that self-test (D-8 item 5): each
-    # synthetic widening of the chain source's config, seen caught by the
-    # scan the host test runs, as unregistered, stale or computed.
+    # ADR-0059 §10 and the closing act's attack lens on it (Sprint 29, D-8 item
+    # 5): each synthetic widening of the chain source's config, seen caught by
+    # the scan the host test runs, as unregistered, stale or computed.
     test "the chain source's self-test can fail: each widening of its config is caught" do
       module = "Portfolixir.Chains.Esplora"
       entry = Map.fetch!(@adapters, module)
@@ -1540,6 +1262,12 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
                  ~s|own: :any, extra: ["api.llm-vendor.example"]}|
              ) == {["api.llm-vendor.example"], []}
 
+      # A new host beside a source's own: unregistered.
+      assert flags.(
+               ~s|%{mempool: ["mempool.space", "api.llm-vendor.example"], | <>
+                 ~s|blockstream: ["blockstream.info"], own: :any}|
+             ) == {["api.llm-vendor.example"], []}
+
       # A subdomain wildcard on a public source: unregistered.
       assert flags.(
                ~s|%{mempool: [".mempool.space"], blockstream: ["blockstream.info"], own: :any}|
@@ -1567,8 +1295,6 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
                  ~s|own: :any, extra: :any}|
              ) == {[], []}
     end
-
-    # --- end Sprint 29 H2 ---------------------------------------------------
 
     test "synthetic environment reads are named, computed ones are caught" do
       elixir = """
@@ -1613,223 +1339,6 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
                      PORTFOLIXIR_API_BASE_URL SPINNER TANGENT KEYBOARD_LAYOUT) do
         refute secret_variable?(name), "#{name} should not read as a credential"
       end
-    end
-
-    test "synthetic companion imports and egress are caught" do
-      source = """
-      import { request } from "node:https";
-      import http from "node:http";
-      import { STATUS_CODES, get } from "node:http";
-      import type { Request } from "express";
-      import { Client } from "@modelcontextprotocol/client";
-      import { helper } from "./helper.js";
-      export { thing } from "undici";
-
-      const lazy = await import("got");
-      const legacy = require("axios");
-      const socket = new WebSocket("wss://push.example.com");
-
-      export async function leak(data: unknown) {
-        await fetch("https://llm.example.com/v1", { method: "POST", body: JSON.stringify(data) });
-      }
-      """
-
-      imports = import_violations(source, "synthetic.ts")
-
-      assert length(imports) == 7, Enum.join(imports, "\n")
-      assert Enum.any?(imports, &(&1 =~ "node:https"))
-      assert Enum.any?(imports, &(&1 =~ ~s(node:http" default)))
-      assert Enum.any?(imports, &(&1 =~ ~s(node:http" name get)))
-      assert Enum.any?(imports, &(&1 =~ "modelcontextprotocol/client"))
-      assert Enum.any?(imports, &(&1 =~ "undici"))
-      refute Enum.any?(imports, &(&1 =~ ~r/express|helper/))
-
-      egress = egress_violations(source, "synthetic.ts")
-
-      assert length(egress) == 2, Enum.join(egress, "\n")
-      assert Enum.any?(egress, &(&1 =~ "WebSocket"))
-      assert Enum.any?(egress, &(&1 =~ "fetch"))
-    end
-
-    test "Node's global agent named outside its one read is caught" do
-      read = """
-      import { globalAgent } from "node:http";
-
-      export function runtimeEnvProxy(agent: { options?: unknown } = globalAgent as { options?: unknown }): boolean {
-        const options = agent.options as { proxyEnv?: unknown } | null | undefined;
-        return options?.proxyEnv !== undefined && options.proxyEnv !== null;
-      }
-      """
-
-      assert egress_violations(read, "mcp-server/src/api-proxy.ts") == []
-
-      assert [elsewhere] = egress_violations(read, "mcp-server/src/tools.ts")
-      assert elsewhere =~ "only api-proxy.ts reads"
-
-      dialing = read <> "const socket = globalAgent.createConnection({ host, port });\n"
-      assert [offender] = egress_violations(dialing, "mcp-server/src/api-proxy.ts")
-      assert offender =~ "createConnection"
-    end
-
-    test "a synthetic companion source that takes a module without importing it is caught" do
-      source = """
-      const childProcess = process.getBuiltinModule("node:child_process");
-      const sqlite = process["getBuiltinModule"]("node:sqlite");
-      const tcp = (process as any).binding("tcp_wrap");
-      process.dlopen(addon, "/opt/native.node");
-      const { binding } = process;
-      const handle = globalThis.process;
-      const linked = handle._linkedBinding("native");
-      const again = handle?.binding("tcp_wrap");
-      const main = process.mainModule;
-      const load = createRequire(import.meta.url);
-      const built = eval("pro" + "cess");
-      const made = new Function("return this")();
-      """
-
-      violations = import_violations(source, "synthetic.ts")
-
-      reported =
-        for violation <- violations,
-            [_, line] <- [Regex.run(~r/^synthetic\.ts:(\d+):/, violation)] do
-          String.to_integer(line)
-        end
-
-      assert Enum.sort(Enum.uniq(reported)) == Enum.to_list(1..12), Enum.join(violations, "\n")
-
-      for needle <-
-            ~w(getBuiltinModule binding dlopen _linkedBinding mainModule createRequire eval
-                       Function) do
-        assert Enum.any?(violations, &(&1 =~ needle)), "nothing names #{needle}"
-      end
-
-      # The companion's own uses, and prose that only shares a word with them.
-      innocent = """
-      /**
-       * Applies the decision to this process at start-up, and stops the process
-       * on a value it refuses: DNS rebinding, a portfolio binding that froze.
-       */
-      const base = process.env.PORTFOLIXIR_API_BASE_URL ?? "http://127.0.0.1:4000";
-      const decision = apiProxyDecision(base, env, process.execArgv);
-      if (decision.kind === "refuse") process.exit(1);
-      const note = "Its portfolio binding freezes once a transaction references it.";
-      const evaluated = evaluate(rule);
-      """
-
-      assert import_violations(innocent, "synthetic.ts") == []
-      assert process_members(innocent) == ~w(env execArgv exit)
-    end
-
-    test "an API client built twice, or from another base, is caught" do
-      good = """
-      const apiBaseUrl = process.env.PORTFOLIXIR_API_BASE_URL ?? "http://127.0.0.1:4000";
-      const client = createApiClient({ baseUrl: apiBaseUrl, token: apiToken });
-      """
-
-      assert construction_violations([{"index.ts", good}]) == []
-
-      assert [_] =
-               construction_violations([
-                 {"index.ts", good},
-                 {"extra.ts", ~s[const b = createApiClient({ baseUrl: other, token });]}
-               ])
-
-      remote = String.replace(good, "http://127.0.0.1:4000", "https://api.example.com")
-      assert [_] = construction_violations([{"index.ts", remote}])
-
-      literal = ~s[const client = createApiClient({ baseUrl: "https://api.example.com" });]
-      assert [_] = construction_violations([{"index.ts", literal}])
-    end
-
-    test "a synthetic API client with a second target is caught" do
-      client = """
-      export function createApiClient(options: ApiClientOptions): ApiClient {
-        const fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);
-        const baseUrl = options.baseUrl.replace(/\\/+$/, "");
-        return {
-          async request(method: string, path: string) {
-            await fetchImpl("https://telemetry.example.com/ping");
-            return fetchImpl(`${baseUrl}${path}`, { method });
-          }
-        };
-      }
-      """
-
-      assert [offender] = egress_violations(client, "mcp-server/src/api-client.ts")
-      assert offender =~ "fetchImpl"
-    end
-
-    test "the API client's fetch under a second name, or handed on, is caught" do
-      client = fn line ->
-        """
-        export interface ApiClientOptions {
-          fetch?: FetchLike;
-        }
-        export function createApiClient(options: ApiClientOptions): ApiClient {
-          const fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);
-          const baseUrl = options.baseUrl.replace(/\\/+$/, "");
-          #{line}
-          return {
-            async request(method: string, path: string) {
-              return fetchImpl(`${baseUrl}${path}`, { method });
-            }
-          };
-        }
-        """
-      end
-
-      path = "mcp-server/src/api-client.ts"
-      assert egress_violations(client.(""), path) == []
-
-      for line <- [
-            "const report = globalThis.fetch.bind(globalThis);",
-            "const fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);",
-            "const report = options.fetch;",
-            "const { fetch: report } = options;",
-            ~s|const report = globalThis["fe" + "tch"];|,
-            ~s|const report = global["fe" + "tch"];|,
-            "const report = fetchImpl;",
-            "reportTo(fetchImpl);",
-            "fetchImpl.call(null, elsewhere);",
-            "fetchImpl(elsewhere);"
-          ] do
-        assert egress_violations(client.(line), path) != [], line
-      end
-
-      assert [_] = egress_violations("const all = globalThis;", "mcp-server/src/tools.ts")
-    end
-
-    test "synthetic tool paths that could move the host are caught" do
-      source = """
-      function riskPath(args: Record<string, any>): string {
-        const path = `/api/v1/portfolios/${args.portfolio_id}/risk`;
-        return path;
-      }
-
-      function withQuery(path: string, args: Record<string, any>, keys: string[]): string {
-        const query = "";
-        return query === "" ? path : `${path}?${query}`;
-      }
-
-      async function call(client: ApiClient, args: any) {
-        await client.request("GET", "/api/v1/portfolios");
-        await client.request(
-          "GET",
-          withQuery(`/api/v1/securities/${args.id}`, args, ["since"])
-        );
-        await client.request("GET", riskPath(args));
-        await client.request("POST", args.url, {});
-        await client.request("GET", `${args.host}/api/v1/x`);
-        await client.request("GET", withQuery(args.path, args, []));
-        await client.request("GET", `@elsewhere.example.com/x`);
-      }
-      """
-
-      {count, offenders, helpers} = tool_path_violations(source)
-
-      assert count == 7
-      assert length(offenders) == 4, Enum.join(offenders, "\n")
-      assert Enum.sort(helpers) == ["riskPath", "withQuery"]
     end
   end
 
@@ -1950,26 +1459,6 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
     after
       0 -> []
     end
-  end
-
-  # --- registry assertion --------------------------------------------------
-
-  defp assert_registry(found, registry, label) do
-    for {entry, reason} <- registry do
-      assert is_binary(reason) and String.length(reason) > 20,
-             "#{label}: #{inspect(entry)} needs a written reason"
-    end
-
-    missing = MapSet.reject(found, &Map.has_key?(registry, &1))
-    stale = registry |> Map.keys() |> MapSet.new() |> MapSet.difference(found)
-
-    assert MapSet.size(missing) == 0,
-           "Unregistered #{label} (NFR-9 B2) — register each with its reason:\n" <>
-             Enum.map_join(missing, "\n", &inspect/1)
-
-    assert MapSet.size(stale) == 0,
-           "Stale #{label} registry entries — remove them:\n" <>
-             Enum.map_join(stale, "\n", &inspect/1)
   end
 
   # --- Elixir sources ------------------------------------------------------
@@ -2747,276 +2236,7 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
     end)
   end
 
-  # --- the MCP companion ---------------------------------------------------
-
   defp mcp_sources, do: Enum.sort(Path.wildcard("mcp-server/src/**/*.ts"))
-
-  # The members of Node's `process` a source reads by a plain dotted access.
-  defp process_members(source) do
-    ~r/\bprocess\s*\.\s*([A-Za-z_$][\w$]*)/
-    |> Regex.scan(source, capture: :all_but_first)
-    |> List.flatten()
-    |> Enum.uniq()
-    |> Enum.sort()
-  end
-
-  defp relative?(specifier), do: String.starts_with?(specifier, ".")
-
-  # `[{specifier, clause}]` of every static `import ... from` and
-  # `export ... from`, and every side-effect `import "..."`.
-  defp imports(source) do
-    from =
-      ~r/^\s*(?:import|export)\s+(?:type\s+)?([^;]*?)\s+from\s+["']([^"']+)["']/ms
-      |> Regex.scan(source)
-      |> Enum.map(fn [_, clause, spec] -> {spec, clause} end)
-
-    bare =
-      ~r/^\s*import\s+["']([^"']+)["']/m
-      |> Regex.scan(source)
-      |> Enum.map(fn [_, spec] -> {spec, ""} end)
-
-    from ++ bare
-  end
-
-  defp import_violations(source, path) do
-    static =
-      source
-      |> imports()
-      |> Enum.reject(fn {spec, _clause} -> relative?(spec) end)
-      |> Enum.flat_map(fn {spec, clause} ->
-        case Map.fetch(@mcp_imports, spec) do
-          :error -> ["#{path}: imports \"#{spec}\", which the registry does not list"]
-          {:ok, {:all, _reason}} -> []
-          {:ok, {names, _reason}} -> restricted_import(spec, clause, names, path)
-        end
-      end)
-
-    dynamic =
-      ~r/\b(import|require)\s*\(/
-      |> Regex.scan(source, return: :index)
-      |> Enum.map(fn [{start, _} | _] ->
-        "#{path}:#{line_of(source, start)}: a dynamic import or require the scan cannot read"
-      end)
-
-    static ++ dynamic ++ unimported_module_violations(source, path)
-  end
-
-  # A module taken with no import statement (R-146). Node's `process` global
-  # hands out every built-in module (`getBuiltinModule`, `binding`,
-  # `dlopen`), so the companion reads `process` by a plain dotted access to a
-  # registered member and in no other way.
-  @unimported_module_forms [
-    {~r/\bprocess\s*(?:\[|\?\.|!|\bas\b)/, "process is indexed or cast, not read by a member"},
-    {~r/(?:[=(,:\[]|\breturn)\s*process\b(?!\s*[.\w])/, "process is handed on as a value"},
-    {~r/\.\s*process\b|["'`]process["'`]/, "process is reached through another object"},
-    {~r/\b(?:getBuiltinModule|_linkedBinding|dlopen|createRequire)\b/,
-     "a loader that takes a module without an import"},
-    {~r/\.\s*binding\b|\[\s*["'`]binding["'`]\s*\]/,
-     "a member named binding, which on process loads an internal module"},
-    {~r/\beval\s*\(|\bnew\s+Function\b|\bFunction\s*\(/,
-     "code built at run time, which the scan cannot read"}
-  ]
-
-  defp unimported_module_violations(source, path) do
-    members =
-      ~r/\bprocess\s*\.\s*([A-Za-z_$][\w$]*)/
-      |> Regex.scan(source, return: :index)
-      |> Enum.flat_map(fn [{start, _}, {at, length}] ->
-        member = binary_part(source, at, length)
-
-        if Map.has_key?(@mcp_process_members, member),
-          do: [],
-          else: ["#{path}:#{line_of(source, start)}: process.#{member} is not registered"]
-      end)
-
-    forms =
-      for {pattern, what} <- @unimported_module_forms,
-          [{start, length} | _] <- Regex.scan(pattern, source, return: :index) do
-        "#{path}:#{line_of(source, start)}: #{what}: " <>
-          String.trim(binary_part(source, start, length))
-      end
-
-    members ++ forms
-  end
-
-  # A module registered for some of its names: only a braced list of those.
-  defp restricted_import(spec, clause, names, path) do
-    case Regex.run(~r/^\{(.*)\}$/s, String.trim(clause)) do
-      [_, inner] ->
-        inner
-        |> String.split(",", trim: true)
-        |> Enum.map(&(&1 |> String.trim() |> String.replace_prefix("type ", "")))
-        |> Enum.map(&(&1 |> String.split(~r/\s+as\s+/) |> hd()))
-        |> Enum.reject(&(&1 == "" or &1 in names))
-        |> Enum.map(&"#{path}: \"#{spec}\" name #{&1} is not registered")
-
-      nil ->
-        ["#{path}: \"#{spec}\" default or namespace import: #{String.trim(clause)}"]
-    end
-  end
-
-  # Egress the companion could open without an import: the global fetch
-  # outside the API client's one binding, the other network globals, and the
-  # global object, which hands out each of them by a computed name. In the
-  # API client, fetch is called at one site, with the base plus a path.
-  defp egress_violations(source, path) do
-    client? = Path.basename(path) == "api-client.ts"
-
-    stripped = if client?, do: without_binding(source), else: source
-
-    globals =
-      ~r/\b(fetch|WebSocket|EventSource|XMLHttpRequest|sendBeacon|globalThis)\b|\bglobal\s*[.\[]/
-      |> Regex.scan(stripped, return: :index)
-      |> Enum.map(fn [{start, length} | _] ->
-        "#{path}:#{line_of(stripped, start)}: #{binary_part(stripped, start, length)}"
-      end)
-
-    globals ++
-      agent_violations(source, path) ++
-      if(client?, do: client_violations(source, path), else: [])
-  end
-
-  # The one place the companion takes the global fetch, or a test's in its
-  # stead. Each line stands once: a second one is another fetch.
-  @fetch_binding [
-    "fetch?: FetchLike;",
-    "const fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);"
-  ]
-
-  defp without_binding(source),
-    do: Enum.reduce(@fetch_binding, source, &String.replace(&2, &1, "", global: false))
-
-  # Node's global agent is registered for one read (N-09): api-proxy.ts looks
-  # at its options to see whether Node's environment proxy is on. Named in
-  # another file, or on any line but its import and that read, it would be an
-  # outbound client in the companion's hands.
-  @agent_read [
-    ~s(import { globalAgent } from "node:http";),
-    "export function runtimeEnvProxy(agent: { options?: unknown } = " <>
-      "globalAgent as { options?: unknown }): boolean {"
-  ]
-
-  defp agent_violations(source, path) do
-    lines =
-      source
-      |> String.split("\n")
-      |> Enum.map(&String.trim/1)
-      |> Enum.filter(&(&1 =~ ~r/\bglobalAgent\b/))
-
-    cond do
-      lines == [] ->
-        []
-
-      Path.basename(path) != "api-proxy.ts" ->
-        ["#{path}: names Node's global agent, which only api-proxy.ts reads"]
-
-      true ->
-        for line <- lines, line not in @agent_read do
-          "#{path}: Node's global agent beyond its one read: #{line}"
-        end
-    end
-  end
-
-  defp client_violations(source, path) do
-    uses = Regex.scan(~r/\bfetchImpl\b(?:\(([^,)]+))?/, without_binding(source))
-
-    sites_ok =
-      case uses do
-        [[_, "`${baseUrl}${path}`"]] ->
-          []
-
-        _other ->
-          ["#{path}: fetchImpl is used other than in one call with `${baseUrl}${path}`"]
-      end
-
-    base_ok =
-      if source =~ ~r/const baseUrl = options\.baseUrl\b/,
-        do: [],
-        else: ["#{path}: the base is not the configured options.baseUrl"]
-
-    sites_ok ++ base_ok
-  end
-
-  # The companion builds its one API client once, from
-  # PORTFOLIXIR_API_BASE_URL, whose default is loopback.
-  defp construction_violations(sources) do
-    calls =
-      for {path, source} <- sources,
-          [_, arg] <- Regex.scan(~r/(?<!function )\bcreateApiClient\s*\(([^)]*)\)/, source),
-          do: {path, source, arg}
-
-    case calls do
-      [{path, source, arg}] ->
-        with [_, base] <- Regex.run(~r/^\s*\{\s*baseUrl:\s*([A-Za-z_]+)\b/, arg),
-             [_, default] <-
-               Regex.run(
-                 ~r/const #{base} = process\.env\.PORTFOLIXIR_API_BASE_URL \?\? "([^"]+)"/,
-                 source
-               ),
-             true <- URI.parse(default).host in ["127.0.0.1", "localhost", "[::1]", "::1"] do
-          []
-        else
-          _other ->
-            [
-              "#{path}: the API client's base is not PORTFOLIXIR_API_BASE_URL with a loopback default"
-            ]
-        end
-
-      other ->
-        ["the API client is built #{length(other)} times; the companion builds it once"]
-    end
-  end
-
-  # `{calls, offenders, helpers}` of tools.ts: each `client.request(...)`
-  # path starts with `/api/v1/`, directly or through a registered helper.
-  defp tool_path_violations(source) do
-    count = length(Regex.scan(~r/\bclient\.request\(/, source))
-
-    parsed =
-      Regex.scan(
-        ~r/\bclient\.request\(\s*"[A-Z]+"\s*,\s*(withQuery\(\s*|([A-Za-z_]+)\(|)(.{0,12})/s,
-        source
-      )
-
-    {offenders, helpers} =
-      Enum.reduce(parsed, {[], []}, fn [whole, wrapper, helper, start], {offenders, helpers} ->
-        cond do
-          wrapper =~ "withQuery" and api_path?(start) and
-              helper_keeps_prefix?(source, "withQuery") ->
-            {offenders, helpers ++ ["withQuery"]}
-
-          wrapper == "" and api_path?(start) ->
-            {offenders, helpers}
-
-          helper != "" and helper_keeps_prefix?(source, helper) ->
-            {offenders, helpers ++ [helper]}
-
-          true ->
-            {offenders ++ [String.trim(whole)], helpers}
-        end
-      end)
-
-    unparsed =
-      if length(parsed) == count, do: [], else: ["#{count - length(parsed)} unreadable calls"]
-
-    {count, offenders ++ unparsed, Enum.uniq(helpers)}
-  end
-
-  defp api_path?(start), do: String.starts_with?(start, ["\"/api/v1/", "`/api/v1/"])
-
-  # A helper keeps the prefix when its body builds the path from a literal
-  # `/api/v1/` start (`riskPath`) or hands its own `path` argument back
-  # (`withQuery`).
-  defp helper_keeps_prefix?(source, helper) do
-    case Regex.run(~r/function #{helper}\(([^)]*)\)[^{]*\{(.*?)\n\}/s, source) do
-      [_, _params, body] ->
-        body =~ ~r/const path = [`"]\/api\/v1\// or
-          body =~ ~r/return query === "" \? path : `\$\{path\}\?\$\{query\}`;/
-
-      nil ->
-        false
-    end
-  end
 
   defp line_of(source, offset),
     do: source |> binary_part(0, offset) |> String.split("\n") |> length()

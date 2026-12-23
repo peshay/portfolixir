@@ -1,6 +1,8 @@
 defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.RegistryAssertions, only: [assert_registry: 3]
+
   alias Portfolixir.Actor
   alias Portfolixir.LibSource
   alias Portfolixir.SourceAliases
@@ -332,7 +334,7 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
                  {"Portfolixir.SyntheticSync", nil}
                ])
 
-      assert unregistered(found, @system_writers) == found
+      assert MapSet.disjoint?(found, MapSet.new(Map.keys(@system_writers)))
     end
 
     test "a system actor is found under any name, and read where it is only matched" do
@@ -502,29 +504,6 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
   # The sources that name one of `words` at all: the others need no reading.
   defp naming(paths, words),
     do: paths |> Enum.map(&LibSource.read!/1) |> Enum.filter(&String.contains?(&1, words))
-
-  # --- registry assertion --------------------------------------------------
-
-  defp assert_registry(found, registry, label) do
-    for {entry, reason} <- registry do
-      assert is_binary(reason) and String.length(reason) > 20,
-             "#{label}: #{inspect(entry)} needs a written reason"
-    end
-
-    missing = unregistered(found, registry)
-    stale = registry |> Map.keys() |> MapSet.new() |> MapSet.difference(found)
-
-    assert MapSet.size(missing) == 0,
-           "Unregistered #{label} (NFR-9 B5) — register each with its reason:\n" <>
-             Enum.map_join(missing, "\n", &inspect/1)
-
-    assert MapSet.size(stale) == 0,
-           "Stale #{label} registry entries — remove them:\n" <>
-             Enum.map_join(stale, "\n", &inspect/1)
-  end
-
-  defp unregistered(found, registry),
-    do: MapSet.reject(found, &Map.has_key?(registry, &1))
 
   # --- matchers ------------------------------------------------------------
 
