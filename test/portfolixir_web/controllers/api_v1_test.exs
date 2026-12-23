@@ -1526,6 +1526,103 @@ defmodule PortfolixirWeb.ApiV1Test do
     end
   end
 
+  # User story (docs/integration/api-and-mcp.md, `PATCH /api/v1/transactions/:id`):
+  # As the agent correcting a booking of the wrong kind,
+  # I want a dividend or a delivery that I PATCH to a buy or a sell to book on
+  # its depot's cash account, under the checks a new trade meets,
+  # so that the shares and the cash do not end up with two depots.
+  #
+  # Acceptance criteria:
+  # - A dividend on the first depot, credited to the second one's account,
+  #   PATCHed to a buy of 10 at 81 takes the 810 from the first depot's
+  #   account and none from the second's; PATCHed to a sell it credits it.
+  # - A delivery, which has no cash account, PATCHed with `type` alone books on
+  #   its depot's account, a `cash_account_id` of null beside it included.
+  # - Another account named, the one the dividend was credited to included,
+  #   answers 422 on `cash_account_id` and nothing is stored.
+  describe "a PATCH that turns another kind into a trade" do
+    setup do
+      world = base_world(name: "Retype", cash_name: "Retype Cash 1", depot_name: "Retype Depot 1")
+      two = add_depot(world.portfolio, cash_name: "Retype Cash 2", depot_name: "Retype Depot 2")
+      security = create_security!(name: "Retype Co", ticker: "RTY")
+
+      booked = fn attrs ->
+        {:ok, tx} =
+          Ledger.create_transaction(
+            Portfolixir.Actor.owner_ui(),
+            Map.merge(
+              %{
+                portfolio_id: world.portfolio.id,
+                securities_account_id: world.depot.id,
+                security_id: security.id,
+                date: ~D[2026-01-05],
+                currency_code: "EUR"
+              },
+              attrs
+            )
+          )
+
+        tx
+      end
+
+      %{
+        world: world,
+        two: two,
+        dividend: fn ->
+          booked.(%{type: "dividend", cash_account_id: two.cash.id, gross_amount: "810.00"})
+        end,
+        delivery: fn ->
+          booked.(%{type: "inbound_delivery", quantity: "10", price: "80.00"})
+        end
+      }
+    end
+
+    test "books on its depot's cash account",
+         %{conn: conn, world: world, two: two, dividend: dividend, delivery: delivery} do
+      figures = %{"quantity" => "10", "price" => "81.00"}
+
+      for {type, balances} <- [{"buy", ["-810", "0"]}, {"sell", ["0", "0"]}] do
+        assert %{"data" => trade} =
+                 conn
+                 |> patch_transaction(dividend.().id, Map.put(figures, "type", type))
+                 |> json_response(200)
+
+        assert trade["securities_account_id"] == world.depot.id
+        assert trade["cash_account_id"] == world.cash.id
+        assert cash_balances(conn, [world.cash, two.cash]) == balances
+      end
+
+      for {attrs, balance} <- [
+            {%{"type" => "buy"}, "-800"},
+            {%{"type" => "sell", "cash_account_id" => nil}, "0"}
+          ] do
+        assert %{"data" => trade} =
+                 conn |> patch_transaction(delivery.().id, attrs) |> json_response(200)
+
+        assert trade["cash_account_id"] == world.cash.id
+        assert cash_balances(conn, [world.cash, two.cash]) == [balance, "0"]
+      end
+    end
+
+    test "refuses another account than its depot's",
+         %{conn: conn, two: two, dividend: dividend, delivery: delivery} do
+      for {row, attrs} <- [
+            {dividend.(), %{"type" => "buy", "quantity" => "10", "price" => "81.00"}},
+            {delivery.(), %{"type" => "sell"}}
+          ] do
+        stored = Ledger.get_transaction(row.id)
+
+        assert %{"errors" => %{"cash_account_id" => ["must match the selected depot"]} = errors} =
+                 conn
+                 |> patch_transaction(row.id, Map.put(attrs, "cash_account_id", two.cash.id))
+                 |> json_response(422)
+
+        assert Map.keys(errors) == ["cash_account_id"]
+        assert Ledger.get_transaction(row.id) == stored
+      end
+    end
+  end
+
   # User story:
   # As an API/MCP client cleaning up account setup,
   # I want to rename accounts and be stopped from deleting ones still in use,

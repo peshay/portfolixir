@@ -3510,7 +3510,11 @@ Beispiel-Payloads für Konten:
   daneben, sonst antwortet die Änderung mit 422 auf
   `errors.securities_account_id` („must belong to the selected portfolio“).
   Bleibt das Depot, wie es gespeichert ist, bleibt auch das Verrechnungskonto,
-  selbst wo ein Import das Depot mit einem anderen verbunden hat.
+  selbst wo ein Import das Depot mit einem anderen verbunden hat. Eine
+  Änderung, die eine andere Buchungsart zu einem Kauf oder Verkauf macht,
+  bucht ihn ebenfalls wie einen neuen, ob sich das Depot ändert oder nicht:
+  Eine Dividende, die einem anderen Konto gutgeschrieben war, verlässt es für
+  das des Depots.
   Eine importierte Zeile behält ihren Inhalts-Hash, und ein Saldo-Snapshot
   oder ein Split trägt nie einen (ADR-0050 §1): Wird der `type` einer
   importierten Zeile auf `balance_adjustment` oder `split` geändert, antwortet

@@ -3202,7 +3202,9 @@ Example account payloads:
   `portfolio_id` beside it, or the update answers 422 on
   `errors.securities_account_id` ("must belong to the selected portfolio").
   While the depot stays as stored, so does the cash account, also where an
-  import paired the depot with another one. An imported
+  import paired the depot with another one. An update that turns another kind
+  into a buy or a sell books it as a new one too, its depot changed or not: a
+  dividend credited to another account leaves it for the depot's. An imported
   row keeps its content hash, and a balance anchor or a split never carries
   one (ADR-0050 §1), so changing an imported row's `type` to
   `balance_adjustment` or `split` answers 422 on `errors.type`. A stored
