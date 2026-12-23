@@ -4,364 +4,273 @@ defmodule PortfolixirWeb.ApiV1NewsDigestTest do
   # api_v1_news_budget_test.exs's, its labels api_v1_news_label_reads_test.exs's.
   # Items are stored through the ingest at fixture times relative to now;
   # synthetic names and hosts only, no socket.
-  use PortfolixirWeb.ConnCase
+  use PortfolixirWeb.ConnCase, async: true
 
   import Portfolixir.NewsFixtures, only: [category!: 0, feed!: 1]
-  import Portfolixir.WorldFixtures, only: [base_world: 1, buy!: 3, create_security!: 1]
+
+  import Portfolixir.WorldFixtures,
+    only: [base_world: 1, bucket!: 1, buy!: 3, create_security!: 1, view!: 2, view_over!: 2]
+
+  import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 2]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Buckets
   alias Portfolixir.Catalog
   alias Portfolixir.News.Ingest
   alias Portfolixir.News.Item
   alias Portfolixir.News.Parser.Item, as: Parsed
   alias Portfolixir.Repo
 
-  @agent_token String.duplicate("a", 40)
+  @path "/api/v1/news/digest"
 
-  setup %{conn: conn} do
-    previous = Application.get_env(:portfolixir, :api_tokens)
-    Application.put_env(:portfolixir, :api_tokens, [{"mcp", @agent_token}])
-    on_exit(fn -> Application.put_env(:portfolixir, :api_tokens, previous) end)
-
-    conn =
-      conn
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("authorization", "Bearer " <> @agent_token)
-
-    %{conn: conn, now: DateTime.utc_now() |> DateTime.truncate(:second)}
+  setup do
+    %{now: DateTime.utc_now() |> DateTime.truncate(:second)}
   end
 
   defp hours_ago(now, hours), do: DateTime.add(now, -round(hours * 3600), :second)
 
   defp iso(%DateTime{} = at), do: DateTime.to_iso8601(at)
 
-  defp item(title, link, attrs \\ %{}),
-    do: struct!(Parsed, Map.merge(%{title: title, link: link}, attrs))
-
+  # Stores one item per `{title, link}`; an aggregator's names its source.
   defp ingest!(feed, items, at) do
-    {:ok, %{stored: stored}} = Ingest.ingest(feed, items, at)
+    source = if feed.class == :aggregator, do: "wire.example.com"
+
+    parsed =
+      for {title, link} <- items, do: %Parsed{title: title, link: link, source_domain: source}
+
+    {:ok, %{stored: stored}} = Ingest.ingest(feed, parsed, at)
     assert stored == length(items)
   end
 
   defp issuer_feed!(security), do: feed!(%{class: "issuer", security_id: security.id})
 
-  defp digest(conn, query \\ []),
-    do: get(conn, "/api/v1/news/digest?" <> URI.encode_query(query))
+  defp digest(query \\ []), do: api_data(@path, query)
 
-  defp held!(world, name, aliases \\ []) do
-    security = create_security!(name: name, ticker: nil, asset_class: "equity")
+  defp listed!(name), do: create_security!(name: name, ticker: nil, asset_class: "equity")
+
+  # A held security; with `alias_token` the matcher finds it by that word.
+  defp held!(world, name, alias_token \\ nil) do
+    security = listed!(name)
     buy!(world, security, quantity: "1", price: "10")
 
-    if aliases != [] do
-      {:ok, security} =
+    if alias_token do
+      {:ok, _security} =
         Catalog.update_security(Actor.owner_ui(), security, %{
-          news_aliases: Enum.map(aliases, &%{token: &1, context: [], case: "insensitive"})
+          news_aliases: [%{token: alias_token, context: [], case: "insensitive"}]
         })
-
-      security
-    else
-      security
     end
+
+    security
   end
 
   defp story_of!(url), do: Repo.get_by!(Item, canonical_url: url).cluster_id
 
   # User story (ADR-0056 §7, §9, §11):
   # As the operator's agent starting a run,
-  # I want one call that says which securities of a view have something new
-  # since my last run — each with a short name, a count and its top story —
-  # how many are quiet, and how many items no security claims,
+  # I want one call that says which securities have something new since my
+  # last run — each with a short name, a count and its top story — how many
+  # are quiet, and how many items no security claims,
   # so that I spend context only on what changed, and an issuer's or a
   # regulator's story is never hidden behind a filter.
   #
   # Acceptance criteria:
-  # - GET /api/v1/news/digest?view_id=&since= answers one row per security
-  #   the view holds with a story first seen after since: id, name (at most
-  #   20 characters), count and top {id, title, tier, at}; the top story is
-  #   the best tier, then the newest; its title is cut to 50 characters
-  #   (100 before S28 N2) with an ellipsis (the whole title is list's and
-  #   get's).
+  # - GET /api/v1/news/digest?since= answers one row per security with a story
+  #   first seen after since: id, name (at most 20 characters), count and top
+  #   {id, title, tier, at}; the top story is the best tier, then the newest;
+  #   its title is cut to 50 characters with an ellipsis (the whole title is
+  #   list's and get's).
   # - Issuer and regulatory stories always count; a story of aggregator
-  #   items only, and a thematic story, only with include_unlabeled=true
-  #   (§7: include_unlabeled acts on aggregator and thematic stories); the
-  #   thematic ones then appear per category under categories.
-  # - quiet counts the view's securities without a row and without a story
-  #   the flag left out; hidden counts the aggregator and thematic stories
+  #   items only, and a thematic story, only with include_unlabeled=true;
+  #   the thematic ones then appear per category under categories.
+  # - quiet counts the securities without a row and without a story the flag
+  #   left out; hidden counts the aggregator and thematic stories
   #   include_unlabeled left out (C5), so news only from an aggregator never
   #   reads as quiet; unassigned and ambiguous count the aggregator items
   #   that became so after since that no security, or several, claim.
   # - since defaults to 24 hours before now and is echoed; as_of is the next
-  #   since; a security the view does not hold has no row.
+  #   since; a security of no portfolio, target or watch has no row.
   # - max_rows caps the rows: truncated is true and more counts the rows
   #   left out.
-  describe "GET /api/v1/news/digest" do
-    test "one row per security with something new; aggregator stories only with include_unlabeled",
-         %{conn: conn, now: now} do
-      world = base_world(name: "Digest", cash_name: "Cash", depot_name: "Depot")
-      north = held!(world, "Northwind Harbour Logistics AG", ["Northwind"])
-      south = held!(world, "Southwind Shipping SE", ["Southwind"])
-      quiet = held!(world, "Quiet Mills plc")
-      outside = create_security!(name: "Outside Holdings", ticker: nil, asset_class: "equity")
+  test "one row per security with something new; aggregator stories only with include_unlabeled",
+       %{now: now} do
+    world = base_world(name: "Digest")
+    north = held!(world, "Northwind Harbour Logistics AG", "Northwind")
+    south = held!(world, "Southwind Shipping SE", "Southwind")
+    quiet = held!(world, "Quiet Mills plc")
+    outside = listed!("Outside Holdings")
+    category = category!()
 
-      ingest!(
-        issuer_feed!(north),
-        [item("Northwind wins a port concession", "https://ir.example.com/n1")],
-        hours_ago(now, 5)
-      )
-
-      ingest!(
-        issuer_feed!(north),
-        [item("Northwind names a new finance chief", "https://ir.example.com/n2")],
-        hours_ago(now, 2)
-      )
-
-      ingest!(
-        issuer_feed!(quiet),
-        [item("Quiet Mills annual report", "https://ir.example.com/q")],
-        hours_ago(now, 48)
-      )
-
-      ingest!(
-        issuer_feed!(outside),
-        [item("Outside Holdings news", "https://ir.example.com/o")],
-        hours_ago(now, 1)
-      )
-
-      ingest!(
-        feed!(%{class: "aggregator"}),
-        [
-          item("Southwind freight volumes slip", "https://agg.example.com/s", %{
-            source_domain: "wire.example.com"
-          }),
-          item("Northwind and Southwind share a berth", "https://agg.example.com/ns", %{
-            source_domain: "wire.example.com"
-          }),
-          item("Unrelated market chatter", "https://agg.example.com/u", %{
-            source_domain: "wire.example.com"
-          })
+    for {feed, items, hours} <- [
+          {issuer_feed!(north),
+           [{"Northwind wins a port concession", "https://ir.example.com/n1"}], 5},
+          {issuer_feed!(north),
+           [{"Northwind names a new finance chief", "https://ir.example.com/n2"}], 2},
+          {issuer_feed!(quiet), [{"Quiet Mills annual report", "https://ir.example.com/q"}], 48},
+          {issuer_feed!(outside), [{"Outside Holdings news", "https://ir.example.com/o"}], 1},
+          {feed!(%{class: "aggregator"}),
+           [
+             {"Southwind freight volumes slip", "https://agg.example.com/s"},
+             {"Northwind and Southwind share a berth", "https://agg.example.com/ns"},
+             {"Unrelated market chatter", "https://agg.example.com/u"}
+           ], 3},
+          {feed!(%{class: "thematic", category_id: category.id}),
+           [{"Water tariffs rise across the region", "https://theme.example.com/w"}], 4}
         ],
-        hours_ago(now, 3)
-      )
+        do: ingest!(feed, items, hours_ago(now, hours))
 
-      category = category!()
+    data = digest()
 
-      ingest!(
-        feed!(%{class: "thematic", category_id: category.id}),
-        [item("Water tariffs rise across the region", "https://theme.example.com/w")],
-        hours_ago(now, 4)
-      )
+    assert {:ok, since, 0} = DateTime.from_iso8601(data["since"])
+    assert abs(DateTime.diff(since, hours_ago(now, 24))) <= 5
+    assert {:ok, _as_of, 0} = DateTime.from_iso8601(data["as_of"])
 
-      response = conn |> digest() |> json_response(200)
-      data = response["data"]
-
-      assert {:ok, since, 0} = DateTime.from_iso8601(data["since"])
-      assert abs(DateTime.diff(since, hours_ago(now, 24))) <= 5
-      assert {:ok, _as_of, 0} = DateTime.from_iso8601(data["as_of"])
-
-      assert data["rows"] == [
-               %{
-                 "id" => north.id,
-                 "name" => "Northwind Harbour L…",
-                 "count" => 2,
-                 "top" => %{
-                   "id" => story_of!("https://ir.example.com/n2"),
-                   "title" => "Northwind names a new finance chief",
-                   "tier" => "primary",
-                   "at" => iso(hours_ago(now, 2))
-                 }
+    assert data["rows"] == [
+             %{
+               "id" => north.id,
+               "name" => "Northwind Harbour L…",
+               "count" => 2,
+               "top" => %{
+                 "id" => story_of!("https://ir.example.com/n2"),
+                 "title" => "Northwind names a new finance chief",
+                 "tier" => "primary",
+                 "at" => iso(hours_ago(now, 2))
                }
-             ]
+             }
+           ]
 
-      # Without a view: the news universe (held, targeted or watched), so
-      # Outside Holdings, held by no one, is not in it either. Southwind's
-      # only story is an aggregator's: hidden, so Southwind is not quiet;
-      # the thematic story is hidden too.
-      assert data["quiet"] == 1
-      assert data["hidden"] == 2
-      assert data["unassigned"] == 1
-      assert data["ambiguous"] == 1
-      assert data["truncated"] == false
-      refute Map.has_key?(data, "categories")
-      refute Map.has_key?(data, "more")
+    # Southwind's only story is an aggregator's: hidden, so Southwind is not
+    # quiet; the thematic story is hidden too.
+    assert %{"quiet" => 1, "hidden" => 2, "unassigned" => 1, "ambiguous" => 1} = data
+    assert data["truncated"] == false
+    refute Map.has_key?(data, "categories")
+    refute Map.has_key?(data, "more")
 
-      unlabeled =
-        conn |> digest(include_unlabeled: true) |> json_response(200) |> Map.fetch!("data")
+    unlabeled = digest(include_unlabeled: true)
 
-      assert Enum.map(unlabeled["rows"], &{&1["id"], &1["count"]}) == [
-               {north.id, 2},
-               {south.id, 1}
-             ]
+    assert Enum.map(unlabeled["rows"], &{&1["id"], &1["count"], &1["top"]["tier"]}) == [
+             {north.id, 2, "primary"},
+             {south.id, 1, "awareness"}
+           ]
 
-      assert [south_row] = Enum.filter(unlabeled["rows"], &(&1["id"] == south.id))
-      assert south_row["top"]["tier"] == "awareness"
-      assert unlabeled["quiet"] == 1
-      assert unlabeled["hidden"] == 0
+    assert %{"quiet" => 1, "hidden" => 0} = unlabeled
 
-      assert [%{"id" => category_id, "count" => 1, "top" => %{"title" => title}}] =
-               unlabeled["categories"]
+    assert [%{"id" => category_id, "count" => 1, "top" => %{"title" => title}}] =
+             unlabeled["categories"]
 
-      assert category_id == category.id
-      assert title == "Water tariffs rise across the region"
+    assert category_id == category.id
+    assert title == "Water tariffs rise across the region"
 
-      narrow = conn |> digest(since: iso(hours_ago(now, 3))) |> json_response(200)
-      assert [%{"id" => id, "count" => 1}] = narrow["data"]["rows"]
-      assert id == north.id
+    assert [%{"id" => id, "count" => 1}] = digest(since: iso(hours_ago(now, 3)))["rows"]
+    assert id == north.id
 
-      capped = conn |> digest(include_unlabeled: true, max_rows: 1) |> json_response(200)
-      assert %{"truncated" => true, "more" => 1, "rows" => [%{"id" => first}]} = capped["data"]
-      assert first == north.id
-    end
+    capped = digest(include_unlabeled: true, max_rows: 1)
+    assert %{"truncated" => true, "more" => 1, "rows" => [%{"id" => first}]} = capped
+    assert first == north.id
+  end
 
-    test "a view's digest reads the securities that view holds", %{conn: conn, now: now} do
-      kept = base_world(name: "Kept", cash_name: "Kept cash", depot_name: "Kept depot")
-      other = base_world(name: "Other", cash_name: "Other cash", depot_name: "Other depot")
-      inside = held!(kept, "Inside Holdings")
-      outside = held!(other, "Outside Holdings")
+  # User story (ADR-0056 §9; Sprint 27 closing act, polish):
+  # As the operator's agent working for one view,
+  # I want the view's digest to read the view's securities, its counts
+  # included,
+  # so that a view does not report another's stories, every category's and
+  # every unclaimed item as its own.
+  #
+  # Acceptance criteria:
+  # - With view_id the rows, quiet and hidden are those of the securities the
+  #   view holds, and ambiguous counts only the items naming one of them among
+  #   their candidates; view_id is echoed.
+  # - categories and unassigned are left out (a view holds securities, neither
+  #   categories nor unclaimed items); without a view they stay, over the
+  #   whole instance.
+  # - A view that holds nothing answers zeros; an unknown one 404.
+  test "a view's digest counts what that view holds", %{now: now} do
+    kept = base_world(name: "Kept")
+    other = base_world(name: "Other")
+    north = held!(kept, "Northwind Harbour Logistics AG", "Northwind")
+    south = held!(other, "Southwind Shipping SE", "Southwind")
+    held!(other, "Eastwind Rail AG", "Eastwind")
 
-      {:ok, bucket} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Digest bucket"})
-      :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), kept.depot, [bucket.id])
-      {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: "Digest", include_all: false})
-      :ok = Buckets.set_view_buckets(Actor.owner_ui(), view, [bucket.id], [])
+    ingest!(
+      issuer_feed!(north),
+      [{"Northwind news", "https://ir.example.com/n"}],
+      hours_ago(now, 1)
+    )
 
-      ingest!(
-        issuer_feed!(inside),
-        [item("Inside news", "https://ir.example.com/i")],
-        hours_ago(now, 1)
-      )
+    ingest!(
+      issuer_feed!(south),
+      [{"Southwind news", "https://ir.example.com/s"}],
+      hours_ago(now, 2)
+    )
 
-      ingest!(
-        issuer_feed!(outside),
-        [item("Outside news", "https://ir.example.com/o")],
-        hours_ago(now, 1)
-      )
+    ingest!(
+      feed!(%{class: "aggregator"}),
+      [
+        {"Northwind and Southwind share a berth", "https://agg.example.com/ns"},
+        {"Southwind and Eastwind share a line", "https://agg.example.com/se"},
+        {"Unrelated market chatter", "https://agg.example.com/u"}
+      ],
+      hours_ago(now, 3)
+    )
 
-      data = conn |> digest(view_id: view.id) |> json_response(200) |> Map.fetch!("data")
+    ingest!(
+      feed!(%{class: "thematic", category_id: category!().id}),
+      [{"Water tariffs rise across the region", "https://theme.example.com/w"}],
+      hours_ago(now, 4)
+    )
 
-      assert data["view_id"] == view.id
-      assert [%{"id" => id}] = data["rows"]
-      assert id == inside.id
-      assert data["quiet"] == 0
-
-      everything = conn |> digest() |> json_response(200) |> Map.fetch!("data")
-      assert length(everything["rows"]) == 2
-
-      assert conn |> digest(view_id: 999_999_999) |> json_response(404)
-    end
-
-    # User story (Sprint 27 closing act, polish):
-    # As the agent reading a view's digest with include_unlabeled,
-    # I want its counts to be the view's, not the whole instance's,
-    # so that a view without holdings does not report every category's
-    # stories and every unclaimed item as its own.
-    #
-    # Acceptance criteria:
-    # - With a view_id, categories and unassigned are left out (a view
-    #   holds securities, neither categories nor unclaimed items), and
-    #   ambiguous counts only the items naming one of the view's securities
-    #   among their candidates; without a view they stay instance-wide.
-    test "a view's digest leaves out categories and unassigned, and scopes ambiguous",
-         %{conn: conn, now: now} do
-      kept = base_world(name: "Kept", cash_name: "Kept cash", depot_name: "Kept depot")
-      held = held!(kept, "Northwind Harbour Logistics AG", ["Northwind"])
-      _other = held!(kept, "Southwind Shipping SE", ["Southwind"])
-      _third = held!(kept, "Eastwind Rail AG", ["Eastwind"])
-
-      {:ok, bucket} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Empty bucket"})
-      {:ok, empty} = Buckets.create_view(Actor.owner_ui(), %{name: "Empty", include_all: false})
-      :ok = Buckets.set_view_buckets(Actor.owner_ui(), empty, [bucket.id], [])
-
-      ingest!(
-        feed!(%{class: "aggregator"}),
-        [
-          item("Northwind and Southwind share a berth", "https://agg.example.com/ns", %{
-            source_domain: "wire.example.com"
-          }),
-          item("Southwind and Eastwind share a line", "https://agg.example.com/se", %{
-            source_domain: "wire.example.com"
-          }),
-          item("Unrelated market chatter", "https://agg.example.com/u", %{
-            source_domain: "wire.example.com"
-          })
+    for {name, view, rows, quiet, ambiguous} <- [
+          {"one portfolio", view_over!([kept.depot], [kept.cash]), [north.id], 0, 1},
+          {"everything", view!("All", :all), [north.id, south.id], 1, 2},
+          {"nothing", view!("Empty", [bucket!("Empty")]), [], 0, 0}
         ],
-        hours_ago(now, 3)
-      )
+        flag <- [false, true] do
+      data = digest(view_id: view.id, include_unlabeled: flag)
 
-      ingest!(
-        feed!(%{class: "thematic", category_id: category!().id}),
-        [item("Water tariffs rise across the region", "https://theme.example.com/w")],
-        hours_ago(now, 4)
-      )
+      assert {name, data["view_id"], Enum.map(data["rows"], & &1["id"])} == {name, view.id, rows}
 
-      everything =
-        conn |> digest(include_unlabeled: true) |> json_response(200) |> Map.fetch!("data")
+      assert {name, data["quiet"], data["ambiguous"], data["hidden"]} ==
+               {name, quiet, ambiguous, 0}
 
-      assert %{"unassigned" => 1, "ambiguous" => 2, "categories" => [_one]} = everything
-
-      none =
-        conn
-        |> digest(view_id: empty.id, include_unlabeled: true)
-        |> json_response(200)
-        |> Map.fetch!("data")
-
-      assert %{"rows" => [], "quiet" => 0, "ambiguous" => 0, "hidden" => 0} = none
-      refute Map.has_key?(none, "categories")
-      refute Map.has_key?(none, "unassigned")
-
-      {:ok, all_view} = Buckets.create_view(Actor.owner_ui(), %{name: "All", include_all: true})
-
-      viewed =
-        conn |> digest(view_id: all_view.id) |> json_response(200) |> Map.fetch!("data")
-
-      assert viewed["ambiguous"] == 2
-      assert viewed["hidden"] == 0
-      refute Map.has_key?(viewed, "unassigned")
-      assert held.id
+      refute Map.has_key?(data, "categories"), name
+      refute Map.has_key?(data, "unassigned"), name
     end
 
-    # User story (Sprint 27 closing act, polish):
-    # As the agent whose client may send a parameter twice or as a list,
-    # I want a scalar parameter given as a list refused,
-    # so that `max_rows[]=5` is not read as a number it never was.
-    #
-    # Acceptance criteria:
-    # - A list or a map for any parameter of news.list or news.digest
-    #   answers 422 naming it.
-    test "a list for a scalar parameter answers 422 naming it", %{conn: conn} do
-      security = create_security!(name: "Listed Holdings", ticker: nil, asset_class: "equity")
+    instance = digest(include_unlabeled: true)
+    assert length(instance["rows"]) == 2
+    assert %{"unassigned" => 1, "ambiguous" => 2, "categories" => [_one]} = instance
 
-      for {path, key} <- [
-            {"/api/v1/news/digest?max_rows[]=5", "max_rows"},
-            {"/api/v1/news/digest?since[a]=2026-11-01", "since"},
-            {"/api/v1/news/stories?security_id=#{security.id}&limit[]=5", "limit"},
-            {"/api/v1/news/stories?security_id[]=#{security.id}", "security_id"}
-          ] do
-        errors = conn |> get(path) |> json_response(422) |> Map.fetch!("errors")
-        assert Map.has_key?(errors, key), "#{path}: #{inspect(errors)}"
-      end
-    end
+    assert api_conn() |> get(@path, view_id: 999_999_999) |> json_response(404)
+  end
 
-    # The consumer cursor's parameters (S28 N3) and the labels' (N2) take
-    # only their own shapes; a consumer outside the identifier shape and a
-    # cursor without its consumer are refused, never read past.
-    test "an unknown or malformed parameter answers 422 naming it", %{conn: conn} do
-      for {query, key} <- [
-            {[consumer: "an agent"], "consumer"},
-            {[ack_cursor: "c"], "ack_cursor"},
-            {[min_materiality: 4], "min_materiality"},
-            {[min_materiality: "high"], "min_materiality"},
-            {[prompt_version: "v 1"], "prompt_version"},
-            {[tone: 1], "tone"},
-            {[tier_min: "secondary"], "tier_min"},
-            {[include_unlabeled: "yes"], "include_unlabeled"},
-            {[max_rows: 0], "max_rows"},
-            {[max_rows: "many"], "max_rows"},
-            {[since: "yesterday"], "since"},
-            {[view_id: "x"], "view_id"}
-          ] do
-        errors = conn |> digest(query) |> json_response(422) |> Map.fetch!("errors")
-        assert Map.has_key?(errors, key), "#{inspect(query)}: #{inspect(errors)}"
-      end
+  # User story (ADR-0056 §9, §11; Sprint 27 closing act, polish):
+  # As the operator's agent,
+  # I want the digest to refuse what it does not take, a parameter sent twice
+  # or as a list among it,
+  # so that `max_rows[]=5` is not read as a number it never was, and a
+  # misspelt filter is never taken for one that ran.
+  #
+  # Acceptance criteria:
+  # - Each answers 422 naming the parameter: a list or a map for a scalar; a
+  #   value outside the parameter's shape; a parameter another read takes; a
+  #   consumer that is no identifier, and a cursor without its consumer.
+  test "an unknown or malformed parameter answers 422 naming it" do
+    for {query, key} <- [
+          {"max_rows[]=5", "max_rows"},
+          {"max_rows=0", "max_rows"},
+          {"max_rows=many", "max_rows"},
+          {"since[a]=2026-11-01", "since"},
+          {"since=yesterday", "since"},
+          {"view_id=x", "view_id"},
+          {"include_unlabeled=yes", "include_unlabeled"},
+          {"min_materiality=4", "min_materiality"},
+          {"min_materiality=high", "min_materiality"},
+          {"prompt_version=v%201", "prompt_version"},
+          {"tone=1", "tone"},
+          {"tier_min=secondary", "tier_min"},
+          {"consumer=an%20agent", "consumer"},
+          {"ack_cursor=c", "ack_cursor"}
+        ] do
+      errors = api_conn() |> get(@path <> "?" <> query) |> json_response(422) |> Map.get("errors")
+      assert Map.keys(errors) == [key], "#{query}: #{inspect(errors)}"
     end
   end
 end

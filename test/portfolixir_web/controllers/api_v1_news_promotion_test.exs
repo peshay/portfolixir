@@ -5,25 +5,17 @@ defmodule PortfolixirWeb.ApiV1NewsPromotionTest do
   # /api/v1/securities/:security_id/events with event.news_id takes the
   # item's link and source quality. Risk tier SECURITY: an agent write path
   # from foreign text. Synthetic names and hosts only.
-  use PortfolixirWeb.ConnCase
+  use PortfolixirWeb.ConnCase, async: true
+
+  import PortfolixirWeb.ConnCase, only: [api_data: 1, api_request: 3]
 
   alias Portfolixir.Knowledge.SecurityNote
   alias Portfolixir.News.Item
   alias Portfolixir.NewsFixtures
   alias Portfolixir.Repo
 
-  defp api_conn(conn) do
-    conn
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("content-type", "application/json")
-    |> put_req_header("authorization", "Bearer test-api-token")
-  end
-
-  defp post_json(conn, path, body, status) do
-    conn |> api_conn() |> post(path, Jason.encode!(body)) |> json_response(status)
-  end
-
-  defp get_json(conn, path), do: conn |> api_conn() |> get(path) |> json_response(200)
+  # The answer to `body` posted at `path`, which must have `status`.
+  defp post!(path, body, status), do: :post |> api_request(path, body) |> json_response(status)
 
   # User story (ADR-0056 §8):
   # As the operating agent that judged a story worth keeping,
@@ -40,17 +32,14 @@ defmodule PortfolixirWeb.ApiV1NewsPromotionTest do
   # - source_quality beside cluster_id answers 422 naming it; a cluster_id
   #   that is not an id, or names no story, 422 naming cluster_id; nothing
   #   is written.
-  test "notes.append with cluster_id writes the pre-filled entry and promotes the story",
-       %{conn: conn} do
+  test "notes.append with cluster_id writes the pre-filled entry and promotes the story" do
     security = NewsFixtures.security!("Promotion API AG")
     story = NewsFixtures.story!(security, title: "Promotion API AG reports a synthetic result")
     NewsFixtures.label!(story.id, event_type: "earnings", tone: 1)
     path = "/api/v1/securities/#{security.id}/notes"
 
-    created =
-      post_json(conn, path, %{"note" => %{"cluster_id" => story.id, "body" => "Kept."}}, 201)[
-        "data"
-      ]
+    note = %{"cluster_id" => story.id, "body" => "Kept."}
+    created = post!(path, %{"note" => note}, 201)["data"]
 
     item = Repo.get!(Item, story.representative_item_id)
 
@@ -64,21 +53,11 @@ defmodule PortfolixirWeb.ApiV1NewsPromotionTest do
     assert {created["event_type"], created["tone"]} == {"earnings", 1}
     assert is_integer(created["news_label_id"])
 
-    assert get_json(conn, "/api/v1/news/stories/#{story.id}")["data"]["note_ids"] == [
-             created["id"]
-           ]
+    assert api_data("/api/v1/news/stories/#{story.id}")["note_ids"] == [created["id"]]
+    assert api_data("/api/v1/news/items/#{item.id}")["status"] == "promoted"
 
-    assert get_json(conn, "/api/v1/news/items/#{item.id}")["data"]["status"] == "promoted"
-
-    again =
-      post_json(
-        conn,
-        path,
-        %{"note" => %{"cluster_id" => story.id, "body" => "Again.", "headline" => "Own"}},
-        201
-      )["data"]
-
-    assert again["headline"] == "Own"
+    own = %{"cluster_id" => story.id, "body" => "Again.", "headline" => "Own"}
+    assert post!(path, %{"note" => own}, 201)["data"]["headline"] == "Own"
 
     for {note, field} <- [
           {%{"cluster_id" => story.id, "body" => "x", "source_quality" => "primary"},
@@ -86,7 +65,7 @@ defmodule PortfolixirWeb.ApiV1NewsPromotionTest do
           {%{"cluster_id" => "story-1", "body" => "x"}, "cluster_id"},
           {%{"cluster_id" => 9_000_000_000, "body" => "x"}, "cluster_id"}
         ] do
-      errors = post_json(conn, path, %{"note" => note}, 422)["errors"]
+      errors = post!(path, %{"note" => note}, 422)["errors"]
       assert Map.keys(errors) == [field], inspect(errors)
     end
 
@@ -103,14 +82,14 @@ defmodule PortfolixirWeb.ApiV1NewsPromotionTest do
   #   source_quality the item's tier's (an issuer's: primary).
   # - source_url beside news_id answers 422 naming it; another security's
   #   item, and a news_id that is not an id, 422 naming news_id.
-  test "events.create with news_id takes the item's link and source quality", %{conn: conn} do
+  test "events.create with news_id takes the item's link and source quality" do
     security = NewsFixtures.security!("Event Source API AG")
     story = NewsFixtures.story!(security)
     item = Repo.get!(Item, story.representative_item_id)
     path = "/api/v1/securities/#{security.id}/events"
     event = %{"kind" => "earnings", "date" => "2026-12-01", "timing" => "exact"}
 
-    created = post_json(conn, path, %{"event" => Map.put(event, "news_id", item.id)}, 201)["data"]
+    created = post!(path, %{"event" => Map.put(event, "news_id", item.id)}, 201)["data"]
     assert {created["source_url"], created["source_quality"]} == {item.canonical_url, "primary"}
 
     other = NewsFixtures.security!("Other Event Source AG")
@@ -122,7 +101,7 @@ defmodule PortfolixirWeb.ApiV1NewsPromotionTest do
           {Map.put(event, "news_id", theirs.id), "news_id"},
           {Map.put(event, "news_id", "item"), "news_id"}
         ] do
-      errors = post_json(conn, path, %{"event" => body}, 422)["errors"]
+      errors = post!(path, %{"event" => body}, 422)["errors"]
       assert Map.keys(errors) == [field], inspect(errors)
     end
   end

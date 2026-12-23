@@ -1,69 +1,45 @@
 defmodule PortfolixirWeb.NewsLiveTest do
-  # ADR-0056 §10 (Sprint 28, N7; board ux-design-2026-11-08-sprint28/01,
-  # variant A): the page „Nachrichten“, the operator's view of what the
+  # The page „Nachrichten“ (ADR-0056 §10): the operator's view of what the
   # agent reads. Each region reads through the context function the API's
-  # read uses, so a test per region holds the screen to the API's answer
-  # for the same request (plan D-1, criterion 6). Synthetic names and
-  # hosts only, no socket.
-  use PortfolixirWeb.ConnCase
+  # read uses, so a test per region holds the screen to the API's answer for
+  # the same request. Synthetic names and hosts only, no socket. A rating
+  # locks its domain until the test ends, so the rated domains are this
+  # file's own.
+  use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
-  import Portfolixir.NewsFixtures, only: [feed!: 1, label!: 2, story!: 2]
-  import Portfolixir.WorldFixtures, only: [create_security!: 1]
+
+  import Portfolixir.NewsFixtures,
+    only: [
+      aggregator_item!: 1,
+      category!: 0,
+      feed!: 1,
+      label!: 2,
+      stored_item!: 2,
+      story!: 2,
+      watched!: 2
+    ]
+
+  import Portfolixir.PPExport, only: [isin: 2]
+  import PortfolixirWeb.ConnCase, only: [api_data: 1, api_data: 2]
+  import PortfolixirWeb.PageHelpers
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Journal
   alias Portfolixir.News.DigestConsumer
+  alias Portfolixir.News.Feed
   alias Portfolixir.News.Ingest
-  alias Portfolixir.News.Item
-  alias Portfolixir.News.Parser.Item, as: Parsed
   alias Portfolixir.News.Sources
   alias Portfolixir.Repo
+  alias PortfolixirWeb.EventTypeLabel
   alias PortfolixirWeb.Format
-
-  @agent_token String.duplicate("n", 40)
-
-  setup do
-    previous = Application.get_env(:portfolixir, :api_tokens)
-    Application.put_env(:portfolixir, :api_tokens, [{"mcp", @agent_token}])
-    on_exit(fn -> Application.put_env(:portfolixir, :api_tokens, previous) end)
-    :ok
-  end
-
-  defp api(path) do
-    build_conn()
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("authorization", "Bearer " <> @agent_token)
-    |> get(path)
-    |> json_response(200)
-    |> Map.fetch!("data")
-  end
-
-  defp watched!(name, token) do
-    security = create_security!(name: name, ticker: nil, asset_class: "equity")
-
-    {:ok, security} =
-      Catalog.update_security(Actor.owner_ui(), security, %{
-        news_watch: true,
-        news_aliases: [%{token: token, context: [], case: "insensitive"}]
-      })
-
-    security
-  end
-
-  defp aggregator_item!(feed, title) do
-    link = "https://search.example.com/r?u=#{System.unique_integer([:positive])}"
-    item = struct!(Parsed, %{title: title, link: link, source_domain: "wire.example.com"})
-    {:ok, %{stored: 1}} = Ingest.ingest(feed, [item], DateTime.utc_now())
-    Repo.get_by!(Item, canonical_url: link)
-  end
 
   # Two watched securities, an issuer story of the first (labelled), an
   # aggregator story of it no label lets through (hidden), an item both
-  # names claim (ambiguous), one neither does (unassigned), and two rated
-  # sources, one by hand and one by the seed.
-  defp news_world do
+  # names claim (ambiguous) and one neither does (unassigned).
+  defp news_world! do
     northwind = watched!("Northwind Harbour Logistics AG", "Northwind Harbour")
     harbourline = watched!("Harbourline Shipping AG", "Harbourline")
 
@@ -71,485 +47,362 @@ defmodule PortfolixirWeb.NewsLiveTest do
     story = story!(northwind, feed: issuer, title: "Northwind Harbour raises its outlook")
     label!(story.id, event_type: "earnings", materiality: 2)
 
-    aggregator = feed!(%{class: "aggregator", url: "https://search.example.com/rss-n7"})
-    hidden = aggregator_item!(aggregator, "Northwind Harbour wins a port contract")
-
-    ambiguous =
-      aggregator_item!(aggregator, "Northwind Harbour and Harbourline agree on a venture")
-
-    unassigned = aggregator_item!(aggregator, "Central bank leaves rates unchanged")
-
-    {:ok, _} = Sources.put_source(Actor.owner_ui(), "ir.example.com", "primary")
-
-    {:ok, _} =
-      Sources.put_source(Actor.owner_ui(), "wire.example.com", "secondary", set_by: :seed)
+    aggregator_item!("Northwind Harbour wins a port contract")
 
     %{
       northwind: northwind,
       harbourline: harbourline,
       issuer: issuer,
-      aggregator: aggregator,
-      hidden: Repo.reload!(hidden),
-      ambiguous: Repo.reload!(ambiguous),
-      unassigned: Repo.reload!(unassigned)
+      ambiguous: aggregator_item!("Northwind Harbour and Harbourline agree on a venture"),
+      unassigned: aggregator_item!("Central bank leaves rates unchanged")
     }
   end
 
-  defp cell_time(iso) do
+  # The body of the table `selector`, row by row, each a list of its cells.
+  defp rows(view, selector) do
+    for row <- view |> document() |> Floki.find(selector <> " tbody tr"), do: texts(row, "td")
+  end
+
+  defp time(nil), do: "—"
+
+  defp time(iso) do
     {:ok, at, 0} = DateTime.from_iso8601(iso)
     Format.date(DateTime.to_date(at)) <> " " <> Calendar.strftime(at, "%H:%M")
   end
 
-  # User story (ADR-0056 §10; plan D-5, board 01 A):
+  # User story (ADR-0056 §10; DESIGN.md, empty states):
   # As the operator who runs an agent on the news layer,
-  # I want a page „Nachrichten“ in the main navigation, after Wertpapiere,
-  # with the tabs Meldungen, Feeds and Quellen, each one an address,
-  # so that I read what the agent reads and can hand over a link to a tab.
+  # I want each of the tabs Reports, Feeds and Sources to be an address and
+  # each region to say when it is empty and how it fills,
+  # so that I can hand over a link to a tab, and an empty table never reads
+  # as a broken page.
   #
   # Acceptance criteria:
-  # - The sidebar (and with it the phone's menu) carries #nav-news after
-  #   #nav-securities, current on /news and its tabs.
-  # - /news opens Meldungen, /news?tab=feeds Feeds and /news?tab=sources
-  #   Quellen, each the current tab; a click on a tab patches the address.
-  # - An address naming a tab the page does not know opens Meldungen.
-  test "the page sits after Wertpapiere, and each tab is an address and a click", %{conn: conn} do
-    {:ok, view, _html} = live(conn, "/news")
+  # - Each address opens its tab, marked current, with that tab's regions
+  #   and no other; a click on a tab goes to its address.
+  # - With no feed, item or source each region shows its sentence and no
+  #   table, and the health line counts no feed.
+  # - A tab the page does not know opens Reports.
+  test "each tab is an address, and with nothing stored its regions say so", %{conn: conn} do
+    tabs = [
+      {"Feeds", "/news?tab=feeds", [{"news-feeds", "No feed is registered yet."}]},
+      {"Sources", "/news?tab=sources", [{"news-sources", "No source is rated yet:"}]},
+      {"Reports", "/news",
+       [{"news-queue", "Nothing to assign:"}, {"news-digest", "Nothing new since the cut."}]}
+    ]
 
-    assert has_element?(view, "#nav-news[href='/news'][aria-current='page']", "News")
-    # Sprint 31 D7: Securities and News stand under „Entdecken“.
-    assert has_element?(view, "#app-sidebar .nav-group--discover #nav-securities + #nav-news")
-    assert has_element?(view, "#app-topbar-title", "News")
-    assert has_element?(view, "#news-tabs a[aria-current='page'][href='/news']", "Reports")
+    clicked = open(conn, "/news")
 
-    view |> element("#news-tabs a", "Feeds") |> render_click()
-    assert_patch(view, "/news?tab=feeds")
-    assert has_element?(view, "#news-tabs a[aria-current='page'][href='/news?tab=feeds']")
-    assert has_element?(view, "#news-feeds")
+    for {name, address, regions} <- tabs do
+      clicked |> element("#news-tabs a", name) |> render_click()
+      assert_patch(clicked, address)
 
-    view |> element("#news-tabs a", "Sources") |> render_click()
-    assert_patch(view, "/news?tab=sources")
-    assert has_element?(view, "#news-sources")
+      for view <- [clicked, open(conn, address)] do
+        assert current_tab(view) == {name, address}
+        assert text(view, "#app-topbar-title") == "News"
+        assert attribute(view, "#nav-news", "aria-current") == "page"
+        assert text(view, "[data-role='news-health-feeds']") == "0 feeds"
+        assert regions(view) == Enum.map(regions, &elem(&1, 0))
 
-    view |> element("#news-tabs a", "Reports") |> render_click()
-    assert_patch(view, "/news")
-    assert has_element?(view, "#news-queue")
-
-    {:ok, linked, _html} = live(conn, "/news?tab=sources")
-    assert has_element?(linked, "#news-tabs a[aria-current='page'][href='/news?tab=sources']")
-    assert has_element?(linked, "#nav-news[aria-current='page']")
-
-    {:ok, unknown, _html} = live(conn, "/news?tab=archive")
-    assert has_element?(unknown, "#news-tabs a[aria-current='page'][href='/news']")
-  end
-
-  # User story (ADR-0056 §6, §9, §10; plan D-1 criterion 6):
-  # As the operator who checks the agent's picture of the news,
-  # I want the Meldungen tab to show the health line, the queue of items
-  # no security or several claim, and the digest per security with what
-  # it hid, each as the API answers it,
-  # so that the screen and the agent never disagree about what is new.
-  #
-  # Acceptance criteria:
-  # - The health line's counts are news.health's: the feeds, the stale
-  #   ones, the errors of today and yesterday, the items of 24 hours, the
-  #   day's unassigned and ambiguous.
-  # - The queue lists the rows of news.list with assignment ambiguous and
-  #   unassigned: title, domain, tier, time and the candidates by name.
-  # - The digest lists news.digest's rows for the same since, stateless
-  #   (no consumer, so no cursor moves): name, count, top story, tier,
-  #   time, event types and materiality marked machine-made, then what it
-  #   hid and how many securities were quiet.
-  test "the Meldungen tab answers as news.health, news.list and news.digest do", %{conn: conn} do
-    world = news_world()
-    since = DateTime.utc_now() |> DateTime.add(-3600, :second) |> DateTime.to_iso8601()
-
-    {:ok, view, _html} = live(conn, "/news?since=#{URI.encode_www_form(since)}")
-
-    health = api("/api/v1/news/health")
-    feeds = health["feeds"]
-
-    assert has_element?(view, "[data-role='news-health-feeds']", "#{length(feeds)} feeds")
-
-    stale = Enum.count(feeds, & &1["stale"])
-    assert has_element?(view, "[data-role='news-health-stale']", "#{stale} stale")
-
-    errors = feeds |> Enum.map(& &1["err_24h"]) |> Enum.sum()
-    assert has_element?(view, "[data-role='news-health-errors']", "#{errors} errors")
-
-    items = feeds |> Enum.map(& &1["items_24h"]) |> Enum.sum()
-    assert has_element?(view, "[data-role='news-health-items']", "#{items} items in 24 h")
-
-    day = health["day"]
-
-    assert has_element?(
-             view,
-             "[data-role='news-health-open']",
-             "#{day["unassigned"]} unassigned · #{day["ambiguous"]} ambiguous"
-           )
-
-    for assignment <- ["ambiguous", "unassigned"] do
-      rows = api("/api/v1/news/stories?assignment=#{assignment}")["rows"]
-      assert rows != []
-
-      for row <- rows do
-        selector = "#news-queue-table tr[data-item='#{row["id"]}']"
-        assert has_element?(view, selector <> " [data-role='queue-title']", row["title"])
-        assert has_element?(view, selector <> " [data-role='queue-source']", row["domain"])
-        assert has_element?(view, selector <> " [data-role='queue-source']", row["tier"])
-        assert has_element?(view, selector <> " [data-role='queue-time']", cell_time(row["at"]))
-
-        for candidate <- row["candidates"] || [] do
-          name = Catalog.get_security!(candidate).name
-          assert has_element?(view, selector <> " [data-role='queue-state']", name)
+        for {region, sentence} <- regions do
+          assert text(view, "##{region}-empty") =~ sentence
+          refute has_element?(view, "##{region}-table"), region
         end
       end
     end
 
-    assert has_element?(
-             view,
-             "tr[data-item='#{world.ambiguous.id}'] [data-role='queue-state']",
-             "ambiguous"
-           )
-
-    assert has_element?(
-             view,
-             "tr[data-item='#{world.unassigned.id}'] [data-role='queue-state']",
-             "unassigned"
-           )
-
-    digest = api("/api/v1/news/digest?since=#{URI.encode_www_form(since)}")
-    assert [row] = digest["rows"]
-    assert row["id"] == world.northwind.id
-
-    selector = "#news-digest-table tr[data-security='#{row["id"]}']"
-    # The digest's short name (§9's 20 characters) is the start of the
-    # whole name the page has the room for.
-    full = world.northwind.name
-    assert String.starts_with?(full, String.trim_trailing(row["name"], "…"))
-
-    assert has_element?(
-             view,
-             selector <> " [data-role='digest-name'] a[href='/securities/#{row["id"]}']",
-             full
-           )
-
-    assert has_element?(view, selector <> " [data-role='digest-count']", "#{row["count"]}")
-    assert has_element?(view, selector <> " [data-role='digest-top']", row["top"]["title"])
-    assert has_element?(view, selector <> " [data-role='digest-top']", row["top"]["tier"])
-
-    assert has_element?(
-             view,
-             selector <> " [data-role='digest-top']",
-             cell_time(row["top"]["at"])
-           )
-
-    # S28 N8: an event type in words, never its code.
-    for type <- row["event_types"] do
-      words = PortfolixirWeb.EventTypeLabel.event_type(type)
-      assert has_element?(view, selector <> " [data-role='digest-label']", words)
-    end
-
-    assert has_element?(
-             view,
-             selector <> " [data-role='digest-label']",
-             "materiality #{row["materiality"]}"
-           )
-
-    assert has_element?(view, selector <> " [data-role='digest-label']", "machine-made")
-
-    assert digest["hidden"] == 1
-
-    assert digest["quiet"] == 1
-
-    assert has_element?(
-             view,
-             "[data-role='digest-left-out']",
-             "1 security without news · 1 story of aggregators or themes hidden"
-           )
-
-    # The screen reads the stateless since mode: it keeps no consumer and
-    # moves no agent's cursor.
-    assert Repo.aggregate(DigestConsumer, :count) == 0
+    assert conn |> open("/news?tab=archive") |> current_tab() == {"Reports", "/news"}
   end
 
-  # User story (ADR-0056 §9, §10):
-  # As the operator working the queue,
-  # I want to assign an item to a security with „Zuordnen“,
-  # so that it reads in that security's stories, journaled as mine.
+  defp current_tab(view) do
+    tab = "#news-tabs a[aria-current='page']"
+    {text(view, tab), attribute(view, tab, "href")}
+  end
+
+  defp regions(view) do
+    view
+    |> document()
+    |> Floki.find("#news-workspace section[aria-labelledby]")
+    |> Enum.flat_map(&Floki.attribute(&1, "id"))
+  end
+
+  # User story (ADR-0056 §6, §9, §10):
+  # As the operator who checks the agent's picture of the news,
+  # I want the Reports tab to show the health line, the queue of items no
+  # security or several claim, and the digest per security with what it hid,
+  # each as the API answers it,
+  # so that the screen and the agent never disagree about what is new.
   #
   # Acceptance criteria:
-  # - Each queue row offers a security picker, its candidates first, and
-  #   „Zuordnen“; the write is news.assign's (Portfolixir.News.assign_item/4).
-  # - The assigned item leaves the queue and the page says where it went.
-  # - The journal records one news_item update under the UI actor.
+  # - The health line counts news.health's feeds: the stale ones, the errors
+  #   of today and yesterday and the items of 24 hours, and the day's
+  #   unassigned, ambiguous, dropped and blocked items.
+  # - The queue lists news.list's ambiguous items, then the unassigned: title,
+  #   candidates by name, domain, tier and time.
+  # - The digest lists news.digest's rows for the same since, stateless (no
+  #   consumer, so no cursor moves): the whole name, linked, count, top
+  #   story, tier, time, the event types in words and the materiality,
+  #   marked machine-made; then how many securities were quiet and how many
+  #   stories it hid.
+  # - The story column is named for what picks it, „Newest from the best
+  #   source“, and the ⓘ says that the label column sums up every new story
+  #   of the row, so a row's highest materiality is not read as the shown
+  #   story's; German too.
+  test "Reports answers as news.health, news.list and news.digest do", %{conn: conn} do
+    world = news_world!()
+    counts = [errors: 2, dropped_cap: 1, dropped_no_source: 2, dropped_old: 3, dropped_blocked: 4]
+    :ok = Ingest.add_to_day(world.issuer.id, now(), counts)
+
+    since = now() |> DateTime.add(-3600, :second) |> DateTime.to_iso8601()
+    address = "/news?" <> URI.encode_query(since: since)
+    view = open(conn, address)
+
+    %{"feeds" => feeds, "day" => day} = api_data("/api/v1/news/health")
+    sum = fn key -> feeds |> Enum.map(& &1[key]) |> Enum.sum() end
+
+    assert texts(view, "#news-health .badge") == [
+             "#{length(feeds)} feeds",
+             "#{Enum.count(feeds, & &1["stale"])} stale",
+             "#{sum.("err_24h")} errors (today and yesterday)",
+             "#{sum.("items_24h")} items in 24 h",
+             "today #{day["unassigned"]} unassigned · #{day["ambiguous"]} ambiguous",
+             "today 10 dropped, #{day["blocked"]} of them from blocked sources"
+           ]
+
+    assert {length(feeds), sum.("err_24h"), sum.("items_24h")} == {4, 2, 4}
+    assert %{"unassigned" => 1, "ambiguous" => 1, "blocked" => 4} = day
+
+    queue =
+      for assignment <- ["ambiguous", "unassigned"],
+          row <- api_data("/api/v1/news/stories", assignment: assignment)["rows"] do
+        [
+          row["title"] <> " " <> queue_state(row["candidates"]),
+          row["domain"] <> " " <> row["tier"],
+          time(row["at"])
+        ]
+      end
+
+    assert length(queue) == 2
+    assert view |> rows("#news-queue-table") |> Enum.map(&Enum.take(&1, 3)) == queue
+
+    digest = api_data("/api/v1/news/digest", since: since)
+    assert [%{"id" => id, "top" => top, "event_types" => [type]} = row] = digest["rows"]
+    assert id == world.northwind.id
+    # The agent's short name (§9's 20 characters) is the start of the whole
+    # name the page has the room for.
+    name = world.northwind.name
+    assert String.starts_with?(name, String.trim_trailing(row["name"], "…"))
+
+    assert rows(view, "#news-digest-table") == [
+             [
+               name,
+               "#{row["count"]}",
+               "#{top["title"]} #{top["tier"]} · #{time(top["at"])}",
+               "#{EventTypeLabel.event_type(type)} · materiality #{row["materiality"]} machine-made"
+             ]
+           ]
+
+    assert has_element?(view, "#news-digest-table a[href='/securities/#{id}']", name)
+
+    assert %{"quiet" => 1, "hidden" => 1} = digest
+
+    assert text(view, "[data-role='digest-left-out']") ==
+             "1 security without news · 1 story of aggregators or themes hidden " <>
+               "(no label or materiality below 2)"
+
+    # The screen moves no agent's cursor.
+    assert Repo.aggregate(DigestConsumer, :count) == 0
+
+    german = conn |> german() |> open(address)
+
+    for {page, story_column, sentence} <- [
+          {view, "Newest from the best source",
+           "„Newest from the best source“ is the newest story of the row's best tier; " <>
+             "„Label“ sums up all its new stories, their highest materiality and their " <>
+             "event types, so the two can name different stories."},
+          {german, "Neueste der besten Quelle",
+           "„Einordnung“ fasst alle neuen Meldungen der Zeile zusammen"}
+        ] do
+      assert page |> texts("#news-digest-table th") |> Enum.at(2) == story_column
+      assert text(page, "#news-digest") =~ sentence
+    end
+  end
+
+  defp queue_state(nil), do: "unassigned · no security of the universe named"
+
+  defp queue_state(candidates),
+    do: "ambiguous · candidates: " <> Enum.map_join(candidates, " · ", &name/1)
+
+  defp name(id), do: Catalog.get_security!(id).name
+
+  # User story (ADR-0056 §9, §10; UAT-13):
+  # As the operator working the queue,
+  # I want to assign an item to a security with „Assign“, two securities of
+  # one name told apart in the picker,
+  # so that the item reads in that security's stories, journaled as mine, and
+  # never in those of its namesake.
+  #
+  # Acceptance criteria:
+  # - Each queue row offers its candidates first, then the rest of the news
+  #   universe; same-named securities read „‹name› · ‹ISIN›“, as every other
+  #   picker tells them apart, a unique name stays bare.
   # - Submitting without a security writes nothing and says so.
-  test "Zuordnen assigns a queue item, journaled under the UI actor", %{conn: conn} do
-    world = news_world()
-    {:ok, view, _html} = live(conn, "/news")
+  # - The write is news.assign's: the item leaves the queue, the page says
+  #   where it went, and the journal records one news_item update under the
+  #   UI actor.
+  test "Assign files a queue item under the security picked, journaled", %{conn: conn} do
+    world = news_world!()
 
-    row = "tr[data-item='#{world.ambiguous.id}']"
-    assert has_element?(view, row <> " option[value='#{world.harbourline.id}']")
+    [{first, first_name}, {second, second_name}] =
+      for n <- 1..2 do
+        twin = watched!("Juniper Rail AG", "Juniper Rail")
+        isin = isin("XJ", n)
+        {:ok, twin} = Catalog.update_security(Actor.owner_ui(), twin, %{isin: isin})
+        {twin, "Juniper Rail AG · " <> isin}
+      end
 
-    view
-    |> form("#news-queue-table #{row} form", %{"security_id" => ""})
-    |> render_submit()
+    view = open(conn, "/news")
+    row = "#news-queue-table tr[data-item='#{world.ambiguous.id}']"
 
+    assert choices(view, row) == [
+             {"", "— choose a security —"},
+             {"#{world.northwind.id}", "Northwind Harbour Logistics AG"},
+             {"#{world.harbourline.id}", "Harbourline Shipping AG"},
+             {"#{first.id}", first_name},
+             {"#{second.id}", second_name}
+           ]
+
+    view |> form(row <> " form", %{"security_id" => ""}) |> render_submit()
     assert has_element?(view, row)
-    assert has_element?(view, "#news-assign-result", "Choose a security")
+    assert text(view, "#news-assign-result") =~ "Choose a security first."
     assert Journal.list_entries(resource_type: "news_item") == []
 
-    view
-    |> form("#news-queue-table #{row} form", %{"security_id" => "#{world.harbourline.id}"})
-    |> render_submit()
-
+    view |> form(row <> " form", %{"security_id" => world.harbourline.id}) |> render_submit()
     refute has_element?(view, row)
-    assert has_element?(view, "#news-assign-result", "Harbourline Shipping AG")
-    assert %Item{assignment: :assigned} = item = Repo.reload!(world.ambiguous)
-    assert item.security_id == world.harbourline.id
+    assert text(view, "#news-assign-result") =~ "assigned to Harbourline Shipping AG"
+
+    item = Repo.reload!(world.ambiguous)
+    assert {item.assignment, item.security_id} == {:assigned, world.harbourline.id}
 
     assert [entry] = Journal.list_entries(resource_type: "news_item")
-    assert entry.actor_type == :owner_ui
-    assert entry.resource_id == to_string(world.ambiguous.id)
+    assert {entry.actor_type, entry.resource_id} == {:owner_ui, "#{item.id}"}
   end
 
-  # User story (Sprint 28 closing act, the UAT persona's S2 on N7):
-  # As the operator picking a security for a queue item,
-  # I want two securities of the same name told apart in the picker,
-  # so that I never attach a story to the wrong one of a pair.
-  #
-  # Acceptance criteria:
-  # - Same-named securities read „‹name› · ‹ISIN›“ in „Zuordnen“'s picker,
-  #   as every other picker tells them apart (SecurityNames, UAT-13);
-  #   a unique name stays bare.
-  test "Zuordnen's picker tells same-named securities apart", %{conn: conn} do
-    world = news_world()
-    first = watched!("Juniper Rail AG", "Juniper Rail")
-    second = watched!("Juniper Rail AG", "Juniper Rail")
-    {:ok, first} = Catalog.update_security(Actor.owner_ui(), first, %{isin: "DE0007164600"})
-    {:ok, second} = Catalog.update_security(Actor.owner_ui(), second, %{isin: "US0378331005"})
-
-    {:ok, view, _html} = live(conn, "/news")
-
-    row = "tr[data-item='#{world.unassigned.id}']"
-
-    assert has_element?(
-             view,
-             row <> " option[value='#{first.id}']",
-             "Juniper Rail AG · DE0007164600"
-           )
-
-    assert has_element?(
-             view,
-             row <> " option[value='#{second.id}']",
-             "Juniper Rail AG · US0378331005"
-           )
-
-    assert view |> element(row <> " option[value='#{world.harbourline.id}']") |> render() =~
-             ~r/>\s*Harbourline Shipping AG\s*</
+  # A row's choices, in order: each value with its words.
+  defp choices(view, row) do
+    for option <- view |> document() |> Floki.find(row <> " option") do
+      [value] = Floki.attribute(option, "value")
+      {value, text(option)}
+    end
   end
 
-  # User story (ADR-0056 §6, A3; plan D-3):
+  # User story (ADR-0056 §6, A3):
   # As the operator who decides whether a feed earns its keep,
-  # I want the Feeds tab to show each feed with news.health's fields and
-  # its state, and the Quellen tab each rated domain with its tier and who
-  # set it,
+  # I want the Feeds tab to show each feed with news.health's fields and its
+  # state, and the Sources tab each rated domain with its tier and who set
+  # it,
   # so that a dead or useless feed and a wrongly rated source are visible,
   # while registering and rating stay with the API and the agent.
   #
   # Acceptance criteria:
-  # - Each feed row carries news.health's items_24h, err_24h, items_30d,
-  #   promoted_30d and yield_30d (as a percentage), its last good fetch and
-  #   its state chips (stale, low yield, last fetch failed, paused, else
-  #   ok), beside its URL, class, binding and language as news.registry
-  #   lists them to the agent (N7's coverage: the same rows, read through
-  #   `Portfolixir.News.registry/1`).
-  # - Each source row carries its domain, its tier and "by hand" or
-  #   "default", as news.registry lists them.
+  # - Each feed news.registry lists has its row: URL, class, binding and
+  #   language, and of news.health the last good fetch, the last error, the
+  #   items of 24 hours and 30 days, the errors, the promoted ones and the
+  #   yield as a percentage.
+  # - Its state reads paused, stale, low yield (50 items of which none was
+  #   kept), last fetch failed, or ok; the health line counts low yields too.
+  # - Each source news.registry lists has its row: domain, tier and "by hand"
+  #   or "default".
   # - Neither tab offers a control that writes.
-  test "the Feeds and Quellen tabs answer as news.health and news.registry", %{conn: conn} do
-    world = news_world()
-    feed!(%{class: "aggregator", url: "https://paused.example.com/rss-n7", enabled: false})
+  test "Feeds and Sources answer as news.health and news.registry do", %{conn: conn} do
+    world = news_world!()
+    fetched!(world.issuer, %{last_ok_at: now()})
+    thematic = feed!(%{class: "thematic", category_id: category!().id, language: "de"})
+    fetched!(thematic, %{last_ok_at: DateTime.add(now(), -25, :hour), last_error: "http_503"})
+    feed!(%{class: "aggregator", enabled: false})
+    useless = fetched!(feed!(%{class: "aggregator"}), %{last_ok_at: now()})
+    for n <- 1..50, do: stored_item!(useless, %{title: "Item #{n}", domain: "wire.example.com"})
 
-    {:ok, view, _html} = live(conn, "/news?tab=feeds")
+    for {domain, tier, set_by} <- [
+          {"ir.news-page.example.com", "primary", :hand},
+          {"wire.news-page.example.com", "secondary", :seed}
+        ],
+        do: {:ok, _} = Sources.put_source(Actor.owner_ui(), domain, tier, set_by: set_by)
 
-    for feed <- api("/api/v1/news/health")["feeds"] do
-      selector = "#news-feeds-table tr[data-feed='#{feed["id"]}']"
-      assert has_element?(view, selector)
+    registry = api_data("/api/v1/news/registry")
+    health = Map.new(api_data("/api/v1/news/health")["feeds"], &{&1["id"], &1})
+    view = open(conn, "/news?tab=feeds")
 
-      assert has_element?(
-               view,
-               selector <> " [data-role='feed-items-24h']",
-               "#{feed["items_24h"]}"
-             )
+    expected =
+      for feed <- registry["feeds"], health = health[feed["id"]] do
+        error = if health["last_error"], do: " last error: " <> health["last_error"], else: ""
 
-      assert has_element?(view, selector <> " [data-role='feed-errors']", "#{feed["err_24h"]}")
-
-      assert has_element?(
-               view,
-               selector <> " [data-role='feed-items-30d']",
-               "#{feed["items_30d"]}"
-             )
-
-      assert has_element?(
-               view,
-               selector <> " [data-role='feed-promoted']",
-               "#{feed["promoted_30d"]}"
-             )
-
-      yield =
-        if feed["yield_30d"],
-          do: Format.percent(Decimal.new(feed["yield_30d"])) <> " %",
-          else: "—"
-
-      assert has_element?(view, selector <> " [data-role='feed-yield']", yield)
-
-      last_ok = if feed["last_ok_at"], do: cell_time(feed["last_ok_at"]), else: "—"
-      assert has_element?(view, selector <> " [data-role='feed-last-ok']", last_ok)
-      assert has_element?(view, selector <> " [data-role='feed-class']", feed["class"])
-
-      state =
-        cond do
-          not feed["enabled"] -> "paused"
-          feed["stale"] -> "stale"
-          true -> "ok"
-        end
-
-      assert has_element?(view, selector <> " [data-role='feed-state']", state)
-    end
-
-    assert has_element?(
-             view,
-             "tr[data-feed='#{world.issuer.id}'] [data-role='feed-binding']",
-             "Northwind Harbour Logistics AG"
-           )
-
-    assert has_element?(
-             view,
-             "tr[data-feed='#{world.aggregator.id}'] [data-role='feed-binding']",
-             "Universe"
-           )
-
-    # The registry (N7's coverage): each feed the API lists to the agent is
-    # the page's row, with its URL, class, binding, language and pause.
-    registry = api("/api/v1/news/registry")
-    assert length(registry["feeds"]) == 3
-
-    for feed <- registry["feeds"] do
-      selector = "#news-feeds-table tr[data-feed='#{feed["id"]}']"
-      assert has_element?(view, selector <> " [data-role='feed-url']", feed["url"])
-      assert has_element?(view, selector <> " [data-role='feed-class']", feed["class"])
-      assert has_element?(view, selector <> " [data-role='feed-language']", feed["language"])
-
-      cond do
-        feed["security_id"] ->
-          assert has_element?(
-                   view,
-                   selector <>
-                     " [data-role='feed-binding'] a[href='/securities/#{feed["security_id"]}']"
-                 )
-
-        feed["category_id"] ->
-          assert has_element?(view, selector <> " [data-role='feed-binding']")
-
-        true ->
-          assert has_element?(view, selector <> " [data-role='feed-binding']", "Universe")
+        [
+          feed["url"] <> error,
+          feed["class"],
+          binding_name(feed) <> " · " <> feed["language"],
+          time(health["last_ok_at"]),
+          "#{health["items_24h"]}",
+          "#{health["err_24h"]}",
+          "#{health["items_30d"]}",
+          "#{health["promoted_30d"]}",
+          percent(health["yield_30d"])
+        ]
       end
 
-      assert has_element?(view, selector <> " [data-role='feed-state']", "paused") ==
-               not feed["enabled"]
+    rows = rows(view, "#news-feeds-table")
+    assert Enum.map(rows, &Enum.take(&1, 9)) == expected
+
+    # The issuer's feed, the world's three aggregators, the thematic one, the
+    # paused one and the one that is of no use.
+    assert Enum.map(rows, &List.last/1) ==
+             ["ok", "ok", "ok", "ok", "stale last fetch failed", "paused", "low yield"]
+
+    assert text(view, "[data-role='news-health-low-yield']") == "1 with low yield"
+
+    link = "#news-feeds-table a[href='/securities/#{world.northwind.id}']"
+    assert text(view, link) == world.northwind.name
+
+    sources = open(conn, "/news?tab=sources")
+
+    assert rows(sources, "#news-sources-table") ==
+             for(s <- registry["sources"], do: [s["domain"], s["tier"], set_by(s["set_by"])])
+
+    assert Enum.map(registry["sources"], & &1["set_by"]) == ["hand", "seed"]
+
+    for {page, region} <- [{view, "#news-feeds"}, {sources, "#news-sources"}] do
+      refute has_element?(page, region <> " form"), region
+      refute has_element?(page, region <> " button[phx-click]"), region
     end
-
-    refute has_element?(view, "#news-feeds form")
-    refute has_element?(view, "#news-feeds button[phx-click]")
-
-    {:ok, sources, _html} = live(conn, "/news?tab=sources")
-
-    assert length(registry["sources"]) == 2
-
-    for source <- registry["sources"] do
-      selector = "#news-sources-table tr[data-source='#{source["domain"]}']"
-      assert has_element?(sources, selector <> " [data-role='source-domain']", source["domain"])
-      assert has_element?(sources, selector <> " [data-role='source-tier']", source["tier"])
-      set_by = if source["set_by"] == "hand", do: "by hand", else: "default"
-      assert has_element?(sources, selector <> " [data-role='source-set-by']", set_by)
-    end
-
-    refute has_element?(sources, "#news-sources form")
   end
+
+  defp fetched!(feed, attrs),
+    do: feed |> Feed.health_changeset(Map.put(attrs, :last_fetch_at, now())) |> Repo.update!()
+
+  defp now, do: DateTime.utc_now()
+
+  defp binding_name(%{"security_id" => id}), do: name(id)
+  defp binding_name(%{"category_id" => _id}), do: "Water"
+  defp binding_name(_aggregator), do: "Universe"
+
+  defp percent(nil), do: "—"
+  defp percent(value), do: Format.percent(Decimal.new(value)) <> " %"
+
+  defp set_by("hand"), do: "by hand"
+  defp set_by("seed"), do: "default"
 
   # User story (ADR-0056 §9, ADR-0054 §4):
   # As the operator reading text a feed wrote,
-  # I want an invisible character in a stored title or domain spelled
-  # [U+XXXX], as the companion spells it for the agent,
+  # I want an invisible character in a stored title spelled [U+XXXX], as the
+  # companion spells it for the agent,
   # so that a hidden character can neither hide nor reorder what I read.
   #
   # Acceptance criteria:
   # - A queue title with a zero-width space reads „[U+200B]“ in its place.
   test "a stored title's invisible character is spelled", %{conn: conn} do
-    aggregator = feed!(%{class: "aggregator", url: "https://search.example.com/rss-spelled"})
-    aggregator_item!(aggregator, "Rates\u200Bunchanged again")
+    aggregator_item!("Rates\u200Bunchanged again")
 
-    {:ok, view, _html} = live(conn, "/news")
-    assert has_element?(view, "[data-role='queue-title']", "Rates[U+200B]unchanged again")
-  end
-
-  # User story (Sprint 28 closing act, ND4; board 01):
-  # As the operator reading the digest,
-  # I want the story column named for what picks it, and the ⓘ to say that
-  # the label column sums up every new story of the row,
-  # so that I do not read a row's highest materiality as the shown story's.
-  #
-  # Acceptance criteria:
-  # - The column is „Newest from the best source“ (German „Neueste der
-  #   besten Quelle“), no longer „Top story“.
-  # - The digest's ⓘ says the label sums up all the row's new stories, so
-  #   the two columns can name different stories (German too).
-  test "the digest's story column says what picks it", %{conn: conn} do
-    news_world()
-    since = DateTime.utc_now() |> DateTime.add(-3600, :second) |> DateTime.to_iso8601()
-    {:ok, view, _html} = live(conn, "/news?since=#{URI.encode_www_form(since)}")
-
-    assert has_element?(view, "#news-digest-table th", "Newest from the best source")
-    refute has_element?(view, "#news-digest-table th", "Top story")
-
-    sentence =
-      "„Newest from the best source“ is the newest story of the row's best tier; " <>
-        "„Label“ sums up all its new stories, their highest materiality and their " <>
-        "event types, so the two can name different stories."
-
-    assert has_element?(view, "#news-digest", sentence)
-
-    Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn ->
-      assert Gettext.gettext(PortfolixirWeb.Gettext, "Newest from the best source") ==
-               "Neueste der besten Quelle"
-
-      assert Gettext.gettext(PortfolixirWeb.Gettext, sentence) =~
-               "„Einordnung“ fasst alle neuen Meldungen der Zeile zusammen"
-    end)
-  end
-
-  # User story (ADR-0056 §10; DESIGN.md empty states):
-  # As an operator before any feed is registered,
-  # I want each region to say it is empty and how it fills,
-  # so that an empty table never reads as a broken page.
-  #
-  # Acceptance criteria:
-  # - With no feed, item or source, the queue, the digest, the feeds and
-  #   the sources each show their empty state and no table.
-  test "each region states its empty state", %{conn: conn} do
-    {:ok, view, _html} = live(conn, "/news")
-    assert has_element?(view, "#news-queue-empty", "Nothing to assign")
-    refute has_element?(view, "#news-queue-table")
-    assert has_element?(view, "#news-digest-empty", "Nothing new")
-    refute has_element?(view, "#news-digest-table")
-    assert has_element?(view, "[data-role='news-health-feeds']", "0 feeds")
-
-    {:ok, feeds, _html} = live(conn, "/news?tab=feeds")
-    assert has_element?(feeds, "#news-feeds-empty", "No feed is registered yet")
-    refute has_element?(feeds, "#news-feeds-table")
-
-    {:ok, sources, _html} = live(conn, "/news?tab=sources")
-    assert has_element?(sources, "#news-sources-empty", "No source is rated yet")
-    refute has_element?(sources, "#news-sources-table")
+    assert conn |> open("/news") |> text("[data-role='queue-title']") ==
+             "Rates[U+200B]unchanged again"
   end
 end

@@ -6,11 +6,13 @@ defmodule PortfolixirWeb.ApiV1DossierNewsTest do
   #
   # The block is also the fixture dossier-news.json, which the companion's
   # test (news-dossier.test.ts) runs through `callTool` and counts again
-  # (`PortfolixirWeb.CompanionBudget`). Synthetic names and hosts only, every
-  # domain this module's own.
-  use PortfolixirWeb.ConnCase
+  # (`PortfolixirWeb.CompanionBudget`). Synthetic names and hosts only. A
+  # rating locks its domain until the test ends, so every rated domain is this
+  # file's own.
+  use PortfolixirWeb.ConnCase, async: true
 
   import PortfolixirWeb.CompanionBudget, only: [fixture!: 2, tokens: 1]
+  import PortfolixirWeb.ConnCase, only: [api_conn: 0]
 
   alias Portfolixir.Actor
   alias Portfolixir.News.Cluster
@@ -25,15 +27,6 @@ defmodule PortfolixirWeb.ApiV1DossierNewsTest do
   @budget 50
 
   @tag_a <<0xE0041::utf8>>
-
-  setup %{conn: conn} do
-    conn =
-      conn
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("authorization", "Bearer test-api-token")
-
-    %{conn: conn}
-  end
 
   # One story of `security`: an item of an issuer feed (primary) or of an
   # aggregator feed on a domain of this module rated secondary, first seen
@@ -77,8 +70,8 @@ defmodule PortfolixirWeb.ApiV1DossierNewsTest do
     Repo.get!(Cluster, Repo.get!(Item, item.id).cluster_id)
   end
 
-  defp news(conn, security),
-    do: conn |> get("/api/v1/securities/#{security.id}/dossier") |> json_response(200)
+  defp dossier(security),
+    do: api_conn() |> get("/api/v1/securities/#{security.id}/dossier") |> json_response(200)
 
   # User story (ADR-0056 §9, "securities.dossier gains a news block"):
   # As the operating agent starting a research run from the dossier,
@@ -100,7 +93,7 @@ defmodule PortfolixirWeb.ApiV1DossierNewsTest do
   # - With a title of 160 tag characters, the block holds 50 tokens on the
   #   companion's text (ids at their widest), and it is the fixture the
   #   companion's test measures.
-  test "the dossier carries the news block within its budget", %{conn: conn} do
+  test "the dossier carries the news block within its budget" do
     security = NewsFixtures.security!("Dossier News AG")
     hostile = String.pad_trailing("Profit warning ", 160, @tag_a)
 
@@ -111,7 +104,7 @@ defmodule PortfolixirWeb.ApiV1DossierNewsTest do
     NewsFixtures.label!(wire.id, materiality: 3)
     NewsFixtures.label!(issuer.id, materiality: 1)
 
-    data = news(conn, security)["data"]
+    data = dossier(security)["data"]
     block = data["news"]
 
     assert data["parts"]["news"] =~ "portfolixir.news.list"
@@ -131,7 +124,7 @@ defmodule PortfolixirWeb.ApiV1DossierNewsTest do
 
     quiet = NewsFixtures.security!("Dossier Quiet AG")
 
-    assert news(conn, quiet)["data"]["news"] == %{
+    assert dossier(quiet)["data"]["news"] == %{
              "count_7d" => 0,
              "primary_7d" => 0,
              "max_materiality" => nil,
