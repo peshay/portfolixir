@@ -131,6 +131,8 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
   # - The 26th could take the history as well, so nothing is chosen, and
   #   "Continue to preview" waits.
   # - A search narrowed to the 26th lists and chooses it.
+  # - What the step chose for a narrow search it lets go when the next one is
+  #   cut; the operator's own pick stays through both.
   test "step 1 says that a search over the cap is cut, and chooses nothing from it", ctx do
     for i <- 11..34, do: security!("Meridian Global Note #{i}", currency: "USD")
 
@@ -165,6 +167,22 @@ defmodule PortfolixirWeb.SecuritiesMergeLiveTest do
     assert merge_targets(view) == ["#{last.id}"]
     refute has_element?(view, "#security-merge-dialog [data-role='merge-cut']")
     assert has_element?(view, "#merge-target-#{last.id}[checked]")
+
+    search(view, "Meridian Global Equity")
+    assert has_element?(view, "#merge-target-#{ctx.target.id}[checked]")
+    search(view, "Meridian")
+    assert has_element?(view, "#security-merge-dialog [data-role='merge-cut']")
+    refute has_element?(view, "#security-merge-dialog input[type='radio'][checked]")
+    assert has_element?(view, "#security-merge-dialog [data-role='merge-continue'][disabled]")
+
+    view
+    |> element("#security-merge-dialog [data-role='merge-target-form']")
+    |> render_change(%{merge: %{target_id: ctx.target.id}})
+
+    for query <- ["Meridian Global Equity", "Meridian"] do
+      search(view, query)
+      assert has_element?(view, "#merge-target-#{ctx.target.id}[checked]")
+    end
   end
 
   # User story:

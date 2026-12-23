@@ -12,7 +12,9 @@ defmodule PortfolixirWeb.Securities.MergeDialog do
   as raw" while the source has quotes — is disabled and names each reason;
   the rest the preview checks. The only legal candidate is chosen. Where
   more securities match than the step lists, it says so (UX-DR26) and
-  chooses none: the only legal one listed need not be the only one.
+  chooses none: the only legal one listed need not be the only one. A target
+  the operator picked stays through a further search that lists it; one the
+  step chose does not, it is chosen again or not at all.
 
   **Step 2** is the preview of exactly that pair, and so of exactly one plan
   digest (`Portfolixir.Lifecycle.preview_security_merge/2`); its anatomy is
@@ -61,7 +63,7 @@ defmodule PortfolixirWeb.Securities.MergeDialog do
      socket
      |> LiveEventGuard.attach()
      |> assign(source: nil, step: :target, query: "", candidates: [], cut: false)
-     |> assign(target_id: nil, max_candidates: @max_candidates)
+     |> assign(target_id: nil, picked: false, max_candidates: @max_candidates)
      |> assign(target: nil, totals: %{})
      |> assign(preview: nil, refused: nil, reverse: nil, stale: nil, problem: nil)
      |> assign(choices: blank_choices(), field_error: nil, applying: false)}
@@ -93,6 +95,7 @@ defmodule PortfolixirWeb.Securities.MergeDialog do
       candidates: [],
       cut: false,
       target_id: nil,
+      picked: false,
       preview: nil,
       refused: nil,
       reverse: nil,
@@ -298,7 +301,7 @@ defmodule PortfolixirWeb.Securities.MergeDialog do
     with %{"target_id" => raw} <- LiveParam.map(params),
          {:ok, id} <- LiveParam.fetch_id(raw),
          %{reasons: []} <- Enum.find(socket.assigns.candidates, &(&1.security.id == id)) do
-      {:noreply, assign(socket, :target_id, id)}
+      {:noreply, assign(socket, target_id: id, picked: true)}
     else
       _ -> {:noreply, socket}
     end
@@ -333,7 +336,7 @@ defmodule PortfolixirWeb.Securities.MergeDialog do
         {:noreply,
          socket
          |> start(new_source)
-         |> assign(query: query, target_id: source.id, step: :preview)
+         |> assign(query: query, target_id: source.id, picked: true, step: :preview)
          |> load_preview()}
 
       nil ->
@@ -381,7 +384,7 @@ defmodule PortfolixirWeb.Securities.MergeDialog do
   # -- step 1: the candidates ----------------------------------------------------
 
   defp search(socket, "") do
-    assign(socket, query: "", candidates: [], cut: false, target_id: nil)
+    assign(socket, query: "", candidates: [], cut: false, target_id: nil, picked: false)
   end
 
   defp search(socket, query) do
@@ -408,9 +411,13 @@ defmodule PortfolixirWeb.Securities.MergeDialog do
 
     legal = Enum.filter(candidates, &(&1.reasons == []))
 
+    kept? =
+      socket.assigns.picked and
+        Enum.any?(legal, &(&1.security.id == socket.assigns.target_id))
+
     target_id =
       cond do
-        Enum.any?(legal, &(&1.security.id == socket.assigns.target_id)) ->
+        kept? ->
           socket.assigns.target_id
 
         over == [] and match?([_], legal) ->
@@ -424,7 +431,8 @@ defmodule PortfolixirWeb.Securities.MergeDialog do
       query: query,
       candidates: candidates,
       cut: over != [],
-      target_id: target_id
+      target_id: target_id,
+      picked: kept?
     )
   end
 
