@@ -17,7 +17,8 @@ defmodule Portfolixir.Invariants.NoExternalFontHostTest do
   # - a `<link>` whose `href` names another origin, or a script that sets an
   #   element's `href` or `src` to one;
   # - a known web-font host's name;
-  # and in a script file, which links to nothing, any address elsewhere.
+  # and in a script file or a stylesheet, which link to nothing, any quoted
+  # address elsewhere.
   #
   # Runs in the test job: it reads files and needs no browser.
 
@@ -27,8 +28,10 @@ defmodule Portfolixir.Invariants.NoExternalFontHostTest do
     cdn.jsdelivr.net unpkg.com cdnjs.cloudflare.com
   )
 
-  # A CSS url() or @import target, quoted or not; `logo_url(…)` is a function.
-  @css_url ~r/(?:(?<![\w.:])url\(\s*\\?["']?|@import\s+["'])([^"')\s]+)/
+  # A CSS url() or @import target, quoted or not, in any case and as tight as a
+  # minifier writes it; `logo_url(…)` is a function and `new URL(…)` a script's
+  # own object.
+  @css_url ~r/(?:(?<![\w.]|new )url\(\s*\\?["']?|@import\s*["'])([^"')\s]+)/i
   # A font a script loads, its source not `url(/…)` in quotes.
   @font_face ~r/\bFontFace\s*\((?!\s*["'`][^"'`]*["'`]\s*,\s*(["'`])url\(\s*\\?["']?\/(?!\/))/
   # A <link …> tag's href, and an address a script gives an element.
@@ -75,6 +78,7 @@ defmodule Portfolixir.Invariants.NoExternalFontHostTest do
     assert violations("layout.ex", own_font) == []
     assert violations("layout.ex", ~s|<img src={logo_url("https://example.test/a.png")} />|) == []
     assert violations("layout.ex", ~s|<a href="https://example.test/docs">Docs</a>|) == []
+    assert violations("layout.ex", ~s|new URL("https://example.test/docs").host|) == []
 
     refused = [
       {"app.css", ~s|@font-face { src: url(https://example.test/inter.woff2); }|},
@@ -88,7 +92,13 @@ defmodule Portfolixir.Invariants.NoExternalFontHostTest do
       {"theme.js", ~s|new FontFace("Inter", "url(https://example.test/inter.woff2)").load();|},
       {"layout.ex", ~s|new FontFace("Inter", "url('//example.test/inter.woff2')").load();|},
       {"layout.ex", ~s|new FontFace("Inter", source).load();|},
+      {"app.css", ~s|@font-face{font-family:Inter;src:url(https://example.test/inter.woff2)}|},
+      {"app.css", ~s|.a{background:url("//example.test/a.png")}|},
+      {"app.css", ~s|.a{background:URL(https://example.test/a.png)}|},
+      {"app.css", ~s|@import"https://example.test/fonts.css";|},
+      {"app.css", ~s|.a { background: image-set("https://example.test/a.png" 1x); }|},
       {"layout.ex", ~s|<b style="background: url(https://example.test/a.png)"></b>|},
+      {"layout.ex", ~s|<b style="background:url(https://example.test/a.png)"></b>|},
       {"layout.ex", ~s|<style>@import "https://example.test/fonts.css";</style>|},
       {"layout.ex", ~s|link.href = "https://example.test/inter.css";|},
       {"layout.ex", ~s|link.setAttribute("href", "//example.test/inter.css");|},
@@ -103,7 +113,11 @@ defmodule Portfolixir.Invariants.NoExternalFontHostTest do
 
   defp violations(file, source) do
     patterns = [@css_url, @link_href, @set_address]
-    patterns = if String.ends_with?(file, ".js"), do: [@quoted_address | patterns], else: patterns
+
+    patterns =
+      if String.ends_with?(file, [".js", ".css"]),
+        do: [@quoted_address | patterns],
+        else: patterns
 
     addresses =
       for pattern <- patterns,
