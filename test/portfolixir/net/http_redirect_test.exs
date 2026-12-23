@@ -8,17 +8,38 @@ defmodule Portfolixir.Net.HttpRedirectTest do
 
   alias Portfolixir.Net.Http
 
-  defp recording_plug(test_pid, answer) do
+  @start "https://a.example.com/start"
+
+  # What a request carries beside the client's credentials.
+  @kept ~w(accept accept-encoding host user-agent)
+
+  # An upstream that sends the path of each request through `chain`, a map of
+  # path to `Location`, and answers "final" to a path the map does not hold.
+  # Each hop is reported with its headers.
+  defp upstream(chain) do
+    test_pid = self()
+
     fn conn ->
-      send(test_pid, {:hop, conn.scheme, conn.host, conn.request_path, conn.req_headers})
-      answer.(conn)
+      url = %URI{scheme: "#{conn.scheme}", host: conn.host, port: conn.port}
+      send(test_pid, {:hop, URI.to_string(%{url | path: conn.request_path}), conn.req_headers})
+
+      case Map.fetch(chain, conn.request_path) do
+        {:ok, location} ->
+          conn |> Plug.Conn.put_resp_header("location", location) |> Plug.Conn.send_resp(302, "")
+
+        :error ->
+          Plug.Conn.send_resp(conn, 200, "final")
+      end
     end
   end
 
-  defp redirect(conn, location) do
-    conn
-    |> Plug.Conn.put_resp_header("location", location)
-    |> Plug.Conn.send_resp(302, "")
+  # The `{url, headers}` of each hop the upstream answered, in order.
+  defp hops do
+    receive do
+      {:hop, url, headers} -> [{url, headers} | hops()]
+    after
+      0 -> []
+    end
   end
 
   # User story:
@@ -31,70 +52,37 @@ defmodule Portfolixir.Net.HttpRedirectTest do
   #
   # Acceptance criteria:
   # - A redirect to a host outside the client's allow-list, to a non-public
-  #   address or to plain http makes no second request and is an error value.
+  #   address, an allowed name's included, or to plain http makes no second
+  #   request and is an error value.
   # - A redirect to an allowed public https host is followed.
   # - A relative Location is resolved against the current hop.
   test "follows a redirect only to a target the policy allows" do
-    test_pid = self()
+    req =
+      Http.new(max_bytes: 1_000, allowed_hosts: ["a.example.com", "b.example.com", ".test"])
 
-    req = Http.new(max_bytes: 1_000, allowed_hosts: ["a.example.com", "b.example.com"])
-
-    answer = fn target ->
-      recording_plug(test_pid, fn conn ->
-        case conn.request_path do
-          "/start" -> redirect(conn, target)
-          _ -> Plug.Conn.send_resp(conn, 200, "final")
-        end
-      end)
-    end
-
-    assert {:ok, %Req.Response{status: 200, body: "final"}} =
-             Http.get(req,
-               url: "https://a.example.com/start",
-               plug: answer.("https://b.example.com/final")
-             )
-
-    assert_received {:hop, _, "a.example.com", "/start", _}
-    assert_received {:hop, _, "b.example.com", "/final", _}
-
-    assert {:ok, %Req.Response{status: 200}} =
-             Http.get(req, url: "https://a.example.com/start", plug: answer.("/relative"))
-
-    assert_received {:hop, _, "a.example.com", "/start", _}
-    assert_received {:hop, _, "a.example.com", "/relative", _}
-
-    for {target, reason} <- [
-          {"https://evil.example.org/final", :host_not_allowed},
-          {"http://a.example.com/final", :scheme},
-          {"https://10.0.0.5/final", :host_not_allowed},
-          {"https://user:pw@b.example.com/final", :userinfo}
+    for {location, answer} <- [
+          {"https://b.example.com/final", {:followed, "https://b.example.com/final"}},
+          {"/relative", {:followed, "https://a.example.com/relative"}},
+          {"https://evil.example.org/final", {:refused, :host_not_allowed}},
+          {"http://a.example.com/final", {:refused, :scheme}},
+          {"https://10.0.0.5/final", {:refused, :host_not_allowed}},
+          {"https://user:pw@b.example.com/final", {:refused, :userinfo}},
+          # The resolver answers a private address for this name.
+          {"https://internal.test/final", {:refused, :private_address}}
         ] do
-      assert {:error, {:url_not_allowed, ^reason}} =
-               Http.get(req, url: "https://a.example.com/start", plug: answer.(target)),
-             target
+      result = Http.get(req, url: @start, plug: upstream(%{"/start" => location}))
+      requested = Enum.map(hops(), &elem(&1, 0))
 
-      assert_received {:hop, _, "a.example.com", "/start", _}
-      refute_received {:hop, _, _, _, _}
+      case answer do
+        {:followed, target} ->
+          assert {:ok, %Req.Response{status: 200, body: "final"}} = result
+          assert requested == [@start, target], location
+
+        {:refused, reason} ->
+          assert result == {:error, {:url_not_allowed, reason}}, location
+          assert requested == [@start], location
+      end
     end
-  end
-
-  test "refuses a redirect to an allowed name that resolves to a non-public address" do
-    test_pid = self()
-    req = Http.new(max_bytes: 1_000, allowed_hosts: [".test"])
-
-    plug =
-      recording_plug(test_pid, fn conn ->
-        case conn.request_path do
-          "/start" -> redirect(conn, "https://internal.test/final")
-          _ -> Plug.Conn.send_resp(conn, 200, "final")
-        end
-      end)
-
-    assert {:error, {:url_not_allowed, :private_address}} =
-             Http.get(req, url: "https://public.test/start", plug: plug)
-
-    assert_received {:hop, _, "public.test", "/start", _}
-    refute_received {:hop, _, _, _, _}
   end
 
   # User story:
@@ -106,30 +94,26 @@ defmodule Portfolixir.Net.HttpRedirectTest do
   # - A chain longer than the cap is {:error, :too_many_redirects}.
   # - The first request goes only to a host on the client's allow-list.
   test "caps the hops and refuses a first request outside the allow-list" do
-    test_pid = self()
     req = Http.new(max_bytes: 1_000, allowed_hosts: ["a.example.com"])
+    loop = upstream(%{"/start" => "/start"})
 
-    loop = recording_plug(test_pid, &redirect(&1, "https://a.example.com/loop"))
+    assert Http.get(req, url: @start, plug: loop) == {:error, :too_many_redirects}
+    assert length(hops()) == 4
 
-    assert {:error, :too_many_redirects} =
-             Http.get(req, url: "https://a.example.com/loop", plug: loop)
-
-    hops = collect_hops()
-    assert length(hops) == 4
-
-    assert {:error, {:url_not_allowed, :host_not_allowed}} =
-             Http.get(req, url: "https://evil.example.org/x", plug: loop)
-
-    assert {:error, {:url_not_allowed, :scheme}} =
-             Http.get(req, url: "http://a.example.com/x", plug: loop)
-
-    refute_received {:hop, _, _, _, _}
+    for {url, reason} <- [
+          {"https://evil.example.org/x", :host_not_allowed},
+          {"http://a.example.com/x", :scheme}
+        ] do
+      assert Http.get(req, url: url, plug: loop) == {:error, {:url_not_allowed, reason}}, url
+      assert hops() == [], url
+    end
   end
 
-  # User story:
+  # User story (its last two criteria: the closing act's mutation re-run,
+  # F27):
   # As an operator who configured a provider API key,
   # I want every header that could carry a credential dropped the moment a
-  # redirect changes the host,
+  # redirect changes the origin,
   # so that my key is only ever sent to the provider it belongs to.
   #
   # Acceptance criteria:
@@ -137,148 +121,51 @@ defmodule Portfolixir.Net.HttpRedirectTest do
   # - After a host change only the user agent and accept headers survive:
   #   authorization, cookies and any client-specific key header are gone, and
   #   they stay gone if a later hop returns to the first host.
-  test "drops credential-bearing headers on a host change and never restores them" do
-    test_pid = self()
+  # - A hop to another port of the same host is a hop to another origin.
+  # - A credential handed to Req as the `auth` option rather than as a header
+  #   is not rebuilt for another origin.
+  test "a credential reaches only the hops before the first change of origin" do
+    agent = {"user-agent", "portfolixir-test"}
+    bearer = {"authorization", "Bearer synthetic"}
+    keys = [bearer, {"cookie", "session=synthetic"}, {"x-synthetic-api-key", "synthetic-key"}]
 
-    req =
-      Http.new(
-        max_bytes: 1_000,
-        allowed_hosts: ["a.example.com", "b.example.com"],
-        headers: [
-          {"user-agent", "portfolixir-test"},
-          {"authorization", "Bearer synthetic"},
-          {"x-synthetic-api-key", "synthetic-key"},
-          {"cookie", "session=synthetic"}
-        ]
-      )
+    for {name, headers, options, chain, hops} <- [
+          {"another host and back", keys, [],
+           %{
+             "/start" => "/same-host",
+             "/same-host" => "https://b.example.com/other",
+             "/other" => "https://a.example.com/back"
+           },
+           [
+             {@start, keys},
+             {"https://a.example.com/same-host", keys},
+             {"https://b.example.com/other", []},
+             {"https://a.example.com/back", []}
+           ]},
+          {"another port of the same host", keys, [],
+           %{"/start" => "https://a.example.com:8443/other"},
+           [{@start, keys}, {"https://a.example.com:8443/other", []}]},
+          {"Req's auth option", [], [auth: {:bearer, "synthetic"}],
+           %{"/start" => "https://b.example.com/other"},
+           [{@start, [bearer]}, {"https://b.example.com/other", []}]}
+        ] do
+      req =
+        Http.new(
+          max_bytes: 1_000,
+          allowed_hosts: ["a.example.com", "b.example.com"],
+          headers: [agent | headers]
+        )
 
-    plug =
-      recording_plug(test_pid, fn conn ->
-        case {conn.host, conn.request_path} do
-          {"a.example.com", "/start"} -> redirect(conn, "/same-host")
-          {"a.example.com", "/same-host"} -> redirect(conn, "https://b.example.com/other")
-          {"b.example.com", "/other"} -> redirect(conn, "https://a.example.com/back")
-          _ -> Plug.Conn.send_resp(conn, 200, "final")
+      assert {:ok, %Req.Response{status: 200}} =
+               Http.get(req, [url: @start, plug: upstream(chain)] ++ options)
+
+      carried =
+        for {url, headers} <- hops() do
+          assert agent in headers, name
+          {url, headers |> Enum.reject(&(elem(&1, 0) in @kept)) |> Enum.sort()}
         end
-      end)
 
-    assert {:ok, %Req.Response{status: 200}} =
-             Http.get(req, url: "https://a.example.com/start", plug: plug)
-
-    [start, same_host, other, back] = collect_hops()
-
-    for {_, _, _, _, headers} <- [start, same_host] do
-      assert {"authorization", "Bearer synthetic"} in headers
-      assert {"x-synthetic-api-key", "synthetic-key"} in headers
-      assert {"cookie", "session=synthetic"} in headers
-    end
-
-    for {_, _, _, _, headers} <- [other, back] do
-      names = Enum.map(headers, &elem(&1, 0))
-      refute "authorization" in names
-      refute "x-synthetic-api-key" in names
-      refute "cookie" in names
-      assert {"user-agent", "portfolixir-test"} in headers
-    end
-  end
-
-  # User story (the closing act's mutation re-run, F27):
-  # As an operator who configured a provider API key,
-  # I want a hop that keeps the host but changes the port treated as a hop to
-  # another origin,
-  # so that my key only ever reaches the service it belongs to.
-  #
-  # Acceptance criteria:
-  # - A hop from the default https port to another port of the same host
-  #   drops authorization, cookies and any client-specific key header, and
-  #   keeps the user agent.
-  test "a port change alone drops the credential-bearing headers" do
-    test_pid = self()
-
-    req =
-      Http.new(
-        max_bytes: 1_000,
-        allowed_hosts: ["a.example.com"],
-        headers: [
-          {"user-agent", "portfolixir-test"},
-          {"authorization", "Bearer synthetic"},
-          {"x-synthetic-api-key", "synthetic-key"},
-          {"cookie", "session=synthetic"}
-        ]
-      )
-
-    plug = fn conn ->
-      send(test_pid, {:hop, conn.port, conn.req_headers})
-
-      case conn.request_path do
-        "/start" -> redirect(conn, "https://a.example.com:8443/other")
-        _ -> Plug.Conn.send_resp(conn, 200, "final")
-      end
-    end
-
-    assert {:ok, %Req.Response{status: 200}} =
-             Http.get(req, url: "https://a.example.com/start", plug: plug)
-
-    assert_received {:hop, 443, start}
-    assert {"authorization", "Bearer synthetic"} in start
-
-    assert_received {:hop, 8443, other}
-    names = Enum.map(other, &elem(&1, 0))
-    refute "authorization" in names
-    refute "x-synthetic-api-key" in names
-    refute "cookie" in names
-    assert {"user-agent", "portfolixir-test"} in other
-  end
-
-  # User story (the closing act's mutation re-run, F27):
-  # As an operator whose client hands its credential to Req as the `auth`
-  # option rather than as a header,
-  # I want that option dropped on a hop to another origin too,
-  # so that the credential is not rebuilt for the other host.
-  #
-  # Acceptance criteria:
-  # - The first hop carries the authorization Req builds from `auth`; the hop
-  #   to another host carries none.
-  test "drops Req's auth option on a hop to another origin" do
-    test_pid = self()
-    req = Http.new(max_bytes: 1_000, allowed_hosts: ["a.example.com", "b.example.com"])
-
-    plug =
-      recording_plug(test_pid, fn conn ->
-        case {conn.host, conn.request_path} do
-          {"a.example.com", "/start"} -> redirect(conn, "https://b.example.com/other")
-          _ -> Plug.Conn.send_resp(conn, 200, "final")
-        end
-      end)
-
-    assert {:ok, %Req.Response{status: 200}} =
-             Http.get(req,
-               url: "https://a.example.com/start",
-               auth: {:bearer, "synthetic-token"},
-               plug: plug
-             )
-
-    [{_, _, "a.example.com", _, start}, {_, _, "b.example.com", _, other}] = collect_hops()
-    assert {"authorization", "Bearer synthetic-token"} in start
-    refute "authorization" in Enum.map(other, &elem(&1, 0))
-  end
-
-  test "the whole chain runs under one deadline" do
-    req = Http.new(max_bytes: 1_000, allowed_hosts: ["a.example.com"], deadline_ms: 100)
-
-    plug = fn conn ->
-      Process.sleep(40)
-      redirect(conn, "https://a.example.com/next-#{System.unique_integer([:positive])}")
-    end
-
-    assert {:error, :deadline} = Http.get(req, url: "https://a.example.com/start", plug: plug)
-  end
-
-  defp collect_hops(acc \\ []) do
-    receive do
-      {:hop, _, _, _, _} = hop -> collect_hops([hop | acc])
-    after
-      0 -> Enum.reverse(acc)
+      assert carried == hops, name
     end
   end
 end

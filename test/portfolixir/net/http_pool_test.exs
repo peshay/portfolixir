@@ -81,7 +81,7 @@ defmodule Portfolixir.Net.HttpPoolTest do
   # - A request to an IPv6-literal host carries inet6 in its connection
   #   options, next to the pool's connect timeout; the pool sets no idle
   #   time of its own (#1116).
-  # - A request to a host name carries no inet6.
+  # - A request to a host name carries no inet6, and the same timeout.
   test "a request to an IPv6-literal host keeps IPv6 in its pool options" do
     test = self()
 
@@ -109,6 +109,7 @@ defmodule Portfolixir.Net.HttpPoolTest do
 
     assert_receive {:finch, "upstream.test", named}
     assert get_in(named, [:conn_opts, :transport_opts, :inet6]) == nil
+    assert get_in(named, [:conn_opts, :transport_opts, :timeout]) == 5_000
   end
 
   # -- a loopback HTTP/1.1 server ------------------------------------------

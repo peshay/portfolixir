@@ -11,10 +11,11 @@ defmodule Portfolixir.Input.TextTest do
   alias Portfolixir.Input.Text
   alias Portfolixir.InvisibleText
 
-  defp changeset(attrs, opts) do
+  defp errors(value, opts) do
     {%{}, %{name: :string}}
-    |> cast(attrs, [:name])
+    |> cast(%{"name" => value}, [:name])
     |> Text.validate(:name, opts)
+    |> Map.fetch!(:errors)
   end
 
   # One character by its code point: the source file carries no invisible
@@ -29,75 +30,139 @@ defmodule Portfolixir.Input.TextTest do
   #
   # Acceptance criteria:
   # - A single-line value refuses NUL, every other C0 and C1 control
-  #   character and DEL; a multi-line value keeps tab, line feed and carriage
-  #   return.
+  #   character and DEL, and keeps the characters beside them; a multi-line
+  #   value keeps tab, line feed and carriage return.
+  # - A single-line value refuses Unicode's line separator (U+2028) and
+  #   paragraph separator (U+2029) too, a line break by any other name; a
+  #   multi-line value keeps them (ADR-0054 §4: a single-line field is one
+  #   line; Sprint 28's closing act, NL4).
   # - The length bound counts code points, the unit of a varchar column, so a
   #   name of many combining marks is measured the way the database does.
   # - A value that is not valid UTF-8 is refused.
-  test "control characters and invalid UTF-8 are refused, line breaks only where text is multi-line" do
-    assert changeset(%{"name" => "Café Growth ETF"}, max: 255).valid?
+  # - A value refused twice over names its length (security review
+  #   2026-10-12, H55).
+  # - check/2 and a changeset give the same verdict.
+  test "a value is stored or refused for one named reason" do
+    # Three code points, one grapheme.
+    combined = "e" <> c(0x0301) <> c(0x0301)
+    assert String.length(combined) == 1
+
+    notes = "line one\nline two\r\n\tindented"
+    one_line = "must not contain control characters or line breaks"
+    many_lines = "must not contain control characters other than tabs and line breaks"
+    encoding = "must be valid UTF-8 text"
+    too_long = "should be at most %{count} character(s)"
+
+    invisible =
+      "must not contain invisible characters (%{characters}); retype the text without them"
+
+    for {opts, answer, message, values} <- [
+          {[], :ok, nil, ["", "Café Growth ETF", String.duplicate("a", 256)]},
+          {[], {:error, :control_characters}, one_line,
+           ["a\u0000b", "a\u0007b", "a\nb", "a\tb", "a\u007Fb", "a\u0085b", notes] ++
+             ["line one\u2028line two", "line one\u2029line two"]},
+          {[], {:error, :invalid_encoding}, encoding, [<<0xFF>>, <<"ab", 0xFE, "cd">>]},
+          {[], {:error, :invisible_characters}, invisible, ["Zero" <> c(0x200B) <> "width"]},
+          {[multiline: true], :ok, nil, [notes, "line one\u2028line two\u2029"]},
+          {[multiline: true], {:error, :control_characters}, many_lines,
+           ["a\u0000b", "a\u0007b", "a\u001Bb", "a\u007Fb", "a\u0085b"]},
+          {[multiline: true], {:error, :invalid_encoding}, encoding, [<<0xFF>>]},
+          {[multiline: true], {:error, :invisible_characters}, invisible,
+           [c(0x202E) <> "right to left"]},
+          {[max: 5], :ok, nil,
+           [String.duplicate("é", 5), String.duplicate("𝔘", 5), combined <> "ab"]},
+          {[max: 5], {:error, :too_long}, too_long,
+           [String.duplicate("é", 6), String.duplicate("𝔘", 6), combined <> combined, notes] ++
+             ["Zero" <> c(0x200B) <> "width", "abcde\n"]},
+          {[max: 5], {:error, :control_characters}, one_line, ["a\u0000b"]},
+          {[max: 5], {:error, :invalid_encoding}, encoding, [<<0xFF>>]},
+          {[multiline: true, max: 5], :ok, nil, ["a\nb"]},
+          {[multiline: true, max: 5], {:error, :too_long}, too_long, [notes, "abcd\n\n"]},
+          {[max: 255], :ok, nil,
+           [
+             String.duplicate("a", 255),
+             String.duplicate("€", 255),
+             String.duplicate(combined, 85)
+           ]},
+          {[max: 255], {:error, :too_long}, too_long,
+           [String.duplicate("a", 256), String.duplicate("€", 256)] ++
+             [String.duplicate(combined, 100)]}
+        ],
+        value <- values do
+      name = "#{inspect(value)} #{inspect(opts)}"
+      assert Text.check(value, opts) == answer, name
+
+      assert Enum.map(errors(value, opts), fn {:name, {text, _}} -> text end) ==
+               List.wrap(message),
+             name
+    end
+  end
+
+  test "every control character is refused, line breaks and tabs only on one line" do
+    one_line = [max: 255]
+    several = [multiline: true]
+    refused = {:error, :control_characters}
+
+    # What a changeset accepts, and what check/2 answers.
+    verdict = fn text, opts -> {errors(text, opts) == [], Text.check(text, opts)} end
 
     for code_point <- Enum.concat(0x00..0x1F, 0x7F..0x9F), text = "a" <> c(code_point) <> "b" do
       name = inspect(text)
-      refute changeset(%{"name" => text}, max: 255).valid?, "accepted #{name} on one line"
+      assert verdict.(text, one_line) == {false, refused}, "#{name} on one line"
 
-      assert changeset(%{"name" => text}, multiline: true).valid? == code_point in ~c"\t\n\r",
+      assert verdict.(text, several) ==
+               if(code_point in ~c"\t\n\r", do: {true, :ok}, else: {false, refused}),
              "#{name} in text of several lines"
     end
 
     # Their neighbours are a space, a tilde and a no-break space.
     for code_point <- [0x20, 0x7E, 0xA0], text = "a" <> c(code_point) <> "b" do
-      assert changeset(%{"name" => text}, max: 255).valid?, inspect(text)
+      assert verdict.(text, one_line) == {true, :ok}, inspect(text)
     end
-
-    assert changeset(%{"name" => "line one\nline two\r\n\tindented"}, multiline: true).valid?
-    refute changeset(%{"name" => <<0xFF>>}, max: 255).valid?
-    refute changeset(%{"name" => <<0xFF>>}, multiline: true).valid?
   end
 
-  # --- closing act, NL4 begin ---
-
-  # User story (ADR-0054 §4: a single-line field is one line; Sprint 28's
-  # closing act, NL4):
-  # As the operator reading a name, a title or a headline,
-  # I want a single-line value to hold no line break of any kind,
-  # so that a stored value never breaks where I cannot see why.
+  # User story (security review 2026-10-12, H55):
+  # As the operator or agent sending text to any writer,
+  # I want an over-long value refused by its size before it is scanned,
+  # so that one large field costs a bounded amount of work and memory.
   #
   # Acceptance criteria:
-  # - A single-line value refuses Unicode's line separator (U+2028) and
-  #   paragraph separator (U+2029) as control characters or line breaks.
-  # - A multi-line value keeps them, as it keeps a line feed.
-  test "a single-line value refuses the Unicode line and paragraph separators" do
-    for separator <- ["\u2028", "\u2029"] do
-      value = "line one" <> separator <> "line two"
-      assert Text.check(value, max: 255) == {:error, :control_characters}
-
-      assert [name: {"must not contain control characters or line breaks", _}] =
-               changeset(%{"name" => value}, max: 255).errors
-
-      assert Text.check(value, multiline: true) == :ok
+  # - A value of more bytes than its bound can hold is refused at once; one
+  #   of fewer after a walk that builds no list, within a small heap.
+  # - The walk counts code points, and a byte that starts none as one.
+  test "an over-long value is refused within a small heap" do
+    for {value, count} <- [
+          {"", 0},
+          {"e" <> c(0x0301) <> "€𝔘", 4},
+          {<<0xC3>>, 1},
+          {<<"a", 0xF0, 0x9F>>, 3},
+          {<<"ab", 0xFE, "cd">>, 5}
+        ] do
+      assert Text.codepoint_length(value) == count, inspect(value)
     end
+
+    # Eight million code points of three bytes each.
+    value = String.duplicate("€", 8_000_000)
+    test_pid = self()
+
+    {pid, ref} =
+      spawn_monitor(fn ->
+        Process.flag(:max_heap_size, %{size: 2_000_000, kill: true, error_logger: false})
+
+        for opts <- [[max: 255], [multiline: true, max: 7_000_000]],
+            do: send(test_pid, {:answer, Text.check(value, opts)})
+      end)
+
+    assert_receive {:DOWN, ^ref, :process, ^pid, reason}, 5_000
+    assert reason == :normal, "the check was killed: #{inspect(reason)}"
+    assert_received {:answer, {:error, :too_long}}
+    assert_received {:answer, {:error, :too_long}}
   end
 
-  # --- closing act, NL4 end ---
-
-  test "the length bound counts code points, not graphemes" do
-    # One grapheme, three code points.
-    combined = "é́"
-    assert String.length(combined) == 1
-
-    assert changeset(%{"name" => String.duplicate("a", 255)}, max: 255).valid?
-    refute changeset(%{"name" => String.duplicate("a", 256)}, max: 255).valid?
-    refute changeset(%{"name" => String.duplicate(combined, 100)}, max: 255).valid?
-  end
-
-  test "check/2 returns the same verdict for a value outside a changeset" do
-    assert Text.check("Depot A", max: 255) == :ok
-    assert Text.check("Depot\u0000A", max: 255) == {:error, :control_characters}
-    assert Text.check(String.duplicate("a", 256), max: 255) == {:error, :too_long}
-    assert Text.check(<<0xFF>>, max: 255) == {:error, :invalid_encoding}
-  end
-
+  # User story (E25 S4, G24):
+  # As an agent storing attributes of its own on a security,
+  # I want every key and every text of them judged, however deep it stands,
+  # so that no part the database cannot store fails the whole write.
   test "check_map/2 judges every key and text value of a free-form map at any depth" do
     assert Text.check_map(%{"sector" => "Tech", "rank" => 3, "listed" => true, "gone" => nil}) ==
              :ok
@@ -134,8 +199,8 @@ defmodule Portfolixir.Input.TextTest do
   # see.
   #
   # Acceptance criteria:
-  # - Without options a value is one-line text: a line break is refused as
-  #   a control character or line break.
+  # - Without options a changeset's value is one-line text: a line break is
+  #   refused as a control character or line break.
   # - An invisible-character refusal names at most five distinct characters
   #   by code point, then an ellipsis.
   # - A free-form map's refusal says what is wrong: a key that is not text,
@@ -151,7 +216,7 @@ defmodule Portfolixir.Input.TextTest do
     assert [name: {"must not contain control characters or line breaks", _}] = plain.errors
 
     six = Enum.map_join([0x200B, 0x00AD, 0x2060, 0xFEFF, 0x200F, 0x2066], "x", &c/1)
-    [name: {_message, keys}] = changeset(%{"name" => six}, max: 255).errors
+    [name: {_message, keys}] = errors(six, max: 255)
     assert keys[:characters] == "U+200B, U+00AD, U+2060, U+FEFF, U+200F, …"
 
     map_error = fn attributes ->
@@ -194,124 +259,56 @@ defmodule Portfolixir.Input.TextTest do
   # - The rule is part of the one text rule every writer meets: check/2,
   #   validate/3 and the free-form map check all refuse it.
   test "invisible characters are refused, named by code point; one variation selector passes" do
-    refused = [
-      "zero" <> c(0x200B) <> "width",
-      "soft" <> c(0x00AD) <> "hyphen",
-      "joined" <> c(0x200D) <> "word",
-      "non" <> c(0x200C) <> "joiner",
-      "word" <> c(0x2060) <> "joiner",
-      c(0xFEFF) <> "bom",
-      "arabic " <> c(0x061C) <> " mark",
-      "rtl" <> c(0x200F) <> "mark",
-      "embed" <> c(0x202E) <> "txet",
-      "isolate" <> c(0x2066) <> "x" <> c(0x2069),
-      "mongolian" <> c(0x180E) <> "vowel",
-      "annot" <> c(0xFFF9) <> "ation",
-      "tag " <> c(0xE0001) <> c(0xE0041) <> c(0xE007F),
-      "shorthand" <> c(0x1BCA0),
-      "music" <> c(0x1D173),
-      "selectors" <> c(0xFE00) <> c(0xFE01),
-      "supplement" <> c(0xE0100) <> c(0xE0101) <> c(0xE0102)
-    ]
-
-    for text <- refused do
-      assert Text.check(text, multiline: true) == {:error, :invisible_characters},
-             "accepted #{inspect(text, binaries: :as_binaries)}"
-
-      refute changeset(%{"name" => text}, max: 255).valid?
+    for {code_points, named} <- [
+          {[0x200B], "U+200B"},
+          {[0x00AD], "U+00AD"},
+          {[0x200D], "U+200D"},
+          {[0x200C], "U+200C"},
+          {[0x2060], "U+2060"},
+          {[0xFEFF], "U+FEFF"},
+          {[0x061C], "U+061C"},
+          {[0x200F], "U+200F"},
+          {[0x202E], "U+202E"},
+          {[0x2066, 0x2069], "U+2066, U+2069"},
+          {[0x180E], "U+180E"},
+          {[0xFFF9], "U+FFF9"},
+          {[0xE0001, 0xE0041, 0xE007F], "U+E0001, U+E0041, U+E007F"},
+          {[0x1BCA0], "U+1BCA0"},
+          {[0x1D173], "U+1D173"},
+          {[0xFE00, 0xFE01], "U+FE00, U+FE01"},
+          {[0xE0100, 0xE0101, 0xE0102], "U+E0100, U+E0101, U+E0102"},
+          # Each character once, in the order found.
+          {[0x200B, 0x200B, 0x00AD], "U+200B, U+00AD"}
+        ] do
+      text = "word" <> Enum.map_join(code_points, &c/1) <> "word"
+      assert Text.check(text, multiline: true) == {:error, :invisible_characters}, named
+      assert [name: {_message, keys}] = errors(text, max: 255)
+      assert keys[:characters] == named
+      assert keys[:validation] == :text, named
+      assert Text.check_map(%{"sector" => text}) == {:error, :invisible_characters}, named
+      assert Text.check_map(%{text => "Tech"}) == {:error, :invisible_characters}, named
     end
 
-    visible = [
-      "heart " <> c(0x2764) <> c(0xFE0F),
-      "Gr" <> c(0xFC) <> c(0xDF) <> "e, " <> c(0x682A) <> c(0x5F0F) <> ", " <> c(0x05E2),
-      "tab\tand\nline"
-    ]
-
-    for text <- visible do
-      assert Text.check(text, multiline: true) == :ok, inspect(text)
-    end
-
-    text = "a" <> c(0x200B) <> "b" <> c(0x200B) <> "c" <> c(0x00AD) <> "d"
-    assert %{errors: [name: {message, keys}]} = changeset(%{"name" => text}, max: 255)
-
-    assert message ==
-             "must not contain invisible characters (%{characters}); retype the text without them"
-
-    assert keys[:characters] == "U+200B, U+00AD"
-    assert keys[:validation] == :text
-
-    assert Text.check_map(%{"sector" => "Tech" <> c(0x200B)}) == {:error, :invisible_characters}
-
-    assert Text.check_map(%{("k" <> c(0x200B) <> "ey") => "Tech"}) ==
-             {:error, :invisible_characters}
-  end
-
-  # User story (E25 S7 review round, S7E-3):
-  # As an operator who writes an emoji into a note or a name,
-  # I want an emoji built from several pictographs joined by a zero-width
-  # joiner — a person at a laptop, a family, the rainbow flag — to be stored,
-  # so that the refusal of invisible characters takes only what renders as
-  # nothing, not a joiner I see as one glyph.
-  #
-  # Acceptance criteria:
-  # - U+200D passes where it joins two pictographs: the character before it is
-  #   a pictograph (a skin tone included) or a VS16 right after one, and the
-  #   character after it is a pictograph. Anywhere else it is refused.
-  # - The tag characters stay refused, so the three subdivision flags
-  #   (England, Scotland, Wales) are refused with them; so is the zero-width
-  #   non-joiner U+200C, a Persian word's included.
-  # - The count and the escape agree with the rule (shared fixture).
-  test "a zero-width joiner between two pictographs is an emoji, and passes" do
-    passing = [
-      c(0x1F469) <> c(0x200D) <> c(0x1F4BB),
-      c(0x1F468) <> c(0x200D) <> c(0x1F469) <> c(0x200D) <> c(0x1F467),
-      c(0x1F3F3) <> c(0xFE0F) <> c(0x200D) <> c(0x1F308),
-      c(0x1F469) <> c(0x1F3FD) <> c(0x200D) <> c(0x1F4BB),
-      c(0x2764) <> c(0xFE0F) <> c(0x200D) <> c(0x1F525),
-      c(0x1F937) <> c(0x200D) <> c(0x2640) <> c(0xFE0F)
-    ]
-
-    for text <- passing do
-      assert Text.check("Note " <> text, multiline: true) == :ok, inspect(text)
-      assert Text.invisible_count(text) == 0
-      assert Text.escape_invisible(text) == text
-      assert changeset(%{"name" => text}, max: 255).valid?
-    end
-
-    refused = [
-      {"a" <> c(0x200D) <> "b", 1},
-      {c(0x1F468) <> c(0x200D) <> "x", 1},
-      {"x" <> c(0x200D) <> c(0x1F468), 1},
-      {c(0x200D) <> c(0x1F468), 1},
-      {c(0x1F468) <> c(0x200D), 1},
-      {c(0x1F468) <> c(0x200D) <> c(0x200D) <> c(0x1F4BB), 2},
-      # H12: a VS16 after a Latin letter has no base to vary, so it counts too.
-      {"x" <> c(0xFE0F) <> c(0x200D) <> c(0x1F468), 2},
-      {c(0x1F3F4) <>
-         c(0xE0067) <>
-         c(0xE0062) <>
-         c(0xE0073) <>
-         c(0xE0063) <>
-         c(0xE0074) <>
-         c(0xE007F), 6},
-      {c(0x0645) <> c(0x06CC) <> c(0x200C) <> c(0x062E) <> c(0x0648), 1}
-    ]
-
-    for {text, count} <- refused do
-      assert Text.check(text, multiline: true) == {:error, :invisible_characters},
-             "accepted #{inspect(text, binaries: :as_binaries)}"
-
-      assert Text.invisible_count(text) == count, inspect(text)
+    for visible <- [
+          "heart " <> c(0x2764) <> c(0xFE0F),
+          "Gr" <> c(0xFC) <> c(0xDF) <> "e, " <> c(0x682A) <> c(0x5F0F) <> ", " <> c(0x05E2),
+          "tab\tand\nline"
+        ] do
+      assert Text.check(visible, multiline: true) == :ok, inspect(visible)
     end
   end
 
-  # User story (E25 S7, G20; pick G12.2 = B, board 12-e25-new-marks):
+  # User story (E25 S7, G20; pick G12.2 = B, board 12-e25-new-marks; the
+  # emoji of the review round, S7E-3):
   # As the operator reading a record stored before the refusal existed,
   # I want the characters I cannot see counted and spelled out,
   # so that the screen can say how many there are and show where, the way the
   # MCP companion spells them for the agent.
   #
   # Acceptance criteria:
+  # - A zero-width joiner is refused unless it joins two pictographs, the
+  #   emoji I see as one glyph: a person at a laptop, a family, the rainbow
+  #   flag.
   # - invisible_count/1 counts every refused code point (each selector of a
   #   run, never a single one).
   # - escape_invisible/1 replaces each by "[U+XXXX]" (upper-case hex, at
@@ -352,13 +349,7 @@ defmodule Portfolixir.Input.TextTest do
   end
 
   test "invisible characters are counted and escaped the way the companion escapes them" do
-    assert Text.invisible_count("clean text") == 0
-    assert Text.invisible_count("a" <> c(0x200B) <> "b" <> c(0x200B)) == 2
-    assert Text.invisible_count("heart " <> c(0x2764) <> c(0xFE0F)) == 0
-    assert Text.invisible_count("x" <> c(0xFE00) <> c(0xFE01) <> c(0xFE02)) == 3
     assert Text.invisible_count(nil) == 0
-
-    assert Text.escape_invisible("tag " <> c(0xE0041)) == "tag [U+E0041]"
 
     cases = InvisibleText.cases()
     assert length(cases) >= 10

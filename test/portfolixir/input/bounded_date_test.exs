@@ -10,12 +10,6 @@ defmodule Portfolixir.Input.BoundedDateTest do
 
   alias Portfolixir.Input.BoundedDate
 
-  defp changeset(attrs) do
-    {%{}, %{on: :date, until: :date}}
-    |> cast(attrs, [:on, :until])
-    |> BoundedDate.validate([:on, :until])
-  end
-
   # User story:
   # As an operator or agent writing a dated record,
   # I want every date the product stores to be a plain calendar date inside a
@@ -25,36 +19,45 @@ defmodule Portfolixir.Input.BoundedDateTest do
   # Acceptance criteria:
   # - An ISO date string or a `Date` inside the range is accepted unchanged.
   # - A date outside the range, a date given as a map or a date-time, and a
-  #   non-ISO string are field errors.
+  #   non-ISO string are field errors; the error names the accepted range.
   # - The range's first and last day are accepted.
-  test "only an ISO date or a Date inside the bounded years passes" do
-    assert changeset(%{"on" => "2024-02-29"}).valid?
-    assert get_change(changeset(%{"on" => "2024-02-29"}), :on) == ~D[2024-02-29]
-    assert changeset(%{on: ~D[2024-02-29]}).valid?
-    assert changeset(%{"on" => Date.to_iso8601(BoundedDate.earliest())}).valid?
-    assert changeset(%{"on" => Date.to_iso8601(BoundedDate.latest())}).valid?
-
-    for refused <- [
-          Date.add(BoundedDate.earliest(), -1),
-          Date.add(BoundedDate.latest(), 1),
-          Date.new!(-1, 1, 1),
-          %{"year" => 2024, "month" => 1, "day" => 1},
-          %{"year" => 6_000_000, "month" => 1, "day" => 1},
-          "2024-01-01T00:00:00Z",
-          ~N[2024-01-01 00:00:00],
-          "20240101",
-          "0001-01-01"
-        ] do
-      changeset = changeset(%{"on" => refused})
-      refute changeset.valid?, "accepted #{inspect(refused)}"
-      assert Keyword.has_key?(changeset.errors, :on)
+  # - An absent or blank date is left to validate_required.
+  test "a changeset takes only an ISO date or a Date inside the bounded years" do
+    on = fn attrs ->
+      {%{}, %{on: :date, until: :date}}
+      |> cast(attrs, [:on, :until])
+      |> BoundedDate.validate([:on, :until])
     end
-  end
 
-  test "an absent or blank date is left to validate_required" do
-    assert changeset(%{}).valid?
-    assert changeset(%{"on" => nil}).valid?
-    assert changeset(%{"on" => ""}).valid?
+    for {given, stored} <- [
+          {"2024-02-29", ~D[2024-02-29]},
+          {~D[2024-02-29], ~D[2024-02-29]},
+          {"1900-01-01", ~D[1900-01-01]},
+          {"2999-12-31", ~D[2999-12-31]},
+          {nil, nil},
+          {"", nil}
+        ] do
+      changeset = on.(%{"on" => given})
+      assert {changeset.errors, get_change(changeset, :on)} == {[], stored}, inspect(given)
+    end
+
+    assert on.(%{}).valid?
+
+    range = "must be a date between 1900-01-01 and 2999-12-31"
+
+    for {given, message} <- [
+          {~D[1899-12-31], range},
+          {~D[3000-01-01], range},
+          {Date.new!(-1, 1, 1), range},
+          {"0001-01-01", range},
+          {%{"year" => 2024, "month" => 1, "day" => 1}, range},
+          {%{"year" => 6_000_000, "month" => 1, "day" => 1}, range},
+          {"2024-01-01T00:00:00Z", range},
+          {~N[2024-01-01 00:00:00], range},
+          {"20240101", "is invalid"}
+        ] do
+      assert [on: {^message, _keys}] = on.(%{"on" => given}).errors, inspect(given)
+    end
   end
 
   test "parse/1 applies the same rule to a date that does not travel in a changeset" do
@@ -65,11 +68,5 @@ defmodule Portfolixir.Input.BoundedDateTest do
     assert BoundedDate.parse(%{"year" => 2024, "month" => 1, "day" => 1}) == {:error, :invalid}
     assert BoundedDate.parse("not a date") == {:error, :invalid}
     assert BoundedDate.parse(nil) == {:error, :invalid}
-  end
-
-  test "the refusal names the accepted range" do
-    [on: {message, _}] = changeset(%{"on" => "1800-01-01"}).errors
-    assert message =~ Date.to_iso8601(BoundedDate.earliest())
-    assert message =~ Date.to_iso8601(BoundedDate.latest())
   end
 end

@@ -12,49 +12,14 @@ defmodule Portfolixir.Net.CallerRequestOptionsTest do
   # Every name and answer is synthetic.
   use ExUnit.Case, async: false
 
-  alias Portfolixir.Catalog.LogoLookup.CompaniesLogo
-  alias Portfolixir.Catalog.LogoLookup.Wikipedia
-  alias Portfolixir.Catalog.LogoStore
-  alias Portfolixir.Catalog.QuoteSync.Yahoo
-  alias Portfolixir.Catalog.Security
-  alias Portfolixir.Catalog.SecuritySearch.CoinGecko
-  alias Portfolixir.Catalog.SecuritySearch.PortfolioPerformance
+  import Portfolixir.StubPlug, only: [recorded: 1, requests: 0]
+
   alias Portfolixir.Fx.RateSync.Ecb
+  alias Portfolixir.Net.AdapterCalls
+  alias Portfolixir.Net.TestPlug
 
-  defp calls do
-    [
-      {"Yahoo quotes",
-       &Yahoo.fetch(%Security{ticker_symbol: "SYN", provider: "portfolio_performance"}, req: &1)},
-      {"ECB daily rates", &Ecb.fetch(req: &1)},
-      {"ECB rate history", &Ecb.fetch_history(req: &1)},
-      {"CoinGecko image (the logo lookup's crypto path)",
-       &CoinGecko.fetch_image_url("synthetic-coin", req: &1)},
-      # The security search was left out of #1356 (Sprint 30 closing act,
-      # security lens, finding 3).
-      {"Portfolio Performance search", &PortfolioPerformance.search("synthetic", req: &1)},
-      {"Wikipedia summary", &Wikipedia.lookup("Synthetic", req: &1)},
-      {"Wikipedia search", &Wikipedia.search_logo("Synthetic", req: &1)},
-      {"companieslogo page", &CompaniesLogo.fetch_image_url("Synthetic Corp", req: &1)},
-      {"logo download",
-       &LogoStore.download_and_store(
-         %Security{id: 1, name: "Synthetic Corp"},
-         "https://upload.wikimedia.org/synthetic.png",
-         :wikipedia,
-         req: &1,
-         storage_dir: System.tmp_dir!()
-       )}
-    ]
-  end
-
-  # A stub that reports every request it answers to the test process.
-  defp stub do
-    test_pid = self()
-
-    fn conn ->
-      send(test_pid, {:stub_request, conn.host, Plug.Conn.get_req_header(conn, "x-caller")})
-      Plug.Conn.send_resp(conn, 404, "")
-    end
-  end
+  # A test's transport: it reports every request and answers 404.
+  defp stub, do: recorded(&Plug.Conn.send_resp(&1, 404, ""))
 
   # The call is refused: it raises ArgumentError naming the option, or an
   # adapter that turns its own exceptions into a value answers an error.
@@ -69,7 +34,7 @@ defmodule Portfolixir.Net.CallerRequestOptionsTest do
       end
 
     assert result == :raised or match?({:error, _}, result), "#{name}: #{inspect(result)}"
-    refute_received {:stub_request, _host, _header}, "#{name} sent a request"
+    assert requests() == [], "#{name} sent a request"
   end
 
   # User story (#1356):
@@ -85,31 +50,24 @@ defmodule Portfolixir.Net.CallerRequestOptionsTest do
   #   refused too, and no request is made.
   # - With it, a test's plug alone still answers the adapter's request.
   test "every adapter refuses a caller's request options and sends no request" do
-    for {name, call} <- calls() do
-      assert_refused(name, call,
-        plug: stub(),
-        base_url: "https://elsewhere.test",
-        headers: [{"x-caller", "synthetic"}]
-      )
+    header = [headers: [{"x-caller", "synthetic"}]]
 
-      assert_refused(name, call, headers: [{"x-caller", "synthetic"}])
+    for {name, call} <- AdapterCalls.all(),
+        options <- [stub() ++ [base_url: "https://elsewhere.test"] ++ header, header] do
+      assert_refused(name, call, options)
     end
   end
 
   test "a caller's plug is refused unless the configuration allows a test's" do
-    previous = Application.get_env(:portfolixir, Portfolixir.Net.TestPlug)
-    Application.put_env(:portfolixir, Portfolixir.Net.TestPlug, allow: false)
+    allowed = Application.fetch_env!(:portfolixir, TestPlug)
+    on_exit(fn -> Application.put_env(:portfolixir, TestPlug, allowed) end)
 
-    try do
-      for {name, call} <- calls(), do: assert_refused(name, call, plug: stub())
-    after
-      if previous,
-        do: Application.put_env(:portfolixir, Portfolixir.Net.TestPlug, previous),
-        else: Application.delete_env(:portfolixir, Portfolixir.Net.TestPlug)
-    end
+    Application.put_env(:portfolixir, TestPlug, allow: false)
+    for {name, call} <- AdapterCalls.all(), do: assert_refused(name, call, stub())
 
     # Allowed, as the test configuration has it: the plug answers.
-    assert {:error, _} = Ecb.fetch(req: [plug: stub()])
-    assert_received {:stub_request, "www.ecb.europa.eu", []}
+    Application.put_env(:portfolixir, TestPlug, allowed)
+    assert {:error, _} = Ecb.fetch(req: stub())
+    assert [{"www.ecb.europa.eu", _path}] = requests()
   end
 end

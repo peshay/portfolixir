@@ -4,6 +4,8 @@ defmodule Portfolixir.Net.HttpTest do
   # the whole request — so a slow or oversized upstream costs at most the cap.
   use ExUnit.Case, async: true
 
+  import Portfolixir.StubPlug, only: [recorded: 1, requests: 0]
+
   alias Portfolixir.Net.Http
 
   @hosts ["upstream.test"]
@@ -16,48 +18,38 @@ defmodule Portfolixir.Net.HttpTest do
   #
   # Acceptance criteria:
   # - A body under the cap arrives intact and is still JSON-decoded.
-  # - A body over the cap is cut and reported as an error, not a response.
-  # - A Content-Length over the cap is refused before the body is read.
-  test "cuts a streamed body at the cap and keeps small bodies intact" do
+  # - A body over the cap is cut and reported as an error naming both sizes,
+  #   not a response.
+  # - A Content-Length over the cap is refused before the body is read; one
+  #   that is not a number is ignored.
+  test "a body arrives whole up to the byte cap and is refused past it" do
     req = Http.new(max_bytes: 100, allowed_hosts: @hosts)
+    at_cap = String.duplicate("a", 100)
+    json = [{"content-type", "application/json"}]
 
-    assert {:ok, %Req.Response{status: 200, body: body}} =
-             Http.get(req,
-               url: @url,
-               plug: fn conn -> Plug.Conn.send_resp(conn, 200, String.duplicate("a", 50)) end
-             )
+    for {name, headers, body, answer} <- [
+          {"at the cap", [], at_cap, {:ok, at_cap}},
+          {"JSON", json, ~s({"a": 1}), {:ok, %{"a" => 1}}},
+          {"a declared length that is no number", [{"content-length", "not-a-number"}], "ok",
+           {:ok, "ok"}},
+          {"a byte over the cap", [], at_cap <> "a", {:error, 101}},
+          {"a declared length over the cap", [{"content-length", "5000"}], "ok", {:error, 5000}}
+        ] do
+      plug = fn conn ->
+        conn |> Plug.Conn.merge_resp_headers(headers) |> Plug.Conn.send_resp(200, body)
+      end
 
-    assert body == String.duplicate("a", 50)
+      answered =
+        case Http.get(req, url: @url, plug: plug) do
+          {:ok, %Req.Response{status: 200, body: body}} -> {:ok, body}
+          {:error, %Http.BodyTooLarge{limit: 100, size: size}} -> {:error, size}
+        end
 
-    assert {:error, %Http.BodyTooLarge{limit: 100}} =
-             Http.get(req,
-               url: @url,
-               plug: fn conn -> Plug.Conn.send_resp(conn, 200, String.duplicate("a", 500)) end
-             )
-  end
-
-  test "still decodes JSON under the cap" do
-    req = Http.new(max_bytes: 1_000, allowed_hosts: @hosts)
-
-    plug = fn conn ->
-      conn
-      |> Plug.Conn.put_resp_content_type("application/json")
-      |> Plug.Conn.send_resp(200, ~s({"a": 1}))
+      assert answered == answer, name
     end
 
-    assert {:ok, %Req.Response{body: %{"a" => 1}}} = Http.get(req, url: @url, plug: plug)
-  end
-
-  test "refuses a declared Content-Length over the cap before reading" do
-    req = Http.new(max_bytes: 100, allowed_hosts: @hosts)
-
-    plug = fn conn ->
-      conn
-      |> Plug.Conn.put_resp_header("content-length", "5000")
-      |> Plug.Conn.send_resp(200, String.duplicate("a", 10))
-    end
-
-    assert {:error, %Http.BodyTooLarge{}} = Http.get(req, url: @url, plug: plug)
+    assert Exception.message(%Http.BodyTooLarge{limit: 10, size: 20}) ==
+             "upstream body of 20 bytes exceeds the 10-byte cap"
   end
 
   # User story:
@@ -68,27 +60,42 @@ defmodule Portfolixir.Net.HttpTest do
   #
   # Acceptance criteria:
   # - A request that does not finish inside the deadline returns {:error, :deadline}.
-  # - The Req carries a connect timeout.
-  test "gives up at the deadline" do
-    req = Http.new(max_bytes: 100, allowed_hosts: @hosts, deadline_ms: 50)
-
-    plug = fn conn ->
-      Process.sleep(500)
-      Plug.Conn.send_resp(conn, 200, "late")
+  # - A redirect chain runs under one deadline, not one per hop.
+  test "one deadline bounds a hung request and a whole redirect chain" do
+    hung = fn conn ->
+      Process.sleep(:infinity)
+      conn
     end
 
-    assert {:error, :deadline} = Http.get(req, url: @url, plug: plug)
+    # Two hops of 40 ms pass a deadline of 100 ms, the four of the hop cap do not.
+    chain = fn conn ->
+      Process.sleep(40)
+      conn |> Plug.Conn.put_resp_header("location", "/next") |> Plug.Conn.send_resp(302, "")
+    end
+
+    for {name, deadline_ms, plug} <- [
+          {"a hung request", 50, hung},
+          {"a slow chain", 100, chain}
+        ] do
+      req = Http.new(max_bytes: 100, allowed_hosts: @hosts, deadline_ms: deadline_ms)
+      assert Http.get(req, url: @url, plug: plug) == {:error, :deadline}, name
+    end
   end
 
-  # The pool keeps Finch's idle connections (#1116): Finch 0.24.0 closes a
-  # connection a request failed on, which the pool's zero idle time did
-  # before (http_pool_test.exs pins it through the real transport).
-  test "carries a connect timeout, a pool that keeps idle connections, and retries off" do
+  # User story:
+  # As an operator whose sync runs on a schedule,
+  # I want a request its provider refused sent once,
+  # so that an upstream in trouble is not asked again within the same tick.
+  #
+  # Acceptance criteria:
+  # - An answered 503, which Req by itself would ask again, is the response
+  #   after one request.
+  test "an answered 503 is requested once" do
     req = Http.new(max_bytes: 100, allowed_hosts: @hosts)
+    answer = recorded(&Plug.Conn.send_resp(&1, 503, ""))
 
-    assert get_in(req.options, [:finch, :conn_opts, :transport_opts, :timeout]) == 5_000
-    refute Keyword.has_key?(req.options[:finch], :conn_max_idle_time)
-    assert req.options[:retry] == false
+    assert {:ok, %Req.Response{status: 503}} = Http.get(req, [url: @url] ++ answer)
+    assert requests() == [{"upstream.test", "/x"}]
   end
 
   # User story:
@@ -98,25 +105,12 @@ defmodule Portfolixir.Net.HttpTest do
   #
   # Acceptance criteria:
   # - An exception or an exit inside the request is {:error, term}.
-  # - A Content-Length that is not a number is ignored; the streamed cap still applies.
-  # - The cap error names both sizes.
-  test "returns adapter failures as values and ignores a malformed Content-Length" do
+  test "adapter failures are values" do
     req = Http.new(max_bytes: 100, allowed_hosts: @hosts)
 
     assert {:error, %RuntimeError{message: "boom"}} =
              Http.get(req, url: @url, plug: fn _conn -> raise "boom" end)
 
     assert {:error, {:exit, :boom}} = Http.get(req, url: @url, plug: fn _conn -> exit(:boom) end)
-
-    plug = fn conn ->
-      conn
-      |> Plug.Conn.put_resp_header("content-length", "not-a-number")
-      |> Plug.Conn.send_resp(200, "ok")
-    end
-
-    assert {:ok, %Req.Response{body: "ok"}} = Http.get(req, url: @url, plug: plug)
-
-    assert Exception.message(%Http.BodyTooLarge{limit: 10, size: 20}) ==
-             "upstream body of 20 bytes exceeds the 10-byte cap"
   end
 end

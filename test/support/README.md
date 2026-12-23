@@ -30,6 +30,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | **API** | | |
 | `api_conn/0,1,2`, `api_data/1,2`, `api_errors/1,2`, `api_request/2,3` | `PortfolixirWeb.ConnCase` | A `conn` as an API client sends it, the `data` of a read, the `errors` of a refused one, the answer to a write. |
 | `recorded/1`, `requests/0`, `send_json/2,3`, `send_as/3,4` | `Portfolixir.StubPlug` | An outside host's answers for an adapter's `req:` option, and the requests it got. |
+| `all/0` | `Portfolixir.Net.AdapterCalls` | Every request an outbound adapter makes, as a call that takes request options. |
 | `start!/1` | `PortfolixirWeb.TestListener` | A real HTTP listener that stops with the test. |
 | `resolve/1` | `Portfolixir.Net.FakeResolver` | The name resolver of the test configuration: a `.test` name says which address it has. |
 | **World** | | |

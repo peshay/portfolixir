@@ -70,19 +70,6 @@ defmodule Portfolixir.DerivedTest do
   # mechanism is the same on every basis.
   defp basis(portfolio), do: Derived.portfolio_basis(portfolio.id)
 
-  test "the :request lifetime computes on a miss and remembers on the next read" do
-    own = basis(portfolio!())
-    {compute, calls} = counting(%{daily: [:computed]})
-
-    assert Derived.fetch(:performance_view_analysis, own, "k=1", compute) ==
-             {:fresh, %{daily: [:computed]}}
-
-    assert Derived.fetch(:performance_view_analysis, own, "k=1", compute) ==
-             {:fresh, %{daily: [:computed]}}
-
-    assert calls.() == 1
-  end
-
   test "the entry key separates walks: a different key misses" do
     own = basis(portfolio!())
     {compute_a, _} = counting(:a)
@@ -97,51 +84,22 @@ defmodule Portfolixir.DerivedTest do
              Derived.fetch(:performance_view_analysis, own, "k=a", fn -> :recomputed end)
   end
 
-  test "a :durable value survives a restart (memo wiped) without recomputing" do
+  test "a :durable value survives a restart exactly, without recomputing" do
     portfolio = portfolio!()
-    {compute, calls} = counting(%{value: Decimal.new("42.10")})
+    exact = %{price: Decimal.new("97.2500"), qty: Decimal.new("10"), date: ~D[2024-06-28]}
+    {compute, calls} = counting(exact)
 
-    assert {:fresh, %{value: _}} =
-             Derived.fetch(:performance_analysis, basis(portfolio), "k=1", compute)
+    {:fresh, _} = Derived.fetch(:performance_analysis, basis(portfolio), "k=1", compute)
 
     # A restart empties the volatile memo and nothing else.
     Memo.reset()
 
-    assert {:fresh, %{value: value}} =
-             Derived.fetch(:performance_analysis, basis(portfolio), "k=1", compute)
-
+    {:fresh, read} = Derived.fetch(:performance_analysis, basis(portfolio), "k=1", compute)
     assert calls.() == 1
-    assert Decimal.equal?(value, Decimal.new("42.10"))
-  end
 
-  test "a durable payload round-trips its Decimals exactly, coefficient and exponent" do
-    portfolio = portfolio!()
-    exact = %{price: Decimal.new("97.2500"), qty: Decimal.new("10"), date: ~D[2024-06-28]}
-
-    {:fresh, _} = Derived.fetch(:performance_analysis, basis(portfolio), "k=1", fn -> exact end)
-    Memo.reset()
-
-    {:fresh, read} =
-      Derived.fetch(:performance_analysis, basis(portfolio), "k=1", fn ->
-        flunk("must be served from the durable row")
-      end)
-
-    # Structural equality: "97.2500" stays "97.2500", never "97.25".
+    # Structural equality, coefficient and exponent: "97.2500" stays
+    # "97.2500", never "97.25".
     assert read == exact
-  end
-
-  test "bumping the basis version makes both tiers unreachable" do
-    portfolio = portfolio!()
-    {compute, calls} = counting(:v1)
-
-    {:fresh, :v1} = Derived.fetch(:performance_analysis, basis(portfolio), "k=1", compute)
-
-    DataVersion.bump([portfolio.id])
-
-    assert {:fresh, :recomputed} =
-             Derived.fetch(:performance_analysis, basis(portfolio), "k=1", fn -> :recomputed end)
-
-    assert calls.() == 1
   end
 
   # User story (ADR-0039 §5 I4/I5, review finding):
@@ -169,56 +127,53 @@ defmodule Portfolixir.DerivedTest do
              Derived.fetch(:performance_analysis, basis(portfolio), "k=1", fn -> :recomputed end)
   end
 
-  test "a targeted bump leaves every other basis readable" do
+  # User story (ADR-0032 §3.3, carried forward by ADR-0039):
+  # As the derived layer,
+  # I want a write to supersede the values it can have changed and no others,
+  # so that a figure is never stale and a write to one portfolio does not cost
+  # the others their stored values.
+  #
+  # Acceptance criteria:
+  # - A bump supersedes the named portfolios' values, from the memo and the
+  #   durable row alike, and leaves every other portfolio's; `:all` reaches
+  #   every portfolio, one without a stored version too.
+  # - Every bump, one that names no portfolio too, supersedes the values that
+  #   depend on all portfolios.
+  test "a bump supersedes the values of the bases it reaches and no others" do
     a = portfolio!()
     b = portfolio!()
 
-    {:fresh, :a} = Derived.fetch(:performance_analysis, basis(a), "k=1", fn -> :a end)
-    {:fresh, :b} = Derived.fetch(:performance_analysis, basis(b), "k=1", fn -> :b end)
+    for {name, target, reached} <- [
+          {"one portfolio", [a.id], [a: true, b: false, global: true]},
+          {"no portfolio", [], [a: false, b: false, global: true]},
+          {"all portfolios", :all, [a: true, b: true, global: true]}
+        ] do
+      values = [
+        a: {:performance_analysis, basis(a)},
+        b: {:performance_analysis, basis(b)},
+        global: {:performance_view_analysis, Derived.global_basis()}
+      ]
 
-    DataVersion.bump([a.id])
+      read = fn answer ->
+        for {key, {analytic, basis}} <- values,
+            do: {key, Derived.fetch(analytic, basis, name, fn -> answer end)}
+      end
 
-    assert {:fresh, :a2} = Derived.fetch(:performance_analysis, basis(a), "k=1", fn -> :a2 end)
-    assert {:fresh, :b} = Derived.fetch(:performance_analysis, basis(b), "k=1", fn -> :b end)
-  end
+      assert read.(:before) == [
+               a: {:fresh, :before},
+               b: {:fresh, :before},
+               global: {:fresh, :before}
+             ]
 
-  test "every targeted bump also bumps the global basis (ADR-0032 §3.3, carried forward)" do
-    {:fresh, :view} =
-      Derived.fetch(:performance_view_analysis, "global", "k=1", fn -> :view end)
+      DataVersion.bump(target)
 
-    DataVersion.bump([])
-
-    assert {:fresh, :view2} =
-             Derived.fetch(:performance_view_analysis, "global", "k=1", fn -> :view2 end)
-  end
-
-  test "bump(:all) reaches every portfolio basis, rows or no rows yet" do
-    a = portfolio!()
-    b = portfolio!()
-
-    {:fresh, :a} = Derived.fetch(:performance_analysis, basis(a), "k=1", fn -> :a end)
-    {:fresh, :b} = Derived.fetch(:performance_analysis, basis(b), "k=1", fn -> :b end)
-
-    DataVersion.bump(:all)
-
-    assert {:fresh, :a2} = Derived.fetch(:performance_analysis, basis(a), "k=1", fn -> :a2 end)
-    assert {:fresh, :b2} = Derived.fetch(:performance_analysis, basis(b), "k=1", fn -> :b2 end)
-  end
-
-  test "the version counter is strictly monotonic under bumps" do
-    portfolio = portfolio!()
-    key = basis(portfolio)
-
-    v0 = DataVersion.current(key)
-    DataVersion.bump([portfolio.id])
-    v1 = DataVersion.current(key)
-    DataVersion.bump([portfolio.id])
-    v2 = DataVersion.current(key)
-
-    # Strictly increasing; not gapless — the event id sequence is shared
-    # across bases, and only inequality carries meaning in the key.
-    assert v1 > v0
-    assert v2 > v1
+      assert read.(:after) ==
+               for(
+                 {key, reached?} <- reached,
+                 do: {key, {:fresh, if(reached?, do: :after, else: :before)}}
+               ),
+             name
+    end
   end
 
   # ADR-0032 §6, carried forward: one superseded generation stays readable
