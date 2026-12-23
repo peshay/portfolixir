@@ -85,11 +85,16 @@ defmodule PortfolixirWeb.DashboardSectionOneFormTest do
   # - „Allokation“ pairs each category with the value and the actual weight
   #   GET /api/v1/portfolios/:id/allocation answers; the snapshot list leads
   #   with the days GET /api/v1/snapshots answers, in its order.
+  # - „Anlageklassen-Obergrenzen“ leads each pair of securities with the
+  #   coefficient of GET /api/v1/portfolios/:id/risk, its sign included, or
+  #   with „not computable“, and pairs it with its observations of those it
+  #   needs.
   # - A section draws no phone rows of Wealth's beside its table.
   # - A head that holds a control is marked for the row form's strip, any
   #   other is not.
   test "each section's table is rows with their lead and their named pairs", %{conn: conn} do
     ReviewSeedBoard.load_seed!()
+    close_against_each_other!("DE0008404005", "IE00B4L5Y983")
 
     benchmark =
       Catalog.list_securities() |> Enum.filter(& &1.is_benchmark) |> Enum.min_by(& &1.id)
@@ -167,6 +172,46 @@ defmodule PortfolixirWeb.DashboardSectionOneFormTest do
                api_data("/api/v1/snapshots")["snapshots"],
                &Format.date(Date.from_iso8601!(&1["as_of"]))
              )
+
+    risk = api_data("/api/v1/portfolios/#{Portfolios.first_portfolio().id}/risk")
+    names = Map.new(risk["top_holdings"], &{&1["security_id"], &1["security_name"]})
+    correlations = risk["metrics"]["correlations"]["pairs"]
+
+    drawn =
+      for row <- rows(pages["risk"], "asset-class-limits", "table"),
+          do: {text(row, "td:first-child"), lead(row), pairs(row)}
+
+    assert drawn ==
+             for(
+               pair <- correlations,
+               do:
+                 {names[pair["security_id_a"]] <> " · " <> names[pair["security_id_b"]],
+                  coefficient(pair["value"]),
+                  [{"Observations", "#{pair["observations"]} / #{pair["required"]}"}]}
+             )
+
+    assert ["-" <> _] = for(%{"value" => value} <- correlations, value, do: value)
+    assert Enum.any?(correlations, &is_nil(&1["value"]))
+  end
+
+  defp coefficient(nil), do: "not computable"
+  defp coefficient(value), do: value |> Decimal.new() |> Format.plain_decimal(2)
+
+  # The seed closes each security once a week, too seldom for a correlation:
+  # two of its largest positions get a close a day for ten weeks, the one up
+  # when the other is down, so that their pair has a coefficient, below zero.
+  defp close_against_each_other!(one_isin, other_isin) do
+    for {isin, up} <- [{one_isin, 0}, {other_isin, 1}],
+        security <- Catalog.list_securities(),
+        security.isin == isin do
+      put_quotes!(
+        security,
+        for(
+          back <- 0..69,
+          do: {Date.add(Clock.today(), -back), if(rem(back, 2) == up, do: "104", else: "100")}
+        )
+      )
+    end
   end
 
   defp rows(page, item, table), do: Floki.find(page, "#dashboard-#{item} #{table} > tbody > tr")
