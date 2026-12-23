@@ -2,7 +2,7 @@ defmodule PortfolixirWeb.DashboardUpcomingTest do
   # „Fällig“ at S and at M. What is due, and that a month or a window is due
   # when any of its days is, is test/portfolixir/knowledge/events_test.exs;
   # its ⓘ overview_explanations_live_test.exs; its line with nothing due
-  # dashboard_d4_widgets_test.exs.
+  # dashboard_test.exs.
   # group: :dashboards -- every test stores a dashboard, and a create takes
   # the count lock (`Portfolixir.LockTable` row 30).
   use PortfolixirWeb.ConnCase, async: true, group: :dashboards

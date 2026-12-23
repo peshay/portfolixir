@@ -4740,8 +4740,10 @@ defmodule PortfolixirWeb.DashboardLive do
   attr(:read, :any, required: true)
 
   # The period's TTWROR, signed and coloured; its slot held while the read
-  # runs, a dash when it failed.
-  defp change_figure(assigns) do
+  # runs, a dash when it failed. Public for the table of its signs
+  # (test/portfolixir_web/live/dashboard_anatomy_test.exs).
+  @doc false
+  def change_figure(assigns) do
     ~H"""
     <%= if is_map(@read) do %>
       <span class={sign_class(@read.result.ttwror)}><%= signed_percent(@read.result.ttwror) %>%</span>

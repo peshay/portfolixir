@@ -1,303 +1,230 @@
 defmodule PortfolixirWeb.DashboardTest do
-  use PortfolixirWeb.ConnCase
+  # The Overview at `/`: the wizard and the page that replaces it, and what
+  # holds across its widgets: waiting, nothing to say, the default view, the
+  # privacy mode, the language. What one widget draws is the widget's own
+  # test; the page's frame, its order and its address dashboard_page_test.exs.
+  # group: :dashboards -- a test here stores a dashboard, and a create takes
+  # the count lock (`Portfolixir.LockTable` row 30).
+  use PortfolixirWeb.ConnCase, async: true, group: :dashboards
 
-  import Phoenix.LiveViewTest
-  import Portfolixir.WorldFixtures, only: [cash!: 3]
-  import PortfolixirWeb.PreferenceCookieHelpers, only: [put_preference_cookie: 3]
+  import Phoenix.ConnTest, only: [get: 2, html_response: 2]
+  import Phoenix.LiveViewTest, only: [has_element?: 2, has_element?: 3]
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
+
+  import Portfolixir.WorldFixtures,
+    only: [
+      assign!: 2,
+      base_world: 0,
+      buy!: 3,
+      cash!: 3,
+      category!: 2,
+      create_security!: 1,
+      deposit!: 3,
+      put_quote!: 3,
+      put_targets!: 2,
+      sell!: 3,
+      tree!: 1,
+      view_over!: 2
+    ]
+
+  import PortfolixirWeb.ConnCase, only: [api_data: 1]
+  import PortfolixirWeb.PageHelpers, only: [node!: 2, open: 2, text: 2, text: 3, texts: 2]
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1, put_preference_cookie: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
-  alias Portfolixir.Catalog.Quotes
+  alias Portfolixir.Clock
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios
-  alias Portfolixir.Portfolios.Valuation
+  alias Portfolixir.Settings
   alias PortfolixirWeb.Format
-  alias PortfolixirWeb.PageHelpers
 
-  defp seed_holding do
-    {:ok, portfolio} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{
-        name: "Main",
-        base_currency_code: "EUR"
-      })
-
-    {:ok, cash} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: "Giro",
-        currency_code: "EUR"
-      })
-
-    {:ok, depot} =
-      Portfolios.create_securities_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        name: "Depot"
-      })
-
-    {:ok, security} =
-      Catalog.create_security(Actor.owner_ui(), %{name: "ACME", currency_code: "EUR"})
-
-    {:ok, _} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        securities_account_id: depot.id,
-        cash_account_id: cash.id,
-        security_id: security.id,
-        type: "buy",
-        date: ~D[2026-01-10],
-        quantity: Decimal.new("10"),
-        price: Decimal.new("100.00"),
-        fees: Decimal.new("0"),
-        taxes: Decimal.new("0"),
-        currency_code: "EUR"
-      })
-
-    {:ok, _} =
-      Quotes.upsert_many(security.id, [
-        %{date: Date.utc_today(), close: "120.00", source: "manual"}
-      ])
-
-    %{portfolio: portfolio, security: security}
+  # Ten shares bought for 1000 and worth 1200 today, the account 1000 under.
+  defp seed do
+    world = base_world()
+    security = create_security!(name: "ACME", ticker: nil)
+    buy!(world, security, quantity: "10", price: "100", date: ~D[2026-01-10])
+    put_quote!(security, Clock.today(), "120")
+    Map.put(world, :security, security)
   end
 
-  # User story (Steve UAT #337):
-  # As a brand-new user with an empty database,
-  # I want the dashboard to be the onboarding wizard (workflow path + counts),
-  # so that I am guided to create my first portfolio.
+  # User story (#337):
+  # As a new user with an empty database,
+  # I want the Overview to lead me to my first portfolio,
+  # so that I am not met by a dashboard of nothing.
   #
   # Acceptance criteria:
-  # - With no transactions, the dashboard shows the workflow-path wizard.
-  # - The wealth overview is absent (there is nothing to value yet).
-  test "the empty dashboard is the onboarding wizard", %{conn: conn} do
-    {:ok, view, _html} = live(conn, "/")
-
+  # - With no transaction the wizard stands alone, no widget.
+  # - One transaction, and the Overview stands alone.
+  test "the wizard stands until something is booked, then the Overview", %{conn: conn} do
+    view = open(conn, "/")
     assert has_element?(view, "#workflow-path")
     refute has_element?(view, "#dashboard-overview")
-    # The KPI strip is absent in the empty state (UX-DR2 as amended 2026-09-14).
-    refute has_element?(view, "#dashboard-kpi-strip")
-  end
 
-  # User story (Steve UAT #337, reshaped by ADR-0022 and ADR-0024):
-  # As a user who already has transactions,
-  # I want the dashboard to answer "did anything change, does anything need
-  # me?" — one view-scoped value plus change, not per-portfolio cards,
-  # so that the morning glance shows the slice of wealth I steer and forensic
-  # detail stays in the audit journal.
-  #
-  # Acceptance criteria:
-  # - Once any transaction exists, the workflow-path wizard is gone.
-  # - The dashboard shows ONE value card scoped to the default view —
-  #   "Everything" when none is set — with the YTD TTWROR as the change signal.
-  # - The recent-activity feed and the count cards are gone from the populated
-  #   overview (the wizard keeps its counts).
-  # User story (fix round, UAT locale):
-  # As a German-speaking maintainer,
-  # I want the wealth card's default-scope label to read "Alles",
-  # so that the localized dashboard never shows an uppercase English
-  # "EVERYTHING". (The label is translated at render time — the card data is
-  # computed in an async task whose process has no user locale.)
-  test "the wealth card's Everything label is localized", %{conn: conn} do
-    seed_holding()
-    # „Gesamtwert“ at S, whose figure names the scope, as a copy stored up
-    # to Sprint 33 holds it (Sprint 34 C5 made the template's M).
-    Portfolixir.DashboardFixtures.overview_until_sprint33!()
-
-    {:ok, view, _html} = live(conn, "/?locale=de")
-    html = render_async(view)
-
-    assert has_element?(view, "#dashboard-wealth-card span", "Alles")
-    refute html =~ "Everything"
-  end
-
-  test "a populated dashboard shows value and change, not an activity feed", %{conn: conn} do
-    # Sprint 31 D4: the template draws this widget at S; M draws what this
-    # test pins, so `/` opens „Überblick“ at M.
-    Portfolixir.DashboardFixtures.overview_at_m!()
-
-    seed_holding()
-
-    {:ok, view, _html} = live(conn, "/")
-
-    refute has_element?(view, "#workflow-path")
+    deposit!(base_world(), "1000", ~D[2026-01-10])
+    view = open(conn, "/")
     assert has_element?(view, "#dashboard-overview")
-
-    html = render_async(view)
-
-    # One wealth card, scoped to Everything (no default view set): 10 shares
-    # @ 120 = 1200 securities, less the 1000 the buy took from cash = 200
-    # total incl. cash.
-    expected = Format.money(Valuation.for_view(nil, base_currency: "EUR").total_with_cash)
-    assert html =~ "Everything"
-    # Wealth on the widget's period, 1J, Wealth's own default (Sprint 31
-    # closing act, C2/MO1).
-    assert has_element?(view, "a#dashboard-wealth-card[href='/portfolio']")
-    # The value sits in its own count-up digits span beside the currency.
-    assert html =~ ">#{expected}</span>"
-    assert html =~ "EUR"
-
-    # The change signal: the card carries the TTWROR over the widget's
-    # period, labelled with it — 1J, the default (#1090, board 08 ③;
-    # Sprint 31 closing act, F1).
-    assert has_element?(view, "[data-role='card-period-change']", "TTWROR · 1Y")
-
-    # No per-portfolio cards (ADR-0024: portfolios are no longer the
-    # user-facing grouping), no activity feed, no count cards.
-    refute has_element?(view, "[id^='dashboard-portfolio-']")
-    refute has_element?(view, "#dashboard-recent")
-    refute has_element?(view, "#dashboard-securities-count")
+    refute has_element?(view, "#workflow-path")
   end
 
-  # User story:
-  # As a user opening the Overview while the wealth card computes,
-  # I want pending sections to show a value-sized placeholder with the
-  # "computing" cue instead of a "Loading…" verb,
-  # so that loading indication is consistent and survives reduced motion as
-  # a static cue (UX-DR20; the stale-TTWROR line keeps its "Recomputing."
-  # sentence and loses only the loading heading).
+  # User story (UAT, the page in German):
+  # As a German-speaking operator,
+  # I want the total's scope to read „Alles“,
+  # so that the page is in one language.
   #
   # Acceptance criteria:
-  # - No "Loading…" string renders on the Overview.
-  # - Pending sections carry the value skeleton, aria-busy and the cue word.
-  test "overview pending sections use the computing cue, not a loading verb", %{conn: conn} do
-    seed_holding()
-
-    {:ok, _view, html} = live(conn, "/")
-
-    refute html =~ "Loading…"
-    assert html =~ "value-skeleton"
-    assert html =~ ~s(aria-busy="true")
-    assert html =~ "computing"
+  # - The scope is named when it is drawn, in the page's language: the read
+  #   runs in a process that has none.
+  test "the total's Everything is named in the page's language", %{conn: conn} do
+    seed()
+    view = conn |> german() |> open("/")
+    assert text(view, "#dashboard-wealth-card .visually-hidden") == "Alles"
+    refute has_element?(view, "[data-role='dashboard-grid']", "Everything")
   end
 
-  # User story:
-  # As a user glancing at the Overview wealth card,
-  # I want the YTD change signal coloured by its sign,
-  # so that a losing year is recognisable without reading the digits
-  # (UX-DR7, issue 637 — semantic colour at every level, not only totals).
+  # User story (UX-DR20):
+  # As the operator opening the Overview while its figures are computed,
+  # I want each widget to hold its place and say that it is busy,
+  # so that nothing jumps when they land, and nothing reads as finished.
   #
   # Acceptance criteria:
-  # - The card's TTWROR fragment carries is-positive/is-negative by sign.
-  test "the wealth card's YTD change carries its sign class (#637)", %{conn: conn} do
-    # Sprint 31 D4: the template draws this widget at S; M draws what this
-    # test pins, so `/` opens „Überblick“ at M.
-    Portfolixir.DashboardFixtures.overview_at_m!()
+  # - On the first paint every widget that reads in the background shows a
+  #   placeholder marked busy; the total's says "computing".
+  # - Once the reads have landed no placeholder is left.
+  test "a widget holds its place until its read lands", %{conn: conn} do
+    world = seed()
+    sell!(world, world.security, quantity: "2", price: "130", date: ~D[2026-02-10])
+    painted = conn |> get("/") |> html_response(200)
+    landed = open(conn, "/")
 
-    %{security: security, portfolio: portfolio} = seed_holding()
+    for {widget, placeholder} <- [
+          {"dashboard-wealth", "overview-skeleton"},
+          {"dashboard-data-quality", "data-quality-skeleton"},
+          {"dashboard-attention", "attention-skeleton"},
+          {"dashboard-performance", "stack-skeleton"},
+          {"dashboard-allocation-drift", "allocation-drift-skeleton"},
+          {"dashboard-movers", "movers-skeleton"},
+          {"dashboard-crashes", "crashes-skeleton"},
+          {"dashboard-trades", "trades-card-skeleton"},
+          {"dashboard-snapshots", "snapshots-skeleton"}
+        ] do
+      place = "##{widget} [data-role='#{placeholder}']"
+      assert node!(painted, place <> "[aria-busy='true']"), widget
+      refute has_element?(landed, place), widget
+    end
 
-    # Give the YTD window a real opening value: the position already exists
-    # at the year boundary (a second buy dated last year) and is quoted 100
-    # then, 120 today — a positive YTD change.
-    last_year = %{Date.utc_today() | month: 1, day: 2} |> Date.add(-10)
-    [depot] = Portfolios.list_securities_accounts_for_portfolio(portfolio.id)
-
-    # The deposit funds both buys, so the year opens with a real value
-    # instead of cash and securities netting to zero.
-    {:ok, _} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: depot.cash_account_id,
-        type: "deposit",
-        date: Date.add(last_year, -1),
-        gross_amount: "2000",
-        currency_code: "EUR"
-      })
-
-    {:ok, _} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        securities_account_id: depot.id,
-        cash_account_id: depot.cash_account_id,
-        security_id: security.id,
-        type: "buy",
-        date: last_year,
-        quantity: Decimal.new("5"),
-        price: Decimal.new("100.00"),
-        fees: Decimal.new("0"),
-        taxes: Decimal.new("0"),
-        currency_code: "EUR"
-      })
-
-    {:ok, _} =
-      Quotes.upsert_many(security.id, [
-        %{date: last_year, close: "100.00", source: "manual"},
-        %{date: %{Date.utc_today() | month: 1, day: 2}, close: "100.00", source: "manual"}
-      ])
-
-    {:ok, view, _html} = live(conn, "/?period=ytd")
-    render_async(view)
-
-    # 10 @ 100 bought, quoted 120 today: a positive YTD change, on the
-    # widget's period line since Sprint 31's closing act (F1).
-    assert view |> element("[data-role='card-period-change']") |> render() =~ "is-positive"
+    assert text(painted, "#dashboard-wealth [data-role='overview-skeleton']") =~ "computing"
   end
 
   # User story (ADR-0024):
-  # As a local portfolio maintainer with a default view,
-  # I want the dashboard value card scoped to that view,
-  # so that my daily check-in opens on the slice of wealth I steer.
+  # As the operator with a default view,
+  # I want the Overview's widgets on that view, and told where Wealth is not,
+  # so that the morning's glance is at the slice of wealth I steer.
   #
   # Acceptance criteria:
-  # - With a default view set, the card carries the view's name and the
-  #   view-scoped total (here: the depot's securities only — the untagged cash
-  #   account is out of the view's scope).
-  # - Under it the total says nothing of a dollar account outside the view,
-  #   which that total never held.
-  # - „Tops und Flops“ ranks the default view too and names it; with
-  #   nothing remembered it says nothing of Wealth, which then opens on the
-  #   same view. Where Wealth remembers an explicit Everything, the card
-  #   stays on the default view and one sentence names both.
-  test "the value card and the movers card read the default view", %{conn: conn} do
-    %{portfolio: portfolio} = seed_holding()
+  # - The total is the view's, named with it, and says nothing of a dollar
+  #   account outside the view, which it never held.
+  # - „Tops und Flops“ ranks the view and names it. With nothing remembered
+  #   it says nothing of Wealth, which opens on the same view; where Wealth
+  #   remembers Everything the card stays on the view and names both.
+  test "the total and the movers read the default view", %{conn: conn} do
+    world = seed()
 
-    # Outside the view, and no rate to EUR is stored.
+    # No rate to EUR is stored.
     {:ok, _} =
-      Ledger.set_cash_balance(Actor.owner_ui(), cash!(portfolio, "USD Settlement", "USD"), %{
-        date: ~D[2026-01-11],
-        amount: "1850"
-      })
+      Ledger.set_cash_balance(
+        Actor.owner_ui(),
+        cash!(world.portfolio, "USD Settlement", "USD"),
+        %{
+          date: ~D[2026-01-11],
+          amount: "1850"
+        }
+      )
 
-    # „Gesamtwert“ at S, whose figure names the scope, as a copy stored up
-    # to Sprint 33 holds it (Sprint 34 C5 made the template's M).
-    Portfolixir.DashboardFixtures.overview_until_sprint33!()
+    mine = view_over!([world.depot], [])
+    :ok = Settings.set_default_view(Actor.owner_ui(), mine.id)
+    dashboard!("Board", stacked([{"total_value", "S"}, {"movers", "L"}]))
 
-    depot = Portfolios.list_securities_accounts() |> hd()
-    {:ok, bucket} = Portfolixir.Buckets.create_bucket(Actor.owner_ui(), %{name: "mine"})
-    :ok = Portfolixir.Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [bucket.id])
+    everything = api_data("/api/v1/valuation?include_positions=false")
+    scoped = api_data("/api/v1/views/#{mine.id}/valuation?include_positions=false")
+    assert everything["unvalued_cash_count"] == 1
+    refute scoped["total_with_cash"] == everything["total_with_cash"]
 
-    {:ok, mine} =
-      Portfolixir.Buckets.create_view(Actor.owner_ui(), %{name: "Mine", include_all: false})
+    view = open(conn, "/")
 
-    :ok = Portfolixir.Buckets.set_view_buckets(Actor.owner_ui(), mine, [bucket.id], [])
-    :ok = Portfolixir.Settings.set_default_view(Portfolixir.Actor.owner_ui(), mine.id)
+    assert text(view, "#dashboard-wealth-card") ==
+             "#{mine.name} #{Format.money(Decimal.new(scoped["total_with_cash"]))} EUR"
 
-    {:ok, view, _html} = live(conn, "/")
-    html = render_async(view)
-
-    expected = Format.money(Valuation.for_view(mine.id, base_currency: "EUR").total_with_cash)
-    assert has_element?(view, "#dashboard-wealth-card", "Mine")
-    # The value sits in its own count-up digits span beside the currency.
-    assert html =~ ">#{expected}</span>"
-    assert html =~ "EUR"
-
-    # The scope actually narrows: 1200 securities in scope, while Everything
-    # also counts the untagged cash account's -1000 balance.
-    everything = Valuation.for_view(nil, base_currency: "EUR")
-    refute expected == Format.money(everything.total_with_cash)
-
-    assert everything.unvalued_cash_count == 1
     refute has_element?(view, "#dashboard-wealth [data-role='wealth-card-excluded-short']")
+    basis = "#dashboard-movers [data-role='movers-basis']"
+    wealth = "#dashboard-movers [data-role='movers-wealth-view']"
+    assert String.starts_with?(text(view, basis), "View #{mine.name} · ")
+    refute has_element?(view, wealth)
 
-    card = "#dashboard-movers "
-    assert PageHelpers.text(view, card <> "[data-role='movers-basis']") =~ ~r/^View Mine · /
-    refute has_element?(view, card <> "[data-role='movers-wealth-view']")
+    view = conn |> put_preference_cookie("portfolixir_view", "total") |> open("/")
+    assert String.starts_with?(text(view, basis), "View #{mine.name} · ")
 
-    view =
-      conn |> put_preference_cookie("portfolixir_view", "total") |> PageHelpers.open("/")
+    assert text(view, wealth, sep: "") ==
+             "Wealth is currently scoped to the view “Everything”; this card shows " <>
+               "“#{mine.name}”."
+  end
 
-    assert PageHelpers.text(view, card <> "[data-role='movers-basis']") =~ ~r/^View Mine · /
+  # User story (Sprint 31 D4):
+  # As the operator whose widgets have nothing to report,
+  # I want each drawn with a quiet line, in German too,
+  # so that the grid keeps its shape and I know the widget looked.
+  #
+  # Acceptance criteria:
+  # - One line per widget of the Overview that can have nothing to say.
+  test "a widget with nothing to say keeps its frame and a quiet line", %{conn: conn} do
+    world = base_world()
+    clean = create_security!(name: "Clean Co", ticker: "CLN")
+    {:ok, _} = Catalog.put_logo_attributes(clean, %{"logo_path" => "logos/cln.png"})
+    deposit!(world, "1000", Date.add(Clock.today(), -40))
+    buy!(world, clean, quantity: "2", price: "100", date: Date.add(Clock.today(), -30))
+    put_quote!(clean, Clock.today(), "101")
+    view = conn |> german() |> open("/")
 
-    assert PageHelpers.text(view, card <> "[data-role='movers-wealth-view']", sep: "") ==
-             "Wealth is currently scoped to the view “Everything”; this card shows “Mine”."
+    for {widget, role, line} <- [
+          {"data-quality", "data-quality-empty", "Keine offenen Punkte."},
+          {"upcoming", "upcoming-empty", "Nichts fällig in den nächsten 30 Tagen."},
+          {"trades", "trades-card-empty", "Noch keine abgeschlossenen Verkäufe gebucht."},
+          {"cycles", "cycles-empty", "Noch kein Wertpapier mit Zyklus-Ansicht."},
+          {"snapshots", "snapshots-empty", "Noch kein Snapshot."}
+        ] do
+      assert {widget, texts(view, "#dashboard-#{widget} [data-role='#{role}']")} ==
+               {widget, [line]}
+    end
+  end
+
+  # User story (DESIGN.md → the privacy mode):
+  # As the operator with the privacy mode on,
+  # I want every widget of the Overview drawn with its amounts hidden and its
+  # percentages kept,
+  # so that a glance over my shoulder reads no money.
+  #
+  # Acceptance criteria:
+  # - Every widget is drawn: no read fails on a masked amount.
+  # - What a category lacks to its target shows no digit; the drift's points
+  #   and the return stay.
+  test "the privacy mode masks the widgets' amounts and keeps their percentages",
+       %{conn: conn} do
+    world = seed()
+    tree = tree!("Steering")
+    core = category!(tree, "Core")
+    assign!(world.security, core)
+    put_targets!(world, [{core, "0.3"}])
+    {:ok, _} = Portfolios.set_cash_target(Actor.owner_ui(), world.portfolio, Decimal.new("0.7"))
+    sell!(world, world.security, quantity: "2", price: "130", date: ~D[2026-02-10])
+    deposit!(world, "5000", ~D[2026-01-09])
+
+    view = conn |> put_preference_cookie("portfolixir_privacy", "on") |> open("/")
+
+    lacks = texts(view, "[data-role='allocation-drift-arithmetic']")
+    assert Enum.any?(lacks, &(&1 =~ "Core"))
+    refute Enum.any?(lacks, &(&1 =~ ~r/\d/))
+    assert Enum.any?(texts(view, "[data-role='drift-points']"), &(&1 =~ ~r/\d/))
+    assert text(view, "#dashboard-performance [data-role='performance-ttwror']") =~ ~r/\d%$/
+    refute text(view, "[data-role='dashboard-grid']") =~ "Computation failed"
   end
 end

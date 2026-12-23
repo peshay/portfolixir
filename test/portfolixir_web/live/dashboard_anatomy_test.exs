@@ -14,6 +14,7 @@ defmodule PortfolixirWeb.DashboardAnatomyTest do
   import Phoenix.LiveViewTest
 
   alias PortfolixirWeb.Dashboard.Widget
+  alias PortfolixirWeb.DashboardLive
 
   # An item as the page hands it to a kind (`Widget.items/3`, then
   # `Widget.with_period/3`): „Tops und Flops“ at S on a stored dashboard.
@@ -234,27 +235,28 @@ defmodule PortfolixirWeb.DashboardAnatomyTest do
   # „Balken bei vergleichbaren Zahlen“; the owner on 2026-11-25: „das war
   # hilfreich“):
   # As the operator reading a list of positions,
-  # I want each row as the sales review draws it — the name on one line
-  # with its full name in a tooltip, the figure at the right and never
-  # cut, a muted second line — and, where the figures are of one kind,
-  # the contribution table's bar under the row: centre 0, a plus to the
-  # right, a minus to the left, the largest listed filling 45 %,
+  # I want each row as the sales review draws it, the name on one line, the
+  # figure at the right and never cut, and under comparable figures a bar
+  # from the centre: a plus to the right, a minus to the left, the largest
+  # listed filling 45 %,
   # so that I see at a glance which figure is large, on the phone too.
   #
   # Acceptance criteria:
-  # - The name sits in one label carrying the full name as its tooltip,
-  #   kept to one line; a row without a tooltip (a sentence) wraps. The
-  #   figure and its sub line in the figure part.
-  # - With a bar the row draws it under itself, aria-hidden: the largest
-  #   at 45.0 %, half of it at 22.5 %, a minus on the left (`is-under`),
-  #   a figure that reads zero with no fill.
-  test "the list row: one-line name with its tooltip, the figure, and the bar under it" do
-    row = fn value ->
-      assigns = %{value: value}
+  # - A named row keeps its label to one line, the whole name in its tooltip;
+  #   a row without a tooltip (a sentence) wraps. The figure and the sub line
+  #   stand in their own parts.
+  # - The bar is hidden from a screen reader and fills its share of the
+  #   largest figure; a figure that reads zero, and a list of zeros, fill
+  #   nothing, and a row without a figure to compare has no bar.
+  test "a list row holds its name, its figure and the bar under it" do
+    name = "Allianz SE vinkulierte Namens-Aktien"
+
+    row = fn title, value, largest ->
+      assigns = %{title: title, name: name, value: value, largest: largest}
 
       rendered_to_string(~H"""
-      <Widget.row title="Allianz SE vinkulierte Namens-Aktien" bar_value={@value} bar_largest={Decimal.new("400")}>
-        <:name>Allianz SE vinkulierte Namens-Aktien</:name>
+      <Widget.row title={@title} bar_value={@value} bar_largest={@largest}>
+        <:name><%= @name %></:name>
         <:sub>sold 18.10.2026</:sub>
         <:figure>+31.4 %</:figure>
       </Widget.row>
@@ -262,81 +264,64 @@ defmodule PortfolixirWeb.DashboardAnatomyTest do
       |> parse()
     end
 
-    doc = row.(Decimal.new("400"))
-
-    assert Floki.attribute(doc, ".widget-row__label", "title") == [
-             "Allianz SE vinkulierte Namens-Aktien"
-           ]
-
-    assert Floki.text(Floki.find(doc, ".widget-row__label")) =~
-             "Allianz SE vinkulierte Namens-Aktien"
-
-    assert Floki.text(Floki.find(doc, ".widget-row__figure")) =~ "+31.4 %"
-    assert Floki.text(Floki.find(doc, ".widget-row__sub")) =~ "sold 18.10.2026"
-
-    assert Floki.attribute(doc, "[data-anatomy='bar']", "aria-hidden") == ["true"]
-    assert Floki.attribute(doc, ".widget-bar__fill", "style") == ["width: 45.0%"]
-
-    assert doc |> Floki.attribute(".widget-bar__fill", "class") |> classes() == [
-             "widget-bar__fill",
-             "is-over"
-           ]
-
-    half = row.(Decimal.new("-200"))
-    assert Floki.attribute(half, ".widget-bar__fill", "style") == ["width: 22.5%"]
-
-    assert half |> Floki.attribute(".widget-bar__fill", "class") |> classes() == [
-             "widget-bar__fill",
-             "is-under"
-           ]
-
-    assert [_] = Floki.find(row.(Decimal.new("0.001")), "[data-anatomy='bar']")
-    assert Floki.find(row.(Decimal.new("0.001")), ".widget-bar__fill") == []
-    assert Floki.find(row.(nil), "[data-anatomy='bar']") == []
-
-    assert doc |> Floki.attribute(".widget-row__label", "class") |> classes() == [
-             "widget-row__label",
-             "is-one-line"
-           ]
-
-    # A row without a tooltip, a sentence, wraps: nothing of it is lost.
-    assigns = %{}
-
-    sentence =
-      rendered_to_string(~H"""
-      <Widget.row><:name>3 held bonds priced on two scales</:name></Widget.row>
-      """)
-      |> parse()
-
-    assert sentence |> Floki.attribute(".widget-row__label", "class") |> classes() == [
-             "widget-row__label"
-           ]
-
-    assert Floki.attribute(sentence, ".widget-row__label", "title") == []
-  end
-
-  # User story (the bar on its own, as a column's cell draws it):
-  # As the operator reading a drift column,
-  # I want the same bar where a list is a table, scaled to the largest
-  # figure listed,
-  # so that one bar means one thing wherever it stands.
-  #
-  # Acceptance criteria:
-  # - `Widget.bar/1` draws the track with its fill at the row's share of
-  #   45 %; a largest of zero draws no fill rather than dividing by it.
-  test "the bar scales to the largest listed and survives a list of zeros" do
-    bar = fn value, largest ->
-      assigns = %{value: value, largest: largest}
-      rendered_to_string(~H"<Widget.bar value={@value} largest={@largest} />") |> parse()
+    for {title, label} <- [
+          {name, ["widget-row__label", "is-one-line"]},
+          {nil, ["widget-row__label"]}
+        ] do
+      doc = row.(title, nil, nil)
+      assert doc |> Floki.attribute(".widget-row__label", "class") |> classes() == label
+      assert Floki.attribute(doc, ".widget-row__label", "title") == List.wrap(title)
+      assert visible(Floki.find(doc, ".widget-row__label")) == name
+      assert visible(Floki.find(doc, ".widget-row__name .widget-row__sub")) == "sold 18.10.2026"
+      assert visible(Floki.find(doc, ".widget-row__figure")) == "+31.4 %"
+      assert Floki.find(doc, "[data-anatomy='bar']") == []
     end
 
-    assert Floki.attribute(
-             bar.(Decimal.new("1.5"), Decimal.new("3")),
-             ".widget-bar__fill",
-             "style"
-           ) ==
-             ["width: 22.5%"]
+    for {value, largest, fill} <- [
+          {"400", "400", {"is-over", "width: 45.0%"}},
+          {"-200", "400", {"is-under", "width: 22.5%"}},
+          {"0.001", "400", nil},
+          {"0", "0", nil}
+        ] do
+      doc = row.(name, Decimal.new(value), Decimal.new(largest))
+      [bar] = Floki.find(doc, "[data-anatomy='bar']")
+      assert Floki.attribute(bar, "aria-hidden") == ["true"], value
 
-    assert Floki.find(bar.(Decimal.new("0"), Decimal.new("0")), ".widget-bar__fill") == []
+      drawn =
+        for node <- Floki.find(bar, ".widget-bar__fill"),
+            ["widget-bar__fill", side] = classes(Floki.attribute(node, "class")),
+            do: {side, hd(Floki.attribute(node, "style"))}
+
+      assert {value, drawn} == {value, List.wrap(fill)}
+    end
+  end
+
+  # User story (UX-DR7, #637):
+  # As the operator glancing at a period's change,
+  # I want it coloured by its sign as it reads,
+  # so that a losing year shows without reading the digits.
+  #
+  # Acceptance criteria:
+  # - A plus, a minus and what reads as zero each carry their class; while the
+  #   read runs the figure's place is held, and a failed one reads "—".
+  test "a period's change is coloured by the sign it reads as" do
+    change = fn read ->
+      render_component(&DashboardLive.change_figure/1, read: read) |> parse()
+    end
+
+    for {ttwror, class, figure} <- [
+          {"0.0837", "is-positive", "+8.4%"},
+          {"-0.021", "is-negative", "-2.1%"},
+          {"0", "is-flat", "0.0%"},
+          {"-0.0004", "is-flat", "0.0%"}
+        ] do
+      [{"span", _attributes, _children} = node] =
+        change.(%{result: %{ttwror: Decimal.new(ttwror)}})
+
+      assert {ttwror, Floki.attribute(node, "class"), visible(node)} == {ttwror, [class], figure}
+    end
+
+    assert Floki.attribute(change.(nil), "class") == ["value-skeleton"]
+    assert visible(change.(:error)) == "—"
   end
 end
