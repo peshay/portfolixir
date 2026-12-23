@@ -246,10 +246,11 @@ to be compared against.
 Tests and CI migrate an empty database; a release migrates the database an
 instance already holds, at boot. A migration that adds a CHECK, a NOT NULL, a
 backfill, a UNIQUE index, a foreign key or an exclusion constraint to a table
-that already exists can therefore pass every test and still stop an upgrade
-on a row only an older instance has: a value the check refuses, a duplicate
-the index refuses, an orphan the foreign key refuses. So every new migration
-that adds one of the six needs a **seeded case**: a test that inserts, with
+that already exists, or changes the type of a column in it, can therefore pass
+every test and still stop an upgrade on a row only an older instance has: a
+value the check refuses, a duplicate the index refuses, an orphan the foreign
+key refuses, a text longer than the new type holds. So every new migration
+that does one of the seven needs a **seeded case**: a test that inserts, with
 plain SQL, the rows an instance on an earlier release can hold, migrates to
 head and asserts the migrated shape. An index built `CONCURRENTLY` or behind a
 cleanup step is no exception, because the cleanup is what the case proves.

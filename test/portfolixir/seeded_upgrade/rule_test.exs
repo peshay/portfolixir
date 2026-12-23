@@ -1,9 +1,10 @@
 defmodule Portfolixir.SeededUpgrade.RuleTest do
   # The seeded-upgrade rule (Sprint 17, Lane G-1, #995; widened by #1016): a
   # migration newer than the harness that adds a CHECK, a NOT NULL, a
-  # backfill, a UNIQUE index, a foreign key or an exclusion constraint ships
-  # with a seeded case. Tagged :seeded_upgrade so the migration-roundtrip job, which
-  # runs the cases, enforces it too; it reads source files only.
+  # backfill, a UNIQUE index, a foreign key or an exclusion constraint, or
+  # changes a column's type, ships with a seeded case. Tagged :seeded_upgrade so
+  # the migration-roundtrip job, which runs the cases, enforces it too; it
+  # reads source files only.
   use ExUnit.Case, async: true
 
   alias Portfolixir.ScratchDatabase
@@ -20,9 +21,9 @@ defmodule Portfolixir.SeededUpgrade.RuleTest do
   #
   # Acceptance criteria:
   # - A migration newer than the rule's cutoff that adds a CHECK, a NOT NULL,
-  #   a backfill, a UNIQUE index, a foreign key or an exclusion constraint and
-  #   that no seeded case covers fails this test, which names the migration,
-  #   what it adds and how to add its case.
+  #   a backfill, a UNIQUE index, a foreign key or an exclusion constraint, or
+  #   changes a column's type, and that no seeded case covers fails this
+  #   test, which names the migration, what it adds and how to add its case.
   # - Migrations up to the cutoff are not listed anywhere; they are older
   #   than the rule.
   test "every migration since the rule that can trip over a legacy row has a seeded case" do
@@ -69,8 +70,8 @@ defmodule Portfolixir.SeededUpgrade.RuleTest do
                "an exclusion constraint; seed at 20260926121500, the migration before it"
 
     assert message =~
-             "a CHECK, a NOT NULL, a backfill, a UNIQUE index, a foreign key or an exclusion " <>
-               "constraint"
+             "a CHECK, a NOT NULL, a backfill, a UNIQUE index, a foreign key, an exclusion " <>
+               "constraint or a new type for a column"
 
     assert message =~ "@tag seeded_upgrade: <the migration's version>"
     assert message =~ "assert migration in upgrade.migrated"
@@ -89,10 +90,12 @@ defmodule Portfolixir.SeededUpgrade.RuleTest do
   # exclusion constraint to a table my instance already fills to have run
   # over such rows before it ships, as one that adds a CHECK, a NOT NULL or a
   # backfill does,
-  # so that a legacy duplicate or orphan never stops a release at boot unseen.
+  # so that a legacy duplicate or orphan, or a value the column's new type
+  # does not hold (the test review, G-129), never stops a release at boot
+  # unseen.
   #
   # Acceptance criteria:
-  # - On a table the migration does not create, each of the six counts, in
+  # - On a table the migration does not create, each of the seven counts, in
   #   Ecto or in SQL, in either case, with a quoted name or none, and in SQL
   #   built by interpolation or concatenation.
   # - Built CONCURRENTLY or behind a cleanup step, it still counts: the
@@ -120,7 +123,6 @@ defmodule Portfolixir.SeededUpgrade.RuleTest do
       ],
       not_null: [
         "alter table(:t) do\nadd :c, :string, null: false\nend",
-        "alter table(:t) do\nmodify :c, :string, null: false\nend",
         # timestamps/1 adds two columns Ecto makes NOT NULL unless told otherwise.
         "alter table(:t) do\ntimestamps()\nend",
         "alter table(:t) do\ntimestamps(type: :utc_datetime_usec)\nend",
@@ -137,9 +139,13 @@ defmodule Portfolixir.SeededUpgrade.RuleTest do
         ~s|execute("UPDATE accounts SET former_names = '{}'")|,
         ~s|execute("UPDATE ONLY accounts AS a SET x = 1")|,
         ~s|execute("INSERT INTO buckets (name) SELECT name FROM portfolios")|,
+        # The rows read first, then written one by one.
+        ~s|repo().query!("INSERT INTO buckets (name) VALUES ($1)", [name])|,
+        ~s|execute("INSERT INTO buckets DEFAULT VALUES")|,
         ~s|execute("update accounts set former_names = '{}'")|,
         ~s|execute("update only accounts as a set x = 1")|,
         ~s|execute("insert into buckets (name) select name from portfolios")|,
+        ~s|repo().query!("insert into buckets (name) values ($1)", [name])|,
         "repo().update_all(\"t\", set: [x: 1])",
         "repo().insert_all(\"t\", [%{x: 1}])",
         "Portfolixir.Repo.update_all(\"t\", set: [x: 1])",
@@ -180,8 +186,6 @@ defmodule Portfolixir.SeededUpgrade.RuleTest do
       foreign_key: [
         "alter table(:t) do\nadd :owner_id, references(:owners)\nend",
         "alter table(:t) do\nadd_if_not_exists :owner_id, references(:owners)\nend",
-        "alter table(:t) do\nmodify :owner_id, references(:owners, on_delete: :restrict)\nend",
-        "alter table(:t) do\nmodify :owner_id, references(:owners), from: :bigint\nend",
         ~s|execute("ALTER TABLE t ADD CONSTRAINT t_owner_fkey FOREIGN KEY (owner_id) REFERENCES owners (id)")|,
         ~s|execute("ALTER TABLE t ADD COLUMN owner_id bigint REFERENCES owners (id)")|,
         ~s|execute("ALTER TABLE t ADD owner_id bigint REFERENCES owners (id)")|,
@@ -196,10 +200,34 @@ defmodule Portfolixir.SeededUpgrade.RuleTest do
         ~s|create constraint(:t, :t_no_overlap, exclude: ~s"gist (a WITH =, period WITH &&)")|,
         ~s|execute("ALTER TABLE t ADD CONSTRAINT t_no_overlap EXCLUDE USING gist (a WITH =)")|,
         ~s|execute("alter table t add constraint t_no_overlap exclude using gist (a with =)")|
+      ],
+      column_type: [
+        "alter table(:t) do\nmodify :isin, :string, size: 12\nend",
+        # A wider type too, and one for the default's sake.
+        "alter table(:t) do\nmodify :url, :string, size: 2048, from: {:string, size: 255}\nend",
+        "alter table(:t) do\nmodify :c, :string, default: \"\"\nend",
+        # A modify's `from:` is what a rollback restores: no foreign key.
+        "alter table(:t) do\nmodify :owner_id, :bigint, from: references(:owners)\nend",
+        ~s|execute("ALTER TABLE t ALTER COLUMN isin TYPE varchar(12)")|,
+        ~s|execute("ALTER TABLE t ALTER isin SET DATA TYPE varchar(12)")|,
+        ~s|execute("ALTER TABLE t ALTER COLUMN type TYPE varchar(12)")|,
+        ~S|execute("ALTER TABLE #{@table} ALTER COLUMN #{column} TYPE varchar(12)")|,
+        ~s|execute("alter table t alter column isin type varchar(12) using left(isin, 12)")|
       ]
     ]
 
-    assert Enum.flat_map(bodies, fn {change, bodies} -> misread(bodies, [change]) end) == []
+    # A modify writes its type whatever else it is for.
+    modified = [
+      {[:not_null, :column_type], ["alter table(:t) do\nmodify :c, :string, null: false\nend"]},
+      {[:foreign_key, :column_type],
+       [
+         "alter table(:t) do\nmodify :owner_id, references(:owners, on_delete: :restrict)\nend",
+         "alter table(:t) do\nmodify :owner_id, references(:owners), from: :bigint\nend"
+       ]}
+    ]
+
+    rows = Enum.map(bodies, fn {change, bodies} -> {[change], bodies} end) ++ modified
+    assert Enum.flat_map(rows, fn {changes, bodies} -> misread(bodies, changes) end) == []
   end
 
   test "a body that adds none of them is read as none" do
@@ -210,6 +238,8 @@ defmodule Portfolixir.SeededUpgrade.RuleTest do
       "create table(:t) do\nadd :c, :string\nend\n" <>
         "alter table(:t) do\nmodify :c, :string, null: false\nend",
       ~s|create table("t") do\nadd :c, :string\nend\ncreate constraint("t", :c, check: "c <> ''")|,
+      "create table(:t) do\nadd :c, :string\nend\n" <>
+        "alter table(:t) do\nmodify :c, :string, size: 12\nend",
       "create table(:t) do\nadd :c, :string\ntimestamps()\nend",
       "create table(:t) do\nadd :a, :string\nend\ncreate unique_index(:t, [:a])",
       "create table(:t) do\nadd :a, :string\nend\ncreate index(:t, [:a], unique: true)",
@@ -227,11 +257,10 @@ defmodule Portfolixir.SeededUpgrade.RuleTest do
       "drop unique_index(:t, [:a])",
       ~s|execute("DROP INDEX IF EXISTS t_a_index")|,
       ~s|execute("CREATE TRIGGER t_guard BEFORE UPDATE ON t FOR EACH ROW EXECUTE FUNCTION f()")|,
-      # The type a remove names, and a modify's `from:`, are what a rollback
-      # restores; neither adds a foreign key.
+      ~s|execute("ALTER TABLE t ALTER COLUMN type SET DEFAULT 'buy'")|,
+      # The type a remove names is what a rollback restores: no foreign key.
       "alter table(:t) do\nremove :owner_id, references(:owners)\nend",
       "alter table(:t) do\nremove_if_exists :owner_id, references(:owners)\nend",
-      "alter table(:t) do\nmodify :owner_id, :bigint, from: references(:owners)\nend",
       # A read.
       ~s|repo().query!("SELECT count(*) FROM t WHERE x IS NULL")|,
       ~S|repo().query!("SELECT count(*) FROM #{table} WHERE #{column} IS NULL")|,
@@ -247,6 +276,8 @@ defmodule Portfolixir.SeededUpgrade.RuleTest do
       ~S|Logger.warning("updated #{count} rows; set the #{name} by hand")|,
       ~s|Logger.info("add check (ADR-0050) by hand")|,
       ~s|Logger.info("update the set of rows by hand")|,
+      ~s|Logger.info("insert into the list by hand")|,
+      ~s|Logger.info("alter the type by hand")|,
       ~s|Logger.info("add a note where the value is not null")|,
       ~s|Logger.info("add unique names first")|,
       ~s|Logger.info("a foreign key is dropped first")|,
@@ -347,14 +378,17 @@ defmodule Portfolixir.SeededUpgrade.RuleTest do
       assert Rule.covered_versions(Path.join(dir, "test/*_test.exs")) ==
                MapSet.new([20_990_101_000_003])
 
-      assert [{20_990_101_000_002, "20990101000002_bound_rule_widgets.exs", [:check, :not_null]}] =
+      assert [
+               {20_990_101_000_002, "20990101000002_bound_rule_widgets.exs",
+                [:check, :not_null, :column_type]}
+             ] =
                uncovered = Rule.uncovered(opts)
 
       message = Rule.explain(uncovered, dir)
 
       assert message =~
-               "#{dir}/20990101000002_bound_rule_widgets.exs -- adds a CHECK and a NOT NULL; " <>
-                 "seed at 20990101000001, the migration before it"
+               "#{dir}/20990101000002_bound_rule_widgets.exs -- adds a CHECK and a NOT NULL and a " <>
+                 "new type for a column; seed at 20990101000001, the migration before it"
 
       # Older than the cutoff, the same migrations are not listed.
       assert Rule.uncovered(Keyword.put(opts, :since, 20_990_101_000_004)) == []

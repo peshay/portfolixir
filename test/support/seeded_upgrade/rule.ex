@@ -2,13 +2,14 @@ defmodule Portfolixir.SeededUpgrade.Rule do
   @moduledoc """
   The rule the seeded-upgrade harness exists for (Sprint 17, Lane G-1,
   #995): every migration newer than `since/0` that adds a CHECK, a NOT NULL,
-  a backfill, a UNIQUE index, a foreign key or an exclusion constraint has a
-  seeded case -- a test tagged `@tag seeded_upgrade: <its version>` that
-  seeds the rows an older instance holds, migrates over them with
-  `Portfolixir.SeededUpgrade` and asserts that the tagged migration ran
-  after the seed. The last three joined with #1016 (the Sprint
-  18 plan's D-7): a legacy duplicate or orphan stops an upgrade exactly as a
-  row a CHECK refuses does.
+  a backfill, a UNIQUE index, a foreign key or an exclusion constraint, or
+  that changes a column's type, has a seeded case -- a test tagged
+  `@tag seeded_upgrade: <its version>` that seeds the rows an older instance
+  holds, migrates over them with `Portfolixir.SeededUpgrade` and asserts that
+  the tagged migration ran after the seed. The UNIQUE index, the foreign key
+  and the exclusion constraint joined with #1016 (the Sprint 18 plan's D-7):
+  a legacy duplicate or orphan stops an upgrade exactly as a row a CHECK
+  refuses does, and so does a value the column's new type does not hold.
 
   Such a migration is exactly what a database migrated from empty cannot
   test: it holds no legacy row for the constraint to refuse or the backfill
@@ -31,8 +32,9 @@ defmodule Portfolixir.SeededUpgrade.Rule do
       migration does not create; or SQL text with `SET NOT NULL` or a
       column added `NOT NULL` (`ADD COLUMN ... NOT NULL`, or `ADD` without
       `COLUMN` in an `ALTER TABLE`, as SQL allows).
-    * **backfill** -- SQL text with `UPDATE <table> SET` or
-      `INSERT INTO ... SELECT`; a write through a repo (`repo()`, a `repo`
+    * **backfill** -- SQL text with `UPDATE <table> SET` or `INSERT INTO`,
+      whether its rows come from a `SELECT` or are read first and bound to
+      `VALUES`; a write through a repo (`repo()`, a `repo`
       variable or `Repo`: `update_all`, `insert_all`, `update`, `insert` and
       their bang forms); or any call into application code (a `Portfolixir`
       module other than the repo), which is how the policy-rule author
@@ -51,18 +53,25 @@ defmodule Portfolixir.SeededUpgrade.Rule do
     * **exclusion constraint** -- `constraint(table, name, exclude: ...)` on
       a table the migration does not create; or SQL text with
       `EXCLUDE USING`.
+    * **column type** -- `modify` inside `alter table(...)` of a table the
+      migration does not create, whatever it is for: it always writes the
+      type it names; or SQL text with `ALTER TABLE ... ALTER ... TYPE`. A
+      wider type counts too, since only the stored column says which is
+      wider.
 
   An index built `CONCURRENTLY` or behind a cleanup step (a `DELETE` of the
   duplicates first) is no exception: the cleanup is what the case proves.
 
   SQL keywords are matched in either case wherever the pattern asks for
-  enough SQL that prose cannot read as it. Three are also matched on their
+  enough SQL that prose cannot read as it. Four are also matched on their
   own, and those in upper case only, the way every migration here writes
   them, because their lower-case reading is English: `CHECK (` (a log
   message's "the kind check (ADR-0050)"), `UPDATE <table> SET` ("update the
-  set of rows") and `FOREIGN KEY` ("a foreign key"). In lower case they
-  count with the SQL around them: `ALTER TABLE ... ADD ... CHECK (`,
-  `UPDATE <table> SET <column> =` and `FOREIGN KEY (...) REFERENCES`. A name
+  set of rows"), `INSERT INTO` ("insert into the list") and `FOREIGN KEY`
+  ("a foreign key"). In lower case they count with the SQL around them:
+  `ALTER TABLE ... ADD ... CHECK (`, `UPDATE <table> SET <column> =`,
+  `INSERT INTO ... SELECT` or `... VALUES (` and
+  `FOREIGN KEY (...) REFERENCES`. A name
   may be quoted, spaces and all, and a column type's parenthesised
   arguments (`numeric(20, 8)`) do not end the column it adds.
 
@@ -109,7 +118,7 @@ defmodule Portfolixir.SeededUpgrade.Rule do
   # table constraint's keyword follows it (`COLUMN` is optional in SQL).
   @add_column ~S{(?:\bADD\s+COLUMN\b|\bALTER\s+TABLE\b[^;]*?\bADD\s+(?!(?:CONSTRAINT|CHECK|UNIQUE|PRIMARY|FOREIGN|EXCLUDE)\b))}
 
-  # Case-insensitive (`i`) unless marked: three upper-case-only patterns
+  # Case-insensitive (`i`) unless marked: four upper-case-only patterns
   # read English when lower-cased, and each has a case-insensitive twin that
   # asks for the SQL around it.
   @sql [
@@ -123,7 +132,9 @@ defmodule Portfolixir.SeededUpgrade.Rule do
     backfill: ~r/\bUPDATE\s+(?:ONLY\s+)?#{@name}\s+(?:AS\s+)?(?:\w+\s+)?SET\b/,
     backfill:
       ~r/\bUPDATE\s+(?:ONLY\s+)?#{@name}\s+(?:AS\s+)?(?:\w+\s+)?SET\s+(?:#{@name}|\([^)]*\))\s*=/i,
-    backfill: ~r/\bINSERT\s+INTO\b[^;]*\bSELECT\b/i,
+    # upper case only: "insert into the list" is prose.
+    backfill: ~r/\bINSERT\s+INTO\b/,
+    backfill: ~r/\bINSERT\s+INTO\b[^;]*\b(?:SELECT\b|VALUES\s*\()/i,
     unique: ~r/\bCREATE\s+UNIQUE\s+INDEX\b/i,
     unique:
       ~r/\bADD\s+(?:CONSTRAINT\s+#{@name}\s+)?UNIQUE\s*(?:NULLS\s+(?:NOT\s+)?DISTINCT\s*)?(?:\(|USING\s+INDEX\b)/i,
@@ -131,22 +142,26 @@ defmodule Portfolixir.SeededUpgrade.Rule do
     foreign_key: ~r/\bFOREIGN\s+KEY\b/,
     foreign_key: ~r/\bFOREIGN\s+KEY\s*\([^)]*\)\s*REFERENCES\b/i,
     foreign_key: ~r/#{@add_column}#{@action}\bREFERENCES\b/i,
-    exclusion: ~r/\bEXCLUDE\s+USING\b/i
+    exclusion: ~r/\bEXCLUDE\s+USING\b/i,
+    # `ALTER COLUMN type SET DEFAULT` names a column, no type.
+    column_type:
+      ~r/\bALTER\s+TABLE\b[^;]*?\bALTER\s+(?:COLUMN\s+)?(?!COLUMN\b)#{@name}\s+(?:SET\s+DATA\s+)?TYPE\b/i
   ]
 
-  @changes [:check, :not_null, :backfill, :unique, :foreign_key, :exclusion]
+  @changes [:check, :not_null, :backfill, :unique, :foreign_key, :exclusion, :column_type]
 
   # What an interpolated or concatenated expression reads as in SQL text.
   @placeholder "interpolated"
 
-  @type change :: :check | :not_null | :backfill | :unique | :foreign_key | :exclusion
+  @type change ::
+          :check | :not_null | :backfill | :unique | :foreign_key | :exclusion | :column_type
 
   @doc "The last migration older than the rule."
   @spec since() :: pos_integer()
   def since, do: @since
 
   @doc """
-  The migrations newer than `since/0` that add one of the six changes and
+  The migrations newer than `since/0` that make one of the seven changes and
   that no seeded case names, as `{version, file, changes}`.
   Options, for the rule's own tests: `:migrations` (the directory, by default
   `priv/repo/migrations`), `:since` (the cutoff, by default `since/0`) and
@@ -300,8 +315,8 @@ defmodule Portfolixir.SeededUpgrade.Rule do
 
     """
     These migrations are newer than the seeded-upgrade rule (#{@since}) and add a
-    CHECK, a NOT NULL, a backfill, a UNIQUE index, a foreign key or an exclusion
-    constraint, but no seeded-upgrade case covers them:
+    CHECK, a NOT NULL, a backfill, a UNIQUE index, a foreign key, an exclusion
+    constraint or a new type for a column, but no seeded-upgrade case covers them:
 
     #{entries}
 
@@ -403,7 +418,11 @@ defmodule Portfolixir.SeededUpgrade.Rule do
     if table_name(table) in created do
       MapSet.new()
     else
-      for {change, true} <- [not_null: not_null_column?(block), foreign_key: reference?(block)],
+      for {change, true} <- [
+            not_null: not_null_column?(block),
+            foreign_key: reference?(block),
+            column_type: LibSource.found?(block, &match?({:modify, _meta, [_, _ | _]}, &1))
+          ],
           into: MapSet.new(),
           do: change
     end
@@ -518,6 +537,7 @@ defmodule Portfolixir.SeededUpgrade.Rule do
   defp describe(:unique), do: "a UNIQUE index"
   defp describe(:foreign_key), do: "a foreign key"
   defp describe(:exclusion), do: "an exclusion constraint"
+  defp describe(:column_type), do: "a new type for a column"
 
   defp seed_at(versions, version) do
     case versions |> Enum.filter(&(&1 < version)) |> List.last() do
