@@ -6,7 +6,8 @@ defmodule Portfolixir.SourceAliases do
   The invariants that scan `lib/` for a module no code there may name
   (`derived_never_a_write_source_test.exs`, `web_repo_boundary_test.exs`) ask
   here, so that the way a file writes an alias does not decide what a scan
-  finds (N-82). `references/1` reads:
+  finds (N-82). `source_aliases_test.exs` holds each form. `references/1`
+  reads:
 
     * a module by its full name, as a call's target or as a value handed on,
       with or without the `Elixir.` prefix, and as a quoted atom

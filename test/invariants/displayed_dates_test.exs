@@ -98,37 +98,57 @@ defmodule Portfolixir.Invariants.DisplayedDatesTest do
   end
 
   test "the scan flags a displayed ISO date and passes a machine's" do
-    flagged = fn source -> source |> iso_calls() |> Enum.reject(&machine?/1) end
+    misread =
+      for {what, code, expected} <- [
+            {"a cell's text", ~S|def r(assigns), do: ~H"<td><%= Date.to_iso8601(@d) %></td>"|,
+             [{"Date.to_iso8601", {:template, :text}}]},
+            {"a text in braces", ~S|def r(assigns), do: ~H"<b>{Date.to_iso8601(@d)}</b>"|,
+             [{"Date.to_iso8601", {:template, :text}}]},
+            {"a tooltip", ~S|def r(assigns), do: ~H"<b title={Date.to_iso8601(@d)}>x</b>"|,
+             [{"Date.to_iso8601", {:template, {:attribute, "title"}}}]},
+            {"a function's label",
+             ~S|defp label(at), do: Calendar.strftime(at, "%Y-%m-%d %H:%M")|,
+             [{"Calendar.strftime", {:code, :label}}]},
+            {"a time's machine value",
+             ~S|def r(assigns), do: ~H"<time datetime={Date.to_iso8601(@d)}>x</time>"|, []},
+            {"an input's value",
+             ~S|def r(assigns), do: ~H"<input value={@d && Date.to_iso8601(@d)} />"|, []},
+            {"a time of day", ~S|defp t(at), do: Calendar.strftime(at, "%H:%M")|, []},
+            {"a doc string", ~S|@doc "Date.to_iso8601/1"|, []}
+          ],
+          flagged = Enum.reject(iso_calls("defmodule A do\n  #{code}\nend"), &machine?/1),
+          read = Enum.map(flagged, &{&1.what, &1.context}),
+          read != expected or Enum.any?(flagged, &(&1.line != 2)),
+          do: "#{what}: #{inspect(flagged)}"
 
-    assert [%{line: 2, context: {:template, :text}}] =
-             flagged.(
-               ~s|defmodule A do\n  def r(assigns), do: ~H"<td><%= Date.to_iso8601(@d) %></td>"\nend|
-             )
+    assert misread == [], Enum.join(misread, "\n")
+  end
 
-    assert [%{context: {:template, {:attribute, "title"}}}] =
-             flagged.(
-               ~s|defmodule A do\n  def r(assigns), do: ~H"<b title={Date.to_iso8601(@d)}>x</b>"\nend|
-             )
+  # User story:
+  # As a maintainer of a product whose every date field is ISO,
+  # I want date entry to accept and display ISO in every field,
+  # so that a date is entered one way whatever the browser's locale
+  # (UX-DR19, issue 641 — a native date input renders the browser locale's
+  # format, e.g. MM/DD/YYYY, and cannot be told otherwise).
+  #
+  # Acceptance criteria:
+  # - No native date or time input ships in the web layer; date fields are ISO
+  #   text inputs with the YYYY-MM-DD pattern.
+  test "no native date input remains in the web layer" do
+    offenders =
+      for path <- Path.wildcard("lib/portfolixir_web/**/*.ex"),
+          {line, number} <- path |> LibSource.read!() |> String.split("\n") |> Enum.with_index(1),
+          line =~ ~r/type="(?:date|datetime-local|month|week|time)"/,
+          do: "#{path}:#{number}"
 
-    assert [%{context: {:template, :text}}] =
-             flagged.(
-               ~s|defmodule A do\n  def r(assigns), do: ~H"<b>{Date.to_iso8601(@d)}</b>"\nend|
-             )
-
-    assert [] =
-             flagged.(
-               ~s|defmodule A do\n  def r(assigns), do: ~H"<time datetime={Date.to_iso8601(@d)}>x</time><input value={@d && Date.to_iso8601(@d)} />"\nend|
-             )
-
-    assert [%{context: {:code, :label}, what: "Calendar.strftime"}] =
-             iso_calls(
-               ~s|defmodule A do\n  defp label(at), do: Calendar.strftime(at, "%Y-%m-%d %H:%M")\nend|
-             )
-
-    assert [] =
-             iso_calls(
-               ~s|defmodule A do\n  @doc "Date.to_iso8601/1"\n  defp t(at), do: Calendar.strftime(at, "%H:%M")\nend|
-             )
+    assert offenders == [], """
+    Native date inputs render the browser locale's format and break the
+    ISO-input rule (UX-DR19). Use the ISO text-input pattern instead
+    (type="text" placeholder="YYYY-MM-DD"
+    pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}" maxlength="10" — no numeric
+    inputmode: the iOS digits keypad has no dash):
+    #{Enum.join(offenders, "\n")}
+    """
   end
 
   defp sources do
