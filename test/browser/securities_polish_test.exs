@@ -3,7 +3,9 @@ defmodule PortfolixirWeb.Browser.SecuritiesPolishTest do
   # V1 under the plan's D-10: a story that touches a screen fixes its
   # lines). Four lines: where a dialog opened from a row menu gives the
   # focus back (#1340, on Securities, Accounts and Buckets), how the thesis
-  # card breaks its longest label, and the Termine entry's meta line. Focus,
+  # card breaks its longest label, and the Termine entry's meta line. And what
+  # `Portfolixir.Invariants.NativeDialogTest` cannot read from the source: that
+  # an open dialog outlasts the server's answer. Focus,
   # computed styles and the painted text need a browser: LiveViewTest runs
   # no client script and lays nothing out. This test boots the endpoint on a
   # free loopback port and drives Chromium through `securities_polish.js`
@@ -106,7 +108,9 @@ defmodule PortfolixirWeb.Browser.SecuritiesPolishTest do
   #   break at a syllable (`hyphens: auto` under the page's `lang="de"`).
   # - Termine: the entry's meta paragraph has no margins of its own.
   # - Termine: the meta line reads „Quelle · Zuletzt geprüft 04.11.2026“.
-  test "row-menu dialogs return the focus to the kebab, and the research tabs read cleanly",
+  # - The securities' filter sheet at 390 px is still open, and modal, once
+  #   the server has answered the chip chosen in it.
+  test "dialogs return the focus and stay open while used, and the research tabs read cleanly",
        %{base_url: base_url} do
     %{security: security, depot: depot, view: view} = polish_world()
 

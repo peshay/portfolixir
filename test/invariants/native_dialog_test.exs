@@ -14,7 +14,9 @@ defmodule Portfolixir.Invariants.NativeDialogTest do
   #   opened modally is implicitly modal, and a non-dialog must not claim
   #   modality.
   # - Every `<dialog` carries the ModalDialog hook, so it actually opens
-  #   with showModal() instead of staying hidden.
+  #   with showModal() instead of staying hidden. That it stays open over a
+  #   server patch, which strips the attribute the client set, is walked in
+  #   `test/browser/securities_polish_test.exs`.
 
   @web_glob "lib/portfolixir_web/**/*.ex"
 
@@ -49,21 +51,5 @@ defmodule Portfolixir.Invariants.NativeDialogTest do
       hook(s). A <dialog> without the hook never opens (no showModal() call).
       """
     end
-  end
-
-  test "the ModalDialog hook re-asserts the open state on server patches" do
-    # morphdom strips the client-set `open` attribute on every patch (the
-    # template never renders it); without an updated() re-assert the dialog
-    # silently hides on the first in-dialog form change.
-    hook =
-      "lib/portfolixir_web/layout_view.ex"
-      |> File.read!()
-      |> String.split("Hooks.ModalDialog")
-      |> Enum.at(1)
-      |> String.split("Hooks.")
-      |> hd()
-
-    assert hook =~ "updated:"
-    assert hook =~ "showModal"
   end
 end

@@ -4,9 +4,10 @@
 // and the ids of the booked security, its depot and a Buckets view.
 //
 // Checks, at 1200 px and at 390 px, that a dialog opened from a row menu
-// gives the focus back to the row's kebab (#1340), and at 1200 px the
-// thesis card's label break and the Termine entry's meta line. Every check
-// runs and each failure is named, so one run shows every line's state.
+// gives the focus back to the row's kebab (#1340), at 1200 px the thesis
+// card's label break and the Termine entry's meta line, and at 390 px that
+// the filter sheet stays open over the server's answer. Every check runs and
+// each failure is named, so one run shows every line's state.
 //
 // Prints one JSON object on stdout: {"ok": true} or {"ok": false,
 // "errors": [...]}; the exit status is 0 either way unless the browser
@@ -177,6 +178,22 @@ async function eventMeta(page) {
   }
 }
 
+// The server never renders a dialog's `open`, so its answer to a chip takes
+// the attribute off the sheet the chip stands in; the ModalDialog hook opens
+// it again, modally.
+async function sheetStaysOpen(page) {
+  await connected(page, "/securities");
+  await page.click("#filter-sheet-toggle");
+  await page.waitForSelector("#securities-filter-sheet[open]");
+  await page.click("#securities-filter-sheet #sheet-chip-held");
+  await page.waitForSelector("#sheet-chip-held[aria-pressed='true']", { state: "attached" });
+  const open = await page.evaluate(() => {
+    const sheet = document.querySelector("#securities-filter-sheet");
+    return sheet.open && sheet.matches(":modal");
+  });
+  if (!open) errors.push("Securities: the filter sheet closed when the server answered its chip");
+}
+
 async function run() {
   const browser = await launchChromium();
   try {
@@ -196,6 +213,8 @@ async function run() {
       if (width === 1200) {
         await thesisLabel(page);
         await eventMeta(page);
+      } else {
+        await sheetStaysOpen(page);
       }
       await leave(context);
     }
