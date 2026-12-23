@@ -17,8 +17,27 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
   use Portfolixir.DataCase, async: true
 
   import Portfolixir.DatabaseProbe, only: [entries_since: 1, fingerprint: 0, journal_mark: 0]
-  import Portfolixir.MergeWorlds, only: [depot_example!: 4, import_row!: 2]
-  import Portfolixir.WorldFixtures, only: [cash!: 2, depot!: 3, printable_bucket!: 1]
+
+  import Portfolixir.MergeWorlds,
+    only: [
+      balance: 1,
+      depot_example!: 4,
+      failed: 1,
+      held: 2,
+      held_or_retired: 0,
+      import_row!: 2,
+      touch!: 1
+    ]
+
+  import Portfolixir.WorldFixtures,
+    only: [
+      bucket!: 1,
+      cash!: 2,
+      create_security!: 1,
+      depot!: 3,
+      printable_bucket!: 1,
+      unique: 1
+    ]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
@@ -34,12 +53,6 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
   alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Portfolios.SecuritiesAccount
-
-  # Bucket names are unique instance-wide, and async test modules write at the
-  # same time: a literal name another module also uses makes one test's write
-  # wait on the other's uncommitted row (#947). Each bucket here gets a name of
-  # its own.
-  defp bucket_name(base), do: "#{base} #{System.unique_integer([:positive])}"
 
   defp agent, do: Actor.api_token_rw("synthetic-agent")
 
@@ -634,10 +647,10 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
     test "a collapsed transfer straddling a view is a listed boundary flow", ctx do
       %{source: s, target: t} = ctx
       third = depot!(ctx.portfolio, ctx.cash_t, "Depot 3")
-      {:ok, core} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Core")})
+      core = bucket!("Core")
       :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), s, [core.id])
       :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), t, [core.id])
-      {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: bucket_name("Core view")})
+      {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: unique("Core view")})
 
       :ok =
         Buckets.set_view_buckets(Actor.owner_ui(), view, [core.id], [], include_all: false)
@@ -687,10 +700,10 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
     #   exactly that change.
     test "a collapsed buy straddling a view is a listed boundary flow at its booked value", ctx do
       %{source: s, target: t} = ctx
-      {:ok, core} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Core")})
+      core = bucket!("Core")
       :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), s, [core.id])
       :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), t, [core.id])
-      {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: bucket_name("Core view")})
+      {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: unique("Core view")})
 
       :ok =
         Buckets.set_view_buckets(Actor.owner_ui(), view, [core.id], [], include_all: false)
@@ -737,8 +750,8 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
     # - The preview states each position's plan.
     test "an override is carried, dropped or cleared so every position keeps its set", ctx do
       worked_example!(ctx)
-      {:ok, long} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Long term")})
-      {:ok, spec} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Speculative")})
+      long = bucket!("Long term")
+      spec = bucket!("Speculative")
       :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), ctx.source, [long.id])
       :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), ctx.target, [long.id])
 
@@ -784,8 +797,8 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
     # - The record's source snapshot names the empty override as [].
     test "an empty override is carried empty; one the target has already is dropped", ctx do
       worked_example!(ctx)
-      {:ok, long} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Long term")})
-      {:ok, spec} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Speculative")})
+      long = bucket!("Long term")
+      spec = bucket!("Speculative")
 
       for depot <- [ctx.source, ctx.target],
           do: :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [long.id])
@@ -837,13 +850,13 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
 
       {:ok, one} =
         Buckets.create_bucket(Actor.owner_ui(), %{
-          name: bucket_name("Scope A"),
+          name: unique("Scope A"),
           dimension: "scope"
         })
 
       {:ok, two} =
         Buckets.create_bucket(Actor.owner_ui(), %{
-          name: bucket_name("Scope B"),
+          name: unique("Scope B"),
           dimension: "scope"
         })
 
@@ -891,8 +904,8 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
     test "the default-bucket and position refusals name printable-range buckets", ctx do
       worked_example!(ctx)
       tagged = depot!(ctx.portfolio, ctx.cash_t, "Tagged depot")
-      long = printable_bucket!(%{name: bucket_name("Long term")})
-      spec = printable_bucket!(%{name: bucket_name("Speculative")})
+      long = printable_bucket!(%{name: unique("Long term")})
+      spec = printable_bucket!(%{name: unique("Speculative")})
       assert long.id in ?A..?Z and spec.id in ?A..?Z
       :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), tagged, [long.id, spec.id])
 
@@ -920,8 +933,8 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
 
     test "the carried-override refusal names its printable-range scope buckets", ctx do
       worked_example!(ctx)
-      one = printable_bucket!(%{name: bucket_name("Scope A"), dimension: "scope"})
-      two = printable_bucket!(%{name: bucket_name("Scope B"), dimension: "scope"})
+      one = printable_bucket!(%{name: unique("Scope A"), dimension: "scope"})
+      two = printable_bucket!(%{name: unique("Scope B"), dimension: "scope"})
       assert one.id in ?A..?Z and two.id in ?A..?Z
 
       # Stored the way an override was written before the one-scope rule.
@@ -963,8 +976,8 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
     # - No row disappears that the manifest does not list.
     test "one entry per touched row, one per aggregate, nothing else", ctx do
       rows = worked_example!(ctx)
-      {:ok, long} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Long term")})
-      {:ok, spec} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Speculative")})
+      long = bucket!("Long term")
+      spec = bucket!("Speculative")
       :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), ctx.source, [long.id])
       :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), ctx.target, [long.id])
       :ok = Buckets.set_position_override(Actor.owner_ui(), ctx.source, ctx.kestrel, [spec.id])
@@ -1154,8 +1167,8 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
     #   differ where the target holds rows of it.
     test "each guard refuses with its code and writes nothing", ctx do
       worked_example!(ctx)
-      {:ok, long} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Long term")})
-      {:ok, spec} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Speculative")})
+      long = bucket!("Long term")
+      spec = bucket!("Speculative")
 
       tagged = depot!(ctx.portfolio, ctx.cash_t, "Tagged depot")
       :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), tagged, [long.id])
@@ -1454,31 +1467,21 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
   # A second pair of depots in the same portfolio, for a test that merges
   # twice.
   defp fresh_pair!(ctx) do
-    cash_t = cash!(ctx.portfolio, "Broker cash #{System.unique_integer([:positive])}")
-    cash_s = cash!(ctx.portfolio, "Broker cash #{System.unique_integer([:positive])}")
+    cash_t = cash!(ctx.portfolio, unique("Broker cash"))
+    cash_s = cash!(ctx.portfolio, unique("Broker cash"))
 
     %{
       ctx
       | cash_t: cash_t,
         cash_s: cash_s,
-        target: depot!(ctx.portfolio, cash_t, "Depot #{System.unique_integer([:positive])}"),
-        source: depot!(ctx.portfolio, cash_s, "Depot #{System.unique_integer([:positive])}")
+        target: depot!(ctx.portfolio, cash_t, unique("Depot")),
+        source: depot!(ctx.portfolio, cash_s, unique("Depot"))
     }
   end
 
   # --- world ------------------------------------------------------------------
 
-  defp security!(name, ticker) do
-    {:ok, security} =
-      Catalog.create_security(Actor.owner_ui(), %{
-        name: name,
-        ticker_symbol: ticker,
-        currency_code: "EUR",
-        asset_class: "etf"
-      })
-
-    security
-  end
+  defp security!(name, ticker), do: create_security!(name: name, ticker: ticker)
 
   defp buy!(ctx, depot, cash, security, quantity, price, date, hash \\ nil),
     do: trade!(ctx, "buy", {depot, cash}, security, {quantity, price}, date, hash)
@@ -1622,28 +1625,6 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
     end)
   end
 
-  # The row's updated_at moves an hour on and nothing else changes (a raw
-  # write, so it carries the journal actor the database requires).
-  defp touch!(row) do
-    {:ok, _} =
-      Repo.transaction(fn ->
-        Repo.query!("SELECT set_config('portfolixir.journal_actor', 'owner_ui', true)")
-
-        Repo.query!("UPDATE transactions SET updated_at = $2 WHERE id = $1", [
-          row.id,
-          NaiveDateTime.add(row.updated_at, 3600)
-        ])
-      end)
-
-    :ok
-  end
-
-  defp held(depot, security) do
-    Ledger.positions_for_portfolio(depot.portfolio_id)
-    |> Map.get({depot.id, security.id}, dec("0"))
-    |> n()
-  end
-
   defp stored_figures(depot_id, security_id) do
     depot = Repo.get!(SecuritiesAccount, depot_id)
 
@@ -1653,10 +1634,6 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
       |> Enum.find(&(&1.securities_account_id == depot_id and &1.security_id == security_id))
 
     {n(row.quantity), n(row.cost_basis)}
-  end
-
-  defp balance(account) do
-    Map.get(Ledger.cash_balances(), account.id, dec("0")) |> Decimal.normalize()
   end
 
   defp walk(ctx) do
@@ -1698,16 +1675,6 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
     %{action: action} = Enum.find(preview.position_buckets, &(&1.security_id == security.id))
     action
   end
-
-  defp held_or_retired do
-    live =
-      Repo.all(from(t in Transaction, where: not is_nil(t.import_hash), select: t.import_hash))
-
-    retired = Repo.all(from(r in RetiredImportHash, select: r.import_hash))
-    MapSet.new(live ++ retired)
-  end
-
-  defp failed(guards), do: for(%{passed: false, code: code} <- guards, do: code)
 
   defp dec(value), do: value |> Decimal.new() |> Decimal.normalize()
   defp n(%Decimal{} = value), do: Decimal.normalize(value)

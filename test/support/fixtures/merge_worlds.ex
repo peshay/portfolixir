@@ -2,14 +2,19 @@ defmodule Portfolixir.MergeWorlds do
   @moduledoc """
   Bookings for the account and security merges: rows as the Portfolio
   Performance importer writes them, and the worked example of each account
-  merge, which its context, its controller and its page read alike.
+  merge, which its context, its controller and its page read alike; and what
+  a merge test reads back of the ledger and of a refusal.
   """
+
+  import Ecto.Query, only: [from: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Journal
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Transaction
+  alias Portfolixir.Lifecycle.RetiredImportHash
   alias Portfolixir.Repo
+  alias Portfolixir.StoredRows
 
   @doc """
   Books `attrs` as the importer books a row of a file: any cash account may
@@ -197,6 +202,45 @@ defmodule Portfolixir.MergeWorlds do
 
     transaction
   end
+
+  @doc """
+  Moves the booking's `updated_at` an hour on and changes nothing else, as an
+  edit after the preview would: the plan's digest no longer holds.
+  """
+  @spec touch!(Transaction.t()) :: Transaction.t()
+  def touch!(%Transaction{} = row),
+    do: StoredRows.overwrite!(row, updated_at: NaiveDateTime.add(row.updated_at, 3600))
+
+  @doc "The balance the ledger reads for `account`, without trailing zeros; 0 where it has no row."
+  @spec balance(struct()) :: Decimal.t()
+  def balance(account) do
+    Ledger.cash_balances() |> Map.get(account.id, Decimal.new("0")) |> Decimal.normalize()
+  end
+
+  @doc "The quantity of `security` the ledger reads in `depot`, without trailing zeros; 0 for none."
+  @spec held(struct(), struct()) :: Decimal.t()
+  def held(depot, security) do
+    depot.portfolio_id
+    |> Ledger.positions_for_portfolio()
+    |> Map.get({depot.id, security.id}, Decimal.new("0"))
+    |> Decimal.normalize()
+  end
+
+  @doc """
+  Every import hash a re-import is measured against: those the bookings hold
+  and those a merge retired. A merge may add to it and never takes one out.
+  """
+  @spec held_or_retired() :: MapSet.t(String.t())
+  def held_or_retired do
+    live =
+      Repo.all(from(t in Transaction, where: not is_nil(t.import_hash), select: t.import_hash))
+
+    MapSet.new(live ++ Repo.all(from(r in RetiredImportHash, select: r.import_hash)))
+  end
+
+  @doc "The codes of the guards that failed, out of a refusal's guards."
+  @spec failed([map()]) :: [atom()]
+  def failed(guards), do: for(%{passed: false, code: code} <- guards, do: code)
 
   defp cash_row!(account, type, amount, date, import_hash),
     do: book!(account, %{type: type, gross_amount: amount, date: date}, import_hash)

@@ -20,17 +20,32 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
   use Portfolixir.DataCase, async: true
 
   import Portfolixir.DatabaseProbe, only: [entries_since: 1, fingerprint: 0, journal_mark: 0]
-  import Portfolixir.MergeWorlds, only: [import_dividend!: 5, import_row!: 2, import_trade!: 6]
+
+  import Portfolixir.MergeWorlds,
+    only: [
+      balance: 1,
+      failed: 1,
+      held: 2,
+      held_or_retired: 0,
+      import_dividend!: 5,
+      import_row!: 2,
+      import_trade!: 6,
+      touch!: 1
+    ]
+
   import Portfolixir.StoredRows, only: [overwrite!: 2]
 
   import Portfolixir.WorldFixtures,
     only: [
       book_cash!: 4,
+      bucket!: 1,
       cash!: 2,
+      create_security!: 1,
       depot!: 3,
       printable_bucket!: 1,
       put_quote!: 3,
-      split_row!: 4
+      split_row!: 4,
+      unique: 1
     ]
 
   alias Portfolixir.Actor
@@ -52,12 +67,6 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
   alias Portfolixir.Portfolios.PolicyRules
   alias Portfolixir.Portfolios.PolicyRuleVersion
   alias Portfolixir.Predictions
-
-  # Bucket names are unique instance-wide, and async test modules write at the
-  # same time: a literal name another module also uses makes one test's write
-  # wait on the other's uncommitted row (#947). Each bucket here gets a name of
-  # its own.
-  defp bucket_name(base), do: "#{base} #{System.unique_integer([:positive])}"
 
   defp agent, do: Actor.api_token_rw("synthetic-agent")
 
@@ -584,8 +593,8 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
       d4 = depot!(ctx.main, ctx.c1, "Broker D")
       buy!(d4, ctx.c1, ctx.source, "1", "100.00", ~D[2025-02-20])
 
-      {:ok, long} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Long term")})
-      {:ok, spec} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Speculative")})
+      long = bucket!("Long term")
+      spec = bucket!("Speculative")
 
       for depot <- [ctx.d1, ctx.d2, d4],
           do: :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [long.id])
@@ -613,7 +622,7 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
       worked_example!(ctx)
       # An id in the printable range, which `inspect/1` printed as a charlist
       # (#978).
-      spec = printable_bucket!(%{name: bucket_name("Speculative")})
+      spec = printable_bucket!(%{name: unique("Speculative")})
       :ok = Buckets.set_position_override(Actor.owner_ui(), ctx.d1, ctx.source, [spec.id])
 
       detail = refused!(ctx, :position_buckets_mismatch)
@@ -658,8 +667,8 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
       buy!(d4, ctx.c1, ctx.source, "1", "100.00", ~D[2025-02-20])
       # Ids in the printable range, which `inspect/1` printed as a charlist
       # (#978).
-      one = printable_bucket!(%{name: bucket_name("Scope A"), dimension: "scope"})
-      two = printable_bucket!(%{name: bucket_name("Scope B"), dimension: "scope"})
+      one = printable_bucket!(%{name: unique("Scope A"), dimension: "scope"})
+      two = printable_bucket!(%{name: unique("Scope B"), dimension: "scope"})
 
       # Stored the way an override was written before the one-scope rule.
       Repo.insert_all("position_bucket_overrides", [
@@ -708,7 +717,7 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
     #   note or rule version is touched.
     test "one entry per touched row, one per aggregate, nothing else", ctx do
       rows = worked_example!(ctx)
-      {:ok, spec} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Speculative")})
+      spec = bucket!("Speculative")
       :ok = Buckets.set_position_override(Actor.owner_ui(), ctx.d2, ctx.source, [spec.id])
       untouched = buy!(ctx.d1, ctx.c1, ctx.target, "1", "100.00", ~D[2025-12-01])
       other = security!("Other Co")
@@ -1060,7 +1069,7 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
       buy!(ctx.d1, ctx.c1, source, "2", "10.00", ~D[2025-01-10])
       buy!(ctx.d1, ctx.c1, target, "3", "10.00", ~D[2025-01-12])
       split_row!(ctx.main, source, ~D[2025-03-01], {2, 1})
-      bucket = printable_bucket!(%{name: bucket_name("Speculative")})
+      bucket = printable_bucket!(%{name: unique("Speculative")})
       :ok = Buckets.set_position_override(Actor.owner_ui(), ctx.d1, source, [bucket.id])
       put_quote!(source, ~D[2025-12-01], "60.00")
       note!(source)
@@ -1308,16 +1317,8 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
     portfolio
   end
 
-  defp security!(name, currency \\ "EUR") do
-    {:ok, security} =
-      Catalog.create_security(Actor.owner_ui(), %{
-        name: name,
-        currency_code: currency,
-        asset_class: "etf"
-      })
-
-    security
-  end
+  defp security!(name, currency \\ "EUR"),
+    do: create_security!(name: name, ticker: nil, currency: currency)
 
   # A security whose name and identifiers all read "PLANTED", each its own,
   # stored as an earlier release took them.
@@ -1483,28 +1484,6 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
   defp at(rows, date),
     do: rows |> Enum.filter(&(Date.compare(&1.date, date) != :gt)) |> Positions.calculate()
 
-  # The row's updated_at moves an hour on and nothing else changes (a raw
-  # write, so it carries the journal actor the database requires).
-  defp touch!(row) do
-    {:ok, _} =
-      Repo.transaction(fn ->
-        Repo.query!("SELECT set_config('portfolixir.journal_actor', 'owner_ui', true)")
-
-        Repo.query!("UPDATE transactions SET updated_at = $2 WHERE id = $1", [
-          row.id,
-          NaiveDateTime.add(row.updated_at, 3600)
-        ])
-      end)
-
-    :ok
-  end
-
-  defp held(depot, security) do
-    Ledger.positions_for_portfolio(depot.portfolio_id)
-    |> Map.get({depot.id, security.id}, dec("0"))
-    |> n()
-  end
-
   defp stored_figures(depot_id, security_id) do
     depot = Portfolios.get_securities_account(depot_id)
 
@@ -1515,9 +1494,6 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
 
     {n(row.quantity), n(row.cost_basis)}
   end
-
-  defp balance(account),
-    do: Map.get(Ledger.cash_balances(), account.id, dec("0")) |> Decimal.normalize()
 
   defp position(outcome, depot),
     do: Enum.find(outcome.positions, &(&1.securities_account_id == depot.id))
@@ -1534,16 +1510,6 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
 
     action
   end
-
-  defp held_or_retired do
-    live =
-      Repo.all(from(t in Transaction, where: not is_nil(t.import_hash), select: t.import_hash))
-
-    retired = Repo.all(from(r in RetiredImportHash, select: r.import_hash))
-    MapSet.new(live ++ retired)
-  end
-
-  defp failed(guards), do: for(%{passed: false, code: code} <- guards, do: code)
 
   defp main_flow(ctx, date) do
     ctx.main.id

@@ -11,7 +11,7 @@ defmodule PortfolixirWeb.Api.V1.SecurityMergeControllerTest do
   # synthetic.
   use PortfolixirWeb.ConnCase, async: true
 
-  import Ecto.Query, only: [from: 2]
+  import Portfolixir.DatabaseProbe, only: [journal_mark: 0]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -19,7 +19,6 @@ defmodule PortfolixirWeb.Api.V1.SecurityMergeControllerTest do
   alias Portfolixir.Classifications
   alias Portfolixir.Clock
   alias Portfolixir.Input.BoundedDate
-  alias Portfolixir.Journal
   alias Portfolixir.Knowledge.Events
   alias Portfolixir.Ledger
   alias Portfolixir.Lifecycle
@@ -866,9 +865,5 @@ defmodule PortfolixirWeb.Api.V1.SecurityMergeControllerTest do
       )
 
     tx
-  end
-
-  defp journal_mark do
-    Portfolixir.Repo.one(from(e in Journal.Entry, select: max(e.id))) || 0
   end
 end

@@ -28,18 +28,18 @@ defmodule Portfolixir.Lifecycle.MergeRaceTest do
   # Every name and amount is synthetic.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.DatabaseProbe, only: [journal_mark: 0]
+
+  import Portfolixir.WorldFixtures,
+    only: [add_depot: 2, buy!: 2, cash!: 2, create_security!: 1, deposit!: 3, depot!: 3]
+
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.Security
   alias Portfolixir.Interleave
-  alias Portfolixir.Journal
-  alias Portfolixir.Ledger
   alias Portfolixir.Lifecycle
   alias Portfolixir.Lifecycle.MergeRecord
   alias Portfolixir.Portfolios
-  alias Portfolixir.Portfolios.CashAccount
-  alias Portfolixir.Portfolios.SecuritiesAccount
-  alias Portfolixir.WorldFixtures
 
   defp agent, do: Actor.api_token_rw("synthetic-agent")
 
@@ -177,11 +177,11 @@ defmodule Portfolixir.Lifecycle.MergeRaceTest do
     test "the apply answers plan_changed and writes nothing" do
       world = world(:security)
       {:ok, preview} = preview(world, world.target)
-      late = WorldFixtures.add_depot(world.portfolio, cash_name: "Late cash", depot_name: "Late")
+      late = world_of(world.portfolio, "Late cash", "Late")
       mark = journal_mark()
 
       {result, booked} =
-        interleaved(&depot_lock?/1, fn -> buy!(world.portfolio, late, world.source) end, fn ->
+        interleaved(&depot_lock?/1, fn -> buy!(late, world.source) end, fn ->
           apply_merge(world, world.target, preview.plan_digest)
         end)
 
@@ -236,7 +236,7 @@ defmodule Portfolixir.Lifecycle.MergeRaceTest do
     [target, source, other] =
       for name <- ["Savings", "Savings (old)", "Savings (spare)"], do: cash!(portfolio, name)
 
-    if source_rows?, do: deposit!(portfolio, source)
+    if source_rows?, do: deposit!(%{portfolio: portfolio, cash: source}, "250.00", ~D[2025-01-02])
     %{target: target, source: source, other: other}
   end
 
@@ -247,18 +247,19 @@ defmodule Portfolixir.Lifecycle.MergeRaceTest do
       for name <- ["Depot 1", "Depot 2", "Depot 3"], do: depot!(portfolio, cash, name)
 
     if source_rows?,
-      do: buy!(portfolio, %{depot: source, cash: cash}, security!("Synthetic Race ETF"))
+      do:
+        buy!(%{portfolio: portfolio, depot: source, cash: cash}, security!("Synthetic Race ETF"))
 
     %{target: target, source: source, other: other}
   end
 
   defp rows(:security, portfolio, source_rows?, twin) do
-    books = WorldFixtures.add_depot(portfolio, cash_name: "Broker cash", depot_name: "Depot 1")
+    books = world_of(portfolio, "Broker cash", "Depot 1")
     name = fn role -> if role == twin, do: "Synthetic Race Fund", else: "Synthetic Race Bond" end
     [target, other] = [security!(name.(:target)), security!(name.(:other))]
     source = security!("Synthetic Race Fund")
 
-    if source_rows?, do: buy!(portfolio, books, source)
+    if source_rows?, do: buy!(books, source)
     %{target: target, source: source, other: other}
   end
 
@@ -303,66 +304,14 @@ defmodule Portfolixir.Lifecycle.MergeRaceTest do
     :deleted
   end
 
-  # --- world --------------------------------------------------------------------
+  # No ticker: these securities are known by their name alone (§9).
+  defp security!(name), do: create_security!(name: name, ticker: nil)
 
-  defp cash!(portfolio, name) do
-    {:ok, %CashAccount{} = cash} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: name,
-        currency_code: "EUR"
-      })
-
-    cash
-  end
-
-  defp depot!(portfolio, cash, name) do
-    {:ok, %SecuritiesAccount{} = depot} =
-      Portfolios.create_securities_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        name: name
-      })
-
-    depot
-  end
-
-  defp security!(name) do
-    {:ok, security} =
-      Catalog.create_security(Actor.owner_ui(), %{name: name, currency_code: "EUR"})
-
-    security
-  end
-
-  defp deposit!(portfolio, cash) do
-    {:ok, tx} =
-      Ledger.create_transaction(agent(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        type: "deposit",
-        date: ~D[2025-01-02],
-        gross_amount: "250.00",
-        currency_code: "EUR"
-      })
-
-    tx
-  end
-
-  defp buy!(portfolio, %{depot: depot, cash: cash}, security) do
-    {:ok, tx} =
-      Ledger.create_transaction(agent(), %{
-        portfolio_id: portfolio.id,
-        securities_account_id: depot.id,
-        cash_account_id: cash.id,
-        security_id: security.id,
-        type: "buy",
-        date: ~D[2025-01-10],
-        quantity: "4",
-        price: "25.00",
-        currency_code: "EUR"
-      })
-
-    tx
+  # A further depot of `portfolio`, as the bookings take one.
+  defp world_of(portfolio, cash_name, depot_name) do
+    portfolio
+    |> add_depot(cash_name: cash_name, depot_name: depot_name)
+    |> Map.put(:portfolio, portfolio)
   end
 
   # --- oracles ------------------------------------------------------------------
@@ -374,9 +323,5 @@ defmodule Portfolixir.Lifecycle.MergeRaceTest do
         select: m.id
       )
     )
-  end
-
-  defp journal_mark do
-    Repo.one(from(e in Journal.Entry, select: max(e.id))) || 0
   end
 end

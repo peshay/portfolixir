@@ -16,12 +16,33 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
   import Portfolixir.DatabaseProbe, only: [entries_since: 1, fingerprint: 0, journal_mark: 0]
 
   import Portfolixir.MergeWorlds,
-    only: [cash_example!: 2, cash_example!: 3, import_trade!: 5, stated_balance!: 3]
+    only: [
+      balance: 1,
+      cash_example!: 2,
+      cash_example!: 3,
+      failed: 1,
+      held: 2,
+      held_or_retired: 0,
+      import_trade!: 5,
+      stated_balance!: 3,
+      touch!: 1
+    ]
+
+  import Portfolixir.StoredRows, only: [store_cash!: 2]
+
+  import Portfolixir.WorldFixtures,
+    only: [
+      bucket!: 1,
+      create_security!: 1,
+      depot!: 3,
+      printable_bucket!: 1,
+      unique: 1,
+      view_over!: 2
+    ]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Derived.DataVersion
-  alias Portfolixir.Journal
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Projection
   alias Portfolixir.Ledger.Splits
@@ -33,7 +54,6 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
   alias Portfolixir.Portfolios.CashAccount
   alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Portfolios.SecuritiesAccount
-  alias Portfolixir.WorldFixtures
 
   defp agent, do: Actor.api_token_rw("synthetic-agent")
 
@@ -363,8 +383,8 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     # - After the apply with collapse, the depot holds exactly that much
     #   less, and the target's balance is the collapse outcome's.
     test "a collapsed trade names the position it changes", ctx do
-      depot = depot!(ctx, ctx.target, "Depot 1")
-      security = WorldFixtures.create_security!(name: "Synthetic Collapse ETF", ticker: "SCOL")
+      depot = depot!(ctx.portfolio, ctx.target, "Depot 1")
+      security = create_security!(name: "Synthetic Collapse ETF", ticker: "SCOL")
 
       book!(ctx, ctx.source, "deposit", "1000.00", ~D[2025-01-02])
       book!(ctx, ctx.target, "deposit", "500.00", ~D[2025-01-02])
@@ -415,8 +435,8 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     # - After the apply with collapse, the depot holds 6: exactly that much
     #   less.
     test "a collapsed buy before a split changes the position through the split", ctx do
-      depot = depot!(ctx, ctx.target, "Depot 1")
-      security = WorldFixtures.create_security!(name: "Synthetic Split ETF", ticker: "SSPL")
+      depot = depot!(ctx.portfolio, ctx.target, "Depot 1")
+      security = create_security!(name: "Synthetic Split ETF", ticker: "SSPL")
 
       for cash <- [ctx.source, ctx.target],
           do: imported_buy!({depot, cash}, security, ~D[2025-02-03])
@@ -429,7 +449,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
           ratio_denominator: 1
         })
 
-      assert held(ctx, depot, security) == dec("12")
+      assert held(depot, security) == dec("12")
 
       {:ok, preview} = Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
 
@@ -447,7 +467,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
 
       merge!(ctx, true, preview)
 
-      assert held(ctx, depot, security) == dec("6")
+      assert held(depot, security) == dec("6")
     end
 
     # User story (R-006, #1512; ADR-0050 §16 invariant 12):
@@ -463,8 +483,8 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     # - After the apply with collapse, the depot holds 0 today and one of
     #   the two buys is left.
     test "a collapsed buy dated after today changes no position today", ctx do
-      depot = depot!(ctx, ctx.target, "Depot 1")
-      security = WorldFixtures.create_security!(name: "Synthetic Ahead ETF", ticker: "SAHD")
+      depot = depot!(ctx.portfolio, ctx.target, "Depot 1")
+      security = create_security!(name: "Synthetic Ahead ETF", ticker: "SAHD")
       tomorrow = Date.add(Portfolixir.Clock.today(), 1)
 
       for cash <- [ctx.source, ctx.target],
@@ -477,7 +497,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
 
       merge!(ctx, true, preview)
 
-      assert held(ctx, depot, security) == dec("0")
+      assert held(depot, security) == dec("0")
 
       assert Repo.aggregate(
                from(t in Transaction, where: t.security_id == ^security.id and t.type == "buy"),
@@ -497,9 +517,9 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     #   account. After the preview its price is corrected: the apply answers
     #   plan_changed and writes nothing.
     test "an edit to a row the position fold reads answers plan_changed", ctx do
-      depot = depot!(ctx, ctx.target, "Depot 1")
+      depot = depot!(ctx.portfolio, ctx.target, "Depot 1")
       side = cash!(ctx.portfolio, "Side pocket")
-      security = WorldFixtures.create_security!(name: "Synthetic Split ETF", ticker: "SSPL")
+      security = create_security!(name: "Synthetic Split ETF", ticker: "SSPL")
 
       for cash <- [ctx.source, ctx.target],
           do: imported_buy!({depot, cash}, security, ~D[2025-02-03])
@@ -536,9 +556,9 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     # - After the apply, the view's flow on that day is 440: exactly that
     #   change.
     test "a collapsed buy straddling a view is a listed boundary flow", ctx do
-      depot = depot!(ctx, ctx.target, "Depot 1")
-      view = view_of_depot!(depot)
-      security = WorldFixtures.create_security!(name: "Synthetic View ETF", ticker: "SVEW")
+      depot = depot!(ctx.portfolio, ctx.target, "Depot 1")
+      view = view_over!([depot], [])
+      security = create_security!(name: "Synthetic View ETF", ticker: "SVEW")
 
       s_buy =
         import_trade!("buy", {depot, ctx.source}, security, {"5", "88.00"}, ~D[2025-07-01])
@@ -591,7 +611,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     #   change.
     test "a collapsed transfer straddling a view is a listed boundary flow", ctx do
       reserve = cash!(ctx.portfolio, "Reserve")
-      view = view_of_cash!(reserve)
+      view = view_over!([], [reserve])
       s_transfer = transfer!(ctx, ctx.source, reserve, "100.00", ~D[2025-07-01], nil)
       transfer!(ctx, ctx.target, reserve, "100.00", ~D[2025-07-01], nil)
 
@@ -641,14 +661,11 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     test "one entry per touched row, one per aggregate, nothing else", ctx do
       rows = cash_example!(ctx.source, ctx.target)
 
-      {:ok, bucket} =
-        Buckets.create_bucket(Actor.owner_ui(), %{
-          name: "Long term #{System.unique_integer([:positive])}"
-        })
+      bucket = bucket!("Long term")
 
       :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), ctx.source, [bucket.id])
       :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), ctx.target, [bucket.id])
-      depot = depot!(ctx, ctx.source, "Broker depot")
+      depot = depot!(ctx.portfolio, ctx.source, "Broker depot")
       untouched = book!(ctx, ctx.target, "deposit", "1.00", ~D[2025-12-01])
       count_before = Repo.aggregate(Transaction, :count)
       mark = journal_mark()
@@ -755,7 +772,8 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     end
 
     test "merging two accounts of one name records no former name", ctx do
-      twin = legacy_cash!(ctx.portfolio, "Savings")
+      # From before a second account of one name was refused.
+      twin = store_cash!(ctx.portfolio, "Savings")
       book!(ctx, twin, "deposit", "10.00", ~D[2025-01-02])
 
       {:ok, preview} = Lifecycle.preview_cash_merge(twin.id, ctx.target.id)
@@ -884,13 +902,9 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     #   sits in none; no bucket's name is in it, and no detail carries a
     #   charlist.
     test "the bucket refusal names printable-range buckets by id", ctx do
-      short =
-        WorldFixtures.printable_bucket!(%{
-          name: "Short term #{System.unique_integer([:positive])}"
-        })
+      short = printable_bucket!(%{name: unique("Short term")})
 
-      reserve =
-        WorldFixtures.printable_bucket!(%{name: "Reserve #{System.unique_integer([:positive])}"})
+      reserve = printable_bucket!(%{name: unique("Reserve")})
 
       assert short.id in ?A..?Z and reserve.id in ?A..?Z
       :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), ctx.source, [short.id, reserve.id])
@@ -928,10 +942,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
       usd = cash!(ctx.portfolio, "Broker USD", currency_code: "USD")
       credit = cash!(ctx.portfolio, "Credit line", liquidity_role: "credit_line")
 
-      {:ok, bucket} =
-        Buckets.create_bucket(Actor.owner_ui(), %{
-          name: "Short term #{System.unique_integer([:positive])}"
-        })
+      bucket = bucket!("Short term")
 
       tagged = cash!(ctx.portfolio, "Fixed deposit")
       :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), tagged, [bucket.id])
@@ -1073,7 +1084,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     #   whose detail names the trade; every table is unchanged.
     # - With the trade's amount recorded, the same pair merges.
     test "an anchor restatement the amount column cannot hold is refused by name", ctx do
-      depot = depot!(ctx, ctx.source, "Savings plan depot")
+      depot = depot!(ctx.portfolio, ctx.source, "Savings plan depot")
 
       {:ok, security} =
         Portfolixir.Catalog.create_security(Actor.owner_ui(), %{
@@ -1143,7 +1154,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     # - With the amounts of those three recorded and no other, the pair
     #   merges, and every day's balance is the sum of both accounts.
     test "the refusal names only the bookings whose fraction the anchor would take in", ctx do
-      depot = depot!(ctx, ctx.source, "Savings plan depot")
+      depot = depot!(ctx.portfolio, ctx.source, "Savings plan depot")
 
       {:ok, fund} =
         Portfolixir.Catalog.create_security(Actor.owner_ui(), %{
@@ -1216,7 +1227,7 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     # - With such a buy before the anchor too, the detail says both, and the
     #   bookings name that buy alone.
     test "a sum too large for the amount column is refused as too large", ctx do
-      depot = depot!(ctx, ctx.source, "Savings plan depot")
+      depot = depot!(ctx.portfolio, ctx.source, "Savings plan depot")
 
       {:ok, fund} =
         Portfolixir.Catalog.create_security(Actor.owner_ui(), %{
@@ -1394,40 +1405,6 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     cash
   end
 
-  defp depot!(ctx, cash, name) do
-    {:ok, depot} =
-      Portfolios.create_securities_account(Actor.owner_ui(), %{
-        portfolio_id: ctx.portfolio.id,
-        cash_account_id: cash.id,
-        name: name
-      })
-
-    depot
-  end
-
-  # A duplicate name from before the guard, inserted the way the old writer
-  # did.
-  defp legacy_cash!(portfolio, name) do
-    {:ok, %{account: account}} =
-      Ecto.Multi.new()
-      |> Ecto.Multi.insert(
-        :account,
-        Ecto.Changeset.change(%CashAccount{}, %{
-          portfolio_id: portfolio.id,
-          name: name,
-          currency_code: "EUR"
-        })
-      )
-      |> Journal.record(Actor.owner_ui(),
-        resource_type: "cash_account",
-        operation: :create,
-        source: :account
-      )
-      |> Repo.transaction()
-
-    account
-  end
-
   defp book!(ctx, account, type, amount, date, hash \\ nil) do
     attrs = %{
       portfolio_id: ctx.portfolio.id,
@@ -1539,26 +1516,6 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
   defp flows(walk), do: Map.new(walk, fn {date, {flow, _value}} -> {date, flow} end)
   defp values(walk), do: Map.new(walk, fn {date, {_flow, value}} -> {date, value} end)
 
-  # The row's updated_at moves an hour on and nothing else changes (a raw
-  # write, so it carries the journal actor the database requires).
-  defp touch!(row) do
-    {:ok, _} =
-      Repo.transaction(fn ->
-        Repo.query!("SELECT set_config('portfolixir.journal_actor', 'owner_ui', true)")
-
-        Repo.query!("UPDATE transactions SET updated_at = $2 WHERE id = $1", [
-          row.id,
-          NaiveDateTime.add(row.updated_at, 3600)
-        ])
-      end)
-
-    :ok
-  end
-
-  defp balance(account) do
-    Map.get(Ledger.cash_balances(), account.id, dec("0")) |> Decimal.normalize()
-  end
-
   defp anchor_line(outcome, id) do
     %{date: date, side: side, stated: stated, other_balance: other, after: after_restatement} =
       Enum.find(outcome.restated_anchors, &(&1.id == id))
@@ -1566,59 +1523,8 @@ defmodule Portfolixir.Lifecycle.CashMergeTest do
     {date, side, n(stated), n(other), n(after_restatement)}
   end
 
-  defp held_or_retired do
-    live =
-      Repo.all(from(t in Transaction, where: not is_nil(t.import_hash), select: t.import_hash))
-
-    retired = Repo.all(from(r in RetiredImportHash, select: r.import_hash))
-    MapSet.new(live ++ retired)
-  end
-
   defp retired_hashes(record),
     do: Repo.all(from(r in RetiredImportHash, where: r.merge_record_id == ^record.id))
-
-  defp failed(guards), do: for(%{passed: false, code: code} <- guards, do: code)
-
-  defp held(ctx, depot, security) do
-    ctx.portfolio.id
-    |> Ledger.positions_for_portfolio()
-    |> Map.get({depot.id, security.id}, dec("0"))
-    |> n()
-  end
-
-  # A view of one bucket that holds the depot (its default bucket) and no
-  # cash account.
-  defp view_of_depot!(depot) do
-    bucket = bucket!("Core")
-    :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [bucket.id])
-    view_of!(bucket)
-  end
-
-  # A view of one bucket that holds the cash account and nothing else.
-  defp view_of_cash!(account) do
-    bucket = bucket!("Reserve")
-    :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), account, [bucket.id])
-    view_of!(bucket)
-  end
-
-  defp bucket!(name) do
-    {:ok, bucket} =
-      Buckets.create_bucket(Actor.owner_ui(), %{
-        name: "#{name} #{System.unique_integer([:positive])}"
-      })
-
-    bucket
-  end
-
-  defp view_of!(bucket) do
-    {:ok, view} =
-      Buckets.create_view(Actor.owner_ui(), %{
-        name: "View #{System.unique_integer([:positive])}"
-      })
-
-    :ok = Buckets.set_view_buckets(Actor.owner_ui(), view, [bucket.id], [], include_all: false)
-    view
-  end
 
   defp view_flow(view, date) do
     view.id

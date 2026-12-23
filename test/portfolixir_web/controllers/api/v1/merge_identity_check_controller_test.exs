@@ -14,16 +14,15 @@ defmodule PortfolixirWeb.Api.V1.MergeIdentityCheckControllerTest do
   # Every name, amount and quantity is synthetic.
   use PortfolixirWeb.ConnCase, async: false
 
+  import Portfolixir.DatabaseProbe, only: [journal_mark: 0]
+
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
-  alias Portfolixir.Journal
   alias Portfolixir.Ledger
   alias Portfolixir.Lifecycle.MergeRecord
   alias Portfolixir.MisplannedWrite
   alias Portfolixir.Portfolios
   alias Portfolixir.Repo
-
-  import Ecto.Query, only: [from: 2]
 
   defp agent, do: Actor.api_token_rw("synthetic-agent")
 
@@ -188,9 +187,5 @@ defmodule PortfolixirWeb.Api.V1.MergeIdentityCheckControllerTest do
       })
 
     tx
-  end
-
-  defp journal_mark do
-    Repo.one(from(e in Journal.Entry, select: max(e.id))) || 0
   end
 end

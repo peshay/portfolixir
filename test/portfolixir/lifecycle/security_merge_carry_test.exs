@@ -25,12 +25,17 @@ defmodule Portfolixir.Lifecycle.SecurityMergeCarryTest do
   # at the same time (#1047, see Portfolixir.ClassificationsTest).
   use Portfolixir.DataCase, async: true, group: :builtin_classifications
 
+  import Portfolixir.DatabaseProbe, only: [entries_since: 1, fingerprint: 0, journal_mark: 0]
+  import Portfolixir.MergeWorlds, only: [failed: 1]
+
+  import Portfolixir.WorldFixtures,
+    only: [base_world: 1, buy!: 3, put_quote!: 4, put_quotes!: 2]
+
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.IdentifierAlias
   alias Portfolixir.Catalog.Isin
   alias Portfolixir.Catalog.Quote, as: SecurityQuote
-  alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Catalog.Security
   alias Portfolixir.Classifications
   alias Portfolixir.Classifications.Assignment
@@ -38,9 +43,7 @@ defmodule Portfolixir.Lifecycle.SecurityMergeCarryTest do
   alias Portfolixir.Derived.DataVersion
   alias Portfolixir.Journal
   alias Portfolixir.Knowledge.Events
-  alias Portfolixir.Ledger
   alias Portfolixir.Lifecycle
-  alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.Target
   alias Portfolixir.Portfolios.Targets
 
@@ -52,27 +55,13 @@ defmodule Portfolixir.Lifecycle.SecurityMergeCarryTest do
   defp agent, do: Actor.api_token_rw("synthetic-agent")
 
   setup do
-    {:ok, main} =
-      Portfolios.create_portfolio(Actor.owner_ui(), %{name: "Main", base_currency_code: "EUR"})
-
-    {:ok, cash} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: main.id,
-        name: "Main cash",
-        currency_code: "EUR"
-      })
-
-    {:ok, depot} =
-      Portfolios.create_securities_account(Actor.owner_ui(), %{
-        portfolio_id: main.id,
-        cash_account_id: cash.id,
-        name: "Broker A"
-      })
+    %{portfolio: main, cash: cash, depot: depot} =
+      world = base_world(name: "Main", cash_name: "Main cash", depot_name: "Broker A")
 
     target = security!(%{name: "Carry Fund"})
     source = security!(%{name: "Carry Fund"})
-    buy!(main, depot, cash, target, "10", "100.00", ~D[2025-01-10])
-    buy!(main, depot, cash, source, "4", "110.00", ~D[2025-02-10])
+    buy!(world, target, quantity: "10", price: "100.00", date: ~D[2025-01-10])
+    buy!(world, source, quantity: "4", price: "110.00", date: ~D[2025-02-10])
 
     %{main: main, cash: cash, depot: depot, target: target, source: source}
   end
@@ -100,7 +89,7 @@ defmodule Portfolixir.Lifecycle.SecurityMergeCarryTest do
     # - Both securities' quote bases are bumped.
     test "the source's quotes fill the target's gaps; on a collision the target wins", ctx do
       provider!(ctx.target, [{~D[2025-03-03], "50.00"}, {~D[2025-03-04], "51.00"}])
-      manual!(ctx.source, [{~D[2025-03-03], "49.50"}, {~D[2025-03-06], "53.25"}])
+      put_quotes!(ctx.source, [{~D[2025-03-03], "49.50"}, {~D[2025-03-06], "53.25"}])
       provider!(ctx.source, [{~D[2025-03-04], "50.90"}, {~D[2025-03-05], "52.00"}])
 
       {:ok, preview} = Lifecycle.preview_security_merge(ctx.source.id, ctx.target.id)
@@ -842,7 +831,12 @@ defmodule Portfolixir.Lifecycle.SecurityMergeCarryTest do
       {:ok, imported} =
         Catalog.update_security(Actor.owner_ui(), imported, %{ticker_symbol: "SOLO"})
 
-      buy!(ctx.main, ctx.depot, ctx.cash, imported, "1", "10.00", ~D[2025-03-01])
+      buy!(%{portfolio: ctx.main, depot: ctx.depot, cash: ctx.cash}, imported,
+        quantity: "1",
+        price: "10.00",
+        date: ~D[2025-03-01]
+      )
+
       ctx = %{ctx | source: imported}
 
       guard = refused_guard!(ctx, :identity_unresolvable)
@@ -958,7 +952,7 @@ defmodule Portfolixir.Lifecycle.SecurityMergeCarryTest do
       {:ok, _} = position!(ctx.main, region, europe, source, "0.25")
       event!(source, "earnings", ~D[2026-10-30])
       provider!(source, [{~D[2025-03-05], "52.00"}])
-      manual!(target, [{~D[2025-03-05], "51.00"}])
+      put_quotes!(target, [{~D[2025-03-05], "51.00"}])
       mark = journal_mark()
 
       {:ok, preview} = Lifecycle.preview_security_merge(source.id, target.id)
@@ -1024,47 +1018,9 @@ defmodule Portfolixir.Lifecycle.SecurityMergeCarryTest do
     security
   end
 
-  defp buy!(portfolio, depot, cash, security, quantity, price, date) do
-    {:ok, tx} =
-      Ledger.create_transaction(agent(), %{
-        portfolio_id: portfolio.id,
-        securities_account_id: depot.id,
-        cash_account_id: cash.id,
-        security_id: security.id,
-        type: "buy",
-        date: date,
-        quantity: quantity,
-        price: price,
-        currency_code: "EUR"
-      })
-
-    tx
-  end
-
-  # Provider quotes, written as the sync writes them (the unjournaled writer
-  # test fixtures may call).
-  defp provider!(security, rows) do
-    {:ok, _count} =
-      Quotes.upsert_many(
-        security.id,
-        Enum.map(rows, fn {date, close} -> %{date: date, close: close, source: "auto"} end)
-      )
-
-    :ok
-  end
-
-  defp manual!(security, rows) do
-    {:ok, _} =
-      Catalog.upsert_quotes(
-        Actor.owner_ui(),
-        security.id,
-        Enum.map(rows, fn {date, close} ->
-          %{"date" => Date.to_iso8601(date), "close" => close}
-        end)
-      )
-
-    :ok
-  end
+  # Closes as the quote sync writes them.
+  defp provider!(security, rows),
+    do: for({date, close} <- rows, do: put_quote!(security, date, close, "auto"))
 
   defp stored_quotes(security) do
     from(q in SecurityQuote, where: q.security_id == ^security.id, order_by: q.date)
@@ -1181,8 +1137,6 @@ defmodule Portfolixir.Lifecycle.SecurityMergeCarryTest do
     Enum.find(guards, &(&1.code == code and not &1.passed))
   end
 
-  defp failed(guards), do: for(%{passed: false, code: code} <- guards, do: code)
-
   # Every table with a `security_id` column, counted for `id`: the source
   # must be referenced by nothing once it is gone.
   defp references_to(id) do
@@ -1199,30 +1153,6 @@ defmodule Portfolixir.Lifecycle.SecurityMergeCarryTest do
         count > 0,
         into: %{},
         do: {table, count}
-  end
-
-  defp journal_mark, do: Repo.one(from(e in Journal.Entry, select: max(e.id))) || 0
-
-  defp entries_since(mark),
-    do: Repo.all(from(e in Journal.Entry, where: e.id > ^mark, order_by: e.id))
-
-  defp fingerprint do
-    %{rows: tables} =
-      Repo.query!("""
-      SELECT tablename FROM pg_tables
-      WHERE schemaname = 'public' AND tablename <> 'schema_migrations'
-      ORDER BY tablename
-      """)
-
-    Map.new(tables, fn [table] ->
-      %{rows: [[digest]]} =
-        Repo.query!(
-          "SELECT md5(coalesce(string_agg(t::text, '|' ORDER BY t::text), '')) " <>
-            ~s(FROM "#{table}" t)
-        )
-
-      {table, digest}
-    end)
   end
 
   defp dec(value), do: value |> Decimal.new() |> Decimal.normalize()
