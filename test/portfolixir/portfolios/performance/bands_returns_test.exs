@@ -309,6 +309,37 @@ defmodule Portfolixir.Portfolios.Performance.BandsReturnsTest do
     assert returns(lines!(world, level: :security, category_id: lost.id).parent) == of_relic
   end
 
+  # User story (FR-57; issue #545, ADR-0010):
+  # As the operator who bought a security before it had a quote,
+  # I want its first quote, and a later buy at another price, to restate what I
+  # hold,
+  # so that its line reads the market's moves, not the end of a guess.
+  #
+  # Acceptance criteria (by hand, on the window of the first story):
+  # - Early, 10 @ 100 at the baseline and first quoted at 110 on D2, then 132 on
+  #   D4: 0 until D3, 1320 / 1100 = 1.2 on D4.
+  # - Unquoted, 10 @ 100 at the baseline and 10 more @ 150 on D3: 3000 of value
+  #   against 1000, the 1500 paid and a step of 10 x 50, so 0 throughout.
+  test "a first quote or a buy that re-prices an unquoted holding is no return in its line" do
+    world = base_world(name: "Steps", cash_name: "Cash", depot_name: "Depot")
+    start = ~D[2026-04-01]
+    deposit!(world, "5000", start)
+    [early, unquoted] = Enum.map(~w(Early Unquoted), &create_security!(name: &1))
+
+    for security <- [early, unquoted],
+        do: buy!(world, security, quantity: "10", price: "100", date: start)
+
+    put_quotes!(early, [{~D[2026-04-29], "110"}, {~D[2026-05-01], "132"}])
+    buy!(world, unquoted, quantity: "10", price: "150", date: ~D[2026-04-30])
+
+    result = lines!(world, level: :security)
+
+    assert for(line <- result.bands, do: {line.name, returns(line), digits(line.end_value)}) == [
+             {"Unquoted", ["0", "0", "0", "0", "0", "0"], "3000"},
+             {"Early", ["0", "0", "0", "0.2", "0.2", "0.2"], "1320"}
+           ]
+  end
+
   # User story (FR-57, I28):
   # As a local portfolio maintainer looking at the TTWROR mode,
   # I want at most eight lines, the largest bands at the window's end, and

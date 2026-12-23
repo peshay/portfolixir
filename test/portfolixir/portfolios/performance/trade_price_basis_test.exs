@@ -169,7 +169,8 @@ defmodule Portfolixir.Portfolios.Performance.TradePriceBasisTest do
   # Acceptance criteria:
   # - The first quote ever is a basis step, long after the buys and on the day
   #   of a trade alike; the trade alone had priced the position.
-  # - A security quoted before is measured: a later quote's move is return.
+  # - A security quoted before is measured: a later quote's move is return, also
+  #   where the earlier quote is older than the first booking.
   test "the first quote of a position priced by its trades is no return" do
     assert_figures([
       {"a quote long after the buy", [opened("1000"), {@day, close: "5000"}],
@@ -181,7 +182,14 @@ defmodule Portfolixir.Portfolios.Performance.TradePriceBasisTest do
        [
          {~D[2026-01-01], deposit: "1000", buy: {"10", "100"}, close: "100"},
          {@day, close: "5000"}
-       ], {"49", "0", "50000", "1000"}}
+       ], {"49", "0", "50000", "1000"}},
+      # Paid 90 for what closes at 100: 100 on 1000.
+      {"a quote before the first buy and one on its day",
+       [
+         {~D[2026-01-01], deposit: "1000"},
+         {~D[2026-01-02], close: "100"},
+         {@day, buy: {"10", "90"}, close: "100"}
+       ], {"0.1", "0", "1100", "1000"}}
     ])
   end
 
