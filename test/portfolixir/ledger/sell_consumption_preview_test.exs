@@ -95,7 +95,7 @@ defmodule Portfolixir.Ledger.SellConsumptionPreviewTest do
   # - 10 bought at 100, split 2:1 on 2026-03-01, quoted at 55 since: a sale of
   #   10 dated the day before closes the lot of 10 at 100, and without an
   #   entered price it is priced at 110, the stored price in that day's
-  #   shares, so the gain is +100.
+  #   shares and marked as such, so the gain is +100.
   # - Dated on the split's day, the sale is in the new shares: 10 of the 20 at
   #   50, priced at 55, +50.
   test "a sale dated before a split is previewed in the shares of its day" do
@@ -122,6 +122,7 @@ defmodule Portfolixir.Ledger.SellConsumptionPreviewTest do
       assert Decimal.equal?(lot.quantity, Decimal.new("10"))
       assert Decimal.equal?(lot.buy_price_native, Decimal.new(cost))
       assert Decimal.equal?(preview.sell_price, Decimal.new(price))
+      assert preview.price_restated == (price == "110")
       assert Decimal.equal?(preview.total_gross_gain, Decimal.new(gain))
       assert Decimal.equal?(preview.shortfall, Decimal.new("0"))
     end

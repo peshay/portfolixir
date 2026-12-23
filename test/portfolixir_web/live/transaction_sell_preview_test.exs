@@ -17,6 +17,7 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
   alias Portfolixir.Actor
   alias Portfolixir.Fx
   alias Portfolixir.Ledger
+  alias Portfolixir.Ledger.Splits
   alias Portfolixir.Repo
   alias PortfolixirWeb.Format
 
@@ -710,5 +711,100 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
                total: @total
              }
     end
+  end
+
+  # User story (issue #1369; ADR-0028, a sale dated before a split):
+  # As a maintainer entering a forgotten sale from before a split,
+  # I want the price hint to say that its figure is in the shares of that day,
+  # so that I do not look for a price the history and the quotes never had.
+  #
+  # Acceptance criteria (10 bought at 100, split 2:1 on 2026-03-01, a buy at 55
+  # on 2026-03-05, then a quote of 56):
+  # - Dated the day before the split, the sale is priced at 110.00, then at
+  #   112.00, and the hint names the source and "in the shares of the sale's
+  #   day"; in German too.
+  # - Dated after it, the hint names the stored price as it stands.
+  test "the price hint says when a split since restated the stored price", %{conn: conn} do
+    w = world()
+    buy!(w, w.security, booking(~D[2026-01-02], "10", "100"))
+
+    {:ok, _} =
+      Splits.book_split(Actor.owner_ui(), %{
+        security_id: w.security.id,
+        date: ~D[2026-03-01],
+        ratio_numerator: 2,
+        ratio_denominator: 1
+      })
+
+    buy!(w, w.security, booking(~D[2026-03-05], "1", "55"))
+
+    hint = fn locale, date ->
+      {:ok, view, _html} = live(conn, "/transactions?locale=#{locale}")
+
+      change_form(view, %{
+        "securities_account_id" => to_string(w.depot.id),
+        "security_id" => to_string(w.security.id),
+        "quantity" => "10",
+        "date" => date
+      })
+
+      view
+      |> render()
+      |> Floki.parse_document!()
+      |> Floki.find(~s([data-role="preview-price-hint"]))
+      |> text()
+    end
+
+    assert hint.("en", "2026-02-28") ==
+             "Priced at the last own trade price, in the shares of the sale's day: " <>
+               "110.00 (2026-03-05)."
+
+    assert hint.("de", "2026-02-28") ==
+             "Bepreist zum letzten eigenen Handelspreis, in den Stücken des Verkaufstags: " <>
+               "110,00 (05.03.2026)."
+
+    assert hint.("en", "2026-03-06") == "Priced at the last own trade price: 55.00 (2026-03-05)."
+
+    put_quote!(w.security, ~D[2026-03-06], "56")
+
+    assert hint.("en", "2026-02-28") ==
+             "Priced at the latest stored price, in the shares of the sale's day: 112.00."
+
+    assert hint.("de", "2026-02-28") ==
+             "Bepreist zum zuletzt gespeicherten Preis, in den Stücken des Verkaufstags: 112,00."
+
+    assert hint.("en", "2026-03-06") == "Priced at the latest stored price: 56.00."
+  end
+
+  # User story (issue #1369, honesty over availability):
+  # As a maintainer entering a sale of a dollar security last bought in euros,
+  # I want no price named where no stored rate turns those euros into dollars,
+  # so that the hint does not state a price there is none of.
+  #
+  # Acceptance criteria:
+  # - The gain and the total are a dash that says no price is available, and
+  #   no line above the lots names a price.
+  test "a last trade price no rate converts is no price, and no hint names one", %{conn: conn} do
+    w = base_world(name: "SF FX", cash_name: "SFF Cash", depot_name: "SFF Depot")
+    security = create_security!(name: "SF US Equity", ticker: "SFU", currency: "USD")
+    in_dollars = booking(~D[2026-01-05], "10", "100")
+    cross_trade!(w, security, in_dollars ++ [settled: "800", gross: "800"])
+    import_trade!(w, security, "buy", ~D[2026-02-05], "80", nil)
+
+    {:ok, view, _html} = live(conn, "/transactions")
+
+    change_form(view, %{
+      "securities_account_id" => to_string(w.depot.id),
+      "security_id" => to_string(security.id),
+      "quantity" => "10",
+      "date" => "2026-03-05"
+    })
+
+    assert [["2026-01-05", "10", "100.00 USD", "—", "—", "—", "—"]] = shown_rows(view)
+    assert %{total: "—"} = shown_preview(view)
+    refute has_element?(view, ~s([data-role="preview-price-hint"]))
+
+    why = ~s(#sell-lot-preview-table td[title="No price is available for this security."])
+    assert has_element?(view, why)
   end
 end

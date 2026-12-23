@@ -7864,7 +7864,11 @@ the sell preview take the same rule from the same function
   Handelspreis: 19,20 (14.03.2025).“ (English "Priced at the last own
   trade price: 19.20 (2025-03-14)."), the price by the stored-figure rule,
   the date by `Format.date/1`. A typed price carries no hint. Selling 5
-  Helios reads Bruttogewinn +6,00 EUR on the lot and in Gesamt.
+  Helios reads Bruttogewinn +6,00 EUR on the lot and in Gesamt. *Amended
+  2026-12-22 (test review C-07):* for a sale dated before a split the hint
+  says that the stored price is restated, „Bepreist zum zuletzt gespeicherten
+  Preis, in den Stücken des Verkaufstags: 110,00.“, and the trade price's
+  likewise before its date.
 
 **The security's Transaktionen tab, Brutto** (board ②): a dividend's or an
 interest booking's Brutto is Income's gross, the cash credited plus the

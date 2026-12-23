@@ -1783,9 +1783,11 @@ defmodule Portfolixir.Ledger do
 
   Returns `%{security_id, requested_quantity, sell_price, price_source
   (:entered | :quote | :trade | nil), price_date (the quote's or the
-  trade's date; nil when entered), currency_code, security_currency, lots,
-  total_gross_gain, shortfall}`; `total_gross_gain` is nil when any tranche's gain is
-  unavailable, and `shortfall` names the quantity not covered by open lots.
+  trade's date; nil when entered), price_restated (a stored price in the
+  shares of the sale's day, a split since taken back out), currency_code,
+  security_currency, lots, total_gross_gain, shortfall}`; `total_gross_gain`
+  is nil when any tranche's gain is unavailable, and `shortfall` names the
+  quantity not covered by open lots.
   """
   def sell_consumption_preview(security_id, %Decimal{} = quantity, opts \\ [])
       when is_integer(security_id) do
@@ -1793,20 +1795,19 @@ defmodule Portfolixir.Ledger do
 
     # #1369: without an entered price, the price the holdings and the open
     # lots read, its source and date named.
-    %{price: sell_price, price_source: price_source, price_date: price_date} =
+    # A last trade price no stored rate converts is no price: it has a source,
+    # and none is named.
+    point =
       case Keyword.get(opts, :price) do
         %Decimal{} = entered ->
           %{price: entered, price_source: :entered, price_date: nil}
 
         _none ->
-          case security_price_point(security_id, opts) do
-            %{price: %Decimal{} = price} = point ->
-              %{point | price: in_shares_of(price, security_id, sale_date)}
-
-            _no_price ->
-              @no_price_point
-          end
+          with %{price: nil} <- security_price_point(security_id, opts), do: @no_price_point
       end
+
+    %{price_source: price_source, price_date: price_date} = point
+    sell_price = in_shares_of(point, security_id, sale_date)
 
     security = Repo.get(Security, security_id)
     security_currency = security && security.currency_code
@@ -1842,6 +1843,7 @@ defmodule Portfolixir.Ledger do
       sell_price: sell_price,
       price_source: price_source,
       price_date: price_date,
+      price_restated: sell_price != nil and not Decimal.equal?(sell_price, point.price),
       currency_code: sale.currency,
       security_currency: security_currency,
       lots: consumed,
@@ -1914,11 +1916,21 @@ defmodule Portfolixir.Ledger do
     Enum.filter(rows, &(&1.id != corrected_id and Projection.replay_key(&1) < sale_key))
   end
 
-  # A served price is in today's shares (ADR-0028 §2), a sale's lots and
-  # quantity are in those of its day: the splits effective since are taken
-  # back out, as for a provider's back-adjusted close of that day.
-  defp in_shares_of(price, security_id, date),
-    do: QuoteAdjustment.raw_close(price, date, :provider_mirror, Quotes.split_events(security_id))
+  # A served price is in today's shares (ADR-0028 §2), a sale's lots, quantity
+  # and entered price are in those of its day: the splits effective since are
+  # taken back out of the served one, as for a provider's back-adjusted close
+  # of that day.
+  defp in_shares_of(%{price: %Decimal{} = price, price_source: source}, security_id, date)
+       when source != :entered,
+       do:
+         QuoteAdjustment.raw_close(
+           price,
+           date,
+           :provider_mirror,
+           Quotes.split_events(security_id)
+         )
+
+  defp in_shares_of(%{price: entered_or_none}, _security_id, _date), do: entered_or_none
 
   # A slice of a lot as `sale` takes it: decorated exactly like an open lot
   # at the sale's price. Where the sale is not in the security's currency,

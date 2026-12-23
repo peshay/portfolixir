@@ -273,7 +273,9 @@ Verkauf eines Dollar-Wertpapiers zeigt die Kaufpreise seiner Lots und seinen
 Gewinn in Euro. Ein Lot ohne Betrag in der Währung des Verkaufs zeigt einen
 Strich, der den Grund nennt, und die Summe ebenso.
 Ein Verkauf mit Datum vor einem Split erscheint in den Stücken seines Tages:
-seine Lots und, solange kein Preis getippt ist, der gespeicherte Preis. Eine
+seine Lots und, solange kein Preis getippt ist, der gespeicherte Preis, was
+die Zeile über den Lots dann sagt („Bepreist zum zuletzt gespeicherten
+Preis, in den Stücken des Verkaufstags: 110,00.“). Eine
 eingegebene Menge über den offenen Lots wird mit dem ungedeckten Fehlbetrag
 markiert, auch wenn am Datum kein Lot offen ist.
 
