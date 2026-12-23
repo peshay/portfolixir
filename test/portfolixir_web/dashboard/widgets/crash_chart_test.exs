@@ -1,10 +1,10 @@
-defmodule PortfolixirWeb.DashboardCrashChartWidgetTest do
-  # The widget „Crash-Chart“, drawn from its read without a page: the crash
+defmodule PortfolixirWeb.Dashboard.Widgets.CrashChartTest do
+  # The module of the widget „Crash-Chart“, drawn without a page: the crash
   # benchmark's closes over the period with every crash window shaded and
   # named, each figure compared with the crash routes and the quotes route.
   # The widget on a page, with its period, its pin and no benchmark chosen, is
-  # dashboard_rebounders_widget_test.exs, which stores a dashboard; whether a
-  # name fits its window test/browser/dashboard_crash_chart_test.exs.
+  # test/portfolixir_web/live/dashboard_rebounders_and_crash_chart_test.exs;
+  # whether a name fits its window test/browser/dashboard_crash_chart_test.exs.
   # group: :crash_benchmark -- the modules that choose the crash benchmark
   # never run at the same time (`Portfolixir.LockTable` row 27), and a module
   # that stores a dashboard is in another group.

@@ -1,9 +1,9 @@
 defmodule PortfolixirWeb.DashboardDataQualityTest do
   # „Datenqualität“ on a dashboard: what it draws at S and at L, and that
   # each count is the length of the list its link opens. How a finding is
-  # worded is test/portfolixir_web/dashboard/data_quality_findings_test.exs;
-  # which securities a set holds test/portfolixir/catalog/data_quality_test.exs;
-  # the M dashboard_anatomy_kinds_test.exs.
+  # worded is dashboard_live_components_test.exs; which securities a set holds
+  # test/portfolixir/catalog/data_quality_test.exs; the M
+  # dashboard_anatomy_kinds_test.exs.
   #
   # group: :dashboards -- every test stores a dashboard, and a create takes
   # the count lock (`Portfolixir.LockTable` row 30).

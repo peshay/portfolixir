@@ -33,7 +33,7 @@ defmodule PortfolixirWeb.Dashboard.Widget do
   device's (nothing of the device is read, which an invariant under
   `test/invariants/` holds). **No kind draws a compact form now**: the
   frame has no compact slot, and
-  `test/invariants/no_compact_form_test.exs` renders every registered
+  `test/invariants/widget_one_form_own_ids_test.exs` renders every registered
   kind in every size and reads the kinds' sources and the stylesheet. A
   part a kind keeps outside its form — a note, a status region, a control
   — stands in `:shared` or `:controls`.

@@ -4741,7 +4741,7 @@ defmodule PortfolixirWeb.DashboardLive do
 
   # The period's TTWROR, signed and coloured; its slot held while the read
   # runs, a dash when it failed. Public for the table of its signs
-  # (test/portfolixir_web/live/dashboard_anatomy_test.exs).
+  # (test/portfolixir_web/live/dashboard_live_components_test.exs).
   @doc false
   def change_figure(assigns) do
     ~H"""
@@ -5503,7 +5503,7 @@ defmodule PortfolixirWeb.DashboardLive do
   # and #1415 those whose provider reports another currency, follow.
   #
   # Public for the table of its wordings
-  # (test/portfolixir_web/dashboard/data_quality_findings_test.exs).
+  # (test/portfolixir_web/live/dashboard_live_components_test.exs).
   @doc false
   def dq_findings(nil), do: []
 

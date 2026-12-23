@@ -616,7 +616,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
   #   each row's lines figure and its chart carry the widget's suffix, the
   #   chart its scale hook.
   # - That no kind shares an id with another, at any size, is
-  #   test/invariants/no_compact_form_test.exs.
+  #   test/invariants/widget_one_form_own_ids_test.exs.
   test "Performance: two rows at a level draw their lines under ids of their own",
        %{conn: conn} do
     seed()

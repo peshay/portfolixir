@@ -127,7 +127,7 @@ defmodule PortfolixirWeb.DashboardNarrowUnitsTest do
   # - A sized item (S, M, L, XL) draws its wide form and no compact form;
   #   its tile says its units. Since Sprint 39 W6 no kind hands the frame
   #   a compact form for a sized tile (until then the frame dropped one it
-  #   was handed), which test/invariants/no_compact_form_test.exs holds
+  #   was handed), which test/invariants/widget_one_form_own_ids_test.exs holds
   #   for every registered kind in every size.
   # - A section („Zeile“, „Ganz“) draws its one form and no compact form,
   #   and takes both units.

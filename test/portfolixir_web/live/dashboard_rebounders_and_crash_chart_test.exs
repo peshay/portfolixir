@@ -1,11 +1,12 @@
-defmodule PortfolixirWeb.DashboardReboundersWidgetTest do
-  # The widget „Erholer nach Crashes“ on a page at L and XL: its columns are
-  # the rankings route's, and its switch rereads them. How many columns and
-  # rows a size draws, and the words of a column, are
-  # test/portfolixir_web/dashboard/widgets/rebounders_test.exs; the columns'
-  # arrangement is measured in a browser: test/browser/dashboard_lists.js.
-  # With no crash benchmark chosen the page of the crash chart is here too:
-  # its own file, dashboard_crash_chart_widget_test.exs, stores no dashboard.
+defmodule PortfolixirWeb.DashboardReboundersAndCrashChartTest do
+  # The widgets „Erholer nach Crashes“ and „Crash-Chart“ on a page: the
+  # rebounders' columns are the rankings route's and their switch rereads
+  # them, the chart follows the page's period or its pin, and both say so when
+  # no crash benchmark is chosen. What each draws from its read is
+  # test/portfolixir_web/dashboard/widgets/rebounders_test.exs and
+  # crash_chart_test.exs, the arrangement of the rebounders' columns
+  # test/browser/dashboard_lists.js. „Crashes im Vergleich“ stands on the
+  # template and stores no dashboard: dashboard_crashes_widget_test.exs.
   #
   # async: false -- this module stores a dashboard (the count lock,
   # LockTable row 30) and chooses the crash benchmark (row 27), whose

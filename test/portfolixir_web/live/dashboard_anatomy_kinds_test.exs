@@ -8,7 +8,7 @@ defmodule PortfolixirWeb.DashboardAnatomyKindsTest do
   # the markup (the headline's size, one line, no box, nothing cut) is measured
   # by test/browser/widget_anatomy_test.exs and dashboard_lines_test.exs. That
   # no kind draws a second, compact form is
-  # test/invariants/no_compact_form_test.exs's.
+  # test/invariants/widget_one_form_own_ids_test.exs's.
   #
   # async: false, group: :dashboards -- the review seed and the stored
   # dashboards share the count lock (LockTable row 30).

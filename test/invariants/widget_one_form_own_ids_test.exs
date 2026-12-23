@@ -1,18 +1,19 @@
-defmodule Portfolixir.Invariants.NoCompactFormTest do
-  # One form per tile (ADR-0062's amendment of 2026-12-08, point 3, of
-  # 2026-12-10, and of 2026-12-13, point 1; the Sprint 39 plan's row W6;
-  # the Sprint 41 plan's row N5). A size decides its content and the width
-  # only its arrangement, so a sized tile (S, M, L, XL) draws its one form
-  # in every width class; since Sprint 41 a section („Zeile“, „Ganz“) does
-  # too, and no kind keeps a second, compact design for a narrow screen.
+defmodule Portfolixir.Invariants.WidgetOneFormOwnIdsTest do
+  # Two rules of every registered widget kind in every size it takes, drawn
+  # through the registry, so a kind registered later is held with no change
+  # here:
   #
-  # `Widget.frame/1` has no compact slot. This check renders every
-  # registered kind in every size it takes, through the registry, so a kind
-  # registered later is held with no change here; it reads the kinds'
-  # sources for a compact slot handed to the frame and the stylesheet for a
-  # rule that styles a compact form. On the same pages it holds that no DOM
-  # id stands twice, nor is drawn by two kinds (the S32 closing act: Wealth's
-  # „Kennzahlen“ and Risk's drew one id, and the page could not be patched).
+  # - One form per tile (ADR-0062's amendment of 2026-12-08, point 3, of
+  #   2026-12-10, and of 2026-12-13, point 1). A size decides its content and
+  #   the width only its arrangement, so a sized tile (S, M, L, XL) and a
+  #   section („Zeile“, „Ganz“) draw their one form in every width class, and
+  #   no kind keeps a second, compact design for a narrow screen.
+  #   `Widget.frame/1` has no compact slot; the kinds' sources are read for
+  #   one handed to it, the stylesheet for a rule that styles it.
+  # - Ids of its own: no DOM id stands twice on a page, nor is drawn by two
+  #   kinds, since a page that draws one id twice cannot be patched (Wealth's
+  #   „Kennzahlen“ and Risk's once drew the same).
+  #
   # Synthetic data only.
   #
   # group: :dashboards -- a create takes the count lock (LockTable row 30).
@@ -121,16 +122,13 @@ defmodule Portfolixir.Invariants.NoCompactFormTest do
   defp ids_inside({_tag, _attrs, children}),
     do: children |> Floki.find("[id]") |> Floki.attribute("id")
 
-  # User story (the amendment of 2026-12-08, point 3; of 2026-12-13,
-  # point 1, Sprint 41 N5):
-  # As the operator who reads a dashboard on a phone and on a folding one,
-  # I want every tile, a section's too, to draw the one form its size
-  # gives,
-  # so that a kind carries one design per size, not a second one for
-  # narrow screens, and a new kind cannot bring one back.
-  # As the operator who composes a dashboard from any kinds,
-  # I want every widget's ids to stay its own,
-  # so that any two of them draw and update side by side.
+  # User story:
+  # As the operator who composes a dashboard from any kinds and reads it on a
+  # phone and on a desk,
+  # I want every tile, a section's too, to draw the one form its size gives,
+  # under ids of its own,
+  # so that a kind carries one design per size, and any two of them draw and
+  # update side by side.
   #
   # Acceptance criteria:
   # - Every registered kind in every size it takes (S, M, L, XL and

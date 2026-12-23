@@ -14,7 +14,6 @@ defmodule PortfolixirWeb.DashboardAnatomyTest do
   import Phoenix.LiveViewTest
 
   alias PortfolixirWeb.Dashboard.Widget
-  alias PortfolixirWeb.DashboardLive
 
   # An item as the page hands it to a kind (`Widget.items/3`, then
   # `Widget.with_period/3`): „Tops und Flops“ at S on a stored dashboard.
@@ -294,34 +293,5 @@ defmodule PortfolixirWeb.DashboardAnatomyTest do
 
       assert {value, drawn} == {value, List.wrap(fill)}
     end
-  end
-
-  # User story (UX-DR7, #637):
-  # As the operator glancing at a period's change,
-  # I want it coloured by its sign as it reads,
-  # so that a losing year shows without reading the digits.
-  #
-  # Acceptance criteria:
-  # - A plus, a minus and what reads as zero each carry their class; while the
-  #   read runs the figure's place is held, and a failed one reads "—".
-  test "a period's change is coloured by the sign it reads as" do
-    change = fn read ->
-      render_component(&DashboardLive.change_figure/1, read: read) |> parse()
-    end
-
-    for {ttwror, class, figure} <- [
-          {"0.0837", "is-positive", "+8.4%"},
-          {"-0.021", "is-negative", "-2.1%"},
-          {"0", "is-flat", "0.0%"},
-          {"-0.0004", "is-flat", "0.0%"}
-        ] do
-      [{"span", _attributes, _children} = node] =
-        change.(%{result: %{ttwror: Decimal.new(ttwror)}})
-
-      assert {ttwror, Floki.attribute(node, "class"), visible(node)} == {ttwror, [class], figure}
-    end
-
-    assert Floki.attribute(change.(nil), "class") == ["value-skeleton"]
-    assert visible(change.(:error)) == "—"
   end
 end

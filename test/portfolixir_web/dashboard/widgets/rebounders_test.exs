@@ -1,7 +1,7 @@
 defmodule PortfolixirWeb.Dashboard.Widgets.ReboundersTest do
   # The module of the widget „Erholer nach Crashes“, drawn without a page.
   # Its columns against the rankings route, and its switch, are
-  # test/portfolixir_web/live/dashboard_rebounders_widget_test.exs; the
+  # test/portfolixir_web/live/dashboard_rebounders_and_crash_chart_test.exs; the
   # columns' arrangement is test/browser/dashboard_lists.js.
   # group: :crash_benchmark -- the modules that choose the crash benchmark
   # never run at the same time (`Portfolixir.LockTable` row 27).

@@ -1,9 +1,13 @@
-defmodule PortfolixirWeb.Dashboard.DataQualityFindingsTest do
-  # How „Datenqualität“ words its findings, from literal counts. Which
-  # securities a count holds is test/portfolixir/catalog/data_quality_test.exs;
-  # what the widget draws of the findings, and the lists they open,
-  # test/portfolixir_web/live/dashboard_data_quality_test.exs.
+defmodule PortfolixirWeb.DashboardLiveComponentsTest do
+  # What `PortfolixirWeb.DashboardLive` words and draws of a read by itself,
+  # called without a page: a finding of „Datenqualität“ (`dq_findings/1`) and
+  # a period's change (`change_figure/1`). Which securities a finding counts
+  # is test/portfolixir/catalog/data_quality_test.exs; what the widget draws
+  # of the findings, and the lists they open, dashboard_data_quality_test.exs.
   use ExUnit.Case, async: true
+
+  import Phoenix.LiveViewTest, only: [render_component: 2]
+  import PortfolixirWeb.PageHelpers, only: [classes: 2, text: 1]
 
   alias PortfolixirWeb.DashboardLive
 
@@ -170,5 +174,30 @@ defmodule PortfolixirWeb.Dashboard.DataQualityFindingsTest do
       |> Enum.map(&{&1.role, &1[:catalog]})
 
     assert beside == [{"dq-quotes", wider}, {"dq-logo", nil}, {"dq-rate-only", nil}]
+  end
+
+  # User story (UX-DR7, #637):
+  # As the operator glancing at a period's change,
+  # I want it coloured by its sign as it reads,
+  # so that a losing year shows without reading the digits.
+  #
+  # Acceptance criteria:
+  # - A plus, a minus and what reads as zero each carry their class; while the
+  #   read runs the figure's place is held, and a failed one reads "—".
+  test "a period's change is coloured by the sign it reads as" do
+    change = fn read -> render_component(&DashboardLive.change_figure/1, read: read) end
+
+    for {ttwror, class, figure} <- [
+          {"0.0837", "is-positive", "+8.4%"},
+          {"-0.021", "is-negative", "-2.1%"},
+          {"0", "is-flat", "0.0%"},
+          {"-0.0004", "is-flat", "0.0%"}
+        ] do
+      drawn = change.(%{result: %{ttwror: Decimal.new(ttwror)}})
+      assert {ttwror, classes(drawn, "span"), text(drawn)} == {ttwror, [class], figure}
+    end
+
+    assert classes(change.(nil), "span") == ["value-skeleton"]
+    assert text(change.(:error)) == "—"
   end
 end
