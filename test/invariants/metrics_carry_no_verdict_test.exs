@@ -17,6 +17,9 @@ defmodule Portfolixir.Invariants.MetricsCarryNoVerdictTest do
   reads too (ADR-0051 §11, I8): a level (b) decomposition carries no ranking
   label either.
   """
+  # The gate it backs, as registered in scope_b7_gate_registry_test.exs:
+  #   gate:nongoal.advice
+  #
   # group: :crash_benchmark -- the async modules that choose the crash
   # benchmark never run at the same time (the closing act of Sprint 29). The
   # choice is one settings row for the instance (settings_key_index), taken
