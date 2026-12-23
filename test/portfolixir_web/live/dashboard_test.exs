@@ -3,6 +3,7 @@ defmodule PortfolixirWeb.DashboardTest do
 
   import Phoenix.LiveViewTest
   import Portfolixir.WorldFixtures, only: [base_world: 0, buy!: 3, put_quote!: 3]
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [put_preference_cookie: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -14,6 +15,7 @@ defmodule PortfolixirWeb.DashboardTest do
   alias Portfolixir.Portfolios.Targets
   alias Portfolixir.Portfolios.Valuation
   alias PortfolixirWeb.Format
+  alias PortfolixirWeb.PageHelpers
 
   defp seed_holding do
     {:ok, portfolio} =
@@ -242,7 +244,11 @@ defmodule PortfolixirWeb.DashboardTest do
   # - With a default view set, the card carries the view's name and the
   #   view-scoped total (here: the depot's securities only — the untagged cash
   #   account is out of the view's scope).
-  test "the dashboard value card scopes to the default view", %{conn: conn} do
+  # - „Tops und Flops“ ranks the default view too and names it; with
+  #   nothing remembered it says nothing of Wealth, which then opens on the
+  #   same view. Where Wealth remembers an explicit Everything, the card
+  #   stays on the default view and one sentence names both.
+  test "the value card and the movers card read the default view", %{conn: conn} do
     seed_holding()
     # „Gesamtwert“ at S, whose figure names the scope, as a copy stored up
     # to Sprint 33 holds it (Sprint 34 C5 made the template's M).
@@ -271,6 +277,18 @@ defmodule PortfolixirWeb.DashboardTest do
     # also counts the untagged cash account's -1000 balance.
     everything = Format.money(Valuation.for_view(nil, base_currency: "EUR").total_with_cash)
     refute expected == everything
+
+    card = "#dashboard-movers "
+    assert PageHelpers.text(view, card <> "[data-role='movers-basis']") =~ ~r/^View Mine · /
+    refute has_element?(view, card <> "[data-role='movers-wealth-view']")
+
+    view =
+      conn |> put_preference_cookie("portfolixir_view", "total") |> PageHelpers.open("/")
+
+    assert PageHelpers.text(view, card <> "[data-role='movers-basis']") =~ ~r/^View Mine · /
+
+    assert PageHelpers.text(view, card <> "[data-role='movers-wealth-view']", sep: "") ==
+             "Wealth is currently scoped to the view “Everything”; this card shows “Mine”."
   end
 
   # User story (ADR-0022 / ADR-0023):

@@ -1,55 +1,30 @@
 defmodule PortfolixirWeb.DashboardListsLTest do
-  # Sprint 38 C3 (ADR-0062's amendment of 2026-12-08, point 2; board 03
-  # „Tops und Flops“ L and „Beitrag je Position“ L of
-  # `design-language/mockups/ux-design-2026-12-08-sprint38/`; board 01,
-  # findings 3 and 9: a half-empty tile, a list without its sum). The two
-  # L lists drawn as the board draws them: as many rows as the tile holds
-  # whole, each with its signed bar, and one line for the rest. Every
-  # figure is compared with the API's answer for the same view and period;
-  # the walk test/browser/dashboard_lists.js measures that the rows stand
-  # whole in both fonts. Synthetic data only.
+  # The two lists at L, „Tops und Flops“ and „Beitrag je Position“, on a
+  # page: as many rows as the tile holds, each figure the API's for the same
+  # view and period, and one line for the rest (DESIGN.md → "Components";
+  # ADR-0062). How many rows a half takes with a second line, the card's
+  # words and its marks are
+  # test/portfolixir_web/dashboard/movers_card_test.exs; that the rows stand
+  # whole in both fonts is measured by test/browser/dashboard_lists_test.exs.
   #
   # group: :dashboards -- a create takes the count lock (LockTable row 30).
   use PortfolixirWeb.ConnCase, async: true, group: :dashboards
 
-  import Phoenix.LiveViewTest
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 4]
 
   import Portfolixir.WorldFixtures,
     only: [base_world: 1, buy!: 3, create_security!: 1, deposit!: 3, put_quotes!: 2]
 
-  alias Portfolixir.Actor
+  import PortfolixirWeb.ConnCase, only: [api_data: 1]
+  import PortfolixirWeb.PageHelpers
+
   alias Portfolixir.Clock
-  alias Portfolixir.Dashboards
-  alias PortfolixirWeb.Dashboard.MoversCard
   alias PortfolixirWeb.Format
 
-  defp api(path) do
-    build_conn()
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("authorization", "Bearer test-api-token")
-    |> get(path)
-    |> json_response(200)
-    |> Map.fetch!("data")
-  end
-
-  defp text(nodes),
-    do: nodes |> Floki.text(sep: " ") |> String.replace(~r/\s+/, " ") |> String.trim()
-
-  defp rendered(conn, path) do
-    {:ok, view, _html} = live(conn, path)
-    render_async(view)
-    view |> render() |> Floki.parse_document!()
-  end
-
-  defp dashboard! do
-    {:ok, dashboard} =
-      Dashboards.create_dashboard(Actor.owner_ui(), %{
-        "name" => "Listen L",
-        "layout" => [
-          %{"kind" => "movers", "size" => "L", "col" => 1, "row" => 1, "settings" => %{}},
-          %{"kind" => "contribution", "size" => "L", "col" => 7, "row" => 1, "settings" => %{}}
-        ]
-      })
+  # The address of a stored dashboard with both lists side by side.
+  defp lists! do
+    dashboard =
+      dashboard!("Listen L", [item("movers", "L", 1, 1), item("contribution", "L", 7, 1)])
 
     "/dashboards/#{dashboard.id}"
   end
@@ -102,145 +77,102 @@ defmodule PortfolixirWeb.DashboardListsLTest do
     :ok
   end
 
-  defp side_rows(doc, side, half),
+  defp rows(page, side, half),
     do:
       Floki.find(
-        doc,
-        "#dashboard-movers [data-form='wide'] [data-role='#{side}'] [data-half='#{half}'] [data-role='movers-row']"
+        page,
+        "#dashboard-movers [data-role='#{side}'] [data-half='#{half}'] [data-role='movers-row']"
       )
 
-  defp name(row), do: row |> Floki.find("[data-name-slot]") |> text()
-  defp figure(row), do: row |> Floki.find("[data-role='movers-figure']") |> text()
-
-  # User story (Sprint 38 C3; board 03 „Tops und Flops“ L):
+  # User story:
   # As the operator reading „Tops und Flops“ at L,
-  # I want as many rows a half as the tile holds whole, each with its bar,
-  # and one line that says what is left out and what has no figure,
-  # so that the tile is filled, not half empty, and nothing is dropped
-  # without a word.
+  # I want as many rows a half as the tile holds whole and one line that
+  # says what is left out and what has no figure,
+  # so that I read the ranking my agent reads and nothing is dropped without
+  # a word.
   #
   # Acceptance criteria:
-  # - With twenty securities ranked, each half of each ranking draws seven
-  #   rows, the API's answer for the same window with `limit=7`, in its
-  #   order, each name, figure and link the API's; a contribution reads
-  #   without its currency, which each half's head names („Highest · in
-  #   EUR“), since the basis stands behind ⓘ (the closing act's UAT
-  #   persona found no currency on the tile).
-  # - Each row carries its signed bar.
-  # - Under each ranking one line: „6 more with a price return · 2 without
-  #   a price return: 1 without a close at the start, 1 without an
-  #   exchange rate“, and on the contribution's side „6 more with a
-  #   contribution · 1 position not valued on any day of the period · 1
-  #   position without a contribution in the period“.
-  test "„Tops und Flops“ L draws seven a half and one line for the rest", %{conn: conn} do
+  # - With twenty securities ranked, each half of each ranking draws the
+  #   first rows of the API's half for the page's period with `limit=7`, in
+  #   its order, each name, figure and link the API's, each with its bar:
+  #   seven, or four on „Day“, where a price row keeps its two closes' dates
+  #   under its name.
+  # - A contribution reads without its currency, which its halves' heads
+  #   name.
+  # - Under each ranking one line counts the rest and, by reason, what has
+  #   no figure: a bond without a close and a fund without an exchange rate.
+  test "„Tops und Flops“ draws the API's rows and one line for the rest", %{conn: conn} do
     seed!(20)
-    path = dashboard!()
-    answer = api("/api/v1/movers?window=1y&limit=7")
-    doc = rendered(conn, path)
+    path = lists!()
+    percent = &(Format.signed_percent(Decimal.new(&1["return"])) <> "%")
+    amount = &Format.signed_decimal(Decimal.new(&1["contribution"]), 2)
 
-    for {side, ranking, shown} <- [
-          {"movers-return", "price_return",
-           &(Format.signed_percent(Decimal.new(&1["return"])) <> "%")},
-          {"movers-contribution", "contribution",
-           &Format.signed_decimal(Decimal.new(&1["contribution"]), 2)}
-        ],
-        half <- ~w(highest lowest) do
-      rows = side_rows(doc, side, half)
-      entries = answer[ranking][half]
-      assert length(entries) == 7
-      assert length(rows) == 7, "#{side} #{half}: #{length(rows)} rows"
+    for {query, window, returns, no_close, without} <- [
+          {"", "1y", 7, "1 without a close at the start",
+           "1 position without a contribution in the period"},
+          {"?period=1d", "day", 4, "1 without a recent close",
+           "1 position without a contribution on its day"}
+        ] do
+      answer = api_data("/api/v1/movers?window=#{window}&limit=7")
+      page = conn |> open(path <> query) |> document()
 
-      for {row, entry} <- Enum.zip(rows, entries) do
-        assert Floki.attribute(row, "href") == ["/securities/#{entry["security"]["id"]}"]
-        assert name(row) == entry["security"]["name"]
-        assert figure(row) == shown.(entry)
-        assert [_bar] = Floki.find(row, "[data-anatomy='bar']")
+      for {side, ranking, figure, n} <- [
+            {"movers-return", "price_return", percent, returns},
+            {"movers-contribution", "contribution", amount, 7}
+          ],
+          half <- ~w(highest lowest) do
+        drawn =
+          for row <- rows(page, side, half) do
+            assert [_bar] = Floki.find(row, "[data-anatomy='bar']")
+
+            {hd(Floki.attribute(row, "href")), text(row, "[data-name-slot]"),
+             text(row, "[data-role='movers-figure']")}
+          end
+
+        entries = Enum.take(answer[ranking][half], n)
+        assert length(entries) == n
+
+        assert {window, side, half, drawn} ==
+                 {window, side, half,
+                  for(
+                    %{"security" => security} = entry <- entries,
+                    do: {"/securities/#{security["id"]}", security["name"], figure.(entry)}
+                  )}
       end
+
+      assert texts(page, "#dashboard-movers h4") ==
+               ["Highest", "Lowest", "Highest · in EUR", "Lowest · in EUR"]
+
+      for {ranking, half} <- [{"price_return", "highest"}, {"price_return", "lowest"}],
+          window == "day" do
+        assert texts(
+                 page,
+                 "[data-role='movers-return'] [data-half='#{half}'] [data-role='movers-dates']"
+               ) ==
+                 for(
+                   entry <- Enum.take(answer[ranking][half], returns),
+                   do:
+                     Enum.map_join(
+                       ~w(start end),
+                       " → ",
+                       &Format.date(Date.from_iso8601!(entry[&1]["date"]))
+                     )
+                 )
+      end
+
+      assert answer["price_return"]["answered"] == 20
+      assert answer["contribution"]["answered"] == 20
+
+      assert texts(page, "#dashboard-movers [data-role='movers-rest']") == [
+               "#{20 - 2 * returns} more with a price return · 2 without a price return: " <>
+                 "#{no_close}, 1 without an exchange rate",
+               "6 more with a contribution · 1 position not valued on any day of the period · " <>
+                 without
+             ]
     end
-
-    heads = fn side ->
-      doc
-      |> Floki.find("#dashboard-movers [data-form='wide'] [data-role='#{side}'] .movers-l__head")
-      |> Enum.map(&text([&1]))
-    end
-
-    assert heads.("movers-return") == ["Highest", "Lowest"]
-    assert heads.("movers-contribution") == ["Highest · in EUR", "Lowest · in EUR"]
-
-    assert answer["price_return"]["answered"] == 20
-    assert answer["contribution"]["answered"] == 20
-
-    assert doc |> Floki.find("[data-role='movers-return'] [data-role='movers-rest']") |> text() ==
-             "6 more with a price return · 2 without a price return: 1 without a close at the start, 1 without an exchange rate"
-
-    assert doc
-           |> Floki.find("[data-role='movers-contribution'] [data-role='movers-rest']")
-           |> text() ==
-             "6 more with a contribution · 1 position not valued on any day of the period · 1 position without a contribution in the period"
   end
 
-  # User story (Sprint 38 C3; the plan's D-4: a count that a row's second
-  # line changes):
-  # As the operator reading „Tops und Flops“ on „Day“,
-  # I want each price row to keep its two closes' dates,
-  # so that I see which closes a return compares, and the rows that no
-  # longer fit are counted on the line, not cut.
-  #
-  # Acceptance criteria:
-  # - On „Day“ every price row names its two closes under its name, so a
-  #   half draws four rows (a row with a second line takes one and a half
-  #   rows' room), the first four of the API's half; the contribution's
-  #   rows carry no second line and draw seven.
-  # - The line counts what is left out: 12 more with a price return.
-  test "on „Day“ a price row keeps its dates, and fewer rows fit", %{conn: conn} do
-    seed!(20)
-    path = dashboard!()
-    answer = api("/api/v1/movers?window=day&limit=7")
-    doc = rendered(conn, path <> "?period=1d")
-
-    for half <- ~w(highest lowest) do
-      rows = side_rows(doc, "movers-return", half)
-      assert length(rows) == 4, "price #{half}: #{length(rows)} rows"
-
-      assert Enum.map(rows, &name/1) ==
-               answer["price_return"][half] |> Enum.take(4) |> Enum.map(& &1["security"]["name"])
-
-      for row <- rows,
-          do: assert(row |> Floki.find("[data-role='movers-dates']") |> text() =~ "→")
-
-      assert length(side_rows(doc, "movers-contribution", half)) == 7
-    end
-
-    assert doc
-           |> Floki.find("[data-role='movers-return'] [data-role='movers-more']")
-           |> text() == "#{answer["price_return"]["answered"] - 8} more with a price return"
-  end
-
-  # User story (the S38 closing act; the C lens, finding 2):
-  # As the operator whose largest contributions were sold in the period
-  # and counted at zero on some days,
-  # I want „Tops und Flops“ L to draw only the rows whose marks fit,
-  # so that the line under the rows is never cut.
-  #
-  # Acceptance criteria:
-  # - A row is two half rows, and each mark under it one more on a line of
-  #   its own (app.css's „S38 C3“ block): „sold“ and its days at zero take
-  #   two lines, so of four such rows a half (fourteen half rows) draws
-  #   three; with „sold“ alone, four and one plain row.
-  test "a row with „sold“ and its days at zero takes two rows' room" do
-    both = for i <- 1..4, do: %{id: i, held_at_end: false, unvalued_days: 12}
-    sold = for i <- 1..4, do: %{id: i, held_at_end: false, unvalued_days: 0}
-    plain = for i <- 5..9, do: %{id: i, held_at_end: true, unvalued_days: 0}
-
-    ids = fn rows -> rows |> MoversCard.drawn(:contribution, %{}) |> Enum.map(& &1.id) end
-
-    assert ids.(both ++ plain) == [1, 2, 3]
-    assert ids.(sold ++ plain) == [1, 2, 3, 4, 5]
-    assert ids.(plain) == [5, 6, 7, 8, 9]
-  end
-
-  # User story (Sprint 38 C3; the plan's C3 row, „fewer rows than the
-  # count“):
+  # User story:
   # As the operator whose view holds three positions,
   # I want each list to draw the three it has,
   # so that the tile shows no empty rows and no line for a rest there is
@@ -252,36 +184,29 @@ defmodule PortfolixirWeb.DashboardListsLTest do
   # - „Beitrag je Position“ L draws three rows and no „more in the list“.
   test "a view with three positions draws three rows, none empty", %{conn: conn} do
     seed!(3, false)
-    path = dashboard!()
-    doc = rendered(conn, path)
+    page = conn |> open(lists!()) |> document()
 
     for side <- ~w(movers-return movers-contribution) do
-      assert length(side_rows(doc, side, "highest")) == 2
-      assert length(side_rows(doc, side, "lowest")) == 1
-
-      items =
-        Floki.find(doc, "#dashboard-movers [data-form='wide'] [data-role='#{side}'] li")
+      assert length(rows(page, side, "highest")) == 2
+      assert length(rows(page, side, "lowest")) == 1
+      items = Floki.find(page, "#dashboard-movers [data-role='#{side}'] li")
 
       assert length(items) == 3
       assert Enum.all?(items, &(Floki.find(&1, "[data-role='movers-row']") != []))
-      assert Floki.find(doc, "[data-role='#{side}'] [data-role='movers-more']") == []
+      assert Floki.find(page, "[data-role='#{side}'] [data-role='movers-more']") == []
     end
 
-    items =
-      Floki.find(
-        doc,
-        "#dashboard-contribution [data-form='wide'] [data-role='contribution-item']"
-      )
+    assert length(Floki.find(page, "#dashboard-contribution [data-role='contribution-item']")) ==
+             3
 
-    assert length(items) == 3
-    assert Floki.find(doc, "#dashboard-contribution [data-role='contribution-widget-more']") == []
+    assert Floki.find(page, "#dashboard-contribution [data-role='contribution-widget-more']") ==
+             []
   end
 
-  # User story (Sprint 38 C3; board 03 „Beitrag je Position“ L; board 01,
-  # finding 9: a list without its sum):
+  # User story:
   # As the operator reading „Beitrag je Position“ at L,
-  # I want the period's result over the list as its figure, its basis on
-  # the line, and the six largest contributions with their bars,
+  # I want the period's result over the list as its figure, its basis on the
+  # line, and the six largest contributions with their bars,
   # so that I read what the rows add up to.
   #
   # Acceptance criteria:
@@ -289,86 +214,56 @@ defmodule PortfolixirWeb.DashboardListsLTest do
   #   totals.result with the base currency, and that is the read's sum:
   #   every position's contribution plus the three remainder lines.
   # - Its line reads „Result of the period · sum of all contributions“.
-  # - The six largest contributions by their amount stand as rows, each
-  #   with its figure and its bar; one line counts the rest, on the
-  #   footer's line, which a row's taller neighbour never cuts (the UAT
-  #   persona saw it cut under the rows at 1200 px).
-  # - Each bar's length is its amount against the largest amount listed,
-  #   which fills 45 % of the track (`Widget.bar/1`): the largest by value,
-  #   not by the Decimal struct's fields (a 400.00 is not larger than a
-  #   1916.5; the closing act's D1 lens, from Sprint 36's code).
-  test "„Beitrag je Position“ L draws the period's result and six contributions", %{
-    conn: conn
-  } do
+  # - The six largest contributions by their amount stand as rows, each with
+  #   its figure and its bar, as long as its amount against the largest
+  #   listed, which fills 45 % of the track.
+  # - One line counts the rest, on the footer's line, which a row's taller
+  #   neighbour never cuts, not under the rows.
+  test "„Beitrag je Position“ draws the period's result and six contributions", %{conn: conn} do
     seed!(20)
-    path = dashboard!()
-    read = api("/api/v1/performance/contribution?period=1y")
-    doc = rendered(conn, path)
-
+    path = lists!()
+    read = api_data("/api/v1/performance/contribution?period=1y")
+    card = conn |> open(path) |> node!("#dashboard-contribution")
     result = Decimal.new(read["totals"]["result"])
 
-    sum =
-      Enum.reduce(
-        Enum.map(read["positions"], & &1["contribution"]) ++ Map.values(read["remainder"]),
-        Decimal.new(0),
-        &Decimal.add(Decimal.new(&1), &2)
-      )
+    parts =
+      Enum.map(read["positions"], & &1["contribution"]) ++ Map.values(read["remainder"])
 
-    assert Decimal.eq?(sum, result)
+    assert Decimal.eq?(Enum.reduce(parts, 0, &Decimal.add(Decimal.new(&1), &2)), result)
 
-    [figure] = Floki.find(doc, "#dashboard-contribution [data-role='contribution-result']")
-
-    assert figure |> Floki.find(".widget-figure__value") |> text() ==
+    assert text(card, "[data-role='contribution-result'] .widget-figure__value") ==
              Format.signed_decimal(result, 2) <> " " <> read["base_currency"]
 
-    assert doc |> Floki.find("#dashboard-contribution [data-slot='line']") |> text() ==
-             "Result of the period · sum of all contributions"
-
-    items =
-      Floki.find(
-        doc,
-        "#dashboard-contribution [data-form='wide'] [data-role='contribution-item']"
-      )
+    assert text(card, "[data-slot='line']") == "Result of the period · sum of all contributions"
 
     largest =
       read["positions"]
-      |> Enum.sort_by(&Decimal.abs(Decimal.new(&1["contribution"])), {:desc, Decimal})
+      |> Enum.map(&{to_string(&1["security_id"]), Decimal.new(&1["contribution"])})
+      |> Enum.sort_by(fn {_id, amount} -> Decimal.abs(amount) end, {:desc, Decimal})
       |> Enum.take(6)
 
-    assert Enum.map(items, &hd(Floki.attribute(&1, "data-security-id"))) ==
-             Enum.map(largest, &to_string(&1["security_id"]))
+    [{_id, top} | _] = largest
 
-    top = largest |> hd() |> Map.fetch!("contribution") |> Decimal.new() |> Decimal.abs()
-
-    for {item, position} <- Enum.zip(items, largest) do
-      amount = Decimal.new(position["contribution"])
-
-      assert item |> Floki.find(".widget-row__figure") |> text() ==
-               Format.signed_decimal(amount, 2)
-
-      assert [bar] = Floki.find(item, "[data-anatomy='bar'] .widget-bar__fill")
-
-      width =
-        amount
-        |> Decimal.abs()
-        |> Decimal.div(top)
-        |> Decimal.mult(45)
-        |> Decimal.round(1)
-        |> Decimal.to_string(:normal)
-
-      assert Floki.attribute(bar, "style") == ["width: #{width}%"],
-             "the bar of #{position["security_name"]} is #{inspect(Floki.attribute(bar, "style"))}, not #{width} %"
+    width = fn amount ->
+      amount |> Decimal.div(top) |> Decimal.abs() |> Decimal.mult(45) |> Decimal.round(1)
     end
 
-    assert doc
-           |> Floki.find(
-             "#dashboard-contribution [data-slot='footer'] [data-role='contribution-widget-more']"
-           )
-           |> text() == "#{length(read["positions"]) - 6} more in the list"
+    assert for(
+             item <- Floki.find(card, "[data-role='contribution-item']"),
+             do:
+               {hd(Floki.attribute(item, "data-security-id")), text(item, ".widget-row__figure"),
+                attribute(item, "[data-anatomy='bar'] .widget-bar__fill", "style")}
+           ) ==
+             for(
+               {id, amount} <- largest,
+               do: {id, Format.signed_decimal(amount, 2), "width: #{width.(amount)}%"}
+             )
 
-    assert Floki.find(
-             doc,
-             "#dashboard-contribution [data-form='wide'] [data-role='contribution-widget-more']"
-           ) == []
+    more = "[data-role='contribution-widget-more']"
+
+    assert text(card, "[data-slot='footer'] " <> more) ==
+             "#{length(read["positions"]) - 6} more in the list"
+
+    assert length(Floki.find(card, more)) == 1
   end
 end

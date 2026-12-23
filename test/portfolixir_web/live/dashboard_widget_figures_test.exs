@@ -7,7 +7,7 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
   # the API's bearer token.
   #
   # Covered elsewhere for the wide form, with the same rule: „Tops und
-  # Flops“ in dashboard_movers_test.exs (every row, figure and count
+  # Flops“ in dashboard_lists_l_test.exs (every row, figure and count
   # against GET /api/v1/movers), the cycle card in
   # security_cycle_range_test.exs (the bands against
   # GET /api/v1/securities/:id/cycles). Synthetic data only.
@@ -16,8 +16,9 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
   # the compact forms of the larger sizes are read on a stored dashboard.
   use PortfolixirWeb.ConnCase, async: true, group: :dashboards
 
-  import Phoenix.LiveViewTest
   import Portfolixir.WorldFixtures
+  import PortfolixirWeb.ConnCase, only: [api_data: 1]
+  import PortfolixirWeb.PageHelpers, only: [document: 1, open: 2, text: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Classifications
@@ -29,23 +30,7 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
   alias Portfolixir.Portfolios.Targets
   alias PortfolixirWeb.Format
 
-  defp api(path) do
-    build_conn()
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("authorization", "Bearer test-api-token")
-    |> get(path)
-    |> json_response(200)
-    |> Map.fetch!("data")
-  end
-
-  defp text(nodes),
-    do: nodes |> Floki.text(sep: " ") |> String.replace(~r/\s+/, " ") |> String.trim()
-
-  defp loaded(conn, path \\ "/") do
-    {:ok, view, _html} = live(conn, path)
-    render_async(view)
-    view |> render() |> Floki.parse_document!()
-  end
+  defp loaded(conn, path \\ "/"), do: conn |> open(path) |> document()
 
   # A stored dashboard of `items` ({kind, size}), one under the other,
   # opened at its address (a stored „Überblick“ may come first in the menu,
@@ -111,8 +96,8 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
     seed()
     Portfolixir.DashboardFixtures.overview_until_sprint33!()
     doc = loaded(conn)
-    valuation = api("/api/v1/valuation?include_positions=false")
-    one_year = api("/api/v1/performance?period=1y")
+    valuation = api_data("/api/v1/valuation?include_positions=false")
+    one_year = api_data("/api/v1/performance?period=1y")
 
     total = money(valuation["total_with_cash"])
     figure = slot(doc, "dashboard-wealth", "figure")
@@ -170,9 +155,9 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
     end
 
     doc = loaded(conn)
-    valuation = api("/api/v1/valuation?include_positions=false")
-    one_year = api("/api/v1/performance?period=1y")
-    [next | rest] = api("/api/v1/events/upcoming?days=30")["events"]
+    valuation = api_data("/api/v1/valuation?include_positions=false")
+    one_year = api_data("/api/v1/performance?period=1y")
+    [next | rest] = api_data("/api/v1/events/upcoming?days=30")["events"]
 
     assert text(slot(doc, "dashboard-wealth", "figure")) =~ money(valuation["total_with_cash"])
 
@@ -233,8 +218,8 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
     seed()
     doc = loaded(conn)
 
-    stale = length(api("/api/v1/securities?data_quality=stale_quote&holding_status=held"))
-    logo = length(api("/api/v1/securities?data_quality=missing_logo&holding_status=held"))
+    stale = length(api_data("/api/v1/securities?data_quality=stale_quote&holding_status=held"))
+    logo = length(api_data("/api/v1/securities?data_quality=missing_logo&holding_status=held"))
     assert stale == 1
     assert logo == 2
 
@@ -282,7 +267,7 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
     end
 
     doc = loaded(conn)
-    events = api("/api/v1/events/upcoming?days=30")["events"]
+    events = api_data("/api/v1/events/upcoming?days=30")["events"]
     assert length(events) == 2
 
     expected =
@@ -334,7 +319,7 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
         })
     end
 
-    total = length(api("/api/v1/events/upcoming?days=30")["events"])
+    total = length(api_data("/api/v1/events/upcoming?days=30")["events"])
     assert total == 20
 
     assert text(Floki.find(loaded(conn), "#dashboard-upcoming [data-role='upcoming-more']")) ==
@@ -423,7 +408,7 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
     large = loaded_at(conn, [{"off_target", "L"}])
 
     answer =
-      api("/api/v1/portfolios/#{world.portfolio.id}/allocation?classification_id=#{tree.id}")
+      api_data("/api/v1/portfolios/#{world.portfolio.id}/allocation?classification_id=#{tree.id}")
 
     category = Enum.find(answer["categories"], &(&1["name"] == "Core"))
     drift = Decimal.new(category["drift_weight"])
@@ -463,61 +448,6 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
   end
 
   # User story:
-  # As the operator reading „Tops und Flops“ on a phone,
-  # I want its rows to be the movers read's rows,
-  # so that each half shows the agent's ranking.
-  #
-  # Acceptance criteria:
-  # - Since Sprint 39 W1 a phone draws the L's one form (until then a
-  #   compact form of its own): under each half of each ranking the rows
-  #   are GET /api/v1/movers's first rows for the same window, in order,
-  #   each with its return or contribution: the dashboard's default
-  #   period, 1J, which the widget reads as its window 1y (ADR-0062 §5;
-  #   Sprint 31 D5). No compact form is drawn.
-  test "„Tops und Flops“ draws GET /api/v1/movers at every width", %{conn: conn} do
-    seed()
-    doc = loaded(conn)
-    answer = api("/api/v1/movers?window=1y")
-    wide = wide(doc, "dashboard-movers")
-    assert compact(doc, "dashboard-movers") == []
-
-    drawn =
-      for half <- ~w(highest lowest),
-          {role, key, figure} <- [
-            {"movers-return", "price_return", &percent(&1["return"])},
-            {"movers-contribution", "contribution",
-             &Format.signed_decimal(Decimal.new(&1["contribution"]), 2)}
-          ] do
-        rows =
-          wide
-          |> Floki.find("[data-role='#{role}'] [data-half='#{half}'] [data-role='movers-row']")
-          |> Enum.map(
-            &{hd(Floki.attribute(&1, "href")), text(Floki.find(&1, ".widget-row__figure"))}
-          )
-
-        expected =
-          answer[key][half]
-          |> Enum.take(length(rows))
-          |> Enum.map(&{"/securities/#{&1["security"]["id"]}", figure.(&1)})
-
-        # A half the read answers draws its first rows, one it leaves
-        # empty draws none.
-        assert rows == [] == (answer[key][half] == []), role <> " " <> half
-
-        assert Enum.map(rows, &elem(&1, 0)) == Enum.map(expected, &elem(&1, 0)),
-               role <> " " <> half
-
-        for {{_href, drawn}, {_href2, figure}} <- Enum.zip(rows, expected) do
-          assert drawn =~ figure, role <> " " <> half
-        end
-
-        length(rows)
-      end
-
-    assert Enum.sum(drawn) > 0
-  end
-
-  # User story:
   # As the operator reading „Verkaufsrückblick“,
   # I want its trades to be the realized-gains read's newest trades,
   # so that the widget and the agent show the same results.
@@ -530,7 +460,7 @@ defmodule PortfolixirWeb.DashboardWidgetFiguresTest do
   test "„Verkaufsrückblick“ draws GET /api/v1/realized_gains", %{conn: conn} do
     seed()
     doc = loaded(conn)
-    report = api("/api/v1/realized_gains")
+    report = api_data("/api/v1/realized_gains")
     assert [_ | _] = report["trades"]
 
     expected =
