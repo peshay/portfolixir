@@ -1,0 +1,221 @@
+defmodule Portfolixir.MergeWorlds do
+  @moduledoc """
+  Bookings for the account and security merges: rows as the Portfolio
+  Performance importer writes them, and the worked example of each account
+  merge, which its context, its controller and its page read alike.
+  """
+
+  alias Portfolixir.Actor
+  alias Portfolixir.Journal
+  alias Portfolixir.Ledger
+  alias Portfolixir.Ledger.Transaction
+  alias Portfolixir.Repo
+
+  @doc """
+  Books `attrs` as the importer books a row of a file: any cash account may
+  settle a trade, not only the depot's own, and `import_hash` marks the row
+  as one of a file.
+  """
+  @spec import_row!(map(), String.t() | nil) :: Transaction.t()
+  def import_row!(attrs, import_hash \\ nil) do
+    changeset =
+      Transaction.import_changeset(%Transaction{}, Map.put(attrs, :import_hash, import_hash))
+
+    {:ok, %{transaction: transaction}} =
+      Ecto.Multi.new()
+      |> Ecto.Multi.insert(:transaction, changeset)
+      |> Journal.record(Actor.import_session(),
+        resource_type: "transaction",
+        operation: :create,
+        source: :transaction
+      )
+      |> Repo.transaction()
+
+    transaction
+  end
+
+  @doc "Imports a buy or a sell of `security`, settled on `cash`."
+  @spec import_trade!(
+          String.t(),
+          {struct(), struct()},
+          struct(),
+          {String.t(), String.t()},
+          Date.t(),
+          String.t() | nil
+        ) :: Transaction.t()
+  def import_trade!(
+        type,
+        {depot, cash},
+        security,
+        {quantity, price},
+        date,
+        import_hash \\ nil
+      )
+      when type in ["buy", "sell"] do
+    import_row!(
+      %{
+        portfolio_id: depot.portfolio_id,
+        securities_account_id: depot.id,
+        cash_account_id: cash.id,
+        security_id: security.id,
+        type: type,
+        date: date,
+        quantity: quantity,
+        price: price,
+        currency_code: security.currency_code
+      },
+      import_hash
+    )
+  end
+
+  @doc "Imports a EUR dividend of `security`, held in `depot`, paid on `cash`."
+  @spec import_dividend!(
+          {struct(), struct()},
+          struct(),
+          String.t(),
+          Date.t(),
+          String.t() | nil
+        ) :: Transaction.t()
+  def import_dividend!({depot, cash}, security, amount, date, import_hash \\ nil) do
+    import_row!(
+      %{
+        portfolio_id: depot.portfolio_id,
+        securities_account_id: depot.id,
+        cash_account_id: cash.id,
+        security_id: security.id,
+        type: "dividend",
+        date: date,
+        gross_amount: amount,
+        currency_code: "EUR"
+      },
+      import_hash
+    )
+  end
+
+  @doc """
+  The worked example of a cash account merge: a transfer between the two, two
+  pairs of equal interest, a stated balance on each and a fee on the source.
+
+      source: 1000.00, -200.00, +12.40, stated 900.00, -5.00, +7.50 => 902.50
+      target:  500.00, +200.00, +12.40, stated 800.00, +7.50        => 807.50
+
+  Answers the rows by name. With `hashes: true` each booked row carries an
+  import hash of its own.
+  """
+  @spec cash_example!(struct(), struct(), keyword()) :: %{atom() => Transaction.t()}
+  def cash_example!(source, target, opts \\ []) do
+    hash = hashes(opts, "cash-#{source.id}")
+
+    %{
+      s_deposit: cash_row!(source, "deposit", "1000.00", ~D[2025-01-02], hash.("s-deposit")),
+      t_deposit: cash_row!(target, "deposit", "500.00", ~D[2025-01-03], hash.("t-deposit")),
+      transfer:
+        book!(
+          source,
+          %{
+            type: "cash_transfer",
+            counter_cash_account_id: target.id,
+            gross_amount: "200.00",
+            date: ~D[2025-02-01]
+          },
+          hash.("transfer")
+        ),
+      s_interest: cash_row!(source, "interest", "12.40", ~D[2025-03-31], hash.("s-interest")),
+      t_interest: cash_row!(target, "interest", "12.40", ~D[2025-03-31], hash.("t-interest")),
+      s_anchor: stated_balance!(source, "900.00", ~D[2025-04-30]),
+      t_anchor: stated_balance!(target, "800.00", ~D[2025-05-31]),
+      s_fee: cash_row!(source, "fee", "5.00", ~D[2025-06-15], hash.("s-fee")),
+      s_interest_late: cash_row!(source, "interest", "7.50", ~D[2025-07-31], hash.("s-late")),
+      t_interest_late: cash_row!(target, "interest", "7.50", ~D[2025-07-31], hash.("t-late"))
+    }
+  end
+
+  @doc """
+  The worked example of a depot merge, on two depots each `{depot, cash}` and
+  two securities `{held, moved}`:
+
+      held   target: buy 60 @ 80, sell 30 @ 100, buy 10 @ 95
+             source: buy 40 @ 90, then 10 transferred to the target
+      moved  source: buy 25 @ 41.20
+      pairs  a dividend of 50.00 on `held` and a buy of 5 @ 88, each booked
+             on the target's cash account once from each depot
+
+  Answers the rows by name. With `hashes: true` each trade carries an import
+  hash of its own.
+  """
+  @spec depot_example!(
+          {struct(), struct()},
+          {struct(), struct()},
+          {struct(), struct()},
+          keyword()
+        ) :: %{atom() => Transaction.t()}
+  def depot_example!({source, cash_s}, {target, cash_t}, {held, moved}, opts \\ []) do
+    hash = hashes(opts, "depot-#{source.id}")
+    s = {source, cash_s}
+    t = {target, cash_t}
+    s_on_t = {source, cash_t}
+
+    cash_row!(cash_t, "deposit", "10000.00", ~D[2025-01-02], nil)
+    cash_row!(cash_s, "deposit", "5000.00", ~D[2025-01-02], nil)
+
+    trade = fn type, accounts, security, amounts, date, label ->
+      import_trade!(type, accounts, security, amounts, date, hash.(label))
+    end
+
+    %{
+      t_buy_a: trade.("buy", t, held, {"60", "80.00"}, ~D[2025-01-10], "t-buy-a"),
+      s_buy_a: trade.("buy", s, held, {"40", "90.00"}, ~D[2025-02-10], "s-buy-a"),
+      s_buy_b: trade.("buy", s, moved, {"25", "41.20"}, ~D[2025-02-15], "s-buy-b"),
+      t_sell_a: trade.("sell", t, held, {"30", "100.00"}, ~D[2025-03-10], "t-sell"),
+      t_buy_a2: trade.("buy", t, held, {"10", "95.00"}, ~D[2025-04-10], "t-buy-a2"),
+      transfer:
+        import_row!(
+          %{
+            portfolio_id: source.portfolio_id,
+            securities_account_id: source.id,
+            counter_securities_account_id: target.id,
+            security_id: held.id,
+            type: "security_transfer",
+            date: ~D[2025-05-10],
+            quantity: "10",
+            currency_code: "EUR"
+          },
+          hash.("transfer")
+        ),
+      s_div: import_dividend!(s_on_t, held, "50.00", ~D[2025-06-30], hash.("s-div")),
+      t_div: import_dividend!(t, held, "50.00", ~D[2025-06-30], hash.("t-div")),
+      s_buy_pair: trade.("buy", s_on_t, held, {"5", "88.00"}, ~D[2025-07-01], "s-pair"),
+      t_buy_pair: trade.("buy", t, held, {"5", "88.00"}, ~D[2025-07-01], "t-pair")
+    }
+  end
+
+  @doc "States the balance of `account` at the end of `date`, as the operator does."
+  @spec stated_balance!(struct(), String.t(), Date.t()) :: Transaction.t()
+  def stated_balance!(account, amount, date) do
+    {:ok, transaction} =
+      Ledger.set_cash_balance(Actor.owner_ui(), account, %{date: date, amount: amount})
+
+    transaction
+  end
+
+  defp cash_row!(account, type, amount, date, import_hash),
+    do: book!(account, %{type: type, gross_amount: amount, date: date}, import_hash)
+
+  defp book!(account, attrs, import_hash) do
+    attrs =
+      Map.merge(attrs, %{
+        portfolio_id: account.portfolio_id,
+        cash_account_id: account.id,
+        currency_code: account.currency_code
+      })
+
+    opts = if import_hash, do: [import_hash: import_hash], else: []
+    {:ok, transaction} = Ledger.create_transaction(Actor.owner_ui(), attrs, opts)
+    transaction
+  end
+
+  defp hashes(opts, prefix) do
+    [hashes: hashes?] = Keyword.validate!(opts, hashes: false)
+    fn label -> if hashes?, do: "synthetic-#{prefix}-#{label}" end
+  end
+end

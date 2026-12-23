@@ -1,6 +1,8 @@
 defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
   use Portfolixir.DataCase, async: true
 
+  alias Portfolixir.LibSource
+
   # NFR-9 backstop B5 (Sprint 16 Lane N, #885). The gates it backs, as
   # registered in scope_b7_gate_registry_test.exs:
   #   gate:nongoal.automated_trading_or_payment
@@ -171,7 +173,7 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
 
   describe "the registries" do
     test "every system_job writer is registered with a reason" do
-      found = @lib |> Enum.flat_map(&system_writers(File.read!(&1))) |> MapSet.new()
+      found = @lib |> Enum.flat_map(&system_writers(LibSource.read!(&1))) |> MapSet.new()
 
       assert MapSet.size(found) > 0, "the system-writer scan found nothing"
 
@@ -179,7 +181,7 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
     end
 
     test "every self-scheduling process is registered with a reason" do
-      found = @lib |> Enum.flat_map(&self_scheduling(File.read!(&1))) |> MapSet.new()
+      found = @lib |> Enum.flat_map(&self_scheduling(LibSource.read!(&1))) |> MapSet.new()
 
       assert MapSet.size(found) > 0, "the scheduler scan found nothing"
 
@@ -189,11 +191,11 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
 
   describe "the dormant scenario marker" do
     test "only the registered modules name scenario_id, and no call passes it" do
-      named = @lib |> Enum.flat_map(&scenario_mentions(File.read!(&1))) |> MapSet.new()
+      named = @lib |> Enum.flat_map(&scenario_mentions(LibSource.read!(&1))) |> MapSet.new()
 
       assert_registry(named, @scenario_modules, "modules naming scenario_id")
 
-      passed = Enum.flat_map(@lib, &scenario_writes(File.read!(&1), &1))
+      passed = Enum.flat_map(@lib, &scenario_writes(LibSource.read!(&1), &1))
 
       assert passed == [],
              "A persisted what-if write is FR-27, behind the level-(d) gate:\n" <>
@@ -235,12 +237,12 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
 
   describe "the policy rules' as-of line" do
     test "no web module moves it" do
-      line_movers = line_movers(File.read!("lib/portfolixir/portfolios/policy_rules.ex"))
+      line_movers = line_movers(LibSource.read!("lib/portfolixir/portfolios/policy_rules.ex"))
 
       assert Map.has_key?(line_movers, :add_version),
              "the versioning edit no longer reads today from its options; the scan is broken"
 
-      offenders = Enum.flat_map(@web, &as_of_violations(File.read!(&1), &1, line_movers))
+      offenders = Enum.flat_map(@web, &as_of_violations(LibSource.read!(&1), &1, line_movers))
 
       assert offenders == [],
              "The web layer must not move a policy rule's as-of line (NFR-9 B5, " <>
@@ -569,7 +571,7 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
   defp line_movers(source) do
     {_ast, movers} =
       source
-      |> Code.string_to_quoted!()
+      |> LibSource.parse!()
       |> Macro.prewalk(%{}, fn
         {:def, _, [head, body]} = node, acc ->
           {name, params} = head_parts(head)
@@ -641,7 +643,7 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
   defp alias_names(source, last_segment) do
     {_ast, names} =
       source
-      |> Code.string_to_quoted!()
+      |> LibSource.parse!()
       |> Macro.prewalk([last_segment], fn
         {:alias, _, [{:__aliases__, _, segments}, [as: {:__aliases__, _, [short]}]]} = node,
         acc ->
@@ -667,18 +669,10 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
   # argument.
   defp module_hits(source, matcher) do
     source
-    |> Code.string_to_quoted!()
-    |> Macro.prewalk(&unpipe/1)
+    |> LibSource.parse!()
+    |> Macro.prewalk(&LibSource.unpipe/1)
     |> walk([], matcher)
   end
-
-  defp unpipe({:|>, _, [left, right]} = node) do
-    Macro.pipe(left, right, 0)
-  rescue
-    ArgumentError -> node
-  end
-
-  defp unpipe(node), do: node
 
   defp walk({:defmodule, _, [{:__aliases__, _, segments}, body]}, outer, matcher),
     do: walk(body, outer ++ segments, matcher)

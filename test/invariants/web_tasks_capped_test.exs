@@ -1,6 +1,8 @@
 defmodule Portfolixir.Invariants.WebTasksCappedTest do
   use ExUnit.Case, async: true
 
+  alias Portfolixir.LibSource
+
   # User story (#941, E25 S4's G05 follow-up):
   # As the operator whose pages hand their heaviest reads and writes to
   # background tasks,
@@ -30,7 +32,7 @@ defmodule Portfolixir.Invariants.WebTasksCappedTest do
   test "no task in the web layer starts past the capped helper" do
     sources =
       for path <- Path.wildcard("lib/portfolixir_web/**/*.ex"), path != @helper do
-        {path, File.read!(path)}
+        {path, LibSource.read!(path)}
       end
 
     offenders = Enum.flat_map(sources, fn {path, source} -> uncapped_starts(source, path) end)
@@ -77,7 +79,7 @@ defmodule Portfolixir.Invariants.WebTasksCappedTest do
   defp uncapped_starts(source, path) do
     {_ast, offenders} =
       source
-      |> Code.string_to_quoted!(columns: false)
+      |> LibSource.parse!()
       |> Macro.prewalk([], fn node, acc -> {node, acc ++ offender(node, path)} end)
 
     offenders

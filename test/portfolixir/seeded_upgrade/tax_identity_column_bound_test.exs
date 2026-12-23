@@ -52,16 +52,16 @@ defmodule Portfolixir.SeededUpgrade.TaxIdentityColumnBoundTest do
         seed: fn db ->
           %{
             profile:
-              insert!(db, "INSERT INTO tax_profiles " <> row(~w(holder valid_from)), [
-                @expanding_holder,
-                ~D[2026-01-01]
-              ]),
+              SeededUpgrade.insert!(db, "tax_profiles",
+                holder: @expanding_holder,
+                valid_from: ~D[2026-01-01]
+              ),
             order:
-              insert!(
-                db,
-                "INSERT INTO allowance_orders " <>
-                  row(~w(holder institution tax_year amount_granted)),
-                ["Synthetic Holder", @expanding_institution, 2026, Decimal.new("500")]
+              SeededUpgrade.insert!(db, "allowance_orders",
+                holder: "Synthetic Holder",
+                institution: @expanding_institution,
+                tax_year: 2026,
+                amount_granted: Decimal.new("500")
               )
           }
         end
@@ -102,10 +102,10 @@ defmodule Portfolixir.SeededUpgrade.TaxIdentityColumnBoundTest do
       SeededUpgrade.upgrade!(
         from: @release_0_14_0,
         seed: fn db ->
-          insert!(db, "INSERT INTO tax_profiles " <> row(~w(holder valid_from)), [
-            @fitting_holder,
-            ~D[2026-01-01]
-          ])
+          SeededUpgrade.insert!(db, "tax_profiles",
+            holder: @fitting_holder,
+            valid_from: ~D[2026-01-01]
+          )
         end
       )
 
@@ -114,20 +114,6 @@ defmodule Portfolixir.SeededUpgrade.TaxIdentityColumnBoundTest do
     assert List.last(upgrade.migrated) == SeededUpgrade.head()
     assert stored == :unicode.characters_to_nfc_binary(@fitting_holder)
     assert length(String.codepoints(stored)) == 255
-  end
-
-  # `(columns..., inserted_at, updated_at) VALUES ($1, ..., now, now)
-  # RETURNING id`, as the repository's seeded cases build it.
-  defp row(columns) do
-    placeholders = Enum.map_join(1..length(columns), ", ", &"$#{&1}")
-
-    "(#{Enum.join(columns, ", ")}, inserted_at, updated_at) " <>
-      "VALUES (#{placeholders}, LOCALTIMESTAMP(0), LOCALTIMESTAMP(0)) RETURNING id"
-  end
-
-  defp insert!(db, sql, params) do
-    %{rows: [[id]]} = SeededUpgrade.query!(db, sql, params)
-    id
   end
 
   defp column(db, table, column, id) do

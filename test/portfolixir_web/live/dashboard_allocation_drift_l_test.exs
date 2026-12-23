@@ -62,22 +62,6 @@ defmodule PortfolixirWeb.DashboardAllocationDriftLTest do
   defp wide(doc), do: Floki.find(doc, "#{@widget} [data-form='wide']")
   defp weight(value), do: Format.percent(Decimal.new(value)) <> "%"
 
-  defp category!(tree, name, parent \\ nil) do
-    {:ok, category} =
-      Classifications.create_category(Actor.owner_ui(), %{
-        classification_id: tree.id,
-        parent_id: parent && parent.id,
-        name: name
-      })
-
-    category
-  end
-
-  defp assign!(security, tree, category) do
-    {:ok, _} =
-      Classifications.assign_security(Actor.owner_ui(), security.id, tree.id, category.id)
-  end
-
   # 10,000 deposited: 5,000 in Alpha, 1,000 in Beta, 2,000 in Gamma and
   # 1,000 in Delta, 1,000 left in cash. A steering tree of two levels:
   # Core (Global: Alpha, Regional: Beta) and Satellite (Small: Gamma,
@@ -108,16 +92,16 @@ defmodule PortfolixirWeb.DashboardAllocationDriftLTest do
 
     {:ok, tree} = Classifications.create_classification(Actor.owner_ui(), %{name: "Steering"})
     core = category!(tree, "Core")
-    global = category!(tree, "Global", core)
-    regional = category!(tree, "Regional", core)
+    global = category!(tree, "Global", parent_id: core.id)
+    regional = category!(tree, "Regional", parent_id: core.id)
     satellite = category!(tree, "Satellite")
-    small = category!(tree, "Small", satellite)
-    micro = category!(tree, "Micro", satellite)
+    small = category!(tree, "Small", parent_id: satellite.id)
+    micro = category!(tree, "Micro", parent_id: satellite.id)
 
-    assign!(alpha, tree, global)
-    assign!(beta, tree, regional)
-    assign!(gamma, tree, small)
-    assign!(delta, tree, micro)
+    assign!(alpha, global)
+    assign!(beta, regional)
+    assign!(gamma, small)
+    assign!(delta, micro)
 
     Map.merge(world, %{
       tree: tree,
@@ -383,7 +367,7 @@ defmodule PortfolixirWeb.DashboardAllocationDriftLTest do
     {:ok, tree} = Classifications.create_classification(Actor.owner_ui(), %{name: "Steering"})
     core = category!(tree, "Core")
     _satellite = category!(tree, "Satellite")
-    assign!(alpha, tree, core)
+    assign!(alpha, core)
 
     {:ok, _} =
       Targets.set_targets(Actor.owner_ui(), world.portfolio.id, tree.id, [
@@ -452,7 +436,7 @@ defmodule PortfolixirWeb.DashboardAllocationDriftLTest do
 
     {:ok, tree} = Classifications.create_classification(Actor.owner_ui(), %{name: "Steering"})
     core = category!(tree, "Core")
-    _global = category!(tree, "Global", core)
+    _global = category!(tree, "Global", parent_id: core.id)
     doc = board(conn)
 
     assert text(Floki.find(doc, "#{@widget} [data-role='allocation-drift-basis']")) =~

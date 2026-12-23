@@ -16,6 +16,19 @@ defmodule PortfolixirWeb.ImportsRecountLiveTest do
 
   import Ecto.Query
   import Phoenix.LiveViewTest
+  import Portfolixir.PPExport
+
+  import PortfolixirWeb.ImportsPage,
+    only: [
+      choose_file: 3,
+      hold_refine!: 0,
+      mapping_row: 2,
+      release_refine!: 0,
+      release_refine!: 1,
+      upload: 3
+    ]
+
+  import PortfolixirWeb.PageHelpers, only: [text: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Imports
@@ -52,7 +65,7 @@ defmodule PortfolixirWeb.ImportsRecountLiveTest do
       history(savings: "Tagesgeld Extra") ++ [interest("Tagesgeld Extra", "1.40", "2026-03-31")]
 
     {:ok, view, _html} = live(conn, "/imports")
-    upload!(view, drop)
+    upload(view, "synthetic.json", json(drop))
 
     assert count_text(view, "cash", "Tagesgeld Extra") == "4 bookings new"
 
@@ -97,7 +110,7 @@ defmodule PortfolixirWeb.ImportsRecountLiveTest do
       history(savings: "Tagesgeld Extra") ++ [interest("Tagesgeld Extra", "1.40", "2026-03-31")]
 
     {:ok, view, _html} = live(conn, "/imports")
-    upload!(view, drop)
+    upload(view, "synthetic.json", json(drop))
 
     hold_refine!()
 
@@ -105,18 +118,18 @@ defmodule PortfolixirWeb.ImportsRecountLiveTest do
     |> element("form#pp-import-apply")
     |> render_change(keyed(%{"cash" => %{"Tagesgeld Extra" => "existing:#{tagesgeld.id}"}}))
 
-    count = row("cash", "Tagesgeld Extra") <> " [data-role='mapping-count']"
+    count = mapping_row("cash", "Tagesgeld Extra") <> " [data-role='mapping-count']"
     assert has_element?(view, count <> "[aria-busy='true'] .stale-value")
     refute render(view) =~ "counted before the choice"
 
     Process.sleep(600)
 
-    assert view |> element(count <> " .recomputing-cue") |> render() |> text() ==
+    assert text(view, count <> " .recomputing-cue") ==
              "counted before the choice · recomputing"
 
     refute has_element?(
              view,
-             row("cash", "Test-Cash") <> " [data-role='mapping-count'][aria-busy]"
+             mapping_row("cash", "Test-Cash") <> " [data-role='mapping-count'][aria-busy]"
            )
 
     release_refine!()
@@ -146,7 +159,7 @@ defmodule PortfolixirWeb.ImportsRecountLiveTest do
     tagesgeld = named!(CashAccount, "Tagesgeld")
 
     {:ok, view, _html} = live(conn, "/imports")
-    upload!(view, history(savings: "Tagesgeld Extra"))
+    upload(view, "synthetic.json", json(history(savings: "Tagesgeld Extra")))
 
     refute has_element?(view, "[data-role='nothing-to-import']")
 
@@ -163,8 +176,8 @@ defmodule PortfolixirWeb.ImportsRecountLiveTest do
 
     assert has_element?(
              view,
-             row("cash", "Tagesgeld Extra") <>
-               " select[name='cash[#{row_key("cash", "Tagesgeld Extra")}]'] option[selected][value='existing:#{tagesgeld.id}']"
+             mapping_row("cash", "Tagesgeld Extra") <>
+               " select[name='cash[#{Mapping.row_key("cash", "Tagesgeld Extra")}]'] option[selected][value='existing:#{tagesgeld.id}']"
            )
   end
 
@@ -196,7 +209,7 @@ defmodule PortfolixirWeb.ImportsRecountLiveTest do
     choose = keyed(%{"cash" => %{"Tagesgeld Extra" => "existing:#{tagesgeld.id}"}})
 
     {:ok, view, _html} = live(conn, "/imports")
-    upload!(view, drop)
+    upload(view, "synthetic.json", json(drop))
     view |> element("form#pp-import-apply") |> render_change(choose)
     render_async(view)
 
@@ -208,13 +221,13 @@ defmodule PortfolixirWeb.ImportsRecountLiveTest do
 
     assert has_element?(
              remounted,
-             row("cash", "Tagesgeld Extra") <>
+             mapping_row("cash", "Tagesgeld Extra") <>
                " option[selected][value='existing:#{tagesgeld.id}']"
            )
 
     PreviewStore.delete(key)
     {:ok, view, _html} = live(conn, "/imports")
-    upload!(view, drop)
+    upload(view, "synthetic.json", json(drop))
     hold_refine!()
     view |> element("form#pp-import-apply") |> render_change(choose)
 
@@ -251,7 +264,7 @@ defmodule PortfolixirWeb.ImportsRecountLiveTest do
 
     hold_refine!()
     {:ok, view, _html} = live(conn, "/imports")
-    upload_unanswered!(view, drop)
+    choose_file(view, "synthetic.json", json(drop))
     assert_receive {:imports_refine_gate, first}, 5_000
 
     form = element(view, "form#pp-import-apply")
@@ -287,8 +300,8 @@ defmodule PortfolixirWeb.ImportsRecountLiveTest do
     tagesgeld = named!(CashAccount, "Tagesgeld")
 
     {:ok, view, _html} = live(conn, "/imports")
-    upload!(view, history(savings: "Tagesgeld Extra"))
-    note = row("cash", "Tagesgeld Extra") <> " [data-role='mapping-unseen-name']"
+    upload(view, "synthetic.json", json(history(savings: "Tagesgeld Extra")))
+    note = mapping_row("cash", "Tagesgeld Extra") <> " [data-role='mapping-unseen-name']"
     assert has_element?(view, note)
 
     view
@@ -309,13 +322,7 @@ defmodule PortfolixirWeb.ImportsRecountLiveTest do
     savings = Keyword.get(names, :savings, "Tagesgeld")
 
     [
-      %{
-        "type" => "DEPOSIT",
-        "account" => "Test-Cash",
-        "date" => "2026-01-02",
-        "currency" => "EUR",
-        "amount" => num("2000.00")
-      },
+      deposit("Test-Cash", "2000.00", "2026-01-02"),
       %{
         "type" => "CASH_TRANSFER",
         "account" => "Test-Cash",
@@ -324,111 +331,27 @@ defmodule PortfolixirWeb.ImportsRecountLiveTest do
         "currency" => "EUR",
         "amount" => num("500.00")
       },
-      %{
-        "type" => "PURCHASE",
-        "account" => "Test-Cash",
-        "portfolio" => "Depot Muster",
-        "date" => "2026-01-15",
-        "time" => "10:00",
-        "currency" => "EUR",
-        "amount" => num("1000.00"),
-        "shares" => num("10"),
-        "security" => @fund
-      },
+      purchase({"Depot Muster", "Test-Cash"}, @fund, {"10", "1000.00"}, "2026-01-15", %{
+        "time" => "10:00"
+      }),
       interest(savings, "1.25", "2026-01-31"),
       interest(savings, "1.30", "2026-02-28")
     ]
   end
 
-  defp interest(account, amount, date) do
-    %{
-      "type" => "INTEREST",
-      "account" => account,
-      "date" => date,
-      "currency" => "EUR",
-      "amount" => num(amount)
-    }
-  end
-
-  defp num(digits), do: Jason.Fragment.new(digits)
-
-  defp body(rows), do: Jason.encode!(%{"version" => 1, "transactions" => rows})
-
   defp applied!(portfolio, rows) do
-    {:ok, preview} = Imports.parse_portfolio_performance(body(rows), filename: "synthetic.json")
-    {:ok, _result} = Imports.apply(preview, %{portfolio_id: portfolio.id})
+    {:ok, _result} = Imports.apply(parse!(json(rows)), %{portfolio_id: portfolio.id})
     :ok
-  end
-
-  defp upload!(view, rows) do
-    file_input(view, "#pp-import-form", :pp_file, [
-      %{
-        name: "synthetic.json",
-        content: body(rows),
-        type: "application/json",
-        last_modified: 1_700_000_000_000
-      }
-    ])
-    |> render_upload("synthetic.json")
-
-    render_async(view)
-  end
-
-  # The upload alone: the page as it reads before the dry run answers.
-  defp upload_unanswered!(view, rows) do
-    file_input(view, "#pp-import-form", :pp_file, [
-      %{
-        name: "synthetic.json",
-        content: body(rows),
-        type: "application/json",
-        last_modified: 1_700_000_000_000
-      }
-    ])
-    |> render_upload("synthetic.json")
-  end
-
-  # The page's dry run, once started on this test's behalf, waits until
-  # `release_refine!/0` (the seam ADR-0050's amendment of 2026-10-09 opened).
-  defp hold_refine! do
-    Application.put_env(:portfolixir, :imports_refine_gate, self())
-    on_exit(fn -> Application.delete_env(:portfolixir, :imports_refine_gate) end)
-  end
-
-  defp release_refine!(count \\ 1) do
-    tasks =
-      for _waiting <- 1..count do
-        assert_receive {:imports_refine_gate, task}, 5_000
-        task
-      end
-
-    Application.delete_env(:portfolixir, :imports_refine_gate)
-    Enum.each(tasks, &send(&1, {:imports_refine_gate, :release}))
   end
 
   # --- reading the page --------------------------------------------------------------
 
-  defp row_key(kind, name), do: Mapping.row_key(kind, name)
-
-  defp row(kind, name), do: "#mapping-#{kind}-#{row_key(kind, name)}"
-
-  defp count_text(view, kind, name) do
-    view
-    |> element(row(kind, name) <> " [data-role='mapping-count']")
-    |> render()
-    |> text()
-  end
-
-  defp text(html) do
-    html
-    |> Floki.parse_fragment!()
-    |> Floki.text()
-    |> String.replace(~r/\s+/, " ")
-    |> String.trim()
-  end
+  defp count_text(view, kind, name),
+    do: text(view, mapping_row(kind, name) <> " [data-role='mapping-count']")
 
   defp keyed(%{} = params) do
     Map.new(params, fn {kind, rows} ->
-      {kind, Map.new(rows, fn {name, v} -> {row_key(kind, name), v} end)}
+      {kind, Map.new(rows, fn {name, v} -> {Mapping.row_key(kind, name), v} end)}
     end)
   end
 

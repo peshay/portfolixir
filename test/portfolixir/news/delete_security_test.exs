@@ -14,18 +14,6 @@ defmodule Portfolixir.News.DeleteSecurityTest do
   alias Portfolixir.News.Parser.Item, as: Parsed
   alias Portfolixir.Repo
 
-  defp watched!(name, token) do
-    security = security!(name)
-
-    {:ok, security} =
-      Catalog.update_security(Actor.owner_ui(), security, %{
-        news_watch: true,
-        news_aliases: [%{token: token, context: [], case: "sensitive"}]
-      })
-
-    security
-  end
-
   defp item(n), do: Repo.get_by!(Item, canonical_url: "https://wire.example.com/n/#{n}")
 
   # User story (closing act, EDGE2):

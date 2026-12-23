@@ -17,44 +17,23 @@ defmodule PortfolixirWeb.Browser.HoldingsStarterTest do
   # group: :dashboards -- a create takes the count lock (LockTable row 30).
   use PortfolixirWeb.ConnCase, async: false, group: :dashboards
 
-  import ExUnit.CaptureIO
+  import PortfolixirWeb.BrowserWalk, only: [hold_sandbox!: 2, run!: 2, serve!: 0]
 
-  alias Ecto.Adapters.SQL.Sandbox
   alias Portfolixir.Dashboards
   alias Portfolixir.Dashboards.Starters
-  alias Portfolixir.Repo
+  alias PortfolixirWeb.ReviewSeedBoard
 
   @moduletag :browser
   @moduletag timeout: 600_000
 
   @script Path.expand("holdings_starter.js", __DIR__)
-  @seed "priv/demo/finding_surfaces_seed.exs"
   @sections ~w(wealth_key_figures data_notes performance contribution positions cash_accounts)
 
   setup %{sandbox_owner: owner} do
-    # The seed and the walk hold the shared connection for longer than the
-    # sandbox's two-minute ownership timeout: a fresh owner with room for
-    # both replaces the case's.
-    Portfolixir.DataCase.stop_sandbox(owner)
-    long_owner = Sandbox.start_owner!(Repo, shared: true, ownership_timeout: 900_000)
-    on_exit(fn -> Portfolixir.DataCase.stop_sandbox(long_owner) end)
-
-    server =
-      PortfolixirWeb.TestListener.start!(
-        {Bandit,
-         plug: PortfolixirWeb.Endpoint,
-         scheme: :http,
-         ip: {127, 0, 0, 1},
-         port: 0,
-         startup_log: false}
-      )
-
-    {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
-    seed!()
-
-    # "localhost", the endpoint's configured host, so the LiveView socket's
-    # origin check passes.
-    %{base_url: "http://localhost:#{port}", dashboard: holdings_starter!()}
+    hold_sandbox!(owner, 900_000)
+    base_url = serve!()
+    ReviewSeedBoard.load_seed!()
+    %{base_url: base_url, dashboard: holdings_starter!()}
   end
 
   # User story (board 02 ①):
@@ -76,7 +55,7 @@ defmodule PortfolixirWeb.Browser.HoldingsStarterTest do
     base_url: base_url,
     dashboard: dashboard
   } do
-    result = run!(base_url, dashboard)
+    result = run!(@script, %{base_url: base_url, id: dashboard.id})
     assert result["ok"] == true, result["error"] || inspect(result)
 
     starter = result["starter"]
@@ -120,36 +99,11 @@ defmodule PortfolixirWeb.Browser.HoldingsStarterTest do
 
   defp figure(%{"figure" => text}), do: text
 
-  defp run!(base_url, dashboard) do
-    {output, status} =
-      System.cmd("node", [@script, Jason.encode!(%{base_url: base_url, id: dashboard.id})],
-        stderr_to_stdout: true
-      )
-
-    assert status == 0, "the browser run failed:\n" <> output
-
-    output
-    |> String.split("\n", trim: true)
-    |> List.last()
-    |> Jason.decode!()
-  end
-
   # The starters as the boot stores them; „Bestände“ is the copy of the
   # template „holdings“.
   defp holdings_starter! do
     {:ok, %{stored: stored}} = Starters.seed()
     assert "holdings" in stored
     Enum.find(Dashboards.list_dashboards(), &(&1.template_key == "holdings"))
-  end
-
-  defp seed! do
-    conflicts = Code.get_compiler_option(:ignore_module_conflict)
-    Code.put_compiler_option(:ignore_module_conflict, true)
-
-    try do
-      capture_io(fn -> Code.eval_file(@seed) end)
-    after
-      Code.put_compiler_option(:ignore_module_conflict, conflicts)
-    end
   end
 end

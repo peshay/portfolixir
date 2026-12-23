@@ -5,6 +5,7 @@ defmodule Portfolixir.Chains.ReaderProcessTest do
   # network.
   use Portfolixir.DataCase, async: false
 
+  import Portfolixir.Assertions, only: [wait_until: 1]
   import Portfolixir.EsploraFixtures
 
   alias Portfolixir.Actor
@@ -40,14 +41,6 @@ defmodule Portfolixir.Chains.ReaderProcessTest do
 
     Req.Test.allow(Portfolixir.Chains.Esplora, self(), reader)
     reader
-  end
-
-  defp wait_until(check, tries \\ 100) do
-    cond do
-      check.() -> :ok
-      tries == 0 -> flunk("condition never held")
-      true -> Process.sleep(20) && wait_until(check, tries - 1)
-    end
   end
 
   # User story:

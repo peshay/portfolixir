@@ -4,6 +4,7 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   alias Ecto.Adapters.SQL.Sandbox
   alias Portfolixir.Chains.Esplora
   alias Portfolixir.EsploraFixtures
+  alias Portfolixir.LibSource
   alias Portfolixir.Net.Http
   alias Portfolixir.News.Feed
   alias Portfolixir.News.Fetcher
@@ -547,7 +548,7 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
         "lib/**/*.ex"
         |> Path.wildcard()
         |> Enum.sort()
-        |> Enum.flat_map(&module_name_violations(File.read!(&1), &1))
+        |> Enum.flat_map(&module_name_violations(LibSource.read!(&1), &1))
 
       registered = Enum.filter(found, &Map.has_key?(@module_name_forms, {&1.module, &1.form}))
       unregistered = found -- registered
@@ -569,7 +570,7 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
 
   describe "the chokepoint issues only GET" do
     test "its one issuing call pins the method and nothing else issues a request" do
-      source = File.read!("lib/portfolixir/net/http.ex")
+      source = LibSource.read!("lib/portfolixir/net/http.ex")
 
       assert get_only_violations(source, "lib/portfolixir/net/http.ex") == []
     end
@@ -1568,7 +1569,7 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   # built from a string needs), and the calls that build or evaluate one,
   # however they are reached (`apply(Module, ...)` names `Module` bare).
   defp module_name_violations(source, path) do
-    source |> Code.string_to_quoted!() |> name_walk([], 0, path)
+    source |> LibSource.parse!() |> name_walk([], 0, path)
   end
 
   defp name_walk({:defmodule, _, [{:__aliases__, _, segments}, body]}, outer, _line, path)
@@ -1692,7 +1693,7 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
     )
   end
 
-  defp elixir_refs, do: Enum.flat_map(elixir_sources(), &refs(File.read!(&1), &1))
+  defp elixir_refs, do: Enum.flat_map(elixir_sources(), &refs(LibSource.read!(&1), &1))
 
   # `[{path, module, ref}]` for every call with a module target and every
   # bare alias in a source, aliases expanded, pipes unfolded, each attributed
@@ -1703,8 +1704,8 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   defp refs(source, path) do
     ast =
       source
-      |> Code.string_to_quoted!()
-      |> Macro.prewalk(&(&1 |> unpipe() |> module_atom_alias()))
+      |> LibSource.parse!()
+      |> Macro.prewalk(&(&1 |> LibSource.unpipe() |> module_atom_alias()))
 
     aliases = alias_table(ast)
 
@@ -1817,14 +1818,6 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   end
 
   defp expand(segments, _aliases), do: segments
-
-  defp unpipe({:|>, _, [left, right]} = node) do
-    Macro.pipe(left, right, 0)
-  rescue
-    ArgumentError -> node
-  end
-
-  defp unpipe(node), do: node
 
   defp from_root([Elixir | rest]), do: rest
   defp from_root(segments), do: segments
@@ -1995,7 +1988,7 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
 
     {_ast, methods} =
       source
-      |> Code.string_to_quoted!()
+      |> LibSource.parse!()
       |> Macro.prewalk([], fn
         {:method, value} = node, acc when value != :get ->
           {node, acc ++ ["#{path}: a method: option naming #{Macro.to_string(value)}"]}
@@ -2037,7 +2030,7 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
 
   defp declared_hosts_by_module do
     Enum.reduce(Path.wildcard("lib/**/*.ex"), %{}, fn path, acc ->
-      source = File.read!(path)
+      source = LibSource.read!(path)
       Map.merge(acc, declared_hosts(source, refs(source, path)))
     end)
   end
@@ -2045,7 +2038,7 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   # `module => [host | :any] | :computed`: what each `Net.Http.new/1` call's
   # `allowed_hosts:` declares — a literal, or a module attribute holding one.
   defp declared_hosts(source, refs) do
-    attributes = host_attributes(source)
+    attributes = source |> LibSource.parse!() |> LibSource.attributes()
 
     for {_path, module, {:call, {:elixir, [:Portfolixir, :Net, :Http]}, :new, args, _line}} <-
           refs,
@@ -2093,21 +2086,6 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   defp merge_hosts(_hosts, :computed), do: :computed
   defp merge_hosts(left, right), do: Enum.uniq(left ++ right)
 
-  defp host_attributes(source) do
-    {_ast, attributes} =
-      source
-      |> Code.string_to_quoted!()
-      |> Macro.prewalk(%{}, fn
-        {:@, _, [{name, _, [value]}]} = node, acc when is_atom(name) ->
-          {node, Map.put(acc, name, value)}
-
-        node, acc ->
-          {node, acc}
-      end)
-
-    attributes
-  end
-
   # `hosts_from: :stored_feed` (ADR-0056 B2): the allow-list is the one
   # stored feed's own host, so the source names none; it reads as `:any`
   # and therefore needs the entry's own `any:` reason.
@@ -2136,7 +2114,7 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   defp config_hosts(source) do
     {_ast, found} =
       source
-      |> Code.string_to_quoted!()
+      |> LibSource.parse!()
       |> Macro.prewalk(%{}, fn
         {:config, _, [:portfolixir, {:__aliases__, _, segments}, opts]} = node, acc
         when is_list(opts) ->
@@ -2191,7 +2169,7 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   # --- environment names ---------------------------------------------------
 
   defp env_reads do
-    elixir = Enum.map(elixir_sources(), &elixir_env_reads(File.read!(&1), &1))
+    elixir = Enum.map(elixir_sources(), &elixir_env_reads(LibSource.read!(&1), &1))
     ts = Enum.map(mcp_sources(), &ts_env_reads(File.read!(&1), &1))
 
     Enum.reduce(elixir ++ ts, {[], []}, fn {n, c}, {names, computed} ->

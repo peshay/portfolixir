@@ -7,6 +7,9 @@ defmodule PortfolixirWeb.ImportsPolishLiveTest do
   use PortfolixirWeb.ConnCase
 
   import Phoenix.LiveViewTest
+  import Portfolixir.PPExport, only: [csv: 1, deposit: 3, json: 1, purchase: 4]
+  import PortfolixirWeb.ImportsPage, only: [confirm: 2, upload: 3]
+  import PortfolixirWeb.PageHelpers, only: [text: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
@@ -15,7 +18,6 @@ defmodule PortfolixirWeb.ImportsPolishLiveTest do
   alias Portfolixir.Portfolios
 
   @session_token "DDDDDDDDDDDDDDDDDDDDDDDD"
-  @csv_header "Datum;Typ;Wertpapier;Stück;Kurs;Betrag;Gebühren;Steuern;Gesamtpreis;Konto;Gegenkonto;Notiz;Quelle"
 
   setup %{conn: conn} do
     {:ok, _portfolio} =
@@ -34,46 +36,12 @@ defmodule PortfolixirWeb.ImportsPolishLiveTest do
     }
   end
 
-  defp num(digits), do: Jason.Fragment.new(digits)
-
-  defp json(rows), do: Jason.encode!(%{"version" => 1, "transactions" => rows})
-
-  defp deposit(date, amount) do
-    %{
-      "type" => "DEPOSIT",
-      "account" => "Test-Cash",
-      "date" => date,
-      "currency" => "EUR",
-      "amount" => amount
-    }
-  end
-
-  defp drop!(view, name, content, type) do
-    file_input(view, "#pp-import-form", :pp_file, [
-      %{name: name, content: content, type: type, last_modified: 1_700_000_000_000}
-    ])
-    |> render_upload(name)
-
-    render_async(view)
-  end
-
   # A second drop in the same session starts from a fresh page: the first
   # preview is parked for the session, and a remount would restore it.
   defp fresh(conn) do
     PreviewStore.delete(PreviewStore.key_for(@session_token))
     {:ok, view, _html} = live(conn, "/imports")
     view
-  end
-
-  defp squish(text), do: text |> String.replace(~r/\s+/u, " ") |> String.trim()
-
-  defp text(view, selector) do
-    view
-    |> element(selector)
-    |> render()
-    |> LazyHTML.from_fragment()
-    |> LazyHTML.text()
-    |> squish()
   end
 
   # User story (#1327):
@@ -93,30 +61,23 @@ defmodule PortfolixirWeb.ImportsPolishLiveTest do
         currency_code: "EUR"
       })
 
-    rows = [
-      deposit("2026-01-02", num("2000.00")),
-      %{
-        "type" => "PURCHASE",
-        "account" => "Test-Cash",
-        "portfolio" => "Depot Muster",
-        "date" => "2026-01-15",
-        "currency" => "EUR",
-        "amount" => num("100.00"),
-        "shares" => num("10"),
-        "security" => %{"name" => "Harborline Freight", "currency" => "EUR"}
-      }
-    ]
+    freight = %{"name" => "Harborline Freight", "currency" => "EUR"}
 
-    {:ok, preview} = Imports.parse_portfolio_performance(json(rows), filename: "one.json")
+    export =
+      json([
+        deposit("Test-Cash", "2000.00", "2026-01-02"),
+        purchase({"Depot Muster", "Test-Cash"}, freight, {"10", "100.00"}, "2026-01-15")
+      ])
+
+    {:ok, preview} = Imports.parse_portfolio_performance(export, filename: "one.json")
     [res] = Imports.resolve_securities(preview).resolutions
 
     {:ok, view, _html} = live(conn, "/imports")
-    drop!(view, "one.json", json(rows), "application/json")
+    upload(view, "one.json", export)
 
     choice = %{"security" => %{res.key => %{"choice" => "existing:#{target.id}"}}}
     view |> element("form#pp-import-apply") |> render_change(choice)
-    view |> element("form#pp-import-apply") |> render_submit(choice)
-    render_async(view, 1_000)
+    confirm(view, choice)
 
     assert text(view, "[data-role='security-overrides']") ==
              "1 Wertpapier wurde manuell zugeordnet."
@@ -134,7 +95,7 @@ defmodule PortfolixirWeb.ImportsPolishLiveTest do
     long = String.duplicate("v", 41) <> String.duplicate("x", 500)
 
     {:ok, view, _html} = live(conn, "/imports")
-    drop!(view, "long.json", ~s({"version": "#{long}", "transactions": []}), "application/json")
+    upload(view, "long.json", ~s({"version": "#{long}", "transactions": []}))
 
     assert text(view, ".alert-error[role=alert]") =~
              "Nicht unterstützte PP-JSON-Version: " <> String.duplicate("v", 40) <> "…"
@@ -158,32 +119,28 @@ defmodule PortfolixirWeb.ImportsPolishLiveTest do
   # - No warning carries an inspected atom.
   test "a row's unreadable or missing date is a sentence, not an atom", %{conn: conn} do
     rows = [
-      deposit("2026-01-02", num("100.00")),
-      deposit("15.01.2026", num("100.00")),
-      Map.delete(deposit("2026-01-03", num("100.00")), "date")
+      deposit("Test-Cash", "100.00", "2026-01-02"),
+      deposit("Test-Cash", "100.00", "15.01.2026"),
+      Map.delete(deposit("Test-Cash", "100.00", "2026-01-03"), "date")
     ]
 
     {:ok, view, _html} = live(conn, "/imports")
-    drop!(view, "dates.json", json(rows), "application/json")
+    upload(view, "dates.json", json(rows))
 
     # A JSON file's rows are entries, so the page says "Eintrag" (#1179).
     assert text(view, "#parser-warnings-box pre") ==
              "Eintrag 2: Datum „15.01.2026“ nicht lesbar: JJJJ-MM-TT angeben — " <>
                "Eintrag nicht übernommen Eintrag 3: kein Datum — Eintrag nicht übernommen"
 
-    csv =
-      Enum.join(
-        [
-          @csv_header,
-          "2026-01-02 00:00:00;Einlage;;;;100,00;;;100,00;Test-Cash;;;",
-          "15.01.2026 00:00:00;Einlage;;;;100,00;;;100,00;Test-Cash;;;",
-          ";Einlage;;;;100,00;;;100,00;Test-Cash;;;"
-        ],
-        "\n"
-      )
+    export =
+      csv([
+        "2026-01-02 00:00:00;Einlage;;;;100,00;;;100,00;Test-Cash;;;",
+        "15.01.2026 00:00:00;Einlage;;;;100,00;;;100,00;Test-Cash;;;",
+        ";Einlage;;;;100,00;;;100,00;Test-Cash;;;"
+      ])
 
     view = fresh(conn)
-    drop!(view, "dates.csv", csv, "text/csv")
+    upload(view, "dates.csv", export)
 
     warnings = text(view, "#parser-warnings-box pre")
 

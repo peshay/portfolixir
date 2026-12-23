@@ -20,6 +20,8 @@ defmodule Portfolixir.Invariants.FloatIslandTest do
   """
   use ExUnit.Case, async: true
 
+  alias Portfolixir.LibSource
+
   @sources Path.wildcard("lib/portfolixir/**/*.ex")
 
   # {file, function/arity} => the record that named it. AR-3 counts four
@@ -52,7 +54,7 @@ defmodule Portfolixir.Invariants.FloatIslandTest do
   test "the domain's float operations are exactly AR-3's registered ones" do
     found =
       for path <- @sources,
-          operation <- float_operations(File.read!(path)),
+          operation <- float_operations(LibSource.read!(path)),
           uniq: true,
           do: {path, operation}
 
@@ -127,7 +129,7 @@ defmodule Portfolixir.Invariants.FloatIslandTest do
   defp float_operations(source) do
     {_ast, found} =
       source
-      |> Code.string_to_quoted!()
+      |> LibSource.parse!()
       |> Macro.prewalk([], fn
         # The pipe counts its left side in the arity; the call is not
         # walked again, its left side and its arguments are.

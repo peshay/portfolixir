@@ -86,6 +86,18 @@ defmodule Portfolixir.LockRace do
     end
   end
 
+  @doc "A pause predicate: the query locks rows of `table` for update."
+  @spec locks?(String.t()) :: (map() -> boolean())
+  def locks?(table) when is_binary(table) do
+    from = query?(~s(FROM "#{table}"))
+    for_update = query?("FOR UPDATE")
+    &(from.(&1) and for_update.(&1))
+  end
+
+  @doc "A pause predicate: the query updates rows of `table`."
+  @spec updates?(String.t()) :: (map() -> boolean())
+  def updates?(table) when is_binary(table), do: query?(~s(UPDATE "#{table}"))
+
   @doc """
   Runs `first` (paused after the first query `pause_after?` matches) and
   `second` against `db` through the barrier above, and answers what each

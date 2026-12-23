@@ -11,7 +11,10 @@ defmodule PortfolixirWeb.DashboardScopeGoneInFlightTest do
   import Phoenix.LiveViewTest
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, buy!: 3, create_security!: 1, put_quote!: 3]
+    only: [base_world: 1, buy!: 3, create_security!: 1, put_quote!: 3, view_over!: 2]
+
+  import PortfolixirWeb.ConnCase, only: [api_data: 1]
+  import PortfolixirWeb.PageHelpers, only: [document: 1, texts: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
@@ -20,7 +23,7 @@ defmodule PortfolixirWeb.DashboardScopeGoneInFlightTest do
   alias PortfolixirWeb.Format
 
   # Two depots in one currency: Home holds Alpha Works, Away holds Bravo
-  # Freight. The view "Away view" includes Away's depot only.
+  # Freight. The view includes Away's depot only.
   setup do
     Classifications.ensure_builtins()
 
@@ -35,32 +38,10 @@ defmodule PortfolixirWeb.DashboardScopeGoneInFlightTest do
     put_quote!(alpha, ~D[2026-01-06], "110")
     put_quote!(bravo, ~D[2026-01-06], "55")
 
-    {:ok, bucket} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Away tag"})
-    :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), away.depot, [bucket.id])
-
-    {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: "Away view", include_all: false})
-    :ok = Buckets.set_view_buckets(Actor.owner_ui(), view, [bucket.id], [])
-
+    view = view_over!([away.depot], [])
     {:ok, board} = Dashboards.copy_template(Actor.owner_ui(), "holdings", %{})
 
     %{alpha: alpha, bravo: bravo, view: view, board: board}
-  end
-
-  defp api(path) do
-    build_conn()
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("authorization", "Bearer test-api-token")
-    |> get(path)
-    |> json_response(200)
-    |> Map.fetch!("data")
-  end
-
-  defp doc(lv), do: lv |> render() |> Floki.parse_document!()
-
-  defp texts(doc, selector) do
-    doc
-    |> Floki.find(selector)
-    |> Enum.map(&(&1 |> Floki.text() |> String.replace(~r/\s+/, " ") |> String.trim()))
   end
 
   defp position_ids(doc) do
@@ -101,13 +82,13 @@ defmodule PortfolixirWeb.DashboardScopeGoneInFlightTest do
     render_async(lv)
     render_async(lv)
     render_async(lv)
-    landed = doc(lv)
+    landed = document(lv)
 
     footers = texts(landed, ~s([data-role="widget-scope"]))
     assert length(footers) == 6
     assert Enum.all?(footers, &(&1 == "View Everything")), inspect(footers)
 
-    valuation = api("/api/v1/valuation")
+    valuation = api_data("/api/v1/valuation")
     assert valuation["total_with_cash"] == "120"
 
     assert texts(landed, ~s([data-role="kf-total"] .widget-figure__value)) |> Enum.uniq() == [

@@ -59,11 +59,6 @@ defmodule Portfolixir.LockRace.NewsMatcherOrderTest do
     })
   end
 
-  defp securities_lock?(%{source: "securities", query: query}) when is_binary(query),
-    do: query =~ "FOR UPDATE"
-
-  defp securities_lock?(_metadata), do: false
-
   # The matcher's lock on the items it writes.
   defp items_lock?(%{source: "news_items", query: query}) when is_binary(query),
     do: query =~ "FOR UPDATE"
@@ -97,7 +92,7 @@ defmodule Portfolixir.LockRace.NewsMatcherOrderTest do
       {merged, rematched} =
         LockRace.race!(
           db,
-          {fn -> merge(source, target) end, &securities_lock?/1},
+          {fn -> merge(source, target) end, LockRace.locks?("securities")},
           fn -> News.rematch_recent(DateTime.utc_now()) end
         )
 
@@ -142,7 +137,8 @@ defmodule Portfolixir.LockRace.NewsMatcherOrderTest do
       {deleted, rematched} =
         LockRace.race!(
           db,
-          {fn -> Catalog.delete_security(Actor.owner_ui(), doomed) end, &securities_lock?/1},
+          {fn -> Catalog.delete_security(Actor.owner_ui(), doomed) end,
+           LockRace.locks?("securities")},
           fn -> News.rematch_recent(DateTime.utc_now()) end
         )
 
@@ -194,7 +190,7 @@ defmodule Portfolixir.LockRace.NewsMatcherOrderTest do
     {merged, fetched} =
       LockRace.race!(
         db,
-        {fn -> merge(source, target) end, &securities_lock?/1},
+        {fn -> merge(source, target) end, LockRace.locks?("securities")},
         fn -> Ingest.ingest(feed, [parsed], DateTime.utc_now()) end
       )
 

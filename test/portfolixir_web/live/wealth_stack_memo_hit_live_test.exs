@@ -11,6 +11,8 @@ defmodule PortfolixirWeb.WealthStackMemoHitLiveTest do
   import Portfolixir.WorldFixtures,
     only: [base_world: 1, buy!: 3, create_security!: 1, deposit!: 3, put_quotes!: 2]
 
+  import PortfolixirWeb.PageHelpers, only: [open: 2, settle: 1]
+
   alias Portfolixir.Clock
   alias Portfolixir.Derived.Memo
   alias Portfolixir.DerivedConfig
@@ -37,8 +39,6 @@ defmodule PortfolixirWeb.WealthStackMemoHitLiveTest do
       security
     end
   end
-
-  defp settle(view), do: Enum.each(1..4, fn _round -> render_async(view) end)
 
   defp skeleton?(html), do: html =~ ~s(data-role="stack-skeleton")
 
@@ -71,8 +71,7 @@ defmodule PortfolixirWeb.WealthStackMemoHitLiveTest do
   test "a switch to a remembered period draws the chart without the skeleton", %{conn: conn} do
     [alpha, _beta] = world!()
 
-    {:ok, view, _html} = live(conn, "/portfolio?level=category&period=1y")
-    settle(view)
+    view = open(conn, "/portfolio?level=category&period=1y")
     one_year = view |> render() |> legend()
     assert one_year != []
 

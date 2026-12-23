@@ -14,6 +14,10 @@ defmodule PortfolixirWeb.PreferenceCookieHelpers do
     Plug.Test.put_req_cookie(conn, name, sign(name, value))
   end
 
+  @doc "`conn` with the language cookie set to German."
+  @spec german(Plug.Conn.t()) :: Plug.Conn.t()
+  def german(conn), do: put_preference_cookie(conn, "portfolixir_locale", "de")
+
   @doc "The value `name` carries signed, as a `Cookie` header pair `name=signed`."
   @spec cookie_pair(String.t(), String.t()) :: String.t()
   def cookie_pair(name, value), do: name <> "=" <> sign(name, value)

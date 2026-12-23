@@ -19,6 +19,33 @@ defmodule Portfolixir.DashboardFixtures do
 
   alias Portfolixir.Actor
   alias Portfolixir.Dashboards
+  alias Portfolixir.Dashboards.Widgets
+
+  @doc """
+  One widget of a layout, as a read gives it back: its kind, its size, the
+  column and row of its first cell, its settings.
+  """
+  def item(kind, size, col, row, settings \\ %{}),
+    do: %{"kind" => kind, "size" => size, "col" => col, "row" => row, "settings" => settings}
+
+  @doc "A layout with the `{kind, size}` of `widgets` one under the other, in the first column."
+  def stacked(widgets) when is_list(widgets) do
+    {layout, _row} =
+      Enum.map_reduce(widgets, 1, fn {kind, size}, row ->
+        {:ok, {_width, height}} = Widgets.dimensions(size)
+        {item(kind, size, 1, row), row + height}
+      end)
+
+    layout
+  end
+
+  @doc "Stores a dashboard called `name` with `layout`, a list of `item/5`."
+  def dashboard!(name, layout) when is_list(layout) do
+    {:ok, dashboard} =
+      Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => name, "layout" => layout})
+
+    dashboard
+  end
 
   # Sprint 32 E4: on Apple's families. Sprint 31's M of the two is L (the
   # figure with its course; the list of findings), the rest as the

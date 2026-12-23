@@ -20,8 +20,6 @@ defmodule PortfolixirWeb.DashboardStarterNameTest do
   alias Portfolixir.Dashboards
   alias Portfolixir.Dashboards.Starters
 
-  defp german(conn), do: put_preference_cookie(conn, "portfolixir_locale", "de")
-
   defp text(nodes),
     do: nodes |> Floki.text(sep: " ") |> String.replace(~r/\s+/, " ") |> String.trim()
 

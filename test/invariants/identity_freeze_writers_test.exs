@@ -19,6 +19,8 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
   # them.
   use ExUnit.Case, async: true
 
+  alias Portfolixir.LibSource
+
   @lib_sources Path.wildcard("lib/**/*.ex")
 
   @schema_sources %{
@@ -193,12 +195,11 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
   #   exactly `changeset/2`, and each pipes into `Freeze.validate/1`.
   test "each schema function that can write a frozen field runs the freeze" do
     for {path, fields} <- @schema_sources do
-      source = File.read!(path)
-      ast = Code.string_to_quoted!(source)
-      attributes = module_attributes(ast)
+      ast = path |> LibSource.read!() |> LibSource.parse!()
+      attributes = LibSource.attributes(ast)
 
       writers =
-        for {name, body} <- defs(ast),
+        for {name, _head, body} <- LibSource.defs(ast),
             writes_frozen?(body, fields, attributes),
             uniq: true,
             do: {name, runs_freeze?(body)}
@@ -346,11 +347,11 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
   #   the classified writers.
   test "each account schema function that can write a name runs the name guard" do
     for path <- @account_schema_sources do
-      ast = path |> File.read!() |> Code.string_to_quoted!()
-      attributes = module_attributes(ast)
+      ast = path |> LibSource.read!() |> LibSource.parse!()
+      attributes = LibSource.attributes(ast)
 
       writers =
-        for {name, body} <- defs(ast),
+        for {name, _head, body} <- LibSource.defs(ast),
             writes_frozen?(body, ["name"], attributes),
             uniq: true,
             do: {name, runs_name_guard?(body)}
@@ -416,13 +417,13 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
 
   # --- the sweep ---------------------------------------------------------------
 
-  defp builder_calls_in(path), do: builder_calls_in_source(path, File.read!(path))
+  defp builder_calls_in(path), do: builder_calls_in_source(path, LibSource.read!(path))
 
   defp builder_calls_in_source(path, source) do
     source
-    |> Code.string_to_quoted!()
-    |> defs()
-    |> Enum.flat_map(fn {name, body} ->
+    |> LibSource.parse!()
+    |> LibSource.defs()
+    |> Enum.flat_map(fn {name, _head, body} ->
       for builder <- builders_called(body), do: {path, name, builder}
     end)
     |> Enum.uniq()
@@ -446,7 +447,7 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
     Enum.reverse(builders)
   end
 
-  defp side_writes_in(path), do: side_writes_in_source(path, File.read!(path))
+  defp side_writes_in(path), do: side_writes_in_source(path, LibSource.read!(path))
 
   # A side write is a frozen field written without `changeset/2`: a
   # put_change/force_change/change naming `currency_code` or `portfolio_id`
@@ -457,10 +458,10 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
   # (`:replace_all`, `{:replace_all_except, _}`), which names no field; or a
   # raw SQL UPDATE of one of the three tables.
   defp side_writes_in_source(path, source) do
-    ast = Code.string_to_quoted!(source)
+    ast = LibSource.parse!(source)
 
     in_defs =
-      for {_name, body} <- defs(ast),
+      for {_name, _head, body} <- LibSource.defs(ast),
           offender <- frozen_writes(body, path, names_a_schema?(body)),
           do: offender
 
@@ -516,7 +517,7 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
   end
 
   defp replaces_all?(args) do
-    found?(args, fn
+    LibSource.found?(args, fn
       {:on_conflict, :replace_all} -> true
       {:on_conflict, {:replace_all_except, _columns}} -> true
       _other -> false
@@ -531,14 +532,14 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
   # An alias of one of the three schemas, or one of their table names (a
   # schemaless query writes the table as well).
   defp names_a_schema?(body) do
-    found?(body, fn
+    LibSource.found?(body, fn
       {:__aliases__, _, segments} -> List.last(segments) in @schemas
       table when is_binary(table) -> table in @tables
       _other -> false
     end)
   end
 
-  defp mentions_frozen?(ast), do: found?(ast, &(&1 in @frozen))
+  defp mentions_frozen?(ast), do: LibSource.found?(ast, &(&1 in @frozen))
 
   # SQL syntax, not prose.
   defp raw_sql_write?(string) do
@@ -559,17 +560,17 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
   # --- the provider currency (Sprint 28 Q, closing act QA2) ---------------------
 
   defp provider_currency_callers_in(path),
-    do: provider_currency_callers_in_source(path, File.read!(path))
+    do: provider_currency_callers_in_source(path, LibSource.read!(path))
 
   defp provider_currency_callers_in_source(path, source) do
-    for {name, body} <- source |> Code.string_to_quoted!() |> defs(),
+    for {name, _head, body} <- source |> LibSource.parse!() |> LibSource.defs(),
         calls_put_provider_currency?(body),
         uniq: true,
         do: {path, name}
   end
 
   defp calls_put_provider_currency?(body) do
-    found?(body, fn
+    LibSource.found?(body, fn
       {{:., _, [_module, :put_provider_currency]}, _, _args} -> true
       {:put_provider_currency, _, args} when is_list(args) -> true
       _other -> false
@@ -577,17 +578,17 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
   end
 
   defp provider_currency_writes_in(path),
-    do: provider_currency_writes_in_source(path, File.read!(path))
+    do: provider_currency_writes_in_source(path, LibSource.read!(path))
 
   # A function whose change, put_change, force_change, cast, update_all or
   # insert_all names either column as an atom, a word list or a module
   # attribute holding one; and a raw SQL UPDATE of securities setting one.
   defp provider_currency_writes_in_source(path, source) do
-    ast = Code.string_to_quoted!(source)
-    attributes = module_attributes(ast)
+    ast = LibSource.parse!(source)
+    attributes = LibSource.attributes(ast)
 
     in_defs =
-      for {name, body} <- defs(ast),
+      for {name, _head, body} <- LibSource.defs(ast),
           writes_provider_currency?(body, attributes),
           uniq: true,
           do: {path, name}
@@ -601,7 +602,7 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
   end
 
   defp writes_provider_currency?(body, attributes) do
-    found?(body, fn
+    LibSource.found?(body, fn
       {fun, _, args} when fun in @field_writes and is_list(args) ->
         names_field?(args, @provider_currency_columns, attributes)
 
@@ -616,7 +617,7 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
   # --- the schema side ---------------------------------------------------------
 
   defp writes_frozen?(body, fields, attributes) do
-    found?(body, fn
+    LibSource.found?(body, fn
       {:cast, _, [_data, _params, cast_fields | _]} ->
         names_field?(cast_fields, fields, attributes)
 
@@ -632,7 +633,7 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
   end
 
   defp runs_name_guard?(body) do
-    found?(body, fn
+    LibSource.found?(body, fn
       {{:., _, [{:__aliases__, _, [:AccountNames]}, :validate]}, _, _args} -> true
       _other -> false
     end)
@@ -640,17 +641,18 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
 
   # --- the name guard's writers (ADR-0050 §4) --------------------------------------
 
-  defp former_name_writers_in(path), do: former_name_writers_in_source(path, File.read!(path))
+  defp former_name_writers_in(path),
+    do: former_name_writers_in_source(path, LibSource.read!(path))
 
   defp former_name_writers_in_source(path, source) do
-    for {name, _head, body} <- source |> Code.string_to_quoted!() |> defs_with_heads(),
+    for {name, _head, body} <- source |> LibSource.parse!() |> LibSource.defs(),
         writes_former_names?(body),
         uniq: true,
         do: {path, name}
   end
 
   defp writes_former_names?(body) do
-    found?(body, fn
+    LibSource.found?(body, fn
       {fun, _, args} when fun in @field_writes and is_list(args) ->
         mentions?(args, :former_names)
 
@@ -665,17 +667,17 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
     end)
   end
 
-  defp name_side_writes_in(path), do: name_side_writes_in_source(path, File.read!(path))
+  defp name_side_writes_in(path), do: name_side_writes_in_source(path, LibSource.read!(path))
 
   # A former-names write by a function not classified in @former_name_writers;
   # a change, cast or bulk write naming `name` in a function that names an
   # account schema or table (anywhere else `name` is some other record's); or
   # a raw SQL UPDATE of an account table setting either.
   defp name_side_writes_in_source(path, source) do
-    ast = Code.string_to_quoted!(source)
+    ast = LibSource.parse!(source)
 
     in_defs =
-      Enum.flat_map(defs_with_heads(ast), fn {name, head, body} ->
+      Enum.flat_map(LibSource.defs(ast), fn {name, head, body} ->
         former =
           if writes_former_names?(body) and
                not Map.has_key?(@former_name_writers, {path, name}),
@@ -718,7 +720,7 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
   end
 
   defp names_an_account?(ast) do
-    found?(ast, fn
+    LibSource.found?(ast, fn
       {:__aliases__, _, segments} -> List.last(segments) in @account_schemas
       table when is_binary(table) -> table in @account_tables
       _other -> false
@@ -733,21 +735,21 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
       {var, _meta, context} when is_atom(var) and is_atom(context) -> nil
       node -> node
     end)
-    |> found?(&(&1 == field))
+    |> LibSource.found?(&(&1 == field))
   end
 
   defp line_of({:when, meta, _args}), do: Keyword.get(meta, :line, "?")
   defp line_of({_name, meta, _args}), do: Keyword.get(meta, :line, "?")
 
   defp runs_freeze?(body) do
-    found?(body, fn
+    LibSource.found?(body, fn
       {{:., _, [{:__aliases__, _, [:Freeze]}, :validate]}, _, _args} -> true
       _other -> false
     end)
   end
 
   defp names_field?(ast, fields, attributes) do
-    found?(ast, fn
+    LibSource.found?(ast, fn
       atom when is_atom(atom) ->
         Atom.to_string(atom) in fields
 
@@ -767,59 +769,5 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
       {:ok, value} -> names_field?(value, fields, %{})
       :error -> false
     end
-  end
-
-  # --- AST helpers ---------------------------------------------------------------
-
-  defp module_attributes(ast) do
-    {_ast, attributes} =
-      Macro.prewalk(ast, %{}, fn
-        {:@, _, [{name, _, [value]}]} = node, acc when is_atom(name) ->
-          {node, Map.put(acc, name, value)}
-
-        node, acc ->
-          {node, acc}
-      end)
-
-    attributes
-  end
-
-  defp defs(ast) do
-    {_ast, defs} =
-      Macro.prewalk(ast, [], fn
-        {kind, _meta, [head, body]} = node, acc when kind in [:def, :defp] ->
-          {node, [{def_name(head), body} | acc]}
-
-        node, acc ->
-          {node, acc}
-      end)
-
-    Enum.reverse(defs)
-  end
-
-  defp defs_with_heads(ast) do
-    {_ast, defs} =
-      Macro.prewalk(ast, [], fn
-        {kind, _meta, [head, body]} = node, acc when kind in [:def, :defp] ->
-          {node, [{def_name(head), head, body} | acc]}
-
-        node, acc ->
-          {node, acc}
-      end)
-
-    Enum.reverse(defs)
-  end
-
-  defp def_name({:when, _meta, [head | _guards]}), do: def_name(head)
-  defp def_name({name, _meta, _args}) when is_atom(name), do: name
-
-  defp found?(ast, predicate) do
-    {_ast, found} =
-      Macro.prewalk(ast, false, fn
-        node, true -> {node, true}
-        node, false -> {node, predicate.(node)}
-      end)
-
-    found
   end
 end

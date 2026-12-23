@@ -27,6 +27,7 @@ defmodule Portfolixir.Invariants.ImportHashWritersTest do
   alias Portfolixir.Journal
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Transaction
+  alias Portfolixir.LibSource
   alias Portfolixir.Lifecycle
   alias Portfolixir.Lifecycle.RetiredImportHash
   alias Portfolixir.WorldFixtures
@@ -824,35 +825,20 @@ defmodule Portfolixir.Invariants.ImportHashWritersTest do
 
   # --- the source sweep -------------------------------------------------------
 
-  defp writers_in(path), do: writers_in_source(path, File.read!(path))
+  defp writers_in(path), do: writers_in_source(path, LibSource.read!(path))
 
   defp writers_in_source(path, source) do
-    ast = Code.string_to_quoted!(source)
-    attributes = module_attributes(ast)
+    ast = LibSource.parse!(source)
+    attributes = LibSource.attributes(ast)
 
     ast
-    |> defs()
-    |> Enum.flat_map(fn {name, body} ->
+    |> LibSource.defs()
+    |> Enum.flat_map(fn {name, _head, body} ->
       calls = if calls_import_changeset?(body), do: [{path, name, :import_changeset}], else: []
       casts = if casts_import_hash?(body, attributes), do: [{path, name, :casts}], else: []
       calls ++ casts
     end)
     |> Enum.uniq()
-  end
-
-  # `@fields [...]` definitions, so a cast through a module attribute is read
-  # as the list it names.
-  defp module_attributes(ast) do
-    {_ast, attributes} =
-      Macro.prewalk(ast, %{}, fn
-        {:@, _, [{name, _, [value]}]} = node, acc when is_atom(name) ->
-          {node, Map.put(acc, name, value)}
-
-        node, acc ->
-          {node, acc}
-      end)
-
-    attributes
   end
 
   # The calls that retire a hash, by the last segment of the module's alias.
@@ -862,28 +848,28 @@ defmodule Portfolixir.Invariants.ImportHashWritersTest do
     {:MergeWriter, :retire_hash}
   ]
 
-  defp retire_paths_in(path), do: retire_paths_in_source(path, File.read!(path))
+  defp retire_paths_in(path), do: retire_paths_in_source(path, LibSource.read!(path))
 
   # `{path, function, called}` for every function whose body makes one of
   # the calls above.
   defp retire_paths_in_source(path, source) do
     source
-    |> Code.string_to_quoted!()
-    |> defs()
-    |> Enum.flat_map(fn {name, body} ->
+    |> LibSource.parse!()
+    |> LibSource.defs()
+    |> Enum.flat_map(fn {name, _head, body} ->
       for {module, fun} <- @retire_calls, remote_call?(body, module, fun), do: {path, name, fun}
     end)
     |> Enum.uniq()
   end
 
   defp remote_call?(body, module, fun) do
-    found?(body, fn
+    LibSource.found?(body, fn
       {{:., _, [{:__aliases__, _, segments}, ^fun]}, _, _args} -> List.last(segments) == module
       _other -> false
     end)
   end
 
-  defp side_writes_in(path), do: side_writes_in_source(path, File.read!(path))
+  defp side_writes_in(path), do: side_writes_in_source(path, LibSource.read!(path))
 
   # A side write: put_change/force_change/change naming `import_hash`; any
   # insert_all/update_all naming it, or on the transactions table at all
@@ -891,7 +877,7 @@ defmodule Portfolixir.Invariants.ImportHashWritersTest do
   # naming it; or, inside a function body, a `%Transaction{}` literal or
   # update naming it (a pattern in a function head reads, it does not write).
   defp side_writes_in_source(path, source) do
-    ast = Code.string_to_quoted!(source)
+    ast = LibSource.parse!(source)
 
     {_ast, offenders} =
       Macro.prewalk(ast, [], fn
@@ -915,7 +901,7 @@ defmodule Portfolixir.Invariants.ImportHashWritersTest do
       end)
 
     struct_writes =
-      for {_name, body} <- defs(ast),
+      for {_name, _head, body} <- LibSource.defs(ast),
           {line, :struct} <- transaction_structs(body),
           do: "#{path}:#{line} struct"
 
@@ -926,7 +912,7 @@ defmodule Portfolixir.Invariants.ImportHashWritersTest do
 
   defp bulk_write?([target | _] = args) do
     mentions_import_hash?(args) or
-      found?(target, fn
+      LibSource.found?(target, fn
         {:__aliases__, _, segments} -> List.last(segments) == :Transaction
         "transactions" -> true
         _other -> false
@@ -960,24 +946,8 @@ defmodule Portfolixir.Invariants.ImportHashWritersTest do
       string =~ ~r/\bUPDATE\s+\w+\s+SET\b[^;]*\bimport_hash\b/
   end
 
-  defp defs(ast) do
-    {_ast, defs} =
-      Macro.prewalk(ast, [], fn
-        {kind, _meta, [head, body]} = node, acc when kind in [:def, :defp] ->
-          {node, [{def_name(head), body} | acc]}
-
-        node, acc ->
-          {node, acc}
-      end)
-
-    defs
-  end
-
-  defp def_name({:when, _meta, [head | _guards]}), do: def_name(head)
-  defp def_name({name, _meta, _args}) when is_atom(name), do: name
-
   defp calls_import_changeset?(body) do
-    found?(body, fn
+    LibSource.found?(body, fn
       {{:., _, [{:__aliases__, _, segments}, :import_changeset]}, _, _args} ->
         List.last(segments) == :Transaction
 
@@ -987,7 +957,7 @@ defmodule Portfolixir.Invariants.ImportHashWritersTest do
   end
 
   defp casts_import_hash?(body, attributes) do
-    found?(body, fn
+    LibSource.found?(body, fn
       {:cast, _, [_data, _params, fields | _]} -> cast_fields_mention?(fields, attributes)
       {:cast, _, [_params, fields | _]} -> cast_fields_mention?(fields, attributes)
       {{:., _, [_changeset, :cast]}, _, args} -> cast_fields_mention?(args, attributes)
@@ -996,7 +966,7 @@ defmodule Portfolixir.Invariants.ImportHashWritersTest do
   end
 
   defp cast_fields_mention?(fields, attributes) do
-    found?(fields, fn
+    LibSource.found?(fields, fn
       :import_hash -> true
       {:@, _, [{name, _, context}]} when is_atom(context) -> attribute_mentions?(attributes, name)
       _other -> false
@@ -1010,15 +980,5 @@ defmodule Portfolixir.Invariants.ImportHashWritersTest do
     end
   end
 
-  defp mentions_import_hash?(ast), do: found?(ast, &(&1 == :import_hash))
-
-  defp found?(ast, predicate) do
-    {_ast, found} =
-      Macro.prewalk(ast, false, fn
-        node, true -> {node, true}
-        node, false -> {node, predicate.(node)}
-      end)
-
-    found
-  end
+  defp mentions_import_hash?(ast), do: LibSource.found?(ast, &(&1 == :import_hash))
 end

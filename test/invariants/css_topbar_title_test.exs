@@ -1,7 +1,7 @@
 defmodule Portfolixir.Invariants.CssTopbarTitleTest do
   use ExUnit.Case, async: true
 
-  @css File.read!("priv/static/app.css")
+  import Portfolixir.Stylesheet, only: [block!: 1]
 
   # User story (#784, DESIGN.md → Amendment 2026-09-12 → Top bar title):
   # As the operator reading the page title on a 1× display,
@@ -14,11 +14,11 @@ defmodule Portfolixir.Invariants.CssTopbarTitleTest do
   # - The ellipsis clip lives on the `.topbar-page` container as
   #   `overflow-x: clip`, so a long title still truncates on the phone.
   test "the title's line box clears its diacritics and the clip sits on the container" do
-    heading = block(".topbar-page h1")
+    heading = block!(".topbar-page h1")
     assert heading =~ ~r/line-height:\s*1\.3\s*;/
     refute heading =~ ~r/overflow:\s*hidden/
 
-    container = block(".topbar-page")
+    container = block!(".topbar-page")
     assert container =~ ~r/overflow-x:\s*clip\s*;/
   end
 
@@ -34,18 +34,9 @@ defmodule Portfolixir.Invariants.CssTopbarTitleTest do
   #   ellipsis` never fired while the container clipped it.
   # - The ellipsis and the inline clip stay on the heading.
   test "the title can shrink below its text, so its ellipsis draws" do
-    heading = block(".topbar-page h1")
+    heading = block!(".topbar-page h1")
     assert heading =~ ~r/min-width:\s*0\s*;/
     assert heading =~ ~r/text-overflow:\s*ellipsis\s*;/
     assert heading =~ ~r/white-space:\s*nowrap\s*;/
-  end
-
-  # The top-level rule for `selector` (the phone override is indented and
-  # therefore not matched).
-  defp block(selector) do
-    case Regex.run(~r/\n#{Regex.escape(selector)} \{([^}]*)\}/, @css) do
-      [_, body] -> body
-      nil -> flunk("no top-level rule for #{selector}")
-    end
   end
 end

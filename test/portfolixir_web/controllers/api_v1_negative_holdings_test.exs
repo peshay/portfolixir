@@ -1,14 +1,10 @@
 defmodule PortfolixirWeb.ApiV1NegativeHoldingsTest do
   use PortfolixirWeb.ConnCase
 
+  import PortfolixirWeb.ConnCase, only: [api_data: 1]
+
   alias Portfolixir.Ledger
   alias Portfolixir.WorldFixtures
-
-  defp api_conn(conn) do
-    conn
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("authorization", "Bearer test-api-token")
-  end
 
   # User story (#570):
   # As an API client (and the LLM I connect over MCP),
@@ -23,7 +19,7 @@ defmodule PortfolixirWeb.ApiV1NegativeHoldingsTest do
   # - Quantities are Decimal strings; the response is self-describing
   #   (as_of read date and a note).
   # - Without debris the lists are empty.
-  test "returns negative positions per depot with per-security totals", %{conn: conn} do
+  test "returns negative positions per depot with per-security totals" do
     world = WorldFixtures.base_world(depot_name: "Main Depot")
 
     doomed =
@@ -43,13 +39,7 @@ defmodule PortfolixirWeb.ApiV1NegativeHoldingsTest do
         currency_code: "EUR"
       })
 
-    body =
-      conn
-      |> api_conn()
-      |> get("/api/v1/holdings/negative")
-      |> json_response(200)
-
-    data = body["data"]
+    data = api_data("/api/v1/holdings/negative")
     assert data["as_of"] == Date.to_iso8601(Date.utc_today())
     assert data["note"] =~ "negative"
 
@@ -67,18 +57,13 @@ defmodule PortfolixirWeb.ApiV1NegativeHoldingsTest do
     assert total["total_quantity"] == "-500"
   end
 
-  test "returns empty lists without negative holdings", %{conn: conn} do
+  test "returns empty lists without negative holdings" do
     world = WorldFixtures.base_world()
     fine = WorldFixtures.create_security!(name: "Fine Co.", ticker: "FINE", asset_class: "equity")
     WorldFixtures.buy!(world, fine, quantity: "10", price: "5")
 
-    body =
-      conn
-      |> api_conn()
-      |> get("/api/v1/holdings/negative")
-      |> json_response(200)
-
-    assert body["data"]["rows"] == []
-    assert body["data"]["totals"] == []
+    data = api_data("/api/v1/holdings/negative")
+    assert data["rows"] == []
+    assert data["totals"] == []
   end
 end

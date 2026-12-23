@@ -19,12 +19,19 @@ defmodule Portfolixir.WorldFixtures do
   import Ecto.Query
 
   alias Portfolixir.Actor
+  alias Portfolixir.Buckets
   alias Portfolixir.Buckets.Bucket
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.Quotes
+  alias Portfolixir.Classifications
+  alias Portfolixir.Fx
   alias Portfolixir.Journal
   alias Portfolixir.Ledger
+  alias Portfolixir.Ledger.Splits
+  alias Portfolixir.Lifecycle
   alias Portfolixir.Portfolios
+  alias Portfolixir.Portfolios.PolicyRules
+  alias Portfolixir.Portfolios.Targets
   alias Portfolixir.Repo
 
   @doc """
@@ -87,6 +94,30 @@ defmodule Portfolixir.WorldFixtures do
       })
 
     %{cash: cash, depot: depot}
+  end
+
+  @doc "Creates a cash account of `portfolio`."
+  def cash!(portfolio, name, currency \\ "EUR") do
+    {:ok, cash} =
+      Portfolios.create_cash_account(Actor.owner_ui(), %{
+        portfolio_id: portfolio.id,
+        name: name,
+        currency_code: currency
+      })
+
+    cash
+  end
+
+  @doc "Creates a depot of `portfolio` whose trades settle on `cash`."
+  def depot!(portfolio, cash, name) do
+    {:ok, depot} =
+      Portfolios.create_securities_account(Actor.owner_ui(), %{
+        portfolio_id: portfolio.id,
+        cash_account_id: cash.id,
+        name: name
+      })
+
+    depot
   end
 
   @doc """
@@ -256,12 +287,134 @@ defmodule Portfolixir.WorldFixtures do
   end
 
   @doc """
-  Stores manual `close` quotes for `security` on the given `date`, or for a
-  list of `{date, close}` pairs.
+  Books any other `type` in `world`'s portfolio: `attrs` are the booking's
+  own fields, accounts included; the currency is EUR unless they name one.
   """
-  def put_quote!(security, date, close) do
+  def book!(%{portfolio: portfolio}, type, attrs) do
+    {:ok, tx} =
+      Ledger.create_transaction(
+        Actor.owner_ui(),
+        Map.merge(%{portfolio_id: portfolio.id, type: type, currency_code: "EUR"}, Map.new(attrs))
+      )
+
+    tx
+  end
+
+  @doc """
+  Books `amount` on `world`'s cash account as a cash `type` (`"interest"`,
+  `"dividend"`, `"fee"`, `"removal"` and the rest). `attrs` add the booking's
+  other fields, such as `:security_id`, `:taxes` or `:currency_code`.
+  """
+  def book_cash!(%{cash: cash} = world, type, amount, date, attrs \\ []) do
+    book!(
+      world,
+      type,
+      Map.merge(%{cash_account_id: cash.id, gross_amount: amount, date: date}, Map.new(attrs))
+    )
+  end
+
+  @doc """
+  Books a delivery (`type` `"inbound_delivery"` or `"outbound_delivery"`) of
+  `quantity` units of `security` at `world`'s depot. `attrs` add the
+  booking's other fields: a `:price` makes it a priced one.
+  """
+  def delivery!(%{depot: depot} = world, type, security, quantity, date, attrs \\ [])
+      when type in ["inbound_delivery", "outbound_delivery"] do
+    book!(
+      world,
+      type,
+      Map.merge(
+        %{
+          securities_account_id: depot.id,
+          security_id: security_id(security),
+          quantity: quantity,
+          date: date
+        },
+        Map.new(attrs)
+      )
+    )
+  end
+
+  @doc "Moves `quantity` units of `security` from depot `from` to depot `to` of `world`'s portfolio."
+  def security_transfer!(world, from, to, security, quantity, date) do
+    book!(world, "security_transfer", %{
+      securities_account_id: from.id,
+      counter_securities_account_id: to.id,
+      security_id: security_id(security),
+      quantity: quantity,
+      date: date
+    })
+  end
+
+  @doc "Moves `amount` from cash account `from` to cash account `to`, in `from`'s currency."
+  def cash_transfer!(world, from, to, amount, date) do
+    book!(world, "cash_transfer", %{
+      cash_account_id: from.id,
+      counter_cash_account_id: to.id,
+      gross_amount: amount,
+      currency_code: from.currency_code,
+      date: date
+    })
+  end
+
+  @doc """
+  Books a split of `security`, `new` units for `old`, in every portfolio that
+  holds it; answers the booked rows, one per portfolio.
+  """
+  def split!(security, date, {new, old}) do
+    {:ok, rows} =
+      Splits.book_split(Actor.owner_ui(), %{
+        security_id: security_id(security),
+        date: date,
+        ratio_numerator: new,
+        ratio_denominator: old
+      })
+
+    rows
+  end
+
+  @doc """
+  Books the split row of `portfolio` alone, `new` units for `old`, as an
+  import may leave it; `split!/3` books one in every portfolio that holds
+  `security`.
+  """
+  def split_row!(portfolio, security, date, {new, old}) do
+    {:ok, row} =
+      Ledger.create_transaction(
+        Actor.owner_ui(),
+        %{
+          portfolio_id: portfolio.id,
+          security_id: security.id,
+          type: "split",
+          date: date,
+          currency_code: security.currency_code,
+          split_ratio_numerator: new,
+          split_ratio_denominator: old
+        },
+        split_flow: true
+      )
+
+    row
+  end
+
+  @doc "Merges the security `source` into `target` as previewed; answers the merge record."
+  def merge_security!(source, target, actor \\ Actor.owner_ui()) do
+    {:ok, preview} = Lifecycle.preview_security_merge(source.id, target.id)
+
+    {:ok, record, :applied} =
+      Lifecycle.merge_security(actor, source.id, target.id, %{plan_digest: preview.plan_digest})
+
+    record
+  end
+
+  @doc """
+  Stores `close` quotes for `security` on the given `date`, or for a list of
+  `{date, close}` pairs. The quote is a manual one; `source` names a
+  provider's, whose closes the provider adjusts for splits.
+  """
+  def put_quote!(security, date, close, source \\ "manual") do
     {:ok, quotes} =
-      Quotes.upsert_many(security_id(security), [%{date: date, close: close, source: "manual"}])
+      Quotes.upsert_many(security_id(security), [%{date: date, close: close, source: source}])
 
     quotes
   end
@@ -273,6 +426,26 @@ defmodule Portfolixir.WorldFixtures do
   end
 
   @doc """
+  Stores the EUR-hub rate of `date`: one euro is `rate` units of `currency`.
+  A currency has one rate a day, so an async module takes days of its own:
+  two open sandboxes that store the same day wait for each other.
+  """
+  def put_rate!(currency, date, rate) do
+    {:ok, 1} =
+      Fx.upsert_many([
+        %{
+          base_currency: "EUR",
+          quote_currency: currency,
+          date: date,
+          rate: rate,
+          source: "manual"
+        }
+      ])
+
+    :ok
+  end
+
+  @doc """
   Resolves a security struct, struct id or string id to its id, for tests that
   book non-trade kinds (e.g. dividends) against a security directly.
   """
@@ -280,6 +453,118 @@ defmodule Portfolixir.WorldFixtures do
 
   defp security_id(%{id: id}), do: id
   defp security_id(id), do: id
+
+  @doc "`name` with a number no other call of the run gets, for a name the database keeps unique."
+  def unique(name), do: "#{name} #{System.unique_integer([:positive])}"
+
+  @doc "Creates a bucket; its name is `name` made unique."
+  def bucket!(name, dimension \\ "tag") do
+    {:ok, bucket} =
+      Buckets.create_bucket(Actor.owner_ui(), %{name: unique(name), dimension: dimension})
+
+    bucket
+  end
+
+  @doc """
+  Creates a view, its name `name` made unique: over the accounts filed in
+  `buckets`, or over all of them with `:all`.
+  """
+  def view!(name, :all) do
+    {:ok, view} =
+      Buckets.create_view(Actor.owner_ui(), %{name: unique(name), include_all: true})
+
+    view
+  end
+
+  def view!(name, buckets) when is_list(buckets) do
+    {:ok, view} =
+      Buckets.create_view(Actor.owner_ui(), %{name: unique(name), include_all: false})
+
+    :ok = Buckets.set_view_buckets(Actor.owner_ui(), view, Enum.map(buckets, & &1.id), [])
+    view
+  end
+
+  @doc """
+  Creates a view over exactly `depots` and `cash_accounts`: files them in a
+  bucket of its own, which replaces the buckets they had, and shows that one.
+  """
+  def view_over!(depots, cash_accounts) when is_list(depots) and is_list(cash_accounts) do
+    bucket = bucket!("Scope")
+
+    for depot <- depots,
+        do: :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [bucket.id])
+
+    for cash <- cash_accounts,
+        do: :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), cash, [bucket.id])
+
+    view!("Scope", [bucket])
+  end
+
+  @doc "Creates a classification tree without categories."
+  def tree!(name) do
+    {:ok, tree} = Classifications.create_classification(Actor.owner_ui(), %{name: name})
+    tree
+  end
+
+  @doc "Creates a category of `tree`; `attrs` add its `:parent_id` or `:color`."
+  def category!(tree, name, attrs \\ []) do
+    {:ok, category} =
+      Classifications.create_category(
+        Actor.owner_ui(),
+        Map.merge(%{classification_id: tree.id, name: name}, Map.new(attrs))
+      )
+
+    category
+  end
+
+  @doc "Files `security` under `category` in the category's tree."
+  def assign!(security, category) do
+    {:ok, assignment} =
+      Classifications.assign_security(
+        Actor.owner_ui(),
+        security_id(security),
+        category.classification_id,
+        category.id
+      )
+
+    assignment
+  end
+
+  @doc """
+  Stores the target weights of `world`'s portfolio in one tree and answers the
+  target rows. A row is `{category, weight}`, or `{category, security,
+  weight}` for a position's target; `"0.4"` is 40 %. `opts` go to
+  `Portfolixir.Portfolios.Targets.set_targets/5`, for example `view: view`.
+  """
+  def put_targets!(%{portfolio: portfolio}, [first | _] = rows, opts \\ []) do
+    tree_id = elem(first, 0).classification_id
+
+    entries =
+      Enum.map(rows, fn
+        {category, weight} ->
+          %{category_id: category.id, target_weight: weight}
+
+        {category, security, weight} ->
+          %{category_id: category.id, security_id: security.id, target_weight: weight}
+      end)
+
+    {:ok, targets} =
+      Targets.set_targets(Actor.owner_ui(), portfolio.id, tree_id, entries, opts)
+
+    targets
+  end
+
+  @doc """
+  Records a policy rule of `world`'s portfolio with `version` as its first
+  version. Options: `:view_id` (the rule reads that view instead of the
+  portfolio) and `:today` (the day it is written on).
+  """
+  def policy_rule!(%{portfolio: portfolio}, name, version, opts \\ []) do
+    {view_id, opts} = Keyword.pop(opts, :view_id)
+    attrs = %{portfolio_id: portfolio.id, view_id: view_id, name: name, version: version}
+    {:ok, rule} = PolicyRules.create_rule(Actor.owner_ui(), attrs, opts)
+    rule
+  end
 
   @doc """
   Creates a bucket under an id in the printable ASCII range: the lowest of

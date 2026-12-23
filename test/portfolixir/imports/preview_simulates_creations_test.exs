@@ -15,9 +15,10 @@ defmodule Portfolixir.Imports.PreviewSimulatesCreationsTest do
   # needs the shared sandbox connection.
   use Portfolixir.DataCase, async: false
 
+  import Portfolixir.PPExport, only: [isin: 2, json: 1, parse!: 1, purchase: 4]
+
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
-  alias Portfolixir.Catalog.Isin
   alias Portfolixir.Imports
   alias Portfolixir.Ledger.Transaction
   alias Portfolixir.Portfolios
@@ -56,19 +57,19 @@ defmodule Portfolixir.Imports.PreviewSimulatesCreationsTest do
   #   decisions the apply's unresolved rows, and its matches the rows the
   #   apply resolves onto a security.
   test "a later row resolves in the preview as the apply resolves it", %{portfolio: portfolio} do
-    vetoed = [buy(1, "Foo AG", isin: isin(1)), buy(2, "Foo AG", isin: isin(2))]
+    vetoed = [buy(1, "Foo AG", isin: isin("XF", 1)), buy(2, "Foo AG", isin: isin("XF", 2))]
     plan = plan(vetoed)
 
-    assert plan[isin(1)].status == :create
-    assert plan[isin(2)].status == :needs_decision
-    assert plan[isin(2)].conflict.type == :identifier_veto
-    assert Enum.map(plan[isin(2)].candidates, & &1.name) == ["Foo AG"]
+    assert plan[isin("XF", 1)].status == :create
+    assert plan[isin("XF", 2)].status == :needs_decision
+    assert plan[isin("XF", 2)].conflict.type == :identifier_veto
+    assert Enum.map(plan[isin("XF", 2)].candidates, & &1.name) == ["Foo AG"]
     assert_agrees(vetoed, portfolio)
 
-    matched = [buy(3, "Bar Holding", isin: isin(3)), buy(4, "Bar Holding")]
+    matched = [buy(3, "Bar Holding", isin: isin("XF", 3)), buy(4, "Bar Holding")]
     plan = plan(matched)
 
-    assert plan[isin(3)].status == :create
+    assert plan[isin("XF", 3)].status == :create
     assert plan["Bar Holding"].status == :matched
     assert plan["Bar Holding"].matched.tier == :name
     assert plan["Bar Holding"].security.name == "Bar Holding"
@@ -110,26 +111,26 @@ defmodule Portfolixir.Imports.PreviewSimulatesCreationsTest do
     {:ok, stored} =
       Catalog.create_security(Actor.owner_ui(), %{
         name: "Qux AG",
-        isin: isin(9),
+        isin: isin("XF", 9),
         currency_code: "EUR"
       })
 
     rows = [
-      buy(7, "Bar Holding", isin: isin(7)),
+      buy(7, "Bar Holding", isin: isin("XF", 7)),
       buy(8, "Bar Holding"),
-      buy(9, "Qux AG", isin: isin(9))
+      buy(9, "Qux AG", isin: isin("XF", 9))
     ]
 
     plan = plan(rows)
 
-    assert plan[isin(7)].approval == :create
+    assert plan[isin("XF", 7)].approval == :create
     assert plan["Bar Holding"].approval == :create
-    assert plan[isin(9)].approval == {:matched, stored.id}
+    assert plan[isin("XF", 9)].approval == {:matched, stored.id}
 
     approved = Map.new(plan, fn {_label, res} -> {res.key, res.approval} end)
 
     assert {:ok, result} =
-             Imports.apply(parse!(rows), %{
+             Imports.apply(parse!(json(rows)), %{
                portfolio_id: portfolio.id,
                approved_resolutions: approved
              })
@@ -151,7 +152,7 @@ defmodule Portfolixir.Imports.PreviewSimulatesCreationsTest do
     matched = for res <- plan, res.status == :matched, do: res
     marker = Repo.one(from(t in Transaction, select: max(t.id))) || 0
 
-    assert {:ok, result} = Imports.apply(parse!(rows), %{portfolio_id: portfolio.id})
+    assert {:ok, result} = Imports.apply(parse!(json(rows)), %{portfolio_id: portfolio.id})
 
     assert result.unresolved_entries |> Enum.map(& &1.row) |> Enum.sort() == Enum.sort(decided)
     assert result.created_securities == length(created)
@@ -173,17 +174,11 @@ defmodule Portfolixir.Imports.PreviewSimulatesCreationsTest do
 
   # The plan by label (the ISIN where the reference has one, else its name).
   defp plan(rows) do
-    %{resolutions: resolutions} = Imports.resolve_securities(parse!(rows))
+    %{resolutions: resolutions} = Imports.resolve_securities(parse!(json(rows)))
     Map.new(resolutions, &{&1.ref.isin || &1.ref.name, &1})
   end
 
   # --- the exports ---------------------------------------------------------------
-
-  # A synthetic ISIN with a valid check digit.
-  defp isin(n) do
-    base = "XF" <> String.pad_leading(Integer.to_string(n), 9, "0")
-    Enum.find_value(0..9, fn d -> if Isin.valid?(base <> "#{d}"), do: base <> "#{d}" end)
-  end
 
   defp buy(day, name, ids \\ []) do
     security =
@@ -191,24 +186,10 @@ defmodule Portfolixir.Imports.PreviewSimulatesCreationsTest do
       |> put_id("isin", ids[:isin])
       |> put_id("wkn", ids[:wkn])
 
-    %{
-      "type" => "PURCHASE",
-      "account" => "Synthetic Cash",
-      "portfolio" => "Synthetic Depot",
-      "date" => Date.to_iso8601(Date.add(~D[2026-01-01], day)),
-      "currency" => "EUR",
-      "amount" => Jason.Fragment.new("100.00"),
-      "shares" => Jason.Fragment.new("1"),
-      "security" => security
-    }
+    date = Date.to_iso8601(Date.add(~D[2026-01-01], day))
+    purchase({"Synthetic Depot", "Synthetic Cash"}, security, {"1", "100.00"}, date)
   end
 
   defp put_id(security, _field, nil), do: security
   defp put_id(security, field, value), do: Map.put(security, field, value)
-
-  defp parse!(rows) do
-    body = Jason.encode!(%{"version" => 1, "transactions" => rows})
-    {:ok, preview} = Imports.parse_portfolio_performance(body, filename: "synthetic.json")
-    preview
-  end
 end

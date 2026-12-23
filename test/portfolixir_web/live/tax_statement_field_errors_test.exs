@@ -1,6 +1,7 @@
 defmodule PortfolixirWeb.TaxStatementFieldErrorsTest do
   use PortfolixirWeb.ConnCase, async: true
 
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
   import ExUnit.CaptureLog, only: [with_log: 1]
   import Phoenix.LiveViewTest
 
@@ -8,14 +9,6 @@ defmodule PortfolixirWeb.TaxStatementFieldErrorsTest do
   alias Portfolixir.Tax
   alias Portfolixir.Tax.StatementSnapshot
   alias PortfolixirWeb.TaxLive
-
-  defp german(conn),
-    do:
-      PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
-        conn,
-        "portfolixir_locale",
-        "de"
-      )
 
   defp submit(view, holder) do
     view

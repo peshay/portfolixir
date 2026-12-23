@@ -12,7 +12,7 @@ defmodule PortfolixirWeb.ImportsPreviewAmountsLiveTest do
 
   import Ecto.Query
   import Phoenix.LiveViewTest
-  import PortfolixirWeb.PreferenceCookieHelpers
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [put_preference_cookie: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Imports

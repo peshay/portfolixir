@@ -1,6 +1,8 @@
 defmodule Portfolixir.Invariants.ScopeB4NonGoalNamesTest do
   use Portfolixir.DataCase, async: true
 
+  alias Portfolixir.LibSource
+
   # NFR-9 backstop B4 (Sprint 16 Lane N, #885). The gates it backs, as
   # registered in scope_b7_gate_registry_test.exs:
   #   gate:nongoal.order_placing_connection
@@ -536,7 +538,7 @@ defmodule Portfolixir.Invariants.ScopeB4NonGoalNamesTest do
     events =
       "lib/portfolixir_web/**/*.ex"
       |> Path.wildcard()
-      |> Enum.flat_map(&event_names(File.read!(&1)))
+      |> Enum.flat_map(&event_names(LibSource.read!(&1)))
       |> Enum.uniq()
       |> Enum.map(&{:event, &1})
 
@@ -555,7 +557,7 @@ defmodule Portfolixir.Invariants.ScopeB4NonGoalNamesTest do
   defp event_names(source) do
     {_ast, names} =
       source
-      |> Code.string_to_quoted!()
+      |> LibSource.parse!()
       |> Macro.prewalk([], fn
         {:def, _, [{:when, _, [{:handle_event, _, [name | _]} | _]} | _]} = node, acc
         when is_binary(name) ->

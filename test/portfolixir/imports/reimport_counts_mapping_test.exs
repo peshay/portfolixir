@@ -10,6 +10,7 @@ defmodule Portfolixir.Imports.ReimportCountsMappingTest do
   use Portfolixir.DataCase, async: false
 
   import Ecto.Query
+  import Portfolixir.PPExport
 
   alias Portfolixir.Actor
   alias Portfolixir.Imports
@@ -41,12 +42,12 @@ defmodule Portfolixir.Imports.ReimportCountsMappingTest do
   #   by it.
   test "the dry run under the operator's mapping counts what the apply then skips and books" do
     portfolio = portfolio!()
-    {:ok, _} = Imports.apply(parse!(history()), %{portfolio_id: portfolio.id})
+    {:ok, _} = Imports.apply(parse!(json(history())), %{portfolio_id: portfolio.id})
 
     drop =
       history(savings: "Tagesgeld Extra") ++ [interest("Tagesgeld Extra", "1.40", "2026-03-31")]
 
-    preview = parse!(drop)
+    preview = parse!(json(drop))
     params = mapping(portfolio, %{"Tagesgeld Extra" => named!(CashAccount, "Tagesgeld")})
 
     prefilled = Imports.reimport_counts(preview, portfolio_id: portfolio.id)
@@ -113,13 +114,7 @@ defmodule Portfolixir.Imports.ReimportCountsMappingTest do
     savings = Keyword.get(names, :savings, "Tagesgeld")
 
     [
-      %{
-        "type" => "DEPOSIT",
-        "account" => "Test-Cash",
-        "date" => "2026-01-02",
-        "currency" => "EUR",
-        "amount" => num("2000.00")
-      },
+      deposit("Test-Cash", "2000.00", "2026-01-02"),
       %{
         "type" => "CASH_TRANSFER",
         "account" => "Test-Cash",
@@ -128,38 +123,12 @@ defmodule Portfolixir.Imports.ReimportCountsMappingTest do
         "currency" => "EUR",
         "amount" => num("500.00")
       },
-      %{
-        "type" => "PURCHASE",
-        "account" => "Test-Cash",
-        "portfolio" => "Depot Muster",
-        "date" => "2026-01-15",
-        "time" => "10:00",
-        "currency" => "EUR",
-        "amount" => num("1000.00"),
-        "shares" => num("10"),
-        "security" => @fund
-      },
+      purchase({"Depot Muster", "Test-Cash"}, @fund, {"10", "1000.00"}, "2026-01-15", %{
+        "time" => "10:00"
+      }),
       interest(savings, "1.25", "2026-01-31"),
       interest(savings, "1.30", "2026-02-28")
     ]
-  end
-
-  defp interest(account, amount, date) do
-    %{
-      "type" => "INTEREST",
-      "account" => account,
-      "date" => date,
-      "currency" => "EUR",
-      "amount" => num(amount)
-    }
-  end
-
-  defp num(digits), do: Jason.Fragment.new(digits)
-
-  defp parse!(rows) do
-    body = Jason.encode!(%{"version" => 1, "transactions" => rows})
-    {:ok, preview} = Imports.parse_portfolio_performance(body, filename: "synthetic.json")
-    preview
   end
 
   defp portfolio! do

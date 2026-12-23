@@ -5,12 +5,19 @@ defmodule Portfolixir.Portfolios.Performance.MoversMoneyLensTest do
   use Portfolixir.DataCase, async: true
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, buy!: 3, deliver_untraded!: 4, deposit!: 3, put_quotes!: 2, sell!: 3]
+    only: [
+      base_world: 1,
+      buy!: 3,
+      deliver_untraded!: 4,
+      deposit!: 3,
+      put_quotes!: 2,
+      put_rate!: 3,
+      sell!: 3,
+      view_over!: 2
+    ]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Buckets
   alias Portfolixir.Catalog
-  alias Portfolixir.Fx
   alias Portfolixir.Portfolios.Performance.Contribution
   alias Portfolixir.Portfolios.Performance.Movers
   alias PortfolixirWeb.Api.V1.MoversJSON
@@ -25,42 +32,9 @@ defmodule Portfolixir.Portfolios.Performance.MoversMoneyLensTest do
     security
   end
 
-  defp rate!(currency, date, rate) do
-    {:ok, 1} =
-      Fx.upsert_many([
-        %{
-          base_currency: "EUR",
-          quote_currency: currency,
-          date: date,
-          rate: rate,
-          source: "manual"
-        }
-      ])
-  end
-
-  defp view!(depots, cash_accounts) do
-    {:ok, bucket} =
-      Buckets.create_bucket(Actor.owner_ui(), %{name: "ML #{System.unique_integer([:positive])}"})
-
-    for depot <- depots,
-        do: :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [bucket.id])
-
-    for cash <- cash_accounts,
-        do: :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), cash, [bucket.id])
-
-    {:ok, view} =
-      Buckets.create_view(Actor.owner_ui(), %{
-        name: "ML #{System.unique_integer([:positive])}",
-        include_all: false
-      })
-
-    :ok = Buckets.set_view_buckets(Actor.owner_ui(), view, [bucket.id], [])
-    view
-  end
-
   defp world!(name) do
     world = base_world(name: name, cash_name: "#{name} Cash", depot_name: "#{name} Depot")
-    {world, view!([world.depot], [world.cash])}
+    {world, view_over!([world.depot], [world.cash])}
   end
 
   defp by_name(entries, name), do: Enum.find(entries, &(&1["security"]["name"] == name))
@@ -74,12 +48,12 @@ defmodule Portfolixir.Portfolios.Performance.MoversMoneyLensTest do
     for {s, q} <- [{usd, "3"}, {gbx, "7"}, {eur, "2"}],
         do: deliver_untraded!(world, s, q, date: ~D[2026-10-01])
 
-    rate!("USD", ~D[2026-10-01], "1.05")
-    rate!("GBP", ~D[2026-10-01], "0.84")
-    rate!("USD", ~D[2026-11-06], "1.07")
-    rate!("USD", ~D[2026-11-12], "1.13")
-    rate!("GBP", ~D[2026-11-06], "0.85")
-    rate!("GBP", ~D[2026-11-12], "0.86")
+    put_rate!("USD", ~D[2026-10-01], "1.05")
+    put_rate!("GBP", ~D[2026-10-01], "0.84")
+    put_rate!("USD", ~D[2026-11-06], "1.07")
+    put_rate!("USD", ~D[2026-11-12], "1.13")
+    put_rate!("GBP", ~D[2026-11-06], "0.85")
+    put_rate!("GBP", ~D[2026-11-12], "0.86")
     put_quotes!(usd, [{~D[2026-11-06], "123"}, {~D[2026-11-12], "135.3"}])
     put_quotes!(gbx, [{~D[2026-11-06], "5000"}, {~D[2026-11-12], "5210"}])
     put_quotes!(eur, [{~D[2026-11-06], "50"}, {~D[2026-11-12], "49"}])
@@ -222,9 +196,9 @@ defmodule Portfolixir.Portfolios.Performance.MoversMoneyLensTest do
     {world, view} = world!("Sign")
     usd = security!(%{name: "Sign USD", currency_code: "USD"})
     deliver_untraded!(world, usd, "1", date: ~D[2026-10-01])
-    rate!("USD", ~D[2026-10-01], "1.10")
-    rate!("USD", ~D[2026-11-09], "1.10")
-    rate!("USD", ~D[2026-11-12], "1.12")
+    put_rate!("USD", ~D[2026-10-01], "1.10")
+    put_rate!("USD", ~D[2026-11-09], "1.10")
+    put_rate!("USD", ~D[2026-11-12], "1.12")
     put_quotes!(usd, [{~D[2026-11-06], "100"}, {~D[2026-11-09], "100.5"}])
 
     {:ok, read} = Movers.read(view.id, "week", today: ~D[2026-11-12])

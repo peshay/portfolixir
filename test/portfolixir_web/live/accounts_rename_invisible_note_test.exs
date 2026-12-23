@@ -8,40 +8,13 @@ defmodule PortfolixirWeb.AccountsRenameInvisibleNoteTest do
   # there and an import that writes it exactly so still finds the account.
   use PortfolixirWeb.ConnCase, async: true
 
-  import Ecto.Query
   import Phoenix.LiveViewTest
-
+  import Portfolixir.StoredRows, only: [overwrite!: 2]
   import Portfolixir.WorldFixtures, only: [base_world: 1]
-
-  alias Portfolixir.Portfolios.CashAccount
-  alias Portfolixir.Portfolios.SecuritiesAccount
-  alias Portfolixir.Repo
+  import PortfolixirWeb.PageHelpers, only: [text: 1, text: 2]
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   defp zwsp, do: <<0x200B::utf8>>
-
-  defp german(conn),
-    do:
-      PortfolixirWeb.PreferenceCookieHelpers.put_preference_cookie(
-        conn,
-        "portfolixir_locale",
-        "de"
-      )
-
-  # A write as the tables held it before the refusal: straight to the
-  # table, with the journal's actor set so its guard lets it through.
-  defp legacy!(schema, id, fields) do
-    {:ok, _} =
-      Repo.transaction(fn ->
-        Repo.query!("SELECT set_config('portfolixir.journal_actor', 'system_job', true)")
-        Repo.update_all(from(r in schema, where: r.id == ^id), set: fields)
-      end)
-
-    :ok
-  end
-
-  defp words(html) do
-    html |> Floki.parse_fragment!() |> Floki.text() |> String.split() |> Enum.join(" ")
-  end
 
   defp open_rename(view, "depot", id) do
     view |> element("#account-kebab-#{id}") |> render_click()
@@ -56,12 +29,7 @@ defmodule PortfolixirWeb.AccountsRenameInvisibleNoteTest do
   defp current_note(_view),
     do: "#rename-dialog #rename-name-note[data-role='invisible-text-note']"
 
-  defp former_note(view) do
-    view
-    |> element("#rename-dialog details > #rename-former-names-note")
-    |> render()
-    |> words()
-  end
+  defp former_note(view), do: text(view, "#rename-dialog details > #rename-former-names-note")
 
   # User story (#966; pick H8.5 = A, board 08-dialogs-copy):
   # As the operator renaming a depot whose name was stored with a character
@@ -91,7 +59,7 @@ defmodule PortfolixirWeb.AccountsRenameInvisibleNoteTest do
     world = base_world(name: "Unsichtbar", depot_name: "Depot Nord", cash_name: "Giro")
     stored = "Depot" <> zwsp() <> " Nord"
 
-    legacy!(SecuritiesAccount, world.depot.id,
+    overwrite!(world.depot,
       name: stored,
       former_names: ["Depot 2", "Depot" <> zwsp() <> " Alt"]
     )
@@ -102,7 +70,7 @@ defmodule PortfolixirWeb.AccountsRenameInvisibleNoteTest do
     note = view |> element(current_note(view)) |> render()
     assert note =~ "data-note--attention"
 
-    assert words(note) =~
+    assert text(note) =~
              "The name contains 1 invisible character. Typed in anew, it is clean."
 
     assert note =~ "Depot[U+200B] Nord"
@@ -123,7 +91,7 @@ defmodule PortfolixirWeb.AccountsRenameInvisibleNoteTest do
     {:ok, view, _html} = live(german(conn), "/portfolios")
     open_rename(view, "depot", world.depot.id)
 
-    assert view |> element(current_note(view)) |> render() |> words() =~
+    assert text(view, current_note(view)) =~
              "Der Name enthält 1 unsichtbares Zeichen. Neu eingegeben ist er sauber."
 
     assert former_note(view) =~
@@ -139,7 +107,7 @@ defmodule PortfolixirWeb.AccountsRenameInvisibleNoteTest do
     open_rename(view, "cash", world.cash.id)
     refute has_element?(view, "#rename-dialog [data-role='invisible-text-note']")
 
-    legacy!(CashAccount, world.cash.id,
+    overwrite!(world.cash,
       former_names: ["Giro" <> zwsp(), "Tages" <> zwsp() <> "geld"]
     )
 

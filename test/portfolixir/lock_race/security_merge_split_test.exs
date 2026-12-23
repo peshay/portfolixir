@@ -104,12 +104,6 @@ defmodule Portfolixir.LockRace.SecurityMergeSplitTest do
 
   defp source_exists?(w), do: Repo.get(Security, w.source.id) != nil
 
-  # The merge's lock on the two securities, and on their bookings.
-  defp securities_lock?(%{source: "securities", query: query}) when is_binary(query),
-    do: query =~ "FOR UPDATE"
-
-  defp securities_lock?(_metadata), do: false
-
   defp bookings_lock?(%{source: "transactions", query: query}) when is_binary(query),
     do: query =~ "FOR UPDATE"
 
@@ -138,7 +132,7 @@ defmodule Portfolixir.LockRace.SecurityMergeSplitTest do
     digest = approved(w)
 
     {merged, booked} =
-      LockRace.race!(db, {fn -> merge(w, digest) end, &securities_lock?/1}, fn ->
+      LockRace.race!(db, {fn -> merge(w, digest) end, LockRace.locks?("securities")}, fn ->
         Splits.book_split(owner(), split_attrs(w.target))
       end)
 
@@ -223,7 +217,7 @@ defmodule Portfolixir.LockRace.SecurityMergeSplitTest do
     digest = approved(w)
 
     {merged, deleted} =
-      LockRace.race!(db, {fn -> merge(w, digest) end, &securities_lock?/1}, fn ->
+      LockRace.race!(db, {fn -> merge(w, digest) end, LockRace.locks?("securities")}, fn ->
         Splits.delete_split(owner(), row_b)
       end)
 

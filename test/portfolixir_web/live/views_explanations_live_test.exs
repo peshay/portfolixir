@@ -5,11 +5,9 @@ defmodule PortfolixirWeb.ViewsExplanationsLiveTest do
   use PortfolixirWeb.ConnCase
 
   import Phoenix.LiveViewTest
+  import PortfolixirWeb.PageHelpers, only: [text: 1, text: 2]
 
   alias Portfolixir.WorldFixtures
-
-  defp text(nodes),
-    do: nodes |> Floki.text(sep: " ") |> String.replace(~r/\s+/, " ") |> String.trim()
 
   # User story (I1, board ⑥ on Ansichten):
   # As the operator managing views and buckets,
@@ -34,11 +32,11 @@ defmodule PortfolixirWeb.ViewsExplanationsLiveTest do
     assert Floki.find(doc, ~s([data-role="views-basis"])) == []
     assert Floki.find(doc, ~s([data-role="buckets-basis"])) == []
 
-    views_info = text(Floki.find(doc, ~s(#views-section [data-role="views-info"] p)))
+    views_info = text(doc, ~s(#views-section [data-role="views-info"] p))
     assert views_info =~ "a saved include/exclude filter over buckets"
     assert views_info =~ "the view switcher on the Wealth page"
 
-    buckets_info = text(Floki.find(doc, ~s(#buckets-section [data-role="buckets-info"] p)))
+    buckets_info = text(doc, ~s(#buckets-section [data-role="buckets-info"] p))
     assert buckets_info =~ "overlapping tags"
     assert buckets_info =~ "never be read as a sum"
 

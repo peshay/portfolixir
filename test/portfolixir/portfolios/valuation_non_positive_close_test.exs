@@ -7,30 +7,12 @@ defmodule Portfolixir.Portfolios.ValuationNonPositiveCloseTest do
   # unit at the carried close, 1 * 10 = 10.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.StoredRows, only: [store_close!: 3]
   import Portfolixir.WorldFixtures
 
-  alias Portfolixir.Catalog.Quote, as: SecurityQuote
   alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Portfolios.Valuation
-
-  defp legacy_close!(security, date, close) do
-    now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
-
-    {1, _rows} =
-      Repo.insert_all(SecurityQuote, [
-        %{
-          security_id: security.id,
-          date: date,
-          close: Decimal.new(close),
-          source: "manual",
-          inserted_at: now,
-          updated_at: now
-        }
-      ])
-
-    :ok
-  end
 
   # User story (#1473):
   # As the operator reading my holdings' value,
@@ -48,7 +30,7 @@ defmodule Portfolixir.Portfolios.ValuationNonPositiveCloseTest do
     fund = create_security!(name: "Live Fund", ticker: nil)
     deliver_untraded!(world, fund, "1", date: ~D[2026-10-01])
     put_quotes!(fund, [{~D[2026-11-10], "10"}])
-    legacy_close!(fund, ~D[2026-11-11], "0")
+    store_close!(fund, ~D[2026-11-11], "0")
     today = ~D[2026-11-12]
 
     last = List.last(Performance.analysis(world.portfolio.id, today: today).daily)
@@ -71,8 +53,8 @@ defmodule Portfolixir.Portfolios.ValuationNonPositiveCloseTest do
     fund = create_security!(name: "Latest Fund", ticker: nil)
     only_zero = create_security!(name: "Zero Fund", ticker: nil)
     put_quotes!(fund, [{~D[2026-11-10], "10"}])
-    legacy_close!(fund, ~D[2026-11-11], "-2")
-    legacy_close!(only_zero, ~D[2026-11-11], "0")
+    store_close!(fund, ~D[2026-11-11], "-2")
+    store_close!(only_zero, ~D[2026-11-11], "0")
 
     assert %{date: ~D[2026-11-10]} = Quotes.latest(fund.id)
     assert %{date: ~D[2026-11-10]} = Quotes.adjusted_latest(fund.id)
@@ -96,7 +78,7 @@ defmodule Portfolixir.Portfolios.ValuationNonPositiveCloseTest do
     world = base_world(name: "NoQ", cash_name: "NoQ Cash", depot_name: "NoQ Depot")
     fund = create_security!(name: "NoQ Fund", ticker: nil)
     deliver_untraded!(world, fund, "1", date: ~D[2026-10-01])
-    legacy_close!(fund, ~D[2026-11-11], "0")
+    store_close!(fund, ~D[2026-11-11], "0")
 
     live = Valuation.for_portfolio(world.portfolio.id)
     [position] = Enum.filter(live.positions, &(&1.security_id == fund.id))

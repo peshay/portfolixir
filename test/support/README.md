@@ -1,0 +1,83 @@
+# Test support
+
+What the tests share, in the order a test author looks for it. Where a test
+goes is in the
+[story workflow](../../docs/development/story-workflow.md#where-a-test-goes).
+
+A test `use`s a case and imports the functions it needs with `only:`.
+
+| Helper | Module | What it does |
+| --- | --- | --- |
+| **Cases** | | |
+| `errors_on/1` | `Portfolixir.DataCase` | The case for contexts and schemas: a sandboxed database, `Repo` and the Ecto imports; `errors_on/1` reads a changeset's messages by field. |
+| `conn` | `PortfolixirWeb.ConnCase` | The case for pages and the API: a sandboxed database and a `conn`. |
+| **Page** | | |
+| `open/2`, `settle/1` | `PortfolixirWeb.PageHelpers` | Open a page and wait for its reads; wait again after a click. |
+| `text/1,2,3`, `texts/2,3`, `lines/2`, `squish/1` | `PortfolixirWeb.PageHelpers` | The words a page, an element or markup shows, on one line; of every match; per `<br>` line. |
+| `document/1`, `node!/2`, `attribute/3`, `classes/2` | `PortfolixirWeb.PageHelpers` | The parsed nodes, the one node a selector matches, its attribute and its classes. |
+| `german/1` | `PortfolixirWeb.PreferenceCookieHelpers` | A `conn` that reads the pages in German. |
+| `put_preference_cookie/3`, `cookie_pair/2`, `remembered/2` | `PortfolixirWeb.PreferenceCookieHelpers` | A remembered choice (view, period, language) sent, and the one a response stores. |
+| `pick_period/2`, `pin_widget_period/3`, `active_period/1` | `PortfolixirWeb.PeriodMenuHelpers` | The period picked in the page's control bar or for one widget. |
+| `item/4,5`, `stacked/1`, `dashboard!/2` | `Portfolixir.DashboardFixtures` | A widget's place in a layout, a layout of widgets one under the other, a stored dashboard. |
+| `overview_at_m!/0`, `overview_until_sprint33!/0` | `Portfolixir.DashboardFixtures` | The Overview as earlier releases stored it. |
+| `load_seed!/0`, `render_board/1` | `PortfolixirWeb.ReviewSeedBoard` | The review seed in the test's database, and the wait for a dashboard drawn over it. |
+| `assert_parity/3`, `assert_section/2`, `assert_empty/2` | `PortfolixirWeb.MergeFlowsCase` | The flow section of a merge preview against the API's `flow_changes`. |
+| `events/1`, `param_keys/1`, `catch_all_event?/1` | `PortfolixirWeb.LiveSource` | The events a LiveView's source handles. |
+| **API** | | |
+| `api_conn/0,1,2`, `api_data/1,2`, `api_request/2,3` | `PortfolixirWeb.ConnCase` | A `conn` as an API client sends it, the `data` of a read, the answer to a write. |
+| `recorded/1`, `requests/0`, `send_json/2,3`, `send_as/3,4` | `Portfolixir.StubPlug` | An outside host's answers for an adapter's `req:` option, and the requests it got. |
+| `start!/1` | `PortfolixirWeb.TestListener` | A real HTTP listener that stops with the test. |
+| `resolve/1` | `Portfolixir.Net.FakeResolver` | The name resolver of the test configuration: a `.test` name says which address it has. |
+| **World** | | |
+| `base_world/0,1`, `add_depot/2`, `cash!/2,3`, `depot!/3` | `Portfolixir.WorldFixtures` | A portfolio with a cash account and a depot, and further accounts. |
+| `create_security!/0,1`, `put_quote!/3,4`, `put_quotes!/2`, `put_rate!/3` | `Portfolixir.WorldFixtures` | A security, its closes, an exchange rate. |
+| `deposit!/3,4`, `buy!/2,3`, `sell!/2,3`, `delivery!/5,6`, `split!/3`, `cross_trade!/3` | `Portfolixir.WorldFixtures` | The common bookings, through the ledger. |
+| `book!/3`, `book_cash!/4,5`, `cash_transfer!/5`, `security_transfer!/6`, `split_row!/4`, `deliver_untraded!/4` | `Portfolixir.WorldFixtures` | Any other booking, a booking on the cash account alone, transfers, a split in one portfolio. |
+| `bucket!/1,2`, `printable_bucket!/1`, `view!/2`, `view_over!/2` | `Portfolixir.WorldFixtures` | Buckets, a view over buckets or everything, a view over given accounts. |
+| `tree!/1`, `category!/2,3`, `assign!/2`, `put_targets!/2,3`, `policy_rule!/3,4` | `Portfolixir.WorldFixtures` | A classification tree, its members, a target plan, a policy rule. |
+| `merge_security!/2,3`, `security_id_for/1`, `unique/1` | `Portfolixir.WorldFixtures` | A security merged away, a security's id, a name nothing else holds. |
+| `import_row!/1,2`, `import_trade!/5,6`, `import_dividend!/4,5`, `stated_balance!/3` | `Portfolixir.MergeWorlds` | Bookings as an import writes them, with their hash; a stated balance. |
+| `cash_example!/2,3`, `depot_example!/3,4` | `Portfolixir.MergeWorlds` | The worked example of a cash account's and of a depot's merge. |
+| `statement!/4`, `allowance_order!/4` | `Portfolixir.TaxFixtures` | A tax statement and an allowance order. |
+| `feed!/1`, `watched!/2`, `aggregator_item!/1,2`, `stored_item!/2`, `story!/1,2`, `label!/1`, `chart_note!/1`, `page_world!/1`, `security!/0,1`, `category!/0` | `Portfolixir.NewsFixtures` | News feeds, items, stories and labels, and the news page's world. |
+| `rss/1`, `serve/1` | `Portfolixir.NewsFixtures` | A feed's body, and the answer to the fetcher. |
+| `serve/1`, `block/1`, `hash/1`, `timestamp/1`, `suffix/1` | `Portfolixir.EsploraFixtures` | A synthetic chain behind the chain source's address. |
+| `synthetic_cycle_coin!/1`, `chain_state!/2`, `recent_shift/1` | `Portfolixir.CycleFixtures` | A coin with halving cycles. |
+| `png/0`, `logo_dir!/0`, `stub_logo_lookup!/1` | `Portfolixir.LogoFixtures` | An image, a folder for logos, the logo lookup answered by a stub. |
+| `put_response/1,2`, `clear_response/0`, `clear_responses/0` | `Portfolixir.Catalog.QuoteSync.Fake`, `Portfolixir.Fx.RateSync.Fake`, `Portfolixir.Catalog.SecuritySearch.Fake` | What the quote source, the rate source and the security search answer. |
+| `enable!/1`, `with_layer_off/1` | `Portfolixir.DerivedConfig` | The derived layer switched on for a test, or off around a call. |
+| **Assertions** | | |
+| `assert_decimal/2,3` | `Portfolixir.Assertions` | Two decimals are equal, whatever their scale. |
+| `wait_until/1` | `Portfolixir.Assertions` | Waits for a state another process reaches without a message. |
+| `capture_queries/1` | `Portfolixir.DatabaseProbe` | What a call sent to the database. |
+| `journal_mark/0`, `entries_since/1`, `fingerprint/0` | `Portfolixir.DatabaseProbe` | The journal entries a call wrote; the content of every table, to compare. |
+| **Stored past the rules** | | |
+| `store_booking!/3`, `store_close!/3,4`, `store_cash!/2`, `store_depot!/3` | `Portfolixir.StoredRows` | A row an earlier release stored and today's rules refuse. |
+| `overwrite!/2`, `store_past_changeset!/1`, `under_actor!/1` | `Portfolixir.StoredRows` | Any row or field past its changeset, under the actor the journal's guard asks for. |
+| `upgrade!/1`, `insert!/3`, `journaled!/2`, `query!/2,3`, `down!/2`, `head/0` | `Portfolixir.SeededUpgrade` | The migrations run over rows an earlier release left. |
+| `changes/1`, `uncovered/0,1`, `covered_versions/0,1`, `explain/1,2` | `Portfolixir.SeededUpgrade.Rule` | Which migrations owe a seeded case. |
+| **Import** | | |
+| `json/1`, `csv/1`, `parse!/1,2` | `Portfolixir.PPExport` | A Portfolio Performance export from its rows, and its preview. |
+| `old_reading/1` | `Portfolixir.PPExport` | A preview as the importer booked it before ADR-0053. |
+| `deposit/3,4`, `interest/3,4`, `purchase/4,5`, `num/1`, `isin/2` | `Portfolixir.PPExport` | The rows of an export, an exact number, a valid synthetic ISIN. |
+| `upload/3`, `choose_file/3`, `mapping_row/2`, `confirm/1,2` | `PortfolixirWeb.ImportsPage` | The import page used as the operator uses it. |
+| `hold_refine!/0`, `release_refine!/0,1` | `PortfolixirWeb.ImportsPage` | The preview's dry run held and let go. |
+| `csv/1` | `Portfolixir.ImportBenchFile` | An export of any size. |
+| **Locks and races** | | |
+| `database!/0`, `race!/3,4`, `lock?/1`, `locks?/1`, `updates?/1`, `query?/1` | `Portfolixir.LockRace` | Two writers on two real connections, the first held after a query. |
+| `run/3` | `Portfolixir.Interleave` | Another writer run at an exact point of a call. |
+| `install!/1,2` | `Portfolixir.LostLockCycle`, `Portfolixir.MisplannedWrite` | A write the database aborts as a lost lock cycle; a write that lands other than planned. |
+| its documentation | `Portfolixir.LockTable` | The order in which the writers take their locks. |
+| `start!/0,1`, `migrate!/2,3`, `rollback!/3`, `query!/2,3`, `run/2` | `Portfolixir.ScratchDatabase` | A database of its own, outside the sandbox. |
+| **Gates** | | |
+| `read!/1`, `parse!/1`, `parse/1` | `Portfolixir.LibSource` | The sources of `lib/`, each read and parsed once a run. |
+| `defs/1`, `attributes/1`, `found?/2`, `unpipe/1` | `Portfolixir.LibSource` | A syntax tree's functions and attributes, whether it holds a node, a pipe as the call it stands for. |
+| `references/1` | `Portfolixir.SourceAliases` | The modules a source names, its aliases resolved. |
+| `rules/0`, `block!/1`, `tokens/1`, `token!/2`, `css/0` | `Portfolixir.Stylesheet` | The rules of the stylesheet and the design tokens of a theme. |
+| `text!/1`, `section!/3`, `read!/1,2` | `Portfolixir.DocsHandbook` | A page of the documentation, or one section of it, on one line. |
+| `run/2,3` | `Portfolixir.LoweredHeapCap` | A call under a lowered heap cap. |
+| `unload!/1` | `Portfolixir.LazyLoad` | A module unloaded, for a check that must load it. |
+| `install/0` | `Portfolixir.LogNoise` | Fails a run whose log carries a warning no test captured. |
+| **Browser** | | |
+| `serve!/0`, `hold_sandbox!/2`, `run!/2` | `PortfolixirWeb.BrowserWalk` | The app served to a browser, and the Node script that drives it. |
+| `launch.js`, `settle.js`, `fonts.js` | [`test/browser`](../browser) | The browser started, a page waited for, the page's font checked. |

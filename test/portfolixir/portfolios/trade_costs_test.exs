@@ -1,10 +1,8 @@
 defmodule Portfolixir.Portfolios.TradeCostsTest do
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.WorldFixtures, only: [base_world: 1, create_security!: 1]
+  import Portfolixir.WorldFixtures, only: [base_world: 1, book!: 3, create_security!: 1]
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Ledger
   alias Portfolixir.Portfolios.Performance
 
   # User story (#708, ADR-0027 amendment §1):
@@ -28,16 +26,6 @@ defmodule Portfolixir.Portfolios.TradeCostsTest do
     Map.put(w, :security, create_security!(name: "Cost AG", ticker: "CST"))
   end
 
-  defp book!(w, attrs) do
-    {:ok, tx} =
-      Ledger.create_transaction(
-        Actor.owner_ui(),
-        Map.merge(%{portfolio_id: w.portfolio.id, currency_code: "EUR"}, attrs)
-      )
-
-    tx
-  end
-
   defp costs_on(w, date) do
     %{daily: daily} = Performance.analysis(w.portfolio.id, today: ~D[2026-06-30])
     point = Enum.find(daily, &(Date.compare(&1.date, date) == :eq))
@@ -47,18 +35,16 @@ defmodule Portfolixir.Portfolios.TradeCostsTest do
   test "a trade's fees and taxes land on its day" do
     w = world()
 
-    book!(w, %{
+    book!(w, "deposit", %{
       cash_account_id: w.cash.id,
-      type: "deposit",
       date: ~D[2026-01-01],
       gross_amount: "10000"
     })
 
-    book!(w, %{
+    book!(w, "buy", %{
       cash_account_id: w.cash.id,
       securities_account_id: w.depot.id,
       security_id: w.security.id,
-      type: "buy",
       date: ~D[2026-02-02],
       quantity: "10",
       price: "100",
@@ -73,9 +59,8 @@ defmodule Portfolixir.Portfolios.TradeCostsTest do
   test "a day without trades carries zero, not nil" do
     w = world()
 
-    book!(w, %{
+    book!(w, "deposit", %{
       cash_account_id: w.cash.id,
-      type: "deposit",
       date: ~D[2026-01-01],
       gross_amount: "10000"
     })
@@ -86,9 +71,8 @@ defmodule Portfolixir.Portfolios.TradeCostsTest do
   test "a standalone fee or tax booking is not a trade cost" do
     w = world()
 
-    book!(w, %{
+    book!(w, "deposit", %{
       cash_account_id: w.cash.id,
-      type: "deposit",
       date: ~D[2026-01-01],
       gross_amount: "10000"
     })
@@ -98,17 +82,15 @@ defmodule Portfolixir.Portfolios.TradeCostsTest do
     # `gross_amount`, so a booking with only that passes even when the kind is
     # wrongly admitted, since the `fees` column is zero either way. Each of
     # these carries a material amount in BOTH columns.
-    book!(w, %{
+    book!(w, "fee", %{
       cash_account_id: w.cash.id,
-      type: "fee",
       date: ~D[2026-03-01],
       gross_amount: "25",
       fees: "25"
     })
 
-    book!(w, %{
+    book!(w, "tax", %{
       cash_account_id: w.cash.id,
-      type: "tax",
       date: ~D[2026-03-02],
       gross_amount: "40",
       taxes: "40"
@@ -123,28 +105,25 @@ defmodule Portfolixir.Portfolios.TradeCostsTest do
   test "dividend withholding is not a trade cost" do
     w = world()
 
-    book!(w, %{
+    book!(w, "deposit", %{
       cash_account_id: w.cash.id,
-      type: "deposit",
       date: ~D[2026-01-01],
       gross_amount: "10000"
     })
 
-    book!(w, %{
+    book!(w, "buy", %{
       cash_account_id: w.cash.id,
       securities_account_id: w.depot.id,
       security_id: w.security.id,
-      type: "buy",
       date: ~D[2026-01-05],
       quantity: "10",
       price: "100",
       gross_amount: "1000"
     })
 
-    book!(w, %{
+    book!(w, "dividend", %{
       cash_account_id: w.cash.id,
       security_id: w.security.id,
-      type: "dividend",
       date: ~D[2026-04-01],
       gross_amount: "50",
       taxes: "13"
@@ -156,29 +135,26 @@ defmodule Portfolixir.Portfolios.TradeCostsTest do
   test "a sell's costs count as well as a buy's" do
     w = world()
 
-    book!(w, %{
+    book!(w, "deposit", %{
       cash_account_id: w.cash.id,
-      type: "deposit",
       date: ~D[2026-01-01],
       gross_amount: "10000"
     })
 
-    book!(w, %{
+    book!(w, "buy", %{
       cash_account_id: w.cash.id,
       securities_account_id: w.depot.id,
       security_id: w.security.id,
-      type: "buy",
       date: ~D[2026-01-05],
       quantity: "10",
       price: "100",
       gross_amount: "1000"
     })
 
-    book!(w, %{
+    book!(w, "sell", %{
       cash_account_id: w.cash.id,
       securities_account_id: w.depot.id,
       security_id: w.security.id,
-      type: "sell",
       date: ~D[2026-05-05],
       quantity: "4",
       price: "120",

@@ -1,37 +1,12 @@
 defmodule Portfolixir.Portfolios.SnapshotComparisonSplitTest do
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.WorldFixtures, only: [base_world: 1, buy!: 3, create_security!: 1]
+  import Portfolixir.WorldFixtures,
+    only: [base_world: 1, buy!: 3, create_security!: 1, put_quote!: 4, split!: 3]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Catalog.Quote, as: SecurityQuote
-  alias Portfolixir.Ledger.Splits
   alias Portfolixir.Portfolios.SnapshotComparison
   alias Portfolixir.Portfolios.Snapshots
-
-  defp insert_quote!(security, date, close, source) do
-    {:ok, _} =
-      %SecurityQuote{}
-      |> SecurityQuote.changeset(%{
-        security_id: security.id,
-        date: date,
-        close: Decimal.new(close),
-        source: source
-      })
-      |> Repo.insert()
-  end
-
-  defp book_split!(security, date, {p, q}) do
-    {:ok, txs} =
-      Splits.book_split(Actor.owner_ui(), %{
-        security_id: security.id,
-        date: date,
-        ratio_numerator: p,
-        ratio_denominator: q
-      })
-
-    txs
-  end
 
   defp comparison_for(world, source) do
     security =
@@ -48,16 +23,16 @@ defmodule Portfolixir.Portfolios.SnapshotComparisonSplitTest do
     case source do
       "manual" ->
         # Raw as-traded closes: pre-split 110, post-split 12.1.
-        insert_quote!(security, ~D[2026-02-14], "110", "manual")
-        insert_quote!(security, ~D[2026-03-05], "12.1", "manual")
+        put_quote!(security, ~D[2026-02-14], "110", "manual")
+        put_quote!(security, ~D[2026-03-05], "12.1", "manual")
 
       "coingecko" ->
         # The provider's back-adjusted mirror of the same reality.
-        insert_quote!(security, ~D[2026-02-14], "11", "coingecko")
-        insert_quote!(security, ~D[2026-03-05], "12.1", "coingecko")
+        put_quote!(security, ~D[2026-02-14], "11", "coingecko")
+        put_quote!(security, ~D[2026-03-05], "12.1", "coingecko")
     end
 
-    book_split!(security, ~D[2026-03-01], {10, 1})
+    split!(security, ~D[2026-03-01], {10, 1})
 
     {:ok, comparison} =
       SnapshotComparison.for_snapshot(snapshot.id, world.portfolio.id, today: ~D[2026-03-10])

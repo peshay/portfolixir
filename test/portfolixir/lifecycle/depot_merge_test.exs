@@ -16,11 +16,14 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
   # Every name, amount and quantity is synthetic.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.DatabaseProbe, only: [entries_since: 1, fingerprint: 0, journal_mark: 0]
+  import Portfolixir.MergeWorlds, only: [depot_example!: 4, import_row!: 2]
+  import Portfolixir.WorldFixtures, only: [cash!: 2, depot!: 3, printable_bucket!: 1]
+
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Catalog
   alias Portfolixir.Derived.DataVersion
-  alias Portfolixir.Journal
   alias Portfolixir.Ledger
   alias Portfolixir.Ledger.Positions
   alias Portfolixir.Ledger.Splits
@@ -31,8 +34,6 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
   alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Portfolios.SecuritiesAccount
-
-  import Portfolixir.WorldFixtures, only: [printable_bucket!: 1]
 
   # Bucket names are unique instance-wide, and async test modules write at the
   # same time: a literal name another module also uses makes one test's write
@@ -1074,7 +1075,7 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
     #   each collapsed row as collapsed_duplicate, superseded by its paired
     #   target row.
     test "every removed row's hash is retired", ctx do
-      rows = worked_example!(ctx, hashed: true)
+      rows = worked_example!(ctx, hashes: true)
       held_before = held_or_retired()
 
       record = merge!(ctx, true)
@@ -1435,45 +1436,19 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
 
   # --- the worked example ------------------------------------------------------
 
-  # Depot 2 (the source, cash "Broker cash 2") into Depot 1 (the target, cash
-  # "Broker cash"):
-  #
-  #   Meridian  target: buy 60 @ 80, sell 30 @ 100, buy 10 @ 95
-  #             source: buy 40 @ 90, then 10 transferred to the target
-  #   Kestrel   source: buy 25 @ 41.20
-  #   Heron     target: buy 5 @ 100 (not affected)
-  #   pairs     a dividend of 50.00 on Meridian and a buy of 5 @ 88, both
-  #             booked on "Broker cash" once from each depot
+  # The shared example, and 5 Heron bought at 100 in the target, which the
+  # merge does not touch.
   defp worked_example!(ctx, opts \\ []) do
-    hashed? = Keyword.get(opts, :hashed, false)
-    hash = fn label -> if hashed?, do: "synthetic-depot-hash-#{ctx.source.id}-#{label}" end
-    %{cash_t: cash_t, cash_s: cash_s, source: s, target: t, meridian: meridian} = ctx
+    rows =
+      depot_example!(
+        {ctx.source, ctx.cash_s},
+        {ctx.target, ctx.cash_t},
+        {ctx.meridian, ctx.kestrel},
+        opts
+      )
 
-    cash_book!(ctx, cash_t, "deposit", "10000.00", ~D[2025-01-02])
-    cash_book!(ctx, cash_s, "deposit", "5000.00", ~D[2025-01-02])
-
-    %{
-      t_buy_a: buy!(ctx, t, cash_t, meridian, "60", "80.00", ~D[2025-01-10], hash.("t-buy-a")),
-      s_buy_a: buy!(ctx, s, cash_s, meridian, "40", "90.00", ~D[2025-02-10], hash.("s-buy-a")),
-      s_buy_b: buy!(ctx, s, cash_s, ctx.kestrel, "25", "41.20", ~D[2025-02-15], hash.("s-buy-b")),
-      t_sell_a:
-        trade!(
-          ctx,
-          "sell",
-          {t, cash_t},
-          meridian,
-          {"30", "100.00"},
-          ~D[2025-03-10],
-          hash.("t-sell")
-        ),
-      t_buy_c: buy!(ctx, t, cash_t, ctx.heron, "5", "100.00", ~D[2025-03-20], hash.("t-buy-c")),
-      t_buy_a2: buy!(ctx, t, cash_t, meridian, "10", "95.00", ~D[2025-04-10], hash.("t-buy-a2")),
-      transfer: transfer!(ctx, s, t, meridian, "10", ~D[2025-05-10], hash.("transfer")),
-      s_div: dividend!(ctx, s, cash_t, meridian, "50.00", ~D[2025-06-30], hash.("s-div")),
-      t_div: dividend!(ctx, t, cash_t, meridian, "50.00", ~D[2025-06-30], hash.("t-div")),
-      s_buy_pair: buy!(ctx, s, cash_t, meridian, "5", "88.00", ~D[2025-07-01], hash.("s-pair")),
-      t_buy_pair: buy!(ctx, t, cash_t, meridian, "5", "88.00", ~D[2025-07-01], hash.("t-pair"))
-    }
+    untouched = buy!(ctx, ctx.target, ctx.cash_t, ctx.heron, "5", "100.00", ~D[2025-03-20])
+    Map.put(rows, :t_buy_c, untouched)
   end
 
   # A second pair of depots in the same portfolio, for a test that merges
@@ -1493,28 +1468,6 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
 
   # --- world ------------------------------------------------------------------
 
-  defp cash!(portfolio, name) do
-    {:ok, cash} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: name,
-        currency_code: "EUR"
-      })
-
-    cash
-  end
-
-  defp depot!(portfolio, cash, name) do
-    {:ok, depot} =
-      Portfolios.create_securities_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        name: name
-      })
-
-    depot
-  end
-
   defp security!(name, ticker) do
     {:ok, security} =
       Catalog.create_security(Actor.owner_ui(), %{
@@ -1525,20 +1478,6 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
       })
 
     security
-  end
-
-  defp cash_book!(ctx, cash, type, amount, date) do
-    {:ok, tx} =
-      Ledger.create_transaction(agent(), %{
-        portfolio_id: ctx.portfolio.id,
-        cash_account_id: cash.id,
-        type: type,
-        date: date,
-        gross_amount: amount,
-        currency_code: "EUR"
-      })
-
-    tx
   end
 
   defp buy!(ctx, depot, cash, security, quantity, price, date, hash \\ nil),
@@ -1557,11 +1496,11 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
       currency_code: "EUR"
     }
 
-    create!(attrs, hash)
+    import_row!(attrs, hash)
   end
 
   defp transfer!(ctx, from, to, security, quantity, date, hash) do
-    create!(
+    import_row!(
       %{
         portfolio_id: ctx.portfolio.id,
         securities_account_id: from.id,
@@ -1577,7 +1516,7 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
   end
 
   defp delivery!(ctx, depot, security, {quantity, price}, date) do
-    create!(
+    import_row!(
       %{
         portfolio_id: ctx.portfolio.id,
         securities_account_id: depot.id,
@@ -1590,42 +1529,6 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
       },
       nil
     )
-  end
-
-  defp dividend!(ctx, depot, cash, security, amount, date, hash) do
-    create!(
-      %{
-        portfolio_id: ctx.portfolio.id,
-        securities_account_id: depot.id,
-        cash_account_id: cash.id,
-        security_id: security.id,
-        type: "dividend",
-        date: date,
-        gross_amount: amount,
-        currency_code: "EUR"
-      },
-      hash
-    )
-  end
-
-  # Written the way the Portfolio Performance importer writes a row
-  # (`Imports.Applier`): the file names the cash account a trade settled on,
-  # which need not be the depot's linked one — a rename zombie's bookings
-  # settle on the survivor's cash account.
-  defp create!(attrs, hash) do
-    changeset = Transaction.import_changeset(%Transaction{}, Map.put(attrs, :import_hash, hash))
-
-    {:ok, %{transaction: tx}} =
-      Ecto.Multi.new()
-      |> Ecto.Multi.insert(:transaction, changeset)
-      |> Journal.record(Actor.import_session(),
-        resource_type: "transaction",
-        operation: :create,
-        source: :transaction
-      )
-      |> Repo.transaction()
-
-    tx
   end
 
   defp merge!(ctx, collapse?, preview \\ nil) do
@@ -1805,34 +1708,6 @@ defmodule Portfolixir.Lifecycle.DepotMergeTest do
   end
 
   defp failed(guards), do: for(%{passed: false, code: code} <- guards, do: code)
-
-  defp journal_mark do
-    Repo.one(from(e in Journal.Entry, select: max(e.id))) || 0
-  end
-
-  defp entries_since(mark) do
-    Repo.all(from(e in Journal.Entry, where: e.id > ^mark, order_by: e.id))
-  end
-
-  # Every table's content, hashed: a refusal must leave each one as it was.
-  defp fingerprint do
-    %{rows: tables} =
-      Repo.query!("""
-      SELECT tablename FROM pg_tables
-      WHERE schemaname = 'public' AND tablename <> 'schema_migrations'
-      ORDER BY tablename
-      """)
-
-    Map.new(tables, fn [table] ->
-      %{rows: [[digest]]} =
-        Repo.query!(
-          "SELECT md5(coalesce(string_agg(t::text, '|' ORDER BY t::text), '')) " <>
-            ~s(FROM "#{table}" t)
-        )
-
-      {table, digest}
-    end)
-  end
 
   defp dec(value), do: value |> Decimal.new() |> Decimal.normalize()
   defp n(%Decimal{} = value), do: Decimal.normalize(value)

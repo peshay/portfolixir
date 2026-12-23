@@ -18,6 +18,8 @@ defmodule Portfolixir.Imports.NegativeTaxReimportTest do
   # needs the shared sandbox connection.
   use Portfolixir.DataCase, async: false
 
+  import Portfolixir.PPExport, only: [old_reading: 1, parse!: 2]
+
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Imports
@@ -57,24 +59,6 @@ defmodule Portfolixir.Imports.NegativeTaxReimportTest do
   end
 
   defp fixture(name), do: File.read!(Path.join(@fixtures, name))
-
-  defp parse!(body, filename) do
-    {:ok, preview} = PortfolioPerformance.parse(body, filename: filename)
-    assert preview.errors == []
-    preview
-  end
-
-  # What the importer booked before the amendment: every row's cash cell
-  # whole, a trade priced the old way; the refunds as they are.
-  defp old_reading(%Preview{entries: entries} = preview) do
-    %{
-      preview
-      | entries:
-          Enum.map(entries, fn %Entry{} = entry ->
-            %{entry | gross_amount: entry.hash_amount, price: entry.hash_price || entry.price}
-          end)
-    }
-  end
 
   # A re-export whose every time of day moved by a minute, a row without one
   # given one: no row keeps its content hash, and no booked field changes.

@@ -1,6 +1,8 @@
 defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
   use ExUnit.Case, async: true
 
+  alias Portfolixir.LibSource
+
   # User story (Sprint 40 P1, #1603; R-048 of the architecture triage):
   # As the owner who does not read code,
   # I want every figure the web layer computes itself to name the context
@@ -834,7 +836,7 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
     templates = Path.wildcard("lib/portfolixir_web/**/*.{heex,leex,eex}")
 
     scans =
-      for(path <- ex, do: scan(path, File.read!(path))) ++
+      for(path <- ex, do: scan(path, LibSource.read!(path))) ++
         for path <- templates, do: scan_template(path, File.read!(path))
 
     %{
@@ -848,7 +850,7 @@ defmodule Portfolixir.Invariants.PageFiguresHaveATwinTest do
   # %{calls: %{{path, "Module.name/arity"} => count}, refusals: [String.t()]}
   defp scan(path, source) do
     source
-    |> Code.string_to_quoted!(file: path)
+    |> LibSource.parse!()
     |> unpipe()
     |> walk(%{path: path, module: nil, fun: "(module body)"}, {[], []})
     |> result()

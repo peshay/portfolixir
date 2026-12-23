@@ -1,21 +1,14 @@
 defmodule Portfolixir.Invariants.CssNumberColoursTest do
   use ExUnit.Case, async: true
 
+  alias Portfolixir.Stylesheet
+
   # The number colours, Sprint 23 C2 (the owner's report of 2026-11-02;
   # plan D-11; board ux-design-2026-11-02-sprint23/04-number-colours,
   # pick Q7 C; DESIGN.md → Colors and the stat card's `value-color`).
 
-  @css File.read!("priv/static/app.css")
-
-  # The four token blocks the theme is decided in: the light default, the
-  # system-dark media block, and the two forced themes.
-  @blocks [
-    {":root", ~r/\A:root \{(.*?)\n\}/s, :light},
-    {"prefers-color-scheme: dark",
-     ~r/@media \(prefers-color-scheme: dark\) \{\s*:root \{(.*?)\n  \}/s, :dark},
-    {~s([data-theme="light"]), ~r/\n\[data-theme="light"\] \{(.*?)\n\}/s, :light},
-    {~s([data-theme="dark"]), ~r/\n\[data-theme="dark"\] \{(.*?)\n\}/s, :dark}
-  ]
+  # The four token blocks the theme is decided in, each with the brand it takes.
+  @blocks [root: :light, system_dark: :dark, light: :light, dark: :dark]
 
   @brand %{
     light: %{"color-positive" => "#0f766e", "color-danger" => "#ce1b42"},
@@ -36,8 +29,8 @@ defmodule Portfolixir.Invariants.CssNumberColoursTest do
   # - They resolve to light #0f766e / #ce1b42 and dark #2dd4bf / #fb7185.
   # - No `[data-accent]` block re-keys either of them.
   test "a gain is the brand teal and a loss the brand coral in every theme block" do
-    for {name, regex, mode} <- @blocks do
-      tokens = tokens(regex)
+    for {name, mode} <- @blocks do
+      tokens = Stylesheet.tokens(name)
 
       assert tokens["color-positive"] == "var(--color-accent-teal)",
              "#{name}: --color-positive is #{inspect(tokens["color-positive"])}, not the brand teal"
@@ -46,15 +39,13 @@ defmodule Portfolixir.Invariants.CssNumberColoursTest do
              "#{name}: --color-danger is #{inspect(tokens["color-danger"])}, not the brand coral"
 
       for {token, hex} <- @brand[mode] do
-        assert resolve(tokens, token) == hex, "#{name}: --#{token} resolves to another colour"
+        assert Stylesheet.token!(name, token) == hex,
+               "#{name}: --#{token} resolves to another colour"
       end
     end
 
     for accent <- ~w(violet teal coral) do
-      [body] =
-        Regex.run(~r/\n\[data-accent="#{accent}"\] \{(.*?)\n\}/s, @css, capture: :all_but_first)
-
-      refute body =~ ~r/--color-(positive|danger)\s*:/,
+      refute Stylesheet.block!(~s([data-accent="#{accent}"])) =~ ~r/--color-(positive|danger)\s*:/,
              ~s([data-accent="#{accent}"] re-keys a gain or loss colour)
     end
   end
@@ -75,44 +66,22 @@ defmodule Portfolixir.Invariants.CssNumberColoursTest do
   #   value or a numeric cell — sets `color: var(--color-accent)`; the
   #   accent's controls (links, tabs, chips, focus rings) keep it.
   test "an unsigned figure takes the text colour and the accent marks controls only" do
-    [stat_value] =
-      Regex.run(~r/\n\.stat strong \{([^}]*)\}/, @css, capture: :all_but_first)
+    stat_value = Stylesheet.block!(".stat strong")
 
     assert stat_value =~ ~r/\n  color: var\(--color-text\);/,
            ".stat strong does not take --color-text: #{stat_value}"
 
-    assert @css =~ ~r/\n\.stat \.is-positive \{\s*color: var\(--color-positive\);/
-    assert @css =~ ~r/\n\.stat \.is-negative \{\s*color: var\(--color-danger\);/
+    assert Stylesheet.block!(".stat .is-positive") =~ ~r/\A\s*color: var\(--color-positive\);/
+    assert Stylesheet.block!(".stat .is-negative") =~ ~r/\A\s*color: var\(--color-danger\);/
 
     figure = ~r/\bstrong\b|\bdd\b|value|\.num\b|figure|amount/
 
     offenders =
-      ~r/(?:^|\n)([^{}\n@][^{}]*?)\s*\{([^{}]*)\}/
-      |> Regex.scan(@css, capture: :all_but_first)
-      |> Enum.filter(fn [selector, body] ->
-        selector =~ figure and body =~ ~r/(?:^|[\n;{])\s*color: var\(--color-accent\)/
-      end)
-      |> Enum.map(fn [selector, _] -> String.trim(selector) end)
+      for {selector, body} <- Stylesheet.rules(),
+          selector =~ figure,
+          body =~ ~r/(?:^|[\n;{])\s*color: var\(--color-accent\)/,
+          do: selector
 
     assert offenders == [], "figures painted in the accent: #{inspect(offenders)}"
-  end
-
-  defp tokens(regex) do
-    [body] = Regex.run(regex, @css, capture: :all_but_first)
-
-    ~r/--([\w-]+)\s*:\s*([^;]+);/
-    |> Regex.scan(body, capture: :all_but_first)
-    |> Map.new(fn [name, value] -> {name, String.trim(value)} end)
-  end
-
-  defp root_tokens, do: tokens(~r/\A:root \{(.*?)\n\}/s)
-
-  # A block re-keys only what changes; anything it leaves out falls back to
-  # `:root`. An alias resolves in the block that declares it.
-  defp resolve(tokens, name) do
-    case Map.get(tokens, name) || Map.fetch!(root_tokens(), name) do
-      "var(--" <> rest -> resolve(tokens, String.trim_trailing(rest, ")"))
-      value -> value
-    end
   end
 end

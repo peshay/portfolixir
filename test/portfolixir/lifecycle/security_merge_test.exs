@@ -19,13 +19,25 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
   # Every name, amount and quantity is synthetic.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.DatabaseProbe, only: [entries_since: 1, fingerprint: 0, journal_mark: 0]
+  import Portfolixir.MergeWorlds, only: [import_dividend!: 5, import_row!: 2, import_trade!: 6]
+
+  import Portfolixir.WorldFixtures,
+    only: [
+      book_cash!: 4,
+      cash!: 2,
+      depot!: 3,
+      printable_bucket!: 1,
+      put_quote!: 3,
+      split_row!: 4
+    ]
+
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.Security
   alias Portfolixir.Clock
   alias Portfolixir.Derived.DataVersion
-  alias Portfolixir.Journal
   alias Portfolixir.Knowledge
   alias Portfolixir.Knowledge.SecurityNote
   alias Portfolixir.Ledger
@@ -39,8 +51,6 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
   alias Portfolixir.Portfolios.PolicyRules
   alias Portfolixir.Portfolios.PolicyRuleVersion
   alias Portfolixir.Predictions
-
-  import Portfolixir.WorldFixtures, only: [printable_bucket!: 1]
 
   # Bucket names are unique instance-wide, and async test modules write at the
   # same time: a literal name another module also uses makes one test's write
@@ -226,7 +236,7 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
     #   by exactly the listed change.
     test "a collapsed delivery's external flow is listed as removed", ctx do
       delivery = fn security ->
-        create!(
+        import_row!(
           %{
             portfolio_id: ctx.main.id,
             securities_account_id: ctx.d1.id,
@@ -320,10 +330,10 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
     #   quantity is the sum of both.
     test "a collapsed split scales the combined position once; the rounding difference is listed",
          ctx do
-      buy!(ctx, ctx.d1, ctx.c1, ctx.target, "1", "10.00", ~D[2025-01-10])
-      buy!(ctx, ctx.d1, ctx.c1, ctx.source, "1", "10.00", ~D[2025-01-12])
-      t_split = split!(ctx.main, ctx.target, ~D[2025-03-01], {1, 3})
-      split!(ctx.main, ctx.source, ~D[2025-03-01], {1, 3})
+      buy!(ctx.d1, ctx.c1, ctx.target, "1", "10.00", ~D[2025-01-10])
+      buy!(ctx.d1, ctx.c1, ctx.source, "1", "10.00", ~D[2025-01-12])
+      t_split = split_row!(ctx.main, ctx.target, ~D[2025-03-01], {1, 3})
+      split_row!(ctx.main, ctx.source, ~D[2025-03-01], {1, 3})
 
       assert held(ctx.d1, ctx.target) == dec("0.333333")
       assert held(ctx.d1, ctx.source) == dec("0.333333")
@@ -370,10 +380,10 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
     #   unchanged.
     # - The detail names the portfolio by its id, its name as data (#965).
     test "a same-day split of another ratio in the same portfolio refuses", ctx do
-      buy!(ctx, ctx.d1, ctx.c1, ctx.source, "2", "10.00", ~D[2025-01-10])
-      buy!(ctx, ctx.d1, ctx.c1, ctx.target, "3", "10.00", ~D[2025-01-12])
-      split!(ctx.main, ctx.source, ~D[2025-03-01], {2, 1})
-      split!(ctx.main, ctx.target, ~D[2025-03-01], {3, 1})
+      buy!(ctx.d1, ctx.c1, ctx.source, "2", "10.00", ~D[2025-01-10])
+      buy!(ctx.d1, ctx.c1, ctx.target, "3", "10.00", ~D[2025-01-12])
+      split_row!(ctx.main, ctx.source, ~D[2025-03-01], {2, 1})
+      split_row!(ctx.main, ctx.target, ~D[2025-03-01], {3, 1})
 
       detail = refused!(ctx, :split_ratio_mismatch)
       assert detail =~ "2025-03-01"
@@ -410,9 +420,9 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
     # - A target whose whole history lies after the split merges, and the
     #   source's split row moves onto it.
     test "an event one side lacks refuses while that side has earlier bookings or quotes", ctx do
-      buy!(ctx, ctx.d1, ctx.c1, ctx.source, "2", "10.00", ~D[2025-01-10])
-      s_split = split!(ctx.main, ctx.source, ~D[2025-03-01], {2, 1})
-      early = buy!(ctx, ctx.d3, ctx.c2, ctx.target, "4", "10.00", ~D[2025-01-12])
+      buy!(ctx.d1, ctx.c1, ctx.source, "2", "10.00", ~D[2025-01-10])
+      s_split = split_row!(ctx.main, ctx.source, ~D[2025-03-01], {2, 1})
+      early = buy!(ctx.d3, ctx.c2, ctx.target, "4", "10.00", ~D[2025-01-12])
 
       detail = refused!(ctx, :split_event_mismatch)
       assert detail =~ "2025-03-01"
@@ -431,8 +441,8 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
              ] = refused_guard!(ctx, :split_event_mismatch).issues
 
       {:ok, _} = Ledger.delete_transaction(Actor.owner_ui(), early)
-      buy!(ctx, ctx.d3, ctx.c2, ctx.target, "4", "10.00", ~D[2025-04-01])
-      quote!(ctx.target, ~D[2025-02-01], "10.00")
+      buy!(ctx.d3, ctx.c2, ctx.target, "4", "10.00", ~D[2025-04-01])
+      put_quote!(ctx.target, ~D[2025-02-01], "10.00")
 
       detail = refused!(ctx, :split_event_mismatch)
       assert detail =~ "2025-03-01"
@@ -465,10 +475,10 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
     # - The source's 2:1 of 2025-03-01 and the target's 2:1 of 2025-03-05
     #   refuse as split_event_mismatch, naming both dates.
     test "two ratios on one day, or one split on two dates, refuse", ctx do
-      buy!(ctx, ctx.d1, ctx.c1, ctx.source, "2", "10.00", ~D[2025-01-10])
-      buy!(ctx, ctx.d3, ctx.c2, ctx.target, "4", "10.00", ~D[2025-01-12])
-      split!(ctx.main, ctx.source, ~D[2025-03-01], {2, 1})
-      t_split = split!(ctx.second, ctx.target, ~D[2025-03-01], {3, 1})
+      buy!(ctx.d1, ctx.c1, ctx.source, "2", "10.00", ~D[2025-01-10])
+      buy!(ctx.d3, ctx.c2, ctx.target, "4", "10.00", ~D[2025-01-12])
+      split_row!(ctx.main, ctx.source, ~D[2025-03-01], {2, 1})
+      t_split = split_row!(ctx.second, ctx.target, ~D[2025-03-01], {3, 1})
 
       detail = refused!(ctx, :split_event_mismatch)
       assert detail =~ "2:1"
@@ -484,7 +494,7 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
              } in refused_guard!(ctx, :split_event_mismatch).issues
 
       {:ok, _} = Ledger.delete_transaction(Actor.owner_ui(), t_split)
-      split!(ctx.second, ctx.target, ~D[2025-03-05], {2, 1})
+      split_row!(ctx.second, ctx.target, ~D[2025-03-05], {2, 1})
 
       detail = refused!(ctx, :split_event_mismatch)
       assert detail =~ "2025-03-01"
@@ -507,11 +517,11 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
     # - The detail names the depot and the portfolio by their ids, never by
     #   their stored names, which travel as data (#965).
     test "a split that would rescale the other side's bookings refuses", ctx do
-      buy!(ctx, ctx.d1, ctx.c1, ctx.source, "2", "10.00", ~D[2025-01-10])
-      split!(ctx.main, ctx.source, ~D[2025-03-01], {2, 1})
-      buy!(ctx, ctx.d3, ctx.c2, ctx.target, "4", "10.00", ~D[2025-01-12])
-      split!(ctx.second, ctx.target, ~D[2025-03-01], {2, 1})
-      buy!(ctx, ctx.d2, ctx.c1, ctx.target, "1", "10.00", ~D[2025-02-01])
+      buy!(ctx.d1, ctx.c1, ctx.source, "2", "10.00", ~D[2025-01-10])
+      split_row!(ctx.main, ctx.source, ~D[2025-03-01], {2, 1})
+      buy!(ctx.d3, ctx.c2, ctx.target, "4", "10.00", ~D[2025-01-12])
+      split_row!(ctx.second, ctx.target, ~D[2025-03-01], {2, 1})
+      buy!(ctx.d2, ctx.c1, ctx.target, "1", "10.00", ~D[2025-02-01])
 
       detail = refused!(ctx, :split_linearity)
       assert detail =~ "2025-03-01"
@@ -536,11 +546,11 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
     #   only, and the source's Broker B buy in Main before it: split_linearity
     #   naming the date and the depot; nothing written.
     test "a target-side split that would rescale moved rows refuses", ctx do
-      buy!(ctx, ctx.d1, ctx.c1, ctx.target, "4", "10.00", ~D[2025-01-12])
-      split!(ctx.main, ctx.target, ~D[2025-03-01], {2, 1})
-      buy!(ctx, ctx.d3, ctx.c2, ctx.source, "1", "10.00", ~D[2025-01-05])
-      split!(ctx.second, ctx.source, ~D[2025-03-01], {2, 1})
-      buy!(ctx, ctx.d2, ctx.c1, ctx.source, "2", "10.00", ~D[2025-01-10])
+      buy!(ctx.d1, ctx.c1, ctx.target, "4", "10.00", ~D[2025-01-12])
+      split_row!(ctx.main, ctx.target, ~D[2025-03-01], {2, 1})
+      buy!(ctx.d3, ctx.c2, ctx.source, "1", "10.00", ~D[2025-01-05])
+      split_row!(ctx.second, ctx.source, ~D[2025-03-01], {2, 1})
+      buy!(ctx.d2, ctx.c1, ctx.source, "2", "10.00", ~D[2025-01-10])
 
       detail = refused!(ctx, :split_linearity)
       assert detail =~ "2025-03-01"
@@ -571,7 +581,7 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
     test "an override is carried, dropped or cleared so every position keeps its set", ctx do
       worked_example!(ctx)
       d4 = depot!(ctx.main, ctx.c1, "Broker D")
-      buy!(ctx, d4, ctx.c1, ctx.source, "1", "100.00", ~D[2025-02-20])
+      buy!(d4, ctx.c1, ctx.source, "1", "100.00", ~D[2025-02-20])
 
       {:ok, long} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Long term")})
       {:ok, spec} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Speculative")})
@@ -644,7 +654,7 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
     test "a carried override with two scope buckets refuses, naming the depot", ctx do
       worked_example!(ctx)
       d4 = depot!(ctx.main, ctx.c1, "Broker D")
-      buy!(ctx, d4, ctx.c1, ctx.source, "1", "100.00", ~D[2025-02-20])
+      buy!(d4, ctx.c1, ctx.source, "1", "100.00", ~D[2025-02-20])
       # Ids in the printable range, which `inspect/1` printed as a charlist
       # (#978).
       one = printable_bucket!(%{name: bucket_name("Scope A"), dimension: "scope"})
@@ -699,7 +709,7 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
       rows = worked_example!(ctx)
       {:ok, spec} = Buckets.create_bucket(Actor.owner_ui(), %{name: bucket_name("Speculative")})
       :ok = Buckets.set_position_override(Actor.owner_ui(), ctx.d2, ctx.source, [spec.id])
-      untouched = buy!(ctx, ctx.d1, ctx.c1, ctx.target, "1", "100.00", ~D[2025-12-01])
+      untouched = buy!(ctx.d1, ctx.c1, ctx.target, "1", "100.00", ~D[2025-12-01])
       other = security!("Other Co")
       note!(other)
       rule!(ctx.main, other)
@@ -906,7 +916,7 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
 
       refute :quote_basis_mismatch in refusal_codes(ctx.source.id, ctx.target.id)
 
-      quote!(ctx.source, ~D[2025-12-01], "60.00")
+      put_quote!(ctx.source, ~D[2025-12-01], "60.00")
       assert :quote_basis_mismatch in refusal_codes(ctx.source.id, ctx.target.id)
     end
 
@@ -989,7 +999,7 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
 
       worked_example!(ctx)
       # Since Sprint 29 B1 (#1416) a benchmark security needs a stored quote.
-      quote!(ctx.source, ~D[2025-01-02], "100.00")
+      put_quote!(ctx.source, ~D[2025-01-02], "100.00")
       prediction!(security!("Called Z"), "security:#{ctx.source.id}")
 
       guard = refused_guard!(ctx, :predictions)
@@ -1082,8 +1092,8 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
     end
 
     test "without key-equal pairs, no choice is required", ctx do
-      buy!(ctx, ctx.d1, ctx.c1, ctx.source, "2", "40.00", ~D[2025-01-02])
-      buy!(ctx, ctx.d1, ctx.c1, ctx.target, "3", "40.00", ~D[2025-01-02])
+      buy!(ctx.d1, ctx.c1, ctx.source, "2", "40.00", ~D[2025-01-02])
+      buy!(ctx.d1, ctx.c1, ctx.target, "3", "40.00", ~D[2025-01-02])
 
       {:ok, preview} = Lifecycle.preview_security_merge(ctx.source.id, ctx.target.id)
       refute preview.choice_required
@@ -1112,8 +1122,8 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
     test "without key-equal pairs, a choice sent anyway is recorded as none", ctx do
       for collapse <- [true, false] do
         ctx = fresh_pair!(ctx, "Spare Fund #{collapse}")
-        buy!(ctx, ctx.d1, ctx.c1, ctx.source, "2", "40.00", ~D[2025-01-02])
-        buy!(ctx, ctx.d1, ctx.c1, ctx.target, "3", "40.00", ~D[2025-01-02])
+        buy!(ctx.d1, ctx.c1, ctx.source, "2", "40.00", ~D[2025-01-02])
+        buy!(ctx.d1, ctx.c1, ctx.target, "3", "40.00", ~D[2025-01-02])
         {:ok, preview} = Lifecycle.preview_security_merge(ctx.source.id, ctx.target.id)
         refute preview.choice_required
 
@@ -1142,7 +1152,7 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
       {:ok, again} = Lifecycle.preview_security_merge(ctx.source.id, ctx.target.id)
       assert first.plan_digest == again.plan_digest
 
-      buy!(ctx, ctx.d1, ctx.c1, ctx.target, "1", "100.00", ~D[2026-02-01])
+      buy!(ctx.d1, ctx.c1, ctx.target, "1", "100.00", ~D[2026-02-01])
       {:ok, changed} = Lifecycle.preview_security_merge(ctx.source.id, ctx.target.id)
       refute changed.plan_digest == first.plan_digest
     end
@@ -1160,8 +1170,8 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
     #   answers plan_changed and writes nothing.
     # - A row whose only change is its updated_at answers plan_changed too.
     test "an edit that moves no figure the preview shows still answers plan_changed", ctx do
-      buy = buy!(ctx, ctx.d1, ctx.c1, ctx.source, "2", "40.00", ~D[2025-01-02])
-      buy!(ctx, ctx.d1, ctx.c1, ctx.target, "3", "40.00", ~D[2025-01-03])
+      buy = buy!(ctx.d1, ctx.c1, ctx.source, "2", "40.00", ~D[2025-01-02])
+      buy!(ctx.d1, ctx.c1, ctx.target, "3", "40.00", ~D[2025-01-03])
       {:ok, preview} = Lifecycle.preview_security_merge(ctx.source.id, ctx.target.id)
 
       {:ok, moved} = Ledger.update_transaction(agent(), buy, %{date: ~D[2025-01-04]})
@@ -1205,28 +1215,28 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
     hash = fn label -> if hashed?, do: "synthetic-security-hash-#{ctx.source.id}-#{label}" end
     %{c1: c1, c2: c2, d1: d1, d2: d2, d3: d3, source: s, target: t} = ctx
 
-    cash_book!(ctx.main, c1, "deposit", "10000.00", ~D[2025-01-02])
-    cash_book!(ctx.second, c2, "deposit", "5000.00", ~D[2025-01-02])
+    book_cash!(%{portfolio: ctx.main, cash: c1}, "deposit", "10000.00", ~D[2025-01-02])
+    book_cash!(%{portfolio: ctx.second, cash: c2}, "deposit", "5000.00", ~D[2025-01-02])
 
     rows = %{
-      t_buy_a: buy!(ctx, d1, c1, t, "10", "100.00", ~D[2025-01-10], hash.("t-buy-a")),
-      t_buy_b: buy!(ctx, d3, c2, t, "4", "100.00", ~D[2025-01-12], hash.("t-buy-b")),
-      t_div: dividend!(ctx.main, d1, c1, t, "50.00", ~D[2025-06-30], hash.("t-div")),
-      t_pair: buy!(ctx, d1, c1, t, "2", "120.00", ~D[2025-07-01], hash.("t-pair")),
-      s_buy_a: buy!(ctx, d1, c1, s, "5", "110.00", ~D[2025-02-10], hash.("s-buy-a")),
-      s_buy_b: buy!(ctx, d2, c1, s, "3", "105.00", ~D[2025-02-12], hash.("s-buy-b")),
-      s_div: dividend!(ctx.main, d1, c1, s, "50.00", ~D[2025-06-30], hash.("s-div")),
-      s_pair: buy!(ctx, d1, c1, s, "2", "120.00", ~D[2025-07-01], hash.("s-pair")),
-      s_sell: trade!(ctx, "sell", {d1, c1}, s, {"2", "130.00"}, ~D[2025-08-01], hash.("s-sell"))
+      t_buy_a: buy!(d1, c1, t, "10", "100.00", ~D[2025-01-10], hash.("t-buy-a")),
+      t_buy_b: buy!(d3, c2, t, "4", "100.00", ~D[2025-01-12], hash.("t-buy-b")),
+      t_div: import_dividend!({d1, c1}, t, "50.00", ~D[2025-06-30], hash.("t-div")),
+      t_pair: buy!(d1, c1, t, "2", "120.00", ~D[2025-07-01], hash.("t-pair")),
+      s_buy_a: buy!(d1, c1, s, "5", "110.00", ~D[2025-02-10], hash.("s-buy-a")),
+      s_buy_b: buy!(d2, c1, s, "3", "105.00", ~D[2025-02-12], hash.("s-buy-b")),
+      s_div: import_dividend!({d1, c1}, s, "50.00", ~D[2025-06-30], hash.("s-div")),
+      s_pair: buy!(d1, c1, s, "2", "120.00", ~D[2025-07-01], hash.("s-pair")),
+      s_sell: import_trade!("sell", {d1, c1}, s, {"2", "130.00"}, ~D[2025-08-01], hash.("s-sell"))
     }
 
     splits = %{
-      t_split_main: split!(ctx.main, t, ~D[2025-09-01], {2, 1}),
-      t_split_second: split!(ctx.second, t, ~D[2025-09-01], {2, 1}),
-      s_split: split!(ctx.main, s, ~D[2025-09-01], {2, 1})
+      t_split_main: split_row!(ctx.main, t, ~D[2025-09-01], {2, 1}),
+      t_split_second: split_row!(ctx.second, t, ~D[2025-09-01], {2, 1}),
+      s_split: split_row!(ctx.main, s, ~D[2025-09-01], {2, 1})
     }
 
-    t_sell = trade!(ctx, "sell", {d1, c1}, t, {"4", "70.00"}, ~D[2025-10-01], hash.("t-sell"))
+    t_sell = import_trade!("sell", {d1, c1}, t, {"4", "70.00"}, ~D[2025-10-01], hash.("t-sell"))
 
     rows |> Map.merge(splits) |> Map.put(:t_sell, t_sell)
   end
@@ -1247,28 +1257,6 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
     portfolio
   end
 
-  defp cash!(portfolio, name) do
-    {:ok, cash} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: name,
-        currency_code: "EUR"
-      })
-
-    cash
-  end
-
-  defp depot!(portfolio, cash, name) do
-    {:ok, depot} =
-      Portfolios.create_securities_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        name: name
-      })
-
-    depot
-  end
-
   defp security!(name, currency \\ "EUR") do
     {:ok, security} =
       Catalog.create_security(Actor.owner_ui(), %{
@@ -1280,104 +1268,8 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
     security
   end
 
-  defp cash_book!(portfolio, cash, type, amount, date) do
-    {:ok, tx} =
-      Ledger.create_transaction(agent(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        type: type,
-        date: date,
-        gross_amount: amount,
-        currency_code: "EUR"
-      })
-
-    tx
-  end
-
-  defp buy!(ctx, depot, cash, security, quantity, price, date, hash \\ nil),
-    do: trade!(ctx, "buy", {depot, cash}, security, {quantity, price}, date, hash)
-
-  defp trade!(_ctx, type, {depot, cash}, security, {quantity, price}, date, hash) do
-    create!(
-      %{
-        portfolio_id: depot.portfolio_id,
-        securities_account_id: depot.id,
-        cash_account_id: cash.id,
-        security_id: security.id,
-        type: type,
-        date: date,
-        quantity: quantity,
-        price: price,
-        currency_code: security.currency_code
-      },
-      hash
-    )
-  end
-
-  defp dividend!(portfolio, depot, cash, security, amount, date, hash) do
-    create!(
-      %{
-        portfolio_id: portfolio.id,
-        securities_account_id: depot.id,
-        cash_account_id: cash.id,
-        security_id: security.id,
-        type: "dividend",
-        date: date,
-        gross_amount: amount,
-        currency_code: "EUR"
-      },
-      hash
-    )
-  end
-
-  # One split row in one portfolio, booked through the ledger's own writer
-  # (the split flow fans out through the same call per portfolio), so a test
-  # places each row where it needs it.
-  defp split!(portfolio, security, date, {numerator, denominator}) do
-    {:ok, tx} =
-      Ledger.create_transaction(
-        Actor.owner_ui(),
-        %{
-          portfolio_id: portfolio.id,
-          security_id: security.id,
-          type: "split",
-          date: date,
-          currency_code: security.currency_code,
-          split_ratio_numerator: numerator,
-          split_ratio_denominator: denominator
-        },
-        split_flow: true
-      )
-
-    tx
-  end
-
-  # Written the way the Portfolio Performance importer writes a row
-  # (`Imports.Applier`).
-  defp create!(attrs, hash) do
-    changeset = Transaction.import_changeset(%Transaction{}, Map.put(attrs, :import_hash, hash))
-
-    {:ok, %{transaction: tx}} =
-      Ecto.Multi.new()
-      |> Ecto.Multi.insert(:transaction, changeset)
-      |> Journal.record(Actor.import_session(),
-        resource_type: "transaction",
-        operation: :create,
-        source: :transaction
-      )
-      |> Repo.transaction()
-
-    tx
-  end
-
-  defp quote!(security, date, close) do
-    {:ok, _} =
-      Catalog.upsert_quotes(Actor.owner_ui(), security.id, [
-        %{"date" => Date.to_iso8601(date), "close" => close}
-      ])
-
-    :ok
-  end
+  defp buy!(depot, cash, security, quantity, price, date, hash \\ nil),
+    do: import_trade!("buy", {depot, cash}, security, {quantity, price}, date, hash)
 
   defp note!(security) do
     {:ok, note} =
@@ -1586,34 +1478,6 @@ defmodule Portfolixir.Lifecycle.SecurityMergeTest do
   end
 
   defp failed(guards), do: for(%{passed: false, code: code} <- guards, do: code)
-
-  defp journal_mark do
-    Repo.one(from(e in Journal.Entry, select: max(e.id))) || 0
-  end
-
-  defp entries_since(mark) do
-    Repo.all(from(e in Journal.Entry, where: e.id > ^mark, order_by: e.id))
-  end
-
-  # Every table's content, hashed: a refusal must leave each one as it was.
-  defp fingerprint do
-    %{rows: tables} =
-      Repo.query!("""
-      SELECT tablename FROM pg_tables
-      WHERE schemaname = 'public' AND tablename <> 'schema_migrations'
-      ORDER BY tablename
-      """)
-
-    Map.new(tables, fn [table] ->
-      %{rows: [[digest]]} =
-        Repo.query!(
-          "SELECT md5(coalesce(string_agg(t::text, '|' ORDER BY t::text), '')) " <>
-            ~s(FROM "#{table}" t)
-        )
-
-      {table, digest}
-    end)
-  end
 
   defp main_flow(ctx, date) do
     ctx.main.id

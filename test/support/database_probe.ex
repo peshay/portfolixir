@@ -1,0 +1,95 @@
+defmodule Portfolixir.DatabaseProbe do
+  @moduledoc """
+  What a call did to the database: the queries it sent, the journal entries
+  it left, and whether any table changed.
+  """
+
+  import Ecto.Query, only: [from: 2]
+
+  alias Portfolixir.Journal
+  alias Portfolixir.Repo
+
+  @type query :: %{query: String.t(), params: list(), rows: non_neg_integer() | nil}
+
+  @doc """
+  Runs `fun` and answers `{its result, the queries this process sent}`, in
+  order: each query's SQL, its parameters and the number of rows it returned
+  or wrote. A query of another process (a task, a LiveView) is not in it.
+  """
+  @spec capture_queries((-> result)) :: {result, [query()]} when result: term()
+  def capture_queries(fun) when is_function(fun, 0) do
+    test_pid = self()
+    ref = make_ref()
+    handler = {__MODULE__, ref}
+
+    :ok =
+      :telemetry.attach(
+        handler,
+        [:portfolixir, :repo, :query],
+        fn _event, _measurements, metadata, _config ->
+          if self() == test_pid, do: send(test_pid, {ref, query(metadata)})
+        end,
+        nil
+      )
+
+    result =
+      try do
+        fun.()
+      after
+        :telemetry.detach(handler)
+      end
+
+    {result, collect(ref, [])}
+  end
+
+  @doc "Where the journal stands: the id of its last entry, `0` for an empty one."
+  @spec journal_mark() :: non_neg_integer()
+  def journal_mark, do: Repo.one(from(e in Journal.Entry, select: max(e.id))) || 0
+
+  @doc "The journal entries written after `mark`, oldest first."
+  @spec entries_since(non_neg_integer()) :: [Journal.Entry.t()]
+  def entries_since(mark),
+    do: Repo.all(from(e in Journal.Entry, where: e.id > ^mark, order_by: e.id))
+
+  @doc """
+  A digest of the rows of every table, by table name: equal before and after
+  a call that wrote nothing.
+  """
+  @spec fingerprint() :: %{String.t() => String.t()}
+  def fingerprint do
+    %{rows: tables} =
+      Repo.query!("""
+      SELECT tablename FROM pg_tables
+      WHERE schemaname = 'public' AND tablename <> 'schema_migrations'
+      ORDER BY tablename
+      """)
+
+    Map.new(tables, fn [table] ->
+      %{rows: [[digest]]} =
+        Repo.query!(
+          "SELECT md5(coalesce(string_agg(t::text, '|' ORDER BY t::text), '')) " <>
+            ~s(FROM "#{table}" t)
+        )
+
+      {table, digest}
+    end)
+  end
+
+  defp query(%{query: query, params: params, result: result}) do
+    rows =
+      case result do
+        {:ok, %{num_rows: rows}} -> rows
+        _other -> nil
+      end
+
+    %{query: query, params: params, rows: rows}
+  end
+
+  defp collect(ref, queries) do
+    receive do
+      {^ref, query} -> collect(ref, [query | queries])
+    after
+      0 -> Enum.reverse(queries)
+    end
+  end
+end

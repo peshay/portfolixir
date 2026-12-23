@@ -77,7 +77,7 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
     :ok
   end
 
-  defp cash!(%{portfolio: portfolio}, weight, opts \\ []),
+  defp cash_target!(%{portfolio: portfolio}, weight, opts \\ []),
     do: :ok = Targets.set_cash_target(Actor.owner_ui(), portfolio.id, weight, opts)
 
   defp stored_cash(%{portfolio: portfolio}, opts \\ []),
@@ -144,7 +144,7 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
        %{conn: conn} do
     world = cash_world()
     plan!(world)
-    cash!(world, "0.05")
+    cash_target!(world, "0.05")
 
     {:ok, view, _html} = live_drained(conn, "/classifications/#{world.tree.id}")
 
@@ -335,7 +335,7 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
   test "the plan's Σ names both parts, and they are the allocation read's", %{conn: conn} do
     world = cash_world()
     plan!(world)
-    cash!(world, "0.05")
+    cash_target!(world, "0.05")
 
     {:ok, view, _html} = live_drained(conn, "/classifications/#{world.tree.id}")
 
@@ -394,7 +394,7 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
        %{conn: conn} do
     world = cash_world()
     plan!(world)
-    cash!(world, "0.05")
+    cash_target!(world, "0.05")
     owner = Actor.owner_ui()
 
     [original] = Targets.list_plans(world.portfolio.id, classification_id: world.tree.id)
@@ -468,7 +468,7 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
   test "the row is the view's: a named view saves its own, and a copy leaves it", %{conn: conn} do
     world = cash_world()
     plan!(world)
-    cash!(world, "0.05")
+    cash_target!(world, "0.05")
 
     {:ok, named} =
       Buckets.create_view(Actor.owner_ui(), %{name: "Long-term reserve and growth, both depots"})
@@ -501,7 +501,7 @@ defmodule PortfolixirWeb.ClassificationsViewCashTest do
   # be), so the row, which belongs to the section, is not there either.
   test "a built-in tree carries no cash row", %{conn: conn} do
     world = cash_world()
-    cash!(world, "0.05")
+    cash_target!(world, "0.05")
     :ok = Classifications.ensure_builtins()
 
     builtin =

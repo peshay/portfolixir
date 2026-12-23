@@ -1,6 +1,8 @@
 defmodule Portfolixir.Portfolios.PlanSumTest do
   use ExUnit.Case, async: true
 
+  import Portfolixir.Assertions, only: [assert_decimal: 2]
+
   alias Portfolixir.Portfolios.PlanSum
 
   # User story (Sprint 37 A1; #1484, finding R-003; ADR-0040, amendment of
@@ -28,12 +30,6 @@ defmodule Portfolixir.Portfolios.PlanSumTest do
   defp d(value), do: Decimal.new(value)
 
   defp category(id, parent_id \\ nil), do: %{id: id, parent_id: parent_id}
-
-  # Exact, whatever the exponent: 1.00 is 1.
-  defp assert_decimal(actual, expected) do
-    assert %Decimal{} = actual
-    assert Decimal.equal?(actual, Decimal.new(expected)), "expected #{expected}, got #{actual}"
-  end
 
   defp assert_decimals(actual, expected) do
     assert Map.keys(actual) |> Enum.sort() == Map.keys(expected) |> Enum.sort()

@@ -7,6 +7,9 @@ defmodule PortfolixirWeb.Api.V1.FormerNamesControllerTest do
   # same in their descriptions (mcp-server/test/tools.test.ts).
   use PortfolixirWeb.ConnCase, async: true
 
+  import Portfolixir.StoredRows, only: [overwrite!: 2, store_cash!: 2]
+  import Portfolixir.WorldFixtures, only: [cash!: 2, depot!: 3]
+
   alias Portfolixir.Actor
   alias Portfolixir.Journal
   alias Portfolixir.Portfolios
@@ -39,7 +42,7 @@ defmodule PortfolixirWeb.Api.V1.FormerNamesControllerTest do
   #   its live name, former_names stays empty.
   test "former names are on every account payload", %{conn: conn, portfolio: portfolio} do
     cash = cash!(portfolio, "Giro")
-    depot = depot!(portfolio, "Depot", cash)
+    depot = depot!(portfolio, cash, "Depot")
 
     assert %{"data" => %{"name" => "Main account", "former_names" => ["Giro"]}} =
              conn
@@ -64,8 +67,8 @@ defmodule PortfolixirWeb.Api.V1.FormerNamesControllerTest do
 
     # Two live accounts of one name from before the guard: renaming one keeps
     # nothing, because the name still resolves to the other.
-    savings = legacy_cash!(portfolio, "Savings")
-    _twin = legacy_cash!(portfolio, "Savings")
+    savings = store_cash!(portfolio, "Savings")
+    _twin = store_cash!(portfolio, "Savings")
 
     assert %{"data" => %{"former_names" => []}} =
              conn
@@ -121,7 +124,7 @@ defmodule PortfolixirWeb.Api.V1.FormerNamesControllerTest do
   test "a former name is removed, journaled", %{conn: conn, portfolio: portfolio} do
     giro = cash!(portfolio, "Giro")
     {:ok, main} = Portfolios.update_cash_account(Actor.owner_ui(), giro, %{name: "Main account"})
-    depot = depot!(portfolio, "Depot", main)
+    depot = depot!(portfolio, main, "Depot")
 
     {:ok, broker} =
       Portfolios.update_securities_account(Actor.owner_ui(), depot, %{name: "Broker depot"})
@@ -177,9 +180,9 @@ defmodule PortfolixirWeb.Api.V1.FormerNamesControllerTest do
        %{conn: conn, portfolio: portfolio} do
     hidden = "Giro" <> <<0x200B::utf8>>
     cash = cash!(portfolio, "Main account")
-    depot = depot!(portfolio, "Broker depot", cash)
-    put_former_names!(cash, [hidden, "Giro[U+200B]x"])
-    put_former_names!(depot, ["Depot" <> <<0x202E::utf8>>])
+    depot = depot!(portfolio, cash, "Broker depot")
+    overwrite!(cash, former_names: [hidden, "Giro[U+200B]x"])
+    overwrite!(depot, former_names: ["Depot" <> <<0x202E::utf8>>])
 
     assert %{"data" => %{"former_names" => ["Giro[U+200B]x"]}} =
              conn
@@ -216,70 +219,5 @@ defmodule PortfolixirWeb.Api.V1.FormerNamesControllerTest do
         URI.encode_query(%{"name" => "Giro[U+200C]"})
     )
     |> json_response(404)
-  end
-
-  # A former name stored before the text rule, written past the changeset
-  # the way the old writer did.
-  defp put_former_names!(%schema{} = account, names) do
-    resource_type =
-      if schema == Portfolixir.Portfolios.CashAccount,
-        do: "cash_account",
-        else: "securities_account"
-
-    {:ok, _} =
-      Ecto.Multi.new()
-      |> Ecto.Multi.update(:account, Ecto.Changeset.change(account, former_names: names))
-      |> Journal.record(Actor.owner_ui(),
-        resource_type: resource_type,
-        operation: :update,
-        source: :account,
-        before: account
-      )
-      |> Portfolixir.Repo.transaction()
-  end
-
-  defp cash!(portfolio, name) do
-    {:ok, cash} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        name: name,
-        currency_code: "EUR"
-      })
-
-    cash
-  end
-
-  defp depot!(portfolio, name, cash) do
-    {:ok, depot} =
-      Portfolios.create_securities_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        name: name
-      })
-
-    depot
-  end
-
-  # A duplicate name from before the guard, inserted the way the old writer
-  # did.
-  defp legacy_cash!(portfolio, name) do
-    {:ok, %{account: account}} =
-      Ecto.Multi.new()
-      |> Ecto.Multi.insert(
-        :account,
-        Ecto.Changeset.change(%Portfolixir.Portfolios.CashAccount{}, %{
-          portfolio_id: portfolio.id,
-          name: name,
-          currency_code: "EUR"
-        })
-      )
-      |> Journal.record(Actor.owner_ui(),
-        resource_type: "cash_account",
-        operation: :create,
-        source: :account
-      )
-      |> Portfolixir.Repo.transaction()
-
-    account
   end
 end

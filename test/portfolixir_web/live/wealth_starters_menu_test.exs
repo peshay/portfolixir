@@ -9,6 +9,7 @@ defmodule PortfolixirWeb.WealthStartersMenuTest do
   use PortfolixirWeb.ConnCase, async: true, group: :dashboards
 
   import Phoenix.LiveViewTest
+  import PortfolixirWeb.PageHelpers, only: [open: 2]
   import PortfolixirWeb.PreferenceCookieHelpers
   import Portfolixir.WorldFixtures
 
@@ -18,16 +19,10 @@ defmodule PortfolixirWeb.WealthStartersMenuTest do
   alias Portfolixir.Predictions
   alias Portfolixir.Tax
 
-  defp german(conn), do: put_preference_cookie(conn, "portfolixir_locale", "de")
-
-  # The page at `path`, left once its loads have landed: a test's pages share
-  # its one database connection, and the next page's queries would wait for
-  # it behind this one's until the pool drops them.
-  defp open(conn, path) do
-    {:ok, view, html} = conn |> german() |> live(path)
-    render_async(view, 5_000)
-    html
-  end
+  # The page at `path` once its loads have landed: a test's pages share its
+  # one database connection, and the next page's queries would wait for it
+  # behind this one's until the pool drops them.
+  defp page(conn, path), do: conn |> german() |> open(path) |> render()
 
   defp texts(doc, selector),
     do: doc |> Floki.find(selector) |> Enum.map(&(&1 |> Floki.text() |> String.trim()))
@@ -66,7 +61,7 @@ defmodule PortfolixirWeb.WealthStartersMenuTest do
             }} =
              Starters.seed()
 
-    html = open(conn, "/")
+    html = page(conn, "/")
     doc = Floki.parse_document!(html)
 
     assert menu(doc) ==
@@ -114,7 +109,7 @@ defmodule PortfolixirWeb.WealthStartersMenuTest do
     # (the test below).
     base_world() |> deposit!("100.00", Date.utc_today())
 
-    fresh = open(conn, "/portfolio")
+    fresh = page(conn, "/portfolio")
 
     assert fresh |> Floki.parse_document!() |> Floki.find("#area-tabs a") |> Enum.map(&href/1) ==
              ~w(/portfolio /portfolio?tab=allocation /cashflow /snapshots /tax /risk /predictions)
@@ -123,7 +118,7 @@ defmodule PortfolixirWeb.WealthStartersMenuTest do
     ids = Map.new(Dashboards.list_dashboards(), &{&1.template_key, &1.id})
 
     for path <- ["/portfolio", "/snapshots", "/risk", "/tax", "/predictions"] do
-      html = open(conn, path)
+      html = page(conn, path)
 
       assert html |> Floki.parse_document!() |> Floki.find("#area-tabs a") |> Enum.map(&href/1) ==
                [
@@ -188,18 +183,18 @@ defmodule PortfolixirWeb.WealthStartersMenuTest do
     {:ok, _report} = Starters.seed()
     ids = Map.new(Dashboards.list_dashboards(), &{&1.template_key, &1.id})
 
-    html = open(conn, "/portfolio")
+    html = page(conn, "/portfolio")
     tabs = html |> Floki.parse_document!() |> Floki.find("#area-tabs a")
     tab = fn label -> Enum.find(tabs, &(Floki.text(&1) =~ label)) |> href() end
 
     assert Enum.map(tabs, &href/1) ==
              ~w(/portfolio /portfolio?tab=allocation /cashflow /snapshots /tax /risk /predictions)
 
-    taxes = open(conn, tab.("Steuern"))
+    taxes = page(conn, tab.("Steuern"))
     refute taxes =~ "dashboard-transactions-count"
     assert taxes =~ "Example Bank"
 
-    predictions = open(conn, tab.("Prognosen"))
+    predictions = page(conn, tab.("Prognosen"))
     refute predictions =~ "dashboard-transactions-count"
 
     assert predictions
@@ -208,7 +203,7 @@ defmodule PortfolixirWeb.WealthStartersMenuTest do
              []
 
     base_world(name: "Booked") |> deposit!("100.00", Date.utc_today())
-    html = open(conn, "/tax")
+    html = page(conn, "/tax")
     hrefs = html |> Floki.parse_document!() |> Floki.find("#area-tabs a") |> Enum.map(&href/1)
     assert "/dashboards/#{ids["taxes"]}" in hrefs
     assert "/dashboards/#{ids["predictions"]}" in hrefs

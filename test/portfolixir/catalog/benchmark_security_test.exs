@@ -5,12 +5,18 @@ defmodule Portfolixir.Catalog.BenchmarkSecurityTest do
   use Portfolixir.DataCase, async: true
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, buy!: 3, create_security!: 1, put_quote!: 3, sell!: 3]
+    only: [
+      base_world: 1,
+      buy!: 3,
+      create_security!: 1,
+      merge_security!: 2,
+      put_quote!: 3,
+      sell!: 3
+    ]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.BenchmarkSecurity
-  alias Portfolixir.Lifecycle
 
   defp flagged!(opts) do
     security = create_security!(opts)
@@ -24,15 +30,6 @@ defmodule Portfolixir.Catalog.BenchmarkSecurityTest do
       Catalog.create_security(Actor.owner_ui(), %{name: name, currency_code: "EUR"})
 
     security
-  end
-
-  defp merge!(source, target) do
-    {:ok, preview} = Lifecycle.preview_security_merge(source.id, target.id)
-
-    {:ok, _record, :applied} =
-      Lifecycle.merge_security(Actor.owner_ui(), source.id, target.id, %{
-        plan_digest: preview.plan_digest
-      })
   end
 
   # User story (#1416; ADR-0046's amendment of 2026-11-07, point 1):
@@ -83,13 +80,13 @@ defmodule Portfolixir.Catalog.BenchmarkSecurityTest do
     target = bare!("Synthetic Harbour Fund")
     source = bare!("Synthetic Harbour Fund")
     put_quote!(target, ~D[2025-03-03], "20")
-    merge!(source, target)
+    merge_security!(source, target)
 
     assert BenchmarkSecurity.resolve(source.id) == {:error, {:merged_into, target.id}}
 
     bare_target = bare!("Synthetic Bare Fund")
     bare_source = bare!("Synthetic Bare Fund")
-    merge!(bare_source, bare_target)
+    merge_security!(bare_source, bare_target)
 
     assert BenchmarkSecurity.resolve(bare_source.id) == {:error, :not_found}
   end

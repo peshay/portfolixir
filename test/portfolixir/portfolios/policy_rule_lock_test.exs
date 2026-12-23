@@ -8,6 +8,7 @@ defmodule Portfolixir.Portfolios.PolicyRuleLockTest do
   # key.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.DatabaseProbe, only: [capture_queries: 1]
   import Portfolixir.WorldFixtures, only: [base_world: 1, create_security!: 1]
 
   alias Portfolixir.Actor
@@ -77,7 +78,8 @@ defmodule Portfolixir.Portfolios.PolicyRuleLockTest do
     ]
 
     for {name, write} <- writes do
-      queries = capture_queries(fn -> assert {:ok, _} = write.() end)
+      {{:ok, _}, captured} = capture_queries(write)
+      queries = Enum.map(captured, & &1.query)
 
       rule_lock =
         Enum.find_index(queries, &(&1 =~ ~r/FROM "policy_rules" AS \w+ WHERE .*FOR UPDATE/s))
@@ -116,36 +118,5 @@ defmodule Portfolixir.Portfolios.PolicyRuleLockTest do
     assert PolicyRules.retire_rule(Actor.owner_ui(), rule, %{}) == {:error, :not_found}
     assert PolicyRules.delete_rule(Actor.owner_ui(), rule) == {:error, :not_found}
     assert length(Journal.list_entries()) == before
-  end
-
-  defp capture_queries(fun) do
-    test_pid = self()
-    handler = "policy-rule-lock-#{System.unique_integer([:positive])}"
-
-    :ok =
-      :telemetry.attach(
-        handler,
-        [:portfolixir, :repo, :query],
-        fn _event, _measurements, %{query: query}, _config ->
-          if self() == test_pid, do: send(test_pid, {:query, query})
-        end,
-        nil
-      )
-
-    try do
-      fun.()
-    after
-      :telemetry.detach(handler)
-    end
-
-    collect_queries([])
-  end
-
-  defp collect_queries(acc) do
-    receive do
-      {:query, query} -> collect_queries([query | acc])
-    after
-      0 -> Enum.reverse(acc)
-    end
   end
 end

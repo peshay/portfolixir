@@ -3,9 +3,9 @@ defmodule PortfolixirWeb.MergedAwayRedirectParamsTest do
 
   import ExUnit.CaptureLog
   import Phoenix.LiveViewTest
+  import Portfolixir.WorldFixtures, only: [merge_security!: 2, merge_security!: 3]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Lifecycle
   alias Portfolixir.WorldFixtures
 
   setup do
@@ -32,7 +32,7 @@ defmodule PortfolixirWeb.MergedAwayRedirectParamsTest do
   # - A stale row clicked, or "Release…" pressed, after the merge opens the
   #   survivor with its merged notice, chips active or not.
   test "control: a scalar-only link to a merged-away security lands on the survivor", ctx do
-    merge!(ctx.source, ctx.target)
+    merge_security!(ctx.source, ctx.target)
 
     assert {:error, {:live_redirect, %{to: to}}} =
              live(ctx.conn, "/securities/#{ctx.source.id}?tab=chart")
@@ -41,7 +41,7 @@ defmodule PortfolixirWeb.MergedAwayRedirectParamsTest do
   end
 
   test "control: the HTTP answer to a scalar-only link is a 302 to the survivor", ctx do
-    merge!(ctx.source, ctx.target)
+    merge_security!(ctx.source, ctx.target)
     conn = get(ctx.conn, "/securities/#{ctx.source.id}?tab=chart")
 
     assert conn.status == 302
@@ -55,7 +55,7 @@ defmodule PortfolixirWeb.MergedAwayRedirectParamsTest do
     {:ok, view, _html} = live(ctx.conn, "/securities")
     assert has_element?(view, "#security-row-#{ctx.source.id}")
 
-    merge!(ctx.source, ctx.target, Actor.api_token_rw("synthetic"))
+    merge_security!(ctx.source, ctx.target, Actor.api_token_rw("synthetic"))
 
     outcome =
       interact(fn ->
@@ -68,7 +68,7 @@ defmodule PortfolixirWeb.MergedAwayRedirectParamsTest do
   end
 
   test "a bookmark of the filtered list (chip URL) lands on the survivor", ctx do
-    merge!(ctx.source, ctx.target)
+    merge_security!(ctx.source, ctx.target)
 
     path =
       "/securities/#{ctx.source.id}?cur[]=EUR&class[]=etf&filter[]=name:contains:Synthetic&tab=chart"
@@ -85,7 +85,7 @@ defmodule PortfolixirWeb.MergedAwayRedirectParamsTest do
   end
 
   test "the HTTP answer to that bookmark is a redirect to the survivor, not the 500 page", ctx do
-    merge!(ctx.source, ctx.target)
+    merge_security!(ctx.source, ctx.target)
     path = "/securities/#{ctx.source.id}?cur[]=EUR"
 
     {answer, _log} =
@@ -107,7 +107,7 @@ defmodule PortfolixirWeb.MergedAwayRedirectParamsTest do
   end
 
   test "a map-shaped parameter does not stop the redirect either", ctx do
-    merge!(ctx.source, ctx.target)
+    merge_security!(ctx.source, ctx.target)
 
     result = attempt(fn -> live(ctx.conn, "/securities/#{ctx.source.id}?f[a]=1") end)
 
@@ -122,7 +122,7 @@ defmodule PortfolixirWeb.MergedAwayRedirectParamsTest do
     {:ok, view, _html} = live(ctx.conn, "/securities?cur[]=EUR")
     assert has_element?(view, "#security-row-#{ctx.source.id}")
 
-    merge!(ctx.source, ctx.target, Actor.api_token_rw("synthetic"))
+    merge_security!(ctx.source, ctx.target, Actor.api_token_rw("synthetic"))
 
     outcome =
       interact(fn ->
@@ -142,7 +142,7 @@ defmodule PortfolixirWeb.MergedAwayRedirectParamsTest do
     {:ok, view, _html} = live(ctx.conn, "/securities/#{ctx.source.id}?tab=quotes&cur[]=EUR")
     assert has_element?(view, "[data-role='release-manual-quotes']")
 
-    merge!(ctx.source, ctx.target, Actor.api_token_rw("synthetic"))
+    merge_security!(ctx.source, ctx.target, Actor.api_token_rw("synthetic"))
 
     outcome =
       interact(fn ->
@@ -153,16 +153,6 @@ defmodule PortfolixirWeb.MergedAwayRedirectParamsTest do
     refute has_element?(view, "#quote-release-dialog")
     assert has_element?(view, "#security-row-#{ctx.target.id}.is-selected")
     assert has_element?(view, "#security-detail-pane [data-role='merged-notice']")
-  end
-
-  defp merge!(source, target, actor \\ Actor.owner_ui()) do
-    {:ok, preview} = Lifecycle.preview_security_merge(source.id, target.id)
-
-    {:ok, _record, :applied} =
-      Lifecycle.merge_security(actor, source.id, target.id, %{
-        plan_digest: preview.plan_digest,
-        collapse_key_equal: false
-      })
   end
 
   # A static render: its result, or the exception it raised.

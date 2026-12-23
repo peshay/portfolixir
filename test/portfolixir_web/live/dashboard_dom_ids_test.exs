@@ -12,11 +12,10 @@ defmodule PortfolixirWeb.DashboardDomIdsTest do
   use PortfolixirWeb.ConnCase, async: true, group: :dashboards
 
   import Phoenix.LiveViewTest
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 4]
   import Portfolixir.WorldFixtures
 
-  alias Portfolixir.Actor
   alias Portfolixir.Clock
-  alias Portfolixir.Dashboards
   alias Portfolixir.Dashboards.Layout
   alias Portfolixir.Dashboards.Widgets
 
@@ -59,7 +58,7 @@ defmodule PortfolixirWeb.DashboardDomIdsTest do
       {[], 1},
       fn {kind, size}, {acc, row} ->
         {:ok, {_w, h}} = Widgets.dimensions(size)
-        item = %{"kind" => kind, "size" => size, "col" => 1, "row" => row}
+        item = item(kind, size, 1, row)
 
         if length(acc) < Layout.max_items() and row + h - 1 <= Layout.max_row() do
           {:cont, {[item | acc], row + h}}
@@ -69,13 +68,6 @@ defmodule PortfolixirWeb.DashboardDomIdsTest do
       end,
       fn {acc, _row} -> {:cont, Enum.reverse(acc), {[], 1}} end
     )
-  end
-
-  defp dashboard!(name, layout) do
-    {:ok, dashboard} =
-      Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => name, "layout" => layout})
-
-    dashboard
   end
 
   defp page(conn, dashboard) do
@@ -116,8 +108,8 @@ defmodule PortfolixirWeb.DashboardDomIdsTest do
 
     board =
       dashboard!("Beide Kennzahlen", [
-        %{"kind" => "wealth_key_figures", "size" => "row", "col" => 1, "row" => 1},
-        %{"kind" => "key_figures", "size" => "row", "col" => 1, "row" => 2}
+        item("wealth_key_figures", "row", 1, 1),
+        item("key_figures", "row", 1, 2)
       ])
 
     doc = page(conn, board)
@@ -145,8 +137,8 @@ defmodule PortfolixirWeb.DashboardDomIdsTest do
 
     board =
       dashboard!("Zwei Performance", [
-        %{"kind" => "performance", "size" => "row", "col" => 1, "row" => 1},
-        %{"kind" => "performance", "size" => "row", "col" => 1, "row" => 2}
+        item("performance", "row", 1, 1),
+        item("performance", "row", 1, 2)
       ])
 
     {:ok, view, _html} = live(conn, "/dashboards/#{board.id}")

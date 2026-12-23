@@ -149,41 +149,30 @@ defmodule Portfolixir.SeededUpgrade.TaxesCheckTest do
 
   defp seed_world(db) do
     portfolio =
-      insert!(db, "INSERT INTO portfolios #{row(~w(name base_currency_code))}", [
-        "Upgrade Portfolio",
-        "EUR"
-      ])
+      SeededUpgrade.insert!(db, "portfolios",
+        name: "Upgrade Portfolio",
+        base_currency_code: "EUR"
+      )
 
     cash =
-      insert!(db, "INSERT INTO cash_accounts #{row(~w(portfolio_id name currency_code))}", [
-        portfolio,
-        "Upgrade Cash",
-        "EUR"
-      ])
+      SeededUpgrade.insert!(db, "cash_accounts",
+        portfolio_id: portfolio,
+        name: "Upgrade Cash",
+        currency_code: "EUR"
+      )
 
     %{portfolio: portfolio, cash: cash}
   end
 
   defp insert_deposit!(db, world, taxes) do
-    insert!(
-      db,
-      "INSERT INTO transactions " <>
-        row(~w(portfolio_id cash_account_id type date currency_code gross_amount taxes)),
-      [world.portfolio, world.cash, "deposit", ~D[2026-02-01], "EUR", Decimal.new("250"), taxes]
+    SeededUpgrade.insert!(db, "transactions",
+      portfolio_id: world.portfolio,
+      cash_account_id: world.cash,
+      type: "deposit",
+      date: ~D[2026-02-01],
+      currency_code: "EUR",
+      gross_amount: Decimal.new("250"),
+      taxes: taxes
     )
-  end
-
-  # `(columns..., inserted_at, updated_at) VALUES ($1, ..., now, now)
-  # RETURNING id`, as the repository's seeded cases build it.
-  defp row(columns) do
-    placeholders = Enum.map_join(1..length(columns), ", ", &"$#{&1}")
-
-    "(#{Enum.join(columns, ", ")}, inserted_at, updated_at) " <>
-      "VALUES (#{placeholders}, LOCALTIMESTAMP(0), LOCALTIMESTAMP(0)) RETURNING id"
-  end
-
-  defp insert!(db, sql, params) do
-    %{rows: [[id]]} = SeededUpgrade.query!(db, sql, params)
-    id
   end
 end

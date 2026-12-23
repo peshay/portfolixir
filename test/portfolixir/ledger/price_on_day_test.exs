@@ -29,22 +29,6 @@ defmodule Portfolixir.Ledger.PriceOnDayTest do
 
   defp valuation(world), do: Valuation.for_portfolio(world.portfolio.id)
 
-  defp delivery!(world, security, quantity, price, date) do
-    {:ok, tx} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        securities_account_id: world.depot.id,
-        security_id: security.id,
-        type: "inbound_delivery",
-        date: date,
-        quantity: quantity,
-        price: price,
-        currency_code: "EUR"
-      })
-
-    tx
-  end
-
   defp assert_one_amount(world, expected) do
     expected = Decimal.new(expected)
     total = valuation(world).total_with_cash
@@ -121,7 +105,7 @@ defmodule Portfolixir.Ledger.PriceOnDayTest do
     world = base_world(name: "Delivered", cash_name: "DL Cash", depot_name: "DL Depot")
     security = create_security!(name: "Delivered Equity", ticker: "DLV")
     deposit!(world, "1000.00", ahead(-10))
-    delivery!(world, security, "5", "80", ahead(-5))
+    delivery!(world, "inbound_delivery", security, "5", ahead(-5), price: "80")
 
     assert_one_amount(world, "1400.00")
 
@@ -151,7 +135,7 @@ defmodule Portfolixir.Ledger.PriceOnDayTest do
     deposit!(world, "1000.00", ahead(-20))
     put_quote!(security, ahead(-10), "100")
     buy!(world, security, quantity: "5", price: "100", date: ahead(-10))
-    delivery!(world, security, "5", "80", ahead(-3))
+    delivery!(world, "inbound_delivery", security, "5", ahead(-3), price: "80")
 
     assert_one_amount(world, "1500.00")
 
@@ -161,7 +145,7 @@ defmodule Portfolixir.Ledger.PriceOnDayTest do
     put_quote!(retired, ahead(-10), "100")
     buy!(retired_world, retired, quantity: "5", price: "100", date: ahead(-10))
     {:ok, _} = Catalog.update_security(Actor.owner_ui(), retired, %{is_retired: true})
-    delivery!(retired_world, retired, "5", "80", ahead(-3))
+    delivery!(retired_world, "inbound_delivery", retired, "5", ahead(-3), price: "80")
 
     assert Decimal.equal?(end_value(retired_world), Decimal.new("1300.00"))
     assert Decimal.equal?(valuation(retired_world).total_with_cash, Decimal.new("1300.00"))
@@ -271,7 +255,7 @@ defmodule Portfolixir.Ledger.PriceOnDayTest do
   test "a delivery at price 0 with no close leaves the position unvalued, not valued at 0" do
     world = base_world(name: "ZD World", cash_name: "ZD Cash", depot_name: "ZD Depot")
     security = create_security!(name: "ZD Spin", ticker: "ZDS")
-    delivery!(world, security, "5", "0", ahead(-1))
+    delivery!(world, "inbound_delivery", security, "5", ahead(-1), price: "0")
 
     assert [position] = valuation(world).positions
     assert {position.market_value, position.unvalued_reason} == {nil, :no_price}

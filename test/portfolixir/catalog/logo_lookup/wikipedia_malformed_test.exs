@@ -5,6 +5,8 @@ defmodule Portfolixir.Catalog.LogoLookup.WikipediaMalformedTest do
   # an unexpected failure as a value for every caller.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.StubPlug, only: [recorded: 1, requests: 0, send_json: 2]
+
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.LogoLookup
@@ -12,29 +14,6 @@ defmodule Portfolixir.Catalog.LogoLookup.WikipediaMalformedTest do
   alias Portfolixir.Catalog.Security
 
   @search_path "/w/rest.php/v1/search/page"
-
-  defp json(conn, body) do
-    conn
-    |> Plug.Conn.put_resp_content_type("application/json")
-    |> Plug.Conn.send_resp(200, Jason.encode!(body))
-  end
-
-  defp stub(test_pid, answer) do
-    [
-      plug: fn conn ->
-        send(test_pid, {:request, conn.host, conn.request_path})
-        answer.(conn)
-      end
-    ]
-  end
-
-  defp requests(acc \\ []) do
-    receive do
-      {:request, host, path} -> requests([{host, path} | acc])
-    after
-      0 -> Enum.reverse(acc)
-    end
-  end
 
   # User story:
   # As an operator whose logo discovery reads a public API I do not control,
@@ -45,8 +24,6 @@ defmodule Portfolixir.Catalog.LogoLookup.WikipediaMalformedTest do
   # - However many candidates the search answers with, at most the requested
   #   page size of them is looked up.
   test "a search answer longer than the requested page is cut to it" do
-    test_pid = self()
-
     pages =
       for n <- 1..50 do
         %{"key" => "Synthetic_#{n}", "title" => "Synthetic #{n}", "description" => "company"}
@@ -54,12 +31,12 @@ defmodule Portfolixir.Catalog.LogoLookup.WikipediaMalformedTest do
 
     answer = fn conn ->
       case conn.request_path do
-        @search_path -> json(conn, %{"pages" => pages})
-        _ -> json(conn, %{"title" => "no image"})
+        @search_path -> send_json(conn, %{"pages" => pages})
+        _ -> send_json(conn, %{"title" => "no image"})
       end
     end
 
-    assert :not_found = Wikipedia.search_logo("Synthetic", req: stub(test_pid, answer))
+    assert :not_found = Wikipedia.search_logo("Synthetic", req: recorded(answer))
 
     summaries = Enum.reject(requests(), fn {_host, path} -> path == @search_path end)
     assert length(summaries) <= 5
@@ -75,8 +52,6 @@ defmodule Portfolixir.Catalog.LogoLookup.WikipediaMalformedTest do
   # - Summary and Wikidata payloads whose fields have the wrong type yield
   #   not-found, never a raise.
   test "type-confused search candidates are skipped without raising" do
-    test_pid = self()
-
     pages = [
       "not a map",
       %{"title" => "Synthetic", "description" => %{"nested" => "company"}},
@@ -87,17 +62,15 @@ defmodule Portfolixir.Catalog.LogoLookup.WikipediaMalformedTest do
 
     answer = fn conn ->
       case conn.request_path do
-        @search_path -> json(conn, %{"pages" => pages})
-        _ -> json(conn, %{"title" => "no image"})
+        @search_path -> send_json(conn, %{"pages" => pages})
+        _ -> send_json(conn, %{"title" => "no image"})
       end
     end
 
-    assert :not_found = Wikipedia.search_logo("Synthetic", req: stub(test_pid, answer))
+    assert :not_found = Wikipedia.search_logo("Synthetic", req: recorded(answer))
   end
 
   test "type-confused summary and Wikidata payloads are not-found without raising" do
-    test_pid = self()
-
     entities = [
       ["not", "a", "map"],
       %{"Q1" => "not a map"},
@@ -116,12 +89,12 @@ defmodule Portfolixir.Catalog.LogoLookup.WikipediaMalformedTest do
     for entity <- entities do
       answer = fn conn ->
         case conn.host do
-          "en.wikipedia.org" -> json(conn, %{"wikibase_item" => "Q1", "thumbnail" => "x"})
-          "www.wikidata.org" -> json(conn, %{"entities" => entity})
+          "en.wikipedia.org" -> send_json(conn, %{"wikibase_item" => "Q1", "thumbnail" => "x"})
+          "www.wikidata.org" -> send_json(conn, %{"entities" => entity})
         end
       end
 
-      assert :not_found = Wikipedia.lookup("Synthetic", req: stub(test_pid, answer)),
+      assert :not_found = Wikipedia.lookup("Synthetic", req: recorded(answer)),
              inspect(entity)
     end
 
@@ -131,7 +104,7 @@ defmodule Portfolixir.Catalog.LogoLookup.WikipediaMalformedTest do
           %{"thumbnail" => %{"source" => 42}}
         ] do
       assert :not_found =
-               Wikipedia.lookup("Synthetic", req: stub(test_pid, &json(&1, summary))),
+               Wikipedia.lookup("Synthetic", req: recorded(&send_json(&1, summary))),
              inspect(summary)
     end
 
@@ -148,19 +121,17 @@ defmodule Portfolixir.Catalog.LogoLookup.WikipediaMalformedTest do
   #   value, never a raise.
   # - An exception anywhere in the lookup is {:error, :malformed_upstream}.
   test "the pipeline returns every failure as a value" do
-    test_pid = self()
-
     answer = fn conn ->
       case conn.host do
-        "en.wikipedia.org" -> json(conn, %{"wikibase_item" => "Q1"})
-        "www.wikidata.org" -> json(conn, %{"entities" => ["not", "a", "map"]})
+        "en.wikipedia.org" -> send_json(conn, %{"wikibase_item" => "Q1"})
+        "www.wikidata.org" -> send_json(conn, %{"entities" => ["not", "a", "map"]})
         _ -> Plug.Conn.send_resp(conn, 404, "")
       end
     end
 
     security = %Security{id: 1, provider: "manual", asset_class: "equity", name: "Synthetic Corp"}
 
-    result = LogoLookup.run(security, req: stub(test_pid, answer))
+    result = LogoLookup.run(security, req: recorded(answer))
     assert result == :skip or match?({:error, _}, result)
 
     # A request option the client refuses raises inside the adapter, before
@@ -212,7 +183,7 @@ defmodule Portfolixir.Catalog.LogoLookup.WikipediaMalformedTest do
     answer = fn conn ->
       case conn.host do
         "api.coingecko.com" ->
-          json(conn, %{"image" => %{"large" => "https://coingecko/synthetic.png"}})
+          send_json(conn, %{"image" => %{"large" => "https://coingecko/synthetic.png"}})
 
         _image_host ->
           conn |> Plug.Conn.put_resp_content_type("image/png") |> Plug.Conn.send_resp(200, @png)

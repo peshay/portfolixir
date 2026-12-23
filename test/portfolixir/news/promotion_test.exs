@@ -61,23 +61,14 @@ defmodule Portfolixir.News.PromotionTest do
             do: NewsFixtures.feed!(%{class: "issuer", security_id: security.id}),
             else: NewsFixtures.feed!(%{class: "aggregator"})
 
-        %Item{}
-        |> Item.changeset(
-          Map.merge(Stories.title_keys(title), %{
-            feed_id: feed.id,
-            class: feed.class,
-            security_id: security.id,
-            assignment: :assigned,
-            first_seen_at: DateTime.add(at, index, :second),
-            title: title,
-            canonical_url: link,
-            domain: domain,
-            tier: Sources.tier_for(domain, feed.class),
-            language: "en",
-            content_hash: :sha256 |> :crypto.hash(link) |> Base.encode16(case: :lower)
-          })
-        )
-        |> Repo.insert!()
+        NewsFixtures.stored_item!(feed, %{
+          title: title,
+          domain: domain,
+          canonical_url: link,
+          security_id: security.id,
+          assignment: :assigned,
+          first_seen_at: DateTime.add(at, index, :second)
+        })
       end)
 
     {:ok, _} = Stories.recluster({:security, security.id}, "en", DateTime.utc_now())
@@ -273,23 +264,14 @@ defmodule Portfolixir.News.PromotionTest do
       for {{domain, feed}, index} <- Enum.with_index(members) do
         link = "https://#{domain}/claimed-#{System.unique_integer([:positive])}"
 
-        %Item{}
-        |> Item.changeset(
-          Map.merge(Stories.title_keys(title), %{
-            feed_id: feed.id,
-            class: feed.class,
-            security_id: security.id,
-            assignment: :assigned,
-            first_seen_at: DateTime.add(at, index, :second),
-            title: title,
-            canonical_url: link,
-            domain: domain,
-            tier: Sources.tier_for(domain, feed.class),
-            language: "en",
-            content_hash: :sha256 |> :crypto.hash(link) |> Base.encode16(case: :lower)
-          })
-        )
-        |> Repo.insert!()
+        NewsFixtures.stored_item!(feed, %{
+          title: title,
+          domain: domain,
+          canonical_url: link,
+          security_id: security.id,
+          assignment: :assigned,
+          first_seen_at: DateTime.add(at, index, :second)
+        })
       end
 
     {:ok, _} = Stories.recluster({:security, security.id}, "en", DateTime.utc_now())

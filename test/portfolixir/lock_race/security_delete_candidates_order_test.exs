@@ -91,11 +91,6 @@ defmodule Portfolixir.LockRace.SecurityDeleteCandidatesOrderTest do
 
   defp delete(security), do: Catalog.delete_security(Actor.owner_ui(), security)
 
-  defp securities_lock?(%{source: "securities", query: query}) when is_binary(query),
-    do: query =~ "FOR UPDATE"
-
-  defp securities_lock?(_metadata), do: false
-
   # The item, assigned to `security` and in one of its stories.
   defp assigned_to!(item_id, security) do
     item = Repo.get!(Item, item_id)
@@ -133,7 +128,7 @@ defmodule Portfolixir.LockRace.SecurityDeleteCandidatesOrderTest do
       {merged, deleted} =
         LockRace.race!(
           db,
-          {fn -> merge(other, target) end, &securities_lock?/1},
+          {fn -> merge(other, target) end, LockRace.locks?("securities")},
           fn -> delete(doomed) end
         )
 
@@ -153,7 +148,7 @@ defmodule Portfolixir.LockRace.SecurityDeleteCandidatesOrderTest do
       {deleted, merged} =
         LockRace.race!(
           db,
-          {fn -> delete(doomed) end, &securities_lock?/1},
+          {fn -> delete(doomed) end, LockRace.locks?("securities")},
           fn -> merge(other, target) end
         )
 
@@ -170,7 +165,7 @@ defmodule Portfolixir.LockRace.SecurityDeleteCandidatesOrderTest do
       {deleted_second, deleted_first} =
         LockRace.race!(
           db,
-          {fn -> delete(second) end, &securities_lock?/1},
+          {fn -> delete(second) end, LockRace.locks?("securities")},
           fn -> delete(first) end
         )
 

@@ -7,6 +7,8 @@ defmodule Portfolixir.Net.PathSegmentTest do
   # every adapter then makes no request.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.StubPlug, only: [recorded: 1, requests: 0, send_as: 4, send_json: 2]
+
   alias Portfolixir.Catalog.LogoLookup.{CompaniesLogo, Wikipedia}
   alias Portfolixir.Catalog.QuoteSync.Yahoo
   alias Portfolixir.Catalog.Security
@@ -15,19 +17,8 @@ defmodule Portfolixir.Net.PathSegmentTest do
 
   @relative ["", ".", "..", "..."]
 
-  defp recording_stub(test_pid, answer \\ nil) do
-    [
-      plug: fn conn ->
-        send(test_pid, {:request, conn.host, conn.request_path})
-
-        if answer do
-          answer.(conn)
-        else
-          Plug.Conn.send_resp(conn, 404, "")
-        end
-      end
-    ]
-  end
+  # A host that knows no path.
+  defp refusing, do: recorded(&send_as(&1, "text/plain", "", 404))
 
   # User story:
   # As an operator whose tickers and coin ids come from imports, searches and
@@ -59,51 +50,39 @@ defmodule Portfolixir.Net.PathSegmentTest do
   #   file name, the adapter returns an error or not-found and no request
   #   reaches the provider with it.
   test "each adapter makes no request for a relative-path segment" do
-    test_pid = self()
-
     for value <- @relative -- [""] do
       assert {:error, :invalid_path_segment} =
                Yahoo.fetch(%Security{ticker_symbol: value, provider: "manual"},
-                 req: recording_stub(test_pid)
+                 req: refusing()
                )
 
       assert {:error, :invalid_path_segment} =
-               CoinGecko.fetch_image_url(value, req: recording_stub(test_pid))
+               CoinGecko.fetch_image_url(value, req: refusing())
 
       assert {:error, :invalid_path_segment} =
-               Wikipedia.lookup(value, req: recording_stub(test_pid))
+               Wikipedia.lookup(value, req: refusing())
 
-      refute_received {:request, _, _}, "a request was made for #{inspect(value)}"
+      assert requests() == [], "a request was made for #{inspect(value)}"
     end
 
     assert {:error, :invalid_path_segment} =
-             CoinGecko.fetch_image_url("", req: recording_stub(test_pid))
+             CoinGecko.fetch_image_url("", req: refusing())
 
-    refute_received {:request, _, _}
+    assert requests() == []
   end
 
   test "identifiers from a provider payload are refused the same way" do
-    test_pid = self()
-
     # A summary naming a dot-only Wikidata item: the item is never requested,
     # and the summary's own image is used instead.
-    summary = fn conn ->
-      conn
-      |> Plug.Conn.put_resp_content_type("application/json")
-      |> Plug.Conn.send_resp(
-        200,
-        Jason.encode!(%{
-          "wikibase_item" => "..",
-          "originalimage" => %{"source" => "https://upload.wikimedia.org/x.png"}
-        })
-      )
-    end
+    summary = %{
+      "wikibase_item" => "..",
+      "originalimage" => %{"source" => "https://upload.wikimedia.org/x.png"}
+    }
 
     assert {:ok, "https://upload.wikimedia.org/x.png"} =
-             Wikipedia.lookup("Synthetic", req: recording_stub(test_pid, summary))
+             Wikipedia.lookup("Synthetic", req: recorded(&send_json(&1, summary)))
 
-    assert_received {:request, "en.wikipedia.org", "/api/rest_v1/page/summary/Synthetic"}
-    refute_received {:request, _, _}
+    assert requests() == [{"en.wikipedia.org", "/api/rest_v1/page/summary/Synthetic"}]
 
     # A Wikidata entity naming a dot-only Commons file yields no Commons URL.
     answer = fn conn ->
@@ -124,17 +103,15 @@ defmodule Portfolixir.Net.PathSegmentTest do
             }
         end
 
-      conn
-      |> Plug.Conn.put_resp_content_type("application/json")
-      |> Plug.Conn.send_resp(200, Jason.encode!(body))
+      send_json(conn, body)
     end
 
-    assert :not_found = Wikipedia.lookup("Synthetic", req: recording_stub(test_pid, answer))
+    assert :not_found = Wikipedia.lookup("Synthetic", req: recorded(answer))
 
     # companieslogo slugs are built from letters and digits only, and still
     # pass through the helper: a name with no usable token makes no request.
-    assert :not_found = CompaniesLogo.fetch_image_url("...", req: recording_stub(test_pid))
-    refute_received {:request, "companieslogo.com", _}
+    assert :not_found = CompaniesLogo.fetch_image_url("...", req: refusing())
+    refute "companieslogo.com" in Enum.map(requests(), &elem(&1, 0))
   end
 
   # User story:

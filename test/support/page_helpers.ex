@@ -1,0 +1,109 @@
+defmodule PortfolixirWeb.PageHelpers do
+  @moduledoc """
+  Opens a page and reads what it shows.
+
+  A *source* is a LiveView, an `element/2`, an HTML string or parsed nodes.
+  """
+  import ExUnit.Assertions, only: [flunk: 1]
+  import Phoenix.ConnTest, only: [get: 2]
+  import Phoenix.LiveViewTest
+
+  alias Phoenix.LiveView.Channel
+  alias Phoenix.LiveViewTest.Element
+  alias Phoenix.LiveViewTest.View
+
+  @endpoint PortfolixirWeb.Endpoint
+
+  # How long all of a page's reads may take together; `settle/1` returns as
+  # soon as the last has landed, so this bounds a stuck page only.
+  @settle_timeout 30_000
+
+  @type source :: View.t() | Element.t() | String.t() | Floki.html_tree() | Floki.html_node()
+
+  @doc "Opens `path` and answers the LiveView once its reads have landed."
+  @spec open(Plug.Conn.t(), String.t()) :: View.t()
+  def open(conn, path) do
+    {:ok, view, _html} = live(conn, path)
+    settle(view)
+  end
+
+  @doc """
+  Waits until no read of `view` runs any more, also none that a landed read
+  started, and answers `view`.
+  """
+  @spec settle(View.t()) :: View.t()
+  def settle(view), do: settle(view, System.monotonic_time(:millisecond) + @settle_timeout)
+
+  defp settle(view, deadline) do
+    render_async(view, max(deadline - System.monotonic_time(:millisecond), 0))
+
+    case Channel.async_pids(view.pid) do
+      {:ok, []} -> view
+      {:ok, _running} -> settle(view, deadline)
+    end
+  end
+
+  @doc "The parsed nodes of `source`."
+  @spec document(source()) :: Floki.html_tree()
+  def document(%View{} = view), do: view |> render() |> Floki.parse_document!()
+  def document(%Element{} = element), do: element |> render() |> Floki.parse_fragment!()
+  def document(html) when is_binary(html), do: Floki.parse_document!(html)
+  def document(nodes), do: List.wrap(nodes)
+
+  @doc "The one node of `source` that matches `selector`; none or several fail the test."
+  @spec node!(source(), String.t()) :: Floki.html_node()
+  def node!(source, selector) do
+    case source |> document() |> Floki.find(selector) do
+      [node] -> node
+      nodes -> flunk("expected one node for #{selector}, got #{length(nodes)}")
+    end
+  end
+
+  @doc """
+  The text of `source`, or of its one node that matches `selector`, on one
+  line. Neighbouring elements stand a space apart; `sep: ""` joins them as
+  inline text reads. A no-break space stays one.
+  """
+  @spec text(source()) :: String.t()
+  @spec text(source(), String.t() | keyword()) :: String.t()
+  @spec text(source(), String.t(), keyword()) :: String.t()
+  def text(source), do: text(source, [])
+
+  def text(source, selector) when is_binary(selector), do: text(source, selector, [])
+
+  def text(source, opts) when is_list(opts) do
+    [sep: sep] = Keyword.validate!(opts, sep: " ")
+    source |> document() |> Floki.text(sep: sep) |> squish()
+  end
+
+  def text(source, selector, opts), do: source |> node!(selector) |> text(opts)
+
+  @doc "The text of every node of `source` that matches `selector`, read as `text/2` does."
+  @spec texts(source(), String.t(), keyword()) :: [String.t()]
+  def texts(source, selector, opts \\ []),
+    do: source |> document() |> Floki.find(selector) |> Enum.map(&text(&1, opts))
+
+  @doc "`text` with every run of white space but a no-break space folded to one space."
+  @spec squish(String.t()) :: String.t()
+  def squish(text), do: text |> String.split() |> Enum.join(" ")
+
+  @doc "The lines a `<br>` ends within the one node of `source` that matches `selector`."
+  @spec lines(source(), String.t()) :: [String.t()]
+  def lines(source, selector) do
+    source
+    |> node!(selector)
+    |> Floki.raw_html()
+    |> String.split(~r{<br\s*/?>})
+    |> Enum.map(&text(&1, sep: ""))
+  end
+
+  @doc "The value of `name` on the one node of `source` that matches `selector`, or `nil`."
+  @spec attribute(source(), String.t(), String.t()) :: String.t() | nil
+  def attribute(source, selector, name),
+    do: source |> node!(selector) |> Floki.attribute(name) |> List.first()
+
+  @doc "The classes of the one node of `source` that matches `selector`."
+  @spec classes(source(), String.t()) :: [String.t()]
+  def classes(source, selector),
+    do: source |> attribute(selector, "class") |> to_string() |> String.split()
+end

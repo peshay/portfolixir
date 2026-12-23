@@ -111,12 +111,6 @@ defmodule Portfolixir.LockRace.NewsReclusterAttackTest do
 
   defp recluster(scope), do: Stories.recluster(scope, "en", DateTime.utc_now())
 
-  # The securities' row locks (the merge's, the delete's).
-  defp securities_lock?(%{source: "securities", query: query}) when is_binary(query),
-    do: query =~ "FOR UPDATE"
-
-  defp securities_lock?(_metadata), do: false
-
   # The advisory lock of one scope and language (row 28's second lock): the
   # race pauses on this scope's, not on another's a run reaches first.
   defp scope_lock?({kind, id}) do
@@ -130,11 +124,6 @@ defmodule Portfolixir.LockRace.NewsReclusterAttackTest do
         false
     end
   end
-
-  defp items_write?(%{query: query}) when is_binary(query),
-    do: String.starts_with?(query, ~s(UPDATE "news_items"))
-
-  defp items_write?(_metadata), do: false
 
   defp category_delete?(%{query: query}) when is_binary(query),
     do: query =~ ~s(DELETE FROM "classification_categories")
@@ -207,7 +196,7 @@ defmodule Portfolixir.LockRace.NewsReclusterAttackTest do
       {merged, retained} =
         LockRace.race!(
           db,
-          {fn -> merge(source, target) end, &securities_lock?/1},
+          {fn -> merge(source, target) end, LockRace.locks?("securities")},
           fn -> Retention.run(DateTime.utc_now()) end
         )
 
@@ -330,7 +319,8 @@ defmodule Portfolixir.LockRace.NewsReclusterAttackTest do
       {deleted, merged} =
         LockRace.race!(
           db,
-          {fn -> Catalog.delete_security(Actor.owner_ui(), doomed) end, &items_write?/1},
+          {fn -> Catalog.delete_security(Actor.owner_ui(), doomed) end,
+           LockRace.updates?("news_items")},
           fn -> merge(other, target) end
         )
 
@@ -359,7 +349,7 @@ defmodule Portfolixir.LockRace.NewsReclusterAttackTest do
       {merged, assigned} =
         LockRace.race!(
           db,
-          {fn -> merge(source, target) end, &securities_lock?/1},
+          {fn -> merge(source, target) end, LockRace.locks?("securities")},
           fn -> News.assign_item(agent(), item.id, third.id) end
         )
 
@@ -378,7 +368,8 @@ defmodule Portfolixir.LockRace.NewsReclusterAttackTest do
       {deleted, reclustered} =
         LockRace.race!(
           db,
-          {fn -> Catalog.delete_security(Actor.owner_ui(), doomed) end, &securities_lock?/1},
+          {fn -> Catalog.delete_security(Actor.owner_ui(), doomed) end,
+           LockRace.locks?("securities")},
           fn -> recluster({:security, doomed.id}) end
         )
 

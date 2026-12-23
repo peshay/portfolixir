@@ -7,11 +7,10 @@ defmodule Portfolixir.Lifecycle.SecurityMergeHalvingTest do
   # preview. Every name and height is synthetic.
   use Portfolixir.DataCase, async: true
 
-  import Ecto.Query
+  import Portfolixir.DatabaseProbe, only: [entries_since: 1, journal_mark: 0]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
-  alias Portfolixir.Journal
   alias Portfolixir.Knowledge.Events
   alias Portfolixir.Lifecycle
 
@@ -48,11 +47,6 @@ defmodule Portfolixir.Lifecycle.SecurityMergeHalvingTest do
 
     event
   end
-
-  defp journal_mark, do: Repo.one(from(e in Journal.Entry, select: max(e.id))) || 0
-
-  defp entries_since(mark),
-    do: Repo.all(from(e in Journal.Entry, where: e.id > ^mark, order_by: e.id))
 
   defp merge!(source, target) do
     {:ok, preview} = Lifecycle.preview_security_merge(source.id, target.id)

@@ -8,7 +8,18 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
 
   import Phoenix.LiveViewTest
 
-  import Portfolixir.WorldFixtures, only: [base_world: 0, create_security!: 1]
+  import Portfolixir.WorldFixtures,
+    only: [
+      assign!: 2,
+      base_world: 0,
+      category!: 2,
+      create_security!: 1,
+      put_targets!: 2,
+      put_targets!: 3,
+      tree!: 1
+    ]
+
+  import PortfolixirWeb.PageHelpers, only: [open: 2, text: 3]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
@@ -17,38 +28,15 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
 
   setup do
     world = base_world()
-    owner = Actor.owner_ui()
+    tree = tree!("Strategy")
+    [equity, bonds] = for name <- ["Equity", "Bonds"], do: category!(tree, name)
+    put_targets!(world, [{equity, "0.6"}, {bonds, "0.4"}])
 
-    {:ok, tree} = Classifications.create_classification(owner, %{name: "Strategy"})
-
-    [equity, bonds] =
-      for name <- ["Equity", "Bonds"] do
-        {:ok, category} =
-          Classifications.create_category(owner, %{classification_id: tree.id, name: name})
-
-        category
-      end
-
-    ctx = Map.merge(world, %{tree: tree, equity: equity, bonds: bonds})
-
-    store!(ctx, [
-      %{category_id: equity.id, target_weight: "0.6"},
-      %{category_id: bonds.id, target_weight: "0.4"}
-    ])
-
-    ctx
+    Map.merge(world, %{tree: tree, equity: equity, bonds: bonds})
   end
 
-  defp open(conn, tree, query \\ "") do
-    {:ok, view, _html} = live(conn, "/classifications/#{tree.id}#{query}")
-    render_async(view)
-    view
-  end
-
-  defp store!(ctx, entries, opts \\ []) do
-    {:ok, _} = Targets.set_targets(Actor.owner_ui(), ctx.portfolio.id, ctx.tree.id, entries, opts)
-    :ok
-  end
+  defp open_tree(conn, tree, query \\ ""),
+    do: open(conn, "/classifications/#{tree.id}#{query}")
 
   defp stored_weights(ctx) do
     ctx.portfolio.id
@@ -56,13 +44,9 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
     |> Map.new(&{&1.category_id, Decimal.to_string(Decimal.normalize(&1.target_weight))})
   end
 
-  defp sum_cell(view), do: view |> element("[data-role='soll-sum']") |> render() |> text()
+  defp sum_cell(view), do: text(view, "[data-role='soll-sum']", sep: "")
 
-  defp remainder(view),
-    do: view |> element("[data-role='soll-remainder']") |> render() |> text()
-
-  defp text(html),
-    do: html |> Floki.parse_fragment!() |> Floki.text() |> String.split() |> Enum.join(" ")
+  defp remainder(view), do: text(view, "[data-role='soll-remainder']", sep: "")
 
   defp delete_category!(view, category) do
     view
@@ -102,7 +86,7 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
   #   longer once it is unassigned.
   test "a targeted category deleted on the page leaves the plan's sum",
        %{conn: conn} = ctx do
-    view = open(conn, ctx.tree)
+    view = open_tree(conn, ctx.tree)
     assert sum_cell(view) =~ "100%"
     assert has_element?(view, "[data-role='soll-sum'] .soll-ok")
 
@@ -116,7 +100,7 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
 
   test "a weight typed for a category just created counts in the sum",
        %{conn: conn} = ctx do
-    view = open(conn, ctx.tree)
+    view = open_tree(conn, ctx.tree)
     gold = create_category!(view, ctx, "Gold")
     assert sum_cell(view) =~ "100%"
 
@@ -141,7 +125,7 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
 
   test "a category moved under another parent is summed where it now sits",
        %{conn: conn} = ctx do
-    view = open(conn, ctx.tree)
+    view = open_tree(conn, ctx.tree)
     assert sum_cell(view) =~ "100%"
 
     render_hook(view, "update_category", %{
@@ -152,14 +136,13 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
     assert sum_cell(view) == "60%"
     assert remainder(view) == "40%"
 
-    assert view |> element("[data-role='soll-child-hint']") |> render() |> text() ==
-             "children Σ 40%"
+    assert text(view, "[data-role='soll-child-hint']", sep: "") == "children Σ 40%"
   end
 
   test "a security assigned on the page is offered as a position row",
        %{conn: conn} = ctx do
     timber = create_security!(name: "Timber AG", ticker: "TIM")
-    view = open(conn, ctx.tree)
+    view = open_tree(conn, ctx.tree)
     refute has_element?(view, "#soll-positions-toggle-#{ctx.equity.id}")
 
     render_hook(view, "assign_security", %{
@@ -200,7 +183,7 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
   test "what is typed and not saved is kept where its row still exists",
        %{conn: conn} = ctx do
     timber = create_security!(name: "Timber AG", ticker: "TIM")
-    view = open(conn, ctx.tree)
+    view = open_tree(conn, ctx.tree)
 
     type!(view, %{"#{ctx.equity.id}" => "50", "#{ctx.bonds.id}" => ""})
     assert sum_cell(view) == "50%"
@@ -246,10 +229,9 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
        %{conn: conn} = ctx do
     timber = create_security!(name: "Timber AG", ticker: "TIM")
 
-    {:ok, _} =
-      Classifications.assign_security(Actor.owner_ui(), timber.id, ctx.tree.id, ctx.bonds.id)
+    assign!(timber, ctx.bonds)
 
-    view = open(conn, ctx.tree)
+    view = open_tree(conn, ctx.tree)
 
     typed = %{"positions" => %{"#{ctx.bonds.id}" => %{"#{timber.id}" => "15"}}}
     view |> form("#soll-plan-form") |> render_change(typed)
@@ -279,27 +261,17 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
   end
 
   test "a pending copy stays pending across an edit of the tree", %{conn: conn} = ctx do
-    owner = Actor.owner_ui()
-    {:ok, named} = Buckets.create_view(owner, %{name: "Stocks"})
-
-    {:ok, timber} =
-      Classifications.create_category(owner, %{classification_id: ctx.tree.id, name: "Timber"})
+    {:ok, named} = Buckets.create_view(Actor.owner_ui(), %{name: "Stocks"})
+    timber = category!(ctx.tree, "Timber")
 
     # This view's plan holds a row the source ("Everything": Equity 60 %,
     # Bonds 40 %) does not, so the copy removes one stored row.
-    store!(
-      ctx,
-      [
-        %{category_id: ctx.bonds.id, target_weight: "0.3"},
-        %{category_id: timber.id, target_weight: "0.1"}
-      ],
-      view: named.id
-    )
+    put_targets!(ctx, [{ctx.bonds, "0.3"}, {timber, "0.1"}], view: named.id)
 
-    view = open(conn, ctx.tree, "?view=#{named.id}")
+    view = open_tree(conn, ctx.tree, "?view=#{named.id}")
     view |> element("#soll-copy-form") |> render_change(%{"copy_from" => "total"})
 
-    note = fn -> view |> element("[data-role='soll-copy-preview']") |> render() |> text() end
+    note = fn -> text(view, "[data-role='soll-copy-preview']", sep: "") end
     assert note.() == "Saving replaces this plan with the copy: 1 stored row is removed."
     assert sum_cell(view) =~ "100%"
 
@@ -333,10 +305,10 @@ defmodule PortfolixirWeb.ClassificationsPlanFollowsTreeTest do
 
   test "an editor nobody typed in shows what is stored after the edit",
        %{conn: conn} = ctx do
-    view = open(conn, ctx.tree)
+    view = open_tree(conn, ctx.tree)
 
     # Another writer changes the plan while the page is open.
-    store!(ctx, [%{category_id: ctx.equity.id, target_weight: "0.3"}])
+    put_targets!(ctx, [{ctx.equity, "0.3"}])
 
     create_category!(view, ctx, "Gold")
 

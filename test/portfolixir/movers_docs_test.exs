@@ -1,6 +1,8 @@
 defmodule Portfolixir.MoversDocsTest do
   use ExUnit.Case, async: true
 
+  alias Portfolixir.DocsHandbook
+
   # User story (Sprint 30 T2; FR-59, ADR-0061 §9; the coverage rule):
   # As the agent that reads the API reference, or the operator who reads it
   # in German,
@@ -21,16 +23,6 @@ defmodule Portfolixir.MoversDocsTest do
   #   422 naming it); and that the answer is data, never advice.
   # - Both name portfolixir.views.movers, its id, and that it is a read in
   #   every profile.
-
-  defp normalized(path), do: path |> File.read!() |> String.replace(~r/\s+/, " ")
-
-  defp section(path, from, to) do
-    text = normalized(path)
-    assert text =~ from, "#{path} has no #{from}"
-    [_, rest] = String.split(text, from, parts: 2)
-    [body | _] = String.split(rest, to, parts: 2)
-    body
-  end
 
   @shared [
     "GET /api/v1/views/:view_id/movers",
@@ -70,14 +62,14 @@ defmodule Portfolixir.MoversDocsTest do
 
   test "the API references describe the tops and flops, in English and German" do
     en =
-      section(
+      DocsHandbook.section!(
         "docs/integration/api-and-mcp.md",
         "### Tops and flops per calendar window (ADR-0061)",
         "### The position dossier"
       )
 
     de =
-      section(
+      DocsHandbook.section!(
         "docs/de/integration/api-and-mcp.md",
         "### Tops und Flops je Kalenderfenster (ADR-0061)",
         "### Das Positionsdossier"

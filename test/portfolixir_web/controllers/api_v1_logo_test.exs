@@ -5,44 +5,14 @@ defmodule PortfolixirWeb.ApiV1LogoTest do
   # re-discovery, so logo coverage can be managed without shell access.
   use PortfolixirWeb.ConnCase
 
+  import Portfolixir.LogoFixtures, only: [png: 0, stub_logo_lookup!: 1]
+  import Portfolixir.StubPlug, only: [recorded: 1, send_as: 3]
+  import PortfolixirWeb.ConnCase, only: [api_conn: 1]
+
   alias Portfolixir.Catalog
 
-  @auth {"authorization", "Bearer test-api-token"}
-
-  # 1x1 PNG
-  @png <<137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8,
-         6, 0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 13, 73, 68, 65, 84, 120, 156, 99, 250, 207, 0, 0,
-         0, 3, 0, 1, 5, 12, 60, 192, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130>>
-
-  defp api_conn(conn) do
-    conn
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("content-type", "application/json")
-    |> put_req_header(elem(@auth, 0), elem(@auth, 1))
-  end
-
-  defp png_stub do
-    [
-      plug: fn conn ->
-        conn
-        |> Plug.Conn.put_resp_content_type("image/png")
-        |> Plug.Conn.send_resp(200, @png)
-      end
-    ]
-  end
-
   setup do
-    prior = Application.get_env(:portfolixir, :logo_discovery_opts, [])
-
-    tmp =
-      Path.join(System.tmp_dir!(), "portfolixir-logo-api-#{System.unique_integer([:positive])}")
-
-    Application.put_env(:portfolixir, :logo_discovery_opts, req: png_stub(), storage_dir: tmp)
-
-    on_exit(fn ->
-      Application.put_env(:portfolixir, :logo_discovery_opts, prior)
-      File.rm_rf(tmp)
-    end)
+    stub_logo_lookup!(recorded(&send_as(&1, "image/png", png())))
 
     {:ok, security} =
       Catalog.create_security(Portfolixir.Actor.owner_ui(), %{
@@ -159,7 +129,7 @@ defmodule PortfolixirWeb.ApiV1LogoTest do
     with_path.(manual, %{"logo_source" => "manual", "logo_locked" => true})
     with_path.(create.("Discovered AG"), %{"logo_source" => "wikipedia"})
     present = with_path.(create.("Present AG"), %{"logo_source" => "wikipedia"})
-    File.write!(Path.join(tmp, "#{present.id}.png"), @png)
+    File.write!(Path.join(tmp, "#{present.id}.png"), png())
     {:ok, _} = Catalog.put_logo_attributes(create.("Chosen AG"), %{"logo_locked" => true})
 
     assert {:ok, %{marked: 2}} = Catalog.LogoStore.reconcile_missing_files(storage_dir: tmp)

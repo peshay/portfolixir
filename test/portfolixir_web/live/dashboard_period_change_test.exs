@@ -40,8 +40,6 @@ defmodule PortfolixirWeb.DashboardPeriodChangeTest do
     world
   end
 
-  defp german(conn), do: put_preference_cookie(conn, "portfolixir_locale", "de")
-
   defp text(nodes),
     do: nodes |> Floki.text(sep: " ") |> String.replace(~r/\s+/, " ") |> String.trim()
 

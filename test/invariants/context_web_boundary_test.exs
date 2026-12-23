@@ -1,6 +1,8 @@
 defmodule Portfolixir.Invariants.ContextWebBoundaryTest do
   use ExUnit.Case, async: true
 
+  alias Portfolixir.LibSource
+
   # User story:
   # As the owner who reviews decisions rather than diffs,
   # I want a meta-test that fails when a module under lib/portfolixir/
@@ -71,7 +73,7 @@ defmodule Portfolixir.Invariants.ContextWebBoundaryTest do
 
   defp references do
     for path <- @context_sources,
-        module <- web_aliases(File.read!(path)),
+        module <- web_aliases(LibSource.read!(path)),
         uniq: true,
         do: {path, module}
   end
@@ -79,7 +81,7 @@ defmodule Portfolixir.Invariants.ContextWebBoundaryTest do
   defp web_aliases(source) do
     {_ast, acc} =
       source
-      |> Code.string_to_quoted!()
+      |> LibSource.parse!()
       |> Macro.prewalk([], fn
         {:__aliases__, _meta, [:PortfolixirWeb | _rest] = segments} = node, acc ->
           {node, [Module.concat(segments) | acc]}

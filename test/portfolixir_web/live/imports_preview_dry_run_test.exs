@@ -12,12 +12,13 @@ defmodule PortfolixirWeb.ImportsPreviewDryRunTest do
   use PortfolixirWeb.ConnCase, async: false
 
   import Phoenix.LiveViewTest
+  import Portfolixir.PPExport, only: [deposit: 3, isin: 2, json: 1, purchase: 4]
+  import PortfolixirWeb.ImportsPage, only: [hold_refine!: 0, mapping_row: 2, upload: 3]
+  import PortfolixirWeb.PageHelpers, only: [open: 2, text: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.IdentifierAliases
-  alias Portfolixir.Catalog.Isin
-  alias Portfolixir.Imports.Mapping
   alias Portfolixir.Imports.PreviewStore
   alias Portfolixir.Lifecycle.AccountNames
   alias Portfolixir.Portfolios
@@ -58,17 +59,14 @@ defmodule PortfolixirWeb.ImportsPreviewDryRunTest do
     {:ok, view, _html} = live(conn, "/imports")
     _mount = drain_queries()
 
-    upload!(view, file(3, 2, "XS", 10))
+    upload(view, "synthetic.json", export(3, 2, 10))
     on_upload = drain_queries() |> summarize()
 
     assert PreviewStore.get(PreviewStore.key_for(@session_token)) != nil
 
-    assert view
-           |> element("#mapping-cash-#{row_key("Synthetic Cash")} [data-role='mapping-count']")
-           |> render() =~ "5 bookings new"
+    assert text(view, booking_count()) == "5 bookings new"
 
-    {:ok, remounted, _html} = live(conn, "/imports")
-    render_async(remounted)
+    open(conn, "/imports")
     on_remount = drain_queries() |> summarize()
 
     secure = %{
@@ -94,77 +92,41 @@ defmodule PortfolixirWeb.ImportsPreviewDryRunTest do
   #   preview starts no dry run, and shows the refined counts.
   test "a remount of an answered preview runs no dry run again", %{conn: conn} do
     {:ok, view, _html} = live(conn, "/imports")
-    upload!(view, file(3, 2, "XS", 20))
+    upload(view, "synthetic.json", export(3, 2, 20))
 
-    Application.put_env(:portfolixir, :imports_refine_gate, self())
-    on_exit(fn -> Application.delete_env(:portfolixir, :imports_refine_gate) end)
+    hold_refine!()
 
     {:ok, remounted, _html} = live(conn, "/imports")
     refute_receive {:imports_refine_gate, _task}, 500
 
-    assert remounted
-           |> element("#mapping-cash-#{row_key("Synthetic Cash")} [data-role='mapping-count']")
-           |> render() =~ "5 bookings new"
+    assert text(remounted, booking_count()) == "5 bookings new"
   end
 
-  defp row_key(name), do: Mapping.row_key("cash", name)
-
-  defp upload!(view, rows) do
-    file_input(view, "#pp-import-form", :pp_file, [
-      %{
-        name: "synthetic.json",
-        content: Jason.encode!(%{"version" => 1, "transactions" => rows}),
-        type: "application/json",
-        last_modified: 1_700_000_000_000
-      }
-    ])
-    |> render_upload("synthetic.json")
-
-    render_async(view)
-  end
-
-  # --- files ---------------------------------------------------------------------
-
-  # A synthetic ISIN with a valid check digit.
-  defp isin(prefix, n) do
-    base = prefix <> String.pad_leading(Integer.to_string(n), 9, "0")
-    Enum.find_value(0..9, fn d -> if Isin.valid?(base <> "#{d}"), do: base <> "#{d}" end)
-  end
-
-  defp num(digits), do: Jason.Fragment.new(digits)
+  defp booking_count, do: mapping_row("cash", "Synthetic Cash") <> " [data-role='mapping-count']"
 
   # `buys` purchases, each of its own new security, then `deposits` deposits.
-  defp file(buys, deposits, prefix, offset) do
+  defp export(buys, deposits, offset) do
     purchases =
-      for n <- 1..buys//1 do
-        %{
-          "type" => "PURCHASE",
-          "account" => "Synthetic Cash",
-          "portfolio" => "Synthetic Depot",
-          "date" => Date.to_iso8601(Date.add(~D[2015-01-05], n)),
-          "currency" => "EUR",
-          "amount" => num("#{100 + n}.25"),
-          "shares" => num("1"),
-          "security" => %{
+      for n <- 1..buys do
+        purchase(
+          {"Synthetic Depot", "Synthetic Cash"},
+          %{
             "name" => "Synthetic Fund #{offset + n}",
-            "isin" => isin(prefix, offset + n),
+            "isin" => isin("XS", offset + n),
             "currency" => "EUR"
-          }
-        }
+          },
+          {"1", "#{100 + n}.25"},
+          Date.to_iso8601(Date.add(~D[2015-01-05], n))
+        )
       end
 
     deposits =
-      for n <- 1..deposits//1 do
-        %{
-          "type" => "DEPOSIT",
-          "account" => "Synthetic Cash",
-          "date" => Date.to_iso8601(Date.add(~D[2000-01-03], offset + n)),
-          "currency" => "EUR",
-          "amount" => num("#{offset + n}.01")
-        }
+      for n <- 1..deposits do
+        date = Date.to_iso8601(Date.add(~D[2000-01-03], offset + n))
+        deposit("Synthetic Cash", "#{offset + n}.01", date)
       end
 
-    purchases ++ deposits
+    json(purchases ++ deposits)
   end
 
   # --- observing queries -----------------------------------------------------------

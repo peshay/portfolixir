@@ -4,6 +4,7 @@ defmodule Portfolixir.Invariants.ScopeB6IntakeFormatsTest do
   import Phoenix.LiveViewTest
 
   alias Portfolixir.Imports
+  alias Portfolixir.LibSource
 
   # NFR-9 backstop B6 (Sprint 16 Lane N, #885). The gate it backs, as
   # registered in scope_b7_gate_registry_test.exs:
@@ -180,7 +181,7 @@ defmodule Portfolixir.Invariants.ScopeB6IntakeFormatsTest do
 
   describe "the intake surface" do
     test "every LiveView upload accepts only CSV and JSON, or only the logo's image formats" do
-      uploads = Enum.flat_map(web_sources(), &upload_accepts(File.read!(&1), &1))
+      uploads = Enum.flat_map(web_sources(), &upload_accepts(LibSource.read!(&1), &1))
 
       assert uploads != [], "the upload scan found no allow_upload call"
 
@@ -192,12 +193,12 @@ defmodule Portfolixir.Invariants.ScopeB6IntakeFormatsTest do
     end
 
     test "no raw multipart upload, no XML body parser, no XML or workspace decoder" do
-      offenders = Enum.flat_map(lib_sources(), &intake_violations(File.read!(&1), &1))
+      offenders = Enum.flat_map(lib_sources(), &intake_violations(LibSource.read!(&1), &1))
 
       assert offenders == [],
              "An XML or workspace intake path (NFR-9 B6):\n" <> Enum.join(offenders, "\n")
 
-      parsers = endpoint_parsers(File.read!("lib/portfolixir_web/endpoint.ex"))
+      parsers = endpoint_parsers(LibSource.read!("lib/portfolixir_web/endpoint.ex"))
 
       assert parsers != [], "the endpoint scan found no Plug.Parsers"
       assert parsers -- @allowed_parsers == [], "unexpected body parsers: #{inspect(parsers)}"
@@ -364,7 +365,7 @@ defmodule Portfolixir.Invariants.ScopeB6IntakeFormatsTest do
   defp upload_accepts(source, path) do
     {_ast, found} =
       source
-      |> Code.string_to_quoted!()
+      |> LibSource.parse!()
       |> Macro.prewalk([], fn
         {:allow_upload, meta, args} = node, acc when is_list(args) and args != [] ->
           {node, acc ++ [upload_entry(path, meta, args)]}
@@ -405,7 +406,7 @@ defmodule Portfolixir.Invariants.ScopeB6IntakeFormatsTest do
   defp intake_violations(source, path) do
     {_ast, found} =
       source
-      |> Code.string_to_quoted!()
+      |> LibSource.parse!()
       |> Macro.prewalk([], fn node, acc -> {node, acc ++ intake_hit(node, path)} end)
 
     found
@@ -451,7 +452,7 @@ defmodule Portfolixir.Invariants.ScopeB6IntakeFormatsTest do
   defp endpoint_parsers(source) do
     {_ast, found} =
       source
-      |> Code.string_to_quoted!()
+      |> LibSource.parse!()
       |> Macro.prewalk([], fn
         {:plug, _, [{:__aliases__, _, [:Plug, :Parsers]}, opts]} = node, acc ->
           {node, acc ++ Enum.map(Keyword.get(opts, :parsers, []), &parser_name/1)}

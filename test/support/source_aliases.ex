@@ -24,6 +24,8 @@ defmodule Portfolixir.SourceAliases do
   string turned into an atom) is beyond a reading of the source.
   """
 
+  alias Portfolixir.LibSource
+
   @type path :: [atom()]
 
   @doc "Every module path `source` names, in source order, without repeats."
@@ -31,7 +33,7 @@ defmodule Portfolixir.SourceAliases do
   def references(source) do
     {_ast, {_names, found}} =
       source
-      |> Code.string_to_quoted!()
+      |> LibSource.parse!()
       |> Macro.prewalk({%{}, []}, &read/2)
 
     found |> Enum.reverse() |> Enum.uniq()

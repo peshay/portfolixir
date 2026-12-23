@@ -8,6 +8,8 @@ defmodule Portfolixir.Invariants.ClockTodayTest do
   # of the code, AST-based, so a mention in a doc string never counts.
   use ExUnit.Case, async: true
 
+  alias Portfolixir.LibSource
+
   # The one place UTC is the right day: the "changed since" presets are
   # compared with UTC timestamps, and an ISO date there means the start of
   # that UTC day (the API's `since=` contract).
@@ -27,7 +29,7 @@ defmodule Portfolixir.Invariants.ClockTodayTest do
     offenders =
       for path <- Path.wildcard("lib/**/*.ex"),
           path not in @allowed,
-          line <- utc_today_calls(File.read!(path)) do
+          line <- utc_today_calls(LibSource.read!(path)) do
         "#{path}:#{line}"
       end
 
@@ -36,7 +38,7 @@ defmodule Portfolixir.Invariants.ClockTodayTest do
              Enum.join(offenders, "\n")
 
     for path <- @allowed do
-      assert utc_today_calls(File.read!(path)) != [],
+      assert utc_today_calls(LibSource.read!(path)) != [],
              "#{path} no longer calls Date.utc_today/0; remove it from the allow-list"
     end
   end
@@ -55,7 +57,7 @@ defmodule Portfolixir.Invariants.ClockTodayTest do
   defp utc_today_calls(source) do
     {_ast, lines} =
       source
-      |> Code.string_to_quoted!(columns: false)
+      |> LibSource.parse!()
       |> Macro.prewalk([], fn
         {{:., _, [{:__aliases__, _, [:Date]}, :utc_today]}, meta, _args} = node, acc ->
           {node, [meta[:line] | acc]}

@@ -12,28 +12,11 @@ defmodule Portfolixir.Fx.HistoryGapsTest do
   use Portfolixir.DataCase, async: false
 
   import Portfolixir.WorldFixtures,
-    only: [base_world: 1, create_security!: 1, cross_trade!: 3, deposit!: 4]
+    only: [base_world: 1, create_security!: 1, cross_trade!: 3, deposit!: 4, put_rate!: 3]
 
-  alias Portfolixir.Fx
   alias Portfolixir.Fx.HistoryGaps
   alias Portfolixir.Imports
   alias Portfolixir.Ledger
-
-  # The rows' days are this module's own: rates are unique per (base,
-  # quote, date), and another async module storing the same day would make
-  # this one wait on its uncommitted row (#1018).
-  defp rate!(quote_currency, date, rate) do
-    {:ok, _} =
-      Fx.upsert_many([
-        %{
-          base_currency: "EUR",
-          quote_currency: quote_currency,
-          date: date,
-          rate: rate,
-          source: "ecb"
-        }
-      ])
-  end
 
   # User story (#1120, D-5):
   # As an operator who imported years of history in a foreign currency,
@@ -60,14 +43,14 @@ defmodule Portfolixir.Fx.HistoryGapsTest do
       world = base_world(cash_currency: "USD", cash_name: "Broker USD")
       deposit!(world, "500", ~D[2021-03-15], currency: "USD")
       deposit!(world, "700", ~D[2021-06-01], currency: "USD")
-      rate!("USD", ~D[2021-05-17], "1.25")
+      put_rate!("USD", ~D[2021-05-17], "1.25")
 
       assert HistoryGaps.open() == %{"USD" => ~D[2021-03-15]}
     end
 
     test "a booking on or after the earliest stored rate names nothing" do
       world = base_world(cash_currency: "USD", cash_name: "Broker USD")
-      rate!("USD", ~D[2021-05-17], "1.25")
+      put_rate!("USD", ~D[2021-05-17], "1.25")
       deposit!(world, "500", ~D[2021-05-17], currency: "USD")
       deposit!(world, "700", ~D[2021-06-01], currency: "USD")
 
@@ -80,14 +63,14 @@ defmodule Portfolixir.Fx.HistoryGapsTest do
 
       assert HistoryGaps.open() == %{}
 
-      rate!("USD", ~D[2021-05-17], "1.25")
+      put_rate!("USD", ~D[2021-05-17], "1.25")
       assert HistoryGaps.open() == %{}
     end
 
     test "a currency with no stored rate at all is named" do
       world = base_world(cash_currency: "TWD", cash_name: "Konto TWD")
       deposit!(world, "9000", ~D[2021-04-01], currency: "TWD")
-      rate!("USD", ~D[2021-01-04], "1.25")
+      put_rate!("USD", ~D[2021-01-04], "1.25")
 
       assert HistoryGaps.open() == %{"TWD" => ~D[2021-04-01]}
     end
@@ -122,9 +105,9 @@ defmodule Portfolixir.Fx.HistoryGapsTest do
       dollar = base_world(name: "Dollar", currency: "USD", cash_currency: "EUR")
       deposit!(dollar, "100", ~D[2021-02-10], currency: "EUR")
 
-      rate!("CHF", ~D[2021-05-17], "0.8")
-      rate!("GBP", ~D[2021-05-17], "0.8")
-      rate!("USD", ~D[2021-05-17], "1.25")
+      put_rate!("CHF", ~D[2021-05-17], "0.8")
+      put_rate!("GBP", ~D[2021-05-17], "0.8")
+      put_rate!("USD", ~D[2021-05-17], "1.25")
 
       assert HistoryGaps.open() == %{
                "CHF" => ~D[2021-02-08],
@@ -139,8 +122,8 @@ defmodule Portfolixir.Fx.HistoryGapsTest do
     # price. The position is still valued in dollars from its first day, so
     # the security's currency counts too; a GBX security's as GBP.
     test "a dollar share bought from a euro account, as the import books it, names USD" do
-      rate!("USD", ~D[2021-05-17], "1.25")
-      rate!("GBP", ~D[2021-05-17], "0.8")
+      put_rate!("USD", ~D[2021-05-17], "1.25")
+      put_rate!("GBP", ~D[2021-05-17], "0.8")
 
       body = """
       {

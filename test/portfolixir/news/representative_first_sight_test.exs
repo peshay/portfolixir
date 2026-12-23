@@ -10,7 +10,6 @@ defmodule Portfolixir.News.RepresentativeFirstSightTest do
   import Portfolixir.NewsFixtures
 
   alias Portfolixir.Actor
-  alias Portfolixir.Catalog
   alias Portfolixir.Clock
   alias Portfolixir.News.Cluster
   alias Portfolixir.News.Ingest
@@ -80,16 +79,6 @@ defmodule Portfolixir.News.RepresentativeFirstSightTest do
       same_claim = item(:c, :secondary, 4, 6)
       assert representative([earlier_claim, same_claim]) == :b
     end
-  end
-
-  defp watched!(name, token) do
-    {:ok, security} =
-      Catalog.update_security(Actor.owner_ui(), security!(name), %{
-        news_watch: true,
-        news_aliases: [%{token: token, context: [], case: "insensitive"}]
-      })
-
-    security
   end
 
   defp aggregated(title, link, published, source) do

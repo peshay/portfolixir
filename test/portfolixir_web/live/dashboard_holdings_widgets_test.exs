@@ -10,39 +10,16 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
   use PortfolixirWeb.ConnCase, async: true, group: :dashboards
 
   import Phoenix.LiveViewTest
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
   import Portfolixir.WorldFixtures
+  import PortfolixirWeb.ConnCase, only: [api_data: 1]
+  import PortfolixirWeb.PageHelpers, only: [text: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Clock
   alias Portfolixir.Dashboards
   alias PortfolixirWeb.Format
-
-  defp api(path) do
-    build_conn()
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("authorization", "Bearer test-api-token")
-    |> get(path)
-    |> json_response(200)
-    |> Map.fetch!("data")
-  end
-
-  defp text(nodes),
-    do: nodes |> Floki.text(sep: " ") |> String.replace(~r/\s+/, " ") |> String.trim()
-
-  defp dashboard!(items) do
-    layout =
-      items
-      |> Enum.with_index()
-      |> Enum.map(fn {{kind, size}, index} ->
-        %{"kind" => kind, "size" => size, "col" => 1, "row" => 1 + index * 4}
-      end)
-
-    {:ok, dashboard} =
-      Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => "Bestände", "layout" => layout})
-
-    dashboard
-  end
 
   defp rendered(conn, path) do
     {:ok, view, _html} = live(conn, path)
@@ -81,8 +58,8 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     test "draws each cash account's balance as Wealth and the valuation read do",
          %{conn: conn} do
       seed()
-      dashboard!([{"cash_accounts", "row"}, {"cash_accounts", "S"}])
-      valuation = api("/api/v1/valuation")
+      dashboard!("Bestände", stacked([{"cash_accounts", "row"}, {"cash_accounts", "S"}]))
+      valuation = api_data("/api/v1/valuation")
       doc = rendered(conn, "/")
 
       rows =
@@ -160,8 +137,8 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     test "at S the cash figure states its true basis and counts the accounts it sums",
          %{conn: conn} do
       reserve_seed()
-      dashboard!([{"cash_accounts", "S"}])
-      valuation = api("/api/v1/valuation")
+      dashboard!("Bestände", stacked([{"cash_accounts", "S"}]))
+      valuation = api_data("/api/v1/valuation")
       assert Decimal.equal?(Decimal.new(valuation["total_cash"]), 6000)
       assert Decimal.equal?(Decimal.new(valuation["counting_cash"]), 1000)
       summed = Enum.count(valuation["cash_balances"], & &1["valued"])
@@ -191,7 +168,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     #   beside its balance; the rows of valued accounts do not.
     test "the one form marks an account without an exchange rate", %{conn: conn} do
       %{dollars: dollars} = reserve_seed()
-      dashboard!([{"cash_accounts", "row"}])
+      dashboard!("Bestände", stacked([{"cash_accounts", "row"}]))
       widget = Floki.find(rendered(conn, "/"), "#dashboard-cash-accounts")
       assert Floki.find(widget, "[data-form='compact']") == []
       rows = Floki.find(widget, "table[data-rows] [data-role='cash-account']")
@@ -232,9 +209,9 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     test "draws the totals, the returns and a bridge that adds up, as the API answers",
          %{conn: conn} do
       seed()
-      dashboard!([{"wealth_key_figures", "row"}])
-      valuation = api("/api/v1/valuation")
-      perf = api("/api/v1/performance?period=1y")
+      dashboard!("Bestände", stacked([{"wealth_key_figures", "row"}]))
+      valuation = api_data("/api/v1/valuation")
+      perf = api_data("/api/v1/performance?period=1y")
       doc = rendered(conn, "/")
       widget = Floki.find(doc, "#dashboard-wealth-key-figures [data-form='wide']")
       at = fn role -> widget |> Floki.find("[data-role='#{role}']") |> text() end
@@ -298,7 +275,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
       %{security: security} = seed()
       today = Clock.today()
       put_quotes!(security, [{Date.add(today, -100), "105"}])
-      dashboard!([{"wealth_key_figures", "row"}, {"performance", "row"}])
+      dashboard!("Bestände", stacked([{"wealth_key_figures", "row"}, {"performance", "row"}]))
 
       {:ok, own} =
         Portfolixir.Periods.create_saved(Actor.owner_ui(), %{
@@ -308,7 +285,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
 
       key = "saved:#{own.id}"
       path = "/api/v1/performance?period=" <> URI.encode_www_form(key)
-      before = api(path)["ttwror"]
+      before = api_data(path)["ttwror"]
       {:ok, view, _html} = live(conn, "/?" <> URI.encode_query(%{"period" => key}))
       render_async(view)
 
@@ -338,7 +315,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
       |> render_submit()
 
       render_async(view)
-      changed = api(path)
+      changed = api_data(path)
       refute changed["ttwror"] == before
       assert ttwror.() == pct(changed["ttwror"])
 
@@ -365,8 +342,8 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     test "the split names its percentage the cash quote, apart from the cash it sums",
          %{conn: conn} do
       reserve_seed()
-      dashboard!([{"wealth_key_figures", "S"}])
-      valuation = api("/api/v1/valuation")
+      dashboard!("Bestände", stacked([{"wealth_key_figures", "S"}]))
+      valuation = api_data("/api/v1/valuation")
       assert Decimal.equal?(Decimal.new(valuation["cash_quote"]), Decimal.new("0.2"))
 
       cash =
@@ -400,10 +377,10 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     test "a period that has ended ends its bridge on its last day and sets nothing against today",
          %{conn: conn} do
       seed()
-      dashboard!([{"wealth_key_figures", "row"}])
+      dashboard!("Bestände", stacked([{"wealth_key_figures", "row"}]))
       today = Clock.today()
 
-      perf = api("/api/v1/performance?period=prev_year")
+      perf = api_data("/api/v1/performance?period=prev_year")
       end_date = Date.from_iso8601!(perf["end_date"])
       assert end_date == Date.new!(today.year - 1, 12, 31)
 
@@ -415,7 +392,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
       refute bridge_end =~ "today"
       assert Floki.find(widget, "[data-role='key-figures-apart']") == []
 
-      empty = api("/api/v1/performance?period=year:1999")
+      empty = api_data("/api/v1/performance?period=year:1999")
       assert empty["start_date"] == nil
       assert empty["end_value"] == "0"
 
@@ -443,8 +420,8 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     #   (prev_year), never „heute“.
     test "the one form draws the whole value bridge, as the API answers", %{conn: conn} do
       seed()
-      dashboard!([{"wealth_key_figures", "row"}])
-      perf = api("/api/v1/performance?period=1y")
+      dashboard!("Bestände", stacked([{"wealth_key_figures", "row"}]))
+      perf = api_data("/api/v1/performance?period=1y")
       widget = Floki.find(rendered(conn, "/"), "#dashboard-wealth-key-figures")
       assert Floki.find(widget, "[data-form='compact']") == []
       assert [bridge] = Floki.find(widget, "[data-role='key-figures-bridge']")
@@ -473,7 +450,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
       assert at.("bridge-multiple") =~
                "×" <> Format.plain_decimal(Decimal.new(perf["wealth_multiple"]), 2)
 
-      ended = api("/api/v1/performance?period=prev_year")
+      ended = api_data("/api/v1/performance?period=prev_year")
       end_date = Date.from_iso8601!(ended["end_date"])
 
       bridge_end =
@@ -665,8 +642,8 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     #   bar, the figures the route's.
     test "draws the contributions of the period as Wealth and the API do", %{conn: conn} do
       contribution_seed()
-      dashboard!([{"contribution", "row"}, {"contribution", "L"}])
-      read = api("/api/v1/performance/contribution?period=1y")
+      dashboard!("Bestände", stacked([{"contribution", "row"}, {"contribution", "L"}]))
+      read = api_data("/api/v1/performance/contribution?period=1y")
       {:ok, view, _html} = live(conn, "/")
       render_async(view)
       doc = view |> render() |> Floki.parse_document!()
@@ -747,9 +724,9 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     #   key as Wealth's.
     test "lists the positions and takes its columns as Wealth does", %{conn: conn} do
       %{home: home, security: security} = seed()
-      dashboard!([{"positions", "row"}])
-      holdings = api("/api/v1/portfolios/#{home.portfolio.id}/holdings")
-      valuation = api("/api/v1/valuation")
+      dashboard!("Bestände", stacked([{"positions", "row"}]))
+      holdings = api_data("/api/v1/portfolios/#{home.portfolio.id}/holdings")
+      valuation = api_data("/api/v1/valuation")
 
       {:ok, view, _html} = live(conn, "/")
       render_async(view)
@@ -833,8 +810,8 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
       put_quotes!(loser, [{Date.add(today, -20), "100"}, {today, "80"}])
       put_quotes!(flat, [{Date.add(today, -20), "50"}, {today, "50"}])
 
-      dashboard!([{"positions", "row"}])
-      holdings = api("/api/v1/portfolios/#{world.portfolio.id}/holdings")
+      dashboard!("Bestände", stacked([{"positions", "row"}]))
+      holdings = api_data("/api/v1/portfolios/#{world.portfolio.id}/holdings")
       {:ok, view, _html} = live(conn, "/")
       render_async(view)
       view |> element("#dashboard-positions-column-toggle") |> render_click()
@@ -903,7 +880,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
           ]
         })
 
-      read = api("/api/v1/performance/contribution?period=1y&view_id=#{scope.id}")
+      read = api_data("/api/v1/performance/contribution?period=1y&view_id=#{scope.id}")
       doc = rendered(conn, "/")
 
       items =
@@ -927,7 +904,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
       assert Enum.any?(read["positions"], &Decimal.negative?(Decimal.new(&1["contribution"])))
       assert text(Floki.find(doc, "#dashboard-contribution-2")) =~ "Alles drin"
 
-      assert api("/api/v1/performance/contribution?period=year:1999")["positions"] == []
+      assert api_data("/api/v1/performance/contribution?period=year:1999")["positions"] == []
 
       empty = rendered(conn, "/?period=year:1999")
 
@@ -959,14 +936,14 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     #   so in one quiet line.
     test "draws Wealth's notes when one exists, and nothing otherwise", %{conn: conn} do
       %{home: home} = seed()
-      dashboard = dashboard!([{"data_notes", "row"}])
+      dashboard = dashboard!("Bestände", stacked([{"data_notes", "row"}]))
 
       clean = rendered(conn, "/")
       assert Floki.find(clean, "#dashboard-data-notes") == []
 
       unpriced = create_security!(name: "Ohne Kurs AG")
       deliver_untraded!(home, unpriced, "3", date: Date.add(Clock.today(), -30))
-      valuation = api("/api/v1/valuation")
+      valuation = api_data("/api/v1/valuation")
       assert valuation["unvalued_count"] == 1
 
       doc = rendered(conn, "/")
@@ -985,7 +962,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
 
     test "in the edit mode a widget without a note says so", %{conn: conn} do
       seed()
-      dashboard = dashboard!([{"data_notes", "row"}])
+      dashboard = dashboard!("Bestände", stacked([{"data_notes", "row"}]))
       {:ok, view, _html} = live(conn, "/dashboards/#{dashboard.id}")
       render_async(view)
       refute has_element?(view, "#dashboard-data-notes")
@@ -1014,9 +991,9 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     test "draws Wealth's chart, badge and table, and switches series and level",
          %{conn: conn} do
       seed()
-      dashboard = dashboard!([{"performance", "row"}])
-      perf = api("/api/v1/performance?period=1y")
-      bands = api("/api/v1/performance/bands?period=1y&level=category")
+      dashboard = dashboard!("Bestände", stacked([{"performance", "row"}]))
+      perf = api_data("/api/v1/performance?period=1y")
+      bands = api_data("/api/v1/performance/bands?period=1y&level=category")
 
       {:ok, view, _html} = live(conn, "/dashboards/#{dashboard.id}")
       render_async(view)
@@ -1115,7 +1092,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
 
       bench = create_security!(name: "Bench Test Index", ticker: "BTI")
       put_quotes!(bench, [{Date.add(today, -390), "50"}, {today, "60"}])
-      dashboard = dashboard!([{"performance", "row"}])
+      dashboard = dashboard!("Bestände", stacked([{"performance", "row"}]))
       widget = "#dashboard-performance-section [data-form='wide']"
 
       address =
@@ -1151,7 +1128,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
         |> render_click()
 
         render_async(view)
-        read = api("/api/v1/performance/bands?period=1y&level=#{level}&scale=ttwror")
+        read = api_data("/api/v1/performance/bands?period=1y&level=#{level}&scale=ttwror")
         assert read["bands"] != [], level
 
         drawn =
@@ -1185,7 +1162,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
       bond = create_security!(name: "Larkspur Rail AG 4,00 % Anleihe 2031")
       put_quotes!(bond, [{Date.add(today, -10), "100"}, {today, "101"}])
       buy!(home, bond, quantity: "10", price: "100", date: Date.add(today, -10))
-      dashboard!([{"positions", "row"}])
+      dashboard!("Bestände", stacked([{"positions", "row"}]))
 
       bound = "Larkspur Rail AG 4,00\u00A0% Anleihe 2031"
 
@@ -1224,7 +1201,7 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
         deliver_untraded!(home, twin, "2", date: Date.add(today, -20))
       end
 
-      dashboard!([{"data_notes", "row"}])
+      dashboard!("Bestände", stacked([{"data_notes", "row"}]))
 
       for {path, selector} <- [
             {"/portfolio", "#portfolio-data-quality [data-role='dq-no-price']"},

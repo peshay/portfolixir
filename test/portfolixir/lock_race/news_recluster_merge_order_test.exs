@@ -113,11 +113,6 @@ defmodule Portfolixir.LockRace.NewsReclusterMergeOrderTest do
 
   defp story_write?(_metadata), do: false
 
-  defp items_write?(%{query: query}) when is_binary(query),
-    do: String.starts_with?(query, ~s(UPDATE "news_items"))
-
-  defp items_write?(_metadata), do: false
-
   # The story the item is in, which must be one of the target's.
   defp target_story!(item_id, w) do
     %Item{cluster_id: cluster_id, security_id: security_id} = Repo.get!(Item, item_id)
@@ -161,7 +156,9 @@ defmodule Portfolixir.LockRace.NewsReclusterMergeOrderTest do
       second = item!(w.source)
 
       {merged, reclustered} =
-        LockRace.race!(db, {fn -> merge(w) end, &items_write?/1}, fn -> recluster(w) end)
+        LockRace.race!(db, {fn -> merge(w) end, LockRace.updates?("news_items")}, fn ->
+          recluster(w)
+        end)
 
       assert {:ok, _record, :applied} = merged
       assert {:ok, %{stories: 0}} = reclustered

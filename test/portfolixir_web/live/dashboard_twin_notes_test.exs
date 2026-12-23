@@ -11,19 +11,10 @@ defmodule PortfolixirWeb.DashboardTwinNotesTest do
   # row 30).
   use PortfolixirWeb.ConnCase, async: true, group: :dashboards
 
-  import Phoenix.LiveViewTest
   import Portfolixir.WorldFixtures
+  import PortfolixirWeb.PageHelpers, only: [open: 2, text: 3]
 
   alias Portfolixir.Clock
-
-  defp text(nodes),
-    do: nodes |> Floki.text() |> String.replace(~r/\s+/, " ") |> String.trim()
-
-  defp loaded(conn) do
-    {:ok, view, _html} = live(conn, "/")
-    render_async(view)
-    view |> render() |> Floki.parse_document!()
-  end
 
   # User story (#1320):
   # As the operator reading the note under „Verkaufsrückblick“,
@@ -49,9 +40,7 @@ defmodule PortfolixirWeb.DashboardTwinNotesTest do
       sell!(gbp, twin, quantity: "2", price: "30", date: ~D[2026-04-20], currency: "GBP")
     end
 
-    note = conn |> loaded() |> Floki.find("[data-role='trades-card-excluded-no-rate']")
-
-    assert text(note) ==
+    assert conn |> open("/") |> text("[data-role='trades-card-excluded-no-rate']", sep: "") ==
              "2 sales with no stored rate on their close dates are left out of the trades: " <>
                "Twin Pound plc · ISIN GB0000000102, Twin Pound plc · ISIN GB0000000101. " <>
                "The rate backfill is under “Trades” in Cash flow."
@@ -78,9 +67,8 @@ defmodule PortfolixirWeb.DashboardTwinNotesTest do
     end
 
     Portfolixir.DashboardFixtures.overview_at_m!()
-    note = conn |> loaded() |> Floki.find("[data-role='wealth-card-excluded']")
 
-    assert text(note) =~
+    assert conn |> open("/") |> text("[data-role='wealth-card-excluded']", sep: "") =~
              "2 held positions with no price — Twin Fonds · ISIN DE0000000201, " <>
                "Twin Fonds · ISIN DE0000000202."
   end

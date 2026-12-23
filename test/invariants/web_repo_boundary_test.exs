@@ -1,6 +1,7 @@
 defmodule Portfolixir.Invariants.WebRepoBoundaryTest do
   use ExUnit.Case, async: true
 
+  alias Portfolixir.LibSource
   alias Portfolixir.SourceAliases
 
   # User story:
@@ -35,7 +36,7 @@ defmodule Portfolixir.Invariants.WebRepoBoundaryTest do
   test "no module under lib/portfolixir_web/ calls the Repo directly" do
     offenders =
       for path <- @web_sources,
-          source = File.read!(path),
+          source = LibSource.read!(path),
           reference <- repo_references(source) do
         "#{path}: #{reference}"
       end
@@ -116,7 +117,7 @@ defmodule Portfolixir.Invariants.WebRepoBoundaryTest do
   defp repo_references(source) do
     calls =
       source
-      |> Code.string_to_quoted!()
+      |> LibSource.parse!()
       |> collect(fn
         {{:., _dot_meta, [target, fun]}, _meta, _args} when is_atom(fun) ->
           if repo_target?(target), do: ["direct Repo.#{fun} call"], else: []

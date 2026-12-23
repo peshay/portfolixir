@@ -23,10 +23,10 @@ defmodule Portfolixir.Portfolios.Performance.ContributionCouponTest do
   use Portfolixir.DataCase, async: false
 
   import Ecto.Query
-  import Portfolixir.WorldFixtures, only: [put_quote!: 3]
+  import Portfolixir.Assertions, only: [assert_decimal: 2, assert_decimal: 3]
+  import Portfolixir.WorldFixtures, only: [put_quote!: 3, view_over!: 2]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Buckets
   alias Portfolixir.Catalog
   alias Portfolixir.Imports
   alias Portfolixir.Imports.Applier.Result
@@ -40,13 +40,6 @@ defmodule Portfolixir.Portfolios.Performance.ContributionCouponTest do
   @isin "XSLARKSPUR33"
   @today ~D[2026-06-30]
   @window {:range, ~D[2026-01-01], ~D[2026-06-30]}
-
-  defp dec(value), do: Decimal.new(value)
-
-  defp assert_dec(actual, expected, label \\ nil) do
-    assert %Decimal{} = actual
-    assert Decimal.equal?(actual, dec(expected)), "#{label}: expected #{expected}, got #{actual}"
-  end
 
   defp import_i12! do
     {:ok, portfolio} =
@@ -86,28 +79,6 @@ defmodule Portfolixir.Portfolios.Performance.ContributionCouponTest do
     :ok
   end
 
-  defp view!(depots, cash_accounts) do
-    {:ok, bucket} =
-      Buckets.create_bucket(Actor.owner_ui(), %{
-        name: "Coupon #{System.unique_integer([:positive])}"
-      })
-
-    for depot <- depots,
-        do: :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [bucket.id])
-
-    for cash <- cash_accounts,
-        do: :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), cash, [bucket.id])
-
-    {:ok, view} =
-      Buckets.create_view(Actor.owner_ui(), %{
-        name: "Coupon #{System.unique_integer([:positive])}",
-        include_all: false
-      })
-
-    :ok = Buckets.set_view_buckets(Actor.owner_ui(), view, [bucket.id], [])
-    view
-  end
-
   defp row(result, bond), do: Enum.find(result.positions, &(&1.security_id == bond.id))
 
   defp assert_row(nil, _expected), do: flunk("the scope keeps no row for the bond")
@@ -115,18 +86,18 @@ defmodule Portfolixir.Portfolios.Performance.ContributionCouponTest do
   defp assert_row(row, expected) do
     for {field, value} <- expected do
       case value do
-        %Decimal{} -> assert_dec(Map.fetch!(row, field), Decimal.to_string(value), field)
+        %Decimal{} -> assert_decimal(Map.fetch!(row, field), Decimal.to_string(value), field)
         value when field in [:name, :isin] -> assert Map.fetch!(row, field) == value
-        value when is_binary(value) -> assert_dec(Map.fetch!(row, field), value, field)
+        value when is_binary(value) -> assert_decimal(Map.fetch!(row, field), value, field)
         value -> assert Map.fetch!(row, field) == value, "#{field}"
       end
     end
   end
 
   defp assert_lines(result, interest, fees, currency) do
-    assert_dec(result.remainder.interest, interest, :interest)
-    assert_dec(result.remainder.standalone_fees_and_taxes, fees, :standalone_fees_and_taxes)
-    assert_dec(result.remainder.cash_currency_effect, currency, :cash_currency_effect)
+    assert_decimal(result.remainder.interest, interest, :interest)
+    assert_decimal(result.remainder.standalone_fees_and_taxes, fees, :standalone_fees_and_taxes)
+    assert_decimal(result.remainder.cash_currency_effect, currency, :cash_currency_effect)
   end
 
   # I1: the positions plus the remainder lines are the result, exactly.
@@ -163,7 +134,7 @@ defmodule Portfolixir.Portfolios.Performance.ContributionCouponTest do
 
     for read <- [result, everything] do
       assert read.start_date == ~D[2026-01-01]
-      assert_dec(read.totals.result, "526.10", :result)
+      assert_decimal(read.totals.result, "526.10", :result)
 
       assert_row(row(read, bond),
         start_value: "9900.00",
@@ -177,7 +148,7 @@ defmodule Portfolixir.Portfolios.Performance.ContributionCouponTest do
       )
 
       assert_lines(read, "1.10", "0", "0")
-      assert_dec(read.totals.positions, "525.00", :positions)
+      assert_decimal(read.totals.positions, "525.00", :positions)
       assert_sums(read)
     end
   end
@@ -197,7 +168,7 @@ defmodule Portfolixir.Portfolios.Performance.ContributionCouponTest do
 
     {:ok, result} = Contribution.for_portfolio(portfolio.id, period: @window, today: @today)
 
-    assert_dec(result.totals.result, "526.10", :result)
+    assert_decimal(result.totals.result, "526.10", :result)
     assert_row(row(result, bond), income: "0", contribution: "125.00")
     assert_lines(result, "401.10", "0", "0")
     assert_sums(result)
@@ -219,8 +190,8 @@ defmodule Portfolixir.Portfolios.Performance.ContributionCouponTest do
   #   bond 125.00, every line 0, the result 125.00.
   test "a view keeps a coupon only where it holds the account it was credited to" do
     %{portfolio: portfolio, bond: bond, cash: cash, depot: depot} = import_i12!()
-    cash_view = view!([], [cash])
-    depot_view = view!([depot], [])
+    cash_view = view_over!([], [cash])
+    depot_view = view_over!([depot], [])
 
     {:ok, narrowed} =
       Contribution.for_portfolio(portfolio.id, view: cash_view.id, period: @window, today: @today)
@@ -228,7 +199,7 @@ defmodule Portfolixir.Portfolios.Performance.ContributionCouponTest do
     {:ok, across} = Contribution.for_view(cash_view.id, period: @window, today: @today)
 
     for read <- [narrowed, across] do
-      assert_dec(read.totals.result, "401.10", :result)
+      assert_decimal(read.totals.result, "401.10", :result)
 
       assert_row(row(read, bond),
         start_value: "0",
@@ -257,7 +228,7 @@ defmodule Portfolixir.Portfolios.Performance.ContributionCouponTest do
     {:ok, across} = Contribution.for_view(depot_view.id, period: @window, today: @today)
 
     for read <- [narrowed, across] do
-      assert_dec(read.totals.result, "125.00", :result)
+      assert_decimal(read.totals.result, "125.00", :result)
 
       assert_row(row(read, bond),
         start_value: "9900.00",
@@ -288,17 +259,17 @@ defmodule Portfolixir.Portfolios.Performance.ContributionCouponTest do
 
     assert [bond_row, account_row] = income.positions
     assert bond_row.security_id == bond.id
-    assert_dec(bond_row.gross, "400.00")
+    assert_decimal(bond_row.gross, "400.00")
     assert bond_row.payment_count == 1
     assert bond_row.last_payment == ~D[2026-04-15]
 
     assert account_row.security_id == nil
-    assert_dec(account_row.gross, "1.10")
+    assert_decimal(account_row.gross, "1.10")
     assert account_row.payment_count == 1
     assert account_row.last_payment == ~D[2026-03-31]
 
     assert [year] = Enum.filter(income.annual, &(&1.year == 2026))
-    assert_dec(year.interest_total, "401.10")
-    assert_dec(year.dividends_total, "0")
+    assert_decimal(year.interest_total, "401.10")
+    assert_decimal(year.dividends_total, "0")
   end
 end
