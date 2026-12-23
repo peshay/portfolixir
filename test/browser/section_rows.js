@@ -30,8 +30,11 @@
 // cell of its strip of controls, draws a shadow or sticks (the desk's
 // pinned column, `.col-subject`, draws its seam as an inset shadow and
 // pins to the scroller's right edge; a row has no scroller and no seam).
-// Mode "seams_attack" draws an inset line left of every lead; it must be
-// named.
+// On the same pages every head cell of a row-form table is still in the
+// page's accessibility tree (no `display: none`, no `visibility: hidden`),
+// and one that holds a control is seen. Mode "seams_attack" draws an inset
+// line left of every lead, drops the plain heads and hides the strips from
+// sight; each must be named.
 //
 // Mode "category" (finding 4): the flat worklist of „Allokation & Ziele“
 // where its table is a table, at 700 and 834 px, in the page's Inter and
@@ -280,9 +283,33 @@ function seamCells(page) {
   });
 }
 
+// Every head cell of a row-form table: whether assistive technology still
+// reads it, whether it holds a control, and whether that is seen.
+function headCells(page) {
+  return page.evaluate(() => {
+    const heads = [];
+    for (const table of document.querySelectorAll("[data-role='dashboard-grid'] > .dashboard-widget table[data-rows]")) {
+      if (table.getClientRects().length === 0 || getComputedStyle(table).display !== "block") continue;
+      for (const th of table.querySelectorAll(":scope > thead > tr > th")) {
+        const control = th.querySelector("button, a[href], summary, input, select");
+        const box = control ? control.getBoundingClientRect() : null;
+        const clipped = [th, th.closest("thead")].some((el) => getComputedStyle(el).clip !== "auto");
+        heads.push({
+          tile: table.closest(".dashboard-widget").id,
+          text: th.textContent.trim().split("\n")[0],
+          read: th.checkVisibility({ visibilityProperty: true }),
+          control: control !== null,
+          seen: control !== null && !clipped && box.width > 1 && box.height > 1
+        });
+      }
+    }
+    return heads;
+  });
+}
+
 async function seams(browser, { attack = false } = {}) {
   const errors = [];
-  const measured = { cells: 0 };
+  const measured = { cells: 0, heads: 0, controls: 0 };
   const ctx = await browser.newContext({ viewport: PHONE, locale: "de-DE", hasTouch: true, isMobile: true });
   const page = await ctx.newPage();
   for (const entry of entries) {
@@ -291,8 +318,17 @@ async function seams(browser, { attack = false } = {}) {
     await openDetails(page);
     if (attack) {
       await page.addStyleTag({
-        content: "[data-role='dashboard-grid'] table[data-rows] > tbody > tr > [data-lead] { box-shadow: inset 1px 0 0 red !important; }"
+        content:
+          "[data-role='dashboard-grid'] table[data-rows] > tbody > tr > [data-lead] { box-shadow: inset 1px 0 0 red !important; } " +
+          "[data-role='dashboard-grid'] table[data-rows] > thead > tr > th:first-child { display: none !important; } " +
+          "[data-role='dashboard-grid'] table[data-rows] > thead[data-controls] { position: absolute !important; clip: rect(0, 0, 0, 0) !important; }"
       });
+    }
+    for (const h of await headCells(page)) {
+      measured.heads += 1;
+      if (h.control) measured.controls += 1;
+      if (!h.read) errors.push(label + " 393 px: #" + h.tile + "'s head „" + h.text + "“ is gone for a screen reader");
+      else if (h.control && !h.seen) errors.push(label + " 393 px: #" + h.tile + "'s head „" + h.text + "“ holds a control nobody sees");
     }
     const { found, cells } = await seamCells(page);
     measured.cells += cells;

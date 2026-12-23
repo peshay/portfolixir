@@ -13,13 +13,22 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
   import Portfolixir.WorldFixtures
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
-  import PortfolixirWeb.PageHelpers, only: [text: 1]
+  import PortfolixirWeb.PageHelpers, only: [document: 1, node!: 2, text: 1, text: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Clock
   alias Portfolixir.Dashboards
   alias PortfolixirWeb.Format
+
+  # The pairs of a table's row on a narrow tile: each named cell's name and
+  # its text.
+  defp pairs(row),
+    do:
+      Enum.map(
+        Floki.find(row, "td[data-label]"),
+        &{hd(Floki.attribute(&1, "data-label")), text(&1)}
+      )
 
   defp rendered(conn, path) do
     {:ok, view, _html} = live(conn, path)
@@ -634,10 +643,17 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     #
     # Acceptance criteria:
     # - At „Zeile“ the table lists the ten largest positions in the order
-    #   GET /api/v1/performance/contribution?period=1y answers, each its
-    #   contribution, its sum row the read's totals.result; Wealth's table
-    #   on the same period lists the same rows.
-    # - „Alle 11 anzeigen“ opens every position in the widget, as on Wealth.
+    #   GET /api/v1/performance/contribution?period=1y answers; Wealth's
+    #   table on the same period lists the same rows.
+    # - Under a tile of 820 px, the width its columns take, the table is
+    #   rows (`data-rows="wide"`): each leads with its contribution and
+    #   names Start, Flows, Income, Costs and End as pairs, each the
+    #   route's figure.
+    # - The rows no position owns lead with the read's remainder figures;
+    #   their dashes are no pair. The sum row leads with totals.result and
+    #   names the same five.
+    # - „Alle 11 anzeigen“ stands in the table and opens every position in
+    #   the widget, as on Wealth.
     # - At L the largest contributions stand as rows with their figure and
     #   bar, the figures the route's.
     test "draws the contributions of the period as Wealth and the API do", %{conn: conn} do
@@ -653,17 +669,39 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
       assert length(rows) == 10
       positions = Map.new(read["positions"], &{to_string(&1["security_id"]), &1})
 
+      assert [_table] = Floki.find(doc, ~s(#dashboard-contribution table[data-rows="wide"]))
+      money = &Format.money(Decimal.new(&1))
+      signed = &Format.signed_decimal(Decimal.new(&1), 2)
+
       for row <- rows do
         position = positions[hd(Floki.attribute(row, "data-security-id"))]
+        assert text(row, "[data-lead]") == signed.(position["contribution"])
 
-        assert text(Floki.find(row, ".contribution-table__figure")) ==
-                 Format.signed_decimal(Decimal.new(position["contribution"]), 2)
+        assert pairs(row) == [
+                 {"Start", money.(position["start_value"])},
+                 {"Flows", signed.(position["net_flows"])},
+                 {"Income", signed.(position["income"])},
+                 {"Costs", money.(position["costs"])},
+                 {"End", money.(position["end_value"])}
+               ]
       end
 
-      assert text(
-               Floki.find(doc, "#dashboard-contribution [data-role='contribution-sum-figure']")
-             ) =~
-               Format.signed_decimal(Decimal.new(read["totals"]["result"]), 2)
+      remainder = Floki.find(doc, "#dashboard-contribution [data-role='contribution-remainder']")
+
+      assert Enum.map(remainder, &{hd(Floki.attribute(&1, "data-line")), text(&1, "[data-lead]")}) ==
+               Enum.map(
+                 ~w(interest standalone_fees_and_taxes cash_currency_effect),
+                 &{&1, signed.(read["remainder"][&1])}
+               )
+
+      for row <- remainder do
+        assert pairs(row) == []
+        assert length(Floki.find(row, "td[data-none]")) == 5
+      end
+
+      sum = node!(doc, "#dashboard-contribution [data-role='contribution-sum']")
+      assert text(sum, "[data-lead]") =~ signed.(read["totals"]["result"])
+      assert Enum.map(pairs(sum), &elem(&1, 0)) == ~w(Start Flows Income Costs End)
 
       wealth = rendered(conn, "/portfolio")
 
@@ -672,9 +710,11 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
                  Floki.find(doc, "#dashboard-contribution table [data-role='contribution-row']")
                )
 
-      view
-      |> element("#dashboard-contribution table [data-role='contribution-show-all']")
-      |> render_click()
+      show_all =
+        element(view, "#dashboard-contribution table [data-role='contribution-show-all']")
+
+      assert text(show_all) == "Show all 11"
+      render_click(show_all)
 
       assert view |> render() |> Floki.parse_document!() |> Floki.find(wide) |> length() == 11
 
@@ -786,6 +826,8 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     # - A position quoted below its cost reads its P&L and P&L % as a loss
     #   (`is-negative`); one quoted at its cost reads them flat
     #   (`is-flat`), as the read's zero.
+    # - With these five columns the table is rows under 820 px
+    #   (`data-rows="wide"`).
     test "draws WKN, currency and the P&L columns with their signs", %{conn: conn} do
       today = Clock.today()
       world = base_world(name: "Spalten")
@@ -836,6 +878,13 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
         assert text(cell.(security, "wkn")) == holding["wkn"]
         assert text(cell.(security, "currency")) == holding["currency_code"]
       end
+
+      # The table's width class is the picked columns' (positions_test.exs).
+      assert Floki.attribute(
+               doc,
+               "#dashboard-positions table.holdings-positions-table",
+               "data-rows"
+             ) == ["wide"]
 
       for column <- ~w(unrealized_pnl_abs unrealized_pnl_pct) do
         assert ["num is-negative"] == Floki.attribute(cell.(loser, column), "class"), column
@@ -982,10 +1031,13 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     # Acceptance criteria:
     # - The badge's TTWROR and result equal GET /api/v1/performance?period=1y
     #   and Wealth's badge on the same period; „Daten als Tabelle“ lists
-    #   Wealth's rows.
-    # - „Wert“ switches the widget's series, „Kategorien“ its level: the
-    #   bands of GET /api/v1/performance/bands?level=category&period=1y are
-    #   drawn; nothing is stored.
+    #   Wealth's rows, each led by its TTWROR, its start, end and flows
+    #   named pairs with the currency.
+    # - „Wert“ switches the widget's series, „Kategorien“ and „Wertpapiere“
+    #   its level: the bands of
+    #   GET /api/v1/performance/bands?level=<level>&period=1y are drawn, and
+    #   under the plot each is a row that leads with its end value and names
+    #   its share and its change; nothing is stored.
     # - The benchmark picker sends its GET form to the dashboard's own
     #   address, so the remembered selection is Wealth's.
     test "draws Wealth's chart, badge and table, and switches series and level",
@@ -993,7 +1045,6 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
       seed()
       dashboard = dashboard!("Bestände", stacked([{"performance", "row"}]))
       perf = api_data("/api/v1/performance?period=1y")
-      bands = api_data("/api/v1/performance/bands?period=1y&level=category")
 
       {:ok, view, _html} = live(conn, "/dashboards/#{dashboard.id}")
       render_async(view)
@@ -1023,6 +1074,15 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
       assert rows.(doc, widget) != []
       assert rows.(doc, widget) == rows.(wealth, "#portfolio-performance")
 
+      for row <-
+            Floki.find(
+              doc,
+              widget <> " table[data-rows][data-role='perf-summary-table'] tbody tr"
+            ) do
+        assert Floki.attribute(row, "[data-lead]", "data-lead-label") == ["TTWROR"]
+        assert Enum.map(pairs(row), &elem(&1, 0)) == ["Start (EUR)", "End (EUR)", "Flows (EUR)"]
+      end
+
       assert [action] =
                doc
                |> Floki.find("#dashboard-performance-section [data-role='benchmark-form']")
@@ -1039,18 +1099,36 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
       render_async(view)
       assert has_element?(view, widget <> " figure[data-chart-mode='value']")
 
-      view
-      |> element(
-        "#dashboard-performance-section [data-role='performance-level'] button[phx-value-level='category']"
-      )
-      |> render_click()
+      for level <- ~w(category security) do
+        view
+        |> element(
+          "#dashboard-performance-section [data-role='performance-level'] button[phx-value-level='#{level}']"
+        )
+        |> render_click()
 
-      render_async(view)
-      html = view |> element(widget) |> render()
+        render_async(view)
+        bands = api_data("/api/v1/performance/bands?period=1y&level=#{level}")["bands"]
+        assert bands != [], level
+        drawn = view |> element(widget) |> document()
 
-      # One drawn band per band the route answers, the stack of its level.
-      assert html =~ ~s(data-level="category")
-      assert length(Regex.scan(~r/class="stack-band /, html)) == length(bands["bands"])
+        # One drawn band per band the route answers, the stack of its level.
+        assert [_ | _] = Floki.find(drawn, "[data-level='#{level}']")
+        assert length(Floki.find(drawn, "[class~='stack-band']")) == length(bands), level
+
+        legend = Floki.find(drawn, "table.stack-legend[data-rows] tbody tr")
+
+        assert Enum.sort(
+                 for row <- legend,
+                     do: {hd(Floki.attribute(row, "data-band")), text(row, "[data-lead]")}
+               ) ==
+                 Enum.sort(
+                   for band <- bands,
+                       do: {to_string(band["key"]), Format.money(Decimal.new(band["end_value"]))}
+                 ),
+               level
+
+        for row <- legend, do: assert(Enum.map(pairs(row), &elem(&1, 0)) == ["Share", "Change"])
+      end
 
       # Nothing stored: the series and the level are the page's.
       assert Portfolixir.Repo.reload!(dashboard).lock_version == dashboard.lock_version

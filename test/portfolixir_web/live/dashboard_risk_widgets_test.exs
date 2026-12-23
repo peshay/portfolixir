@@ -13,7 +13,10 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
   use PortfolixirWeb.ConnCase, async: true, group: :dashboards
 
   import Phoenix.LiveViewTest
+  import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
   import Portfolixir.WorldFixtures
+  import PortfolixirWeb.ConnCase, only: [api_data: 1]
+  import PortfolixirWeb.PageHelpers, only: [document: 1, open: 2, text: 1, text: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
@@ -33,39 +36,14 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
 
   @kinds ~w(own_rules key_figures crash_section top_holdings concentration asset_class_limits)
 
-  defp api(path) do
-    build_conn()
-    |> put_req_header("accept", "application/json")
-    |> put_req_header("authorization", "Bearer test-api-token")
-    |> get(path)
-    |> json_response(200)
-    |> Map.fetch!("data")
-  end
-
-  defp text(nodes),
-    do: nodes |> Floki.text(sep: " ") |> String.replace(~r/\s+/, " ") |> String.trim()
-
-  defp dashboard!(items) do
-    layout =
-      items
-      |> Enum.with_index()
-      |> Enum.map(fn {{kind, size}, index} ->
-        %{"kind" => kind, "size" => size, "col" => 1, "row" => 1 + index * 4}
-      end)
-
-    {:ok, dashboard} =
-      Dashboards.create_dashboard(Actor.owner_ui(), %{"name" => "Risiko", "layout" => layout})
-
-    dashboard
-  end
-
-  defp open(conn, path) do
-    {:ok, view, _html} = live(conn, path)
-    render_async(view)
-    view
-  end
-
-  defp doc(view), do: view |> render() |> Floki.parse_document!()
+  # The pairs of a table's row on a narrow tile: each named cell's name and
+  # its text.
+  defp pairs(row),
+    do:
+      Enum.map(
+        Floki.find(row, "td[data-label]"),
+        &{hd(Floki.attribute(&1, "data-label")), text(&1)}
+      )
 
   # Three equities and an ETF bought, quoted over a stretch with a fall in
   # it, and a hard cap of 10 % on the largest single name.
@@ -201,7 +179,7 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
       later = Enum.map(WidgetsLive.later_kinds(), & &1.key)
       for key <- ~w(key_figures concentration asset_class_limits), do: refute(key in later)
 
-      catalogue = Enum.map(api("/api/v1/widgets")["widgets"], & &1["key"])
+      catalogue = Enum.map(api_data("/api/v1/widgets")["widgets"], & &1["key"])
       for key <- @kinds, do: assert(key in catalogue, key)
     end
   end
@@ -216,7 +194,9 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
     #
     # Acceptance criteria:
     # - „Größte Einzelpositionen“ lists GET /api/v1/portfolios/:id/risk's
-    #   top_holdings in order, each weight and value as the read gives it;
+    #   top_holdings in order; under a tile of 440 px each is a row
+    #   (`data-rows`) led by its weight, its asset class, its value and its
+    #   threshold mark on the second line, the weight and value the read's;
     #   the tab lists the same rows with the same module.
     # - „Klumpenrisiko“ shows the read's HHI and band; at S without the
     #   scale line.
@@ -229,34 +209,47 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
     test "draw the lens' figures as the API and the tab do", %{conn: conn} do
       w = world()
 
-      dashboard!([
-        {"top_holdings", "row"},
-        {"concentration", "row"},
-        {"concentration", "S"},
-        {"key_figures", "row"},
-        {"key_figures", "M"},
-        {"asset_class_limits", "row"}
-      ])
+      dashboard!(
+        "Risiko",
+        stacked([
+          {"top_holdings", "row"},
+          {"concentration", "row"},
+          {"concentration", "S"},
+          {"key_figures", "row"},
+          {"key_figures", "M"},
+          {"asset_class_limits", "row"}
+        ])
+      )
 
-      risk = api("/api/v1/portfolios/#{w.portfolio.id}/risk")
-      page = conn |> open("/") |> doc()
-      tab = conn |> open("/risk") |> doc()
+      risk = api_data("/api/v1/portfolios/#{w.portfolio.id}/risk")
+      page = conn |> open("/") |> document()
+      tab = conn |> open("/risk") |> document()
 
-      rows = Floki.find(page, "#dashboard-top-holdings table tbody tr")
+      rows = Floki.find(page, "#dashboard-top-holdings table[data-rows] tbody tr")
 
       assert Enum.map(rows, &hd(Floki.attribute(&1, "data-security-id"))) ==
                Enum.map(risk["top_holdings"], &to_string(&1["security_id"]))
 
-      for {row, holding} <- Enum.zip(rows, risk["top_holdings"]) do
-        cells = row |> Floki.find("td") |> Enum.map(&text/1)
-        assert Enum.at(cells, 0) == holding["security_name"]
+      drawn =
+        for row <- rows do
+          assert [{"", class}, {"", value}, {"", mark}] = pairs(row)
+          {text(row, "td:first-child"), text(row, "[data-lead]"), class, value, mark}
+        end
 
-        assert Enum.at(cells, 2) ==
+      assert Enum.map(drawn, &{elem(&1, 0), elem(&1, 2), elem(&1, 4)}) == [
+               {"Nordic Grid AB", "Equity", "above 10 %"},
+               {"Welt Index ETF", "ETF", "above 25 %"},
+               {"Helios Solar SE", "Equity", "above 10 %"},
+               {"Fjord Freight ASA", "Equity", "below 7 %"}
+             ]
+
+      for {{name, weight, _class, value, _mark}, holding} <- Enum.zip(drawn, risk["top_holdings"]) do
+        assert name == holding["security_name"]
+        assert weight == Format.plain_decimal(Decimal.new(holding["weight"]), 1) <> " %"
+
+        assert value ==
                  Format.money(Decimal.new(holding["market_value"])) <>
                    " " <> risk["base_currency"]
-
-        assert Enum.at(cells, 3) ==
-                 Format.plain_decimal(Decimal.new(holding["weight"]), 1) <> " %"
       end
 
       assert text(Floki.find(tab, "#risk-top-holdings tbody")) ==
@@ -361,15 +354,18 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
          %{conn: conn} do
       w = spread_world()
 
-      dashboard!([
-        {"concentration", "row"},
-        {"top_holdings", "row"},
-        {"key_figures", "M"}
-      ])
+      dashboard!(
+        "Risiko",
+        stacked([
+          {"concentration", "row"},
+          {"top_holdings", "row"},
+          {"key_figures", "M"}
+        ])
+      )
 
-      risk = api("/api/v1/portfolios/#{w.portfolio.id}/risk")
+      risk = api_data("/api/v1/portfolios/#{w.portfolio.id}/risk")
       assert risk["hhi"]["band"] == "moderate"
-      page = conn |> open("/") |> doc()
+      page = conn |> open("/") |> document()
 
       hhi = Floki.find(page, "#dashboard-concentration [data-role='risk-hhi'] strong")
       assert Floki.attribute(hhi, "data-band") == ["moderate"]
@@ -450,9 +446,9 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
     #   volatility is 0“, as the tab does, not „not computable“.
     test "names the undefined ratio beside a volatility of 0", %{conn: conn} do
       w = flat_world()
-      dashboard!([{"key_figures", "M"}])
+      dashboard!("Risiko", stacked([{"key_figures", "M"}]))
 
-      metrics = api("/api/v1/portfolios/#{w.portfolio.id}/risk")["metrics"]
+      metrics = api_data("/api/v1/portfolios/#{w.portfolio.id}/risk")["metrics"]
       volatility = metrics["volatility"]["365d"]
       risk_adjusted = metrics["risk_adjusted_return"]["365d"]
       refute volatility["insufficient_data"]
@@ -460,7 +456,7 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
       refute risk_adjusted["insufficient_data"]
       assert risk_adjusted["value"] == nil
 
-      tile = conn |> open("/") |> doc() |> Floki.find("#dashboard-key-figures")
+      tile = conn |> open("/") |> document() |> Floki.find("#dashboard-key-figures")
 
       assert text(Floki.find(tile, "[data-slot='figure']")) ==
                Format.percent(Decimal.new(volatility["value"])) <> " %"
@@ -498,13 +494,13 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
           "layout" => [%{"kind" => "key_figures", "size" => "M", "col" => 1, "row" => 1}]
         })
 
-      metrics = api("/api/v1/portfolios/#{w.portfolio.id}/risk?view=#{scope.id}")["metrics"]
+      metrics = api_data("/api/v1/portfolios/#{w.portfolio.id}/risk?view=#{scope.id}")["metrics"]
       volatility = metrics["volatility"]["365d"]
       drawdown = metrics["max_drawdown"]["365d"]
       assert volatility["insufficient_data"]
       assert drawdown["insufficient_data"]
 
-      tile = conn |> open("/") |> doc() |> Floki.find("#dashboard-key-figures")
+      tile = conn |> open("/") |> document() |> Floki.find("#dashboard-key-figures")
 
       assert text(Floki.find(tile, "[data-slot='line']")) ==
                "Volatility p. a. · daily returns · 1Y · " <>
@@ -548,7 +544,7 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
           ]
         })
 
-      page = conn |> open("/") |> doc()
+      page = conn |> open("/") |> document()
       href = "/risk?view=#{scope.id}"
       assert Floki.find(page, "#dashboard-concentration .widget__foot a") == []
       assert [_] = Floki.find(page, "#dashboard-own-rules a[href='#{href}']")
@@ -578,6 +574,9 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
     # - The findings are GET /api/v1/portfolios/:id/policy_findings', each
     #   rule's name and state; the counts head the widget; the tab draws
     #   the same rows with the same module.
+    # - Under a tile of 440 px a finding is a row (`data-rows`) led by its
+    #   state, the measured figure and the line its two named pairs, as the
+    #   read answers them.
     # - On the dashboard a rule's name opens no dialog (no edit event);
     #   „Regeln bearbeiten →“ leads to the tab.
     # - The S32 closing act (PR 2's design critic): the counts' line starts
@@ -586,14 +585,17 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
     test "draws the findings as the API and the tab do, the dialog left on the tab",
          %{conn: conn} do
       w = world()
-      dashboard!([{"own_rules", "row"}])
-      findings = api("/api/v1/portfolios/#{w.portfolio.id}/policy_findings")
+      dashboard!("Risiko", stacked([{"own_rules", "row"}]))
+      findings = api_data("/api/v1/portfolios/#{w.portfolio.id}/policy_findings")
 
-      widget = conn |> open("/") |> doc() |> Floki.find("#dashboard-own-rules")
-      rows = Floki.find(widget, "table tbody tr")
-
-      assert Enum.map(rows, &hd(Floki.attribute(&1, "data-state"))) ==
-               Enum.map(findings["findings"], & &1["state"])
+      widget = conn |> open("/") |> document() |> Floki.find("#dashboard-own-rules")
+      assert [row] = rows = Floki.find(widget, "table[data-rows] tbody tr")
+      assert [%{"state" => "breached"} = finding] = findings["findings"]
+      assert Floki.attribute(row, "data-state") == ["breached"]
+      assert text(row, "[data-lead]") =~ "breached"
+      assert [{"Measured", measured}, {"Line", line}] = pairs(row)
+      assert measured =~ Format.plain_decimal(Decimal.new(finding["value"]), 1)
+      assert line =~ "10"
 
       assert text(Floki.find(widget, "[data-role='policy-rule-name']")) == "Nordic cap"
       assert text(Floki.find(widget, "[data-role='policy-rules-summary']")) =~ "1 breached"
@@ -601,7 +603,7 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
       assert Floki.find(widget, "[phx-click='edit_rule'], [phx-click='new_rule']") == []
       assert [_] = Floki.find(widget, "a[href='/risk'][data-role='own-rules-edit']")
 
-      tab = conn |> open("/risk") |> doc()
+      tab = conn |> open("/risk") |> document()
 
       assert Enum.map(
                Floki.find(tab, "#policy-findings tbody tr"),
@@ -635,12 +637,12 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
     #   frame's head as its switch, the window's select alone in the body.
     test "answers the window, the list and the universe as the API does", %{conn: conn} do
       w = world()
-      dashboard = dashboard!([{"crash_section", "row"}])
+      dashboard = dashboard!("Risiko", stacked([{"crash_section", "row"}]))
       view = open(conn, "/")
 
       rows = fn view ->
         view
-        |> doc()
+        |> document()
         |> Floki.find("#dashboard-crash-section table.crash-table tbody tr")
         |> Enum.map(fn row ->
           {hd(Floki.attribute(row, "data-rank")), hd(Floki.attribute(row, "data-security-id")),
@@ -649,7 +651,7 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
       end
 
       ranking = fn list ->
-        api(
+        api_data(
           "/api/v1/crashes/#{URI.encode_www_form(w.window)}/rankings?universe=held&list=#{list}"
         )
       end
@@ -698,7 +700,7 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
       |> render_click()
 
       catalogue =
-        api(
+        api_data(
           "/api/v1/crashes/#{URI.encode_www_form(w.window)}/rankings?universe=catalogue&list=winners"
         )
 
@@ -714,14 +716,14 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
       refute has_element?(view, "#dashboard-crash-section #crash-windows")
       assert has_element?(view, "#dashboard-crash-section details.crash-windows")
 
-      listing = api("/api/v1/crashes")
+      listing = api_data("/api/v1/crashes")
 
       keys =
         Enum.map(listing["detected"] ++ listing["manual"], & &1["key"]) |> Enum.sort()
 
       shown =
         view
-        |> doc()
+        |> document()
         |> Floki.find(
           "#dashboard-crash-section details.crash-windows table.crash-windows-table tbody tr"
         )
@@ -772,33 +774,37 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
           "trough" => Date.to_iso8601(Date.add(today, -30))
         })
 
-      dashboard!([{"crash_section", "row"}])
+      dashboard!("Risiko", stacked([{"crash_section", "row"}]))
       view = open(conn, "/")
       section = "#dashboard-crash-section"
 
       [form_id] =
         view
-        |> doc()
+        |> document()
         |> Floki.find("#{section} form[id$='crash-window-form']")
         |> Floki.attribute("id")
 
       # The later window opens; the earlier is chosen.
-      assert text(Floki.find(doc(view), section)) =~ "No security with an answer."
+      assert text(Floki.find(document(view), section)) =~ "No security with an answer."
       view |> form("#" <> form_id, %{"crash" => w.window}) |> render_change()
 
       ids =
         view
-        |> doc()
+        |> document()
         |> Floki.find("#{section} table.crash-table tbody tr")
         |> Enum.map(&hd(Floki.attribute(&1, "data-security-id")))
 
       ranking =
-        api("/api/v1/crashes/#{URI.encode_www_form(w.window)}/rankings?universe=held&list=losers")
+        api_data(
+          "/api/v1/crashes/#{URI.encode_www_form(w.window)}/rankings?universe=held&list=losers"
+        )
 
       assert ids == Enum.map(ranking["entries"], &to_string(&1["security"]["id"]))
       assert ids != []
 
-      [component] = view |> doc() |> Floki.find("#{section} [data-phx-component]") |> Enum.take(1)
+      [component] =
+        view |> document() |> Floki.find("#{section} [data-phx-component]") |> Enum.take(1)
+
       target = "[data-phx-component='#{hd(Floki.attribute(component, "data-phx-component"))}']"
 
       view
@@ -806,7 +812,7 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
       |> render_click("crash_manual_delete", %{"key" => w.window})
 
       # Still stored: its rankings still answer.
-      assert api(
+      assert api_data(
                "/api/v1/crashes/#{URI.encode_www_form(w.window)}/rankings?universe=held&list=losers"
              ) ==
                ranking
