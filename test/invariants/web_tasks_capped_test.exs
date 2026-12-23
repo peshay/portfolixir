@@ -2,6 +2,7 @@ defmodule Portfolixir.Invariants.WebTasksCappedTest do
   use ExUnit.Case, async: true
 
   alias Portfolixir.LibSource
+  alias Portfolixir.SourceAliases
 
   # User story (#941, E25 S4's G05 follow-up):
   # As the operator whose pages hand their heaviest reads and writes to
@@ -15,94 +16,200 @@ defmodule Portfolixir.Invariants.WebTasksCappedTest do
   # the page fails alone.
   #
   # Acceptance criteria:
-  # - No module under lib/portfolixir_web/ starts a process itself:
-  #   LiveView's start_async/assign_async/stream_async, Task's and
-  #   Task.Supervisor's starts and the spawn family are called only inside
-  #   `PortfolixirWeb.CappedAsync`, whose functions cap the task's heap as
-  #   its first act.
+  # - No module under lib/portfolixir_web/ starts a process itself: a function
+  #   that starts one (LiveView's start_async/assign_async/stream_async, the
+  #   starts of Task, Agent, GenServer, a supervisor and Erlang's own modules,
+  #   the spawn family) is called on no module but `PortfolixirWeb.CappedAsync`,
+  #   whose functions have the task cap its heap as its first act
+  #   (`capped_async_test.exs` shows it of each). A module is read by what the
+  #   file's aliases make of its name.
+  # - A function of the app that only bears such a name is registered with its
+  #   reason, and the register holds nothing the web layer no longer calls.
   # - The scan sees the call sites it polices (the pages' CappedAsync calls),
-  #   and catches a synthetic module that starts tasks directly, so a clean
-  #   tree cannot pass vacuously.
+  #   and catches each way of starting a process, so a clean tree cannot pass
+  #   vacuously.
   @helper "lib/portfolixir_web/capped_async.ex"
+  @helper_path [:PortfolixirWeb, :CappedAsync]
 
   @live_starts ~w(start_async assign_async stream_async)a
-  @task_starts ~w(start start_link async async_nolink async_stream async_stream_nolink start_child)a
-  @spawns ~w(spawn spawn_link spawn_monitor spawn_opt)a
+  @spawns ~w(spawn spawn_link spawn_monitor spawn_opt spawn_request)a
+  @local_starts @live_starts ++ @spawns
+  @starts @local_starts ++
+            ~w(start start_link start_monitor start_child restart_child
+               async async_nolink async_stream async_stream_nolink
+               apply_after apply_interval apply_repeatedly)a
+
+  # Erlang's calls on a node, this one included, run in a process of their own;
+  # and a start that is imported has lost the module it is read by.
+  @remote_calls ~w(rpc erpc)a
+  @unimported [
+    [:Agent],
+    [:DynamicSupervisor],
+    [:GenServer],
+    [:Node],
+    [:PartitionSupervisor],
+    [:Process],
+    [:Supervisor],
+    [:Task],
+    [:Task, :Supervisor],
+    :erlang,
+    :erpc,
+    :gen_event,
+    :gen_server,
+    :gen_statem,
+    :proc_lib,
+    :rpc,
+    :supervisor,
+    :timer
+  ]
+
+  @no_process %{
+    {[:PortfolixirWeb, :Dashboard, :Edit], :start} =>
+      "answers the state of a layout being edited, a struct"
+  }
 
   test "no task in the web layer starts past the capped helper" do
-    sources =
-      for path <- Path.wildcard("lib/portfolixir_web/**/*.ex"), path != @helper do
-        {path, LibSource.read!(path)}
-      end
+    paths = ["lib/portfolixir_web.ex" | Path.wildcard("lib/portfolixir_web/**/*.ex")]
 
-    offenders = Enum.flat_map(sources, fn {path, source} -> uncapped_starts(source, path) end)
+    starts =
+      for path <- paths, path != @helper, start <- starts(LibSource.read!(path), path), do: start
+
+    {capped, others} = Enum.split_with(starts, &(&1.module == @helper_path))
+    {registered, offenders} = Enum.split_with(others, &(key(&1) in Map.keys(@no_process)))
 
     assert offenders == [],
            "Tasks started past PortfolixirWeb.CappedAsync, which caps their heap (#941):\n" <>
-             Enum.join(offenders, "\n")
+             Enum.map_join(offenders, "\n", & &1.text)
 
-    helper_calls =
-      Enum.sum(
-        for {_path, source} <- sources,
-            do:
-              length(
-                Regex.scan(
-                  ~r/CappedAsync\.(start_async|start_latest|start|start_child)\(/,
-                  source
-                )
-              )
-      )
+    assert length(capped) >= 15,
+           "the scan saw #{length(capped)} capped starts; the pages have more"
 
-    assert helper_calls >= 15, "the scan saw #{helper_calls} capped starts; the pages have more"
+    assert Enum.sort(Enum.uniq(Enum.map(registered, &key/1))) == Enum.sort(Map.keys(@no_process)),
+           "a registered function the web layer no longer calls: take it out of the register"
   end
 
-  test "a synthetic module that starts tasks itself is caught" do
-    source = """
+  @process_starts [
+    "start_async(socket, :a, fun)",
+    "assign_async(socket, :a, fun)",
+    "socket |> stream_async(:a, fun)",
+    "Phoenix.LiveView.assign_async(socket, :a, fun)",
+    "LiveView.start_async(socket, :a, fun)",
+    "View.start_async(socket, :a, fun)",
+    "Task.start(fun)",
+    "Task.start_link(fun)",
+    "fun |> Task.async() |> Task.await()",
+    "Task.async_stream(rows, fun)",
+    "Enum.map(funs, &Task.async/1)",
+    "Task.Supervisor.start_child(Runner, fun)",
+    "Tasks.async_nolink(Runner, fun)",
+    "Supervisor.start_child(Runner, {Task, fun})",
+    "DynamicSupervisor.start_child(Runner, {Task, fun})",
+    "Agent.start(fun)",
+    "GenServer.start_link(Runner, fun)",
+    "Runner.start_link(fun)",
+    "runner.start(fun)",
+    "apply(Task, :start, [fun])",
+    "spawn(fun)",
+    "Enum.each(funs, &spawn/1)",
+    "Kernel.spawn(fun)",
+    "Process.spawn(fun, [])",
+    "Node.spawn(node(), fun)",
+    ":erlang.spawn(fun)",
+    ":proc_lib.spawn_link(fun)",
+    ":gen_server.start(Runner, fun, [])",
+    ":timer.apply_after(0, Runner, :run, [])",
+    ":erpc.cast(node(), fun)",
+    "import Task",
+    "import Task.Supervisor, only: [start_child: 2]",
+    "import :proc_lib"
+  ]
+
+  @no_starts [
+    "CappedAsync.start_async(socket, :a, fun)",
+    "fun |> CappedAsync.start()",
+    "Task.await(task)",
+    "row.start",
+    "import Phoenix.LiveView",
+    "start(socket, fun)",
+    "Process.send_after(self(), :tick, 100)",
+    "Date.add(window.start, 1)"
+  ]
+
+  test "each way of starting a process is caught, and nothing else" do
+    for call <- @process_starts,
+        do: assert([_start] = uncapped(call), "not caught: #{call}")
+
+    for call <- @no_starts, do: assert(uncapped(call) == [], "caught: #{call}")
+  end
+
+  defp uncapped(call) do
+    """
     defmodule PortfolixirWeb.SyntheticLive do
-      def a(socket), do: start_async(socket, :a, fn -> :a end)
-      def b(socket), do: Phoenix.LiveView.assign_async(socket, :b, fn -> {:ok, %{b: 1}} end)
-      def c, do: Task.start(fn -> :c end)
-      def d, do: Task.Supervisor.start_child(SomeSupervisor, fn -> :d end)
-      def e, do: spawn(fn -> :e end)
-      def f, do: Process.spawn(fn -> :f end, [])
-      def ok(socket), do: CappedAsync.start_async(socket, :ok, fn -> :ok end)
-      def ok_too, do: CappedAsync.start(fn -> :ok end)
+      alias Phoenix.LiveView
+      alias Phoenix.LiveView, as: View
+      alias Portfolixir.Runner
+      alias PortfolixirWeb.CappedAsync
+      alias Task.Supervisor, as: Tasks
+
+      def run(socket, task, runner, row, window, rows, funs, fun) do
+        #{call}
+      end
     end
     """
-
-    offenders = uncapped_starts(source, "synthetic.ex")
-
-    assert length(offenders) == 6, Enum.join(offenders, "\n")
-    refute Enum.any?(offenders, &(&1 =~ "CappedAsync"))
+    |> starts("synthetic.ex")
+    |> Enum.reject(&(&1.module == @helper_path))
   end
 
-  defp uncapped_starts(source, path) do
-    {_ast, offenders} =
+  defp key(%{module: module, function: function}), do: {module, function}
+
+  # Every start of a process `source` holds: its module (`nil` for a function
+  # called by its bare name, the expression where a value stands for one), the
+  # function, and the place in words.
+  defp starts(source, path) do
+    {_tree, starts} =
       source
-      |> LibSource.parse!()
-      |> Macro.prewalk([], fn node, acc -> {node, acc ++ offender(node, path)} end)
+      |> SourceAliases.resolve()
+      |> Macro.prewalk([], fn node, found ->
+        case start(node) do
+          nil ->
+            {node, found}
 
-    offenders
+          {module, function} ->
+            text = "#{path}:#{line(node)}: #{Macro.to_string(node)}"
+            {node, [%{module: module, function: function, text: text} | found]}
+        end
+      end)
+
+    Enum.reverse(starts)
   end
 
-  defp offender({fun, meta, args}, path) when fun in @live_starts and is_list(args),
-    do: ["#{path}:#{meta[:line]}: #{fun}/#{length(args)}"]
+  # A read of a field (`row.start`) has no parentheses and no module before it.
+  defp start({{:., _, [target, name]}, meta, args}) when is_atom(name) and is_list(args) do
+    module = module(target)
 
-  defp offender({fun, meta, args}, path) when fun in @spawns and is_list(args),
-    do: ["#{path}:#{meta[:line]}: #{fun}/#{length(args)}"]
-
-  defp offender({{:., _, [{:__aliases__, _, segments}, fun]}, meta, args}, path)
-       when is_list(args) do
-    if uncapped_remote?(segments, fun),
-      do: ["#{path}:#{meta[:line]}: #{Enum.join(segments, ".")}.#{fun}/#{length(args)}"],
-      else: []
+    if (name in @starts or module in @remote_calls) and
+         (is_list(module) or is_atom(target) or meta[:no_parens] != true),
+       do: {module, name}
   end
 
-  defp offender(_node, _path), do: []
+  defp start({:&, _, [{:/, _, [{name, _, context}, _arity]}]})
+       when is_atom(context) and name in @local_starts,
+       do: {nil, name}
 
-  defp uncapped_remote?([:Phoenix, :LiveView], fun), do: fun in @live_starts
-  defp uncapped_remote?([:Task], fun), do: fun in @task_starts
-  defp uncapped_remote?([:Task, :Supervisor], fun), do: fun in @task_starts
-  defp uncapped_remote?([:Process], fun), do: fun in @spawns
-  defp uncapped_remote?(_segments, _fun), do: false
+  defp start({name, _, args}) when is_list(args) and name in @local_starts,
+    do: {nil, name}
+
+  defp start({:apply, _, [module, name, _args]}) when name in @starts, do: {module(module), name}
+
+  defp start({:import, _, [target | _]}) do
+    module = module(target)
+    if module in @unimported, do: {module, :import}
+  end
+
+  defp start(_node), do: nil
+
+  defp module({:__aliases__, _, path}), do: path
+  defp module(target), do: target
+
+  defp line({_form, meta, _args}), do: meta[:line]
 end

@@ -7,6 +7,7 @@ defmodule PortfolixirWeb.CappedAsyncTest do
 
   import Phoenix.LiveViewTest
 
+  alias PortfolixirWeb.CappedAsync
   alias PortfolixirWeb.HeapCap
 
   # A page that starts each kind of task and reports what the task saw. A
@@ -116,21 +117,59 @@ defmodule PortfolixirWeb.CappedAsyncTest do
   # fails alone.
   #
   # Acceptance criteria:
-  # - A task started by `start_async`, by `start` and under a supervisor by
-  #   `start_child` each carries the cap, counting shared binaries and
-  #   killing the task past it, before it runs anything else.
+  # - A task started by `start_async`, by `start_latest` with and without a
+  #   bound of loads in flight, by `landed` for the ask that waited, by `start`
+  #   and under a supervisor by `start_child` each carries the cap, counting
+  #   shared binaries and killing the task past it, before it runs anything
+  #   else.
+  # - The helper has no other function that starts a process: a new one is
+  #   shown here with the cap its task carries.
   test "every task a page starts caps its own heap first", %{conn: conn} do
     view = probe(conn)
 
-    for kind <- ~w(async task child) do
-      render_click(view, kind)
-      assert_receive {:capped, _kind, {:max_heap_size, cap}}, 2_000
+    render_click(view, "walk", %{"n" => "latest"})
+    assert_receive {:walking, "latest", latest}, 2_000
+    render_click(view, "walk", %{"n" => "landed"})
+    render_click(view, "capped", %{"n" => "in flight"})
+    assert_receive {:walking, "in flight", in_flight}, 2_000
+    latest_cap = heap_cap(latest)
+    send(latest, :go)
+    assert_receive {:walking, "landed", landed}, 2_000
 
-      assert cap.size == HeapCap.max_heap_words(), kind
-      assert cap.kill == true, kind
-      assert cap.include_shared_binaries == true, kind
+    caps = [
+      {{:start_async, 3}, reported_cap(view, "async")},
+      {{:start, 1}, reported_cap(view, "task")},
+      {{:start_child, 2}, reported_cap(view, "child")},
+      {{:start_latest, 3}, latest_cap},
+      {{:start_latest, 4}, heap_cap(in_flight)},
+      {{:landed, 2}, heap_cap(landed)},
+      {{:__watch__, 1}, watched_cap(&CappedAsync.__watch__/1)},
+      {{:__watch__, 2}, watched_cap(&CappedAsync.__watch__(&1, true))}
+    ]
+
+    for {start, cap} <- caps do
+      assert cap.size == HeapCap.max_heap_words(), inspect(start)
+      assert cap.kill == true, inspect(start)
+      assert cap.include_shared_binaries == true, inspect(start)
     end
+
+    # A waiting task asks its page for a slot here, and starts nothing.
+    no_start = [{:__wait_for_slot__, 1}]
+    exports = CappedAsync.__info__(:functions) ++ CappedAsync.__info__(:macros)
+    assert Enum.sort(exports) == Enum.sort(no_start ++ Enum.map(caps, &elem(&1, 0)))
   end
+
+  defp reported_cap(view, kind) do
+    render_click(view, kind)
+    assert_receive {:capped, _kind, {:max_heap_size, cap}}, 2_000
+    cap
+  end
+
+  # `__watch__` traps the exits of the task it is the body of.
+  defp watched_cap(watch),
+    do: Task.await(Task.async(fn -> watch.(fn -> heap_cap(self()) end) end))
+
+  defp heap_cap(pid), do: pid |> Process.info(:max_heap_size) |> elem(1)
 
   # User story (#1058):
   # As the operator switching Wealth's period several times in a row,
