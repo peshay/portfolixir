@@ -97,16 +97,35 @@ defmodule Portfolixir.DocsSiteTest do
     "Development guide" => "/development/guide.html"
   }
 
-  # Pages no navigation lists, each with its reason. The ADRs and the
-  # development pages are English only and reached from „Mitwirken“ through
-  # their index pages.
+  # Pages no navigation lists, each with its reason. The ADRs are reached from
+  # „Mitwirken“ through their index page, which lists them all.
   @not_in_navigation %{
     "docs/product-documentation.md" =>
       "the old single handbook's address, kept so that a link to one of its anchors " <>
         "lands on the look-up page that holds the text now (Sprint 36 D-1, item 6)",
     "docs/de/product-documentation.md" =>
-      "the German twin of the old handbook's address, kept for the same old links"
+      "the German twin of the old handbook's address, kept for the same old links",
+    "docs/development/pr-review-checklist.md" =>
+      "the reviewing agent's rubric, read by its path in the repository; what the site " <>
+        "makes of it is the open finding named at the layout's case"
   }
+
+  # What a template says itself, the same in both languages.
+  @own_words %{
+    "Portfolixir" => "the name, the logo's text",
+    "| Portfolixir Docs" => "the site's name, after the page's title in the tab",
+    "EN" => "a language's code on the switch",
+    "DE" => "a language's code on the switch",
+    "en" => "a language's code, for the script of the switch",
+    "de" => "a language's code, for the script of the switch",
+    "width=device-width, initial-scale=1" => "the viewport, for the browser",
+    "Portfolixir documentation for local portfolio tracking." =>
+      "the description of a page without one, and every page has its own"
+  }
+
+  # The attributes a reader sees, hears or gets from a script.
+  @text_attributes ~w(alt title placeholder label summary content value aria-label
+                      aria-description aria-roledescription aria-valuetext aria-placeholder)
 
   # User story (Sprint 36 S2):
   # As a reader of the documentation in English or in German,
@@ -122,9 +141,9 @@ defmodule Portfolixir.DocsSiteTest do
   #   the same pages: a German item points at the German page where one
   #   exists, else at the English one; an English item never points under
   #   /de/.
-  # - Every page of a language (docs/**/*.md, the ADRs and the development
-  #   pages aside, which are English only and reached from their index
-  #   pages) is in its language's navigation, or registered with its reason.
+  # - Every page of a language (docs/**/*.md) is in its language's navigation,
+  #   or registered with its reason; the ADRs, which are English only, are
+  #   reached from their index page (the next case).
   # - „Nachschlagen“ lists the fourteen look-up pages in board 01's order,
   #   then the widget catalogue.
   # - Every entry is a page of the site, and a #anchor in it a heading of
@@ -188,6 +207,29 @@ defmodule Portfolixir.DocsSiteTest do
     end
   end
 
+  # User story (the test review, G-115):
+  # As a contributor who looks for a decision,
+  # I want the index of the decisions to list every record,
+  # so that none is on the site without a way to it.
+  #
+  # Acceptance criteria:
+  # - docs/decisions/index.md has a row for every other file of its folder, by
+  #   its number, in their order, and links the template from the steps for a
+  #   new one.
+  test "the index of the decisions links every record" do
+    index = File.read!("docs/decisions/index.md")
+
+    rows =
+      ~r/^\| \[(\d{4})\]\((\1-[a-z0-9-]+)\.html\) \|/m
+      |> Regex.scan(index)
+      |> Enum.map(&List.last/1)
+
+    assert index =~ "](0000-adr-template.html)"
+
+    assert ["0000-adr-template" | rows] ++ ["index"] ==
+             for(path <- Path.wildcard("docs/decisions/*.md"), do: Path.basename(path, ".md"))
+  end
+
   # User story (Sprint 36 S2):
   # As a German reader,
   # I want every menu label in German,
@@ -233,7 +275,10 @@ defmodule Portfolixir.DocsSiteTest do
   # Acceptance criteria:
   # - docs/_data/ui.yml, which holds those words, has the same keys in English
   #   and German, and each German text is its own.
-  # - The layout or one of its includes uses every key.
+  # - The layout or one of its includes uses every key, and none says a word of
+  #   its own: not as text, not in a label a screen reader reads out, not in a
+  #   Liquid string. What is the same in both languages is named with what it
+  #   is.
   # - That a page draws them, and its menus, in its own language is read from
   #   the built pages by test/docs_site/walk.js.
   test "the words around the text have the same keys in both languages" do
@@ -243,10 +288,45 @@ defmodule Portfolixir.DocsSiteTest do
     same = for {key, text} <- en, text == de[key], do: key
     assert same == [], "ui.yml: the same in both languages: #{Enum.join(same, ", ")}"
 
-    templates = ["docs/_layouts/docs.html" | Path.wildcard("docs/_includes/*.html")]
-    templates = Enum.map_join(templates, "\n", &File.read!/1)
-    unused = for key <- Map.keys(en), not (templates =~ ~r/ui\.#{key}\b/), do: key
+    templates = Path.wildcard("docs/{_layouts,_includes}/**/*.html")
+    assert "docs/_layouts/docs.html" in templates
+    texts = Map.new(templates, &{&1, File.read!(&1)})
+
+    all = texts |> Map.values() |> Enum.join("\n")
+    unused = for key <- Map.keys(en), not (all =~ ~r/ui\.#{key}\b/), do: key
     assert unused == [], "ui.yml: no template uses #{Enum.join(unused, ", ")}"
+
+    own = Map.new(texts, fn {path, text} -> {path, own_words(text) -- Map.keys(@own_words)} end)
+    assert own == Map.new(texts, fn {path, _text} -> {path, []} end)
+
+    said = Enum.flat_map(texts, fn {_path, text} -> own_words(text) end)
+    assert Map.keys(@own_words) -- said == [], "@own_words names a word no template says"
+
+    undescribed =
+      for page <- Path.wildcard("docs/**/*.md"),
+          not is_map_key(@not_in_navigation, page),
+          not (File.read!(page) =~ ~r/\A---\n(?:(?!---).*\n)*description: \S/),
+          do: page
+
+    assert undescribed == [], "pages without a description: #{Enum.join(undescribed, ", ")}"
+  end
+
+  # The check above, attacked (the test review, G-114).
+  test "a word a template says itself is refused" do
+    for {template, words} <- [
+          {~S(<a href="#content" class="skip link">{{ ui.menu }}</a>), []},
+          {~S(<a href="#content">Skip to the content</a>), ["Skip to the content"]},
+          {~S(<summary>{% if minutes == 1 %}Contents{% endif %}</summary>), ["Contents"]},
+          {~S(<button aria-label="Search the docs" type="button"></button>), ["Search the docs"]},
+          {~S(<input data-none="Nothing found" data-index="{{ '/search.json' | relative_url }}">),
+           ["Nothing found"]},
+          {~S(<p>{{ ui.menu | default: "Contents" }}</p>), ["Contents"]},
+          {~S({% include callout.html title="Mind this" %}), ["Mind this"]},
+          {"{% comment %} A note. {% endcomment %}<!-- A note. --><script>say('it');</script>",
+           []}
+        ] do
+      assert {template, own_words(template)} == {template, words}
+    end
   end
 
   # User story:
@@ -576,10 +656,11 @@ defmodule Portfolixir.DocsSiteTest do
   end
 
   # Every page of a language: docs/**/*.md with `lang: de` for German, every
-  # other for English; the ADRs and the development pages are English only.
+  # other for English; the ADRs are English only, and their index stands for
+  # them.
   defp pages(lang) do
     for page <- Path.wildcard("docs/**/*.md"),
-        not String.starts_with?(page, ["docs/decisions/", "docs/development/"]),
+        not String.starts_with?(page, "docs/decisions/0"),
         german?(page) == (lang == :de),
         do: page
   end
@@ -603,6 +684,49 @@ defmodule Portfolixir.DocsSiteTest do
       [tokens | _rules] = String.split(block, "\n}\n", parts: 2)
       {theme, Regex.scan(~r/--color-accent-(?:violet|teal|coral): #[0-9a-f]{6}\b/, tokens)}
     end
+  end
+
+  # The words of a template that no page and no file of docs/_data gives it:
+  # its text, its labels, and the strings in its Liquid that are no address, no
+  # markup, no id and no value the template compares with.
+  defp own_words(template) do
+    template =
+      String.replace(
+        template,
+        ~r/\{%-?\s*comment\b.*?endcomment\s*-?%\}|<!--.*?-->|<script\b.*?<\/script>/s,
+        ""
+      )
+
+    liquid = ~r/\{\{.*?\}\}|\{%.*?%\}/s
+
+    strings =
+      for [tag] <- Regex.scan(liquid, template),
+          tag = String.replace(tag, ~r/[!=]=\s*(?:'[^']*'|"[^"]*")/, ""),
+          [string] <- Regex.scan(~r/'[^']*'|"[^"]*"/, tag),
+          string = String.slice(string, 1..-2//1),
+          not (string =~ ~r/\A(?:[\/.#%<]|doc-)/),
+          do: string
+
+    nodes = template |> String.replace(liquid, "") |> Floki.parse_document!()
+
+    labels =
+      for {_tag, attributes, _children} <- Floki.find(nodes, "*"),
+          {name, text} <- attributes,
+          name in @text_attributes or String.starts_with?(name, "data-"),
+          do: text
+
+    (texts(nodes) ++ labels ++ strings)
+    |> Enum.map(&(&1 |> String.replace(~r/\s+/, " ") |> String.trim()))
+    |> Enum.filter(&(&1 =~ ~r/\p{L}/u))
+    |> Enum.uniq()
+  end
+
+  defp texts(nodes) do
+    Enum.flat_map(nodes, fn
+      text when is_binary(text) -> [text]
+      {_tag, _attributes, children} -> texts(children)
+      _doctype -> []
+    end)
   end
 
   defp german?(page) do
