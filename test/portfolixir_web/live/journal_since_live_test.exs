@@ -170,8 +170,8 @@ defmodule PortfolixirWeb.JournalSinceLiveTest do
   # itself in the same field.
   #
   # Acceptance criteria:
-  # - The filter form holds, right after the kind, the label „Seit“ with a
-  #   native date input named since, empty without a cut.
+  # - The filter form holds, right after the kind, the label „Seit“ with the
+  #   app's ISO text field named since, empty without a cut.
   # - Picking a date patches /journal?since=<date>, the list starting from
   #   its newest page; clearing it patches the cut away.
   # - A link's date fills the field; a link's instant fills it with its UTC
