@@ -5,30 +5,38 @@ defmodule Portfolixir.Derived.DerivedInvariantsTest do
   structurally (decimals by coefficient and exponent), hand-computed figures
   by their digits, never within a tolerance.
 
-  Covered here: I1 (rebuild equivalence, a property), I2 (incremental equals
-  full after a correction and a deletion), I3 (backdating, a property of its
-  own), I5 (each write raises the version of what it can affect), I6
-  (drop and rebuild against past exchange rates), and what one booking does to
-  the walks beside its own. I4's structural read shape is pinned in
-  `derived_test.exs`, its payload half in the API and MCP serializer tests; I7
-  is static (`derived_never_a_write_source_test.exs`).
+  Covered here: I1 (rebuild equivalence, a property over every kind of
+  booking), I2 (incremental equals full after a correction and a deletion), I3
+  (backdating, a property of its own), I6 (drop and rebuild against past
+  exchange rates), and what one booking does to the walks beside its own. I4's
+  structural read shape is pinned in `derived_test.exs`, its payload half in
+  the API and MCP serializer tests; I5 is `invalidation_test.exs`, and I7 is
+  static (`derived_never_a_write_source_test.exs`).
   """
 
   use Portfolixir.DataCase, async: false
   use ExUnitProperties
 
   import Portfolixir.Assertions, only: [digits: 1]
+  import Portfolixir.MergeWorlds, only: [stated_balance!: 3]
 
   import Portfolixir.WorldFixtures,
     only: [
       base_world: 1,
+      book_cash!: 4,
+      book_cash!: 5,
       buy!: 3,
       cash!: 2,
+      cash_transfer!: 5,
       create_security!: 1,
       delivery!: 6,
       deposit!: 4,
+      depot!: 3,
       put_quote!: 3,
       put_rate!: 3,
+      security_transfer!: 6,
+      sell!: 3,
+      split!: 3,
       unique: 1
     ]
 
@@ -38,6 +46,7 @@ defmodule Portfolixir.Derived.DerivedInvariantsTest do
   alias Portfolixir.Derived.Memo
   alias Portfolixir.DerivedConfig
   alias Portfolixir.Ledger
+  alias Portfolixir.Ledger.Transaction
   alias Portfolixir.MemoProbe
   alias Portfolixir.Portfolios.Performance
 
@@ -78,15 +87,63 @@ defmodule Portfolixir.Derived.DerivedInvariantsTest do
 
   # -- I1: rebuild equivalence ------------------------------------------------
 
-  defp booking_op do
-    gen all(
-          kind <- member_of([:buy, :deposit]),
-          offset <- integer(0..330),
-          quantity <- integer(1..50),
-          cents <- integer(100..500_000)
-        ) do
-      amount = cents |> Decimal.new() |> Decimal.div(100) |> Decimal.round(2)
-      %{kind: kind, date: Date.add(~D[2024-01-02], offset), quantity: quantity, amount: amount}
+  # A world that can take a booking of any kind: cash and a position from
+  # before the first drawn day, a second cash account and a second depot.
+  defp stocked_world! do
+    world = world!()
+    deposit!(world, "10000", ~D[2024-01-01], [])
+    book_buy!(world, ~D[2024-01-01], "1000", "10")
+    quote!(world, ~D[2024-02-01], "105.50")
+
+    Map.merge(world, %{
+      second_cash: cash!(world.portfolio, "Second cash"),
+      second_depot: depot!(world.portfolio, world.cash, "Second depot")
+    })
+  end
+
+  # Every kind of booking once, in any order, on any days of the year.
+  defp bookings do
+    facts =
+      gen all(offset <- integer(0..330), units <- integer(1..50), cents <- integer(100..500_000)) do
+        {Date.add(~D[2024-01-02], offset), units, Decimal.new(1, cents, -2)}
+      end
+
+    gen all(kinds <- shuffle(Transaction.kinds()), days <- list_of(facts, length: length(kinds))) do
+      Enum.zip(kinds, days)
+    end
+  end
+
+  # One builder per kind: a kind that has none fails I1.
+  defp book_one!(kind, world, {date, units, amount}) do
+    %{security: security, cash: cash, depot: depot} = world
+
+    case kind do
+      "buy" ->
+        book_buy!(world, date, units, amount)
+
+      "sell" ->
+        sell!(world, security, date: date, quantity: units, price: amount)
+
+      "split" ->
+        split!(security, date, {units + 1, 1})
+
+      "dividend" ->
+        book_cash!(world, kind, amount, date, security_id: security.id)
+
+      "balance_adjustment" ->
+        stated_balance!(cash, amount, date)
+
+      "cash_transfer" ->
+        cash_transfer!(world, cash, world.second_cash, amount, date)
+
+      "security_transfer" ->
+        security_transfer!(world, depot, world.second_depot, security, units, date)
+
+      kind when kind in ~w(inbound_delivery outbound_delivery) ->
+        delivery!(world, kind, security, units, date, price: amount)
+
+      kind when kind in ~w(interest deposit removal fee tax tax_refund) ->
+        book_cash!(world, kind, amount, date)
     end
   end
 
@@ -97,27 +154,26 @@ defmodule Portfolixir.Derived.DerivedInvariantsTest do
   # so that the durable layer can never disagree with the single ledger truth.
   #
   # Acceptance criteria:
-  # - derived == rebuild_from_scratch(transactions), structurally exact.
-  # - The property holds with reads interleaved between writes, so every
-  #   intermediate materialization is invalidated correctly — random booking
-  #   dates make later inserts land before earlier ones (backdating included
-  #   by construction; I3 pins the case deterministically below).
-  property "I1: derived == rebuild_from_scratch(transactions) for any ledger state" do
-    check all(ops <- list_of(booking_op(), min_length: 1, max_length: 6), max_runs: @runs) do
-      world = world!()
-      quote!(world, ~D[2024-02-01], "105.50")
+  # - derived == rebuild_from_scratch(transactions), structurally exact, after
+  #   each booking: every kind there is, a split through its own flow.
+  # - Each booking raises its portfolio's version.
+  # - The bookings come in any order and on any days, so a later one often
+  #   lands before the earlier ones (I3 pins backdating by itself below).
+  property "I1: derived == rebuild_from_scratch(transactions) after a booking of any kind" do
+    # Each run books every kind, with a read and a rebuild after each: few
+    # runs, and few to shrink a failure.
+    check all(bookings <- bookings(), max_runs: 5, max_shrinking_steps: 5) do
+      world = stocked_world!()
+      version = fn -> DataVersion.current(Derived.portfolio_basis(world.portfolio.id)) end
+      derived(world)
 
-      Enum.each(ops, fn op ->
-        case op.kind do
-          :buy -> book_buy!(world, op.date, op.quantity, op.amount)
-          :deposit -> deposit!(world, op.amount, op.date, [])
-        end
+      for {kind, facts} <- bookings do
+        before = version.()
+        book_one!(kind, world, facts)
 
-        # Materialize between writes: the invariant covers every version.
-        derived(world)
-      end)
-
-      assert_equal_to_its_rebuild(derived(world), world)
+        assert_equal_to_its_rebuild(derived(world), world, "the walk after a #{kind}")
+        assert version.() > before, "#{kind}: the portfolio's version stands"
+      end
     end
   end
 
@@ -189,41 +245,6 @@ defmodule Portfolixir.Derived.DerivedInvariantsTest do
       assert_equal_to_its_rebuild(served, world)
       refute MemoProbe.figures(served) == MemoProbe.figures(materialized)
       assert served.first_date == backdated_date
-    end
-  end
-
-  # -- I5: every write raises the version of what it can affect ----------------
-
-  # User story (ADR-0039 §5 I5):
-  # As a local portfolio maintainer,
-  # I want every kind of write to announce itself to the derived layer,
-  # so that no stored figure outlives a write that could have moved it.
-  #
-  # Acceptance criteria:
-  # - A booking and a new cash account (through the journal) and a quote
-  #   (beside it) raise the portfolio's version and the instance's.
-  # - A rate (beside the journal) raises the instance's version; a portfolio
-  #   in one currency is converted nowhere, so its own stands.
-  test "I5: every write raises the version of what it can affect" do
-    world = world!()
-
-    versions = fn ->
-      {DataVersion.current(Derived.portfolio_basis(world.portfolio.id)),
-       DataVersion.current(Derived.global_basis())}
-    end
-
-    for {write, make, moves_portfolio?} <- [
-          {"a booking", fn -> book_buy!(world, ~D[2024-01-10], "10", "100") end, true},
-          {"a new cash account", fn -> cash!(world.portfolio, "Second cash") end, true},
-          {"a quote", fn -> quote!(world, ~D[2024-02-01], "120") end, true},
-          {"a rate", fn -> put_rate!("USD", ~D[2024-03-01], "1.10") end, false}
-        ] do
-      {portfolio_before, instance_before} = versions.()
-      make.()
-      {portfolio, instance} = versions.()
-
-      assert portfolio > portfolio_before == moves_portfolio?, "#{write}: the portfolio's version"
-      assert instance > instance_before, "#{write}: the instance's version"
     end
   end
 
