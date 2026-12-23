@@ -1,4 +1,4 @@
-defmodule PortfolixirWeb.SnapshotComparisonComponentTest do
+defmodule PortfolixirWeb.Dashboard.Widgets.SnapshotComparisonTest do
   # The comparison against a snapshot, rendered from a plain map, as the tab
   # „Snapshots“ and a dashboard draw it.
   use ExUnit.Case, async: true
