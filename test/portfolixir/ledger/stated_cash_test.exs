@@ -32,12 +32,13 @@ defmodule Portfolixir.Ledger.StatedCashTest do
     }
   end
 
-  # The four stored trades the tables edit, each with its cash as a file or
+  # The five stored trades the tables edit, each with its cash as a file or
   # a statement gave it.
   #
   # - `:buy`: 10 at 80.00, fees 5.00, taxes 1.00: 806.00.
   # - `:sell`: 4 at 90.00, fees 3.00, taxes 2.50: 354.50.
   # - `:penny`: 100,000 at 0.11: 11,000.00.
+  # - `:fraction`: 2.9 at 34.15, which is 99.035: 99.04.
   # - `:legless`: the buy in a USD security, booked in EUR without its
   #   settlement (ADR-0015, amendment of 2026-11-01): 806.00.
   defp stored!(:buy, w), do: import_trade!(w, w.security, "buy", ~w(10 80.00 5.00 1.00 806.00))
@@ -45,6 +46,9 @@ defmodule Portfolixir.Ledger.StatedCashTest do
 
   defp stored!(:penny, w),
     do: import_trade!(w, w.security, "buy", ~w(100000 0.11 0 0 11000.00))
+
+  defp stored!(:fraction, w),
+    do: import_trade!(w, w.security, "buy", ~w(2.9 34.15 0 0 99.04))
 
   defp stored!(:legless, w),
     do: import_trade!(w, w.foreign, "buy", ~w(10 80.00 5.00 1.00 806.00))
@@ -181,7 +185,8 @@ defmodule Portfolixir.Ledger.StatedCashTest do
   #
   # Acceptance criteria (ADR-0053, amendment of 2026-11-02, point 1):
   # - The cash is quantity × price plus fees and taxes on a buy, less them
-  #   on a sell, within a cent.
+  #   on a sell, within a cent. Both are rounded to the cent first: 2.9 at
+  #   34.51 are 100.079, read as 100.08, so 100.09 is a cent off.
   # - A price the edit leaves as stored carries its own rounding too:
   #   quantity × half a unit of its last digit, 0.05 for 10 at 80.00. A
   #   price the edit sets carries none, however many shares it prices:
@@ -206,6 +211,9 @@ defmodule Portfolixir.Ledger.StatedCashTest do
       {:penny, %{"price" => "0.1", "gross_amount" => "10000.01"}, {:stored, "10000.01"}},
       {:penny, %{"price" => "0.1", "gross_amount" => "10000.02"}, mismatch("10000.00")},
       {:penny, %{"price" => "0.1", "gross_amount" => "10499"}, mismatch("10000.00")},
+      {:fraction, %{"price" => "34.51", "gross_amount" => "100.09"}, {:stored, "100.09"}},
+      {:fraction, %{"price" => "34.51", "gross_amount" => "100.094"}, {:stored, "100.094"}},
+      {:fraction, %{"price" => "34.51", "gross_amount" => "100.1"}, mismatch("100.08")},
       {:legless, %{"price" => "81", "gross_amount" => "816"}, {:stored, "816"}}
     ]
 
@@ -245,15 +253,29 @@ defmodule Portfolixir.Ledger.StatedCashTest do
   end
 
   # User story:
-  # As the operator of a trade that stores no cash,
-  # I want its cash to follow its figures as before,
+  # As the operator correcting a booking that is no trade with a broker's
+  # cash, or stops being one,
+  # I want its figures and its cash taken as I send them,
   # so that the rule asks only where a broker's figure stands.
-  test "a trade without a stored cash takes a price alone", %{world: world, security: security} do
-    plain =
-      book!(world, "buy", Map.merge(trade_attrs(world, security), %{quantity: "2", price: "50"}))
+  #
+  # Acceptance criteria:
+  # - A trade that stores no cash takes a price alone, and its cash follows.
+  # - A dividend takes its withheld tax alone and keeps its credit.
+  # - A buy turned into a delivery, which moves no cash, may clear it.
+  test "a booking the rule does not cover is stored as sent", %{world: world, security: security} do
+    no_cash = %{"type" => "inbound_delivery", "gross_amount" => nil, "cash_account_id" => nil}
 
-    assert outcome(plain, %{"price" => "51"}) == {:stored, nil}
-    assert figures(plain)["price"] == "51"
+    rows = [
+      {"buy", %{quantity: "2", price: "50"}, %{"price" => "51"}, nil},
+      {"dividend", %{gross_amount: "100.00"}, %{"taxes" => "5"}, "100"},
+      {"buy", %{quantity: "10", price: "80.00", gross_amount: "800.00"}, no_cash, nil}
+    ]
+
+    for {type, stored, attrs, cash} <- rows do
+      row = book!(world, type, Map.merge(trade_attrs(world, security), stored))
+      assert {attrs, outcome(row, attrs)} == {attrs, {:stored, cash}}
+      assert Map.take(figures(row), Map.keys(attrs)) == attrs
+    end
   end
 
   # User story:
