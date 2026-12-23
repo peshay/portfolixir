@@ -175,8 +175,7 @@ defmodule PortfolixirWeb.JournalSinceLiveTest do
   # - Picking a date patches /journal?since=<date>, the list starting from
   #   its newest page; clearing it patches the cut away.
   # - A link's date fills the field; a link's instant fills it with its UTC
-  #   date, and another filter keeps the instant as handed over, a chip as
-  #   the form does; each starts the list from its newest page.
+  #   date.
   test "the date field „Seit“ sets and shows the cut", %{conn: conn} do
     %{old: old, recent: recent} = fixture = fixture!()
     since = Date.to_iso8601(Date.add(Date.utc_today(), -1))
@@ -223,24 +222,11 @@ defmodule PortfolixirWeb.JournalSinceLiveTest do
     assert listed(view, fixture) == old ++ recent
 
     cut = ago(2000)
-    instant = DateTime.to_iso8601(cut)
 
-    link = "/journal?" <> URI.encode_query(since: instant, limit: 2, locale: "de")
+    {:ok, view, _html} =
+      live(conn, "/journal?" <> URI.encode_query(since: DateTime.to_iso8601(cut)))
 
-    {:ok, view, _html} = live(conn, link)
     assert has_element?(view, "#journal-since[value='#{Date.to_iso8601(DateTime.to_date(cut))}']")
-
-    view |> form("#journal-filters", %{"resource_type" => "security"}) |> render_change()
-    assert_patch(view, "/journal?" <> URI.encode_query(resource_type: "security", since: instant))
-
-    for {chip, filter} <- [
-          {"#journal-chip-actor-owner_ui", {:actor_type, "owner_ui"}},
-          {"#journal-chip-operation-update", {:operation, "update"}}
-        ] do
-      {:ok, view, _html} = live(conn, link)
-      view |> element(chip) |> render_click()
-      assert_patch(view, "/journal?" <> URI.encode_query([filter, since: instant]))
-    end
   end
 
   # User story (Sprint 24 closing act, J3; board 01 ①):
@@ -274,40 +260,59 @@ defmodule PortfolixirWeb.JournalSinceLiveTest do
     refute basis(view) =~ "seit"
   end
 
-  # User story (Sprint 24 closing act, J3; board 01 ①):
-  # As the operator who types a date into „Seit“ and presses Enter,
-  # I want Enter to set the cut as leaving the field does,
-  # so that the actor, the operation and the one entry I filtered on stay.
+  # User story (board 03 ②; Sprint 24 closing act, J3):
+  # As the operator narrowing a list an agent's link opened,
+  # I want each control of the filter bar to change its own filter alone,
+  # so that neither the cut nor another filter is lost without a word.
   #
   # Acceptance criteria:
-  # - The form submits to the page itself, never as a native GET that
-  #   rebuilds the URL from the form's fields alone.
-  # - Submitting a date patches the cut in and keeps actor_type, operation,
-  #   resource_type and resource_id.
-  test "Enter in „Seit“ sets the cut and keeps the other filters", %{conn: conn} do
-    since = Date.to_iso8601(Date.add(Date.utc_today(), -1))
+  # - From a link that carries every parameter, each control's URL holds all
+  #   the others as handed over, the cut to the second; the list starts from
+  #   its newest page again.
+  # - Another kind leaves the one entry the link names, which is of its kind.
+  # - Enter in „Seit“ sets the cut as leaving the field does; it is never a
+  #   native GET that rebuilds the URL from the form's fields alone.
+  test "each control of the filter bar changes its own filter alone", %{conn: conn} do
+    yesterday = Date.to_iso8601(Date.add(Date.utc_today(), -1))
 
-    {:ok, view, _html} =
-      live(
-        conn,
-        "/journal?resource_type=security&resource_id=r-1&actor_type=owner_ui&operation=update&locale=de"
-      )
+    link = [
+      resource_type: "security",
+      resource_id: "r-1",
+      actor_type: "owner_ui",
+      operation: "update",
+      since: DateTime.to_iso8601(ago(2000)),
+      include_scenarios: "true",
+      limit: "2"
+    ]
 
-    view
-    |> form("#journal-filters", %{"since" => since, "resource_type" => "security"})
-    |> render_submit()
+    chip = &(&1 |> element("#journal-chip-#{&2}") |> render_click())
+    filters = &form(&1, "#journal-filters", Map.new(&2))
 
-    assert_patch(
-      view,
-      "/journal?" <>
-        URI.encode_query(
-          resource_type: "security",
-          resource_id: "r-1",
-          actor_type: "owner_ui",
-          operation: "update",
-          since: since
-        )
-    )
+    for {control, use_control, changed} <- [
+          {"another actor", &chip.(&1, "actor-api_token_rw"), actor_type: "api_token_rw"},
+          {"every actor", &chip.(&1, "actor-all"), actor_type: nil},
+          {"another operation", &chip.(&1, "operation-delete"), operation: "delete"},
+          {"the operation pressed again", &chip.(&1, "operation-update"), operation: nil},
+          {"another kind", &(&1 |> filters.(resource_type: "view") |> render_change()),
+           resource_type: "view", resource_id: nil},
+          {"another date", &(&1 |> filters.(since: yesterday) |> render_change()),
+           since: yesterday},
+          {"another date and Enter", &(&1 |> filters.(since: yesterday) |> render_submit()),
+           since: yesterday},
+          {"no scenarios", &(&1 |> filters.(include_scenarios: "false") |> render_change()),
+           include_scenarios: nil}
+        ] do
+      {:ok, view, _html} = live(conn, "/journal?" <> URI.encode_query(link))
+      use_control.(view)
+
+      kept =
+        for {name, value} <- Keyword.merge(link, [limit: nil] ++ changed),
+            value,
+            do: {name, value}
+
+      assert {control, URI.decode_query(URI.parse(assert_patch(view)).query)} ==
+               {control, Map.new(kept, fn {name, value} -> {to_string(name), value} end)}
+    end
   end
 
   # User story (Sprint 24 closing act, J3; decision D-4):
