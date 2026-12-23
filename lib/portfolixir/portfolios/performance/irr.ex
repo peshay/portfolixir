@@ -210,21 +210,24 @@ defmodule Portfolixir.Portfolios.Performance.IRR do
     span = last - first
     points = Enum.map(flows, fn {day, amount} -> {(day - first) / span, amount} end)
     rate = solve_points(points, opts)
-    if rate && only_rate?(points, rate), do: {:ok, {rate, span}}
+    tolerance = Keyword.get(opts, :tolerance, @default_tolerance)
+    if rate && only_rate?(points, rate, tolerance), do: {:ok, {rate, span}}
   end
 
   # A root is the only one above −1 where the money invested, grown at it and
   # moved by each flow, is never below zero before the last date: a higher
   # rate then leaves more of it at every later date and a lower one less, so
   # no other rate reaches the end value. In flows: the discounted ones up to
-  # every date before the last sum to zero or less. The sort puts a day's
-  # money in (negative) before its money out.
-  defp only_rate?(points, rate) do
+  # every date before the last sum to zero or less, to the tolerance the root
+  # itself was accepted with: where all the money is out before the last date,
+  # that sum is the solver's remainder, and its sign says nothing. The sort
+  # puts a day's money in (negative) before its money out.
+  defp only_rate?(points, rate, tolerance) do
     points
     |> Enum.filter(fn {time, _amount} -> time < 1.0 end)
     |> Enum.sort()
     |> Enum.scan(0.0, fn {time, amount}, sum -> sum + amount / :math.pow(1.0 + rate, time) end)
-    |> Enum.all?(&(&1 <= 0.0))
+    |> Enum.all?(&(&1 <= tolerance))
   end
 
   # The root restated for a number of days: (1 + rate)^(days / unit) − 1.

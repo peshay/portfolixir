@@ -301,6 +301,35 @@ defmodule Portfolixir.Portfolios.Performance.IRRTest do
       assert IRR.for_summary(last_day) == %{irr: nil, mwr: dec("0.130000")}
     end
 
+    # Acceptance criterion: where the discounted flows sum to nothing before
+    # the window's end, that sum is the solver's own remainder, a few 1e-8 to
+    # either side of zero. Its sign decides nothing: at every price the same
+    # question has the same answer.
+    test "does not hang on the remainder the solver leaves" do
+      # 1000 in, a part of it out after two days, the rest worthless after
+      # four: the money that came back is all there was, so x per two days
+      # solves it and the window reads x^2 - 1.
+      for {out, mwr} <- [
+            {"1050", "0.102500"},
+            {"1100", "0.210000"},
+            {"1120", "0.254400"},
+            {"1130", "0.276900"},
+            {"900", "-0.190000"},
+            {"750", "-0.437500"},
+            {"700", "-0.510000"}
+          ] do
+        window = walked(4, %{0 => "1000", 2 => "400", 4 => "0"}, %{0 => "1000", 2 => "-" <> out})
+        assert {out, IRR.for_summary(window).mwr} == {out, dec(mwr)}
+      end
+
+      # 1000 at the open, sold and paid out on day 4 of 6. The year's rate of
+      # each of these losses is under the floor, so each reads the floor.
+      for out <- ["800", "790", "780", "770", "760", "750", "740", "730", "720", "700"] do
+        paid_out = walked(6, %{0 => "1000", 4 => "0"}, %{0 => "1000", 4 => "-" <> out})
+        assert {out, IRR.for_summary(paid_out)} == {out, %{irr: dec("-0.999999"), mwr: nil}}
+      end
+    end
+
     test "is null where several rates solve the flows" do
       # 1000 in, 1750 out after ten days, 1750 in again, 900 left: -71.9 %
       # and +734 % a year both solve it, and the annual solve finds neither.
