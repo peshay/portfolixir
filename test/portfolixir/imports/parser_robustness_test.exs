@@ -212,7 +212,7 @@ defmodule Portfolixir.Imports.ParserRobustnessTest do
       Map.put(base_tx(), "units", List.duplicate(%{"type" => "TAX", "amount" => "-1.00"}, count))
     end
 
-    most = PortfolioPerformance.max_units()
+    most = 64
 
     two_tax_columns = fn rows ->
       Enum.join(
@@ -376,13 +376,13 @@ defmodule Portfolixir.Imports.ParserRobustnessTest do
   # what no export holds.
   #
   # Acceptance criteria:
-  # - A row with exactly as many units as one booking carries is read, each
+  # - A row with exactly the 64 units one booking carries is read, each
   #   negative tax among them as a refund of its own. One with more is a row
   #   error, and the sound row next to it survives.
   # - A units list of 1,000 elements is still decoded, and is its row's
   #   error; one of 1,001 is a named file error.
   test "a transaction's units are bounded by the row, and before decoding by the file" do
-    max = PortfolioPerformance.max_units()
+    max = 64
     too_many = "more units (fees and taxes) than one booking carries"
 
     for {count, expected} <- [
