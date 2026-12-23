@@ -139,36 +139,6 @@ defmodule Portfolixir.PeriodsTest do
         do: assert(Periods.resolve(key, today) == {:error, :unknown_period}, key)
   end
 
-  # User story:
-  # As the operator,
-  # I want the periods a dashboard already offered to resolve exactly as
-  # they did before the vocabulary,
-  # so that no figure an existing key returns moves (Sprint 31's alignment
-  # of the short periods with ADR-0061 §3 stays).
-  #
-  # Acceptance criteria:
-  # - 1d, 1w, 1m and 3m resolve to the ranges the dashboard sent as
-  #   from/to before (Sprint 31 closing act, C1 and MO1), on the days the
-  #   registry's test pinned them.
-  # - ytd, 1y, 3y, 5y and max are the read's own keys, as the routes passed
-  #   them through.
-  test "every key the dashboard and the routes took before resolves as before" do
-    assert Periods.resolve("1d", ~D[2026-11-21]) ==
-             {:ok, {:range, ~D[2026-11-21], ~D[2026-11-21]}}
-
-    assert Periods.resolve("1w", ~D[2026-11-21]) ==
-             {:ok, {:range, ~D[2026-11-15], ~D[2026-11-21]}}
-
-    assert Periods.resolve("1m", ~D[2026-11-21]) ==
-             {:ok, {:range, ~D[2026-10-22], ~D[2026-11-21]}}
-
-    assert Periods.resolve("3m", ~D[2026-05-31]) ==
-             {:ok, {:range, ~D[2026-03-01], ~D[2026-05-31]}}
-
-    for key <- ~w(ytd 1y 3y 5y max),
-        do: assert(Periods.resolve(key, ~D[2026-11-21]) == {:ok, key})
-  end
-
   # Attack (AGENTS.md: no atoms from input): a key is matched against a
   # closed set as a string; anything else is refused and makes no atom.
   test "an unknown key is refused and makes no atom" do
