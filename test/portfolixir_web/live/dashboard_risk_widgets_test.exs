@@ -106,7 +106,7 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
         "trough" => Date.to_iso8601(Date.add(today, -80))
       })
 
-    Map.merge(world, %{nordic: nordic, rule: rule, window: "m:#{window.id}"})
+    Map.merge(world, %{nordic: nordic, helios: helios, rule: rule, window: "m:#{window.id}"})
   end
 
   describe "the lens' sections" do
@@ -225,6 +225,59 @@ defmodule PortfolixirWeb.DashboardRiskWidgetsTest do
 
       assert text(Floki.find(tab, "#risk-correlations")) ==
                text(Floki.find(caps, "details.perf-table-disclosure"))
+    end
+  end
+
+  describe "the correlations of „Anlageklassen-Obergrenzen“" do
+    defp coefficient(nil), do: "not computable"
+    defp coefficient(value), do: value |> Decimal.new() |> Format.plain_decimal(2)
+
+    # User story:
+    # As the operator who asks whether my largest names fall together,
+    # I want each pair of them led by its coefficient, its sign included, or
+    # by the words that it has none, beside the closes it had and needed,
+    # so that I read a spread that is there and not one a short history
+    # suggests.
+    #
+    # Acceptance criteria:
+    # - The rows are the pairs of GET /api/v1/portfolios/:id/risk in its
+    #   order, each named by its two securities and led by its coefficient to
+    #   two places, or by „not computable“; „Observations“ reads those the
+    #   pair had of those it needs.
+    # - Of two names closed daily for ten weeks, the one up when the other is
+    #   down, the coefficient is below zero; a pair with four closes has none.
+    test "each pair leads with its coefficient or says it has none", %{conn: conn} do
+      w = world()
+
+      for {security, even, odd} <- [{w.nordic, "90", "80"}, {w.helios, "46", "52"}] do
+        put_quotes!(
+          security,
+          for(back <- 0..69, do: {day(-back), if(rem(back, 2) == 0, do: even, else: odd)})
+        )
+      end
+
+      dashboard!("Risiko", stacked([{"asset_class_limits", "row"}]))
+      risk = api_data("/api/v1/portfolios/#{w.portfolio.id}/risk")
+      names = Map.new(risk["top_holdings"], &{&1["security_id"], &1["security_name"]})
+      correlations = risk["metrics"]["correlations"]["pairs"]
+
+      rows =
+        conn
+        |> open("/")
+        |> document()
+        |> Floki.find("#dashboard-asset-class-limits table[data-rows] tbody tr")
+
+      assert Enum.map(rows, &{text(&1, "td:first-child"), text(&1, "[data-lead]"), pairs(&1)}) ==
+               for(
+                 pair <- correlations,
+                 do:
+                   {names[pair["security_id_a"]] <> " · " <> names[pair["security_id_b"]],
+                    coefficient(pair["value"]),
+                    [{"Observations", "#{pair["observations"]} / #{pair["required"]}"}]}
+               )
+
+      assert {["-" <> _], [_ | _]} =
+               correlations |> Enum.map(& &1["value"]) |> Enum.split_with(& &1)
     end
   end
 

@@ -337,29 +337,44 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
   #
   # Acceptance criteria:
   # - The widget lists one row per depot and security, the rows Wealth's
-  #   table lists, each quantity the holdings read's
-  #   (GET /api/v1/portfolios/:id/holdings).
+  #   table lists, each named by its security and led by its quantity, the
+  #   holdings read's (GET /api/v1/portfolios/:id/holdings).
   # - Its column picker adds the market value, which equals the view
   #   valuation's market_value for the same depot and security
   #   (GET /api/v1/valuation); the choice is written to the same browser
   #   key as Wealth's.
   test "Positionen: the positions and their picked columns as Wealth has them", %{conn: conn} do
-    %{home: home, security: security} = seed()
+    %{home: home, away: away, security: security} = seed()
+    buy!(away, security, quantity: "7", price: "100", date: Date.add(Clock.today(), -200))
     dashboard!("Bestände", stacked([{"positions", "row"}]))
-    [holding] = api_data("/api/v1/portfolios/#{home.portfolio.id}/holdings")
-    [position] = api_data("/api/v1/valuation")["positions"]
+
+    [_, _] =
+      holdings =
+      Enum.flat_map([home, away], &api_data("/api/v1/portfolios/#{&1.portfolio.id}/holdings"))
+
+    [_, _] = positions = api_data("/api/v1/valuation")["positions"]
     view = open(conn, "/")
 
-    [row] =
+    rows =
       view |> document() |> Floki.find("#dashboard-positions [data-role='holdings-position']")
 
-    assert Floki.attribute(row, "data-security-id") == ["#{security.id}"]
+    assert Floki.attribute(rows, "data-security-id") == ["#{security.id}", "#{security.id}"]
 
-    assert text(row, "[data-column='quantity']") == Format.exact(Decimal.new(holding["quantity"]))
+    assert Enum.sort(
+             for row <- rows,
+                 do:
+                   {text(row, "td[data-name][data-column='security']"),
+                    text(row, "td[data-lead][data-column='quantity']")}
+           ) ==
+             Enum.sort(
+               for %{"quantity" => quantity} <- holdings,
+                   do: {"Alpha Werke", Format.exact(Decimal.new(quantity))}
+             )
 
     assert conn
            |> page("/portfolio")
-           |> texts("#holdings-positions-table [data-role='holdings-position']") == [text(row)]
+           |> texts("#holdings-positions-table [data-role='holdings-position']") ==
+             Enum.map(rows, &text/1)
 
     view |> element("#dashboard-positions-column-toggle") |> render_click()
 
@@ -372,10 +387,14 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
       columns: ["security", "market_value"]
     })
 
-    assert texts(view, "#dashboard-positions tbody td") == [
-             "Alpha Werke",
-             money(position["market_value"]) <> " EUR"
-           ]
+    assert view
+           |> texts("#dashboard-positions tbody td")
+           |> Enum.chunk_every(2)
+           |> Enum.sort() ==
+             Enum.sort(
+               for position <- positions,
+                   do: ["Alpha Werke", money(position["market_value"]) <> " EUR"]
+             )
   end
 
   # User story (with #1366 line 8, #1320's remainder):
@@ -550,7 +569,8 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
   #   „Wertpapiere“ those of level=security, each under its band's key.
   # - A security benchmark and a fixed rate in the dashboard's address
   #   are named as the picker's active chips and drawn as two overlays
-  #   on the TTWROR chart, whose accessible name names both.
+  #   on the TTWROR chart, whose accessible name names both; the one
+  #   chart's legend names the security.
   # - Nothing is stored.
   test "Performance: a line per band at each level and the benchmarks of the address",
        %{conn: conn} do
@@ -577,6 +597,8 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     widget = node!(view, "#dashboard-performance-section")
     assert texts(widget, "[data-role='benchmark-chip']") == ["Bench Test Index", "2.00 % p.a."]
     for n <- 1..2, do: assert([_ | _] = Floki.find(widget, "figure .chart-benchmark-#{n}"))
+    legend = text(widget, ".perf-figure [data-role='benchmark-legend']")
+    assert legend =~ "Bench Test Index"
 
     assert [label] =
              widget

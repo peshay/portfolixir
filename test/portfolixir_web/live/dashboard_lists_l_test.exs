@@ -143,21 +143,22 @@ defmodule PortfolixirWeb.DashboardListsLTest do
       assert texts(page, "#dashboard-movers h4") ==
                ["Highest", "Lowest", "Highest · in EUR", "Lowest · in EUR"]
 
-      for {ranking, half} <- [{"price_return", "highest"}, {"price_return", "lowest"}],
-          window == "day" do
-        assert texts(
-                 page,
-                 "[data-role='movers-return'] [data-half='#{half}'] [data-role='movers-dates']"
-               ) ==
-                 for(
-                   entry <- Enum.take(answer[ranking][half], returns),
-                   do:
-                     Enum.map_join(
-                       ~w(start end),
-                       " → ",
-                       &Format.date(Date.from_iso8601!(entry[&1]["date"]))
-                     )
-                 )
+      if window == "day" do
+        for half <- ~w(highest lowest) do
+          assert texts(
+                   page,
+                   "[data-role='movers-return'] [data-half='#{half}'] [data-role='movers-dates']"
+                 ) ==
+                   for(
+                     entry <- Enum.take(answer["price_return"][half], returns),
+                     do:
+                       Enum.map_join(
+                         ~w(start end),
+                         " → ",
+                         &Format.date(Date.from_iso8601!(entry[&1]["date"]))
+                       )
+                   )
+        end
       end
 
       assert answer["price_return"]["answered"] == 20
