@@ -1,21 +1,29 @@
 defmodule Portfolixir.SeededUpgrade.HalvingTest do
   # ADR-0059 §4 and ADR-0048's amendment of 2026-11-12 (Sprint 29 H1,
   # FR-58): the migrations that bind a security to a block chain and give an
-  # event its chain height, each run over the rows an upgrading instance
-  # holds (docs/development/guide.md, "Upgrade migrations over legacy
-  # rows"). Every value is synthetic.
+  # event its chain height, one after the other, run once over the rows an
+  # upgrading instance holds (docs/development/guide.md, "Upgrade migrations
+  # over legacy rows"). Every value is synthetic.
   #
   # async: false -- see Portfolixir.SeededUpgrade, "Where the cases run".
   use ExUnit.Case, async: false
+
+  import Portfolixir.SeededUpgrade, only: [insert!: 3]
 
   alias Portfolixir.SeededUpgrade
 
   @moduletag :seeded_upgrade
 
-  # The migration before the binding, and the binding itself.
+  # The migration before the binding, the binding, and the halving kind.
   @before_binding 20_261_112_153_000
   @binding 20_261_112_200_000
   @halving_kind 20_261_112_200_100
+
+  setup_all do
+    upgrade = SeededUpgrade.upgrade!(from: @before_binding, to: @halving_kind, seed: &seed/1)
+    assert upgrade.migrated == [@binding, @halving_kind]
+    %{upgrade: upgrade}
+  end
 
   # User story (ADR-0059 §4):
   # As the operator upgrading an instance that holds securities,
@@ -30,54 +38,22 @@ defmodule Portfolixir.SeededUpgrade.HalvingTest do
   #   database's check.
   @tag seeded_upgrade: 20_261_112_200_000
   test "the binding adds an unbound column and checks the registry's names",
-       %{seeded_upgrade: migration} do
-    upgrade =
-      SeededUpgrade.upgrade!(from: @before_binding, to: @binding, seed: &seed_securities/1)
-
-    assert upgrade.migrated == [migration]
-
+       %{upgrade: upgrade} do
     assert %{rows: [[nil], [nil]]} =
              SeededUpgrade.query!(upgrade, "SELECT halving_chain FROM securities ORDER BY id")
 
-    [coin | _] = upgrade.seeded
+    assert refused_by(fn -> bind!(upgrade, "bitcoin") end) == nil
+    assert refused_by(fn -> bind!(upgrade, "zcash") end) == "securities_halving_chain_check"
+  end
 
+  defp bind!(%{seeded: coin} = upgrade, chain) do
     SeededUpgrade.journaled!(upgrade, fn ->
       SeededUpgrade.query!(
         upgrade,
-        "UPDATE securities SET halving_chain = 'bitcoin' WHERE id = $1",
-        [coin]
+        "UPDATE securities SET halving_chain = $1 WHERE id = $2",
+        [chain, coin]
       )
     end)
-
-    error =
-      assert_raise Postgrex.Error, fn ->
-        SeededUpgrade.journaled!(upgrade, fn ->
-          SeededUpgrade.query!(
-            upgrade,
-            "UPDATE securities SET halving_chain = 'zcash' WHERE id = $1",
-            [coin]
-          )
-        end)
-      end
-
-    assert %{postgres: %{constraint: "securities_halving_chain_check"}} = error
-  end
-
-  defp seed_securities(db) do
-    for {name, online_id} <- [{"Coin", "bitcoin"}, {"Fund", nil}] do
-      %{rows: [[id]]} =
-        SeededUpgrade.query!(
-          db,
-          """
-          INSERT INTO securities (name, currency_code, provider, online_id, inserted_at, updated_at)
-          VALUES ($1, 'EUR', 'coingecko', $2, LOCALTIMESTAMP(0), LOCALTIMESTAMP(0))
-          RETURNING id
-          """,
-          [name, online_id]
-        )
-
-      id
-    end
   end
 
   # User story (ADR-0048's amendment of 2026-11-12, items 1 and 2):
@@ -95,65 +71,62 @@ defmodule Portfolixir.SeededUpgrade.HalvingTest do
   #   earnings event with one are refused by the database.
   @tag seeded_upgrade: 20_261_112_200_100
   test "the halving kind keeps every stored event and holds one row per height",
-       %{seeded_upgrade: migration} do
-    upgrade = SeededUpgrade.upgrade!(from: @binding, to: @halving_kind, seed: &seed_events/1)
-
-    assert upgrade.migrated == [migration]
-    security = upgrade.seeded
-
+       %{upgrade: upgrade} do
     assert %{rows: [["earnings", nil], ["guidance_update", nil]]} =
              SeededUpgrade.query!(
                upgrade,
                "SELECT kind, chain_height FROM security_events ORDER BY kind"
              )
 
-    SeededUpgrade.journaled!(upgrade, fn ->
-      insert_event!(upgrade, security, "halving", 840_000)
-    end)
-
-    for {kind, height, constraint} <- [
-          {"halving", 840_000, "security_events_security_id_chain_height_index"},
-          {"halving", nil, "security_events_chain_height_check"},
-          {"earnings", 840_000, "security_events_chain_height_check"}
+    for {name, kind, height, constraint} <- [
+          {"a halving at its height", "halving", 840_000, nil},
+          {"a second halving at the height", "halving", 840_000,
+           "security_events_security_id_chain_height_index"},
+          {"a halving without a height", "halving", nil, "security_events_chain_height_check"},
+          {"another kind with a height", "earnings", 840_000,
+           "security_events_chain_height_check"}
         ] do
-      error =
-        assert_raise Postgrex.Error, fn ->
-          SeededUpgrade.journaled!(upgrade, fn ->
-            insert_event!(upgrade, security, kind, height)
-          end)
-        end
-
-      assert %{postgres: %{constraint: ^constraint}} = error
+      assert refused_by(fn -> insert_event!(upgrade, kind, height) end) == constraint, name
     end
   end
 
-  defp seed_events(db) do
-    [security] = seed_securities(db) |> Enum.take(1)
-
-    for kind <- ["earnings", "guidance_update"] do
-      SeededUpgrade.query!(
-        db,
-        """
-        INSERT INTO security_events
-          (security_id, kind, date, timing, source_quality, inserted_at, updated_at)
-        VALUES ($1, $2, '2026-10-01', 'exact', 'primary', LOCALTIMESTAMP(0), LOCALTIMESTAMP(0))
-        """,
-        [security, kind]
-      )
-    end
-
-    security
+  defp insert_event!(%{seeded: coin} = upgrade, kind, height) do
+    SeededUpgrade.journaled!(upgrade, fn ->
+      insert!(upgrade, "security_events", [chain_height: height] ++ event(coin, kind))
+    end)
   end
 
-  defp insert_event!(db, security, kind, height) do
-    SeededUpgrade.query!(
-      db,
-      """
-      INSERT INTO security_events
-        (security_id, kind, chain_height, date, timing, source_quality, inserted_at, updated_at)
-      VALUES ($1, $2, $3, '2019-08-05', 'exact', 'primary', LOCALTIMESTAMP(0), LOCALTIMESTAMP(0))
-      """,
-      [security, kind, height]
-    )
+  # The constraint that refuses `write`; nil when the database takes it.
+  defp refused_by(write) do
+    write.()
+    nil
+  rescue
+    error in Postgrex.Error -> error.postgres.constraint
+  end
+
+  # -- seeds: plain SQL, in the shape of the schema before the binding ---------
+
+  # A coin with an earnings and a guidance event, beside a fund.
+  defp seed(db) do
+    coin = insert!(db, "securities", security("Coin", "bitcoin"))
+    insert!(db, "securities", security("Fund", nil))
+
+    for kind <- ["earnings", "guidance_update"],
+        do: insert!(db, "security_events", event(coin, kind))
+
+    coin
+  end
+
+  defp security(name, online_id),
+    do: [name: name, currency_code: "EUR", provider: "coingecko", online_id: online_id]
+
+  defp event(security, kind) do
+    [
+      security_id: security,
+      kind: kind,
+      date: ~D[2026-10-01],
+      timing: "exact",
+      source_quality: "primary"
+    ]
   end
 end

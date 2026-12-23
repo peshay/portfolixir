@@ -5,16 +5,19 @@ defmodule Portfolixir.SeededUpgrade.HeldRetiredHashTest do
   # that ran an earlier release: a booking and a merge's retirement of one hash
   # that ran at once and both committed. The migration neither stops on such
   # an overlap nor repairs it; it names it in the upgrade's log. Replayed here
-  # by the seeded-upgrade harness over an instance holding one.
+  # by the seeded-upgrade harness over an instance holding one; that it names
+  # none where there is none is import_hash_kind_check_test.exs's.
   #
   # async: false -- see Portfolixir.SeededUpgrade, "Where the cases run".
   use ExUnit.Case, async: false
+
+  import Portfolixir.SeededUpgrade, only: [insert!: 3]
 
   alias Portfolixir.SeededUpgrade
 
   @moduletag :seeded_upgrade
 
-  # The migration before the one these cases cover: the schema that still let
+  # The migration before the one this case covers: the schema that still let
   # a held hash be retired.
   @before 20_261_003_120_000
 
@@ -80,51 +83,20 @@ defmodule Portfolixir.SeededUpgrade.HeldRetiredHashTest do
     assert %{postgres: %{constraint: "retired_import_hashes_import_hash_held"}} = error
   end
 
-  # Acceptance criteria:
-  # - Over an instance whose held and retired hashes are disjoint, the upgrade
-  #   logs no such warning.
-  @tag seeded_upgrade: 20_261_006_120_000
-  test "without an overlap the upgrade names none", %{seeded_upgrade: migration} do
-    upgrade = SeededUpgrade.upgrade!(from: @before, seed: &seed_disjoint/1)
-
-    assert migration in upgrade.migrated
-    refute upgrade.log =~ "held and retired"
-  end
-
   # -- seeds: plain SQL, in the shape of the schema before the migration -------
 
   # A transaction holding a hash a merge also retired (the race), one holding
   # a hash only it holds, and a hash only retired.
   defp seed_overlap(db) do
-    world = seed_world(db)
-    overlap = insert_transaction!(db, world, "synthetic-held-and-retired")
-    held = insert_transaction!(db, world, "synthetic-held-only")
-    retire!(db, world, "synthetic-held-and-retired", 9_000_001)
-    retire!(db, world, "synthetic-retired-only", 9_000_003)
-
-    Map.merge(world, %{overlap: overlap, held: held})
-  end
-
-  defp seed_disjoint(db) do
-    world = seed_world(db)
-    insert_transaction!(db, world, "synthetic-held-only")
-    retire!(db, world, "synthetic-retired-only", 9_000_003)
-    world
-  end
-
-  defp seed_world(db) do
     portfolio =
-      insert!(db, "INSERT INTO portfolios #{row(~w(name base_currency_code))}", [
-        "Upgrade Portfolio",
-        "EUR"
-      ])
+      insert!(db, "portfolios", name: "Upgrade Portfolio", base_currency_code: "EUR")
 
     cash =
-      insert!(db, "INSERT INTO cash_accounts #{row(~w(portfolio_id name currency_code))}", [
-        portfolio,
-        "Upgrade Cash",
-        "EUR"
-      ])
+      insert!(db, "cash_accounts",
+        portfolio_id: portfolio,
+        name: "Upgrade Cash",
+        currency_code: "EUR"
+      )
 
     %{rows: [[record]]} =
       SeededUpgrade.query!(
@@ -139,23 +111,24 @@ defmodule Portfolixir.SeededUpgrade.HeldRetiredHashTest do
         [cash + 1_000_000, cash, portfolio]
       )
 
-    %{portfolio: portfolio, cash: cash, record: record}
+    world = %{portfolio: portfolio, cash: cash, record: record}
+    overlap = insert_transaction!(db, world, "synthetic-held-and-retired")
+    held = insert_transaction!(db, world, "synthetic-held-only")
+    retire!(db, world, "synthetic-held-and-retired", 9_000_001)
+    retire!(db, world, "synthetic-retired-only", 9_000_003)
+
+    Map.merge(world, %{overlap: overlap, held: held})
   end
 
   defp insert_transaction!(db, world, import_hash) do
-    insert!(
-      db,
-      "INSERT INTO transactions " <>
-        row(~w(portfolio_id cash_account_id type date currency_code gross_amount import_hash)),
-      [
-        world.portfolio,
-        world.cash,
-        "deposit",
-        ~D[2026-02-01],
-        "EUR",
-        Decimal.new("250"),
-        import_hash
-      ]
+    insert!(db, "transactions",
+      portfolio_id: world.portfolio,
+      cash_account_id: world.cash,
+      type: "deposit",
+      date: ~D[2026-02-01],
+      currency_code: "EUR",
+      gross_amount: Decimal.new("250"),
+      import_hash: import_hash
     )
   end
 
@@ -169,19 +142,5 @@ defmodule Portfolixir.SeededUpgrade.HeldRetiredHashTest do
       """,
       [import_hash, former_transaction_id, world.record]
     )
-  end
-
-  # `(columns..., inserted_at, updated_at) VALUES ($1, ..., now, now)
-  # RETURNING id` for an insert of one row.
-  defp row(columns) do
-    placeholders = Enum.map_join(1..length(columns), ", ", &"$#{&1}")
-
-    "(#{Enum.join(columns, ", ")}, inserted_at, updated_at) " <>
-      "VALUES (#{placeholders}, LOCALTIMESTAMP(0), LOCALTIMESTAMP(0)) RETURNING id"
-  end
-
-  defp insert!(db, sql, params) do
-    %{rows: [[id]]} = SeededUpgrade.query!(db, sql, params)
-    id
   end
 end

@@ -90,7 +90,8 @@ defmodule Portfolixir.SeededUpgrade do
   Answers the database after the upgrade: `:seeded`, `:migrated` (the
   versions the upgrade ran, ascending) and `:log` (what it logged). Fails
   the test, naming the migration, when the upgrade stops. Call it from a
-  test: the database is dropped by the test's `on_exit`.
+  test, whose `on_exit` drops the database, or from a `setup_all` when the
+  cases of a module read what one upgrade left, each its own rows.
   """
   @spec upgrade!(keyword()) :: t()
   def upgrade!(opts) do

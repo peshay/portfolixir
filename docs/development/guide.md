@@ -282,9 +282,11 @@ end
 
 Each case gets a scratch database of its own, dropped when the test exits,
 so the cases run in the default `mix test` and, on their own, in CI's
-`migration-roundtrip` job (`mix test --only seeded_upgrade`). Prove a new
-case once by putting the defect back locally and watching it fail;
-`test/portfolixir/seeded_upgrade/sprint16_test.exs` holds the first two.
+`migration-roundtrip` job (`mix test --only seeded_upgrade`). Cases that start
+at the same version may share one upgrade in a `setup_all`, when each reads
+only its own rows. Prove a new case once by putting the defect back locally
+and watching it fail; `test/portfolixir/seeded_upgrade/sprint16_test.exs`
+holds the first two.
 
 **A migration that calls application code** runs today's code against the
 schema of its own version. A column a later migration adds to a table that

@@ -2,15 +2,18 @@ defmodule Portfolixir.SeededUpgrade.Sprint16Test do
   # Sprint 16's two upgrade-path catches that would have stopped the release
   # from booting (Sprint 16 retrospective, "upgrade migrations over legacy
   # rows"), replayed by the seeded-upgrade harness (Sprint 17, Lane G-1,
-  # #995): each case seeds, with plain SQL, the rows a Sprint 15 instance
-  # could hold, migrates to head and reads the migrated shape.
+  # #995): one database is seeded, with plain SQL, with the rows a Sprint 15
+  # instance could hold, and migrated to head once; each case reads what its
+  # own migration left of its own rows.
   #
-  # Both are mutation-verified: putting the defect back makes the case fail
-  # with the error the release would have stopped on (the evidence is in the
-  # commit that adds them).
+  # Both are mutation-verified: putting the defect back stops the upgrade
+  # with the error the release would have stopped on, naming the migration
+  # (the evidence is in the commit that adds them).
   #
   # async: false -- see Portfolixir.SeededUpgrade, "Where the cases run".
   use ExUnit.Case, async: false
+
+  import Portfolixir.SeededUpgrade, only: [insert!: 3]
 
   alias Portfolixir.SeededUpgrade
 
@@ -19,6 +22,12 @@ defmodule Portfolixir.SeededUpgrade.Sprint16Test do
   # The last migration Sprint 15's release shipped (E24 A1, the policy
   # rules): the schema an instance upgrading to Sprint 16 starts from.
   @sprint15_head 20_260_923_120_000
+
+  setup_all do
+    upgrade = SeededUpgrade.upgrade!(from: @sprint15_head, seed: &seed/1)
+    assert List.last(upgrade.migrated) == SeededUpgrade.head()
+    %{upgrade: upgrade}
+  end
 
   # User story:
   # As the operator upgrading a self-hosted instance whose agent once re-typed
@@ -36,12 +45,8 @@ defmodule Portfolixir.SeededUpgrade.Sprint16Test do
   # - After the upgrade a new balance anchor carrying a hash is refused.
   @tag seeded_upgrade: 20_260_925_130_000
   test "the import-hash kind check does not stop the upgrade over a re-typed hashed row",
-       %{seeded_upgrade: migration} do
-    upgrade = SeededUpgrade.upgrade!(from: @sprint15_head, seed: &seed_retyped_anchor/1)
-    world = upgrade.seeded
-
+       %{seeded_upgrade: migration, upgrade: %{seeded: world} = upgrade} do
     assert migration in upgrade.migrated
-    assert List.last(upgrade.migrated) == SeededUpgrade.head()
 
     assert %{rows: [[false]]} =
              SeededUpgrade.query!(
@@ -92,12 +97,8 @@ defmodule Portfolixir.SeededUpgrade.Sprint16Test do
   #   system job.
   @tag seeded_upgrade: 20_260_926_121_500
   test "the author backfill does not stop the upgrade over versions closed days ago",
-       %{seeded_upgrade: migration} do
-    upgrade = SeededUpgrade.upgrade!(from: @sprint15_head, seed: &seed_closed_versions/1)
-    versions = upgrade.seeded
-
+       %{seeded_upgrade: migration, upgrade: %{seeded: versions} = upgrade} do
     assert migration in upgrade.migrated
-    assert List.last(upgrade.migrated) == SeededUpgrade.head()
 
     assert %{rows: rows} =
              SeededUpgrade.query!(
@@ -130,68 +131,67 @@ defmodule Portfolixir.SeededUpgrade.Sprint16Test do
 
   # -- seeds: plain SQL, in the shape of Sprint 15's schema ---------------------
 
+  defp seed(db) do
+    portfolio =
+      insert!(db, "portfolios", name: "Upgrade Portfolio", base_currency_code: "EUR")
+
+    cash =
+      insert!(db, "cash_accounts",
+        portfolio_id: portfolio,
+        name: "Upgrade Cash",
+        currency_code: "EUR"
+      )
+
+    world = %{portfolio: portfolio, cash: cash}
+
+    world
+    |> Map.merge(seed_retyped_anchor(db, world))
+    |> Map.merge(seed_closed_versions(db, world))
+  end
+
   # A deposit imported with its content hash and re-typed to a balance anchor
   # by a later PATCH (which kept the hash), beside an ordinary hashed deposit
   # and an anchor recorded by hand.
-  defp seed_retyped_anchor(db) do
-    world = seed_world(db)
-    retyped = insert_transaction!(db, world, "balance_adjustment", "synthetic-retyped-deposit")
-    deposit = insert_transaction!(db, world, "deposit", "synthetic-deposit")
-    anchor = insert_transaction!(db, world, "balance_adjustment", nil)
-
-    Map.merge(world, %{retyped_anchor: retyped, deposit: deposit, anchor: anchor})
+  defp seed_retyped_anchor(db, world) do
+    %{
+      retyped_anchor:
+        insert_transaction!(db, world, "balance_adjustment", "synthetic-retyped-deposit"),
+      deposit: insert_transaction!(db, world, "deposit", "synthetic-deposit"),
+      anchor: insert_transaction!(db, world, "balance_adjustment", nil)
+    }
   end
 
   # An edited rule (its predecessor version closed ten days ago, its successor
   # open) written by an API token, and a rule the owner retired five days ago,
   # each version with the creation entry the journal holds for it.
-  defp seed_closed_versions(db) do
-    world = seed_world(db)
-
+  defp seed_closed_versions(db, world) do
     security =
-      insert!(db, "INSERT INTO securities #{row(~w(name currency_code))}", [
-        "Synthetic Basin Minerals",
-        "EUR"
-      ])
+      insert!(db, "securities", name: "Synthetic Basin Minerals", currency_code: "EUR")
 
     edited = insert_rule!(db, world, "Edited on the previous release")
     retired_rule = insert_rule!(db, world, "Retired on the previous release")
-    predecessor = insert_version!(db, {edited, security}, {-30, -10}, "api_token_rw")
-    successor = insert_version!(db, {edited, security}, {-9, nil}, "api_token_rw")
-    retired = insert_version!(db, {retired_rule, security}, {-20, -5}, "owner_ui")
 
-    %{predecessor: predecessor, successor: successor, retired: retired}
-  end
-
-  defp seed_world(db) do
-    portfolio =
-      insert!(db, "INSERT INTO portfolios #{row(~w(name base_currency_code))}", [
-        "Upgrade Portfolio",
-        "EUR"
-      ])
-
-    cash =
-      insert!(db, "INSERT INTO cash_accounts #{row(~w(portfolio_id name currency_code))}", [
-        portfolio,
-        "Upgrade Cash",
-        "EUR"
-      ])
-
-    %{portfolio: portfolio, cash: cash}
+    %{
+      predecessor: insert_version!(db, {edited, security}, {-30, -10}, "api_token_rw"),
+      successor: insert_version!(db, {edited, security}, {-9, nil}, "api_token_rw"),
+      retired: insert_version!(db, {retired_rule, security}, {-20, -5}, "owner_ui")
+    }
   end
 
   defp insert_transaction!(db, world, type, import_hash) do
-    insert!(
-      db,
-      "INSERT INTO transactions " <>
-        row(~w(portfolio_id cash_account_id type date currency_code gross_amount import_hash)),
-      [world.portfolio, world.cash, type, ~D[2026-02-01], "EUR", Decimal.new("250"), import_hash]
+    insert!(db, "transactions",
+      portfolio_id: world.portfolio,
+      cash_account_id: world.cash,
+      type: type,
+      date: ~D[2026-02-01],
+      currency_code: "EUR",
+      gross_amount: Decimal.new("250"),
+      import_hash: import_hash
     )
   end
 
-  defp insert_rule!(db, world, name) do
-    insert!(db, "INSERT INTO policy_rules #{row(~w(portfolio_id name))}", [world.portfolio, name])
-  end
+  defp insert_rule!(db, world, name),
+    do: insert!(db, "policy_rules", portfolio_id: world.portfolio, name: name)
 
   # A cap on one security's weight, in force from `from_days` (relative to the
   # database's current date) to `until_days` (nil: open), and its creation
@@ -225,19 +225,5 @@ defmodule Portfolixir.SeededUpgrade.Sprint16Test do
     )
 
     %{id: id, period: period}
-  end
-
-  # `(columns..., inserted_at, updated_at) VALUES ($1, ..., now, now)
-  # RETURNING id` for an insert of one row.
-  defp row(columns) do
-    placeholders = Enum.map_join(1..length(columns), ", ", &"$#{&1}")
-
-    "(#{Enum.join(columns, ", ")}, inserted_at, updated_at) " <>
-      "VALUES (#{placeholders}, LOCALTIMESTAMP(0), LOCALTIMESTAMP(0)) RETURNING id"
-  end
-
-  defp insert!(db, sql, params) do
-    %{rows: [[id]]} = SeededUpgrade.query!(db, sql, params)
-    id
   end
 end

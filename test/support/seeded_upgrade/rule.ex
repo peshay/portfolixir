@@ -174,7 +174,10 @@ defmodule Portfolixir.SeededUpgrade.Rule do
   @spec covered_versions(String.t()) :: MapSet.t(pos_integer())
   def covered_versions(glob \\ "test/**/*_test.exs") do
     for file <- Path.wildcard(glob),
-        version <- tagged_versions(File.read!(file)),
+        source = File.read!(file),
+        # Parsing every test file costs seconds, and few name a version.
+        source =~ "seeded_upgrade",
+        version <- tagged_versions(source),
         into: MapSet.new(),
         do: version
   end
