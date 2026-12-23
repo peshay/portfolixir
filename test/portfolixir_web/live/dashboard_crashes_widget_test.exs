@@ -9,10 +9,21 @@ defmodule PortfolixirWeb.DashboardCrashesWidgetTest do
   use PortfolixirWeb.ConnCase, async: true, group: :crash_benchmark
 
   import Phoenix.LiveViewTest
-  import Portfolixir.CrashFixtures
+  import Portfolixir.CrashFixtures, only: [crash_world!: 0, manual_window!: 3]
   import Portfolixir.WorldFixtures, only: [base_world: 0, day: 1, deposit!: 3]
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
-  import PortfolixirWeb.PageHelpers
+
+  import PortfolixirWeb.PageHelpers,
+    only: [
+      attribute: 3,
+      classes: 2,
+      document: 1,
+      open: 2,
+      settle: 1,
+      signed_percent: 1,
+      text: 2,
+      texts: 2
+    ]
 
   alias PortfolixirWeb.Format
 

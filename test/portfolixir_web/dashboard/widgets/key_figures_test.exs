@@ -7,7 +7,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.KeyFiguresTest do
 
   import Phoenix.LiveViewTest, only: [render_component: 2]
   import Portfolixir.DashboardFixtures, only: [item: 4]
-  import PortfolixirWeb.PageHelpers
+  import PortfolixirWeb.PageHelpers, only: [document: 1, text: 2, texts: 2]
 
   alias Portfolixir.Clock
   alias PortfolixirWeb.Dashboard.Widget

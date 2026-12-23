@@ -11,7 +11,9 @@ defmodule PortfolixirWeb.Dashboard.MoversCardTest do
 
   import Phoenix.LiveViewTest, only: [render_component: 2]
   import Portfolixir.DashboardFixtures, only: [item: 4]
-  import PortfolixirWeb.PageHelpers
+
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, document: 1, node!: 2, text: 1, text: 2, text: 3, texts: 2]
 
   alias PortfolixirWeb.Dashboard.MoversCard
   alias PortfolixirWeb.Dashboard.Widget

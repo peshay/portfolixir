@@ -14,7 +14,19 @@ defmodule PortfolixirWeb.DashboardTaxWidgetsTest do
   import Portfolixir.TaxFixtures, only: [statement!: 4]
   import Portfolixir.WorldFixtures, only: [base_world: 0, day: 1, deposit!: 3]
   import PortfolixirWeb.ConnCase, only: [api_data: 2]
-  import PortfolixirWeb.PageHelpers
+
+  import PortfolixirWeb.PageHelpers,
+    only: [
+      attribute: 3,
+      document: 1,
+      money: 1,
+      node!: 2,
+      open: 2,
+      settle: 1,
+      text: 1,
+      text: 2,
+      texts: 2
+    ]
 
   alias Portfolixir.Clock
   alias Portfolixir.Tax.StatementSnapshot

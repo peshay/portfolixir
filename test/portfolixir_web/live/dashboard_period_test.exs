@@ -22,8 +22,13 @@ defmodule PortfolixirWeb.DashboardPeriodTest do
     only: [base_world: 0, buy!: 3, create_security!: 1, deposit!: 3, put_quotes!: 2]
 
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
-  import PortfolixirWeb.PageHelpers
-  import PortfolixirWeb.PeriodMenuHelpers
+
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, document: 1, open: 2, settle: 1, text: 2]
+
+  import PortfolixirWeb.PeriodMenuHelpers,
+    only: [active_period: 1, open_pin_menu: 2, pick_period: 2, pin_widget_period: 3]
+
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor

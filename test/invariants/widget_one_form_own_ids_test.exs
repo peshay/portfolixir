@@ -20,8 +20,19 @@ defmodule Portfolixir.Invariants.WidgetOneFormOwnIdsTest do
   use PortfolixirWeb.ConnCase, async: true, group: :dashboards
 
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 4]
-  import Portfolixir.WorldFixtures
-  import PortfolixirWeb.PageHelpers
+
+  import Portfolixir.WorldFixtures,
+    only: [
+      add_depot: 2,
+      base_world: 1,
+      buy!: 3,
+      create_security!: 1,
+      deposit!: 3,
+      deposit!: 4,
+      put_quotes!: 2
+    ]
+
+  import PortfolixirWeb.PageHelpers, only: [document: 1, open: 2]
 
   alias Portfolixir.Clock
   alias Portfolixir.Dashboards.Layout

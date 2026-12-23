@@ -7,10 +7,10 @@ defmodule PortfolixirWeb.Dashboard.Widgets.CrashesTest do
   use Portfolixir.DataCase, async: true, group: :crash_benchmark
 
   import Phoenix.LiveViewTest, only: [render_component: 2]
-  import Portfolixir.CrashFixtures
+  import Portfolixir.CrashFixtures, only: [crash_world!: 0, manual_window!: 3]
   import Portfolixir.DashboardFixtures, only: [item: 4]
   import Portfolixir.WorldFixtures, only: [day: 1]
-  import PortfolixirWeb.PageHelpers
+  import PortfolixirWeb.PageHelpers, only: [document: 1, text: 2, texts: 2]
 
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Dashboard.Widgets.Crashes

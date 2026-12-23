@@ -5,8 +5,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
   use Portfolixir.DataCase, async: true
 
   import Phoenix.LiveViewTest, only: [render_component: 2]
-  import Portfolixir.WorldFixtures
-  import PortfolixirWeb.PageHelpers
+
+  import Portfolixir.WorldFixtures,
+    only: [base_world: 0, category!: 2, deposit!: 3, tree!: 1, view!: 2]
+
+  import PortfolixirWeb.PageHelpers, only: [node!: 2, text: 1]
 
   alias Portfolixir.Classifications
   alias Portfolixir.Clock

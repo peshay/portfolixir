@@ -12,7 +12,18 @@ defmodule PortfolixirWeb.DashboardSectionFailureTest do
   import ExUnit.CaptureLog
   import Phoenix.LiveViewTest, only: [live: 2, render_async: 1]
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
-  import Portfolixir.WorldFixtures
+
+  import Portfolixir.WorldFixtures,
+    only: [
+      base_world: 1,
+      buy!: 3,
+      create_security!: 1,
+      deposit!: 3,
+      put_quotes!: 2,
+      sell!: 3,
+      tree!: 1
+    ]
+
   import PortfolixirWeb.PageHelpers, only: [document: 1, node!: 2, text: 1]
 
   alias Portfolixir.Actor

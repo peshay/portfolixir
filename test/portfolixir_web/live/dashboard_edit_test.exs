@@ -19,7 +19,9 @@ defmodule PortfolixirWeb.DashboardEditTest do
   import PortfolixirWeb.DashboardEditHelpers,
     only: [journal_count: 0, open_editing: 2, press: 2, stored: 1]
 
-  import PortfolixirWeb.PageHelpers
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, document: 1, node!: 2, open: 2, settle: 1, text: 1, text: 2, texts: 2]
+
   import PortfolixirWeb.PeriodMenuHelpers, only: [pick_period: 2]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 

@@ -19,8 +19,17 @@ defmodule PortfolixirWeb.DashboardPeriodMenuTest do
   import Phoenix.LiveViewTest
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
-  import PortfolixirWeb.PageHelpers
-  import PortfolixirWeb.PeriodMenuHelpers
+  import PortfolixirWeb.PageHelpers, only: [attribute: 3, document: 1, open: 2, text: 2, texts: 2]
+
+  import PortfolixirWeb.PeriodMenuHelpers,
+    only: [
+      active_period: 1,
+      open_period_dialog: 2,
+      open_period_menu: 1,
+      pick_period: 2,
+      save_period: 2
+    ]
+
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor

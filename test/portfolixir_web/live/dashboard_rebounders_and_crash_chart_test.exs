@@ -21,7 +21,10 @@ defmodule PortfolixirWeb.DashboardReboundersAndCrashChartTest do
     only: [base_world: 0, buy!: 3, create_security!: 1, day: 1, deposit!: 3, put_quotes!: 2]
 
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
-  import PortfolixirWeb.PageHelpers
+
+  import PortfolixirWeb.PageHelpers,
+    only: [document: 1, open: 2, settle: 1, signed_percent: 1, text: 2, texts: 2]
+
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor

@@ -6,7 +6,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationDriftTest do
 
   import Phoenix.LiveViewTest, only: [render_component: 2]
   import Portfolixir.DashboardFixtures, only: [item: 4]
-  import PortfolixirWeb.PageHelpers
+  import PortfolixirWeb.PageHelpers, only: [document: 1, text: 2, texts: 2]
 
   alias PortfolixirWeb.Dashboard.Widget
   alias PortfolixirWeb.Dashboard.Widgets.AllocationDrift

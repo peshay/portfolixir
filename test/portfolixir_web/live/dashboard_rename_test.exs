@@ -19,7 +19,7 @@ defmodule PortfolixirWeb.DashboardRenameTest do
   import PortfolixirWeb.DashboardEditHelpers,
     only: [journal_count: 0, open_editing: 2, press: 2, stored: 1]
 
-  import PortfolixirWeb.PageHelpers
+  import PortfolixirWeb.PageHelpers, only: [attribute: 3, open: 2, text: 2, texts: 2]
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor

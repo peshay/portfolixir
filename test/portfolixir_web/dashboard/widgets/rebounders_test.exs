@@ -8,11 +8,11 @@ defmodule PortfolixirWeb.Dashboard.Widgets.ReboundersTest do
   use PortfolixirWeb.ConnCase, async: true, group: :crash_benchmark
 
   import Phoenix.LiveViewTest, only: [render_component: 2]
-  import Portfolixir.CrashFixtures
+  import Portfolixir.CrashFixtures, only: [crash_world!: 0, manual_window!: 3]
   import Portfolixir.DashboardFixtures, only: [item: 4]
   import Portfolixir.WorldFixtures, only: [create_security!: 1, day: 1, put_quotes!: 2, view!: 2]
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
-  import PortfolixirWeb.PageHelpers
+  import PortfolixirWeb.PageHelpers, only: [classes: 2, document: 1, text: 2, texts: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Crashes

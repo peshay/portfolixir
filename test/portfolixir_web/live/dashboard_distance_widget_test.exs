@@ -10,9 +10,22 @@ defmodule PortfolixirWeb.DashboardDistanceWidgetTest do
   use PortfolixirWeb.ConnCase, async: true, group: :dashboards
 
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, item: 4]
-  import Portfolixir.WorldFixtures
+
+  import Portfolixir.WorldFixtures,
+    only: [
+      base_world: 0,
+      base_world: 1,
+      buy!: 3,
+      create_security!: 1,
+      deposit!: 3,
+      put_quotes!: 2
+    ]
+
   import PortfolixirWeb.ConnCase, only: [api_data: 1]
-  import PortfolixirWeb.PageHelpers
+
+  import PortfolixirWeb.PageHelpers,
+    only: [attribute: 3, classes: 2, document: 1, open: 2, signed_percent: 1, text: 2]
+
   import PortfolixirWeb.PreferenceCookieHelpers, only: [german: 1]
 
   alias Portfolixir.Actor

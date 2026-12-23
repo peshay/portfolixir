@@ -19,7 +19,20 @@ defmodule PortfolixirWeb.DashboardSectionOneFormTest do
 
   import Phoenix.LiveViewTest, only: [element: 2, live: 2, render_click: 1]
   import Portfolixir.DashboardFixtures, only: [dashboard!: 2, stacked: 1]
-  import Portfolixir.WorldFixtures
+
+  import Portfolixir.WorldFixtures,
+    only: [
+      assign!: 2,
+      base_world: 1,
+      buy!: 3,
+      category!: 2,
+      create_security!: 1,
+      deposit!: 3,
+      put_quotes!: 2,
+      put_targets!: 2,
+      tree!: 1
+    ]
+
   import PortfolixirWeb.PageHelpers, only: [document: 1, pairs: 1, text: 1, text: 2, texts: 2]
 
   alias Portfolixir.Actor
