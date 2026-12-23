@@ -93,20 +93,23 @@ defmodule Portfolixir.Tax.Profile do
     |> check_constraint(:assessment_type, name: :tax_profiles_assessment_type_check)
   end
 
+  # A field the cast refused holds the stored or the default value here, so it
+  # is judged neither itself nor beside the other one: its own error says it.
   defp validate_church_tax(changeset) do
     liable? = get_field(changeset, :church_tax_liable)
     rate = get_field(changeset, :church_tax_rate)
 
     cond do
+      changeset.errors[:church_tax_rate] ->
+        changeset
+
       is_nil(rate) ->
         add_error(changeset, :church_tax_rate, "is required")
 
       not rate?(rate) ->
         add_error(changeset, :church_tax_rate, "must be a fraction between 0 and 1 (0.09, not 9)")
 
-      # A liability that could not be read is refused on its own field; the
-      # value left in its place says nothing about the rate.
-      Keyword.has_key?(changeset.errors, :church_tax_liable) ->
+      changeset.errors[:church_tax_liable] ->
         changeset
 
       not liable? and Decimal.compare(rate, 0) != :eq ->

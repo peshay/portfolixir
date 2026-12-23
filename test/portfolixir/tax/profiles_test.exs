@@ -145,6 +145,40 @@ defmodule Portfolixir.Tax.ProfilesTest do
              Tax.update_profile(owner, earlier, %{note: "moved", church_tax_rate: "0.09"})
   end
 
+  # User story:
+  # As a local portfolio maintainer (or my agent) sending a profile with an
+  # empty or a mistyped church-tax field,
+  # I want that field refused and nothing else said,
+  # so that I read what to correct and never meet a server error.
+  #
+  # Acceptance criteria:
+  # - Liability null is refused as blank on create and on a correction, with a
+  #   rate or without.
+  # - A rate or a liability that cannot be read is refused as that alone: no
+  #   word on a rate above 0, or on one of 0, beside it.
+  test "a church-tax field that is empty or unreadable is refused as that alone" do
+    owner = Actor.owner_ui()
+    {:ok, stored} = Tax.create_profile(owner, %{holder: "Owner", valid_from: ~D[2020-01-01]})
+
+    for {attrs, refused} <- [
+          {%{church_tax_liable: nil}, %{church_tax_liable: ["can't be blank"]}},
+          {%{church_tax_liable: nil, church_tax_rate: "0.09"},
+           %{church_tax_liable: ["can't be blank"]}},
+          {%{church_tax_liable: "maybe", church_tax_rate: "0.09"},
+           %{church_tax_liable: ["is invalid"]}},
+          {%{church_tax_liable: true, church_tax_rate: "abc"}, %{church_tax_rate: ["is invalid"]}}
+        ] do
+      new = Map.merge(%{holder: "Guest", valid_from: ~D[2020-01-01]}, attrs)
+
+      for result <- [Tax.create_profile(owner, new), Tax.update_profile(owner, stored, attrs)] do
+        assert {:error, changeset} = result, inspect(attrs)
+        assert errors_on(changeset) == refused, inspect(attrs)
+      end
+    end
+
+    assert Tax.list_profiles("Guest") == []
+  end
+
   # Identity.normalize/1 passes non-strings through so the cast reports the type
   # error rather than the normaliser masking it.
   test "a non-string holder is a type error, not a normalised value" do
