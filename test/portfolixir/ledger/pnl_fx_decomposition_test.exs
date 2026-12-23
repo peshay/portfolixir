@@ -9,14 +9,16 @@ defmodule Portfolixir.Ledger.PnlFxDecompositionTest do
 
   import Portfolixir.WorldFixtures,
     only: [
+      add_depot: 2,
       base_world: 0,
-      base_world: 1,
       book!: 3,
       buy!: 3,
       create_security!: 1,
       cross_trade!: 3,
+      delivery!: 6,
       put_quote!: 3,
-      put_rate!: 3
+      put_rate!: 3,
+      security_transfer!: 6
     ]
 
   alias Portfolixir.Ledger
@@ -97,7 +99,8 @@ defmodule Portfolixir.Ledger.PnlFxDecompositionTest do
   # - A euro share in the same portfolio has a currency return of zero, and
   #   needs no rate.
   # - The two positions' totals are the market value less the cost in euros.
-  # - The security's own rows carry the portfolio's figures.
+  # - The security's own rows carry the portfolio's figures, and so does its
+  #   open lot, whose cost is in the euros of the account that paid it.
   test "a holding's result splits into price and currency return",
        %{world: world, dollar: dollar} do
     euro = create_security!(name: "Synthetic EU Equity", ticker: "SEU")
@@ -162,6 +165,10 @@ defmodule Portfolixir.Ledger.PnlFxDecompositionTest do
       own = [latest_price: Decimal.new("110")] ++ opts
       assert [row] = Ledger.holdings_for_security(dollar.id, own)
       assert_figures(row, Map.merge(in_dollars, expected) |> Map.delete(:market_value), name)
+
+      assert [lot] = Ledger.list_trades_for_security(dollar.id, opts).open_lots
+      of_lot = Map.drop(in_dollars, [:cost_basis, :avg_cost, :market_value])
+      assert_figures(lot, Map.merge(of_lot, expected), "#{name}, its open lot")
 
       if total do
         rate = opts[:fx_rates]["USD"]
@@ -300,30 +307,110 @@ defmodule Portfolixir.Ledger.PnlFxDecompositionTest do
 
   # User story (ADR-0033, requirement 5: no figure of two currencies):
   # As a maintainer who paid for a dollar share from a dollar account of a
-  # euro portfolio,
-  # I want the split reported unavailable, because no euros were paid,
-  # so that dollars never pass for euros.
-  test "a position paid outside the base currency has no split", %{dollar: dollar} do
-    world = base_world(cash_currency: "USD")
-    buy!(world, dollar, quantity: "10", price: "100", currency: "USD")
-    put_quote!(dollar, @quoted, "110")
+  # euro portfolio, for all of it or for a part,
+  # I want the split reported unavailable, because not all of it was paid in
+  # euros,
+  # so that dollars never pass for euros, nor a sum of both for either.
+  #
+  # Acceptance criteria (quoted at 110, a dollar 0.90 EUR):
+  # - The cost and the result in dollars stay. The base cost is the dollars
+  #   paid where all of it was paid in dollars, and none where the shares were
+  #   paid in both, by a transfer between depots or a delivery; a later buy in
+  #   euros does not bring it back.
+  # - A bought lot stands by itself: one paid in euros has its split, one paid
+  #   in dollars none. Shares delivered in are no lot.
+  test "a position not paid in the base currency alone has no split", %{world: world} do
+    names = [cash_name: "Dollar Cash", depot_name: "Dollar Depot"]
+    in_dollars = Map.merge(world, add_depot(world.portfolio, [cash_currency: "USD"] ++ names))
+    dollars = [quantity: "10", price: "100", currency: "USD", date: @bought]
+    pay_dollars! = &buy!(in_dollars, &1, dollars)
 
-    assert [row] = Ledger.holdings_for_portfolio(world.portfolio.id, at("0.90"))
-    assert [lot] = Ledger.list_trades_for_security(dollar.id, at("0.90")).open_lots
-    assert_figures(row, %{cost_basis: "1000"}, "the holding")
+    # The bookings; the holding's cost and result in dollars and its base cost;
+    # each lot's base cost, its currency, result in dollars and total return.
+    rows = [
+      {"all in dollars", pay_dollars!, {"1000", "100", "1000", "USD"},
+       [{"1000", "USD", "100", nil}]},
+      {"in euros, and in dollars in another depot",
+       fn security ->
+         buy_in_dollars!(world, security)
+         pay_dollars!.(security)
+         into = world.depot
+         security_transfer!(world, in_dollars.depot, into, security, "10", ~D[2026-02-02])
+       end, {"2000", "200", nil, nil},
+       [{"800", "EUR", "100", "190"}, {"1000", "USD", "100", nil}]},
+      {"in euros, delivered in dollars, in euros again",
+       fn security ->
+         buy_in_dollars!(world, security)
+         at_100 = [price: "100", currency_code: "USD"]
+         delivery!(world, "inbound_delivery", security, "5", ~D[2026-02-02], at_100)
+         buy_in_dollars!(world, security, date: ~D[2026-02-03])
+       end, {"2500", "250", nil, nil},
+       [{"800", "EUR", "100", "190"}, {"800", "EUR", "100", "190"}]}
+    ]
 
-    for {read, figures} <- [{"the holding", row}, {"its open lot", lot}] do
-      assert_figures(
-        figures,
-        %{
-          unrealized_pnl_abs: "100",
-          decomposed: false,
-          undecomposed_reason: :missing_base_cost,
-          base_cost: "1000",
-          base_currency: "USD"
-        },
-        read
-      )
+    no_split = %{
+      decomposed: false,
+      undecomposed_reason: :missing_base_cost,
+      price_return_abs: nil,
+      currency_return_abs: nil,
+      total_return_base_abs: nil
+    }
+
+    for {name, book, {cost, gain, base_cost, base_currency}, lots} <- rows do
+      security = create_security!(name: name, ticker: nil, currency: "USD")
+      book.(security)
+      put_quote!(security, @quoted, "110")
+
+      holdings = Ledger.holdings_for_portfolio(world.portfolio.id, at("0.90"))
+      paid = %{cost_basis: cost, base_cost: base_cost, base_currency: base_currency}
+      expected = Map.merge(no_split, Map.put(paid, :unrealized_pnl_abs, gain))
+      assert_figures(row_of(holdings, security), expected, name)
+
+      open_lots = Ledger.list_trades_for_security(security.id, at("0.90")).open_lots
+      assert {name, length(open_lots)} == {name, length(lots)}
+
+      for {lot, {base_cost, base_currency, gain, total}} <- Enum.zip(open_lots, lots) do
+        paid = %{base_cost: base_cost, base_currency: base_currency, unrealized_pnl_abs: gain}
+        split = if total, do: %{decomposed: true, total_return_base_abs: total}, else: no_split
+        assert_figures(lot, Map.merge(split, paid), "#{name}, the lot paid #{base_currency}")
+      end
+    end
+  end
+
+  # User story (ADR-0033, hard requirement 4: honesty over availability):
+  # As the agent booking a delivery with the amount it settled for and no cash
+  # account,
+  # I want that amount read in the booking's own currency where that is not
+  # the share's, and in none where it is,
+  # so that an amount whose currency nobody named passes for no figure.
+  #
+  # Acceptance criteria (10 dollar shares, settled 800, quoted at 110, a
+  # dollar 0.90 EUR): priced at 80 EUR they cost 800 EUR and return 190;
+  # priced at 100 USD they have no base cost and no split.
+  test "a settlement without an account is in the booking's currency, or in none",
+       %{world: world} do
+    rows = [
+      {"priced in euros", [price: "80", security_amount: "1000"],
+       %{base_cost: "800", base_currency: "EUR", decomposed: true, total_return_base_abs: "190"}},
+      {"priced in dollars", [price: "100", currency_code: "USD"],
+       %{
+         base_cost: nil,
+         base_currency: nil,
+         decomposed: false,
+         undecomposed_reason: :missing_base_cost,
+         total_return_base_abs: nil
+       }}
+    ]
+
+    for {name, priced, expected} <- rows do
+      security = create_security!(name: name, ticker: nil, currency: "USD")
+      settled = [settlement_amount: "800"] ++ priced
+      delivery!(world, "inbound_delivery", security, "10", @bought, settled)
+      put_quote!(security, @quoted, "110")
+
+      holdings = Ledger.holdings_for_portfolio(world.portfolio.id, at("0.90"))
+      expected = Map.put(expected, :cost_basis, "1000")
+      assert_figures(row_of(holdings, security), expected, name)
     end
   end
 
