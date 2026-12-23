@@ -863,20 +863,40 @@ defmodule PortfolixirWeb.IncomeLiveTest do
                "120.00"
     end
 
-    test "zero matrix cells are a quiet dash; totals stay figures", %{conn: conn} do
+    # One rule for the four matrices (#794; #1149): what reads zero in a month
+    # is a dash, a sum of -0.004 as well as nothing at all, never "0.00" and
+    # never "-0.00"; the year's total stays a figure.
+    test "a month that reads zero is a quiet dash in every matrix; totals stay figures",
+         %{conn: conn} do
       world = WorldFixtures.base_world(name: "Quiet", currency: "EUR")
       payer = WorldFixtures.create_security!(name: "Payer Inc", ticker: "PAY")
+      nordwind = WorldFixtures.create_security!(name: "Nordwind Industrie AG", ticker: "NWI")
 
+      WorldFixtures.deposit!(world, "1000.00", ~D[2026-01-10])
+      WorldFixtures.buy!(world, nordwind, quantity: "1", price: "100.004", date: ~D[2026-01-12])
       dividend!(world, payer, date: ~D[2026-02-10], net: "100", tax: "0")
+      WorldFixtures.sell!(world, nordwind, quantity: "1", price: "100", date: ~D[2026-02-16])
+      WorldFixtures.book_cash!(world, "fee", "5.00", ~D[2026-03-05])
 
-      {:ok, _view, html} = live(conn, "/cashflow")
-      doc = Floki.parse_document!(html)
+      # A year of dashes with the figures of the months named, then the total.
+      year = fn figures, total ->
+        for(month <- 1..12, do: Map.get(figures, month, "–")) ++ [total]
+      end
 
-      cells = Floki.find(doc, "#income-annual tbody td.num:not(.is-total)")
-      assert Enum.count(cells, &(Floki.find(&1, ".matrix-zero") != [])) == 23
-      refute Enum.any?(cells, &(text([&1]) == "0.00"))
-      totals = Floki.find(doc, "#income-annual tbody td.is-total") |> Enum.map(&text([&1]))
-      assert totals == ["100.00", "0.00"]
+      for {tab, rows} <- [
+            {"income", [year.(%{2 => "100.00"}, "100.00"), year.(%{}, "0.00")]},
+            {"realized", [year.(%{}, "0.00")]},
+            {"flows", [year.(%{1 => "1,000.00"}, "1,000.00")]},
+            {"costs", [year.(%{3 => "5.00"}, "5.00"), year.(%{}, "0.00")]}
+          ] do
+        {:ok, _view, html} = live(conn, "/cashflow?tab=#{tab}")
+
+        drawn =
+          for row <- html |> Floki.parse_document!() |> Floki.find("##{tab}-annual tbody tr"),
+              do: row |> Floki.find("td.num") |> Enum.map(&text([&1]))
+
+        assert {tab, Enum.take(drawn, length(rows))} == {tab, rows}
+      end
     end
 
     test "both charts carry the data-as-table disclosure", %{conn: conn} do

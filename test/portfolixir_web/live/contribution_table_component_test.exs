@@ -519,6 +519,50 @@ defmodule PortfolixirWeb.Portfolio.ContributionTableComponentTest do
     assert line.(html, 3) == "100.00 → 105.00 · inflow into the position 0.01"
   end
 
+  # User story (#1149, Sprint 21 γ4; board 04 ②):
+  # As the operator reading what each position added to the period,
+  # I want a contribution in the tone of the figure it prints,
+  # so that one that reads zero is neither a gain nor a loss.
+  #
+  # Acceptance criteria:
+  # - The position's row, its phone row, the sum and the phone's sum carry
+  #   the same figure and tone; the bar is on the figure's side, and there is
+  #   none beside a figure that reads zero.
+  test "a contribution is toned by the figure as it reads, at both widths" do
+    for {contribution, printed, tone, bar} <- [
+          {"0.004", "0.00", [], []},
+          {"-0.004", "0.00", [], []},
+          {"12.5", "+12.50", ["is-positive"], ["drift-bar__fill is-over"]},
+          {"-12.5", "-12.50", ["is-negative"], ["drift-bar__fill is-under"]}
+        ] do
+      table = render_table(result([position(1, contribution)]))
+      row = "#contribution-table [data-role='contribution-row']"
+      doc = Floki.parse_fragment!(table)
+
+      for {selector, figure} <- [
+            {"#{row} .contribution-table__figure > span:first-child", printed},
+            {"#contribution-table [data-role='contribution-sum-figure'] > span", printed},
+            {"#contribution-phone-rows [data-role='contribution-row'] .phone-row__figure",
+             printed},
+            {"[data-role='contribution-phone-sum'] .phone-row__figure", printed <> " EUR"}
+          ] do
+        [node] = Floki.find(doc, selector)
+
+        classes =
+          node
+          |> Floki.attribute("class")
+          |> Enum.flat_map(&String.split/1)
+          |> List.delete("phone-row__figure")
+
+        assert {contribution, selector, text(table, selector), classes} ==
+                 {contribution, selector, figure, tone}
+      end
+
+      assert {contribution, Floki.attribute(doc, "#{row} .drift-bar__fill", "class")} ==
+               {contribution, bar}
+    end
+  end
+
   # User story (#1351, board ux-design-2026-11-01-sprint22/01-i1 ① ② ③ on
   # Wealth; idea I1, variant R):
   # As the operator reading "Contribution by position",

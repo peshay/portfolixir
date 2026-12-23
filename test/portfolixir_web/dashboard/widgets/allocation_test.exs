@@ -9,7 +9,7 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
   import Portfolixir.WorldFixtures,
     only: [base_world: 0, category!: 2, deposit!: 3, tree!: 1, view!: 2]
 
-  import PortfolixirWeb.PageHelpers, only: [node!: 2, text: 1]
+  import PortfolixirWeb.PageHelpers, only: [classes: 2, document: 1, node!: 2, text: 1]
 
   alias Portfolixir.Classifications
   alias Portfolixir.Clock
@@ -79,6 +79,112 @@ defmodule PortfolixirWeb.Dashboard.Widgets.AllocationTest do
       row = {tree.name, view_id, locale}
       assert {row, text(hint)} == {row, words}
       assert {row, hint |> Floki.find("a") |> Floki.attribute("href")} == {row, links}
+    end
+  end
+
+  # An allocation of one category holding one position beside cash, each of
+  # them `drift` away from its target.
+  defp allocation(drift) do
+    d = &Decimal.new/1
+
+    position = %{
+      security_id: 1,
+      security_name: "Helios Solar Systems SE",
+      twin_id: nil,
+      held: true,
+      stale: false,
+      market_value: d.("100"),
+      weight: d.("0.5"),
+      target_weight: d.("0.5"),
+      drift_value: drift,
+      rebalance_quantity: nil,
+      quote_date: nil,
+      price_date: nil
+    }
+
+    category = %{
+      category_id: 1,
+      parent_id: nil,
+      name: "Growth",
+      color: "#336699",
+      depth: 0,
+      market_value: d.("100"),
+      actual_weight: d.("0.5"),
+      has_target: true,
+      target_weight: d.("0.5"),
+      drift_target_weight: d.("0.5"),
+      child_target_sum: nil,
+      conflict: nil,
+      has_stale: false,
+      drift_value: drift,
+      positions: [position]
+    }
+
+    %{
+      classification_name: "Strategy",
+      base_currency: "EUR",
+      total_value: d.("200"),
+      has_plan: true,
+      top_level_target_sum: d.("1"),
+      categories: [category],
+      unassigned: nil,
+      cash: %{
+        distributed: false,
+        market_value: d.("100"),
+        actual_weight: d.("0.5"),
+        has_target: true,
+        target_weight: d.("0.5"),
+        drift_target_weight: d.("0.5"),
+        drift_value: drift
+      }
+    }
+  end
+
+  defp draw(allocation, mode) do
+    render_component(&Allocation.body/1,
+      allocation: allocation,
+      mode: mode,
+      classification_id: 1,
+      selected_segment: nil,
+      expanded: MapSet.new([1]),
+      parent_map: %{1 => nil},
+      parents_with_children: MapSet.new(),
+      min_drift_pp: nil,
+      flat_sort: Allocation.default_sort(),
+      currency: "EUR",
+      view_id: nil
+    )
+  end
+
+  # User story (UX-DR7, #1149):
+  # As the operator reading the allocation's drift,
+  # I want what is under its target in the loss tone beside its minus,
+  # so that an underweight stands out, and a drift that reads zero does not.
+  test "a drift is toned as an underweight only where it reads below zero" do
+    rows = [
+      tree: "tr[data-role='allocation-category']",
+      tree: "tr[data-role='allocation-position']",
+      tree: "tr[data-role='allocation-cash']",
+      flat: "tr[data-role='flat-position']",
+      flat: "tr[data-role='flat-cash']"
+    ]
+
+    for {drift, printed, tone} <- [
+          {"-0.004", "0.00 EUR", []},
+          {"-92", "-92.00 EUR", ["is-negative"]},
+          {"92", "92.00 EUR", []}
+        ],
+        {mode, row} <- rows do
+      cell =
+        drift
+        |> Decimal.new()
+        |> allocation()
+        |> draw(mode)
+        |> document()
+        |> Floki.find("#{row} td[data-lead]")
+
+      assert {drift, row, text(cell), classes(cell, "td") -- ["num", "col-subject"]} ==
+               {drift, row, printed, tone}
     end
   end
 end
