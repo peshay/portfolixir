@@ -3,13 +3,12 @@ defmodule Portfolixir.Ledger.SecurityHoldingsTotalTest do
   # Synthetic: a dollar security quoted at 110, no exchange rate stored.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.Assertions, only: [digits: 1]
+
   import Portfolixir.WorldFixtures,
     only: [add_depot: 2, base_world: 1, buy!: 3, create_security!: 1, delivery!: 6, put_quote!: 3]
 
   alias Portfolixir.Ledger
-
-  defp plain(nil), do: nil
-  defp plain(figure), do: figure |> Decimal.normalize() |> Decimal.to_string(:normal)
 
   # User story (S40 S3, #1528, R-024; board 02 option A):
   # As the operator reading a security held in several depots,
@@ -69,7 +68,7 @@ defmodule Portfolixir.Ledger.SecurityHoldingsTotalTest do
         total.unrealized_pnl_pct
       ]
 
-      assert {name, Enum.map(stated, &plain/1)} == {name, figures}
+      assert {name, Enum.map(stated, &digits/1)} == {name, figures}
 
       left_out =
         Map.new(total.left_out, fn {key, depots} ->

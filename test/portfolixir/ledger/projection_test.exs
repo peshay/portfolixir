@@ -4,6 +4,8 @@ defmodule Portfolixir.Ledger.ProjectionTest do
   # cash_balances_test and ledger_holdings_for_portfolio_test.
   use ExUnit.Case, async: true
 
+  import Portfolixir.Assertions, only: [digits: 1]
+
   alias Portfolixir.Ledger.Positions
   alias Portfolixir.Ledger.Projection
   alias Portfolixir.Ledger.Transaction
@@ -16,7 +18,6 @@ defmodule Portfolixir.Ledger.ProjectionTest do
   @portfolio 31
 
   defp d(value), do: Decimal.new(value)
-  defp plain(figure), do: figure |> Decimal.normalize() |> Decimal.to_string(:normal)
 
   # A booking of `kind` with every field that kind has; `attrs` change them.
   defp booking(kind, attrs \\ []) do
@@ -129,13 +130,13 @@ defmodule Portfolixir.Ledger.ProjectionTest do
       booking = booking(kind, attrs)
       effect = Projection.effects(booking)
 
-      moved = for {account, {op, amount}} <- effect.cash, do: {account, op, plain(amount)}
+      moved = for {account, {op, amount}} <- effect.cash, do: {account, op, digits(amount)}
 
       held =
         for leg <- effect.quantities do
           case leg do
             {:scale, _scale} -> leg
-            {depot, security, delta} -> {depot, security, plain(delta)}
+            {depot, security, delta} -> {depot, security, digits(delta)}
           end
         end
 
@@ -143,7 +144,7 @@ defmodule Portfolixir.Ledger.ProjectionTest do
 
       figure = Projection.cash_amount(booking)
       own = for {@cash, _op, amount} <- cash, do: amount
-      assert {kind, List.wrap(figure && plain(figure))} == {kind, own}
+      assert {kind, List.wrap(digits(figure))} == {kind, own}
     end
 
     taught = for {kind, _attrs, _cash, _quantities, _flow} <- rows, uniq: true, do: kind
@@ -187,7 +188,7 @@ defmodule Portfolixir.Ledger.ProjectionTest do
     for {name, bookings, balances} <- rows do
       folded = Projection.cash_balances(bookings)
 
-      assert {name, Map.new(folded, fn {id, balance} -> {id, plain(balance)} end)} ==
+      assert {name, Map.new(folded, fn {id, balance} -> {id, digits(balance)} end)} ==
                {name, balances}
     end
   end
@@ -229,7 +230,7 @@ defmodule Portfolixir.Ledger.ProjectionTest do
     for {name, bookings, held} <- rows do
       folded = Positions.calculate(bookings)
 
-      assert {name, Map.new(folded, fn {key, quantity} -> {key, plain(quantity)} end)} ==
+      assert {name, Map.new(folded, fn {key, quantity} -> {key, digits(quantity)} end)} ==
                {name, Map.new(held, fn {depot, quantity} -> {{depot, @security}, quantity} end)}
     end
   end
@@ -265,7 +266,7 @@ defmodule Portfolixir.Ledger.ProjectionTest do
 
     for {name, booking, figure} <- rows do
       amount = Projection.cash_amount(booking)
-      assert {name, amount && plain(amount)} == {name, figure}
+      assert {name, digits(amount)} == {name, figure}
     end
   end
 
@@ -324,7 +325,7 @@ defmodule Portfolixir.Ledger.ProjectionTest do
     for {name, bookings, account, balances} <- rows do
       series = Projection.cash_balance_series(bookings, account)
 
-      assert {name, Map.new(series, fn {id, balance} -> {id, plain(balance)} end)} ==
+      assert {name, Map.new(series, fn {id, balance} -> {id, digits(balance)} end)} ==
                {name, balances}
 
       last = bookings |> Projection.replay_sort() |> Enum.filter(&series[&1.id]) |> List.last()

@@ -7,7 +7,7 @@ defmodule PortfolixirWeb.TransactionSettlementFormTest do
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
-  import Portfolixir.Assertions, only: [assert_decimal: 2]
+  import Portfolixir.Assertions, only: [assert_decimal: 2, digits: 1]
 
   import Portfolixir.WorldFixtures,
     only: [add_depot: 2, base_world: 1, create_security!: 1, cross_trade!: 3, put_rate!: 3]
@@ -553,10 +553,8 @@ defmodule PortfolixirWeb.TransactionSettlementFormTest do
     |> stored()
     |> Map.take(Transaction.__schema__(:fields) -- [:updated_at])
     |> Map.new(fn
-      {field, %Decimal{} = value} -> {field, plain(value)}
+      {field, %Decimal{} = value} -> {field, digits(value)}
       field_and_value -> field_and_value
     end)
   end
-
-  defp plain(decimal), do: decimal |> Decimal.normalize() |> Decimal.to_string(:normal)
 end

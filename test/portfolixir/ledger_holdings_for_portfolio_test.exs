@@ -4,6 +4,8 @@ defmodule Portfolixir.LedgerHoldingsForPortfolioTest do
   # projection_test; positions at no cost are zero_cost_basis_test.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.Assertions, only: [digits: 1]
+
   import Portfolixir.WorldFixtures,
     only: [
       add_depot: 2,
@@ -27,12 +29,12 @@ defmodule Portfolixir.LedgerHoldingsForPortfolioTest do
   end
 
   # To four places, without trailing zeros.
-  defp plain(nil), do: nil
-
-  defp plain(figure),
-    do: figure |> Decimal.round(4) |> Decimal.normalize() |> Decimal.to_string(:normal)
-
-  defp figures(row, keys), do: Enum.map(keys, &plain(Map.fetch!(row, &1)))
+  defp figures(row, keys) do
+    for key <- keys do
+      figure = Map.fetch!(row, key)
+      digits(figure && Decimal.round(figure, 4))
+    end
+  end
 
   # User story:
   # As a local portfolio maintainer (and the LLM I connect over MCP),

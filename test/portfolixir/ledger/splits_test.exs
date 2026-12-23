@@ -6,6 +6,8 @@ defmodule Portfolixir.Ledger.SplitsTest do
   # lock_race/security_merge_split_test. Synthetic data only.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.Assertions, only: [digits: 1]
+
   import Portfolixir.WorldFixtures,
     only: [base_world: 1, buy!: 3, create_security!: 1, put_quote!: 4, sell!: 3]
 
@@ -45,16 +47,13 @@ defmodule Portfolixir.Ledger.SplitsTest do
     world.portfolio.id
     |> Ledger.positions_for_portfolio()
     |> Map.get({world.depot.id, security.id})
-    |> plain()
+    |> digits()
   end
-
-  defp plain(nil), do: nil
-  defp plain(figure), do: figure |> Decimal.normalize() |> Decimal.to_string(:normal)
 
   # A preview's row: whose, held before the split, after it, and today.
   defp shown(row) do
-    {row.portfolio_name, plain(row.quantity_before), plain(row.quantity_after),
-     plain(row.current_position)}
+    {row.portfolio_name, digits(row.quantity_before), digits(row.quantity_after),
+     digits(row.current_position)}
   end
 
   # User story (ADR-0028 §1, §5; ADR-0017):
@@ -470,7 +469,7 @@ defmodule Portfolixir.Ledger.SplitsTest do
 
       assert for(
                quote <- preview.quotes_around,
-               do: {quote.date, plain(quote.close), quote.source}
+               do: {quote.date, digits(quote.close), quote.source}
              ) ==
                [{~D[2026-02-01], "100", source}, {@split_on, "10", source}]
     end

@@ -5,6 +5,8 @@ defmodule Portfolixir.LedgerHoldingsForSecurityTest do
   # security_holdings_total_test.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.Assertions, only: [digits: 1]
+
   import Portfolixir.WorldFixtures,
     only: [base_world: 1, buy!: 3, create_security!: 1, delivery!: 6, put_quote!: 3, sell!: 3]
 
@@ -26,12 +28,7 @@ defmodule Portfolixir.LedgerHoldingsForSecurityTest do
   defp deliver!(world, type, security, quantity, date),
     do: delivery!(world, type, security, quantity, date, currency_code: "USD")
 
-  # A row's figures without trailing zeros.
-  defp figures(row, keys) do
-    for key <- keys, figure = Map.fetch!(row, key) do
-      figure |> Decimal.normalize() |> Decimal.to_string(:normal)
-    end
-  end
+  defp figures(row, keys), do: Enum.map(keys, &digits(Map.fetch!(row, &1)))
 
   # User story:
   # As a local portfolio maintainer,

@@ -4,7 +4,7 @@ defmodule Portfolixir.Ledger.TradeMatcherTest do
   # what holds of any history is ledger_property_test.
   use ExUnit.Case, async: true
 
-  import Portfolixir.Assertions, only: [assert_decimal: 2, assert_decimal: 3]
+  import Portfolixir.Assertions, only: [assert_decimal: 2, assert_decimal: 3, digits: 1]
 
   alias Portfolixir.Ledger.TradeMatcher
 
@@ -42,9 +42,6 @@ defmodule Portfolixir.Ledger.TradeMatcherTest do
       id: id
     }
   end
-
-  # A figure's plain digits.
-  defp plain(figure), do: figure |> Decimal.normalize() |> Decimal.to_string(:normal)
 
   # User story:
   # As a local portfolio maintainer,
@@ -102,15 +99,15 @@ defmodule Portfolixir.Ledger.TradeMatcherTest do
         {name, bookings,
          for(
            lot <- result.open_lots,
-           do: {lot.open_date, plain(lot.quantity), plain(lot.buy_price)}
+           do: {lot.open_date, digits(lot.quantity), digits(lot.buy_price)}
          ),
          for(
            trade <- result.closed_trades,
            do:
-             {trade.open_date, trade.close_date, trade.holding_period_days, plain(trade.quantity),
-              plain(trade.avg_buy_price), plain(trade.avg_sell_price),
-              plain(trade.realized_pnl_abs)}
-         ), for(orphan <- result.orphan_sells, do: plain(orphan.quantity))}
+             {trade.open_date, trade.close_date, trade.holding_period_days,
+              digits(trade.quantity), digits(trade.avg_buy_price), digits(trade.avg_sell_price),
+              digits(trade.realized_pnl_abs)}
+         ), for(orphan <- result.orphan_sells, do: digits(orphan.quantity))}
       end
 
     assert matched == rows
@@ -192,7 +189,7 @@ defmodule Portfolixir.Ledger.TradeMatcherTest do
     assert %{closed_trades: [trade]} = TradeMatcher.match(transactions)
 
     # 10 x 100 + 10 + 2, and 5 x 200 + 4 / 2.
-    assert Enum.map(trade.lots, &{&1.open_date, plain(&1.quantity), plain(&1.cost)}) == [
+    assert Enum.map(trade.lots, &{&1.open_date, digits(&1.quantity), digits(&1.cost)}) == [
              {~D[2025-01-01], "10", "1012"},
              {~D[2025-07-01], "5", "1002"}
            ]
@@ -217,7 +214,7 @@ defmodule Portfolixir.Ledger.TradeMatcherTest do
     assert_decimal(figures.realized_pnl_pct, Decimal.div(Decimal.new("1728.5"), 2014))
 
     assert Map.new(Map.drop(figures, [:avg_buy_price, :realized_pnl_pct]), fn {field, figure} ->
-             {field, plain(figure)}
+             {field, digits(figure)}
            end) == %{
              quantity: "15",
              avg_sell_price: "250",
@@ -340,7 +337,7 @@ defmodule Portfolixir.Ledger.TradeMatcherTest do
             do:
               Enum.map(
                 [t.quantity, t.avg_buy_price, t.basis, t.proceeds, t.realized_pnl_abs],
-                &plain/1
+                &digits/1
               )
 
       assert shown == expected, name
@@ -363,7 +360,7 @@ defmodule Portfolixir.Ledger.TradeMatcherTest do
 
     assert Enum.map(
              result.open_lots,
-             &{plain(&1.quantity), plain(&1.original_quantity), plain(&1.buy_price)}
+             &{digits(&1.quantity), digits(&1.original_quantity), digits(&1.buy_price)}
            ) == [scaled, scaled]
   end
 end

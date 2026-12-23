@@ -6,6 +6,7 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
+  import Portfolixir.Assertions, only: [digits: 1]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -603,11 +604,7 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
     assert [trade] = Enum.filter(trades.closed_trades, &(&1.close_date == date))
 
     %{
-      lots:
-        for lot <- trade.lots do
-          quantity = lot.quantity |> Decimal.normalize() |> Decimal.to_string(:normal)
-          {Date.to_iso8601(lot.open_date), quantity}
-        end,
+      lots: for(lot <- trade.lots, do: {Date.to_iso8601(lot.open_date), digits(lot.quantity)}),
       total:
         if(trade.realized_pnl_abs,
           do: Format.signed_decimal(trade.realized_pnl_abs, 2) <> " " <> trade.currency_code,

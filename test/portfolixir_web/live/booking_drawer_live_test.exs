@@ -7,7 +7,7 @@ defmodule PortfolixirWeb.BookingDrawerLiveTest do
   use PortfolixirWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
-  import Portfolixir.Assertions, only: [assert_decimal: 2]
+  import Portfolixir.Assertions, only: [assert_decimal: 2, digits: 1]
 
   import Portfolixir.WorldFixtures,
     only: [
@@ -376,7 +376,7 @@ defmodule PortfolixirWeb.BookingDrawerLiveTest do
         view |> record() |> save(trade ++ typed)
         [new] = Enum.reject(Ledger.list_transactions(), &(&1.id in booked))
 
-        {typed, Enum.map([new.quantity, new.price, new.fees, new.taxes], &plain/1)}
+        {typed, Enum.map([new.quantity, new.price, new.fees, new.taxes], &digits/1)}
       end
 
     assert stored == rows
@@ -575,7 +575,5 @@ defmodule PortfolixirWeb.BookingDrawerLiveTest do
     assert balance(second.cash) == "-100"
   end
 
-  defp balance(cash), do: Ledger.cash_balances() |> Map.fetch!(cash.id) |> plain()
-
-  defp plain(decimal), do: decimal |> Decimal.normalize() |> Decimal.to_string(:normal)
+  defp balance(cash), do: Ledger.cash_balances() |> Map.fetch!(cash.id) |> digits()
 end

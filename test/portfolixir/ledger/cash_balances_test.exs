@@ -3,6 +3,8 @@ defmodule Portfolixir.Ledger.CashBalancesTest do
   # fold over it, is projection_test.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.Assertions, only: [digits: 1]
+
   import Portfolixir.WorldFixtures,
     only: [
       base_world: 1,
@@ -26,9 +28,7 @@ defmodule Portfolixir.Ledger.CashBalancesTest do
   end
 
   defp balances(opts \\ []) do
-    Map.new(Ledger.cash_balances(opts), fn {id, balance} ->
-      {id, balance |> Decimal.normalize() |> Decimal.to_string(:normal)}
-    end)
+    Map.new(Ledger.cash_balances(opts), fn {id, balance} -> {id, digits(balance)} end)
   end
 
   # User story:

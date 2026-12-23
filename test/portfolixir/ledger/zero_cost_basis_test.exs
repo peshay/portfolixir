@@ -8,6 +8,8 @@ defmodule Portfolixir.Ledger.ZeroCostBasisTest do
   #   latest close 22.40, worth 336.00.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.Assertions, only: [digits: 1]
+
   import Portfolixir.WorldFixtures,
     only: [base_world: 1, buy!: 3, create_security!: 1, delivery!: 5, put_quote!: 3, sell!: 3]
 
@@ -19,12 +21,12 @@ defmodule Portfolixir.Ledger.ZeroCostBasisTest do
   @base_percentages [:price_return_pct, :currency_return_pct, :total_return_base_pct]
 
   # To four places, without trailing zeros.
-  defp plain(nil), do: nil
-
-  defp plain(figure),
-    do: figure |> Decimal.round(4) |> Decimal.normalize() |> Decimal.to_string(:normal)
-
-  defp figures(row, keys), do: Enum.map(keys, &plain(Map.fetch!(row, &1)))
+  defp figures(row, keys) do
+    for key <- keys do
+      figure = Map.fetch!(row, key)
+      digits(figure && Decimal.round(figure, 4))
+    end
+  end
 
   # The one trade a buy at 0.00 and a sale close.
   defp closed(quantity, fee, sold_on, sold, price) do
@@ -109,8 +111,8 @@ defmodule Portfolixir.Ledger.ZeroCostBasisTest do
     assert %{trades: [reported]} = RealizedGains.report(base_currency: "EUR")
     assert %{trades: [newest]} = RealizedGains.newest_trades(5, base_currency: "EUR")
 
-    assert plain(closed.realized_pnl_abs) == "330"
-    assert plain(reported.realized_base) == "330"
+    assert digits(closed.realized_pnl_abs) == "330"
+    assert digits(reported.realized_base) == "330"
     assert closed.annualized_return == nil
 
     for {read, trade} <- [trades: closed, report: reported, newest: newest] do
