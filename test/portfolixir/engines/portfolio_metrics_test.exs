@@ -246,19 +246,30 @@ defmodule Portfolixir.Engines.PortfolioMetricsTest do
   end
 
   # Acceptance criteria (ADR-0047 §3, §5):
-  # - A pair is computed over the days on which BOTH securities have a close.
+  # - A pair is computed over the days on which BOTH securities have a close:
+  #   a return runs from one shared day to the next, whatever one side did
+  #   between them.
   # - Below 60 overlapping observations the pair refuses with its count.
   # - A pair where either side never moves has no defined correlation: null,
   #   not a guess.
   test "a pair reads only the days both securities closed on, and refuses below 60" do
-    a = closes(Enum.map(0..80, &"#{100 + rem(&1, 7)}"))
-    # b closes only every other day.
-    b = a |> Enum.take_every(2) |> Enum.map(&%{&1 | close: Decimal.add(&1.close, 5)})
+    # b closes every other day, always at twice a's close; between those days
+    # a alone stands at 500.
+    a = closes(Enum.map(0..160, &if(rem(&1, 2) == 0, do: "#{100 + rem(&1, 7)}", else: "500")))
+    b = a |> Enum.take_every(2) |> Enum.map(&%{&1 | close: Decimal.mult(&1.close, 2)})
 
     [pair] = PortfolioMetrics.correlations([{1, a}, {2, b}], @as_of).pairs
-    assert pair.observations == 40
-    assert pair.insufficient_data
-    assert pair.value == nil
+    assert pair.observations == 80
+    refute pair.insufficient_data
+    assert_decimal_text(pair.value, "1.000000")
+
+    for {shared_days, observations, refused?} <- [{61, 60, false}, {60, 59, true}] do
+      short = Enum.take(b, -shared_days)
+      [pair] = PortfolioMetrics.correlations([{1, a}, {2, short}], @as_of).pairs
+
+      assert {pair.observations, pair.insufficient_data, pair.value == nil} ==
+               {observations, refused?, refused?}
+    end
 
     flat = closes(List.duplicate("50", 81))
     [flat_pair] = PortfolioMetrics.correlations([{1, a}, {2, flat}], @as_of).pairs
