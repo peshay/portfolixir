@@ -9,12 +9,17 @@ defmodule Portfolixir.Input.TextTest do
   import Ecto.Changeset
 
   alias Portfolixir.Input.Text
+  alias Portfolixir.InvisibleText
 
   defp changeset(attrs, opts) do
     {%{}, %{name: :string}}
     |> cast(attrs, [:name])
     |> Text.validate(:name, opts)
   end
+
+  # One character by its code point: the source file carries no invisible
+  # character itself (the repository's pre-commit hook refuses them).
+  defp c(code_point), do: <<code_point::utf8>>
 
   # User story:
   # As an operator or agent naming a record,
@@ -32,13 +37,22 @@ defmodule Portfolixir.Input.TextTest do
   test "control characters and invalid UTF-8 are refused, line breaks only where text is multi-line" do
     assert changeset(%{"name" => "Café Growth ETF"}, max: 255).valid?
 
-    for refused <- ["a\u0000b", "a\u0007b", "a\nb", "a\tb", "a\u007Fb", "a\u0085b", <<0xFF>>] do
-      refute changeset(%{"name" => refused}, max: 255).valid?, "accepted #{inspect(refused)}"
+    for code_point <- Enum.concat(0x00..0x1F, 0x7F..0x9F), text = "a" <> c(code_point) <> "b" do
+      name = inspect(text)
+      refute changeset(%{"name" => text}, max: 255).valid?, "accepted #{name} on one line"
+
+      assert changeset(%{"name" => text}, multiline: true).valid? == code_point in ~c"\t\n\r",
+             "#{name} in text of several lines"
+    end
+
+    # Their neighbours are a space, a tilde and a no-break space.
+    for code_point <- [0x20, 0x7E, 0xA0], text = "a" <> c(code_point) <> "b" do
+      assert changeset(%{"name" => text}, max: 255).valid?, inspect(text)
     end
 
     assert changeset(%{"name" => "line one\nline two\r\n\tindented"}, multiline: true).valid?
-    refute changeset(%{"name" => "a\u0000b"}, multiline: true).valid?
-    refute changeset(%{"name" => "a\u001Bb"}, multiline: true).valid?
+    refute changeset(%{"name" => <<0xFF>>}, max: 255).valid?
+    refute changeset(%{"name" => <<0xFF>>}, multiline: true).valid?
   end
 
   # --- closing act, NL4 begin ---
@@ -92,19 +106,26 @@ defmodule Portfolixir.Input.TextTest do
     assert Text.check_map(%{"a" => %{"b" => ["ok", 1]}}) == :ok
 
     assert Text.check_map(%{"sector" => "Tech\u0000"}) == {:error, :control_characters}
-    assert Text.check_map(%{"a\u0000b" => "Tech"}) == {:error, :control_characters}
-    assert Text.check_map(%{"line\nbreak" => "Tech"}) == {:error, :control_characters}
 
     assert Text.check_map(%{"a" => %{"b" => ["ok", "bad\u0000"]}}) ==
              {:error, :control_characters}
 
-    assert Text.check_map(%{String.duplicate("k", 256) => "v"}) == {:error, :too_long}
-    assert Text.check_map(%{1 => "v"}) == {:error, :invalid_key}
+    for {name, bad_key, refusal} <- [
+          {"a control character", "b\u0000", :control_characters},
+          {"a line break", "line\nbreak", :control_characters},
+          {"an invisible character", "b" <> c(0x200B), :invisible_characters},
+          {"a key past the bound", String.duplicate("k", 256), :too_long},
+          {"a key that is not text", 1, :invalid_key}
+        ],
+        {place, map} <- [
+          {"the outermost map", %{bad_key => 1}},
+          {"a map in a map", %{"a" => %{bad_key => 1}}},
+          {"a map in a list", %{"a" => ["ok", %{"b" => 1}, %{bad_key => 1}]}},
+          {"a map in a list of lists", %{"a" => [[%{bad_key => 1}]]}}
+        ] do
+      assert Text.check_map(map) == {:error, refusal}, "#{name} in #{place}"
+    end
   end
-
-  # One character by its code point: the source file carries no invisible
-  # character itself (the repository's pre-commit hook refuses them).
-  defp c(code_point), do: <<code_point::utf8>>
 
   # User story (E25 S4, G24; S7, G20):
   # As the operator whose text a writer refused,
@@ -297,6 +318,39 @@ defmodule Portfolixir.Input.TextTest do
   #   least four digits) and leaves every other character as it is.
   # - Both agree with the shared cases the companion's escape is pinned to
   #   (mcp-server/test/fixtures/invisible-text.json).
+  # - Between two letters every code point of the fixture's `refused` list is
+  #   refused, on one line and on several, counted once and spelled; no other
+  #   character is.
+  test "each invisible character of the shared list is refused, and no other character" do
+    refused = InvisibleText.refused()
+
+    passed =
+      for code_point <- refused,
+          text = "a" <> c(code_point) <> "b",
+          spelled = "U+" <> String.pad_leading(Integer.to_string(code_point, 16), 4, "0"),
+          seen = [
+            Text.check(text, max: 255),
+            Text.check(text, multiline: true),
+            Text.invisible_count(text),
+            Text.escape_invisible(text)
+          ],
+          invisible = {:error, :invisible_characters},
+          seen != [invisible, invisible, 1, "a[#{spelled}]b"],
+          do: {spelled, seen}
+
+    assert passed == []
+
+    listed = MapSet.new(refused)
+
+    others =
+      for code_point <- Enum.concat(0x00..0xD7FF, 0xE000..0x10FFFF),
+          code_point not in listed,
+          into: "",
+          do: <<?a, code_point::utf8>>
+
+    assert Text.invisible_characters(others) == []
+  end
+
   test "invisible characters are counted and escaped the way the companion escapes them" do
     assert Text.invisible_count("clean text") == 0
     assert Text.invisible_count("a" <> c(0x200B) <> "b" <> c(0x200B)) == 2
@@ -306,12 +360,7 @@ defmodule Portfolixir.Input.TextTest do
 
     assert Text.escape_invisible("tag " <> c(0xE0041)) == "tag [U+E0041]"
 
-    cases =
-      "mcp-server/test/fixtures/invisible-text.json"
-      |> File.read!()
-      |> Jason.decode!()
-      |> Map.fetch!("cases")
-
+    cases = InvisibleText.cases()
     assert length(cases) >= 10
 
     for %{"input" => input, "escaped" => escaped, "count" => count} <- cases do

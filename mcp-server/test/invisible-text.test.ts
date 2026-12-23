@@ -12,9 +12,11 @@ interface Case {
   count: number;
 }
 
-const cases: Case[] = JSON.parse(
+const fixture: { refused: [string, string][]; cases: Case[] } = JSON.parse(
   readFileSync(new URL("./fixtures/invisible-text.json", import.meta.url), "utf8")
-).cases;
+);
+
+const cases = fixture.cases;
 
 // One character by its code point: the source carries no invisible
 // character itself (the repository's pre-commit hook refuses them).
@@ -40,6 +42,34 @@ describe("the MCP boundary's escape of invisible characters", () => {
     for (const { input, escaped } of cases) {
       assert.equal(escapeInvisibleText(input), escaped, JSON.stringify(input));
     }
+  });
+
+  // Acceptance criteria:
+  // - Between two letters every code point of the shared list `refused` is
+  //   spelled, and no other code point is.
+  it("spells each character the application refuses, and no other", () => {
+    const hex = (codePoint: number): string =>
+      `U+${codePoint.toString(16).toUpperCase().padStart(4, "0")}`;
+    const parse = (name: string): number => Number.parseInt(name.slice(2), 16);
+    const refused = new Set<number>();
+
+    for (const [first, last] of fixture.refused) {
+      for (let codePoint = parse(first); codePoint <= parse(last); codePoint += 1) {
+        refused.add(codePoint);
+      }
+    }
+
+    const wrong: string[] = [];
+
+    for (let codePoint = 0; codePoint <= 0x10ffff; codePoint += 1) {
+      // A surrogate is half a character, not one.
+      if (codePoint >= 0xd800 && codePoint <= 0xdfff) continue;
+
+      const shown = refused.has(codePoint) ? `[${hex(codePoint)}]` : c(codePoint);
+      if (escapeInvisibleText(`a${c(codePoint)}b`) !== `a${shown}b`) wrong.push(hex(codePoint));
+    }
+
+    assert.deepEqual(wrong, []);
   });
 
   it("walks a whole answer, keys included", () => {
