@@ -18,6 +18,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `german/1` | `PortfolixirWeb.PreferenceCookieHelpers` | A `conn` that reads the pages in German. |
 | `put_preference_cookie/3`, `cookie_pair/2`, `remembered/2` | `PortfolixirWeb.PreferenceCookieHelpers` | A remembered choice (view, period, language) sent, and the one a response stores. |
 | `pick_period/2`, `pin_widget_period/3`, `active_period/1` | `PortfolixirWeb.PeriodMenuHelpers` | The period picked in the page's control bar or for one widget. |
+| `open_period_menu/1`, `open_pin_menu/2`, `open_period_dialog/2`, `save_period/2` | `PortfolixirWeb.PeriodMenuHelpers` | The period menu opened from the bar or for one widget, and an own period made or changed in its dialog. |
 | `item/4,5`, `stacked/1`, `dashboard!/2` | `Portfolixir.DashboardFixtures` | A widget's place in a layout, a layout of widgets one under the other, a stored dashboard. |
 | `overview_at_m!/0`, `overview_until_sprint33!/0` | `Portfolixir.DashboardFixtures` | The Overview as earlier releases stored it. |
 | `load_seed!/0`, `render_board/1` | `PortfolixirWeb.ReviewSeedBoard` | The review seed in the test's database, and the wait for a dashboard drawn over it. |

@@ -157,58 +157,6 @@ defmodule PortfolixirWeb.DashboardHoldingsWidgetsTest do
     assert text(wealth, "[data-role='period-gain'] b") == at.("kf-result-value")
   end
 
-  # User story (Sprint 32 closing act, PR 2, coverage):
-  # As the operator who changes the own period my dashboard reads,
-  # I want „Kennzahlen“ and „Performance“ to read the changed period at
-  # once,
-  # so that no figure of the old period stays under the new name.
-  #
-  # Acceptance criteria:
-  # - On the own period „Seit Umbau“ (from 200 days back), the widget's
-  #   TTWROR is GET /api/v1/performance?period=saved:<id>'s.
-  # - After the dialog moves its start to 60 days back, the widget's
-  #   TTWROR and the performance Zeile's badge are the route's for the
-  #   changed period, which differs from the first.
-  test "an own period changed in the dialog is read again", %{conn: conn} do
-    %{security: security} = seed()
-    today = Clock.today()
-    put_quotes!(security, [{Date.add(today, -100), "105"}])
-    dashboard!("Bestände", stacked([{"wealth_key_figures", "row"}, {"performance", "row"}]))
-
-    {:ok, own} =
-      Portfolixir.Periods.create_saved(Actor.owner_ui(), %{
-        "name" => "Seit Umbau",
-        "from" => Date.to_iso8601(Date.add(today, -200))
-      })
-
-    key = "saved:#{own.id}"
-    path = "/api/v1/performance?period=" <> URI.encode_www_form(key)
-    before = api_data(path)["ttwror"]
-    view = open(conn, "/?" <> URI.encode_query(%{"period" => key}))
-    ttwror = "#dashboard-wealth-key-figures [data-role='kf-ttwror-value']"
-    assert text(view, ttwror) == pct(before)
-
-    view |> element("[data-role='period-menu-toggle']") |> render_click()
-    view |> element("[data-role='period-edit'][data-period='#{key}']") |> render_click()
-
-    view
-    |> form("#period-form",
-      period: %{
-        name: "Seit Umbau",
-        from: Date.to_iso8601(Date.add(today, -60)),
-        to_mode: "today"
-      }
-    )
-    |> render_submit()
-
-    settle(view)
-    changed = api_data(path)["ttwror"]
-    refute changed == before
-    assert text(view, ttwror) == pct(changed)
-
-    assert text(view, "#dashboard-performance-section [data-role='period-badge']") =~ pct(changed)
-  end
-
   # User story (Sprint 32 closing act, PR 2, the correctness lens):
   # As the operator who reads „Kennzahlen“ over a period that has ended,
   # I want the bridge to end on the period's last day and no warning to

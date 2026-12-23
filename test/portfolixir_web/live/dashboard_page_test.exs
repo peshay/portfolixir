@@ -53,7 +53,9 @@ defmodule PortfolixirWeb.DashboardPageTest do
   #
   # Acceptance criteria:
   # - `/` on an empty dashboards table shows the template's title, the
-  #   banner „Vorlage · mitgeliefert, nur lesend“ and „Anpassen“.
+  #   banner „Vorlage · mitgeliefert, nur lesend“ and „Anpassen“; a
+  #   widget's ⋯ menu offers „Anpassen“ in place of a pin, and a pin sent
+  #   all the same stores nothing.
   # - A read never writes: after the static and the connected render and
   #   every background read, the table is still empty and the journal holds
   #   no dashboard entry.
@@ -70,6 +72,15 @@ defmodule PortfolixirWeb.DashboardPageTest do
     assert has_element?(view, "[data-role='template-banner']", "mitgeliefert, nur lesend")
     assert has_element?(view, "[data-role='customize']", "Anpassen")
 
+    refute has_element?(view, "[data-role='pin-menu']")
+
+    assert has_element?(
+             view,
+             "[data-widget-kind='performance'] [data-role='widget-menu'] [data-role='menu-customize']",
+             "Anpassen"
+           )
+
+    render_click(view, "pin_period", %{"index" => "4", "period" => "max"})
     assert stored_count() == 0
     assert Journal.list_entries(resource_type: "dashboard") == []
   end
