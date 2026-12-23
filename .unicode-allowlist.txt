@@ -3,10 +3,10 @@
 # This file pins legitimate exceptions to the invisible/bidi Unicode gate.
 # Format (one entry per line):
 #
-#     <path-glob> <U+XXXX> # written reason (mandatory)
+#     <path> <U+XXXX> # written reason (mandatory)
 #
-#   * <path-glob> is matched against the repo-relative path with fnmatch
-#     (e.g. "test/fixtures/unicode/*" or "docs/foo.md").
+#   * <path> is one tracked file's repo-relative path as it is written
+#     (e.g. "docs/foo.md"), never a pattern: a reason is given for one file.
 #   * <U+XXXX> is the specific allowed code point in hex.
 #   * Everything after "#" is the mandatory human reason. An entry without a
 #     reason is rejected as a configuration error.

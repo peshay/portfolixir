@@ -1,10 +1,12 @@
 defmodule Portfolixir.InvisibleUnicodeGateTest do
   # The invisible-Unicode gate (scripts/check_invisible_unicode.py, the
   # pre-commit hook `check-invisible-unicode`) run as pre-commit runs it: every
-  # test copies the scanner and the allowlist as they stand in the checkout
-  # into a fresh scratch git repository, tracks synthetic files there, and runs
-  # the hook's entry with the repository root as the working directory and no
-  # filenames. Synthetic content only; nothing in the repository is written.
+  # test copies the scanner, the allowlist and the .gitattributes files as they
+  # stand in the checkout into a fresh scratch git repository, tracks synthetic
+  # files there, and runs the entry .pre-commit-config.yaml gives the hook with
+  # the repository root as the working directory and no filenames. That the hook
+  # runs, and runs whole, is pre_commit_hooks_test.exs's. Synthetic content
+  # only; nothing in the repository is written.
   use ExUnit.Case, async: true
 
   alias Portfolixir.Input.Text
@@ -12,6 +14,9 @@ defmodule Portfolixir.InvisibleUnicodeGateTest do
   @rlo "\u202E"
   @lri "\u2066"
   @pdi "\u2069"
+
+  @scanner "scripts/check_invisible_unicode.py"
+  @allowlist ".unicode-allowlist.txt"
 
   @git_env [
     {"GIT_CONFIG_GLOBAL", "/dev/null"},
@@ -51,24 +56,18 @@ defmodule Portfolixir.InvisibleUnicodeGateTest do
     %{repo: repo, dir: dir}
   end
 
-  # Build a scratch repository holding the gate (scanner + allowlist from the
-  # checkout) and `files`, commit it, and run the hook's entry over it.
-  # `hook_env` is added to the environment of the hook's entry alone.
-  defp gate(%{repo: repo, dir: dir}, files, hook_env \\ []) do
-    File.mkdir_p!(Path.join(dir, "scripts"))
+  # Build a scratch repository holding the gate as the checkout has it and
+  # `files`, which stand in for the checkout's where they share a path; commit
+  # it, and run the hook's entry over it. `hook_env` is added to the
+  # environment of the hook's entry alone.
+  defp gate(%{dir: dir}, files, hook_env \\ []) do
+    files = Map.merge(gate_files(), Map.new(files))
 
-    File.cp!(
-      Path.join(repo, "scripts/check_invisible_unicode.py"),
-      Path.join(dir, "scripts/check_invisible_unicode.py")
-    )
-
-    File.cp!(Path.join(repo, ".unicode-allowlist.txt"), Path.join(dir, ".unicode-allowlist.txt"))
-
-    for {rel, bytes} <- files do
-      path = Path.join(dir, rel)
-      File.mkdir_p!(Path.dirname(path))
-      File.write!(path, bytes)
+    for folder <- files |> Map.keys() |> Enum.map(&Path.dirname/1) |> Enum.uniq() do
+      File.mkdir_p!(Path.join(dir, folder))
     end
+
+    for {rel, bytes} <- files, do: File.write!(Path.join(dir, rel), bytes, [:raw])
 
     git!(dir, ["init", "-q", "-b", "main", "."])
     git!(dir, ["add", "-A"])
@@ -76,16 +75,34 @@ defmodule Portfolixir.InvisibleUnicodeGateTest do
 
     # -z: the names as they are, not quoted and escaped for a terminal.
     {listed, 0} = System.cmd("git", ["ls-files", "-z"], cd: dir, env: @git_env)
-    listed = String.split(listed, <<0>>, trim: true)
-    for {rel, _} <- files, do: assert(rel in listed, "#{inspect(rel)} is not tracked")
+    assert Map.keys(files) -- String.split(listed, <<0>>, trim: true) == [], "not tracked"
 
-    # .pre-commit-config.yaml: entry `python3 scripts/check_invisible_unicode.py`,
-    # pass_filenames: false.
-    System.cmd("python3", ["scripts/check_invisible_unicode.py"],
-      cd: dir,
-      env: @git_env ++ hook_env,
-      stderr_to_stdout: true
-    )
+    [command | args] = OptionParser.split(hook_entry())
+    System.cmd(command, args, cd: dir, env: @git_env ++ hook_env, stderr_to_stdout: true)
+  end
+
+  # What decides which characters of which file the gate reads: its scanner,
+  # its allowlist, and every .gitattributes, which may mark a file binary.
+  defp gate_files do
+    attributes = Enum.filter(tracked_files(), &(Path.basename(&1) == ".gitattributes"))
+    Map.new([@scanner, @allowlist | attributes], &{&1, File.read!(&1)})
+  end
+
+  defp hook_entry do
+    config = YamlElixir.read_from_file!(".pre-commit-config.yaml")
+
+    [entry] =
+      for repo <- config["repos"],
+          %{"id" => "check-invisible-unicode", "entry" => entry} <- repo["hooks"],
+          do: entry
+
+    entry
+  end
+
+  # The checkout's own tracked files.
+  defp tracked_files do
+    {listed, 0} = System.cmd("git", ["ls-files", "-z"])
+    String.split(listed, <<0>>, trim: true)
   end
 
   defp code(cp), do: "U+" <> (cp |> Integer.to_string(16) |> String.pad_leading(4, "0"))
@@ -207,7 +224,9 @@ defmodule Portfolixir.InvisibleUnicodeGateTest do
     #   controls or tag characters are refused, with the file named, although
     #   each also holds one byte that is not UTF-8 or one NUL.
     # - A tracked image named by the binary list stays skipped.
-    # - The pre-commit job runs the gate's own unit tests.
+    # - Neither the binary list nor a .gitattributes names a file that is text
+    #   today: with a tag character and one such byte in it, each tracked text
+    #   file would be reported.
     test "Trojan Source TypeScript is refused although the file also holds one 0xFF byte",
          ctx do
       {out, status} =
@@ -244,30 +263,105 @@ defmodule Portfolixir.InvisibleUnicodeGateTest do
              "the gate passed a bidi control in a shell script: exit #{status}, output #{inspect(out)}"
     end
 
-    test "CI or a pre-commit hook runs the scanner's own unit tests", ctx do
-      hooks = File.read!(Path.join(ctx.repo, ".pre-commit-config.yaml"))
-      ci = File.read!(Path.join(ctx.repo, ".github/workflows/ci.yml"))
+    test "each tracked text file would be read, whatever its name", ctx do
+      text = Enum.filter(tracked_files(), &text?/1) -- Map.keys(gate_files())
 
-      assert hooks <> ci =~ ~r/test_check_invisible_unicode|unittest|pytest/,
-             "nothing runs scripts/test_check_invisible_unicode.py"
+      # The formats an agent, a browser or a build reads as text, SVG with them.
+      for name <- ~w(AGENTS.md lib/portfolixir/application.ex mcp-server/src/server.ts
+                     docker/entrypoint.sh priv/static/favicon.svg .github/workflows/ci.yml) do
+        assert name in text, "#{name} is no tracked text file"
+      end
 
-      # Tighter: a local hook, which the pre-commit job's `pre-commit run
-      # --all-files` runs on every push, discovers the tests beside the gate.
-      assert hooks =~
-               ~r/^\s+entry: python3 -B -m unittest discover --start-directory scripts --pattern ['"]?test_\*\.py['"]?$/m,
-             "no pre-commit hook runs the unit tests in scripts/"
+      assert passed_over(ctx, text) == []
+    end
 
-      assert File.exists?(Path.join(ctx.repo, "scripts/test_check_invisible_unicode.py"))
+    test "a text format or a folder of text that is named binary is found", ctx do
+      text = ~w(AGENTS.md docs/rules/agents.md docs/images/logo.svg lib/sample.ex)
+      scanner = File.read!(@scanner)
+      listed = String.replace(scanner, ~s({".gif",), ~s({".gif", ".svg",))
+      refute listed == scanner
 
-      # The pre-commit job runs every hook, as the whole of one step: read
-      # as a YAML parser reads the workflow (N-79; ci_test pins the step's
-      # shape with every other gate's).
-      pre_commit_runs =
-        for step <- YamlElixir.read_from_string!(ci)["jobs"]["pre-commit"]["steps"],
-            is_binary(step["run"]),
-            do: String.trim(step["run"])
+      for {name, gate_file, passed_over} <- [
+            {"an extension on the scanner's list", {@scanner, listed}, ~w(docs/images/logo.svg)},
+            {"every file", {".gitattributes", "* -text\n"}, text},
+            {"one format", {".gitattributes", "*.md binary\n"},
+             ~w(AGENTS.md docs/rules/agents.md)},
+            {"a folder, by a file of its own", {"docs/.gitattributes", "rules/** -text\n"},
+             ~w(docs/rules/agents.md)},
+            {"no text", {".gitattributes", "*.dat binary\n*.md text eol=lf\n"}, []}
+          ] do
+        ctx = %{ctx | dir: Path.join(ctx.dir, name)}
+        assert passed_over(ctx, text, [gate_file]) == passed_over, name
+      end
+    end
+  end
 
-      assert "pre-commit run --all-files" in pre_commit_runs
+  # The paths of `text` in which the gate does not report a tag character that
+  # shares the file with one byte that is not UTF-8.
+  defp passed_over(ctx, text, gate_files \\ []) do
+    sample = "note" <> tags("A") <> <<0xFF>> <> "\n"
+    {out, _status} = gate(ctx, Enum.map(text, &{&1, sample}) ++ gate_files)
+    text -- List.flatten(Regex.scan(~r/^(.+):1:5: U\+E0041 /m, out, capture: :all_but_first))
+  end
+
+  defp text?(path) do
+    case File.read(path) do
+      {:ok, bytes} -> String.valid?(bytes) and :binary.match(bytes, <<0>>) == :nomatch
+      {:error, _reason} -> false
+    end
+  end
+
+  describe "the allowlist" do
+    # User story:
+    # As the owner who reads an exception's reason before it is merged,
+    # I want an entry to exempt one character in one file,
+    # so that a reason given for one file never lets hidden text into another.
+    #
+    # Acceptance criteria:
+    # - An entry's path is compared as it is written: a pattern exempts no
+    #   file.
+    # - Every entry of the checkout names a tracked file that holds its
+    #   character.
+    test "an entry exempts the one file it names, never a pattern's files", ctx do
+      hidden = "ab" <> @rlo <> "c\n"
+
+      for {name, path, status} <- [
+            {"the file", "docs/notes.md", 0},
+            {"every file of a folder", "docs/*", 1},
+            {"every file", "*", 1},
+            {"one character left open", "docs/note?.md", 1},
+            {"a set of characters", "docs/[mn]otes.md", 1},
+            {"the folder", "docs/", 1}
+          ] do
+        entry = "#{path} U+202E # synthetic: one file needs it\n"
+        ctx = %{ctx | dir: Path.join(ctx.dir, name)}
+
+        {out, exit_status} = gate(ctx, [{@allowlist, entry}, {"docs/notes.md", hidden}])
+
+        assert exit_status == status, "#{name}: #{out}"
+        assert out =~ "docs/notes.md:1:3: U+202E" == (status == 1), name
+      end
+    end
+
+    test "every entry names a tracked file that holds its character" do
+      entries =
+        for line <- @allowlist |> File.read!() |> String.split("\n"),
+            line = String.trim(line),
+            line != "" and not String.starts_with?(line, "#"),
+            [exempt, _reason] = String.split(line, "#", parts: 2),
+            ["U+" <> hex, path] = exempt |> String.split() |> Enum.reverse(),
+            do: {path, String.to_integer(hex, 16)}
+
+      assert [_ | _] = entries
+
+      tracked = tracked_files()
+
+      unneeded =
+        for {path, cp} <- entries,
+            path not in tracked or not String.contains?(File.read!(path), <<cp::utf8>>),
+            do: "#{path} #{code(cp)}"
+
+      assert unneeded == []
     end
   end
 end
