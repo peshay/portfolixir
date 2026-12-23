@@ -4,13 +4,26 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
   use Portfolixir.DataCase, async: true
 
   import Portfolixir.WorldFixtures,
-    only: [add_depot: 2, base_world: 1, create_security!: 1, deposit!: 3, deposit!: 4]
+    only: [
+      add_depot: 2,
+      assign!: 2,
+      base_world: 1,
+      book_cash!: 4,
+      book_cash!: 5,
+      category!: 2,
+      category!: 3,
+      create_security!: 1,
+      delivery!: 5,
+      delivery!: 6,
+      deposit!: 3,
+      deposit!: 4,
+      put_rate!: 3,
+      tree!: 1,
+      view_over!: 2
+    ]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Buckets
   alias Portfolixir.Classifications
-  alias Portfolixir.Fx
-  alias Portfolixir.Ledger
   alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Portfolios.Performance.Bands
   alias Portfolixir.Portfolios.Targets
@@ -60,8 +73,8 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
     ucorp = create_security!(name: "Ucorp", ticker: "UCO", currency: "USD")
     ghost = create_security!(name: "Ghost", ticker: "GHO")
 
-    rate!("USD", ~D[2025-12-01], "1.25")
-    rate!("USD", ~D[2026-04-30], "1.6")
+    put_rate!("USD", ~D[2025-12-01], "1.25")
+    put_rate!("USD", ~D[2026-04-30], "1.6")
 
     deposit!(world, "10000", ~D[2025-12-01])
     deposit!(usd, "1000", ~D[2025-12-01], currency: "USD")
@@ -76,20 +89,12 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
 
     WorldFixtures.buy!(world, beta, quantity: "20", price: "50", date: ~D[2026-02-02])
     WorldFixtures.buy!(world, alpha, quantity: "5", price: "110", date: ~D[2026-03-02])
-    cash!(world, "dividend", "15", ~D[2026-03-16], security_id: alpha.id)
+    book_cash!(world, "dividend", "15", ~D[2026-03-16], security_id: alpha.id)
 
-    book!(%{
-      portfolio_id: world.portfolio.id,
-      securities_account_id: world.depot.id,
-      security_id: ghost.id,
-      type: "inbound_delivery",
-      date: ~D[2026-04-01],
-      quantity: "5",
-      currency_code: "EUR"
-    })
+    delivery!(world, "inbound_delivery", ghost, "5", ~D[2026-04-01])
 
     WorldFixtures.sell!(world, beta, quantity: "20", price: "55", fees: "2", date: ~D[2026-05-04])
-    cash!(world, "removal", "500", ~D[2026-05-15])
+    book_cash!(world, "removal", "500", ~D[2026-05-15])
 
     WorldFixtures.put_quotes!(alpha, [
       {~D[2025-12-01], "100"},
@@ -100,7 +105,7 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
     WorldFixtures.put_quotes!(beta, [{~D[2026-02-02], "50"}, {~D[2026-04-01], "55"}])
     WorldFixtures.put_quotes!(ucorp, [{~D[2025-12-01], "80"}, {~D[2026-06-01], "90"}])
 
-    view = view!([world.depot], [world.cash])
+    view = view_over!([world.depot], [world.cash])
 
     %{
       world: world,
@@ -113,207 +118,7 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
     }
   end
 
-  defp book!(attrs) do
-    {:ok, tx} = Ledger.create_transaction(Actor.owner_ui(), attrs)
-    tx
-  end
-
-  defp cash!(world, type, amount, date, opts \\ []) do
-    book!(%{
-      portfolio_id: world.portfolio.id,
-      cash_account_id: world.cash.id,
-      security_id: Keyword.get(opts, :security_id),
-      type: type,
-      date: date,
-      gross_amount: amount,
-      currency_code: Keyword.get(opts, :currency, "EUR")
-    })
-  end
-
-  defp rate!(quote_currency, date, rate) do
-    {:ok, _} =
-      Fx.upsert_many([
-        %{
-          base_currency: "EUR",
-          quote_currency: quote_currency,
-          date: date,
-          rate: rate,
-          source: "manual"
-        }
-      ])
-  end
-
-  # A view that sees the EUR depot and the EUR cash account only.
-  defp view!(depots, cash_accounts) do
-    {:ok, bucket} =
-      Buckets.create_bucket(Actor.owner_ui(), %{
-        name: "Bands #{System.unique_integer([:positive])}"
-      })
-
-    for depot <- depots,
-        do: :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [bucket.id])
-
-    for cash <- cash_accounts,
-        do: :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), cash, [bucket.id])
-
-    {:ok, view} =
-      Buckets.create_view(Actor.owner_ui(), %{
-        name: "Bands #{System.unique_integer([:positive])}",
-        include_all: false
-      })
-
-    :ok = Buckets.set_view_buckets(Actor.owner_ui(), view, [bucket.id], [])
-    view
-  end
-
-  # The four ways a walk is scoped, each as the contribution walk with and
-  # without the per-day values kept.
-  defp kept_walks(pid, view) do
-    [
-      {"portfolio", &Performance.contribution_analysis(pid, :unscoped, &1, &2)},
-      {"portfolio narrowed by a view",
-       &Performance.contribution_analysis(pid, Buckets.load_scope(pid, view), &1, &2)},
-      {"view across portfolios",
-       &Performance.view_contribution_analysis(view, Buckets.load_global_scope(view), &1, &2)},
-      {"Everything view", &Performance.view_contribution_analysis(nil, :unscoped, &1, &2)}
-    ]
-  end
-
   defp sum(decimals), do: Enum.reduce(decimals, Decimal.new("0"), &Decimal.add/2)
-
-  # -- the walk keeps each day's values apart -----------------------------------
-
-  # User story (I23, FR-53; ADR-0051 §5 as precedent):
-  # As a local portfolio maintainer,
-  # I want the performance walk to keep each held security's value and the
-  # cash apart on every day of a period without changing anything it already
-  # computes,
-  # so that the value chart can be split into bands while the line, the
-  # TTWROR, the IRR and the contribution table stay exactly what they were.
-  #
-  # Acceptance criteria:
-  # - With the per-day values kept, the walk's daily series, every summary
-  #   chained from it (TTWROR, IRR, MWR, values, flows) and the contribution's
-  #   kept positions and lines are byte-identical to the walk without them,
-  #   for every period and every scope, from the first booking and from the
-  #   window's baseline day.
-  # - The walk without a window is the stored walk, unchanged.
-  test "keeping each day's values moves no other output of the walk" do
-    w = bands_world()
-    assert_walk_unmoved(w, @periods)
-
-    # The stored walk keeps no window, so it never carries the days.
-    refute Map.has_key?(Performance.analysis(w.world.portfolio.id, today: @today), :contribution)
-  end
-
-  # The pin of the walk's outputs (Sprint 27 S1, extended by Sprint 28 S3):
-  # with the per-day terms kept, every other output is byte-identical to the
-  # walk without them, and the per-day flows and basis steps the per-band
-  # return reads add up to what the walk itself holds: each security's flows
-  # over the window to its ADR-0051 net flows, each day's basis steps to the
-  # day's basis step in the series.
-  defp assert_walk_unmoved(w, periods) do
-    for {scope, walk} <- kept_walks(w.world.portfolio.id, w.view.id),
-        period <- periods,
-        from_baseline <- [false, true] do
-      label = "#{scope} #{inspect(period)} from_baseline=#{from_baseline}"
-      opts = [today: @today, from_baseline: from_baseline]
-      plain = walk.(period, opts)
-      kept = walk.(period, Keyword.put(opts, :bands, true))
-
-      assert kept.daily == plain.daily, label
-
-      assert Map.drop(kept, [:contribution, :basis, :stale]) ==
-               Map.drop(plain, [:contribution, :basis, :stale]),
-             label
-
-      {:ok, plain_summary} = Performance.summarise(plain, period)
-      {:ok, kept_summary} = Performance.summarise(kept, period)
-
-      assert Map.drop(kept_summary, [:as_of, :stale]) ==
-               Map.drop(plain_summary, [:as_of, :stale]),
-             label
-
-      case plain.contribution do
-        nil ->
-          assert kept.contribution == nil, label
-
-        contribution ->
-          assert Map.take(kept.contribution, [:positions, :lines, :securities, :baseline]) ==
-                   Map.take(contribution, [:positions, :lines, :securities, :baseline]),
-                 label
-
-          assert Map.delete(kept.contribution.window, :bands) == contribution.window, label
-
-          refute Map.has_key?(contribution, :days), label
-          assert is_map(kept.contribution.days), label
-          assert_days_add_up(kept, label)
-      end
-    end
-  end
-
-  defp assert_days_add_up(kept, label) do
-    days = kept.contribution.days
-    by_date = Map.new(kept.daily, &{&1.date, &1})
-
-    for {date, day} <- days do
-      assert Decimal.equal?(
-               sum(Map.values(day.basis)),
-               Map.get(Map.fetch!(by_date, date), :basis, Decimal.new("0"))
-             ),
-             "#{label} basis #{date}"
-    end
-
-    for {id, position} <- kept.contribution.positions do
-      flows = days |> Map.values() |> Enum.map(&Map.get(&1.flows, id, Decimal.new("0")))
-      assert Decimal.equal?(sum(flows), position.net_flows), "#{label} flows #{id}"
-    end
-  end
-
-  # User story (I23, FR-53):
-  # As a local portfolio maintainer,
-  # I want the bands of the stacked chart to add up to the line I see today,
-  # so that splitting the chart never changes what it says my wealth is.
-  #
-  # Acceptance criteria:
-  # - On every day of the window, each held security's kept value plus the
-  #   kept cash is exactly the series' value of that day, in every scope.
-  # - The kept days are exactly the series' days.
-  # - The cash kept on the baseline day plus the positions' start values is
-  #   the period's start value.
-  test "on every day the kept securities and the cash sum exactly to the series" do
-    w = bands_world()
-
-    for {scope, walk} <- kept_walks(w.world.portfolio.id, w.view.id),
-        period <- @periods do
-      label = "#{scope} #{inspect(period)}"
-      kept = walk.(period, today: @today, from_baseline: true, bands: true)
-      {:ok, summary} = Performance.summarise(kept, period)
-
-      case kept.contribution do
-        nil ->
-          assert summary.series == [], label
-
-        %{days: days} = contribution ->
-          assert Enum.sort(Map.keys(days), Date) == Enum.map(summary.series, & &1.date), label
-
-          for point <- summary.series do
-            day = Map.fetch!(days, point.date)
-
-            assert Decimal.equal?(sum([day.cash | Map.values(day.securities)]), point.value),
-                   label
-          end
-
-          start =
-            contribution.positions
-            |> Map.values()
-            |> Enum.map(& &1.start_value)
-            |> then(&sum([contribution.cash_start | &1]))
-
-          assert Decimal.equal?(start, summary.start_value), label
-      end
-    end
-  end
 
   # -- the bands ------------------------------------------------------------------
 
@@ -323,31 +128,14 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
   # with its child Dividends. Alpha in Growth, Ucorp in Dividends, Beta in
   # Income; Ghost is filed nowhere.
   defp strategy!(w) do
-    {:ok, tree} = Classifications.create_classification(Actor.owner_ui(), %{name: "Strategy"})
+    tree = tree!("Strategy")
     growth = category!(tree, "Growth", color: "#112233")
     income = category!(tree, "Income")
     dividends = category!(tree, "Dividends", parent_id: income.id)
-    assign!(w.alpha, tree, growth)
-    assign!(w.ucorp, tree, dividends)
-    assign!(w.beta, tree, income)
+    assign!(w.alpha, growth)
+    assign!(w.ucorp, dividends)
+    assign!(w.beta, income)
     %{tree: tree, growth: growth, income: income, dividends: dividends}
-  end
-
-  defp category!(tree, name, opts \\ []) do
-    {:ok, category} =
-      Classifications.create_category(Actor.owner_ui(), %{
-        classification_id: tree.id,
-        name: name,
-        color: Keyword.get(opts, :color),
-        parent_id: Keyword.get(opts, :parent_id)
-      })
-
-    category
-  end
-
-  defp assign!(security, tree, category) do
-    {:ok, _} =
-      Classifications.assign_security(Actor.owner_ui(), security.id, tree.id, category.id)
   end
 
   defp bands!(w, opts) do
@@ -493,7 +281,7 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
     s = strategy!(w)
     before = bands!(w, period: "ytd", level: :category, classification_id: s.tree.id)
 
-    assign!(w.beta, s.tree, s.growth)
+    assign!(w.beta, s.growth)
     now = bands!(w, period: "ytd", level: :category, classification_id: s.tree.id)
 
     growth = "category:#{s.growth.id}"
@@ -665,7 +453,7 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
   # - The basis states the rule.
   test "the default classification is the one the allocation targets use, else the first tree" do
     w = bands_world()
-    {:ok, first} = Classifications.create_classification(Actor.owner_ui(), %{name: "First"})
+    first = tree!("First")
     s = strategy!(w)
 
     plain = bands!(w, period: "ytd", level: :category)
@@ -712,7 +500,7 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
   test "a wrong level, sort, tree or category is refused" do
     w = bands_world()
     s = strategy!(w)
-    {:ok, other} = Classifications.create_classification(Actor.owner_ui(), %{name: "Other"})
+    other = tree!("Other")
     pid = w.world.portfolio.id
 
     assert {:error, :invalid_level} = Bands.for_portfolio(pid, level: :sector)
@@ -754,12 +542,12 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
       |> add_depot(cash_currency: "USD", cash_name: "Cash USD", depot_name: "Depot USD")
       |> Map.put(:portfolio, world.portfolio)
 
-    rate!("USD", ~D[2025-12-01], "1.0832")
-    rate!("USD", ~D[2026-03-10], "1.0917")
+    put_rate!("USD", ~D[2025-12-01], "1.0832")
+    put_rate!("USD", ~D[2026-03-10], "1.0917")
     deposit!(world, "10000", ~D[2025-12-01])
     deposit!(usd, "5000", ~D[2025-12-01], currency: "USD")
 
-    {:ok, tree} = Classifications.create_classification(Actor.owner_ui(), %{name: "Regions"})
+    tree = tree!("Regions")
     [a, b, c] = Enum.map(~w(Alpha Beta Gamma), &category!(tree, &1))
 
     for {name, price, quantity, category, currency} <- [
@@ -781,7 +569,7 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
 
       later = price |> Decimal.new() |> Decimal.add(Decimal.new("1.11")) |> Decimal.to_string()
       WorldFixtures.put_quotes!(security, [{~D[2025-12-02], price}, {~D[2026-02-02], later}])
-      assign!(security, tree, category)
+      assign!(security, category)
     end
 
     %{world: world, tree: tree}
@@ -873,14 +661,14 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
   #   unit in the 34th significant digit (the old bound fails).
   # - It stays within one unit per band added, and the basis says so.
   test "a filtered category's bands sum to the parent within one unit per band added" do
-    rate!("USD", ~D[2026-01-02], "1.0832")
+    put_rate!("USD", ~D[2026-01-02], "1.0832")
 
     world =
       base_world(name: "Bound", cash_name: "Cash", depot_name: "Depot", cash_currency: "USD")
 
     deposit!(world, "1000000", ~D[2026-01-02], currency: "USD")
 
-    {:ok, tree} = Classifications.create_classification(Actor.owner_ui(), %{name: "Bound"})
+    tree = tree!("Bound")
     top = category!(tree, "Top")
     subs = Map.new(1..3, &{&1, category!(tree, "Sub #{&1}", parent_id: top.id)})
 
@@ -896,7 +684,7 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
       )
 
       WorldFixtures.put_quotes!(security, [{~D[2026-01-02], "#{price}"}])
-      assign!(security, tree, subs[sub])
+      assign!(security, subs[sub])
     end
 
     opts = [
@@ -1048,8 +836,8 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
       |> add_depot(cash_currency: "USD", cash_name: "Cash USD", depot_name: "Depot USD")
       |> Map.put(:portfolio, world.portfolio)
 
-    rate!("USD", ~D[2025-12-01], "1.25")
-    rate!("USD", ~D[2026-04-30], "1.6")
+    put_rate!("USD", ~D[2025-12-01], "1.25")
+    put_rate!("USD", ~D[2026-04-30], "1.6")
     deposit!(world, "10000", ~D[2025-12-01])
     deposit!(usd, "1000", ~D[2025-12-01], currency: "USD")
 
@@ -1077,17 +865,9 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
     WorldFixtures.buy!(world, soft, quantity: "4", price: "30", date: ~D[2026-02-10])
     WorldFixtures.sell!(world, bank, quantity: "20", price: "55", date: ~D[2026-03-02])
 
-    book!(%{
-      portfolio_id: world.portfolio.id,
-      securities_account_id: world.depot.id,
-      security_id: ghost.id,
-      type: "inbound_delivery",
-      date: ~D[2026-04-01],
-      quantity: "5",
-      currency_code: "EUR"
-    })
+    delivery!(world, "inbound_delivery", ghost, "5", ~D[2026-04-01])
 
-    cash!(world, "removal", "12000", ~D[2026-04-15])
+    book_cash!(world, "removal", "12000", ~D[2026-04-15])
     deposit!(world, "12000", ~D[2026-04-22])
     WorldFixtures.sell!(world, short, quantity: "2", price: "40", date: ~D[2026-05-11])
     WorldFixtures.buy!(world, short, quantity: "2", price: "45", date: ~D[2026-05-20])
@@ -1100,22 +880,22 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
     WorldFixtures.put_quotes!(bund, [{~D[2026-02-02], "100"}])
     WorldFixtures.put_quotes!(loose, [{~D[2025-12-01], "10"}, {~D[2026-06-01], "12"}])
 
-    {:ok, tree} = Classifications.create_classification(Actor.owner_ui(), %{name: "Filter"})
+    tree = tree!("Filter")
     equity = category!(tree, "Equity", color: "#445566")
     tech = category!(tree, "Tech", parent_id: equity.id)
     chips = category!(tree, "Chips", parent_id: tech.id)
     value = category!(tree, "Value", parent_id: equity.id)
     bonds = category!(tree, "Bonds")
 
-    assign!(direct, tree, equity)
-    assign!(soft, tree, value)
-    assign!(chip, tree, chips)
-    assign!(bank, tree, value)
-    assign!(ghost, tree, value)
-    assign!(short, tree, value)
-    assign!(bund, tree, bonds)
+    assign!(direct, equity)
+    assign!(soft, value)
+    assign!(chip, chips)
+    assign!(bank, value)
+    assign!(ghost, value)
+    assign!(short, value)
+    assign!(bund, bonds)
     # The category change: Soft AG moves from Value to Tech.
-    assign!(soft, tree, tech)
+    assign!(soft, tech)
 
     %{
       world: world,
@@ -1429,15 +1209,15 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
 
     trees =
       for {label, order} <- [{"Forward", names}, {"Reverse", Enum.reverse(names)}] do
-        {:ok, tree} = Classifications.create_classification(Actor.owner_ui(), %{name: label})
+        tree = tree!(label)
         root = category!(tree, "Many")
 
         for name <- order do
           category = category!(tree, name, parent_id: root.id)
-          assign!(securities[name], tree, category)
+          assign!(securities[name], category)
         end
 
-        assign!(securities["(own)"], tree, root)
+        assign!(securities["(own)"], root)
         {label, tree, root}
       end
 
@@ -1504,10 +1284,10 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
     sub = category!(w.tree, "Alpha One", parent_id: alpha.id)
     named = Map.new(Portfolixir.Catalog.list_securities(), &{&1.name, &1})
     # Alpha holds E1, U1 and U3 itself, U2 and U4 through Alpha One.
-    assign!(named["U2"], w.tree, sub)
-    assign!(named["U4"], w.tree, sub)
-    assign!(named["U1"], w.tree, alpha)
-    assign!(named["U3"], w.tree, alpha)
+    assign!(named["U2"], sub)
+    assign!(named["U4"], sub)
+    assign!(named["U1"], alpha)
+    assign!(named["U3"], alpha)
 
     opts = [period: "ytd", today: @today]
 
@@ -1572,8 +1352,8 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
       |> add_depot(cash_currency: "USD", cash_name: "Cash USD", depot_name: "Depot USD")
       |> Map.put(:portfolio, world.portfolio)
 
-    rate!("USD", ~D[2025-12-01], "1.25")
-    rate!("USD", ~D[2026-04-30], "1.6")
+    put_rate!("USD", ~D[2025-12-01], "1.25")
+    put_rate!("USD", ~D[2026-04-30], "1.6")
 
     [alpha, bravo, charlie, delta, echo, ghost] =
       Enum.map(~w(Alpha Bravo Charlie Delta Echo Ghost), &create_security!(name: &1))
@@ -1588,13 +1368,13 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
     WorldFixtures.buy!(world, delta, quantity: "5", price: "200", date: start)
     WorldFixtures.buy!(usd, ucorp, quantity: "10", price: "80", date: start, currency: "USD")
 
-    delivery!(world, echo, "inbound_delivery", "10", ~D[2026-04-28], "30")
+    delivery!(world, "inbound_delivery", echo, "10", ~D[2026-04-28], price: "30")
     WorldFixtures.sell!(world, alpha, quantity: "2", price: "150", date: ~D[2026-04-29])
     WorldFixtures.buy!(world, bravo, quantity: "4", price: "50", date: ~D[2026-04-29])
     WorldFixtures.sell!(world, delta, quantity: "5", price: "275", date: ~D[2026-04-29])
-    delivery!(world, ghost, "inbound_delivery", "5", ~D[2026-04-29], nil)
+    delivery!(world, "inbound_delivery", ghost, "5", ~D[2026-04-29])
     WorldFixtures.buy!(world, charlie, quantity: "10", price: "40", date: ~D[2026-04-30])
-    delivery!(world, echo, "outbound_delivery", "4", ~D[2026-04-30], nil)
+    delivery!(world, "outbound_delivery", echo, "4", ~D[2026-04-30])
     WorldFixtures.buy!(world, alpha, quantity: "2", price: "120", date: ~D[2026-05-01])
 
     WorldFixtures.buy!(usd, ucorp,
@@ -1634,7 +1414,7 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
     for {security, points} <- closes, do: WorldFixtures.put_quotes!(security, points)
     WorldFixtures.put_quote!(echo, ~D[2026-05-02], "40.5")
 
-    {:ok, tree} = Classifications.create_classification(Actor.owner_ui(), %{name: "Sleeves"})
+    tree = tree!("Sleeves")
 
     categories =
       for name <- ~w(Core Late Exit Gift Dollar Dormant), into: %{} do
@@ -1650,11 +1430,10 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
           {ucorp, "Dollar"},
           {ghost, "Dormant"}
         ],
-        do: assign!(security, tree, categories[name])
+        do: assign!(security, categories[name])
 
     %{
       world: world,
-      view: view!([world.depot], [world.cash]),
       tree: tree,
       categories: categories,
       alpha: alpha,
@@ -1665,19 +1444,6 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
       ucorp: ucorp,
       ghost: ghost
     }
-  end
-
-  defp delivery!(world, security, type, quantity, date, price) do
-    book!(%{
-      portfolio_id: world.portfolio.id,
-      securities_account_id: world.depot.id,
-      security_id: security.id,
-      type: type,
-      date: date,
-      quantity: quantity,
-      price: price,
-      currency_code: "EUR"
-    })
   end
 
   defp lines!(w, opts) do
@@ -1833,15 +1599,15 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
     WorldFixtures.buy!(world, slate, quantity: "10", price: "30", date: start)
     WorldFixtures.buy!(world, relic, quantity: "10", price: "50", date: ~D[2026-04-28])
     WorldFixtures.sell!(world, quarry, quantity: "20", price: "0", date: ~D[2026-04-29])
-    delivery!(world, relic, "outbound_delivery", "10", ~D[2026-04-30], "0")
+    delivery!(world, "outbound_delivery", relic, "10", ~D[2026-04-30], price: "0")
     WorldFixtures.sell!(world, slate, quantity: "10", price: "0", date: ~D[2026-04-30])
 
     WorldFixtures.put_quotes!(quarry, [{start, "50"}, {~D[2026-04-28], "40"}])
     WorldFixtures.put_quotes!(relic, [{~D[2026-04-28], "50"}, {~D[2026-04-29], "40"}])
 
-    {:ok, tree} = Classifications.create_classification(Actor.owner_ui(), %{name: "Fates"})
+    tree = tree!("Fates")
     lost = category!(tree, "Lost")
-    assign!(relic, tree, lost)
+    assign!(relic, lost)
 
     r = lines!(w, level: :security)
     values = lines!(w, level: :security, scale: :value)
@@ -1866,45 +1632,6 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
 
     filtered = lines!(w, level: :security, category_id: lost.id)
     assert_returns(filtered.parent, ["0", "-0.2", "-1", nil, nil, nil], "Lost, the parent")
-  end
-
-  # User story (FR-57; Sprint 28 plan S3: "the walk's other outputs
-  # byte-identical, pinned"):
-  # As a local portfolio maintainer,
-  # I want the per-band return to leave everything the walk already answers
-  # untouched,
-  # so that the line, the TTWROR, the IRR and the contribution stay exactly
-  # what they were.
-  #
-  # Acceptance criteria:
-  # - In a world with sales, a sell-out, deliveries in and out, a USD buy
-  #   and two trade-price basis steps (Charlie's first quote on D3, Ghost's
-  #   on D4), every walk output is byte-identical with and without the
-  #   per-day terms, in every scope and period; each security's kept flows
-  #   add up to its net flows, each day's kept basis steps to the series'.
-  # - The value read is unchanged by the new scale: without scale and with
-  #   scale value it answers the same.
-  test "the per-band flows and basis steps move no other output of the walk" do
-    w = lines_world()
-    assert_walk_unmoved(w, [@window, "ytd", "max", {:range, ~D[2026-04-30], ~D[2026-05-01]}])
-
-    kept =
-      Performance.contribution_analysis(w.world.portfolio.id, :unscoped, @window,
-        today: @today,
-        from_baseline: true,
-        bands: true
-      )
-
-    assert Decimal.equal?(kept.contribution.days[~D[2026-04-30]].basis[w.charlie.id], d("40"))
-    assert Decimal.equal?(kept.contribution.days[~D[2026-05-01]].basis[w.ghost.id], d("100"))
-
-    for level <- [:total, :category, :security] do
-      opts = [period: @window, today: @today, level: level, classification_id: w.tree.id]
-      {:ok, plain} = Bands.for_portfolio(w.world.portfolio.id, opts)
-      {:ok, value} = Bands.for_portfolio(w.world.portfolio.id, [scale: :value] ++ opts)
-      assert Map.delete(plain, :as_of) == Map.delete(value, :as_of), "#{level}"
-      assert plain.scale == :value
-    end
   end
 
   # User story (FR-57, I28):
@@ -2016,10 +1743,10 @@ defmodule Portfolixir.Portfolios.Performance.BandsTest do
 
     answers =
       for {label, order} <- [{"Forward", securities}, {"Reverse", Enum.reverse(securities)}] do
-        {:ok, tree} = Classifications.create_classification(Actor.owner_ui(), %{name: label})
+        tree = tree!(label)
 
         for {name, security} <- order do
-          assign!(security, tree, category!(tree, name))
+          assign!(security, category!(tree, name))
         end
 
         {:ok, r} =

@@ -14,6 +14,7 @@ defmodule Portfolixir.Portfolios.Performance.WalkPayloadPinTest do
       book_cash!: 4,
       book_cash!: 5,
       buy!: 3,
+      cash!: 3,
       cash_transfer!: 5,
       create_security!: 1,
       cross_trade!: 3,
@@ -391,14 +392,191 @@ defmodule Portfolixir.Portfolios.Performance.WalkPayloadPinTest do
     |> Enum.map_join(" ", &"#{&1.name} #{figure(&1.contribution, 4)}")
   end
 
+  # -- every variant of the walk against the plain one --------------------------
+
+  # The ledger beside one more portfolio, which no pinned figure reads: dollar
+  # trades through the euro account that carry fees and taxes, two buys of
+  # one share on one day, one of them through the dollar account; a franc
+  # account without a rate; a share bought at another price than its close
+  # (Kappa), and one delivered before its first close (Lambda). Its scopes
+  # are the four ways a walk is scoped: this portfolio, whole and in a view,
+  # and all portfolios, in the ledger's view and everything.
+  defp compared_ledger! do
+    %{scopes: scopes} = ledger!()
+    world = base_world(name: "Pin Cross", cash_name: "Cross Cash", depot_name: "Cross Depot")
+
+    usd =
+      world.portfolio
+      |> add_depot(cash_name: "Cross USD", depot_name: "Cross USD Depot", currency: "USD")
+      |> Map.put(:portfolio, world.portfolio)
+
+    deposit!(world, "3000", ~D[2024-05-06])
+    deposit!(usd, "1000", ~D[2024-05-06], currency: "USD")
+    francs = cash!(world.portfolio, "Cross CHF", "CHF")
+    deposit!(%{world | cash: francs}, "500", ~D[2024-05-06], currency: "CHF")
+
+    [kappa, lambda] =
+      for name <- ~w(Kappa Lambda), do: create_security!(name: name, ticker: nil)
+
+    mu = create_security!(name: "Mu", ticker: nil, currency: "USD")
+    put_quote!(kappa, ~D[2024-06-05], "44")
+    put_quotes!(lambda, [{~D[2024-06-13], "20"}, {~D[2024-06-24], "24"}])
+    put_quotes!(mu, [{~D[2024-05-06], "100"}, {~D[2024-06-04], "110"}, {~D[2024-06-24], "125"}])
+
+    cross_trade!(world, mu,
+      quantity: "10",
+      price: "100",
+      settled: "930",
+      fees: "5",
+      taxes: "1",
+      gross: "936",
+      date: ~D[2024-05-13]
+    )
+
+    cross_trade!(world, mu,
+      quantity: "5",
+      price: "110",
+      settled: "510",
+      fees: "3.50",
+      taxes: "0.50",
+      gross: "514",
+      date: ~D[2024-06-04]
+    )
+
+    buy!(usd, mu, quantity: "2", price: "110", fees: "1", date: ~D[2024-06-04], currency: "USD")
+
+    cross_trade!(world, mu,
+      type: "sell",
+      quantity: "6",
+      price: "120",
+      settled: "665",
+      fees: "4",
+      taxes: "2",
+      gross: "659",
+      date: ~D[2024-06-18]
+    )
+
+    buy!(world, kappa, quantity: "10", price: "40", date: ~D[2024-06-05])
+    delivery!(world, "inbound_delivery", lambda, "5", ~D[2024-06-06])
+    view = view_over!([world.depot], [world.cash])
+
+    scopes = %{
+      "portfolio" => {world.portfolio.id, nil},
+      "portfolio in a view" => {world.portfolio.id, view.id},
+      "view" => scopes["view"],
+      "everything" => scopes["everything"]
+    }
+
+    %{scopes: scopes, kappa: kappa, lambda: lambda}
+  end
+
+  # User story (FR-41, FR-53, FR-57; ADR-0051 §5, I9):
+  # As a local portfolio maintainer,
+  # I want the walk that keeps each position's figures apart, and the one
+  # that also keeps each day's values for the stacked chart, to change
+  # nothing it already computes,
+  # so that the contribution table and the bands stand beside my line, my
+  # TTWROR and my IRR without moving them.
+  #
+  # Acceptance criteria, for every scope and period:
+  # - With contributions kept and with bands kept, the walk's days, names and
+  #   basis and the summary read from it are the plain walk's; a window with
+  #   a walked day holds positions, any other holds none.
+  # - The bands leave the kept positions and lines as they are.
+  # - The bands' days are the series' days. On each, the securities and the
+  #   cash add up to the series' value and the basis steps to its basis step;
+  #   over the window, a security's flows add up to its net flows, and the
+  #   start values with the baseline day's cash to the start value.
+  # - A trade away from the close, and the first close after a delivery
+  #   without a price, keep their basis step under their own security:
+  #   10 x (44 - 40) = 40 and 5 x 20 = 100.
+  test "the walk that keeps contributions or bands apart answers what the plain walk answers" do
+    %{scopes: scopes, kappa: kappa, lambda: lambda} = compared_ledger!()
+
+    for {name, scope} <- scopes,
+        plain = walk(scope),
+        period <- ["max", {:year, 2023}, @june, @before] do
+      {:ok, summary} = Performance.summarise(plain, period)
+      contributions = kept_walk(scope, period, [])
+      bands = kept_walk(scope, period, bands: true)
+
+      for {variant, kept} <- [{"contributions kept", contributions}, {"bands kept", bands}] do
+        label = "#{variant}: #{name} #{inspect(period)}"
+        assert kept.daily == plain.daily, label
+        assert unkept(kept) == unkept(plain), label
+
+        {:ok, kept_summary} = Performance.summarise(kept, period)
+        assert figures(kept_summary) == figures(summary), label
+
+        if summary.start_date,
+          do: assert(kept.contribution.positions != %{}, label),
+          else: assert(kept.contribution == nil, label)
+      end
+
+      label = "bands kept: #{name} #{inspect(period)}"
+      assert without_days(bands.contribution) == window_only(contributions.contribution), label
+      assert_days_add_up(bands, summary, label)
+    end
+
+    bands = kept_walk(scopes["portfolio"], @june, bands: true)
+
+    for {security, date, step} <- [{kappa, ~D[2024-06-05], "40"}, {lambda, ~D[2024-06-13], "100"}] do
+      assert figure(bands.contribution.days[date].basis[security.id], 4) == step, security.name
+    end
+  end
+
+  # What a walk answers beside the figures it keeps apart, without the
+  # instant it was computed at.
+  defp unkept(walk) do
+    walk
+    |> Map.drop([:contribution, :stale])
+    |> Map.update!(:basis, &Map.delete(&1, :computed_at))
+  end
+
+  defp figures(summary), do: Map.drop(summary, [:as_of, :stale])
+
+  # The kept figures without what the bands add.
+  defp without_days(nil), do: nil
+  defp without_days(kept), do: kept |> Map.drop([:days, :cash_start, :day_flows]) |> window_only()
+
+  # The kept figures and their window, without the flags that chose the walk.
+  defp window_only(nil), do: nil
+  defp window_only(kept), do: Map.update!(kept, :window, &Map.take(&1, [:start, :end]))
+
+  defp assert_days_add_up(%{contribution: nil}, summary, label),
+    do: assert(summary.series == [], label)
+
+  defp assert_days_add_up(%{contribution: kept, daily: daily}, summary, label) do
+    steps = Map.new(daily, &{&1.date, &1.basis})
+    assert Enum.sort(Map.keys(kept.days), Date) == Enum.map(summary.series, & &1.date), label
+
+    for %{date: date, value: value} <- summary.series, day = kept.days[date] do
+      assert adds_up?([day.cash | Map.values(day.securities)], value),
+             "#{label}: worth on #{date}"
+
+      assert adds_up?(Map.values(day.basis), steps[date]), "#{label}: basis steps on #{date}"
+    end
+
+    for {id, position} <- kept.positions do
+      flows = for {_date, %{flows: %{^id => flow}}} <- kept.days, do: flow
+      assert adds_up?(flows, position.net_flows), "#{label}: flows of #{kept.securities[id].name}"
+    end
+
+    starts = for {_id, position} <- kept.positions, do: position.start_value
+    assert adds_up?([kept.cash_start | starts], summary.start_value), "#{label}: start value"
+  end
+
+  # The ledger's rates do not terminate, so the 34th digit of a sum follows
+  # its order: equal to 20 decimals is equal.
+  defp adds_up?(terms, total) do
+    sum = Enum.reduce(terms, Decimal.new("0"), &Decimal.add/2)
+    Decimal.equal?(Decimal.round(sum, 20), Decimal.round(total, 20))
+  end
+
   # A window from the first booking, windows that start later, and one
   # before the history: the walk is seeded only where the window starts after
   # the first booking.
   @seeded_periods ["max", "ytd", {:year, 2023}, @half, @june, @before]
-
-  # The kept figures and their window, without the flag that chose the walk.
-  defp kept(nil), do: nil
-  defp kept(kept), do: Map.update!(kept, :window, &Map.take(&1, [:start, :end]))
 
   # User story (security review 2026-10-12, K08; ADR-0051 I9):
   # As the reviewer holding the contribution walk to ADR-0051's I9,
@@ -408,24 +586,24 @@ defmodule Portfolixir.Portfolios.Performance.WalkPayloadPinTest do
   # else.
   #
   # Acceptance criteria:
-  # - For each portfolio, a view-narrowed portfolio, a view across
+  # - For a portfolio, a portfolio narrowed by a view, a view across
   #   portfolios and the Everything view, and each period, the walk
   #   from the baseline day keeps the full walk's first date, and its days
   #   from the baseline day on are the full walk's: identical, but for the
   #   baseline day's basis step, which no window reads; a portfolio's walk
   #   starts on the baseline day, and a view's merged series walks no
   #   earlier day of a seeded portfolio.
-  # - The period's summary and the kept per-position figures are identical
-  #   to the full contribution walk's.
+  # - The period's summary, the kept per-position figures and the bands' days
+  #   are identical to the full walk's.
   test "a contribution walk from the window's baseline day answers what the full walk answers" do
-    %{scopes: scopes} = ledger!()
+    %{scopes: scopes} = compared_ledger!()
 
     for {name, {portfolio, _view} = scope} <- scopes,
         plain = walk(scope),
         period <- @seeded_periods do
       label = "#{name} #{inspect(period)}"
-      full = kept_walk(scope, period, [])
-      seeded = kept_walk(scope, period, from_baseline: true)
+      full = kept_walk(scope, period, bands: true)
+      seeded = kept_walk(scope, period, bands: true, from_baseline: true)
 
       assert seeded.first_date == plain.first_date, label
 
@@ -457,11 +635,8 @@ defmodule Portfolixir.Portfolios.Performance.WalkPayloadPinTest do
         assert seeded.daily == plain.daily, label
       end
 
-      assert Map.drop(seeded_summary, [:as_of, :stale]) ==
-               Map.drop(plain_summary, [:as_of, :stale]),
-             label
-
-      assert kept(seeded.contribution) == kept(full.contribution), label
+      assert figures(seeded_summary) == figures(plain_summary), label
+      assert window_only(seeded.contribution) == window_only(full.contribution), label
     end
   end
 end

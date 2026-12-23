@@ -1,17 +1,29 @@
 defmodule Portfolixir.Portfolios.Performance.ContributionTest do
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.WorldFixtures,
-    only: [add_depot: 2, base_world: 1, create_security!: 1, deposit!: 3, deposit!: 4]
+  import Portfolixir.MergeWorlds, only: [stated_balance!: 3]
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Buckets
+  import Portfolixir.WorldFixtures,
+    only: [
+      add_depot: 2,
+      base_world: 1,
+      book_cash!: 4,
+      book_cash!: 5,
+      cash!: 3,
+      cash_transfer!: 5,
+      create_security!: 1,
+      delivery!: 5,
+      delivery!: 6,
+      deposit!: 3,
+      deposit!: 4,
+      depot!: 3,
+      put_rate!: 3,
+      security_transfer!: 6,
+      split!: 3,
+      view_over!: 2
+    ]
+
   alias Portfolixir.Clock
-  alias Portfolixir.Derived.Registry
-  alias Portfolixir.Fx
-  alias Portfolixir.Ledger
-  alias Portfolixir.Ledger.Splits
-  alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Portfolios.Performance.Contribution
   alias Portfolixir.WorldFixtures
@@ -94,21 +106,15 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
     flip = create_security!(name: "Flip Share", ticker: "FLP")
     yen = create_security!(name: "Yen Co", ticker: "YEN", currency: "JPY")
 
-    rate!("USD", ~D[2025-01-01], "1.25")
-    rate!("USD", ~D[2025-09-30], "1.6")
-    rate!("USD", ~D[2026-03-31], "1.28")
+    put_rate!("USD", ~D[2025-01-01], "1.25")
+    put_rate!("USD", ~D[2025-09-30], "1.6")
+    put_rate!("USD", ~D[2026-03-31], "1.28")
 
     deposit!(rich, "10000", ~D[2025-01-02])
     deposit!(usd, "2000", ~D[2025-01-02], currency: "USD")
     deposit!(side, "1000", ~D[2025-01-02])
 
-    {:ok, reserve} =
-      Portfolios.create_cash_account(Actor.owner_ui(), %{
-        portfolio_id: rich.portfolio.id,
-        name: "Reserve CHF",
-        currency_code: "CHF"
-      })
-
+    reserve = cash!(rich.portfolio, "Reserve CHF", "CHF")
     deposit!(%{portfolio: rich.portfolio, cash: reserve}, "500", ~D[2025-04-01], currency: "CHF")
 
     WorldFixtures.buy!(rich, euro, quantity: "50", price: "100", fees: "5", date: ~D[2025-01-02])
@@ -121,39 +127,22 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
       currency: "USD"
     )
 
-    book!(%{
-      portfolio_id: rich.portfolio.id,
-      securities_account_id: rich.depot.id,
-      cash_account_id: rich.cash.id,
-      security_id: us_tech.id,
-      type: "buy",
-      date: ~D[2025-02-03],
+    WorldFixtures.cross_trade!(rich, us_tech,
       quantity: "20",
       price: "50",
-      currency_code: "USD",
-      security_amount: "1000",
-      settlement_amount: "820",
-      settlement_fx_rate: "0.82",
-      gross_amount: "820"
-    })
+      settled: "820",
+      gross: "820",
+      date: ~D[2025-02-03]
+    )
 
-    delivery!(rich, gift, "10", ~D[2025-03-03], price: "30")
-    delivery!(rich, ghost, "5", ~D[2025-04-01])
-    cash!(rich, "dividend", "40", ~D[2025-05-02], security_id: euro.id)
-    cash!(rich, "interest", "12", ~D[2025-06-02])
-    cash!(rich, "fee", "7", ~D[2025-07-01], security_id: euro.id)
+    delivery!(rich, "inbound_delivery", gift, "10", ~D[2025-03-03], price: "30")
+    delivery!(rich, "inbound_delivery", ghost, "5", ~D[2025-04-01])
+    book_cash!(rich, "dividend", "40", ~D[2025-05-02], security_id: euro.id)
+    book_cash!(rich, "interest", "12", ~D[2025-06-02])
+    book_cash!(rich, "fee", "7", ~D[2025-07-01], security_id: euro.id)
     split!(euro, ~D[2025-08-01], {2, 1})
 
-    book!(%{
-      portfolio_id: rich.portfolio.id,
-      securities_account_id: rich.depot.id,
-      counter_securities_account_id: depot_d.id,
-      security_id: euro.id,
-      type: "security_transfer",
-      date: ~D[2025-10-01],
-      quantity: "40",
-      currency_code: "EUR"
-    })
+    security_transfer!(rich, rich.depot, depot_d, euro, "40", ~D[2025-10-01])
 
     WorldFixtures.sell!(usd, us_corp,
       quantity: "4",
@@ -163,8 +152,8 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
       currency: "USD"
     )
 
-    cash!(rich, "removal", "1000", ~D[2025-12-01])
-    cash!(usd, "interest", "3", ~D[2026-01-15], currency: "USD")
+    book_cash!(rich, "removal", "1000", ~D[2025-12-01])
+    book_cash!(usd, "interest", "3", ~D[2026-01-15], currency_code: "USD")
 
     WorldFixtures.sell!(%{rich | depot: depot_d}, euro,
       quantity: "10",
@@ -173,8 +162,12 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
       date: ~D[2026-01-15]
     )
 
-    cash!(rich, "tax_refund", "6", ~D[2026-02-02])
-    delivery!(rich, yen, "100", ~D[2026-02-02], price: "1000", currency: "JPY")
+    book_cash!(rich, "tax_refund", "6", ~D[2026-02-02])
+
+    delivery!(rich, "inbound_delivery", yen, "100", ~D[2026-02-02],
+      price: "1000",
+      currency_code: "JPY"
+    )
 
     WorldFixtures.buy!(%{usd | depot: depot_c}, us_tech,
       quantity: "4",
@@ -184,9 +177,13 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
       currency: "USD"
     )
 
-    cash!(usd, "dividend", "8", ~D[2026-04-01], security_id: us_corp.id, currency: "USD")
+    book_cash!(usd, "dividend", "8", ~D[2026-04-01],
+      security_id: us_corp.id,
+      currency_code: "USD"
+    )
+
     WorldFixtures.buy!(rich, flip, quantity: "10", price: "20", fees: "1", date: ~D[2026-05-04])
-    snapshot!(usd.cash, "1309", ~D[2026-05-15])
+    stated_balance!(usd.cash, "1309", ~D[2026-05-15])
     WorldFixtures.sell!(rich, flip, quantity: "10", price: "25", fees: "1", date: ~D[2026-05-20])
     deposit!(rich, "500", ~D[2026-06-01])
 
@@ -214,7 +211,7 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
 
     WorldFixtures.put_quotes!(gift, [{~D[2025-03-03], "30"}, {~D[2026-06-30], "33"}])
 
-    view = core_view!([rich.depot, depot_c, side.depot], [rich.cash, side.cash])
+    view = view_over!([rich.depot, depot_c, side.depot], [rich.cash, side.cash])
 
     %{
       rich: rich,
@@ -232,187 +229,6 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
         yen: yen
       }
     }
-  end
-
-  defp book!(attrs) do
-    {:ok, tx} = Ledger.create_transaction(Actor.owner_ui(), attrs)
-    tx
-  end
-
-  # A depot settling through an existing cash account.
-  defp depot!(portfolio, cash, name) do
-    {:ok, depot} =
-      Portfolios.create_securities_account(Actor.owner_ui(), %{
-        portfolio_id: portfolio.id,
-        cash_account_id: cash.id,
-        name: name
-      })
-
-    depot
-  end
-
-  defp cash!(world, type, amount, date, opts \\ []) do
-    book!(%{
-      portfolio_id: world.portfolio.id,
-      cash_account_id: world.cash.id,
-      security_id: Keyword.get(opts, :security_id),
-      type: type,
-      date: date,
-      gross_amount: amount,
-      currency_code: Keyword.get(opts, :currency, "EUR")
-    })
-  end
-
-  defp delivery!(world, security, quantity, date, opts \\ []) do
-    book!(%{
-      portfolio_id: world.portfolio.id,
-      securities_account_id: world.depot.id,
-      security_id: security.id,
-      type: Keyword.get(opts, :type, "inbound_delivery"),
-      date: date,
-      quantity: quantity,
-      price: Keyword.get(opts, :price),
-      currency_code: Keyword.get(opts, :currency, "EUR")
-    })
-  end
-
-  defp split!(security, date, {numerator, denominator}) do
-    {:ok, txs} =
-      Splits.book_split(Actor.owner_ui(), %{
-        security_id: security.id,
-        date: date,
-        ratio_numerator: numerator,
-        ratio_denominator: denominator
-      })
-
-    txs
-  end
-
-  defp snapshot!(cash_account, amount, date) do
-    {:ok, _} =
-      Ledger.set_cash_balance(
-        Actor.owner_ui(),
-        Portfolios.get_cash_account(cash_account.id),
-        %{"date" => Date.to_iso8601(date), "amount" => amount}
-      )
-  end
-
-  defp rate!(quote_currency, date, rate) do
-    {:ok, _} =
-      Fx.upsert_many([
-        %{
-          base_currency: "EUR",
-          quote_currency: quote_currency,
-          date: date,
-          rate: rate,
-          source: "manual"
-        }
-      ])
-  end
-
-  defp core_view!(depots, cash_accounts) do
-    {:ok, core} =
-      Buckets.create_bucket(Actor.owner_ui(), %{
-        name: "Core #{System.unique_integer([:positive])}"
-      })
-
-    for depot <- depots,
-        do: :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [core.id])
-
-    for cash <- cash_accounts,
-        do: :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), cash, [core.id])
-
-    {:ok, view} =
-      Buckets.create_view(Actor.owner_ui(), %{
-        name: "Core #{System.unique_integer([:positive])}",
-        include_all: false
-      })
-
-    :ok = Buckets.set_view_buckets(Actor.owner_ui(), view, [core.id], [])
-    view
-  end
-
-  # -- I9 -------------------------------------------------------------------------
-
-  # The four ways a walk is scoped: the portfolio, the portfolio narrowed by a
-  # view, a view across all portfolios, and the Everything view. Each pairs the
-  # plain walk with the walk that keeps the per-position figures apart.
-  defp walk_pairs(pid, view) do
-    [
-      {"portfolio", fn -> Performance.analysis(pid, today: @today) end,
-       &Performance.contribution_analysis(pid, :unscoped, &1, today: @today)},
-      {"portfolio narrowed by a view",
-       fn -> Performance.analysis(pid, view: view, today: @today) end,
-       &Performance.contribution_analysis(pid, Buckets.load_scope(pid, view), &1, today: @today)},
-      {"view across portfolios", fn -> Performance.view_analysis(view, today: @today) end,
-       &Performance.view_contribution_analysis(view, Buckets.load_global_scope(view), &1,
-         today: @today
-       )},
-      {"Everything view", fn -> Performance.view_analysis(nil, today: @today) end,
-       &Performance.view_contribution_analysis(nil, :unscoped, &1, today: @today)}
-    ]
-  end
-
-  # User story (FR-41, ADR-0051 §5):
-  # As a local portfolio maintainer,
-  # I want the performance walk to keep each position's figures apart inside a
-  # period without changing anything it already computes,
-  # so that a contribution table can stand beside my TTWROR without moving it.
-  #
-  # Acceptance criteria (ADR-0051 I9):
-  # - With the accumulators on, the walk's daily series (value, flow, basis
-  #   step, trade costs) is byte-identical to the walk without them, for every
-  #   period and every scope: the portfolio, a view-narrowed portfolio, a view
-  #   across portfolios and the Everything view.
-  # - The summaries chained from either walk (TTWROR, IRR, MWR, series,
-  #   values, flows, invested capital, wealth multiple, basis) are identical.
-  # - The walk's computation version does not move.
-  test "the walk's outputs are byte-identical with the accumulators on (I9)" do
-    world = rich_world()
-
-    for {scope, plain_walk, kept_walk} <- walk_pairs(world.rich.portfolio.id, world.view.id),
-        period <- @periods do
-      plain = plain_walk.()
-      assert_walks_identical(plain, kept_walk.(period), period, "#{scope} #{inspect(period)}")
-
-      # #1055: the reserve the walk counts zero rides in both walks alike
-      # wherever the scope holds it, so the comparison above covers it.
-      if scope in ["portfolio", "Everything view"],
-        do: assert(Enum.any?(plain.daily, &Map.has_key?(&1, :unvalued_cash)))
-    end
-
-    # #1055 added keys to the stored walk payloads (each day's unvalued cash,
-    # and the accounts' names beside it), so both computation versions moved
-    # with them; no figure did. #1051 rode the same versions: of the walk's
-    # figures, only a cross-currency trade's trade costs moved. #1473 moved
-    # both to 5: a close of 0 or below is no price for the walk. #1510 moved
-    # both to 6: in a view, a trade's costs follow its shares.
-    assert Registry.computation_version!(:performance_analysis) == 6
-    assert Registry.computation_version!(:performance_view_analysis) == 6
-  end
-
-  # I9 for one scope and period: the walk that keeps the figures apart
-  # answers exactly what the plain walk answers.
-  defp assert_walks_identical(plain, kept, period, label) do
-    assert Map.has_key?(kept, :contribution), label
-    assert kept.daily == plain.daily, label
-
-    assert Map.drop(kept, [:contribution, :basis, :stale]) == Map.drop(plain, [:basis, :stale]),
-           label
-
-    assert Map.delete(kept.basis, :computed_at) == Map.delete(plain.basis, :computed_at), label
-
-    {:ok, plain_summary} = Performance.summarise(plain, period)
-    {:ok, kept_summary} = Performance.summarise(kept, period)
-
-    assert Map.drop(kept_summary, [:as_of, :stale]) ==
-             Map.drop(plain_summary, [:as_of, :stale]),
-           label
-
-    # The figures really were kept wherever the window holds a walked day.
-    assert is_map(kept.contribution) == not is_nil(plain_summary.start_date), label
-
-    if is_map(kept.contribution), do: assert(kept.contribution.positions != %{}, label)
   end
 
   # -- I2 to I7: one identity at a time, on small worlds ----------------------
@@ -441,7 +257,7 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
     eur_fund = create_security!(name: "Steady EUR", ticker: "STE")
     usd_fund = create_security!(name: "Steady USD", ticker: "STU", currency: "USD")
 
-    rate!("USD", ~D[2025-12-01], "1.25")
+    put_rate!("USD", ~D[2025-12-01], "1.25")
     deposit!(world, "3000", ~D[2025-12-01])
     deposit!(usd, "1000", ~D[2025-12-01], currency: "USD")
     WorldFixtures.buy!(world, eur_fund, quantity: "10", price: "100", date: ~D[2025-12-01])
@@ -477,10 +293,10 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
     # Inside the window: money in and out, in both currencies, and a rate
     # point that restates the same rate.
     deposit!(world, "500", ~D[2026-02-02])
-    cash!(world, "removal", "200", ~D[2026-03-02])
+    book_cash!(world, "removal", "200", ~D[2026-03-02])
     deposit!(usd, "100", ~D[2026-04-01], currency: "USD")
-    cash!(usd, "removal", "50", ~D[2026-05-04], currency: "USD")
-    rate!("USD", ~D[2026-03-02], "1.25")
+    book_cash!(usd, "removal", "50", ~D[2026-05-04], currency_code: "USD")
+    put_rate!("USD", ~D[2026-03-02], "1.25")
 
     {:ok, result} =
       Contribution.for_portfolio(world.portfolio.id, period: "ytd", today: @today)
@@ -585,14 +401,14 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
     %{world: world, usd: usd, eur_fund: eur_fund, usd_fund: usd_fund} = steady_world()
     WorldFixtures.put_quote!(eur_fund, ~D[2026-03-02], "110")
     WorldFixtures.put_quote!(usd_fund, ~D[2026-03-02], "90")
-    rate!("USD", ~D[2026-04-01], "1.6")
+    put_rate!("USD", ~D[2026-04-01], "1.6")
 
     {:ok, before} = Contribution.for_portfolio(world.portfolio.id, period: "ytd", today: @today)
 
     deposit!(world, "700", ~D[2026-02-02])
-    cash!(world, "removal", "300", ~D[2026-05-04])
+    book_cash!(world, "removal", "300", ~D[2026-05-04])
     deposit!(usd, "40", ~D[2026-04-15], currency: "USD")
-    cash!(usd, "removal", "25", ~D[2026-06-01], currency: "USD")
+    book_cash!(usd, "removal", "25", ~D[2026-06-01], currency_code: "USD")
 
     {:ok, later} = Contribution.for_portfolio(world.portfolio.id, period: "ytd", today: @today)
 
@@ -683,16 +499,7 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
     pid = world.portfolio.id
     {:ok, before} = Contribution.for_portfolio(pid, period: "ytd", today: @today)
 
-    book!(%{
-      portfolio_id: pid,
-      securities_account_id: world.depot.id,
-      counter_securities_account_id: other.depot.id,
-      security_id: mover.id,
-      type: "security_transfer",
-      date: ~D[2026-03-02],
-      quantity: "4",
-      currency_code: "EUR"
-    })
+    security_transfer!(world, world.depot, other.depot, mover, "4", ~D[2026-03-02])
 
     {:ok, later} = Contribution.for_portfolio(pid, period: "ytd", today: @today)
 
@@ -700,8 +507,8 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
     assert later.remainder == before.remainder
     assert equal?(row(later, mover).contribution, "200")
 
-    view_a = core_view!([world.depot], [world.cash])
-    view_b = core_view!([other.depot], [])
+    view_a = view_over!([world.depot], [world.cash])
+    view_b = view_over!([other.depot], [])
 
     {:ok, in_a} = Contribution.for_portfolio(pid, view: view_a.id, period: "ytd", today: @today)
     {:ok, in_b} = Contribution.for_portfolio(pid, view: view_b.id, period: "ytd", today: @today)
@@ -757,12 +564,15 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
     WorldFixtures.put_quotes!(valued, [{~D[2025-12-01], "100"}, {~D[2026-04-01], "110"}])
 
     # Never priced: no booked price, no quote.
-    delivery!(world, ghost, "5", ~D[2026-02-02])
+    delivery!(world, "inbound_delivery", ghost, "5", ~D[2026-02-02])
     # Unpriced until its first quote lands on 2026-04-01.
-    delivery!(world, late, "10", ~D[2026-02-02])
+    delivery!(world, "inbound_delivery", late, "10", ~D[2026-02-02])
     WorldFixtures.put_quote!(late, ~D[2026-04-01], "20")
     # Priced in JPY, but no JPY rate is stored.
-    delivery!(world, yen, "100", ~D[2026-03-02], price: "1000", currency: "JPY")
+    delivery!(world, "inbound_delivery", yen, "100", ~D[2026-03-02],
+      price: "1000",
+      currency_code: "JPY"
+    )
 
     {:ok, result} = Contribution.for_portfolio(world.portfolio.id, period: "ytd", today: @today)
 
@@ -824,32 +634,28 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
 
     deposit!(world, "1000", ~D[2025-12-01])
 
-    settled_buy = fn security, quantity, price, currency, amount, settled ->
-      book!(%{
-        portfolio_id: world.portfolio.id,
-        securities_account_id: world.depot.id,
-        cash_account_id: world.cash.id,
-        security_id: security.id,
-        type: "buy",
-        date: ~D[2026-02-03],
-        quantity: quantity,
-        price: price,
-        currency_code: currency,
-        security_amount: amount,
-        settlement_amount: settled,
-        settlement_fx_rate: Decimal.div(Decimal.new(settled), Decimal.new(amount)),
-        gross_amount: settled
-      })
-    end
-
     # 10 @ 1000 JPY settled 62 EUR; the first JPY rate (160) arrives on
     # 2026-04-01 and values the position at 10 x 1000 / 160 = 62.5.
-    settled_buy.(yen, "10", "1000", "JPY", "10000", "62")
+    WorldFixtures.cross_trade!(world, yen,
+      quantity: "10",
+      price: "1000",
+      settled: "62",
+      gross: "62",
+      date: ~D[2026-02-03]
+    )
+
     WorldFixtures.put_quotes!(yen, [{~D[2026-02-03], "1000"}])
-    rate!("JPY", ~D[2026-04-01], "160")
+    put_rate!("JPY", ~D[2026-04-01], "160")
 
     # 1 @ 50 CHF settled 65 EUR; no CHF rate ever arrives.
-    settled_buy.(franc, "1", "50", "CHF", "50", "65")
+    WorldFixtures.cross_trade!(world, franc,
+      quantity: "1",
+      price: "50",
+      settled: "65",
+      gross: "65",
+      date: ~D[2026-02-03]
+    )
+
     WorldFixtures.put_quotes!(franc, [{~D[2026-02-03], "50"}])
 
     {:ok, result} = Contribution.for_portfolio(world.portfolio.id, period: "ytd", today: @today)
@@ -1149,8 +955,8 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
 
     fund = create_security!(name: "US Fund", ticker: "USF", currency: "USD")
 
-    rate!("USD", ~D[2025-12-01], "1.25")
-    rate!("USD", ~D[2026-04-01], "1.6")
+    put_rate!("USD", ~D[2025-12-01], "1.25")
+    put_rate!("USD", ~D[2026-04-01], "1.6")
 
     deposit!(world, "2000", ~D[2025-12-01])
     deposit!(usd, "500", ~D[2025-12-01], currency: "USD")
@@ -1201,34 +1007,9 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
       {~D[2026-06-30], "125"}
     ])
 
-    view = core_view!([world.depot], [world.cash])
+    view = view_over!([world.depot], [world.cash])
 
     %{world: world, usd: usd, fund: fund, view: view}
-  end
-
-  # User story (#1051, ADR-0051 §5, ADR-0036 risk tier):
-  # As a local portfolio maintainer who buys USD securities through my EUR
-  # account,
-  # I want the walk behind the contribution table to stay byte-identical with
-  # its accumulators on when my cross-currency trades carry fees and taxes,
-  # so that reading the table never moves my TTWROR.
-  #
-  # Acceptance criteria (ADR-0051 I9):
-  # - On a world whose cross-currency trades carry fees and taxes, the walk
-  #   with the accumulators on answers exactly what the plain walk answers,
-  #   for every period and every scope.
-  test "the walk stays byte-identical on cross-currency trades with costs (I9)" do
-    %{world: world, view: view} = cross_world()
-
-    for {scope, plain_walk, kept_walk} <- walk_pairs(world.portfolio.id, view.id),
-        period <- @periods do
-      assert_walks_identical(
-        plain_walk.(),
-        kept_walk.(period),
-        period,
-        "#{scope} #{inspect(period)}"
-      )
-    end
   end
 
   # User story (#1051, ADR-0051 §1, §3, ADR-0015):
@@ -1315,18 +1096,6 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
 
   # -- the edges of the read ------------------------------------------------------
 
-  defp transfer!(portfolio, from, to, amount, date) do
-    book!(%{
-      portfolio_id: portfolio.id,
-      cash_account_id: from.id,
-      counter_cash_account_id: to.id,
-      type: "cash_transfer",
-      date: date,
-      gross_amount: amount,
-      currency_code: from.currency_code
-    })
-  end
-
   # User story (FR-41, ADR-0051 §3):
   # As a local portfolio maintainer,
   # I want money I move between my own cash accounts to contribute nothing,
@@ -1354,8 +1123,8 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
 
     {:ok, before} = Contribution.for_portfolio(world.portfolio.id, period: "ytd", today: @today)
 
-    transfer!(world.portfolio, world.cash, second_eur, "300", ~D[2026-02-02])
-    transfer!(world.portfolio, usd.cash, second_usd, "250", ~D[2026-03-02])
+    cash_transfer!(world, world.cash, second_eur, "300", ~D[2026-02-02])
+    cash_transfer!(world, usd.cash, second_usd, "250", ~D[2026-03-02])
 
     {:ok, moved} = Contribution.for_portfolio(world.portfolio.id, period: "ytd", today: @today)
 
@@ -1431,7 +1200,7 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
   test "each row counts the window days the walk valued it" do
     world = base_world(name: "Valued World", cash_name: "Valued Cash", depot_name: "Valued Depot")
     other = base_world(name: "Valued Other", cash_name: "Other Cash", depot_name: "Other Depot")
-    view = core_view!([world.depot, other.depot], [world.cash, other.cash])
+    view = view_over!([world.depot, other.depot], [world.cash, other.cash])
     window = {:range, ~D[2026-06-01], ~D[2026-06-05]}
     today = ~D[2026-06-05]
 
@@ -1441,8 +1210,8 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
 
     deposit!(world, "1000", ~D[2026-05-20])
     deposit!(other, "1000", ~D[2026-05-20])
-    delivery!(world, never, "10", ~D[2026-05-20])
-    delivery!(world, late, "4", ~D[2026-05-20])
+    delivery!(world, "inbound_delivery", never, "10", ~D[2026-05-20])
+    delivery!(world, "inbound_delivery", late, "4", ~D[2026-05-20])
     WorldFixtures.buy!(world, priced, quantity: "2", price: "100", date: ~D[2026-05-20])
     WorldFixtures.buy!(other, priced, quantity: "1", price: "100", date: ~D[2026-05-20])
     WorldFixtures.put_quotes!(late, [{~D[2026-06-03], "30"}])
@@ -1495,7 +1264,7 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
   # the result (80 + 63 + 66.25 + 22 + 31) - (100 + 30) = 132.25.
   test "a position unvalued at the baseline day's close counts that day" do
     world = base_world(name: "Base World", cash_name: "Base Cash", depot_name: "Base Depot")
-    view = core_view!([world.depot], [world.cash])
+    view = view_over!([world.depot], [world.cash])
     window = {:range, ~D[2026-06-01], ~D[2026-06-05]}
     today = ~D[2026-06-05]
 
@@ -1505,15 +1274,15 @@ defmodule Portfolixir.Portfolios.Performance.ContributionTest do
     steady = create_security!(name: "Steady Fund", ticker: "STF")
 
     deposit!(world, "100", ~D[2026-05-20])
-    delivery!(world, priced_late, "3", ~D[2026-05-20])
-    delivery!(world, rated_late, "1", ~D[2026-05-20], currency: "GBP")
-    delivery!(world, steady, "1", ~D[2026-05-20])
+    delivery!(world, "inbound_delivery", priced_late, "3", ~D[2026-05-20])
+    delivery!(world, "inbound_delivery", rated_late, "1", ~D[2026-05-20], currency_code: "GBP")
+    delivery!(world, "inbound_delivery", steady, "1", ~D[2026-05-20])
 
     # The first close on the window's first day; none on the baseline day.
     WorldFixtures.put_quotes!(priced_late, [{~D[2026-06-01], "20"}, {~D[2026-06-05], "21"}])
     # A close before the window, but the first EUR/GBP rate on its first day.
     WorldFixtures.put_quotes!(rated_late, [{~D[2026-05-25], "50"}, {~D[2026-06-05], "53"}])
-    rate!("GBP", ~D[2026-06-01], "0.8")
+    put_rate!("GBP", ~D[2026-06-01], "0.8")
     WorldFixtures.put_quotes!(bought, [{~D[2026-06-02], "10"}, {~D[2026-06-05], "11"}])
     WorldFixtures.buy!(world, bought, quantity: "2", price: "10", date: ~D[2026-06-02])
     WorldFixtures.put_quotes!(steady, [{~D[2026-05-29], "30"}, {~D[2026-06-05], "31"}])
