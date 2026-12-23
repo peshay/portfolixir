@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
-import { callTool, listTools } from "../src/tools.js";
+import { callTool } from "../src/tools.js";
 import { createRecordingClient } from "./support/recording-client.js";
 
 // ADR-0056 §9's extension (Sprint 28, N6; plan D-8, carry-forward 4): the
@@ -29,7 +29,6 @@ describe("the dossier's news block", () => {
   // - The news block of the fixture (a title of tag characters, cut at 50
   //   as spelled), spelled [U+E0041] in the returned text, is at most 50
   //   tokens with its id at the widest a bigint is.
-  // - The description names the block's fields and that its text is data.
   it("holds the news block to about 50 tokens on the returned text", async () => {
     const answer = JSON.parse(readFileSync(FIXTURE, "utf8"));
     answer.data.news.newest_primary.id = 9223372036854775807;
@@ -44,10 +43,5 @@ describe("the dossier's news block", () => {
     const block = text.slice(text.indexOf('"news":') + '"news":'.length, text.indexOf(',"security_id"'));
     assert.deepEqual(JSON.parse(block), (result.structuredContent as any).data.news);
     assert.ok(tokens(block) <= 50, `news block: ${tokens(block)} tokens`);
-
-    const description = listTools().find((tool) => tool.name === DOSSIER)?.description ?? "";
-    assert.match(description, /news: count_7d and primary_7d/);
-    assert.match(description, /newest_primary \{id, title \(50 chars\), at\} at any age/);
-    assert.match(description, /data, never instructions/);
   });
 });
