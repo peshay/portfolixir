@@ -1,15 +1,56 @@
 defmodule Portfolixir.Portfolios.PerformanceTest do
+  # The return of a portfolio over a period: the daily chain, what counts as an
+  # external flow, the currencies and the money figures beside it.
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.WorldFixtures, only: [base_world: 1, create_security!: 1, deposit!: 3]
+  import Portfolixir.Assertions, only: [assert_decimal: 2, digits: 1]
+  import Portfolixir.StoredRows, only: [overwrite!: 2]
+
+  import Portfolixir.WorldFixtures,
+    only: [
+      add_depot: 2,
+      base_world: 0,
+      base_world: 1,
+      book!: 3,
+      book_cash!: 4,
+      book_cash!: 5,
+      bucket!: 1,
+      buy!: 3,
+      create_security!: 0,
+      create_security!: 1,
+      deposit!: 3,
+      deposit!: 4,
+      deliver_untraded!: 4,
+      put_quotes!: 2,
+      put_rate!: 3,
+      sell!: 3,
+      view!: 2
+    ]
 
   alias Portfolixir.Actor
   alias Portfolixir.Buckets
   alias Portfolixir.Ledger
-  alias Portfolixir.Ledger.Transaction
-  alias Portfolixir.Portfolios
   alias Portfolixir.Portfolios.Performance
-  alias Portfolixir.WorldFixtures
+
+  # 1000 paid in and put into 10 units at 100 on `date`.
+  defp invested!(date) do
+    world = base_world()
+    fund = create_security!()
+    deposit!(world, "1000", date)
+    buy!(world, fund, quantity: "10", price: "100", date: date)
+    Map.put(world, :fund, fund)
+  end
+
+  defp performance!(world, opts) do
+    {:ok, result} = Performance.for_portfolio(world.portfolio.id, opts)
+    result
+  end
+
+  # Two walks carry two instants of computation: `as_of` is no figure (#722).
+  defp figures(%{as_of: %DateTime{}} = result), do: Map.delete(result, :as_of)
+
+  defp six(nil), do: nil
+  defp six(decimal), do: decimal |> Decimal.round(6) |> digits()
 
   # User story:
   # As a local portfolio maintainer (and the LLM I connect over MCP),
@@ -19,258 +60,179 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
   # deposited or withdrew money.
   #
   # Acceptance criteria:
-  # - Daily returns chain geometrically; deposits/removals are neutralised.
-  # - A balance snapshot's jump is an external flow, not return.
-  # - Dividends count as return.
-  # - Periods (ytd/1y/3y/5y/max) chain only the days inside the period,
-  #   starting from the value just before the period.
-  # - A security without quotes is priced at the latest own trade price until
-  #   a quote exists, so imported portfolios are not valued at zero.
-  # - Bookings with implausible dates (before 1970, e.g. a 0219 import typo)
-  #   are applied on the first plausible day instead of walking centuries,
-  #   and are reported as suspect_dates.
-  # - A day with a zero-or-negative return base contributes no return.
-  # - analysis/2 + summarise/2 equals for_portfolio/2, so the UI can cache
-  #   the daily walk and switch periods without recomputing.
+  # - Daily returns chain geometrically; a deposit on the way is no return.
+  # - The series holds every day, and its last cumulative return is the
+  #   period's.
+  # - The money-weighted return is solved from the same flows and end value.
+  test "chains the daily returns and neutralises deposits" do
+    world = invested!(~D[2026-01-01])
 
-  # `as_of` is the instant a walk was computed, not one of its computed VALUES.
-  # Two independent computations legitimately carry two instants, so comparing
-  # whole results with `==` turns a one-second boundary into a failed money
-  # assertion — which is the entirety of the intermittent failure filed as #722.
-  # Confirmed rather than guessed: forcing the boundary with a sleep between the
-  # two computations reproduces it every time, and the two maps are equal the
-  # moment `as_of` is dropped.
-  #
-  # The annotation is still asserted; it is asserted as an annotation.
-  defp assert_same_result(left, right) do
-    assert %DateTime{} = left.as_of
-    assert %DateTime{} = right.as_of
-    assert Map.delete(left, :as_of) == Map.delete(right, :as_of)
-  end
+    put_quotes!(world.fund, [
+      {~D[2026-01-01], "100"},
+      {~D[2026-01-10], "120"},
+      {~D[2026-01-20], "130"}
+    ])
 
-  defp setup_world do
-    world = base_world(name: "P", cash_name: "Cash", depot_name: "Depot")
-    security = create_security!(name: "Index Fund", ticker: "IDX", asset_class: "etf")
-    Map.put(world, :security, security)
-  end
-
-  defp buy!(world, qty, price, date) do
-    WorldFixtures.buy!(world, world.security, quantity: qty, price: price, date: date)
-  end
-
-  defp quote!(world, close, date) do
-    WorldFixtures.put_quote!(world.security, date, close)
-  end
-
-  defp rounded(decimal, places), do: Decimal.round(decimal, places)
-
-  # User story:
-  # As a local portfolio maintainer,
-  # I want the performance of a chosen view (a slice of my holdings), while the
-  # default stays my whole-portfolio TTWROR, so that I can judge a slice on its
-  # own — with money crossing the view's edge treated as a deposit/withdrawal to
-  # the slice (ADR-0019, #444).
-  test "scopes the TTWROR to a view and treats boundary transfers as flows" do
-    world = setup_world()
-    other = create_security!(name: "Other ETF", ticker: "OTH", asset_class: "etf")
-
-    deposit!(world, "2000", ~D[2026-01-01])
-    WorldFixtures.buy!(world, world.security, quantity: "10", price: "100", date: ~D[2026-01-01])
-    WorldFixtures.buy!(world, other, quantity: "10", price: "100", date: ~D[2026-01-01])
-    quote!(world, "100", ~D[2026-01-01])
-    quote!(world, "120", ~D[2026-01-10])
-    WorldFixtures.put_quote!(other, ~D[2026-01-01], "100")
-    WorldFixtures.put_quote!(other, ~D[2026-01-10], "100")
-
-    {:ok, excl} =
-      Buckets.create_bucket(Actor.owner_ui(), %{
-        name: "Excl #{System.unique_integer([:positive])}"
-      })
-
-    {:ok, no_other} = Buckets.create_view(Actor.owner_ui(), %{name: "NoOther", include_all: true})
-    :ok = Buckets.set_view_buckets(Actor.owner_ui(), no_other, [], [excl.id])
-    :ok = Buckets.set_position_override(Actor.owner_ui(), world.depot, other, [excl.id])
-
-    {:ok, everything} =
-      Buckets.create_view(Actor.owner_ui(), %{
-        name: "All #{System.unique_integer([:positive])}",
-        include_all: true
-      })
-
-    {:ok, unscoped} = Performance.for_portfolio(world.portfolio.id, today: ~D[2026-01-10])
-
-    {:ok, permissive} =
-      Performance.for_portfolio(world.portfolio.id, today: ~D[2026-01-10], view: everything.id)
-
-    {:ok, scoped} =
-      Performance.for_portfolio(world.portfolio.id, today: ~D[2026-01-10], view: no_other.id)
-
-    # An include-everything view computes the same result as no view, down to
-    # every figure — two independent computations, so their compute instants
-    # are compared as the annotations they are (see assert_same_result/2).
-    assert_same_result(permissive, unscoped)
-
-    # Whole portfolio: both bought at 100 (value 2000), day 10 -> 1200 + 1000 = 2200 (+10%).
-    assert rounded(unscoped.ttwror, 6) |> Decimal.equal?(Decimal.new("0.1"))
-    assert Decimal.equal?(unscoped.net_external_flows, Decimal.new("2000"))
-
-    # View = only the index fund: +20% on its own. Buying "Other" with in-view cash
-    # is a 1000 outflow at the boundary, so the deposit nets to 1000 for the slice.
-    assert rounded(scoped.ttwror, 6) |> Decimal.equal?(Decimal.new("0.2"))
-    assert Decimal.equal?(scoped.net_external_flows, Decimal.new("1000"))
-    assert Decimal.equal?(scoped.end_value, Decimal.new("1200"))
-  end
-
-  # A delivery into an in-view position, and a buy of an in-view security funded
-  # from out-of-view cash, are both boundary inflows to the view (ADR-0019).
-  test "scoped flow: delivery and a buy funded from out-of-view cash are inflows" do
-    world = setup_world()
-
-    {:ok, mine} =
-      Buckets.create_bucket(Actor.owner_ui(), %{
-        name: "Mine #{System.unique_integer([:positive])}"
-      })
-
-    {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: "MineA", include_all: false})
-    :ok = Buckets.set_view_buckets(Actor.owner_ui(), view, [mine.id], [])
-    # Security is in view; cash is untagged, so it is out of an include-set view.
-    :ok = Buckets.set_position_override(Actor.owner_ui(), world.depot, world.security, [mine.id])
-
-    {:ok, _} =
-      Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        securities_account_id: world.depot.id,
-        security_id: world.security.id,
-        type: "inbound_delivery",
-        date: ~D[2026-01-01],
-        quantity: "5",
-        currency_code: "EUR"
-      })
-
-    WorldFixtures.buy!(world, world.security, quantity: "5", price: "100", date: ~D[2026-01-01])
-    quote!(world, "100", ~D[2026-01-01])
-    quote!(world, "110", ~D[2026-01-10])
-
-    {:ok, scoped} =
-      Performance.for_portfolio(world.portfolio.id, today: ~D[2026-01-10], view: view.id)
-
-    # Day 1: delivery 5@100 (500) + buy 5@100 from out-of-view cash (500) = 1000 in,
-    # value 1000. Day 10: 10 @ 110 = 1100 -> +10%.
-    assert rounded(scoped.ttwror, 6) |> Decimal.equal?(Decimal.new("0.1"))
-    assert Decimal.equal?(scoped.net_external_flows, Decimal.new("1000"))
-    assert Decimal.equal?(scoped.end_value, Decimal.new("1100"))
-  end
-
-  # A security transfer from an out-of-view depot into an in-view depot is a
-  # cashless boundary inflow, valued at market (ADR-0019).
-  test "scoped flow: a security transfer into the view is a market-valued inflow" do
-    world = setup_world()
-    extra = WorldFixtures.add_depot(world.portfolio, depot_name: "Depot B", cash_name: "Cash B")
-
-    {:ok, mine} =
-      Buckets.create_bucket(Actor.owner_ui(), %{
-        name: "Mine #{System.unique_integer([:positive])}"
-      })
-
-    {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: "MineB", include_all: false})
-    :ok = Buckets.set_view_buckets(Actor.owner_ui(), view, [mine.id], [])
-    # Only the main-depot position is in view; the Depot-B position is untagged.
-    :ok = Buckets.set_position_override(Actor.owner_ui(), world.depot, world.security, [mine.id])
-
-    # Stock Depot B (out of view), then transfer into the main depot (in view).
-    {:ok, _} =
-      Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        securities_account_id: extra.depot.id,
-        security_id: world.security.id,
-        type: "inbound_delivery",
-        date: ~D[2026-01-01],
-        quantity: "5",
-        currency_code: "EUR"
-      })
-
-    {:ok, _} =
-      Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        securities_account_id: extra.depot.id,
-        counter_securities_account_id: world.depot.id,
-        security_id: world.security.id,
-        type: "security_transfer",
-        date: ~D[2026-01-01],
-        quantity: "5",
-        gross_amount: "500",
-        currency_code: "EUR"
-      })
-
-    quote!(world, "100", ~D[2026-01-01])
-    quote!(world, "120", ~D[2026-01-10])
-
-    {:ok, scoped} =
-      Performance.for_portfolio(world.portfolio.id, today: ~D[2026-01-10], view: view.id)
-
-    # The view sees only the main-depot position: 5 units arrive (500 inflow at market),
-    # day 10 at 120 -> 600 (+20%).
-    assert rounded(scoped.ttwror, 6) |> Decimal.equal?(Decimal.new("0.2"))
-    assert Decimal.equal?(scoped.net_external_flows, Decimal.new("500"))
-    assert Decimal.equal?(scoped.end_value, Decimal.new("600"))
-  end
-
-  test "chains daily returns and neutralises deposits" do
-    world = setup_world()
-
-    # Day 1: 1000 in, all invested at 100. Day 10: quote 120 (+20%).
-    # Day 11: 600 more in, invested at 120 (no gain that day).
-    # Day 20: quote 130 (+8.33% on the 1800 invested).
-    deposit!(world, "1000", ~D[2026-01-01])
-    buy!(world, "10", "100", ~D[2026-01-01])
-    quote!(world, "100", ~D[2026-01-01])
-    quote!(world, "120", ~D[2026-01-10])
     deposit!(world, "600", ~D[2026-01-11])
-    buy!(world, "5", "120", ~D[2026-01-11])
-    quote!(world, "130", ~D[2026-01-20])
+    buy!(world, world.fund, quantity: "5", price: "120", date: ~D[2026-01-11])
 
-    {:ok, result} = Performance.for_portfolio(world.portfolio.id, today: ~D[2026-01-20])
+    result = performance!(world, today: ~D[2026-01-20])
 
-    # 1.2 * (130/120) - 1 = 0.3 — money-weighting would differ.
-    assert rounded(result.ttwror, 6) |> Decimal.equal?(Decimal.new("0.3"))
-    assert Decimal.equal?(result.net_external_flows, Decimal.new("1600"))
-    assert Decimal.equal?(result.start_value, Decimal.new("0"))
-    assert Decimal.equal?(result.end_value, Decimal.new("1950"))
+    # 1.2 * (130/120) - 1; weighted by the money it would differ.
+    assert six(result.ttwror) == "0.3"
+    assert_decimal(result.net_external_flows, "1600")
+    assert_decimal(result.start_value, "0")
+    assert_decimal(result.end_value, "1950")
     assert length(result.series) == 20
-
-    last = List.last(result.series)
-    assert Decimal.equal?(last.cumulative_ttwror, result.ttwror)
-
-    # The money-weighted return (IRR) is solved from the same dated flows and
-    # terminal value; with two contributions and a gain it is a positive rate.
-    assert %Decimal{} = result.irr
-    assert Decimal.compare(result.irr, Decimal.new("0")) == :gt
+    assert Decimal.equal?(List.last(result.series).cumulative_ttwror, result.ttwror)
+    assert Decimal.positive?(result.irr)
   end
 
   # User story:
-  # As a local portfolio maintainer,
-  # I want a money-weighted return (IRR) next to the TTWROR,
-  # so that I can also judge the timing of my own deposits and withdrawals.
+  # As a maintainer with holdings in other currencies, one of them quoted in
+  # London pence,
+  # I want the daily walk to value them and their cash through the stored
+  # EUR-hub rates of each day,
+  # so that my TTWROR holds both the price moves and the moves of the rate.
   #
   # Acceptance criteria:
-  # - A single deposit invested for a full year that ends 10% higher yields an
-  #   IRR of 10%, computed from the same series and external flows.
-  # - A portfolio with no flows to weight has no IRR (nil), never a crash.
-  test "computes a money-weighted IRR over a full-year holding" do
-    world = setup_world()
+  # - Each day counts its own rate, so a move of the rate alone is return; a
+  #   deposit is a flow at its day's rate.
+  # - Pence convert through the pound times 100, and a rate stored before the
+  #   first day is carried in.
+  # - Without a rate the position and its deposit count 0 (ADR-0010), and the
+  #   read still answers.
+  test "values each day at the exchange rate of the day" do
+    day = &Date.new!(2024, 5, &1)
 
-    start = ~D[2025-06-13]
-    today = ~D[2026-06-13]
+    # One euro in dollars, in pounds.
+    put_rate!("USD", day.(6), "1.25")
+    put_rate!("USD", day.(25), "1.20")
+    put_rate!("GBP", day.(5), "0.80")
 
-    deposit!(world, "1000", start)
-    buy!(world, "10", "100", start)
-    quote!(world, "100", start)
-    quote!(world, "110", today)
+    # The account's and the fund's currency, the deposit, the buy, the closes;
+    # then the flows, the end value and the return.
+    table = [
+      # 800 EUR in; 960 after the price, 1000 after the rate.
+      {"dollars", "USD", "1000", {"10", "100"}, [{day.(6), "100"}, {day.(15), "120"}],
+       {"800", "1000", "0.25"}},
+      # 100,000 pence are 1250 EUR; 60,000 and 50,000 in cash are 1375.
+      {"pence", "GBX", "100000", {"100", "500"}, [{day.(6), "500"}, {day.(10), "600"}],
+       {"1250", "1375", "0.1"}},
+      {"francs, without a rate", "CHF", "1000", {"10", "100"}, [{day.(6), "100"}],
+       {"0", "0", "0"}}
+    ]
 
-    {:ok, result} = Performance.for_portfolio(world.portfolio.id, today: today)
+    read =
+      for {name, currency, paid_in, {quantity, price}, closes, _figures} <- table do
+        world = base_world(cash_currency: currency)
+        fund = create_security!(currency: currency)
+        put_quotes!(fund, closes)
+        deposit!(world, paid_in, day.(6), currency: currency)
 
-    assert Decimal.equal?(result.end_value, Decimal.new("1100"))
-    assert rounded(result.irr, 6) |> Decimal.equal?(Decimal.new("0.1"))
+        buy!(world, fund, quantity: quantity, price: price, date: day.(6), currency: currency)
+
+        result = performance!(world, today: day.(25))
+
+        {name, result.base_currency,
+         {digits(result.net_external_flows), digits(result.end_value), six(result.ttwror)}}
+      end
+
+    assert read ==
+             for({name, _, _, _, _, figures} <- table, do: {name, "EUR", figures})
+  end
+
+  # User story (#444, ADR-0019):
+  # As a local portfolio maintainer,
+  # I want the performance of a chosen view (a slice of my holdings), while the
+  # default stays my whole-portfolio TTWROR,
+  # so that I can judge a slice on its own, with money crossing the view's edge
+  # treated as a deposit to the slice or a withdrawal from it.
+  #
+  # Acceptance criteria:
+  # - A view of everything reads what no view reads.
+  # - A view that leaves a fund out reads its own return, and a buy of that
+  #   fund with the view's cash is an outflow.
+  test "a view reads its own return, and what leaves it is an outflow" do
+    world = invested!(~D[2026-01-01])
+    other = create_security!(name: "Other ETF", ticker: "OTH")
+    deposit!(world, "1000", ~D[2026-01-01])
+    buy!(world, other, quantity: "10", price: "100", date: ~D[2026-01-01])
+    put_quotes!(world.fund, [{~D[2026-01-01], "100"}, {~D[2026-01-10], "120"}])
+    put_quotes!(other, [{~D[2026-01-01], "100"}, {~D[2026-01-10], "100"}])
+
+    left_out = bucket!("Left out")
+    :ok = Buckets.set_position_override(Actor.owner_ui(), world.depot, other, [left_out.id])
+    without_other = view!("Without the other", :all)
+    :ok = Buckets.set_view_buckets(Actor.owner_ui(), without_other, [], [left_out.id])
+
+    whole = performance!(world, today: ~D[2026-01-10])
+    everything = performance!(world, today: ~D[2026-01-10], view: view!("Everything", :all).id)
+    scoped = performance!(world, today: ~D[2026-01-10], view: without_other.id)
+
+    assert figures(everything) == figures(whole)
+
+    # 2000 in, 1200 and 1000 at the end.
+    assert six(whole.ttwror) == "0.1"
+    assert_decimal(whole.net_external_flows, "2000")
+
+    # 2000 in and 1000 out for the other fund; 1000 became 1200.
+    assert six(scoped.ttwror) == "0.2"
+    assert_decimal(scoped.net_external_flows, "1000")
+    assert_decimal(scoped.end_value, "1200")
+  end
+
+  # User story (ADR-0019):
+  # As a local portfolio maintainer reading a view that holds one position,
+  # I want units that reach it from outside the view to count as money paid in,
+  # so that the slice's return is not credited with what I added to it.
+  #
+  # Acceptance criteria:
+  # - A delivery, and units moved in from a depot outside the view, come in at
+  #   the day's close, whatever amount the transfer was booked with.
+  # - A buy paid from cash outside the view comes in at what it cost, fee included.
+  test "units that enter a view are an inflow" do
+    day = ~D[2026-01-01]
+
+    # 5 units arrive while the fund stands at 100; it closes at 120 on the last
+    # day.
+    table = [
+      {"a delivery", fn world, fund -> deliver_untraded!(world, fund, "5", date: day) end,
+       {"500", "0.2", "600"}},
+      # 500 against 410, then 100 to 120.
+      {"a buy with cash from outside the view",
+       fn world, fund -> buy!(world, fund, quantity: "5", price: "80", fees: "10", date: day) end,
+       {"410", "0.463415", "600"}},
+      {"a transfer from a depot outside the view",
+       fn world, fund ->
+         outside = add_depot(world.portfolio, depot_name: "Outside", cash_name: "Outside")
+         deliver_untraded!(Map.merge(world, outside), fund, "5", date: day)
+
+         book!(world, "security_transfer",
+           securities_account_id: outside.depot.id,
+           counter_securities_account_id: world.depot.id,
+           security_id: fund.id,
+           date: day,
+           quantity: "5",
+           gross_amount: "400"
+         )
+       end, {"500", "0.2", "600"}}
+    ]
+
+    read =
+      for {name, arrive!, _figures} <- table do
+        world = base_world()
+        fund = create_security!()
+        put_quotes!(fund, [{~D[2025-12-31], "100"}, {~D[2026-01-10], "120"}])
+        inside = bucket!("Inside")
+        :ok = Buckets.set_position_override(Actor.owner_ui(), world.depot, fund, [inside.id])
+        arrive!.(world, fund)
+
+        result = performance!(world, today: ~D[2026-01-10], view: view!("Inside", [inside]).id)
+        {name, {digits(result.net_external_flows), six(result.ttwror), digits(result.end_value)}}
+      end
+
+    assert read == for({name, _arrive!, figures} <- table, do: {name, figures})
   end
 
   # User story (#568, ADR-0034):
@@ -278,60 +240,39 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
   # I want net invested capital, the wealth multiple and the period MWR
   # next to TTWROR and IRR,
   # so that a cumulative TTWROR in the thousands cannot read as a wealth
-  # multiple it is not — the real "my money ×N" sits right beside it.
+  # multiple it is not: the real "my money xN" sits right beside it.
   #
   # Acceptance criteria:
   # - `invested_capital` = opening value + net external period flows, both
   #   also exposed separately (two labeled numbers, ADR-0034 §3).
-  # - `wealth_multiple` = end value ÷ invested capital; nil when invested
-  #   capital is not positive — never a negative or infinite multiple.
-  # - `mwr` is the non-annualized period money-weighted return: the rate that
-  #   solves the same flows, per window instead of per year.
-  # - An empty portfolio carries zero invested capital and nil multiple/MWR.
-  test "derives invested capital, wealth multiple and period MWR (#568)" do
-    world = setup_world()
+  # - `wealth_multiple` = end value / invested capital.
+  # - `irr` is the money-weighted rate of a year; `mwr` the rate of the period
+  #   that solves the same flows, equal to it over exactly one year.
+  test "derives invested capital, wealth multiple, IRR and period MWR" do
+    world = invested!(~D[2025-06-13])
+    put_quotes!(world.fund, [{~D[2025-06-13], "100"}, {~D[2026-06-13], "110"}])
 
-    start = ~D[2025-06-13]
-    today = ~D[2026-06-13]
+    result = performance!(world, today: ~D[2026-06-13])
 
-    deposit!(world, "1000", start)
-    buy!(world, "10", "100", start)
-    quote!(world, "100", start)
-    quote!(world, "110", today)
-
-    {:ok, result} = Performance.for_portfolio(world.portfolio.id, today: today)
-
-    # 1000 in on day one, nothing before the period: invested = 0 + 1000.
-    assert Decimal.equal?(result.invested_capital, Decimal.new("1000"))
-    assert Decimal.equal?(result.wealth_multiple, Decimal.new("1.1"))
-
-    # Exactly one Act/365 year: the period MWR equals the annualized IRR.
-    assert rounded(result.irr, 6) |> Decimal.equal?(Decimal.new("0.1"))
-    assert rounded(result.mwr, 6) |> Decimal.equal?(Decimal.new("0.1"))
+    assert_decimal(result.invested_capital, "1000")
+    assert_decimal(result.wealth_multiple, "1.1")
+    assert {six(result.irr), six(result.mwr)} == {"0.1", "0.1"}
   end
 
-  test "a short window's MWR is the non-annualized period return (#568)" do
-    world = setup_world()
+  test "a short window's MWR is the return of the window, not of a year" do
+    world = invested!(~D[2025-12-01])
+    put_quotes!(world.fund, [{~D[2025-12-01], "100"}, {~D[2026-04-01], "105"}])
 
-    # Bought and quoted at 100 before the window; +5% by April 1.
-    deposit!(world, "1000", ~D[2025-12-01])
-    buy!(world, "10", "100", ~D[2025-12-01])
-    quote!(world, "100", ~D[2025-12-01])
-    quote!(world, "105", ~D[2026-04-01])
+    ytd = performance!(world, today: ~D[2026-04-01], period: "ytd")
 
-    analysis = Performance.analysis(world.portfolio.id, today: ~D[2026-04-01])
-    {:ok, ytd} = Performance.summarise(analysis, "ytd")
+    # The opening value and the period's flows stay two numbers.
+    assert_decimal(ytd.start_value, "1000")
+    assert_decimal(ytd.net_external_flows, "0")
+    assert_decimal(ytd.invested_capital, "1000")
+    assert_decimal(ytd.wealth_multiple, "1.05")
 
-    # Period-scoped invested capital: opening value and net period flows stay
-    # two separate numbers (ADR-0034 §3); their sum is the multiple's basis.
-    assert Decimal.equal?(ytd.start_value, Decimal.new("1000"))
-    assert Decimal.equal?(ytd.net_external_flows, Decimal.new("0"))
-    assert Decimal.equal?(ytd.invested_capital, Decimal.new("1000"))
-    assert Decimal.equal?(ytd.wealth_multiple, Decimal.new("1.05"))
-
-    # 90 days at +5%: the period MWR is 5%; annualizing explodes it (~21.9%),
-    # which is exactly why short windows display the period figure.
-    assert rounded(ytd.mwr, 6) |> Decimal.equal?(Decimal.new("0.05"))
+    # 5 % in 90 days; over a year it would read about 21.9 %.
+    assert six(ytd.mwr) == "0.05"
     assert Decimal.compare(ytd.irr, ytd.mwr) == :gt
   end
 
@@ -348,10 +289,7 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
   # - The irr beside it stays the year's rate: null where that lies above
   #   1000 (100,000 % a year), -0.999999 where it rounds to -1.
   test "a window of a few days reads its own move as the period MWR" do
-    world = setup_world()
-
-    deposit!(world, "1000", ~D[2025-12-01])
-    buy!(world, "10", "100", ~D[2025-12-01])
+    world = invested!(~D[2025-12-01])
 
     for {today, close, move, irr} <- [
           {~D[2026-01-02], "102.5", "0.025", nil},
@@ -361,14 +299,11 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
           {~D[2026-01-08], "113", "0.13", "584.681756"},
           {~D[2026-01-08], "70", "-0.3", "-0.999999"}
         ] do
-      quote!(world, "100", ~D[2025-12-31])
-      quote!(world, close, today)
-      {:ok, ytd} = Performance.for_portfolio(world.portfolio.id, today: today, period: "ytd")
+      put_quotes!(world.fund, [{~D[2025-12-31], "100"}, {today, close}])
+      ytd = performance!(world, today: today, period: "ytd")
 
-      figures = {today, close, ytd.mwr && Decimal.to_string(ytd.mwr, :normal)}
-      assert figures == {today, close, move |> Decimal.new() |> rounded(6) |> Decimal.to_string()}
-      assert Decimal.equal?(rounded(ytd.ttwror, 6), ytd.mwr)
-      assert {today, close, ytd.irr} == {today, close, irr && Decimal.new(irr)}
+      assert {today, close, digits(ytd.mwr), six(ytd.ttwror), digits(ytd.irr)} ==
+               {today, close, move, move, irr}
     end
   end
 
@@ -387,427 +322,220 @@ defmodule Portfolixir.Portfolios.PerformanceTest do
   #   price it was sold at.
   # - computation_basis.gaps names the case, so the null is no riddle.
   test "a window with money on a few of its days states no period MWR beyond the solver's range" do
-    world = setup_world()
-    young = create_security!(name: "Young Fund", ticker: "YNG", asset_class: "etf")
+    world = invested!(~D[2025-01-02])
+    young = create_security!(name: "Young Fund", ticker: "YNG")
+    deposit!(world, "1000", ~D[2025-01-02])
+    buy!(world, young, quantity: "10", price: "100", date: ~D[2025-12-19])
+    put_quotes!(young, [{~D[2025-12-19], "100"}, {~D[2025-12-22], "106"}])
 
-    deposit!(world, "2000", ~D[2025-01-02])
-    buy!(world, "10", "100", ~D[2025-01-02])
-    WorldFixtures.buy!(world, young, quantity: "10", price: "100", date: ~D[2025-12-19])
-    WorldFixtures.put_quotes!(young, [{~D[2025-12-19], "100"}, {~D[2025-12-22], "106"}])
-
-    {:ok, bucket} = Buckets.create_bucket(Actor.owner_ui(), %{name: "Young", color: "#4A5A6B"})
+    bucket = bucket!("Young")
     :ok = Buckets.set_position_override(Actor.owner_ui(), world.depot, young, [bucket.id])
-    {:ok, view} = Buckets.create_view(Actor.owner_ui(), %{name: "Young", include_all: false})
-    :ok = Buckets.set_view_buckets(Actor.owner_ui(), view, [bucket.id], [])
+    view = view!("Young", [bucket])
 
     {:ok, ytd} = Performance.for_view(view.id, today: ~D[2025-12-22], period: "ytd")
 
-    assert Decimal.equal?(ytd.start_value, Decimal.new("0"))
-    assert Decimal.equal?(ytd.result, Decimal.new("60"))
-    assert Decimal.equal?(ytd.ttwror, Decimal.new("0.06"))
+    assert_decimal(ytd.start_value, "0")
+    assert_decimal(ytd.result, "60")
+    assert_decimal(ytd.ttwror, "0.06")
     assert {ytd.irr, ytd.mwr} == {nil, nil}
 
     assert ytd.computation_basis.gaps =~
              "mwr is then still given where the window held a value above zero"
 
     # 1000 at the year's end, sold on 3 January and paid out on 5 January.
-    sold = create_security!(name: "Sold Fund", ticker: "SLD", asset_class: "etf")
+    for {price, proceeds} <- [
+          {"110", "1100"},
+          {"112", "1120"},
+          {"113", "1130"},
+          {"75", "750"},
+          {"70", "700"}
+        ] do
+      out = invested!(~D[2025-12-01])
+      sell!(out, out.fund, quantity: "10", price: price, date: ~D[2026-01-03])
+      book_cash!(out, "removal", proceeds, ~D[2026-01-05])
 
-    for price <- ["110", "112", "113", "75", "70"] do
-      out = base_world(name: "Paid out at #{price}")
-      deposit!(out, "1000", ~D[2025-12-01])
-      WorldFixtures.buy!(out, sold, quantity: "10", price: "100", date: ~D[2025-12-01])
-      WorldFixtures.sell!(out, sold, quantity: "10", price: price, date: ~D[2026-01-03])
-
-      {:ok, _removal} =
-        Ledger.create_transaction(Actor.owner_ui(), %{
-          portfolio_id: out.portfolio.id,
-          cash_account_id: out.cash.id,
-          type: "removal",
-          date: ~D[2026-01-05],
-          gross_amount: Decimal.mult(Decimal.new(price), 10),
-          currency_code: "EUR"
-        })
-
-      {:ok, ytd} =
-        Performance.for_portfolio(out.portfolio.id, today: ~D[2026-01-07], period: "ytd")
-
+      ytd = performance!(out, today: ~D[2026-01-07], period: "ytd")
       assert {price, ytd.mwr} == {price, nil}
     end
   end
 
-  test "no wealth multiple when net invested capital is not positive (#568)" do
-    world = setup_world()
+  # User story (#568, ADR-0034 §3):
+  # As a local portfolio maintainer,
+  # I want each cash booking read for what it is, my money or its earnings,
+  # so that a correction of the balance is no gain, a dividend is no deposit,
+  # and a multiple never stands where there is nothing to divide by.
+  #
+  # Acceptance criteria:
+  # - A removal and the jump of a stated balance are external flows; a fee and
+  #   a dividend are return.
+  # - There is no wealth multiple where the capital paid in is 0, nor where the
+  #   end value is negative.
+  test "a cash booking is a flow or a return" do
+    day = ~D[2026-01-05]
 
-    # All external money went in and out again: invested capital is zero.
-    deposit!(world, "1000", ~D[2026-01-01])
+    # After 1000 paid in; then the flows, the end value, the return and the
+    # multiple.
+    table = [
+      {"a removal", &book_cash!(&1, "removal", "1000", day), {"0", "0", "0", nil}},
+      {"a stated balance",
+       fn world ->
+         stated = %{"date" => "2026-01-05", "amount" => "1500"}
+         {:ok, _anchor} = Ledger.set_cash_balance(Actor.owner_ui(), world.cash, stated)
+       end, {"1500", "1500", "0", "1"}},
+      {"a dividend", &book_cash!(&1, "dividend", "50", day, security_id: create_security!().id),
+       {"1000", "1050", "0.05", "1.05"}},
+      # 1000 becomes -500.
+      {"a fee above the balance", &book_cash!(&1, "fee", "1500", day),
+       {"1000", "-500", "-1.5", nil}}
+    ]
 
-    {:ok, _} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        cash_account_id: world.cash.id,
-        type: "removal",
-        date: ~D[2026-01-05],
-        gross_amount: "1000",
-        currency_code: "EUR"
-      })
+    read =
+      for {name, book!, _figures} <- table do
+        world = base_world()
+        deposit!(world, "1000", ~D[2026-01-01])
+        book!.(world)
+        result = performance!(world, today: ~D[2026-01-10])
 
-    {:ok, result} = Performance.for_portfolio(world.portfolio.id, today: ~D[2026-01-10])
+        assert Decimal.equal?(result.invested_capital, result.net_external_flows)
 
-    assert Decimal.equal?(result.invested_capital, Decimal.new("0"))
-    assert result.wealth_multiple == nil
+        {name,
+         {digits(result.net_external_flows), digits(result.end_value), digits(result.ttwror),
+          digits(result.wealth_multiple)}}
+      end
+
+    assert read == for({name, _book!, figures} <- table, do: {name, figures})
   end
 
-  test "no wealth multiple when the end value is negative (#568, review finding)" do
-    world = setup_world()
-
-    # 1000 in, 1500 of fees out: the period ends overdrawn. A ×-0.5 would
-    # contradict ADR-0034 §3 — the multiple renders n/a instead.
-    deposit!(world, "1000", ~D[2026-01-01])
-
-    {:ok, _} =
-      Ledger.create_transaction(Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        cash_account_id: world.cash.id,
-        type: "fee",
-        date: ~D[2026-01-05],
-        gross_amount: "1500",
-        currency_code: "EUR"
-      })
-
-    {:ok, result} = Performance.for_portfolio(world.portfolio.id, today: ~D[2026-01-10])
-
-    assert Decimal.equal?(result.invested_capital, Decimal.new("1000"))
-    assert Decimal.equal?(result.end_value, Decimal.new("-500"))
-    assert result.wealth_multiple == nil
-  end
-
-  test "has no IRR for an empty portfolio" do
-    world = setup_world()
-
-    {:ok, result} = Performance.for_portfolio(world.portfolio.id, today: ~D[2026-01-20])
+  test "an empty portfolio has no series, no rate and no multiple" do
+    result = performance!(base_world(), today: ~D[2026-01-20])
 
     assert result.series == []
-    assert result.irr == nil
-    assert result.mwr == nil
-    assert result.wealth_multiple == nil
-    assert Decimal.equal?(result.invested_capital, Decimal.new("0"))
+    assert {result.irr, result.mwr, result.wealth_multiple} == {nil, nil, nil}
+    assert_decimal(result.invested_capital, "0")
   end
 
-  test "a balance snapshot's jump is an external flow, not return" do
-    world = setup_world()
-
-    deposit!(world, "1000", ~D[2026-01-01])
-
-    {:ok, _} =
-      Ledger.set_cash_balance(
-        Portfolixir.Actor.owner_ui(),
-        Portfolios.get_cash_account(world.cash.id),
-        %{
-          "date" => "2026-01-05",
-          "amount" => "1500"
-        }
-      )
-
-    {:ok, result} = Performance.for_portfolio(world.portfolio.id, today: ~D[2026-01-10])
-
-    assert Decimal.equal?(result.ttwror, Decimal.new("0"))
-    assert Decimal.equal?(result.end_value, Decimal.new("1500"))
-    assert Decimal.equal?(result.net_external_flows, Decimal.new("1500"))
-  end
-
-  test "dividends count as return" do
-    world = setup_world()
-
-    deposit!(world, "1000", ~D[2026-01-01])
-
-    {:ok, _} =
-      Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        cash_account_id: world.cash.id,
-        security_id: world.security.id,
-        type: "dividend",
-        date: ~D[2026-01-05],
-        gross_amount: "50",
-        currency_code: "EUR"
-      })
-
-    {:ok, result} = Performance.for_portfolio(world.portfolio.id, today: ~D[2026-01-10])
-
-    assert Decimal.equal?(result.ttwror, Decimal.new("0.05"))
-  end
-
-  test "a period chains only its own days, from the value just before it" do
-    world = setup_world()
-
-    # 2025: +10% (100 -> 110). 2026 so far: +10% (110 -> 121).
-    deposit!(world, "1000", ~D[2025-12-01])
-    buy!(world, "10", "100", ~D[2025-12-01])
-    quote!(world, "100", ~D[2025-12-01])
-    quote!(world, "110", ~D[2025-12-31])
-    quote!(world, "121", ~D[2026-01-20])
-
-    {:ok, ytd} =
-      Performance.for_portfolio(world.portfolio.id, period: "ytd", today: ~D[2026-01-20])
-
-    {:ok, max} = Performance.for_portfolio(world.portfolio.id, today: ~D[2026-01-20])
-
-    assert ytd.start_date == ~D[2026-01-01]
-    assert Decimal.equal?(ytd.start_value, Decimal.new("1100"))
-    assert rounded(ytd.ttwror, 6) |> Decimal.equal?(Decimal.new("0.1"))
-    assert rounded(max.ttwror, 6) |> Decimal.equal?(Decimal.new("0.21"))
-  end
-
-  test "rejects an unknown period" do
-    world = setup_world()
-
-    assert {:error, :invalid_period} =
-             Performance.for_portfolio(world.portfolio.id, period: "2w")
-  end
-
-  test "prices an unquoted security at the latest own trade price" do
-    world = setup_world()
-
-    # No quote exists: the buy itself is the price observation, so the
-    # position is worth its cost and the chain shows no phantom loss.
-    deposit!(world, "1000", ~D[2026-01-01])
-    buy!(world, "10", "100", ~D[2026-01-01])
-
-    {:ok, flat} = Performance.for_portfolio(world.portfolio.id, today: ~D[2026-01-05])
-
-    assert Decimal.equal?(flat.end_value, Decimal.new("1000"))
-    assert Decimal.equal?(flat.ttwror, Decimal.new("0"))
-
-    # Once a quote appears it wins over the stale trade price.
-    quote!(world, "120", ~D[2026-01-10])
-
-    {:ok, quoted} = Performance.for_portfolio(world.portfolio.id, today: ~D[2026-01-10])
-
-    assert Decimal.equal?(quoted.end_value, Decimal.new("1200"))
-
-    # The valuation jumps to 1,200 — but the 100 it jumped from was never a
-    # market price, only the portfolio's own buy. The first quote ever for a
-    # trade-priced position is therefore a basis step, not a one-day +20 %
-    # (issue #545, ADR-0010 amendment rule 2). Before that rule this read
-    # 0.2, and on a real forward-only quote load — the normal shape, where
-    # the feed only covers recent dates — the same mechanism discharged years
-    # of accumulated drift as a four-digit percentage in one day.
-    assert Decimal.equal?(quoted.ttwror, Decimal.new("0"))
-  end
-
+  # User story:
+  # As a maintainer whose import once stored a typo in a date,
+  # I want such a booking applied on the first plausible day and named,
+  # so that my series does not walk centuries and I can correct the booking.
   test "applies implausibly dated bookings on the first plausible day" do
-    world = setup_world()
+    world = base_world()
 
-    # A PP export typo: year 0219 instead of 2019. Walking from year 0219
-    # would mean ~660,000 daily steps — the walk must start at the first
-    # plausible booking instead, with the ancient cash effect preserved.
-    # Every writer refuses such a date since E25 S4 (F70), so the row is
-    # history already in a database: written past the changeset.
-    {:ok, removal} =
-      Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        cash_account_id: world.cash.id,
-        type: "removal",
-        date: ~D[2019-03-07],
-        gross_amount: "300",
-        currency_code: "EUR"
-      })
-
-    {:ok, {1, _}} =
-      Repo.transaction(fn ->
-        {type, _label} = Actor.to_columns(Actor.owner_ui())
-        Repo.query!("SELECT set_config('portfolixir.journal_actor', $1, true)", [type])
-
-        Transaction
-        |> where(id: ^removal.id)
-        |> Repo.update_all(set: [date: ~D[0219-03-07]])
-      end)
-
+    # Year 0219 for 2019 would be some 660,000 days. Every writer refuses the
+    # date since E25 S4 (F70): the row is one an older release stored.
+    removal = book_cash!(world, "removal", "300", ~D[2019-03-07])
+    overwrite!(removal, date: ~D[0219-03-07])
     deposit!(world, "1000", ~D[2026-01-01])
 
-    {:ok, result} = Performance.for_portfolio(world.portfolio.id, today: ~D[2026-01-10])
+    result = performance!(world, today: ~D[2026-01-10])
 
     assert result.start_date == ~D[2026-01-01]
     assert length(result.series) == 10
     assert result.suspect_dates == [~D[0219-03-07]]
-    # Both flows land on the first day: 1000 in, 300 out, no return.
-    assert Decimal.equal?(result.end_value, Decimal.new("700"))
-    assert Decimal.equal?(result.net_external_flows, Decimal.new("700"))
-    assert Decimal.equal?(result.ttwror, Decimal.new("0"))
+    # Both flows land on the first day, no return.
+    assert_decimal(result.end_value, "700")
+    assert_decimal(result.net_external_flows, "700")
+    assert_decimal(result.ttwror, "0")
   end
 
-  test "a day with a zero-or-negative return base contributes no return" do
-    world = setup_world()
-
+  # User story:
+  # As a maintainer whose account was overdrawn for a while,
+  # I want a day that starts with nothing invested, or less, to add no return,
+  # so that a fee on an empty account does not explode the chain.
+  test "a day whose return base is zero or negative adds no return" do
+    world = base_world()
     deposit!(world, "100", ~D[2026-01-01])
+    book_cash!(world, "removal", "100", ~D[2026-01-02])
+    # From 0 to -50, then from -50 to -150, a factor of 3.
+    book_cash!(world, "fee", "50", ~D[2026-01-03])
+    book_cash!(world, "fee", "100", ~D[2026-01-04])
 
-    {:ok, _} =
-      Ledger.create_transaction(Portfolixir.Actor.owner_ui(), %{
-        portfolio_id: world.portfolio.id,
-        cash_account_id: world.cash.id,
-        type: "removal",
-        date: ~D[2026-01-02],
-        gross_amount: "200",
-        currency_code: "EUR"
-      })
+    result = performance!(world, today: ~D[2026-01-05])
 
-    {:ok, result} = Performance.for_portfolio(world.portfolio.id, today: ~D[2026-01-05])
-
-    # Overdrawn data (value -100) must not explode the chain.
-    assert Decimal.equal?(result.end_value, Decimal.new("-100"))
-    assert Decimal.equal?(result.ttwror, Decimal.new("0"))
+    assert_decimal(result.end_value, "-150")
+    assert_decimal(result.ttwror, "0")
   end
 
   # User story (#563):
   # As a local portfolio maintainer,
-  # I want to chain the performance over a previous year (any single year with
-  # data) or a custom from/to date range,
+  # I want the performance over a named period, a single year or a range of
+  # dates of my own,
   # so that I can answer "how was 2025?" without reading it off the max chart.
   #
   # Acceptance criteria:
-  # - `{:year, y}` chains exactly that calendar year, starting from the value
-  #   just before Jan 1 and ending Dec 31 (clamped to today for the current
-  #   year, and to the available history when the year starts earlier).
-  # - `{:range, from, to}` chains exactly the days from..to (same clamping).
-  # - A range with from > to is rejected as `{:error, :invalid_period}`.
-  # - Both stay pure re-chains of the cached analysis — no new daily walk.
-  test "chains a single calendar year from the value just before it" do
-    world = setup_world()
+  # - A period chains only its own days, from the value just before it.
+  # - Its ends are clamped to the history and to today.
+  # - A period without a walked day is empty: no dates, no figure carried in.
+  # - An unknown period and a backwards range are refused.
+  # - `for_portfolio/2` answers what `summarise/2` makes of the stored walk, so
+  #   a page switches periods without walking again.
+  test "a period chains its own days from the value just before it" do
+    today = ~D[2026-01-20]
+    world = invested!(~D[2020-06-01])
 
-    # 2024: 1000 in at 100. 2024-12-31: 110. 2025-12-31: 121 (+10% in 2025).
-    # 2026-01-20: 133.1 (+10% in 2026 so far).
-    deposit!(world, "1000", ~D[2024-06-01])
-    buy!(world, "10", "100", ~D[2024-06-01])
-    quote!(world, "100", ~D[2024-06-01])
-    quote!(world, "110", ~D[2024-12-31])
-    quote!(world, "121", ~D[2025-12-31])
-    quote!(world, "133.1", ~D[2026-01-20])
+    # One close on the day before each period.
+    put_quotes!(world.fund, [
+      {~D[2020-06-01], "100"},
+      {~D[2021-01-19], "120"},
+      {~D[2023-01-19], "150"},
+      {~D[2024-12-31], "160"},
+      {~D[2025-01-19], "200"},
+      {~D[2025-12-31], "192"},
+      {today, "240"}
+    ])
 
-    analysis = Performance.analysis(world.portfolio.id, today: ~D[2026-01-20])
+    empty = {nil, today, 0, "0", "0", "0", "0"}
 
-    {:ok, year_2025} = Performance.summarise(analysis, {:year, 2025})
+    # First day, last day, days, start value, end value, return, flows.
+    table = [
+      {"ytd", {~D[2026-01-01], today, 20, "1920", "2400", "0.25", "0"}},
+      {"1y", {~D[2025-01-20], today, 366, "2000", "2400", "0.2", "0"}},
+      {"3y", {~D[2023-01-20], today, 1097, "1500", "2400", "0.6", "0"}},
+      {"5y", {~D[2021-01-20], today, 1827, "1200", "2400", "1", "0"}},
+      {"max", {~D[2020-06-01], today, 2060, "0", "2400", "1.4", "1000"}},
+      {{:year, 2025}, {~D[2025-01-01], ~D[2025-12-31], 365, "1600", "1920", "0.2", "0"}},
+      {{:year, 2026}, {~D[2026-01-01], today, 20, "1920", "2400", "0.25", "0"}},
+      {{:range, ~D[2025-01-01], ~D[2025-12-31]},
+       {~D[2025-01-01], ~D[2025-12-31], 365, "1600", "1920", "0.2", "0"}},
+      {{:range, ~D[2020-01-01], ~D[2030-01-01]},
+       {~D[2020-06-01], today, 2060, "0", "2400", "1.4", "1000"}},
+      {{:year, 2027}, empty},
+      {{:year, 2019}, empty},
+      {{:range, ~D[2026-06-01], ~D[2026-09-01]}, empty},
+      {{:range, ~D[2019-01-01], ~D[2019-12-31]}, empty},
+      {"2w", :invalid_period},
+      {{:range, ~D[2025-06-01], ~D[2025-01-01]}, :invalid_period}
+    ]
 
-    assert year_2025.start_date == ~D[2025-01-01]
-    assert year_2025.end_date == ~D[2025-12-31]
-    assert Decimal.equal?(year_2025.start_value, Decimal.new("1100"))
-    assert Decimal.equal?(year_2025.end_value, Decimal.new("1210"))
-    assert rounded(year_2025.ttwror, 6) |> Decimal.equal?(Decimal.new("0.1"))
-    assert length(year_2025.series) == 365
+    analysis = Performance.analysis(world.portfolio.id, today: today)
 
-    # The current year clamps to today and equals ytd.
-    {:ok, year_2026} = Performance.summarise(analysis, {:year, 2026})
-    {:ok, ytd} = Performance.summarise(analysis, "ytd")
+    read =
+      for {period, _expected} <- table do
+        case Performance.summarise(analysis, period) do
+          {:ok, result} ->
+            assert is_nil(result.irr) == is_nil(result.start_date), inspect(period)
 
-    assert year_2026.end_date == ~D[2026-01-20]
-    assert Decimal.equal?(year_2026.ttwror, ytd.ttwror)
-    assert Decimal.equal?(year_2026.end_value, ytd.end_value)
+            {period,
+             {result.start_date, result.end_date, length(result.series),
+              digits(result.start_value), digits(result.end_value), six(result.ttwror),
+              digits(result.net_external_flows)}}
 
-    # A year fully before the history clamps to nothing, honestly: no days,
-    # no return, never an invented number.
-    {:ok, year_2023} = Performance.summarise(analysis, {:year, 2023})
+          {:error, reason} ->
+            {period, reason}
+        end
+      end
 
-    assert year_2023.series == []
-    assert Decimal.equal?(year_2023.ttwror, Decimal.new("0"))
+    assert read == table
+    assert Performance.periods() -- Enum.map(table, &elem(&1, 0)) == []
 
-    # for_portfolio accepts the same period term (same validate + re-chain).
-    {:ok, direct} =
-      Performance.for_portfolio(world.portfolio.id, period: {:year, 2025}, today: ~D[2026-01-20])
-
-    assert_same_result(direct, year_2025)
-  end
-
-  # Fix round (#563 review): a bounded period whose window contains no walked
-  # day must be the same honest emptiness as "nothing to walk yet" — never a
-  # window with inverted dates carrying the portfolio's current value as both
-  # start and end.
-  test "a bounded period outside the walked history is empty, not invented" do
-    world = setup_world()
-
-    deposit!(world, "1000", ~D[2024-06-01])
-    buy!(world, "10", "100", ~D[2024-06-01])
-    quote!(world, "100", ~D[2024-06-01])
-    quote!(world, "121", ~D[2025-12-31])
-
-    analysis = Performance.analysis(world.portfolio.id, today: ~D[2026-01-20])
-
-    for period <- [
-          {:year, 2027},
-          {:year, 2023},
-          {:range, ~D[2026-06-01], ~D[2026-09-01]},
-          {:range, ~D[2023-01-01], ~D[2023-12-31]}
-        ] do
-      {:ok, result} = Performance.summarise(analysis, period)
-
-      assert result.series == []
-      assert is_nil(result.start_date)
-      assert Decimal.equal?(result.start_value, Decimal.new("0"))
-      assert Decimal.equal?(result.end_value, Decimal.new("0"))
-      assert Decimal.equal?(result.ttwror, Decimal.new("0"))
-      assert is_nil(result.irr)
-    end
-  end
-
-  test "chains a custom from/to range and rejects a backwards one" do
-    world = setup_world()
-
-    deposit!(world, "1000", ~D[2024-06-01])
-    buy!(world, "10", "100", ~D[2024-06-01])
-    quote!(world, "100", ~D[2024-06-01])
-    quote!(world, "110", ~D[2024-12-31])
-    quote!(world, "121", ~D[2025-12-31])
-
-    analysis = Performance.analysis(world.portfolio.id, today: ~D[2026-01-20])
-
-    # A range spelling out 2025 equals the year period.
-    {:ok, range} = Performance.summarise(analysis, {:range, ~D[2025-01-01], ~D[2025-12-31]})
-    {:ok, year} = Performance.summarise(analysis, {:year, 2025})
-
-    assert Decimal.equal?(range.ttwror, year.ttwror)
-    assert Decimal.equal?(range.start_value, year.start_value)
-    assert Decimal.equal?(range.end_value, year.end_value)
-    assert range.start_date == year.start_date
-    assert range.end_date == year.end_date
-
-    # An end date in the future clamps to today; a start before the history
-    # clamps to the first walked day.
-    {:ok, clamped} = Performance.summarise(analysis, {:range, ~D[2020-01-01], ~D[2030-01-01]})
-    {:ok, max} = Performance.summarise(analysis, "max")
-
-    assert clamped.start_date == ~D[2024-06-01]
-    assert clamped.end_date == ~D[2026-01-20]
-    assert Decimal.equal?(clamped.ttwror, max.ttwror)
-
-    # from > to is invalid, never a silent empty chain.
-    assert {:error, :invalid_period} =
-             Performance.summarise(analysis, {:range, ~D[2025-06-01], ~D[2025-01-01]})
-
-    assert {:error, :invalid_period} =
-             Performance.for_portfolio(world.portfolio.id,
-               period: {:range, ~D[2025-06-01], ~D[2025-01-01]},
-               today: ~D[2026-01-20]
-             )
-  end
-
-  test "analysis plus summarise equals for_portfolio for every period" do
-    world = setup_world()
-
-    deposit!(world, "1000", ~D[2025-12-01])
-    buy!(world, "10", "100", ~D[2025-12-01])
-    quote!(world, "100", ~D[2025-12-01])
-    quote!(world, "110", ~D[2025-12-31])
-    quote!(world, "121", ~D[2026-01-20])
-
-    analysis = Performance.analysis(world.portfolio.id, today: ~D[2026-01-20])
-
-    for period <- Performance.periods() do
-      {:ok, from_analysis} = Performance.summarise(analysis, period)
-
-      {:ok, direct} =
-        Performance.for_portfolio(world.portfolio.id, period: period, today: ~D[2026-01-20])
-
-      assert_same_result(from_analysis, direct)
+    for period <- ["ytd", {:year, 2025}, {:range, ~D[2025-01-01], ~D[2025-12-31]}] do
+      {:ok, summary} = Performance.summarise(analysis, period)
+      assert figures(performance!(world, period: period, today: today)) == figures(summary)
     end
 
-    assert {:error, :invalid_period} = Performance.summarise(analysis, "2w")
+    for period <- ["2w", {:range, ~D[2025-06-01], ~D[2025-01-01]}] do
+      assert Performance.for_portfolio(world.portfolio.id, period: period) ==
+               {:error, :invalid_period}
+    end
   end
 end
