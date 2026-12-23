@@ -7,25 +7,23 @@ defmodule Portfolixir.News.LabelsTest do
   # story. Synthetic names and hosts only, no socket.
   use Portfolixir.DataCase, async: true
 
-  import Ecto.Query, only: [from: 2]
-  import Portfolixir.NewsFixtures, only: [category!: 0, feed!: 1, security!: 0, security!: 1]
+  import Portfolixir.NewsFixtures
 
   alias Portfolixir.Actor
+  alias Portfolixir.Classifications
   alias Portfolixir.Derived.BlastRadius
   alias Portfolixir.Journal
   alias Portfolixir.Knowledge
   alias Portfolixir.News
   alias Portfolixir.News.Cluster
-  alias Portfolixir.News.Ingest
   alias Portfolixir.News.Label
-  alias Portfolixir.News.Parser.Item, as: Parsed
   alias Portfolixir.News.Retention
-  alias Portfolixir.NewsFixtures
   alias Portfolixir.Repo
 
   @labeller Actor.api_token_rw("labeller")
 
-  defp story!(security \\ security!()), do: NewsFixtures.story!(security)
+  # One past the largest id the database can hold.
+  @past_bigint 9_223_372_036_854_775_808
 
   defp label(story, attrs \\ %{}) do
     Map.merge(
@@ -42,32 +40,57 @@ defmodule Portfolixir.News.LabelsTest do
     )
   end
 
-  defp thesis!(security, condition) do
-    {:ok, note} =
-      Knowledge.append_note(Actor.owner_ui(), %{
-        security_id: security.id,
-        author: :operator,
-        kind: :thesis,
-        body: "Synthetic thesis",
-        source_quality: :primary,
-        as_of: Date.utc_today(),
-        invalidation_condition: condition
-      })
+  # What a put of `attrs` is refused with, by field; `:created` and so on for
+  # one that is not.
+  defp refusal(attrs) do
+    case News.put_label(@labeller, attrs) do
+      {:error, %Ecto.Changeset{} = changeset} -> changeset |> errors_on() |> by_name()
+      {:error, errors} -> errors
+      {:ok, written, _label} -> written
+    end
+  end
 
-    note
+  defp by_name(errors), do: Map.new(errors, fn {field, messages} -> {"#{field}", messages} end)
+
+  defp refused_fields(attrs) do
+    with %{} = errors <- refusal(attrs), do: Map.keys(errors)
   end
 
   defp entries, do: Journal.list_entries(resource_type: "news_label", limit: 50)
 
-  defp actor! do
-    Repo.query!("SELECT set_config('portfolixir.journal_actor', 'synthetic-schema-test', true)")
+  defp assert_nothing_written do
+    assert Repo.aggregate(Label, :count) == 0
+    assert entries() == []
+  end
+
+  # A new story bound to a category, not to a security.
+  defp theme_story!(category),
+    do: story!(nil, feed: feed!(%{class: "thematic", category_id: category.id}))
+
+  defp note!(security, attrs) do
+    {:ok, note} =
+      Knowledge.append_note(
+        Actor.owner_ui(),
+        Map.merge(
+          %{
+            security_id: security.id,
+            author: :operator,
+            body: "Synthetic entry",
+            source_quality: :primary,
+            as_of: Date.utc_today()
+          },
+          attrs
+        )
+      )
+
+    note
   end
 
   defp raw_insert(row) do
     columns = Map.keys(row)
     placeholders = Enum.map_join(1..length(columns), ", ", &"$#{&1}")
     sql = "INSERT INTO news_labels (#{Enum.join(columns, ", ")}) VALUES (#{placeholders})"
-    actor!()
+    Repo.query!("SELECT set_config('portfolixir.journal_actor', 'synthetic-schema-test', true)")
 
     case Repo.query(sql, Enum.map(columns, &Map.fetch!(row, &1)), mode: :savepoint) do
       {:ok, _result} ->
@@ -99,7 +122,7 @@ defmodule Portfolixir.News.LabelsTest do
     # - A row inside every rule is stored, its confidence a numeric, never a
     #   float.
     test "every rule of the row is refused by the database" do
-      story = story!()
+      story = story!(security!())
       now = NaiveDateTime.utc_now()
 
       row = %{
@@ -115,43 +138,30 @@ defmodule Portfolixir.News.LabelsTest do
         updated_at: now
       }
 
-      assert raw_insert(%{row | event_type: "rumour"}) == "news_labels_event_type_check"
-      assert raw_insert(%{row | materiality: 4}) == "news_labels_materiality_check"
-      assert raw_insert(%{row | materiality: -1}) == "news_labels_materiality_check"
-      assert raw_insert(%{row | tone: 2}) == "news_labels_tone_check"
-      assert raw_insert(%{row | tone: -2}) == "news_labels_tone_check"
-
-      assert raw_insert(%{row | confidence: Decimal.new("1.0001")}) ==
-               "news_labels_confidence_check"
-
-      assert raw_insert(%{row | confidence: Decimal.new("-0.1")}) ==
-               "news_labels_confidence_check"
-
-      assert raw_insert(%{row | confidence: Decimal.new("0.12345")}) ==
-               "news_labels_confidence_check"
-
-      assert raw_insert(%{row | machine_generated: false}) ==
-               "news_labels_machine_generated_check"
-
-      assert raw_insert(%{row | model: "two words"}) == "news_labels_model_check"
-
-      assert raw_insert(%{row | model: String.duplicate("m", 65)}) ==
-               :string_data_right_truncation
-
-      assert raw_insert(%{row | model: "m\u200B"}) == "news_labels_model_check"
-      assert raw_insert(%{row | prompt_version: ""}) == "news_labels_prompt_version_check"
-      assert raw_insert(Map.put(row, :clause_idx, 1)) == "news_labels_clause_check"
-
       note = thesis!(security!("Clause Holder AG"), "Margin falls")
 
-      assert raw_insert(Map.merge(row, %{thesis_note_id: note.id, clause_idx: 0})) ==
-               "news_labels_clause_check"
-
-      assert raw_insert(Map.put(row, :thesis_note_id, note.id + 1_000_000)) ==
-               "news_labels_thesis_note_id_fkey"
-
-      assert raw_insert(%{row | updated_at: NaiveDateTime.add(now, -1)}) ==
-               "news_labels_updated_at_check"
+      for {changes, refused} <- [
+            {%{cluster_id: 0}, "news_labels_cluster_id_check"},
+            {%{event_type: "rumour"}, "news_labels_event_type_check"},
+            {%{materiality: 4}, "news_labels_materiality_check"},
+            {%{materiality: -1}, "news_labels_materiality_check"},
+            {%{tone: 2}, "news_labels_tone_check"},
+            {%{tone: -2}, "news_labels_tone_check"},
+            {%{confidence: Decimal.new("1.0001")}, "news_labels_confidence_check"},
+            {%{confidence: Decimal.new("-0.1")}, "news_labels_confidence_check"},
+            {%{confidence: Decimal.new("0.12345")}, "news_labels_confidence_check"},
+            {%{machine_generated: false}, "news_labels_machine_generated_check"},
+            {%{model: "two words"}, "news_labels_model_check"},
+            {%{model: "m\u200B"}, "news_labels_model_check"},
+            {%{model: String.duplicate("m", 65)}, :string_data_right_truncation},
+            {%{prompt_version: ""}, "news_labels_prompt_version_check"},
+            {%{suggested_security_id: 0}, "news_labels_suggested_security_id_check"},
+            {%{clause_idx: 1}, "news_labels_clause_check"},
+            {%{thesis_note_id: note.id, clause_idx: 0}, "news_labels_clause_check"},
+            {%{thesis_note_id: note.id + 1_000_000}, "news_labels_thesis_note_id_fkey"},
+            {%{updated_at: NaiveDateTime.add(now, -1)}, "news_labels_updated_at_check"}
+          ],
+          do: assert({changes, raw_insert(Map.merge(row, changes))} == {changes, refused})
 
       assert raw_insert(row) == :inserted
       assert raw_insert(%{row | event_type: "noise"}) == "news_labels_cluster_model_version_index"
@@ -274,112 +284,139 @@ defmodule Portfolixir.News.LabelsTest do
     # security, a tier, a status, a note or a time through a label.
     #
     # Acceptance criteria:
-    # - A key outside §7's fields (security_id, tier, status, notes,
-    #   created_at, id) is refused naming it, nothing written or journaled.
-    # - A value of the wrong JSON type is refused naming its field: an
-    #   integer field given a string, a float or an object; a text field a
-    #   number or a list; confidence a number ("must be a decimal string").
-    # - machine_generated false is refused; true or absent is the same label.
-    test "refuses every key outside the schema and every wrong type, by name" do
-      story = story!()
+    # - A key outside §7's fields is refused under the key as it was sent, a
+    #   key that only looks like a field included: another case, a letter of
+    #   another script, a fullwidth form, an invisible or a combining
+    #   character, a name of JavaScript's prototype.
+    # - A value of the wrong JSON type is refused naming its field and the
+    #   type it takes: every field refuses an object and a list, an integer
+    #   field a string, a float and a boolean, a text field a number and a
+    #   boolean, confidence every JSON number, machine_generated a string and
+    #   a number.
+    # - Nothing is written or journaled.
+    test "a key that is not a label's field is refused as it was sent" do
+      keys =
+        ~w(security_id tier status notes events feeds assignment created_at updated_at id label) ++
+          ~w(Cluster_id CLUSTER_ID __proto__ constructor) ++
+          ["m\u0430teriality", "\uFF54one", "tone\u200B", "tone\u0301"]
 
-      for key <- ~w(security_id tier status notes created_at updated_at id label) do
-        assert {:error, %{^key => [message]}} =
-                 News.put_label(@labeller, label(story, %{key => 1}))
+      errors = story!(security!()) |> label(Map.new(keys, &{&1, 1})) |> refusal()
 
-        assert message =~ "is unknown"
-      end
-
-      for {key, value} <- [
-            {"cluster_id", "#{story.id}"},
-            {"materiality", "2"},
-            {"materiality", 2.0},
-            {"tone", %{"value" => 1}},
-            {"clause_idx", [1]},
-            {"model", 7},
-            {"prompt_version", ["v1"]},
-            {"event_type", %{"code" => "earnings"}},
-            {"machine_generated", "true"},
-            {"suggested_security_id", "12"}
-          ] do
-        assert {:error, %{^key => [_message]}} =
-                 News.put_label(@labeller, label(story, %{key => value})),
-               "#{key}: #{inspect(value)}"
-      end
-
-      assert {:error, %{"confidence" => ["must be a decimal string"]}} =
-               News.put_label(@labeller, label(story, %{"confidence" => 0.85}))
-
-      assert {:error, %Ecto.Changeset{} = changeset} =
-               News.put_label(@labeller, label(story, %{"machine_generated" => false}))
-
-      assert %{machine_generated: [_always]} = errors_on(changeset)
-
-      assert Repo.aggregate(Label, :count) == 0
-      assert entries() == []
-
-      assert {:ok, :created, _label} =
-               News.put_label(@labeller, label(story, %{"machine_generated" => true}))
+      assert Enum.sort(Map.keys(errors)) == Enum.sort(keys)
+      for {key, [message]} <- errors, do: assert(message =~ "is unknown", key)
+      assert_nothing_written()
     end
 
-    # User story (ADR-0056 §7; ADR-0054 §4):
+    test "a value of the wrong JSON type is refused, naming its field and the type" do
+      story = story!(security!())
+
+      types = [
+        {~w(cluster_id materiality tone thesis_note_id clause_idx suggested_security_id),
+         "must be an integer", ["1", "+1", 1.0, 2.5, true]},
+        {~w(model prompt_version event_type), "must be a string", [7, 1.5, true]},
+        {~w(confidence), "must be a decimal string", [0.85, 1, 0, true]},
+        {~w(machine_generated), "must be true or false", ["true", 1]}
+      ]
+
+      assert types |> Enum.flat_map(&elem(&1, 0)) |> Enum.sort() == Enum.sort(Label.fields())
+
+      for {fields, message, values} <- types,
+          field <- fields,
+          value <- values ++ [%{"nested" => %{"security_id" => 1}}, [1, 2]] do
+        assert {field, value, refusal(label(story, %{field => value}))} ==
+                 {field, value, %{field => [message]}}
+      end
+
+      assert_nothing_written()
+    end
+
+    # User story (ADR-0056 §7; ADR-0054 §4; ADR-0003):
     # As the operator reading a label,
-    # I want its values held to §7's ranges and its identifiers to visible,
-    # bounded text,
-    # so that a label is always one of the shapes the record names and a
-    # model name cannot hide a character I cannot see.
+    # I want its values held to §7's ranges, its identifiers to visible,
+    # bounded text and its confidence to a plain decimal,
+    # so that a label is always one of the shapes the record names, a model
+    # name cannot hide a character I cannot see, and no spelling a parser is
+    # lenient about becomes a stored confidence.
     #
     # Acceptance criteria:
-    # - materiality 4 or -1, tone 2, an event type outside the nine, a
-    #   confidence above 1, below 0, with five places or not a plain decimal
-    #   are refused naming the field.
-    # - A model or prompt version with an invisible character is refused
-    #   naming the character; one of 65 characters, with a space, or empty
-    #   is refused naming the field.
-    # - The required fields are named when missing.
-    test "refuses values outside §7's ranges and identifiers that hide text" do
-      story = story!()
+    # - A value outside its field's range or set is refused naming the field,
+    #   an id past what the database can hold before any read;
+    #   machine_generated is always true.
+    # - A model or prompt version that is empty, longer than 64 characters or
+    #   holds a space or a line break is refused naming the field; one with an
+    #   invisible character naming its code point.
+    # - A field a label needs is named when it is missing.
+    # - Confidence is ASCII digits with at most one point between them, from 0
+    #   to 1, at most four places and 32 bytes; what counts is the value, not
+    #   the spelling.
+    test "a value outside its field's range is refused, naming the field" do
+      story = story!(security!())
 
-      for {key, value} <- [
-            {"materiality", 4},
-            {"materiality", -1},
-            {"tone", 2},
-            {"tone", -2},
-            {"event_type", "rumour"},
-            {"event_type", "Earnings"},
-            {"confidence", "1.0001"},
-            {"confidence", "-0.1"},
-            {"confidence", "0.12345"},
-            {"confidence", "1e-1"},
-            {"confidence", " 0.5"},
-            {"confidence", "NaN"},
-            {"model", String.duplicate("m", 65)},
-            {"model", "two words"},
-            {"model", ""},
-            {"prompt_version", "v1\n"}
+      for {field, values} <- [
+            {"cluster_id", [0, -1, @past_bigint]},
+            {"materiality", [4, -1]},
+            {"tone", [2, -2]},
+            {"event_type", ["rumour", "Earnings", "EARNINGS", "Elixir.Portfolixir.Repo", ""]},
+            {"thesis_note_id", [0, @past_bigint]},
+            {"suggested_security_id", [0, @past_bigint]},
+            {"machine_generated", [false]},
+            {"model", ["", "two words", "-m", String.duplicate("m", 65)]},
+            {"prompt_version", ["", "v1\n", String.duplicate("v", 100_000)]}
+          ],
+          value <- values,
+          do:
+            assert(
+              {field, value, refused_fields(label(story, %{field => value}))} ==
+                {field, value, [field]}
+            )
+
+      for {field, value, code_point} <- [
+            {"model", "model\u200B", "U+200B"},
+            {"model", "model" <> <<0xE0041::utf8>>, "U+E0041"},
+            {"prompt_version", "v1\u202E", "U+202E"},
+            {"prompt_version", "v\u00AD1", "U+00AD"}
           ] do
-        assert {:error, %Ecto.Changeset{} = changeset} =
-                 News.put_label(@labeller, label(story, %{key => value})),
-               "#{key}: #{inspect(value)}"
-
-        assert Map.has_key?(errors_on(changeset), String.to_existing_atom(key)),
-               "#{key}: #{inspect(value)} → #{inspect(errors_on(changeset))}"
+        assert %{^field => [message]} = refusal(label(story, %{field => value}))
+        assert message =~ "invisible characters" and message =~ code_point
       end
 
-      for {key, hidden} <- [{"model", "model\u200B"}, {"prompt_version", "v1\u202E"}] do
-        assert {:error, changeset} = News.put_label(@labeller, label(story, %{key => hidden}))
-        [message | _] = errors_on(changeset)[String.to_existing_atom(key)]
-        assert message =~ "invisible characters"
-        assert message =~ "U+"
+      assert Enum.sort(refused_fields(%{})) ==
+               ~w(cluster_id confidence event_type materiality model prompt_version tone)
+
+      assert_nothing_written()
+
+      assert refusal(label(story, %{"machine_generated" => true})) == :created
+    end
+
+    test "confidence is a plain decimal from 0 to 1, read as its value" do
+      story = story!(security!())
+
+      for spelling <-
+            ["1.0001", "-0.1", "0.12345", "2", "", " 0.5", "0.5 ", "\t0.5", "0.5\n"] ++
+              ["+0.5", ".5", "5.", "1.", "0,5", "1e-1", "0.5e0", "0x1", "0b1", "1_0"] ++
+              ["NaN", "Infinity", "\uFF11", "\uFF10.\uFF15", "\u0660.\u0665", "0.9999\u200B"] ++
+              [String.duplicate("0", 33)],
+          do:
+            assert(
+              {spelling, refused_fields(label(story, %{"confidence" => spelling}))} ==
+                {spelling, ["confidence"]}
+            )
+
+      assert_nothing_written()
+
+      for {spelling, value} <- [
+            {"0", "0"},
+            {"1", "1"},
+            {"0.1234", "0.1234"},
+            {"00.5", "0.5"},
+            {"0.50000", "0.5"},
+            {String.duplicate("0", 32), "0"}
+          ] do
+        {:ok, _written, label} =
+          News.put_label(@labeller, label(story, %{"confidence" => spelling}))
+
+        assert {spelling, Decimal.to_string(label.confidence)} == {spelling, value}
       end
-
-      assert {:error, changeset} =
-               News.put_label(@labeller, Map.drop(label(story), ["event_type", "confidence"]))
-
-      assert %{event_type: ["can't be blank"], confidence: ["can't be blank"]} =
-               errors_on(changeset)
-
-      assert Repo.aggregate(Label, :count) == 0
     end
 
     # User story (ADR-0056 §7: a label is about one story and names only
@@ -391,89 +428,110 @@ defmodule Portfolixir.News.LabelsTest do
     # so that a label never points at something it cannot be about.
     #
     # Acceptance criteria:
-    # - A cluster_id that names no story: refused naming cluster_id.
-    # - A suggested_security_id that names no security: refused naming it.
+    # - A cluster_id that names no story, a suggested_security_id that names
+    #   no security: refused naming the field.
     # - A thesis_note_id that names no note, another security's thesis, or a
     #   note of the story's security that is not a thesis: refused naming
     #   thesis_note_id; a category's story names no thesis.
-    # - A clause_idx without a thesis note, or past the thesis's clauses
+    # - A clause_idx without a thesis note, or outside the thesis's clauses
     #   (line breaks and semicolons split them): refused naming clause_idx;
     #   the last clause is accepted.
     test "refuses a story, a security, a note or a clause that is not there" do
       security = security!()
       story = story!(security)
+      theme = theme_story!(category!())
       other = security!("Harbourline Freight AG")
       note = thesis!(security, "Margin falls below 20 %;\nThe CEO leaves; ")
-      other_note = thesis!(other, "Order book shrinks")
+      evidence = note!(security, %{kind: :evidence})
 
-      {:ok, evidence} =
-        Knowledge.append_note(Actor.owner_ui(), %{
-          security_id: security.id,
-          author: :operator,
-          kind: :evidence,
-          body: "Synthetic evidence",
-          source_quality: :primary,
-          as_of: Date.utc_today()
-        })
+      for {name, story, attrs, field} <- [
+            {"no story", story, %{"cluster_id" => story.id + 1_000_000}, "cluster_id"},
+            {"no security", story, %{"suggested_security_id" => other.id + 1_000_000},
+             "suggested_security_id"},
+            {"no note", story, %{"thesis_note_id" => note.id + 1_000_000}, "thesis_note_id"},
+            {"another security's thesis", story,
+             %{"thesis_note_id" => thesis!(other, "Order book shrinks").id}, "thesis_note_id"},
+            {"not a thesis", story, %{"thesis_note_id" => evidence.id}, "thesis_note_id"},
+            {"a category's story", theme, %{"thesis_note_id" => note.id}, "thesis_note_id"},
+            {"a clause of no thesis", story, %{"clause_idx" => 1}, "clause_idx"},
+            {"before the first clause", story, %{"thesis_note_id" => note.id, "clause_idx" => 0},
+             "clause_idx"},
+            {"past the last clause", story, %{"thesis_note_id" => note.id, "clause_idx" => 3},
+             "clause_idx"}
+          ],
+          do: assert({name, refused_fields(label(story, attrs))} == {name, [field]})
 
-      missing = story.id + 1_000_000
+      assert_nothing_written()
 
-      assert {:error, %{cluster_id: [_]}} =
-               errors_of(News.put_label(@labeller, label(story, %{"cluster_id" => missing})))
-
-      assert {:error, %{suggested_security_id: [_]}} =
-               errors_of(
-                 News.put_label(
-                   @labeller,
-                   label(story, %{"suggested_security_id" => other.id + 1_000_000})
-                 )
-               )
-
-      for note_id <- [note.id + 1_000_000, other_note.id, evidence.id] do
-        assert {:error, %{thesis_note_id: [_]}} =
-                 errors_of(
-                   News.put_label(@labeller, label(story, %{"thesis_note_id" => note_id}))
-                 ),
-               "thesis_note_id #{note_id}"
-      end
-
-      assert {:error, %{clause_idx: [_]}} =
-               errors_of(News.put_label(@labeller, label(story, %{"clause_idx" => 1})))
-
-      assert {:error, %{clause_idx: [_]}} =
-               errors_of(
-                 News.put_label(
-                   @labeller,
-                   label(story, %{"thesis_note_id" => note.id, "clause_idx" => 3})
-                 )
-               )
-
-      category_story = category_story!()
-
-      assert {:error, %{thesis_note_id: [_]}} =
-               errors_of(
-                 News.put_label(
-                   @labeller,
-                   label(category_story, %{"thesis_note_id" => note.id})
-                 )
-               )
-
-      assert Repo.aggregate(Label, :count) == 0
-      assert entries() == []
-
-      assert {:ok, :created, label} =
-               News.put_label(
-                 @labeller,
-                 label(story, %{
-                   "thesis_note_id" => note.id,
-                   "clause_idx" => 2,
-                   "materiality" => 3
-                 })
-               )
-
+      last = %{"thesis_note_id" => note.id, "clause_idx" => 2, "materiality" => 3}
+      assert {:ok, :created, label} = News.put_label(@labeller, label(story, last))
       assert {label.thesis_note_id, label.clause_idx} == {note.id, 2}
-      assert {:ok, :created, _} = News.put_label(@labeller, label(category_story))
+      assert refusal(label(theme)) == :created
     end
+
+    # User story (ADR-0056 §7: news.unlabeled offers "the active thesis's
+    # invalidation_condition split into numbered clauses, with the note id"):
+    # As the operator,
+    # I want a label's thesis_note_id held to the thesis news.unlabeled
+    # offers, the security's current, intact one,
+    # so that a label never says a story touches clause 3 of a condition that
+    # a newer thesis replaced or a retraction withdrew.
+    #
+    # Acceptance criteria:
+    # - With thesis A (three clauses) superseded by thesis B (one clause), the
+    #   labeller's read offers B; a label naming A's clause 3 is refused
+    #   naming thesis_note_id.
+    # - With the current thesis retracted, the read offers none; a label
+    #   naming it is refused naming thesis_note_id.
+    test "a label names only the thesis the labeller's read offers" do
+      superseded = security!()
+      old = thesis!(superseded, "Margin falls; the CEO leaves; the order book shrinks")
+      new = thesis!(superseded, "Cash runs out", supersedes_id: old.id)
+
+      retracted = security!("Harbourline Freight AG")
+      withdrawn = thesis!(retracted, "Order book shrinks")
+      note!(retracted, %{kind: :retraction, supersedes_id: withdrawn.id})
+
+      of_old = %{"thesis_note_id" => old.id, "clause_idx" => 3}
+      of_withdrawn = %{"thesis_note_id" => withdrawn.id, "clause_idx" => 1}
+
+      assert refused_fields(label(story!(superseded), of_old)) == ["thesis_note_id"]
+      assert refused_fields(label(story!(retracted), of_withdrawn)) == ["thesis_note_id"]
+      assert [%{note_id: offered}] = News.unlabeled("v1", 10).theses
+      assert offered == new.id
+    end
+  end
+
+  # User story (ADR-0056 §9: "short names of at most 20 characters"; the
+  # amendment of 2026-11-08, C5):
+  # As the operator whose labeller pays for every token it reads,
+  # I want every name news.unlabeled answers, the universe's and the
+  # categories', cut at 20 characters as the companion counts them,
+  # so that a name built of combining marks cannot make one entry cost ten
+  # times its share of the budget.
+  #
+  # Acceptance criteria:
+  # - A security and a category, each named with one letter and 254 combining
+  #   marks (one grapheme, 255 code points), are answered with a name of at
+  #   most 20 code points that begins as theirs does.
+  test "the labeller's read cuts a security's and a category's name at 20 characters" do
+    security = security!("A" <> String.duplicate("\u0301", 254))
+
+    {:ok, category} =
+      Classifications.update_category(Actor.owner_ui(), category!(), %{
+        name: "W" <> String.duplicate("\u0302", 254)
+      })
+
+    story!(security)
+    theme_story!(category)
+
+    assert %{universe: [%{name: "A\u0301" <> _ = of_security}], categories: [named]} =
+             News.unlabeled("v1", 10)
+
+    assert %{name: "W\u0302" <> _ = of_category} = named
+
+    for name <- [of_security, of_category],
+        do: assert(name |> String.codepoints() |> length() <= 20, name)
   end
 
   describe "a label outlives its story (§12)" do
@@ -488,18 +546,8 @@ defmodule Portfolixir.News.LabelsTest do
     # - A labelled story whose item expires is deleted by retention; the
     #   label stays, naming the story's id.
     test "retention deletes the story and keeps its label" do
-      security = security!()
-      feed = feed!(%{class: "issuer", security_id: security.id})
       at = DateTime.utc_now()
-
-      {:ok, %{stored: 1}} =
-        Ingest.ingest(
-          feed,
-          [%Parsed{title: "Northwind Harbour release", link: "https://ir.example.com/r"}],
-          at
-        )
-
-      [story] = Repo.all(Cluster)
+      story = story!(security!(), at: at)
       assert {:ok, :created, label} = News.put_label(@labeller, label(story))
 
       assert {:ok, %{stories_deleted: 1}} = Retention.run(DateTime.add(at, 91 * 86_400))
@@ -520,21 +568,4 @@ defmodule Portfolixir.News.LabelsTest do
     assert BlastRadius.for_write("news_label", %Label{}) == []
     assert BlastRadius.securities_for_write("news_label", %Label{}) == []
   end
-
-  defp category_story! do
-    category = category!()
-    feed = feed!(%{class: "thematic", category_id: category.id})
-
-    {:ok, %{stored: 1}} =
-      Ingest.ingest(
-        feed,
-        [%Parsed{title: "Water utilities face new rules", link: "https://wire.example.com/w"}],
-        DateTime.utc_now()
-      )
-
-    Repo.one!(from(c in Cluster, where: c.category_id == ^category.id))
-  end
-
-  defp errors_of({:error, %Ecto.Changeset{} = changeset}), do: {:error, errors_on(changeset)}
-  defp errors_of(other), do: other
 end

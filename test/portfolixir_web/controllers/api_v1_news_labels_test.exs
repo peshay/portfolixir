@@ -1,26 +1,25 @@
 defmodule PortfolixirWeb.ApiV1NewsLabelsTest do
-  # ADR-0056 §7 and §14 item 6 (Sprint 28, N1; plan D-1 criterion 2): the
-  # label write over the API, attacked first. A label is written by a
-  # script driven by an outside model, so this file reads every request as a
-  # labeller that wants to write more than a label: a field outside §7, a
-  # value of the wrong type or size, a story, security or note that is not
-  # there, a character nobody can see. Each case answers 422 naming the
-  # field and writes nothing. Synthetic names and hosts only, no socket.
+  # ADR-0056 §7 and §14 item 6: the label write over the API and the
+  # labeller's one read. A label is written by a script driven by an outside
+  # model, so this file reads every request as a labeller that wants to write
+  # more than a label. Which value a field takes and what a label may name is
+  # labels_test's; the read's budget is api_v1_news_budget_test's. Synthetic
+  # names and hosts only, no socket.
+  #
+  # Sync: a label is journaled under its token's name, and the tokens' names
+  # are the application's configuration.
   use PortfolixirWeb.ConnCase
 
-  import Portfolixir.NewsFixtures,
-    only: [category!: 0, feed!: 1, security!: 0, security!: 1, story!: 1]
+  import Portfolixir.DatabaseProbe, only: [fingerprint: 0]
+  import Portfolixir.NewsFixtures
+  import Portfolixir.PPExport, only: [isin: 2]
+  import PortfolixirWeb.ConnCase, only: [api_conn: 2]
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
-  alias Portfolixir.Catalog.Isin
   alias Portfolixir.Journal
-  alias Portfolixir.Knowledge
-  alias Portfolixir.News.Ingest
   alias Portfolixir.News.Label
-  alias Portfolixir.News.Parser.Item, as: Parsed
   alias Portfolixir.Repo
-  alias Portfolixir.WorldFixtures
 
   @labeller_token String.duplicate("l", 40)
   @agent_token String.duplicate("a", 40)
@@ -35,23 +34,19 @@ defmodule PortfolixirWeb.ApiV1NewsLabelsTest do
 
     on_exit(fn -> Application.put_env(:portfolixir, :api_tokens, previous) end)
 
-    conn =
-      conn
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("content-type", "application/json")
-
     security = security!()
-
-    %{conn: conn, security: security, story: story!(security)}
+    %{conn: api_conn(conn, @labeller_token), security: security, story: story!(security)}
   end
 
-  defp as(conn, token), do: put_req_header(conn, "authorization", "Bearer " <> token)
+  # A put of `body`: JSON text, or a map to write as JSON.
+  defp put_body(conn, body, query \\ "")
 
-  defp put_body(conn, body, token \\ @labeller_token),
-    do: conn |> as(token) |> put("/api/v1/news/labels", Jason.encode!(body))
+  defp put_body(conn, body, query) when is_binary(body),
+    do: put(conn, "/api/v1/news/labels" <> query, body)
 
-  defp put_label(conn, label, token \\ @labeller_token),
-    do: put_body(conn, %{label: label}, token)
+  defp put_body(conn, body, query), do: put_body(conn, Jason.encode!(body), query)
+
+  defp put_label(conn, label), do: put_body(conn, %{label: label})
 
   defp label(story, attrs \\ %{}) do
     Map.merge(
@@ -70,6 +65,7 @@ defmodule PortfolixirWeb.ApiV1NewsLabelsTest do
 
   defp entries, do: Journal.list_entries(resource_type: "news_label", limit: 50)
 
+  # The errors a refused put answers with, having written nothing.
   defp refused!(conn) do
     %{"errors" => errors} = json_response(conn, 422)
     assert Repo.aggregate(Label, :count) == 0, "a refused put stored a label"
@@ -77,20 +73,7 @@ defmodule PortfolixirWeb.ApiV1NewsLabelsTest do
     errors
   end
 
-  defp thesis!(security, condition) do
-    {:ok, note} =
-      Knowledge.append_note(Actor.owner_ui(), %{
-        security_id: security.id,
-        author: :operator,
-        kind: :thesis,
-        body: "Synthetic thesis",
-        source_quality: :primary,
-        as_of: Date.utc_today(),
-        invalidation_condition: condition
-      })
-
-    note
-  end
+  defp refused_keys!(conn), do: conn |> refused!() |> Map.keys()
 
   # User story (ADR-0056 §7, §14 item 6):
   # As the operator whose labeller is a script an outside model drives,
@@ -152,7 +135,8 @@ defmodule PortfolixirWeb.ApiV1NewsLabelsTest do
       end
 
       conn
-      |> put_label(label(story, %{"model" => "synthetic-model-2"}), @agent_token)
+      |> api_conn(@agent_token)
+      |> put_label(label(story, %{"model" => "synthetic-model-2"}))
       |> json_response(201)
 
       assert [by_agent | _] = entries()
@@ -161,369 +145,235 @@ defmodule PortfolixirWeb.ApiV1NewsLabelsTest do
     end
   end
 
-  # User story (ADR-0056 §7, plan D-1 criterion 2: a label can change
-  # nothing but a label):
-  # As the operator,
-  # I want a label put that names any field outside §7 refused whole,
-  # naming each such field, inside or beside the label,
-  # so that a labeller cannot move a story to a security, rate a source,
-  # promote an item, write a note or set a time through its one write.
-  #
-  # Acceptance criteria:
-  # - security_id, tier, status, notes, events, feeds, assignment,
-  #   created_at, updated_at and id inside label: 422 naming each, nothing
-  #   stored or journaled.
-  # - The same keys beside label in the body, or as query parameters:
-  #   422 naming them.
-  # - label that is not an object (a string, a number, a list, null): 422
-  #   naming label.
-  describe "the closed schema (attack cases)" do
-    test "a field outside §7 is refused, naming it, inside or beside the label", %{
+  describe "the closed schema of the write" do
+    # User story (ADR-0056 §7, plan D-1 criterion 2: a label can change
+    # nothing but a label):
+    # As the operator,
+    # I want a label put that names any field outside §7 refused whole,
+    # naming each such field, inside or beside the label or in the query,
+    # so that a labeller cannot move a story to a security, rate a source,
+    # promote an item, write a note or set a time through its one write.
+    #
+    # Acceptance criteria:
+    # - Keys outside §7 inside the label: 422 naming each as it was sent, one
+    #   that only looks like a field included.
+    # - A key beside the label in the body or in the query, and a label in
+    #   the query beside the body's: 422 naming it, never dropped.
+    # - A label that is no object, or missing: 422 naming label.
+    # - Nothing is stored or journaled.
+    test "a field outside it is refused, naming it, wherever it is sent", %{
       conn: conn,
-      story: story,
-      security: security
+      story: story
     } do
       outside =
-        ~w(security_id tier status notes events feeds assignment created_at updated_at id)
+        ~w(security_id tier status notes events feeds assignment created_at) ++
+          ["id", "CLUSTER_ID", "tone\u200B"]
 
-      for key <- outside do
-        errors = conn |> put_label(label(story, %{key => security.id})) |> refused!()
-        assert Map.keys(errors) == [key], key
-        assert hd(errors[key]) =~ "is unknown", key
-      end
+      body = %{label: label(story)}
 
-      errors =
-        conn
-        |> put_label(label(story, Map.new(outside, &{&1, "x"})))
-        |> refused!()
-
-      assert Enum.sort(Map.keys(errors)) == Enum.sort(outside)
-
-      errors = conn |> put_body(%{label: label(story), security_id: security.id}) |> refused!()
-      assert Map.keys(errors) == ["security_id"]
-
-      errors =
-        conn
-        |> as(@labeller_token)
-        |> put("/api/v1/news/labels?tier=primary", Jason.encode!(%{label: label(story)}))
-        |> refused!()
-
-      assert Map.keys(errors) == ["tier"]
-
-      for not_an_object <- ["earnings", 42, [label(story)], nil] do
-        errors = conn |> put_body(%{label: not_an_object}) |> refused!()
-        assert Map.has_key?(errors, "label"), inspect(not_an_object)
-      end
-
-      errors = conn |> put_body(%{}) |> refused!()
-      assert Map.has_key?(errors, "label")
+      for {name, body, query, refused} <- [
+            {"inside the label", %{label: label(story, Map.new(outside, &{&1, "x"}))}, "",
+             Enum.sort(outside)},
+            {"beside the label", Map.put(body, :security_id, 1), "", ["security_id"]},
+            {"in the query", body, "?tier=primary", ["tier"]},
+            {"an outside field of a label in the query", body, "?label[security_id]=1",
+             ["label"]},
+            {"a field of a label in the query", body, "?label[tone]=1", ["label"]},
+            {"text for a label in the query", body, "?label=x", ["label"]},
+            {"a text", %{label: "earnings"}, "", ["label"]},
+            {"a number", %{label: 42}, "", ["label"]},
+            {"a list", %{label: [label(story)]}, "", ["label"]},
+            {"null", %{label: nil}, "", ["label"]},
+            {"no label", %{}, "", ["label"]}
+          ],
+          do: assert({name, conn |> put_body(body, query) |> refused_keys!()} == {name, refused})
     end
 
-    # User story (the security lens: a nested object, a wrong type):
+    # User story (ADR-0056 §7; ADR-0003: decimals are strings in the API):
     # As the operator,
-    # I want every field of a label held to its one JSON type,
-    # so that a nested object, a list or a number where text belongs never
-    # reaches the cast, and an integer is never read from a string.
+    # I want a value the label's schema does not take answered with 422
+    # naming its field and what is wrong with it,
+    # so that a labeller's script learns what to correct.
     #
     # Acceptance criteria:
-    # - A nested object or a list in any field: 422 naming the field.
-    # - An integer field given a string, a float or a boolean; a text field
-    #   given a number or a boolean; machine_generated given a string: 422
-    #   naming the field.
-    test "a nested object or a wrong type in any field is refused, naming it", %{
+    # - One value each that the type check, the ranges, the text rule and the
+    #   records a label names refuse: 422 with the field and its message.
+    test "a value it does not take answers 422, naming the field and the reason", %{
       conn: conn,
       story: story
     } do
-      cases =
-        for key <- Label.fields(),
-            bad <- [%{"nested" => %{"security_id" => 1}}, [1, 2]],
-            do: {key, bad}
-
-      cases =
-        cases ++
-          [
-            {"cluster_id", to_string(story.id)},
-            {"cluster_id", story.id + 0.0},
-            {"materiality", "2"},
-            {"materiality", 2.5},
-            {"materiality", true},
-            {"tone", "+1"},
-            {"thesis_note_id", "1"},
-            {"clause_idx", 1.0},
-            {"suggested_security_id", "7"},
-            {"model", 1},
-            {"prompt_version", 1.5},
-            {"event_type", true},
-            {"machine_generated", "true"},
-            {"machine_generated", 1}
-          ]
-
-      for {key, bad} <- cases do
-        errors = conn |> put_label(label(story, %{key => bad})) |> refused!()
-        assert Map.keys(errors) == [key], "#{key}: #{inspect(bad)} → #{inspect(errors)}"
-      end
-    end
-
-    # User story (ADR-0003: decimals are strings in the API):
-    # As the operator,
-    # I want a confidence sent as a JSON number refused as every decimal the
-    # API takes is, and a confidence string held to a plain decimal from 0
-    # to 1,
-    # so that a binary float never becomes a stored confidence.
-    #
-    # Acceptance criteria:
-    # - 0.85 and 1 as JSON numbers: 422, confidence ["must be a decimal
-    #   string"].
-    # - "1.0001", "-0.1", "0.12345", "1e-1", " 0.5", "0,5", "NaN", "",
-    #   "Infinity": 422 naming confidence. "0", "1" and "0.1234" are stored.
-    test "confidence is a decimal string from 0 to 1, never a JSON number", %{
-      conn: conn,
-      story: story
-    } do
-      for number <- [0.85, 1, 0] do
-        assert %{"confidence" => ["must be a decimal string"]} =
-                 conn |> put_label(label(story, %{"confidence" => number})) |> refused!()
-      end
-
-      for bad <- ["1.0001", "-0.1", "0.12345", "1e-1", " 0.5", "0,5", "NaN", "", "Infinity"] do
-        errors = conn |> put_label(label(story, %{"confidence" => bad})) |> refused!()
-        assert Map.keys(errors) == ["confidence"], inspect(bad)
-      end
-
-      for {good, model} <- [{"0", "m0"}, {"1", "m1"}, {"0.1234", "m2"}] do
-        assert conn
-               |> put_label(label(story, %{"confidence" => good, "model" => model}))
-               |> json_response(201)
-      end
-    end
-
-    # User story (ADR-0056 §7's ranges and closed sets):
-    # As the operator,
-    # I want materiality, tone, the event type and machine_generated held to
-    # what §7 names,
-    # so that a label is always one of the shapes the digest and the screen
-    # can read.
-    #
-    # Acceptance criteria:
-    # - materiality 4 or -1, tone 2 or -2, an event type outside the nine
-    #   (including a case variant and an atom-like string): 422 naming the
-    #   field.
-    # - machine_generated false: 422 naming it; true is accepted.
-    test "values outside §7's ranges and sets are refused, naming the field", %{
-      conn: conn,
-      story: story
-    } do
-      for {key, bad} <- [
-            {"materiality", 4},
-            {"materiality", -1},
-            {"tone", 2},
-            {"tone", -2},
-            {"event_type", "rumour"},
-            {"event_type", "EARNINGS"},
-            {"event_type", "Elixir.Portfolixir.Repo"},
-            {"event_type", ""},
-            {"machine_generated", false}
-          ] do
-        errors = conn |> put_label(label(story, %{key => bad})) |> refused!()
-        assert Map.keys(errors) == [key], "#{key}: #{inspect(bad)}"
-      end
-
-      assert conn
-             |> put_label(label(story, %{"machine_generated" => true}))
-             |> json_response(201)
-    end
-
-    # User story (the security lens: sizes and invisible characters,
-    # ADR-0054 §4):
-    # As the operator,
-    # I want an over-long or hidden model name or prompt version refused,
-    # naming any invisible character by its code point,
-    # so that a label's identity is always text I can read and compare.
-    #
-    # Acceptance criteria:
-    # - model of 65 characters, prompt_version of 100,000: 422 naming each.
-    # - A zero-width space, a right-to-left override, a tag character and a
-    #   soft hyphen in model or prompt_version: 422 naming the field and the
-    #   code point.
-    # - A space, a line break or an empty string: 422 naming the field.
-    test "an over-long or invisible identifier is refused, naming the code point", %{
-      conn: conn,
-      story: story
-    } do
-      for {key, bad} <- [
-            {"model", String.duplicate("m", 65)},
-            {"prompt_version", String.duplicate("v", 100_000)},
-            {"model", "two words"},
-            {"prompt_version", "v1\n"},
-            {"model", ""}
-          ] do
-        errors = conn |> put_label(label(story, %{key => bad})) |> refused!()
-        assert Map.keys(errors) == [key], key
-      end
-
-      for {key, hidden, point} <- [
+      for {field, value, reason} <- [
+            {"confidence", 0.85, "must be a decimal string"},
+            {"materiality", 4, "must be less than or equal to 3"},
             {"model", "model\u200B", "U+200B"},
-            {"prompt_version", "v1\u202E", "U+202E"},
-            {"model", "model" <> <<0xE0041::utf8>>, "U+E0041"},
-            {"prompt_version", "v\u00AD1", "U+00AD"}
+            {"cluster_id", story.id + 1_000_000, "names no story"}
           ] do
-        errors = conn |> put_label(label(story, %{key => hidden})) |> refused!()
-        assert [message] = errors[key], key
-        assert message =~ point, "#{key}: #{message}"
+        errors = conn |> put_label(label(story, %{field => value})) |> refused!()
+        assert %{^field => [message]} = errors
+        assert {field, Map.keys(errors), message =~ reason} == {field, [field], true}
       end
     end
 
-    # User story (the security lens: a story, a security or a note that is
-    # not there, or not the story's):
+    # User story (the security lens: another body encoding):
     # As the operator,
-    # I want a label refused when it names a story, a security or a thesis
-    # that does not exist, a thesis of another security, or a clause the
-    # thesis does not have,
-    # so that a label never points at something it cannot be about.
+    # I want a label sent form-encoded, through the method override, or as a
+    # top-level JSON array refused whole,
+    # so that no parser but JSON's can carry a label, and no parser's own key
+    # (`_method`, `_json`) passes for one.
     #
     # Acceptance criteria:
-    # - cluster_id naming no story: 422 naming cluster_id; one past the
-    #   bigint range: 422 naming it before any read.
-    # - suggested_security_id naming no security: 422 naming it.
-    # - thesis_note_id naming no note, another security's thesis or a note
-    #   that is not a thesis: 422 naming it.
-    # - clause_idx without a thesis note or past its clauses: 422 naming it.
-    test "a story, security, note or clause that is not there is refused", %{
+    # - A form-encoded PUT of every label field: 422 naming the integer fields
+    #   (a form carries only strings).
+    # - A form-encoded POST with _method=PUT: 422 naming _method.
+    # - A JSON array body: 422 naming _json.
+    test "a form, a method override and a top-level array carry no label", %{
       conn: conn,
-      story: story,
-      security: security
+      story: story
     } do
-      other = security!("Harbourline Freight AG")
-      note = thesis!(security, "Margin falls below 20 %; the CEO leaves")
-      other_note = thesis!(other, "Order book shrinks")
+      form = label(story) |> Enum.map(fn {k, v} -> {"label[#{k}]", to_string(v)} end)
+      form_conn = put_req_header(conn, "content-type", "application/x-www-form-urlencoded")
 
-      for {key, value} <- [
-            {"cluster_id", story.id + 1_000_000},
-            {"cluster_id", 9_223_372_036_854_775_808},
-            {"suggested_security_id", other.id + 1_000_000},
-            {"thesis_note_id", note.id + 1_000_000},
-            {"thesis_note_id", other_note.id},
-            {"clause_idx", 1}
-          ] do
-        errors = conn |> put_label(label(story, %{key => value})) |> refused!()
-        assert Map.keys(errors) == [key], "#{key}: #{value}"
-      end
+      assert form_conn |> put_body(URI.encode_query(form)) |> refused_keys!() ==
+               ~w(cluster_id materiality tone)
 
-      errors =
-        conn
-        |> put_label(label(story, %{"thesis_note_id" => note.id, "clause_idx" => 3}))
-        |> refused!()
+      override = URI.encode_query([{"_method", "PUT"} | form])
+      assert "_method" in (form_conn |> post("/api/v1/news/labels", override) |> refused_keys!())
 
-      assert Map.keys(errors) == ["clause_idx"]
-
-      assert conn
-             |> put_label(
-               label(story, %{
-                 "thesis_note_id" => note.id,
-                 "clause_idx" => 2,
-                 "suggested_security_id" => other.id
-               })
-             )
-             |> json_response(201)
+      assert "_json" in (conn |> put_body([%{label: label(story)}]) |> refused_keys!())
     end
 
-    # User story (plan D-1 criterion 2: a label can change nothing but a
-    # label):
+    # User story (the security lens: JSON's own ambiguities):
     # As the operator,
-    # I want a label put, accepted or refused, to leave every other record
-    # as it was,
-    # so that the labeller's token reaching the API changes the labels and
-    # the journal and nothing else.
+    # I want a duplicated key read one way only — the value the shape check
+    # and the ranges saw is the value stored and answered, never a mix — and
+    # numbers that only look like integers refused,
+    # so that a body two parsers would read differently cannot store a value
+    # the checks did not see.
     #
     # Acceptance criteria:
-    # - After a refused put naming security_id, tier and status and an
-    #   accepted put naming a suggested security and a thesis, the story,
-    #   its items, the securities and the research log read exactly as
-    #   before; only news_labels and the journal grew.
-    test "a put changes nothing but a label", %{conn: conn, story: story, security: security} do
-      other = security!("Harbourline Freight AG")
-      note = thesis!(security, "Margin falls")
+    # - materiality given twice: the first counts, for the checks and for the
+    #   stored label. (The companion's JSON.parse keeps the last, but it
+    #   encodes again what it validated, so no duplicate reaches the API
+    #   through it.) So does the first of two labels.
+    # - materiality 1.0, 1e0 and 2E0: 422 naming it; -0 is the integer 0.
+    test "a duplicated key is read once, and a float that equals an integer is refused", %{
+      conn: conn,
+      story: story
+    } do
+      # The label as JSON text, so that a key may stand in it twice.
+      text = fn model, materialities ->
+        "{" <> rest =
+          story |> label(%{"model" => model}) |> Map.delete("materiality") |> Jason.encode!()
 
-      snapshot = fn ->
-        for table <- ~w(news_clusters news_items securities security_notes news_sources
-                        news_feeds),
-            into: %{} do
-          {table, Repo.query!("SELECT * FROM #{table} ORDER BY id").rows}
-        end
+        "{" <> Enum.map_join(materialities, &~s("materiality":#{&1},)) <> rest
       end
 
-      before = snapshot.()
+      for materialities <- [["4", "3"], ["1.0"], ["1e0"], ["2E0"]] do
+        answer = put_body(conn, ~s({"label":#{text.("m", materialities)}}))
+        assert {materialities, refused_keys!(answer)} == {materialities, ["materiality"]}
+      end
 
-      conn
-      |> put_label(
-        label(story, %{"security_id" => other.id, "tier" => "primary", "status" => "promoted"})
-      )
-      |> json_response(422)
-
-      conn
-      |> put_label(
-        label(story, %{
-          "suggested_security_id" => other.id,
-          "thesis_note_id" => note.id,
-          "clause_idx" => 1,
-          "materiality" => 3
-        })
-      )
-      |> json_response(201)
-
-      assert snapshot.() == before
-      assert Repo.aggregate(Label, :count) == 1
-      assert [_one] = entries()
+      for {model, body, read} <- [
+            {"twice", ~s({"label":#{text.("twice", ["3", "4"])}}), 3},
+            {"two-labels", ~s({"label":#{text.("two-labels", ["1"])},"label":"x"}), 1},
+            {"minus-zero", ~s({"label":#{text.("minus-zero", ["-0"])}}), 0}
+          ] do
+        answered = conn |> put_body(body) |> json_response(201) |> get_in(["data", "materiality"])
+        assert {model, answered} == {model, read}
+        assert Repo.get_by!(Label, model: model).materiality == read
+        assert hd(entries()).after["materiality"] == read
+      end
     end
 
     # User story (AGENTS.md: no atom from external input):
     # As the operator,
-    # I want a flood of unknown keys and unknown event types to make no atom,
+    # I want an unknown key and an unknown event type to make no atom,
     # so that a labeller cannot fill the VM's atom table through the one
     # write it has.
     #
     # Acceptance criteria:
-    # - 500 puts, each with a distinct unknown key and a distinct unknown
-    #   event type, leave the VM's atom count unchanged.
+    # - After a put of 20 unknown keys and one of an unknown event type,
+    #   refused naming them, none of those names exists as an atom.
     test "unknown keys and event types make no atom", %{conn: conn, story: story} do
-      warm = label(story, %{"zz_warm" => 1, "event_type" => "zz_warm"})
-      conn |> put_label(warm) |> json_response(422)
-      before = :erlang.system_info(:atom_count)
+      new = "zz#{System.unique_integer([:positive])}"
+      keys = for n <- 1..20, do: "#{new}k#{n}"
 
-      for n <- 1..500 do
-        key = "zz_unknown_key_#{n}_#{System.unique_integer([:positive])}"
-        type = "zz_event_#{n}_#{System.unique_integer([:positive])}"
-        conn |> put_label(label(story, %{key => 1, "event_type" => type})) |> json_response(422)
-      end
+      assert conn |> put_label(label(story, Map.new(keys, &{&1, 1}))) |> refused_keys!() ==
+               Enum.sort(keys)
 
-      assert :erlang.system_info(:atom_count) == before
+      assert conn |> put_label(label(story, %{"event_type" => new})) |> refused_keys!() ==
+               ["event_type"]
+
+      assert Enum.filter([new | keys], &atom?/1) == []
     end
   end
 
-  # --- news.unlabeled -------------------------------------------------------
-
-  defp unlabeled(conn, query, token \\ @labeller_token),
-    do: conn |> as(token) |> get("/api/v1/news/unlabeled?" <> URI.encode_query(query))
-
-  defp isin!(n) do
-    body = "XS" <> String.pad_leading(Integer.to_string(n), 9, "0")
-    Enum.find_value(0..9, &(Isin.valid?(body <> "#{&1}") && body <> "#{&1}"))
+  defp atom?(name) do
+    is_atom(String.to_existing_atom(name))
+  rescue
+    ArgumentError -> false
   end
 
-  defp watched!(name, opts) do
-    security =
-      WorldFixtures.create_security!(
-        name: name,
-        ticker: nil,
-        asset_class: "equity",
-        isin: opts[:isin]
-      )
+  # User story (ADR-0056 §7; plan D-1 criterion 2: a label can change nothing
+  # but a label):
+  # As the operator,
+  # I want a label put, accepted or refused, to leave every other record as
+  # it was, and no other method to reach a label,
+  # so that the labeller's token reaching the API changes the labels and the
+  # journal and nothing else.
+  #
+  # Acceptance criteria:
+  # - A refused put naming security_id, tier and status changes no table; an
+  #   accepted one naming a suggested security and a thesis changes the
+  #   labels and the journal alone.
+  # - POST, PATCH and DELETE on /news/labels answer 404.
+  describe "what a put reaches" do
+    test "it changes nothing but a label", %{conn: conn, story: story, security: security} do
+      other = security!("Harbourline Freight AG")
+      note = thesis!(security, "Margin falls")
+      before = fingerprint()
 
-    {:ok, security} =
-      Catalog.update_security(Actor.owner_ui(), security, %{news_watch: true})
+      more = %{"security_id" => other.id, "tier" => "primary", "status" => "promoted"}
+      assert conn |> put_label(label(story, more)) |> refused_keys!() == Enum.sort(Map.keys(more))
+      assert fingerprint() == before
 
-    security
+      named = %{
+        "suggested_security_id" => other.id,
+        "thesis_note_id" => note.id,
+        "clause_idx" => 1,
+        "materiality" => 3
+      }
+
+      stored = conn |> put_label(label(story, named)) |> json_response(201) |> Map.fetch!("data")
+      assert Map.take(stored, Map.keys(named)) == named
+
+      # The journal and the derived values' version events ride every
+      # journaled write.
+      now = fingerprint()
+      changed = for {table, was} <- before, now[table] != was, do: table
+
+      assert Enum.sort(changed) == ~w(audit_journal derived_data_version_events news_labels)
+    end
+
+    test "no other method reaches one", %{conn: conn, story: story} do
+      body = Jason.encode!(%{label: label(story)})
+
+      for method <- [:post, :patch, :delete] do
+        answer = dispatch(conn, @endpoint, method, "/api/v1/news/labels", body)
+        assert {method, answer.status} == {method, 404}
+      end
+    end
   end
+
+  # -- news.unlabeled ----------------------------------------------------------
+
+  defp unlabeled(conn, query),
+    do: get(conn, "/api/v1/news/unlabeled?" <> URI.encode_query(query))
+
+  defp unlabeled!(conn, query),
+    do: conn |> unlabeled(query) |> json_response(200) |> Map.fetch!("data")
+
+  defp row_ids(data), do: Enum.map(data["rows"], & &1["id"])
 
   # User story (ADR-0056 §7, the labeller's one read):
   # As the labeller (a script and an outside model),
@@ -545,8 +395,9 @@ defmodule PortfolixirWeb.ApiV1NewsLabelsTest do
   # - theses: per security of the rows with an intact thesis that states an
   #   invalidation condition, the note id and the condition's clauses split
   #   at line breaks and semicolons, numbered from 1 (idx), the numbering
-  #   the label write checks clause_idx against. A retracted thesis, or a
-  #   security with no story in the answer, is not listed.
+  #   the label write checks clause_idx against. A thesis of a security with
+  #   no story in the answer is not listed; nor is a retracted one
+  #   (labels_test).
   # - limit 10 by default, at most 25; truncated when more stories match.
   describe "GET /api/v1/news/unlabeled" do
     test "lists the stories without a label of the version, with the universe and clauses", %{
@@ -554,46 +405,37 @@ defmodule PortfolixirWeb.ApiV1NewsLabelsTest do
       story: story,
       security: security
     } do
-      watched = watched!("Harbourline Freight Holdings International AG", isin: isin!(1))
+      {:ok, watched} =
+        Catalog.update_security(
+          Actor.owner_ui(),
+          watched!("Harbourline Freight Holdings International AG", "Harbourline"),
+          %{isin: isin("XS", 1)}
+        )
+
       labelled = story!(watched)
       later = story!(security)
 
       note = thesis!(security, "Margin falls below 20 %;\nThe CEO leaves; \n\nNet debt doubles")
-      retracted = thesis!(watched, "Order book shrinks")
-
-      {:ok, _retraction} =
-        Knowledge.append_note(Actor.owner_ui(), %{
-          security_id: watched.id,
-          author: :operator,
-          kind: :retraction,
-          body: "Synthetic retraction",
-          source_quality: :primary,
-          as_of: Date.utc_today(),
-          supersedes_id: retracted.id
-        })
+      of_watched = thesis!(watched, "Order book shrinks")
 
       conn
-      |> put_label(label(labelled, %{"prompt_version" => "v1", "model" => "another-model"}))
+      |> put_label(label(labelled, %{"model" => "another-model"}))
       |> json_response(201)
 
-      data =
-        conn |> unlabeled(prompt_version: "v1") |> json_response(200) |> Map.fetch!("data")
+      data = unlabeled!(conn, prompt_version: "v1")
 
       assert %{"prompt_version" => "v1", "limit" => 10, "truncated" => false} = data
-      assert Enum.map(data["rows"], & &1["id"]) == [later.id, story.id]
+      assert row_ids(data) == [later.id, story.id]
 
       [row | _] = data["rows"]
       assert row["security_id"] == security.id
-      assert Map.keys(row) |> Enum.sort() == ~w(at domain id security_id tier title)
-      assert row["tier"] == "primary"
-      assert row["domain"] == "ir.example.com"
+      assert Map.keys(row) == ~w(at domain id security_id tier title)
+      assert {row["tier"], row["domain"]} == {"primary", "ir.example.com"}
 
-      universe = Map.new(data["universe"], &{&1["id"], &1})
-      assert Map.keys(universe) |> Enum.sort() == Enum.sort([security.id, watched.id])
-      assert universe[watched.id]["name"] == "Harbourline Freight…"
-      assert String.length(universe[watched.id]["name"]) == 20
-      assert universe[watched.id]["isin"] == watched.isin
-      refute Map.has_key?(universe[security.id], "isin")
+      assert Enum.sort_by(data["universe"], & &1["id"]) == [
+               %{"id" => security.id, "name" => "Northwind Harbour L…"},
+               %{"id" => watched.id, "name" => "Harbourline Freight…", "isin" => watched.isin}
+             ]
 
       assert data["theses"] == [
                %{
@@ -609,63 +451,40 @@ defmodule PortfolixirWeb.ApiV1NewsLabelsTest do
 
       refute Map.has_key?(data, "categories")
 
-      v2 = conn |> unlabeled(prompt_version: "v2") |> json_response(200) |> Map.fetch!("data")
-      assert Enum.map(v2["rows"], & &1["id"]) == [later.id, labelled.id, story.id]
+      under_v2 = unlabeled!(conn, prompt_version: "v2")
+      assert row_ids(under_v2) == [later.id, labelled.id, story.id]
+      assert Enum.map(under_v2["theses"], & &1["note_id"]) == [note.id, of_watched.id]
 
-      conn
-      |> put_label(label(story, %{"thesis_note_id" => note.id, "clause_idx" => 3}))
-      |> json_response(201)
-
-      conn
-      |> put_label(
-        label(later, %{"thesis_note_id" => note.id, "clause_idx" => 4, "prompt_version" => "v9"})
-      )
-      |> json_response(422)
-
-      after_label =
-        conn |> unlabeled(prompt_version: "v1") |> json_response(200) |> Map.fetch!("data")
-
-      assert Enum.map(after_label["rows"], & &1["id"]) == [later.id]
+      of_clause = &label(story, %{"thesis_note_id" => note.id, "clause_idx" => &1})
+      assert conn |> put_label(of_clause.(4)) |> json_response(422)
+      assert conn |> put_label(of_clause.(3)) |> json_response(201)
+      assert conn |> unlabeled!(prompt_version: "v1") |> row_ids() == [later.id]
     end
 
     test "pages by limit, and a category's story names its category", %{
       conn: conn,
       security: security
     } do
-      for _n <- 1..11, do: story!(security)
+      feed = feed!(%{class: "issuer", security_id: security.id})
+      for _n <- 1..25, do: story!(security, feed: feed)
 
-      data = conn |> unlabeled(prompt_version: "v1") |> json_response(200) |> Map.fetch!("data")
-      assert {length(data["rows"]), data["truncated"]} == {10, true}
+      page = fn query ->
+        data = unlabeled!(conn, [prompt_version: "v1"] ++ query)
+        {length(data["rows"]), data["limit"], data["truncated"]}
+      end
 
-      data =
-        conn
-        |> unlabeled(prompt_version: "v1", limit: 100)
-        |> json_response(200)
-        |> Map.fetch!("data")
-
-      assert {length(data["rows"]), data["limit"], data["truncated"]} == {12, 25, false}
+      assert page.([]) == {10, 10, true}
+      assert page.(limit: 100) == {25, 25, true}
 
       category = category!()
-      feed = feed!(%{class: "thematic", category_id: category.id})
 
-      {:ok, %{stored: 1}} =
-        Ingest.ingest(
-          feed,
-          [
-            %Parsed{
-              title: "Water utilities face new rules",
-              link: "https://wire.example.com/w",
-              excerpt: "Regulators propose a new tariff rule."
-            }
-          ],
-          DateTime.utc_now()
-        )
+      story!(nil,
+        feed: feed!(%{class: "thematic", category_id: category.id}),
+        title: "Water utilities face new rules",
+        excerpt: "Regulators propose a new tariff rule."
+      )
 
-      data =
-        conn
-        |> unlabeled(prompt_version: "v1", limit: 1)
-        |> json_response(200)
-        |> Map.fetch!("data")
+      data = unlabeled!(conn, prompt_version: "v1", limit: 1)
 
       assert [%{"category_id" => category_id} = row] = data["rows"]
       assert category_id == category.id
@@ -683,37 +502,24 @@ defmodule PortfolixirWeb.ApiV1NewsLabelsTest do
     # Acceptance criteria:
     # - No prompt_version, an empty one, one with an invisible character, a
     #   space or 65 characters: 422 naming prompt_version.
-    # - An unknown parameter, a list or a map: 422 naming it; a limit of 0
-    #   or text: 422 naming limit.
+    # - An unknown parameter, a list or a map, a label's fields included: 422
+    #   naming it; a limit of 0 or text: 422 naming limit.
     test "an unknown, missing or malformed parameter answers 422 naming it", %{conn: conn} do
-      for query <- [
-            [],
-            [prompt_version: ""],
-            [prompt_version: "v1\u200B"],
-            [prompt_version: "v 1"],
-            [prompt_version: String.duplicate("v", 65)]
-          ] do
-        %{"errors" => errors} = conn |> unlabeled(query) |> json_response(422)
-        assert Map.keys(errors) == ["prompt_version"], inspect(query)
-      end
-
-      for {query, key} <- [
-            {[prompt_version: "v1", security_id: 1], "security_id"},
+      for {query, refused} <- [
+            {[], "prompt_version"},
+            {[prompt_version: ""], "prompt_version"},
+            {[prompt_version: "v1\u200B"], "prompt_version"},
+            {[prompt_version: "v 1"], "prompt_version"},
+            {[prompt_version: String.duplicate("v", 65)], "prompt_version"},
+            {[{"prompt_version[]", "v1"}], "prompt_version"},
             {[prompt_version: "v1", limit: 0], "limit"},
             {[prompt_version: "v1", limit: "ten"], "limit"},
-            {[prompt_version: "v1", model: "m"], "model"}
+            {[prompt_version: "v1", security_id: 1], "security_id"},
+            {[{"prompt_version", "v1"}, {"label[cluster_id]", 1}], "label"}
           ] do
         %{"errors" => errors} = conn |> unlabeled(query) |> json_response(422)
-        assert Map.keys(errors) == [key], inspect(query)
+        assert {query, Map.keys(errors)} == {query, [refused]}
       end
-
-      %{"errors" => errors} =
-        conn
-        |> as(@labeller_token)
-        |> get("/api/v1/news/unlabeled?prompt_version[]=v1")
-        |> json_response(422)
-
-      assert Map.keys(errors) == ["prompt_version"]
     end
   end
 end

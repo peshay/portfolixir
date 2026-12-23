@@ -469,6 +469,12 @@ defmodule PortfolixirWeb.ApiV1NewsWritesTest do
 
       assert Map.keys(errors) == ["set_by"]
 
+      %{"errors" => errors} =
+        put_source.(%{source: %{domain: "a.example.com", tier: "primary"}, label: %{}})
+        |> json_response(422)
+
+      assert Map.keys(errors) == ["label"]
+
       %{"errors" => errors} = put_source.(%{source: %{tier: "primary"}}) |> json_response(422)
       assert Map.has_key?(errors, "domain")
 

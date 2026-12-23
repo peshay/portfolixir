@@ -7,7 +7,7 @@ defmodule PortfolixirWeb.ApiV1NewsBudgetTest do
   use PortfolixirWeb.ConnCase, async: true
 
   import Ecto.Query, only: [from: 2]
-  import Portfolixir.NewsFixtures, only: [label!: 2, story!: 2]
+  import Portfolixir.NewsFixtures, only: [label!: 2, story!: 2, thesis!: 2]
   import Portfolixir.PPExport, only: [isin: 2]
 
   import Portfolixir.WorldFixtures,
@@ -16,8 +16,6 @@ defmodule PortfolixirWeb.ApiV1NewsBudgetTest do
   import PortfolixirWeb.CompanionBudget
   import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 1]
 
-  alias Portfolixir.Actor
-  alias Portfolixir.Knowledge
   alias Portfolixir.News.Item
   alias Portfolixir.Repo
 
@@ -121,21 +119,6 @@ defmodule PortfolixirWeb.ApiV1NewsBudgetTest do
     thesis = thesis!(security, "a; b; c; d; e; f")
     wide_label!(item.cluster_id, thesis_note_id: thesis.id, clause_idx: 6)
     item
-  end
-
-  defp thesis!(security, condition) do
-    {:ok, note} =
-      Knowledge.append_note(Actor.owner_ui(), %{
-        security_id: security.id,
-        author: :operator,
-        kind: :thesis,
-        body: "Synthetic thesis",
-        source_quality: :primary,
-        as_of: Date.utc_today(),
-        invalidation_condition: condition
-      })
-
-    note
   end
 
   # The 40 securities of §14 item 2, their stories in three times:

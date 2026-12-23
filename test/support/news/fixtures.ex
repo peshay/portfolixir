@@ -11,6 +11,7 @@ defmodule Portfolixir.NewsFixtures do
   alias Portfolixir.Catalog.Quotes
   alias Portfolixir.Classifications
   alias Portfolixir.Clock
+  alias Portfolixir.Knowledge
   alias Portfolixir.News
   alias Portfolixir.News.Cluster
   alias Portfolixir.News.Feed
@@ -207,6 +208,29 @@ defmodule Portfolixir.NewsFixtures do
   end
 
   # --- S28 N2 end ---
+
+  @doc """
+  A thesis of `security`, intact, whose invalidation condition is `condition`:
+  its clauses are what a label's `clause_idx` numbers. `opts` hold any other
+  field of the entry (`:supersedes_id`).
+  """
+  def thesis!(security, condition, opts \\ []) do
+    {:ok, note} =
+      Knowledge.append_note(
+        Actor.owner_ui(),
+        Enum.into(opts, %{
+          security_id: security.id,
+          author: :operator,
+          kind: :thesis,
+          body: "Synthetic thesis",
+          source_quality: :primary,
+          as_of: Date.utc_today(),
+          invalidation_condition: condition
+        })
+      )
+
+    note
+  end
 
   # --- S28 N7 begin ---
 

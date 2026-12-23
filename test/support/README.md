@@ -39,7 +39,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `import_row!/1,2`, `import_trade!/5,6`, `import_dividend!/4,5`, `stated_balance!/3` | `Portfolixir.MergeWorlds` | Bookings as an import writes them, with their hash; a stated balance. |
 | `cash_example!/2,3`, `depot_example!/3,4` | `Portfolixir.MergeWorlds` | The worked example of a cash account's and of a depot's merge. |
 | `statement!/4`, `allowance_order!/4` | `Portfolixir.TaxFixtures` | A tax statement and an allowance order. |
-| `feed!/1`, `watched!/2`, `aggregator_item!/1,2`, `stored_item!/2`, `story!/1,2`, `label!/1`, `chart_note!/1`, `page_world!/1`, `security!/0,1`, `category!/0` | `Portfolixir.NewsFixtures` | News feeds, items, stories and labels, and the news page's world. |
+| `feed!/1`, `watched!/2`, `aggregator_item!/1,2`, `stored_item!/2`, `story!/1,2`, `label!/1`, `thesis!/2`, `chart_note!/1`, `page_world!/1`, `security!/0,1`, `category!/0` | `Portfolixir.NewsFixtures` | News feeds, items, stories, labels and a thesis with its condition, and the news page's world. |
 | `tokens/1,2`, `fixture!/2,3`, `long_host/2` | `PortfolixirWeb.CompanionBudget` | What a news read costs the agent on the companion's text, the file the companion's tests measure it by, a host as long as a name holds. |
 | `rss/1`, `serve/1` | `Portfolixir.NewsFixtures` | A feed's body, and the answer to the fetcher. |
 | `serve/1`, `block/1`, `hash/1`, `timestamp/1`, `suffix/1` | `Portfolixir.EsploraFixtures` | A synthetic chain behind the chain source's address. |
