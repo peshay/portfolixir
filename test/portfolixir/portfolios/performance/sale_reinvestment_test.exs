@@ -551,6 +551,35 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestmentTest do
     end
   end
 
+  # User story (R1, closing act M1; ADR-0057 §1.1):
+  # As the operator whose import split a refund off a losing sale while another
+  # security was sold from the same cash account,
+  # I want the refund to raise the proceeds of the sales of its own security on
+  # its own date,
+  # so that no other sale's money and taxes shift with it.
+  test "a refund joins the sales of its security on its date, and no other" do
+    world = base_world(name: "Refund Apart")
+    [refunded, other] = Enum.map(~w(RFS OTR), &security!/1)
+
+    table = [
+      {"its security, its date", refunded, ~D[2025-01-15], "1030"},
+      {"another security, its date", other, ~D[2025-01-15], "1000"},
+      {"its security, two days later", refunded, ~D[2025-01-17], "1000"}
+    ]
+
+    sales =
+      for {_name, security, date, _proceeds} <- table,
+          do: sell!(world, security, quantity: "10", price: "100", date: date)
+
+    book_cash!(world, "tax_refund", "30", ~D[2025-01-15], security_id: refunded.id)
+
+    read =
+      for {{name, _, _, _}, sale} <- Enum.zip(table, sales),
+          do: {name, digits(block(sale).proceeds)}
+
+    assert read == for({name, _, _, proceeds} <- table, do: {name, proceeds})
+  end
+
   # User story (R1, ADR-0057 §2: before a buy the money waits as cash; D-8.3
   # every money identity at a moving rate):
   # As the operator holding in EUR who switched within a USD account,
@@ -1007,6 +1036,41 @@ defmodule Portfolixir.Portfolios.Performance.SaleReinvestmentTest do
 
     assert SaleReinvestment.computation_basis().price_only =~
              "a sale in between takes the shares bought first"
+  end
+
+  # User story (ADR-0057 §3; ADR-0028 §3):
+  # As the operator whose bought security split around a payment,
+  # I want the bought shares counted in the basis of the day the payment was
+  # earned,
+  # so that the buy keeps its part of the shares held, whatever split came
+  # before it or after it.
+  #
+  # Acceptance criteria:
+  # - The buy of 20 is half of what is held the day before the payment of 10 on
+  #   2025-02-10, so its income is 5, wherever the split stands: one between the
+  #   two scales the bought shares, one up to the buy's own day or from the
+  #   payment's day on does not.
+  test "only a split between the buy and the payment scales the bought shares" do
+    # The shares held since December and the day of the 2:1 split; then 20 of
+    # 40 held are the buy's, or 40 of 80.
+    table = [
+      {"before the buy", "10", ~D[2025-01-17]},
+      {"on the buy's day", "10", ~D[2025-01-20]},
+      {"between the two", "20", ~D[2025-02-03]},
+      {"on the payment's day", "20", ~D[2025-02-10]},
+      {"after the payment", "20", ~D[2025-02-12]}
+    ]
+
+    read =
+      for {name, older, split_on} <- table do
+        switch = switch_into_twenty!(split_on)
+        buy!(switch.world, switch.bought, quantity: older, price: "45", date: ~D[2024-12-02])
+        split!(switch.bought, split_on, {2, 1})
+        ten_paid!(switch.world, switch.bought)
+        {name, digits(income_1m(switch.sale))}
+      end
+
+    assert read == for({name, _, _} <- table, do: {name, "5"})
   end
 
   defp deliver_out!(world, security, quantity),
