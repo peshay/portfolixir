@@ -15,10 +15,14 @@
 // process logs one line on stderr naming what it launched and the
 // browser's version, so a run says which browser its figures come from.
 // launch_check_test.exs pins the choice.
+//
+// Every context of the browser is watched (settle.js, `watch`), so a walk that
+// leaves a page past the shared wait fails.
 "use strict";
 
 const { chromium } = require("playwright");
 const { version: playwrightVersion } = require("playwright/package.json");
+const { watch } = require("./settle");
 
 const SHELL = "chromium-headless-shell";
 
@@ -43,6 +47,13 @@ let announced = false;
 async function launchChromium() {
   const { options, browser: name } = launchChoice(process.env);
   const browser = await chromium.launch(options);
+  // `newPage` opens its context through `newContext` too.
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async (contextOptions) => {
+    const context = await newContext(contextOptions);
+    await watch(context);
+    return context;
+  };
   if (!announced) {
     announced = true;
     console.error(`launch.js: launched ${name}, Chromium ${browser.version()}`);

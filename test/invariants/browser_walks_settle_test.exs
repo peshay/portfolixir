@@ -10,8 +10,14 @@ defmodule Portfolixir.Invariants.BrowserWalksSettleTest do
   # `PeriodMemoryTest`, then the level switch walk (`9114ffb`): the wait
   # lived in each script that had learned it, and nothing made the next
   # walk use it. The wait is now one helper, `test/browser/settle.js`, and
-  # this test reads every walk's source: each leaves a page only through
-  # the helper.
+  # every walk leaves a page only through it.
+  #
+  # Two checks hold it. The helper watches each page of a walk while it runs, in
+  # every browser launch.js starts, and fails the walk that left a live one by
+  # any other way, a link or a button, a click or a key (`watch`, checked by
+  # test/browser/settle_check_test.exs).
+  # This test reads every walk's source for what a run cannot show: a call that
+  # belongs to the helper, and a walk that never ends through it.
   #
   # What leaves a page, and what the helper offers for it:
   # - `goto`, `reload`, `goBack`, `goForward` and `setContent` replace the
@@ -24,18 +30,9 @@ defmodule Portfolixir.Invariants.BrowserWalksSettleTest do
   # - `close` on a page, a context or the browser ends every page in it,
   #   the end of a walk included: `leave(target)` waits for each, then
   #   closes;
-  # - a click or a tap on a link (an `a` element, a `data-phx-link`, an
-  #   `href`, the sidebar's `#nav-…` links, the privacy switch, a link
-  #   found by `getByRole("link")`, and anything found by its text,
-  #   `getByText` or `text=`, a link's text as likely as a button's) loads
-  #   another page: `follow(page, () => page.click(…))` waits, then clicks.
-  #
-  # The check is lexical, so its limits are named: a click on a control
-  # whose server answer navigates (a button that pushes a navigation) is
-  # not told apart by its selector, nor is a link pressed with the
-  # keyboard; a walk wraps those in `follow` by the same rule, and this
-  # test cannot hold it. A patch inside one LiveView (a tab, a facet) leaves
-  # no page and stops no load.
+  # - a click or a key that loads another page: `follow(page, () =>
+  #   page.click(…))` waits, then acts. A patch inside one LiveView (a tab, a
+  #   facet) leaves no page and stops no load.
   #
   # Runs in the test job: it reads files and needs no browser.
 
@@ -48,9 +45,6 @@ defmodule Portfolixir.Invariants.BrowserWalksSettleTest do
 
   @leaving ~w(goto reload goBack goForward setContent close)
 
-  # A selector that names a link to another page.
-  @link ~r/(^|[\s>+~,(])a(?=[\[.#:\s]|$)|data-phx-link|\[href|#nav-|#privacy-mode/
-
   # A leaving call, by its name or by its name as a string (`page["goto"]`).
   @leaving_call ~r/(?:\.|\[\s*["'`])(#{Enum.join(@leaving, "|")})(?:["'`]\s*\])?\(/
 
@@ -58,11 +52,6 @@ defmodule Portfolixir.Invariants.BrowserWalksSettleTest do
   # written, or its `assign`, `replace` or `reload` called. Reading it
   # leaves nothing.
   @location_write ~r/\blocation(?:\.href)?\s*=(?!=)|\blocation\.(?:assign|replace|reload)\(/
-
-  # A link found by its role or by its text: `getByRole("link")`, and
-  # `getByText(…)` or a `text=` selector, which name what the operator
-  # reads, a link's text as often as a button's.
-  @link_by_role_or_text ~r/getByRole\(\s*["'`]link["'`]|getByText\(|["'`]text=/
 
   # The busy selector's parts: the helper's alone.
   @own_wait ~r/\.phx-loading|\.value-slot-pending/
@@ -86,7 +75,6 @@ defmodule Portfolixir.Invariants.BrowserWalksSettleTest do
   # - No walk calls `goto`, `reload`, `goBack`, `goForward`, `setContent` or
   #   `close` itself; it calls the helper's `visit`, `draw` and `leave`.
   # - A walk that launches a browser leaves it through `leave`.
-  # - A click or tap on a link runs inside the helper's `follow`.
   # - No walk carries a busy-marker wait of its own.
   # - Each exception is registered with its reason and is not stale.
   test "every walk leaves a page only through the settle helper" do
@@ -156,24 +144,8 @@ defmodule Portfolixir.Invariants.BrowserWalksSettleTest do
     assert {:direct, "close"} in Enum.map(violations(closed), &rule/1)
     assert :no_leave in violations(closed)
 
-    for selector <-
-          ~w(#nav-securities #privacy-mode a[href='/x'] a.nav-link) ++
-            ["main a", "[data-phx-link='redirect']"] do
-      source =
-        String.replace(
-          clean,
-          "await follow(page, () => page.click(\"#nav-securities\"));",
-          "await page.tap(\"#{selector}\");"
-        )
-
-      assert Enum.any?(violations(source), &match?({:unfollowed_link, _}, &1)),
-             "a tap on #{selector} outside follow is not refused"
-    end
-
-    # PR 2 closing act (the attack lens of Lane L, M2): the ways around the
-    # check the lens found. A page sent elsewhere from inside the page, a
-    # leaving call reached by its name as a string, a link found by its role
-    # or by its text.
+    # PR 2 closing act (the attack lens of Lane L, M2): a page sent elsewhere
+    # from inside the page, a leaving call reached by its name as a string.
     for {line, rule} <- [
           {~s|await page.evaluate(() => { location.href = base + "/x"; });|,
            {:direct, "location"}},
@@ -185,19 +157,6 @@ defmodule Portfolixir.Invariants.BrowserWalksSettleTest do
         ] do
       source = String.replace(clean, "await page.click(\"#detail-tab-chart\");", line)
       assert rule in Enum.map(violations(source), &rule/1), "#{line} is not refused"
-    end
-
-    for line <- [
-          ~s|await page.getByRole("link", { name: "Wertpapiere" }).click();|,
-          ~s|await page.getByRole('link').first().click();|,
-          ~s|await page.click("text=Wertpapiere");|,
-          ~s|await page.getByText("Wertpapiere").click();|,
-          ~s|await page.locator("a").first().click();|
-        ] do
-      source = String.replace(clean, "await page.click(\"#detail-tab-chart\");", line)
-
-      assert Enum.any?(violations(source), &match?({:unfollowed_link, _}, &1)),
-             "#{line} outside follow is not refused"
     end
 
     # Reading where the page is leaves nothing.
@@ -254,16 +213,9 @@ defmodule Portfolixir.Invariants.BrowserWalksSettleTest do
     leave =
       if code =~ ~r/\blaunchChromium\(/ and not (code =~ ~r/\bleave\(/), do: [:no_leave], else: []
 
-    links =
-      for {line, n} <- Enum.with_index(lines, 1),
-          line =~ ~r/\.(click|tap|dblclick)\(/,
-          Enum.any?(string_literals(line), &(&1 =~ @link)) or line =~ @link_by_role_or_text,
-          not (line =~ ~r/\bfollow\(/),
-          do: {:unfollowed_link, n}
-
     own_wait = if code =~ @own_wait, do: [:own_wait], else: []
 
-    helper ++ direct ++ location ++ leave ++ links ++ own_wait
+    helper ++ direct ++ location ++ leave ++ own_wait
   end
 
   defp rule({:direct, call, _line}), do: {:direct, call}
@@ -276,12 +228,6 @@ defmodule Portfolixir.Invariants.BrowserWalksSettleTest do
     refused = Enum.reject(found, fn f -> Enum.any?(exceptions, &excuses?.(&1, f)) end)
     stale = Enum.reject(exceptions, fn ex -> Enum.any?(found, &excuses?.(ex, &1)) end)
     {refused, stale}
-  end
-
-  defp string_literals(line) do
-    ~r/"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|`((?:[^`\\]|\\.)*)`/
-    |> Regex.scan(line, capture: :all_but_first)
-    |> Enum.map(&Enum.join/1)
   end
 
   # Block comments and whole-line comments: a walk's prose names the calls
@@ -304,7 +250,4 @@ defmodule Portfolixir.Invariants.BrowserWalksSettleTest do
 
   defp describe({file, {:direct, call, line}}),
     do: "#{file}:#{line}: calls .#{call}( itself (use the helper's visit, draw or leave)"
-
-  defp describe({file, {:unfollowed_link, line}}),
-    do: "#{file}:#{line}: clicks or taps a link outside follow()"
 end

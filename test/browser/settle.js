@@ -21,6 +21,9 @@
 //   or a tap on a link that loads another page.
 // - `leave(target)` waits for each page of a page, a context or the
 //   browser, then closes it: the end of a walk.
+// - `watch(context)` notes every live page left by any other way, in every
+//   context `launchChromium` (launch.js) opens: a link or a button clicked
+//   outside `follow`, a script of the page's. `leave` fails the walk for it.
 //
 // A page whose loads have not landed after the wait's time fails the walk
 // that leaves it, naming what it still waits for.
@@ -118,12 +121,15 @@ async function beforeLeaving(page, options) {
   if (page.isClosed()) return;
   const state = await page
     .evaluate(
-      (busy) => ({
-        live: typeof window.liveSocket === "object" && window.liveSocket !== null,
-        busy: document.querySelector(busy) !== null,
-        quiet: window.__settleQuiet === true,
-        gaveUp: window.__settleGaveUp === true
-      }),
+      (busy) => {
+        window.__settleLeaving = true;
+        return {
+          live: typeof window.liveSocket === "object" && window.liveSocket !== null,
+          busy: document.querySelector(busy) !== null,
+          quiet: window.__settleQuiet === true,
+          gaveUp: window.__settleGaveUp === true
+        };
+      },
       BUSY
     )
     .catch(() => ({ live: false, busy: false, quiet: false, gaveUp: false }));
@@ -133,6 +139,27 @@ async function beforeLeaving(page, options) {
   if (answer.connected && !answer.settled) {
     throw new Error("left " + page.url() + " before its loads landed (" + answer.pending.join(", ") + ")");
   }
+}
+
+// The live pages left without `beforeLeaving`, each by where it was and where
+// it went.
+const strays = [];
+
+// Has every document of the context say when it is left: for another document
+// (`beforeunload`), or for another LiveView in the same one, which LiveView
+// announces as a redirect. That one keeps the window, so the mark of the page
+// before is cleared once the next one is there.
+async function watch(context) {
+  await context.exposeBinding("__settleStray", (_source, stray) => strays.push(stray));
+  await context.addInitScript(() => {
+    const left = (to) => {
+      if (window.liveSocket && !window.__settleLeaving) window.__settleStray(location.pathname + location.search + " for " + to);
+    };
+    const redirect = (heard) => (event) => event.detail.kind === "redirect" && heard(event.detail);
+    window.addEventListener("beforeunload", () => left("another document"));
+    window.addEventListener("phx:page-loading-start", redirect(({ to }) => left(to)));
+    window.addEventListener("phx:page-loading-stop", redirect(() => (window.__settleLeaving = false)));
+  });
 }
 
 // Goes to `url` once the current page has settled; answers what
@@ -172,6 +199,7 @@ async function draw(page, html, options = {}) {
   await page.evaluate(() => {
     window.__settleQuiet = false;
     window.__settleGaveUp = false;
+    window.__settleLeaving = false;
   });
 }
 
@@ -184,7 +212,8 @@ async function follow(page, action, waitOptions) {
 
 // Closes a page, a context or the browser once each of its pages has
 // settled. Every one is waited for and the target is closed either way;
-// a page that did not settle fails the walk afterwards.
+// a page that did not settle fails the walk afterwards, and so does a page the
+// walk left before by a way of its own.
 async function leave(target, waitOptions) {
   const pages =
     typeof target.contexts === "function"
@@ -201,7 +230,8 @@ async function leave(target, waitOptions) {
     }
   }
   await target.close();
+  for (const stray of strays.splice(0)) errors.push("left " + stray + " without follow() or visit()");
   if (errors.length) throw new Error(errors.join("; "));
 }
 
-module.exports = { BUSY, settle, visit, draw, follow, leave };
+module.exports = { BUSY, settle, watch, visit, draw, follow, leave };

@@ -340,7 +340,8 @@ script leaves every page through the shared wait in `test/browser/settle.js`
 have landed: a page left mid-load kills its load's task mid-query, and that
 takes the test's shared database connection with it.
 `test/invariants/browser_walks_settle_test.exs` refuses a script that
-navigates or closes a page without it. It needs Node, the `playwright` package on Node's module path (`NODE_PATH`) and
+navigates or closes a page without it, and a walk that leaves a live page by a
+click or a key outside `follow` fails when it ends. It needs Node, the `playwright` package on Node's module path (`NODE_PATH`) and
 its Chromium (`npx playwright install chromium`). Every walk launches through
 `test/browser/launch.js`, which starts the `chromium-headless-shell` of the
 Playwright release `test/browser/package-lock.json` pins, the browser CI's

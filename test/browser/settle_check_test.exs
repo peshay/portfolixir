@@ -22,6 +22,16 @@ defmodule PortfolixirWeb.Browser.SettleCheckTest do
 
   @script Path.expand("settle_check.js", __DIR__)
 
+  # One run of the script answers every case.
+  setup_all do
+    {output, status} = System.cmd("node", [@script], stderr_to_stdout: true)
+    assert status == 0, "the browser run failed:\n" <> output
+
+    result = output |> String.split("\n", trim: true) |> List.last() |> Jason.decode!()
+    refute result["error"], "the browser run failed: #{result["error"]}"
+    {:ok, result: result}
+  end
+
   # User story (the Sprint 28 closing act, browser job):
   # As the owner who trusts the privacy walk instead of reading every page,
   # I want the walk to read a page only once every load it started has
@@ -37,13 +47,8 @@ defmodule PortfolixirWeb.Browser.SettleCheckTest do
   #   for too: the wait returns only after it has landed.
   # - A page that never connects is answered at once as not connected and
   #   is not waited on for its loads.
-  test "the walk's wait answers when every load has landed, and names a page that never settles" do
-    {output, status} = System.cmd("node", [@script], stderr_to_stdout: true)
-    assert status == 0, "the browser run failed:\n" <> output
-
-    result = output |> String.split("\n", trim: true) |> List.last() |> Jason.decode!()
-    refute result["error"], "the browser run failed: #{result["error"]}"
-
+  test "the walk's wait answers when every load has landed, and names a page that never settles",
+       %{result: result} do
     stuck = result["stuck"]
 
     assert match?(%{"connected" => true, "settled" => false}, stuck["answer"]),
@@ -79,13 +84,7 @@ defmodule PortfolixirWeb.Browser.SettleCheckTest do
   #   still busy fails at once, and one after its load landed goes.
   # - A page without the LiveView client (a blank page, an error page, a
   #   page the walk drew) is left at once: nothing on the server to stop.
-  test "a walk leaves a live page only once its loads have landed" do
-    {output, status} = System.cmd("node", [@script], stderr_to_stdout: true)
-    assert status == 0, "the browser run failed:\n" <> output
-
-    result = output |> String.split("\n", trim: true) |> List.last() |> Jason.decode!()
-    refute result["error"], "the browser run failed: #{result["error"]}"
-
+  test "a walk leaves a live page only once its loads have landed", %{result: result} do
     assert result["leaving"]["landed"] == true,
            "the click was made before the page's load landed: #{inspect(result["leaving"])}"
 
@@ -105,5 +104,35 @@ defmodule PortfolixirWeb.Browser.SettleCheckTest do
 
     assert result["withoutClient"]["ms"] < 1000,
            "a page without the LiveView client was waited on: #{inspect(result["withoutClient"])}"
+  end
+
+  # User story (Sprint 29 M2; the test review, G-025):
+  # As the owner whose browser job failed for a page left mid-load,
+  # I want a walk to fail when it leaves a live page past the shared wait,
+  # however its source writes the click,
+  # so that no walk has to be read for the way it names a link.
+  #
+  # Acceptance criteria:
+  # - A live page left for another document or for another LiveView fails the
+  #   walk at its end, naming the page: by a link held in a variable, one
+  #   clicked over several lines or by the keyboard, by a button, by a redirect
+  #   LiveView announces, and by a second one after a followed first.
+  # - A page left through the helper, and a patch of a page, fail nothing.
+  test "a walk that leaves a live page past the wait fails at its end", %{result: result} do
+    ways = result["ways"]
+    other = "left /a for another document without follow() or visit()"
+    live = "left /a for /b without follow() or visit()"
+
+    assert ways == %{
+             "heldLink" => other,
+             "linkOverLines" => other,
+             "keyboard" => other,
+             "button" => other,
+             "liveRedirect" => live,
+             "secondRedirect" => live,
+             "followedLink" => "left",
+             "visited" => "left",
+             "patch" => "left"
+           }
   end
 end

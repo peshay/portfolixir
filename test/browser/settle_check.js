@@ -13,14 +13,15 @@
 // one that never connects; then the way out of a page (Sprint 29 M2): a
 // live page (one with the LiveView client) is left only once its load has
 // landed, one whose load never lands fails the walk that leaves it, and a
-// page without the client is left at once. Driven by settle_check_test.exs.
+// page without the client is left at once; and a live page left by any way but
+// the helper's fails the walk at its end. Driven by settle_check_test.exs.
 //
 // Prints one JSON object on stdout: each case's answer, the time it took
 // and, for a load, whether it had landed when the wait returned.
 "use strict";
 
 const { launchChromium } = require("./launch");
-const { settle, draw, follow, leave } = require("./settle");
+const { settle, visit, draw, follow, leave } = require("./settle");
 
 const CONNECTED = '<div data-phx-main class="phx-connected">';
 // The LiveView client's mark on a live page (window.liveSocket).
@@ -107,6 +108,51 @@ const CLIENT = "<script>window.liveSocket = {};</script>";
     started = Date.now();
     await follow(plain, () => null);
     out.withoutClient = { ms: Date.now() - started };
+
+    // Live pages served at an address, each left once: what `leave` says of it.
+    const URL_A = "http://walk.test/a";
+    const served =
+      CLIENT + CONNECTED + '</div><a href="/b">B</a><form action="/b"><button>Go</button></form>';
+    const redirect = (kind) => {
+      for (const phase of ["start", "stop"]) {
+        window.dispatchEvent(new CustomEvent("phx:page-loading-" + phase, { detail: { kind, to: "/b" } }));
+      }
+    };
+    const ways = {
+      heldLink: async (page) => {
+        const link = page.locator("a");
+        await link.click();
+      },
+      linkOverLines: (page) =>
+        page
+          .locator("a")
+          .first()
+          .click(),
+      keyboard: async (page) => {
+        await page.focus("a");
+        await page.keyboard.press("Enter");
+      },
+      button: (page) => page.click("button"),
+      liveRedirect: (page) => page.evaluate(redirect, "redirect"),
+      secondRedirect: async (page) => {
+        await follow(page, () => page.evaluate(redirect, "redirect"));
+        await page.evaluate(redirect, "redirect");
+      },
+      followedLink: (page) => follow(page, () => page.locator("a").click()),
+      visited: (page) => visit(page, "http://walk.test/b"),
+      patch: (page) => page.evaluate(redirect, "patch")
+    };
+    out.ways = {};
+    for (const [name, way] of Object.entries(ways)) {
+      const one = await browser.newPage();
+      await one.route("http://walk.test/**", (route) => route.fulfill({ contentType: "text/html", body: served }));
+      await visit(one, URL_A);
+      await way(one);
+      out.ways[name] = await leave(one).then(
+        () => "left",
+        (error) => String(error && error.message)
+      );
+    }
   } catch (error) {
     out.error = String(error && error.message);
   } finally {
