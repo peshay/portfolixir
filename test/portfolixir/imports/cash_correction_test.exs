@@ -331,21 +331,28 @@ defmodule Portfolixir.Imports.CashCorrectionTest do
   end
 
   # User story (ADR-0053 §6, ADR-0033 requirement 4):
-  # As the operator correcting a cross-currency trade whose hub rate is no
-  # longer stored,
-  # I want its legs carried at the rate the trade stores,
+  # As the operator correcting a cross-currency trade whose hub rate is
+  # another than at its import, or no longer stored,
+  # I want its legs converted at the hub rate stored for its day, and at the
+  # rate the trade stores only without one,
   # so that the correction neither guesses a rate nor leaves the legs
   # disagreeing with the cash.
-  test "a cross-currency trade without a stored hub rate keeps its stored rate" do
+  test "a cross-currency trade's legs follow the stored hub rate, else the trade's own" do
     put_rate!("USD", ~D[2026-01-01], "1.25")
-    portfolio = portfolio!("Without a hub rate")
+    portfolio = portfolio!("Another hub rate, or none")
     apply!(old_reading(cross_currency()), portfolio)
-    Repo.delete_all(Fx.ExchangeRate)
 
-    assert [%Item{changes: changes}] = listed(cross_currency(), portfolio)
-    assert digits(changes.settlement_amount) == "100"
-    assert digits(changes.security_amount) == "125"
-    assert digits(changes.settlement_fx_rate) == "0.8"
+    for {hub_rate, change, security_amount, rate} <- [
+          {"one of its day, stored since", fn -> put_rate!("USD", ~D[2026-03-16], "1.60") end,
+           "160", "0.625"},
+          {"none any more", fn -> Repo.delete_all(Fx.ExchangeRate) end, "125", "0.8"}
+        ] do
+      change.()
+      assert [%Item{changes: changes}] = listed(cross_currency(), portfolio)
+
+      legs = Enum.map([:settlement_amount, :security_amount, :settlement_fx_rate], &changes[&1])
+      assert {hub_rate, Enum.map(legs, &digits/1)} == {hub_rate, ["100", security_amount, rate]}
+    end
   end
 
   # User story (ADR-0053 §6, ADR-0033 requirement 4):
@@ -609,6 +616,32 @@ defmodule Portfolixir.Imports.CashCorrectionTest do
     # Portfolio Performance's 1,129.13 and the operator's 0.07.
     assert balances(portfolio) == %{"Test-Cash" => "1129.2"}
     assert states(listed(preview, portfolio)) == [{3, :edited}]
+  end
+
+  # User story (#1194; ADR-0053 A11):
+  # As the operator who gave an imported dividend, whose row states no share
+  # count, its count by hand,
+  # I want the re-drop to name the dividend as edited since its import,
+  # so that a figure I filled in counts as mine, like one I changed.
+  test "A11: a blank figure filled in by hand is an edit" do
+    portfolio = portfolio!("Quantity filled in")
+
+    preview =
+      parse!(
+        csv([
+          "2026-03-02;Einlage;;;;1.100,00;;;1.100,00;Test-Cash;;;",
+          "2026-05-15;Dividende;Arbolia Inc.;;;10,00;;1,00;9,00;Test-Cash;;;"
+        ]),
+        "dividend.csv"
+      )
+
+    apply!(old_reading(preview), portfolio)
+    assert %{quantity: nil} = dividend = booking(portfolio, "dividend")
+    edit!(dividend, %{quantity: "10"})
+
+    assert [%Item{row: 3, state: :edited} = line] = listed(preview, portfolio)
+    assert line.edited_on == Date.utc_today()
+    assert lines([line]) == [{3, "10", "9", "-1", [gross_amount: {"10", "9"}]}]
   end
 
   # User story (#1194; ADR-0053 A11, K21's last sentence):
