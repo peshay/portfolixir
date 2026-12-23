@@ -51,8 +51,9 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
   # Acceptance criteria:
   # - Under the form, each lot shows what the sale takes from it and what
   #   that gains, and the total shows the sum.
-  # - The figure is called a gross gain, says what it leaves out, and is
-  #   never a tax figure (ADR-0031 correction 1).
+  # - The figure is called a gross gain and says what it leaves out. It is
+  #   never a tax figure (ADR-0031 correction 1): no word of a preview speaks
+  #   of tax, in any case of this file (`refute_tax_wording/1`).
   # - A gain of a fraction of a cent reads zero, without a sign or a colour
   #   (#1149).
   # - A buy has no preview.
@@ -76,7 +77,6 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
     preview = text(view, @preview)
     assert preview =~ "Gross gain if the sale executes at the given price"
     assert preview =~ "before fees"
-    refute preview =~ ~r/tax/i
 
     enter(view, world, security, %{"quantity" => "1", "price" => "100.004"})
     assert text(view, @total) == "0.00 EUR"
@@ -118,7 +118,6 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
       Enum.zip(history_cells(view, "td.cell-date"), history_cells(view, "[data-role='price']"))
 
     assert Enum.sort(history) == for([date, _quantity, price, _gain] <- lots, do: {date, price})
-    refute text(view, @preview) =~ ~r/steuer/i
 
     enter(view, world, security, %{"quantity" => "12,5", "price" => "30"})
 
@@ -399,7 +398,6 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
            ]
 
     assert text(view, @total) == "+100.00 USD"
-    refute text(view, @preview) =~ ~r/tax/i
 
     sold = booking(~D[2026-03-05], "10", "110")
     sell = cross_trade!(world, security, sold ++ [type: "sell", settled: "990", gross: "990"])
@@ -556,6 +554,8 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
     view
     |> element("#transaction-form")
     |> render_change(%{"transaction" => Map.merge(sale, params)})
+
+    refute_tax_wording(view)
   end
 
   # Opens the stored sale in the drawer and changes the fields given; answers
@@ -564,7 +564,14 @@ defmodule PortfolixirWeb.TransactionSellPreviewTest do
     render_click(view, "edit_transaction", %{"id" => to_string(sell.id)})
     drawer = form(view, "#transaction-form", transaction: changes)
     render_change(drawer)
+    refute_tax_wording(view)
     drawer
+  end
+
+  # Neither the preview's text nor a tooltip of it, in either language.
+  defp refute_tax_wording(view) do
+    for preview <- Floki.find(document(view), @preview),
+        do: refute(Floki.raw_html(preview) =~ ~r/tax|steuer/i)
   end
 
   # Each lot row's cells, as the drawer shows them.
