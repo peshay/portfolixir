@@ -36,7 +36,7 @@ defmodule Portfolixir.CITest do
     {"advisories", "mix deps.audit", @runs_after_a_red_step},
     {"advisories", "npm audit --audit-level=high --prefix mcp-server", @runs_after_a_red_step},
     {"advisories", "npm audit --audit-level=high --prefix test/browser", @runs_after_a_red_step},
-    {"browser", "mix test test/browser --only browser", nil},
+    {"browser", "mix test test/browser --only browser --partitions 2", nil},
     {"migration-roundtrip",
      "MIX_ENV=test mix ecto.migrate\nMIX_ENV=test mix ecto.rollback\nMIX_ENV=test mix ecto.migrate",
      nil},
@@ -2832,6 +2832,8 @@ defmodule Portfolixir.CITest do
   # - A CI job `browser` installs that lockfile with `npm ci`, installs the
   #   pinned version's Chromium, prepares the database and runs
   #   `mix test test/browser --only browser`, on the pinned Node and Elixir.
+  # - The job runs once per part of the split its command names, each under its
+  #   own number: a part left out would leave its walks unrun and CI green.
   # - It installs DejaVu Sans, the fallback the layout walks measure in, and
   #   not Inter, which the app ships (Sprint 30 F1, #1221).
   # - The advisories job audits test/browser at the companion's level, and
@@ -2873,6 +2875,17 @@ defmodule Portfolixir.CITest do
       end
 
     assert steps == Enum.sort(steps), "the browser job's steps run out of order"
+
+    job = ci_jobs()["browser"]
+    {_name, command, _if} = List.keyfind(@gates, "browser", 0)
+    [_, parts] = Regex.run(~r/ --partitions (\d+)$/, command)
+
+    assert job["strategy"] == %{
+             "fail-fast" => false,
+             "matrix" => %{"part" => Enum.to_list(1..String.to_integer(parts))}
+           }
+
+    assert job["env"] == %{"MIX_TEST_PARTITION" => "${{ matrix.part }}"}
     refute browser =~ "continue-on-error"
 
     refute browser =~ "fonts-inter",
