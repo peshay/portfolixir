@@ -14,9 +14,9 @@ defmodule Portfolixir.Imports.DecimalsTest do
   end
 
   defp wrong(rows, parse) do
-    for {value, expected} <- rows, answer = read(parse, value), answer != expected do
-      {value, answer, instead_of: expected}
-    end
+    for {value, expected} <- rows,
+        read(parse, value) != expected,
+        do: {value, read(parse, value), instead_of: expected}
   end
 
   # User story (Sprint 33 L2, #1491, finding N-03; D-3 of the security

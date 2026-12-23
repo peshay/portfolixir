@@ -220,40 +220,51 @@ defmodule Portfolixir.Imports.PortfolioPerformance.CsvParserTest do
   end
 
   # The same rule, by kind: Betrag 100,00 with Gebühren 2,00 and Steuern
-  # -0,50 makes a debit's Gesamtpreis 101,50 and a credit's 98,50. A transfer
-  # that agrees is refused all the same, for the refund it cannot carry
-  # (ADR-0053 A8), which is judged after it.
+  # -0,50 makes a debit's Gesamtpreis 101,50 and a credit's 98,50. The row
+  # that agrees books the refund of 0,50 beside its own 102,00 or 98,00; a
+  # transfer that agrees is refused all the same, for the refund it cannot
+  # carry (ADR-0053 A8), which is judged after it.
   test "each cash kind reads its Gesamtpreis in the direction it moves money" do
-    wrong =
-      for {type, security, right, wrong} <- [
-            {"Kauf", "Synthetic AG", "101,50", "98,50"},
-            {"Entnahme", "", "101,50", "98,50"},
-            {"Gebühren", "", "101,50", "98,50"},
-            {"Steuern", "", "101,50", "98,50"},
-            {"Umbuchung (Ausgang)", "", "101,50", "98,50"},
-            {"Verkauf", "Synthetic AG", "98,50", "101,50"},
-            {"Dividende", "Synthetic AG", "98,50", "101,50"},
-            {"Zinsen", "", "98,50", "101,50"},
-            {"Einlage", "", "98,50", "101,50"},
-            {"Steuerrückerstattung", "", "98,50", "101,50"},
-            {"Umbuchung (Eingang)", "", "98,50", "101,50"}
-          ],
-          row = &"2024-03-01 00:00:00;#{type};#{security};1;100,00;100,00;2,00;-0,50;#{&1};A;B;;",
-          agreed = outcome(csv([row.(right)])),
-          accepted =
-            if(String.starts_with?(type, "Umbuchung"),
-              do: match?("transfer with a tax refund of 0,50: " <> _, agreed),
-              else: is_struct(agreed, Entry)
-            ),
-          answer = outcome(csv([row.(wrong)])),
-          not accepted or
-            answer !=
-              "Gesamtpreis #{wrong} does not match Betrag 100,00, Gebühren 2,00 and " <>
-                "Steuern -0,50 (expected #{right}) — row not imported" do
-        "#{type}: #{inspect({agreed, answer})}"
-      end
+    # {Typ, Wertpapier, the Gesamtpreis that agrees, the other direction's,
+    # what the row that agrees books}
+    kinds = [
+      {"Kauf", "Synthetic AG", "101,50", "98,50", "102.00"},
+      {"Entnahme", "", "101,50", "98,50", "102.00"},
+      {"Gebühren", "", "101,50", "98,50", "102.00"},
+      {"Steuern", "", "101,50", "98,50", "102.00"},
+      {"Verkauf", "Synthetic AG", "98,50", "101,50", "98.00"},
+      {"Dividende", "Synthetic AG", "98,50", "101,50", "98.00"},
+      {"Zinsen", "", "98,50", "101,50", "98.00"},
+      {"Einlage", "", "98,50", "101,50", "98.00"},
+      {"Steuerrückerstattung", "", "98,50", "101,50", "98.00"}
+    ]
 
-    assert wrong == [], Enum.join(wrong, "\n")
+    transfers = [
+      {"Umbuchung (Ausgang)", "", "101,50", "98,50", :refused},
+      {"Umbuchung (Eingang)", "", "98,50", "101,50", :refused}
+    ]
+
+    row = fn type, security, total ->
+      "2024-03-01 00:00:00;#{type};#{security};1;100,00;100,00;2,00;-0,50;#{total};A;B;;"
+    end
+
+    books!(
+      for {type, security, agrees, _other, booked} <- kinds,
+          do: {row.(type, security, agrees), gross_amount: booked, refund: "0.50"}
+    )
+
+    for {type, security, agrees, _other, :refused} <- transfers do
+      assert {^type, "transfer with a tax refund of 0,50: " <> _} =
+               {type, outcome(csv([row.(type, security, agrees)]))}
+    end
+
+    refused!(
+      for {type, security, agrees, other, _booked} <- kinds ++ transfers do
+        {row.(type, security, other),
+         "Gesamtpreis #{other} does not match Betrag 100,00, Gebühren 2,00 and Steuern -0,50 " <>
+           "(expected #{agrees}) — row not imported"}
+      end
+    )
   end
 
   # User story (ADR-0053 A5, K14, #1118; risk-tier: money):
