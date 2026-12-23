@@ -257,12 +257,21 @@ defmodule Portfolixir.Ledger.SplitDeleteTest do
   #
   # Acceptance criteria:
   # - Splits.event_rows/1 answers every row of the event a row belongs to,
-  #   each with its portfolio, ordered by portfolio, and writes nothing.
+  #   each with its portfolio, ordered by portfolio, and writes nothing. The
+  #   security's split of the same ratio on another day, another security's
+  #   of that day and a buy of that day are none of them.
   # - Splits.booked_on/2 answers the split rows a security carries on a day,
   #   the rows "Record split" checks a new ratio against.
   test "names the rows of an event without writing anything" do
-    %{security: security} = two_portfolio_world()
+    %{a: a, security: security} = two_portfolio_world()
+    other = create_security!(name: "Nordwind Industrie AG", ticker: "NWI")
+    buy!(a, other, quantity: "25", price: "30", date: ~D[2026-09-01])
+
+    [_, _] = split!(security, ~D[2026-09-05], {2, 1})
     [row_a, row_b] = split!(security, ~D[2026-09-15], {2, 1})
+    [_] = split!(other, ~D[2026-09-15], {2, 1})
+    buy!(a, security, quantity: "1", price: "16", date: ~D[2026-09-15])
+    stored = split_rows(security)
 
     assert [first, second] = Splits.event_rows(row_b)
     assert {first.id, second.id} == {row_a.id, row_b.id}
@@ -276,6 +285,6 @@ defmodule Portfolixir.Ledger.SplitDeleteTest do
            ]
 
     assert Splits.booked_on(security.id, ~D[2026-09-16]) == []
-    assert length(split_rows(security)) == 2
+    assert split_rows(security) == stored
   end
 end
