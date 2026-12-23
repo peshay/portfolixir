@@ -108,40 +108,60 @@ defmodule PortfolixirWeb.Transactions.SettlementFormTest do
   #   the cash its fees and taxes give.
   # - A booking that left the pair sends its settlement and its cash empty.
   test "a save sends the cash the settlement gives" do
-    sent = ~w(currency_code security_amount settlement_amount settlement_fx_rate gross_amount)
+    fields = ~w(currency_code security_amount settlement_amount settlement_fx_rate gross_amount)
+    dollars = %{"currency_code" => "USD", "security_amount" => "2000"}
+    settled = Map.merge(dollars, %{"settlement_amount" => "1818.18", "settlement_fx_rate" => nil})
 
-    # The form and the pair: the currency, the security amount, the settlement,
-    # the rate and the cash sent, or the reason on the settlement amount.
+    # The form and the pair; the settlement and the cash sent, a field left out
+    # where it is not sent, or the reason on the settlement amount.
     rows = [
-      {%{"fees" => "4.90", "taxes" => "0.10", "settlement_amount" => "1818.18"}, @pair,
-       ["USD", "2000", "1818.18", nil, "1823.18"]},
-      {%{"type" => "sell", "fees" => "2", "taxes" => "3.50", "settlement_amount" => "1818.18"},
-       @pair, ["USD", "2000", "1818.18", nil, "1812.68"]},
-      {%{"price" => "0", "settlement_amount" => "0", "settlement_fx_rate" => "0.909091"}, @pair,
-       ["USD", "0", "0", "0.909091", nil]},
-      {%{"type" => "sell", "price" => "1", "fees" => "9.90", "settlement_amount" => "9.09"},
+      {"a buy", %{"fees" => "4.90", "taxes" => "0.10", "settlement_amount" => "1818.18"}, @pair,
+       Map.put(settled, "gross_amount", "1823.18")},
+      {"a sale",
+       %{"type" => "sell", "fees" => "2", "taxes" => "3.50", "settlement_amount" => "1818.18"},
+       @pair, Map.put(settled, "gross_amount", "1812.68")},
+      {"a free allotment",
+       %{"price" => "0", "settlement_amount" => "0", "settlement_fx_rate" => "0.909091"}, @pair,
+       %{
+         "currency_code" => "USD",
+         "security_amount" => "0",
+         "settlement_amount" => "0",
+         "settlement_fx_rate" => "0.909091",
+         "gross_amount" => nil
+       }},
+      {"a sale whose costs exceed its settlement",
+       %{"type" => "sell", "price" => "1", "fees" => "9.90", "settlement_amount" => "9.09"},
        @pair, "is less than the fees and taxes of this sale"},
-      {%{"settlement_amount" => ""}, @pair,
+      {"a trade without a settlement", %{"settlement_amount" => ""}, @pair,
        "is required when the security and the cash account differ in currency"},
-      {%{"settlement_mode" => "account", "fees" => "2", "settlement_amount" => "1818.18"}, nil,
-       [:absent, :absent, :absent, :absent, "1820.18"]},
-      {%{"settlement_mode" => "security", "settlement_amount" => "1818.18"}, nil,
-       [:absent, nil, nil, nil, nil]}
+      {"a booking in the account's currency",
+       %{"settlement_mode" => "account", "fees" => "2", "settlement_amount" => "1818.18"}, nil,
+       %{"gross_amount" => "1820.18"}},
+      {"a booking that left the pair",
+       %{"settlement_mode" => "security", "settlement_amount" => "1818.18"}, nil,
+       %{
+         "security_amount" => nil,
+         "settlement_amount" => nil,
+         "settlement_fx_rate" => nil,
+         "gross_amount" => nil
+       }}
     ]
 
     prepared =
-      for {form, pair, _sent} <- rows do
+      for {name, form, pair, _sent} <- rows do
         case SettlementForm.prepare(Map.merge(@trade, form), pair) do
           {:ok, params} ->
-            refute Enum.any?(~w(settlement_mode settlement_source), &Map.has_key?(params, &1))
-            {form, pair, Enum.map(sent, &Map.get(params, &1, :absent))}
+            refute Enum.any?(~w(settlement_mode settlement_source), &Map.has_key?(params, &1)),
+                   name
+
+            {name, Map.take(params, fields)}
 
           {:error, %{"settlement_amount" => message} = errors} when map_size(errors) == 1 ->
-            {form, pair, message}
+            {name, message}
         end
       end
 
-    assert prepared == rows
+    assert prepared == for({name, _form, _pair, sent} <- rows, do: {name, sent})
   end
 
   # User story:

@@ -5,7 +5,7 @@ defmodule Portfolixir.Ledger.SettlementGuardTest do
   # 1,818.18 EUR, fees 4.90 EUR, so a buy moves 1,823.08 EUR.
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.Assertions, only: [assert_decimal: 2]
+  import Portfolixir.Assertions, only: [assert_decimal: 2, assert_decimal: 3]
   import Portfolixir.StoredRows, only: [overwrite!: 2, store_booking!: 3]
   import Portfolixir.WorldFixtures, only: [add_depot: 2, base_world: 0, create_security!: 1]
 
@@ -101,19 +101,21 @@ defmodule Portfolixir.Ledger.SettlementGuardTest do
     free = %{price: "0", security_amount: "0", settlement_amount: "0"}
 
     refused = [
-      {"buy", %{gross_amount: "1823.10"}, ["1823.08"]},
-      # The trade alone, its fees forgotten: the typo the guard is for.
-      {"buy", %{gross_amount: "1818.18"}, ["1823.08"]},
-      {"sell", Map.put(sale, :gross_amount, "1818.18"), ["1800.68"]},
-      {"buy", Map.put(free, :gross_amount, "10"), ["4.9"]},
-      {"buy", %{}, ["2004.9", "1823.08"]},
-      {"sell", sale, ["1982.5", "1800.68"]}
+      {"a buy two cents off", "buy", %{gross_amount: "1823.10"}, ["1823.08"]},
+      # The typo the guard is for.
+      {"a buy with its fees forgotten", "buy", %{gross_amount: "1818.18"}, ["1823.08"]},
+      {"a sale with its costs forgotten", "sell", Map.put(sale, :gross_amount, "1818.18"),
+       ["1800.68"]},
+      {"a free buy that moves more than its fee", "buy", Map.put(free, :gross_amount, "10"),
+       ["4.9"]},
+      {"a buy without its cash", "buy", %{}, ["2004.9", "1823.08"]},
+      {"a sale without its cash", "sell", sale, ["1982.5", "1800.68"]}
     ]
 
-    for {type, overrides, amounts} <- refused do
+    for {name, type, overrides, amounts} <- refused do
       message = world |> trade(dollar, type, overrides) |> refusal()
-      assert message, inspect(overrides)
-      for amount <- amounts, do: assert(message =~ amount, inspect(overrides))
+      assert message, "#{name} was booked"
+      for amount <- amounts, do: assert(message =~ amount, "#{name}: #{message}")
     end
 
     assert Ledger.count_transactions() == 0
@@ -122,20 +124,24 @@ defmodule Portfolixir.Ledger.SettlementGuardTest do
     unsettled = Map.put(@rate_only, :settlement_fx_rate, nil)
 
     accepted = [
-      {dollar, "buy", @cash},
-      {dollar, "buy", %{gross_amount: "1823.09"}},
-      {dollar, "buy", %{gross_amount: "1823.07"}},
-      {dollar, "sell", Map.put(sale, :gross_amount, "1800.68")},
-      {dollar, "buy", @in_euros},
-      {dollar, "buy", free},
-      {dollar, "buy", Map.put(free, :fees, "0")},
-      {euro, "buy", Map.merge(unsettled, %{currency_code: "EUR", gross_amount: "123.45"})}
+      {"a buy to the cent", dollar, "buy", @cash},
+      {"a buy a cent above", dollar, "buy", %{gross_amount: "1823.09"}},
+      {"a buy a cent below", dollar, "buy", %{gross_amount: "1823.07"}},
+      {"a sale to the cent", dollar, "sell", Map.put(sale, :gross_amount, "1800.68")},
+      {"a buy priced in euros, without its cash", dollar, "buy", @in_euros},
+      {"a free buy with a fee, without its cash", dollar, "buy", free},
+      {"a free buy, without its cash", dollar, "buy", Map.put(free, :fees, "0")},
+      {"a euro security without a settlement", euro, "buy",
+       Map.merge(unsettled, %{currency_code: "EUR", gross_amount: "123.45"})}
     ]
 
-    for {security, type, overrides} <- accepted do
-      assert {:ok, tx} = trade(world, security, type, overrides), inspect(overrides)
-      if cash = overrides[:gross_amount], do: assert_decimal(tx.gross_amount, cash)
-      unless overrides[:gross_amount], do: assert(tx.gross_amount == nil)
+    for {name, security, type, overrides} <- accepted do
+      {answer, tx} = trade(world, security, type, overrides)
+      assert answer == :ok, "#{name}: #{inspect(tx)}"
+
+      if cash = overrides[:gross_amount],
+        do: assert_decimal(tx.gross_amount, cash, name),
+        else: assert(tx.gross_amount == nil, name)
     end
   end
 

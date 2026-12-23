@@ -60,24 +60,25 @@ defmodule Portfolixir.Ledger.SellConsumptionPreviewTest do
 
     first = {~D[2026-01-02], "10", "100", "500"}
 
-    for {quantity, lots, total, shortfall} <- [
-          {"15", [first, {~D[2026-02-02], "5", "120", "150"}], "650", "0"},
-          {"22", [first, {~D[2026-02-02], "10", "120", "300"}], "800", "2"}
+    for {name, quantity, lots, total, shortfall} <- [
+          {"15 of 20 held", "15", [first, {~D[2026-02-02], "5", "120", "150"}], "650", "0"},
+          {"22 of 20 held", "22", [first, {~D[2026-02-02], "10", "120", "300"}], "800", "2"}
         ] do
       preview = preview(fund, quantity, price("150"))
-      assert preview.price_source == :entered
-      assert_decimal(preview.sell_price, "150")
-      assert length(preview.lots) == length(lots)
+      assert preview.price_source == :entered, name
+      assert_decimal(preview.sell_price, "150", name)
+      assert length(preview.lots) == length(lots), name
 
       for {lot, {date, consumed, cost, gain}} <- Enum.zip(preview.lots, lots) do
-        assert lot.open_date == date
-        assert_decimal(lot.quantity, consumed)
-        assert_decimal(lot.buy_price_native, cost)
-        assert_decimal(lot.gross_gain, gain)
+        lot_name = "#{name}, the lot of #{date}"
+        assert lot.open_date == date, lot_name
+        assert_decimal(lot.quantity, consumed, lot_name)
+        assert_decimal(lot.buy_price_native, cost, lot_name)
+        assert_decimal(lot.gross_gain, gain, lot_name)
       end
 
-      assert_decimal(preview.total_gross_gain, total)
-      assert_decimal(preview.shortfall, shortfall)
+      assert_decimal(preview.total_gross_gain, total, name)
+      assert_decimal(preview.shortfall, shortfall, name)
     end
   end
 
@@ -196,32 +197,34 @@ defmodule Portfolixir.Ledger.SellConsumptionPreviewTest do
     cross_trade!(world, security, buy)
     own_rate = [settlement_fx_rate: Decimal.new("0.90")]
 
-    for {currency, account, price, opts, gain, returns} <- [
-          {"EUR", "EUR", "99", [], "190", ["-10", "200", "190"]},
-          {"EUR", "EUR", "99", own_rate, "190", ["90", "100", "190"]},
-          {"CHF", "CHF", "99", [], nil, :other_account_currency},
-          {"GBP", "EUR", "99", [], nil, :third_currency},
-          {"EUR", "EUR", nil, [], "100", ["100", "200", "300"]}
+    for {name, currency, account, price, opts, gain, returns} <- [
+          {"sold in euros", "EUR", "EUR", "99", [], "190", ["-10", "200", "190"]},
+          {"at a rate of its own", "EUR", "EUR", "99", own_rate, "190", ["90", "100", "190"]},
+          {"sold for francs", "CHF", "CHF", "99", [], nil, :other_account_currency},
+          {"priced in pounds", "GBP", "EUR", "99", [], nil, :third_currency},
+          {"without a price", "EUR", "EUR", nil, [], "100", ["100", "200", "300"]}
         ] do
       sale = [date: ~D[2026-03-09], currency_code: currency, account_currency: account] ++ opts
       preview = preview(security, "10", sale ++ if(price, do: price(price), else: []))
 
-      assert preview.currency_code == if(price, do: currency, else: "USD")
+      assert preview.currency_code == if(price, do: currency, else: "USD"), name
       assert [lot] = preview.lots
 
       if gain do
-        assert_decimal(lot.entry_price, if(price, do: "80", else: "100"))
-        assert_decimal(lot.gross_gain, gain)
-        assert_decimal(preview.total_gross_gain, gain)
+        assert_decimal(lot.entry_price, if(price, do: "80", else: "100"), name)
+        assert_decimal(lot.gross_gain, gain, name)
+        assert_decimal(preview.total_gross_gain, gain, name)
 
         # 990 / 0.90 does not terminate.
         shown = [lot.price_return_abs, lot.currency_return_abs, lot.total_return_base_abs]
 
         for {figure, value} <- Enum.zip(shown, returns),
-            do: assert_decimal(Decimal.round(figure, 10), value)
+            do: assert_decimal(Decimal.round(figure, 10), value, name)
       else
-        assert %{gross_gain: nil, entry_price: nil, undecomposed_reason: ^returns} = lot
-        assert preview.total_gross_gain == nil
+        assert {lot.gross_gain, lot.entry_price, lot.undecomposed_reason} == {nil, nil, returns},
+               name
+
+        assert preview.total_gross_gain == nil, name
       end
     end
   end
