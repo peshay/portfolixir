@@ -11,6 +11,10 @@ defmodule Portfolixir.Imports.CashCorrectionTest do
   # split off the row beside it. Every name and amount is synthetic; the
   # K-numbers are the ADR's worked examples.
   #
+  # One file for the list and the confirm: a case reads the lines a file
+  # brings and then what confirming exactly those writes, with one set of
+  # readers, so a cut between the two would cut the cases.
+  #
   # async: false: other import tests use the same ISINs, and two inserts of
   # one ISIN wait for each other.
   use Portfolixir.DataCase, async: false

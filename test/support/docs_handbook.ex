@@ -13,9 +13,9 @@ defmodule Portfolixir.DocsHandbook do
   every other path, it reads the file itself.
 
   The repository's own pages are read and folded once a run and stand in
-  `:persistent_term`, which hands a text out without copying it: ninety
-  cases ask for the same dozen pages, and folding the API reference takes a
-  tenth of a second. A VM that runs tests again after an edit of a page
+  `:persistent_term`, which hands a text out without copying it: many cases
+  ask for the same pages, and folding the API reference takes a tenth of a
+  second. A VM that runs tests again after an edit of a page
   would read the old text.
   """
 

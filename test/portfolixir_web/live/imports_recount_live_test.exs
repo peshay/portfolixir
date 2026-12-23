@@ -6,7 +6,7 @@ defmodule PortfolixirWeb.ImportsRecountLiveTest do
   # answer has not come within the seconds-class rule's half second, carries
   # the cue "counted before the choice · recomputing"; its answer is what
   # the confirm then skips and books. The context's equality is pinned in
-  # `Portfolixir.Imports.ReimportCountsMappingTest`.
+  # `Portfolixir.Imports.ReimportContractTest`.
   #
   # The board's world: Test-Cash, Tagesgeld and Depot Muster, imported from
   # Portfolio Performance; then "Tagesgeld" is renamed "Tagesgeld Extra" in

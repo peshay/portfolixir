@@ -906,12 +906,11 @@ defmodule PortfolixirWeb.BondMasterDataLiveTest do
   # The fake search provider's `brackenford` listing (NASDAQ in USD) matches
   # this bond by provider and online id, so picking it shows the conflict.
   # The bond's terms are invented. Not the `arbolia` listing: Arbolia's ISIN
-  # is the one the Portfolio Performance sample carries, which
-  # ViewAdditivitySpikeTest imports in the same async phase, and the ISIN
-  # and the provider's online id are unique (securities_isin_unique_index,
-  # securities_provider_online_id_unique_index). Storing it here made one
-  # test's insert wait on the other's uncommitted row until that test ended
-  # (#1047).
+  # is the one the Portfolio Performance sample carries, which every test
+  # that imports the sample stores, and the ISIN and the provider's online id
+  # are unique (securities_isin_unique_index,
+  # securities_provider_online_id_unique_index). Beside such a test, one
+  # insert waits on the other's uncommitted row until that test ends (#1047).
   defp listed_bond! do
     {:ok, bond} =
       Catalog.create_security(Actor.owner_ui(), %{
