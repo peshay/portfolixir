@@ -130,6 +130,13 @@ async function accountControls(page, report, phone) {
   await page.waitForSelector("#merge-dialog", { state: "detached" });
 }
 
+function focused(page) {
+  return page.evaluate(() => {
+    const el = document.activeElement;
+    return el.id ? "#" + el.id : el.tagName.toLowerCase();
+  });
+}
+
 // Dismisses the answer in `slot` by keyboard and answers what has the focus.
 async function dismiss(page, slot) {
   const button = slot + " [data-role='result-dismiss']";
@@ -139,10 +146,7 @@ async function dismiss(page, slot) {
   await page.keyboard.press("Enter");
   await page.waitForSelector(button, { state: "detached" });
   await settle(page);
-  return page.evaluate(() => {
-    const el = document.activeElement;
-    return el.id ? "#" + el.id : el.tagName.toLowerCase();
-  });
+  return focused(page);
 }
 
 async function changeRole(page, id) {
@@ -178,6 +182,9 @@ async function accounts(browser) {
   await step("dismissed", "a second answer in the same words", async (report) => {
     await changeRole(page, ids.left);
     await changeRole(page, ids.right);
+    // A click on the note's own words asks for nothing and moves no focus.
+    await page.click("#accounts-result .data-note__word");
+    expectFocus(report, await focused(page), "body");
     expectFocus(report, await dismiss(page, "#accounts-result"), "#liquidity-role-" + ids.right);
   });
   await step("dismissed", "the answer of a row that is gone", async (report) => {

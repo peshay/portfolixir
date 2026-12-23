@@ -99,7 +99,8 @@ defmodule PortfolixirWeb.Browser.ControlStatesTest do
   # Acceptance criteria:
   # - One answer: the control that asked for it takes the focus.
   # - A second answer in the same words, which changes nothing on the page:
-  #   the second control takes it, not the first.
+  #   the second control takes it, not the first; a click on the answer's
+  #   words moves it to neither.
   # - Two answers from row menus: the second row's kebab takes it, since the
   #   menu's item left with its menu.
   # - The answer of a deleted row: the section's heading takes it.
