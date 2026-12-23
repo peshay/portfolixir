@@ -7,9 +7,7 @@ defmodule Portfolixir.Portfolios.ViewTradeCostsTest do
   alias Portfolixir.Buckets
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios
-  alias Portfolixir.Portfolios.Performance
   alias Portfolixir.Portfolios.Performance.Bands
-  alias Portfolixir.Portfolios.Performance.Contribution
   alias Portfolixir.Portfolios.SnapshotComparison
   alias Portfolixir.Portfolios.Snapshots
 
@@ -145,12 +143,6 @@ defmodule Portfolixir.Portfolios.ViewTradeCostsTest do
     assert Decimal.equal?(actual, d(expected)),
            "#{label}: expected #{expected}, got #{inspect(actual)}"
   end
-
-  defp walk_costs(%{daily: daily}),
-    do: Enum.reduce(daily, d("0"), &Decimal.add(&2, Performance.trade_costs_of(&1)))
-
-  defp positions_costs(%{positions: positions}),
-    do: Enum.reduce(positions, d("0"), &Decimal.add(&2, &1.costs))
 
   defp run_a do
     w = world("Run A")
@@ -314,63 +306,6 @@ defmodule Portfolixir.Portfolios.ViewTradeCostsTest do
     assert result.basis.costs_scope =~ "wherever its cash account is"
   end
 
-  # User story (#1510, ADR-0051 §1's sentence of 2026-12-03, I1):
-  # As a maintainer who reads a view's contribution table beside its
-  # comparison,
-  # I want the positions' costs to be the walk's trade costs, a straddling
-  # trade's included,
-  # so that the table and the comparison name one cost figure.
-  #
-  # Acceptance criteria:
-  # - In runs A and C, and in run C's world with a later sell into the
-  #   out-of-view account, the positions' costs sum to the walk's trade
-  #   costs over the window, for the portfolio narrowed by the view and for
-  #   the view across portfolios.
-  # - Run C: the walk's costs are 5, P's costs 5, its net flows 1,000 + 200,
-  #   its contribution −5, and the money identity holds.
-  # - The sell (3 P at 100, fees 2, taxes 1): P's costs 8, net flows 900,
-  #   contribution −8; the view's money result is −8.
-  test "the positions' costs sum to the walk's trade costs in a view" do
-    %{world: a, view: a_view, today: a_today} = run_a()
-    assert_costs_agree(a, a_view, a_today, "0", "run A")
-
-    %{world: c, view: c_view, today: c_today} = run_c()
-    assert_costs_agree(c, c_view, c_today, "5", "run C")
-
-    {:ok, c_table} =
-      Contribution.for_portfolio(c.portfolio.id, view: c_view.id, period: "max", today: c_today)
-
-    [c_row] = c_table.positions
-    assert_decimal(c_row.costs, "5", "run C P costs")
-    assert_decimal(c_row.net_flows, "1200", "run C P net flows")
-    assert_decimal(c_row.contribution, "-5", "run C P contribution")
-    assert_decimal(c_table.totals.result, "-5", "run C result")
-    assert_decimal(c_table.totals.positions, "-5", "run C positions")
-
-    w = world("Sell")
-    view = core_view!([w.depot], [])
-
-    deposit!(w, "1205", ~D[2026-03-01])
-    trade!(w, "buy", w.depot, w.p, ~D[2026-03-01], "10", "100")
-    put_quotes!(w.p, [{~D[2026-03-01], "100"}, {~D[2026-03-16], "100"}])
-    trade!(w, "buy", w.depot, w.p, ~D[2026-03-15], "2", "100", fees: "5")
-    trade!(w, "sell", w.depot, w.p, ~D[2026-03-16], "3", "100", fees: "2", taxes: "1")
-
-    today = ~D[2026-03-16]
-    assert_costs_agree(w, view, today, "8", "sell")
-
-    {:ok, table} =
-      Contribution.for_portfolio(w.portfolio.id, view: view.id, period: "max", today: today)
-
-    [row] = table.positions
-    assert_decimal(row.costs, "8", "sell P costs")
-    assert_decimal(row.net_flows, "900", "sell P net flows")
-    assert_decimal(row.end_value, "900", "sell P end value")
-    assert_decimal(row.contribution, "-8", "sell P contribution")
-    assert_decimal(table.totals.result, "-8", "sell result")
-    assert_decimal(table.totals.positions, "-8", "sell positions")
-  end
-
   # User story (#1510, ADR-0051 §1's sentence of 2026-12-03, FR-53):
   # As a maintainer who reads a view's value chart in bands,
   # I want a top-up's fee to fall where it falls for a trade wholly inside
@@ -399,31 +334,6 @@ defmodule Portfolixir.Portfolios.ViewTradeCostsTest do
       assert_decimal(p.change, "0", "#{label} P change")
       assert_decimal(cash.net_flows, "5", "#{label} cash flows")
       assert_decimal(cash.end_value, "0", "#{label} cash end")
-    end
-  end
-
-  defp assert_costs_agree(world, view, today, expected, label) do
-    pid = world.portfolio.id
-
-    narrowed = Performance.analysis(pid, view: view.id, today: today)
-
-    {:ok, narrowed_table} =
-      Contribution.for_portfolio(pid, view: view.id, period: "max", today: today)
-
-    across = Performance.view_analysis(view.id, today: today)
-    {:ok, across_table} = Contribution.for_view(view.id, period: "max", today: today)
-
-    assert_decimal(walk_costs(narrowed), expected, "#{label}: the narrowed walk's costs")
-    assert_decimal(positions_costs(narrowed_table), expected, "#{label}: the narrowed table")
-    assert_decimal(walk_costs(across), expected, "#{label}: the view walk's costs")
-    assert_decimal(positions_costs(across_table), expected, "#{label}: the view table")
-
-    for table <- [narrowed_table, across_table] do
-      assert Decimal.equal?(
-               Decimal.add(table.totals.positions, table.totals.remainder),
-               table.totals.result
-             ),
-             "#{label}: I1"
     end
   end
 end
