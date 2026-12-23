@@ -2,8 +2,9 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
   # Sprint 31 D4 (FR-60; ADR-0062 §1, §12; plan D-1 exit criterion 1;
   # planning board ux-design-2026-11-21-sprint31/01 ①; idea boards
   # ux-design-2026-11-21-idea-i56 01, 03, 06): the four widgets the owner
-  # named — „Wertentwicklung“, „Allokation und Drift“ and „Snapshots“ here,
-  # „Crashes im Vergleich“ in dashboard_crashes_widget_test.exs — each
+  # named — „Wertentwicklung“ and „Allokation und Drift“ here, „Snapshots“ in
+  # dashboard_snapshot_widgets_test.exs, „Crashes im Vergleich“ in
+  # dashboard_crashes_widget_test.exs — each
   # drawing its source's figures. Every figure a widget draws, in its wide
   # form at each size and in its compact form, is compared with its source
   # route's answer for the same scope (Everything here) and period, called
@@ -23,7 +24,6 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
   alias Portfolixir.Clock
   alias Portfolixir.Dashboards
   alias Portfolixir.Portfolios
-  alias Portfolixir.Portfolios.Snapshots
   alias Portfolixir.Portfolios.Targets
   alias PortfolixirWeb.Dashboard.Widgets.Performance, as: PerformanceWidget
   alias PortfolixirWeb.Format
@@ -411,96 +411,6 @@ defmodule PortfolixirWeb.DashboardD4WidgetsTest do
              doc
              |> Floki.find("#dashboard-allocation-drift [data-role='allocation-edit-targets']")
              |> Floki.attribute("href")
-  end
-
-  # User story:
-  # As the operator reading „Snapshots“,
-  # I want its date, its count and the change since to be the snapshots'
-  # list and comparison the agent reads,
-  # so that the widget shows what the Snapshots page compares.
-  #
-  # Acceptance criteria:
-  # - S (the template's until Sprint 33) and M (Sprint 31's W): the latest
-  #   as-of date equals GET /api/v1/snapshots; „seitdem“ equals real_ttwror
-  #   of GET /api/v1/portfolios/:id/snapshots/:id/comparison. Since Sprint
-  #   34 C2 (S) and C4 (M) the return since is the figure and the date its
-  #   line, in one markup (until then a wide and a compact form); S's line
-  #   ends in the count, M's in the snapshot's name.
-  # - „Vergleichen →“ opens the latest snapshot's comparison.
-  test "„Snapshots“ draws the snapshots' list and the latest comparison", %{conn: conn} do
-    world = seed()
-
-    for {name, days} <- [{"Before the sale", -60}, {"Spring", -200}] do
-      {:ok, _} =
-        Snapshots.create_snapshot(Actor.owner_ui(), %{
-          name: name,
-          as_of: Date.add(world.today, days)
-        })
-    end
-
-    store!([{"snapshots", "S", 1, 1}, {"snapshots", "M", 4, 1}])
-    doc = loaded(conn)
-
-    list = api("/api/v1/snapshots")["snapshots"]
-    [latest | _] = list
-
-    comparison =
-      api("/api/v1/portfolios/#{world.portfolio.id}/snapshots/#{latest["id"]}/comparison")
-
-    date = Format.date(Date.from_iso8601!(latest["as_of"]))
-
-    for widget <- ["dashboard-snapshots", "dashboard-snapshots-2"] do
-      assert text(slot(doc, widget, "figure")) == percent(comparison["real_ttwror"])
-      assert compact(doc, widget) == []
-      line = slot(doc, widget, "line")
-      assert text(Floki.find(line, "[data-role='snapshots-latest']")) == date
-
-      assert ["/snapshots?snapshot=#{latest["id"]}"] ==
-               doc
-               |> Floki.find("##{widget} [data-role='snapshots-compare']")
-               |> Floki.attribute("href")
-    end
-
-    assert text(
-             Floki.find(slot(doc, "dashboard-snapshots", "line"), "[data-role='snapshots-count']")
-           ) == "latest of #{length(list)}"
-
-    assert text(
-             Floki.find(
-               slot(doc, "dashboard-snapshots-2", "line"),
-               "[data-role='snapshots-name']"
-             )
-           ) == latest["name"]
-  end
-
-  # The S34 closing act (item 11, Codecov's uncovered lines): a snapshot
-  # dated before the portfolio's walk starts has no return since
-  # (real_ttwror null, the API's); its date leads as the figure and the
-  # line says no „seitdem“, at S and at M.
-  test "„Snapshots“ without a return since leads with the snapshot's date", %{conn: conn} do
-    world = seed()
-
-    {:ok, _} =
-      Snapshots.create_snapshot(Actor.owner_ui(), %{
-        name: "Before the first deposit",
-        as_of: Date.add(world.today, -600)
-      })
-
-    store!([{"snapshots", "S", 1, 1}, {"snapshots", "M", 4, 1}])
-    doc = loaded(conn)
-
-    [latest] = api("/api/v1/snapshots")["snapshots"]
-
-    comparison =
-      api("/api/v1/portfolios/#{world.portfolio.id}/snapshots/#{latest["id"]}/comparison")
-
-    assert comparison["real_ttwror"] == nil
-    date = Format.date(Date.from_iso8601!(latest["as_of"]))
-
-    for widget <- ["dashboard-snapshots", "dashboard-snapshots-2"] do
-      assert text(slot(doc, widget, "figure")) == date
-      refute text(slot(doc, widget, "line")) =~ "since then"
-    end
   end
 
   # User story (Sprint 32 E4; board ux-design-2026-11-25-sprint32/01 ④;

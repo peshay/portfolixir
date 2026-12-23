@@ -233,31 +233,59 @@ defmodule Portfolixir.Dashboards.WidgetsTest do
              "Portfolixir.Portfolios.Performance.Movers.read/3"
   end
 
+  # The reads of the kinds that draw one screen's section or card: whether
+  # the kind takes a view, its routes in full, the function behind them.
+  @reads %{
+    "movers" =>
+      {:view, ["GET /api/v1/movers", "GET /api/v1/views/:view_id/movers"], {Movers, :read, 3}},
+    "sale_review" =>
+      {:none, ["GET /api/v1/realized_gains"],
+       {Portfolixir.Portfolios.RealizedGains, :newest_trades, 2}},
+    "summary_line" =>
+      {:view,
+       [
+         "GET /api/v1/valuation",
+         "GET /api/v1/views/:view_id/valuation",
+         "GET /api/v1/performance",
+         "GET /api/v1/views/:view_id/performance"
+       ], {Portfolixir.Portfolios.Valuation, :for_view, 2}},
+    "allocation" =>
+      {:view, ["GET /api/v1/portfolios/:portfolio_id/allocation"],
+       {Portfolixir.Portfolios.Allocation, :for_portfolio, 3}},
+    "snapshot_comparison" =>
+      {:none,
+       [
+         "GET /api/v1/snapshots",
+         "GET /api/v1/portfolios/:portfolio_id/snapshots/:id/comparison"
+       ], {Portfolixir.Portfolios.SnapshotComparison, :for_snapshot, 2}},
+    "snapshot_list" =>
+      {:none, ["GET /api/v1/snapshots"], {Portfolixir.Portfolios.Snapshots, :list_snapshots, 1}},
+    "tax_budget" =>
+      {:none, ["GET /api/v1/tax/trim_budget"], {Portfolixir.Tax, :holder_summary, 2}},
+    "tax_statements" =>
+      {:none, ["GET /api/v1/tax/statement_snapshots"], {Portfolixir.Tax, :list_snapshots, 1}},
+    "prediction_calibration" =>
+      {:none, ["GET /api/v1/predictions/calibration"],
+       {Portfolixir.Predictions, :calibration_report, 2}},
+    "prediction_list" =>
+      {:none, ["GET /api/v1/predictions"], {Portfolixir.Predictions, :list_with_resolution, 2}}
+  }
+
   # User story:
-  # As the operator reading the widget „Verkaufsrückblick“ on the Overview,
-  # I want it to draw what today's card „Abgeschlossene Trades“ draws,
-  # so that the widget is today's card in a frame (ADR-0062 §12), and the
-  # agent reads the same trades from the route the registry names.
-  #
-  # Acceptance criteria:
-  # - Its source is the realized-gains read: GET /api/v1/realized_gains and
-  #   RealizedGains.newest_trades/2, the function the card reads.
-  test "the sale review draws the realized gains' newest closed trades" do
+  # As the operator who reads a section or a card of Wealth's as a widget,
+  # and the agent who reads the same figures,
+  # I want the kind to name the very read the screen draws, and whether a
+  # view narrows it,
+  # so that the widget is today's section in a frame (ADR-0062 §12) and the
+  # agent's figures are the ones on the dashboard.
+  test "a section's kind names the read its screen draws, and whether it takes a view" do
+    for {key, read} <- @reads do
+      {:ok, kind} = Widgets.fetch(key)
+      assert {key, {kind.scope, kind.source.routes, kind.source.function}} == {key, read}
+    end
+
     {:ok, review} = Widgets.fetch("sale_review")
-
-    assert review.source.routes == ["GET /api/v1/realized_gains"]
-    assert review.source.function == {Portfolixir.Portfolios.RealizedGains, :newest_trades, 2}
     assert review.source.note =~ "newest"
-    assert review.scope == :none
-    assert review.period == :none
-  end
-
-  test "the movers name both their routes and Movers.read/3" do
-    {:ok, movers} = Widgets.fetch("movers")
-
-    assert movers.source.routes == ["GET /api/v1/movers", "GET /api/v1/views/:view_id/movers"]
-    assert movers.source.function == {Movers, :read, 3}
-    assert movers.scope == :view
   end
 
   # User story:

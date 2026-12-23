@@ -538,7 +538,8 @@ async function agentMark(browser, { attack = false } = {}) {
 }
 
 // „Bitcoin-Zyklus“' security links and „Allokation“'s switch, against
-// the app's inline link and the title the switch stands under.
+// the app's inline link and the title the switch stands under; and the
+// lone taxpayer of „Steuern“'s sections, against the pressed year.
 function lineParts(page) {
   return page.evaluate(() => {
     const probe = document.createElement("span");
@@ -559,13 +560,20 @@ function lineParts(page) {
         const title = s.closest(".widget__head").querySelector("h2");
         return { tile: s.closest(".dashboard-widget").id, off: Math.round(first.getBoundingClientRect().left - title.getBoundingClientRect().left) };
       });
-    return { links, switches };
+    const pressed = (group) => getComputedStyle(group.querySelector(".is-active")).backgroundColor;
+    const lone = [...document.querySelectorAll("[data-role='dashboard-grid'] .segmented-control--single")]
+      .filter((group) => group.getClientRects().length > 0)
+      .map((group) => ({
+        tile: group.closest(".dashboard-widget").id,
+        muted: pressed(group) !== pressed(group.parentElement.querySelector("[data-role='tax-years']"))
+      }));
+    return { links, switches, lone };
   });
 }
 
 async function lines(browser, { attack = false } = {}) {
   const errors = [];
-  const measured = { links: 0, switches: 0 };
+  const measured = { links: 0, switches: 0, lone: 0 };
   const ctx = await browser.newContext({ viewport: DESK, locale: "de-DE" });
   const page = await ctx.newPage();
   for (const entry of entries) {
@@ -578,14 +586,19 @@ async function lines(browser, { attack = false } = {}) {
         await page.addStyleTag({
           content:
             "a[data-role='cycle-security'] { text-decoration: none !important; } " +
-            ".widget-allocation-switch { justify-content: flex-end !important; }"
+            ".widget-allocation-switch { justify-content: flex-end !important; } " +
+            ".tax-scope-switch .segmented-control .is-active { background: var(--color-accent) !important; }"
         });
       }
-      const { links, switches } = await lineParts(page);
+      const { links, switches, lone } = await lineParts(page);
       const at = label + " " + size.width + " px";
       for (const l of links) {
         measured.links += 1;
         if (!l.underline || !l.accent) errors.push(at + ": „" + l.text + "“ (the cycle's security) is not drawn as an inline link (" + l.colour + ", underline " + l.underline + ")");
+      }
+      for (const l of lone) {
+        measured.lone += 1;
+        if (!l.muted) errors.push(at + ": #" + l.tile + "'s lone taxpayer is drawn as the pressed year is");
       }
       if (size === PHONE) {
         for (const sw of switches) {
@@ -598,6 +611,7 @@ async function lines(browser, { attack = false } = {}) {
   await leave(ctx);
   if (measured.links === 0) errors.push("lines: the walk read no cycle link");
   if (measured.switches === 0) errors.push("lines: the walk read no allocation switch");
+  if (measured.lone === 0) errors.push("lines: the walk read no lone taxpayer");
   return { errors, measured };
 }
 
