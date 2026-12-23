@@ -289,7 +289,8 @@ defmodule Portfolixir.WorkflowDocsTest do
   # Acceptance criteria (ADR-0042, Accepted 2026-08-17):
   # - `epics.md` keeps the Requirements Inventory and the FR Coverage Map, which
   #   are the sections every review actually reads.
-  # - `epics.md` loses the Epic Detail sections and every `##### Story` row, and
+  # - `epics.md` loses the Epic Detail sections and every story's, at any
+  #   heading level and in the wording of the planning skills' template too, and
   #   gains a tracker index carrying each epic's name, tracker and intent.
   # - `sprint-status.yaml` loses only the story rows; the `epic-N` and
   #   `epic-N-retrospective` keys stay, because `development_status` is required,
@@ -304,18 +305,20 @@ defmodule Portfolixir.WorkflowDocsTest do
     assert epics =~ "## Requirements Inventory"
     assert epics =~ "### FR Coverage Map"
 
-    # Removed -- the work breakdown that competed with the tracker set. Matched
-    # as headings rather than as substrings: the migration note in this same
-    # document has to be able to *name* what it removed.
-    epic_headings =
-      epics
-      |> String.split("\n")
-      |> Enum.filter(
-        &(String.starts_with?(&1, "## Epic Detail") or String.starts_with?(&1, "##### Story"))
-      )
+    # Removed -- the work breakdown that competed with the tracker set.
+    assert breakdown_headings(epics) == [], "epics.md carries a work breakdown"
 
-    assert epic_headings == [],
-           "epics.md still carries a work breakdown: #{inspect(epic_headings)}"
+    for heading <- [
+          "## Epic Detail: E4 - Title",
+          "##### Story E4.1 - Title",
+          "## Epic List",
+          "## Epic 4: Title",
+          "### Story 4.1: Title",
+          "#### **Story 4.1** Title",
+          "  # story 4.1"
+        ] do
+      assert breakdown_headings("## Overview\n\n#{heading}\n\nAs the operator,\n") == [heading]
+    end
 
     # Replaced by one line per epic: name, tracker where one exists, intent.
     assert epics =~ "## Tracker Index"
@@ -348,6 +351,14 @@ defmodule Portfolixir.WorkflowDocsTest do
     # The duty to record at once survives ADR-0026's amendment of 2026-11-01,
     # which decides by severity where a finding is recorded, never whether.
     assert File.read!("AGENTS.md") =~ "Record a defect found on the way at once"
+  end
+
+  # Matched as headings rather than as substrings: the migration note in the
+  # registry has to be able to *name* what was removed.
+  defp breakdown_headings(markdown) do
+    ~r/^ {0,3}\#{1,6}[ \t]+[*_]*(?:Epic|Story)\b.*$/im
+    |> Regex.scan(markdown)
+    |> List.flatten()
   end
 
   # User story (idea I14, the Sprint 22 planning PR):
