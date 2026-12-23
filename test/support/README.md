@@ -62,6 +62,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `put_response/1,2`, `clear_response/0`, `clear_responses/0` | `Portfolixir.Catalog.QuoteSync.Fake`, `Portfolixir.Fx.RateSync.Fake`, `Portfolixir.Catalog.SecuritySearch.Fake` | What the quote source, the rate source and the security search answer. |
 | `scratch_dir!/1` | `Portfolixir.ScratchDir` | A folder of the test's own, outside the checkout, gone with the test. |
 | `enable!/1`, `with_layer_off/1` | `Portfolixir.DerivedConfig` | The derived layer switched on for a test, or off around a call. |
+| `mark!/0`, `marked?/1`, `unmarked/1`, `entries/0` | `Portfolixir.MemoProbe` | Whether an answer came from the derived layer's memo, and what the memo holds. |
 | **Assertions** | | |
 | `assert_decimal/2,3`, `assert_decimal_text/2,3` | `Portfolixir.Assertions` | Two decimals are equal, whatever their scale; a decimal written as a text, scale included. |
 | `digits/1` | `Portfolixir.Assertions` | A decimal as its digits without trailing zeros, for a row that compares several figures. |
