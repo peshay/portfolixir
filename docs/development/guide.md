@@ -56,8 +56,8 @@ Start the project with either:
   fetch and the chain read (Bitcoin's halvings, ADR-0059) run in development
   as they do in production; `PORTFOLIXIR_BACKGROUND_FETCH=off` leaves logo
   discovery, the quote and FX sync, the news feeds' fetch and the chain read
-  off, and every demo seed command in `priv/demo/README.md` sets it, so a
-  seed run makes no outbound call. A release reads the same
+  off, and every demo seed command in `priv/demo/README.md` sets it, as every
+  seed demands, so a seed run makes no outbound call. A release reads the same
   switch ([Home Deployment](../home-deployment.html)).
 
   Debug pages are off: an error is answered by the application's own error

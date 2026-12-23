@@ -14,14 +14,24 @@ defmodule PortfolixirWeb.LinkDomain do
   is the host `ir.example` to the one and `attacker.example` to the other,
   so no host is named. The writers refuse such a link now; a row stored
   before stays (ADR-0044), so the screen handles it.
+
+  **And a link whose host a browser spells otherwise**: it decodes `%2E` to
+  a dot, reads `。` as one, drops a soft hyphen and writes an accented name
+  in its punycode form. A host is therefore shown only when it holds ASCII
+  letters, digits, dots, hyphens and underscores, or is an IPv6 address.
   """
   use Gettext, backend: PortfolixirWeb.Gettext
+
+  # `URI.parse/1` answers an IPv6 address without its brackets.
+  @shown_host ~r/\A(?:[a-z0-9._-]+|[0-9a-f:.]*:[0-9a-f:.]*)\z/i
 
   @spec of(String.t()) :: String.t()
   def of(url) when is_binary(url) do
     case URI.parse(url) do
       %URI{host: host} when is_binary(host) and host != "" ->
-        if backslash_in_authority?(url), do: gettext("link"), else: String.downcase(host)
+        if Regex.match?(@shown_host, host) and not backslash_in_authority?(url),
+          do: String.downcase(host),
+          else: gettext("link")
 
       _no_host ->
         gettext("link")

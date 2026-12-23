@@ -4,9 +4,13 @@
 # dataset:
 #
 #   DATABASE_NAME=portfolixir_demo PORT=4003 PORTFOLIXIR_BACKGROUND_FETCH=off mix run priv/demo/strategies_seed.exs
+#
+# A run without the switch stops before it writes anything (offline.exs).
 alias Portfolixir.{Actor, Classifications, Portfolios}
 alias Portfolixir.Portfolios.Targets
 alias Portfolixir.Catalog
+
+Code.eval_file("offline.exs", __DIR__)
 
 portfolio = Enum.find(Portfolios.list_portfolios(), &(&1.name == "Demo Depot"))
 unless portfolio, do: raise("Demo Depot portfolio not found")

@@ -22,7 +22,7 @@ defmodule Portfolixir.LibSource do
   runs tests again after an edit of `lib/` would read the old text.
 
   Beside the trees stand the readings several gates repeat: `defs/1`,
-  `attributes/1`, `found?/2` and `unpipe/1`.
+  `attributes/1`, `nodes/1`, `found?/2` and `unpipe/1`.
   """
 
   @files "lib/**/*.ex"
@@ -84,6 +84,13 @@ defmodule Portfolixir.LibSource do
       end)
 
     attributes
+  end
+
+  @doc "Every node of `tree`, each before what stands in it."
+  @spec nodes(Macro.t()) :: [Macro.t()]
+  def nodes(tree) do
+    {_tree, nodes} = Macro.prewalk(tree, [], fn node, nodes -> {node, [node | nodes]} end)
+    Enum.reverse(nodes)
   end
 
   @doc "Whether `predicate` holds for any node of `tree`."

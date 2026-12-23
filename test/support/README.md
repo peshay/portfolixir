@@ -22,7 +22,7 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `overview_at_m!/0`, `overview_until_sprint33!/0` | `Portfolixir.DashboardFixtures` | The Overview as earlier releases stored it. |
 | `load_seed!/0`, `render_board/1` | `PortfolixirWeb.ReviewSeedBoard` | The review seed in the test's database, and the wait for a dashboard drawn over it. |
 | `assert_parity/3`, `assert_section/2`, `assert_empty/2` | `PortfolixirWeb.MergeFlowsCase` | The flow section of a merge preview against the API's `flow_changes`. |
-| `events/1`, `param_keys/1`, `catch_all_event?/1` | `PortfolixirWeb.LiveSource` | The events a LiveView's source handles. |
+| `events/1`, `param_keys/1`, `catch_all_event?/1`, `event_names/1` | `PortfolixirWeb.LiveSource` | The events a LiveView's source handles, and their names however its clauses spell them. |
 | **API** | | |
 | `api_conn/0,1,2`, `api_data/1,2`, `api_request/2,3` | `PortfolixirWeb.ConnCase` | A `conn` as an API client sends it, the `data` of a read, the answer to a write. |
 | `recorded/1`, `requests/0`, `send_json/2,3`, `send_as/3,4` | `Portfolixir.StubPlug` | An outside host's answers for an adapter's `req:` option, and the requests it got. |
@@ -71,11 +71,18 @@ A test `use`s a case and imports the functions it needs with `only:`.
 | `start!/0,1`, `migrate!/2,3`, `rollback!/3`, `query!/2,3`, `run/2` | `Portfolixir.ScratchDatabase` | A database of its own, outside the sandbox. |
 | **Gates** | | |
 | `read!/1`, `parse!/1`, `parse/1` | `Portfolixir.LibSource` | The sources of `lib/`, each read and parsed once a run. |
-| `defs/1`, `attributes/1`, `found?/2`, `unpipe/1` | `Portfolixir.LibSource` | A syntax tree's functions and attributes, whether it holds a node, a pipe as the call it stands for. |
-| `references/1` | `Portfolixir.SourceAliases` | The modules a source names, its aliases resolved. |
+| `defs/1`, `attributes/1`, `nodes/1`, `found?/2`, `unpipe/1` | `Portfolixir.LibSource` | A syntax tree's functions, attributes and nodes, whether it holds a node, a pipe as the call it stands for. |
+| `references/1`, `resolve/1` | `Portfolixir.SourceAliases` | The modules a source names, its aliases resolved; its syntax tree with every module name written out. |
+| `of/3` | `Portfolixir.SourceValues` | What an expression of a source can come to: its branches, variables, attributes and the module's own functions followed. |
+| `entries/1`, `hits/2`, `gates/1`, `tokens/1` | `Portfolixir.ScopeVocabulary` | The words that name a permanent non-goal or a gated capability, and where a name uses one. |
+| `tracked/0`, `known/0`, `texts/0` | `Portfolixir.RepositoryFiles` | The files git tracks; those and the new ones it does not ignore; the text files it tracks with what they hold, read in one go. |
+| `credential?/1`, `secret_variable?/1` | `Portfolixir.CredentialName` | Whether a field, a column or a key is named as a password, a key, a token or a login, and whether an environment variable is. |
+| `read!/1`, `parse!/1`, `paths/0`, `environment/1,2`, `variables/2`, `dotenv/1` | `Portfolixir.ComposeFile` | A Compose file parsed, the environment a service gets from the variables the operator sets, and the variables a `.env` file sets. |
+| `source_run!/0,1,2`, `release!/0,1`, `release_env/0`, `with_env/2` | `Portfolixir.BootConfig` | The configuration a server run from source or a release boots with under given variables, `runtime.exs` merged over `dev.exs` or `prod.exs`; a call under given variables. |
 | `rules/0`, `block!/1`, `tokens/1`, `token!/2`, `css/0` | `Portfolixir.Stylesheet` | The rules of the stylesheet and the design tokens of a theme. |
 | `text!/1`, `section!/3`, `read!/1,2` | `Portfolixir.DocsHandbook` | A page of the documentation, or one section of it, on one line. |
 | `run/2,3` | `Portfolixir.LoweredHeapCap` | A call under a lowered heap cap. |
+| `refused/0`, `cases/0` | `Portfolixir.InvisibleText` | The characters the text rule refuses as invisible, and texts with their count and spelling, shared with the companion's tests. |
 | `unload!/1` | `Portfolixir.LazyLoad` | A module unloaded, for a check that must load it. |
 | `install/0` | `Portfolixir.LogNoise` | Fails a run whose log carries a warning no test captured. |
 | **Browser** | | |

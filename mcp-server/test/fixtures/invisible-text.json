@@ -1,5 +1,24 @@
 {
-  "description": "E25 S7, G20: the one spelling of invisible characters. Portfolixir.Input.Text refuses the characters count counts and escapes them as escaped shows for the screen (pick G12.2 = B); the MCP companion escapes every string the API answers the same way before an agent reads it. Both test suites read these cases. Security review 2026-10-12, H12: every Default_Ignorable_Code_Point, and a variation selector with no base it can vary. Every non-ASCII character is a JSON escape, so the file itself carries none.",
+  "description": "E25 S7, G20: the one spelling of invisible characters. Portfolixir.Input.Text refuses the characters count counts and escapes them as escaped shows for the screen (pick G12.2 = B); the MCP companion escapes every string the API answers the same way before an agent reads it. Both test suites read these cases. Security review 2026-10-12, H12: every Default_Ignorable_Code_Point, and a variation selector with no base it can vary. Every non-ASCII character is a JSON escape, so the file itself carries none. `refused` lists every character that is refused between two letters, from the first to the last code point of each pair, and no other character is: Unicode's Default_Ignorable_Code_Point set and the interlinear annotation characters U+FFF9 to U+FFFB.",
+  "refused": [
+    ["U+00AD", "U+00AD"],
+    ["U+034F", "U+034F"],
+    ["U+061C", "U+061C"],
+    ["U+115F", "U+1160"],
+    ["U+17B4", "U+17B5"],
+    ["U+180B", "U+180F"],
+    ["U+200B", "U+200F"],
+    ["U+202A", "U+202E"],
+    ["U+2060", "U+206F"],
+    ["U+3164", "U+3164"],
+    ["U+FE00", "U+FE0F"],
+    ["U+FEFF", "U+FEFF"],
+    ["U+FFA0", "U+FFA0"],
+    ["U+FFF0", "U+FFFB"],
+    ["U+1BCA0", "U+1BCA3"],
+    ["U+1D173", "U+1D17A"],
+    ["U+E0000", "U+E0FFF"]
+  ],
   "cases": [
     {
       "input": "Nordic Timber Holdings AB",

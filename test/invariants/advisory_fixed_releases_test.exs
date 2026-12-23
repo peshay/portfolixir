@@ -12,8 +12,9 @@ defmodule Portfolixir.Invariants.AdvisoryFixedReleasesTest do
   # fixed advisory unnoticed.
   #
   # Acceptance criteria:
-  # - mix.exs declares decimal with a requirement that admits the fixed
-  #   release and refuses the affected one.
+  # - mix.exs declares decimal, and what it asks of each package below admits
+  #   the fixed release and none before it, so a floor that moves up moves the
+  #   requirement with it.
   # - mix.lock holds bandit, plug_crypto and decimal at or above the releases
   #   that fixed their advisories; the floors move up, never down.
   # - The test reads the manifests, not the running VM, so it holds in every
@@ -23,19 +24,36 @@ defmodule Portfolixir.Invariants.AdvisoryFixedReleasesTest do
   # the advisory feed names it. A later advisory moves its floor up.
   @floors %{bandit: "1.14.0", plug_crypto: "2.2.1", decimal: "3.1.2"}
 
-  test "decimal is a declared dependency whose requirement admits only fixed releases" do
-    requirement =
-      Enum.find_value(Mix.Project.config()[:deps], fn
-        {:decimal, requirement} when is_binary(requirement) -> requirement
-        {:decimal, requirement, _opts} when is_binary(requirement) -> requirement
-        _other -> nil
-      end)
+  test "mix.exs declares decimal, and no requirement admits a release before the fix" do
+    declared =
+      for dependency <- Mix.Project.config()[:deps],
+          is_map_key(@floors, elem(dependency, 0)),
+          into: %{},
+          do: {elem(dependency, 0), elem(dependency, 1)}
 
-    assert requirement, "mix.exs does not declare decimal"
-    assert Version.match?("3.1.2", requirement), "the requirement refuses the fixed release"
+    assert is_map_key(declared, :decimal), "mix.exs does not declare decimal"
 
-    refute Version.match?("3.1.1", requirement),
-           "the requirement still admits the affected release"
+    for {package, requirement} <- declared do
+      assert loose(requirement, @floors[package]) == nil,
+             "#{package} is asked for as #{inspect(requirement)}, which " <>
+               "#{loose(requirement, @floors[package])}"
+    end
+  end
+
+  test "a requirement that lags behind its floor is named with what it admits" do
+    for requirement <- ["~> 3.1.2", ">= 3.1.2 and < 4.0.0", "== 3.1.2", "~> 3.1.2 or ~> 4.0"],
+        do: assert(loose(requirement, "3.1.2") == nil, requirement)
+
+    for {requirement, floor, problem} <- [
+          {"~> 3.1.2", "3.1.3", "admits 3.1.2"},
+          {"~> 3.1.2", "3.2.1", "refuses the fixed release 3.2.1"},
+          {"~> 3.1", "3.1.2", "admits 3.1.0"},
+          {">= 3.1.1", "3.1.2", "admits 3.1.1"},
+          {"~> 2.0 or ~> 3.1.2", "3.1.2", "admits 2.0.0"},
+          {">= 0.0.0", "3.1.2", "admits 0.0.0"},
+          {">= 3.1.2-rc.0", "3.1.2", "admits 3.1.2-rc.0"}
+        ],
+        do: assert(loose(requirement, floor) == problem, requirement)
   end
 
   test "the lock holds every package at or above the release that fixed its advisory" do
@@ -47,6 +65,29 @@ defmodule Portfolixir.Invariants.AdvisoryFixedReleasesTest do
 
       assert Version.compare(locked, floor) in [:eq, :gt],
              "#{package} is locked at #{locked}, below the fixed release #{floor}"
+    end
+  end
+
+  # What a requirement does wrong for a package fixed in `floor`, or nil. A
+  # release before the floor is any with a lower number, published or not: the
+  # advisory feed is not asked here.
+  defp loose(requirement, floor) do
+    %Version{major: major, minor: minor, patch: patch} = Version.parse!(floor)
+
+    before =
+      for x <- 0..major,
+          y <- 0..max(minor, 20),
+          z <- 0..max(patch, 20),
+          Version.compare("#{x}.#{y}.#{z}", floor) == :lt do
+        "#{x}.#{y}.#{z}"
+      end
+
+    admitted = Enum.find(before ++ ["#{floor}-rc.0"], &Version.match?(&1, requirement))
+
+    cond do
+      not Version.match?(floor, requirement) -> "refuses the fixed release #{floor}"
+      admitted -> "admits #{admitted}"
+      true -> nil
     end
   end
 

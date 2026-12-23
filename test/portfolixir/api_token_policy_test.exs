@@ -1,7 +1,15 @@
 defmodule Portfolixir.ApiTokenPolicyTest do
-  use ExUnit.Case, async: true
+  # async: false -- what an instance boots with is read under environment
+  # variables the whole VM reads (Portfolixir.BootConfig).
+  use ExUnit.Case, async: false
 
+  alias Portfolixir.BootConfig
+  alias Portfolixir.ComposeFile
+  alias Portfolixir.CredentialName
   alias Portfolixir.RuntimeConfig
+
+  # One byte under the floor, and no part of it a word a message could hold.
+  @short "Zq7Lm2Xv9Kp4Wd6Hs8Jt3Rb5Nf1Gc0Y"
 
   # User story:
   # As an operator starting a production instance (#761),
@@ -10,26 +18,128 @@ defmodule Portfolixir.ApiTokenPolicyTest do
   #
   # Acceptance criteria:
   # - A token shorter than 32 bytes raises with PORTFOLIXIR_API_TOKEN in the message.
-  # - The placeholders from .env.example and the Compose file are refused whatever their length.
+  # - The placeholders the example files ship are refused whatever their length.
   # - A missing token raises the same way; a 32-byte random token is returned unchanged.
+  # - The message, which the kept boot log holds, carries no part of the token.
   test "refuses short, placeholder and missing tokens and returns a sound one" do
     sound = String.duplicate("k", 32)
 
     assert RuntimeConfig.validate_api_token!(sound) == sound
 
-    assert_raise ArgumentError, ~r/PORTFOLIXIR_API_TOKEN/, fn ->
-      RuntimeConfig.validate_api_token!(String.duplicate("k", 31))
-    end
+    refused!(~r/^PORTFOLIXIR_API_TOKEN must be .*got 31/, [@short], fn ->
+      RuntimeConfig.validate_api_token!(@short)
+    end)
 
-    assert_raise ArgumentError, ~r/PORTFOLIXIR_API_TOKEN/, fn ->
+    refused!(~r/^PORTFOLIXIR_API_TOKEN is required/, [], fn ->
       RuntimeConfig.validate_api_token!(nil)
-    end
+    end)
 
     for placeholder <- ["dev-api-token", "replace-with-local-api-token", "replace-me", "changeme"] do
-      assert_raise ArgumentError, ~r/placeholder/, fn ->
-        RuntimeConfig.validate_api_token!(String.pad_trailing(placeholder, 32, "x"))
-      end
+      token = placeholder <> @short
+
+      refused!(~r/^PORTFOLIXIR_API_TOKEN is a placeholder/, [token], fn ->
+        RuntimeConfig.validate_api_token!(token)
+      end)
     end
+  end
+
+  # The refusal `fun` raises: its message matches `message` and holds no six
+  # characters of any of `tokens` in a row.
+  defp refused!(message, tokens, fun) do
+    error = assert_raise ArgumentError, fun
+    assert error.message =~ message
+
+    for token <- tokens, at <- 0..(String.length(token) - 6) do
+      part = String.slice(token, at, 6)
+      refute error.message =~ part, "the boot error carries #{part}: #{error.message}"
+    end
+
+    error
+  end
+
+  # User story (E25 S1, F01, F67; #761):
+  # As an operator who copies .env.example and overlooks a line,
+  # I want each secret it ships to be empty or refused by the check that reads
+  # it,
+  # so that no instance runs on a string printed in the repository.
+  #
+  # Acceptance criteria, read from the file as Compose reads it:
+  # - With one of its secrets kept and the others the operator's own, the
+  #   release refuses to boot; the companion holds its token to the API
+  #   token's rule (its own test here), so it refuses what the release would.
+  # - One that nothing refuses, such as the UI password, ships empty.
+  # - A variable counts as a secret by its name, so a new one is held too.
+  test ".env.example ships every secret empty or as a value the boot refuses" do
+    shipped = ComposeFile.dotenv(File.read!(".env.example"))
+
+    for name <- ~w(POSTGRES_PASSWORD SECRET_KEY_BASE PORTFOLIXIR_API_TOKEN PORTFOLIXIR_MCP_TOKEN
+                   PORTFOLIXIR_API_TOKENS PORTFOLIXIR_UI_PASSWORD),
+        do: assert(is_map_key(shipped, name), name)
+
+    assert secrets_taken(shipped) == []
+  end
+
+  test "a shipped secret that would be taken is found, however the line is written" do
+    for {name, line} <- [
+          {"PORTFOLIXIR_MCP_TOKEN",
+           "PORTFOLIXIR_MCP_TOKEN=your-token-from-openssl-rand-base64-48"},
+          {"PORTFOLIXIR_API_TOKEN",
+           "PORTFOLIXIR_API_TOKEN='your-token-from-openssl-rand-base64-48' # yours"},
+          {"PORTFOLIXIR_API_TOKENS",
+           "export PORTFOLIXIR_API_TOKENS=script=your-token-from-openssl-rand-base64-48"},
+          {"SECRET_KEY_BASE", ~s(SECRET_KEY_BASE="#{String.duplicate("your-key", 8)}")},
+          {"POSTGRES_PASSWORD", "POSTGRES_PASSWORD=#{String.duplicate("your-password", 3)}"},
+          {"PORTFOLIXIR_UI_PASSWORD", "  PORTFOLIXIR_UI_PASSWORD: correct-horse-battery"},
+          {"PORTFOLIXIR_FEED_KEY", "PORTFOLIXIR_FEED_KEY=k7Qm"},
+          {"SMTP_PWD", "SMTP_PWD=correct-horse-battery"},
+          {"DB_PASS", "DB_PASS=correct-horse-battery"},
+          {"SERVICE_PIN", "SERVICE_PIN=4711"}
+        ] do
+      assert secrets_taken(ComposeFile.dotenv(line)) == [name], line
+    end
+
+    for line <- [
+          "PORTFOLIXIR_MCP_TOKEN=replace-with-openssl-rand-base64-48",
+          "PORTFOLIXIR_API_TOKENS=script=example",
+          "PORTFOLIXIR_UI_PASSWORD= # openssl rand -base64 24",
+          "# PORTFOLIXIR_UI_PASSWORD=correct-horse-battery",
+          "PORTFOLIXIR_SESSION_DAYS=30"
+        ] do
+      assert secrets_taken(ComposeFile.dotenv(line)) == [], line
+    end
+  end
+
+  # The secrets `dotenv` gives a value that what reads them takes.
+  defp secrets_taken(dotenv) do
+    for {name, value} <- dotenv,
+        CredentialName.secret_variable?(name),
+        value != "",
+        taken?(name, value),
+        do: name
+  end
+
+  defp taken?("PORTFOLIXIR_MCP_TOKEN", value), do: taken?("PORTFOLIXIR_API_TOKEN", value)
+
+  defp taken?(name, value) do
+    "docker-compose.yml" |> compose_app(%{name => value}) |> BootConfig.release!()
+    true
+  rescue
+    ArgumentError -> false
+  end
+
+  # The variables the application service of a Compose file gets, with
+  # `dotenv` as the .env beside it over secrets of the operator's own.
+  defp compose_app(path, dotenv) do
+    sound = %{
+      "POSTGRES_PASSWORD" => String.duplicate("d8Wq", 16),
+      "SECRET_KEY_BASE" => String.duplicate("k7Qm", 16),
+      "PORTFOLIXIR_API_TOKEN" => String.duplicate("t3Zx", 12)
+    }
+
+    ComposeFile.environment(
+      ComposeFile.read!(path)["services"]["app"],
+      Map.merge(sound, dotenv)
+    )
   end
 
   # User story (E25 S7, G26, architecture FU-6):
@@ -45,10 +155,11 @@ defmodule Portfolixir.ApiTokenPolicyTest do
   #   tokens and commas are skipped.
   # - PORTFOLIXIR_API_TOKEN alone is the unnamed default ({nil, token}); with
   #   both set, the named entries come first and the default last.
-  # - Refused at boot, naming PORTFOLIXIR_API_TOKENS and the entry: an entry
-  #   without "=", a name that is not 1 to 32 of a-z, 0-9, "_" and "-"
-  #   starting with a letter or digit, a name used twice, a short or
-  #   placeholder token; a token given twice, across both variables too.
+  # - Refused at boot, naming PORTFOLIXIR_API_TOKENS and the entry, with no
+  #   part of a token in the message: an entry without "=", a name that is not
+  #   1 to 32 of a-z, 0-9, "_" and "-" starting with a letter or digit, a name
+  #   used twice, a short or placeholder token; a token given twice, across
+  #   both variables too.
   # - Neither set: refused naming both variables.
   test "named tokens are name–token pairs, checked like the one token" do
     mcp = String.duplicate("m", 40)
@@ -82,37 +193,28 @@ defmodule Portfolixir.ApiTokenPolicyTest do
       {"mcp=#{mcp},mcp=#{scripts}", ~r/PORTFOLIXIR_API_TOKENS.*"mcp".*twice/},
       # A short token's name is not quoted: on a pair written token=name it
       # would be the token (#1262).
-      {"mcp=short", ~r/PORTFOLIXIR_API_TOKENS entry 1.*32 bytes.*3 characters.*name=token/},
-      {"mcp=" <> String.pad_trailing("replace-me", 40, "x"),
-       ~r/entry 1: the token is a placeholder/},
+      {"mcp=#{@short}", ~r/PORTFOLIXIR_API_TOKENS entry 1.*32 bytes.*3 characters.*name=token/},
+      {"mcp=replace-me#{@short}", ~r/entry 1: the token is a placeholder/},
       {"mcp=#{mcp},scripts=#{mcp}", ~r/PORTFOLIXIR_API_TOKENS.*"scripts".*same token/}
     ]
 
-    for {value, message} <- refusals do
-      error = assert_raise ArgumentError, fn -> RuntimeConfig.api_tokens!(nil, value) end
-      assert error.message =~ message, value
-      refute error.message =~ mcp
-    end
+    given = [mcp, scripts, @short, "replace-me" <> @short]
 
-    assert_raise ArgumentError, ~r/PORTFOLIXIR_API_TOKEN the same token as "mcp"/, fn ->
+    for {value, message} <- refusals,
+        do: refused!(message, given, fn -> RuntimeConfig.api_tokens!(nil, value) end)
+
+    refused!(~r/PORTFOLIXIR_API_TOKEN the same token as "mcp"/, given, fn ->
       RuntimeConfig.api_tokens!(mcp, "mcp=#{mcp}")
-    end
+    end)
 
-    assert_raise ArgumentError, ~r/PORTFOLIXIR_API_TOKEN or PORTFOLIXIR_API_TOKENS/, fn ->
+    refused!(~r/PORTFOLIXIR_API_TOKEN or PORTFOLIXIR_API_TOKENS/, given, fn ->
       RuntimeConfig.api_tokens!(nil, " , ")
-    end
+    end)
 
     # The single token keeps its own refusals and its own variable's name.
-    assert_raise ArgumentError, ~r/^PORTFOLIXIR_API_TOKEN must be/, fn ->
-      RuntimeConfig.api_tokens!("short", "mcp=#{mcp}")
-    end
-
-    runtime = File.read!("config/runtime.exs")
-
-    assert runtime =~
-             ~r/config :portfolixir,\s+:api_tokens,\s+Portfolixir.RuntimeConfig.api_tokens!\(/
-
-    assert runtime =~ ~s[System.get_env("PORTFOLIXIR_API_TOKENS")]
+    refused!(~r/^PORTFOLIXIR_API_TOKEN must be/, given, fn ->
+      RuntimeConfig.api_tokens!(@short, "mcp=#{mcp}")
+    end)
   end
 
   # User story (E25 S7 review round, S7E-5):
@@ -129,8 +231,6 @@ defmodule Portfolixir.ApiTokenPolicyTest do
   # - Its name follows the entry names' rule; a name PORTFOLIXIR_API_TOKENS
   #   uses too, or a name with no PORTFOLIXIR_API_TOKEN to name, stops the
   #   boot naming the variable, never a token.
-  # - Compose passes the token through PORTFOLIXIR_API_TOKEN and names it
-  #   "mcp" through PORTFOLIXIR_API_PRINCIPAL; runtime.exs reads all three.
   test "the one token is named by its own variable and taken whole" do
     comma = String.duplicate("c", 20) <> "," <> String.duplicate("d", 20)
     edged = " " <> String.duplicate("e", 40) <> " "
@@ -150,30 +250,65 @@ defmodule Portfolixir.ApiTokenPolicyTest do
       {{comma, "mcp=#{scripts}", "mcp"},
        ~r/PORTFOLIXIR_API_PRINCIPAL and PORTFOLIXIR_API_TOKENS both name "mcp"/},
       {{nil, "scripts=#{scripts}", "mcp"}, ~r/^PORTFOLIXIR_API_PRINCIPAL.*not set/},
-      {{"short", nil, "mcp"}, ~r/^PORTFOLIXIR_API_TOKEN must be/}
+      {{@short, nil, "mcp"}, ~r/^PORTFOLIXIR_API_TOKEN must be/}
     ]
 
     for {{single, named, name}, message} <- refusals do
-      error =
-        assert_raise ArgumentError, fn -> RuntimeConfig.api_tokens!(single, named, name) end
+      refused!(message, [comma, scripts, @short], fn ->
+        RuntimeConfig.api_tokens!(single, named, name)
+      end)
+    end
+  end
 
-      assert error.message =~ message
-      refute error.message =~ comma
-      refute error.message =~ scripts
+  # User story (E25 S7, G26, S7E-5, S7E-7):
+  # As an operator who reads in the journal which credential wrote,
+  # I want an instance to boot with exactly the principals my variables name,
+  # so that the companion's writes stand under "mcp" and a script's under its
+  # own name, however I run the application.
+  #
+  # Acceptance criteria, read from the configuration each boots with:
+  # - PORTFOLIXIR_API_TOKENS gives the named principals in order, then
+  #   PORTFOLIXIR_API_TOKEN stands under PORTFOLIXIR_API_PRINCIPAL's name, or
+  #   unnamed: in a release, and in a server run from source where one of the
+  #   two is set.
+  # - Both Compose files take the operator's token whole, a comma or an edge
+  #   space included, under the name "mcp", beside the entries of
+  #   PORTFOLIXIR_API_TOKENS.
+  test "an instance boots with exactly the principals its variables name" do
+    token = String.duplicate("c", 20) <> "," <> String.duplicate("d", 20) <> " "
+    script = String.duplicate("s", 40)
+    boots = %{release: &BootConfig.release!/1, source_run: &BootConfig.source_run!/1}
+
+    for {name, named, principal, expected} <- [
+          {"the token alone", nil, nil, %{release: [{nil, token}], source_run: nil}},
+          {"a principal", nil, "mcp", [{"mcp", token}]},
+          {"a named token", "script=#{script}", "", [{"script", script}, {nil, token}]},
+          {"both", "script=#{script}", "mcp", [{"script", script}, {"mcp", token}]}
+        ],
+        {boot, read!} <- boots do
+      config =
+        read!.(%{
+          "PORTFOLIXIR_API_TOKEN" => token,
+          "PORTFOLIXIR_API_TOKENS" => named,
+          "PORTFOLIXIR_API_PRINCIPAL" => principal
+        })
+
+      expected = if is_map(expected), do: expected[boot], else: expected
+      assert {name, boot, config[:api_tokens]} == {name, boot, expected}
     end
 
-    runtime = File.read!("config/runtime.exs")
-    assert runtime =~ ~s[System.get_env("PORTFOLIXIR_API_PRINCIPAL")]
+    for {path, read!} <- [
+          {"docker-compose.yml", boots.release},
+          {"docker-compose.dev.yml", boots.source_run}
+        ] do
+      dotenv = %{
+        "PORTFOLIXIR_API_TOKEN" => token,
+        "PORTFOLIXIR_API_TOKENS" => "script=#{script}"
+      }
 
-    compose = File.read!("docker-compose.yml")
-    [app_service] = Regex.run(~r/^  app:\n(?:    .*\n|\n)*/m, compose)
-
-    assert app_service =~
-             "PORTFOLIXIR_API_TOKEN: ${PORTFOLIXIR_API_TOKEN:?set PORTFOLIXIR_API_TOKEN in .env}"
-
-    assert app_service =~ ~r/^      PORTFOLIXIR_API_PRINCIPAL: mcp$/m
-    assert app_service =~ "PORTFOLIXIR_API_TOKENS: ${PORTFOLIXIR_API_TOKENS:-}"
-    refute app_service =~ "mcp=${PORTFOLIXIR_API_TOKEN"
+      assert {path, read!.(compose_app(path, dotenv))[:api_tokens]} ==
+               {path, [{"script", script}, {"mcp", token}]}
+    end
   end
 
   # User story (E25 S7 review round, S7E-7):
@@ -190,7 +325,6 @@ defmodule Portfolixir.ApiTokenPolicyTest do
   #   configured).
   # - With either set, development builds the principals by the release's
   #   rules and refuses what the release refuses.
-  # - runtime.exs configures them for the development environment only.
   test "development takes named tokens when they are set" do
     mcp = String.duplicate("m", 40)
     scripts = String.duplicate("s", 40)
@@ -203,14 +337,9 @@ defmodule Portfolixir.ApiTokenPolicyTest do
 
     assert RuntimeConfig.dev_api_tokens(mcp, nil, "mcp") == [{"mcp", mcp}]
 
-    assert_raise ArgumentError, ~r/^PORTFOLIXIR_API_TOKEN is a placeholder/, fn ->
+    refused!(~r/^PORTFOLIXIR_API_TOKEN is a placeholder/, [mcp, scripts], fn ->
       RuntimeConfig.dev_api_tokens("dev-api-token-" <> mcp, "scripts=#{scripts}", nil)
-    end
-
-    runtime = File.read!("config/runtime.exs")
-
-    assert runtime =~
-             ~r/if config_env\(\) == :dev do\n(?:  .*\n|\n)*?.*RuntimeConfig\.dev_api_tokens\(/
+    end)
   end
 
   # User story (security review 2026-11, N-35):
@@ -226,29 +355,33 @@ defmodule Portfolixir.ApiTokenPolicyTest do
   #   variable; a sound token is taken under the name `mcp`.
   # - CONTRIBUTING.md states the rule.
   test "the development stack holds its API token to the release's rules" do
-    [app] = Regex.run(~r/^  app:\n(?:    .*\n|\n)*/m, File.read!("docker-compose.dev.yml"))
+    app = ComposeFile.read!("docker-compose.dev.yml")["services"]["app"]
 
-    assert app =~
-             "PORTFOLIXIR_API_TOKEN: ${PORTFOLIXIR_API_TOKEN:?set PORTFOLIXIR_API_TOKEN in .env}"
-
-    assert [_, principal] = Regex.run(~r/^      PORTFOLIXIR_API_PRINCIPAL: (\S+)$/m, app)
-    assert principal == "mcp"
-
-    [_, placeholder] =
-      Regex.run(~r/^PORTFOLIXIR_API_TOKEN=(\S+)$/m, File.read!(".env.example"))
-
-    assert_raise ArgumentError, ~r/^PORTFOLIXIR_API_TOKEN is a placeholder/, fn ->
-      RuntimeConfig.dev_api_tokens(placeholder, nil, principal)
+    # The app's principals with `token` in the .env beside the file.
+    principals = fn token ->
+      "docker-compose.dev.yml"
+      |> compose_app(%{"PORTFOLIXIR_API_TOKEN" => token})
+      |> BootConfig.source_run!()
+      |> Keyword.get(:api_tokens)
     end
 
-    for short <- ["x", String.duplicate("k7Qm", 7) <> "abc"] do
-      assert_raise ArgumentError, ~r/^PORTFOLIXIR_API_TOKEN must be at least 32 bytes/, fn ->
-        RuntimeConfig.dev_api_tokens(short, nil, principal)
-      end
+    assert {:required, "set PORTFOLIXIR_API_TOKEN in .env"} =
+             ComposeFile.environment(app)["PORTFOLIXIR_API_TOKEN"]
+
+    shipped = ComposeFile.dotenv(File.read!(".env.example"))
+
+    refused!(~r/^PORTFOLIXIR_API_TOKEN is a placeholder/, [], fn ->
+      principals.(shipped["PORTFOLIXIR_API_TOKEN"])
+    end)
+
+    for short <- ["x", @short] do
+      refused!(~r/^PORTFOLIXIR_API_TOKEN must be at least 32 bytes/, [@short], fn ->
+        principals.(short)
+      end)
     end
 
     sound = Base.encode64(:crypto.strong_rand_bytes(48))
-    assert RuntimeConfig.dev_api_tokens(sound, nil, principal) == [{"mcp", sound}]
+    assert principals.(sound) == [{"mcp", sound}]
 
     contributing = "CONTRIBUTING.md" |> File.read!() |> String.replace(~r/\s+/, " ")
 

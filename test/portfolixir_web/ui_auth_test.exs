@@ -263,6 +263,41 @@ defmodule PortfolixirWeb.UiAuthTest do
       assert redirected_to(logged_out) == "/login"
     end
 
+    # User story (NFR-9 B1):
+    # As an operator whose browser keeps a session cookie anyone at that
+    # browser can read, because it is signed and not encrypted,
+    # I want a login to leave neither the UI password nor an API token in it,
+    # so that a copied cookie ends with the session and opens nothing else.
+    #
+    # Acceptance criteria:
+    # - No cookie the login or the page after it sets holds the password or a
+    #   configured API token, whatever its key is called.
+    test "the cookies a login leaves hold neither the password nor an API token",
+         %{conn: conn} do
+      tokens = ["synthetic-agent-token", Application.fetch_env!(:portfolixir, :api_token)]
+      Application.put_env(:portfolixir, :api_tokens, Enum.map(tokens, &{"agent", &1}))
+      on_exit(fn -> Application.delete_env(:portfolixir, :api_tokens) end)
+      Throttle.success(:ui, Throttle.source_key(conn.remote_ip))
+
+      logged_in = login(conn, @password)
+      home = logged_in |> recycle_session_cookie() |> get("/?locale=de")
+      assert html_response(home, 200)
+
+      cookies =
+        for %{resp_cookies: set} <- [logged_in, home], {name, %{value: signed}} <- set do
+          ["SFMyNTY", payload, _signature] = String.split(signed, ".")
+          {name, Base.url_decode64!(payload, padding: false)}
+        end
+
+      # The session as the browser holds it, read without the server's key.
+      assert {_name, session} = List.keyfind(cookies, "_portfolixir_key", 0)
+      assert %{"ui_authenticated" => true} = :erlang.binary_to_term(session, [:safe])
+
+      for {name, content} <- cookies, secret <- [@password | tokens] do
+        assert :binary.match(content, secret) == :nomatch, "#{name} holds #{secret}"
+      end
+    end
+
     # User story (E25 S1, F02):
     # As an operator who changes the UI password,
     # I want every session logged in under the old password to end,

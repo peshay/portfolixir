@@ -151,12 +151,18 @@ class ScanTextTests(unittest.TestCase):
         self.assertEqual(violations[0].col, 5)
 
     def test_allowlist_suppresses_match(self):
-        entry = scanner.AllowlistEntry(glob="sample.txt", codepoint=0x202E, reason="x")
+        entry = scanner.AllowlistEntry(path="sample.txt", codepoint=0x202E, reason="x")
         self.assertEqual(scan("a" + self.RLO + "b", allowlist=[entry]), [])
 
     def test_allowlist_does_not_suppress_other_paths(self):
-        entry = scanner.AllowlistEntry(glob="other.txt", codepoint=0x202E, reason="x")
+        entry = scanner.AllowlistEntry(path="other.txt", codepoint=0x202E, reason="x")
         self.assertEqual(len(scan("a" + self.RLO + "b", allowlist=[entry])), 1)
+
+    def test_an_allowlist_entry_is_a_path_and_no_pattern(self):
+        for pattern in ("*", "*.txt", "sample.???", "[rs]ample.txt", "sample"):
+            with self.subTest(pattern):
+                entry = scanner.AllowlistEntry(path=pattern, codepoint=0x202E, reason="x")
+                self.assertEqual(len(scan("a" + self.RLO + "b", allowlist=[entry])), 1)
 
     WARNING_SIGN = chr(0x26A0)
     VS15 = chr(0xFE0E)  # VARIATION SELECTOR-15, text presentation
@@ -247,29 +253,29 @@ class AllowlistParseTests(unittest.TestCase):
         return handle.name
 
     def test_parses_valid_entry(self):
-        path = self._write("docs/*.md U+200B # legit reason\n")
+        path = self._write("docs/notes.md U+200B # legit reason\n")
         entries = scanner.parse_allowlist(path)
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0].codepoint, 0x200B)
         self.assertEqual(entries[0].reason, "legit reason")
 
     def test_rejects_entry_without_reason(self):
-        path = self._write("docs/*.md U+200B\n")
+        path = self._write("docs/notes.md U+200B\n")
         with self.assertRaises(ValueError):
             scanner.parse_allowlist(path)
 
     def test_rejects_empty_reason(self):
-        path = self._write("docs/*.md U+200B #\n")
+        path = self._write("docs/notes.md U+200B #\n")
         with self.assertRaises(ValueError):
             scanner.parse_allowlist(path)
 
     def test_rejects_missing_codepoint(self):
-        path = self._write("docs/*.md # reason\n")
+        path = self._write("docs/notes.md # reason\n")
         with self.assertRaises(ValueError):
             scanner.parse_allowlist(path)
 
     def test_ignores_comments_and_blank_lines(self):
-        path = self._write("# header\n\ndocs/*.md U+200B # ok\n")
+        path = self._write("# header\n\ndocs/notes.md U+200B # ok\n")
         self.assertEqual(len(scanner.parse_allowlist(path)), 1)
 
 
@@ -445,13 +451,15 @@ class PathNameTests(ScratchRepositoryCase):
 
     def test_no_allowlist_entry_exempts_a_name(self):
         directory = self._repo()
-        self._write(directory, ".unicode-allowlist.txt", b"* U+202E # synthetic: every path\n")
-        self._write(directory, "notes" + self.RLO + ".md", ("a" + self.RLO + "b\n").encode("utf-8"))
+        name = "notes" + self.RLO + ".md"
+        entry = name + " U+202E # synthetic: this very file\n"
+        self._write(directory, ".unicode-allowlist.txt", entry.encode("utf-8"))
+        self._write(directory, name, ("a" + self.RLO + "b\n").encode("utf-8"))
         self._track(directory)
         status, output = self._run(directory, [])
         self.assertEqual(status, 1)
         self.assertIn("file name, character 6: U+202E", output)
-        # The entry exempts the character in the content, as before.
+        # The entry exempts the character in the content.
         self.assertNotIn(".md:1:2:", output)
 
     def test_a_visible_name_passes(self):

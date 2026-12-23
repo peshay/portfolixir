@@ -13,6 +13,8 @@ defmodule Portfolixir.Invariants.McpDependencyAllowlistTest do
   # - mcp-server devDependencies are a subset of an explicit allowlist.
   # - No dependency (runtime or dev) matches a known database / ORM / direct
   #   data-access driver pattern.
+  # - The package names what it installs under these two keys alone, so no
+  #   optional, peer or bundled package and no override stays unread.
 
   # The MCP server may only depend on the MCP SDK, its HTTP layer, and schema
   # validation. Anything that reaches data must go through the JSON API, so a
@@ -64,6 +66,12 @@ defmodule Portfolixir.Invariants.McpDependencyAllowlistTest do
 
     assert extra == [],
            "Unlisted MCP dev dependencies (extend @dev_allowlist deliberately): #{inspect(extra)}"
+  end
+
+  test "the package names dependencies under no other key", %{package: package} do
+    keys = Enum.filter(Map.keys(package), &(&1 =~ ~r/dependenc|override|resolution/i))
+
+    assert Enum.sort(keys) == ["dependencies", "devDependencies"]
   end
 
   test "no dependency is a database driver or ORM", %{package: package} do

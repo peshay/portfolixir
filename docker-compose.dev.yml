@@ -69,6 +69,8 @@ services:
       # CONTRIBUTING.md says, and the journal names "mcp" for the
       # companion's writes.
       PORTFOLIXIR_API_PRINCIPAL: mcp
+      # Further name=token entries (a script's own token), from .env.
+      PORTFOLIXIR_API_TOKENS: ${PORTFOLIXIR_API_TOKENS:-}
       # Debug pages for a developer at work: off unless .env or the shell
       # says on and the application was compiled with that value
       # (config/dev.exs, docs/development/guide.md).

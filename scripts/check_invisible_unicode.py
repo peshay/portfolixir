@@ -82,11 +82,13 @@ ALLOWLIST
 Legitimate uses are pinned in ``.unicode-allowlist.txt`` (repo root). Each
 non-comment line is::
 
-    <path-glob> <U+XXXX> # reason text
+    <path> <U+XXXX> # reason text
 
-Both a path glob and a code point are required, and a non-empty reason after
+Both a path and a code point are required, and a non-empty reason after
 ``#`` is mandatory. An entry without a reason is a configuration error and
-fails the run. See that file for the exact format.
+fails the run. The path is one file's, compared as it is written: ``*``, ``?``
+and ``[`` stand for themselves, so an entry never exempts a file its reason
+was not written for. See that file for the exact format.
 
 USAGE
 -----
@@ -105,7 +107,6 @@ The script is pure Python 3 standard library, deterministic, and fast.
 
 from __future__ import annotations
 
-import fnmatch
 import os
 import subprocess
 import sys
@@ -230,7 +231,7 @@ def spell_path(path: str) -> str:
 
 @dataclass(frozen=True)
 class AllowlistEntry:
-    glob: str
+    path: str
     codepoint: int
     reason: str
 
@@ -238,9 +239,9 @@ class AllowlistEntry:
 def parse_allowlist(path: str) -> list[AllowlistEntry]:
     """Parse the allowlist file.
 
-    Format per line: ``<path-glob> <U+XXXX> # reason``.
+    Format per line: ``<path> <U+XXXX> # reason``.
     Blank lines and full-line comments (starting with ``#``) are ignored.
-    Raises ValueError on any malformed entry (missing glob, codepoint, or
+    Raises ValueError on any malformed entry (missing path, codepoint, or
     reason) so misconfiguration fails loudly rather than silently widening the
     gate.
     """
@@ -273,10 +274,10 @@ def parse_allowlist(path: str) -> list[AllowlistEntry]:
             if len(parts) != 2:
                 raise ValueError(
                     f"{path}:{lineno}: allowlist entry must be "
-                    f"'<path-glob> <U+XXXX> # reason': {stripped!r}"
+                    f"'<path> <U+XXXX> # reason': {stripped!r}"
                 )
 
-            glob, cp_text = parts
+            exempt, cp_text = parts
             cp_text = cp_text.upper()
             if not cp_text.startswith("U+"):
                 raise ValueError(
@@ -290,18 +291,15 @@ def parse_allowlist(path: str) -> list[AllowlistEntry]:
                     f"{path}:{lineno}: invalid hex code point {cp_text!r}"
                 ) from exc
 
-            entries.append(AllowlistEntry(glob=glob, codepoint=codepoint, reason=reason))
+            entries.append(AllowlistEntry(path=exempt, codepoint=codepoint, reason=reason))
 
     return entries
 
 
 def is_allowed(path: str, codepoint: int, allowlist: list[AllowlistEntry]) -> bool:
-    """Return True if (path, codepoint) is explicitly allowlisted."""
+    """Return True if an entry names this very path and this code point."""
     normalized = path.replace(os.sep, "/")
-    for entry in allowlist:
-        if entry.codepoint == codepoint and fnmatch.fnmatch(normalized, entry.glob):
-            return True
-    return False
+    return any(entry.codepoint == codepoint and entry.path == normalized for entry in allowlist)
 
 
 def in_ranges(codepoint: int, ranges: tuple[tuple[int, int], ...]) -> bool:

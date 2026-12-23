@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { readFileSync } from "node:fs";
 import { STATUS_CODES, createServer, request as httpRequest } from "node:http";
 import { Server, type AddressInfo } from "node:net";
 import { describe, it } from "node:test";
@@ -160,12 +161,29 @@ describe("MCP HTTP security helpers", () => {
   //
   // Acceptance criteria:
   // - A token shorter than the API token's 32-byte floor is refused.
-  // - The placeholders the example files ship are refused whatever their length.
+  // - The value .env.example ships, read from the file, starts nothing, and the
+  //   placeholders are refused whatever their length.
+  // - No refusal carries the token, which the companion's log would keep.
   // - A sound token is returned unchanged.
   it("refuses short or placeholder tokens at start", () => {
     assert.equal(MCP_TOKEN_MIN_BYTES, 32);
     assert.equal(requireMcpToken(`  ${soundToken} `), soundToken);
-    assert.throws(() => requireMcpToken("k".repeat(31)), /PORTFOLIXIR_MCP_TOKEN must be at least 32 bytes/);
+    const short = "Zq7Lm2Xv9Kp4Wd6Hs8Jt3Rb5Nf1Gc0Y";
+    for (const [token, refusal] of [
+      [short, /^PORTFOLIXIR_MCP_TOKEN must be at least 32 bytes \(got 31\)/],
+      [`replace-me-${short}`, /^PORTFOLIXIR_MCP_TOKEN is a placeholder/]
+    ] as const) {
+      assert.throws(
+        () => requireMcpToken(token),
+        (error: Error) => refusal.test(error.message) && !error.message.includes(short),
+        token
+      );
+    }
+
+    const example = readFileSync(new URL("../../.env.example", import.meta.url), "utf8");
+    const shipped = [...example.matchAll(/^PORTFOLIXIR_MCP_TOKEN=(.*)$/gm)].map((line) => line[1]);
+    assert.equal(shipped.length, 1);
+    assert.throws(() => requireMcpToken(shipped[0]), /PORTFOLIXIR_MCP_TOKEN is (a placeholder|required)/);
 
     for (const placeholder of [
       "replace-with-openssl-rand-base64-48",

@@ -1642,7 +1642,7 @@ defmodule Portfolixir.DocsTest do
   #
   # Acceptance criteria:
   # - EN and DE carry the SQL: the two roles, the database handed to the owner,
-  #   and the runtime role's grants by default privileges, with no TRUNCATE.
+  #   and the runtime role's grants by default privileges.
   # - Both wire it: the application connects as the runtime role, the
   #   migrations run as the owner in a one-off service, and a restore runs as
   #   the owner.
@@ -1676,12 +1676,120 @@ defmodule Portfolixir.DocsTest do
           ] do
         assert doc =~ fragment, "#{path}: #{fragment}"
       end
-
-      refute doc =~ ~r/GRANT[^;]*TRUNCATE[^;]*TO portfolixir_app/, path
     end
 
     security = read.("SECURITY.md")
     assert security =~ "connects as the database's bootstrap superuser"
+  end
+
+  # User story (E25 S2, F13; #898):
+  # As an operator who runs the application as the runtime role,
+  # I want every statement the documentation gives me to leave that role able
+  # to read and write rows and nothing more,
+  # so that the append-only and journal triggers bind the application's
+  # credential too: a role with TRUNCATE, ownership or another role's
+  # membership goes around them.
+  #
+  # Acceptance criteria:
+  # - On every page, a statement that names the runtime role creates it with a
+  #   login and a password, revokes from it, or grants it CONNECT, USAGE,
+  #   SELECT, INSERT, UPDATE or DELETE, one by one and not to hand on. PUBLIC,
+  #   of which every role is a member, is granted nothing.
+  # - The deployment guide's three procedures give it the same statements in
+  #   English and German.
+  test "the documentation gives the runtime role rows to read and write, and nothing more" do
+    statements = fn path -> path |> File.read!() |> runtime_role_statements() end
+
+    for path <- documents(), statement <- statements.(path) do
+      assert rows_only?(statement), "#{path}: #{statement}"
+    end
+
+    guide = statements.("docs/home-deployment.md")
+    assert Enum.count(guide, &(&1 =~ "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES")) == 2
+    assert Enum.count(guide, &(&1 =~ "GRANT CONNECT ON DATABASE")) == 3
+    assert guide == statements.("docs/de/home-deployment.md")
+  end
+
+  test "a statement that gives the runtime role more is found, wherever a page writes it" do
+    for {sql, rows_only} <- [
+          {"GRANT ALL ON ALL TABLES IN SCHEMA public TO portfolixir_app;", false},
+          {"grant all privileges on tables to portfolixir_app;", false},
+          {"GRANT SELECT, TRUNCATE ON transactions TO portfolixir_app;", false},
+          {"ALTER DEFAULT PRIVILEGES FOR ROLE portfolixir_owner\n  GRANT SELECT,\n  TRIGGER ON TABLES TO portfolixir_app;",
+           false},
+          {"GRANT SELECT ON transactions TO portfolixir_app WITH GRANT OPTION;", false},
+          {"GRANT portfolixir_owner TO portfolixir_app;", false},
+          {"GRANT TRUNCATE ON transactions TO reader, portfolixir_app;", false},
+          {"GRANT INSERT ON transactions TO PUBLIC;", false},
+          {"CREATE ROLE portfolixir_app LOGIN SUPERUSER PASSWORD 'x';", false},
+          {"ALTER ROLE portfolixir_app BYPASSRLS;", false},
+          {"ALTER TABLE transactions OWNER TO portfolixir_app;", false},
+          {~s(psql -c "GRANT ALL ON transactions TO portfolixir_app"), false},
+          {"CREATE ROLE portfolixir_app LOGIN PASSWORD '$APP_PW';", true},
+          {"GRANT USAGE, SELECT ON SEQUENCES TO portfolixir_app;", true},
+          {"REVOKE TRUNCATE ON transactions FROM portfolixir_app;", true}
+        ] do
+      page = "Text.\n\n```bash\npsql <<SQL\nSELECT 1;\n#{sql}\nSQL\n```\n"
+      assert [statement] = runtime_role_statements(page), sql
+      assert rows_only?(statement) == rows_only, sql
+    end
+
+    for page <- [
+          "Run `GRANT TRUNCATE ON transactions TO portfolixir_app;` as the owner.",
+          "Run `grant truncate on transactions\nto portfolixir_app` as the owner.",
+          "Then GRANT TRUNCATE ON transactions TO portfolixir_app as the owner.",
+          "As the owner:\n\n    GRANT TRUNCATE ON transactions TO portfolixir_app;\n",
+          "~~~sql\nGRANT TRUNCATE ON transactions TO portfolixir_app;\n~~~",
+          "```sql\nBEGIN; GRANT TRUNCATE ON transactions TO portfolixir_app; COMMIT;\n```",
+          "<code>GRANT TRUNCATE ON transactions TO portfolixir_app;</code>"
+        ] do
+      assert [statement] = runtime_role_statements(page), page
+      refute rows_only?(statement), page
+    end
+
+    prose = "The owner creates `portfolixir_app`,\ngrants it rows; `portfolixir_app` signs in."
+    assert runtime_role_statements(prose) == []
+    assert [inline] = runtime_role_statements("`GRANT USAGE ON SCHEMA x TO portfolixir_app`")
+    assert rows_only?(inline)
+  end
+
+  # Every page of the documentation and every document at the root.
+  defp documents, do: Path.wildcard("docs/**/*.md") ++ Path.wildcard("*.md")
+
+  # The SQL statements of a page that name the runtime role, or PUBLIC as who gets
+  # something, each on one line: a statement begins a line, a code or a quote in
+  # any case, and anywhere else in capitals, and ends at its semicolon or its code.
+  defp runtime_role_statements(page) do
+    ~r/(?:(?:^\s*|[;`"'>]\s*)\K(?i:grant|revoke|create|alter|reassign)|\b(?:GRANT|REVOKE|CREATE|ALTER|REASSIGN))\b[^;`]*/m
+    |> Regex.scan(page)
+    |> List.flatten()
+    |> Enum.filter(&(&1 =~ ~r/\bportfolixir_app\b|\bTO PUBLIC\b/i))
+    |> Enum.map(&(&1 |> String.replace(~r/\s+/, " ") |> String.trim()))
+  end
+
+  @row_privileges ~w(CONNECT USAGE SELECT INSERT UPDATE DELETE)
+
+  defp rows_only?(statement) do
+    granted =
+      Regex.run(
+        ~r/\A(?:ALTER DEFAULT PRIVILEGES (?:(?!GRANT).)*)?GRANT ([A-Z, ]+) ON (?:(?! TO ).)+ TO portfolixir_app\z/i,
+        statement,
+        capture: :all_but_first
+      )
+
+    cond do
+      granted ->
+        hd(granted)
+        |> String.upcase()
+        |> String.split(~r/, */)
+        |> Enum.all?(&(&1 in @row_privileges))
+
+      statement =~ ~r/\ACREATE ROLE portfolixir_app LOGIN PASSWORD '[^']*'\z/i ->
+        true
+
+      true ->
+        statement =~ ~r/\AREVOKE .* FROM portfolixir_app\z/i
+    end
   end
 
   # User story (#898, answered by the Sprint 20 decision pass):
@@ -1756,7 +1864,6 @@ defmodule Portfolixir.DocsTest do
         end
 
       assert positions == Enum.sort(positions), "#{path}: the move's steps are out of order"
-      refute move =~ ~r/GRANT[^;]*TRUNCATE[^;]*TO portfolixir_app/, path
     end
 
     assert "SECURITY.md" |> DocsHandbook.read!() |> String.replace(~r/\s+/, " ") =~
@@ -1910,8 +2017,8 @@ defmodule Portfolixir.DocsTest do
   # - EN and DE create .env with mode 600 and take backups under umask 077 into
   #   a directory outside the checkout, and say to encrypt a copy that leaves
   #   the machine.
-  # - The restore check passes the token to curl on standard input, never as a
-  #   command-line argument.
+  # - The restore check passes the token to curl on standard input; no page
+  #   and no document at the root gives a command a token as an argument.
   # - .gitignore covers dump files and the logo archives.
   test "secrets and backups are created private and the token stays off the command line" do
     for {path, encrypt} <- [
@@ -1930,8 +2037,10 @@ defmodule Portfolixir.DocsTest do
           ] do
         assert doc =~ fragment, "#{path}: #{fragment}"
       end
+    end
 
-      refute doc =~ ~s(-H "Authorization: Bearer $TOKEN"), path
+    for path <- documents() do
+      assert {path, []} == {path, path |> File.read!() |> tokens_as_arguments()}
     end
 
     assert DocsHandbook.read!("README.md") =~ "install -m 600 .env.example .env"
@@ -1939,6 +2048,77 @@ defmodule Portfolixir.DocsTest do
     gitignore = DocsHandbook.read!(".gitignore")
     assert gitignore =~ ~r/^\*\.dump$/m
     assert gitignore =~ ~r/^portfolixir-logos-\*\.tar$/m
+  end
+
+  test "a token given to a command as an argument is found, however it is written" do
+    for command <- [
+          ~S[curl -s -H "Authorization: Bearer $TOKEN" "$API/portfolios"],
+          ~S[curl -s -H "Authorization: Bearer ${TOKEN}" "$API/portfolios"],
+          ~S[curl -H 'Authorization: Bearer <token>' http://127.0.0.1:4000/api/v1/portfolios],
+          ~S[curl --header="authorization: bearer $PORTFOLIXIR_API_TOKEN" "$API/portfolios"],
+          "curl -s \\\n  -H \"Authorization: Bearer $KEY\" \\\n  \"$API/portfolios\"",
+          ~S[curl --oauth2-bearer "$KEY" "$API/portfolios"],
+          ~S[curl "$API/portfolios?token=$TOKEN"],
+          ~S[wget --header "Authorization: Bearer $KEY" "$API/portfolios"],
+          ~S[PAGE=$(curl -sH"Authorization: Bearer $KEY" "$API/portfolios")],
+          ~S[get -H "Authorization: Bearer $KEY" "$API/portfolios"],
+          ~S[get "$API/portfolios?token=$TOKEN"],
+          ~S[AUTH="Authorization: Bearer $KEY"; curl -s -H "$AUTH" "$API/portfolios"],
+          ~S[AUTH='Authorization: Bearer <token>'],
+          ~S[curl -H "Accept: a; q=1" -H "Authorization: Bearer $KEY" "$API/portfolios"],
+          ~S[curl -s "$API/health" && curl -s -H "Authorization: Bearer $KEY" "$API/a" | jq .],
+          ~S[echo "$(curl -s -H "Authorization: Bearer $KEY" "$API/a")" | jq .],
+          ~S[jq . <(curl -s -H "Authorization: Bearer $KEY" "$API/portfolios")],
+          ~S[docker compose run -e PORTFOLIXIR_API_TOKEN=$TOKEN app],
+          ~S(healthcheck: [ "CMD", "curl", "-H", "Authorization: Bearer $KEY", "$API/a" ])
+        ] do
+      assert [_] = tokens_as_arguments("Text.\n\n```bash\n#{command}\n```\n"), command
+    end
+
+    for command <- [
+          ~S[printf 'Authorization: Bearer %s\n' "$TOKEN" | curl -s -H @- "$API$1"],
+          ~S[curl -s -H @- "$API$1" <<< "Authorization: Bearer $TOKEN"],
+          ~S[curl -s -H @<(printf 'Authorization: Bearer %s\n' "$TOKEN") "$API$1"],
+          ~S[curl -s -H @token-header.txt -H "Accept: application/json" "$API$1"],
+          ~S[TOKEN=$(grep '^PORTFOLIXIR_API_TOKEN=' .env); curl -s "$API/health"],
+          ~S[TOKEN="$PORTFOLIXIR_API_TOKEN"],
+          ~S([ -n "$TOKEN" ] || exit 1),
+          ~S[printf 'Authorization: Bearer %s\n' "$TOKEN" > token-header.txt],
+          ~S[- PORTFOLIXIR_API_TOKEN=${PORTFOLIXIR_API_TOKEN:?set it in .env}],
+          "      PORTFOLIXIR_API_TOKEN: ${PORTFOLIXIR_API_TOKEN:?set it in .env}",
+          ~S(  "Authorization": "Bearer <PORTFOLIXIR_MCP_TOKEN from .env>"),
+          "Authorization: Bearer <PORTFOLIXIR_API_TOKEN>"
+        ] do
+      assert tokens_as_arguments("Text.\n\n```bash\n#{command}\n```\n") == [], command
+    end
+
+    inline = "Example: `curl -H \"Authorization: Bearer $KEY\" $API/portfolios`."
+    assert [^inline] = tokens_as_arguments(inline)
+    assert tokens_as_arguments("Send `Authorization: Bearer <PORTFOLIXIR_MCP_TOKEN>`.") == []
+  end
+
+  # What keeps a token off a command line: `printf` and `echo` run in the shell
+  # and hand it on by a pipe or a file, a here-string is a command's input, and a
+  # test for an empty one, an assignment and a setting start no command.
+  @kept_off [
+    ~r/\b(?:printf|echo)\b(?:(?!\$\()[^|>;&`])*(?=[|>])/,
+    ~r/<\(\s*(?:printf|echo)\b[^()]*\)/,
+    ~r/<<<\s*(?:"[^"]*"|'[^']*'|\S+)/,
+    ~r/\[\s+-[nz]\s[^\]]*\]/,
+    ~r/^\s*(?:export\s+|-\s+)?\w+=(["']?)\$(?:\w+|\{[^}]*\})\1\s*$/,
+    ~r/^\s*(["']?)(?:authorization|\w*TOKENS?)\1:\s.*/i
+  ]
+
+  # A token's variable, a header made of a variable, and the header as an option
+  # or kept for one.
+  @token_text ~r/\$\{?\w*TOKEN|(?:authorization|bearer)\b.*\$|(?:-\w*H|--header|=)[=\s]*["']?authorization|--oauth2-bearer/i
+
+  # The lines of a page that put a token among a command's arguments, where every
+  # local user reads it in the process list.
+  defp tokens_as_arguments(page) do
+    for line <- page |> String.replace(~r/\\\n\s*/, " ") |> String.split("\n"),
+        Enum.reduce(@kept_off, line, &String.replace(&2, &1, "")) =~ @token_text,
+        do: line
   end
 
   # User story:

@@ -848,7 +848,9 @@ mode keeps these lines: they name no amount.
 
 **The source link** reads the link's domain only (`ir.example`) and opens
 the full link in a new tab: an aggregator's link of several hundred
-characters is never printed in full (ADR-0056 E2).
+characters is never printed in full (ADR-0056 E2). A link whose domain a
+browser would spell otherwise, such as one holding `%2E` or an accented letter
+instead of its `xn--` form, reads "link".
 
 A wrong finding is withdrawn by appending a **retraction** that supersedes
 it: the retraction reads "Retracts #n" with the reason, the superseded entry

@@ -26,8 +26,8 @@ defmodule PortfolixirWeb.ErrorViewTest do
   #   chose, else the locale cookie, then the browser's language, then English.
   # - The error that reaches the server is the original one, which carries
   #   nothing from the request, never a rendering crash holding the request.
-  # - Nothing the refused request carried, its password or its body, reaches
-  #   the log, even at the debug level.
+  # - Nothing the refused request carried, its password, a value under any
+  #   other name or its body, reaches the log, even at the debug level.
   describe "the browser's error pages" do
     test "a form posted without its CSRF token answers 403 with a status line", %{conn: conn} do
       password = "error-page-" <> Integer.to_string(System.unique_integer([:positive]))
@@ -59,7 +59,11 @@ defmodule PortfolixirWeb.ErrorViewTest do
       log =
         capture_log([level: :debug], fn ->
           assert_error_sent(403, fn ->
-            post(with_csrf(conn), "/login", %{"session" => %{"password" => secret}})
+            post(with_csrf(conn), "/login", %{
+              "session" => %{"password" => secret},
+              "pass" => secret,
+              "lines" => [%{"amount" => secret}]
+            })
           end)
 
           assert_error_sent(413, fn ->
@@ -73,6 +77,8 @@ defmodule PortfolixirWeb.ErrorViewTest do
       # The log was written, down to the conversion of each error to its status.
       assert log =~ "to 403 response"
       assert log =~ "to 413 response"
+      # The names stay, the values do not.
+      assert log =~ ~s("amount" => "[FILTERED]")
       refute log =~ secret
     end
 

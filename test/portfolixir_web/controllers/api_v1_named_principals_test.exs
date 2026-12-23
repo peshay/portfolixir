@@ -4,6 +4,8 @@ defmodule PortfolixirWeb.ApiV1NamedPrincipalsTest do
   # of the entry the presented token matched, never a caller's claim.
   use PortfolixirWeb.ConnCase
 
+  import Portfolixir.WorldFixtures, only: [base_world: 0]
+
   @agent_token String.duplicate("a", 40)
   @scripts_token String.duplicate("s", 40)
   @default_token String.duplicate("d", 40)
@@ -89,6 +91,48 @@ defmodule PortfolixirWeb.ApiV1NamedPrincipalsTest do
       |> create_security(@scripts_token, "Claimed Elsewhere")
 
     assert %{"actor_label" => "scripts"} = journal_entry(conn, id)
+  end
+
+  # User story (FR-14, FR-28; E25 S7, G26):
+  # As an operator who lets an agent book,
+  # I want a booking the API writes, corrects or deletes journaled under the
+  # token that sent it,
+  # so that the journal tells the agent's bookings from the ones I made on the
+  # page.
+  #
+  # Acceptance criteria:
+  # - A POST, a PATCH and a DELETE on /api/v1/transactions, each under a named
+  #   token of its own, leave the three journal entries of that booking with
+  #   actor_type api_token_rw and that token's name.
+  test "a booking written, corrected and deleted is journaled under each token", %{conn: conn} do
+    %{portfolio: portfolio, cash: cash} = base_world()
+    send = fn token -> api_conn(conn, token) end
+
+    booking = %{
+      portfolio_id: portfolio.id,
+      cash_account_id: cash.id,
+      type: "deposit",
+      date: "2025-01-02",
+      gross_amount: "100.00",
+      currency_code: "EUR"
+    }
+
+    id =
+      send.(@agent_token)
+      |> post("/api/v1/transactions", Jason.encode!(%{transaction: booking}))
+      |> json_response(201)
+      |> get_in(["data", "id"])
+
+    send.(@scripts_token)
+    |> patch("/api/v1/transactions/#{id}", Jason.encode!(%{transaction: %{notes: "Corrected"}}))
+    |> json_response(200)
+
+    assert send.(@agent_token) |> delete("/api/v1/transactions/#{id}") |> response(204)
+
+    for {operation, name} <- [{"create", "mcp"}, {"update", "scripts"}, {"delete", "mcp"}] do
+      assert %{"actor_type" => "api_token_rw", "actor_label" => ^name} =
+               journal_entry(conn, "transaction", id, operation)
+    end
   end
 
   # User story (E25 S7, G26 on the ADR-0050 merges):

@@ -10,9 +10,12 @@ defmodule Portfolixir.Catalog.LogoStoreTest do
   # - Successful PNG download is written to
   #   `<storage_dir>/<security_id>.png` and the security's
   #   `attributes["logo_path"]` + `attributes["logo_source"]` are updated.
-  # - Content types outside the allowlist (png/jpg/jpeg/webp) are
-  #   refused.
-  # - Files larger than the configured max size are refused.
+  # - A discovery's download, an override's and an upload take PNG, JPEG and
+  #   WebP under their own content types and extensions, and no other type the
+  #   MIME table knows; an image of another type is refused with its own header,
+  #   nothing stored.
+  # - Each takes at most 256 KiB, with no limit handed in; one byte more is
+  #   refused, nothing stored.
   # - Network/HTTP errors return `{:error, _}` and do not touch the DB.
   use Portfolixir.DataCase, async: false
 
@@ -165,52 +168,80 @@ defmodule Portfolixir.Catalog.LogoStoreTest do
     assert reloaded.attributes["logo_path"] == expected_path
   end
 
-  test "refuses content types outside the image allowlist",
-       %{tmp: tmp, security: sec} do
-    assert {:error, :unsupported_content_type} =
-             LogoStore.download_and_store(
-               sec,
-               "https://example.test/logo.html",
-               :wikipedia,
-               req: png_stub("<html/>", "text/html"),
-               storage_dir: tmp
-             )
+  # Each way an image comes into the store, no option handed in but the folder.
+  defp ways(security, tmp) do
+    url = "https://example.test/logo"
+    actor = Actor.owner_ui()
 
-    refute File.exists?(Path.join(tmp, "#{sec.id}.png"))
-    refute Repo.get!(Security, sec.id).attributes["logo_path"]
+    [
+      {"a discovery's download",
+       fn bytes, type ->
+         opts = [req: png_stub(bytes, type), storage_dir: tmp]
+         LogoStore.download_and_store(security, url, :wikipedia, opts)
+       end},
+      {"an override's download",
+       fn bytes, type ->
+         opts = [req: png_stub(bytes, type), storage_dir: tmp]
+         LogoStore.store_manual_override(actor, security, url, opts)
+       end},
+      {"an upload",
+       fn bytes, type ->
+         LogoStore.store_manual_bytes(actor, security, bytes, type, storage_dir: tmp)
+       end}
+    ]
   end
 
-  test "refuses SVG content and leaves the security untouched",
+  test "the store takes PNG, JPEG and WebP under their own types, and no other" do
+    # The type table spells JPEG one way; servers send the other too.
+    types = ["image/jpg" | Map.keys(MIME.known_types())]
+    accepted = Enum.filter(types, &(LogoStore.upload_content_type(&1, "logo.png") == &1))
+    assert Enum.sort(accepted) == ~w(image/jpeg image/jpg image/png image/webp)
+
+    assert LogoStore.upload_accept() == ~w(.jpeg .jpg .png .webp)
+
+    extensions = MIME.known_types() |> Map.values() |> List.flatten() |> Enum.uniq()
+
+    served =
+      Enum.filter(extensions, &match?({:ok, _, _}, LogoStore.served_file("42.#{&1}", "/l")))
+
+    assert Enum.sort(served) == ~w(jpg png webp)
+  end
+
+  test "an image of any other type is refused with its own header, nothing stored",
        %{tmp: tmp, security: sec} do
     svg = ~S|<svg xmlns="http://www.w3.org/2000/svg"><script>alert("x")</script></svg>|
 
-    assert {:error, :unsupported_content_type} =
-             LogoStore.download_and_store(
-               sec,
-               "https://example.test/logo.svg",
-               :wikipedia,
-               req: png_stub(svg, "image/svg+xml"),
-               storage_dir: tmp
-             )
+    for {type, bytes} <- [
+          {"image/gif", "GIF89a" <> <<1, 0, 1, 0, 0, 0, 0>>},
+          {"image/bmp", "BM" <> <<0::size(192)>>},
+          {"image/tiff", "II" <> <<42, 0, 8, 0, 0, 0>>},
+          {"image/avif", <<0, 0, 0, 28>> <> "ftypavif"},
+          {"image/vnd.microsoft.icon", <<0, 0, 1, 0, 1, 0>>},
+          {"image/svg+xml", svg},
+          {"application/pdf", "%PDF-1.7"},
+          {"text/html", "<html/>"}
+        ],
+        {way, store} <- ways(sec, tmp) do
+      assert store.(bytes, type) == {:error, :unsupported_content_type}, "#{type}, #{way}"
+    end
 
-    refute File.exists?(Path.join(tmp, "#{sec.id}.svg"))
-    refute Repo.get!(Security, sec.id).attributes["logo_path"]
+    assert File.ls!(tmp) == []
+    assert Repo.get!(Security, sec.id).attributes == sec.attributes
   end
 
-  test "refuses files larger than the size limit", %{tmp: tmp, security: sec} do
-    big = :binary.copy(<<0>>, 300 * 1024)
+  test "an image takes at most 256 KiB, whichever way it comes in", %{tmp: tmp, security: sec} do
+    cap = 256 * 1024
+    assert LogoStore.upload_max_bytes() == cap
+    image = fn size -> @png <> :binary.copy(<<0>>, size - byte_size(@png)) end
 
-    assert {:error, :too_large} =
-             LogoStore.download_and_store(
-               sec,
-               "https://example.test/big.png",
-               :wikipedia,
-               req: png_stub(big),
-               storage_dir: tmp,
-               max_bytes: 256 * 1024
-             )
+    for {way, store} <- ways(sec, tmp) do
+      assert store.(image.(cap + 1), "image/png") == {:error, :too_large}, way
+      assert File.ls!(tmp) == [], way
 
-    refute File.exists?(Path.join(tmp, "#{sec.id}.png"))
+      assert {:ok, _} = store.(image.(cap), "image/png"), way
+      assert File.stat!(Path.join(tmp, "#{sec.id}.png")).size == cap, way
+      File.rm!(Path.join(tmp, "#{sec.id}.png"))
+    end
   end
 
   test "transport errors surface and leave the security untouched",
@@ -264,16 +295,6 @@ defmodule Portfolixir.Catalog.LogoStoreTest do
     assert updated.attributes["logo_source"] == "manual"
     assert updated.attributes["logo_locked"] == true
     assert File.read!(Path.join(tmp, "#{sec.id}.png")) == @png
-  end
-
-  test "store_manual_bytes refuses content types outside the allowlist",
-       %{tmp: tmp, security: sec} do
-    assert {:error, :unsupported_content_type} =
-             LogoStore.store_manual_bytes(Actor.owner_ui(), sec, "<html/>", "text/html",
-               storage_dir: tmp
-             )
-
-    refute Repo.get!(Security, sec.id).attributes["logo_locked"]
   end
 
   # User story:

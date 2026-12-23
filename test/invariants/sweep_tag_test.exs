@@ -18,7 +18,8 @@ defmodule Portfolixir.Invariants.SweepTagTest do
   #   piped, captured, in a module attribute or a list (Sprint 30 closing
   #   act, correctness lens, finding 1) —, reads the router's routes (`Router.__routes__/0`,
   #   `Phoenix.Router.routes/1`) or lists every compiled module
-  #   (`:application.get_key(:portfolixir, :modules)`) carries
+  #   (`:application.get_key(:portfolixir, :modules)`,
+  #   `Application.spec(:portfolixir, :modules)`) carries
   #   `@moduletag :sweep`.
   # - No module tagged `:browser` carries the tag: an `--include` beats the
   #   helper's `exclude: [:browser]`, so `mix test --only sweep` would start
@@ -93,7 +94,8 @@ defmodule Portfolixir.Invariants.SweepTagTest do
             "PortfolixirWeb.Router.__routes__()",
             "PortfolixirWeb.Router |> Phoenix.Router.routes()",
             "Phoenix.Router.routes(PortfolixirWeb.Router)",
-            ":application.get_key(:portfolixir, :modules)"
+            ":application.get_key(:portfolixir, :modules)",
+            "Application.spec(:portfolixir, :modules)"
           ] do
         untagged = synthetic(body, "")
         tagged = synthetic(body, "@moduletag :sweep")
@@ -166,6 +168,10 @@ defmodule Portfolixir.Invariants.SweepTagTest do
 
   defp walk?({{:., _, [{:__aliases__, _, [:Phoenix, :Router]}, :routes]}, _, _}), do: true
   defp walk?({{:., _, [:application, :get_key]}, _, [:portfolixir, :modules]}), do: true
+
+  defp walk?({{:., _, [{:__aliases__, _, [:Application]}, :spec]}, _, [:portfolixir, :modules]}),
+    do: true
+
   defp walk?(_node), do: false
 
   # True when the module body sets `@moduletag :sweep` (alone or in a list).

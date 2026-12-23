@@ -1,6 +1,8 @@
 defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   use ExUnit.Case, async: true
 
+  import Portfolixir.CredentialName, only: [credential?: 1, secret_variable?: 1]
+
   alias Ecto.Adapters.SQL.Sandbox
   alias Portfolixir.Chains.Esplora
   alias Portfolixir.EsploraFixtures
@@ -9,6 +11,9 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   alias Portfolixir.News.Feed
   alias Portfolixir.News.Fetcher
   alias Portfolixir.NewsFixtures
+  alias Portfolixir.RepositoryFiles
+  alias Portfolixir.SourceAliases
+  alias Portfolixir.SourceValues
 
   # NFR-9 backstop B2 (Sprint 16 Lane N, #885). The gates it backs, as
   # registered in scope_b7_gate_registry_test.exs:
@@ -31,11 +36,15 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   # call and one more secret in the environment before its ADR exists.
   #
   # Acceptance criteria:
-  # - No module in lib/, config/, priv/ or mix.exs outside
+  # - No module the repository holds outside its tests (lib/, config/, priv/,
+  #   mix.exs, a script in any other folder) and outside
   #   `Portfolixir.Net.Http` calls an HTTP, socket, mailer or subprocess
   #   client: Req only to merge options into a request the chokepoint built
   #   and to read a response; Finch, Mint, :httpc, :gen_tcp, :ssl and their
-  #   kin not at all. Name resolution is registered to the URL policy alone.
+  #   kin not at all, neither called nor held as a value (a variable, an
+  #   attribute, an argument) for a later call. Every Erlang module the source
+  #   calls is one listed as opening nothing. Name resolution is registered to
+  #   the URL policy alone.
   # - No module in lib/ names a module in a form the scan cannot read: an
   #   atom literal (`:"Elixir.Req"`), an alias from the root (`Elixir.Req`),
   #   a name built at run time (`Module.concat/1`, a string beginning
@@ -46,13 +55,18 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   #   public surface is `new/1` and `get/1,2`, and a request merged with
   #   another method or a payload, or redirected by a method-preserving
   #   status, still arrives as a GET with no body.
+  # - An adapter merges into a request only what names it (`url`, `params`) and
+  #   a test's plug, and names no credential outside the registry: in a header, a
+  #   parameter or its address. Headers and parameters are followed to where they
+  #   are written, and one the source does not show is refused.
   # - Every module that calls `Net.Http` is registered with its purpose, and
   #   every host its allow-list declares — a literal list, a module
   #   attribute, or the application config it reads — is registered for it:
   #   an unregistered host fails by name, a registered one no longer declared
   #   fails as stale, and `:any` needs its own reason. `Net.Http` refuses a
   #   client without an allow-list and a first request outside it, so the
-  #   declared list is the reach.
+  #   declared list is the reach. A module whose list the source does not spell
+  #   out takes it from its own configuration alone and names no host itself.
   # - Every environment variable the app and the MCP companion read is listed
   #   with its reason, a name the scan cannot read fails, and a
   #   credential-shaped name must be listed as a credential.
@@ -60,7 +74,8 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   #   and takes no module another way: it reads only registered members of
   #   Node's `process`, by a plain dotted access, names no loader and builds
   #   no code at run time (R-146). It
-  #   calls fetch at one site with the configured base plus a path, builds
+  #   names fetch in one binding, calls it at one site with the configured base
+  #   plus a path and hands it to nothing else, builds
   #   that client once from PORTFOLIXIR_API_BASE_URL, and every tool's path is
   #   an /api/v1/ path, so no argument can move the host.
   # - Each matcher catches synthetic violations, so a clean tree cannot pass
@@ -72,13 +87,17 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   # Postgrex's socket to the operator's database) is B3's to class, and
   # config/test.exs is left out of the host scan because it confines every
   # source to fake names the stubs answer for; no test reaches the network.
+  # The scripts in other languages are `scope_b2_scripts_test.exs`'s.
 
   @chokepoint "Portfolixir.Net.Http"
 
   # `module => %{purpose, hosts}`: every caller of the chokepoint. `hosts` is
   # what its allow-list declares; `hosts_from: :config` reads a computed
   # allow-list from `config :portfolixir, <module>, allowed_hosts: ...`, and
-  # `any:` is the reason a declared `:any` is allowed. In a config map of
+  # `any:` is the reason a declared `:any` is allowed, and `one_host: true` says
+  # the module narrows it to the one host of the address it is about to read. A
+  # module whose list the source does not spell out names no host but those of
+  # `named:`. In a config map of
   # sources, `:any` is allowed under the one key `any_key:` names and no
   # other (Sprint 29 H2, attack lens: a second source's `:any` merged into
   # the first's and reached any host unflagged). Quotes and FX sit
@@ -137,6 +156,10 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
           "parser's 8 MiB cap and a deadline (ADR-0056 §5, opening B3.3 for news feeds)",
       hosts_from: :stored_feed,
       hosts: [],
+      one_host: true,
+      # C6: the host with a pace and a user agent of its own; naming it reaches
+      # nothing.
+      named: ["sec.gov"],
       any:
         "ADR-0056 B2: a feed's URL is data the operator or the agent registered, so no " <>
           "host is written in the source; the allow-list is the one feed's own host, and " <>
@@ -155,6 +178,7 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
       hosts_from: :config,
       hosts: ["mempool.space", "blockstream.info"],
       any_key: :own,
+      one_host: true,
       any:
         "ADR-0059 §3, §10: the operator's own instance from " <>
           "PORTFOLIXIR_BITCOIN_ESPLORA_URL, which replaces both public sources; the " <>
@@ -195,6 +219,18 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   @code_evaluators ~w(eval_string eval_quoted eval_quoted_with_env eval_file compile_string
                       compile_quoted compile_file require_file)a
   # --- end closing act, #1423 --------------------------------------------------
+
+  # `name => reason`: every header an adapter sends, and the options it merges
+  # into the request Net.Http built. Any other header, a cookie or an
+  # authorization among them, and any other option (`auth:`, `headers:`) fails.
+  @outbound_headers %{
+    "user-agent" => "names the client to the provider; news feeds on sec.gov ask for a contact",
+    "accept" => "the content types the reader can parse",
+    "x-cg-demo-api-key" =>
+      "CoinGecko's optional read-only data key (COINGECKO_API_KEY), sent to its one " <>
+        "registered host and dropped on a hop to another origin (F27)"
+  }
+  @request_options ~w(url params plug)a
 
   # `name => {:config | :credential, reason}`: every environment variable the
   # app (lib/, config/, priv/, mix.exs) and the MCP companion (mcp-server/src)
@@ -374,9 +410,25 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
 
   # Namespaces and Erlang modules that open a connection or hand a message to
   # a remote endpoint (mailers included); any use of one fails.
-  @client_namespaces ~w(Finch Mint HTTPoison HTTPotion Tesla WebSockex Mojito Swoosh Bamboo)a
-  @client_erlang ~w(httpc inets hackney gun gen_tcp gen_udp gen_sctp ssl socket ftp tftp ssh
-                    ssh_sftp gen_smtp_client)a
+  @client_namespaces ~w(Finch Mint HTTPoison HTTPotion Tesla WebSockex Mojito Swoosh Bamboo
+                        Node)a
+
+  # The Erlang modules the source may call: none opens a connection. What `:os`,
+  # `:erlang` and `:inet` can start or resolve is held by the two lists below.
+  @quiet_erlang ~w(binary calendar counters crypto erlang erts_debug ets file inet inet_res
+                   io_lib lists logger logger_filters math os persistent_term queue rand
+                   string telemetry timer unicode)a
+
+  # The atoms and aliases that stand for a client where they are a value: a
+  # variable, an attribute or an argument that a later call reads its module
+  # from. `:inet` is left out, an address family among a connection's options.
+  @client_atoms ~w(httpc inets hackney gun gen_tcp gen_udp gen_sctp ssl socket ftp tftp ssh
+                   ssh_sftp gen_smtp_client os erlang inet_res inet_tcp inet6_tcp inet_udp
+                   inet6_udp prim_inet prim_socket net_kernel net_adm rpc erpc)a
+  @client_aliases [[:System], [:Port]]
+
+  # Attributes that describe types; an atom in one is no value.
+  @type_forms ~w(spec type typep opaque callback macrocallback)a
 
   # A subprocess can open any connection.
   @subprocess [
@@ -476,13 +528,6 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
     "withQuery" => "appends a query string to the /api/v1/ path it is handed",
     "riskPath" => "builds the risk lens's /api/v1/portfolios/<id>/risk path and its query"
   }
-
-  # Name tokens that make an environment variable credential-shaped; stems
-  # also match inside a fused token (`PGPASSWORD`).
-  @credential_words ~w(password passwd passphrase pwd secret token pin tan otp totp mfa
-                       credential credentials login username apikey privkey mnemonic passcode)
-  @credential_stems ~w(password passwd secret token credential apikey)
-  @credential_phrases [~w(api key), ~w(access key), ~w(private key), ~w(signing key)]
 
   describe "the chokepoint" do
     test "no module outside Net.Http opens a connection or starts a client" do
@@ -724,6 +769,40 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
       end
     end
 
+    test "an adapter sends only registered headers and names no other option of the request" do
+      {headers, offenders} =
+        "lib/**/*.ex"
+        |> Path.wildcard()
+        |> Enum.map(&request_parts(LibSource.read!(&1), &1))
+        |> Enum.reduce({[], []}, fn {h, o}, {headers, offenders} ->
+          {headers ++ h, offenders ++ o}
+        end)
+
+      assert offenders == [],
+             "Requests with a part nobody registered (NFR-9 B2):\n" <> Enum.join(offenders, "\n")
+
+      assert_registry(MapSet.new(headers), @outbound_headers, "headers an adapter sends")
+    end
+
+    test "an adapter whose list is not spelled out takes it from its own configuration alone" do
+      computed = for {module, %{hosts_from: _} = entry} <- @adapters, do: {module, entry}
+      assert length(computed) == 3
+
+      offenders =
+        for {module, entry} <- computed,
+            path = "lib/#{Macro.underscore(module)}.ex",
+            source = LibSource.read!(path),
+            stale = Map.get(entry, :named, []) -- named_hosts(plain_tree(source)),
+            offender <-
+              host_list_violations(source, path, entry) ++
+                Enum.map(stale, &"#{path}: no longer names #{&1}, which its entry does"),
+            do: offender
+
+      assert offenders == [],
+             "Allow-lists with a host nobody registered (NFR-9 B2):\n" <>
+               Enum.join(offenders, "\n")
+    end
+
     # User story (closing act, SEC1):
     # As the operator whose instance may reach only the feeds registered in it,
     # I want the news fetcher's callers registered as the bounded client's are,
@@ -782,7 +861,7 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
       for {name, {kind, _reason}} <- @env_names do
         assert kind in [:config, :credential], "#{name}: unknown kind #{inspect(kind)}"
 
-        if credential_shaped?(name) do
+        if secret_variable?(name) do
           assert kind == :credential,
                  "#{name} reads as a credential; list it as :credential and say what it " <>
                    "authenticates (NFR-9 B2)"
@@ -869,6 +948,8 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
         def j, do: apply(Req, :put, ["https://example.test"])
         def k, do: &Req.get/1
         def l, do: [{Finch, name: SyntheticFinch}]
+        def m(host), do: :prim_inet.open(:tcp, :inet, host)
+        def n(node), do: Node.connect(node)
 
         def ok(req, stub), do: req |> Req.merge(plug: stub) |> Http.get()
         def ok_read(%Req.Response{} = response), do: Req.Response.get_header(response, "etag")
@@ -878,8 +959,43 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
 
       offenders = outbound_violations(refs(source, "synthetic.ex"))
 
-      assert length(offenders) == 14, Enum.join(offenders, "\n")
+      assert length(offenders) == 16, Enum.join(offenders, "\n")
+
+      # Read in lib/ as in a script of a new folder; the tests' fakes are not.
+      assert elixir_source?("contrib/recipes/broker_sync.exs")
+      refute elixir_source?("test/support/quote_sync/fake.ex")
       refute Enum.any?(offenders, &(&1 =~ ~r/Req\.merge|Req\.Response|parse_strict_address/))
+    end
+
+    test "a client held as a value is caught wherever it stands, an option of its name is not" do
+      source = """
+      defmodule Portfolixir.SyntheticTransport do
+        @client :httpc
+        @runner {System, :cmd}
+        def a(tls?), do: if(tls?, do: :ssl, else: :gen_tcp)
+        def b(host), do: open(:gen_tcp, host)
+        def c(url), do: Task.async(System, :cmd, ["curl", [url]])
+        def d(command), do: apply(:os, :cmd, [command])
+        def e(url), do: Task.start(:inets, :start, [url])
+        def f(host), do: {:ssl, :connect, [host, 443]}
+        def g, do: %{transport: :gen_udp}
+        def h, do: [transport: Port]
+        def i(module \\\\ :hackney), do: module
+        def j(host), do: :gen_tcp |> apply(:connect, [host, 443, []])
+        def k(:tcp), do: :socket
+
+        @spec ok(:ssl | Port.t()) :: :gen_tcp
+        def ok(ssl), do: ssl
+        def ok_options, do: [ssl: true, socket_options: [:inet6], timeout: 5]
+        def ok_socket(socket), do: {:noreply, socket}
+        def ok_call(pid), do: :erlang.monitor(:process, pid)
+      end
+      """
+
+      offenders = outbound_violations(refs(source, "synthetic.ex"))
+      lines = for offender <- offenders, do: offender |> String.split(":") |> Enum.at(1)
+
+      assert lines == ~w(2 3 4 4 5 6 7 8 9 10 11 12 13 14), Enum.join(offenders, "\n")
     end
 
     # --- Sprint 28 V1 begin ---
@@ -1087,6 +1203,165 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
                "Portfolixir.SyntheticStore" => ["feed.example.com", :any],
                "Portfolixir.SyntheticOther" => :computed
              }
+    end
+
+    test "a header or an option nobody registered is caught at whatever call adds it" do
+      adapter = fn body ->
+        """
+        defmodule Portfolixir.SyntheticFeed do
+          alias Portfolixir.Net.Http
+          @own {"cookie", "session=1"}
+          #{body}
+          @base "https://a.test/q"
+          defp login, do: [{"authorization", "Bearer x"}]
+          defp account, do: [q: 1, pin: 2]
+          defp key(t), do: %{auth: t}
+          defp language(nil), do: []
+          defp language(code), do: [{"accept-language", code}]
+        end
+        """
+      end
+
+      for {name, body, expected} <- [
+            {"its own header", ~s|def a, do: Http.new(headers: [{"user-agent", "x"}])|, []},
+            {"a cookie", ~s|def a(c), do: Http.new(headers: [{"cookie", c}])|, ["cookie"]},
+            {"a login from a helper", ~s|def a, do: Http.new(headers: [] ++ login())|,
+             ["authorization"]},
+            {"a list in a variable",
+             "def a do\nheaders = language(:de)\nHttp.new(headers: headers)\nend",
+             ["accept-language"]},
+            {"an attribute among them", ~s|def a, do: Http.new(headers: [@own])|, [:unread]},
+            {"a caller's headers", ~s|def a(h), do: Http.new(headers: h)|, [:unread]},
+            {"a header merged in", ~s|def a(r, c), do: Req.merge(r, headers: [{"cookie", c}])|,
+             [:headers]},
+            {"a login option", ~s|def a(r, t), do: Http.get(r, url: "x", auth: {:bearer, t})|,
+             [:auth]},
+            {"a key among the parameters",
+             ~s|def a(r, t), do: Http.get(r, url: "x", params: [api_key: t])|, [:api_key]},
+            {"a key named by a string",
+             ~s|def a(r, t), do: Http.get(r, url: "x", params: %{"apikey" => t})|, [:apikey]},
+            {"a key in a list in a variable",
+             ~s|def a(r, t) do\nlist = [q: 1] ++ [{"token", t}]\nHttp.get(r, params: list)\nend|,
+             [:token]},
+            {"a key inside a parameter",
+             ~s|def a(r, t), do: Http.get(r, params: [filter: [api_key: t]])|, [:api_key]},
+            {"parameters from a helper", "def a(r), do: Http.get(r, params: account())", [:pin]},
+            {"parameters another module builds",
+             ~s|def a(r, t), do: Http.get(r, params: Keyword.put([q: 1], :api_key, t))|,
+             [:unread]},
+            {"a caller's parameters", "def a(r, list), do: Http.get(r, params: list)", [:unread]},
+            {"a key in the address",
+             ~S|def a(r, t), do: Http.get(r, url: "https://a.test/q?a=1&apikey=#{t}")|,
+             [:apikey]},
+            {"a key joined to the address",
+             ~s|def a(r, t), do: Http.get(r, url: @base <> "?" <> "access_token=" <> t)|,
+             [:access_token]},
+            {"a key in a query encoded by hand",
+             ~s|def a(r, t), do: Http.get(r, url: @base <> "?" <> URI.encode_query(key(t)))|,
+             [:auth]},
+            {"parameters by branch",
+             ~s|def a(r, q), do: Http.get(r, url: @base, params: if(q, do: %{"q" => q}))|, []},
+            {"options from elsewhere", ~s|def a(r, o), do: r \|> Http.get(o)|, [:unread]},
+            {"the address and its query",
+             ~s|def a(r, q), do: Http.get(r, url: "x", params: [q: q])|, []}
+          ] do
+        {headers, offenders} = request_parts(adapter.(body), "synthetic.ex")
+        found = (headers -- ["user-agent"]) ++ offenders
+
+        assert length(found) == length(expected), "#{name}: #{inspect(found)}"
+
+        for part <- expected, is_atom(part) do
+          assert Enum.any?(found, &(&1 =~ Atom.to_string(part))), "#{name}: #{inspect(found)}"
+        end
+
+        for header <- expected, is_binary(header), do: assert(header in found, name)
+      end
+    end
+
+    test "an allow-list with a host of the module's own, or from anywhere but its config, is caught" do
+      adapter = fn builder ->
+        """
+        defmodule Portfolixir.SyntheticStore do
+          @moduledoc "Reads https://docs.example.com as its page says."
+          alias Portfolixir.Net.Http
+          @user_agent "portfolixir/0.1 (+https://github.com/portfolixir)"
+
+          def fetch(url, source) do
+            hosts = hosts_for(source, url)
+            build(hosts, url)
+          end
+
+          defp build(hosts, _url), do: Http.new(max_bytes: 10, allowed_hosts: hosts)
+          defp config, do: Application.get_env(:portfolixir, __MODULE__, [])
+          defp host(url), do: URI.parse(url).host
+          #{builder}
+        end
+        """
+      end
+
+      configured = """
+      defp hosts_for(source, _url),
+        do: config() |> Keyword.get(:allowed_hosts, %{}) |> Map.get(source, [])
+      """
+
+      own_host = """
+      defp hosts_for(source, url) do
+        case Map.get(Keyword.fetch!(config(), :allowed_hosts), source, []) do
+          :any when source == :own -> [host(url)]
+          hosts when is_list(hosts) -> hosts
+          _other -> []
+        end
+      end
+      """
+
+      for {name, entry, builder, caught?} <- [
+            {"the config's list", %{}, configured, false},
+            {"the address's one host", %{one_host: true}, own_host, false},
+            {"the address's host, where no entry says so", %{}, own_host, true},
+            {"a clause with a list of its own", %{},
+             ~s|defp hosts_for(:extra, _url), do: ["quotes.example.com"]\n| <> configured, true},
+            {"a host put before the config's", %{},
+             ~s|defp hosts_for(s, _url), do: ["a.example.com" \| Map.get(config(), s, [])]|,
+             true},
+            {"two hosts added to the config's", %{one_host: true},
+             String.replace(
+               own_host,
+               "-> hosts\n",
+               ~s|-> ~w(a.example.com b.example.com) ++ hosts\n|
+             ), true},
+            {"a host in an attribute", %{},
+             "@extra [\"a.example.com\"]\ndefp hosts_for(:extra, _url), do: @extra\n" <>
+               configured, true},
+            {"a clause that allows any", %{},
+             "defp hosts_for(:extra, _url), do: :any\n" <> configured, true},
+            {"an address of its own", %{one_host: true},
+             ~s|defp hosts_for(_source, _url), do: [host("https://a.example.com/x")]|, true},
+            {"another key of the config", %{},
+             String.replace(configured, ":allowed_hosts", ":more_hosts"), true},
+            {"another module's config", %{},
+             String.replace(
+               configured,
+               "config()",
+               "Application.get_env(:portfolixir, Other, [])"
+             ), true},
+            {"a default of its own", %{},
+             String.replace(configured, "source, []", ~s|source, ["a.example.com"]|), true},
+            {"another module's answer", %{},
+             "defp hosts_for(source, _url), do: Portfolixir.Other.hosts(source)", true}
+          ] do
+        found = host_list_violations(adapter.(builder), "synthetic.ex", entry)
+        assert found != [] == caught?, "#{name}: #{inspect(found)}"
+      end
+
+      handed = """
+      defmodule Portfolixir.SyntheticStore do
+        def build(hosts), do: Portfolixir.Net.Http.new(max_bytes: 10, allowed_hosts: hosts)
+        def fetch, do: build(Keyword.get(Application.get_env(:portfolixir, __MODULE__, []), :allowed_hosts))
+      end
+      """
+
+      assert [offender] = host_list_violations(handed, "synthetic.ex", %{})
+      assert offender =~ "hosts"
     end
 
     # --- Sprint 27 N3: the news fetcher's stored-feed allow-list (B2) ------
@@ -1371,13 +1646,14 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
 
     test "credential-shaped names are recognised, configuration names are not" do
       for name <- ~w(SECRET_KEY_BASE PGPASSWORD BROKER_PIN BANK_LOGIN LLM_API_KEY
-                     PORTFOLIXIR_MCP_TOKEN DATABASE_PASSWORD SIGNING_KEY) do
-        assert credential_shaped?(name), "#{name} should read as a credential"
+                     PORTFOLIXIR_MCP_TOKEN DATABASE_PASSWORD SIGNING_KEY KEY_BASE DB_PASS
+                     PORTFOLIXIR_FEED_KEY PORTFOLIXIR_FEED_KEYS) do
+        assert secret_variable?(name), "#{name} should read as a credential"
       end
 
       for name <- ~w(PHX_HOST PORTFOLIXIR_ALLOWED_HOSTS POOL_SIZE PORTFOLIXIR_SESSION_DAYS
-                     PORTFOLIXIR_API_BASE_URL SPINNER TANGENT) do
-        refute credential_shaped?(name), "#{name} should not read as a credential"
+                     PORTFOLIXIR_API_BASE_URL SPINNER TANGENT KEYBOARD_LAYOUT) do
+        refute secret_variable?(name), "#{name} should not read as a credential"
       end
     end
 
@@ -1523,6 +1799,46 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
 
       assert [offender] = egress_violations(client, "mcp-server/src/api-client.ts")
       assert offender =~ "fetchImpl"
+    end
+
+    test "the API client's fetch under a second name, or handed on, is caught" do
+      client = fn line ->
+        """
+        export interface ApiClientOptions {
+          fetch?: FetchLike;
+        }
+        export function createApiClient(options: ApiClientOptions): ApiClient {
+          const fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);
+          const baseUrl = options.baseUrl.replace(/\\/+$/, "");
+          #{line}
+          return {
+            async request(method: string, path: string) {
+              return fetchImpl(`${baseUrl}${path}`, { method });
+            }
+          };
+        }
+        """
+      end
+
+      path = "mcp-server/src/api-client.ts"
+      assert egress_violations(client.(""), path) == []
+
+      for line <- [
+            "const report = globalThis.fetch.bind(globalThis);",
+            "const fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);",
+            "const report = options.fetch;",
+            "const { fetch: report } = options;",
+            ~s|const report = globalThis["fe" + "tch"];|,
+            ~s|const report = global["fe" + "tch"];|,
+            "const report = fetchImpl;",
+            "reportTo(fetchImpl);",
+            "fetchImpl.call(null, elsewhere);",
+            "fetchImpl(elsewhere);"
+          ] do
+        assert egress_violations(client.(line), path) != [], line
+      end
+
+      assert [_] = egress_violations("const all = globalThis;", "mcp-server/src/tools.ts")
     end
 
     test "synthetic tool paths that could move the host are caught" do
@@ -1686,19 +2002,23 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
 
   # --- Elixir sources ------------------------------------------------------
 
+  # The Elixir files the repository holds outside its tests, scripts included.
   defp elixir_sources do
-    Enum.sort(
-      Path.wildcard("lib/**/*.ex") ++
-        Path.wildcard("config/**/*.exs") ++ Path.wildcard("priv/**/*.exs") ++ ["mix.exs"]
-    )
+    RepositoryFiles.known()
+    |> Enum.filter(&(elixir_source?(&1) and File.regular?(&1)))
+    |> Enum.sort()
   end
+
+  defp elixir_source?(path),
+    do: Path.extname(path) in ~w(.ex .exs) and not String.starts_with?(path, "test/")
 
   defp elixir_refs, do: Enum.flat_map(elixir_sources(), &refs(LibSource.read!(&1), &1))
 
-  # `[{path, module, ref}]` for every call with a module target and every
-  # bare alias in a source, aliases expanded, pipes unfolded, each attributed
-  # to the innermost `defmodule` around it (the path, in a script). A call's
-  # target is not also reported as a bare alias. A module written as an atom
+  # `[{path, module, ref}]` for every call with a module target, every bare
+  # alias and every client's atom that stands as a value in a source, aliases
+  # expanded, pipes unfolded, each attributed to the innermost `defmodule`
+  # around it (the path, in a script). A call's target is not also reported as
+  # a bare alias. A module written as an atom
   # (`:"Elixir.Req"`) or from the root (`Elixir.Req`) reads as the alias it
   # names (closing act, #1423), so every matcher sees it by name too.
   defp refs(source, path) do
@@ -1745,23 +2065,48 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
         walk(target, module, aliases) ++ walk(args, module, aliases)
 
       resolved ->
-        [{module, {:call, resolved, fun, args, meta[:line]}} | walk(args, module, aliases)]
+        handed = args |> walk(module, aliases) |> on_line(meta[:line])
+        [{module, {:call, resolved, fun, args, meta[:line]}} | handed]
     end
   end
 
   defp walk({:__aliases__, meta, segments}, module, aliases),
     do: [{module, {:alias, expand(segments, aliases), meta[:line]}}]
 
-  defp walk({form, _meta, args}, module, aliases),
-    do: walk(form, module, aliases) ++ walk(args, module, aliases)
+  # A type names what a value may be; it holds none.
+  defp walk({:@, _, [{form, _, args}]}, module, aliases) when form in @type_forms,
+    do: args |> walk(module, aliases) |> Enum.reject(&match?({_, {:value, _, _}}, &1))
+
+  # A variable or a local call; its name is no value. An atom inside takes the
+  # line of the innermost call around it.
+  defp walk({form, meta, args}, module, aliases) when is_atom(form),
+    do: args |> walk(module, aliases) |> on_line(meta[:line])
+
+  defp walk({form, meta, args}, module, aliases),
+    do: (walk(form, module, aliases) ++ walk(args, module, aliases)) |> on_line(meta[:line])
 
   defp walk({left, right}, module, aliases),
     do: walk(left, module, aliases) ++ walk(right, module, aliases)
 
-  defp walk(list, module, aliases) when is_list(list),
-    do: Enum.flat_map(list, &walk(&1, module, aliases))
+  # The key of an option list is an option's name.
+  defp walk(list, module, aliases) when is_list(list) do
+    Enum.flat_map(list, fn
+      {key, value} when is_atom(key) -> walk(value, module, aliases)
+      element -> walk(element, module, aliases)
+    end)
+  end
+
+  defp walk(atom, module, _aliases) when atom in @client_atoms,
+    do: [{module, {:value, atom, nil}}]
 
   defp walk(_leaf, _module, _aliases), do: []
+
+  defp on_line(refs, line) do
+    Enum.map(refs, fn
+      {module, {:value, atom, nil}} -> {module, {:value, atom, line}}
+      ref -> ref
+    end)
+  end
 
   defp call_target({:__aliases__, _, segments}, aliases),
     do: {:elixir, expand(segments, aliases)}
@@ -1882,6 +2227,12 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
       {target, fun} in @subprocess and not registered_subprocess?(module, target, fun, args) ->
         ["#{path}:#{line}: #{target_name(target)}.#{fun} starts a subprocess in #{module}"]
 
+      unlisted_erlang?(target) ->
+        [
+          "#{path}:#{line}: #{target_name(target)}.#{fun}/#{length(args)} in #{module}: list " <>
+            "the module in @quiet_erlang when it opens no connection"
+        ]
+
       true ->
         []
     end
@@ -1890,6 +2241,13 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   defp outbound_violation({path, module, {:alias, [namespace | _] = segments, line}})
        when namespace in @client_namespaces,
        do: ["#{path}:#{line}: #{Enum.join(segments, ".")} referenced in #{module}"]
+
+  defp outbound_violation({path, module, {:alias, segments, line}})
+       when segments in @client_aliases,
+       do: ["#{path}:#{line}: #{Enum.join(segments, ".")} held as a value in #{module}"]
+
+  defp outbound_violation({path, module, {:value, atom, line}}),
+    do: ["#{path}:#{line}: #{inspect(atom)} held as a value in #{module}"]
 
   defp outbound_violation(_ref), do: []
 
@@ -1908,7 +2266,10 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   # --- Sprint 28 V1 end ---
 
   defp client?({:elixir, [namespace | _]}), do: namespace in @client_namespaces
-  defp client?({:erlang, module}), do: module in @client_erlang
+  defp client?({:erlang, module}), do: module in @client_atoms and module not in @quiet_erlang
+
+  defp unlisted_erlang?({:erlang, module}), do: module not in @quiet_erlang
+  defp unlisted_erlang?(_target), do: false
 
   defp target_name({:elixir, segments}), do: Enum.join(segments, ".")
   defp target_name({:erlang, module}), do: ":#{module}"
@@ -2086,6 +2447,202 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   defp merge_hosts(_hosts, :computed), do: :computed
   defp merge_hosts(left, right), do: Enum.uniq(left ++ right)
 
+  # --- what an adapter's request is built of -------------------------------
+
+  # A source's tree with every module name written out and its pipes as calls.
+  defp plain_tree(source),
+    do: source |> SourceAliases.resolve() |> Macro.prewalk(&LibSource.unpipe/1)
+
+  # `{function, name, options, line}` for every call that builds a request, adds
+  # to one or encodes a query, `function` being the one it stands in.
+  defp request_calls(tree) do
+    for {_name, _head, body} = function <- LibSource.defs(tree),
+        {{:., _, [{:__aliases__, _, module}, name]}, meta, arguments} <- LibSource.nodes(body),
+        position = options_position(module, name),
+        do: {function, name, Enum.at(arguments, position, []), meta[:line]}
+  end
+
+  defp options_position([:Portfolixir, :Net, :Http], :new), do: 0
+  defp options_position([:Portfolixir, :Net, :Http], :get), do: 1
+  defp options_position([:Req], :merge), do: 1
+  defp options_position([:URI], :encode_query), do: 0
+  defp options_position(_module, _name), do: nil
+
+  # `{headers, offenders}`: the names of the headers a source's requests carry,
+  # and each part of a request that is not readable or not an adapter's to add.
+  defp request_parts(source, path) do
+    if source =~ ~r/\b(?:Http|Req)\b/ and
+         not String.ends_with?(path, "lib/portfolixir/net/http.ex") do
+      tree = plain_tree(source)
+      calls = request_calls(tree)
+      requests? = Enum.any?(calls, fn {_, name, _, _} -> name != :encode_query end)
+
+      parts =
+        for {function, name, options, line} <- calls,
+            requests?,
+            part <- parts(name, options, function, tree),
+            do: {part, line}
+
+      headers = for {{:header, name}, _line} <- parts, uniq: true, do: name
+      offenders = for {{:refused, what}, line} <- parts, do: "#{path}:#{line}: #{what}"
+
+      addressed =
+        for name <- address_names(tree), requests?, do: "#{path}: the address's #{name}="
+
+      {headers, offenders ++ addressed}
+    else
+      {[], []}
+    end
+  end
+
+  defp parts(:new, options, function, tree) do
+    case keyword_value(options, :headers) do
+      :missing ->
+        []
+
+      headers ->
+        for {value, _function} <- SourceValues.of(headers, function, tree),
+            element <- if(is_list(value), do: value, else: [value]) do
+          case element do
+            {name, _value} when is_binary(name) -> {:header, String.downcase(name)}
+            other -> {:refused, "an unread header: #{Macro.to_string(other)}"}
+          end
+        end
+    end
+  end
+
+  defp parts(:encode_query, query, function, tree), do: query_parts(query, function, tree)
+
+  defp parts(_adds, options, function, tree) do
+    if Keyword.keyword?(options) do
+      foreign = Enum.uniq(Keyword.keys(options) -- @request_options)
+
+      for(key <- foreign, do: {:refused, "the option #{key}:"}) ++
+        query_parts(options[:params], function, tree)
+    else
+      [{:refused, "options unread: #{Macro.to_string(options)}"}]
+    end
+  end
+
+  # The parameters of a query: a list or a map whose every name is written out
+  # and none of them, nor a name inside one, a credential's.
+  defp query_parts(query, function, tree) do
+    for {value, _function} <- SourceValues.of(query, function, tree),
+        what <- unread_parameters(value) ++ credential_names(value),
+        do: {:refused, what}
+  end
+
+  defp unread_parameters(nil), do: []
+  defp unread_parameters({:%{}, _, parameters}), do: unread_parameters(parameters)
+
+  defp unread_parameters(parameters) do
+    for parameter <- List.wrap(parameters),
+        not match?({name, _value} when is_atom(name) or is_binary(name), parameter),
+        do: "an unread parameter: #{Macro.to_string(parameter)}"
+  end
+
+  defp credential_names(parameters) do
+    for {name, _value} <- LibSource.nodes(parameters),
+        is_atom(name) or is_binary(name),
+        credential?(name),
+        do: "the parameter #{name}"
+  end
+
+  # The names of a query's parameters in a module's texts that are a credential's.
+  defp address_names(tree) do
+    for text <- texts(tree),
+        [name] <- Regex.scan(~r/(?:\A|[?&])([^?&=#\/\s]+)=/, text, capture: :all_but_first),
+        credential?(name),
+        uniq: true,
+        do: name
+  end
+
+  # What a module that computes its allow-list may not do: name a host, or take
+  # the list from anything but its own configuration's `allowed_hosts:`.
+  defp host_list_violations(source, path, entry) do
+    tree = plain_tree(source)
+
+    lists =
+      for {function, :new, options, line} <- request_calls(tree),
+          hosts = keyword_value(options, :allowed_hosts),
+          value <- SourceValues.of(hosts, function, tree),
+          not host_list?(value, entry, tree) do
+        "#{path}:#{line}: allowed_hosts: may be #{Macro.to_string(elem(value, 0))}"
+      end
+
+    named =
+      for host <- named_hosts(tree) -- Map.get(entry, :named, []),
+          do: "#{path}: names the host #{host}"
+
+    Enum.uniq(lists ++ named)
+  end
+
+  defp host_list?({[], _function}, _entry, _tree), do: true
+
+  # The one host of the address about to be read, where the entry says so.
+  defp host_list?({[{form, _, _}], _function}, entry, _tree) when form != :|,
+    do: entry[:one_host] == true
+
+  defp host_list?({value, function} = result, entry, tree) do
+    case value do
+      {{:., _, [reader, _get]}, _, [from, source | default]} when source != :allowed_hosts ->
+        reader?(reader) and
+          Enum.all?(SourceValues.of(from, function, tree), &host_lists?(&1, tree)) and
+          Enum.all?(default, &host_list?({&1, function}, entry, tree))
+
+      _value ->
+        host_lists?(result, tree)
+    end
+  end
+
+  # `allowed_hosts:` of the module's own configuration: a list, or lists by source.
+  defp host_lists?(
+         {{{:., _, [reader, _get]}, _, [from, :allowed_hosts | default]}, function},
+         tree
+       ) do
+    reader?(reader) and Enum.all?(default, &empty?/1) and
+      Enum.all?(SourceValues.of(from, function, tree), &own_config?/1)
+  end
+
+  defp host_lists?({empty, _function}, _tree), do: empty?(empty)
+
+  defp own_config?(
+         {{{:., _, [{:__aliases__, _, [:Application]}, _get]}, _,
+           [:portfolixir, {:__MODULE__, _, _} | default]}, _function}
+       ),
+       do: Enum.all?(default, &empty?/1)
+
+  defp own_config?(_other), do: false
+
+  defp reader?({:__aliases__, _, [module]}), do: module in [:Keyword, :Map]
+  defp reader?(module), do: module == Access
+
+  defp empty?([]), do: true
+  defp empty?({:%{}, _, []}), do: true
+  defp empty?(_value), do: false
+
+  # Host names and addresses among a module's literals.
+  defp named_hosts(tree) do
+    Enum.filter(
+      texts(tree),
+      &(&1 =~ ~r/\A(?:[a-z][a-z0-9+.-]*:\/\/|\.?(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[:\/]|\z))/i)
+    )
+  end
+
+  # A module's strings, the parts of one that is put together and the words of a
+  # list among them, its docs left out.
+  defp texts(tree) do
+    {_tree, texts} =
+      Macro.prewalk(tree, [], fn
+        {:@, _, [{doc, _, _}]}, texts when doc in [:moduledoc, :doc, :typedoc] -> {nil, texts}
+        {:sigil_w, _, [{:<<>>, _, [text]}, _]}, texts -> {nil, String.split(text) ++ texts}
+        text, texts when is_binary(text) -> {text, [text | texts]}
+        node, texts -> {node, texts}
+      end)
+
+    texts
+  end
+
   # `hosts_from: :stored_feed` (ADR-0056 B2): the allow-list is the one
   # stored feed's own host, so the source names none; it reads as `:any`
   # and therefore needs the entry's own `any:` reason.
@@ -2229,14 +2786,6 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
     end)
   end
 
-  defp credential_shaped?(name) do
-    tokens = name |> String.downcase() |> String.split(~r/[^a-z0-9]+/, trim: true)
-
-    Enum.any?(tokens, &(&1 in @credential_words)) or
-      Enum.any?(tokens, fn token -> Enum.any?(@credential_stems, &String.contains?(token, &1)) end) or
-      Enum.any?(Enum.chunk_every(tokens, 2, 1, :discard), &(&1 in @credential_phrases))
-  end
-
   # --- the MCP companion ---------------------------------------------------
 
   defp mcp_sources, do: Enum.sort(Path.wildcard("mcp-server/src/**/*.ts"))
@@ -2346,23 +2895,16 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   end
 
   # Egress the companion could open without an import: the global fetch
-  # outside the API client's one site, and the other network globals. In the
+  # outside the API client's one binding, the other network globals, and the
+  # global object, which hands out each of them by a computed name. In the
   # API client, fetch is called at one site, with the base plus a path.
   defp egress_violations(source, path) do
     client? = Path.basename(path) == "api-client.ts"
 
-    stripped =
-      if client?,
-        do:
-          Enum.reduce(
-            ["fetch?: FetchLike", "options.fetch ??", "globalThis.fetch.bind(globalThis)"],
-            source,
-            &String.replace(&2, &1, "")
-          ),
-        else: source
+    stripped = if client?, do: without_binding(source), else: source
 
     globals =
-      ~r/\b(fetch|WebSocket|EventSource|XMLHttpRequest|sendBeacon)\b/
+      ~r/\b(fetch|WebSocket|EventSource|XMLHttpRequest|sendBeacon|globalThis)\b|\bglobal\s*[.\[]/
       |> Regex.scan(stripped, return: :index)
       |> Enum.map(fn [{start, length} | _] ->
         "#{path}:#{line_of(stripped, start)}: #{binary_part(stripped, start, length)}"
@@ -2372,6 +2914,16 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
       agent_violations(source, path) ++
       if(client?, do: client_violations(source, path), else: [])
   end
+
+  # The one place the companion takes the global fetch, or a test's in its
+  # stead. Each line stands once: a second one is another fetch.
+  @fetch_binding [
+    "fetch?: FetchLike;",
+    "const fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);"
+  ]
+
+  defp without_binding(source),
+    do: Enum.reduce(@fetch_binding, source, &String.replace(&2, &1, "", global: false))
 
   # Node's global agent is registered for one read (N-09): api-proxy.ts looks
   # at its options to see whether Node's environment proxy is on. Named in
@@ -2405,12 +2957,15 @@ defmodule Portfolixir.Invariants.ScopeB2OutboundChokepointTest do
   end
 
   defp client_violations(source, path) do
-    sites = Regex.scan(~r/\bfetchImpl\s*\(\s*([^,)]+)/, source)
+    uses = Regex.scan(~r/\bfetchImpl\b(?:\(([^,)]+))?/, without_binding(source))
 
     sites_ok =
-      case sites do
-        [[_, "`${baseUrl}${path}`"]] -> []
-        _ -> ["#{path}: fetchImpl is called other than once with `${baseUrl}${path}`"]
+      case uses do
+        [[_, "`${baseUrl}${path}`"]] ->
+          []
+
+        _other ->
+          ["#{path}: fetchImpl is used other than in one call with `${baseUrl}${path}`"]
       end
 
     base_ok =

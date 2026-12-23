@@ -288,7 +288,8 @@ defmodule PortfolixirWeb.Components.SecurityChartCrosshairTest do
   # - The hook appends nothing to the display value: the server's string
   #   carries the currency where one belongs, so a label that already names
   #   it ("… 83.281,47 EUR") never reads "EUR EUR" (the review of γ2, S2).
-  # - Every value still goes in through `textContent` (#770).
+  # - Every value still goes in through `textContent` (#770); that no script of
+  #   the client parses one as HTML is client_parses_no_html_test.exs's rule.
   test "the crosshair hook prints the server's display strings through textContent" do
     move = hook_function("handleMove")
     assert move =~ "point[4]"
@@ -300,7 +301,6 @@ defmodule PortfolixirWeb.Components.SecurityChartCrosshairTest do
     refute tooltip =~ "mode"
     assert tooltip =~ "String(close)"
     assert tooltip =~ "textContent"
-    refute tooltip =~ "innerHTML"
   end
 
   # User story (the review of γ2, S2, #1163): As the operator hovering

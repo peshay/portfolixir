@@ -35,7 +35,7 @@ every demo security to the public providers. Every seed command below
 therefore sets `PORTFOLIXIR_BACKGROUND_FETCH=off`, which leaves all of them
 off from boot, so a seed run makes **no outbound
 calls** and the seeded data does not depend on any provider being reachable
-(#963). `finding_surfaces_seed.exs` refuses to run without it. A server
+(#963). Every seed refuses to run without it. A server
 started on the seeded database (`mix phx.server`) fetches as usual; give it the
 same switch to keep a walkthrough instance offline too.
 

@@ -16,6 +16,9 @@ defmodule PortfolixirWeb.ImportsSecurityMappingBoundTest do
   #   hundred securities with at most two options per row plus the catalog
   #   once, and its page stays under the bound the file-side cap's own test
   #   keeps for a preview at the cap.
+  # - Fifty of the file's securities stand twice in the catalog, so their
+  #   rows ask for a decision: they name their candidates and no other
+  #   security of the catalog.
   # - Every later visit renders the parked preview again against the
   #   current catalog within the same bounds, the catalog grown to three
   #   hundred.
@@ -37,6 +40,9 @@ defmodule PortfolixirWeb.ImportsSecurityMappingBoundTest do
   # The bound the file-side cap's test keeps for a preview at the cap
   # (`imports_file_errors_test.exs`, "at the cap it renders bounded").
   @preview_bound 2_000_000
+
+  # The file's securities the catalog holds twice each.
+  @undecided 50
 
   # The mapping the page builds for this file on a fresh instance: the first
   # test checks the upload path parks a mapping, and the second parks this
@@ -61,21 +67,34 @@ defmodule PortfolixirWeb.ImportsSecurityMappingBoundTest do
         base_currency_code: "EUR"
       })
 
+    for i <- 1..@undecided, _twin <- 1..2, do: security!("File Security #{i}")
+
     on_exit(fn -> PreviewStore.delete(PreviewStore.key_for(@session_token)) end)
     %{conn: init_test_session(conn, %{"_csrf_token" => @session_token})}
   end
 
   defp add_catalog!(from, to) do
-    for i <- from..to//1 do
-      {:ok, _} =
-        Catalog.create_security(Actor.owner_ui(), %{
-          name: "Catalog Security #{i}",
-          currency_code: "EUR",
-          asset_class: "equity"
-        })
-    end
-
+    for i <- from..to//1, do: security!("Catalog Security #{i}")
     :ok
+  end
+
+  defp security!(name) do
+    {:ok, _} =
+      Catalog.create_security(Actor.owner_ui(), %{
+        name: name,
+        currency_code: "EUR",
+        asset_class: "equity"
+      })
+  end
+
+  # The rows of the securities step that ask for a decision, and the names of
+  # the catalog beside the file's own that the step holds.
+  defp decisions(doc),
+    do: Floki.find(doc, "#import-security-mapping [data-role='security-decision']")
+
+  defp catalog_names(doc) do
+    step = doc |> Floki.find("#import-security-mapping") |> Floki.raw_html()
+    ~r/Catalog Security \d+/ |> Regex.scan(step) |> List.flatten() |> Enum.uniq()
   end
 
   defp file_row(i),
@@ -162,6 +181,8 @@ defmodule PortfolixirWeb.ImportsSecurityMappingBoundTest do
     # Q1 B: no row carries a catalog list at all.
     assert security_options == []
     assert Floki.find(doc, "#import-security-mapping select") == []
+    assert length(decisions(doc)) == @undecided
+    assert catalog_names(doc) == []
 
     assert byte_size(html) < @preview_bound
   end
@@ -197,5 +218,9 @@ defmodule PortfolixirWeb.ImportsSecurityMappingBoundTest do
     assert html =~ "File Security #{cap}"
     assert count(html, "<option") <= 10
     assert byte_size(html) < @preview_bound
+
+    doc = Floki.parse_document!(html)
+    assert length(decisions(doc)) == @undecided
+    assert catalog_names(doc) == []
   end
 end

@@ -76,7 +76,7 @@ defmodule Portfolixir.MixProject do
       # Phoenix 1.8's default HTTP server (#772, Sprint 11 Lane D): Bandit
       # replaced plug_cowboy, which took cowlib and its unfixed advisories
       # out of the tree.
-      {:bandit, "~> 1.12"},
+      {:bandit, "~> 1.14"},
       {:req, "~> 0.5"},
       # The news feed parser's XML reader (ADR-0056 A1, Sprint 27 plan D-7):
       # SAX mode, no atom from a name, no DTD processed, and a handler that

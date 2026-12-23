@@ -1,6 +1,8 @@
 defmodule Portfolixir.WorkflowDocsTest do
   use ExUnit.Case, async: true
 
+  alias Portfolixir.RepositoryFiles
+
   @workflow_docs [
     "README.md",
     "CONTRIBUTING.md",
@@ -81,9 +83,109 @@ defmodule Portfolixir.WorkflowDocsTest do
 
     public_text = workflow_text <> story_template <> pr_template
 
-    for private_marker <- ["/Users/", "private board", "raw logs", "secret token"] do
+    for private_marker <- ["private board", "raw logs", "secret token"] do
       refute public_text =~ private_marker
     end
+  end
+
+  # User story:
+  # As the operator whose agents commit to a public repository,
+  # I want no tracked file to name a user, a machine or an address of a
+  # private network,
+  # so that a page, a plan or a pasted log never says who works on which
+  # computer.
+  #
+  # Acceptance criteria:
+  # - In every tracked text file, a home folder of Linux, macOS or Windows
+  #   belongs to a user of @example_users or is a placeholder.
+  # - An address of a private, shared or link-local IPv4 block is one of
+  #   @example_addresses; one of a private IPv6 block carries no network of its
+  #   own (`fd00::7`).
+  # - No prompt or copy target names a user at a machine with a path.
+  test "no tracked file names a user, a machine or a private address" do
+    found =
+      for {file, text} <- RepositoryFiles.texts(),
+          detail <- machine_details(text),
+          do: "#{file}: #{detail}"
+
+    assert found == [], """
+    AGENTS.md, "Privacy And Disclosure": no local machine details. Write
+    /home/user, or an address of @example_addresses:
+
+    #{Enum.join(found, "\n")}
+    """
+  end
+
+  # Each example is written in two parts, because this file is one of those read.
+  test "a user, a machine and a private address are found, however they are written" do
+    for {before, detail} <- [
+          {"The checkout is /home/", "alex/portfolixir"},
+          {"cd /var/home/", "alex"},
+          {"[log](file:///home/", "alex/build.log)"},
+          {"The checkout is /Users/", "alex/portfolixir"},
+          {"HOME=/home/", "alex.smith"},
+          {"The checkout is C:\\Users\\", "alex\\portfolixir"},
+          {~S({"cwd": "C:\\Users\\), ~S(alex\\portfolixir"})},
+          {"cd /mnt/c/Users/", "alex"},
+          {"alex@workshop", ":~/portfolixir$ mix test"},
+          {"scp backup.dump alex@workshop", ":/srv"},
+          {"http://192.168.", "178.31:4000"},
+          {"10.", "24.7.3"},
+          {"172.", "22.5.9/16"},
+          {"100.", "101.102.103"},
+          {"169.254.", "12.13"},
+          {"fd4b:", "7c1e:90a2::15"},
+          {"fe80::", "1c2b:3aff:fe4d:5e6f"}
+        ] do
+      assert [_] = machine_details("A line.\n#{before}#{detail}\n"), before <> detail
+    end
+
+    for text <- [
+          "/home/user/portfolixir",
+          "/home/<name>/portfolixir",
+          "/Users/$USER/portfolixir",
+          "https://example.org/en/home/markets",
+          "~/portfolixir-backups",
+          "http://192.168.1.20:4000",
+          "172.18.0.1",
+          "http://[fd00::7]:4000",
+          "110.24.7.3 and 1.10.24.7.3",
+          "maintainer@example.org: a report",
+          "git@github.com:owner/repository.git"
+        ] do
+      assert machine_details(text) == [], text
+    end
+  end
+
+  # A home folder that is nobody's: the container image's and two examples.
+  @example_users ~w(evaluator me user)
+
+  # Addresses that every network of their kind has: the first of 10.0.0.0/8,
+  # Docker's bridges, the Android emulator's host, the cloud's metadata
+  # service, the examples and the ends of each block in the URL policy's tests.
+  @example_addresses ~r/\A(?:10\.0\.0\.\d{1,3}|10\.0\.2\.2|10\.255\.0\.1|100\.64\.0\.[01]|100\.127\.255\.254|169\.254\.(?:0\.[01]|169\.254)|172\.16\.0\.[01]|172\.18\.0\.1|172\.20\.0\.2|172\.31\.255\.254|192\.168\.(?:0\.[01]|1\.20|255\.254))\z/
+
+  # Each pattern begins with its literal: the test reads every tracked file.
+  @linux_home ~r{/home/(?:(?<![\w.]/home/)|(?<=/(?:var|mnt)/home/)|(?<=/export/home/))([\w<$\{%\[][^\s/\\"'`),;:|]*)}
+  @other_home ~r{(?<=[/\\])Users[/\\]+([\w<$\{%\[][^\s/\\"'`),;:|]*)}
+  @private_ipv4 ~r/(?<![\d.])(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01])|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])|169\.254)\.\d{1,3}\.\d{1,3}(?![\d.]*\d)/
+  @private_ipv6 ~r/(?<![\w:])(?:f[cd][0-9a-f]{2}|fe[89ab][0-9a-f]):[0-9a-f:]*[0-9a-f](?!\w)/i
+  @at_a_machine ~r{(?<=[\w-])@[a-z0-9][\w.-]*:[~/]\S*}i
+
+  defp machine_details(text) do
+    homes =
+      for pattern <- [@linux_home, @other_home],
+          [path, user] <- Regex.scan(pattern, text),
+          user not in @example_users and not (user =~ ~r/\A[<$\{%\[]/),
+          do: path
+
+    ipv4 = for [address] <- Regex.scan(@private_ipv4, text), do: address
+    ipv6 = for [address] <- Regex.scan(@private_ipv6, text), do: address
+    machines = for [target] <- Regex.scan(@at_a_machine, text), do: target
+
+    homes ++
+      Enum.reject(ipv4, &(&1 =~ @example_addresses)) ++
+      Enum.reject(ipv6, &(&1 =~ ~r/\A[0-9a-f]{4}::[0-9a-f]{0,2}\z/i)) ++ machines
   end
 
   # User story:

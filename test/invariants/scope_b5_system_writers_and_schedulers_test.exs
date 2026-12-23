@@ -1,7 +1,10 @@
 defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
   use Portfolixir.DataCase, async: true
 
+  alias Portfolixir.Actor
   alias Portfolixir.LibSource
+  alias Portfolixir.SourceAliases
+  alias Portfolixir.SourceValues
 
   # NFR-9 backstop B5 (Sprint 16 Lane N, #885). The gates it backs, as
   # registered in scope_b7_gate_registry_test.exs:
@@ -23,8 +26,13 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
   #
   # Acceptance criteria:
   # - Every `system_job` actor built in lib/ is registered by module and label
-  #   with a reason; a new one fails until registered, and a registered one
-  #   that no longer exists fails as stale.
+  #   with a reason, whatever name the module gives Portfolixir.Actor; a new one
+  #   fails until registered, and a registered one that no longer exists fails
+  #   as stale. So is a module that names the type otherwise, or builds an actor
+  #   of a type it does not spell out.
+  # - Portfolixir.Actor builds a system actor in the one function named for it,
+  #   its public functions are these and no more, no module imports it, and none
+  #   hands a system actor out to another.
   # - Every module in lib/ that schedules its own wake-up (a timer message, an
   #   interval, a sleep loop, a GenServer timeout, a `receive ... after`, a
   #   cron library) is registered with a reason, under the same two-way rule.
@@ -38,7 +46,9 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
   # - Each matcher catches a synthetic violation, so a clean tree cannot pass
   #   vacuously.
 
-  # `{module, system_job label} => reason`.
+  # `{module, system_job label} => reason`; `:named` for a module that names the
+  # type and builds no actor of it, `:any_type` for an actor whose type is read
+  # at run time.
   @system_writers %{
     {"Portfolixir.Catalog", "logo"} =>
       "logo bookkeeping on a security (#766): presentation metadata, journaled under " <>
@@ -94,9 +104,42 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
     {"Portfolixir.Dashboards.Starters", "dashboard_starters"} =>
       "stores each starter dashboard once, at boot, as a copy of its template, and " <>
         "records its key so a deleted starter is never stored again; journaled under " <>
-        "this label; a dashboard is arrangement, it holds no figure and books nothing"
+        "this label; a dashboard is arrangement, it holds no figure and books nothing",
     # --- end Sprint 32 S3 ------------------------------------------------
+    {"PortfolixirWeb.JournalLive", :named} =>
+      "the journal page's filter by author offers the instance's own writes; it reads",
+    {"Portfolixir.Tax.AuthorBackfill", :named} =>
+      "leaves the instance's own journal entries out when it looks for a tax row's " <>
+        "author; it compares the type and builds no actor of it",
+    {"Portfolixir.Tax.AuthorBackfill", :any_type} =>
+      "asks Actor.author/1 which hand a journaled write came from; the actor is handed " <>
+        "to no writer",
+    {"Portfolixir.Portfolios.PolicyRuleAuthorBackfill", :any_type} =>
+      "asks which hand a rule's journaled write came from; the actor is handed to no writer",
+    {"Portfolixir.Portfolios.PolicyRuleNameAuthorBackfill", :any_type} =>
+      "asks which hand a rule's journaled name came from; the actor is handed to no writer"
   }
+
+  # The functions of Portfolixir.Actor. A new one that builds an actor is a new
+  # way to write, so it is read here first.
+  @actor_functions [
+    __struct__: 0,
+    __struct__: 1,
+    api_token_ro: 0,
+    api_token_ro: 1,
+    api_token_rw: 0,
+    api_token_rw: 1,
+    author: 1,
+    import_session: 0,
+    import_session: 1,
+    new: 1,
+    new: 2,
+    owner_ui: 0,
+    system_job: 0,
+    system_job: 1,
+    to_columns: 1,
+    types: 0
+  ]
 
   # `module => reason`.
   @self_scheduling %{
@@ -173,11 +216,28 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
 
   describe "the registries" do
     test "every system_job writer is registered with a reason" do
-      found = @lib |> Enum.flat_map(&system_writers(LibSource.read!(&1))) |> MapSet.new()
+      found =
+        @lib |> naming(~w(Actor system_job)) |> Enum.flat_map(&system_writers/1) |> MapSet.new()
 
       assert MapSet.size(found) > 0, "the system-writer scan found nothing"
 
       assert_registry(found, @system_writers, "system_job writers")
+    end
+
+    test "a system actor comes from its own constructor alone, and no module hands one out" do
+      assert Actor.__info__(:functions) == @actor_functions
+
+      for build <- [&Actor.owner_ui/0, &Actor.api_token_rw/0, &Actor.api_token_ro/0] do
+        refute build.().type == :system_job, inspect(build)
+      end
+
+      refute Actor.import_session("system_job").type == :system_job
+
+      shared = Enum.flat_map(@lib, &shared_actors(LibSource.read!(&1), &1))
+
+      assert shared == [],
+             "Every module that writes as the system builds its own actor, which the registry " <>
+               "above names (NFR-9 B5):\n" <> Enum.join(shared, "\n")
     end
 
     test "every self-scheduling process is registered with a reason" do
@@ -191,7 +251,7 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
 
   describe "the dormant scenario marker" do
     test "only the registered modules name scenario_id, and no call passes it" do
-      named = @lib |> Enum.flat_map(&scenario_mentions(LibSource.read!(&1))) |> MapSet.new()
+      named = @lib |> naming("scenario_id") |> Enum.flat_map(&scenario_mentions/1) |> MapSet.new()
 
       assert_registry(named, @scenario_modules, "modules naming scenario_id")
 
@@ -275,6 +335,76 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
       assert unregistered(found, @system_writers) == found
     end
 
+    test "a system actor is found under any name, and read where it is only matched" do
+      source = """
+      defmodule Portfolixir.SyntheticRenamed do
+        alias Portfolixir.Actor, as: Who
+
+        def run(actor \\\\ Who.system_job("renamed")), do: write(actor)
+        def task, do: Enum.map(["queue"], &Who.system_job/1)
+        def literal, do: write(%Who{type: :system_job, label: "literal"})
+      end
+
+      defmodule Portfolixir.SyntheticImported do
+        import Portfolixir.Actor
+
+        def run, do: write(system_job("imported"))
+      end
+
+      defmodule Portfolixir.SyntheticNamed do
+        def updated(actor), do: write(%{actor | type: :system_job})
+      end
+
+      defmodule Portfolixir.SyntheticApplied do
+        def applied, do: apply(Portfolixir.Actor, :system_job, ["applied"])
+      end
+
+      defmodule Portfolixir.SyntheticText do
+        def read, do: write(Portfolixir.Actor.new(String.to_existing_atom("system_job")))
+      end
+
+      defmodule Portfolixir.SyntheticReader do
+        alias Portfolixir.Actor
+
+        def name(:system_job), do: "System"
+        def name(%Actor{type: type}), do: type
+      end
+      """
+
+      assert MapSet.new(system_writers(source)) ==
+               MapSet.new([
+                 {"Portfolixir.SyntheticRenamed", "renamed"},
+                 {"Portfolixir.SyntheticRenamed", nil},
+                 {"Portfolixir.SyntheticRenamed", "literal"},
+                 {"Portfolixir.SyntheticImported", "imported"},
+                 {"Portfolixir.SyntheticNamed", :named},
+                 {"Portfolixir.SyntheticApplied", :named},
+                 {"Portfolixir.SyntheticText", :any_type},
+                 {"Portfolixir.SyntheticText", :named}
+               ])
+    end
+
+    test "a system actor another module could take is found, and so is an import" do
+      source = """
+      defmodule Portfolixir.SyntheticShared do
+        alias Portfolixir.Actor
+
+        def actor, do: job()
+        def written, do: write(job())
+        defp job, do: Actor.system_job("logo")
+      end
+      """
+
+      assert ["synthetic.ex: actor hands out a system actor"] =
+               shared_actors(source, "synthetic.ex")
+
+      assert ["synthetic.ex: imports Portfolixir.Actor"] =
+               shared_actors(
+                 "defmodule A do\n  import Portfolixir.Actor, only: [new: 2]\nend",
+                 "synthetic.ex"
+               )
+    end
+
     test "a synthetic self-scheduling process is found, a duration helper is not" do
       source = """
       defmodule Portfolixir.SyntheticPoller do
@@ -300,10 +430,25 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
       defmodule Portfolixir.SyntheticPure do
         def window, do: :timer.minutes(5)
       end
+
+      defmodule Portfolixir.SyntheticShort do
+        alias Process, as: P
+        def poll, do: P.send_after(self(), :poll, 1_000)
+      end
+
+      defmodule Portfolixir.SyntheticImport do
+        import Process, only: [send_after: 3]
+        def poll, do: send_after(self(), :poll, 1_000)
+      end
       """
 
       assert MapSet.new(self_scheduling(source)) ==
-               MapSet.new(["Portfolixir.SyntheticPoller", "Portfolixir.SyntheticPoller.Loop"])
+               MapSet.new([
+                 "Portfolixir.SyntheticPoller",
+                 "Portfolixir.SyntheticPoller.Loop",
+                 "Portfolixir.SyntheticShort",
+                 "Portfolixir.SyntheticImport"
+               ])
     end
 
     test "a process that wakes itself by timeout, receive-after or a cron library is found" do
@@ -407,6 +552,7 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
         def b(actor, rule, attrs, opts), do: Rules.add_version(actor, rule, attrs, opts)
         def c(id), do: PolicyRules.list_rules(id, today: ~D[2020-01-01])
         def d(attrs), do: PolicyRuleVersion.changeset(%PolicyRuleVersion{}, attrs)
+        import PolicyRules, only: [add_version: 4]
         def ok(actor, rule, attrs), do: PolicyRules.add_version(actor, rule, attrs)
         def read(id), do: PolicyRules.list_rules(id, as_of: ~D[2020-01-01])
       end
@@ -414,10 +560,14 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
 
       offenders = as_of_violations(web, "synthetic.ex", movers)
 
-      assert length(offenders) == 4, Enum.join(offenders, "\n")
+      assert length(offenders) == 5, Enum.join(offenders, "\n")
       assert Enum.any?(offenders, &(&1 =~ "PolicyRuleVersion.changeset"))
     end
   end
+
+  # The sources that name one of `words` at all: the others need no reading.
+  defp naming(paths, words),
+    do: paths |> Enum.map(&LibSource.read!/1) |> Enum.filter(&String.contains?(&1, words))
 
   # --- registry assertion --------------------------------------------------
 
@@ -445,29 +595,94 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
   # --- matchers ------------------------------------------------------------
 
   # `{module, label}` for every system_job actor a module builds: through
-  # `Actor.system_job/0,1`, `Actor.new(:system_job, _)` or a struct literal.
+  # `Actor.system_job/0,1`, `Actor.new(:system_job, _)` or a struct literal, under
+  # any name the module gives Actor, or by an import. `:any_type` where the type
+  # is read at run time, `:named` for any other mention of it; a function's head
+  # reads an actor and builds none.
   defp system_writers(source) do
     source
-    |> module_hits(fn
-      {{:., _, [{:__aliases__, _, segments}, :system_job]}, _, args} ->
-        if List.last(segments) == :Actor, do: [label(args)], else: []
-
-      {{:., _, [{:__aliases__, _, segments}, :new]}, _, [:system_job | args]} ->
-        if List.last(segments) == :Actor, do: [label(args)], else: []
-
-      {:%, _, [{:__aliases__, _, segments}, {:%{}, _, fields}]} ->
-        if List.last(segments) == :Actor and Keyword.keyword?(fields) and
-             fields[:type] == :system_job,
-           do: [label(List.wrap(fields[:label]))],
-           else: []
-
-      _node ->
-        []
+    |> tree()
+    |> Macro.prewalk(&(&1 |> without_patterns() |> mark_actor()))
+    |> walk([], fn
+      {:built_actor, _, [label | _]} -> [label]
+      :system_job -> [:named]
+      "system_job" -> [:named]
+      _node -> []
     end)
+    |> Enum.reject(&match?({"Portfolixir.Actor", _label}, &1))
     |> Enum.uniq()
   end
 
+  # A function with its head's defaults, which run, and none of its patterns.
+  defp without_patterns({kind, meta, [{_name, _, _} = head | body]}) when kind in [:def, :defp] do
+    {_head, defaults} =
+      Macro.prewalk(head, [], fn
+        {:\\, _, [_pattern, default]}, defaults -> {nil, [default | defaults]}
+        node, defaults -> {node, defaults}
+      end)
+
+    {:function, meta, [defaults, body]}
+  end
+
+  defp without_patterns(node), do: node
+
+  defp mark_actor({{:., _, [_module, :system_job]}, _, args}), do: built(label(args))
+
+  defp mark_actor({:system_job, _, args}) when is_list(args), do: built(label(args))
+
+  defp mark_actor({{:., _, [{:__aliases__, _, [:Portfolixir, :Actor]}, :new]}, _, args}),
+    do: built_of_type(args)
+
+  defp mark_actor({:%, _, [{:__aliases__, _, [:Portfolixir, :Actor]}, {:%{}, _, fields}]} = node) do
+    if fields[:type], do: built_of_type([fields[:type], fields[:label]]), else: node
+  end
+
+  defp mark_actor(node), do: node
+
+  defp built_of_type([:system_job | args]), do: built(label(args))
+  defp built_of_type([type | _args]) when is_atom(type), do: :another_actor
+  defp built_of_type(args), do: {:built_actor, [], [:any_type | args]}
+
+  defp built(label), do: {:built_actor, [], [label]}
+
+  # Public functions of a source that answer a system actor, and imports of
+  # Portfolixir.Actor.
+  defp shared_actors(source, path) do
+    if String.contains?(source, ~w(Actor system_job)) do
+      tree = tree(source)
+
+      {_tree, {public, imports}} =
+        Macro.prewalk(tree, {[], []}, fn
+          {:def, _, [head, [{:do, _} | _] = body]} = node, {public, imports} ->
+            {node, {[{head, body} | public], imports}}
+
+          {:import, _, [{:__aliases__, _, [:Portfolixir, :Actor]} | _]} = node,
+          {public, imports} ->
+            {node, {public, ["#{path}: imports Portfolixir.Actor" | imports]}}
+
+          node, found ->
+            {node, found}
+        end)
+
+      handed_out =
+        for {name, head, body} = function <- LibSource.defs(tree),
+            path != "lib/portfolixir/actor.ex" and source =~ "system_job",
+            {head, body} in public,
+            {:built_actor, _, _} <-
+              body[:do]
+              |> SourceValues.of(function, tree)
+              |> Enum.map(fn {value, _function} -> mark_actor(value) end),
+            uniq: true,
+            do: "#{path}: #{name} hands out a system actor"
+
+      imports ++ handed_out
+    else
+      []
+    end
+  end
+
   defp label([]), do: nil
+  defp label([nil | _]), do: nil
   defp label([label | _]) when is_binary(label), do: label
   defp label(_computed), do: :computed
 
@@ -482,6 +697,13 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
 
       {{:., _, [module, fun]}, _, _} when module in [:erlang, :timer] ->
         if fun in @scheduler_calls[module], do: [:scheduler], else: []
+
+      # Imported, their functions stand without the module's name.
+      {:import, _, [module | _]} when module in [:erlang, :timer] ->
+        [:scheduler]
+
+      {:import, _, [{:__aliases__, _, [:Process]} | _]} ->
+        [:scheduler]
 
       {kind, _, [head, body]} when kind in [:def, :defp] ->
         if callback?(head) and returns_timeout?(body), do: [:timeout], else: []
@@ -609,9 +831,6 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
   end
 
   defp as_of_violations(source, path, line_movers) do
-    rules = alias_names(source, :PolicyRules)
-    versions = alias_names(source, :PolicyRuleVersion)
-
     source
     |> module_hits(fn
       {{:., _, [{:__aliases__, _, segments}, fun]}, _, args} ->
@@ -619,41 +838,29 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
         arity = length(args)
 
         cond do
-          name in rules and Map.has_key?(line_movers, fun) and arity > line_movers[fun] ->
+          name == :PolicyRules and Map.has_key?(line_movers, fun) and arity > line_movers[fun] ->
             ["#{path}: PolicyRules.#{fun}/#{arity} hands over options, which carry today"]
 
-          name in rules and Enum.any?(args, &keyword_with?(&1, :today)) ->
+          name == :PolicyRules and Enum.any?(args, &keyword_with?(&1, :today)) ->
             ["#{path}: PolicyRules.#{fun}/#{arity} passes today:"]
 
-          name in versions and fun in [:changeset, :close_changeset] ->
+          name == :PolicyRuleVersion and fun in [:changeset, :close_changeset] ->
             ["#{path}: PolicyRuleVersion.#{fun}/#{arity} builds a version outside PolicyRules"]
 
           true ->
             []
         end
 
+      # Imported, their calls stand without the module's name.
+      {:import, _, [{:__aliases__, _, segments} | _]} ->
+        if List.last(segments) in [:PolicyRules, :PolicyRuleVersion],
+          do: ["#{path}: imports #{List.last(segments)}"],
+          else: []
+
       _node ->
         []
     end)
     |> Enum.map(&elem(&1, 1))
-  end
-
-  # The short names a source uses for a module: its own last segment plus any
-  # `alias ..., as:` rename.
-  defp alias_names(source, last_segment) do
-    {_ast, names} =
-      source
-      |> LibSource.parse!()
-      |> Macro.prewalk([last_segment], fn
-        {:alias, _, [{:__aliases__, _, segments}, [as: {:__aliases__, _, [short]}]]} = node,
-        acc ->
-          if List.last(segments) == last_segment, do: {node, [short | acc]}, else: {node, acc}
-
-        node, acc ->
-          {node, acc}
-      end)
-
-    names
   end
 
   defp keyword_with?(list, key) when is_list(list),
@@ -663,16 +870,14 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
 
   # --- AST walk --------------------------------------------------------------
 
-  # `[{module, hit}]`: `matcher` applied to every node and leaf atom, each hit
-  # attributed to the innermost `defmodule` around it. Pipes are expanded
-  # first, so `rule |> PolicyRules.add_version(attrs, opts)` counts its piped
-  # argument.
-  defp module_hits(source, matcher) do
-    source
-    |> LibSource.parse!()
-    |> Macro.prewalk(&LibSource.unpipe/1)
-    |> walk([], matcher)
-  end
+  # `[{module, hit}]`: `matcher` applied to every node and leaf, each hit
+  # attributed to the innermost `defmodule` around it.
+  defp module_hits(source, matcher), do: source |> tree() |> walk([], matcher)
+
+  # A source with every module's name written out, whatever the file calls it,
+  # and pipes read as calls, so `rule |> PolicyRules.add_version(attrs, opts)`
+  # counts its piped argument.
+  defp tree(source), do: source |> SourceAliases.resolve() |> Macro.prewalk(&LibSource.unpipe/1)
 
   defp walk({:defmodule, _, [{:__aliases__, _, segments}, body]}, outer, matcher),
     do: walk(body, outer ++ segments, matcher)
@@ -688,8 +893,6 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
   defp walk(list, module, matcher) when is_list(list),
     do: Enum.flat_map(list, &walk(&1, module, matcher))
 
-  defp walk(leaf, module, matcher) when is_atom(leaf),
+  defp walk(leaf, module, matcher),
     do: Enum.map(matcher.(leaf), &{Enum.join(module, "."), &1})
-
-  defp walk(_leaf, _module, _matcher), do: []
 end

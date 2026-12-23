@@ -1,8 +1,9 @@
-# The build context leaves out everything .gitignore leaves out (E25 S2):
-# personal agent state, local settings, secrets, stored logos and generated
-# files never enter an image. Every .gitignore pattern is mirrored here; a
-# pattern git matches at any depth takes its `**/` form, because Docker
-# anchors every pattern at the context root. ci_test keeps the two aligned.
+# The build context leaves out everything git leaves out (E25 S2): personal
+# agent state, local settings, secrets, stored logos and generated files never
+# enter an image. Every pattern of every .gitignore is mirrored here, one in a
+# folder's own .gitignore with that folder before it; a pattern git matches at
+# any depth takes its `**/` form, because Docker anchors every pattern at the
+# context root. ci_test keeps the two aligned.
 
 # Git metadata and history (build context only)
 .git
@@ -69,6 +70,13 @@
 # Personal agent state (never commit — see "Privacy And Disclosure" in AGENTS.md)
 /_bmad/config.user.toml
 /_bmad/memory/
+/_bmad/custom/**/*.user.toml
+
+# What the agent tooling and a mock-up's build generate, left out of git by
+# the folder's own .gitignore
+/_bmad/render/**/*
+!/_bmad/render/**/.gitignore
+/_bmad-output/planning-artifacts/design-language/mockups/ux-design-2026-11-01-i1/**/out/
 
 # OS
 **/.DS_Store

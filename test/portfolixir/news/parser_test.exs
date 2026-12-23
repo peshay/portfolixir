@@ -194,12 +194,14 @@ defmodule Portfolixir.News.ParserTest do
                nil
     end
 
-    test "a guid is plain text, its whitespace collapsed and capped" do
+    test "a guid is plain text, its whitespace collapsed, of at most 512 characters" do
       item = only_item(rss_item("<title>G</title><guid>  id\n 1  </guid>"))
       assert item.guid == "id 1"
 
-      long = only_item(rss_item("<title>G</title><guid>#{String.duplicate("g", 2_000)}</guid>"))
-      assert String.length(long.guid) == Parser.guid_max()
+      long = String.duplicate("g", 513)
+      cut = String.duplicate("g", 512)
+      assert only_item(rss_item("<title>G</title><guid>#{long}</guid>")).guid == cut
+      assert only_item(atom_entry("<title>G</title><id>#{long}</id>")).guid == cut
     end
 
     test "a feed with no item reads as an empty list" do

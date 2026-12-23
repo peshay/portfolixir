@@ -1,6 +1,9 @@
 defmodule Portfolixir.CITest do
   use ExUnit.Case, async: true
 
+  alias Portfolixir.ComposeFile
+  alias Portfolixir.RepositoryFiles
+
   @migration_gate "Reject any change to an existing migration"
 
   # A scratch repository's git reads neither the user's nor the system's
@@ -45,6 +48,40 @@ defmodule Portfolixir.CITest do
     {"docs-site", "python3 scripts/check_docs_links.py _site", nil},
     {"docs-site", "node test/docs_site/walk.js _site", nil}
   ]
+
+  # What every job of the two workflows a pull request must pass states beside
+  # its steps. A key that only sizes a job (@sizes_a_job) is free; any other
+  # one decides whether, where or with what environment its gates run.
+  @after_pre_commit %{"runs-on" => "ubuntu-latest", "needs" => "pre-commit"}
+  @jobs %{
+    ".github/workflows/ci.yml" => %{
+      "pre-commit" => %{"runs-on" => "ubuntu-latest"},
+      "test" => @after_pre_commit,
+      "quality" => @after_pre_commit,
+      "advisories" => @after_pre_commit,
+      "browser" =>
+        Map.merge(@after_pre_commit, %{
+          "strategy" => %{"fail-fast" => false, "matrix" => %{"part" => [1, 2]}},
+          "env" => %{"MIX_TEST_PARTITION" => "${{ matrix.part }}"}
+        }),
+      "docs-site" =>
+        Map.put(@after_pre_commit, "env", %{
+          "BUNDLE_GEMFILE" => ".github/docs-site/Gemfile",
+          "BUNDLE_FROZEN" => "true",
+          "BUNDLE_PATH" => "vendor/bundle"
+        }),
+      "migration-immutability" => %{
+        "runs-on" => "ubuntu-latest",
+        "if" => "github.event_name == 'pull_request'"
+      },
+      "migration-roundtrip" => @after_pre_commit,
+      "compose-smoke" => %{"runs-on" => "ubuntu-latest"}
+    },
+    ".github/workflows/commit-authorship.yml" => %{
+      "human-accountability" => %{"runs-on" => "ubuntu-latest"}
+    }
+  }
+  @sizes_a_job ~w(name timeout-minutes concurrency permissions services)
 
   # A run script that discards a command's exit status: `|| true`, `|| :`,
   # `set +e` in any of its spellings.
@@ -695,27 +732,34 @@ defmodule Portfolixir.CITest do
   # so that the development app and its database, which run on public
   # development secrets, are never reachable from the rest of the network.
   #
-  # Acceptance criteria:
-  # - Every `ports:` entry in docker-compose.yml and docker-compose.dev.yml is
-  #   prefixed with 127.0.0.1.
+  # Acceptance criteria, read from the parsed files:
+  # - Every entry of every service's `ports:` names 127.0.0.1, in the short
+  #   form or the long one; no service shares the host's network or stands in
+  #   one that gives it an address of its own; no part of a service is taken
+  #   from another file. The two files are the repository's only ones.
+  # - The deployment publishes no database port.
   # - SECURITY.md names the development stack's public secrets.
   # - The deployment guide (EN, DE) moves an instance off the development
   #   stack, the documented deployment before #760, by a backup and a restore.
   test "every published port in both Compose files is on loopback" do
-    for path <- ["docker-compose.yml", "docker-compose.dev.yml"] do
-      entries =
-        ~r/^\s+ports:\n((?:\s+- .*\n)+)/m
-        |> Regex.scan(File.read!(path), capture: :all_but_first)
-        |> Enum.flat_map(fn [block] -> String.split(block, "\n", trim: true) end)
-        |> Enum.map(&String.trim/1)
+    for path <- ComposeFile.paths() do
+      compose = ComposeFile.read!(path)
 
-      assert entries != [], "#{path} publishes no port at all"
+      assert for({name, %{"ports" => _}} <- compose["services"], do: name) != [],
+             "#{path} publishes no port at all"
 
-      for entry <- entries do
-        assert entry =~ ~r/^- "127\.0\.0\.1:\d+:\d+"$/,
-               "#{path} publishes a port beyond loopback: #{entry}"
-      end
+      assert {path, beyond_loopback(compose)} == {path, []}
     end
+
+    refute Map.has_key?(ComposeFile.read!("docker-compose.yml")["services"]["db"], "ports")
+
+    compose_files =
+      Enum.filter(
+        RepositoryFiles.tracked(),
+        &(&1 =~ ~r/(^|\/)(docker-)?compose(\.[\w.-]+)?\.ya?ml$/)
+      )
+
+    assert Enum.sort(compose_files) == Enum.sort(ComposeFile.paths())
 
     security = "SECURITY.md" |> File.read!() |> String.replace(~r/\s+/, " ")
     assert security =~ "`docker-compose.dev.yml`"
@@ -729,6 +773,136 @@ defmodule Portfolixir.CITest do
       assert guide =~ heading, path
       assert guide =~ "pg_dump -U postgres -d portfolixir_dev --format=custom", path
     end
+  end
+
+  test "a port published beyond loopback is found in every form Compose reads" do
+    for {name, service} <- [
+          {"a comment line before the entry",
+           """
+           ports:
+             # the application
+             - "4000:4000"
+           """},
+          {"a second entry",
+           """
+           ports:
+             - "127.0.0.1:4000:4000"
+             - "4001:4001"
+           """},
+          {"the one-line form", ~s(ports: ["5432:5432"])},
+          {"every interface by name", ~s(ports: ["0.0.0.0:4000:4000"])},
+          {"every IPv6 interface", ~s(ports: ["[::]:4000:4000"])},
+          {"a port alone", "ports: [4000]"},
+          {"an address the operator's shell names", ~S(ports: ["${BIND:-127.0.0.1}:4000:4000"])},
+          {"the long form without an address",
+           """
+           ports:
+             - target: 4000
+               published: "4000"
+           """},
+          {"the long form on every interface",
+           """
+           ports:
+             - {target: 4000, published: "4000", host_ip: 0.0.0.0}
+           """},
+          {"the host's network", "network_mode: host"},
+          {"an address in the local network", "networks: [lan]"},
+          {"a part of another file", "extends: {file: other.yml, service: app}"}
+        ] do
+      compose =
+        ComposeFile.parse!("""
+        networks:
+          lan: {driver: macvlan}
+        services:
+          app:
+        #{indent(service, 4)}
+        """)
+
+      problems = beyond_loopback(compose)
+      assert Enum.any?(problems, &(&1 =~ "app")), "#{name}: #{inspect(problems)}"
+    end
+
+    merged = """
+    x-open: &open
+      ports: ["4000:4000"]
+    services:
+      app:
+        <<: *open
+    """
+
+    assert [_] = merged |> ComposeFile.parse!() |> beyond_loopback()
+    assert [_] = beyond_loopback(%{"include" => ["other.yml"], "services" => %{}})
+
+    loopback = """
+    services:
+      app:
+        ports:
+          # this machine only
+          - "127.0.0.1:4000:4000"
+          - "127.0.0.1:4001-4002:4001-4002/tcp"
+          - {target: 4003, published: "4003", host_ip: 127.0.0.1}
+      db:
+        expose: [5432]
+    """
+
+    assert loopback |> ComposeFile.parse!() |> beyond_loopback() == []
+  end
+
+  # User story (PRD NFR-5):
+  # As an operator who runs the documented deployment always on,
+  # I want the database, the application and the companion to come back by
+  # themselves after a crash or a reboot of the host, with PostgreSQL as the
+  # one store among them,
+  # so that the instance is there when I or my agent ask for it.
+  #
+  # Acceptance criteria:
+  # - docker-compose.yml has exactly these three services, each restarted
+  #   unless it was stopped by hand; the database is PostgreSQL's image.
+  test "the deployment's three services restart by themselves" do
+    services = ComposeFile.read!("docker-compose.yml")["services"]
+
+    assert Map.new(services, fn {name, service} -> {name, service["restart"]} end) ==
+             Map.new(~w(app db mcp), &{&1, "unless-stopped"})
+
+    assert services["db"]["image"] =~ ~r/^postgres:/
+  end
+
+  # Where a parsed Compose file makes a service reachable from other machines,
+  # or leaves it to another file.
+  defp beyond_loopback(compose) do
+    own_address =
+      for {name, network} <- compose["networks"] || %{},
+          (network["driver"] || "bridge") != "bridge" or network["driver_opts"] != nil,
+          do: name
+
+    published =
+      for {name, service} <- compose["services"],
+          problem <- reachable(service, own_address),
+          do: "#{name}: #{problem}"
+
+    published ++ for(other <- List.wrap(compose["include"]), do: "includes #{inspect(other)}")
+  end
+
+  defp reachable(service, own_address) do
+    ports =
+      for port <- service["ports"] || [], not loopback?(port), do: "publishes #{inspect(port)}"
+
+    networks = service["networks"] || []
+    networks = if is_map(networks), do: Map.keys(networks), else: networks
+
+    ports ++
+      for(name <- networks, name in own_address, do: "has its own address in #{name}") ++
+      if(service["network_mode"] == "host", do: ["shares the host's network"], else: []) ++
+      if(service["extends"], do: ["extends #{inspect(service["extends"])}"], else: [])
+  end
+
+  defp loopback?(%{} = port), do: port["host_ip"] == "127.0.0.1"
+  defp loopback?(port), do: is_binary(port) and String.starts_with?(port, "127.0.0.1:")
+
+  defp indent(text, columns) do
+    text
+    |> String.split("\n", trim: true)
+    |> Enum.map_join("\n", &(String.duplicate(" ", columns) <> &1))
   end
 
   # User story (#932):
@@ -943,35 +1117,99 @@ defmodule Portfolixir.CITest do
   # generated files never end up inside an image.
   #
   # Acceptance criteria:
-  # - Every pattern in .gitignore appears in .dockerignore.
+  # - Every pattern of every tracked .gitignore appears in .dockerignore, one
+  #   in a folder's own .gitignore with that folder before it.
   # - A pattern git matches at any depth (no slash but a trailing one) appears
   #   in its any-depth form, `**/<pattern>`, because .dockerignore anchors
   #   every pattern at the context root; a negation keeps its `!`.
+  # - .dockerignore takes nothing back that git leaves out: each `!` line
+  #   mirrors one of a .gitignore.
+  # - No Dockerfile has an ignore file of its own, which Docker would read
+  #   instead.
   test "the build context leaves out everything git leaves out" do
-    patterns = fn path ->
-      path
-      |> File.read!()
-      |> String.split("\n")
-      |> Enum.map(&String.trim/1)
-      |> Enum.reject(&(&1 == "" or String.starts_with?(&1, "#")))
-    end
+    ignores = for path <- RepositoryFiles.tracked(), Path.basename(path) == ".gitignore", do: path
+    assert ".gitignore" in ignores and "_bmad/custom/.gitignore" in ignores
 
-    dockerignore = MapSet.new(patterns.(".dockerignore"))
+    gitignores = Map.new(ignores, &{&1, File.read!(&1)})
 
-    missing =
-      for pattern <- patterns.(".gitignore"),
-          expected = dockerignore_form(pattern),
-          not MapSet.member?(dockerignore, expected),
-          do: "#{pattern} (as #{expected})"
+    assert build_context_problems(gitignores, File.read!(".dockerignore")) == []
 
-    assert missing == [], ".dockerignore lacks .gitignore entries:\n" <> Enum.join(missing, "\n")
+    assert Enum.filter(RepositoryFiles.tracked(), &String.ends_with?(&1, ".dockerignore")) ==
+             [".dockerignore", "mcp-server/.dockerignore"]
   end
 
-  defp dockerignore_form("!" <> pattern), do: "!" <> dockerignore_form(pattern)
+  test "a pattern the build context lacks, or takes back, is found" do
+    gitignores = %{
+      ".gitignore" => "# local\n/_build/\n.env\n!.env.example\n",
+      "tool/own/.gitignore" => "*.user.toml\n/state/\nnested/cache\n"
+    }
 
-  defp dockerignore_form(pattern) do
+    complete = [
+      "/_build/",
+      "**/.env",
+      "!**/.env.example",
+      "/tool/own/**/*.user.toml",
+      "/tool/own/state/",
+      "/tool/own/nested/cache",
+      "# the build's own",
+      "**/*.log"
+    ]
+
+    assert build_context_problems(gitignores, Enum.join(complete, "\n")) == []
+
+    for line <- Enum.take(complete, 6) do
+      lacking = Enum.join(complete -- [line], "\n")
+      assert [problem] = build_context_problems(gitignores, lacking)
+      assert problem =~ line
+    end
+
+    for back <- ["!tool/own/mine.user.toml", "!.env", "!**/.env"] do
+      assert [problem] =
+               build_context_problems(gitignores, Enum.join(complete ++ [back], "\n"))
+
+      assert problem =~ back
+    end
+  end
+
+  # What `dockerignore` lacks of the `.gitignore` files (`path => text`), and
+  # what it takes back that none of them does.
+  defp build_context_problems(gitignores, dockerignore) do
+    docker = patterns(dockerignore)
+
+    expected =
+      for {path, text} <- gitignores, pattern <- patterns(text) do
+        {path, pattern, dockerignore_form(Path.dirname(path), pattern)}
+      end
+
+    lacking =
+      for {path, pattern, form} <- expected,
+          form not in docker,
+          do: "lacks #{pattern} of #{path}, as #{form}"
+
+    mirrored = for {_path, _pattern, form} <- expected, do: form
+    taken_back = for "!" <> _ = line <- docker, line not in mirrored, do: "takes back #{line}"
+
+    lacking ++ taken_back
+  end
+
+  defp patterns(text) do
+    text
+    |> String.split("\n")
+    |> Enum.map(&String.trim/1)
+    |> Enum.reject(&(&1 == "" or String.starts_with?(&1, "#")))
+  end
+
+  defp dockerignore_form(folder, "!" <> pattern), do: "!" <> dockerignore_form(folder, pattern)
+
+  defp dockerignore_form(folder, pattern) do
     anchored? = pattern |> String.trim_trailing("/") |> String.contains?("/")
-    if anchored?, do: pattern, else: "**/" <> pattern
+
+    case {folder, anchored?} do
+      {".", true} -> pattern
+      {".", false} -> "**/" <> pattern
+      {folder, true} -> "/#{folder}/" <> String.trim_leading(pattern, "/")
+      {folder, false} -> "/#{folder}/**/" <> pattern
+    end
   end
 
   # User story (#772 — Sprint 11 Lane D; D-3 of the 2026-09-05 security triage):
@@ -1296,6 +1534,110 @@ defmodule Portfolixir.CITest do
         end
       end
     end
+  end
+
+  # User story (security review 2026-11, N-79):
+  # As the owner whose merge rests on green gates instead of a read of the
+  # workflows,
+  # I want what stands around the gates pinned as well: when the two
+  # workflows run, and with which environment and on what terms each job does,
+  # so that every pull request runs every gate as a contributor runs it.
+  #
+  # Acceptance criteria, read from the parsed ci.yml and
+  # commit-authorship.yml:
+  # - Each runs for a push to main and for every pull request: no filter by
+  #   path, branch or type.
+  # - No environment, default or other setting stands on the workflow. Each
+  #   job states what @jobs lists for it and nothing else beside its steps
+  #   and the keys that only size it (@sizes_a_job).
+  # - No step sets a variable or a path for the steps after it
+  #   (GITHUB_ENV, GITHUB_PATH).
+  # - The two gates whose script reads the event take the event's SHAs from
+  #   their environment and nothing else, on no condition of their own.
+  test "every pull request runs every gate, in the environment the workflow states" do
+    for {path, jobs} <- @jobs do
+      assert {path, terms_problems(YamlElixir.read_from_file!(path), jobs)} == {path, []}
+    end
+
+    for {path, job, name, env} <- [
+          {".github/workflows/ci.yml", "migration-immutability", @migration_gate,
+           %{"BASE_SHA" => "${{ github.event.pull_request.base.sha }}"}},
+          {".github/workflows/commit-authorship.yml", "human-accountability",
+           "Verify every commit is authored by an accountable human",
+           %{
+             "PR_BASE_SHA" => "${{ github.event.pull_request.base.sha }}",
+             "PR_HEAD_SHA" => "${{ github.event.pull_request.head.sha }}",
+             "PUSH_BEFORE_SHA" => "${{ github.event.before }}"
+           }}
+        ] do
+      steps = YamlElixir.read_from_file!(path)["jobs"][job]["steps"]
+      assert [step] = Enum.filter(steps, &(&1["name"] == name))
+      assert Map.delete(step, "run") == %{"name" => name, "env" => env}
+    end
+  end
+
+  test "a filter, a condition or an environment around the gates is found" do
+    path = ".github/workflows/ci.yml"
+    ci = YamlElixir.read_from_file!(path)
+
+    changed = fn keys, value -> put_in(ci, keys, value) end
+    job = fn key, value -> changed.(["jobs", "pre-commit", key], value) end
+    skip = %{"SKIP" => "check-invisible-unicode"}
+    sets_env = %{"run" => ~s(echo "SKIP=check-invisible-unicode" >> "$GITHUB_ENV")}
+
+    for {name, workflow} <- [
+          {"paths a pull request is not read for",
+           changed.(["on", "pull_request"], %{"paths-ignore" => ["docs/**", "**/*.md"]})},
+          {"paths alone", changed.(["on", "pull_request"], %{"paths" => ["lib/**"]})},
+          {"the first push only", changed.(["on", "pull_request"], %{"types" => ["opened"]})},
+          {"no pull request", changed.(["on"], %{"push" => %{"branches" => ["main"]}})},
+          {"a filtered push", changed.(["on", "push", "paths"], ["lib/**"])},
+          {"the job's environment", job.("env", skip)},
+          {"the workflow's environment", changed.(["env"], skip)},
+          {"an environment set by a step before the gate",
+           update_in(ci, ["jobs", "pre-commit", "steps"], &[sets_env | &1])},
+          {"a condition", job.("if", "github.actor != 'someone'")},
+          {"an empty matrix", job.("strategy", %{"matrix" => %{"part" => []}})},
+          {"another machine", job.("runs-on", "self-hosted")},
+          {"an image of its own", job.("container", "example.invalid/gates:latest")},
+          {"a job that may not run before it", job.("needs", "compose-smoke")},
+          {"no job", update_in(ci, ["jobs"], &Map.delete(&1, "pre-commit"))}
+        ] do
+      assert [_ | _] = terms_problems(workflow, @jobs[path]), name
+    end
+
+    assert terms_problems(job.("timeout-minutes", 10), @jobs[path]) == []
+  end
+
+  # What in a parsed workflow keeps a gate of `jobs` (its keys beside the
+  # steps, by job) from running for a pull request, or runs it on other terms.
+  defp terms_problems(workflow, jobs) do
+    every_change = %{"push" => %{"branches" => ["main"]}, "pull_request" => nil}
+
+    on =
+      if workflow["on"] == every_change, do: [], else: ["runs on #{inspect(workflow["on"])}"]
+
+    around =
+      for key <- Map.keys(workflow) -- ~w(name on permissions concurrency jobs),
+          do: "the workflow carries `#{key}`"
+
+    stated =
+      Map.new(workflow["jobs"], fn {job, spec} ->
+        {job, Map.drop(spec, ["steps" | @sizes_a_job])}
+      end)
+
+    terms =
+      for job <- Enum.uniq(Map.keys(jobs) ++ Map.keys(stated)),
+          stated[job] != jobs[job],
+          do: "job #{job} states #{inspect(stated[job])}, not #{inspect(jobs[job])}"
+
+    handed_on =
+      for {job, spec} <- workflow["jobs"],
+          step <- spec["steps"] || [],
+          to_string(step["run"]) =~ ~r/GITHUB_(ENV|PATH)\b/,
+          do: "job #{job}, step `#{step["name"]}` sets the environment of the steps after it"
+
+    on ++ around ++ terms ++ handed_on
   end
 
   # User story (E25 S8, F61 -- #893):

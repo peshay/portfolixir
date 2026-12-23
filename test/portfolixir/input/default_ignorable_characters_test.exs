@@ -23,6 +23,7 @@ defmodule Portfolixir.Input.DefaultIgnorableCharactersTest do
   alias Portfolixir.Imports.PortfolioPerformance
   alias Portfolixir.Imports.SecurityResolver
   alias Portfolixir.Input.Text
+  alias Portfolixir.InvisibleText
   alias Portfolixir.Portfolios
   alias Portfolixir.Repo
 
@@ -301,8 +302,9 @@ defmodule Portfolixir.Input.DefaultIgnorableCharactersTest do
   # so that an import never books onto a twin I cannot tell apart.
   #
   # Acceptance criteria:
-  # - skeleton/1 of a name with any default-ignorable character equals the
-  #   bare name's; a Hangul filler folds to the space it renders as.
+  # - skeleton/1 of a name with any character the text rule refuses as
+  #   invisible, variation selectors among them, equals the bare name's; each
+  #   Hangul filler folds to the space it renders as.
   # - A CSV row naming the U+034F twin, alone in its file, resolves as
   #   "Config AG", matched to the configured security, and the apply
   #   creates no security.
@@ -345,8 +347,20 @@ defmodule Portfolixir.Input.DefaultIgnorableCharactersTest do
       assert differing == [],
              "skeleton differs from the bare name's for: #{Enum.join(differing, ", ")}"
 
-      # A Hangul filler renders as a blank: it folds to the space it shows.
-      assert SecurityResolver.skeleton("Config" <> c(0x3164) <> "AG") == base
+      # Inside the name nothing is trimmed: a Hangul filler renders as a
+      # blank and folds to the space it shows, any other character to nothing.
+      other =
+        for code_point <- InvisibleText.refused(),
+            shown =
+              if(code_point in [0x115F, 0x1160, 0x3164, 0xFFA0],
+                do: "Config AG",
+                else: "ConfigAG"
+              ),
+            SecurityResolver.skeleton("Config" <> c(code_point) <> "AG") !=
+              SecurityResolver.skeleton(shown),
+            do: hex(code_point)
+
+      assert other == [], "read as another name for: #{Enum.join(other, ", ")}"
     end
 
     test "a CSV row naming a U+034F twin books onto the configured security, creating nothing" do

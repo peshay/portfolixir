@@ -11,9 +11,13 @@ defmodule PortfolixirWeb.SecuritiesResearchFormMarkersTest do
 
   import Phoenix.LiveViewTest
   import Portfolixir.NewsFixtures, only: [security!: 1, story!: 2]
+  import Portfolixir.StoredRows, only: [overwrite!: 2]
+  import PortfolixirWeb.PageHelpers, only: [attribute: 3, node!: 2, text: 1]
 
   alias Portfolixir.Knowledge
   alias Portfolixir.Knowledge.SecurityNote
+  alias Portfolixir.News.Item
+  alias Portfolixir.Repo
 
   @form "#research-entry-form"
   @marker_fields ~w(headline event_type tone)
@@ -459,5 +463,32 @@ defmodule PortfolixirWeb.SecuritiesResearchFormMarkersTest do
     assert String.ends_with?(href, "segment-abcdef0123456789/end")
     assert anchor |> LazyHTML.text() |> String.trim() == "news.aggregator.example"
     refute LazyHTML.text(node) =~ "segment-abcdef"
+  end
+
+  # User story (ADR-0056 E2):
+  # As the operator keeping a story in the research log,
+  # I want the form's source named as an entry's is,
+  # so that the domain I read there is the one the link opens.
+  #
+  # Acceptance criterion:
+  # - A stored link two readers take for different hosts reads „link“ in the
+  #   form too; its href is the stored link.
+  test "„To the research log“ names a source link as an entry does", %{conn: conn} do
+    security = security!("Linkform Shipping AG")
+    story = story!(security, title: "Linkform Shipping AG wins a synthetic tender")
+    link = "https://attacker.example\\@ir.example/report"
+    Item |> Repo.get_by!(cluster_id: story.id) |> overwrite!(canonical_url: link)
+
+    {:ok, view, _html} = live(conn, "/securities/#{security.id}?tab=news")
+
+    view
+    |> element(
+      "#security-stories-table button[phx-click='open_promotion'][phx-value-story='#{story.id}']"
+    )
+    |> render_click()
+
+    anchor = "[data-role='promotion-source'] a"
+    assert attribute(view, anchor, "href") == link
+    assert view |> node!(anchor) |> text() == "link"
   end
 end

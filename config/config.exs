@@ -3,12 +3,14 @@ import Config
 config :portfolixir,
   ecto_repos: [Portfolixir.Repo]
 
-# The reconcile endpoint's external position list must never be logged
-# (ADR-0029 §6 boundary / NFR-4): filter the `rows` request parameter from
-# Phoenix parameter logging alongside the default password filter. The CSRF
-# token is bound to the session, and a live page's socket connect is logged
-# with its parameters at info, the production level (E25 S2, F66).
-config :phoenix, :filter_parameters, ["password", "rows", "_csrf_token"]
+# The log names a request's parameters and keeps their values to itself: the
+# reconcile endpoint's external position list must never be logged (ADR-0029 §6
+# boundary / NFR-4), nor a password, a search or an amount, whatever a form or
+# a client calls it. A live page's socket connect is logged with its parameters
+# at info, the production level, and holds the session's CSRF token (E25 S2,
+# F66) and the address of the page before. Kept are the client's own counters
+# and its protocol version, which say nothing of the operator.
+config :phoenix, :filter_parameters, {:keep, ["_mounts", "_mount_attempts", "vsn"]}
 
 # The console handler writes every control character of a log entry as a
 # visible escape (security review 2026-10-12, H69), in every environment;

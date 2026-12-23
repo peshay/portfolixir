@@ -930,7 +930,8 @@ behält diese Zeilen: Sie nennen keinen Betrag.
 **Der Quellenlink** zeigt nur die Domain des Links (`ir.example`) und
 öffnet den vollständigen Link in einem neuen Tab: Der Link eines
 Aggregators mit mehreren hundert Zeichen wird nie vollständig ausgegeben
-(ADR-0056 E2).
+(ADR-0056 E2). Ein Link, dessen Domain ein Browser anders schreiben würde,
+etwa mit `%2E` oder einem Umlaut statt der `xn--`-Form, heißt „Link“.
 
 Ein falscher Befund wird zurückgezogen, indem ein **Widerruf** angehängt
 wird, der ihn ersetzt: Der Widerruf liest sich als „Widerruft #n“ mit der

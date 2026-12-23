@@ -14,6 +14,13 @@ defmodule Portfolixir.RuntimeConfig do
   @always_allowed_hosts ["localhost", "127.0.0.1"]
 
   @doc """
+  The words `switch/2` reads. `config/dev.exs` writes them out again, because
+  it is read before the application is compiled.
+  """
+  @spec switch_words() :: %{on: [String.t()], off: [String.t()]}
+  def switch_words, do: %{on: @true_values, off: @false_values}
+
+  @doc """
   One boolean switch as the environment holds it (security review
   2026-10-12, H06): `1`, `true`, `yes` and `on` are true, `0`, `false`, `no`
   and `off` are false, trimmed and in any case; unset or blank is `default`.

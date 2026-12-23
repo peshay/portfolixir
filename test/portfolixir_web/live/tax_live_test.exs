@@ -5,6 +5,7 @@ defmodule PortfolixirWeb.TaxLiveTest do
 
   alias Portfolixir.Actor
   alias Portfolixir.Tax
+  alias PortfolixirWeb.PageHelpers
 
   # User story (2026-07-25, ADR-0031, story 19.6):
   # As a local portfolio maintainer,
@@ -437,6 +438,31 @@ defmodule PortfolixirWeb.TaxLiveTest do
     assert html =~ "No statement recorded for this year."
     assert html =~ "No statement recorded for this taxpayer and year."
   end
+
+  # User story:
+  # As the operator opening a mangled link to the Tax page,
+  # I want the page I would get without a taxpayer in the address,
+  # so that a text no statement can carry ends no page.
+  #
+  # Acceptance criteria:
+  # - A `holder` the text rule refuses (a NUL, another control character, more
+  #   than 255 characters) reads as absent: the page opens for the default
+  #   taxpayer, over HTTP and in the same page after a patch to that address.
+  test "a taxpayer no statement can carry opens the page's default", %{conn: conn} do
+    record!(%{holder: "Guest"})
+    {:ok, view, _html} = live(conn, "/tax?holder=Family&year=2025")
+
+    for holder <- ["a%00b", "a%01b", String.duplicate("a", 256)] do
+      address = "/tax?holder=#{holder}&year=2025"
+      assert conn |> get(address) |> html_response(200) |> active_holder() == "Guest"
+
+      assert view |> render_patch("/tax?holder=Family&year=2025") |> active_holder() == "Family"
+      assert view |> render_patch(address) |> active_holder() == "Guest"
+    end
+  end
+
+  defp active_holder(html),
+    do: PageHelpers.text(html, "[data-role='tax-holders'] [aria-current='true']", sep: "")
 
   # User story (#795):
   # As a local portfolio maintainer reading the Tax page,

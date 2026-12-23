@@ -5,6 +5,8 @@ defmodule Portfolixir.McpAgentSurfaceDocsTest do
   # (mcp-server/test/published.test.ts, http.test.ts, tools.test.ts).
   use ExUnit.Case, async: true
 
+  alias Portfolixir.ComposeFile
+
   defp assert_fragments(pairs) do
     for {path, fragments} <- pairs do
       doc = path |> File.read!() |> String.replace(~r/\s+/, " ")
@@ -369,7 +371,6 @@ defmodule Portfolixir.McpAgentSurfaceDocsTest do
   # - The EN and DE MCP pages and deployment tables name
   #   PORTFOLIXIR_MCP_READ_ONLY, what it lists and refuses, and its default.
   # - SECURITY.md states the full-authority token as a known limit.
-  # - The Compose file passes the switch through and .env.example carries it.
   test "the read-only switch and the token's full authority are documented" do
     assert_fragments([
       {"docs/integration/api-and-mcp.md",
@@ -390,10 +391,40 @@ defmodule Portfolixir.McpAgentSurfaceDocsTest do
        [
          "calls the API with the one `PORTFOLIXIR_API_TOKEN`, and that token has full authority",
          "whoever holds the token can still write through the API directly"
-       ]},
-      {"docker-compose.yml", ["PORTFOLIXIR_MCP_READ_ONLY: ${PORTFOLIXIR_MCP_READ_ONLY:-false}"]},
-      {".env.example", ["PORTFOLIXIR_MCP_READ_ONLY=false"]}
+       ]}
     ])
+  end
+
+  # User story (E25 S7, G26, T-8; Sprint 17 A1, #992):
+  # As the operator who sets the read-only switch or a profile in .env,
+  # I want the companion of either Compose file to get what I wrote, and the
+  # shipped example to choose neither,
+  # so that a companion I made read-only does not write, and a copied file
+  # starts the agent's full one.
+  #
+  # Acceptance criteria:
+  # - The service `mcp` of both Compose files gets the operator's
+  #   PORTFOLIXIR_MCP_READ_ONLY and PORTFOLIXIR_MCP_PROFILE.
+  # - Without them, and with a copied .env.example, the switch is false and
+  #   the profile empty.
+  test "both Compose files hand the companion the switch and the profile from .env" do
+    names = ~w(PORTFOLIXIR_MCP_PROFILE PORTFOLIXIR_MCP_READ_ONLY)
+    shipped = ".env.example" |> File.read!() |> ComposeFile.dotenv()
+    assert Map.take(shipped, names) |> Map.values() == ["", "false"]
+
+    for path <- ComposeFile.paths() do
+      companion = ComposeFile.read!(path)["services"]["mcp"]
+
+      for {env, values} <- [
+            {%{}, ["", "false"]},
+            {shipped, ["", "false"]},
+            {%{"PORTFOLIXIR_MCP_READ_ONLY" => "true"}, ["", "true"]},
+            {%{"PORTFOLIXIR_MCP_PROFILE" => "book"}, ["book", "false"]}
+          ] do
+        given = companion |> ComposeFile.environment(env) |> Map.take(names)
+        assert {path, env, Map.values(given)} == {path, env, values}
+      end
+    end
   end
 
   # User story (Sprint 17 A1, #992; plan D-5):
@@ -414,8 +445,6 @@ defmodule Portfolixir.McpAgentSurfaceDocsTest do
   #   residue of a rename back.
   # - The EN and DE deployment tables carry the variable; SECURITY.md names it
   #   with the token's full authority.
-  # - The Compose file passes it through empty by default and .env.example
-  #   carries it empty.
   test "the tool profiles and their limit are documented" do
     assert_fragments([
       {"docs/integration/api-and-mcp.md",
@@ -448,9 +477,7 @@ defmodule Portfolixir.McpAgentSurfaceDocsTest do
        ]},
       {"docs/home-deployment.md", ["| `PORTFOLIXIR_MCP_PROFILE` | no |"]},
       {"docs/de/home-deployment.md", ["| `PORTFOLIXIR_MCP_PROFILE` | nein |"]},
-      {"SECURITY.md", ["`PORTFOLIXIR_MCP_PROFILE`"]},
-      {"docker-compose.yml", ["PORTFOLIXIR_MCP_PROFILE: ${PORTFOLIXIR_MCP_PROFILE:-}"]},
-      {".env.example", ["PORTFOLIXIR_MCP_PROFILE="]}
+      {"SECURITY.md", ["`PORTFOLIXIR_MCP_PROFILE`"]}
     ])
 
     for {paths, overclaim, residue} <- [

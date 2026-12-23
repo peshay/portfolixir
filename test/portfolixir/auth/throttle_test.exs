@@ -13,29 +13,26 @@ defmodule Portfolixir.Auth.ThrottleTest do
   # so that online guessing is bounded by the back-off, not by network speed.
   #
   # Acceptance criteria:
-  # - Below the failure threshold the source is allowed.
-  # - At the threshold the source is locked for the base interval; each further
-  #   failure doubles it, up to the cap.
+  # - Below ten failures the source is allowed.
+  # - At the tenth the source is locked for two seconds; each further failure
+  #   doubles the lock, up to five minutes.
   # - A success clears the count; the lock expires by itself.
   test "locks after the threshold and doubles the interval" do
     scope = :api
     source = key("lock")
     now = 1_000
 
-    for _ <- 1..(Throttle.max_failures() - 1) do
+    for _ <- 1..9 do
       Throttle.failure(scope, source, now: now)
       assert Throttle.check(scope, source, now: now) == :ok
     end
 
     Throttle.failure(scope, source, now: now)
-    assert {:locked, base} = Throttle.check(scope, source, now: now)
-    assert base == Throttle.base_lock_seconds()
+    assert Throttle.check(scope, source, now: now) == {:locked, 2}
+    assert Throttle.check(scope, source, now: now + 2) == :ok
 
-    assert Throttle.check(scope, source, now: now + base) == :ok
-
-    Throttle.failure(scope, source, now: now + base)
-    assert {:locked, doubled} = Throttle.check(scope, source, now: now + base)
-    assert doubled == base * 2
+    Throttle.failure(scope, source, now: now + 2)
+    assert Throttle.check(scope, source, now: now + 2) == {:locked, 4}
   end
 
   test "the lock never exceeds the cap" do
@@ -43,8 +40,7 @@ defmodule Portfolixir.Auth.ThrottleTest do
 
     Enum.each(1..40, fn i -> Throttle.failure(:api, source, now: i * 100_000) end)
 
-    assert {:locked, seconds} = Throttle.check(:api, source, now: 40 * 100_000)
-    assert seconds == Throttle.max_lock_seconds()
+    assert Throttle.check(:api, source, now: 40 * 100_000) == {:locked, 300}
   end
 
   test "a success clears the count and scopes are independent" do
@@ -102,12 +98,12 @@ defmodule Portfolixir.Auth.ThrottleTest do
   # so that waiting for the sweep does not hand a guesser a fresh set of attempts.
   #
   # Acceptance criteria:
-  # - The retention is well past the longest lock.
+  # - The retention, an hour, is well past the longest lock.
   # - A source escalated to a long lock, quiet for longer than the longest lock
   #   but inside the retention, keeps its count through a sweep: its next
   #   failure locks it again at once, for the longest lock.
   test "escalation survives a sweep" do
-    assert Throttle.retention_seconds() >= 10 * Throttle.max_lock_seconds()
+    assert Throttle.retention_seconds() == 3_600
 
     source = key("escalated")
     now = System.os_time(:second)
@@ -133,16 +129,16 @@ defmodule Portfolixir.Auth.ThrottleTest do
   # so that spreading guesses over many addresses does not multiply them.
   #
   # Acceptance criteria:
-  # - The UI scope has a rolling ceiling; the API scope has none.
+  # - The UI scope has a rolling ceiling, 100 failures an hour; the API scope
+  #   has none.
   # - Failures spread over rotating sources, each below its own threshold,
   #   trip the scope-wide ceiling: every source is then told to wait,
   #   including one that never failed.
   # - The lock lasts until enough failures have aged out of the rolling window,
   #   and not longer than the window.
   test "failures spread over rotating sources trip the scope-wide ceiling" do
-    assert {ceiling, window} = Throttle.scope_ceiling(:ui)
+    assert {100 = ceiling, 3_600 = window} = Throttle.scope_ceiling(:ui)
     assert Throttle.scope_ceiling(:api) == nil
-    assert ceiling > Throttle.max_failures()
 
     # A fixed clock long past, so no test on the real clock shares the window.
     now = 1_000 * window
@@ -172,15 +168,16 @@ defmodule Portfolixir.Auth.ThrottleTest do
   # bound or hand an unrecorded source unlimited attempts.
   #
   # Acceptance criteria:
-  # - The API scope has a first-failure ceiling; the UI scope, whose
-  #   failures the scope-wide ceiling already bounds, has none.
+  # - The API scope has a first-failure ceiling, 1,000 sources an hour, a
+  #   fiftieth of the table's rows; the UI scope, whose failures the scope-wide
+  #   ceiling already bounds, has none.
   # - Past it, a source the scope does not remember is told to wait and its
   #   failure is not recorded; a source it remembers keeps its own count.
   # - The ceiling lasts no longer than its window.
   test "past the first-failure ceiling an unknown source waits and is not recorded" do
-    assert {ceiling, window} = Throttle.new_source_ceiling(:api)
+    assert {1_000 = ceiling, 3_600 = window} = Throttle.new_source_ceiling(:api)
     assert Throttle.new_source_ceiling(:ui) == nil
-    assert ceiling * 10 <= Throttle.max_rows()
+    assert Throttle.max_rows() == 50_000
 
     # A fixed clock long past, so no test on the real clock shares the window.
     now = 2_000 * window

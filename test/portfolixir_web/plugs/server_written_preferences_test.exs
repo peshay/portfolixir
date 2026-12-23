@@ -2,6 +2,7 @@ defmodule PortfolixirWeb.ServerWrittenPreferencesTest do
   use PortfolixirWeb.ConnCase, async: false
 
   import Phoenix.LiveViewTest
+  import PortfolixirWeb.PreferenceCookieHelpers, only: [cookie_pair: 2]
 
   alias Phoenix.Socket.Transport
   alias Plug.Conn.Cookies
@@ -164,6 +165,8 @@ defmodule PortfolixirWeb.ServerWrittenPreferencesTest do
 
     test "on HTTPS a choice is remembered under the __Host- prefix only", %{planted: planted} do
       https = "https://www.example.com"
+      # Signed by this server, as a page of plain HTTP on the host stored it.
+      unprefixed_view = cookie_pair(@view_cookie, to_string(planted.id))
 
       chosen =
         build_conn()
@@ -180,10 +183,7 @@ defmodule PortfolixirWeb.ServerWrittenPreferencesTest do
 
       response =
         build_conn()
-        |> put_req_header(
-          "cookie",
-          "#{@view_cookie}=#{planted.id}; " <> own_cookie_header(chosen)
-        )
+        |> put_req_header("cookie", unprefixed_view <> "; " <> own_cookie_header(chosen))
         |> put_req_header("sec-fetch-site", "same-origin")
         |> get(https <> "/portfolio")
 
@@ -191,7 +191,7 @@ defmodule PortfolixirWeb.ServerWrittenPreferencesTest do
 
       unprefixed =
         build_conn()
-        |> put_req_header("cookie", "#{@view_cookie}=#{planted.id}")
+        |> put_req_header("cookie", unprefixed_view)
         |> put_req_header("sec-fetch-site", "none")
         |> get(https <> "/")
 

@@ -283,6 +283,8 @@ defmodule Portfolixir.News.FetcherTest do
   #   and every fetch is refused so (ADR-0056 §5, #1356).
   # - Its request options do not set `inet6` (Mint then connects over IPv4).
   # - The pace hands one host's requests out at least 100 ms apart.
+  # - A fetch no caller gave a pace books its slot on the node's own, and its
+  #   request leaves when that slot comes, not before.
   describe "sec.gov (§5)" do
     test "without the operator's user agent no request is made" do
       feed = feed!(%{class: "regulatory", security_id: security!().id, url: sec_url()})
@@ -397,6 +399,26 @@ defmodule Portfolixir.News.FetcherTest do
       refute_received {:paced, _}
     end
 
+    test "a request leaves when its slot on the node's pace comes, not before" do
+      test_pid = self()
+      feed = feed!(%{class: "regulatory", security_id: security!().id, url: sec_url()})
+
+      serve(fn conn ->
+        send(test_pid, {:left_at, System.monotonic_time(:millisecond)})
+        Plug.Conn.send_resp(conn, 200, rss([]))
+      end)
+
+      # Another feed's task takes the slot before this one's.
+      now = System.monotonic_time(:millisecond)
+      slot = now + Pace.reserve("sec.gov")
+
+      assert {:ok, _summary} =
+               Fetcher.fetch(feed, now: @now, user_agent: "Example Operator ops@example.com")
+
+      assert_received {:left_at, left_at}
+      assert left_at >= slot + 100
+    end
+
     test "the pace spaces one host's requests at least 100 ms apart" do
       pace = start_supervised!({Pace, name: nil})
 
@@ -421,18 +443,21 @@ defmodule Portfolixir.News.FetcherTest do
   #
   # Acceptance criteria:
   # - A feed struct that is not stored makes no request and answers
-  #   `feed_not_found`, whatever URL it carries.
+  #   `feed_not_found`, whatever URL it carries; so does a URL in its place.
   # - A stored feed is fetched at the URL stored for it, not the struct's.
   # - Request options from a caller (`req:`) are refused before anything is
   #   sent; the one plug merged is the test configuration's.
-  # - The request path is private: no `get/2`, no `request/2`.
+  # - The module's functions are the ones listed, and of those that take a URL
+  #   or a feed only `fetch` sends a request: the check of a URL and the
+  #   record of a failure send none.
   describe "only a stored feed is fetched (closing act, SEC1)" do
     test "an unstored feed, whatever its URL, reaches nothing" do
       serve(serving(rss([])))
 
       for feed <- [
             %Feed{url: "https://api.llm-vendor.example/v1/complete?q=holdings"},
-            %Feed{id: -1, class: :aggregator, url: "https://api.llm-vendor.example/v1/x"}
+            %Feed{id: -1, class: :aggregator, url: "https://api.llm-vendor.example/v1/x"},
+            "https://api.llm-vendor.example/v1/x"
           ] do
         assert {:error, "feed_not_found"} = Fetcher.fetch(feed, now: @now)
       end
@@ -463,7 +488,8 @@ defmodule Portfolixir.News.FetcherTest do
       for opts <- [
             [req: [headers: [{"authorization", "Bearer synthetic"}]]],
             [req: [plug: serving(rss([]))]],
-            [headers: [{"authorization", "Bearer synthetic"}]]
+            [headers: [{"authorization", "Bearer synthetic"}]],
+            [url: "https://api.llm-vendor.example/v1/x"]
           ] do
         assert_raise ArgumentError, fn -> Fetcher.fetch(feed, [now: @now] ++ opts) end
       end
@@ -471,11 +497,25 @@ defmodule Portfolixir.News.FetcherTest do
       refute_received {:requested, _, _, _}
     end
 
-    test "the request path is private" do
-      Code.ensure_loaded!(Fetcher)
-      refute function_exported?(Fetcher, :get, 1)
-      refute function_exported?(Fetcher, :get, 2)
-      refute function_exported?(Fetcher, :request, 2)
+    test "its functions are the listed ones, and only the fetch sends a request" do
+      assert Enum.sort(Fetcher.__info__(:functions)) == [
+               backoff_minutes: 2,
+               check_url: 1,
+               check_url: 2,
+               fetch: 1,
+               fetch: 2,
+               record_failure: 3
+             ]
+
+      serve(serving(rss([])))
+      url = "https://newsroom.example.com/feed.xml"
+
+      assert :ok = Fetcher.check_url(url)
+      assert :ok = Fetcher.check_url(url, [])
+      assert :ok = Fetcher.record_failure(%Feed{id: -1, url: url}, @now, "fetch_failed")
+      assert :ok = Fetcher.record_failure(issuer_feed!(%{url: url}), @now, "fetch_failed")
+
+      refute_received {:requested, _, _, _}
     end
   end
 

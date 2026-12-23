@@ -5,7 +5,12 @@ defmodule PortfolixirWeb.NoUploadBeforeAuthTest do
   # leaves the machine.
   use PortfolixirWeb.ConnCase, async: false
 
+  import ExUnit.CaptureLog
+
+  alias Plug.Adapters.Test
   alias Portfolixir.Auth.Throttle
+
+  @moduletag :sweep
 
   @boundary "synthetic-boundary"
   @part_bytes 1_000_000
@@ -39,6 +44,9 @@ defmodule PortfolixirWeb.NoUploadBeforeAuthTest do
   # Acceptance criteria:
   # - A multipart request answered 404 or 401 on a kept-alive connection
   #   leaves no upload file on disk once its answer has arrived.
+  # - Nor does one to any address the router lists, a page's and the login's
+  #   included, nor to one below it, while the login is set: the day a route
+  #   takes a file, it takes it behind its credential.
   # - The endpoint's body parsers do not include the multipart parser; the
   #   Imports upload travels over the LiveView socket.
   test "a 404 on an unknown path leaves no upload behind on a kept-alive connection",
@@ -82,11 +90,73 @@ defmodule PortfolixirWeb.NoUploadBeforeAuthTest do
     refute path in upload_files()
   end
 
+  test "no address takes a file from a request without a credential", %{conn: conn} do
+    previous = Application.get_env(:portfolixir, :ui_password)
+    Application.put_env(:portfolixir, :ui_password, "synthetic-operator-password")
+
+    on_exit(fn ->
+      Application.put_env(:portfolixir, :ui_password, previous)
+      # The login form without a password counts as a failed one.
+      Throttle.success(:ui, "127.0.0.1")
+    end)
+
+    # The reading sees a file a parser took, held as long as its process lives.
+    assert Task.await(Task.async(fn -> held_after(&parse_multipart/1, conn) end)) == 1
+
+    requests =
+      for %{verb: verb, path: path} <- PortfolixirWeb.Router.__routes__(),
+          address = String.replace(path, ~r/[:*]\w+/, "1"),
+          request <- [{written(verb), address}, {:post, address}, {:post, address <> "/file"}],
+          uniq: true,
+          do: request
+
+    assert length(requests) > 300
+
+    {held, _log} =
+      with_log(fn ->
+        for {method, address} = request <- requests,
+            held_after(&multipart(&1, method, address), conn) > 0,
+            do: request
+      end)
+
+    assert held == [], "a file is held for a request without a credential: #{inspect(held)}"
+  end
+
   test "the endpoint parses no multipart body" do
     parsers = endpoint_parsers(File.read!("lib/portfolixir_web/endpoint.ex"))
 
     assert parsers != [], "the endpoint scan found no Plug.Parsers"
     refute :multipart in parsers, "the endpoint parses multipart bodies: #{inspect(parsers)}"
+  end
+
+  # A route that only reads is asked to take the file by POST.
+  defp written(verb) when verb in [:put, :patch, :delete], do: verb
+  defp written(_reads), do: :post
+
+  # The upload files `request` leaves on disk beside those that were there.
+  defp held_after(request, conn) do
+    before = upload_files()
+
+    conn
+    |> put_req_header("content-type", "multipart/form-data; boundary=" <> @boundary)
+    |> request.()
+
+    length(upload_files() -- before)
+  end
+
+  defp multipart(conn, method, address) do
+    dispatch(conn, @endpoint, method, address, multipart_body(1))
+  rescue
+    # A refusal the endpoint answers with a status and raises again.
+    error -> if Plug.Exception.status(error) < 500, do: conn, else: reraise(error, __STACKTRACE__)
+  end
+
+  defp parse_multipart(conn) do
+    options = Plug.Parsers.init(parsers: [:multipart], pass: ["*/*"])
+
+    conn
+    |> Test.Conn.conn(:post, "/", multipart_body(1))
+    |> Plug.Parsers.call(options)
   end
 
   # Sends `n` unauthenticated multipart POSTs with one 1 MB file part each,

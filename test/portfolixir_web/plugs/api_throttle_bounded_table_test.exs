@@ -126,10 +126,13 @@ defmodule PortfolixirWeb.ApiThrottleBoundedTableTest do
   # whole retention hour.
   #
   # Acceptance criteria:
-  # - Single failures from many sources, each in its own /64, leave fewer
-  #   rows than sources, also after a sweep; every call returns :ok.
+  # - Single failures from many sources, each in its own /64, leave no more
+  #   rows than the ceiling and the minutes it is counted in, also after a
+  #   sweep; every call returns :ok.
   test "the API scope remembers fewer first failures than it receives" do
+    {ceiling, _window} = Throttle.new_source_ceiling(:api)
     rows_before = rows()
+    started = System.system_time(:second)
 
     for i <- 1..@flood do
       ip = {0x2001, 0xDB8, div(i, 0x10000), rem(i, 0x10000), 0, 0, 0, 1}
@@ -140,7 +143,10 @@ defmodule PortfolixirWeb.ApiThrottleBoundedTableTest do
     :sys.get_state(Throttle)
 
     grown = rows() - rows_before
-    assert grown < @flood, "no bound: #{grown} rows kept for #{@flood} failed sources"
+    minutes = div(System.system_time(:second), 60) - div(started, 60) + 1
+
+    assert grown <= ceiling + minutes,
+           "#{grown} rows kept for #{@flood} failed sources, past the ceiling of #{ceiling}"
   end
 
   # User story (security review 2026-10-12, H03):

@@ -39,17 +39,40 @@ defmodule Portfolixir.SourceAliases do
     found |> Enum.reverse() |> Enum.uniq()
   end
 
+  @doc """
+  The syntax tree of `source` with every module name written out in full and
+  the alias directives left out. A name two directives gave stands for the
+  later one.
+  """
+  @spec resolve(String.t()) :: Macro.t()
+  def resolve(source) do
+    {tree, _names} = source |> LibSource.parse!() |> Macro.prewalk(%{}, &write_out/2)
+    tree
+  end
+
+  defp write_out(node, names) do
+    case directive(node) do
+      {:ok, entries} ->
+        {_resolved, names} = add(entries, names)
+        {:directive, names}
+
+      :error ->
+        case path(node) do
+          nil -> {node, names}
+          path -> {{:__aliases__, meta(node), hd(expand(path, names))}, names}
+        end
+    end
+  end
+
+  defp meta({_form, meta, _args}), do: meta
+  defp meta(_atom), do: []
+
   # One node: a directive adds its names and counts as a reference to what
   # it aliases; any other alias or module atom is a reference by itself.
   defp read(node, {names, found} = acc) do
     case directive(node) do
       {:ok, entries} ->
-        resolved = for {name, path} <- entries, full <- expand(path, names), do: {name, full}
-
-        names =
-          Enum.reduce(resolved, names, fn {name, full}, names ->
-            Map.update(names, name, [full], &Enum.uniq([full | &1]))
-          end)
+        {resolved, names} = add(entries, names)
 
         # The directive is replaced by a leaf, so its own parts -- a brace
         # form's base, an `as:` name -- are not read as references again.
@@ -61,6 +84,18 @@ defmodule Portfolixir.SourceAliases do
           path -> {node, {names, Enum.reverse(expand(path, names), found)}}
         end
     end
+  end
+
+  # A directive's entries with their full paths, and the names with them added.
+  defp add(entries, names) do
+    resolved = for {name, path} <- entries, full <- expand(path, names), do: {name, full}
+
+    names =
+      Enum.reduce(resolved, names, fn {name, full}, names ->
+        Map.update(names, name, [full], &Enum.uniq([full | &1]))
+      end)
+
+    {resolved, names}
   end
 
   # `alias A.B`, `alias A.B, as: C`, `require A.B, as: C`: the name the

@@ -13,12 +13,14 @@ defmodule PortfolixirWeb.SecuritiesRenderCellTest do
   import Phoenix.LiveViewTest
 
   import Portfolixir.WorldFixtures, only: [create_security!: 1, put_quotes!: 2]
+  import PortfolixirWeb.PageHelpers, only: [document: 1, node!: 2, open: 2, text: 2, text: 3]
 
   import Ecto.Query, only: [from: 2]
 
   alias Portfolixir.Catalog
   alias Portfolixir.Catalog.AssetClasses
   alias Portfolixir.Catalog.Security
+  alias Portfolixir.Catalog.SecurityFields
   alias Portfolixir.Repo
 
   @source Path.expand("../../../lib/portfolixir_web/live/securities_live.ex", __DIR__)
@@ -298,10 +300,53 @@ defmodule PortfolixirWeb.SecuritiesRenderCellTest do
     refute page =~ ~s(<b class="x">)
   end
 
-  # Every function clause of `source` as `{name, line, raw_calls}`: the
-  # lines on which it calls a function named `raw` -- `raw/1` as imported,
-  # `Phoenix.HTML.raw/1` under whatever name the module goes by, piped into
-  # or captured.
+  # User story (#1365, the "render_cell raw/1" line):
+  # As the operator whose securities an import, a provider or an agent named,
+  # I want every stored text a column can show read as text,
+  # so that no note and no name becomes a part of the page.
+  #
+  # Acceptance criteria:
+  # - Every column of the registry that shows a stored text is in the table
+  #   at once, its value written as markup: the cell reads the value's own
+  #   characters and holds no element of it. The phone row does as well.
+  # - A column added to the registry is in the test with it.
+  test "a stored text reads as text in every column", %{conn: conn} do
+    security = create_security!(name: "Synthetic Cell Markup", ticker: "SCM")
+
+    stored =
+      for %{source: source} = field <- SecurityFields.fields(), source != :metric do
+        {field, ~s(<b class="stored">#{String.replace("#{field.key}", "_", " ")} & "co"</b>)}
+      end
+
+    texts = for {%{type: type}, _markup} = entry when type != :boolean <- stored, do: entry
+    assert length(texts) >= 14
+
+    {columns, attributes} = Enum.split_with(texts, fn {field, _} -> field.source == :column end)
+
+    store_raw!(
+      security,
+      for({field, markup} <- columns, do: {field.key, markup}) ++
+        [attributes: Map.new(attributes, fn {%{source: {_, key}}, markup} -> {key, markup} end)]
+    )
+
+    view = open(conn, "/securities")
+    render_hook(view, "set_columns", %{"columns" => for({f, _} <- texts, do: to_string(f.key))})
+    row = node!(view, "#security-row-#{security.id}")
+
+    for {field, markup} <- texts do
+      assert row |> text(sep: "") |> String.downcase() =~ String.downcase(markup),
+             "#{field.key} does not read as stored"
+    end
+
+    assert Floki.find(document(view), "b.stored") == []
+    assert text(view, "#security-phone-#{security.id}", sep: "") =~ ~s(<b class="stored">)
+  end
+
+  # Every function clause of `source` as `{name, line, lines}`: the lines on
+  # which it states markup itself, past the templates' escaping -- a call of
+  # a function named `raw` (`raw/1` as imported, `Phoenix.HTML.raw/1` under
+  # whatever name the module goes by, piped into or captured) or the
+  # `{:safe, markup}` pair such a call answers.
   defp function_raw_calls(source) do
     {:ok, ast} = Code.string_to_quoted(source, columns: true)
 
@@ -320,7 +365,7 @@ defmodule PortfolixirWeb.SecuritiesRenderCellTest do
   defp function_name({:when, _meta, [head | _guards]}), do: function_name(head)
   defp function_name({name, _meta, _args}) when is_atom(name), do: name
 
-  defp raw_calls(clause) do
+  defp raw_calls({_kind, clause_meta, _parts} = clause) do
     {_ast, lines} =
       Macro.prewalk(clause, [], fn
         # `Phoenix.HTML.raw(x)` and `HTML.raw(x)`: a call, with its
@@ -341,6 +386,11 @@ defmodule PortfolixirWeb.SecuritiesRenderCellTest do
         acc ->
           {node, [meta[:line] | acc]}
 
+        # `{:safe, markup}`, what `raw/1` answers. A pair has no line of its
+        # own in the tree: the clause's stands for it.
+        {:safe, _markup} = node, acc ->
+          {node, [clause_meta[:line] | acc]}
+
         node, acc ->
           {node, acc}
       end)
@@ -359,9 +409,10 @@ defmodule PortfolixirWeb.SecuritiesRenderCellTest do
   #   `Phoenix.HTML.raw/1`: not a `render_cell/2` clause, and not a helper a
   #   clause hands its cell to, as the asset-class cell's is.
   # - The file carries no `sobelow_skip` annotation for `XSS.Raw`.
+  # - None builds the `{:safe, markup}` pair that call answers.
   # - The scan finds the clauses and the asset-class cell's helper (it is
-  #   not vacuous), and it flags every spelling of the call in a module
-  #   written to break the rule, in a clause and in a helper.
+  #   not vacuous), and it flags every spelling of the call and the pair in a
+  #   module written to break the rule, in a clause and in a helper.
   test "no function of the Securities page builds markup with raw/1" do
     source = File.read!(@source)
     functions = function_raw_calls(source)
@@ -404,6 +455,10 @@ defmodule PortfolixirWeb.SecuritiesRenderCellTest do
       def captured_remote(values), do: Enum.map(values, &Phoenix.HTML.raw/1)
 
       defp raw_material(raw), do: raw <> "a variable of that name is no call"
+
+      defp render_cell(%{render_hint: :text}, value), do: {:safe, "<span>" <> value <> "</span>"}
+
+      defp paired(values), do: Enum.map(values, &{:safe, ["<b>", &1, "</b>"]})
     end
     """
 
@@ -416,7 +471,9 @@ defmodule PortfolixirWeb.SecuritiesRenderCellTest do
              {:piped, 19, [22]},
              {:captured, 25, [25]},
              {:captured_remote, 27, [27]},
-             {:raw_material, 29, []}
+             {:raw_material, 29, []},
+             {:render_cell, 31, [31]},
+             {:paired, 33, [33]}
            ]
   end
 end

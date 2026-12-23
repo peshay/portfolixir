@@ -1,8 +1,8 @@
 defmodule PortfolixirWeb.ListenerBoundsTest do
   # Every listener test starts the listener the way the release does --
   # Bandit.PhoenixAdapter.child_specs/2 with PortfolixirWeb.Endpoint as the
-  # plug and the `http:` options config/runtime.exs builds under :prod,
-  # merged over config.exs and prod.exs -- on an ephemeral loopback port.
+  # plug and the `http:` options a release boots with (Portfolixir.BootConfig)
+  # -- on an ephemeral loopback port.
   #
   # async: false -- it sets the environment variables config/runtime.exs reads
   # and opens over a thousand sockets. Loopback only.
@@ -10,18 +10,13 @@ defmodule PortfolixirWeb.ListenerBoundsTest do
 
   import ExUnit.CaptureLog
 
-  @endpoint_mod PortfolixirWeb.Endpoint
+  alias Portfolixir.BootConfig
+  alias Portfolixir.LibSource
+  alias Portfolixir.SourceAliases
 
-  # What config/runtime.exs needs under :prod to evaluate at all, each a
-  # synthetic value its own check accepts (the idiom of
-  # test/portfolixir/release_background_fetch_test.exs).
-  @release_env %{
-    "SECRET_KEY_BASE" => String.duplicate("k7Qm", 16),
-    "PHX_HOST" => "portfolixir.example",
-    "DATABASE_URL" =>
-      "ecto://portfolixir:#{String.duplicate("p9Wq", 8)}@db.example/portfolixir_prod",
-    "PORTFOLIXIR_API_TOKEN" => String.duplicate("t3Zx", 12)
-  }
+  @moduletag :sweep
+
+  @endpoint_mod PortfolixirWeb.Endpoint
 
   # The soft descriptor limit a container runs under when nothing raises it.
   @container_nofile_soft 1_024
@@ -37,7 +32,7 @@ defmodule PortfolixirWeb.ListenerBoundsTest do
   @streams_opened 1_000
 
   setup do
-    http = prod_http_options()
+    http = BootConfig.release!()[@endpoint_mod][:http]
     listener = Keyword.merge(http, port: 0, ip: {127, 0, 0, 1}, startup_log: false)
 
     [spec] =
@@ -73,6 +68,52 @@ defmodule PortfolixirWeb.ListenerBoundsTest do
 
     assert http[:http_2_options] == [enabled: false]
     assert http[:websocket_options] == [max_fragmented_message_size: 524_288]
+  end
+
+  # User story (security review 2026-10-12, H09):
+  # As the operator whose instance answers on the network,
+  # I want the bounded listener to be the only one a release can open,
+  # so that no port of it answers without a cap or a read timeout.
+  #
+  # Acceptance criteria:
+  # - A release's endpoint is configured for plain HTTP and no TLS listener.
+  # - No configuration file sets one, under no variable, and no module starts
+  #   a server or a listening socket of its own: a second listener is added
+  #   here with its bounds.
+  test "the release opens no listener but the bounded one" do
+    options = BootConfig.release!()[@endpoint_mod]
+    assert Keyword.has_key?(options, :http)
+    refute options[:https]
+
+    sources = Path.wildcard("config/*.exs") ++ Path.wildcard("lib/**/*.ex")
+
+    # The endpoint's adapter, which starts the one listener.
+    assert for(
+             path <- sources,
+             found <- further_listeners(LibSource.read!(path)),
+             do: {path, found}
+           ) ==
+             [{"config/config.exs", "Bandit"}]
+  end
+
+  test "a further listener is found however it is opened" do
+    for {line, found} <- [
+          {~s|config :portfolixir, Synthetic.Endpoint, https: [port: 4443]|, "https:"},
+          {~s|if System.get_env("TLS_PORT"), do: config(:portfolixir, E, https: [port: 1])|,
+           "https:"},
+          {~s|children = [{Bandit, plug: Synthetic.Endpoint, scheme: :https, port: 4443}]|,
+           "Bandit"},
+          {~s|ThousandIsland.start_link(port: 4443, handler_module: H)|, "ThousandIsland"},
+          {~s|children = [{Plug.Cowboy, scheme: :https, plug: P}]|, "Plug.Cowboy"},
+          {~s|:ssl.listen(4443, options)|, "listen"},
+          {~s|:gen_tcp.listen(4001, [:binary])|, "listen"},
+          {~s|:inets.start(:httpd, port: 8080)|, "httpd"}
+        ] do
+      assert further_listeners(line) == [found], line
+    end
+
+    assert further_listeners(~s|config :portfolixir, E, url: [scheme: "https"], http: [ip: ip]|) ==
+             []
   end
 
   test "cleartext HTTP/2 is refused, or one connection holds a bounded number of streams",
@@ -210,42 +251,30 @@ defmodule PortfolixirWeb.ListenerBoundsTest do
     end
   end
 
-  # -- the production listener options ---------------------------------------
+  # -- a second listener ------------------------------------------------------
 
-  defp prod_http_options do
-    base = Application.get_env(:portfolixir, @endpoint_mod, [])
+  # The lines of `source` that open a listener beside the endpoint's own: the
+  # endpoint's `https:` options, a server started by name, a socket that
+  # listens.
+  defp further_listeners(source) do
+    {_tree, found} =
+      source
+      |> SourceAliases.resolve()
+      |> Macro.prewalk([], fn node, found -> {node, further_listener(node) ++ found} end)
 
-    prod =
-      "config/prod.exs"
-      |> Config.Reader.read!(env: :prod, target: :host)
-      |> get_in([:portfolixir, @endpoint_mod]) || []
-
-    runtime =
-      with_env(@release_env, fn ->
-        "config/runtime.exs"
-        |> Config.Reader.read!(env: :prod, target: :host)
-        |> get_in([:portfolixir, @endpoint_mod])
-      end) || []
-
-    [portfolixir: [{@endpoint_mod, base}]]
-    |> Config.Reader.merge(portfolixir: [{@endpoint_mod, prod}])
-    |> Config.Reader.merge(portfolixir: [{@endpoint_mod, runtime}])
-    |> get_in([:portfolixir, @endpoint_mod, :http])
+    Enum.reverse(found)
   end
 
-  defp with_env(env, fun) do
-    previous = Map.new(env, fn {name, _value} -> {name, System.get_env(name)} end)
+  defp further_listener({:https, _options}), do: ["https:"]
 
-    try do
-      Enum.each(env, fn {name, value} -> System.put_env(name, value) end)
-      fun.()
-    after
-      Enum.each(previous, fn
-        {name, nil} -> System.delete_env(name)
-        {name, value} -> System.put_env(name, value)
-      end)
-    end
-  end
+  defp further_listener({:__aliases__, _, [server | _]})
+       when server in [:Bandit, :ThousandIsland],
+       do: ["#{server}"]
+
+  defp further_listener({:__aliases__, _, [:Plug, :Cowboy | _]}), do: ["Plug.Cowboy"]
+  defp further_listener({{:., _, [_module, :listen]}, _, _}), do: ["listen"]
+  defp further_listener(server) when server in [:cowboy, :ranch, :httpd], do: ["#{server}"]
+  defp further_listener(_node), do: []
 
   # -- HTTP/2 framing (RFC 9113 §4.1) ----------------------------------------
 
