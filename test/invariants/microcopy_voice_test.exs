@@ -2,89 +2,56 @@ defmodule Portfolixir.Invariants.MicrocopyVoiceTest do
   use ExUnit.Case, async: true
 
   @de "priv/gettext/de/LC_MESSAGES/default.po"
+  @de_errors "priv/gettext/de/LC_MESSAGES/errors.po"
 
-  # User story (#791, the review's D11; EXPERIENCE.md → Voice and Tone,
-  # UX-DR11; the impersonal-voice rule of 2026-07-23, review-blocking):
+  # {what no text says, the catalogs, the lines read of each (`msgstr`, the
+  # German text, or `msgid`, the English source), what a line must not match, a
+  # line it refuses}
+  @unsaid [
+    {"an instruction that opens a German text, or du", [@de], "msgstr",
+     ~r/(Tippe |Wähle |Lege |Passe |Klicke |\bdu\b|\bdein)/, ~s(msgstr "Hier siehst du alles")},
+    # Lower case wherever it stands ("— wähle einen"), a capital after the
+    # opening quote or a sentence's end.
+    {"a du imperative anywhere in a German text", [@de, @de_errors], "msgstr",
+     ~r/\b(erfasse|korrigiere|wähle|entferne|aktualisiere|versuche|importiere|synchronisiere|bearbeite|weise|gib|tippe|lege|passe|klicke|prüfe|öffne|aktiviere)\b|(^msgstr(\[\d\])? "|[.!?—:;] )(Erfasse|Korrigiere|Wähle|Entferne|Aktualisiere|Versuche|Importiere|Synchronisiere|Bearbeite|Gib|Tippe|Lege|Passe|Klicke|Prüfe|Öffne|Aktiviere) /u,
+     ~s(msgstr[1] "Kein Kurs. Aktualisiere die Seite")},
+    {"journalisiert", [@de, @de_errors], "msgstr", ~r/journalisiert/,
+     ~s(msgstr "Die Änderung wird journalisiert")},
+    {"you or your", [@de], "msgid", ~r/\b([Yy]ou|[Yy]our)\b/, ~s(msgid "Your file stays")},
+    {"journaled", ["priv/gettext/default.pot", "priv/gettext/errors.pot"], "msgid",
+     ~r/\bjournal(l)?ed\b/i, ~s(msgid_plural "%{count} deletions are journaled")}
+  ]
+
+  # User story (#791, the review's D11; Sprint 19 U6 and R10d; EXPERIENCE.md →
+  # Voice and Tone, UX-DR11; the impersonal-voice rule of 2026-07-23,
+  # review-blocking):
   # As the operator reading any surface,
-  # I want no string to address me or coach me,
+  # I want no string to address me or coach me, a remedy said in the
+  # infinitive wherever it stands, and the journal named in plain words,
   # so that the interface states conditions and offers controls instead of
   # giving instructions.
   #
   # Acceptance criteria:
-  # - The German catalog carries no translation that starts an instruction
-  #   ("Tippe", "Wähle", "Lege", "Passe", "Klicke") or addresses the reader
-  #   ("du", "dein"), outside quoted legal terms.
+  # - No German translation starts an instruction ("Tippe", "Wähle"), carries
+  #   a "du" imperative after a dash or a semicolon ("— wähle einen", "gib den
+  #   Text … ein") or addresses the reader ("du", "dein").
   # - The English source strings carry no "you" / "your".
-  @second_person_de ~r/(Tippe |Wähle |Lege |Passe |Klicke |\bdu\b|\bdein)/
-  @second_person_en ~r/\b([Yy]ou|[Yy]our)\b/
+  # - Neither language says "journaled" / "journalisiert"; the journal records
+  #   it ("hält … fest"). Singular and plural forms are read.
+  test "no text addresses or coaches the reader, or says journaled" do
+    for {unsaid, _catalogs, read, pattern, refused} <- @unsaid do
+      assert String.starts_with?(refused, read) and refused =~ pattern, unsaid
+    end
 
-  test "no German translation addresses or coaches the reader" do
     offending =
-      @de
-      |> File.read!()
-      |> String.split("\n")
-      |> Enum.filter(&String.starts_with?(&1, "msgstr"))
-      |> Enum.filter(&Regex.match?(@second_person_de, &1))
+      for {unsaid, catalogs, read, pattern, _refused} <- @unsaid,
+          catalog <- catalogs,
+          line <- catalog |> File.read!() |> String.split("\n"),
+          String.starts_with?(line, read),
+          line =~ pattern,
+          do: "#{unsaid}, #{catalog}: #{line}"
 
-    assert offending == [], "second-person strings in #{@de}:\n" <> Enum.join(offending, "\n")
-  end
-
-  test "no English source string addresses the reader" do
-    offending =
-      @de
-      |> File.read!()
-      |> String.split("\n")
-      |> Enum.filter(&String.starts_with?(&1, "msgid"))
-      |> Enum.filter(&Regex.match?(@second_person_en, &1))
-
-    assert offending == [], "second-person source strings:\n" <> Enum.join(offending, "\n")
-  end
-
-  # User story (Sprint 19 U6, board 08 "found while drawing"; EXPERIENCE.md
-  # → Voice and Tone, the house infinitive; R10d):
-  # As the operator reading the German interface,
-  # I want a remedy said in the infinitive wherever it stands in a sentence,
-  # and the journal named in plain words,
-  # so that no message switches to "du" halfway through, and none says
-  # "journalisiert".
-  #
-  # Acceptance criteria:
-  # - No German translation in either catalog carries a "du" imperative,
-  #   whether it opens the sentence or follows a dash or a semicolon
-  #   ("— wähle einen", "Aktualisiere die Seite", "gib den Text … ein").
-  # - No German translation says "journalisiert"; the journal "hält … fest".
-  @du_imperative_de ~r/\b(erfasse|korrigiere|wähle|entferne|aktualisiere|versuche|importiere|synchronisiere|bearbeite|weise|gib|tippe|lege|passe|klicke|prüfe|öffne|aktiviere)\b|(^msgstr(\[\d\])? "|[.!?—:;] )(Erfasse|Korrigiere|Wähle|Entferne|Aktualisiere|Versuche|Importiere|Synchronisiere|Bearbeite|Gib|Tippe|Lege|Passe|Klicke|Prüfe|Öffne|Aktiviere) /u
-
-  test "no German translation gives a du imperative mid-sentence or says journalisiert" do
-    offending =
-      ["priv/gettext/de/LC_MESSAGES/default.po", "priv/gettext/de/LC_MESSAGES/errors.po"]
-      |> Enum.flat_map(fn path -> path |> File.read!() |> String.split("\n") end)
-      |> Enum.filter(&String.starts_with?(&1, "msgstr"))
-      |> Enum.filter(&(Regex.match?(@du_imperative_de, &1) or &1 =~ "journalisiert"))
-
-    assert offending == [], "du imperatives or \"journalisiert\":\n" <> Enum.join(offending, "\n")
-  end
-
-  # User story (the review of Sprint 19 U6; R10d, board 08 "found while
-  # drawing" item 3):
-  # As the operator reading the English interface,
-  # I want the journal named in plain words there too,
-  # so that the security delete confirmation does not say "journaled" where
-  # every other surface says the journal records the change.
-  #
-  # Acceptance criteria:
-  # - No English source string in either template says "journaled"
-  #   (singular or plural form); the journal "records" it.
-  @journaled_en ~r/\bjournal(l)?ed\b/i
-
-  test "no English source string says journaled" do
-    offending =
-      ["priv/gettext/default.pot", "priv/gettext/errors.pot"]
-      |> Enum.flat_map(fn path -> path |> File.read!() |> String.split("\n") end)
-      |> Enum.filter(&String.starts_with?(&1, "msgid"))
-      |> Enum.filter(&Regex.match?(@journaled_en, &1))
-
-    assert offending == [], "\"journaled\" in source strings:\n" <> Enum.join(offending, "\n")
+    assert offending == [], Enum.join(offending, "\n")
   end
 
   # User story (#1157, Sprint 21 γ8; board ux-design-2026-10-09/08-shared-copy,
@@ -109,16 +76,7 @@ defmodule Portfolixir.Invariants.MicrocopyVoiceTest do
   }
 
   test "a running action's German label is the impersonal passive" do
-    entries =
-      @de
-      |> File.read!()
-      |> String.split(~r/\n\n+/)
-      |> Enum.flat_map(fn entry ->
-        case Regex.run(~r/^msgid "(.*)"\nmsgstr "(.*)"$/m, entry) do
-          [_, msgid, msgstr] -> [{msgid, msgstr}]
-          nil -> []
-        end
-      end)
+    entries = entries(@de)
 
     offending =
       for {msgid, msgstr} <- entries,
@@ -133,5 +91,32 @@ defmodule Portfolixir.Invariants.MicrocopyVoiceTest do
     for {msgid, msgstr} <- @progress_labels do
       assert found[msgid] == msgstr
     end
+  end
+
+  # User story (board 08, found while drawing):
+  # As the operator opening a row menu in German,
+  # I want an entry that ends in „…“ in English to end in it in German too
+  # ("Logo verwalten…"),
+  # so that the item says, as every other one does, that it opens a dialog.
+  #
+  # Acceptance criteria:
+  # - A source string and its German text end in „…“ both or neither.
+  test "a text ends in an ellipsis in both languages or in neither" do
+    entries = entries(@de)
+    assert {"Manage logo…", "Logo verwalten…"} in entries
+
+    differing =
+      for {msgid, msgstr} <- entries,
+          String.ends_with?(msgid, "…") != String.ends_with?(msgstr, "…"),
+          do: "#{msgid} → #{msgstr}"
+
+    assert differing == [], Enum.join(differing, "\n")
+  end
+
+  # `{msgid, msgstr}` of every entry without a plural.
+  defp entries(catalog) do
+    for entry <- catalog |> File.read!() |> String.split(~r/\n\n+/),
+        [_, msgid, msgstr] <- [Regex.run(~r/^msgid "(.*)"\nmsgstr "(.*)"$/m, entry)],
+        do: {msgid, msgstr}
   end
 end

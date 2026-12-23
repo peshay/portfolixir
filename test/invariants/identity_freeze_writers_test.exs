@@ -23,11 +23,16 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
 
   @lib_sources Path.wildcard("lib/**/*.ex")
 
-  @schema_sources %{
-    "lib/portfolixir/portfolios/cash_account.ex" => ~w(currency_code portfolio_id),
-    "lib/portfolixir/portfolios/securities_account.ex" => ~w(portfolio_id),
-    "lib/portfolixir/catalog/security.ex" => ~w(currency_code)
-  }
+  # {schema, the fields, the guard every function that can write one runs}
+  @guards [
+    {"lib/portfolixir/portfolios/cash_account.ex", ~w(currency_code portfolio_id), :Freeze},
+    {"lib/portfolixir/portfolios/securities_account.ex", ~w(portfolio_id), :Freeze},
+    {"lib/portfolixir/catalog/security.ex", ~w(currency_code), :Freeze},
+    {"lib/portfolixir/portfolios/cash_account.ex", ~w(name), :AccountNames},
+    {"lib/portfolixir/portfolios/securities_account.ex", ~w(name), :AccountNames}
+  ]
+  @schema_sources for {path, _fields, :Freeze} <- @guards, do: path
+  @account_schema_sources for {path, _fields, :AccountNames} <- @guards, do: path
 
   @schemas ~w(CashAccount SecuritiesAccount Security)a
   @tables ~w(cash_accounts securities_accounts securities)
@@ -113,10 +118,6 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
   @upserts ~w(insert insert! insert_all insert_or_update insert_or_update!)a
   @field_writes ~w(cast put_change force_change change insert_all update_all)a
 
-  @account_schema_sources ~w(
-    lib/portfolixir/portfolios/cash_account.ex
-    lib/portfolixir/portfolios/securities_account.ex
-  )
   @account_schemas ~w(CashAccount SecuritiesAccount)a
   @account_tables ~w(cash_accounts securities_accounts)
 
@@ -162,7 +163,7 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
   test "the writers of the three tables are exactly the known, classified set" do
     found =
       @lib_sources
-      |> Enum.reject(&Map.has_key?(@schema_sources, &1))
+      |> Enum.reject(&(&1 in @schema_sources))
       |> Enum.flat_map(&builder_calls_in/1)
       |> MapSet.new()
 
@@ -185,16 +186,17 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
   end
 
   # User story:
-  # As the maintainer of the identity-field freezes,
-  # I want every function in the three schemas that can put a frozen field on
-  # a row to run the freeze,
+  # As the maintainer of the identity-field freezes and of the name guard
+  # (ADR-0050 §4),
+  # I want every function in the schemas that can put a frozen field or an
+  # account's name on a row to run the check of it,
   # so that a second changeset added beside `changeset/2` cannot bypass it.
   #
   # Acceptance criteria:
-  # - In each schema, the functions that cast or change a frozen field are
-  #   exactly `changeset/2`, and each pipes into `Freeze.validate/1`.
-  test "each schema function that can write a frozen field runs the freeze" do
-    for {path, fields} <- @schema_sources do
+  # - In each schema, the functions that cast or change a field of @guards are
+  #   exactly `changeset/2`, and each pipes into the guard's `validate/1`.
+  test "each schema function that can write a guarded field runs its guard" do
+    for {path, fields, guard} <- @guards do
       ast = path |> LibSource.read!() |> LibSource.parse!()
       attributes = LibSource.attributes(ast)
 
@@ -202,16 +204,16 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
         for {name, _head, body} <- LibSource.defs(ast),
             writes_frozen?(body, fields, attributes),
             uniq: true,
-            do: {name, runs_freeze?(body)}
+            do: {name, runs?(body, guard)}
 
       assert writers == [{:changeset, true}],
              "#{path}: the functions that can write #{Enum.join(fields, ", ")} must be " <>
-               "exactly changeset/2, piped into Freeze.validate/1; found #{inspect(writers)}"
+               "exactly changeset/2, piped into #{guard}.validate/1; found #{inspect(writers)}"
     end
   end
 
   test "no code writes a frozen field around the changeset" do
-    offenders = Enum.flat_map(@lib_sources -- Map.keys(@schema_sources), &side_writes_in/1)
+    offenders = Enum.flat_map(@lib_sources -- @schema_sources, &side_writes_in/1)
 
     assert offenders == [],
            "a frozen identity field written outside the schemas' changeset/2 " <>
@@ -333,35 +335,15 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
   # User story:
   # As the maintainer of the name guard (ADR-0050 §4),
   # I want every code path that can write an account's name or its former
-  # names to be known, and each schema function that writes a name to run
-  # the guard,
+  # names to be known (@guards holds the schemas' own functions),
   # so that a new writer cannot give two accounts one name, or one former
   # name to two accounts, where no unique index would stop it.
   #
   # Acceptance criteria:
-  # - In each account schema, the functions that cast or change `name` are
-  #   exactly `changeset/2`, and it pipes into `AccountNames.validate/1`.
   # - The functions that write `former_names` are exactly the classified set.
   # - No code writes `name` or `former_names` of an account around them: no
   #   change, cast, bulk write or raw SQL naming them outside the schemas and
   #   the classified writers.
-  test "each account schema function that can write a name runs the name guard" do
-    for path <- @account_schema_sources do
-      ast = path |> LibSource.read!() |> LibSource.parse!()
-      attributes = LibSource.attributes(ast)
-
-      writers =
-        for {name, _head, body} <- LibSource.defs(ast),
-            writes_frozen?(body, ["name"], attributes),
-            uniq: true,
-            do: {name, runs_name_guard?(body)}
-
-      assert writers == [{:changeset, true}],
-             "#{path}: the functions that can write name must be exactly changeset/2, " <>
-               "piped into AccountNames.validate/1; found #{inspect(writers)}"
-    end
-  end
-
   test "the writers of former_names are exactly the known, classified set" do
     found = @lib_sources |> Enum.flat_map(&former_name_writers_in/1) |> MapSet.new()
     expected = @former_name_writers |> Map.keys() |> MapSet.new()
@@ -632,13 +614,6 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
     end)
   end
 
-  defp runs_name_guard?(body) do
-    LibSource.found?(body, fn
-      {{:., _, [{:__aliases__, _, [:AccountNames]}, :validate]}, _, _args} -> true
-      _other -> false
-    end)
-  end
-
   # --- the name guard's writers (ADR-0050 §4) --------------------------------------
 
   defp former_name_writers_in(path),
@@ -741,9 +716,9 @@ defmodule Portfolixir.Invariants.IdentityFreezeWritersTest do
   defp line_of({:when, meta, _args}), do: Keyword.get(meta, :line, "?")
   defp line_of({_name, meta, _args}), do: Keyword.get(meta, :line, "?")
 
-  defp runs_freeze?(body) do
+  defp runs?(body, guard) do
     LibSource.found?(body, fn
-      {{:., _, [{:__aliases__, _, [:Freeze]}, :validate]}, _, _args} -> true
+      {{:., _, [{:__aliases__, _, [^guard]}, :validate]}, _, _args} -> true
       _other -> false
     end)
   end

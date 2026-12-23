@@ -18,6 +18,7 @@ defmodule Portfolixir.Invariants.ScopeB4NonGoalNamesTest do
   #   gate:gated.b3_7_push_delivery
   #   gate:gated.b3_8_local_model
   #   gate:gated.phase3_readonly_sync
+  #   gate:gated.document_intake
   #
   # User story:
   # As the operator who reads decisions rather than code,
@@ -359,7 +360,12 @@ defmodule Portfolixir.Invariants.ScopeB4NonGoalNamesTest do
     {:module, "Portfolixir.Catalog.NewsArchive"},
     {:module, "PortfolixirWeb.NewsArchiveLive"},
     {:table, "portfolixir_news"},
-    {:module, "PortfolixirWeb.Api.V1.PaymentController"}
+    {:module, "PortfolixirWeb.Api.V1.PaymentController"},
+    {:route, "POST /api/v1/imports/xml"},
+    {:tool, "portfolixir.imports.parse_xml"},
+    {:module, "Portfolixir.Imports.PortfolioPerformance.XmlParser"},
+    {:module, "Portfolixir.Imports.PortfolioPerformance.XMLParser"},
+    {:module, "Portfolixir.Imports.PPXMLImport"}
   ]
 
   # Excused phrases, and the innocent neighbours of the vocabulary's words.
@@ -388,7 +394,9 @@ defmodule Portfolixir.Invariants.ScopeB4NonGoalNamesTest do
     {:route, "GET /news"},
     {:module, "PortfolixirWeb.NewsLive"},
     {:route, "GET /api/v1/news/registry"},
-    {:tool, "portfolixir.news.registry"}
+    {:tool, "portfolixir.news.registry"},
+    {:module, "Portfolixir.Fx.RateSync.Ecb"},
+    {:tool, "portfolixir.imports.preview"}
   ]
 
   describe "the matcher (self-test: a clean tree cannot pass vacuously)" do

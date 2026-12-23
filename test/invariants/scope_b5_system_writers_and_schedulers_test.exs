@@ -405,108 +405,42 @@ defmodule Portfolixir.Invariants.ScopeB5SystemWritersAndSchedulersTest do
                )
     end
 
-    test "a synthetic self-scheduling process is found, a duration helper is not" do
-      source = """
-      defmodule Portfolixir.SyntheticPoller do
-        use GenServer
+    test "a process that wakes itself is found in each form, a pure helper is not" do
+      for {body, wakes?} <- [
+            {"def init(state), do: :timer.send_interval(@interval, :poll)", true},
+            {"def poll, do: Process.send_after(self(), :poll, @interval)", true},
+            {"def run, do: Process.sleep(1_000)", true},
+            {"alias Process, as: P\n  def poll, do: P.send_after(self(), :poll, 1_000)", true},
+            {"import Process, only: [send_after: 3]\n  def poll, do: send_after(self(), :poll, 1)",
+             true},
+            {"def init(state), do: {:ok, state, 3_600_000}", true},
+            {"def handle_info(:timeout, state), do: {:noreply, state, @interval}", true},
+            {"def handle_call(:x, _from, s), do: {:reply, :ok, s, :timer.hours(1)}", true},
+            {"def loop do\n receive do\n :stop -> :ok\n after\n 60_000 -> loop()\n end\n end",
+             true},
+            {"use Quantum, otp_app: :portfolixir", true},
+            {~s|def plugins, do: [{Oban.Plugins.Cron, crontab: [{"@daily", Worker}]}]|, true},
+            {"def window, do: :timer.minutes(5)", false},
+            {"def drain do\n receive do\n _message -> drain()\n after\n 0 -> :ok\n end\n end",
+             false},
+            {"def init(state), do: {:ok, state, :hibernate}", false},
+            {"def handle_info(:x, state), do: {:noreply, state, {:continue, :more}}", false},
+            {~s|def fetch(id), do: {:ok, id, "label"}|, false}
+          ] do
+        source = "defmodule Synthetic do\n  @interval 3_600_000\n  #{body}\nend"
+        assert self_scheduling(source) == if(wakes?, do: ["Synthetic"], else: []), body
+      end
 
-        @interval :timer.hours(6)
-
-        def init(state) do
-          :timer.send_interval(@interval, :poll)
-          {:ok, state}
-        end
-
-        def handle_info(:poll, state) do
-          Process.send_after(self(), :poll, @interval)
-          {:noreply, state}
-        end
-
+      # Each module of a file answers for itself, a nested one by its full name.
+      nested = """
+      defmodule Synthetic do
         defmodule Loop do
           def run, do: Process.sleep(1_000)
         end
       end
-
-      defmodule Portfolixir.SyntheticPure do
-        def window, do: :timer.minutes(5)
-      end
-
-      defmodule Portfolixir.SyntheticShort do
-        alias Process, as: P
-        def poll, do: P.send_after(self(), :poll, 1_000)
-      end
-
-      defmodule Portfolixir.SyntheticImport do
-        import Process, only: [send_after: 3]
-        def poll, do: send_after(self(), :poll, 1_000)
-      end
       """
 
-      assert MapSet.new(self_scheduling(source)) ==
-               MapSet.new([
-                 "Portfolixir.SyntheticPoller",
-                 "Portfolixir.SyntheticPoller.Loop",
-                 "Portfolixir.SyntheticShort",
-                 "Portfolixir.SyntheticImport"
-               ])
-    end
-
-    test "a process that wakes itself by timeout, receive-after or a cron library is found" do
-      source = """
-      defmodule Portfolixir.SyntheticTimeout do
-        use GenServer
-        @interval 3_600_000
-        def init(state), do: {:ok, state, 3_600_000}
-        def handle_info(:timeout, state), do: {:noreply, state, @interval}
-      end
-
-      defmodule Portfolixir.SyntheticReplyTimeout do
-        def handle_call(:x, _from, state), do: {:reply, :ok, state, :timer.hours(1)}
-      end
-
-      defmodule Portfolixir.SyntheticLoop do
-        def loop do
-          receive do
-            :stop -> :ok
-          after
-            60_000 -> loop()
-          end
-        end
-      end
-
-      defmodule Portfolixir.SyntheticCron do
-        use Quantum, otp_app: :portfolixir
-      end
-
-      defmodule Portfolixir.SyntheticObanCron do
-        def plugins, do: [{Oban.Plugins.Cron, crontab: [{"@daily", Worker}]}]
-      end
-
-      defmodule Portfolixir.SyntheticDrain do
-        def drain do
-          receive do
-            _message -> drain()
-          after
-            0 -> :ok
-          end
-        end
-      end
-
-      defmodule Portfolixir.SyntheticHibernate do
-        def init(state), do: {:ok, state, :hibernate}
-        def handle_info(:x, state), do: {:noreply, state, {:continue, :more}}
-        def fetch(id), do: {:ok, id, "label"}
-      end
-      """
-
-      assert MapSet.new(self_scheduling(source)) ==
-               MapSet.new([
-                 "Portfolixir.SyntheticTimeout",
-                 "Portfolixir.SyntheticReplyTimeout",
-                 "Portfolixir.SyntheticLoop",
-                 "Portfolixir.SyntheticCron",
-                 "Portfolixir.SyntheticObanCron"
-               ])
+      assert self_scheduling(nested) == ["Synthetic.Loop"]
     end
 
     test "a synthetic scenario write is caught" do

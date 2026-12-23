@@ -54,27 +54,9 @@ defmodule Portfolixir.Invariants.SweepTagTest do
     assert "test/portfolixir_web/css_unused_bare_class_test.exs" in walkers
   end
 
-  # Sprint 30 closing act, correctness lens, finding 1: the piped and the
-  # captured forms of the same walk, both idioms the suite already uses
-  # (localization_test.exs, css_unused_bare_class_test.exs), are sweeps too.
-  test "a piped or captured walk of lib/** is a sweep" do
-    for body <- [
-          ~s{"lib/**/*.ex" |> Path.wildcard()},
-          ~s{Enum.flat_map(["lib/**/*.ex"], &Path.wildcard/1)}
-        ] do
-      assert walks_application?(synthetic(body, "")), body
-    end
-  end
-
-  test "the four sweeps the story workflow named carry the tag" do
-    for path <- [
-          "test/portfolixir/localization_test.exs",
-          "test/portfolixir/input/text_sweep_test.exs",
-          "test/portfolixir/input/bounded_date_sweep_test.exs",
-          "test/portfolixir_web/field_label_test.exs"
-        ] do
-      assert sweep_tagged?(File.read!(path)), "#{path} lacks @moduletag :sweep"
-    end
+  # It walks a list of schemas of its own.
+  test "the field label sweep carries the tag" do
+    assert sweep_tagged?(File.read!("test/portfolixir_web/field_label_test.exs"))
   end
 
   test "no browser walk carries the sweep tag" do
@@ -87,43 +69,35 @@ defmodule Portfolixir.Invariants.SweepTagTest do
   end
 
   describe "the checker (attack cases)" do
-    test "an untagged copy of each walk is refused and the tagged one passes" do
-      for body <- [
-            ~s|Path.wildcard("lib/**/*.ex")|,
-            ~s|Path.wildcard("lib/portfolixir_web/**/*.ex")|,
-            "PortfolixirWeb.Router.__routes__()",
-            "PortfolixirWeb.Router |> Phoenix.Router.routes()",
-            "Phoenix.Router.routes(PortfolixirWeb.Router)",
-            ":application.get_key(:portfolixir, :modules)",
-            "Application.spec(:portfolixir, :modules)"
-          ] do
-        untagged = synthetic(body, "")
-        tagged = synthetic(body, "@moduletag :sweep")
-
-        assert walks_application?(untagged), body
-        refute sweep_tagged?(untagged), body
-        assert walks_application?(tagged), body
-        assert sweep_tagged?(tagged), body
+    test "each way to walk the whole application is a sweep, a narrower walk is none" do
+      for {body, sweep?} <- [
+            {~s|Path.wildcard("lib/**/*.ex")|, true},
+            {~s|Path.wildcard("lib/portfolixir_web/**/*.ex")|, true},
+            {~s{"lib/**/*.ex" |> Path.wildcard()}, true},
+            {~s{Enum.flat_map(["lib/**/*.ex"], &Path.wildcard/1)}, true},
+            {"PortfolixirWeb.Router.__routes__()", true},
+            {"PortfolixirWeb.Router |> Phoenix.Router.routes()", true},
+            {"Phoenix.Router.routes(PortfolixirWeb.Router)", true},
+            {":application.get_key(:portfolixir, :modules)", true},
+            {"Application.spec(:portfolixir, :modules)", true},
+            {~s|Path.wildcard("lib/portfolixir/news/**/*.ex")|, false},
+            {~s|Path.wildcard("docs/**/*.md")|, false},
+            {~s|:application.get_key(:portfolixir, :vsn)|, false},
+            {~s|:ok # Path.wildcard("lib/**/*.ex")|, false},
+            {~s|for filter <- ["lib/**", "priv/**"], do: filter|, false}
+          ],
+          tag <- ["", "@moduletag :sweep"] do
+        assert walks_application?(synthetic(body, tag)) == sweep?, "#{tag} #{body}"
       end
     end
 
-    test "a tag in a comment, a test-level tag or another moduletag is refused" do
+    test "the module's own tag counts, one in a comment, on a test or another does not" do
       for tag <- ["# @moduletag :sweep", "@tag :sweep", "@moduletag :slow", "@describetag :sweep"] do
         refute sweep_tagged?(synthetic(~s|Path.wildcard("lib/**/*.ex")|, tag)), tag
       end
 
-      assert sweep_tagged?(synthetic(~s|Path.wildcard("lib/**/*.ex")|, "@moduletag [:sweep]"))
-    end
-
-    test "a walk of one context, of docs, a walk named in a comment or a path filter is no sweep" do
-      for body <- [
-            ~s|Path.wildcard("lib/portfolixir/news/**/*.ex")|,
-            ~s|Path.wildcard("docs/**/*.md")|,
-            ~s|:application.get_key(:portfolixir, :vsn)|,
-            ~s|:ok # Path.wildcard("lib/**/*.ex")|,
-            ~s|for filter <- ["lib/**", "priv/**"], do: filter|
-          ] do
-        refute walks_application?(synthetic(body, "")), body
+      for tag <- ["@moduletag :sweep", "@moduletag [:sweep]"] do
+        assert sweep_tagged?(synthetic(~s|Path.wildcard("lib/**/*.ex")|, tag)), tag
       end
     end
   end

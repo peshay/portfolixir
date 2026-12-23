@@ -131,6 +131,14 @@ defmodule Portfolixir.ScopeVocabulary do
       words: ~w(bank banking broker brokerage wallet ofx xpub bip32 bip39),
       stems: ~w(fints hbci ebics openbanking psd2 xs2a),
       only_names: ~w(sync)
+    },
+    %{
+      class: :gated,
+      gate: "gated.document_intake",
+      category: "XML intake",
+      # Inside a token too: `PPXMLImport` reads as `ppxml`, two acronyms no
+      # tokenizer can part.
+      stems: ~w(xml)
     }
   ]
 

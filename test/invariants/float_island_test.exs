@@ -73,48 +73,25 @@ defmodule Portfolixir.Invariants.FloatIslandTest do
     assert operations == ["log/1", "pow/2", "sqrt/1"]
   end
 
-  # Acceptance criteria (the gate's attack case, story workflow "What a
-  # story's own tests do not cover"):
-  # - A call, a pipe into `:math`, a capture and `Float.pow/2` are each
-  #   found; a mention in a comment or a string is not.
-  test "the scan finds every call form and ignores prose" do
-    source = """
-    defmodule Attack do
-      # :math.exp(1.0) in a comment is prose
-      def a(x), do: :math.exp(x)
-      def b(x), do: x |> :math.log10()
-      def c, do: &:math.tanh/1
-      def d(x), do: Float.pow(x, 2.0)
-      def e, do: ":math.cos(1.0)"
-    end
-    """
-
-    assert Enum.sort(float_operations(source)) ==
-             ["Float.pow/2", "exp/1", "log10/1", "tanh/1"]
-  end
-
-  # Acceptance criteria (the closing act's analytics lens on Lane H, finding
-  # 4: three forms the scan missed):
-  # - `:math` reached any other way than a direct call, pipe or capture —
-  #   an alias, an import, `apply/3`, a variable — is found as the atom
-  #   itself, which no record registers.
-  # - The power operator `**`, written, called through `Kernel` or
-  #   captured, is found as `**/2`: it answers a float for a float or a
-  #   negative exponent, so it needs a record as `:math.pow/2` does.
-  # - A direct call still counts once, not again as its atom.
-  test "the scan finds an aliased :math, apply on :math and the power operator" do
-    cases = [
-      {"alias :math, as: M\n  def f(x), do: M.log(x)", ["the atom :math"]},
-      {"import :math, only: [log: 1]\n  def f(x), do: log(x)", ["the atom :math"]},
-      {"def f(x), do: apply(:math, :log, [x])", ["the atom :math"]},
-      {"def f(x) do\n    m = :math\n    m.log(x)\n  end", ["the atom :math"]},
-      {"def f(x), do: x ** 0.5", ["**/2"]},
-      {"def f(x), do: Kernel.**(x, 0.5)", ["**/2"]},
-      {"def f, do: &**/2", ["**/2"]},
-      {"def f(x), do: :math.log(x)", ["log/1"]}
-    ]
-
-    for {body, expected} <- cases do
+  # The attack. `:math` reached any other way than a direct call, a pipe or a
+  # capture is found as the atom itself, which no record registers. The power
+  # operator answers a float for a float or a negative exponent, so it needs a
+  # record as `:math.pow/2` does. A call counts once, not again as its atom.
+  test "each way to a float operation is found once, and prose is none" do
+    for {body, expected} <- [
+          {"def f(x), do: :math.exp(x)", ["exp/1"]},
+          {"def f(x), do: x |> :math.log10()", ["log10/1"]},
+          {"def f, do: &:math.tanh/1", ["tanh/1"]},
+          {"def f(x), do: Float.pow(x, 2.0)", ["Float.pow/2"]},
+          {"alias :math, as: M\n  def f(x), do: M.log(x)", ["the atom :math"]},
+          {"import :math, only: [log: 1]\n  def f(x), do: log(x)", ["the atom :math"]},
+          {"def f(x), do: apply(:math, :log, [x])", ["the atom :math"]},
+          {"def f(x) do\n    m = :math\n    m.log(x)\n  end", ["the atom :math"]},
+          {"def f(x), do: x ** 0.5", ["**/2"]},
+          {"def f(x), do: Kernel.**(x, 0.5)", ["**/2"]},
+          {"def f, do: &**/2", ["**/2"]},
+          {"# :math.exp(1.0) in a comment\n  def f, do: \":math.cos(1.0)\"", []}
+        ] do
       source = "defmodule Attack do\n  #{body}\nend\n"
       assert float_operations(source) == expected, body
     end
