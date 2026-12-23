@@ -19,17 +19,19 @@ defmodule Portfolixir.Invariants.ScopeB7GateRegistryTest do
   #   read out of AGENTS.md by its stable lead-in, and has exactly one registry
   #   entry; an entry whose item is no longer in the sentence fails as stale.
   # - The gates stated elsewhere (Phase 3 read-only sync, the document-intake
-  #   hard rule, the level-(d) ladder rung) are found by their marker phrase.
+  #   hard rule, the partial weights) are found by their marker phrase.
   # - AGENTS.md drives too: each item of every "Do not implement" sentence is
   #   claimed by an entry (no claim stale), and each bullet of the Hard Rules
   #   states a registered gate or is on the short list of rules that state none
   #   — so deleting an entry with its backstops fails while AGENTS.md still
   #   states the gate, and a new gate fails until it is registered.
   # - Each sentence of a gate's bullet, its reason aside, is registered under
-  #   the gate it speaks of: an exception that opens a part of it, a rung of the
-  #   ladder, a definition. So is a sentence that forbids or allows something
-  #   anywhere in the Hard Rules. A new exception therefore meets the gate's
-  #   backstops before it stands.
+  #   the gate it speaks of, word for word: an exception that opens a part of it,
+  #   a rung of the ladder, a definition. So is a sentence that forbids or allows
+  #   something anywhere in the Hard Rules. The "Do not implement" sentence ends
+  #   with the one clause that opens it. A new exception, a sentence of its own
+  #   or words added to one, therefore meets the gate's backstops before it
+  #   stands.
   # - Every entry names at least one backstop.
   # - Every backstop the registry names exists and declares the gate in a
   #   `gate:<id>` line; every gate an invariant file declares is registered for
@@ -83,8 +85,8 @@ defmodule Portfolixir.Invariants.ScopeB7GateRegistryTest do
     "Write every repository artifact in English"
   ]
 
-  # `states`: the further sentences of the gate's bullet, those that open a part
-  # of it in full, the others by their first words.
+  # `states`: the further sentences about the gate in full, so that words added to
+  # one are an amendment.
   @registry [
     %{
       id: "nongoal.order_placing_connection",
@@ -94,7 +96,6 @@ defmodule Portfolixir.Invariants.ScopeB7GateRegistryTest do
     %{
       id: "nongoal.order_creation",
       sentence: {:non_goal, "no order creation or transmission"},
-      markers: ["anything that creates, stores, or transmits an order remains forbidden"],
       states: [
         "Display-only rebalancing hints are an in-scope exception per ADR-0023: computing and " <>
           "showing indicative corrective quantities next to the allocation drift is allowed, " <>
@@ -117,7 +118,7 @@ defmodule Portfolixir.Invariants.ScopeB7GateRegistryTest do
         "Advice is an output that tells the operator what to do — buy, sell, hold, wait, or a " <>
           "rating that stands for one; a figure with its computation basis stated is not " <>
           "advice, and `metrics_carry_no_verdict_test.exs` keeps verdict words out of every " <>
-          "metric payload"
+          "metric payload (the rule review of 2026-11-12; ideas I6 and I8)."
       ],
       backstops: [@b3, @b4, @verdicts]
     },
@@ -135,20 +136,23 @@ defmodule Portfolixir.Invariants.ScopeB7GateRegistryTest do
     %{
       id: "gated.level_d_backtesting",
       sentence: {:gated, "rule backtesting (level (d))"},
-      markers: ["(d) backtesting rules against stored price history: forbidden"],
       states: [
-        "Analytics scope follows the scope ladder",
+        "Analytics scope follows the scope ladder (ADR reference: identity gate B3.1), which " <>
+          "replaced the blanket \"no advanced reports\" rule:",
         "(a) derived metrics per security and per view — moving averages, volatility, " <>
           "drawdown, momentum, distance to extremes: allowed;",
         "(b) comparison and decomposition — benchmark, contribution analysis, " <>
           "factor/sector/region exposure: allowed;",
         "(c) evaluation of decisions — prediction calibration, rule evaluation, signal " <>
           "quality: allowed;",
+        "(d) backtesting rules against stored price history: forbidden, behind its own " <>
+          "decision gate;",
         "an analog band for a coming event — the range that the stored past cycles' intervals " <>
           "and factors give when applied to the current anchors, with n and both ends shown, " <>
           "never a single date or price and never fitted: allowed (ADR-0060).",
         "A caller who wants a single figure records an ADR-0055 prediction.",
-        "Level (c) scores what was recorded before its outcome was known; level (d) replays",
+        "Level (c) scores what was recorded before its outcome was known; level (d) replays a " <>
+          "counterfactual.",
         "If an analytic needs a history in which the rule was already there, it is (d).",
         "Scoring an analog band's rule on past cycles is such a replay, so it is (d)."
       ],
@@ -211,6 +215,8 @@ defmodule Portfolixir.Invariants.ScopeB7GateRegistryTest do
          "Advanced classifications stay out of scope — stored partial-weight assignments of " <>
            "one security to several categories"},
       states: [
+        "Advanced classifications stay out of scope — stored partial-weight assignments of one " <>
+          "security to several categories (`CONTRIBUTING.md`).",
         "Level (b) may report a factor, sector or region breakdown from data the catalog " <>
           "already holds; a decomposition that needs such weights needs its own decision."
       ],
@@ -283,15 +289,12 @@ defmodule Portfolixir.Invariants.ScopeB7GateRegistryTest do
                "carries — register each under its gate, with what its backstops check now " <>
                "(NFR-9 B7):\n" <> Enum.join(unregistered_sentences(bullets, @registry), "\n")
 
-      stated = Enum.flat_map(@registry, &Map.get(&1, :states, []))
-
-      assert stated -- opened(bullets, stated) == [],
+      assert stated(@registry) -- List.flatten(bullets) == [],
              "Registry entries carry sentences AGENTS.md no longer states"
     end
 
     test "every marker-found gate is still stated", %{agents: agents} do
-      for entry <- @registry,
-          marker <- markers(entry) do
+      for %{sentence: {:marker, marker}} = entry <- @registry do
         assert String.contains?(agents, marker),
                "#{entry.id}: AGENTS.md no longer states #{inspect(marker)} — amend the " <>
                  "registry and its backstops in the same change (NFR-9 B7)"
@@ -480,6 +483,20 @@ defmodule Portfolixir.Invariants.ScopeB7GateRegistryTest do
       assert stale == ["bank sync", "order", "payment", "rebalance", "trading"]
     end
 
+    test "what is added to the hard rule's one opening is an item no entry claims" do
+      for {added, unclaimed} <- [
+            {"", []},
+            {", or the sync only reads", ["or the sync only reads"]},
+            {" (or the sync only reads)", ["(or the sync only reads)"]}
+          ] do
+        text =
+          "Do not implement bank sync unless a reviewed story explicitly changes scope#{added}."
+
+        {found, _stale} = text |> list_items(:hard_rule) |> compare_hard_rule(@registry)
+        assert found == unclaimed
+      end
+    end
+
     test "every sentence with a lead-in is read, not the first alone" do
       text =
         normalize("""
@@ -507,9 +524,10 @@ defmodule Portfolixir.Invariants.ScopeB7GateRegistryTest do
       flow is an in-scope exception. *Why:* each needs a decision.
     - Gated, and none of them openable by citing the ladder: rule backtesting
       (level (d)).
-    - Analytics scope follows the **scope ladder**:
+    - Analytics scope follows the **scope ladder** (ADR reference: identity gate
+      B3.1), which replaced the blanket "no advanced reports" rule:
       - **(d) backtesting rules against stored price history: forbidden**, behind
-        its own decision gate.
+        its own decision gate;
 
     ## Next
     - Nothing here is forbidden.
@@ -538,16 +556,22 @@ defmodule Portfolixir.Invariants.ScopeB7GateRegistryTest do
             {"needs a decision.", "A bank's read-only feed may be read."},
             {"see it fail.", "Order drafts are allowed in a spike."},
             {"see it fail.", "Automated tax filing is forbidden."},
-            {"own decision gate.", "Replays over one year count as (c)."}
+            {"(level (d)).", "Replays over one year count as (c)."}
           ] do
         bullets = @rules |> String.replace(beside, beside <> " " <> added) |> hard_rules()
         assert unregistered_sentences(bullets, @registry) == [added], added
       end
 
-      widened = String.replace(@rules, "CSV/JSON v1", "CSV/JSON/XML v1")
-
-      assert ["The Portfolio Performance CSV/JSON/XML" <> _] =
-               widened |> hard_rules() |> unregistered_sentences(@registry)
+      for {words, wider} <- [
+            {"CSV/JSON v1", "CSV/JSON/XML v1"},
+            {"in-scope exception.", "in-scope exception, and so is its XML."},
+            {"forbidden**, behind", "forbidden**, except over the last five years, behind"},
+            {"decision gate;", "decision gate, or over the last five years;"}
+          ] do
+        bullets = @rules |> String.replace(words, wider) |> hard_rules()
+        assert [caught] = unregistered_sentences(bullets, @registry)
+        assert caught =~ normalize(wider)
+      end
     end
 
     test "a reworded lead-in is refused rather than read as an empty list" do
@@ -606,12 +630,12 @@ defmodule Portfolixir.Invariants.ScopeB7GateRegistryTest do
     end
   end
 
+  # What follows the clause that opens the rule is an item of its own.
   defp hard_rule_items(sentence) do
-    sentence
-    |> String.split(@hard_rule_end, parts: 2)
-    |> hd()
-    |> split_outside_parens()
-    |> Enum.map(&String.replace_prefix(&1, "or ", ""))
+    [items | added] = String.split(sentence, @hard_rule_end, parts: 2)
+
+    (items |> split_outside_parens() |> Enum.map(&String.replace_prefix(&1, "or ", ""))) ++
+      for words <- added, words != "", do: String.replace(words, ~r/\A[,\s]+/, "")
   end
 
   # "a (b, c), d" splits into ["a (b, c)", "d"]: a comma inside parentheses
@@ -674,15 +698,14 @@ defmodule Portfolixir.Invariants.ScopeB7GateRegistryTest do
         do: sentence
   end
 
-  # A sentence with a lead-in is read item by item; any other is known by the
-  # words an entry gives it.
+  # A sentence with a lead-in is read item by item; any other stands in an entry
+  # word for word.
   defp registered?(sentence, registry) do
-    known =
-      [@non_goals_lead_in, @gated_lead_in, @hard_rule_lead_in] ++
-        Enum.flat_map(registry, &(markers(&1) ++ Map.get(&1, :states, [])))
-
-    String.starts_with?(sentence, known)
+    String.starts_with?(sentence, [@non_goals_lead_in, @gated_lead_in, @hard_rule_lead_in]) or
+      sentence in stated(registry)
   end
+
+  defp stated(registry), do: Enum.flat_map(registry, &Map.get(&1, :states, []))
 
   defp other_rule?(sentence), do: String.starts_with?(sentence, @other_rules)
 
@@ -694,11 +717,6 @@ defmodule Portfolixir.Invariants.ScopeB7GateRegistryTest do
       Enum.any?(sentences, &String.starts_with?(&1, opening))
     end)
   end
-
-  defp markers(%{sentence: {:marker, marker}} = entry),
-    do: [marker | Map.get(entry, :markers, [])]
-
-  defp markers(entry), do: Map.get(entry, :markers, [])
 
   # `{unregistered, stale}`: items the sentence states without an entry, and
   # entries whose item the sentence no longer states.
