@@ -288,8 +288,6 @@ defmodule PortfolixirWeb.DevEndpointConfigurationTest do
   defp compose_app(service),
     do: ComposeFile.parse!("services:\n  app:\n    " <> service)
 
-  @secret_name ~r/(^|_)(KEYS?|TOKENS?|SALT|COOKIE)(_|$)|PASSWORD|PASSPHRASE|SECRET|CREDENTIAL/
-
   # The secrets a parsed Compose file states itself, as `{service, variable}`:
   # each is evaluated once with nothing set by the operator, where it must be
   # empty or refused, and once with every variable set, where it must be one
@@ -318,7 +316,7 @@ defmodule PortfolixirWeb.DevEndpointConfigurationTest do
   defp secret(_name, nil), do: nil
 
   defp secret(name, value) do
-    if name =~ @secret_name do
+    if ComposeFile.secret_name?(name) do
       value
     else
       case Regex.run(~r{://[^/@]*?:([^/@]*)@}, value) do

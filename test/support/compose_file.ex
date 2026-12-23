@@ -43,6 +43,33 @@ defmodule Portfolixir.ComposeFile do
     end
   end
 
+  @doc """
+  The variables a `.env` file's text sets, each with its value as Compose reads
+  the line: without its quotes, and without a comment after it. The last line
+  of a name counts.
+  """
+  @spec dotenv(String.t()) :: %{String.t() => String.t()}
+  def dotenv(text) do
+    line = ~r/^[ \t]*(?:export[ \t]+)?([A-Za-z_]\w*)[ \t]*[=:][ \t]*(.*)$/m
+
+    for [name, value] <- Regex.scan(line, text, capture: :all_but_first),
+        into: %{},
+        do: {name, dotenv_value(value)}
+  end
+
+  defp dotenv_value(value) do
+    case Regex.run(~r/\A(?:'([^']*)'|"([^"]*)")/, value, capture: :all_but_first) do
+      nil -> value |> String.replace(~r/(\A|\s)#.*\z/, "") |> String.trim()
+      quoted -> List.last(quoted)
+    end
+  end
+
+  @doc "Whether a variable's name says that it holds a key, a token, a password or another secret."
+  @spec secret_name?(String.t()) :: boolean()
+  def secret_name?(name) do
+    name =~ ~r/(^|_)(KEYS?|TOKENS?|SALT|COOKIE)(_|$)|PASSWORD|PASSPHRASE|SECRET|CREDENTIAL/
+  end
+
   defp pairs(nil), do: []
   defp pairs(named) when is_map(named), do: named
 
