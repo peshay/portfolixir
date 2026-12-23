@@ -242,6 +242,25 @@ defmodule Portfolixir.MergeWorlds do
   @spec failed([map()]) :: [atom()]
   def failed(guards), do: for(%{passed: false, code: code} <- guards, do: code)
 
+  @doc """
+  The guard that refuses a merge over `row`, a set balance or a split that
+  still carries an import hash, without the words of the API. Only a
+  database upgraded over such a row can hold one, so a page's sentence is
+  read over this map; the context's tests, which build that database, hold
+  it against the guard the merge answers.
+  """
+  @spec legacy_guard(Transaction.t()) :: map()
+  def legacy_guard(%Transaction{type: "split"} = row),
+    do: %{code: :legacy_hashed_split, passed: false, splits: [%{id: row.id, date: row.date}]}
+
+  def legacy_guard(%Transaction{type: "balance_adjustment"} = row) do
+    %{
+      code: :legacy_hashed_anchor,
+      passed: false,
+      anchors: [%{id: row.id, date: row.date, cash_account_id: row.cash_account_id}]
+    }
+  end
+
   defp cash_row!(account, type, amount, date, import_hash),
     do: book!(account, %{type: type, gross_amount: amount, date: date}, import_hash)
 

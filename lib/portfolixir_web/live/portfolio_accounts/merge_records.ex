@@ -40,7 +40,7 @@ defmodule PortfolixirWeb.PortfolioAccounts.MergeRecords do
 
   # Every key path of a manifest summary the three merge writers emit, and the
   # disclosure line that reads it. A path missing here fails the meta-test in
-  # `accounts_merge_records_live_test.exs`, so a new manifest key gets its
+  # `merge_records_test.exs`, so a new manifest key gets its
   # words before it can reach the screen.
   @paths %{
     ["transactions", "moved"] => :bookings,

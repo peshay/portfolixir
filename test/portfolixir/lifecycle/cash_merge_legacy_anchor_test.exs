@@ -16,6 +16,7 @@ defmodule Portfolixir.Lifecycle.CashMergeLegacyAnchorTest do
   use Portfolixir.DataCase, async: false
 
   import ExUnit.CaptureLog
+  import Portfolixir.MergeWorlds, only: [legacy_guard: 1]
 
   alias Portfolixir.Actor
   alias Portfolixir.Ledger
@@ -108,14 +109,17 @@ defmodule Portfolixir.Lifecycle.CashMergeLegacyAnchorTest do
     assert {:error, {:refused, guards}} =
              Lifecycle.preview_cash_merge(ctx.source.id, ctx.target.id)
 
-    assert %{passed: false, detail: detail, anchors: anchors} =
-             Enum.find(guards, &(&1.code == :legacy_hashed_anchor))
-
-    assert detail =~ "##{legacy.id}"
+    guard = Enum.find(guards, &(&1.code == :legacy_hashed_anchor))
+    assert guard.detail =~ "##{legacy.id}"
 
     # The refusal names the row as data too, so a dialog can say which set
-    # balance to change (review finding M-4).
-    assert anchors == [%{id: legacy.id, date: ~D[2025-06-30], cash_account_id: ctx.source.id}]
+    # balance to change (review finding M-4); the dialog's sentence is read
+    # over `legacy_guard/1`.
+    assert guard.anchors == [
+             %{id: legacy.id, date: ~D[2025-06-30], cash_account_id: ctx.source.id}
+           ]
+
+    assert Map.drop(guard, [:check, :detail]) == legacy_guard(legacy)
 
     assert {:error, {:refused, _guards}} =
              Lifecycle.merge_cash_account(agent(), ctx.source.id, ctx.target.id, %{

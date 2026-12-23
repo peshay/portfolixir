@@ -17,6 +17,7 @@ defmodule Portfolixir.Lifecycle.SecurityMergeLegacySplitTest do
   use Portfolixir.DataCase, async: false
 
   import ExUnit.CaptureLog
+  import Portfolixir.MergeWorlds, only: [legacy_guard: 1]
   import Portfolixir.StoredRows, only: [overwrite!: 2]
 
   alias Portfolixir.Actor
@@ -97,15 +98,15 @@ defmodule Portfolixir.Lifecycle.SecurityMergeLegacySplitTest do
     assert {:error, {:refused, guards}} =
              Lifecycle.preview_security_merge(ctx.source.id, ctx.target.id)
 
-    assert %{passed: false, detail: detail, splits: splits} =
-             Enum.find(guards, &(&1.code == :legacy_hashed_split))
-
-    assert detail =~ "##{legacy.id}"
-    refute detail =~ "PLANTED"
-    assert splits == [%{id: legacy.id, date: ~D[2025-03-01]}]
+    guard = Enum.find(guards, &(&1.code == :legacy_hashed_split))
+    assert guard.detail =~ "##{legacy.id}"
+    refute guard.detail =~ "PLANTED"
+    # The dialog's sentence is read over `legacy_guard/1`.
+    assert guard.splits == [%{id: legacy.id, date: ~D[2025-03-01]}]
+    assert Map.drop(guard, [:check, :detail]) == legacy_guard(legacy)
 
     # On the wire, errors.splits names it beside errors.guards.
-    assert MergeJSON.guard_facts(Enum.find(guards, &(&1.code == :legacy_hashed_split))) == %{
+    assert MergeJSON.guard_facts(guard) == %{
              splits: [%{id: legacy.id, date: "2025-03-01"}]
            }
 

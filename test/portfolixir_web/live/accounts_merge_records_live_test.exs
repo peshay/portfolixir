@@ -17,7 +17,6 @@ defmodule PortfolixirWeb.AccountsMergeRecordsLiveTest do
   alias Portfolixir.Lifecycle
   alias Portfolixir.Lifecycle.Delete
   alias Portfolixir.Portfolios
-  alias PortfolixirWeb.PortfolioAccounts.MergeRecords
 
   setup do
     {:ok, portfolio} =
@@ -189,50 +188,6 @@ defmodule PortfolixirWeb.AccountsMergeRecordsLiveTest do
     end
   end
 
-  # User story (#1159's flaw, on the collapse choice):
-  # As the operator reading back an agent's merge of two accounts that
-  # shared no booking,
-  # I want no "Wahl" line under it,
-  # so that the record does not say "gleiche Buchungen: als Duplikate
-  # entfernt" for a merge that had nothing to choose (DESIGN.md: absent
-  # when there was nothing to choose).
-  #
-  # Acceptance criteria:
-  # - A merge without key-equal pairs that was sent collapse_key_equal true
-  #   anyway reads no "Wahl" line.
-  # - A record stored before the fix, which holds the choice as sent with
-  #   nothing to choose, keeps what it holds and reads as it did: "gleiche
-  #   Buchungen: als Duplikate entfernt".
-  test "the choice line reads a choice only where the merge made one", ctx do
-    giro = cash!(ctx.portfolio, "Girokonto")
-    old = cash!(ctx.portfolio, "Tagesgeld (alt)")
-    deposit!(ctx.portfolio, old, "50.00", ~D[2026-03-02])
-    deposit!(ctx.portfolio, giro, "70.00", ~D[2026-03-03])
-    {:ok, preview} = Lifecycle.preview_cash_merge(old.id, giro.id)
-
-    {:ok, record, :applied} =
-      Lifecycle.merge_cash_account(Actor.api_token_rw("synthetic"), old.id, giro.id, %{
-        plan_digest: preview.plan_digest,
-        collapse_key_equal: true
-      })
-
-    {:ok, older} =
-      Lifecycle.record_merge(Actor.api_token_rw("synthetic"), %{
-        kind: :cash_account,
-        source_id: 900_000 + System.unique_integer([:positive]),
-        target_id: giro.id,
-        portfolio_id: ctx.portfolio.id,
-        source_snapshot: record.source_snapshot,
-        manifest: put_in(record.manifest, ["choices", "collapse_key_equal"], true),
-        plan_digest: record.plan_digest
-      })
-
-    {:ok, view, _html} = live(ctx.conn, "/portfolios?locale=de")
-
-    assert record_lines(view, record)["Wahl"] == nil
-    assert record_lines(view, older)["Wahl"] == "gleiche Buchungen: als Duplikate entfernt"
-  end
-
   # User story:
   # As the operator whose earlier merge target was merged on or deleted,
   # I want the row to say where the bookings live now, or that the target is
@@ -304,6 +259,9 @@ defmodule PortfolixirWeb.AccountsMergeRecordsLiveTest do
     {:ok, view, _html} = live(ctx.conn, "/portfolios?locale=de&merge=#{record.id}")
     section = view |> element("#merge-records") |> render() |> Floki.parse_fragment!()
 
+    # The hook scrolls to the entry and focuses it (test/browser/merge_dialogs_test.exs).
+    assert Floki.attribute(section, "phx-hook") == ["MergeFocus"]
+    assert Floki.attribute(section, "data-focus") == ["#{record.id}"]
     assert [_] = Floki.find(section, "details.section-disclosure[open]")
 
     assert [_] =
@@ -322,28 +280,6 @@ defmodule PortfolixirWeb.AccountsMergeRecordsLiveTest do
              section,
              ".merge-records-table tr[data-merge='#{later.id}'] details.merge-manifest[open]"
            ) == []
-  end
-
-  # User story:
-  # As the operator on an instance where nothing was merged yet,
-  # I want the section to say in one sentence where a merge starts,
-  # so that the list's absence is not read as a missing feature (pick G2-A ⑦).
-  #
-  # Acceptance criteria:
-  # - One .empty-state sentence naming "Zusammenführen in…" in the row
-  #   menus; no list, no disclosure and no action.
-  test "an empty list names where a merge starts and offers nothing", %{conn: conn} = ctx do
-    cash!(ctx.portfolio, "Girokonto")
-    {:ok, view, _html} = live(conn, "/portfolios?locale=de")
-
-    section = view |> element("#merge-records") |> render() |> Floki.parse_fragment!()
-
-    assert squish(Floki.find(section, ".empty-state")) ==
-             "Noch keine Zusammenführung — „Zusammenführen in…“ steht im Zeilenmenü jedes Kontos, Depots und Wertpapiers."
-
-    assert Floki.find(section, "details") == []
-    assert Floki.find(section, "table") == []
-    assert Floki.find(section, "button") == []
   end
 
   # User story:
@@ -379,181 +315,9 @@ defmodule PortfolixirWeb.AccountsMergeRecordsLiveTest do
     assert [_] = Floki.find(row, "details.merge-manifest")
   end
 
-  # User story:
-  # As the maintainer adding a merge writer or a manifest key,
-  # I want a test that fails when a key the writers emit has no fixed label,
-  # so that a raw key never reaches the operator's screen (the board's
-  # first finding, Sprint 17 V1).
-  #
-  # Acceptance criteria:
-  # - Every key path of manifest_summary that the three merge writers emit
-  #   (cash account, depot, security with an adopted ISIN) is a labelled
-  #   path of the list, and each line it feeds has a German label.
-  # - Every reason a writer gives a removed booking is labelled.
-  test "every manifest key the three writers emit has a fixed label", ctx do
-    giro = cash!(ctx.portfolio, "Girokonto")
-    old = cash!(ctx.portfolio, "Tagesgeld")
-    deposit!(ctx.portfolio, old, "10.00", ~D[2026-01-05])
-    cash_record = merge_cash!(Actor.owner_ui(), old, giro)
-
-    depot_1 = depot!(ctx.portfolio, "Depot 1", giro)
-    depot_2 = depot!(ctx.portfolio, "Depot 2", giro)
-    depot_record = merge_depot!(Actor.owner_ui(), depot_2, depot_1)
-
-    target = security!("Alder Creek Timber Fund", "XS0000000017")
-    source = security!("Alder Creek Timber Fund Class B", "XS0000000025")
-    security_record = merge_security!(Actor.owner_ui(), source, target, "adopt_source_isin")
-
-    labelled = MergeRecords.labelled_paths()
-
-    emitted =
-      for record <- [cash_record, depot_record, security_record],
-          path <- record.manifest |> Lifecycle.manifest_summary() |> leaf_paths(),
-          uniq: true,
-          do: path
-
-    assert emitted -- labelled == []
-    assert ["identifier_aliases", "created", "former_isin"] in emitted
-
-    Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn ->
-      for path <- labelled do
-        label = MergeRecords.line_label(MergeRecords.line_of(path))
-        assert is_binary(label) and label != ""
-      end
-
-      assert MergeRecords.line_label(:bookings) == "Buchungen"
-      assert MergeRecords.line_label(:check) == "Prüfung"
-    end)
-
-    reasons =
-      for file <- ~w(cash_merge depot_merge security_merge),
-          [_, reason] <-
-            Regex.scan(
-              ~r/reason: :(\w+),\s+superseded_by:/,
-              File.read!("lib/portfolixir/lifecycle/#{file}.ex")
-            ),
-          uniq: true,
-          do: reason
-
-    assert Enum.sort(reasons) ==
-             ~w(collapsed_duplicate collapsed_split folded_anchor internal_transfer)
-
-    for reason <- reasons do
-      assert ["transactions", "deleted_by_reason", reason] in labelled
-    end
-  end
-
-  # User story:
-  # As the operator of an instance with more merges than the list shows,
-  # I want the summary to say it shows the newest only,
-  # so that a list cut at the API's page is not read as complete (UX-DR26).
-  #
-  # Acceptance criteria:
-  # - When more records exist than are shown, the summary reads
-  #   "die neuesten N · zuletzt <date>" instead of "N Einträge".
-  test "a list cut at its page says it shows the newest only" do
-    record = %{
-      id: 7,
-      kind: :cash_account,
-      date: ~D[2026-09-30],
-      source_name: "Tagesgeld",
-      target: {:live, %{name: "Girokonto", href: "#account-row-cash-1"}},
-      actor: :operator,
-      summary: %{"transactions" => %{"moved" => 3, "deleted" => 0, "deleted_by_reason" => %{}}}
-    }
-
-    html =
-      Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn ->
-        render_component(&MergeRecords.section/1, records: [record], more?: true)
-      end)
-
-    summary = html |> Floki.parse_fragment!() |> Floki.find("[data-role='merge-records-summary']")
-    assert squish(summary) == "die neuesten 1 · zuletzt 30.09.2026"
-    refute html =~ "merge-records-focus-missing"
-
-    # A link naming a merge past the cut (a survivor's date, closing act γ):
-    # the section opens and says the merge is not among those listed,
-    # instead of opening nothing without a word.
-    past =
-      Gettext.with_locale(PortfolixirWeb.Gettext, "de", fn ->
-        render_component(&MergeRecords.section/1, records: [record], more?: true, focus: 3)
-      end)
-      |> Floki.parse_fragment!()
-
-    assert [_] = Floki.find(past, "details.section-disclosure[open]")
-
-    assert squish(Floki.find(past, "[data-role='merge-records-focus-missing']")) ==
-             "Die Zusammenführung, die der Link nennt, steht nicht unter den neuesten 1."
-
-    # A complete list: an id it does not carry names no merge, so nothing
-    # is said, as before.
-    whole = render_component(&MergeRecords.section/1, records: [record], focus: 3)
-    refute whole =~ "merge-records-focus-missing"
-  end
-
-  # Acceptance criteria (closing act γ D8):
-  # - The section and each entry clear the sticky top bar when a link
-  #   scrolls to them (scroll-margin-top), and the entry a link opened is
-  #   scrolled to the top by the MergeFocus hook and its visible result
-  #   summary focused, once per opened id.
-  test "the opened entry clears the top bar and is brought into view", ctx do
-    giro = cash!(ctx.portfolio, "Girokonto")
-    record = merge_cash!(Actor.owner_ui(), cash!(ctx.portfolio, "Tagesgeld"), giro)
-
-    {:ok, view, _html} = live(ctx.conn, "/portfolios?merge=#{record.id}")
-
-    assert has_element?(
-             view,
-             "#merge-records[phx-hook='MergeFocus'][data-focus='#{record.id}']"
-           )
-
-    css = File.read!("priv/static/app.css")
-    assert css =~ ~r/#merge-records,\s*\.merge-records \[data-merge\]\s*\{[^}]*scroll-margin-top/
-
-    hook =
-      "lib/portfolixir_web/layout_view.ex"
-      |> File.read!()
-      |> String.split("Hooks.MergeFocus")
-      |> Enum.at(1)
-      |> String.split("Hooks.")
-      |> hd()
-
-    assert hook =~ "details.merge-manifest[open] > summary"
-    assert hook =~ "offsetParent !== null"
-    assert hook =~ ~s[scrollIntoView({ block: "start" })]
-    assert hook =~ "focus({ preventScroll: true })"
-  end
-
   # -- helpers ---------------------------------------------------------------------
 
-  defp leaf_paths(map, prefix \\ []) when is_map(map) do
-    if map == %{} do
-      [prefix]
-    else
-      Enum.flat_map(map, fn
-        {key, value} when is_map(value) -> leaf_paths(value, prefix ++ [key])
-        {key, _value} -> [prefix ++ [key]]
-      end)
-    end
-  end
-
   defp squish(nodes), do: nodes |> Floki.text() |> String.split() |> Enum.join(" ")
-
-  # A merge record's disclosure lines, label to value.
-  defp record_lines(view, record) do
-    counts =
-      view
-      |> element("#merge-records tr[data-merge='#{record.id}'] .merge-manifest__counts")
-      |> render()
-      |> Floki.parse_fragment!()
-
-    Map.new(
-      Enum.zip(
-        counts |> Floki.find("dt") |> Enum.map(&squish/1),
-        counts |> Floki.find("dd") |> Enum.map(&squish/1)
-      )
-    )
-  end
 
   defp merge_cash!(actor, source, target) do
     {:ok, preview} = Lifecycle.preview_cash_merge(source.id, target.id)
