@@ -9,6 +9,8 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
   # ADR-0051's contribution read (Wealth's table) to the last digit.
   use Portfolixir.DataCase, async: true
 
+  import Portfolixir.Assertions, only: [assert_decimal: 2, digits: 1]
+
   import Portfolixir.WorldFixtures,
     only: [
       add_depot: 2,
@@ -18,14 +20,14 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
       deposit!: 3,
       deposit!: 4,
       put_quotes!: 2,
-      sell!: 3
+      put_rate!: 3,
+      sell!: 3,
+      split!: 3,
+      view_over!: 2
     ]
 
   alias Portfolixir.Actor
-  alias Portfolixir.Buckets
   alias Portfolixir.Catalog
-  alias Portfolixir.Fx
-  alias Portfolixir.Ledger.Splits
   alias Portfolixir.Portfolios.Performance.Contribution
   alias Portfolixir.Portfolios.Performance.Movers
   alias Portfolixir.Portfolios.Performance.SaleHindsight
@@ -35,13 +37,6 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
   # payload; T2 walks the API's answer with it, this file the read's.
   @forbidden ~w(signal recommend rating score action alert verdict advice)
 
-  defp d(value), do: Decimal.new(value)
-
-  defp assert_decimal(actual, expected) do
-    assert %Decimal{} = actual
-    assert Decimal.equal?(actual, d(expected)), "expected #{expected}, got #{inspect(actual)}"
-  end
-
   defp security!(attrs) do
     {:ok, security} =
       Catalog.create_security(
@@ -50,41 +45,6 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
       )
 
     security
-  end
-
-  defp rate!(currency, date, rate) do
-    {:ok, 1} =
-      Fx.upsert_many([
-        %{
-          base_currency: "EUR",
-          quote_currency: currency,
-          date: date,
-          rate: rate,
-          source: "manual"
-        }
-      ])
-  end
-
-  defp view!(depots, cash_accounts) do
-    {:ok, bucket} =
-      Buckets.create_bucket(Actor.owner_ui(), %{
-        name: "Movers #{System.unique_integer([:positive])}"
-      })
-
-    for depot <- depots,
-        do: :ok = Buckets.set_depot_default_buckets(Actor.owner_ui(), depot, [bucket.id])
-
-    for cash <- cash_accounts,
-        do: :ok = Buckets.set_cash_account_buckets(Actor.owner_ui(), cash, [bucket.id])
-
-    {:ok, view} =
-      Buckets.create_view(Actor.owner_ui(), %{
-        name: "Movers #{System.unique_integer([:positive])}",
-        include_all: false
-      })
-
-    :ok = Buckets.set_view_buckets(Actor.owner_ui(), view, [bucket.id], [])
-    view
   end
 
   defp names(entries), do: Enum.map(entries, & &1.security.name)
@@ -114,37 +74,39 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
   #   single start day.
   # - Every window ends on the as-of day; an unknown window is refused.
   test "each window's start day" do
-    # A Monday's week starts from the Sunday before it, so from Friday's
-    # close for a share; the Sunday of the same week starts from that Sunday.
-    assert Movers.start_on("week", ~D[2026-11-16]) == ~D[2026-11-15]
-    assert Movers.start_on("week", ~D[2026-11-18]) == ~D[2026-11-15]
-    assert Movers.start_on("week", ~D[2026-11-22]) == ~D[2026-11-15]
-
-    # A month's first day starts from the previous month's last, leap day
-    # included.
-    assert Movers.start_on("month", ~D[2026-11-01]) == ~D[2026-10-31]
-    assert Movers.start_on("month", ~D[2026-03-01]) == ~D[2026-02-28]
-    assert Movers.start_on("month", ~D[2024-03-01]) == ~D[2024-02-29]
-
-    # A quarter's first day starts from the previous quarter's last.
-    assert Movers.start_on("quarter", ~D[2026-04-01]) == ~D[2026-03-31]
-    assert Movers.start_on("quarter", ~D[2026-11-19]) == ~D[2026-09-30]
-    assert Movers.start_on("quarter", ~D[2026-01-01]) == ~D[2025-12-31]
-
-    # 1 January: the year to date, the month and the quarter all start from
-    # 31 December.
-    assert Movers.start_on("ytd", ~D[2026-01-01]) == ~D[2025-12-31]
-    assert Movers.start_on("ytd", ~D[2026-11-19]) == ~D[2025-12-31]
-    assert Movers.start_on("month", ~D[2026-01-01]) == ~D[2025-12-31]
-
-    # 29 February maps to 28 February a year back.
-    assert Movers.start_on("1y", ~D[2028-02-29]) == ~D[2027-02-28]
-    assert Movers.start_on("1y", ~D[2024-02-29]) == ~D[2023-02-28]
-    assert Movers.start_on("1y", ~D[2026-11-19]) == ~D[2025-11-19]
-
-    # "Tag" has no single start day: it is per security (price) and one day
-    # D (money).
-    assert Movers.start_on("day", ~D[2026-11-19]) == nil
+    for {window, as_of, start_on} <- [
+          # A Monday's week starts from the Sunday before it, so from Friday's
+          # close for a share; the Sunday of the same week from that Sunday.
+          {"week", ~D[2026-11-16], ~D[2026-11-15]},
+          {"week", ~D[2026-11-18], ~D[2026-11-15]},
+          {"week", ~D[2026-11-22], ~D[2026-11-15]},
+          # A month's first day starts from the previous month's last, the leap
+          # day included.
+          {"month", ~D[2026-11-01], ~D[2026-10-31]},
+          {"month", ~D[2026-03-01], ~D[2026-02-28]},
+          {"month", ~D[2024-03-01], ~D[2024-02-29]},
+          {"month", ~D[2024-02-29], ~D[2024-01-31]},
+          # A quarter's first day starts from the previous quarter's last.
+          {"quarter", ~D[2026-04-01], ~D[2026-03-31]},
+          {"quarter", ~D[2026-11-19], ~D[2026-09-30]},
+          {"quarter", ~D[2024-02-29], ~D[2023-12-31]},
+          # On 1 January the quarter, the month and the year to date all start
+          # from 31 December.
+          {"quarter", ~D[2026-01-01], ~D[2025-12-31]},
+          {"month", ~D[2026-01-01], ~D[2025-12-31]},
+          {"ytd", ~D[2026-01-01], ~D[2025-12-31]},
+          {"ytd", ~D[2026-11-19], ~D[2025-12-31]},
+          {"ytd", ~D[2024-02-29], ~D[2023-12-31]},
+          # 29 February maps to 28 February a year back.
+          {"1y", ~D[2028-02-29], ~D[2027-02-28]},
+          {"1y", ~D[2024-02-29], ~D[2023-02-28]},
+          {"1y", ~D[2026-11-19], ~D[2025-11-19]},
+          # "Tag" has no single start day: it is per security (price) and one
+          # day D (money).
+          {"day", ~D[2026-11-19], nil}
+        ] do
+      assert {window, as_of, Movers.start_on(window, as_of)} == {window, as_of, start_on}
+    end
 
     assert Movers.windows() == ~w(day week month quarter ytd 1y)
     assert {:error, :invalid_window} = Movers.read(nil, "2y", today: ~D[2026-11-19])
@@ -178,9 +140,9 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
       )
 
     harbor = security!(%{name: "Harbor Freight Inc", currency_code: "USD", ticker_symbol: "HBF"})
-    rate!("USD", ~D[2026-10-01], "1.17")
-    rate!("USD", ~D[2026-11-06], "1.1612")
-    rate!("USD", ~D[2026-11-12], "1.1587")
+    put_rate!("USD", ~D[2026-10-01], "1.17")
+    put_rate!("USD", ~D[2026-11-06], "1.1612")
+    put_rate!("USD", ~D[2026-11-12], "1.1587")
     deposit!(world, "5000", ~D[2026-10-01], currency: "USD")
     buy!(world, harbor, quantity: "10", price: "110", date: ~D[2026-10-01], currency: "USD")
     put_quotes!(harbor, [{~D[2026-11-06], "120.40"}, {~D[2026-11-12], "126.10"}])
@@ -236,7 +198,7 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
   # - On a Monday before the Monday closes, the week has moved nothing yet.
   test "day is per security on the price side and the last close day on the money side" do
     world = base_world(name: "Tag World", cash_name: "Tag Cash", depot_name: "Tag Depot")
-    view = view!([world.depot], [world.cash])
+    view = view_over!([world.depot], [world.cash])
     share = security!(%{name: "Linden Works AG", asset_class: "equity"})
     coin = security!(%{name: "Kestrel Coin", asset_class: "crypto"})
 
@@ -348,7 +310,7 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
   test "a split, a round trip and the scope: both rankings, Wealth's figures" do
     world = base_world(name: "Week World", cash_name: "Week Cash", depot_name: "Week Depot")
     outside = add_depot(world.portfolio, cash_name: "Outside Cash", depot_name: "Outside Depot")
-    view = view!([world.depot], [world.cash])
+    view = view_over!([world.depot], [world.cash])
 
     alder = security!(%{name: "Alder Split SE", asset_class: "equity"})
     birch = security!(%{name: "Birch Trade NV", asset_class: "equity"})
@@ -365,13 +327,7 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
     put_quotes!(cedar, [{~D[2026-11-06], "25"}, {~D[2026-11-12], "24"}])
     put_quotes!(birch, [{~D[2026-11-06], "39"}, {~D[2026-11-10], "42"}, {~D[2026-11-12], "45"}])
 
-    {:ok, _splits} =
-      Splits.book_split(Actor.owner_ui(), %{
-        security_id: alder.id,
-        date: ~D[2026-11-10],
-        ratio_numerator: 2,
-        ratio_denominator: 1
-      })
+    split!(alder, ~D[2026-11-10], {2, 1})
 
     # Bought and sold inside the week: 3 at 40 with 1.50 fees, 3 at 44.
     buy!(world, birch, quantity: "3", price: "40", fees: "1.50", date: ~D[2026-11-09])
@@ -469,6 +425,84 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
     assert names(everything.contribution.lowest) == ["Cedar Hold PLC", "Dune Late AG"]
   end
 
+  # User story (FR-59, ADR-0061 §3 and §6 item 7, as corrected in Sprint 30's
+  # closing act, money lens, finding 2):
+  # As the operator holding a dollar, a pence and a euro fund,
+  # I want each week's return and contribution in EUR to the last digit, and
+  # the basis to say at which day's rate each side converts,
+  # so that a rise in the fund's currency that is a loss in mine reads as both.
+  #
+  # Acceptance criteria:
+  # - The price side converts each close at the close's own date's rate, the
+  #   money side values each day at that day's rate. The two sides read one
+  #   sign for a position held over the whole window without flows only when
+  #   each close is dated on the day it stands for, or no rate is stored after
+  #   it up to that day.
+  #
+  # Every figure was recomputed in Python's `decimal` at 34 digits, half-up, by
+  # a script of the money lens's own, never copied from the read.
+  test "USD, GBX and EUR over a week: each side at its own day's rate" do
+    world = base_world(name: "FX World", cash_name: "FX Cash", depot_name: "FX Depot")
+    view = view_over!([world.depot], [world.cash])
+
+    for {currency, date, rate} <- [
+          {"USD", ~D[2026-10-01], "1.05"},
+          {"USD", ~D[2026-11-06], "1.07"},
+          {"USD", ~D[2026-11-12], "1.13"},
+          {"GBP", ~D[2026-10-01], "0.84"},
+          {"GBP", ~D[2026-11-06], "0.85"},
+          {"GBP", ~D[2026-11-12], "0.86"}
+        ],
+        do: put_rate!(currency, date, rate)
+
+    # The last fund's latest close is Monday's: its return converts it at
+    # Monday's rate (still 1.07), (100.5 x 1.07) / (100 x 1.07) - 1, its value
+    # on Thursday at Thursday's, 100.5 / 1.13 - 100 / 1.07.
+    for {name, currency, quantity, {first, close_on, last}} <- [
+          {"Uniform USD", "USD", "3", {"123", ~D[2026-11-12], "135.3"}},
+          {"Golf GBX", "GBX", "7", {"5000", ~D[2026-11-12], "5210"}},
+          {"Echo EUR", "EUR", "2", {"50", ~D[2026-11-12], "49"}},
+          {"Sign USD", "USD", "1", {"100", ~D[2026-11-09], "100.5"}}
+        ] do
+      security = security!(%{name: name, currency_code: currency})
+      deliver_untraded!(world, security, quantity, date: ~D[2026-10-01])
+      put_quotes!(security, [{~D[2026-11-06], first}, {close_on, last}])
+    end
+
+    read = read!(view.id, "week", today: ~D[2026-11-12])
+
+    assert Enum.map(read.price_return.highest, &{&1.security.name, digits(&1.return)}) == [
+             {"Uniform USD", "0.041592920353982300884955752212389"},
+             {"Golf GBX", "0.02988372093023255813953488372093"}
+           ]
+
+    assert Enum.map(read.price_return.lowest, &{&1.security.name, digits(&1.return)}) == [
+             {"Echo EUR", "-0.02"},
+             {"Sign USD", "0.005"}
+           ]
+
+    money = &{&1.security.name, digits(&1.contribution)}
+
+    assert Enum.map(read.contribution.highest, money) == [
+             {"Uniform USD", "14.3437267388967000248118435199735"},
+             {"Golf GBX", "12.3050615595075239398084815321475"}
+           ]
+
+    assert Enum.map(read.contribution.lowest, money) == [
+             {"Sign USD", "-4.51989082788851211645025225374245"},
+             {"Echo EUR", "-2"}
+           ]
+
+    [uniform, golf] = read.contribution.highest
+    [sign, _echo] = read.contribution.lowest
+    assert digits(uniform.start_value) == "344.8598130841121495327102803738318"
+    assert digits(golf.end_value) == "424.0697674418604651162790697674417"
+    assert {sign.held_at_start, sign.held_at_end, digits(sign.net_flows)} == {true, true, "0"}
+
+    assert read.contribution.computation_basis.figure =~
+             "each day's value converts at that day's stored EUR-hub rate"
+  end
+
   # -- §4: the halves, never sharing a name ---------------------------------------
 
   # Eleven funds of one unit each, bought at 100 and closing 100 on the
@@ -478,7 +512,7 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
 
   defp halves_world(moves) do
     world = base_world(name: "Halves World", cash_name: "Halves Cash", depot_name: "Halves Depot")
-    view = view!([world.depot], [world.cash])
+    view = view_over!([world.depot], [world.cash])
     deposit!(world, "5000", ~D[2026-11-01])
 
     for {move, index} <- Enum.with_index(moves) do
@@ -491,10 +525,7 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
     view
   end
 
-  # Each figure normalized, so a money amount stored at 18 decimals reads as
-  # the number it is; equality is checked digit for digit all the same.
-  defp figures(entries, key),
-    do: Enum.map(entries, &(&1 |> Map.fetch!(key) |> Decimal.normalize() |> Decimal.to_string()))
+  defp figures(entries, key), do: Enum.map(entries, &digits(Map.fetch!(&1, key)))
 
   # User story (FR-59, ADR-0061 §4 and §6.2; board 04's states):
   # As the operator reading the highest and the lowest of a window,
@@ -505,13 +536,14 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
   # Acceptance criteria:
   # - With n answered entries and a limit k, highest takes min(k, ceil(n/2))
   #   of the largest, descending, and lowest min(k, floor(n/2)) of the rest,
-  #   ascending: n = 11 and k = 5 read 5 and 5; k = 50 reads 6 and 5; n = 6
-  #   reads 3 and 3; n = 1 reads 1 and 0; n = 0 reads none.
+  #   ascending: n = 11 and k = 5 read 5 and 5; k = 50 reads 6 and 5; n = 10
+  #   reads 5 and 5; n = 0 reads none. n = 1, one highest and no lowest, is
+  #   read below, where only one security has a figure.
   # - The money side's fund that ends where it started contributes exactly
-  #   0 and is counted, not ranked (board 04 ②), so there n is 10 and 5,
-  #   where the price side ranks its return of 0.
+  #   0 and is counted, not ranked (board 04 ②), so there n is 10, where the
+  #   price side ranks its return of 0.
   # - The limit is 1 to 50, default 5.
-  test "the halves never share a name: n = 11, 6, 1 and 0" do
+  test "the halves never share a name: n = 11, 10 and 0" do
     view = halves_world(@moves)
     today = ~D[2026-11-12]
 
@@ -539,7 +571,7 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
     end
 
     # An empty view: n = 0 on both sides, never a list of zeros.
-    empty = read!(view!([], []).id, "week", today: today)
+    empty = read!(view_over!([], []).id, "week", today: today)
     assert empty.price_return.answered == 0
     assert {empty.price_return.highest, empty.price_return.lowest} == {[], []}
     assert {empty.contribution.highest, empty.contribution.lowest} == {[], []}
@@ -549,29 +581,6 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
     assert {:error, :invalid_limit} = Movers.read(view.id, "week", today: today, limit: 51)
     assert {:error, :invalid_limit} = Movers.read(view.id, "week", today: today, limit: "5")
     assert {:error, :view_not_found} = Movers.read(9_999_999, "week", today: today)
-  end
-
-  test "six held read three and three" do
-    today = ~D[2026-11-12]
-    six = halves_world(Enum.take(@moves, 6))
-    read = read!(six.id, "week", today: today)
-    assert figures(read.price_return.highest, :return) == ~w(0.12 0.07 0.05)
-    assert figures(read.price_return.lowest, :return) == ~w(-0.08 -0.03 0)
-    # The fund at 0 is counted on the money side (board 04 ②): five
-    # answered, three over two.
-    assert figures(read.contribution.highest, :contribution) == ~w(12 7 5)
-    assert figures(read.contribution.lowest, :contribution) == ~w(-8 -3)
-    assert read.contribution.unanswered.zero_contribution == 1
-  end
-
-  test "one held security reads one highest and no lowest" do
-    today = ~D[2026-11-12]
-    one = halves_world([7])
-    read = read!(one.id, "week", today: today)
-    assert figures(read.price_return.highest, :return) == ~w(0.07)
-    assert read.price_return.lowest == []
-    assert figures(read.contribution.highest, :contribution) == ~w(7)
-    assert read.contribution.lowest == []
   end
 
   # -- §4: ties by ADR-0058 G1's full order ------------------------------------------
@@ -595,8 +604,8 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
   # too.
   test "ties follow the full order on every key" do
     world = base_world(name: "Tie World", cash_name: "Tie Cash", depot_name: "Tie Depot")
-    view = view!([world.depot], [world.cash])
-    rate!("USD", ~D[2026-11-01], "1")
+    view = view_over!([world.depot], [world.cash])
+    put_rate!("USD", ~D[2026-11-01], "1")
 
     # Created out of order, so neither creation nor id order is the answer.
     specs = [
@@ -659,7 +668,7 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
   test "twins stand in one half, never one in each" do
     today = ~D[2026-11-12]
     world = base_world(name: "Twin World", cash_name: "Twin Cash", depot_name: "Twin Depot")
-    view = view!([world.depot], [world.cash])
+    view = view_over!([world.depot], [world.cash])
 
     twin = fn close ->
       security = security!(%{name: "Zeta Twin"})
@@ -697,40 +706,6 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
     assert names(four.contribution.lowest) == ["Omega Fund"]
   end
 
-  # User story (the Overview's polish list #1358, decided: keep ADR-0061
-  # §4's rule; Sprint 31 D3):
-  # As the operator whose fund had no price for days of the window,
-  # I want its contribution ranked with the mark that it counted zero on
-  # those days,
-  # so that a gain made of days at zero is shown as what it is — the mark
-  # is the answer, not a removal.
-  #
-  # Acceptance criteria:
-  # - A fund delivered before the window and first priced in it ranks in
-  #   the highest half of the contribution with its unvalued days and its
-  #   reason; it is not counted apart.
-  test "a gain on days at zero ranks, marked by its unvalued days" do
-    today = ~D[2026-11-12]
-    world = base_world(name: "Mark World", cash_name: "Mark Cash", depot_name: "Mark Depot")
-    view = view!([world.depot], [world.cash])
-
-    late = security!(%{name: "Late Price Fund"})
-    steady = security!(%{name: "Steady Fund"})
-
-    for security <- [late, steady],
-        do: deliver_untraded!(world, security, "1", date: ~D[2026-11-02])
-
-    put_quotes!(late, [{~D[2026-11-11], "40"}, {~D[2026-11-12], "41"}])
-    put_quotes!(steady, [{~D[2026-11-06], "10"}, {~D[2026-11-12], "11"}])
-
-    money = read!(view.id, "week", today: today).contribution
-    assert names(money.highest) == ["Late Price Fund"]
-    assert figures(money.highest, :contribution) == ~w(41)
-    assert hd(money.highest).unvalued_days > 0
-    assert hd(money.highest).unvalued_reason == :no_price
-    assert money.unanswered.no_valuation == 0
-  end
-
   # User story (the Overview's polish list #1358, decided: bound P by the
   # same 7 days; ADR-0061's amendment of 2026-11-21; Sprint 31 D3):
   # As the operator reading „Tag“,
@@ -746,7 +721,7 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
   test "„Tag“'s previous close is no older than 7 days before the latest" do
     today = ~D[2026-11-12]
     world = base_world(name: "Day World", cash_name: "Day Cash", depot_name: "Day Depot")
-    view = view!([world.depot], [world.cash])
+    view = view_over!([world.depot], [world.cash])
 
     week_old = security!(%{name: "Week Old Fund"})
     too_old = security!(%{name: "Too Old Fund"})
@@ -777,16 +752,20 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
   # - Price: no_close_at_start, no_close_at_end and no_fx_rate are counted,
   #   and for day also one_close_only; include_unanswered lists them in the
   #   tie order with the reason.
+  # - Price: a single answer is one highest and no lowest.
   # - Money: a position valued on no day of the window is counted
-  #   no_valuation, not ranked; one with some unvalued days stays ranked with
-  #   its unvalued_days in its row.
+  #   no_valuation, not ranked, also one sold on the window's first day, whose
+  #   proceeds would otherwise read as a contribution.
+  # - Money: a position with some unvalued days stays ranked, a gain made of
+  #   days at zero marked by its unvalued_days and its reason (the Overview's
+  #   polish list #1358, decided: the mark is the answer, not a removal).
   # - Money: a position whose contribution is exactly 0 stands in neither
   #   half and is counted zero_contribution (board 04 ②; ADR-0061's
   #   amendment of 2026-11-19, third precision; Sprint 30 closing act,
   #   design critic, finding 4).
   test "the unanswered are counted by reason, never ranked as a zero" do
     world = base_world(name: "Gap World", cash_name: "Gap Cash", depot_name: "Gap Depot")
-    view = view!([world.depot], [world.cash])
+    view = view_over!([world.depot], [world.cash])
 
     steady = security!(%{name: "Steady Fund"})
     fresh = security!(%{name: "Fresh Listing"})
@@ -794,9 +773,12 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
     stale = security!(%{name: "Stale Quote"})
     franc = security!(%{name: "Franc Fund", currency_code: "CHF"})
     unquoted = security!(%{name: "Unquoted Trust"})
+    gone = security!(%{name: "Gone Fund"})
 
-    for security <- [steady, fresh, single, stale, franc, unquoted],
+    for security <- [steady, fresh, single, stale, franc, unquoted, gone],
         do: deliver_untraded!(world, security, "1", date: ~D[2026-11-02])
+
+    sell!(world, gone, quantity: "1", price: "25", date: ~D[2026-11-09])
 
     put_quotes!(steady, [{~D[2026-11-06], "10"}, {~D[2026-11-12], "11"}])
     put_quotes!(fresh, [{~D[2026-11-10], "20"}, {~D[2026-11-12], "21"}])
@@ -807,10 +789,12 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
     today = ~D[2026-11-12]
     week = read!(view.id, "week", today: today, include_unanswered: true)
 
-    # Only Steady has both closes in EUR: 11 / 10 - 1 = 0.1.
+    # Only Steady has both closes in EUR: 11 / 10 - 1 = 0.1. Gone is not held
+    # at the week's end, so the price side does not ask for it.
     price = week.price_return
     assert price.answered == 1
     assert names(price.highest) == ["Steady Fund"]
+    assert price.lowest == []
     assert_decimal(hd(price.highest).return, "0.1")
 
     assert price.unanswered == %{no_close_at_start: 3, no_close_at_end: 1, no_fx_rate: 1}
@@ -825,8 +809,8 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
 
     # Money over 9 to 12 November: Fresh 0 -> 21 (unvalued on the 8th, the
     # baseline, and the 9th), Single 0 -> 5 (unvalued 8th to 11th), Steady
-    # 10 -> 11, Stale 8 -> 8. Franc has no rate path and Unquoted no price on
-    # any day: no_valuation. The baseline counts since ADR-0051's amendment
+    # 10 -> 11, Stale 8 -> 8. Franc has no rate path, Unquoted and Gone no
+    # price on any day: no_valuation. The baseline counts since ADR-0051's amendment
     # of 2026-11-19 (#1472). Stale's 0 is a figure no half shows (board 04
     # ②): counted zero_contribution, so three answered split two over one.
     money = week.contribution
@@ -841,10 +825,11 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
 
     assert entry(money.highest, fresh).unvalued_reason == :no_price
     assert entry(money.lowest, steady).unvalued_days == 0
-    assert money.unanswered == %{no_valuation: 2, zero_contribution: 1}
+    assert money.unanswered == %{no_valuation: 3, zero_contribution: 1}
 
     assert Enum.map(money.unanswered_entries, &{&1.security.name, &1.reason}) == [
              {"Franc Fund", "no_valuation"},
+             {"Gone Fund", "no_valuation"},
              {"Stale Quote", "zero_contribution"},
              {"Unquoted Trust", "no_valuation"}
            ]
@@ -874,18 +859,17 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
   # -- 29 February, the year and the month ---------------------------------------------
 
   # User story (FR-59, ADR-0061 §3):
-  # As the operator on a leap day,
-  # I want the year to start from 28 February a year back and the year to
-  # date and the month from their last days,
-  # so that no window starts on a day that does not exist.
+  # As the operator reading a window on a leap day,
+  # I want both rankings to start from that window's own start day,
+  # so that the year's figure is never the quarter's.
   #
   # Acceptance criteria:
-  # - On 29 February 2024: 1y from 28 February 2023, ytd and quarter from 31
-  #   December 2023 (Friday's close standing for the Sunday), month from 31
-  #   January 2024; each price return and contribution exact.
-  test "29 February: the year, the year to date, the quarter and the month" do
+  # - Read on 29 February 2024, each calendar window's price return starts from
+  #   the close that stands for its start day, a Friday's for a Sunday, and
+  #   its contribution from the day after; each figure exact.
+  test "each window's two rankings start from its start day, read on 29 February" do
     world = base_world(name: "Leap World", cash_name: "Leap Cash", depot_name: "Leap Depot")
-    view = view!([world.depot], [world.cash])
+    view = view_over!([world.depot], [world.cash])
     leap = security!(%{name: "Leap Fund"})
     deposit!(world, "500", ~D[2023-01-10])
     buy!(world, leap, quantity: "2", price: "75", date: ~D[2023-01-10])
@@ -894,37 +878,30 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
       {~D[2023-02-28], "80"},
       {~D[2023-12-29], "88"},
       {~D[2024-01-31], "90"},
+      {~D[2024-02-23], "91"},
       {~D[2024-02-29], "92"}
     ])
 
-    today = ~D[2024-02-29]
+    # 92 over the start's close, less 1, at 34 digits; two units' difference.
+    for {window, start_on, closed_on, return, contribution} <- [
+          {"1y", ~D[2023-02-28], ~D[2023-02-28], "0.15", "24"},
+          {"ytd", ~D[2023-12-31], ~D[2023-12-29], "0.045454545454545454545454545454545", "8"},
+          {"quarter", ~D[2023-12-31], ~D[2023-12-29], "0.045454545454545454545454545454545", "8"},
+          {"month", ~D[2024-01-31], ~D[2024-01-31], "0.022222222222222222222222222222222", "4"},
+          {"week", ~D[2024-02-25], ~D[2024-02-23], "0.010989010989010989010989010989011", "2"}
+        ] do
+      read = read!(view.id, window, today: ~D[2024-02-29])
+      assert {window, read.start_on} == {window, start_on}
 
-    # 92 / 80 - 1 = 0.15; 2 x (92 - 80) = 24.
-    year = read!(view.id, "1y", today: today)
-    assert year.start_on == ~D[2023-02-28]
-    assert_decimal(hd(year.price_return.highest).return, "0.15")
-    assert {year.contribution.from, year.contribution.to} == {~D[2023-03-01], today}
-    assert_decimal(hd(year.contribution.highest).contribution, "24")
+      assert [price] = read.price_return.highest, window
+      assert {window, price.start.date, digits(price.return)} == {window, closed_on, return}
 
-    # 92 / 88 - 1 = 1/22 at 34 digits; 2 x (92 - 88) = 8.
-    for window <- ["ytd", "quarter"] do
-      read = read!(view.id, window, today: today)
-      assert read.start_on == ~D[2023-12-31]
-      [row] = read.price_return.highest
-      assert row.start.date == ~D[2023-12-29]
-      assert Decimal.to_string(row.return) == "0.045454545454545454545454545454545"
-      assert {read.contribution.from, read.contribution.to} == {~D[2024-01-01], today}
-      assert_decimal(hd(read.contribution.highest).contribution, "8")
+      assert {window, read.contribution.from, read.contribution.to} ==
+               {window, Date.add(start_on, 1), ~D[2024-02-29]}
+
+      assert [money] = read.contribution.highest, window
+      assert {window, digits(money.contribution)} == {window, contribution}
     end
-
-    # 92 / 90 - 1 = 1/45 at 34 digits; 2 x (92 - 90) = 4.
-    month = read!(view.id, "month", today: today)
-    assert month.start_on == ~D[2024-01-31]
-
-    assert Decimal.to_string(hd(month.price_return.highest).return) ==
-             "0.022222222222222222222222222222222"
-
-    assert_decimal(hd(month.contribution.highest).contribution, "4")
   end
 
   # -- §5 and §7: the basis in every payload, no verdict -------------------------------
@@ -951,7 +928,7 @@ defmodule Portfolixir.Portfolios.Performance.MoversTest do
   #   forbids.
   test "each ranking states its basis and carries no verdict key" do
     world = base_world(name: "Basis World", cash_name: "Basis Cash", depot_name: "Basis Depot")
-    view = view!([world.depot], [world.cash])
+    view = view_over!([world.depot], [world.cash])
     fund = security!(%{name: "Basis Fund"})
     unquoted = security!(%{name: "Basis Unquoted"})
     deposit!(world, "500", ~D[2026-11-01])

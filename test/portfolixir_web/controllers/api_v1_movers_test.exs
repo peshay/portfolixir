@@ -103,7 +103,22 @@ defmodule PortfolixirWeb.ApiV1MoversTest do
     end
   end
 
+  # A round figure too: the climber's three at 160 today are "480", which a
+  # normalized decimal alone writes "4.8E+2".
+  defp assert_plain_figures(value) when is_map(value),
+    do: Enum.each(value, fn {_key, nested} -> assert_plain_figures(nested) end)
+
+  defp assert_plain_figures(value) when is_list(value),
+    do: Enum.each(value, &assert_plain_figures/1)
+
+  defp assert_plain_figures(value) do
+    refute is_float(value), "a float: #{inspect(value)}"
+    if is_binary(value), do: refute(value =~ ~r/^-?\d+(\.\d+)?[eE][+-]?\d+$/, value)
+  end
+
   defp assert_same_answer(api, read) do
+    assert_plain_figures(api)
+
     assert api["view_id"] == read.view_id
     assert api["window"] == read.window
     assert api["start_on"] == iso(read.start_on)
@@ -142,7 +157,8 @@ defmodule PortfolixirWeb.ApiV1MoversTest do
   #   contribution, each ranking with highest, lowest, answered, unanswered
   #   and computation_basis; the view read echoes its view.
   # - For the same window every figure equals Movers.read/3's to the last
-  #   digit, as a string; every date is ISO 8601.
+  #   digit, as a string without an exponent, and no value is a float; every
+  #   date is ISO 8601.
   # - include_unanswered=true adds unanswered_entries with each reason.
   # - A position whose contribution is exactly 0 (the unpriced one, valued
   #   at its trade price every day) is counted zero_contribution, in
