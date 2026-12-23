@@ -29,7 +29,9 @@ defmodule PortfolixirWeb.Transactions.SettlementFormTest do
   # so that the broker's figure is saved as I read it off the statement.
   #
   # Acceptance criteria:
-  # - A typed amount gives the rate, a typed rate the amount.
+  # - A typed amount gives the rate, a typed rate the amount; the form then
+  #   says which of the two was typed, and nothing but typing the other
+  #   changes that.
   # - A changed quantity or price moves the figure that was not typed; a
   #   note, a fee or a date moves neither.
   # - While neither was typed, the amount follows the suggested rate.
@@ -39,47 +41,52 @@ defmodule PortfolixirWeb.Transactions.SettlementFormTest do
     rate = %{"settlement_source" => "rate", "settlement_fx_rate" => "0.92"}
     suggested = %{"settlement_source" => "stored", "settlement_fx_rate" => "0.9"}
 
-    # What happened, the form then, the field changed: the amount and the rate.
+    # What happened, the form then, the field changed: the amount, the rate and
+    # the one the operator typed.
     rows = [
       {"an amount is typed", %{"settlement_amount" => "1800.00"}, "settlement_amount",
-       {"1800.00", "0.9"}},
+       {"1800.00", "0.9", "amount"}},
       {"a rate is typed", %{"settlement_fx_rate" => "0.92"}, "settlement_fx_rate",
-       {"1840.00", "0.92"}},
+       {"1840.00", "0.92", "rate"}},
+      {"an amount after the rate", Map.merge(rate, %{"settlement_amount" => "1800.00"}),
+       "settlement_amount", {"1800.00", "0.9", "amount"}},
+      {"a rate after the amount", Map.merge(amount, %{"settlement_fx_rate" => "0.92"}),
+       "settlement_fx_rate", {"1840.00", "0.92", "rate"}},
       {"the quantity after the amount",
        Map.merge(amount, %{"settlement_fx_rate" => "0.9", "quantity" => "20"}), "quantity",
-       {"1800.00", "0.45"}},
+       {"1800.00", "0.45", "amount"}},
       {"the price after the amount",
        Map.merge(amount, %{"settlement_fx_rate" => "0.9", "price" => "180"}), "price",
-       {"1800.00", "1"}},
+       {"1800.00", "1", "amount"}},
       {"the quantity after the rate",
        Map.merge(rate, %{"settlement_amount" => "1840.00", "quantity" => "20"}), "quantity",
-       {"3680.00", "0.92"}},
+       {"3680.00", "0.92", "rate"}},
       {"a note after the amount",
        Map.merge(amount, %{"settlement_fx_rate" => "0.8999", "notes" => "Broker 42"}), "notes",
-       {"1800.00", "0.8999"}},
+       {"1800.00", "0.8999", "amount"}},
       {"a fee after the amount",
        Map.merge(amount, %{"settlement_fx_rate" => "0.8999", "fees" => "4.90"}), "fees",
-       {"1800.00", "0.8999"}},
+       {"1800.00", "0.8999", "amount"}},
       {"the date after the rate",
        Map.merge(rate, %{"settlement_amount" => "1840.01", "date" => "2024-06-12"}), "date",
-       {"1840.01", "0.92"}},
+       {"1840.01", "0.92", "rate"}},
       {"the quantity after a suggestion",
        Map.merge(suggested, %{"settlement_amount" => "1800.00", "quantity" => "20"}), "quantity",
-       {"3600.00", "0.9"}},
+       {"3600.00", "0.9", "stored"}},
       {"a note after a suggestion",
        Map.merge(suggested, %{"settlement_amount" => "1800.01", "notes" => "n"}), "notes",
-       {"1800.01", "0.9"}},
+       {"1800.01", "0.9", "stored"}},
       {"the amount before the quantity and the price",
        %{"quantity" => "", "price" => "", "settlement_amount" => "1800.00"}, "settlement_amount",
-       {"1800.00", nil}},
+       {"1800.00", nil, "amount"}},
       {"the amount of a trade worth nothing", %{"price" => "0", "settlement_amount" => "5"},
-       "settlement_amount", {"5", nil}}
+       "settlement_amount", {"5", nil, "amount"}}
     ]
 
     derived =
       for {name, form, target, _figures} <- rows do
         form = @trade |> Map.merge(form) |> SettlementForm.derive(target, @pair)
-        {name, {form["settlement_amount"], form["settlement_fx_rate"]}}
+        {name, {form["settlement_amount"], form["settlement_fx_rate"], form["settlement_source"]}}
       end
 
     assert derived == for({name, _form, _target, figures} <- rows, do: {name, figures})

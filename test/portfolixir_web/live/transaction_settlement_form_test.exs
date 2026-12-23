@@ -105,8 +105,8 @@ defmodule PortfolixirWeb.TransactionSettlementFormTest do
   # - A security in the account's currency shows no settlement and books
   #   none; one in USD shows "Settlement in EUR", prefilled from the stored
   #   rate, which it names, and says how the cash is worked out.
-  # - An amount typed stands when the quantity is changed next; the rate
-  #   follows it.
+  # - An amount typed stands when the quantity is changed next, and the rate
+  #   follows it; a rate typed after it stands, and the amount follows.
   # - Saved, the buy is in USD with its security amount, the settlement
   #   amount, the rate the two give and the cash with the fees; a sale's
   #   cash is less them.
@@ -132,6 +132,9 @@ defmodule PortfolixirWeb.TransactionSettlementFormTest do
 
     view |> change(:settlement_amount, "1800") |> change(:quantity, "20")
     assert settlement(view) == {"1800", "0.45"}
+
+    view |> change(:settlement_fx_rate, "0,92") |> change(:quantity, "30")
+    assert settlement(view) == {"5520.00", "0,92"}
 
     buy =
       added(fn -> save(view, quantity: "10", fees: "4,90", settlement_amount: "1818.18") end)
