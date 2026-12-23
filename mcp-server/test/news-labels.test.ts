@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import { LABEL_TOOLS, MCP_PROFILES, profileSwitch } from "../src/profiles.js";
@@ -8,8 +7,7 @@ import { connectCompanion, publishedInstructions, publishedTools } from "./suppo
 import { createRecordingClient } from "./support/recording-client.js";
 
 // ADR-0056 §7 (Sprint 28, N1): the news labeller's two tools, reached only
-// under the companion's `label` profile, and the budget of its read on the
-// text the tool returns (plan D-8, carry-forward 4).
+// under the companion's `label` profile.
 const LABEL_PUT = "portfolixir.news.label_put";
 const UNLABELED = "portfolixir.news.unlabeled";
 const LABEL = { profile: "label" as const };
@@ -23,11 +21,6 @@ const label = {
   tone: 1,
   confidence: "0.85"
 };
-
-const FIXTURES = new URL("./fixtures/news-budget/", import.meta.url);
-
-// Characters / 4, counted in code points, of the text the labeller receives.
-const tokens = (text: string) => Array.from(text).length / 4;
 
 describe("the news labeller's tools", () => {
   // User story (ADR-0056 §7: "A companion profile `label` lists only
@@ -232,30 +225,5 @@ describe("the news labeller's tools", () => {
     assert.match(put.description, /unknown field answers 422 naming it/);
     assert.match(put.description, /Journaled under your token/);
     assert.match(read.description, /clauses/);
-  });
-
-  // User story (ADR-0056 §7, §9; the amendment of 2026-11-08, C5; plan D-8,
-  // carry-forward 4):
-  // As the operator whose labeller pays for every token it reads,
-  // I want news.unlabeled's worst case at its default limit to hold its
-  // budget on the text the tool returns, tag characters spelled out,
-  // so that a hostile feed cannot make a labelling batch cost ten times
-  // its budget.
-  //
-  // Acceptance criteria:
-  // - The server's answer to test/portfolixir_web/controllers/
-  //   api_v1_news_budget_test.exs's worst case (10 rows, 40 securities,
-  //   eight-clause theses), returned by the tool: compact JSON,
-  //   the tag characters spelled [U+E0041], at most 6,000 tokens.
-  it("holds the read's budget on the text it returns", async () => {
-    const answer = JSON.parse(readFileSync(new URL("unlabeled-worst-case.json", FIXTURES), "utf8"));
-    const { client } = createRecordingClient({ data: answer.data });
-    const result = await callTool(client, UNLABELED, { prompt_version: "v1" }, LABEL);
-    const text = result.content[0].text;
-
-    assert.match(text, /\[U\+E0041\]/);
-    assert.doesNotMatch(text, /\n/, "compact JSON");
-    assert.equal((JSON.parse(text) as { data: { rows: unknown[] } }).data.rows.length, 10);
-    assert.ok(tokens(text) <= 6_000, `news.unlabeled: ${tokens(text)} tokens`);
   });
 });

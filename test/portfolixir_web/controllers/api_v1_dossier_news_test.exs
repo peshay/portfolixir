@@ -5,7 +5,7 @@ defmodule PortfolixirWeb.ApiV1DossierNewsTest do
   # story — held to about 50 tokens on the text the companion returns.
   #
   # The block is also the fixture dossier-news.json, which the companion's
-  # test (news-dossier.test.ts) runs through `callTool` and counts again
+  # test (news-budget.test.ts) runs through `callTool` and counts again
   # (`PortfolixirWeb.CompanionBudget`). Synthetic names and hosts only. A
   # rating locks its domain until the test ends, so every rated domain is this
   # file's own.
