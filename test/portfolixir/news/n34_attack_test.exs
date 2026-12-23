@@ -1,9 +1,6 @@
 defmodule Portfolixir.News.N34AttackTest do
-  # Sprint 28 plan D-8 (carry-forwards 1 and 5): the security and order
-  # lens's attack on the digest's consumer cursor (N3) and news.assign (N4),
-  # beyond the author's tests. Context level: the cursor's signature against
-  # every edit of its two parts, a consumer recreated under its name, the
-  # names, and the assignment's edges. Synthetic names and hosts only, no
+  # Sprint 28 plan D-8 (carry-forward 5): the edges of news.assign (N4),
+  # beyond the author's tests. Synthetic names and hosts only, no
   # socket.
   use Portfolixir.DataCase, async: true
 
@@ -15,7 +12,6 @@ defmodule Portfolixir.News.N34AttackTest do
   alias Portfolixir.Journal
   alias Portfolixir.News
   alias Portfolixir.News.Cluster
-  alias Portfolixir.News.DigestConsumer
   alias Portfolixir.News.DigestCursor
   alias Portfolixir.News.Ingest
   alias Portfolixir.News.Item
@@ -33,8 +29,6 @@ defmodule Portfolixir.News.N34AttackTest do
     {:ok, consumer} = DigestCursor.consumer(name, nil, now(), @key)
     consumer
   end
-
-  defp position(name), do: Repo.get_by!(DigestConsumer, name: name).position
 
   defp watched!(name, token) do
     security = create_security!(name: name, ticker: nil, asset_class: "equity")
@@ -62,152 +56,6 @@ defmodule Portfolixir.News.N34AttackTest do
   defp days_ago(days), do: DateTime.add(now(), -days * 86_400, :second)
 
   defp entries, do: Journal.list_entries(resource_type: "news_item", order: :asc)
-
-  describe "the cursor's signature (N3, security lens)" do
-    # User story (ADR-0056 §9; plan D-8 carry-forward 1):
-    # As the operator whose agents read the digest under their own names,
-    # I want a cursor to confirm only the position the server signed for
-    # that one consumer row,
-    # so that no client skips stories by editing, forging or borrowing a
-    # cursor, and a consumer removed and named again starts clean.
-    #
-    # Acceptance criteria:
-    # - Every edit of the seconds (leading zero or plus, negative, huge,
-    #   non-numeric, an extra separator) and of the tag (whitespace, a
-    #   lookalike, padding, case) is refused, and the position stays.
-    # - A cursor confirmed twice moves the position once.
-    # - A consumer deleted and created again under the same name refuses
-    #   the cursors issued to the old row.
-    test "every edit of a cursor is refused and moves nothing" do
-      consumer = consumer!("attack-run")
-      start = position("attack-run")
-      at = DateTime.add(now(), -60, :second)
-      cursor = DigestCursor.issue(consumer, at, @key)
-      [seconds, tag] = String.split(cursor, "~")
-      unix = String.to_integer(seconds)
-
-      forgeries = [
-        "0" <> seconds <> "~" <> tag,
-        "+" <> seconds <> "~" <> tag,
-        "-" <> seconds <> "~" <> tag,
-        Integer.to_string(unix + 86_400 * 365 * 100) <> "~" <> tag,
-        String.duplicate("9", 40) <> "~" <> tag,
-        seconds <> ".0~" <> tag,
-        "0x" <> Integer.to_string(unix, 16) <> "~" <> tag,
-        seconds <> "~" <> tag <> "~" <> tag,
-        seconds <> "~~" <> tag,
-        "~" <> seconds <> "~" <> tag,
-        seconds <> "~" <> tag <> " ",
-        seconds <> "~ " <> tag,
-        " " <> seconds <> "~" <> tag,
-        seconds <> "~" <> tag <> "==",
-        seconds <> "~" <> String.upcase(tag),
-        seconds <> "~" <> String.replace(tag, "A", "\u0410"),
-        seconds <> "~" <> tag <> "\u200B",
-        seconds <> "~" <> binary_part(tag, 0, byte_size(tag) - 1),
-        seconds <> "~",
-        "~" <> tag,
-        "",
-        "~"
-      ]
-
-      for forged <- Enum.reject(forgeries, &(&1 == cursor)) do
-        assert DigestCursor.consumer("attack-run", forged, now(), @key) == {:error, :not_issued},
-               inspect(forged)
-      end
-
-      assert position("attack-run") == start
-
-      # The genuine cursor, confirmed twice, moves the position once.
-      assert {:ok, first} = DigestCursor.consumer("attack-run", cursor, now(), @key)
-      assert {:ok, second} = DigestCursor.consumer("attack-run", cursor, now(), @key)
-      assert first.position == second.position
-      assert DateTime.to_unix(first.position) == unix
-    end
-
-    test "a cursor signed with another key, or for another consumer, is refused" do
-      morning = consumer!("morning-run")
-      _evening = consumer!("evening-run")
-      at = DateTime.add(now(), -60, :second)
-
-      other_key = :crypto.strong_rand_bytes(32)
-
-      assert DigestCursor.consumer(
-               "morning-run",
-               DigestCursor.issue(morning, at, other_key),
-               now(),
-               @key
-             ) ==
-               {:error, :not_issued}
-
-      assert DigestCursor.consumer(
-               "evening-run",
-               DigestCursor.issue(morning, at, @key),
-               now(),
-               @key
-             ) ==
-               {:error, :not_issued}
-    end
-
-    test "a consumer deleted and created again under its name refuses the old row's cursors" do
-      old = consumer!("recreated-run")
-      cursor = DigestCursor.issue(old, DateTime.add(now(), -60, :second), @key)
-
-      Repo.delete!(old)
-      new = consumer!("recreated-run")
-      assert new.id != old.id
-
-      assert DigestCursor.consumer("recreated-run", cursor, now(), @key) == {:error, :not_issued}
-    end
-
-    test "a cursor cannot name a position ahead of the one the server signed" do
-      consumer = consumer!("ahead-run")
-      signed = DigestCursor.issue(consumer, DateTime.add(now(), -60, :second), @key)
-      [_seconds, tag] = String.split(signed, "~")
-      ahead = Integer.to_string(DateTime.to_unix(now()) + 3600)
-
-      assert DigestCursor.consumer("ahead-run", ahead <> "~" <> tag, now(), @key) ==
-               {:error, :not_issued}
-
-      assert DateTime.compare(position("ahead-run"), now()) == :lt
-    end
-  end
-
-  describe "consumer names (N3)" do
-    # User story (ADR-0056 §9):
-    # As the operator reading the consumers my agents created,
-    # I want a name to be one plain identifier, with no lookalike or
-    # invisible character making two consumers look like one,
-    # so that a position is never confirmed under a name that reads like
-    # another.
-    #
-    # Acceptance criteria:
-    # - Names that differ only in case are two consumers (the database
-    #   compares bytes), each with its own cursor.
-    # - A Cyrillic lookalike, a full-width letter, a trailing newline, and
-    #   a name of 65 characters are no consumer's name; 64 is.
-    test "case variants are two consumers; lookalikes and invisible characters are no name" do
-      upper = consumer!("Agent")
-      lower = consumer!("agent")
-      assert upper.id != lower.id
-
-      cursor = DigestCursor.issue(upper, DateTime.add(now(), -60, :second), @key)
-      assert DigestCursor.consumer("agent", cursor, now(), @key) == {:error, :not_issued}
-
-      for name <- [
-            "\u0430gent",
-            "\uFF41gent",
-            "agent\n",
-            "agent\u200B",
-            "agent\u00A0",
-            String.duplicate("a", 65)
-          ] do
-        refute DigestCursor.name?(name), inspect(name)
-      end
-
-      assert DigestCursor.name?(String.duplicate("a", 64))
-    end
-  end
 
   describe "news.assign's edges (N4)" do
     # User story (ADR-0056 §9; plan D-8 carry-forward 5):
@@ -265,6 +113,12 @@ defmodule Portfolixir.News.N34AttackTest do
     test "an old item assigned after a consumer's confirmation enters its scope after it" do
       _northwind = watched!("Northwind Harbour Logistics AG", "Northwind Harbour")
       harbourline = watched!("Harbourline Shipping AG", "Harbourline")
+
+      Portfolixir.NewsFixtures.story!(harbourline,
+        title: @title,
+        at: DateTime.add(now(), -30, :hour)
+      )
+
       item = aggregator_item!(@title, DateTime.add(now(), -3 * 3600, :second))
 
       consumer = consumer!("order-run")
@@ -274,6 +128,10 @@ defmodule Portfolixir.News.N34AttackTest do
 
       {:ok, moved} = News.assign_item(@agent, item.id, harbourline.id)
       assert DateTime.compare(moved.scope_at, confirmed.position) == :gt
+
+      {:ok, ids} = News.Reads.digest_securities(nil)
+      digest = News.Reads.digest(ids, confirmed.position, false, 10)
+      assert Enum.map(digest.rows, & &1.id) == [harbourline.id]
     end
 
     # User story (ADR-0056 C3, §9; closing act, AT8):

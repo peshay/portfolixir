@@ -1,7 +1,9 @@
 defmodule PortfolixirWeb.ApiV1NewsDigestTest do
   # ADR-0056 §7, §9, §11, §14 item 5, B4 (Sprint 27, N7): the digest without
-  # labels and without a consumer cursor. Its budgets are
-  # api_v1_news_budget_test.exs's, its labels api_v1_news_label_reads_test.exs's.
+  # labels and without a consumer. Its budgets are
+  # api_v1_news_budget_test.exs's, its labels
+  # api_v1_news_label_reads_test.exs's, a consumer's
+  # api_v1_news_digest_cursor_test.exs's.
   # Items are stored through the ingest at fixture times relative to now;
   # synthetic names and hosts only, no socket.
   use PortfolixirWeb.ConnCase, async: true
@@ -15,6 +17,7 @@ defmodule PortfolixirWeb.ApiV1NewsDigestTest do
 
   alias Portfolixir.Actor
   alias Portfolixir.Catalog
+  alias Portfolixir.News.DigestConsumer
   alias Portfolixir.News.Ingest
   alias Portfolixir.News.Item
   alias Portfolixir.News.Parser.Item, as: Parsed
@@ -251,7 +254,11 @@ defmodule PortfolixirWeb.ApiV1NewsDigestTest do
   # Acceptance criteria:
   # - Each answers 422 naming the parameter: a list or a map for a scalar; a
   #   value outside the parameter's shape; a parameter another read takes; a
-  #   consumer that is no identifier, and a cursor without its consumer.
+  #   consumer that is no identifier, a cursor or a page without its consumer,
+  #   and beside a consumer a since, a cursor it was never issued, and a page
+  #   together with a cursor.
+  # - None of them stores a consumer; nor do since and an empty consumer, which
+  #   answer the digest without one: as_of, and no cursor.
   test "an unknown or malformed parameter answers 422 naming it" do
     for {query, key} <- [
           {"max_rows[]=5", "max_rows"},
@@ -267,10 +274,22 @@ defmodule PortfolixirWeb.ApiV1NewsDigestTest do
           {"tone=1", "tone"},
           {"tier_min=secondary", "tier_min"},
           {"consumer=an%20agent", "consumer"},
-          {"ack_cursor=c", "ack_cursor"}
+          {"ack_cursor=c", "ack_cursor"},
+          {"page=p", "page"},
+          {"consumer=run&since=2026-11-01", "since"},
+          {"consumer=run&page=p&ack_cursor=c", "page"},
+          {"consumer=run&ack_cursor=c", "ack_cursor"},
+          {"consumer=run&max_rows=0", "max_rows"}
         ] do
       errors = api_conn() |> get(@path <> "?" <> query) |> json_response(422) |> Map.get("errors")
       assert Map.keys(errors) == [key], "#{query}: #{inspect(errors)}"
     end
+
+    for query <- [[since: "2026-11-01"], [consumer: ""]] do
+      data = digest(query)
+      assert {query, data["as_of"] != nil, data["cursor"]} == {query, true, nil}
+    end
+
+    assert Repo.aggregate(DigestConsumer, :count) == 0
   end
 end

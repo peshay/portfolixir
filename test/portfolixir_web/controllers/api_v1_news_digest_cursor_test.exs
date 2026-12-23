@@ -1,58 +1,65 @@
 defmodule PortfolixirWeb.ApiV1NewsDigestCursorTest do
-  # ADR-0056 §9 (Sprint 28, N3): the digest's consumer cursor, at least
-  # once. Items are stored through the ingest at times relative to now;
-  # synthetic names and hosts only, no socket.
+  # ADR-0056 §9: the digest of a consumer, read at least once: its confirmed
+  # position, the pages of an answer too long for one, and the cursor the last
+  # one carries. What the server signs, and which edit of it is refused, is
+  # digest_cursor_test's. Items are stored through the ingest at times relative
+  # to now; synthetic names and hosts only, no socket.
+  #
+  # Sync: a new consumer takes one lock of the whole database until its test
+  # ends.
   use PortfolixirWeb.ConnCase
 
-  import Ecto.Query
-  import Portfolixir.NewsFixtures, only: [feed!: 1]
-  import Portfolixir.WorldFixtures, only: [base_world: 1, buy!: 3, create_security!: 1]
+  import Portfolixir.NewsFixtures
+
+  import Portfolixir.StoredRows, only: [overwrite!: 2]
+  import PortfolixirWeb.ConnCase, only: [api_conn: 0, api_data: 2]
 
   alias Portfolixir.News
   alias Portfolixir.News.DigestConsumer
-  alias Portfolixir.News.Ingest
-  alias Portfolixir.News.Parser.Item, as: Parsed
   alias Portfolixir.Repo
   alias PortfolixirWeb.Api.V1.DigestCursorKey
 
-  @agent_token String.duplicate("a", 40)
+  @path "/api/v1/news/digest"
 
-  setup %{conn: conn} do
-    previous = Application.get_env(:portfolixir, :api_tokens)
-    Application.put_env(:portfolixir, :api_tokens, [{"mcp", @agent_token}])
-    on_exit(fn -> Application.put_env(:portfolixir, :api_tokens, previous) end)
-
-    conn =
-      conn
-      |> put_req_header("accept", "application/json")
-      |> put_req_header("authorization", "Bearer " <> @agent_token)
-
-    %{conn: conn, now: DateTime.utc_now() |> DateTime.truncate(:second)}
+  setup do
+    %{now: DateTime.utc_now() |> DateTime.truncate(:second)}
   end
 
-  defp hours_ago(now, hours), do: DateTime.add(now, -round(hours * 3600), :second)
+  defp hours_ago(now, hours), do: DateTime.add(now, -hours, :hour)
 
-  defp digest(conn, query), do: get(conn, "/api/v1/news/digest?" <> URI.encode_query(query))
+  defp digest(query), do: api_data(@path, query)
 
-  defp data(conn, status \\ 200), do: json_response(conn, status)["data"]
+  defp refused(query),
+    do: api_conn() |> get(@path, query) |> json_response(422) |> Map.fetch!("errors")
 
-  defp errors(conn), do: json_response(conn, 422)["errors"]
+  defp row_ids(digest), do: Enum.map(digest["rows"], & &1["id"])
+  defp top_titles(digest), do: Enum.map(digest["rows"], & &1["top"]["title"])
 
-  defp held!(world, name) do
-    security = create_security!(name: name, ticker: nil, asset_class: "equity")
-    buy!(world, security, quantity: "1", price: "10")
-    security
+  defp consumer(name), do: Repo.get_by!(DigestConsumer, name: name)
+  defp position(name), do: consumer(name).position
+
+  # `count` watched securities, each with one new story; two of them fill a
+  # page of `max_rows: 2`.
+  defp released!(prefix, count, at) do
+    for n <- 1..count do
+      security = watched!("#{prefix} #{n} AG", "#{prefix}#{n}")
+      story!(security, title: "#{prefix} #{n} release", at: at)
+      security.id
+    end
   end
 
-  defp release!(security, title, link, at) do
-    item = struct!(Parsed, %{title: title, link: link})
-    feed = feed!(%{class: "issuer", security_id: security.id})
-    {:ok, %{stored: 1}} = Ingest.ingest(feed, [item], at)
+  # Every page of one read, from its first call to the one that carries the
+  # cursor.
+  defp pages(query) do
+    case digest(query) do
+      %{"next_page" => token} = page ->
+        refute Map.has_key?(page, "cursor")
+        [page | pages(query |> Keyword.delete(:ack_cursor) |> Keyword.put(:page, token))]
+
+      last ->
+        [last]
+    end
   end
-
-  defp top_titles(conn), do: Enum.map(data(conn)["rows"], & &1["top"]["title"])
-
-  defp consumer!(name), do: Repo.get_by!(DigestConsumer, name: name)
 
   # User story (ADR-0056 §9, plan D-1 criterion 4):
   # As the operator whose agent reads the news digest once a run,
@@ -63,156 +70,262 @@ defmodule PortfolixirWeb.ApiV1NewsDigestCursorTest do
   # agents reading the digest under their own names never move each other.
   #
   # Acceptance criteria:
-  # - With `consumer` the digest reads from the consumer's confirmed
-  #   position (a new consumer starts 24 hours back, the default window),
-  #   answers it as `since`, and carries a `cursor`.
-  # - A call without `ack_cursor` reads again from the confirmed position:
-  #   the same stories come back.
-  # - `ack_cursor` confirms that cursor before the read: the position moves
-  #   to it, and the read starts there.
-  # - Confirming a cursor older than the stored position changes nothing.
+  # - With `consumer` the digest reads from the consumer's confirmed position
+  #   (a new consumer starts 24 hours back, the default window), answers it as
+  #   `since`, and carries a `cursor` in place of `as_of`.
+  # - A call without `ack_cursor` reads again from the confirmed position: the
+  #   same stories come back.
+  # - `ack_cursor` confirms that cursor before the read: the position moves to
+  #   it, and the read starts there. A story entering scope after it is new.
   # - One consumer's confirmation never moves another's position.
-  # - A cursor the server did not issue to that consumer — forged, altered,
-  #   or another consumer's — answers 422 naming `ack_cursor`, and nothing
-  #   moves.
-  # - `since` without `consumer` keeps no state; `since` beside `consumer`,
-  #   `ack_cursor` without `consumer`, and a consumer name outside the
-  #   identifier shape answer 422 naming the parameter.
-  describe "GET /api/v1/news/digest with consumer" do
-    test "a run that breaks off reads again; a confirmed cursor moves only its consumer",
-         %{conn: conn, now: now} do
-      world = base_world(name: "Cursor", cash_name: "Cash", depot_name: "Depot")
-      northwind = held!(world, "Northwind Cursor AG")
+  test "a run that breaks off reads again; a confirmed cursor moves only its consumer",
+       %{now: now} do
+    northwind = watched!("Northwind Cursor AG", "Northwind")
+    story!(northwind, title: "Northwind first release", at: hours_ago(now, 2))
 
-      release!(
-        northwind,
-        "Northwind first release",
-        "https://ir.example.com/1",
-        hours_ago(now, 2)
-      )
+    first = digest(consumer: "morning-run")
+    assert %{"since" => since, "cursor" => cursor} = first
+    refute Map.has_key?(first, "as_of")
+    {:ok, start, 0} = DateTime.from_iso8601(since)
+    assert abs(DateTime.diff(start, hours_ago(now, 24))) <= 2
+    assert top_titles(first) == ["Northwind first release"]
 
-      first = digest(conn, consumer: "morning-run")
-      assert %{"since" => since, "cursor" => cursor} = data(first)
-      {:ok, start, 0} = DateTime.from_iso8601(since)
-      assert abs(DateTime.diff(start, hours_ago(now, 24))) <= 2
-      assert top_titles(first) == ["Northwind first release"]
+    # The run breaks off: no confirmation. The next call reads the same.
+    again = digest(consumer: "morning-run")
+    assert {again["since"], top_titles(again)} == {since, ["Northwind first release"]}
 
-      # The run breaks off: no confirmation. The next call reads the same.
-      again = digest(conn, consumer: "morning-run")
-      assert data(again)["since"] == since
-      assert top_titles(again) == ["Northwind first release"]
+    assert top_titles(digest(consumer: "evening-run")) == ["Northwind first release"]
 
-      # Another consumer starts on its own.
-      evening = digest(conn, consumer: "evening-run")
-      assert top_titles(evening) == ["Northwind first release"]
+    # The morning run confirms what it handled: the story is behind it.
+    confirmed = digest(consumer: "morning-run", ack_cursor: cursor)
+    assert confirmed["since"] > since
+    assert %{"rows" => [], "cursor" => _next} = confirmed
 
-      # The morning run confirms what it handled: the story is behind it.
-      confirmed = digest(conn, consumer: "morning-run", ack_cursor: cursor)
-      assert data(confirmed)["since"] > since
-      assert top_titles(confirmed) == []
-      assert %{"cursor" => _next} = data(confirmed)
+    # The evening run did not move.
+    assert top_titles(digest(consumer: "evening-run")) == ["Northwind first release"]
 
-      # The evening run did not move.
-      assert top_titles(digest(conn, consumer: "evening-run")) == ["Northwind first release"]
-
-      # A story entering scope after the confirmed position is new.
-      release!(northwind, "Northwind second release", "https://ir.example.com/2", now)
-      assert top_titles(digest(conn, consumer: "morning-run")) == ["Northwind second release"]
-    end
-
-    test "an older cursor is a no-op; a cursor not issued to the consumer is refused",
-         %{conn: conn, now: now} do
-      assert %{"cursor" => _} = data(digest(conn, consumer: "morning-run"))
-      assert %{"cursor" => evening_cursor} = data(digest(conn, consumer: "evening-run"))
-
-      morning = consumer!("morning-run")
-      older = News.issue_digest_cursor(morning, hours_ago(now, 10), DigestCursorKey.key())
-      newer = News.issue_digest_cursor(morning, hours_ago(now, 5), DigestCursorKey.key())
-
-      assert data(digest(conn, consumer: "morning-run", ack_cursor: newer))["since"] ==
-               iso(hours_ago(now, 5))
-
-      # Older than the stored position: nothing moves back.
-      assert data(digest(conn, consumer: "morning-run", ack_cursor: older))["since"] ==
-               iso(hours_ago(now, 5))
-
-      [position, tag] = String.split(newer, "~")
-      later = Integer.to_string(String.to_integer(position) + 3600)
-
-      for {cursor, what} <- [
-            {evening_cursor, "another consumer's cursor"},
-            {later <> "~" <> tag, "a cursor whose position was altered"},
-            {position <> "~" <> String.duplicate("A", String.length(tag)), "a forged tag"},
-            {"not-a-cursor", "a string of no cursor's shape"}
-          ] do
-        refused = digest(conn, consumer: "morning-run", ack_cursor: cursor)
-
-        assert %{"ack_cursor" => [message]} = errors(refused), what
-        assert message =~ "morning-run", what
-      end
-
-      # A consumer the server never issued a cursor to has none to confirm.
-      assert %{"ack_cursor" => [_]} =
-               errors(digest(conn, consumer: "night-run", ack_cursor: newer))
-
-      refute Repo.get_by(DigestConsumer, name: "night-run")
-      assert DateTime.compare(consumer!("morning-run").position, hours_ago(now, 5)) == :eq
-      assert data(digest(conn, consumer: "morning-run"))["since"] == iso(hours_ago(now, 5))
-    end
-
-    test "since keeps no state, and the parameters are checked", %{conn: conn} do
-      assert %{"as_of" => _} = data(digest(conn, since: "2026-11-01"))
-      refute Map.has_key?(data(digest(conn, since: "2026-11-01")), "cursor")
-      assert Repo.aggregate(DigestConsumer, :count) == 0
-
-      assert %{"since" => [_]} = errors(digest(conn, consumer: "run", since: "2026-11-01"))
-      assert %{"ack_cursor" => [_]} = errors(digest(conn, ack_cursor: "1~x"))
-
-      for name <- ["", " run", "run run", String.duplicate("r", 65), "run\u200B", "-run"] do
-        if name == "" do
-          # An empty consumer is no consumer: the stateless digest.
-          assert %{"as_of" => _} = data(digest(conn, consumer: name))
-        else
-          assert %{"consumer" => [_]} = errors(digest(conn, consumer: name)), inspect(name)
-        end
-      end
-
-      assert Repo.aggregate(DigestConsumer, :count) == 0
-    end
-
-    test "the server keeps at most 32 consumers; a new one beyond answers 422 naming the cap",
-         %{conn: conn} do
-      for n <- 1..32, do: assert(%{"cursor" => _} = data(digest(conn, consumer: "run-#{n}")))
-
-      assert %{"consumer" => [message]} = errors(digest(conn, consumer: "run-33"))
-      assert message =~ "32"
-      assert Repo.aggregate(DigestConsumer, :count) == 32
-
-      # A stored consumer still reads.
-      assert %{"cursor" => _} = data(digest(conn, consumer: "run-7"))
-    end
+    story!(northwind, title: "Northwind second release", at: now)
+    assert top_titles(digest(consumer: "morning-run")) == ["Northwind second release"]
   end
 
-  test "the key a cursor is signed with is derived, never stored or answered", %{conn: conn} do
-    answer = digest(conn, consumer: "morning-run")
+  # User story (ADR-0056 §9 "at least once", plan D-1 criterion 4):
+  # As the operator whose agent reads the digest under a consumer name on a
+  # busy day,
+  # I want an answer that cannot hold every row to be paged, and only its
+  # last page to carry the cursor my agent confirms,
+  # so that no row an answer left out falls behind the confirmed position,
+  # whatever arrives while my agent pages.
+  #
+  # Acceptance criteria:
+  # - Three securities with news, max_rows 2: the first page has two rows,
+  #   truncated, more 1 and next_page, and no cursor; the page next_page names
+  #   has the third and the cursor.
+  # - Three more securities' news arriving between the pages: page and
+  #   confirmation lose none of the six; the next read, paged again, has the
+  #   three new ones and none of the earlier.
+  # - Paging moves no position; only the confirmation does.
+  test "a truncated digest is paged, and confirming its last page loses no row", %{now: now} do
+    early = released!("Early", 3, hours_ago(now, 2))
+
+    first = digest(consumer: "paging-run", max_rows: 2)
+    assert %{"truncated" => true, "more" => 1, "next_page" => token} = first
+    assert length(first["rows"]) == 2
+    refute Map.has_key?(first, "cursor")
+    start = position("paging-run")
+
+    # The later ones arrive between the first page and the second.
+    late = released!("Late", 3, DateTime.utc_now())
+
+    second = digest(consumer: "paging-run", max_rows: 2, page: token)
+    assert %{"truncated" => false, "cursor" => cursor} = second
+    refute Map.has_key?(second, "next_page")
+    assert Enum.sort(row_ids(first) ++ row_ids(second)) == Enum.sort(early)
+    assert position("paging-run") == start
+
+    after_ack = pages(consumer: "paging-run", max_rows: 2, ack_cursor: cursor)
+    assert DateTime.compare(position("paging-run"), start) == :gt
+    assert Enum.map(after_ack, &length(&1["rows"])) == [2, 1]
+    assert after_ack |> Enum.flat_map(&row_ids/1) |> Enum.sort() == Enum.sort(late)
+    assert %{"cursor" => _} = List.last(after_ack)
+  end
+
+  # User story (ADR-0056 §9; the security lens):
+  # As the operator whose two agents page the digest under their own names
+  # at once,
+  # I want a page to be its consumer's own and to move nothing,
+  # so that neither agent skips the other's rows or moves its position.
+  #
+  # Acceptance criteria:
+  # - Two consumers paging at once each read their own pages; one's page
+  #   token sent under the other's name answers 422 naming page.
+  # - No page moves a position; one consumer's confirmation moves only its
+  #   own, and the other's page token still reads.
+  test "two consumers paging concurrently never move each other", %{now: now} do
+    ids = "Twopager" |> released!(3, hours_ago(now, 2)) |> Enum.sort()
+
+    a1 = digest(consumer: "run-a", max_rows: 2)
+    b1 = digest(consumer: "run-b", max_rows: 2)
+    {a_start, b_start} = {position("run-a"), position("run-b")}
+
+    assert %{"page" => [_]} = refused(consumer: "run-a", page: b1["next_page"])
+    assert %{"page" => [_]} = refused(consumer: "run-b", page: a1["next_page"])
+
+    a2 = digest(consumer: "run-a", page: a1["next_page"])
+    assert Enum.sort(row_ids(a1) ++ row_ids(a2)) == ids
+    assert {position("run-a"), position("run-b")} == {a_start, b_start}
+
+    digest(consumer: "run-a", ack_cursor: a2["cursor"])
+    assert DateTime.compare(position("run-a"), a_start) == :gt
+    assert position("run-b") == b_start
+
+    b2 = digest(consumer: "run-b", page: b1["next_page"])
+    refute Map.has_key?(b2, "restarted")
+    assert Enum.sort(row_ids(b1) ++ row_ids(b2)) == ids
+  end
+
+  # User story (ADR-0056 §9; the security lens):
+  # As the operator whose agent holds a page token and a cursor at once,
+  # I want neither to pass for the other, and an edited or borrowed one
+  # refused,
+  # so that no client confirms a position by a page or skips rows by a
+  # cursor.
+  #
+  # Acceptance criteria:
+  # - A page token sent as ack_cursor, another consumer's cursor and one with
+  #   another tag answer 422 naming ack_cursor and the consumer; a cursor sent
+  #   as page and an edited page token answer 422 naming page.
+  # - A cursor signed with the instance's secret itself, or with the pages'
+  #   key, is refused: the cursors' key is derived for them alone, and an
+  #   answer does not carry it.
+  # - Nothing moves.
+  test "a page token is no cursor, a cursor no page, and an edited one is refused",
+       %{now: now} do
+    released!("Tokenpage", 3, hours_ago(now, 2))
+    %{"next_page" => token} = digest(consumer: "token-run", max_rows: 2)
+    %{"cursor" => cursor} = digest(consumer: "token-run", page: token)
+    %{"cursor" => borrowed} = digest(consumer: "other-run")
+    start = position("token-run")
+
+    signed_with = &News.issue_digest_cursor(consumer("token-run"), hours_ago(now, 1), &1)
+    secret = PortfolixirWeb.Endpoint.config(:secret_key_base)
+
+    for {name, parameter, sent} <- [
+          {"a page token", :ack_cursor, token},
+          {"another consumer's", :ack_cursor, borrowed},
+          {"another tag", :ack_cursor, cursor <> "0"},
+          {"signed with the secret", :ack_cursor, signed_with.(secret)},
+          {"signed with the pages' key", :ack_cursor, signed_with.(DigestCursorKey.page_key())},
+          {"a cursor", :page, cursor},
+          {"another page tag", :page, token <> "0"}
+        ] do
+      field = to_string(parameter)
+      errors = refused([{:consumer, "token-run"}, {parameter, sent}])
+      assert {name, Map.keys(errors)} == {name, [field]}
+      assert hd(errors[field]) =~ "token-run", name
+    end
+
+    assert position("token-run") == start
+
     key = DigestCursorKey.key()
+    body = api_conn() |> get(@path, consumer: "token-run") |> response(200)
     assert byte_size(key) == 32
-    refute key == PortfolixirWeb.Endpoint.config(:secret_key_base)
 
-    for encoded <- [Base.encode64(key), Base.url_encode64(key, padding: false), key] do
-      refute String.contains?(answer.resp_body, encoded)
-    end
+    for form <- [key, Base.encode64(key), Base.url_encode64(key, padding: false)],
+        do: refute(String.contains?(body, form))
 
-    assert DigestConsumer.__schema__(:fields) == [
-             :id,
-             :name,
-             :position,
-             :inserted_at,
-             :updated_at
-           ]
+    # Signed with that key, it is the server's own.
+    assert %{"since" => since} =
+             digest(consumer: "token-run", ack_cursor: signed_with.(key))
 
-    assert [_] = Repo.all(from(c in DigestConsumer, select: c.name))
+    assert since == DateTime.to_iso8601(hours_ago(now, 1))
   end
 
-  defp iso(%DateTime{} = at), do: DateTime.to_iso8601(at)
+  # User story (ADR-0056 §9):
+  # As the operator whose agent resumes paging after another run of the
+  # same consumer confirmed a newer position,
+  # I want the stale page to start again from the confirmed position, and
+  # to say so,
+  # so that the agent neither skips the rows after it nor mistakes a fresh
+  # first page for the rest of its old read.
+  #
+  # Acceptance criteria:
+  # - A page token issued before the position moved answers the first page
+  #   from the new position, with restarted true; its since is the new
+  #   position.
+  test "a page whose position moved meanwhile starts again from it, flagged", %{now: now} do
+    released!("Stalepage", 3, hours_ago(now, 2))
+    [%{"next_page" => stale}, %{"cursor" => cursor}] = pages(consumer: "stale-run", max_rows: 2)
+
+    late = released!("Stalelate", 2, DateTime.utc_now())
+    moved = digest(consumer: "stale-run", ack_cursor: cursor)
+    assert Enum.sort(row_ids(moved)) == Enum.sort(late)
+    refute Map.has_key?(moved, "restarted")
+
+    restarted = digest(consumer: "stale-run", page: stale)
+    assert %{"restarted" => true, "cursor" => _} = restarted
+    assert Map.take(restarted, ["since", "rows"]) == Map.take(moved, ["since", "rows"])
+  end
+
+  # User story (ADR-0056 §7 fail-open, §9 at least once, C5):
+  # As the operator whose labeller runs after the fetcher,
+  # I want an aggregator story the digest hid as unlabelled to reach my
+  # agent once the labeller rates it material,
+  # so that a confirmed cursor never turns "not labelled yet" into "never".
+  #
+  # Acceptance criteria:
+  # - A story counted `hidden` (unlabelled) in an answer whose cursor the
+  #   consumer confirms, then labelled materiality 3, reads in the
+  #   consumer's next digest; the stateless digest over the same window
+  #   shows it.
+  # - Once that answer's cursor is confirmed, it does not read again: the
+  #   label's time counts once, as a member's does.
+  test "a story hidden as unlabelled and labelled after the confirmation reaches the consumer once",
+       %{now: now} do
+    northwind = watched!("Northwind Harbour Logistics AG", "Northwind Harbour")
+    item = aggregator_item!("Northwind Harbour issues a profit warning", hours_ago(now, 2))
+
+    first = digest(consumer: "label-lag-run")
+    assert %{"hidden" => 1, "rows" => []} = first
+
+    # The labeller runs after the agent's read, and before its next one.
+    label = label!(item.cluster_id, materiality: 3)
+
+    assert row_ids(digest(since: DateTime.to_iso8601(hours_ago(now, 24)))) == [northwind.id]
+
+    next = digest(consumer: "label-lag-run", ack_cursor: first["cursor"])
+    assert row_ids(next) == [northwind.id]
+
+    # The label was written between the two reads; a test's two cursors
+    # fall within one second, so its time is set where the wall clock
+    # would have put it, before the second cursor's position.
+    [seconds, _tag] = String.split(next["cursor"], "~")
+    before_next = DateTime.from_unix!(String.to_integer(seconds) * 1_000_000 - 1, :microsecond)
+    overwrite!(label, created_at: before_next, updated_at: before_next)
+
+    assert digest(consumer: "label-lag-run", ack_cursor: next["cursor"])["rows"] == []
+  end
+
+  # User story (ADR-0056 §9, the cap; plan D-8 security lens):
+  # As the operator whose agent may call the digest with a fresh consumer
+  # name each run,
+  # I want the server to keep at most 32 of them and to say so,
+  # so that a read cannot fill the table.
+  #
+  # Acceptance criteria:
+  # - With 32 consumers stored, a new name answers 422 naming the cap and is
+  #   not stored; a stored one still reads.
+  # - No path of the API removes a consumer: DELETE answers 404.
+  test "the server keeps at most 32 consumers; a new one beyond answers 422 naming the cap" do
+    for n <- 1..32,
+        do: Repo.insert!(%DigestConsumer{name: "run-#{n}", position: DateTime.utc_now()})
+
+    assert %{"consumer" => [message]} = refused(consumer: "run-33")
+    assert message =~ "32"
+    assert %{"cursor" => _} = digest(consumer: "run-7")
+
+    for path <- [@path <> "/consumers/run-7", "/api/v1/news/consumers/run-7"],
+        do: assert({path, delete(api_conn(), path).status} == {path, 404})
+
+    assert Repo.aggregate(DigestConsumer, :count) == 32
+  end
 end
