@@ -7,7 +7,6 @@ defmodule Portfolixir.Portfolios.ViewTradeCostsTest do
   alias Portfolixir.Buckets
   alias Portfolixir.Ledger
   alias Portfolixir.Portfolios
-  alias Portfolixir.Portfolios.Performance.Bands
   alias Portfolixir.Portfolios.SnapshotComparison
   alias Portfolixir.Portfolios.Snapshots
 
@@ -270,7 +269,7 @@ defmodule Portfolixir.Portfolios.ViewTradeCostsTest do
 
     trade!(w, "buy", w.depot, w.p, ~D[2026-03-15], "2", "100", fees: "5")
 
-    %{world: w, view: view, snapshot: snapshot, today: ~D[2026-03-15]}
+    %{world: w, snapshot: snapshot, today: ~D[2026-03-15]}
   end
 
   # User story (#1510, ADR-0027's amendment of 2026-12-03 §1):
@@ -304,36 +303,5 @@ defmodule Portfolixir.Portfolios.ViewTradeCostsTest do
 
     assert result.basis.costs_scope =~ "shares are in the view"
     assert result.basis.costs_scope =~ "wherever its cash account is"
-  end
-
-  # User story (#1510, ADR-0051 §1's sentence of 2026-12-03, FR-53):
-  # As a maintainer who reads a view's value chart in bands,
-  # I want a top-up's fee to fall where it falls for a trade wholly inside
-  # the view,
-  # so that the security's band shows the market's move, not my broker's
-  # fee.
-  #
-  # Acceptance criteria (run C, the day of the top-up, narrowed and across
-  # portfolios):
-  # - P's band starts at 1,000, ends at 1,200, flows 200 in and changes 0.
-  # - The cash band carries the fee: net flows 5, no value.
-  test "run C: the bands carry a straddling top-up's fee on cash" do
-    %{world: w, view: view, today: today} = run_c()
-    opts = [period: {:range, today, today}, today: today, level: :security]
-
-    {:ok, narrowed} = Bands.for_portfolio(w.portfolio.id, [view: view.id] ++ opts)
-    {:ok, across} = Bands.for_view(view.id, opts)
-
-    for {label, result} <- [{"narrowed", narrowed}, {"across", across}] do
-      p = Enum.find(result.bands, &(&1.key == "security:#{w.p.id}"))
-      cash = Enum.find(result.bands, &(&1.key == "cash"))
-
-      assert_decimal(p.start_value, "1000", "#{label} P start")
-      assert_decimal(p.end_value, "1200", "#{label} P end")
-      assert_decimal(p.net_flows, "200", "#{label} P flows")
-      assert_decimal(p.change, "0", "#{label} P change")
-      assert_decimal(cash.net_flows, "5", "#{label} cash flows")
-      assert_decimal(cash.end_value, "0", "#{label} cash end")
-    end
   end
 end

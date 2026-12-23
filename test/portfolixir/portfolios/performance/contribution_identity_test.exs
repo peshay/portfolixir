@@ -4,7 +4,7 @@ defmodule Portfolixir.Portfolios.Performance.ContributionIdentityTest do
   # costs are the walk's trade costs.
   use Portfolixir.DataCase, async: true
 
-  import Portfolixir.Assertions, only: [assert_decimal: 3]
+  import Portfolixir.Assertions, only: [assert_decimal: 3, digits: 1]
   import Portfolixir.MergeWorlds, only: [stated_balance!: 3]
 
   import Portfolixir.WorldFixtures,
@@ -235,18 +235,16 @@ defmodule Portfolixir.Portfolios.Performance.ContributionIdentityTest do
   # The table as the screen lists it, its figures exact.
   defp rows(result) do
     for p <- result.positions do
-      {p.name, exact(p.contribution), exact(p.net_flows), exact(p.income), exact(p.costs),
+      {p.name, digits(p.contribution), digits(p.net_flows), digits(p.income), digits(p.costs),
        p.unvalued_reason}
     end
   end
 
   # Interest, standalone fees and taxes, currency effect on cash.
   defp lines(%{remainder: remainder}) do
-    {exact(remainder.interest), exact(remainder.standalone_fees_and_taxes),
-     exact(remainder.cash_currency_effect)}
+    {digits(remainder.interest), digits(remainder.standalone_fees_and_taxes),
+     digits(remainder.cash_currency_effect)}
   end
-
-  defp exact(decimal), do: decimal |> Decimal.normalize() |> Decimal.to_string(:normal)
 
   defp sum(decimals), do: Enum.reduce(decimals, Decimal.new("0"), &Decimal.add/2)
 
@@ -361,8 +359,8 @@ defmodule Portfolixir.Portfolios.Performance.ContributionIdentityTest do
     # difference -20 (800 at the hub rate, 820 paid) and the USD balance's
     # revaluation: 1000 x (0.625 - 0.8) + 1300 x (0.78125 - 0.625).
     assert lines(max) == {"13.875", "-1", "8.125"}
-    assert exact(max.totals.positions) == "2373.8125"
-    assert exact(max.totals.result) == "2394.8125"
+    assert digits(max.totals.positions) == "2373.8125"
+    assert digits(max.totals.result) == "2394.8125"
     assert lines(contribution!(pid, period: {:year, 2025})) == {"12", "-7", "-195"}
     assert lines(contribution!(pid, period: "ytd")) == {"1.875", "6", "203.125"}
 
@@ -384,7 +382,7 @@ defmodule Portfolixir.Portfolios.Performance.ContributionIdentityTest do
            ]
 
     assert lines(core) == {"12", "-1", "-20"}
-    assert exact(core.totals.result) == "1890.875"
+    assert digits(core.totals.result) == "1890.875"
 
     # #1055: the CHF reserve counted zero on every day since its deposit and
     # its currency never got a rate, so it is named with no first-rate date;
@@ -533,7 +531,7 @@ defmodule Portfolixir.Portfolios.Performance.ContributionIdentityTest do
     assert lines(max) == {"0", "0", "-44.175"}
     # 1200.40 EUR + 289 USD × 0.625 + 859.375, less 2000 EUR and 500 USD
     # × 0.8 paid in.
-    assert exact(max.totals.result) == "-159.6"
+    assert digits(max.totals.result) == "-159.6"
 
     # The view sees Depot A and Cash EUR: the three cross-currency trades
     # whole, Depot B's buy and Cash USD not at all.
@@ -543,7 +541,7 @@ defmodule Portfolixir.Portfolios.Performance.ContributionIdentityTest do
     assert_adds_up(core, core_summary, "portfolio in the view")
     assert rows(core) == [{"US Fund", "-102.875", "790", "0", "16", nil}]
     assert lines(core) == {"0", "0", "6.4"}
-    assert exact(core.totals.result) == "-96.475"
+    assert digits(core.totals.result) == "-96.475"
 
     # The walk's trade costs are the same figures, day by day.
     assert costs_by_day(walk) == %{
@@ -563,7 +561,7 @@ defmodule Portfolixir.Portfolios.Performance.ContributionIdentityTest do
   # The days on which the walk counts trade costs, and how much.
   defp costs_by_day(%{daily: daily}) do
     for point <- daily,
-        costs = exact(Performance.trade_costs_of(point)),
+        costs = digits(Performance.trade_costs_of(point)),
         costs != "0",
         into: %{} do
       {point.date, costs}
@@ -648,7 +646,7 @@ defmodule Portfolixir.Portfolios.Performance.ContributionIdentityTest do
         assert_decimal(sum(Enum.map(walk.daily, &Performance.trade_costs_of/1)), costs, label)
         {:ok, summary} = Performance.summarise(walk, "max")
         assert_adds_up(table, summary, label)
-        assert exact(table.totals.result) == contribution, label
+        assert digits(table.totals.result) == contribution, label
       end
     end
   end
