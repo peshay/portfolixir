@@ -22,8 +22,11 @@ defmodule Portfolixir.Invariants.ScopeB2ScriptsTest do
   # - In Python and JavaScript every module a script imports is one that opens
   #   no connection, or is registered for that script. A module named at run time
   #   counts as one nobody registered.
-  # - So are the network globals a script calls and the network programs it
-  #   starts.
+  # - So are the network globals a script uses, called or handed on, and the
+  #   network programs it starts.
+  # - The Python and JavaScript a shell script hands to an interpreter is read as
+  #   such. A Python module is the repository's own where the script finds it:
+  #   beside it or in a folder above.
   # - Each registry entry names exactly what its scripts use, with its reason; a
   #   folder's entry stands for the scripts below it.
   # - Out of scope: `lib/` and every Elixir file outside `test/`
@@ -143,12 +146,26 @@ defmodule Portfolixir.Invariants.ScopeB2ScriptsTest do
   @quiet_node ~w(assert assert/strict buffer child_process crypto events fs fs/promises os path
                  readline stream string_decoder test timers/promises url util zlib)
 
-  @network_programs ~w(curl wget aria2c httpie xh nc ncat netcat socat telnet ftp sftp scp rsync
-                       ssh openssl gh docker podman npm npx yarn pnpm pip pip3 pipx uv apt apt-get
-                       brew aws gcloud mail sendmail)
+  @network_programs ~w(curl wget wget2 aria2c httpie xh xhs nc ncat netcat socat telnet ftp lftp
+                       sftp scp rsync ssh openssl gh docker docker-compose podman podman-compose npm
+                       npx yarn pnpm pnpx bun bunx deno pip pip3 pipx uv uvx apt apt-get brew aws
+                       gcloud mail sendmail perl ruby php)
 
-  # Programs that reach out only by some of their commands.
-  @network_commands ~r/\bgit\s+(?:-C\s+\S+\s+)?(?:push|pull|fetch|clone|ls-remote|submodule)\b|\bmix\s+(?:deps\.(?:get|update|audit)|hex\.\w+|local\.\w+|archive\.install|phx\.server)\b|\/dev\/(?:tcp|udp)\//
+  # Programs that reach out only by some of their commands; git takes options
+  # before its own, and is a list of arguments in another language than a shell's.
+  @git_commands "push|pull|fetch|clone|ls-remote|submodule|send-email"
+  @git ~r/\bgit(?:\s+-{1,2}[\w-]+(?:=\S*)?(?:\s+(?!-)(?:"[^"]*"|'[^']*'|\S+))?)*\s+(#{@git_commands})\b/
+  @git_arguments ~r/["'`]git["'`]\s*,[^\]]*?["'`](#{@git_commands})["'`]/
+  @network_commands ~r/\bmix\s+(?:deps\.(?:get|update|audit)|hex\.\w+|local\.\w+|archive\.install|phx\.server)\b|\/dev\/(?:tcp|udp)\//
+
+  # HTTPie's two commands are the names of a scheme too: the first word of a
+  # shell command, and the program among another language's arguments.
+  @httpie_in_shell ~r/(?:^|[;|&(`]|\b(?:then|do|else|exec|env|sudo|time|command)\s)\s*(?:\w+=\S*\s+)*(https?)(?=\s+[^\s=])/m
+  @httpie_in_code ~r/[(\[]\s*["'`](https?)(?:["'`]\s*,(?!\s*["'`]https?["'`])|\s+[A-Z-])/
+
+  # `fetch` as a value: read from an object or by its name's text, taken out of
+  # one, or a word of its own between signs, unless it names a method there.
+  @fetch ~r/\.fetch\b|["'`]fetch["'`]|\{[^{}]*\bfetch\b[^{}]*\}\s*=(?![=>])|(?:^|[=(,:?\[{&|!>;]|\b(?:await|return|default|typeof|yield|void)\b)\s*fetch\b(?!\s*\([^()]*\)\s*\{)(?=\s*(?:[(),;.?&|}\]`]|$))/m
 
   test "no script opens a connection unless it is registered with its reason" do
     scripts = scripts()
@@ -157,7 +174,8 @@ defmodule Portfolixir.Invariants.ScopeB2ScriptsTest do
            "the scan did not see scripts/; the listing is broken"
 
     found =
-      for {path, language} <- scripts, do: {path, reaches(File.read!(path), language, scripts)}
+      for {path, language} <- scripts,
+          do: {path, reaches(path, File.read!(path), language, scripts)}
 
     offenders = violations(found, @registered)
 
@@ -178,6 +196,9 @@ defmodule Portfolixir.Invariants.ScopeB2ScriptsTest do
              "the module http.client"},
             {"an import after another statement", :python, "import sys; import socket",
              "the module socket"},
+            {"an import below a sentence that starts with the word", :python,
+             "import everything the operator exported in one go (once)\nimport socket",
+             "the module socket"},
             {"a broker's own package", :python, "from comdirect_api import Session",
              "the module comdirect_api"},
             {"a module by its name's text", :python, ~s|h = __import__("httpx")|,
@@ -195,8 +216,30 @@ defmodule Portfolixir.Invariants.ScopeB2ScriptsTest do
             {"the shell's own socket", :shell, "exec 3<>/dev/tcp/example.test/443",
              "the program /dev/tcp/"},
             {"a push", :shell, "git  push origin main", "the program git push"},
+            {"a push with an option before it", :shell,
+             ~s|git --no-pager -c "http.extraHeader=$LOGIN" push origin main|,
+             "the program git push"},
+            {"a push from Python", :python, ~s|run(["git", "-C", str(repo), "push", "origin"])|,
+             "the program git push"},
+            {"HTTPie", :shell, "http POST \"$ORDERS\" order=1", "the program http"},
+            {"HTTPie after another command", :shell, "test -n \"$1\" && https \"$1\"",
+             "the program https"},
+            {"HTTPie from Python", :python, ~s|subprocess.run(["http", "POST", ORDERS])|,
+             "the program http"},
+            {"a Compose of its own", :shell, "docker-compose up -d",
+             "the program docker-compose"},
+            {"a package run at once", :shell, "uvx comdirect-sync", "the program uvx"},
+            {"a package run by Bun", :shell, "bunx comdirect-sync", "the program bunx"},
+            {"another interpreter", :shell, "perl -MLWP::Simple -e 'getprint(shift)'",
+             "the program perl"},
             {"Python inside a shell script", :shell, "python3 - <<'EOF'\nimport requests\nEOF",
              "the module requests"},
+            {"JavaScript inside a shell script", :shell,
+             ~s|node -e 'fetch(process.argv[1], { method: "POST" })' "$ORDERS"|,
+             "the global fetch"},
+            {"JavaScript as a document", :shell,
+             "node --input-type=module - <<'EOF'\nimport https from 'node:https';\nEOF",
+             "the module node:https"},
             {"Node's client", :javascript, "import https from 'node:https';",
              "the module node:https"},
             {"a package", :javascript, ~s|const axios = require("axios");|, "the module axios"},
@@ -210,38 +253,72 @@ defmodule Portfolixir.Invariants.ScopeB2ScriptsTest do
              "a module or code named at run time"},
             {"the global fetch", :javascript, "await fetch(url, { method: 'POST' });",
              "the global fetch"},
-            {"fetch under another name", :javascript, "const send = globalThis.fetch;",
+            {"fetch under another name", :javascript, "const send = fetch;\nsend(url);",
              "the global fetch"},
+            {"fetch as an argument's default", :javascript,
+             "async function get(url, f = fetch) {}", "the global fetch"},
+            {"fetch handed on", :javascript, "orders.map(fetch)", "the global fetch"},
+            {"fetch of the global object", :javascript, "const send = globalThis.fetch;",
+             "the global fetch"},
+            {"fetch by its name's text", :javascript, ~s|globalThis["fetch"](url)|,
+             "the global fetch"},
+            {"fetch taken out", :javascript, "const { fetch: send } = globalThis;",
+             "the global fetch"},
+            {"require under another name", :javascript, "const load = require;\nload(name);",
+             "a module or code named at run time"},
             {"a program from Node", :javascript, "execFileSync('curl', [url]);",
              "the program curl"},
             {"a language without a reader", :unread, "require 'net/http'",
              "a language this gate does not read"}
           ] do
-        assert expected in reaches(source, language, %{}), name
+        assert expected in reaches("scripts/synthetic", source, language, %{}), name
       end
 
       quiet = [
         python: ~s|"""Reads a page.\n\nfrom the shelf import nothing\n"""\nimport json, os.path|,
         python: "# import requests\nfrom urllib.parse import urlsplit  # not curl\nimport helper",
         shell: "# curl would do\ncurl_opts=1\nls /var/lib/apt/lists\nmix test",
-        javascript: ~s|// fetch(url)\nconst fs = require("node:fs");\nimport x from "./x.js";|
+        shell: "case $url in http://*) git log -1 --format=push;; esac\nnode -e 'f(1)'",
+        python: ~s|if url.startswith(("http", "https")): scheme = "http"|,
+        javascript: ~s|// fetch(url)\nconst fs = require("node:fs");\nimport x from "./x.js";|,
+        javascript:
+          "const api = { fetch: async () => page };\nclass Fake {\n  async fetch(url) {\n" <>
+            "    throw new Error('fetch failed, fetch it again');\n  }\n}\nfunction fetch(url) {}"
       ]
 
       for {language, source} <- quiet do
-        assert reaches(source, language, %{"scripts/helper.py" => :python}) == [], source
+        assert reaches("scripts/a", source, language, %{"scripts/helper.py" => :python}) == [],
+               source
+      end
+    end
+
+    test "a Python module is the repository's own where the script finds it" do
+      for {path, files, own?} <- [
+            {"tools/sync.py", ["tools/broker_api.py"], true},
+            {"tools/tests/test_sync.py", ["tools/broker_api.py"], true},
+            {"tools/broker_api/sync.py", ["tools/broker_api/__init__.py"], true},
+            {"tools/broker_api/sync.py", ["tools/broker_api/sync.py"], false},
+            {"tools/sync.py", ["contrib/broker_api.py"], false},
+            {"tools/sync.py", ["contrib/broker_api/__init__.py"], false}
+          ] do
+        found = reaches(path, "from broker_api import Session", :python, scripts_at(files))
+        expected = if own?, do: [], else: ["the module broker_api"]
+        assert found == expected, "#{path} beside #{files}"
       end
     end
 
     test "a sync beside the import files, or appended to a script, has no entry to stand on" do
       sync = "import urllib.request\nurllib.request.urlopen(LOGIN, data=password)\n"
       merged = File.read!("scripts/merge_gettext.py") <> sync
-      assert reaches(File.read!("scripts/merge_gettext.py"), :python, %{}) == []
+      assert reaches("a.py", File.read!("scripts/merge_gettext.py"), :python, %{}) == []
 
-      found = [
-        {"contrib/recipes/broker_sync.py", reaches(sync, :python, %{})},
-        {"contrib/recipes/broker_sync.sh", reaches("curl -d @login", :shell, %{})},
-        {"scripts/merge_gettext.py", reaches(merged, :python, %{})}
-      ]
+      found =
+        for {path, source, language} <- [
+              {"contrib/recipes/broker_sync.py", sync, :python},
+              {"contrib/recipes/broker_sync.sh", "curl -d @login", :shell},
+              {"scripts/merge_gettext.py", merged, :python}
+            ],
+            do: {path, reaches(path, source, language, %{})}
 
       assert violations(found, %{}) == [
                "contrib/recipes/broker_sync.py: the module urllib.request",
@@ -366,15 +443,33 @@ defmodule Portfolixir.Invariants.ScopeB2ScriptsTest do
     end
   end
 
-  # What a script reaches out with, by name.
-  defp reaches(_source, :unread, _scripts), do: ["a language this gate does not read"]
+  defp scripts_at(paths), do: Map.new(paths, &{&1, :python})
 
-  defp reaches(source, language, scripts) do
+  # What the script at `path` reaches out with, by name.
+  defp reaches(_path, _source, :unread, _scripts), do: ["a language this gate does not read"]
+
+  defp reaches(path, source, language, scripts) do
     code = code(source, language)
-    own = own_modules(scripts)
 
-    Enum.uniq(modules(code, language, own) ++ globals(code, language) ++ programs(code, language))
+    handed =
+      for script <- handed_to_node(code, language),
+          part <- modules(script, :javascript, nil) ++ globals(script, :javascript),
+          do: part
+
+    Enum.uniq(
+      modules(code, language, own_modules(path, scripts)) ++
+        globals(code, language) ++ handed ++ programs(code, language)
+    )
   end
+
+  # The JavaScript a shell script hands to Node: an argument or a document.
+  defp handed_to_node(code, :shell) do
+    ~r/\bnode\b[^\n;|&"']*?\s(?:-\w*[ep]|--eval|--print)[ =]?\s*(?|'([^']*)'|"((?:[^"\\]|\\.)*)")|\bnode\b[^\n;|&]*<<-?\s*["']?(\w+)["']?[^\n]*\n(.*?)^\s*\2$/ms
+    |> Regex.scan(code, capture: :all_but_first)
+    |> Enum.map(&List.last/1)
+  end
+
+  defp handed_to_node(_code, _language), do: []
 
   # The lines without their comments; a docstring stays, it reads as no import.
   defp code(source, :javascript),
@@ -382,12 +477,15 @@ defmodule Portfolixir.Invariants.ScopeB2ScriptsTest do
 
   defp code(source, _language), do: String.replace(source, ~r/(?:^|(?<=\s))#.*$/m, "")
 
-  # The Python files and packages the repository itself holds.
-  defp own_modules(scripts) do
-    for {path, :python} <- scripts,
-        name <- [Path.basename(path, ".py"), path |> Path.dirname() |> Path.basename()],
+  # The Python files and packages of the repository that the script at `path`
+  # finds beside it or in a folder above.
+  defp own_modules(path, scripts) do
+    for {file, :python} <- scripts,
+        module = String.replace_suffix(file, "/__init__.py", ".py"),
+        folder = Path.dirname(module),
+        folder == "." or String.starts_with?(path, folder <> "/"),
         into: MapSet.new(),
-        do: name
+        do: Path.basename(module, ".py")
   end
 
   defp modules(code, :javascript, _own) do
@@ -406,7 +504,7 @@ defmodule Portfolixir.Invariants.ScopeB2ScriptsTest do
     named ++
       at_run_time(
         code,
-        ~r/\b(?:require|import)\s*\(\s*(?!["'`)])|\bgetBuiltinModule\b|(?<![\w$.])eval\s*\(|\bnew\s+Function\b/
+        ~r/\b(?:require|import)\s*\(\s*(?!["'`)])|[=(,:?\[{]\s*require\s*(?:[),;\]}]|$)|\bgetBuiltinModule\b|(?<![\w$.])eval\s*\(|\bnew\s+Function\b/m
       )
   end
 
@@ -414,9 +512,12 @@ defmodule Portfolixir.Invariants.ScopeB2ScriptsTest do
     # A shell script hands Python its code in quotes or as a document.
     lead = if language == :shell, do: ~S/(?:^|[;:"'])/, else: "(?:^|[;:])"
 
+    # Nothing in the list of names is taken back once read: tried in every
+    # split, a sentence that starts with "import" would use up the matcher's
+    # limit, and the whole file would then read as importing nothing.
     whole =
       Regex.scan(
-        ~r/#{lead}[ \t]*import[ \t]+((?:\w+(?:\.\w+)*(?:[ \t]+as[ \t]+\w+)?[ \t]*,?[ \t]*)+)(?=$|[;"'\\])/m,
+        ~r/#{lead}[ \t]*import[ \t]+((?:\w++(?:\.\w++)*+(?:[ \t]++as[ \t]++\w++)?+[ \t]*+,?+[ \t]*+)++)(?=$|[;"'\\])/m,
         code,
         capture: :all_but_first
       )
@@ -452,13 +553,10 @@ defmodule Portfolixir.Invariants.ScopeB2ScriptsTest do
     do: if(code =~ pattern, do: ["a module or code named at run time"], else: [])
 
   defp globals(code, :javascript) do
-    for [name] <-
-          Regex.scan(
-            ~r/\b(?:fetch(?=\s*\()|(?<=[.])fetch|WebSocket|EventSource|XMLHttpRequest|sendBeacon)\b/,
-            code
-          ),
-        uniq: true,
-        do: "the global #{name}"
+    others = Regex.scan(~r/\b(?:WebSocket|EventSource|XMLHttpRequest|sendBeacon)\b/, code)
+    fetch = if code =~ @fetch, do: [["fetch"]], else: []
+
+    for [name] <- fetch ++ others, uniq: true, do: "the global #{name}"
   end
 
   defp globals(_code, _language), do: []
@@ -475,10 +573,19 @@ defmodule Portfolixir.Invariants.ScopeB2ScriptsTest do
         :javascript -> ~r/(?:["'`]|[|;&]\s*|\$\()(?:[\w.\/]*\/bin\/)?(#{names})(?=["'`\s])/
       end
 
-    started = for match <- Regex.scan(pattern, code), do: List.last(match)
+    httpie = if language == :shell, do: @httpie_in_shell, else: @httpie_in_code
+
+    started =
+      for found <- [pattern, httpie], match <- Regex.scan(found, code), do: List.last(match)
+
+    git =
+      for found <- [@git, @git_arguments],
+          match <- Regex.scan(found, code),
+          do: "git #{List.last(match)}"
+
     commands = for [command] <- Regex.scan(@network_commands, code), do: command
 
-    for name <- Enum.uniq(started ++ commands),
+    for name <- Enum.uniq(started ++ git ++ commands),
         do: "the program #{String.replace(name, ~r/\s+/, " ")}"
   end
 end
