@@ -5,8 +5,8 @@ defmodule PortfolixirWeb.Api.V1.HoldingsReconcileController do
 
   The external position list arrives **only** in the request body (paste/file
   content parsed client-side into rows); there is no network acquisition, and
-  nothing from the request is persisted or logged (the `rows` parameter is
-  filtered from Phoenix logs, see `config/config.exs`). Quantities must be
+  nothing from the request is persisted or logged (Phoenix's log keeps the
+  value of every parameter out, see `config/config.exs`). Quantities must be
   canonical dot-decimal strings — locale parsing is the client's job, so any
   other format is a 422 naming the offending row. An optional `portfolio_id`
   or `view` bounds the compare; the default is the whole instance.

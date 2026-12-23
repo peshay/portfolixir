@@ -18,23 +18,31 @@ defmodule PortfolixirWeb.LogHygieneTest do
   # User story (E25 S2, F66, review round):
   # As an operator reading my container's log at the production level,
   # I want a live page's socket connect logged without its CSRF token,
-  # so that the log carries no token bound to my session.
+  # so that the log carries no token bound to my session, and no word I
+  # searched for on the page I came from.
   #
   # Acceptance criteria:
   # - At info level the LiveView socket's connect line is written, with its
-  #   parameters.
-  # - The `_csrf_token` parameter is shown filtered, and its value is absent.
+  #   parameters' names.
+  # - The `_csrf_token` parameter is shown filtered, and its value is absent;
+  #   so is every other's but the counters the client sends of itself.
   test "the live socket's connect line leaves the CSRF token out" do
     token = "csrf-" <> Base.url_encode64(:crypto.strong_rand_bytes(18), padding: false)
 
     log =
       capture_log([level: :info], fn ->
         assert {:ok, _socket} =
-                 connect(Phoenix.LiveView.Socket, %{"_csrf_token" => token, "_mounts" => "0"})
+                 connect(Phoenix.LiveView.Socket, %{
+                   "_csrf_token" => token,
+                   "_live_referer" => "http://localhost/securities?q=" <> token,
+                   "_mounts" => "3"
+                 })
       end)
 
     assert log =~ "CONNECTED TO Phoenix.LiveView.Socket"
     assert log =~ ~s("_csrf_token" => "[FILTERED]")
+    assert log =~ ~s("_live_referer" => "[FILTERED]")
+    assert log =~ ~s("_mounts" => "3")
     refute log =~ token
   end
 end
